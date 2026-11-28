@@ -649,7 +649,7 @@ button.eb { cursor: pointer; }
 /* 끝 · 완료 화면: 그리드와 같은 위 줄(.gd-top) — 가운데 한 줄 · 버튼은 같은 자리 · 본문은 시트 */
 .dk-line { display: flex; align-items: center; gap: 8px; font-size: 15px; } .dk-line b { font-weight: 700; } .dk-line span { color: var(--clia-gray-500); }
 .dk-line svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.dk-act.pri { background: #E4002B; border-color: transparent; color: #fff; } .dk-act.pri:hover:not([disabled]) { border-color: transparent; background: #CC0020; }   /* 흰 글 대비 4.5:1 이상 (허브 --clia-brand #FD312E 는 3.7:1) */
+.dk-act.pri { background: var(--clia-brand, #E4002B); border-color: transparent; color: #fff; } .dk-act.pri:hover:not([disabled]) { border-color: transparent; filter: brightness(.95); }   /* 버튼 색은 원래 허브 빨강 그대로 (2026-11-28 결정) */
 a.dk-act { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .xs { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 13px; font-variant-numeric: tabular-nums; }
 .xs-hd { display: flex; align-items: center; gap: 8px; padding: 10px 14px; font-weight: 600; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
