@@ -405,7 +405,7 @@ router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
 });
 
 // 중단 (실수로 내보내기를 눌렀을 때) — 진행 중일 때만
-// 벌크 Check 버튼 (2026-11-26): { rows: [행…], action: 'ok' | 'remove' | 'retry', by, override, reviewed (ok: row → hash/contentDigest) }
+// 벌크 Check 버튼 (2026-11-26): { rows: [행…], action: 'ok' | 'remove' | 'undo' (뺀 것 되돌리기) | 'retry', by, override, reviewed (ok: row → hash/contentDigest) }
 router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });

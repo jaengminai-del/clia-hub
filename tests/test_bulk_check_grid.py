@@ -140,6 +140,8 @@ class FakeJob:
                         it["check"] = "ok"
                     elif body["action"] == "remove":
                         it["check"] = "removed"
+                    elif body["action"] == "undo":
+                        it["check"] = None
                     else:
                         it.update(status="working", _redo=1)
         route.fulfill(json=self.view())
@@ -283,6 +285,18 @@ class BulkCheckGridTest(unittest.TestCase):
         page.locator('.dk-bar [data-a="remove"]').click()
         expect(page.locator("#dkCap b")).to_have_text("BAD-FAIL")
         self.assertEqual(job.posts[-1], {"rows": [101], "action": "remove", "by": "", "override": False})
+        undo = page.locator("#dkUndo button")   # 뺀 뒤 잠깐 '되돌리기' — 누르면 그 제품으로 돌아가 다시 검토
+        expect(undo).to_be_visible()
+        if lang == "en":
+            expect(undo).to_have_text("Undo")
+        undo.click()
+        expect(page.locator("#dkCap b")).to_have_text("BAD-SPEC")
+        self.assertEqual(job.posts[-1]["action"], "undo")
+        self.assertEqual(job.posts[-1]["rows"], [101])
+        expect(page.locator("#dkUndo")).to_be_hidden()
+        expect(page.locator('.dk-bar [data-a="remove"]')).to_be_enabled()
+        page.locator('.dk-bar [data-a="remove"]').click()
+        expect(page.locator("#dkCap b")).to_have_text("BAD-FAIL")
         expect(page.locator('.dk-bar [data-a="ok"]')).to_be_disabled()
         page.locator('.dk-bar [data-a="retry"]').click()
         self.assertEqual((job.posts[-1]["action"], job.posts[-1]["rows"]), ("retry", [102]))

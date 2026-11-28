@@ -592,7 +592,8 @@ function checkAction(j, rows, action, by, override, reviewed) {
     const its = j.items.filter(x => rows.includes(x.row));
     if (!j.check || !its.length) return { error: 'not found', status: 404 };
     if (j.status !== 'ready') return { error: 'job is not ready', status: 409 };
-    if (its.some(it => reviewWrites.has(it) || it.status === 'working' || it.retrying)) {
+    // 자동 재시도 중이어도 '빼기'는 된다 (2026-11-28) — 기다리지 않고 나머지만 받게. 뒤의 재시도는 뺀 것을 건드리지 않는다
+    if (its.some(it => reviewWrites.has(it) || it.status === 'working' || (it.retrying && action !== 'remove'))) {
       return { error: 'already preparing', status: 409 };
     }
     if (action === 'ok') {
@@ -626,7 +627,11 @@ function checkAction(j, rows, action, by, override, reviewed) {
           checkedHash: it.hash, checkedChannel: j.channel, checkedContentDigest: it.contentDigest });
       }
     } else if (action === 'remove') {
-      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; } })));
+      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; delete staged.retrying; delete staged.redo; } })));
+      return { ok: true };
+    } else if (action === 'undo') {   // 뺀 것 되돌리기 (검수 화면 '되돌리기', 뺀 뒤 5초) — 다시 검토할 것으로
+      if (its.some(it => it.check !== 'removed')) return { error: 'not removed', status: 409 };
+      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); } })));
       return { ok: true };
     } else if (action === 'retry') {
       for (const it of its) { clearConfirmation(it); it.status = 'working'; reviewWrites.add(it); }
@@ -663,7 +668,9 @@ async function commitRows(j, updates) {
 function commitRender(j, items, c, ai) {
   return transact(j, () => commitRows(j, items.map(it => ({
     it, text: c.text, apply: staged => {
+      const out = staged.check === 'removed';   // 재시도가 끝나기 전에 뺀 것은 뺀 채로
       clearConfirmation(staged);
+      if (out) staged.check = 'removed';
       Object.assign(staged, { status: 'ok', error: '', images: c.images, allImages: c.allImages,
         chars: c.text.length, summaryErr: c.summaryErr || '', imgs: c.urls || [], unified: c.unified === true,
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
@@ -684,6 +691,7 @@ function kickRetries(j) {
 async function retryLater(j, it, same) {
   const cr = require('./crawler-routes'), all = [it, ...same];
   for (;;) {
+    if (all.every((x) => x.check === 'removed')) break;   // 사람이 이번 엑셀에서 뺐으면 그만
     const plan = fixPlan(it, it.ai); if (!plan) break;
     const doCrawl = plan.crawl && (it.crawls || 0) < MAX_CRAWLS, doDraw = plan.draw && (it.tries || 0) < drawsFor(it.ai);
     if (!doCrawl && !doDraw) break;
