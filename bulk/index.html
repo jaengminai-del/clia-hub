@@ -399,8 +399,9 @@ button.eb { cursor: pointer; }
    위 고정 줄: 가운데 큰 숫자 · 버튼은 끝 쪽 같은 자리 (끝 · 완료 화면 .gd-pg 도 같은 줄). 좁으면 버튼 줄이 맨 위, 숫자는 그 아래.
    검토 필요는 목록으로 늘어놓지 않고 하나씩 검수 화면(.dk-br)에서 */
 .gd { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--clia-page, #F8F7F5); }
-.gd-top { flex: none; position: relative; min-height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px 24px; }
-.gd-acts { position: absolute; inset-inline-end: 24px; top: 22px; display: flex; gap: 8px; z-index: 3; }
+.gd-top { flex: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 2px 24px 12px; }
+.gd-top > .gd-nums { min-height: 44px; order: 0; } .gd-top > .gd-acts { order: 1; } .gd-top > .gd-sub { order: 2; }
+.gd-acts { position: relative; display: flex; justify-content: center; gap: 8px; z-index: 3; }   /* 버튼은 모든 화면에서 가운데 같은 자리 (위 56px, 검수 화면 버튼 줄 · 결과 화면 버튼과 같음, 2026-11-28) */
 .gd-acts .dk-act { min-width: 0; height: 44px; padding: 0 20px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .gd-acts #gdRev { min-width: 140px; }   /* '검토 N' 숫자가 바뀌어도 옆 버튼이 움직이지 않게 */
 .gd-nums { display: flex; align-items: baseline; justify-content: center; flex-wrap: wrap; gap: 4px 30px; min-width: 0; }
@@ -429,11 +430,7 @@ button.eb { cursor: pointer; }
 .gd-rh h2 { position: absolute; left: 16px; right: 16px; top: -2px; height: 48px; margin: 0; overflow: hidden; text-align: center; white-space: nowrap; text-overflow: ellipsis; font-size: 40px; font-weight: 700; line-height: 48px; letter-spacing: -.8px; color: var(--clia-gray-900); }
 .gd-rh h2 b { font: inherit; letter-spacing: inherit; color: inherit; font-variant-numeric: tabular-nums; }
 .gd-rh .dk-act { position: absolute; top: 56px; left: 0; right: 0; width: fit-content; margin: 0 auto; font-size: 17px; font-weight: 700; white-space: nowrap; }
-.gd-rh .gd-rh2 { position: absolute; left: 16px; right: 16px; top: 50px; margin: 0; text-align: center; font-size: 15px; font-weight: 600; color: var(--clia-gray-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* 자동으로 고치는 중 (검토 수와 따로) */
-@media (min-width: 761px) {   /* 버튼은 모든 화면에서 같은 자리 — 위 오른쪽 (그리드 '검토 · 확인하고 받기'와 같은 크기) */
-  .gd-rh { height: 104px; } .gd-rh h2 { top: 20px; left: 240px; right: 240px; } .gd-rh .gd-rh2 { top: 70px; left: 240px; right: 240px; }
-  .gd-rh .dk-act { top: 22px; left: auto; right: auto; inset-inline-end: 24px; margin: 0; height: 44px; min-width: 140px; padding: 0 20px; font-size: 14px; }
-}   /* 큰 버튼에 맞는 글 크기 (자리 · 크기는 검수 화면 버튼과 같게) */
+.gd-rh:has(.gd-rh2) { height: 138px; } .gd-rh .gd-rh2 { position: absolute; left: 16px; right: 16px; top: 112px; margin: 0; text-align: center; font-size: 15px; font-weight: 600; color: var(--clia-gray-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* 자동으로 고치는 중 (검토 수와 따로) */
 .gd-hide { display: none !important; }
 .gd-rs .gd-grid { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-start; gap: 22px; padding-top: 4px; }
 .gd-rs .gd-it { width: var(--bw, 196px); }
@@ -470,18 +467,19 @@ button.eb { cursor: pointer; }
 .gd-in .gd-pdp, .gd-out .gd-pdp { opacity: .55; } .gd-out .gd-mo { color: var(--clia-gray-500); text-decoration: line-through; }
 .gd-none .gd-st { color: var(--clia-gray-500); } .gd-none .gd-pdp { opacity: .55; }
 @media (max-width: 1179px) {   /* 숫자와 버튼이 한 줄에 안 들어감: 버튼 줄이 맨 위(늘 같은 자리), 숫자는 그 아래 */
-  .gd-top { min-height: 0; padding: 10px 16px 12px; gap: 8px; }
-  .gd-acts { position: static; order: -1; align-self: stretch; justify-content: center; }
+  .gd-top { min-height: 0; padding: 2px 16px 12px; gap: 8px; }
+  .gd-acts { align-self: stretch; }
   .gd-n b { font-size: 34px; } .gd-n .of { font-size: 18px; }
 }
 @media (max-width: 560px) {
+  .gd-top > .gd-acts { order: -1; padding-top: 8px; }   /* 아주 좁으면 숫자 줄이 두 줄이 될 수 있어 버튼 줄을 맨 위에 (자리가 흔들리지 않게) */
   .gd-acts .dk-act { flex: 1 1 0; height: 40px; padding: 0 10px; font-size: 13px; white-space: normal; line-height: 1.15; }
   .gd-n b { font-size: 28px; } .gd-n span { font-size: 13px; } .gd-nums { gap: 2px 18px; }
   .gd-grid { --tw: 92px; gap: 14px 10px; padding: 4px 14px 32px; }
   .gd .dk-body { padding: 4px 14px 32px; }
 }
 @media (max-height: 520px) {
-  .gd-top { min-height: 0; padding-block: 8px; gap: 6px; } .gd-acts { top: 8px; }
+  .gd-top { min-height: 0; padding-block: 2px 8px; gap: 6px; }
   .gd-acts .dk-act { height: 36px; }
   .gd-n b { font-size: 26px; } .gd-n span { font-size: 13px; } .gd-n .of { font-size: 15px; }
 }
@@ -619,11 +617,6 @@ button.eb { cursor: pointer; }
 .dk-prog { width: 220px; height: 3px; border-radius: 2px; background: rgba(38,38,38,.12); overflow: hidden; } .dk-prog i { display: block; height: 100%; width: 0; background: var(--clia-gray-900); transition: width .3s; }
 .dk-bar { position: absolute; left: 0; right: 0; top: 56px; display: flex; justify-content: center; gap: 12px; z-index: 40; }
 .dk-cap { position: absolute; top: 114px; display: flex; flex-direction: column; gap: 3px; pointer-events: none; }
-@media (min-width: 761px) {   /* 넓은 화면: 버튼 셋도 위 오른쪽 (그리드 · 결과 화면과 같은 자리 · 크기), 모델명 · 카드는 그만큼 위로 */
-  .dk-bar { top: 22px; left: auto; right: auto; inset-inline-end: 24px; gap: 8px; }
-  .dk-bar .dk-act { min-width: 0; height: 44px; padding: 0 20px; font-size: 14px; white-space: nowrap; }
-  .dk-cap { top: 66px; }
-}
 .dk-cap b { font-size: 22px; font-weight: 700; letter-spacing: -.2px; color: var(--clia-gray-900); }
 #dkCap .dk-fam { font-size: 16px; font-weight: 500; color: var(--clia-gray-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* 제품군 (모델명 옆) */
 .dk-cap span { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; color: var(--clia-gray-600); }

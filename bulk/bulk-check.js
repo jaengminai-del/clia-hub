@@ -694,7 +694,7 @@
       D.root.classList.toggle('dk-compact', compact);
       viewport.tabIndex = compact ? 0 : -1;
       if (!compact) {
-        const y = root.w > 760 ? 124 : 168, ch = Math.max(340, root.h - y - 16);   // 넓으면 버튼이 위 오른쪽이라 카드가 더 위에서
+        const y = 168, ch = Math.max(340, root.h - y - 16);
         const cw = Math.round(Math.max(320, Math.min(520, ch * 0.75, root.w * 0.36)));
         const x = Math.round((root.w - cw) / 2);
         const side = Math.max(60, Math.min(cw * 0.55, (root.w - cw) / 2 - GAP - 72));
@@ -731,9 +731,8 @@
         n.style.transition = 'transform .78s cubic-bezier(.16,1,.3,1) .04s'; n.style.transform = 'translate3d(0,0,0)';
       }
     }
-    let guard = 0;   // 카드가 바뀐 직후 0.4초는 버튼 셋을 누르지 않은 것으로 (두 번 눌러 다음 것까지 빠지지 않게, 2026-11-28)
+    let guard = 0;   // 정하고 다음 카드로 넘어간 직후 0.4초는 버튼 셋을 잠근다 (두 번 눌러 다음 것까지 빠지지 않게, 2026-11-28)
     function layout(anim, kick) {   // kick: 넘긴 방향(+1 다음 · -1 이전) — 패럴랙스 시작점
-      if (el !== cards.get(i)) guard = performance.now() + 400;
       if (anim && !reduced()) track.style.transition = 'transform .52s cubic-bezier(.16,1,.3,1)'; else track.style.transition = 'none';
       track.style.transform = `translate3d(${-sgn * i * G.step}px,0,0)`;
       if (anim && !reduced()) cmp(620);
@@ -796,7 +795,8 @@
       // 버튼 셋은 늘 같은 자리 — 상태에 맞지 않는 것은 흐리게
       const chk = !!(el && el._checked);   // ✓ 확인됨을 보여 주는 동안은 누를 것 없음
       const can = { remove: !chk && s !== 'rm', retry: !chk && s !== 'rm' && s !== 'busy', ok: s === 'review' && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
-      acts.forEach((b) => { b.disabled = !can[b.dataset.a]; });
+      const locked = performance.now() < guard;
+      acts.forEach((b) => { b.disabled = locked || !can[b.dataset.a]; });
     }
     // 뺀 뒤 5초 동안 '되돌리기' (숫자 옆) — 누르면 그 제품을 다시 검토로, 그 카드로 돌아간다
     const undoEl = document.getElementById('dkUndo'); let undoT = 0;
@@ -815,19 +815,18 @@
       undoT = setTimeout(() => { undoEl.hidden = true; }, 5000);
     }
     acts.forEach((b) => { b.onclick = async () => {
-      if (performance.now() < guard) return;
       const u = list[i], a = b.dataset.a;
       acts.forEach((x) => { x.disabled = true; });
       if ((await act(core, u, a, a === 'ok' ? { override: true } : null)) !== true) { sync(); return; }
       sync();
       if (!alive) return;
       if (a === 'remove') offerUndo(u);
-      if (all) { if (i < list.length - 1) go(1); return; }
+      if (all) { if (i < list.length - 1) { guard = performance.now() + 400; go(1); setTimeout(() => { if (alive) panel(); }, 420); } return; }
       // 검토: 아직 정하지 않은 다음 건으로 (다시 준비 중인 것은 건너뜀) — 없으면 다시 준비가 끝나길 기다렸다가 완료로
       const n = list.length, order = [...Array(n).keys()].map((k) => (i + 1 + k) % n);
       let j = order.find((k) => open(list[k]) && !busy(list[k]));
       if (j == null) j = order.find((k) => open(list[k]));   // 남은 것이 다시 준비 중뿐이면 그 카드로 (통과하면 ✓ 확인됨 → 끝 화면)
-      if (j != null && j !== i) { const d = Math.sign(j - i); i = j; layout(true, d); return; }
+      if (j != null && j !== i) { const d = Math.sign(j - i); i = j; guard = performance.now() + 400; layout(true, d); setTimeout(() => { if (alive) panel(); }, 420); return; }
       if (j === i && open(list[i]) && !busy(list[i])) return;
       if (!list.some((x) => open(x))) { leave(); return; }
     }; });
