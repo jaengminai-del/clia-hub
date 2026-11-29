@@ -1006,20 +1006,63 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 .clia-hub .geo-fa .src{font-size:12px !important;color:var(--clia-gray-500) !important;}
 /* 고른 제품 줄: 왼쪽 빨간 띠 대신 칸 전체 엷은 색 */
 .clia-hub .lt tr.sel{box-shadow:none;}
-/* 제품 상세: 피처 · GEO 를 나란히 두면 GEO 만 길게 내려가 왼쪽이 빈다 → 위아래로, 각각 가득. 카드 안 카드(점수 · FAQ 상자)는 줄로 */
-.side2{grid-template-columns:1fr;}
-.clia-hub .lrbox .feat-grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));}
+/* 제품 상세: 원래 배치(피처 · GEO 나란히) 그대로. 카드 안 카드(점수 · FAQ 상자)만 줄로 */
 .clia-hub .lrbox .geo-sec{border:0;border-radius:0;margin:0;}
 .clia-hub .lrbox .geo-hd{padding:0 0 14px;border-bottom:1px solid var(--clia-gray-200);}
 .clia-hub .lrbox .geo-bd{padding:0;}
-.clia-hub .lrbox .geo-pscores{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 28px;}
+.clia-hub .lrbox .geo-pscores{grid-template-columns:1fr;gap:0;}
 .clia-hub .lrbox .geo-ps{border:0;border-radius:0;background:none;padding:12px 0;border-bottom:1px solid var(--clia-gray-100);}
 .clia-hub .lrbox .geo-faq{border:0;border-radius:0;margin:0;border-bottom:1px solid var(--clia-gray-100);}
 .clia-hub .lrbox .geo-fq{padding:12px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;}
 .clia-hub .lrbox .geo-fq:hover{background:none;color:var(--clia-gray-700);}
 .clia-hub .geo-chev{flex:none;width:16px;height:16px;fill:none;stroke:var(--clia-gray-500);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s;}
 .clia-hub .geo-fq:has(+ .geo-fa.show) .geo-chev{transform:rotate(180deg);}
-@media (max-width:1100px){.clia-hub .lrbox .geo-pscores{grid-template-columns:1fr;}}
+/* 'AI 콘텐츠 생성 — 채널 선택' 같은 대문자 · 자간 라벨(eyebrow) 대신 보통 문장 라벨 · 'AI 추출 / AI 분석' 분홍 알약 대신 회색 글 (2026-11-29) */
+.clia-hub .ch-label{text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--clia-gray-600);}
+.clia-hub .ai-tag{background:none;padding:0;border-radius:0;font-size:12px;font-weight:500;color:var(--clia-gray-500);}
+.clia-hub .feat-header{flex-wrap:wrap;row-gap:2px;}.clia-hub .feat-header .ai-tag,.clia-hub .feat-hint{white-space:nowrap;}
+/* 제품 상세 · 한눈에 (2026-11-29): 위 띠 + 탭 한 칸. 버튼(채널 · 벌크)은 원래 것 그대로 — 자리만 띠 오른쪽 */
+.clia-hub .dp.dt{max-width:none;padding:20px 24px;display:flex;flex-direction:column;gap:14px;}
+.dt-band{display:grid;grid-template-columns:180px minmax(0,1fr) 270px;gap:22px;align-items:start;background:#fff;border:1px solid var(--clia-gray-200,#E6E3DD);border-radius:var(--clia-radius-lg,20px);padding:18px 20px;}
+.clia-hub .dt .dp-main-img{height:160px;aspect-ratio:auto;margin:0;border-radius:var(--clia-radius,12px);}
+.clia-hub .dt .dp-name{font-size:18px;margin-bottom:6px;}
+.clia-hub .dt .dp-link{margin:6px 0 10px;}
+.clia-hub .dt .dp-thumbs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding-bottom:4px;scrollbar-width:thin;}
+.clia-hub .dt .dp-th{flex:none;width:40px;height:40px;}
+.clia-hub .dt .ch-section{border:0;padding:0;margin:0;}
+.clia-hub .dt .ch-main-row{grid-template-columns:repeat(2,minmax(0,1fr));}
+.dt-tabs{display:flex;gap:4px;border-bottom:1px solid var(--clia-gray-200,#E6E3DD);}
+.dt-tabs button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:6px;padding:10px 14px;margin-bottom:-1px;font-size:14px;font-weight:600;color:var(--clia-gray-600);border-bottom:2px solid transparent;}
+.dt-tabs button span{font-size:12.5px;font-weight:500;color:var(--clia-gray-500);}
+.dt-tabs button:hover{color:var(--clia-gray-900);}
+.dt-tabs button.on{color:var(--clia-gray-900);border-bottom-color:var(--clia-gray-900);}
+.dt-tabs button:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:-2px;border-radius:6px;}
+.dt-panel{background:#fff;border:1px solid var(--clia-gray-200,#E6E3DD);border-radius:var(--clia-radius-lg,20px);padding:18px 20px;}
+.dt-pane[hidden]{display:none;}
+.dt-note{display:flex;gap:10px;align-items:baseline;margin-bottom:12px;}
+.clia-hub .dt .feat-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0;}
+.clia-hub .dt .spec-t{border:0;border-radius:0;margin:0 0 12px;}
+.clia-hub .dt .spec-t tbody{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:28px;}
+.clia-hub .dt .spec-t tr{display:grid;grid-template-columns:minmax(0,46%) minmax(0,1fr);border-bottom:1px solid var(--clia-gray-100);}
+.clia-hub .dt .spec-t td,.clia-hub .dt .spec-t tr:last-child td{border:0;padding:8px 0;font-size:12.5px;line-height:1.4;}
+.clia-hub .dt .spec-t td,.clia-hub .dt .spec-t td:first-child{width:auto;}
+.clia-hub .dt .spec-t td:first-child{background:none;color:var(--clia-gray-600);font-weight:500;padding-right:10px;}
+.clia-hub .dt .geo-sec{border:0;border-radius:0;margin:0;}
+.clia-hub .dt .geo-hd{padding:0 0 14px;border-bottom:1px solid var(--clia-gray-200);display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.clia-hub .dt .geo-hd h3{display:flex;align-items:center;gap:8px;}
+.clia-hub .dt .geo-bd{padding:0;}
+.clia-hub .dt .geo-pscores{grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px;}
+.clia-hub .dt .geo-ps{border:0;border-radius:0;background:none;padding:12px 0;}
+.clia-hub .dt .geo-faq{border:0;border-radius:0;margin:0;border-bottom:1px solid var(--clia-gray-100);}
+.clia-hub .dt .geo-fq{padding:12px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;}
+.clia-hub .dt .geo-fq:hover{background:none;color:var(--clia-gray-700);}
+.clia-hub #sFaq > .geo-sub{margin-top:0;}
+@media (min-width:1180px) and (min-height:620px){   /* 넓은 화면: 페이지는 고정, 탭 칸이 남은 높이를 채우고 그 안만 스크롤 */
+  .clia-hub #rp:has(> .dt){overflow:hidden;}
+  .clia-hub .dp.dt{height:100%;box-sizing:border-box;}
+  .dt-panel{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;}
+}
+@media (max-width:1179px){.dt-band{grid-template-columns:150px minmax(0,1fr);}.clia-hub .dt .ch-section{grid-column:1 / -1;}.clia-hub .dt .feat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.clia-hub .dt .spec-t tbody{grid-template-columns:1fr;}.clia-hub .dt .geo-pscores{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* 사진을 못 불러왔을 때: 제품군 이모지 대신 같은 선 아이콘 하나 */
 .clia-hub .lt .thumb-ph,.clia-hub .dp-ph{font-size:0;color:transparent;background:var(--clia-gray-100) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23716F6A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Ccircle cx='9' cy='10' r='1.8'/%3E%3Cpath d='M21 16l-5-5-9 9'/%3E%3C/svg%3E") center/20px no-repeat;}
 .clia-hub .dp-ph{height:100%;background-size:44px;border-radius:12px;}
@@ -1156,7 +1199,7 @@ const I18N={en:{
   'dp.model':'Model',
   'dp.view':'View on LG.com →','dp.open':'Details',
   'dp.recrawl':'Re-Crawl',
-  'dp.channel':'AI CONTENT GENERATION — SELECT CHANNEL',
+  'dp.channel':'Create AI content · choose a channel',
   'ch.lgcom':'LG.com Official','ch.md':'MD Source',
   'dp.feat':'Feature Content ({n})','dp.aiExtracted':'AI Extracted','dp.hover':'Hover to preview · Click to enlarge',
   'dp.specs':'Specifications',
@@ -1207,7 +1250,7 @@ I18N.de={
   'st.ready':'✓ Bereit','st.md':'✓ MD','st.pend':'○ Ausstehend',
   "sum.gallery":"Galerie","sum.images":"{n} Bilder","sum.feat":"Feature-Inhalte","sum.sections":"{n} Abschnitte","sum.geo":"GEO-Wert","sum.specs":"Technische Daten","sum.items":"{n} Einträge",
   'dp.images':'{n} Galeriebilder von LG.com','dp.model':'Modell','dp.view':'Auf LG.com ansehen →','dp.open':'Details','dp.recrawl':'Neu crawlen',
-  'dp.channel':'KI-CONTENT-ERSTELLUNG — KANAL WÄHLEN','ch.lgcom':'LG.com Offiziell','ch.md':'MD-Quelle','ch.comingSoon':'Demnächst verfügbar',
+  'dp.channel':'KI-Content erstellen · Kanal wählen','ch.lgcom':'LG.com Offiziell','ch.md':'MD-Quelle','ch.comingSoon':'Demnächst verfügbar',
   'dp.feat':'Feature-Inhalte ({n})','dp.aiExtracted':'KI-extrahiert','dp.hover':'Zum Ansehen darüberfahren · Zum Vergrößern klicken','dp.specs':'Technische Daten',
   'geo.title':'GEO','geo.ai':'KI-analysiert','geo.plats':'KI-Zielplattformen',
   'geo.faq':'KI-taugliche FAQ ({n}) — Fragen & Antworten, die KI-Suchmaschinen zitieren können',
@@ -1234,7 +1277,7 @@ I18N.th={
   'st.ready':'✓ พร้อม','st.md':'✓ MD','st.pend':'○ รอดำเนินการ',
   "sum.gallery":"แกลเลอรี","sum.images":"{n} ภาพ","sum.feat":"คอนเทนต์ฟีเจอร์","sum.sections":"{n} ส่วน","sum.geo":"คะแนน GEO","sum.specs":"สเปก","sum.items":"{n} รายการ",
   'dp.images':'{n} ภาพแกลเลอรีจาก LG.com','dp.model':'รุ่น','dp.view':'ดูบน LG.com →','dp.open':'รายละเอียด','dp.recrawl':'ครอว์ลใหม่',
-  'dp.channel':'สร้างคอนเทนต์ด้วย AI — เลือกช่องทาง','ch.lgcom':'LG.com อย่างเป็นทางการ','ch.md':'แหล่ง MD','ch.comingSoon':'เร็ว ๆ นี้',
+  'dp.channel':'สร้างคอนเทนต์ด้วย AI · เลือกช่องทาง','ch.lgcom':'LG.com อย่างเป็นทางการ','ch.md':'แหล่ง MD','ch.comingSoon':'เร็ว ๆ นี้',
   'dp.feat':'คอนเทนต์ฟีเจอร์ ({n})','dp.aiExtracted':'ดึงข้อมูลด้วย AI','dp.hover':'วางเมาส์เพื่อดูตัวอย่าง · คลิกเพื่อขยาย','dp.specs':'ข้อมูลจำเพาะ',
   'geo.title':'GEO','geo.ai':'วิเคราะห์ด้วย AI','geo.plats':'แพลตฟอร์ม AI เป้าหมาย',
   'geo.faq':'FAQ พร้อมสำหรับ AI ({n}) — ถาม-ตอบที่เครื่องมือค้นหา AI อ้างอิงได้',
@@ -1261,7 +1304,7 @@ I18N.ar={
   'st.ready':'✓ جاهز','st.md':'✓ MD','st.pend':'○ قيد الانتظار',
   "sum.gallery":"المعرض","sum.images":"{n} صورة","sum.feat":"محتوى الميزات","sum.sections":"{n} قسم","sum.geo":"تقييم GEO","sum.specs":"المواصفات","sum.items":"{n} عنصر",
   'dp.images':'{n} صورة من معرض LG.com','dp.model':'الطراز','dp.view':'عرض على LG.com ←','dp.open':'التفاصيل','dp.recrawl':'إعادة الزحف',
-  'dp.channel':'إنشاء المحتوى بالذكاء الاصطناعي — اختر القناة','ch.lgcom':'موقع LG.com الرسمي','ch.md':'مصدر MD','ch.comingSoon':'قريبًا',
+  'dp.channel':'إنشاء المحتوى بالذكاء الاصطناعي · اختر القناة','ch.lgcom':'موقع LG.com الرسمي','ch.md':'مصدر MD','ch.comingSoon':'قريبًا',
   'dp.feat':'محتوى الميزات ({n})','dp.aiExtracted':'مستخرج بالذكاء الاصطناعي','dp.hover':'مرّر للمعاينة · انقر للتكبير','dp.specs':'المواصفات',
   'geo.title':'GEO','geo.ai':'محلل بالذكاء الاصطناعي','geo.plats':'منصات الذكاء الاصطناعي المستهدفة',
   'geo.faq':'أسئلة شائعة جاهزة للذكاء الاصطناعي ({n}) — أسئلة وأجوبة يمكن لمحركات البحث الذكية الاستشهاد بها',
@@ -3115,20 +3158,21 @@ function showDetail(p){
   // 좌측 대표 이미지·썸네일 = LG.com 제품 갤러리 영역 (갤러리가 없을 때만 피처 이미지)
   const all=p.gal.length?p.gal:p.feat;
   const rp=document.getElementById('rp');
-  rp.innerHTML=`<div class="dp">
-<div class="dp-top">
-  <div class="dp-left">
-    <div class="dp-main-img" id="dp-main"><img src="${I((all[0]||{}).p,800)}" onerror="this.outerHTML='<div class=\\'dp-ph\\'></div>'"></div>
-    <div class="dp-thumbs">${all.slice(0,30).map((g,i)=>`<div class="dp-th${i===0?' act':''}" onclick="dpTh(this,'${I(g.p,800).replace(/'/g,"\\'")}')"><img src="${I(g.p,60)}" onerror="this.parentElement.style.display='none'"></div>`).join('')}</div>
-    <div class="dp-img-count">${t('dp.images',{n:all.length})}</div>
-  </div>
-  <div class="dp-right">
+  // 제품 상세 (2026-11-29 결정 · 한눈에): 위 띠 = 사진 · 이름 · 갤러리 · 채널 버튼(원래 버튼 그대로), 아래 = 탭(피처 · 스펙 · GEO · FAQ) 한 칸.
+  //   페이지는 내려가지 않고 탭 칸 안만 스크롤. 고른 탭은 제품을 바꿔도 그대로 (dtTabNow)
+  const nSpec=Object.keys(p.sp||{}).length;
+  rp.innerHTML=`<div class="dp dt">
+<div class="dt-band">
+  <div class="dp-main-img" id="dp-main"><img src="${I((all[0]||{}).p,800)}" onerror="this.outerHTML='<div class=\\'dp-ph\\'></div>'"></div>
+  <div class="dt-info">
     <div class="dp-cat">${p.cat} > ${p.sub}</div>
     <div class="dp-name" data-no-i18n>${p.nm}</div>
     <div class="dp-meta">${t('dp.model')}: <code>${p.id}</code> | ${corpLabel(productCorp(p))}</div>
     ${p.pr?`<div class="dp-price">${p.pr} ${p.op?'<del>'+p.op+'</del>':''}</div>`:''}
     <div class="dp-link"><a href="${p.url}" target="_blank">${t('dp.view')}</a>${p._slug?`<button type="button" class="dp-del" onclick="deleteCrawled('${p.id}',this)">${t('list.delete')}</button>`:''}</div>
-    <div class="ch-section">
+    <div class="dp-thumbs">${all.slice(0,30).map((g,i)=>`<div class="dp-th${i===0?' act':''}" onclick="dpTh(this,'${I(g.p,800).replace(/'/g,"\\'")}')"><img src="${I(g.p,60)}" onerror="this.parentElement.style.display='none'"></div>`).join('')}</div>
+  </div>
+  <div class="ch-section">
       <div class="ch-label">${t('dp.channel')}</div>
       <div class="ch-btns">
         <div class="ch-main-row">
@@ -3136,27 +3180,42 @@ function showDetail(p){
         </div>
       </div>
     </div>
-  </div>
 </div>
-<!-- 요약 카드 (2026-11-25): 크롤해서 가져온 것 한눈에 — 누르면 그 영역으로 -->
-<div class="sum-cards">${[['sum.gallery',t('sum.images',{n:all.length}),'dp-main'],['sum.feat',t('sum.sections',{n:p.feat.length}),'sFeat'],['sum.geo','—','sGeo'],['sum.specs',t('sum.items',{n:Object.keys(p.sp||{}).length}),'sSpec']].map(([l,v,to])=>`<button type="button" class="sum-card" data-to="${to}" onclick="sumGo('${to}')"><span class="l">${t(l)}</span><span class="v"${to==='sGeo'?' id="sumGeo"':''}>${v}</span></button>`).join('')}</div>
-<!-- 좌우 박스: 피처 전체 · GEO 전체를 나란히 (둘 다 펼침) -->
-<div class="side2${p.crawled?'':' one'}">
-<div class="lrbox" id="sFeat">
-<div class="feat-header">${t('dp.feat',{n:p.feat.length})} <span class="ai-tag">${t('dp.aiExtracted')}</span> <span class="feat-hint">${t('dp.hover')}</span></div>
+<div class="dt-tabs" role="tablist">
+  <button type="button" role="tab" data-tab="sFeat" onclick="dtTab('sFeat')">${t('dp.feat',{n:p.feat.length}).replace(/\s*\(\d+\)\s*$/,'')}<span>${p.feat.length}</span></button>
+  <button type="button" role="tab" data-tab="sSpec" onclick="dtTab('sSpec')">${t('dp.specs')}<span>${nSpec}</span></button>
+  ${p.crawled?`<button type="button" role="tab" data-tab="sGeo" onclick="dtTab('sGeo')">GEO<span id="dtGeoN"></span></button><button type="button" role="tab" data-tab="sFaq" onclick="dtTab('sFaq')">FAQ<span id="dtFaqN"></span></button>`:''}
+</div>
+<div class="dt-panel">
+<section class="dt-pane" id="sFeat" role="tabpanel">
+<div class="dt-note"><span class="ai-tag">${t('dp.aiExtracted')}</span> <span class="feat-hint">${t('dp.hover')}</span></div>
 <div class="feat-grid" data-no-i18n>${p.feat.map((f,i)=>{const im=(f.imgs&&f.imgs.length)?f.imgs:[{p:f.p}],more=im.length-1;return`<div class="feat-thumb" onclick="openLB('${p.id}',${i})"><img src="${I(im[0].p,400)}" alt="" onerror="this.parentElement.style.display='none'">${more>0?`<span class="ft-more">+${more}</span>`:''}<div class="ft-overlay"><b>${f.t}</b>${(f.d||'').substring(0,50)}...</div></div>`;}).join('')}</div>
-</div>
-${p.crawled?`<div class="lrbox" id="sGeo">${geoHTML(p)}</div>`:''}
-</div>
-<div id="sSpec" class="sec-anchor"></div>
-<div class="feat-header">${t('dp.specs')}</div>
-<table class="spec-t two" data-no-i18n>${Object.entries(p.sp).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>
+</section>
+<section class="dt-pane" id="sSpec" role="tabpanel">
+<table class="spec-t" data-no-i18n>${Object.entries(p.sp).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>
 <div style="margin-bottom:8px;">${p.tags.map(t=>`<span class="ptag">${t}</span>`).join('')}</div>
+</section>
+${p.crawled?`<section class="dt-pane" id="sGeo" role="tabpanel">${geoHTML(p)}</section><section class="dt-pane" id="sFaq" role="tabpanel"></section>`:''}
+</div>
 </div>`;
+  // GEO 안의 FAQ 를 FAQ 탭으로 옮긴다 (GEO 탭은 점수 · 근거 · 비교)
+  {const g=rp.querySelector('#sGeo'),f=rp.querySelector('#sFaq');
+   if(g&&f){const qs=[...g.querySelectorAll('.geo-faq')];const hd=qs.length?qs[0].previousElementSibling:null;
+     if(hd&&hd.classList.contains('geo-sub'))f.appendChild(hd);qs.forEach(x=>f.appendChild(x));
+     const n=document.getElementById('dtFaqN');if(n)n.textContent=qs.length;
+     const sc=g.querySelector('.geo-num'),gn=document.getElementById('dtGeoN');if(gn)gn.textContent=sc?sc.textContent:'';}}
+  dtTab(rp.querySelector(`[data-tab="${dtTabNow}"]`)?dtTabNow:'sFeat');
   rp.scrollTop=0;
   {const g=rp.querySelector('#sGeo .geo-num'),c=document.getElementById('sumGeo');if(c)c.textContent=g?g.textContent+' / 100':'—';const card=c&&c.closest('.sum-card');if(card&&g)card.classList.toggle('warn',+g.textContent<70);}
   geoForDetail(p);
   listingForDetail(p);
+}
+let dtTabNow='sFeat';
+function dtTab(id){
+  dtTabNow=id;
+  document.querySelectorAll('#rp .dt-tabs [data-tab]').forEach(b=>{const on=b.dataset.tab===id;b.classList.toggle('on',on);b.setAttribute('aria-selected',on);});
+  document.querySelectorAll('#rp .dt-pane').forEach(x=>{x.hidden=x.id!==id;});
+  const pn=document.querySelector('#rp .dt-panel');if(pn)pn.scrollTop=0;
 }
 function sumGo(id){const e=document.getElementById(id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'});}
 function dpTh(el,src){document.querySelectorAll('.dp-th').forEach(t=>t.classList.remove('act'));el.classList.add('act');document.querySelector('#dp-main img').src=src;}
