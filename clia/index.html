@@ -1023,13 +1023,20 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 .clia-hub .feat-header{flex-wrap:wrap;row-gap:2px;}.clia-hub .feat-header .ai-tag,.clia-hub .feat-hint{white-space:nowrap;}
 /* 제품 상세 · 한눈에 (2026-11-29): 위 띠 + 탭 한 칸. 버튼(채널 · 벌크)은 원래 것 그대로 — 자리만 띠 오른쪽 */
 .clia-hub .dp.dt{max-width:none;padding:20px 24px;display:flex;flex-direction:column;gap:14px;}
-.dt-band{display:grid;grid-template-columns:180px minmax(0,1fr);gap:22px;align-items:start;background:#fff;border:1px solid var(--clia-gray-200,#E6E3DD);border-radius:var(--clia-radius-lg,20px);padding:18px 20px;}
-.clia-hub .dt .dp-main-img{height:160px;aspect-ratio:auto;margin:0;border-radius:var(--clia-radius,12px);}
-.clia-hub .dt .dp-name{font-size:18px;margin-bottom:6px;}
-.clia-hub .dt .dp-link{margin:6px 0 12px;}
-.clia-hub .dt .dp-thumbs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding-bottom:4px;scrollbar-width:thin;}
-.clia-hub .dt .dp-th{flex:none;width:40px;height:40px;}
-.clia-hub .dt .ch-section{border:0;padding:0;margin:4px 0 14px;}   /* 채널 버튼: 이름 바로 아래 (2026-11-29 결정 P2) */
+.dt-band{display:grid;grid-template-columns:232px minmax(0,1fr);gap:28px;align-items:stretch;background:#fff;border:1px solid var(--clia-gray-200,#E6E3DD);border-radius:var(--clia-radius-lg,20px);padding:20px 24px;}
+/* 왼쪽 = 사진 + 그 갤러리 (같은 무리) · 오른쪽 = 제품 정보(촘촘히) → 넓은 간격 → 채널 버튼. 두 칸은 위 · 아래 끝을 맞춘다 (2026-11-29 레이아웃 정리) */
+.dt-media{display:flex;flex-direction:column;gap:8px;min-width:0;}
+.clia-hub .dt .dp-main-img{flex:1 1 164px;height:auto;min-height:164px;aspect-ratio:auto;margin:0;border-radius:var(--clia-radius,12px);}   /* 오른쪽 글이 길어지면(태국어 등) 사진이 그만큼 늘어 아래 끝이 버튼과 맞는다 */
+.clia-hub .dt .dp-thumbs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:6px;margin:0;padding-bottom:2px;scrollbar-width:none;}
+.clia-hub .dt .dp-thumbs::-webkit-scrollbar{display:none;}
+.clia-hub .dt .dp-th{flex:none;width:36px;height:36px;}
+.dt-info{display:flex;flex-direction:column;min-width:0;}
+.clia-hub .dt .dp-cat{margin:0 0 4px;line-height:1.3;}
+.clia-hub .dt .dp-name{font-size:18px;line-height:1.35;margin:0 0 6px;text-wrap:balance;}
+.clia-hub .dt .dp-meta{margin:0;}
+.clia-hub .dt .dp-link{margin:8px 0 0;}
+.clia-hub .dt .ch-section{border:0;margin:auto 0 0;padding:20px 0 0;}   /* 채널 버튼: 정보 아래, 아래 끝은 갤러리 줄과 같은 선 */
+.clia-hub .dt .ch-label{margin:0 0 8px;}
 .clia-hub .dt .ch-main-row{display:flex;flex-wrap:wrap;gap:10px;width:100%;margin:0;}.clia-hub .dt .ch-main-row .ch-btn.ch-main{width:170px;flex:none;}
 .dt-tabs{display:flex;gap:4px;border-bottom:1px solid var(--clia-gray-200,#E6E3DD);}
 .dt-tabs button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:6px;padding:10px 14px;margin-bottom:-1px;font-size:14px;font-weight:600;color:var(--clia-gray-600);border-bottom:2px solid transparent;}
@@ -1062,7 +1069,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
   .clia-hub .dp.dt{height:100%;box-sizing:border-box;}
   .dt-panel{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;}
 }
-@media (max-width:1179px){.dt-band{grid-template-columns:150px minmax(0,1fr);}.clia-hub .dt .feat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.clia-hub .dt .spec-t tbody{grid-template-columns:1fr;}.clia-hub .dt .geo-pscores{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media (max-width:1179px){.dt-band{grid-template-columns:180px minmax(0,1fr);gap:20px;}.clia-hub .dt .feat-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.clia-hub .dt .spec-t tbody{grid-template-columns:1fr;}.clia-hub .dt .geo-pscores{grid-template-columns:repeat(2,minmax(0,1fr));}}
 /* 사진을 못 불러왔을 때: 제품군 이모지 대신 같은 선 아이콘 하나 */
 .clia-hub .lt .thumb-ph,.clia-hub .dp-ph{font-size:0;color:transparent;background:var(--clia-gray-100) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23716F6A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Ccircle cx='9' cy='10' r='1.8'/%3E%3Cpath d='M21 16l-5-5-9 9'/%3E%3C/svg%3E") center/20px no-repeat;}
 .clia-hub .dp-ph{height:100%;background-size:44px;border-radius:12px;}
@@ -3163,7 +3170,10 @@ function showDetail(p){
   const nSpec=Object.keys(p.sp||{}).length;
   rp.innerHTML=`<div class="dp dt">
 <div class="dt-band">
+  <div class="dt-media">
   <div class="dp-main-img" id="dp-main"><img src="${I((all[0]||{}).p,800)}" onerror="this.outerHTML='<div class=\\'dp-ph\\'></div>'"></div>
+    <div class="dp-thumbs">${all.slice(0,30).map((g,i)=>`<div class="dp-th${i===0?' act':''}" onclick="dpTh(this,'${I(g.p,800).replace(/'/g,"\\'")}')"><img src="${I(g.p,60)}" onerror="this.parentElement.style.display='none'"></div>`).join('')}</div>
+  </div>
   <div class="dt-info">
     <div class="dp-cat">${p.cat} > ${p.sub}</div>
     <div class="dp-name" data-no-i18n>${p.nm}</div>
@@ -3178,7 +3188,6 @@ function showDetail(p){
         </div>
       </div>
     </div>
-    <div class="dp-thumbs">${all.slice(0,30).map((g,i)=>`<div class="dp-th${i===0?' act':''}" onclick="dpTh(this,'${I(g.p,800).replace(/'/g,"\\'")}')"><img src="${I(g.p,60)}" onerror="this.parentElement.style.display='none'"></div>`).join('')}</div>
   </div>
 </div>
 <div class="dt-tabs" role="tablist">
