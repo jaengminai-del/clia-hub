@@ -907,7 +907,13 @@ async function run(j) {
   await store.putBuffer(`bulk/${j.upload}/result-${j.id}.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').catch(() => {});
 }
 
+// 이 서버에서 지금 돌고 있는 작업 (2026-11-29): 배포 직후 resumeAll(약 1분 뒤 실행)이 그 사이 새로 시작한 작업을
+//   '이어 할 작업'으로 보고 한 번 더 시작해, 다 된 행을 대기로 되돌리고 같은 작업을 두 번 돌렸다
+//   (운영 c7843fa2d93a6586: 06:11:08 시작 → 06:11:22 resume → 'ready' 가 두 번, 결과 화면이 잠깐 '확인 필요 70').
+const live = new Set();
 function start(j) {
+  if (live.has(j.id)) return j;
+  live.add(j.id);
   jobs.set(j.id, j);
   j.status = 'running';
   activeList((ids) => [...new Set([...ids, j.id])]).catch(() => {});
@@ -920,9 +926,11 @@ function start(j) {
         await persist(j, true).catch(() => {});
         console.log(`[bulk] paused for redeploy ${j.id} (${j.items.filter((x) => x.status === 'ok').length} ok so far)`);
         runningJobs--;
+        live.delete(j.id);
         return;
       }
       runningJobs--;
+      live.delete(j.id);
       j.finishedAt = Date.now(); j.phase = 'done';
       console.log(`[bulk] ${j.status} ${j.outName}: ok ${j.items.filter((x) => x.status === 'ok').length}, failed ${j.items.filter((x) => x.status === 'failed').length}`);
       if (j.status !== 'cancelled') await notify(j).catch((e) => console.warn('[bulk] notify', e.message));   // 중단한 작업은 메일을 보내지 않는다
@@ -958,6 +966,7 @@ async function cancel(j) {
 async function resumeAll() {
   const ids = await activeList().catch(() => []);
   for (const id of ids) {
+    if (live.has(id)) continue;   // 이 서버가 이미 돌리고 있는 작업 (배포 뒤 새로 시작한 것) — 다시 시작하지 않는다
     const j = await getJob(id);
     if (!j || j.status !== 'running') { await activeList((xs) => xs.filter((x) => x !== id)).catch(() => {}); continue; }
     for (const it of j.items) if (it.status !== 'failed') it.status = 'queued';
@@ -1022,4 +1031,4 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty };
+module.exports = { countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
