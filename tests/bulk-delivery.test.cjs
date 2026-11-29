@@ -409,3 +409,20 @@ test('automatic retry keeps distinct blank-slug bundles in their own XLSX rows',
     assert.equal(it.retrying, undefined);
   }
 });
+
+test('a product being retried automatically can be removed, stays removed when the retry finishes, and undo brings it back', async t => {
+  const { j, texts } = await fixture(t);
+  await jobs._writeResult(j, texts);
+  const b = j.items[1];
+  Object.assign(b, { retrying: 1, redo: 'draw' });
+  assert.equal((await jobs.checkAction(j, [3], 'retry')).status, 409);   // 다시 준비 · 포함은 재시도가 끝난 뒤
+  assert.equal((await jobs.checkAction(j, [3], 'remove')).ok, true);     // 빼기는 바로
+  assert.equal(b.check, 'removed');
+  assert.equal(b.retrying, undefined);
+  assert.equal(jobs.exportBlocked(b), false);
+  await jobs._commitRender(j, [b], render('beta PDP 1'), []);            // 뒤에서 끝난 재시도
+  assert.equal(b.check, 'removed');
+  assert.equal((await jobs.checkAction(j, [2], 'undo')).status, 409);    // 빼지 않은 것은 되돌릴 것이 없다
+  assert.equal((await jobs.checkAction(j, [3], 'undo')).ok, true);
+  assert.equal(b.check, null);
+});

@@ -140,6 +140,8 @@ class FakeJob:
                         it["check"] = "ok"
                     elif body["action"] == "remove":
                         it["check"] = "removed"
+                    elif body["action"] == "undo":
+                        it["check"] = None
                     else:
                         it.update(status="working", _redo=1)
         route.fulfill(json=self.view())
@@ -190,7 +192,9 @@ class BulkCheckGridTest(unittest.TestCase):
             expect(retry.locator(".gd-ov .gd-o3")).to_have_text("Checked when it succeeds")
             expect(retry.locator(".gd-st")).to_have_text("1 missing line")   # 찾은 문제는 다른 칸처럼 칸 아래
         expect(page.locator('.gd-it[data-row="100"] .gd-ov, .gd-it[data-row="100"] .gd-dim')).to_have_count(0)   # 검토 필요 칸엔 덮개 없음
-        expect(head.locator("b")).to_have_text("4")
+        expect(head.locator("b")).to_have_text("3")   # 사람이 볼 것만 센다 — 자동으로 고치는 중인 것은 아래 한 줄로
+        if lang == "en":
+            expect(page.locator("#gdRh2")).to_have_text("Fixing 1 automatically")
         expect(page.locator("#gdRhGo")).to_be_enabled()
         expect(page.locator(".gd-it:not(.gd-hide) .gd-ra, .gd-it:not(.gd-hide) button")).to_have_count(0)
         bad_img = page.locator('.gd-it[data-row="100"]')
@@ -215,6 +219,7 @@ class BulkCheckGridTest(unittest.TestCase):
         expect(shown).to_have_count(3)
         self.assertEqual(sorted(shown.evaluate_all("ts => ts.map(t => t.dataset.row)")), ["100", "101", "102"])
         expect(head.locator("b")).to_have_text("3")
+        expect(page.locator("#gdRh2")).to_have_count(0)
         if lang == "en":
             expect(head).to_have_text("3 PDPs need to be checked")
             expect(page.locator("#gdRhGo")).to_have_text("Review")
@@ -280,6 +285,18 @@ class BulkCheckGridTest(unittest.TestCase):
         page.locator('.dk-bar [data-a="remove"]').click()
         expect(page.locator("#dkCap b")).to_have_text("BAD-FAIL")
         self.assertEqual(job.posts[-1], {"rows": [101], "action": "remove", "by": "", "override": False})
+        undo = page.locator("#dkUndo button")   # 뺀 뒤 잠깐 '되돌리기' — 누르면 그 제품으로 돌아가 다시 검토
+        expect(undo).to_be_visible()
+        if lang == "en":
+            expect(undo).to_have_text("Undo")
+        undo.click()
+        expect(page.locator("#dkCap b")).to_have_text("BAD-SPEC")
+        self.assertEqual(job.posts[-1]["action"], "undo")
+        self.assertEqual(job.posts[-1]["rows"], [101])
+        expect(page.locator("#dkUndo")).to_be_hidden()
+        expect(page.locator('.dk-bar [data-a="remove"]')).to_be_enabled()
+        page.locator('.dk-bar [data-a="remove"]').click()
+        expect(page.locator("#dkCap b")).to_have_text("BAD-FAIL")
         expect(page.locator('.dk-bar [data-a="ok"]')).to_be_disabled()
         page.locator('.dk-bar [data-a="retry"]').click()
         self.assertEqual((job.posts[-1]["action"], job.posts[-1]["rows"]), ("retry", [102]))
@@ -294,8 +311,9 @@ class BulkCheckGridTest(unittest.TestCase):
         dl = page.locator("#ckDl")
         expect(dl).to_be_visible()
         self.assertAlmostEqual(dl.bounding_box()["y"], spot["y"], delta=1)
-        if width > 1179:
-            self.assertAlmostEqual(end_edge(dl.bounding_box(), rtl), end_edge(spot, rtl), delta=1)
+        if width > 1179:   # 버튼은 가운데 (모든 화면 같은 자리)
+            db = dl.bounding_box()
+            self.assertAlmostEqual(db["x"] + db["width"] / 2, width / 2, delta=2)
         inside("#ckDl")
         last = job.posts[-1]
         self.assertEqual(last["action"], "ok")
@@ -439,8 +457,9 @@ class BulkCheckGridTest(unittest.TestCase):
         expect(page.locator("#dkI")).to_have_text("–")
         expect(page.locator("#dkNn")).to_have_text(" / 1")
         expect(page.locator("#dkCmp")).to_be_hidden()
-        for b in page.locator(".dk-bar .dk-act").all():
-            expect(b).to_be_disabled()
+        expect(page.locator('.dk-bar [data-a="remove"]')).to_be_enabled()   # 고치는 중이어도 이번 엑셀에서 뺄 수는 있다
+        for k in ("retry", "ok"):
+            expect(page.locator(f'.dk-bar [data-a="{k}"]')).to_be_disabled()
         ov = card.locator(".dk-ov")
         if lang == "en":
             expect(ov.locator(".dk-o2")).to_have_text("Re-crawling from lg.com…")

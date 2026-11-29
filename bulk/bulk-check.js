@@ -43,27 +43,27 @@
   const TXD = {
     en: { rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
       okIn: 'Looks fine · include',
-      rsNeed: (n) => (n === 1 ? `${n} PDP needs to be checked` : `${n} PDPs need to be checked`), rsAll: (n) => `All ${n} PDPs are ready`, rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
+      rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs to be checked` : `${n} PDPs need to be checked`), rsAll: (n) => `All ${n} PDPs are ready`, rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
       rcCrawl: 'Re-crawling from lg.com…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Checked when it succeeds', chk: 'Checked',
       allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} images`, moreRows: (n) => `+ ${n} more rows`, confirmDl: (n) => `Confirm ${n} & download` },
     th: { rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', noneN: n => `${n} รายการไม่มีเนื้อหาบน lg.com`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
       okIn: 'ดูแล้วโอเค · ใส่ไว้',
-      rsNeed: (n) => `PDP ที่ต้องตรวจสอบ ${n} รายการ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
+      rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ที่ต้องตรวจสอบ ${n} รายการ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
       rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะเป็น “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
       allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'คำอธิบาย', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} และดาวน์โหลด` },
     ko: { rmS: '빼기', viewAll: (n) => `전체 보기 ${n}`, moreBelow: '아래에 더 있음', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비됨', noLg: 'lg.com에 내용 없음', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
       okIn: '괜찮음 · 포함',
-      rsNeed: (n) => `확인이 필요한 PDP ${n}개`, rsAll: (n) => `PDP ${n}개 모두 준비됨`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
+      rsFix: (n) => `자동으로 고치는 중 ${n}개`, rsFixAll: (n) => `PDP ${n}개 자동으로 고치는 중`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP ${n}개`, rsAll: (n) => `PDP ${n}개 모두 준비됨`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
       rcCrawl: 'lg.com에서 다시 크롤링 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '다시 시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
       allDone: '모두 확인함', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
     de: { rmS: 'Entfernen', viewAll: (n) => `Alle ${n} ansehen`, moreBelow: 'Weiter unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus dieser Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI prüft', goDl: 'Bestätigen & herunterladen',
       okIn: 'Passt · übernehmen',
-      rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => `Alle ${n} PDPs sind bereit`, rv: 'Prüfen', redoN: (n) => `${n} werden neu vorbereitet…`,
+      rsFix: (n) => `${n} werden automatisch korrigiert`, rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => `Alle ${n} PDPs sind bereit`, rv: 'Prüfen', redoN: (n) => `${n} werden neu vorbereitet…`,
       rcCrawl: 'Wird neu von lg.com geladen…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
       allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => `${n} Bilder`, moreRows: (n) => `+ ${n} weitere Zeilen`, confirmDl: (n) => `${n} bestätigen & herunterladen` },
     ar: { rmS: 'إزالة', viewAll: (n) => `عرض الكل ${n}`, moreBelow: 'المزيد بالأسفل', back: 'رجوع →', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا يوجد محتوى على lg.com', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'الذكاء الاصطناعي يفحص', goDl: 'تأكيد وتنزيل',
       okIn: 'يبدو جيدًا · تضمين',
-      rsNeed: (n) => `${n} صفحات تفاصيل تحتاج إلى مراجعة`, rsAll: (n) => `جميع صفحات التفاصيل (${n}) جاهزة`, rv: 'مراجعة', redoN: (n) => `جارٍ إعادة تجهيز ${n}…`,
+      rsFix: (n) => `جارٍ الإصلاح تلقائيًا: ${n}`, rsFixAll: (n) => `جارٍ إصلاح ${n} من صفحات التفاصيل تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} صفحات تفاصيل تحتاج إلى مراجعة`, rsAll: (n) => `جميع صفحات التفاصيل (${n}) جاهزة`, rv: 'مراجعة', redoN: (n) => `جارٍ إعادة تجهيز ${n}…`,
       rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcDraw: 'جارٍ تجهيز صفحة التفاصيل مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'ستُعلَّم كمُتحقَّق منها عند النجاح', chk: 'تم التحقق',
       allDone: 'تم فحص الكل', colModel: 'الطراز', colDesc: 'الوصف', imgsN: (n) => `${n} صور`, moreRows: (n) => `+ ${n} صفوف أخرى`, confirmDl: (n) => `تأكيد ${n} والتنزيل` },
   };
@@ -394,7 +394,7 @@
     }
     function nums() {
       let ok = 0, rev = 0, out = 0, bz = 0, none = 0;
-      for (const t of G.tiles.values()) { const c = t._cat; if (c === 'ok' || c === 'in') ok++; if (c === 'bad' || c === 'busy') rev++; if (c === 'out') out++; if (c === 'busy') bz++; if (c === 'none') none++; }
+      for (const t of G.tiles.values()) { const c = t._cat; if (c === 'ok' || c === 'in') ok++; if (c === 'bad') rev++; if (c === 'out') out++; if (c === 'busy') bz++; if (c === 'none') none++; }
       const box = byId('gdNums'), key = G.mode + (out || none ? 'o' : '');
       if (box._key !== key) {
         box._key = key;
@@ -407,8 +407,8 @@
       if (G.mode === 'scan') { byId('gdA').textContent = G.landed.size; byId('gdProg').style.width = (G.landed.size / Math.max(1, N) * 100) + '%'; }
       else { roll('gdA', ok); roll('gdB', rev); const c = byId('gdC'); if (c) c.textContent = [out ? T.removed(out) : '', none ? T.noneN(none) : ''].filter(Boolean).join(' · '); }
       const rb = byId('gdRev');
-      rb.disabled = G.mode === 'scan' || !rev;   // 다시 준비 중인 것은 검수 화면이 건너뛴다
-      byId('gdGo').disabled = G.mode === 'scan' || C.job.status !== 'ready' || rev > 0;
+      rb.disabled = G.mode === 'scan' || !(rev + bz);   // 고치는 중인 것도 검토에서 뺄 수 있다
+      byId('gdGo').disabled = G.mode === 'scan' || C.job.status !== 'ready' || rev + bz > 0;
     }
     // 결과가 나오는 대로 아래 줄을 따라 내려간다 — 사람이 스크롤하면 그만
     function follow(t) {
@@ -485,7 +485,7 @@
       G.root.insertBefore(head, G.list);
       G.root.classList.add('gd-rs');
       for (const t of G.tiles.values()) t.classList.toggle('gd-hide', !bad.includes(t));
-      G.list.scrollTop = 0; bigVars(bad.length); headline(bad.length);
+      G.list.scrollTop = 0; bigVars(bad.length); headline();
       for (const t of bad) if (t._marks) { t._ty = 0; t.querySelector('.gd-mv').style.transform = ''; focus(t, false); }   // 큰 칸 크기로 문제 자리 다시
       const b = byId('gdRhGo'); b.onclick = () => (G.rowN ? review() : confirmGo());
       G.rsKey = (ev) => {
@@ -494,17 +494,23 @@
       };
       document.addEventListener('keydown', G.rsKey);   // 버튼에 포커스를 두지 않는다 (검수 화면 버튼 자리에 포커스 테두리가 남지 않게) — Enter 는 위에서
       rise(byId('gdRhH'), 8);
-      bad.slice(0, 24).forEach((t, k) => rise(t, 14, 40 + k * 50));
+      bad.slice(0, 24).forEach((t) => rise(t, 14));   // 한꺼번에 살짝 (차례로 올라오지 않게, 2026-11-28 Impeccable 검토)
     }
     // 머리글 · 버튼: n 개면 '확인이 필요한 PDP n개' + 검토, 0 이면 '모두 준비됨' + 확인하고 받기. 글이 같으면 숫자만 굴린다
-    function headline(n) {
+    // 머리글 · 버튼 (2026-11-28 Impeccable 검토): 사람이 볼 것만 센다 — 자동으로 고치는 중인 것은 아래 한 줄로 따로.
+    //   볼 것 n 개면 '확인이 필요한 PDP n개' + 검토, 자동만 남으면 '자동으로 고치는 중 m개' + 검토(빼기만 가능), 0 이면 '모두 준비됨' + 확인하고 받기. 글이 같으면 숫자만 굴린다
+    function headline() {
       const h = byId('gdRhH'), b = byId('gdRhGo'); if (!h) return;
-      const num = n || N, full = (n ? T.rsNeed : T.rsAll)(num), at = full.indexOf(String(num));   // 숫자는 글과 같은 크기 · 굵기 (자리만 <b>)
-      const txt = [full.slice(0, at), full.slice(at + String(num).length)].map(e), key = (n ? 'n' : 'a') + txt.join('|');
+      const ts = [...G.tiles.values()], n = ts.filter((t) => t._cat === 'bad').length, m = ts.filter((t) => t._cat === 'busy').length;
+      const num = n || m || N, fn = n ? T.rsNeed : m ? T.rsFixAll : T.rsAll, full = fn(num), at = full.indexOf(String(num));   // 숫자는 글과 같은 크기 · 굵기 (자리만 <b>)
+      const txt = [full.slice(0, at), full.slice(at + String(num).length)].map(e), key = (n ? 'n' : m ? 'm' : 'a') + txt.join('|');
       if (h._key === key) roll('gdRhN', num);
       else { const first = h._key == null; h._key = key; h.innerHTML = `${txt[0]}<b id="gdRhN">${num}</b>${txt[1]}`; if (!first) rise(h, 8); }
-      const bl = n ? T.rv : T.goDl; if (b.textContent !== bl) b.textContent = bl;
-      G.rowN = n;
+      let sub = byId('gdRh2'); const st = n && m ? T.rsFix(m) : '';
+      if (st && !sub) { sub = document.createElement('p'); sub.className = 'gd-rh2'; sub.id = 'gdRh2'; h.after(sub); }
+      if (sub) { if (st) sub.textContent = st; else sub.remove(); }
+      const bl = n || m ? T.rv : T.goDl; if (b.textContent !== bl) b.textContent = bl;
+      G.rowN = n + m;
     }
     // 결과 화면 줄 다시: 통과한 칸은 살짝 작아지며 사라지고(짧게) 남은 칸은 제자리로 미끄러진다 (FLIP · 위치는 transform 만). 모션 줄이기면 바로
     const row = (anim) => (G.rowChain = (G.rowChain || Promise.resolve()).then(() => rowNow(anim)).catch(() => {}));
@@ -512,7 +518,7 @@
       if (!G.alive || !byId('gdRh')) return;
       const tiles = [...G.tiles.values()], out = tiles.filter((t) => !t.classList.contains('gd-hide') && !inRow(t)), back = tiles.filter((t) => t.classList.contains('gd-hide') && inRow(t));
       const n = tiles.filter(inRow).length;
-      if (!out.length && !back.length) { headline(n); return; }
+      if (!out.length && !back.length) { headline(); return; }
       // 통과한 칸(paint 가 ✓ 확인됨을 띄움): ~1초 보여 준 뒤 줄에서 빠진다
       const wait = Math.max(0, ...out.map((t) => (t._checked ? t._checked + 1000 - performance.now() : 0)));
       if (wait > 0) { await sleep(wait); if (!G.alive || !byId('gdRh')) return; }
@@ -525,7 +531,7 @@
         if (t._checked) { t._checked = 0; t._sk = null; t.classList.remove('gd-checked'); cover(t, null); const u = unitOf(t._k); if (u) paint(t, u, false); }
       }
       for (const t of back) t.classList.remove('gd-hide');
-      bigVars(n); headline(n);
+      bigVars(n); headline();
       for (const t of back) { if (t._marks) { t._ty = 0; t.querySelector('.gd-mv').style.transform = ''; focus(t, false); } if (anim) rise(t, 14); }
       for (const [t, r0] of first) {
         const r1 = t.getBoundingClientRect(), dx = r0.left - r1.left, dy = r0.top - r1.top;
@@ -554,7 +560,7 @@
       else if (!reduced()) {
         fadeIn(G.root.querySelector('.gd-top'), 420, 6);
         const lr = G.list.getBoundingClientRect(); let m = 0;
-        for (const t of G.tiles.values()) { if (m >= 44 || t.getBoundingClientRect().top > lr.bottom) break; fadeIn(t, 420, 8).effect.updateTiming({ delay: m++ * 8 }); }
+        for (const t of G.tiles.values()) { if (m++ >= 44 || t.getBoundingClientRect().top > lr.bottom) break; fadeIn(t, 420, 8); }   // 한꺼번에 (차례 없이)
       }
       const anim = !reduced();
       let pumping = true;
@@ -604,7 +610,7 @@
     // 가운데: 캐러셀 — 카드가 가로 한 줄, 가운데 카드가 크고 앞뒤 PDP 는 일부만 보이며 끝으로 갈수록 흐려짐. 넘기면 줄 전체가 미끄러지고
     //         카드 안 이미지는 살짝 늦게 따라옴(패럴랙스). 드래그 · 스와이프 · 가로 휠 · ← → 로 넘기기. 라이브러리 없이 CSS 전환 + 포인터 이벤트
     const ARL = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', ARR = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
-    D.root.insertAdjacentHTML('beforeend', `<div class="dk-top"><div class="dk-count"><b id="dkI"></b><span id="dkNn"></span></div><div class="dk-prog"><i id="dkProg"></i></div></div><div class="dk-cap" id="dkCap"></div>
+    D.root.insertAdjacentHTML('beforeend', `<div class="dk-top"><div class="dk-count"><b id="dkI"></b><span id="dkNn"></span><span class="dk-undo" id="dkUndo" hidden><span></span><button type="button"></button></span></div><div class="dk-prog"><i id="dkProg"></i></div></div><div class="dk-cap" id="dkCap"></div>
       <div class="dk-viewport" tabindex="0"><div class="dk-stage"><div class="dk-car" id="dkCar"><div class="dk-track" id="dkTrack"></div></div>
       <button class="dk-arw" id="dkPrev" type="button" aria-label="${e(rtl ? T.next : T.prev)}">${ARL}</button><button class="dk-arw" id="dkNext" type="button" aria-label="${e(rtl ? T.prev : T.next)}">${ARR}</button>
       <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div></div></div>
@@ -725,6 +731,7 @@
         n.style.transition = 'transform .78s cubic-bezier(.16,1,.3,1) .04s'; n.style.transform = 'translate3d(0,0,0)';
       }
     }
+    let guard = 0;   // 정하고 다음 카드로 넘어간 직후 0.4초는 버튼 셋을 잠근다 (두 번 눌러 다음 것까지 빠지지 않게, 2026-11-28)
     function layout(anim, kick) {   // kick: 넘긴 방향(+1 다음 · -1 이전) — 패럴랙스 시작점
       if (anim && !reduced()) track.style.transition = 'transform .52s cubic-bezier(.16,1,.3,1)'; else track.style.transition = 'none';
       track.style.transform = `translate3d(${-sgn * i * G.step}px,0,0)`;
@@ -787,8 +794,25 @@
       (rtl ? nextB : prevB).disabled = !i; (rtl ? prevB : nextB).disabled = i >= list.length - 1;
       // 버튼 셋은 늘 같은 자리 — 상태에 맞지 않는 것은 흐리게
       const chk = !!(el && el._checked);   // ✓ 확인됨을 보여 주는 동안은 누를 것 없음
-      const can = { remove: !chk && s !== 'rm' && s !== 'busy', retry: !chk && s !== 'rm' && s !== 'busy', ok: s === 'review' && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
-      acts.forEach((b) => { b.disabled = !can[b.dataset.a]; });
+      const can = { remove: !chk && s !== 'rm', retry: !chk && s !== 'rm' && s !== 'busy', ok: s === 'review' && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
+      const locked = performance.now() < guard;
+      acts.forEach((b) => { b.disabled = locked || !can[b.dataset.a]; });
+    }
+    // 뺀 뒤 5초 동안 '되돌리기' (숫자 옆) — 누르면 그 제품을 다시 검토로, 그 카드로 돌아간다
+    const undoEl = document.getElementById('dkUndo'); let undoT = 0;
+    function offerUndo(u) {
+      clearTimeout(undoT);
+      undoEl.firstElementChild.textContent = `${T.undone} · ${u[0].model || ''}`;
+      const ub = undoEl.lastElementChild; ub.textContent = T.undo; undoEl.hidden = false;
+      if (!reduced()) undoEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: EZ.out });
+      ub.onclick = async () => {
+        clearTimeout(undoT); undoEl.hidden = true;
+        if ((await act(core, u, 'undo')) !== true) { sync(); return; }
+        sync();
+        const k = list.findIndex((x) => ukey(x) === ukey(u));
+        if (alive && k >= 0 && k !== i) { const d = Math.sign(k - i); i = k; layout(true, d); }
+      };
+      undoT = setTimeout(() => { undoEl.hidden = true; }, 5000);
     }
     acts.forEach((b) => { b.onclick = async () => {
       const u = list[i], a = b.dataset.a;
@@ -796,12 +820,13 @@
       if ((await act(core, u, a, a === 'ok' ? { override: true } : null)) !== true) { sync(); return; }
       sync();
       if (!alive) return;
-      if (all) { if (i < list.length - 1) go(1); return; }
+      if (a === 'remove') offerUndo(u);
+      if (all) { if (i < list.length - 1) { guard = performance.now() + 400; go(1); setTimeout(() => { if (alive) panel(); }, 420); } return; }
       // 검토: 아직 정하지 않은 다음 건으로 (다시 준비 중인 것은 건너뜀) — 없으면 다시 준비가 끝나길 기다렸다가 완료로
       const n = list.length, order = [...Array(n).keys()].map((k) => (i + 1 + k) % n);
       let j = order.find((k) => open(list[k]) && !busy(list[k]));
       if (j == null) j = order.find((k) => open(list[k]));   // 남은 것이 다시 준비 중뿐이면 그 카드로 (통과하면 ✓ 확인됨 → 끝 화면)
-      if (j != null && j !== i) { const d = Math.sign(j - i); i = j; layout(true, d); return; }
+      if (j != null && j !== i) { const d = Math.sign(j - i); i = j; guard = performance.now() + 400; layout(true, d); setTimeout(() => { if (alive) panel(); }, 420); return; }
       if (j === i && open(list[i]) && !busy(list[i])) return;
       if (!list.some((x) => open(x))) { leave(); return; }
     }; });
@@ -997,8 +1022,8 @@
     const b = document.getElementById('ckAll');
     b.onclick = async () => {
       document.querySelectorAll('#dkBar .dk-act').forEach((x) => { x.disabled = true; });
-      const anim = !reduced(), okP = act(core, todo.flat(), 'ok');
-      if (anim) fillSheet(core, sh, true);   // 시트 연출은 바로, 다운로드는 확인 요청이 끝나는 대로 (연출을 기다리지 않음)
+      const okP = act(core, todo.flat(), 'ok');
+      fillSheet(core, sh);   // 칸이 바로 또렷해진다. 다운로드는 확인 요청이 끝나는 대로
       const outcome = await okP;
       if (outcome === 'review_changed') {
         const seen = new Map(todo.flat().map(it => [it.row, it]));
@@ -1012,7 +1037,6 @@
       }
       if (!outcome) { const msg = (document.getElementById('ckGo') || {}).textContent || ''; await finishView(core); alertLine(core, msg); return; }
       download(); doneTop(core);
-      if (!anim) fillSheet(core, sh, false);
     };
     if (go) b.click(); else b.focus();
   }
@@ -1023,43 +1047,26 @@
     line.innerHTML = doneLine(core); bar.innerHTML = dlBtn(core);
     if (!reduced()) [line, bar].forEach((x) => x.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EZ.out }));
   }
-  function doneView(core) { const sh = sheet(core); pageFrame(core, 3, doneLine(core), dlBtn(core), sh.html); fillSheet(core, sh, false); }
+  function doneView(core) { const sh = sheet(core); pageFrame(core, 3, doneLine(core), dlBtn(core), sh.html); fillSheet(core, sh); }
   // 엑셀 시트: 행 = 제품(엑셀 순서) · 행 번호 · 모델 · 설명 칸(강조). 9행 넘으면 앞 8행 + '+N행' 막대. 뺀 행은 처음부터 회색 빗금
   function sheet(core) {
     const T = C.T, e = core.esc;
-    const rows = C.units.flatMap((u) => u.map((x) => ({ row: x.row, model: x.model || x.title || '', u, rm: isRemoved(u) }))).sort((a, b) => a.row - b.row);
+    const rows = C.units.flatMap((u) => u.map((x) => ({ row: x.row, model: x.model || x.title || '', u, rm: isRemoved(u) || empty(u), none: empty(u) }))).sort((a, b) => a.row - b.row);
     const MAXR = 9, vis = rows.length > MAXR ? rows.slice(0, MAXR - 1) : rows, rest = rows.slice(vis.length), restOk = rest.filter((r) => !r.rm).length;
-    const fill = (r) => (r.rm ? `<span class="xs-rmv">${e(T.removedL)}</span>`
+    const fill = (r) => (r.rm ? `<span class="xs-rmv">${e(r.none ? T.noLg : T.removedL)}</span>`
       : `<span class="xs-fill">${(r.u[0].imgs || []).slice(0, 3).map((s) => `<img src="${e(small(s))}" alt="">`).join('')}<em>${e(T.imgsN((r.u[0].imgs || []).length))}</em></span>`);
     const html = `<div class="xs" id="xs"><div class="xs-hd"><i></i>${e(C.fileName || 'result.xlsx')}</div>
       <div class="xs-row xs-h"><span class="xs-n"></span><span class="xs-m">${e(T.colModel)}</span><span class="xs-d">${e(T.colDesc)}</span></div>
       ${vis.map((r, k) => `<div class="xs-row${r.rm ? ' xs-out' : ''}" data-k="${k}"><span class="xs-n">${r.row}</span><span class="xs-m">${e(r.model)}</span><span class="xs-d">${fill(r)}</span></div>`).join('')}
-      ${rest.length ? `<div class="xs-row xs-more"><span class="xs-n">…</span><span class="xs-m">${e(T.moreRows(rest.length))}</span><span class="xs-d"><span class="xs-bar"><i id="xsBar"></i></span></span></div>` : ''}</div>`;
+      ${rest.length ? `<div class="xs-row xs-more"><span class="xs-n">…</span><span class="xs-m">${e(T.moreRows(rest.length))}</span><span class="xs-d"><span class="xs-bar"><i id="xsBar" style="width:${(restOk / rest.length * 100).toFixed(1)}%"></i></span></span></div>` : ''}</div>`;
     return { html, vis, rest, restOk };
   }
-  // 내보내기 (확인하고 받기): 통과한 PDP 카드가 작아지며 그 행의 설명 칸으로 들어가 칸이 채워진다.
-  //   앞 몇 장(최대 5)만 날아가고 나머지 행은 한꺼번에 · 아래 행은 막대로 — 100개여도 ~2초. anim 이 없으면 바로 채운 상태
-  //   모션: 나타나기 expo.out → 칸으로 power3.out · 시차 90ms · 겹침 (HyperFrames). 아랍어는 칸 오른쪽부터
-  async function fillSheet(core, sh, anim) {
-    const e = core.esc, rtl = document.documentElement.dir === 'rtl', { vis, rest, restOk } = sh;
+  // 내보내기 (확인하고 받기): 설명 칸은 처음부터 채워진 채 흐리게 보이고(엑셀이 비어 보이지 않게), 확인하면 한꺼번에 또렷해진다.
+  //   카드가 날아 들어가는 연출 · 차례 없음 (2026-11-28 Impeccable 검토). 아래 행은 막대로
+  function fillSheet(core, sh) {
     const xs = document.getElementById('xs'); if (!xs) return;
-    const wrap = xs.parentNode, rowEl = (k) => xs.querySelector(`.xs-row[data-k="${k}"]`), bar = document.getElementById('xsBar');
-    const okRows = vis.map((r, k) => ({ r, k })).filter((x) => !x.r.rm), barTo = (rest.length ? restOk / rest.length * 100 : 100) + '%';
-    if (!anim) { okRows.forEach(({ k }) => rowEl(k).classList.add('xs-on', 'xs-now')); if (bar) bar.style.width = barTo; return; }
-    const fly = okRows.slice(0, 5), rel2 = (n) => { const a = n.getBoundingClientRect(), b = wrap.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; };
-    const src = rel2(xs), sx = src.x + src.w / 2 - 60, sy = src.y + src.h * 0.5 - 85;   // 카드 120×170 이 시트 가운데에서 나와
-    fly.forEach(({ r, k }, n) => {
-      const c = document.createElement('div'); c.className = 'xs-card'; c.innerHTML = `<img src="${e(small((r.u[0].imgs || [])[0] || ''))}" alt="">`; wrap.appendChild(c);
-      const d = rel2(rowEl(k).querySelector('.xs-d')), s = (d.h - 8) / 170, tx = rtl ? d.x + d.w - 16 - 120 * s : d.x + 6, ty = d.y + 4, x0 = sx + (n - 2) * 14, y0 = sy + Math.abs(n - 2) * 6;
-      const a = c.animate([{ transform: `translate(${x0}px,${y0 + 16}px) scale(.86)`, opacity: 0, easing: EZ.out },
-        { transform: `translate(${x0}px,${y0}px) scale(1) rotate(${(n - 2) * 2}deg)`, opacity: 1, offset: 0.24, easing: EZ.p3out },
-        { transform: `translate(${tx}px,${ty}px) scale(${s})`, opacity: 1 }], { duration: 820, delay: n * 90, fill: 'both' });
-      setTimeout(() => rowEl(k).classList.add('xs-on'), n * 90 + 700);   // 칸에 닿을 즈음 채워지기 시작 (겹침)
-      a.finished.then(() => c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: EZ.p3in, fill: 'forwards' }).finished.then(() => c.remove()), () => c.remove());
-    });
-    await sleep(Math.max(0, fly.length - 1) * 90 + 640);
-    okRows.slice(fly.length).forEach(({ k }, n) => setTimeout(() => { const x = rowEl(k); if (x) x.classList.add('xs-on'); }, n * 40));   // 나머지는 한꺼번에
-    if (bar) bar.animate([{ width: '0%' }, { width: barTo }], { duration: 520, easing: EZ.out, fill: 'forwards' });
+    sh.vis.forEach((r, k) => { if (!r.rm) { const x = xs.querySelector(`.xs-row[data-k="${k}"]`); if (x) x.classList.add('xs-on'); } });
+    xs.classList.add('xs-done');
   }
 
   // ── 시작 · 이어 보기 ──
