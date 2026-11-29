@@ -113,6 +113,8 @@ test('after a redeploy, resuming jobs skips a job this server is already running
   const id = 'abcdef0123456789';
   t.mock.method(store, 'getBuffer', async (key) => (key === 'bulk/jobs/active.json' ? Buffer.from(JSON.stringify([id])) : null));
   const put = t.mock.method(store, 'putBuffer', async () => true);
+  const local = path.join(bj.DIR, 'jobs', 'active.json'), had = fs.existsSync(local) ? fs.readFileSync(local) : null;
+  t.after(() => { if (had) fs.writeFileSync(local, had); else fs.rmSync(local, { force: true }); });   // 로컬에 남기지 않는다
   bj._live.add(id);
   t.after(() => bj._live.delete(id));
   await bj.resumeAll();   // 건너뛰지 않으면: 작업을 찾고(없으면) 진행 중 목록에서 지우거나, 있으면 행을 대기로 되돌려 한 번 더 시작한다
