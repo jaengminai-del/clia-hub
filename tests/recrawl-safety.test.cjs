@@ -107,3 +107,18 @@ test('a product with no content on lg.com is not an error: no retry, row left as
   assert.equal(bj.exportBlocked(empty), false);
   assert.equal(bj.exportBlocked({ status: 'failed' }), true);
 });
+
+test('after a redeploy, resuming jobs skips a job this server is already running', async (t) => {
+  const bj = require('../bulk-jobs');
+  const id = 'abcdef0123456789';
+  t.mock.method(store, 'getBuffer', async (key) => (key === 'bulk/jobs/active.json' ? Buffer.from(JSON.stringify([id])) : null));
+  const put = t.mock.method(store, 'putBuffer', async () => true);
+  bj._live.add(id);
+  t.after(() => bj._live.delete(id));
+  await bj.resumeAll();   // 건너뛰지 않으면: 작업을 찾고(없으면) 진행 중 목록에서 지우거나, 있으면 행을 대기로 되돌려 한 번 더 시작한다
+  assert.equal(put.mock.callCount(), 0);
+  assert.ok(bj._live.has(id));
+  bj._live.delete(id);    // 이 서버가 돌리지 않는 작업이면 평소대로 처리(여기서는 기록이 없어 목록에서 뺀다)
+  await bj.resumeAll();
+  assert.ok(put.mock.calls.some((c) => c.arguments[0] === 'bulk/jobs/active.json'));
+});
