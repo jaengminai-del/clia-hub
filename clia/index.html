@@ -3181,7 +3181,7 @@ function showDetail(p){
   <div class="dt-info">
     <div class="dp-cat">${p.cat} > ${p.sub}</div>
     <div class="dp-name" data-no-i18n>${p.nm}</div>
-    <div class="dp-meta">${t('dp.model')}: <code>${p.id}</code> | ${corpLabel(productCorp(p))}<a class="dt-ext" href="${p.url}" target="_blank" rel="noopener">${t('dp.view').replace(/\s*[→←]\s*$/,'')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></div>
+    <div class="dp-meta">${t('dp.model')}: <code>${p.id}</code><a class="dt-ext" href="${p.url}" target="_blank" rel="noopener">${t('dp.view').replace(/\s*[→←]\s*$/,'')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></div>
     ${p.pr?`<div class="dp-price">${p.pr} ${p.op?'<del>'+p.op+'</del>':''}</div>`:''}
     <div class="ch-section">
       <div class="ch-label">${t('dp.channel')}</div>
