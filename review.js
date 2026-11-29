@@ -233,6 +233,14 @@ async function lgVisibilitySweep() {   // 이미 준비한 제품 (시작할 때
   return n;
 }
 
+// 다른 채널의 분석을 그대로 써도 되나: 같은 판 · 같은 이미지 묶음 · 같은 캡처.
+//   같은 영역이 일시 오류로 비었으면 쓰지 않고 새로 잰다 — 두 채널이 서로의 오류를 베껴 10분마다 다시 준비만 하던 것
+//   (2026-11-29 운영 TX2519DT3WT: 'Chromium을 실행할 수 없습니다' 가 몇 시간째 브라우저를 다시 열지 않고 이어짐)
+function reusable(other, hash, key, bytes) {
+  return !!(other && (other.v || 1) >= PREP_V && other.hash === hash && other.shot && other.shot.key === key
+    && other.shot.bytes === bytes && (other.align || !isTransientErr(other.alignErr)));
+}
+
 function runPrep(input) {
   return new Promise((resolve, reject) => {
     const p = require('child_process').execFile(python(), ['review_prep.py'], { cwd: PY_DIR, timeout: 5 * 60 * 1000, maxBuffer: 16 * 1024 * 1024,
@@ -303,8 +311,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     step('analyze');
     // 다른 채널을 이미 같은 이미지 묶음 · 같은 캡처로 준비했으면 분석(USP · 같은 영역)을 그대로 쓴다 — 오래 걸리는 다시 그리기를 건너뜀
     const other = readJson(fileOf(slug, ch === 'shopee' ? 'lazada' : 'shopee'));
-    if (allowReuse && other && (other.v || 1) >= PREP_V && other.hash === sl.hash && other.shot && shotPath && other.shot.key === st.key
-        && fs.existsSync(shotPath) && other.shot.bytes === fs.statSync(shotPath).size) {
+    if (allowReuse && shotPath && fs.existsSync(shotPath) && reusable(other, sl.hash, st.key, fs.statSync(shotPath).size)) {
       const { top, bottom, topHow, bottomHow, auto, w, h } = other.shot;
       return { shotPath, a: { usps: other.usps, sliceUsps: other.sliceUsps, secs: other.secs, kind: other.kind, lead: other.lead,
         align: other.align, alignErr: other.alignErr, shot: { w, h, top, bottom, topHow, bottomHow, auto } } };
@@ -717,4 +724,4 @@ router.post('/api/v1/review/item/:slug/crop', cr.auth, (req, res) => {
   res.json({ ok: true, top, bottom });
 });
 
-module.exports = { router, prepState, enqueue };
+module.exports = { router, prepState, enqueue, _reusable: reusable };
