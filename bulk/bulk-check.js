@@ -367,12 +367,31 @@
     for (const u of C.units) {
       const t = document.createElement('div'), it = u[0];
       t.className = 'gd-it gd-wait'; t._k = ukey(u); t._cat = 'wait'; t.dataset.row = it.row;
-      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="gd-band"></span></div>
+      // 준비 전 자리 (2026-12-01): 대표 이미지(320px WebP — 화면 밖은 뒤에서 차례로) · 없으면 모델명 + 작은 로딩 표시. PDP 첫 장이 오면 그 위를 덮는다
+      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><span class="gd-ph" aria-hidden="true"><img class="gd-th" alt="" decoding="async" loading="lazy"><span class="gd-phm">${e(it.model || '')}</span><i class="gd-spin"></i></span><div class="gd-mv"></div><span class="gd-band"></span></div>
         <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       G.tiles.set(t._k, t); frag.appendChild(t);
+      thumb(t, u);
     }
     gridEl.appendChild(frag);
 
+    // 대표 이미지: 서버가 알려 주는 대로 (CLIA 제품은 처음부터 · 신규는 크롤 직후) — 다 받은 뒤에 보이게 (빈 그림이 깜빡이지 않게)
+    function thumb(t, u) {
+      const th = (u.find((x) => x.thumb) || {}).thumb;
+      if (!th || t._th === th) return;
+      t._th = th;
+      const im = t.querySelector('.gd-th');
+      im.onload = () => t.classList.add('gd-hasth');
+      im.src = `/api/v1/img-thumb?w=320&url=${encodeURIComponent(th)}`;
+    }
+    // 화면 밖 칸의 대표 이미지 · PDP 첫 장을 뒤에서 조금씩 (보이는 칸은 브라우저가 먼저 — loading="lazy")
+    function preload() {
+      if (!G.alive) return;
+      const imgs = [...G.list.querySelectorAll('img[loading="lazy"]')].filter((im) => im.getAttribute('src')).slice(0, 4);
+      imgs.forEach((im) => { im.loading = 'eager'; });
+      setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(preload, { timeout: 1000 }) : preload()), imgs.length ? 300 : 1500);
+    }
+    setTimeout(preload, 1200);
     // PDP 내용: 통과한 칸은 앞 3장만(lazy) — 칸 높이를 채우기에 충분. 문제 칸은 마지막 문제 자리 다음 장까지(바로 불러옴 · 몇 개뿐)
     function fill(t, u) {
       const it = u[0], key = JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai]);
@@ -385,6 +404,9 @@
         `<span class="gd-mk" style="top:calc(${m.y * 100}% - 4px);height:calc(${m.h * 100}% + 8px);left:calc(${m.x * 100}% + 3px);width:calc(${m.w * 100}% - 6px)"></span>`).join('') : ''}</span>`).join('');
       mv.style.transform = ''; t._ty = 0; t._marks = last >= 0;
       t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length);
+      // PDP 첫 장이 실제로 오면 준비 전 자리를 걷는다 (그 전까지는 대표 이미지 · 모델명이 그대로 — 빈 칸이 보이지 않게)
+      const first = mv.querySelector('img');
+      if (first) { const show = () => t.classList.add('gd-filled'); if (first.complete && first.naturalWidth) show(); else { first.addEventListener('load', show, { once: true }); first.addEventListener('error', show, { once: true }); } }
       return true;
     }
     // 문제 자리가 보이게 PDP 를 그만큼 내려 둔다 (자리는 첫 문제 표시)
@@ -494,6 +516,7 @@
     function update(anim) {
       for (const [k, t] of G.tiles) {
         const u = unitOf(k); if (!u) continue;
+        thumb(t, u);
         if (!G.landed.has(k)) { if (settled(u) && !G.qs.has(k)) { G.qs.add(k); G.q.push(k); } continue; }
         paint(t, u, anim);
       }
