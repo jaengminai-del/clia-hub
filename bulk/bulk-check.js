@@ -87,15 +87,14 @@
   };
   // 신규 등록 · 예상 시간 (2026-11-30): 오래 걸리면 시작 전에 '모든 제품 준비까지 약 X' (신규 가져오기 + PDP 만들기, 사람의 Check 는 빼고)
   //   진행 중에는 등록 수 · 남은 시간. 시간 표기(분 · 시간 · 범위)는 bulk-i18n.js BULK_DUR
-  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const TXE = {
     en: {
       regFetch: 'Fetching products from LG.com',
       grpSearch: 'Search BU or product group', grpAllBu: 'All', grpAll: 'Select all', grpNone: 'Clear', grpOnlyNew: 'Only groups with new products', grpSum: (g, n) => `${g} ${g === 1 ? 'group' : 'groups'} · ${n.toLocaleString()} new`, grpRow0: 'No new products', grpEmpty: 'No matching product groups.',
       optAll: (n) => `Match all ${n.toLocaleString()} products`, optOwn: (n) => `Match ${n.toLocaleString()} existing CLIA products only`, optGrp: 'Match selected product groups', optBack: 'Back',
-      grpT: (x) => `${cap(x)} until your selected products are ready to check`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
+      grpT: (x) => `Preparing the selected products will take ${x}`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
       grpNote: 'New products you don’t select stay unchanged this time. Upload the same file again later to do the rest.', grpStart: 'Start',
-      estAll: (x) => `${cap(x)} until every product is ready to check`,
+      estAll: (x) => `Preparing all products will take ${x}`,
       estMail: 'Want us to email you when it’s done?', estMailPh: 'name@lge.com', estBadMail: 'Enter a valid email address.',
       regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
     th: {
