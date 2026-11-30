@@ -50,13 +50,16 @@ button { font-family: inherit; }
 .proc .msg { font-size: 17px; font-weight: 700; min-height: 26px; }
 .proc .fn { color: var(--muted); font-size: 13px; margin-top: 6px; }
 .dots::after { content: ''; animation: dots 1.2s steps(4) infinite; }
-.bar2 { width: 240px; height: 4px; border-radius: 2px; background: var(--clia-gray-100); margin: 20px auto 0; overflow: hidden; }
+.bar2 { width: 240px; height: 4px; border-radius: 2px; background: var(--clia-gray-100); margin: 0 auto; overflow: hidden; }
 .bar2 i { display: block; width: 40%; height: 100%; background: var(--red); border-radius: 2px; animation: slide 1.1s ease-in-out infinite; }
 .bar2.det i { animation: none; transition: width .4s; }
-.proc .pnum { color: var(--muted); font-size: 13px; margin-top: 10px; min-height: 20px; font-variant-numeric: tabular-nums; }
-.proc .ppct { margin-top: 18px; font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; min-height: 40px; }
-.proc .ppct:empty { min-height: 0; margin-top: 0; }
-.proc .ppct:not(:empty) + .bar2 { margin-top: 12px; }
+.proc .ppct { font-size: 40px; line-height: 1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; min-height: 40px; }
+.proc .ppct:empty { min-height: 0; }
+.proc .ppct:not(:empty) + .bar2 { margin-top: 14px; }
+.proc .bar2 + .msg { margin-top: 16px; font-size: 15px; font-weight: 600; color: var(--clia-gray-700); }
+#pmsg { display: inline-block; transition: opacity .22s ease, transform .22s ease; font-variant-numeric: tabular-nums; }
+#pmsg.out { opacity: 0; transform: translateY(-4px); }
+@media (prefers-reduced-motion: reduce) { #pmsg { transition: opacity .22s ease; } #pmsg.out { transform: none; } }
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes scan { 0% { top: -26px; } 100% { top: 88px; } }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
@@ -393,19 +396,15 @@ button.eb { cursor: pointer; }
 .ck-bar { height: 6px; border-radius: 999px; background: var(--clia-gray-100); margin-top: 10px; overflow: hidden; } .ck-bar i { display: block; height: 100%; background: var(--clia-gray-900); border-radius: 999px; transition: width .4s; }
 .ck-skip { margin-top: 14px; font-size: 13px; color: var(--muted); } .ck-skip a { color: var(--clia-gray-900); text-decoration: underline; text-underline-offset: 3px; margin-left: 4px; }
 .ck-skip .ck-src { margin-left: 10px; color: var(--clia-gray-400); font-size: 12px; }
-/* 신규 등록 예상 시간 (2026-11-30): 준비 카드의 한 줄 · 오래 걸릴 때 확인 카드 */
-.ck-est { margin-top: 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ck-long .ck-lt { margin-top: 22px; font-size: 13px; font-weight: 600; color: var(--muted); }
-.ck-long .ck-le { margin-top: 4px; font-size: 26px; font-weight: 700; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.ck-long .ck-ln { margin-top: 6px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ck-notes { margin: 18px 0 0; padding: 14px 16px 14px 32px; border-radius: 12px; background: var(--clia-gray-50, #F7F7F7); font-size: 13px; line-height: 1.6; color: var(--clia-gray-700); }
-[dir="rtl"] .ck-notes { padding: 14px 32px 14px 16px; }
-.ck-notes li + li { margin-top: 4px; }
-.ck-mail { display: flex; align-items: center; gap: 8px; margin-top: 18px; font-size: 14px; cursor: pointer; } .ck-mail input { width: 16px; height: 16px; accent-color: var(--clia-gray-900); }
-.ck-mailin { margin-top: 8px; width: 100%; max-width: 360px; height: 38px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 10px; font: inherit; font-size: 14px; }
+/* 오래 걸리는 준비 — 시작 전 (2026-11-30): 다른 Check 화면과 같은 위 줄 (큰 한 줄 · 가운데 버튼) + 작은 설명 두 줄 · 완료 메일 */
+.ck-eta .dk-line b { font-size: 24px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; text-align: center; }
+.ck-eta-b { max-width: 560px; margin: 18px auto 0; padding: 0 20px; text-align: center; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.ck-eta-b p { margin: 0; } .ck-eta-b p + p { margin-top: 2px; }
+.ck-mail { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 20px; color: var(--clia-gray-900); font-size: 14px; }
+.ck-mail label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .ck-mail input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--clia-gray-900); }
+.ck-mailin { width: 260px; max-width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 10px; font: inherit; font-size: 14px; }
 .ck-mailin:focus { outline: 2px solid var(--clia-gray-900); outline-offset: 1px; }
-.ck-long .ck-why:empty { display: none; } .ck-long .ck-why { margin-top: 14px; }
-.ck-btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; } .ck-btns .pill { height: 40px; padding: 0 22px; font-size: 14px; }
+.ck-eta .ck-why:empty { display: none; } .ck-eta .ck-why { margin-top: 14px; }
 .ck-sl { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; max-height: 300px; overflow: auto; }
 .ck-sl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 14px; font-size: 13px; border-top: 1px solid var(--clia-gray-100); } .ck-sl > div:first-child { border-top: 0; }
 .ck-sl .ck-slh { color: var(--muted); font-size: 12px; background: var(--clia-gray-100); }
@@ -713,7 +712,8 @@ a.dk-act { display: inline-flex; align-items: center; justify-content: center; t
   </section>
 
   <section id="s2" class="hidden">
-    <div class="proc"><div class="sheet"><i></i></div><div class="msg"><span id="pmsg"></span><span class="dots"></span></div><div class="fn" id="pfile"></div><div class="ppct" id="ppct" aria-live="polite"></div><div class="bar2"><i></i></div><div class="pnum" id="pnum"></div></div>
+    <!-- 매칭 로딩 (2026-11-30 화면 피드백): 아이콘 → 큰 % + 막대 → 문구 한 줄 (단계 · 확인 수 · 매칭 수가 몇 초마다 바뀐다) -->
+    <div class="proc"><div class="sheet"><i></i></div><div class="ppct" id="ppct" aria-live="polite"></div><div class="bar2"><i></i></div><div class="msg"><span id="pmsg"></span><span class="dots"></span></div><div class="fn hidden" id="pfile"></div></div>
   </section>
 
   <section id="s3" class="hidden">

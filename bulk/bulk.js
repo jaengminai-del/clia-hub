@@ -126,23 +126,42 @@
 
   // 업로드 매칭 진행 (2026-11-30): 지금 단계 + 숫자 + 막대 (전체를 알면 채워지는 막대, 모르면 왔다 갔다)
   //   % (2026-11-30): 매칭(엑셀 확인 → 상품 목록 → 페이지 확인)만으로 0→100 — 서버가 실제 시간 비중으로 계산, 뒤로 가지 않음.
-  //   내보내기(준비 시작) 뒤 진행은 Check 화면에서 따로 0→100 (bulk-check.js)
+  //   내보내기(준비 시작) 뒤 진행은 Check 화면에서 따로 0→100 (bulk-check.js).
+  //   그 아래 문구 한 줄: 단계 → 'SKU 983개 중 829개 확인' → '673개 매칭됨' 을 몇 초마다 부드럽게 (숫자는 그때그때 새 값)
   let pctMax = 0;
   const pctText = (v) => `${v < 10 ? (Math.floor(v * 10) / 10).toFixed(1) : Math.floor(v)}%`;
+  const roll = { lines: [], i: 0, timer: null, fading: false };
+  function showLine(fade) {
+    const el = $('pmsg'), text = roll.lines[roll.i] || '';
+    el.nextElementSibling.hidden = roll.i > 0;   // '…' 는 단계 문구에만
+    if (el.textContent === text || roll.fading) return;
+    if (!fade) { el.textContent = text; return; }
+    roll.fading = true; el.classList.add('out');
+    setTimeout(() => { roll.fading = false; el.textContent = roll.lines[roll.i] || ''; el.classList.remove('out'); }, 220);
+  }
+  function rollLines(lines) {
+    if (lines.length !== roll.lines.length || lines[0] !== roll.lines[0]) roll.i = 0;   // 단계가 바뀌면 단계 문구부터
+    roll.lines = lines;
+    showLine(false);
+    if (lines.length > 1 && !roll.timer) roll.timer = setInterval(() => { roll.i = (roll.i + 1) % roll.lines.length; showLine(true); }, 2800);
+    if (lines.length <= 1 && roll.timer) { clearInterval(roll.timer); roll.timer = null; }
+  }
   function progress(p) {
-    const num = $('pnum'), bar = document.querySelector('#s2 .bar2'), big = $('ppct');
-    if (!p) { pctMax = 0; num.textContent = ''; big.textContent = ''; bar.classList.remove('det'); bar.firstElementChild.style.width = ''; return; }
+    const bar = document.querySelector('#s2 .bar2'), big = $('ppct');
+    if (!p) {
+      pctMax = 0; big.textContent = ''; bar.classList.remove('det'); bar.firstElementChild.style.width = '';
+      if (roll.timer) clearInterval(roll.timer);
+      Object.assign(roll, { lines: [], i: 0, timer: null }); $('pmsg').nextElementSibling.hidden = false;
+      return;
+    }
     if (typeof p.pct === 'number') {
       pctMax = Math.max(pctMax, p.pct);
       big.textContent = pctText(pctMax);
       bar.classList.add('det'); bar.firstElementChild.style.width = Math.min(100, pctMax).toFixed(1) + '%';
     }
-    if (p.phase === 'warming') $('pmsg').textContent = t('pWarm');   // 배포 · 재시작 직후 버킷에서 제품 데이터를 받는 동안
-    else if (p.phase === 'country') $('pmsg').textContent = t('pCountry');
-    else if (p.phase === 'sitemap') $('pmsg').textContent = t('pSitemap');
-    else if (p.phase === 'verify' || p.phase === 'done') $('pmsg').textContent = t('pVerify');
-    const det = (p.phase === 'verify' || p.phase === 'done') && p.total > 0;
-    num.textContent = det ? t('pNum', p.done, p.total, p.matched) + (p.unsure ? ' · ' + t('pUnsure', p.unsure) : '') : '';
+    const phase = p.phase === 'warming' ? t('pWarm') : p.phase === 'country' ? t('pCountry') : p.phase === 'sitemap' ? t('pSitemap') : t('pVerify');
+    const nums = (p.phase === 'verify' || p.phase === 'done') && p.total > 0 ? [t('pChecked', p.done, p.total), t('pMatched', p.matched)] : [];
+    rollLines([phase, ...nums]);
   }
 
   // 행 나누기: CLIA 제품 하나에 딱 맞음(ok) · 같은 나라 LG.com 에서 찾음(reg, 등록 후보) · 그 밖(skip)

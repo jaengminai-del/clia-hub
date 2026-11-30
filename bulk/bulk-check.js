@@ -85,47 +85,33 @@
       bImg: 'صورة lg.com مفقودة', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص التايلاندي', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'الموضع في صفحة التفاصيل غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يجب إعادة تجهيز صفحة التفاصيل لملف Excel', bLimit: 'حدود Shopee قطعت جزءًا من صفحة التفاصيل في Excel',
       w_img: (n) => `${n} صورة مفقودة`, w_txt: (n) => `${n} سطر مفقود`, w_spec: 'جدول مواصفات مفقود', w_sum: 'لا يوجد ملخص تايلاندي', nextP: 'التالي' },
   };
-  // 신규 등록 · 예상 시간 (2026-11-30): 시작 전 숫자 + 예상, 길면 확인을 받고 시작, 진행 중 남은 시간
-  //   시간 표기(분 · 시간 · 범위)는 bulk-i18n.js BULK_DUR
+  // 신규 등록 · 예상 시간 (2026-11-30): 오래 걸리면 시작 전에 '모든 제품 준비까지 약 X' (신규 가져오기 + PDP 만들기, 사람의 Check 는 빼고)
+  //   진행 중에는 등록 수 · 남은 시간. 시간 표기(분 · 시간 · 범위)는 bulk-i18n.js BULK_DUR
+  const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const TXE = {
-    en: {
-      estLine: (n, o) => `${n.toLocaleString()} new to register · ${o.toLocaleString()} already in CLIA`, estEta: (x) => `Estimated ${x}`,
-      estT: 'This will take a while', estHow: (c) => `New products are fetched from LG.com and registered in CLIA, ${c} at a time, before their PDP is made.`,
-      estWait: 'Meanwhile other bulk registrations wait behind this one, and hub crawls and review prep may be slower.',
-      estAhead: (n) => `${n.toLocaleString()} registrations from other work are already in line (included in the estimate).`,
-      estClose: 'You can close this window — it keeps running on the server and you can reopen it here.',
+    en: { estAll: (x) => `${cap(x)} until every product is ready to check`,
+      estIncl: (n) => `Includes fetching ${n.toLocaleString()} new products from LG.com and making the PDPs — not the time you spend checking.`,
+      estNote: 'Other bulk registrations wait behind this one meanwhile. You can close this window; it keeps running.',
       estMail: 'Email me when it is ready', estMailPh: 'name@lge.com', estStart: 'Start', estCancel: 'Cancel', estBadMail: 'Enter a valid email address.',
       regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
-    th: {
-      estLine: (n, o) => `ลงทะเบียนใหม่ ${n.toLocaleString()} · มีใน CLIA แล้ว ${o.toLocaleString()}`, estEta: (x) => `คาดว่าใช้เวลา ${x}`,
-      estT: 'งานนี้ใช้เวลานาน', estHow: (c) => `สินค้าใหม่จะดึงจาก LG.com และลงทะเบียนใน CLIA ครั้งละ ${c} รายการ ก่อนสร้าง PDP`,
-      estWait: 'ระหว่างนี้ การลงทะเบียนแบบ bulk อื่นจะรอคิวหลังงานนี้ และการ crawl หรือการเตรียมตรวจในฮับอาจช้าลง',
-      estAhead: (n) => `มีการลงทะเบียนจากงานอื่น ${n.toLocaleString()} รายการรออยู่ก่อน (รวมในเวลาที่คาดไว้แล้ว)`,
-      estClose: 'ปิดหน้าต่างนี้ได้ — งานยังทำต่อบนเซิร์ฟเวอร์ และกลับมาเปิดดูต่อที่นี่ได้',
+    th: { estAll: (x) => `${x} จนกว่าสินค้าทั้งหมดจะพร้อมให้ตรวจ`,
+      estIncl: (n) => `รวมการดึงสินค้าใหม่ ${n.toLocaleString()} รายการจาก LG.com และการสร้าง PDP — ไม่รวมเวลาที่คุณตรวจเอง`,
+      estNote: 'ระหว่างนี้การลงทะเบียน bulk อื่นจะรอคิวหลังงานนี้ ปิดหน้าต่างนี้ได้ งานยังทำต่อ',
       estMail: 'แจ้งทางอีเมลเมื่อเสร็จ', estMailPh: 'name@lge.com', estStart: 'เริ่ม', estCancel: 'ยกเลิก', estBadMail: 'กรุณากรอกอีเมลให้ถูกต้อง',
       regEta: (d, n, x) => `ลงทะเบียนแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()}` + (x ? ` · เหลืออีก ${x}` : '') },
-    ko: {
-      estLine: (n, o) => `신규 등록 ${n.toLocaleString()}개 · CLIA에 있는 제품 ${o.toLocaleString()}개`, estEta: (x) => `예상 ${x}`,
-      estT: '시간이 오래 걸리는 작업이에요', estHow: (c) => `신규 제품은 LG.com에서 가져와 CLIA에 등록한 뒤(동시에 ${c}개씩) PDP를 만들어요.`,
-      estWait: '그동안 다른 벌크 작업의 신규 등록은 이 작업 뒤에서 기다리고, 허브의 크롤·검토 준비도 느려질 수 있어요.',
-      estAhead: (n) => `지금 다른 작업의 등록 ${n.toLocaleString()}개가 먼저 줄에 있어요 (예상 시간에 포함).`,
-      estClose: '창을 닫아도 서버에서 계속되고, 여기서 다시 열어 이어 볼 수 있어요.',
+    ko: { estAll: (x) => `모든 제품 준비까지 ${x}`,
+      estIncl: (n) => `신규 제품 ${n.toLocaleString()}개를 LG.com에서 가져와 PDP를 만드는 시간이에요. 직접 Check하는 시간은 빼고요.`,
+      estNote: '그동안 다른 벌크 등록은 이 작업 뒤에서 기다려요. 창을 닫아도 계속돼요.',
       estMail: '끝나면 메일로 알려 주기', estMailPh: 'name@lge.com', estStart: '시작', estCancel: '취소', estBadMail: '메일 주소를 확인해 주세요.',
       regEta: (d, n, x) => `등록 ${n.toLocaleString()}개 중 ${d.toLocaleString()}개` + (x ? ` · 남은 시간 ${x}` : '') },
-    de: {
-      estLine: (n, o) => `${n.toLocaleString()} neu zu registrieren · ${o.toLocaleString()} schon in CLIA`, estEta: (x) => `Voraussichtlich ${x}`,
-      estT: 'Das dauert eine Weile', estHow: (c) => `Neue Produkte werden von LG.com geholt und in CLIA registriert (${c} gleichzeitig), danach wird die PDP erstellt.`,
-      estWait: 'Währenddessen warten andere Bulk-Registrierungen hinter diesem Auftrag, und Crawls sowie Review-Vorbereitung im Hub können langsamer sein.',
-      estAhead: (n) => `${n.toLocaleString()} Registrierungen aus anderen Aufträgen sind schon vorher dran (in der Schätzung enthalten).`,
-      estClose: 'Sie können das Fenster schließen — es läuft auf dem Server weiter und lässt sich hier wieder öffnen.',
+    de: { estAll: (x) => `${cap(x)}, bis alle Produkte zur Prüfung bereit sind`,
+      estIncl: (n) => `Enthält das Holen von ${n.toLocaleString()} neuen Produkten von LG.com und das Erstellen der PDPs — nicht die Zeit für Ihre eigene Prüfung.`,
+      estNote: 'Andere Bulk-Registrierungen warten so lange. Sie können das Fenster schließen; es läuft weiter.',
       estMail: 'Per E-Mail benachrichtigen, wenn fertig', estMailPh: 'name@lge.com', estStart: 'Starten', estCancel: 'Abbrechen', estBadMail: 'Bitte eine gültige E-Mail-Adresse eingeben.',
       regEta: (d, n, x) => `${d.toLocaleString()} von ${n.toLocaleString()} registriert` + (x ? ` · noch ${x}` : '') },
-    ar: {
-      estLine: (n, o) => `${n.toLocaleString()} للتسجيل الجديد · ${o.toLocaleString()} موجودة في CLIA`, estEta: (x) => `الوقت المتوقع ${x}`,
-      estT: 'ستستغرق هذه المهمة وقتًا', estHow: (c) => `تُجلب المنتجات الجديدة من LG.com وتُسجَّل في CLIA (${c} في كل مرة) ثم تُنشأ صفحة PDP.`,
-      estWait: 'في هذه الأثناء تنتظر تسجيلات الـ bulk الأخرى بعد هذه المهمة، وقد تبطؤ عمليات الزحف وتجهيز المراجعة في المركز.',
-      estAhead: (n) => `${n.toLocaleString()} تسجيلًا من أعمال أخرى في الدور قبل هذه المهمة (محسوبة في التقدير).`,
-      estClose: 'يمكنك إغلاق هذه النافذة — يستمر العمل على الخادم ويمكنك العودة إليه هنا.',
+    ar: { estAll: (x) => `${x} حتى تصبح كل المنتجات جاهزة للتحقق`,
+      estIncl: (n) => `يشمل جلب ${n.toLocaleString()} منتجًا جديدًا من LG.com وإنشاء صفحات PDP — دون الوقت الذي تقضيه في التحقق.`,
+      estNote: 'تنتظر تسجيلات الـ bulk الأخرى في هذه الأثناء. يمكنك إغلاق النافذة وسيستمر العمل.',
       estMail: 'أرسل لي بريدًا عند الانتهاء', estMailPh: 'name@lge.com', estStart: 'ابدأ', estCancel: 'إلغاء', estBadMail: 'أدخل بريدًا إلكترونيًا صحيحًا.',
       regEta: (d, n, x) => `تم تسجيل ${d.toLocaleString()} من ${n.toLocaleString()}` + (x ? ` · متبقٍ ${x}` : '') },
   };
@@ -1161,22 +1147,19 @@
     } catch (e) { alertLine(core, C.T.err + e.message); }
     return true;
   }
-  // 오래 걸리는 준비: 숫자 · 예상 시간 · 그동안의 영향 · 완료 메일 → [시작] 을 누르면 { email } , [취소] 면 null
+  // 오래 걸리는 준비 (2026-11-30 화면 피드백): 다른 Check 화면처럼 위 가운데 [취소] [시작] 줄, 그 위 큰 한 줄 '모든 제품 준비까지 약 X',
+  //   아래 작은 두 줄(무엇까지의 시간인지 · 그동안의 영향)과 완료 메일 → [시작] 이면 { email }, [취소] 면 null
   function confirmLong(core) {
-    const T = C.T, e = core.esc, est = C.est, el = frame(core, 1);
+    const T = C.T, e = core.esc, est = C.est, el = frame(core, 1, true);
     const mailOn = !!(core.S.cfg && core.S.cfg.mail);
     let who = ''; try { who = localStorage.getItem('clia-bulk-mail') || sessionStorage.getItem('clia_user') || ''; } catch (_) {}
     if (!/@/.test(who)) who = '';
-    el.innerHTML = `<div class="ck-wrap"><div class="ck-card ck-long" role="dialog" aria-labelledby="ckLongT">
-      <div class="ck-file"><svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v5h5"/></svg><b>${e(C.fileName)}</b><span>${e(T.rows(C.rowsN))}</span></div>
-      <div class="ck-lt" id="ckLongT">${e(T.estT)}</div>
-      <div class="ck-le">${e(T.estEta(fmtDur(T, est, sureOf(est))))}</div>
-      <div class="ck-ln">${e(T.estLine(est.crawls, est.own))}</div>
-      <ul class="ck-notes"><li>${e(T.estHow(est.conc))}</li><li>${e(T.estWait)}</li>${est.ahead ? `<li>${e(T.estAhead(est.ahead))}</li>` : ''}<li>${e(T.estClose)}</li></ul>
-      ${mailOn ? `<label class="ck-mail"><input type="checkbox" id="ckMailOn" ${who ? 'checked' : ''}><span>${e(T.estMail)}</span></label><input class="ck-mailin" id="ckMail" type="email" autocomplete="email" placeholder="${e(T.estMailPh)}" value="${e(who)}">` : ''}
-      <div class="ck-why" id="ckLongErr" role="alert"></div>
-      <div class="ck-btns"><button class="pill" id="ckNo" type="button">${e(T.estCancel)}</button><button class="pill on" id="ckYes" type="button">${e(T.estStart)}</button></div>
-    </div></div>`;
+    el.innerHTML = `<div class="gd gd-pg ck-eta" role="dialog" aria-labelledby="ckLongT">
+      <div class="gd-top"><div class="gd-acts"><button class="dk-act" id="ckNo" type="button">${e(T.estCancel)}</button><button class="dk-act pri" id="ckYes" type="button">${e(T.estStart)}</button></div>
+        <div class="gd-nums dk-line" id="ckLongT"><b>${e(T.estAll(fmtDur(T, est, sureOf(est))))}</b></div></div>
+      <div class="ck-eta-b"><p>${e(T.estIncl(est.crawls))}</p><p>${e(T.estNote)}</p>
+        ${mailOn ? `<div class="ck-mail"><label><input type="checkbox" id="ckMailOn" ${who ? 'checked' : ''}><span>${e(T.estMail)}</span></label><input class="ck-mailin" id="ckMail" type="email" autocomplete="email" placeholder="${e(T.estMailPh)}" value="${e(who)}"></div>` : ''}
+        <div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
     const on = document.getElementById('ckMailOn'), box = document.getElementById('ckMail');
     if (box) box.oninput = () => { on.checked = !!box.value.trim(); };
     return new Promise((done) => {

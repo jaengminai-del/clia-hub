@@ -3,7 +3,7 @@ window.BULK_TX = {
   en: {
     apPend: (n) => `${n} products not approved yet — the Excel opens when every product is approved`, apPendOff: (n) => `${n} products not approved yet (download lock is off)`,
     title: 'Bulk Excel', drop: 'Attach the Shopee / Lazada bulk Excel', dropSub: 'Drop an .xlsx file here or click to choose',
-    reading: 'Reading the Excel', matching: 'Matching products', pWarm: 'The server is loading product data', e_warming_up: ['The server is still loading product data', 'It was just updated or restarted. Attach the file again in a minute.'], pCountry: 'Checking the Excel', pSitemap: 'Getting the LG.com product list', pVerify: 'Checking products on LG.com', pNum: (d, n, m) => `${d.toLocaleString()} of ${n.toLocaleString()} SKUs checked · ${m.toLocaleString()} matched`, pUnsure: (n) => `LG.com did not answer for ${n.toLocaleString()} pages (kept as matched)`, again: 'Attach another file',
+    reading: 'Reading the Excel', matching: 'Matching products', pWarm: 'The server is loading product data', e_warming_up: ['The server is still loading product data', 'It was just updated or restarted. Attach the file again in a minute.'], pCountry: 'Checking the Excel', pSitemap: 'Getting the LG.com product list', pVerify: 'Checking products on LG.com', pChecked: (d, n) => `${d.toLocaleString()} of ${n.toLocaleString()} SKUs checked`, pMatched: (m) => `${m.toLocaleString()} matched`, again: 'Attach another file',
     
     selAll: 'Select all', selNone: 'Deselect all', viewList: 'List', viewGrid: 'Gallery',
     search: 'Search model or product name', qRes: (n) => `${n} results`, qSel: 'Select results', qDesel: 'Deselect results', shift: 'Tip: Shift + click selects a range',
@@ -63,7 +63,7 @@ window.BULK_TX = {
   th: {
     apPend: (n) => `ยังไม่อนุมัติ ${n} รายการ — ดาวน์โหลด Excel ได้เมื่ออนุมัติครบทุกสินค้า`, apPendOff: (n) => `ยังไม่อนุมัติ ${n} รายการ (ปิดการล็อกการดาวน์โหลด)`,
     title: 'Bulk Excel', drop: 'แนบไฟล์ Excel แบบ bulk ของ Shopee / Lazada', dropSub: 'วางไฟล์ .xlsx ที่นี่ หรือคลิกเพื่อเลือกไฟล์',
-    reading: 'กำลังอ่านไฟล์ Excel', matching: 'กำลังจับคู่สินค้า', pWarm: 'เซิร์ฟเวอร์กำลังโหลดข้อมูลสินค้า', e_warming_up: ['เซิร์ฟเวอร์ยังโหลดข้อมูลสินค้าไม่เสร็จ', 'เพิ่งอัปเดตหรือรีสตาร์ต กรุณาแนบไฟล์อีกครั้งในอีกสักครู่'], pCountry: 'กำลังตรวจสอบไฟล์ Excel', pSitemap: 'กำลังดึงรายการสินค้าจาก LG.com', pVerify: 'กำลังตรวจสอบสินค้าบน LG.com', pNum: (d, n, m) => `ตรวจแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()} SKU · จับคู่ได้ ${m.toLocaleString()}`, pUnsure: (n) => `LG.com ไม่ตอบกลับ ${n.toLocaleString()} หน้า (ยังจับคู่ไว้)`, again: 'แนบไฟล์อื่น',
+    reading: 'กำลังอ่านไฟล์ Excel', matching: 'กำลังจับคู่สินค้า', pWarm: 'เซิร์ฟเวอร์กำลังโหลดข้อมูลสินค้า', e_warming_up: ['เซิร์ฟเวอร์ยังโหลดข้อมูลสินค้าไม่เสร็จ', 'เพิ่งอัปเดตหรือรีสตาร์ต กรุณาแนบไฟล์อีกครั้งในอีกสักครู่'], pCountry: 'กำลังตรวจสอบไฟล์ Excel', pSitemap: 'กำลังดึงรายการสินค้าจาก LG.com', pVerify: 'กำลังตรวจสอบสินค้าบน LG.com', pChecked: (d, n) => `ตรวจแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()} SKU`, pMatched: (m) => `จับคู่ได้ ${m.toLocaleString()} รายการ`, again: 'แนบไฟล์อื่น',
     
     selAll: 'เลือกทั้งหมด', selNone: 'ยกเลิกทั้งหมด', viewList: 'รายการ', viewGrid: 'แกลเลอรี',
     search: 'ค้นหารุ่นหรือชื่อสินค้า', qRes: (n) => `ผลการค้นหา ${n} รายการ`, qSel: 'เลือกผลการค้นหา', qDesel: 'ยกเลิกผลการค้นหา', shift: 'เคล็ดลับ: Shift + คลิก เพื่อเลือกเป็นช่วง',
@@ -123,7 +123,7 @@ window.BULK_TX = {
   ko: {
     apPend: (n) => `승인 전 상품 ${n}개 — 모두 승인되면 엑셀을 받을 수 있어요`, apPendOff: (n) => `승인 전 상품 ${n}개 (다운로드 잠금 꺼짐)`,
     title: '벌크 엑셀', drop: 'Shopee / Lazada 벌크 엑셀을 첨부하세요', dropSub: '.xlsx 파일을 여기에 끌어 놓거나 눌러서 고르세요',
-    reading: '엑셀을 읽고 있습니다', matching: '제품을 매칭하고 있습니다', pWarm: '서버가 제품 데이터를 불러오는 중입니다', e_warming_up: ['서버가 아직 제품 데이터를 불러오는 중이에요', '방금 업데이트되었거나 다시 시작했어요. 1분쯤 뒤에 파일을 다시 첨부해 주세요.'], pCountry: '엑셀을 확인하고 있습니다', pSitemap: 'LG.com 상품 목록을 받고 있습니다', pVerify: 'LG.com 상품 페이지를 확인하고 있습니다', pNum: (d, n, m) => `SKU ${n.toLocaleString()}개 중 ${d.toLocaleString()}개 확인 · 매칭 ${m.toLocaleString()}개`, pUnsure: (n) => `LG.com 응답 없음 ${n.toLocaleString()}개 (매칭 유지)`, again: '다른 파일 첨부',
+    reading: '엑셀을 읽고 있습니다', matching: '제품을 매칭하고 있습니다', pWarm: '서버가 제품 데이터를 불러오는 중입니다', e_warming_up: ['서버가 아직 제품 데이터를 불러오는 중이에요', '방금 업데이트되었거나 다시 시작했어요. 1분쯤 뒤에 파일을 다시 첨부해 주세요.'], pCountry: '엑셀을 확인하고 있습니다', pSitemap: 'LG.com 상품 목록을 받고 있습니다', pVerify: 'LG.com 상품 페이지를 확인하고 있습니다', pChecked: (d, n) => `SKU ${n.toLocaleString()}개 중 ${d.toLocaleString()}개 확인`, pMatched: (m) => `${m.toLocaleString()}개 매칭됨`, again: '다른 파일 첨부',
     
     selAll: '전체 선택', selNone: '전체 해제', viewList: '리스트', viewGrid: '갤러리',
     search: '모델명·상품명 검색', qRes: (n) => `검색 결과 ${n}개`, qSel: '검색 결과 선택', qDesel: '검색 결과 해제', shift: '팁: Shift + 클릭으로 범위 선택',
@@ -183,7 +183,7 @@ window.BULK_TX = {
   de: {
     apPend: (n) => `${n} Produkte noch nicht freigegeben — die Excel-Datei gibt es, sobald alle freigegeben sind`, apPendOff: (n) => `${n} Produkte noch nicht freigegeben (Download-Sperre aus)`,
     title: 'Bulk-Excel', drop: 'Shopee-/Lazada-Bulk-Excel anhängen', dropSub: '.xlsx-Datei hier ablegen oder zum Auswählen klicken',
-    reading: 'Excel wird gelesen', matching: 'Produkte werden zugeordnet', pWarm: 'Der Server lädt die Produktdaten', e_warming_up: ['Der Server lädt noch die Produktdaten', 'Er wurde gerade aktualisiert oder neu gestartet. Hängen Sie die Datei in einer Minute erneut an.'], pCountry: 'Excel wird geprüft', pSitemap: 'LG.com-Produktliste wird geladen', pVerify: 'Produkte auf LG.com werden geprüft', pNum: (d, n, m) => `${d.toLocaleString()} von ${n.toLocaleString()} SKUs geprüft · ${m.toLocaleString()} zugeordnet`, pUnsure: (n) => `${n.toLocaleString()} Seiten ohne Antwort von LG.com (bleiben zugeordnet)`, again: 'Andere Datei anhängen',
+    reading: 'Excel wird gelesen', matching: 'Produkte werden zugeordnet', pWarm: 'Der Server lädt die Produktdaten', e_warming_up: ['Der Server lädt noch die Produktdaten', 'Er wurde gerade aktualisiert oder neu gestartet. Hängen Sie die Datei in einer Minute erneut an.'], pCountry: 'Excel wird geprüft', pSitemap: 'LG.com-Produktliste wird geladen', pVerify: 'Produkte auf LG.com werden geprüft', pChecked: (d, n) => `${d.toLocaleString()} von ${n.toLocaleString()} SKUs geprüft`, pMatched: (m) => `${m.toLocaleString()} zugeordnet`, again: 'Andere Datei anhängen',
     
     selAll: 'Alle auswählen', selNone: 'Alle abwählen', viewList: 'Liste', viewGrid: 'Galerie',
     search: 'Modell oder Produktname suchen', qRes: (n) => `${n} Treffer`, qSel: 'Treffer auswählen', qDesel: 'Treffer abwählen', shift: 'Tipp: Umschalt + Klick wählt einen Bereich',
@@ -243,7 +243,7 @@ window.BULK_TX = {
   ar: {
     apPend: (n) => `${n} منتجات غير معتمدة بعد — يتاح ملف Excel عند اعتماد كل المنتجات`, apPendOff: (n) => `${n} منتجات غير معتمدة بعد (قفل التنزيل متوقف)`,
     title: 'Excel مجمّع', drop: 'أرفق ملف Excel المجمّع من Shopee / Lazada', dropSub: 'أسقط ملف ‎.xlsx هنا أو انقر للاختيار',
-    reading: 'جارٍ قراءة الملف', matching: 'جارٍ مطابقة المنتجات', pWarm: 'يقوم الخادم بتحميل بيانات المنتجات', e_warming_up: ['ما زال الخادم يحمّل بيانات المنتجات', 'تم تحديثه أو إعادة تشغيله للتو. أرفق الملف مرة أخرى بعد دقيقة.'], pCountry: 'جارٍ فحص ملف Excel', pSitemap: 'جارٍ جلب قائمة منتجات LG.com', pVerify: 'جارٍ التحقق من المنتجات على LG.com', pNum: (d, n, m) => `تم فحص ${d.toLocaleString()} من ${n.toLocaleString()} SKU · تمت مطابقة ${m.toLocaleString()}`, pUnsure: (n) => `لم يرد LG.com على ${n.toLocaleString()} صفحة (تبقى مطابقة)`, again: 'إرفاق ملف آخر',
+    reading: 'جارٍ قراءة الملف', matching: 'جارٍ مطابقة المنتجات', pWarm: 'يقوم الخادم بتحميل بيانات المنتجات', e_warming_up: ['ما زال الخادم يحمّل بيانات المنتجات', 'تم تحديثه أو إعادة تشغيله للتو. أرفق الملف مرة أخرى بعد دقيقة.'], pCountry: 'جارٍ فحص ملف Excel', pSitemap: 'جارٍ جلب قائمة منتجات LG.com', pVerify: 'جارٍ التحقق من المنتجات على LG.com', pChecked: (d, n) => `تم فحص ${d.toLocaleString()} من ${n.toLocaleString()} SKU`, pMatched: (m) => `تمت مطابقة ${m.toLocaleString()}`, again: 'إرفاق ملف آخر',
     
     selAll: 'تحديد الكل', selNone: 'إلغاء تحديد الكل', viewList: 'قائمة', viewGrid: 'معرض',
     search: 'ابحث بالطراز أو اسم المنتج', qRes: (n) => `${n} نتائج`, qSel: 'تحديد النتائج', qDesel: 'إلغاء تحديد النتائج', shift: 'تلميح: Shift + نقرة لتحديد نطاق',
