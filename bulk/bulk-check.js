@@ -91,6 +91,7 @@
   const TXE = {
     en: {
       regFetch: 'Fetching products from LG.com',
+      grpSearch: 'Search BU or product group', grpAllBu: 'All', grpAll: 'Select all', grpNone: 'Clear', grpOnlyNew: 'Only groups with new products', grpSum: (g, n) => `${g} ${g === 1 ? 'group' : 'groups'} · ${n.toLocaleString()} new`, grpRow0: 'no new products', grpEmpty: 'No product groups match.',
       optAll: (n) => `Match all ${n.toLocaleString()} products`, optOwn: (n) => `Match ${n.toLocaleString()} existing CLIA products only`, optGrp: 'Match selected product groups', optBack: 'Back',
       grpT: (x) => `${cap(x)} until the chosen products are ready to check`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
       grpNote: 'New rows you leave out stay as they are this time. Upload the same file again later for the rest.', grpStart: 'Start',
@@ -99,6 +100,7 @@
       regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
     th: {
       regFetch: 'กำลังดึงสินค้าจาก LG.com',
+      grpSearch: 'ค้นหา BU หรือกลุ่มสินค้า', grpAllBu: 'ทั้งหมด', grpAll: 'เลือกทั้งหมด', grpNone: 'ล้าง', grpOnlyNew: 'เฉพาะกลุ่มที่มีสินค้าใหม่', grpSum: (g, n) => `${g} กลุ่ม · ใหม่ ${n.toLocaleString()}`, grpRow0: 'ไม่มีสินค้าใหม่', grpEmpty: 'ไม่พบกลุ่มสินค้าที่ตรงกัน',
       optAll: (n) => `จับคู่สินค้าทั้งหมด ${n.toLocaleString()} รายการ`, optOwn: (n) => `จับคู่เฉพาะสินค้าที่มีใน CLIA ${n.toLocaleString()} รายการ`, optGrp: 'จับคู่เฉพาะกลุ่มสินค้าที่เลือก', optBack: 'กลับ',
       grpT: (x) => `${x} จนกว่าสินค้าที่เลือกจะพร้อมให้ตรวจ`, grpOwn: (n) => `สินค้าที่มีใน CLIA ${n.toLocaleString()} รายการ · รวมเสมอ`, grpRow: (n, x) => `ใหม่ ${n.toLocaleString()} · ${x}`,
       grpNote: 'แถวใหม่ที่ไม่ได้เลือกจะคงไว้ตามเดิมในรอบนี้ อัปโหลดไฟล์เดิมอีกครั้งภายหลังเพื่อทำส่วนที่เหลือ', grpStart: 'เริ่ม',
@@ -107,6 +109,7 @@
       regEta: (d, n, x) => `ลงทะเบียนแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()}` + (x ? ` · เหลืออีก ${x}` : '') },
     ko: {
       regFetch: 'LG.com에서 제품을 가져오고 있습니다',
+      grpSearch: 'BU·제품군 검색', grpAllBu: '전체', grpAll: '전체 선택', grpNone: '전체 해제', grpOnlyNew: '신규 있는 것만 보기', grpSum: (g, n) => `제품군 ${g}개 · 신규 ${n.toLocaleString()}개`, grpRow0: '신규 없음', grpEmpty: '맞는 제품군이 없어요.',
       optAll: (n) => `전체 ${n.toLocaleString()}개 제품 매칭`, optOwn: (n) => `CLIA에 있는 제품 ${n.toLocaleString()}개만 매칭`, optGrp: '선택한 제품군만 매칭', optBack: '뒤로',
       grpT: (x) => `선택한 제품 준비까지 ${x}`, grpOwn: (n) => `CLIA에 있는 제품 ${n.toLocaleString()}개 · 항상 포함`, grpRow: (n, x) => `신규 ${n.toLocaleString()}개 · ${x}`,
       grpNote: '고르지 않은 신규 행은 이번엔 원본 그대로예요. 같은 파일을 다시 올리면 남은 것만 다시 안내해요.', grpStart: '시작',
@@ -115,6 +118,7 @@
       regEta: (d, n, x) => `등록 ${n.toLocaleString()}개 중 ${d.toLocaleString()}개` + (x ? ` · 남은 시간 ${x}` : '') },
     de: {
       regFetch: 'Produkte werden von LG.com geholt',
+      grpSearch: 'BU oder Produktgruppe suchen', grpAllBu: 'Alle', grpAll: 'Alle auswählen', grpNone: 'Auswahl aufheben', grpOnlyNew: 'Nur Gruppen mit neuen Produkten', grpSum: (g, n) => `${g} ${g === 1 ? 'Gruppe' : 'Gruppen'} · ${n.toLocaleString()} neu`, grpRow0: 'keine neuen Produkte', grpEmpty: 'Keine passenden Produktgruppen.',
       optAll: (n) => `Alle ${n.toLocaleString()} Produkte zuordnen`, optOwn: (n) => `Nur ${n.toLocaleString()} vorhandene CLIA-Produkte zuordnen`, optGrp: 'Ausgewählte Produktgruppen zuordnen', optBack: 'Zurück',
       grpT: (x) => `${cap(x)}, bis die gewählten Produkte zur Prüfung bereit sind`, grpOwn: (n) => `${n.toLocaleString()} Produkte schon in CLIA · immer dabei`, grpRow: (n, x) => `${n.toLocaleString()} neu · ${x}`,
       grpNote: 'Nicht gewählte neue Zeilen bleiben diesmal unverändert. Laden Sie dieselbe Datei später erneut hoch für den Rest.', grpStart: 'Starten',
@@ -123,6 +127,7 @@
       regEta: (d, n, x) => `${d.toLocaleString()} von ${n.toLocaleString()} registriert` + (x ? ` · noch ${x}` : '') },
     ar: {
       regFetch: 'جارٍ جلب المنتجات من LG.com',
+      grpSearch: 'ابحث عن BU أو مجموعة منتجات', grpAllBu: 'الكل', grpAll: 'تحديد الكل', grpNone: 'مسح', grpOnlyNew: 'المجموعات التي فيها منتجات جديدة فقط', grpSum: (g, n) => `${g} مجموعات · ${n.toLocaleString()} جديد`, grpRow0: 'لا منتجات جديدة', grpEmpty: 'لا توجد مجموعات مطابقة.',
       optAll: (n) => `مطابقة كل المنتجات (${n.toLocaleString()})`, optOwn: (n) => `مطابقة ${n.toLocaleString()} من منتجات CLIA الحالية فقط`, optGrp: 'مطابقة مجموعات المنتجات المحددة', optBack: 'رجوع',
       grpT: (x) => `${x} حتى تصبح المنتجات المختارة جاهزة للتحقق`, grpOwn: (n) => `${n.toLocaleString()} منتجًا موجودة في CLIA · مشمولة دائمًا`, grpRow: (n, x) => `${n.toLocaleString()} جديد · ${x}`,
       grpNote: 'تبقى الصفوف الجديدة غير المختارة كما هي هذه المرة. ارفع الملف نفسه لاحقًا لإكمال الباقي.', grpStart: 'ابدأ',
@@ -1146,8 +1151,8 @@
     const gkey = (x) => `${x.dv || ''}:${x.grp || 'Other'}`;
     const rowInfo = k.live.map((r) => ({ r,
       news: r.kind === 'bundle' ? r.p.parts.filter((x) => x.register).map((x) => ({ url: x.url, g: gkey(x) })) : r.kind === 'new' ? [{ url: r.p.url, g: gkey(r.p) }] : [],
-      owns: r.kind === 'bundle' ? r.p.parts.filter((x) => !x.register).map((x) => x.slug) : r.kind === 'new' ? [] : [r.p.slug] }));
-    const regs = new Set(rowInfo.flatMap((x) => x.news.map((n) => n.url))), own = new Set(rowInfo.flatMap((x) => x.owns));
+      owns: r.kind === 'bundle' ? r.p.parts.filter((x) => !x.register).map((x) => ({ slug: x.slug, g: gkey(x) })) : r.kind === 'new' ? [] : [{ slug: r.p.slug, g: gkey(r.p) }] }));
+    const regs = new Set(rowInfo.flatMap((x) => x.news.map((n) => n.url))), own = new Set(rowInfo.flatMap((x) => x.owns.map((o) => o.slug)));
     C.est = await core.api(`/api/v1/bulk/estimate?crawls=${regs.size}&rows=${k.live.length}`).catch(() => null);
     if (C.est) C.est.own = own.size;
     C.rowInfo = rowInfo;
@@ -1191,13 +1196,21 @@
     const mail = { v: /@/.test(who) ? who : '' };
     const info = C.rowInfo || [];
     const ownRows = info.filter((x) => !x.news.length).length;
-    // 제품군: 신규 주소 수 (같은 제품은 한 번) — 허브 목록 순서
+    // 제품군: 신규 주소 수 (같은 제품은 한 번) · CLIA 제품만 있는 제품군은 신규 0 — BU > 제품군, 허브 목록(clia/index.html GRP_ORDER)과 같은 순서
     const byG = new Map();
-    for (const x of info) for (const n of x.news) { if (!byG.has(n.g)) byG.set(n.g, new Set()); byG.get(n.g).add(n.url); }
-    const gName = (g) => { const [dv, grp] = g.split(':'), names = (window.BULK_TX[L] || window.BULK_TX.en).grp || {}; return (names[grp] || grp) + (grp === 'Other' && dv ? ` (${dv})` : ''); };
+    for (const x of info) {
+      for (const n of x.news) { if (!byG.has(n.g)) byG.set(n.g, new Set()); byG.get(n.g).add(n.url); }
+      for (const o of x.owns) if (!byG.has(o.g)) byG.set(o.g, new Set());
+    }
+    const NAMES = (window.BULK_TX[L] || window.BULK_TX.en).grp || {};
+    const gName = (g) => { const grp = g.split(':')[1]; return NAMES[grp] || grp; };
+    const dvOf = (g) => g.split(':')[0] || 'Other';
     const order = GORDER.flatMap(([dv, gs]) => gs.map((g) => `${dv}:${g}`));
     const groups = [...byG.keys()].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
+    const dvs = [...GORDER.map(([dv]) => dv), ...groups.map(dvOf)].filter((dv, i, a) => a.indexOf(dv) === i && groups.some((g) => dvOf(g) === dv));
     const chosen = new Set();
+    const G = { q: '', chips: new Set(), onlyNew: true, closed: new Set() };   // 검색 · BU 칩(비면 전체) · 신규 있는 것만 · 접힌 BU
+
     const pick = () => {   // 고른 제품군 → 준비할 행 · 크롤 수
       const rows = info.filter((x) => x.news.every((n) => chosen.has(n.g)));
       return estFor(est, new Set(rows.flatMap((x) => x.news.map((n) => n.url))).size, rows.length);
@@ -1228,23 +1241,81 @@
         const g = document.getElementById('ckGrp'); if (g) g.onclick = groupView;
         document.getElementById('ckAll').focus();
       }
+      // 제품군 골라서 (2026-12-01 피드백): BU 헤더(그 BU 전체 선택 · 일부면 중간 상태 · 합계 · 접기) > 제품군(들여쓰기).
+      //   위에 고정되는 줄: 검색(BU · 제품군 이름) · BU 칩(여러 개) · 전체 선택/해제(보이는 것만) · 신규 있는 것만 보기
       function groupView() {
+        const crawlTime = (n) => fmtDur(T, { mid: n * est.basis.crawl.p[1] / est.conc }, true);
         const total = () => { const p = pick(); return T.grpT(fmtDur(T, p, sureOf(p))); };
-        const one = (n) => fmtDur(T, { low: n * est.basis.crawl.p[1] / est.conc, mid: n * est.basis.crawl.p[1] / est.conc, high: n * est.basis.crawl.p[1] / est.conc }, true);
-        el.innerHTML = `<div class="gd gd-pg ck-eta" role="dialog" aria-labelledby="ckLongT">
-          ${top(total(), btn('ckGBack', T.optBack) + btn('ckGStart', T.grpStart, true, !info.some((x) => !x.news.length) && !chosen.size))}
-          <div class="ck-eta-b"><ul class="ck-grps">
-            <li class="ck-gown"><span class="ck-gn">${e(T.grpOwn(est.own))}</span></li>
-            ${groups.map((g) => `<li><label><input type="checkbox" data-g="${e(g)}" ${chosen.has(g) ? 'checked' : ''}><span class="ck-gn">${e(gName(g))}</span><span class="ck-gm">${e(T.grpRow(byG.get(g).size, one(byG.get(g).size)))}</span></label></li>`).join('')}
-          </ul><p class="ck-gnote">${e(T.grpNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
+        const summary = () => { const n = [...chosen].filter((g) => byG.get(g).size).length; return n ? T.grpSum(n, pick().crawls) : ''; };
+        const low = (x) => String(x || '').toLowerCase();
+        const q = () => low(G.q.trim());
+        const buHit = (dv) => !!q() && low(dv).includes(q());
+        const visible = (g) => {
+          const dv = dvOf(g);
+          if (G.chips.size && !G.chips.has(dv)) return false;
+          if (G.onlyNew && !byG.get(g).size) return false;
+          if (!q() || buHit(dv)) return true;   // BU 가 맞으면 그 아래 전체
+          return low(gName(g)).includes(q()) || low(g.split(':')[1]).includes(q());
+        };
+        const pickable = (g) => byG.get(g).size > 0;
+        const urlsOf = (gs) => new Set(gs.flatMap((g) => [...byG.get(g)])).size;
+        el.innerHTML = `<div class="gd gd-pg ck-eta ck-gv" role="dialog" aria-labelledby="ckLongT">
+          ${top(total(), btn('ckGBack', T.optBack) + btn('ckGStart', T.grpStart, true, false))}
+          <div class="ck-gsum" id="ckGSum" aria-live="polite"></div>
+          <div class="ck-eta-b ck-gscroll">
+            <div class="ck-gbar">
+              <input class="ck-gq" id="ckGQ" type="search" autocomplete="off" placeholder="${e(T.grpSearch)}" aria-label="${e(T.grpSearch)}" value="${e(G.q)}">
+              <div class="ck-gtools">
+                <div class="ck-chips" role="group">${['', ...dvs].map((dv) => `<button type="button" class="ck-chip" data-dv="${e(dv)}">${e(dv || T.grpAllBu)}</button>`).join('')}</div>
+                <span class="ck-gsp"></span>
+                <button type="button" class="ck-lnk" id="ckGAll">${e(T.grpAll)}</button><button type="button" class="ck-lnk" id="ckGNone">${e(T.grpNone)}</button>
+                <label class="ck-tog"><input type="checkbox" id="ckGNew" ${G.onlyNew ? 'checked' : ''}><span>${e(T.grpOnlyNew)}</span></label>
+              </div>
+            </div>
+            <div class="ck-gown">${e(T.grpOwn(est.own))}</div>
+            <div id="ckGList"></div>
+            <p class="ck-gnote">${e(T.grpNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div>
+          </div></div>`;
         bindMail();
-        el.querySelectorAll('input[data-g]').forEach((c) => { c.onchange = () => {
-          if (c.checked) chosen.add(c.dataset.g); else chosen.delete(c.dataset.g);
+        const list = document.getElementById('ckGList');
+        function paint() {
           document.querySelector('#ckLongT b').textContent = total();
+          document.getElementById('ckGSum').textContent = summary();
           document.getElementById('ckGStart').disabled = !info.some((x) => !x.news.length) && !chosen.size;
-        }; });
+          el.querySelectorAll('.ck-chip').forEach((c) => { const on = c.dataset.dv ? G.chips.has(c.dataset.dv) : !G.chips.size; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+          const parts = dvs.map((dv) => {
+            const gs = groups.filter((g) => dvOf(g) === dv && visible(g));
+            if (!gs.length) return '';
+            const pk = gs.filter(pickable), n = urlsOf(gs), sel = pk.filter((g) => chosen.has(g)).length;
+            const open = !G.closed.has(dv) || !!q();
+            return `<section class="ck-bu${open ? '' : ' closed'}">
+              <div class="ck-buh"><label><input type="checkbox" data-bu="${e(dv)}" ${sel && sel === pk.length ? 'checked' : ''} ${pk.length ? '' : 'disabled'} data-mixed="${sel && sel < pk.length ? 1 : ''}"><b>${e(dv)}</b></label>
+                <span class="ck-gm">${e(n ? T.grpRow(n, crawlTime(n)) : T.grpRow0)}</span>
+                <button type="button" class="ck-fold" data-fold="${e(dv)}" aria-expanded="${open}" aria-label="${e(dv)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+              ${open ? `<ul class="ck-grps">${gs.map((g) => { const k = byG.get(g).size; return `<li class="${k ? '' : 'ck-g0'}"><label><input type="checkbox" data-g="${e(g)}" ${chosen.has(g) ? 'checked' : ''} ${k ? '' : 'disabled'}><span class="ck-gn">${e(gName(g))}</span><span class="ck-gm">${e(k ? T.grpRow(k, crawlTime(k)) : T.grpRow0)}</span></label></li>`; }).join('')}</ul>` : ''}
+            </section>`;
+          }).join('');
+          const f = document.activeElement, fk = f && list.contains(f) ? ['g', 'bu', 'fold'].map((k) => f.dataset[k] && `[data-${k}="${CSS.escape(f.dataset[k])}"]`).find(Boolean) : null;
+          list.innerHTML = parts || `<p class="ck-gnone">${e(T.grpEmpty)}</p>`;
+          list.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
+          if (fk) { const n = list.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
+        }
+        const visPick = (dv) => groups.filter((g) => (!dv || dvOf(g) === dv) && visible(g) && pickable(g));
+        list.addEventListener('change', (ev) => {
+          const c = ev.target;
+          if (c.dataset.g) { if (c.checked) chosen.add(c.dataset.g); else chosen.delete(c.dataset.g); }
+          else if (c.dataset.bu) { const gs = visPick(c.dataset.bu), all = gs.every((g) => chosen.has(g)); gs.forEach((g) => (all ? chosen.delete(g) : chosen.add(g))); }
+          paint();
+        });
+        list.addEventListener('click', (ev) => { const f = ev.target.closest('[data-fold]'); if (!f) return; const dv = f.dataset.fold; if (G.closed.has(dv)) G.closed.delete(dv); else G.closed.add(dv); paint(); });
+        el.querySelectorAll('.ck-chip').forEach((c) => { c.onclick = () => { const dv = c.dataset.dv; if (!dv) G.chips.clear(); else if (G.chips.has(dv)) G.chips.delete(dv); else G.chips.add(dv); paint(); }; });
+        document.getElementById('ckGQ').oninput = (ev) => { G.q = ev.target.value; paint(); };
+        document.getElementById('ckGAll').onclick = () => { visPick().forEach((g) => chosen.add(g)); paint(); };
+        document.getElementById('ckGNone').onclick = () => { visPick().forEach((g) => chosen.delete(g)); paint(); };
+        document.getElementById('ckGNew').onchange = (ev) => { G.onlyNew = ev.target.checked; paint(); };
         document.getElementById('ckGBack').onclick = main;
         document.getElementById('ckGStart').onclick = () => finish('groups');
+        paint();
       }
       main();
     });
