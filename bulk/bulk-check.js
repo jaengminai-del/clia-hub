@@ -329,7 +329,11 @@
     if (!o) { ph.insertAdjacentHTML('beforeend', '<span class="dk-dim"></span><span class="dk-bnd"></span><span class="dk-ov"><span class="dk-ovt"></span></span>'); o = ph.querySelector('.dk-ov'); }
     o.firstElementChild.innerHTML = html;
   }
-  async function refresh(core) { try { C.job = await core.api('/api/v1/bulk/jobs/' + C.job.id); C.units = units(C.job); } catch (_) {} }
+  // wait: 진행 중 그리드 — 서버가 '바뀌면' 답한다(긴 조회, 최대 20초). 예전 서버는 바로 답하므로 아래에서 0.6초 쉬고 다시 묻는다
+  async function refresh(core, wait) {
+    const q = wait && C.job.v != null ? `?wait=1&v=${C.job.v}` : '';
+    try { C.job = await core.api('/api/v1/bulk/jobs/' + C.job.id + q); C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
+  }
   const running = () => C.job.status === 'running' || C.job.status === 'queued';
   const needs = () => C.units.filter((u) => !isRemoved(u) && !isOk(u) && !passed(u) && !empty(u));   // 사람이 아직 정하지 않은 것 (다시 준비 중 포함)
   // 칸 상태: wait(결과 전) · ok(통과) · bad(검토 필요) · busy(다시 준비 중) · in(사람이 포함) · out(뺌)
@@ -376,6 +380,13 @@
     }
     gridEl.appendChild(frag);
 
+    // PDP 장이 나오면(서버가 요약 · 확인 전에 early 로 알림) 칸이 열리기 전에 첫 장을 미리 받아 둔다 — 칸이 열릴 때 그림이 바로 (브라우저 캐시)
+    function warm(t, u) {
+      const src = (u[0].early || pdpImgs(u[0]))[0];
+      if (!src || t._warm === src || !(G.vis && G.vis.has(t))) return;   // 보이는 칸만 (화면 밖은 preload 가 차례로)
+      t._warm = src;
+      const im = new Image(); im.decoding = 'async'; im.src = tiny(src);
+    }
     // 화면 밖 칸의 PDP 앞 장을 뒤에서 조금씩 (보이는 칸은 브라우저가 먼저 — loading="lazy"). 스크롤하면 이미 받아 둔 그림이 바로
     function preload() {
       if (!G.alive) return;
@@ -508,7 +519,7 @@
     function update(anim) {
       for (const [k, t] of G.tiles) {
         const u = unitOf(k); if (!u) continue;
-        if (!G.landed.has(k)) { if (settled(u) && !G.qs.has(k)) { G.qs.add(k); G.q.push(k); } continue; }
+        if (!G.landed.has(k)) { warm(t, u); if (settled(u) && !G.qs.has(k)) { G.qs.add(k); G.q.push(k); } continue; }
         paint(t, u, anim);
       }
       nums();
@@ -652,7 +663,12 @@
           if (anim) await sleep(Math.max(14, Math.min(90, 900 / (G.q.length + 1))));
         }
       })();
-      while (G.alive && running()) { await sleep(600); if (!G.alive) break; await refresh(core); if (G.alive) update(anim); }
+      // 바뀌면 바로 (긴 조회) — 바뀐 것이 이어서 오면 0.25초 간격으로만 (큰 작업에서 응답이 너무 잦지 않게). 서버가 긴 조회를 모르면(바로 · 그대로) 0.6초
+      while (G.alive && running()) {
+        const v0 = C.job.v, t0 = Date.now();
+        await refresh(core, true); if (!G.alive) break; update(anim);
+        await sleep(C.job.v !== v0 ? 250 : Date.now() - t0 < 1000 ? 600 : 0);
+      }
       pumping = false; await pump;
       if (!G.alive) return;
       if (G.mode === 'scan') {   // 다 끝남: 막대는 사라지고 숫자가 '준비됨 · 검토 필요'로 (블러 페이드), 따라 내려갔으면 맨 위로

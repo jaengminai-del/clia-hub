@@ -82,7 +82,26 @@ const jobs = new Map();
 const loadingJobs = new Map();
 const jobFile = (id) => path.join(DIR, 'jobs', `${id}.json`);
 let saveTimers = new Map();
+// 바뀔 때마다 숫자 하나 (2026-12-01): 화면이 0.6초마다 묻는 대신 '바뀌면 알려 줘'(긴 조회)로 기다린다 — 바뀐 뒤 0.12초 모아서 한 번에
+const vers = new Map(), waiters = new Map();
+const version = (id) => vers.get(id) || 0;
+function touch(j) {
+  vers.set(j.id, version(j.id) + 1);
+  const w = waiters.get(j.id);
+  if (w && !w.timer) w.timer = setTimeout(() => { waiters.delete(j.id); for (const f of w.fs) f(); }, 120);
+}
+/** 작업이 v 다음으로 바뀔 때까지 (최대 ms) — 바뀌었으면 바로 */
+function whenChanged(id, v, ms) {
+  if (version(id) !== v) return Promise.resolve(true);
+  return new Promise((ok) => {
+    let w = waiters.get(id); if (!w) { w = { fs: new Set(), timer: null }; waiters.set(id, w); }
+    const f = () => { clearTimeout(t); ok(true); };
+    const t = setTimeout(() => { w.fs.delete(f); ok(false); }, ms);
+    w.fs.add(f);
+  });
+}
 function persist(j, now) {
+  touch(j);
   const write = async () => {
     saveTimers.delete(j.id);
     const buf = Buffer.from(JSON.stringify(j));
@@ -258,7 +277,7 @@ function jobView(j) {
     });
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
   const reg = regProgress(j);
-  return { id: j.id, upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
+  return { id: j.id, v: version(j.id), upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed').length,
     replaced: its.filter((x) => x.status === 'ok' && x.prevLen > 0).length,
@@ -323,6 +342,7 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   if (!g.html) throw new Error('generate returned no HTML');
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}) };
   const sl = await sliceContent(g.html, sliceOpts, opt.check, slug);
+  if (opt.onSlices) { try { opt.onSlices(sl.urls || []); } catch (_) {} }   // PDP 장이 나오면 바로 (요약 · 확인을 기다리지 않고 — 화면이 그리드 칸 그림을 미리 받게)
   const sm = await summaryP;
   if (channel === 'shopee') {
     // Shopee 설명은 HTML 을 받지 않는다 → Promotion(상품 설명 정보) · 요약(태국)은 태그 없는 글로 위, 그 아래 이미지 주소 (한 줄에 하나, 앞 12장),
@@ -896,7 +916,9 @@ async function run(j) {
       if (!j.items.some((x) => (x.register || x.force) && !x.crawled && x.status !== 'failed')) j.phase = 'content';
       if (lgEmpty(it.slug)) throw Object.assign(new Error('no content on lg.com'), { empty: true });
       it.status = 'working'; persist(j);
-      if (!contentBy.has(it.slug)) contentBy.set(it.slug, contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check }); }));
+      // Check: PDP 장이 나오면 앞 3장을 바로 알린다(it.early) — 화면이 그리드 칸 그림을 미리 받아 두고, 서버는 칸 미리보기를 먼저 만든다
+      const onSlices = j.check ? (urls) => { it.early = urls.slice(0, 3); require('./slice-preview').ensure(it.early).catch(() => {}); persist(j); } : null;
+      if (!contentBy.has(it.slug)) contentBy.set(it.slug, contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices }); }));
       let c = await contentBy.get(it.slug);
       stop();
       if (j.check) {   // 자동 재시도(다시 크롤)는 기다리지 않는다 — 작업이 끝난 뒤 뒤에서 (retryLater). 그동안 화면엔 '검토 필요 · 다시 시도 중'
@@ -908,6 +930,7 @@ async function run(j) {
       texts.set(it.row, c.text);
       if (j.check) await saveTexts(j, texts, false);
       Object.assign(it, { status: 'ok', error: '', images: c.images, allImages: c.allImages, chars: c.text.length, summaryErr: c.summaryErr, edited: !!c.edited });
+      delete it.early;
       it.flags = flagsFor(j, it, c);
       it.videos = productVideos(readJson(path.join(OUT_DIR(), it.slug, 'mirror.json'))).length;   // 동영상 장면 바꾸기 버튼 (shared/clia-frame-picker.js)
     } catch (e) {
@@ -1072,4 +1095,4 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
