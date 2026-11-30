@@ -2,6 +2,7 @@
 
 slice-preview.js 가 한 번 띄워 두고 계속 쓴다 (요청마다 파이썬을 새로 띄우지 않게).
 stdin 한 줄 = {"id", "src", "dst", "w"} → src 를 폭 w(기본 400)로 줄여 dst(JPEG)에 저장 → stdout 한 줄 {"id", "ok"[, "error"]}
+허브 Feature 썸네일(img-thumb.js, 2026-11-30): "h" 가 있으면 w×h 상자 안에 맞추고, "fmt": "webp" 면 WebP(투명 그대로)로 저장
 """
 import json
 import os
@@ -17,12 +18,28 @@ for line in sys.stdin:
     try:
         job = json.loads(line)
         w = max(80, min(1000, int(job.get("w") or 400)))
+        h = max(80, min(1000, int(job["h"]))) if job.get("h") else None
+        webp = job.get("fmt") == "webp"
         with Image.open(job["src"]) as im:
-            im = im.convert("RGB")
-            if im.width > w:
-                im = im.resize((w, max(1, round(im.height * w / im.width))), Image.LANCZOS)
+            im.seek(0)   # 움직이는 GIF · WebP 는 첫 장
+            alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
+            if webp and alpha:
+                im = im.convert("RGBA")
+            elif alpha:   # JPEG 은 투명이 없다 — 흰 바탕에
+                bg = Image.new("RGB", im.size, (255, 255, 255))
+                rgba = im.convert("RGBA")
+                bg.paste(rgba, mask=rgba.getchannel("A"))
+                im = bg
+            else:
+                im = im.convert("RGB")
+            scale = min(1.0, w / im.width, (h / im.height) if h else 1.0)
+            if scale < 1:
+                im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
             tmp = job["dst"] + ".part"
-            im.save(tmp, "JPEG", quality=80, optimize=True, progressive=True)
+            if webp:
+                im.save(tmp, "WEBP", quality=78, method=4)
+            else:
+                im.save(tmp, "JPEG", quality=80, optimize=True, progressive=True)
             os.replace(tmp, job["dst"])
         print(json.dumps({"id": job.get("id"), "ok": True}), flush=True)
     except Exception as e:  # noqa: BLE001 — 한 장 실패해도 일꾼은 계속

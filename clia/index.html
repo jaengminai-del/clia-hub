@@ -1521,6 +1521,13 @@ function initLogin(){
   if(CORPS[sessionStorage.getItem('clia_corp')]&&sessionStorage.getItem('clia_user')){document.getElementById('loginView').classList.add('hidden');applyCorpUI();}
 }
 function I(p,w){if(!p)return '';if(/^https?:\/\//i.test(p))return p;const u=CDN+p;if(p.includes('/gallery/')||p.includes('/hr-images/'))return u+'?w='+(w||800);return u+'/jcr:content/renditions/thum-1600x1062.jpeg';}
+// Feature 탭 썸네일 (2026-11-30): lg.com 원본(1600~1920px) 대신 서버가 줄인 WebP(/api/v1/img-thumb, img-thumb.js) — 칸 크기 2배쯤.
+//   첫 줄(FEAT_COLS 장)은 바로, 나머지는 화면에 가까워지면. 썸네일을 못 받으면 원본으로 한 번 더, 그래도 안 되면 칸을 숨긴다(예전처럼).
+//   크게 보기(openLB)는 원본 그대로.
+const FEAT_THUMB_W=400,FEAT_COLS=4;
+function TH(p){const u=I(p,FEAT_THUMB_W);return /^https:\/\/([a-z0-9-]+\.)*lg\.com\//i.test(u)?CRAWLER_API+'/api/v1/img-thumb?w='+FEAT_THUMB_W+'&url='+encodeURIComponent(u):u;}
+function ftImg(p,i){const lazy=i>=FEAT_COLS;return`<img src="${TH(p)}" data-orig="${I(p,FEAT_THUMB_W)}" width="${FEAT_THUMB_W}" height="${FEAT_THUMB_W}" alt="" decoding="async"${lazy?' loading="lazy"':' fetchpriority="high"'} onerror="ftErr(this)">`;}
+function ftErr(im){if(im.dataset.orig&&im.src!==im.dataset.orig&&!im.dataset.tried){im.dataset.tried='1';im.src=im.dataset.orig;return;}im.parentElement.style.display='none';}
 
 // ═══════════════════════════════════════
 // COMPLETE 42-PRODUCT DATABASE
@@ -3201,7 +3208,7 @@ function showDetail(p){
 <div class="dt-panel">
 <section class="dt-pane" id="sFeat" role="tabpanel">
 <div class="dt-note"><span class="ai-tag">${t('dp.aiExtracted')}</span> <span class="feat-hint">${t('dp.hover')}</span></div>
-<div class="feat-grid" data-no-i18n>${p.feat.map((f,i)=>{const im=(f.imgs&&f.imgs.length)?f.imgs:[{p:f.p}],more=im.length-1;return`<div class="feat-thumb" onclick="openLB('${p.id}',${i})"><img src="${I(im[0].p,400)}" alt="" onerror="this.parentElement.style.display='none'">${more>0?`<span class="ft-more">+${more}</span>`:''}<div class="ft-overlay"><b>${f.t}</b>${(f.d||'').substring(0,50)}...</div></div>`;}).join('')}</div>
+<div class="feat-grid" data-no-i18n>${p.feat.map((f,i)=>{const im=(f.imgs&&f.imgs.length)?f.imgs:[{p:f.p}],more=im.length-1;return`<div class="feat-thumb" onclick="openLB('${p.id}',${i})">${ftImg(im[0].p,i)}${more>0?`<span class="ft-more">+${more}</span>`:''}<div class="ft-overlay"><b>${f.t}</b>${(f.d||'').substring(0,50)}...</div></div>`;}).join('')}</div>
 </section>
 <section class="dt-pane" id="sSpec" role="tabpanel">
 <table class="spec-t" data-no-i18n>${Object.entries(p.sp).map(([k,v])=>`<tr><td>${k}</td><td>${v}</td></tr>`).join('')}</table>
