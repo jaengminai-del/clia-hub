@@ -89,30 +89,50 @@
   //   진행 중에는 등록 수 · 남은 시간. 시간 표기(분 · 시간 · 범위)는 bulk-i18n.js BULK_DUR
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const TXE = {
-    en: { estAll: (x) => `${cap(x)} until every product is ready to check`,
+    en: {
+      optAll: 'Do everything', optOwn: 'CLIA products first', optGrp: 'Choose product groups', optBack: 'Back',
+      grpT: (x) => `${cap(x)} until the chosen products are ready to check`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
+      grpNote: 'New rows you leave out stay as they are this time. Upload the same file again later for the rest.', grpStart: 'Start',
+      estAll: (x) => `${cap(x)} until every product is ready to check`,
       estIncl: (n) => `Includes fetching ${n.toLocaleString()} new products from LG.com and making the PDPs — not the time you spend checking.`,
       estNote: 'Other bulk registrations wait behind this one meanwhile. You can close this window; it keeps running.',
-      estMail: 'Email me when it is ready', estMailPh: 'name@lge.com', estStart: 'Start', estCancel: 'Cancel', estBadMail: 'Enter a valid email address.',
+      estMail: 'Email me when it is ready', estMailPh: 'name@lge.com', estBadMail: 'Enter a valid email address.',
       regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
-    th: { estAll: (x) => `${x} จนกว่าสินค้าทั้งหมดจะพร้อมให้ตรวจ`,
+    th: {
+      optAll: 'ทำทั้งหมด', optOwn: 'สินค้าที่มีใน CLIA ก่อน', optGrp: 'เลือกกลุ่มสินค้า', optBack: 'กลับ',
+      grpT: (x) => `${x} จนกว่าสินค้าที่เลือกจะพร้อมให้ตรวจ`, grpOwn: (n) => `สินค้าที่มีใน CLIA ${n.toLocaleString()} รายการ · รวมเสมอ`, grpRow: (n, x) => `ใหม่ ${n.toLocaleString()} · ${x}`,
+      grpNote: 'แถวใหม่ที่ไม่ได้เลือกจะคงไว้ตามเดิมในรอบนี้ อัปโหลดไฟล์เดิมอีกครั้งภายหลังเพื่อทำส่วนที่เหลือ', grpStart: 'เริ่ม',
+      estAll: (x) => `${x} จนกว่าสินค้าทั้งหมดจะพร้อมให้ตรวจ`,
       estIncl: (n) => `รวมการดึงสินค้าใหม่ ${n.toLocaleString()} รายการจาก LG.com และการสร้าง PDP — ไม่รวมเวลาที่คุณตรวจเอง`,
       estNote: 'ระหว่างนี้การลงทะเบียน bulk อื่นจะรอคิวหลังงานนี้ ปิดหน้าต่างนี้ได้ งานยังทำต่อ',
-      estMail: 'แจ้งทางอีเมลเมื่อเสร็จ', estMailPh: 'name@lge.com', estStart: 'เริ่ม', estCancel: 'ยกเลิก', estBadMail: 'กรุณากรอกอีเมลให้ถูกต้อง',
+      estMail: 'แจ้งทางอีเมลเมื่อเสร็จ', estMailPh: 'name@lge.com', estBadMail: 'กรุณากรอกอีเมลให้ถูกต้อง',
       regEta: (d, n, x) => `ลงทะเบียนแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()}` + (x ? ` · เหลืออีก ${x}` : '') },
-    ko: { estAll: (x) => `모든 제품 준비까지 ${x}`,
+    ko: {
+      optAll: '전체 진행', optOwn: 'CLIA에 있는 것만 먼저', optGrp: '제품군 골라서', optBack: '뒤로',
+      grpT: (x) => `선택한 제품 준비까지 ${x}`, grpOwn: (n) => `CLIA에 있는 제품 ${n.toLocaleString()}개 · 항상 포함`, grpRow: (n, x) => `신규 ${n.toLocaleString()}개 · ${x}`,
+      grpNote: '고르지 않은 신규 행은 이번엔 원본 그대로예요. 같은 파일을 다시 올리면 남은 것만 다시 안내해요.', grpStart: '시작',
+      estAll: (x) => `모든 제품 준비까지 ${x}`,
       estIncl: (n) => `신규 제품 ${n.toLocaleString()}개를 LG.com에서 가져와 PDP를 만드는 시간이에요. 직접 Check하는 시간은 빼고요.`,
       estNote: '그동안 다른 벌크 등록은 이 작업 뒤에서 기다려요. 창을 닫아도 계속돼요.',
-      estMail: '끝나면 메일로 알려 주기', estMailPh: 'name@lge.com', estStart: '시작', estCancel: '취소', estBadMail: '메일 주소를 확인해 주세요.',
+      estMail: '끝나면 메일로 알려 주기', estMailPh: 'name@lge.com', estBadMail: '메일 주소를 확인해 주세요.',
       regEta: (d, n, x) => `등록 ${n.toLocaleString()}개 중 ${d.toLocaleString()}개` + (x ? ` · 남은 시간 ${x}` : '') },
-    de: { estAll: (x) => `${cap(x)}, bis alle Produkte zur Prüfung bereit sind`,
+    de: {
+      optAll: 'Alles starten', optOwn: 'Erst CLIA-Produkte', optGrp: 'Produktgruppen wählen', optBack: 'Zurück',
+      grpT: (x) => `${cap(x)}, bis die gewählten Produkte zur Prüfung bereit sind`, grpOwn: (n) => `${n.toLocaleString()} Produkte schon in CLIA · immer dabei`, grpRow: (n, x) => `${n.toLocaleString()} neu · ${x}`,
+      grpNote: 'Nicht gewählte neue Zeilen bleiben diesmal unverändert. Laden Sie dieselbe Datei später erneut hoch für den Rest.', grpStart: 'Starten',
+      estAll: (x) => `${cap(x)}, bis alle Produkte zur Prüfung bereit sind`,
       estIncl: (n) => `Enthält das Holen von ${n.toLocaleString()} neuen Produkten von LG.com und das Erstellen der PDPs — nicht die Zeit für Ihre eigene Prüfung.`,
       estNote: 'Andere Bulk-Registrierungen warten so lange. Sie können das Fenster schließen; es läuft weiter.',
-      estMail: 'Per E-Mail benachrichtigen, wenn fertig', estMailPh: 'name@lge.com', estStart: 'Starten', estCancel: 'Abbrechen', estBadMail: 'Bitte eine gültige E-Mail-Adresse eingeben.',
+      estMail: 'Per E-Mail benachrichtigen, wenn fertig', estMailPh: 'name@lge.com', estBadMail: 'Bitte eine gültige E-Mail-Adresse eingeben.',
       regEta: (d, n, x) => `${d.toLocaleString()} von ${n.toLocaleString()} registriert` + (x ? ` · noch ${x}` : '') },
-    ar: { estAll: (x) => `${x} حتى تصبح كل المنتجات جاهزة للتحقق`,
+    ar: {
+      optAll: 'تنفيذ الكل', optOwn: 'منتجات CLIA أولًا', optGrp: 'اختيار مجموعات المنتجات', optBack: 'رجوع',
+      grpT: (x) => `${x} حتى تصبح المنتجات المختارة جاهزة للتحقق`, grpOwn: (n) => `${n.toLocaleString()} منتجًا موجودة في CLIA · مشمولة دائمًا`, grpRow: (n, x) => `${n.toLocaleString()} جديد · ${x}`,
+      grpNote: 'تبقى الصفوف الجديدة غير المختارة كما هي هذه المرة. ارفع الملف نفسه لاحقًا لإكمال الباقي.', grpStart: 'ابدأ',
+      estAll: (x) => `${x} حتى تصبح كل المنتجات جاهزة للتحقق`,
       estIncl: (n) => `يشمل جلب ${n.toLocaleString()} منتجًا جديدًا من LG.com وإنشاء صفحات PDP — دون الوقت الذي تقضيه في التحقق.`,
       estNote: 'تنتظر تسجيلات الـ bulk الأخرى في هذه الأثناء. يمكنك إغلاق النافذة وسيستمر العمل.',
-      estMail: 'أرسل لي بريدًا عند الانتهاء', estMailPh: 'name@lge.com', estStart: 'ابدأ', estCancel: 'إلغاء', estBadMail: 'أدخل بريدًا إلكترونيًا صحيحًا.',
+      estMail: 'أرسل لي بريدًا عند الانتهاء', estMailPh: 'name@lge.com', estBadMail: 'أدخل بريدًا إلكترونيًا صحيحًا.',
       regEta: (d, n, x) => `تم تسجيل ${d.toLocaleString()} من ${n.toLocaleString()}` + (x ? ` · متبقٍ ${x}` : '') },
   };
   const tOf = (L) => Object.assign({}, TX.en, TXD.en, TXP.en, TXE.en, TX[L] || {}, TXD[L] || {}, TXP[L] || {}, TXE[L] || {});
@@ -1119,23 +1139,29 @@
     C.liveN = liveProducts.size;
     prepView(core);
     if (!k.live.length) return true;
-    // 신규 등록(크롤) · CLIA 에 있는 제품 수와 예상 시간 → 길면 확인을 받고 시작 (2026-11-30, 등록 개수 제한 대신)
-    const regs = new Set(), own = new Set();
-    for (const r of k.live) {
-      if (r.kind === 'bundle') r.p.parts.forEach((x) => (x.register ? regs.add(x.url) : own.add(x.slug)));
-      else if (r.kind === 'new') regs.add(r.p.url); else own.add(r.p.slug);
-    }
+    // 신규 등록(크롤) · CLIA 에 있는 제품 수와 예상 시간 → 길면 고르고 시작 (2026-11-30, 등록 개수 제한 대신)
+    //   행마다: 새로 가져올 주소(제품군) · CLIA 제품. 고르지 않은 신규 행은 /build 에 보내지 않는다 → 엑셀 원본 그대로 (서버가 '원본 유지'로 센다).
+    //   같은 파일을 다시 올리면 이번에 가져온 제품은 CLIA 제품으로 매칭되어(다시 크롤하지 않음) 남은 신규만 다시 안내된다
+    const gkey = (x) => `${x.dv || ''}:${x.grp || 'Other'}`;
+    const rowInfo = k.live.map((r) => ({ r,
+      news: r.kind === 'bundle' ? r.p.parts.filter((x) => x.register).map((x) => ({ url: x.url, g: gkey(x) })) : r.kind === 'new' ? [{ url: r.p.url, g: gkey(r.p) }] : [],
+      owns: r.kind === 'bundle' ? r.p.parts.filter((x) => !x.register).map((x) => x.slug) : r.kind === 'new' ? [] : [r.p.slug] }));
+    const regs = new Set(rowInfo.flatMap((x) => x.news.map((n) => n.url))), own = new Set(rowInfo.flatMap((x) => x.owns));
     C.est = await core.api(`/api/v1/bulk/estimate?crawls=${regs.size}&rows=${k.live.length}`).catch(() => null);
     if (C.est) C.est.own = own.size;
+    C.rowInfo = rowInfo;
     prepView(core);
-    let notify = null;
+    let notify = null, live = k.live;
     if (C.est && C.est.long) {
       const ok = await confirmLong(core);
-      if (!ok) { location.reload(); return true; }   // 취소 — 첨부 화면으로
+      if (!ok) { location.reload(); return true; }   // 뒤로 — 첨부 화면으로
       notify = ok.email ? { email: ok.email } : null;
+      if (ok.mode === 'own') live = rowInfo.filter((x) => !x.news.length).map((x) => x.r);
+      else if (ok.mode === 'groups') live = rowInfo.filter((x) => x.news.every((n) => ok.groups.has(n.g))).map((x) => x.r);
+      C.liveN = new Set(live.map((r) => (r.kind === 'bundle' ? 'b:' + r.row : r.p.slug || r.p.url))).size;
       prepView(core);
     }
-    const items = k.live.map((r) => (r.kind === 'bundle'
+    const items = live.map((r) => (r.kind === 'bundle'
       ? { row: r.row, title: r.name, bundle: r.p.parts.map((x) => (x.register ? { url: x.url, register: true } : { slug: x.slug })) }
       : r.kind === 'new' ? { row: r.row, url: r.p.url, register: true, alts: r.p.alts, fuzzy: r.p.fuzzy } : { row: r.row, slug: r.p.slug }));
     try {
@@ -1147,30 +1173,80 @@
     } catch (e) { alertLine(core, C.T.err + e.message); }
     return true;
   }
-  // 오래 걸리는 준비 (2026-11-30 화면 피드백): 다른 Check 화면처럼 위 가운데 [취소] [시작] 줄, 그 위 큰 한 줄 '모든 제품 준비까지 약 X',
-  //   아래 작은 두 줄(무엇까지의 시간인지 · 그동안의 영향)과 완료 메일 → [시작] 이면 { email }, [취소] 면 null
+  // 오래 걸리는 준비 (2026-11-30 화면 피드백): 다른 Check 화면처럼 위 가운데 버튼 줄 — [뒤로] [제품군 골라서] [CLIA에 있는 것만 먼저] [전체 진행],
+  //   그 위 큰 한 줄 '모든 제품 준비까지 약 X', 아래 작은 두 줄과 완료 메일.
+  //   [제품군 골라서] 는 같은 자리에서 제품군 목록으로 (허브 목록 · 벌크 화면과 같은 분류, 줄마다 신규 수 · 시간, 고를 때마다 합계 다시)
+  //   → { mode: 'all' | 'own' | 'groups', groups: Set('BU:제품군'), email } · [뒤로] 면 null
+  const GORDER = [['MS', ['TV', 'Audio', 'Monitor', 'Laptop', 'Projector', 'Other']], ['HS', ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other']], ['ES', ['AC', 'Purifier', 'Dehumidifier']]];
+  // 서버(bulk-eta.js estimate)와 같은 식 — 서버가 보낸 근거(최근 크롤 · 행당 시간 · 동시 수 · 앞의 줄)로
+  function estFor(est, crawls, rows) {
+    const one = (i) => Math.max(crawls ? (crawls + est.ahead) * est.basis.crawl.p[i] / est.conc : 0, rows * est.basis.row.p[i]) + (crawls ? est.tail || 0 : 0);
+    return { low: one(0), mid: one(1), high: one(2), crawls, rows, basis: est.basis };
+  }
   function confirmLong(core) {
-    const T = C.T, e = core.esc, est = C.est, el = frame(core, 1, true);
+    const T = C.T, e = core.esc, est = C.est, el = frame(core, 1, true), L = core.L;
     const mailOn = !!(core.S.cfg && core.S.cfg.mail);
     let who = ''; try { who = localStorage.getItem('clia-bulk-mail') || sessionStorage.getItem('clia_user') || ''; } catch (_) {}
-    if (!/@/.test(who)) who = '';
-    el.innerHTML = `<div class="gd gd-pg ck-eta" role="dialog" aria-labelledby="ckLongT">
-      <div class="gd-top"><div class="gd-acts"><button class="dk-act" id="ckNo" type="button">${e(T.estCancel)}</button><button class="dk-act pri" id="ckYes" type="button">${e(T.estStart)}</button></div>
-        <div class="gd-nums dk-line" id="ckLongT"><b>${e(T.estAll(fmtDur(T, est, sureOf(est))))}</b></div></div>
-      <div class="ck-eta-b"><p>${e(T.estIncl(est.crawls))}</p><p>${e(T.estNote)}</p>
-        ${mailOn ? `<div class="ck-mail"><label><input type="checkbox" id="ckMailOn" ${who ? 'checked' : ''}><span>${e(T.estMail)}</span></label><input class="ck-mailin" id="ckMail" type="email" autocomplete="email" placeholder="${e(T.estMailPh)}" value="${e(who)}"></div>` : ''}
-        <div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
-    const on = document.getElementById('ckMailOn'), box = document.getElementById('ckMail');
-    if (box) box.oninput = () => { on.checked = !!box.value.trim(); };
+    const mail = { on: /@/.test(who), v: /@/.test(who) ? who : '' };
+    const info = C.rowInfo || [];
+    const ownRows = info.filter((x) => !x.news.length).length;
+    // 제품군: 신규 주소 수 (같은 제품은 한 번) — 허브 목록 순서
+    const byG = new Map();
+    for (const x of info) for (const n of x.news) { if (!byG.has(n.g)) byG.set(n.g, new Set()); byG.get(n.g).add(n.url); }
+    const gName = (g) => { const [dv, grp] = g.split(':'), names = (window.BULK_TX[L] || window.BULK_TX.en).grp || {}; return (names[grp] || grp) + (grp === 'Other' && dv ? ` · ${dv}` : ''); };
+    const order = GORDER.flatMap(([dv, gs]) => gs.map((g) => `${dv}:${g}`));
+    const groups = [...byG.keys()].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
+    const chosen = new Set();
+    const pick = () => {   // 고른 제품군 → 준비할 행 · 크롤 수
+      const rows = info.filter((x) => x.news.every((n) => chosen.has(n.g)));
+      return estFor(est, new Set(rows.flatMap((x) => x.news.map((n) => n.url))).size, rows.length);
+    };
+    const mailRow = () => (mailOn ? `<div class="ck-mail"><label><input type="checkbox" id="ckMailOn" ${mail.on ? 'checked' : ''}><span>${e(T.estMail)}</span></label><input class="ck-mailin" id="ckMail" type="email" autocomplete="email" placeholder="${e(T.estMailPh)}" value="${e(mail.v)}"></div>` : '');
+    const top = (line, btns) => `<div class="gd-top"><div class="gd-acts ck-opts">${btns}</div><div class="gd-nums dk-line" id="ckLongT" aria-live="polite"><b>${e(line)}</b></div></div>`;
+    const btn = (id, label, pri, dis) => `<button class="dk-act${pri ? ' pri' : ''}" id="${id}" type="button"${dis ? ' disabled' : ''}>${e(label)}</button>`;
     return new Promise((done) => {
-      document.getElementById('ckNo').onclick = () => done(null);
-      document.getElementById('ckYes').onclick = () => {
-        const email = on && on.checked ? box.value.trim() : '';
-        if (on && on.checked && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { document.getElementById('ckLongErr').textContent = T.estBadMail; box.focus(); return; }
-        if (email) { try { localStorage.setItem('clia-bulk-mail', email); } catch (_) {} }
-        done({ email });
+      const bindMail = () => {
+        const on = document.getElementById('ckMailOn'), box = document.getElementById('ckMail');
+        if (!box) return;
+        box.oninput = () => { mail.v = box.value; on.checked = mail.on = !!box.value.trim(); };
+        on.onchange = () => { mail.on = on.checked; };
       };
-      document.getElementById('ckYes').focus();
+      const finish = (mode) => {
+        const email = mailOn && mail.on ? mail.v.trim() : '';
+        if (mailOn && mail.on && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { document.getElementById('ckLongErr').textContent = T.estBadMail; document.getElementById('ckMail').focus(); return; }
+        if (email) { try { localStorage.setItem('clia-bulk-mail', email); } catch (_) {} }
+        done({ mode, groups: new Set(chosen), email });
+      };
+      function main() {
+        el.innerHTML = `<div class="gd gd-pg ck-eta" role="dialog" aria-labelledby="ckLongT">
+          ${top(T.estAll(fmtDur(T, est, sureOf(est))), btn('ckBack', T.optBack) + (groups.length ? btn('ckGrp', T.optGrp) : '') + btn('ckOwn', T.optOwn, false, !ownRows) + btn('ckAll', T.optAll, true))}
+          <div class="ck-eta-b"><p>${e(T.estIncl(est.crawls))}</p><p>${e(T.estNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
+        bindMail();
+        document.getElementById('ckBack').onclick = () => done(null);
+        document.getElementById('ckAll').onclick = () => finish('all');
+        document.getElementById('ckOwn').onclick = () => finish('own');
+        const g = document.getElementById('ckGrp'); if (g) g.onclick = groupView;
+        document.getElementById('ckAll').focus();
+      }
+      function groupView() {
+        const total = () => { const p = pick(); return T.grpT(fmtDur(T, p, sureOf(p))); };
+        const one = (n) => fmtDur(T, { low: n * est.basis.crawl.p[1] / est.conc, mid: n * est.basis.crawl.p[1] / est.conc, high: n * est.basis.crawl.p[1] / est.conc }, true);
+        el.innerHTML = `<div class="gd gd-pg ck-eta" role="dialog" aria-labelledby="ckLongT">
+          ${top(total(), btn('ckGBack', T.optBack) + btn('ckGStart', T.grpStart, true, !info.some((x) => !x.news.length) && !chosen.size))}
+          <div class="ck-eta-b"><ul class="ck-grps">
+            <li class="ck-gown"><span class="ck-gn">${e(T.grpOwn(est.own))}</span></li>
+            ${groups.map((g) => `<li><label><input type="checkbox" data-g="${e(g)}" ${chosen.has(g) ? 'checked' : ''}><span class="ck-gn">${e(gName(g))}</span><span class="ck-gm">${e(T.grpRow(byG.get(g).size, one(byG.get(g).size)))}</span></label></li>`).join('')}
+          </ul><p class="ck-gnote">${e(T.grpNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
+        bindMail();
+        el.querySelectorAll('input[data-g]').forEach((c) => { c.onchange = () => {
+          if (c.checked) chosen.add(c.dataset.g); else chosen.delete(c.dataset.g);
+          document.querySelector('#ckLongT b').textContent = total();
+          document.getElementById('ckGStart').disabled = !info.some((x) => !x.news.length) && !chosen.size;
+        }; });
+        document.getElementById('ckGBack').onclick = main;
+        document.getElementById('ckGStart').onclick = () => finish('groups');
+      }
+      main();
     });
   }
   async function resume(core, job) {

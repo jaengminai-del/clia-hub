@@ -79,7 +79,7 @@ function estimate({ crawls = 0, rows = 0, ahead = 0, conc = 2, crawlSec = null }
     return Math.max(crawlPart, rows * r.p[i]) + (crawls ? TAIL : 0);
   };
   const [low, mid, high] = [0, 1, 2].map((i) => Math.round(one(i)));
-  return { low, mid, high, long: mid >= LONG, crawls, rows, ahead, conc,
+  return { low, mid, high, long: mid >= LONG, crawls, rows, ahead, conc, tail: TAIL,   // tail · basis: 화면이 제품군을 고를 때 같은 식으로 다시 계산
     basis: { crawl: { p: c.p.map((x) => +x.toFixed(1)), n: c.n, source: crawlSec ? 'job' : c.source }, row: { p: r.p.map((x) => +x.toFixed(2)), n: r.n, source: r.source } } };
 }
 // ── 진행 % (2026-11-30) ──

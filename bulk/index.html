@@ -405,6 +405,18 @@ button.eb { cursor: pointer; }
 .ck-mailin { width: 260px; max-width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 10px; font: inherit; font-size: 14px; }
 .ck-mailin:focus { outline: 2px solid var(--clia-gray-900); outline-offset: 1px; }
 .ck-eta .ck-why:empty { display: none; } .ck-eta .ck-why { margin-top: 14px; }
+.ck-opts { flex-wrap: wrap; justify-content: center; }   /* 선택지 4개 — 좁으면 두 줄 */
+.ck-opts .dk-act:disabled { opacity: .4; cursor: default; }
+/* 제품군 골라서: 같은 자리에서 목록 (CLIA 제품은 늘 포함, 제품군마다 신규 수 · 시간) */
+.ck-grps { list-style: none; margin: 0 auto; padding: 0; max-width: 460px; text-align: start; border: 1px solid var(--line); border-radius: 14px; background: #fff; overflow: hidden; }
+.ck-grps li { border-top: 1px solid var(--line); } .ck-grps li:first-child { border-top: 0; }
+.ck-grps label, .ck-gown { display: flex; align-items: center; gap: 10px; padding: 11px 16px; font-size: 14px; color: var(--clia-gray-900); }
+.ck-grps label { cursor: pointer; } .ck-grps label:hover { background: var(--clia-gray-50, #F7F7F7); }
+.ck-grps input { width: 16px; height: 16px; flex: none; accent-color: var(--clia-gray-900); }
+.ck-gn { font-weight: 600; } .ck-gm { margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ck-gown { color: var(--muted); padding-inline-start: 42px; }
+[dir="rtl"] .ck-gown { padding-inline-start: 42px; }
+.ck-gnote { margin-top: 10px !important; }
 .ck-sl { margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; max-height: 300px; overflow: auto; }
 .ck-sl > div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 14px; font-size: 13px; border-top: 1px solid var(--clia-gray-100); } .ck-sl > div:first-child { border-top: 0; }
 .ck-sl .ck-slh { color: var(--muted); font-size: 12px; background: var(--clia-gray-100); }
