@@ -48,11 +48,15 @@ async function build(site, directOnly) {
   if (!xml) {
     xml = await getText(`https://www.lg.com/${site}/sitemap.xml`, directOnly);
     // 사이트맵 목록(sitemapindex)이면 하위 사이트맵을 이어 붙인다 (최대 30개)
-    const subs = /<sitemapindex\b/.test(xml) ? [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => unesc(m[1])).slice(0, 30) : [];
-    for (const u of subs) {
-      if (directOnly && !/^https:\/\/www\.lg\.com\//.test(u)) continue;
-      xml += await getText(u, directOnly);
-    }
+    //   하나씩 받으면 Firecrawl(하나에 최대 2분)로 넘어갈 때 30개 × 2분까지 걸린다 → 4개씩 동시에, 이어 붙이는 순서는 그대로 (2026-11-30)
+    const subs = (/<sitemapindex\b/.test(xml) ? [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => unesc(m[1])).slice(0, 30) : [])
+      .filter((u) => !directOnly || /^https:\/\/www\.lg\.com\//.test(u));
+    const parts = new Array(subs.length).fill('');
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(4, subs.length) }, async () => {
+      while (next < subs.length) { const i = next++; parts[i] = await getText(subs[i], directOnly); }
+    }));
+    xml += parts.join('');
     if (!xml) throw new Error(`LG.com sitemap not available for ${site}`);
     fs.mkdirSync(DIR, { recursive: true });
     fs.writeFileSync(file, xml);

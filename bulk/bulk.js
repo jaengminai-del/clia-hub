@@ -85,17 +85,28 @@
     $('pfile').textContent = f.name; $('pmsg').textContent = t('reading');
     show('s2');
     const t0 = Date.now();
-    const req = fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
-      .then(async (r) => {
-        const d = await r.json().catch(() => ({ code: r.status === 413 ? 'too_big' : 'other' }));
-        if (!r.ok) throw Object.assign(new Error(d.error || 'HTTP ' + r.status), { code: d.code || 'other', maxMb: d.maxMb, info: d });
-        return d;
-      });
+    progress(null);
+    const take = async (r) => {
+      const d = await r.json().catch(() => ({ code: r.status === 413 ? 'too_big' : 'other' }));
+      if (!r.ok) throw Object.assign(new Error(d.error || 'HTTP ' + r.status), { code: d.code || 'other', maxMb: d.maxMb, info: d, status: r.status });
+      return d;
+    };
+    // Check: 서버가 파일을 받자마자 답하고(async=1), 매칭 진행은 따로 조회한다 (2026-11-30) — 예전처럼 한 요청으로 몇 분 기다리지 않는다
+    const req = fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
+      .then(take);
     try {
       await Promise.race([sleep(900), req.catch(() => {})]);
       await sleep(Math.max(0, 900 - (Date.now() - t0)));
       $('pmsg').textContent = t('matching');
-      const d = await req;
+      let d = await req;
+      let miss = 0;
+      while (d && d.pending) {
+        progress(d.progress);
+        await sleep(1000);
+        try { d = await fetch(`/api/v1/bulk/upload/${encodeURIComponent(d.id)}`).then(take); miss = 0; }
+        catch (e) { if ((e.status >= 400 && e.status < 500) || ++miss >= 30) throw e; }   // 잠깐 끊긴 것(네트워크 · 5xx)은 다시 묻는다 (30초까지)
+      }
+      progress(null);
       await sleep(Math.max(0, 2000 - (Date.now() - t0)));
       if (!d.looksLikeMarket) return fail('notMarket', { fileName: f.name });
       if (!d.rows.length) return fail('noRows', { fileName: f.name });
@@ -110,6 +121,19 @@
       if (e.code === 'wrong_country') return wrongCountry(e.info || {}, f.name);
       fail(e.code || 'other', { maxMb: e.maxMb, error: e.message, fileName: f.name });
     }
+  }
+
+  // 업로드 매칭 진행 (2026-11-30): 지금 단계 + 숫자 + 막대 (전체를 알면 채워지는 막대, 모르면 왔다 갔다)
+  function progress(p) {
+    const num = $('pnum'), bar = document.querySelector('#s2 .bar2');
+    if (!p) { num.textContent = ''; bar.classList.remove('det'); bar.firstElementChild.style.width = ''; return; }
+    if (p.phase === 'country') $('pmsg').textContent = t('pCountry');
+    else if (p.phase === 'sitemap') $('pmsg').textContent = t('pSitemap');
+    else if (p.phase === 'verify' || p.phase === 'done') $('pmsg').textContent = t('pVerify');
+    const det = (p.phase === 'verify' || p.phase === 'done') && p.total > 0;
+    num.textContent = det ? t('pNum', p.done, p.total, p.matched) + (p.unsure ? ' · ' + t('pUnsure', p.unsure) : '') : '';
+    bar.classList.toggle('det', det);
+    bar.firstElementChild.style.width = det ? (Math.min(1, p.done / p.total) * 100).toFixed(1) + '%' : '';
   }
 
   // 행 나누기: CLIA 제품 하나에 딱 맞음(ok) · 같은 나라 LG.com 에서 찾음(reg, 등록 후보) · 그 밖(skip)

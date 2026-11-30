@@ -200,8 +200,28 @@ function fileProblem(buf, fileName) {
   return 'not_xlsx';
 }
 
-async function addCheckMatches(out, country) {
-  const idx = productIndex(), { hits, by } = await checkMatch.select(out, country, idx);
+// 업로드 때 고른 매칭(행 → 제품)을 업로드 폴더에 저장해 /build 가 다시 계산하지 않는다 (2026-11-30).
+//   예전에는 /build 가 페이지 확인을 다시 해서(확인 못 함 · 없음 캐시 30초) 업로드만큼 또 걸렸다. 사이트맵 · 페이지 확인 캐시와 같은 12시간만 쓴다
+const CHECK_KEEP = 12 * 3600 * 1000;
+const checkFile = (id) => path.join(bulkJobs.DIR, id, 'check.json');
+function saveCheck(id, sheet, country, selected) {
+  try {
+    fs.mkdirSync(path.dirname(checkFile(id)), { recursive: true });
+    fs.writeFileSync(checkFile(id), JSON.stringify({ at: Date.now(), sheet, country: String(country || '').toLowerCase(), by: selected.by, hits: [...selected.hits] }));
+  } catch (e) { console.warn('[bulk] check 저장 실패', e.message); }
+}
+//   그사이 CLIA 에서 지운 제품이 들어 있으면 쓰지 않고 다시 계산
+function savedCheck(id, sheet, country, idx) {
+  try {
+    const c = JSON.parse(fs.readFileSync(checkFile(id), 'utf8'));
+    if (c.sheet !== sheet || c.country !== String(country || '').toLowerCase() || !(Date.now() - c.at < CHECK_KEEP) || !Array.isArray(c.hits)) return null;
+    if (c.hits.some(([, parts]) => parts.some((p) => p.slug && !p.register && !idx.products[p.slug]))) return null;
+    return { by: c.by, hits: new Map(c.hits), saved: true };
+  } catch (_) { return null; }
+}
+
+async function addCheckMatches(out, country, onProgress) {
+  const idx = productIndex(), selected = await checkMatch.select(out, country, idx, undefined, onProgress), { hits, by } = selected;
   const products = {};
   for (const row of out.rows) {
     const parts = hits.get(row.row);
@@ -212,8 +232,17 @@ async function addCheckMatches(out, country) {
     else if (parts[0].slug) row.candidates = [parts[0].slug];
     else row.lg = parts[0];
   }
-  return { ...out, products, checkMatchBy: by };
+  // selected: 부르는 쪽이 업로드 폴더에 저장 (응답 JSON 에는 넣지 않는다)
+  return Object.defineProperty({ ...out, products, checkMatchBy: by }, 'selected', { value: selected, enumerable: false });
 }
+const matchLog = (s) => s ? ` · 매칭 ${(s.ms / 1000).toFixed(1)}초 (사이트맵 ${(s.sitemapMs / 1000).toFixed(1)}초 · 모델 ${s.total}개 중 ${s.matched}개 · lg.com 페이지 확인 ${s.pages}개, 확인 못 함 ${s.unsure}개)` : '';
+
+// ── 업로드 매칭 진행 (Check, ?async=1 — 2026-11-30) ──
+//   예전에는 업로드 요청 하나가 매칭이 끝날 때까지(운영 SG 1,158행 282.7초) 응답하지 않아 화면은 스피너만 돌았다.
+//   이제 파일을 받으면 바로 { id, pending } 으로 답하고, 화면이 GET /api/v1/bulk/upload/:id 로 단계 · 숫자를 본다.
+//   서버를 다시 시작하면 진행 중이던 것은 사라진다 → 404 (화면: 다시 올려 주세요)
+const uploadTasks = new Map();   // id → { at, progress, status, body }
+function sweepTasks() { for (const [k, x] of uploadTasks) if (Date.now() - x.at > 30 * 60 * 1000) uploadTasks.delete(k); }
 
 // 재배포 · 재시작 직후 버킷에서 제품 데이터를 받는 동안(운영 약 2분)은 매칭 · 준비를 시작하지 않는다 (2026-11-28).
 //   받기 전에 시작하면 이미 크롤된 제품도 '크롤 데이터 없음'으로 실패하고 다시 크롤이 몰린다 — 운영 140개 Check 에서 127개가 그렇게 실패
@@ -230,19 +259,37 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   let wb;
   try { wb = await xlsx.load(buf); }
   catch (e) { return res.status(400).json({ error: e.message, code: fileProblem(buf, fileName) }); }
-  try {
-    const a = analyze(wb, fileName);
-    const bad = await wrongCountry(a, req.query.country);
-    if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return res.status(400).json(bad); }
-    const check = req.query.check === '1' && !!a.cols.desc;
-    const out = await (check ? addCheckMatches(a, req.query.country) : addLgUrls(a, req.query.country));
-    const id = crypto.randomBytes(8).toString('hex');
-    await bulkJobs.saveUpload(id, buf, { fileName, at: Date.now() });
-    console.log(`[bulk] upload ${fileName}: ${out.rows.length} rows, matched ${out.rows.filter((r) => r.candidates.length).length}, LG.com found ${out.rows.filter((r) => r.lg).length}`);
-    res.json({ id, ...out });
-  } catch (e) {
-    res.status(400).json({ error: e.message });
-  }
+  let a;
+  try { a = analyze(wb, fileName); } catch (e) { return res.status(400).json({ error: e.message }); }
+  const check = req.query.check === '1' && !!a.cols.desc;
+  const id = crypto.randomBytes(8).toString('hex');
+  const t0 = Date.now();
+  // 나라 확인 → 매칭 → 저장. 끝나면 { status, body } (같은 요청으로 답할 때와 진행 조회로 답할 때 모두 같은 본문)
+  const run = async (onProgress = () => {}) => {
+    try {
+      onProgress({ phase: 'country' });
+      const bad = await wrongCountry(a, req.query.country);
+      if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return { status: 400, body: bad }; }
+      const out = await (check ? addCheckMatches(a, req.query.country, onProgress) : addLgUrls(a, req.query.country));
+      await bulkJobs.saveUpload(id, buf, { fileName, at: Date.now() });
+      if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
+      console.log(`[bulk] upload ${fileName}: ${out.rows.length} rows, matched ${out.rows.filter((r) => r.candidates.length).length}, LG.com found ${out.rows.filter((r) => r.lg).length} · ${((Date.now() - t0) / 1000).toFixed(1)}초${matchLog(out.selected?.stats)}`);
+      return { status: 200, body: { id, ...out } };
+    } catch (e) { return { status: 400, body: { error: e.message } }; }
+  };
+  if (!(check && req.query.async === '1')) { const r = await run(); return res.status(r.status).json(r.body); }
+  sweepTasks();
+  const task = { at: Date.now(), progress: { phase: 'country' }, status: 0, body: null };
+  uploadTasks.set(id, task);
+  run((p) => { task.progress = p; }).then((r) => { task.status = r.status; task.body = r.body; task.at = Date.now(); });
+  res.status(202).json({ id, pending: true, progress: task.progress });
+});
+
+router.get('/api/v1/bulk/upload/:id', (req, res) => {
+  const task = uploadTasks.get(String(req.params.id || ''));
+  if (!task) return res.status(404).json({ error: 'upload not found — upload again', code: 'upload_lost' });
+  if (!task.status) return res.json({ id: req.params.id, pending: true, progress: task.progress });
+  res.status(task.status).json(task.body);
 });
 
 router.post('/api/v1/bulk/analyze', async (req, res) => {
@@ -330,7 +377,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   let ck = null;
   if (isCheck) {
     if (descCol !== sheetOut.cols.desc) return res.status(400).json({ error: 'use the workbook product description column', code: 'description_column_required' });
-    const selected = await checkMatch.select(sheetOut, country, idx);
+    const selected = savedCheck(b.id, b.sheet, country, idx) || await checkMatch.select(sheetOut, country, idx);
     const candidateRows = new Set((Array.isArray(b.items) ? b.items : []).map(it => Number(it?.row)));
     const unchanged = [];
     items.length = 0; skus.length = 0;  // Check never writes SKUs, including unmatched rows.
@@ -344,6 +391,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
     }
     const names = new Set(unchanged.map(r => (r.parentSku || r.sku || r.name || String(r.row)).split('.')[0].toUpperCase()));
     ck = { skipModels: names.size, skipRows: unchanged.length, by: selected.by, asOf: '' };
+    console.log(`[bulk] build check ${b.id}: 매칭 ${selected.saved ? '업로드 때 결과 사용' : `다시 계산${matchLog(selected.stats)}`}`);
   }
   if (!items.length) return res.status(400).json({ error: 'select at least one product' });
   if (items.length > 2000) return res.status(400).json({ error: 'too many rows (max 2000)' });
