@@ -18,7 +18,7 @@ const imgCache = require('./image-cache');
 const preview = require('./slice-preview');
 
 const WIDTHS = [160, 240, 320, 400, 480];
-const DEFAULT_W = 400;   // 허브 Feature 칸(clia/index.html FEAT_THUMB_W)과 같은 값
+const DEFAULT_W = 320;   // 허브 Feature 칸(clia/index.html FEAT_THUMB_W)과 같은 값 — 6열 칸 ~138px 의 2배쯤
 const api = { DIR: path.join(__dirname, 'media-cache', 'img-thumb'), resize: preview.run, WAIT: 1500 };
 
 const pickW = (v) => (WIDTHS.includes(+v) ? +v : DEFAULT_W);

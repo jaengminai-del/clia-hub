@@ -22,7 +22,7 @@ async function serve(t) {
   const base = `http://127.0.0.1:${server.address().port}/api/v1/img-thumb`;
   t.after(async () => { Object.assign(thumb, old); await new Promise((r) => server.close(r)); fs.rmSync(dir, { recursive: true, force: true }); });
   thumb.DIR = dir;
-  return { dir, ask: (u, w = 400) => fetch(`${base}?w=${w}&url=${encodeURIComponent(u)}`, { redirect: 'manual' }) };
+  return { dir, ask: (u, w = 320) => fetch(`${base}?w=${w}&url=${encodeURIComponent(u)}`, { redirect: 'manual' }) };
 }
 
 test('feature images are the first photo of each section with text, like the hub cards', () => {
@@ -52,15 +52,21 @@ test('a thumbnail is made once, kept in the bucket and served for a month; the w
     assert.match(r.headers.get('cache-control'), /max-age=2592000/);
   }
   assert.equal(got, 1); assert.equal(made.length, 1);
-  assert.deepEqual({ w: made[0].w, h: made[0].h, fmt: made[0].fmt }, { w: 400, h: 400, fmt: 'webp' });
-  assert.equal(put.length, 1); assert.match(put[0].key, /^media-img-thumb\/[0-9a-f]{40}-400\.webp$/); assert.equal(put[0].type, 'image/webp');
+  assert.deepEqual({ w: made[0].w, h: made[0].h, fmt: made[0].fmt }, { w: 320, h: 320, fmt: 'webp' });
+  assert.equal(put.length, 1); assert.match(put[0].key, /^media-img-thumb\/[0-9a-f]{40}-320\.webp$/); assert.equal(put[0].type, 'image/webp');
   assert.equal((await ask(lg('one'))).status, 200); assert.equal(made.length, 1);   // 다시: 로컬
   await ask(lg('one'), 9999);   // 정해진 폭이 아니면 기본 폭 (아무 크기나 만들지 않게)
   assert.equal(made.length, 1);
-  await ask(lg('one'), 240);
-  assert.equal(made.length, 2); assert.equal(made[1].w, 240);
+  await ask(lg('one'), 400);
+  assert.equal(made.length, 2); assert.equal(made[1].w, 400);
   assert.equal(fs.readdirSync(dir).filter((f) => f.endsWith('.webp')).length, 2);
   assert.equal(fs.readdirSync(dir).filter((f) => !f.endsWith('.webp')).length, 0);   // 받은 원본(.src)은 지운다
+});
+
+test('the hub asks for the width the server prebuilds after a crawl', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'clia', 'index.html'), 'utf8');
+  const m = /const FEAT_THUMB_W=(\d+)/.exec(html);
+  assert.ok(m); assert.equal(+m[1], thumb.DEFAULT_W); assert.ok(thumb.WIDTHS.includes(thumb.DEFAULT_W));
 });
 
 test('a thumbnail kept in the bucket is used after a redeploy without fetching the original', async (t) => {
