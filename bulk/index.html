@@ -387,7 +387,8 @@ button.eb { cursor: pointer; }
 .ck-steps { flex: none; display: flex; gap: 10px; align-items: center; justify-content: center; height: 44px; background: #fff; border-bottom: 1px solid var(--line); font-size: 13px; }
 .ck-steps .ck-st { color: var(--clia-gray-500); font-weight: 500; } .ck-steps .ck-st.ck-d { color: var(--clia-gray-600); } .ck-steps .ck-st.ck-o { color: var(--clia-gray-900); font-weight: 700; }
 .ck-steps .ck-sep { color: var(--clia-gray-300); }
-.ck { flex: 1; min-height: 0; overflow: auto; }
+.ck { flex: 1; min-height: 0; overflow: auto; padding-top: 28px; }   /* 단계 줄 아래 여백 — 모든 Check 단계 화면 (2026-12-01 피드백) */
+@media (max-width: 700px) { .ck { padding-top: 16px; } }
 .ck.ck-full { display: flex; flex-direction: column; overflow: hidden; }
 .ck-wrap { max-width: 760px; margin: 0 auto; padding: 40px 28px 80px; }
 .ck-card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; }
@@ -400,9 +401,9 @@ button.eb { cursor: pointer; }
 .ck-eta .dk-line b { font-size: 24px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; text-align: center; }
 .ck-eta-b { max-width: 560px; margin: 18px auto 0; padding: 0 20px; text-align: center; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .ck-eta-b p { margin: 0; } .ck-eta-b p + p { margin-top: 2px; }
-.ck-mail { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 12px; margin-top: 20px; color: var(--clia-gray-900); font-size: 14px; }
-.ck-mail label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; } .ck-mail input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--clia-gray-900); }
-.ck-mailin { width: 260px; max-width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 10px; font: inherit; font-size: 14px; }
+.ck-mail { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 8px; color: var(--clia-gray-900); font-size: 14px; }
+.ck-mail label { font-weight: 600; }
+.ck-mailin { width: 300px; max-width: 100%; height: 38px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 10px; font: inherit; font-size: 14px; }
 .ck-mailin:focus { outline: 2px solid var(--clia-gray-900); outline-offset: 1px; }
 .ck-eta .ck-why:empty { display: none; } .ck-eta .ck-why { margin-top: 14px; }
 .ck-opts { flex-wrap: wrap; justify-content: center; }   /* 선택지 4개 — 좁으면 두 줄 */

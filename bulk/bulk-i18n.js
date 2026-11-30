@@ -3,7 +3,7 @@ window.BULK_TX = {
   en: {
     apPend: (n) => `${n} products not approved yet — the Excel opens when every product is approved`, apPendOff: (n) => `${n} products not approved yet (download lock is off)`,
     title: 'Bulk Excel', drop: 'Attach the Shopee / Lazada bulk Excel', dropSub: 'Drop an .xlsx file here or click to choose',
-    reading: 'Reading the Excel', matching: 'Matching products', pWarm: 'The server is loading product data', e_warming_up: ['The server is still loading product data', 'It was just updated or restarted. Attach the file again in a minute.'], pCountry: 'Checking the Excel', pSitemap: 'Getting the LG.com product list', pVerify: 'Checking products on LG.com', pChecked: (d, n) => `${d.toLocaleString()} of ${n.toLocaleString()} SKUs checked`, pMatched: (m) => `${m.toLocaleString()} matched`, again: 'Attach another file',
+    reading: 'Reading the Excel', matching: 'Matching products', pWarm: 'The server is loading product data', e_warming_up: ['The server is still loading product data', 'It was just updated or restarted. Attach the file again in a minute.'], pCountry: 'Checking the Excel', pSitemap: 'Getting the LG.com product list', pVerify: 'Checking products on LG.com', pChecked: (d, n) => `${d.toLocaleString()} of ${n.toLocaleString()} SKUs checked`, pMatched: (m) => `${m.toLocaleString()} matched on LG.com`, again: 'Attach another file',
     
     selAll: 'Select all', selNone: 'Deselect all', viewList: 'List', viewGrid: 'Gallery',
     search: 'Search model or product name', qRes: (n) => `${n} results`, qSel: 'Select results', qDesel: 'Deselect results', shift: 'Tip: Shift + click selects a range',
@@ -302,28 +302,25 @@ window.BULK_TX = {
   },
   };
 
-// 예상 · 남은 시간 표기 (2026-11-30) — Check 화면의 시작 확인 · 진행 줄과 예전 화면의 내보내기 팝업이 같이 쓴다
-//   e = 서버 계산 (bulk-eta.js · GET /api/v1/bulk/estimate) { low, mid, high (초) } · sure = 근거가 충분함 → 범위 없이 가운데 값
+// 예상 · 남은 시간 표기 (2026-11-30, 12-01 피드백: 범위 대신 한 값 · 소수 없이 시간 + 분 — 'about 3 hours 30 minutes' · '약 3시간 30분')
+//   Check 화면의 시작 확인 · 진행 줄과 예전 화면의 내보내기 팝업이 같이 쓴다. e = 서버 계산 (bulk-eta.js) { mid (초) }
+//   반올림: 10분 미만 1분 · 1시간 미만 5분 · 그 위 10분 단위
 window.BULK_DUR = (function () {
-  const ar = (n, one, two, few, many) => (+n === 1 ? one : +n === 2 ? two : +n >= 3 && +n <= 10 && Number.isInteger(+n) ? `${n} ${few}` : `${n} ${many}`);
+  const arN = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n >= 3 && n <= 10 ? `${n} ${few}` : `${n} ${many}`);
   const D = {
-    en: { m: (n) => `${n} min`, h: (n) => `${n} ${+n === 1 ? 'hour' : 'hours'}`, mr: (a, b) => `${a}–${b} min`, hr: (a, b) => `${a}–${b} hours`, ap: (x) => `about ${x}` },
-    th: { m: (n) => `${n} นาที`, h: (n) => `${n} ชั่วโมง`, mr: (a, b) => `${a}–${b} นาที`, hr: (a, b) => `${a}–${b} ชั่วโมง`, ap: (x) => `ประมาณ ${x}` },
-    ko: { m: (n) => `${n}분`, h: (n) => `${n}시간`, mr: (a, b) => `${a}~${b}분`, hr: (a, b) => `${a}~${b}시간`, ap: (x) => `약 ${x}` },
-    de: { loc: 'de-DE', m: (n) => `${n} Min.`, h: (n) => `${n} Std.`, mr: (a, b) => `${a}–${b} Min.`, hr: (a, b) => `${a}–${b} Std.`, ap: (x) => `ca. ${x}` },
-    ar: { m: (n) => ar(n, 'دقيقة واحدة', 'دقيقتين', 'دقائق', 'دقيقة'), h: (n) => ar(n, 'ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة'), mr: (a, b) => `${a}–${b} دقيقة`, hr: (a, b) => `${a}–${b} ساعات`, ap: (x) => `حوالي ${x}` },
+    en: { h: (n) => `${n} ${n === 1 ? 'hour' : 'hours'}`, m: (n) => `${n} ${n === 1 ? 'minute' : 'minutes'}`, j: (a, b) => `${a} ${b}`, ap: (x) => `about ${x}` },
+    th: { h: (n) => `${n} ชั่วโมง`, m: (n) => `${n} นาที`, j: (a, b) => `${a} ${b}`, ap: (x) => `ประมาณ ${x}` },
+    ko: { h: (n) => `${n}시간`, m: (n) => `${n}분`, j: (a, b) => `${a} ${b}`, ap: (x) => `약 ${x}` },
+    de: { h: (n) => `${n} ${n === 1 ? 'Stunde' : 'Stunden'}`, m: (n) => `${n} ${n === 1 ? 'Minute' : 'Minuten'}`, j: (a, b) => `${a} ${b}`, ap: (x) => `ca. ${x}` },
+    ar: { h: (n) => arN(n, 'ساعة واحدة', 'ساعتين', 'ساعات', 'ساعة'), m: (n) => arN(n, 'دقيقة واحدة', 'دقيقتين', 'دقائق', 'دقيقة'), j: (a, b) => `${a} و${b}`, ap: (x) => `حوالي ${x}` },
   };
-  // 90분 미만은 분(10분 미만은 1분 단위, 그 위는 5분 단위), 그 위는 시간(30분 단위)
-  const unit = (sec) => { const m = sec / 60; return m < 90 ? { u: 'm', v: Math.max(1, m < 10 ? Math.ceil(m) : Math.round(m / 5) * 5) } : { u: 'h', v: Math.round(m / 30) / 2 }; };
-  function fmt(L, e, sure) {
+  function fmt(L, e) {
     if (!e) return '';
-    const T = D[L] || D.en, nf = (v) => (T.loc ? v.toLocaleString(T.loc) : String(v));
-    const lo = unit(e.low), hi = unit(e.high), mid = unit(e.mid);
-    if (sure || (lo.u === hi.u && lo.v === hi.v)) return T.ap(T[mid.u](nf(mid.v)));
-    if (lo.u === hi.u) return T.ap(T[lo.u + 'r'](nf(lo.v), nf(hi.v)));
-    return T.ap(`${T[lo.u](nf(lo.v))}~${T[hi.u](nf(hi.v))}`);
+    const T = D[L] || D.en, sec = e.mid;
+    let m = sec / 60;
+    m = m < 10 ? Math.max(1, Math.ceil(m)) : m < 60 ? Math.round(m / 5) * 5 : Math.round(m / 10) * 10;
+    const h = Math.floor(m / 60), r = m % 60;
+    return T.ap(!h ? T.m(r) : !r ? T.h(h) : T.j(T.h(h), T.m(r)));
   }
-  const sure = (e) => !!e && (!e.crawls ? e.basis.row.source !== 'seed' : e.basis.crawl.source !== 'seed');
-  return { fmt, sure };
+  return { fmt, sure: () => true };
 })();
-
