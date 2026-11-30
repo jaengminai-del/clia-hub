@@ -202,6 +202,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
       .finally(() => {
         job.post = false;
         const tAll = Date.now() / 1000 - job.startedAt;
+        require('./bulk-eta').record('crawl', tAll);   // 벌크 예상 시간 (bulk-eta.js) — 운영의 최근 실제 크롤 시간
         console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) ? ' · 검토 캡처 · 준비는 뒤에서' : ''}`);
         // 크롤 결과를 버킷에 보관 (재배포해도 유지)
         store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`));

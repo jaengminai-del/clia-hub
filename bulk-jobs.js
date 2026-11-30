@@ -33,7 +33,9 @@ function limiter(n) {
   let active = 0;
   const q = [];
   const next = () => { if (active >= n || !q.length) return; active++; const { fn, ok, no } = q.shift(); new Promise((r) => r(fn())).then(ok, no).finally(() => { active--; next(); }); };   // fn 이 바로 throw 해도(중단) 자리를 돌려준다
-  return (fn) => new Promise((ok, no) => { q.push({ fn, ok, no }); next(); });
+  const slot = (fn) => new Promise((ok, no) => { q.push({ fn, ok, no }); next(); });
+  slot.size = () => active + q.length;   // 돌고 있거나 기다리는 수 (예상 시간: 앞에 줄 선 크롤)
+  return slot;
 }
 const crawlSlot = limiter(CRAWL_CONC);
 // 내용 만들기(페이지 생성 · 슬라이스 · 요약)도 서버 전체 공용. 예전엔 작업마다 2개 — 운영 측정(2026-11-27, 100개 같은 호출):
@@ -255,11 +257,14 @@ function jobView(j) {
       return { ...it, check: null, imgs: [], ai: [{ k: 'preview', ok: false, blocked: true }] };
     });
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
+  const reg = regProgress(j);
   return { id: j.id, upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed').length,
     replaced: its.filter((x) => x.status === 'ok' && x.prevLen > 0).length,
     crawlTotal: its.filter((x) => x.register || x.force).length, crawlDone: its.filter((x) => (x.register || x.force) && (x.crawled || x.status === 'failed')).length,
+    // 신규 등록(크롤) — 같은 주소는 하나 (묶음 구성품 포함) · 진행 중이면 남은 시간 (bulk-eta.js)
+    reg: { total: reg.all.size, done: reg.done.size }, eta: done ? null : remaining(j, reg), pct: pctOf(j, done, reg),
     review: its.filter((x) => (x.flags || []).some((f) => f.sev !== 'info')).length,
     notify: j.notify ? { email: !!j.notify.email, sent: !!j.notify.sent } : null,
     skus: j.skus || [], items: its, file: j.status === 'ready' && (!j.check || !deliveryDenial(j)) ? `/api/v1/bulk/jobs/${j.id}/file` : null, fileName: j.outName, at: j.at, finishedAt: j.finishedAt,
@@ -268,6 +273,36 @@ function jobView(j) {
     check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length } : null,
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
     approval: done ? { gate: approvals.gateOn(), pending: pending.length, models: pending.slice(0, 20).map(x => x.model || x.slug) } : null };
+}
+
+// 신규 등록(크롤)할 주소 · 끝난 주소 (실패 · 중단도 끝난 것으로)
+function regProgress(j) {
+  const all = new Set(), done = new Set();
+  const over = (it) => it.status === 'failed' || it.status === 'cancelled';
+  for (const it of j.items || []) {
+    if (it.bundle) {
+      for (const x of it.bundle) if (x.register || it.force) { all.add(x.url); if (x.crawled || it.crawled || over(it)) done.add(x.url); }
+    } else if (it.register || it.force) { all.add(it.url); if (it.crawled || over(it)) done.add(it.url); }
+  }
+  return { all, done };
+}
+// 남은 시간: 크롤이 5개 이상 끝났으면 이 작업에서 잰 크롤 하나의 벽시계, 아니면 운영 최근 기록
+function remaining(j, reg) {
+  const left = reg.all.size - reg.done.size;
+  const rows = (j.items || []).filter((x) => !['ok', 'failed', 'cancelled'].includes(x.status)).length;
+  if (!rows && !left) return null;
+  const doneHere = reg.done.size - (j.crawlBase || 0);
+  const crawlSec = left && doneHere >= 5 && j.crawlAt ? (Date.now() - j.crawlAt) / 1000 / doneHere : null;
+  const e = require('./bulk-eta').estimate({ crawls: left, rows, conc: CRAWL_CONC, crawlSec });
+  return { low: e.low, mid: e.mid, high: e.high, sure: !!crawlSec || (left ? e.basis.crawl.source : e.basis.row.source) !== 'seed' };
+}
+
+// 준비(내보내기 뒤) 진행 % (bulk-eta.prepPct): 0 에서 시작해 끝나면 100 — 뒤로 가지 않는다 (매칭 % 와는 따로)
+function pctOf(j, done, reg) {
+  if (done) return 100;
+  const p = require('./bulk-eta').prepPct((Date.now() - (j.at || Date.now())) / 1000, remaining(j, reg));
+  j.pctMax = Math.max(j.pctMax || 0, p);
+  return +j.pctMax.toFixed(1);
 }
 
 // ── 내용 만들기 (같은 서버의 기존 API) ──
@@ -802,7 +837,7 @@ async function run(j) {
   // 같은 제품은 작업 안에서 한 번만 크롤 (단품 행과 여러 묶음의 구성품이 겹칠 수 있다 — 같은 폴더에 두 크롤이 동시에 쓰지 않게)
   const crawlBy = new Map();
   const crawlOnce = (url, force, onStart) => {   // onStart: 차례가 와서 실제로 크롤을 시작할 때 ('등록 대기' → '가져오는 중')
-    if (!crawlBy.has(url)) crawlBy.set(url, crawlSlot(() => { stop(); if (onStart) onStart(); return cr.crawl(url, { force: !!force, base: j.base }); }).then(() => { catalog.invalidate(); }));
+    if (!crawlBy.has(url)) crawlBy.set(url, crawlSlot(() => { stop(); if (!j.crawlAt) j.crawlAt = Date.now(); if (onStart) onStart(); return cr.crawl(url, { force: !!force, base: j.base }); }).then(() => { catalog.invalidate(); }));
     return crawlBy.get(url);
   };
   j.phase = j.items.some((x) => (x.register || x.force) && !x.crawled) ? 'crawl' : 'content';
@@ -932,6 +967,10 @@ function start(j) {
       runningJobs--;
       live.delete(j.id);
       j.finishedAt = Date.now(); j.phase = 'done';
+      // 예상 시간 (bulk-eta.js): 크롤이 없던 작업의 행당 시간 — 처음부터 끝까지 돈 작업만 (재시작 · 이어 하기는 빼고)
+      if (j.status === 'ready' && !j.resumed && j.items.length >= 10 && !j.items.some((x) => x.register || x.force || (x.bundle || []).some((y) => y.register))) {
+        require('./bulk-eta').record('row', (j.finishedAt - j.at) / 1000 / j.items.length);
+      }
       console.log(`[bulk] ${j.status} ${j.outName}: ok ${j.items.filter((x) => x.status === 'ok').length}, failed ${j.items.filter((x) => x.status === 'failed').length}`);
       if (j.status !== 'cancelled') await notify(j).catch((e) => console.warn('[bulk] notify', e.message));   // 중단한 작업은 메일을 보내지 않는다
       if (j.status === 'failed') await alertAdmin(j).catch((e) => console.warn('[bulk] admin alert', e.message));
@@ -971,6 +1010,8 @@ async function resumeAll() {
     if (!j || j.status !== 'running') { await activeList((xs) => xs.filter((x) => x !== id)).catch(() => {}); continue; }
     for (const it of j.items) if (it.status !== 'failed') it.status = 'queued';
     if (j.notify) j.notify.sending = false;   // 크롤이 끝난 것(crawled)은 내용만 다시
+    // 남은 시간은 이어 한 뒤의 크롤로 다시 잰다 (멈춰 있던 시간을 빼고) · 행당 시간 기록에서도 뺀다
+    Object.assign(j, { resumed: true, crawlAt: null, crawlBase: regProgress(j).done.size });
     console.log(`[bulk] resume ${id} (${j.items.length} rows)`);
     start(j);
   }
@@ -1031,4 +1072,4 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };

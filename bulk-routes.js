@@ -252,7 +252,9 @@ async function warm(res) {
   return false;
 }
 router.post('/api/v1/bulk/upload', raw, async (req, res) => {
-  if (!(await warm(res))) return;
+  // Check 화면(async=1)은 데이터 받는 동안에도 바로 답하고 '서버가 제품 데이터를 불러오는 중' 단계로 보여 준다 (2026-11-30)
+  const wantAsync = req.query.check === '1' && req.query.async === '1';
+  if (!wantAsync && !(await warm(res))) return;
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ error: 'file required (.xlsx body)' });
   const fileName = cleanName(req.query.name);
@@ -264,24 +266,39 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   const check = req.query.check === '1' && !!a.cols.desc;
   const id = crypto.randomBytes(8).toString('hex');
   const t0 = Date.now();
+  // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
+  const eta = require('./bulk-eta');
+  let pctMax = 0;
+  const withPct = (p) => { pctMax = Math.max(pctMax, eta.uploadPct(p).pct); return { ...p, pct: +pctMax.toFixed(1) }; };
   // 나라 확인 → 매칭 → 저장. 끝나면 { status, body } (같은 요청으로 답할 때와 진행 조회로 답할 때 모두 같은 본문)
   const run = async (onProgress = () => {}) => {
     try {
-      onProgress({ phase: 'country' });
+      onProgress(withPct({ phase: 'country' }));
       const bad = await wrongCountry(a, req.query.country);
       if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return { status: 400, body: bad }; }
-      const out = await (check ? addCheckMatches(a, req.query.country, onProgress) : addLgUrls(a, req.query.country));
+      const out = await (check ? addCheckMatches(a, req.query.country, (p) => onProgress(withPct(p))) : addLgUrls(a, req.query.country));
       await bulkJobs.saveUpload(id, buf, { fileName, at: Date.now() });
+      const st = out.selected && out.selected.stats;
+      if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
       if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
       console.log(`[bulk] upload ${fileName}: ${out.rows.length} rows, matched ${out.rows.filter((r) => r.candidates.length).length}, LG.com found ${out.rows.filter((r) => r.lg).length} · ${((Date.now() - t0) / 1000).toFixed(1)}초${matchLog(out.selected?.stats)}`);
       return { status: 200, body: { id, ...out } };
     } catch (e) { return { status: 400, body: { error: e.message } }; }
   };
-  if (!(check && req.query.async === '1')) { const r = await run(); return res.status(r.status).json(r.body); }
+  if (!(check && wantAsync)) {
+    if (wantAsync && !(await warm(res))) return;   // 설명 칸이 없는 파일 — 예전 흐름
+    const r = await run(); return res.status(r.status).json(r.body);
+  }
   sweepTasks();
-  const task = { at: Date.now(), progress: { phase: 'country' }, status: 0, body: null };
+  const store = require('./crawl-store');
+  const waiting = !(await store.whenPulled(0));   // 지금 버킷에서 받는 중일 때만 '불러오는 중' 단계
+  const task = { at: Date.now(), progress: { phase: waiting ? 'warming' : 'country', pct: 0 }, status: 0, body: null };
   uploadTasks.set(id, task);
-  run((p) => { task.progress = p; }).then((r) => { task.status = r.status; task.body = r.body; task.at = Date.now(); });
+  (async () => {
+    if (!(await store.whenPulled(3 * 60 * 1000))) return { status: 503, body: { error: 'The server is still loading product data. Try again in a minute.', code: 'warming_up' } };
+    if (waiting) require('./bulk-catalog').invalidate();   // 받기 전에 만든 제품 목록(60초 캐시)을 쓰지 않게
+    return run((p) => { task.progress = p; });
+  })().then((r) => { task.status = r.status; task.body = r.body; task.at = Date.now(); });
   res.status(202).json({ id, pending: true, progress: task.progress });
 });
 
@@ -395,10 +412,8 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   }
   if (!items.length) return res.status(400).json({ error: 'select at least one product' });
   if (items.length > 2000) return res.status(400).json({ error: 'too many rows (max 2000)' });
-  // Preserve the configured registration cap; repeated rows do not trigger separate crawls.
-  const MAX_REG = Math.max(1, parseInt(process.env.BULK_MAX_REGISTER, 10) || 300);
-  const regs = items.flatMap(x => x.bundle ? x.bundle.filter(y => y.register).map(y => y.url) : x.register || x.force ? [x.url] : []);
-  if ((isCheck ? new Set(regs).size : regs.length) > MAX_REG) return res.status(400).json({ error: `too many products to register at once (max ${MAX_REG})`, code: 'too_many_register', max: MAX_REG });
+  // 신규 등록(크롤) 개수 제한은 없다 (2026-11-30 사용자 결정 — 예전 BULK_MAX_REGISTER 기본 300).
+  //   대신 화면이 시작 전에 예상 시간을 보여 주고(GET /api/v1/bulk/estimate), 길면 확인을 받고 시작한다
   const email = b.notify && b.notify.email ? String(b.notify.email).trim() : '';
   if (email && !bulkJobs.emailOk(email)) return res.status(400).json({ error: 'email address not allowed', code: 'bad_email' });
   const base = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
@@ -439,7 +454,18 @@ router.get('/api/v1/bulk/match-sku', async (req, res) => {
   res.status(404).json({ error: 'not found', code: 'none' });
 });
 
-router.get('/api/v1/bulk/config', (req, res) => res.json({ mail: bulkJobs.mailReady(), crawlConc: bulkJobs.CRAWL_CONC, secPerCrawl: 55, secPerItem: 15 }));
+// 준비 예상 시간 (bulk-eta.js): ?crawls=새로 크롤할 제품 수&rows=채울 행 수 → { low, mid, high (초), long, ahead, conc, basis }
+//   ahead = 지금 다른 벌크 작업이 줄 세운 크롤 (이 작업의 크롤은 그 뒤)
+router.get('/api/v1/bulk/estimate', (req, res) => {
+  const n = (v) => Math.max(0, Math.min(5000, parseInt(v, 10) || 0));
+  res.json(require('./bulk-eta').estimate({ crawls: n(req.query.crawls), rows: n(req.query.rows), ahead: bulkJobs.crawlQueue(), conc: bulkJobs.CRAWL_CONC }));
+});
+
+// secPerCrawl · secPerItem: 예전 흐름(bulk.js estMin)의 예상 — 고정값(55 · 15) 대신 운영 최근 기록 (bulk-eta.js, secPerItem 은 그 식의 '÷ 2' 에 맞춰)
+router.get('/api/v1/bulk/config', (req, res) => {
+  const eta = require('./bulk-eta');
+  res.json({ mail: bulkJobs.mailReady(), crawlConc: bulkJobs.CRAWL_CONC, secPerCrawl: Math.round(eta.stats('crawl').p[1]), secPerItem: +(eta.stats('row').p[1] * 2).toFixed(1) });
+});
 
 router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
