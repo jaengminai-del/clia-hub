@@ -232,9 +232,9 @@ class BulkCheckGridTest(unittest.TestCase):
         self.assertEqual((style[2], style[4]), (style[3], style[5]))
         self.assertFalse(head.evaluate("h => h.scrollWidth > h.clientWidth"))   # 한 줄
         go_box, head_box = page.locator("#gdRhGo").bounding_box(), head.bounding_box()
-        # 버튼 글은 큰 버튼에 맞게 (17px · 좁으면 16px, 굵게) — 버튼 크기 · 자리는 검수 화면 버튼과 같게
-        self.assertEqual(page.locator("#gdRhGo").evaluate("b => [getComputedStyle(b).fontSize, getComputedStyle(b).fontWeight]"), ["16px" if width <= 420 else "17px", "700"])
-        self.assertEqual((go_box["width"], go_box["height"]), (176, 46))
+        # 버튼 글은 허브 크기 체계 (2026-12-01, shared/clia-ui.css: 버튼 14px) — 결과 화면 버튼은 조금 굵게(600)
+        self.assertEqual(page.locator("#gdRhGo").evaluate("b => [getComputedStyle(b).fontSize, getComputedStyle(b).fontWeight]"), ["14px", "600"])
+        self.assertEqual((go_box["width"], go_box["height"]), (120, 36))   # 허브 버튼 높이 36 · 최소 폭 120 (2026-12-01)
         self.assertAlmostEqual(go_box["x"] + go_box["width"] / 2, width / 2, delta=1)
         inside("#gdRhH", "#gdRhGo")
         page.wait_for_timeout(500)
@@ -336,9 +336,9 @@ class BulkCheckGridTest(unittest.TestCase):
             expect(page.locator("#gdRhGo")).to_have_text("Confirm & download")
         self.assertEqual(head.evaluate("h => getComputedStyle(h).color"), "rgb(38, 38, 38)")
         self.inside(page, width, height, "#gdRhH", "#gdRhGo")
-        go = page.locator("#gdRhGo")   # 긴 글('확인하고 받기')도 한 줄 · 큰 글
-        self.assertEqual(go.evaluate("b => getComputedStyle(b).fontSize"), "16px" if width <= 420 else "17px")
-        self.assertEqual(go.bounding_box()["height"], 46)
+        go = page.locator("#gdRhGo")   # 긴 글('확인하고 받기')도 한 줄
+        self.assertEqual(go.evaluate("b => getComputedStyle(b).fontSize"), "14px")
+        self.assertEqual(go.bounding_box()["height"], 36)
         self.assertFalse(go.evaluate("b => b.scrollWidth > b.clientWidth"))
         with page.expect_download():
             page.locator("#gdRhGo").click()
