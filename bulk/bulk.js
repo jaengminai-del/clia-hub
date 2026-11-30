@@ -106,6 +106,7 @@
         try { d = await fetch(`/api/v1/bulk/upload/${encodeURIComponent(d.id)}`).then(take); miss = 0; }
         catch (e) { if ((e.status >= 400 && e.status < 500) || ++miss >= 30) throw e; }   // 잠깐 끊긴 것(네트워크 · 5xx)은 다시 묻는다 (30초까지)
       }
+      if (pctMax > 0) { progress({ phase: 'done', pct: 100 }); await sleep(500); }   // 매칭 끝 — 100% 를 잠깐
       progress(null);
       await sleep(Math.max(0, 2000 - (Date.now() - t0)));
       if (!d.looksLikeMarket) return fail('notMarket', { fileName: f.name });
@@ -124,16 +125,24 @@
   }
 
   // 업로드 매칭 진행 (2026-11-30): 지금 단계 + 숫자 + 막대 (전체를 알면 채워지는 막대, 모르면 왔다 갔다)
+  //   % (2026-11-30): 매칭(엑셀 확인 → 상품 목록 → 페이지 확인)만으로 0→100 — 서버가 실제 시간 비중으로 계산, 뒤로 가지 않음.
+  //   내보내기(준비 시작) 뒤 진행은 Check 화면에서 따로 0→100 (bulk-check.js)
+  let pctMax = 0;
+  const pctText = (v) => `${v < 10 ? (Math.floor(v * 10) / 10).toFixed(1) : Math.floor(v)}%`;
   function progress(p) {
-    const num = $('pnum'), bar = document.querySelector('#s2 .bar2');
-    if (!p) { num.textContent = ''; bar.classList.remove('det'); bar.firstElementChild.style.width = ''; return; }
-    if (p.phase === 'country') $('pmsg').textContent = t('pCountry');
+    const num = $('pnum'), bar = document.querySelector('#s2 .bar2'), big = $('ppct');
+    if (!p) { pctMax = 0; num.textContent = ''; big.textContent = ''; bar.classList.remove('det'); bar.firstElementChild.style.width = ''; return; }
+    if (typeof p.pct === 'number') {
+      pctMax = Math.max(pctMax, p.pct);
+      big.textContent = pctText(pctMax);
+      bar.classList.add('det'); bar.firstElementChild.style.width = Math.min(100, pctMax).toFixed(1) + '%';
+    }
+    if (p.phase === 'warming') $('pmsg').textContent = t('pWarm');   // 배포 · 재시작 직후 버킷에서 제품 데이터를 받는 동안
+    else if (p.phase === 'country') $('pmsg').textContent = t('pCountry');
     else if (p.phase === 'sitemap') $('pmsg').textContent = t('pSitemap');
     else if (p.phase === 'verify' || p.phase === 'done') $('pmsg').textContent = t('pVerify');
     const det = (p.phase === 'verify' || p.phase === 'done') && p.total > 0;
     num.textContent = det ? t('pNum', p.done, p.total, p.matched) + (p.unsure ? ' · ' + t('pUnsure', p.unsure) : '') : '';
-    bar.classList.toggle('det', det);
-    bar.firstElementChild.style.width = det ? (Math.min(1, p.done / p.total) * 100).toFixed(1) + '%' : '';
   }
 
   // 행 나누기: CLIA 제품 하나에 딱 맞음(ok) · 같은 나라 LG.com 에서 찾음(reg, 등록 후보) · 그 밖(skip)
@@ -829,7 +838,7 @@
   const xpClose = () => $('xp').classList.add('hidden');
   function openXp(est, long) {
     $('xpT').textContent = t('xpT');
-    $('xpE').innerHTML = t('xpEst', est);
+    $('xpE').innerHTML = S.est && window.BULK_DUR ? t('xpEstR', esc(window.BULK_DUR.fmt(L, S.est, window.BULK_DUR.sure(S.est)))) : t('xpEst', est);
     const ask = long && !!S.cfg.mail;
     xpShow('xpAskW', ask); xpShow('xpSetW', false); xpShow('xpOkW', !ask);
     $('xpNote').textContent = ask ? '' : t(long ? 'xpLeave' : 'xpShort'); xpShow('xpNote', !ask);
@@ -905,7 +914,10 @@
     if (S.busy || !items.length) return;
     // 크롤 수: 단품 등록 + 묶음 구성품 중 등록할 것 (같은 제품은 한 번만)
     const toCrawl = new Set(items.flatMap((x) => (x.bundle ? x.bundle.filter((y) => y.register || x.force).map((y) => y.url || y.slug) : (x.register || x.force ? [x.url || x.slug] : []))));
-    const est = estMin(toCrawl.size, items.length);
+    // 예상 시간: Check 화면과 같은 서버 계산 (운영 최근 크롤 · 내용 만들기 시간, bulk-eta.js) — 못 받으면 예전 식
+    const se = await api(`/api/v1/bulk/estimate?crawls=${toCrawl.size}&rows=${items.length}`).catch(() => null);
+    const est = se ? Math.max(1, Math.round(se.mid / 60)) : estMin(toCrawl.size, items.length);
+    S.est = se;
     const longJob = est >= LONG_MIN;
     S.autoDl = !longJob;   // 오래 걸리는 작업은 자동 다운로드 대신 '다시 받기' 버튼 · 메일
     S.busy = true; refresh();

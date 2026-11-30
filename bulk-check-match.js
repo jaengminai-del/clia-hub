@@ -84,9 +84,10 @@ async function select(out, country, idx, probe = publicPage, onProgress = () => 
   const by = out.cols.status ? 'status' : 'match';
   const eligible = out.rows.filter(r => live(r, out.cols));
   const t0 = Date.now();
-  const stats = { phase: 'sitemap', total: 0, done: 0, matched: 0, pages: 0, unsure: 0, sitemapMs: 0, ms: 0 };
+  const stats = { phase: 'sitemap', total: 0, done: 0, matched: 0, pages: 0, unsure: 0, expect: 0, sitemapMs: 0, ms: 0 };
   const report = () => { try { onProgress({ ...stats }); } catch (_) {} };
   if (!eligible.length) { stats.phase = 'done'; report(); return { by, hits: new Map(), stats }; }
+  stats.expect = eligible.length;   // 모델 수를 알기 전 진행 % 의 어림 (bulk-eta.uploadPct)
   report();
   const own = Object.values(idx.products).filter(p => p.country === cc);
   const sites = [...new Set([cc, ...own.map(p => parsed(p.url)?.pathname.split('/')[1])].filter(s => sitemap.siteOk(s) && s.slice(0, 2) === cc))];

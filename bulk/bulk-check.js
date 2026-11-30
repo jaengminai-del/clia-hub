@@ -85,7 +85,55 @@
       bImg: 'صورة lg.com مفقودة', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص التايلاندي', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'الموضع في صفحة التفاصيل غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يجب إعادة تجهيز صفحة التفاصيل لملف Excel', bLimit: 'حدود Shopee قطعت جزءًا من صفحة التفاصيل في Excel',
       w_img: (n) => `${n} صورة مفقودة`, w_txt: (n) => `${n} سطر مفقود`, w_spec: 'جدول مواصفات مفقود', w_sum: 'لا يوجد ملخص تايلاندي', nextP: 'التالي' },
   };
-  const tOf = (L) => Object.assign({}, TX.en, TXD.en, TXP.en, TX[L] || {}, TXD[L] || {}, TXP[L] || {});
+  // 신규 등록 · 예상 시간 (2026-11-30): 시작 전 숫자 + 예상, 길면 확인을 받고 시작, 진행 중 남은 시간
+  //   시간 표기(분 · 시간 · 범위)는 bulk-i18n.js BULK_DUR
+  const TXE = {
+    en: {
+      estLine: (n, o) => `${n.toLocaleString()} new to register · ${o.toLocaleString()} already in CLIA`, estEta: (x) => `Estimated ${x}`,
+      estT: 'This will take a while', estHow: (c) => `New products are fetched from LG.com and registered in CLIA, ${c} at a time, before their PDP is made.`,
+      estWait: 'Meanwhile other bulk registrations wait behind this one, and hub crawls and review prep may be slower.',
+      estAhead: (n) => `${n.toLocaleString()} registrations from other work are already in line (included in the estimate).`,
+      estClose: 'You can close this window — it keeps running on the server and you can reopen it here.',
+      estMail: 'Email me when it is ready', estMailPh: 'name@lge.com', estStart: 'Start', estCancel: 'Cancel', estBadMail: 'Enter a valid email address.',
+      regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
+    th: {
+      estLine: (n, o) => `ลงทะเบียนใหม่ ${n.toLocaleString()} · มีใน CLIA แล้ว ${o.toLocaleString()}`, estEta: (x) => `คาดว่าใช้เวลา ${x}`,
+      estT: 'งานนี้ใช้เวลานาน', estHow: (c) => `สินค้าใหม่จะดึงจาก LG.com และลงทะเบียนใน CLIA ครั้งละ ${c} รายการ ก่อนสร้าง PDP`,
+      estWait: 'ระหว่างนี้ การลงทะเบียนแบบ bulk อื่นจะรอคิวหลังงานนี้ และการ crawl หรือการเตรียมตรวจในฮับอาจช้าลง',
+      estAhead: (n) => `มีการลงทะเบียนจากงานอื่น ${n.toLocaleString()} รายการรออยู่ก่อน (รวมในเวลาที่คาดไว้แล้ว)`,
+      estClose: 'ปิดหน้าต่างนี้ได้ — งานยังทำต่อบนเซิร์ฟเวอร์ และกลับมาเปิดดูต่อที่นี่ได้',
+      estMail: 'แจ้งทางอีเมลเมื่อเสร็จ', estMailPh: 'name@lge.com', estStart: 'เริ่ม', estCancel: 'ยกเลิก', estBadMail: 'กรุณากรอกอีเมลให้ถูกต้อง',
+      regEta: (d, n, x) => `ลงทะเบียนแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()}` + (x ? ` · เหลืออีก ${x}` : '') },
+    ko: {
+      estLine: (n, o) => `신규 등록 ${n.toLocaleString()}개 · CLIA에 있는 제품 ${o.toLocaleString()}개`, estEta: (x) => `예상 ${x}`,
+      estT: '시간이 오래 걸리는 작업이에요', estHow: (c) => `신규 제품은 LG.com에서 가져와 CLIA에 등록한 뒤(동시에 ${c}개씩) PDP를 만들어요.`,
+      estWait: '그동안 다른 벌크 작업의 신규 등록은 이 작업 뒤에서 기다리고, 허브의 크롤·검토 준비도 느려질 수 있어요.',
+      estAhead: (n) => `지금 다른 작업의 등록 ${n.toLocaleString()}개가 먼저 줄에 있어요 (예상 시간에 포함).`,
+      estClose: '창을 닫아도 서버에서 계속되고, 여기서 다시 열어 이어 볼 수 있어요.',
+      estMail: '끝나면 메일로 알려 주기', estMailPh: 'name@lge.com', estStart: '시작', estCancel: '취소', estBadMail: '메일 주소를 확인해 주세요.',
+      regEta: (d, n, x) => `등록 ${n.toLocaleString()}개 중 ${d.toLocaleString()}개` + (x ? ` · 남은 시간 ${x}` : '') },
+    de: {
+      estLine: (n, o) => `${n.toLocaleString()} neu zu registrieren · ${o.toLocaleString()} schon in CLIA`, estEta: (x) => `Voraussichtlich ${x}`,
+      estT: 'Das dauert eine Weile', estHow: (c) => `Neue Produkte werden von LG.com geholt und in CLIA registriert (${c} gleichzeitig), danach wird die PDP erstellt.`,
+      estWait: 'Währenddessen warten andere Bulk-Registrierungen hinter diesem Auftrag, und Crawls sowie Review-Vorbereitung im Hub können langsamer sein.',
+      estAhead: (n) => `${n.toLocaleString()} Registrierungen aus anderen Aufträgen sind schon vorher dran (in der Schätzung enthalten).`,
+      estClose: 'Sie können das Fenster schließen — es läuft auf dem Server weiter und lässt sich hier wieder öffnen.',
+      estMail: 'Per E-Mail benachrichtigen, wenn fertig', estMailPh: 'name@lge.com', estStart: 'Starten', estCancel: 'Abbrechen', estBadMail: 'Bitte eine gültige E-Mail-Adresse eingeben.',
+      regEta: (d, n, x) => `${d.toLocaleString()} von ${n.toLocaleString()} registriert` + (x ? ` · noch ${x}` : '') },
+    ar: {
+      estLine: (n, o) => `${n.toLocaleString()} للتسجيل الجديد · ${o.toLocaleString()} موجودة في CLIA`, estEta: (x) => `الوقت المتوقع ${x}`,
+      estT: 'ستستغرق هذه المهمة وقتًا', estHow: (c) => `تُجلب المنتجات الجديدة من LG.com وتُسجَّل في CLIA (${c} في كل مرة) ثم تُنشأ صفحة PDP.`,
+      estWait: 'في هذه الأثناء تنتظر تسجيلات الـ bulk الأخرى بعد هذه المهمة، وقد تبطؤ عمليات الزحف وتجهيز المراجعة في المركز.',
+      estAhead: (n) => `${n.toLocaleString()} تسجيلًا من أعمال أخرى في الدور قبل هذه المهمة (محسوبة في التقدير).`,
+      estClose: 'يمكنك إغلاق هذه النافذة — يستمر العمل على الخادم ويمكنك العودة إليه هنا.',
+      estMail: 'أرسل لي بريدًا عند الانتهاء', estMailPh: 'name@lge.com', estStart: 'ابدأ', estCancel: 'إلغاء', estBadMail: 'أدخل بريدًا إلكترونيًا صحيحًا.',
+      regEta: (d, n, x) => `تم تسجيل ${d.toLocaleString()} من ${n.toLocaleString()}` + (x ? ` · متبقٍ ${x}` : '') },
+  };
+  const tOf = (L) => Object.assign({}, TX.en, TXD.en, TXP.en, TXE.en, TX[L] || {}, TXD[L] || {}, TXP[L] || {}, TXE[L] || {});
+  // 초 → '약 3시간' · '약 2~4시간' (bulk-i18n.js BULK_DUR — 예전 화면의 내보내기 팝업과 같은 표기)
+  const fmtDur = (T, e, sure) => (window.BULK_DUR ? window.BULK_DUR.fmt(C.core.L, e, sure) : '');
+  const pctText = (p) => `${p < 10 ? (Math.floor(p * 10) / 10).toFixed(1) : Math.floor(p)}%`;   // 10% 미만은 소수 한 자리 (오래 걸리는 작업에서도 움직임이 보이게)
+  const sureOf = (e) => !!(window.BULK_DUR && window.BULK_DUR.sure(e));   // 근거가 충분하면 범위 없이 가운데 값
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const DN = '<svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
   const CK = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>', XX = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
@@ -402,9 +450,14 @@
           : `<div class="gd-n"><span class="ck">${CK}</span><b id="gdA">${ok}</b><span>${e(T.fReady)}</span></div><div class="gd-n bad"><i class="dot"></i><b id="gdB">${rev}</b><span>${e(T.fReview)}</span></div>${out || none ? '<div class="gd-n out"><span id="gdC"></span></div>' : ''}`;
       }
       byId('gdProgW').classList.toggle('off', G.mode !== 'scan');
-      const note = byId('gdNote'), nt = G.mode === 'done' && bz ? T.redoN(bz) : '';   // 스캔 뒤 자동 재시도 · 다시 준비 중: 끝날 때까지 그리드에서
+      // 신규 등록이 있는 준비(내보내기 뒤): 따로 0→100 % · 등록 진행 · 남은 시간 (뒤로 가지 않게 화면에서도 최대값)
+      const rg = C.job.reg, regOn = G.mode === 'scan' && running() && rg && rg.total;
+      if (regOn) C.pct = Math.max(C.pct || 0, C.job.pct || 0);
+      const regLine = regOn ? `${pctText(C.pct)} · ${T.regEta(rg.done, rg.total, C.job.eta ? fmtDur(T, C.job.eta, C.job.eta.sure) : '')}` : '';
+      const note = byId('gdNote'), nt = G.mode === 'done' && bz ? T.redoN(bz) : regLine;   // 스캔 뒤 자동 재시도 · 다시 준비 중: 끝날 때까지 그리드에서
       if (note.textContent !== nt) note.textContent = nt;
-      if (G.mode === 'scan') { byId('gdA').textContent = G.landed.size; byId('gdProg').style.width = (G.landed.size / Math.max(1, N) * 100) + '%'; }
+      note.parentElement.classList.toggle('two', G.mode === 'scan' && !!regLine);
+      if (G.mode === 'scan') { byId('gdA').textContent = G.landed.size; byId('gdProg').style.width = (regOn ? C.pct : G.landed.size / Math.max(1, N) * 100) + '%'; }
       else { roll('gdA', ok); roll('gdB', rev); const c = byId('gdC'); if (c) c.textContent = [out ? T.removed(out) : '', none ? T.noneN(none) : ''].filter(Boolean).join(' · '); }
       const rb = byId('gdRev');
       rb.disabled = G.mode === 'scan' || !(rev + bz);   // 고치는 중인 것도 검토에서 뺄 수 있다
@@ -1080,17 +1133,62 @@
     C.liveN = liveProducts.size;
     prepView(core);
     if (!k.live.length) return true;
+    // 신규 등록(크롤) · CLIA 에 있는 제품 수와 예상 시간 → 길면 확인을 받고 시작 (2026-11-30, 등록 개수 제한 대신)
+    const regs = new Set(), own = new Set();
+    for (const r of k.live) {
+      if (r.kind === 'bundle') r.p.parts.forEach((x) => (x.register ? regs.add(x.url) : own.add(x.slug)));
+      else if (r.kind === 'new') regs.add(r.p.url); else own.add(r.p.slug);
+    }
+    C.est = await core.api(`/api/v1/bulk/estimate?crawls=${regs.size}&rows=${k.live.length}`).catch(() => null);
+    if (C.est) C.est.own = own.size;
+    prepView(core);
+    let notify = null;
+    if (C.est && C.est.long) {
+      const ok = await confirmLong(core);
+      if (!ok) { location.reload(); return true; }   // 취소 — 첨부 화면으로
+      notify = ok.email ? { email: ok.email } : null;
+      prepView(core);
+    }
     const items = k.live.map((r) => (r.kind === 'bundle'
       ? { row: r.row, title: r.name, bundle: r.p.parts.map((x) => (x.register ? { url: x.url, register: true } : { slug: x.slug })) }
       : r.kind === 'new' ? { row: r.row, url: r.p.url, register: true, alts: r.p.alts, fuzzy: r.p.fuzzy } : { row: r.row, slug: r.p.slug }));
     try {
-      C.job = await core.api('/api/v1/bulk/build', { id: d.id, channel: S.channel || d.channel || 'shopee', sheet: d.sheet, descCol: d.cols.desc, country: core.home(), lang: core.L, items,
+      C.job = await core.api('/api/v1/bulk/build', { id: d.id, channel: S.channel || d.channel || 'shopee', sheet: d.sheet, descCol: d.cols.desc, country: core.home(), lang: core.L, items, ...(notify ? { notify } : {}),
         check: { skipModels: k.models.length, skipRows: k.skip.length, by: k.by, asOf: k.asOf } });
       C.skip = { ...C.skip, n: C.job.check?.skipModels ?? C.skip.n, rows: C.job.check?.skipRows ?? C.skip.rows };
       core.remember(C.job.id);
       grid(core);
     } catch (e) { alertLine(core, C.T.err + e.message); }
     return true;
+  }
+  // 오래 걸리는 준비: 숫자 · 예상 시간 · 그동안의 영향 · 완료 메일 → [시작] 을 누르면 { email } , [취소] 면 null
+  function confirmLong(core) {
+    const T = C.T, e = core.esc, est = C.est, el = frame(core, 1);
+    const mailOn = !!(core.S.cfg && core.S.cfg.mail);
+    let who = ''; try { who = localStorage.getItem('clia-bulk-mail') || sessionStorage.getItem('clia_user') || ''; } catch (_) {}
+    if (!/@/.test(who)) who = '';
+    el.innerHTML = `<div class="ck-wrap"><div class="ck-card ck-long" role="dialog" aria-labelledby="ckLongT">
+      <div class="ck-file"><svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v5h5"/></svg><b>${e(C.fileName)}</b><span>${e(T.rows(C.rowsN))}</span></div>
+      <div class="ck-lt" id="ckLongT">${e(T.estT)}</div>
+      <div class="ck-le">${e(T.estEta(fmtDur(T, est, sureOf(est))))}</div>
+      <div class="ck-ln">${e(T.estLine(est.crawls, est.own))}</div>
+      <ul class="ck-notes"><li>${e(T.estHow(est.conc))}</li><li>${e(T.estWait)}</li>${est.ahead ? `<li>${e(T.estAhead(est.ahead))}</li>` : ''}<li>${e(T.estClose)}</li></ul>
+      ${mailOn ? `<label class="ck-mail"><input type="checkbox" id="ckMailOn" ${who ? 'checked' : ''}><span>${e(T.estMail)}</span></label><input class="ck-mailin" id="ckMail" type="email" autocomplete="email" placeholder="${e(T.estMailPh)}" value="${e(who)}">` : ''}
+      <div class="ck-why" id="ckLongErr" role="alert"></div>
+      <div class="ck-btns"><button class="pill" id="ckNo" type="button">${e(T.estCancel)}</button><button class="pill on" id="ckYes" type="button">${e(T.estStart)}</button></div>
+    </div></div>`;
+    const on = document.getElementById('ckMailOn'), box = document.getElementById('ckMail');
+    if (box) box.oninput = () => { on.checked = !!box.value.trim(); };
+    return new Promise((done) => {
+      document.getElementById('ckNo').onclick = () => done(null);
+      document.getElementById('ckYes').onclick = () => {
+        const email = on && on.checked ? box.value.trim() : '';
+        if (on && on.checked && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { document.getElementById('ckLongErr').textContent = T.estBadMail; box.focus(); return; }
+        if (email) { try { localStorage.setItem('clia-bulk-mail', email); } catch (_) {} }
+        done({ email });
+      };
+      document.getElementById('ckYes').focus();
+    });
   }
   async function resume(core, job) {
     C = { core, T: tOf(core.L), job, units: units(job), open: false, fileName: job.fileName || '', rowsN: 0, liveN: units(job).length,
