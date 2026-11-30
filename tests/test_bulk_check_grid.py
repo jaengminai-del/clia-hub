@@ -189,7 +189,7 @@ class BulkCheckGridTest(unittest.TestCase):
         expect(retry).to_have_class(re.compile(r"\bgd-busy\b.*\bgd-queue\b"))
         if lang == "en":   # 찾은 문제 · 차례 기다림 · 성공하면 확인됨
             expect(retry.locator(".gd-ov .gd-o2")).to_have_text("Waiting to retry…")   # 그림 위 가운데: 지금 하는 일 · 성공하면 확인됨
-            expect(retry.locator(".gd-ov .gd-o3")).to_have_text("Checked when it succeeds")
+            expect(retry.locator(".gd-ov .gd-o3")).to_have_text("Marked as checked once it succeeds")
             expect(retry.locator(".gd-st")).to_have_text("1 missing line")   # 찾은 문제는 다른 칸처럼 칸 아래
         expect(page.locator('.gd-it[data-row="100"] .gd-ov, .gd-it[data-row="100"] .gd-dim')).to_have_count(0)   # 검토 필요 칸엔 덮개 없음
         expect(head.locator("b")).to_have_text("3")   # 사람이 볼 것만 센다 — 자동으로 고치는 중인 것은 아래 한 줄로
@@ -221,10 +221,10 @@ class BulkCheckGridTest(unittest.TestCase):
         expect(head.locator("b")).to_have_text("3")
         expect(page.locator("#gdRh2")).to_have_count(0)
         if lang == "en":
-            expect(head).to_have_text("3 PDPs need to be checked")
+            expect(head).to_have_text("3 PDPs need checking")
             expect(page.locator("#gdRhGo")).to_have_text("Review")
         if lang == "ar":
-            expect(head).to_have_text("3 صفحات تفاصيل تحتاج إلى مراجعة")
+            expect(head).to_have_text("3 PDP بحاجة إلى مراجعة")
             expect(page.locator("#gdRhGo")).to_have_text("مراجعة")
         style = head.evaluate("h => { const b = h.querySelector('b'), a = getComputedStyle(h), c = getComputedStyle(b); return [a.color, c.color, a.fontSize, c.fontSize, a.fontWeight, c.fontWeight]; }")
         self.assertEqual(style[0], style[1])
@@ -232,9 +232,9 @@ class BulkCheckGridTest(unittest.TestCase):
         self.assertEqual((style[2], style[4]), (style[3], style[5]))
         self.assertFalse(head.evaluate("h => h.scrollWidth > h.clientWidth"))   # 한 줄
         go_box, head_box = page.locator("#gdRhGo").bounding_box(), head.bounding_box()
-        # 버튼 글은 큰 버튼에 맞게 (17px · 좁으면 16px, 굵게) — 버튼 크기 · 자리는 검수 화면 버튼과 같게
-        self.assertEqual(page.locator("#gdRhGo").evaluate("b => [getComputedStyle(b).fontSize, getComputedStyle(b).fontWeight]"), ["16px" if width <= 420 else "17px", "700"])
-        self.assertEqual((go_box["width"], go_box["height"]), (176, 46))
+        # 버튼 글은 허브 크기 체계 (2026-12-01, shared/clia-ui.css: 버튼 14px) — 결과 화면 버튼은 조금 굵게(600)
+        self.assertEqual(page.locator("#gdRhGo").evaluate("b => [getComputedStyle(b).fontSize, getComputedStyle(b).fontWeight]"), ["14px", "600"])
+        self.assertEqual((go_box["width"], go_box["height"]), (120, 36))   # 허브 버튼 높이 36 · 최소 폭 120 (2026-12-01)
         self.assertAlmostEqual(go_box["x"] + go_box["width"] / 2, width / 2, delta=1)
         inside("#gdRhH", "#gdRhGo")
         page.wait_for_timeout(500)
@@ -336,9 +336,9 @@ class BulkCheckGridTest(unittest.TestCase):
             expect(page.locator("#gdRhGo")).to_have_text("Confirm & download")
         self.assertEqual(head.evaluate("h => getComputedStyle(h).color"), "rgb(38, 38, 38)")
         self.inside(page, width, height, "#gdRhH", "#gdRhGo")
-        go = page.locator("#gdRhGo")   # 긴 글('확인하고 받기')도 한 줄 · 큰 글
-        self.assertEqual(go.evaluate("b => getComputedStyle(b).fontSize"), "16px" if width <= 420 else "17px")
-        self.assertEqual(go.bounding_box()["height"], 46)
+        go = page.locator("#gdRhGo")   # 긴 글('확인하고 받기')도 한 줄
+        self.assertEqual(go.evaluate("b => getComputedStyle(b).fontSize"), "14px")
+        self.assertEqual(go.bounding_box()["height"], 36)
         self.assertFalse(go.evaluate("b => b.scrollWidth > b.clientWidth"))
         with page.expect_download():
             page.locator("#gdRhGo").click()
@@ -387,13 +387,13 @@ class BulkCheckGridTest(unittest.TestCase):
         expect(head).to_be_visible(timeout=10000)
         expect(head.locator("b")).to_have_text("3")
         tile = lambda row: page.locator(f'.gd-it[data-row="{row}"]')
-        for row, cls, line in [(103, "gd-crawl", "Re-crawling from lg.com…"), (104, "gd-draw", "Preparing the PDP again…"), (105, "gd-queue", "Waiting to retry…")]:
+        for row, cls, line in [(103, "gd-crawl", "Fetching from lg.com again…"), (104, "gd-draw", "Preparing the PDP again…"), (105, "gd-queue", "Waiting to retry…")]:
             expect(tile(row)).to_have_class(re.compile(rf"\bgd-busy\b.*\b{cls}\b"))
             ov = tile(row).locator(".gd-ov")
             expect(ov.locator(".gd-o1")).to_have_count(0)   # 찾은 문제는 덮개가 아니라 칸 아래
             if lang == "en":
                 expect(ov.locator(".gd-o2")).to_have_text(line)
-                expect(ov.locator(".gd-o3")).to_have_text("Checked when it succeeds")
+                expect(ov.locator(".gd-o3")).to_have_text("Marked as checked once it succeeds")
                 expect(tile(row).locator(".gd-st")).to_have_text("3 missing images")
             else:
                 expect(ov.locator(".gd-o2")).not_to_have_text("")
@@ -462,8 +462,8 @@ class BulkCheckGridTest(unittest.TestCase):
             expect(page.locator(f'.dk-bar [data-a="{k}"]')).to_be_disabled()
         ov = card.locator(".dk-ov")
         if lang == "en":
-            expect(ov.locator(".dk-o2")).to_have_text("Re-crawling from lg.com…")
-            expect(ov.locator(".dk-o3")).to_have_text("Checked when it succeeds")
+            expect(ov.locator(".dk-o2")).to_have_text("Fetching from lg.com again…")
+            expect(ov.locator(".dk-o3")).to_have_text("Marked as checked once it succeeds")
         self.assertEqual(card.locator(".dk-dim").evaluate("d => getComputedStyle(d).backgroundColor"), "rgba(38, 38, 38, 0.74)")
         self.assertIn("blur", card.locator(".dk-sc").evaluate("x => getComputedStyle(x).filter"))
         box, ph = ov.locator(".dk-ovt").bounding_box(), card.locator(".dk-ph").bounding_box()

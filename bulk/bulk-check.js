@@ -9,81 +9,81 @@
 (function () {
   const TX = {
     en: { steps: ['Attach', 'Prepare', 'Check', 'Download'], rows: (n) => `${n} rows`, prep: (a, b) => `Preparing ${a} / ${b}`, liveP: "matched products",
-      skip: n=>`${n} products left unchanged`, view: 'View', hide: 'Hide', asOf: (d) => `Live list as of ${d}`, byStatus: 'From the Status column',
-      skipRows: (n) => `${n} rows in the Excel — left as they are`, notLive: 'Not live', unknown: 'Unknown', none: "No eligible LG.com matches in this file.", unmatched: "LG.com match not verified",
-      
-      w_fail: "Couldn't prepare", w_retried: 'still there after a retry', redo: 'Prepare again', remove: 'Remove from this Excel',
-      redoing: 'Preparing again', doneT: (n) => `${n} checked`, removed: (n) => `${n} removed`, skipped: n=>`${n} products left unchanged`, dl: 'Download Excel', err: 'Something went wrong: ', reviewChanged: 'The PDP changed. Review the updated version before confirming.' },
+      skip: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, view: 'View', hide: 'Hide', asOf: (d) => `Live list as of ${d}`, byStatus: 'Based on the Status column',
+      skipRows: (n) => `${n} rows left unchanged in the Excel`, notLive: 'Not live', unknown: 'Unknown', none: "No products in this file match a live LG.com product.", unmatched: "LG.com match not confirmed",
+
+      w_fail: "Couldn’t prepare", w_retried: 'still failing after a retry', redo: 'Prepare again', remove: 'Remove from this Excel',
+      redoing: 'Preparing again', doneT: (n) => `${n} checked`, removed: (n) => `${n} removed`, skipped: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, dl: 'Download Excel', err: 'Something went wrong: ', reviewChanged: 'The PDP has changed. Review the latest version before you confirm.' },
     th: { steps: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'ดาวน์โหลด'], rows: (n) => `${n} แถว`, prep: (a, b) => `กำลังเตรียม ${a} / ${b}`, liveP: "สินค้าที่จับคู่ได้",
-      skip: n=>`คงเดิม ${n} รายการ`, view: 'ดู', hide: 'ซ่อน', asOf: (d) => `รายการไลฟ์ ณ ${d}`, byStatus: 'จากคอลัมน์ Status',
-      skipRows: (n) => `${n} แถวใน Excel — คงไว้ตามเดิม`, notLive: 'ไม่ได้ไลฟ์', unknown: 'ไม่ทราบ', none: "ไม่พบสินค้าที่จับคู่กับ LG.com และเข้าเงื่อนไข", unmatched: "ยังยืนยันการจับคู่กับ LG.com ไม่ได้",
-      
-      w_fail: 'เตรียมไม่สำเร็จ', w_retried: 'ลองใหม่แล้วยังเหมือนเดิม', redo: 'เตรียมใหม่', remove: 'นำออกจาก Excel นี้',
-      redoing: 'กำลังเตรียมใหม่', doneT: (n) => `ตรวจแล้ว ${n} รายการ`, removed: (n) => `นำออก ${n}`, skipped: n=>`คงเดิม ${n} รายการ`, dl: 'ดาวน์โหลด Excel', err: 'เกิดข้อผิดพลาด: ', reviewChanged: 'PDP มีการเปลี่ยนแปลง โปรดตรวจสอบฉบับล่าสุดก่อนยืนยัน' },
+      skip: n=>`คงเดิม ${n} รายการ`, view: 'ดู', hide: 'ซ่อน', asOf: (d) => `สินค้าที่วางขาย ณ ${d}`, byStatus: 'อ้างอิงคอลัมน์ Status',
+      skipRows: (n) => `${n} แถวใน Excel — คงเดิม`, notLive: 'ไม่ได้วางขาย', unknown: 'ไม่ทราบ', none: "ไฟล์นี้ไม่มีสินค้าที่จับคู่กับ LG.com ได้", unmatched: "ยังยืนยันการจับคู่กับ LG.com ไม่ได้",
+
+      w_fail: 'เตรียมไม่สำเร็จ', w_retried: 'ลองใหม่แล้วยังพบปัญหา', redo: 'เตรียมใหม่', remove: 'นำออกจาก Excel นี้',
+      redoing: 'กำลังเตรียมใหม่', doneT: (n) => `ตรวจแล้ว ${n} รายการ`, removed: (n) => `นำออก ${n}`, skipped: n=>`คงเดิม ${n} รายการ`, dl: 'ดาวน์โหลด Excel', err: 'เกิดข้อผิดพลาด: ', reviewChanged: 'PDP มีการเปลี่ยนแปลง โปรดดูฉบับล่าสุดก่อนยืนยัน' },
     ko: { steps: ['첨부', '준비', 'Check', '받기'], rows: (n) => `${n}행`, prep: (a, b) => `준비 중 ${a} / ${b}`, liveP: "매칭된 제품",
-      skip: n=>`${n}개 제품 원본 유지`, view: '보기', hide: '닫기', asOf: (d) => `라이브 목록 기준일 ${d}`, byStatus: 'Status 칸 기준',
-      skipRows: (n) => `엑셀 ${n}행 — 원래 내용 그대로`, notLive: '라이브 아님', unknown: '모름', none: "LG.com 공개 상품과 매칭된 대상이 없어요.", unmatched: "LG.com 매칭 미확인",
-      
-      w_fail: '준비 못 함', w_retried: '다시 해도 그대로', redo: '다시 준비', remove: '이번 엑셀에서 빼기',
-      redoing: '다시 준비하는 중', doneT: (n) => `${n}개 확인 완료`, removed: (n) => `${n}개 뺌`, skipped: n=>`${n}개 제품 원본 유지`, dl: '엑셀 받기', err: '문제가 생겼어요: ', reviewChanged: 'PDP가 바뀌었어요. 최신 내용을 다시 보고 확인해 주세요.' },
-    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Herunterladen'], rows: (n) => `${n} Zeilen`, prep: (a, b) => `Vorbereitung ${a} / ${b}`, liveP: "zugeordnete Produkte",
-      skip: n=>`${n} Produkte unverändert`, view: 'Ansehen', hide: 'Ausblenden', asOf: (d) => `Live-Liste vom ${d}`, byStatus: 'Aus der Spalte Status',
-      skipRows: (n) => `${n} Zeilen in der Excel — bleiben unverändert`, notLive: 'Nicht live', unknown: 'Unbekannt', none: "Keine passenden LG.com-Produkte in der Datei.", unmatched: "LG.com-Zuordnung nicht bestätigt",
-      
-      w_fail: 'Vorbereitung fehlgeschlagen', w_retried: 'auch nach erneutem Versuch', redo: 'Neu vorbereiten', remove: 'Aus dieser Excel entfernen',
-      redoing: 'Wird neu vorbereitet', doneT: (n) => `${n} geprüft`, removed: (n) => `${n} entfernt`, skipped: n=>`${n} Produkte unverändert`, dl: 'Excel herunterladen', err: 'Fehler: ', reviewChanged: 'Die PDP wurde geändert. Bitte prüfen Sie die aktuelle Version vor der Bestätigung.' },
-    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'تنزيل'], rows: (n) => `${n} صف`, prep: (a, b) => `جارٍ التجهيز ${a} / ${b}`, liveP: "منتجات مطابقة",
-      skip: n=>`${n} منتج دون تغيير`, view: 'عرض', hide: 'إخفاء', asOf: (d) => `قائمة النشط بتاريخ ${d}`, byStatus: 'من عمود Status',
-      skipRows: (n) => `${n} صف في Excel — يبقى كما هو`, notLive: 'غير نشط', unknown: 'غير معروف', none: "لا توجد منتجات مطابقة مؤهلة على LG.com.", unmatched: "لم يتم تأكيد المطابقة على LG.com",
-      
-      w_fail: 'تعذّر التجهيز', w_retried: 'ما زال بعد إعادة المحاولة', redo: 'إعادة التجهيز', remove: 'إزالة من ملف Excel هذا',
-      redoing: 'جارٍ إعادة التجهيز', doneT: (n) => `تم فحص ${n}`, removed: (n) => `أُزيل ${n}`, skipped: n=>`${n} منتج دون تغيير`, dl: 'تنزيل Excel', err: 'حدث خطأ: ', reviewChanged: 'تغيّرت صفحة تفاصيل المنتج. راجع النسخة المحدّثة قبل التأكيد.' },
+      skip: n=>`제품 ${n}개는 그대로 둬요`, view: '보기', hide: '접기', asOf: (d) => `${d} 라이브 목록 기준`, byStatus: 'Status 열 기준',
+      skipRows: (n) => `엑셀 ${n}행 · 원래 내용 그대로 둬요`, notLive: '라이브 아님', unknown: '알 수 없음', none: "LG.com 공개 상품과 매칭된 제품이 없어요.", unmatched: "LG.com 매칭 확인 안 됨",
+
+      w_fail: '준비 실패', w_retried: '다시 해도 그대로예요', redo: '다시 준비', remove: '이번 엑셀에서 빼기',
+      redoing: '다시 준비하는 중', doneT: (n) => `${n}개 확인 완료`, removed: (n) => `${n}개 뺌`, skipped: n=>`${n}개 그대로 둠`, dl: '엑셀 받기', err: '문제가 생겼어요: ', reviewChanged: 'PDP가 바뀌었어요. 바뀐 내용을 보고 다시 확인해 주세요.' },
+    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Herunterladen'], rows: (n) => (n === 1 ? '1 Zeile' : `${n} Zeilen`), prep: (a, b) => `${a} von ${b}`, liveP: "zugeordneten Produkten vorbereitet",
+      skip: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), view: 'Anzeigen', hide: 'Ausblenden', asOf: (d) => `Laut Live-Liste vom ${d}`, byStatus: 'Laut Spalte Status',
+      skipRows: (n) => (n === 1 ? '1 Zeile in der Excel-Datei – bleibt unverändert' : `${n} Zeilen in der Excel-Datei – bleiben unverändert`), notLive: 'Nicht live', unknown: 'Unbekannt', none: "Keine passenden LG.com-Produkte in dieser Datei.", unmatched: "LG.com-Zuordnung nicht bestätigt",
+
+      w_fail: 'Vorbereitung fehlgeschlagen', w_retried: 'auch nach erneutem Versuch', redo: 'Neu vorbereiten', remove: 'Aus Excel entfernen',
+      redoing: 'Wird neu vorbereitet', doneT: (n) => `${n} geprüft`, removed: (n) => `${n} entfernt`, skipped: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), dl: 'Excel herunterladen', err: 'Fehler: ', reviewChanged: 'Die PDP hat sich geändert. Bitte prüfen Sie die neue Version, bevor Sie bestätigen.' },
+    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'تنزيل'], rows: (n) => ({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`, prep: (a, b) => `جارٍ تجهيز ${a} / ${b}`, liveP: "من المنتجات المطابقة",
+      skip: n=>`${({ one: 'منتج واحد', two: 'منتجان', few: `${n} منتجات`, many: `${n} منتجًا` })[new Intl.PluralRules('ar').select(n)] || `${n} منتج`} دون تغيير`, view: 'عرض', hide: 'إخفاء', asOf: (d) => `حسب قائمة المنتجات المعروضة للبيع في ${d}`, byStatus: 'حسب عمود Status',
+      skipRows: (n) => `${({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`} في Excel — دون تغيير`, notLive: 'غير معروض للبيع', unknown: 'غير معروف', none: "لا توجد في هذا الملف مطابقات مؤهلة على LG.com.", unmatched: "لم تُؤكَّد المطابقة على LG.com",
+
+      w_fail: 'تعذّر التجهيز', w_retried: 'لا يزال قائمًا بعد إعادة المحاولة', redo: 'إعادة التجهيز', remove: 'إزالة من ملف Excel هذا',
+      redoing: 'جارٍ إعادة التجهيز', doneT: (n) => `تم التحقق من ${n}`, removed: (n) => `تمت إزالة ${n}`, skipped: n=>`${({ one: 'منتج واحد', two: 'منتجان', few: `${n} منتجات`, many: `${n} منتجًا` })[new Intl.PluralRules('ar').select(n)] || `${n} منتج`} دون تغيير`, dl: 'تنزيل Excel', err: 'حدث خطأ: ', reviewChanged: 'تغيّرت صفحة PDP. راجع النسخة المحدّثة قبل التأكيد.' },
   };
   // Check 화면 (덱 2026-11-27 → 그리드 2026-11-28) 문구 — 위 TX 에 덧붙인다
   const TXD = {
     en: { rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
-      okIn: 'Looks fine · include',
-      rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs to be checked` : `${n} PDPs need to be checked`), rsAll: (n) => `All ${n} PDPs are ready`, rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
-      rcCrawl: 'Re-crawling from lg.com…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Checked when it succeeds', chk: 'Checked',
-      allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} images`, moreRows: (n) => `+ ${n} more rows`, confirmDl: (n) => `Confirm ${n} & download` },
-    th: { rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', noneN: n => `${n} รายการไม่มีเนื้อหาบน lg.com`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
-      okIn: 'ดูแล้วโอเค · ใส่ไว้',
-      rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ที่ต้องตรวจสอบ ${n} รายการ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
-      rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะเป็น “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
-      allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'คำอธิบาย', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} และดาวน์โหลด` },
-    ko: { rmS: '빼기', viewAll: (n) => `전체 보기 ${n}`, moreBelow: '아래에 더 있음', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비됨', noLg: 'lg.com에 내용 없음', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
-      okIn: '괜찮음 · 포함',
-      rsFix: (n) => `자동으로 고치는 중 ${n}개`, rsFixAll: (n) => `PDP ${n}개 자동으로 고치는 중`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP ${n}개`, rsAll: (n) => `PDP ${n}개 모두 준비됨`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
-      rcCrawl: 'lg.com에서 다시 크롤링 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '다시 시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
-      allDone: '모두 확인함', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
-    de: { rmS: 'Entfernen', viewAll: (n) => `Alle ${n} ansehen`, moreBelow: 'Weiter unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus dieser Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI prüft', goDl: 'Bestätigen & herunterladen',
+      okIn: 'Looks good · keep',
+      rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs checking` : `${n} PDPs need checking`), rsAll: (n) => (n === 1 ? `${n} PDP is ready` : `All ${n} PDPs are ready`), rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
+      rcCrawl: 'Fetching from lg.com again…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Marked as checked once it succeeds', chk: 'Checked',
+      allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} ${n === 1 ? 'image' : 'images'}`, moreRows: (n) => `+ ${n} more ${n === 1 ? 'row' : 'rows'}`, confirmDl: (n) => `Confirm ${n} & download` },
+    th: { rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
+      okIn: 'ใช้ได้ · ใส่ไว้',
+      rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ${n} รายการต้องตรวจสอบ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
+      rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะขึ้นว่า “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
+      allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'รายละเอียด', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} รายการและดาวน์โหลด` },
+    ko: { rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
+      okIn: '이대로 포함',
+      rsFix: (n) => `${n}개 자동 수정 중`, rsFixAll: (n) => `PDP ${n}개를 자동으로 고치고 있어요`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP가 ${n}개 있어요`, rsAll: (n) => `PDP ${n}개 모두 준비됐어요`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
+      rcCrawl: 'lg.com에서 다시 가져오는 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '재시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
+      allDone: '모두 확인했어요', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
+    de: { rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
       okIn: 'Passt · übernehmen',
-      rsFix: (n) => `${n} werden automatisch korrigiert`, rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => `Alle ${n} PDPs sind bereit`, rv: 'Prüfen', redoN: (n) => `${n} werden neu vorbereitet…`,
-      rcCrawl: 'Wird neu von lg.com geladen…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
-      allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => `${n} Bilder`, moreRows: (n) => `+ ${n} weitere Zeilen`, confirmDl: (n) => `${n} bestätigen & herunterladen` },
-    ar: { rmS: 'إزالة', viewAll: (n) => `عرض الكل ${n}`, moreBelow: 'المزيد بالأسفل', back: 'رجوع →', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا يوجد محتوى على lg.com', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'الذكاء الاصطناعي يفحص', goDl: 'تأكيد وتنزيل',
-      okIn: 'يبدو جيدًا · تضمين',
-      rsFix: (n) => `جارٍ الإصلاح تلقائيًا: ${n}`, rsFixAll: (n) => `جارٍ إصلاح ${n} من صفحات التفاصيل تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} صفحات تفاصيل تحتاج إلى مراجعة`, rsAll: (n) => `جميع صفحات التفاصيل (${n}) جاهزة`, rv: 'مراجعة', redoN: (n) => `جارٍ إعادة تجهيز ${n}…`,
-      rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcDraw: 'جارٍ تجهيز صفحة التفاصيل مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'ستُعلَّم كمُتحقَّق منها عند النجاح', chk: 'تم التحقق',
-      allDone: 'تم فحص الكل', colModel: 'الطراز', colDesc: 'الوصف', imgsN: (n) => `${n} صور`, moreRows: (n) => `+ ${n} صفوف أخرى`, confirmDl: (n) => `تأكيد ${n} والتنزيل` },
+      rsFix: (n) => (n === 1 ? `${n} wird automatisch korrigiert` : `${n} werden automatisch korrigiert`), rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => (n === 1 ? `${n} PDP ist bereit` : `Alle ${n} PDPs sind bereit`), rv: 'Prüfen', redoN: (n) => (n === 1 ? `${n} wird neu vorbereitet…` : `${n} werden neu vorbereitet…`),
+      rcCrawl: 'Wird erneut von lg.com geladen…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
+      allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => (n === 1 ? '1 Bild' : `${n} Bilder`), moreRows: (n) => (n === 1 ? '+ 1 weitere Zeile' : `+ ${n} weitere Zeilen`), confirmDl: (n) => `${n} bestätigen & herunterladen` },
+    ar: { rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
+      okIn: 'سليم · تضمين',
+      rsFix: (n) => `جارٍ إصلاح ${n} تلقائيًا`, rsFixAll: (n) => `جارٍ إصلاح ${n} PDP تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} PDP بحاجة إلى مراجعة`, rsAll: (n) => `جميع صفحات PDP جاهزة (${n})`, rv: 'مراجعة', redoN: (n) => `جارٍ تجهيز ${n} مجددًا…`,
+      rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcDraw: 'جارٍ تجهيز PDP مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'يُعلَّم «تم التحقق» عند النجاح', chk: 'تم التحقق',
+      allDone: 'تم التحقق من الكل', colModel: 'الطراز', colDesc: 'الوصف', imgsN: (n) => ({ one: 'صورة واحدة', two: 'صورتان', few: `${n} صور` })[new Intl.PluralRules('ar').select(n)] || `${n} صورة`, moreRows: (n) => `+ ${({ one: 'صف آخر', two: 'صفّان آخران', few: `${n} صفوف أخرى`, many: `${n} صفًا آخر` })[new Intl.PluralRules('ar').select(n)] || `${n} صف آخر`}`, confirmDl: (n) => `تأكيد ${n} وتنزيل` },
   };
   // 문제 문구 (2026-11-27 장혁 피드백 '단순하게'): 오른쪽 칸 맨 위 큰 한 문장 · 다섯 언어 같은 톤. w_* 는 그리드 칸 아래 짧은 글
   const TXP = {
     en: { fam: { dish: 'Dishwasher', tower: 'WashTower', wd: 'Washer-dryer', styler: 'Styler', dryer: 'Dryer', washer: 'Washer', fridge: 'Refrigerator', buds: 'Earbuds', soundbar: 'Soundbar', speaker: 'Speaker', monitor: 'Monitor', tv: 'TV', ac: 'Air conditioner', purifier: 'Air purifier', dehum: 'Dehumidifier', micro: 'Microwave', vacuum: 'Vacuum', laptop: 'Laptop', projector: 'Projector' },
-      bImg: 'lg.com image is missing', bLines: 'lg.com text is missing', bSum: 'Thai summary not made', bSpec: 'lg.com spec table is missing', bFail: "PDP couldn't be made", noOrig: 'Original image unavailable', noLocation: 'Location in PDP unknown', bSpecUnknown: 'Could not verify lg.com specifications', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Shopee limits cut off part of the Excel PDP',
+      bImg: 'Missing lg.com image', bLines: 'Missing lg.com text', bSum: 'Couldn’t create the Thai summary', bSpec: 'Missing lg.com spec table', bFail: "Couldn’t create the PDP", noOrig: 'Original image unavailable', noLocation: 'Can’t show where this is in the PDP', bSpecUnknown: 'Couldn’t verify lg.com specs', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Part of the Excel PDP was cut to fit Shopee limits',
       w_img: (n) => `${n} missing image${n === 1 ? '' : 's'}`, w_txt: (n) => `${n} missing line${n === 1 ? '' : 's'}`, w_spec: 'Missing spec table', w_sum: 'No Thai summary', nextP: 'Next' },
-    th: { fam: { dish: 'เครื่องล้างจาน', tower: 'WashTower', wd: 'เครื่องซักอบผ้า', styler: 'สไตเลอร์', dryer: 'เครื่องอบผ้า', washer: 'เครื่องซักผ้า', fridge: 'ตู้เย็น', buds: 'หูฟังไร้สาย', soundbar: 'ซาวด์บาร์', speaker: 'ลำโพง', monitor: 'จอมอนิเตอร์', tv: 'ทีวี', ac: 'เครื่องปรับอากาศ', purifier: 'เครื่องฟอกอากาศ', dehum: 'เครื่องลดความชื้น', micro: 'ไมโครเวฟ', vacuum: 'เครื่องดูดฝุ่น', laptop: 'แล็ปท็อป', projector: 'โปรเจคเตอร์' },
-      bImg: 'รูปจาก lg.com หายไป', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่ได้', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่ได้', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'ตรวจสอบสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'ข้อจำกัดของ Shopee ตัดเนื้อหา PDP ใน Excel',
-      w_img: (n) => `รูปหายไป ${n} รูป`, w_txt: (n) => `ข้อความหายไป ${n} บรรทัด`, w_spec: 'ตารางสเปกหายไป', w_sum: 'ไม่มีสรุปภาษาไทย', nextP: 'ถัดไป' },
+    th: { fam: { dish: 'เครื่องล้างจาน', tower: 'WashTower', wd: 'เครื่องซักอบผ้า', styler: 'สไตเลอร์', dryer: 'เครื่องอบผ้า', washer: 'เครื่องซักผ้า', fridge: 'ตู้เย็น', buds: 'หูฟังไร้สาย', soundbar: 'ซาวด์บาร์', speaker: 'ลำโพง', monitor: 'จอมอนิเตอร์', tv: 'ทีวี', ac: 'เครื่องปรับอากาศ', purifier: 'เครื่องฟอกอากาศ', dehum: 'เครื่องลดความชื้น', micro: 'ไมโครเวฟ', vacuum: 'เครื่องดูดฝุ่น', laptop: 'แล็ปท็อป', projector: 'โปรเจกเตอร์' },
+      bImg: 'รูปจาก lg.com หายไป', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่สำเร็จ', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่สำเร็จ', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'เช็กสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'PDP ใน Excel ถูกตัดบางส่วนตามข้อจำกัดของ Shopee',
+      w_img: (n) => `รูปหายไป ${n} รูป`, w_txt: (n) => `ข้อความหายไป ${n} บรรทัด`, w_spec: 'ไม่มีตารางสเปก', w_sum: 'ไม่มีสรุปภาษาไทย', nextP: 'ถัดไป' },
     ko: { fam: { dish: '식기세척기', tower: '워시타워', wd: '세탁건조기', styler: '스타일러', dryer: '건조기', washer: '세탁기', fridge: '냉장고', buds: '이어버드', soundbar: '사운드바', speaker: '스피커', monitor: '모니터', tv: 'TV', ac: '에어컨', purifier: '공기청정기', dehum: '제습기', micro: '전자레인지', vacuum: '청소기', laptop: '노트북', projector: '프로젝터' },
-      bImg: 'lg.com 원본 이미지가 빠졌어요', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 못 만들었어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 확인할 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한으로 Excel에 PDP 전체를 담지 못했어요',
+      bImg: 'lg.com 원본 이미지가 빠졌어요', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 만들지 못했어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 찾을 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한 때문에 Excel에 PDP를 다 담지 못했어요',
       w_img: (n) => `빠진 이미지 ${n}장`, w_txt: (n) => `빠진 문구 ${n}줄`, w_spec: '빠진 스펙 표', w_sum: '태국어 요약 없음', nextP: '다음' },
     de: { fam: { dish: 'Geschirrspüler', tower: 'WashTower', wd: 'Waschtrockner', styler: 'Styler', dryer: 'Trockner', washer: 'Waschmaschine', fridge: 'Kühlschrank', buds: 'Ohrhörer', soundbar: 'Soundbar', speaker: 'Lautsprecher', monitor: 'Monitor', tv: 'Fernseher', ac: 'Klimaanlage', purifier: 'Luftreiniger', dehum: 'Luftentfeuchter', micro: 'Mikrowelle', vacuum: 'Staubsauger', laptop: 'Laptop', projector: 'Beamer' },
-      bImg: 'lg.com-Bild fehlt', bLines: 'lg.com-Text fehlt', bSum: 'Thai-Zusammenfassung fehlt', bSpec: 'lg.com-Datentabelle fehlt', bFail: 'PDP nicht erstellt', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'lg.com-Spezifikationen konnten nicht geprüft werden', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Das Shopee-Limit kürzt die Excel-PDP',
-      w_img: (n) => `${n} fehlende(s) Bild(er)`, w_txt: (n) => `${n} fehlende Zeile(n)`, w_spec: 'Fehlende Datentabelle', w_sum: 'Keine thailändische Zusammenfassung', nextP: 'Weiter' },
-    ar: { fam: { dish: 'غسالة صحون', tower: 'WashTower', wd: 'غسالة ومجففة', styler: 'ستايلر', dryer: 'مجفف ملابس', washer: 'غسالة', fridge: 'ثلاجة', buds: 'سماعات أذن', soundbar: 'ساوندبار', speaker: 'مكبر صوت', monitor: 'شاشة', tv: 'تلفزيون', ac: 'مكيف هواء', purifier: 'منقي هواء', dehum: 'مزيل رطوبة', micro: 'ميكروويف', vacuum: 'مكنسة كهربائية', laptop: 'حاسوب محمول', projector: 'جهاز عرض' },
-      bImg: 'صورة lg.com مفقودة', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص التايلاندي', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'الموضع في صفحة التفاصيل غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يجب إعادة تجهيز صفحة التفاصيل لملف Excel', bLimit: 'حدود Shopee قطعت جزءًا من صفحة التفاصيل في Excel',
-      w_img: (n) => `${n} صورة مفقودة`, w_txt: (n) => `${n} سطر مفقود`, w_spec: 'جدول مواصفات مفقود', w_sum: 'لا يوجد ملخص تايلاندي', nextP: 'التالي' },
+      bImg: 'Bild von lg.com fehlt', bLines: 'Text von lg.com fehlt', bSum: 'Thailändische Zusammenfassung nicht erstellt', bSpec: 'Technische Daten von lg.com fehlen', bFail: 'PDP konnte nicht erstellt werden', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'Technische Daten von lg.com nicht prüfbar', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Excel-PDP wegen Shopee-Limit gekürzt',
+      w_img: (n) => (n === 1 ? `${n} Bild fehlt` : `${n} Bilder fehlen`), w_txt: (n) => (n === 1 ? `${n} Textzeile fehlt` : `${n} Textzeilen fehlen`), w_spec: 'Technische Daten fehlen', w_sum: 'Keine thailändische Zusammenfassung', nextP: 'Weiter' },
+    ar: { fam: { dish: 'غسالة صحون', tower: 'WashTower', wd: 'غسالة ومجففة', styler: 'ستايلر', dryer: 'مجفف', washer: 'غسالة', fridge: 'ثلاجة', buds: 'سماعات أذن', soundbar: 'ساوندبار', speaker: 'مكبر صوت', monitor: 'شاشة', tv: 'تلفزيون', ac: 'مكيف', purifier: 'منقي هواء', dehum: 'مزيل رطوبة', micro: 'ميكروويف', vacuum: 'مكنسة كهربائية', laptop: 'لابتوب', projector: 'بروجكتور' },
+      bImg: 'صورة lg.com مفقودة', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص بالتايلاندية', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'موضعها في PDP غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يلزم إعادة تجهيز PDP لملف Excel', bLimit: 'حدود Shopee اقتطعت جزءًا من PDP في Excel',
+      w_img: (n) => ({ one: 'صورة مفقودة', two: 'صورتان مفقودتان', few: `${n} صور مفقودة` })[new Intl.PluralRules('ar').select(n)] || `${n} صورة مفقودة`, w_txt: (n) => ({ one: 'سطر مفقود', two: 'سطران مفقودان', few: `${n} أسطر مفقودة`, many: `${n} سطرًا مفقودًا` })[new Intl.PluralRules('ar').select(n)] || `${n} سطر مفقود`, w_spec: 'جدول المواصفات مفقود', w_sum: 'لا يوجد ملخص بالتايلاندية', nextP: 'التالي' },
   };
   // 신규 등록 · 예상 시간 (2026-11-30): 오래 걸리면 시작 전에 '모든 제품 준비까지 약 X' (신규 가져오기 + PDP 만들기, 사람의 Check 는 빼고)
   //   진행 중에는 등록 수 · 남은 시간. 시간 표기(분 · 시간 · 범위)는 bulk-i18n.js BULK_DUR
@@ -91,54 +91,49 @@
   const TXE = {
     en: {
       regFetch: 'Fetching products from LG.com',
-      optAll: 'Do everything', optOwn: 'CLIA products first', optGrp: 'Choose product groups', optBack: 'Back',
-      grpT: (x) => `${cap(x)} until the chosen products are ready to check`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
-      grpNote: 'New rows you leave out stay as they are this time. Upload the same file again later for the rest.', grpStart: 'Start',
+      grpSearch: 'Search BU or product group', grpAllBu: 'All', grpAll: 'Select all', grpNone: 'Clear', grpOnlyNew: 'Only groups with new products', grpSum: (g, n) => `${g} ${g === 1 ? 'group' : 'groups'} · ${n.toLocaleString()} new`, grpRow0: 'No new products', grpEmpty: 'No matching product groups.',
+      optAll: (n) => `Match all ${n.toLocaleString()} products`, optOwn: (n) => `Match ${n.toLocaleString()} existing CLIA products only`, optGrp: 'Match selected product groups', optBack: 'Back',
+      grpT: (x) => `${cap(x)} until your selected products are ready to check`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
+      grpNote: 'New products you don’t select stay unchanged this time. Upload the same file again later to do the rest.', grpStart: 'Start',
       estAll: (x) => `${cap(x)} until every product is ready to check`,
-      estIncl: (n) => `Includes fetching ${n.toLocaleString()} new products from LG.com and making the PDPs — not the time you spend checking.`,
-      estNote: 'Other bulk registrations wait behind this one meanwhile. You can close this window; it keeps running.',
-      estMail: 'Email me when it is ready', estMailPh: 'name@lge.com', estBadMail: 'Enter a valid email address.',
+      estMail: 'Want us to email you when it’s done?', estMailPh: 'name@lge.com', estBadMail: 'Enter a valid email address.',
       regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
     th: {
       regFetch: 'กำลังดึงสินค้าจาก LG.com',
-      optAll: 'ทำทั้งหมด', optOwn: 'สินค้าที่มีใน CLIA ก่อน', optGrp: 'เลือกกลุ่มสินค้า', optBack: 'กลับ',
-      grpT: (x) => `${x} จนกว่าสินค้าที่เลือกจะพร้อมให้ตรวจ`, grpOwn: (n) => `สินค้าที่มีใน CLIA ${n.toLocaleString()} รายการ · รวมเสมอ`, grpRow: (n, x) => `ใหม่ ${n.toLocaleString()} · ${x}`,
-      grpNote: 'แถวใหม่ที่ไม่ได้เลือกจะคงไว้ตามเดิมในรอบนี้ อัปโหลดไฟล์เดิมอีกครั้งภายหลังเพื่อทำส่วนที่เหลือ', grpStart: 'เริ่ม',
-      estAll: (x) => `${x} จนกว่าสินค้าทั้งหมดจะพร้อมให้ตรวจ`,
-      estIncl: (n) => `รวมการดึงสินค้าใหม่ ${n.toLocaleString()} รายการจาก LG.com และการสร้าง PDP — ไม่รวมเวลาที่คุณตรวจเอง`,
-      estNote: 'ระหว่างนี้การลงทะเบียน bulk อื่นจะรอคิวหลังงานนี้ ปิดหน้าต่างนี้ได้ งานยังทำต่อ',
-      estMail: 'แจ้งทางอีเมลเมื่อเสร็จ', estMailPh: 'name@lge.com', estBadMail: 'กรุณากรอกอีเมลให้ถูกต้อง',
-      regEta: (d, n, x) => `ลงทะเบียนแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()}` + (x ? ` · เหลืออีก ${x}` : '') },
+      grpSearch: 'ค้นหา BU หรือกลุ่มสินค้า', grpAllBu: 'ทั้งหมด', grpAll: 'เลือกทั้งหมด', grpNone: 'ล้าง', grpOnlyNew: 'เฉพาะกลุ่มที่มีสินค้าใหม่', grpSum: (g, n) => `${g} กลุ่ม · ใหม่ ${n.toLocaleString()} รายการ`, grpRow0: 'ไม่มีสินค้าใหม่', grpEmpty: 'ไม่พบกลุ่มสินค้าที่ค้นหา',
+      optAll: (n) => `จับคู่สินค้าทั้งหมด ${n.toLocaleString()} รายการ`, optOwn: (n) => `จับคู่เฉพาะ ${n.toLocaleString()} รายการที่มีใน CLIA`, optGrp: 'จับคู่เฉพาะกลุ่มสินค้าที่เลือก', optBack: 'กลับ',
+      grpT: (x) => `สินค้าที่เลือกจะพร้อมให้ตรวจในอีก${x}`, grpOwn: (n) => `สินค้าที่มีใน CLIA ${n.toLocaleString()} รายการ · รวมไว้เสมอ`, grpRow: (n, x) => `ใหม่ ${n.toLocaleString()} · ${x}`,
+      grpNote: 'แถวใหม่ที่ไม่ได้เลือกจะคงเดิมในรอบนี้ อัปโหลดไฟล์เดิมอีกครั้งภายหลังเพื่อทำส่วนที่เหลือ', grpStart: 'เริ่ม',
+      estAll: (x) => `สินค้าทั้งหมดจะพร้อมให้ตรวจในอีก${x}`,
+      estMail: 'ให้ส่งอีเมลแจ้งเมื่อเสร็จไหม?', estMailPh: 'name@lge.com', estBadMail: 'โปรดกรอกอีเมลให้ถูกต้อง',
+      regEta: (d, n, x) => `ลงทะเบียนแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()}` + (x ? ` · เหลืออีก${x}` : '') },
     ko: {
-      regFetch: 'LG.com에서 제품을 가져오고 있습니다',
-      optAll: '전체 진행', optOwn: 'CLIA에 있는 것만 먼저', optGrp: '제품군 골라서', optBack: '뒤로',
-      grpT: (x) => `선택한 제품 준비까지 ${x}`, grpOwn: (n) => `CLIA에 있는 제품 ${n.toLocaleString()}개 · 항상 포함`, grpRow: (n, x) => `신규 ${n.toLocaleString()}개 · ${x}`,
-      grpNote: '고르지 않은 신규 행은 이번엔 원본 그대로예요. 같은 파일을 다시 올리면 남은 것만 다시 안내해요.', grpStart: '시작',
-      estAll: (x) => `모든 제품 준비까지 ${x}`,
-      estIncl: (n) => `신규 제품 ${n.toLocaleString()}개를 LG.com에서 가져와 PDP를 만드는 시간이에요. 직접 Check하는 시간은 빼고요.`,
-      estNote: '그동안 다른 벌크 등록은 이 작업 뒤에서 기다려요. 창을 닫아도 계속돼요.',
-      estMail: '끝나면 메일로 알려 주기', estMailPh: 'name@lge.com', estBadMail: '메일 주소를 확인해 주세요.',
-      regEta: (d, n, x) => `등록 ${n.toLocaleString()}개 중 ${d.toLocaleString()}개` + (x ? ` · 남은 시간 ${x}` : '') },
+      regFetch: 'LG.com에서 제품을 가져오고 있어요',
+      grpSearch: 'BU·제품군 검색', grpAllBu: '전체', grpAll: '전체 선택', grpNone: '선택 해제', grpOnlyNew: '신규 제품 있는 것만 보기', grpSum: (g, n) => `제품군 ${g}개 · 신규 ${n.toLocaleString()}개`, grpRow0: '신규 없음', grpEmpty: '일치하는 제품군이 없어요.',
+      optAll: (n) => `전체 ${n.toLocaleString()}개 제품 매칭`, optOwn: (n) => `CLIA에 있는 제품 ${n.toLocaleString()}개만 매칭`, optGrp: '선택한 제품군만 매칭', optBack: '뒤로',
+      grpT: (x) => `선택한 제품을 준비하는 데 ${x} 걸려요`, grpOwn: (n) => `CLIA에 있는 제품 ${n.toLocaleString()}개는 항상 포함돼요`, grpRow: (n, x) => `신규 ${n.toLocaleString()}개 · ${x}`,
+      grpNote: '선택하지 않은 신규 행은 이번에는 그대로 둬요. 같은 파일을 다시 올리면 남은 것만 다시 보여 드려요.', grpStart: '시작',
+      estAll: (x) => `모든 제품을 준비하는 데 ${x} 걸려요`,
+      estMail: '끝나면 메일로 알려 드릴까요?', estMailPh: 'name@lge.com', estBadMail: '메일 주소를 확인해 주세요.',
+      regEta: (d, n, x) => `${n.toLocaleString()}개 중 ${d.toLocaleString()}개 등록했어요` + (x ? ` · ${x} 남음` : '') },
     de: {
-      regFetch: 'Produkte werden von LG.com geholt',
-      optAll: 'Alles starten', optOwn: 'Erst CLIA-Produkte', optGrp: 'Produktgruppen wählen', optBack: 'Zurück',
-      grpT: (x) => `${cap(x)}, bis die gewählten Produkte zur Prüfung bereit sind`, grpOwn: (n) => `${n.toLocaleString()} Produkte schon in CLIA · immer dabei`, grpRow: (n, x) => `${n.toLocaleString()} neu · ${x}`,
-      grpNote: 'Nicht gewählte neue Zeilen bleiben diesmal unverändert. Laden Sie dieselbe Datei später erneut hoch für den Rest.', grpStart: 'Starten',
-      estAll: (x) => `${cap(x)}, bis alle Produkte zur Prüfung bereit sind`,
-      estIncl: (n) => `Enthält das Holen von ${n.toLocaleString()} neuen Produkten von LG.com und das Erstellen der PDPs — nicht die Zeit für Ihre eigene Prüfung.`,
-      estNote: 'Andere Bulk-Registrierungen warten so lange. Sie können das Fenster schließen; es läuft weiter.',
-      estMail: 'Per E-Mail benachrichtigen, wenn fertig', estMailPh: 'name@lge.com', estBadMail: 'Bitte eine gültige E-Mail-Adresse eingeben.',
+      regFetch: 'Produkte werden von LG.com abgerufen',
+      grpSearch: 'BU oder Produktgruppe suchen', grpAllBu: 'Alle', grpAll: 'Alle auswählen', grpNone: 'Auswahl aufheben', grpOnlyNew: 'Nur Gruppen mit neuen Produkten', grpSum: (g, n) => `${g} ${g === 1 ? 'Gruppe' : 'Gruppen'} · ${n.toLocaleString()} neu`, grpRow0: 'keine neuen Produkte', grpEmpty: 'Keine passenden Produktgruppen.',
+      optAll: (n) => (n === 1 ? `${n.toLocaleString()} Produkt zuordnen` : `Alle ${n.toLocaleString()} Produkte zuordnen`), optOwn: (n) => (n === 1 ? `Nur das ${n.toLocaleString()} CLIA-Produkt zuordnen` : `Nur die ${n.toLocaleString()} CLIA-Produkte zuordnen`), optGrp: 'Nur bestimmte Produktgruppen zuordnen', optBack: 'Zurück',
+      grpT: (x) => `In ${x} sind die gewählten Produkte bereit zur Prüfung`, grpOwn: (n) => (n === 1 ? `${n.toLocaleString()} Produkt schon in CLIA · immer dabei` : `${n.toLocaleString()} Produkte schon in CLIA · immer dabei`), grpRow: (n, x) => `${n.toLocaleString()} neu · ${x}`,
+      grpNote: 'Nicht gewählte neue Zeilen bleiben diesmal unverändert. Für den Rest laden Sie dieselbe Datei später erneut hoch.', grpStart: 'Starten',
+      estAll: (x) => `In ${x} sind alle Produkte bereit zur Prüfung`,
+      estMail: 'Sollen wir Ihnen eine E-Mail schicken, wenn alles fertig ist?', estMailPh: 'name@lge.com', estBadMail: 'Bitte geben Sie eine gültige E-Mail-Adresse ein.',
       regEta: (d, n, x) => `${d.toLocaleString()} von ${n.toLocaleString()} registriert` + (x ? ` · noch ${x}` : '') },
     ar: {
       regFetch: 'جارٍ جلب المنتجات من LG.com',
-      optAll: 'تنفيذ الكل', optOwn: 'منتجات CLIA أولًا', optGrp: 'اختيار مجموعات المنتجات', optBack: 'رجوع',
-      grpT: (x) => `${x} حتى تصبح المنتجات المختارة جاهزة للتحقق`, grpOwn: (n) => `${n.toLocaleString()} منتجًا موجودة في CLIA · مشمولة دائمًا`, grpRow: (n, x) => `${n.toLocaleString()} جديد · ${x}`,
-      grpNote: 'تبقى الصفوف الجديدة غير المختارة كما هي هذه المرة. ارفع الملف نفسه لاحقًا لإكمال الباقي.', grpStart: 'ابدأ',
-      estAll: (x) => `${x} حتى تصبح كل المنتجات جاهزة للتحقق`,
-      estIncl: (n) => `يشمل جلب ${n.toLocaleString()} منتجًا جديدًا من LG.com وإنشاء صفحات PDP — دون الوقت الذي تقضيه في التحقق.`,
-      estNote: 'تنتظر تسجيلات الـ bulk الأخرى في هذه الأثناء. يمكنك إغلاق النافذة وسيستمر العمل.',
-      estMail: 'أرسل لي بريدًا عند الانتهاء', estMailPh: 'name@lge.com', estBadMail: 'أدخل بريدًا إلكترونيًا صحيحًا.',
-      regEta: (d, n, x) => `تم تسجيل ${d.toLocaleString()} من ${n.toLocaleString()}` + (x ? ` · متبقٍ ${x}` : '') },
+      grpSearch: 'ابحث عن BU أو مجموعة منتجات', grpAllBu: 'الكل', grpAll: 'تحديد الكل', grpNone: 'مسح', grpOnlyNew: 'المجموعات التي بها منتجات جديدة فقط', grpSum: (g, n) => `${({ one: 'مجموعة واحدة', two: 'مجموعتان', few: `${g} مجموعات` })[new Intl.PluralRules('ar').select(g)] || `${g} مجموعة`} · ${n.toLocaleString()} جديد`, grpRow0: 'لا منتجات جديدة', grpEmpty: 'لا توجد مجموعات منتجات مطابقة.',
+      optAll: (n) => `مطابقة كل المنتجات (${n.toLocaleString()})`, optOwn: (n) => `مطابقة منتجات CLIA الحالية فقط (${n.toLocaleString()})`, optGrp: 'مطابقة مجموعات المنتجات المحددة', optBack: 'رجوع',
+      grpT: (x) => `يستغرق تجهيز المنتجات المختارة ${x}`, grpOwn: (n) => `منتجات موجودة في CLIA: ${n.toLocaleString()} · مشمولة دائمًا`, grpRow: (n, x) => `${n.toLocaleString()} جديد · ${x}`,
+      grpNote: 'تبقى الصفوف الجديدة التي لم تخترها كما هي هذه المرة. ارفع الملف نفسه لاحقًا لإكمال الباقي.', grpStart: 'بدء',
+      estAll: (x) => `يستغرق تجهيز كل المنتجات ${x}`,
+      estMail: 'هل نرسل إليك بريدًا عند الانتهاء؟', estMailPh: 'name@lge.com', estBadMail: 'أدخل بريدًا إلكترونيًا صحيحًا.',
+      regEta: (d, n, x) => `تم تسجيل ${d.toLocaleString()} من ${n.toLocaleString()}` + (x ? ` · يتبقى ${x}` : '') },
   };
   const tOf = (L) => Object.assign({}, TX.en, TXD.en, TXP.en, TXE.en, TX[L] || {}, TXD[L] || {}, TXP[L] || {}, TXE[L] || {});
   // 초 → '약 3시간' · '약 2~4시간' (bulk-i18n.js BULK_DUR — 예전 화면의 내보내기 팝업과 같은 표기)
@@ -226,6 +221,8 @@
   // 칸을 누르면 그 제품의 자세히 보기(viewer 'all'), 돌아오면 같은 상태.
   // 자동 재시도는 서버가 뒤에서 — 고쳐지면 그 칸이 준비됨으로 옮겨 간다. 100~300개여도 부드럽게: 작은 미리보기 앞 몇 장만 · lazy, 연출은 보이는 몇십 개만.
   const small = (u) => String(u || '').replace('/media/slices/', '/media/slices-p/');
+  // 그리드 칸은 더 작게 (2026-12-01): 폭 320 WebP — 400 JPEG 의 1/3쯤. 검수 카드 · 자세히 보기는 small 그대로
+  const tiny = (u) => String(u || '').replace('/media/slices/', '/media/slices-t/');
   const ukey = (u) => (u[0].bundle ? 'b:' + u[0].row : u[0].slug || u[0].url || 'r:' + u[0].row);
   // 제품군 (2026-11-27 장혁 피드백): 크롤 데이터엔 카테고리가 따로 없어 lg.com 주소의 카테고리 경로로 — 묶음은 첫 구성품.
   //   순서가 중요하다 (워시타워 · 세탁건조기 · 식기세척기가 '세탁'보다 먼저, 'tv-soundbars/qned' 는 TV · 'speakers/soundbars' 는 사운드바)
@@ -372,12 +369,21 @@
     for (const u of C.units) {
       const t = document.createElement('div'), it = u[0];
       t.className = 'gd-it gd-wait'; t._k = ukey(u); t._cat = 'wait'; t.dataset.row = it.row;
-      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="gd-band"></span></div>
+      // 준비 전 자리 (2026-12-01): 모델명 + 작은 로딩 표시 — PDP 첫 장이 실제로 오면 그 위를 덮는다 (빈 칸 · 깜빡임 없이)
+      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><span class="gd-ph" aria-hidden="true"><span class="gd-phm">${e(it.model || '')}</span><i class="gd-spin"></i></span><div class="gd-mv"></div><span class="gd-band"></span></div>
         <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       G.tiles.set(t._k, t); frag.appendChild(t);
     }
     gridEl.appendChild(frag);
 
+    // 화면 밖 칸의 PDP 앞 장을 뒤에서 조금씩 (보이는 칸은 브라우저가 먼저 — loading="lazy"). 스크롤하면 이미 받아 둔 그림이 바로
+    function preload() {
+      if (!G.alive) return;
+      const imgs = [...G.list.querySelectorAll('img[loading="lazy"]')].filter((im) => im.getAttribute('src')).slice(0, 4);
+      imgs.forEach((im) => { im.loading = 'eager'; });
+      setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(preload, { timeout: 1000 }) : preload()), imgs.length ? 300 : 1500);
+    }
+    setTimeout(preload, 1200);
     // PDP 내용: 통과한 칸은 앞 3장만(lazy) — 칸 높이를 채우기에 충분. 문제 칸은 마지막 문제 자리 다음 장까지(바로 불러옴 · 몇 개뿐)
     function fill(t, u) {
       const it = u[0], key = JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai]);
@@ -386,10 +392,13 @@
       const imgs = it.status === 'failed' ? [] : pdpImgs(it), marks = regionsBySlice(problems(it), imgs.length), open = !passed(u);
       const last = open ? marks.reduce((a, ms, k) => (ms.length ? k : a), -1) : -1, n = Math.min(imgs.length, Math.max(3, last + 2));
       const mv = t.querySelector('.gd-mv');
-      mv.innerHTML = imgs.slice(0, n).map((src, k) => `<span class="gd-si"><img src="${e(small(src))}" alt="" decoding="async"${open ? '' : ' loading="lazy"'}>${open ? marks[k].map((m) =>
+      mv.innerHTML = imgs.slice(0, n).map((src, k) => `<span class="gd-si"><img src="${e(tiny(src))}" alt="" decoding="async"${open ? '' : ' loading="lazy"'}>${open ? marks[k].map((m) =>
         `<span class="gd-mk" style="top:calc(${m.y * 100}% - 4px);height:calc(${m.h * 100}% + 8px);left:calc(${m.x * 100}% + 3px);width:calc(${m.w * 100}% - 6px)"></span>`).join('') : ''}</span>`).join('');
       mv.style.transform = ''; t._ty = 0; t._marks = last >= 0;
       t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length);
+      // PDP 첫 장이 실제로 오면 준비 전 자리를 걷는다 (그 전까지는 대표 이미지 · 모델명이 그대로 — 빈 칸이 보이지 않게)
+      const first = mv.querySelector('img');
+      if (first) { const show = () => t.classList.add('gd-filled'); if (first.complete && first.naturalWidth) show(); else { first.addEventListener('load', show, { once: true }); first.addEventListener('error', show, { once: true }); } }
       return true;
     }
     // 문제 자리가 보이게 PDP 를 그만큼 내려 둔다 (자리는 첫 문제 표시)
@@ -1156,8 +1165,8 @@
     const gkey = (x) => `${x.dv || ''}:${x.grp || 'Other'}`;
     const rowInfo = k.live.map((r) => ({ r,
       news: r.kind === 'bundle' ? r.p.parts.filter((x) => x.register).map((x) => ({ url: x.url, g: gkey(x) })) : r.kind === 'new' ? [{ url: r.p.url, g: gkey(r.p) }] : [],
-      owns: r.kind === 'bundle' ? r.p.parts.filter((x) => !x.register).map((x) => x.slug) : r.kind === 'new' ? [] : [r.p.slug] }));
-    const regs = new Set(rowInfo.flatMap((x) => x.news.map((n) => n.url))), own = new Set(rowInfo.flatMap((x) => x.owns));
+      owns: r.kind === 'bundle' ? r.p.parts.filter((x) => !x.register).map((x) => ({ slug: x.slug, g: gkey(x) })) : r.kind === 'new' ? [] : [{ slug: r.p.slug, g: gkey(r.p) }] }));
+    const regs = new Set(rowInfo.flatMap((x) => x.news.map((n) => n.url))), own = new Set(rowInfo.flatMap((x) => x.owns.map((o) => o.slug)));
     C.est = await core.api(`/api/v1/bulk/estimate?crawls=${regs.size}&rows=${k.live.length}`).catch(() => null);
     if (C.est) C.est.own = own.size;
     C.rowInfo = rowInfo;
@@ -1198,40 +1207,47 @@
     const T = C.T, e = core.esc, est = C.est, el = frame(core, 1, true), L = core.L;
     const mailOn = !!(core.S.cfg && core.S.cfg.mail);
     let who = ''; try { who = localStorage.getItem('clia-bulk-mail') || sessionStorage.getItem('clia_user') || ''; } catch (_) {}
-    const mail = { on: /@/.test(who), v: /@/.test(who) ? who : '' };
+    const mail = { v: /@/.test(who) ? who : '' };
     const info = C.rowInfo || [];
     const ownRows = info.filter((x) => !x.news.length).length;
-    // 제품군: 신규 주소 수 (같은 제품은 한 번) — 허브 목록 순서
+    // 제품군: 신규 주소 수 (같은 제품은 한 번) · CLIA 제품만 있는 제품군은 신규 0 — BU > 제품군, 허브 목록(clia/index.html GRP_ORDER)과 같은 순서
     const byG = new Map();
-    for (const x of info) for (const n of x.news) { if (!byG.has(n.g)) byG.set(n.g, new Set()); byG.get(n.g).add(n.url); }
-    const gName = (g) => { const [dv, grp] = g.split(':'), names = (window.BULK_TX[L] || window.BULK_TX.en).grp || {}; return (names[grp] || grp) + (grp === 'Other' && dv ? ` · ${dv}` : ''); };
+    for (const x of info) {
+      for (const n of x.news) { if (!byG.has(n.g)) byG.set(n.g, new Set()); byG.get(n.g).add(n.url); }
+      for (const o of x.owns) if (!byG.has(o.g)) byG.set(o.g, new Set());
+    }
+    const NAMES = (window.BULK_TX[L] || window.BULK_TX.en).grp || {};
+    const gName = (g) => { const grp = g.split(':')[1]; return NAMES[grp] || grp; };
+    const dvOf = (g) => g.split(':')[0] || 'Other';
     const order = GORDER.flatMap(([dv, gs]) => gs.map((g) => `${dv}:${g}`));
     const groups = [...byG.keys()].sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
+    const dvs = [...GORDER.map(([dv]) => dv), ...groups.map(dvOf)].filter((dv, i, a) => a.indexOf(dv) === i && groups.some((g) => dvOf(g) === dv));
     const chosen = new Set();
+    const G = { q: '', chips: new Set(), onlyNew: true, closed: new Set() };   // 검색 · BU 칩(비면 전체) · 신규 있는 것만 · 접힌 BU
+
     const pick = () => {   // 고른 제품군 → 준비할 행 · 크롤 수
       const rows = info.filter((x) => x.news.every((n) => chosen.has(n.g)));
       return estFor(est, new Set(rows.flatMap((x) => x.news.map((n) => n.url))).size, rows.length);
     };
-    const mailRow = () => (mailOn ? `<div class="ck-mail"><label><input type="checkbox" id="ckMailOn" ${mail.on ? 'checked' : ''}><span>${e(T.estMail)}</span></label><input class="ck-mailin" id="ckMail" type="email" autocomplete="email" placeholder="${e(T.estMailPh)}" value="${e(mail.v)}"></div>` : '');
+    // 완료 메일: 체크박스 없이 질문 + 입력칸 — 주소를 넣으면 알림을 받는다 (2026-12-01 피드백)
+    const mailRow = () => (mailOn ? `<div class="ck-mail"><label for="ckMail">${e(T.estMail)}</label><input class="ck-mailin" id="ckMail" type="email" autocomplete="email" placeholder="${e(T.estMailPh)}" value="${e(mail.v)}"></div>` : '');
     const top = (line, btns) => `<div class="gd-top"><div class="gd-acts ck-opts">${btns}</div><div class="gd-nums dk-line" id="ckLongT" aria-live="polite"><b>${e(line)}</b></div></div>`;
     const btn = (id, label, pri, dis) => `<button class="dk-act${pri ? ' pri' : ''}" id="${id}" type="button"${dis ? ' disabled' : ''}>${e(label)}</button>`;
     return new Promise((done) => {
       const bindMail = () => {
-        const on = document.getElementById('ckMailOn'), box = document.getElementById('ckMail');
-        if (!box) return;
-        box.oninput = () => { mail.v = box.value; on.checked = mail.on = !!box.value.trim(); };
-        on.onchange = () => { mail.on = on.checked; };
+        const box = document.getElementById('ckMail');
+        if (box) box.oninput = () => { mail.v = box.value; };
       };
       const finish = (mode) => {
-        const email = mailOn && mail.on ? mail.v.trim() : '';
-        if (mailOn && mail.on && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { document.getElementById('ckLongErr').textContent = T.estBadMail; document.getElementById('ckMail').focus(); return; }
+        const email = mailOn ? mail.v.trim() : '';
+        if (email && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) { document.getElementById('ckLongErr').textContent = T.estBadMail; document.getElementById('ckMail').focus(); return; }
         if (email) { try { localStorage.setItem('clia-bulk-mail', email); } catch (_) {} }
         done({ mode, groups: new Set(chosen), email });
       };
       function main() {
         el.innerHTML = `<div class="gd gd-pg ck-eta" role="dialog" aria-labelledby="ckLongT">
-          ${top(T.estAll(fmtDur(T, est, sureOf(est))), btn('ckBack', T.optBack) + (groups.length ? btn('ckGrp', T.optGrp) : '') + btn('ckOwn', T.optOwn, false, !ownRows) + btn('ckAll', T.optAll, true))}
-          <div class="ck-eta-b"><p>${e(T.estIncl(est.crawls))}</p><p>${e(T.estNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
+          ${top(T.estAll(fmtDur(T, est, sureOf(est))), btn('ckBack', T.optBack) + (groups.length ? btn('ckGrp', T.optGrp) : '') + btn('ckOwn', T.optOwn(ownRows), false, !ownRows) + btn('ckAll', T.optAll(info.length), true))}
+          <div class="ck-eta-b">${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
         bindMail();
         document.getElementById('ckBack').onclick = () => done(null);
         document.getElementById('ckAll').onclick = () => finish('all');
@@ -1239,23 +1255,81 @@
         const g = document.getElementById('ckGrp'); if (g) g.onclick = groupView;
         document.getElementById('ckAll').focus();
       }
+      // 제품군 골라서 (2026-12-01 피드백): BU 헤더(그 BU 전체 선택 · 일부면 중간 상태 · 합계 · 접기) > 제품군(들여쓰기).
+      //   위에 고정되는 줄: 검색(BU · 제품군 이름) · BU 칩(여러 개) · 전체 선택/해제(보이는 것만) · 신규 있는 것만 보기
       function groupView() {
+        const crawlTime = (n) => fmtDur(T, { mid: n * est.basis.crawl.p[1] / est.conc }, true);
         const total = () => { const p = pick(); return T.grpT(fmtDur(T, p, sureOf(p))); };
-        const one = (n) => fmtDur(T, { low: n * est.basis.crawl.p[1] / est.conc, mid: n * est.basis.crawl.p[1] / est.conc, high: n * est.basis.crawl.p[1] / est.conc }, true);
-        el.innerHTML = `<div class="gd gd-pg ck-eta" role="dialog" aria-labelledby="ckLongT">
-          ${top(total(), btn('ckGBack', T.optBack) + btn('ckGStart', T.grpStart, true, !info.some((x) => !x.news.length) && !chosen.size))}
-          <div class="ck-eta-b"><ul class="ck-grps">
-            <li class="ck-gown"><span class="ck-gn">${e(T.grpOwn(est.own))}</span></li>
-            ${groups.map((g) => `<li><label><input type="checkbox" data-g="${e(g)}" ${chosen.has(g) ? 'checked' : ''}><span class="ck-gn">${e(gName(g))}</span><span class="ck-gm">${e(T.grpRow(byG.get(g).size, one(byG.get(g).size)))}</span></label></li>`).join('')}
-          </ul><p class="ck-gnote">${e(T.grpNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div></div></div>`;
+        const summary = () => { const n = [...chosen].filter((g) => byG.get(g).size).length; return n ? T.grpSum(n, pick().crawls) : ''; };
+        const low = (x) => String(x || '').toLowerCase();
+        const q = () => low(G.q.trim());
+        const buHit = (dv) => !!q() && low(dv).includes(q());
+        const visible = (g) => {
+          const dv = dvOf(g);
+          if (G.chips.size && !G.chips.has(dv)) return false;
+          if (G.onlyNew && !byG.get(g).size) return false;
+          if (!q() || buHit(dv)) return true;   // BU 가 맞으면 그 아래 전체
+          return low(gName(g)).includes(q()) || low(g.split(':')[1]).includes(q());
+        };
+        const pickable = (g) => byG.get(g).size > 0;
+        const urlsOf = (gs) => new Set(gs.flatMap((g) => [...byG.get(g)])).size;
+        el.innerHTML = `<div class="gd gd-pg ck-eta ck-gv" role="dialog" aria-labelledby="ckLongT">
+          ${top(total(), btn('ckGBack', T.optBack) + btn('ckGStart', T.grpStart, true, false))}
+          <div class="ck-gsum" id="ckGSum" aria-live="polite"></div>
+          <div class="ck-eta-b ck-gscroll">
+            <div class="ck-gbar">
+              <input class="ck-gq" id="ckGQ" type="search" autocomplete="off" placeholder="${e(T.grpSearch)}" aria-label="${e(T.grpSearch)}" value="${e(G.q)}">
+              <div class="ck-gtools">
+                <div class="ck-chips" role="group">${['', ...dvs].map((dv) => `<button type="button" class="ck-chip" data-dv="${e(dv)}">${e(dv || T.grpAllBu)}</button>`).join('')}</div>
+                <span class="ck-gsp"></span>
+                <button type="button" class="ck-lnk" id="ckGAll">${e(T.grpAll)}</button><button type="button" class="ck-lnk" id="ckGNone">${e(T.grpNone)}</button>
+                <label class="ck-tog"><input type="checkbox" id="ckGNew" ${G.onlyNew ? 'checked' : ''}><span>${e(T.grpOnlyNew)}</span></label>
+              </div>
+            </div>
+            <div class="ck-gown">${e(T.grpOwn(est.own))}</div>
+            <div id="ckGList"></div>
+            <p class="ck-gnote">${e(T.grpNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div>
+          </div></div>`;
         bindMail();
-        el.querySelectorAll('input[data-g]').forEach((c) => { c.onchange = () => {
-          if (c.checked) chosen.add(c.dataset.g); else chosen.delete(c.dataset.g);
+        const list = document.getElementById('ckGList');
+        function paint() {
           document.querySelector('#ckLongT b').textContent = total();
+          document.getElementById('ckGSum').textContent = summary();
           document.getElementById('ckGStart').disabled = !info.some((x) => !x.news.length) && !chosen.size;
-        }; });
+          el.querySelectorAll('.ck-chip').forEach((c) => { const on = c.dataset.dv ? G.chips.has(c.dataset.dv) : !G.chips.size; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
+          const parts = dvs.map((dv) => {
+            const gs = groups.filter((g) => dvOf(g) === dv && visible(g));
+            if (!gs.length) return '';
+            const pk = gs.filter(pickable), n = urlsOf(gs), sel = pk.filter((g) => chosen.has(g)).length;
+            const open = !G.closed.has(dv) || !!q();
+            return `<section class="ck-bu${open ? '' : ' closed'}">
+              <div class="ck-buh"><label><input type="checkbox" data-bu="${e(dv)}" ${sel && sel === pk.length ? 'checked' : ''} ${pk.length ? '' : 'disabled'} data-mixed="${sel && sel < pk.length ? 1 : ''}"><b>${e(dv)}</b></label>
+                <span class="ck-gm">${e(n ? T.grpRow(n, crawlTime(n)) : T.grpRow0)}</span>
+                <button type="button" class="ck-fold" data-fold="${e(dv)}" aria-expanded="${open}" aria-label="${e(dv)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
+              ${open ? `<ul class="ck-grps">${gs.map((g) => { const k = byG.get(g).size; return `<li class="${k ? '' : 'ck-g0'}"><label><input type="checkbox" data-g="${e(g)}" ${chosen.has(g) ? 'checked' : ''} ${k ? '' : 'disabled'}><span class="ck-gn">${e(gName(g))}</span><span class="ck-gm">${e(k ? T.grpRow(k, crawlTime(k)) : T.grpRow0)}</span></label></li>`; }).join('')}</ul>` : ''}
+            </section>`;
+          }).join('');
+          const f = document.activeElement, fk = f && list.contains(f) ? ['g', 'bu', 'fold'].map((k) => f.dataset[k] && `[data-${k}="${CSS.escape(f.dataset[k])}"]`).find(Boolean) : null;
+          list.innerHTML = parts || `<p class="ck-gnone">${e(T.grpEmpty)}</p>`;
+          list.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
+          if (fk) { const n = list.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
+        }
+        const visPick = (dv) => groups.filter((g) => (!dv || dvOf(g) === dv) && visible(g) && pickable(g));
+        list.addEventListener('change', (ev) => {
+          const c = ev.target;
+          if (c.dataset.g) { if (c.checked) chosen.add(c.dataset.g); else chosen.delete(c.dataset.g); }
+          else if (c.dataset.bu) { const gs = visPick(c.dataset.bu), all = gs.every((g) => chosen.has(g)); gs.forEach((g) => (all ? chosen.delete(g) : chosen.add(g))); }
+          paint();
+        });
+        list.addEventListener('click', (ev) => { const f = ev.target.closest('[data-fold]'); if (!f) return; const dv = f.dataset.fold; if (G.closed.has(dv)) G.closed.delete(dv); else G.closed.add(dv); paint(); });
+        el.querySelectorAll('.ck-chip').forEach((c) => { c.onclick = () => { const dv = c.dataset.dv; if (!dv) G.chips.clear(); else if (G.chips.has(dv)) G.chips.delete(dv); else G.chips.add(dv); paint(); }; });
+        document.getElementById('ckGQ').oninput = (ev) => { G.q = ev.target.value; paint(); };
+        document.getElementById('ckGAll').onclick = () => { visPick().forEach((g) => chosen.add(g)); paint(); };
+        document.getElementById('ckGNone').onclick = () => { visPick().forEach((g) => chosen.delete(g)); paint(); };
+        document.getElementById('ckGNew').onchange = (ev) => { G.onlyNew = ev.target.checked; paint(); };
         document.getElementById('ckGBack').onclick = main;
         document.getElementById('ckGStart').onclick = () => finish('groups');
+        paint();
       }
       main();
     });

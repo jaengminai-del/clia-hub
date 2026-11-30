@@ -157,7 +157,7 @@ class ReviewViewportTest(unittest.TestCase):
             open_review(page, origin, "en", blocked=True)
             expect(page.locator(".dk-on .ck-imgs img")).to_have_count(12)
             expect(page.locator(".dk-on .ck-imgs img").first).to_have_attribute("src", origin + "/fixture/export.svg")
-            expect(page.locator(".dk-cmp-h")).to_have_text("lg.com spec table is missing")
+            expect(page.locator(".dk-cmp-h")).to_have_text("Missing lg.com spec table")
             expect(page.locator(".dk-cnav button")).to_have_count(0)
             expect(page.locator(".dk-cmp-b")).to_have_text("Screen width: 42 cm")
             expect(page.locator('[data-a="ok"]')).to_be_disabled()
@@ -169,11 +169,11 @@ class ReviewViewportTest(unittest.TestCase):
     def test_stale_approval_refreshes_visible_pdp_without_resubmitting(self):
         evidence = Path(EVIDENCE) if EVIDENCE else None
         guidance = {
-            "en": "The PDP changed. Review the updated version before confirming.",
-            "th": "PDP มีการเปลี่ยนแปลง โปรดตรวจสอบฉบับล่าสุดก่อนยืนยัน",
-            "ko": "PDP가 바뀌었어요. 최신 내용을 다시 보고 확인해 주세요.",
-            "de": "Die PDP wurde geändert. Bitte prüfen Sie die aktuelle Version vor der Bestätigung.",
-            "ar": "تغيّرت صفحة تفاصيل المنتج. راجع النسخة المحدّثة قبل التأكيد.",
+            "en": "The PDP has changed. Review the latest version before you confirm.",
+            "th": "PDP มีการเปลี่ยนแปลง โปรดดูฉบับล่าสุดก่อนยืนยัน",
+            "ko": "PDP가 바뀌었어요. 바뀐 내용을 보고 다시 확인해 주세요.",
+            "de": "Die PDP hat sich geändert. Bitte prüfen Sie die neue Version, bevor Sie bestätigen.",
+            "ar": "تغيّرت صفحة PDP. راجع النسخة المحدّثة قبل التأكيد.",
         }
         with serve() as origin, sync_playwright() as p:
             browser = p.chromium.launch(headless=True, executable_path=os.environ.get("CLIA_CHROMIUM"))
