@@ -23,11 +23,16 @@ function pagePublic(html, u, robots) {
 //   null(확인 못 함 — 차단 403 · 429 · 5xx · 시간 초과 · 봇 확인 페이지)은 빼지 않는다 — 운영 서버(싱가포르)에서 lg.com 이 페이지 요청을
 //   자주 막거나 다른 응답을 줘서, 태국 Shopee 파일 Live 142행 중 22행(1차 수정 뒤 55행)만 남던 것. 진짜 없어진 제품이면 크롤이 실패하고,
 //   실패한 행은 엑셀에 쓰지 않으니 그 행은 그대로 남는다
+// 확인 결과 캐시 (2026-11-30): 확인됨 · 없음은 12시간(사이트맵 캐시와 같음), 확인 못 함은 10분 — 예전 5분 · 30초라서
+//   업로드 직후 /build 가 같은 페이지 수백 개를 다시 확인했다 (운영 SG 1,158행: 업로드 282.7초)
+const KEEP_SURE = 12 * 3600 * 1000, KEEP_UNSURE = 10 * 60 * 1000;
+// 동시에 여는 lg.com 페이지 수 — 늘리면 lg.com 이 더 자주 막을 수 있어 기본은 예전과 같은 8
+const CONC = Math.max(1, Math.min(32, parseInt(process.env.BULK_CHECK_CONC, 10) || 8));
 const cache = new Map();
 let active = 0;
 const queue = [];
 function pump() {
-  while (active < 8 && queue.length) {
+  while (active < CONC && queue.length) {
     const { url, resolve } = queue.shift(); active++;
     verifyPage(url).then(resolve, () => resolve(null)).finally(() => { active--; pump(); });
   }
@@ -62,27 +67,35 @@ function publicPage(value) {
   u.search = ''; u.hash = '';
   const k = u.href, old = cache.get(k);
   if (old && old.until > Date.now()) return old.promise;
-  if (cache.size >= 3000) for (const [key, x] of cache) { if (x.until <= Date.now()) cache.delete(key); }
+  if (cache.size >= 20000) for (const [key, x] of cache) { if (x.until <= Date.now()) cache.delete(key); }
   const entry = { until: Infinity };
   entry.promise = new Promise(resolve => { queue.push({ url: u, resolve }); pump(); })
-    .then(ok => { entry.until = Date.now() + (ok === true ? 5 * 60 * 1000 : 30 * 1000); return ok; });
+    .then(ok => { entry.until = Date.now() + (ok === null ? KEEP_UNSURE : KEEP_SURE); return ok; });
   cache.set(k, entry); return entry.promise;
 }
 const tokenKeys = name => [...new Set(String(name || '').toUpperCase().split(/[^A-Z0-9.\-]+/).flatMap(s => skuKeys(s)).filter(k => /[A-Z]/.test(k) && /\d/.test(k)))];
 const rowKeys = (r) => r.bundle
   ? String([r.parentSku, r.sku].find(x => /[+&]/.test(x)) || '').split(/[+&]/).map(s => skuKeys(s))
   : [r.parentSku || r.sku ? skuKeys(r.parentSku || r.sku) : tokenKeys(r.name)];
-async function select(out, country, idx, probe = publicPage) {
+// onProgress(p) — 업로드 화면의 진행 표시 (2026-11-30): { phase: 'sitemap' } → { phase: 'verify', total, done, matched, pages, unsure }
+//   total · done · matched 는 모델(SKU) 단위 (같은 모델이 여러 행이면 한 번), pages 는 확인한 lg.com 페이지, unsure 는 그중 '확인 못 함'
+async function select(out, country, idx, probe = publicPage, onProgress = () => {}) {
   const cc = String(country || '').toLowerCase();
   const by = out.cols.status ? 'status' : 'match';
   const eligible = out.rows.filter(r => live(r, out.cols));
-  if (!eligible.length) return { by, hits: new Map() };
+  const t0 = Date.now();
+  const stats = { phase: 'sitemap', total: 0, done: 0, matched: 0, pages: 0, unsure: 0, sitemapMs: 0, ms: 0 };
+  const report = () => { try { onProgress({ ...stats }); } catch (_) {} };
+  if (!eligible.length) { stats.phase = 'done'; report(); return { by, hits: new Map(), stats }; }
+  report();
   const own = Object.values(idx.products).filter(p => p.country === cc);
   const sites = [...new Set([cc, ...own.map(p => parsed(p.url)?.pathname.split('/')[1])].filter(s => sitemap.siteOk(s) && s.slice(0, 2) === cc))];
   const indices = await Promise.all(sites.map(async site => {
     // 운영 서버(싱가포르)에서는 lg.com 이 사이트맵도 'Access Denied' 로 막는다 — 다른 화면들처럼 막히면 Firecrawl 로 (12시간 캐시, 2026-11-28)
     try { return { site, ...(await sitemap.index(site)) }; } catch (_) { return null; }
   }));
+  stats.sitemapMs = Date.now() - t0;
+  const look = async u => { const v = await probe(u); stats.pages++; if (v === null) stats.unsure++; return v; };
   const ownByPath = new Map(own.flatMap(p => { const u = parsed(p.url); return u ? [[keyOf(u), p]] : []; }));
   const resolve = async keys => {
     const exact = keys.filter(key => indices.some(i => i?.idx.has(key)));
@@ -94,7 +107,7 @@ async function select(out, country, idx, probe = publicPage) {
       const known = [...new Set(keys.flatMap(key => (idx.byModel?.get(key) || []).map(slug => idx.products[slug]).filter(x => x && x.country === cc)))];
       const models = new Set(known.map(x => norm(x.model)));
       if (models.size !== 1 || known.length !== 1) return null;
-      return (await probe(known[0].url)) === false ? null : known[0];   // 확실히 없어진 페이지(404 · noindex)는 빼고, 모르면 포함
+      return (await look(known[0].url)) === false ? null : known[0];   // 확실히 없어진 페이지(404 · noindex)는 빼고, 모르면 포함
     }
     if (exact.length !== 1) return null;
     const key = exact[0], paths = new Map();
@@ -108,21 +121,24 @@ async function select(out, country, idx, probe = publicPage) {
     const ranked = [...paths.values()].sort((a, b) => Number(!!b.local) - Number(!!a.local) || String(b.lastmod).localeCompare(String(a.lastmod)) || a.url.localeCompare(b.url));
     let unsure = null;   // 확인 못 한 첫 후보 (이미 CLIA 에 있는 주소가 먼저 오도록 정렬돼 있다)
     for (const p of ranked) {
-      const seen = await probe(p.url);
+      const seen = await look(p.url);
       if (seen === true) return p.local || { ...classifyUrl(p.url), register: true };
       if (seen === null && !unsure) unsure = p;
     }
     return unsure ? unsure.local || { ...classifyUrl(unsure.url), register: true } : null;
   };
+  // 먼저 확인할 모델을 모두 모은다 (진행 표시의 '전체' 숫자) → 그다음 한꺼번에 확인
+  const todo = eligible.map(r => [r, rowKeys(r)]).filter(([r, keys]) => keys.length && keys.length <= 6 && !(r.bundle && keys.length < 2));
   const pending = new Map();
-  const match = keys => { const k = JSON.stringify(keys); if (!pending.has(k)) pending.set(k, resolve(keys)); return pending.get(k); };
+  for (const [, keys] of todo) for (const k of keys) pending.set(JSON.stringify(k), k);
+  stats.phase = 'verify'; stats.total = pending.size; report();
+  for (const [k, keys] of pending) pending.set(k, resolve(keys).then(v => { stats.done++; if (v) stats.matched++; report(); return v; }));
   const hits = new Map();
-  await Promise.all(eligible.map(async r => {
-    const keys = rowKeys(r);
-    if (!keys.length || keys.length > 6 || (r.bundle && keys.length < 2)) return;
-    const parts = await Promise.all(keys.map(match));
+  await Promise.all(todo.map(async ([r, keys]) => {
+    const parts = await Promise.all(keys.map(k => pending.get(JSON.stringify(k))));
     if (parts.every(Boolean)) hits.set(r.row, parts);
   }));
-  return { by, hits };
+  stats.phase = 'done'; stats.ms = Date.now() - t0; report();
+  return { by, hits, stats };
 }
 module.exports = { live, select, pagePublic, publicPage };
