@@ -450,9 +450,14 @@ button.eb { cursor: pointer; }
 .gd-prog { width: 360px; max-width: 100%; height: 4px; border-radius: 2px; background: var(--clia-gray-200, #E8E6E3); overflow: hidden; transition: opacity .3s; }
 .gd-prog i { display: block; height: 100%; width: 0; background: var(--clia-gray-900); transition: width .25s; }
 .gd-prog.off { opacity: 0; }
-/* 스캔 중 신규 등록 · 남은 시간 (2026-11-30): 막대 아래 줄에 (겹치지 않게, 긴 언어는 줄바꿈) */
-.gd-sub.two { height: auto; padding-top: 12px; } .gd-sub.two .gd-prog { top: 0; }
-.gd-sub.two .gd-note { position: static; white-space: normal; text-align: center; margin-top: 2px; font-variant-numeric: tabular-nums; }
+/* 스캔 중 신규 등록 (2026-11-30): 매칭 로딩 화면처럼 큰 % → 막대 → 한 줄 '등록 N개 중 M개 · 남은 시간 약 X' */
+.gd-pct { display: none; }
+.gd-sub.two { height: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding-top: 4px; }
+.gd-sub.two .gd-pct { display: block; font-size: 34px; line-height: 1; font-weight: 700; letter-spacing: -.02em; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; }
+.gd-sub.two .gd-prog { position: static; height: 6px; border-radius: 3px; } .gd-sub.two .gd-prog i { background: var(--red); }
+.gd-sub.two .gd-note { position: static; white-space: normal; text-align: center; font-variant-numeric: tabular-nums; }
+.gd-sub.two .gd-note::before { display: none; }
+.gd-n.gd-fetch b { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
 .gd-pg .gd-nums.dk-line { font-size: 18px; gap: 4px 10px; align-items: center; } .gd-pg .dk-line span { font-size: 15px; }
 .gd .dk-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 28px 40px; }
 /* 결과 화면 (2026-11-28 시안): 장면이 바로 바뀜 — 위 줄 · 통과 칸은 숨고 확인이 필요한 칸만 크게. 머리글 · 버튼은 검수 화면(.dk-br)의

@@ -90,6 +90,7 @@
   const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
   const TXE = {
     en: {
+      regFetch: 'Fetching products from LG.com',
       optAll: 'Do everything', optOwn: 'CLIA products first', optGrp: 'Choose product groups', optBack: 'Back',
       grpT: (x) => `${cap(x)} until the chosen products are ready to check`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
       grpNote: 'New rows you leave out stay as they are this time. Upload the same file again later for the rest.', grpStart: 'Start',
@@ -99,6 +100,7 @@
       estMail: 'Email me when it is ready', estMailPh: 'name@lge.com', estBadMail: 'Enter a valid email address.',
       regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
     th: {
+      regFetch: 'กำลังดึงสินค้าจาก LG.com',
       optAll: 'ทำทั้งหมด', optOwn: 'สินค้าที่มีใน CLIA ก่อน', optGrp: 'เลือกกลุ่มสินค้า', optBack: 'กลับ',
       grpT: (x) => `${x} จนกว่าสินค้าที่เลือกจะพร้อมให้ตรวจ`, grpOwn: (n) => `สินค้าที่มีใน CLIA ${n.toLocaleString()} รายการ · รวมเสมอ`, grpRow: (n, x) => `ใหม่ ${n.toLocaleString()} · ${x}`,
       grpNote: 'แถวใหม่ที่ไม่ได้เลือกจะคงไว้ตามเดิมในรอบนี้ อัปโหลดไฟล์เดิมอีกครั้งภายหลังเพื่อทำส่วนที่เหลือ', grpStart: 'เริ่ม',
@@ -108,6 +110,7 @@
       estMail: 'แจ้งทางอีเมลเมื่อเสร็จ', estMailPh: 'name@lge.com', estBadMail: 'กรุณากรอกอีเมลให้ถูกต้อง',
       regEta: (d, n, x) => `ลงทะเบียนแล้ว ${d.toLocaleString()} จาก ${n.toLocaleString()}` + (x ? ` · เหลืออีก ${x}` : '') },
     ko: {
+      regFetch: 'LG.com에서 제품을 가져오고 있습니다',
       optAll: '전체 진행', optOwn: 'CLIA에 있는 것만 먼저', optGrp: '제품군 골라서', optBack: '뒤로',
       grpT: (x) => `선택한 제품 준비까지 ${x}`, grpOwn: (n) => `CLIA에 있는 제품 ${n.toLocaleString()}개 · 항상 포함`, grpRow: (n, x) => `신규 ${n.toLocaleString()}개 · ${x}`,
       grpNote: '고르지 않은 신규 행은 이번엔 원본 그대로예요. 같은 파일을 다시 올리면 남은 것만 다시 안내해요.', grpStart: '시작',
@@ -117,6 +120,7 @@
       estMail: '끝나면 메일로 알려 주기', estMailPh: 'name@lge.com', estBadMail: '메일 주소를 확인해 주세요.',
       regEta: (d, n, x) => `등록 ${n.toLocaleString()}개 중 ${d.toLocaleString()}개` + (x ? ` · 남은 시간 ${x}` : '') },
     de: {
+      regFetch: 'Produkte werden von LG.com geholt',
       optAll: 'Alles starten', optOwn: 'Erst CLIA-Produkte', optGrp: 'Produktgruppen wählen', optBack: 'Zurück',
       grpT: (x) => `${cap(x)}, bis die gewählten Produkte zur Prüfung bereit sind`, grpOwn: (n) => `${n.toLocaleString()} Produkte schon in CLIA · immer dabei`, grpRow: (n, x) => `${n.toLocaleString()} neu · ${x}`,
       grpNote: 'Nicht gewählte neue Zeilen bleiben diesmal unverändert. Laden Sie dieselbe Datei später erneut hoch für den Rest.', grpStart: 'Starten',
@@ -126,6 +130,7 @@
       estMail: 'Per E-Mail benachrichtigen, wenn fertig', estMailPh: 'name@lge.com', estBadMail: 'Bitte eine gültige E-Mail-Adresse eingeben.',
       regEta: (d, n, x) => `${d.toLocaleString()} von ${n.toLocaleString()} registriert` + (x ? ` · noch ${x}` : '') },
     ar: {
+      regFetch: 'جارٍ جلب المنتجات من LG.com',
       optAll: 'تنفيذ الكل', optOwn: 'منتجات CLIA أولًا', optGrp: 'اختيار مجموعات المنتجات', optBack: 'رجوع',
       grpT: (x) => `${x} حتى تصبح المنتجات المختارة جاهزة للتحقق`, grpOwn: (n) => `${n.toLocaleString()} منتجًا موجودة في CLIA · مشمولة دائمًا`, grpRow: (n, x) => `${n.toLocaleString()} جديد · ${x}`,
       grpNote: 'تبقى الصفوف الجديدة غير المختارة كما هي هذه المرة. ارفع الملف نفسه لاحقًا لإكمال الباقي.', grpStart: 'ابدأ',
@@ -357,7 +362,7 @@
     const N = C.units.length, byId = (id) => document.getElementById(id), restore = gv.seen;
     const el = frame(core, 2);
     el.innerHTML = `<div class="gd" id="gd"><div class="gd-top"><div class="gd-acts"><button class="dk-act" id="gdRev" type="button" disabled>${e(T.rv)}</button><button class="dk-act pri" id="gdGo" type="button" disabled>${e(T.goDl)}</button></div>
-      <div class="gd-nums" id="gdNums" aria-live="polite"></div><div class="gd-sub"><div class="gd-prog" id="gdProgW"><i id="gdProg"></i></div><div class="gd-note" id="gdNote" aria-live="polite"></div></div></div>
+      <div class="gd-nums" id="gdNums" aria-live="polite"></div><div class="gd-sub"><div class="gd-pct" id="gdPct" aria-live="polite"></div><div class="gd-prog" id="gdProgW"><i id="gdProg"></i></div><div class="gd-note" id="gdNote" aria-live="polite"></div></div></div>
       <div class="gd-list" id="gdList"><div class="gd-grid" id="gdGrid"></div></div></div><div id="ckGo"></div>`;
     const G = C.g = { alive: true, root: byId('gd'), list: byId('gdList'), tiles: new Map(), landed: new Set(), q: [], qs: new Set(), follow: !restore, chain: Promise.resolve(), mode: running() ? 'scan' : 'done', fT: 0 };
     gv.seen = true;
@@ -449,21 +454,27 @@
     function nums() {
       let ok = 0, rev = 0, out = 0, bz = 0, none = 0;
       for (const t of G.tiles.values()) { const c = t._cat; if (c === 'ok' || c === 'in') ok++; if (c === 'bad') rev++; if (c === 'out') out++; if (c === 'busy') bz++; if (c === 'none') none++; }
-      const box = byId('gdNums'), key = G.mode + (out || none ? 'o' : '');
+      // 신규 등록 중이고 아직 AI 확인한 제품이 없으면 위 큰 줄은 지금 단계 ('LG.com에서 제품을 가져오고 있습니다') — AI 확인이 시작되면 'AI 확인 중 N / M'
+      const rg0 = C.job.reg, fetching = G.mode === 'scan' && running() && rg0 && rg0.total && rg0.done < rg0.total && !G.landed.size;
+      const box = byId('gdNums'), key = G.mode + (out || none ? 'o' : '') + (fetching ? 'f' : '');
       if (box._key !== key) {
         box._key = key;
-        box.innerHTML = G.mode === 'scan' ? `<div class="gd-n"><span>${e(T.aiChk)}</span><b id="gdA">${G.landed.size}</b><span class="of">/ ${N}</span></div>`
+        box.innerHTML = fetching ? `<div class="gd-n gd-fetch"><b>${e(T.regFetch)}</b></div>`
+          : G.mode === 'scan' ? `<div class="gd-n"><span>${e(T.aiChk)}</span><b id="gdA">${G.landed.size}</b><span class="of">/ ${N}</span></div>`
           : `<div class="gd-n"><span class="ck">${CK}</span><b id="gdA">${ok}</b><span>${e(T.fReady)}</span></div><div class="gd-n bad"><i class="dot"></i><b id="gdB">${rev}</b><span>${e(T.fReview)}</span></div>${out || none ? '<div class="gd-n out"><span id="gdC"></span></div>' : ''}`;
       }
       byId('gdProgW').classList.toggle('off', G.mode !== 'scan');
       // 신규 등록이 있는 준비(내보내기 뒤): 따로 0→100 % · 등록 진행 · 남은 시간 (뒤로 가지 않게 화면에서도 최대값)
       const rg = C.job.reg, regOn = G.mode === 'scan' && running() && rg && rg.total;
       if (regOn) C.pct = Math.max(C.pct || 0, C.job.pct || 0);
-      const regLine = regOn ? `${pctText(C.pct)} · ${T.regEta(rg.done, rg.total, C.job.eta ? fmtDur(T, C.job.eta, C.job.eta.sure) : '')}` : '';
+      // 큰 % + 막대 (매칭 로딩 화면과 같은 모양), 그 아래 한 줄 '등록 275개 중 40개 · 남은 시간 약 X'
+      const regLine = regOn ? T.regEta(rg.done, rg.total, C.job.eta ? fmtDur(T, C.job.eta, C.job.eta.sure) : '') : '';
+      const pe = byId('gdPct'), pt = regOn ? pctText(C.pct) : '';
+      if (pe.textContent !== pt) pe.textContent = pt;
       const note = byId('gdNote'), nt = G.mode === 'done' && bz ? T.redoN(bz) : regLine;   // 스캔 뒤 자동 재시도 · 다시 준비 중: 끝날 때까지 그리드에서
       if (note.textContent !== nt) note.textContent = nt;
       note.parentElement.classList.toggle('two', G.mode === 'scan' && !!regLine);
-      if (G.mode === 'scan') { byId('gdA').textContent = G.landed.size; byId('gdProg').style.width = (regOn ? C.pct : G.landed.size / Math.max(1, N) * 100) + '%'; }
+      if (G.mode === 'scan') { const a = byId('gdA'); if (a) a.textContent = G.landed.size; byId('gdProg').style.width = (regOn ? C.pct : G.landed.size / Math.max(1, N) * 100) + '%'; }
       else { roll('gdA', ok); roll('gdB', rev); const c = byId('gdC'); if (c) c.textContent = [out ? T.removed(out) : '', none ? T.noneN(none) : ''].filter(Boolean).join(' · '); }
       const rb = byId('gdRev');
       rb.disabled = G.mode === 'scan' || !(rev + bz);   // 고치는 중인 것도 검토에서 뺄 수 있다
