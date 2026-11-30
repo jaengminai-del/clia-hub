@@ -92,9 +92,9 @@
       regFetch: 'Fetching products from LG.com',
       grpSearch: 'Search BU or product group', grpAllBu: 'All', grpAll: 'Select all', grpNone: 'Clear', grpOnlyNew: 'Only groups with new products', grpSum: (g, n) => `${g} ${g === 1 ? 'group' : 'groups'} · ${n.toLocaleString()} new`, grpRow0: 'No new products', grpEmpty: 'No matching product groups.',
       optAll: (n) => `Match all ${n.toLocaleString()} products`, optOwn: (n) => `Match ${n.toLocaleString()} existing CLIA products only`, optGrp: 'Match selected product groups', optBack: 'Back',
-      grpT: (x) => `Preparing the selected products will take ${x}`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
+      grpT: (x) => `Ready in ${x}`, grpOwn: (n) => `${n.toLocaleString()} products already in CLIA · always included`, grpRow: (n, x) => `${n.toLocaleString()} new · ${x}`,
       grpNote: 'New products you don’t select stay unchanged this time. Upload the same file again later to do the rest.', grpStart: 'Start',
-      estAll: (x) => `Preparing all products will take ${x}`,
+      estAll: (x) => `Ready in ${x}`,
       estMail: 'Want us to email you when it’s done?', estMailPh: 'name@lge.com', estBadMail: 'Enter a valid email address.',
       regEta: (d, n, x) => `Registered ${d.toLocaleString()} of ${n.toLocaleString()}` + (x ? ` · ${x} left` : '') },
     th: {
