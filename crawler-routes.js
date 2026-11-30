@@ -194,6 +194,8 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
     if (!ok) return;
     publishPageShot(url, out);
     crawlCapture(url, slug);   // 검토용 캡처 · 검토 준비는 뒤에서 (빌더를 기다리게 하지 않음)
+    require('./img-thumb').ensureMirror(path.join(out, 'mirror.json'))   // 허브 Feature 탭 썸네일을 미리 (처음 여는 사람도 바로)
+      .catch((e) => console.warn('[img-thumb] 미리 만들기 실패', slug, e.message));
     const tCrawl = Date.now() / 1000 - job.startedAt;
     autoFrame(out, { base })
       .catch((e) => console.warn('[auto-frame]', slug, e.message))

@@ -41,12 +41,14 @@ function getWorker() {
   worker = w;
   return w;
 }
-const resize = (src, dst) => new Promise((ok, no) => {
+// 일꾼에게 한 장 맡기기 — job: { src, dst, w[, h, fmt] } (img-thumb.js 도 같은 일꾼을 쓴다)
+const run = (job) => new Promise((ok, no) => {
   const id = ++seq;
   waiting.set(id, { ok, no });
-  getWorker().stdin.write(JSON.stringify({ id, src, dst, w: W }) + '\n');
+  getWorker().stdin.write(JSON.stringify({ ...job, id }) + '\n');
   setTimeout(() => { if (waiting.delete(id)) no(new Error('preview timeout')); }, 30 * 1000);
 });
+const resize = (src, dst) => run({ src, dst, w: W });
 
 const making = new Map();   // 같은 그림을 동시에 두 번 만들지 않게
 async function make(hash, file) {
@@ -97,4 +99,4 @@ router.get('/media/slices-p/:hash/:file', async (req, res) => {
   }
 });
 
-module.exports = { router, ensure };
+module.exports = { router, ensure, run, _stop: () => { if (worker) worker.kill(); } };   // _stop: 시험이 일꾼을 끝낼 때
