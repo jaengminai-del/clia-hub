@@ -244,7 +244,7 @@ function jobView(j) {
   const approvals = require('./approvals');
   const pending = done ? approvals.pendingOf(j.items, j.check ? j.channel : undefined) : [];
   const pendingSlugs = new Set(pending.map(x => x.slug).filter(Boolean));
-  let its = (done ? j.items.map((it) => { const flags = currentFlags(j, it); return withVideos(flags === it.flags ? it : { ...it, flags }); }) : j.items)
+  const its = (done ? j.items.map((it) => { const flags = currentFlags(j, it); return withVideos(flags === it.flags ? it : { ...it, flags }); }) : j.items)
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok)
       ? { ...it, ai: it.ai.map(x => (x.k === 'n12' ? { ...x, ok: true, blocked: false, cut: true } : x)) } : it))   // 예전 기록의 12장 차단은 정보로만
     .map(it => {
@@ -258,9 +258,6 @@ function jobView(j) {
     });
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
   const reg = regProgress(j);
-  // 그리드 칸의 대표 이미지 (2026-12-01): PDP 가 준비되기 전에도 칸을 채운다 — CLIA 제품은 처음부터, 신규는 크롤 직후부터 (제품 목록의 첫 갤러리 이미지)
-  const prods = catalog.productIndex().products, th = (slug) => (slug && prods[slug] && prods[slug].thumb) || '';
-  its = its.map((it) => (it.thumb ? it : { ...it, thumb: th(it.slug) || (it.bundle || []).map((x) => th(x.slug || cr0(x.url))).find(Boolean) || '' }));
   return { id: j.id, upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed').length,
@@ -278,8 +275,6 @@ function jobView(j) {
     approval: done ? { gate: approvals.gateOn(), pending: pending.length, models: pending.slice(0, 20).map(x => x.model || x.slug) } : null };
 }
 
-// 크롤한 주소의 제품 폴더 이름 (crawler-routes slugify — 묶음 구성품은 slug 가 없을 수 있다)
-const cr0 = (url) => { try { return url ? require('./crawler-routes').slugify(url) : ''; } catch (_) { return ''; } };
 // 신규 등록(크롤)할 주소 · 끝난 주소 (실패 · 중단도 끝난 것으로)
 function regProgress(j) {
   const all = new Set(), done = new Set();

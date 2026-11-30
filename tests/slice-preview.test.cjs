@@ -1,0 +1,77 @@
+// slice-preview: 그리드 칸용 320 WebP · 일꾼 차례 (화면이 기다리는 것이 미리 만들기보다 먼저)
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { once } = require('node:events');
+const { execFileSync } = require('node:child_process');
+const express = require('express');
+const store = require('../crawl-store');
+const preview = require('../slice-preview');
+
+function setup(t, n) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slice-preview-'));
+  const old = { src: preview.paths.src, p: preview.KINDS.p.dir, t: preview.KINDS.t.dir };
+  preview.paths.src = path.join(dir, 'src'); preview.KINDS.p.dir = path.join(dir, 'p'); preview.KINDS.t.dir = path.join(dir, 't');
+  t.mock.method(store, 'getBuffer', async () => null);
+  t.mock.method(store, 'putBuffer', async () => {});
+  t.after(() => { Object.assign(preview.paths, { src: old.src }); preview.KINDS.p.dir = old.p; preview.KINDS.t.dir = old.t; preview._stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  // 1000px 폭 슬라이스 원본 (크게 — 일꾼이 잠깐씩 바쁘게)
+  const hash = 'ab'.repeat(10);
+  fs.mkdirSync(path.join(preview.paths.src, hash), { recursive: true });
+  const names = Array.from({ length: n }, (_, i) => `slice-${String(i + 1).padStart(2, '0')}.jpg`);
+  execFileSync('python3', ['-c', `import sys
+from PIL import Image
+for f in sys.argv[1:]:
+    Image.effect_noise((1000, 1400), 60).convert('RGB').save(f, 'JPEG', quality=92)`, ...names.map((f) => path.join(preview.paths.src, hash, f))]);
+  return { dir, hash, names };
+}
+
+test('grid tiles get a 320px WebP; cards keep the 400px JPEG', async (t) => {
+  const { hash, names } = setup(t, 1);
+  const app = express(); app.use(preview.router);
+  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise((r) => server.close(r)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const tr = await fetch(`${base}/media/slices-t/${hash}/${names[0]}`);
+  assert.equal(tr.status, 200);
+  assert.equal(tr.headers.get('content-type'), 'image/webp');
+  assert.match(tr.headers.get('cache-control'), /immutable/);
+  const pr = await fetch(`${base}/media/slices-p/${hash}/${names[0]}`);
+  assert.equal(pr.headers.get('content-type'), 'image/jpeg');
+  const size = (b) => execFileSync('python3', ['-c', 'import sys,io\nfrom PIL import Image\nim=Image.open(io.BytesIO(sys.stdin.buffer.read()));print(im.format, im.width)'], { input: b }).toString().trim();
+  assert.equal(size(Buffer.from(await tr.arrayBuffer())), 'WEBP 320');
+  assert.equal(size(Buffer.from(await pr.arrayBuffer())), 'JPEG 400');
+  assert.equal((await fetch(`${base}/media/slices-t/nothex/${names[0]}`)).status, 400);
+});
+
+test('a preview the screen asks for jumps ahead of background preparation', async (t) => {
+  const { hash, names } = setup(t, 12);
+  const order = [];
+  // 미리 만들기 10장(차례 2) 다음에 화면이 한 장(차례 0)을 청한다 — 그 한 장은 일꾼이 지금 하는 것 다음에 바로
+  const bg = names.slice(0, 10).map((f) => preview.make(hash, f, 'p', 2).then(() => order.push('bg:' + f)));
+  const fg = preview.make(hash, names[11], 'p', 0).then(() => order.push('screen'));
+  await Promise.all([...bg, fg]);
+  assert.ok(order.indexOf('screen') <= 3, order.join(' '));
+});
+
+test('asking again with a higher priority moves a queued preview forward', async (t) => {
+  const { hash, names } = setup(t, 12);
+  const order = [];
+  const bg = names.slice(0, 11).map((f) => preview.make(hash, f, 't', 2).then(() => order.push(f)));
+  await new Promise((r) => setImmediate(r));
+  const last = names[10];
+  await preview.make(hash, last, 't', 0);   // 같은 그림 — 새로 만들지 않고 줄에서 앞으로
+  await Promise.all(bg);
+  assert.ok(order.indexOf(last) <= 3, order.join(' '));
+  assert.equal(fs.readdirSync(path.join(preview.KINDS.t.dir, hash)).filter((f) => f.endsWith('.webp')).length, 11);
+});
+
+test('ensure makes every row\'s grid tiles before the remaining card previews', async (t) => {
+  const { hash, names } = setup(t, 12);
+  const url = (f) => `https://clia.lge-d2c.com/media/slices/${hash}/${f}`;
+  await preview.ensure(names.map(url));
+  assert.equal(fs.readdirSync(path.join(preview.KINDS.t.dir, hash)).length, 3);
+  assert.equal(fs.readdirSync(path.join(preview.KINDS.p.dir, hash)).length, 12);
+});

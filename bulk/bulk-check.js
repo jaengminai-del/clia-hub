@@ -221,6 +221,8 @@
   // 칸을 누르면 그 제품의 자세히 보기(viewer 'all'), 돌아오면 같은 상태.
   // 자동 재시도는 서버가 뒤에서 — 고쳐지면 그 칸이 준비됨으로 옮겨 간다. 100~300개여도 부드럽게: 작은 미리보기 앞 몇 장만 · lazy, 연출은 보이는 몇십 개만.
   const small = (u) => String(u || '').replace('/media/slices/', '/media/slices-p/');
+  // 그리드 칸은 더 작게 (2026-12-01): 폭 320 WebP — 400 JPEG 의 1/3쯤. 검수 카드 · 자세히 보기는 small 그대로
+  const tiny = (u) => String(u || '').replace('/media/slices/', '/media/slices-t/');
   const ukey = (u) => (u[0].bundle ? 'b:' + u[0].row : u[0].slug || u[0].url || 'r:' + u[0].row);
   // 제품군 (2026-11-27 장혁 피드백): 크롤 데이터엔 카테고리가 따로 없어 lg.com 주소의 카테고리 경로로 — 묶음은 첫 구성품.
   //   순서가 중요하다 (워시타워 · 세탁건조기 · 식기세척기가 '세탁'보다 먼저, 'tv-soundbars/qned' 는 TV · 'speakers/soundbars' 는 사운드바)
@@ -367,24 +369,14 @@
     for (const u of C.units) {
       const t = document.createElement('div'), it = u[0];
       t.className = 'gd-it gd-wait'; t._k = ukey(u); t._cat = 'wait'; t.dataset.row = it.row;
-      // 준비 전 자리 (2026-12-01): 대표 이미지(320px WebP — 화면 밖은 뒤에서 차례로) · 없으면 모델명 + 작은 로딩 표시. PDP 첫 장이 오면 그 위를 덮는다
-      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><span class="gd-ph" aria-hidden="true"><img class="gd-th" alt="" decoding="async" loading="lazy"><span class="gd-phm">${e(it.model || '')}</span><i class="gd-spin"></i></span><div class="gd-mv"></div><span class="gd-band"></span></div>
+      // 준비 전 자리 (2026-12-01): 모델명 + 작은 로딩 표시 — PDP 첫 장이 실제로 오면 그 위를 덮는다 (빈 칸 · 깜빡임 없이)
+      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><span class="gd-ph" aria-hidden="true"><span class="gd-phm">${e(it.model || '')}</span><i class="gd-spin"></i></span><div class="gd-mv"></div><span class="gd-band"></span></div>
         <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       G.tiles.set(t._k, t); frag.appendChild(t);
-      thumb(t, u);
     }
     gridEl.appendChild(frag);
 
-    // 대표 이미지: 서버가 알려 주는 대로 (CLIA 제품은 처음부터 · 신규는 크롤 직후) — 다 받은 뒤에 보이게 (빈 그림이 깜빡이지 않게)
-    function thumb(t, u) {
-      const th = (u.find((x) => x.thumb) || {}).thumb;
-      if (!th || t._th === th) return;
-      t._th = th;
-      const im = t.querySelector('.gd-th');
-      im.onload = () => t.classList.add('gd-hasth');
-      im.src = `/api/v1/img-thumb?w=320&url=${encodeURIComponent(th)}`;
-    }
-    // 화면 밖 칸의 대표 이미지 · PDP 첫 장을 뒤에서 조금씩 (보이는 칸은 브라우저가 먼저 — loading="lazy")
+    // 화면 밖 칸의 PDP 앞 장을 뒤에서 조금씩 (보이는 칸은 브라우저가 먼저 — loading="lazy"). 스크롤하면 이미 받아 둔 그림이 바로
     function preload() {
       if (!G.alive) return;
       const imgs = [...G.list.querySelectorAll('img[loading="lazy"]')].filter((im) => im.getAttribute('src')).slice(0, 4);
@@ -400,7 +392,7 @@
       const imgs = it.status === 'failed' ? [] : pdpImgs(it), marks = regionsBySlice(problems(it), imgs.length), open = !passed(u);
       const last = open ? marks.reduce((a, ms, k) => (ms.length ? k : a), -1) : -1, n = Math.min(imgs.length, Math.max(3, last + 2));
       const mv = t.querySelector('.gd-mv');
-      mv.innerHTML = imgs.slice(0, n).map((src, k) => `<span class="gd-si"><img src="${e(small(src))}" alt="" decoding="async"${open ? '' : ' loading="lazy"'}>${open ? marks[k].map((m) =>
+      mv.innerHTML = imgs.slice(0, n).map((src, k) => `<span class="gd-si"><img src="${e(tiny(src))}" alt="" decoding="async"${open ? '' : ' loading="lazy"'}>${open ? marks[k].map((m) =>
         `<span class="gd-mk" style="top:calc(${m.y * 100}% - 4px);height:calc(${m.h * 100}% + 8px);left:calc(${m.x * 100}% + 3px);width:calc(${m.w * 100}% - 6px)"></span>`).join('') : ''}</span>`).join('');
       mv.style.transform = ''; t._ty = 0; t._marks = last >= 0;
       t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length);
@@ -516,7 +508,6 @@
     function update(anim) {
       for (const [k, t] of G.tiles) {
         const u = unitOf(k); if (!u) continue;
-        thumb(t, u);
         if (!G.landed.has(k)) { if (settled(u) && !G.qs.has(k)) { G.qs.add(k); G.q.push(k); } continue; }
         paint(t, u, anim);
       }
