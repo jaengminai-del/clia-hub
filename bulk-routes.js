@@ -12,7 +12,7 @@
  *   POST /api/v1/bulk/jobs/:job/notify {email, lang} → 끝나면 메일 (완성된 엑셀 첨부)
  *   POST /api/v1/bulk/build {id, channel, sheet, descCol, country, lang, notify:{email},
  *                            items:[{row, slug} | {row, url, register:true, alts, fuzzy} | {row, slug, force:true}]} → 작업
- *   GET  /api/v1/bulk/jobs/:job · /api/v1/bulk/jobs/:job/file · /api/v1/bulk/config
+ *   GET  /api/v1/bulk/jobs/:job[?wait=1&v=N — 바뀔 때까지 기다림] · /api/v1/bulk/jobs/:job/file · /api/v1/bulk/config
  *   동영상 장면 바꾸기는 빌더와 같은 API — GET /api/v1/product-videos?slug= · POST /api/v1/video-frame {url, t, slug} (video-frames.js)
  * 실행·보관·알림: bulk-jobs.js / 제품 목록·매칭: bulk-catalog.js / LG.com 주소: bulk-sitemap.js
  */
@@ -468,8 +468,13 @@ router.get('/api/v1/bulk/config', (req, res) => {
 });
 
 router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
-  const j = await bulkJobs.getJob(req.params.job);
+  let j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
+  // 긴 조회 (2026-12-01): ?wait=1&v=<받은 숫자> — 진행 중인 작업이 그대로면 바뀔 때까지(최대 20초) 기다렸다 답한다 (화면이 0.6초마다 묻지 않게)
+  if (req.query.wait && /^\d+$/.test(req.query.v || '') && (j.status === 'running' || j.status === 'queued')) {
+    await bulkJobs.whenChanged(j.id, +req.query.v, 20 * 1000);
+    j = (await bulkJobs.getJob(req.params.job)) || j;
+  }
   // 나라별로 나눈다: 화면이 나라를 알려 주면(?country=) 다른 나라 작업은 없는 것으로 (메일 링크처럼 나라 없이 열면 그대로)
   const want = /^[a-z]{2}$/.test(req.query.country || '') ? req.query.country : '';
   if (want && bulkJobs.countryOf(j) !== want) return res.status(404).json({ error: 'job not found', code: 'other_country' });
