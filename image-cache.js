@@ -96,7 +96,7 @@ const api = {
   DIR,
   DELAYS: [0, 2000, 6000],
   COOL: 60000,
-  fetchRemote: viaLgFetch,
+  fetchRemote: (u) => (process.env.LG_DIRECT === 'only' ? fetchOnce(u) : viaLgFetch(u)),   // LG_DIRECT=only: 예전 https.get 그대로 (롤백)
 };
 let coolUntil = 0;
 const blocked = () => Object.assign(new Error('lg.com is blocking image downloads right now'), { status: 503, blocked: true });

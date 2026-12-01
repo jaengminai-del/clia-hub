@@ -19,6 +19,10 @@
 const CONC = Math.max(1, Math.min(16, parseInt(process.env.LG_FETCH_CONC, 10) || 4));
 const FC_BASE = (process.env.FIRECRAWL_API_BASE || 'https://api.firecrawl.dev').replace(/\/$/, '');
 const via = () => (['plain', 'firecrawl', 'chrome'].includes(process.env.LG_VIA) ? process.env.LG_VIA : 'cffi');
+// 롤백 스위치 (2026-12-01): LG_DIRECT=only 면 이 PR 전의 방식 그대로 — Node fetch 한 번(UA · Accept 만), 일꾼 · 세션 풀 · 쉬기 없음,
+//   Firecrawl 은 예전처럼 사이트맵(전체 페이지)에서만. 페이지 확인 · 이미지 사본은 bulk-check-match · image-cache 가 예전 함수를 직접 쓴다
+const legacy = () => process.env.LG_DIRECT === 'only';
+const LEGACY_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const fcOn = () => process.env.LG_FIRECRAWL_FALLBACK !== '0' && !!process.env.FIRECRAWL_API_KEY;
 const isLg = (u) => { try { const h = new URL(u).hostname; return h === 'lg.com' || h.endsWith('.lg.com'); } catch (_) { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -208,6 +212,13 @@ const api = {
 };
 
 async function get(url, kind, headOnly, fallback = true) {
+  if (legacy()) {
+    const res = await fetch(url, { headers: { 'User-Agent': LEGACY_UA, Accept: kind === 'image' ? 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' : 'application/xml,text/xml;q=0.9,text/html;q=0.9,*/*;q=0.8' }, signal: AbortSignal.timeout(60000) });
+    const r = { statusCode: res.status, url: res.url || url, contentType: res.headers.get('content-type') || '', robots: res.headers.get('x-robots-tag') || '', via: 'legacy' };
+    if (kind === 'image') r.buf = Buffer.from(await res.arrayBuffer()); else r.html = await res.text();
+    if (kind !== 'image' && !headOnly && fallback && fcOn() && isBlocked(r.statusCode, r.html)) { try { return await api.firecrawl(url, kind); } catch (_) {} }
+    return r;
+  }
   if (via() === 'firecrawl') return api.firecrawl(url, kind);
   let last = null;
   if (via() === 'cffi') {   // 일꾼이 세션 풀 · 쉬기 · 쿠키 새로 받기 · 다시 하기를 한다
@@ -241,4 +252,4 @@ const page = (url, { headOnly = false, fallback = true } = {}) => get(url, 'html
 const binary = (url) => get(url, 'image', false);
 const close = async () => { if (session.browser) await session.browser.close().catch(() => {}); session.browser = null; session.page = null; if (worker.p) { worker.p.kill(); worker.p = null; } };
 
-module.exports = Object.assign(api, { page, binary, usage, workerStats, isLg, headersFor, close, UA, _counts: counts, _reset: () => { restUntil = 0; strikes = 0; session.stale = true; } });
+module.exports = Object.assign(api, { legacy, page, binary, usage, workerStats, isLg, headersFor, close, UA, _counts: counts, _reset: () => { restUntil = 0; strikes = 0; session.stale = true; } });

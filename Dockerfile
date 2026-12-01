@@ -19,9 +19,9 @@ RUN npm ci --omit=dev
 # Python 크롤러 의존성 + Playwright Chromium (버전 정합)
 COPY crawler-py/requirements.txt crawler-py/requirements.txt
 RUN pip install --no-cache-dir --break-system-packages -r crawler-py/requirements.txt \
- && python3 -m playwright install chromium \
- && (python3 -m patchright install chrome || echo 'patchright chrome 설치 실패 — Playwright Chromium 으로 진행')
-# ↑ 2026-12-01: Patchright 가 쓰는 실제 Google Chrome (channel=chrome — lg.com Akamai 쿠키 받기 · 크롤 · 슬라이스). 실패해도 빌드는 계속 (browsers.py 가 Playwright 로)
+ && python3 -m playwright install chromium
+# lg.com 요청(2026-12-01): curl_cffi(requirements) + 이 Playwright Chromium 만. Google Chrome · Patchright 는 설치하지 않는다
+#   (Railway 측정에서 기본 경로에 쓰이지 않음 — 약 600MB). LG_BROWSER_CHROME · LG_PATCHRIGHT 를 켜도 없으면 Playwright Chromium 으로 넘어간다
 
 # 앱 소스 + 크롤링 캐시
 COPY . .

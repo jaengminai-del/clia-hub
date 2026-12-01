@@ -5,9 +5,7 @@ Pillow
 numpy
 pydantic
 playwright==1.55.0
-# lg.com 요청을 Chrome 처럼 (2026-12-01): curl_cffi = TLS · HTTP2 지문까지 Chrome, patchright = CDP 누출을 막은 Playwright
 curl_cffi==0.17.0
-patchright==1.64.4
 google-genai
 anthropic==2.6.0
 fastapi

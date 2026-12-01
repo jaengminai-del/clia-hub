@@ -40,7 +40,7 @@ function pump() {
 // lg.com 페이지 확인 (2026-12-01, 장혁 결정): lg-fetch.js — 상시 Chrome 페이지 안에서 head 까지만 (Chrome 지문 · 쿠키, 막히면 쉬었다 다시 →
 //   마지막 Firecrawl). 예전 Node fetch(UA 없음)는 운영에서 900개 중 794개가 '확인 못 함'이었다 (11/30). 넘겨주기는 최종 주소로 판단
 async function verifyPage(u) {
-  if (process.env.BULK_CHECK_VIA === 'node') return verifyNode(u);   // (예전 방식 — 비교 측정용)
+  if (process.env.BULK_CHECK_VIA === 'node' || process.env.LG_DIRECT === 'only') return verifyNode(u);   // 예전 방식 (LG_DIRECT=only 롤백 · 비교 측정)
   let r;
   try { r = await require('./lg-fetch').page(u.href, { headOnly: true }); } catch (_) { return null; }
   if (!r) return null;

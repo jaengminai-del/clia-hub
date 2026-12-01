@@ -52,6 +52,8 @@ def _sess(url: str):
     global _session
     if _session is None:
         try:
+            if os.environ.get("LG_DIRECT") == "only":   # 롤백: 예전처럼 requests (Chrome 머리만)
+                raise ImportError
             from curl_cffi import requests as cr
             _session = cr.Session(impersonate=os.environ.get("LG_IMPERSONATE") or "chrome")
         except Exception:
@@ -90,7 +92,7 @@ def _blocked(status: int, text: str = "") -> bool:
 
 
 def _server(url: str, kind: str, head_only: bool):
-    base = os.environ.get("CLIA_LG_FETCH")
+    base = os.environ.get("CLIA_LG_FETCH")   # (LG_DIRECT=only 면 서버도 예전 방식으로 받는다 — lg-fetch.js)
     if not base:
         return None
     try:
