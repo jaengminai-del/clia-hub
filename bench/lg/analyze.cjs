@@ -46,6 +46,8 @@ for (const kind of ['page', 'image']) {
   }
   for (const [u, m] of votes) { const top = [...m].sort((a, b) => b[1] - a[1]); truth[kind].set(u, { v: top[0][0], split: top.length > 1 ? Object.fromEntries(m) : null }); }
 }
+const bySha = new Map();
+for (const r of Object.values(runs)) for (const x of r.rows) if (x.sha && !bySha.has(x.sha)) bySha.set(x.sha, { size: x.size, sniff: x.sniff, dims: x.dims });
 const table = [];
 for (const r of Object.values(runs).sort((a, b) => (a.kind + a.round + a.m).localeCompare(b.kind + b.round + b.m))) {
   if (r.kind === 'shot') continue;
@@ -54,7 +56,11 @@ for (const r of Object.values(runs).sort((a, b) => (a.kind + a.round + a.m).loca
   const wrong = decided.filter((x) => truth[r.kind].get(x.url) && String(x.v) !== truth[r.kind].get(x.url).v);
   const ms = r.rows.filter((x) => x.v !== null && x.v !== undefined).map((x) => x.ms);
   table.push({ kind: r.kind, round: r.round, m: r.m, n, decided: decided.length, unsure: n - decided.length, blocked, blockedPct: +(100 * blocked / n).toFixed(1), errors: err,
-    wrong: wrong.length, wrongEx: wrong.slice(0, 5).map((x) => ({ url: x.url, got: x.v, truth: truth[r.kind].get(x.url).v, status: x.status, final: x.final })),
+    wrong: wrong.length, wrongEx: wrong.slice(0, 5).map((x) => ({ url: x.url, got: String(x.v).slice(0, 12), truth: String(truth[r.kind].get(x.url).v).slice(0, 12), status: x.status, size: x.size, sniff: x.sniff, dims: x.dims, truthDims: (bySha.get(truth[r.kind].get(x.url).v) || {}).dims, ctype: x.ctype, truthSize: (bySha.get(truth[r.kind].get(x.url).v) || {}).size, truthSniff: (bySha.get(truth[r.kind].get(x.url).v) || {}).sniff })),
+    wrongSniff: Object.fromEntries(Object.entries(wrong.reduce((a, x) => { const k = `${x.sniff || x.ctype || '?'}`; a[k] = (a[k] || 0) + 1; return a; }, {}))),
+    // 진짜 Chrome(E2)이 받은 것과 같은가 — 이미지 바이트 · 페이지 판정의 기준을 사람이 쓰는 브라우저로
+    vsE2: (() => { const e2 = runs[`${r.round}|E2|${r.kind}`]; if (!e2 || r.m === 'E2') return undefined; const m = new Map(e2.rows.filter((x) => x.v !== null && x.v !== undefined).map((x) => [x.url, String(x.v)]));
+      const both = decided.filter((x) => m.has(x.url)); return { both: both.length, same: both.filter((x) => String(x.v) === m.get(x.url)).length }; })(),
     p50: q(ms, 0.5), p90: q(ms, 0.9), wall_s: r.stat.wall_s, cpu_s: r.stat.cpu_s, maxrss_mb: r.stat.maxrss_mb,
     credits: r.rows.reduce((s, x) => s + (+x.credits || 0), 0) || undefined, pool: r.stat.pool });
 }

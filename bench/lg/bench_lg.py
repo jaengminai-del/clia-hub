@@ -45,6 +45,12 @@ def emit(url, r):
     if KIND == "image" and "body" in r:
         b = r.pop("body") or b""
         r.update(sha=hashlib.sha256(b).hexdigest() if b else None, size=len(b), sniff=sniff(b))
+        try:
+            from PIL import Image
+            import io
+            im = Image.open(io.BytesIO(b)); r["dims"] = f"{im.size[0]}x{im.size[1]}"
+        except Exception:
+            pass
         r["blocked"] = r.get("blocked") or r.get("status") in (403, 429)
     out.write(json.dumps(r) + "\n"); out.flush()
 
@@ -117,6 +123,40 @@ async def via_browser_fetch():
         await ctx.close()
 
 
+# ── E2: E 와 같지만 브라우저 차림을 캡처(fullshot)와 같게 — Windows Chrome UA · Client Hints · 스텔스 스크립트 · 첫 문서에 Chrome 머리 ──
+#   (E 는 Patchright 기본 headless UA('HeadlessChrome')로 열어 첫 화면부터 Access Denied — 같은 Chrome 이라도 차림이 다르면 결과가 다르다)
+async def via_browser_fetch2():
+    import fullshot as F, fullshot_worker as FW
+    from patchright.async_api import async_playwright
+    async with async_playwright() as p:
+        b = await p.chromium.launch(channel="chrome", headless=True, args=F.BROWSER_ARGS, **({"proxy": PX["proxy"]} if PX else {}))
+        ctx = await b.new_context(viewport={"width": 1920, "height": 1080}, user_agent=F.UA, locale="en-US", extra_http_headers=FW._ctx_headers(),
+                                  **({"ignore_https_errors": True} if PX else {}))
+        await ctx.add_init_script(f"({F.STEALTH})()")
+        pg = await ctx.new_page()
+
+        async def route(r):
+            if r.request.resource_type in ("image", "media", "font"):
+                return await r.abort()
+            if r.request.resource_type == "document" and r.request.frame == pg.main_frame:
+                return await r.continue_(headers={**r.request.headers, **F.HEADERS})
+            return await r.continue_()
+        await pg.route("**/*", route)
+        t = time.time()
+        await pg.goto("https://www.lg.com/sg/", wait_until="domcontentloaded", timeout=60000)
+        await pg.wait_for_timeout(3500)
+        print(json.dumps({"m": M, "warm_s": round(time.time() - t, 1), "title": await pg.title(), "browser": b.version}), file=sys.stderr)
+        await pg.unroute("**/*")
+
+        async def fn(u):
+            r = await pg.evaluate(JS_PAGE if KIND == "page" else JS_IMG, u)
+            if KIND == "image":
+                r["body"] = base64.b64decode(r.pop("b64") or "")
+            return r
+        await run_all(fn, CONC)
+        await b.close()
+
+
 # ── F: Firecrawl ──
 async def via_firecrawl():
     import requests
@@ -169,7 +209,7 @@ try:
     import resource
 except Exception:  # noqa: BLE001
     resource = None
-fn = {"C": via_pool, "D": via_pool, "E": via_browser_fetch, "F": via_firecrawl, "shotPW": shots, "shotPR": shots}[M]
+fn = {"C": via_pool, "D": via_pool, "E": via_browser_fetch, "E2": via_browser_fetch2, "F": via_firecrawl, "shotPW": shots, "shotPR": shots}[M]
 t = time.time()
 asyncio.run(fn())
 ru = resource.getrusage(resource.RUSAGE_SELF) if resource else None

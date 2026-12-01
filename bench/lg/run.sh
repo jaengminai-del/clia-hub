@@ -36,9 +36,14 @@ report() {  # report <round>
   echo "BENCHJSON $1 $(cat $OUT/analysis-$1.json)"; tail -3 $OUT/analysis-$1.err
 }
 
-if [ "${BENCH_MODE:-full}" = firecrawl ]; then
-  one f1 F page $OUT/f-pages.txt 4; one f1 F image $OUT/f-images.txt 4
-  report f1
+if [ "${BENCH_MODE:-full}" = extra ]; then
+  # 3회차(다른 시각) + 공정성 보완: E2(캡처와 같은 차림의 Chrome 안 fetch)를 정답 기준으로, 이미지 바이트가 갈린 B·C·D 를 다시.
+  #   Firecrawl(F)은 운영 키를 참조 변수로 받았을 때만, 표본 페이지 20 · 이미지 20 (40 크레딧)
+  python3 probe_img.py images.txt 2>&1 | grep BENCHPROBE
+  for m in E2 C D A B; do one r3 $m page pages.txt 6; done
+  for m in E2 D C B A; do one r3 $m image images.txt 6; done
+  if [ -n "$FIRECRAWL_API_KEY" ]; then one r3 F page $OUT/f-pages.txt 4; one r3 F image $OUT/f-images.txt 4; fi
+  report r3
 else
   for m in A C D B E; do one r1 $m page pages.txt 6; done
   for m in A C D B E; do one r1 $m image images.txt 6; done

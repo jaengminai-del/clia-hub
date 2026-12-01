@@ -42,6 +42,15 @@ function fetchOnceMain(u, hops = 0) {
     req.on('error', reject);
   });
 }
+function sniff(b) {
+  if (!b || b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8) return 'jpeg';
+  if (b[0] === 0x89 && b[1] === 0x50) return 'png';
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return 'webp';
+  if (b.subarray(4, 8).toString('latin1') === 'ftyp') return 'avif';
+  if (b.subarray(0, 4).toString('latin1') === 'GIF8') return 'gif';
+  return null;
+}
 async function one(u) {
   const t = Date.now(); const r = { m: M, kind: KIND, url: u };
   try {
@@ -64,7 +73,7 @@ async function one(u) {
         r.status = res.status; r.final = res.url; r.ctype = res.headers.get('content-type') || '';
         buf = Buffer.from(await res.arrayBuffer());
       }
-      if (buf && r.status === 200) { r.sha = crypto.createHash('sha256').update(buf).digest('hex'); r.size = buf.length; }
+      if (buf && r.status === 200) { r.sha = crypto.createHash('sha256').update(buf).digest('hex'); r.size = buf.length; r.sniff = sniff(buf); }
       r.blocked = r.status === 403 || r.status === 429;
     }
   } catch (e) { r.status = r.status || 0; r.err = String(e.message || e).slice(0, 200); }
