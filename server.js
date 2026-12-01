@@ -3187,4 +3187,6 @@ app.listen(PORT, () => {
   } else {
     require('./bulk-jobs').resumeAll().catch((e) => console.warn('[bulk] resume', e.message));
   }
+  // 예전 벌크 업로드를 Archive 에 채우기 — ARCHIVE_BACKFILL=dry|apply 일 때만, 60초 뒤 뒤에서 (scripts/archive-backfill.js auto)
+  require('./scripts/archive-backfill').auto();
 });

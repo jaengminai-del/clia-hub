@@ -42,10 +42,13 @@ const pidOk = (p) => /^\d{3,20}$/.test(String(p || ''));
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 // ── 저장 (로컬 + 버킷) ──
-// 미리 보기(dry-run, scripts/archive-backfill.js): 쓰기는 메모리에만, 읽기는 메모리 → 로컬 → 버킷 (로컬 캐시도 쓰지 않는다)
-let DRY = null;
-function setDryRun(on) { DRY = on ? new Map() : null; }
+// 미리 보기(dry-run, scripts/archive-backfill.js): 쓰기는 메모리에만, 읽기는 메모리 → 로컬 → 버킷 (로컬 캐시도 쓰지 않는다).
+//   withDryRun(fn) 안의 비동기 흐름에만 적용된다 (AsyncLocalStorage) — 서버에서 미리 보기를 돌리는 동안 들어온 실제 업로드는 그대로 기록
+const dryCtx = new (require('async_hooks').AsyncLocalStorage)();
+const dry = () => dryCtx.getStore() || null;
+const withDryRun = (fn) => dryCtx.run(new Map(), fn);
 async function put(key, buf, type) {
+  const DRY = dry();
   if (DRY) { DRY.set(key, buf); return; }
   const abs = path.join(DIR, key);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -53,6 +56,7 @@ async function put(key, buf, type) {
   await store.putBuffer(key, buf, type).catch((e) => console.warn('[archive] bucket put', key, e.message));
 }
 async function get(key) {
+  const DRY = dry();
   if (DRY && DRY.has(key)) return DRY.get(key);
   const abs = path.join(DIR, key);
   if (fs.existsSync(abs)) return fs.readFileSync(abs);
@@ -62,7 +66,7 @@ async function get(key) {
 }
 const getJson = async (key) => { const b = await get(key); try { return b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { return null; } };
 const putJson = (key, v) => put(key, Buffer.from(JSON.stringify(v)), 'application/json');
-async function putOnce(key, buf, type) { if (!(DRY && DRY.has(key)) && !fs.existsSync(path.join(DIR, key))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
+async function putOnce(key, buf, type) { const DRY = dry(); if (!(DRY && DRY.has(key)) && !fs.existsSync(path.join(DIR, key))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
 async function putText(text) { const h = sha(text); await putOnce(`archive/text/${h}.txt`, Buffer.from(text, 'utf8'), 'text/plain; charset=utf-8'); return h; }
 const getText = async (h) => (/^[0-9a-f]{64}$/.test(h || '') ? ((await get(`archive/text/${h}.txt`)) || Buffer.from('')).toString('utf8') : '');
 async function putFile(buf) { const h = sha(buf); await putOnce(`archive/files/${h}.xlsx`, buf, XLSX_TYPE); return h; }
@@ -241,6 +245,8 @@ function applyOccurrence(item, kind, h, k, occ) {
     const mine = item.versions.find((x) => x.kind === 'clia' && x.seen[0].job === occ.job);
     if (mine) { if (mine === last) { Object.assign(mine, { text: h, key: k }); mine.seen[0] = occ; } return mine; }
   }
+  // 같은 업로드가 이미 들어 있으면 그대로 (기록하다 서버가 꺼져 다시 돌릴 때 — 상품 기록은 썼지만 업로드 기록을 못 쓴 경우)
+  if (occ.upload && !occ.job) { const had = item.versions.find((x) => x.seen.some((o) => o.upload === occ.upload && !o.job)); if (had) return had; }
   // 내용이 같은 버전이 이미 있으면(마지막 것이 아니어도) 그 버전에 '그때도 같았음'만 — 같은 페이지가 v1 · v3 로 갈라지지 않게 (2026-12-01)
   const same = item.versions.find((x) => (x.key || x.text) === k);
   if (same) { same.seen.push(occ); renumber(item); return same; }
@@ -577,5 +583,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, setDryRun, get, getJson, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };
