@@ -62,7 +62,8 @@ const SHOPEE_ROWS = [
   [24876543215, 'LG XBOOM Go Speaker XG8T', 'Rugged sound for outdoors.\n' + SHOPEE_IMG('lz06f1'), 'XG8T'],
 ];
 // edits: { 행 번호: 새 설명 } — 셀러센터에서 직접 고친 파일 흉내
-async function shopee(edits = {}) {
+// names: 'th' 면 상품명에 태국어 (실제 태국 파일처럼 — 업로드 나라 확인 bulk-country 가 태국 파일로 본다)
+async function shopee(edits = {}, { names } = {}) {
   const head = [
     ['et_title_product_id', 'et_title_product_name', 'et_title_product_description', 'et_title_parent_sku', 'et_title_variation_sku'],
     ['Product ID', 'Product Name', 'Product Description', 'Parent SKU', 'Variation SKU'],
@@ -70,7 +71,7 @@ async function shopee(edits = {}) {
     ['Do not edit', 'Product name, 20-120 characters', 'Product description', 'Parent SKU', 'SKU'],
     ['', '', 'You can also add image links, one per line.', '', ''],
   ];
-  const rows = [...head, ...SHOPEE_ROWS.map(([id, name, desc, sku], i) => [id, name, edits[i + 6] ?? desc, sku, ''])];
+  const rows = [...head, ...SHOPEE_ROWS.map(([id, name, desc, sku], i) => [id, names === 'th' ? `${name} สินค้าของแท้` : name, edits[i + 6] ?? desc, sku, ''])];
   return build({
     sheetName: 'Template', rows,
     styleOf: (r, c) => (r === 2 ? 1 : r > 5 && c === 3 ? 2 : 0),
@@ -101,4 +102,10 @@ async function lazada(edits = {}) {
   });
 }
 
-module.exports = { shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };
+// 마켓을 알 수 없는 엑셀 (Shopee · Lazada 머리글 표시가 없음) — Archive 에서 '마켓 모름'으로 보류되어야 한다
+async function generic() {
+  const rows = [['Product ID', 'Product Name', 'Description'], ...SHOPEE_ROWS.slice(0, 3).map(([id, name, desc]) => [id + 900000, name, desc])];
+  return build({ sheetName: 'Sheet1', rows });
+}
+
+module.exports = { generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };

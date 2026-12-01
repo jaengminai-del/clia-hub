@@ -1,7 +1,8 @@
 /**
  * archive.js — Archive: 마켓 벌크 엑셀 설명 칸의 시점별 기록 (2026-12-01, Draft)
  *
- * 엑셀을 업로드(첨부)할 때 CLIA 상품과 매칭된 모든 행의 설명 칸을 그 시점 상태로 남기고,
+ * 엑셀을 업로드(첨부)하기만 해도 상품 ID 가 있는 모든 행의 설명 칸을 그 시점 상태로 남기고 (매칭 · LG.com 조회를 기다리지 않는다,
+ *   마켓 · 국가를 못 정하면 archive/pending/ 에 따로 — 목록에 섞이지 않고 나중에 지정),
  * CLIA 결과 엑셀을 내줄 때(받기 · 메일 첨부) 바뀐 행의 새 칸을 'CLIA' 버전으로 남긴다.
  *   상품 = 마켓 + 국가 + 마켓 상품 ID (Shopee item id · Lazada product id). SKU 는 화면 표시용.
  *   버전 = 서로 다른 내용. 다음 업로드에서 이미 있는 버전과 같으면 새 버전 없이 그 버전에 '그때도 같았음'(seen)만 더한다 —
@@ -17,6 +18,8 @@
  *   archive/items/<market>/<cc>/<상품 ID>.json  상품 하나의 버전 v1, v2, v3…
  *   archive/index/<market>-<cc>.json          목록 (상품 ID → 모델 · SKU · 버전 수 · 마지막 변경)
  *   archive/uploads/<upload>.json · archive/jobs/<job>.json   한 번의 업로드 · 한 작업(배치)에 든 상품
+ *   archive/pending/<upload>.json             마켓 · 국가를 못 정한 업로드 (어디에도 안 보임 — assign 으로 지정)
+ * 버전 번호는 시간 순서 (그 내용이 처음 보인 때) — 예전 업로드를 나중에 채워도(scripts/archive-backfill.js) v1 이 가장 오래된 내용
  *   archive/img/<sha256(url)> (+ .json)       이미지 사본 — CLIA 가 실제로 바꾸는 행의 변경 전 이미지만 (매칭된 행 전부는 용량이 커서)
  *
  * 원복용 엑셀 = 별도 파일, 칸 값만 바꾸는 bulk-xlsx 방식 (결과 엑셀 안에 숨은 시트를 넣지 않는다: 시트 목록 · 관계 ·
@@ -39,22 +42,27 @@ const pidOk = (p) => /^\d{3,20}$/.test(String(p || ''));
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 // ── 저장 (로컬 + 버킷) ──
+// 미리 보기(dry-run, scripts/archive-backfill.js): 쓰기는 메모리에만, 읽기는 메모리 → 로컬 → 버킷 (로컬 캐시도 쓰지 않는다)
+let DRY = null;
+function setDryRun(on) { DRY = on ? new Map() : null; }
 async function put(key, buf, type) {
+  if (DRY) { DRY.set(key, buf); return; }
   const abs = path.join(DIR, key);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buf);
   await store.putBuffer(key, buf, type).catch((e) => console.warn('[archive] bucket put', key, e.message));
 }
 async function get(key) {
+  if (DRY && DRY.has(key)) return DRY.get(key);
   const abs = path.join(DIR, key);
   if (fs.existsSync(abs)) return fs.readFileSync(abs);
   const buf = await store.getBuffer(key).catch(() => null);
-  if (buf) { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); }
+  if (buf && !DRY) { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); }
   return buf;
 }
 const getJson = async (key) => { const b = await get(key); try { return b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { return null; } };
 const putJson = (key, v) => put(key, Buffer.from(JSON.stringify(v)), 'application/json');
-async function putOnce(key, buf, type) { if (!fs.existsSync(path.join(DIR, key))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
+async function putOnce(key, buf, type) { if (!(DRY && DRY.has(key)) && !fs.existsSync(path.join(DIR, key))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
 async function putText(text) { const h = sha(text); await putOnce(`archive/text/${h}.txt`, Buffer.from(text, 'utf8'), 'text/plain; charset=utf-8'); return h; }
 const getText = async (h) => (/^[0-9a-f]{64}$/.test(h || '') ? ((await get(`archive/text/${h}.txt`)) || Buffer.from('')).toString('utf8') : '');
 async function putFile(buf) { const h = sha(buf); await putOnce(`archive/files/${h}.xlsx`, buf, XLSX_TYPE); return h; }
@@ -207,17 +215,27 @@ async function copyImage(url) {
 // ── 기록 ──
 const itemPath = (market, cc, pid) => `archive/items/${market}/${cc}/${pid}.json`;
 const indexPath = (market, cc) => `archive/index/${market}-${cc}.json`;
-/** 업로드 분석(bulk-routes analyze + 매칭) → 기록할 행: CLIA 제품 · LG.com 주소 · 묶음 구성품과 매칭된 행 */
-function fromAnalysis(out) {
-  const matched = (r) => (r.candidates && r.candidates.length) || r.bundleParts || r.lg;
-  return { market: out.channel, sheet: out.sheet, headEnd: out.headEnd, cols: out.cols,
-    rows: (out.rows || []).filter(matched).map((r) => ({ row: r.row,
-      model: ((out.products || {})[(r.candidates || [])[0]] || {}).model || (r.lg && r.lg.model) || String(r.parentSku || r.sku || '').split('.')[0] })) };
+// 모델명: CLIA 제품과 하나로 매칭되면 그 모델(match), 아니면 SKU 앞부분(sku), 그다음 상품명 안의 모델처럼 생긴 낱말(name)
+const MODEL_RANK = { name: 1, sku: 2, match: 3 };
+const modelish = (t) => t.length >= 4 && /\d/.test(t) && /[A-Z]/.test(t);
+function modelOf(r, products = {}) {
+  const c = r.candidates || [];
+  const m = (c.length === 1 && (products[c[0]] || {}).model) || (r.lg && r.lg.model);
+  if (m) return { model: m, by: 'match' };
+  const sku = String(r.parentSku || r.sku || '').toUpperCase().split(/[.\s+/]+/)[0] || '';
+  if (modelish(sku)) return { model: sku, by: 'sku' };
+  const tok = String(r.name || '').toUpperCase().split(/[^A-Z0-9-]+/).find((x) => x.length >= 5 && modelish(x));
+  return tok ? { model: tok, by: 'name' } : { model: '', by: '' };
 }
+/** 업로드 분석(bulk-routes analyze) → 기록할 행: 상품 ID 가 있는 모든 행. 분석 직후(매칭이 행을 고치기 전에) 부른다 */
+function rowsOf(a) {
+  return (a.rows || []).filter((r) => pidOk(String(r.id || '').trim())).map((r) => ({ row: r.row, ...modelOf(r, a.products) }));
+}
+const fromAnalysis = (a) => ({ market: a.channel, sheet: a.sheet, headEnd: a.headEnd, cols: a.cols, rows: rowsOf(a) });
 // 한 행 묶음(같은 상품 ID) → 상품 기록에 한 번 (같은 내용이면 seen, 다르면 새 버전)
 // h = 원문 해시 (보관 · 원복), k = 정규화한 글의 해시 (같은 버전인지). 그 업로드의 원문은 occ.text 에도 남긴다
 function applyOccurrence(item, kind, h, k, occ) {
-  const last = item.versions[item.versions.length - 1];
+  const last = item.versions.reduce((a, x) => (!a || firstMs(x) >= firstMs(a) ? x : a), null);   // 시간상 마지막 버전
   occ.text = h;
   if (occ.job) {   // 같은 작업을 다시 내줌(재시도 · 다시 받기): 그 버전을 고친다 (뒤에 다른 버전이 생겼으면 그대로)
     const mine = item.versions.find((x) => x.kind === 'clia' && x.seen[0].job === occ.job);
@@ -225,10 +243,16 @@ function applyOccurrence(item, kind, h, k, occ) {
   }
   // 내용이 같은 버전이 이미 있으면(마지막 것이 아니어도) 그 버전에 '그때도 같았음'만 — 같은 페이지가 v1 · v3 로 갈라지지 않게 (2026-12-01)
   const same = item.versions.find((x) => (x.key || x.text) === k);
-  if (same) { same.seen.push(occ); return same; }
-  const v = { v: item.versions.length + 1, kind, text: h, key: k, seen: [occ] };
+  if (same) { same.seen.push(occ); renumber(item); return same; }
+  const v = { v: 0, kind, text: h, key: k, seen: [occ] };
   item.versions.push(v);
+  renumber(item);
   return v;
+}
+// 버전 번호 = 그 내용이 처음 보인 때 순서 (예전 업로드를 나중에 채워도 v1 이 가장 오래된 내용). 같은 때면 들어온 순서
+const firstMs = (x) => Math.min(...x.seen.map(msOf));
+function renumber(item) {
+  item.versions = item.versions.map((x, i) => [x, i]).sort((a, b) => firstMs(a[0]) - firstMs(b[0]) || a[1] - b[1]).map(([x], i) => Object.assign(x, { v: i + 1 }));
 }
 async function saveIndex(market, cc, items) {
   await locked(indexPath(market, cc), async () => {
@@ -260,20 +284,23 @@ async function recordUpload(a) {
     const cells = sheet.rows.get(r.row); if (!cells) continue;
     const pid = get(cells, a.cols.id); if (!pidOk(pid)) continue;
     if (!byPid.has(pid)) byPid.set(pid, { pid, rows: [], text: String(cells.get(a.cols.desc) || ''), sku: get(cells, a.cols.sku) || get(cells, a.cols.parentSku),
-      name: get(cells, a.cols.name), model: r.model || '' });
+      name: get(cells, a.cols.name), model: r.model || '', by: r.by || (r.model ? 'match' : '') });
     byPid.get(pid).rows.push(r.row);
   }
   const done = [], man = { upload: a.upload, market: a.market, country: a.country, fileName: a.fileName || '', uploadAt, exportAt: ex, file,
-    sheet: a.sheet, col: a.cols.desc, items: {} };
+    sheet: a.sheet, col: a.cols.desc, items: {}, stats: { newItems: 0, newVersions: 0, same: 0 } };
   await pool([...byPid.values()], 8, async (p) => {
     const h = await putText(p.text);
     const occ = { kind: 'upload', upload: a.upload, fileName: man.fileName, at: uploadAt, exportAt: ex, file, sheet: a.sheet, col: a.cols.desc, rows: p.rows };
     await locked(itemPath(a.market, a.country, p.pid), async () => {
       const item = (await getJson(itemPath(a.market, a.country, p.pid))) || { market: a.market, country: a.country, pid: p.pid, versions: [] };
-      Object.assign(item, { sku: p.sku || item.sku, name: p.name || item.name, model: p.model || item.model });
+      Object.assign(item, { sku: p.sku || item.sku, name: p.name || item.name });
+      setModel(item, p.model, p.by);
+      const before = item.versions.length;
       const v = applyOccurrence(item, 'upload', h, normKey(p.text), occ);
       await putJson(itemPath(a.market, a.country, p.pid), item);
       man.items[p.pid] = v.v;
+      if (before === 0) man.stats.newItems++; else if (item.versions.length > before) man.stats.newVersions++; else man.stats.same++;
       done.push(item);
     });
   });
@@ -281,16 +308,100 @@ async function recordUpload(a) {
   await putJson(`archive/uploads/${a.upload}.json`, man);
   return man;
 }
-/** 업로드 때 마켓을 몰랐을 때(파일 이름 · 머리글로 못 정함): 작업을 만들 때 고른 마켓으로 다시 (이미 했으면 그대로) */
-async function ensureUpload(upload, { market, country, rows }) {
-  if (await getJson(`archive/uploads/${upload}.json`)) return null;
-  const up = await require('./bulk-jobs').readUpload(upload);
-  if (!up) return null;
-  const wb = await xlsx.load(up.buf);
-  const { detect } = require('./bulk-routes');
-  const best = wb.sheets.map((s) => ({ s, d: detect(s) })).filter((x) => x.d.found.desc).sort((x, y) => (x.s.hidden ? 1 : 0) - (y.s.hidden ? 1 : 0))[0];
-  if (!best) return null;
-  return recordUpload({ upload, buf: up.buf, wb, market, country, fileName: up.meta.fileName, uploadAt: up.meta.at, sheet: best.s.path, cols: best.d.found, rows });
+function setModel(item, model, by) {
+  if (model && (!item.model || (MODEL_RANK[by] || 0) >= (MODEL_RANK[item.modelBy] || 0))) Object.assign(item, { model, modelBy: by || '' });
+}
+
+// ── 업로드만으로 기록 (마켓 · 국가 정하기) ──
+const enough = (n, all) => n >= Math.max(3, Math.ceil(all * 0.1));
+const CC_IN_NAME = /(?:^|[_\-\s.])(th|sg|my|ph|vn|id|tw)(?:[_\-\s.]|$)/i;
+/**
+ * 국가: 작업에 정해진 나라 → 업로드 때 고른 나라(엑셀 증거가 다른 나라를 가리키면 그 나라, 어느 나라인지 모르면 '') →
+ *   (고른 나라가 없을 때) 상품 ID 히스토리 → 모델 코드 · 태국 문자(bulk-country.guess) → 파일 이름의 _th_ 같은 표시. 못 정하면 ''
+ * hist 를 주면(읽기 전용, 예전 업로드 채우기) 그것만 쓰고, 안 주면 업로드 경로와 같은 bulk-country.check (히스토리 읽기)
+ */
+async function countryFor(a, selected, { job, hist, fileName } = {}) {
+  const bc = require('./bulk-country');
+  if (job && ccOk(job.country)) return job.country;
+  const sig = bc.signals(a);
+  if (ccOk(selected)) {
+    const bad = hist ? bc.judge(sig, selected, hist) : await bc.check(a, selected, require('./bulk-routes').analyze, (b) => xlsx.load(b));
+    return !bad ? selected : ccOk(bad.detected) ? bad.detected : '';
+  }
+  if (hist && sig.ids.length) {
+    const best = Object.entries(hist).map(([c, set]) => [c, sig.ids.filter((x) => set.has(x)).length]).sort((x, y) => y[1] - x[1])[0];
+    if (best && enough(best[1], sig.ids.length)) return best[0];
+  }
+  const g = bc.guess(sig);
+  if (g) return g;
+  const m = CC_IN_NAME.exec(String(fileName || '').replace(/\.xlsx$/i, ''));
+  return m ? m[1].toLowerCase() : '';
+}
+const uploading = new Map();   // upload → 기록 중 (모델 갱신 · 작업 만들기가 기다린다)
+/**
+ * 업로드(첨부)만으로: 상품 ID 가 있는 모든 행을 그 시점 상태로 (매칭 · LG.com 조회 없이). 마켓 · 국가를 못 정하면 pending 으로만.
+ * { upload, buf, wb, analysis (bulk-routes analyze), rows (rowsOf — 분석 직후), selected, fileName, uploadAt, job?, hist?, market?, country? }
+ * → { status: 'recorded', man } | { status: 'pending', reason } | { status: 'skip', reason }
+ */
+function recordAll(o) {
+  const p = (uploading.get(o.upload) || Promise.resolve()).then(() => recordAllNow(o));
+  uploading.set(o.upload, p.catch(() => {}));
+  p.catch(() => {}).finally(() => { if (uploading.get(o.upload) === p) uploading.delete(o.upload); });
+  return p;
+}
+async function recordAllNow(o) {
+  if (await getJson(`archive/uploads/${o.upload}.json`)) return { status: 'skip', reason: 'already recorded' };
+  const forced = MARKETS.includes(o.market) && ccOk(o.country);
+  const held = await getJson(`archive/pending/${o.upload}.json`);
+  if (held && !held.resolved && !forced) return { status: 'skip', reason: 'pending — needs assign' };   // 다시 돌려도 그대로 (지정해야 기록)
+  const a = o.analysis;
+  const market = MARKETS.includes(o.market) ? o.market : o.job && MARKETS.includes(o.job.channel) ? o.job.channel : MARKETS.includes(a.channel) ? a.channel : '';
+  const country = ccOk(o.country) ? o.country : await countryFor(a, o.selected, { job: o.job, hist: o.hist, fileName: o.fileName });
+  const reason = !a.cols || !a.cols.desc ? 'no description column' : !a.cols.id ? 'no product ID column' : !(o.rows || []).length ? 'no product rows'
+    : !market ? 'market unknown' : !country ? 'country unknown' : '';
+  if (reason === 'market unknown' || reason === 'country unknown') {   // 나중에 지정할 수 있게 따로 (어디에도 안 보인다)
+    await putJson(`archive/pending/${o.upload}.json`, { upload: o.upload, reason, market, country, fileName: o.fileName || '', uploadAt: o.uploadAt,
+      exportAt: exportAt(o.fileName, o.uploadAt), rows: o.rows.length, file: await putFile(o.buf), at: Date.now() });
+    return { status: 'pending', reason, market, country };
+  }
+  if (reason) return { status: 'skip', reason };
+  const man = await recordUpload({ upload: o.upload, buf: o.buf, wb: o.wb, market, country, fileName: o.fileName, uploadAt: o.uploadAt,
+    sheet: a.sheet, cols: a.cols, rows: o.rows });
+  if (!man) return { status: 'skip', reason: 'sheet not found' };
+  const pend = await getJson(`archive/pending/${o.upload}.json`);
+  if (pend && !pend.resolved) await putJson(`archive/pending/${o.upload}.json`, { ...pend, resolved: { market, country, at: Date.now() } });
+  return { status: 'recorded', man };
+}
+/** 작업을 만들 때 · CLIA 결과를 내줄 때 · 나중에 지정할 때(assign): 그 업로드를 정한 마켓 · 국가로 (이미 했으면 그대로) */
+async function ensureUpload(upload, { market, country }) {
+  await uploading.get(upload);
+  if (await getJson(`archive/uploads/${upload}.json`)) return { status: 'skip', reason: 'already recorded' };
+  let up = await require('./bulk-jobs').readUpload(upload);
+  if (!up) {   // 나라가 달라 업로드가 거절된 것(벌크에는 저장 안 됨)도 Archive 에는 파일이 있다
+    const pend = await getJson(`archive/pending/${upload}.json`), buf = pend && await getFile(pend.file);
+    if (buf) up = { buf, meta: { fileName: pend.fileName, at: pend.uploadAt } };
+  }
+  if (!up) return { status: 'skip', reason: 'upload not found' };
+  const wb = await xlsx.load(up.buf), analysis = require('./bulk-routes').analyze(wb, up.meta.fileName || 'upload.xlsx');
+  return recordAll({ upload, buf: up.buf, wb, analysis, rows: rowsOf(analysis), fileName: up.meta.fileName, uploadAt: up.meta.at, market, country });
+}
+/** 매칭이 끝난 뒤(업로드 경로): 매칭된 모델로 모델명을 갱신 (SKU 에서 짐작한 것보다 우선) */
+async function refreshModels(upload, out) {
+  await uploading.get(upload);
+  const man = await getJson(`archive/uploads/${upload}.json`);
+  if (!man) return 0;
+  const done = [];
+  await pool((out.rows || []).map((r) => [String(r.id || '').trim(), modelOf(r, out.products)]).filter(([pid, m]) => pidOk(pid) && m.by === 'match'), 8, async ([pid, m]) => {
+    await locked(itemPath(man.market, man.country, pid), async () => {
+      const item = await getJson(itemPath(man.market, man.country, pid));
+      if (!item || item.modelBy === 'match' && item.model === m.model) return;
+      setModel(item, m.model, m.by);
+      await putJson(itemPath(man.market, man.country, pid), item);
+      done.push(item);
+    });
+  });
+  if (done.length) await saveIndex(man.market, man.country, done);
+  return done.length;
 }
 
 const pending = new Map(), copies = new Map();
@@ -308,7 +419,7 @@ async function deliveryNow(j, resultBuf) {
   const jobs = require('./bulk-jobs');
   const market = j.channel, cc = jobs.countryOf(j);
   if (!MARKETS.includes(market) || !ccOk(cc)) return null;
-  await ensureUpload(j.upload, { market, country: cc, rows: j.items.map((it) => ({ row: it.row, model: it.model || '' })) });
+  await ensureUpload(j.upload, { market, country: cc });
   const up = await jobs.readUpload(j.upload);
   if (!up) throw new Error('uploaded file expired');
   const [src, res] = await Promise.all([xlsx.load(up.buf), xlsx.load(resultBuf)]);
@@ -466,5 +577,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, ensureUpload, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, setDryRun, get, getJson, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };

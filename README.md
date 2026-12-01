@@ -56,6 +56,7 @@ node server.js                # http://localhost:3001/clia/
 | POST | `/api/render-slices` | Shopee/Lazada 이미지 슬라이스 ZIP |
 | GET | `/api/v1/archive/list?market=&country=&q=&days=&batch=` · `/api/v1/archive/item?market=&country=&pid=&v=` | Archive (`archive.js`, 화면 `/archive/`) — 엑셀 업로드 때 매칭된 행의 설명 칸 · CLIA 결과의 시점별 버전 (마켓 + 국가 + 상품 ID) |
 | GET | `/api/v1/archive/item/original?…&v=` · `/api/v1/archive/batch/:job/original` | 원복용 엑셀 (상품: 그 칸만 바로 앞 버전 · 배치: 바뀐 칸 모두 업로드 때 값) |
+| — | `node scripts/archive-backfill.js [--apply] [--limit N] [--from <업로드 ID·YYYY-MM-DD>]` · `--count` · `--assign <업로드> --market --country` | 버킷에 남아 있는 예전 벌크 업로드를 시간순으로 Archive 에 채우기 (기본은 미리 보기 — 쓰지 않음, LG.com 호출 · 이미지 사본 없음, 멱등) |
 
 ## 개발 메모
 
