@@ -36,7 +36,17 @@ report() {  # report <round>
   echo "BENCHJSON $1 $(cat $OUT/analysis-$1.json)"; tail -3 $OUT/analysis-$1.err
 }
 
-if [ "${BENCH_MODE:-full}" = extra ]; then
+if [ "${BENCH_MODE:-full}" = probe ]; then
+  # 2회차와 같이 도는 가벼운 확인: 이미지 바이트가 머리에 따라 바뀌는지 + 같은 8장을 진짜 Chrome(E2) · B 로 + Firecrawl 표본(키가 있을 때만)
+  python3 probe_img.py images.txt 2>&1 | grep BENCHPROBE
+  head -8 images.txt > $OUT/p8.txt
+  python3 bench_lg.py E2 image $OUT/p8.txt $OUT/res-p-E2-image.jsonl 4 2> $OUT/res-p-E2-image.stat
+  python3 -c 'import sys,json;sys.path.insert(0,"/app/crawler-py");import lg_worker as W;json.dump(W.browser_cookies("sg"),open("/tmp/jarB.json","w"))' 2>&1 | tail -1
+  node bench_ab.cjs B image $OUT/p8.txt $OUT/res-p-B-image.jsonl 4 /tmp/jarB.json 2> $OUT/res-p-B-image.stat
+  python3 bench_lg.py D image $OUT/p8.txt $OUT/res-p-D-image.jsonl 4 2> $OUT/res-p-D-image.stat
+  for f in $OUT/res-p-*-image.jsonl; do echo "BENCHP8 $(basename $f) $(python3 -c "import json,sys;print(json.dumps([[d.get('status'),(d.get('sha') or '')[:10],d.get('size'),d.get('dims'),d.get('sniff')] for d in map(json.loads,open(sys.argv[1]))]))" $f)"; done
+  if [ -n "$FIRECRAWL_API_KEY" ]; then one p F page $OUT/f-pages.txt 4; one p F image $OUT/f-images.txt 4; report p; fi
+elif [ "${BENCH_MODE:-full}" = extra ]; then
   # 3회차(다른 시각) + 공정성 보완: E2(캡처와 같은 차림의 Chrome 안 fetch)를 정답 기준으로, 이미지 바이트가 갈린 B·C·D 를 다시.
   #   Firecrawl(F)은 운영 키를 참조 변수로 받았을 때만, 표본 페이지 20 · 이미지 20 (40 크레딧)
   python3 probe_img.py images.txt 2>&1 | grep BENCHPROBE
