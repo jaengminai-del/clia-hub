@@ -13,7 +13,8 @@
  *   --json                                                 마지막 요약을 JSON 으로
  *   node scripts/archive-backfill.js --list                업로드마다 한 줄 (마켓 · 국가 · 행 수 · 상품 ID 범위 · 모델 샘플 · 합성 의심) — 읽기 전용
  *   node scripts/archive-backfill.js --purge <id,id,…> [--apply]   그 업로드들의 기록을 Archive 에서 완전히 빼기 (기본은 세기만)
- *   서버 자동 실행: 환경 변수 ARCHIVE_BACKFILL=dry|apply|list|rebuild-dry|rebuild (auto() — 아래)
+ *   node scripts/archive-backfill.js --reindex [--apply]   목록(index)에 PDP 유형 · 썸네일을 다시 계산 (기본은 세기만, 멱등)
+ *   서버 자동 실행: 환경 변수 ARCHIVE_BACKFILL=dry|apply|list|rebuild-dry|rebuild|reindex-dry|reindex (auto() — 아래)
  *
  * 읽는 곳 (읽기만): 버킷 bulk/<업로드>/source.xlsx · meta.json(올린 시각 · 파일 이름) — 없으면 로컬 media-cache/bulk/…,
  *   작업 bulk/jobs/*.json (그 업로드로 만든 작업의 마켓 · 나라), bulk/history.json (상품 ID → 나라).
@@ -33,7 +34,7 @@ const setLocalDir = (d) => { LOCAL = d; };
 const ID = /^[0-9a-f]{16}$/;
 
 function args(argv) {
-  const o = { apply: false, limit: 0, from: '', count: false, json: false, assign: '', market: '', country: '', list: false, purge: '' };
+  const o = { apply: false, limit: 0, from: '', count: false, json: false, assign: '', market: '', country: '', list: false, purge: '', reindex: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], next = () => argv[++i] || '';
     if (a === '--apply') o.apply = true;
@@ -43,6 +44,7 @@ function args(argv) {
     else if (a === '--count') o.count = true;
     else if (a === '--json') o.json = true;
     else if (a === '--list') o.list = true;
+    else if (a === '--reindex') o.reindex = true;
     else if (a === '--purge') o.purge = next();
     else if (a === '--assign') o.assign = next();
     else if (a === '--market') o.market = next();
@@ -295,9 +297,36 @@ async function purge({ ids, apply }, log = console.log) {
 }
 
 /**
+ * 목록(index) 다시 계산 — PDP 유형 · 썸네일 · 글 첫 몇 단어. apply 가 아니면 세기만. 끝에 마켓 CDN 리사이즈 주소가 되는지 몇 장 확인(읽기만)
+ */
+async function reindexAll({ apply }, log = console.log) {
+  const body = () => archive.reindex({ apply, log });
+  const R = apply ? await body() : await archive.withDryRun(body);
+  log(`${R.mode}: 상품 ${R.items} · 바뀔 목록 줄 ${R.changed}${apply ? (R.changed ? ' — 저장함' : ' — 할 일 없음') : ' (미리 보기 — 쓰지 않음)'}`);
+  await thumbCheck(log).catch((e) => log(`썸네일 확인 실패: ${e.message}`));
+  return R;
+}
+/** 실제 이미지 몇 장으로 마켓 CDN 의 작은 썸네일 주소가 되는지 (원본과 크기 비교) — HEAD 만 */
+async function thumbCheck(log, per = 2) {
+  for (const m of ['shopee', 'lazada']) {
+    const urls = [];
+    for (const k of await archive.listKeys('archive/index/')) {
+      if (!k.startsWith(`archive/index/${m}-`)) continue;
+      const idx = (await archive.getJson(k)) || {};
+      for (const e of Object.values(idx)) if (e.thumb && /^https?:/.test(e.thumb) && !/\/media\/slices\//.test(e.thumb) && urls.length < per) urls.push(e.thumb);
+    }
+    for (const u of urls) {
+      const head = async (x) => { try { const r = await fetch(x, { method: 'HEAD', signal: AbortSignal.timeout(8000) }); return `${r.status} ${Math.round((+r.headers.get('content-length') || 0) / 1024)}KB`; } catch (e) { return 'error ' + e.message; } };
+      log(`썸네일 확인 ${m}: 원본 ${await head(u)} · 작은 주소 ${await head(archive.thumbUrl(u))}`);
+    }
+  }
+}
+
+/**
  * 서버가 스스로 (2026-12-01 — 운영 셸 없이): 환경 변수 ARCHIVE_BACKFILL
  *   없음 · 빈 값 = 아무것도 안 함 · 'dry' = 미리 보기(쓰기 없음, 로그만) · 'apply' = 기록 + 요약을 버킷 archive/backfill-report.json 에
  *   'list' = 업로드마다 한 줄 (읽기 전용) · 'rebuild-dry' / 'rebuild' = ARCHIVE_PURGE_UPLOADS=<id,id,…> 의 기록을 빼기 (세기만 / 실제로)
+ *   'reindex-dry' / 'reindex' = 목록에 PDP 유형 · 썸네일 다시 계산 (세기만 / 저장) — 새 업로드는 저절로 들어간다
  *   — rebuild 는 archive/ 안만 지운다 (원본 업로드 bulk/<업로드>/ 는 절대 지우지 않음). 지운 업로드는 다시 기록되지 않는다
  * 서버가 뜬 뒤 delayMs(기본 60초) 뒤, 버킷 → 로컬 제품 데이터를 받고 이전 서버가 끝난 뒤(drain gate) 시작한다.
  * 한 번에 하나씩, 업로드 사이 pauseMs(기본 300ms) 쉬며 요청 처리에 양보. 재배포 때(drain)는 다음 업로드를 시작하지 않고 멈춘다.
@@ -308,7 +337,7 @@ function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCH
   const m = String(mode || '').trim().toLowerCase();
   if (!m) return null;
   const L = log || ((x) => console.log('[archive-backfill] ' + x));
-  if (!['dry', 'apply', 'list', 'rebuild-dry', 'rebuild'].includes(m)) { L(`ARCHIVE_BACKFILL=${m} — dry · apply · list · rebuild-dry · rebuild 만 — 실행하지 않음`); return null; }
+  if (!['dry', 'apply', 'list', 'rebuild-dry', 'rebuild', 'reindex-dry', 'reindex'].includes(m)) { L(`ARCHIVE_BACKFILL=${m} — dry · apply · list · rebuild-dry · rebuild · reindex-dry · reindex 만 — 실행하지 않음`); return null; }
   if (m.startsWith('rebuild') && !String(purgeIds || '').trim()) { L(`ARCHIVE_BACKFILL=${m} 인데 ARCHIVE_PURGE_UPLOADS 가 비어 있음 — 실행하지 않음`); return null; }
   if (autoRun) return autoRun;
   const drain = require('../drain');
@@ -321,6 +350,7 @@ function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCH
       await (gate || drain.gate)();
       if (stop) return null;
       if (m === 'list') return listAll(L);
+      if (m.startsWith('reindex')) { busy = 1; try { return await reindexAll({ apply: m === 'reindex' }, L); } finally { busy = 0; } }
       if (m.startsWith('rebuild')) { busy = 1; try { return await purge({ ids: purgeIds, apply: m === 'rebuild' }, L); } finally { busy = 0; } }
       const S = await run({ apply: m === 'apply', compact: true, pauseMs, stop: () => stop, busy: (n) => { busy = n; } }, L);
       if (m === 'apply' && (S.recorded || S.pending || S.errors.length)) {
@@ -333,11 +363,11 @@ function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCH
   return autoRun;
 }
 
-module.exports = { run, assign, count, args, setLocalDir, auto, listAll, purge, suspicion, _resetAuto: () => { autoRun = null; } };
+module.exports = { run, assign, count, args, setLocalDir, auto, listAll, purge, suspicion, reindexAll, _resetAuto: () => { autoRun = null; } };
 
 if (require.main === module) {
   const o = args(process.argv.slice(2));
-  const job = o.count ? count() : o.list ? listAll() : o.purge ? purge({ ids: o.purge, apply: o.apply }) : o.assign ? assign(o) : run(o);
+  const job = o.count ? count() : o.list ? listAll() : o.reindex ? reindexAll({ apply: o.apply }) : o.purge ? purge({ ids: o.purge, apply: o.apply }) : o.assign ? assign(o) : run(o);
   job.then((r) => { if (o.json) console.log(JSON.stringify(r, null, 1)); })
     .catch((e) => { console.error('archive-backfill:', e.message); process.exit(1); });
 }

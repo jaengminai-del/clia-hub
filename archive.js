@@ -261,15 +261,60 @@ function renumber(item) {
   item.versions = item.versions.map((x, i) => [x, i]).sort((a, b) => firstMs(a[0]) - firstMs(b[0]) || a[1] - b[1]).map(([x], i) => Object.assign(x, { v: i + 1 }));
 }
 // 버전 수 = 서로 다른 내용 수 · 마지막 = 가장 최근에 기록된 때 (업로드 · CLIA 결과)
-function indexEntry(it) {
-  const occ = it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o)).pop();
+// ── PDP 유형 (목록 요약 · 갤러리 · 필터) — 판별 규칙은 여기 한 곳 ──
+//   최신 기록(가장 최근에 본 버전)의 설명 칸을 본다. 다섯 가지 중 정확히 하나 (합계 = 상품 수)
+//   none        비었거나 공백 · 제로폭 문자뿐
+//   image-full  이미지 ≥ IMAGE_FULL 장
+//   image-part  이미지 1 ~ IMAGE_FULL-1 장
+//   spec        이미지 없음 · 모든 줄이 짧고(≤ SPEC_LINE_MAX 글자) '항목 / 값' 쌍이 SPEC_MIN_PAIRS 개 이상
+//               (두 줄씩 항목 · 값, 또는 한 줄에 '항목: 값' / '항목 | 값' / 탭) — 마케팅 문단이 없다
+//   text        이미지 없음 · 위가 아닌 글 (마케팅 문단)
+const PDP = {
+  IMAGE_FULL: 8,          // 실제 TH 엑셀(0장 232 · 1~7장 약 280 · 8~12장 약 130)과 CLIA 결과(보통 10~12장)를 보고 — 이미지 쪽 경계
+  SPEC_LINE_MAX: 40,      // 스펙 한 줄 최대 글자 (예: 'ความจุ', '21 กก.', 'TX2521DT5O')
+  SPEC_MIN_PAIRS: 2,      // 쌍이 이만큼은 있어야 스펙표로 본다 (한두 줄짜리 짧은 글은 '글만')
+  TYPES: ['none', 'text', 'spec', 'image-part', 'image-full'],
+};
+const INVISIBLE = /[\s\u00a0\u200b-\u200d\u2060\ufeff]/g;
+const SEP_LINE = /^[^:|\t]{1,40}\s*[:|\t]\s*\S/;
+/** 설명 칸 → { type, imgs, thumb (첫 이미지 주소), snippet (글 첫 몇 단어) } */
+function pdpInfo(text) {
+  const raw = String(text || '');
+  if (!raw.replace(INVISIBLE, '')) return { type: 'none', imgs: 0, thumb: '', snippet: '' };
+  const bs = blocks(raw);
+  const imgs = bs.filter((b) => b.t === 'img' && /^https?:\/\//i.test(b.src));
+  const lines = bs.filter((b) => b.t === 'text').flatMap((b) => b.v.split('\n')).map((l) => l.replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim()).filter(Boolean);
+  const snippet = lines.join(' ').split(/\s+/).slice(0, 8).join(' ').slice(0, 60);
+  if (imgs.length) return { type: imgs.length >= PDP.IMAGE_FULL ? 'image-full' : 'image-part', imgs: imgs.length, thumb: imgs[0].src, snippet };
+  if (!lines.length) return { type: 'none', imgs: 0, thumb: '', snippet: '' };
+  const short = lines.every((l) => l.length <= PDP.SPEC_LINE_MAX);
+  const pairs = lines.every((l) => SEP_LINE.test(l)) ? lines.length : Math.floor(lines.length / 2);
+  return { type: short && pairs >= PDP.SPEC_MIN_PAIRS ? 'spec' : 'text', imgs: 0, thumb: '', snippet };
+}
+// 작은 썸네일 주소: CLIA 사본 → CLIA 슬라이스의 그리드용 작은 그림 → 마켓 CDN 리사이즈 주소 (화면은 안 되면 원래 주소로)
+function thumbUrl(url) {
+  const u = String(url || '');
+  if (/\/media\/slices\/[0-9a-f]{20}\//.test(u)) return u.replace('/media/slices/', '/media/slices-t/');
+  if (/\/file\/[\w-]+$/.test(u) && /shopee|susercontent/.test(u)) return u + '@resize_w360_nl';                  // Shopee
+  const m = /\.(jpe?g|png|webp)$/i.exec(u);
+  if (m && /slatic\.net|lazcdn\.com|alicdn\.com/.test(u)) return `${u}_360x360q75.${m[1].toLowerCase() === 'png' ? 'png' : 'jpg'}_.webp`;   // Lazada
+  return u;
+}
+
+function latestVersion(it) {
+  return it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o)).pop();
+}
+async function indexEntry(it) {
+  const occ = latestVersion(it);
+  const info = pdpInfo(await getText(occ.o.text || occ.x.text));
   return { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
-    last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind };
+    last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind, pdp: info.type, imgs: info.imgs, thumb: info.thumb, snippet: info.snippet };
 }
 async function saveIndex(market, cc, items) {
+  const entries = await Promise.all(items.map(async (it) => [it.pid, await indexEntry(it)]));
   await locked(indexPath(market, cc), async () => {
     const idx = (await getJson(indexPath(market, cc))) || {};
-    for (const it of items) idx[it.pid] = indexEntry(it);
+    for (const [pid, e] of entries) idx[pid] = e;
     await putJson(indexPath(market, cc), idx);
   });
 }
@@ -296,6 +341,38 @@ async function del(keys) {
   if (DRY) { for (const k of keys) { DRY.delete(k); DRY.set(k + '\u0000deleted', true); } return; }
   for (const k of keys) fs.rmSync(path.join(DIR, k), { force: true });
   if (store.enabled()) await store.deleteKeys(keys);
+}
+
+/**
+ * 목록(index)을 상품 기록에서 다시 계산 (PDP 유형 · 썸네일이 없는 예전 목록) — apply 가 아니면 세기만. 같으면 쓰지 않는다 (멱등)
+ * → { groups: { 'shopee/th': { items, changed, counts, hist } }, changed }
+ */
+async function reindex({ apply = false, log = () => {} } = {}) {
+  const R = { mode: apply ? 'apply' : 'dry-run', groups: {}, changed: 0, items: 0 };
+  const groups = new Set((await listKeys('archive/items/')).map((k) => /^archive\/items\/([a-z]+)\/([a-z]{2})\//.exec(k)).filter(Boolean).map((m) => `${m[1]}/${m[2]}`));
+  for (const g of [...groups].sort()) {
+    const [market, cc] = g.split('/');
+    const old = (await getJson(indexPath(market, cc))) || {}, idx = {};
+    const counts = Object.fromEntries(PDP.TYPES.map((t) => [t, 0])), hist = {};
+    let changed = 0;
+    for (const k of await listKeys(`archive/items/${market}/${cc}/`)) {
+      const it = await getJson(k);
+      if (!it || !it.versions.length) continue;
+      const e = await indexEntry(it);
+      idx[it.pid] = e; counts[e.pdp]++;
+      const b = e.imgs >= 13 ? '13+' : String(e.imgs); hist[b] = (hist[b] || 0) + 1;
+      if (JSON.stringify(old[it.pid]) !== JSON.stringify(e)) changed++;
+      await new Promise((r) => setImmediate(r));
+    }
+    const removed = Object.keys(old).filter((p) => !idx[p]).length;
+    changed += removed;
+    R.groups[g] = { items: Object.keys(idx).length, changed, counts, hist };
+    R.items += Object.keys(idx).length; R.changed += changed;
+    log(`${g}: 상품 ${Object.keys(idx).length} · 바뀜 ${changed} · ${PDP.TYPES.map((t) => `${t} ${counts[t]}`).join(' · ')}`);
+    log(`  이미지 장수: ${Object.keys(hist).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map((b) => `${b}장 ${hist[b]}`).join(' · ')}`);
+    if (apply && changed) await locked(indexPath(market, cc), () => putJson(indexPath(market, cc), idx));
+  }
+  return R;
 }
 
 /**
@@ -387,7 +464,7 @@ async function purgeUploads(ids, { apply = false, log = () => {} } = {}) {
     const [market, cc] = g.split('/');
     await locked(indexPath(market, cc), async () => {
       const idx = {};
-      for (const k of await listKeys(`archive/items/${market}/${cc}/`)) { const it = await getJson(k); if (it && it.versions.length) idx[it.pid] = indexEntry(it); }
+      for (const k of await listKeys(`archive/items/${market}/${cc}/`)) { const it = await getJson(k); if (it && it.versions.length) idx[it.pid] = await indexEntry(it); }
       await putJson(indexPath(market, cc), idx);
     });
   }
@@ -637,20 +714,45 @@ async function imageSrc(url) {
 // when · until = 그 내용이 처음 · 마지막으로 기록된 때, uploads = 그 내용으로 올라온 업로드 수
 const verView = (x) => { const ts = x.seen.slice().sort((a, b) => msOf(a) - msOf(b));
   return { v: x.v, kind: x.kind, when: whenOf(ts[0]), until: ts.length > 1 ? whenOf(ts[ts.length - 1]) : null, uploads: x.seen.filter((o) => o.kind === 'upload').length, fileName: x.seen[0].fileName || '' }; };
-async function list({ market, country, q, days, batch }) {
+// 목록 · 요약이 같이 쓰는 거르기 (유형 필터 전까지) — 예전 인덱스(유형 없음)는 reindex 전까지 '?' 로 센다
+async function filtered({ market, country, q, days, batch }) {
   const idx = (await getJson(indexPath(market, country))) || {};
   let pids = Object.keys(idx), b = null;
   if (batch) {
     b = await getJson(`archive/jobs/${batch}.json`);
-    if (!b || b.market !== market || b.country !== country) return { items: [], total: 0, batch: null };
+    if (!b || b.market !== market || b.country !== country) return { idx, pids: [], b: null, bad: true };
     const keep = new Set(b.pids); pids = pids.filter((p) => keep.has(p));
   }
   const s = String(q || '').trim().toLowerCase();
   if (s) pids = pids.filter((p) => p.includes(s) || [idx[p].model, idx[p].sku, idx[p].name].some((x) => String(x || '').toLowerCase().includes(s)));
   if (+days > 0) pids = pids.filter((p) => idx[p].lastMs >= Date.now() - days * 864e5);
-  pids.sort((x, y) => idx[y].lastMs - idx[x].lastMs || x.localeCompare(y));
-  return { total: pids.length, items: pids.slice(0, 500).map((p) => ({ pid: p, ...idx[p] })),
-    batch: b && { job: b.job, fileName: b.outName || b.fileName, at: b.at } };
+  return { idx, pids, b };
+}
+const PAGE = 60, PAGE_MAX = 200;
+/** 목록 한 쪽: offset · limit(기본 60) · pdp(유형 하나). next = 다음 쪽 offset (없으면 null) */
+async function list({ market, country, q, days, batch, pdp, offset = 0, limit = PAGE }) {
+  const f = await filtered({ market, country, q, days, batch });
+  if (f.bad) return { items: [], total: 0, offset: 0, next: null, batch: null };
+  let pids = f.pids;
+  if (PDP.TYPES.includes(pdp)) pids = pids.filter((p) => f.idx[p].pdp === pdp);
+  pids.sort((x, y) => f.idx[y].lastMs - f.idx[x].lastMs || x.localeCompare(y));
+  const o = Math.max(0, +offset || 0), n = Math.min(PAGE_MAX, Math.max(1, +limit || PAGE));
+  const page = await Promise.all(pids.slice(o, o + n).map(async (p) => {
+    const e = f.idx[p];
+    let thumb = e.thumb ? thumbUrl(e.thumb) : '';
+    if (e.thumb && !/\/media\/slices\//.test(e.thumb)) { const m = await getJson(`archive/img/${imgKey(e.thumb)}.json`); if (m && m.ok) thumb = `/api/v1/archive/img/${imgKey(e.thumb)}`; }   // CLIA 사본이 있으면 그것
+    return { pid: p, ...e, thumb, full: e.thumb || '' };
+  }));
+  return { total: pids.length, offset: o, next: o + n < pids.length ? o + n : null, items: page,
+    batch: f.b && { job: f.b.job, fileName: f.b.outName || f.b.fileName, at: f.b.at } };
+}
+/** 유형별 개수 (같은 거르기, 유형 필터 없이). 합계 = total */
+async function summary(o) {
+  const f = await filtered(o);
+  const counts = Object.fromEntries(PDP.TYPES.map((t) => [t, 0]));
+  let unknown = 0;
+  for (const p of f.pids) { const t = f.idx[p].pdp; if (t in counts) counts[t]++; else unknown++; }
+  return { total: f.pids.length, counts, unknown };
 }
 async function compare(market, cc, pid, v) {
   const item = await getJson(itemPath(market, cc, pid));
@@ -678,7 +780,14 @@ router.get('/api/v1/archive/list', async (req, res) => {
     const j = await require('./bulk-jobs').getJob(batch);
     if (j && j.status === 'ready' && !(await getJson(`archive/jobs/${batch}.json`))) { const d = await require('./bulk-jobs').deliver(j); if (!d.error) await pending.get(batch); }
   }
-  res.json(await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch }));
+  res.json(await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, offset: req.query.offset, limit: req.query.limit }));
+});
+//   GET /api/v1/archive/summary?market=&country=&q=&days=&batch= → PDP 유형별 상품 수 (합계 = total)
+router.get('/api/v1/archive/summary', async (req, res) => {
+  const { market, country } = params(req.query);
+  if (!market || !country) return res.status(400).json({ error: 'market and country required' });
+  const batch = /^[0-9a-f]{16}$/.test(req.query.batch || '') ? req.query.batch : null;
+  res.json(await summary({ market, country, q: req.query.q, days: +req.query.days || 0, batch }));
 });
 //   GET /api/v1/archive/item?market=&country=&pid=&v= → 버전 목록 + 고른 버전과 바로 앞 버전 (PDP 블록, 변경 전 이미지는 사본 주소)
 router.get('/api/v1/archive/item', async (req, res) => {
@@ -709,5 +818,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, thumbUrl, PDP, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };

@@ -121,4 +121,11 @@ async function synthetic(n, startId, { extra = [], names = 'th' } = {}) {
   return build({ sheetName: 'Template', rows });
 }
 
-module.exports = { synthetic, generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };
+// 행을 직접 주는 Shopee 형식 엑셀: rows = [[상품 ID, 상품명, 설명, parent SKU]]
+async function shopeeRows(rows) {
+  const head = [['et_title_product_id', 'et_title_product_name', 'et_title_product_description', 'et_title_parent_sku', 'et_title_variation_sku'],
+    ['Product ID', 'Product Name', 'Product Description', 'Parent SKU', 'Variation SKU']];
+  return build({ sheetName: 'Template', rows: [...head, ...rows.map(([id, name, desc, sku]) => [id, name, desc, sku, ''])] });
+}
+
+module.exports = { shopeeRows, synthetic, generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };
