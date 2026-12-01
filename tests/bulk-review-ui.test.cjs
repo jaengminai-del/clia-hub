@@ -102,7 +102,12 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
 
   // 하나씩 보기 글자 버튼은 없다 (칸을 누르면 하나씩 보기)
   assert.equal(await pg.locator('#rvOne').count(), 0);
-  assert.deepEqual(await pg.locator('#rvActs .dk-act').allTextContents(), ['Confirm & download']);
+  // 받기는 상태 칩 줄 맨 끝 (2026-12-01) — 위에 따로 있던 버튼 줄은 없다
+  assert.equal(await pg.locator('#rvActs').count(), 0);
+  assert.equal(await pg.locator('.rv-row1 > #rvGo').textContent(), 'Confirm & download');
+  const chipsBox = await pg.locator('#rvF').boundingBox(), goBox = await pg.locator('#rvGo').boundingBox();
+  assert.ok(Math.abs((chipsBox.y + chipsBox.height / 2) - (goBox.y + goBox.height / 2)) < 4, 'download sits on the chip row');
+  assert.ok(goBox.x + goBox.width > 1440 - 40, 'at the end of the row');
   // 공유: 머리 오른쪽 닫기(X) 바로 옆 아이콘 (글자 없이, 이름은 aria-label)
   const icon = pg.locator('.hd #rvShare');
   assert.equal(await icon.getAttribute('aria-label'), 'Share');
@@ -140,32 +145,66 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await gp.click('.rv-modal .clia-btn.primary');
   await gp.waitForSelector('#rv .rv-it', { state: 'attached' });
   assert.equal(await gp.locator('#rvShare').count(), 0, 'no share icon');
-  assert.equal(await gp.locator('#rvActs .dk-act').count(), 0, 'no buttons above the list');
+  assert.equal(await gp.locator('#rvGo').count(), 0, 'no download on a shared link');
   assert.equal(await gp.locator('#rvGo').count(), 0, 'no download');
   assert.equal(await gp.locator('#close').isVisible(), false);
   assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
   assert.equal(await gp.locator('#rvWho span').textContent(), 'Mina');
   assert.ok(!(await gp.content()).includes(info.job), 'job id not in the shared page');
-  // 하나씩 보기 → 수정 요청 (위치 포함)
+  // 하나씩 보기: 버튼 줄은 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 시작 끝에서, 다시 준비 없음
   await gp.click('#rvF [data-f="approved"]');
   await gp.locator('.rv-it:visible').first().locator('.gd-pdp').click();
   await gp.waitForSelector('#dk .dk-cc.dk-on');
-  assert.equal(await gp.locator('.dk-bar [data-a="retry"]').count(), 0, 'no prepare again on a shared link');
+  assert.deepEqual(await gp.locator('.dk-bar .dk-act:visible').allTextContents(), ['Approve', 'Request changes', 'Remove']);
+  assert.ok(await gp.locator('.dk-bar [data-a="ok"]').evaluate((b) => b.classList.contains('pri')));
+  assert.equal(await gp.locator('.dk-bar [data-a="retry"]').count(), 0, 'no prepare again');
+  const cardBox = await gp.locator('#dk .dk-cc.dk-on .dk-ph').boundingBox(), okBox = await gp.locator('.dk-bar [data-a="ok"]').boundingBox();
+  assert.ok(Math.abs(okBox.x - cardBox.x) < 2, `bar starts at the card's left edge (${okBox.x} vs ${cardBox.x})`);
+  const annRow = new URL(gp.url()).searchParams.get('row');
+  // [수정 요청] → 주석 모드: 끌어서 사각형 · 눌러서 핀 · 댓글 → 목록 · [요청 보내기] [취소]
   await gp.click('.dk-bar [data-a="changes"]');
-  await gp.waitForSelector('#rvPos');
-  assert.match(await gp.locator('.rv-pos').textContent(), /^Image \d+ of \d+$/);
-  await gp.fill('#rvWhy', 'Price badge is outdated');
-  await gp.click('.rv-modal .clia-btn.primary');
+  await gp.waitForSelector('#dk .dk-cc.dk-on .an-layer.an-edit');
+  assert.deepEqual(await gp.locator('.dk-bar .dk-act:visible').allTextContents(), ['Send request', 'Cancel']);
+  assert.ok(await gp.locator('[data-n="send"]').isDisabled(), 'no request without a note');
+  const sc = await gp.locator('#dk .dk-cc.dk-on .dk-sc').boundingBox();
+  const focusEd = () => gp.waitForFunction(() => document.activeElement && document.activeElement.closest('.an-ed'));
+  await gp.mouse.move(sc.x + 60, sc.y + 140); await gp.mouse.down(); await gp.mouse.move(sc.x + 220, sc.y + 230, { steps: 6 }); await gp.mouse.up();
+  await focusEd(); await gp.keyboard.type('Price badge is outdated'); await gp.keyboard.press('Enter');
+  await gp.mouse.click(sc.x + 150, sc.y + 330);
+  await focusEd(); await gp.keyboard.type('Logo too small'); await gp.keyboard.press('Enter');
+  await gp.mouse.click(sc.x + 100, sc.y + 400);
+  await focusEd(); await gp.keyboard.type('remove me'); await gp.keyboard.press('Enter');
+  assert.deepEqual(await gp.locator('#dkAnL .an-go span').allTextContents(), ['Price badge is outdated', 'Logo too small', 'remove me']);
+  await gp.locator('#dkAnL li').nth(2).locator('.an-x').click();
+  assert.deepEqual(await gp.locator('#dk .dk-cc.dk-on .an-m').allTextContents(), ['1', '2']);
+  // 마커 옮기기 (핀 2)
+  const m2 = await gp.locator('#dk .dk-cc.dk-on .an-pin .an-m').boundingBox();
+  await gp.mouse.move(m2.x + m2.width / 2, m2.y + m2.height / 2); await gp.mouse.down(); await gp.mouse.move(m2.x + 40, m2.y + 30, { steps: 4 }); await gp.mouse.up();
+  await gp.keyboard.press('Enter');
+  const m2b = await gp.locator('#dk .dk-cc.dk-on .an-pin .an-m').boundingBox();
+  assert.ok(m2b.x > m2.x + 20, 'pin moved');
+  await gp.click('[data-n="send"]');
   await gp.waitForFunction(() => document.querySelector('#dkUndo:not([hidden])'));
   assert.ok(apiCalls.length > 3);
   assert.deepEqual(apiCalls.filter((p) => !p.startsWith('/api/v1/share/')), [], 'shared page only calls the share API');
-  // 기록: 이름 · 공유 링크 · 사유 · 위치
+  // 기록: 이름 · 공유 링크 · 주석(번호 · 좌표 · 슬라이스 · 댓글)
   const evs = await (await fetch(`${base}/api/v1/review-events?job=${info.job}`)).json();
   const mine = evs.events.find((x) => x.by === 'Mina');
   assert.equal(mine.action, 'request_changes');
   assert.equal(mine.via, 'share');
-  assert.equal(mine.comment, 'Price badge is outdated');
-  assert.ok(mine.pos && mine.pos.slice >= 1);
+  assert.deepEqual(mine.annotations.map((a) => [a.n, a.comment]), [[1, 'Price badge is outdated'], [2, 'Logo too small']]);
+  const [r1, p2] = mine.annotations;
+  assert.ok(r1.w > 0.1 && r1.h > 0 && r1.slice >= 1 && r1.slice2 >= r1.slice, 'rectangle with slice positions');
+  assert.ok(p2.w === 0 && p2.h === 0 && p2.slice >= 1, 'pin');
+  // 다시 열면 (공유 링크): 남은 주석이 번호 마커로 · 상태 칩에 개수 · 목록 칸에 배지
+  await gp.goto(`${new URL(gp.url()).origin}${new URL(gp.url()).pathname}?step=review&view=one&row=${annRow}`);
+  await gp.waitForSelector('#dk .dk-cc.dk-on .an-layer.an-ro .an-m');
+  assert.deepEqual(await gp.locator('#dk .dk-cc.dk-on .an-ro .an-m').allTextContents(), ['1', '2']);
+  assert.equal(await gp.locator('#dkCap .rv-c-changes').textContent(), 'Changes requested · 2');
+  await gp.click('#dkBack');
+  await gp.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await gp.click('#rvF [data-f="changes"]');
+  assert.ok((await gp.locator('.rv-it:visible .rv-nb:visible').allTextContents()).includes('2'));
 
   // 링크 끄기: 팝오버 안 · 확인 한 번 → 팝오버엔 링크 만들기만, 공유 화면은 '꺼짐'
   await pg.click('#rvShare');
@@ -190,8 +229,31 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await ep.locator('#dkCap b').first().textContent(), 'WD-V12BK');
   assert.match(ep.url(), /embed=1&channel=shopee&lang=en&corp=th&check=1&job=[0-9a-f]{16}&step=review&view=one&row=7/);
   assert.ok(await ep.locator('.hd #rvShare').isVisible(), 'share icon also in one-by-one review');
+  // 다시 승인하면 주석은 '해결됨' (회색 ✓)
+  await ep.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=${annRow}`);
+  await ep.waitForSelector('#dk .dk-cc.dk-on .an-ro .an-m');
+  await ep.click('.dk-bar [data-a="ok"]');
+  await ep.waitForFunction((r) => !new URLSearchParams(location.search).get('row') || new URLSearchParams(location.search).get('row') !== r, annRow);
+  await ep.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=${annRow}`);
+  await ep.waitForSelector('#dk .dk-cc.dk-on .an-layer.an-done');
+  assert.equal(await ep.locator('#dk .dk-cc.dk-on .an-res').count(), 2);
+  assert.equal(await ep.locator('#dkCap .rv-c-res').textContent(), 'Resolved · 2');
+  // Check 단계 주소로 열어도 끝난 작업이면 Review 레이아웃 (Check 그리드 · [Review] 버튼 없음)
   await ep.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=check`);
-  await ep.waitForSelector('#gd');
-  assert.equal(await ep.locator('.hd #rvShare:visible').count(), 0, 'no share icon on the Check step');
+  await ep.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await ep.locator('#gd, #gdRev').count(), 0);
+  assert.match(ep.url(), /step=review/);
+  // AI 확인 중인 작업: 진행 표시줄 아래에 같은 Review 레이아웃이 채워지고, 끝나면 그대로 Review
+  await ep.goto(`${base}/bulk/?check=1&lang=en&job=${info.live}`);
+  await ep.waitForSelector('#rv.rv-live #rvNums');
+  assert.match(await ep.locator('#rvNums').textContent(), /AI checking\s*7\s*\/ 14/);
+  assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Check');
+  assert.equal(await ep.locator('.rv-it.rv-wait').count(), 7);
+  assert.ok(await ep.locator('#rvGo').isDisabled());
+  await fetch(`${base}/__test/finish`);
+  await ep.waitForSelector('#rv:not(.rv-live)');
+  assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Review');
+  assert.equal(await ep.locator('.rv-it.rv-wait').count(), 0);
+  assert.match(ep.url(), /step=review/);
   assert.deepEqual(errors, []);
 });
