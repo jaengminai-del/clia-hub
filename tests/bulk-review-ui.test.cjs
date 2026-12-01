@@ -176,6 +176,40 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await pg.locator('#rvPop #rvOff').count(), 0);
   assert.equal(await pg.locator('#rvPop #rvLink').count(), 0);
   assert.ok(await pg.locator('#rvPop #rvMake').isVisible());
+  // 이메일로 보내기 (가짜 Resend): 칩(쉼표 · 엔터) · 형식 검사 · 링크가 없으면 [보내기] → 새 링크 · 한 사람에 한 통
+  assert.equal(await pg.locator('#rvSend').textContent(), 'Send');
+  await pg.fill('#rvMail', 'mina@lge.com, kim@lge.com');
+  await pg.press('#rvMail', 'Enter');
+  assert.deepEqual(await pg.locator('#rvTo .rv-to > span').allTextContents(), ['mina@lge.com', 'kim@lge.com']);
+  await pg.fill('#rvMail', 'not-an-email');
+  await pg.press('#rvMail', 'Enter');
+  assert.equal(await pg.locator('#rvMailErr').textContent(), 'Check the email address');
+  assert.equal(await pg.locator('#rvTo .rv-to').count(), 2);
+  await pg.fill('#rvMail', '');
+  await pg.click('#rvSend');
+  await pg.fill('#rvName', 'Jang');   // 보낸 사람 이름 — 처음 한 번
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === 'Sent to 2 people');
+  await pg.waitForSelector('#rvPop #rvLink');
+  assert.equal(await pg.locator('#rvTo .rv-to').count(), 0);
+  let sent = await (await fetch(`${base}/__test/mails`)).json();
+  assert.deepEqual(sent.map((m) => m.to[0]), ['mina@lge.com', 'kim@lge.com']);
+  assert.equal(sent[0].subject, 'PDP review request');
+  assert.match(sent[0].text, /Jang asked you to review these PDPs\./);
+  assert.match(sent[0].text, /From: Jang/);
+  const mailed = await pg.locator('#rvLink').inputValue();
+  assert.ok(sent[0].text.includes(mailed + '?lang=en'));
+  // 켜진 링크가 있으면 [새 링크로 보내기] 한 가지 → 알림에 '이전 링크는 꺼졌어요'
+  assert.equal(await pg.locator('#rvSend').textContent(), 'Send with new link');
+  await pg.fill('#rvMail', 'lee@lge.com');
+  await pg.click('#rvSend');
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === 'Sent to 1 person · the previous link was turned off');
+  assert.notEqual(await pg.locator('#rvLink').inputValue(), mailed);
+  sent = await (await fetch(`${base}/__test/mails`)).json();
+  assert.equal(sent.length, 3);
+  const evs2 = (await (await fetch(`${base}/api/v1/review-events?job=${info.job}`)).json()).events.filter((x) => x.action === 'share_mail');
+  assert.deepEqual(evs2.map((x) => x.to), [['lee@lge.com'], ['mina@lge.com', 'kim@lge.com']]);
+  await pg.keyboard.press('Escape');
   await gp.reload();
   await gp.waitForSelector('.rv-dcard');
   assert.equal(await gp.locator('.rv-dcard b').textContent(), 'This link was turned off');
