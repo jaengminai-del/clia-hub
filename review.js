@@ -241,6 +241,13 @@ function reusable(other, hash, key, bytes) {
     && other.shot.bytes === bytes && (other.align || !isTransientErr(other.alignErr)));
 }
 
+// 만들 내용이 없는 크롤: 기능 섹션도, 기능 섹션 없는 페이지의 갤러리도 없다 (server.js ebay-generate 의 hasCcg 와 같은 기준).
+//   lg.com 이 내용을 보여 주지 않는 제품(_lg_hidden)이나 lg.com 에서 없어진 제품 (2026-11-29 운영: TH 5개가 6시간마다 · 배포마다
+//   'no crawl cache for this URL ...' 준비 실패로 찍히던 것). 미리 준비는 빌더 편집본이 없는 채널만 건너뛴다 — 다시 크롤해 내용이 생기면 다시 준비.
+function nothingToBuild(m) {
+  return !!m && !(m.sections || []).some((x) => x.component_id) && !(m._no_feature_area && (m._gallery || []).length);
+}
+
 function runPrep(input) {
   return new Promise((resolve, reject) => {
     const p = require('child_process').execFile(python(), ['review_prep.py'], { cwd: PY_DIR, timeout: 5 * 60 * 1000, maxBuffer: 16 * 1024 * 1024,
@@ -503,7 +510,11 @@ function prewarm() {
   try {
     const idx = require('./bulk-catalog').productIndex();
     const ps = Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country)).sort((a, b) => b.crawled_at - a.crawled_at);
+    let empty = 0;
+    const emptyOf = new Map();
     for (const p of ps) for (const ch of CHANNELS) {
+      if (!emptyOf.has(p.slug)) emptyOf.set(p.slug, nothingToBuild(readJson(path.join(dirOf(p.slug), 'mirror.json'))));
+      if (emptyOf.get(p.slug) && !require('./edits').getEdit(p.slug, ch)) { empty++; continue; }
       const j = jobs.get(`${p.slug}|${ch}`);
       // 실패한 준비는 6시간 뒤 다시 — 단, 일시 오류(프로세스 · 스레드 부족, 브라우저 충돌, 연결)는 5분 뒤 (2026-11-24 운영: EAGAIN · KeyboardInterrupt)
       const retryMs = j && j.state === 'error' && isTransientErr(j.error) && (j.tries || 0) <= 3 ? 5 * 60 * 1000 : 6 * 3600 * 1000;
@@ -523,6 +534,10 @@ function prewarm() {
         if (refill) refills++;
         continue;
       }
+    }
+    if (empty && empty !== prewarm.emptyLogged) {   // 수가 바뀔 때만 한 줄
+      prewarm.emptyLogged = empty;
+      console.log(`[review] 만들 내용이 없는 채널 ${empty}개는 미리 준비하지 않음 (lg.com 에 내용 없음 · 없어진 페이지)`);
     }
     verifySweep(ps);
   } catch (e) { console.warn('[review] 미리 준비 목록 실패', e.message); }
@@ -724,4 +739,4 @@ router.post('/api/v1/review/item/:slug/crop', cr.auth, (req, res) => {
   res.json({ ok: true, top, bottom });
 });
 
-module.exports = { router, prepState, enqueue, _reusable: reusable };
+module.exports = { router, prepState, enqueue, _reusable: reusable, _nothingToBuild: nothingToBuild };
