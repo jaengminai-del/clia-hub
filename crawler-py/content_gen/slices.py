@@ -383,12 +383,43 @@ def _route_images(ctx):
     ctx.route(_LG, via_cache)
 
 
-def _open_page(browser, vw: int, scale: float, doc: str):
+# 첫 장 먼저 (2026-12-01, 벌크 Check 그리드): 위쪽 이미지만 기다렸다 PDP 맨 위를 한 번 찍어 둔다 → 그리드 칸이 전체 그리기를
+#   기다리지 않고 PDP 를 보여 준다 (정식 슬라이스가 나오면 바꿈). 위쪽 = 슬라이스 첫 장 높이쯤 (콘텐츠 폭 × 2, Shopee 비율)
+_JS_WAIT_TOP = """async ([perImgMs, topPx]) => {
+  const root = document.getElementById('slice-root');
+  const y0 = root.getBoundingClientRect().top + scrollY;
+  const imgs = Array.from(root.querySelectorAll('img')).filter(im => im.getBoundingClientRect().top + scrollY - y0 < topPx);
+  await Promise.all(imgs.map(img => img.complete ? 0 : new Promise(r => {
+    img.addEventListener('load', r, { once: true }); img.addEventListener('error', r, { once: true }); setTimeout(r, perImgMs); })));
+  return imgs.length;
+}"""
+
+
+def _early_shot(page, early_file: str, per_img_ms: int):
+    try:
+        lay = page.evaluate(_JS_LAYOUT)
+        top = min(lay["height"], lay["contentWidth"] * 2)
+        page.evaluate(_JS_WAIT_TOP, [per_img_ms, top])
+        lay = page.evaluate(_JS_LAYOUT)
+        top = max(1, min(lay["height"], lay["contentWidth"] * 2))
+        shot = page.screenshot(type="jpeg", quality=80, full_page=True,
+                               clip={"x": lay["contentLeft"], "y": 0, "width": lay["contentWidth"], "height": top})
+        tmp = early_file + ".part"
+        Path(tmp).write_bytes(shot)
+        os.replace(tmp, early_file)
+        print("CLIA_EARLY", file=sys.stderr, flush=True)
+    except Exception as e:  # noqa: BLE001 — 먼저 보여 주기일 뿐, 실패해도 그리기는 그대로
+        print(f"early shot skipped: {e}", file=sys.stderr, flush=True)
+
+
+def _open_page(browser, vw: int, scale: float, doc: str, early_file: str = ""):
     ctx = browser.new_context(viewport={"width": vw, "height": 1400}, device_scale_factor=scale,
                               user_agent=UA, extra_http_headers={"Referer": "https://www.lg.com/"})
     _route_images(ctx)
     page = ctx.new_page()
     page.set_content(doc, wait_until="domcontentloaded", timeout=60000)
+    if early_file:
+        _early_shot(page, early_file, 30000 if os.environ.get("CLIA_IMAGE_CACHE") else 15000)
     # 이미지 하나를 기다리는 시간: 서버 사본(CLIA_IMAGE_CACHE)으로 받을 때는 90초 (2026-11-28) — 제품을 한꺼번에 그리면 사본 받기가
     # 줄을 서서 25초로는 모자랐다 (운영 140개 Check: 4개가 '빠진 이미지', 그 이미지들은 나중에 다 열렸음)
     stat = page.evaluate(_JS_WAIT_ASSETS, 90000 if os.environ.get("CLIA_IMAGE_CACHE") else 25000)
@@ -483,7 +514,7 @@ def render(req: dict, zip_path: Path) -> dict:
         browser = _launch(p)
         try:
             # 1) 배율 1로 레이아웃 측정 (CSS px 기준이라 배율과 무관)
-            ctx, page, stat = _open_page(browser, vw, 1, doc)
+            ctx, page, stat = _open_page(browser, vw, 1, doc, str(req.get("earlyFile") or ""))
             layout = page.evaluate(_JS_LAYOUT)
             H = layout["height"]
             if not H:

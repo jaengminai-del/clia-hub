@@ -2502,7 +2502,11 @@ function renderSlicesPy(body) {
     let out = '', err = '';
     const timer = setTimeout(() => proc.kill('SIGKILL'), 10 * 60 * 1000);
     proc.stdout.on('data', (d) => { out += d; });
-    proc.stderr.on('data', (d) => { err += d; });
+    proc.stderr.on('data', (d) => {
+      err += d;
+      // 첫 장 먼저 (slices.py _early_shot): 위쪽 이미지만 받은 PDP 맨 위를 찍었다는 표시 — 벌크 그리드 칸이 바로 보여 준다
+      if (body.onEarly && !body._earlySent && String(d).includes('CLIA_EARLY')) { body._earlySent = true; try { body.onEarly(); } catch (_) {} }
+    });
     proc.on('error', (e) => { clearTimeout(timer); reject(e); });
     proc.on('close', (code) => {
       clearTimeout(timer);
@@ -2542,7 +2546,7 @@ async function writeFixed(h, fixed) {
 
 app.post('/api/v1/slice-html', async (req, res) => {
   const path = require('path'), fs = require('fs'), crypto = require('crypto');
-  const { html: rawHtml, medium = 'shopee_lazada', name = 'pdp', rev = '', review = false, reviewGallery } = req.body || {};
+  const { html: rawHtml, medium = 'shopee_lazada', name = 'pdp', rev = '', review = false, reviewGallery, earlyId, cacheOnly } = req.body || {};
   if (typeof rawHtml !== 'string' || !rawHtml) return res.status(400).json({ error: 'html required' });
   // 편집 화면용 동영상 표시(data-video-src, 동영상 장면 고르기)는 그림에 영향이 없다 — 빼고 해시해야
   // 같은 컨텐츠가 표시 유무에 따라 다른 주소(새 슬라이스 묶음)로 갈라지지 않는다
@@ -2585,9 +2589,18 @@ app.post('/api/v1/slice-html', async (req, res) => {
         fixedNow = !man;   // 새로 그리면 끝나고 채워졌는지 보고 적어 둔다
       }
     }
+    // cacheOnly (2026-12-01, 벌크): 이미 그려 둔 묶음이 있을 때만 돌려준다 — 없으면 404. 그려 둔 행은 그리기 차례를 기다리지 않게
+    if (!man && cacheOnly === true) return res.status(404).json({ miss: true, hash });
     if (!man) {
       // 크로미움이 뜨자마자 닫히는 일(운영 12-01: 'browser has been closed' 5건이 한꺼번에 — 프로세스가 몰린 순간)은 한 번 더 그린다
       const opts = { html, medium: med, name: 'slice', imagesDir: dir, review: review === true, reviewGallery: gallery };
+      // 첫 장 먼저: 벌크가 준 earlyId 로 PDP 맨 위를 media-cache/slices-early/<id>.jpg 에 두고 알린다 (slice-preview events 'early')
+      if (/^[\w-]{1,64}$/.test(String(earlyId || ''))) {
+        const sp = require('./slice-preview');
+        fs.mkdirSync(sp.EARLY_DIR, { recursive: true });
+        opts.earlyFile = path.join(sp.EARLY_DIR, `${earlyId}.jpg`);
+        opts.onEarly = () => sp.events.emit('early', earlyId, `/media/slices-early/${earlyId}.jpg`);
+      }
       const { meta } = await renderSlicesPy(opts).catch(async (e) => {
         if (!/has been closed|EAGAIN|Chromium을 실행할 수 없|Target closed/i.test(String(e && e.message))) throw e;
         console.warn('[slice-html] 크로미움이 닫힘 → 한 번 더', String(e.message).slice(0, 120));

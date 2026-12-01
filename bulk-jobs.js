@@ -33,7 +33,14 @@ function limiter(n) {
   let active = 0;
   const q = [];
   const next = () => { if (active >= n || !q.length) return; active++; const { fn, ok, no } = q.shift(); new Promise((r) => r(fn())).then(ok, no).finally(() => { active--; next(); }); };   // fn 이 바로 throw 해도(중단) 자리를 돌려준다
-  const slot = (fn) => new Promise((ok, no) => { q.push({ fn, ok, no }); next(); });
+  // prio (작을수록 먼저, 같으면 들어온 순서) — 슬라이스: 그리드 앞 칸(작업의 앞 행)부터 그리게 (2026-12-01)
+  let seq = 0;
+  const slot = (fn, prio = Infinity) => new Promise((ok, no) => {
+    const job = { fn, ok, no, prio, seq: seq++ };
+    const i = q.findIndex((x) => x.prio > prio || (x.prio === prio && x.seq > job.seq));
+    if (i < 0) q.push(job); else q.splice(i, 0, job);
+    next();
+  });
   slot.size = () => active + q.length;   // 돌고 있거나 기다리는 수 (예상 시간: 앞에 줄 선 크롤)
   return slot;
 }
@@ -44,8 +51,9 @@ const CONTENT_CONC = Math.max(1, Math.min(24, parseInt(process.env.BULK_CONTENT_
 const contentSlot = limiter(CONTENT_CONC);
 // 슬라이스 그리기(파이썬 + 크로미움)는 따로 더 좁게 (2026-11-28): 캐시가 없는 제품을 한꺼번에 그리면 서버가 프로세스 한도에 걸린다 —
 //   운영 11-27 실제 Check(72개)에서 spawn EAGAIN · 'Chromium을 실행할 수 없습니다' · 'browser has been closed', 11-28 엔 8개 동시에 2개 실패.
-//   캐시가 있는 것은 바로 지나간다. 기본 4, BULK_SLICE_CONC 로 1~16
-const SLICE_CONC = Math.max(1, Math.min(16, parseInt(process.env.BULK_SLICE_CONC, 10) || 4));
+//   캐시가 있는 것은 바로 지나간다. 기본 4 → 6 (2026-12-01: 운영 SG 94행 작업의 가장 바쁜 때 CPU 6.3/16 · 메모리 5.7/24GB, 로컬 실측 그리기 하나에
+//   프로세스 약 12 · 스레드 약 115. 8 에서 실패한 적이 있어 6 — 크로미움이 닫히면 slice-html 이 한 번 더 그린다). BULK_SLICE_CONC 로 1~16
+const SLICE_CONC = Math.max(1, Math.min(16, parseInt(process.env.BULK_SLICE_CONC, 10) || 6));
 const sliceSlot = limiter(SLICE_CONC);
 
 // ── 올린 파일 (로컬 + 버킷) ──
@@ -278,10 +286,9 @@ function jobView(j) {
     });
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
   const reg = regProgress(j);
-  // 그리드 칸의 대표 이미지 (2026-12-01): CLIA 에 있던 제품은 작업 시작부터 CLIA 목록 썸네일 — PDP 가 나오면 화면이 그 위를 덮는다.
-  //   신규는 크롤 직후 productSummary 로 채운 it.thumb. 묶음은 썸네일이 있는 첫 구성품
-  const prods = catalog.productIndex().products || {}, th = (slug) => (slug && prods[slug] && prods[slug].thumb) || '';
-  its = its.map((it) => (it.thumb ? it : { ...it, thumb: th(it.slug) || (it.bundle || []).map((x) => th(x.slug || slugOf(x.url))).find(Boolean) || '' }));
+  // 예전에 그려 둔 PDP 첫 장 (2026-12-01 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 아직 그리지 않은 행은 그 제품의 예전 PDP 를
+  //   그리드 칸에 먼저 (화면이 slices-t 로) — 이번 작업의 PDP(early · imgs)가 나오면 바뀐다. 벌크가 마지막에 그린 것 → 검토 준비 때 그린 것
+  if (j.check && !done) its = its.map((it) => (it.status === 'ok' || (it.early || []).length || !it.slug ? it : { ...it, prev: lastPdp(it.slug, j.channel) }));
   return { id: j.id, v: version(j.id), upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed').length,
@@ -311,8 +318,34 @@ function regProgress(j) {
   return { all, done };
 }
 // 남은 시간: 크롤이 5개 이상 끝났으면 이 작업에서 잰 크롤 하나의 벽시계, 아니면 운영 최근 기록
-// 크롤한 주소의 제품 폴더 이름 (묶음 구성품은 slug 가 없을 수 있다)
-const slugOf = (url) => { try { return url ? require('./crawler-routes').slugify(url) : ''; } catch (_) { return ''; } };
+// 제품 · 채널마다 벌크가 마지막에 그린 PDP 첫 장 (로컬 + 버킷 bulk/pdp-last.json — 재배포 뒤에도). 화면이 다음 작업에서 먼저 보여 준다
+const PDP_LAST = path.join(DIR, 'pdp-last.json');
+let pdpLast = null, pdpDirty = false;
+function pdpIndex() {
+  if (pdpLast) return pdpLast;
+  pdpLast = new Map(Object.entries(readJson(PDP_LAST) || {}));
+  store.getBuffer('bulk/pdp-last.json').then((b) => {
+    if (!b) return;
+    try { for (const [k, v] of Object.entries(JSON.parse(b.toString('utf8')))) if (!pdpLast.has(k)) pdpLast.set(k, v); } catch (_) {}
+  }).catch(() => {});
+  return pdpLast;
+}
+function rememberPdp(slug, channel, urls) {
+  const first = String((urls || [])[0] || '').replace(/^https?:\/\/[^/]+/, '');
+  if (!slug || !/^\/media\/slices\/[0-9a-f]{20}\//.test(first)) return;
+  pdpIndex().set(`${slug}|${channel}`, first);
+  if (pdpDirty) return;
+  pdpDirty = true;
+  setTimeout(() => {
+    pdpDirty = false;
+    const buf = Buffer.from(JSON.stringify(Object.fromEntries(pdpIndex())));
+    try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(PDP_LAST, buf); } catch (_) {}
+    store.putBuffer('bulk/pdp-last.json', buf, 'application/json').catch(() => {});
+  }, 20 * 1000).unref?.();
+}
+function lastPdp(slug, channel) {
+  return pdpIndex().get(`${slug}|${channel}`) || (() => { try { return require('./review').firstSlice(slug, channel); } catch (_) { return ''; } })() || '';
+}
 // CLIA 행이 다 끝난 시각 (예상 시간 기록용, bulk-eta 'own') — 진행 중 작업에서만
 function noteOwnDone(j) {
   if (j.ownDoneAt || j.status !== 'running' || !Array.isArray(j.items)) return;
@@ -365,7 +398,7 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   if (!g.html) throw new Error('generate returned no HTML');
   prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}) };
-  const sl = await sliceContent(g.html, sliceOpts, opt.check, slug);
+  const sl = await sliceContent(g.html, sliceOpts, opt.check, slug, { prio: opt.prio, onEarly: opt.onEarly });
   if (opt.onSlices) { try { opt.onSlices(sl.urls || []); } catch (_) {} }   // PDP 장이 나오면 바로 (요약 · 확인을 기다리지 않고 — 화면이 그리드 칸 그림을 미리 받게)
   const sm = await summaryP;
   if (channel === 'shopee') {
@@ -398,10 +431,22 @@ function prefetchImages(html) {
 }
 
 // Check sends only the PDP render to XLSX and reviews the exact URLs retained in that cell.
-async function sliceContent(html, sliceOpts, check, slug) {
+// hooks (2026-12-01, 벌크 Check 그리드): prio = 그리기 차례(작을수록 먼저 — 작업의 앞 행), onEarly(url) = PDP 맨 위가 먼저 나오면
+//   이미 그려 둔 묶음(같은 HTML)은 그리기 차례를 기다리지 않고 바로 (cacheOnly)
+async function sliceContent(html, sliceOpts, check, slug, hooks = {}) {
   const mirror = check && slug && readJson(path.join(OUT_DIR(), slug, 'mirror.json'));
   const gallery = ((mirror && mirror._gallery) || []).flatMap(g => [g.pc_url, g.mobile_url, g.unified_url]).filter(Boolean).map(imgKey);
-  return sliceSlot(() => post('/api/v1/slice-html', { html, ...sliceOpts, ...(check ? { review: true, reviewGallery: gallery } : {}) }, 12 * 60 * 1000));
+  const body = { html, ...sliceOpts, ...(check ? { review: true, reviewGallery: gallery } : {}) };
+  if (!sliceOpts.rev) { try { return await post('/api/v1/slice-html', { ...body, cacheOnly: true }, 60 * 1000); } catch (_) { /* 없으면 그린다 */ } }
+  let earlyId = null, onEarly = null;
+  if (hooks.onEarly) {
+    earlyId = crypto.randomBytes(10).toString('hex');
+    onEarly = (id, url) => { if (id === earlyId) { try { hooks.onEarly(url); } catch (_) {} } };
+    require('./slice-preview').events.on('early', onEarly);
+  }
+  try {
+    return await sliceSlot(() => post('/api/v1/slice-html', { ...body, ...(earlyId ? { earlyId } : {}) }, 12 * 60 * 1000), hooks.prio);
+  } finally { if (onEarly) require('./slice-preview').events.off('early', onEarly); }
 }
 const sliceEvidence = (sl, check) => ({
   loaded: sl.images_loaded, broken: sl.broken || null,
@@ -952,8 +997,12 @@ async function run(j) {
       if (lgEmpty(it.slug)) throw Object.assign(new Error('no content on lg.com'), { empty: true });
       it.status = 'working'; persist(j);
       // Check: PDP 장이 나오면 앞 3장을 바로 알린다(it.early) — 화면이 그리드 칸 그림을 미리 받아 두고, 서버는 칸 미리보기를 먼저 만든다
-      const onSlices = j.check ? (urls) => { it.early = urls.slice(0, 3); require('./slice-preview').ensure(it.early).catch(() => {}); persist(j); } : null;
-      if (!contentBy.has(it.slug)) contentBy.set(it.slug, contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices }); }));
+      //   PDP 맨 위가 먼저 나오면(그리는 중) 그것부터 (onEarly) — 정식 슬라이스가 나오면 바뀐다. 그리기 차례는 작업의 앞 행부터 (prio)
+      const sameSlug = () => j.items.filter((x) => x.slug === it.slug && x.status !== 'ok');
+      const onSlices = j.check ? (urls) => { for (const x of sameSlug()) x.early = urls.slice(0, 3); rememberPdp(it.slug, j.channel, urls); require('./slice-preview').ensure(urls.slice(0, 3)).catch(() => {}); persist(j); } : null;
+      const onEarly = j.check ? (url) => { for (const x of sameSlug()) if (!(x.early || []).length) x.early = [url]; persist(j); } : null;
+      const prio = j.items.indexOf(it);
+      if (!contentBy.has(it.slug)) contentBy.set(it.slug, contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio }); }));
       let c = await contentBy.get(it.slug);
       stop();
       if (j.check) {   // 자동 재시도(다시 크롤)는 기다리지 않는다 — 작업이 끝난 뒤 뒤에서 (retryLater). 그동안 화면엔 '검토 필요 · 다시 시도 중'
@@ -1129,4 +1178,4 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };

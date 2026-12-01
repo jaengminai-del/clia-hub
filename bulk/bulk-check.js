@@ -371,8 +371,8 @@
     for (const u of C.units) {
       const t = document.createElement('div'), it = u[0];
       t.className = 'gd-it gd-wait'; t._k = ukey(u); t._cat = 'wait'; t.dataset.row = it.row;
-      // 준비 전 자리 (2026-12-01): CLIA 목록의 대표 이미지(320 WebP — CLIA 에 있던 제품은 작업 시작부터, 신규는 크롤 직후) ·
-      //   없으면 모델명 + 작은 로딩 표시 — PDP 첫 장이 실제로 오면 그 위를 덮는다 (빈 칸 · 깜빡임 없이)
+      // 준비 전 자리 (2026-12-01, 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 그리는 중인 PDP 맨 위(early) · 없으면 예전에 그려 둔
+      //   그 제품의 PDP 첫 장(prev) · 둘 다 없으면 모델명 + 작은 로딩 표시. 이번 작업의 PDP 가 실제로 오면 그 위를 덮는다 (빈 칸 · 깜빡임 없이)
       t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><span class="gd-ph" aria-hidden="true"><img class="gd-th" alt="" decoding="async" loading="lazy"><span class="gd-phm">${e(it.model || '')}</span><i class="gd-spin"></i></span><div class="gd-mv"></div><span class="gd-band"></span></div>
         <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       G.tiles.set(t._k, t); frag.appendChild(t);
@@ -380,14 +380,15 @@
     }
     gridEl.appendChild(frag);
 
-    // 대표 이미지: 서버가 알려 주는 대로 (jobView 의 thumb) — 다 받은 뒤에 보이게 (빈 그림이 깜빡이지 않게)
+    // 먼저 보여 줄 PDP: 이번 작업의 맨 위(early, 그리는 중) → 예전 PDP 첫 장(prev). 다 받은 뒤에 보이게 (빈 그림이 깜빡이지 않게)
     function thumb(t, u) {
-      const th = (u.find((x) => x.thumb) || {}).thumb;
-      if (!th || t._th === th) return;
-      t._th = th;
+      const it = u.find((x) => (x.early || []).length) || u.find((x) => x.prev) || {};
+      const src = (it.early || [])[0] || it.prev;
+      if (!src || t._th === src) return;
+      t._th = src;
       const im = t.querySelector('.gd-th');
       im.onload = () => t.classList.add('gd-hasth');
-      im.src = `/api/v1/img-thumb?w=320&url=${encodeURIComponent(th)}`;
+      im.src = /\/media\/slices\//.test(src) ? tiny(src) : src;
     }
     // PDP 장이 나오면(서버가 요약 · 확인 전에 early 로 알림) 칸이 열리기 전에 첫 장을 미리 받아 둔다 — 칸이 열릴 때 그림이 바로 (브라우저 캐시)
     function warm(t, u) {

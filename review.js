@@ -724,4 +724,15 @@ router.post('/api/v1/review/item/:slug/crop', cr.auth, (req, res) => {
   res.json({ ok: true, top, bottom });
 });
 
-module.exports = { router, prepState, enqueue, _reusable: reusable };
+// 검토 준비 때 그려 둔 PDP 첫 장 (2026-12-01, 벌크 Check 그리드): 이번 작업에서 새로 그리기 전에 칸에 먼저 보여 준다. 파일이 바뀔 때만 다시 읽는다
+const firstCache = new Map();
+function firstSlice(slug, ch) {
+  const fp = fileOf(cleanSlug(slug), CHANNELS.has(ch) ? ch : 'shopee');
+  let st; try { st = fs.statSync(fp); } catch (_) { return ''; }
+  const k = fp, c = firstCache.get(k);
+  if (c && c.m === st.mtimeMs) return c.v;
+  const rec = readJson(fp), v = (rec && rec.slices && rec.slices[0] && rec.slices[0].src) || '';
+  firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
+  return firstCache.get(k).v;
+}
+module.exports = { router, prepState, enqueue, firstSlice, _reusable: reusable };
