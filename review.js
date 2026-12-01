@@ -244,7 +244,8 @@ function reusable(other, hash, key, bytes) {
 function runPrep(input) {
   return new Promise((resolve, reject) => {
     const p = require('child_process').execFile(python(), ['review_prep.py'], { cwd: PY_DIR, timeout: 5 * 60 * 1000, maxBuffer: 16 * 1024 * 1024,
-      env: { ...process.env, PYTHONIOENCODING: 'utf-8' } }, (err, out, stderr) => {
+      // 검토 준비의 크로미움도 lg.com 이미지는 서버 사본으로 (2026-12-01 — 예전엔 직접 불렀다)
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${process.env.PORT || 3001}/api/v1/img-cache?url=` } }, (err, out, stderr) => {
       let d = {};
       try { d = JSON.parse(String(out || '')); } catch (_) {}
       if (err || d.error) return reject(new Error(d.error || String(stderr || err.message).trim().split('\n').pop().slice(0, 300)));

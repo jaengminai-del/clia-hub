@@ -13,3 +13,7 @@ __pycache__/
 crawler-py/share-api/*.pid
 crawler-py/share-api/url.txt
 crawler-py/share-api/PROMPT_FOR_PARTNER*.md
+
+# lg.com 세션 쿠키 (lg_worker.py — 서버에서 만들어 버킷에만 보관)
+media-cache/lg-sessions.json
+media-cache/lg-sessions.tmp

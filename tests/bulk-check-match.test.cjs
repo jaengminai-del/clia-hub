@@ -1,3 +1,5 @@
+// lg.com 요청은 시험용 가짜 fetch 로 (lg-fetch 기본 경로는 curl_cffi 작업자)
+process.env.LG_VIA = 'plain'; process.env.BULK_CHECK_VIA = 'node'; process.env.LG_FIRECRAWL_FALLBACK = '0';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -5,7 +5,7 @@
  * lg.com 이 서버를 막아 이미지가 빈칸으로 잘린다 — 운영 태국 Shopee Check(Live 140개, 11-28): '이미지 46/46장 로드 실패(빈칸)'가
  * 이어지고 140개 중 121개가 '빠진 이미지'. 같은 제품도 따로 돌리면 통과했다 (WT2116SHBB).
  * 그래서 슬라이스는 이미지를 이 사본으로만 받는다:
- *   로컬 media-cache/img/<키> → 버킷 media-img/<키> → lg.com (Node 로 받기 — 파이썬·크로미움 직접 요청과 달리 통과한다,
+ *   로컬 media-cache/img/<키> → 버킷 media-img/<키> → lg.com (2026-12-01부터 lg-fetch.js — Chrome 페이지 안에서, 막히면 Firecrawl.
  *   서버 전체 동시 IMG_FETCH_CONC(기본 6)개, 막히면 잠깐 기다렸다 다시). 한 번 받은 이미지는 다시 lg.com 에 가지 않는다.
  *
  *   GET /api/v1/img-cache?url=<https://www.lg.com/...>   lg.com 주소만. 없어진 이미지(404 · 410)는 404, 끝내 못 받으면 502
@@ -84,11 +84,19 @@ function fetchOnce(u, hops = 0) {
 //   90초씩 기다려 한 장 그리기가 약 125초 — 그래도 이미지는 전부 빈칸(20/20)이었다. 기다려서 얻은 것이 없다.
 //   그래서: 막혔다는 걸 알면(COOL 동안) 새 요청은 바로 실패 → 슬라이스는 몇 초 만에 끝나고 '빠진 이미지'로 표시, 벌크가 작업 뒤에 다시 그린다.
 //   시간 초과 · 5xx 같은 일시 오류만 짧게 다시 (0 · 2 · 6초). 없어진 이미지(404 · 410)는 바로 끝.
+// lg.com 에서 받기 (2026-12-01, 장혁 결정): lg-fetch.js — 상시 Chrome 페이지 안에서 받아 Chrome 과 같은 지문(쿠키 · TLS · HTTP2)으로,
+//   막히면 그쪽이 쉬었다 다시 · 마지막엔 Firecrawl. 예전 Node https.get(UA · Referer 만)은 운영에서 자주 막혔다 (11/28 · 12/1)
+async function viaLgFetch(u) {
+  const r = await require('./lg-fetch').binary(u.href);
+  const buf = r.buf || Buffer.alloc(0), type = sniff(buf);
+  if (r.statusCode === 200 && type && buf.length <= MAX_BYTES) return buf;
+  throw Object.assign(new Error(`lg.com ${r.statusCode}${type ? '' : ' (not an image)'} via ${r.via}`), { status: r.statusCode, gone: r.statusCode === 404 || r.statusCode === 410 });
+}
 const api = {
   DIR,
   DELAYS: [0, 2000, 6000],
   COOL: 60000,
-  fetchRemote: fetchOnce,
+  fetchRemote: viaLgFetch,
 };
 let coolUntil = 0;
 const blocked = () => Object.assign(new Error('lg.com is blocking image downloads right now'), { status: 503, blocked: true });

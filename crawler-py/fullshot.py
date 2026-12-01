@@ -288,7 +288,8 @@ def _launch(p):
 
 def check(url: str) -> dict:
     """찍지 않고 열린 주소만 — 예전 캡처가 제품 페이지였는지 확인 (없어진 제품은 홈으로 넘어간다)."""
-    from playwright.sync_api import sync_playwright
+    import browsers   # Patchright → Playwright (2026-12-01)
+    sync_playwright = browsers.pick_sync()
     t0 = time.time()
     with sync_playwright() as p:
         browser = _launch(p)
@@ -320,7 +321,8 @@ def check(url: str) -> dict:
 
 
 def capture_direct(url: str, out: Path, scale: float = 0.5, quality: int = 80) -> dict:
-    from playwright.sync_api import sync_playwright
+    import browsers   # Patchright → Playwright (2026-12-01)
+    sync_playwright = browsers.pick_sync()
     t0 = time.time()
     with sync_playwright() as p:
         browser = _launch(p)

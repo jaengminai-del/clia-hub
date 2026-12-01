@@ -664,7 +664,9 @@ async function settleImg(ai) {
   const img = (ai || []).find((x) => x.k === 'img'); if (!img || img.ok || !(img.at || []).length) return ai;
   await Promise.all(img.at.map(async (b) => {
     if (!/^https:\/\/www\.lg\.com\//.test(b.src || '')) return;
-    try { const r = await fetch(b.src, { method: 'HEAD', signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.lg.com/' } }); if (r.status === 404 || r.status === 410) b.lgGone = 1; } catch (_) {}
+    // lg.com 에 정말 없는 이미지인지 (2026-12-01): 이미지 사본(image-cache — 로컬 · 버킷 → lg-fetch Chrome → Firecrawl)으로.
+    //   예전 HEAD('Mozilla/5.0' 만)는 막혀서 판단을 못 했다. 받히면 사본이 남아 다음 그리기에 쓰인다
+    try { await require('./image-cache').get(b.src); } catch (e) { if (e.gone) b.lgGone = 1; }
   }));
   const left = img.at.filter((b) => !b.lgGone).length;
   img.goneOnLg = img.at.length - left; img.bad = left; img.n = left + (img.lg || 0); img.ok = !img.n;

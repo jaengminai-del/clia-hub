@@ -46,7 +46,7 @@ const run = (cmd, args) => new Promise((resolve, reject) =>
 function download(url, dest, redirects = 0) {
   return new Promise((resolve, reject) => {
     const lib = url.startsWith('https:') ? require('https') : require('http');
-    const req = lib.get(url, { headers: { 'User-Agent': UA, Referer: 'https://www.lg.com/' }, timeout: 60000 }, (res) => {
+    const req = lib.get(url, { headers: { ...require('./lg-fetch').headersFor('video'), 'sec-fetch-dest': 'video', Accept: '*/*' }, timeout: 60000 }, (res) => {   // Chrome 과 같은 머리 (2026-12-01)
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) {
         res.resume();
         return resolve(download(new URL(res.headers.location, url).href, dest, redirects + 1));
@@ -74,7 +74,15 @@ function ensureVideo(url) {
   if (fs.existsSync(dest)) return Promise.resolve({ vh, file: dest });
   if (!pending.has(vh)) {
     fs.mkdirSync(VIDEO_DIR, { recursive: true });
-    pending.set(vh, download(url, dest).finally(() => pending.delete(vh)));
+    // 직접(Chrome 머리)이 막히면 마지막으로 Firecrawl (lg-fetch.js 와 같은 규칙, LG_FIRECRAWL_FALLBACK=0 이면 끔)
+    pending.set(vh, download(url, dest).catch(async (e) => {
+      const lf = require('./lg-fetch');
+      if (process.env.LG_FIRECRAWL_FALLBACK === '0' || !process.env.FIRECRAWL_API_KEY) throw e;
+      const r = await lf.firecrawl(url, 'image');
+      if (r.statusCode !== 200 || !r.buf || !r.buf.length || r.buf.length > MAX_BYTES) throw e;
+      fs.writeFileSync(dest, r.buf);
+      return dest;
+    }).finally(() => pending.delete(vh)));
   }
   return pending.get(vh).then(() => ({ vh, file: dest }));
 }

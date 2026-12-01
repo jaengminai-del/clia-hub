@@ -118,8 +118,9 @@ def _sitemap_urls(cc: str) -> List[str]:
     sm = f"https://www.lg.com/{cc}/sitemap.xml"
     urls = []
     try:
-        r = requests.get(sm, headers={"User-Agent": UA}, timeout=60)
-        urls = re.findall(r"<loc>([^<]+)</loc>", r.text) if r.ok else []
+        import lg_fetch   # 직접은 Chrome 처럼 (2026-12-01)
+        text, status, _ = lg_fetch.fetch_html(sm, 60)
+        urls = re.findall(r"<loc>([^<]+)</loc>", text) if status == 200 else []
     except Exception as e:
         print(f"   ⚠️ sitemap 직접 요청 실패: {str(e)[:100]}")
     if not urls:     # 배포 서버(Railway)는 lg.com 직접 요청이 403 → Firecrawl rawHtml (하루 캐시라 국가당 1회)

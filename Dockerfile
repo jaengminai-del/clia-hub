@@ -19,7 +19,9 @@ RUN npm ci --omit=dev
 # Python 크롤러 의존성 + Playwright Chromium (버전 정합)
 COPY crawler-py/requirements.txt crawler-py/requirements.txt
 RUN pip install --no-cache-dir --break-system-packages -r crawler-py/requirements.txt \
- && python3 -m playwright install chromium
+ && python3 -m playwright install chromium \
+ && (python3 -m patchright install chrome || echo 'patchright chrome 설치 실패 — Playwright Chromium 으로 진행')
+# ↑ 2026-12-01: Patchright 가 쓰는 실제 Google Chrome (channel=chrome — lg.com Akamai 쿠키 받기 · 크롤 · 슬라이스). 실패해도 빌드는 계속 (browsers.py 가 Playwright 로)
 
 # 앱 소스 + 크롤링 캐시
 COPY . .

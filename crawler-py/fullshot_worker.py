@@ -180,7 +180,9 @@ async def run_job(get_browser, job: dict) -> dict:
 
 
 async def main():
-    from playwright.async_api import async_playwright
+    # Patchright(CDP 누출 패치) → 안 뜨면 Playwright (browsers.py, 2026-12-01)
+    import browsers
+    async_playwright = await browsers.pick_async()
     sem = asyncio.Semaphore(CONC)
     lock = asyncio.Lock()
     st = {"b": None, "n": 0, "active": 0}

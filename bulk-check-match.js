@@ -37,7 +37,21 @@ function pump() {
     verifyPage(url).then(resolve, () => resolve(null)).finally(() => { active--; pump(); });
   }
 }
+// lg.com 페이지 확인 (2026-12-01, 장혁 결정): lg-fetch.js — 상시 Chrome 페이지 안에서 head 까지만 (Chrome 지문 · 쿠키, 막히면 쉬었다 다시 →
+//   마지막 Firecrawl). 예전 Node fetch(UA 없음)는 운영에서 900개 중 794개가 '확인 못 함'이었다 (11/30). 넘겨주기는 최종 주소로 판단
 async function verifyPage(u) {
+  if (process.env.BULK_CHECK_VIA === 'node') return verifyNode(u);   // (예전 방식 — 비교 측정용)
+  let r;
+  try { r = await require('./lg-fetch').page(u.href, { headOnly: true }); } catch (_) { return null; }
+  if (!r) return null;
+  if (r.statusCode === 404 || r.statusCode === 410 || (r.statusCode === 200 && hidden(r.robots))) return false;
+  const to = parsed(r.url);
+  if (to && keyOf(to) !== keyOf(u)) return to.pathname.split('/')[1] === u.pathname.split('/')[1] ? false : null;
+  if (r.statusCode !== 200) return null;
+  const text = r.html || '', end = text.search(/<\/head\s*>/i);
+  return end < 0 ? null : pagePublic(text.slice(0, end), u);
+}
+async function verifyNode(u) {
   const res = await fetch(u.href, { redirect: 'manual', headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(6500) });
   if (res.status !== 200 || !/text\/html/i.test(res.headers.get('content-type') || '') || hidden(res.headers.get('x-robots-tag'))) {
     await res.body?.cancel();
