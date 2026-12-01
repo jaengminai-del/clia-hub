@@ -58,6 +58,8 @@ node server.js                # http://localhost:3001/clia/
 | GET | `/api/v1/archive/item/original?…&v=` · `/api/v1/archive/batch/:job/original` | 원복용 엑셀 (상품: 그 칸만 바로 앞 버전 · 배치: 바뀐 칸 모두 업로드 때 값) |
 | — | `node scripts/archive-backfill.js [--apply] [--limit N] [--from <업로드 ID·YYYY-MM-DD>]` · `--count` · `--assign <업로드> --market --country` | 버킷에 남아 있는 예전 벌크 업로드를 시간순으로 Archive 에 채우기 (기본은 미리 보기 — 쓰지 않음, LG.com 호출 · 이미지 사본 없음, 멱등) |
 | — | 환경 변수 `ARCHIVE_BACKFILL=dry` · `apply` | 서버가 뜬 뒤 60초 뒤 같은 채우기를 뒤에서 한 번 (dry 는 로그만, apply 는 기록 + 요약 `archive/backfill-report.json`). 비우면 아무것도 안 함 · 이미 한 업로드는 건너뜀 |
+| — | `ARCHIVE_BACKFILL=list` · `rebuild-dry` · `rebuild` (+ `ARCHIVE_PURGE_UPLOADS=<id,id,…>`) | list: 업로드마다 한 줄 (마켓 · 국가 · 행 수 · 상품 ID 범위 · 모델 샘플 · 합성 의심) · rebuild-dry / rebuild: 그 업로드들의 기록을 Archive 에서 빼기 (세기만 / 실제로, archive/ 안만 지우고 원본 bulk/ 는 그대로, 다시 기록되지 않음). 명령줄: `--list` · `--purge <ids> [--apply]` |
+| POST | `/api/v1/bulk/upload?…&archive=0` (또는 헤더 `X-Archive: off`) | **성능 · 합성 테스트 업로드는 꼭 이것으로** — Archive 에 기록하지 않는다 (작업 · 받기 · 채우기 때도) |
 
 ## 개발 메모
 

@@ -108,4 +108,17 @@ async function generic() {
   return build({ sheetName: 'Sheet1', rows });
 }
 
-module.exports = { generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };
+// 성능 테스트용 합성 엑셀 흉내 (상품 ID 가 1씩 연속 · 모델 몇 개 반복) — Archive 목록의 '합성 의심' · 지우기 테스트
+//   extra: [[상품 ID, 설명]] 를 앞에 더 넣는다 (실제 상품 ID 가 섞인 경우)
+async function synthetic(n, startId, { extra = [], names = 'th' } = {}) {
+  const models = ['OLED65C5PSA', '55QNED80TSA', 'FV1409S4W'];
+  const head = [['et_title_product_id', 'et_title_product_name', 'et_title_product_description', 'et_title_parent_sku', 'et_title_variation_sku'],
+    ['Product ID', 'Product Name', 'Product Description', 'Parent SKU', 'Variation SKU']];
+  const th = names === 'th' ? ' สินค้า' : '';
+  const rows = [...head,
+    ...extra.map(([id, desc], i) => [id, `LG product ${i}${th}`, desc, models[i % 3], '']),
+    ...Array.from({ length: n }, (_, i) => [startId + i, `LG test item ${i}${th}`, `Perf description ${i % 5}`, models[i % 3], ''])];
+  return build({ sheetName: 'Template', rows });
+}
+
+module.exports = { synthetic, generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };

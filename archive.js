@@ -260,17 +260,139 @@ const firstMs = (x) => Math.min(...x.seen.map(msOf));
 function renumber(item) {
   item.versions = item.versions.map((x, i) => [x, i]).sort((a, b) => firstMs(a[0]) - firstMs(b[0]) || a[1] - b[1]).map(([x], i) => Object.assign(x, { v: i + 1 }));
 }
+// 버전 수 = 서로 다른 내용 수 · 마지막 = 가장 최근에 기록된 때 (업로드 · CLIA 결과)
+function indexEntry(it) {
+  const occ = it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o)).pop();
+  return { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
+    last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind };
+}
 async function saveIndex(market, cc, items) {
   await locked(indexPath(market, cc), async () => {
     const idx = (await getJson(indexPath(market, cc))) || {};
-    for (const it of items) {
-      // 버전 수 = 서로 다른 내용 수 · 마지막 = 가장 최근에 기록된 때 (업로드 · CLIA 결과)
-      const occ = it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o)).pop();
-      idx[it.pid] = { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
-        last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind };
-    }
+    for (const it of items) idx[it.pid] = indexEntry(it);
     await putJson(indexPath(market, cc), idx);
   });
+}
+
+// ── 빼기 · 지우기 (테스트 · 합성 업로드) ──
+// archive/excluded.json { ids: { <업로드>: { at, why } } } — 여기 든 업로드는 다시 기록하지 않는다 (업로드 경로 · 작업 · 채우기 모두)
+async function excludedIds() { const e = await getJson('archive/excluded.json'); return new Set(Object.keys((e && e.ids) || {})); }
+/** archive/ 아래 키 목록 (버킷 + 로컬 사본) */
+async function listKeys(prefix) {
+  if (!prefix.startsWith('archive/')) throw new Error('archive/ only');
+  const out = new Set();
+  if (store.enabled()) for (const k of (await store.listRemote(prefix)).keys()) out.add(k);
+  const walk = (d, rel) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of es) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else out.add(rel + e.name); } };
+  walk(path.join(DIR, prefix), prefix);
+  return [...out].filter((k) => !(dry() && dry().has(k + '\u0000deleted')));
+}
+/** 지우기 — archive/ 접두사 안만 (원본 업로드 bulk/<업로드>/ 등 다른 것은 절대 지우지 않는다) */
+async function del(keys) {
+  if (!keys.length) return;
+  const bad = keys.find((k) => !/^archive\/[\w.\/-]+$/.test(k) || k.includes('..'));
+  if (bad) throw new Error('refusing to delete outside archive/: ' + bad);
+  const DRY = dry();
+  if (DRY) { for (const k of keys) { DRY.delete(k); DRY.set(k + '\u0000deleted', true); } return; }
+  for (const k of keys) fs.rmSync(path.join(DIR, k), { force: true });
+  if (store.enabled()) await store.deleteKeys(keys);
+}
+
+/**
+ * 업로드 기록을 Archive 에서 완전히 뺀다 (지정한 업로드 ID 들 — 합성 · 테스트 업로드).
+ *   그 업로드(와 그 업로드로 만든 작업의 CLIA 결과)의 '그때 내용' 기록을 상품마다 빼고, 남은 기록이 없는 버전 · 상품은 지운다.
+ *   버전은 내용 · 시간 기준이라, 남은 업로드만으로 시간순 다시 반영한 것과 같은 결과다 (남은 버전 번호도 다시 매김).
+ *   그 마켓 · 국가 목록(index)은 남은 상품으로 다시 만들고, 업로드 · 작업 기록, 다른 데서 안 쓰는 파일 · 글 사본도 지운다.
+ *   지운 업로드는 archive/excluded.json 에 넣어 업로드 경로 · 작업 · 채우기가 다시 기록하지 않게 한다.
+ *   apply 가 아니면 세기만 한다 (쓰기 · 지우기 없음). 다시 돌려도 할 일이 없으면 아무것도 바꾸지 않는다.
+ */
+async function purgeUploads(ids, { apply = false, log = () => {} } = {}) {
+  const P = new Set((ids || []).map((x) => String(x).trim().toLowerCase()).filter((x) => /^[0-9a-f]{16}$/.test(x)));
+  const R = { mode: apply ? 'apply' : 'dry-run', requested: P.size, recorded: [], pending: [], notFound: [], jobs: [], groups: {},
+    itemsTouched: 0, itemsDeleted: 0, versionsRemoved: 0, occurrencesRemoved: 0, files: 0, texts: 0, excludedAdded: 0, changed: false };
+  if (!P.size) return R;
+  const groups = new Set(), files = new Set(), dropKeys = [];
+  for (const id of P) {
+    const man = await getJson(`archive/uploads/${id}.json`), pend = await getJson(`archive/pending/${id}.json`);
+    if (man) { R.recorded.push(id); groups.add(`${man.market}/${man.country}`); files.add(man.file); dropKeys.push(`archive/uploads/${id}.json`); }
+    if (pend) { if (!man) R.pending.push(id); files.add(pend.file); dropKeys.push(`archive/pending/${id}.json`); }
+    if (!man && !pend) R.notFound.push(id);
+  }
+  for (const k of await listKeys('archive/jobs/')) {
+    const j = await getJson(k);
+    if (j && P.has(j.upload)) { R.jobs.push(j.job); groups.add(`${j.market}/${j.country}`); files.add(j.file); dropKeys.push(k); }
+  }
+  const ex = await excludedIds(), add = [...P].filter((id) => !ex.has(id));
+  R.excludedAdded = add.length;
+  // 상품마다: 지울 업로드의 기록을 뺀다
+  const removedTexts = new Set(), writes = [], itemDel = [];
+  for (const g of groups) {
+    const [market, cc] = g.split('/');
+    let n = 0, gone = 0;
+    for (const k of await listKeys(`archive/items/${market}/${cc}/`)) {
+      const item = await getJson(k);
+      if (!item) continue;
+      let changed = false;
+      for (const v of item.versions) {
+        const keep = v.seen.filter((o) => !P.has(o.upload));
+        if (keep.length === v.seen.length) continue;
+        changed = true;
+        R.occurrencesRemoved += v.seen.length - keep.length;
+        v.seen.filter((o) => P.has(o.upload)).forEach((o) => o.text && removedTexts.add(o.text));
+        removedTexts.add(v.text);
+        v.seen = keep;
+        if (keep.length) { const first = keep.slice().sort((a, b) => msOf(a) - msOf(b))[0]; v.text = first.text || v.text; v.kind = first.kind; }
+      }
+      if (!changed) continue;
+      const before = item.versions.length;
+      item.versions = item.versions.filter((v) => v.seen.length);
+      R.versionsRemoved += before - item.versions.length;
+      n++;
+      if (!item.versions.length) { gone++; itemDel.push(k); } else { renumber(item); writes.push([k, item]); }
+    }
+    R.groups[g] = { itemsTouched: n, itemsDeleted: gone };
+    R.itemsTouched += n; R.itemsDeleted += gone;
+  }
+  // 다른 데서 안 쓰는 파일 · 글 사본 (남은 업로드 · 작업 · 보류 기록과 남은 상품 전부를 본다)
+  const keepFiles = new Set();
+  for (const pre of ['archive/uploads/', 'archive/jobs/', 'archive/pending/']) {
+    for (const k of await listKeys(pre)) { if (dropKeys.includes(k)) continue; const m = await getJson(k); if (m && m.file) keepFiles.add(m.file); }
+  }
+  const delFiles = [...files].filter((h) => h && !keepFiles.has(h)).map((h) => `archive/files/${h}.xlsx`);
+  const keepTexts = new Set();
+  const rewritten = new Map(writes), deletedItems = new Set(itemDel);
+  if (removedTexts.size) {
+    for (const k of await listKeys('archive/items/')) {
+      if (deletedItems.has(k)) continue;
+      const it = rewritten.get(k) || await getJson(k);
+      for (const v of (it && it.versions) || []) { keepTexts.add(v.text); v.seen.forEach((o) => o.text && keepTexts.add(o.text)); }
+    }
+  }
+  const delTexts = [...removedTexts].filter((h) => h && !keepTexts.has(h)).map((h) => `archive/text/${h}.txt`);
+  R.files = delFiles.length; R.texts = delTexts.length;
+  R.changed = !!(R.recorded.length || R.pending.length || R.jobs.length || R.itemsTouched || add.length);
+  log(`${R.mode}: 업로드 ${P.size}개 (기록됨 ${R.recorded.length} · 보류 ${R.pending.length} · 없음 ${R.notFound.length}) · 작업 ${R.jobs.length}`);
+  for (const [g, x] of Object.entries(R.groups)) log(`  ${g}: 상품 ${x.itemsTouched}개에서 빼기 → 그중 ${x.itemsDeleted}개는 남는 기록이 없어 삭제`);
+  log(`  버전 -${R.versionsRemoved} · 그때 기록 -${R.occurrencesRemoved} · 파일 사본 -${R.files} · 글 사본 -${R.texts}`);
+  if (!apply || !R.changed) return R;
+  // 쓰기 순서: 제외 목록 → 상품 → 목록(index) → 지우기 (중간에 꺼져도 다시 돌리면 이어진다)
+  if (add.length) {
+    const e = (await getJson('archive/excluded.json')) || { ids: {} };
+    for (const id of add) e.ids[id] = { at: new Date().toISOString(), why: 'purged' };
+    await putJson('archive/excluded.json', e);
+  }
+  for (const [k, it] of writes) await locked(k, () => putJson(k, it));
+  await del(itemDel);
+  for (const g of groups) {
+    const [market, cc] = g.split('/');
+    await locked(indexPath(market, cc), async () => {
+      const idx = {};
+      for (const k of await listKeys(`archive/items/${market}/${cc}/`)) { const it = await getJson(k); if (it && it.versions.length) idx[it.pid] = indexEntry(it); }
+      await putJson(indexPath(market, cc), idx);
+    });
+  }
+  await del([...dropKeys, ...delFiles, ...delTexts]);
+  return R;
 }
 
 /**
@@ -356,6 +478,8 @@ function recordAll(o) {
   return p;
 }
 async function recordAllNow(o) {
+  if (o.optOut) return { status: 'skip', reason: 'opted out (archive=0)' };
+  if ((await excludedIds()).has(o.upload)) return { status: 'skip', reason: 'excluded' };
   if (await getJson(`archive/uploads/${o.upload}.json`)) return { status: 'skip', reason: 'already recorded' };
   const forced = MARKETS.includes(o.market) && ccOk(o.country);
   const held = await getJson(`archive/pending/${o.upload}.json`);
@@ -388,6 +512,7 @@ async function ensureUpload(upload, { market, country }) {
     if (buf) up = { buf, meta: { fileName: pend.fileName, at: pend.uploadAt } };
   }
   if (!up) return { status: 'skip', reason: 'upload not found' };
+  if (up.meta.archive === false) return { status: 'skip', reason: 'opted out (archive=0)' };
   const wb = await xlsx.load(up.buf), analysis = require('./bulk-routes').analyze(wb, up.meta.fileName || 'upload.xlsx');
   return recordAll({ upload, buf: up.buf, wb, analysis, rows: rowsOf(analysis), fileName: up.meta.fileName, uploadAt: up.meta.at, market, country });
 }
@@ -425,9 +550,10 @@ async function deliveryNow(j, resultBuf) {
   const jobs = require('./bulk-jobs');
   const market = j.channel, cc = jobs.countryOf(j);
   if (!MARKETS.includes(market) || !ccOk(cc)) return null;
-  await ensureUpload(j.upload, { market, country: cc });
   const up = await jobs.readUpload(j.upload);
   if (!up) throw new Error('uploaded file expired');
+  if (up.meta.archive === false || (await excludedIds()).has(j.upload)) return null;   // 기록하지 않기로 한 업로드 (archive=0 · 지운 업로드)
+  await ensureUpload(j.upload, { market, country: cc });
   const [src, res] = await Promise.all([xlsx.load(up.buf), xlsx.load(resultBuf)]);
   const s0 = src.sheets.find((s) => s.path === j.sheet), s1 = res.sheets.find((s) => s.path === j.sheet);
   if (!s0 || !s1) throw new Error('sheet not found');
@@ -583,5 +709,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };

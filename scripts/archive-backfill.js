@@ -11,7 +11,9 @@
  *   node scripts/archive-backfill.js --count              업로드 수 · 기간 · 버킷 보관 규칙만 (읽기 전용)
  *   node scripts/archive-backfill.js --assign <업로드 ID> --market shopee --country th [--apply]   마켓 · 국가를 못 정했던 업로드 지정
  *   --json                                                 마지막 요약을 JSON 으로
- *   서버 자동 실행: 환경 변수 ARCHIVE_BACKFILL=dry|apply (auto() — 아래)
+ *   node scripts/archive-backfill.js --list                업로드마다 한 줄 (마켓 · 국가 · 행 수 · 상품 ID 범위 · 모델 샘플 · 합성 의심) — 읽기 전용
+ *   node scripts/archive-backfill.js --purge <id,id,…> [--apply]   그 업로드들의 기록을 Archive 에서 완전히 빼기 (기본은 세기만)
+ *   서버 자동 실행: 환경 변수 ARCHIVE_BACKFILL=dry|apply|list|rebuild-dry|rebuild (auto() — 아래)
  *
  * 읽는 곳 (읽기만): 버킷 bulk/<업로드>/source.xlsx · meta.json(올린 시각 · 파일 이름) — 없으면 로컬 media-cache/bulk/…,
  *   작업 bulk/jobs/*.json (그 업로드로 만든 작업의 마켓 · 나라), bulk/history.json (상품 ID → 나라).
@@ -31,7 +33,7 @@ const setLocalDir = (d) => { LOCAL = d; };
 const ID = /^[0-9a-f]{16}$/;
 
 function args(argv) {
-  const o = { apply: false, limit: 0, from: '', count: false, json: false, assign: '', market: '', country: '' };
+  const o = { apply: false, limit: 0, from: '', count: false, json: false, assign: '', market: '', country: '', list: false, purge: '' };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], next = () => argv[++i] || '';
     if (a === '--apply') o.apply = true;
@@ -40,6 +42,8 @@ function args(argv) {
     else if (a === '--from') o.from = next();
     else if (a === '--count') o.count = true;
     else if (a === '--json') o.json = true;
+    else if (a === '--list') o.list = true;
+    else if (a === '--purge') o.purge = next();
     else if (a === '--assign') o.assign = next();
     else if (a === '--market') o.market = next();
     else if (a === '--country') o.country = next().toLowerCase();
@@ -68,7 +72,8 @@ async function keys(prefix) {
 /** 업로드 목록 (시간순) — [{ id, fileName, at, exportAt, job }] · 원본이나 meta 가 없는 것은 { id, missing } */
 async function uploads(log) {
   const all = await keys('bulk/');
-  const ids = new Set(), metas = new Set(), sources = new Set();
+  const ids = new Set(), metas = new Set(), sources = new Set(), sizes = new Map();
+  if (store.enabled()) for (const [k, v] of await store.listRemote('bulk/')) { const m = /^bulk\/([0-9a-f]{16})\/source\.xlsx$/.exec(k); if (m) sizes.set(m[1], v.size || 0); }
   for (const k of all) {
     const m = /^bulk\/([0-9a-f]{16})\/(source\.xlsx|meta\.json)$/.exec(k);
     if (!m) continue;
@@ -90,7 +95,8 @@ async function uploads(log) {
     const meta = await readJson(`bulk/${id}/meta.json`);
     if (!meta || !(meta.at > 0)) { list.push({ id, missing: 'meta.json missing (upload time unknown)', at: 0 }); continue; }
     const fileName = meta.fileName || 'upload.xlsx';
-    list.push({ id, fileName, at: meta.at, exportAt: archive.exportAt(fileName, meta.at), job: jobOf.get(id) || null });
+    list.push({ id, fileName, at: meta.at, exportAt: archive.exportAt(fileName, meta.at), job: jobOf.get(id) || null, optOut: meta.archive === false,
+      size: sizes.get(id) || 0 });
   }
   const ms = (u) => (u.exportAt ? Date.parse(u.exportAt + 'Z') : u.at);
   return list.sort((a, b) => a.at - b.at || ms(a) - ms(b) || a.id.localeCompare(b.id));
@@ -116,6 +122,7 @@ async function run(opts = {}, log = console.log) {
     log(`${o.compact ? 'start ' : 'Archive backfill — '}${o.apply ? 'APPLY (archive/ 에 씀)' : 'DRY-RUN (아무것도 쓰지 않음)'} · 버킷 ${store.enabled() ? '켜짐' : '꺼짐 (로컬만)'}`);
     const list = await uploads(log);
     const hist = await history();
+    const excluded = await archive.excludedIds();
     const S = { mode: o.apply ? 'apply' : 'dry-run', uploads: list.length, recorded: 0, pending: 0, newItems: 0, newVersions: 0, same: 0,
       skipped: {}, byMarketCountry: {}, pendingList: [], errors: [], next: null, stopped: false };
     const skip = (why) => { S.skipped[why] = (S.skipped[why] || 0) + 1; };
@@ -128,6 +135,8 @@ async function run(opts = {}, log = console.log) {
       if (!started) { skip('before --from'); continue; }
       const tag = `[${i + 1}/${list.length}] ${u.at ? day(u.at) : '—'} ${u.id} ${u.fileName || ''}`;
       if (u.missing) { line(`${tag}  건너뜀: ${u.missing}`); skip(u.missing); continue; }
+      if (u.optOut) { line(`${tag}  건너뜀: archive=0`); skip('opted out (archive=0)'); continue; }
+      if (excluded.has(u.id)) { line(`${tag}  건너뜀: 제외됨 (지운 업로드)`); skip('excluded'); continue; }
       if (o.stop()) { S.stopped = true; S.next = u.id; log(`멈춤 (재배포) — 다음 시작 때 ${u.id} 부터 이어서`); break; }
       // 이미 한 것은 원본을 읽지도 않고 건너뜀 (재시작해도 빠르게)
       if (await archive.getJson(`archive/uploads/${u.id}.json`)) { line(`${tag}  건너뜀: already recorded`); skip('already recorded'); continue; }
@@ -215,29 +224,104 @@ async function count(log = console.log) {
   return { uploads: list.length, ok: ok.length, months };
 }
 
+// ── 목록 (읽기 전용): 업로드마다 한 줄 + 합성 · 테스트 의심 ──
+const SYN_NAME = /test|perf|synthetic|bench|dummy|fake|sample|mock|load/i;
+/** 합성 의심 표시: 상품 ID 가 1씩 연속 증가 · 둥근 수에서 시작 · 파일 이름 · 모델 반복 */
+function suspicion({ fileName, pids, models }) {
+  const flags = [];
+  const ids = [...new Set(pids)].map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  if (ids.length >= 10) {
+    let seq = 0;
+    for (let i = 1; i < ids.length; i++) if (ids[i] - ids[i - 1] === 1) seq++;
+    const r = seq / (ids.length - 1);
+    if (r >= 0.5) flags.push(`연속 ID ${Math.round(r * 100)}%`);
+    if (ids[0] >= 1e6 && ids[0] % 1e5 === 0) flags.push(`ID 가 ${ids[0]} 에서 시작`);
+  }
+  if (SYN_NAME.test(String(fileName || ''))) flags.push('파일 이름');
+  const m = models.filter(Boolean);
+  if (m.length >= 20 && new Set(m).size / m.length < 0.3) flags.push(`모델 반복 (${new Set(m).size}종/${m.length}행)`);
+  return flags;
+}
+async function listAll(log = console.log) {
+  return archive.withDryRun(async () => {   // 읽기만 — Archive 읽기의 로컬 캐시도 쓰지 않는다
+    const list = await uploads(log), hist = await history(), excluded = await archive.excludedIds();
+    const out = [];
+    for (const [i, u] of list.entries()) {
+      const head = `${i + 1}/${list.length} ${u.at ? day(u.at) : '—'} ${u.id} ${u.fileName || ''}`;
+      if (u.missing) { log(`${head} · ${u.missing}`); out.push({ id: u.id, missing: u.missing }); continue; }
+      const buf = await read(`bulk/${u.id}/source.xlsx`);
+      const kb = Math.round((u.size || (buf ? buf.length : 0)) / 1024);
+      let analysis;
+      try { analysis = require('../bulk-routes').analyze(await xlsx.load(buf), u.fileName); }
+      catch (e) { log(`${head} ${kb}KB · 읽을 수 없음 (${e.message})`); out.push({ id: u.id, error: e.message }); continue; }
+      const rows = analysis.rows.filter((r) => /^\d{3,20}$/.test(String(r.id || '').trim()));
+      const pids = rows.map((r) => String(r.id).trim()), models = archive.rowsOf(analysis).map((r) => r.model);
+      const man = await archive.getJson(`archive/uploads/${u.id}.json`), pend = await archive.getJson(`archive/pending/${u.id}.json`);
+      let where;
+      if (man) where = `${man.market}/${man.country} 기록됨`;
+      else if (excluded.has(u.id)) where = '제외됨';
+      else if (u.optOut) where = 'archive=0';
+      else if (pend && !pend.resolved) where = `보류 (${pend.reason})`;
+      else {
+        const mk = (u.job && u.job.channel) || analysis.channel || '?';
+        const cc = (await archive.countryFor(analysis, '', { job: u.job, hist, fileName: u.fileName })) || '?';
+        where = `${mk}/${cc} 기록 안 됨`;
+      }
+      const sorted = pids.map(Number).sort((a, b) => a - b);
+      const sample = [...new Set(models.filter(Boolean))].slice(0, 3);
+      const flags = suspicion({ fileName: u.fileName, pids, models });
+      log(`${head} ${kb}KB · ${where} · 행 ${rows.length} · ID ${sorted.length ? `${sorted[0]}~${sorted[sorted.length - 1]}` : '—'} · 모델 ${sample.join(', ') || '—'}${flags.length ? ' · ⚠ 합성 의심: ' + flags.join(', ') : ''}`);
+      out.push({ id: u.id, at: u.at, fileName: u.fileName, kb, where, rows: rows.length, min: sorted[0], max: sorted[sorted.length - 1], models: sample, flags });
+      await new Promise((r) => setImmediate(r));   // 서버에서 돌 때 요청 처리에 양보
+    }
+    const sus = out.filter((x) => x.flags && x.flags.length);
+    log(`목록 끝: 업로드 ${out.length}개 · 합성 의심 ${sus.length}개`);
+    if (sus.length) log(`  ARCHIVE_PURGE_UPLOADS=${sus.map((x) => x.id).join(',')}`);
+    return { uploads: out, suspects: sus.map((x) => x.id) };
+  });
+}
+
+/** 지정한 업로드의 기록을 Archive 에서 빼기 — apply 가 아니면 세기만 */
+async function purge({ ids, apply }, log = console.log) {
+  const list = String(Array.isArray(ids) ? ids.join(',') : ids || '').split(/[\s,]+/).filter(Boolean);
+  const bad = list.filter((x) => !/^[0-9a-f]{16}$/i.test(x));
+  if (bad.length) log(`업로드 ID 형식이 아님 (무시): ${bad.join(', ')}`);
+  const body = () => archive.purgeUploads(list, { apply, log });
+  const R = apply ? await body() : await archive.withDryRun(body);
+  if (!R.changed) log('할 일 없음 — 바꾼 것 없음');
+  else if (apply) { await archive.putJson('archive/purge-report.json', { ...R, ids: list, finishedAt: new Date().toISOString() }); log('요약 → archive/purge-report.json'); }
+  else log('(미리 보기 — 아무것도 지우지 않았습니다. 지우려면 ARCHIVE_BACKFILL=rebuild)');
+  return R;
+}
+
 /**
  * 서버가 스스로 (2026-12-01 — 운영 셸 없이): 환경 변수 ARCHIVE_BACKFILL
  *   없음 · 빈 값 = 아무것도 안 함 · 'dry' = 미리 보기(쓰기 없음, 로그만) · 'apply' = 기록 + 요약을 버킷 archive/backfill-report.json 에
+ *   'list' = 업로드마다 한 줄 (읽기 전용) · 'rebuild-dry' / 'rebuild' = ARCHIVE_PURGE_UPLOADS=<id,id,…> 의 기록을 빼기 (세기만 / 실제로)
+ *   — rebuild 는 archive/ 안만 지운다 (원본 업로드 bulk/<업로드>/ 는 절대 지우지 않음). 지운 업로드는 다시 기록되지 않는다
  * 서버가 뜬 뒤 delayMs(기본 60초) 뒤, 버킷 → 로컬 제품 데이터를 받고 이전 서버가 끝난 뒤(drain gate) 시작한다.
  * 한 번에 하나씩, 업로드 사이 pauseMs(기본 300ms) 쉬며 요청 처리에 양보. 재배포 때(drain)는 다음 업로드를 시작하지 않고 멈춘다.
  * 이미 기록된 업로드는 건너뛰므로 켜 둔 채 다시 시작해도 안전 — 할 일이 없으면 버킷에 아무것도 쓰지 않는다.
  */
 let autoRun = null;
-function auto({ mode = process.env.ARCHIVE_BACKFILL, delayMs = 60000, pauseMs = 300, log, gate } = {}) {
+function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCHIVE_PURGE_UPLOADS, delayMs = 60000, pauseMs = 300, log, gate } = {}) {
   const m = String(mode || '').trim().toLowerCase();
   if (!m) return null;
   const L = log || ((x) => console.log('[archive-backfill] ' + x));
-  if (!['dry', 'apply'].includes(m)) { L(`ARCHIVE_BACKFILL=${m} — 'dry' 또는 'apply' 만 — 실행하지 않음`); return null; }
+  if (!['dry', 'apply', 'list', 'rebuild-dry', 'rebuild'].includes(m)) { L(`ARCHIVE_BACKFILL=${m} — dry · apply · list · rebuild-dry · rebuild 만 — 실행하지 않음`); return null; }
+  if (m.startsWith('rebuild') && !String(purgeIds || '').trim()) { L(`ARCHIVE_BACKFILL=${m} 인데 ARCHIVE_PURGE_UPLOADS 가 비어 있음 — 실행하지 않음`); return null; }
   if (autoRun) return autoRun;
   const drain = require('../drain');
   let stop = false, busy = 0;
   drain.register({ name: 'archive-backfill', pause: () => { stop = true; }, busy: () => busy });
-  L(`${m === 'apply' ? 'apply' : 'dry-run'} — ${Math.round(delayMs / 1000)}초 뒤 시작`);
+  L(`${m === 'dry' ? 'dry-run' : m} — ${Math.round(delayMs / 1000)}초 뒤 시작`);
   autoRun = new Promise((r) => setTimeout(r, delayMs))
     .then(async () => {
       if (store.enabled()) await store.whenPulled(10 * 60 * 1000);   // 모델명 매칭용 제품 데이터
       await (gate || drain.gate)();
       if (stop) return null;
+      if (m === 'list') return listAll(L);
+      if (m.startsWith('rebuild')) { busy = 1; try { return await purge({ ids: purgeIds, apply: m === 'rebuild' }, L); } finally { busy = 0; } }
       const S = await run({ apply: m === 'apply', compact: true, pauseMs, stop: () => stop, busy: (n) => { busy = n; } }, L);
       if (m === 'apply' && (S.recorded || S.pending || S.errors.length)) {
         await archive.putJson('archive/backfill-report.json', { ...S, finishedAt: new Date().toISOString() });
@@ -249,11 +333,11 @@ function auto({ mode = process.env.ARCHIVE_BACKFILL, delayMs = 60000, pauseMs = 
   return autoRun;
 }
 
-module.exports = { run, assign, count, args, setLocalDir, auto, _resetAuto: () => { autoRun = null; } };
+module.exports = { run, assign, count, args, setLocalDir, auto, listAll, purge, suspicion, _resetAuto: () => { autoRun = null; } };
 
 if (require.main === module) {
   const o = args(process.argv.slice(2));
-  const job = o.count ? count() : o.assign ? assign(o) : run(o);
+  const job = o.count ? count() : o.list ? listAll() : o.purge ? purge({ ids: o.purge, apply: o.apply }) : o.assign ? assign(o) : run(o);
   job.then((r) => { if (o.json) console.log(JSON.stringify(r, null, 1)); })
     .catch((e) => { console.error('archive-backfill:', e.message); process.exit(1); });
 }
