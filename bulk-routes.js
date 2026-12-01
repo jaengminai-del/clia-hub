@@ -266,6 +266,12 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   const check = req.query.check === '1' && !!a.cols.desc;
   const id = crypto.randomBytes(8).toString('hex');
   const t0 = Date.now();
+  // Archive (archive.js): 업로드만으로 — 상품 ID 가 있는 모든 행의 설명 칸을 지금 상태로. 응답 · 나라 확인 · 매칭과 따로 바로 뒤에서
+  //   (LG.com 조회 없음). 행 목록 · 모델은 매칭이 행을 고치기 전에 지금 떠 둔다. 마켓 · 국가를 못 정하면 pending (목록에 안 섞임)
+  const archive = require('./archive');
+  archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: String(req.query.country || '').toLowerCase(), fileName, uploadAt: t0 })
+    .then((r) => { if (r.status !== 'recorded') console.log(`[archive] upload ${fileName}: ${r.status} (${r.reason})`); })
+    .catch((e) => console.warn('[archive] upload', id, e.message));
   // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
   const eta = require('./bulk-eta');
   let pctMax = 0;
@@ -279,10 +285,7 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
       const out = await (check ? addCheckMatches(a, req.query.country, (p) => onProgress(withPct(p))) : addLgUrls(a, req.query.country));
       const at = Date.now();
       await bulkJobs.saveUpload(id, buf, { fileName, at });
-      // Archive (archive.js): 매칭된 모든 행의 설명 칸을 지금 상태로 — 기다리지 않는다 (마켓을 모르면 작업을 만들 때)
-      const archive = require('./archive');
-      archive.recordUpload({ upload: id, buf, wb, ...archive.fromAnalysis(out), country: String(req.query.country || '').toLowerCase(), fileName, uploadAt: at })
-        .catch((e) => console.warn('[archive] upload', id, e.message));
+      archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
       const st = out.selected && out.selected.stats;
       if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
       if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
@@ -425,8 +428,8 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const j = bulkJobs.create({ upload: b.id, channel: b.channel, country, sheet: b.sheet, descCol, items, base, skus, skuCol, check: ck,
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
     notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en' });
-  // Archive: 업로드 때 마켓을 몰라 못 남겼으면 지금 고른 마켓으로 (이미 남겼으면 그대로)
-  if (country) require('./archive').ensureUpload(b.id, { market: b.channel, country, rows: items.map((it) => ({ row: it.row, model: it.model || '' })) })
+  // Archive: 업로드 때 마켓 · 국가를 못 정해 pending 이었으면 지금 고른 것으로 (이미 남겼으면 그대로)
+  if (country) require('./archive').ensureUpload(b.id, { market: b.channel, country })
     .catch((e) => console.warn('[archive] build', b.id, e.message));
   // 내보낸 엑셀의 상품 ID 를 그 나라 히스토리에 (다음 업로드 확인용)
   bulkCountry.remember(country, sheetOut, analyze, (buf) => xlsx.load(buf)).catch((e) => console.warn('[bulk-country]', e.message));
