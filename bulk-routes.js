@@ -498,7 +498,7 @@ router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
 
 // 중단 (실수로 내보내기를 눌렀을 때) — 진행 중일 때만
 // 벌크 Check · Review 버튼 (2026-11-26 · 2026-12-01): { rows: [행…], action: 'ok' | 'changes' (수정 요청) | 'remove' | 'undo' (뺌 · 수정 요청 되돌리기) | 'retry',
-//   by, override, reviewed (ok: row → hash/contentDigest), comment · pos (changes: 사유 · PDP 위치) } — 공유 링크로는 bulk-share.js 가 같은 함수를 부른다
+//   by, override, reviewed (ok: row → hash/contentDigest), comment · pos · annotations (changes: 사유 · PDP 위치 · 주석) } — 공유 링크로는 bulk-share.js 가 같은 함수를 부른다
 router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
@@ -506,7 +506,7 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   // 승인 · 수정 요청 · 빼기 · 되돌리기는 Review 에서 한 번에 (몇백 행, 전체 선택) · 다시 준비는 한 제품씩
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, b.action === 'retry' ? 50 : 5000);
   const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), b.by, !!b.override, b.reviewed,
-    { via: 'direct', comment: b.comment, pos: b.pos }).catch((e) => ({ error: e.message, status: 500 }));
+    { via: 'direct', comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(bulkJobs.jobView(j));
 });

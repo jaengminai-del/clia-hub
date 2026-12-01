@@ -155,7 +155,7 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   const by = String(b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 5000);
-  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos })
+  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos, annotations: b.annotations })
     .catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(shareView(j, rec));

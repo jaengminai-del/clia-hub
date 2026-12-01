@@ -54,14 +54,14 @@ function status(slug) {
 const isApproved = (slug) => status(slug).status === 'approved';
 
 const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
-function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null }) {
+function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null }) {
   const s = cleanSlug(slug);
   if (!s || s.startsWith('_') || !fs.existsSync(path.join(cr.OUT_DIR, s, 'mirror.json'))) return null;
   const fp = fileOf(s);
   if (state === 'pending') { try { fs.unlinkSync(fp); } catch (_) {} return { status: 'pending' }; }
   const sum = cr.productSummary(s);
   const rec = { state, by: String(by).slice(0, 120), at: Date.now() / 1000, via: String(via).slice(0, 20),
-    comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes) };
+    comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), ...(annotations && annotations.length ? { annotations: require('./review-log').cleanAnnotations(annotations) } : {}), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes) };
   fs.writeFileSync(fp, JSON.stringify(rec, null, 1));
   require('./crawl-store').pushPaths([fp]).catch((e) => console.warn('[approvals] 버킷 업로드 실패', e.message));
   return status(s);

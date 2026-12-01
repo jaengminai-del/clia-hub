@@ -757,7 +757,8 @@ const LOG_ACTION = { ok: 'approve', changes: 'request_changes', remove: 'remove'
 function logDecision(j, its, action, by, meta) {
   require('./review-log').append(units(its).map(u => ({ job: j.id, rows: u.map(x => x.row), slug: u[0].bundle ? '' : u[0].slug,
     slugs: u[0].bundle ? u[0].bundle.map(x => x.slug).filter(Boolean) : [], model: u[0].model || u[0].title || '', channel: j.channel,
-    action: LOG_ACTION[action], by, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null })))
+    action: LOG_ACTION[action], by, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
+    annotations: action === 'changes' ? meta.annotations : null })))
     .catch(e => console.warn('[bulk] review log', j.id, e.message));
 }
 async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
@@ -778,7 +779,8 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       })) return { error: 'The PDP changed. Review it again before confirming.', status: 409, code: 'review_changed' };
       // 수정 요청한 것을 승인: 먼저 엑셀에 다시 넣는다 (그 행의 결과 칸 · 증명을 같이 다시 쓴다). 뺀 것은 되돌리기(undo)를 먼저 — 그대로 409
       const back = its.filter(it => it.status === 'ok' && it.check === 'changes');
-      if (back.length) await commitRows(j, back.map(it => ({ it, apply: staged => { clearConfirmation(staged); } })));
+      // 주석은 '해결됨'으로 남긴다 (다시 열면 회색 마커)
+      if (back.length) await commitRows(j, back.map(it => ({ it, apply: staged => { clearConfirmation(staged); if (staged.change) staged.change = { ...staged.change, resolvedAt: Date.now(), resolvedBy: String(by || '').slice(0, 120) }; } })));
       if (its.some(it => !included(it) || incompletePdp(it) || !isCurrentRow(j, it)) || !(await resultBytes(j))) {
         return { error: 'Review the actual Excel PDP before including this item', status: 409 };
       }
@@ -808,10 +810,11 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; delete staged.retrying; delete staged.redo; } })));
       return { ok: true };
     } else if (action === 'changes') {   // 수정 요청 (Review, 2026-12-01): 사유 · PDP 위치는 없어도 된다
+      // annotations: PDP 위 주석 (번호 · 위치 · 댓글, review-log cleanAnnotations) — 다시 열면 마커로
       const who = String(by || '').slice(0, 120), note = { comment: String(meta.comment || '').slice(0, 2000), pos: require('./review-log').cleanPos(meta.pos),
-        by: who, at: Date.now(), via: String(meta.via || 'direct').slice(0, 20) };
+        annotations: require('./review-log').cleanAnnotations(meta.annotations), by: who, at: Date.now(), via: String(meta.via || 'direct').slice(0, 20) };
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'changes'; staged.change = note; delete staged.retrying; delete staged.redo; } })));
-      for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, via: note.via === 'share' ? 'share' : 'bulk', comment: note.comment, pos: note.pos });
+      for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, via: note.via === 'share' ? 'share' : 'bulk', comment: note.comment, pos: note.pos, annotations: note.annotations });
       return { ok: true };
     } else if (action === 'undo') {   // 뺀 것 · 수정 요청 되돌리기 (검수 화면 '되돌리기') — 다시 검토할 것으로
       if (its.some(it => !excluded(it))) return { error: 'not removed', status: 409 };

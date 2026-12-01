@@ -5,7 +5,7 @@
  * 계정이 생기면 actor 칸에 계정 id 만 채우면 된다 (지금은 null — 이름은 검토자가 직접 적은 것이라 by 로만).
  *   { v: 1, id, at(ms), job, rows, slug, slugs(묶음 구성품), model, channel,
  *     action: 'approve' | 'request_changes' | 'remove' | 'restore' | 'retry' | 'reject' | 'reset',
- *     by, actor: null, via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos }
+ *     by, actor: null, via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos, annotations(수정 요청 주석 — 번호 · 좌표 · 댓글) }
  * 저장: 작업별 media-cache/bulk/events/<job>.jsonl (버킷 bulk/events/<job>.jsonl)
  *       제품별 crawler-py/out/<slug>/approval-events.jsonl (버킷 — crawl-store 가 out/ 를 동기화)
  *   GET /api/v1/review-events?job=<id>[&row=&slug=&limit=] · ?slug=<slug>[&limit=]  → { events: [...] } (새것부터)
@@ -32,6 +32,17 @@ function cleanPos(p) {
   return out.slice == null && out.issue == null ? null : out;
 }
 
+/** 수정 요청 주석 (2026-12-01): PDP 위 번호 마커 · 사각형. 위치는 PDP 전체 길이 기준 비율(x, y, w, h) + 슬라이스 번호 · 그 안 비율(slice/sy … slice2/sy2) */
+function cleanAnnotations(a) {
+  if (!Array.isArray(a)) return [];
+  const f = (v) => (Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : 0);
+  const i = (v) => (Number.isInteger(v) && v >= 1 && v < 10000 ? v : null);
+  return a.filter((x) => x && typeof x === 'object').slice(0, 50).map((x, k) => {
+    const X = f(x.x), Y = f(x.y);
+    return { n: k + 1, x: X, y: Y, w: Math.min(f(x.w), 1 - X), h: Math.min(f(x.h), 1 - Y), slice: i(x.slice), sy: f(x.sy), slice2: i(x.slice2), sy2: f(x.sy2), comment: str(x.comment, 500).trim() };
+  });
+}
+
 function make(e) {
   if (!ACTIONS.has(e.action)) throw new Error('unknown action ' + e.action);
   return {
@@ -43,6 +54,7 @@ function make(e) {
     action: e.action, by: str(e.by, 120).trim(), actor: null,
     via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
+    ...(Array.isArray(e.annotations) && e.annotations.length ? { annotations: cleanAnnotations(e.annotations) } : {}),
   };
 }
 
@@ -116,4 +128,4 @@ router.get('/api/v1/review-events', async (req, res) => {
   res.status(400).json({ error: 'job or slug required' });
 });
 
-module.exports = { router, append, forJob, forSlug, cleanPos, ACTIONS };
+module.exports = { router, append, forJob, forSlug, cleanPos, cleanAnnotations, ACTIONS };

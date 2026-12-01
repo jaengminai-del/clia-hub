@@ -217,3 +217,39 @@ test('owner Review: bulk request changes with comment, undo restores pending, se
   assert.deepEqual(evs.map((e) => [e.action, e.via]), [['restore', 'direct'], ['request_changes', 'direct']]);
   assert.equal((await call('GET', '/api/v1/review-events')).status, 400);
 });
+
+test('request changes with annotations: cleaned, stored on the row, approval and log; approve marks them resolved', async (t) => {
+  const { j, call } = await fixture(t);
+  const made = await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, {});
+  const token = made.json.url.split('/').pop();
+  const anns = [
+    { n: 9, x: 0.1, y: 0.2, w: 0.5, h: 0.05, slice: 2, sy: 0.3, slice2: 2, sy2: 0.6, comment: '  Price badge is outdated  ' },
+    { x: 1.4, y: -3, w: 0, h: 0, slice: 0, sy: 9, comment: 'x'.repeat(900) },   // 범위 밖 → 잘라 넣음
+    null, 'junk',
+    ...Array.from({ length: 60 }, (_, i) => ({ x: 0.5, y: i / 100, w: 0, h: 0, comment: 'n' + i })),
+  ];
+  let r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'changes', by: 'Mina', annotations: anns });
+  assert.equal(r.status, 200);
+  const it = j.items[1];
+  assert.equal(it.check, 'changes');
+  assert.equal(it.change.annotations.length, 50);
+  assert.deepEqual(it.change.annotations[0], { n: 1, x: 0.1, y: 0.2, w: 0.5, h: 0.05, slice: 2, sy: 0.3, slice2: 2, sy2: 0.6, comment: 'Price badge is outdated' });
+  const b = it.change.annotations[1];
+  assert.deepEqual([b.n, b.x, b.y, b.w, b.h, b.slice, b.sy, b.comment.length], [2, 1, 0, 0, 0, null, 1, 500]);
+  // 공유 보기에도 (다시 열면 마커로)
+  const view = (await call('GET', '/api/v1/share/' + token)).json;
+  assert.equal(view.items.find((x) => x.row === 3).change.annotations.length, 50);
+  assert.equal(approvals.status('beta').annotations.length, 50);
+  await new Promise((res) => setTimeout(res, 20));
+  const ev = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events[0];
+  assert.equal(ev.action, 'request_changes');
+  assert.equal(ev.annotations.length, 50);
+  assert.equal(ev.annotations[0].comment, 'Price badge is outdated');
+  // 다시 승인 → 주석은 '해결됨' (남아 있고 resolvedAt · resolvedBy)
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'ok', by: 'Owner', reviewed: reviewed(j.items) });
+  assert.equal(r.status, 200);
+  assert.equal(it.check, 'ok');
+  assert.equal(it.change.annotations.length, 50);
+  assert.ok(it.change.resolvedAt > 0);
+  assert.equal(it.change.resolvedBy, 'Owner');
+});
