@@ -262,19 +262,33 @@ function renumber(item) {
 }
 // 버전 수 = 서로 다른 내용 수 · 마지막 = 가장 최근에 기록된 때 (업로드 · CLIA 결과)
 // ── PDP 유형 (목록 요약 · 갤러리 · 필터) — 판별 규칙은 여기 한 곳 ──
-//   최신 기록(가장 최근에 본 버전)의 설명 칸을 본다. 다섯 가지 중 정확히 하나 (합계 = 상품 수)
+//   최신 기록(가장 최근에 본 버전)의 설명 칸을 본다. TYPES 중 정확히 하나 (합계 = 상품 수)
 //   none        비었거나 공백 · 제로폭 문자뿐
-//   image-full  이미지 ≥ IMAGE_FULL 장
-//   image-part  이미지 1 ~ IMAGE_FULL-1 장
+//   img-<a>-<b> 이미지 a ~ b 장 (IMAGE_BUCKETS) — 마지막 칸은 그 이상 전부 (img-12 = 12장 이상)
 //   spec        이미지 없음 · 모든 줄이 짧고(≤ SPEC_LINE_MAX 글자) '항목 / 값' 쌍이 SPEC_MIN_PAIRS 개 이상
 //               (두 줄씩 항목 · 값, 또는 한 줄에 '항목: 값' / '항목 | 값' / 탭) — 마케팅 문단이 없다
 //   text        이미지 없음 · 위가 아닌 글 (마케팅 문단)
+//   내용만 보고 나눈다 (누가 만든 설명인지는 보지 않는다)
+const IMAGE_BUCKETS = [[1, 3], [4, 7], [8, 11], [12, Infinity]];   // 이미지 장수 경계 — 여기 한 곳. 12 = Shopee 설명 이미지 최대
+const bucketKey = ([a, b]) => (b === Infinity || a === b ? `img-${a}` : `img-${a}-${b}`);
 const PDP = {
-  IMAGE_FULL: 8,          // 실제 TH 엑셀(0장 232 · 1~7장 약 280 · 8~12장 약 130)과 CLIA 결과(보통 10~12장)를 보고 — 이미지 쪽 경계
+  IMAGE_BUCKETS,
   SPEC_LINE_MAX: 40,      // 스펙 한 줄 최대 글자 (예: 'ความจุ', '21 กก.', 'TX2521DT5O')
   SPEC_MIN_PAIRS: 2,      // 쌍이 이만큼은 있어야 스펙표로 본다 (한두 줄짜리 짧은 글은 '글만')
-  TYPES: ['none', 'text', 'spec', 'image-part', 'image-full'],
+  TYPES: ['none', 'text', 'spec', ...IMAGE_BUCKETS.map(bucketKey)],
 };
+/** 이미지 장수 → 유형 키 (1 이상) */
+function imageType(n) {
+  const b = IMAGE_BUCKETS.find(([a, z]) => n >= a && n <= z);
+  return b ? bucketKey(b) : null;
+}
+/** 인덱스 항목의 유형 — 예전 키(image-part · image-full)는 저장된 장수로 새 키로 (reindex 전에도 '?' 가 되지 않게) */
+function pdpKey(e) {
+  if (!e) return null;
+  if (PDP.TYPES.includes(e.pdp)) return e.pdp;
+  if ((e.pdp === 'image-part' || e.pdp === 'image-full') && +e.imgs > 0) return imageType(+e.imgs);
+  return null;
+}
 const INVISIBLE = /[\s\u00a0\u200b-\u200d\u2060\ufeff]/g;
 const SEP_LINE = /^[^:|\t]{1,40}\s*[:|\t]\s*\S/;
 /** 설명 칸 → { type, imgs, thumb (첫 이미지 주소), snippet (글 첫 몇 단어) } */
@@ -285,7 +299,7 @@ function pdpInfo(text) {
   const imgs = bs.filter((b) => b.t === 'img' && /^https?:\/\//i.test(b.src));
   const lines = bs.filter((b) => b.t === 'text').flatMap((b) => b.v.split('\n')).map((l) => l.replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim()).filter(Boolean);
   const snippet = lines.join(' ').split(/\s+/).slice(0, 8).join(' ').slice(0, 60);
-  if (imgs.length) return { type: imgs.length >= PDP.IMAGE_FULL ? 'image-full' : 'image-part', imgs: imgs.length, thumb: imgs[0].src, snippet };
+  if (imgs.length) return { type: imageType(imgs.length), imgs: imgs.length, thumb: imgs[0].src, snippet };
   if (!lines.length) return { type: 'none', imgs: 0, thumb: '', snippet: '' };
   const short = lines.every((l) => l.length <= PDP.SPEC_LINE_MAX);
   const pairs = lines.every((l) => SEP_LINE.test(l)) ? lines.length : Math.floor(lines.length / 2);
@@ -714,7 +728,7 @@ async function imageSrc(url) {
 // when · until = 그 내용이 처음 · 마지막으로 기록된 때, uploads = 그 내용으로 올라온 업로드 수
 const verView = (x) => { const ts = x.seen.slice().sort((a, b) => msOf(a) - msOf(b));
   return { v: x.v, kind: x.kind, when: whenOf(ts[0]), until: ts.length > 1 ? whenOf(ts[ts.length - 1]) : null, uploads: x.seen.filter((o) => o.kind === 'upload').length, fileName: x.seen[0].fileName || '' }; };
-// 목록 · 요약이 같이 쓰는 거르기 (유형 필터 전까지) — 예전 인덱스(유형 없음)는 reindex 전까지 '?' 로 센다
+// 목록 · 요약이 같이 쓰는 거르기 (유형 필터 전까지) — 유형이 없는 예전 인덱스는 reindex 전까지 '?' 로 센다 (예전 이미지 키는 장수로 새 키)
 async function filtered({ market, country, q, days, batch }) {
   const idx = (await getJson(indexPath(market, country))) || {};
   let pids = Object.keys(idx), b = null;
@@ -734,14 +748,14 @@ async function list({ market, country, q, days, batch, pdp, offset = 0, limit = 
   const f = await filtered({ market, country, q, days, batch });
   if (f.bad) return { items: [], total: 0, offset: 0, next: null, batch: null };
   let pids = f.pids;
-  if (PDP.TYPES.includes(pdp)) pids = pids.filter((p) => f.idx[p].pdp === pdp);
+  if (PDP.TYPES.includes(pdp)) pids = pids.filter((p) => pdpKey(f.idx[p]) === pdp);
   pids.sort((x, y) => f.idx[y].lastMs - f.idx[x].lastMs || x.localeCompare(y));
   const o = Math.max(0, +offset || 0), n = Math.min(PAGE_MAX, Math.max(1, +limit || PAGE));
   const page = await Promise.all(pids.slice(o, o + n).map(async (p) => {
     const e = f.idx[p];
     let thumb = e.thumb ? thumbUrl(e.thumb) : '';
     if (e.thumb && !/\/media\/slices\//.test(e.thumb)) { const m = await getJson(`archive/img/${imgKey(e.thumb)}.json`); if (m && m.ok) thumb = `/api/v1/archive/img/${imgKey(e.thumb)}`; }   // CLIA 사본이 있으면 그것
-    return { pid: p, ...e, thumb, full: e.thumb || '' };
+    return { pid: p, ...e, pdp: pdpKey(e) || '?', thumb, full: e.thumb || '' };
   }));
   return { total: pids.length, offset: o, next: o + n < pids.length ? o + n : null, items: page,
     batch: f.b && { job: f.b.job, fileName: f.b.outName || f.b.fileName, at: f.b.at } };
@@ -751,7 +765,7 @@ async function summary(o) {
   const f = await filtered(o);
   const counts = Object.fromEntries(PDP.TYPES.map((t) => [t, 0]));
   let unknown = 0;
-  for (const p of f.pids) { const t = f.idx[p].pdp; if (t in counts) counts[t]++; else unknown++; }
+  for (const p of f.pids) { const t = pdpKey(f.idx[p]); if (t) counts[t]++; else unknown++; }
   return { total: f.pids.length, counts, unknown };
 }
 async function compare(market, cc, pid, v) {
@@ -818,5 +832,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, thumbUrl, PDP, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, thumbUrl, PDP, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };
