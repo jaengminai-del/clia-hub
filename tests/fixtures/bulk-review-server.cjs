@@ -60,7 +60,11 @@ async function main() {
   });
   fs.writeFileSync(path.join(jobs.DIR, id, 'texts-' + id + '.json'), JSON.stringify(Object.fromEntries(texts)));
   await jobs._writeResult(j, texts);
-  jobs.getJob = async (x) => (x === id ? j : null);   // 라우트는 모듈 객체로 부른다
+  // AI 확인 중인 작업 (Review 레이아웃 + 진행 표시줄) — 반은 끝, 반은 기다림. GET /__test/finish 로 끝낸다
+  const liveId = crypto.randomBytes(8).toString('hex');
+  const live = { ...j, id: liveId, upload: id, status: 'running', check: { skipModels: 0, skipRows: 0 }, shares: [],
+    items: j.items.map((it, i) => (i % 2 ? { row: it.row, slug: it.slug, model: it.model, url: it.url, status: 'queued', ai: [], imgs: [] } : { ...it, check: null })) };
+  jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : null);   // 라우트는 모듈 객체로 부른다
   jobs.persistNow = async () => {};
   // 처음 상태: 하나 승인 · 하나 수정 요청 · 하나 삭제 (이력이 보이게)
   const rv = (its) => Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
@@ -70,6 +74,10 @@ async function main() {
 
   const app = express();
   app.use(express.json());
+  app.get('/__test/finish', (req, res) => {
+    live.items = live.items.map((it, i) => (it.status === 'ok' ? it : { ...j.items[i], check: null }));
+    live.status = 'ready'; jobs._touch(live); res.json({ ok: true });
+  });
   app.get('/fixture/pdp.svg', (req, res) => {
     const m = String(req.query.m || 'MODEL').replace(/[^A-Z0-9.-]/gi, ''), i = +req.query.i || 1, n = +req.query.n || 6, h = +req.query.h || 0;
     res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" width="860" height="1100"><rect width="860" height="1100" fill="hsl(${h},18%,${i === 1 ? 20 : 96}%)"/>
@@ -87,7 +95,7 @@ async function main() {
   const server = app.listen(+process.env.PORT || 0, '127.0.0.1', async () => {
     // 테스트가 쓸 공유 링크 하나 (소유자 [공유하기] 와 같은 API)
     const r = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/bulk/jobs/${id}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json());
-    process.stdout.write(JSON.stringify({ port: server.address().port, job: id, token: r.url.split('/').pop() }) + '\n');
+    process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, token: r.url.split('/').pop() }) + '\n');
   });
   const bye = () => { try { fs.rmSync(OUT, { recursive: true, force: true }); fs.rmSync(path.join(jobs.DIR, id), { recursive: true, force: true }); } catch (_) {} process.exit(0); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye);
