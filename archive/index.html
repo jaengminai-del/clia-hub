@@ -53,15 +53,22 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
 .sum{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 2px}
 .st{flex:1 1 0;min-width:92px;max-width:150px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
 .st b{font-size:19px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:11px;color:var(--g500);white-space:nowrap}
+.st .nm{display:flex;align-items:baseline;gap:5px;color:inherit;font-size:inherit}.st .nm i{font-style:normal;font-size:10px;color:var(--g400);font-variant-numeric:tabular-nums}
 .st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.st.dim{opacity:.45}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;max-width:1240px}
 .cd{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
 .cd:hover{border-color:var(--g400)}.cd:focus-visible,.st:focus-visible,.seg button:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
 .tb{aspect-ratio:4/5;background:var(--g100);overflow:hidden;position:relative}
 .tb img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;opacity:0;transition:opacity .2s}.tb img.in{opacity:1}
-.tb.tx{background:#F3EEE3;padding:10px;font-size:12px;line-height:1.35;color:var(--g700)}.tb.sp{background:#EDF0F3;padding:10px;font-size:11px;line-height:1.35;color:var(--g700)}
-.tb.no{background:var(--g50)}
-.tb span{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+/* 이미지 없는 설명 (글 · 스펙 · 비어 있음): 마켓 설명 칸을 줄인 것처럼 — 흰 바탕 + 마켓 색 띠(bulk-market.css 의 --cm-c) + 실제 글, 아래는 흐려짐 */
+.tb.pg{display:flex;flex-direction:column;background:#fff;text-align:start;container-type:inline-size}
+.tb.pg .hd{flex:none;height:5px;background:var(--cm-c)}
+.tb.pg .bd{flex:1;min-height:0;overflow:hidden;padding:6cqw 7cqw 0;font-size:6.2cqw;line-height:1.5;color:#222;-webkit-mask-image:linear-gradient(#000 52%,transparent 94%);mask-image:linear-gradient(#000 52%,transparent 94%)}
+.tb.pg .bd p{margin:0 0 .55em;white-space:pre-line;overflow-wrap:anywhere}
+.tb.pg table{width:100%;max-width:none;border:0;border-radius:0;border-collapse:collapse;background:none;table-layout:fixed}
+.tb.pg th,.tb.pg td{padding:.32em .3em .32em 0;border:0;border-bottom:1px solid #EDEDED;font-size:inherit;line-height:1.35;vertical-align:top;background:none;overflow-wrap:anywhere}
+.tb.pg th{width:44%;color:#757575;font-weight:400}.tb.pg td{color:#222}
+.tb.pg .bd.nil{-webkit-mask-image:none;mask-image:none}.tb.pg .bd.nil::before{content:'';display:block;border-top:1px dashed #E8E5DF;margin-top:3cqw}
 .cm2{padding:6px 8px 7px;display:flex;flex-direction:column;gap:1px;min-width:0}
 .cm2 b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cm2 .r2{display:flex;gap:6px;font-size:11px;color:var(--g500);font-variant-numeric:tabular-nums}.cm2 .r2 .ty{margin-inline-start:auto;white-space:nowrap}
@@ -119,11 +126,11 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
 <script>
 (function () {
   const TX = {
-    en: { types: { none: 'Empty', text: 'Text', spec: 'Specs', '?': '?' }, imgs: (r) => `${r} images`, gal: 'Gallery', tbl: 'List', type: 'Type', ups: (n) => `${n} uploads`, title: 'Archive', search: 'Model or product ID', all: 'All time', days: (n) => `Last ${n} days`, model: 'Model', pid: 'Product ID', vers: 'Versions', last: 'Last', none: 'No products', back: '← Back', orig: 'Original Excel', up: 'Uploaded', clia: 'CLIA', empty: 'Empty', clear: 'Clear' },
-    ko: { types: { none: '비어 있음', text: '글만', spec: '스펙만', '?': '?' }, imgs: (r) => `이미지 ${r}장`, gal: '갤러리', tbl: '목록', type: '유형', ups: (n) => `업로드 ${n}회`, title: '아카이브', search: '모델명 또는 상품 ID', all: '전체 기간', days: (n) => `최근 ${n}일`, model: '모델', pid: '상품 ID', vers: '버전', last: '마지막', none: '상품 없음', back: '← 돌아가기', orig: '원래 엑셀', up: '업로드', clia: 'CLIA', empty: '비어 있음', clear: '지우기' },
-    th: { types: { none: 'ว่าง', text: 'ข้อความ', spec: 'สเปก', '?': '?' }, imgs: (r) => `${r} รูป`, gal: 'แกลเลอรี', tbl: 'รายการ', type: 'ประเภท', ups: (n) => `อัปโหลด ${n} ครั้ง`, title: 'คลังข้อมูล', search: 'รุ่นหรือรหัสสินค้า', all: 'ทั้งหมด', days: (n) => `${n} วันล่าสุด`, model: 'รุ่น', pid: 'รหัสสินค้า', vers: 'เวอร์ชัน', last: 'ล่าสุด', none: 'ไม่มีสินค้า', back: '← กลับ', orig: 'Excel เดิม', up: 'อัปโหลด', clia: 'CLIA', empty: 'ว่าง', clear: 'ล้าง' },
-    de: { types: { none: 'Leer', text: 'Text', spec: 'Specs', '?': '?' }, imgs: (r) => `${r} Bilder`, gal: 'Galerie', tbl: 'Liste', type: 'Typ', ups: (n) => `${n} Uploads`, title: 'Archiv', search: 'Modell oder Produkt-ID', all: 'Gesamter Zeitraum', days: (n) => `Letzte ${n} Tage`, model: 'Modell', pid: 'Produkt-ID', vers: 'Versionen', last: 'Zuletzt', none: 'Keine Produkte', back: '← Zurück', orig: 'Original-Excel', up: 'Hochgeladen', clia: 'CLIA', empty: 'Leer', clear: 'Entfernen' },
-    ar: { types: { none: 'فارغ', text: 'نص', spec: 'مواصفات', '?': '?' }, imgs: (r, n) => `\u2066${r}\u2069 ${n <= 10 ? 'صور' : 'صورة'}`, gal: 'معرض', tbl: 'قائمة', type: 'النوع', ups: (n) => (n === 2 ? 'رفع مرتين' : n <= 10 ? `رفع ${n} مرات` : `رفع ${n} مرة`), title: 'الأرشيف', search: 'الطراز أو معرّف المنتج', all: 'كل الأوقات', days: (n) => (n <= 10 ? `آخر ${n} أيام` : `آخر ${n} يومًا`), model: 'الطراز', pid: 'معرّف المنتج', vers: 'الإصدارات', last: 'الأحدث', none: 'لا توجد منتجات', back: '→ رجوع', orig: 'Excel الأصلي', up: 'مرفوع', clia: 'CLIA', empty: 'فارغ', clear: 'مسح' },
+    en: { types: { none: 'Empty', text: 'Text', spec: 'Specs', '?': '?' }, tot: 'All', imgs: (r) => `${r} images`, gal: 'Gallery', tbl: 'List', type: 'Type', ups: (n) => `${n} uploads`, title: 'Archive', search: 'Model or product ID', all: 'All time', days: (n) => `Last ${n} days`, model: 'Model', pid: 'Product ID', vers: 'Versions', last: 'Last', none: 'No products', back: '← Back', orig: 'Original Excel', up: 'Uploaded', clia: 'CLIA', empty: 'Empty', clear: 'Clear' },
+    ko: { types: { none: '비어 있음', text: '글만', spec: '스펙만', '?': '?' }, tot: '전체', imgs: (r) => `이미지 ${r}장`, gal: '갤러리', tbl: '목록', type: '유형', ups: (n) => `업로드 ${n}회`, title: '아카이브', search: '모델명 또는 상품 ID', all: '전체 기간', days: (n) => `최근 ${n}일`, model: '모델', pid: '상품 ID', vers: '버전', last: '마지막', none: '상품 없음', back: '← 돌아가기', orig: '원래 엑셀', up: '업로드', clia: 'CLIA', empty: '비어 있음', clear: '지우기' },
+    th: { types: { none: 'ว่าง', text: 'ข้อความ', spec: 'สเปก', '?': '?' }, tot: 'ทั้งหมด', imgs: (r) => `${r} รูป`, gal: 'แกลเลอรี', tbl: 'รายการ', type: 'ประเภท', ups: (n) => `อัปโหลด ${n} ครั้ง`, title: 'คลังข้อมูล', search: 'รุ่นหรือรหัสสินค้า', all: 'ทั้งหมด', days: (n) => `${n} วันล่าสุด`, model: 'รุ่น', pid: 'รหัสสินค้า', vers: 'เวอร์ชัน', last: 'ล่าสุด', none: 'ไม่มีสินค้า', back: '← กลับ', orig: 'Excel เดิม', up: 'อัปโหลด', clia: 'CLIA', empty: 'ว่าง', clear: 'ล้าง' },
+    de: { types: { none: 'Leer', text: 'Text', spec: 'Specs', '?': '?' }, tot: 'Alle', imgs: (r) => `${r} Bilder`, gal: 'Galerie', tbl: 'Liste', type: 'Typ', ups: (n) => `${n} Uploads`, title: 'Archiv', search: 'Modell oder Produkt-ID', all: 'Gesamter Zeitraum', days: (n) => `Letzte ${n} Tage`, model: 'Modell', pid: 'Produkt-ID', vers: 'Versionen', last: 'Zuletzt', none: 'Keine Produkte', back: '← Zurück', orig: 'Original-Excel', up: 'Hochgeladen', clia: 'CLIA', empty: 'Leer', clear: 'Entfernen' },
+    ar: { types: { none: 'فارغ', text: 'نص', spec: 'مواصفات', '?': '?' }, tot: 'الكل', imgs: (r, n) => `\u2066${r}\u2069 ${n <= 10 ? 'صور' : 'صورة'}`, gal: 'معرض', tbl: 'قائمة', type: 'النوع', ups: (n) => (n === 2 ? 'رفع مرتين' : n <= 10 ? `رفع ${n} مرات` : `رفع ${n} مرة`), title: 'الأرشيف', search: 'الطراز أو معرّف المنتج', all: 'كل الأوقات', days: (n) => (n <= 10 ? `آخر ${n} أيام` : `آخر ${n} يومًا`), model: 'الطراز', pid: 'معرّف المنتج', vers: 'الإصدارات', last: 'الأحدث', none: 'لا توجد منتجات', back: '→ رجوع', orig: 'Excel الأصلي', up: 'مرفوع', clia: 'CLIA', empty: 'فارغ', clear: 'مسح' },
   };
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
   const qs = new URLSearchParams(location.search);
@@ -156,9 +163,11 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     let d;
     try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { total: 0, counts: {}, unknown: 0 }; }
     if (my !== S.seq) return;
-    const keys = [...Object.keys(d.counts || {}), ...(d.unknown ? ['?'] : [])];
-    $('sum').innerHTML = keys.map((k) => { const n = k === '?' ? d.unknown : d.counts[k] || 0;
-      return `<button type="button" class="st${S.pdp === k ? ' on' : ''}${S.pdp && S.pdp !== k ? ' dim' : ''}" data-t="${k}" aria-pressed="${S.pdp === k}"><b>${n}</b><span>${esc(typeName(k))}</span></button>`; }).join('');
+    // 맨 앞 '전체'(기본 선택, 누르면 유형 필터 해제) + 유형별 숫자 · 전체 중 비율(서버가 계산, 합 100%)
+    const keys = ['', ...Object.keys(d.counts || {}), ...(d.unknown ? ['?'] : [])], pct = d.pct || {};
+    $('sum').innerHTML = keys.map((k) => { const n = k === '' ? d.total : k === '?' ? d.unknown : d.counts[k] || 0;
+      const num = k === '' ? `<b>${n}</b>` : `<span class="nm"><b>${n}</b><i><bdi>${pct[k] || 0}%</bdi></i></span>`;
+      return `<button type="button" class="st${S.pdp === k ? ' on' : ''}${S.pdp !== k ? (S.pdp ? ' dim' : '') : ''}" data-t="${k}" aria-pressed="${S.pdp === k}">${num}<span>${esc(k === '' ? T.tot : typeName(k))}</span></button>`; }).join('');
   }
   $('sum').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.dataset.t === '?') return; S.pdp = S.pdp === b.dataset.t ? '' : b.dataset.t; load(); });   // 다시 누르면 전체
   // 썸네일: 화면 가까이 온 것만, 동시에 6장까지 (작은 주소 → 안 되면 원래 주소 → 안 되면 빈 칸)
@@ -174,10 +183,17 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
       if (io) io.observe(im); else { IQ.q.push(im); pump(); }
     });
   }
+  // 이미지 없는 설명: 글은 문단 그대로, 스펙은 항목 | 값 2열 표, 비어 있음은 띠만
+  const desc = (x) => {
+    const b = x.body !== undefined ? x.body : x.snippet || '';
+    const inner = x.pdp === 'spec' && Array.isArray(b) && b.length ? `<div class="bd" dir="auto"><table>${b.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>`
+      : x.pdp !== 'none' && typeof b === 'string' && b ? `<div class="bd" dir="auto">${b.split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</div>`
+      : '<div class="bd nil"></div>';
+    return `<div class="tb pg cm ${S.market === 'lazada' ? 'lz' : 'sp'}"><i class="hd"></i>${inner}</div>`;
+  };
   const card = (x) => {
     const ty = `<span class="ty">${esc(typeName(x.pdp))}</span>`;
-    const top = x.thumb ? `<div class="tb"><img data-src="${esc(x.thumb)}" data-full="${esc(x.full || x.thumb)}" alt="" decoding="async"></div>`
-      : x.pdp === 'spec' || x.pdp === 'text' ? `<div class="tb ${x.pdp === 'spec' ? 'sp' : 'tx'}"><span dir="auto">${esc(x.snippet || '')}</span></div>` : '<div class="tb no"></div>';
+    const top = x.thumb ? `<div class="tb"><img data-src="${esc(x.thumb)}" data-full="${esc(x.full || x.thumb)}" alt="" decoding="async"></div>` : desc(x);
     return `<div class="cd" tabindex="0" role="link" data-pid="${esc(x.pid)}">${top}<div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><div class="r2"><span>${esc(x.pid)}</span><span>v${x.n}</span>${ty}</div></div></div>`;
   };
   const row = (x) => `<tr class="r" tabindex="0" data-pid="${esc(x.pid)}"><td class="m">${esc(x.model || x.sku || x.pid)}</td><td class="id">${esc(x.pid)}</td><td class="t">${esc(typeName(x.pdp))}</td><td class="n">${x.n}</td><td class="t">${esc(fmt(x.last))}</td></tr>`;
