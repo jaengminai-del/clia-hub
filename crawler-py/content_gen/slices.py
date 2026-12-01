@@ -459,10 +459,11 @@ _ARGS = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", 
 
 
 def _launch(p):
-    """기본 headless-shell은 LG.com DAM(Akamai)에서 이미지가 차단된다 → 설치된 Chrome 우선 (2026-12-01: 크롤 pdp_pipeline_sl 과 같게),
-    없으면 정식 Chromium(신형 headless), 마지막으로 기본값. navigator.webdriver 는 _open_page 에서 숨긴다."""
+    """기본 headless-shell은 LG.com DAM(Akamai)에서 이미지가 차단된다 → 정식 Chromium(신형 headless) 우선,
+    (LG_BROWSER_CHROME=1 이면 설치된 Chrome), 마지막으로 기본값. navigator.webdriver 는 _open_page 에서 숨긴다."""
     args = _ARGS
-    for kw in ({"channel": "chrome"}, {"channel": "chromium"}, {}):
+    import browsers
+    for kw in browsers.order({"channel": "chromium"}, {"channel": "chrome"}, {}):   # 예전 순서 그대로, Chrome 은 LG_BROWSER_CHROME=1 일 때만
         try:
             return p.chromium.launch(headless=True, args=args, **kw)
         except Exception:
@@ -515,7 +516,7 @@ def render(req: dict, zip_path: Path) -> dict:
 
     # 브라우저: Patchright(CDP 누출 패치) → Playwright, channel chrome 우선 (browsers.py, 2026-12-01 — 크롤과 같게)
     import browsers
-    with browsers.sync_browser(_ARGS, order=({"channel": "chrome"}, {"channel": "chromium"}, {})) as (browser, _lib):
+    with browsers.sync_browser(_ARGS, order=browsers.order({"channel": "chromium"}, {"channel": "chrome"}, {})) as (browser, _lib):
         try:
             # 1) 배율 1로 레이아웃 측정 (CSS px 기준이라 배율과 무관)
             ctx, page, stat = _open_page(browser, vw, 1, doc, str(req.get("earlyFile") or ""))

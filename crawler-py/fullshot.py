@@ -281,7 +281,8 @@ def capture(url: str, out: Path, scale: float = 0.5, quality: int = 80) -> dict:
 
 def _launch(p):
     try:   # 실제 Chrome (봇 차단 회피), 없으면 Playwright Chromium
-        return p.chromium.launch(channel="chrome", headless=True, args=BROWSER_ARGS)
+        import browsers   # Google Chrome 은 LG_BROWSER_CHROME=1 일 때만 (기본 = Playwright Chromium, 2026-12-01 측정)
+        return p.chromium.launch(headless=True, args=BROWSER_ARGS, **browsers.chrome_kw())
     except Exception:
         return p.chromium.launch(headless=True, args=BROWSER_ARGS)
 

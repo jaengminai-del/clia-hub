@@ -11,7 +11,7 @@ Node(lg-fetch.js)가 한 번 띄워 두고 줄 단위 JSON 으로 맡긴다 (sli
   · 쿠키: 실제 Chrome(Patchright → 없으면 Playwright, channel=chrome 우선)으로 lg.com 첫 화면을 한 번 열어 Akamai 챌린지를 통과한 쿠키와
     그 브라우저의 UA 를 받아 세션에 심는다. 막히면 브라우저로 다시 받는다. 쿠키는 파일(LG_SESSION_FILE)에 저장 → Node 가 버킷에도 (재배포 뒤 유지)
   · 원격 브라우저: LG_CDP_URL 이 있으면 띄우지 않고 그 Chrome 에 CDP 로 붙는다 (지금은 쓰지 않음 — 설정만)
-환경 변수: LG_FETCH_CONC(동시 6) · LG_SESSIONS(세션 3) · LG_COOKIES = browser(기본) | warm(첫 화면만 curl_cffi 로) | none
+환경 변수: LG_FETCH_CONC(종류별 동시 6) · LG_SESSIONS(세션 3) · LG_COOKIES_HTML(기본 none) · LG_COOKIES_IMAGE(기본 browser) = browser | warm(첫 화면만 curl_cffi 로) | none · LG_COOKIES(둘 다)
            LG_IMPERSONATE(기본 chrome) · LG_SESSION_FILE · LG_CDP_URL
 """
 from __future__ import annotations
@@ -28,6 +28,10 @@ from pathlib import Path
 CONC = max(1, min(32, int(os.environ.get("LG_FETCH_CONC") or 6)))
 NSESS = max(1, min(12, int(os.environ.get("LG_SESSIONS") or 3)))
 COOKIES = os.environ.get("LG_COOKIES") or "browser"
+# 요청 종류별 기본 (2026-12-01 Railway 측정 1회차, bench/lg): 페이지 = 쿠키 없이(C) — 실제 Chrome 쿠키를 얹으면 오히려 6.5% 막힘 ·
+#   이미지 = 브라우저 UA · Client Hints · 쿠키(D) — 막힘 0, 쿠키 없이는 10.8% 막힘. LG_COOKIES 를 주면 둘 다 그 값
+COOKIES_HTML = os.environ.get("LG_COOKIES_HTML") or os.environ.get("LG_COOKIES") or "none"
+COOKIES_IMAGE = os.environ.get("LG_COOKIES_IMAGE") or os.environ.get("LG_COOKIES") or "browser"
 ATTEMPTS = max(1, min(5, int(os.environ.get("LG_ATTEMPTS") or 3)))   # 한 요청에 시도 수 (막히면 세션을 바꿔 다시)
 IMPERSONATE = os.environ.get("LG_IMPERSONATE") or "chrome"
 SESSION_FILE = Path(os.environ.get("LG_SESSION_FILE") or Path(__file__).resolve().parent.parent / "media-cache" / "lg-sessions.json")
@@ -159,8 +163,9 @@ class Sess:
 
 
 class Pool:
-    def __init__(self):
-        self.jar = load_saved() if COOKIES == "browser" else {}
+    def __init__(self, mode: str | None = None):
+        self.mode = mode or COOKIES
+        self.jar = load_saved() if self.mode == "browser" else {}
         self.sessions = [Sess(self.jar) for _ in range(NSESS)]
         self.sem = asyncio.Semaphore(CONC)
         self.rest_until = 0.0
@@ -176,7 +181,7 @@ class Pool:
 
     async def refresh(self, cc: str):
         """막혔을 때: 브라우저로 쿠키를 새로 (동시에 여러 번 하지 않게)"""
-        if COOKIES != "browser":
+        if self.mode != "browser":
             return
         if self.refreshing:
             return await self.refreshing
@@ -195,7 +200,7 @@ class Pool:
 
     async def get(self, url: str, kind: str, head: bool) -> dict:
         cc = (url.split("lg.com/", 1)[1].split("/", 1)[0] if "lg.com/" in url else "sg")[:2] or "sg"
-        if COOKIES == "browser" and not self.jar.get("cookies"):
+        if self.mode == "browser" and not self.jar.get("cookies"):
             await self.refresh(cc)
             for s in self.sessions:
                 if not s.uses:
@@ -211,7 +216,7 @@ class Pool:
                 if gap > 0:
                     await asyncio.sleep(gap)
                 s.last = time.time()
-                if COOKIES == "warm" and cc not in s.warmed:
+                if self.mode == "warm" and cc not in s.warmed:
                     s.warmed.add(cc)
                     try:
                         await s.s.get(f"https://www.lg.com/{cc}/", headers=s.headers("html"), timeout=30)
@@ -264,8 +269,25 @@ class Pool:
             return text, r.status_code, str(r.url), r.headers.get("content-type", "")
 
 
+class Router:
+    """종류별 풀 — 페이지와 이미지는 쿠키 · 머리 · 쉬는 시간을 따로 (한쪽이 막혀도 다른 쪽은 계속)"""
+    def __init__(self):
+        self.pools = {"html": Pool(COOKIES_HTML), "image": Pool(COOKIES_IMAGE)}
+
+    async def get(self, url: str, kind: str, head: bool) -> dict:
+        return await self.pools["image" if kind == "image" else "html"].get(url, kind, head)
+
+    @property
+    def stats(self):
+        return {k: {**p.stats, "mode": p.mode} for k, p in self.pools.items()}
+
+    @property
+    def sessions(self):
+        return [s for p in self.pools.values() for s in p.sessions]
+
+
 async def main():
-    pool = Pool()
+    pool = Router()
     loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader()
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
