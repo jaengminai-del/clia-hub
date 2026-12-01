@@ -538,6 +538,7 @@ function protectBulkFiles(req, res, next) {
   next();
 }
 router.use(protectBulkFiles);
+router.use(require('./bulk-asis').router);   // 바꾸기 전(as-is) 설명 칸 보관 · 원복용 엑셀 (bulk-asis.js)
 
 //   GET /api/v1/bulk/jobs/:job/cell?row= → { row, text }   (끝난 작업만, 그 작업이 채운 행만)
 const cellCache = new Map();   // job id → Map(row → text) — 결과 엑셀을 한 번만 읽는다 (최근 3개 작업)
@@ -572,4 +573,4 @@ router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);
 });
 
-module.exports = { router, analyze, matchRow, skuKeys, addLgUrls, wrongCountry };
+module.exports = { router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry };
