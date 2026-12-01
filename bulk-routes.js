@@ -464,7 +464,7 @@ router.get('/api/v1/bulk/estimate', (req, res) => {
 // secPerCrawl · secPerItem: 예전 흐름(bulk.js estMin)의 예상 — 고정값(55 · 15) 대신 운영 최근 기록 (bulk-eta.js, secPerItem 은 그 식의 '÷ 2' 에 맞춰)
 router.get('/api/v1/bulk/config', (req, res) => {
   const eta = require('./bulk-eta');
-  res.json({ mail: bulkJobs.mailReady(), crawlConc: bulkJobs.CRAWL_CONC, secPerCrawl: Math.round(eta.stats('crawl').p[1]), secPerItem: +(eta.stats('row').p[1] * 2).toFixed(1) });
+  res.json({ mail: bulkJobs.mailReady(), crawlConc: bulkJobs.CRAWL_CONC, secPerCrawl: Math.round(eta.stats('crawl').p[1]), secPerItem: +(eta.stats('own').p[1] * 2).toFixed(1) });
 });
 
 router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
@@ -539,12 +539,19 @@ function protectBulkFiles(req, res, next) {
 }
 router.use(protectBulkFiles);
 
-//   GET /api/v1/bulk/jobs/:job/cell?row= → { row, text }   (끝난 작업만, 그 작업이 채운 행만)
+//   GET /api/v1/bulk/jobs/:job/cell?row= → { row, text }   (끝난 작업 · 진행 중인 Check 작업의 끝난 행, 그 작업이 채운 행만)
 const cellCache = new Map();   // job id → Map(row → text) — 결과 엑셀을 한 번만 읽는다 (최근 3개 작업)
 router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
-  if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
   const row = parseInt(req.query.row, 10);
+  // 진행 중인 Check 작업 (2026-12-01): 끝난 행은 그 행에 들어갈 내용을 바로 (작업이 행마다 저장해 둔 것) — 예전엔 끝날 때까지 404
+  if (j && j.check && (j.status === 'running' || j.status === 'queued')) {
+    const it = (j.items || []).find((x) => x.row === row);
+    if (!it || it.status !== 'ok') return res.status(404).json({ error: 'row not ready yet', code: 'row_not_ready' });
+    const texts = await bulkJobs.loadTexts(j);
+    return texts.has(row) ? res.json({ row, text: texts.get(row), running: true }) : res.status(404).json({ error: 'row not ready yet', code: 'row_not_ready' });
+  }
+  if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
   if (!j.check && !(j.items || []).some((x) => x.row === row && x.status === 'ok')) return res.status(404).json({ error: 'row not filled by this job', code: 'not_filled' });
   const delivery = j.check ? await bulkJobs.deliver(j, row) : null;
   if (delivery?.error) return res.status(delivery.status).json(delivery);

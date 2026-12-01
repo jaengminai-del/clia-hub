@@ -140,7 +140,23 @@ const serve = (kind) => async (req, res) => {
     res.redirect(302, `/media/slices/${hash}/${file}`);   // 못 만들면 원본으로
   }
 };
+// 첫 장 먼저 (2026-12-01): 그리는 중인 PDP 의 맨 위 (server.js slice-html earlyId) — 정식 슬라이스가 나오면 화면이 바꾼다
+const EARLY_DIR = path.join(__dirname, 'media-cache', 'slices-early');
+const events = new (require('events'))();
+events.setMaxListeners(0);
+// 먼저 보여 준 맨 위 그림은 잠깐만 쓴다 — 6시간 지난 것은 지운다 (한 시간마다)
+setInterval(() => {
+  let names = []; try { names = fs.readdirSync(EARLY_DIR); } catch (_) { return; }
+  for (const n of names) { const f = path.join(EARLY_DIR, n); try { if (Date.now() - fs.statSync(f).mtimeMs > 6 * 3600 * 1000) fs.rmSync(f, { force: true }); } catch (_) {} }
+}, 3600 * 1000).unref();
+router.get('/media/slices-early/:id', (req, res) => {
+  const m = /^([\w-]{1,64})\.jpg$/.exec(req.params.id);
+  if (!m) return res.status(400).end();
+  const abs = path.join(EARLY_DIR, `${m[1]}.jpg`);
+  if (!fs.existsSync(abs)) return res.status(404).end();
+  res.set('Cache-Control', 'public, max-age=3600').type('jpeg').sendFile(abs);
+});
 router.get('/media/slices-p/:hash/:file', serve('p'));
 router.get('/media/slices-t/:hash/:file', serve('t'));
 
-module.exports = { router, ensure, run, make, KINDS, paths, _stop: () => { for (const x of pool.splice(0)) x.w.kill(); } };   // _stop: 시험이 일꾼을 끝낼 때
+module.exports = { router, ensure, run, make, KINDS, paths, events, EARLY_DIR, _stop: () => { for (const x of pool.splice(0)) x.w.kill(); } };   // _stop: 시험이 일꾼을 끝낼 때

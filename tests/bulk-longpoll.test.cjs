@@ -32,3 +32,18 @@ test('several changes in a burst wake every waiter once', async () => {
   assert.deepEqual(await Promise.all(ps), [true, true]);
   assert.equal(jobs.version(j.id), v + 3);
 });
+
+test('a running Check job serves the text of a finished row (cell?row=), and 404 for a row still working', async (t) => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), express = require('express'), { once } = require('node:events');
+  const j = { id: 'd'.repeat(16), upload: 'u'.repeat(16), status: 'running', check: {}, channel: 'shopee', at: Date.now(), items: [{ row: 8, status: 'ok' }, { row: 9, status: 'working' }] };
+  t.mock.method(jobs, 'getJob', async () => j);
+  t.mock.method(jobs, 'loadTexts', async () => new Map([[8, 'PDP text for row 8']]));
+  const app = express(); app.use(require('../bulk-routes').router);
+  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise((r) => server.close(r)));
+  const base = `http://127.0.0.1:${server.address().port}/api/v1/bulk/jobs/${j.id}/cell?row=`;
+  const a = await fetch(base + 8);
+  assert.equal(a.status, 200); assert.deepEqual(await a.json(), { row: 8, text: 'PDP text for row 8', running: true });
+  const b = await fetch(base + 9);
+  assert.equal(b.status, 404); assert.equal((await b.json()).code, 'row_not_ready');
+});

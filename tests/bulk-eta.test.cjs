@@ -37,7 +37,7 @@ test('estimate: without enough recent crawls it uses the production seed as a ra
   assert.equal(big.long, true);
   const small = eta.estimate({ crawls: 4, rows: 60, conc: 2 });
   assert.equal(small.long, false);
-  assert.equal(small.mid, Math.round(Math.max(4 * 29 / 2, 60 * 1.0) + 20));   // 내용 만들기(행) 쪽이 더 길면 그쪽
+  assert.equal(small.mid, Math.round(Math.max(4 * 29 / 2, 60 * 4) + 20));   // 내용 만들기(CLIA 행, 기본 행당 4초) 쪽이 더 길면 그쪽
   assert.equal(eta.estimate({ crawls: 0, rows: 0 }).mid, 0);
   // 다른 작업이 먼저 줄 세운 크롤도 기다린다
   assert.equal(eta.estimate({ crawls: 10, rows: 10, ahead: 30, conc: 2 }).mid, Math.round(40 * 29 / 2 + 20));
@@ -150,10 +150,11 @@ test('matching % runs 0→100 over its own phases by real time; preparation has 
   assert.ok(Math.abs(v[3] - 100) < 1e-9);
   assert.equal(eta.uploadPct({ phase: 'done', total: 983, done: 983 }).pct, 100);
   // 준비: 따로 0 에서
-  assert.equal(eta.prepPct(0, { mid: 100 }), 0);
-  assert.equal(eta.prepPct(3600, { mid: 3600 }), 50);
-  assert.equal(eta.prepPct(10, null), 100);
-  assert.equal(eta.prepPct(1e6, { mid: 1 }), 99);
+  // 준비: 끝난 행 ÷ 전체 행 (시간이 아니라 — 14/94 인데 85% 가 되지 않게), 끝나기 전엔 99 까지
+  assert.equal(eta.prepPct(0, 94), 0);
+  assert.ok(Math.abs(eta.prepPct(14, 94) - 14.89) < 0.01);
+  assert.equal(eta.prepPct(94, 94), 99);
+  assert.equal(eta.prepPct(0, 0), 100);
 });
 
 test('upload % never goes back and reaches 100; the job % starts at 0 and never goes back; no "loading" phase on a warm server', async (t) => {
@@ -189,11 +190,28 @@ test('upload % never goes back and reaches 100; the job % starts at 0 and never 
   assert.equal(b.status, 200);
   const j = { ...made, items: made.items.map((x) => ({ ...x, status: 'queued' })) };
   const p1 = view(j).pct;
-  assert.ok(p1 >= 0 && p1 < 5, String(p1));   // 준비는 0 에서
+  assert.equal(p1, 0);   // 준비는 0 에서
   j.at -= 3600 * 1000;
+  assert.equal(view(j).pct, 0);   // 시간이 지나도 끝난 행이 없으면 그대로 (예전엔 시간으로 올라갔다)
+  j.items[0].status = 'ok';
   const p2 = view(j).pct;
-  assert.ok(p2 > p1, `${p1} → ${p2}`);
-  j.at += 3600 * 1000;   // 남은 시간이 다시 늘어도 뒤로 가지 않는다
+  assert.ok(Math.abs(p2 - 100 / j.items.length) < 0.1, `${p1} → ${p2}`);
+  j.items[0].status = 'working';   // 다시 준비해도 뒤로 가지 않는다
   assert.equal(view(j).pct, p2);
   assert.equal(view({ ...j, status: 'ready' }).pct, 100);
+});
+
+test('while running, the time left follows this job\'s real speed once 5 CLIA rows are done', () => {
+  eta._reset();
+  const jobs = require('../bulk-jobs');
+  const items = Array.from({ length: 94 }, (_, i) => ({ row: i + 2, slug: 's' + i, status: i < 14 ? 'ok' : 'working', ...(i >= 90 ? { register: true, crawled: true } : {}) }));
+  // 운영 SG 94행처럼: 7분 30초에 CLIA 행 14개 → 행당 약 32초 → 남은 76행(신규 4 포함)에 약 40분 · % 는 끝난 행 기준 약 15%
+  const j = { id: 'e'.repeat(16), status: 'running', check: {}, channel: 'shopee', at: Date.now() - 450 * 1000, items };
+  const v = jobs.jobView(j);
+  assert.ok(Math.abs(v.eta.mid - 80 * 450 / 14) < 30, JSON.stringify(v.eta));
+  assert.equal(v.eta.sure, true);
+  assert.ok(v.pct > 14 && v.pct < 15.5, String(v.pct));
+  // 4행만 끝났으면 아직 기록 · 기본값 (CLIA 행 기본 4초)
+  const k = { ...j, id: 'f'.repeat(16), items: items.map((x, i) => ({ ...x, status: i < 4 ? 'ok' : 'working' })) };
+  assert.equal(jobs.jobView(k).eta.mid, Math.round(90 * 4));
 });

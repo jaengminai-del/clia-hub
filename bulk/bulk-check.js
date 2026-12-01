@@ -144,7 +144,6 @@
   const CK = '<svg viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>', XX = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   let C = null;   // { core, T, job, units, idx, skip, el }
 
-  const fmtDate = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? `${m[2]}/${m[3]}` : s; };   // 11/05
   const modelOf = (r) => (r.p && r.p.model) || String(r.parentSku || r.sku || '').split('.')[0] || String(r.name || '').slice(0, 40) || '—';
 
   // Status is optional. The server only supplies verified public PDP matches.
@@ -197,7 +196,7 @@
     el.innerHTML = `<div class="ck-wrap"><div class="ck-card">
       <div class="ck-file"><svg viewBox="0 0 24 24"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v5h5"/></svg><b>${e(C.fileName)}</b><span>${e(T.rows(C.rowsN))}</span></div>
       ${total ? `<div class="ck-pt">${e(T.prep(done, total))}<span>${e(T.liveP)}</span></div><div class="ck-bar"><i style="width:${total ? done / total * 100 : 0}%"></i></div>` : `<div class="ck-pt">${e(T.none)}</div>`}
-      ${sk.n ? `<div class="ck-skip">${e(T.skip(sk.n))} ${sk.models.length ? `<a href="#" id="ckView">${e(C.open ? T.hide : T.view)}</a>` : ''}<span class="ck-src">${e(sk.by === 'status' ? T.byStatus : sk.asOf ? T.asOf(fmtDate(sk.asOf)) : '')}</span></div>
+      ${sk.n ? `<div class="ck-skip">${e(T.skip(sk.n))} ${sk.models.length ? `<a href="#" id="ckView">${e(C.open ? T.hide : T.view)}</a>` : ''}</div>
         ${C.open ? `<div class="ck-sl"><div class="ck-slh">${e(T.skipRows(sk.rows))}</div>${sk.models.map((x) => `<div><span>${e(x.model)}</span><span class="ck-m">${e(x.status === 'unmatched' ? T.unmatched : x.status === 'unknown' ? T.unknown : x.status || T.notLive)}${x.rows > 1 ? ` · ${e(T.rows(x.rows))}` : ''}</span></div>`).join('')}</div>` : ''}` : ''}
     </div></div>`;
     const v = document.getElementById('ckView'); if (v) v.onclick = (ev) => { ev.preventDefault(); C.open = !C.open; prepView(core); };
@@ -372,13 +371,25 @@
     for (const u of C.units) {
       const t = document.createElement('div'), it = u[0];
       t.className = 'gd-it gd-wait'; t._k = ukey(u); t._cat = 'wait'; t.dataset.row = it.row;
-      // 준비 전 자리 (2026-12-01): 모델명 + 작은 로딩 표시 — PDP 첫 장이 실제로 오면 그 위를 덮는다 (빈 칸 · 깜빡임 없이)
-      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><span class="gd-ph" aria-hidden="true"><span class="gd-phm">${e(it.model || '')}</span><i class="gd-spin"></i></span><div class="gd-mv"></div><span class="gd-band"></span></div>
+      // 준비 전 자리 (2026-12-01, 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 그리는 중인 PDP 맨 위(early) · 없으면 예전에 그려 둔
+      //   그 제품의 PDP 첫 장(prev) · 둘 다 없으면 모델명 + 작은 로딩 표시. 이번 작업의 PDP 가 실제로 오면 그 위를 덮는다 (빈 칸 · 깜빡임 없이)
+      t.innerHTML = `<div class="gd-pdp" tabindex="-1" aria-label="${e(it.model || '')}"><span class="gd-ph" aria-hidden="true"><img class="gd-th" alt="" decoding="async" loading="lazy"><span class="gd-phm">${e(it.model || '')}</span><i class="gd-spin"></i></span><div class="gd-mv"></div><span class="gd-band"></span></div>
         <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       G.tiles.set(t._k, t); frag.appendChild(t);
+      thumb(t, u);
     }
     gridEl.appendChild(frag);
 
+    // 먼저 보여 줄 PDP: 이번 작업의 맨 위(early, 그리는 중) → 예전 PDP 첫 장(prev). 다 받은 뒤에 보이게 (빈 그림이 깜빡이지 않게)
+    function thumb(t, u) {
+      const it = u.find((x) => (x.early || []).length) || u.find((x) => x.prev) || {};
+      const src = (it.early || [])[0] || it.prev;
+      if (!src || t._th === src) return;
+      t._th = src;
+      const im = t.querySelector('.gd-th');
+      im.onload = () => t.classList.add('gd-hasth');
+      im.src = /\/media\/slices\//.test(src) ? tiny(src) : src;
+    }
     // PDP 장이 나오면(서버가 요약 · 확인 전에 early 로 알림) 칸이 열리기 전에 첫 장을 미리 받아 둔다 — 칸이 열릴 때 그림이 바로 (브라우저 캐시)
     function warm(t, u) {
       const src = (u[0].early || pdpImgs(u[0]))[0];
@@ -518,6 +529,7 @@
     function update(anim) {
       for (const [k, t] of G.tiles) {
         const u = unitOf(k); if (!u) continue;
+        thumb(t, u);
         if (!G.landed.has(k)) { warm(t, u); if (settled(u) && !G.qs.has(k)) { G.qs.add(k); G.q.push(k); } continue; }
         paint(t, u, anim);
       }
@@ -1275,7 +1287,6 @@
       function groupView() {
         const crawlTime = (n) => fmtDur(T, { mid: n * est.basis.crawl.p[1] / est.conc }, true);
         const total = () => { const p = pick(); return T.grpT(fmtDur(T, p, sureOf(p))); };
-        const summary = () => { const n = [...chosen].filter((g) => byG.get(g).size).length; return n ? T.grpSum(n, pick().crawls) : ''; };
         const low = (x) => String(x || '').toLowerCase();
         const q = () => low(G.q.trim());
         const buHit = (dv) => !!q() && low(dv).includes(q());
@@ -1290,7 +1301,7 @@
         const urlsOf = (gs) => new Set(gs.flatMap((g) => [...byG.get(g)])).size;
         el.innerHTML = `<div class="gd gd-pg ck-eta ck-gv" role="dialog" aria-labelledby="ckLongT">
           ${top(total(), btn('ckGBack', T.optBack) + btn('ckGStart', T.grpStart, true, false))}
-          <div class="ck-gsum" id="ckGSum" aria-live="polite"></div>
+          <div class="ck-gtopm">${mailRow()}</div>
           <div class="ck-eta-b ck-gscroll">
             <div class="ck-gbar">
               <input class="ck-gq" id="ckGQ" type="search" autocomplete="off" placeholder="${e(T.grpSearch)}" aria-label="${e(T.grpSearch)}" value="${e(G.q)}">
@@ -1301,15 +1312,13 @@
                 <label class="ck-tog"><input type="checkbox" id="ckGNew" ${G.onlyNew ? 'checked' : ''}><span>${e(T.grpOnlyNew)}</span></label>
               </div>
             </div>
-            <div class="ck-gown">${e(T.grpOwn(est.own))}</div>
             <div id="ckGList"></div>
-            <p class="ck-gnote">${e(T.grpNote)}</p>${mailRow()}<div class="ck-why" id="ckLongErr" role="alert"></div>
+            <div class="ck-why" id="ckLongErr" role="alert"></div>
           </div></div>`;
         bindMail();
         const list = document.getElementById('ckGList');
         function paint() {
           document.querySelector('#ckLongT b').textContent = total();
-          document.getElementById('ckGSum').textContent = summary();
           document.getElementById('ckGStart').disabled = !info.some((x) => !x.news.length) && !chosen.size;
           el.querySelectorAll('.ck-chip').forEach((c) => { const on = c.dataset.dv ? G.chips.has(c.dataset.dv) : !G.chips.size; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); });
           const parts = dvs.map((dv) => {

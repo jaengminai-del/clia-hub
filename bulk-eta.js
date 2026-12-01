@@ -4,8 +4,10 @@
  * 신규 등록(크롤) 개수 제한(BULK_MAX_REGISTER 300)을 없애는 대신, 준비를 시작하기 전에 얼마나 걸리는지 먼저 알려 준다.
  *   크롤:  운영의 최근 실제 크롤 시간(크롤 하나, 동영상 장면까지 — crawler-routes '[crawl] 완료 … 총 N초')의 25% · 중앙값 · 75%
  *          ÷ 벌크 크롤 동시 수(BULK_CRAWL_CONC, 운영 2). 다른 벌크 작업이 이미 줄 세운 크롤(ahead)도 먼저 끝나야 한다
- *   내용:  크롤이 없던 작업의 행당 시간(내용 만들기 · 슬라이스 · 요약, 동시 실행 포함한 벽시계) — 크롤과 함께 돌아가므로 둘 중 긴 쪽
- *          + 마지막 신규 제품의 내용 만들기 (TAIL)
+ *   내용:  CLIA 에 이미 있는 행의 행당 시간(own — 페이지 생성 · 슬라이스 · 요약, 동시 실행 포함한 벽시계, 크롤이 있던 작업도)
+ *          — 크롤과 함께 돌아가므로 둘 중 긴 쪽 + 마지막 신규 제품의 내용 만들기 (TAIL)
+ *          (2026-12-01: 예전 'row' 는 크롤 없는 작업만, 기본값 0.6~1.4초는 슬라이스가 이미 있던 작업 기준이라 처음 그리는 제품이 많으면
+ *           10배 넘게 틀렸다 — 운영 SG 94행: 카드 '약 2분', 실제 CLIA 90행에 수십 분)
  * 최근 기록이 모자라면 운영 실측 기본값(SEED)으로 범위를 낸다. 기록은 로컬 + 버킷(bulk/timings.json, 재배포 뒤에도).
  */
 const fs = require('fs');
@@ -16,13 +18,15 @@ const KEY = 'bulk/timings.json';
 // 운영 실측 (2026-11-27 SG Check 작업 72행 · 신규 65개, 14분 10초): 실제 크롤 48건 — 총 시간 25% 22초 · 중앙값 29초 · 75% 38초 (가끔 95~105초).
 //   크롤 없는 작업(2026-11-27 · 11-28, 99~140행): 행당 0.6~1.4초
 //   업로드 매칭의 lg.com 페이지 확인(2026-11-30 SG 1,158행): 853페이지 165초 → 페이지당 0.19초 (11-30 첫 업로드 282.7초는 약 0.31초)
-const SEED = { crawl: [22, 29, 38], row: [0.6, 1.0, 1.4], page: [0.15, 0.2, 0.32] };
-const MIN = { crawl: 10, row: 3, page: 3 };    // 이보다 기록이 적으면 SEED
-const KEEP = { crawl: 200, row: 30, page: 30 };
+//   CLIA 행(own, 2026-12-01): 슬라이스가 이미 있는 작업 0.2~1.4초(11-28 · 11-29 TH 99~140행) · 처음 그리는 SG 94행(12-01) 슬라이스 4개 동시에
+//   lg.com 이 막지 않을 때 약 6초 — 섞여 있다는 전제로 넓게. 진행 중에는 그 작업의 실제 속도로 다시 계산 (bulk-jobs remaining)
+const SEED = { crawl: [22, 29, 38], row: [0.6, 1.0, 1.4], own: [1.5, 4, 8], page: [0.15, 0.2, 0.32] };
+const MIN = { crawl: 10, row: 3, own: 3, page: 3 };    // 이보다 기록이 적으면 SEED
+const KEEP = { crawl: 200, row: 30, own: 30, page: 30 };
 const TAIL = 20;                       // 마지막 신규 제품의 내용 만들기 (슬라이스 · 요약)
 const LONG = 10 * 60;                  // 예상(중앙값)이 이보다 길면 화면에서 확인을 받고 시작
 
-let samples = { crawl: [], row: [], page: [] };
+let samples = { crawl: [], row: [], own: [], page: [] };
 let loaded = null, dirty = false, saveTimer = null;
 
 function load() {
@@ -51,7 +55,7 @@ function save() {
   }, 60 * 1000);
   if (saveTimer.unref) saveTimer.unref();
 }
-/** kind: 'crawl' (크롤 하나의 초) · 'row' (크롤 없는 작업의 행당 초) · 'page' (업로드 매칭의 lg.com 페이지 하나, 동시 확인 포함) */
+/** kind: 'crawl' (크롤 하나의 초) · 'own' (CLIA 에 있던 행의 행당 초, 모든 작업) · 'row' (예전 기록) · 'page' (업로드 매칭의 lg.com 페이지 하나, 동시 확인 포함) */
 function record(kind, sec) {
   if (!KEEP[kind] || !(sec > 0) || sec > 3600) return;
   load();
@@ -71,8 +75,10 @@ function stats(kind) {
  * ahead: 이미 벌크 크롤 줄에 있는 다른 작업의 크롤 · conc: 벌크 크롤 동시 수 · crawlSec: 이 작업에서 실제로 잰 크롤 하나의 벽시계(있으면)
  * → { low, mid, high (초), long, crawls, rows, ahead, conc, basis }
  */
-function estimate({ crawls = 0, rows = 0, ahead = 0, conc = 2, crawlSec = null } = {}) {
-  const c = stats('crawl'), r = stats('row');
+function estimate({ crawls = 0, rows = 0, ahead = 0, conc = 2, crawlSec = null, rowSec = null } = {}) {
+  const c = stats('crawl'), r0 = stats('own');
+  // rowSec: 이 작업에서 실제로 잰 행당 초 (진행 중) — 있으면 그것으로 (±15 · 20%)
+  const r = rowSec ? { p: [rowSec * 0.85, rowSec, rowSec * 1.2], n: r0.n, source: 'job' } : r0;
   conc = Math.max(1, conc);
   const one = (i) => {
     const crawlPart = crawls ? (crawlSec ? crawlSec * (i === 0 ? 0.85 : i === 2 ? 1.15 : 1) * crawls : (crawls + ahead) * c.p[i] / conc) : 0;
@@ -98,10 +104,11 @@ function uploadPct(p) {
     : p.phase === 'sitemap' ? W_COUNTRY : 0;   // warming · country: 0
   return { pct: 100 * doneW / all };
 }
-/** 준비 진행: elapsed = 준비가 돈 시간(초) · eta = 남은 시간 → % (끝나기 전엔 99 까지) */
-function prepPct(elapsedSec, eta) {
-  if (!eta) return 100;
-  return Math.min(99, 100 * elapsedSec / Math.max(1, elapsedSec + eta.mid));
+/** 준비 진행 (2026-12-01): 끝난 행 ÷ 전체 행 — 예전엔 지난 시간 ÷ (지난 + 남은 시간)이라 남은 시간이 틀리면 %도 틀렸다
+ *  (운영 SG 94행: 14행 끝났을 때 85%). 끝나기 전엔 99 까지 */
+function prepPct(done, total) {
+  if (!total) return 100;
+  return Math.min(99, 100 * Math.max(0, done) / total);
 }
 load();
-module.exports = { uploadPct, prepPct, record, stats, estimate, LONG, SEED, _reset: () => { samples = { crawl: [], row: [], page: [] }; dirty = false; clearTimeout(saveTimer); saveTimer = null; } };
+module.exports = { uploadPct, prepPct, record, stats, estimate, LONG, SEED, _reset: () => { samples = { crawl: [], row: [], own: [], page: [] }; dirty = false; clearTimeout(saveTimer); saveTimer = null; } };

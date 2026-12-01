@@ -21,7 +21,7 @@ test('only lg.com https image addresses are accepted', () => {
   assert.equal(cache.sniff(Buffer.from('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"></svg>')), 'image/svg+xml');
 });
 
-test('image copy: lg.com once (retrying a block), then local; a gone image is not retried', async (t) => {
+test('image copy: lg.com once (retrying a timeout), then local; a block or a gone image is not retried', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'img-cache-'));
   const old = { DIR: cache.DIR, DELAYS: cache.DELAYS, COOL: cache.COOL, fetchRemote: cache.fetchRemote };
   const put = [];
@@ -35,8 +35,9 @@ test('image copy: lg.com once (retrying a block), then local; a gone image is no
       calls.set(u.pathname, (calls.get(u.pathname) || 0) + 1);
       await new Promise((r) => setTimeout(r, 20));
       if (u.pathname.includes('gone')) throw Object.assign(new Error('lg.com 404'), { status: 404, gone: true });
-      if (u.pathname.includes('blocked') && blocks-- > 0) throw Object.assign(new Error('lg.com 403 (not an image)'), { status: 403 });
-      if (u.pathname.includes('never')) throw Object.assign(new Error('lg.com 403 (not an image)'), { status: 403 });
+      if (u.pathname.includes('flaky') && blocks-- > 0) throw Object.assign(new Error('timeout'), { status: 0 });
+      if (u.pathname.includes('blocked')) throw Object.assign(new Error('lg.com 403 (not an image)'), { status: 403 });
+      if (u.pathname.includes('never')) throw Object.assign(new Error('lg.com 502'), { status: 502 });
       return JPEG;
     },
   });
@@ -54,10 +55,13 @@ test('image copy: lg.com once (retrying a block), then local; a gone image is no
   // 다시 부르면 로컬 사본 — lg.com 에 가지 않는다
   assert.equal((await ask(lg('ok'))).status, 200);
   assert.equal(calls.get(new URL(lg('ok')).pathname), 1);
-  // 막힘(403)은 기다렸다 다시 → 세 번째에 받음
-  assert.equal((await ask(lg('blocked'))).status, 200);
-  assert.equal(calls.get(new URL(lg('blocked')).pathname), 3);
-  // 끝내 막히면 502, 사본은 남기지 않는다
+  // 일시 오류(시간 초과)는 짧게 다시 → 세 번째에 받음
+  assert.equal((await ask(lg('flaky'))).status, 200);
+  assert.equal(calls.get(new URL(lg('flaky')).pathname), 3);
+  // lg.com 이 막으면(403) 기다리지 않고 바로 503 (슬라이스가 이미지 하나를 오래 기다리지 않게)
+  assert.equal((await ask(lg('blocked'))).status, 503);
+  assert.equal(calls.get(new URL(lg('blocked')).pathname), 1);
+  // 끝내 못 받으면 502 (DELAYS 만큼만), 사본은 남기지 않는다
   assert.equal((await ask(lg('never'))).status, 502);
   assert.equal(calls.get(new URL(lg('never')).pathname), 4);
   // 없어진 이미지(404)는 다시 하지 않고 404
@@ -81,7 +85,7 @@ test('a copy kept in the bucket is used after a redeploy without asking lg.com',
   assert.equal((await cache.get(lg('kept'))).from, 'local');
 });
 
-test('after lg.com blocks once, every image waits out the cool-down before asking again', async (t) => {
+test('while lg.com is blocking, other images fail at once instead of waiting; after the cool-down they load', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'img-cache-'));
   const old = { DIR: cache.DIR, DELAYS: cache.DELAYS, COOL: cache.COOL, fetchRemote: cache.fetchRemote };
   t.mock.method(store, 'getBuffer', async () => null);
@@ -89,16 +93,16 @@ test('after lg.com blocks once, every image waits out the cool-down before askin
   const asked = [];
   let blocked = true;
   Object.assign(cache, { DIR: dir, DELAYS: [0, 10], COOL: 300, fetchRemote: async (u) => {
-    asked.push([u.pathname, Date.now()]);
+    asked.push(u.pathname);
     if (blocked) { blocked = false; throw Object.assign(new Error('lg.com 403 (not an image)'), { status: 403 }); }
     return JPEG;
   } });
   t.after(() => { Object.assign(cache, old); fs.rmSync(dir, { recursive: true, force: true }); });
+  await assert.rejects(cache.get(lg('cool-a')), (e) => e.status === 503 && e.blocked);
   const t0 = Date.now();
-  const first = cache.get(lg('cool-a'));
-  await new Promise((r) => setTimeout(r, 20));
-  const second = cache.get(lg('cool-b'));   // 다른 이미지도 막힌 뒤에는 쉬었다가
-  await Promise.all([first, second]);
-  const after = asked.filter(([p]) => p.includes('cool-b'))[0][1] - t0;
-  assert.ok(after >= 280, `second image asked lg.com ${after} ms after the block`);
+  await assert.rejects(cache.get(lg('cool-b')), (e) => e.status === 503 && e.blocked);   // 막힌 동안: lg.com 에 묻지 않고 바로
+  assert.ok(Date.now() - t0 < 50, `took ${Date.now() - t0} ms`);
+  assert.equal(asked.filter((p) => p.includes('cool-b')).length, 0);
+  await new Promise((r) => setTimeout(r, 320));
+  assert.equal((await cache.get(lg('cool-b'))).from, 'lg');   // 쉬는 시간이 지나면 다시 받는다
 });
