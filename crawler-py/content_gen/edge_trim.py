@@ -45,15 +45,18 @@ def _fetch(url: str):
     from PIL import Image
     from image_crop import UA, image_proxy
     proxy = image_proxy()
-    tries = ([proxy + quote(url, safe="")] if proxy else []) + [url]
-    for u in tries:
+    if proxy:
         try:
-            r = requests.get(u, headers={"User-Agent": UA, "Referer": "https://www.lg.com/"}, timeout=8)
+            r = requests.get(proxy + quote(url, safe=""), headers={"User-Agent": UA, "Referer": "https://www.lg.com/"}, timeout=8)
             r.raise_for_status()
             return Image.open(BytesIO(r.content)).convert("RGB")
         except Exception:
-            continue
-    return None
+            pass
+    try:   # 직접은 Chrome 처럼 (lg_fetch, 2026-12-01)
+        import lg_fetch
+        return Image.open(BytesIO(lg_fetch.fetch_bytes(url, 8))).convert("RGB")
+    except Exception:
+        return None
 
 
 def _compute(url: str, logo: bool = False):

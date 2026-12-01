@@ -415,6 +415,7 @@ def _early_shot(page, early_file: str, per_img_ms: int):
 def _open_page(browser, vw: int, scale: float, doc: str, early_file: str = ""):
     ctx = browser.new_context(viewport={"width": vw, "height": 1400}, device_scale_factor=scale,
                               user_agent=UA, extra_http_headers={"Referer": "https://www.lg.com/"})
+    ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")   # 크롤과 같게 (2026-12-01)
     _route_images(ctx)
     page = ctx.new_page()
     page.set_content(doc, wait_until="domcontentloaded", timeout=60000)
@@ -453,12 +454,16 @@ def _broken_at(boxes, cuts, manifest, layout):
     return out
 
 
+_ARGS = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
+         "--font-render-hinting=none", "--disable-blink-features=AutomationControlled"]
+
+
 def _launch(p):
     """기본 headless-shell은 LG.com DAM(Akamai)에서 이미지가 차단된다 → 정식 Chromium(신형 headless) 우선,
-    없으면 설치된 Chrome, 마지막으로 기본값."""
-    args = ["--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage", "--disable-gpu",
-            "--font-render-hinting=none", "--disable-blink-features=AutomationControlled"]
-    for kw in ({"channel": "chromium"}, {"channel": "chrome"}, {}):
+    (LG_BROWSER_CHROME=1 이면 설치된 Chrome), 마지막으로 기본값. navigator.webdriver 는 _open_page 에서 숨긴다."""
+    args = _ARGS
+    import browsers
+    for kw in browsers.order({"channel": "chromium"}, {"channel": "chrome"}, {}):   # 예전 순서 그대로, Chrome 은 LG_BROWSER_CHROME=1 일 때만
         try:
             return p.chromium.launch(headless=True, args=args, **kw)
         except Exception:
@@ -509,9 +514,9 @@ def render(req: dict, zip_path: Path) -> dict:
     if images_dir:
         images_dir.mkdir(parents=True, exist_ok=True)
 
-    from playwright.sync_api import sync_playwright
-    with sync_playwright() as p:
-        browser = _launch(p)
+    # 브라우저: Patchright(CDP 누출 패치) → Playwright, channel chrome 우선 (browsers.py, 2026-12-01 — 크롤과 같게)
+    import browsers
+    with browsers.sync_browser(_ARGS, order=browsers.order({"channel": "chromium"}, {"channel": "chrome"}, {})) as (browser, _lib):
         try:
             # 1) 배율 1로 레이아웃 측정 (CSS px 기준이라 배율과 무관)
             ctx, page, stat = _open_page(browser, vw, 1, doc, str(req.get("earlyFile") or ""))

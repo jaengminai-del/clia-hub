@@ -28,10 +28,11 @@ _PUSH_RE = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)')
 # ─────────────────────────────────────────────────────────────────────
 def fetch_raw_html(url: str, firecrawl_key: str = "") -> str:
     """직접 요청 → 실패/차단(Railway 403 등)이면 Firecrawl rawHtml."""
-    try:
-        r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9,en;q=0.8"}, timeout=45)
-        if r.ok and "__next_f" in r.text:
-            return r.text
+    try:   # 직접은 Chrome 처럼 (lg_fetch — 서버 Chrome 페이지 / Chrome 머리, 2026-12-01)
+        import lg_fetch
+        html, status, _ = lg_fetch.fetch_html(url, 45)
+        if status == 200 and "__next_f" in html:
+            return html
     except Exception:
         pass
     if not firecrawl_key:

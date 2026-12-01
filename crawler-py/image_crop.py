@@ -32,10 +32,11 @@ def image_proxy() -> Optional[str]:
 def fetch_bytes(url: str, timeout: int = 20) -> bytes:
     """LG 이미지 bytes — 직접 받고, 실패하면(403 등) 서버 이미지 중계로 다시 받는다. 둘 다 실패하면 예외."""
     headers = {"User-Agent": UA, "Referer": "https://www.lg.com/"}
-    try:
-        r = requests.get(url, headers=headers, timeout=timeout)
-        r.raise_for_status()
-        return r.content
+    try:   # 직접은 Chrome 처럼 — 서버 이미지 사본 · 서버 Chrome · Chrome 머리 · 마지막 Firecrawl (lg_fetch, 2026-12-01)
+        import lg_fetch
+        return lg_fetch.fetch_bytes(url, timeout)
+    except FileNotFoundError:
+        raise
     except Exception:
         proxy = image_proxy()
         if not proxy:

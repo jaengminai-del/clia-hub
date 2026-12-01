@@ -19,23 +19,13 @@ const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 const siteOk = (s) => /^[a-z]{2}(_[a-z]{2})?$/.test(String(s || ''));
 const cache = new Map();   // site → { at, idx: Map<key, [{url, lastmod}]>, count } | Promise
 
+// 사이트맵 (2026-12-01): lg-fetch.js — Chrome 페이지 안에서 직접, 막히면 쉬었다 다시 · 마지막 Firecrawl
+//   directOnly: Firecrawl 로 넘기지 않는다 (예전과 같은 뜻 — 빨리 끝나야 하는 확인)
 async function getText(url, directOnly) {
+  const ok = (t) => (/<(urlset|sitemapindex)\b/.test(t || '') ? t : '');
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/xml,text/xml;q=0.9,*/*;q=0.8' }, signal: AbortSignal.timeout(60000) });
-    const t = await r.text();
-    if (r.ok && /<(urlset|sitemapindex)\b/.test(t)) return t;
-  } catch (_) {}
-  // 서버 위치에 따라 LG.com 이 봇 요청을 막을 때 — 크롤과 같은 Firecrawl 로 받는다
-  if (directOnly) return '';
-  const key = process.env.FIRECRAWL_API_KEY;
-  if (!key) return '';
-  try {
-    const r = await fetch('https://api.firecrawl.dev/v1/scrape', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ url, formats: ['rawHtml'], onlyMainContent: false }), signal: AbortSignal.timeout(120000) });
-    const j = await r.json().catch(() => ({}));
-    const t = (j.data && (j.data.rawHtml || j.data.html)) || '';
-    return /<(urlset|sitemapindex)\b/.test(t) ? t : '';
+    const r = await require('./lg-fetch').page(url, { fallback: !directOnly });
+    return r && r.statusCode === 200 ? ok(r.html) : '';
   } catch (_) { return ''; }
 }
 

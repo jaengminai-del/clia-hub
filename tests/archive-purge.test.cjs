@@ -2,6 +2,8 @@
 //   가짜 버킷: 실제처럼 보이는 TH 업로드 2개 + 성능 테스트용 합성 업로드 2개(SG 연속 ID · TH 연속 ID 에 실제 상품 하나 섞임)
 //   → 채우기 → 목록이 합성만 의심 표시 → 빼기 미리 보기(쓰기 · 지우기 0) → 빼기(합성 상품 삭제, 실제 상품은 원래 버전으로, bulk/ 원본은 그대로)
 //   → 다시 빼기(변화 0) → 다시 채우기 · 업로드 경로도 그 업로드를 다시 넣지 않음 → archive=0 업로드는 처음부터 기록 안 됨.
+// lg.com 요청은 아래 가짜 fetch 로 (lg-fetch 기본 경로는 curl_cffi 작업자 — 실제 네트워크)
+process.env.LG_VIA = 'plain'; process.env.LG_FIRECRAWL_FALLBACK = '0';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
