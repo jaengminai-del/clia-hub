@@ -16,3 +16,4 @@ crawler-py/share-api/PROMPT_FOR_PARTNER*.md
 
 # 서버 실행 · 테스트 중 생기는 로컬 캐시 (벌크 작업 · Archive 로컬 사본 · 슬라이스) — 버킷이 원본
 media-cache/
+# (lg.com 세션 쿠키 media-cache/lg-sessions.json 도 여기에 — lg_worker.py, 버킷에만 보관)

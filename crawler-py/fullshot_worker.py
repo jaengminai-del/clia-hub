@@ -33,7 +33,8 @@ def _ctx_headers():
 
 async def _launch(p):
     try:
-        return await p.chromium.launch(channel="chrome", headless=True, args=F.BROWSER_ARGS)
+        import browsers   # Google Chrome 은 LG_BROWSER_CHROME=1 일 때만 (기본 = Playwright Chromium, 2026-12-01 측정)
+        return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS, **browsers.chrome_kw())
     except Exception:
         return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS)
 
@@ -180,7 +181,9 @@ async def run_job(get_browser, job: dict) -> dict:
 
 
 async def main():
-    from playwright.async_api import async_playwright
+    # Patchright(CDP 누출 패치) → 안 뜨면 Playwright (browsers.py, 2026-12-01)
+    import browsers
+    async_playwright = await browsers.pick_async()
     sem = asyncio.Semaphore(CONC)
     lock = asyncio.Lock()
     st = {"b": None, "n": 0, "active": 0}

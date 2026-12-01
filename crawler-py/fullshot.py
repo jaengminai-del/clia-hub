@@ -281,14 +281,16 @@ def capture(url: str, out: Path, scale: float = 0.5, quality: int = 80) -> dict:
 
 def _launch(p):
     try:   # 실제 Chrome (봇 차단 회피), 없으면 Playwright Chromium
-        return p.chromium.launch(channel="chrome", headless=True, args=BROWSER_ARGS)
+        import browsers   # Google Chrome 은 LG_BROWSER_CHROME=1 일 때만 (기본 = Playwright Chromium, 2026-12-01 측정)
+        return p.chromium.launch(headless=True, args=BROWSER_ARGS, **browsers.chrome_kw())
     except Exception:
         return p.chromium.launch(headless=True, args=BROWSER_ARGS)
 
 
 def check(url: str) -> dict:
     """찍지 않고 열린 주소만 — 예전 캡처가 제품 페이지였는지 확인 (없어진 제품은 홈으로 넘어간다)."""
-    from playwright.sync_api import sync_playwright
+    import browsers   # Patchright → Playwright (2026-12-01)
+    sync_playwright = browsers.pick_sync()
     t0 = time.time()
     with sync_playwright() as p:
         browser = _launch(p)
@@ -320,7 +322,8 @@ def check(url: str) -> dict:
 
 
 def capture_direct(url: str, out: Path, scale: float = 0.5, quality: int = 80) -> dict:
-    from playwright.sync_api import sync_playwright
+    import browsers   # Patchright → Playwright (2026-12-01)
+    sync_playwright = browsers.pick_sync()
     t0 = time.time()
     with sync_playwright() as p:
         browser = _launch(p)

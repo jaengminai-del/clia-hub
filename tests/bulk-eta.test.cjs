@@ -1,4 +1,6 @@
 // 신규 등록 개수 제한 없음 + 예상 시간 · 남은 시간 · 데이터 불러오는 중 단계 (2026-11-30). 실제 크롤은 돌리지 않는다
+// lg.com 요청은 시험용 가짜 fetch 로 (lg-fetch 기본 경로는 curl_cffi 작업자)
+process.env.LG_VIA = 'plain'; process.env.BULK_CHECK_VIA = 'node'; process.env.LG_FIRECRAWL_FALLBACK = '0';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

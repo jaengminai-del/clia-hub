@@ -119,8 +119,9 @@ def capture_screenshot(url: str, out_png: Path, mobile: bool):
     with sync_playwright() as p:
         # headless-shell은 Akamai 등 WAF에 차단됨 → 설치된 실제 Chrome 사용(신형 headless)
         try:
+            import browsers   # Google Chrome 은 LG_BROWSER_CHROME=1 일 때만 (기본 = Playwright Chromium, 2026-12-01 측정)
             browser = p.chromium.launch(
-                channel="chrome", headless=True,
+                headless=True, **browsers.chrome_kw(),
                 args=["--disable-blink-features=AutomationControlled", "--no-sandbox"],
             )
         except Exception:

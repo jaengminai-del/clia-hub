@@ -5,6 +5,7 @@ Pillow
 numpy
 pydantic
 playwright==1.55.0
+curl_cffi==0.17.0
 google-genai
 anthropic==2.6.0
 fastapi

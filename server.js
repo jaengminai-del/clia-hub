@@ -2028,6 +2028,12 @@ async function probeImageSize(url) {
   const cache = _loadImgDims();
   if (url in cache) return cache[url];                            // 실패(null)도 캐시해 재프로브 방지
   let dims = null;
+  const ic = require('./image-cache');
+  if (ic.lgUrl(url)) {   // lg.com 이미지는 이미지 사본으로 (2026-12-01)
+    try { dims = _parseImageSize((await ic.get(url)).buf); } catch { /* 실패 → null */ }
+    cache[url] = dims;
+    return dims;
+  }
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 6000);
@@ -2355,9 +2361,30 @@ ${sectionsHtml}
 /* ──────────────────────────────────────────
    이미지 프록시 (CORS 우회)
 ────────────────────────────────────────── */
+// 파이썬 크롤러(같은 서버)의 lg.com 요청 (2026-12-01): lg-fetch.js 의 Chrome 페이지로 — 이 서버 안에서만 (127.0.0.1)
+//   GET /api/v1/lg-fetch?url=&kind=html|image[&head=1] → 본문 그대로 + X-LG-Status · X-LG-Url · X-LG-Via
+app.get('/api/v1/lg-fetch', async (req, res) => {
+  const ip = String(req.socket.remoteAddress || '');
+  if (!/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(ip) || req.headers['x-forwarded-for']) return res.status(403).end();
+  const lf = require('./lg-fetch'), url = String(req.query.url || '');
+  if (!lf.isLg(url) || !/^https:\/\//.test(url)) return res.status(400).send('lg.com https only');
+  try {
+    const r = req.query.kind === 'image' ? await lf.binary(url) : await lf.page(url, { headOnly: req.query.head === '1' });
+    res.set({ 'X-LG-Status': String(r.statusCode || 0), 'X-LG-Url': encodeURI(r.url || url), 'X-LG-Via': r.via || '', 'Content-Type': r.contentType || 'application/octet-stream' });
+    res.status(200).send(r.buf || Buffer.from(r.html || '', 'utf8'));
+  } catch (e) { res.status(502).send(String(e.message || e)); }
+});
 app.get('/api/proxy-image', async (req, res) => {
   const imageUrl = req.query.url;
   if (!imageUrl) return res.status(400).send('Missing url param');
+  // lg.com 이미지 (2026-12-01): 이미지 사본(image-cache — 로컬 · 버킷 → lg-fetch Chrome → Firecrawl). 예전 https.get 은 Node 지문이라 막혔다
+  const ic = require('./image-cache');
+  if (ic.lgUrl(imageUrl)) {
+    try {
+      const { buf, type } = await ic.get(imageUrl);
+      return res.set({ 'Access-Control-Allow-Origin': '*', 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' }).send(buf);
+    } catch (e) { return res.status(e.gone ? 404 : 502).send(e.message); }
+  }
   try {
     const https = require('https');
     const http = require('http');
@@ -2479,6 +2506,8 @@ app.get('/api/pcg-vision/progress', (req, res) => {
 });
 
 const PORT = process.env.PORT || 3001;
+// 파이썬 크롤러가 lg.com 요청을 이 서버의 Chrome 페이지(lg-fetch.js)로 보내게 (crawler-py/lg_fetch.py) — 띄우는 자식 프로세스가 물려받는다
+process.env.CLIA_LG_FETCH = process.env.CLIA_LG_FETCH || `http://127.0.0.1:${PORT}/api/v1/lg-fetch`;
 
 /* ──────────────────────────────────────────
    슬라이스 이미지 (Shopee / Lazada 상품 상세는 HTML 이 아닌 이미지로 올린다)

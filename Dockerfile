@@ -20,6 +20,8 @@ RUN npm ci --omit=dev
 COPY crawler-py/requirements.txt crawler-py/requirements.txt
 RUN pip install --no-cache-dir --break-system-packages -r crawler-py/requirements.txt \
  && python3 -m playwright install chromium
+# lg.com 요청(2026-12-01): curl_cffi(requirements) + 이 Playwright Chromium 만. Google Chrome · Patchright 는 설치하지 않는다
+#   (Railway 측정에서 기본 경로에 쓰이지 않음 — 약 600MB). LG_BROWSER_CHROME · LG_PATCHRIGHT 를 켜도 없으면 Playwright Chromium 으로 넘어간다
 
 # 앱 소스 + 크롤링 캐시
 COPY . .
