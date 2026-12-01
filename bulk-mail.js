@@ -231,4 +231,27 @@ function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'ko' }
   };
 }
 
-module.exports = { build, buildAdmin, admins, failKind, TX };
+// ── 공유 링크 메일 (2026-12-01, bulk-share.js): 짧게 — 제목 · 한 줄 · 정보 칸(작업 · 제품 수 · 만료 · 보낸 사람) · 버튼 하나 ──
+const SHARE_TX = {
+  en: { s: 'PDP review request', p: (by) => (by ? `${by} asked you to review these PDPs.` : 'You’ve been asked to review these PDPs.'), job: 'Job', n: 'Products', exp: 'Link expires', from: 'From', open: 'Open review', loc: 'en-GB' },
+  ko: { s: 'PDP 검토 요청', p: (by) => (by ? `${by} 님이 PDP 검토를 요청했어요.` : 'PDP 검토 요청이 왔어요.'), job: '작업', n: '제품 수', exp: '링크 만료', from: '보낸 사람', open: '검토 열기', loc: 'ko-KR' },
+  th: { s: 'คำขอตรวจสอบ PDP', p: (by) => (by ? `${by} ขอให้คุณตรวจสอบ PDP เหล่านี้` : 'มีคำขอให้คุณตรวจสอบ PDP เหล่านี้'), job: 'งาน', n: 'สินค้า', exp: 'ลิงก์หมดอายุ', from: 'จาก', open: 'เปิดการตรวจสอบ', loc: 'th-TH' },
+  de: { s: 'PDP-Prüfanfrage', p: (by) => (by ? `${by} bittet Sie, diese PDPs zu prüfen.` : 'Sie wurden gebeten, diese PDPs zu prüfen.'), job: 'Auftrag', n: 'Produkte', exp: 'Link gültig bis', from: 'Von', open: 'Prüfung öffnen', loc: 'de-DE' },
+  ar: { s: 'طلب مراجعة صفحات المنتجات', p: (by) => (by ? `طلب منك ${by} مراجعة صفحات المنتجات هذه.` : 'طُلب منك مراجعة صفحات المنتجات هذه.'), job: 'المهمة', n: 'المنتجات', exp: 'ينتهي الرابط في', from: 'من', open: 'فتح المراجعة', loc: 'ar' },
+};
+function buildShare(j, { base = '', url, lang, by = '', expiresAt, products = 0 } = {}) {
+  const L = SHARE_TX[lang] ? lang : 'en', t = SHARE_TX[L];
+  const b = String(base || '').replace(/\/$/, '');
+  const link = `${url}${url.includes('?') ? '&' : '?'}lang=${encodeURIComponent(L)}`;
+  const day = new Intl.DateTimeFormat(t.loc, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(expiresAt));
+  const name = String(j.outName || j.fileName || '').slice(0, 150), who = String(by || '').slice(0, 80);
+  const rows = dataRow(t.job, name, T.fg, false, true) + dataRow(t.n, String(products)) + dataRow(t.exp, day) + (who ? dataRow(t.from, who) : '');
+  const content = `${heading(t.s)}${paragraph(t.p(who))}${panel(rows)}${button(t.open, link)}`;
+  return {
+    subject: t.s,
+    html: shell({ lang: L, title: t.s, logo: `${b}/shared/assets/lg-logo-mail.png`, preheader: t.p(who), content }),
+    text: [t.s, '', t.p(who), '', `${t.job}: ${name}`, `${t.n}: ${products}`, `${t.exp}: ${day}`, ...(who ? [`${t.from}: ${who}`] : []), '', `${t.open}: ${link}`].join('\n'),
+  };
+}
+
+module.exports = { build, buildAdmin, buildShare, admins, failKind, TX, SHARE_TX };
