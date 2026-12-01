@@ -266,6 +266,14 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   const check = req.query.check === '1' && !!a.cols.desc;
   const id = crypto.randomBytes(8).toString('hex');
   const t0 = Date.now();
+  // Archive (archive.js): 업로드만으로 — 상품 ID 가 있는 모든 행의 설명 칸을 지금 상태로. 응답 · 나라 확인 · 매칭과 따로 바로 뒤에서
+  //   (LG.com 조회 없음). 행 목록 · 모델은 매칭이 행을 고치기 전에 지금 떠 둔다. 마켓 · 국가를 못 정하면 pending (목록에 안 섞임)
+  //   성능 · 합성 테스트는 ?archive=0 (또는 헤더 X-Archive: off) — Archive 에 남기지 않는다 (업로드 meta 에도 남겨 작업 · 받기 때도 기록 안 함)
+  const archive = require('./archive');
+  const archiveOff = req.query.archive === '0' || /^(0|off|no|false)$/i.test(String(req.get('x-archive') || ''));
+  if (!archiveOff) archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: String(req.query.country || '').toLowerCase(), fileName, uploadAt: t0 })
+    .then((r) => { if (r.status !== 'recorded') console.log(`[archive] upload ${fileName}: ${r.status} (${r.reason})`); })
+    .catch((e) => console.warn('[archive] upload', id, e.message));
   // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
   const eta = require('./bulk-eta');
   let pctMax = 0;
@@ -277,7 +285,9 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
       const bad = await wrongCountry(a, req.query.country);
       if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return { status: 400, body: bad }; }
       const out = await (check ? addCheckMatches(a, req.query.country, (p) => onProgress(withPct(p))) : addLgUrls(a, req.query.country));
-      await bulkJobs.saveUpload(id, buf, { fileName, at: Date.now() });
+      const at = Date.now();
+      await bulkJobs.saveUpload(id, buf, { fileName, at, ...(archiveOff ? { archive: false } : {}) });
+      if (!archiveOff) archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
       const st = out.selected && out.selected.stats;
       if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
       if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
@@ -420,6 +430,9 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const j = bulkJobs.create({ upload: b.id, channel: b.channel, country, sheet: b.sheet, descCol, items, base, skus, skuCol, check: ck,
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
     notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en' });
+  // Archive: 업로드 때 마켓 · 국가를 못 정해 pending 이었으면 지금 고른 것으로 (이미 남겼으면 그대로)
+  if (country) require('./archive').ensureUpload(b.id, { market: b.channel, country })
+    .catch((e) => console.warn('[archive] build', b.id, e.message));
   // 내보낸 엑셀의 상품 ID 를 그 나라 히스토리에 (다음 업로드 확인용)
   bulkCountry.remember(country, sheetOut, analyze, (buf) => xlsx.load(buf)).catch((e) => console.warn('[bulk-country]', e.message));
   console.log(`[bulk] build ${j.outName}: ${items.length} rows, register ${items.filter((x) => x.register).length}`);
@@ -534,10 +547,11 @@ function protectBulkFiles(req, res, next) {
   let pathname;
   try { pathname = path.posix.normalize('/' + decodeURIComponent(req.path).replace(/^\/+/, '')).toLowerCase(); }
   catch (_) { return res.sendStatus(400); }
-  if (pathname === '/media-cache/bulk' || pathname.startsWith('/media-cache/bulk/')) return res.sendStatus(404);
+  if (/^\/media-cache\/(bulk|archive)(\/|$)/.test(pathname)) return res.sendStatus(404);   // Archive 로컬 사본(archive.js)도 API 로만
   next();
 }
 router.use(protectBulkFiles);
+router.use(require('./archive').router);   // Archive: 업로드 때 설명 칸 · CLIA 결과의 시점별 기록 · 원복용 엑셀 (archive.js)
 
 //   GET /api/v1/bulk/jobs/:job/cell?row= → { row, text }   (끝난 작업 · 진행 중인 Check 작업의 끝난 행, 그 작업이 채운 행만)
 const cellCache = new Map();   // job id → Map(row → text) — 결과 엑셀을 한 번만 읽는다 (최근 3개 작업)
@@ -579,4 +593,4 @@ router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);
 });
 
-module.exports = { router, analyze, matchRow, skuKeys, addLgUrls, wrongCountry };
+module.exports = { router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry };

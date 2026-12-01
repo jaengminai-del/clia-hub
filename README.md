@@ -54,6 +54,14 @@ node server.js                # http://localhost:3001/clia/
 | GET | `/api/v1/content-html?url=&medium=` | 매체별 1차 컨텐츠 HTML (`ebay`, `shopee_lazada`) |
 | POST | `/api/pcg-vision` | 빌더용 크롤 결과(mirror) |
 | POST | `/api/render-slices` | Shopee/Lazada 이미지 슬라이스 ZIP |
+| GET | `/api/v1/archive/list?market=&country=&q=&days=&batch=` · `/api/v1/archive/item?market=&country=&pid=&v=` | Archive (`archive.js`, 화면 `/archive/`) — 엑셀 업로드 때 매칭된 행의 설명 칸 · CLIA 결과의 시점별 버전 (마켓 + 국가 + 상품 ID) |
+| GET | `/api/v1/archive/item/original?…&v=` · `/api/v1/archive/batch/:job/original` | 원복용 엑셀 (상품: 그 칸만 바로 앞 버전 · 배치: 바뀐 칸 모두 업로드 때 값) |
+| — | `node scripts/archive-backfill.js [--apply] [--limit N] [--from <업로드 ID·YYYY-MM-DD>]` · `--count` · `--assign <업로드> --market --country` | 버킷에 남아 있는 예전 벌크 업로드를 시간순으로 Archive 에 채우기 (기본은 미리 보기 — 쓰지 않음, LG.com 호출 · 이미지 사본 없음, 멱등) |
+| — | 환경 변수 `ARCHIVE_BACKFILL=dry` · `apply` | 서버가 뜬 뒤 60초 뒤 같은 채우기를 뒤에서 한 번 (dry 는 로그만, apply 는 기록 + 요약 `archive/backfill-report.json`). 비우면 아무것도 안 함 · 이미 한 업로드는 건너뜀 |
+| GET | `/api/v1/archive/summary?market=&country=[&q=&days=&batch=]` · `/api/v1/archive/list?…&pdp=none\|text\|spec\|img-1-3\|img-4-7\|img-8-11\|img-12&offset=&limit=` | Archive 목록 화면: PDP 유형별 상품 수(합계 = 상품 수) · 60개씩 쪽 나누기 · 유형 필터. 유형 규칙은 `archive.js` 의 `PDP` 상수 한 곳 |
+| — | `ARCHIVE_BACKFILL=reindex-dry` · `reindex` (명령줄 `--reindex [--apply]`) | 예전 목록(index)에 PDP 유형 · 썸네일을 다시 계산 — 예전 이미지 키(image-part · image-full)도 새 키로 (세기만 / 저장, 멱등, 마켓 CDN 작은 썸네일 주소가 되는지 몇 장 확인해 로그에) — 새 업로드는 저절로 |
+| — | `ARCHIVE_BACKFILL=list` · `rebuild-dry` · `rebuild` (+ `ARCHIVE_PURGE_UPLOADS=<id,id,…>`) | list: 업로드마다 한 줄 (마켓 · 국가 · 행 수 · 상품 ID 범위 · 모델 샘플 · 합성 의심) · rebuild-dry / rebuild: 그 업로드들의 기록을 Archive 에서 빼기 (세기만 / 실제로, archive/ 안만 지우고 원본 bulk/ 는 그대로, 다시 기록되지 않음). 명령줄: `--list` · `--purge <ids> [--apply]` |
+| POST | `/api/v1/bulk/upload?…&archive=0` (또는 헤더 `X-Archive: off`) | **성능 · 합성 테스트 업로드는 꼭 이것으로** — Archive 에 기록하지 않는다 (작업 · 받기 · 채우기 때도) |
 
 ## 개발 메모
 

@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CLIA · Archive</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/bulk/bulk-market.css">
+<!--
+  Archive (2026-12-01, Draft): 벌크 엑셀 설명 칸의 시점별 기록 — 데이터 /api/v1/archive/* (archive.js)
+  · 목록: 위에 검색(모델 · 상품 ID) · 국가 · 날짜 · 갤러리 | 목록, 그 아래 Shopee | Lazada 탭, PDP 유형별 숫자(누르면 그 유형만 — /api/v1/archive/summary),
+          갤러리(기본: 썸네일 · 모델 · 상품 ID · 버전 수) 또는 목록. 60개씩 내려가며 더 불러온다 (/api/v1/archive/list?offset=)
+  · 상품: 버전 고르기 → 바로 앞 버전 | 고른 버전 PDP 나란히 (변경 전 이미지는 사본, 없으면 원래 주소). 위에 원래 엑셀
+          PDP 는 벌크 Check 프리뷰와 같은 Shopee · Lazada 상단 프레임(bulk/bulk-market.js · .css 그대로) 안에 — 설명 칸 내용만 진짜, 상품명 · 가격은 넣지 않는다
+  주소: /archive/?country=th&lang=en[&market=shopee][&batch=<작업 ID> — 벌크 완료 화면에서 그 배치 상품만][&embed=1 — 허브 위에 띄움]
+  국가는 허브 로그인 법인이 기본 — 목록은 늘 한 나라 것만 (섞지 않는다)
+-->
+<style>
+:root{--f:'LGEIHeadline','LINESeedSansTH',-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;
+--g50:#FAF9F5;--g100:#F6F3EB;--g200:#E8E4DC;--g300:#D6D1C7;--g400:#A8A29A;--g500:#7A746C;--g700:#4A4540;--g900:#262626;--red:#FD312E;--heritage:#A50034;--line:#ECE8E0}
+*{box-sizing:border-box}html,body{margin:0;height:100%}[hidden]{display:none!important}
+body{font:13px/1.4 var(--f);color:var(--g900);background:#F8F7F5;display:flex;flex-direction:column;overflow:hidden}
+html[lang=th] body{font-family:'LINESeedSansTH','LGEIHeadline',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+button,select,input{font:inherit;color:inherit}
+/* 조밀하게 (2026-12-01 피드백): 줄 높이 · 글자 · 프레임을 줄여 한 화면에 더 많이 */
+.top{flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:14px;font-weight:600}.sp{flex:1}
+.x{width:30px;height:30px;border-radius:50%;border:1px solid var(--g300);background:#fff;cursor:pointer;font-size:13px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 14px;border-radius:999px;border:1px solid var(--g300);background:#fff;font-size:13px;font-weight:500;white-space:nowrap;text-decoration:none;color:var(--g900);cursor:pointer}
+.btn:hover:not([aria-disabled=true]){border-color:var(--g700)}.btn[aria-disabled=true]{opacity:.35;cursor:default;pointer-events:none}
+.btn:focus-visible,.x:focus-visible,.vs button:focus-visible,.tab:focus-visible,tr.r:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
+.view{flex:1;min-height:0;display:flex;flex-direction:column}
+/* 목록 */
+.ctl{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 16px 4px}
+.q{height:30px;border:1px solid var(--g300);border-radius:999px;padding:0 12px;width:240px;max-width:100%;background:#fff}
+.sel{height:30px;border:1px solid var(--g300);border-radius:999px;padding:0 8px;background:#fff}
+.chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border-radius:999px;background:var(--g100);border:0;font-size:12px;max-width:320px;cursor:pointer}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip i{font-style:normal;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--g500)}
+.chip:hover i{background:var(--g200);color:var(--g900)}
+.tabs{flex:none;display:flex;gap:18px;padding:2px 16px 0;border-bottom:1px solid var(--line)}
+.tab{border:0;background:none;padding:7px 0;color:var(--g500);border-bottom:2px solid transparent;font-weight:600;cursor:pointer;margin-bottom:-1px}
+.tab.on{color:var(--g900);border-color:var(--g900)}
+.lst{flex:1;overflow:auto;padding:8px 16px 32px}
+table{width:100%;max-width:880px;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{text-align:start;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+th{font-size:11px;color:var(--g500);font-weight:600;background:var(--g50)}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums;width:76px}td.t{color:var(--g500);white-space:nowrap;width:130px}
+td.id{color:var(--g500);font-variant-numeric:tabular-nums}
+tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
+.m{font-weight:600}.none{padding:32px 0;color:var(--g400);text-align:center;max-width:880px}
+/* 보기 전환 · 유형 숫자 · 갤러리 (2026-12-01) */
+.seg{display:inline-flex;border:1px solid var(--g300);border-radius:999px;overflow:hidden;background:#fff;height:30px}
+.seg button{border:0;background:none;padding:0 12px;cursor:pointer;color:var(--g500)}.seg button.on{background:var(--g900);color:#fff}
+.sum{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 2px}
+.st{flex:1 1 0;min-width:92px;max-width:150px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
+.st b{font-size:19px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:11px;color:var(--g500);white-space:nowrap}
+.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.st.dim{opacity:.45}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;max-width:1240px}
+.cd{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
+.cd:hover{border-color:var(--g400)}.cd:focus-visible,.st:focus-visible,.seg button:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
+.tb{aspect-ratio:4/5;background:var(--g100);overflow:hidden;position:relative}
+.tb img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;opacity:0;transition:opacity .2s}.tb img.in{opacity:1}
+.tb.tx{background:#F3EEE3;padding:10px;font-size:12px;line-height:1.35;color:var(--g700)}.tb.sp{background:#EDF0F3;padding:10px;font-size:11px;line-height:1.35;color:var(--g700)}
+.tb.no{background:var(--g50)}
+.tb span{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.cm2{padding:6px 8px 7px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.cm2 b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm2 .r2{display:flex;gap:6px;font-size:11px;color:var(--g500);font-variant-numeric:tabular-nums}.cm2 .r2 .ty{margin-inline-start:auto;white-space:nowrap}
+.more{height:1px}
+/* 상품 */
+.ph{flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px 6px}
+.ph .who{min-width:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.ph .who b{font-size:15px}.ph .who span{color:var(--g500);font-size:12px}
+.vs{flex:none;display:flex;gap:4px;padding:2px 16px 8px;overflow-x:auto}
+.vs button{flex:none;border:1px solid var(--g300);background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer;text-align:start;font-size:12px;line-height:1.35}
+.vs button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
+.k{color:var(--g500)}.k.c{color:var(--heritage)}.u{color:var(--g500)}
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,340px));justify-content:center;gap:16px;padding:0 16px 16px}
+.col{display:flex;flex-direction:column;min-height:0}
+.col h3{margin:0 0 4px;font-size:12px;font-weight:400;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.col h3 b{color:var(--g900)}
+.pdp{flex:1;min-height:0;overflow-y:auto;background:#fff;border:1px solid var(--g200);border-radius:10px}
+/* 마켓 프레임(.cm, bulk-market.css): 상단 바 · '상세' 제목은 칸 폭에 맞춰 줄이고(--z, Check 카드처럼 426 기준) 설명 내용은 읽히는 크기 */
+.pdp .cm{min-height:100%;font-size:12px}.pdp .cm-bar,.pdp .cm-bh{zoom:var(--z,1)}
+.pdp .ab p{margin:0;padding:8px 10px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+.pdp .ab img{display:block;width:100%;height:auto}
+.pdp .miss{aspect-ratio:1;background:var(--g100)}
+.pdp .e{color:var(--g400)}.col.nil .pdp{background:transparent;border-style:dashed}
+.wait .pdp{opacity:.25}
+@media (max-width:600px){.ctl,.tabs,.lst,.ph,.vs,.sum{padding-inline:10px}.gal{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.st{min-width:0;max-width:none;padding:6px}.st b{font-size:17px}.st span{white-space:normal;font-size:10px;line-height:1.2}.q{width:100%}.cols{gap:8px;padding:0 8px 10px}.pdp .ab p{padding:6px;font-size:11px}
+  td.id,th.id{display:none}td.t{width:auto}}
+</style></head>
+<body>
+<div class="top"><h1 id="title">Archive</h1><span class="sp"></span><button class="x" id="close" type="button" hidden aria-label="Close">✕</button></div>
+
+<div class="view" id="listV">
+  <div class="ctl">
+    <input class="q" id="q" type="search" autocomplete="off">
+    <select class="sel" id="cc" aria-label="Country"></select>
+    <select class="sel" id="days" aria-label="Date"></select>
+    <button class="chip" id="batch" type="button" hidden><span id="batchN"></span><i aria-hidden="true">✕</i></button>
+    <span class="sp"></span>
+    <div class="seg" role="group" id="viewSeg"><button type="button" data-view="gal"></button><button type="button" data-view="tbl"></button></div>
+    <a class="btn" id="batchOrig" hidden download></a>
+  </div>
+  <div class="tabs" role="tablist"><button class="tab" role="tab" data-m="shopee">Shopee</button><button class="tab" role="tab" data-m="lazada">Lazada</button></div>
+  <div class="sum" id="sum" role="group"></div>
+  <div class="lst" id="lst"></div>
+</div>
+
+<div class="view" id="itemV" hidden>
+  <div class="ph"><button class="btn" id="back" type="button"></button><div class="who"><b id="iModel"></b><span id="iPid"></span></div><span class="sp"></span><a class="btn" id="orig" download></a></div>
+  <div class="vs" id="vs" role="tablist"></div>
+  <div class="cols" id="cols">
+    <section class="col" id="cB"><h3 id="hB"></h3><div class="pdp" id="pB" dir="ltr"></div></section>
+    <section class="col" id="cA"><h3 id="hA"></h3><div class="pdp" id="pA" dir="ltr"></div></section>
+  </div>
+</div>
+
+<script src="/bulk/bulk-market.js"></script>
+<script>
+(function () {
+  const TX = {
+    en: { types: { none: 'Empty', text: 'Text', spec: 'Specs', '?': '?' }, imgs: (r) => `${r} images`, gal: 'Gallery', tbl: 'List', type: 'Type', ups: (n) => `${n} uploads`, title: 'Archive', search: 'Model or product ID', all: 'All time', days: (n) => `Last ${n} days`, model: 'Model', pid: 'Product ID', vers: 'Versions', last: 'Last', none: 'No products', back: '← Back', orig: 'Original Excel', up: 'Uploaded', clia: 'CLIA', empty: 'Empty', clear: 'Clear' },
+    ko: { types: { none: '비어 있음', text: '글만', spec: '스펙만', '?': '?' }, imgs: (r) => `이미지 ${r}장`, gal: '갤러리', tbl: '목록', type: '유형', ups: (n) => `업로드 ${n}회`, title: '아카이브', search: '모델명 또는 상품 ID', all: '전체 기간', days: (n) => `최근 ${n}일`, model: '모델', pid: '상품 ID', vers: '버전', last: '마지막', none: '상품 없음', back: '← 돌아가기', orig: '원래 엑셀', up: '업로드', clia: 'CLIA', empty: '비어 있음', clear: '지우기' },
+    th: { types: { none: 'ว่าง', text: 'ข้อความ', spec: 'สเปก', '?': '?' }, imgs: (r) => `${r} รูป`, gal: 'แกลเลอรี', tbl: 'รายการ', type: 'ประเภท', ups: (n) => `อัปโหลด ${n} ครั้ง`, title: 'คลังข้อมูล', search: 'รุ่นหรือรหัสสินค้า', all: 'ทั้งหมด', days: (n) => `${n} วันล่าสุด`, model: 'รุ่น', pid: 'รหัสสินค้า', vers: 'เวอร์ชัน', last: 'ล่าสุด', none: 'ไม่มีสินค้า', back: '← กลับ', orig: 'Excel เดิม', up: 'อัปโหลด', clia: 'CLIA', empty: 'ว่าง', clear: 'ล้าง' },
+    de: { types: { none: 'Leer', text: 'Text', spec: 'Specs', '?': '?' }, imgs: (r) => `${r} Bilder`, gal: 'Galerie', tbl: 'Liste', type: 'Typ', ups: (n) => `${n} Uploads`, title: 'Archiv', search: 'Modell oder Produkt-ID', all: 'Gesamter Zeitraum', days: (n) => `Letzte ${n} Tage`, model: 'Modell', pid: 'Produkt-ID', vers: 'Versionen', last: 'Zuletzt', none: 'Keine Produkte', back: '← Zurück', orig: 'Original-Excel', up: 'Hochgeladen', clia: 'CLIA', empty: 'Leer', clear: 'Entfernen' },
+    ar: { types: { none: 'فارغ', text: 'نص', spec: 'مواصفات', '?': '?' }, imgs: (r, n) => `\u2066${r}\u2069 ${n <= 10 ? 'صور' : 'صورة'}`, gal: 'معرض', tbl: 'قائمة', type: 'النوع', ups: (n) => (n === 2 ? 'رفع مرتين' : n <= 10 ? `رفع ${n} مرات` : `رفع ${n} مرة`), title: 'الأرشيف', search: 'الطراز أو معرّف المنتج', all: 'كل الأوقات', days: (n) => (n <= 10 ? `آخر ${n} أيام` : `آخر ${n} يومًا`), model: 'الطراز', pid: 'معرّف المنتج', vers: 'الإصدارات', last: 'الأحدث', none: 'لا توجد منتجات', back: '→ رجوع', orig: 'Excel الأصلي', up: 'مرفوع', clia: 'CLIA', empty: 'فارغ', clear: 'مسح' },
+  };
+  const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
+  const qs = new URLSearchParams(location.search);
+  const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
+  const S = { country: CORPS.includes(qs.get('country')) ? qs.get('country') : 'th', market: qs.get('market') === 'lazada' ? 'lazada' : 'shopee',
+    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, q: '', days: 0, seq: 0, pdp: '', next: null, loading: false,
+    view: (() => { try { return localStorage.getItem('clia-archive-view') === 'tbl' ? 'tbl' : 'gal'; } catch (_) { return 'gal'; } })() };
+  // 유형 이름: 이미지 칸은 키의 숫자 그대로 (img-4-7 → '4–7 images', img-12 → '12 images') — 경계는 서버(archive.js PDP) 한 곳
+  const typeName = (k) => { const m = /^img-(\d+)(?:-(\d+))?$/.exec(k || ''); return m ? T.imgs(m[2] ? `${m[1]}–${m[2]}` : m[1], +(m[2] || m[1])) : T.types[k] || ''; };
+  // 시각: export 시각(시간대 없는 현지 시각)은 그대로, 업로드 · 받기 시각은 이 브라우저 시간대로
+  const fmt = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (_) { return iso; } };
+  const api = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); return r.json(); };
+
+  $('title').textContent = document.title = T.title;
+  $('q').placeholder = T.search; $('q').setAttribute('aria-label', T.search);
+  $('cc').innerHTML = CORPS.map((c) => `<option value="${c}">${c.toUpperCase()}</option>`).join('');
+  $('cc').value = S.country;
+  $('days').innerHTML = [[0, T.all], [7, T.days(7)], [30, T.days(30)], [90, T.days(90)]].map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
+  $('back').textContent = T.back; $('orig').textContent = T.orig; $('batchOrig').textContent = T.orig;
+  $('batch').setAttribute('aria-label', T.clear);
+  if (qs.get('embed') === '1') { $('close').hidden = false; $('close').onclick = () => parent.postMessage('clia-archive-close', '*'); }
+
+  // ── 목록: 유형 숫자 + 갤러리 / 목록 (60개씩, 아래로 가면 더) ──
+  document.querySelectorAll('#viewSeg button').forEach((b) => { b.textContent = T[b.dataset.view]; b.onclick = () => { S.view = b.dataset.view; try { localStorage.setItem('clia-archive-view', S.view); } catch (_) {} load(); }; });
+  const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, q: S.q, days: S.days }); if (S.batch) p.set('batch', S.batch); return p; };
+  async function summary(my) {
+    let d;
+    try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { total: 0, counts: {}, unknown: 0 }; }
+    if (my !== S.seq) return;
+    const keys = [...Object.keys(d.counts || {}), ...(d.unknown ? ['?'] : [])];
+    $('sum').innerHTML = keys.map((k) => { const n = k === '?' ? d.unknown : d.counts[k] || 0;
+      return `<button type="button" class="st${S.pdp === k ? ' on' : ''}${S.pdp && S.pdp !== k ? ' dim' : ''}" data-t="${k}" aria-pressed="${S.pdp === k}"><b>${n}</b><span>${esc(typeName(k))}</span></button>`; }).join('');
+  }
+  $('sum').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.dataset.t === '?') return; S.pdp = S.pdp === b.dataset.t ? '' : b.dataset.t; load(); });   // 다시 누르면 전체
+  // 썸네일: 화면 가까이 온 것만, 동시에 6장까지 (작은 주소 → 안 되면 원래 주소 → 안 되면 빈 칸)
+  const IQ = { n: 0, q: [] };
+  const pump = () => { while (IQ.n < 6 && IQ.q.length) { const im = IQ.q.shift(); if (!im.isConnected) continue; IQ.n++; im.src = im.dataset.src; } };
+  const done = (im) => { IQ.n = Math.max(0, IQ.n - 1); pump(); };
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); IQ.q.push(e.target); } pump(); }, { root: $('lst'), rootMargin: '400px 0px' }) : null;
+  function watchImgs(root) {
+    root.querySelectorAll('img[data-src]:not([data-w])').forEach((im) => {
+      im.dataset.w = '1';
+      im.onload = () => { im.classList.add('in'); done(im); };
+      im.onerror = () => { done(im); if (im.dataset.full && im.dataset.src !== im.dataset.full) { im.dataset.src = im.dataset.full; IQ.q.unshift(im); pump(); } else im.remove(); };
+      if (io) io.observe(im); else { IQ.q.push(im); pump(); }
+    });
+  }
+  const card = (x) => {
+    const ty = `<span class="ty">${esc(typeName(x.pdp))}</span>`;
+    const top = x.thumb ? `<div class="tb"><img data-src="${esc(x.thumb)}" data-full="${esc(x.full || x.thumb)}" alt="" decoding="async"></div>`
+      : x.pdp === 'spec' || x.pdp === 'text' ? `<div class="tb ${x.pdp === 'spec' ? 'sp' : 'tx'}"><span dir="auto">${esc(x.snippet || '')}</span></div>` : '<div class="tb no"></div>';
+    return `<div class="cd" tabindex="0" role="link" data-pid="${esc(x.pid)}">${top}<div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><div class="r2"><span>${esc(x.pid)}</span><span>v${x.n}</span>${ty}</div></div></div>`;
+  };
+  const row = (x) => `<tr class="r" tabindex="0" data-pid="${esc(x.pid)}"><td class="m">${esc(x.model || x.sku || x.pid)}</td><td class="id">${esc(x.pid)}</td><td class="t">${esc(typeName(x.pdp))}</td><td class="n">${x.n}</td><td class="t">${esc(fmt(x.last))}</td></tr>`;
+  async function page(my, offset) {
+    const p = query(); p.set('offset', offset); p.set('limit', 60); if (S.pdp) p.set('pdp', S.pdp);
+    let d;
+    try { d = await api('/api/v1/archive/list?' + p); } catch (e) { d = { items: [], total: 0, next: null }; }
+    if (my !== S.seq) return null;
+    S.next = d.next;
+    return d;
+  }
+  async function load() {
+    const my = ++S.seq;
+    document.querySelectorAll('.tab').forEach((t) => { const on = t.dataset.m === S.market; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
+    document.querySelectorAll('#viewSeg button').forEach((b) => { const on = b.dataset.view === S.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    summary(my);
+    const d = await page(my, 0);
+    if (!d) return;
+    $('batch').hidden = !d.batch; $('batchOrig').hidden = !d.batch;
+    if (d.batch) { $('batchN').textContent = d.batch.fileName; $('batchOrig').href = `/api/v1/archive/batch/${S.batch}/original`; }
+    IQ.q.length = 0;
+    $('lst').innerHTML = !d.items.length ? `<div class="none">${esc(T.none)}</div>`
+      : S.view === 'gal' ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div class="more" id="more"></div>`
+      : `<table><thead><tr><th>${esc(T.model)}</th><th class="id">${esc(T.pid)}</th><th>${esc(T.type)}</th><th class="n">${esc(T.vers)}</th><th>${esc(T.last)}</th></tr></thead><tbody id="items">${d.items.map(row).join('')}</tbody></table><div class="more" id="more"></div>`;
+    $('lst').scrollTop = 0;
+    watchImgs($('lst'));
+    if ($('more') && moreIO) moreIO.observe($('more'));
+  }
+  // 아래 끝이 보이면 다음 60개
+  async function more() {
+    if (S.loading || S.next == null || !$('items')) return;
+    S.loading = true;
+    const my = S.seq, d = await page(my, S.next);
+    S.loading = false;
+    if (!d) return;
+    $('items').insertAdjacentHTML('beforeend', d.items.map(S.view === 'gal' ? card : row).join(''));
+    watchImgs($('items'));
+    if (S.next != null && $('more')) { moreIO.unobserve($('more')); moreIO.observe($('more')); }
+  }
+  const moreIO = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { root: $('lst'), rootMargin: '600px 0px' }) : null;
+  const openFrom = (e) => { const r = e.target.closest('tr.r, .cd'); if (r) open(r.dataset.pid); };
+  $('lst').addEventListener('click', openFrom);
+  $('lst').addEventListener('keydown', (e) => { if (e.key === 'Enter') openFrom(e); });
+  let tq; $('q').oninput = () => { clearTimeout(tq); tq = setTimeout(() => { S.q = $('q').value; load(); }, 200); };
+  $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; S.pdp = ''; load(); };   // 한 나라 것만 — 바꾸면 배치 필터도 뺀다
+  $('days').onchange = () => { S.days = +$('days').value; load(); };
+  $('batch').onclick = () => { S.batch = null; load(); };
+  document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => { S.market = t.dataset.m; S.pdp = ''; load(); }; });
+
+  // ── 상품: 버전 고르기 → 바로 앞 버전 | 고른 버전 ──
+  // 벌크 Check 프리뷰와 같은 마켓 프레임 (CliaMarket.page — 상단 바 + '상세' 칸). 안에는 설명 칸 내용만
+  const pdp = (side) => {
+    const body = side.blocks.length ? side.blocks.map((b) => (b.t === 'img'
+      ? `<img src="${esc(b.src)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'), { className: 'miss' }))">`
+      : `<p>${esc(b.v)}</p>`)).join('') : `<p class="e">${esc(T.empty)}</p>`;
+    return window.CliaMarket ? CliaMarket.page(S.market, { body: `<div class="ab">${body}</div>` }) : `<div class="ab">${body}</div>`;
+  };
+  // 프레임 상단 바는 Check 카드처럼 폭 426 기준으로 줄인다
+  const fit = () => document.querySelectorAll('.pdp').forEach((x) => x.style.setProperty('--z', Math.min(1, x.clientWidth / 426).toFixed(3)));
+  if (window.ResizeObserver) new ResizeObserver(fit).observe($('cols'));
+  const kind = (k) => `<span class="k${k === 'clia' ? ' c' : ''}">${esc(k === 'clia' ? T.clia : T.up)}</span>`;
+  const day = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric' }).format(new Date(iso)); } catch (_) { return iso; } };
+  // 그 뒤 업로드에서도 같았으면 처음 – 마지막 (날짜가 다르면 날짜만). 날짜는 <bdi> 로 따로 — 아랍어에서 섞이지 않게
+  const when = (x) => (x.until && day(x.until) !== day(x.when) ? `<bdi>${esc(day(x.when))}</bdi> – <bdi>${esc(day(x.until))}</bdi>` : `<bdi>${esc(fmt(x.when))}</bdi>`);
+  // 같은 내용으로 여러 번 올라왔으면 버전 하나에: v1 · Uploaded · 3 uploads · Nov 9 – Nov 11
+  const label = (x) => `<b>v${x.v}</b> ${kind(x.kind)}${x.uploads > 1 ? ` · <span class="u">${esc(T.ups(x.uploads))}</span>` : ''} · ${when(x)}`;
+  let cur = null;
+  async function open(pid, v) {
+    const my = ++S.seq;
+    $('listV').hidden = true; $('itemV').hidden = false; $('cols').classList.add('wait');
+    const p = new URLSearchParams({ market: S.market, country: S.country, pid });
+    if (v) p.set('v', v);
+    let d;
+    try { d = await api('/api/v1/archive/item?' + p); } catch (e) { return; }
+    if (my !== S.seq) return;
+    cur = d;
+    $('iModel').textContent = d.model || d.sku || d.pid; $('iPid').textContent = d.pid;
+    $('vs').innerHTML = d.versions.map((x) => `<button type="button" role="tab" data-v="${x.v}" class="${x.v === d.v ? 'on' : ''}" aria-selected="${x.v === d.v}">${label(x)}</button>`).join('');
+    const o = $('orig');
+    if (d.before) { o.href = `/api/v1/archive/item/original?market=${S.market}&country=${S.country}&pid=${d.pid}&v=${d.v}`; o.removeAttribute('aria-disabled'); }
+    else { o.removeAttribute('href'); o.setAttribute('aria-disabled', 'true'); }
+    $('hA').innerHTML = label(d.after);
+    $('pA').innerHTML = pdp(d.after);
+    $('cB').classList.toggle('nil', !d.before);
+    $('hB').innerHTML = d.before ? label(d.before) : '&nbsp;';
+    $('pB').innerHTML = d.before ? pdp(d.before) : '';
+    $('pA').scrollTop = 0; $('pB').scrollTop = 0; fit();
+    $('cols').classList.remove('wait');
+  }
+  $('vs').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b && cur) open(cur.pid, +b.dataset.v); });
+  const back = () => { S.seq++; $('itemV').hidden = true; $('listV').hidden = false; cur = null; };
+  $('back').onclick = back;
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!$('itemV').hidden) back(); else if (qs.get('embed') === '1') parent.postMessage('clia-archive-close', '*');
+  });
+  load();
+})();
+</script>
+</body></html>

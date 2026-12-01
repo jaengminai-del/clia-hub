@@ -252,7 +252,7 @@ function transact(j, fn) {
   tail.then(() => { if (jobTransactions.get(j.id) === tail) jobTransactions.delete(j.id); });
   return run;
 }
-function deliver(j, row) {
+function deliver(j, row, { record = true } = {}) {
   return transact(j, async () => {
     const denial = deliveryDenial(j);
     if (denial) return denial;
@@ -260,7 +260,10 @@ function deliver(j, row) {
       return { status: 404, error: 'row not filled by this job', code: 'not_filled' };
     }
     const bytes = await resultBytes(j);
-    return deliveryDenial(j) || (bytes ? { bytes } : { status: j.check ? 409 : 404, error: 'file unavailable or needs preparation again' });
+    const denied = deliveryDenial(j);
+    // 엑셀 전체를 내줄 때: 바뀐 행의 새 칸을 Archive 에 'CLIA' 버전으로 (archive.js) — 기다리지 않고, 실패해도 받기는 그대로
+    if (!denied && bytes && row === undefined && record) require('./archive').recordDelivery(j, bytes);
+    return denied || (bytes ? { bytes } : { status: j.check ? 409 : 404, error: 'file unavailable or needs preparation again' });
   });
 }
 
@@ -1141,7 +1144,10 @@ async function sendMail(j, to, key, from) {
   const denied = deliveryDenial(j);
   const bytes = denied ? null : await resultBytes(j);
   const buf = bytes && !deliveryDenial(j) ? bytes : null;
-  if (buf && buf.length <= MAIL_ATTACH_MAX) attachments = [{ filename: j.outName, content: buf.toString('base64') }];
+  if (buf && buf.length <= MAIL_ATTACH_MAX) {
+    attachments = [{ filename: j.outName, content: buf.toString('base64') }];
+    require('./archive').recordDelivery(j, buf);   // 메일로 내준 엑셀도 마켓에 올라갈 수 있다 (archive.js)
+  }
   const m = require('./bulk-mail').build(j, { base, attached: !!attachments, reviewRequired: !!(j.check && !buf) });
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
