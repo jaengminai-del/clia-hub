@@ -21,6 +21,7 @@ import base64
 import json
 import os
 import random
+import re
 import sys
 import time
 from pathlib import Path
@@ -199,7 +200,7 @@ class Pool:
             self.refreshing = None
 
     async def get(self, url: str, kind: str, head: bool) -> dict:
-        cc = (url.split("lg.com/", 1)[1].split("/", 1)[0] if "lg.com/" in url else "sg")[:2] or "sg"
+        cc = country_of(url)
         if self.mode == "browser" and not self.jar.get("cookies"):
             await self.refresh(cc)
             for s in self.sessions:
@@ -267,6 +268,13 @@ class Pool:
                 if "</head>" in text.lower() or n > 384 * 1024:
                     break
             return text, r.status_code, str(r.url), r.headers.get("content-type", "")
+
+
+def country_of(url: str) -> str:
+    """lg.com/<cc>/... → cc · 이미지(/content/dam/.../wcms/[1-channel/]<cc>/...) → 그 cc · 모르면 sg
+    (예전: 이미지 주소에서 'co'(콜롬비아)를 읽어 lg.com/co/ 첫 화면으로 쿠키를 받았다 — 2026-12-01 측정 2회차 로그)"""
+    m = re.search(r"/wcms/(?:[^/]*channel/)?([a-z]{2})/", url) if "/content/" in url else re.search(r"lg\.com/([a-z]{2})(?:[/_-]|$)", url)
+    return m.group(1) if m else "sg"
 
 
 class Router:

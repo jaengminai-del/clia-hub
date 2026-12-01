@@ -56,7 +56,8 @@ def _sess(url: str):
             _session = cr.Session(impersonate=os.environ.get("LG_IMPERSONATE") or "chrome")
         except Exception:
             _session = requests.Session()
-    cc = (url.split("lg.com/", 1)[1].split("/", 1)[0] if "lg.com/" in url else "")[:2]
+    from lg_worker import country_of   # 이미지(/content/dam/...)에서 'co' 를 읽지 않게
+    cc = country_of(url) if "lg.com/" in url else ""
     if cc and cc not in _warm:   # 첫 화면 한 번 (Akamai 쿠키)
         _warm.add(cc)
         try:
