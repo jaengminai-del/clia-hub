@@ -302,8 +302,27 @@ function pdpInfo(text) {
   if (imgs.length) return { type: imageType(imgs.length), imgs: imgs.length, thumb: imgs[0].src, snippet };
   if (!lines.length) return { type: 'none', imgs: 0, thumb: '', snippet: '' };
   const short = lines.every((l) => l.length <= PDP.SPEC_LINE_MAX);
-  const pairs = lines.every((l) => SEP_LINE.test(l)) ? lines.length : Math.floor(lines.length / 2);
-  return { type: short && pairs >= PDP.SPEC_MIN_PAIRS ? 'spec' : 'text', imgs: 0, thumb: '', snippet };
+  const sep = lines.every((l) => SEP_LINE.test(l));
+  const pairs = sep ? lines.length : Math.floor(lines.length / 2);
+  if (short && pairs >= PDP.SPEC_MIN_PAIRS) return { type: 'spec', imgs: 0, thumb: '', snippet, body: specPairs(lines, sep) };
+  return { type: 'text', imgs: 0, thumb: '', snippet, body: textBody(bs) };
+}
+// 갤러리 카드용 본문 (글 · 스펙만): 실제 설명처럼 줄바꿈 · 문단을 지킨 앞부분 / 항목 · 값 쌍 — 카드에는 7~9줄만 보인다
+const BODY_MAX = 700, PAIRS_MAX = 12;
+function textBody(bs) {
+  let t = bs.filter((b) => b.t === 'text').map((b) => b.v).join('\n\n').replace(/[\u200b-\u200d\u2060\ufeff]/g, '')
+    .split('\n').map((l) => l.trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (t.length > BODY_MAX) t = t.slice(0, BODY_MAX).replace(/\s+\S*$/, '');
+  return t;
+}
+function specPairs(lines, sep) {
+  const out = [];
+  // 한 줄 '항목 · 값': 모든 줄에 있는 구분자로 (탭 → | → :) — 'DTS:X | Yes' 는 | 에서
+  const ch = sep && ['\t', '|', ':'].find((c) => lines.every((l) => l.includes(c)));
+  if (ch) for (const l of lines) { const i = l.indexOf(ch); out.push([l.slice(0, i).trim(), l.slice(i + 1).trim()]); }
+  else if (sep) for (const l of lines) { const m = /^([^:|\t]+?)\s*[:|\t]\s*(.*)$/.exec(l); out.push([m[1], m[2]]); }
+  else for (let i = 0; i < lines.length; i += 2) out.push([lines[i], lines[i + 1] || '']);
+  return out.slice(0, PAIRS_MAX);
 }
 // 작은 썸네일 주소: CLIA 사본 → CLIA 슬라이스의 그리드용 작은 그림 → 마켓 CDN 리사이즈 주소 (화면은 안 되면 원래 주소로)
 function thumbUrl(url) {
@@ -322,7 +341,15 @@ async function indexEntry(it) {
   const occ = latestVersion(it);
   const info = pdpInfo(await getText(occ.o.text || occ.x.text));
   return { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
-    last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind, pdp: info.type, imgs: info.imgs, thumb: info.thumb, snippet: info.snippet };
+    last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind, pdp: info.type, imgs: info.imgs, thumb: info.thumb, snippet: info.snippet,
+    ...(info.body !== undefined ? { body: info.body } : {}) };
+}
+// 예전 목록 줄(본문 없음): 그 쪽에 보일 글 · 스펙 카드만 상품 기록에서 바로 (reindex 가 목록에 채운다)
+async function bodyOf(market, cc, pid) {
+  const it = await getJson(itemPath(market, cc, pid));
+  if (!it || !it.versions.length) return undefined;
+  const occ = latestVersion(it);
+  return pdpInfo(await getText(occ.o.text || occ.x.text)).body;
 }
 async function saveIndex(market, cc, items) {
   const entries = await Promise.all(items.map(async (it) => [it.pid, await indexEntry(it)]));
@@ -755,18 +782,26 @@ async function list({ market, country, q, days, batch, pdp, offset = 0, limit = 
     const e = f.idx[p];
     let thumb = e.thumb ? thumbUrl(e.thumb) : '';
     if (e.thumb && !/\/media\/slices\//.test(e.thumb)) { const m = await getJson(`archive/img/${imgKey(e.thumb)}.json`); if (m && m.ok) thumb = `/api/v1/archive/img/${imgKey(e.thumb)}`; }   // CLIA 사본이 있으면 그것
-    return { pid: p, ...e, pdp: pdpKey(e) || '?', thumb, full: e.thumb || '' };
+    const body = (e.pdp === 'text' || e.pdp === 'spec') && e.body === undefined ? await bodyOf(market, country, p) : e.body;
+    return { pid: p, ...e, pdp: pdpKey(e) || '?', thumb, full: e.thumb || '', ...(body !== undefined ? { body } : {}) };
   }));
   return { total: pids.length, offset: o, next: o + n < pids.length ? o + n : null, items: page,
     batch: f.b && { job: f.b.job, fileName: f.b.outName || f.b.fileName, at: f.b.at } };
 }
-/** 유형별 개수 (같은 거르기, 유형 필터 없이). 합계 = total */
+/** 유형별 개수 (같은 거르기, 유형 필터 없이). 합계 = total. pct = 전체 중 비율(정수 %, '?' 포함 합 100 — 반올림 차이는 가장 큰 칸에) */
 async function summary(o) {
   const f = await filtered(o);
   const counts = Object.fromEntries(PDP.TYPES.map((t) => [t, 0]));
   let unknown = 0;
   for (const p of f.pids) { const t = pdpKey(f.idx[p]); if (t) counts[t]++; else unknown++; }
-  return { total: f.pids.length, counts, unknown };
+  return { total: f.pids.length, counts, unknown, pct: percents({ ...counts, ...(unknown ? { '?': unknown } : {}) }, f.pids.length) };
+}
+function percents(counts, total) {
+  const pct = Object.fromEntries(Object.keys(counts).map((k) => [k, total ? Math.round((counts[k] * 100) / total) : 0]));
+  if (!total) return pct;
+  const big = Object.keys(counts).reduce((a, k) => (counts[k] > counts[a] ? k : a));
+  pct[big] += 100 - Object.values(pct).reduce((x, y) => x + y, 0);
+  return pct;
 }
 async function compare(market, cc, pid, v) {
   const item = await getJson(itemPath(market, cc, pid));
@@ -832,5 +867,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, thumbUrl, PDP, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };
