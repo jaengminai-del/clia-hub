@@ -74,31 +74,34 @@ function fetchOnce(u, hops = 0) {
       });
       res.on('error', reject);
     });
-    req.setTimeout(20000, () => req.destroy(Object.assign(new Error('timeout'), { status: 0 })));
+    req.setTimeout(12000, () => req.destroy(Object.assign(new Error('timeout'), { status: 0 })));
     req.on('error', reject);
   });
 }
 
-// 막힘(403 · 429 · 5xx · 이미지 아님 · 시간 초과)은 기다렸다 다시. 없어진 이미지(404 · 410)는 바로 끝.
-// lg.com 이 한 번 막으면 서버 전체가 잠깐(COOL) 쉬었다 간다 (2026-11-28) — 예전엔 이미지마다 1.5 · 4 · 8초 뒤 다시 두드려서 막힌 동안 계속 403
-//   (운영 140개 Check: 다시 그린 4개 PDP 의 이미지가 11:12 에 전부 403, 몇 분 뒤 같은 이미지는 모두 200). 기다림 합계는 슬라이스가 이미지 하나를
-//   기다리는 90초(slices.py) 안으로
+// 막힘 · 실패 (2026-12-01 다시): lg.com 이 서버를 막는 동안(403 · 429)에는 기다리지 않고 바로 실패로 돌려준다.
+//   운영 SG Check(12-01, 94행): lg.com 이 01:45~01:54 막는 동안 이미지마다 4 · 12 · 25 · 40초 뒤 다시 두드리고 슬라이스는 이미지 하나를
+//   90초씩 기다려 한 장 그리기가 약 125초 — 그래도 이미지는 전부 빈칸(20/20)이었다. 기다려서 얻은 것이 없다.
+//   그래서: 막혔다는 걸 알면(COOL 동안) 새 요청은 바로 실패 → 슬라이스는 몇 초 만에 끝나고 '빠진 이미지'로 표시, 벌크가 작업 뒤에 다시 그린다.
+//   시간 초과 · 5xx 같은 일시 오류만 짧게 다시 (0 · 2 · 6초). 없어진 이미지(404 · 410)는 바로 끝.
 const api = {
   DIR,
-  DELAYS: [0, 4000, 12000, 25000, 40000],
-  COOL: 15000,
+  DELAYS: [0, 2000, 6000],
+  COOL: 60000,
   fetchRemote: fetchOnce,
 };
 let coolUntil = 0;
-const cooled = async () => { for (let w; (w = coolUntil - Date.now()) > 0;) await new Promise((r) => setTimeout(r, Math.min(w, 5000))); };
+const blocked = () => Object.assign(new Error('lg.com is blocking image downloads right now'), { status: 503, blocked: true });
 async function fromLg(u) {
   let last;
   for (const wait of api.DELAYS) {
     if (wait) await new Promise((r) => setTimeout(r, wait));
-    try { return await slot(async () => { await cooled(); return api.fetchRemote(u); }); }
+    if (Date.now() < coolUntil) throw blocked();
+    try { return await slot(async () => { if (Date.now() < coolUntil) throw blocked(); return api.fetchRemote(u); }); }
     catch (e) {
-      last = e; if (e.gone) break;
-      if (e.status === 403 || e.status === 429) coolUntil = Math.max(coolUntil, Date.now() + api.COOL);
+      last = e;
+      if (e.gone || e.blocked) break;
+      if (e.status === 403 || e.status === 429) { coolUntil = Math.max(coolUntil, Date.now() + api.COOL); last = Object.assign(blocked(), { cause: e.message }); break; }
     }
   }
   throw last;
@@ -127,14 +130,16 @@ function saveLocal(file, buf) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.tmp`, buf); fs.renameSync(`${file}.tmp`, file); } catch (e) { console.warn('[img-cache] 저장 실패', e.message); }
 }
 
+let blockedLogged = false;   // 막힌 동안 이미지마다 로그를 남기지 않게 (처음 한 번)
 const router = express.Router();
 router.get('/api/v1/img-cache', async (req, res) => {
   try {
     const { buf, type } = await get(req.query.url);
     res.set('Content-Type', type).set('Cache-Control', 'public, max-age=86400').send(buf);
   } catch (e) {
-    const code = e.status === 400 ? 400 : e.gone ? 404 : 502;
-    if (code === 502) console.warn(`[img-cache] 못 받음 ${String(req.query.url).slice(0, 160)} — ${e.message}`);
+    const code = e.status === 400 ? 400 : e.gone ? 404 : e.blocked ? 503 : 502;
+    if (code === 502 || (code === 503 && !blockedLogged)) console.warn(`[img-cache] 못 받음 ${String(req.query.url).slice(0, 160)} — ${e.message}`);
+    if (code === 503) { blockedLogged = true; setTimeout(() => { blockedLogged = false; }, api.COOL).unref?.(); }
     res.status(code).type('text/plain').send(e.message);
   }
 });

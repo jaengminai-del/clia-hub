@@ -2586,14 +2586,24 @@ app.post('/api/v1/slice-html', async (req, res) => {
       }
     }
     if (!man) {
-      const { meta } = await renderSlicesPy({ html, medium: med, name: 'slice', imagesDir: dir, review: review === true, reviewGallery: gallery });
+      // 크로미움이 뜨자마자 닫히는 일(운영 12-01: 'browser has been closed' 5건이 한꺼번에 — 프로세스가 몰린 순간)은 한 번 더 그린다
+      const opts = { html, medium: med, name: 'slice', imagesDir: dir, review: review === true, reviewGallery: gallery };
+      const { meta } = await renderSlicesPy(opts).catch(async (e) => {
+        if (!/has been closed|EAGAIN|Chromium을 실행할 수 없|Target closed/i.test(String(e && e.message))) throw e;
+        console.warn('[slice-html] 크로미움이 닫힘 → 한 번 더', String(e.message).slice(0, 120));
+        await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
+        return renderSlicesPy(opts);
+      });
       console.log(`[slice-html] ${meta.log}`);
       man = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-      // 버킷에도 올림 (재배포·재시작 후에도 주소 유지)
-      for (const im of man.images) {
-        await sliceStore.putBuffer(`media-slices/${hash}/${im.file}`, fs.readFileSync(path.join(dir, im.file)), 'image/jpeg').catch((e) =>
-          console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
-      }
+      // 버킷에도 올림 (재배포·재시작 후에도 주소 유지) — 한꺼번에 6장씩 (예전엔 한 장씩 — 39장이면 그만큼 기다렸다)
+      const ims = [...man.images];
+      await Promise.all(Array.from({ length: Math.min(6, ims.length) }, async () => {
+        for (let im; (im = ims.shift());) {
+          await sliceStore.putBuffer(`media-slices/${hash}/${im.file}`, fs.readFileSync(path.join(dir, im.file)), 'image/jpeg').catch((e) =>
+            console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
+        }
+      }));
       await sliceStore.putBuffer(`media-slices/${hash}/manifest.json`, fs.readFileSync(path.join(dir, 'manifest.json')), 'application/json').catch(() => {});
       if (fixedNow && !broken(man)) await writeFixed(first, hash);
     }

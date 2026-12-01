@@ -102,6 +102,7 @@ function whenChanged(id, v, ms) {
 }
 function persist(j, now) {
   touch(j);
+  noteOwnDone(j);
   const write = async () => {
     saveTimers.delete(j.id);
     const buf = Buffer.from(JSON.stringify(j));
@@ -263,7 +264,7 @@ function jobView(j) {
   const approvals = require('./approvals');
   const pending = done ? approvals.pendingOf(j.items, j.check ? j.channel : undefined) : [];
   const pendingSlugs = new Set(pending.map(x => x.slug).filter(Boolean));
-  const its = (done ? j.items.map((it) => { const flags = currentFlags(j, it); return withVideos(flags === it.flags ? it : { ...it, flags }); }) : j.items)
+  let its = (done ? j.items.map((it) => { const flags = currentFlags(j, it); return withVideos(flags === it.flags ? it : { ...it, flags }); }) : j.items)
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok)
       ? { ...it, ai: it.ai.map(x => (x.k === 'n12' ? { ...x, ok: true, blocked: false, cut: true } : x)) } : it))   // 예전 기록의 12장 차단은 정보로만
     .map(it => {
@@ -277,13 +278,17 @@ function jobView(j) {
     });
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
   const reg = regProgress(j);
+  // 그리드 칸의 대표 이미지 (2026-12-01): CLIA 에 있던 제품은 작업 시작부터 CLIA 목록 썸네일 — PDP 가 나오면 화면이 그 위를 덮는다.
+  //   신규는 크롤 직후 productSummary 로 채운 it.thumb. 묶음은 썸네일이 있는 첫 구성품
+  const prods = catalog.productIndex().products || {}, th = (slug) => (slug && prods[slug] && prods[slug].thumb) || '';
+  its = its.map((it) => (it.thumb ? it : { ...it, thumb: th(it.slug) || (it.bundle || []).map((x) => th(x.slug || slugOf(x.url))).find(Boolean) || '' }));
   return { id: j.id, v: version(j.id), upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed').length,
     replaced: its.filter((x) => x.status === 'ok' && x.prevLen > 0).length,
     crawlTotal: its.filter((x) => x.register || x.force).length, crawlDone: its.filter((x) => (x.register || x.force) && (x.crawled || x.status === 'failed')).length,
     // 신규 등록(크롤) — 같은 주소는 하나 (묶음 구성품 포함) · 진행 중이면 남은 시간 (bulk-eta.js)
-    reg: { total: reg.all.size, done: reg.done.size }, eta: done ? null : remaining(j, reg), pct: pctOf(j, done, reg),
+    reg: { total: reg.all.size, done: reg.done.size }, eta: done ? null : remaining(j, reg), pct: pctOf(j, done),
     review: its.filter((x) => (x.flags || []).some((f) => f.sev !== 'info')).length,
     notify: j.notify ? { email: !!j.notify.email, sent: !!j.notify.sent } : null,
     skus: j.skus || [], items: its, file: j.status === 'ready' && (!j.check || !deliveryDenial(j)) ? `/api/v1/bulk/jobs/${j.id}/file` : null, fileName: j.outName, at: j.at, finishedAt: j.finishedAt,
@@ -306,22 +311,40 @@ function regProgress(j) {
   return { all, done };
 }
 // 남은 시간: 크롤이 5개 이상 끝났으면 이 작업에서 잰 크롤 하나의 벽시계, 아니면 운영 최근 기록
+// 크롤한 주소의 제품 폴더 이름 (묶음 구성품은 slug 가 없을 수 있다)
+const slugOf = (url) => { try { return url ? require('./crawler-routes').slugify(url) : ''; } catch (_) { return ''; } };
+// CLIA 행이 다 끝난 시각 (예상 시간 기록용, bulk-eta 'own') — 진행 중 작업에서만
+function noteOwnDone(j) {
+  if (j.ownDoneAt || j.status !== 'running' || !Array.isArray(j.items)) return;
+  const own = j.items.filter((x) => !isReg(x));
+  if (own.length && own.every(fin)) Object.assign(j, { ownDoneAt: Date.now(), ownN: own.length });
+}
+// 행 나누기: own = CLIA 에 있던 행(크롤 없음) · reg = 신규 등록(크롤)이 있는 행
+const isReg = (x) => !!(x.register || x.force || (x.bundle || []).some((y) => y.register));
+const fin = (x) => ['ok', 'failed', 'cancelled'].includes(x.status);
+// 남은 시간 (2026-12-01): CLIA 행이 5개 이상 끝나면 이 작업의 실제 속도(지난 시간 ÷ 끝난 CLIA 행)로 — 기록 · 기본값은 그 전까지만
+//   (운영 SG 94행: 기본값 행당 1초로 '약 80초'를 7분 넘게 보여 줌 — 실제는 행당 20초 넘게)
 function remaining(j, reg) {
   const left = reg.all.size - reg.done.size;
-  const rows = (j.items || []).filter((x) => !['ok', 'failed', 'cancelled'].includes(x.status)).length;
+  const items = j.items || [];
+  const rows = items.filter((x) => !fin(x)).length;
   if (!rows && !left) return null;
   const doneHere = reg.done.size - (j.crawlBase || 0);
   const crawlSec = left && doneHere >= 5 && j.crawlAt ? (Date.now() - j.crawlAt) / 1000 / doneHere : null;
-  const e = require('./bulk-eta').estimate({ crawls: left, rows, conc: CRAWL_CONC, crawlSec });
-  return { low: e.low, mid: e.mid, high: e.high, sure: !!crawlSec || (left ? e.basis.crawl.source : e.basis.row.source) !== 'seed' };
+  const own = items.filter((x) => !isReg(x)), ownDone = own.filter(fin).length;
+  const since = j.resumedAt || j.at || Date.now(), ownHere = ownDone - (j.resumedAt ? j.ownBase || 0 : 0);   // 이어 하는 작업은 이어 한 뒤부터
+  const rowSec = ownHere >= 5 ? Math.max(0.05, (Date.now() - since) / 1000 / ownHere) : null;
+  const e = require('./bulk-eta').estimate({ crawls: left, rows, conc: CRAWL_CONC, crawlSec, rowSec });
+  return { low: e.low, mid: e.mid, high: e.high, sure: !!crawlSec || !!rowSec || (left ? e.basis.crawl.source : e.basis.row.source) !== 'seed' };
 }
 
-// 준비(내보내기 뒤) 진행 % (bulk-eta.prepPct): 0 에서 시작해 끝나면 100 — 뒤로 가지 않는다 (매칭 % 와는 따로)
-function pctOf(j, done, reg) {
+// 준비(내보내기 뒤) 진행 %: 끝난 행 ÷ 전체 행 (bulk-eta.prepPct) — 뒤로 가지 않는다 (매칭 % 와는 따로)
+function pctOf(j, done) {
   if (done) return 100;
-  const p = require('./bulk-eta').prepPct((Date.now() - (j.at || Date.now())) / 1000, remaining(j, reg));
-  j.pctMax = Math.max(j.pctMax || 0, p);
-  return +j.pctMax.toFixed(1);
+  const items = j.items || [];
+  const p = require('./bulk-eta').prepPct(items.filter(fin).length, items.length);
+  j.pctRows = Math.max(j.pctRows || 0, p);   // (예전 pctMax 는 시간 기준이라 이어 하는 작업에 남아 있어도 쓰지 않는다)
+  return +j.pctRows.toFixed(1);
 }
 
 // ── 내용 만들기 (같은 서버의 기존 API) ──
@@ -340,6 +363,7 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   const ed = require('./edits').getEdit(slug, channel);
   const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, ...(opt.check ? { reviewMap: true } : {}) }, 5 * 60 * 1000);
   if (!g.html) throw new Error('generate returned no HTML');
+  prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}) };
   const sl = await sliceContent(g.html, sliceOpts, opt.check, slug);
   if (opt.onSlices) { try { opt.onSlices(sl.urls || []); } catch (_) {} }   // PDP 장이 나오면 바로 (요약 · 확인을 기다리지 않고 — 화면이 그리드 칸 그림을 미리 받게)
@@ -360,6 +384,17 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   }
   return { text: (sm && sm.html ? sm.html + '\n' : '') + sl.html, images: sl.count, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
            urls: sl.urls || [], hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+}
+
+// 슬라이스 차례를 기다리는 동안 그 PDP 의 lg.com 이미지를 사본(image-cache.js)으로 미리 받는다 (2026-12-01).
+//   운영 SG Check(94행, 처음 그리는 제품들): 슬라이스가 그릴 때 이미지를 하나씩 받느라 한 장 그리기가 20초 넘게 걸렸다.
+//   이미 받은 · 받는 중인 이미지는 사본이 한 번만 받는다. 실패는 무시 (그릴 때 다시 묻고, lg.com 이 막는 동안은 바로 빈칸)
+function prefetchImages(html) {
+  const ic = require('./image-cache');
+  const urls = new Set();
+  for (const m of String(html).matchAll(/(?:src|data-src)="(https:\/\/[^"]+)"/g)) { const u = ic.lgUrl(m[1].replace(/&amp;/g, '&')); if (u) urls.add(u.href); }
+  for (const u of urls) ic.get(u).catch(() => {});
+  return urls.size;
 }
 
 // Check sends only the PDP render to XLSX and reviews the exact URLs retained in that cell.
@@ -991,9 +1026,8 @@ function start(j) {
       live.delete(j.id);
       j.finishedAt = Date.now(); j.phase = 'done';
       // 예상 시간 (bulk-eta.js): 크롤이 없던 작업의 행당 시간 — 처음부터 끝까지 돈 작업만 (재시작 · 이어 하기는 빼고)
-      if (j.status === 'ready' && !j.resumed && j.items.length >= 10 && !j.items.some((x) => x.register || x.force || (x.bundle || []).some((y) => y.register))) {
-        require('./bulk-eta').record('row', (j.finishedAt - j.at) / 1000 / j.items.length);
-      }
+      // CLIA 행의 행당 시간은 크롤이 있던 작업도 (2026-12-01) — CLIA 행이 다 끝난 시각 ÷ CLIA 행 수
+      if (j.status === 'ready' && !j.resumed && j.ownDoneAt && j.ownN >= 10) require('./bulk-eta').record('own', (j.ownDoneAt - j.at) / 1000 / j.ownN);
       console.log(`[bulk] ${j.status} ${j.outName}: ok ${j.items.filter((x) => x.status === 'ok').length}, failed ${j.items.filter((x) => x.status === 'failed').length}`);
       if (j.status !== 'cancelled') await notify(j).catch((e) => console.warn('[bulk] notify', e.message));   // 중단한 작업은 메일을 보내지 않는다
       if (j.status === 'failed') await alertAdmin(j).catch((e) => console.warn('[bulk] admin alert', e.message));
@@ -1034,7 +1068,7 @@ async function resumeAll() {
     for (const it of j.items) if (it.status !== 'failed') it.status = 'queued';
     if (j.notify) j.notify.sending = false;   // 크롤이 끝난 것(crawled)은 내용만 다시
     // 남은 시간은 이어 한 뒤의 크롤로 다시 잰다 (멈춰 있던 시간을 빼고) · 행당 시간 기록에서도 뺀다
-    Object.assign(j, { resumed: true, crawlAt: null, crawlBase: regProgress(j).done.size });
+    Object.assign(j, { resumed: true, crawlAt: null, crawlBase: regProgress(j).done.size, resumedAt: Date.now(), ownBase: j.items.filter((x) => !isReg(x) && fin(x)).length });
     console.log(`[bulk] resume ${id} (${j.items.length} rows)`);
     start(j);
   }
@@ -1095,4 +1129,4 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };

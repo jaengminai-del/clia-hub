@@ -405,6 +405,10 @@ button.eb { cursor: pointer; }
 .ck-mail label { font-weight: 600; }
 .ck-mailin { width: 300px; max-width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--clia-gray-300); border-radius: 10px; font: inherit; font-size: 14px; }
 .ck-mailin:focus { outline: 2px solid var(--clia-gray-900); outline-offset: 1px; }
+/* 제품군 골라서 (2026-12-01): 메일은 위 버튼 줄 바로 아래 한 줄 (목록이 길어도 늘 보이게) — 좁으면 두 줄 */
+.ck-gtopm { flex: none; }
+.ck-gtopm .ck-mail { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 8px 12px; margin: 0 0 12px; }
+.ck-gtopm .ck-mailin { width: 260px; height: 40px; }
 .ck-eta .ck-why:empty { display: none; } .ck-eta .ck-why { margin-top: 14px; }
 .ck-opts { flex-wrap: wrap; justify-content: center; }   /* 선택지 4개 — 좁으면 두 줄 */
 .ck-opts .dk-act:disabled { opacity: .4; cursor: default; }
@@ -518,13 +522,16 @@ button.eb { cursor: pointer; }
 .gd-si { position: relative; display: block; }
 .gd-si img { display: block; width: 100%; height: auto; -webkit-user-drag: none; }
 .gd-mk { position: absolute; box-sizing: border-box; min-height: 10px; border: 2px solid var(--clia-heritage); border-radius: 6px; background: rgba(165,0,52,.12); z-index: 2; pointer-events: none; transition: opacity .3s; }
-/* 준비 전 자리 (2026-12-01): 모델명 + 작은 로딩 표시 — PDP 첫 장이 실제로 오면 걷힌다 */
+/* 준비 전 자리 (2026-12-01): CLIA 대표 이미지(있으면, 다 받은 뒤 부드럽게) · 모델명 + 작은 로딩 표시 — PDP 첫 장이 실제로 오면 걷힌다 */
 .gd-ph { position: absolute; inset: 0; z-index: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; background: #F4F2EF; text-align: center; }
+.gd-th { position: absolute; inset: 0; width: 100%; height: 100%; padding: 18% 10%; box-sizing: border-box; object-fit: contain; background: #fff; opacity: 0; transition: opacity .3s ease; }
+.gd-hasth .gd-th { opacity: 1; }
+.gd-hasth .gd-phm { visibility: hidden; }
 .gd-phm { position: relative; font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--clia-gray-500); overflow-wrap: anywhere; }
 .gd-spin { position: absolute; right: 8px; bottom: 8px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--clia-gray-200); border-top-color: var(--clia-gray-600); animation: ckspin .9s linear infinite; }
 .gd-filled .gd-ph, .gd-pdp.none .gd-ph { display: none; }
 .gd-mv { z-index: 1; }
-@media (prefers-reduced-motion: reduce) { .gd-spin { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .gd-spin { animation: none; } .gd-th { transition: none; } }
 .gd-wait .gd-pdp { background: #F1EFEC; cursor: default; } .gd-wait .gd-pdp::after { box-shadow: none; } .gd-wait .gd-mo { color: var(--clia-gray-500); }
 /* 스캔 띠: 결과가 닿은 칸을 한 번 훑고 → 검토 필요면 빨강 (훑는 동안 결과 표시는 숨김) */
 .gd-band { position: absolute; inset: 0; opacity: 0; pointer-events: none; z-index: 3; background: linear-gradient(to bottom, rgba(38,38,38,0) calc(100% - 34px), rgba(38,38,38,.12) calc(100% - 17px), rgba(38,38,38,0)); }
