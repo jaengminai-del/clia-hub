@@ -50,6 +50,12 @@
       share_expired: 'انتهت صلاحية هذا الرابط', share_revoked: 'تم إيقاف هذا الرابط', share_not_found: 'هذا الرابط غير موجود', share_rate_limited: 'محاولات كثيرة جدًا. حاول لاحقًا.',
       acts: { approve: 'اعتماد', request_changes: 'طلب تعديل', remove: 'إزالة', restore: 'استعادة', retry: 'إعادة التجهيز', reject: 'رفض', reset: 'إعادة ضبط' }, viaShare: 'رابط مشترك', histT: 'السجل', noneF: 'لا توجد منتجات مطابقة' },
   };
+  // 수정 요청 주석 (2026-12-01, bulk-annotate.js)
+  Object.assign(TR.en, { annC: 'Comment', annEdit: 'Edit', annDel: 'Delete', annRes: 'Resolved', annCount: (n) => (n === 1 ? '1 note' : `${n} notes`) });
+  Object.assign(TR.th, { annC: 'ความคิดเห็น', annEdit: 'แก้ไข', annDel: 'ลบ', annRes: 'แก้แล้ว', annCount: (n) => `${n} โน้ต` });
+  Object.assign(TR.ko, { annC: '댓글', annEdit: '수정', annDel: '삭제', annRes: '해결됨', annCount: (n) => `주석 ${n}개` });
+  Object.assign(TR.de, { annC: 'Kommentar', annEdit: 'Bearbeiten', annDel: 'Löschen', annRes: 'Erledigt', annCount: (n) => (n === 1 ? '1 Notiz' : `${n} Notizen`) });
+  Object.assign(TR.ar, { annC: 'تعليق', annEdit: 'تعديل', annDel: 'حذف', annRes: 'تم الحل', annCount: (n) => `${n} ملاحظة` });
   window.BULK_RV_TX = TR;   // bulk-check.js 하나씩 보기도 같은 말 (approve · reqChanges · restore · st*)
   const tr = (L) => Object.assign({}, TR.en, TR[L] || {});
   const K = () => window.BulkCheck.kit;
@@ -79,7 +85,7 @@
   window.BulkNav = BulkNav;
 
   // ── 상태 ──
-  const stateOf = (u) => { const k = K(); return k.isRemoved(u) ? 'removed' : k.isChg(u) ? 'changes' : k.isOk(u) ? 'approved' : k.empty(u) ? 'none' : 'pending'; };
+  const stateOf = (u) => { const k = K(); return k.running() && !k.settled(u) ? 'wait' : k.isRemoved(u) ? 'removed' : k.isChg(u) ? 'changes' : k.isOk(u) ? 'approved' : k.empty(u) ? 'none' : 'pending'; };
   const aiBad = (u) => { const k = K(); return !k.busy(u) && !k.empty(u) && k.aiRows(u).some((x) => !x.ok); };
   const canApprove = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
   const canChange = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.empty(u); };
@@ -187,7 +193,7 @@
     const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     return `<b class="rv-ht">${e(T.histT)}</b><ol>${evs.slice(0, 3).map((x) => `<li><span class="rv-ha rv-a-${e(x.action)}">${e(T.acts[x.action] || x.action)}</span>
       <span class="rv-hm">${e([x.by, fmt.format(new Date(x.at)), x.via === 'share' ? T.viaShare : ''].filter(Boolean).join(' · '))}</span>
-      ${x.comment ? `<q>${e(x.comment)}</q>` : ''}${x.pos && x.pos.slice ? `<span class="rv-hm">${e(T.posL(x.pos.slice, x.pos.of || '?'))}</span>` : ''}</li>`).join('')}</ol>`;
+      ${x.comment ? `<q>${e(x.comment)}</q>` : ''}${(x.annotations || []).length ? `<ul class="rv-han">${x.annotations.map((a) => `<li><b>${a.n}</b>${e(a.comment || '')}</li>`).join('')}</ul>` : ''}${x.pos && x.pos.slice ? `<span class="rv-hm">${e(T.posL(x.pos.slice, x.pos.of || '?'))}</span>` : ''}</li>`).join('')}</ol>`;
   }
 
   // ── Review 목록 ──
@@ -195,17 +201,19 @@
   function list(core) {
     const k = K(), C = k.ctx(), T = Object.assign({}, C.T, tr(core.L)), e = core.esc;
     k.stop();
-    const el = k.frame(core, 3, true);
+    // 2026-12-01: Check 가 끝나면 이 화면이 기본 (그리드 · [Review] 버튼 없음). AI 확인 중이면 위에 진행 표시줄 · 단계는 Check
+    const live = k.running();
+    const el = k.frame(core, live ? 2 : 3, true);
     const F = filterOf(), sel = new Set();
-    k.nav({ job: C.share ? null : C.job.id, step: 'review', view: null, set: null, row: null }, C.push); C.push = false;
+    k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
     const share = !!C.share;
     const fams = [...new Set(C.units.map((u) => k.familyOf(u)).filter(Boolean))].sort((a, b) => a.localeCompare(b, core.L));
     if (F.fam && !fams.includes(F.fam)) F.fam = '';
     const btn = (id, label, pri, extra = '') => `<button class="dk-act${pri ? ' pri' : ''}" id="${id}" type="button"${extra}>${e(label)}</button>`;
-    el.innerHTML = `<div class="gd gd-pg rv${share ? ' rv-nobar' : ''}" id="rv"><div class="gd-top"><div class="gd-acts" id="rvActs">
-        ${share ? '' : btn('rvGo', T.goDl, true)}</div></div>
+    el.innerHTML = `<div class="gd gd-pg rv${live ? ' rv-live' : ''}" id="rv">${live ? `<div class="gd-top"><div class="gd-nums" id="rvNums" aria-live="polite"></div>
+        <div class="gd-sub"><div class="gd-pct" id="rvPct" aria-live="polite"></div><div class="gd-prog"><i id="rvProg"></i></div><div class="gd-note" id="rvNote" aria-live="polite"></div></div></div>` : ''}
       <div class="rv-bar" id="rvBar">
-        <div class="rv-row rv-chips" role="group" id="rvF"></div>
+        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div>${share ? '' : btn('rvGo', T.goDl, true)}</div>
         <div class="rv-row">
           <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button><b class="rv-n" id="rvN"></b>
           <span class="rv-bulk"><button class="dk-act" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button></span>
@@ -221,16 +229,31 @@
     for (const u of C.units) {
       const t = document.createElement('div'), it = u[0], key = k.ukey(u);
       t.className = 'gd-it rv-it'; t._k = key;
-      t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div></div>
+      t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
         <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       R.tiles.set(key, t); grid.appendChild(t);
     }
     const unitOf = new Map();
-    function fill(t, u) {
-      const it = u[0], imgs = it.status === 'failed' ? [] : k.pdpImgs(it), ck = JSON.stringify(imgs.slice(0, 3));
+    function fill(t, u, wait) {
+      // 준비 중이면 그리는 중인 맨 위 장(early) · 예전 PDP 첫 장(prev) — 없으면 모델명 + 작은 로딩 표시 (Check 그리드와 같은 자리)
+      const it = u[0], pre = wait ? (u.find((x) => (x.early || []).length) || {}).early || [u.find((x) => x.prev)?.prev].filter(Boolean) : [];
+      const imgs = it.status === 'failed' ? [] : wait ? pre.slice(0, 1) : k.pdpImgs(it), ck = JSON.stringify([wait, imgs.slice(0, 3)]);
       if (t._c === ck) return; t._c = ck;
-      t.querySelector('.gd-mv').innerHTML = imgs.slice(0, 3).map((src) => `<span class="gd-si"><img src="${e(k.tiny(src))}" alt="" decoding="async" loading="lazy"></span>`).join('');
-      t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length);
+      t.querySelector('.gd-mv').innerHTML = imgs.slice(0, 3).map((src) => `<span class="gd-si"><img src="${e(/\/media\/slices\//.test(src) ? k.tiny(src) : src)}" alt="" decoding="async" loading="lazy"></span>`).join('');
+      t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length && !wait);
+    }
+    // 진행 (AI 확인 중): 'AI 확인 중 n / N' + 막대 · 신규 등록이 있으면 % · 남은 시간 (Check 그리드와 같은 말)
+    function prog() {
+      const nums = byId('rvNums'); if (!nums) return;
+      const C2 = k.ctx(), us = C2.units, N = us.length, done = us.filter(k.settled).length, rg = C2.job.reg, regOn = !!(rg && rg.total);
+      const fetching = regOn && rg.done < rg.total && !done;
+      const h = fetching ? `<div class="gd-n gd-fetch"><b>${e(C2.T.regFetch)}</b></div>` : `<div class="gd-n"><span>${e(C2.T.aiChk)}</span><b>${done}</b><span class="of">/ ${N}</span></div>`;
+      if (nums._h !== h) { nums._h = h; nums.innerHTML = h; }
+      if (regOn) R.pct = Math.max(R.pct || 0, C2.job.pct || 0);
+      byId('rvPct').textContent = regOn ? k.pctText(R.pct) : '';
+      byId('rvProg').style.width = (regOn ? R.pct : done / Math.max(1, N) * 100) + '%';
+      const note = byId('rvNote'); note.textContent = regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '';
+      note.parentElement.classList.toggle('two', !!note.textContent);
     }
     function paint() {
       if (!R.alive) return;
@@ -242,12 +265,14 @@
         const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
         counts.all++; if (counts[s] != null) counts[s]++; if (bad) counts.ai++;
-        fill(t, u);
-        t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) ? ' gd-busy' : ''}`;
+        fill(t, u, s === 'wait');
+        t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) && s !== 'wait' ? ' gd-busy' : ''}`;
+        const nA = s === 'changes' ? ((u[0].change && u[0].change.annotations) || []).length : 0, nb = t.querySelector('.rv-nb');   // 주석 수 배지
+        nb.hidden = !nA; if (nA) { nb.textContent = nA; nb.setAttribute('aria-label', T.annCount(nA)); nb.title = T.annCount(nA); }
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
-        st.textContent = [k.busy(u) ? C2.T.redoing : s === 'none' ? C2.T.noLg : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], bad ? T.aiFlag : ''].filter(Boolean).join(' · ');
-        const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none';
+        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? C2.T.noLg : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], bad ? T.aiFlag : ''].filter(Boolean).join(' · ');
+        const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
       }
       byId('rvNone').hidden = !!shown;
@@ -257,7 +282,7 @@
         + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`;
       const box = byId('rvF'); if (box._h !== chips) { box._h = chips; box.innerHTML = chips; }
       // 전체 선택 (보이는 것만) · 선택 수 · 일괄 버튼
-      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && stateOf(unitOf.get(key) || [{}]) !== 'none').map(([key]) => key);
+      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
       const nSel = sel.size, all = visKeys.length && visKeys.every((x) => sel.has(x));
       const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !visKeys.length;
       byId('rvN').textContent = nSel ? T.selN(nSel) : '';
@@ -265,6 +290,7 @@
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; });
       const go = byId('rvGo'); if (go) go.disabled = C2.job.status !== 'ready' || k.running();
+      prog();
       return elig;
     }
     // 필터 · 검색 → 주소 (고쳐 씀) · 목록 다시
@@ -276,7 +302,7 @@
     const fam = byId('rvFam'); if (fam) fam.onchange = () => setF({ fam: fam.value || null });
     let qT = 0; byId('rvQ').oninput = (ev) => { clearTimeout(qT); qT = setTimeout(() => setF({ q: ev.target.value.trim() || null }), 150); };
     byId('rvSel').onclick = () => {
-      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && stateOf(unitOf.get(key) || [{}]) !== 'none').map(([key]) => key);
+      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
       const all = visKeys.every((x) => sel.has(x));
       for (const x of visKeys) { if (all) sel.delete(x); else sel.add(x); }
       paint();
@@ -292,7 +318,7 @@
       const at = Math.max(0, pick.findIndex((u) => k.ukey(u) === key));
       R.alive = false; C.push = true; k.viewer(core, 'all', at, 'review', pick);
     };
-    grid.addEventListener('click', (ev) => { const t = ev.target.closest('.rv-it'); if (t && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k); });
+    grid.addEventListener('click', (ev) => { const t = ev.target.closest('.rv-it'); if (t && !t.classList.contains('rv-wait') && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k); });
     grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
     const go = byId('rvGo');
     if (go) go.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; C.chgOk = true; k.finishView(core, true); };
@@ -314,9 +340,16 @@
       paint();
     }; });
     paint();
-    // 다시 준비 중 · 진행 중이면 2.5초마다 (공유 링크도) — 바뀐 칸만 다시
+    // AI 확인 중: 바뀌면 바로 (긴 조회 — 그리드와 같은 방식) → 끝나면 Review 로 다시 그림. 그 뒤 다시 준비 중인 것이 있으면 2.5초마다
     (async () => {
-      while (R.alive && (k.running() || k.ctx().units.some((u) => k.busy(u)))) { await sleep(2500); if (!R.alive) break; await k.refresh(core); if (R.alive) paint(); }
+      while (R.alive && k.running()) {
+        const v0 = k.ctx().job.v, t0 = Date.now();
+        await k.refresh(core, true); if (!R.alive) return;
+        paint();
+        if (!k.running()) { list(core); return; }
+        await sleep(k.ctx().job.v !== v0 ? 250 : Date.now() - t0 < 1000 ? 600 : 0);
+      }
+      while (R.alive && k.ctx().units.some((u) => k.busy(u))) { await sleep(2500); if (!R.alive) break; await k.refresh(core); if (R.alive) paint(); }
     })();
     if (share) paintName(core);
   }

@@ -5,7 +5,9 @@
 .rv-bar { flex: none; display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: 1680px; margin: 0 auto; padding: 0 24px 16px; box-sizing: border-box; }
 .rv-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
 .rv-row > .sp { flex: 1; }
-.rv-chips { gap: 8px; }
+.rv-row1 { display: flex; align-items: center; gap: 8px 16px; min-width: 0; }
+.rv-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.rv-row1 #rvGo { flex: none; margin-inline-start: auto; min-width: 0; height: 36px; padding: 0 18px; font-size: 14px; white-space: nowrap; }   /* 받기: 칩 줄 끝 (RTL 이면 왼쪽 끝) */
 .rv-chip-b { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--clia-gray-300); background: #fff; color: var(--clia-gray-700); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .rv-chip-b b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--clia-gray-900); }
 .rv-chip-b:hover:not([disabled]) { border-color: var(--clia-gray-700); }
@@ -93,7 +95,8 @@
 
 @media (max-width: 760px) {
   .rv-bar { gap: 12px; padding: 0 16px 12px; }
-  .rv-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
+  .rv-row1 { flex-wrap: wrap; }
+  .rv-chips { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
   .rv-chips::-webkit-scrollbar { display: none; }
   .rv-q { width: auto; flex: 1 1 160px; }
   .rv-row > .sp { display: none; }
@@ -102,6 +105,7 @@
 @media (max-width: 560px) {
   .rv-bar { padding: 0 14px 12px; }
   .rv-chips { margin-inline: -14px; padding-inline: 14px; }
+  .rv-row1 #rvGo { flex: 1 1 100%; }
   .rv-bulk { flex: 1 1 100%; order: 3; }
   .rv-bulk .dk-act { flex: 1 1 0; padding: 0 8px; font-size: 13px; white-space: normal; line-height: 1.15; }
   .rv-ck { width: 26px; height: 26px; top: 6px; inset-inline-start: 6px; }
@@ -127,3 +131,58 @@
 /* 위 버튼 줄이 비는 화면 (공유 링크로 연 Review — 받기 없음) */
 .rv-nobar > .gd-top { display: none; }
 .rv-nobar .rv-bar { padding-top: 8px; }
+
+/* AI 확인 중 (2026-12-01: Check 그리드 대신 이 화면): 위 진행 표시줄 · 아직 안 끝난 칸 */
+.rv-live > .gd-top { padding-bottom: 16px; }
+.rv-ph { display: none; position: absolute; inset: 0; z-index: 0; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 10px; background: #F4F2EF; text-align: center; font-size: 11px; font-weight: 600; line-height: 1.3; color: var(--clia-gray-500); overflow-wrap: anywhere; }
+.rv-wait .rv-ph { display: flex; }
+.rv-wait .gd-mv { opacity: .6; }
+.rv-wait .gd-pdp { cursor: default; } .rv-wait .gd-mo { color: var(--clia-gray-500); } .rv-wait .gd-mt { cursor: default; }
+/* 수정 요청 칸의 주석 수 */
+.rv-nb { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 6; min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; border-radius: 999px; background: var(--clia-heritage); color: #fff; font-size: 12px; font-weight: 700; line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #fff; }
+.rv-nb[hidden] { display: none; }
+
+/* 하나씩 보기 버튼 줄 (2026-12-01): 카드 시작 끝에서 [승인](빨강) [수정 요청] [삭제] */
+.dk-br .dk-bar.dk-bar-s { justify-content: flex-start; }
+.dk-bar .dk-act[hidden] { display: none; }
+.rv-c-res { background: var(--clia-gray-100); color: var(--clia-gray-700); }
+
+/* 수정 요청 주석 (bulk-annotate.js) — PDP 위 번호 마커 · 사각형 · 댓글 칸 */
+.dk-card .ck-imgs { position: relative; }
+.an-layer { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
+.an-layer.an-edit { pointer-events: auto; cursor: crosshair; touch-action: none; }
+.an-a { position: absolute; }
+.an-box { position: absolute; inset: 0; border: 2px solid var(--clia-brand); border-radius: 4px; background: rgba(253,49,46,.08); }
+.an-m { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--clia-brand); color: #fff; font: 700 13px/1 var(--clia-font), sans-serif; box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(38,38,38,.25); pointer-events: auto; user-select: none; }
+.an-m svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.an-edit .an-a { cursor: move; }
+.an-edit .an-rect .an-box { pointer-events: auto; }
+.an-h { position: absolute; right: -7px; bottom: -7px; width: 14px; height: 14px; box-sizing: border-box; border: 2px solid var(--clia-brand); border-radius: 4px; background: #fff; cursor: nwse-resize; pointer-events: auto; }
+.an-cur .an-m { background: var(--clia-gray-900); } .an-cur .an-box { border-color: var(--clia-gray-900); background: rgba(38,38,38,.06); } .an-cur .an-h { border-color: var(--clia-gray-900); }
+.an-tmp .an-box { border-style: dashed; }
+.an-ed { position: absolute; z-index: 7; width: 240px; max-width: calc(100% - 8px); padding: 4px; box-sizing: border-box; border: 1px solid var(--clia-gray-900); border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(38,38,38,.18); cursor: auto; }
+.an-ed[hidden] { display: none; }
+.an-ed input { display: block; width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--clia-gray-900); }
+.an-ro .an-m { cursor: default; }
+.an-res .an-m { background: var(--clia-gray-500); }
+.an-res .an-box { border-color: var(--clia-gray-400); border-style: dashed; background: none; }
+.dk-annot .dk-arw { opacity: .3; pointer-events: none; }
+/* 주석 목록 (카드 옆, 좁으면 아래) */
+.dk-anl { position: absolute; top: 0; left: 0; z-index: 30; box-sizing: border-box; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 1px 2px rgba(38,38,38,.04); }
+.dk-anl[hidden] { display: none; }
+.dk-anl ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.dk-anl li { display: flex; align-items: center; gap: 2px; border-radius: 8px; }
+.dk-anl li.on { background: var(--clia-gray-100); }
+.an-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--clia-gray-900); text-align: start; cursor: pointer; }
+.an-go:hover { background: var(--clia-gray-50); }
+.an-go span { min-width: 0; overflow-wrap: anywhere; }
+.an-n { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--clia-brand); color: #fff; font-size: 12px; font-weight: 700; }
+.an-ic { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--clia-gray-700); cursor: pointer; }
+.an-ic:hover { background: var(--clia-gray-100); color: var(--clia-gray-900); }
+.an-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.an-go:focus-visible, .an-ic:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: -2px; }
+.rv-han { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.rv-han li { display: flex; gap: 8px; align-items: baseline; }
+.rv-han b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--clia-heritage); color: #fff; font-size: 11px; }
+.dk-annot .dk-cc.dk-on .dk-more { display: none; }   /* 주석 모드: 아래쪽 안내 띠가 그리기를 가리지 않게 */
+.dk-log .rv-han li { flex-direction: row; margin-top: 0; }
