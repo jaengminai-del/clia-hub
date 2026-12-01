@@ -1,0 +1,165 @@
+// 벌크 Review · 공유 링크 화면 (2026-12-01): 합성 작업 서버(tests/fixtures/bulk-review-server.cjs) + 크로미움.
+//   Playwright · 크로미움이 없는 환경에서는 건너뛴다. 운영 데이터 · 버킷 없음
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+let pw = null;
+try { pw = require('playwright'); } catch (_) {}
+
+async function launch() {
+  try { return await pw.chromium.launch(); } catch (_) { return pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); }
+}
+function startServer(t) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'bulk-review-server.cjs')], { stdio: ['ignore', 'pipe', 'inherit'] });
+    t.after(() => child.kill('SIGTERM'));
+    let buf = '';
+    child.stdout.on('data', (d) => {
+      buf += d;
+      const line = buf.split('\n').find((x) => x.startsWith('{"port"'));
+      if (line) resolve(JSON.parse(line));
+    });
+    child.on('exit', (c) => reject(new Error('fixture server exited ' + c)));
+  });
+}
+
+test('Review: URL state, filters, bulk select, one by one, share link scope', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const watch = (pg) => { pg.on('pageerror', (e) => errors.push(e.message)); return pg; };
+
+  // ── 소유자: 주소로 바로 Review ──
+  const owner = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await owner.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  const pg = watch(await owner.newPage());
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  const chip = (f) => pg.locator(`#rvF [data-f="${f}"] b`).textContent();
+  assert.equal(await chip('all'), '14');
+  assert.equal(await chip('pending'), '11');
+  assert.equal(await chip('approved'), '1');
+  assert.equal(await chip('changes'), '1');
+  assert.equal(await chip('removed'), '1');
+  assert.equal(await pg.locator('.ck-st.ck-o').textContent(), 'Review');
+
+  // 필터 → 주소 (새로고침해도 그대로)
+  await pg.click('#rvF [data-f="pending"]');
+  assert.match(pg.url(), /f=pending/);
+  assert.equal(await pg.locator('.rv-it:visible').count(), 11);
+  await pg.reload();
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await pg.locator('#rvF [data-f="pending"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await pg.locator('.rv-it:visible').count(), 11);
+  // AI 확인 필요만 → 보이는 것만 전체 선택 → 일괄 수정 요청 (사유)
+  await pg.click('#rvF [data-ai="1"]');
+  assert.match(pg.url(), /ai=1/);
+  assert.equal(await pg.locator('.rv-it:visible').count(), 3);
+  await pg.click('#rvSel');
+  assert.equal(await pg.locator('#rvN').textContent(), '3 selected');
+  await pg.click('[data-b="changes"]');
+  await pg.fill('#rvWhy', 'Missing energy copy');
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForSelector('.rv-toast:not([hidden])');
+  assert.equal(await pg.locator('.rv-toast span').textContent(), '3 change requests sent');
+  assert.equal(await chip('changes'), '4');
+  // 필터 풀고 대기 전체 승인
+  await pg.click('#rvF [data-ai="1"]');
+  assert.equal(await pg.locator('.rv-it:visible').count(), 8);
+  await pg.click('#rvSel');
+  await pg.click('[data-b="ok"]');
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === '8 approved');
+  assert.equal(await chip('approved'), '9');
+  assert.equal(await chip('pending'), '0');
+
+  // 하나씩 보기: 주소에 보는 제품 · ← → · 뒤로 / 앞으로
+  await pg.click('#rvF [data-f="all"]');
+  await pg.locator('.rv-it').nth(2).locator('.gd-pdp').click();
+  await pg.waitForSelector('#dk .dk-cc.dk-on');
+  assert.match(pg.url(), /view=one&row=4/);
+  assert.equal(await pg.locator('#dkI').textContent(), '3');
+  await pg.keyboard.press('ArrowRight');
+  await pg.waitForFunction(() => /row=5/.test(location.search));
+  assert.equal(await pg.locator('#dkCap .rv-chip').first().textContent(), 'Changes requested');
+  await pg.waitForSelector('#dkLog:not([hidden]) li');
+  assert.match(await pg.locator('#dkLog').textContent(), /Use the 2026 energy label/);
+  await pg.goBack();
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.doesNotMatch(pg.url(), /view=one/);
+  await pg.goForward();
+  await pg.waitForSelector('#dk .dk-cc.dk-on');
+  assert.match(pg.url(), /row=5/);
+  await pg.reload();
+  await pg.waitForSelector('#dk .dk-cc.dk-on');
+  assert.equal(await pg.locator('#dkCap b').first().textContent(), 'FV1450S2B');
+  await pg.click('#dkBack');
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+
+  // 공유하기: 링크 복사 (새 링크 — 이전 링크는 꺼짐)
+  await pg.click('#rvShare');
+  await pg.waitForSelector('.rv-toast:not([hidden])');
+  const link = await pg.evaluate(() => navigator.clipboard.readText());
+  assert.match(link, new RegExp(`^${base}/bulk/s/[A-Za-z0-9_-]{43}$`));
+  assert.ok(!link.includes(info.job));
+  assert.ok(await pg.locator('#rvOff').isVisible());
+
+  // ── 공유 링크로 (다른 브라우저 — 저장된 것 없음) ──
+  const guest = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const gp = watch(await guest.newPage());
+  const apiCalls = [];
+  gp.on('request', (r) => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/')) apiCalls.push(u.pathname); });
+  await gp.goto(link);
+  await gp.waitForSelector('#rvName');
+  await gp.fill('#rvName', 'Mina');
+  await gp.click('.rv-modal .clia-btn.primary');
+  await gp.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await gp.locator('#rvShare').count(), 0, 'no share button');
+  assert.equal(await gp.locator('#rvGo').count(), 0, 'no download');
+  assert.equal(await gp.locator('#close').isVisible(), false);
+  assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
+  assert.equal(await gp.locator('#rvWho span').textContent(), 'Mina');
+  assert.ok(!(await gp.content()).includes(info.job), 'job id not in the shared page');
+  // 하나씩 보기 → 수정 요청 (위치 포함)
+  await gp.click('#rvF [data-f="approved"]');
+  await gp.locator('.rv-it:visible').first().locator('.gd-pdp').click();
+  await gp.waitForSelector('#dk .dk-cc.dk-on');
+  assert.equal(await gp.locator('.dk-bar [data-a="retry"]').count(), 0, 'no prepare again on a shared link');
+  await gp.click('.dk-bar [data-a="changes"]');
+  await gp.waitForSelector('#rvPos');
+  assert.match(await gp.locator('.rv-pos').textContent(), /^Image \d+ of \d+$/);
+  await gp.fill('#rvWhy', 'Price badge is outdated');
+  await gp.click('.rv-modal .clia-btn.primary');
+  await gp.waitForFunction(() => document.querySelector('#dkUndo:not([hidden])'));
+  assert.ok(apiCalls.length > 3);
+  assert.deepEqual(apiCalls.filter((p) => !p.startsWith('/api/v1/share/')), [], 'shared page only calls the share API');
+  // 기록: 이름 · 공유 링크 · 사유 · 위치
+  const evs = await (await fetch(`${base}/api/v1/review-events?job=${info.job}`)).json();
+  const mine = evs.events.find((x) => x.by === 'Mina');
+  assert.equal(mine.action, 'request_changes');
+  assert.equal(mine.via, 'share');
+  assert.equal(mine.comment, 'Price badge is outdated');
+  assert.ok(mine.pos && mine.pos.slice >= 1);
+
+  // 링크 끄기 → 공유 화면은 '꺼짐'
+  await pg.click('#rvOff');
+  await pg.waitForSelector('#rvShare');
+  await gp.reload();
+  await gp.waitForSelector('.rv-dcard');
+  assert.equal(await gp.locator('.rv-dcard b').textContent(), 'This link was turned off');
+  // 없는 토큰
+  await gp.goto(`${base}/bulk/s/${'x'.repeat(43)}`);
+  await gp.waitForSelector('.rv-dcard');
+  assert.equal(await gp.locator('.rv-dcard b').textContent(), 'This link does not exist');
+  // 허브 iframe(embed): 같은 주소 규칙 — 허브 쪽 값은 그대로 두고, 바로 하나씩 보기로 열림
+  const ep = watch(await owner.newPage());
+  await ep.goto(`${base}/bulk/?embed=1&channel=shopee&lang=en&corp=th&check=1&job=${info.job}&step=review&view=one&row=7`);
+  await ep.waitForSelector('#dk .dk-cc.dk-on');
+  assert.equal(await ep.locator('#dkCap b').first().textContent(), 'WD-V12BK');
+  assert.match(ep.url(), /embed=1&channel=shopee&lang=en&corp=th&check=1&job=[0-9a-f]{16}&step=review&view=one&row=7/);
+  assert.deepEqual(errors, []);
+});
