@@ -9,6 +9,15 @@ const JSZip = require('jszip');
 
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET)/.test(k)) delete process.env[k];   // 버킷에 쓰지 않게
 process.env.APPROVAL_GATE = '0';
+delete process.env.PUBLIC_BASE_URL;   // 메일 링크는 이 테스트 서버 주소로
+// 메일: 가짜 Resend (실제 발송 없음) — 보낸 것은 GET /__test/mails 로 본다
+process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test';
+const SENT = [];
+const realFetch = global.fetch;
+global.fetch = async (url, opt) => {
+  if (String(url) === 'https://api.resend.com/emails') { SENT.push(JSON.parse(opt.body)); return new Response('{"id":"fake"}', { status: 200 }); }
+  return realFetch(url, opt);
+};
 const ROOT = path.join(__dirname, '..', '..');
 const crawler = require('../../crawler-routes');
 const jobs = require('../../bulk-jobs');
@@ -69,6 +78,7 @@ async function main() {
       <rect x="60" y="300" width="740" height="520" rx="24" fill="hsl(${h},45%,${i === 1 ? 45 : 82}%)"/>
       <rect x="60" y="880" width="480" height="28" rx="6" fill="${i === 1 ? '#888' : '#c8c3bb'}"/><rect x="60" y="930" width="360" height="28" rx="6" fill="${i === 1 ? '#666' : '#ddd8cf'}"/></svg>`);
   });
+  app.get('/__test/mails', (req, res) => res.json(SENT));
   app.use(require('../../bulk-routes').router);
   app.use(share.router);
   app.use(require('../../review-log').router);
