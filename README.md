@@ -54,6 +54,8 @@ node server.js                # http://localhost:3001/clia/
 | GET | `/api/v1/content-html?url=&medium=` | 매체별 1차 컨텐츠 HTML (`ebay`, `shopee_lazada`) |
 | POST | `/api/pcg-vision` | 빌더용 크롤 결과(mirror) |
 | POST | `/api/render-slices` | Shopee/Lazada 이미지 슬라이스 ZIP |
+| GET | `/api/v1/archive/list?market=&country=&q=&days=&batch=` · `/api/v1/archive/item?market=&country=&pid=&v=` | Archive (`archive.js`, 화면 `/archive/`) — 엑셀 업로드 때 매칭된 행의 설명 칸 · CLIA 결과의 시점별 버전 (마켓 + 국가 + 상품 ID) |
+| GET | `/api/v1/archive/item/original?…&v=` · `/api/v1/archive/batch/:job/original` | 원복용 엑셀 (상품: 그 칸만 바로 앞 버전 · 배치: 바뀐 칸 모두 업로드 때 값) |
 
 ## 개발 메모
 

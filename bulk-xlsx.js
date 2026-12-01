@@ -7,6 +7,7 @@
  *   const wb = await load(buffer)
  *   wb.sheets            → [{ name, path, rows: Map<rowNo, Map<colNo, text>> }]
  *   wb.setCell(path, row, col, text)   (문자열 값. 공유 문자열 표에 추가)
+ *   wb.clearCell(path, row, col)       (칸을 뺀다 — 원래 비어 있던 칸으로 되돌릴 때, archive.js)
  *   await wb.save()      → Buffer
  */
 const JSZip = require('jszip');
@@ -154,6 +155,18 @@ async function load(buf) {
     changed.add(path);
   }
 
+  // 그 칸을 뺀다 (없으면 그대로). 행 · 다른 칸 · 서식은 그대로
+  function clearCell(path, row, col) {
+    let xml = xmlByPath[path];
+    if (!xml) throw new Error('sheet not found: ' + path);
+    const ref = colName(col) + row;
+    const cRe = new RegExp(`<c\\b[^>]*\\br="${ref}"[^>]*?(?:\\/>|>[\\s\\S]*?<\\/c>)`);
+    const m = cRe.exec(xml);
+    if (!m) return;
+    xmlByPath[path] = xml.slice(0, m.index) + xml.slice(m.index + m[0].length);
+    changed.add(path);
+  }
+
   async function save() {
     for (const p of changed) {
       let xml = xmlByPath[p];
@@ -189,7 +202,7 @@ async function load(buf) {
     return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } });
   }
 
-  return { sheets, setCell, save };
+  return { sheets, setCell, clearCell, save };
 }
 
 module.exports = { load, colName, colNo };
