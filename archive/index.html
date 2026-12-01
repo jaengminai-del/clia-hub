@@ -6,7 +6,8 @@
 <link rel="stylesheet" href="/bulk/bulk-market.css">
 <!--
   Archive (2026-12-01, Draft): 벌크 엑셀 설명 칸의 시점별 기록 — 데이터 /api/v1/archive/* (archive.js)
-  · 목록: 위에 검색(모델 · 상품 ID) · 국가 · 날짜, 그 아래 Shopee | Lazada 탭. 상품 한 줄 = 모델 · 상품 ID · 버전 수 · 마지막 변경
+  · 목록: 위에 검색(모델 · 상품 ID) · 국가 · 날짜 · 갤러리 | 목록, 그 아래 Shopee | Lazada 탭, PDP 유형별 숫자(누르면 그 유형만 — /api/v1/archive/summary),
+          갤러리(기본: 썸네일 · 모델 · 상품 ID · 버전 수) 또는 목록. 60개씩 내려가며 더 불러온다 (/api/v1/archive/list?offset=)
   · 상품: 버전 고르기 → 바로 앞 버전 | 고른 버전 PDP 나란히 (변경 전 이미지는 사본, 없으면 원래 주소). 위에 원래 엑셀
           PDP 는 벌크 Check 프리뷰와 같은 Shopee · Lazada 상단 프레임(bulk/bulk-market.js · .css 그대로) 안에 — 설명 칸 내용만 진짜, 상품명 · 가격은 넣지 않는다
   주소: /archive/?country=th&lang=en[&market=shopee][&batch=<작업 ID> — 벌크 완료 화면에서 그 배치 상품만][&embed=1 — 허브 위에 띄움]
@@ -46,6 +47,25 @@ td.n,th.n{text-align:end;font-variant-numeric:tabular-nums;width:76px}td.t{color
 td.id{color:var(--g500);font-variant-numeric:tabular-nums}
 tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
 .m{font-weight:600}.none{padding:32px 0;color:var(--g400);text-align:center;max-width:880px}
+/* 보기 전환 · 유형 숫자 · 갤러리 (2026-12-01) */
+.seg{display:inline-flex;border:1px solid var(--g300);border-radius:999px;overflow:hidden;background:#fff;height:30px}
+.seg button{border:0;background:none;padding:0 12px;cursor:pointer;color:var(--g500)}.seg button.on{background:var(--g900);color:#fff}
+.sum{flex:none;display:flex;gap:8px;padding:10px 16px 2px;overflow-x:auto}
+.st{flex:1 1 0;min-width:84px;max-width:170px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
+.st b{font-size:22px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:11px;color:var(--g500);white-space:nowrap}
+.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.st.dim{opacity:.45}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;max-width:1240px}
+.cd{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
+.cd:hover{border-color:var(--g400)}.cd:focus-visible,.st:focus-visible,.seg button:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
+.tb{aspect-ratio:4/5;background:var(--g100);overflow:hidden;position:relative}
+.tb img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;opacity:0;transition:opacity .2s}.tb img.in{opacity:1}
+.tb.tx{background:#F3EEE3;padding:10px;font-size:12px;line-height:1.35;color:var(--g700)}.tb.sp{background:#EDF0F3;padding:10px;font-size:11px;line-height:1.35;color:var(--g700)}
+.tb.no{background:var(--g50)}
+.tb span{display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.cm2{padding:6px 8px 7px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.cm2 b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm2 .r2{display:flex;gap:6px;font-size:11px;color:var(--g500);font-variant-numeric:tabular-nums}.cm2 .r2 .ty{margin-inline-start:auto;white-space:nowrap}
+.more{height:1px}
 /* 상품 */
 .ph{flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px 6px}
 .ph .who{min-width:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.ph .who b{font-size:15px}.ph .who span{color:var(--g500);font-size:12px}
@@ -64,7 +84,8 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
 .pdp .miss{aspect-ratio:1;background:var(--g100)}
 .pdp .e{color:var(--g400)}.col.nil .pdp{background:transparent;border-style:dashed}
 .wait .pdp{opacity:.25}
-@media (max-width:600px){.ctl,.tabs,.lst,.ph,.vs{padding-inline:10px}.q{width:100%}.cols{gap:8px;padding:0 8px 10px}.pdp .ab p{padding:6px;font-size:11px}
+@media (max-width:600px){.ctl,.tabs,.lst,.ph,.vs,.sum{padding-inline:10px}.gal{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible}.st{min-width:0;max-width:none;padding:6px}.st b{font-size:17px}.st span{white-space:normal;font-size:10px;line-height:1.2}.q{width:100%}.cols{gap:8px;padding:0 8px 10px}.pdp .ab p{padding:6px;font-size:11px}
   td.id,th.id{display:none}td.t{width:auto}}
 </style></head>
 <body>
@@ -77,9 +98,11 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     <select class="sel" id="days" aria-label="Date"></select>
     <button class="chip" id="batch" type="button" hidden><span id="batchN"></span><i aria-hidden="true">✕</i></button>
     <span class="sp"></span>
+    <div class="seg" role="group" id="viewSeg"><button type="button" data-view="gal"></button><button type="button" data-view="tbl"></button></div>
     <a class="btn" id="batchOrig" hidden download></a>
   </div>
   <div class="tabs" role="tablist"><button class="tab" role="tab" data-m="shopee">Shopee</button><button class="tab" role="tab" data-m="lazada">Lazada</button></div>
+  <div class="sum" id="sum" role="group"></div>
   <div class="lst" id="lst"></div>
 </div>
 
@@ -96,11 +119,11 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
 <script>
 (function () {
   const TX = {
-    en: { ups: (n) => `${n} uploads`, title: 'Archive', search: 'Model or product ID', all: 'All time', days: (n) => `Last ${n} days`, model: 'Model', pid: 'Product ID', vers: 'Versions', last: 'Last', none: 'No products', back: '← Back', orig: 'Original Excel', up: 'Uploaded', clia: 'CLIA', empty: 'Empty', clear: 'Clear' },
-    ko: { ups: (n) => `업로드 ${n}회`, title: '아카이브', search: '모델명 또는 상품 ID', all: '전체 기간', days: (n) => `최근 ${n}일`, model: '모델', pid: '상품 ID', vers: '버전', last: '마지막', none: '상품 없음', back: '← 돌아가기', orig: '원래 엑셀', up: '업로드', clia: 'CLIA', empty: '비어 있음', clear: '지우기' },
-    th: { ups: (n) => `อัปโหลด ${n} ครั้ง`, title: 'คลังข้อมูล', search: 'รุ่นหรือรหัสสินค้า', all: 'ทั้งหมด', days: (n) => `${n} วันล่าสุด`, model: 'รุ่น', pid: 'รหัสสินค้า', vers: 'เวอร์ชัน', last: 'ล่าสุด', none: 'ไม่มีสินค้า', back: '← กลับ', orig: 'Excel เดิม', up: 'อัปโหลด', clia: 'CLIA', empty: 'ว่าง', clear: 'ล้าง' },
-    de: { ups: (n) => `${n} Uploads`, title: 'Archiv', search: 'Modell oder Produkt-ID', all: 'Gesamter Zeitraum', days: (n) => `Letzte ${n} Tage`, model: 'Modell', pid: 'Produkt-ID', vers: 'Versionen', last: 'Zuletzt', none: 'Keine Produkte', back: '← Zurück', orig: 'Original-Excel', up: 'Hochgeladen', clia: 'CLIA', empty: 'Leer', clear: 'Entfernen' },
-    ar: { ups: (n) => (n === 2 ? 'رفع مرتين' : n <= 10 ? `رفع ${n} مرات` : `رفع ${n} مرة`), title: 'الأرشيف', search: 'الطراز أو معرّف المنتج', all: 'كل الأوقات', days: (n) => (n <= 10 ? `آخر ${n} أيام` : `آخر ${n} يومًا`), model: 'الطراز', pid: 'معرّف المنتج', vers: 'الإصدارات', last: 'الأحدث', none: 'لا توجد منتجات', back: '→ رجوع', orig: 'Excel الأصلي', up: 'مرفوع', clia: 'CLIA', empty: 'فارغ', clear: 'مسح' },
+    en: { types: { none: 'None', text: 'Text only', spec: 'Specs only', 'image-part': 'Some images', 'image-full': 'Full images', '?': '?' }, gal: 'Gallery', tbl: 'List', type: 'Type', ups: (n) => `${n} uploads`, title: 'Archive', search: 'Model or product ID', all: 'All time', days: (n) => `Last ${n} days`, model: 'Model', pid: 'Product ID', vers: 'Versions', last: 'Last', none: 'No products', back: '← Back', orig: 'Original Excel', up: 'Uploaded', clia: 'CLIA', empty: 'Empty', clear: 'Clear' },
+    ko: { types: { none: '없음', text: '글만', spec: '스펙만', 'image-part': '이미지 일부', 'image-full': '이미지 충분', '?': '?' }, gal: '갤러리', tbl: '목록', type: '유형', ups: (n) => `업로드 ${n}회`, title: '아카이브', search: '모델명 또는 상품 ID', all: '전체 기간', days: (n) => `최근 ${n}일`, model: '모델', pid: '상품 ID', vers: '버전', last: '마지막', none: '상품 없음', back: '← 돌아가기', orig: '원래 엑셀', up: '업로드', clia: 'CLIA', empty: '비어 있음', clear: '지우기' },
+    th: { types: { none: 'ไม่มี', text: 'ข้อความ', spec: 'สเปก', 'image-part': 'รูปบางส่วน', 'image-full': 'รูปครบ', '?': '?' }, gal: 'แกลเลอรี', tbl: 'รายการ', type: 'ประเภท', ups: (n) => `อัปโหลด ${n} ครั้ง`, title: 'คลังข้อมูล', search: 'รุ่นหรือรหัสสินค้า', all: 'ทั้งหมด', days: (n) => `${n} วันล่าสุด`, model: 'รุ่น', pid: 'รหัสสินค้า', vers: 'เวอร์ชัน', last: 'ล่าสุด', none: 'ไม่มีสินค้า', back: '← กลับ', orig: 'Excel เดิม', up: 'อัปโหลด', clia: 'CLIA', empty: 'ว่าง', clear: 'ล้าง' },
+    de: { types: { none: 'Leer', text: 'Nur Text', spec: 'Nur Specs', 'image-part': 'Einige Bilder', 'image-full': 'Volle Bilder', '?': '?' }, gal: 'Galerie', tbl: 'Liste', type: 'Typ', ups: (n) => `${n} Uploads`, title: 'Archiv', search: 'Modell oder Produkt-ID', all: 'Gesamter Zeitraum', days: (n) => `Letzte ${n} Tage`, model: 'Modell', pid: 'Produkt-ID', vers: 'Versionen', last: 'Zuletzt', none: 'Keine Produkte', back: '← Zurück', orig: 'Original-Excel', up: 'Hochgeladen', clia: 'CLIA', empty: 'Leer', clear: 'Entfernen' },
+    ar: { types: { none: 'لا شيء', text: 'نص فقط', spec: 'مواصفات فقط', 'image-part': 'صور جزئية', 'image-full': 'صور كاملة', '?': '?' }, gal: 'معرض', tbl: 'قائمة', type: 'النوع', ups: (n) => (n === 2 ? 'رفع مرتين' : n <= 10 ? `رفع ${n} مرات` : `رفع ${n} مرة`), title: 'الأرشيف', search: 'الطراز أو معرّف المنتج', all: 'كل الأوقات', days: (n) => (n <= 10 ? `آخر ${n} أيام` : `آخر ${n} يومًا`), model: 'الطراز', pid: 'معرّف المنتج', vers: 'الإصدارات', last: 'الأحدث', none: 'لا توجد منتجات', back: '→ رجوع', orig: 'Excel الأصلي', up: 'مرفوع', clia: 'CLIA', empty: 'فارغ', clear: 'مسح' },
   };
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
   const qs = new URLSearchParams(location.search);
@@ -109,7 +132,9 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
   const S = { country: CORPS.includes(qs.get('country')) ? qs.get('country') : 'th', market: qs.get('market') === 'lazada' ? 'lazada' : 'shopee',
-    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, q: '', days: 0, seq: 0 };
+    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, q: '', days: 0, seq: 0, pdp: '', next: null, loading: false,
+    view: (() => { try { return localStorage.getItem('clia-archive-view') === 'tbl' ? 'tbl' : 'gal'; } catch (_) { return 'gal'; } })() };
+  const TYPES = ['none', 'text', 'spec', 'image-part', 'image-full'];
   // 시각: export 시각(시간대 없는 현지 시각)은 그대로, 업로드 · 받기 시각은 이 브라우저 시간대로
   const fmt = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (_) { return iso; } };
   const api = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); return r.json(); };
@@ -123,28 +148,83 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
   $('batch').setAttribute('aria-label', T.clear);
   if (qs.get('embed') === '1') { $('close').hidden = false; $('close').onclick = () => parent.postMessage('clia-archive-close', '*'); }
 
-  // ── 목록 ──
+  // ── 목록: 유형 숫자 + 갤러리 / 목록 (60개씩, 아래로 가면 더) ──
+  document.querySelectorAll('#viewSeg button').forEach((b) => { b.textContent = T[b.dataset.view]; b.onclick = () => { S.view = b.dataset.view; try { localStorage.setItem('clia-archive-view', S.view); } catch (_) {} load(); }; });
+  const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, q: S.q, days: S.days }); if (S.batch) p.set('batch', S.batch); return p; };
+  async function summary(my) {
+    let d;
+    try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { total: 0, counts: {}, unknown: 0 }; }
+    if (my !== S.seq) return;
+    const keys = [...TYPES, ...(d.unknown ? ['?'] : [])];
+    $('sum').innerHTML = keys.map((k) => { const n = k === '?' ? d.unknown : d.counts[k] || 0;
+      return `<button type="button" class="st${S.pdp === k ? ' on' : ''}${S.pdp && S.pdp !== k ? ' dim' : ''}" data-t="${k}" aria-pressed="${S.pdp === k}"><b>${n}</b><span>${esc(T.types[k])}</span></button>`; }).join('');
+  }
+  $('sum').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.dataset.t === '?') return; S.pdp = S.pdp === b.dataset.t ? '' : b.dataset.t; load(); });   // 다시 누르면 전체
+  // 썸네일: 화면 가까이 온 것만, 동시에 6장까지 (작은 주소 → 안 되면 원래 주소 → 안 되면 빈 칸)
+  const IQ = { n: 0, q: [] };
+  const pump = () => { while (IQ.n < 6 && IQ.q.length) { const im = IQ.q.shift(); if (!im.isConnected) continue; IQ.n++; im.src = im.dataset.src; } };
+  const done = (im) => { IQ.n = Math.max(0, IQ.n - 1); pump(); };
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); IQ.q.push(e.target); } pump(); }, { root: $('lst'), rootMargin: '400px 0px' }) : null;
+  function watchImgs(root) {
+    root.querySelectorAll('img[data-src]:not([data-w])').forEach((im) => {
+      im.dataset.w = '1';
+      im.onload = () => { im.classList.add('in'); done(im); };
+      im.onerror = () => { done(im); if (im.dataset.full && im.dataset.src !== im.dataset.full) { im.dataset.src = im.dataset.full; IQ.q.unshift(im); pump(); } else im.remove(); };
+      if (io) io.observe(im); else { IQ.q.push(im); pump(); }
+    });
+  }
+  const card = (x) => {
+    const ty = `<span class="ty">${esc(T.types[x.pdp] || '')}</span>`;
+    const top = x.thumb ? `<div class="tb"><img data-src="${esc(x.thumb)}" data-full="${esc(x.full || x.thumb)}" alt="" decoding="async"></div>`
+      : x.pdp === 'spec' || x.pdp === 'text' ? `<div class="tb ${x.pdp === 'spec' ? 'sp' : 'tx'}"><span dir="auto">${esc(x.snippet || '')}</span></div>` : '<div class="tb no"></div>';
+    return `<div class="cd" tabindex="0" role="link" data-pid="${esc(x.pid)}">${top}<div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><div class="r2"><span>${esc(x.pid)}</span><span>v${x.n}</span>${ty}</div></div></div>`;
+  };
+  const row = (x) => `<tr class="r" tabindex="0" data-pid="${esc(x.pid)}"><td class="m">${esc(x.model || x.sku || x.pid)}</td><td class="id">${esc(x.pid)}</td><td class="t">${esc(T.types[x.pdp] || '')}</td><td class="n">${x.n}</td><td class="t">${esc(fmt(x.last))}</td></tr>`;
+  async function page(my, offset) {
+    const p = query(); p.set('offset', offset); p.set('limit', 60); if (S.pdp) p.set('pdp', S.pdp);
+    let d;
+    try { d = await api('/api/v1/archive/list?' + p); } catch (e) { d = { items: [], total: 0, next: null }; }
+    if (my !== S.seq) return null;
+    S.next = d.next;
+    return d;
+  }
   async function load() {
     const my = ++S.seq;
     document.querySelectorAll('.tab').forEach((t) => { const on = t.dataset.m === S.market; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
-    const p = new URLSearchParams({ market: S.market, country: S.country, q: S.q, days: S.days });
-    if (S.batch) p.set('batch', S.batch);
-    let d;
-    try { d = await api('/api/v1/archive/list?' + p); } catch (e) { d = { items: [], total: 0 }; }
-    if (my !== S.seq) return;
+    document.querySelectorAll('#viewSeg button').forEach((b) => { const on = b.dataset.view === S.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    summary(my);
+    const d = await page(my, 0);
+    if (!d) return;
     $('batch').hidden = !d.batch; $('batchOrig').hidden = !d.batch;
     if (d.batch) { $('batchN').textContent = d.batch.fileName; $('batchOrig').href = `/api/v1/archive/batch/${S.batch}/original`; }
-    $('lst').innerHTML = d.items.length ? `<table><thead><tr><th>${esc(T.model)}</th><th class="id">${esc(T.pid)}</th><th class="n">${esc(T.vers)}</th><th>${esc(T.last)}</th></tr></thead><tbody>
-      ${d.items.map((x) => `<tr class="r" tabindex="0" data-pid="${esc(x.pid)}"><td class="m">${esc(x.model || x.sku || x.pid)}</td><td class="id">${esc(x.pid)}</td><td class="n">${x.n}</td><td class="t">${esc(fmt(x.last))}</td></tr>`).join('')}</tbody></table>`
-      : `<div class="none">${esc(T.none)}</div>`;
+    IQ.q.length = 0;
+    $('lst').innerHTML = !d.items.length ? `<div class="none">${esc(T.none)}</div>`
+      : S.view === 'gal' ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div class="more" id="more"></div>`
+      : `<table><thead><tr><th>${esc(T.model)}</th><th class="id">${esc(T.pid)}</th><th>${esc(T.type)}</th><th class="n">${esc(T.vers)}</th><th>${esc(T.last)}</th></tr></thead><tbody id="items">${d.items.map(row).join('')}</tbody></table><div class="more" id="more"></div>`;
+    $('lst').scrollTop = 0;
+    watchImgs($('lst'));
+    if ($('more') && moreIO) moreIO.observe($('more'));
   }
-  $('lst').addEventListener('click', (e) => { const r = e.target.closest('tr.r'); if (r) open(r.dataset.pid); });
-  $('lst').addEventListener('keydown', (e) => { const r = e.target.closest('tr.r'); if (r && e.key === 'Enter') open(r.dataset.pid); });
+  // 아래 끝이 보이면 다음 60개
+  async function more() {
+    if (S.loading || S.next == null || !$('items')) return;
+    S.loading = true;
+    const my = S.seq, d = await page(my, S.next);
+    S.loading = false;
+    if (!d) return;
+    $('items').insertAdjacentHTML('beforeend', d.items.map(S.view === 'gal' ? card : row).join(''));
+    watchImgs($('items'));
+    if (S.next != null && $('more')) { moreIO.unobserve($('more')); moreIO.observe($('more')); }
+  }
+  const moreIO = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { root: $('lst'), rootMargin: '600px 0px' }) : null;
+  const openFrom = (e) => { const r = e.target.closest('tr.r, .cd'); if (r) open(r.dataset.pid); };
+  $('lst').addEventListener('click', openFrom);
+  $('lst').addEventListener('keydown', (e) => { if (e.key === 'Enter') openFrom(e); });
   let tq; $('q').oninput = () => { clearTimeout(tq); tq = setTimeout(() => { S.q = $('q').value; load(); }, 200); };
-  $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; load(); };   // 한 나라 것만 — 바꾸면 배치 필터도 뺀다
+  $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; S.pdp = ''; load(); };   // 한 나라 것만 — 바꾸면 배치 필터도 뺀다
   $('days').onchange = () => { S.days = +$('days').value; load(); };
   $('batch').onclick = () => { S.batch = null; load(); };
-  document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => { S.market = t.dataset.m; load(); }; });
+  document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => { S.market = t.dataset.m; S.pdp = ''; load(); }; });
 
   // ── 상품: 버전 고르기 → 바로 앞 버전 | 고른 버전 ──
   // 벌크 Check 프리뷰와 같은 마켓 프레임 (CliaMarket.page — 상단 바 + '상세' 칸). 안에는 설명 칸 내용만
