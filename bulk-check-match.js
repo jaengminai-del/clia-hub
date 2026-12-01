@@ -44,12 +44,21 @@ async function verifyPage(u) {
   let r;
   try { r = await require('./lg-fetch').page(u.href, { headOnly: true }); } catch (_) { return null; }
   if (!r) return null;
+  if (r.via === 'firecrawl') return firecrawlVerdict(r, u);
   if (r.statusCode === 404 || r.statusCode === 410 || (r.statusCode === 200 && hidden(r.robots))) return false;
   const to = parsed(r.url);
   if (to && keyOf(to) !== keyOf(u)) return to.pathname.split('/')[1] === u.pathname.split('/')[1] ? false : null;
   if (r.statusCode !== 200) return null;
   const text = r.html || '', end = text.search(/<\/head\s*>/i);
   return end < 0 ? null : pagePublic(text.slice(0, end), u);
+}
+// Firecrawl(마지막 폴백)이 준 페이지는 '없음'의 근거로 쓰지 않는다 (2026-12-01 Railway 측정: 공개 제품 19개 중 7개를 '없음'으로 판정 —
+//   Firecrawl 이 돌려준 최종 주소 · 정식 주소가 lg.com 실제와 달랐다). 404 · 410 만 없음, 공개 제품이 확인되면 있음, 나머지는 확인 못 함
+function firecrawlVerdict(r, u) {
+  if (r.statusCode === 404 || r.statusCode === 410) return false;
+  if (r.statusCode !== 200) return null;
+  const text = r.html || '', end = text.search(/<\/head\s*>/i);
+  return end >= 0 && pagePublic(text.slice(0, end), u) === true ? true : null;
 }
 async function verifyNode(u) {
   const res = await fetch(u.href, { redirect: 'manual', headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(6500) });
@@ -156,4 +165,4 @@ async function select(out, country, idx, probe = publicPage, onProgress = () => 
   stats.phase = 'done'; stats.ms = Date.now() - t0; report();
   return { by, hits, stats };
 }
-module.exports = { live, select, pagePublic, publicPage };
+module.exports = { live, select, pagePublic, publicPage, _verifyPage: verifyPage };
