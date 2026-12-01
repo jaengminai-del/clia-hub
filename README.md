@@ -54,9 +54,8 @@ node server.js                # http://localhost:3001/clia/
 | GET | `/api/v1/content-html?url=&medium=` | 매체별 1차 컨텐츠 HTML (`ebay`, `shopee_lazada`) |
 | POST | `/api/pcg-vision` | 빌더용 크롤 결과(mirror) |
 | POST | `/api/render-slices` | Shopee/Lazada 이미지 슬라이스 ZIP |
-| GET | `/api/v1/asis/jobs/:job` · `/api/v1/asis/item?group=&key=&v=` | 벌크 결과에서 바뀐 행의 변경 전 · 후 설명 칸 (as-is 보관, `bulk-asis.js` — 엑셀을 받을 때 버킷 `asis/` 에 기록) |
-| GET | `/api/v1/asis/jobs/:job/revert?to=job\|first` | 원복용 엑셀 (이 작업 직전 · 처음 원본) |
-| POST | `/api/v1/asis/revert?market=&country=&to=first\|last` | 지금 마켓 엑셀을 올리면 기록이 있는 상품의 설명 칸을 되돌린 엑셀 |
+| GET | `/api/v1/archive/list?market=&country=&q=&days=&batch=` · `/api/v1/archive/item?market=&country=&pid=&v=` | Archive (`archive.js`, 화면 `/archive/`) — 엑셀 업로드 때 매칭된 행의 설명 칸 · CLIA 결과의 시점별 버전 (마켓 + 국가 + 상품 ID) |
+| GET | `/api/v1/archive/item/original?…&v=` · `/api/v1/archive/batch/:job/original` | 원복용 엑셀 (상품: 그 칸만 바로 앞 버전 · 배치: 바뀐 칸 모두 업로드 때 값) |
 
 ## 개발 메모
 

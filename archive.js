@@ -1,0 +1,432 @@
+/**
+ * archive.js — Archive: 마켓 벌크 엑셀 설명 칸의 시점별 기록 (2026-12-01, Draft)
+ *
+ * 엑셀을 업로드(첨부)할 때 CLIA 상품과 매칭된 모든 행의 설명 칸을 그 시점 상태로 남기고,
+ * CLIA 결과 엑셀을 내줄 때(받기 · 메일 첨부) 바뀐 행의 새 칸을 'CLIA' 버전으로 남긴다.
+ *   상품 = 마켓 + 국가 + 마켓 상품 ID (Shopee item id · Lazada product id). SKU 는 화면 표시용.
+ *   버전 = 서로 다른 내용. 다음 업로드에서 마지막 버전과 같으면 새 버전 없이 '그때도 같았음'(seen)만 더한다 —
+ *          그래서 셀러센터에서 직접 고친 것도 다음 업로드 때 새 버전으로 잡힌다.
+ *   종류 = 'upload' (업로드한 상태) · 'clia' (CLIA 가 만든 결과)
+ *   시점 = 업로드 시각 + 파일 이름의 export 시각 (Shopee …_20261109121726 · Lazada …_1109-12-00-55, 셀러센터 현지 시각, 화면은 이것 먼저)
+ *
+ * 저장 (버킷 archive/ 접두사 + 같은 경로의 로컬 사본 media-cache/archive/ — 버킷이 없으면 로컬만):
+ *   archive/text/<sha256>.txt                 칸 원문 (내용 해시 — 같은 글은 한 번)
+ *   archive/files/<sha256>.xlsx               올린 파일 · 내준 결과 파일 (원복용 엑셀의 바탕)
+ *   archive/items/<market>/<cc>/<상품 ID>.json  상품 하나의 버전 v1, v2, v3…
+ *   archive/index/<market>-<cc>.json          목록 (상품 ID → 모델 · SKU · 버전 수 · 마지막 변경)
+ *   archive/uploads/<upload>.json · archive/jobs/<job>.json   한 번의 업로드 · 한 작업(배치)에 든 상품
+ *   archive/img/<sha256(url)> (+ .json)       이미지 사본 — CLIA 가 실제로 바꾸는 행의 변경 전 이미지만 (매칭된 행 전부는 용량이 커서)
+ *
+ * 원복용 엑셀 = 별도 파일, 칸 값만 바꾸는 bulk-xlsx 방식 (결과 엑셀 안에 숨은 시트를 넣지 않는다: 시트 목록 · 관계 ·
+ *   정의된 이름의 시트 순서가 바뀌어 마켓 업로더가 거부할 수 있고, 그 시트가 마켓에 그대로 올라간다).
+ *   상품: 고른 버전이 들어 있던 파일(가장 최근)에서 그 상품의 설명 칸만 바로 앞 버전으로
+ *   배치: 그 작업의 결과 파일에서 바뀐 칸을 모두 업로드 때 값으로
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const xlsx = require('./bulk-xlsx');
+const store = require('./crawl-store');
+
+const DIR = process.env.ARCHIVE_DIR || path.join(__dirname, 'media-cache');   // 로컬 사본: <DIR>/archive/…
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const MARKETS = ['shopee', 'lazada'];
+const ccOk = (c) => /^[a-z]{2}$/.test(String(c || ''));
+const pidOk = (p) => /^\d{3,20}$/.test(String(p || ''));
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+// ── 저장 (로컬 + 버킷) ──
+async function put(key, buf, type) {
+  const abs = path.join(DIR, key);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, buf);
+  await store.putBuffer(key, buf, type).catch((e) => console.warn('[archive] bucket put', key, e.message));
+}
+async function get(key) {
+  const abs = path.join(DIR, key);
+  if (fs.existsSync(abs)) return fs.readFileSync(abs);
+  const buf = await store.getBuffer(key).catch(() => null);
+  if (buf) { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); }
+  return buf;
+}
+const getJson = async (key) => { const b = await get(key); try { return b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { return null; } };
+const putJson = (key, v) => put(key, Buffer.from(JSON.stringify(v)), 'application/json');
+async function putOnce(key, buf, type) { if (!fs.existsSync(path.join(DIR, key))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
+async function putText(text) { const h = sha(text); await putOnce(`archive/text/${h}.txt`, Buffer.from(text, 'utf8'), 'text/plain; charset=utf-8'); return h; }
+const getText = async (h) => (/^[0-9a-f]{64}$/.test(h || '') ? ((await get(`archive/text/${h}.txt`)) || Buffer.from('')).toString('utf8') : '');
+async function putFile(buf) { const h = sha(buf); await putOnce(`archive/files/${h}.xlsx`, buf, XLSX_TYPE); return h; }
+const getFile = (h) => (/^[0-9a-f]{64}$/.test(h || '') ? get(`archive/files/${h}.xlsx`) : null);
+
+const locks = new Map();
+function locked(key, fn) {
+  const run = (locks.get(key) || Promise.resolve()).then(fn);
+  const tail = run.catch(() => {});
+  locks.set(key, tail);
+  tail.then(() => { if (locks.get(key) === tail) locks.delete(key); });
+  return run;
+}
+async function pool(items, n, fn) { const q = [...items]; await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) await fn(q.shift()); })); }
+
+// ── export 시각 (파일 이름) ──
+const pad = (n) => String(n).padStart(2, '0');
+function naive(y, mo, d, h, mi, s) {
+  const t = Date.UTC(y, mo - 1, d, h, mi, s), x = new Date(t);
+  if (x.getUTCMonth() !== mo - 1 || x.getUTCDate() !== d || h > 23 || mi > 59 || s > 59) return null;
+  return `${y}-${pad(mo)}-${pad(d)}T${pad(h)}:${pad(mi)}:${pad(s)}`;
+}
+/** 파일 이름 → 셀러센터 export 시각 'YYYY-MM-DDTHH:MM:SS' (현지 시각 그대로, 시간대 없음) 또는 null */
+function exportAt(fileName, uploadAt = Date.now()) {
+  const n = String(fileName || '');
+  let m = /(?:^|\D)(20\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(?!\d)/.exec(n);   // Shopee …_20261109121726
+  if (m) return naive(+m[1], +m[2], +m[3], +m[4], +m[5], +m[6]);
+  m = /(?:^|\D)(\d{2})(\d{2})-(\d{2})-(\d{2})-(\d{2})(?!\d)/.exec(n);           // Lazada …_1109-12-00-55 (해는 없음 → 업로드 시각 기준)
+  if (m) {
+    let y = new Date(uploadAt).getUTCFullYear();
+    if (Date.UTC(y, +m[1] - 1, +m[2]) > uploadAt + 2 * 864e5) y--;
+    return naive(y, +m[1], +m[2], +m[3], +m[4], +m[5]);
+  }
+  return null;
+}
+const msOf = (o) => (o.exportAt ? Date.parse(o.exportAt + 'Z') : o.at);   // 정렬 · 날짜 필터용 (export 시각은 시간대 없이 근사)
+const whenOf = (o) => o.exportAt || new Date(o.at).toISOString();          // 화면: export 시각 먼저
+
+// ── 설명 칸 → PDP 블록 · 이미지 주소 ──
+const unesc = (s) => String(s).replace(/&(lt|gt|quot|apos|amp|nbsp|#x[0-9a-f]+|#\d+);/gi, (m, e) => {
+  const k = e.toLowerCase();
+  return { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&', nbsp: ' ' }[k] ?? String.fromCodePoint(k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10));
+});
+const isHtml = (t) => /<(article|div|p|img|span|ul|li|br|h\d)\b/i.test(t);
+/** 설명 칸 → [{t:'text', v} | {t:'img', src}] (Shopee: 한 줄에 주소 하나 · Lazada: HTML) */
+function blocks(text) {
+  const out = [];
+  const pushText = (s) => { s = s.replace(/[ \t ]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim(); if (s) out.push({ t: 'text', v: s }); };
+  const flat = (s) => s.replace(/\s*\n\s*/g, '\n');
+  if (isHtml(text)) {
+    const re = /<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["'][^>]*>|<\/?(?:p|div|li|ul|ol|h\d|br|article|section|tr|table)\b[^>]*>|<[^>]+>|([^<]+)/gi;
+    let buf = '';
+    for (const m of String(text).matchAll(re)) {
+      if (m[1]) { pushText(flat(buf)); buf = ''; out.push({ t: 'img', src: unesc(m[1]).trim() }); }
+      else if (m[2] != null) buf += unesc(m[2]);
+      else if (/^<\/?(p|div|li|ul|ol|h\d|br|article|section|tr|table)\b/i.test(m[0])) buf += '\n';
+    }
+    pushText(flat(buf));
+    return out;
+  }
+  let buf = '';
+  for (const line of String(text).split(/\r?\n/)) {
+    const l = line.trim();
+    if (/^https?:\/\/\S+$/i.test(l)) { pushText(buf); buf = ''; out.push({ t: 'img', src: l }); }
+    else buf += line + '\n';
+  }
+  pushText(buf);
+  return out;
+}
+// CLIA 가 만든 슬라이스(/media/slices/<해시>/…)는 이미 버킷 media-slices/ 에 있다 — 복사하지 않는다
+const ownSlice = (u) => /\/media\/slices\/[0-9a-f]{20}\//.test(u);
+const imageUrls = (text) => [...new Set(blocks(text).filter((b) => b.t === 'img').map((b) => b.src).filter((u) => /^https?:\/\//i.test(u) && !ownSlice(u)))];
+
+// ── 이미지 사본 (CLIA 가 바꾸는 행만) ──
+// 설명 칸은 사용자가 올린 글이라 아무 주소나 들어올 수 있다 → 마켓 이미지 CDN 만 받는다 (서버 안쪽 주소를 부르지 않게)
+const DEFAULT_HOSTS = '.shopee.co.th,.shopee.sg,.shopee.com.my,.shopee.ph,.shopee.vn,.shopee.co.id,.shopee.tw,.susercontent.com,.slatic.net,.lazcdn.com,.alicdn.com';
+const hostOk = (host) => (process.env.ARCHIVE_IMG_HOSTS || DEFAULT_HOSTS).split(',').map((s) => s.trim().toLowerCase()).filter(Boolean)
+  .some((h) => (h.startsWith('.') ? host === h.slice(1) || host.endsWith(h) : host === h));
+const IMG_MAX = 15 * 1024 * 1024;
+const IMG_CONC = Math.max(1, Math.min(8, parseInt(process.env.ARCHIVE_IMG_CONC, 10) || 4));
+let active = 0; const waiting = [];
+const slot = (fn) => new Promise((ok, no) => {
+  const go = () => { active++; Promise.resolve().then(fn).then(ok, no).finally(() => { active--; if (waiting.length) waiting.shift()(); }); };
+  if (active < IMG_CONC) go(); else waiting.push(go);
+});
+const imgKey = (url) => sha(url).slice(0, 40);
+async function fetchImage(url) {
+  let u = url;
+  for (let hop = 0; hop < 4; hop++) {
+    const x = new URL(u);
+    if (!/^https?:$/.test(x.protocol) || !hostOk(x.hostname.toLowerCase())) throw new Error('host not allowed: ' + x.hostname);
+    const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { 'User-Agent': 'Mozilla/5.0 (CLIA archive copy)' } });
+    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u).href; continue; }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+    if (!/^image\//.test(type)) throw new Error('not an image: ' + (type || 'no type'));
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > IMG_MAX) throw new Error('too large');
+    return { buf, type };
+  }
+  throw new Error('too many redirects');
+}
+/** 이미지 하나 사본 (이미 받은 것은 그대로 · 실패한 것은 다음에 다시) → 메타 */
+async function copyImage(url) {
+  const k = imgKey(url);
+  const meta = await getJson(`archive/img/${k}.json`);
+  if (meta && meta.ok) return { ...meta, reused: true };
+  return slot(async () => {
+    try {
+      const { buf, type } = await fetchImage(url);
+      await put(`archive/img/${k}`, buf, type);
+      const m = { ok: true, url, type, bytes: buf.length, at: Date.now() };
+      await putJson(`archive/img/${k}.json`, m);
+      return m;
+    } catch (e) {
+      const m = { ok: false, url, err: String(e.message || e).slice(0, 200), at: Date.now() };
+      await putJson(`archive/img/${k}.json`, m).catch(() => {});
+      return m;
+    }
+  });
+}
+
+// ── 기록 ──
+const itemPath = (market, cc, pid) => `archive/items/${market}/${cc}/${pid}.json`;
+const indexPath = (market, cc) => `archive/index/${market}-${cc}.json`;
+/** 업로드 분석(bulk-routes analyze + 매칭) → 기록할 행: CLIA 제품 · LG.com 주소 · 묶음 구성품과 매칭된 행 */
+function fromAnalysis(out) {
+  const matched = (r) => (r.candidates && r.candidates.length) || r.bundleParts || r.lg;
+  return { market: out.channel, sheet: out.sheet, headEnd: out.headEnd, cols: out.cols,
+    rows: (out.rows || []).filter(matched).map((r) => ({ row: r.row,
+      model: ((out.products || {})[(r.candidates || [])[0]] || {}).model || (r.lg && r.lg.model) || String(r.parentSku || r.sku || '').split('.')[0] })) };
+}
+// 한 행 묶음(같은 상품 ID) → 상품 기록에 한 번 (같은 내용이면 seen, 다르면 새 버전)
+function applyOccurrence(item, kind, h, occ) {
+  const last = item.versions[item.versions.length - 1];
+  if (occ.job) {   // 같은 작업을 다시 내줌(재시도 · 다시 받기): 그 버전을 고친다 (뒤에 다른 버전이 생겼으면 그대로)
+    const mine = item.versions.find((x) => x.kind === 'clia' && x.seen[0].job === occ.job);
+    if (mine) { if (mine === last) { mine.text = h; mine.seen[0] = occ; } return mine; }
+  }
+  if (last && last.text === h) { last.seen.push(occ); return last; }
+  const v = { v: item.versions.length + 1, kind, text: h, seen: [occ] };
+  item.versions.push(v);
+  return v;
+}
+async function saveIndex(market, cc, items) {
+  await locked(indexPath(market, cc), async () => {
+    const idx = (await getJson(indexPath(market, cc))) || {};
+    for (const it of items) {
+      const last = it.versions[it.versions.length - 1];
+      idx[it.pid] = { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
+        last: whenOf(last.seen[0]), lastMs: msOf(last.seen[0]), kind: last.kind };
+    }
+    await putJson(indexPath(market, cc), idx);
+  });
+}
+
+/**
+ * 업로드(첨부) 때: 매칭된 행의 설명 칸을 그 시점 상태로 (기다리지 않아도 된다 — 업로드 응답을 늦추지 않게)
+ * { upload, buf, wb?, market, country, fileName, uploadAt, sheet, cols: {id, sku, parentSku, name, desc}, rows: [{row, model}] }
+ */
+async function recordUpload(a) {
+  if (!MARKETS.includes(a.market) || !ccOk(a.country) || !a.cols || !a.cols.desc || !a.cols.id) return null;
+  if (await getJson(`archive/uploads/${a.upload}.json`)) return null;   // 이미 기록함
+  const wb = a.wb || await xlsx.load(a.buf);
+  const sheet = wb.sheets.find((s) => s.path === a.sheet);
+  if (!sheet) return null;
+  const uploadAt = a.uploadAt || Date.now(), ex = exportAt(a.fileName, uploadAt), file = await putFile(a.buf);
+  const get = (cells, c) => (c ? String(cells.get(c) || '').trim() : '');
+  const byPid = new Map();
+  for (const r of a.rows) {
+    const cells = sheet.rows.get(r.row); if (!cells) continue;
+    const pid = get(cells, a.cols.id); if (!pidOk(pid)) continue;
+    if (!byPid.has(pid)) byPid.set(pid, { pid, rows: [], text: String(cells.get(a.cols.desc) || ''), sku: get(cells, a.cols.sku) || get(cells, a.cols.parentSku),
+      name: get(cells, a.cols.name), model: r.model || '' });
+    byPid.get(pid).rows.push(r.row);
+  }
+  const done = [], man = { upload: a.upload, market: a.market, country: a.country, fileName: a.fileName || '', uploadAt, exportAt: ex, file,
+    sheet: a.sheet, col: a.cols.desc, items: {} };
+  await pool([...byPid.values()], 8, async (p) => {
+    const h = await putText(p.text);
+    const occ = { kind: 'upload', upload: a.upload, fileName: man.fileName, at: uploadAt, exportAt: ex, file, sheet: a.sheet, col: a.cols.desc, rows: p.rows };
+    await locked(itemPath(a.market, a.country, p.pid), async () => {
+      const item = (await getJson(itemPath(a.market, a.country, p.pid))) || { market: a.market, country: a.country, pid: p.pid, versions: [] };
+      Object.assign(item, { sku: p.sku || item.sku, name: p.name || item.name, model: p.model || item.model });
+      const v = applyOccurrence(item, 'upload', h, occ);
+      await putJson(itemPath(a.market, a.country, p.pid), item);
+      man.items[p.pid] = v.v;
+      done.push(item);
+    });
+  });
+  await saveIndex(a.market, a.country, done);
+  await putJson(`archive/uploads/${a.upload}.json`, man);
+  return man;
+}
+/** 업로드 때 마켓을 몰랐을 때(파일 이름 · 머리글로 못 정함): 작업을 만들 때 고른 마켓으로 다시 (이미 했으면 그대로) */
+async function ensureUpload(upload, { market, country, rows }) {
+  if (await getJson(`archive/uploads/${upload}.json`)) return null;
+  const up = await require('./bulk-jobs').readUpload(upload);
+  if (!up) return null;
+  const wb = await xlsx.load(up.buf);
+  const { detect } = require('./bulk-routes');
+  const best = wb.sheets.map((s) => ({ s, d: detect(s) })).filter((x) => x.d.found.desc).sort((x, y) => (x.s.hidden ? 1 : 0) - (y.s.hidden ? 1 : 0))[0];
+  if (!best) return null;
+  return recordUpload({ upload, buf: up.buf, wb, market, country, fileName: up.meta.fileName, uploadAt: up.meta.at, sheet: best.s.path, cols: best.d.found, rows });
+}
+
+const pending = new Map(), copies = new Map();
+/** 그 작업의 기록 · 이미지 복사가 끝날 때까지 (테스트 · 화면이 기다린다) */
+async function settled(id) { await pending.get(id); await copies.get(id); }
+/** CLIA 결과 엑셀을 내줄 때: 바뀐 행의 새 칸을 'clia' 버전으로, 그 행의 변경 전 이미지를 사본으로. 기다리지 않아도 되고 실패해도 받기는 그대로 */
+function recordDelivery(j, resultBuf) {
+  const prev = pending.get(j.id) || Promise.resolve();
+  const p = prev.then(() => deliveryNow(j, resultBuf)).catch((e) => { console.warn('[archive] delivery', j.id, e.message); return null; });
+  pending.set(j.id, p);
+  p.finally(() => { if (pending.get(j.id) === p) pending.delete(j.id); });
+  return p;
+}
+async function deliveryNow(j, resultBuf) {
+  const jobs = require('./bulk-jobs');
+  const market = j.channel, cc = jobs.countryOf(j);
+  if (!MARKETS.includes(market) || !ccOk(cc)) return null;
+  await ensureUpload(j.upload, { market, country: cc, rows: j.items.map((it) => ({ row: it.row, model: it.model || '' })) });
+  const up = await jobs.readUpload(j.upload);
+  if (!up) throw new Error('uploaded file expired');
+  const [src, res] = await Promise.all([xlsx.load(up.buf), xlsx.load(resultBuf)]);
+  const s0 = src.sheets.find((s) => s.path === j.sheet), s1 = res.sheets.find((s) => s.path === j.sheet);
+  if (!s0 || !s1) throw new Error('sheet not found');
+  const f = require('./bulk-routes').detect(s0).found;
+  if (!f.id) return null;
+  const file = await putFile(resultBuf), at = Date.now();
+  const man = { job: j.id, upload: j.upload, market, country: cc, fileName: up.meta.fileName || '', outName: j.outName || '', at, file, sheet: j.sheet, rows: {}, pids: [] };
+  const byPid = new Map(), imgs = new Set();
+  for (const row of new Set([...s0.rows.keys(), ...s1.rows.keys()])) {
+    const ra = s0.rows.get(row) || new Map(), rb = s1.rows.get(row) || new Map();
+    const cells = {};
+    for (const col of new Set([...ra.keys(), ...rb.keys()])) {
+      const x = ra.get(col) || '', y = rb.get(col) || '';
+      if (x !== y) cells[xlsx.colName(col)] = { before: await putText(x), after: await putText(y) };
+    }
+    if (!Object.keys(cells).length) continue;
+    const pid = String(ra.get(f.id) || '').trim();
+    man.rows[row] = { pid: pidOk(pid) ? pid : '', cells };
+    if (!pidOk(pid)) continue;
+    if (!byPid.has(pid)) byPid.set(pid, { rows: [], text: String(rb.get(j.descCol) || '') });
+    byPid.get(pid).rows.push(row);
+    imageUrls(String(ra.get(j.descCol) || '')).forEach((u) => imgs.add(u));
+  }
+  const done = [];
+  await pool([...byPid.entries()], 8, async ([pid, p]) => {
+    const h = await putText(p.text);
+    const occ = { kind: 'clia', job: j.id, upload: j.upload, fileName: man.outName || man.fileName, at, exportAt: null, file, sheet: j.sheet, col: j.descCol, rows: p.rows };
+    await locked(itemPath(market, cc, pid), async () => {
+      const item = (await getJson(itemPath(market, cc, pid))) || { market, country: cc, pid, versions: [] };
+      applyOccurrence(item, 'clia', h, occ);
+      await putJson(itemPath(market, cc, pid), item);
+      done.push(item);
+    });
+  });
+  man.pids = [...byPid.keys()];
+  await saveIndex(market, cc, done);
+  await putJson(`archive/jobs/${j.id}.json`, man);
+  const copying = Promise.all([...imgs].map(copyImage)).then((r) => {
+    const failed = r.filter((x) => !x.ok).length;
+    if (failed) console.warn(`[archive] ${j.id}: image copy failed ${failed}/${r.length}`);
+    return r;
+  });
+  copies.set(j.id, copying);
+  copying.finally(() => { if (copies.get(j.id) === copying) copies.delete(j.id); });
+  return man;
+}
+
+// ── 원복용 엑셀 ──
+const setBack = (wb, sheet, row, col, text) => (text === '' ? wb.clearCell(sheet, row, col) : wb.setCell(sheet, row, col, text));
+/** 상품: 버전 v 가 들어 있던 가장 최근 파일에서 그 상품의 설명 칸만 v-1 로 */
+async function originalForItem(market, cc, pid, v) {
+  const item = await getJson(itemPath(market, cc, pid));
+  const after = item && item.versions[+v - 1], before = item && item.versions[+v - 2];
+  if (!after || !before) return { status: 404, error: 'no earlier version' };
+  const occ = after.seen[after.seen.length - 1];
+  const buf = await getFile(occ.file);
+  if (!buf) return { status: 404, error: 'file not found' };
+  const wb = await xlsx.load(buf), text = await getText(before.text);
+  for (const row of occ.rows) setBack(wb, occ.sheet, row, occ.col, text);
+  const base = String(occ.fileName || 'market.xlsx').replace(/\.xlsx$/i, '');
+  return { bytes: await wb.save(), name: `${base} (${item.sku || pid} v${before.v}).xlsx` };
+}
+/** 배치: 그 작업의 결과 파일에서 바뀐 칸을 모두 업로드 때 값으로 (= 올린 파일과 같은 칸 값) */
+async function originalForBatch(job) {
+  await pending.get(job);
+  const man = await getJson(`archive/jobs/${job}.json`);
+  const buf = man && await getFile(man.file);
+  if (!buf) return { status: 404, error: 'no record for this batch' };
+  const wb = await xlsx.load(buf);
+  for (const [row, r] of Object.entries(man.rows)) for (const [col, c] of Object.entries(r.cells)) setBack(wb, man.sheet, +row, xlsx.colNo(col), await getText(c.before));
+  return { bytes: await wb.save(), name: String(man.fileName || 'market.xlsx').replace(/\.xlsx$/i, '') + ' (original).xlsx' };
+}
+
+// ── 화면용 ──
+async function imageSrc(url) {
+  const meta = await getJson(`archive/img/${imgKey(url)}.json`);
+  return meta && meta.ok ? { src: `/api/v1/archive/img/${imgKey(url)}`, copy: true } : { src: url, copy: false };
+}
+const verView = (x) => ({ v: x.v, kind: x.kind, when: whenOf(x.seen[0]), until: x.seen.length > 1 ? whenOf(x.seen[x.seen.length - 1]) : null, fileName: x.seen[0].fileName || '' });
+async function list({ market, country, q, days, batch }) {
+  const idx = (await getJson(indexPath(market, country))) || {};
+  let pids = Object.keys(idx), b = null;
+  if (batch) {
+    b = await getJson(`archive/jobs/${batch}.json`);
+    if (!b || b.market !== market || b.country !== country) return { items: [], total: 0, batch: null };
+    const keep = new Set(b.pids); pids = pids.filter((p) => keep.has(p));
+  }
+  const s = String(q || '').trim().toLowerCase();
+  if (s) pids = pids.filter((p) => p.includes(s) || [idx[p].model, idx[p].sku, idx[p].name].some((x) => String(x || '').toLowerCase().includes(s)));
+  if (+days > 0) pids = pids.filter((p) => idx[p].lastMs >= Date.now() - days * 864e5);
+  pids.sort((x, y) => idx[y].lastMs - idx[x].lastMs || x.localeCompare(y));
+  return { total: pids.length, items: pids.slice(0, 500).map((p) => ({ pid: p, ...idx[p] })),
+    batch: b && { job: b.job, fileName: b.outName || b.fileName, at: b.at } };
+}
+async function compare(market, cc, pid, v) {
+  const item = await getJson(itemPath(market, cc, pid));
+  if (!item) return null;
+  const n = Math.min(Math.max(1, +v || item.versions.length), item.versions.length);
+  const side = async (x) => (x ? { ...verView(x), blocks: await Promise.all(blocks(await getText(x.text)).map(async (b) => (b.t === 'img' ? { ...b, ...(await imageSrc(b.src)) } : b))) } : null);
+  return { pid, sku: item.sku, model: item.model, name: item.name, versions: item.versions.map(verView).reverse(), v: n,
+    before: await side(item.versions[n - 2]), after: await side(item.versions[n - 1]) };
+}
+
+const router = express.Router();
+const params = (q) => ({ market: MARKETS.includes(q.market) ? q.market : null, country: ccOk(q.country) ? q.country : null, pid: pidOk(q.pid) ? q.pid : null });
+const sendXlsx = (res, r) => {
+  if (r.error) return res.status(r.status || 500).json(r);
+  res.set('Content-Disposition', `attachment; filename="clia-original.xlsx"; filename*=UTF-8''${encodeURIComponent(r.name)}`);
+  res.type(XLSX_TYPE).send(r.bytes);
+};
+//   GET /api/v1/archive/list?market=&country=&q=&days=&batch= → 상품 목록 (그 법인 · 마켓 것만)
+router.get('/api/v1/archive/list', async (req, res) => {
+  const { market, country } = params(req.query);
+  if (!market || !country) return res.status(400).json({ error: 'market and country required' });
+  const batch = /^[0-9a-f]{16}$/.test(req.query.batch || '') ? req.query.batch : null;
+  if (batch && !(await getJson(`archive/jobs/${batch}.json`))) {   // 벌크 완료 화면에서 받기와 거의 같이 열 때: 기록을 기다리고, 없으면 지금
+    await pending.get(batch);
+    const j = await require('./bulk-jobs').getJob(batch);
+    if (j && j.status === 'ready' && !(await getJson(`archive/jobs/${batch}.json`))) { const d = await require('./bulk-jobs').deliver(j); if (!d.error) await pending.get(batch); }
+  }
+  res.json(await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch }));
+});
+//   GET /api/v1/archive/item?market=&country=&pid=&v= → 버전 목록 + 고른 버전과 바로 앞 버전 (PDP 블록, 변경 전 이미지는 사본 주소)
+router.get('/api/v1/archive/item', async (req, res) => {
+  const { market, country, pid } = params(req.query);
+  if (!market || !country || !pid) return res.status(400).json({ error: 'market, country and pid required' });
+  const r = await compare(market, country, pid, req.query.v);
+  if (!r) return res.status(404).json({ error: 'not found' });
+  res.json(r);
+});
+//   GET /api/v1/archive/item/original?market=&country=&pid=&v= → 원복용 엑셀 (그 상품 설명 칸만 v-1)
+router.get('/api/v1/archive/item/original', async (req, res) => {
+  const { market, country, pid } = params(req.query);
+  if (!market || !country || !pid) return res.status(400).json({ error: 'market, country and pid required' });
+  sendXlsx(res, await originalForItem(market, country, pid, req.query.v).catch((e) => ({ status: 500, error: e.message })));
+});
+//   GET /api/v1/archive/batch/:job/original → 원복용 엑셀 (그 배치에서 바뀐 칸 모두)
+router.get('/api/v1/archive/batch/:job/original', async (req, res) => {
+  if (!/^[0-9a-f]{16}$/.test(req.params.job)) return res.status(400).end();
+  sendXlsx(res, await originalForBatch(req.params.job).catch((e) => ({ status: 500, error: e.message })));
+});
+//   GET /api/v1/archive/img/:k → 이미지 사본
+router.get('/api/v1/archive/img/:k', async (req, res) => {
+  const k = String(req.params.k);
+  if (!/^[0-9a-f]{40}$/.test(k)) return res.status(400).end();
+  const meta = await getJson(`archive/img/${k}.json`);
+  const buf = meta && meta.ok ? await get(`archive/img/${k}`) : null;
+  if (!buf) return res.status(404).end();
+  res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
+});
+
+module.exports = { router, recordUpload, ensureUpload, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+  list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };

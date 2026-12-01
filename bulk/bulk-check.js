@@ -41,27 +41,27 @@
   };
   // Check 화면 (덱 2026-11-27 → 그리드 2026-11-28) 문구 — 위 TX 에 덧붙인다
   const TXD = {
-    en: { asisBtn: 'Before / After', origXl: 'Original Excel', asBefore: 'Before', asAfter: 'After', asEmpty: 'Empty', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
+    en: { archive: 'Archive', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
       okIn: 'Looks good · keep',
       rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs checking` : `${n} PDPs need checking`), rsAll: (n) => (n === 1 ? `${n} PDP is ready` : `All ${n} PDPs are ready`), rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
       rcCrawl: 'Fetching from lg.com again…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Marked as checked once it succeeds', chk: 'Checked',
       allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} ${n === 1 ? 'image' : 'images'}`, moreRows: (n) => `+ ${n} more ${n === 1 ? 'row' : 'rows'}`, confirmDl: (n) => `Confirm ${n} & download` },
-    th: { asisBtn: 'ก่อน / หลัง', origXl: 'Excel เดิม', asBefore: 'ก่อน', asAfter: 'หลัง', asEmpty: 'ว่าง', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
+    th: { archive: 'คลังข้อมูล', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
       okIn: 'ใช้ได้ · ใส่ไว้',
       rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ${n} รายการต้องตรวจสอบ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
       rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะขึ้นว่า “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
       allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'รายละเอียด', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} รายการและดาวน์โหลด` },
-    ko: { asisBtn: '변경 전 / 후', origXl: '원래 엑셀', asBefore: '변경 전', asAfter: '변경 후', asEmpty: '비어 있음', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
+    ko: { archive: '아카이브', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
       okIn: '이대로 포함',
       rsFix: (n) => `${n}개 자동 수정 중`, rsFixAll: (n) => `PDP ${n}개를 자동으로 고치고 있어요`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP가 ${n}개 있어요`, rsAll: (n) => `PDP ${n}개 모두 준비됐어요`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
       rcCrawl: 'lg.com에서 다시 가져오는 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '재시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
       allDone: '모두 확인했어요', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
-    de: { asisBtn: 'Vorher / Nachher', origXl: 'Original-Excel', asBefore: 'Vorher', asAfter: 'Nachher', asEmpty: 'Leer', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
+    de: { archive: 'Archiv', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
       okIn: 'Passt · übernehmen',
       rsFix: (n) => (n === 1 ? `${n} wird automatisch korrigiert` : `${n} werden automatisch korrigiert`), rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => (n === 1 ? `${n} PDP ist bereit` : `Alle ${n} PDPs sind bereit`), rv: 'Prüfen', redoN: (n) => (n === 1 ? `${n} wird neu vorbereitet…` : `${n} werden neu vorbereitet…`),
       rcCrawl: 'Wird erneut von lg.com geladen…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
       allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => (n === 1 ? '1 Bild' : `${n} Bilder`), moreRows: (n) => (n === 1 ? '+ 1 weitere Zeile' : `+ ${n} weitere Zeilen`), confirmDl: (n) => `${n} bestätigen & herunterladen` },
-    ar: { asisBtn: 'قبل / بعد', origXl: 'Excel الأصلي', asBefore: 'قبل', asAfter: 'بعد', asEmpty: 'فارغ', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
+    ar: { archive: 'الأرشيف', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
       okIn: 'سليم · تضمين',
       rsFix: (n) => `جارٍ إصلاح ${n} تلقائيًا`, rsFixAll: (n) => `جارٍ إصلاح ${n} PDP تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} PDP بحاجة إلى مراجعة`, rsAll: (n) => `جميع صفحات PDP جاهزة (${n})`, rv: 'مراجعة', redoN: (n) => `جارٍ تجهيز ${n} مجددًا…`,
       rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcDraw: 'جارٍ تجهيز PDP مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'يُعلَّم «تم التحقق» عند النجاح', chk: 'تم التحقق',
@@ -1138,69 +1138,16 @@
   function doneTop(core) {   // 같은 자리에서: 확인 버튼 → 엑셀 받기, 위 한 줄 → 완료
     steps(core, 3);
     const line = document.getElementById('dkLine'), bar = document.getElementById('dkBar'); if (!line || !bar) return;
-    line.innerHTML = doneLine(core); bar.innerHTML = asisBtn(core) + dlBtn(core); bindAsis(core);
+    line.innerHTML = doneLine(core); bar.innerHTML = archiveLink(core) + dlBtn(core);
     if (!reduced()) [line, bar].forEach((x) => x.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EZ.out }));
   }
-  function doneView(core) { const sh = sheet(core); pageFrame(core, 3, doneLine(core), asisBtn(core) + dlBtn(core), sh.html); fillSheet(core, sh); bindAsis(core); }
-  // 변경 전 / 후 (2026-12-01 샘플, bulk-asis.js): 받은 엑셀에서 바뀐 행마다 올린 파일의 설명 칸(이미지는 CLIA 사본)과 새 칸을 나란히.
-  //   위 버튼 줄: 돌아가기 · 원래 엑셀(이 작업 직전 값으로 되돌린 별도 파일). 그 아래 한 줄: ‹ 모델 n / N › (+ 버전이 여럿이면 고르기)
-  const asisBtn = (core) => `<button class="dk-act" id="ckAsis" type="button">${core.esc(C.T.asisBtn)}</button>`;
-  function bindAsis(core) { const b = document.getElementById('ckAsis'); if (b) b.onclick = () => asisView(core, 0); }
-  async function asisView(core, at) {
-    const T = C.T, e = core.esc;
-    let list;
-    try { list = await core.api(`/api/v1/asis/jobs/${C.job.id}`); } catch (err) { alertLine(core, T.err + err.message); return; }
-    const rows = list.rows || [];
-    if (!rows.length) return;
-    let i = Math.max(0, Math.min(at, rows.length - 1)), ver = null, seq = 0;
-    const rtl = document.documentElement.dir === 'rtl';
-    const el = frame(core, 3, true);
-    el.innerHTML = `<div class="gd gd-pg as" id="dk"><div class="gd-top"><div class="gd-acts" id="dkBar">
-        <button class="dk-act" id="asBack" type="button">${e(T.back)}</button>
-        <a class="dk-act" id="asOrig" href="/api/v1/asis/jobs/${e(C.job.id)}/revert" download>${e(T.origXl)}</a></div>
-      <div class="gd-nums dk-line as-line" id="dkLine"></div></div>
-      <div class="as-cols"><section class="as-col"><h3>${e(T.asBefore)}</h3><div class="as-pdp" id="asB"></div></section>
-        <section class="as-col"><h3>${e(T.asAfter)}</h3><div class="as-pdp" id="asA"></div></section></div></div><div id="ckGo"></div>`;
-    const modelOfRow = (r) => { const it = C.job.items.find((x) => x.row === r.row); return (it && (it.model || it.title)) || r.sku || r.pid || String(r.row); };
-    const pdp = (bs) => (bs.length ? bs.map((b) => (b.t === 'img'
-      ? `<img src="${e(b.src)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'), { className: 'as-miss' }))">`
-      : `<p>${e(b.v)}</p>`)).join('') : `<p class="as-empty">${e(T.asEmpty)}</p>`);
-    const day = (t) => { try { return new Date(t).toLocaleDateString(core.L, { month: 'short', day: 'numeric' }); } catch (_) { return ''; } };
-    async function show() {
-      const r = rows[i], my = ++seq;
-      const line = document.getElementById('dkLine'), cols = el.querySelector('.as-cols');
-      cols.classList.add('as-wait');   // 넘기는 동안 앞 제품 칸이 새 모델 이름 아래 그대로 보이지 않게
-      line.innerHTML = `<button class="as-nav" id="asPrev" type="button" aria-label="${e(T.prev)}"${i ? '' : ' disabled'}>${rtl ? '›' : '‹'}</button>
-        <b>${e(modelOfRow(r))}</b><span class="as-n">${i + 1} / ${rows.length}</span><span id="asVer"></span>
-        <button class="as-nav" id="asNext" type="button" aria-label="${e(T.next)}"${i < rows.length - 1 ? '' : ' disabled'}>${rtl ? '‹' : '›'}</button>`;
-      document.getElementById('asPrev').onclick = () => go(-1);
-      document.getElementById('asNext').onclick = () => go(1);
-      let d;
-      try { d = await core.api(`/api/v1/asis/item?group=${encodeURIComponent(list.group)}&key=${encodeURIComponent(r.key)}&v=${ver || r.v}`); }
-      catch (err) { alertLine(core, T.err + err.message); return; }
-      if (my !== seq) return;
-      alertLine(core, '');
-      cols.classList.remove('as-wait');
-      if (d.versions.length > 1) {   // 같은 상품을 여러 번 고쳤을 때만: v1 = 처음 원본
-        document.getElementById('asVer').innerHTML = `<select class="as-ver" id="asVerS" aria-label="v">${d.versions.map((x) => `<option value="${x.v}"${x.v === d.v ? ' selected' : ''}>v${x.v} · ${e(day(x.at))}</option>`).join('')}</select>`;
-        document.getElementById('asVerS').onchange = (ev) => { ver = +ev.target.value; show(); };
-      }
-      document.getElementById('asB').innerHTML = pdp(d.before);
-      document.getElementById('asA').innerHTML = pdp(d.after);
-      document.getElementById('asB').scrollTop = 0; document.getElementById('asA').scrollTop = 0;
-    }
-    function go(k) { const j = i + k; if (j < 0 || j >= rows.length) return; i = j; ver = null; show(); }
-    const leave = () => { document.removeEventListener('keydown', key); doneView(core); };
-    function key(ev) {
-      if (ev.target.closest && ev.target.closest('select')) return;
-      if (ev.key === 'Escape') leave();
-      else if (ev.key === 'ArrowRight') go(rtl ? -1 : 1);
-      else if (ev.key === 'ArrowLeft') go(rtl ? 1 : -1);
-    }
-    document.addEventListener('keydown', key);
-    document.getElementById('asBack').onclick = leave;
-    show();
-  }
+  function doneView(core) { const sh = sheet(core); pageFrame(core, 3, doneLine(core), archiveLink(core) + dlBtn(core), sh.html); fillSheet(core, sh); }
+  // Archive 로 가는 링크 하나 (2026-12-01, archive.js): 이 배치에서 바뀐 상품만 보이게 — 변경 전 / 후 · 원래 엑셀은 Archive 에서
+  const archiveLink = (core) => {
+    const p = new URLSearchParams({ lang: core.L, country: C.job.country || core.home() || '', market: C.job.channel || '', batch: C.job.id });
+    if (new URLSearchParams(location.search).get('embed') === '1') p.set('embed', '1');
+    return `<a class="dk-act" id="ckArchive" href="/archive/?${core.esc(p.toString())}">${core.esc(C.T.archive)}</a>`;
+  };
   // 엑셀 시트: 행 = 제품(엑셀 순서) · 행 번호 · 모델 · 설명 칸(강조). 9행 넘으면 앞 8행 + '+N행' 막대. 뺀 행은 처음부터 회색 빗금
   function sheet(core) {
     const T = C.T, e = core.esc;

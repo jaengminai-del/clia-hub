@@ -1,5 +1,5 @@
 /**
- * 합성 마켓 엑셀 (as-is 테스트 · 샘플용, 2026-12-01) — 실제 회사 파일이 아니다.
+ * 합성 마켓 엑셀 (Archive 테스트 · 샘플용, 2026-12-01) — 실제 회사 파일이 아니다.
  *   shopee(): Shopee mass update 처럼 — 머리글 여러 줄(et_title_ 키 · 이름 · 필수 · 설명), 데이터는 6행부터,
  *             설명 칸 = 글 + 이미지 주소 여러 줄(https://cf.shopee.co.th/file/<id>), 숨은 시트 · 정의된 이름 · 데이터 검증 · 서식
  *   lazada(): Lazada export 처럼 — 1행 내부 키 · 2행 표시 이름, Main Description = <article class="lzd-article"> HTML
@@ -61,7 +61,8 @@ const SHOPEE_ROWS = [
   [24876543214, 'LG Dual Inverter Air Conditioner 12,000 BTU IG13ZN', 'Dual Inverter Compressor — cools 40% faster.\n' + ['lz05e1', 'lz05e2', 'lz05e3', 'lz05e4'].map(SHOPEE_IMG).join('\n'), ''],
   [24876543215, 'LG XBOOM Go Speaker XG8T', 'Rugged sound for outdoors.\n' + SHOPEE_IMG('lz06f1'), 'XG8T'],
 ];
-async function shopee() {
+// edits: { 행 번호: 새 설명 } — 셀러센터에서 직접 고친 파일 흉내
+async function shopee(edits = {}) {
   const head = [
     ['et_title_product_id', 'et_title_product_name', 'et_title_product_description', 'et_title_parent_sku', 'et_title_variation_sku'],
     ['Product ID', 'Product Name', 'Product Description', 'Parent SKU', 'Variation SKU'],
@@ -69,7 +70,7 @@ async function shopee() {
     ['Do not edit', 'Product name, 20-120 characters', 'Product description', 'Parent SKU', 'SKU'],
     ['', '', 'You can also add image links, one per line.', '', ''],
   ];
-  const rows = [...head, ...SHOPEE_ROWS.map(([id, name, desc, sku]) => [id, name, desc, sku, ''])];
+  const rows = [...head, ...SHOPEE_ROWS.map(([id, name, desc, sku], i) => [id, name, edits[i + 6] ?? desc, sku, ''])];
   return build({
     sheetName: 'Template', rows,
     styleOf: (r, c) => (r === 2 ? 1 : r > 5 && c === 3 ? 2 : 0),

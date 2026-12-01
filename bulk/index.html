@@ -713,24 +713,8 @@ button.eb { cursor: pointer; }
 .dk-br[data-st="review"] .dk-cc.dk-on .dk-ph, .dk-br[data-st="ok"] .dk-cc.dk-on .dk-ph { border-color: var(--line); box-shadow: 0 1px 2px rgba(38,38,38,.04), 0 8px 24px rgba(38,38,38,.06); }
 .dk-act { min-width: 120px; height: 36px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--clia-gray-300); background: #fff; font: inherit; font-size: 14px; font-weight: 500; color: var(--clia-gray-900); cursor: pointer; box-shadow: 0 1px 2px rgba(38,38,38,.06); transition: border-color .15s, opacity .2s; }
 @media (min-width: 601px) { .dk-bar .dk-act { min-width: 160px; } }   /* 검수 화면 버튼 줄은 같은 폭(좁은 화면은 아래 규칙대로 나눠 씀) — 가운데 버튼이 결과 화면 버튼과 같은 자리 */
+a.dk-act { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; box-sizing: border-box; }
 .dk-act:hover:not([disabled]) { border-color: var(--clia-gray-700); } .dk-act:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; } .dk-act[disabled] { opacity: .35; cursor: default; }
-/* 변경 전 / 후 (2026-12-01 샘플, bulk-check.js asisView): 마켓 PDP 처럼 좁은 두 칸 · 칸마다 따로 내림 */
-.as .as-line { gap: 4px 12px; }
-.as-nav { width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; font-size: 22px; line-height: 1; color: var(--clia-gray-900); cursor: pointer; }
-.as-nav:hover:not([disabled]) { background: var(--clia-gray-100); } .as-nav[disabled] { opacity: .25; cursor: default; }
-.as-nav:focus-visible, .as-ver:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
-.as-n { color: var(--clia-gray-500); font-variant-numeric: tabular-nums; }
-.as-ver { height: 28px; border: 1px solid var(--clia-gray-300); border-radius: 6px; background: #fff; font: inherit; font-size: 13px; padding: 0 6px; }
-.as-cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 420px)); justify-content: center; gap: 24px; padding: 0 24px 24px; }
-.as-cols.as-wait .as-pdp { opacity: .25; transition: opacity .12s; }
-.as-col { display: flex; flex-direction: column; min-height: 0; }
-.as-col h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--clia-gray-600); }
-.as-pdp { flex: 1; min-height: 0; overflow-y: auto; background: #fff; border: 1px solid var(--clia-gray-200); border-radius: 12px; padding: 14px; }
-.as-pdp p { margin: 0 0 12px; font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
-.as-pdp img { display: block; width: 100%; height: auto; margin: 0 0 6px; border-radius: 4px; }
-.as-pdp .as-miss { aspect-ratio: 1; margin: 0 0 6px; border-radius: 4px; background: var(--clia-gray-100); }   /* 사본도 원래 주소도 안 열리는 이미지: 빈 자리만 */
-.as-pdp .as-empty { color: var(--clia-gray-400); }
-@media (max-width: 600px) { .as-cols { gap: 10px; padding: 0 10px 12px; } .as-pdp { padding: 8px; } .as-pdp p { font-size: 12px; } }
 #ckGo { padding: 0 20px; max-width: 1240px; margin: 0 auto; width: 100%; } #ckGo .ck-why { margin: 0 0 12px; }
 @keyframes ckspin { to { transform: rotate(360deg); } }
 .ck-why { margin-top: 26px; padding: 12px 14px; border-radius: 10px; background: #FDF1F0; color: var(--bad); font-size: 13px; line-height: 1.5; }

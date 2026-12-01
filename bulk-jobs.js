@@ -252,8 +252,8 @@ function deliver(j, row, { record = true } = {}) {
     }
     const bytes = await resultBytes(j);
     const denied = deliveryDenial(j);
-    // 엑셀 전체를 내줄 때: 바뀐 행의 변경 전 칸을 남긴다 (bulk-asis.js) — 기다리지 않고, 실패해도 받기는 그대로
-    if (!denied && bytes && row === undefined && record) require('./bulk-asis').record(j, bytes);
+    // 엑셀 전체를 내줄 때: 바뀐 행의 새 칸을 Archive 에 'CLIA' 버전으로 (archive.js) — 기다리지 않고, 실패해도 받기는 그대로
+    if (!denied && bytes && row === undefined && record) require('./archive').recordDelivery(j, bytes);
     return denied || (bytes ? { bytes } : { status: j.check ? 409 : 404, error: 'file unavailable or needs preparation again' });
   });
 }
@@ -1061,7 +1061,7 @@ async function sendMail(j, to, key, from) {
   const buf = bytes && !deliveryDenial(j) ? bytes : null;
   if (buf && buf.length <= MAIL_ATTACH_MAX) {
     attachments = [{ filename: j.outName, content: buf.toString('base64') }];
-    require('./bulk-asis').record(j, buf);   // 메일로 내준 엑셀도 마켓에 올라갈 수 있다 (bulk-asis.js)
+    require('./archive').recordDelivery(j, buf);   // 메일로 내준 엑셀도 마켓에 올라갈 수 있다 (archive.js)
   }
   const m = require('./bulk-mail').build(j, { base, attached: !!attachments, reviewRequired: !!(j.check && !buf) });
   const r = await fetch('https://api.resend.com/emails', {

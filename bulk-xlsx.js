@@ -7,7 +7,7 @@
  *   const wb = await load(buffer)
  *   wb.sheets            → [{ name, path, rows: Map<rowNo, Map<colNo, text>> }]
  *   wb.setCell(path, row, col, text)   (문자열 값. 공유 문자열 표에 추가)
- *   wb.clearCell(path, row, col)       (칸을 뺀다 — 원래 비어 있던 칸으로 되돌릴 때, bulk-asis.js)
+ *   wb.clearCell(path, row, col)       (칸을 뺀다 — 원래 비어 있던 칸으로 되돌릴 때, archive.js)
  *   await wb.save()      → Buffer
  */
 const JSZip = require('jszip');

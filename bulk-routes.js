@@ -277,7 +277,12 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
       const bad = await wrongCountry(a, req.query.country);
       if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return { status: 400, body: bad }; }
       const out = await (check ? addCheckMatches(a, req.query.country, (p) => onProgress(withPct(p))) : addLgUrls(a, req.query.country));
-      await bulkJobs.saveUpload(id, buf, { fileName, at: Date.now() });
+      const at = Date.now();
+      await bulkJobs.saveUpload(id, buf, { fileName, at });
+      // Archive (archive.js): 매칭된 모든 행의 설명 칸을 지금 상태로 — 기다리지 않는다 (마켓을 모르면 작업을 만들 때)
+      const archive = require('./archive');
+      archive.recordUpload({ upload: id, buf, wb, ...archive.fromAnalysis(out), country: String(req.query.country || '').toLowerCase(), fileName, uploadAt: at })
+        .catch((e) => console.warn('[archive] upload', id, e.message));
       const st = out.selected && out.selected.stats;
       if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
       if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
@@ -420,6 +425,9 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const j = bulkJobs.create({ upload: b.id, channel: b.channel, country, sheet: b.sheet, descCol, items, base, skus, skuCol, check: ck,
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
     notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en' });
+  // Archive: 업로드 때 마켓을 몰라 못 남겼으면 지금 고른 마켓으로 (이미 남겼으면 그대로)
+  if (country) require('./archive').ensureUpload(b.id, { market: b.channel, country, rows: items.map((it) => ({ row: it.row, model: it.model || '' })) })
+    .catch((e) => console.warn('[archive] build', b.id, e.message));
   // 내보낸 엑셀의 상품 ID 를 그 나라 히스토리에 (다음 업로드 확인용)
   bulkCountry.remember(country, sheetOut, analyze, (buf) => xlsx.load(buf)).catch((e) => console.warn('[bulk-country]', e.message));
   console.log(`[bulk] build ${j.outName}: ${items.length} rows, register ${items.filter((x) => x.register).length}`);
@@ -534,11 +542,11 @@ function protectBulkFiles(req, res, next) {
   let pathname;
   try { pathname = path.posix.normalize('/' + decodeURIComponent(req.path).replace(/^\/+/, '')).toLowerCase(); }
   catch (_) { return res.sendStatus(400); }
-  if (pathname === '/media-cache/bulk' || pathname.startsWith('/media-cache/bulk/')) return res.sendStatus(404);
+  if (/^\/media-cache\/(bulk|archive)(\/|$)/.test(pathname)) return res.sendStatus(404);   // Archive 로컬 사본(archive.js)도 API 로만
   next();
 }
 router.use(protectBulkFiles);
-router.use(require('./bulk-asis').router);   // 바꾸기 전(as-is) 설명 칸 보관 · 원복용 엑셀 (bulk-asis.js)
+router.use(require('./archive').router);   // Archive: 업로드 때 설명 칸 · CLIA 결과의 시점별 기록 · 원복용 엑셀 (archive.js)
 
 //   GET /api/v1/bulk/jobs/:job/cell?row= → { row, text }   (끝난 작업만, 그 작업이 채운 행만)
 const cellCache = new Map();   // job id → Map(row → text) — 결과 엑셀을 한 번만 읽는다 (최근 3개 작업)
