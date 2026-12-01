@@ -11,7 +11,7 @@
   const TR = {
     en: { stAll: 'All', stPending: 'Pending', stApproved: 'Approved', stChanges: 'Changes requested', stRemoved: 'Removed', aiFlag: 'AI check needed', famAll: 'All product groups',
       selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore',
-      share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
+      share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', mailPh: 'name@lge.com', mailL: 'Email', send2: 'Send', sendNew: 'Send with new link', mailSent: (n) => `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, mailOff: 'the previous link was turned off', mailFail: (n) => `Couldn’t send to ${n}`, mailBad: 'Check the email address', mailMax: 'Up to 10 people', mailLimit: 'Too many emails for this job. Try again later.', rmMail: (m) => `Remove ${m}`, copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
       nameT: 'Your name', nameGo: 'Continue', chgT: 'Request changes', chgN: (n) => (n === 1 ? '1 product' : `${n} products`), reason: 'Reason', posL: (k, n) => `Image ${k} of ${n}`, send: 'Send request', cancel: 'Cancel',
       doneN: { ok: (n) => `${n} approved`, changes: (n) => `${n} change ${n === 1 ? 'request' : 'requests'} sent`, remove: (n) => `${n} removed`, undo: (n) => `${n} restored` }, skippedN: (n) => `${n} skipped`, undo: 'Undo',
       dlT: (n) => (n === 1 ? '1 product has a change request' : `${n} products have change requests`), dlB: 'Their rows stay unchanged in this Excel.', dlBlock: 'Approve or remove them before you download.', dlGo: 'Download anyway', okB: 'OK',
@@ -19,7 +19,7 @@
       acts: { approve: 'Approved', request_changes: 'Changes requested', remove: 'Removed', restore: 'Restored', retry: 'Prepared again', reject: 'Rejected', reset: 'Reset' }, viaShare: 'Shared link', histT: 'History', noneF: 'No products match' },
     th: { stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว', aiFlag: 'AI ให้ตรวจสอบ', famAll: 'ทุกกลุ่มสินค้า',
       selAll: 'เลือกทั้งหมด', selN: (n) => `เลือก ${n} รายการ`, approve: 'อนุมัติ', reqChanges: 'ขอแก้ไข', rmAct: 'นำออก', restore: 'กู้คืน',
-      share: 'แชร์', shareOff: 'ปิดลิงก์', makeLink: 'สร้างลิงก์', copyB: 'คัดลอก', expires: (d) => `หมดอายุ ${d}`, offQ: 'ปิดลิงก์นี้ไหม?', copied: 'คัดลอกลิงก์แล้ว', copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', offDone: 'ปิดลิงก์แล้ว',
+      share: 'แชร์', shareOff: 'ปิดลิงก์', makeLink: 'สร้างลิงก์', mailPh: 'name@lge.com', mailL: 'อีเมล', send2: 'ส่ง', sendNew: 'ส่งด้วยลิงก์ใหม่', mailSent: (n) => `ส่งถึง ${n} คนแล้ว`, mailOff: 'ลิงก์เดิมถูกปิดแล้ว', mailFail: (n) => `ส่งไม่สำเร็จ ${n} คน`, mailBad: 'โปรดตรวจสอบอีเมล', mailMax: 'สูงสุด 10 คน', mailLimit: 'ส่งอีเมลสำหรับงานนี้มากเกินไป โปรดลองใหม่ภายหลัง', rmMail: (m) => `ลบ ${m}`, copyB: 'คัดลอก', expires: (d) => `หมดอายุ ${d}`, offQ: 'ปิดลิงก์นี้ไหม?', copied: 'คัดลอกลิงก์แล้ว', copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', offDone: 'ปิดลิงก์แล้ว',
       nameT: 'ชื่อของคุณ', nameGo: 'ดำเนินการต่อ', chgT: 'ขอแก้ไข', chgN: (n) => `${n} รายการ`, reason: 'เหตุผล', posL: (k, n) => `รูปที่ ${k} จาก ${n}`, send: 'ส่งคำขอ', cancel: 'ยกเลิก',
       doneN: { ok: (n) => `อนุมัติ ${n} รายการ`, changes: (n) => `ส่งคำขอแก้ไข ${n} รายการ`, remove: (n) => `นำออก ${n} รายการ`, undo: (n) => `กู้คืน ${n} รายการ` }, skippedN: (n) => `ข้าม ${n} รายการ`, undo: 'เลิกทำ',
       dlT: (n) => `มี ${n} รายการที่ขอแก้ไข`, dlB: 'แถวเหล่านี้ใน Excel จะคงเดิม', dlBlock: 'โปรดอนุมัติหรือนำออกก่อนดาวน์โหลด', dlGo: 'ดาวน์โหลดต่อ', okB: 'ตกลง',
@@ -27,7 +27,7 @@
       acts: { approve: 'อนุมัติ', request_changes: 'ขอแก้ไข', remove: 'นำออก', restore: 'กู้คืน', retry: 'เตรียมใหม่', reject: 'ไม่อนุมัติ', reset: 'รีเซ็ต' }, viaShare: 'ลิงก์ที่แชร์', histT: 'ประวัติ', noneF: 'ไม่มีสินค้าที่ตรงกัน' },
     ko: { stAll: '전체', stPending: '대기', stApproved: '승인', stChanges: '수정 요청', stRemoved: '삭제', aiFlag: 'AI 확인 필요', famAll: '전체 제품군',
       selAll: '전체 선택', selN: (n) => `${n}개 선택`, approve: '승인', reqChanges: '수정 요청', rmAct: '삭제', restore: '되돌리기',
-      share: '공유하기', shareOff: '링크 끄기', makeLink: '링크 만들기', copyB: '복사', expires: (d) => `${d}까지`, offQ: '이 링크를 끌까요?', copied: '링크를 복사했어요', copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', offDone: '링크를 껐어요',
+      share: '공유하기', shareOff: '링크 끄기', makeLink: '링크 만들기', mailPh: 'name@lge.com', mailL: '이메일', send2: '보내기', sendNew: '새 링크로 보내기', mailSent: (n) => `${n}명에게 보냈어요`, mailOff: '이전 링크는 꺼졌어요', mailFail: (n) => `${n}명에게 보내지 못했어요`, mailBad: '이메일 주소를 확인해 주세요', mailMax: '최대 10명까지', mailLimit: '이 작업의 메일 발송이 너무 많아요. 잠시 뒤에 다시 보내 주세요.', rmMail: (m) => `${m} 빼기`, copyB: '복사', expires: (d) => `${d}까지`, offQ: '이 링크를 끌까요?', copied: '링크를 복사했어요', copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', offDone: '링크를 껐어요',
       nameT: '이름', nameGo: '계속', chgT: '수정 요청', chgN: (n) => `제품 ${n}개`, reason: '사유', posL: (k, n) => `이미지 ${k} / ${n}`, send: '요청 보내기', cancel: '취소',
       doneN: { ok: (n) => `${n}개 승인했어요`, changes: (n) => `${n}개 수정 요청했어요`, remove: (n) => `${n}개 삭제했어요`, undo: (n) => `${n}개 되돌렸어요` }, skippedN: (n) => `${n}개 건너뜀`, undo: '되돌리기',
       dlT: (n) => `수정 요청이 남은 제품이 ${n}개 있어요`, dlB: '이 제품들의 행은 엑셀에 원래 내용 그대로 둬요.', dlBlock: '받기 전에 승인하거나 삭제해 주세요.', dlGo: '그래도 받기', okB: '확인',
@@ -35,7 +35,7 @@
       acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
     de: { stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt', aiFlag: 'KI-Prüfung nötig', famAll: 'Alle Produktgruppen',
       selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen',
-      share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
+      share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', mailPh: 'name@lge.com', mailL: 'E-Mail', send2: 'Senden', sendNew: 'Mit neuem Link senden', mailSent: (n) => (n === 1 ? 'An 1 Person gesendet' : `An ${n} Personen gesendet`), mailOff: 'der alte Link wurde deaktiviert', mailFail: (n) => `An ${n} nicht gesendet`, mailBad: 'Bitte E-Mail-Adresse prüfen', mailMax: 'Höchstens 10 Personen', mailLimit: 'Zu viele E-Mails für diesen Auftrag. Bitte später erneut senden.', rmMail: (m) => `${m} entfernen`, copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
       nameT: 'Ihr Name', nameGo: 'Weiter', chgT: 'Änderung anfragen', chgN: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), reason: 'Grund', posL: (k, n) => `Bild ${k} von ${n}`, send: 'Anfrage senden', cancel: 'Abbrechen',
       doneN: { ok: (n) => `${n} freigegeben`, changes: (n) => (n === 1 ? '1 Änderungsanfrage gesendet' : `${n} Änderungsanfragen gesendet`), remove: (n) => `${n} entfernt`, undo: (n) => `${n} wiederhergestellt` }, skippedN: (n) => `${n} übersprungen`, undo: 'Rückgängig',
       dlT: (n) => (n === 1 ? '1 Produkt hat eine Änderungsanfrage' : `${n} Produkte haben Änderungsanfragen`), dlB: 'Ihre Zeilen bleiben in dieser Excel-Datei unverändert.', dlBlock: 'Geben Sie sie vor dem Herunterladen frei oder entfernen Sie sie.', dlGo: 'Trotzdem herunterladen', okB: 'OK',
@@ -43,7 +43,7 @@
       acts: { approve: 'Freigegeben', request_changes: 'Änderung angefragt', remove: 'Entfernt', restore: 'Wiederhergestellt', retry: 'Neu vorbereitet', reject: 'Abgelehnt', reset: 'Zurückgesetzt' }, viaShare: 'Geteilter Link', histT: 'Verlauf', noneF: 'Keine passenden Produkte' },
     ar: { stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة', aiFlag: 'تنبيه من الذكاء الاصطناعي', famAll: 'كل مجموعات المنتجات',
       selAll: 'تحديد الكل', selN: (n) => `تم تحديد ${n}`, approve: 'اعتماد', reqChanges: 'طلب تعديل', rmAct: 'إزالة', restore: 'استعادة',
-      share: 'مشاركة', shareOff: 'إيقاف الرابط', makeLink: 'إنشاء رابط', copyB: 'نسخ', expires: (d) => `ينتهي في ${d}`, offQ: 'إيقاف هذا الرابط؟', copied: 'تم نسخ الرابط', copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', offDone: 'تم إيقاف الرابط',
+      share: 'مشاركة', shareOff: 'إيقاف الرابط', makeLink: 'إنشاء رابط', mailPh: 'name@lge.com', mailL: 'البريد الإلكتروني', send2: 'إرسال', sendNew: 'إرسال برابط جديد', mailSent: (n) => `تم الإرسال إلى ${n}`, mailOff: 'تم إيقاف الرابط السابق', mailFail: (n) => `تعذّر الإرسال إلى ${n}`, mailBad: 'تحقق من عنوان البريد الإلكتروني', mailMax: '10 أشخاص كحد أقصى', mailLimit: 'رسائل كثيرة جدًا لهذه المهمة. حاول لاحقًا.', rmMail: (m) => `إزالة ${m}`, copyB: 'نسخ', expires: (d) => `ينتهي في ${d}`, offQ: 'إيقاف هذا الرابط؟', copied: 'تم نسخ الرابط', copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', offDone: 'تم إيقاف الرابط',
       nameT: 'اسمك', nameGo: 'متابعة', chgT: 'طلب تعديل', chgN: (n) => `${n} منتج`, reason: 'السبب', posL: (k, n) => `الصورة ${k} من ${n}`, send: 'إرسال الطلب', cancel: 'إلغاء',
       doneN: { ok: (n) => `تم اعتماد ${n}`, changes: (n) => `أُرسل ${n} طلب تعديل`, remove: (n) => `تمت إزالة ${n}`, undo: (n) => `تمت استعادة ${n}` }, skippedN: (n) => `تم تخطي ${n}`, undo: 'تراجع',
       dlT: (n) => `${n} منتج عليه طلب تعديل`, dlB: 'تبقى صفوفها في ملف Excel هذا دون تغيير.', dlBlock: 'اعتمدها أو أزلها قبل التنزيل.', dlGo: 'تنزيل على أي حال', okB: 'حسنًا',
@@ -408,13 +408,16 @@
     const day = on ? new Intl.DateTimeFormat(core.L, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(on.expiresAt)) : '';
     p.innerHTML = (link ? `<div class="rv-pl"><input class="rv-pu" id="rvLink" readonly value="${e(link.url)}" aria-label="${e(T.share)}"><button class="dk-act" id="rvCopy" type="button">${e(T.copyB)}</button></div>`
       : `<button class="dk-act pri rv-mk" id="rvMake" type="button">${e(T.makeLink)}</button>`)
-      + (on ? `<div class="rv-pe"><span>${e(T.expires(day))}</span><button class="rv-off" id="rvOff" type="button">${e(T.shareOff)}</button></div>` : '');
+      + (on ? `<div class="rv-pe"><span>${e(T.expires(day))}</span><button class="rv-off" id="rvOff" type="button">${e(T.shareOff)}</button></div>` : '')
+      + (mailOn(C) ? `<div class="rv-pm"><div class="rv-tos" id="rvTo"><input class="rv-tin" id="rvMail" type="email" inputmode="email" autocomplete="email" placeholder="${e(T.mailPh)}" aria-label="${e(T.mailL)}"></div>
+        <div class="rv-perr" id="rvMailErr" role="alert"></div><button class="dk-act" id="rvSend" type="button"></button></div>` : '');
     const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
     Object.assign(p.style, { top: Math.round(r.bottom + 8) + 'px', left: rtl ? Math.max(16, Math.round(r.left)) + 'px' : '', right: rtl ? '' : Math.max(16, Math.round(innerWidth - r.right)) + 'px' });
     const inp = p.querySelector('#rvLink'); if (inp) inp.onfocus = () => inp.select();
     const cp = p.querySelector('#rvCopy'); if (cp) cp.onclick = () => copy(core, link.url, false);
     const mk = p.querySelector('#rvMake'); if (mk) mk.onclick = () => make(core, mk);
     const off = p.querySelector('#rvOff'); if (off) off.onclick = () => turnOff(core, off);
+    if (mailOn(C)) bindMail(C, p);
     if (!reduced() && !p._shown) { p._shown = true; p.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.16,1,.3,1)' }); }
   }
   async function copy(core, url, fresh) {
@@ -439,6 +442,81 @@
     C.job.share = { id: r.id, createdAt: r.createdAt, expiresAt: r.expiresAt };
     renderPop();
     await copy(core, link.url, fresh);
+  }
+  // ── 이메일로 보내기 (2026-12-01): 받는 사람 칩(쉼표 · 엔터 · 붙여넣기, 최대 10명) + [보내기] — 켜진 링크가 있으면 [새 링크로 보내기] 한 가지 ──
+  //   서버가 새 링크를 만들어(이전 링크는 꺼짐) 한 사람에 한 통 (bulk-share.js /share/mail). 입력 중인 받는 사람은 팝오버를 다시 그려도 남는다
+  const MAIL_MAX = 10, MAIL_RE = /^[^\s@<>"(),;:\\[\]]+@[^\s@<>"(),;:\\[\]]+\.[a-z]{2,}$/i;
+  const MB = { job: '', to: [], bad: new Set(), err: '', busy: false };
+  const mailOn = (C) => !!(C.core.S && C.core.S.cfg && C.core.S.cfg.mail);
+  const sender = () => { try { return sessionStorage.getItem('clia_user') || name() || ''; } catch (_) { return name(); } };
+  function bindMail(C, p) {
+    if (MB.job !== C.job.id) Object.assign(MB, { job: C.job.id, to: [], bad: new Set(), err: '' });
+    const core = C.core, T = tr(core.L), box = p.querySelector('#rvTo'), inp = p.querySelector('#rvMail'), send = p.querySelector('#rvSend'), errEl = p.querySelector('#rvMailErr');
+    const paint = () => {
+      box.querySelectorAll('.rv-to').forEach((x) => x.remove());
+      for (const m of MB.to) inp.insertAdjacentHTML('beforebegin', `<span class="rv-to${MB.bad.has(m) ? ' rv-bad' : ''}"><span>${core.esc(m)}</span><button type="button" data-m="${core.esc(m)}" aria-label="${core.esc(T.rmMail(m))}">×</button></span>`);
+      inp.disabled = MB.busy || MB.to.length >= MAIL_MAX;
+      send.textContent = C.job.share ? T.sendNew : T.send2;
+      send.disabled = MB.busy || (!MB.to.length && !inp.value.trim());
+      errEl.textContent = MB.err; errEl.hidden = !MB.err;
+      inp.classList.toggle('rv-bad', MB.err === T.mailBad && !!inp.value.trim());
+    };
+    const add = () => {
+      const parts = inp.value.split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter(Boolean), keep = [];
+      MB.err = '';
+      for (const m of parts) {
+        if (!MAIL_RE.test(m)) { keep.push(m); MB.err = T.mailBad; continue; }
+        if (MB.to.includes(m)) continue;
+        if (MB.to.length >= MAIL_MAX) { MB.err = T.mailMax; continue; }
+        MB.to.push(m);
+      }
+      inp.value = keep.join(', ');
+      paint();
+      return !keep.length;
+    };
+    inp.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' || ev.key === ',' || ev.key === ';') { ev.preventDefault(); add(); }
+      else if (ev.key === 'Backspace' && !inp.value && MB.to.length) { MB.bad.delete(MB.to.pop()); paint(); }
+    });
+    inp.addEventListener('input', () => { if (/[,;\s]/.test(inp.value) && inp.value.trim()) add(); else paint(); });
+    inp.addEventListener('blur', () => { if (inp.value.trim()) add(); });
+    box.addEventListener('click', (ev) => {
+      const x = ev.target.closest('[data-m]');
+      if (x) { MB.to = MB.to.filter((m) => m !== x.dataset.m); MB.bad.delete(x.dataset.m); MB.err = ''; paint(); inp.focus(); }
+      else if (ev.target === box) inp.focus();
+    });
+    send.onclick = async () => {
+      if (inp.value.trim() && !add()) return;
+      if (!MB.to.length) { inp.focus(); return; }
+      const by = sender() || await askName(core);   // 보낸 사람 이름 (메일 · 기록) — 처음 한 번 묻고 이 브라우저에
+      if (!by) return;
+      MB.busy = true; paint();
+      let r, d = {};
+      try { r = await fetch(`/api/v1/bulk/jobs/${C.job.id}/share/mail`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: MB.to, by, lang: core.L }) }); d = await r.json().catch(() => ({})); }
+      catch (err) { d = { error: err.message }; }
+      MB.busy = false;
+      if (r && r.ok) {
+        const link = { url: location.origin + d.url, id: d.id, expiresAt: d.expiresAt };
+        try { localStorage.setItem(shareKey(C), JSON.stringify(link)); } catch (_) {}
+        C.job.share = { id: d.id, createdAt: d.createdAt, expiresAt: d.expiresAt };
+        Object.assign(MB, { to: (d.failed || []).slice(), bad: new Set(d.failed || []), err: '' });
+        toast(core, [T.mailSent(d.sent), d.replaced ? T.mailOff : '', (d.failed || []).length ? T.mailFail(d.failed.length) : ''].filter(Boolean).join(' · '));
+        renderPop();
+        return;
+      }
+      if (d.code === 'bad_email') { MB.bad = new Set(d.rejected || []); MB.err = T.mailBad; }
+      else if (d.code === 'mail_limit') MB.err = T.mailLimit;
+      else if (d.code === 'too_many_recipients') MB.err = T.mailMax;
+      else if (d.code === 'mail_failed') { MB.bad = new Set(d.failed || []); MB.err = T.mailFail((d.failed || []).length); }
+      else MB.err = C.T.err + (d.error || (r ? 'HTTP ' + r.status : ''));
+      if (d.url) {   // 모두 실패해도 새 링크는 만들어졌다 (이전 링크는 꺼짐)
+        try { localStorage.setItem(shareKey(C), JSON.stringify({ url: location.origin + d.url, id: d.id, expiresAt: d.expiresAt })); } catch (_) {}
+        C.job.share = { id: d.id, createdAt: d.createdAt, expiresAt: d.expiresAt };
+        renderPop(); return;
+      }
+      paint();
+    };
+    paint();
   }
   async function turnOff(core, btn) {
     const C = ownerCtx(); if (!C) return;

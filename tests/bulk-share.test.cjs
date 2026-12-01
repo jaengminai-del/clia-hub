@@ -253,3 +253,71 @@ test('request changes with annotations: cleaned, stored on the row, approval and
   assert.ok(it.change.resolvedAt > 0);
   assert.equal(it.change.resolvedBy, 'Owner');
 });
+
+test('email share: new link per send, one mail per recipient, limits, domains, decision log — Resend is faked', async (t) => {
+  const { j, call } = await fixture(t);
+  const env = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'BULK_SHARE_MAIL_DOMAINS', 'BULK_SHARE_MAIL_PER_HOUR', 'BULK_SHARE_MAIL_RCPT_PER_HOUR', 'PUBLIC_BASE_URL'];
+  const old = Object.fromEntries(env.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of env) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  for (const k of env) delete process.env[k];
+  // 메일 설정이 없으면 503
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['a@lge.com'] })).json.code, 'no_mail');
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.PUBLIC_BASE_URL = 'https://clia.example.test';
+  const real = global.fetch, mails = [];
+  let failFor = '';
+  t.mock.method(global, 'fetch', async (url, opt) => {
+    if (String(url) !== 'https://api.resend.com/emails') return real(url, opt);
+    const body = JSON.parse(opt.body);
+    if (body.to[0] === failFor) return new Response('{}', { status: 500 });
+    mails.push(body);
+    return new Response('{"id":"x"}', { status: 200 });
+  });
+  // 형식 · 개수
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: [] })).json.code, 'no_recipients');
+  let r = await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['ok@lge.com', 'not-an-email', 'x@y'] });
+  assert.equal(r.json.code, 'bad_email'); assert.deepEqual(r.json.rejected, ['not-an-email', 'x@y']);
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: Array.from({ length: 11 }, (_, i) => `p${i}@lge.com`) });
+  assert.equal(r.json.code, 'too_many_recipients');
+  // 허용 도메인
+  process.env.BULK_SHARE_MAIL_DOMAINS = 'lge.com, lgepartner.com';
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['a@lge.com', 'b@gmail.com'] });
+  assert.equal(r.json.code, 'bad_email'); assert.deepEqual(r.json.rejected, ['b@gmail.com']);
+  assert.equal(mails.length, 0);
+  // 보내기: 링크가 없으면 만들고, 한 사람에 한 통 · 화면 언어 · 짧은 내용
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['Mina@LGE.com', 'kim@th.lge.com', 'mina@lge.com'], by: 'Owner', lang: 'ko' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.sent, 2); assert.equal(r.json.replaced, false);
+  assert.deepEqual(mails.map((m) => m.to), [['mina@lge.com'], ['kim@th.lge.com']]);
+  const token = r.json.url.split('/').pop();
+  assert.equal(mails[0].subject, 'PDP 검토 요청');
+  assert.equal(mails[0].from, 'clia@example.test');
+  assert.ok(mails[0].text.includes(`https://clia.example.test/bulk/s/${token}?lang=ko`));
+  assert.match(mails[0].text, /제품 수: 3/); assert.match(mails[0].text, /보낸 사람: Owner/); assert.match(mails[0].text, /fixture\.xlsx/);
+  assert.ok(!mails[0].text.includes(j.id) && !mails[0].html.includes(j.id), 'mail never carries the job id');
+  assert.equal((await call('GET', '/api/v1/share/' + token)).status, 200);
+  // 켜진 링크가 있으면 새 링크로 (이전 링크는 꺼짐) · 실패한 받는 사람은 돌려준다
+  failFor = 'b@lgepartner.com';
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['a@lge.com', 'b@lgepartner.com'], by: 'Owner', lang: 'en' });
+  assert.equal(r.json.replaced, true); assert.equal(r.json.sent, 1); assert.deepEqual(r.json.failed, ['b@lgepartner.com']);
+  assert.equal(mails.at(-1).subject, 'PDP review request');
+  assert.equal((await call('GET', '/api/v1/share/' + token)).json.code, 'share_revoked');
+  // 결정 기록: 받는 사람 · 보낸 사람 · 시각 · 경로
+  await new Promise((res) => setTimeout(res, 20));
+  const evs = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events.filter((e) => e.action === 'share_mail');
+  assert.equal(evs.length, 2);
+  assert.deepEqual(evs[1].to, ['mina@lge.com', 'kim@th.lge.com']); assert.equal(evs[1].by, 'Owner'); assert.equal(evs[1].via, 'direct'); assert.ok(evs[1].at && evs[1].share);
+  assert.deepEqual(evs[0].to, ['a@lge.com']); assert.equal(evs[0].comment, 'failed: 1');
+  // 한도: 받는 사람 합계 (지금까지 4명 — 기본 30) · 시간당 횟수
+  process.env.BULK_SHARE_MAIL_RCPT_PER_HOUR = '5';
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['c@lge.com', 'd@lge.com'] })).json.code, 'mail_limit');
+  process.env.BULK_SHARE_MAIL_RCPT_PER_HOUR = '30'; process.env.BULK_SHARE_MAIL_PER_HOUR = '3';
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['c@lge.com'] })).status, 200);
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['d@lge.com'] })).json.code, 'mail_limit');
+  // 한 시간이 지나면 다시
+  for (const x of j.shareMails) x.at -= 3601 * 1000;
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['d@lge.com'] })).status, 200);
+  // 공유 링크로는 메일을 보낼 수 없다 (그 경로가 없다)
+  const cur = (await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['e@lge.com'] })).json.url.split('/').pop();
+  assert.equal((await call('POST', `/api/v1/share/${cur}/mail`, { to: ['e@lge.com'] })).status, 404);
+  assert.equal((await call('POST', `/api/v1/share/${cur}/share/mail`, { to: ['e@lge.com'] })).status, 404);
+});

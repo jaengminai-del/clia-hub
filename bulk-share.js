@@ -9,6 +9,10 @@
  *
  *   POST   /api/v1/bulk/jobs/:job/share            { by? }  → { url: '/bulk/s/<token>', id, expiresAt }   (소유자 — 작업 id 를 아는 화면)
  *   DELETE /api/v1/bulk/jobs/:job/share                     → { ok, off: n }                              ([링크 끄기])
+ *   POST   /api/v1/bulk/jobs/:job/share/mail  { to: [메일…], by, lang } → 새 링크를 만들어(이전 링크는 꺼짐) 받는 사람마다 한 통씩
+ *          → { sent, failed: [메일], url, id, expiresAt, replaced }   (Resend — bulk-jobs.js postMail. 내용 bulk-mail.js buildShare)
+ *          남용 방지: 받는 사람 최대 10명 · 형식 검사 · BULK_SHARE_MAIL_DOMAINS(쉼표, 비면 모두) ·
+ *          작업당 한 시간에 BULK_SHARE_MAIL_PER_HOUR(기본 10)번 · 받는 사람 합계 BULK_SHARE_MAIL_RCPT_PER_HOUR(기본 30). 발송은 결정 기록에 (share_mail)
  *   GET    /bulk/s/:token                                   → 벌크 화면 (공유 모드, Referrer-Policy: no-referrer · no-store)
  *   GET    /api/v1/share/:token[?wait=1&v=]                 → 공유용 작업 보기
  *   POST   /api/v1/share/:token/check  { rows, action: ok|changes|remove|undo, by, reviewed, comment, pos } → 공유용 작업 보기
@@ -130,6 +134,62 @@ router.delete('/api/v1/bulk/jobs/:job/share', async (req, res) => {
   res.json({ ok: true, off: n });
 });
 
+// ── 이메일로 공유 (2026-12-01) ──
+const MAIL_MAX_TO = 10;
+const perHour = () => Math.max(1, parseInt(process.env.BULK_SHARE_MAIL_PER_HOUR, 10) || 10);
+const rcptPerHour = () => Math.max(1, parseInt(process.env.BULK_SHARE_MAIL_RCPT_PER_HOUR, 10) || 30);
+const MAIL_RE = /^[^\s@<>"(),;:\\[\]]{1,64}@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$/i;
+function mailAllowed(e) {
+  const x = String(e || '').trim().toLowerCase();
+  if (x.length > 254 || !MAIL_RE.test(x)) return false;
+  const allow = String(process.env.BULK_SHARE_MAIL_DOMAINS || '').split(',').map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean);
+  const dom = x.split('@')[1];
+  return !allow.length || allow.some((d) => dom === d || dom.endsWith('.' + d));
+}
+const mailing = new Set();   // 작업 하나에 한 번에 한 요청 (두 번 눌러 두 번 보내지 않게)
+router.post('/api/v1/bulk/jobs/:job/share/mail', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  if (!j.check) return res.status(400).json({ error: 'only Check jobs can be shared', code: 'not_check' });
+  if (!bulkJobs.mailReady()) return res.status(503).json({ error: 'mail is not set up', code: 'no_mail' });
+  const b = req.body || {};
+  const to = [...new Set((Array.isArray(b.to) ? b.to : []).map((x) => String(x || '').trim().toLowerCase()).filter(Boolean))];
+  if (!to.length) return res.status(400).json({ error: 'recipients required', code: 'no_recipients' });
+  if (to.length > MAIL_MAX_TO) return res.status(400).json({ error: `at most ${MAIL_MAX_TO} recipients`, code: 'too_many_recipients', max: MAIL_MAX_TO });
+  const bad = to.filter((x) => !mailAllowed(x));
+  if (bad.length) return res.status(400).json({ error: 'email address not allowed', code: 'bad_email', rejected: bad });
+  const hour = Date.now() - 3600 * 1000;
+  const recent = (j.shareMails || []).filter((x) => x.at > hour);
+  if (recent.length >= perHour() || recent.reduce((n, x) => n + x.n, 0) + to.length > rcptPerHour()) {
+    return res.status(429).json({ error: 'too many emails for this job, try again later', code: 'mail_limit' });
+  }
+  if (mailing.has(j.id)) return res.status(409).json({ error: 'already sending', code: 'busy' });
+  mailing.add(j.id);
+  try {
+    // 한도는 보내기 전에 센다 (실패해도 횟수에 든다 — 되풀이해서 부르는 것을 막으려고)
+    j.shareMails = [...recent, { at: Date.now(), n: to.length }];
+    const replaced = !!bulkJobs.shareInfo(j);
+    const by = String(b.by || '').trim().slice(0, 80);
+    const { token, rec } = await create(j, by);
+    const base = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
+    const url = `${base}/bulk/s/${token}`;
+    const products = new Set(j.items.map((it) => (it.bundle ? 'b:' + it.row : it.slug || it.url || 'r:' + it.row))).size;
+    const lang = /^[a-z]{2}$/.test(b.lang || '') ? b.lang : j.lang;
+    const m = require('./bulk-mail').buildShare(j, { base, url, lang, by, expiresAt: rec.expiresAt, products });
+    const sent = [], failed = [];
+    for (const addr of to) {   // 한 사람에 한 통 (받는 사람끼리 주소가 보이지 않게)
+      try { await bulkJobs.postMail({ to: [addr], subject: m.subject, html: m.html, text: m.text }); sent.push(addr); }
+      catch (e) { failed.push(addr); console.warn('[bulk-share] mail failed', j.id, e.message); }
+    }
+    await reviewLog.append([{ job: j.id, action: 'share_mail', by, via: 'direct', share: rec.id, to: sent, comment: failed.length ? `failed: ${failed.length}` : '' }])
+      .catch((e) => console.warn('[bulk-share] log', e.message));
+    console.log(`[bulk-share] mail ${j.id} share=${rec.id} sent=${sent.length} failed=${failed.length}`);   // 주소는 로그에 남기지 않는다 (결정 기록에만)
+    res.status(sent.length ? 200 : 502).json({ sent: sent.length, failed, url: `/bulk/s/${token}`, id: rec.id, createdAt: rec.createdAt, expiresAt: rec.expiresAt, replaced,
+      ...(sent.length ? {} : { error: 'mail failed', code: 'mail_failed' }) });
+  } finally { mailing.delete(j.id); }
+});
+
 // ── 공유 링크 ──
 let pageHtml = null;
 router.get('/bulk/s/:token', (req, res) => {
@@ -167,4 +227,4 @@ router.get('/api/v1/share/:token/events', gate, async (req, res) => {
   res.json({ events: evs.map(({ job, ...x }) => x) });   // 작업 id 는 빼고
 });
 
-module.exports = { router, resolve, shareView, hashOf, _resetIndex: () => { index = null; } };
+module.exports = { router, resolve, shareView, hashOf, mailAllowed, _resetIndex: () => { index = null; } };

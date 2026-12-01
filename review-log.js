@@ -4,7 +4,7 @@
  * 벌크 Review(직접 · 공유 링크)와 검토·승인 화면(/review/)의 모든 결정을 한 줄씩 덧붙인다. 고치거나 지우지 않는다.
  * 계정이 생기면 actor 칸에 계정 id 만 채우면 된다 (지금은 null — 이름은 검토자가 직접 적은 것이라 by 로만).
  *   { v: 1, id, at(ms), job, rows, slug, slugs(묶음 구성품), model, channel,
- *     action: 'approve' | 'request_changes' | 'remove' | 'restore' | 'retry' | 'reject' | 'reset',
+ *     action: 'approve' | 'request_changes' | 'remove' | 'restore' | 'retry' | 'reject' | 'reset' | 'share_mail'(공유 링크 메일, to: 받는 사람),
  *     by, actor: null, via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos, annotations(수정 요청 주석 — 번호 · 좌표 · 댓글) }
  * 저장: 작업별 media-cache/bulk/events/<job>.jsonl (버킷 bulk/events/<job>.jsonl)
  *       제품별 crawler-py/out/<slug>/approval-events.jsonl (버킷 — crawl-store 가 out/ 를 동기화)
@@ -21,7 +21,7 @@ const cleanSlug = (s) => path.basename(String(s || ''));
 const slugFile = (slug) => path.join(require('./crawler-routes').OUT_DIR, cleanSlug(slug), 'approval-events.jsonl');
 const jobFile = (job) => path.join(JOB_DIR(), `${job}.jsonl`);
 const store = () => require('./crawl-store');
-const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset']);
+const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail']);
 const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 
 /** 어느 PDP 위치인지 (화면이 보낸 것 — 숫자만 남긴다): { slice, of, issue, kind } */
@@ -54,6 +54,7 @@ function make(e) {
     action: e.action, by: str(e.by, 120).trim(), actor: null,
     via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
+    ...(Array.isArray(e.to) ? { to: e.to.map((x) => str(x, 254).toLowerCase()).slice(0, 10) } : {}),
     ...(Array.isArray(e.annotations) && e.annotations.length ? { annotations: cleanAnnotations(e.annotations) } : {}),
   };
 }

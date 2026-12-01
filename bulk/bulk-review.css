@@ -186,3 +186,19 @@
 .rv-han b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 50%; background: var(--clia-heritage); color: #fff; font-size: 11px; }
 .dk-annot .dk-cc.dk-on .dk-more { display: none; }   /* 주석 모드: 아래쪽 안내 띠가 그리기를 가리지 않게 */
 .dk-log .rv-han li { flex-direction: row; margin-top: 0; }
+
+/* 이메일로 보내기 (팝오버 아래): 받는 사람 칩 + 입력 · 보내기 */
+.rv-pm { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.rv-tos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 36px; padding: 4px 6px; box-sizing: border-box; border: 1px solid var(--clia-gray-300); border-radius: 8px; background: #fff; cursor: text; }
+.rv-tos:focus-within { border-color: var(--clia-gray-900); }
+.rv-to { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 26px; padding-inline: 10px 4px; border-radius: 999px; background: var(--clia-gray-100); font-size: 13px; font-weight: 600; color: var(--clia-gray-900); }
+.rv-to > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-to button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; font: inherit; font-size: 15px; line-height: 1; color: var(--clia-gray-700); cursor: pointer; }
+.rv-to button:hover { background: var(--clia-gray-200); } .rv-to button:focus-visible { outline: 2px solid var(--clia-gray-900); }
+.rv-to.rv-bad { background: #FDE8E7; color: var(--bad); }
+.rv-tin { flex: 1 1 140px; min-width: 120px; height: 26px; padding: 0 4px; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--clia-gray-900); }
+.rv-tin.rv-bad { color: var(--bad); }
+.rv-tin:disabled { display: none; }
+.rv-perr { font-size: 13px; font-weight: 600; color: var(--bad); }
+.rv-perr[hidden] { display: none; }
+.rv-pm #rvSend { align-self: flex-end; }
