@@ -4,8 +4,10 @@
  * 엑셀을 업로드(첨부)할 때 CLIA 상품과 매칭된 모든 행의 설명 칸을 그 시점 상태로 남기고,
  * CLIA 결과 엑셀을 내줄 때(받기 · 메일 첨부) 바뀐 행의 새 칸을 'CLIA' 버전으로 남긴다.
  *   상품 = 마켓 + 국가 + 마켓 상품 ID (Shopee item id · Lazada product id). SKU 는 화면 표시용.
- *   버전 = 서로 다른 내용. 다음 업로드에서 마지막 버전과 같으면 새 버전 없이 '그때도 같았음'(seen)만 더한다 —
+ *   버전 = 서로 다른 내용. 다음 업로드에서 이미 있는 버전과 같으면 새 버전 없이 그 버전에 '그때도 같았음'(seen)만 더한다 —
  *          그래서 셀러센터에서 직접 고친 것도 다음 업로드 때 새 버전으로 잡힌다.
+ *          '같다'는 정규화한 글로 본다 (normKey: 줄바꿈 \r\n · 줄 끝 공백 · 앞뒤 공백 · 빈 줄, Lazada HTML 은 태그 사이 공백 · 속성 따옴표 · '/>').
+ *          실제 TH 파일 두 개(636행)에서 523개가 줄바꿈 · 공백만 달라 모두 v2 가 되던 것 (2026-12-01). 원문은 그대로 저장한다(원복용 엑셀).
  *   종류 = 'upload' (업로드한 상태) · 'clia' (CLIA 가 만든 결과)
  *   시점 = 업로드 시각 + 파일 이름의 export 시각 (Shopee …_20261109121726 · Lazada …_1109-12-00-55, 셀러센터 현지 시각, 화면은 이것 먼저)
  *
@@ -122,6 +124,33 @@ function blocks(text) {
   pushText(buf);
   return out;
 }
+// 버전 비교용 정규화 — 보기에 같은 글이면 같은 키. 원문은 따로 그대로 보관한다
+const URL_LINE = /^https?:\/\/\S+$/i;
+function normText(text) {
+  const t = String(text || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  if (isHtml(t)) {
+    return t.replace(/\s+/g, ' ')                              // 공백 · 줄바꿈 한 칸으로
+      .replace(/>\s+</g, '><').replace(/\s*(\/?>)/g, '$1')     // 태그 사이 · 태그 끝 공백
+      .replace(/\s*\/>/g, '>')                                 // <img …/> = <img …>
+      .replace(/\s*=\s*'([^']*)'/g, '="$1"').replace(/\s*=\s*"/g, '="')   // 속성 따옴표
+      .replace(/<\/?[A-Za-z][\w-]*/g, (m) => m.toLowerCase())   // 태그 이름 대소문자
+      .trim();
+  }
+  const lines = t.split('\n').map((l) => (URL_LINE.test(l.trim()) ? l.trim() : l.replace(/[ \t]+$/, '')));
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (l === '') {
+      if (!out.length || out[out.length - 1] === '') continue;           // 빈 줄은 한 줄까지
+      const prev = out[out.length - 1], next = lines.slice(i + 1).find((x) => x !== '');
+      if (URL_LINE.test(prev) && next && URL_LINE.test(next)) continue;   // 이미지 주소 줄 사이 빈 줄은 없는 것으로 (주소 순서 · 개수만 본다)
+    }
+    out.push(l);
+  }
+  return out.join('\n').trim();
+}
+const normKey = (text) => sha(normText(text));
+
 // CLIA 가 만든 슬라이스(/media/slices/<해시>/…)는 이미 버킷 media-slices/ 에 있다 — 복사하지 않는다
 const ownSlice = (u) => /\/media\/slices\/[0-9a-f]{20}\//.test(u);
 const imageUrls = (text) => [...new Set(blocks(text).filter((b) => b.t === 'img').map((b) => b.src).filter((u) => /^https?:\/\//i.test(u) && !ownSlice(u)))];
@@ -186,14 +215,18 @@ function fromAnalysis(out) {
       model: ((out.products || {})[(r.candidates || [])[0]] || {}).model || (r.lg && r.lg.model) || String(r.parentSku || r.sku || '').split('.')[0] })) };
 }
 // 한 행 묶음(같은 상품 ID) → 상품 기록에 한 번 (같은 내용이면 seen, 다르면 새 버전)
-function applyOccurrence(item, kind, h, occ) {
+// h = 원문 해시 (보관 · 원복), k = 정규화한 글의 해시 (같은 버전인지). 그 업로드의 원문은 occ.text 에도 남긴다
+function applyOccurrence(item, kind, h, k, occ) {
   const last = item.versions[item.versions.length - 1];
+  occ.text = h;
   if (occ.job) {   // 같은 작업을 다시 내줌(재시도 · 다시 받기): 그 버전을 고친다 (뒤에 다른 버전이 생겼으면 그대로)
     const mine = item.versions.find((x) => x.kind === 'clia' && x.seen[0].job === occ.job);
-    if (mine) { if (mine === last) { mine.text = h; mine.seen[0] = occ; } return mine; }
+    if (mine) { if (mine === last) { Object.assign(mine, { text: h, key: k }); mine.seen[0] = occ; } return mine; }
   }
-  if (last && last.text === h) { last.seen.push(occ); return last; }
-  const v = { v: item.versions.length + 1, kind, text: h, seen: [occ] };
+  // 내용이 같은 버전이 이미 있으면(마지막 것이 아니어도) 그 버전에 '그때도 같았음'만 — 같은 페이지가 v1 · v3 로 갈라지지 않게 (2026-12-01)
+  const same = item.versions.find((x) => (x.key || x.text) === k);
+  if (same) { same.seen.push(occ); return same; }
+  const v = { v: item.versions.length + 1, kind, text: h, key: k, seen: [occ] };
   item.versions.push(v);
   return v;
 }
@@ -201,9 +234,10 @@ async function saveIndex(market, cc, items) {
   await locked(indexPath(market, cc), async () => {
     const idx = (await getJson(indexPath(market, cc))) || {};
     for (const it of items) {
-      const last = it.versions[it.versions.length - 1];
+      // 버전 수 = 서로 다른 내용 수 · 마지막 = 가장 최근에 기록된 때 (업로드 · CLIA 결과)
+      const occ = it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o)).pop();
       idx[it.pid] = { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
-        last: whenOf(last.seen[0]), lastMs: msOf(last.seen[0]), kind: last.kind };
+        last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind };
     }
     await putJson(indexPath(market, cc), idx);
   });
@@ -237,7 +271,7 @@ async function recordUpload(a) {
     await locked(itemPath(a.market, a.country, p.pid), async () => {
       const item = (await getJson(itemPath(a.market, a.country, p.pid))) || { market: a.market, country: a.country, pid: p.pid, versions: [] };
       Object.assign(item, { sku: p.sku || item.sku, name: p.name || item.name, model: p.model || item.model });
-      const v = applyOccurrence(item, 'upload', h, occ);
+      const v = applyOccurrence(item, 'upload', h, normKey(p.text), occ);
       await putJson(itemPath(a.market, a.country, p.pid), item);
       man.items[p.pid] = v.v;
       done.push(item);
@@ -306,7 +340,7 @@ async function deliveryNow(j, resultBuf) {
     const occ = { kind: 'clia', job: j.id, upload: j.upload, fileName: man.outName || man.fileName, at, exportAt: null, file, sheet: j.sheet, col: j.descCol, rows: p.rows };
     await locked(itemPath(market, cc, pid), async () => {
       const item = (await getJson(itemPath(market, cc, pid))) || { market, country: cc, pid, versions: [] };
-      applyOccurrence(item, 'clia', h, occ);
+      applyOccurrence(item, 'clia', h, normKey(p.text), occ);
       await putJson(itemPath(market, cc, pid), item);
       done.push(item);
     });
@@ -331,10 +365,12 @@ async function originalForItem(market, cc, pid, v) {
   const item = await getJson(itemPath(market, cc, pid));
   const after = item && item.versions[+v - 1], before = item && item.versions[+v - 2];
   if (!after || !before) return { status: 404, error: 'no earlier version' };
-  const occ = after.seen[after.seen.length - 1];
+  const latest = (x) => x.seen.slice().sort((a, b) => msOf(a) - msOf(b)).pop();
+  const occ = latest(after);
   const buf = await getFile(occ.file);
   if (!buf) return { status: 404, error: 'file not found' };
-  const wb = await xlsx.load(buf), text = await getText(before.text);
+  const raw = latest(before).text || before.text;   // 그 버전이 마지막으로 보인 업로드의 원문 그대로 (줄바꿈 등 정규화 전)
+  const wb = await xlsx.load(buf), text = await getText(raw);
   for (const row of occ.rows) setBack(wb, occ.sheet, row, occ.col, text);
   const base = String(occ.fileName || 'market.xlsx').replace(/\.xlsx$/i, '');
   return { bytes: await wb.save(), name: `${base} (${item.sku || pid} v${before.v}).xlsx` };
@@ -355,7 +391,9 @@ async function imageSrc(url) {
   const meta = await getJson(`archive/img/${imgKey(url)}.json`);
   return meta && meta.ok ? { src: `/api/v1/archive/img/${imgKey(url)}`, copy: true } : { src: url, copy: false };
 }
-const verView = (x) => ({ v: x.v, kind: x.kind, when: whenOf(x.seen[0]), until: x.seen.length > 1 ? whenOf(x.seen[x.seen.length - 1]) : null, fileName: x.seen[0].fileName || '' });
+// when · until = 그 내용이 처음 · 마지막으로 기록된 때, uploads = 그 내용으로 올라온 업로드 수
+const verView = (x) => { const ts = x.seen.slice().sort((a, b) => msOf(a) - msOf(b));
+  return { v: x.v, kind: x.kind, when: whenOf(ts[0]), until: ts.length > 1 ? whenOf(ts[ts.length - 1]) : null, uploads: x.seen.filter((o) => o.kind === 'upload').length, fileName: x.seen[0].fileName || '' }; };
 async function list({ market, country, q, days, batch }) {
   const idx = (await getJson(indexPath(market, country))) || {};
   let pids = Object.keys(idx), b = null;
@@ -428,5 +466,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, recordUpload, ensureUpload, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, ensureUpload, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };

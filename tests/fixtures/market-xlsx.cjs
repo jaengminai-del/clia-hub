@@ -87,12 +87,13 @@ const LAZADA_ROWS = [
   [4100223303, 'LG Microwave Oven 25L', lzArticle('Smart Inverter', 'Even heating, faster cooking.', ['c2d4e6f8a0b1', 'c2d4e6f8a0b2', 'c2d4e6f8a0b3']), 'MS2595DIS.ATH', 'Active'],
   [4100223304, 'LG PuriCare Air Purifier', '', 'AS65GDWH0.ATH', 'Inactive'],
 ];
-async function lazada() {
+// edits: { 행 번호: 새 설명 } (데이터는 3행부터)
+async function lazada(edits = {}) {
   const head = [
     ['PrimaryCategory', 'ItemId', 'name', 'description', 'SellerSku', 'status'],
     ['Primary Category', 'Product ID', '*Product Name(English)', 'Main Description', 'SellerSku', 'Status'],
   ];
-  const rows = [...head, ...LAZADA_ROWS.map(([id, name, desc, sku, st]) => [10003462, id, name, desc, sku, st])];
+  const rows = [...head, ...LAZADA_ROWS.map(([id, name, desc, sku, st], i) => [10003462, id, name, edits[i + 3] ?? desc, sku, st])];
   return build({
     sheetName: 'Products', rows,
     styleOf: (r) => (r === 2 ? 1 : 0),

@@ -196,6 +196,53 @@ test('Lazada and country isolation', async (t) => {
   assert.equal((await archive.list({ market: 'lazada', country: 'sg', batch: j.id })).total, 0);   // 다른 나라 배치는 안 보인다
 });
 
+test('line endings, trailing spaces and HTML quoting are not new versions; a real text change is', async (t) => {
+  setup(t);
+  const S = fx.SHOPEE_ROWS;
+  const f1 = await fx.shopee();
+  await upload(t, f1, 'mass_update_basic_info_th_20261109121726.xlsx', { country: 'my', at: Date.parse('2026-11-09T05:00:00Z') });
+  // 11/11 파일: 모든 설명이 \r\n · 줄 끝 공백 · 이미지 주소 사이 빈 줄만 다르고, 9행(빈 칸)만 진짜 글이 생김
+  const crlf = (x) => x.split('\n').map((l) => (/^https?:/.test(l) ? l + ' \r\n' : l + '  ')).join('\r\n') + '\r\n\r\n';
+  const edits = Object.fromEntries(S.map((r, i) => [i + 6, crlf(r[2])]));
+  edits[9] = 'Front load washer — real new text';
+  const f2 = await fx.shopee(edits);
+  const u2 = await upload(t, f2, 'mass_update_basic_info_th_20261111093000.xlsx', { country: 'my', at: Date.parse('2026-11-11T03:00:00Z') });
+  const vers = await Promise.all(S.map((r) => item('shopee', 'my', String(r[0]))));
+  assert.deepEqual(vers.map((x) => x.versions.length), [1, 1, 1, 2, 1, 1]);
+  assert.deepEqual(vers[0].versions[0].seen.map((o) => o.exportAt), ['2026-11-09T12:17:26', '2026-11-11T09:30:00']);
+  // 원문은 그대로: 11/11 업로드의 원문은 \r\n 그대로 보관, 원복용 엑셀도 원문을 쓴다
+  const raw = fs.readFileSync(path.join(ROOT, 'archive/text', vers[0].versions[0].seen[1].text + '.txt'), 'utf8');
+  assert.equal(raw, edits[6]);
+  const back = await archive.originalForItem('shopee', 'my', String(S[3][0]), 2);
+  assert.deepEqual(await diff(f2, back.bytes), ['Template!C9']);
+  assert.equal((await values(back.bytes))['Template!C9'], undefined);   // 9행은 원래 빈 칸
+  // 9행이 다시 처음 내용(빈 칸)으로 돌아온 파일: 새 버전(v3) 없이 v1 에 '그때도 같았음' — 같은 페이지가 갈라지지 않게
+  await upload(t, f1, 'mass_update_basic_info_th_20261115100000.xlsx', { country: 'my', at: Date.parse('2026-11-15T03:00:00Z') });
+  const back9 = await item('shopee', 'my', String(S[3][0]));
+  assert.deepEqual(back9.versions.map((x) => [x.v, x.seen.length]), [[1, 2], [2, 1]]);
+  const listed = await archive.list({ market: 'shopee', country: 'my', q: String(S[3][0]) });
+  assert.deepEqual([listed.items[0].n, listed.items[0].last], [2, '2026-11-15T10:00:00']);   // 버전 수 = 다른 내용 수 · 마지막 = 가장 최근 기록
+  const cv = await archive.compare('shopee', 'my', String(S[0][0]));
+  assert.deepEqual([cv.versions.length, cv.after.uploads, cv.after.when, cv.after.until], [1, 3, '2026-11-09T12:17:26', '2026-11-15T10:00:00']);
+  void u2;
+
+  // Lazada: 속성 따옴표 · 태그 사이 줄바꿈 · '/>' · 태그 대소문자만 다르면 같은 버전, 글이 바뀌면 새 버전
+  const L = fx.LAZADA_ROWS;
+  const lz1 = await fx.lazada();
+  await upload(t, lz1, 'pc_my_product_export_1109-12-00-55.xlsx', { country: 'my', at: Date.parse('2026-11-09T06:00:00Z') });
+  const quote = (h) => h.replace(/"/g, "'").replace(/></g, '>\r\n  <').replace(/\/>/g, '>').replace(/<div/g, '<DIV').replace(/<\/div>/g, '</DIV>');
+  const lz2 = await fx.lazada({ 3: quote(L[0][2]), 4: quote(L[1][2]), 5: L[2][2].replace('Even heating', 'Even heating, now 25% faster') });
+  await upload(t, lz2, 'pc_my_product_export_1111-09-00-00.xlsx', { country: 'my', at: Date.parse('2026-11-11T06:00:00Z') });
+  const lv = await Promise.all(L.map((r) => item('lazada', 'my', String(r[0]))));
+  assert.deepEqual(lv.map((x) => x.versions.length), [1, 1, 2, 1]);
+  // 이미지 주소 줄: 순서 · 개수가 같으면 같은 키, 다르면 다른 키
+  const u = ['https://cf.shopee.co.th/file/a', 'https://cf.shopee.co.th/file/b'];
+  const k = (x) => archive.normText(x);
+  assert.equal(k(`Text\n${u.join('\n')}`), k(`Text  \r\n${u.join('\r\n\r\n')}\r\n`));
+  assert.notEqual(k(`Text\n${u.join('\n')}`), k(`Text\n${[...u].reverse().join('\n')}`));
+  assert.notEqual(k(`Text\n${u.join('\n')}`), k(`Text\n${u[0]}`));
+});
+
 test('image copy only fetches marketplace CDN hosts', async (t) => {
   const calls = setup(t);
   for (const h of ['169.254.169.254', 'localhost', 'example.com', 'shopee.co.th.evil.test']) assert.equal(archive.hostOk(h), false, h);
