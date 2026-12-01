@@ -1,9 +1,11 @@
 // 벌크 Check 그리드: 그리기 차례(앞 행부터) · 예전에 그려 둔 PDP 첫 장(prev)을 먼저 — 제품 사진(thumb)은 보내지 않는다
-process.env.REVIEW_PREWARM = '0';   // review.js 의 미리 준비(30초 뒤 시작)가 시험 프로세스를 붙잡지 않게
+process.env.REVIEW_PREWARM = '0';
+process.env.BULK_PDP_LAST = require('node:path').join(require('node:os').tmpdir(), `pdp-last-${process.pid}.json`);   // 저장소 media-cache 에 쓰지 않게   // review.js 의 미리 준비(30초 뒤 시작)가 시험 프로세스를 붙잡지 않게
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const jobs = require('../bulk-jobs');
 const review = require('../review');
+const store = require('../crawl-store');
 
 test('slices are drawn front rows first, whatever order they were queued in', async () => {
   const slot = jobs._limiter(1), order = [];
@@ -13,6 +15,8 @@ test('slices are drawn front rows first, whatever order they were queued in', as
 });
 
 test('rows not drawn yet carry the product\'s earlier PDP (last bulk render, else the review prep), never a product photo', (t) => {
+  t.mock.method(store, 'putBuffer', async () => true);
+  t.mock.method(store, 'getBuffer', async () => null);
   t.mock.method(review, 'firstSlice', (slug) => (slug === 'from-review' ? '/media/slices/bbbbbbbbbbbbbbbbbbbb/slice-01.jpg' : ''));
   jobs._rememberPdp('from-bulk', 'shopee', ['https://clia.lge-d2c.com/media/slices/aaaaaaaaaaaaaaaaaaaa/slice-01.jpg', 'x']);
   const items = [

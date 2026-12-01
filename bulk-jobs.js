@@ -319,7 +319,7 @@ function regProgress(j) {
 }
 // 남은 시간: 크롤이 5개 이상 끝났으면 이 작업에서 잰 크롤 하나의 벽시계, 아니면 운영 최근 기록
 // 제품 · 채널마다 벌크가 마지막에 그린 PDP 첫 장 (로컬 + 버킷 bulk/pdp-last.json — 재배포 뒤에도). 화면이 다음 작업에서 먼저 보여 준다
-const PDP_LAST = path.join(DIR, 'pdp-last.json');
+const PDP_LAST = process.env.BULK_PDP_LAST || path.join(DIR, 'pdp-last.json');   // (시험은 임시 파일로)
 let pdpLast = null, pdpDirty = false;
 function pdpIndex() {
   if (pdpLast) return pdpLast;
@@ -339,7 +339,7 @@ function rememberPdp(slug, channel, urls) {
   setTimeout(() => {
     pdpDirty = false;
     const buf = Buffer.from(JSON.stringify(Object.fromEntries(pdpIndex())));
-    try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(PDP_LAST, buf); } catch (_) {}
+    try { fs.mkdirSync(path.dirname(PDP_LAST), { recursive: true }); fs.writeFileSync(PDP_LAST, buf); } catch (_) {}
     store.putBuffer('bulk/pdp-last.json', buf, 'application/json').catch(() => {});
   }, 20 * 1000).unref?.();
 }
