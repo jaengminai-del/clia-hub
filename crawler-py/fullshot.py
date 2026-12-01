@@ -269,7 +269,15 @@ def capture_firecrawl(url: str, out: Path, width: int = 960, quality: int = 80) 
 def capture(url: str, out: Path, scale: float = 0.5, quality: int = 80) -> dict:
     """직접 캡처 → 막혔으면(Access Denied·너무 짧음) Firecrawl.
     FULLSHOT_VIA=firecrawl 이면 처음부터 Firecrawl, FULLSHOT_VIA=direct 이면 직접만 (막히면 실패 — Firecrawl 유료 호출 없음)."""
+    import lg_fetch
     via = os.environ.get("FULLSHOT_VIA", "")
+    if lg_fetch.mode() != "direct":   # 2026-12-01: Firecrawl 먼저 (직접은 LG_DIRECT=1 일 때 실패 뒤에만)
+        try:
+            return capture_firecrawl(url, out, round(1920 * scale), quality)
+        except Exception:
+            if not lg_fetch.direct_allowed():
+                raise
+            return capture_direct(url, out, scale, quality)
     if via != "firecrawl":
         try:
             return capture_direct(url, out, scale, quality)
@@ -287,7 +295,15 @@ def _launch(p):
 
 
 def check(url: str) -> dict:
-    """찍지 않고 열린 주소만 — 예전 캡처가 제품 페이지였는지 확인 (없어진 제품은 홈으로 넘어간다)."""
+    """찍지 않고 열린 주소만 — 예전 캡처가 제품 페이지였는지 확인 (없어진 제품은 홈으로 넘어간다).
+    2026-12-01: 직접 접속은 LG_DIRECT 일 때만 — 아니면 Firecrawl 로 연 최종 주소"""
+    import lg_fetch
+    if lg_fetch.mode() != "direct":
+        t0 = time.time()
+        final, status = lg_fetch.final_url(url, 60)
+        if status == 403:
+            raise Blocked("access denied (firecrawl)")
+        return {"final": final, "gone": not same_page(final, url), "seconds": round(time.time() - t0, 1)}
     from playwright.sync_api import sync_playwright
     t0 = time.time()
     with sync_playwright() as p:

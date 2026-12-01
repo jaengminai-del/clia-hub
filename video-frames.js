@@ -20,7 +20,7 @@
  * 장면 고르기 화면은 하나 (shared/clia-frame-picker.js) — 빌더 카드 목록과 벌크 엑셀 화면이 같이 쓴다.
  * 포스터를 바꾸는 규칙도 하나 (setPoster) — 자동 장면(autoFrame)과 사람이 고른 장면(chooseFrame)이 같이 쓴다.
  *
- * 동영상은 lg.com 에서 Node 로 받는다 (배포 서버의 Python 직접 요청은 lg.com 이 막음). 장면 추출은 ffmpeg (Dockerfile 에 설치).
+ * 동영상은 Firecrawl 로 받는다 (2026-12-01, lg-fetch.js — 직접은 LG_DIRECT 일 때만). 장면 추출은 ffmpeg (Dockerfile 에 설치).
  */
 const express = require('express');
 const fs = require('fs');
@@ -66,6 +66,21 @@ function download(url, dest, redirects = 0) {
   });
 }
 
+// lg.com 동영상 받기 (2026-12-01): Firecrawl 로 (lg-fetch.js rawBase64 — Railway 주소를 lg.com 이 막아서). 직접은 LG_DIRECT 일 때만
+async function fetchVideo(url, dest) {
+  const lf = require('./lg-fetch');
+  if (lf.mode() === 'direct') return download(url, dest);
+  let r;
+  try { r = await lf.binary(url, { timeout: 120000 }); }
+  catch (e) { throw new Error(`video via Firecrawl: ${e.message}`); }
+  if (r.via === 'direct' && r.statusCode !== 200) throw new Error(`video HTTP ${r.statusCode}`);
+  if (r.statusCode !== 200 || !r.buf.length) throw new Error(`video HTTP ${r.statusCode || 0}`);
+  if (r.buf.length > MAX_BYTES) throw new Error('video too large');
+  const tmp = `${dest}.part-${process.pid}`;
+  fs.writeFileSync(tmp, r.buf); fs.renameSync(tmp, dest);
+  return dest;
+}
+
 const pending = new Map();
 // 동영상 사본 (한 번 받으면 재사용, 같은 동영상 동시 요청은 하나로)
 function ensureVideo(url) {
@@ -74,7 +89,7 @@ function ensureVideo(url) {
   if (fs.existsSync(dest)) return Promise.resolve({ vh, file: dest });
   if (!pending.has(vh)) {
     fs.mkdirSync(VIDEO_DIR, { recursive: true });
-    pending.set(vh, download(url, dest).finally(() => pending.delete(vh)));
+    pending.set(vh, fetchVideo(url, dest).finally(() => pending.delete(vh)));
   }
   return pending.get(vh).then(() => ({ vh, file: dest }));
 }

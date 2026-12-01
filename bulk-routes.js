@@ -265,7 +265,7 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   try { a = analyze(wb, fileName); } catch (e) { return res.status(400).json({ error: e.message }); }
   const check = req.query.check === '1' && !!a.cols.desc;
   const id = crypto.randomBytes(8).toString('hex');
-  const t0 = Date.now();
+  const t0 = Date.now(), fc0 = require('./lg-fetch').usage();
   // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
   const eta = require('./bulk-eta');
   let pctMax = 0;
@@ -281,7 +281,7 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
       const st = out.selected && out.selected.stats;
       if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
       if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
-      console.log(`[bulk] upload ${fileName}: ${out.rows.length} rows, matched ${out.rows.filter((r) => r.candidates.length).length}, LG.com found ${out.rows.filter((r) => r.lg).length} · ${((Date.now() - t0) / 1000).toFixed(1)}초${matchLog(out.selected?.stats)}`);
+      console.log(`[bulk] upload ${fileName}: ${out.rows.length} rows, matched ${out.rows.filter((r) => r.candidates.length).length}, LG.com found ${out.rows.filter((r) => r.lg).length} · ${((Date.now() - t0) / 1000).toFixed(1)}초${matchLog(out.selected?.stats)} · firecrawl ${(() => { const f = require('./lg-fetch').usage(); return `${f.page - fc0.page} pages`; })()}`);
       return { status: 200, body: { id, ...out } };
     } catch (e) { return { status: 400, body: { error: e.message } }; }
   };

@@ -664,7 +664,9 @@ async function settleImg(ai) {
   const img = (ai || []).find((x) => x.k === 'img'); if (!img || img.ok || !(img.at || []).length) return ai;
   await Promise.all(img.at.map(async (b) => {
     if (!/^https:\/\/www\.lg\.com\//.test(b.src || '')) return;
-    try { const r = await fetch(b.src, { method: 'HEAD', signal: AbortSignal.timeout(8000), headers: { 'User-Agent': 'Mozilla/5.0', Referer: 'https://www.lg.com/' } }); if (r.status === 404 || r.status === 410) b.lgGone = 1; } catch (_) {}
+    // lg.com 에 정말 없는 이미지인지 (2026-12-01): 이미지 사본(image-cache — 로컬 · 버킷 → Firecrawl)으로 — 직접 HEAD 는 Railway 주소라 막혔다.
+    //   받히면 사본이 남아 다음 그리기에 쓰인다
+    try { await require('./image-cache').get(b.src); } catch (e) { if (e.gone) b.lgGone = 1; }
   }));
   const left = img.at.filter((b) => !b.lgGone).length;
   img.goneOnLg = img.at.length - left; img.bad = left; img.n = left + (img.lg || 0); img.ok = !img.n;
@@ -926,6 +928,7 @@ require('./drain').register({ name: 'bulk', pause: () => { paused = true; }, bus
 
 async function run(j) {
   assertSeparateColumns(j);
+  const fc0 = require('./lg-fetch').usage();   // Firecrawl 호출 수 (작업이 끝나면 로그 — 비용 확인용, 같은 때 돈 다른 작업 것도 섞일 수 있음)
   const cr = require('./crawler-routes');
   const wbUp = await readUpload(j.upload);
   if (!wbUp) throw new Error('uploaded file expired');
@@ -1074,6 +1077,7 @@ function start(j) {
       runningJobs--;
       live.delete(j.id);
       j.finishedAt = Date.now(); j.phase = 'done';
+      { const fc = require('./lg-fetch').usage(); console.log(`[bulk] firecrawl ${j.id}: ${fc.page - fc0.page} pages · ${fc.binary - fc0.binary} files · ${fc.failed - fc0.failed} failed · ${fc.direct - fc0.direct} direct (${fc.mode})`); }
       // 예상 시간 (bulk-eta.js): 크롤이 없던 작업의 행당 시간 — 처음부터 끝까지 돈 작업만 (재시작 · 이어 하기는 빼고)
       // CLIA 행의 행당 시간은 크롤이 있던 작업도 (2026-12-01) — CLIA 행이 다 끝난 시각 ÷ CLIA 행 수
       if (j.status === 'ready' && !j.resumed && j.ownDoneAt && j.ownN >= 10) require('./bulk-eta').record('own', (j.ownDoneAt - j.at) / 1000 / j.ownN);

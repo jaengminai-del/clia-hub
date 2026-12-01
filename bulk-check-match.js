@@ -37,7 +37,22 @@ function pump() {
     verifyPage(url).then(resolve, () => resolve(null)).finally(() => { active--; pump(); });
   }
 }
+// lg.com 페이지 확인 (2026-12-01): Firecrawl 로 (lg-fetch.js — Railway 주소를 lg.com 이 막아서). 직접 접속은 LG_DIRECT 일 때만.
+//   Firecrawl 은 넘겨주기(redirect)를 따라가므로 최종 주소로 판단: 다른 lg.com 페이지(카테고리 등)로 갔으면 없어진 제품, 같은 주소면 head 의 canonical · noindex
 async function verifyPage(u) {
+  const lf = require('./lg-fetch');
+  if (lf.mode() === 'direct') return verifyDirect(u);
+  let r;
+  try { r = await lf.page(u.href, { formats: ['rawHtml'], timeout: 45000 }); } catch (_) { return null; }
+  if (r.via === 'direct') return null;   // (폴백으로 받은 것은 넘겨주기를 알 수 없어 확인 못 함으로)
+  if (r.statusCode === 404 || r.statusCode === 410) return false;
+  const to = parsed(r.url);
+  if (to && keyOf(to) !== keyOf(u)) return to.pathname.split('/')[1] === u.pathname.split('/')[1] ? false : null;
+  if (r.statusCode !== 200) return null;
+  const text = r.rawHtml || '', end = text.search(/<\/head\s*>/i);
+  return end < 0 ? null : pagePublic(text.slice(0, end), u);
+}
+async function verifyDirect(u) {
   const res = await fetch(u.href, { redirect: 'manual', headers: { Accept: 'text/html' }, signal: AbortSignal.timeout(6500) });
   if (res.status !== 200 || !/text\/html/i.test(res.headers.get('content-type') || '') || hidden(res.headers.get('x-robots-tag'))) {
     await res.body?.cancel();

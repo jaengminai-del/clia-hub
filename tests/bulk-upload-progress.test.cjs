@@ -1,3 +1,4 @@
+process.env.LG_DIRECT = 'only';   // 매칭 규칙 시험 — lg.com 응답을 fetch 로 흉내 낸다 (Firecrawl 경로는 lg-fetch.test.cjs)
 // 벌크 Check 업로드: 바로 응답 + 진행 조회 + /build 가 업로드 때 매칭을 다시 계산하지 않음 (2026-11-30)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');

@@ -127,7 +127,7 @@ function publishPageShot(url, out) {
 
 // 크롤 단계 캡처 (2026-11-24): Shopee/Lazada 법인(th · sg) 제품은 크롤이 끝나면 바로 lg.com 을 직접 캡처(이미지 위치 기록 포함)하고
 //   검토 화면 준비를 차례에 넣는다 → 검토 준비는 이 캡처를 그대로 써서 몇 초 만에 끝난다 (따로 캡처하지 않음).
-//   캡처는 서버의 캡처 작업자로 (/api/v1/fullshot force · via direct — Firecrawl 유료 호출 없음). 막히면 크롤 때 받은 Firecrawl 캡처가 남는다.
+//   캡처는 서버의 캡처 작업자로 (/api/v1/fullshot force — 2026-12-01부터 Firecrawl, 직접은 LG_DIRECT 일 때만). 막히면 크롤 때 받은 Firecrawl 캡처가 남는다.
 //   CRAWL_CAPTURE=0 이면 끔. 대상 법인은 REVIEW_PREWARM_COUNTRIES (기본 th,sg)
 const CRAWL_CAPTURE_COUNTRIES = new Set(String(process.env.REVIEW_PREWARM_COUNTRIES || 'th,sg').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
 function willCrawlCapture(url) {
@@ -138,7 +138,7 @@ function willCrawlCapture(url) {
 function crawlCapture(url, slug) {
   if (!willCrawlCapture(url)) return;
   fetch(`http://127.0.0.1:${process.env.PORT || 3001}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, force: true, via: 'direct' }) })
+    body: JSON.stringify({ url, force: true }) })   // 2026-12-01: via direct 를 빼고 — 캡처 작업자가 lg-fetch 규칙대로 (기본 Firecrawl)
     .then((r) => r.json())
     .then((j) => {
       console.log(`[crawl] lg.com 캡처 시작 (크롤 단계) ${slug} — ${j.status}`);

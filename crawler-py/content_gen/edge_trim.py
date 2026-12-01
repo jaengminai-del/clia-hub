@@ -44,8 +44,10 @@ def _fetch(url: str):
     import requests
     from PIL import Image
     from image_crop import UA, image_proxy
+    import lg_fetch
     proxy = image_proxy()
-    tries = ([proxy + quote(url, safe="")] if proxy else []) + [url]
+    # lg.com 직접 요청은 LG_DIRECT 일 때만 (2026-12-01 — 서버 중계 = 이미지 사본 · Firecrawl)
+    tries = ([proxy + quote(url, safe="")] if proxy else []) + ([url] if lg_fetch.direct_allowed() or not proxy else [])
     for u in tries:
         try:
             r = requests.get(u, headers={"User-Agent": UA, "Referer": "https://www.lg.com/"}, timeout=8)

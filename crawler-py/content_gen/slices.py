@@ -364,14 +364,22 @@ _LG = re.compile(r"^https://(?:[a-z0-9-]+\.)*lg\.com(?:/|$)", re.I)
 
 
 def _route_images(ctx):
+    # 2026-12-01: 크로미움이 lg.com 에 직접 가지 않는다 (LG_DIRECT 일 때만) — 이미지는 서버 사본(로컬 · 버킷 → Firecrawl), 그 밖의 lg.com 요청은 막는다
+    try:
+        import lg_fetch
+        direct_ok = lg_fetch.direct_allowed()
+    except Exception:
+        direct_ok = True
     cache = os.environ.get("CLIA_IMAGE_CACHE")
     if not cache:
+        if not direct_ok:
+            ctx.route(_LG, lambda route: route.abort())
         return
 
     def via_cache(route):
         req = route.request
         if req.resource_type != "image":
-            return route.continue_()
+            return route.continue_() if direct_ok else route.abort()
         try:
             res = route.fetch(url=cache + quote(req.url, safe=""), timeout=60000)
             if res.ok:

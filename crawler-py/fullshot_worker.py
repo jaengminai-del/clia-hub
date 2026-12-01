@@ -165,11 +165,37 @@ async def capture_or_gone(browser, url: str, out: Path) -> dict:
         raise
 
 
+def check_firecrawl(url: str) -> dict:
+    """예전 캡처가 제품 페이지였는지 — Firecrawl 로 연 최종 주소 (2026-12-01, lg_fetch — 직접 접속은 LG_DIRECT 일 때만)"""
+    import lg_fetch
+    t0 = time.time()
+    final, status = lg_fetch.final_url(url, 60)
+    if status == 403:
+        raise F.Blocked("access denied (firecrawl)")
+    return {"final": final, "gone": not F.same_page(final, url), "seconds": round(time.time() - t0, 1)}
+
+
 async def run_job(get_browser, job: dict) -> dict:
+    import lg_fetch
     url = job["url"]
+    m = lg_fetch.mode()   # 2026-12-01: 'firecrawl'(기본) — lg.com 에 직접 가지 않는다. 'firecrawl+direct' — Firecrawl 먼저. 'direct' — 예전 그대로
     if job.get("op") == "check":
-        return await check(await get_browser(), url)
+        if m == "direct":
+            return await check(await get_browser(), url)
+        try:
+            return await asyncio.to_thread(check_firecrawl, url)
+        except Exception:
+            if m != "firecrawl+direct":
+                raise
+            return await check(await get_browser(), url)
     out, via = Path(job["out"]), job.get("via") or ""
+    if m != "direct":
+        try:
+            return await asyncio.to_thread(F.capture_firecrawl, url, out, 960, 80)
+        except Exception:
+            if m != "firecrawl+direct":
+                raise
+            return await capture_or_gone(await get_browser(), url, out)
     if via != "firecrawl":
         try:
             return await capture_or_gone(await get_browser(), url, out)

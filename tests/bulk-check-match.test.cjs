@@ -1,3 +1,4 @@
+process.env.LG_DIRECT = 'only';   // 매칭 규칙 시험 — lg.com 응답을 fetch 로 흉내 낸다 (Firecrawl 경로는 lg-fetch.test.cjs)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

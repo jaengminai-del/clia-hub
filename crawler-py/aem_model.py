@@ -27,22 +27,14 @@ _PUSH_RE = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)')
 # 원본 HTML
 # ─────────────────────────────────────────────────────────────────────
 def fetch_raw_html(url: str, firecrawl_key: str = "") -> str:
-    """직접 요청 → 실패/차단(Railway 403 등)이면 Firecrawl rawHtml."""
+    """원본 HTML (2026-12-01): Firecrawl rawHtml 먼저 (lg_fetch — Railway 주소를 lg.com 이 막아서), 직접 요청은 LG_DIRECT 일 때만.
+    firecrawl_key 는 예전 호출 모양 그대로 (키는 FIRECRAWL_API_KEY 하나)"""
+    import lg_fetch
+    if firecrawl_key and not os.environ.get("FIRECRAWL_API_KEY"):
+        os.environ["FIRECRAWL_API_KEY"] = firecrawl_key
     try:
-        r = requests.get(url, headers={"User-Agent": UA, "Accept-Language": "de-DE,de;q=0.9,en;q=0.8"}, timeout=45)
-        if r.ok and "__next_f" in r.text:
-            return r.text
-    except Exception:
-        pass
-    if not firecrawl_key:
-        return ""
-    try:
-        r = requests.post("https://api.firecrawl.dev/v1/scrape",
-                          headers={"Authorization": f"Bearer {firecrawl_key}"},
-                          json={"url": url, "formats": ["rawHtml"], "onlyMainContent": False, "timeout": 90000},
-                          timeout=120)
-        j = r.json()
-        return (j.get("data") or {}).get("rawHtml", "") if j.get("success") else ""
+        html, status, _ = lg_fetch.fetch_html(url, 90)
+        return html if status in (0, 200) else ""
     except Exception:
         return ""
 

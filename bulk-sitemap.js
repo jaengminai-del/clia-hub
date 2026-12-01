@@ -19,24 +19,17 @@ const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 const siteOk = (s) => /^[a-z]{2}(_[a-z]{2})?$/.test(String(s || ''));
 const cache = new Map();   // site → { at, idx: Map<key, [{url, lastmod}]>, count } | Promise
 
+// 사이트맵 (2026-12-01): Firecrawl 먼저 (lg-fetch.js — Railway 주소를 lg.com 이 막아서). 직접 접속은 LG_DIRECT 일 때만.
+//   directOnly: 예전 호출 이름 그대로 — 이제는 '빨리 끝나야 하는 확인'이라 실패해도 기다리지 않는다는 뜻으로만 (Firecrawl 한 번)
 async function getText(url, directOnly) {
+  const lf = require('./lg-fetch');
+  const ok = (t) => (/<(urlset|sitemapindex)\b/.test(t || '') ? t : '');
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/xml,text/xml;q=0.9,*/*;q=0.8' }, signal: AbortSignal.timeout(60000) });
-    const t = await r.text();
-    if (r.ok && /<(urlset|sitemapindex)\b/.test(t)) return t;
+    const r = await lf.page(url, { formats: ['rawHtml'], timeout: directOnly ? 60000 : 110000 });
+    const t = ok(r.rawHtml || r.html);
+    if (t) return t;
   } catch (_) {}
-  // 서버 위치에 따라 LG.com 이 봇 요청을 막을 때 — 크롤과 같은 Firecrawl 로 받는다
-  if (directOnly) return '';
-  const key = process.env.FIRECRAWL_API_KEY;
-  if (!key) return '';
-  try {
-    const r = await fetch('https://api.firecrawl.dev/v1/scrape', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ url, formats: ['rawHtml'], onlyMainContent: false }), signal: AbortSignal.timeout(120000) });
-    const j = await r.json().catch(() => ({}));
-    const t = (j.data && (j.data.rawHtml || j.data.html)) || '';
-    return /<(urlset|sitemapindex)\b/.test(t) ? t : '';
-  } catch (_) { return ''; }
+  return '';
 }
 
 const unesc = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');

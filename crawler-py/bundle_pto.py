@@ -117,12 +117,8 @@ def _sitemap_urls(cc: str) -> List[str]:
         return json.loads(cache.read_text(encoding="utf-8"))
     sm = f"https://www.lg.com/{cc}/sitemap.xml"
     urls = []
-    try:
-        r = requests.get(sm, headers={"User-Agent": UA}, timeout=60)
-        urls = re.findall(r"<loc>([^<]+)</loc>", r.text) if r.ok else []
-    except Exception as e:
-        print(f"   ⚠️ sitemap 직접 요청 실패: {str(e)[:100]}")
-    if not urls:     # 배포 서버(Railway)는 lg.com 직접 요청이 403 → Firecrawl rawHtml (하루 캐시라 국가당 1회)
+    # 2026-12-01: Firecrawl 먼저 (aem_model.fetch_raw_html → lg_fetch, 하루 캐시라 국가당 1회). 직접 요청은 LG_DIRECT 일 때 그 안에서
+    if True:
         try:
             from aem_model import fetch_raw_html
             urls = re.findall(r"<loc>([^<]+)</loc>", fetch_raw_html(sm, os.getenv("FIRECRAWL_API_KEY", "")))

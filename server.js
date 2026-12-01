@@ -2026,6 +2026,13 @@ async function probeImageSize(url) {
   const cache = _loadImgDims();
   if (url in cache) return cache[url];                            // 실패(null)도 캐시해 재프로브 방지
   let dims = null;
+  // lg.com 이미지는 이미지 사본(image-cache — 로컬 · 버킷 → Firecrawl)으로 (2026-12-01)
+  const ic = require('./image-cache');
+  if (ic.lgUrl(url)) {
+    try { dims = _parseImageSize((await ic.get(url)).buf); } catch { /* 실패 → null */ }
+    cache[url] = dims;
+    return dims;
+  }
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 6000);
@@ -2356,6 +2363,14 @@ ${sectionsHtml}
 app.get('/api/proxy-image', async (req, res) => {
   const imageUrl = req.query.url;
   if (!imageUrl) return res.status(400).send('Missing url param');
+  // lg.com 이미지 (2026-12-01): 이미지 사본(image-cache — 로컬 · 버킷 → Firecrawl)으로. 직접 받기는 Railway 주소라 lg.com 이 막는다
+  const ic = require('./image-cache');
+  if (ic.lgUrl(imageUrl)) {
+    try {
+      const { buf, type } = await ic.get(imageUrl);
+      return res.set({ 'Access-Control-Allow-Origin': '*', 'Content-Type': type, 'Cache-Control': 'public, max-age=3600' }).send(buf);
+    } catch (e) { return res.status(e.gone ? 404 : 502).send(e.message); }
+  }
   try {
     const https = require('https');
     const http = require('http');

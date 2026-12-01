@@ -113,6 +113,17 @@ def firecrawl_scrape(url: str, mobile: bool) -> dict:
 # Step 2. Playwright — PC/모바일 풀페이지 스크린샷 + 타일링
 # ═════════════════════════════════════════════════════════════════════
 def capture_screenshot(url: str, out_png: Path, mobile: bool):
+    # 2026-12-01: lg.com 직접 접속은 LG_DIRECT 일 때만 — 아니면 Firecrawl 전체 화면 캡처(fullshot.capture_firecrawl)를 PNG 로
+    import lg_fetch
+    if not lg_fetch.direct_allowed():
+        import fullshot
+        from PIL import Image
+        tmp = out_png.with_suffix(".fc.jpg")
+        fullshot.capture_firecrawl(url, tmp, 1920, 92)
+        Image.open(tmp).convert("RGB").save(out_png, "PNG")
+        tmp.unlink(missing_ok=True)
+        print(f"→ [Step2] Firecrawl 풀페이지 스크린샷 → {out_png.name}")
+        return
     from playwright.sync_api import sync_playwright
     device = "mobile" if mobile else "pc"
     print(f"→ [Step2] Playwright {device.upper()} 풀페이지 스크린샷...")

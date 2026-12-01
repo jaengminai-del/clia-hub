@@ -30,19 +30,24 @@ def image_proxy() -> Optional[str]:
 
 
 def fetch_bytes(url: str, timeout: int = 20) -> bytes:
-    """LG 이미지 bytes — 직접 받고, 실패하면(403 등) 서버 이미지 중계로 다시 받는다. 둘 다 실패하면 예외."""
+    """LG 이미지 bytes (2026-12-01): 서버 이미지 중계(이미지 사본 — 로컬 · 버킷 → Firecrawl) 먼저, 직접은 LG_DIRECT 일 때만.
+    중계가 없는 환경(로컬 실행)은 lg_fetch 가 Firecrawl 로. 모두 실패하면 예외."""
+    import lg_fetch
     headers = {"User-Agent": UA, "Referer": "https://www.lg.com/"}
-    try:
+    proxy = image_proxy()
+    if proxy and lg_fetch.mode() != "direct":
+        try:
+            r = requests.get(proxy + quote(url, safe=""), headers=headers, timeout=timeout)
+            r.raise_for_status()
+            return r.content
+        except Exception:
+            if not lg_fetch.direct_allowed():
+                raise
+    if lg_fetch.direct_allowed():
         r = requests.get(url, headers=headers, timeout=timeout)
         r.raise_for_status()
         return r.content
-    except Exception:
-        proxy = image_proxy()
-        if not proxy:
-            raise
-        r = requests.get(proxy + quote(url, safe=""), headers=headers, timeout=timeout)
-        r.raise_for_status()
-        return r.content
+    return lg_fetch.fetch_bytes(url, timeout)
 
 
 def fetch_image(url: str, timeout: int = 20) -> Optional[Image.Image]:

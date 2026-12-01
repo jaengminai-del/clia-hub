@@ -138,6 +138,17 @@ def firecrawl_scrape(url: str, mobile: bool, screenshot: bool = False) -> dict:
 # Step 2. Playwright — PC/모바일 풀페이지 스크린샷 + 타일링
 # ═════════════════════════════════════════════════════════════════════
 def capture_screenshot(url: str, out_png: Path, mobile: bool):
+    # 2026-12-01: lg.com 직접 접속은 LG_DIRECT 일 때만 — 아니면 Firecrawl 전체 화면 캡처(fullshot.capture_firecrawl)를 PNG 로
+    import lg_fetch
+    if not lg_fetch.direct_allowed():
+        import fullshot
+        from PIL import Image
+        tmp = out_png.with_suffix(".fc.jpg")
+        fullshot.capture_firecrawl(url, tmp, 1920, 92)
+        Image.open(tmp).convert("RGB").save(out_png, "PNG")
+        tmp.unlink(missing_ok=True)
+        print(f"→ [Step2] Firecrawl 풀페이지 스크린샷 → {out_png.name}")
+        return
     from playwright.sync_api import sync_playwright
     device = "mobile" if mobile else "pc"
     print(f"→ [Step2] Playwright {device.upper()} 풀페이지 스크린샷...")
@@ -1255,6 +1266,9 @@ def fetch_product_html(url: str):
         print(f"   ! {reasons[-1]} — 다시 시도")
         time.sleep(5 * (attempt + 1))
     try:
+        import lg_fetch
+        if not lg_fetch.direct_allowed():   # 2026-12-01: 직접 받기는 LG_DIRECT 일 때만
+            raise RuntimeError("direct lg.com requests are off (LG_DIRECT)")
         html = direct_fetch(url)
         ok, why = aem_model.page_check(html, url)
         if ok:
@@ -1302,7 +1316,21 @@ def _clean_media(mirror: dict) -> None:
             if m.get(k): m[k] = enc(m[k])
     urls = sorted({m.get(k) for m in items for k in ("pc_url", "mobile_url") if m.get(k) and m.get("type") != "video"})
     ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
+    import lg_fetch
+    proxy = os.environ.get("CLIA_IMAGE_PROXY", "")
+    def dead_via_copy(u):
+        # 2026-12-01: 서버 이미지 사본(로컬 · 버킷 → Firecrawl)으로 — 받힌 이미지는 슬라이스 그릴 때 다시 쓴다. 404 = 없어진 이미지
+        from urllib.parse import quote as _q
+        try:
+            r = requests.get(proxy + _q(u, safe=""), timeout=90)
+            if r.status_code == 404: return u, "HTTP 404"
+            if r.status_code == 200 and len(r.content) < 300: return u, f"placeholder ({len(r.content)} bytes)"
+        except Exception:
+            pass
+        return u, None
     def dead(u):
+        if not lg_fetch.direct_allowed():
+            return dead_via_copy(u) if proxy else (u, None)
         # curl: LG 봇 차단은 파이썬 requests/urllib 에 403 을 주지만 curl 에는 실제 상태를 준다. 403 등은 '불확실'로 둔다
         import subprocess
         try:
