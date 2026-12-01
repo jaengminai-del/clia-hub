@@ -10,40 +10,40 @@
 (function () {
   const TR = {
     en: { stAll: 'All', stPending: 'Pending', stApproved: 'Approved', stChanges: 'Changes requested', stRemoved: 'Removed', aiFlag: 'AI check needed', famAll: 'All product groups',
-      selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore', oneByOne: 'View one by one',
-      share: 'Share', shareOff: 'Turn off link', copied: (d) => `Link copied · expires ${d}`, copiedNew: 'New link copied · the previous link no longer works', copyT: 'Copy this link', offDone: 'Link turned off',
+      selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore',
+      share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
       nameT: 'Your name', nameGo: 'Continue', chgT: 'Request changes', chgN: (n) => (n === 1 ? '1 product' : `${n} products`), reason: 'Reason', posL: (k, n) => `Image ${k} of ${n}`, send: 'Send request', cancel: 'Cancel',
       doneN: { ok: (n) => `${n} approved`, changes: (n) => `${n} change ${n === 1 ? 'request' : 'requests'} sent`, remove: (n) => `${n} removed`, undo: (n) => `${n} restored` }, skippedN: (n) => `${n} skipped`, undo: 'Undo',
       dlT: (n) => (n === 1 ? '1 product has a change request' : `${n} products have change requests`), dlB: 'Their rows stay unchanged in this Excel.', dlBlock: 'Approve or remove them before you download.', dlGo: 'Download anyway', okB: 'OK',
       share_expired: 'This link has expired', share_revoked: 'This link was turned off', share_not_found: 'This link does not exist', share_rate_limited: 'Too many attempts. Try again later.',
       acts: { approve: 'Approved', request_changes: 'Changes requested', remove: 'Removed', restore: 'Restored', retry: 'Prepared again', reject: 'Rejected', reset: 'Reset' }, viaShare: 'Shared link', histT: 'History', noneF: 'No products match' },
     th: { stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว', aiFlag: 'AI ให้ตรวจสอบ', famAll: 'ทุกกลุ่มสินค้า',
-      selAll: 'เลือกทั้งหมด', selN: (n) => `เลือก ${n} รายการ`, approve: 'อนุมัติ', reqChanges: 'ขอแก้ไข', rmAct: 'นำออก', restore: 'กู้คืน', oneByOne: 'ดูทีละรายการ',
-      share: 'แชร์', shareOff: 'ปิดลิงก์', copied: (d) => `คัดลอกลิงก์แล้ว · หมดอายุ ${d}`, copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', copyT: 'คัดลอกลิงก์นี้', offDone: 'ปิดลิงก์แล้ว',
+      selAll: 'เลือกทั้งหมด', selN: (n) => `เลือก ${n} รายการ`, approve: 'อนุมัติ', reqChanges: 'ขอแก้ไข', rmAct: 'นำออก', restore: 'กู้คืน',
+      share: 'แชร์', shareOff: 'ปิดลิงก์', makeLink: 'สร้างลิงก์', copyB: 'คัดลอก', expires: (d) => `หมดอายุ ${d}`, offQ: 'ปิดลิงก์นี้ไหม?', copied: 'คัดลอกลิงก์แล้ว', copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', offDone: 'ปิดลิงก์แล้ว',
       nameT: 'ชื่อของคุณ', nameGo: 'ดำเนินการต่อ', chgT: 'ขอแก้ไข', chgN: (n) => `${n} รายการ`, reason: 'เหตุผล', posL: (k, n) => `รูปที่ ${k} จาก ${n}`, send: 'ส่งคำขอ', cancel: 'ยกเลิก',
       doneN: { ok: (n) => `อนุมัติ ${n} รายการ`, changes: (n) => `ส่งคำขอแก้ไข ${n} รายการ`, remove: (n) => `นำออก ${n} รายการ`, undo: (n) => `กู้คืน ${n} รายการ` }, skippedN: (n) => `ข้าม ${n} รายการ`, undo: 'เลิกทำ',
       dlT: (n) => `มี ${n} รายการที่ขอแก้ไข`, dlB: 'แถวเหล่านี้ใน Excel จะคงเดิม', dlBlock: 'โปรดอนุมัติหรือนำออกก่อนดาวน์โหลด', dlGo: 'ดาวน์โหลดต่อ', okB: 'ตกลง',
       share_expired: 'ลิงก์นี้หมดอายุแล้ว', share_revoked: 'ลิงก์นี้ถูกปิดแล้ว', share_not_found: 'ไม่พบลิงก์นี้', share_rate_limited: 'ลองหลายครั้งเกินไป โปรดลองใหม่ภายหลัง',
       acts: { approve: 'อนุมัติ', request_changes: 'ขอแก้ไข', remove: 'นำออก', restore: 'กู้คืน', retry: 'เตรียมใหม่', reject: 'ไม่อนุมัติ', reset: 'รีเซ็ต' }, viaShare: 'ลิงก์ที่แชร์', histT: 'ประวัติ', noneF: 'ไม่มีสินค้าที่ตรงกัน' },
     ko: { stAll: '전체', stPending: '대기', stApproved: '승인', stChanges: '수정 요청', stRemoved: '삭제', aiFlag: 'AI 확인 필요', famAll: '전체 제품군',
-      selAll: '전체 선택', selN: (n) => `${n}개 선택`, approve: '승인', reqChanges: '수정 요청', rmAct: '삭제', restore: '되돌리기', oneByOne: '하나씩 보기',
-      share: '공유하기', shareOff: '링크 끄기', copied: (d) => `링크를 복사했어요 · ${d}까지`, copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', copyT: '이 링크를 복사하세요', offDone: '링크를 껐어요',
+      selAll: '전체 선택', selN: (n) => `${n}개 선택`, approve: '승인', reqChanges: '수정 요청', rmAct: '삭제', restore: '되돌리기',
+      share: '공유하기', shareOff: '링크 끄기', makeLink: '링크 만들기', copyB: '복사', expires: (d) => `${d}까지`, offQ: '이 링크를 끌까요?', copied: '링크를 복사했어요', copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', offDone: '링크를 껐어요',
       nameT: '이름', nameGo: '계속', chgT: '수정 요청', chgN: (n) => `제품 ${n}개`, reason: '사유', posL: (k, n) => `이미지 ${k} / ${n}`, send: '요청 보내기', cancel: '취소',
       doneN: { ok: (n) => `${n}개 승인했어요`, changes: (n) => `${n}개 수정 요청했어요`, remove: (n) => `${n}개 삭제했어요`, undo: (n) => `${n}개 되돌렸어요` }, skippedN: (n) => `${n}개 건너뜀`, undo: '되돌리기',
       dlT: (n) => `수정 요청이 남은 제품이 ${n}개 있어요`, dlB: '이 제품들의 행은 엑셀에 원래 내용 그대로 둬요.', dlBlock: '받기 전에 승인하거나 삭제해 주세요.', dlGo: '그래도 받기', okB: '확인',
       share_expired: '링크가 만료됐어요', share_revoked: '링크가 꺼졌어요', share_not_found: '없는 링크예요', share_rate_limited: '시도가 너무 많아요. 잠시 뒤에 다시 열어 주세요.',
       acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
     de: { stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt', aiFlag: 'KI-Prüfung nötig', famAll: 'Alle Produktgruppen',
-      selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen', oneByOne: 'Einzeln ansehen',
-      share: 'Teilen', shareOff: 'Link deaktivieren', copied: (d) => `Link kopiert · gültig bis ${d}`, copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', copyT: 'Diesen Link kopieren', offDone: 'Link deaktiviert',
+      selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen',
+      share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
       nameT: 'Ihr Name', nameGo: 'Weiter', chgT: 'Änderung anfragen', chgN: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), reason: 'Grund', posL: (k, n) => `Bild ${k} von ${n}`, send: 'Anfrage senden', cancel: 'Abbrechen',
       doneN: { ok: (n) => `${n} freigegeben`, changes: (n) => (n === 1 ? '1 Änderungsanfrage gesendet' : `${n} Änderungsanfragen gesendet`), remove: (n) => `${n} entfernt`, undo: (n) => `${n} wiederhergestellt` }, skippedN: (n) => `${n} übersprungen`, undo: 'Rückgängig',
       dlT: (n) => (n === 1 ? '1 Produkt hat eine Änderungsanfrage' : `${n} Produkte haben Änderungsanfragen`), dlB: 'Ihre Zeilen bleiben in dieser Excel-Datei unverändert.', dlBlock: 'Geben Sie sie vor dem Herunterladen frei oder entfernen Sie sie.', dlGo: 'Trotzdem herunterladen', okB: 'OK',
       share_expired: 'Dieser Link ist abgelaufen', share_revoked: 'Dieser Link wurde deaktiviert', share_not_found: 'Diesen Link gibt es nicht', share_rate_limited: 'Zu viele Versuche. Bitte später erneut öffnen.',
       acts: { approve: 'Freigegeben', request_changes: 'Änderung angefragt', remove: 'Entfernt', restore: 'Wiederhergestellt', retry: 'Neu vorbereitet', reject: 'Abgelehnt', reset: 'Zurückgesetzt' }, viaShare: 'Geteilter Link', histT: 'Verlauf', noneF: 'Keine passenden Produkte' },
     ar: { stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة', aiFlag: 'تنبيه من الذكاء الاصطناعي', famAll: 'كل مجموعات المنتجات',
-      selAll: 'تحديد الكل', selN: (n) => `تم تحديد ${n}`, approve: 'اعتماد', reqChanges: 'طلب تعديل', rmAct: 'إزالة', restore: 'استعادة', oneByOne: 'عرض واحدًا تلو الآخر',
-      share: 'مشاركة', shareOff: 'إيقاف الرابط', copied: (d) => `تم نسخ الرابط · ينتهي في ${d}`, copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', copyT: 'انسخ هذا الرابط', offDone: 'تم إيقاف الرابط',
+      selAll: 'تحديد الكل', selN: (n) => `تم تحديد ${n}`, approve: 'اعتماد', reqChanges: 'طلب تعديل', rmAct: 'إزالة', restore: 'استعادة',
+      share: 'مشاركة', shareOff: 'إيقاف الرابط', makeLink: 'إنشاء رابط', copyB: 'نسخ', expires: (d) => `ينتهي في ${d}`, offQ: 'إيقاف هذا الرابط؟', copied: 'تم نسخ الرابط', copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', offDone: 'تم إيقاف الرابط',
       nameT: 'اسمك', nameGo: 'متابعة', chgT: 'طلب تعديل', chgN: (n) => `${n} منتج`, reason: 'السبب', posL: (k, n) => `الصورة ${k} من ${n}`, send: 'إرسال الطلب', cancel: 'إلغاء',
       doneN: { ok: (n) => `تم اعتماد ${n}`, changes: (n) => `أُرسل ${n} طلب تعديل`, remove: (n) => `تمت إزالة ${n}`, undo: (n) => `تمت استعادة ${n}` }, skippedN: (n) => `تم تخطي ${n}`, undo: 'تراجع',
       dlT: (n) => `${n} منتج عليه طلب تعديل`, dlB: 'تبقى صفوفها في ملف Excel هذا دون تغيير.', dlBlock: 'اعتمدها أو أزلها قبل التنزيل.', dlGo: 'تنزيل على أي حال', okB: 'حسنًا',
@@ -73,6 +73,7 @@
         try { history[push ? 'pushState' : 'replaceState']({ bulk: 1 }, '', href); } catch (_) {}
       }
       if (cur.get('embed') === '1' && parent !== window) try { parent.postMessage({ type: 'clia-bulk-url', q: q ? '?' + q : '' }, '*'); } catch (_) {}
+      if (!isShare()) shareIcon(next.step === 'review');   // 공유 아이콘은 Review 단계에서만 (머리 오른쪽)
     },
   };
   window.BulkNav = BulkNav;
@@ -197,12 +198,12 @@
     const el = k.frame(core, 3, true);
     const F = filterOf(), sel = new Set();
     k.nav({ job: C.share ? null : C.job.id, step: 'review', view: null, set: null, row: null }, C.push); C.push = false;
-    const share = !!C.share, sh = C.job.share;
+    const share = !!C.share;
     const fams = [...new Set(C.units.map((u) => k.familyOf(u)).filter(Boolean))].sort((a, b) => a.localeCompare(b, core.L));
     if (F.fam && !fams.includes(F.fam)) F.fam = '';
     const btn = (id, label, pri, extra = '') => `<button class="dk-act${pri ? ' pri' : ''}" id="${id}" type="button"${extra}>${e(label)}</button>`;
-    el.innerHTML = `<div class="gd gd-pg rv" id="rv"><div class="gd-top"><div class="gd-acts" id="rvActs">
-        ${share ? '' : btn('rvShare', T.share) + (sh ? btn('rvOff', T.shareOff) : '')}${btn('rvOne', T.oneByOne)}${share ? '' : btn('rvGo', T.goDl, true)}</div></div>
+    el.innerHTML = `<div class="gd gd-pg rv${share ? ' rv-nobar' : ''}" id="rv"><div class="gd-top"><div class="gd-acts" id="rvActs">
+        ${share ? '' : btn('rvGo', T.goDl, true)}</div></div>
       <div class="rv-bar" id="rvBar">
         <div class="rv-row rv-chips" role="group" id="rvF"></div>
         <div class="rv-row">
@@ -263,7 +264,6 @@
       const picked = [...sel].map((x) => unitOf.get(x)).filter(Boolean);
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; });
-      const one = byId('rvOne'); if (one) one.disabled = !shown;
       const go = byId('rvGo'); if (go) go.disabled = C2.job.status !== 'ready' || k.running();
       return elig;
     }
@@ -294,7 +294,6 @@
     };
     grid.addEventListener('click', (ev) => { const t = ev.target.closest('.rv-it'); if (t && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k); });
     grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
-    byId('rvOne').onclick = () => openOne(null);
     const go = byId('rvGo');
     if (go) go.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; C.chgOk = true; k.finishView(core, true); };
     // 일괄: 고른 것 중 할 수 있는 것만 (승인: 준비됨 · 막는 문제 없음 · 삭제 안 됨) — 나머지는 건너뜀 수로
@@ -314,17 +313,6 @@
       }
       paint();
     }; });
-    // 공유하기 · 링크 끄기 (소유자)
-    const shareB = byId('rvShare');
-    if (shareB) shareB.onclick = () => doShare(core, shareB);
-    const offB = byId('rvOff');
-    if (offB) offB.onclick = async () => {
-      offB.disabled = true;
-      try { await fetch(`/api/v1/bulk/jobs/${C.job.id}/share`, { method: 'DELETE' }).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); }); }
-      catch (err) { offB.disabled = false; k.alertLine(core, C.T.err + err.message); return; }
-      try { localStorage.removeItem('clia-bulk-share-' + C.job.id); } catch (_) {}
-      C.job.share = null; toast(core, T.offDone); list(core);
-    };
     paint();
     // 다시 준비 중 · 진행 중이면 2.5초마다 (공유 링크도) — 바뀐 칸만 다시
     (async () => {
@@ -335,32 +323,102 @@
   // 하나씩 보기에서 결정한 뒤 (bulk-check.js) — 공유 링크면 이름을 먼저 물었다
   function decided() {}
 
-  // ── 공유하기: 이 브라우저에 링크가 있고 서버에서도 켜져 있으면 그대로 복사, 아니면 새로 (이전 것은 꺼짐) ──
-  async function doShare(core, b) {
-    const k = K(), C = k.ctx(), T = tr(core.L);
-    const keyS = 'clia-bulk-share-' + C.job.id;
-    let saved = null; try { saved = JSON.parse(localStorage.getItem(keyS) || 'null'); } catch (_) {}
-    let link = saved && C.job.share && saved.id === C.job.share.id && saved.expiresAt > Date.now() ? saved : null, fresh = false;
-    b.disabled = true;
-    try {
-      if (!link) {
-        const r = await core.api(`/api/v1/bulk/jobs/${C.job.id}/share`, { by: (() => { try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } })() });
-        fresh = !!C.job.share;   // 켜진 링크가 있었는데 이 브라우저엔 없음 → 새 링크로 바뀜
-        link = { url: location.origin + r.url, id: r.id, expiresAt: r.expiresAt };
-        try { localStorage.setItem(keyS, JSON.stringify(link)); } catch (_) {}
-        C.job.share = { id: r.id, expiresAt: r.expiresAt };
-      }
-    } catch (err) { b.disabled = false; k.alertLine(core, C.T.err + err.message); return; }
-    b.disabled = false;
-    const day = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric' }).format(new Date(link.expiresAt));
-    let copied = false;
-    try { await navigator.clipboard.writeText(link.url); copied = true; } catch (_) {}
-    if (!copied) {   // iframe 등에서 클립보드가 막히면: 링크를 골라 둔 칸 (직접 복사)
-      await dialog(core, { title: T.copyT, body: `<input class="ck-mailin rv-in" id="rvLink" readonly value="${core.esc(link.url)}">`, buttons: [{ label: T.okB, pri: true }],
-        init: (m) => { const i = m.querySelector('#rvLink'); setTimeout(() => { i.focus(); i.select(); try { copied = document.execCommand('copy'); } catch (_) {} }, 0); } });
+  // ── 공유 (2026-12-01 장혁 피드백): Review 화면 머리 오른쪽, 닫기(X) 바로 옆 아이콘 하나 ──
+  //   누르면 이 브라우저에 링크가 있으면 바로 복사 + 짧은 알림, 그리고 작은 팝오버:
+  //   주소 + [복사] · 만료일 한 줄 + [링크 끄기](확인 한 번). 링크가 없으면 [링크 만들기]만 (켜진 링크가 서버에만 있으면 만료일 · 링크 끄기도 —
+  //   토큰은 서버에 해시로만 있어 다시 보여 줄 수 없다. 새로 만들면 이전 링크는 꺼짐)
+  const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></svg>';
+  const shareKey = (C) => 'clia-bulk-share-' + C.job.id;
+  function savedLink(C) {
+    let s = null; try { s = JSON.parse(localStorage.getItem(shareKey(C)) || 'null'); } catch (_) {}
+    return s && C.job.share && s.id === C.job.share.id && s.expiresAt > Date.now() ? s : null;
+  }
+  const ownerCtx = () => { const C = window.BulkCheck && K().ctx(); return C && C.job && C.job.id && !C.share && C.job.check ? C : null; };
+  /** 주소가 바뀔 때마다 (BulkNav.patch): Review 단계면 아이콘, 아니면 숨김 */
+  function shareIcon(on) {
+    let b = document.getElementById('rvShare');
+    const C = on && ownerCtx();
+    if (!C) { if (b) b.hidden = true; closePop(); return; }
+    const T = tr(C.core.L);
+    if (!b) {
+      b = document.createElement('button'); b.id = 'rvShare'; b.type = 'button'; b.className = 'x rv-shi'; b.innerHTML = SHARE_SVG;
+      b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+      document.getElementById('close').before(b);
+      b.onclick = () => (document.getElementById('rvPop') ? closePop() : openShare());
     }
-    toast(core, fresh ? T.copiedNew : T.copied(day));
-    if (!document.getElementById('rvOff')) list(core);   // [링크 끄기] 가 나오게
+    b.setAttribute('aria-label', T.share); b.title = T.share; b.hidden = false;
+  }
+  async function openShare() {
+    const C = ownerCtx(); if (!C) return;
+    renderPop();
+    const link = savedLink(C);
+    if (link) await copy(C.core, link.url, false);
+  }
+  function closePop() {
+    const p = document.getElementById('rvPop'); if (!p) return;
+    p.remove(); document.removeEventListener('pointerdown', popOut, true); document.removeEventListener('keydown', popKey, true);
+    const b = document.getElementById('rvShare'); if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  const popOut = (ev) => { if (!ev.target.closest('#rvPop, #rvShare, .rv-modal')) closePop(); };
+  const popKey = (ev) => { if (ev.key === 'Escape' && !document.querySelector('.rv-modal')) { ev.stopPropagation(); closePop(); const b = document.getElementById('rvShare'); if (b) b.focus(); } };
+  function renderPop() {
+    const C = ownerCtx(); if (!C) return;
+    const core = C.core, T = tr(core.L), e = core.esc, link = savedLink(C), on = C.job.share, b = document.getElementById('rvShare');
+    let p = document.getElementById('rvPop');
+    if (!p) {
+      p = document.createElement('div'); p.id = 'rvPop'; p.className = 'rv-pop'; p.setAttribute('role', 'dialog');
+      document.body.appendChild(p);
+      document.addEventListener('pointerdown', popOut, true); document.addEventListener('keydown', popKey, true);
+      b.setAttribute('aria-expanded', 'true');
+    }
+    p.setAttribute('aria-label', T.share);
+    const day = on ? new Intl.DateTimeFormat(core.L, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(on.expiresAt)) : '';
+    p.innerHTML = (link ? `<div class="rv-pl"><input class="rv-pu" id="rvLink" readonly value="${e(link.url)}" aria-label="${e(T.share)}"><button class="dk-act" id="rvCopy" type="button">${e(T.copyB)}</button></div>`
+      : `<button class="dk-act pri rv-mk" id="rvMake" type="button">${e(T.makeLink)}</button>`)
+      + (on ? `<div class="rv-pe"><span>${e(T.expires(day))}</span><button class="rv-off" id="rvOff" type="button">${e(T.shareOff)}</button></div>` : '');
+    const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+    Object.assign(p.style, { top: Math.round(r.bottom + 8) + 'px', left: rtl ? Math.max(16, Math.round(r.left)) + 'px' : '', right: rtl ? '' : Math.max(16, Math.round(innerWidth - r.right)) + 'px' });
+    const inp = p.querySelector('#rvLink'); if (inp) inp.onfocus = () => inp.select();
+    const cp = p.querySelector('#rvCopy'); if (cp) cp.onclick = () => copy(core, link.url, false);
+    const mk = p.querySelector('#rvMake'); if (mk) mk.onclick = () => make(core, mk);
+    const off = p.querySelector('#rvOff'); if (off) off.onclick = () => turnOff(core, off);
+    if (!reduced() && !p._shown) { p._shown = true; p.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.16,1,.3,1)' }); }
+  }
+  async function copy(core, url, fresh) {
+    const T = tr(core.L);
+    let ok = false;
+    try { await navigator.clipboard.writeText(url); ok = true; } catch (_) {}
+    if (!ok) {   // iframe 등에서 클립보드가 막히면 팝오버의 주소 칸을 골라 복사 (안 되면 골라 둔 채로 — 직접 복사)
+      const i = document.getElementById('rvLink');
+      if (i) { i.focus(); i.select(); try { ok = document.execCommand('copy'); } catch (_) {} }
+    }
+    if (ok) toast(core, fresh ? T.copiedNew : T.copied);
+  }
+  async function make(core, btn) {
+    const C = ownerCtx(); if (!C) return;
+    btn.disabled = true;
+    let r;
+    try { r = await core.api(`/api/v1/bulk/jobs/${C.job.id}/share`, { by: (() => { try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } })() }); }
+    catch (err) { btn.disabled = false; K().alertLine(core, C.T.err + err.message); return; }
+    const fresh = !!C.job.share;   // 켜진 링크가 있었는데 이 브라우저엔 없음 → 새 링크로 바뀜
+    const link = { url: location.origin + r.url, id: r.id, expiresAt: r.expiresAt };
+    try { localStorage.setItem(shareKey(C), JSON.stringify(link)); } catch (_) {}
+    C.job.share = { id: r.id, createdAt: r.createdAt, expiresAt: r.expiresAt };
+    renderPop();
+    await copy(core, link.url, fresh);
+  }
+  async function turnOff(core, btn) {
+    const C = ownerCtx(); if (!C) return;
+    const T = tr(core.L);
+    const ok = await dialog(core, { title: T.offQ, buttons: [{ label: T.cancel, value: false }, { label: T.shareOff, pri: true, value: true }] });
+    if (ok !== true) return;
+    btn.disabled = true;
+    try { const r = await fetch(`/api/v1/bulk/jobs/${C.job.id}/share`, { method: 'DELETE' }); if (!r.ok) throw new Error('HTTP ' + r.status); }
+    catch (err) { btn.disabled = false; K().alertLine(core, C.T.err + err.message); return; }
+    try { localStorage.removeItem(shareKey(C)); } catch (_) {}
+    C.job.share = null;
+    renderPop();
+    toast(core, T.offDone);
   }
 
   // ── 공유 링크로 열기 ──

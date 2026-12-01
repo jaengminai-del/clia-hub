@@ -100,13 +100,34 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await pg.click('#dkBack');
   await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
 
-  // 공유하기: 링크 복사 (새 링크 — 이전 링크는 꺼짐)
-  await pg.click('#rvShare');
-  await pg.waitForSelector('.rv-toast:not([hidden])');
+  // 하나씩 보기 글자 버튼은 없다 (칸을 누르면 하나씩 보기)
+  assert.equal(await pg.locator('#rvOne').count(), 0);
+  assert.deepEqual(await pg.locator('#rvActs .dk-act').allTextContents(), ['Confirm & download']);
+  // 공유: 머리 오른쪽 닫기(X) 바로 옆 아이콘 (글자 없이, 이름은 aria-label)
+  const icon = pg.locator('.hd #rvShare');
+  assert.equal(await icon.getAttribute('aria-label'), 'Share');
+  assert.equal((await icon.textContent()).trim(), '');
+  assert.equal(await pg.evaluate(() => document.getElementById('rvShare').nextElementSibling.id), 'close');
+  // 서버에 켜진 링크(테스트 서버가 만든 것)는 있지만 이 브라우저엔 주소가 없음 → 팝오버: 링크 만들기 + 만료일 · 링크 끄기
+  await icon.click();
+  await pg.waitForSelector('#rvPop');
+  assert.ok(await pg.locator('#rvMake').isVisible());
+  assert.match(await pg.locator('.rv-pe span').textContent(), /^Expires /);
+  await pg.click('#rvMake');
+  await pg.waitForSelector('#rvPop #rvLink');
+  assert.equal(await pg.locator('.rv-toast span').textContent(), 'New link copied · the previous link no longer works');
   const link = await pg.evaluate(() => navigator.clipboard.readText());
   assert.match(link, new RegExp(`^${base}/bulk/s/[A-Za-z0-9_-]{43}$`));
+  assert.equal(await pg.locator('#rvLink').inputValue(), link);
   assert.ok(!link.includes(info.job));
-  assert.ok(await pg.locator('#rvOff').isVisible());
+  // Esc 로 닫고, 다시 누르면 바로 복사 + 알림
+  await pg.keyboard.press('Escape');
+  assert.equal(await pg.locator('#rvPop').count(), 0);
+  await pg.evaluate(() => navigator.clipboard.writeText(''));
+  await icon.click();
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === 'Link copied');
+  assert.equal(await pg.evaluate(() => navigator.clipboard.readText()), link);
+  await pg.keyboard.press('Escape');
 
   // ── 공유 링크로 (다른 브라우저 — 저장된 것 없음) ──
   const guest = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -118,7 +139,8 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await gp.fill('#rvName', 'Mina');
   await gp.click('.rv-modal .clia-btn.primary');
   await gp.waitForSelector('#rv .rv-it', { state: 'attached' });
-  assert.equal(await gp.locator('#rvShare').count(), 0, 'no share button');
+  assert.equal(await gp.locator('#rvShare').count(), 0, 'no share icon');
+  assert.equal(await gp.locator('#rvActs .dk-act').count(), 0, 'no buttons above the list');
   assert.equal(await gp.locator('#rvGo').count(), 0, 'no download');
   assert.equal(await gp.locator('#close').isVisible(), false);
   assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
@@ -145,9 +167,15 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(mine.comment, 'Price badge is outdated');
   assert.ok(mine.pos && mine.pos.slice >= 1);
 
-  // 링크 끄기 → 공유 화면은 '꺼짐'
-  await pg.click('#rvOff');
-  await pg.waitForSelector('#rvShare');
+  // 링크 끄기: 팝오버 안 · 확인 한 번 → 팝오버엔 링크 만들기만, 공유 화면은 '꺼짐'
+  await pg.click('#rvShare');
+  await pg.click('#rvPop #rvOff');
+  assert.equal(await pg.locator('#rvDlgT').textContent(), 'Turn off this link?');
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === 'Link turned off');
+  assert.equal(await pg.locator('#rvPop #rvOff').count(), 0);
+  assert.equal(await pg.locator('#rvPop #rvLink').count(), 0);
+  assert.ok(await pg.locator('#rvPop #rvMake').isVisible());
   await gp.reload();
   await gp.waitForSelector('.rv-dcard');
   assert.equal(await gp.locator('.rv-dcard b').textContent(), 'This link was turned off');
@@ -161,5 +189,9 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await ep.waitForSelector('#dk .dk-cc.dk-on');
   assert.equal(await ep.locator('#dkCap b').first().textContent(), 'WD-V12BK');
   assert.match(ep.url(), /embed=1&channel=shopee&lang=en&corp=th&check=1&job=[0-9a-f]{16}&step=review&view=one&row=7/);
+  assert.ok(await ep.locator('.hd #rvShare').isVisible(), 'share icon also in one-by-one review');
+  await ep.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=check`);
+  await ep.waitForSelector('#gd');
+  assert.equal(await ep.locator('.hd #rvShare:visible').count(), 0, 'no share icon on the Check step');
   assert.deepEqual(errors, []);
 });

@@ -63,8 +63,8 @@
 .rv-hm { color: var(--clia-gray-700); font-size: 12.5px; }
 .dk-log q { display: block; quotes: '“' '”'; padding-inline-start: 8px; border-inline-start: 2px solid var(--clia-gray-200); }
 
-/* 알림 줄 (위 가운데 — 아래에는 누르는 것을 두지 않는다) */
-.rv-toast { position: fixed; top: 116px; left: 50%; transform: translateX(-50%); z-index: 60; display: inline-flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: 40px; padding: 6px 8px 6px 18px; box-sizing: border-box; border-radius: 999px; background: var(--clia-gray-900); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(38,38,38,.18); }
+/* 알림 줄 (위 가운데, 단계 줄 위 — 버튼 줄을 가리지 않게 · 아래에는 누르는 것을 두지 않는다) */
+.rv-toast { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 60; display: inline-flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: 40px; padding: 6px 8px 6px 18px; box-sizing: border-box; border-radius: 999px; background: var(--clia-gray-900); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(38,38,38,.18); }
 .rv-toast[hidden] { display: none; }
 .rv-toast:not(:has(button)) { padding-inline-end: 18px; }
 .rv-toast button { height: 28px; padding: 0 14px; border: 0; border-radius: 999px; background: #fff; color: var(--clia-gray-900); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
@@ -91,7 +91,6 @@
 .rv-dcard svg { width: 40px; height: 40px; fill: none; stroke: var(--clia-gray-700); stroke-width: 1.8; stroke-linecap: round; }
 .rv-dcard b { font-size: 18px; }
 
-@media (max-width: 1179px) { .rv-toast { top: 150px; } }
 @media (max-width: 760px) {
   .rv-bar { gap: 12px; padding: 0 16px 12px; }
   .rv-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: -16px; padding-inline: 16px; }
@@ -107,3 +106,24 @@
   .rv-bulk .dk-act { flex: 1 1 0; padding: 0 8px; font-size: 13px; white-space: normal; line-height: 1.15; }
   .rv-ck { width: 26px; height: 26px; top: 6px; inset-inline-start: 6px; }
 }
+
+/* 공유 (2026-12-01 장혁 피드백): 머리 오른쪽 닫기(X) 옆 아이콘 · 누르면 작은 팝오버 (주소 + 복사 · 만료일 + 링크 끄기 / 링크 만들기) */
+.hd .rv-shi { display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.hd .rv-shi[hidden] { display: none; }
+.hd .rv-shi svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.hd .rv-shi[aria-expanded="true"] { border-color: var(--clia-gray-900); color: var(--clia-gray-900); }
+.hd .rv-shi:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.rv-pop { position: fixed; z-index: 65; width: 360px; max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(38,38,38,.14); }
+.rv-pl { display: flex; gap: 8px; }
+.rv-pu { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 8px; background: var(--clia-gray-50); font: inherit; font-size: 14px; color: var(--clia-gray-900); text-overflow: ellipsis; }
+.rv-pu:focus { outline: 2px solid var(--clia-gray-900); outline-offset: 0; }
+.rv-pop .dk-act { min-width: 0; height: 36px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.rv-mk { width: 100%; }
+.rv-pe { display: flex; align-items: center; gap: 16px; font-size: 14px; color: var(--clia-gray-900); }
+.rv-pe span { flex: 1; font-variant-numeric: tabular-nums; }
+.rv-off { height: 36px; padding: 0 4px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--clia-heritage); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.rv-off:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; border-radius: 4px; }
+.rv-off[disabled] { opacity: .4; cursor: default; }
+/* 위 버튼 줄이 비는 화면 (공유 링크로 연 Review — 받기 없음) */
+.rv-nobar > .gd-top { display: none; }
+.rv-nobar .rv-bar { padding-top: 8px; }
