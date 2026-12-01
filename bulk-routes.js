@@ -268,8 +268,10 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   const t0 = Date.now();
   // Archive (archive.js): 업로드만으로 — 상품 ID 가 있는 모든 행의 설명 칸을 지금 상태로. 응답 · 나라 확인 · 매칭과 따로 바로 뒤에서
   //   (LG.com 조회 없음). 행 목록 · 모델은 매칭이 행을 고치기 전에 지금 떠 둔다. 마켓 · 국가를 못 정하면 pending (목록에 안 섞임)
+  //   성능 · 합성 테스트는 ?archive=0 (또는 헤더 X-Archive: off) — Archive 에 남기지 않는다 (업로드 meta 에도 남겨 작업 · 받기 때도 기록 안 함)
   const archive = require('./archive');
-  archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: String(req.query.country || '').toLowerCase(), fileName, uploadAt: t0 })
+  const archiveOff = req.query.archive === '0' || /^(0|off|no|false)$/i.test(String(req.get('x-archive') || ''));
+  if (!archiveOff) archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: String(req.query.country || '').toLowerCase(), fileName, uploadAt: t0 })
     .then((r) => { if (r.status !== 'recorded') console.log(`[archive] upload ${fileName}: ${r.status} (${r.reason})`); })
     .catch((e) => console.warn('[archive] upload', id, e.message));
   // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
@@ -284,8 +286,8 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
       if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return { status: 400, body: bad }; }
       const out = await (check ? addCheckMatches(a, req.query.country, (p) => onProgress(withPct(p))) : addLgUrls(a, req.query.country));
       const at = Date.now();
-      await bulkJobs.saveUpload(id, buf, { fileName, at });
-      archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
+      await bulkJobs.saveUpload(id, buf, { fileName, at, ...(archiveOff ? { archive: false } : {}) });
+      if (!archiveOff) archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
       const st = out.selected && out.selected.stats;
       if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
       if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);

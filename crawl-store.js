@@ -349,7 +349,7 @@ async function getToFile(key, abs) {
 }
 
 module.exports = { enabled, listRemote, pullAll, whenPulled, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
-  listTrash, restoreProduct, pullKeys, TRASH_META, STAMP_RE,
+  listTrash, restoreProduct, pullKeys, TRASH_META, STAMP_RE, deleteKeys,
   bucketName: () => (config() || {}).bucket || '', s3: () => client() };   // 읽기 전용 점검용 (scripts/archive-backfill.js --count: 보관 규칙)
 
 if (require.main === module) {
