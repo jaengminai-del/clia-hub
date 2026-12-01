@@ -193,7 +193,9 @@ const blocking = x => x.blocked && !x.ok && x.k !== 'n12';   // 예전 작업 �
 const incompletePdp = it => it.unified !== true || !it.hash || !it.contentDigest ||
   (it.ai || []).some(blocking);
 // lg.com 에 내용이 없는 제품(empty): 엑셀 행은 그대로 두고 받기를 막지 않는다 (2026-11-28 결정)
-const exportBlocked = it => reviewWrites.has(it) || (it.check !== 'removed' && !it.empty &&
+// 이번 엑셀에서 빠진 행: 뺌(removed) · 수정 요청(changes — Review 2026-12-01, 원래 내용 그대로 두고 받기 전에 경고)
+const excluded = it => it.check === 'removed' || it.check === 'changes';
+const exportBlocked = it => reviewWrites.has(it) || (!excluded(it) && !it.empty &&
   (it.status !== 'ok' || it.retrying || incompletePdp(it)));
 const skuConflict = ({ descCol, skuCol, skus }) => Number(descCol) === Number(skuCol) && !!skus?.length;
 function assertSeparateColumns(job) {
@@ -208,7 +210,9 @@ async function workbookMatches(j, bytes, proofs) {
     });
   } catch (_) { return false; }
 }
-const included = it => it.status === 'ok' && it.check !== 'removed';
+const included = it => it.status === 'ok' && !excluded(it);
+// 수정 요청이 남은 채 받기: 기본은 경고만(화면), BULK_CHANGES_GATE=block 이면 서버가 막는다 (장혁 결정용 설정 하나)
+const changesGate = () => (process.env.BULK_CHANGES_GATE === 'block' ? 'block' : 'warn');
 // lg.com 화면에 기능 섹션도 스펙도 없는 제품 (lg-visibility 가 페이지 데이터에만 있는 섹션을 다 숨김, 예: T2310NBTB): 만들 PDP 가 없다 —
 //   실패가 아니라 'lg.com 에 내용 없음', 엑셀 행은 그대로 (2026-11-28 결정: lg.com 에 있는데 못 가져온 것만 오류)
 function lgEmpty(slug) {
@@ -228,6 +232,10 @@ function deliveryDenial(j) {
         it.checkedHash !== it.hash || it.checkedChannel !== j.channel ||
         it.checkedContentDigest !== it.contentDigest))) {
     return { status: 409, error: 'Some PDPs are incomplete or need review again', code: 'pdp_export_blocked' };
+  }
+  if (j.check && changesGate() === 'block' && j.items.some(it => it.check === 'changes')) {
+    return { status: 409, error: 'Some products have change requests', code: 'changes_requested',
+      changes: units(j.items.filter(it => it.check === 'changes')).length };
   }
   const approvals = require('./approvals');
   if (approvals.gateOn()) {
@@ -267,6 +275,12 @@ function deliver(j, row, { record = true } = {}) {
   });
 }
 
+// 지금 켜진 공유 링크 (꺼짐 · 만료 제외, 가장 최근 것) — bulk-share.js 가 j.shares 에 해시로 둔다
+function shareInfo(j) {
+  const now = Date.now();
+  const s = (j.shares || []).filter(x => !x.revokedAt && x.expiresAt > now).pop();
+  return s ? { id: s.id, createdAt: s.createdAt, expiresAt: s.expiresAt } : null;
+}
 function jobView(j) {
   const done = j.status !== 'running' && j.status !== 'queued';
   // 동영상 수(장면 바꾸기 버튼)는 이 기능 전에 끝난 작업 기록에 없어서 다시 열 때 센다
@@ -279,7 +293,7 @@ function jobView(j) {
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok)
       ? { ...it, ai: it.ai.map(x => (x.k === 'n12' ? { ...x, ok: true, blocked: false, cut: true } : x)) } : it))   // 예전 기록의 12장 차단은 정보로만
     .map(it => {
-      if (!j.check || it.check === 'removed' || it.status !== 'ok') return it;
+      if (!j.check || excluded(it) || it.status !== 'ok') return it;
       if (!exportBlocked(it) && isCurrentRow(j, it)) {
         return it.check !== 'ok' || (it.checkedHash === it.hash && it.checkedChannel === j.channel &&
           it.checkedContentDigest === it.contentDigest && (!approvals.gateOn() || !pendingSlugs.has(it.slug))) ? it : { ...it, check: null };
@@ -304,7 +318,10 @@ function jobView(j) {
     skus: j.skus || [], items: its, file: j.status === 'ready' && (!j.check || !deliveryDenial(j)) ? `/api/v1/bulk/jobs/${j.id}/file` : null, fileName: j.outName, at: j.at, finishedAt: j.finishedAt,
     // 벌크 Check (?check=1): 라이브 아닌 것 건너뜀 수 · 확인 · 뺀 수
     // 확인 · 뺀 수는 제품 기준 (같은 제품의 여러 행은 하나) — 진행 막대 · 건너뜀 수와 같은 단위
-    check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length } : null,
+    check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length,
+      changes: units(its).filter((u) => u.every((x) => x.check === 'changes')).length, changesGate: changesGate() } : null,
+    // 공유 링크 (bulk-share.js): 켜져 있으면 만료 시각만 — 토큰은 서버에 해시로만 있다
+    share: shareInfo(j),
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
     approval: done ? { gate: approvals.gateOn(), pending: pending.length, models: pending.slice(0, 20).map(x => x.model || x.slug) } : null };
 }
@@ -697,7 +714,7 @@ async function writeResult(j, texts) {
   let n = 0;
   const resultRows = {};
   for (const it of j.items) {
-    if (it.status !== 'ok' || it.check === 'removed' || (j.check && incompletePdp(it)) || !texts.has(it.row)) continue;
+    if (it.status !== 'ok' || excluded(it) || (j.check && incompletePdp(it)) || !texts.has(it.row)) continue;
     if (j.check) {
       if (digest(texts.get(it.row)) !== it.contentDigest) continue;
       resultRows[it.row] = { hash: it.hash, contentDigest: it.contentDigest };
@@ -715,8 +732,10 @@ async function writeResult(j, texts) {
   if (j.check) { j.resultDigest = digest(buf); j.resultRows = resultRows; }
   return n;
 }
-// Check 화면의 버튼 — 한 제품(같은 제품의 여러 행)에 한 번: ok(확인하고 다음 → 승인 기록 via 'bulk' + 본 이미지 해시) ·
-//   remove(이번 엑셀에서 빼기 — 그 행들은 원래 내용 그대로) · retry(다시 준비)
+// Check · Review 화면의 버튼 — 한 제품(같은 제품의 여러 행)에 한 번: ok(승인 → 승인 기록 via 'bulk' + 본 이미지 해시) ·
+//   changes(수정 요청 — 승인 기록 'changes_requested' + 사유 · PDP 위치, 이번 엑셀엔 원래 내용 그대로) ·
+//   remove(이번 엑셀에서 빼기 — 그 행들은 원래 내용 그대로) · undo(뺌 · 수정 요청 되돌리기 → 대기) · retry(다시 준비)
+//   수정 요청한 것을 승인하면 다시 엑셀에 넣고 승인한다 (뺀 것은 되돌리기 먼저). 결정은 모두 review-log.js 에 (meta: { via, share, comment, pos })
 function clearConfirmation(it) {
   it.check = null;
   delete it.checkedHash;
@@ -725,8 +744,22 @@ function clearConfirmation(it) {
   delete it.checkedBy;
   delete it.checkedAt;
 }
-function checkAction(j, rows, action, by, override, reviewed) {
+function checkAction(j, rows, action, by, override, reviewed, meta = {}) {
   return transact(j, async () => {
+    const r = await checkActionNow(j, rows, action, by, override, reviewed, meta);
+    if (r && r.ok) logDecision(j, j.items.filter(x => rows.includes(x.row)), action, by, meta);
+    return r;
+  });
+}
+const LOG_ACTION = { ok: 'approve', changes: 'request_changes', remove: 'remove', undo: 'restore', retry: 'retry' };
+function logDecision(j, its, action, by, meta) {
+  require('./review-log').append(units(its).map(u => ({ job: j.id, rows: u.map(x => x.row), slug: u[0].bundle ? '' : u[0].slug,
+    slugs: u[0].bundle ? u[0].bundle.map(x => x.slug).filter(Boolean) : [], model: u[0].model || u[0].title || '', channel: j.channel,
+    action: LOG_ACTION[action], by, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null })))
+    .catch(e => console.warn('[bulk] review log', j.id, e.message));
+}
+async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
+  {
     const its = j.items.filter(x => rows.includes(x.row));
     if (!j.check || !its.length) return { error: 'not found', status: 404 };
     if (j.status !== 'ready') return { error: 'job is not ready', status: 409 };
@@ -734,15 +767,20 @@ function checkAction(j, rows, action, by, override, reviewed) {
     if (its.some(it => reviewWrites.has(it) || it.status === 'working' || (it.retrying && action !== 'remove'))) {
       return { error: 'already preparing', status: 409 };
     }
+    const approvals = require('./approvals');
+    const slugsOf = list => [...new Set(list.filter(it => !it.bundle && it.slug).map(it => it.slug))];
     if (action === 'ok') {
       if (its.some(it => {
         const seen = reviewed?.[it.row];
         return !it.hash || !it.contentDigest || seen?.hash !== it.hash || seen?.contentDigest !== it.contentDigest;
       })) return { error: 'The PDP changed. Review it again before confirming.', status: 409, code: 'review_changed' };
+      // 수정 요청한 것을 승인: 먼저 엑셀에 다시 넣는다 (그 행의 결과 칸 · 증명을 같이 다시 쓴다). 뺀 것은 되돌리기(undo)를 먼저 — 그대로 409
+      const back = its.filter(it => it.status === 'ok' && it.check === 'changes');
+      if (back.length) await commitRows(j, back.map(it => ({ it, apply: staged => { clearConfirmation(staged); } })));
       if (its.some(it => !included(it) || incompletePdp(it) || !isCurrentRow(j, it)) || !(await resultBytes(j))) {
         return { error: 'Review the actual Excel PDP before including this item', status: 409 };
       }
-      const who = String(by || '').slice(0, 120), stamped = new Map(), approvals = require('./approvals');
+      const who = String(by || '').slice(0, 120), stamped = new Map();
       if (approvals.gateOn()) {
         const hashes = new Map();
         for (const it of j.items.filter(x => included(x) && !x.bundle && x.slug)) {
@@ -758,7 +796,7 @@ function checkAction(j, rows, action, by, override, reviewed) {
           stamped.set(it.slug, it.hash);
           const prior = approvals.status(it.slug);
           const hashes = prior.status === 'approved' ? prior.hashes : null;
-          approvals.write(it.slug, { state: 'approved', by: who, via: override ? 'bulk-override' : 'bulk',
+          approvals.write(it.slug, { state: 'approved', by: who, via: meta.via === 'share' ? 'share' : override ? 'bulk-override' : 'bulk',
             hashes: { ...hashes, [j.channel]: it.hash } });
         }
         Object.assign(it, { check: 'ok', checkedBy: who, checkedAt: Date.now(),
@@ -767,9 +805,17 @@ function checkAction(j, rows, action, by, override, reviewed) {
     } else if (action === 'remove') {
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; delete staged.retrying; delete staged.redo; } })));
       return { ok: true };
-    } else if (action === 'undo') {   // 뺀 것 되돌리기 (검수 화면 '되돌리기', 뺀 뒤 5초) — 다시 검토할 것으로
-      if (its.some(it => it.check !== 'removed')) return { error: 'not removed', status: 409 };
+    } else if (action === 'changes') {   // 수정 요청 (Review, 2026-12-01): 사유 · PDP 위치는 없어도 된다
+      const who = String(by || '').slice(0, 120), note = { comment: String(meta.comment || '').slice(0, 2000), pos: require('./review-log').cleanPos(meta.pos),
+        by: who, at: Date.now(), via: String(meta.via || 'direct').slice(0, 20) };
+      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'changes'; staged.change = note; delete staged.retrying; delete staged.redo; } })));
+      for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, via: note.via === 'share' ? 'share' : 'bulk', comment: note.comment, pos: note.pos });
+      return { ok: true };
+    } else if (action === 'undo') {   // 뺀 것 · 수정 요청 되돌리기 (검수 화면 '되돌리기') — 다시 검토할 것으로
+      if (its.some(it => !excluded(it))) return { error: 'not removed', status: 409 };
+      const wasChanges = slugsOf(its.filter(it => it.check === 'changes'));
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); } })));
+      for (const slug of wasChanges) if (approvals.status(slug).status === 'changes_requested') approvals.write(slug, { state: 'pending' });
       return { ok: true };
     } else if (action === 'retry') {
       for (const it of its) { clearConfirmation(it); it.status = 'working'; reviewWrites.add(it); }
@@ -779,7 +825,7 @@ function checkAction(j, rows, action, by, override, reviewed) {
     } else return { error: 'unknown action', status: 400 };
     await persist(j, true);
     return { ok: true };
-  });
+  }
 }
 
 // The caller holds the per-job transaction. Stage row changes while storage awaits,
@@ -1184,4 +1230,4 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { shareInfo, excluded, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
