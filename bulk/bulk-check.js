@@ -8,31 +8,31 @@
    bulk.js 가 매칭(setData)까지 하고 BulkCheck.begin(core) 로 넘긴다. 기존 벌크 흐름은 그대로. */
 (function () {
   const TX = {
-    en: { steps: ['Attach', 'Prepare', 'Check', 'Download'], rows: (n) => `${n} rows`, prep: (a, b) => `Preparing ${a} / ${b}`, liveP: "matched products",
+    en: { steps: ['Attach', 'Prepare', 'Check', 'Review', 'Download'], rows: (n) => `${n} rows`, prep: (a, b) => `Preparing ${a} / ${b}`, liveP: "matched products",
       skip: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, view: 'View', hide: 'Hide', asOf: (d) => `Live list as of ${d}`, byStatus: 'Based on the Status column',
       skipRows: (n) => `${n} rows left unchanged in the Excel`, notLive: 'Not live', unknown: 'Unknown', none: "No products in this file match a live LG.com product.", unmatched: "LG.com match not confirmed",
 
       w_fail: "Couldn’t prepare", w_retried: 'still failing after a retry', redo: 'Prepare again', remove: 'Remove from this Excel',
       redoing: 'Preparing again', doneT: (n) => `${n} checked`, removed: (n) => `${n} removed`, skipped: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, dl: 'Download Excel', err: 'Something went wrong: ', reviewChanged: 'The PDP has changed. Review the latest version before you confirm.' },
-    th: { steps: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'ดาวน์โหลด'], rows: (n) => `${n} แถว`, prep: (a, b) => `กำลังเตรียม ${a} / ${b}`, liveP: "สินค้าที่จับคู่ได้",
+    th: { steps: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'รีวิว', 'ดาวน์โหลด'], rows: (n) => `${n} แถว`, prep: (a, b) => `กำลังเตรียม ${a} / ${b}`, liveP: "สินค้าที่จับคู่ได้",
       skip: n=>`คงเดิม ${n} รายการ`, view: 'ดู', hide: 'ซ่อน', asOf: (d) => `สินค้าที่วางขาย ณ ${d}`, byStatus: 'อ้างอิงคอลัมน์ Status',
       skipRows: (n) => `${n} แถวใน Excel — คงเดิม`, notLive: 'ไม่ได้วางขาย', unknown: 'ไม่ทราบ', none: "ไฟล์นี้ไม่มีสินค้าที่จับคู่กับ LG.com ได้", unmatched: "ยังยืนยันการจับคู่กับ LG.com ไม่ได้",
 
       w_fail: 'เตรียมไม่สำเร็จ', w_retried: 'ลองใหม่แล้วยังพบปัญหา', redo: 'เตรียมใหม่', remove: 'นำออกจาก Excel นี้',
       redoing: 'กำลังเตรียมใหม่', doneT: (n) => `ตรวจแล้ว ${n} รายการ`, removed: (n) => `นำออก ${n}`, skipped: n=>`คงเดิม ${n} รายการ`, dl: 'ดาวน์โหลด Excel', err: 'เกิดข้อผิดพลาด: ', reviewChanged: 'PDP มีการเปลี่ยนแปลง โปรดดูฉบับล่าสุดก่อนยืนยัน' },
-    ko: { steps: ['첨부', '준비', 'Check', '받기'], rows: (n) => `${n}행`, prep: (a, b) => `준비 중 ${a} / ${b}`, liveP: "매칭된 제품",
+    ko: { steps: ['첨부', '준비', 'Check', 'Review', '받기'], rows: (n) => `${n}행`, prep: (a, b) => `준비 중 ${a} / ${b}`, liveP: "매칭된 제품",
       skip: n=>`제품 ${n}개는 그대로 둬요`, view: '보기', hide: '접기', asOf: (d) => `${d} 라이브 목록 기준`, byStatus: 'Status 열 기준',
       skipRows: (n) => `엑셀 ${n}행 · 원래 내용 그대로 둬요`, notLive: '라이브 아님', unknown: '알 수 없음', none: "LG.com 공개 상품과 매칭된 제품이 없어요.", unmatched: "LG.com 매칭 확인 안 됨",
 
       w_fail: '준비 실패', w_retried: '다시 해도 그대로예요', redo: '다시 준비', remove: '이번 엑셀에서 빼기',
       redoing: '다시 준비하는 중', doneT: (n) => `${n}개 확인 완료`, removed: (n) => `${n}개 뺌`, skipped: n=>`${n}개 그대로 둠`, dl: '엑셀 받기', err: '문제가 생겼어요: ', reviewChanged: 'PDP가 바뀌었어요. 바뀐 내용을 보고 다시 확인해 주세요.' },
-    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Herunterladen'], rows: (n) => (n === 1 ? '1 Zeile' : `${n} Zeilen`), prep: (a, b) => `${a} von ${b}`, liveP: "zugeordneten Produkten vorbereitet",
+    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Freigeben', 'Herunterladen'], rows: (n) => (n === 1 ? '1 Zeile' : `${n} Zeilen`), prep: (a, b) => `${a} von ${b}`, liveP: "zugeordneten Produkten vorbereitet",
       skip: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), view: 'Anzeigen', hide: 'Ausblenden', asOf: (d) => `Laut Live-Liste vom ${d}`, byStatus: 'Laut Spalte Status',
       skipRows: (n) => (n === 1 ? '1 Zeile in der Excel-Datei – bleibt unverändert' : `${n} Zeilen in der Excel-Datei – bleiben unverändert`), notLive: 'Nicht live', unknown: 'Unbekannt', none: "Keine passenden LG.com-Produkte in dieser Datei.", unmatched: "LG.com-Zuordnung nicht bestätigt",
 
       w_fail: 'Vorbereitung fehlgeschlagen', w_retried: 'auch nach erneutem Versuch', redo: 'Neu vorbereiten', remove: 'Aus Excel entfernen',
       redoing: 'Wird neu vorbereitet', doneT: (n) => `${n} geprüft`, removed: (n) => `${n} entfernt`, skipped: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), dl: 'Excel herunterladen', err: 'Fehler: ', reviewChanged: 'Die PDP hat sich geändert. Bitte prüfen Sie die neue Version, bevor Sie bestätigen.' },
-    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'تنزيل'], rows: (n) => ({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`, prep: (a, b) => `جارٍ تجهيز ${a} / ${b}`, liveP: "من المنتجات المطابقة",
+    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'مراجعة', 'تنزيل'], rows: (n) => ({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`, prep: (a, b) => `جارٍ تجهيز ${a} / ${b}`, liveP: "من المنتجات المطابقة",
       skip: n=>`${({ one: 'منتج واحد', two: 'منتجان', few: `${n} منتجات`, many: `${n} منتجًا` })[new Intl.PluralRules('ar').select(n)] || `${n} منتج`} دون تغيير`, view: 'عرض', hide: 'إخفاء', asOf: (d) => `حسب قائمة المنتجات المعروضة للبيع في ${d}`, byStatus: 'حسب عمود Status',
       skipRows: (n) => `${({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`} في Excel — دون تغيير`, notLive: 'غير معروض للبيع', unknown: 'غير معروف', none: "لا توجد في هذا الملف مطابقات مؤهلة على LG.com.", unmatched: "لم تُؤكَّد المطابقة على LG.com",
 
@@ -134,7 +134,9 @@
       estMail: 'هل نرسل إليك بريدًا عند الانتهاء؟', estMailPh: 'name@lge.com', estBadMail: 'أدخل بريدًا إلكترونيًا صحيحًا.',
       regEta: (d, n, x) => `تم تسجيل ${d.toLocaleString()} من ${n.toLocaleString()}` + (x ? ` · يتبقى ${x}` : '') },
   };
-  const tOf = (L) => Object.assign({}, TX.en, TXD.en, TXP.en, TXE.en, TX[L] || {}, TXD[L] || {}, TXP[L] || {}, TXE[L] || {});
+  // Review (2026-12-01, bulk-review.js 의 BULK_RV_TX): 승인 · 수정 요청 · 삭제 · 상태 · 이력 문구
+  const RV = () => window.BULK_RV_TX || {};
+  const tOf = (L) => Object.assign({}, TX.en, TXD.en, TXP.en, TXE.en, RV().en || {}, TX[L] || {}, TXD[L] || {}, TXP[L] || {}, TXE[L] || {}, RV()[L] || {});
   // 초 → '약 3시간' · '약 2~4시간' (bulk-i18n.js BULK_DUR — 예전 화면의 내보내기 팝업과 같은 표기)
   const fmtDur = (T, e, sure) => (window.BULK_DUR ? window.BULK_DUR.fmt(C.core.L, e, sure) : '');
   const pctText = (p) => `${p < 10 ? (Math.floor(p * 10) / 10).toFixed(1) : Math.floor(p)}%`;   // 10% 미만은 소수 한 자리 (오래 걸리는 작업에서도 움직임이 보이게)
@@ -171,14 +173,19 @@
     const T = C.T;
     let st = document.getElementById('ckSteps');
     if (!st) { st = document.createElement('div'); st.id = 'ckSteps'; st.className = 'ck-steps'; document.querySelector('.hd').after(st); }
-    st.innerHTML = T.steps.map((x, i) => `<span class="ck-st ${i < step ? 'ck-d' : i === step ? 'ck-o' : ''}">${core.esc(x)}</span>`).join('<span class="ck-sep">›</span>');
+    const labels = C.share ? [[T.steps[3], 3]] : T.steps.map((x, i) => [x, i]);   // 공유 링크로 연 화면은 Review 만
+    st.innerHTML = labels.map(([x, i]) => `<span class="ck-st ${i < step ? 'ck-d' : i === step ? 'ck-o' : ''}">${core.esc(x)}</span>`).join('<span class="ck-sep">›</span>');
   }
+  // 지금 화면 정리 (주소 이동 · 뒤로 가기로 다른 화면을 그리기 전에): 각 화면이 C.off 에 정리 함수를 둔다
+  function stop() { const f = C && C.off; if (C) C.off = null; if (f) try { f(); } catch (_) {} }
+  // 주소 (bulk-review.js BulkNav): 단계 · 작업 · 보기 상태. push 면 뒤로 가기 한 칸
+  const nav = (st, push) => { if (window.BulkNav) BulkNav.patch(st, push); };
   function frame(core, step, full) {   // full: 화면 전체 틀 (검수 · 끝 · 완료 — 버튼 줄이 늘 같은 자리)
     steps(core, step);
     document.querySelector('.body').classList.add('hidden');
     let el = document.getElementById('ck');
     if (!el) { el = document.createElement('div'); el.id = 'ck'; el.className = 'ck'; document.querySelector('.body').after(el); }
-    el.classList.toggle('ck-full', step === 2 || !!full);
+    el.classList.toggle('ck-full', step === 2 || step === 3 || !!full);
     return el;
   }
   const units = (j) => {   // 한 제품 = 같은 제품의 행들 (진행 막대 · 건너뜀 수와 같은 단위)
@@ -250,6 +257,7 @@
   const isRemoved = (u) => u.every((x) => x.check === 'removed');
   const empty = (u) => u.every((x) => x.empty);   // lg.com 에 내용 없음 — 엑셀 행은 그대로, 확인할 것 없음 (2026-11-28)
   const isOk = (u) => u.every((x) => x.check === 'ok');
+  const isChg = (u) => u.every((x) => x.check === 'changes');   // 수정 요청 (Review, 2026-12-01) — 사람이 정한 것 · 이번 엑셀엔 원래 내용
 
   const rel = (el) => { const a = el.getBoundingClientRect(), b = C.dk.root.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; };
   function problems(it) {
@@ -330,12 +338,12 @@
   // wait: 진행 중 그리드 — 서버가 '바뀌면' 답한다(긴 조회, 최대 20초). 예전 서버는 바로 답하므로 아래에서 0.6초 쉬고 다시 묻는다
   async function refresh(core, wait) {
     const q = wait && C.job.v != null ? `?wait=1&v=${C.job.v}` : '';
-    try { C.job = await core.api('/api/v1/bulk/jobs/' + C.job.id + q); C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
+    try { C.job = await core.api(C.api + q); C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
   }
   const running = () => C.job.status === 'running' || C.job.status === 'queued';
-  const needs = () => C.units.filter((u) => !isRemoved(u) && !isOk(u) && !passed(u) && !empty(u));   // 사람이 아직 정하지 않은 것 (다시 준비 중 포함)
+  const needs = () => C.units.filter((u) => !isRemoved(u) && !isOk(u) && !isChg(u) && !passed(u) && !empty(u));   // 사람이 아직 정하지 않은 것 (다시 준비 중 포함)
   // 칸 상태: wait(결과 전) · ok(통과) · bad(검토 필요) · busy(다시 준비 중) · in(사람이 포함) · out(뺌)
-  const catOf = (u, landed) => (!landed ? 'wait' : isRemoved(u) ? 'out' : busy(u) ? 'busy' : empty(u) ? 'none' : passed(u) ? 'ok' : isOk(u) ? 'in' : 'bad');
+  const catOf = (u, landed) => (!landed ? 'wait' : isRemoved(u) ? 'out' : isChg(u) ? 'chg' : busy(u) ? 'busy' : empty(u) ? 'none' : isOk(u) ? 'in' : passed(u) ? 'ok' : 'bad');
   // Framer Motion 식 스프링을 라이브러리 없이: 물리 시뮬레이션 → CSS linear() 이징 + 실제 길이(ms). linear() 를 모르는 브라우저는 EZ.out
   function spring({ stiffness = 260, damping = 26, mass = 1 } = {}) {
     let x = 0, v = 0, t = 0; const dt = 1 / 240, pts = [];
@@ -365,6 +373,8 @@
       <div class="gd-list" id="gdList"><div class="gd-grid" id="gdGrid"></div></div></div><div id="ckGo"></div>`;
     const G = C.g = { alive: true, root: byId('gd'), list: byId('gdList'), tiles: new Map(), landed: new Set(), q: [], qs: new Set(), follow: !restore, chain: Promise.resolve(), mode: running() ? 'scan' : 'done', fT: 0 };
     gv.seen = true;
+    nav({ job: C.share ? null : C.job.id, step: running() ? 'prepare' : 'check', view: null, set: null, row: null }, C.push); C.push = false;
+    C.off = () => leaveGrid();
     const unitOf = (k) => { if (G.byU !== C.units) { G.byU = C.units; G.by = new Map(C.units.map((u) => [ukey(u), u])); } return G.by.get(k); };
     // 칸: PDP 썸네일(장을 세로로 쌓음 — 문제 자리 표시는 PDP 와 같이 움직이게 안에) · 모델 · 한 줄
     const gridEl = byId('gdGrid'), frag = document.createDocumentFragment();
@@ -469,7 +479,7 @@
           st.textContent = st.title = reasons;
         } else {
           cover(t, null);
-          st.textContent = st.title = { wait: '', ok: T.fReady, busy: T.redoing, in: T.okIn, out: T.removedL, none: T.noLg }[cat] ?? reasons;   // 사람이 정한 것: 포함 · 뺌 (검수 화면과 같은 말)
+          st.textContent = st.title = { wait: '', ok: T.fReady, busy: T.redoing, in: T.stApproved, out: T.removedL, none: T.noLg, chg: T.stChanges }[cat] ?? reasons;   // 사람이 정한 것: 승인 · 수정 요청 · 뺌 (Review 와 같은 말)
         }
       }
       if (cat !== prev || changed) {
@@ -483,7 +493,7 @@
     }
     function nums() {
       let ok = 0, rev = 0, out = 0, bz = 0, none = 0;
-      for (const t of G.tiles.values()) { const c = t._cat; if (c === 'ok' || c === 'in') ok++; if (c === 'bad') rev++; if (c === 'out') out++; if (c === 'busy') bz++; if (c === 'none') none++; }
+      for (const t of G.tiles.values()) { const c = t._cat; if (c === 'ok' || c === 'in') ok++; if (c === 'bad') rev++; if (c === 'out' || c === 'chg') out++; if (c === 'busy') bz++; if (c === 'none') none++; }
       // 신규 등록 중이고 아직 AI 확인한 제품이 없으면 위 큰 줄은 지금 단계 ('LG.com에서 제품을 가져오고 있습니다') — AI 확인이 시작되면 'AI 확인 중 N / M'
       const rg0 = C.job.reg, fetching = G.mode === 'scan' && running() && rg0 && rg0.total && rg0.done < rg0.total && !G.landed.size;
       const box = byId('gdNums'), key = G.mode + (out || none ? 'o' : '') + (fetching ? 'f' : '');
@@ -507,7 +517,7 @@
       if (G.mode === 'scan') { const a = byId('gdA'); if (a) a.textContent = G.landed.size; byId('gdProg').style.width = (regOn ? C.pct : G.landed.size / Math.max(1, N) * 100) + '%'; }
       else { roll('gdA', ok); roll('gdB', rev); const c = byId('gdC'); if (c) c.textContent = [out ? T.removed(out) : '', none ? T.noneN(none) : ''].filter(Boolean).join(' · '); }
       const rb = byId('gdRev');
-      rb.disabled = G.mode === 'scan' || !(rev + bz);   // 고치는 중인 것도 검토에서 뺄 수 있다
+      rb.disabled = G.mode === 'scan' || (!(rev + bz) && !window.BulkReview);   // 고치는 중인 것도 검토에서 뺄 수 있다 · Review 목록은 늘 (사람이 모두 승인)
       byId('gdGo').disabled = G.mode === 'scan' || C.job.status !== 'ready' || rev + bz > 0;
     }
     // 결과가 나오는 대로 아래 줄을 따라 내려간다 — 사람이 스크롤하면 그만
@@ -548,12 +558,12 @@
     // 칸을 누르면 그 제품의 자세히 보기 (비교 칸 포함) — 돌아가기는 이 그리드 같은 상태로
     function openAt(t) {
       if (!t || t._cat === 'wait' || !leaveGrid()) return;
-      viewer(core, 'all', Math.max(0, C.units.findIndex((u) => ukey(u) === t._k)), 'grid');
+      C.push = true; viewer(core, 'all', Math.max(0, C.units.findIndex((u) => ukey(u) === t._k)), 'grid');
     }
     // 검토 필요는 하나씩 (가운데 큰 카드 · 비교 칸 · 위 고정 버튼 셋) — 장면은 바로 바뀌고 가운데 카드만 아래에서 16px 올라온다 (스프링)
     function review() {
       if (!leaveGrid()) return;
-      viewer(core, 'review', 0, 'grid');
+      C.push = true; viewer(core, 'review', 0, 'grid');
       rise(document.querySelector('#dk .dk-cc.dk-on'), 16);
     }
     gridEl.addEventListener('click', (ev) => {
@@ -563,8 +573,8 @@
     gridEl.addEventListener('keydown', (ev) => {
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openAt(ev.target.closest('.gd-it')); }
     });
-    byId('gdRev').onclick = () => review();
-    const confirmGo = () => { if (leaveGrid()) finishView(core, true); };
+    byId('gdRev').onclick = () => { if (window.BulkReview) { if (leaveGrid()) { C.push = true; BulkReview.list(core); } } else review(); };   // Review 단계 (2026-12-01): 일괄 선택 · 필터 · 공유
+    const confirmGo = async () => { if (window.BulkReview && !(await BulkReview.guardDownload(core))) return; if (leaveGrid()) { C.push = true; finishView(core, true); } };
     byId('gdGo').onclick = confirmGo;
     // 자동 재시도 · 다시 준비 중인 칸: 끝날 때까지 2초마다 (통과하면 그 칸이 준비됨으로) → 다 끝나면 결과 알림 (한 번만)
     const anyBusy = () => C.units.some((u) => busy(u) && !isRemoved(u));
@@ -700,15 +710,19 @@
   // PDP 는 가운데 크게 · 이전/다음은 양옆 · 위에 'n / N' 과 한 줄(상태 · 모델 · 이유 — 한 번만) · 아래 고정 버튼 셋(빼기 · 다시 준비 · 괜찮음·포함).
   // 검토 필요 카드면 화면 배경부터 다르게 (와인 톤) — 준비됨(기본 톤) · 뺌(회색)과 한눈에 구분. 하나 처리하면 다음 건으로 자동으로.
   // 키보드: ← → 넘기기 · ↑ ↓ · 스페이스로 PDP 내리기 · (전체 보기) Esc 돌아가기
-  function viewer(core, mode, start, from) {
+  // Review 목록에서 (2026-12-01, from 'review'): pick = 지금 필터로 보이는 제품들 — 그 안에서 ‹ › · 버튼 넷(삭제 · 다시 준비 · 수정 요청 · 승인), 공유 링크는 셋
+  function viewer(core, mode, start, from, pick) {
+    stop();
     const T = C.T, e = core.esc, rtl = document.documentElement.dir === 'rtl', all = mode === 'all';
-    const open = (u) => !isRemoved(u) && !isOk(u) && !passed(u);   // 사람이 아직 정하지 않은 것
+    const open = (u) => !isRemoved(u) && !isOk(u) && !isChg(u) && !passed(u);   // 사람이 아직 정하지 않은 것
     const countable = (u) => !busy(u) && !passed(u);   // 검토 'n / N': 사람이 정할 수 있는 것 (정한 것 포함 · 다시 준비 중 · 저절로 통과한 것 제외)
-    let list = all ? C.units.slice() : needs(), i = Math.max(0, Math.min(list.length - 1, start)), el = null, alive = true, polling = false;
+    let list = pick ? pick.slice() : all ? C.units.slice() : needs(), i = Math.max(0, Math.min(list.length - 1, start)), el = null, alive = true, polling = false;
     if (!all) { const j = list.findIndex((u) => open(u) && !busy(u)); if (j >= 0) i = j; }
-    const view = frame(core, 2);
+    if (!list.length) { if (from === 'review' && window.BulkReview) BulkReview.list(core); else grid(core); return; }
+    const inCheck = all && from === 'grid';   // 그리드 칸을 눌러 연 자세히 보기는 Check 단계, 나머지는 Review
+    const view = frame(core, inCheck ? 2 : 3);
     view.innerHTML = '<div class="dk dk-br" id="dk"></div><div id="ckGo"></div>';
-    const back = all || from === 'grid';   // 돌아가기: 전체 보기 · 그리드에서 온 검토 (같은 자리)
+    const back = all || from === 'grid' || from === 'review';   // 돌아가기: 전체 보기 · 그리드 · Review 목록에서 온 검토 (같은 자리)
     if (back) document.getElementById('ckSteps').insertAdjacentHTML('afterbegin', `<button class="ck-sback" id="dkBack" type="button">${e(T.back)}</button>`);
     C.dk = { root: document.getElementById('dk'), els: new Map(), side: new Map(), pile: [], minis: [], q: [], readyN: 0, shown: 0 };
     const D = C.dk;
@@ -719,8 +733,9 @@
     D.root.insertAdjacentHTML('beforeend', `<div class="dk-top"><div class="dk-count"><b id="dkI"></b><span id="dkNn"></span><span class="dk-undo" id="dkUndo" hidden><span></span><button type="button"></button></span></div><div class="dk-prog"><i id="dkProg"></i></div></div><div class="dk-cap" id="dkCap"></div>
       <div class="dk-viewport" tabindex="0"><div class="dk-stage"><div class="dk-car" id="dkCar"><div class="dk-track" id="dkTrack"></div></div>
       <button class="dk-arw" id="dkPrev" type="button" aria-label="${e(rtl ? T.next : T.prev)}">${ARL}</button><button class="dk-arw" id="dkNext" type="button" aria-label="${e(rtl ? T.prev : T.next)}">${ARR}</button>
-      <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div></div></div>
-      <div class="dk-bar"><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button><button class="dk-act" data-a="retry" type="button">${e(T.redo)}</button><button class="dk-act" data-a="ok" type="button">${e(T.okIn)}</button></div>`);
+      <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div>
+      <div class="dk-log" id="dkLog" hidden></div></div></div>
+      <div class="dk-bar"><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button>${C.share ? '' : `<button class="dk-act" data-a="retry" type="button">${e(T.redo)}</button>`}<button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="ok" type="button">${e(T.approve || T.okIn)}</button></div>`);
     const cap = document.getElementById('dkCap'), car = document.getElementById('dkCar'), track = document.getElementById('dkTrack');
     const stage = car.closest('.dk-stage'), viewport = stage.parentElement;
     const stageRel = node => {
@@ -744,7 +759,7 @@
       }
       const c = el, ps = c && c.classList.contains('dk-prob') ? c._issues : [];
       const k = c ? c._pi || 0 : 0, p = ps[k];
-      if (!p || sliding || (drag && drag.on) || !alive) { cmpEl.hidden = true; return; }
+      if (!p || sliding || (drag && drag.on) || !alive) { cmpEl.hidden = true; if (alive && el && !sliding) logPlace(); return; }
       const marks = issueMarks(c, k);
       const src = /^(https?:)?\/\//i.test(p.src || '') ? p.src : '';
       if (cmpEl._issue !== p) {
@@ -792,6 +807,7 @@
       };
       cancelAnimationFrame(pointFrame);
       alignPoint();
+      logPlace();
     }
     const sgn = rtl ? -1 : 1, GAP = 28, PAR = 64, WIN = 2;   // 다음 카드 방향 · 카드 사이 · 패럴랙스 폭 · 앞뒤로 둘 카드 수
     // 카드는 화면 높이에 맞춰 크게 (상세 이미지까지 보게) — 폭은 높이의 ~75%, 320~520px, 가운데. 위 168px 는 숫자 · 버튼 · 모델 · 짧은 한 줄
@@ -880,7 +896,34 @@
       ev.preventDefault(); const now = performance.now(); if (now < wheelLock || Math.abs(ev.deltaX) < 20) return;
       wheelLock = now + 450; go(sgn * Math.sign(ev.deltaX));
     }, { passive: false });
-    const stateOf = (u) => (isRemoved(u) ? 'rm' : busy(u) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');
+    const stateOf = (u) => (isRemoved(u) ? 'rm' : isChg(u) ? 'chg' : busy(u) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');
+    // 지금 상태 (Review): 대기 · 승인 · 수정 요청 · 삭제 — AI 가 통과시켰어도 사람이 승인하기 전엔 대기
+    const stTxt = (u) => (isRemoved(u) ? T.stRemoved : isChg(u) ? T.stChanges : isOk(u) ? T.stApproved : empty(u) ? T.noLg : T.stPending) || '';
+    // 최근 결정 3건 (review-log.js) — 제품을 바꿀 때마다, 결정하면 다시
+    const logEl = document.getElementById('dkLog'), logs = new Map();
+    function hist(u) {
+      const row = u[0].row, k = String(row);
+      if (!window.BulkReview) return;
+      const draw = (evs) => { if (alive && list[i] && list[i][0].row === row) { logEl.innerHTML = BulkReview.historyHtml(core, evs); logEl.hidden = !evs.length; logPlace(); } };
+      if (logs.has(k)) { draw(logs.get(k)); return; }
+      logEl.hidden = true;
+      BulkReview.events(core, row, 3).then((evs) => { logs.set(k, evs); draw(evs); }).catch(() => {});
+    }
+    // 위치: 넓으면 카드 왼쪽(비교 칸의 반대쪽) · 좁으면 카드 아래(비교 칸 다음)
+    function logPlace() {
+      if (logEl.hidden || !el) return;
+      const rc = stageRel(el.querySelector('.dk-sc'));
+      if (G.stacked || G.compact) {
+        const W = Math.round(Math.min(G.w - 32, 520)), below = cmpEl.hidden ? G.y + G.ch + 10 : Math.max(G.y + G.ch + 10, (parseFloat(stage.style.minHeight) || 0) - 6);
+        Object.assign(logEl.style, { width: W + 'px', transform: `translate(${Math.round((G.w - W) / 2)}px,${Math.round(below)}px)` });
+        stage.style.minHeight = (below + logEl.offsetHeight + 16) + 'px';
+        return;
+      }
+      const room = rtl ? G.w - rc.x - rc.w - 24 : rc.x - 24, W = Math.round(Math.max(0, Math.min(260, room)));
+      logEl.style.width = W + 'px';
+      if (W < 160) { logEl.style.transform = `translate(${Math.round((G.w - Math.min(G.w - 32, 520)) / 2)}px,${G.y + G.ch + 10}px)`; logEl.style.width = Math.min(G.w - 32, 520) + 'px'; return; }
+      logEl.style.transform = `translate(${Math.round(rtl ? rc.x + rc.w + 12 : rc.x - 12 - W)}px,${G.y}px)`;
+    }
     function panel() {
       const u = list[i], it = u[0], g = G, s = stateOf(u);
       D.root.dataset.st = s;   // 화면 배경 · 카드 테두리가 상태를 따른다
@@ -894,21 +937,28 @@
       }
       // 위엔 모델명과 제품군만 표시.
       const fam = familyOf(u);
-      cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>` : '');
+      const aiBad = !busy(u) && !empty(u) && aiRows(u).some((x) => !x.ok);
+      cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>`
+        : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}</em>${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}</div>`);
       cmp();
+      hist(u);
+      nav({ step: inCheck ? 'check' : 'review', view: 'one', set: all ? null : 'needs', row: it.row }, C.push); C.push = false;
       cap.style.left = g.x + 'px'; cap.style.width = g.cw + 'px';
       (rtl ? nextB : prevB).disabled = !i; (rtl ? prevB : nextB).disabled = i >= list.length - 1;
       // 버튼 셋은 늘 같은 자리 — 상태에 맞지 않는 것은 흐리게
       const chk = !!(el && el._checked);   // ✓ 확인됨을 보여 주는 동안은 누를 것 없음
-      const can = { remove: !chk && s !== 'rm', retry: !chk && s !== 'rm' && s !== 'busy', ok: s === 'review' && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
+      // 승인: AI 가 통과시킨 것도 사람이 (2026-12-01) — 이미 승인 · 삭제 · 준비 중 · 막는 문제가 있으면 흐리게. 삭제한 것은 같은 자리 버튼이 '되돌리기'
+      const can = { remove: !chk, retry: !chk && s !== 'rm' && s !== 'busy', changes: !chk && s !== 'rm' && s !== 'busy' && !empty(u),
+        ok: !chk && s !== 'rm' && s !== 'busy' && !isOk(u) && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
       const locked = performance.now() < guard;
       acts.forEach((b) => { b.disabled = locked || !can[b.dataset.a]; });
+      const rmB = acts.find((b) => b.dataset.a === 'remove'); if (rmB) rmB.textContent = s === 'rm' ? (T.restore || T.undo) : T.rmS;
     }
     // 뺀 뒤 5초 동안 '되돌리기' (숫자 옆) — 누르면 그 제품을 다시 검토로, 그 카드로 돌아간다
     const undoEl = document.getElementById('dkUndo'); let undoT = 0;
-    function offerUndo(u) {
+    function offerUndo(u, label) {
       clearTimeout(undoT);
-      undoEl.firstElementChild.textContent = `${T.undone} · ${u[0].model || ''}`;
+      undoEl.firstElementChild.textContent = `${label || T.undone} · ${u[0].model || ''}`;
       const ub = undoEl.lastElementChild; ub.textContent = T.undo; undoEl.hidden = false;
       if (!reduced()) undoEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: EZ.out });
       ub.onclick = async () => {
@@ -921,12 +971,24 @@
       undoT = setTimeout(() => { undoEl.hidden = true; }, 5000);
     }
     acts.forEach((b) => { b.onclick = async () => {
-      const u = list[i], a = b.dataset.a;
+      const u = list[i];
+      let a = b.dataset.a, opts = a === 'ok' ? { override: true } : null;
+      if (a === 'remove' && isRemoved(u)) a = 'undo';   // 삭제한 것: 같은 자리 버튼이 되돌리기
+      if (C.share && window.BulkReview && !(await BulkReview.ensureName(core))) return;   // 공유 링크: 검토자 이름을 먼저 (기록용)
+      if (a === 'changes') {   // 수정 요청: 사유(없어도 됨) · 지금 보는 PDP 위치
+        const f = window.BulkReview && await BulkReview.askChanges(core, { n: 1, pos: posNow(), prev: u[0].change && u[0].check === 'changes' ? u[0].change.comment : '' });
+        if (!f || !alive) return;
+        opts = { comment: f.comment, pos: f.pos };
+      }
       acts.forEach((x) => { x.disabled = true; });
-      if ((await act(core, u, a, a === 'ok' ? { override: true } : null)) !== true) { sync(); return; }
+      if ((await act(core, u, a, opts)) !== true) { sync(); return; }
+      logs.delete(String(u[0].row));
+      if (window.BulkReview) BulkReview.decided(core);
       sync();
       if (!alive) return;
       if (a === 'remove') offerUndo(u);
+      if (a === 'changes') offerUndo(u, T.stChanges);
+      if (a === 'undo') return;
       if (all) { if (i < list.length - 1) { guard = performance.now() + 400; go(1); setTimeout(() => { if (alive) panel(); }, 420); } return; }
       // 검토: 아직 정하지 않은 다음 건으로 (다시 준비 중인 것은 건너뜀) — 없으면 다시 준비가 끝나길 기다렸다가 완료로
       const n = list.length, order = [...Array(n).keys()].map((k) => (i + 1 + k) % n);
@@ -984,6 +1046,15 @@
       }
     }
     function go(d) { const j = i + d; if (j < 0 || j >= list.length) return false; i = j; layout(true, Math.sign(d)); return true; }
+    function posNow() {
+      const sc = el && el.querySelector('.dk-sc'); if (!sc) return null;
+      const sis = [...el.querySelectorAll('.dk-si')]; if (!sis.length) return null;
+      const mid = sc.getBoundingClientRect().top + sc.clientHeight * 0.4;
+      let k = sis.findIndex((x) => { const r = x.getBoundingClientRect(); return r.top <= mid && r.bottom > mid; });
+      if (k < 0) k = 0;
+      const prob = el.classList.contains('dk-prob') && el._issues.length ? el._issues[el._pi || 0] : null;
+      return { slice: k + 1, of: sis.length, issue: prob ? (el._pi || 0) : null, kind: prob ? prob.kind : null };
+    }
     function fullCard(c, g) {   // 크게 + 위치 막대 + '아래에 더 있음' (끝까지 내리면 사라짐)
       c.classList.add('dk-full'); c.style.width = g.cw + 'px';
       const ph = c.querySelector('.dk-ph'), sc = c.querySelector('.dk-sc'); ph.style.height = g.ch + 'px';
@@ -1069,11 +1140,18 @@
     function onResize() { if (!alive) return; place(); for (const [k, c] of cards) { c.style.left = cardLeft(k) + 'px'; c.style.width = G.cw + 'px'; c.querySelector('.dk-ph').style.height = G.ch + 'px'; const cm = c.querySelector('.cm'); if (cm) cm.style.zoom = (G.cw / 426).toFixed(3); c._upd(); } layout(false); if (el) seek(el, el._pi || 0); }
     const cmpSize = new ResizeObserver(() => cmp());
     cmpSize.observe(cmpBox);
-    function leave(toGrid) {   // toGrid: 돌아가기 · Esc — 그리드에서 왔으면 그리드로. 아니면(다 정함 · 끝 화면에서 옴) 끝 화면으로
-      if (!alive) return;
-      alive = false; cancelAnimationFrame(pointFrame); clearTimeout(cmpT); cmpSize.disconnect(); document.removeEventListener('keydown', key); removeEventListener('resize', onResize);
-      if (toGrid && from === 'grid') grid(core); else finishView(core);
+    function quit() {
+      if (!alive) return false;
+      alive = false; cancelAnimationFrame(pointFrame); clearTimeout(cmpT); clearTimeout(undoT); cmpSize.disconnect(); document.removeEventListener('keydown', key); removeEventListener('resize', onResize);
+      return true;
     }
+    function leave(toGrid) {   // toGrid: 돌아가기 · Esc — 그리드 · Review 목록에서 왔으면 그리로. 아니면(다 정함 · 끝 화면에서 옴) 끝 화면으로
+      if (!quit()) return;
+      C.off = null; C.push = true;
+      if (from === 'review' && window.BulkReview) BulkReview.list(core);
+      else if (toGrid && from === 'grid') grid(core); else finishView(core);
+    }
+    C.off = quit;
     document.addEventListener('keydown', key);
     if (back) document.getElementById('dkBack').onclick = () => leave(true);
     // 처음 자리 · 배경색은 바로 (비교 칸이 왼쪽 위에서 날아오지 않게, 배경이 물들지 않게) — 그 뒤 문제 자리를 따라갈 때만 움직인다
@@ -1082,15 +1160,18 @@
     requestAnimationFrame(() => requestAnimationFrame(() => { cmpEl.style.transition = D.root.style.transition = ''; }));
     addEventListener('resize', onResize);
   }
+  // 결정 (승인 ok · 수정 요청 changes · 삭제 remove · 되돌리기 undo · 다시 준비 retry). 공유 링크면 공유 API 로 · 이름은 검토자가 적은 것 (bulk-review.js)
   async function act(core, items, action, opts) {
-    let who = ''; try { who = sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) {}
+    let who = ''; try { who = C.share ? (window.BulkReview ? BulkReview.name() : '') : sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) {}
     const rows = items.map(it => it.row);
     const reviewed = action === 'ok' ? Object.fromEntries(items.map(it =>
       [it.row, { hash: it.hash, contentDigest: it.contentDigest }])) : undefined;
     try {
-      C.job = await core.api(`/api/v1/bulk/jobs/${C.job.id}/check`, { rows, action, by: who, override: !!(opts && opts.override), reviewed });
+      C.job = await core.api(`${C.api}/check`, { rows, action, by: who, override: !!(opts && opts.override), reviewed,
+        ...(opts && opts.comment != null ? { comment: opts.comment } : {}), ...(opts && opts.pos ? { pos: opts.pos } : {}) });
       C.units = units(C.job); alertLine(core, ''); return true;
     } catch (e) {
+      if (C.share && /^share_/.test(e.code || '') && window.BulkReview) { stop(); BulkReview.dead(core, e.code); return false; }   // 링크가 꺼짐 · 만료
       if (e.code === 'review_changed') {
         await refresh(core);
         alertLine(core, C.T.reviewChanged);
@@ -1118,15 +1199,18 @@
   async function finishView(core, go) {   // go: 그리드의 '확인하고 받기'로 왔으면 바로 확인 → 받기
     const T = C.T, e = core.esc;
     // 전체 보기에서 다시 준비한 것: 끝날 때까지 기다렸다가, 걸리면 검토로
-    while (C.units.some((u) => busy(u) && !isRemoved(u))) { alertLine(core, T.redoing + '…'); await sleep(2000); await refresh(core); }
+    stop();
+    while (C.units.some((u) => busy(u) && !isRemoved(u) && !isChg(u))) { alertLine(core, T.redoing + '…'); await sleep(2000); await refresh(core); }
     if (needs().length) return viewer(core, 'review', 0, 'grid');   // 아직 정할 것이 있으면 하나씩 (돌아가기는 그리드로)
-    const todo = C.units.filter((u) => passed(u) && !isOk(u) && !isRemoved(u));
+    const todo = C.units.filter((u) => passed(u) && !isOk(u) && !isRemoved(u) && !isChg(u));
     if (!todo.length) return doneView(core);
     const sh = sheet(core);
-    pageFrame(core, 2, finLine(core, todo), `<button class="dk-act" id="ckView" type="button">${e(T.viewAll(C.units.length))}</button><button class="dk-act pri" id="ckAll" type="button">${e(T.confirmDl(todo.length))}</button>`, sh.html);
-    document.getElementById('ckView').onclick = () => viewer(core, 'all', 0, 'finish');
+    nav({ step: 'review', view: 'confirm', set: null, row: null }, C.push); C.push = false;
+    pageFrame(core, 3, finLine(core, todo), `<button class="dk-act" id="ckView" type="button">${e(T.viewAll(C.units.length))}</button><button class="dk-act pri" id="ckAll" type="button">${e(T.confirmDl(todo.length))}</button>`, sh.html);
+    document.getElementById('ckView').onclick = () => { C.push = true; viewer(core, 'all', 0, 'finish'); };
     const b = document.getElementById('ckAll');
     b.onclick = async () => {
+      if (window.BulkReview && !(await BulkReview.guardDownload(core))) return;   // 수정 요청이 남았으면 먼저 알림 (설정이 block 이면 여기서 멈춤)
       document.querySelectorAll('#dkBar .dk-act').forEach((x) => { x.disabled = true; });
       const okP = act(core, todo.flat(), 'ok');
       fillSheet(core, sh);   // 칸이 바로 또렷해진다. 다운로드는 확인 요청이 끝나는 대로
@@ -1144,16 +1228,17 @@
       if (!outcome) { const msg = (document.getElementById('ckGo') || {}).textContent || ''; await finishView(core); alertLine(core, msg); return; }
       download(); doneTop(core);
     };
-    if (go) b.click(); else b.focus();
+    if (go) { C.chgOk = true; b.click(); } else b.focus();
   }
   function download() { if (C.job.file) { const a = document.createElement('a'); a.href = C.job.file; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); } }
   function doneTop(core) {   // 같은 자리에서: 확인 버튼 → 엑셀 받기, 위 한 줄 → 완료
-    steps(core, 3);
+    steps(core, 4);
+    nav({ step: 'download', view: null, set: null, row: null }, false);
     const line = document.getElementById('dkLine'), bar = document.getElementById('dkBar'); if (!line || !bar) return;
     line.innerHTML = doneLine(core); bar.innerHTML = archiveLink(core) + dlBtn(core);
     if (!reduced()) [line, bar].forEach((x) => x.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EZ.out }));
   }
-  function doneView(core) { const sh = sheet(core); pageFrame(core, 3, doneLine(core), archiveLink(core) + dlBtn(core), sh.html); fillSheet(core, sh); }
+  function doneView(core) { stop(); nav({ step: 'download', view: null, set: null, row: null }, C.push); C.push = false; const sh = sheet(core); pageFrame(core, 4, doneLine(core), archiveLink(core) + dlBtn(core), sh.html); fillSheet(core, sh); }
   // Archive 로 가는 링크 하나 (2026-12-01, archive.js): 이 배치에서 바뀐 상품만 보이게 — 변경 전 / 후 · 원래 엑셀은 Archive 에서
   const archiveLink = (core) => {
     const p = new URLSearchParams({ lang: core.L, country: C.job.country || core.home() || '', market: C.job.channel || '', batch: C.job.id });
@@ -1221,7 +1306,9 @@
       C.job = await core.api('/api/v1/bulk/build', { id: d.id, channel: S.channel || d.channel || 'shopee', sheet: d.sheet, descCol: d.cols.desc, country: core.home(), lang: core.L, items, ...(notify ? { notify } : {}),
         check: { skipModels: k.models.length, skipRows: k.skip.length, by: k.by, asOf: k.asOf } });
       C.skip = { ...C.skip, n: C.job.check?.skipModels ?? C.skip.n, rows: C.job.check?.skipRows ?? C.skip.rows };
+      C.api = '/api/v1/bulk/jobs/' + C.job.id;
       core.remember(C.job.id);
+      C.push = true; listen(core);
       grid(core);
     } catch (e) { alertLine(core, C.T.err + e.message); }
     return true;
@@ -1364,12 +1451,39 @@
       main();
     });
   }
-  async function resume(core, job) {
+  // share: 공유 링크 토큰 (bulk-review.js) — 이 작업의 Review 만, API 는 /api/v1/share/<토큰>
+  async function resume(core, job, share) {
     C = { core, T: tOf(core.L), job, units: units(job), open: false, fileName: job.fileName || '', rowsN: 0, liveN: units(job).length,
+      share: share || '', api: share ? '/api/v1/share/' + share : '/api/v1/bulk/jobs/' + job.id,
       // 이어 볼 때는 건너뛴 목록 없이 숫자만
       skip: { n: (job.check && job.check.skipModels) || 0, models: [], rows: (job.check && job.check.skipRows) || 0, by: job.check && job.check.by, asOf: job.check && job.check.asOf } };
-    if (job.status === 'running' || job.status === 'queued' || job.status === 'ready') return grid(core);   // 이어 볼 때: 이미 끝난 칸은 연출 없이 바로
+    listen(core);
+    if (job.status === 'running' || job.status === 'queued' || job.status === 'ready') return route(core);   // 주소의 단계 · 보기로 (이미 끝난 칸은 연출 없이 바로)
     prepView(core); alertLine(core, C.T.err + (job.error || job.status));
   }
-  window.BulkCheck = { begin, resume, _classify: classify, _units: units };
+  // 주소 → 화면 (2026-12-01): 새로고침 · 뒤로 · 앞으로 · 직접 열기가 같은 화면으로. 진행 중인 작업은 늘 그리드
+  function route(core) {
+    stop();
+    const st = window.BulkNav ? BulkNav.read() : {}, row = parseInt(st.row, 10);
+    const at = (list) => Math.max(0, list.findIndex((u) => u.some((x) => x.row === row)));
+    if (C.share) {
+      if (st.view === 'one' && window.BulkReview) { const pick = BulkReview.visible(core); return viewer(core, 'all', at(pick), 'review', pick); }
+      return BulkReview.list(core);
+    }
+    if (running() || C.job.status !== 'ready') return grid(core);
+    if (st.step === 'review' && window.BulkReview) {
+      if (st.view === 'one' && st.set === 'needs') return viewer(core, 'review', at(needs()), 'grid');
+      if (st.view === 'one') { const pick = BulkReview.visible(core); return viewer(core, 'all', at(pick), 'review', pick); }
+      if (st.view === 'confirm') return finishView(core);
+      return BulkReview.list(core);
+    }
+    if (st.step === 'download') return needs().length || C.units.some((u) => passed(u) && !isOk(u) && !isRemoved(u) && !isChg(u)) ? finishView(core) : doneView(core);
+    if (st.view === 'one' && Number.isFinite(row)) return viewer(core, 'all', at(C.units), 'grid');
+    return grid(core);
+  }
+  let listening = false;
+  function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
+  window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
+    // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
+    kit: { ctx: () => C, units, ukey, isRemoved, isOk, isChg, passed, busy, empty, aiRows, why, familyOf, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();

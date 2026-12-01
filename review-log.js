@@ -1,0 +1,119 @@
+/**
+ * review-log.js — 검토 결정 기록 (append-only, 2026-12-01)
+ *
+ * 벌크 Review(직접 · 공유 링크)와 검토·승인 화면(/review/)의 모든 결정을 한 줄씩 덧붙인다. 고치거나 지우지 않는다.
+ * 계정이 생기면 actor 칸에 계정 id 만 채우면 된다 (지금은 null — 이름은 검토자가 직접 적은 것이라 by 로만).
+ *   { v: 1, id, at(ms), job, rows, slug, slugs(묶음 구성품), model, channel,
+ *     action: 'approve' | 'request_changes' | 'remove' | 'restore' | 'retry' | 'reject' | 'reset',
+ *     by, actor: null, via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos }
+ * 저장: 작업별 media-cache/bulk/events/<job>.jsonl (버킷 bulk/events/<job>.jsonl)
+ *       제품별 crawler-py/out/<slug>/approval-events.jsonl (버킷 — crawl-store 가 out/ 를 동기화)
+ *   GET /api/v1/review-events?job=<id>[&row=&slug=&limit=] · ?slug=<slug>[&limit=]  → { events: [...] } (새것부터)
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+
+const JOB_DIR = () => path.join(__dirname, 'media-cache', 'bulk', 'events');
+const jobOk = (s) => /^[0-9a-f]{16}$/.test(String(s || ''));
+const cleanSlug = (s) => path.basename(String(s || ''));
+const slugFile = (slug) => path.join(require('./crawler-routes').OUT_DIR, cleanSlug(slug), 'approval-events.jsonl');
+const jobFile = (job) => path.join(JOB_DIR(), `${job}.jsonl`);
+const store = () => require('./crawl-store');
+const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset']);
+const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
+
+/** 어느 PDP 위치인지 (화면이 보낸 것 — 숫자만 남긴다): { slice, of, issue, kind } */
+function cleanPos(p) {
+  if (!p || typeof p !== 'object') return null;
+  const n = (x) => (Number.isInteger(x) && x >= 0 && x < 10000 ? x : null);
+  const out = { slice: n(p.slice), of: n(p.of), issue: n(p.issue), kind: /^[a-zA-Z]{1,20}$/.test(p.kind || '') ? p.kind : null };
+  return out.slice == null && out.issue == null ? null : out;
+}
+
+function make(e) {
+  if (!ACTIONS.has(e.action)) throw new Error('unknown action ' + e.action);
+  return {
+    v: 1, id: crypto.randomBytes(8).toString('hex'), at: Date.now(),
+    job: jobOk(e.job) ? e.job : null,
+    rows: Array.isArray(e.rows) ? e.rows.filter(Number.isInteger).slice(0, 200) : [],
+    slug: e.slug ? cleanSlug(e.slug) : '', slugs: Array.isArray(e.slugs) ? e.slugs.map(cleanSlug).slice(0, 20) : [],
+    model: str(e.model, 120), channel: str(e.channel, 20),
+    action: e.action, by: str(e.by, 120).trim(), actor: null,
+    via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
+    comment: str(e.comment, 2000), pos: cleanPos(e.pos),
+  };
+}
+
+// 작업별 파일: 재배포 뒤 로컬에 없으면 버킷에서 먼저 받아 이어 쓴다 (덧붙이기 전에 한 번)
+const restored = new Map();
+function restoreJob(job) {
+  if (!restored.has(job)) {
+    restored.set(job, (async () => {
+      if (fs.existsSync(jobFile(job))) return;
+      const buf = await store().getBuffer(`bulk/events/${job}.jsonl`).catch(() => null);
+      if (buf && !fs.existsSync(jobFile(job))) { fs.mkdirSync(JOB_DIR(), { recursive: true }); fs.writeFileSync(jobFile(job), buf); }
+    })().catch(() => {}));
+  }
+  return restored.get(job);
+}
+
+/** 결정들을 덧붙인다 (한 번에 여러 제품). 실패해도 결정 자체는 이미 저장됐으므로 던지지 않는다 → 만든 기록 */
+async function append(list) {
+  const evs = list.map(make);
+  const byJob = new Map(), slugPaths = new Set();
+  for (const ev of evs) {
+    if (ev.job) { if (!byJob.has(ev.job)) byJob.set(ev.job, []); byJob.get(ev.job).push(ev); }
+    for (const s of new Set([ev.slug, ...ev.slugs].filter(Boolean))) {
+      const fp = slugFile(s);
+      if (!fs.existsSync(path.dirname(fp))) continue;   // 없는 제품 폴더는 만들지 않는다
+      try { fs.appendFileSync(fp, JSON.stringify(ev) + '\n'); slugPaths.add(fp); } catch (e) { console.warn('[review-log] 제품 기록 실패', s, e.message); }
+    }
+  }
+  for (const [job, list2] of byJob) {
+    await restoreJob(job);
+    try {
+      fs.mkdirSync(JOB_DIR(), { recursive: true });
+      fs.appendFileSync(jobFile(job), list2.map((x) => JSON.stringify(x)).join('\n') + '\n');
+      store().putBuffer(`bulk/events/${job}.jsonl`, fs.readFileSync(jobFile(job)), 'application/x-ndjson').catch(() => {});
+    } catch (e) { console.warn('[review-log] 작업 기록 실패', job, e.message); }
+  }
+  if (slugPaths.size) store().pushPaths([...slugPaths]).catch(() => {});
+  return evs;
+}
+
+const parse = (fp) => {
+  let txt = '';
+  try { txt = fs.readFileSync(fp, 'utf8'); } catch (_) { return []; }
+  const out = [];
+  for (const line of txt.split('\n')) { if (!line.trim()) continue; try { out.push(JSON.parse(line)); } catch (_) {} }
+  return out;
+};
+/** 새것부터 */
+async function forJob(job, { row, slug, limit = 200 } = {}) {
+  if (!jobOk(job)) return [];
+  await restoreJob(job);
+  let evs = parse(jobFile(job));
+  if (Number.isInteger(row)) evs = evs.filter((x) => (x.rows || []).includes(row));
+  if (slug) evs = evs.filter((x) => x.slug === slug || (x.slugs || []).includes(slug));
+  return evs.reverse().slice(0, limit);
+}
+function forSlug(slug, { limit = 50 } = {}) {
+  if (!cleanSlug(slug) || cleanSlug(slug).startsWith('.')) return [];
+  return parse(slugFile(slug)).reverse().slice(0, limit);
+}
+
+const router = express.Router();
+router.get('/api/v1/review-events', async (req, res) => {
+  const limit = Math.max(1, Math.min(500, parseInt(req.query.limit, 10) || 100));
+  const row = req.query.row != null ? parseInt(req.query.row, 10) : undefined;
+  if (req.query.job) {
+    if (!jobOk(req.query.job)) return res.status(400).json({ error: 'bad job id' });
+    return res.json({ events: await forJob(req.query.job, { row, slug: req.query.slug ? cleanSlug(req.query.slug) : '', limit }) });
+  }
+  if (req.query.slug) return res.json({ events: forSlug(req.query.slug, { limit }) });
+  res.status(400).json({ error: 'job or slug required' });
+});
+
+module.exports = { router, append, forJob, forSlug, cleanPos, ACTIONS };

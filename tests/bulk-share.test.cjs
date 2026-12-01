@@ -1,0 +1,219 @@
+// 벌크 Review 공유 링크 · 수정 요청 · 결정 기록 (2026-12-01) — 합성 작업만 (운영 데이터 없음)
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash, randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const JSZip = require('jszip');
+const express = require('express');
+const jobs = require('../bulk-jobs');
+const approvals = require('../approvals');
+const crawler = require('../crawler-routes');
+const store = require('../crawl-store');
+const xlsx = require('../bulk-xlsx');
+const share = require('../bulk-share');
+const reviewLog = require('../review-log');
+
+const sheet = 'xl/worksheets/sheet1.xml';
+const sha = (text) => createHash('sha256').update(text).digest('hex');
+const reviewed = (items) => Object.fromEntries(items.map(({ row, hash, contentDigest }) => [row, { hash, contentDigest }]));
+
+async function fixture(t) {
+  const id = randomBytes(8).toString('hex');
+  const root = path.join(jobs.DIR, id);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-share-'));
+  const oldDir = crawler.OUT_DIR, oldGate = process.env.APPROVAL_GATE, oldDays = process.env.BULK_SHARE_DAYS, oldCg = process.env.BULK_CHANGES_GATE;
+  crawler.OUT_DIR = dir;
+  process.env.APPROVAL_GATE = '0';
+  delete process.env.BULK_SHARE_DAYS; delete process.env.BULK_CHANGES_GATE;
+  t.after(() => {
+    crawler.OUT_DIR = oldDir;
+    for (const [k, v] of [['APPROVAL_GATE', oldGate], ['BULK_SHARE_DAYS', oldDays], ['BULK_CHANGES_GATE', oldCg]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(path.join(jobs.DIR, 'jobs', id + '.json'), { force: true });
+    fs.rmSync(path.join(jobs.DIR, 'events', id + '.jsonl'), { force: true });
+  });
+  t.mock.method(store, 'putBuffer', async () => {});
+  t.mock.method(store, 'getBuffer', async () => null);
+  t.mock.method(store, 'pushPaths', async () => 0);
+  const slugs = ['alpha', 'beta', 'gamma'];
+  for (const slug of slugs) {
+    fs.mkdirSync(path.join(dir, slug));
+    fs.writeFileSync(path.join(dir, slug, 'mirror.json'), '{"sections": []}');
+  }
+  const zip = new JSZip();
+  zip.file('xl/workbook.xml', '<workbook><sheets><sheet name="Test" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file(sheet, '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Product Name</t></is></c></row>' +
+    slugs.map((s, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${s} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
+  await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
+  const j = { id, upload: id, status: 'ready', channel: 'shopee', sheet, descCol: 1, check: {}, items: [], outName: 'fixture.xlsx', notify: { lang: 'en' }, base: 'https://example.test' };
+  const texts = new Map();
+  slugs.forEach((slug, i) => {
+    const row = i + 2, text = slug + ' PDP';
+    texts.set(row, text);
+    j.items.push({ row, slug, model: slug.toUpperCase(), status: 'ok', unified: true, hash: sha(text).slice(0, 20), contentDigest: sha(text), ai: [], imgs: [] });
+  });
+  fs.writeFileSync(path.join(root, 'texts-' + id + '.json'), JSON.stringify(Object.fromEntries(texts)));
+  await jobs._writeResult(j, texts);
+  // 다른 작업 (공유 링크로 닿으면 안 됨)
+  const other = { ...j, id: randomBytes(8).toString('hex'), shares: [] };
+  const app = express();
+  app.use(express.json());
+  app.use(require('../bulk-routes').router);
+  app.use(share.router);
+  app.use(reviewLog.router);
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.mock.method(jobs, 'getJob', async (x) => (x === j.id ? j : x === other.id ? other : null));
+  t.mock.method(jobs, 'persistNow', async () => {});
+  share._resetIndex();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = async (method, p, body) => {
+    const r = await fetch(base + p, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let json = null; try { json = JSON.parse(text); } catch (_) {}
+    return { status: r.status, json, text, headers: r.headers };
+  };
+  return { j, other, call, dir };
+}
+
+test('share link: create, scoped view, decisions with reviewer name, events, revoke and expiry', async (t) => {
+  const { j, other, call, dir } = await fixture(t);
+  // 토큰 없이 · 모양이 틀린 토큰 · 없는 토큰
+  assert.equal((await call('GET', '/api/v1/share/')).status, 404);
+  assert.equal((await call('GET', '/api/v1/share/abc')).json.code, 'share_not_found');
+  assert.equal((await call('GET', '/api/v1/share/' + 'A'.repeat(43))).json.code, 'share_not_found');
+
+  const made = await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, { by: 'owner' });
+  assert.equal(made.status, 200);
+  const token = made.json.url.split('/').pop();
+  assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(!token.includes(j.id));
+  assert.equal(Math.round((made.json.expiresAt - Date.now()) / 864e5), 14);   // 기본 14일
+  // 서버에는 해시만
+  assert.ok(!JSON.stringify(j).includes(token));
+  assert.equal(j.shares[0].hash, share.hashOf(token));
+  // 소유자 보기에는 켜진 링크 (만료 시각만)
+  const own = (await call('GET', `/api/v1/bulk/jobs/${j.id}`)).json;
+  assert.equal(own.share.id, j.shares[0].id);
+  assert.equal(own.share.hash, undefined);
+
+  // 공유 페이지: 같은 화면 + base · no-referrer · no-store
+  const page = await call('GET', '/bulk/s/' + token);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /<base href="\/bulk\/">/);
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(page.headers.get('cache-control'), 'no-store');
+
+  // 공유용 보기: 작업 id · 업로드 · 엑셀 링크 없음
+  const view = await call('GET', '/api/v1/share/' + token);
+  assert.equal(view.status, 200);
+  assert.equal(view.json.role, 'share');
+  assert.equal(view.json.items.length, 3);
+  for (const k of ['id', 'upload', 'file', 'fileName', 'share']) assert.equal(view.json[k], undefined, k);
+  assert.ok(!view.text.includes(j.id), 'job id must not leak through the shared view');
+
+  // 이름 없이는 결정할 수 없다 · 공유 링크로 다시 준비(retry)는 안 됨
+  assert.equal((await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'ok', reviewed: reviewed(j.items) })).json.code, 'name_required');
+  assert.equal((await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'retry', by: 'Mina' })).status, 403);
+
+  // 승인 · 수정 요청(사유 + 위치) · 삭제
+  let r = await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'ok', by: 'Mina', reviewed: reviewed(j.items) });
+  assert.equal(r.status, 200);
+  assert.equal(j.items[0].check, 'ok');
+  assert.equal(approvals.status('alpha').via, 'share');
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'changes', by: 'Mina', comment: 'Wrong energy label <b>', pos: { slice: 4, of: 12, issue: 0, kind: 'img' } });
+  assert.equal(r.status, 200);
+  assert.equal(j.items[1].check, 'changes');
+  assert.equal(j.items[1].change.comment, 'Wrong energy label <b>');
+  assert.deepEqual(j.items[1].change.pos, { slice: 4, of: 12, issue: 0, kind: 'img' });
+  assert.equal(approvals.status('beta').status, 'changes_requested');
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [4], action: 'remove', by: 'Mina' });
+  assert.equal(r.json.check.removed, 1);
+  assert.equal(r.json.check.changes, 1);
+
+  // 수정 요청이 남은 엑셀: 기본은 받기 가능(화면이 경고), 수정 요청 행은 원래 내용
+  const bytes = (await jobs.deliver(j)).bytes;
+  assert.ok(bytes, 'warn mode does not block');
+  const rows = (await xlsx.load(bytes)).sheets[0].rows;
+  assert.equal(rows.get(2).get(1), 'alpha PDP');
+  assert.equal(rows.get(3).get(1), 'beta input');
+  assert.equal(rows.get(4).get(1), 'gamma input');
+  process.env.BULK_CHANGES_GATE = 'block';
+  assert.equal((await jobs.deliver(j)).code, 'changes_requested');
+  delete process.env.BULK_CHANGES_GATE;
+
+  // 수정 요청한 것을 승인 → 엑셀에 다시 들어간다. 삭제한 것은 되돌리기 먼저 (승인은 409)
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [4], action: 'ok', by: 'Mina', reviewed: reviewed(j.items) });
+  assert.equal(r.status, 409);
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'ok', by: 'Mina', reviewed: reviewed(j.items) });
+  assert.equal(r.status, 200);
+  assert.equal(j.items[1].check, 'ok');
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [4], action: 'undo', by: 'Mina' });
+  assert.equal(j.items[2].check, null);
+
+  // 결정 기록: append-only, 새것부터, 이름 · 경로 · 사유 · 위치 · 공유 링크 id
+  await new Promise((res) => setTimeout(res, 20));
+  const evs = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events;
+  assert.deepEqual(evs.map((e) => e.action), ['restore', 'approve', 'remove', 'request_changes', 'approve']);
+  const ch = evs.find((e) => e.action === 'request_changes');
+  assert.equal(ch.by, 'Mina'); assert.equal(ch.via, 'share'); assert.equal(ch.share, j.shares[0].id); assert.equal(ch.actor, null);
+  assert.equal(ch.comment, 'Wrong energy label <b>'); assert.equal(ch.pos.slice, 4); assert.deepEqual(ch.rows, [3]); assert.equal(ch.slug, 'beta');
+  const lines = fs.readFileSync(path.join(jobs.DIR, 'events', j.id + '.jsonl'), 'utf8').trim().split('\n');
+  assert.equal(lines.length, 5);
+  assert.equal((await call('GET', '/api/v1/review-events?slug=beta')).json.events.length, 2);
+  assert.ok(fs.existsSync(path.join(dir, 'beta', 'approval-events.jsonl')));
+  // 공유 링크로 본 기록: 이 작업 것만, 작업 id 없이
+  const sev = await call('GET', `/api/v1/share/${token}/events?row=3`);
+  assert.equal(sev.json.events.length, 2);
+  assert.ok(!sev.text.includes(j.id));
+
+  // 공유 링크로 다른 API: 엑셀 · 셀 · 알림 · 다른 작업 — 이 경로 아래엔 없다
+  for (const p of ['/file', '/cell?row=2', '/jobs', '/' + other.id]) assert.equal((await call('GET', `/api/v1/share/${token}${p}`)).status, 404, p);
+  assert.equal((await call('POST', `/api/v1/share/${token}/notify`, { email: 'a@b.test' })).status, 404);
+  assert.equal((await call('POST', `/api/v1/share/${token}/cancel`, {})).status, 404);
+  assert.equal((await call('POST', `/api/v1/share/${token}/share`, {})).status, 404);
+
+  // 새로 만들면 이전 링크는 꺼진다
+  const again = await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, {});
+  const token2 = again.json.url.split('/').pop();
+  assert.equal((await call('GET', '/api/v1/share/' + token)).json.code, 'share_revoked');
+  assert.equal((await call('GET', '/api/v1/share/' + token2)).status, 200);
+  // [링크 끄기]
+  assert.equal((await call('DELETE', `/api/v1/bulk/jobs/${j.id}/share`)).json.off, 1);
+  const off = await call('GET', '/api/v1/share/' + token2);
+  assert.equal(off.status, 410); assert.equal(off.json.code, 'share_revoked');
+  assert.equal((await call('POST', `/api/v1/share/${token2}/check`, { rows: [2], action: 'remove', by: 'Mina' })).status, 410);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}`)).json.share, null);
+  // 만료
+  const third = (await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, {})).json.url.split('/').pop();
+  j.shares.at(-1).expiresAt = Date.now() - 1;
+  const exp = await call('GET', '/api/v1/share/' + third);
+  assert.equal(exp.status, 410); assert.equal(exp.json.code, 'share_expired');
+  assert.equal((await call('GET', `/api/v1/share/${third}/events`)).status, 410);
+});
+
+test('owner Review: bulk request changes with comment, undo restores pending, server setting for share days', async (t) => {
+  const { j, call } = await fixture(t);
+  process.env.BULK_SHARE_DAYS = '3';
+  const made = await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, {});
+  assert.equal(Math.round((made.json.expiresAt - Date.now()) / 864e5), 3);
+  let r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2, 3, 4], action: 'changes', by: 'owner', comment: 'Use the new key visual' });
+  assert.equal(r.status, 200);
+  assert.equal(r.json.check.changes, 3);
+  assert.equal(r.json.check.changesGate, 'warn');
+  assert.ok(r.json.file, 'warn mode keeps the download link');
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2], action: 'undo', by: 'owner' });
+  assert.equal(j.items[0].check, null);
+  assert.equal(approvals.status('alpha').status, 'pending');
+  assert.equal(approvals.status('beta').status, 'changes_requested');
+  await new Promise((res) => setTimeout(res, 20));
+  const evs = (await call('GET', `/api/v1/review-events?job=${j.id}&row=2`)).json.events;
+  assert.deepEqual(evs.map((e) => [e.action, e.via]), [['restore', 'direct'], ['request_changes', 'direct']]);
+  assert.equal((await call('GET', '/api/v1/review-events')).status, 400);
+});

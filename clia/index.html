@@ -2566,6 +2566,7 @@ Object.assign(I18N.ar,{'review.tip':'قارن صور Shopee/Lazada مع LG.com �
 function openBulkExcel(ch){
   if(!SL_CORPS.includes(CORP))return;   // Shopee/Lazada 법인 전용
   const p=new URLSearchParams({embed:'1',channel:ch,lang:_txLang(),corp:CORP,check:'1'});
+  try{sessionStorage.removeItem('clia-bulk-url');}catch(_){}
   document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/?'+p;
   document.getElementById('bulkOverlay').style.display='block';
 }
@@ -2586,9 +2587,14 @@ function openArchive(){
 function closeBulkExcel(){
   document.getElementById('bulkOverlay').style.display='none';
   document.getElementById('bulkFrame').removeAttribute('src');
+  try{sessionStorage.removeItem('clia-bulk-url');}catch(_){}
   loadCrawledProducts();
 }
 window.addEventListener('message',e=>{if((e.data==='clia-bulk-close'||e.data==='clia-review-close'||e.data==='clia-archive-close')&&e.source===document.getElementById('bulkFrame').contentWindow)closeBulkExcel();});
+// 벌크 화면 주소 (2026-12-01, bulk-review.js BulkNav): iframe 안의 단계 · 작업 · 보기 상태를 이 탭에 기억 → 허브를 새로고침해도 같은 화면으로 다시 연다
+const BULK_Q=/^\?[\w%=&.\-]*$/;
+window.addEventListener('message',e=>{const d=e.data;if(d&&d.type==='clia-bulk-url'&&typeof d.q==='string'&&BULK_Q.test(d.q)&&e.source===document.getElementById('bulkFrame').contentWindow&&document.getElementById('bulkOverlay').style.display==='block'){try{sessionStorage.setItem('clia-bulk-url',d.q);}catch(_){}}});
+window.addEventListener('load',()=>{let q='';try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
 // 목록 필터 (2026-11-19) — 벌크 엑셀 화면과 같은 모양·동작: 밑줄 탭(전체 · MD만) + 펼침 버튼(본부 · 제품군, 체크와 보이는/전체 개수) + 검색
 const FLT_DIVS=['MS','HS','ES'];
 const fltOff=new Set();   // 숨긴 제품군 'MS|TV' — 비어 있으면 전부 보인다 (새로 크롤해 생긴 제품군은 기본으로 보인다)

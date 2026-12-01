@@ -2,11 +2,12 @@
  * approvals.js — Shopee/Lazada PDP 검토·승인 상태 (2026-11-24)
  *
  * 제품마다 crawler-py/out/<slug>/approval.json 에 마지막 결정을 둔다 (버킷에도 — crawl-store 가 out/ 전체를 동기화).
- *   { state: 'approved' | 'rejected', by, at, via: 'checklist' | 'bulk', comment, crawled_at }
+ *   { state: 'approved' | 'rejected' | 'changes_requested', by, at, via: 'checklist' | 'bulk' | 'share' | …, comment, pos, crawled_at }
  * 상태(status)
  *   pending   — 결정 없음 (승인 전)
  *   approved  — 승인됨
  *   rejected  — 반려
+ *   changes_requested — 수정 요청 (벌크 Review · 공유 링크, 2026-12-01). 사유(comment)는 없어도 된다 · 어느 PDP 위치인지(pos)
  *   stale     — 승인 뒤 다시 크롤했거나 빌더 편집본을 새로 저장해 내용이 바뀜 → 승인 전으로 본다
  *   승인 기록에는 그때 본 슬라이스 묶음 해시(hashes: { shopee, lazada })도 남긴다 (검토·승인 화면 /review/)
  *
@@ -15,7 +16,8 @@
  *   꺼져 있어도 빌더·벌크 화면은 상태 배지를 보여 준다.
  *
  *   GET  /api/v1/approvals?url=<LG.com 주소> | ?slugs=a,b   → { gate, items: { <slug>: { status, ... } } }
- *   POST /api/v1/approvals/:slug   { state: 'approved'|'rejected'|'pending', by?, via?, comment?, hashes?: { shopee, lazada } }
+ *   POST /api/v1/approvals/:slug   { state: 'approved'|'rejected'|'changes_requested'|'pending', by?, via?, comment?, pos?, hashes?: { shopee, lazada } }
+ *   결정은 모두 review-log.js 에 한 줄씩 덧붙인다 (append-only — 나중에 계정 id 만 더하면 된다)
  *   POST /api/v1/approvals         { slugs: [...], state, by?, via?, comment?, hashes?: { <slug>: { shopee, lazada } } }   (목록 화면 「선택 승인」)
  */
 const fs = require('fs');
@@ -24,7 +26,7 @@ const express = require('express');
 const cr = require('./crawler-routes');
 
 const router = express.Router();
-const STATES = new Set(['approved', 'rejected']);
+const STATES = new Set(['approved', 'rejected', 'changes_requested']);
 const gateOn = () => process.env.APPROVAL_GATE === '1';
 const cleanSlug = (s) => path.basename(String(s || ''));
 const fileOf = (slug) => path.join(cr.OUT_DIR, cleanSlug(slug), 'approval.json');
@@ -52,14 +54,14 @@ function status(slug) {
 const isApproved = (slug) => status(slug).status === 'approved';
 
 const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
-function write(slug, { state, by = '', via = '', comment = '', hashes = null }) {
+function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null }) {
   const s = cleanSlug(slug);
   if (!s || s.startsWith('_') || !fs.existsSync(path.join(cr.OUT_DIR, s, 'mirror.json'))) return null;
   const fp = fileOf(s);
   if (state === 'pending') { try { fs.unlinkSync(fp); } catch (_) {} return { status: 'pending' }; }
   const sum = cr.productSummary(s);
   const rec = { state, by: String(by).slice(0, 120), at: Date.now() / 1000, via: String(via).slice(0, 20),
-    comment: String(comment).slice(0, 2000), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes) };
+    comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes) };
   fs.writeFileSync(fp, JSON.stringify(rec, null, 1));
   require('./crawl-store').pushPaths([fp]).catch((e) => console.warn('[approvals] 버킷 업로드 실패', e.message));
   return status(s);
@@ -69,7 +71,7 @@ function write(slug, { state, by = '', via = '', comment = '', hashes = null }) 
 function pendingOf(items, channel) {
   const out = new Map();
   for (const it of items || []) {
-    if (it.status !== 'ok' || (channel && it.check === 'removed')) continue;
+    if (it.status !== 'ok' || (channel && (it.check === 'removed' || it.check === 'changes'))) continue;   // 이번 엑셀에서 뺀 것 · 수정 요청(원래 내용 유지)
     if (channel) {
       if (it.bundle?.length) {
         if (!it.hash || it.check !== 'ok' || it.checkedChannel !== channel || it.checkedHash !== it.hash ||
@@ -110,13 +112,16 @@ router.get('/api/v1/approvals', (req, res) => {
 function post(req, res, slugs) {
   const b = req.body || {};
   const state = b.state === 'pending' ? 'pending' : STATES.has(b.state) ? b.state : null;
-  if (!state) return res.status(400).json({ error: "state must be 'approved', 'rejected' or 'pending'" });
+  if (!state) return res.status(400).json({ error: "state must be 'approved', 'rejected', 'changes_requested' or 'pending'" });
   if (state === 'rejected' && !String(b.comment || '').trim()) return res.status(400).json({ error: 'comment required to reject' });
   const items = {}, missing = [];
   for (const s of slugs) {
-    const r = write(s, { state, by: b.by, via: b.via, comment: b.comment, hashes: b.hashes && b.hashes[cleanSlug(s)] ? b.hashes[cleanSlug(s)] : b.hashes });
+    const r = write(s, { state, by: b.by, via: b.via, comment: b.comment, pos: b.pos, hashes: b.hashes && b.hashes[cleanSlug(s)] ? b.hashes[cleanSlug(s)] : b.hashes });
     if (r) items[cleanSlug(s)] = r; else missing.push(cleanSlug(s));
   }
+  const action = { approved: 'approve', rejected: 'reject', changes_requested: 'request_changes', pending: 'reset' }[state];
+  require('./review-log').append(Object.keys(items).map((slug) => ({ slug, action, by: b.by, via: b.via || 'review', comment: b.comment, pos: b.pos })))
+    .catch((e) => console.warn('[approvals] 기록 실패', e.message));
   console.log(`[approvals] ${state} ${Object.keys(items).length}개${missing.length ? ` (없는 제품 ${missing.length})` : ''} via=${b.via || ''}`);
   res.json({ gate: gateOn(), items, missing });
 }

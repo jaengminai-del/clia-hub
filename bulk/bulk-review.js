@@ -1,0 +1,448 @@
+/* bulk-review.js — 벌크 업로드 Review 단계 · 공유 링크 · 주소 (2026-12-01)
+   흐름: 첨부 › 준비 › Check › Review › 받기. Review = 사람이 정하는 곳 (AI 가 통과시켰어도 승인 전엔 대기).
+   - 목록: 상태(대기 · 승인 · 수정 요청 · 삭제) · AI 확인 필요 · 제품군 필터 + 검색, 보이는 것만 전체 선택 → 일괄 [승인] [수정 요청] [삭제].
+     칸을 누르면 하나씩 보기(bulk-check.js viewer, from 'review') — 지금 필터의 제품들 안에서 ‹ › · ← →.
+   - 공유: 소유자의 [공유하기] → /bulk/s/<토큰> 복사 (bulk-share.js). 받은 사람은 이름을 한 번 적고(로컬 저장) 이 작업의 Review 만.
+   - 주소 (BulkNav): ?job=&step=attach|prepare|check|review|download&view=one|confirm&set=needs&row=&f=&ai=&fam=&q= —
+     새로고침 · 뒤로 · 앞으로 · 직접 열기가 같은 화면. 허브 iframe(embed)이면 허브에 주소를 알려 새로고침 뒤 다시 연다.
+   - 결정 기록 (review-log.js): 하나씩 보기에 최근 3건.
+   버튼 36px/14px · 간격 16/24 · 다섯 언어(en/th/ko/de/ar, RTL). 회색 설명 문구 없음. */
+(function () {
+  const TR = {
+    en: { stAll: 'All', stPending: 'Pending', stApproved: 'Approved', stChanges: 'Changes requested', stRemoved: 'Removed', aiFlag: 'AI check needed', famAll: 'All product groups',
+      selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore',
+      share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
+      nameT: 'Your name', nameGo: 'Continue', chgT: 'Request changes', chgN: (n) => (n === 1 ? '1 product' : `${n} products`), reason: 'Reason', posL: (k, n) => `Image ${k} of ${n}`, send: 'Send request', cancel: 'Cancel',
+      doneN: { ok: (n) => `${n} approved`, changes: (n) => `${n} change ${n === 1 ? 'request' : 'requests'} sent`, remove: (n) => `${n} removed`, undo: (n) => `${n} restored` }, skippedN: (n) => `${n} skipped`, undo: 'Undo',
+      dlT: (n) => (n === 1 ? '1 product has a change request' : `${n} products have change requests`), dlB: 'Their rows stay unchanged in this Excel.', dlBlock: 'Approve or remove them before you download.', dlGo: 'Download anyway', okB: 'OK',
+      share_expired: 'This link has expired', share_revoked: 'This link was turned off', share_not_found: 'This link does not exist', share_rate_limited: 'Too many attempts. Try again later.',
+      acts: { approve: 'Approved', request_changes: 'Changes requested', remove: 'Removed', restore: 'Restored', retry: 'Prepared again', reject: 'Rejected', reset: 'Reset' }, viaShare: 'Shared link', histT: 'History', noneF: 'No products match' },
+    th: { stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว', aiFlag: 'AI ให้ตรวจสอบ', famAll: 'ทุกกลุ่มสินค้า',
+      selAll: 'เลือกทั้งหมด', selN: (n) => `เลือก ${n} รายการ`, approve: 'อนุมัติ', reqChanges: 'ขอแก้ไข', rmAct: 'นำออก', restore: 'กู้คืน',
+      share: 'แชร์', shareOff: 'ปิดลิงก์', makeLink: 'สร้างลิงก์', copyB: 'คัดลอก', expires: (d) => `หมดอายุ ${d}`, offQ: 'ปิดลิงก์นี้ไหม?', copied: 'คัดลอกลิงก์แล้ว', copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', offDone: 'ปิดลิงก์แล้ว',
+      nameT: 'ชื่อของคุณ', nameGo: 'ดำเนินการต่อ', chgT: 'ขอแก้ไข', chgN: (n) => `${n} รายการ`, reason: 'เหตุผล', posL: (k, n) => `รูปที่ ${k} จาก ${n}`, send: 'ส่งคำขอ', cancel: 'ยกเลิก',
+      doneN: { ok: (n) => `อนุมัติ ${n} รายการ`, changes: (n) => `ส่งคำขอแก้ไข ${n} รายการ`, remove: (n) => `นำออก ${n} รายการ`, undo: (n) => `กู้คืน ${n} รายการ` }, skippedN: (n) => `ข้าม ${n} รายการ`, undo: 'เลิกทำ',
+      dlT: (n) => `มี ${n} รายการที่ขอแก้ไข`, dlB: 'แถวเหล่านี้ใน Excel จะคงเดิม', dlBlock: 'โปรดอนุมัติหรือนำออกก่อนดาวน์โหลด', dlGo: 'ดาวน์โหลดต่อ', okB: 'ตกลง',
+      share_expired: 'ลิงก์นี้หมดอายุแล้ว', share_revoked: 'ลิงก์นี้ถูกปิดแล้ว', share_not_found: 'ไม่พบลิงก์นี้', share_rate_limited: 'ลองหลายครั้งเกินไป โปรดลองใหม่ภายหลัง',
+      acts: { approve: 'อนุมัติ', request_changes: 'ขอแก้ไข', remove: 'นำออก', restore: 'กู้คืน', retry: 'เตรียมใหม่', reject: 'ไม่อนุมัติ', reset: 'รีเซ็ต' }, viaShare: 'ลิงก์ที่แชร์', histT: 'ประวัติ', noneF: 'ไม่มีสินค้าที่ตรงกัน' },
+    ko: { stAll: '전체', stPending: '대기', stApproved: '승인', stChanges: '수정 요청', stRemoved: '삭제', aiFlag: 'AI 확인 필요', famAll: '전체 제품군',
+      selAll: '전체 선택', selN: (n) => `${n}개 선택`, approve: '승인', reqChanges: '수정 요청', rmAct: '삭제', restore: '되돌리기',
+      share: '공유하기', shareOff: '링크 끄기', makeLink: '링크 만들기', copyB: '복사', expires: (d) => `${d}까지`, offQ: '이 링크를 끌까요?', copied: '링크를 복사했어요', copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', offDone: '링크를 껐어요',
+      nameT: '이름', nameGo: '계속', chgT: '수정 요청', chgN: (n) => `제품 ${n}개`, reason: '사유', posL: (k, n) => `이미지 ${k} / ${n}`, send: '요청 보내기', cancel: '취소',
+      doneN: { ok: (n) => `${n}개 승인했어요`, changes: (n) => `${n}개 수정 요청했어요`, remove: (n) => `${n}개 삭제했어요`, undo: (n) => `${n}개 되돌렸어요` }, skippedN: (n) => `${n}개 건너뜀`, undo: '되돌리기',
+      dlT: (n) => `수정 요청이 남은 제품이 ${n}개 있어요`, dlB: '이 제품들의 행은 엑셀에 원래 내용 그대로 둬요.', dlBlock: '받기 전에 승인하거나 삭제해 주세요.', dlGo: '그래도 받기', okB: '확인',
+      share_expired: '링크가 만료됐어요', share_revoked: '링크가 꺼졌어요', share_not_found: '없는 링크예요', share_rate_limited: '시도가 너무 많아요. 잠시 뒤에 다시 열어 주세요.',
+      acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
+    de: { stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt', aiFlag: 'KI-Prüfung nötig', famAll: 'Alle Produktgruppen',
+      selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen',
+      share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
+      nameT: 'Ihr Name', nameGo: 'Weiter', chgT: 'Änderung anfragen', chgN: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), reason: 'Grund', posL: (k, n) => `Bild ${k} von ${n}`, send: 'Anfrage senden', cancel: 'Abbrechen',
+      doneN: { ok: (n) => `${n} freigegeben`, changes: (n) => (n === 1 ? '1 Änderungsanfrage gesendet' : `${n} Änderungsanfragen gesendet`), remove: (n) => `${n} entfernt`, undo: (n) => `${n} wiederhergestellt` }, skippedN: (n) => `${n} übersprungen`, undo: 'Rückgängig',
+      dlT: (n) => (n === 1 ? '1 Produkt hat eine Änderungsanfrage' : `${n} Produkte haben Änderungsanfragen`), dlB: 'Ihre Zeilen bleiben in dieser Excel-Datei unverändert.', dlBlock: 'Geben Sie sie vor dem Herunterladen frei oder entfernen Sie sie.', dlGo: 'Trotzdem herunterladen', okB: 'OK',
+      share_expired: 'Dieser Link ist abgelaufen', share_revoked: 'Dieser Link wurde deaktiviert', share_not_found: 'Diesen Link gibt es nicht', share_rate_limited: 'Zu viele Versuche. Bitte später erneut öffnen.',
+      acts: { approve: 'Freigegeben', request_changes: 'Änderung angefragt', remove: 'Entfernt', restore: 'Wiederhergestellt', retry: 'Neu vorbereitet', reject: 'Abgelehnt', reset: 'Zurückgesetzt' }, viaShare: 'Geteilter Link', histT: 'Verlauf', noneF: 'Keine passenden Produkte' },
+    ar: { stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة', aiFlag: 'تنبيه من الذكاء الاصطناعي', famAll: 'كل مجموعات المنتجات',
+      selAll: 'تحديد الكل', selN: (n) => `تم تحديد ${n}`, approve: 'اعتماد', reqChanges: 'طلب تعديل', rmAct: 'إزالة', restore: 'استعادة',
+      share: 'مشاركة', shareOff: 'إيقاف الرابط', makeLink: 'إنشاء رابط', copyB: 'نسخ', expires: (d) => `ينتهي في ${d}`, offQ: 'إيقاف هذا الرابط؟', copied: 'تم نسخ الرابط', copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', offDone: 'تم إيقاف الرابط',
+      nameT: 'اسمك', nameGo: 'متابعة', chgT: 'طلب تعديل', chgN: (n) => `${n} منتج`, reason: 'السبب', posL: (k, n) => `الصورة ${k} من ${n}`, send: 'إرسال الطلب', cancel: 'إلغاء',
+      doneN: { ok: (n) => `تم اعتماد ${n}`, changes: (n) => `أُرسل ${n} طلب تعديل`, remove: (n) => `تمت إزالة ${n}`, undo: (n) => `تمت استعادة ${n}` }, skippedN: (n) => `تم تخطي ${n}`, undo: 'تراجع',
+      dlT: (n) => `${n} منتج عليه طلب تعديل`, dlB: 'تبقى صفوفها في ملف Excel هذا دون تغيير.', dlBlock: 'اعتمدها أو أزلها قبل التنزيل.', dlGo: 'تنزيل على أي حال', okB: 'حسنًا',
+      share_expired: 'انتهت صلاحية هذا الرابط', share_revoked: 'تم إيقاف هذا الرابط', share_not_found: 'هذا الرابط غير موجود', share_rate_limited: 'محاولات كثيرة جدًا. حاول لاحقًا.',
+      acts: { approve: 'اعتماد', request_changes: 'طلب تعديل', remove: 'إزالة', restore: 'استعادة', retry: 'إعادة التجهيز', reject: 'رفض', reset: 'إعادة ضبط' }, viaShare: 'رابط مشترك', histT: 'السجل', noneF: 'لا توجد منتجات مطابقة' },
+  };
+  window.BULK_RV_TX = TR;   // bulk-check.js 하나씩 보기도 같은 말 (approve · reqChanges · restore · st*)
+  const tr = (L) => Object.assign({}, TR.en, TR[L] || {});
+  const K = () => window.BulkCheck.kit;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
+
+  // ── 주소 ──
+  const KEEP = ['embed', 'channel', 'lang', 'corp', 'check'];
+  const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'fam', 'q'];
+  const isShare = () => /^\/bulk\/s\//.test(location.pathname);
+  const BulkNav = {
+    read() { const p = new URLSearchParams(location.search), o = {}; for (const k of KEYS) { const v = p.get(k); if (v != null && v !== '') o[k] = v; } return o; },
+    // st: 바꿀 칸만 (null 이면 지움). push: 뒤로 가기 한 칸 (단계 · 화면이 바뀔 때) — 아니면 지금 칸을 고쳐 씀 (넘기기 · 필터 · 검색)
+    patch(st, push) {
+      const cur = new URLSearchParams(location.search), next = { ...BulkNav.read(), ...st }, p = new URLSearchParams();
+      for (const k of KEEP) if (cur.has(k)) p.set(k, cur.get(k));
+      if (isShare()) { delete next.job; p.delete('check'); }
+      for (const k of KEYS) { const v = next[k]; if (v != null && v !== '' && v !== false) p.set(k, String(v)); }
+      const q = p.toString(), href = location.pathname + (q ? '?' + q : '');
+      if (href !== location.pathname + location.search) {
+        try { history[push ? 'pushState' : 'replaceState']({ bulk: 1 }, '', href); } catch (_) {}
+      }
+      if (cur.get('embed') === '1' && parent !== window) try { parent.postMessage({ type: 'clia-bulk-url', q: q ? '?' + q : '' }, '*'); } catch (_) {}
+      if (!isShare()) shareIcon(next.step === 'review');   // 공유 아이콘은 Review 단계에서만 (머리 오른쪽)
+    },
+  };
+  window.BulkNav = BulkNav;
+
+  // ── 상태 ──
+  const stateOf = (u) => { const k = K(); return k.isRemoved(u) ? 'removed' : k.isChg(u) ? 'changes' : k.isOk(u) ? 'approved' : k.empty(u) ? 'none' : 'pending'; };
+  const aiBad = (u) => { const k = K(); return !k.busy(u) && !k.empty(u) && k.aiRows(u).some((x) => !x.ok); };
+  const canApprove = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
+  const canChange = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.empty(u); };
+  const canRemove = (u) => { const k = K(); return !k.isRemoved(u) && !k.empty(u); };
+  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'removed'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', fam: st.fam || '', q: st.q || '' }; };
+  function matches(u, F) {
+    const k = K();
+    if (F.f !== 'all' && stateOf(u) !== F.f) return false;
+    if (F.ai && !aiBad(u)) return false;
+    if (F.fam && k.familyOf(u) !== F.fam) return false;
+    if (F.q) {
+      const q = F.q.toLowerCase(), it = u[0];
+      if (![it.model, it.title, it.slug, it.url, ...u.map((x) => String(x.row))].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+    }
+    return true;
+  }
+  /** 지금 필터로 보이는 제품들 (하나씩 보기 목록 · 주소로 다시 열 때) */
+  const visible = () => { const F = filterOf(); return K().ctx().units.filter((u) => matches(u, F)); };
+
+  // ── 작은 것들: 알림 줄 · 대화 상자 ──
+  let toastT = 0;
+  function toast(core, text, undo) {
+    let el = document.getElementById('rvToast');
+    if (!el) { el = document.createElement('div'); el.id = 'rvToast'; el.className = 'rv-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    clearTimeout(toastT);
+    el.innerHTML = `<span>${core.esc(text)}</span>${undo ? `<button type="button">${core.esc(tr(core.L).undo)}</button>` : ''}`;
+    el.hidden = false;
+    if (undo) el.querySelector('button').onclick = () => { el.hidden = true; undo(); };
+    if (!reduced()) el.animate([{ opacity: 0, transform: 'translate(-50%,-6px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: 200, easing: 'cubic-bezier(.16,1,.3,1)' });
+    toastT = setTimeout(() => { el.hidden = true; }, undo ? 6000 : 3500);
+  }
+  // 대화 상자 (기존 .modal 모양): body 는 HTML, buttons [{ label, pri, value }] → 누른 값 (Esc · 바깥 = null)
+  function dialog(core, { title, body = '', buttons, init, valueOf }) {
+    return new Promise((done) => {
+      const m = document.createElement('div');
+      m.className = 'modal rv-modal'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'rvDlgT');
+      m.innerHTML = `<div class="mbox rgbox rv-box"><b class="rgt" id="rvDlgT">${core.esc(title)}</b>${body}<div class="xpb">${buttons.map((b, i) =>
+        `<button class="clia-btn${b.pri ? ' primary' : ''}" type="button" data-i="${i}">${core.esc(b.label)}</button>`).join('')}</div></div>`;
+      document.body.appendChild(m);
+      const prev = document.activeElement;
+      const close = (v) => { document.removeEventListener('keydown', key, true); m.remove(); if (prev && prev.focus) prev.focus({ preventScroll: true }); done(v); };
+      const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(null); } else ev.stopPropagation(); };
+      document.addEventListener('keydown', key, true);
+      m.addEventListener('click', (ev) => { if (ev.target === m) close(null); });
+      m.querySelectorAll('.xpb button').forEach((b) => { b.onclick = () => { const x = buttons[+b.dataset.i]; close(x.value === undefined ? true : x.value === 'form' ? valueOf(m) : x.value); }; });
+      if (init) init(m, close);
+      const f = m.querySelector('input, textarea') || m.querySelector('.clia-btn.primary'); if (f) f.focus();
+    });
+  }
+
+  // ── 검토자 이름 (공유 링크): 한 번 묻고 이 브라우저에 ──
+  const NAME_KEY = 'clia-review-name';
+  const name = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch (_) { return ''; } };
+  async function askName(core, force) {
+    if (!force && name()) return name();
+    const T = tr(core.L);
+    const v = await dialog(core, { title: T.nameT, body: `<input class="ck-mailin rv-in" id="rvName" type="text" autocomplete="name" maxlength="80" aria-labelledby="rvDlgT" value="${core.esc(name())}">`,
+      buttons: [{ label: T.nameGo, pri: true, value: 'form' }],
+      init: (m) => {
+        const inp = m.querySelector('#rvName'), go = m.querySelector('.clia-btn.primary');
+        const upd = () => { go.disabled = !inp.value.trim(); }; inp.oninput = upd; upd();
+        inp.onkeydown = (ev) => { if (ev.key === 'Enter' && inp.value.trim()) { ev.preventDefault(); go.click(); } };
+      },
+      valueOf: (m) => m.querySelector('#rvName').value.trim() });
+    if (v) { try { localStorage.setItem(NAME_KEY, v.slice(0, 80)); } catch (_) {} paintName(core); }
+    return v || name();
+  }
+  function paintName(core) {
+    const hd = document.querySelector('.hd'); if (!hd || !isShare()) return;
+    let b = document.getElementById('rvWho');
+    if (!b) { b = document.createElement('button'); b.id = 'rvWho'; b.type = 'button'; b.className = 'rv-who'; hd.querySelector('.sp').after(b); b.onclick = () => askName(core, true); }
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>${core.esc(name())}</span>`;
+    b.hidden = !name();
+  }
+
+  // ── 수정 요청 대화 상자: 사유(없어도 됨) + (하나씩 보기면) 지금 보는 PDP 위치 ──
+  async function askChanges(core, { n = 1, pos = null, prev = '' } = {}) {
+    const T = tr(core.L), e = core.esc;
+    if (isShare() && !(await askName(core))) return null;
+    const posRow = pos && pos.slice ? `<label class="ck-tog rv-pos"><input type="checkbox" id="rvPos" checked><span>${e(T.posL(pos.slice, pos.of))}</span></label>` : '';
+    return dialog(core, { title: n > 1 ? `${T.chgT} · ${T.chgN(n)}` : T.chgT,
+      body: `<label class="rv-lb" for="rvWhy">${e(T.reason)}</label><textarea class="rv-ta" id="rvWhy" rows="4" maxlength="2000">${e(prev)}</textarea>${posRow}`,
+      buttons: [{ label: T.cancel, value: null }, { label: T.send, pri: true, value: 'form' }],
+      valueOf: (m) => ({ comment: m.querySelector('#rvWhy').value.trim(), pos: pos && m.querySelector('#rvPos') && m.querySelector('#rvPos').checked ? pos : null }) });
+  }
+
+  // ── 받기 전: 수정 요청이 남았으면 알림 (서버 설정 BULK_CHANGES_GATE=block 이면 막음) ──
+  async function guardDownload(core) {
+    const C = K().ctx(), ck = (C.job && C.job.check) || {}, n = ck.changes || 0, T = tr(core.L);
+    if (!n || C.chgOk) { C.chgOk = false; return true; }
+    const block = ck.changesGate === 'block';
+    const ok = await dialog(core, { title: T.dlT(n), body: `<p class="rgb">${core.esc(block ? T.dlBlock : T.dlB)}</p>`,
+      buttons: block ? [{ label: T.okB, pri: true, value: false }] : [{ label: T.cancel, value: false }, { label: T.dlGo, pri: true, value: true }] });
+    return ok === true;
+  }
+
+  // ── 결정 기록 ──
+  async function events(core, row, limit) {
+    const C = K().ctx();
+    const url = C.share ? `${C.api}/events?row=${row}&limit=${limit}` : `/api/v1/review-events?job=${encodeURIComponent(C.job.id)}&row=${row}&limit=${limit}`;
+    return (await core.api(url)).events || [];
+  }
+  function historyHtml(core, evs) {
+    const T = tr(core.L), e = core.esc;
+    const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return `<b class="rv-ht">${e(T.histT)}</b><ol>${evs.slice(0, 3).map((x) => `<li><span class="rv-ha rv-a-${e(x.action)}">${e(T.acts[x.action] || x.action)}</span>
+      <span class="rv-hm">${e([x.by, fmt.format(new Date(x.at)), x.via === 'share' ? T.viaShare : ''].filter(Boolean).join(' · '))}</span>
+      ${x.comment ? `<q>${e(x.comment)}</q>` : ''}${x.pos && x.pos.slice ? `<span class="rv-hm">${e(T.posL(x.pos.slice, x.pos.of || '?'))}</span>` : ''}</li>`).join('')}</ol>`;
+  }
+
+  // ── Review 목록 ──
+  let L = null;   // 지금 목록 (정리용)
+  function list(core) {
+    const k = K(), C = k.ctx(), T = Object.assign({}, C.T, tr(core.L)), e = core.esc;
+    k.stop();
+    const el = k.frame(core, 3, true);
+    const F = filterOf(), sel = new Set();
+    k.nav({ job: C.share ? null : C.job.id, step: 'review', view: null, set: null, row: null }, C.push); C.push = false;
+    const share = !!C.share;
+    const fams = [...new Set(C.units.map((u) => k.familyOf(u)).filter(Boolean))].sort((a, b) => a.localeCompare(b, core.L));
+    if (F.fam && !fams.includes(F.fam)) F.fam = '';
+    const btn = (id, label, pri, extra = '') => `<button class="dk-act${pri ? ' pri' : ''}" id="${id}" type="button"${extra}>${e(label)}</button>`;
+    el.innerHTML = `<div class="gd gd-pg rv${share ? ' rv-nobar' : ''}" id="rv"><div class="gd-top"><div class="gd-acts" id="rvActs">
+        ${share ? '' : btn('rvGo', T.goDl, true)}</div></div>
+      <div class="rv-bar" id="rvBar">
+        <div class="rv-row rv-chips" role="group" id="rvF"></div>
+        <div class="rv-row">
+          <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button><b class="rv-n" id="rvN"></b>
+          <span class="rv-bulk"><button class="dk-act" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button></span>
+          <span class="sp"></span>
+          ${fams.length > 1 ? `<select class="rv-fam" id="rvFam" aria-label="${e(T.famAll)}"><option value="">${e(T.famAll)}</option>${fams.map((f) => `<option${f === F.fam ? ' selected' : ''}>${e(f)}</option>`).join('')}</select>` : ''}
+          <label class="sbox rv-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rvQ" autocomplete="off" aria-label="Search" value="${e(F.q)}"></label>
+        </div></div>
+      <div class="gd-list" id="rvList"><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div><div id="ckGo"></div>`;
+    const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
+    const R = L = { alive: true, tiles: new Map(), polling: false };
+    C.off = () => { R.alive = false; };
+    // 칸: PDP 앞 장(작게) · 선택 · 모델 · 상태
+    for (const u of C.units) {
+      const t = document.createElement('div'), it = u[0], key = k.ukey(u);
+      t.className = 'gd-it rv-it'; t._k = key;
+      t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div></div>
+        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
+      R.tiles.set(key, t); grid.appendChild(t);
+    }
+    const unitOf = new Map();
+    function fill(t, u) {
+      const it = u[0], imgs = it.status === 'failed' ? [] : k.pdpImgs(it), ck = JSON.stringify(imgs.slice(0, 3));
+      if (t._c === ck) return; t._c = ck;
+      t.querySelector('.gd-mv').innerHTML = imgs.slice(0, 3).map((src) => `<span class="gd-si"><img src="${e(k.tiny(src))}" alt="" decoding="async" loading="lazy"></span>`).join('');
+      t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length);
+    }
+    function paint() {
+      if (!R.alive) return;
+      const C2 = k.ctx(), F2 = filterOf();
+      unitOf.clear(); for (const u of C2.units) unitOf.set(k.ukey(u), u);
+      const counts = { all: 0, pending: 0, approved: 0, changes: 0, removed: 0, ai: 0 };
+      let shown = 0;
+      for (const [key, t] of R.tiles) {
+        const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
+        const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
+        counts.all++; if (counts[s] != null) counts[s]++; if (bad) counts.ai++;
+        fill(t, u);
+        t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) ? ' gd-busy' : ''}`;
+        t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
+        const st = t.querySelector('.gd-st');
+        st.textContent = [k.busy(u) ? C2.T.redoing : s === 'none' ? C2.T.noLg : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], bad ? T.aiFlag : ''].filter(Boolean).join(' · ');
+        const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none';
+        t.classList.toggle('rv-on', sel.has(key));
+      }
+      byId('rvNone').hidden = !!shown;
+      // 필터 칩: 상태(개수) · AI 확인 필요
+      const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ['removed', T.stRemoved]]
+        .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.f === v ? ' on' : ''}" data-f="${v}" aria-pressed="${F2.f === v}">${e(l)}<b>${counts[v]}</b></button>`).join('')
+        + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`;
+      const box = byId('rvF'); if (box._h !== chips) { box._h = chips; box.innerHTML = chips; }
+      // 전체 선택 (보이는 것만) · 선택 수 · 일괄 버튼
+      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && stateOf(unitOf.get(key) || [{}]) !== 'none').map(([key]) => key);
+      const nSel = sel.size, all = visKeys.length && visKeys.every((x) => sel.has(x));
+      const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !visKeys.length;
+      byId('rvN').textContent = nSel ? T.selN(nSel) : '';
+      const picked = [...sel].map((x) => unitOf.get(x)).filter(Boolean);
+      const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove) };
+      el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; });
+      const go = byId('rvGo'); if (go) go.disabled = C2.job.status !== 'ready' || k.running();
+      return elig;
+    }
+    // 필터 · 검색 → 주소 (고쳐 씀) · 목록 다시
+    const setF = (patch) => { BulkNav.patch(patch, false); paint(); };
+    byId('rvF').addEventListener('click', (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' });
+    });
+    const fam = byId('rvFam'); if (fam) fam.onchange = () => setF({ fam: fam.value || null });
+    let qT = 0; byId('rvQ').oninput = (ev) => { clearTimeout(qT); qT = setTimeout(() => setF({ q: ev.target.value.trim() || null }), 150); };
+    byId('rvSel').onclick = () => {
+      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && stateOf(unitOf.get(key) || [{}]) !== 'none').map(([key]) => key);
+      const all = visKeys.every((x) => sel.has(x));
+      for (const x of visKeys) { if (all) sel.delete(x); else sel.add(x); }
+      paint();
+    };
+    grid.addEventListener('change', (ev) => {
+      const t = ev.target.closest('.rv-it'); if (!t || ev.target.type !== 'checkbox') return;
+      if (ev.target.checked) sel.add(t._k); else sel.delete(t._k);
+      paint();
+    });
+    // 칸을 누르면 하나씩 보기 (지금 필터의 제품들 안에서, 그 제품부터)
+    const openOne = (key) => {
+      const pick = visible(); if (!pick.length) return;
+      const at = Math.max(0, pick.findIndex((u) => k.ukey(u) === key));
+      R.alive = false; C.push = true; k.viewer(core, 'all', at, 'review', pick);
+    };
+    grid.addEventListener('click', (ev) => { const t = ev.target.closest('.rv-it'); if (t && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k); });
+    grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
+    const go = byId('rvGo');
+    if (go) go.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; C.chgOk = true; k.finishView(core, true); };
+    // 일괄: 고른 것 중 할 수 있는 것만 (승인: 준비됨 · 막는 문제 없음 · 삭제 안 됨) — 나머지는 건너뜀 수로
+    el.querySelectorAll('[data-b]').forEach((b) => { b.onclick = async () => {
+      const action = b.dataset.b, elig = paint(), us = elig[action], skipped = sel.size - us.length;
+      if (!us.length) return;
+      let opts = action === 'ok' ? { override: true } : null;
+      if (share && !(await askName(core))) return;
+      if (action === 'changes') { const f = await askChanges(core, { n: us.length }); if (!f) return; opts = { comment: f.comment }; }
+      el.querySelectorAll('[data-b]').forEach((x) => { x.disabled = true; });
+      const r = await k.act(core, us.flat(), action, opts);
+      if (r === true) {
+        sel.clear();
+        const msg = T.doneN[action](us.length) + (skipped > 0 ? ' · ' + T.skippedN(skipped) : '');
+        const undoable = action === 'remove' || action === 'changes';
+        toast(core, msg, undoable ? async () => { if ((await k.act(core, us.flat(), 'undo')) === true) { toast(core, T.doneN.undo(us.length)); paint(); } } : null);
+      }
+      paint();
+    }; });
+    paint();
+    // 다시 준비 중 · 진행 중이면 2.5초마다 (공유 링크도) — 바뀐 칸만 다시
+    (async () => {
+      while (R.alive && (k.running() || k.ctx().units.some((u) => k.busy(u)))) { await sleep(2500); if (!R.alive) break; await k.refresh(core); if (R.alive) paint(); }
+    })();
+    if (share) paintName(core);
+  }
+  // 하나씩 보기에서 결정한 뒤 (bulk-check.js) — 공유 링크면 이름을 먼저 물었다
+  function decided() {}
+
+  // ── 공유 (2026-12-01 장혁 피드백): Review 화면 머리 오른쪽, 닫기(X) 바로 옆 아이콘 하나 ──
+  //   누르면 이 브라우저에 링크가 있으면 바로 복사 + 짧은 알림, 그리고 작은 팝오버:
+  //   주소 + [복사] · 만료일 한 줄 + [링크 끄기](확인 한 번). 링크가 없으면 [링크 만들기]만 (켜진 링크가 서버에만 있으면 만료일 · 링크 끄기도 —
+  //   토큰은 서버에 해시로만 있어 다시 보여 줄 수 없다. 새로 만들면 이전 링크는 꺼짐)
+  const SHARE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.5" r="2.5"/><path d="m8.2 10.8 7.6-4.1M8.2 13.2l7.6 4.1"/></svg>';
+  const shareKey = (C) => 'clia-bulk-share-' + C.job.id;
+  function savedLink(C) {
+    let s = null; try { s = JSON.parse(localStorage.getItem(shareKey(C)) || 'null'); } catch (_) {}
+    return s && C.job.share && s.id === C.job.share.id && s.expiresAt > Date.now() ? s : null;
+  }
+  const ownerCtx = () => { const C = window.BulkCheck && K().ctx(); return C && C.job && C.job.id && !C.share && C.job.check ? C : null; };
+  /** 주소가 바뀔 때마다 (BulkNav.patch): Review 단계면 아이콘, 아니면 숨김 */
+  function shareIcon(on) {
+    let b = document.getElementById('rvShare');
+    const C = on && ownerCtx();
+    if (!C) { if (b) b.hidden = true; closePop(); return; }
+    const T = tr(C.core.L);
+    if (!b) {
+      b = document.createElement('button'); b.id = 'rvShare'; b.type = 'button'; b.className = 'x rv-shi'; b.innerHTML = SHARE_SVG;
+      b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+      document.getElementById('close').before(b);
+      b.onclick = () => (document.getElementById('rvPop') ? closePop() : openShare());
+    }
+    b.setAttribute('aria-label', T.share); b.title = T.share; b.hidden = false;
+  }
+  async function openShare() {
+    const C = ownerCtx(); if (!C) return;
+    renderPop();
+    const link = savedLink(C);
+    if (link) await copy(C.core, link.url, false);
+  }
+  function closePop() {
+    const p = document.getElementById('rvPop'); if (!p) return;
+    p.remove(); document.removeEventListener('pointerdown', popOut, true); document.removeEventListener('keydown', popKey, true);
+    const b = document.getElementById('rvShare'); if (b) b.setAttribute('aria-expanded', 'false');
+  }
+  const popOut = (ev) => { if (!ev.target.closest('#rvPop, #rvShare, .rv-modal')) closePop(); };
+  const popKey = (ev) => { if (ev.key === 'Escape' && !document.querySelector('.rv-modal')) { ev.stopPropagation(); closePop(); const b = document.getElementById('rvShare'); if (b) b.focus(); } };
+  function renderPop() {
+    const C = ownerCtx(); if (!C) return;
+    const core = C.core, T = tr(core.L), e = core.esc, link = savedLink(C), on = C.job.share, b = document.getElementById('rvShare');
+    let p = document.getElementById('rvPop');
+    if (!p) {
+      p = document.createElement('div'); p.id = 'rvPop'; p.className = 'rv-pop'; p.setAttribute('role', 'dialog');
+      document.body.appendChild(p);
+      document.addEventListener('pointerdown', popOut, true); document.addEventListener('keydown', popKey, true);
+      b.setAttribute('aria-expanded', 'true');
+    }
+    p.setAttribute('aria-label', T.share);
+    const day = on ? new Intl.DateTimeFormat(core.L, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(on.expiresAt)) : '';
+    p.innerHTML = (link ? `<div class="rv-pl"><input class="rv-pu" id="rvLink" readonly value="${e(link.url)}" aria-label="${e(T.share)}"><button class="dk-act" id="rvCopy" type="button">${e(T.copyB)}</button></div>`
+      : `<button class="dk-act pri rv-mk" id="rvMake" type="button">${e(T.makeLink)}</button>`)
+      + (on ? `<div class="rv-pe"><span>${e(T.expires(day))}</span><button class="rv-off" id="rvOff" type="button">${e(T.shareOff)}</button></div>` : '');
+    const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+    Object.assign(p.style, { top: Math.round(r.bottom + 8) + 'px', left: rtl ? Math.max(16, Math.round(r.left)) + 'px' : '', right: rtl ? '' : Math.max(16, Math.round(innerWidth - r.right)) + 'px' });
+    const inp = p.querySelector('#rvLink'); if (inp) inp.onfocus = () => inp.select();
+    const cp = p.querySelector('#rvCopy'); if (cp) cp.onclick = () => copy(core, link.url, false);
+    const mk = p.querySelector('#rvMake'); if (mk) mk.onclick = () => make(core, mk);
+    const off = p.querySelector('#rvOff'); if (off) off.onclick = () => turnOff(core, off);
+    if (!reduced() && !p._shown) { p._shown = true; p.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.16,1,.3,1)' }); }
+  }
+  async function copy(core, url, fresh) {
+    const T = tr(core.L);
+    let ok = false;
+    try { await navigator.clipboard.writeText(url); ok = true; } catch (_) {}
+    if (!ok) {   // iframe 등에서 클립보드가 막히면 팝오버의 주소 칸을 골라 복사 (안 되면 골라 둔 채로 — 직접 복사)
+      const i = document.getElementById('rvLink');
+      if (i) { i.focus(); i.select(); try { ok = document.execCommand('copy'); } catch (_) {} }
+    }
+    if (ok) toast(core, fresh ? T.copiedNew : T.copied);
+  }
+  async function make(core, btn) {
+    const C = ownerCtx(); if (!C) return;
+    btn.disabled = true;
+    let r;
+    try { r = await core.api(`/api/v1/bulk/jobs/${C.job.id}/share`, { by: (() => { try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } })() }); }
+    catch (err) { btn.disabled = false; K().alertLine(core, C.T.err + err.message); return; }
+    const fresh = !!C.job.share;   // 켜진 링크가 있었는데 이 브라우저엔 없음 → 새 링크로 바뀜
+    const link = { url: location.origin + r.url, id: r.id, expiresAt: r.expiresAt };
+    try { localStorage.setItem(shareKey(C), JSON.stringify(link)); } catch (_) {}
+    C.job.share = { id: r.id, createdAt: r.createdAt, expiresAt: r.expiresAt };
+    renderPop();
+    await copy(core, link.url, fresh);
+  }
+  async function turnOff(core, btn) {
+    const C = ownerCtx(); if (!C) return;
+    const T = tr(core.L);
+    const ok = await dialog(core, { title: T.offQ, buttons: [{ label: T.cancel, value: false }, { label: T.shareOff, pri: true, value: true }] });
+    if (ok !== true) return;
+    btn.disabled = true;
+    try { const r = await fetch(`/api/v1/bulk/jobs/${C.job.id}/share`, { method: 'DELETE' }); if (!r.ok) throw new Error('HTTP ' + r.status); }
+    catch (err) { btn.disabled = false; K().alertLine(core, C.T.err + err.message); return; }
+    try { localStorage.removeItem(shareKey(C)); } catch (_) {}
+    C.job.share = null;
+    renderPop();
+    toast(core, T.offDone);
+  }
+
+  // ── 공유 링크로 열기 ──
+  async function boot(core, token) {
+    document.body.classList.add('rv-share');
+    const T = tr(core.L);
+    let job;
+    try { job = await core.api('/api/v1/share/' + token); }
+    catch (err) { return dead(core, err.code || 'share_not_found'); }
+    if (core.chTag) core.chTag(job.channel);
+    paintName(core);
+    await window.BulkCheck.resume(core, job, token);
+    if (!name()) askName(core);
+    void T;
+  }
+  function dead(core, code) {
+    const T = tr(core.L), e = core.esc;
+    document.querySelector('.body').classList.add('hidden');
+    const ck = document.getElementById('ck'); if (ck) ck.remove();
+    const st = document.getElementById('ckSteps'); if (st) st.remove();
+    let el = document.getElementById('rvDead');
+    if (!el) { el = document.createElement('div'); el.id = 'rvDead'; el.className = 'rv-dead'; document.querySelector('.body').after(el); }
+    el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
+  }
+
+  window.BulkReview = { list, boot, dead, visible, guardDownload, askChanges, events, historyHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+})();
