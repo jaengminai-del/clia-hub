@@ -415,7 +415,10 @@ test('seeded admin, temporary password with forced change, account emails for ea
   u = await su('a4@lge.com', 'D2C', 'other', 'H.S.A.D'); assert.deepEqual([u.team, u.corporation, u.company], ['D2C', 'hsad', ''], 'typed HSAD becomes the HSAD choice');
   u = await su('a5@lge.com', 'D2', 'other', 'Seoul Motion'); assert.equal(u.team, 'D2', 'short names need an exact match');
   r = await call('GET', '/api/v1/auth/lists');
-  assert.deepEqual(r.json, { teams: ['D2', 'D2C', 'HQ', 'TH OBS'], companies: ['Bangkok Studio', 'Seoul Motion'] });
+  assert.deepEqual(r.json, { teams: ['D2C Contents', 'OBS', 'AX Contents', 'D2', 'D2C', 'HQ', 'TH OBS'], companies: ['Bangkok Studio', 'Seoul Motion'] }, 'preset teams first (D2C Contents · OBS · AX Contents), then typed ones A–Z');
+  u = await su('a6@lge.com', 'ax-contents', 'other', 'LGEDE'); assert.deepEqual([u.team, u.corporation], ['AX Contents', 'de'], 'typed preset team and a typed corporation code');
+  u = await su('a7@lge.com', 'obs', 'other', 'lgesj'); assert.deepEqual([u.team, u.corporation], ['OBS', 'sa']);
+  assert.deepEqual(roles.CORP_CODE, { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' });
   // 메일: 가입 접수(그 사람 · 그 사람 언어) + 새 가입(관리자들)
   const to = (addr) => sent.filter((m) => m.to[0] === addr).map((m) => m.subject);
   assert.deepEqual(to('a1@lge.com'), ['CLIA 가입 신청을 받았어요']);
@@ -504,7 +507,7 @@ test('admin invites by email: they fill in name, team, corporation and password 
   const before = sent.length;
   r = await call('POST', '/api/v1/auth/reset', { body: { token: tok, ...P } });
   assert.equal(r.status, 200); assert.equal(r.json.accepted, true);
-  assert.deepEqual([r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.status, r.json.user.invited], ['Nara Park', 'd2c content', 'hsad', 'admin', 'active', false]);
+  assert.deepEqual([r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.status, r.json.user.invited], ['Nara Park', 'D2C Contents', 'hsad', 'admin', 'active', false]);
   assert.equal(sent.length, before, 'no password-changed email on first setup');
   const nara = sidOf(r);
   // 바로 관리자: 계정 목록 · 내 계정(/me)

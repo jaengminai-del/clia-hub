@@ -58,7 +58,7 @@ async function sendLink(a, link, kind, lang, req, { by } = {}) {
 
 // 계정 메일 (bulk-mail.js buildAccountMail) — 보내기 실패는 흐름을 막지 않는다 (기록만)
 const CORP_NAME = { uk: 'United Kingdom', de: 'Germany', th: 'Thailand', sg: 'Singapore', sa: 'Saudi Arabia', hsad: 'HSAD' };
-const orgLabel = (a) => (a.corporation === 'other' ? a.company || '' : CORP_NAME[a.corporation] || '');
+const orgLabel = (a) => (a.corporation === 'other' ? a.company || '' : a.corporation === 'hsad' ? 'HSAD' : roles.CORP_CODE[a.corporation] || '');   // 소속: 법인 코드 (LGETH …)
 function mailFacts(a, lang, by) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en';
   return { name: a.name, email: a.email, corporation: orgLabel(a), team: a.team || '', role: a.role ? (roles.ROLE_LABEL[L][a.role] || a.role) : '',
