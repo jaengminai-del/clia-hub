@@ -194,12 +194,27 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   const off = await app(t, 'off');
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' } })).status, 200, 'off: anonymous like today');
   assert.equal((await off.call('GET', '/server.js')).status, 200);
+  // 계정 관리 화면은 off 에서도 활성 관리자만: 로그인 전 → 허브 로그인 (가려던 곳) · 관리자가 아니면 → 권한 없음 · 승인 대기 → 막힘
+  for (const pg of ['/accounts/', '/accounts', '/accounts/mails.html?lang=ko']) {
+    const a = await off.call('GET', pg);
+    assert.equal(a.status, 302, `off anonymous ${pg}`);
+    assert.equal(a.headers.get('location'), '/clia/?next=' + encodeURIComponent(pg));
+  }
+  for (const who of ['operator', 'approver', 'viewer'].filter((x) => sid[x])) {
+    const a = await off.call('GET', '/accounts/', { sid: sid[who] });
+    assert.equal(a.headers.get('location'), '/auth/?denied=forbidden&from=%2Faccounts%2F', `off ${who}`);
+  }
+  assert.equal((await off.call('GET', '/accounts/', { sid: sid.pending })).status, 302, 'off pending');
+  assert.equal((await off.call('GET', '/accounts/', { sid: sid.admin })).status, 200, 'off admin');
+  assert.equal((await off.call('GET', '/accounts/', { headers: { Accept: 'application/json' } })).status, 401, 'not html → JSON 401');
+  assert.equal((await off.call('GET', '/auth/')).status, 200, 'sign-in pages stay open');
   process.env.AUTH_MODE = 'soft'; guard._blocked.clear();
   const warn = t.mock.method(console, 'warn', () => {});
   let r = await off.call('GET', '/api/v1/accounts');
   assert.equal(r.status, 401, 'account APIs always check the admin, in every mode');
   r = await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, sid: sid.approver });
   assert.equal(r.status, 200, 'soft: not blocked');
+  assert.equal((await off.call('GET', '/accounts/', { sid: sid.approver })).status, 302, 'soft: the accounts page is still blocked');
   assert.equal(guard._blocked.get('POST /api/v1/crawl forbidden'), 1);
   assert.ok(warn.mock.calls.some((c) => /would-block 403 forbidden POST \/api\/v1\/crawl/.test(c.arguments[0])));
   process.env.AUTH_MODE = 'on';

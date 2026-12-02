@@ -2,7 +2,8 @@
  * auth/guard.js — 모든 요청의 역할 · 법인 검사 (2026-12-02). 표는 auth/roles.js.
  *
  * AUTH_MODE (기본 off)
- *   off  — 지금과 똑같이 (막지 않는다. 허브는 시연 로그인). 계정 API · /auth/ · /accounts/ 는 미리 써 볼 수 있다
+ *   off  — 지금과 똑같이 (막지 않는다. 허브는 시연 로그인). /auth/ 는 쓸 수 있다
+ *          계정 관리(/accounts/ 화면 · 계정 API)는 어느 모드에서나 활성 관리자만 — 화면은 로그인 전이면 /clia/ 로, 관리자가 아니면 /auth/?denied= 로 (2026-12-02)
  *   soft — 로그인은 되고, 막혔을 요청을 막지 않고 기록만 ([auth] would-block …)
  *   on   — 실제로 막는다: API 는 401 (로그인 필요) · 403 (권한 · 법인 밖) JSON, 화면은 로그인(/clia/) · 권한 없음(/auth/?denied=) 으로
  * 누구인가 (차례대로)
@@ -103,16 +104,18 @@ async function decide(req, who) {
 }
 
 const blocked = new Map();   // soft: 막혔을 요청 수 (경로 · 이유)
+/** 모드와 상관없이 늘 막는 화면: 계정 관리 (/accounts/ · /accounts/mails.html) */
+const alwaysGuarded = (req) => (req.method === 'GET' || req.method === 'HEAD') && roles.pageCap(req.path) === 'accounts';
 async function middleware(req, res, next) {
-  const md = mode();
-  if (md === 'off' && !req.headers.cookie) return next();
+  const md = mode(), always = alwaysGuarded(req);
+  if (md === 'off' && !always && !req.headers.cookie) return next();
   try { await store.load(); } catch (_) {}
   const who = identify(req);
   if (who) req.user = who;
-  if (md === 'off') return next();
+  if (md === 'off' && !always) return next();
   const d = await decide(req, who);
   if (d.ok) return next();
-  if (md === 'soft') {
+  if (md === 'soft' && !always) {
     const k = `${req.method} ${req.path} ${d.code}`;
     blocked.set(k, (blocked.get(k) || 0) + 1);
     if (blocked.size > 2000) blocked.clear();
