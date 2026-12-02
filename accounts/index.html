@@ -86,7 +86,7 @@ const state=()=>({st:ST.includes(qs.get('st'))?qs.get('st'):'all',q:qs.get('q')|
 function setQ(k,v){if(v)qs.set(k,v);else qs.delete(k);history.replaceState(null,'','?'+qs.toString());render();}
 async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail',status:r.status});return j;}
 const errText=c=>T.e[c]||T.e.fail;
-const CORP_CODE={uk:'LGEUK',de:'LGEDG',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE)
+const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE)
 const orgText=a=>a.corporation==='other'?(a.company||T.other):a.corporation==='hsad'?'HSAD':CORP_CODE[a.corporation]||'—';
 const corpText=a=>ALL_CORPS_ROLES.includes(a.role)?T.allCorps:(a.corps||[]).map(c=>CORPS[c]?CORPS[c][0]+' '+c.toUpperCase():c).join(' · ')||'—';
 function statics(){

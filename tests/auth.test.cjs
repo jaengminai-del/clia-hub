@@ -416,9 +416,9 @@ test('seeded admin, temporary password with forced change, account emails for ea
   u = await su('a5@lge.com', 'D2', 'other', 'Seoul Motion'); assert.equal(u.team, 'D2', 'short names need an exact match');
   r = await call('GET', '/api/v1/auth/lists');
   assert.deepEqual(r.json, { teams: ['D2C Contents', 'OBS', 'AX Contents', 'D2', 'D2C', 'HQ', 'TH OBS'], companies: ['Bangkok Studio', 'Seoul Motion'] }, 'preset teams first (D2C Contents · OBS · AX Contents), then typed ones A–Z');
-  u = await su('a6@lge.com', 'ax-contents', 'other', 'LGEDG'); assert.deepEqual([u.team, u.corporation], ['AX Contents', 'de'], 'typed preset team and a typed corporation code');
+  u = await su('a6@lge.com', 'ax-contents', 'other', 'LGEDE'); assert.deepEqual([u.team, u.corporation], ['AX Contents', 'de'], 'typed preset team and a typed corporation code');
   u = await su('a7@lge.com', 'obs', 'other', 'lgesj'); assert.deepEqual([u.team, u.corporation], ['OBS', 'sa']);
-  assert.deepEqual(roles.CORP_CODE, { uk: 'LGEUK', de: 'LGEDG', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' });
+  assert.deepEqual(roles.CORP_CODE, { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' });
   // 메일: 가입 접수(그 사람 · 그 사람 언어) + 새 가입(관리자들)
   const to = (addr) => sent.filter((m) => m.to[0] === addr).map((m) => m.subject);
   assert.deepEqual(to('a1@lge.com'), ['CLIA 가입 신청을 받았어요']);

@@ -24,7 +24,7 @@
     th: { admin: 'ผู้ดูแล (HSAD HQ)', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' }, de: { admin: 'Admin (HSAD HQ)', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
     ar: { admin: 'مسؤول (HSAD HQ)', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' } };   // auth/roles.js ROLE_LABEL 과 같은 말
   const ALL = ['admin', 'viewer'];
-  const CORP_CODE = { uk: 'LGEUK', de: 'LGEDG', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };   // 소속 법인 이름 (auth/roles.js CORP_CODE)
+  const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };   // 소속 법인 이름 (auth/roles.js CORP_CODE)
   const CORPS = { uk: ['🇬🇧', 'United Kingdom'], de: ['🇩🇪', 'Germany'], th: ['🇹🇭', 'Thailand'], sg: ['🇸🇬', 'Singapore'], sa: ['🇸🇦', 'Saudi Arabia'] };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const initials = (u) => { const n = (u.firstName && u.lastName) ? u.firstName[0] + u.lastName[0] : (u.name || u.email || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2); return n.toUpperCase() || '?'; };
