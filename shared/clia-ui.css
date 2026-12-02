@@ -323,6 +323,17 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-acc-photo { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
 .clia-acc-photo .clia-link { font-size: 13px; }
 .clia-acc-pop > .clia-err { margin: -8px 0 0; }
+/* AI 로 만들기 (2026-12-02): 스타일 · 몇 단어 · 고를 그림 두 장 */
+.clia-acc-ai { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--clia-gray-200); }
+.clia-acc-ai[hidden], .clia-acc-picks[hidden] { display: none; }
+.clia-acc-ai .clia-field label { margin-bottom: 6px; }
+.clia-acc-ai .clia-input { height: 40px; font-size: 13px; }
+.clia-acc-ai > p { margin: 0; font-size: 13px; }
+.clia-acc-left { font-size: 13px; color: var(--clia-gray-900); }
+.clia-acc-picks { display: flex; gap: 16px; justify-content: center; }
+.clia-acc-pick { width: 96px; height: 96px; padding: 0; border: 2px solid var(--clia-gray-200); border-radius: 50%; background: var(--clia-gray-100); overflow: hidden; cursor: pointer; }
+.clia-acc-pick:hover, .clia-acc-pick:focus-visible { border-color: var(--clia-brand); outline: none; }
+.clia-acc-pick img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 /* 261008 보정: 목록 폭·배지 줄바꿈, 대표 이미지, GEO 점 */
 .clia-hub .left { width: 480px; min-width: 480px; }

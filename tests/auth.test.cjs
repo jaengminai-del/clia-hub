@@ -552,3 +552,56 @@ test('admin invites by email: they fill in name, team, corporation and password 
   // 미리 보기: 초대 · 비밀번호 코드 메일
   for (const kind of ['join', 'code_password']) assert.equal((await call('GET', `/api/v1/accounts/mail-preview?kind=${kind}&lang=ar`, { sid: sid.admin })).status, 200);
 });
+
+test('AI profile pictures (OpenAI, mocked): off without a key, style + a few words only, daily limit, blocked prompts; nothing about the person is sent', async (t) => {
+  const calls = [];
+  let reply = null;
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => {
+    if (String(u) === 'https://api.openai.com/v1/images/generations') { calls.push({ headers: o.headers, body: JSON.parse(o.body) }); return reply(); }
+    return realFetch(u, o);
+  };
+  const envs = ['OPENAI_API_KEY', 'AVATAR_AI_DAILY', 'OPENAI_IMAGE_MODEL'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  for (const k of envs) delete process.env[k];
+  await fresh(t);
+  const { call } = await app(t, 'on');
+  const { sid } = await people(t);
+  // 키가 없으면 꺼짐 (버튼도 안 보인다)
+  assert.deepEqual((await call('GET', '/api/v1/auth/me', { sid: sid.approver })).json.user && (await call('GET', '/api/v1/auth/me', { sid: sid.approver })).json.aiAvatar.on, false);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: '3d' } })).json.code, 'ai_off');
+  process.env.OPENAI_API_KEY = 'test-placeholder'; process.env.AVATAR_AI_DAILY = '2';
+  const img = Buffer.from('RIFF0000WEBPVP8 fake').toString('base64');
+  reply = () => new Response(JSON.stringify({ data: [{ b64_json: img }, { b64_json: img }] }), { status: 200 });
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { body: { style: '3d' } })).status, 401);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.pending, body: { style: '3d' } })).status, 401);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'photo of my boss' } })).json.code, 'bad_style');
+  let r = await call('GET', '/api/v1/auth/me', { sid: sid.approver });
+  assert.deepEqual(r.json.aiAvatar, { on: true, left: 2, styles: ['3d', 'watercolor', 'pixel', 'line', 'clay'] });
+  r = await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'pixel', words: 'cat, coffee <script>"; hiking!!' } });
+  assert.equal(r.status, 200); assert.equal(r.json.images.length, 2); assert.match(r.json.images[0], /^data:image\/webp;base64,/); assert.equal(r.json.left, 1);
+  assert.ok(!JSON.stringify(r.json).includes('test-placeholder'), 'the key never goes to the browser');
+  const c = calls.at(-1);
+  assert.equal(c.headers.Authorization, 'Bearer test-placeholder');
+  assert.deepEqual([c.body.model, c.body.n, c.body.size], ['gpt-image-1', 2, '1024x1024']);
+  assert.match(c.body.prompt, /retro pixel art/); assert.match(c.body.prompt, /inspired by: cat, coffee script hiking/); assert.match(c.body.prompt, /Not a real or famous person, no text/);
+  const who = store.byEmail('approver@lge.com');
+  assert.ok(!c.body.prompt.includes(who.email) && !c.body.prompt.includes(who.name), 'no name or email in the prompt');
+  assert.ok(store.events({ target: who.id }).some((e) => e.type === 'avatar_ai' && e.style === 'pixel'));
+  // 거절된 말 → ai_blocked (횟수는 쓴다) · 하루 한도
+  reply = () => new Response(JSON.stringify({ error: { code: 'moderation_blocked', type: 'image_generation_user_error' } }), { status: 400 });
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'line', words: 'x' } })).json.code, 'ai_blocked');
+  r = await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'line' } });
+  assert.deepEqual([r.status, r.json.code], [429, 'ai_limit']);
+  assert.equal(calls.length, 2, 'no call to OpenAI once the limit is reached');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.approver })).json.aiAvatar.left, 0);
+  // 다른 사람은 따로 센다 · 모델은 설정으로
+  process.env.OPENAI_IMAGE_MODEL = 'gpt-image-test';
+  reply = () => new Response(JSON.stringify({ data: [{ b64_json: img }] }), { status: 200 });
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.operator, body: { style: 'clay' } })).status, 200);
+  assert.equal(calls.at(-1).body.model, 'gpt-image-test');
+  // 0 이면 끔
+  process.env.AVATAR_AI_DAILY = '0';
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.operator })).json.aiAvatar.on, false);
+});
