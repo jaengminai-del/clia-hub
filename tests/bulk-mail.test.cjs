@@ -45,8 +45,11 @@ test('light only in dark mode: color-scheme meta, explicit backgrounds on every 
     for (const tr of h.match(/<tr\b[^>]*>/g).filter((x) => x.includes('bgcolor'))) assert.match(tr, /background:#/, name);
     const labels = h.match(/<td class="cm-lab"[^>]*>/g) || [], values = h.match(/<td class="cm-val"[^>]*>/g) || [];
     assert.ok(labels.length === values.length && (labels.length >= 3 || name === 'failed'), name);   // 실패 메일은 표 없이 버튼 둘
-    for (const x of labels) { assert.match(x, /bgcolor="#f5f5f5"/); assert.match(x, /background-color:#f5f5f5/); }
-    for (const x of values) { assert.match(x, /bgcolor="#ffffff"/); assert.match(x, /border-left:1px solid #eaeaea/); }
+    // 표 바탕 (2026-12-02): 흰 카드 위에서도 보이게 웜 그레이 — 라벨 #F6F3EB · 값 #FAF9F5 · 선 #E6E1D6, 스타일 블록도 같은 색
+    for (const x of labels) { assert.match(x, /bgcolor="#F6F3EB"/); assert.match(x, /background-color:#F6F3EB/); }
+    for (const x of values) { assert.match(x, /bgcolor="#FAF9F5"/); assert.match(x, /background-color:#FAF9F5/); assert.match(x, /border-left:1px solid #E6E1D6/); }
+    if (labels.length) { assert.match(h, /<table class="cm-panel"[^>]*bgcolor="#FAF9F5"[^>]*border:1px solid #E6E1D6/, name); assert.match(h, /\.cm-val, \.cm-panel \{ background:#FAF9F5 !important; \}/, name); }
+    assert.doesNotMatch(h, /\.cm-val[^{]*\{ background:#ffffff/, name + ': table cells are not forced back to white');
     assert.match(h, /<td class="cm-btn" bgcolor="#fd312e"/, name);
   }
 });
