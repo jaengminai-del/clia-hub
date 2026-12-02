@@ -15,13 +15,18 @@
  *          작업당 한 시간에 BULK_SHARE_MAIL_PER_HOUR(기본 10)번 · 받는 사람 합계 BULK_SHARE_MAIL_RCPT_PER_HOUR(기본 30). 발송은 결정 기록에 (share_mail)
  *   GET    /bulk/s/:token                                   → 벌크 화면 (공유 모드, Referrer-Policy: no-referrer · no-store)
  *   GET    /api/v1/share/:token[?wait=1&v=]                 → 공유용 작업 보기
- *   POST   /api/v1/share/:token/check  { rows, action: ok|changes|remove|undo, by, reviewed, comment, pos } → 공유용 작업 보기
+ *   POST   /api/v1/share/:token/check  { rows, action: ok|changes|remove|undo, by, reviewed, comment, pos, checklist, checkMode } → 공유용 작업 보기
+ *          승인(ok)은 체크리스트 네 항목이 모두 true 여야 한다 (bulk/review-checklist.js, 2026-12-02) — 아니면 400 checklist_incomplete
  *   GET    /api/v1/share/:token/events[?row=&limit=]        → { events }  (이 작업 것만)
+ *   LG.com 과 비교 (2026-12-02, 읽기만):
+ *   GET    /api/v1/bulk/jobs/:job/lg?row= · /api/v1/share/:token/lg?row=  → { slug, url, compare(캡처 있음), usps(lg.com USP 이름), copyDiff(카피 차이 수 | null) }
+ *   GET    /api/v1/share/:token/compare/:slug?channel=      → 검토·승인 화면의 제품 보기 (이 작업 제품만 · 승인 기록 · 준비 작업 빼고)
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
+const CL = require('./bulk/review-checklist');
 const bulkJobs = require('./bulk-jobs');
 const reviewLog = require('./review-log');
 
@@ -214,10 +219,13 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   if (!SHARE_ACTIONS.has(action)) return res.status(403).json({ error: 'not allowed with a shared link', code: 'share_forbidden' });
   const by = String(b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
+  // 승인은 체크리스트를 모두 체크해야 (2026-12-02) — 공유 링크로는 체크 없는 승인을 받지 않는다
+  if (action === 'ok' && !CL.complete(b.checklist)) return res.status(400).json({ error: 'Check every item before approving', code: 'checklist_incomplete', missing: CL.missing(b.checklist) });
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 5000);
-  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos, annotations: b.annotations })
+  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos, annotations: b.annotations,
+    ...(action === 'ok' ? { checklist: b.checklist, checkMode: b.checkMode } : {}) })
     .catch((e) => ({ error: e.message, status: 500 }));
-  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(shareView(j, rec));
 });
 router.get('/api/v1/share/:token/events', gate, async (req, res) => {
@@ -225,6 +233,35 @@ router.get('/api/v1/share/:token/events', gate, async (req, res) => {
   const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
   const evs = await reviewLog.forJob(req.share.j.id, { row, limit });
   res.json({ events: evs.map(({ job, ...x }) => x) });   // 작업 id 는 빼고
+});
+
+// ── LG.com 과 비교 (2026-12-02): 이 작업의 제품만 · 읽기만 ──
+/** 행 → 비교할 제품 (묶음은 첫 구성품) */
+function slugOfRow(j, row) {
+  const it = j.items.find((x) => x.row === row);
+  if (!it) return null;
+  return it.bundle && it.bundle.length ? (it.bundle.find((x) => x.slug) || {}).slug || '' : it.slug || '';
+}
+const jobSlugs = (j) => new Set(j.items.flatMap((it) => [it.slug, ...((it.bundle || []).map((x) => x.slug))]).filter(Boolean));
+function lgOf(j, req, res) {
+  const slug = slugOfRow(j, parseInt(req.query.row, 10));
+  if (slug == null) return res.status(404).json({ error: 'row not found' });
+  if (!slug) return res.json({ slug: '', url: '', compare: false, usps: [], copyDiff: null });
+  res.json(require('./review').lgFacts(slug, j.channel));
+}
+router.get('/api/v1/bulk/jobs/:job/lg', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j || !j.check) return res.status(404).json({ error: 'job not found' });
+  lgOf(j, req, res);
+});
+router.get('/api/v1/share/:token/lg', gate, (req, res) => lgOf(req.share.j, req, res));
+// 비교 전용 화면 (/review/?compare=) 이 읽는 것 — 검토·승인 화면과 같은 모양에서 승인 기록 · 준비 작업은 뺀다
+router.get('/api/v1/share/:token/compare/:slug', gate, (req, res) => {
+  const slug = path.basename(String(req.params.slug || ''));
+  if (!jobSlugs(req.share.j).has(slug)) return res.status(404).json({ error: 'product not found' });
+  const v = require('./review').itemView(slug, req.query.channel);
+  if (!v) return res.status(404).json({ error: 'product not found' });
+  res.json({ ...v, approval: { status: v.approval.status }, job: null, gate: false });
 });
 
 module.exports = { router, resolve, shareView, hashOf, mailAllowed, _resetIndex: () => { index = null; } };
