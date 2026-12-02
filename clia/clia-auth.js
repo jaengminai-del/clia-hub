@@ -1,0 +1,126 @@
+/* clia-auth.js — 허브 로그인 · 역할별 메뉴 (2026-12-02, auth/)
+   AUTH_MODE=off (기본): 지금과 똑같이 시연 로그인. 다만 /auth/ 에서 관리자로 로그인해 두었으면 [계정 관리] 메뉴가 보인다.
+   soft · on: 허브 로그인 카드(그대로)를 진짜 로그인으로 — 메일 + 비밀번호, [가입] · [비밀번호를 잊었어요] 는 /auth/.
+     법인은 계정의 담당 법인에서 (여럿이면 위 법인 버튼으로 바꾼다 · 전체 법인 역할은 모든 법인). 승인 대기 계정은 /auth/ 안내로.
+     메뉴는 역할을 따른다: Review(review.read) · Archive(archive.read) · 벌크 버튼(bulk.run) · 크롤 칸(crawl) · 제품 목록(read) · 계정 관리(admin, 승인 대기 수).
+     화면에서 숨기는 것은 편의일 뿐 — 막는 것은 서버(auth/guard.js). */
+(function () {
+  const TX = {
+    en: { accounts: 'Accounts', signup: 'Create an account', forgot: 'Forgot password?', pw: 'Change password', corp: 'Subsidiary', bad: 'Check your email and password.', locked: 'Too many tries. Try again in 15 minutes.', suspended: 'This account is suspended. Ask an admin.', fail: 'Could not sign in. Try again.' },
+    ko: { accounts: '계정 관리', signup: '가입', forgot: '비밀번호를 잊었어요', pw: '비밀번호 바꾸기', corp: '법인', bad: '메일과 비밀번호를 확인해 주세요.', locked: '시도가 너무 많아요. 15분 뒤에 다시 해 주세요.', suspended: '중지된 계정이에요. 관리자에게 문의해 주세요.', fail: '로그인하지 못했어요. 다시 해 주세요.' },
+    th: { accounts: 'บัญชีผู้ใช้', signup: 'สร้างบัญชี', forgot: 'ลืมรหัสผ่าน?', pw: 'เปลี่ยนรหัสผ่าน', corp: 'บริษัทในเครือ', bad: 'โปรดตรวจสอบอีเมลและรหัสผ่าน', locked: 'ลองหลายครั้งเกินไป โปรดลองอีกครั้งใน 15 นาที', suspended: 'บัญชีนี้ถูกระงับ โปรดติดต่อผู้ดูแล', fail: 'เข้าสู่ระบบไม่ได้ โปรดลองอีกครั้ง' },
+    de: { accounts: 'Konten', signup: 'Konto erstellen', forgot: 'Passwort vergessen?', pw: 'Passwort ändern', corp: 'Landesgesellschaft', bad: 'Bitte E-Mail und Passwort prüfen.', locked: 'Zu viele Versuche. In 15 Minuten erneut versuchen.', suspended: 'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.', fail: 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.' },
+    ar: { accounts: 'الحسابات', signup: 'إنشاء حساب', forgot: 'نسيت كلمة المرور؟', pw: 'تغيير كلمة المرور', corp: 'الشركة التابعة', bad: 'تحقق من البريد وكلمة المرور.', locked: 'محاولات كثيرة. حاول بعد 15 دقيقة.', suspended: 'هذا الحساب موقوف. تواصل مع المسؤول.', fail: 'تعذّر تسجيل الدخول. حاول مرة أخرى.' },
+  };
+  const L = () => { const l = typeof _txLang === 'function' ? _txLang() : 'en'; return TX[l] ? l : 'en'; };
+  const t = (k) => (TX[L()] || TX.en)[k] || TX.en[k];
+  const $ = (id) => document.getElementById(id);
+  let ME = { mode: 'off', user: null };
+  const real = () => ME.mode !== 'off';
+  const active = () => !!(ME.user && ME.user.status === 'active');
+  const can = (cap) => active() && (ME.user.caps || []).includes(cap);
+  const allowed = () => (!active() ? [] : ME.user.all ? Object.keys(CORPS) : (ME.user.corps || []).filter((c) => CORPS[c]));
+  const safeNext = () => { const n = new URLSearchParams(location.search).get('next') || ''; return /^\/(?!\/)\S*$/.test(n) && !/^\/clia\/?(\?|$)/.test(n) ? n : ''; };
+
+  async function me() {
+    try { ME = await fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json()); } catch (_) { ME = { mode: 'off', user: null }; }
+    try { sessionStorage.setItem('clia_auth_mode', ME.mode || 'off'); } catch (_) {}
+    return ME;
+  }
+  // 허브 로그인 카드를 진짜 로그인으로 (모양은 그대로): 법인 칸 · 시연 안내 대신 [가입] · [비밀번호를 잊었어요]
+  function realCard() {
+    const sel = $('loginCorp'); if (sel) sel.closest('.clia-field').hidden = true;
+    const hint = document.querySelector('#loginView .clia-login-hint'); if (hint) hint.hidden = true;
+    const card = document.querySelector('#loginView .clia-login-card');
+    if (card && !$('loginLinks')) {
+      const q = 'lang=' + encodeURIComponent(L()) + (safeNext() ? '&next=' + encodeURIComponent(safeNext()) : '');
+      card.insertAdjacentHTML('beforeend', `<div class="clia-login-links" id="loginLinks"><a class="clia-link" id="loginSignup" href="/auth/?view=signup&${q}"></a><a class="clia-link" id="loginForgot" href="/auth/?view=forgot&${q}"></a></div>`);
+    }
+    if ($('loginSignup')) { $('loginSignup').textContent = t('signup'); $('loginForgot').textContent = t('forgot'); }
+  }
+  async function realLogin() {
+    const err = $('loginErr'), email = $('loginId').value.trim(), password = $('loginPw').value;
+    err.textContent = '';
+    const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { err.textContent = t(d.code === 'bad_login' ? 'bad' : d.code === 'locked' || d.code === 'rate_limited' ? 'locked' : d.code === 'suspended' ? 'suspended' : 'fail'); return; }
+    if (d.user && d.user.status === 'pending') { location.href = '/auth/?lang=' + L(); return; }
+    await me(); enter(true);
+  }
+  // 로그인한 계정으로 허브 열기: 법인 · 메뉴 · (있으면) 가려던 화면으로
+  function enter(fresh) {
+    const al = allowed();
+    if (!al.length) { location.href = '/auth/?denied=corp_forbidden'; return; }
+    let c = ''; try { c = sessionStorage.getItem('clia_corp') || ''; } catch (_) {}
+    CORP = al.includes(c) ? c : al[0];
+    try { sessionStorage.setItem('clia_corp', CORP); sessionStorage.setItem('clia_user', ME.user.name || ME.user.email); } catch (_) {}
+    const lv = $('loginView'); lv.classList.add('hidden');
+    const n = safeNext(); if (n && fresh) { location.href = n; return; }
+    applyCorpUI(); if (typeof renderList === 'function') renderList(); if (fresh && typeof loadCrawledProducts === 'function') loadCrawledProducts();
+    if (!can('read')) { if (can('review.read') && SL_CORPS.includes(CORP)) openReview(); else if (can('archive.read') && SL_CORPS.includes(CORP)) openArchive(); }
+  }
+  // 역할별 메뉴 (applyCorpUI 뒤에)
+  function menus() {
+    const rail = document.querySelector('.clia-rail-bottom');
+    let acc = $('railAccounts');
+    const admin = can('accounts');
+    if (admin && !acc && rail) {
+      rail.insertAdjacentHTML('beforebegin', `<button class="clia-rail-item" id="railAccounts" type="button" onclick="location.href='/accounts/'"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span id="railAccountsL"></span><b class="clia-rail-badge" id="railAccountsN" hidden></b><i class="clia-rail-dot" id="railAccountsDot" hidden></i></button>`);
+      acc = $('railAccounts');
+    }
+    if (acc) {
+      acc.hidden = !admin;
+      $('railAccountsL').textContent = t('accounts'); acc.title = t('accounts');
+      const n = ME.pending || 0, b = $('railAccountsN');
+      b.hidden = !n; b.textContent = n; $('railAccountsDot').hidden = !n;
+      acc.setAttribute('aria-label', t('accounts') + (n ? ` (${n})` : ''));
+    }
+    if (!real() || !active()) return;
+    const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
+    show($('railReview'), can('review.read') && SL_CORPS.includes(CORP));
+    show($('railArchive'), can('archive.read') && SL_CORPS.includes(CORP));
+    show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP));
+    const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
+    const left = document.querySelector('.wrap > .left'); show(left, can('read'));
+    const av = $('tbAvatar'); if (av) { av.style.cursor = 'pointer'; av.title = `${ME.user.name} · ${t('pw')}`; av.onclick = () => { location.href = '/auth/?view=password&lang=' + L(); }; }
+    corpSwitch();
+  }
+  // 담당 법인이 여럿이면 위 법인 버튼으로 바꾼다 (언어 부분을 누르면 지금처럼 언어)
+  function corpSwitch() {
+    const al = allowed(), tb = $('tbCorp'); if (!tb) return;
+    let w = tb.closest('.ddw');
+    if (al.length > 1 && !w) { w = document.createElement('span'); w.className = 'ddw'; tb.before(w); w.appendChild(tb); }
+    if (al.length > 1) { tb.disabled = false; tb.setAttribute('aria-haspopup', 'menu'); }
+  }
+  document.addEventListener('click', (ev) => {
+    const tb = ev.target.closest && ev.target.closest('#tbCorp');
+    const pop = $('corpPop');
+    if (pop && !ev.target.closest('#corpPop')) { pop.remove(); if (tb && !ev.target.closest('#tbLang')) { ev.stopPropagation(); ev.preventDefault(); return; } }
+    if (!tb || ev.target.closest('#tbLang') || !real() || allowed().length < 2) return;
+    ev.stopPropagation(); ev.preventDefault();
+    const box = document.createElement('div'); box.className = 'ddpop'; box.id = 'corpPop'; box.setAttribute('role', 'menu');
+    box.innerHTML = `<div class="gh">${t('corp')}</div>` + allowed().map((c) => `<button class="opt" type="button" role="menuitemradio" aria-checked="${c === CORP}" data-c="${c}"><span class="cb${c === CORP ? ' on' : ''}"></span>${corpLabel(c)}</button>`).join('');
+    tb.closest('.ddw').appendChild(box);
+    box.querySelectorAll('[data-c]').forEach((b) => { b.onclick = (e) => { e.stopPropagation(); CORP = b.dataset.c; try { sessionStorage.setItem('clia_corp', CORP); } catch (_) {} box.remove(); applyCorpUI(); if (typeof cliaGoHome === 'function') cliaGoHome(); if (typeof loadCrawledProducts === 'function') loadCrawledProducts(); }; });
+  }, true);
+
+  // 허브 함수 바꿔 끼우기 (전역 함수 — onclick 이 부르는 이름 그대로)
+  const demoLogin = window.cliaLogin, demoLogout = window.cliaLogout, baseApply = window.applyCorpUI;
+  window.applyCorpUI = function () { baseApply(); menus(); };
+  window.cliaLogin = function () { return real() ? realLogin() : demoLogin(); };
+  window.cliaLogout = async function () {
+    if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; }
+    demoLogout();
+    if (real()) realCard();
+  };
+  window.CliaAuth = { me: () => ME, can, allowed };
+
+  (async () => {
+    await me();
+    if (!real()) { menus(); return; }   // off: 시연 로그인 그대로 (관리자 세션이 있으면 계정 관리 메뉴만)
+    realCard();
+    if (ME.user && ME.user.status === 'pending') { location.href = '/auth/?lang=' + L(); return; }
+    if (active()) enter(false);
+    else { try { sessionStorage.removeItem('clia_user'); } catch (_) {} $('loginView').classList.remove('hidden'); }
+  })();
+})();

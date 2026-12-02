@@ -1,0 +1,135 @@
+/**
+ * auth/roles.js — 역할 · 권한 · 주소 표 (2026-12-02). 권한을 바꾸려면 이 파일의 표만 고친다.
+ *
+ * 역할 (ROLES): 무엇을 할 수 있는지(caps) + 법인 범위(all: 모든 법인 · 아니면 계정의 담당 법인만)
+ *   admin    HSAD HQ             전부 + 계정 관리 · 모든 법인
+ *   operator 운영팀               담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정) · 공유 링크 · 엑셀 받기 · Archive
+ *   approver 법인 OBS · BU 담당   담당 법인의 Review 보기 · 승인 · 수정 요청만
+ *   channel  채널 운영 · 이네이블러 담당 법인의 승인된 엑셀 받기 · Archive 진단만
+ *   viewer   LGE HQ              모든 법인 읽기 전용
+ *
+ * 주소 (ROUTES): [방법, 주소, 권한, 법인 찾는 법]. 위에서부터 처음 맞는 줄. 표에 없는 /api/ 는 admin 만 (닫힌 쪽이 기본).
+ *   권한 'public' = 로그인 없이 · 'user' = 로그인한 활성 계정이면 누구나 · 그 밖은 CAPS 중 하나 (함수면 요청을 보고 고른다)
+ *   법인 찾는 법 (corp): 'job'(:job 의 작업 법인) · 'slug'(:slug 제품) · 'q'(?country=) · 'qreq'(?country= 꼭 있어야 — 전체 법인 계정 빼고)
+ *     · 'url'(본문 · 주소의 lg.com 주소) · 'body'(본문 country) · 'slugs'(본문 slugs[]) · 'events'(?job= · ?slug=) · 'list'(목록을 담당 법인으로 거른다 — 라우트가 req.authCorps 를 본다)
+ * 페이지 (PAGES): 앱 폴더의 HTML 만 권한을 본다. 앱 폴더의 JS · CSS · 그림은 누구나 (공유 링크 화면이 같은 파일을 쓴다).
+ *   앱 폴더가 아닌 것(서버 소스 · media-cache · docs · tests …)은 admin 만 — 지금은 express.static('.') 이 저장소 전체를 내준다 (켜면 막힘).
+ */
+const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.approve', 'review.changes', 'review.prepare', 'archive.read', 'accounts'];
+
+const ROLES = {
+  admin: { all: true, caps: CAPS },
+  operator: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.changes', 'review.prepare', 'archive.read'] },
+  approver: { all: false, caps: ['bulk.view', 'review.read', 'review.approve', 'review.changes'] },
+  channel: { all: false, caps: ['bulk.view', 'bulk.download', 'archive.read'] },
+  viewer: { all: true, caps: ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read'] },
+};
+// 화면 말 (계정 관리 · 허브) — 다섯 언어
+const ROLE_LABEL = {
+  en: { admin: 'Admin (HSAD HQ)', operator: 'Operator', approver: 'Approver (subsidiary)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
+  ko: { admin: '관리자 (HSAD HQ)', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
+  th: { admin: 'ผู้ดูแล (HSAD HQ)', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัทในเครือ)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
+  de: { admin: 'Admin (HSAD HQ)', operator: 'Betrieb', approver: 'Freigabe (Landesgesellschaft)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
+  ar: { admin: 'مسؤول (HSAD HQ)', operator: 'تشغيل', approver: 'معتمِد (الشركة التابعة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
+};
+const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인
+
+// 벌크 Check · Review 버튼: 승인은 approver · admin, 수정 요청은 + operator, 빼기 · 되돌리기 · 다시 준비는 operator
+const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
+
+const ROUTES = [
+  // ── 로그인 없이 ──
+  ['GET', '/', 'public'], ['GET', '/favicon.ico', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'],
+  ['*', '/api/v1/auth/*', 'public'],                // 로그인 · 가입 · 비밀번호 (안에서 따로 막는다)
+  ['GET', '/bulk/s/:token', 'public'], ['*', '/api/v1/share/*', 'public'],   // 공유 링크: 토큰이 그 작업의 Review 만 연다 (bulk-share.js)
+  ['GET', '/media/*', 'public'],                    // 상세 이미지 · 캡처 · 내보낸 파일 — Shopee · Lazada 가 엑셀의 이미지 주소를 로그인 없이 받는다
+  // ── 계정 관리 ──
+  ['*', '/api/v1/accounts', 'accounts'], ['*', '/api/v1/accounts/*', 'accounts'],
+  // ── 벌크 ──
+  ['GET', '/api/v1/bulk/config', 'user'],
+  ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],
+  ['POST', '/api/v1/bulk/upload', 'bulk.run', 'body'], ['GET', '/api/v1/bulk/upload/:id', 'bulk.run'],
+  ['POST', '/api/v1/bulk/analyze', 'bulk.run', 'body'], ['POST', '/api/v1/bulk/build', 'bulk.run', 'body'],
+  ['GET', '/api/v1/bulk/jobs/:job', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/cell', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/lg', 'bulk.view', 'job'],
+  ['GET', '/api/v1/bulk/jobs/:job/file', 'bulk.download', 'job'],
+  ['POST', '/api/v1/bulk/jobs/:job/cancel', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/notify', 'bulk.run', 'job'],
+  ['POST', '/api/v1/bulk/jobs/:job/check', checkCap, 'job'],
+  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],
+  // ── 검토 · 승인 · 기록 ──
+  ['GET', '/api/v1/review/list', 'review.read', 'qreq'],
+  ['GET', '/api/v1/review/item/:slug', 'review.read', 'slug'], ['GET', '/api/v1/review/item/:slug/align-debug', 'review.read', 'slug'],
+  ['POST', '/api/v1/review/item/:slug/prepare', 'review.prepare', 'slug'], ['POST', '/api/v1/review/item/:slug/crop', 'review.prepare', 'slug'],
+  ['GET', '/api/v1/review-events', 'review.read', 'events'],
+  ['GET', '/api/v1/approvals', 'review.read', 'slugs'],
+  ['POST', '/api/v1/approvals', 'review.approve', 'slugs'], ['POST', '/api/v1/approvals/:slug', 'review.approve', 'slug'],
+  // ── Archive ──
+  ['GET', '/api/v1/archive/list', 'archive.read', 'qreq'], ['GET', '/api/v1/archive/summary', 'archive.read', 'qreq'],
+  ['GET', '/api/v1/archive/batch/:job/original', 'archive.read', 'job'],
+  ['GET', '/api/v1/archive/item', 'archive.read', 'q'], ['GET', '/api/v1/archive/item/original', 'archive.read', 'q'], ['GET', '/api/v1/archive/img/:k', 'archive.read'],
+  // ── 제품 · 크롤 ──
+  ['GET', '/api/v1/products', 'read', 'list'], ['GET', '/api/v1/products-trash', 'read', 'list'],
+  ['GET', '/api/v1/products/:slug', 'read', 'slug'], ['DELETE', '/api/v1/products/:slug', 'crawl', 'slug'],
+  ['POST', '/api/v1/products-trash/restore', 'crawl', 'body'], ['POST', '/api/v1/products/:slug/geo', 'build', 'slug'],
+  ['POST', '/api/v1/crawl', 'crawl', 'url'],
+  ['GET', '/api/v1/jobs/:id', 'read'], ['GET', '/api/v1/jobs/:id/stream', 'read'], ['GET', '/api/v1/jobs/:id/ebay-html', 'read'],
+  // ── 빌더: 읽기 ──
+  ...['/api/v1/content-html', '/api/v1/ebay-html', '/api/v1/listing', '/api/v1/listing-template', '/api/v1/listing-templates', '/api/v1/listing/index', '/api/v1/listing/draft',
+    '/api/v1/listing/shopee', '/api/v1/listing/text', '/api/v1/amazon-features', '/api/v1/product-videos', '/api/v1/video', '/api/v1/video-frames', '/api/v1/img-cache',
+    '/api/v1/img-thumb', '/api/v1/image-crop', '/api/v1/edits', '/api/v1/edits/list', '/api/v1/bundle/:id', '/api/v1/fullshot', '/api/pcg-vision/progress', '/api/proxy-image', '/api/v1/lg-fetch',
+  ].map((p) => ['GET', p, 'read', 'url']),
+  // ── 빌더: 만들기 · 저장 ──
+  ...['/api/v1/amazon-features', '/api/v1/amazon-images', '/api/v1/amazon-modules', '/api/v1/amazon-stack', '/api/v1/listing', '/api/v1/listing/delete', '/api/v1/listing/pin',
+    '/api/v1/listing-template', '/api/v1/edits/keep', '/api/v1/video-frame', '/api/v1/bundle', '/api/v1/export-file', '/api/v1/fullshot', '/api/v1/pdp-summary', '/api/v1/slice-html',
+    '/api/analyze', '/api/ebay-analyze', '/api/ebay-clone', '/api/ebay-generate', '/api/pcg', '/api/pcg-vision',
+  ].map((p) => ['POST', p, 'build', 'url']),
+  ['PUT', '/api/v1/edits', 'build', 'url'], ['DELETE', '/api/v1/edits', 'build', 'url'],
+];
+
+// 앱 폴더 (화면) — HTML 은 아래 권한, 나머지 파일(JS · CSS · 그림 · 글꼴)은 누구나
+const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'accounts'];
+const PAGES = {
+  clia: 'public',      // 허브 틀 — 로그인 화면이 여기 있다. 제품 목록 등 내용은 API 가 막는다
+  review: 'public',    // 검토 · 승인 화면 틀 — 공유 링크의 「LG.com과 비교」 새 탭이 쓴다 (내용은 API 가 막는다)
+  auth: 'public',      // 로그인 · 가입 · 비밀번호 재설정 · 권한 없음
+  bulk: 'bulk.view', archive: 'archive.read', accounts: 'accounts', guide: 'user',
+  'amazon-aplus': 'read', 'ebay-listing': 'read', 'shopee-lazada-pdp': 'read', css: 'public', fonts: 'public', shared: 'public',
+};
+
+// 주소 → 정규식 (':이름' 한 칸 · '*' 나머지 전부)
+function compile(p) {
+  const keys = [];
+  const re = '^' + p.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\/\*$/, '(?:/(.*))?').replace(/:(\w+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '/?$';
+  return { re: new RegExp(re), keys };
+}
+const TABLE = ROUTES.map(([m, p, cap, corp]) => ({ m, p, cap, corp: corp || null, ...compile(p) }));
+
+/** 이 요청에 맞는 줄 → { cap, corp, params, p } · 없으면 null */
+function match(method, path) {
+  for (const r of TABLE) {
+    if (r.m !== '*' && r.m !== method && !(r.m === 'GET' && method === 'HEAD')) continue;
+    const m = r.re.exec(path);
+    if (!m) continue;
+    const params = {};
+    r.keys.forEach((k, i) => { try { params[k] = decodeURIComponent(m[i + 1]); } catch (_) { params[k] = m[i + 1]; } });
+    return { cap: r.cap, corp: r.corp, params, p: r.p };
+  }
+  return null;
+}
+/** 화면 · 파일 주소 → 필요한 권한 ('public' · 'user' · cap · 'admin-only') */
+function pageCap(path) {
+  const seg = path.split('/')[1] || '';
+  if (!APP_DIRS.includes(seg)) return 'admin-only';
+  const isPage = /\/$/.test(path) || /\.html?$/i.test(path) || !/\.[a-z0-9]{1,6}$/i.test(path.split('/').pop());
+  if (!isPage) return 'public';
+  return PAGES[seg] || 'read';
+}
+/** 역할이 이 권한을 가졌는지 */
+function can(role, cap) {
+  const r = ROLES[role];
+  if (!r) return false;
+  if (cap === 'user') return true;
+  return r.caps.includes(cap);
+}
+const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
+
+module.exports = { CAPS, ROLES, ROLE_LABEL, CORPS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

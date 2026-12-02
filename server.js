@@ -8,6 +8,8 @@ const app = express();
 // file:// 포함 모든 origin 허용 (CORS)
 app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: false }));
 app.use(express.json({ limit: '50mb' }));
+app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js)
+app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
 app.use(require('./video-frames').router); // 동영상 카드 장면 고르기 (빌더 카드 목록 팝업 → ffmpeg 장면 추출)

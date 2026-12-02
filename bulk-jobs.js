@@ -402,7 +402,7 @@ function pctOf(j, done) {
 
 // ── 내용 만들기 (같은 서버의 기존 API) ──
 async function post(p, body, timeoutMs) {
-  const r = await fetch(LOCAL() + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+  const r = await fetch(LOCAL() + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });   // 서버 자기 호출 = system (auth/guard.js)
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || j.detail || `HTTP ${r.status} ${p}`);
   return j;
@@ -757,7 +757,7 @@ const LOG_ACTION = { ok: 'approve', changes: 'request_changes', remove: 'remove'
 function logDecision(j, its, action, by, meta) {
   require('./review-log').append(units(its).map(u => ({ job: j.id, rows: u.map(x => x.row), slug: u[0].bundle ? '' : u[0].slug,
     slugs: u[0].bundle ? u[0].bundle.map(x => x.slug).filter(Boolean) : [], model: u[0].model || u[0].title || '', channel: j.channel,
-    action: LOG_ACTION[action], by, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
+    action: LOG_ACTION[action], by, actor: meta.actor || null, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
     annotations: action === 'changes' ? meta.annotations : null })))
     .catch(e => console.warn('[bulk] review log', j.id, e.message));
 }

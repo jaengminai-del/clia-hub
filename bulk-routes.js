@@ -505,8 +505,9 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   const b = req.body || {};
   // 승인 · 수정 요청 · 빼기 · 되돌리기는 Review 에서 한 번에 (몇백 행, 전체 선택) · 다시 준비는 한 제품씩
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, b.action === 'retry' ? 50 : 5000);
-  const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), b.by, !!b.override, b.reviewed,
-    { via: 'direct', comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
+  const who = require('./auth/guard').actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
+  const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), who.by || b.by, !!b.override, b.reviewed,
+    { via: 'direct', actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(bulkJobs.jobView(j));
 });

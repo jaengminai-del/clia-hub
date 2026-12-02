@@ -110,7 +110,8 @@ router.get('/api/v1/approvals', (req, res) => {
 });
 
 function post(req, res, slugs) {
-  const b = req.body || {};
+  const b = { ...(req.body || {}) }, who = require('./auth/guard').actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
+  if (who.by) b.by = who.by;
   const state = b.state === 'pending' ? 'pending' : STATES.has(b.state) ? b.state : null;
   if (!state) return res.status(400).json({ error: "state must be 'approved', 'rejected', 'changes_requested' or 'pending'" });
   if (state === 'rejected' && !String(b.comment || '').trim()) return res.status(400).json({ error: 'comment required to reject' });
@@ -120,7 +121,7 @@ function post(req, res, slugs) {
     if (r) items[cleanSlug(s)] = r; else missing.push(cleanSlug(s));
   }
   const action = { approved: 'approve', rejected: 'reject', changes_requested: 'request_changes', pending: 'reset' }[state];
-  require('./review-log').append(Object.keys(items).map((slug) => ({ slug, action, by: b.by, via: b.via || 'review', comment: b.comment, pos: b.pos })))
+  require('./review-log').append(Object.keys(items).map((slug) => ({ slug, action, by: b.by, actor: who.actor, via: b.via || 'review', comment: b.comment, pos: b.pos })))
     .catch((e) => console.warn('[approvals] 기록 실패', e.message));
   console.log(`[approvals] ${state} ${Object.keys(items).length}개${missing.length ? ` (없는 제품 ${missing.length})` : ''} via=${b.via || ''}`);
   res.json({ gate: gateOn(), items, missing });
