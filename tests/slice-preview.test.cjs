@@ -12,11 +12,11 @@ const preview = require('../slice-preview');
 
 function setup(t, n) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'slice-preview-'));
-  const old = { src: preview.paths.src, p: preview.KINDS.p.dir, t: preview.KINDS.t.dir };
-  preview.paths.src = path.join(dir, 'src'); preview.KINDS.p.dir = path.join(dir, 'p'); preview.KINDS.t.dir = path.join(dir, 't');
+  const old = { src: preview.paths.src, p: preview.KINDS.p.dir, t: preview.KINDS.t.dir, m: preview.KINDS.m.dir };
+  preview.paths.src = path.join(dir, 'src'); preview.KINDS.p.dir = path.join(dir, 'p'); preview.KINDS.t.dir = path.join(dir, 't'); preview.KINDS.m.dir = path.join(dir, 'm');
   t.mock.method(store, 'getBuffer', async () => null);
   t.mock.method(store, 'putBuffer', async () => {});
-  t.after(() => { Object.assign(preview.paths, { src: old.src }); preview.KINDS.p.dir = old.p; preview.KINDS.t.dir = old.t; preview._stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(() => { Object.assign(preview.paths, { src: old.src }); preview.KINDS.p.dir = old.p; preview.KINDS.t.dir = old.t; preview.KINDS.m.dir = old.m; preview._stop(); fs.rmSync(dir, { recursive: true, force: true }); });
   // 1000px 폭 슬라이스 원본 (크게 — 일꾼이 잠깐씩 바쁘게)
   const hash = 'ab'.repeat(10);
   fs.mkdirSync(path.join(preview.paths.src, hash), { recursive: true });
@@ -73,5 +73,19 @@ test('ensure makes every row\'s grid tiles before the remaining card previews', 
   const url = (f) => `https://clia.lge-d2c.com/media/slices/${hash}/${f}`;
   await preview.ensure(names.map(url));
   assert.equal(fs.readdirSync(path.join(preview.KINDS.t.dir, hash)).length, 3);
-  assert.equal(fs.readdirSync(path.join(preview.KINDS.p.dir, hash)).length, 12);
+  // 하나씩 보기 카드는 2026-12-02부터 1000 WebP (2배 화면에서 400 JPEG 은 뭉개짐) — 400 JPEG 은 요청 때만
+  assert.equal(fs.readdirSync(path.join(preview.KINDS.m.dir, hash)).length, 12);
+  assert.ok(!fs.existsSync(path.join(preview.KINDS.p.dir, hash)));
+});
+
+test('the card copy is a 1000px WebP (no upscaling of narrower originals)', async (t) => {
+  const { hash, names } = setup(t, 1);
+  const out = await preview.make(hash, names[0], 'm');
+  assert.match(out, /\.webp$/);
+  const head = fs.readFileSync(out).subarray(0, 16).toString('latin1');
+  assert.ok(head.startsWith('RIFF') && head.slice(8, 12) === 'WEBP');
+  const { execFileSync } = require('node:child_process');
+  const size = execFileSync('python3', ['-c', 'import sys; from PIL import Image; print(*Image.open(sys.argv[1]).size)', out]).toString().trim().split(' ').map(Number);
+  const src = execFileSync('python3', ['-c', 'import sys; from PIL import Image; print(*Image.open(sys.argv[1]).size)', path.join(preview.paths.src, hash, names[0])]).toString().trim().split(' ').map(Number);
+  assert.equal(size[0], Math.min(1000, src[0]));
 });

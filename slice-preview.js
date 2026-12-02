@@ -3,7 +3,9 @@
  *
  *   GET /media/slices-p/<hash>/<file>  → 폭 400px JPEG (원본 /media/slices/<hash>/<file> 은 1000px — 엑셀 · 다운로드는 원본 그대로)
  *   GET /media/slices-t/<hash>/<file>  → 폭 320px WebP (2026-12-01, 그리드 칸 — 400 JPEG 의 1/3쯤)
- *   ensure(urls)                       → 미리 만들어 둔다 (벌크 준비가 끝난 제품 — Check 화면이 바로 작은 그림을 받게). 그리드 칸 앞 3장이 먼저
+ *   GET /media/slices-m/<hash>/<file>  → 폭 1000px WebP (2026-12-02, 하나씩 보기 카드 — 2배 화면에서 카드가 ~940px 로 그려져 400 은 뭉개짐.
+ *                                        원본(1000px JPEG q88)과 같은 폭, q80 — 스펙 표 글자는 q86 과 구별되지 않고 21% 작다)
+ *   ensure(urls)                       → 미리 만들어 둔다 (벌크 준비가 끝난 제품 — Review 화면이 바로 받게). 그리드 칸 앞 3장이 먼저, 그다음 하나씩 보기용 1000 WebP
  * 처음 요청 때 만들고 로컬(media-cache/slices-p · slices-t) + 버킷(media-slices-p/ · media-slices-t/)에 둔다 → 재배포 뒤에도 다시 안 만든다.
  * 만들기는 파이썬 일꾼(crawler-py/preview_worker.py, Pillow) 2개(SLICE_PREVIEW_WORKERS)를 띄워 두고 한 장씩 맡긴다 — 화면이 기다리는 것이 먼저.
  */
@@ -17,6 +19,8 @@ const paths = { src: path.join(__dirname, 'media-cache', 'slices') };   // 원�
 const KINDS = {
   p: { dir: path.join(__dirname, 'media-cache', 'slices-p'), key: 'media-slices-p', w: 400, ext: '.jpg', type: 'image/jpeg' },
   t: { dir: path.join(__dirname, 'media-cache', 'slices-t'), key: 'media-slices-t', w: 320, ext: '.webp', type: 'image/webp', fmt: 'webp' },
+  // m = 폭 1000px WebP (2026-12-02): 하나씩 보기 카드 (공유 링크 포함) — 카드 폭 × 화면 배율이 400 을 넘으면 이것 (bulk-check.js sharp)
+  m: { dir: path.join(__dirname, 'media-cache', 'slices-m'), key: 'media-slices-m', w: 1000, ext: '.webp', type: 'image/webp', fmt: 'webp', q: 80 },
 };
 const okName = (hash, file) => /^[0-9a-f]{20}$/.test(hash) && /^[\w-]+\.(jpg|png)$/.test(file);
 
@@ -103,7 +107,7 @@ function make(hash, file, kind = 'p', prio = 0) {
       fs.mkdirSync(path.dirname(src), { recursive: true });
       fs.writeFileSync(src, b);
     }
-    const job = { src, dst, w: K.w, ...(K.fmt ? { fmt: K.fmt } : {}) };
+    const job = { src, dst, w: K.w, ...(K.fmt ? { fmt: K.fmt } : {}), ...(K.q ? { q: K.q } : {}) };
     const p = run(job, m.prio);
     m.task = queues.flat().find((x) => x.p === p) || null;
     await p;
@@ -119,11 +123,12 @@ const parse = (u) => /\/media\/slices\/([0-9a-f]{20})\/([\w-]+\.(?:jpg|png))/.ex
 // 그리드 칸이 쓰는 앞 장 수 (bulk-check.js fill — 통과한 칸은 앞 3장)
 const TILE_N = 3;
 /** 미리 만들어 두기 — 슬라이스 주소들(/media/slices/<hash>/<file>). 실패해도 예외 없음 (요청 때 다시 만든다).
- *  그리드 칸(앞 3장, 320 WebP)을 먼저 — 모든 행의 칸이 나머지 장보다 앞 차례. 그다음 400 JPEG 전부(검수 카드) */
+ *  그리드 칸(앞 3장, 320 WebP)을 먼저 — 모든 행의 칸이 나머지 장보다 앞 차례. 그다음 1000 WebP 전부(하나씩 보기 카드, 2026-12-02 — 예전엔 400 JPEG.
+ *  400 은 받기 직전 표 미리보기 · 좁은 화면만 쓰여 요청 때 만든다) */
 async function ensure(urls) {
   const ms = (urls || []).map(parse).filter(Boolean);
   await Promise.all(ms.slice(0, TILE_N).map((m) => make(m[1], m[2], 't', 1).catch(() => null)));
-  await Promise.all(ms.map((m) => make(m[1], m[2], 'p', 2).catch(() => null)));
+  await Promise.all(ms.map((m) => make(m[1], m[2], 'm', 2).catch(() => null)));
 }
 
 const router = express.Router();
@@ -158,5 +163,6 @@ router.get('/media/slices-early/:id', (req, res) => {
 });
 router.get('/media/slices-p/:hash/:file', serve('p'));
 router.get('/media/slices-t/:hash/:file', serve('t'));
+router.get('/media/slices-m/:hash/:file', serve('m'));
 
 module.exports = { router, ensure, run, make, KINDS, paths, events, EARLY_DIR, _stop: () => { for (const x of pool.splice(0)) x.w.kill(); } };   // _stop: 시험이 일꾼을 끝낼 때

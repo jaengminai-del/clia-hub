@@ -1,8 +1,9 @@
 """preview_worker.py — 상세 이미지(슬라이스) 작은 미리보기 만들기 (2026-11-26, 벌크 Check)
 
 slice-preview.js 가 한 번 띄워 두고 계속 쓴다 (요청마다 파이썬을 새로 띄우지 않게).
-stdin 한 줄 = {"id", "src", "dst", "w"} → src 를 폭 w(기본 400)로 줄여 dst(JPEG)에 저장 → stdout 한 줄 {"id", "ok"[, "error"]}
+stdin 한 줄 = {"id", "src", "dst", "w"[, "q"]} → src 를 폭 w(기본 400)로 줄여 dst(JPEG)에 저장 → stdout 한 줄 {"id", "ok"[, "error"]}
 허브 Feature 썸네일(img-thumb.js, 2026-11-30): "h" 가 있으면 w×h 상자 안에 맞추고, "fmt": "webp" 면 WebP(투명 그대로)로 저장
+"q" (2026-12-02): 품질 (기본 WebP 78 · JPEG 80) — 하나씩 보기용 1000 WebP 는 80
 """
 import json
 import os
@@ -20,6 +21,7 @@ for line in sys.stdin:
         w = max(80, min(1000, int(job.get("w") or 400)))
         h = max(80, min(1000, int(job["h"]))) if job.get("h") else None
         webp = job.get("fmt") == "webp"
+        q = max(40, min(95, int(job.get("q") or (78 if webp else 80))))
         with Image.open(job["src"]) as im:
             im.seek(0)   # 움직이는 GIF · WebP 는 첫 장
             alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
@@ -37,9 +39,9 @@ for line in sys.stdin:
                 im = im.resize((max(1, round(im.width * scale)), max(1, round(im.height * scale))), Image.LANCZOS)
             tmp = job["dst"] + ".part"
             if webp:
-                im.save(tmp, "WEBP", quality=78, method=4)
+                im.save(tmp, "WEBP", quality=q, method=4)
             else:
-                im.save(tmp, "JPEG", quality=80, optimize=True, progressive=True)
+                im.save(tmp, "JPEG", quality=q, optimize=True, progressive=True)
             os.replace(tmp, job["dst"])
         print(json.dumps({"id": job.get("id"), "ok": True}), flush=True)
     except Exception as e:  # noqa: BLE001 — 한 장 실패해도 일꾼은 계속
