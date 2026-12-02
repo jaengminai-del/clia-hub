@@ -129,8 +129,8 @@ test('upload route records every row with a product ID right away, without LG.co
   const buf = await fx.lazada();
   const res = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/bulk/upload?name=pc_my_product_export_1201-09-00-00.xlsx&country=my`, { method: 'POST', body: buf });
   assert.equal(res.status, 200);
-  for (let i = 0; i < 50 && (await archive.list({ market: 'lazada', country: 'my' })).total < 4; i++) await new Promise((r) => setTimeout(r, 50));
-  const l = await archive.list({ market: 'lazada', country: 'my' });
+  for (let i = 0; i < 50 && (await archive.list({ market: 'lazada', country: 'my', status: 'all' })).total < 4; i++) await new Promise((r) => setTimeout(r, 50));
+  const l = await archive.list({ market: 'lazada', country: 'my', status: 'all' });   // Status 칸이 있는 파일 — 비활성까지 전체
   assert.equal(l.total, 4);   // 매칭 안 된 상품도 (CLIA 제품 없음) 모두
   assert.deepEqual(l.items.map((x) => x.model).sort(), ['AS65GDWH0', 'FV1409S4W', 'MS2595DIS', 'OLED65C5PSA']);   // SKU 앞부분
   assert.deepEqual(external.filter((u) => /lg\.com|firecrawl/i.test(u)), []);

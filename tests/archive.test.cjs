@@ -34,8 +34,9 @@ function setup(t) {
   t.mock.method(store, 'putBuffer', async () => true);
   t.mock.method(store, 'getBuffer', async () => null);
   const calls = [];
-  t.mock.method(global, 'fetch', async (url) => {
+  t.mock.method(global, 'fetch', async (url, o) => {
     const u = new URL(String(url));
+    if (o && o.method === 'HEAD') { if (/lz05e4/.test(u.href)) return new Response(null, { status: 404 }); return new Response(null, { status: 200 }); }   // 이미지 열림 확인(진단)은 받기가 아니다
     calls.push(u.href);
     if (/lz05e4/.test(u.href)) return new Response('gone', { status: 404 });
     if (/cf\.shopee\.co\.th|slatic\.net/.test(u.hostname)) return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
@@ -191,8 +192,8 @@ test('Lazada and country isolation', async (t) => {
     { t: 'img', src: fx.LAZ_IMG('a1f0c3d9e2b4') }, { t: 'img', src: fx.LAZ_IMG('a1f0c3d9e2b5') }]);
   // 싱가포르 업로드 (같은 상품 ID): 태국 목록에 섞이지 않는다
   await upload(t, f, 'pc_sg_product_export_1110-09-00-00.xlsx', { country: 'sg', at: Date.parse('2026-11-10T02:00:00Z') });
-  assert.deepEqual((await archive.list({ market: 'lazada', country: 'th' })).items.map((x) => x.n).sort(), [1, 1, 2, 2]);
-  assert.deepEqual((await archive.list({ market: 'lazada', country: 'sg' })).items.map((x) => x.n), [1, 1, 1, 1]);
+  assert.deepEqual((await archive.list({ market: 'lazada', country: 'th', status: 'all' })).items.map((x) => x.n).sort(), [1, 1, 2, 2]);   // Status 칸 있음 → 기본은 라이브만, 여기선 전체
+  assert.deepEqual((await archive.list({ market: 'lazada', country: 'sg', status: 'all' })).items.map((x) => x.n), [1, 1, 1, 1]);
   assert.equal((await archive.list({ market: 'lazada', country: 'sg', batch: j.id })).total, 0);   // 다른 나라 배치는 안 보인다
 });
 

@@ -216,6 +216,78 @@ async function copyImage(url) {
   });
 }
 
+// ── 설명 안 이미지가 열리는지 (진단 '이미지 깨짐') ──
+//   마켓 CDN 주소만(hostOk) HEAD (안 받으면 GET 0바이트), 동시 CHECK_CONC 개. 판단은 실제 응답 코드: 2xx·3xx 열림, 404·410 깨짐,
+//   그 밖(시간 초과 · 403 · 429 · 5xx)은 '모름' — 저장하지 않고 이 서버 메모리에 1시간만. 결과는 마켓 · 국가마다 한 파일 archive/imgcheck/<마켓>-<국가>.json
+const CHECK_CONC = Math.max(1, Math.min(16, parseInt(process.env.ARCHIVE_IMG_CHECK_CONC, 10) || 6));
+const CHECK_TTL = { ok: 7 * 864e5, bad: 864e5 }, UNSURE_TTL = 3600e3;
+const checkOn = () => process.env.ARCHIVE_IMG_CHECK !== '0';
+let checking = 0; const checkWait = [];
+const checkSlot = (fn) => new Promise((ok, no) => {
+  const go = () => { checking++; Promise.resolve().then(fn).then(ok, no).finally(() => { checking--; if (checkWait.length) checkWait.shift()(); }); };
+  if (checking < CHECK_CONC) go(); else checkWait.push(go);
+});
+const verdict = (c) => (c >= 200 && c < 400 ? 'ok' : c === 404 || c === 410 ? 'bad' : 'unsure');
+const checkPath = (market, cc) => `archive/imgcheck/${market}-${cc}.json`;
+const checkMem = new Map(), unsureMem = new Map();
+async function checkCache(market, cc) {
+  const k = `${market}-${cc}`;
+  if (!checkMem.has(k)) checkMem.set(k, new Map(Object.entries((await getJson(checkPath(market, cc))) || {})));
+  return checkMem.get(k);
+}
+async function headCode(url) {
+  let u = url;
+  try {
+    for (let hop = 0; hop < 4; hop++) {
+      const x = new URL(u);
+      if (!/^https?:$/.test(x.protocol) || !hostOk(x.hostname.toLowerCase())) return -1;   // 마켓 CDN 이 아니면 확인하지 않는다
+      const opt = { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (CLIA archive check)' } };
+      let r = await fetch(u, { ...opt, method: 'HEAD' });
+      if (r.status === 405 || r.status === 501) r = await fetch(u, { ...opt, headers: { ...opt.headers, Range: 'bytes=0-0' } });
+      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u).href; continue; }
+      return r.status;
+    }
+    return 0;
+  } catch (_) { return 0; }
+}
+/** 주소들을 확인 (캐시가 새것이면 그대로). → 새로 저장한 수 */
+async function checkUrls(market, cc, urls) {
+  const cache = await checkCache(market, cc), now = Date.now(), fresh = [];
+  const todo = [...new Set(urls)].filter((u) => { const e = cache.get(u); if (e && now - e.at < CHECK_TTL[verdict(e.c)]) return false;
+    const m = unsureMem.get(u); return !(m && now - m < UNSURE_TTL); });
+  await Promise.all(todo.map((u) => checkSlot(async () => {
+    const c = await headCode(u);
+    if (c < 0) return;
+    if (verdict(c) === 'unsure') { unsureMem.set(u, Date.now()); return; }
+    cache.set(u, { c, at: Date.now() }); fresh.push(u);
+  })));
+  if (fresh.length && !dry()) await locked(checkPath(market, cc), async () => {
+    const cur = (await getJson(checkPath(market, cc))) || {};
+    for (const u of fresh) cur[u] = cache.get(u);
+    await putJson(checkPath(market, cc), cur);
+  });
+  return fresh.length;
+}
+const brokenIn = (cache, urls) => urls.filter((u) => cache.has(u) && verdict(cache.get(u).c) === 'bad').length;
+const checks = new Set();
+/** 기록한 상품들의 이미지를 뒤에서 확인하고, 깨짐 수가 바뀐 상품만 목록을 다시 쓴다 */
+function checkLater(market, cc, pids) {
+  if (!checkOn() || !pids.length) return;
+  const p = (async () => {
+    const texts = await Promise.all(pids.map(async (pid) => { const it = await getJson(itemPath(market, cc, pid)); return it && it.versions.length ? [pid, imageUrls(await latestText(it))] : null; }));
+    const urls = texts.filter(Boolean).flatMap((x) => x[1]);
+    if (!urls.length) return;
+    const cache = await checkCache(market, cc), before = new Map(texts.filter(Boolean).map(([pid, us]) => [pid, brokenIn(cache, us)]));
+    if (!(await checkUrls(market, cc, urls))) return;
+    const changed = texts.filter(Boolean).filter(([pid, us]) => brokenIn(cache, us) !== before.get(pid)).map((x) => x[0]);
+    const items = (await Promise.all(changed.map((pid) => getJson(itemPath(market, cc, pid))))).filter(Boolean);   // 그새 바뀐 기록으로
+    if (items.length) await saveIndex(market, cc, items);
+  })().catch((e) => console.warn('[archive] image check', market, cc, e.message));
+  checks.add(p); p.finally(() => checks.delete(p));
+}
+/** 테스트 · 화면: 뒤에서 하던 이미지 확인이 끝날 때까지 */
+const checksSettled = async () => { while (checks.size) await Promise.all([...checks]); };
+
 // ── 기록 ──
 const itemPath = (market, cc, pid) => `archive/items/${market}/${cc}/${pid}.json`;
 const indexPath = (market, cc) => `archive/index/${market}-${cc}.json`;
@@ -289,23 +361,57 @@ function pdpKey(e) {
   if ((e.pdp === 'image-part' || e.pdp === 'image-full') && +e.imgs > 0) return imageType(+e.imgs);
   return null;
 }
-const INVISIBLE = /[\s\u00a0\u200b-\u200d\u2060\ufeff]/g;
+const INVISIBLE = /[\s ​-‍⁠﻿]/g;
 const SEP_LINE = /^[^:|\t]{1,40}\s*[:|\t]\s*\S/;
-/** 설명 칸 → { type, imgs, thumb (첫 이미지 주소), snippet (글 첫 몇 단어) } */
+// ── 구성 요소 (2026-12-02): 설명 하나에 글(마케팅 문단) · 스펙표 · 이미지가 같이 있을 수 있다 — 겹쳐서 센다. 규칙은 여기 한 곳 ──
+//   줄 = 이미지 주소 줄을 뺀 글 줄 (HTML 은 태그를 지우고 줄 단위: <p> · <br> · <tr> · <li> … = 줄바꿈, <td> · <th> 사이 = 탭)
+//   스펙 줄 묶음 = 짧은 줄(≤ SPEC_LINE_MAX 글자, '항목: 값' · '항목 | 값' · 탭 줄은 ≤ 2배)이 이어진 덩어리 중
+//                 '항목: 값' 줄이 SPEC_MIN_PAIRS 개 이상이거나, 짧은 줄이 SPEC_MIN_PAIRS × 2 줄 이상(두 줄씩 항목 · 값)인 것
+//   글 = 스펙 묶음에 들지 않은 줄이 하나라도 있음 (글자 · 숫자가 있는 줄만)
+//   이미지 = http(s) 이미지 주소 수. 비어 있음 = 셋 다 없음
+const COMBOS = ['text-spec-img', 'text-img', 'spec-img', 'img', 'text-spec', 'text', 'spec', 'none'];   // 서로 겹치지 않음 (합계 = 전체)
+const ELEMENTS = ['text', 'spec', 'img'];                                                             // 겹침 허용
+const comboKey = (tx, sp, img) => [tx && 'text', sp && 'spec', img && 'img'].filter(Boolean).join('-') || 'none';
+function textLines(raw) {
+  let t = String(raw || '').replace(/\r\n?/g, '\n');
+  if (isHtml(t)) {
+    t = t.replace(/<img\b[^>]*>/gi, '\n').replace(/<\/t[dh]>\s*<t[dh]\b[^>]*>/gi, '\t')
+      .replace(/<\/?(?:p|div|li|ul|ol|h\d|br|article|section|tr|table|tbody|thead)\b[^>]*>/gi, '\n').replace(/<[^>]+>/g, '');
+    t = unesc(t);
+  }
+  return t.split('\n').map((l) => l.replace(/[​-‍⁠﻿]/g, '').replace(/[  ]+/g, ' ').trim())
+    .filter((l) => l && !URL_LINE.test(l) && /[\p{L}\p{N}]/u.test(l));
+}
+function components(raw) {
+  const lines = textLines(raw);
+  const sepOk = (l) => SEP_LINE.test(l) && l.length <= PDP.SPEC_LINE_MAX * 2;
+  const short = (l) => l.length <= PDP.SPEC_LINE_MAX || sepOk(l);
+  const role = lines.map(() => 'text');
+  for (let i = 0; i < lines.length;) {
+    if (!short(lines[i])) { i++; continue; }
+    let j = i; while (j < lines.length && short(lines[j])) j++;
+    const run = lines.slice(i, j);
+    if (run.filter(sepOk).length >= PDP.SPEC_MIN_PAIRS || run.length >= PDP.SPEC_MIN_PAIRS * 2) for (let k = i; k < j; k++) role[k] = 'spec';
+    i = j;
+  }
+  return { lines, role, tx: role.includes('text'), sp: role.includes('spec') };
+}
+/** 설명 칸 → { type (이미지 장수 구간 · 예전 한 가지 유형), imgs, thumb (첫 이미지), snippet, body (카드용), tx (글), sp (스펙), combo } */
 function pdpInfo(text) {
   const raw = String(text || '');
-  if (!raw.replace(INVISIBLE, '')) return { type: 'none', imgs: 0, thumb: '', snippet: '' };
+  if (!raw.replace(INVISIBLE, '')) return { type: 'none', imgs: 0, thumb: '', snippet: '', tx: false, sp: false, combo: 'none' };
   const bs = blocks(raw);
   const imgs = bs.filter((b) => b.t === 'img' && /^https?:\/\//i.test(b.src));
-  const lines = bs.filter((b) => b.t === 'text').flatMap((b) => b.v.split('\n')).map((l) => l.replace(/[\u200b-\u200d\u2060\ufeff]/g, '').trim()).filter(Boolean);
-  const snippet = lines.join(' ').split(/\s+/).slice(0, 8).join(' ').slice(0, 60);
-  if (imgs.length) return { type: imageType(imgs.length), imgs: imgs.length, thumb: imgs[0].src, snippet };
-  if (!lines.length) return { type: 'none', imgs: 0, thumb: '', snippet: '' };
-  const short = lines.every((l) => l.length <= PDP.SPEC_LINE_MAX);
-  const sep = lines.every((l) => SEP_LINE.test(l));
-  const pairs = sep ? lines.length : Math.floor(lines.length / 2);
-  if (short && pairs >= PDP.SPEC_MIN_PAIRS) return { type: 'spec', imgs: 0, thumb: '', snippet, body: specPairs(lines, sep) };
-  return { type: 'text', imgs: 0, thumb: '', snippet, body: textBody(bs) };
+  const c = components(raw);
+  const snippet = c.lines.join(' ').split(/\s+/).slice(0, 8).join(' ').slice(0, 60);
+  const combo = comboKey(c.tx, c.sp, imgs.length);
+  const specLines = c.lines.filter((l, i) => c.role[i] === 'spec');
+  const pairs = c.sp ? specPairs(specLines, specLines.every((l) => SEP_LINE.test(l))) : null;
+  // 카드용 본문: 글만 → 문단 그대로 · 스펙만 → 항목 · 값 쌍 · 글 + 스펙 → { text (글 줄), pairs }
+  const body = c.tx && c.sp ? { text: c.lines.filter((l, i) => c.role[i] === 'text').join('\n').slice(0, BODY_MAX), pairs } : c.tx ? textBody(bs) : pairs || undefined;
+  const base = { imgs: imgs.length, thumb: imgs.length ? imgs[0].src : '', snippet, tx: c.tx, sp: c.sp, combo, ...(body !== undefined && !imgs.length ? { body } : {}) };
+  if (imgs.length) return { type: imageType(imgs.length), ...base };
+  return { type: c.tx ? 'text' : c.sp ? 'spec' : 'none', ...base };
 }
 // 갤러리 카드용 본문 (글 · 스펙만): 실제 설명처럼 줄바꿈 · 문단을 지킨 앞부분 / 항목 · 값 쌍 — 카드에는 7~9줄만 보인다
 const BODY_MAX = 700, PAIRS_MAX = 12;
@@ -337,12 +443,20 @@ function thumbUrl(url) {
 function latestVersion(it) {
   return it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o)).pop();
 }
+const latestText = async (it) => { const occ = latestVersion(it); return getText(occ.o.text || occ.x.text); };
+// 마켓이 세는 설명 글자 수 (이미지 주소만 있는 줄은 빼고) — Shopee 3,000자 한도
+const textLen = (text) => String(text || '').split(/\r?\n/).filter((l) => !URL_LINE.test(l.trim())).join('\n').trim().length;
 async function indexEntry(it) {
   const occ = latestVersion(it);
-  const info = pdpInfo(await getText(occ.o.text || occ.x.text));
+  const text = await getText(occ.o.text || occ.x.text);
+  const info = pdpInfo(text);
+  const urls = info.imgs ? imageUrls(text) : [];
+  const broken = urls.length && it.market ? brokenIn(await checkCache(it.market, it.country), urls) : 0;
   return { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
     last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind, pdp: info.type, imgs: info.imgs, thumb: info.thumb, snippet: info.snippet,
-    ...(info.body !== undefined ? { body: info.body } : {}) };
+    ...(info.body !== undefined ? { body: info.body } : {}),
+    tx: info.tx, sp: info.sp, len: textLen(text), ...(broken ? { broken } : {}),
+    ...(it.status ? { st: it.status.v, stAt: it.status.at, stFile: it.status.fileName } : {}) };
 }
 // 예전 목록 줄(본문 없음): 그 쪽에 보일 글 · 스펙 카드만 상품 기록에서 바로 (reindex 가 목록에 채운다)
 async function bodyOf(market, cc, pid) {
@@ -388,19 +502,50 @@ async function del(keys) {
  * 목록(index)을 상품 기록에서 다시 계산 (PDP 유형 · 썸네일이 없는 예전 목록) — apply 가 아니면 세기만. 같으면 쓰지 않는다 (멱등)
  * → { groups: { 'shopee/th': { items, changed, counts, hist } }, changed }
  */
+/** 업로드 원본의 상품 ID → Status 칸 값 (칸이 없으면 null) — 벌크 analyze 로 읽기만 */
+async function statusesOf(upload, memo) {
+  if (memo.has(upload)) return memo.get(upload);
+  let m = null;
+  try {
+    const man = await getJson(`archive/uploads/${upload}.json`), buf = man && await getFile(man.file);
+    if (buf) {
+      const a = require('./bulk-routes').analyze(await xlsx.load(buf), man.fileName || 'upload.xlsx');
+      if (a.cols && a.cols.status) { m = new Map(); for (const r of a.rows) { const pid = String(r.id || '').trim(), st = String(r.status || '').trim(); if (pidOk(pid) && st && !m.has(pid)) m.set(pid, st); } }
+    }
+  } catch (e) { console.warn('[archive] status of', upload, e.message); }
+  memo.set(upload, m);
+  return m;
+}
 async function reindex({ apply = false, log = () => {} } = {}) {
   const R = { mode: apply ? 'apply' : 'dry-run', groups: {}, changed: 0, items: 0 };
+  const statusMemo = new Map();
   const groups = new Set((await listKeys('archive/items/')).map((k) => /^archive\/items\/([a-z]+)\/([a-z]{2})\//.exec(k)).filter(Boolean).map((m) => `${m[1]}/${m[2]}`));
   for (const g of [...groups].sort()) {
     const [market, cc] = g.split('/');
     const old = (await getJson(indexPath(market, cc))) || {}, idx = {};
-    const counts = Object.fromEntries(PDP.TYPES.map((t) => [t, 0])), hist = {};
+    const counts = Object.fromEntries(COMBOS.map((t) => [t, 0])), els = Object.fromEntries(ELEMENTS.map((t) => [t, 0])), hist = {}, lives = { live: 0, 'not-live': 0, unknown: 0, found: 0 };
     let changed = 0;
+    const items = [];
     for (const k of await listKeys(`archive/items/${market}/${cc}/`)) {
       const it = await getJson(k);
-      if (!it || !it.versions.length) continue;
+      if (it && it.versions.length) items.push(it);
+    }
+    // 판매 상태 근거가 없는 예전 기록: 그 상품이 든 업로드 원본(archive/files)에 Status 칸이 있으면 그 값 (최근 업로드부터)
+    for (const it of items) {
+      if (it.status) continue;
+      const ups = it.versions.flatMap((x) => x.seen).filter((o) => o.kind === 'upload' && o.upload).sort((a, b) => msOf(b) - msOf(a));
+      for (const o of ups) {
+        const m = await statusesOf(o.upload, statusMemo);
+        if (m && m.has(it.pid)) { setStatus(it, m.get(it.pid), o); lives.found++; if (apply) await locked(itemPath(market, cc, it.pid), () => putJson(itemPath(market, cc, it.pid), it)); break; }
+      }
+    }
+    // 설명 안 이미지 확인 (저장할 때만 — 미리 보기는 마켓에 요청하지 않는다)
+    if (apply && checkOn()) await checkUrls(market, cc, (await Promise.all(items.map(async (it) => imageUrls(await latestText(it))))).flat());
+    let broken = 0;
+    for (const it of items) {
       const e = await indexEntry(it);
-      idx[it.pid] = e; counts[e.pdp]++;
+      lives[statusOf(e)]++; if (e.broken) broken++;
+      idx[it.pid] = e; counts[comboOf(e)]++; for (const k of elementsOf(e)) els[k]++;
       const b = e.imgs >= 13 ? '13+' : String(e.imgs); hist[b] = (hist[b] || 0) + 1;
       if (JSON.stringify(old[it.pid]) !== JSON.stringify(e)) changed++;
       await new Promise((r) => setImmediate(r));
@@ -409,8 +554,11 @@ async function reindex({ apply = false, log = () => {} } = {}) {
     changed += removed;
     R.groups[g] = { items: Object.keys(idx).length, changed, counts, hist };
     R.items += Object.keys(idx).length; R.changed += changed;
-    log(`${g}: 상품 ${Object.keys(idx).length} · 바뀜 ${changed} · ${PDP.TYPES.map((t) => `${t} ${counts[t]}`).join(' · ')}`);
+    log(`${g}: 상품 ${Object.keys(idx).length} · 바뀜 ${changed} · ${COMBOS.map((t) => `${t} ${counts[t]}`).join(' · ')}`);
+    log(`  요소(겹침): ${ELEMENTS.map((t) => `${t} ${els[t]}`).join(' · ')}`);
     log(`  이미지 장수: ${Object.keys(hist).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)).map((b) => `${b}장 ${hist[b]}`).join(' · ')}`);
+    log(`  Status: live ${lives.live} · not-live ${lives['not-live']} · unknown ${lives.unknown} (업로드 원본 Status 칸에서 새로 ${lives.found}) · 이미지 깨짐 상품 ${broken}`);
+    Object.assign(R.groups[g], { els, lives, broken });
     if (apply && changed) await locked(indexPath(market, cc), () => putJson(indexPath(market, cc), idx));
   }
   return R;
@@ -530,20 +678,24 @@ async function recordUpload(a) {
     const cells = sheet.rows.get(r.row); if (!cells) continue;
     const pid = get(cells, a.cols.id); if (!pidOk(pid)) continue;
     if (!byPid.has(pid)) byPid.set(pid, { pid, rows: [], text: String(cells.get(a.cols.desc) || ''), sku: get(cells, a.cols.sku) || get(cells, a.cols.parentSku),
-      name: get(cells, a.cols.name), model: r.model || '', by: r.by || (r.model ? 'match' : '') });
+      name: get(cells, a.cols.name), model: r.model || '', by: r.by || (r.model ? 'match' : ''), status: null });
     byPid.get(pid).rows.push(r.row);
+    const st = get(cells, a.cols.status);   // 판매 상태 칸 (Shopee Live · Lazada Active) — 그 상품의 첫 값
+    if (st && byPid.get(pid).status == null) byPid.get(pid).status = st.slice(0, 40);
   }
   const done = [], man = { upload: a.upload, market: a.market, country: a.country, fileName: a.fileName || '', uploadAt, exportAt: ex, file,
     sheet: a.sheet, col: a.cols.desc, items: {}, stats: { newItems: 0, newVersions: 0, same: 0 } };
   await pool([...byPid.values()], 8, async (p) => {
     const h = await putText(p.text);
-    const occ = { kind: 'upload', upload: a.upload, fileName: man.fileName, at: uploadAt, exportAt: ex, file, sheet: a.sheet, col: a.cols.desc, rows: p.rows };
+    const occ = { kind: 'upload', upload: a.upload, fileName: man.fileName, at: uploadAt, exportAt: ex, file, sheet: a.sheet, col: a.cols.desc, rows: p.rows,
+      ...(p.status != null ? { status: p.status } : {}) };
     await locked(itemPath(a.market, a.country, p.pid), async () => {
       const item = (await getJson(itemPath(a.market, a.country, p.pid))) || { market: a.market, country: a.country, pid: p.pid, versions: [] };
       Object.assign(item, { sku: p.sku || item.sku, name: p.name || item.name });
       setModel(item, p.model, p.by);
       const before = item.versions.length;
       const v = applyOccurrence(item, 'upload', h, normKey(p.text), occ);
+      if (p.status != null) setStatus(item, p.status, occ);
       await putJson(itemPath(a.market, a.country, p.pid), item);
       man.items[p.pid] = v.v;
       if (before === 0) man.stats.newItems++; else if (item.versions.length > before) man.stats.newVersions++; else man.stats.same++;
@@ -552,8 +704,19 @@ async function recordUpload(a) {
   });
   await saveIndex(a.market, a.country, done);
   await putJson(`archive/uploads/${a.upload}.json`, man);
+  if (!dry()) checkLater(a.market, a.country, done.map((it) => it.pid));   // 설명 안 이미지가 열리는지 (기다리지 않는다)
   return man;
 }
+// ── 판매 상태 (Status) ── item.status = { v: 'live' | 'not-live', by: 'status-column', raw, at, ms, upload, fileName }. 없으면 'unknown'
+//   근거: 그 업로드의 Status 칸 — 벌크 Check 와 같은 판정(bulk-check-match.live: Live · Active 만 라이브, 그 밖의 값은 라이브 아님).
+//   Status 칸이 있는 가장 최근 업로드의 값을 쓴다 (칸이 없는 업로드는 바꾸지 않는다). 벌크에 따로 쓰는 라이브 목록은 없다 (2026-12-02 코드 확인)
+const liveWord = (st) => require('./bulk-check-match').live({ status: st }, { status: true });
+const STATUSES = ['live', 'not-live', 'unknown'];
+function setStatus(item, raw, occ) {
+  const ms = msOf(occ);
+  if (!item.status || ms >= item.status.ms) item.status = { v: liveWord(raw) ? 'live' : 'not-live', by: 'status-column', raw: String(raw).slice(0, 40), at: whenOf(occ), ms, upload: occ.upload, fileName: occ.fileName || '' };
+}
+const statusOf = (e) => (e.st === 'live' || e.st === 'not-live' ? e.st : 'unknown');
 function setModel(item, model, by) {
   if (model && (!item.model || (MODEL_RANK[by] || 0) >= (MODEL_RANK[item.modelBy] || 0))) Object.assign(item, { model, modelBy: by || '' });
 }
@@ -769,32 +932,99 @@ async function filtered({ market, country, q, days, batch }) {
   if (+days > 0) pids = pids.filter((p) => idx[p].lastMs >= Date.now() - days * 864e5);
   return { idx, pids, b };
 }
+// ── 진단: 판매 상태 범위 · 구성 요소 · CLIA 준비 · 고칠 것 ──
+//   status: 'live'(기본) | 'not-live' | 'unknown' | 'all'. 숫자 · 비율 · 고칠 것 모두 그 범위로
+const FIX = ['empty', 'noimg', 'few', 'broken', 'imgonly', 'over'];   // 이 순서가 우선순위
+const SHOPEE_MAX = { chars: 3000, imgs: 12 };
+// 구성 요소: reindex 전 예전 목록 줄(tx · sp 없음)은 예전 한 가지 유형으로 짐작 (이미지가 있으면 글 · 스펙은 모름 → 이미지만)
+const elementsOf = (e) => [(e.tx ?? e.pdp === 'text') && 'text', (e.sp ?? e.pdp === 'spec') && 'spec', (e.imgs || 0) > 0 && 'img'].filter(Boolean);
+const comboOf = (e) => { const el = elementsOf(e); return comboKey(el.includes('text'), el.includes('spec'), el.includes('img')); };
+const bucketOf = (e) => ((e.imgs || 0) > 0 ? imageType(e.imgs) : null);
+const readyMemo = new WeakMap();
+const normModel = (m) => String(m || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** CLIA 준비됨 = 같은 나라 CLIA 제품(크롤 · PDP)이 그 모델로 있다 — 벌크와 같은 제품 목록 · SKU 매칭(bulk-catalog, 읽기만) */
+function readyOf(cc, e) {
+  const cat = require('./bulk-catalog'), idx = cat.productIndex();
+  let m = readyMemo.get(idx); if (!m) readyMemo.set(idx, (m = new Map()));
+  const k = [cc, e.sku, e.model, e.name].join('\u0000');
+  if (!m.has(k)) {
+    const hit = [...cat.matchRow({ sku: e.sku || e.model, parentSku: '', name: e.name }, idx).candidates, ...(idx.byModel.get(normModel(e.model)) || [])];
+    m.set(k, hit.some((slug) => (idx.products[slug] || {}).country === cc));
+  }
+  return m.get(k);
+}
+async function scopeOf(o) {
+  const f = await filtered(o);
+  if (f.bad) return f;
+  const status = [...STATUSES, 'all'].includes(o.status) ? o.status : 'all';   // 화면 API 는 'live' 가 기본 (라우트에서)
+  const statuses = Object.fromEntries(STATUSES.map((k) => [k, 0]));
+  for (const p of f.pids) statuses[statusOf(f.idx[p])]++;
+  const pids = status === 'all' ? f.pids : f.pids.filter((p) => statusOf(f.idx[p]) === status);
+  const flagsOf = (p) => {
+    const e = f.idx[p], c = comboOf(e), out = [];
+    if (c === 'none') out.push('empty'); else if (!(e.imgs > 0)) out.push('noimg'); else if (bucketOf(e) === 'img-1-3') out.push('few');
+    if (e.broken) out.push('broken');
+    if (c === 'img') out.push('imgonly');
+    if (o.market === 'shopee' && ((e.len || 0) > SHOPEE_MAX.chars || (e.imgs || 0) > SHOPEE_MAX.imgs)) out.push('over');
+    return out;
+  };
+  const flags = new Map(pids.map((p) => [p, flagsOf(p)]));
+  const ready = new Map(pids.map((p) => [p, readyOf(o.country, f.idx[p])]));
+  return { ...f, pids, status, statuses, flags, ready };
+}
+const rankOf = (fl) => { const i = FIX.findIndex((k) => fl.includes(k)); return i < 0 ? FIX.length : i; };
 const PAGE = 60, PAGE_MAX = 200;
-/** 목록 한 쪽: offset · limit(기본 60) · pdp(유형 하나). next = 다음 쪽 offset (없으면 null) */
-async function list({ market, country, q, days, batch, pdp, offset = 0, limit = PAGE }) {
-  const f = await filtered({ market, country, q, days, batch });
-  if (f.bad) return { items: [], total: 0, offset: 0, next: null, batch: null };
-  let pids = f.pids;
-  if (PDP.TYPES.includes(pdp)) pids = pids.filter((p) => pdpKey(f.idx[p]) === pdp);
-  pids.sort((x, y) => f.idx[y].lastMs - f.idx[x].lastMs || x.localeCompare(y));
+/**
+ * 목록 한 쪽. 거르기: status · combo(조합 하나) · el(요소 하나, 겹침) · ib(이미지 장수 구간 img-1-3 …) · fix(고칠 것 하나 또는 any) · ready(1 · 0).
+ * 정렬: 고칠 것 우선순위(비어 있음 > 이미지 없음 > 1–3장 > 깨짐 > 이미지만 > 한도 초과), 같은 단계는 CLIA 준비됨 먼저, 그다음 최근 것.
+ * ids=1 이면 거른 상품 ID 전부만 (복사용). next = 다음 쪽 offset (없으면 null)
+ */
+async function list({ market, country, q, days, batch, status, pdp, combo, el, ib, fix, ready, ids, offset = 0, limit = PAGE }) {
+  const s = await scopeOf({ market, country, q, days, batch, status });
+  if (s.bad) return { items: [], total: 0, offset: 0, next: null, batch: null };
+  const idx = s.idx;
+  let pids = s.pids;
+  if (PDP.TYPES.includes(pdp)) pids = pids.filter((p) => pdpKey(idx[p]) === pdp);   // 예전 한 가지 유형 (호환)
+  if (COMBOS.includes(combo)) pids = pids.filter((p) => comboOf(idx[p]) === combo);
+  if (ELEMENTS.includes(el)) pids = pids.filter((p) => elementsOf(idx[p]).includes(el));
+  if (PDP.TYPES.includes(ib) && /^img-/.test(ib)) pids = pids.filter((p) => bucketOf(idx[p]) === ib);
+  if (fix === 'any') pids = pids.filter((p) => s.flags.get(p).length);
+  else if (FIX.includes(fix)) pids = pids.filter((p) => s.flags.get(p).includes(fix));
+  if (ready === '1' || ready === '0') pids = pids.filter((p) => s.ready.get(p) === (ready === '1'));
+  const rank = new Map(pids.map((p) => [p, rankOf(s.flags.get(p))]));
+  pids.sort((x, y) => rank.get(x) - rank.get(y) || (s.ready.get(y) - s.ready.get(x)) || idx[y].lastMs - idx[x].lastMs || x.localeCompare(y));
+  if (ids) return { total: pids.length, ids: pids, status: s.status };
   const o = Math.max(0, +offset || 0), n = Math.min(PAGE_MAX, Math.max(1, +limit || PAGE));
   const page = await Promise.all(pids.slice(o, o + n).map(async (p) => {
-    const e = f.idx[p];
+    const e = idx[p];
     let thumb = e.thumb ? thumbUrl(e.thumb) : '';
     if (e.thumb && !/\/media\/slices\//.test(e.thumb)) { const m = await getJson(`archive/img/${imgKey(e.thumb)}.json`); if (m && m.ok) thumb = `/api/v1/archive/img/${imgKey(e.thumb)}`; }   // CLIA 사본이 있으면 그것
-    const body = (e.pdp === 'text' || e.pdp === 'spec') && e.body === undefined ? await bodyOf(market, country, p) : e.body;
-    return { pid: p, ...e, pdp: pdpKey(e) || '?', thumb, full: e.thumb || '', ...(body !== undefined ? { body } : {}) };
+    const body = !(e.imgs > 0) && elementsOf(e).length && e.body === undefined ? await bodyOf(market, country, p) : e.body;
+    return { pid: p, ...e, pdp: pdpKey(e) || '?', combo: comboOf(e), elements: elementsOf(e), status: statusOf(e), thumb, full: e.thumb || '',
+      ...(body !== undefined ? { body } : {}), flags: s.flags.get(p), ready: s.ready.get(p) };
   }));
-  return { total: pids.length, offset: o, next: o + n < pids.length ? o + n : null, items: page,
-    batch: f.b && { job: f.b.job, fileName: f.b.outName || f.b.fileName, at: f.b.at } };
+  return { total: pids.length, offset: o, next: o + n < pids.length ? o + n : null, items: page, status: s.status,
+    batch: s.b && { job: s.b.job, fileName: s.b.outName || s.b.fileName, at: s.b.at } };
 }
-/** 유형별 개수 (같은 거르기, 유형 필터 없이). 합계 = total. pct = 전체 중 비율(정수 %, '?' 포함 합 100 — 반올림 차이는 가장 큰 칸에) */
+/**
+ * 요약 (같은 거르기 · 판매 상태 범위, 다른 필터 없이):
+ *   combos 조합별 수(겹치지 않음, 합 = total) · pct(합 100) · elements 요소별 수(겹침, 합 ≥ total) · buckets 이미지 장수 구간(이미지 있는 것 안)
+ *   statuses 판매 상태별 수(범위와 상관없이) · fix 고칠 것별 { n, ready } (한 상품이 여러 항목에 들 수 있다) · fixTotal · fixReady
+ */
 async function summary(o) {
-  const f = await filtered(o);
-  const counts = Object.fromEntries(PDP.TYPES.map((t) => [t, 0]));
-  let unknown = 0;
-  for (const p of f.pids) { const t = pdpKey(f.idx[p]); if (t) counts[t]++; else unknown++; }
-  return { total: f.pids.length, counts, unknown, pct: percents({ ...counts, ...(unknown ? { '?': unknown } : {}) }, f.pids.length) };
+  const s = await scopeOf(o);
+  const zero = (ks) => Object.fromEntries(ks.map((k) => [k, 0]));
+  if (s.bad) return { total: 0, combos: zero(COMBOS), pct: zero(COMBOS), elements: zero(ELEMENTS), buckets: zero(IMAGE_BUCKETS.map(bucketKey)), status: 'live', statuses: zero(STATUSES), fix: {}, fixTotal: 0, fixReady: 0 };
+  const combos = zero(COMBOS), elements = zero(ELEMENTS), buckets = zero(IMAGE_BUCKETS.map(bucketKey));
+  for (const p of s.pids) { const e = s.idx[p]; combos[comboOf(e)]++; for (const k of elementsOf(e)) elements[k]++; const b = bucketOf(e); if (b) buckets[b]++; }
+  const fix = Object.fromEntries(FIX.filter((k) => k !== 'over' || o.market === 'shopee').map((k) => [k, { n: 0, ready: 0 }]));
+  let fixTotal = 0, fixReady = 0;
+  for (const p of s.pids) {
+    const fl = s.flags.get(p), r = s.ready.get(p);
+    for (const k of fl) { fix[k].n++; if (r) fix[k].ready++; }
+    if (fl.length) { fixTotal++; if (r) fixReady++; }
+  }
+  return { total: s.pids.length, combos, pct: percents(combos, s.pids.length), elements, buckets, status: s.status, statuses: s.statuses, fix, fixTotal, fixReady };
 }
 function percents(counts, total) {
   const pct = Object.fromEntries(Object.keys(counts).map((k) => [k, total ? Math.round((counts[k] * 100) / total) : 0]));
@@ -808,7 +1038,8 @@ async function compare(market, cc, pid, v) {
   if (!item) return null;
   const n = Math.min(Math.max(1, +v || item.versions.length), item.versions.length);
   const side = async (x) => (x ? { ...verView(x), blocks: await Promise.all(blocks(await getText(x.text)).map(async (b) => (b.t === 'img' ? { ...b, ...(await imageSrc(b.src)) } : b))) } : null);
-  return { pid, sku: item.sku, model: item.model, name: item.name, versions: item.versions.map(verView).reverse(), v: n,
+  return { pid, sku: item.sku, model: item.model, name: item.name, status: item.status ? item.status.v : 'unknown', statusAt: item.status ? item.status.at : null, statusFile: item.status ? item.status.fileName : '',
+    versions: item.versions.map(verView).reverse(), v: n,
     before: await side(item.versions[n - 2]), after: await side(item.versions[n - 1]) };
 }
 
@@ -829,14 +1060,15 @@ router.get('/api/v1/archive/list', async (req, res) => {
     const j = await require('./bulk-jobs').getJob(batch);
     if (j && j.status === 'ready' && !(await getJson(`archive/jobs/${batch}.json`))) { const d = await require('./bulk-jobs').deliver(j); if (!d.error) await pending.get(batch); }
   }
-  res.json(await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, offset: req.query.offset, limit: req.query.limit }));
+  res.json(await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, fix: req.query.fix, ready: req.query.ready,
+    status: req.query.status || 'live', combo: req.query.combo, el: req.query.el, ib: req.query.ib, ids: req.query.ids === '1', offset: req.query.offset, limit: req.query.limit }));
 });
 //   GET /api/v1/archive/summary?market=&country=&q=&days=&batch= → PDP 유형별 상품 수 (합계 = total)
 router.get('/api/v1/archive/summary', async (req, res) => {
   const { market, country } = params(req.query);
   if (!market || !country) return res.status(400).json({ error: 'market and country required' });
   const batch = /^[0-9a-f]{16}$/.test(req.query.batch || '') ? req.query.batch : null;
-  res.json(await summary({ market, country, q: req.query.q, days: +req.query.days || 0, batch }));
+  res.json(await summary({ market, country, q: req.query.q, days: +req.query.days || 0, batch, status: req.query.status || 'live' }));
 });
 //   GET /api/v1/archive/item?market=&country=&pid=&v= → 버전 목록 + 고른 버전과 바로 앞 버전 (PDP 블록, 변경 전 이미지는 사본 주소)
 router.get('/api/v1/archive/item', async (req, res) => {
@@ -867,5 +1099,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, FIX, COMBOS, ELEMENTS, components, checksSettled, checkUrls, readyOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };

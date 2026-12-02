@@ -40,7 +40,7 @@ test('PDP type rules: seven types, image-count boundaries, old keys', () => {
   assert.equal(t('Perfect black.\nα9 AI Processor.\n' + IMG(0)), 'img-1-3');        // 이미지 한 장 + 글 몇 줄
   assert.equal(t('<article class="lzd-article"><p> </p></article>'), 'none');       // 빈 HTML
   assert.equal(t('<article class="lzd-article"><p>Hi</p><img src="https://th-live-01.slatic.net/p/a.png"/></article>'), 'img-1-3');
-  assert.deepEqual(archive.pdpInfo('Perfect black.\n' + IMG(7)), { type: 'img-1-3', imgs: 1, thumb: IMG(7), snippet: 'Perfect black.' });
+  assert.deepEqual(archive.pdpInfo('Perfect black.\n' + IMG(7)), { type: 'img-1-3', imgs: 1, thumb: IMG(7), snippet: 'Perfect black.', tx: true, sp: false, combo: 'text-img' });
   // 예전 인덱스 키 → 저장된 장수로 새 키 (없거나 모르면 null = '?')
   assert.equal(archive.pdpKey({ pdp: 'image-part', imgs: 5 }), 'img-4-7');
   assert.equal(archive.pdpKey({ pdp: 'image-full', imgs: 9 }), 'img-8-11');
@@ -73,12 +73,13 @@ test('summary adds up, pages of 60, type filter, reindex dry/apply/idempotent', 
   const r = await archive.recordAll({ upload: 'dddd000000000001', buf, wb, analysis: a, rows: archive.rowsOf(a), market: 'shopee', country: 'th',
     fileName: 'mass_update_basic_info_20261201090000.xlsx', uploadAt: Date.parse('2026-12-01T02:00:00Z') });
   assert.equal(r.status, 'recorded');
-  const each = Object.fromEntries(archive.PDP.TYPES.map((k) => [k, 20]));
+  // 요약: 조합(겹치지 않음, 합 = 전체) — 이미지 상품은 글 한 줄도 있어 글+이미지 · 이미지 장수 구간은 이미지 있는 것 안에서 20개씩
+  const combos = { 'text-spec-img': 0, 'text-img': 80, 'spec-img': 0, img: 0, 'text-spec': 0, text: 20, spec: 20, none: 20 };
+  const buckets = { 'img-1-3': 20, 'img-4-7': 20, 'img-8-11': 20, 'img-12': 20 };
   const sum = await archive.summary({ market: 'shopee', country: 'th' });
-  assert.deepEqual(sum.counts, each);
-  assert.deepEqual(Object.keys(sum.counts), archive.PDP.TYPES);   // 화면이 이 순서로 숫자 칸을 그린다
-  assert.equal(Object.values(sum.counts).reduce((x, y) => x + y, 0) + sum.unknown, sum.total);
-  assert.deepEqual([sum.total, sum.unknown], [140, 0]);
+  assert.deepEqual([sum.combos, sum.buckets, sum.total], [combos, buckets, 140]);
+  assert.deepEqual(Object.keys(sum.combos), archive.COMBOS);   // 화면이 이 순서로 숫자 칸을 그린다
+  assert.equal(Object.values(sum.combos).reduce((x, y) => x + y, 0), sum.total);
   // 60개씩
   const p1 = await archive.list({ market: 'shopee', country: 'th' });
   assert.deepEqual([p1.total, p1.items.length, p1.next], [140, 60, 60]);
@@ -111,15 +112,16 @@ test('summary adds up, pages of 60, type filter, reindex dry/apply/idempotent', 
     return [p, e];
   }));
   fs.writeFileSync(path.join(ROOT, ik), JSON.stringify(oldIdx)); B.set(ik, Buffer.from(JSON.stringify(oldIdx)));
-  // reindex 전에도 예전 이미지 키는 장수로 새 칸에 (unknown 아님) — 유형이 아예 없는 것만 '?'
+  // reindex 전에도 예전 이미지 키는 장수로 새 구간에
   const before = await archive.summary({ market: 'shopee', country: 'th' });
-  assert.deepEqual([before.counts, before.unknown], [{ ...each, none: 0 }, 20]);
+  assert.deepEqual(before.buckets, buckets);
   const l47 = await archive.list({ market: 'shopee', country: 'th', pdp: 'img-4-7', limit: 200 });
   assert.ok(l47.total === 20 && l47.items.every((x) => x.pdp === 'img-4-7'));
   const w0 = writes.length, L = [];
   const dry = await backfill.reindexAll({ apply: false }, (x) => L.push(x));
   assert.deepEqual([dry.changed, writes.length], [100, w0]);   // 미리 보기: 쓰기 0 (이미지 80 + 유형 없음 20)
-  assert.ok(L.some((x) => x === 'shopee/th: 상품 140 · 바뀜 100 · none 20 · text 20 · spec 20 · img-1-3 20 · img-4-7 20 · img-8-11 20 · img-12 20'), L.join('\n'));
+  assert.ok(L.some((x) => x === 'shopee/th: 상품 140 · 바뀜 100 · text-spec-img 0 · text-img 80 · spec-img 0 · img 0 · text-spec 0 · text 20 · spec 20 · none 20'), L.join('\n'));
+  assert.ok(L.includes('  요소(겹침): text 100 · spec 20 · img 80'), L.join('\n'));
   assert.ok(L.some((x) => /이미지 장수: 0장 60 · 1장 10 · 3장 10 · 4장 10 · 7장 10 · 8장 10 · 11장 10 · 12장 10 · 13\+장 10/.test(x)), L.join('\n'));
   const ap = await backfill.reindexAll({ apply: true }, () => {});
   assert.equal(ap.changed, 100);
@@ -127,7 +129,7 @@ test('summary adds up, pages of 60, type filter, reindex dry/apply/idempotent', 
   assert.deepEqual(Object.values(saved).map((e) => e.pdp).filter((k) => !archive.PDP.TYPES.includes(k)), []);   // 예전 키 없음
   assert.ok(Object.entries(saved).every(([p, e]) => e.pdp === kindOf((+p - 5000000000) / 7)));
   const after = await archive.summary({ market: 'shopee', country: 'th' });
-  assert.deepEqual([after.counts, after.unknown], [each, 0]);
+  assert.deepEqual([after.combos, after.buckets], [combos, buckets]);
   const w1 = writes.length;
   const again = await backfill.reindexAll({ apply: true }, () => {});
   assert.deepEqual([again.changed, writes.length], [0, w1]);   // 멱등
