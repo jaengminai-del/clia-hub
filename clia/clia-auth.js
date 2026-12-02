@@ -83,7 +83,7 @@
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
     const left = document.querySelector('.wrap > .left'); show(left, can('read'));
     // 내 계정 (2026-12-02): 위 오른쪽 동그라미 → 작은 창 (shared/clia-account.js)
-    if (window.CliaAccount) window.CliaAccount.mount($('tbAvatar'), ME, { lang: L(), onLogout: () => window.cliaLogout() });
+    if (window.CliaAccount) window.CliaAccount.mount($('tbAvatar'), ME, { lang: L(), onLogout: () => window.cliaLogout(), onChange: (u) => { ME.user = { ...ME.user, ...u }; } });
     corpSwitch();
   }
   // 담당 법인이 여럿이면 위 법인 버튼으로 바꾼다 (언어 부분을 누르면 지금처럼 언어)
