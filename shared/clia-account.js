@@ -196,8 +196,9 @@
       + `<div class="clia-modal-acts"><button class="clia-btn" type="button" id="cliaFirstSkip">${esc(t.skip)}</button><button class="clia-btn primary" type="button" id="cliaFirstGo">${esc(t.useIt)}</button></div></div>`;
     document.body.appendChild(m);
     const prev = m.querySelector('#cliaFirstPrev');
-    const pk = picker(m.querySelector('#cliaFirstPick'), t, () => { const v = pk ? pk.preview() : null; if (v) { prev.innerHTML = `<img src="${v.src}" alt="">`; prev.style.background = v.bg; } });
-    const v0 = pk.preview(); prev.innerHTML = `<img src="${v0.src}" alt="">`; prev.style.background = v0.bg;
+    let pk = null;
+    const show = () => { if (!pk) return; const v = pk.preview(); prev.innerHTML = `<img src="${v.src}" alt="">`; prev.style.background = v.bg; };
+    pk = picker(m.querySelector('#cliaFirstPick'), t, show); show();
     const done = (user) => { m.remove(); if (user) { u.avatar = user.avatar; u.askAvatar = false; if (opt.onChange) opt.onChange(user); } };
     m.querySelector('#cliaFirstSkip').onclick = async () => { try { await fetch('/api/v1/auth/avatar/skip', { method: 'POST' }); } catch (_) {} u.askAvatar = false; done(null); };
     m.querySelector('#cliaFirstGo').onclick = async (e) => {
