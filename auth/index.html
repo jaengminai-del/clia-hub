@@ -119,7 +119,7 @@ function signup(){
     catch(x){e.textContent=errText(x.code);b.disabled=false;}};
   wire(async()=>{if($('pw').value!==$('pw2').value)throw Object.assign(new Error(),{code:'password_mismatch'});
     const r=await api('/api/v1/auth/signup',{email:$('em').value,code:$('cd').value,password:$('pw').value,password2:$('pw2').value,firstName:$('fn').value,lastName:$('ln').value,team:$('ts').value==='__new'?$('tm').value:($('ts').value||'').replace(/^t:/,''),
-      corporation:/^co:/.test($('co').value)?'other':$('co').value,company:$('co').value==='other'?$('cn').value:/^co:/.test($('co').value)?$('co').value.slice(3):''});
+      corporation:/^co:/.test($('co').value)?'other':$('co').value,company:$('co').value==='other'?$('cn').value:/^co:/.test($('co').value)?$('co').value.slice(3):'',lang:L});
     if(r.user.status==='pending')return pending(r.user);location.href=next();});
 }
 function pending(u){
