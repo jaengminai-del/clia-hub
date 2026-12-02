@@ -96,24 +96,35 @@ const byId = (id) => A.accounts.find((a) => a.id === id) || null;
 const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => String(x || '').toLowerCase()).filter((x) => roles.CORPS.includes(x)))];
 /** 화면에 내보내는 모양 — 비밀번호 · 잠금 내부 값은 빼고 */
 const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
-  createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange });
+  createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange, invited: !a.pw && !!a.profileOpen,
+  avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null });
 const activeAdmins = () => A.accounts.filter((a) => a.status === 'active' && a.role === 'admin');
 
-/** 가입: 같은 메일 불가 · 승인 대기. 첫 관리자(AUTH_ADMIN_EMAILS)면 바로 admin */
-/** 가입 (2026-12-02 피드백): 메일(= ID) · 비밀번호 · 이름(first · last) · 팀 · 소속 법인(LG전자 법인 · HSAD · 외부 제작사 이름). 역할은 관리자가 승인하면서 */
-async function signup({ email, firstName, lastName, password, corporation, company, team, lang }) {
-  await load();
-  const e = normEmail(email), fn = String(firstName || '').trim().slice(0, 40), ln = String(lastName || '').trim().slice(0, 40), n = `${fn} ${ln}`.trim();
+/** 이름 · 팀 · 소속 확인 (가입 · 초대 받기가 같이 쓴다) → { error } | 값. 목록에는 아직 넣지 않는다 */
+function checkProfile({ firstName, lastName, team, corporation, company }) {
+  const fn = String(firstName || '').trim().slice(0, 40), ln = String(lastName || '').trim().slice(0, 40);
   const org = String(corporation || '').toLowerCase(), co = String(company || '').trim().slice(0, 80), tm = String(team || '').trim().slice(0, 80);
-  if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
   if (!fn) return { error: 'first_name_required' };
   if (!ln) return { error: 'last_name_required' };
   if (!tm) return { error: 'team_required' };
   if (!roles.ORGS.includes(org)) return { error: 'corp_required' };
   if (org === 'other' && !co) return { error: 'company_required' };
-  let org2 = org, co2 = '';
-  if (org === 'other') { const known = orgOf(co); if (known) org2 = known; else co2 = canon('companies', co); }
-  const tm2 = canon('teams', tm);
+  return { fn, ln, org, co, tm };
+}
+/** 확인된 값 → 계정에 넣을 모양 (직접 적은 팀 · 회사는 이때 목록에 — 오타 · 띄어쓰기 차이는 하나로) */
+function profileFields(p) {
+  let org = p.org, co = '';
+  if (org === 'other') { const known = orgOf(p.co); if (known) org = known; else co = canon('companies', p.co); }
+  return { firstName: p.fn, lastName: p.ln, name: `${p.fn} ${p.ln}`.trim(), corporation: org, ...(org === 'other' ? { company: co } : {}), team: canon('teams', p.tm) };
+}
+/** 가입 (2026-12-02 피드백): 메일(= ID) · 비밀번호 · 이름(first · last) · 팀 · 소속 법인(LG전자 법인 · HSAD · 외부 제작사 이름). 역할은 관리자가 승인하면서.
+ *  같은 메일 불가 · 승인 대기. 첫 관리자(AUTH_ADMIN_EMAILS)면 바로 admin */
+async function signup({ email, firstName, lastName, password, corporation, company, team, lang }) {
+  await load();
+  const e = normEmail(email);
+  if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
+  const p = checkProfile({ firstName, lastName, team, corporation, company }); if (p.error) return p;
+  const f = profileFields(p), org2 = f.corporation, co2 = f.company || '', tm2 = f.team, fn = f.firstName, ln = f.lastName, n = f.name;
   const c = cleanCorps(org2);
   const pp = pwProblem(password, e); if (pp) return { error: pp };
   if (byEmail(e)) return { error: 'email_taken' };
@@ -170,21 +181,29 @@ function seedLists() {   // 예전 계정의 팀 · 회사도 목록에
 
 // 첫 관리자 (2026-12-02): AUTH_ADMIN_EMAILS 의 메일은 서버가 시작할 때 활성 admin 계정으로 만든다 (비밀번호 없음 —
 //   /auth/ 「비밀번호를 잊었어요」 로 메일 링크를 받아 정한다. 비밀번호가 대화 · PR · 기록에 남지 않게)
+//   이름 · 팀 · 소속은 비어 있다 (profileOpen) — 링크로 비밀번호를 정할 때 본인이 적는다 (관리자 초대와 같은 화면)
 function seedAdmins() {
   for (const e of adminEmails()) {
     if (!EMAIL_RE.test(e) || byEmail(e)) continue;
-    const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: e.split('@')[0], firstName: e.split('@')[0], lastName: '', team: '', corporation: 'hsad', role: 'admin', corps: [], status: 'active',
-      requestedCorp: '', pw: null, createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: 'system', failed: 0, lockUntil: 0 };
+    const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: '', firstName: '', lastName: '', team: '', corporation: '', role: 'admin', corps: [], status: 'active',
+      requestedCorp: '', pw: null, profileOpen: true, createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: 'system', failed: 0, lockUntil: 0 };
     A.accounts.push(a); saveA();
     logEvent('seed_admin', 'system', a.id, { email: e, via: 'AUTH_ADMIN_EMAILS' });
+    seeded.push(a.id);
   }
+  flushSeeded();
 }
+// 새로 만든 첫 관리자 → 초대 메일 (auth/routes.js 가 onSeeded 로 건다 — 저장소는 메일을 모른다). 한 계정에 한 번 (만들 때만)
+const seeded = []; let seededFn = null;
+function flushSeeded() { if (!seededFn) return; while (seeded.length) { const a = byId(seeded.shift()); if (a && !a.pw) Promise.resolve().then(() => seededFn(a)).catch((e) => console.warn('[auth] 첫 관리자 초대 실패', e.message)); } }
+function onSeeded(fn) { seededFn = fn; if (A) flushSeeded(); }
 // 임시 비밀번호: 헷갈리는 글자(0 O 1 l I) 없이 4-4-4 — 관리자 화면에 한 번만 보이고, 첫 로그인 때 바로 바꾸게 한다
 const TEMP_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const tempPw = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => TEMP_CH[crypto.randomInt(TEMP_CH.length)]).join('')).join('-');
 /** 관리자가 직접 만든 계정: 활성. mode 'temp' = 임시 비밀번호(한 번 보여 줌 · 첫 로그인 때 바꾸기) · 'link' = 비밀번호 정하기 링크(72시간) */
 async function invite(actor, { email, name, firstName, lastName, role, corps, team, corporation, company, mode, lang }) {
   await load();
+  if (mode === 'open') return inviteOpen(actor, { email, role, corps, lang });
   const fn = String(firstName || '').trim().slice(0, 40), ln = String(lastName || '').trim().slice(0, 40);
   const e = normEmail(email), n = (fn || ln ? `${fn} ${ln}` : String(name || '')).trim().slice(0, 80);
   if (!EMAIL_RE.test(e)) return { error: 'bad_email' };
@@ -204,11 +223,27 @@ async function invite(actor, { email, name, firstName, lastName, role, corps, te
   logEvent(temp ? 'create_temp' : 'invite', actor, a.id, { email: e, role, corps: a.corps });
   return temp ? { account: a, temp } : { account: a, link: makeToken(a.id, 'invite', actor) };
 }
+/** 초대 (2026-12-02 피드백): 관리자는 메일 · 역할 · 담당 법인만 정한다. 받는 사람이 링크(72시간 · 한 번)에서
+ *  이름 · 팀 · 소속과 비밀번호를 직접 적으면 그 역할로 바로 쓴다 (승인을 다시 거치지 않는다 — 관리자가 보낸 초대이므로).
+ *  메일 링크를 연 것으로 그 메일의 주인임을 확인한다 */
+async function inviteOpen(actor, { email, role, corps, lang }) {   // 소속(corporation · requestedCorp)은 받는 사람이 적는다 — 그 전엔 비어 있다
+  const e = normEmail(email);
+  if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
+  if (!roles.ROLES[role]) return { error: 'bad_role' };
+  const c = cleanCorps(corps); if (!roles.allCorps(role) && !c.length) return { error: 'corp_required' };
+  if (byEmail(e)) return { error: 'email_taken' };
+  const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: '', firstName: '', lastName: '', team: '', corporation: '', role, corps: roles.allCorps(role) ? [] : c, status: 'active',
+    requestedCorp: '', lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en', pw: null, profileOpen: true, createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: actor, failed: 0, lockUntil: 0 };
+  A.accounts.push(a); saveA();
+  logEvent('invite', actor, a.id, { email: e, role, corps: a.corps, open: true });
+  return { account: a, link: makeToken(a.id, 'invite', actor) };
+}
 /** 관리자가 임시 비밀번호를 새로 만든다 (기존 계정) — 그 계정의 세션은 끝, 첫 로그인 때 바꾸기 */
 async function tempPassword(actor, id) {
   await load();
   const a = byId(id); if (!a) return { error: 'not_found', status: 404 };
   if (a.status === 'rejected') return { error: 'not_active', status: 409 };
+  if (a.profileOpen) return { error: 'invite_open', status: 409 };   // 초대를 아직 받지 않았다 — 초대 링크를 다시 보낸다
   const temp = tempPw();
   a.pw = await hashPw(temp); a.mustChange = true; a.failed = 0; a.lockUntil = 0; a.updatedAt = now(); saveA();
   endSessions(a.id);
@@ -273,32 +308,43 @@ async function peekToken(raw) {
   const t = T[sha(raw)];
   if (!t || t.exp < now()) return null;
   const a = byId(t.uid);
-  return a && a.status !== 'rejected' ? { kind: t.kind, email: a.email, name: a.name } : null;
+  if (!a || a.status === 'rejected') return null;
+  const by = t.by && t.by !== a.id ? byId(t.by) : null;
+  // profile: 이름 · 팀 · 소속을 아직 안 적었다 (초대 · 첫 관리자) → 화면이 그 칸도 보여 준다
+  return { kind: t.kind, email: a.email, name: a.name, profile: !!a.profileOpen, ...(a.profileOpen ? { role: a.role, corps: a.corps || [], by: by ? by.name : '' } : {}) };
 }
 /** 링크로 비밀번호 정하기 — 한 번 쓰면 끝 · 그 계정의 세션은 모두 끝 */
-async function useToken(raw, password) {
+async function useToken(raw, password, profile) {
   await load();
   const h = sha(raw), t = T[h];
   if (!t || t.exp < now()) { if (t) { delete T[h]; saveT(); } return { error: 'link_invalid', status: 410 }; }
   const a = byId(t.uid);
   if (!a || a.status === 'rejected') return { error: 'link_invalid', status: 410 };
+  let pf = null;
+  if (a.profileOpen) { pf = checkProfile(profile || {}); if (pf.error) return pf; }
   const pp = pwProblem(password, a.email); if (pp) return { error: pp };
   delete T[h]; saveT();
-  a.pw = await hashPw(password); a.failed = 0; a.lockUntil = 0; a.updatedAt = now(); delete a.mustChange; saveA();
+  a.pw = await hashPw(password); a.failed = 0; a.lockUntil = 0; a.updatedAt = now(); delete a.mustChange;
+  if (pf) { const f = profileFields(pf); delete a.company; Object.assign(a, f); if (!a.requestedCorp) a.requestedCorp = cleanCorps(f.corporation)[0] || ''; delete a.profileOpen; }
+  saveA();
   endSessions(a.id);
   logEvent(t.kind === 'invite' ? 'password_set' : 'password_reset', a.id, a.id, { via: t.kind, by: t.by });
-  return { account: a };
+  if (pf) logEvent('invite_accept', a.id, a.id, { name: a.name, team: a.team, corporation: a.corporation, ...(a.company ? { company: a.company } : {}), role: a.role });
+  return { account: a, accepted: !!pf };
 }
 
-// ── 가입 메일 인증 (2026-12-02): 6자리 코드 · 10분 · 5번 틀리면 끝 · 다시 보내기는 60초 뒤 · 메일당 한 시간 5번 · 주소당 한 시간 20번. 코드는 해시만 ──
+// ── 메일 인증 코드 (2026-12-02): 6자리 · 10분 · 5번 틀리면 끝 · 다시 보내기는 60초 뒤 · 메일당 한 시간 5번 · 주소당 한 시간 20번. 코드는 해시만 ──
+//   purpose 'signup' = 가입 (아직 없는 메일) · 'password' = 비밀번호 바꾸기 (로그인한 본인 메일로 — 메일 주인임을 다시 확인)
 const CODE_MS = 10 * 60 * 1000, CODE_TRIES = 5, CODE_GAP = 60 * 1000;
 const codeIp = new Map();
-async function makeCode(email, ip) {
+const codeKey = (e, purpose) => (purpose === 'password' ? 'p:' : 'v:') + e;
+async function makeCode(email, ip, purpose = 'signup') {
   await load();
   const e = normEmail(email);
   if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
-  if (byEmail(e)) return { error: 'email_taken', status: 409 };
-  const k = 'v:' + e, v = T[k], hour = now() - 3600e3;
+  if (purpose === 'signup' && byEmail(e)) return { error: 'email_taken', status: 409 };
+  if (purpose === 'password' && !byEmail(e)) return { error: 'not_found', status: 404 };
+  const k = codeKey(e, purpose), v = T[k], hour = now() - 3600e3;
   const sends = ((v && v.sends) || []).filter((x) => x > hour);
   if (v && v.sentAt && now() - v.sentAt < CODE_GAP) return { error: 'code_wait', status: 429, wait: Math.ceil((CODE_GAP - (now() - v.sentAt)) / 1000) };
   if (sends.length >= 5) return { error: 'rate_limited', status: 429 };
@@ -310,9 +356,9 @@ async function makeCode(email, ip) {
   return { code, exp: T[k].exp };
 }
 /** 가입할 때 코드 확인 — 맞으면 없앤다 (한 번만) */
-async function useCode(email, code) {
+async function useCode(email, code, purpose = 'signup') {
   await load();
-  const e = normEmail(email), k = 'v:' + e, v = T[k];
+  const e = normEmail(email), k = codeKey(e, purpose), v = T[k];
   if (!v || !v.h) return { error: 'code_required' };
   if (v.exp < now()) { delete T[k]; saveT(); return { error: 'code_expired' }; }
   if (v.tries >= CODE_TRIES) return { error: 'code_tries' };
@@ -364,10 +410,12 @@ function sessionUser(raw) {
 }
 function endSession(raw) { if (S && raw && S[sha(raw)]) { delete S[sha(raw)]; saveS(); } }
 function endSessions(uid) { let n = 0; for (const [h, s] of Object.entries(S || {})) if (s.uid === uid) { delete S[h]; n++; } if (n) saveS(); }
-async function changePassword(a, current, next) {
+/** 본인 비밀번호 바꾸기. needCode: 메일로 받은 6자리 코드도 맞아야 한다 (임시 비밀번호로 처음 들어온 때는 빼고 — 관리자가 준 비밀번호라) */
+async function changePassword(a, current, next, { code, needCode } = {}) {
   if (!(await checkPw(current, a.pw))) return { error: 'bad_password', status: 400 };
   const pp = pwProblem(next, a.email); if (pp) return { error: pp };
   if (String(current) === String(next)) return { error: 'password_same' };
+  if (needCode) { const v = await useCode(a.email, code, 'password'); if (v.error) return v; }
   a.pw = await hashPw(next); a.updatedAt = now(); delete a.mustChange; saveA();
   logEvent('password_change', a.id, a.id, {});
   return { ok: true };
@@ -395,7 +443,50 @@ async function adminResetLink(actor, id) {
 const list = async () => { await load(); return A.accounts.slice(); };
 const pendingCount = () => (A ? A.accounts.filter((a) => a.status === 'pending').length : 0);
 
+// ── 프로필 사진 (2026-12-02 피드백): 브라우저가 256×256 으로 잘라 보낸 작은 그림만 (JPEG · PNG · WebP · 300KB 까지).
+//   media-cache/auth/avatars/<id>.<ext> + 버킷 auth/avatars/… — 내용이 정말 그 형식인지 첫 바이트로 확인한다
+const AV_MAX = 300 * 1024;
+const AV_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+function sniff(buf) {
+  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (buf.length > 8 && buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+  if (buf.length > 12 && buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
+  return null;
+}
+const avPath = (id, type) => fp(path.join('avatars', `${id}.${AV_TYPES[type]}`));
+async function setAvatar(a, buf) {
+  if (!Buffer.isBuffer(buf) || !buf.length) return { error: 'bad_image' };
+  if (buf.length > AV_MAX) return { error: 'image_too_big', status: 413 };
+  const type = sniff(buf); if (!type) return { error: 'bad_image' };
+  const old = a.avatar;
+  fs.mkdirSync(fp('avatars'), { recursive: true }); fs.writeFileSync(avPath(a.id, type), buf);
+  await store().putBuffer(`auth/avatars/${a.id}.${AV_TYPES[type]}`, buf, type).catch((e) => console.warn('[auth] 사진 버킷 저장 실패', e.message));
+  if (old && old.type !== type) await dropAvatarFile(a.id, old.type);
+  a.avatar = { type, at: now(), size: buf.length }; a.updatedAt = now(); saveA();
+  logEvent('avatar_set', a.id, a.id, {});
+  return { ok: true };
+}
+async function dropAvatarFile(id, type) {
+  try { fs.unlinkSync(avPath(id, type)); } catch (_) {}
+  await store().removeKeys([`auth/avatars/${id}.${AV_TYPES[type]}`]).catch(() => {});
+}
+async function removeAvatar(a) {
+  if (!a.avatar) return { ok: true };
+  await dropAvatarFile(a.id, a.avatar.type);
+  delete a.avatar; a.updatedAt = now(); saveA();
+  logEvent('avatar_remove', a.id, a.id, {});
+  return { ok: true };
+}
+/** → { type, buf } | null (로컬에 없으면 버킷에서) */
+async function getAvatar(id) {
+  await load();
+  const a = byId(id); if (!a || !a.avatar) return null;
+  const p = avPath(a.id, a.avatar.type);
+  if (!fs.existsSync(p)) { const b = await store().getBuffer(`auth/avatars/${a.id}.${AV_TYPES[a.avatar.type]}`).catch(() => null); if (!b) return null; fs.mkdirSync(fp('avatars'), { recursive: true }); fs.writeFileSync(p, b); }
+  return { type: a.avatar.type, buf: fs.readFileSync(p) };
+}
+
 const listsView = async () => { await load(); const L = lists(); return { teams: L.teams.slice(), companies: L.companies.slice() }; };
-module.exports = { load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
-  _reset: () => { A = S = T = null; loading = null; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
+  _reset: () => { A = S = T = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
