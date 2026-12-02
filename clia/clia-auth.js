@@ -17,7 +17,7 @@
   const $ = (id) => document.getElementById(id);
   let ME = { mode: 'off', user: null };
   const real = () => ME.mode !== 'off';
-  const active = () => !!(ME.user && ME.user.status === 'active');
+  const active = () => !!(ME.user && ME.user.status === 'active' && !ME.user.mustChange);
   const can = (cap) => active() && (ME.user.caps || []).includes(cap);
   const allowed = () => (!active() ? [] : ME.user.all ? Object.keys(CORPS) : (ME.user.corps || []).filter((c) => CORPS[c]));
   const safeNext = () => { const n = new URLSearchParams(location.search).get('next') || ''; return /^\/(?!\/)\S*$/.test(n) && !/^\/clia\/?(\?|$)/.test(n) ? n : ''; };
@@ -44,7 +44,7 @@
     const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { err.textContent = t(d.code === 'bad_login' ? 'bad' : d.code === 'locked' || d.code === 'rate_limited' ? 'locked' : d.code === 'suspended' ? 'suspended' : 'fail'); return; }
-    if (d.user && d.user.status === 'pending') { location.href = '/auth/?lang=' + L(); return; }
+    if (d.user && (d.user.status === 'pending' || d.user.mustChange)) { location.href = '/auth/?lang=' + L() + (safeNext() ? '&next=' + encodeURIComponent(safeNext()) : ''); return; }
     await me(); enter(true);
   }
   // 로그인한 계정으로 허브 열기: 법인 · 메뉴 · (있으면) 가려던 화면으로
@@ -119,7 +119,7 @@
     await me();
     if (!real()) { menus(); return; }   // off: 시연 로그인 그대로 (관리자 세션이 있으면 계정 관리 메뉴만)
     realCard();
-    if (ME.user && ME.user.status === 'pending') { location.href = '/auth/?lang=' + L(); return; }
+    if (ME.user && (ME.user.status === 'pending' || ME.user.mustChange)) { location.href = '/auth/?lang=' + L(); return; }   // 승인 대기 · 임시 비밀번호 → /auth/
     if (active()) enter(false);
     else { try { sessionStorage.removeItem('clia_user'); } catch (_) {} $('loginView').classList.remove('hidden'); }
   })();

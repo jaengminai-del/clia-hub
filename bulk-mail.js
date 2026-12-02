@@ -365,4 +365,78 @@ function buildAuthCode({ code, email = '', expiresAt, lang, base = '' } = {}) {
   return { subject: t.s, html: shell({ lang: L, title: t.s, logo: lg.src, preheader: `${t.c}: ${code}`, content }), attachments: lg.attachments, text: [t.s, '', `${t.c}: ${code}`, '', t.p].join('\n') };
 }
 
-module.exports = { build, buildAdmin, buildShare, buildAuthLink, buildAuthCode, AUTH_TX, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };
+// 계정 메일 (2026-12-02): 가입 접수 · 새 가입(관리자에게) · 승인 · 거절 · 중지 · 다시 활성 · 관리자가 만든 계정 · 임시 비밀번호 · 비밀번호 바뀜.
+//   (인증 코드 · 비밀번호 재설정 링크 · 초대 링크는 위 buildAuthCode · buildAuthLink.) 비밀번호는 메일에 넣지 않는다 — 임시 비밀번호는 관리자가 직접 전한다
+const ACC_TX = {
+  en: { email: 'Email (ID)', corp: 'Corporation', team: 'Team', role: 'Role', access: 'Corporation access', name: 'Name', all: 'All corporations', signIn: 'Sign in to CLIA', review: 'Review sign-ups', reset: 'Reset password',
+    signup_received: { s: 'We received your CLIA sign-up', p: (o) => `Hi ${o.name}, an admin will review your request and set your role. We will email you when your account is ready.` },
+    signup_admin: { s: (o) => `New CLIA sign-up: ${o.name}`, p: (o) => `${o.name} asked for a CLIA account. Review it and set the role and corporation access.` },
+    approved: { s: 'Your CLIA account is approved', p: (o) => `Hi ${o.name}, your account is ready. Sign in with your email and password.` },
+    rejected: { s: 'Your CLIA sign-up was not approved', p: (o) => `Hi ${o.name}, an admin did not approve this sign-up. If you think this is a mistake, contact your CLIA admin.` },
+    suspended: { s: 'Your CLIA account is suspended', p: (o) => `Hi ${o.name}, you can no longer sign in to CLIA. Contact your CLIA admin if you need access.` },
+    activated: { s: 'Your CLIA account is active again', p: (o) => `Hi ${o.name}, you can sign in to CLIA again.` },
+    created: { s: 'A CLIA account was created for you', p: (o) => `Hi ${o.name}, ${o.by || 'an admin'} created your CLIA account. They will give you a temporary password. You will set your own password when you first sign in.` },
+    temp_password: { s: 'Your CLIA password was reset by an admin', p: (o) => `Hi ${o.name}, ${o.by || 'an admin'} gave you a temporary password. You will set a new password when you sign in.` },
+    password_changed: { s: 'Your CLIA password was changed', p: (o) => `Hi ${o.name}, the password for your CLIA account was just changed. If this was not you, reset your password now and tell your CLIA admin.` } },
+  ko: { email: '메일 (ID)', corp: '소속 법인', team: '팀', role: '역할', access: '볼 수 있는 법인', name: '이름', all: '모든 법인', signIn: 'CLIA 로그인', review: '가입 신청 보기', reset: '비밀번호 재설정',
+    signup_received: { s: 'CLIA 가입 신청을 받았어요', p: (o) => `${o.name}님, 관리자가 확인하고 역할을 정하면 메일로 알려 드릴게요.` },
+    signup_admin: { s: (o) => `CLIA 새 가입 신청: ${o.name}`, p: (o) => `${o.name}님이 CLIA 계정을 신청했어요. 확인하고 역할과 볼 수 있는 법인을 정해 주세요.` },
+    approved: { s: 'CLIA 계정이 승인됐어요', p: (o) => `${o.name}님, 이제 메일과 비밀번호로 로그인할 수 있어요.` },
+    rejected: { s: 'CLIA 가입이 승인되지 않았어요', p: (o) => `${o.name}님, 관리자가 이 가입을 승인하지 않았어요. 잘못된 것 같으면 CLIA 관리자에게 문의해 주세요.` },
+    suspended: { s: 'CLIA 계정이 중지됐어요', p: (o) => `${o.name}님, 이제 CLIA에 로그인할 수 없어요. 필요하면 CLIA 관리자에게 문의해 주세요.` },
+    activated: { s: 'CLIA 계정을 다시 쓸 수 있어요', p: (o) => `${o.name}님, 다시 CLIA에 로그인할 수 있어요.` },
+    created: { s: 'CLIA 계정이 만들어졌어요', p: (o) => `${o.name}님, ${o.by || '관리자'}님이 CLIA 계정을 만들었어요. 임시 비밀번호는 관리자가 직접 알려 드려요. 처음 로그인할 때 비밀번호를 새로 정해요.` },
+    temp_password: { s: '관리자가 CLIA 비밀번호를 초기화했어요', p: (o) => `${o.name}님, ${o.by || '관리자'}님이 임시 비밀번호를 만들었어요. 로그인하면 새 비밀번호를 정해요.` },
+    password_changed: { s: 'CLIA 비밀번호가 바뀌었어요', p: (o) => `${o.name}님, CLIA 계정의 비밀번호가 방금 바뀌었어요. 직접 바꾼 게 아니라면 바로 비밀번호를 재설정하고 CLIA 관리자에게 알려 주세요.` } },
+  th: { email: 'อีเมล (ID)', corp: 'บริษัท', team: 'ทีม', role: 'บทบาท', access: 'บริษัทที่เข้าถึงได้', name: 'ชื่อ', all: 'ทุกบริษัท', signIn: 'เข้าสู่ระบบ CLIA', review: 'ดูคำขอสมัคร', reset: 'รีเซ็ตรหัสผ่าน',
+    signup_received: { s: 'เราได้รับคำขอสมัคร CLIA แล้ว', p: (o) => `สวัสดี ${o.name} ผู้ดูแลจะตรวจสอบและกำหนดบทบาท เราจะแจ้งทางอีเมลเมื่อบัญชีพร้อม` },
+    signup_admin: { s: (o) => `คำขอสมัคร CLIA ใหม่: ${o.name}`, p: (o) => `${o.name} ขอบัญชี CLIA โปรดตรวจสอบและกำหนดบทบาทและบริษัทที่เข้าถึงได้` },
+    approved: { s: 'บัญชี CLIA ของคุณได้รับอนุมัติแล้ว', p: (o) => `สวัสดี ${o.name} บัญชีพร้อมแล้ว เข้าสู่ระบบด้วยอีเมลและรหัสผ่าน` },
+    rejected: { s: 'คำขอสมัคร CLIA ไม่ได้รับอนุมัติ', p: (o) => `สวัสดี ${o.name} ผู้ดูแลไม่ได้อนุมัติคำขอนี้ หากคิดว่าผิดพลาดโปรดติดต่อผู้ดูแล CLIA` },
+    suspended: { s: 'บัญชี CLIA ของคุณถูกระงับ', p: (o) => `สวัสดี ${o.name} คุณไม่สามารถเข้าสู่ระบบ CLIA ได้แล้ว โปรดติดต่อผู้ดูแล CLIA หากต้องการเข้าถึง` },
+    activated: { s: 'บัญชี CLIA ของคุณใช้งานได้อีกครั้ง', p: (o) => `สวัสดี ${o.name} คุณเข้าสู่ระบบ CLIA ได้อีกครั้งแล้ว` },
+    created: { s: 'สร้างบัญชี CLIA ให้คุณแล้ว', p: (o) => `สวัสดี ${o.name} ${o.by || 'ผู้ดูแล'} สร้างบัญชี CLIA ให้คุณ ผู้ดูแลจะแจ้งรหัสผ่านชั่วคราว คุณจะตั้งรหัสผ่านของตัวเองเมื่อเข้าสู่ระบบครั้งแรก` },
+    temp_password: { s: 'ผู้ดูแลรีเซ็ตรหัสผ่าน CLIA ของคุณ', p: (o) => `สวัสดี ${o.name} ${o.by || 'ผู้ดูแล'} ตั้งรหัสผ่านชั่วคราวให้ คุณจะตั้งรหัสผ่านใหม่เมื่อเข้าสู่ระบบ` },
+    password_changed: { s: 'รหัสผ่าน CLIA ของคุณถูกเปลี่ยน', p: (o) => `สวัสดี ${o.name} รหัสผ่านบัญชี CLIA เพิ่งถูกเปลี่ยน หากไม่ใช่คุณ โปรดรีเซ็ตรหัสผ่านทันทีและแจ้งผู้ดูแล CLIA` } },
+  de: { email: 'E-Mail (ID)', corp: 'Unternehmen', team: 'Team', role: 'Rolle', access: 'Zugriff auf Gesellschaften', name: 'Name', all: 'Alle Gesellschaften', signIn: 'Bei CLIA anmelden', review: 'Registrierungen prüfen', reset: 'Passwort zurücksetzen',
+    signup_received: { s: 'Ihre CLIA-Registrierung ist eingegangen', p: (o) => `Hallo ${o.name}, ein Admin prüft Ihre Anfrage und legt Ihre Rolle fest. Wir schreiben Ihnen, sobald Ihr Konto bereit ist.` },
+    signup_admin: { s: (o) => `Neue CLIA-Registrierung: ${o.name}`, p: (o) => `${o.name} möchte ein CLIA-Konto. Bitte prüfen und Rolle sowie Zugriff festlegen.` },
+    approved: { s: 'Ihr CLIA-Konto ist freigegeben', p: (o) => `Hallo ${o.name}, Ihr Konto ist bereit. Melden Sie sich mit E-Mail und Passwort an.` },
+    rejected: { s: 'Ihre CLIA-Registrierung wurde nicht freigegeben', p: (o) => `Hallo ${o.name}, ein Admin hat diese Registrierung nicht freigegeben. Bei einem Irrtum wenden Sie sich an Ihren CLIA-Admin.` },
+    suspended: { s: 'Ihr CLIA-Konto ist gesperrt', p: (o) => `Hallo ${o.name}, Sie können sich nicht mehr bei CLIA anmelden. Wenden Sie sich bei Bedarf an Ihren CLIA-Admin.` },
+    activated: { s: 'Ihr CLIA-Konto ist wieder aktiv', p: (o) => `Hallo ${o.name}, Sie können sich wieder bei CLIA anmelden.` },
+    created: { s: 'Für Sie wurde ein CLIA-Konto erstellt', p: (o) => `Hallo ${o.name}, ${o.by || 'ein Admin'} hat Ihr CLIA-Konto erstellt und gibt Ihnen ein vorläufiges Passwort. Bei der ersten Anmeldung legen Sie Ihr eigenes fest.` },
+    temp_password: { s: 'Ein Admin hat Ihr CLIA-Passwort zurückgesetzt', p: (o) => `Hallo ${o.name}, ${o.by || 'ein Admin'} hat Ihnen ein vorläufiges Passwort gegeben. Bei der Anmeldung legen Sie ein neues fest.` },
+    password_changed: { s: 'Ihr CLIA-Passwort wurde geändert', p: (o) => `Hallo ${o.name}, das Passwort Ihres CLIA-Kontos wurde gerade geändert. Falls Sie das nicht waren, setzen Sie es sofort zurück und informieren Sie Ihren CLIA-Admin.` } },
+  ar: { email: 'البريد الإلكتروني (المعرّف)', corp: 'الشركة', team: 'الفريق', role: 'الدور', access: 'الشركات المسموح بها', name: 'الاسم', all: 'كل الشركات', signIn: 'تسجيل الدخول إلى CLIA', review: 'مراجعة طلبات التسجيل', reset: 'إعادة تعيين كلمة المرور',
+    signup_received: { s: 'استلمنا طلب تسجيلك في CLIA', p: (o) => `مرحبًا ${o.name}، سيراجع المسؤول طلبك ويحدد دورك، وسنراسلك عندما يكون حسابك جاهزًا.` },
+    signup_admin: { s: (o) => `طلب تسجيل جديد في CLIA: ${o.name}`, p: (o) => `طلب ${o.name} حسابًا في CLIA. راجعه وحدد الدور والشركات المسموح بها.` },
+    approved: { s: 'تمت الموافقة على حسابك في CLIA', p: (o) => `مرحبًا ${o.name}، حسابك جاهز. سجّل الدخول ببريدك وكلمة المرور.` },
+    rejected: { s: 'لم تتم الموافقة على تسجيلك في CLIA', p: (o) => `مرحبًا ${o.name}، لم يوافق المسؤول على هذا التسجيل. إذا كان هذا خطأ فتواصل مع مسؤول CLIA.` },
+    suspended: { s: 'تم إيقاف حسابك في CLIA', p: (o) => `مرحبًا ${o.name}، لم يعد بإمكانك تسجيل الدخول إلى CLIA. تواصل مع مسؤول CLIA عند الحاجة.` },
+    activated: { s: 'حسابك في CLIA نشط مجددًا', p: (o) => `مرحبًا ${o.name}، يمكنك تسجيل الدخول إلى CLIA مجددًا.` },
+    created: { s: 'تم إنشاء حساب CLIA لك', p: (o) => `مرحبًا ${o.name}، أنشأ ${o.by || 'المسؤول'} حسابك في CLIA وسيعطيك كلمة مرور مؤقتة. ستعيّن كلمة مرورك عند أول تسجيل دخول.` },
+    temp_password: { s: 'أعاد المسؤول تعيين كلمة مرور CLIA', p: (o) => `مرحبًا ${o.name}، أعطاك ${o.by || 'المسؤول'} كلمة مرور مؤقتة. ستعيّن كلمة مرور جديدة عند تسجيل الدخول.` },
+    password_changed: { s: 'تم تغيير كلمة مرور CLIA', p: (o) => `مرحبًا ${o.name}، تم تغيير كلمة مرور حسابك في CLIA للتو. إذا لم تكن أنت فأعد تعيينها الآن وأبلغ مسؤول CLIA.` } },
+};
+const ACC_KINDS = ['signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'created', 'temp_password', 'password_changed'];
+/** 계정 메일 하나 — o: { name, email, corporation(표시 글), team, role(표시 글), access(표시 글), by, base } */
+function buildAccountMail(kind, o = {}, lang) {
+  const L = ACC_TX[lang] ? lang : 'en', t = ACC_TX[L], k = t[kind];
+  if (!k) throw new Error('unknown account mail ' + kind);
+  const base = publicBase(o.base), lg = logoFor(o.base);
+  const subject = typeof k.s === 'function' ? k.s(o) : k.s, para = k.p(o);
+  const rows = [];
+  if (kind === 'signup_admin') rows.push([t.name, o.name], [t.email, o.email], [t.corp, o.corporation], [t.team, o.team]);
+  else if (kind === 'signup_received') rows.push([t.email, o.email], [t.corp, o.corporation], [t.team, o.team]);
+  else if (kind === 'approved' || kind === 'created') rows.push([t.email, o.email], [t.role, o.role], [t.access, o.access]);
+  else rows.push([t.email, o.email]);
+  const live = rows.filter(([, v]) => v);
+  const btn = kind === 'signup_admin' ? [t.review, `${base}/accounts/?st=pending`] : kind === 'password_changed' ? [t.reset, `${base}/auth/?view=forgot&lang=${L}`]
+    : ['approved', 'activated', 'created', 'temp_password'].includes(kind) ? [t.signIn, `${base}/clia/`] : null;
+  const content = `${heading(subject)}${paragraph(para)}${live.length ? panel(live.map(([a, b], i) => dataRow(a, String(b), T.fg, false, i === 0)).join('')) : ''}${btn ? button(btn[0], btn[1]) : ''}`;
+  return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
+    text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), ...(btn ? ['', `${btn[0]}: ${btn[1]}`] : [])].join('\n') };
+}
+
+module.exports = { buildAccountMail, ACC_KINDS, ACC_TX, build, buildAdmin, buildShare, buildAuthLink, buildAuthCode, AUTH_TX, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };

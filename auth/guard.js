@@ -41,7 +41,8 @@ function identify(req) {
   if (!raw || crossSite(req)) return null;
   const a = store.sessionUser(raw);
   if (!a) return null;
-  return { kind: 'user', id: a.id, name: a.name, email: a.email, role: a.status === 'active' ? a.role : null, status: a.status, corps: a.corps || [], all: a.status === 'active' && roles.allCorps(a.role), account: a };
+  const st = a.status === 'active' && a.mustChange ? 'must_change' : a.status;   // 임시 비밀번호로 들어왔으면 바꾸기 전엔 아무것도 못 한다
+  return { kind: 'user', id: a.id, name: a.name, email: a.email, role: st === 'active' ? a.role : null, status: st, corps: a.corps || [], all: st === 'active' && roles.allCorps(a.role), account: a };
 }
 
 // ── 법인 찾기 ──
@@ -88,7 +89,7 @@ async function decide(req, who) {
   else need = 'accounts';
   if (need === 'public') return { ok: true, need };
   if (!who) return { ok: false, status: 401, code: 'login_required', need };
-  if (who.kind === 'user' && who.status !== 'active') return { ok: false, status: 403, code: 'pending', need };
+  if (who.kind === 'user' && who.status !== 'active') return { ok: false, status: 403, code: who.status === 'must_change' ? 'password_change_required' : 'pending', need };
   if (need === 'admin-only') return who.role === 'admin' ? { ok: true, need } : { ok: false, status: 403, code: 'forbidden', need };
   if (!roles.can(who.role, need)) return { ok: false, status: 403, code: 'forbidden', need };
   if (corp === 'list') { req.authCorps = who.all ? null : who.corps.slice(); return { ok: true, need }; }

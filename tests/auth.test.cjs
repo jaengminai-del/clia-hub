@@ -362,3 +362,82 @@ test('decisions by a logged-in person: review-log actor = account id, by = accou
   const ev = require('../review-log').forSlug(S)[0];
   assert.equal(ev.by, 'approver Test'); assert.equal(ev.actor, store.byEmail('approver@lge.com').id);
 });
+
+test('seeded admin, temporary password with forced change, account emails for each event, previews, team/company lists merge typos', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'root@lge.com'; process.env.AUTH_EMAIL_VERIFY = '0';
+  await fresh(t);   // load() 가 AUTH_ADMIN_EMAILS 로 관리자를 만든다
+  const root = store.byEmail('root@lge.com');
+  assert.deepEqual([root.role, root.status, root.pw], ['admin', 'active', null], 'seeded admin, no password until set by email link');
+  assert.ok(store.events().some((e) => e.type === 'seed_admin'));
+  const { call } = await app(t, 'on');
+  const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
+  // 관리자: 「비밀번호를 잊었어요」 메일 링크로 비밀번호를 정한다
+  await call('POST', '/api/v1/auth/forgot', { body: { email: 'root@lge.com' } });
+  const rootTok = /#reset=([A-Za-z0-9_-]{43})/.exec(sent.at(-1).text)[1];
+  let r = await call('POST', '/api/v1/auth/reset', { body: { token: rootTok, password: 'root password 1', password2: 'root password 1' } });
+  const adminSid = sidOf(r);
+  assert.equal(sent.at(-1).subject, 'Your CLIA password was changed', 'password changed notice');
+  // 가입: 팀 · 회사 목록 — 띄어쓰기 · 대소문자 · 기호 · 작은 오타는 하나로, HSAD 를 적으면 HSAD 로
+  const su = async (email, team, corporation, company) => (await call('POST', '/api/v1/auth/signup', { body: { email, firstName: 'A', lastName: 'B', team, corporation, company, password: 'long enough 1', password2: 'long enough 1', lang: 'ko' } })).json.user;
+  let u = await su('a1@lge.com', 'TH OBS', 'other', 'Bangkok Studio');
+  assert.deepEqual([u.team, u.corporation, u.company], ['TH OBS', 'other', 'Bangkok Studio']);
+  u = await su('a2@lge.com', '  th   obs ', 'other', 'bangkok-studio'); assert.deepEqual([u.team, u.company], ['TH OBS', 'Bangkok Studio']);
+  u = await su('a3@lge.com', 'TH-OBS', 'other', 'Bangkok Studoi'); assert.deepEqual([u.team, u.company], ['TH OBS', 'Bangkok Studio'], 'typo merged');
+  u = await su('a4@lge.com', 'D2C', 'other', 'H.S.A.D'); assert.deepEqual([u.team, u.corporation, u.company], ['D2C', 'hsad', ''], 'typed HSAD becomes the HSAD choice');
+  u = await su('a5@lge.com', 'D2', 'other', 'Seoul Motion'); assert.equal(u.team, 'D2', 'short names need an exact match');
+  r = await call('GET', '/api/v1/auth/lists');
+  assert.deepEqual(r.json, { teams: ['D2', 'D2C', 'TH OBS'], companies: ['Bangkok Studio', 'Seoul Motion'] });
+  // 메일: 가입 접수(그 사람 · 그 사람 언어) + 새 가입(관리자들)
+  const to = (addr) => sent.filter((m) => m.to[0] === addr).map((m) => m.subject);
+  assert.deepEqual(to('a1@lge.com'), ['CLIA 가입 신청을 받았어요']);
+  assert.ok(to('root@lge.com').includes('New CLIA sign-up: A B'));
+  // 승인 · 거절 · 중지 · 다시 활성 메일
+  const id = (e) => store.byEmail(e).id;
+  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/approve`, { sid: adminSid, body: { role: 'approver', corps: ['th'] } });
+  await call('POST', `/api/v1/accounts/${id('a2@lge.com')}/reject`, { sid: adminSid });
+  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/suspend`, { sid: adminSid });
+  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/activate`, { sid: adminSid });
+  assert.deepEqual(to('a1@lge.com').slice(1), ['CLIA 계정이 승인됐어요', 'CLIA 계정이 중지됐어요', 'CLIA 계정을 다시 쓸 수 있어요']);
+  assert.match(sent.find((m) => m.subject === 'CLIA 계정이 승인됐어요').text, /역할: 승인자 \(법인\)/);
+  assert.deepEqual(to('a2@lge.com').slice(1), ['CLIA 가입이 승인되지 않았어요']);
+  // 관리자가 임시 비밀번호로 계정을 만든다: 화면에 한 번만 · 메일엔 비밀번호 없음 · 첫 로그인 땐 비밀번호를 바꾸기 전 아무것도 못 한다
+  r = await call('POST', '/api/v1/accounts', { sid: adminSid, body: { email: 'new@lge.com', firstName: 'New', lastName: 'Person', team: 'th obs', corporation: 'th', role: 'operator', corps: ['th'], mode: 'temp', send: true, lang: 'en' } });
+  const temp = r.json.temp;
+  assert.match(temp, /^[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}$/);
+  assert.equal(r.json.account.team, 'TH OBS'); assert.equal(r.json.account.mustChange, true);
+  const created = sent.at(-1);
+  assert.equal(created.subject, 'A CLIA account was created for you'); assert.ok(!created.html.includes(temp) && !created.text.includes(temp), 'no password in the email');
+  assert.ok(!fs.readFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), 'utf8').includes(temp));
+  r = await call('POST', '/api/v1/auth/login', { body: { email: 'new@lge.com', password: temp } });
+  assert.equal(r.json.user.mustChange, true);
+  const newSid = sidOf(r);
+  assert.deepEqual((await call('GET', '/api/v1/auth/me', { sid: newSid })).json.user.caps, []);
+  r = await call('GET', '/api/v1/products', { sid: newSid });
+  assert.deepEqual([r.status, r.json.code], [403, 'password_change_required']);
+  assert.equal((await call('GET', '/bulk/', { sid: newSid })).headers.get('location'), '/auth/?denied=password_change_required&from=%2Fbulk%2F');
+  assert.equal((await call('POST', '/api/v1/auth/password', { sid: newSid, body: { current: temp, next: temp } })).json.code, 'password_same', 'must differ from the temporary one');
+  r = await call('POST', '/api/v1/auth/password', { sid: newSid, body: { current: temp, next: 'my own password 9' } });
+  assert.equal(r.status, 200);
+  const newSid2 = sidOf(r);
+  assert.equal((await call('GET', '/api/v1/products', { sid: newSid2 })).status, 200, 'works after the change');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: newSid2 })).json.user.mustChange, false);
+  // 기존 계정에 임시 비밀번호 → 세션 끝 · 다시 바꾸기
+  r = await call('POST', `/api/v1/accounts/${id('new@lge.com')}/temp-password`, { sid: adminSid, body: { send: true } });
+  assert.equal(sent.at(-1).subject, 'Your CLIA password was reset by an admin');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: newSid2 })).json.user, null);
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'new@lge.com', password: r.json.temp } })).json.user.mustChange, true);
+  // 미리 보기: 관리자만 · 모든 종류 · 다섯 언어
+  r = await call('GET', '/api/v1/accounts/mail-preview', { sid: adminSid });
+  assert.equal(r.json.kinds.length, 12);
+  for (const kind of r.json.kinds) for (const lang of ['en', 'ko', 'th', 'de', 'ar']) {
+    const p = await call('GET', `/api/v1/accounts/mail-preview?kind=${kind}&lang=${lang}`, { sid: adminSid });
+    assert.equal(p.status, 200, kind + lang); assert.match(p.text, /<meta name="clia-subject" content="[^"]+">/); assert.ok(!p.text.includes('cid:'), 'logo as a file in previews');
+  }
+  assert.equal((await call('GET', '/api/v1/accounts/mail-preview?kind=approved', { sid: newSid2 })).status, 401);
+});
