@@ -747,7 +747,7 @@
       <div class="dk-viewport" tabindex="0"><div class="dk-stage"><div class="dk-car" id="dkCar"><div class="dk-track" id="dkTrack"></div></div>
       <button class="dk-arw" id="dkPrev" type="button" aria-label="${e(rtl ? T.next : T.prev)}">${ARL}</button><button class="dk-arw" id="dkNext" type="button" aria-label="${e(rtl ? T.prev : T.next)}">${ARR}</button>
       <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div>
-      <div class="dk-side" id="dkSide" hidden><div class="dk-ckl" id="dkCkl" hidden></div><div class="dk-log" id="dkLog" hidden></div></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
+      <div class="dk-side" id="dkSide" hidden><div class="dk-ckl clia-card" id="dkCkl" hidden></div><div class="dk-log" id="dkLog" hidden></div></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
       <div class="dk-bar dk-bar-s"><button class="dk-act pri" data-a="ok" type="button">${e(T.approve || T.okIn)}</button><button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button>
         <button class="dk-act pri" data-n="send" type="button" hidden>${e(T.send)}</button><button class="dk-act" data-n="cancel" type="button" hidden>${e(T.cancel)}</button></div>`);
     const cap = document.getElementById('dkCap'), car = document.getElementById('dkCar'), track = document.getElementById('dkTrack');
@@ -970,9 +970,9 @@
       if (busy(u) || empty(u) || isRemoved(u) || annot) { cklEl.hidden = true; return; }
       const c = done ? (it.checkMode ? it.checkList || {} : {}) : ckGet(u), miss = cklEl._miss && cklEl._row === it.row ? cklEl._miss : null;
       const f = facts.get(it.row), fx = f && (f.usps.length || f.copyDiff) ? `<details class="dk-ckf"><summary>${e([f.usps.length ? CT.lgUsp(f.usps.length) : '', f.copyDiff ? CT.copyDiff(f.copyDiff) : ''].filter(Boolean).join(' · '))}</summary>${f.usps.length ? `<ol lang="th">${f.usps.map((x) => `<li>${e(x)}</li>`).join('')}</ol>` : ''}</details>` : '';
-      const tag = done ? `<em class="rv-chip rv-c-${it.checkMode ? 'approved' : 'none'}">${e(it.checkMode === 'bulk' ? CT.bulk : it.checkMode ? CT.single : CT.none)}</em>` : '';
-      const h = `<div class="dk-ckh"><b>${e(CT.title)}</b>${tag}</div><ul class="dk-ckls">${CLX.ITEMS.map((id) => `<li${miss && miss.includes(id) ? ' class="dk-ckm"' : ''}><label class="dk-cki"><input type="checkbox" data-ck="${id}"${c[id] ? ' checked' : ''}${done ? ' disabled' : ''}><span><b>${e(CT[id][0])}</b> ${e(CT[id][1])}</span></label>${id === 'usp' ? fx : ''}</li>`).join('')}</ul>
-        <p class="dk-ckw" id="dkCkw" role="alert"${miss ? '' : ' hidden'}>${miss ? e(CT.left(miss.map((x) => CT[x][0]).join(' · '))) : ''}</p><button class="dk-act dk-cmpb" type="button">${e(CT.compare)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`;
+      const tag = done ? `<span class="clia-st clia-st-${it.checkMode ? 'ok' : 'warn'}">${e(it.checkMode === 'bulk' ? CT.bulk : it.checkMode ? CT.single : CT.none)}</span>` : '';
+      const h = `<div class="dk-ckh"><b>${e(CT.title)}</b>${tag}</div><ul class="dk-ckls">${CLX.ITEMS.map((id) => `<li${miss && miss.includes(id) ? ' class="dk-ckm"' : ''}><label class="dk-cki"><span class="clia-check"><input type="checkbox" data-ck="${id}"${c[id] ? ' checked' : ''}${done ? ' disabled' : ''}><span class="cb"></span></span><span><b>${e(CT[id][0])}</b> ${e(CT[id][1])}</span></label>${id === 'usp' ? fx : ''}</li>`).join('')}</ul>
+        <p class="dk-ckw clia-err" id="dkCkw" role="alert"${miss ? '' : ' hidden'}>${miss ? e(CT.left(miss.map((x) => CT[x][0]).join(' · '))) : ''}</p><button class="clia-btn dk-cmpb" type="button">${e(CT.compare)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`;
       if (cklEl._h !== h) {
         const open = cklEl.querySelector('.dk-ckf[open]');
         cklEl._h = h; cklEl.innerHTML = h;

@@ -201,10 +201,10 @@
     if (!CLX()) return true;
     const c = approvalCounts(), X = ctx(core.L), e = core.esc;
     if (!c.n) return true;
-    const row = (label, v, cls) => `<div class="rv-sr${cls ? ' ' + cls : ''}"><dt>${e(label)}</dt><dd>${v}</dd></div>`;
+    const row = (label, v, cls) => `<div${cls ? ` class="${cls}"` : ''}><dt>${e(label)}</dt><dd>${v}</dd></div>`;
     const ok = await dialog(core, { title: X.sumT,
-      body: `<dl class="rv-sum">${row(X.sumN, c.n, 'rv-sn')}${row(X.sumSingle, c.single)}${row(X.sumBulk, c.bulk)}${row(X.sumNone, c.none, c.none ? 'rv-sw' : '')}</dl>`
-        + (c.none ? `<p class="rv-warn" role="alert">${e(X.sumWarn(c.none))}${c.todo ? ' ' + e(X.sumTodo(c.todo)) : ''}</p>` : ''),
+      body: `<dl class="clia-kv rv-sum">${row(X.sumN, c.n, 'on')}${row(X.sumSingle, c.single)}${row(X.sumBulk, c.bulk)}${row(X.sumNone, c.none, c.none ? 'warn' : '')}</dl>`
+        + (c.none ? `<p class="clia-warn rv-warn" role="alert">${e(X.sumWarn(c.none))}${c.todo ? ' ' + e(X.sumTodo(c.todo)) : ''}</p>` : ''),
       buttons: [{ label: X.cancel, value: false }, { label: X.sumGo, pri: true, value: true }] });
     return ok === true;
   }
@@ -213,7 +213,7 @@
     const L = CLX(); if (!L) return {};
     const X = ctx(core.L), e = core.esc;
     return dialog(core, { title: X.bulkT(n),
-      body: `<ul class="dk-ckls rv-ckls">${L.ITEMS.map((id) => `<li><label class="dk-cki"><input type="checkbox" data-ck="${id}"><span><b>${e(X[id][0])}</b> ${e(X[id][1])}</span></label></li>`).join('')}</ul><p class="dk-ckw" id="rvCkw" role="alert" hidden></p>`,
+      body: `<ul class="dk-ckls rv-ckls">${L.ITEMS.map((id) => `<li><label class="dk-cki"><span class="clia-check"><input type="checkbox" data-ck="${id}"><span class="cb"></span></span><span><b>${e(X[id][0])}</b> ${e(X[id][1])}</span></label></li>`).join('')}</ul><p class="dk-ckw clia-err" id="rvCkw" role="alert" hidden></p>`,
       buttons: [{ label: X.cancel, value: null }, { label: X.approve, pri: true, value: 'form' }],
       init: (m, close) => {
         const go = m.querySelector('.clia-btn.primary'), w = m.querySelector('#rvCkw');

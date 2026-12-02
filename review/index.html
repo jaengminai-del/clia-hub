@@ -3,6 +3,7 @@
 <title>CLIA · Review</title>
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css" media="not all" id="cliaUi"><!-- 비교 전용 화면에서만 켠다 (CLIA 값 · 부품) -->
 <!--
   검토·승인 화면 (2026-11-24, docs/clia-pdp-review/mockups/v12 를 운영으로)
   · 목록: CLIA 크롤 제품 전체 (법인별) — BU·제품군 필터, 리스트/갤러리, 전체 선택 → 선택 승인 · 선택 준비
@@ -136,7 +137,14 @@ aside{display:flex;flex-direction:column;min-height:0;background:#fff;border-lef
 .it .look .sec li{font-family:'LINESeedSansTH',var(--f)}
 .it .t small.sub{display:block;font-size:11px;font-weight:400;color:var(--g400)}.it .est{font-size:10.5px;color:var(--warn);background:var(--warnb);border-radius:999px;padding:0 6px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--g900);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
-/* 비교 전용 (벌크 Review 에서 새 탭) — 승인 · 반려 · 범위 맞추기 · 검토자 · 목록 없음 */
+/* 비교 전용 (벌크 Review 에서 새 탭) — 승인 · 반려 · 범위 맞추기 · 검토자 · 목록 없음.
+   색 · 서체 · 머리 · 버튼은 clia-ui.css 값 (2026-12-02): 이 페이지의 이름(--g* · --red …)을 CLIA 변수로 돌린다 — 새 값 없음 */
+body.cmp-only{--f:var(--clia-font);--g50:var(--clia-gray-50);--g100:var(--clia-gray-100);--g200:var(--clia-gray-200);--g300:var(--clia-gray-300);--g400:var(--clia-gray-400);--g500:var(--clia-gray-500);--g700:var(--clia-gray-700);--g900:var(--clia-gray-900);
+  --red:var(--clia-brand);--ok:var(--clia-ok);--okb:var(--clia-ok-soft);--bad:var(--clia-brand);--badb:var(--clia-brand-soft);--warn:var(--clia-warn);--warnb:var(--clia-warn-soft);--line:var(--clia-gray-200);
+  font-family:var(--clia-font);background:var(--clia-page);color:var(--clia-gray-900)}
+body.cmp-only .top{height:64px;padding:0 24px 0 20px}body.cmp-only .top img{height:24px}body.cmp-only .top .t{font-size:15px;font-weight:700}
+body.cmp-only .btn{height:36px;padding:0 18px;font-size:14px;font-weight:500;color:var(--clia-gray-700)}
+body.cmp-only .sel{height:36px;border-radius:999px;border-color:var(--clia-gray-300);font-size:14px}
 body.cmp-only #vList,body.cmp-only .who,body.cmp-only #countryTag,body.cmp-only #bWhy,body.cmp-only #cmt,body.cmp-only #bUndo,body.cmp-only #bRej,body.cmp-only #bOk,
 body.cmp-only #cmpBack,body.cmp-only #cropBtn,body.cmp-only #cropEd,body.cmp-only #banner .btn,body.cmp-only .ckh,body.cmp-only .it .x{display:none!important}
 .prep .box a.btn{display:inline-block;text-decoration:none;color:inherit;margin-top:8px}
@@ -698,7 +706,7 @@ document.fonts&&document.fonts.ready.then(()=>{if(C&&C.d[C.ch]&&G){const s=G.s;l
 addEventListener('keydown',e=>{if(e.key==='Escape'&&qs.get('embed')==='1'&&!C)parent.postMessage('clia-review-close','*');});
 if(qs.get('embed')==='1')$('closeBtn').hidden=false;
 async function openCmpOnly(slug,ch){
-  document.body.classList.add('cmp-only');document.title='CLIA · LG.com';
+  $('cliaUi').media='all';document.body.classList.add('cmp-only');document.title='CLIA · LG.com';
   C={p:{slug,model:'',title:'',url:'',approval:{status:'pending'},prep:{shopee:{},lazada:{}}},ch:CHS.includes(ch)?ch:'shopee',d:{},st:{},err:{},seen:new Set(),flags:new Set()};
   $('vList').classList.remove('on');$('vCmp').classList.add('on');$('cTitle').rel='noopener noreferrer';
   await fetchItems(false);

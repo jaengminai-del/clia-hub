@@ -342,13 +342,13 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   await pg.waitForFunction(() => new URLSearchParams(location.search).get('row') !== '3');
   // 승인한 것: 기록된 체크(누를 것 없음) · 이력에 누가 · 언제 · 어떤 항목
   await one(3);
-  assert.equal(await pg.locator('#dkCkl .dk-ckh .rv-chip').textContent(), 'Checked 4/4');
+  assert.equal(await pg.locator('#dkCkl .dk-ckh .clia-st').textContent(), 'Checked 4/4');
   assert.equal(await pg.locator('#dkCkl input:checked:disabled').count(), 4);
   await pg.waitForSelector('#dkLog:not([hidden]) .rv-hc');
   assert.equal(await pg.locator('#dkLog .rv-hc').first().textContent(), 'Checked: Legal · Typos · Key features · Model');
   // 픽스처의 처음 승인 (이 기능 전) = 체크 기록 없음
   await one(2);
-  assert.equal(await pg.locator('#dkCkl .dk-ckh .rv-chip').textContent(), 'No check record');
+  assert.equal(await pg.locator('#dkCkl .dk-ckh .clia-st').textContent(), 'No check record');
   await pg.waitForSelector('#dkLog:not([hidden]) .rv-hc-none');
 
   // 목록: 승인 · 체크 표시, 체크 기록 없는 승인 필터 (주소에)
@@ -367,7 +367,7 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   await pg.click('#rvGo');
   let modal = await pg.waitForSelector('.rv-modal');
   if (!(await pg.locator('.rv-sum').count())) { await pg.click('.rv-modal .clia-btn.primary'); modal = await pg.waitForSelector('.rv-sum'); }
-  const sum = await pg.locator('.rv-sum .rv-sr').evaluateAll((xs) => xs.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]));
+  const sum = await pg.locator('.rv-sum > div').evaluateAll((xs) => xs.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]));
   assert.deepEqual(sum.map((x) => x[0]), ['Approved', 'Checked one by one', 'Bulk checked', 'No check record']);
   assert.equal(sum[1][1], '1'); assert.equal(sum[2][1], '0');
   assert.equal(+sum[0][1], 1 + +sum[3][1]);
