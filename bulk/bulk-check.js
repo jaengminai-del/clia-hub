@@ -987,14 +987,15 @@
         core.api(`${C.api}/lg?row=${it.row}`).then((x) => { facts.set(it.row, x); if (alive && list[i] && list[i][0].row === it.row) { ckDraw(list[i]); logPlace(); } }).catch(() => facts.delete(it.row));
       }
     }
-    // [LG.com과 비교]: 새 탭 — 캡처가 있으면 검토·승인 화면의 나란히 보기(비교 전용, 공유 링크면 토큰은 주소 # 뒤에), 없으면 LG.com 페이지
+    // [LG.com과 비교] (2026-12-02 피드백): 같은 탭에서 검토·승인 화면의 나란히 보기(비교 전용, 1:1)로 간다 → [Review로 돌아가기] 가 이 자리로.
+    //   돌아오면 같은 주소(필터 · 제품) · 체크 중간 상태(이 브라우저) · 승인(서버)이 그대로 — 이어서 검토. 캡처가 없으면 그 화면이 LG.com 페이지 링크를 보여 준다.
+    //   주소 # 뒤: 돌아올 곳(back) · 공유 토큰 (lg.com 으로 가는 Referer 에 실리지 않게)
     function compare(u) {
       const it = u[0], f = facts.get(it.row), slug = f && f.slug || (it.bundle && it.bundle.length ? (it.bundle.find((x) => x.slug) || {}).slug : it.slug) || '';
+      if (!slug) { const lg = (f && f.url) || it.url; if (lg) window.open(lg, '_blank', 'noopener'); return; }
       const tok = C.share ? (/\/api\/v1\/share\/([A-Za-z0-9_-]{43})/.exec(C.api) || [])[1] : '';
-      const url = f && f.compare && slug ? `/review/?${new URLSearchParams({ compare: slug, ch: C.job.channel || 'shopee', lang: core.L })}${tok ? '#share=' + tok : ''}` : (f && f.url) || it.url || '';
-      if (!url) return;
-      const w = window.open(url, '_blank', 'noopener');
-      if (w) try { w.opener = null; } catch (_) {}
+      const h = new URLSearchParams({ back: location.pathname + location.search }); if (tok) h.set('share', tok);
+      location.href = `/review/?${new URLSearchParams({ compare: slug, ch: C.job.channel || 'shopee', lang: core.L })}#${h}`;
     }
     // 남은 주석 (수정 요청) · 승인 뒤 '해결됨' — 번호 마커를 PDP 위에 (누를 것 없음)
     function showAnns(c, u) {

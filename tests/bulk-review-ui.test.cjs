@@ -376,23 +376,33 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   assert.equal(await pg.locator('.rv-modal').count(), 0);
   assert.match(pg.url(), /step=review/, 'cancel keeps the Review list');
 
-  // LG.com 과 비교: 새 탭 (Review 는 그대로) · 캡처가 있으면 나란히 보기(읽기만), 없으면 LG.com 페이지
+  // LG.com 과 비교 (2026-12-02 피드백): 같은 탭에서 검토·승인 화면의 나란히 보기(읽기만)로 → [Review로 돌아가기] 로 같은 자리 · 체크 · 승인 그대로
   await one(2);
   await pg.waitForSelector('#dkCkl .dk-ckf');
-  const [tab] = await Promise.all([owner.waitForEvent('page'), pg.click('#dkCkl .dk-cmpb')]);
-  watch(tab); await tab.waitForLoadState();
-  assert.match(tab.url(), /\/review\/\?compare=www-lg-com-th-oled65c4psa&ch=shopee&lang=en$/);
-  await tab.waitForSelector('#mvL .lg img');
-  assert.equal(await tab.locator('#cModel').textContent(), 'OLED65C4PSA');
-  for (const id of ['#bOk', '#bRej', '#cmt', '#cropBtn', '#cmpBack', '#vList']) assert.ok(!(await tab.locator(id).isVisible()), id + ' hidden in compare-only');
-  assert.match(pg.url(), /view=one&row=2/);
+  await pg.click('#dkCkl .dk-cmpb');
+  await pg.waitForURL(/\/review\/\?compare=/);
+  assert.match(pg.url(), /\/review\/\?compare=www-lg-com-th-oled65c4psa&ch=shopee&lang=en#back=/);
+  await pg.waitForSelector('#mvL .lg img');
+  assert.equal(await pg.locator('#cModel').textContent(), 'OLED65C4PSA');
+  for (const id of ['#bOk', '#bRej', '#cmt', '#cropBtn', '#vList']) assert.ok(!(await pg.locator(id).isVisible()), id + ' hidden in compare-only');
+  assert.equal(await pg.locator('#cmpBack').textContent(), '← Back to Review');
+  await pg.click('#cmpBack');
+  await pg.waitForSelector('#dkCkl:not([hidden])');
+  assert.match(pg.url(), /\/bulk\/\?.*step=review&view=one&row=2/);
+  // 체크 중간 상태도 그대로 (다른 제품에서 체크해 두고 비교 → 돌아오기)
+  await one(4);
+  await pg.check('#dkCkl input[data-ck="legal"]'); await pg.check('#dkCkl input[data-ck="typo"]');
   await owner.route('https://www.lg.com/**', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>lg.com</p>' }));
-  await one(6);
-  await pg.waitForFunction(() => document.querySelector('#dkCkl') && !document.querySelector('#dkCkl .dk-ckf'));
-  await pg.waitForTimeout(300);
-  const [lg] = await Promise.all([owner.waitForEvent('page'), pg.click('#dkCkl .dk-cmpb')]);
-  await lg.waitForLoadState().catch(() => {});
-  assert.equal(lg.url(), 'https://www.lg.com/th/washers/front-load/fv1411h3ba/');
+  await pg.click('#dkCkl .dk-cmpb');
+  await pg.waitForURL(/\/review\/\?compare=/);
+  await pg.waitForSelector('#prepBox h3');   // 캡처가 없는 제품: 그 화면이 LG.com 페이지 링크를 보여 준다
+  assert.equal(await pg.locator('#prepBox h3').textContent(), 'No LG.com capture yet');
+  assert.equal(await pg.locator('#prepBox a').getAttribute('href'), 'https://www.lg.com/th/tvs/qned/75qned86tsa/');
+  await pg.click('#cmpBack');
+  await pg.waitForSelector('#dkCkl:not([hidden])');
+  assert.match(pg.url(), /view=one&row=4/);
+  assert.deepEqual(await pg.locator('#dkCkl input:checked').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal', 'typo']);
+  assert.equal(await pg.locator('#dkCap .rv-chip').first().textContent(), 'Pending');
 
   // 공유 링크: 같은 규칙 (체크 없이는 승인 안 됨) · 비교는 토큰을 주소 # 뒤에, 이 작업 제품만
   const sc = await browser.newContext({ viewport: { width: 1440, height: 900 } });
@@ -408,13 +418,16 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   assert.equal(direct.code, 'checklist_incomplete', 'the server refuses a shared-link approval without the checklist');
   await gp.goto(`${base}/bulk/s/${info.token}?lang=en&view=one&row=3`);
   await gp.waitForSelector('#dkCkl .dk-ckf');
-  const [st] = await Promise.all([sc.waitForEvent('page'), gp.click('#dkCkl .dk-cmpb')]);
-  watch(st); await st.waitForLoadState();
-  assert.match(st.url(), new RegExp(`/review/\\?compare=www-lg-com-th-oled55b4psa&ch=shopee&lang=en#share=${info.token}$`));
-  await st.waitForSelector('#mvL .lg img');
-  assert.ok(!(await st.locator('#bOk').isVisible()));
-  assert.equal(await st.locator('#cTitle').getAttribute('rel'), 'noopener noreferrer');
-  const outside = await st.evaluate(async (tok) => (await fetch(`/api/v1/share/${tok}/compare/www-lg-com-th-not-in-job?channel=shopee`)).status, info.token);
+  await gp.click('#dkCkl .dk-cmpb');
+  await gp.waitForURL(/\/review\/\?compare=/);
+  assert.match(gp.url(), new RegExp(`/review/\\?compare=www-lg-com-th-oled55b4psa&ch=shopee&lang=en#back=[^&]+&share=${info.token}$`));
+  await gp.waitForSelector('#mvL .lg img');
+  assert.ok(!(await gp.locator('#bOk').isVisible()));
+  assert.equal(await gp.locator('#cTitle').getAttribute('rel'), 'noopener noreferrer');
+  const outside = await gp.evaluate(async (tok) => (await fetch(`/api/v1/share/${tok}/compare/www-lg-com-th-not-in-job?channel=shopee`)).status, info.token);
   assert.equal(outside, 404);
+  await gp.click('#cmpBack');
+  await gp.waitForSelector('#dkCkl:not([hidden])');
+  assert.match(gp.url(), new RegExp(`/bulk/s/${info.token}\\?lang=en.*view=one&row=3`));
   assert.deepEqual(errors, []);
 });
