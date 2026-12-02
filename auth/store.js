@@ -94,27 +94,31 @@ const byEmail = (email) => A.accounts.find((a) => a.email === normEmail(email)) 
 const byId = (id) => A.accounts.find((a) => a.id === id) || null;
 const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => String(x || '').toLowerCase()).filter((x) => roles.CORPS.includes(x)))];
 /** 화면에 내보내는 모양 — 비밀번호 · 잠금 내부 값은 빼고 */
-const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, team: a.team || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '', requestedRole: a.requestedRole || null,
+const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
   createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw });
 const activeAdmins = () => A.accounts.filter((a) => a.status === 'active' && a.role === 'admin');
 
 /** 가입: 같은 메일 불가 · 승인 대기. 첫 관리자(AUTH_ADMIN_EMAILS)면 바로 admin */
-async function signup({ email, name, password, corp, team, role }) {
+/** 가입 (2026-12-02 피드백): 메일(= ID) · 비밀번호 · 이름(first · last) · 팀 · 소속 법인(LG전자 법인 · HSAD · 외부 제작사 이름). 역할은 관리자가 승인하면서 */
+async function signup({ email, firstName, lastName, password, corporation, company, team }) {
   await load();
-  const e = normEmail(email), n = String(name || '').trim().slice(0, 80), c = cleanCorps(corp), tm = String(team || '').trim().slice(0, 80);
+  const e = normEmail(email), fn = String(firstName || '').trim().slice(0, 40), ln = String(lastName || '').trim().slice(0, 40), n = `${fn} ${ln}`.trim();
+  const org = String(corporation || '').toLowerCase(), co = String(company || '').trim().slice(0, 80), tm = String(team || '').trim().slice(0, 80);
   if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
-  if (!n) return { error: 'name_required' };
+  if (!fn) return { error: 'first_name_required' };
+  if (!ln) return { error: 'last_name_required' };
   if (!tm) return { error: 'team_required' };
-  if (!roles.ROLES[role]) return { error: 'role_required' };
-  if (!c.length) return { error: 'corp_required' };
+  if (!roles.ORGS.includes(org)) return { error: 'corp_required' };
+  if (org === 'other' && !co) return { error: 'company_required' };
+  const c = cleanCorps(org);
   const pp = pwProblem(password, e); if (pp) return { error: pp };
   if (byEmail(e)) return { error: 'email_taken' };
   const boot = adminEmails().includes(e);
-  const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: n, role: boot ? 'admin' : null, corps: boot ? [] : [], status: boot ? 'active' : 'pending',
-    requestedCorp: c[0], requestedRole: role, team: tm, pw: await hashPw(password), createdAt: now(), updatedAt: now(), ...(boot ? { approvedAt: now(), approvedBy: 'system' } : {}), failed: 0, lockUntil: 0 };
+  const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: n, firstName: fn, lastName: ln, role: boot ? 'admin' : null, corps: boot ? [] : [], status: boot ? 'active' : 'pending',
+    corporation: org, ...(org === 'other' ? { company: co } : {}), requestedCorp: c[0] || '', team: tm, pw: await hashPw(password), createdAt: now(), updatedAt: now(), ...(boot ? { approvedAt: now(), approvedBy: 'system' } : {}), failed: 0, lockUntil: 0 };
   if (byEmail(e)) return { error: 'email_taken' };   // 해시하는 동안 같은 메일이 들어왔으면
   A.accounts.push(a); saveA();
-  logEvent('signup', a.id, a.id, { email: e, corp: c[0], team: tm, requestedRole: role, ...(boot ? { role: 'admin', via: 'AUTH_ADMIN_EMAILS' } : {}) });
+  logEvent('signup', a.id, a.id, { email: e, corporation: org, ...(co && org === 'other' ? { company: co } : {}), team: tm, ...(boot ? { role: 'admin', via: 'AUTH_ADMIN_EMAILS' } : {}) });
   return { account: a };
 }
 /** 관리자가 직접 만든 계정 (초대): 활성 · 비밀번호 없음 → 비밀번호 정하기 링크 */

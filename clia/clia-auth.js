@@ -6,7 +6,7 @@
      화면에서 숨기는 것은 편의일 뿐 — 막는 것은 서버(auth/guard.js). */
 (function () {
   const TX = {
-    en: { accounts: 'Accounts', signup: 'Create an account', forgot: 'Forgot password?', pw: 'Change password', corp: 'Subsidiary', bad: 'Check your email and password.', locked: 'Too many tries. Try again in 15 minutes.', suspended: 'This account is suspended. Ask an admin.', fail: 'Could not sign in. Try again.' },
+    en: { accounts: 'Accounts', signup: 'Create an account', forgot: 'Forgot password?', pw: 'Change password', corp: 'Corporation', bad: 'Check your email and password.', locked: 'Too many tries. Try again in 15 minutes.', suspended: 'This account is suspended. Ask an admin.', fail: 'Could not sign in. Try again.' },
     ko: { accounts: '계정 관리', signup: '가입', forgot: '비밀번호를 잊었어요', pw: '비밀번호 바꾸기', corp: '법인', bad: '메일과 비밀번호를 확인해 주세요.', locked: '시도가 너무 많아요. 15분 뒤에 다시 해 주세요.', suspended: '중지된 계정이에요. 관리자에게 문의해 주세요.', fail: '로그인하지 못했어요. 다시 해 주세요.' },
     th: { accounts: 'บัญชีผู้ใช้', signup: 'สร้างบัญชี', forgot: 'ลืมรหัสผ่าน?', pw: 'เปลี่ยนรหัสผ่าน', corp: 'บริษัทในเครือ', bad: 'โปรดตรวจสอบอีเมลและรหัสผ่าน', locked: 'ลองหลายครั้งเกินไป โปรดลองอีกครั้งใน 15 นาที', suspended: 'บัญชีนี้ถูกระงับ โปรดติดต่อผู้ดูแล', fail: 'เข้าสู่ระบบไม่ได้ โปรดลองอีกครั้ง' },
     de: { accounts: 'Konten', signup: 'Konto erstellen', forgot: 'Passwort vergessen?', pw: 'Passwort ändern', corp: 'Landesgesellschaft', bad: 'Bitte E-Mail und Passwort prüfen.', locked: 'Zu viele Versuche. In 15 Minuten erneut versuchen.', suspended: 'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.', fail: 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.' },

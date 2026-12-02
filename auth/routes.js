@@ -3,7 +3,7 @@
  *
  *   GET  /api/v1/auth/me                       → { mode, user | null, pending(관리자만), roles, corps }
  *   POST /api/v1/auth/signup/code { email, lang }  → 메일로 6자리 인증 코드 (10분 · 5번 틀리면 끝 · 60초 뒤 다시 · 메일당 한 시간 5번)
- *   POST /api/v1/auth/signup  { email, code, name, team, role(신청 역할), corp(법인 = Subsidiary), password, password2 }  → 승인 대기로 만들고 로그인 (승인 전엔 안내만). AUTH_ADMIN_EMAILS 면 바로 admin
+ *   POST /api/v1/auth/signup  { email(= ID), code, password, password2, firstName, lastName, team, corporation(uk·de·th·sg·sa · hsad · other), company(other 일 때) }  — 역할은 관리자가 승인하면서  → 승인 대기로 만들고 로그인 (승인 전엔 안내만). AUTH_ADMIN_EMAILS 면 바로 admin
  *   POST /api/v1/auth/login   { email, password }   → 세션 쿠키. 틀리면 같은 답 (bad_login) · 5번 틀리면 15분 잠금 · 주소당 30번
  *   POST /api/v1/auth/logout
  *   POST /api/v1/auth/password { current, next }    → 본인 비밀번호 변경
@@ -65,13 +65,15 @@ router.post('/api/v1/auth/signup', json, async (req, res) => {
   const b = req.body || {};
   if (String(b.password || '') !== String(b.password2 || '')) return err(res, { error: 'password_mismatch' });
   const pre = store.pwProblem(b.password, b.email);
-  if (!String(b.name || '').trim()) return err(res, { error: 'name_required' });
+  if (!String(b.firstName || '').trim()) return err(res, { error: 'first_name_required' });
+  if (!String(b.lastName || '').trim()) return err(res, { error: 'last_name_required' });
   if (!b.team || !String(b.team).trim()) return err(res, { error: 'team_required' });
-  if (!roles.ROLES[b.role]) return err(res, { error: 'role_required' });
-  if (!roles.CORPS.includes(String(b.corp || '').toLowerCase())) return err(res, { error: 'corp_required' });
+  const org = String(b.corporation || '').toLowerCase();
+  if (!roles.ORGS.includes(org)) return err(res, { error: 'corp_required' });
+  if (org === 'other' && !String(b.company || '').trim()) return err(res, { error: 'company_required' });
   if (pre) return err(res, { error: pre });
   if (verifyOn()) { const v = await store.useCode(b.email, b.code); if (v.error) return err(res, v); }
-  const r = await store.signup({ email: b.email, name: b.name, password: b.password, corp: b.corp, team: b.team, role: b.role });
+  const r = await store.signup({ email: b.email, firstName: b.firstName, lastName: b.lastName, password: b.password, corporation: b.corporation, company: b.company, team: b.team });
   if (r.error) return err(res, { ...r, status: r.error === 'email_taken' ? 409 : 400 });
   setCookie(req, res, store.newSession(r.account.id), SESSION_MS());
   res.json({ user: store.view(r.account) });

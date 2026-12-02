@@ -26,13 +26,15 @@ const ROLES = {
 };
 // 화면 말 (계정 관리 · 허브) — 다섯 언어
 const ROLE_LABEL = {
-  en: { admin: 'Admin (HSAD HQ)', operator: 'Operator', approver: 'Approver (subsidiary)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
+  en: { admin: 'Admin (HSAD HQ)', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
   ko: { admin: '관리자 (HSAD HQ)', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
-  th: { admin: 'ผู้ดูแล (HSAD HQ)', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัทในเครือ)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
-  de: { admin: 'Admin (HSAD HQ)', operator: 'Betrieb', approver: 'Freigabe (Landesgesellschaft)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
-  ar: { admin: 'مسؤول (HSAD HQ)', operator: 'تشغيل', approver: 'معتمِد (الشركة التابعة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
+  th: { admin: 'ผู้ดูแล (HSAD HQ)', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
+  de: { admin: 'Admin (HSAD HQ)', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
+  ar: { admin: 'مسؤول (HSAD HQ)', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
 };
-const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인
+const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
+// 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
+const ORGS = [...CORPS, 'hsad', 'other'];
 
 // 벌크 Check · Review 버튼: 승인은 approver · admin, 수정 요청은 + operator, 빼기 · 되돌리기 · 다시 준비는 operator
 const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
@@ -132,4 +134,4 @@ function can(role, cap) {
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CAPS, ROLES, ROLE_LABEL, CORPS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CAPS, ROLES, ROLE_LABEL, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

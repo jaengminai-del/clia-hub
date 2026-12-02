@@ -91,15 +91,15 @@ async function fresh(t) {
 async function people(t) {
   const env = process.env.AUTH_ADMIN_EMAILS; process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com';
   t.after(() => { if (env === undefined) delete process.env.AUTH_ADMIN_EMAILS; else process.env.AUTH_ADMIN_EMAILS = env; });
-  const boss = (await store.signup({ email: 'boss@lge.com', name: 'Boss', password: 'correct horse 1', corp: 'th', team: 'HQ', role: 'admin' })).account;
+  const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
   const sid = { admin: store.newSession(boss.id) };
   for (const r of ROLE_NAMES.filter((x) => x !== 'admin')) {
-    const a = (await store.signup({ email: `${r}@lge.com`, name: r, password: 'correct horse 1', corp: 'th', team: 'TH OBS', role: r })).account;
+    const a = (await store.signup({ email: `${r}@lge.com`, firstName: r, lastName: 'Test', password: 'correct horse 1', corporation: 'th', team: 'TH OBS' })).account;
     assert.equal(a.status, 'pending');
     assert.ok((await store.change(boss.id, a.id, 'approve', { role: r, corps: ['th'] })).account);
     sid[r] = store.newSession(a.id);
   }
-  const p = (await store.signup({ email: 'pending@lge.com', name: 'Wait', password: 'correct horse 1', corp: 'th', team: 'TH OBS', role: 'approver' })).account;
+  const p = (await store.signup({ email: 'pending@lge.com', firstName: 'Wait', lastName: 'Test', password: 'correct horse 1', corporation: 'th', team: 'TH OBS' })).account;
   sid.pending = store.newSession(p.id);
   return { sid, boss };
 }
@@ -234,7 +234,7 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
   // 가입: 메일 인증 코드 (가짜 Resend) · 확인 비밀번호 · 길이 · 팀 · 역할 · 중복 · 첫 관리자
   const codeOf = () => /: (\d{6})/.exec(sent.at(-1).text)[1];
-  const SU = { name: 'Mina', team: 'TH OBS', role: 'approver', corp: 'th' };
+  const SU = { firstName: 'Mina', lastName: 'Lee', team: 'TH OBS', corporation: 'th' };
   assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_required');
   let r = await call('POST', '/api/v1/auth/signup/code', { body: { email: 'Mina@LGE.com', lang: 'ko' } });
   assert.equal(r.status, 200); assert.equal(sent.length, 1); assert.deepEqual(sent[0].to, ['mina@lge.com']); assert.equal(sent[0].subject, 'CLIA 메일 인증 코드');
@@ -244,14 +244,16 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code, password: 'short', password2: 'short' } })).json.code, 'password_short');
   assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 2' } })).json.code, 'password_mismatch');
   assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, team: ' ', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'team_required');
-  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, role: 'boss', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'role_required');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, lastName: '', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'last_name_required');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, corporation: 'other', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'company_required');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, corporation: 'nowhere', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'corp_required');
   for (let i = 0; i < 4; i++) assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code: code === '000000' ? '111111' : '000000', password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_invalid');
   r = await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'Mina@LGE.com', code, password: 'long enough 1', password2: 'long enough 1' } });
   assert.equal(r.status, 200); assert.equal(r.json.user.status, 'pending'); assert.equal(r.json.user.role, null);
   const cookie = r.headers.get('set-cookie');
   assert.match(cookie, /HttpOnly/); assert.match(cookie, /SameSite=Lax/); assert.doesNotMatch(cookie, /Secure/, 'plain http test server');
   const minaSid = sidOf(r);
-  assert.equal(r.json.user.team, 'TH OBS'); assert.equal(r.json.user.requestedRole, 'approver');
+  assert.deepEqual([r.json.user.name, r.json.user.firstName, r.json.user.lastName, r.json.user.team, r.json.user.corporation, r.json.user.role], ['Mina Lee', 'Mina', 'Lee', 'TH OBS', 'th', null], 'no role at sign-up — the admin sets it');
   assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_required', 'a code works once');
   assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'mina@lge.com' } })).status, 409, 'registered email');
   // 틀린 코드 5번 → 새 코드 · 10분 뒤 만료
@@ -264,7 +266,7 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   assert.equal((await call('GET', '/api/v1/auth/me', { sid: minaSid })).json.user.status, 'pending');
   assert.equal((await call('GET', '/api/v1/products', { sid: minaSid })).json.code, 'pending', 'pending: nothing works');
   await call('POST', '/api/v1/auth/signup/code', { body: { email: 'boss@lge.com' } });
-  r = await call('POST', '/api/v1/auth/signup', { body: { ...SU, name: 'Boss', team: 'HSAD HQ', role: 'operator', email: 'boss@lge.com', code: codeOf(), password: 'boss password 1', password2: 'boss password 1' } });
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...SU, firstName: 'Boss', corporation: 'other', company: 'Studio One', team: 'Production', email: 'boss@lge.com', code: codeOf(), password: 'boss password 1', password2: 'boss password 1' } });
   assert.equal(r.json.user.status, 'active'); assert.equal(r.json.user.role, 'admin');
   const bossSid = sidOf(r), boss = store.byEmail('boss@lge.com'), mina = store.byEmail('mina@lge.com');
   // 저장된 것: 평문 비밀번호 · 세션 토큰 없음 (해시만)
@@ -355,8 +357,8 @@ test('decisions by a logged-in person: review-log actor = account id, by = accou
   const base = 'http://127.0.0.1:' + server.address().port;
   const r = await fetch(`${base}/api/v1/approvals/${S}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${guard.COOKIE}=${sid.approver}` }, body: JSON.stringify({ state: 'approved', by: 'Typed Name' }) });
   assert.equal(r.status, 200);
-  assert.equal(require('../approvals').status(S).by, 'approver', 'approval by = account name, not the typed name');
+  assert.equal(require('../approvals').status(S).by, 'approver Test', 'approval by = account name, not the typed name');
   await new Promise((res) => setTimeout(res, 30));
   const ev = require('../review-log').forSlug(S)[0];
-  assert.equal(ev.by, 'approver'); assert.equal(ev.actor, store.byEmail('approver@lge.com').id);
+  assert.equal(ev.by, 'approver Test'); assert.equal(ev.actor, store.byEmail('approver@lge.com').id);
 });
