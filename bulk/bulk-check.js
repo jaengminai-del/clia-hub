@@ -226,6 +226,9 @@
   // 칸을 누르면 그 제품의 자세히 보기(viewer 'all'), 돌아오면 같은 상태.
   // 자동 재시도는 서버가 뒤에서 — 고쳐지면 그 칸이 준비됨으로 옮겨 간다. 100~300개여도 부드럽게: 작은 미리보기 앞 몇 장만 · lazy, 연출은 보이는 몇십 개만.
   const small = (u) => String(u || '').replace('/media/slices/', '/media/slices-p/');
+  // 하나씩 보기 카드 (2026-12-02): 카드 폭 × 화면 배율이 400 을 넘으면(2배 화면에서 카드 ~940px) 폭 1000 WebP — 400 JPEG 은 늘어나 뭉개짐 (slice-preview.js m)
+  const big = (u) => String(u || '').replace('/media/slices/', '/media/slices-m/');
+  const needBig = (cw) => cw * (window.devicePixelRatio || 1) > 400;
   // 그리드 칸은 더 작게 (2026-12-01): 폭 320 WebP — 400 JPEG 의 1/3쯤. 검수 카드 · 자세히 보기는 small 그대로
   const tiny = (u) => String(u || '').replace('/media/slices/', '/media/slices-t/');
   const ukey = (u) => (u[0].bundle ? 'b:' + u[0].row : u[0].slug || u[0].url || 'r:' + u[0].row);
@@ -298,13 +301,13 @@
     });
     return out;
   }
-  function cardEl(core, u) {
+  function cardEl(core, u, sharp) {   // sharp: 처음부터 큰 사본 (지금 제품 · 앞뒤 하나) — 아니면 작은 사본, 나중에 sharpen() 이 바꾼다
     const e = core.esc, it = u[0], issues = problems(it);
     const images = it.status === 'failed' ? [] : pdpImgs(it);
     const marks = regionsBySlice(issues, images.length).map((ms) => ms.map((m) =>
       `<span class="dk-bad${m.gone ? ' gone' : ''}${m.kind === 'img' ? '' : ' dk-copy-mark'}" data-issue="${m.i}" aria-hidden="true" style="top:${m.y * 100}%;height:${m.h * 100}%;left:${m.x * 100}%;width:${m.w * 100}%"></span>`));
     const slices = images.map((src, k) =>
-      `<span class="dk-si"><img src="${e(small(src))}" alt="" decoding="async">${marks[k].join('')}</span>`).join('');
+      `<span class="dk-si"><img src="${e(sharp ? big(src) : small(src))}" data-big="${e(big(src))}" alt="" decoding="async">${marks[k].join('')}</span>`).join('');
     const el = document.createElement('div'); el.className = 'dk-card';
     const detail = `<div class="ck-imgs">${slices}</div>`;
     const body = images.length && window.CliaMarket ? CliaMarket.page(C.job.channel, { body: detail }) : detail;
@@ -846,7 +849,9 @@
     }
     const cardLeft = (k) => G.side + GAP + sgn * k * G.step;
     function mk(k, before) {
-      const c = cardEl(core, list[k]); track.insertBefore(c, before || null); c.classList.add('dk-cc'); fullCard(c, G);
+      const sharp = needBig(G.cw) && Math.abs(k - i) <= 1;
+      const c = cardEl(core, list[k], sharp); track.insertBefore(c, before || null); c.classList.add('dk-cc'); fullCard(c, G);
+      if (sharp) c._sharp = true;
       c.style.left = cardLeft(k) + 'px'; c.style.top = '0px';
       c.addEventListener('click', () => { if (!annot && !moved && k !== i) go(k - i); });
       showAnns(c, list[k]);
@@ -879,7 +884,19 @@
       el = cards.get(i);
       parallax(kick ? sgn * kick * PAR : null, anim);
       panel();
+      for (const k of [i, i + 1, i - 1]) if (cards.has(k)) sharpen(cards.get(k));   // 지금 제품부터
       for (const v of [list[i + WIN + 1], list[i - WIN - 1]]) if (v) for (const src of pdpImgs(v[0]).slice(0, 2).map(small)) { const im = new Image(); im.src = src; }   // 그다음 장 미리
+    }
+    // 작은 사본 → 큰 사본: 큰 것을 다 받아 풀어 둔 뒤(decode) 바꾼다 — 바뀌는 순간 비거나 깜빡이지 않게. 장 크기 비율은 같아 자리(문제 표시 · 주석)는 그대로
+    function sharpen(c) {
+      if (!c || c._sharp || !needBig(G.cw)) return;
+      c._sharp = true;
+      for (const im of c.querySelectorAll('.dk-si img[data-big]')) {
+        if (im.getAttribute('src') === im.dataset.big) continue;
+        const pre = new Image(); pre.decoding = 'async'; pre.src = im.dataset.big;
+        (pre.decode ? pre.decode() : new Promise((ok, no) => { pre.onload = ok; pre.onerror = no; }))
+          .then(() => { if (im.isConnected) im.src = pre.src; }).catch(() => {});   // 못 받으면 작은 사본 그대로
+      }
     }
     // 드래그 · 스와이프 (세로로 움직이면 PDP 스크롤에 양보) · 트랙패드 가로 밀기
     let drag = null, moved = false, wheelLock = 0;
@@ -1180,7 +1197,7 @@
       if ((k === 'n' || k === 'N') && el && el.classList.contains('dk-prob')) { ev.preventDefault(); seek(el, (el._pi || 0) + 1); return; }
       if (k === 'ArrowRight') { ev.preventDefault(); go(rtl ? -1 : 1); } else if (k === 'ArrowLeft') { ev.preventDefault(); go(rtl ? 1 : -1); } else if (k === 'Escape' && back) { ev.preventDefault(); leave(true); }
     }
-    function onResize() { if (!alive) return; place(); for (const [k, c] of cards) { c.style.left = cardLeft(k) + 'px'; c.style.width = G.cw + 'px'; c.querySelector('.dk-ph').style.height = G.ch + 'px'; const cm = c.querySelector('.cm'); if (cm) cm.style.zoom = (G.cw / 426).toFixed(3); c._upd(); } layout(false); if (el) seek(el, el._pi || 0); }
+    function onResize() { if (!alive) return; place(); for (const k of [i, i + 1, i - 1]) if (cards.has(k)) sharpen(cards.get(k)); for (const [k, c] of cards) { c.style.left = cardLeft(k) + 'px'; c.style.width = G.cw + 'px'; c.querySelector('.dk-ph').style.height = G.ch + 'px'; const cm = c.querySelector('.cm'); if (cm) cm.style.zoom = (G.cw / 426).toFixed(3); c._upd(); } layout(false); if (el) seek(el, el._pi || 0); }
     const cmpSize = new ResizeObserver(() => cmp());
     cmpSize.observe(cmpBox);
     function quit() {
