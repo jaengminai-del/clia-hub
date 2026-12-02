@@ -333,16 +333,23 @@ function buildShare(j, { base = '', url, lang, by = '', expiresAt, products = 0 
 
 // 계정 (2026-12-02, auth/): 비밀번호 재설정 · 초대(비밀번호 정하기) 링크 — 한 번 쓰면 끝 · 만료
 const AUTH_TX = {
-  en: { loc: 'en-GB', resetS: 'Reset your CLIA password', resetP: (n) => `Hi ${n}, use the button below to set a new password. The link works once.`, inviteS: 'Your CLIA account is ready', inviteP: (n) => `Hi ${n}, set your password to start using CLIA. The link works once.`, go: 'Set password', exp: 'Link expires', acc: 'Account' },
-  ko: { loc: 'ko-KR', resetS: 'CLIA 비밀번호 재설정', resetP: (n) => `${n}님, 아래 버튼으로 새 비밀번호를 정해 주세요. 링크는 한 번만 쓸 수 있어요.`, inviteS: 'CLIA 계정이 준비됐어요', inviteP: (n) => `${n}님, 비밀번호를 정하면 CLIA를 쓸 수 있어요. 링크는 한 번만 쓸 수 있어요.`, go: '비밀번호 정하기', exp: '링크 만료', acc: '계정' },
-  th: { loc: 'th-TH', resetS: 'รีเซ็ตรหัสผ่าน CLIA', resetP: (n) => `สวัสดี ${n} ใช้ปุ่มด้านล่างเพื่อตั้งรหัสผ่านใหม่ ลิงก์ใช้ได้ครั้งเดียว`, inviteS: 'บัญชี CLIA ของคุณพร้อมแล้ว', inviteP: (n) => `สวัสดี ${n} ตั้งรหัสผ่านเพื่อเริ่มใช้ CLIA ลิงก์ใช้ได้ครั้งเดียว`, go: 'ตั้งรหัสผ่าน', exp: 'ลิงก์หมดอายุ', acc: 'บัญชี' },
-  de: { loc: 'de-DE', resetS: 'CLIA-Passwort zurücksetzen', resetP: (n) => `Hallo ${n}, mit dem Button legen Sie ein neues Passwort fest. Der Link funktioniert einmal.`, inviteS: 'Ihr CLIA-Konto ist bereit', inviteP: (n) => `Hallo ${n}, legen Sie Ihr Passwort fest, um CLIA zu nutzen. Der Link funktioniert einmal.`, go: 'Passwort festlegen', exp: 'Link gültig bis', acc: 'Konto' },
-  ar: { loc: 'ar', resetS: 'إعادة تعيين كلمة مرور CLIA', resetP: (n) => `مرحبًا ${n}، استخدم الزر أدناه لتعيين كلمة مرور جديدة. يعمل الرابط مرة واحدة.`, inviteS: 'حساب CLIA جاهز', inviteP: (n) => `مرحبًا ${n}، عيّن كلمة المرور لبدء استخدام CLIA. يعمل الرابط مرة واحدة.`, go: 'تعيين كلمة المرور', exp: 'ينتهي الرابط', acc: 'الحساب' },
+  en: { loc: 'en-GB', resetS: 'Reset your CLIA password', resetP: (n) => `Hi ${n}, use the button below to set a new password. The link works once.`, inviteS: 'Your CLIA account is ready', inviteP: (n) => `Hi ${n}, set your password to start using CLIA. The link works once.`, go: 'Set password', exp: 'Link expires', acc: 'Account', joinS: "You're invited to CLIA", joinP: (by, role) => `${by ? by + ' invited you' : 'You are invited'} to CLIA as ${role}. Open the invite, enter your name, team and corporation, and set your password. The link works once.`, joinGo: 'Accept invite', role: 'Role' },
+  ko: { loc: 'ko-KR', resetS: 'CLIA 비밀번호 재설정', resetP: (n) => `${n}님, 아래 버튼으로 새 비밀번호를 정해 주세요. 링크는 한 번만 쓸 수 있어요.`, inviteS: 'CLIA 계정이 준비됐어요', inviteP: (n) => `${n}님, 비밀번호를 정하면 CLIA를 쓸 수 있어요. 링크는 한 번만 쓸 수 있어요.`, go: '비밀번호 정하기', exp: '링크 만료', acc: '계정', joinS: 'CLIA 초대가 왔어요', joinP: (by, role) => `${by ? by + '님이 ' : ''}CLIA ${role} 역할로 초대했어요. 초대를 열어 이름 · 팀 · 소속을 적고 비밀번호를 정하면 바로 쓸 수 있어요. 링크는 한 번만 쓸 수 있어요.`, joinGo: '초대 받기', role: '역할' },
+  th: { loc: 'th-TH', resetS: 'รีเซ็ตรหัสผ่าน CLIA', resetP: (n) => `สวัสดี ${n} ใช้ปุ่มด้านล่างเพื่อตั้งรหัสผ่านใหม่ ลิงก์ใช้ได้ครั้งเดียว`, inviteS: 'บัญชี CLIA ของคุณพร้อมแล้ว', inviteP: (n) => `สวัสดี ${n} ตั้งรหัสผ่านเพื่อเริ่มใช้ CLIA ลิงก์ใช้ได้ครั้งเดียว`, go: 'ตั้งรหัสผ่าน', exp: 'ลิงก์หมดอายุ', acc: 'บัญชี', joinS: 'คุณได้รับคำเชิญเข้าใช้ CLIA', joinP: (by, role) => `${by ? by + ' เชิญคุณ' : 'คุณได้รับเชิญ'}เข้าใช้ CLIA ในบทบาท ${role} เปิดคำเชิญ ใส่ชื่อ ทีม และบริษัท แล้วตั้งรหัสผ่าน ลิงก์ใช้ได้ครั้งเดียว`, joinGo: 'รับคำเชิญ', role: 'บทบาท' },
+  de: { loc: 'de-DE', resetS: 'CLIA-Passwort zurücksetzen', resetP: (n) => `Hallo ${n}, mit dem Button legen Sie ein neues Passwort fest. Der Link funktioniert einmal.`, inviteS: 'Ihr CLIA-Konto ist bereit', inviteP: (n) => `Hallo ${n}, legen Sie Ihr Passwort fest, um CLIA zu nutzen. Der Link funktioniert einmal.`, go: 'Passwort festlegen', exp: 'Link gültig bis', acc: 'Konto', joinS: 'Einladung zu CLIA', joinP: (by, role) => `${by ? by + ' hat Sie' : 'Sie wurden'} als ${role} zu CLIA eingeladen. Öffnen Sie die Einladung, geben Sie Name, Team und Gesellschaft ein und legen Sie Ihr Passwort fest. Der Link funktioniert einmal.`, joinGo: 'Einladung annehmen', role: 'Rolle' },
+  ar: { loc: 'ar', resetS: 'إعادة تعيين كلمة مرور CLIA', resetP: (n) => `مرحبًا ${n}، استخدم الزر أدناه لتعيين كلمة مرور جديدة. يعمل الرابط مرة واحدة.`, inviteS: 'حساب CLIA جاهز', inviteP: (n) => `مرحبًا ${n}، عيّن كلمة المرور لبدء استخدام CLIA. يعمل الرابط مرة واحدة.`, go: 'تعيين كلمة المرور', exp: 'ينتهي الرابط', acc: 'الحساب', joinS: 'دعوة إلى CLIA', joinP: (by, role) => `${by ? 'دعاك ' + by : 'تمت دعوتك'} إلى CLIA بدور ${role}. افتح الدعوة وأدخل اسمك وفريقك وشركتك وعيّن كلمة المرور. يعمل الرابط مرة واحدة.`, joinGo: 'قبول الدعوة', role: 'الدور' },
 };
-function buildAuthLink({ kind = 'reset', name = '', email = '', url, expiresAt, lang, base = '' } = {}) {
-  const L = AUTH_TX[lang] ? lang : 'en', t = AUTH_TX[L], inv = kind === 'invite';
+// kind 'join' (2026-12-02): 관리자 초대 — 받는 사람이 이름 · 팀 · 소속과 비밀번호를 직접 적는다. role · by: 표시 글 (역할 이름 · 초대한 사람)
+function buildAuthLink({ kind = 'reset', name = '', email = '', url, expiresAt, lang, base = '', role = '', by = '' } = {}) {
+  const L = AUTH_TX[lang] ? lang : 'en', t = AUTH_TX[L], inv = kind === 'invite', join = kind === 'join';
   const link = publicUrl(url, base), lg = logoFor(base);
   const day = new Intl.DateTimeFormat(t.loc, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' }).format(new Date(expiresAt));
+  if (join) {
+    const s = t.joinS, p = t.joinP(String(by).slice(0, 80), String(role).slice(0, 80));
+    const rows = dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true) + (role ? dataRow(t.role, String(role).slice(0, 80)) : '') + dataRow(t.exp, day);
+    return { subject: s, html: shell({ lang: L, title: s, logo: lg.src, preheader: p, content: `${heading(s)}${paragraph(p)}${panel(rows)}${button(t.joinGo, link)}` }), attachments: lg.attachments,
+      text: [s, '', p, '', `${t.acc}: ${email}`, ...(role ? [`${t.role}: ${role}`] : []), `${t.exp}: ${day}`, '', `${t.joinGo}: ${link}`].join('\n') };
+  }
   const s = inv ? t.inviteS : t.resetS, p = (inv ? t.inviteP : t.resetP)(String(name).slice(0, 80));
   const content = `${heading(s)}${paragraph(p)}${panel(dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true) + dataRow(t.exp, day))}${button(t.go, link)}`;
   return { subject: s, html: shell({ lang: L, title: s, logo: lg.src, preheader: p, content }), attachments: lg.attachments,
@@ -351,14 +358,15 @@ function buildAuthLink({ kind = 'reset', name = '', email = '', url, expiresAt, 
 
 // 가입 메일 인증 코드 (6자리 · 10분)
 const CODE_TX = {
-  en: { s: 'Your CLIA verification code', p: 'Enter this code on the CLIA sign-up page. It expires in 10 minutes.', c: 'Code', acc: 'Email' },
-  ko: { s: 'CLIA 메일 인증 코드', p: 'CLIA 가입 화면에 이 코드를 넣어 주세요. 10분 뒤 만료돼요.', c: '인증 코드', acc: '메일' },
-  th: { s: 'รหัสยืนยัน CLIA ของคุณ', p: 'ใส่รหัสนี้ในหน้าสมัคร CLIA รหัสหมดอายุใน 10 นาที', c: 'รหัส', acc: 'อีเมล' },
-  de: { s: 'Ihr CLIA-Bestätigungscode', p: 'Geben Sie diesen Code auf der CLIA-Registrierungsseite ein. Er läuft nach 10 Minuten ab.', c: 'Code', acc: 'E-Mail' },
-  ar: { s: 'رمز التحقق من CLIA', p: 'أدخل هذا الرمز في صفحة التسجيل في CLIA. ينتهي بعد 10 دقائق.', c: 'الرمز', acc: 'البريد الإلكتروني' },
+  en: { s: 'Your CLIA verification code', p: 'Enter this code on the CLIA sign-up page. It expires in 10 minutes.', c: 'Code', acc: 'Email', ps: 'Your CLIA code to change your password', pp: 'Enter this code on the CLIA change password page. It expires in 10 minutes. If you did not ask for it, ignore this email: your password stays the same.' },
+  ko: { s: 'CLIA 메일 인증 코드', p: 'CLIA 가입 화면에 이 코드를 넣어 주세요. 10분 뒤 만료돼요.', c: '인증 코드', acc: '메일', ps: 'CLIA 비밀번호 변경 인증 코드', pp: 'CLIA 비밀번호 바꾸기 화면에 이 코드를 넣어 주세요. 10분 뒤 만료돼요. 요청하지 않았다면 이 메일은 무시해 주세요. 비밀번호는 그대로예요.' },
+  th: { s: 'รหัสยืนยัน CLIA ของคุณ', p: 'ใส่รหัสนี้ในหน้าสมัคร CLIA รหัสหมดอายุใน 10 นาที', c: 'รหัส', acc: 'อีเมล', ps: 'รหัสสำหรับเปลี่ยนรหัสผ่าน CLIA', pp: 'ใส่รหัสนี้ในหน้าเปลี่ยนรหัสผ่าน CLIA รหัสหมดอายุใน 10 นาที หากคุณไม่ได้ขอ ไม่ต้องทำอะไร รหัสผ่านยังเหมือนเดิม' },
+  de: { s: 'Ihr CLIA-Bestätigungscode', p: 'Geben Sie diesen Code auf der CLIA-Registrierungsseite ein. Er läuft nach 10 Minuten ab.', c: 'Code', acc: 'E-Mail', ps: 'Ihr CLIA-Code zum Ändern des Passworts', pp: 'Geben Sie diesen Code auf der CLIA-Seite „Passwort ändern“ ein. Er läuft nach 10 Minuten ab. Wenn Sie das nicht angefordert haben, ignorieren Sie diese E-Mail: Ihr Passwort bleibt gleich.' },
+  ar: { s: 'رمز التحقق من CLIA', p: 'أدخل هذا الرمز في صفحة التسجيل في CLIA. ينتهي بعد 10 دقائق.', c: 'الرمز', acc: 'البريد الإلكتروني', ps: 'رمز تغيير كلمة مرور CLIA', pp: 'أدخل هذا الرمز في صفحة تغيير كلمة المرور في CLIA. ينتهي بعد 10 دقائق. إذا لم تطلبه فتجاهل هذا البريد: تبقى كلمة المرور كما هي.' },
 };
-function buildAuthCode({ code, email = '', expiresAt, lang, base = '' } = {}) {
-  const L = CODE_TX[lang] ? lang : 'en', t = CODE_TX[L], lg = logoFor(base);
+function buildAuthCode({ code, email = '', expiresAt, lang, base = '', purpose = 'signup' } = {}) {
+  const L = CODE_TX[lang] ? lang : 'en', t0 = CODE_TX[L], lg = logoFor(base);
+  const t = purpose === 'password' ? { ...t0, s: t0.ps, p: t0.pp } : t0;   // 비밀번호 바꾸기 코드 (2026-12-02)
   const big = `<div class="cm-fg" style="font-size:36px;line-height:1.2;font-weight:800;letter-spacing:8px;color:${T.fg};padding:4px 0 18px;">${esc(code)}</div>`;
   const content = `${heading(t.s)}${paragraph(t.p)}${big}${panel(dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true))}`;
   void expiresAt;

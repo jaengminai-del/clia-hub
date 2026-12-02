@@ -348,7 +348,10 @@ async function getToFile(key, abs) {
   try { await download(key, abs); return true; } catch (e) { return false; }
 }
 
-module.exports = { enabled, listRemote, pullAll, whenPulled, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
+/** 키로 바로 지우기 (2026-12-02, auth/ 프로필 사진) */
+async function removeKeys(keys) { if (!enabled() || !keys.length) return 0; try { await deleteKeys(keys); return keys.length; } catch (e) { console.warn(`[crawl-store] 삭제 실패 ${keys.join(', ')}: ${e.message}`); return 0; } }
+
+module.exports = { removeKeys, enabled, listRemote, pullAll, whenPulled, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
   listTrash, restoreProduct, pullKeys, TRASH_META, STAMP_RE, deleteKeys,
   bucketName: () => (config() || {}).bucket || '', s3: () => client() };   // 읽기 전용 점검용 (scripts/archive-backfill.js --count: 보관 규칙)
 

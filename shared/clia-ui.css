@@ -281,6 +281,7 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-select { appearance: none; -webkit-appearance: none; background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23716F6A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>") right 14px center no-repeat; padding-right: 40px; cursor: pointer; }
 .clia-select:invalid { color: var(--clia-gray-400); }
 .clia-login-err { min-height: 18px; font-size: 13px; color: var(--clia-brand); margin: -6px 0 -6px; }
+.clia-login-card > p.clia-ok, .clia-login-card > p.clia-err { margin: -8px 0 0; font-size: 13px; }   /* 2026-12-02: 「비밀번호가 같아요」 줄이 칸 바로 아래에 붙게 (p 기본 여백 없이) */
 .clia-login-btn { width: 100%; height: 48px; font-size: 16px; font-weight: 600; }
 .clia-login-hint { margin-top: 20px; font-size: 13px; color: var(--clia-gray-400); }
 .clia-login-msg { margin: 0; font-size: 15px; line-height: 1.6; color: var(--clia-gray-900); }
@@ -297,6 +298,31 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-card-hd b { font-size: 15px; font-weight: 700; color: var(--clia-gray-900); }
 .clia-card-hd span { font-size: 13px; color: var(--clia-gray-700); line-height: 1.5; }
 .clia-preview-frame { display: block; width: 100%; height: 640px; border: 0; background: #fff; }
+/* 내 계정 (2026-12-02, shared/clia-account.js): 위 오른쪽 동그라미(.tb-avatar)를 누르면 나오는 작은 창 */
+.clia-acc { position: relative; display: inline-flex; }
+.clia-acc > .tb-avatar { cursor: pointer; }
+.clia-acc > .tb-avatar:hover, .clia-acc > .tb-avatar[aria-expanded="true"] { border-color: var(--clia-gray-700); color: var(--clia-gray-900); }
+.clia-acc > .tb-avatar:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.clia-acc-pop { position: absolute; top: calc(100% + 12px); inset-inline-end: 0; z-index: 400; width: 340px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 20px; display: flex; flex-direction: column; gap: 16px;
+  background: #fff; border: 1px solid var(--clia-gray-200); border-radius: var(--clia-radius-lg); box-shadow: 0 12px 40px rgba(38, 38, 38, .16); color: var(--clia-gray-900); font: 400 14px var(--clia-font); text-align: start; }
+.clia-acc-pop[hidden] { display: none; }
+.clia-acc-hd { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.clia-acc-hd > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.clia-acc-hd b { font-size: 16px; font-weight: 700; }
+.clia-acc-hd span { font-size: 13px; color: var(--clia-gray-700); overflow-wrap: anywhere; }
+.clia-acc-av { flex: none; width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--clia-gray-100); border: 1px solid var(--clia-gray-200); color: var(--clia-gray-700); font-size: 16px; font-weight: 700; }
+.clia-acc-pop .clia-kv { border-top: 1px solid var(--clia-gray-200); }
+.clia-acc-pop .clia-kv > div { padding: 9px 0; font-size: 13px; }
+.clia-acc-pop .clia-kv > div:first-child { border-top: 0; }
+.clia-acc-pop .clia-kv dd { text-align: end; overflow-wrap: anywhere; }
+.clia-acc-note { margin: 0; font-size: 13px; line-height: 1.5; color: var(--clia-gray-900); }
+.clia-acc-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.clia-acc-acts .clia-btn { width: 100%; box-sizing: border-box; padding: 0 12px; font-size: 13px; }
+.clia-acc > .tb-avatar, .clia-acc-av { overflow: hidden; }
+.clia-acc > .tb-avatar img, .clia-acc-av img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.clia-acc-photo { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.clia-acc-photo .clia-link { font-size: 13px; }
+.clia-acc-pop > .clia-err { margin: -8px 0 0; }
 
 /* 261008 보정: 목록 폭·배지 줄바꿈, 대표 이미지, GEO 점 */
 .clia-hub .left { width: 480px; min-width: 480px; }
@@ -359,6 +385,7 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 ol.clia-kv, ul.clia-kv { padding: 0; list-style: none; }
 a.clia-btn { text-decoration: none; box-sizing: border-box; }
 .clia-modal-box > .clia-err:empty, .clia-modal-box > div:empty { display: none; }
+.clia-modal-box > [hidden] { display: none; }   /* 2026-12-02: 대화 상자 안에서 고른 것에 따라 칸을 숨긴다 (두 칸 줄 .clia-field-row 도) */
 
 /* ═══════════════════ 빌더 공통: 허브 안(iframe)에서 열리면 빌더 자체 헤더 숨김 ═══════════════ */
 .clia-embedded .header, .clia-embedded header.header { display: none !important; }

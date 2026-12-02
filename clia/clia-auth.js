@@ -82,7 +82,8 @@
     show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP));
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
     const left = document.querySelector('.wrap > .left'); show(left, can('read'));
-    const av = $('tbAvatar'); if (av) { av.style.cursor = 'pointer'; av.title = `${ME.user.name} · ${t('pw')}`; av.onclick = () => { location.href = '/auth/?view=password&lang=' + L(); }; }
+    // 내 계정 (2026-12-02): 위 오른쪽 동그라미 → 작은 창 (shared/clia-account.js)
+    if (window.CliaAccount) window.CliaAccount.mount($('tbAvatar'), ME, { lang: L(), onLogout: () => window.cliaLogout() });
     corpSwitch();
   }
   // 담당 법인이 여럿이면 위 법인 버튼으로 바꾼다 (언어 부분을 누르면 지금처럼 언어)
@@ -109,7 +110,7 @@
   window.applyCorpUI = function () { baseApply(); menus(); };
   window.cliaLogin = function () { return real() ? realLogin() : demoLogin(); };
   window.cliaLogout = async function () {
-    if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; }
+    if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; if (window.CliaAccount) window.CliaAccount.unmount($('tbAvatar')); }
     demoLogout();
     if (real()) realCard();
   };
