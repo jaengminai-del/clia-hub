@@ -1200,7 +1200,8 @@ async function sendMail(j, to, key, from) {
   const m = require('./bulk-mail').build(j, { base, attached: !!attachments, reviewRequired: !!(j.check && !buf) });
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, to: [to], subject: m.subject, html: m.html, text: m.text, ...(attachments ? { attachments } : {}) }), signal: AbortSignal.timeout(60000) });
+    // 엑셀 먼저, 그다음 로고(붙인 그림 cid — bulk-mail.js)
+    body: JSON.stringify({ from, to: [to], subject: m.subject, html: m.html, text: m.text, attachments: [...(attachments || []), ...(m.attachments || [])] }), signal: AbortSignal.timeout(60000) });
   if (!r.ok) throw new Error(`mail HTTP ${r.status}`);
   j.notify.sent = true;
 }
@@ -1215,7 +1216,7 @@ async function alertAdmin(j) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     // 첫 번째 담당자는 받는 사람(To), 나머지는 참조(CC)
-    body: JSON.stringify({ from, to: [to[0]], ...(to.length > 1 ? { cc: to.slice(1) } : {}), subject: m.subject, html: m.html, text: m.text, ...(j.notify && j.notify.email ? { reply_to: j.notify.email } : {}) }), signal: AbortSignal.timeout(30000) });
+    body: JSON.stringify({ from, to: [to[0]], ...(to.length > 1 ? { cc: to.slice(1) } : {}), subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}), ...(j.notify && j.notify.email ? { reply_to: j.notify.email } : {}) }), signal: AbortSignal.timeout(30000) });
   if (!r.ok) { j.adminSent = false; throw new Error(`mail HTTP ${r.status}`); }
 }
 const MAIL_ATTACH_MAX = 15 * 1024 * 1024;   // Resend 한도(40MB)보다 넉넉히 작게

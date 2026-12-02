@@ -179,7 +179,7 @@ router.post('/api/v1/bulk/jobs/:job/share/mail', async (req, res) => {
     const m = require('./bulk-mail').buildShare(j, { base, url, lang, by, expiresAt: rec.expiresAt, products });
     const sent = [], failed = [];
     for (const addr of to) {   // 한 사람에 한 통 (받는 사람끼리 주소가 보이지 않게)
-      try { await bulkJobs.postMail({ to: [addr], subject: m.subject, html: m.html, text: m.text }); sent.push(addr); }
+      try { await bulkJobs.postMail({ to: [addr], subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}) }); sent.push(addr); }   // 로고(cid)
       catch (e) { failed.push(addr); console.warn('[bulk-share] mail failed', j.id, e.message); }
     }
     await reviewLog.append([{ job: j.id, action: 'share_mail', by, via: 'direct', share: rec.id, to: sent, comment: failed.length ? `failed: ${failed.length}` : '' }])
