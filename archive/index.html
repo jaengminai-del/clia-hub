@@ -55,6 +55,15 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
 .st b{font-size:19px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:11px;color:var(--g500);white-space:nowrap}
 .st .nm{display:flex;align-items:baseline;gap:5px;color:inherit;font-size:inherit}.st .nm i{font-style:normal;font-size:10px;color:var(--g400);font-variant-numeric:tabular-nums}
 .st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.st.dim{opacity:.45}
+.seg button b{font-weight:600;margin-inline-start:4px;font-variant-numeric:tabular-nums}.seg button.on b{color:#fff}
+.fx .st b{color:var(--g900)}.fx .st.hot b{color:var(--heritage)}.fx .st .nm i{color:#2E7D32}
+.fx .rd{display:flex;flex-direction:column;gap:4px;justify-content:center}.fx .rd button{height:24px;border:1px solid var(--line);border-radius:999px;background:#fff;padding:0 10px;font-size:11px;cursor:pointer;color:var(--g700);white-space:nowrap}
+.fx .rd button b{font-variant-numeric:tabular-nums;margin-inline-start:4px}.fx .rd button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
+.els{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:6px 16px 2px}.els button{height:24px;border:1px solid var(--line);border-radius:999px;background:#fff;padding:0 9px;font-size:11px;color:var(--g700);cursor:pointer;white-space:nowrap}
+.els button b{font-variant-numeric:tabular-nums;margin-inline-start:4px}.els button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900);color:var(--g900)}.els i{width:10px}
+.cm2 .r3{display:flex;gap:5px;font-size:10px;color:var(--g400);white-space:nowrap;overflow:hidden}.cm2 .r3 .e.y{color:var(--g700);font-weight:600}
+.cm2 .r3 .mk{margin-inline-start:auto;display:flex;gap:5px}.cm2 .bad{color:var(--heritage)}.cm2 .ok{color:#2E7D32;font-weight:600}
+.cm2 .r2 .lv{margin-inline-start:auto;white-space:nowrap;font-size:10px}.lv.live{color:#2E7D32}.lv.not-live{color:var(--g500)}.lv.unknown{color:var(--g400)}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;max-width:1240px}
 .cd{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
 .cd:hover{border-color:var(--g400)}.cd:focus-visible,.st:focus-visible,.seg button:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
@@ -104,12 +113,16 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     <select class="sel" id="cc" aria-label="Country"></select>
     <select class="sel" id="days" aria-label="Date"></select>
     <button class="chip" id="batch" type="button" hidden><span id="batchN"></span><i aria-hidden="true">✕</i></button>
+    <div class="seg" role="group" id="stSeg"></div>
     <span class="sp"></span>
+    <button class="btn" id="copy" type="button"></button>
     <div class="seg" role="group" id="viewSeg"><button type="button" data-view="gal"></button><button type="button" data-view="tbl"></button></div>
     <a class="btn" id="batchOrig" hidden download></a>
   </div>
   <div class="tabs" role="tablist"><button class="tab" role="tab" data-m="shopee">Shopee</button><button class="tab" role="tab" data-m="lazada">Lazada</button></div>
+  <div class="sum fx" id="fix" role="group"></div>
   <div class="sum" id="sum" role="group"></div>
+  <div class="els" id="els" role="group"></div>
   <div class="lst" id="lst"></div>
 </div>
 
@@ -132,6 +145,30 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     de: { types: { none: 'Leer', text: 'Text', spec: 'Specs', '?': '?' }, tot: 'Alle', imgs: (r) => `${r} Bilder`, gal: 'Galerie', tbl: 'Liste', type: 'Typ', ups: (n) => `${n} Uploads`, title: 'Archiv', search: 'Modell oder Produkt-ID', all: 'Gesamter Zeitraum', days: (n) => `Letzte ${n} Tage`, model: 'Modell', pid: 'Produkt-ID', vers: 'Versionen', last: 'Zuletzt', none: 'Keine Produkte', back: '← Zurück', orig: 'Original-Excel', up: 'Hochgeladen', clia: 'CLIA', empty: 'Leer', clear: 'Entfernen' },
     ar: { types: { none: 'فارغ', text: 'نص', spec: 'مواصفات', '?': '?' }, tot: 'الكل', imgs: (r, n) => `\u2066${r}\u2069 ${n <= 10 ? 'صور' : 'صورة'}`, gal: 'معرض', tbl: 'قائمة', type: 'النوع', ups: (n) => (n === 2 ? 'رفع مرتين' : n <= 10 ? `رفع ${n} مرات` : `رفع ${n} مرة`), title: 'الأرشيف', search: 'الطراز أو معرّف المنتج', all: 'كل الأوقات', days: (n) => (n <= 10 ? `آخر ${n} أيام` : `آخر ${n} يومًا`), model: 'الطراز', pid: 'معرّف المنتج', vers: 'الإصدارات', last: 'الأحدث', none: 'لا توجد منتجات', back: '→ رجوع', orig: 'Excel الأصلي', up: 'مرفوع', clia: 'CLIA', empty: 'فارغ', clear: 'مسح' },
   };
+  // 진단 화면 (2026-12-02): 판매 상태 · 구성 요소(글 · 스펙 · 이미지, 겹침) · 고칠 것
+  const TX2 = {
+    en: { st: { live: 'Live', 'not-live': 'Not live', unknown: 'Unknown', all: 'All' }, el: { text: 'Text', spec: 'Specs', img: 'Images' },
+      combo: { 'text-spec-img': 'Text+Specs+Images', 'text-img': 'Text+Images', 'spec-img': 'Specs+Images', img: 'Images only', 'text-spec': 'Text+Specs', text: 'Text only', spec: 'Specs only', none: 'Empty' },
+      fix: { any: 'To fix', empty: 'Empty', noimg: 'No images', broken: 'Broken images', imgonly: 'Images only', over: 'Over limit' },
+      ready: 'Ready', need: 'Needs CLIA', copy: 'Copy IDs', copied: (n) => `Copied ${n}`, broken: (n) => `${n} broken`, byList: 'Live list', by: 'Status' },
+    ko: { st: { live: '라이브', 'not-live': '라이브 아님', unknown: '모름', all: '전체' }, el: { text: '글', spec: '스펙', img: '이미지' },
+      combo: { 'text-spec-img': '글+스펙+이미지', 'text-img': '글+이미지', 'spec-img': '스펙+이미지', img: '이미지만', 'text-spec': '글+스펙', text: '글만', spec: '스펙만', none: '비어 있음' },
+      fix: { any: '고칠 것', empty: '비어 있음', noimg: '이미지 없음', broken: '이미지 깨짐', imgonly: '이미지만', over: '한도 초과' },
+      ready: '바로 교체', need: 'CLIA 준비 필요', copy: 'ID 복사', copied: (n) => `${n}개 복사함`, broken: (n) => `깨짐 ${n}`, byList: 'Live 목록', by: 'Status 열' },
+    th: { st: { live: 'ไลฟ์', 'not-live': 'ไม่ไลฟ์', unknown: 'ไม่ทราบ', all: 'ทั้งหมด' }, el: { text: 'ข้อความ', spec: 'สเปก', img: 'รูป' },
+      combo: { 'text-spec-img': 'ข้อความ+สเปก+รูป', 'text-img': 'ข้อความ+รูป', 'spec-img': 'สเปก+รูป', img: 'รูปอย่างเดียว', 'text-spec': 'ข้อความ+สเปก', text: 'ข้อความอย่างเดียว', spec: 'สเปกอย่างเดียว', none: 'ว่าง' },
+      fix: { any: 'ต้องแก้', empty: 'ว่าง', noimg: 'ไม่มีรูป', broken: 'รูปเสีย', imgonly: 'รูปอย่างเดียว', over: 'เกินขีดจำกัด' },
+      ready: 'พร้อม', need: 'ต้องมี CLIA', copy: 'คัดลอกรหัส', copied: (n) => `คัดลอก ${n}`, broken: (n) => `เสีย ${n}`, byList: 'รายการ Live', by: 'Status' },
+    de: { st: { live: 'Live', 'not-live': 'Nicht live', unknown: 'Unbekannt', all: 'Alle' }, el: { text: 'Text', spec: 'Specs', img: 'Bilder' },
+      combo: { 'text-spec-img': 'Text+Specs+Bilder', 'text-img': 'Text+Bilder', 'spec-img': 'Specs+Bilder', img: 'Nur Bilder', 'text-spec': 'Text+Specs', text: 'Nur Text', spec: 'Nur Specs', none: 'Leer' },
+      fix: { any: 'Zu beheben', empty: 'Leer', noimg: 'Keine Bilder', broken: 'Defekte Bilder', imgonly: 'Nur Bilder', over: 'Über Limit' },
+      ready: 'Bereit', need: 'CLIA fehlt', copy: 'IDs kopieren', copied: (n) => `${n} kopiert`, broken: (n) => `${n} defekt`, byList: 'Live-Liste', by: 'Status' },
+    ar: { st: { live: 'نشط', 'not-live': 'غير نشط', unknown: 'غير معروف', all: 'الكل' }, el: { text: 'نص', spec: 'مواصفات', img: 'صور' },
+      combo: { 'text-spec-img': 'نص+مواصفات+صور', 'text-img': 'نص+صور', 'spec-img': 'مواصفات+صور', img: 'صور فقط', 'text-spec': 'نص+مواصفات', text: 'نص فقط', spec: 'مواصفات فقط', none: 'فارغ' },
+      fix: { any: 'للإصلاح', empty: 'فارغ', noimg: 'بلا صور', broken: 'صور معطلة', imgonly: 'صور فقط', over: 'تجاوز الحد' },
+      ready: 'جاهز', need: 'يحتاج CLIA', copy: 'نسخ المعرّفات', copied: (n) => `تم نسخ ${n}`, broken: (n) => `${n} معطلة`, byList: 'قائمة Live', by: 'Status' },
+  };
+  for (const k of Object.keys(TX)) Object.assign(TX[k], TX2[k]);
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
   const qs = new URLSearchParams(location.search);
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
@@ -139,7 +176,8 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
   const S = { country: CORPS.includes(qs.get('country')) ? qs.get('country') : 'th', market: qs.get('market') === 'lazada' ? 'lazada' : 'shopee',
-    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, q: '', days: 0, seq: 0, pdp: '', next: null, loading: false,
+    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, q: '', days: 0, seq: 0, next: null, loading: false,
+    status: 'live', combo: '', el: '', ib: '', fix: '', ready: '',
     view: (() => { try { return localStorage.getItem('clia-archive-view') === 'tbl' ? 'tbl' : 'gal'; } catch (_) { return 'gal'; } })() };
   // 유형 이름: 이미지 칸은 키의 숫자 그대로 (img-4-7 → '4–7 images', img-12 → '12 images') — 경계는 서버(archive.js PDP) 한 곳
   const typeName = (k) => { const m = /^img-(\d+)(?:-(\d+))?$/.exec(k || ''); return m ? T.imgs(m[2] ? `${m[1]}–${m[2]}` : m[1], +(m[2] || m[1])) : T.types[k] || ''; };
@@ -158,18 +196,46 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
 
   // ── 목록: 유형 숫자 + 갤러리 / 목록 (60개씩, 아래로 가면 더) ──
   document.querySelectorAll('#viewSeg button').forEach((b) => { b.textContent = T[b.dataset.view]; b.onclick = () => { S.view = b.dataset.view; try { localStorage.setItem('clia-archive-view', S.view); } catch (_) {} load(); }; });
-  const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, q: S.q, days: S.days }); if (S.batch) p.set('batch', S.batch); return p; };
+  const FILT = ['combo', 'el', 'ib', 'fix', 'ready'];
+  const clearFilters = () => FILT.forEach((k) => { S[k] = ''; });
+  const anyFilter = () => FILT.some((k) => S[k]);
+  const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, q: S.q, days: S.days, status: S.status }); if (S.batch) p.set('batch', S.batch); return p; };
+  const tile = (attr, on, dim, n, label, extra = '', cls = '') => `<button type="button" class="st${on ? ' on' : ''}${dim ? ' dim' : ''}${cls}" ${attr} aria-pressed="${on}">${extra ? `<span class="nm"><b>${n}</b><i><bdi>${extra}</bdi></i></span>` : `<b>${n}</b>`}<span>${esc(label)}</span></button>`;
   async function summary(my) {
     let d;
-    try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { total: 0, counts: {}, unknown: 0 }; }
+    try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { total: 0, combos: {}, pct: {}, elements: {}, buckets: {}, statuses: {}, fix: {}, fixTotal: 0, fixReady: 0 }; }
     if (my !== S.seq) return;
-    // 맨 앞 '전체'(기본 선택, 누르면 유형 필터 해제) + 유형별 숫자 · 전체 중 비율(서버가 계산, 합 100%)
-    const keys = ['', ...Object.keys(d.counts || {}), ...(d.unknown ? ['?'] : [])], pct = d.pct || {};
-    $('sum').innerHTML = keys.map((k) => { const n = k === '' ? d.total : k === '?' ? d.unknown : d.counts[k] || 0;
-      const num = k === '' ? `<b>${n}</b>` : `<span class="nm"><b>${n}</b><i><bdi>${pct[k] || 0}%</bdi></i></span>`;
-      return `<button type="button" class="st${S.pdp === k ? ' on' : ''}${S.pdp !== k ? (S.pdp ? ' dim' : '') : ''}" data-t="${k}" aria-pressed="${S.pdp === k}">${num}<span>${esc(k === '' ? T.tot : typeName(k))}</span></button>`; }).join('');
+    // 판매 상태: Live(기본) · Not live · Unknown · All — 숫자 · 비율 · 고칠 것 모두 고른 범위로
+    const st = d.statuses || {}, all = Object.values(st).reduce((x, y) => x + y, 0);
+    $('stSeg').innerHTML = ['live', 'not-live', 'unknown', 'all'].map((k) => `<button type="button" data-st="${k}" class="${S.status === k ? 'on' : ''}" aria-pressed="${S.status === k}"><bdi>${esc(T.st[k])}</bdi><b><bdi>${k === 'all' ? all : st[k] || 0}</bdi></b></button>`).join('');
+    // 지금 고칠 것: 하나라도 있는 상품 수 · 항목별 수(✓ = 그중 CLIA 준비됨) · 바로 교체 / CLIA 준비 필요
+    const fx = d.fix || {};
+    $('fix').innerHTML = tile('data-f="any"', S.fix === 'any', S.fix && S.fix !== 'any', d.fixTotal || 0, T.fix.any, `✓${d.fixReady || 0}`, ' hot')
+      + Object.keys(fx).map((k) => tile(`data-f="${k}"`, S.fix === k, S.fix && S.fix !== k, fx[k].n, k === 'few' ? typeName('img-1-3') : T.fix[k], `✓${fx[k].ready}`, k === 'empty' && fx[k].n ? ' hot' : '')).join('')
+      + `<div class="rd"><button type="button" data-r="1" class="${S.ready === '1' ? 'on' : ''}" aria-pressed="${S.ready === '1'}"><bdi>${esc(T.ready)}</bdi><b><bdi>${d.fixReady || 0}</bdi></b></button><button type="button" data-r="0" class="${S.ready === '0' ? 'on' : ''}" aria-pressed="${S.ready === '0'}"><bdi>${esc(T.need)}</bdi><b><bdi>${(d.fixTotal || 0) - (d.fixReady || 0)}</bdi></b></button></div>`;
+    // 조합 (겹치지 않음, 합 = 전체 · 비율 합 100%) — 맨 앞 '전체' 는 모든 거르기 해제
+    const pct = d.pct || {};
+    $('sum').innerHTML = tile('data-c=""', !anyFilter(), false, d.total, T.tot)
+      + Object.keys(d.combos || {}).map((k) => tile(`data-c="${k}"`, S.combo === k, !!S.combo && S.combo !== k, d.combos[k], T.combo[k], `${pct[k] || 0}%`)).join('');
+    // 요소 (겹침) · 이미지 장수 구간 (이미지 있는 것 안)
+    const el = d.elements || {}, bk = d.buckets || {};
+    $('els').innerHTML = Object.keys(el).map((k) => `<button type="button" data-el="${k}" class="${S.el === k ? 'on' : ''}" aria-pressed="${S.el === k}"><bdi>${esc(T.el[k])}</bdi><b><bdi>${el[k]}</bdi></b></button>`).join('')
+      + '<i></i>' + Object.keys(bk).map((k) => `<button type="button" data-ib="${k}" class="${S.ib === k ? 'on' : ''}" aria-pressed="${S.ib === k}"><bdi>${esc(typeName(k))}</bdi><b><bdi>${bk[k]}</bdi></b></button>`).join('');
   }
-  $('sum').addEventListener('click', (e) => { const b = e.target.closest('.st'); if (!b || b.dataset.t === '?') return; S.pdp = S.pdp === b.dataset.t ? '' : b.dataset.t; load(); });   // 다시 누르면 전체
+  const pick = (k, v) => { const same = S[k] === v; if (k === 'fix' || k === 'combo') { S.combo = ''; S.fix = ''; } S[k] = same ? '' : v; if (k === 'ready' && S[k] && !S.fix) S.fix = 'any'; load(); };
+  $('fix').addEventListener('click', (e) => { const b = e.target.closest('[data-f], [data-r]'); if (!b) return; if (b.dataset.r) pick('ready', b.dataset.r); else { if (S.fix === b.dataset.f) S.ready = ''; pick('fix', b.dataset.f); } });
+  $('sum').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; if (!b.dataset.c) { clearFilters(); load(); } else pick('combo', b.dataset.c); });
+  $('els').addEventListener('click', (e) => { const b = e.target.closest('[data-el], [data-ib]'); if (b) pick(b.dataset.el ? 'el' : 'ib', b.dataset.el || b.dataset.ib); });
+  $('stSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b && S.status !== b.dataset.st) { S.status = b.dataset.st; load(); } });
+  // 지금 보이는 거르기의 상품 ID 전부 → 클립보드 (벌크 업로드 화면에 붙여 넣기)
+  $('copy').textContent = T.copy;
+  $('copy').onclick = async () => {
+    const p = query(); FILT.forEach((k) => { if (S[k]) p.set(k, S[k]); }); p.set('ids', '1');
+    let d; try { d = await api('/api/v1/archive/list?' + p); } catch (_) { return; }
+    const text = d.ids.join('\n');
+    try { await navigator.clipboard.writeText(text); } catch (_) { const t = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
+    $('copy').textContent = T.copied(d.ids.length); setTimeout(() => { $('copy').textContent = T.copy; }, 1600);
+  };
   // 썸네일: 화면 가까이 온 것만, 동시에 6장까지 (작은 주소 → 안 되면 원래 주소 → 안 되면 빈 칸)
   const IQ = { n: 0, q: [] };
   const pump = () => { while (IQ.n < 6 && IQ.q.length) { const im = IQ.q.shift(); if (!im.isConnected) continue; IQ.n++; im.src = im.dataset.src; } };
@@ -186,19 +252,27 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
   // 이미지 없는 설명: 글은 문단 그대로, 스펙은 항목 | 값 2열 표, 비어 있음은 띠만
   const desc = (x) => {
     const b = x.body !== undefined ? x.body : x.snippet || '';
-    const inner = x.pdp === 'spec' && Array.isArray(b) && b.length ? `<div class="bd" dir="auto"><table>${b.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table></div>`
-      : x.pdp !== 'none' && typeof b === 'string' && b ? `<div class="bd" dir="auto">${b.split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('')}</div>`
+    const paras = (t) => t.split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('');
+    const table = (rows) => `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`;
+    const inner = Array.isArray(b) && b.length ? `<div class="bd" dir="auto">${table(b)}</div>`
+      : b && typeof b === 'object' && !Array.isArray(b) ? `<div class="bd" dir="auto">${paras(b.text || '')}${table(b.pairs || [])}</div>`   // 글 + 스펙
+      : x.combo !== 'none' && typeof b === 'string' && b ? `<div class="bd" dir="auto">${paras(b)}</div>`
       : '<div class="bd nil"></div>';
     return `<div class="tb pg cm ${S.market === 'lazada' ? 'lz' : 'sp'}"><i class="hd"></i>${inner}</div>`;
   };
+  // 판매 상태 · 근거(Status 칸 · 그 날짜) — 아주 작게
+  const mday = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'numeric', day: 'numeric' }).format(new Date(iso)); } catch (_) { return ''; } };
+  const stWord = (x) => `<span class="lv ${x.status}" title="${esc(x.status === 'unknown' ? '' : [x.stBy === 'live-list' ? T.byList : T.by, x.stFile, x.stAt].filter(Boolean).join(' · '))}">${esc(T.st[x.status])}${x.status !== 'unknown' && x.stAt ? ` · ${esc(x.stBy === 'live-list' ? T.byList : T.by)} <bdi>${esc(mday(x.stAt))}</bdi>` : ''}</span>`;
+  // 요소 태그 3개 (있는 것만 진하게): 글 · 스펙 · 이미지 N
+  const elTags = (x) => ['text', 'spec', 'img'].map((k) => `<span class="e${(x.elements || []).includes(k) ? ' y' : ''}">${esc(T.el[k])}${k === 'img' && x.imgs ? ` <bdi>${x.imgs}</bdi>` : ''}</span>`).join('');
   const card = (x) => {
-    const ty = `<span class="ty">${esc(typeName(x.pdp))}</span>`;
     const top = x.thumb ? `<div class="tb"><img data-src="${esc(x.thumb)}" data-full="${esc(x.full || x.thumb)}" alt="" decoding="async"></div>` : desc(x);
-    return `<div class="cd" tabindex="0" role="link" data-pid="${esc(x.pid)}">${top}<div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><div class="r2"><span>${esc(x.pid)}</span><span>v${x.n}</span>${ty}</div></div></div>`;
+    const marks = `${x.broken ? `<span class="bad">${esc(T.broken(x.broken))}</span>` : ''}${x.ready ? '<span class="ok">CLIA</span>' : ''}`;
+    return `<div class="cd" tabindex="0" role="link" data-pid="${esc(x.pid)}">${top}<div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><div class="r2"><span>${esc(x.pid)}</span><span>v${x.n}</span>${stWord(x)}</div><div class="r3">${elTags(x)}<span class="mk">${marks}</span></div></div></div>`;
   };
-  const row = (x) => `<tr class="r" tabindex="0" data-pid="${esc(x.pid)}"><td class="m">${esc(x.model || x.sku || x.pid)}</td><td class="id">${esc(x.pid)}</td><td class="t">${esc(typeName(x.pdp))}</td><td class="n">${x.n}</td><td class="t">${esc(fmt(x.last))}</td></tr>`;
+  const row = (x) => `<tr class="r" tabindex="0" data-pid="${esc(x.pid)}"><td class="m">${esc(x.model || x.sku || x.pid)}</td><td class="id">${esc(x.pid)}</td><td class="t">${esc(T.combo[x.combo] || '')}${x.imgs ? ` · <bdi>${x.imgs}</bdi>` : ''}</td><td class="t">${stWord(x)}</td><td class="n">${x.n}</td><td class="t">${esc(fmt(x.last))}</td></tr>`;
   async function page(my, offset) {
-    const p = query(); p.set('offset', offset); p.set('limit', 60); if (S.pdp) p.set('pdp', S.pdp);
+    const p = query(); p.set('offset', offset); p.set('limit', 60); FILT.forEach((k) => { if (S[k]) p.set(k, S[k]); });
     let d;
     try { d = await api('/api/v1/archive/list?' + p); } catch (e) { d = { items: [], total: 0, next: null }; }
     if (my !== S.seq) return null;
@@ -217,7 +291,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     IQ.q.length = 0;
     $('lst').innerHTML = !d.items.length ? `<div class="none">${esc(T.none)}</div>`
       : S.view === 'gal' ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div class="more" id="more"></div>`
-      : `<table><thead><tr><th>${esc(T.model)}</th><th class="id">${esc(T.pid)}</th><th>${esc(T.type)}</th><th class="n">${esc(T.vers)}</th><th>${esc(T.last)}</th></tr></thead><tbody id="items">${d.items.map(row).join('')}</tbody></table><div class="more" id="more"></div>`;
+      : `<table><thead><tr><th>${esc(T.model)}</th><th class="id">${esc(T.pid)}</th><th>${esc(T.type)}</th><th>Status</th><th class="n">${esc(T.vers)}</th><th>${esc(T.last)}</th></tr></thead><tbody id="items">${d.items.map(row).join('')}</tbody></table><div class="more" id="more"></div>`;
     $('lst').scrollTop = 0;
     watchImgs($('lst'));
     if ($('more') && moreIO) moreIO.observe($('more'));
@@ -238,10 +312,10 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
   $('lst').addEventListener('click', openFrom);
   $('lst').addEventListener('keydown', (e) => { if (e.key === 'Enter') openFrom(e); });
   let tq; $('q').oninput = () => { clearTimeout(tq); tq = setTimeout(() => { S.q = $('q').value; load(); }, 200); };
-  $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; S.pdp = ''; load(); };   // 한 나라 것만 — 바꾸면 배치 필터도 뺀다
+  $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; clearFilters(); load(); };   // 한 나라 것만 — 바꾸면 배치 필터도 뺀다
   $('days').onchange = () => { S.days = +$('days').value; load(); };
   $('batch').onclick = () => { S.batch = null; load(); };
-  document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => { S.market = t.dataset.m; S.pdp = ''; load(); }; });
+  document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => { S.market = t.dataset.m; clearFilters(); load(); }; });
 
   // ── 상품: 버전 고르기 → 바로 앞 버전 | 고른 버전 ──
   // 벌크 Check 프리뷰와 같은 마켓 프레임 (CliaMarket.page — 상단 바 + '상세' 칸). 안에는 설명 칸 내용만
@@ -270,7 +344,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     try { d = await api('/api/v1/archive/item?' + p); } catch (e) { return; }
     if (my !== S.seq) return;
     cur = d;
-    $('iModel').textContent = d.model || d.sku || d.pid; $('iPid').textContent = d.pid;
+    $('iModel').textContent = d.model || d.sku || d.pid; $('iPid').innerHTML = `${esc(d.pid)} · ${stWord({ status: d.status, stAt: d.statusAt, stFile: d.statusFile, stBy: d.statusBy })}`;
     $('vs').innerHTML = d.versions.map((x) => `<button type="button" role="tab" data-v="${x.v}" class="${x.v === d.v ? 'on' : ''}" aria-selected="${x.v === d.v}">${label(x)}</button>`).join('');
     const o = $('orig');
     if (d.before) { o.href = `/api/v1/archive/item/original?market=${S.market}&country=${S.country}&pid=${d.pid}&v=${d.v}`; o.removeAttribute('aria-disabled'); }
