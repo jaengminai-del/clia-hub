@@ -97,7 +97,8 @@ const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => St
 /** 화면에 내보내는 모양 — 비밀번호 · 잠금 내부 값은 빼고 */
 const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
   createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange, invited: !a.pw && !!a.profileOpen,
-  avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null });
+  avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null,
+  askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked });   // 처음 로그인 때 프로필 사진 고르기 (한 번)
 const activeAdmins = () => A.accounts.filter((a) => a.status === 'active' && a.role === 'admin');
 
 /** 이름 · 팀 · 소속 확인 (가입 · 초대 받기가 같이 쓴다) → { error } | 값. 목록에는 아직 넣지 않는다 */
@@ -462,7 +463,7 @@ async function setAvatar(a, buf) {
   fs.mkdirSync(fp('avatars'), { recursive: true }); fs.writeFileSync(avPath(a.id, type), buf);
   await store().putBuffer(`auth/avatars/${a.id}.${AV_TYPES[type]}`, buf, type).catch((e) => console.warn('[auth] 사진 버킷 저장 실패', e.message));
   if (old && old.type !== type) await dropAvatarFile(a.id, old.type);
-  a.avatar = { type, at: now(), size: buf.length }; a.updatedAt = now(); saveA();
+  a.avatar = { type, at: now(), size: buf.length }; a.avatarAsked = true; a.updatedAt = now(); saveA();
   logEvent('avatar_set', a.id, a.id, {});
   return { ok: true };
 }
@@ -477,6 +478,8 @@ async function removeAvatar(a) {
   logEvent('avatar_remove', a.id, a.id, {});
   return { ok: true };
 }
+/** 처음 로그인 창에서 [나중에 할게요] — 다시 묻지 않는다 */
+function skipAvatar(a) { if (!a.avatarAsked) { a.avatarAsked = true; a.updatedAt = now(); saveA(); logEvent('avatar_skip', a.id, a.id, {}); } return { ok: true }; }
 /** → { type, buf } | null (로컬에 없으면 버킷에서) */
 async function getAvatar(id) {
   await load();
@@ -487,6 +490,6 @@ async function getAvatar(id) {
 }
 
 const listsView = async () => { await load(); const L = lists(); return { teams: L.teams.slice(), companies: L.companies.slice() }; };
-module.exports = { saveAccounts: () => saveA(), setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };

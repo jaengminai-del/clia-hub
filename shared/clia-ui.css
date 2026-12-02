@@ -323,10 +323,10 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-acc-photo { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
 .clia-acc-photo .clia-link { font-size: 13px; }
 .clia-acc-pop > .clia-err { margin: -8px 0 0; }
-/* AI 로 만들기 (2026-12-02): 스타일 · 몇 단어 · 고를 그림 두 장 */
-.clia-acc-ai { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--clia-gray-200); }
-.clia-acc-ai[hidden], .clia-acc-picks[hidden] { display: none; }
-.clia-acc-ai .clia-field label { margin-bottom: 6px; }
+/* AI 로 만들기 · 캐릭터 고르기 (2026-12-02): 패널 안에서 펼치는 칸 */
+.clia-acc-ai, .clia-acc-sub { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--clia-gray-200); }
+.clia-acc-ai[hidden], .clia-acc-sub[hidden], .clia-acc-picks[hidden] { display: none; }
+.clia-acc-ai .clia-field label, .clia-acc-sub .clia-field label { margin-bottom: 6px; }
 .clia-acc-ai .clia-input { height: 40px; font-size: 13px; }
 .clia-acc-ai > p { margin: 0; font-size: 13px; }
 .clia-acc-left { font-size: 13px; color: var(--clia-gray-900); }
@@ -334,6 +334,22 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-acc-pick { width: 96px; height: 96px; padding: 0; border: 2px solid var(--clia-gray-200); border-radius: 50%; background: var(--clia-gray-100); overflow: hidden; cursor: pointer; }
 .clia-acc-pick:hover, .clia-acc-pick:focus-visible { border-color: var(--clia-brand); outline: none; }
 .clia-acc-pick img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* 캐릭터 얼굴 4×2 · 배경색 견본 (색은 고른 값 — 그림 내용) */
+.clia-acc-faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; justify-items: center; }
+.clia-acc-face { width: 60px; height: 60px; padding: 0; border: 2px solid transparent; border-radius: 50%; overflow: hidden; cursor: pointer; box-shadow: 0 0 0 1px var(--clia-gray-200); }
+.clia-acc-face img { display: block; width: 100%; height: 100%; }
+.clia-acc-face:hover, .clia-acc-face:focus-visible { box-shadow: 0 0 0 1px var(--clia-gray-700); outline: none; }
+.clia-acc-face[aria-checked="true"] { border-color: #fff; box-shadow: 0 0 0 2px var(--clia-gray-900); }
+.clia-acc-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.clia-acc-sw { width: 28px; height: 28px; padding: 0; border: 2px solid #fff; border-radius: 50%; cursor: pointer; box-shadow: 0 0 0 1px var(--clia-gray-300); }
+.clia-acc-sw:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.clia-acc-sw[aria-checked="true"] { box-shadow: 0 0 0 2px var(--clia-gray-900); }
+.clia-acc-sub > .clia-field { margin: 0; }
+/* 처음 로그인 · 프로필 사진 고르기 (2026-12-02): 허브의 Review · 벌크 화면(위에 덮는 창)보다 위 */
+.clia-modal.clia-modal-top { z-index: 2147483600; }
+.clia-acc-first { display: flex; align-items: center; gap: 16px; }
+.clia-acc-first .clia-login-msg { font-size: 14px; }
+.clia-acc-av.clia-acc-av-lg { width: 96px; height: 96px; }
 
 /* 261008 보정: 목록 폭·배지 줄바꿈, 대표 이미지, GEO 점 */
 .clia-hub .left { width: 480px; min-width: 480px; }
