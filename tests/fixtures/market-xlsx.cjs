@@ -128,6 +128,13 @@ async function shopeeRows(rows) {
     ['Product ID', 'Product Name', 'Product Description', 'Parent SKU', 'Variation SKU', ...(st ? ['Status'] : [])]];
   return build({ sheetName: 'Template', rows: [...head, ...rows.map(([id, name, desc, sku, status]) => [id, name, desc, sku, '', ...(st ? [status ?? ''] : [])])] });
 }
+// 상태 목록 엑셀 (설명 칸 없음): Shopee 내보내기(이미지 · media) 형식에 사람이 'Live' 칸을 붙인 것 — rows = [[상품 ID, parent SKU, 상품명, Live 값]]
+//   headed: 'Live' 대신 쓸 머리글 (예: 'Status')
+async function liveList(rows, { head = 'Live', sheetName = 'Shopee_SKU_ALL' } = {}) {
+  const h = [['et_title_product_id', 'et_title_parent_sku', 'et_title_product_name', 'et_title_image_1', 'Shopee Product URL', head],
+    ['Product ID', 'Parent SKU', 'Product Name', 'Cover image', 'URL', '']];
+  return build({ sheetName, rows: [...h, ...rows.map(([id, sku, name, live]) => [id, sku, name, '', `https://shopee.co.th/product/1/${id}`, live ?? ''])] });
+}
 // 행을 직접 주는 Lazada 형식 엑셀 (Status 열 있음): rows = [[상품 ID, 상품명, 설명(HTML), SellerSku, Status]]
 async function lazadaRows(rows) {
   const head = [['PrimaryCategory', 'ItemId', 'name', 'description', 'SellerSku', 'status'],
@@ -135,4 +142,4 @@ async function lazadaRows(rows) {
   return build({ sheetName: 'Products', rows: [...head, ...rows.map(([id, name, desc, sku, st]) => [10003462, id, name, desc, sku, st])], styleOf: (r) => (r === 2 ? 1 : 0) });
 }
 
-module.exports = { shopeeRows, lazadaRows, synthetic, generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };
+module.exports = { shopeeRows, lazadaRows, liveList, synthetic, generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };

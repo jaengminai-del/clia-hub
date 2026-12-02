@@ -150,23 +150,23 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     en: { st: { live: 'Live', 'not-live': 'Not live', unknown: 'Unknown', all: 'All' }, el: { text: 'Text', spec: 'Specs', img: 'Images' },
       combo: { 'text-spec-img': 'Text+Specs+Images', 'text-img': 'Text+Images', 'spec-img': 'Specs+Images', img: 'Images only', 'text-spec': 'Text+Specs', text: 'Text only', spec: 'Specs only', none: 'Empty' },
       fix: { any: 'To fix', empty: 'Empty', noimg: 'No images', broken: 'Broken images', imgonly: 'Images only', over: 'Over limit' },
-      ready: 'Ready', need: 'Needs CLIA', copy: 'Copy IDs', copied: (n) => `Copied ${n}`, broken: (n) => `${n} broken`, by: 'Status' },
+      ready: 'Ready', need: 'Needs CLIA', copy: 'Copy IDs', copied: (n) => `Copied ${n}`, broken: (n) => `${n} broken`, byList: 'Live list', by: 'Status' },
     ko: { st: { live: '라이브', 'not-live': '라이브 아님', unknown: '모름', all: '전체' }, el: { text: '글', spec: '스펙', img: '이미지' },
       combo: { 'text-spec-img': '글+스펙+이미지', 'text-img': '글+이미지', 'spec-img': '스펙+이미지', img: '이미지만', 'text-spec': '글+스펙', text: '글만', spec: '스펙만', none: '비어 있음' },
       fix: { any: '고칠 것', empty: '비어 있음', noimg: '이미지 없음', broken: '이미지 깨짐', imgonly: '이미지만', over: '한도 초과' },
-      ready: '바로 교체', need: 'CLIA 준비 필요', copy: 'ID 복사', copied: (n) => `${n}개 복사함`, broken: (n) => `깨짐 ${n}`, by: 'Status 열' },
+      ready: '바로 교체', need: 'CLIA 준비 필요', copy: 'ID 복사', copied: (n) => `${n}개 복사함`, broken: (n) => `깨짐 ${n}`, byList: 'Live 목록', by: 'Status 열' },
     th: { st: { live: 'ไลฟ์', 'not-live': 'ไม่ไลฟ์', unknown: 'ไม่ทราบ', all: 'ทั้งหมด' }, el: { text: 'ข้อความ', spec: 'สเปก', img: 'รูป' },
       combo: { 'text-spec-img': 'ข้อความ+สเปก+รูป', 'text-img': 'ข้อความ+รูป', 'spec-img': 'สเปก+รูป', img: 'รูปอย่างเดียว', 'text-spec': 'ข้อความ+สเปก', text: 'ข้อความอย่างเดียว', spec: 'สเปกอย่างเดียว', none: 'ว่าง' },
       fix: { any: 'ต้องแก้', empty: 'ว่าง', noimg: 'ไม่มีรูป', broken: 'รูปเสีย', imgonly: 'รูปอย่างเดียว', over: 'เกินขีดจำกัด' },
-      ready: 'พร้อม', need: 'ต้องมี CLIA', copy: 'คัดลอกรหัส', copied: (n) => `คัดลอก ${n}`, broken: (n) => `เสีย ${n}`, by: 'Status' },
+      ready: 'พร้อม', need: 'ต้องมี CLIA', copy: 'คัดลอกรหัส', copied: (n) => `คัดลอก ${n}`, broken: (n) => `เสีย ${n}`, byList: 'รายการ Live', by: 'Status' },
     de: { st: { live: 'Live', 'not-live': 'Nicht live', unknown: 'Unbekannt', all: 'Alle' }, el: { text: 'Text', spec: 'Specs', img: 'Bilder' },
       combo: { 'text-spec-img': 'Text+Specs+Bilder', 'text-img': 'Text+Bilder', 'spec-img': 'Specs+Bilder', img: 'Nur Bilder', 'text-spec': 'Text+Specs', text: 'Nur Text', spec: 'Nur Specs', none: 'Leer' },
       fix: { any: 'Zu beheben', empty: 'Leer', noimg: 'Keine Bilder', broken: 'Defekte Bilder', imgonly: 'Nur Bilder', over: 'Über Limit' },
-      ready: 'Bereit', need: 'CLIA fehlt', copy: 'IDs kopieren', copied: (n) => `${n} kopiert`, broken: (n) => `${n} defekt`, by: 'Status' },
+      ready: 'Bereit', need: 'CLIA fehlt', copy: 'IDs kopieren', copied: (n) => `${n} kopiert`, broken: (n) => `${n} defekt`, byList: 'Live-Liste', by: 'Status' },
     ar: { st: { live: 'نشط', 'not-live': 'غير نشط', unknown: 'غير معروف', all: 'الكل' }, el: { text: 'نص', spec: 'مواصفات', img: 'صور' },
       combo: { 'text-spec-img': 'نص+مواصفات+صور', 'text-img': 'نص+صور', 'spec-img': 'مواصفات+صور', img: 'صور فقط', 'text-spec': 'نص+مواصفات', text: 'نص فقط', spec: 'مواصفات فقط', none: 'فارغ' },
       fix: { any: 'للإصلاح', empty: 'فارغ', noimg: 'بلا صور', broken: 'صور معطلة', imgonly: 'صور فقط', over: 'تجاوز الحد' },
-      ready: 'جاهز', need: 'يحتاج CLIA', copy: 'نسخ المعرّفات', copied: (n) => `تم نسخ ${n}`, broken: (n) => `${n} معطلة`, by: 'Status' },
+      ready: 'جاهز', need: 'يحتاج CLIA', copy: 'نسخ المعرّفات', copied: (n) => `تم نسخ ${n}`, broken: (n) => `${n} معطلة`, byList: 'قائمة Live', by: 'Status' },
   };
   for (const k of Object.keys(TX)) Object.assign(TX[k], TX2[k]);
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
@@ -262,7 +262,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
   };
   // 판매 상태 · 근거(Status 칸 · 그 날짜) — 아주 작게
   const mday = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'numeric', day: 'numeric' }).format(new Date(iso)); } catch (_) { return ''; } };
-  const stWord = (x) => `<span class="lv ${x.status}" title="${esc(x.status === 'unknown' ? '' : [T.by, x.stFile, x.stAt].filter(Boolean).join(' · '))}">${esc(T.st[x.status])}${x.status !== 'unknown' && x.stAt ? ` · ${esc(T.by)} <bdi>${esc(mday(x.stAt))}</bdi>` : ''}</span>`;
+  const stWord = (x) => `<span class="lv ${x.status}" title="${esc(x.status === 'unknown' ? '' : [x.stBy === 'live-list' ? T.byList : T.by, x.stFile, x.stAt].filter(Boolean).join(' · '))}">${esc(T.st[x.status])}${x.status !== 'unknown' && x.stAt ? ` · ${esc(x.stBy === 'live-list' ? T.byList : T.by)} <bdi>${esc(mday(x.stAt))}</bdi>` : ''}</span>`;
   // 요소 태그 3개 (있는 것만 진하게): 글 · 스펙 · 이미지 N
   const elTags = (x) => ['text', 'spec', 'img'].map((k) => `<span class="e${(x.elements || []).includes(k) ? ' y' : ''}">${esc(T.el[k])}${k === 'img' && x.imgs ? ` <bdi>${x.imgs}</bdi>` : ''}</span>`).join('');
   const card = (x) => {
@@ -344,7 +344,7 @@ tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
     try { d = await api('/api/v1/archive/item?' + p); } catch (e) { return; }
     if (my !== S.seq) return;
     cur = d;
-    $('iModel').textContent = d.model || d.sku || d.pid; $('iPid').innerHTML = `${esc(d.pid)} · ${stWord({ status: d.status, stAt: d.statusAt, stFile: d.statusFile })}`;
+    $('iModel').textContent = d.model || d.sku || d.pid; $('iPid').innerHTML = `${esc(d.pid)} · ${stWord({ status: d.status, stAt: d.statusAt, stFile: d.statusFile, stBy: d.statusBy })}`;
     $('vs').innerHTML = d.versions.map((x) => `<button type="button" role="tab" data-v="${x.v}" class="${x.v === d.v ? 'on' : ''}" aria-selected="${x.v === d.v}">${label(x)}</button>`).join('');
     const o = $('orig');
     if (d.before) { o.href = `/api/v1/archive/item/original?market=${S.market}&country=${S.country}&pid=${d.pid}&v=${d.v}`; o.removeAttribute('aria-disabled'); }
