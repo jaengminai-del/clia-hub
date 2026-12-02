@@ -30,8 +30,9 @@ const T = {
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fs = require('fs');
 const path = require('path');
-// 표 칸 색 (다크 모드에서도 이대로): 라벨 · 값 · 구분선
-const P = { label: '#f5f5f5', value: '#ffffff', line: '#eaeaea' };
+// 표 칸 색 (다크 모드에서도 이대로): 라벨 · 값 · 구분선 · 표 바탕
+//   2026-12-02 피드백: 흰 카드 위에 흰 표라 표가 안 보였다 → CLIA 웜 그레이 (shared/clia-ui.css --clia-gray-50/100/200)
+const P = { label: '#F6F3EB', value: '#FAF9F5', line: '#E6E1D6' };
 
 // ── 메일 속 주소: 늘 운영 절대 https (2026-12-02) — 상대 주소 · http · 내부 주소(localhost · *.internal · 사설 IP)면 운영 주소로 ──
 const PROD = 'https://clia.lge-d2c.com';
@@ -110,13 +111,15 @@ function shell(o) {
   <style>
     :root { color-scheme: light only; supported-color-schemes: light only; }
     body, .cm-page { background:${T.bg} !important; }
-    .cm-card, .cm-val, .cm-panel, .cm-btn2 { background:${T.surface} !important; }
+    .cm-card, .cm-btn2 { background:${T.surface} !important; }
+    .cm-val, .cm-panel { background:${P.value} !important; }
     .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
     .cm-fg, .cm-val { color:${T.fg} !important; }
     .cm-btn { background:${T.accent} !important; color:${T.onAccent} !important; }
     @media (prefers-color-scheme: dark) {
       body, .cm-page { background:${T.bg} !important; }
-      .cm-card, .cm-val, .cm-panel, .cm-btn2 { background:${T.surface} !important; }
+      .cm-card, .cm-btn2 { background:${T.surface} !important; }
+      .cm-val, .cm-panel { background:${P.value} !important; }
       .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
       .cm-fg, .cm-val { color:${T.fg} !important; }
       .cm-muted { color:${T.muted} !important; }
@@ -127,7 +130,8 @@ function shell(o) {
     [data-ogsc] .cm-muted { color:${T.muted} !important; }
     [data-ogsc] .cm-lab { color:#6b6b6b !important; }
     [data-ogsb] body, [data-ogsb] .cm-page { background-color:${T.bg} !important; }
-    [data-ogsb] .cm-card, [data-ogsb] .cm-val, [data-ogsb] .cm-panel, [data-ogsb] .cm-btn2 { background-color:${T.surface} !important; }
+    [data-ogsb] .cm-card, [data-ogsb] .cm-btn2 { background-color:${T.surface} !important; }
+    [data-ogsb] .cm-val, [data-ogsb] .cm-panel { background-color:${P.value} !important; }
     [data-ogsb] .cm-lab { background-color:${P.label} !important; }
     [data-ogsb] .cm-btn { background-color:${T.accent} !important; }
     [data-ogsc] .cm-btn { color:${T.onAccent} !important; }
