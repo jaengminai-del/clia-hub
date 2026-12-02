@@ -151,7 +151,10 @@ function lev(a, b) {
   }
   return prev[b.length];
 }
-const lists = () => (A.lists = A.lists || { teams: [], companies: [] });
+// 팀 기본 목록 (2026-12-02 피드백): D2C Contents · OBS · AX Contents — 늘 맨 위, 직접 적은 팀은 그 아래 가나다순. 비슷하게 적으면 이 이름으로 합친다
+const TEAM_PRESETS = ['D2C Contents', 'OBS', 'AX Contents'];
+const lists = () => { A.lists = A.lists || { teams: [], companies: [] }; for (const t of TEAM_PRESETS) if (!A.lists.teams.includes(t)) A.lists.teams.push(t); return A.lists; };
+const orderTeams = (xs) => [...TEAM_PRESETS, ...xs.filter((x) => !TEAM_PRESETS.includes(x)).sort((a, b) => a.localeCompare(b))];
 /** 적은 값 → 목록의 이름 (같거나 비슷하면 이미 있는 것, 아니면 새로 넣는다) */
 function canon(kind, raw) {
   const label = String(raw || '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 80), k = normKey(label);
@@ -169,7 +172,7 @@ function canon(kind, raw) {
   return label;
 }
 // 직접 적은 회사가 HSAD · LG전자 법인이면 그 선택지로
-const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr'] };
+const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
 const orgOf = (raw) => { const k = normKey(raw); for (const [code, names] of Object.entries(ORG_NAMES)) if (names.some((n) => n === k || (k.length >= 6 && lev(n, k) <= 1))) return code; return null; };
 function seedLists() {   // 예전 계정의 팀 · 회사도 목록에
   const L = lists();
@@ -489,7 +492,7 @@ async function getAvatar(id) {
   return { type: a.avatar.type, buf: fs.readFileSync(p) };
 }
 
-const listsView = async () => { await load(); const L = lists(); return { teams: L.teams.slice(), companies: L.companies.slice() }; };
+const listsView = async () => { await load(); const L = lists(); return { teams: orderTeams(L.teams), companies: L.companies.slice() }; };
 module.exports = { saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
