@@ -7,7 +7,8 @@ const crypto = require('crypto');
 const express = require('express');
 const JSZip = require('jszip');
 
-for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET)/.test(k)) delete process.env[k];   // 버킷에 쓰지 않게
+// 버킷에 쓰지 않게 — crawl-store.js config() 가 읽는 이름 모두 (컨테이너에 BUCKET · ENDPOINT · ACCESS_KEY_ID 등이 있을 수 있다)
+for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k)) delete process.env[k];
 process.env.APPROVAL_GATE = '0';
 delete process.env.PUBLIC_BASE_URL;   // 메일 링크는 이 테스트 서버 주소로
 // 메일: 가짜 Resend (실제 발송 없음) — 보낸 것은 GET /__test/mails 로 본다
@@ -24,6 +25,36 @@ const jobs = require('../../bulk-jobs');
 const share = require('../../bulk-share');
 
 const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-review-ui-'));
+// 진짜 슬라이스 (2026-12-02, 하나씩 보기 화질): FIXTURE_SLICES_DIR=<폴더/<hash 20자>/slice_NN.jpg> 이거나 FIXTURE_SLICES=1 이면 Pillow 로 만든 1000px JPEG.
+//   앞 몇 제품이 /media/slices/… 를 쓰고 작은 · 큰 사본은 slice-preview.js 가 이 폴더에서 만든다 (만든 사본도 임시 폴더에)
+const slicePreview = require('../../slice-preview');
+let SLICES = process.env.FIXTURE_SLICES_DIR || '';
+if (!SLICES && process.env.FIXTURE_SLICES === '1') {
+  SLICES = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-slices-'));
+  require('child_process').execFileSync('python3', ['-c', `
+import os, sys
+from PIL import Image, ImageDraw
+root = sys.argv[1]
+for p in range(5):
+    d = os.path.join(root, ("%020x" % (0xabc0 + p)))
+    os.makedirs(d, exist_ok=True)
+    for i in range(4):
+        im = Image.new("RGB", (1000, 1300), (246, 244, 240))
+        g = ImageDraw.Draw(im)
+        g.rectangle([60, 120, 940, 620], fill=(60 + 40 * i, 90, 120))
+        for r in range(12):
+            y = 700 + r * 46
+            g.line([60, y, 940, y], fill=(200, 196, 188), width=2)
+            g.text((80, y + 12), "Spec %d-%d  Energy class A+++  1,234 kWh" % (i, r), fill=(30, 30, 30))
+        im.save(os.path.join(d, "slice_%02d.jpg" % (i + 1)), "JPEG", quality=88)
+`, SLICES]);
+}
+if (SLICES) {
+  slicePreview.paths.src = SLICES;
+  for (const K of Object.values(slicePreview.KINDS)) K.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-slices-out-'));
+}
+const sliceSets = SLICES ? fs.readdirSync(SLICES).filter((h) => /^[0-9a-f]{20}$/.test(h)).sort()
+  .map((h) => fs.readdirSync(path.join(SLICES, h)).filter((f) => /^[\w-]+\.jpg$/.test(f)).sort().map((f) => `/media/slices/${h}/${f}`)) : [];
 crawler.OUT_DIR = OUT;
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const sheet = 'xl/worksheets/sheet1.xml';
@@ -52,7 +83,7 @@ async function main() {
     const row = i + 2, text = model + ' PDP';
     texts.set(row, text);
     const n = 6 + (i % 4);
-    const imgs = Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
+    const imgs = sliceSets[i] || Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
     const it = { row, slug, model, url: `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`, status: 'ok', unified: true, hash: sha(text).slice(0, 20), contentDigest: sha(text), imgs, ai: [] };
     // AI 가 걸린 것 몇 개 (막지는 않는 것: 빠진 문구 — 사람이 승인할 수 있다)
     if (i === 1 || i === 6 || i === 10) it.ai = [{ k: 'txt', ok: false, n: 2, issues: [{ lines: ['Energy saving up to 30%', 'Wi-Fi ThinQ app'], regions: [{ slice: 2, y: 0.42, h: 0.18 }] }] }];
@@ -87,6 +118,12 @@ async function main() {
       <rect x="60" y="880" width="480" height="28" rx="6" fill="${i === 1 ? '#888' : '#c8c3bb'}"/><rect x="60" y="930" width="360" height="28" rx="6" fill="${i === 1 ? '#666' : '#ddd8cf'}"/></svg>`);
   });
   app.get('/__test/mails', (req, res) => res.json(SENT));
+  app.get('/media/slices/:h/:f', (req, res) => {   // 원본 (운영은 server.js)
+    const { h, f } = req.params;
+    if (!SLICES || !/^[0-9a-f]{20}$/.test(h) || !/^[\w-]+\.jpg$/.test(f)) return res.status(404).end();
+    res.set('Cache-Control', 'public, max-age=31536000, immutable').sendFile(path.join(SLICES, h, f));
+  });
+  app.use(slicePreview.router);
   app.use(require('../../bulk-routes').router);
   app.use(share.router);
   app.use(require('../../review-log').router);
@@ -97,7 +134,7 @@ async function main() {
     const r = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/bulk/jobs/${id}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json());
     process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, token: r.url.split('/').pop() }) + '\n');
   });
-  const bye = () => { try { fs.rmSync(OUT, { recursive: true, force: true }); fs.rmSync(path.join(jobs.DIR, id), { recursive: true, force: true }); } catch (_) {} process.exit(0); };
+  const bye = () => { try { slicePreview._stop(); } catch (_) {} try { fs.rmSync(OUT, { recursive: true, force: true }); fs.rmSync(path.join(jobs.DIR, id), { recursive: true, force: true }); } catch (_) {} process.exit(0); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
