@@ -237,7 +237,9 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.match(sent[0].text, /Jang asked you to review these PDPs\./);
   assert.match(sent[0].text, /From: Jang/);
   const mailed = await pg.locator('#rvLink').inputValue();
-  assert.ok(sent[0].text.includes(mailed + '?lang=en'));
+  // 메일 속 링크는 늘 운영 https 주소 (테스트 서버는 http://127.0.0.1 — bulk-mail.js publicUrl 이 경로만 두고 바꾼다)
+  assert.ok(sent[0].text.includes('https://clia.lge-d2c.com' + new URL(mailed).pathname + '?lang=en'));
+  assert.equal(sent[0].attachments[0].content_id, 'clia-lg-logo');
   // 켜진 링크가 있으면 [새 링크로 보내기] 한 가지 → 알림에 '이전 링크는 꺼졌어요'
   assert.equal(await pg.locator('#rvSend').textContent(), 'Send with new link');
   await pg.fill('#rvMail', 'lee@lge.com');

@@ -8,6 +8,11 @@
  * 바탕으로 한다 — 흰 카드, 큰 제목 · 회색 본문, 회색 정보 칸, 8px 빨간 버튼. 머리는 CLIA 화면 상단과 같게
  * (LG 로고 | CLIA Content Hub). 로고는 메일 프로그램이 SVG 를 못 그려서 PNG(shared/assets/lg-logo-mail.png, 3배).
  * 메일 프로그램 제약도 같다: 표로만 배치, 인라인 스타일 + bgcolor, 웹 글꼴 없음, 숨은 미리보기 줄.
+ * 2026-12-02 (장혁님 받은 메일 — 로고 깨짐 · 다크 모드에서 표가 투명):
+ *   로고는 메일에 붙인 그림(Resend attachments content_id, src="cid:clia-lg-logo") — 외부 그림을 막는 메일 프로그램에서도 보인다.
+ *   그림이 아예 안 뜨면 alt 'LG' 가 LG 빨강 굵은 글자로. 링크 · 주소는 늘 운영 절대 https (PUBLIC_BASE_URL, 아니면 https://clia.lge-d2c.com).
+ *   다크 모드: color-scheme 'light only' + 모든 칸 bgcolor · background 명시 + Outlook([data-ogsc]/[data-ogsb]) · prefers-color-scheme 규칙 —
+ *   밝은 바탕 그대로 (표: 라벨 칸 #f5f5f5 · 값 칸 #ffffff · 구분선 #eaeaea). 보내는 쪽은 build*() 가 주는 attachments 를 같이 보낸다.
  * 내용은 짧게: 제목 · 한 줄 · 정보 칸 · 버튼 하나, 아래 작은 글 없음. 언어: CLIA 법인 언어 en(영국) · de(독일) · th(태국) · ar(사우디, 오른쪽→왼쪽) + 확인용 ko, 그 밖은 en.
  */
 
@@ -23,29 +28,72 @@ const T = {
   hdLine: '#E6E1D6', hdTitle: '#262626',
 };
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fs = require('fs');
+const path = require('path');
+// 표 칸 색 (다크 모드에서도 이대로): 라벨 · 값 · 구분선
+const P = { label: '#f5f5f5', value: '#ffffff', line: '#eaeaea' };
+
+// ── 메일 속 주소: 늘 운영 절대 https (2026-12-02) — 상대 주소 · http · 내부 주소(localhost · *.internal · 사설 IP)면 운영 주소로 ──
+const PROD = 'https://clia.lge-d2c.com';
+function publicBase(prefer) {
+  for (const c of [process.env.PUBLIC_BASE_URL, process.env.PUBLIC_BASE, prefer]) {
+    let u; try { u = new URL(String(c || '')); } catch (_) { continue; }
+    if (u.protocol !== 'https:') continue;
+    if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|\[?::1\]?)/.test(u.hostname) || /\.(internal|local)$/.test(u.hostname)) continue;
+    return u.origin;
+  }
+  return PROD;
+}
+/** 이미 만든 절대 주소(공유 링크 등)가 내부 · http 면 같은 경로를 운영 주소로 */
+function publicUrl(url, prefer) {
+  let u; try { u = new URL(String(url || ''), publicBase(prefer)); } catch (_) { return publicBase(prefer); }
+  const b = publicBase(prefer);
+  if (u.origin !== b && publicBase(u.origin) !== u.origin) return new URL(u.pathname + u.search + u.hash, b).toString();   // 내부 · http → 운영 주소, 경로는 그대로
+  return u.toString();
+}
+
+// ── 로고: 메일에 붙인 그림 (CID) — 외부 그림을 막아도 보인다. 파일이 없으면 운영 주소의 그림 ──
+const LOGO_CID = 'clia-lg-logo';
+let logoB64 = null;
+function logoAttachment() {
+  if (logoB64 == null) { try { logoB64 = fs.readFileSync(path.join(__dirname, 'shared', 'assets', 'lg-logo-mail.png')).toString('base64'); } catch (_) { logoB64 = ''; } }
+  return logoB64 ? { filename: 'lg-logo.png', content: logoB64, content_type: 'image/png', content_id: LOGO_CID } : null;
+}
+/** shell 의 logo · 보낼 attachments 를 함께 */
+function logoFor(base) {
+  const a = logoAttachment();
+  return a ? { src: `cid:${LOGO_CID}`, attachments: [a] } : { src: `${publicBase(base)}/shared/assets/lg-logo-mail.png`, attachments: [] };
+}
 
 // ── emailTheme.ts 의 조각들 ──
-const heading = (s) => `<div style="font-size:28px;line-height:1.3;font-weight:800;letter-spacing:-0.6px;color:${T.fg};padding-bottom:12px;word-break:keep-all;">${esc(s)}</div>`;
-const paragraph = (s) => `<div style="font-size:15px;line-height:1.7;color:${T.muted};padding-bottom:14px;word-break:keep-all;">${esc(s)}</div>`;
-const dataRow = (label, value, color, html, first) => `<tr>
-    <td style="padding:11px 18px;border-top:${first ? '0' : `1px solid ${T.border}`};font-family:${T.font};font-size:13px;font-weight:700;letter-spacing:0;color:${T.muted2};width:40%;vertical-align:top;word-break:keep-all;">${esc(label)}</td>
-    <td style="padding:11px 18px;border-top:${first ? '0' : `1px solid ${T.border}`};font-family:${T.font};font-size:15px;font-weight:700;color:${color || T.fg};word-break:break-all;">${html ? value : esc(value)}</td>
+const heading = (s) => `<div class="cm-fg" style="font-size:28px;line-height:1.3;font-weight:800;letter-spacing:-0.6px;color:${T.fg};padding-bottom:12px;word-break:keep-all;">${esc(s)}</div>`;
+const paragraph = (s) => `<div class="cm-muted" style="font-size:15px;line-height:1.7;color:${T.muted};padding-bottom:14px;word-break:keep-all;">${esc(s)}</div>`;
+const dataRow = (label, value, color, html, first) => `<tr class="cm-val" bgcolor="${P.value}" style="background:${P.value};">
+    <td class="cm-lab" bgcolor="${P.label}" style="background:${P.label};background-color:${P.label};padding:11px 18px;border-top:${first ? '0' : `1px solid ${P.line}`};font-family:${T.font};font-size:13px;font-weight:700;letter-spacing:0;color:#6b6b6b;width:40%;vertical-align:top;word-break:keep-all;">${esc(label)}</td>
+    <td class="cm-val" bgcolor="${P.value}" style="background:${P.value};background-color:${P.value};padding:11px 18px;border-top:${first ? '0' : `1px solid ${P.line}`};border-left:1px solid ${P.line};font-family:${T.font};font-size:15px;font-weight:700;color:${color || T.fg};word-break:break-all;">${html ? value : esc(value)}</td>
   </tr>`;
-const panel = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.bg}" style="margin:10px 0 22px;background:${T.bg};border:1px solid ${T.border};border-radius:${T.radiusPanel};border-collapse:separate;">
+const panel = (rows) => `<table class="cm-panel" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${P.value}" style="margin:10px 0 22px;background:${P.value};background-color:${P.value};border:1px solid ${P.line};border-radius:${T.radiusPanel};border-collapse:separate;overflow:hidden;">
     ${rows}
   </table>`;
-const tag = (s) => `<span style="display:inline-block;margin-top:6px;padding:3px 9px;border-radius:999px;background:#EEF7F1;color:#1E7F4F;font-size:12px;font-weight:700;letter-spacing:0;white-space:nowrap;">✓ ${esc(s)}</span>`;
-const button = (label, href) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td align="center" style="padding:10px 0 4px;">
-      <a href="${esc(href)}" style="font-family:${T.font};display:inline-block;background:${T.accent};color:${T.onAccent};font-weight:700;font-size:15px;line-height:1;padding:14px 32px;border-radius:${T.radiusButton};text-decoration:none;">${esc(label)}</a>
+const tag = (s) => `<span class="cm-tag" style="display:inline-block;margin-top:6px;padding:3px 9px;border-radius:999px;background:#EEF7F1;color:#1E7F4F;font-size:12px;font-weight:700;letter-spacing:0;white-space:nowrap;">✓ ${esc(s)}</span>`;
+const button = (label, href) => `<table class="cm-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.surface}" style="background:${T.surface};"><tr>
+    <td class="cm-card" align="center" bgcolor="${T.surface}" style="background:${T.surface};padding:10px 0 4px;">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="cm-btn" bgcolor="${T.accent}" style="background:${T.accent};background-color:${T.accent};border-radius:${T.radiusButton};">
+      <a class="cm-btn" href="${esc(href)}" style="font-family:${T.font};display:inline-block;background:${T.accent};background-color:${T.accent};color:${T.onAccent};font-weight:700;font-size:15px;line-height:1;padding:14px 32px;border-radius:${T.radiusButton};text-decoration:none;">${esc(label)}</a>
+      </td></tr></table>
     </td>
   </tr></table>`;
 
-/** 버튼 두 개 — 빨간 버튼(주) + 테두리 버튼(보조). */
-const buttons = (a, b) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-    <td align="center" style="padding:10px 0 4px;">
-      <a href="${esc(a[1])}" style="font-family:${T.font};display:inline-block;background:${T.accent};color:${T.onAccent};font-weight:700;font-size:15px;line-height:1;padding:14px 26px;border-radius:${T.radiusButton};text-decoration:none;margin:0 4px 8px;">${esc(a[0])}</a>
-      ${b ? `<a href="${esc(b[1])}" style="font-family:${T.font};display:inline-block;background:${T.surface};color:${T.fg};font-weight:700;font-size:15px;line-height:1;padding:13px 25px;border:1px solid #d4d4d4;border-radius:${T.radiusButton};text-decoration:none;margin:0 4px 8px;">${esc(b[0])}</a>` : ''}
+/** 버튼 두 개 — 빨간 버튼(주) + 테두리 버튼(보조). 칸마다 배경을 적어 다크 모드에서도 그대로 (2026-12-02) */
+const buttons = (a, b) => `<table class="cm-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.surface}" style="background:${T.surface};"><tr>
+    <td class="cm-card" align="center" bgcolor="${T.surface}" style="background:${T.surface};padding:10px 0 4px;">
+      <table role="presentation" cellpadding="0" cellspacing="0" style="display:inline-table;"><tr>
+        <td class="cm-btn" bgcolor="${T.accent}" style="background:${T.accent};background-color:${T.accent};border-radius:${T.radiusButton};">
+          <a class="cm-btn" href="${esc(a[1])}" style="font-family:${T.font};display:inline-block;background:${T.accent};background-color:${T.accent};color:${T.onAccent};font-weight:700;font-size:15px;line-height:1;padding:14px 26px;border-radius:${T.radiusButton};text-decoration:none;">${esc(a[0])}</a></td>
+        ${b ? `<td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};width:8px;font-size:0;line-height:0;">&nbsp;</td>
+        <td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};background-color:${T.surface};border:1px solid #d4d4d4;border-radius:${T.radiusButton};">
+          <a class="cm-btn2 cm-fg" href="${esc(b[1])}" style="font-family:${T.font};display:inline-block;background:${T.surface};background-color:${T.surface};color:${T.fg};font-weight:700;font-size:15px;line-height:1;padding:13px 25px;border-radius:${T.radiusButton};text-decoration:none;">${esc(b[0])}</a></td>` : ''}
+      </tr></table>
     </td>
   </tr></table>`;
 
@@ -56,24 +104,52 @@ function shell(o) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light only">
   <title>${esc(o.title)}</title>
+  <style>
+    :root { color-scheme: light only; supported-color-schemes: light only; }
+    body, .cm-page { background:${T.bg} !important; }
+    .cm-card, .cm-val, .cm-panel, .cm-btn2 { background:${T.surface} !important; }
+    .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
+    .cm-fg, .cm-val { color:${T.fg} !important; }
+    .cm-btn { background:${T.accent} !important; color:${T.onAccent} !important; }
+    @media (prefers-color-scheme: dark) {
+      body, .cm-page { background:${T.bg} !important; }
+      .cm-card, .cm-val, .cm-panel, .cm-btn2 { background:${T.surface} !important; }
+      .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
+      .cm-fg, .cm-val { color:${T.fg} !important; }
+      .cm-muted { color:${T.muted} !important; }
+      .cm-btn { background:${T.accent} !important; color:${T.onAccent} !important; }
+    }
+    /* Outlook.com · Outlook 앱 다크 모드 (색을 바꾼 칸에 data-ogsc · data-ogsb 를 붙인다) */
+    [data-ogsc] .cm-fg, [data-ogsc] .cm-val { color:${T.fg} !important; }
+    [data-ogsc] .cm-muted { color:${T.muted} !important; }
+    [data-ogsc] .cm-lab { color:#6b6b6b !important; }
+    [data-ogsb] body, [data-ogsb] .cm-page { background-color:${T.bg} !important; }
+    [data-ogsb] .cm-card, [data-ogsb] .cm-val, [data-ogsb] .cm-panel, [data-ogsb] .cm-btn2 { background-color:${T.surface} !important; }
+    [data-ogsb] .cm-lab { background-color:${P.label} !important; }
+    [data-ogsb] .cm-btn { background-color:${T.accent} !important; }
+    [data-ogsc] .cm-btn { color:${T.onAccent} !important; }
+    [data-ogsb] .cm-tag, .cm-tag { background-color:#EEF7F1 !important; color:#1E7F4F !important; }
+  </style>
 </head>
-<body style="margin:0;padding:0;background:${T.bg};font-family:${T.font};">
+<body class="cm-page" bgcolor="${T.bg}" style="margin:0;padding:0;background:${T.bg};background-color:${T.bg};font-family:${T.font};">
   <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${esc(o.preheader)}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.bg}" style="background:${T.bg};">
-    <tr><td align="center" style="padding:32px 16px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;">
+  <table class="cm-page" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.bg}" style="background:${T.bg};background-color:${T.bg};">
+    <tr><td class="cm-page" align="center" bgcolor="${T.bg}" style="background:${T.bg};padding:32px 16px;">
+      <table class="cm-page" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.bg}" style="width:100%;max-width:600px;background:${T.bg};">
 
-        <tr><td bgcolor="${T.surface}" style="background:${T.surface};border:1px solid ${T.border};border-bottom:1px solid ${T.hdLine};border-radius:${T.radiusCard} ${T.radiusCard} 0 0;padding:20px 32px;">
-          <table role="presentation" cellpadding="0" cellspacing="0" dir="ltr"><tr>
-            <td style="vertical-align:middle;line-height:0;"><img src="${esc(o.logo)}" width="54" height="24" alt="LG" style="display:block;width:54px;height:24px;border:0;outline:none;text-decoration:none;font-family:${T.font};font-size:16px;font-weight:800;color:#A50034;line-height:24px;"></td>
-            <td style="vertical-align:middle;padding:0 14px;"><div style="width:1px;height:16px;background:${T.hdLine};line-height:16px;font-size:0;">&nbsp;</div></td>
-            <td style="vertical-align:middle;font-family:${T.font};font-size:15px;font-weight:700;color:${T.hdTitle};white-space:nowrap;">CLIA Content Hub</td>
+        <tr><td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};background-color:${T.surface};border:1px solid ${T.border};border-bottom:1px solid ${T.hdLine};border-radius:${T.radiusCard} ${T.radiusCard} 0 0;padding:20px 32px;">
+          <table class="cm-card" role="presentation" cellpadding="0" cellspacing="0" dir="ltr" bgcolor="${T.surface}" style="background:${T.surface};"><tr>
+            <!-- 로고: 붙인 그림(cid). 그림이 안 뜨면 alt 'LG' 가 LG 빨강 굵은 글자로 (칸 크기 그대로) -->
+            <td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};vertical-align:middle;line-height:24px;width:54px;height:24px;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;color:#A50034;letter-spacing:-0.5px;"><img src="${esc(o.logo)}" width="54" height="24" alt="LG" style="display:block;width:54px;height:24px;border:0;outline:none;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;color:#A50034;line-height:24px;letter-spacing:-0.5px;"></td>
+            <td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};vertical-align:middle;padding:0 14px;"><div style="width:1px;height:16px;background:${T.hdLine};line-height:16px;font-size:0;">&nbsp;</div></td>
+            <td class="cm-card cm-fg" bgcolor="${T.surface}" style="background:${T.surface};vertical-align:middle;font-family:${T.font};font-size:15px;font-weight:700;color:${T.hdTitle};white-space:nowrap;">CLIA Content Hub</td>
           </tr></table>
         </td></tr>
 
-        <tr><td bgcolor="${T.surface}" style="background:${T.surface};border:1px solid ${T.border};border-top:none;border-radius:0 0 ${T.radiusCard} ${T.radiusCard};padding:34px 32px 30px;font-family:${T.font};${o.lang === 'ar' ? 'direction:rtl;text-align:right;' : ''}" dir="${o.lang === 'ar' ? 'rtl' : 'ltr'}">
+        <tr><td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};background-color:${T.surface};border:1px solid ${T.border};border-top:none;border-radius:0 0 ${T.radiusCard} ${T.radiusCard};padding:34px 32px 30px;font-family:${T.font};${o.lang === 'ar' ? 'direction:rtl;text-align:right;' : ''}" dir="${o.lang === 'ar' ? 'rtl' : 'ltr'}">
           ${o.content}
         </td></tr>
 
@@ -167,9 +243,9 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
   const want = lang || (j.notify && j.notify.lang) || j.lang;
   const L = TX[want] ? want : 'en';
   const t = TX[L];
-  const b = String(base || '').replace(/\/$/, '');
+  const b = publicBase(base);
   const open = `${b}/bulk/?job=${encodeURIComponent(j.id)}&lang=${encodeURIComponent(L)}${j.check ? '&check=1' : ''}`;   // 벌크 Check 작업은 Check 화면으로
-  const logo = `${b}/shared/assets/lg-logo-mail.png`;
+  const lg = logoFor(base), logo = lg.src, attachments = lg.attachments;
   const its = j.items || [];
   const needs = (x) => (x.flags || []).some((f) => f.sev !== 'info');
   const rv = its.filter(needs).length;                                   // 확인 필요
@@ -183,7 +259,7 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
     const content = `${heading(t.hFail)}${paragraph(t.pFail)}${buttons([t.open, open], ask)}`;
     return {
       subject: t.sFail,
-      html: shell({ lang: L, title: t.sFail, logo, preheader: t.pFail, content }),
+      html: shell({ lang: L, title: t.sFail, logo, preheader: t.pFail, content }), attachments,
       text: [t.hFail, '', t.pFail, '', `${t.open}: ${open}`, ...(adm.length ? [`${t.ask}: ${adm[0]}${adm.length > 1 ? ` (cc ${adm.slice(1).join(', ')})` : ''}`] : [])].join('\n'),
     };
   }
@@ -204,7 +280,7 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
   const subject = reviewRequired ? title : t.sOk(ok, rv);
   return {
     subject,
-    html: shell({ lang: L, title: subject, logo, preheader: `${p} ${t.rOk} ${t.n(ok)} · ${t.rRv} ${t.n(rv)}`, content }),
+    html: shell({ lang: L, title: subject, logo, preheader: `${p} ${t.rOk} ${t.n(ok)} · ${t.rRv} ${t.n(rv)}`, content }), attachments,
     text: [title, '', ...(reviewRequired ? [] : [p, '']), `${t.rOk}: ${t.n(ok)}`, `${t.rRv}: ${t.n(rv)}`, ...(skip != null ? [`${t.rSkip}: ${t.n(skip)}`] : []), `${t.rFile}: ${j.outName || ''}${attached ? ` (${t.att})` : ''}`, '', `${t.open}: ${open}`].join('\n'),
   };
 }
@@ -212,9 +288,9 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
 // ── 담당자 알림 (작업이 실패하면 자동으로) — 원인을 찾는 데 필요한 것만 ──
 function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'ko' } = {}) {
   const ko = lang === 'ko';
-  const b = String(base || '').replace(/\/$/, '');
+  const b = publicBase(base);
   const open = `${b}/bulk/?job=${encodeURIComponent(j.id)}&lang=${ko ? 'ko' : 'en'}`;
-  const logo = `${b}/shared/assets/lg-logo-mail.png`;
+  const lg = logoFor(base), logo = lg.src;
   const its = j.items || [];
   const bad = its.filter((x) => x.status === 'failed');
   const firstErr = (bad.find((x) => x.error) || {}).error || '';
@@ -226,7 +302,7 @@ function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'ko' }
   const rows = facts.map(([k, v], i) => dataRow(k, v, T.fg, false, i === 0)).join('');
   return {
     subject: L.s,
-    html: shell({ lang: ko ? 'ko' : 'en', title: L.s, logo, preheader: `${kind} · ${j.error || ''}`, content: `${heading(L.h)}${paragraph(L.p)}${panel(rows)}${button(L.open, open)}` }),
+    html: shell({ lang: ko ? 'ko' : 'en', title: L.s, logo, preheader: `${kind} · ${j.error || ''}`, content: `${heading(L.h)}${paragraph(L.p)}${panel(rows)}${button(L.open, open)}` }), attachments: lg.attachments,
     text: [L.h, '', L.p, '', ...facts.map(([k, v]) => `${k}: ${v}`), '', `${L.open}: ${open}`].join('\n'),
   };
 }
@@ -241,17 +317,18 @@ const SHARE_TX = {
 };
 function buildShare(j, { base = '', url, lang, by = '', expiresAt, products = 0 } = {}) {
   const L = SHARE_TX[lang] ? lang : 'en', t = SHARE_TX[L];
-  const b = String(base || '').replace(/\/$/, '');
-  const link = `${url}${url.includes('?') ? '&' : '?'}lang=${encodeURIComponent(L)}`;
+  const u = publicUrl(url, base);
+  const link = `${u}${u.includes('?') ? '&' : '?'}lang=${encodeURIComponent(L)}`;
+  const lg = logoFor(base);
   const day = new Intl.DateTimeFormat(t.loc, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(expiresAt));
   const name = String(j.outName || j.fileName || '').slice(0, 150), who = String(by || '').slice(0, 80);
   const rows = dataRow(t.job, name, T.fg, false, true) + dataRow(t.n, String(products)) + dataRow(t.exp, day) + (who ? dataRow(t.from, who) : '');
   const content = `${heading(t.s)}${paragraph(t.p(who))}${panel(rows)}${button(t.open, link)}`;
   return {
     subject: t.s,
-    html: shell({ lang: L, title: t.s, logo: `${b}/shared/assets/lg-logo-mail.png`, preheader: t.p(who), content }),
+    html: shell({ lang: L, title: t.s, logo: lg.src, preheader: t.p(who), content }), attachments: lg.attachments,
     text: [t.s, '', t.p(who), '', `${t.job}: ${name}`, `${t.n}: ${products}`, `${t.exp}: ${day}`, ...(who ? [`${t.from}: ${who}`] : []), '', `${t.open}: ${link}`].join('\n'),
   };
 }
 
-module.exports = { build, buildAdmin, buildShare, admins, failKind, TX, SHARE_TX };
+module.exports = { build, buildAdmin, buildShare, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };

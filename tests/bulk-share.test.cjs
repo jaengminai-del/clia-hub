@@ -290,6 +290,9 @@ test('email share: new link per send, one mail per recipient, limits, domains, d
   assert.deepEqual(mails.map((m) => m.to), [['mina@lge.com'], ['kim@th.lge.com']]);
   const token = r.json.url.split('/').pop();
   assert.equal(mails[0].subject, 'PDP 검토 요청');
+  assert.equal(mails[0].attachments.length, 1);   // 로고 — 붙인 그림 (cid)
+  assert.equal(mails[0].attachments[0].content_id, 'clia-lg-logo');
+  assert.match(mails[0].html, /src="cid:clia-lg-logo"/);
   assert.equal(mails[0].from, 'clia@example.test');
   assert.ok(mails[0].text.includes(`https://clia.example.test/bulk/s/${token}?lang=ko`));
   assert.match(mails[0].text, /제품 수: 3/); assert.match(mails[0].text, /보낸 사람: Owner/); assert.match(mails[0].text, /fixture\.xlsx/);

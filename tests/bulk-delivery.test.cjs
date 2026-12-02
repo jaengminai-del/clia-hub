@@ -15,6 +15,8 @@ const xlsx = require('../bulk-xlsx');
 
 const sheet = 'xl/worksheets/sheet1.xml';
 const hash = text => createHash('sha256').update(text).digest('hex');
+// 메일의 엑셀 첨부만 (로고는 붙인 그림 cid 로 늘 같이 간다 — bulk-mail.js 2026-12-02)
+const xlsxOf = mail => (mail.attachments || []).filter(a => !a.content_id);
 const reviewed = items => Object.fromEntries(items.map(({ row, hash, contentDigest }) => [row, { hash, contentDigest }]));
 const render = text => ({ text, hash: hash(text).slice(0, 20), urls: [], unified: true });
 async function fixture(t, gate = '0') {
@@ -87,7 +89,7 @@ test('mixed, legacy and reviewed workbooks share the email and API guard, root s
   assert.equal((await request(api + '/file')).status, 409);
   assert.equal((await request(api + '/cell?row=2')).status, 409);
   const blocked = await send();
-  assert.equal(blocked.attachments, undefined);
+  assert.deepEqual(xlsxOf(blocked), []);
   assert.match(blocked.text, /check=1/);
   assert.doesNotMatch(blocked.text, /\/file\b/);
   const stamp = t.mock.method(approvals, 'write');
@@ -104,11 +106,11 @@ test('mixed, legacy and reviewed workbooks share the email and API guard, root s
   const proof = j.resultDigest;
   delete j.resultDigest;
   assert.equal((await request(api + '/file')).status, 409);
-  assert.equal((await send()).attachments, undefined);
+  assert.deepEqual(xlsxOf(await send()), []);
   j.resultDigest = proof;
   fs.writeFileSync(path.join(root, fileName), Buffer.concat([bytes, Buffer.from('stale')]));
   assert.equal((await request(api + '/file')).status, 409);
-  assert.equal((await send()).attachments, undefined);
+  assert.deepEqual(xlsxOf(await send()), []);
   assert.equal(a.checkedHash, a.hash);
 });
 
@@ -347,12 +349,12 @@ test('component rejection revokes an otherwise confirmed bundle for API and mail
     return JSON.parse(mail.mock.calls.at(-1).arguments[1].body);
   };
   assert.equal((await request(endpoint)).status, 200);
-  assert.equal((await send()).attachments.length, 1);
+  assert.equal(xlsxOf(await send()).length, 1);
   approvals.write('beta', { state: 'rejected', comment: 'Synthetic QA rejection' });
   const response = await request(endpoint);
   assert.equal(response.status, 409);
   assert.equal((await response.json()).code, 'not_approved');
-  assert.equal((await send()).attachments, undefined);
+  assert.deepEqual(xlsxOf(await send()), []);
   assert.equal(j.items[0].check, 'ok');
 });
 
