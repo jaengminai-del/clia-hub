@@ -105,13 +105,13 @@ const CONC = Math.max(2, BG_CONC + 1);
 const PREWARM_EXISTING_ONLY = process.env.REVIEW_PREWARM_MODE === 'existing';
 
 async function post(p, body, timeoutMs) {
-  const r = await fetch(LOCAL() + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });
+  const r = await fetch(LOCAL() + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });   // 서버 자기 호출 = system (auth/guard.js)
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || j.detail || `HTTP ${r.status} ${p}`);
   return j;
 }
 async function getJ(p, timeoutMs = 30000) {
-  const r = await fetch(LOCAL() + p, { signal: AbortSignal.timeout(timeoutMs) });
+  const r = await fetch(LOCAL() + p, { headers: require('./auth/guard').internalHeaders(), signal: AbortSignal.timeout(timeoutMs) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || j.detail || `HTTP ${r.status} ${p}`);
   return j;

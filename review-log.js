@@ -5,7 +5,7 @@
  * 계정이 생기면 actor 칸에 계정 id 만 채우면 된다 (지금은 null — 이름은 검토자가 직접 적은 것이라 by 로만).
  *   { v: 1, id, at(ms), job, rows, slug, slugs(묶음 구성품), model, channel,
  *     action: 'approve' | 'request_changes' | 'remove' | 'restore' | 'retry' | 'reject' | 'reset' | 'share_mail'(공유 링크 메일, to: 받는 사람),
- *     by, actor: null, via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos, annotations(수정 요청 주석 — 번호 · 좌표 · 댓글),
+ *     by, actor(계정 id | 'system' | null), via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos, annotations(수정 요청 주석 — 번호 · 좌표 · 댓글),
  *     check: 'single' | 'bulk', checklist: { legal, typo, usp, model }(승인 체크리스트 — 승인일 때만) }
  * 저장: 작업별 media-cache/bulk/events/<job>.jsonl (버킷 bulk/events/<job>.jsonl)
  *       제품별 crawler-py/out/<slug>/approval-events.jsonl (버킷 — crawl-store 가 out/ 를 동기화)
@@ -52,7 +52,7 @@ function make(e) {
     rows: Array.isArray(e.rows) ? e.rows.filter(Number.isInteger).slice(0, 200) : [],
     slug: e.slug ? cleanSlug(e.slug) : '', slugs: Array.isArray(e.slugs) ? e.slugs.map(cleanSlug).slice(0, 20) : [],
     model: str(e.model, 120), channel: str(e.channel, 20),
-    action: e.action, by: str(e.by, 120).trim(), actor: null,
+    action: e.action, by: str(e.by, 120).trim(), actor: e.actor ? str(e.actor, 40) : null,   // 로그인한 사람의 계정 id (auth/ — 2026-12-02). 공유 링크 · 로그인 전은 null
     via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
     ...(Array.isArray(e.to) ? { to: e.to.map((x) => str(x, 254).toLowerCase()).slice(0, 10) } : {}),

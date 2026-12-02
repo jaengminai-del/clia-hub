@@ -1523,7 +1523,9 @@ function cliaLogout(){
 }
 function initLogin(){
   renderLoginCorps();
-  if(CORPS[sessionStorage.getItem('clia_corp')]&&sessionStorage.getItem('clia_user')){document.getElementById('loginView').classList.add('hidden');applyCorpUI();}
+  // 계정 로그인 (2026-12-02, clia-auth.js): 서버가 soft · on 이면 로그인 확인이 끝날 때까지 로그인 카드를 둔다
+  let realAuth=false;try{realAuth=['soft','on'].includes(sessionStorage.getItem('clia_auth_mode'));}catch(e){}
+  if(!realAuth&&CORPS[sessionStorage.getItem('clia_corp')]&&sessionStorage.getItem('clia_user')){document.getElementById('loginView').classList.add('hidden');applyCorpUI();}
 }
 function I(p,w){if(!p)return '';if(/^https?:\/\//i.test(p))return p;const u=CDN+p;if(p.includes('/gallery/')||p.includes('/hr-images/'))return u+'?w='+(w||800);return u+'/jcr:content/renditions/thum-1600x1062.jpeg';}
 // Feature 탭 썸네일 (2026-11-30): lg.com 원본(1600~1920px) 대신 서버가 줄인 WebP(/api/v1/img-thumb, img-thumb.js) — 칸 크기 2배쯤.
@@ -8583,5 +8585,7 @@ function ebbReset() {
 })();
 </script>
 
+<script src="/shared/clia-account.js"></script><!-- 내 계정 창 (2026-12-02) -->
+<script src="clia-auth.js"></script><!-- 계정 로그인 · 역할별 메뉴 (2026-12-02, auth/) — AUTH_MODE=off 면 시연 로그인 그대로 -->
 </body>
 </html>

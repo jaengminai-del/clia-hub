@@ -1,0 +1,639 @@
+// 계정 · 역할 · 법인 (2026-12-02, auth/) — 합성 계정 · 임시 폴더만. 실제 메일 없음 (가짜 Resend)
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { once } = require('node:events');
+const express = require('express');
+
+process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-auth-'));
+for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k)) delete process.env[k];
+const store = require('../auth/store');
+const roles = require('../auth/roles');
+const guard = require('../auth/guard');
+const crawler = require('../crawler-routes');
+const jobs = require('../bulk-jobs');
+const cstore = require('../crawl-store');
+
+// 권한 표 (회의 결정 그대로 — 코드의 표와 따로 적는다)
+const CAP_ROLES = {
+  read: ['admin', 'operator', 'viewer'], crawl: ['admin', 'operator'], build: ['admin', 'operator'],
+  'bulk.run': ['admin', 'operator'], 'bulk.view': ['admin', 'operator', 'approver', 'channel', 'viewer'], 'bulk.download': ['admin', 'operator', 'channel', 'viewer'],
+  'review.read': ['admin', 'operator', 'approver', 'viewer'], 'review.approve': ['admin', 'approver'], 'review.changes': ['admin', 'operator', 'approver'],
+  'review.prepare': ['admin', 'operator'], 'archive.read': ['admin', 'operator', 'channel', 'viewer'], accounts: ['admin'],
+  user: ['admin', 'operator', 'approver', 'channel', 'viewer'], public: ['admin', 'operator', 'approver', 'channel', 'viewer', null], 'admin-only': ['admin'],
+};
+const ROLE_NAMES = ['admin', 'operator', 'approver', 'channel', 'viewer'];
+// 모든 주소 × 필요한 권한 (서버 코드의 라우트 전부 + 화면 · 파일)
+const J = 'aaaaaaaaaaaaaaaa', S = 'www-lg-com-th-oled65c4psa';
+const EXPECT = [
+  ['GET', '/', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'], ['GET', '/favicon.ico', 'public'],
+  ['GET', '/media/slices/h/s.jpg', 'public'], ['GET', '/media/fullshot/x.jpg', 'public'], ['GET', '/media/exports/h/f.html', 'public'], ['GET', '/media/bundles/i/f', 'public'],
+  ['GET', '/media/slices-m/h/f', 'public'], ['GET', '/media/slices-p/h/f', 'public'], ['GET', '/media/slices-t/h/f', 'public'], ['GET', '/media/slices-early/i', 'public'], ['GET', '/media/frames/v/f', 'public'],
+  ['GET', '/bulk/s/tok', 'public'], ['GET', '/api/v1/share/tok', 'public'], ['POST', '/api/v1/share/tok/check', 'public'], ['GET', '/api/v1/share/tok/events', 'public'], ['GET', '/api/v1/share/tok/lg', 'public'], ['GET', '/api/v1/share/tok/compare/x', 'public'],
+  // /api/v1/auth/* 는 로그인 없이 (실제 처리는 아래 가입 · 로그인 테스트)
+  ['GET', '/clia/', 'public'], ['GET', '/clia/index.html', 'public'], ['GET', '/review/', 'public'], ['GET', '/auth/', 'public'], ['GET', '/shared/clia-ui.css', 'public'], ['GET', '/bulk/bulk-check.js', 'public'], ['GET', '/css/fonts.css', 'public'],
+  ['GET', '/bulk/', 'bulk.view'], ['GET', '/archive/', 'archive.read'], ['GET', '/accounts/', 'accounts'], ['GET', '/guide/', 'user'],
+  ['GET', '/shopee-lazada-pdp/', 'read'], ['GET', '/ebay-listing/index.html', 'read'], ['GET', '/amazon-aplus/', 'read'],
+  ['GET', '/server.js', 'admin-only'], ['GET', '/media-cache/bulk/jobs/x.json', 'admin-only'], ['GET', '/docs/x.md', 'admin-only'], ['GET', '/package.json', 'admin-only'],
+  ['GET', '/api/v1/accounts', 'accounts'], ['POST', '/api/v1/accounts', 'accounts'], ['POST', '/api/v1/accounts/u_1/approve', 'accounts'],
+  ['GET', '/api/v1/bulk/config', 'user'], ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run'],
+  ['POST', '/api/v1/bulk/upload', 'bulk.run'], ['GET', '/api/v1/bulk/upload/u1', 'bulk.run'], ['POST', '/api/v1/bulk/analyze', 'bulk.run'], ['POST', '/api/v1/bulk/build', 'bulk.run'],
+  ['GET', `/api/v1/bulk/jobs/${J}`, 'bulk.view'], ['GET', `/api/v1/bulk/jobs/${J}/cell`, 'bulk.view'], ['GET', `/api/v1/bulk/jobs/${J}/lg`, 'bulk.view'], ['GET', `/api/v1/bulk/jobs/${J}/file`, 'bulk.download'],
+  ['POST', `/api/v1/bulk/jobs/${J}/cancel`, 'bulk.run'], ['POST', `/api/v1/bulk/jobs/${J}/notify`, 'bulk.run'],
+  ['POST', `/api/v1/bulk/jobs/${J}/check`, 'review.approve', { action: 'ok' }], ['POST', `/api/v1/bulk/jobs/${J}/check`, 'review.changes', { action: 'changes' }],
+  ['POST', `/api/v1/bulk/jobs/${J}/check`, 'bulk.run', { action: 'remove' }], ['POST', `/api/v1/bulk/jobs/${J}/check`, 'bulk.run', { action: 'retry' }],
+  ['POST', `/api/v1/bulk/jobs/${J}/share`, 'bulk.run'], ['DELETE', `/api/v1/bulk/jobs/${J}/share`, 'bulk.run'], ['POST', `/api/v1/bulk/jobs/${J}/share/mail`, 'bulk.run'],
+  ['GET', '/api/v1/review/list?country=th', 'review.read'], ['GET', `/api/v1/review/item/${S}`, 'review.read'], ['GET', `/api/v1/review/item/${S}/align-debug`, 'review.read'],
+  ['POST', `/api/v1/review/item/${S}/prepare`, 'review.prepare'], ['POST', `/api/v1/review/item/${S}/crop`, 'review.prepare'],
+  ['GET', `/api/v1/review-events?job=${J}`, 'review.read'], ['GET', `/api/v1/approvals?slugs=${S}`, 'review.read'], ['POST', '/api/v1/approvals', 'review.approve', { slugs: [S] }], ['POST', `/api/v1/approvals/${S}`, 'review.approve'],
+  ['GET', '/api/v1/archive/list?country=th', 'archive.read'], ['GET', '/api/v1/archive/summary?country=th', 'archive.read'], ['GET', `/api/v1/archive/batch/${J}/original`, 'archive.read'],
+  ['GET', '/api/v1/archive/item?country=th', 'archive.read'], ['GET', '/api/v1/archive/item/original?country=th', 'archive.read'], ['GET', '/api/v1/archive/img/k', 'archive.read'],
+  ['GET', '/api/v1/products', 'read'], ['GET', '/api/v1/products-trash', 'read'], ['GET', `/api/v1/products/${S}`, 'read'], ['DELETE', `/api/v1/products/${S}`, 'crawl'],
+  ['POST', '/api/v1/products-trash/restore', 'crawl'], ['POST', `/api/v1/products/${S}/geo`, 'build'], ['POST', '/api/v1/crawl', 'crawl', { url: 'https://www.lg.com/th/tvs/x/' }],
+  ['GET', '/api/v1/jobs/j1', 'read'], ['GET', '/api/v1/jobs/j1/stream', 'read'], ['GET', '/api/v1/jobs/j1/ebay-html', 'read'],
+  ...['/api/v1/content-html', '/api/v1/ebay-html', '/api/v1/listing', '/api/v1/listing-template', '/api/v1/listing-templates', '/api/v1/listing/index', '/api/v1/listing/draft', '/api/v1/listing/shopee', '/api/v1/listing/text',
+    '/api/v1/amazon-features', '/api/v1/product-videos', '/api/v1/video', '/api/v1/video-frames', '/api/v1/img-cache', '/api/v1/img-thumb', '/api/v1/image-crop', '/api/v1/edits', '/api/v1/edits/list',
+    '/api/v1/bundle/b1', '/api/v1/fullshot', '/api/pcg-vision/progress', '/api/proxy-image', '/api/v1/lg-fetch'].map((p) => ['GET', p, 'read']),
+  ...['/api/v1/amazon-features', '/api/v1/amazon-images', '/api/v1/amazon-modules', '/api/v1/amazon-stack', '/api/v1/listing', '/api/v1/listing/delete', '/api/v1/listing/pin', '/api/v1/listing-template',
+    '/api/v1/edits/keep', '/api/v1/video-frame', '/api/v1/bundle', '/api/v1/export-file', '/api/v1/fullshot', '/api/v1/pdp-summary', '/api/v1/slice-html',
+    '/api/analyze', '/api/ebay-analyze', '/api/ebay-clone', '/api/ebay-generate', '/api/pcg', '/api/pcg-vision'].map((p) => ['POST', p, 'build']),
+  ['PUT', '/api/v1/edits', 'build'], ['DELETE', '/api/v1/edits', 'build'],
+  ['GET', '/api/v1/not-in-the-table', 'admin-only'], ['POST', '/api/v1/not-in-the-table', 'admin-only'],
+];
+
+async function app(t, mode = 'on') {
+  const old = process.env.AUTH_MODE; process.env.AUTH_MODE = mode;
+  t.after(() => { if (old === undefined) delete process.env.AUTH_MODE; else process.env.AUTH_MODE = old; });
+  const a = express();
+  a.use(express.json());
+  a.use(guard.middleware);
+  a.use(require('../auth/routes').router);
+  a.use((req, res) => res.json({ ok: true, authCorps: req.authCorps === undefined ? 'unset' : req.authCorps }));
+  const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise((r) => server.close(r)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = async (method, p, { body, sid, headers = {} } = {}) => {
+    const r = await fetch(base + p, { method, redirect: 'manual', headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(sid ? { Cookie: `${guard.COOKIE}=${sid}` } : {}), Accept: p.startsWith('/api') ? 'application/json' : 'text/html', ...headers }, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch (_) {}
+    return { status: r.status, json, text, headers: r.headers };
+  };
+  return { call, base };
+}
+async function fresh(t) {
+  store._reset();
+  fs.rmSync(process.env.AUTH_DIR, { recursive: true, force: true }); fs.mkdirSync(process.env.AUTH_DIR, { recursive: true });
+  t.mock.method(cstore, 'putBuffer', async () => {}); t.mock.method(cstore, 'getBuffer', async () => null);
+  await store.load();
+}
+// 역할마다 계정 하나 (th 담당) + 세션
+async function people(t) {
+  const env = process.env.AUTH_ADMIN_EMAILS; process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com';
+  t.after(() => { if (env === undefined) delete process.env.AUTH_ADMIN_EMAILS; else process.env.AUTH_ADMIN_EMAILS = env; });
+  const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  const sid = { admin: store.newSession(boss.id) };
+  for (const r of ROLE_NAMES.filter((x) => x !== 'admin')) {
+    const a = (await store.signup({ email: `${r}@lge.com`, firstName: r, lastName: 'Test', password: 'correct horse 1', corporation: 'th', team: 'TH OBS' })).account;
+    assert.equal(a.status, 'pending');
+    assert.ok((await store.change(boss.id, a.id, 'approve', { role: r, corps: ['th'] })).account);
+    sid[r] = store.newSession(a.id);
+  }
+  const p = (await store.signup({ email: 'pending@lge.com', firstName: 'Wait', lastName: 'Test', password: 'correct horse 1', corporation: 'th', team: 'TH OBS' })).account;
+  sid.pending = store.newSession(p.id);
+  return { sid, boss };
+}
+function mockData(t) {
+  t.mock.method(jobs, 'getJob', async (id) => (id === J ? { id: J, country: 'th', items: [] } : id === 'bbbbbbbbbbbbbbbb' ? { id, country: 'sg', items: [] } : null));
+  t.mock.method(crawler, 'productSummary', (slug) => (/-th-/.test(slug) ? { slug, country: 'th', url: 'https://www.lg.com/th/x/' } : /-sg-/.test(slug) ? { slug, country: 'sg', url: 'https://www.lg.com/sg/x/' } : null));
+}
+
+test('role × address table: every route and page, every role, anonymous and pending (AUTH_MODE=on)', async (t) => {
+  await fresh(t); mockData(t);
+  const { sid } = await people(t);
+  const { call } = await app(t, 'on');
+  let n = 0;
+  for (const [m, p, cap, body] of EXPECT) {
+    assert.ok(CAP_ROLES[cap], cap);
+    for (const who of [...ROLE_NAMES, null]) {
+      const r = await call(m, p, { body: body || (m !== 'GET' && m !== 'DELETE' ? {} : undefined), sid: who ? sid[who] : undefined });
+      const ok = CAP_ROLES[cap].includes(who);
+      const passed = ![401, 403, 302].includes(r.status);   // 막히지 않음 (계정 API 처럼 진짜 처리가 붙은 주소는 그 답 — 400 · 404 도 '통과')
+      assert.equal(passed, ok, `${who || 'anonymous'} ${m} ${p} (${cap}) → ${r.status} ${r.text.slice(0, 80)}`);
+      if (!ok) {
+        if (p.startsWith('/api')) assert.equal(r.status, who ? 403 : 401, `${who} ${m} ${p}`);
+        else if (m === 'GET') assert.equal(r.status, 302, `${who} ${p}`);
+      }
+      n++;
+    }
+    if (cap !== 'public') {   // 승인 대기 계정은 아무것도 못 한다
+      const r = await call(m, p, { body: body || (m !== 'GET' && m !== 'DELETE' ? {} : undefined), sid: sid.pending });
+      assert.ok(r.status === 403 || r.status === 302, `pending ${m} ${p} → ${r.status}`);
+    }
+  }
+  assert.ok(n > 700, 'all routes × roles ran: ' + n);
+  // 화면: 로그인 전 → 허브 로그인 (가려던 곳), 권한 없음 → 권한 없음 화면
+  let r = await call('GET', '/bulk/?job=x');
+  assert.equal(r.headers.get('location'), '/clia/?next=' + encodeURIComponent('/bulk/?job=x'));
+  r = await call('GET', '/accounts/', { sid: sid.operator });
+  assert.equal(r.headers.get('location'), '/auth/?denied=forbidden&from=%2Faccounts%2F');
+});
+
+test('every route registered in the server code is in the table (no route left open by accident)', () => {
+  const root = path.join(__dirname, '..');
+  const files = fs.readdirSync(root).filter((f) => f.endsWith('.js'));
+  const found = [];
+  for (const f of files) {
+    const src = fs.readFileSync(path.join(root, f), 'utf8');
+    for (const m of src.matchAll(/(?:app|router)\.(get|post|put|delete|patch)\(\s*['`]([^'`]+)['`]/g)) found.push([m[1].toUpperCase(), m[2], f]);
+  }
+  assert.ok(found.length > 90, 'routes found: ' + found.length);
+  const missing = [];
+  for (const [m, p, f] of found) {
+    const sample = p.replace(/:(\w+)/g, (_, k) => (k === 'job' ? J : k === 'slug' ? S : 'x'));
+    const hit = roles.match(m, sample);
+    if (!hit && !(m === 'GET' && roles.pageCap(sample) !== 'admin-only')) missing.push(`${m} ${p} (${f})`);
+    if (hit) assert.ok(typeof hit.cap === 'function' || CAP_ROLES[hit.cap], `${m} ${p} → unknown cap ${hit.cap}`);
+  }
+  assert.deepEqual(missing, []);
+  // 표의 역할 권한 = 회의 결정 (위 CAP_ROLES)
+  for (const cap of roles.CAPS) assert.deepEqual(ROLE_NAMES.filter((r) => roles.can(r, cap)), CAP_ROLES[cap], cap);
+  assert.deepEqual(ROLE_NAMES.filter((r) => roles.allCorps(r)), ['admin', 'viewer']);
+});
+
+test('corporation scope: jobs, products, review list, crawl URL, approvals; lists are filtered; all-corp roles see everything', async (t) => {
+  await fresh(t); mockData(t);
+  const { sid } = await people(t);
+  const { call } = await app(t, 'on');
+  const SG = 'bbbbbbbbbbbbbbbb';
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${J}`, { sid: sid.operator })).status, 200);
+  let r = await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.operator });
+  assert.equal(r.status, 403); assert.equal(r.json.code, 'corp_forbidden'); assert.deepEqual(r.json.corps, ['sg']);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}/file`, { sid: sid.channel })).status, 403);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.viewer })).status, 200, 'viewer: all corporations');
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.admin })).status, 200);
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${SG}/check`, { sid: sid.approver, body: { action: 'ok' } })).status, 403);
+  assert.equal((await call('GET', '/api/v1/review/list?country=sg', { sid: sid.approver })).status, 403);
+  r = await call('GET', '/api/v1/review/list', { sid: sid.approver });
+  assert.equal(r.status, 403); assert.equal(r.json.code, 'corp_required');
+  assert.equal((await call('GET', '/api/v1/review/list', { sid: sid.viewer })).status, 200);
+  assert.equal((await call('GET', '/api/v1/review/item/www-lg-com-sg-x', { sid: sid.approver })).status, 403);
+  assert.equal((await call('POST', '/api/v1/crawl', { sid: sid.operator, body: { url: 'https://www.lg.com/sg/tvs/x/' } })).status, 403);
+  assert.equal((await call('POST', '/api/v1/crawl', { sid: sid.operator, body: { url: 'https://www.lg.com/th/tvs/x/' } })).status, 200);
+  assert.equal((await call('POST', '/api/v1/approvals', { sid: sid.approver, body: { slugs: ['www-lg-com-th-a', 'www-lg-com-sg-b'], state: 'approved' } })).status, 403);
+  assert.equal((await call('GET', '/api/v1/archive/list?country=sg', { sid: sid.channel })).status, 403);
+  assert.equal((await call('GET', `/api/v1/review-events?job=${SG}`, { sid: sid.operator })).status, 403);
+  // 목록: 담당 법인만 (라우트가 req.authCorps 로 거른다)
+  assert.deepEqual((await call('GET', '/api/v1/products', { sid: sid.operator })).json.authCorps, ['th']);
+  assert.equal((await call('GET', '/api/v1/products', { sid: sid.viewer })).json.authCorps, null);
+});
+
+test('AUTH_MODE: off changes nothing, soft only records what would be blocked, on blocks; services and the server itself', async (t) => {
+  await fresh(t); mockData(t);
+  const { sid } = await people(t);
+  const off = await app(t, 'off');
+  assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' } })).status, 200, 'off: anonymous like today');
+  assert.equal((await off.call('GET', '/server.js')).status, 200);
+  process.env.AUTH_MODE = 'soft'; guard._blocked.clear();
+  const warn = t.mock.method(console, 'warn', () => {});
+  let r = await off.call('GET', '/api/v1/accounts');
+  assert.equal(r.status, 401, 'account APIs always check the admin, in every mode');
+  r = await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, sid: sid.approver });
+  assert.equal(r.status, 200, 'soft: not blocked');
+  assert.equal(guard._blocked.get('POST /api/v1/crawl forbidden'), 1);
+  assert.ok(warn.mock.calls.some((c) => /would-block 403 forbidden POST \/api\/v1\/crawl/.test(c.arguments[0])));
+  process.env.AUTH_MODE = 'on';
+  assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/th/x/' } })).status, 401);
+  // 서버 자기 호출 (시작할 때 만든 값) = system · API 토큰 = operator (설정으로 바꿀 수 있다) · 틀린 값은 그냥 익명
+  assert.equal((await off.call('GET', '/api/v1/accounts/x/events', { headers: guard.internalHeaders() })).status, 401, 'account APIs need a person');
+  assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, headers: guard.internalHeaders() })).status, 200);
+  assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, headers: { 'x-clia-internal': 'nope' } })).status, 401);
+  const env = { a: process.env.CLIA_API_TOKEN, e: process.env.EXPORT_TOKEN, r: process.env.AUTH_API_TOKEN_ROLE };
+  t.after(() => { for (const [k, v] of [['CLIA_API_TOKEN', env.a], ['EXPORT_TOKEN', env.e], ['AUTH_API_TOKEN_ROLE', env.r]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } });
+  process.env.CLIA_API_TOKEN = 'test-api-token-placeholder'; process.env.EXPORT_TOKEN = 'test-export-token-placeholder'; delete process.env.AUTH_API_TOKEN_ROLE;
+  const bearer = { authorization: 'Bearer test-api-token-placeholder' };
+  assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, headers: bearer })).status, 200);
+  assert.equal((await off.call('POST', `/api/v1/bulk/jobs/${J}/check`, { body: { action: 'ok' }, headers: bearer })).status, 403, 'operator token cannot approve');
+  assert.equal((await off.call('GET', '/api/v1/products', { headers: { 'x-export-token': 'test-export-token-placeholder' } })).status, 200, 'th-batch (EXPORT_TOKEN)');
+  process.env.AUTH_API_TOKEN_ROLE = 'viewer';
+  assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/th/x/' }, headers: bearer })).status, 403);
+  // 다른 사이트에서 온 쓰기 요청은 쿠키를 보지 않는다
+  assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/th/x/' }, sid: sid.operator, headers: { Origin: 'https://evil.example' } })).status, 401);
+});
+
+test('sign-up, login, pending, lockout, sessions, password change, reset links (one-time, expiry), admin changes and last admin; fake Resend', async (t) => {
+  await fresh(t);
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'Boss@LGE.com';
+  const { call } = await app(t, 'on');
+  const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
+  // 가입: 메일 인증 코드 (가짜 Resend) · 확인 비밀번호 · 길이 · 팀 · 역할 · 중복 · 첫 관리자
+  const codeOf = () => /: (\d{6})/.exec(sent.at(-1).text)[1];
+  const SU = { firstName: 'Mina', lastName: 'Lee', team: 'TH OBS', corporation: 'th' };
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_required');
+  let r = await call('POST', '/api/v1/auth/signup/code', { body: { email: 'Mina@LGE.com', lang: 'ko' } });
+  assert.equal(r.status, 200); assert.equal(sent.length, 1); assert.deepEqual(sent[0].to, ['mina@lge.com']); assert.equal(sent[0].subject, 'CLIA 메일 인증 코드');
+  assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'mina@lge.com' } })).json.code, 'code_wait', 'one code a minute');
+  const code = codeOf();
+  assert.ok(!fs.readFileSync(path.join(process.env.AUTH_DIR, 'tokens.json'), 'utf8').includes(code), 'only the hash is stored');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code, password: 'short', password2: 'short' } })).json.code, 'password_short');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 2' } })).json.code, 'password_mismatch');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, team: ' ', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'team_required');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, lastName: '', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'last_name_required');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, corporation: 'other', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'company_required');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, corporation: 'nowhere', email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'corp_required');
+  for (let i = 0; i < 4; i++) assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code: code === '000000' ? '111111' : '000000', password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_invalid');
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'Mina@LGE.com', code, password: 'long enough 1', password2: 'long enough 1' } });
+  assert.equal(r.status, 200); assert.equal(r.json.user.status, 'pending'); assert.equal(r.json.user.role, null);
+  const cookie = r.headers.get('set-cookie');
+  assert.match(cookie, /HttpOnly/); assert.match(cookie, /SameSite=Lax/); assert.doesNotMatch(cookie, /Secure/, 'plain http test server');
+  const minaSid = sidOf(r);
+  assert.deepEqual([r.json.user.name, r.json.user.firstName, r.json.user.lastName, r.json.user.team, r.json.user.corporation, r.json.user.role], ['Mina Lee', 'Mina', 'Lee', 'TH OBS', 'th', null], 'no role at sign-up — the admin sets it');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina@lge.com', code, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_required', 'a code works once');
+  assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'mina@lge.com' } })).status, 409, 'registered email');
+  // 틀린 코드 5번 → 새 코드 · 10분 뒤 만료
+  await call('POST', '/api/v1/auth/signup/code', { body: { email: 'try@lge.com' } });
+  for (let i = 0; i < 5; i++) await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'try@lge.com', code: 'xxxxxx', password: 'long enough 1', password2: 'long enough 1' } });
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'try@lge.com', code: codeOf(), password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_tries');
+  await call('POST', '/api/v1/auth/signup/code', { body: { email: 'late@lge.com' } });
+  { const realNow = Date.now; Date.now = () => realNow() + 11 * 60 * 1000;
+    try { assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'late@lge.com', code: codeOf(), password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_expired'); } finally { Date.now = realNow; } }
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: minaSid })).json.user.status, 'pending');
+  assert.equal((await call('GET', '/api/v1/products', { sid: minaSid })).json.code, 'pending', 'pending: nothing works');
+  await call('POST', '/api/v1/auth/signup/code', { body: { email: 'boss@lge.com' } });
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...SU, firstName: 'Boss', corporation: 'other', company: 'Studio One', team: 'Production', email: 'boss@lge.com', code: codeOf(), password: 'boss password 1', password2: 'boss password 1' } });
+  assert.equal(r.json.user.status, 'active'); assert.equal(r.json.user.role, 'admin');
+  const bossSid = sidOf(r), boss = store.byEmail('boss@lge.com'), mina = store.byEmail('mina@lge.com');
+  // 저장된 것: 평문 비밀번호 · 세션 토큰 없음 (해시만)
+  const disk = fs.readFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), 'utf8') + fs.readFileSync(path.join(process.env.AUTH_DIR, 'sessions.json'), 'utf8') + fs.readFileSync(path.join(process.env.AUTH_DIR, 'tokens.json'), 'utf8');
+  assert.ok(!disk.includes('long enough 1') && !disk.includes('boss password 1') && !disk.includes(minaSid) && !disk.includes(bossSid));
+  assert.equal(mina.pw.alg, 'scrypt'); assert.ok(mina.pw.salt !== boss.pw.salt);
+  // 관리자: 목록 · 승인 대기 수 · 승인(역할 · 법인)
+  r = await call('GET', '/api/v1/accounts?status=pending', { sid: bossSid });
+  assert.equal(r.json.pending, 1); assert.deepEqual(r.json.accounts.map((a) => a.email), ['mina@lge.com']);
+  assert.equal(JSON.stringify(r.json).includes('"pw"'), false, 'no password data in the admin view');
+  assert.equal((await call('GET', '/api/v1/accounts', { sid: minaSid })).status, 403);
+  assert.equal((await call('POST', `/api/v1/accounts/${mina.id}/approve`, { sid: bossSid, body: { role: 'approver', corps: [] } })).json.code, 'corp_required');
+  r = await call('POST', `/api/v1/accounts/${mina.id}/approve`, { sid: bossSid, body: { role: 'approver', corps: ['th', 'sg', 'xx'] } });
+  assert.deepEqual([r.json.account.role, r.json.account.corps, r.json.account.status, r.json.pending], ['approver', ['th', 'sg'], 'active', 0]);
+  assert.equal((await call('GET', '/api/v1/review/list?country=sg', { sid: minaSid })).status, 200, 'same session works after approval');
+  // 로그인: 틀린 비밀번호와 없는 메일은 같은 답 · 5번 틀리면 15분 잠금 (맞는 비밀번호도)
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'nobody@lge.com', password: 'whatever 123' } })).json.code, 'bad_login');
+  for (let i = 0; i < 5; i++) assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'mina@lge.com', password: 'wrong password' } })).json.code, 'bad_login');
+  r = await call('POST', '/api/v1/auth/login', { body: { email: 'mina@lge.com', password: 'long enough 1' } });
+  assert.equal(r.status, 429); assert.equal(r.json.code, 'locked');
+  store.byEmail('mina@lge.com').lockUntil = Date.now() - 1;
+  r = await call('POST', '/api/v1/auth/login', { body: { email: 'MINA@lge.com', password: 'long enough 1' } });
+  assert.equal(r.status, 200); assert.ok(store.byEmail('mina@lge.com').lastLoginAt > 0);
+  const mina2 = sidOf(r);
+  // 본인 비밀번호 변경: 지금 비밀번호 + 본인 메일로 받은 코드 (2026-12-02) → 다른 세션은 끝
+  assert.equal((await call('POST', '/api/v1/auth/password', { sid: mina2, body: { current: 'nope nope nope', next: 'new password 22' } })).json.code, 'bad_password');
+  assert.equal((await call('POST', '/api/v1/auth/password', { sid: mina2, body: { current: 'long enough 1', next: 'new password 22' } })).json.code, 'code_required', 'a code from the email is needed');
+  assert.equal((await call('POST', '/api/v1/auth/password/code', { body: { lang: 'en' } })).status, 401, 'only when signed in');
+  r = await call('POST', '/api/v1/auth/password/code', { sid: mina2, body: { lang: 'en' } });
+  assert.equal(r.status, 200); assert.deepEqual(sent.at(-1).to, ['mina@lge.com'], 'to the signed-in person, never to an address in the request');
+  assert.equal(sent.at(-1).subject, 'Your CLIA code to change your password');
+  const pwCode = codeOf();
+  assert.equal((await call('POST', '/api/v1/auth/password/code', { sid: mina2, body: {} })).json.code, 'code_wait');
+  assert.equal((await call('POST', '/api/v1/auth/password', { sid: mina2, body: { current: 'long enough 1', next: 'new password 22', code: pwCode === '000000' ? '111111' : '000000' } })).json.code, 'code_invalid');
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...SU, email: 'mina2@lge.com', code: pwCode, password: 'long enough 1', password2: 'long enough 1' } })).json.code, 'code_required', 'a password code is not a sign-up code');
+  r = await call('POST', '/api/v1/auth/password', { sid: mina2, body: { current: 'long enough 1', next: 'new password 22', code: pwCode } });
+  assert.equal(r.status, 200);
+  assert.equal(sent.at(-1).subject, 'Your CLIA password was changed');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: minaSid })).json.user, null, 'older session ended');
+  // 메일 재설정: 가짜 Resend 로 한 통 · 링크는 # 뒤 · 한 번만 · 없는 메일도 같은 답
+  const before = sent.length;
+  r = await call('POST', '/api/v1/auth/forgot', { body: { email: 'mina@lge.com', lang: 'ko' } });
+  assert.equal(r.status, 200); assert.equal(sent.length, before + 1);
+  assert.deepEqual(sent.at(-1).to, ['mina@lge.com']); assert.equal(sent.at(-1).subject, 'CLIA 비밀번호 재설정');
+  const tok = /\/auth\/#reset=([A-Za-z0-9_-]{43})/.exec(sent.at(-1).text)[1];
+  assert.equal((await call('POST', '/api/v1/auth/forgot', { body: { email: 'ghost@lge.com' } })).status, 200); assert.equal(sent.length, before + 1);
+  assert.equal((await call('GET', '/api/v1/auth/reset?token=' + tok)).json.email, 'mina@lge.com');
+  assert.equal((await call('POST', '/api/v1/auth/reset', { body: { token: tok, password: 'reset password 3', password2: 'reset password 3' } })).status, 200);
+  r = await call('POST', '/api/v1/auth/reset', { body: { token: tok, password: 'again password 4', password2: 'again password 4' } });
+  assert.equal(r.status, 410); assert.equal(r.json.code, 'link_invalid', 'a link works once');
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'mina@lge.com', password: 'reset password 3' } })).status, 200);
+  for (let i = 0; i < 3; i++) await call('POST', '/api/v1/auth/forgot', { body: { email: 'mina@lge.com' } });
+  assert.equal((await call('POST', '/api/v1/auth/forgot', { body: { email: 'mina@lge.com' } })).status, 429, 'three per hour');
+  // 관리자가 만든 링크 · 만료
+  r = await call('POST', `/api/v1/accounts/${mina.id}/reset-link`, { sid: bossSid, body: {} });
+  const adminTok = /#reset=([A-Za-z0-9_-]{43})$/.exec(r.json.url)[1];
+  const realNow = Date.now; t.after(() => { Date.now = realNow; });
+  Date.now = () => realNow() + 73 * 3600 * 1000;
+  assert.equal((await call('POST', '/api/v1/auth/reset', { body: { token: adminTok, password: 'late password 5', password2: 'late password 5' } })).status, 410, 'expired after 72 hours');
+  Date.now = realNow;
+  // 초대: 활성 · 비밀번호 없음 → 링크로 정한다 (메일은 가짜 Resend)
+  r = await call('POST', '/api/v1/accounts', { sid: bossSid, body: { email: 'op@lge.com', name: 'Op', role: 'operator', corps: ['th'], send: true, lang: 'en' } });
+  assert.equal(r.json.sent, true); assert.equal(sent.at(-1).subject, 'Your CLIA account is ready');
+  const invTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.url)[1];
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'op@lge.com', password: 'anything at all' } })).status, 401);
+  assert.equal((await call('POST', '/api/v1/auth/reset', { body: { token: invTok, password: 'operator pass 6', password2: 'operator pass 6' } })).status, 200);
+  // 중지 · 다시 활성 · 마지막 관리자 · 자기 중지
+  const op = store.byEmail('op@lge.com');
+  const opSid = sidOf(await call('POST', '/api/v1/auth/login', { body: { email: 'op@lge.com', password: 'operator pass 6' } }));
+  assert.equal((await call('POST', `/api/v1/accounts/${op.id}/suspend`, { sid: bossSid })).status, 200);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: opSid })).json.user, null, 'suspend ends sessions');
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'op@lge.com', password: 'operator pass 6' } })).json.code, 'suspended');
+  assert.equal((await call('POST', `/api/v1/accounts/${op.id}/activate`, { sid: bossSid })).status, 200);
+  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/update`, { sid: bossSid, body: { role: 'viewer' } })).json.code, 'last_admin');
+  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/suspend`, { sid: bossSid })).json.code, 'last_admin');
+  await call('POST', `/api/v1/accounts/${op.id}/update`, { sid: bossSid, body: { role: 'admin' } });
+  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/suspend`, { sid: bossSid })).json.code, 'self');
+  // 계정 기록: 가입 · 승인 · 잠금 · 재설정 · 초대 · 중지 · 다시 활성 · 역할 변경 — 누가 했는지
+  const types = store.events({ limit: 100 }).map((e) => e.type);
+  for (const k of ['signup', 'approve', 'locked', 'reset_mail', 'password_reset', 'password_change', 'reset_link', 'invite', 'password_set', 'suspend', 'activate', 'update']) assert.ok(types.includes(k), k);
+  const ap = store.events({ target: mina.id }).find((e) => e.type === 'approve');
+  assert.equal(ap.actor, boss.id); assert.deepEqual(ap.after, { role: 'approver', corps: ['th', 'sg'], status: 'active' });
+  // 로그아웃
+  assert.equal((await call('POST', '/api/v1/auth/logout', { sid: bossSid })).status, 200);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: bossSid })).json.user, null);
+});
+
+test('decisions by a logged-in person: review-log actor = account id, by = account name', async (t) => {
+  await fresh(t); mockData(t);
+  const { sid } = await people(t);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-auth-out-')), oldOut = crawler.OUT_DIR;
+  crawler.OUT_DIR = dir; t.after(() => { crawler.OUT_DIR = oldOut; fs.rmSync(dir, { recursive: true, force: true }); });
+  t.mock.method(cstore, 'pushPaths', async () => 0);
+  fs.mkdirSync(path.join(dir, S)); fs.writeFileSync(path.join(dir, S, 'mirror.json'), '{"sections":[]}');
+  const old = process.env.AUTH_MODE; process.env.AUTH_MODE = 'on'; t.after(() => { if (old === undefined) delete process.env.AUTH_MODE; else process.env.AUTH_MODE = old; });
+  const a = express(); a.use(express.json()); a.use(guard.middleware); a.use(require('../approvals').router); a.use(require('../review-log').router);
+  const server = a.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => new Promise((r) => server.close(r)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const r = await fetch(`${base}/api/v1/approvals/${S}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${guard.COOKIE}=${sid.approver}` }, body: JSON.stringify({ state: 'approved', by: 'Typed Name' }) });
+  assert.equal(r.status, 200);
+  assert.equal(require('../approvals').status(S).by, 'approver Test', 'approval by = account name, not the typed name');
+  await new Promise((res) => setTimeout(res, 30));
+  const ev = require('../review-log').forSlug(S)[0];
+  assert.equal(ev.by, 'approver Test'); assert.equal(ev.actor, store.byEmail('approver@lge.com').id);
+});
+
+test('seeded admin, temporary password with forced change, account emails for each event, previews, team/company lists merge typos', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'root@lge.com'; process.env.AUTH_EMAIL_VERIFY = '0';
+  await fresh(t);   // load() 가 AUTH_ADMIN_EMAILS 로 관리자를 만든다
+  const root = store.byEmail('root@lge.com');
+  assert.deepEqual([root.role, root.status, root.pw, root.profileOpen, root.name], ['admin', 'active', null, true, ''], 'seeded admin, no password until set by email link; name · team · corporation filled in then');
+  assert.ok(store.events().some((e) => e.type === 'seed_admin'));
+  // 첫 관리자에게 바로 초대 메일 (2026-12-02): 이름 · 팀 · 소속 · 비밀번호는 본인이 — 한 번만 (이미 있는 계정엔 다시 안 감)
+  for (let i = 0; i < 20 && !sent.some((m) => m.to[0] === 'root@lge.com'); i++) await new Promise((r) => setTimeout(r, 10));
+  const seedMail = sent.find((m) => m.to[0] === 'root@lge.com');
+  assert.equal(seedMail.subject, "You're invited to CLIA"); assert.match(seedMail.text, /You are invited to CLIA as Admin \(HSAD HQ\)/); assert.match(seedMail.text, /\/auth\/#invite=[A-Za-z0-9_-]{43}/);
+  assert.ok(store.events().some((e) => e.type === 'invite_mail'));
+  store._reset(); await store.load();
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal(sent.filter((m) => m.to[0] === 'root@lge.com').length, 1, 'not sent again when the server restarts');
+  const { call } = await app(t, 'on');
+  const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
+  // 관리자: 「비밀번호를 잊었어요」 메일 링크로 비밀번호를 정한다
+  await call('POST', '/api/v1/auth/forgot', { body: { email: 'root@lge.com' } });
+  const rootTok = /#reset=([A-Za-z0-9_-]{43})/.exec(sent.at(-1).text)[1];
+  assert.equal((await call('GET', '/api/v1/auth/reset?token=' + rootTok)).json.profile, true, 'the page also asks for name, team, corporation');
+  let r = await call('POST', '/api/v1/auth/reset', { body: { token: rootTok, password: 'root password 1', password2: 'root password 1' } });
+  assert.equal(r.json.code, 'first_name_required');
+  const nSent = sent.length;
+  r = await call('POST', '/api/v1/auth/reset', { body: { token: rootTok, password: 'root password 1', password2: 'root password 1', firstName: 'Root', lastName: 'Admin', team: 'HQ', corporation: 'hsad' } });
+  const adminSid = sidOf(r);
+  assert.deepEqual([r.json.accepted, r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.invited], [true, 'Root Admin', 'HQ', 'hsad', 'admin', false]);
+  assert.equal(sent.length, nSent, 'no "password changed" email when the account is first set up');
+  // 가입: 팀 · 회사 목록 — 띄어쓰기 · 대소문자 · 기호 · 작은 오타는 하나로, HSAD 를 적으면 HSAD 로
+  const su = async (email, team, corporation, company) => (await call('POST', '/api/v1/auth/signup', { body: { email, firstName: 'A', lastName: 'B', team, corporation, company, password: 'long enough 1', password2: 'long enough 1', lang: 'ko' } })).json.user;
+  let u = await su('a1@lge.com', 'TH OBS', 'other', 'Bangkok Studio');
+  assert.deepEqual([u.team, u.corporation, u.company], ['TH OBS', 'other', 'Bangkok Studio']);
+  u = await su('a2@lge.com', '  th   obs ', 'other', 'bangkok-studio'); assert.deepEqual([u.team, u.company], ['TH OBS', 'Bangkok Studio']);
+  u = await su('a3@lge.com', 'TH-OBS', 'other', 'Bangkok Studoi'); assert.deepEqual([u.team, u.company], ['TH OBS', 'Bangkok Studio'], 'typo merged');
+  u = await su('a4@lge.com', 'D2C', 'other', 'H.S.A.D'); assert.deepEqual([u.team, u.corporation, u.company], ['D2C', 'hsad', ''], 'typed HSAD becomes the HSAD choice');
+  u = await su('a5@lge.com', 'D2', 'other', 'Seoul Motion'); assert.equal(u.team, 'D2', 'short names need an exact match');
+  r = await call('GET', '/api/v1/auth/lists');
+  assert.deepEqual(r.json, { teams: ['D2C Contents', 'OBS', 'AX Contents', 'D2', 'D2C', 'HQ', 'TH OBS'], companies: ['Bangkok Studio', 'Seoul Motion'] }, 'preset teams first (D2C Contents · OBS · AX Contents), then typed ones A–Z');
+  u = await su('a6@lge.com', 'ax-contents', 'other', 'LGEDE'); assert.deepEqual([u.team, u.corporation], ['AX Contents', 'de'], 'typed preset team and a typed corporation code');
+  u = await su('a7@lge.com', 'obs', 'other', 'lgesj'); assert.deepEqual([u.team, u.corporation], ['OBS', 'sa']);
+  assert.deepEqual(roles.CORP_CODE, { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' });
+  // 메일: 가입 접수(그 사람 · 그 사람 언어) + 새 가입(관리자들)
+  const to = (addr) => sent.filter((m) => m.to[0] === addr).map((m) => m.subject);
+  assert.deepEqual(to('a1@lge.com'), ['CLIA 가입 신청을 받았어요']);
+  assert.ok(to('root@lge.com').includes('New CLIA sign-up: A B'));
+  // 승인 · 거절 · 중지 · 다시 활성 메일
+  const id = (e) => store.byEmail(e).id;
+  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/approve`, { sid: adminSid, body: { role: 'approver', corps: ['th'] } });
+  await call('POST', `/api/v1/accounts/${id('a2@lge.com')}/reject`, { sid: adminSid });
+  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/suspend`, { sid: adminSid });
+  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/activate`, { sid: adminSid });
+  assert.deepEqual(to('a1@lge.com').slice(1), ['CLIA 계정이 승인됐어요', 'CLIA 계정이 중지됐어요', 'CLIA 계정을 다시 쓸 수 있어요']);
+  assert.match(sent.find((m) => m.subject === 'CLIA 계정이 승인됐어요').text, /역할: 승인자 \(법인\)/);
+  assert.deepEqual(to('a2@lge.com').slice(1), ['CLIA 가입이 승인되지 않았어요']);
+  // 관리자가 임시 비밀번호로 계정을 만든다: 화면에 한 번만 · 메일엔 비밀번호 없음 · 첫 로그인 땐 비밀번호를 바꾸기 전 아무것도 못 한다
+  r = await call('POST', '/api/v1/accounts', { sid: adminSid, body: { email: 'new@lge.com', firstName: 'New', lastName: 'Person', team: 'th obs', corporation: 'th', role: 'operator', corps: ['th'], mode: 'temp', send: true, lang: 'en' } });
+  const temp = r.json.temp;
+  assert.match(temp, /^[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}$/);
+  assert.equal(r.json.account.team, 'TH OBS'); assert.equal(r.json.account.mustChange, true);
+  const created = sent.at(-1);
+  assert.equal(created.subject, 'A CLIA account was created for you'); assert.ok(!created.html.includes(temp) && !created.text.includes(temp), 'no password in the email');
+  assert.ok(!fs.readFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), 'utf8').includes(temp));
+  r = await call('POST', '/api/v1/auth/login', { body: { email: 'new@lge.com', password: temp } });
+  assert.equal(r.json.user.mustChange, true);
+  const newSid = sidOf(r);
+  assert.deepEqual((await call('GET', '/api/v1/auth/me', { sid: newSid })).json.user.caps, []);
+  r = await call('GET', '/api/v1/products', { sid: newSid });
+  assert.deepEqual([r.status, r.json.code], [403, 'password_change_required']);
+  assert.equal((await call('GET', '/bulk/', { sid: newSid })).headers.get('location'), '/auth/?denied=password_change_required&from=%2Fbulk%2F');
+  assert.equal((await call('POST', '/api/v1/auth/password', { sid: newSid, body: { current: temp, next: temp } })).json.code, 'password_same', 'must differ from the temporary one');
+  r = await call('POST', '/api/v1/auth/password', { sid: newSid, body: { current: temp, next: 'my own password 9' } });
+  assert.equal(r.status, 200);
+  const newSid2 = sidOf(r);
+  assert.equal((await call('GET', '/api/v1/products', { sid: newSid2 })).status, 200, 'works after the change');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: newSid2 })).json.user.mustChange, false);
+  // 기존 계정에 임시 비밀번호 → 세션 끝 · 다시 바꾸기
+  r = await call('POST', `/api/v1/accounts/${id('new@lge.com')}/temp-password`, { sid: adminSid, body: { send: true } });
+  assert.equal(sent.at(-1).subject, 'Your CLIA password was reset by an admin');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: newSid2 })).json.user, null);
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'new@lge.com', password: r.json.temp } })).json.user.mustChange, true);
+  // 미리 보기: 관리자만 · 모든 종류 · 다섯 언어
+  r = await call('GET', '/api/v1/accounts/mail-preview', { sid: adminSid });
+  assert.equal(r.json.kinds.length, 14);
+  for (const kind of r.json.kinds) for (const lang of ['en', 'ko', 'th', 'de', 'ar']) {
+    const p = await call('GET', `/api/v1/accounts/mail-preview?kind=${kind}&lang=${lang}`, { sid: adminSid });
+    assert.equal(p.status, 200, kind + lang); assert.match(p.text, /<meta name="clia-subject" content="[^"]+">/); assert.ok(!p.text.includes('cid:'), 'logo as a file in previews');
+  }
+  assert.equal((await call('GET', '/api/v1/accounts/mail-preview?kind=approved', { sid: newSid2 })).status, 401);
+});
+
+test('admin invites by email: they fill in name, team, corporation and password and start with the role; resend; My account data', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY;
+  await fresh(t);
+  const { call, base } = await app(t, 'on');
+  const { sid } = await people(t);
+  const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
+  // 관리자만 · 역할 필수 · 메일 여러 개 (쉼표 · 줄바꿈 · 대소문자) · 이미 있는 메일은 그 줄만 실패
+  assert.equal((await call('POST', '/api/v1/accounts', { sid: sid.operator, body: { mode: 'open', emails: 'x@lge.com', role: 'admin' } })).status, 403);
+  assert.equal((await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: 'x@lge.com', role: 'approver', corps: [] } })).json.code, 'corp_required');
+  assert.equal((await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: Array.from({ length: 51 }, (_, i) => `p${i}@lge.com`), role: 'admin' } })).json.code, 'too_many');
+  let r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: 'New.Admin@LGE.com, second@hsad.co.kr\noperator@lge.com, not-an-email', role: 'admin', send: true, lang: 'en' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.results.map((x) => [x.email, x.ok, x.error || x.sent]), [['new.admin@lge.com', true, true], ['second@hsad.co.kr', true, true], ['operator@lge.com', false, 'email_taken'], ['not-an-email', false, 'bad_email']]);
+  const inv = r.json.results[0];
+  assert.deepEqual([inv.account.role, inv.account.status, inv.account.invited, inv.account.name, inv.account.hasPassword], ['admin', 'active', true, '', false]);
+  // 초대 메일: 받는 사람에게 한 통씩 · 역할 · 초대한 사람 · 링크 (# 뒤) — 비밀번호 없음
+  const mail = sent.find((m) => m.to[0] === 'new.admin@lge.com');
+  assert.equal(mail.subject, "You're invited to CLIA");
+  assert.match(mail.text, /Boss Kim invited you to CLIA as Admin \(HSAD HQ\)/); assert.match(mail.text, /Role: Admin \(HSAD HQ\)/);
+  const tok = /\/auth\/#invite=([A-Za-z0-9_-]{43})/.exec(mail.text)[1];
+  assert.equal(sent.filter((m) => /invited/.test(m.subject)).length, 2);
+  // 받기 전: 로그인 안 됨 · 임시 비밀번호 대신 초대를 다시
+  assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'new.admin@lge.com', password: 'anything at all' } })).status, 401);
+  assert.equal((await call('POST', `/api/v1/accounts/${inv.account.id}/temp-password`, { sid: sid.admin, body: {} })).json.code, 'invite_open');
+  // 링크 확인: 이름 · 팀 · 소속 칸이 필요 · 역할 · 초대한 사람
+  r = await call('GET', '/api/v1/auth/reset?token=' + tok);
+  assert.deepEqual(r.json, { kind: 'invite', email: 'new.admin@lge.com', name: '', profile: true, role: 'admin', corps: [], by: 'Boss Kim' });
+  const P = { firstName: 'Nara', lastName: 'Park', team: 'd2c  content', corporation: 'hsad', password: 'nara password 1', password2: 'nara password 1' };
+  assert.equal((await call('POST', '/api/v1/auth/reset', { body: { token: tok, ...P, team: '' } })).json.code, 'team_required');
+  assert.equal((await call('POST', '/api/v1/auth/reset', { body: { token: tok, ...P, password2: 'different pass 1' } })).json.code, 'password_mismatch');
+  const before = sent.length;
+  r = await call('POST', '/api/v1/auth/reset', { body: { token: tok, ...P } });
+  assert.equal(r.status, 200); assert.equal(r.json.accepted, true);
+  assert.deepEqual([r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.status, r.json.user.invited], ['Nara Park', 'D2C Contents', 'hsad', 'admin', 'active', false]);
+  assert.equal(sent.length, before, 'no password-changed email on first setup');
+  const nara = sidOf(r);
+  // 바로 관리자: 계정 목록 · 내 계정(/me)
+  assert.equal((await call('GET', '/api/v1/accounts', { sid: nara })).status, 200);
+  r = await call('GET', '/api/v1/auth/me', { sid: nara });
+  assert.deepEqual([r.json.user.email, r.json.user.name, r.json.user.role, r.json.user.all, r.json.verify], ['new.admin@lge.com', 'Nara Park', 'admin', true, true]);
+  assert.ok(r.json.user.caps.includes('accounts'));
+  assert.equal((await call('POST', '/api/v1/auth/reset', { body: { token: tok, ...P } })).status, 410, 'the invite works once');
+  const ev = store.events({ target: inv.account.id }).map((e) => e.type);
+  assert.ok(ev.includes('invite') && ev.includes('invite_accept') && ev.includes('password_set'), ev.join());
+  // 초대 다시 보내기 (관리자 · 아직 안 받은 사람) — 같은 초대 메일, 예전 링크는 끝
+  const second = r.json && store.byEmail('second@hsad.co.kr');
+  const oldTok = /\/auth\/#invite=([A-Za-z0-9_-]{43})/.exec(sent.find((m) => m.to[0] === 'second@hsad.co.kr').text)[1];
+  r = await call('POST', `/api/v1/accounts/${second.id}/reset-link`, { sid: sid.admin, body: { send: true, lang: 'ko' } });
+  assert.deepEqual([r.json.kind, r.json.sent], ['invite', true]);
+  assert.equal(sent.at(-1).subject, 'CLIA 초대가 왔어요'); assert.match(sent.at(-1).text, /Boss Kim님이 CLIA 관리자 \(HSAD HQ\) 역할로 초대했어요/);
+  assert.equal((await call('GET', '/api/v1/auth/reset?token=' + oldTok)).status, 410, 'older invite link ended');
+  // 법인 역할 초대: 담당 법인은 관리자가 정한 그대로
+  r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: ['th.app@lge.com'], role: 'approver', corps: ['th'], send: false } });
+  assert.deepEqual([r.json.results[0].sent, r.json.results[0].account.corps], [false, ['th']]);
+  const thTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.results[0].url)[1];
+  r = await call('POST', '/api/v1/auth/reset', { body: { token: thTok, firstName: 'Som', lastName: 'Chai', team: 'TH OBS', corporation: 'th', password: 'somchai pass 1', password2: 'somchai pass 1' } });
+  assert.deepEqual([r.json.user.role, r.json.user.corps, r.json.user.team], ['approver', ['th'], 'TH OBS']);
+  // 임시 비밀번호로 처음 들어온 때는 메일 코드 없이 바꾼다 (관리자가 준 비밀번호)
+  r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { email: 'temp@lge.com', firstName: 'T', lastName: 'P', team: 'HQ', corporation: 'hsad', role: 'viewer', mode: 'temp' } });
+  const tsid = sidOf(await call('POST', '/api/v1/auth/login', { body: { email: 'temp@lge.com', password: r.json.temp } }));
+  assert.equal((await call('POST', '/api/v1/auth/password', { sid: tsid, body: { current: r.json.temp, next: 'viewer pass 12' } })).status, 200);
+  // 프로필 사진: 본인만 바꾸고 지운다 · 로그인한 사람만 본다 · JPEG · PNG · WebP 만 (첫 바이트로 확인) · 300KB
+  const webp = Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBPVP8 '), Buffer.alloc(64, 1)]);
+  const up = (buf, type, s0) => fetch(base + '/api/v1/auth/avatar', { method: 'POST', headers: { 'Content-Type': type, ...(s0 ? { Cookie: `${guard.COOKIE}=${s0}` } : {}) }, body: buf }).then(async (x) => ({ status: x.status, json: await x.json().catch(() => null) }));
+  assert.equal((await up(webp, 'image/webp')).status, 401);
+  assert.equal((await up(Buffer.from('<svg onload=alert(1)>'), 'image/png', nara)).json.code, 'bad_image', 'content must really be an image');
+  assert.equal((await up(Buffer.alloc(301 * 1024, 1), 'image/jpeg', nara)).status, 413);
+  r = await up(webp, 'image/webp', nara);
+  assert.equal(r.status, 200); assert.match(r.json.user.avatar, /^\/api\/v1\/auth\/avatar\/u_[0-9a-f]+\?v=\d+$/);
+  const avUrl = r.json.user.avatar;
+  assert.equal((await call('GET', avUrl)).status, 401, 'only for signed-in people');
+  const got = await fetch(base + avUrl, { headers: { Cookie: `${guard.COOKIE}=${sid.viewer}` } });
+  assert.deepEqual([got.status, got.headers.get('content-type'), got.headers.get('x-content-type-options')], [200, 'image/webp', 'nosniff']);
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(webp));
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: nara })).json.user.avatar, avUrl);
+  r = await call('DELETE', '/api/v1/auth/avatar', { sid: nara });
+  assert.equal(r.json.user.avatar, null); assert.equal((await call('GET', avUrl, { sid: sid.viewer })).status, 404);
+  assert.ok(!fs.existsSync(path.join(process.env.AUTH_DIR, 'avatars', store.byEmail('new.admin@lge.com').id + '.webp')), 'file removed');
+  // 처음 로그인: 사진이 없으면 한 번 묻는다 — 고르면(위) 또는 [나중에 할게요] 면 다시 묻지 않는다
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: nara })).json.user.askAvatar, false, 'chose a photo before (then removed it)');
+  r = await call('GET', '/api/v1/auth/me', { sid: sid.viewer });
+  assert.equal(r.json.user.askAvatar, true);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/skip', {})).status, 401);
+  r = await call('POST', '/api/v1/auth/avatar/skip', { sid: sid.viewer });
+  assert.equal(r.json.user.askAvatar, false);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.viewer })).json.user.askAvatar, false);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.pending })).json.user.askAvatar, false, 'not while waiting for approval');
+  // 미리 보기: 초대 · 비밀번호 코드 메일
+  for (const kind of ['join', 'code_password']) assert.equal((await call('GET', `/api/v1/accounts/mail-preview?kind=${kind}&lang=ar`, { sid: sid.admin })).status, 200);
+});
+
+test('AI profile pictures (OpenAI, mocked): off without a key, style + a few words only, daily limit, blocked prompts; nothing about the person is sent', async (t) => {
+  const calls = [];
+  let reply = null;
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => {
+    if (String(u) === 'https://api.openai.com/v1/images/generations') { calls.push({ headers: o.headers, body: JSON.parse(o.body) }); return reply(); }
+    return realFetch(u, o);
+  };
+  const envs = ['OPENAI_API_KEY', 'AVATAR_AI_DAILY', 'OPENAI_IMAGE_MODEL'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  for (const k of envs) delete process.env[k];
+  await fresh(t);
+  const { call } = await app(t, 'on');
+  const { sid } = await people(t);
+  // 키가 없으면 꺼짐 (버튼도 안 보인다)
+  assert.deepEqual((await call('GET', '/api/v1/auth/me', { sid: sid.approver })).json.user && (await call('GET', '/api/v1/auth/me', { sid: sid.approver })).json.aiAvatar.on, false);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: '3d' } })).json.code, 'ai_off');
+  process.env.OPENAI_API_KEY = 'test-placeholder'; process.env.AVATAR_AI_DAILY = '2';
+  const img = Buffer.from('RIFF0000WEBPVP8 fake').toString('base64');
+  reply = () => new Response(JSON.stringify({ data: [{ b64_json: img }, { b64_json: img }] }), { status: 200 });
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { body: { style: '3d' } })).status, 401);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.pending, body: { style: '3d' } })).status, 401);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'photo of my boss' } })).json.code, 'bad_style');
+  let r = await call('GET', '/api/v1/auth/me', { sid: sid.approver });
+  assert.deepEqual(r.json.aiAvatar, { on: true, left: 2, styles: ['3d', 'watercolor', 'pixel', 'line', 'clay'] });
+  r = await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'pixel', words: 'cat, coffee <script>"; hiking!!' } });
+  assert.equal(r.status, 200); assert.equal(r.json.images.length, 2); assert.match(r.json.images[0], /^data:image\/webp;base64,/); assert.equal(r.json.left, 1);
+  assert.ok(!JSON.stringify(r.json).includes('test-placeholder'), 'the key never goes to the browser');
+  const c = calls.at(-1);
+  assert.equal(c.headers.Authorization, 'Bearer test-placeholder');
+  assert.deepEqual([c.body.model, c.body.n, c.body.size], ['gpt-image-1', 2, '1024x1024']);
+  assert.match(c.body.prompt, /retro pixel art/); assert.match(c.body.prompt, /inspired by: cat, coffee script hiking/); assert.match(c.body.prompt, /Not a real or famous person, no text/);
+  const who = store.byEmail('approver@lge.com');
+  assert.ok(!c.body.prompt.includes(who.email) && !c.body.prompt.includes(who.name), 'no name or email in the prompt');
+  assert.ok(store.events({ target: who.id }).some((e) => e.type === 'avatar_ai' && e.style === 'pixel'));
+  // 거절된 말 → ai_blocked (횟수는 쓴다) · 하루 한도
+  reply = () => new Response(JSON.stringify({ error: { code: 'moderation_blocked', type: 'image_generation_user_error' } }), { status: 400 });
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'line', words: 'x' } })).json.code, 'ai_blocked');
+  r = await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.approver, body: { style: 'line' } });
+  assert.deepEqual([r.status, r.json.code], [429, 'ai_limit']);
+  assert.equal(calls.length, 2, 'no call to OpenAI once the limit is reached');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.approver })).json.aiAvatar.left, 0);
+  // 다른 사람은 따로 센다 · 모델은 설정으로
+  process.env.OPENAI_IMAGE_MODEL = 'gpt-image-test';
+  reply = () => new Response(JSON.stringify({ data: [{ b64_json: img }] }), { status: 200 });
+  assert.equal((await call('POST', '/api/v1/auth/avatar/ai', { sid: sid.operator, body: { style: 'clay' } })).status, 200);
+  assert.equal(calls.at(-1).body.model, 'gpt-image-test');
+  // 0 이면 끔
+  process.env.AVATAR_AI_DAILY = '0';
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.operator })).json.aiAvatar.on, false);
+});
+
+test('LG family characters for My account: 8 characters × 6 expressions (WebP, small), public like other shared assets, same list as the picker', () => {
+  const dir = path.join(__dirname, '..', 'shared', 'assets', 'characters');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'shared', 'clia-account.js'), 'utf8');
+  const list = JSON.parse(/const CHARS = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
+  assert.deepEqual(list, ['joy', 'ryder', 'grace', 'albert', 'monica', 'matt', 'riley', 'hope']);
+  const expr = JSON.parse(/const EXPR = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
+  assert.deepEqual(expr, ['smile', 'laugh', 'wow', 'determined', 'thinking', 'cool']);
+  const files = list.flatMap((k) => expr.map((e) => `${k}-${e}.webp`));
+  assert.deepEqual(fs.readdirSync(dir).sort(), files.sort(), 'every character in every expression');
+  for (const k of files) {
+    const b = fs.readFileSync(path.join(dir, k));
+    assert.equal(b.slice(0, 4).toString('latin1'), 'RIFF'); assert.equal(b.slice(8, 12).toString('latin1'), 'WEBP');
+    assert.ok(b.length < 60 * 1024, k + ' is small');
+  }
+  assert.equal(roles.pageCap('/shared/assets/characters/joy-smile.webp'), 'public');
+  // 배경색은 LG 코어 팔레트에서 (흰색 없음)
+  const colors = JSON.parse(/const COLORS = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
+  assert.ok(colors.includes('#FD312E') && !colors.map((c) => c.toUpperCase()).includes('#FFFFFF'));
+});

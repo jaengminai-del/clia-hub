@@ -430,6 +430,7 @@ router.get('/api/v1/products', auth, (req, res) => {
   try { dirs = fs.readdirSync(OUT_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch {}
   const list = dirs.map((d) => productSummary(d.name)).filter(Boolean)
     .filter((p) => !country || p.country === country)
+    .filter((p) => !req.authCorps || req.authCorps.includes(p.country))   // 담당 법인만 (auth/guard.js — 전체 법인 계정 · AUTH_MODE off 면 null)
     .sort((a, b) => b.crawled_at - a.crawled_at);
   res.json({ count: list.length, products: list });
 });
@@ -531,6 +532,7 @@ router.get('/api/v1/products-trash', auth, async (req, res) => {
   }
   const list = [...items.values()]
     .filter((x) => !country || x.country === country)
+    .filter((x) => !req.authCorps || req.authCorps.includes(x.country))
     .map((x) => ({ ...x, recrawled: !!productSummary(x.slug) }))
     .sort((a, b) => (a.stamp < b.stamp ? 1 : -1));
   res.json({ count: list.length, items: list });
