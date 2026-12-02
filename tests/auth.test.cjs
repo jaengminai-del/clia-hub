@@ -404,7 +404,8 @@ test('seeded admin, temporary password with forced change, account emails for ea
   for (let i = 0; i < 20 && !sent.some((m) => m.to[0] === 'root@lge.com'); i++) await new Promise((r) => setTimeout(r, 10));
   const seedMail = sent.find((m) => m.to[0] === 'root@lge.com');
   assert.equal(seedMail.subject, "You're invited to CLIA"); assert.match(seedMail.text, /You are invited to CLIA as Admin/); assert.match(seedMail.text, /\/auth\/#invite=[A-Za-z0-9_-]{43}/);
-  assert.ok(store.events().some((e) => e.type === 'invite_mail'));
+  for (let i = 0; i < 20 && !store.events().some((e) => e.type === 'mail'); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(store.events().some((e) => e.type === 'mail' && e.kind === 'join' && e.ok && e.target === root.id), 'the invite email is in the account history');
   store._reset(); await store.load();
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(sent.filter((m) => m.to[0] === 'root@lge.com').length, 1, 'not sent again when the server restarts');
@@ -657,4 +658,42 @@ test('LG family characters for My account: 8 characters × 6 expressions (WebP, 
   // 배경색은 LG 코어 팔레트에서 (흰색 없음)
   const colors = JSON.parse(/const COLORS = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
   assert.ok(colors.includes('#FD312E') && !colors.map((c) => c.toUpperCase()).includes('#FFFFFF'));
+});
+
+test('account mails: each address is logged (masked) with the Resend id or the failure; the account history shows sent / not sent', async (t) => {
+  await fresh(t);
+  const realFetch = global.fetch; t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => {
+    if (String(u) !== 'https://api.resend.com/emails') return realFetch(u, o);
+    const to = JSON.parse(o.body).to[0];
+    return /^broken/.test(to) ? new Response('{"message":"bad"}', { status: 422 }) : new Response(JSON.stringify({ id: 'msg-' + to.split('@')[0] }));
+  };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com'; process.env.AUTH_EMAIL_VERIFY = '0';
+  const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  const two = (await store.signup({ email: 'broken.admin@lge.com', firstName: 'Second', lastName: 'Admin', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  assert.ok((await store.change(boss.id, two.id, 'approve', { role: 'admin', corps: [] })).account);
+  const logs = [], warns = [];
+  t.mock.method(console, 'log', (...a) => logs.push(a.join(' '))); t.mock.method(console, 'warn', (...a) => warns.push(a.join(' ')));
+  const { call } = await app(t, 'off');
+  // 새 가입 → 본인에게 접수 메일 + 관리자 둘에게 알림 (한 명 실패해도 다른 한 명에게는 간다)
+  const r = await call('POST', '/api/v1/auth/signup', { body: { email: 'newbie@lge.com', firstName: 'New', lastName: 'Bie', team: 'TH OBS', corporation: 'th', password: 'long enough 1', password2: 'long enough 1' } });
+  assert.equal(r.json.user.status, 'pending');
+  const all = logs.concat(warns).join('\n');
+  assert.match(all, /\[auth\] mail sent signup_received to=new\*\*\*@lge\.com id=msg-newbie/);
+  assert.match(all, /\[auth\] mail sent signup_admin to=bos\*\*\*@lge\.com id=msg-boss/);
+  assert.match(all, /\[auth\] mail failed signup_admin to=bro\*\*\*@lge\.com http_422/);
+  assert.ok(!/newbie@lge\.com|boss@lge\.com|broken\.admin@lge\.com/.test(all), 'full addresses are not in the logs');
+  // 계정 기록 (관리자 화면)
+  const sid = store.newSession(boss.id), nb = store.byEmail('newbie@lge.com');
+  const ev = (await call('GET', `/api/v1/accounts/${nb.id}/events`, { sid })).json.events.filter((e) => e.type === 'mail');
+  const adminEv = ev.find((e) => e.kind === 'signup_admin'), selfEv = ev.find((e) => e.kind === 'signup_received');
+  assert.deepEqual([adminEv.ok, adminEv.sent, adminEv.of], [true, 1, 2]); assert.match(adminEv.subject, /New CLIA sign-up: New Bie/);
+  assert.equal(selfEv.ok, true);
+  // 받는 사람 쪽 실패도 기록: 초대 링크 메일 (Send invite again) → Email not sent
+  const inv = (await call('POST', '/api/v1/accounts', { sid, body: { mode: 'open', emails: 'broken.invitee@lge.com', role: 'viewer', corps: ['th'], send: true } })).json.results[0];
+  assert.deepEqual([inv.ok, inv.sent], [true, false]);
+  const ie = (await call('GET', `/api/v1/accounts/${store.byEmail('broken.invitee@lge.com').id}/events`, { sid })).json.events.find((e) => e.type === 'mail');
+  assert.deepEqual([ie.kind, ie.ok, ie.error], ['join', false, 'http_422']);
 });

@@ -1236,7 +1236,8 @@ async function postMail(payload, ms = 30000) {
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from, ...payload }), signal: AbortSignal.timeout(ms) });
-  if (!r.ok) throw new Error(`mail HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(`mail HTTP ${r.status}`), { code: `http_${r.status}` });
+  return r.json().catch(() => ({}));   // { id } — Resend 의 메일 id (기록용)
 }
 const mailReady = () => !!(process.env.RESEND_API_KEY && process.env.CLIA_MAIL_FROM);
 function emailOk(e) {
