@@ -325,12 +325,12 @@ async function useToken(raw, password, profile) {
   const a = byId(t.uid);
   if (!a || a.status === 'rejected') return { error: 'link_invalid', status: 410 };
   let pf = null;
-  // 관리자 (2026-12-02 피드백): 모든 법인을 다루므로 소속은 묻지 않고 HSAD
+  // 관리자 (2026-12-02 피드백): 모든 법인을 다루므로 소속(법인)은 묻지도 저장하지도 않는다 (HSAD 도 아니다 — 비워 둔다)
   if (a.profileOpen) { pf = checkProfile(a.role === 'admin' ? { ...(profile || {}), corporation: 'hsad', company: '' } : profile || {}); if (pf.error) return pf; }
   const pp = pwProblem(password, a.email); if (pp) return { error: pp };
   delete T[h]; saveT();
   a.pw = await hashPw(password); a.failed = 0; a.lockUntil = 0; a.updatedAt = now(); delete a.mustChange;
-  if (pf) { const f = profileFields(pf); delete a.company; Object.assign(a, f); if (!a.requestedCorp) a.requestedCorp = cleanCorps(f.corporation)[0] || ''; delete a.profileOpen; }
+  if (pf) { const f = profileFields(pf); delete a.company; Object.assign(a, f); if (a.role === 'admin') a.corporation = ''; if (!a.requestedCorp) a.requestedCorp = cleanCorps(f.corporation)[0] || ''; delete a.profileOpen; }
   saveA();
   endSessions(a.id);
   logEvent(t.kind === 'invite' ? 'password_set' : 'password_reset', a.id, a.id, { via: t.kind, by: t.by });
