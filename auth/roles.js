@@ -2,7 +2,7 @@
  * auth/roles.js — 역할 · 권한 · 주소 표 (2026-12-02). 권한을 바꾸려면 이 파일의 표만 고친다.
  *
  * 역할 (ROLES): 무엇을 할 수 있는지(caps) + 법인 범위(all: 모든 법인 · 아니면 계정의 담당 법인만)
- *   admin    HSAD HQ             전부 + 계정 관리 · 모든 법인
+ *   admin    (관리자)            전부 + 계정 관리 · 모든 법인
  *   operator 운영팀               담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정) · 공유 링크 · 엑셀 받기 · Archive
  *   approver 법인 OBS · BU 담당   담당 법인의 Review 보기 · 승인 · 수정 요청만
  *   channel  채널 운영 · 이네이블러 담당 법인의 승인된 엑셀 받기 · Archive 진단만
@@ -26,11 +26,11 @@ const ROLES = {
 };
 // 화면 말 (계정 관리 · 허브) — 다섯 언어
 const ROLE_LABEL = {
-  en: { admin: 'Admin (HSAD HQ)', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
-  ko: { admin: '관리자 (HSAD HQ)', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
-  th: { admin: 'ผู้ดูแล (HSAD HQ)', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
-  de: { admin: 'Admin (HSAD HQ)', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
-  ar: { admin: 'مسؤول (HSAD HQ)', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
+  en: { admin: 'Admin', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
+  ko: { admin: '관리자', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
+  th: { admin: 'ผู้ดูแล', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
+  de: { admin: 'Admin', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
+  ar: { admin: 'مسؤول', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
 };
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다

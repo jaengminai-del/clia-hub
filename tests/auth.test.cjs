@@ -388,7 +388,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   // 첫 관리자에게 바로 초대 메일 (2026-12-02): 이름 · 팀 · 소속 · 비밀번호는 본인이 — 한 번만 (이미 있는 계정엔 다시 안 감)
   for (let i = 0; i < 20 && !sent.some((m) => m.to[0] === 'root@lge.com'); i++) await new Promise((r) => setTimeout(r, 10));
   const seedMail = sent.find((m) => m.to[0] === 'root@lge.com');
-  assert.equal(seedMail.subject, "You're invited to CLIA"); assert.match(seedMail.text, /You are invited to CLIA as Admin \(HSAD HQ\)/); assert.match(seedMail.text, /\/auth\/#invite=[A-Za-z0-9_-]{43}/);
+  assert.equal(seedMail.subject, "You're invited to CLIA"); assert.match(seedMail.text, /You are invited to CLIA as Admin/); assert.match(seedMail.text, /\/auth\/#invite=[A-Za-z0-9_-]{43}/);
   assert.ok(store.events().some((e) => e.type === 'invite_mail'));
   store._reset(); await store.load();
   await new Promise((r) => setTimeout(r, 30));
@@ -404,7 +404,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   const nSent = sent.length;
   r = await call('POST', '/api/v1/auth/reset', { body: { token: rootTok, password: 'root password 1', password2: 'root password 1', firstName: 'Root', lastName: 'Admin', team: 'HQ', corporation: 'hsad' } });
   const adminSid = sidOf(r);
-  assert.deepEqual([r.json.accepted, r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.invited], [true, 'Root Admin', 'HQ', 'hsad', 'admin', false]);
+  assert.deepEqual([r.json.accepted, r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.invited], [true, 'Root Admin', 'HQ', '', 'admin', false]);
   assert.equal(sent.length, nSent, 'no "password changed" email when the account is first set up');
   // 가입: 팀 · 회사 목록 — 띄어쓰기 · 대소문자 · 기호 · 작은 오타는 하나로, HSAD 를 적으면 HSAD 로
   const su = async (email, team, corporation, company) => (await call('POST', '/api/v1/auth/signup', { body: { email, firstName: 'A', lastName: 'B', team, corporation, company, password: 'long enough 1', password2: 'long enough 1', lang: 'ko' } })).json.user;
@@ -492,7 +492,7 @@ test('admin invites by email: they fill in name, team, corporation and password 
   // 초대 메일: 받는 사람에게 한 통씩 · 역할 · 초대한 사람 · 링크 (# 뒤) — 비밀번호 없음
   const mail = sent.find((m) => m.to[0] === 'new.admin@lge.com');
   assert.equal(mail.subject, "You're invited to CLIA");
-  assert.match(mail.text, /Boss Kim invited you to CLIA as Admin \(HSAD HQ\)/); assert.match(mail.text, /Role: Admin \(HSAD HQ\)/);
+  assert.match(mail.text, /Boss Kim invited you to CLIA as Admin/); assert.match(mail.text, /Role: Admin/);
   const tok = /\/auth\/#invite=([A-Za-z0-9_-]{43})/.exec(mail.text)[1];
   assert.equal(sent.filter((m) => /invited/.test(m.subject)).length, 2);
   // 받기 전: 로그인 안 됨 · 임시 비밀번호 대신 초대를 다시
@@ -507,7 +507,7 @@ test('admin invites by email: they fill in name, team, corporation and password 
   const before = sent.length;
   r = await call('POST', '/api/v1/auth/reset', { body: { token: tok, ...P } });
   assert.equal(r.status, 200); assert.equal(r.json.accepted, true);
-  assert.deepEqual([r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.status, r.json.user.invited], ['Nara Park', 'D2C Contents', 'hsad', 'admin', 'active', false]);
+  assert.deepEqual([r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.status, r.json.user.invited], ['Nara Park', 'D2C Contents', '', 'admin', 'active', false]);
   assert.equal(sent.length, before, 'no password-changed email on first setup');
   const nara = sidOf(r);
   // 바로 관리자: 계정 목록 · 내 계정(/me)
@@ -523,12 +523,12 @@ test('admin invites by email: they fill in name, team, corporation and password 
   const oldTok = /\/auth\/#invite=([A-Za-z0-9_-]{43})/.exec(sent.find((m) => m.to[0] === 'second@hsad.co.kr').text)[1];
   r = await call('POST', `/api/v1/accounts/${second.id}/reset-link`, { sid: sid.admin, body: { send: true, lang: 'ko' } });
   assert.deepEqual([r.json.kind, r.json.sent], ['invite', true]);
-  assert.equal(sent.at(-1).subject, 'CLIA 초대가 왔어요'); assert.match(sent.at(-1).text, /Boss Kim님이 CLIA 관리자 \(HSAD HQ\) 역할로 초대했어요/);
+  assert.equal(sent.at(-1).subject, 'CLIA 초대가 왔어요'); assert.match(sent.at(-1).text, /Boss Kim님이 CLIA 관리자 역할로 초대했어요/);
   assert.equal((await call('GET', '/api/v1/auth/reset?token=' + oldTok)).status, 410, 'older invite link ended');
-  // 관리자 초대 받기: 소속(법인)은 묻지 않고 HSAD (다른 값을 보내도)
+  // 관리자 초대 받기: 소속(법인)은 묻지도 저장하지도 않는다 (다른 값을 보내도 빈 값)
   const newTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.url)[1];
   const acc = await call('POST', '/api/v1/auth/reset', { body: { token: newTok, firstName: 'Sec', lastName: 'Ond', team: 'OBS', corporation: 'uk', password: 'second pass 12', password2: 'second pass 12' } });
-  assert.deepEqual([acc.json.user.role, acc.json.user.corporation, acc.json.user.team], ['admin', 'hsad', 'OBS']);
+  assert.deepEqual([acc.json.user.role, acc.json.user.corporation, acc.json.user.team], ['admin', '', 'OBS'], 'admins: no corporation saved (they cover all)');
   const acc2 = await call('POST', '/api/v1/auth/reset', { body: { token: 'x'.repeat(43), firstName: 'A', lastName: 'B', team: 'OBS', password: 'second pass 12', password2: 'second pass 12' } });
   assert.equal(acc2.status, 410);
   // 법인 역할 초대: 담당 법인은 관리자가 정한 그대로

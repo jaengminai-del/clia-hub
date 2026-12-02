@@ -70,9 +70,9 @@ const TX={
   ev:{invite_accept:'قبل الدعوة',seed_admin:'مسؤول من إعداد الخادم',create_temp:'أُنشئ بكلمة مرور مؤقتة',temp_password:'أُنشئت كلمة مرور مؤقتة',signup:'سجّل',approve:'تمت الموافقة',reject:'رُفض',update:'تغيّر الدور أو الشركات',suspend:'أُوقف',activate:'فُعّل مجددًا',invite:'دُعي',reset_link:'أُنشئ رابط كلمة المرور',reset_mail:'طُلب بريد إعادة التعيين',password_reset:'أُعيد تعيين كلمة المرور',password_set:'عُيّنت كلمة المرور',password_change:'تغيّرت كلمة المرور',locked:'قُفل بعد محاولات فاشلة'},
   e:{too_many:'حتى 50 بريدًا في كل مرة.',invite_open:'لم يقبل الشخص الدعوة بعد. أعد إرسالها.',last_admin:'هذا آخر مسؤول. اجعل شخصًا آخر مسؤولًا أولًا.',self:'لا يمكنك إيقاف حسابك.',corp_required:'اختر شركة تابعة واحدة على الأقل.',bad_role:'اختر دورًا.',email_taken:'لهذا البريد حساب بالفعل.',bad_email:'تحقق من البريد الإلكتروني.',name_required:'أدخل الاسم.',not_pending:'لم يعد هذا الحساب بانتظار الموافقة.',forbidden:'المسؤولون فقط يديرون الحسابات.',login_required:'سجّل الدخول كمسؤول.',fail:'حدث خطأ. حاول مرة أخرى.'}},
 };
-const ROLE={en:{admin:'Admin (HSAD HQ)',operator:'Operator',approver:'Approver (corporation)',channel:'Channel',viewer:'Viewer (LGE HQ)'},ko:{admin:'관리자 (HSAD HQ)',operator:'운영',approver:'승인자 (법인)',channel:'채널',viewer:'보기 (LGE HQ)'},
- th:{admin:'ผู้ดูแล (HSAD HQ)',operator:'ผู้ปฏิบัติงาน',approver:'ผู้อนุมัติ (บริษัท)',channel:'ช่องทาง',viewer:'ผู้ดู (LGE HQ)'},de:{admin:'Admin (HSAD HQ)',operator:'Betrieb',approver:'Freigabe (Unternehmen)',channel:'Kanal',viewer:'Lesen (LGE HQ)'},
- ar:{admin:'مسؤول (HSAD HQ)',operator:'تشغيل',approver:'معتمِد (الشركة)',channel:'القناة',viewer:'مشاهد (LGE HQ)'}};   // auth/roles.js ROLE_LABEL 과 같은 말
+const ROLE={en:{admin:'Admin',operator:'Operator',approver:'Approver (corporation)',channel:'Channel',viewer:'Viewer (LGE HQ)'},ko:{admin:'관리자',operator:'운영',approver:'승인자 (법인)',channel:'채널',viewer:'보기 (LGE HQ)'},
+ th:{admin:'ผู้ดูแล',operator:'ผู้ปฏิบัติงาน',approver:'ผู้อนุมัติ (บริษัท)',channel:'ช่องทาง',viewer:'ผู้ดู (LGE HQ)'},de:{admin:'Admin',operator:'Betrieb',approver:'Freigabe (Unternehmen)',channel:'Kanal',viewer:'Lesen (LGE HQ)'},
+ ar:{admin:'مسؤول',operator:'تشغيل',approver:'معتمِد (الشركة)',channel:'القناة',viewer:'مشاهد (LGE HQ)'}};   // auth/roles.js ROLE_LABEL 과 같은 말
 const ALL_CORPS_ROLES=['admin','viewer'];
 const CORPS={uk:['🇬🇧','United Kingdom'],de:['🇩🇪','Germany'],th:['🇹🇭','Thailand'],sg:['🇸🇬','Singapore'],sa:['🇸🇦','Saudi Arabia']};
 const qs=new URLSearchParams(location.search);
