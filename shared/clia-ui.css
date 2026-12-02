@@ -336,6 +336,7 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-acc-pick img { display: block; width: 100%; height: 100%; object-fit: cover; }
 /* 캐릭터 얼굴 4×2 · 배경색 견본 (색은 고른 값 — 그림 내용) */
 .clia-acc-faces { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; justify-items: center; }
+.clia-acc-faces.clia-acc-faces-3 { grid-template-columns: repeat(3, 1fr); }   /* 표정 6 = 3 × 2 */
 .clia-acc-face { width: 60px; height: 60px; padding: 0; border: 2px solid transparent; border-radius: 50%; overflow: hidden; cursor: pointer; box-shadow: 0 0 0 1px var(--clia-gray-200); }
 .clia-acc-face img { display: block; width: 100%; height: 100%; }
 .clia-acc-face:hover, .clia-acc-face:focus-visible { box-shadow: 0 0 0 1px var(--clia-gray-700); outline: none; }

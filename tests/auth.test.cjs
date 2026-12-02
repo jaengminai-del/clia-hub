@@ -615,13 +615,13 @@ test('AI profile pictures (OpenAI, mocked): off without a key, style + a few wor
   assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.operator })).json.aiAvatar.on, false);
 });
 
-test('LG family characters for My account: 8 characters × 4 expressions (WebP, small), public like other shared assets, same list as the picker', () => {
+test('LG family characters for My account: 8 characters × 6 expressions (WebP, small), public like other shared assets, same list as the picker', () => {
   const dir = path.join(__dirname, '..', 'shared', 'assets', 'characters');
   const src = fs.readFileSync(path.join(__dirname, '..', 'shared', 'clia-account.js'), 'utf8');
   const list = JSON.parse(/const CHARS = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
   assert.deepEqual(list, ['joy', 'ryder', 'grace', 'albert', 'monica', 'matt', 'riley', 'hope']);
   const expr = JSON.parse(/const EXPR = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
-  assert.deepEqual(expr, ['smile', 'laugh', 'wink', 'wow']);
+  assert.deepEqual(expr, ['smile', 'laugh', 'wow', 'determined', 'thinking', 'cool']);
   const files = list.flatMap((k) => expr.map((e) => `${k}-${e}.webp`));
   assert.deepEqual(fs.readdirSync(dir).sort(), files.sort(), 'every character in every expression');
   for (const k of files) {
