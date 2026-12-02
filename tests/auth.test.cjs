@@ -549,6 +549,15 @@ test('admin invites by email: they fill in name, team, corporation and password 
   r = await call('DELETE', '/api/v1/auth/avatar', { sid: nara });
   assert.equal(r.json.user.avatar, null); assert.equal((await call('GET', avUrl, { sid: sid.viewer })).status, 404);
   assert.ok(!fs.existsSync(path.join(process.env.AUTH_DIR, 'avatars', store.byEmail('new.admin@lge.com').id + '.webp')), 'file removed');
+  // 처음 로그인: 사진이 없으면 한 번 묻는다 — 고르면(위) 또는 [나중에 할게요] 면 다시 묻지 않는다
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: nara })).json.user.askAvatar, false, 'chose a photo before (then removed it)');
+  r = await call('GET', '/api/v1/auth/me', { sid: sid.viewer });
+  assert.equal(r.json.user.askAvatar, true);
+  assert.equal((await call('POST', '/api/v1/auth/avatar/skip', {})).status, 401);
+  r = await call('POST', '/api/v1/auth/avatar/skip', { sid: sid.viewer });
+  assert.equal(r.json.user.askAvatar, false);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.viewer })).json.user.askAvatar, false);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.pending })).json.user.askAvatar, false, 'not while waiting for approval');
   // 미리 보기: 초대 · 비밀번호 코드 메일
   for (const kind of ['join', 'code_password']) assert.equal((await call('GET', `/api/v1/accounts/mail-preview?kind=${kind}&lang=ar`, { sid: sid.admin })).status, 200);
 });
@@ -604,4 +613,24 @@ test('AI profile pictures (OpenAI, mocked): off without a key, style + a few wor
   // 0 이면 끔
   process.env.AVATAR_AI_DAILY = '0';
   assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.operator })).json.aiAvatar.on, false);
+});
+
+test('LG family characters for My account: 8 characters × 6 expressions (WebP, small), public like other shared assets, same list as the picker', () => {
+  const dir = path.join(__dirname, '..', 'shared', 'assets', 'characters');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'shared', 'clia-account.js'), 'utf8');
+  const list = JSON.parse(/const CHARS = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
+  assert.deepEqual(list, ['joy', 'ryder', 'grace', 'albert', 'monica', 'matt', 'riley', 'hope']);
+  const expr = JSON.parse(/const EXPR = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
+  assert.deepEqual(expr, ['smile', 'laugh', 'wow', 'determined', 'thinking', 'cool']);
+  const files = list.flatMap((k) => expr.map((e) => `${k}-${e}.webp`));
+  assert.deepEqual(fs.readdirSync(dir).sort(), files.sort(), 'every character in every expression');
+  for (const k of files) {
+    const b = fs.readFileSync(path.join(dir, k));
+    assert.equal(b.slice(0, 4).toString('latin1'), 'RIFF'); assert.equal(b.slice(8, 12).toString('latin1'), 'WEBP');
+    assert.ok(b.length < 60 * 1024, k + ' is small');
+  }
+  assert.equal(roles.pageCap('/shared/assets/characters/joy-smile.webp'), 'public');
+  // 배경색은 LG 코어 팔레트에서 (흰색 없음)
+  const colors = JSON.parse(/const COLORS = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
+  assert.ok(colors.includes('#FD312E') && !colors.map((c) => c.toUpperCase()).includes('#FFFFFF'));
 });

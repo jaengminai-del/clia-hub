@@ -11,6 +11,7 @@
  *   POST /api/v1/auth/password { current, next, code } → 본인 비밀번호 변경 (code: 위 메일 코드. 임시 비밀번호로 처음 들어온 때는 필요 없음)
  *   POST /api/v1/auth/avatar (그림 바이트 · image/jpeg|png|webp · 300KB) · DELETE /api/v1/auth/avatar → 내 프로필 사진 (2026-12-02)
  *   GET  /api/v1/auth/avatar/:id               → 프로필 사진 (로그인한 사람만)
+ *   POST /api/v1/auth/avatar/skip              → 처음 로그인 때의 프로필 사진 고르기를 건너뛴다 (/me 의 user.askAvatar 가 false 로)
  *   POST /api/v1/auth/avatar/ai { style, words } → AI 그림 2장 (data URL — 저장하지 않는다. 고른 것을 위 POST 로) · 하루 한도 (auth/ai-avatar.js)
  *   POST /api/v1/auth/forgot   { email, lang }      → 메일로 재설정 링크 (60분 · 한 번). 메일이 있는지 없는지는 알려 주지 않는다
  *   GET  /api/v1/auth/reset?token=  · POST /api/v1/auth/reset { token, password, password2, firstName, lastName, team, corporation, company }
@@ -165,6 +166,10 @@ router.post('/api/v1/auth/avatar', (req, res, next) => rawImg(req, res, (e) => (
   const a = userOf(req); if (!a || a.status !== 'active') return err(res, { error: 'login_required', status: 401 });
   const r = await store.setAvatar(a, req.body); if (r.error) return err(res, r);
   res.json({ user: store.view(a) });
+});
+router.post('/api/v1/auth/avatar/skip', async (req, res) => {   // 처음 로그인 창 [나중에 할게요]
+  const a = userOf(req); if (!a || a.status !== 'active') return err(res, { error: 'login_required', status: 401 });
+  store.skipAvatar(a); res.json({ user: store.view(a) });
 });
 router.delete('/api/v1/auth/avatar', async (req, res) => {
   const a = userOf(req); if (!a || a.status !== 'active') return err(res, { error: 'login_required', status: 401 });

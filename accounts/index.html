@@ -199,6 +199,6 @@ function showResults(list){
   $('dLink').querySelectorAll('[data-u]').forEach(b=>b.onclick=async()=>{const u=list[+b.dataset.u].url;try{await navigator.clipboard.writeText(u);}catch(_){}b.textContent=T.copied;});
 }
 let qT=0;$('q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>setQ('q',e.target.value.trim()),150);};
-(async()=>{statics();try{LISTS=await api('/api/v1/auth/lists');}catch(_){}try{ME=await api('/api/v1/auth/me');if(ME.user)CliaAccount.mount($('av'),ME,{lang:L,onChange:u=>{ME.user={...ME.user,...u};}});}catch(_){}load();})();
+(async()=>{statics();try{LISTS=await api('/api/v1/auth/lists');}catch(_){}try{ME=await api('/api/v1/auth/me');if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});CliaAccount.firstRun(ME,{lang:L,onChange:oc});}}catch(_){}load();})();
 </script>
 </body></html>
