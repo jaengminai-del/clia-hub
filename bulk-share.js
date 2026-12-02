@@ -170,7 +170,7 @@ router.post('/api/v1/bulk/jobs/:job/share/mail', async (req, res) => {
     // 한도는 보내기 전에 센다 (실패해도 횟수에 든다 — 되풀이해서 부르는 것을 막으려고)
     j.shareMails = [...recent, { at: Date.now(), n: to.length }];
     const replaced = !!bulkJobs.shareInfo(j);
-    const by = String(b.by || '').trim().slice(0, 80);
+    const who = require('./auth/guard').actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 80);   // 로그인한 사람이면 계정 이름 · actor
     const { token, rec } = await create(j, by);
     const base = (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     const url = `${base}/bulk/s/${token}`;
@@ -182,7 +182,7 @@ router.post('/api/v1/bulk/jobs/:job/share/mail', async (req, res) => {
       try { await bulkJobs.postMail({ to: [addr], subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}) }); sent.push(addr); }   // 로고(cid)
       catch (e) { failed.push(addr); console.warn('[bulk-share] mail failed', j.id, e.message); }
     }
-    await reviewLog.append([{ job: j.id, action: 'share_mail', by, via: 'direct', share: rec.id, to: sent, comment: failed.length ? `failed: ${failed.length}` : '' }])
+    await reviewLog.append([{ job: j.id, action: 'share_mail', by, actor: who.actor, via: 'direct', share: rec.id, to: sent, comment: failed.length ? `failed: ${failed.length}` : '' }])
       .catch((e) => console.warn('[bulk-share] log', e.message));
     console.log(`[bulk-share] mail ${j.id} share=${rec.id} sent=${sent.length} failed=${failed.length}`);   // 주소는 로그에 남기지 않는다 (결정 기록에만)
     res.status(sent.length ? 200 : 502).json({ sent: sent.length, failed, url: `/bulk/s/${token}`, id: rec.id, createdAt: rec.createdAt, expiresAt: rec.expiresAt, replaced,
