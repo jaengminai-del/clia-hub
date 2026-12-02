@@ -525,6 +525,12 @@ test('admin invites by email: they fill in name, team, corporation and password 
   assert.deepEqual([r.json.kind, r.json.sent], ['invite', true]);
   assert.equal(sent.at(-1).subject, 'CLIA 초대가 왔어요'); assert.match(sent.at(-1).text, /Boss Kim님이 CLIA 관리자 \(HSAD HQ\) 역할로 초대했어요/);
   assert.equal((await call('GET', '/api/v1/auth/reset?token=' + oldTok)).status, 410, 'older invite link ended');
+  // 관리자 초대 받기: 소속(법인)은 묻지 않고 HSAD (다른 값을 보내도)
+  const newTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.url)[1];
+  const acc = await call('POST', '/api/v1/auth/reset', { body: { token: newTok, firstName: 'Sec', lastName: 'Ond', team: 'OBS', corporation: 'uk', password: 'second pass 12', password2: 'second pass 12' } });
+  assert.deepEqual([acc.json.user.role, acc.json.user.corporation, acc.json.user.team], ['admin', 'hsad', 'OBS']);
+  const acc2 = await call('POST', '/api/v1/auth/reset', { body: { token: 'x'.repeat(43), firstName: 'A', lastName: 'B', team: 'OBS', password: 'second pass 12', password2: 'second pass 12' } });
+  assert.equal(acc2.status, 410);
   // 법인 역할 초대: 담당 법인은 관리자가 정한 그대로
   r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: ['th.app@lge.com'], role: 'approver', corps: ['th'], send: false } });
   assert.deepEqual([r.json.results[0].sent, r.json.results[0].account.corps], [false, ['th']]);

@@ -75,7 +75,7 @@
       b.hidden = !n; b.textContent = n; $('railAccountsDot').hidden = !n;
       acc.setAttribute('aria-label', t('accounts') + (n ? ` (${n})` : ''));
     }
-    if (!real() || !active()) return;
+    if (!active()) return;   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
     show($('railReview'), can('review.read') && SL_CORPS.includes(CORP));
     show($('railArchive'), can('archive.read') && SL_CORPS.includes(CORP));
@@ -101,7 +101,7 @@
     const tb = ev.target.closest && ev.target.closest('#tbCorp');
     const pop = $('corpPop');
     if (pop && !ev.target.closest('#corpPop')) { pop.remove(); if (tb && !ev.target.closest('#tbLang')) { ev.stopPropagation(); ev.preventDefault(); return; } }
-    if (!tb || ev.target.closest('#tbLang') || !real() || allowed().length < 2) return;
+    if (!tb || ev.target.closest('#tbLang') || !active() || allowed().length < 2) return;
     ev.stopPropagation(); ev.preventDefault();
     const box = document.createElement('div'); box.className = 'ddpop'; box.id = 'corpPop'; box.setAttribute('role', 'menu');
     box.innerHTML = `<div class="gh">${t('corp')}</div>` + allowed().map((c) => `<button class="opt" type="button" role="menuitemradio" aria-checked="${c === CORP}" data-c="${c}"><span class="cb${c === CORP ? ' on' : ''}"></span>${corpLabel(c)}</button>`).join('');
@@ -112,7 +112,18 @@
   // 허브 함수 바꿔 끼우기 (전역 함수 — onclick 이 부르는 이름 그대로)
   const demoLogin = window.cliaLogin, demoLogout = window.cliaLogout, baseApply = window.applyCorpUI;
   window.applyCorpUI = function () { baseApply(); menus(); };
-  window.cliaLogin = function () { return real() ? realLogin() : demoLogin(); };
+  // off (2026-12-02 피드백): 계정이 있는 메일 · 비밀번호면 그 계정으로 (관리자는 위 국기 버튼으로 모든 법인), 아니면 지금처럼 시연 로그인
+  async function offLogin() {
+    const email = $('loginId').value.trim(), password = $('loginPw').value;
+    if (email && password) {
+      try {
+        const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
+        if (r.ok) { const d = await r.json().catch(() => ({})); if (d.user && (d.user.status === 'pending' || d.user.mustChange)) { location.href = '/auth/?lang=' + L(); return; } await me(); if (active()) { enter(true); return; } }
+      } catch (_) {}
+    }
+    return demoLogin();
+  }
+  window.cliaLogin = function () { return real() ? realLogin() : offLogin(); };
   window.cliaLogout = async function () {
     if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; if (window.CliaAccount) window.CliaAccount.unmount($('tbAvatar')); }
     demoLogout();
@@ -122,7 +133,7 @@
 
   (async () => {
     await me();
-    if (!real()) { menus(); return; }   // off: 시연 로그인 그대로 (관리자 세션이 있으면 계정 관리 메뉴만)
+    if (!real()) { if (active()) { enter(false); return; } menus(); return; }   // off: 계정으로 로그인해 있으면 그 계정으로 (법인 · 메뉴), 아니면 시연 로그인 그대로
     realCard();
     if (ME.user && (ME.user.status === 'pending' || ME.user.mustChange)) { location.href = '/auth/?lang=' + L(); return; }   // 승인 대기 · 임시 비밀번호 → /auth/
     if (active()) enter(false);
