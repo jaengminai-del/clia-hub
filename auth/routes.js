@@ -295,7 +295,7 @@ const PREVIEW_KINDS = ['code', 'join', 'code_password', 'signup_received', 'sign
 router.get('/api/v1/accounts/mail-preview', admin, (req, res) => {
   const kind = String(req.query.kind || ''), lang = String(req.query.lang || 'en'), mail = require('../bulk-mail');
   if (!PREVIEW_KINDS.includes(kind)) return res.json({ kinds: PREVIEW_KINDS });
-  const sample = { name: 'Somchai Kittisak', email: 'somchai.k@example.com', corporation: 'th', team: 'TH OBS · D2C', role: 'approver', corps: ['th'], lang };
+  const sample = { name: 'Somchai Kittisak', email: 'somchai.k@example.com', corporation: 'th', team: 'TH OBS · D2C', role: 'editor', corps: ['th'], lang };
   const exp = Date.now() + (/^code/.test(kind) ? 600e3 : kind === 'reset' ? 3600e3 : 72 * 3600e3);
   const L = roles.ROLE_LABEL[lang] ? lang : 'en';
   const m = /^code/.test(kind) ? mail.buildAuthCode({ code: '482913', email: sample.email, expiresAt: exp, lang, base: base(req), purpose: kind === 'code_password' ? 'password' : 'signup' })
