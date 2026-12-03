@@ -26,7 +26,7 @@ test('static files: only app folders are served; server code, account files, tes
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-static-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const port = await freePort();
-  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', AUTH_EMAIL_VERIFY: '0' };
+  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', AUTH_EMAIL_VERIFY: '0', ACCOUNTS: 'on' };   // 계정 켜짐 — 꺼짐(기본)은 tests/accounts-switch.test.cjs
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   t.after(() => { child.kill('SIGKILL'); });

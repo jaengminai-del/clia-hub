@@ -7,6 +7,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const express = require('express');
 
+process.env.ACCOUNTS = 'on';   // 계정 기능 스위치 (2026-12-03, 기본 off) — 이 파일은 켜진 상태를 본다. 꺼진 상태는 tests/accounts-switch.test.cjs
 process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-auth-'));
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k)) delete process.env[k];
 const store = require('../auth/store');
