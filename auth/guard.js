@@ -1,6 +1,11 @@
 /**
  * auth/guard.js — 모든 요청의 역할 · 법인 검사 (2026-12-02). 표는 auth/roles.js.
  *
+ * ACCOUNTS (기본 off — 2026-12-03, 운영 잠시 원복) — 계정 기능 전체 스위치. on 일 때만 아래 AUTH_MODE 가 뜻이 있다.
+ *   off: 허브는 예전 시연 로그인 (#144 이전), 권한 검사 없음 (AUTH_MODE 무시), 계정 파일을 읽지도 쓰지도 않고 계정 메일도 없다.
+ *        /auth/ · /accounts/ 화면 → /clia/ 로 (이미 나간 초대 링크가 깨진 화면이 되지 않게). /api/v1/auth/me → { mode:'off', user:null, accounts:false },
+ *        나머지 /api/v1/auth/* · /api/v1/accounts* → 404 { error:'accounts_off' }. 버킷의 계정 파일은 그대로라 다시 켜면 기존 계정이 그대로 살아난다.
+ *   on : 아래 AUTH_MODE 대로 (2026-12-03 main 과 같다)
  * AUTH_MODE (기본 off)
  *   off  — 지금과 똑같이 (막지 않는다. 허브는 시연 로그인). /auth/ 는 쓸 수 있다
  *          계정 관리(/accounts/ 화면 · 계정 API)는 어느 모드에서나 활성 관리자만 — 화면은 로그인 전이면 /clia/ 로, 관리자가 아니면 /auth/?denied= 로 (2026-12-02)
@@ -17,7 +22,8 @@ const roles = require('./roles');
 const store = require('./store');
 
 const INTERNAL = crypto.randomBytes(24).toString('hex');   // 시작할 때마다 새로 — 메모리에만
-const mode = () => (['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
+const accounts = () => /^(on|1|true|yes)$/i.test(String(process.env.ACCOUNTS || '').trim());
+const mode = () => (!accounts() ? 'off' : ['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
 const COOKIE = 'clia_sid';
 const tokenRole = () => (roles.ROLES[process.env.AUTH_API_TOKEN_ROLE] ? process.env.AUTH_API_TOKEN_ROLE : 'operator');
 
@@ -106,7 +112,20 @@ async function decide(req, who) {
 const blocked = new Map();   // soft: 막혔을 요청 수 (경로 · 이유)
 /** 모드와 상관없이 늘 막는 화면: 계정 관리 (/accounts/ · /accounts/mails.html) */
 const alwaysGuarded = (req) => (req.method === 'GET' || req.method === 'HEAD') && roles.pageCap(req.path) === 'accounts';
+/** ACCOUNTS off: 계정 화면 · API 를 닫는다 (권한 검사 · 계정 파일 · 계정 메일 없음) */
+const ACC_PAGE = /^\/(auth|accounts)(\/|\/[^/]+\.html)?$/, ACC_DIR = /^\/(auth|accounts)\//, ACC_API = /^\/api\/v1\/(auth|accounts)(\/|$)/;
+function accountsOff(req, res, next) {
+  if (ACC_API.test(req.path)) {
+    res.set('Cache-Control', 'no-store');
+    if (req.path === '/api/v1/auth/me' && req.method === 'GET') return res.json({ mode: 'off', user: null, accounts: false });
+    return res.status(404).json({ error: 'accounts_off', code: 'accounts_off' });
+  }
+  if (ACC_PAGE.test(req.path) && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(302, '/clia/');   // 화면 (폴더 · .html) → 허브
+  if (ACC_PAGE.test(req.path) || ACC_DIR.test(req.path)) return res.sendStatus(404);   // 그 밖의 파일은 지금처럼 404 (#156)
+  return next();
+}
 async function middleware(req, res, next) {
+  if (!accounts()) return accountsOff(req, res, next);
   const md = mode(), always = alwaysGuarded(req);
   if (md === 'off' && !always && !req.headers.cookie) return next();
   try { await store.load(); } catch (_) {}
@@ -133,4 +152,4 @@ const internalHeaders = () => ({ 'x-clia-internal': INTERNAL });
 /** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
 const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
 
-module.exports = { middleware, decide, identify, mode, internalHeaders, actorOf, COOKIE, corpsOf, lgCountry, _blocked: blocked };
+module.exports = { middleware, decide, identify, mode, accounts, internalHeaders, actorOf, COOKIE, corpsOf, lgCountry, _blocked: blocked };
