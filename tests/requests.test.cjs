@@ -41,7 +41,8 @@ async function setup(t, { accounts = 'on' } = {}) {
   process.env.ACCOUNTS = accounts; process.env.AUTH_MODE = 'on';
   for (const d of [process.env.AUTH_DIR, process.env.REQUESTS_DIR]) { fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); }
   const now = Date.now();
-  fs.writeFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), JSON.stringify({ accounts: ACC.map((a) => ({ status: 'active', createdAt: now, updatedAt: now, pw: { alg: 'none' }, ...a })) }));
+  // 새 파일이면 staging 의 역할 옮기기(auth/store.js migrateRoles)가 담당(duties) 없는 에디터를 뷰어로 바꾼다 — 에디터에 「제작」 담당을 적어 둔다 (main 은 무시)
+  fs.writeFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), JSON.stringify({ accounts: ACC.map((a) => ({ status: 'active', createdAt: now, updatedAt: now, pw: { alg: 'none' }, ...a, ...(a.role === 'editor' ? { duties: ['produce'] } : {}) })) }));
   store._reset(); rs._reset();
   const puts = [];
   t.mock.method(cstore, 'putBuffer', async (k) => { puts.push(k); }); t.mock.method(cstore, 'getBuffer', async () => null);
