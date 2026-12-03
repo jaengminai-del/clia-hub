@@ -35,7 +35,7 @@ const EXPECT = [
   ['GET', '/bulk/s/tok', 'public'], ['GET', '/api/v1/share/tok', 'public'], ['POST', '/api/v1/share/tok/check', 'public'], ['GET', '/api/v1/share/tok/events', 'public'], ['GET', '/api/v1/share/tok/lg', 'public'], ['GET', '/api/v1/share/tok/compare/x', 'public'],
   // /api/v1/auth/* 는 로그인 없이 (실제 처리는 아래 가입 · 로그인 테스트)
   ['GET', '/clia/', 'public'], ['GET', '/clia/index.html', 'public'], ['GET', '/review/', 'public'], ['GET', '/auth/', 'public'], ['GET', '/shared/clia-ui.css', 'public'], ['GET', '/bulk/bulk-check.js', 'public'], ['GET', '/css/fonts.css', 'public'],
-  ['GET', '/bulk/', 'bulk.view'], ['GET', '/archive/', 'archive.read'], ['GET', '/accounts/', 'accounts'], ['GET', '/guide/', 'user'],
+  ['GET', '/bulk/', 'bulk.view'], ['GET', '/archive/', 'archive.read'], ['GET', '/admin/accounts/', 'accounts'], ['GET', '/accounts/', 'public'], ['GET', '/guide/', 'user'],
   ['GET', '/shopee-lazada-pdp/', 'read'], ['GET', '/ebay-listing/index.html', 'read'], ['GET', '/amazon-aplus/', 'read'],
   ['GET', '/server.js', 'admin-only'], ['GET', '/media-cache/bulk/jobs/x.json', 'admin-only'], ['GET', '/docs/x.md', 'admin-only'], ['GET', '/package.json', 'admin-only'],
   ['GET', '/api/v1/accounts', 'accounts'], ['POST', '/api/v1/accounts', 'accounts'], ['POST', '/api/v1/accounts/u_1/approve', 'accounts'],
@@ -71,6 +71,7 @@ async function app(t, mode = 'on') {
   a.use(express.json());
   a.use(guard.middleware);
   a.use(require('../auth/routes').router);
+  a.use(require('../admin-routes').router);   // 어드민 (예전 /accounts/ 주소 → /admin/accounts/)
   a.use((req, res) => res.json({ ok: true, authCorps: req.authCorps === undefined ? 'unset' : req.authCorps }));
   const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((r) => server.close(r)));
@@ -136,8 +137,8 @@ test('role × address table: every route and page, every role, anonymous and pen
   // 화면: 로그인 전 → 허브 로그인 (가려던 곳), 권한 없음 → 권한 없음 화면
   let r = await call('GET', '/bulk/?job=x');
   assert.equal(r.headers.get('location'), '/clia/?next=' + encodeURIComponent('/bulk/?job=x'));
-  r = await call('GET', '/accounts/', { sid: sid.operator });
-  assert.equal(r.headers.get('location'), '/auth/?denied=forbidden&from=%2Faccounts%2F');
+  r = await call('GET', '/admin/accounts/', { sid: sid.operator });
+  assert.equal(r.headers.get('location'), '/auth/?denied=forbidden&from=%2Fadmin%2Faccounts%2F');
 });
 
 test('every route registered in the server code is in the table (no route left open by accident)', () => {
@@ -196,18 +197,27 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' } })).status, 200, 'off: anonymous like today');
   assert.equal((await off.call('GET', '/server.js')).json.ok, true, 'off: the guard lets it through — static files then return 404 for it (tests/static-exposure.test.cjs runs the real server)');
   // 계정 관리 화면은 off 에서도 활성 관리자만: 로그인 전 → 허브 로그인 (가려던 곳) · 관리자가 아니면 → 권한 없음 · 승인 대기 → 막힘
-  for (const pg of ['/accounts/', '/accounts', '/accounts/mails.html?lang=ko']) {
+  // 예전 주소 (2026-12-03): 새 주소로 보내기만 — 새 주소가 다시 검사한다
+  for (const [pg, to] of [['/accounts/', '/admin/accounts/'], ['/accounts', '/admin/accounts/'], ['/accounts/?st=pending&lang=ko', '/admin/accounts/?st=pending&lang=ko'], ['/accounts/mails.html?lang=ko', '/admin/accounts/mails.html?lang=ko']]) {
+    for (const who of [null, 'operator', 'admin']) {
+      const a = await off.call('GET', pg, who && sid[who] ? { sid: sid[who] } : {});
+      assert.equal(a.headers.get('location'), to, `old address ${pg} (${who || 'anonymous'})`);
+    }
+  }
+  assert.equal((await off.call('GET', '/admin/?lang=th', { sid: sid.admin })).headers.get('location'), '/admin/accounts/?lang=th', '/admin/ → accounts (admin)');
+  assert.equal((await off.call('GET', '/admin/')).headers.get('location'), '/clia/?next=%2Fadmin%2F', '/admin/: sign in first');
+  for (const pg of ['/admin/accounts/', '/admin/accounts', '/admin/accounts/mails.html?lang=ko']) {
     const a = await off.call('GET', pg);
     assert.equal(a.status, 302, `off anonymous ${pg}`);
     assert.equal(a.headers.get('location'), '/clia/?next=' + encodeURIComponent(pg));
   }
   for (const who of ['operator', 'approver', 'viewer'].filter((x) => sid[x])) {
-    const a = await off.call('GET', '/accounts/', { sid: sid[who] });
-    assert.equal(a.headers.get('location'), '/auth/?denied=forbidden&from=%2Faccounts%2F', `off ${who}`);
+    const a = await off.call('GET', '/admin/accounts/', { sid: sid[who] });
+    assert.equal(a.headers.get('location'), '/auth/?denied=forbidden&from=%2Fadmin%2Faccounts%2F', `off ${who}`);
   }
-  assert.equal((await off.call('GET', '/accounts/', { sid: sid.pending })).status, 302, 'off pending');
-  assert.equal((await off.call('GET', '/accounts/', { sid: sid.admin })).status, 200, 'off admin');
-  assert.equal((await off.call('GET', '/accounts/', { headers: { Accept: 'application/json' } })).status, 401, 'not html → JSON 401');
+  assert.equal((await off.call('GET', '/admin/accounts/', { sid: sid.pending })).status, 302, 'off pending');
+  assert.equal((await off.call('GET', '/admin/accounts/', { sid: sid.admin })).status, 200, 'off admin');
+  assert.equal((await off.call('GET', '/admin/accounts/', { headers: { Accept: 'application/json' } })).status, 401, 'not html → JSON 401');
   assert.equal((await off.call('GET', '/auth/')).status, 200, 'sign-in pages stay open');
   process.env.AUTH_MODE = 'soft'; guard._blocked.clear();
   const warn = t.mock.method(console, 'warn', () => {});
@@ -215,7 +225,7 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   assert.equal(r.status, 401, 'account APIs always check the admin, in every mode');
   r = await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, sid: sid.approver });
   assert.equal(r.status, 200, 'soft: not blocked');
-  assert.equal((await off.call('GET', '/accounts/', { sid: sid.approver })).status, 302, 'soft: the accounts page is still blocked');
+  assert.equal((await off.call('GET', '/admin/accounts/', { sid: sid.approver })).status, 302, 'soft: the accounts page is still blocked');
   assert.equal(guard._blocked.get('POST /api/v1/crawl forbidden'), 1);
   assert.ok(warn.mock.calls.some((c) => /would-block 403 forbidden POST \/api\/v1\/crawl/.test(c.arguments[0])));
   process.env.AUTH_MODE = 'on';
@@ -538,9 +548,16 @@ test('admin invites by email: they fill in name, team, corporation and password 
   // 초대 다시 보내기 (관리자 · 아직 안 받은 사람) — 같은 초대 메일, 예전 링크는 끝
   const second = r.json && store.byEmail('second@hsad.co.kr');
   const oldTok = /\/auth\/#invite=([A-Za-z0-9_-]{43})/.exec(sent.find((m) => m.to[0] === 'second@hsad.co.kr').text)[1];
+  // 2026-12-03: 어드민 화면은 영어 · 한국어만 — 메일은 받는 사람 언어(초대할 때 정한 언어). 화면 언어(lang: 'ko')를 보내도 영어 초대
   r = await call('POST', `/api/v1/accounts/${second.id}/reset-link`, { sid: sid.admin, body: { send: true, lang: 'ko' } });
   assert.deepEqual([r.json.kind, r.json.sent], ['invite', true]);
-  assert.equal(sent.at(-1).subject, 'CLIA 초대가 왔어요'); assert.match(sent.at(-1).text, /Boss Kim님이 CLIA 관리자 역할로 초대했어요/);
+  assert.equal(sent.at(-1).subject, "You're invited to CLIA"); assert.match(sent.at(-1).text, /Boss Kim invited you to CLIA as Admin/);
+  // 태국어로 초대한 사람: 처음 메일도 · 다시 보내기도 태국어 (화면 언어와 상관없이)
+  const th = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: 'somchai@lge.com', role: 'approver', corps: ['th'], send: true, lang: 'th' } });
+  const thFirst = sent.at(-1);
+  assert.equal(thFirst.to[0], 'somchai@lge.com'); assert.match(thFirst.subject, /[\u0E00-\u0E7F]/, 'Thai invite');
+  await call('POST', `/api/v1/accounts/${th.json.results[0].account.id}/reset-link`, { sid: sid.admin, body: { send: true, lang: 'en' } });
+  assert.equal(sent.at(-1).subject, thFirst.subject, 'resend in the person\'s language');
   assert.equal((await call('GET', '/api/v1/auth/reset?token=' + oldTok)).status, 410, 'older invite link ended');
   // 관리자 초대 받기: 소속(법인)은 묻지도 저장하지도 않는다 (다른 값을 보내도 빈 값)
   const newTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.url)[1];
