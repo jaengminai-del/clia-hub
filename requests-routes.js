@@ -105,7 +105,7 @@ function siteOf(corp, idx) {
 }
 const SITEMAP_WAIT_MS = () => Math.max(1000, parseInt(process.env.REQUESTS_SITEMAP_WAIT_MS, 10) || 20000);
 /** 모델 → { model, where: 'clia'|'lg'|null, url, slug?, title?, fuzzy? } · 사이트맵이 늦으면 where:null + pending */
-async function matchModels(corp, models) {
+async function matchModels(corp, models, { waitMs } = {}) {
   const cat = require('./bulk-catalog'), sitemap = require('./bulk-sitemap');
   const idx = cat.productIndex();
   const out = models.map((model) => {
@@ -116,7 +116,9 @@ async function matchModels(corp, models) {
   let pending = false;
   if (todo.length) {
     const site = siteOf(corp, idx);
-    const ready = sitemap.siteOk(site) ? await Promise.race([sitemap.index(site).then(() => true, () => false), new Promise((r) => setTimeout(() => r('slow'), SITEMAP_WAIT_MS()))]) : false;
+    let tm;   // 기다림 타이머는 끝나면 지운다 (자동 크롤은 5분까지 기다린다)
+    const ready = sitemap.siteOk(site) ? await Promise.race([sitemap.index(site).then(() => true, () => false), new Promise((r) => { tm = setTimeout(() => r('slow'), waitMs || SITEMAP_WAIT_MS()); })]) : false;
+    clearTimeout(tm);
     if (ready === 'slow') pending = true;
     else if (ready) {
       for (const x of todo) {
@@ -207,6 +209,8 @@ router.post('/api/v1/requests', async (req, res) => {
   const atts = uploads.map((id) => rs.takeUpload(who, id, t.key)).filter(Boolean);
   if (atts.length) { t.attachments.push(...atts); rs.save(); }
   if (t.fields.assignee) flow.notify(t, 'assigned', [t.fields.assignee], t.fields.reporter);
+  // LG.com 에서 찾은 모델은 바로 크롤 (CLIA 에 넣는다) — 제작자가 시작할 때는 이미 CLIA 에 있게
+  flow.autoCrawl(t, (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '')).catch((e) => console.warn('[requests] auto crawl', t.key, e.message));
   res.json({ ok: true, key: t.key, issue: row(t) });
 });
 
@@ -220,7 +224,8 @@ const freshLog = (list) => (list || []).map((x) => ({ ...x, author: fresh(x.auth
 async function view(t, who) {
   const f = t.fields;
   const production = await flow.sync(t, null).catch(() => null) || await flow.production(t).catch(() => null);   // 재배포 · 공유 링크 승인도 여기서 맞춘다
-  return { issue: { ...row(t), description: f.description || '', models: f.models || [], modelMatch: t.modelMatch || [], attachments: t.attachments || [],
+  const crawl = await flow.crawlState(t).catch(() => null);   // 자동 크롤 진행 (모델마다 crawl: running · failed)
+  return { issue: { ...row(t), description: f.description || '', models: f.models || [], modelMatch: t.modelMatch || [], attachments: t.attachments || [], crawl,
     comments: freshLog(t.comments), changelog: freshLog(t.changelog), job: t.job || null, production, can: flow.can(t, who, production) } };
 }
 router.get('/api/v1/requests/:key', async (req, res) => {

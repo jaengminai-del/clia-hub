@@ -13,6 +13,9 @@ const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-req-'));
 process.env.AUTH_DIR = path.join(TMP, 'auth');
 process.env.REQUESTS_DIR = path.join(TMP, 'requests');
 process.env.REQUESTS_SITEMAP_WAIT_MS = '2000';
+process.env.IMPORT_DIR = path.join(TMP, 'imports');   // 자동 크롤 기록 (admin-imports.js) — 임시 폴더
+process.env.IMPORT_GAP_MS = '0';
+process.env.REQUESTS_AUTOCRAWL = 'off';                // 자동 크롤 시험 말고는 끈다 (진짜 크롤러를 띄우지 않게)
 const roles = require('../auth/roles');
 const store = require('../auth/store');
 const guard = require('../auth/guard');
@@ -412,4 +415,95 @@ test('screens: ticket detail and bulk ticket bar use hub pieces only', () => {
   const bj = fs.readFileSync(path.join(ROOT, 'bulk', 'bulk.js'), 'utf8');
   assert.match(bj, /\.\.\.\(TICKET \? \{ ticket: TICKET \} : \{\}\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'bulk', 'bulk-check.js'), 'utf8'), /\.\.\.\(core\.ticket \? \{ ticket: core\.ticket \} : \{\}\)/);
+});
+
+// 요청하면 LG.com 제품 자동 크롤 (2026-12-03) — 크롤은 가짜 (진짜 LG.com · 크롤러 없음)
+test('auto crawl: models found only on LG.com are crawled into CLIA right after the request is created', async (t) => {
+  const { call, sm } = await setup(t);
+  process.env.REQUESTS_AUTOCRAWL = 'on'; t.after(() => { process.env.REQUESTS_AUTOCRAWL = 'off'; });
+  const imp = require('../admin-imports'), d = imp._deps, keep = { ...d };
+  t.after(() => Object.assign(d, keep));
+  const crawled = [], gates = [];
+  let fail = null;
+  d.lane = (fn) => fn(); d.inClia = () => false; d.mail = async () => { throw new Error('no mail'); };
+  d.crawl = (url, o) => { crawled.push([url, o.base]); return new Promise((ok, no) => gates.push(() => (fail ? no(Object.assign(new Error('blocked'), { code: fail })) : ok({})))); };
+  const until = async (fn, ms = 4000) => { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 20)); } throw new Error('timed out'); };
+  const jobOf = (key) => [...imp._jobs.values()].find((j) => j.source && j.source.ticket === key);
+
+  // 만들기 → 응답 뒤 바로 크롤 시작 (CLIA 에 있는 모델 · 못 찾은 모델은 크롤하지 않는다)
+  let r = await call('POST', '/api/v1/requests', { as: 'u_mth', body: NEW });
+  assert.equal(r.status, 200);
+  await until(() => gates.length);
+  assert.deepEqual(crawled.map((x) => x[0]), ['https://www.lg.com/th/washing-machines/wt1410nhww/']);
+  assert.match(crawled[0][1], /^http:\/\/127\.0\.0\.1:\d+$/, 'crawl gets the server address');
+  const j = jobOf('CLIA-1');
+  assert.deepEqual([j.file, j.notify, j.by && j.by.id, j.existing], ['CLIA-1', false, 'u_mth', 'skip'], 'shows up in Register products under the ticket key · no admin mail');
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  const mm = (i) => Object.fromEntries(i.modelMatch.map((m) => [m.model, [m.where, m.crawl || '']]));
+  assert.deepEqual(mm(r.json.issue), { OLED65G5PSA: ['clia', ''], WT1410NHWW: ['lg', 'running'], ZZ9999NOPE: [null, ''] });
+  assert.deepEqual([r.json.issue.crawl.total, r.json.issue.crawl.done, r.json.issue.crawl.left], [1, 0, 1]);
+  assert.deepEqual(r.json.issue.changelog.at(-1).items, [{ field: 'crawl', from: null, to: '1' }]);
+  assert.equal(r.json.issue.changelog.at(-1).author, null, 'written by CLIA');
+
+  // 크롤 끝 → In CLIA · 기록
+  gates.shift()();
+  await until(() => j.status === 'done' && rs.get('CLIA-1').changelog.some((x) => x.items[0].field === 'crawled'));
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  assert.deepEqual(mm(r.json.issue).WT1410NHWW, ['clia', '']);
+  assert.equal(r.json.issue.modelMatch.find((m) => m.model === 'WT1410NHWW').slug, j.rows[0].slug);
+  assert.deepEqual([r.json.issue.crawl.done, r.json.issue.crawl.left, r.json.issue.crawl.failed], [1, 0, 0]);
+  assert.deepEqual(r.json.issue.changelog.at(-1).items, [{ field: 'crawled', from: null, to: '1/1', failed: 0 }]);
+  assert.equal(r.json.issue.status, 'todo', 'crawling does not move the ticket');
+
+  // LG.com 이 막아 실패 → Crawl failed
+  fail = 'busy';
+  await call('POST', '/api/v1/requests', { as: 'u_mth', body: { ...NEW, summary: 'Second' } });
+  await until(() => gates.length);
+  gates.shift()();
+  await until(() => jobOf('CLIA-2') && jobOf('CLIA-2').status === 'done');
+  r = await until(async () => { const x = await call('GET', '/api/v1/requests/CLIA-2', { as: 'u_eth' }); return x.json.issue.changelog.at(-1).items[0].field === 'crawled' && x; });
+  assert.deepEqual(mm(r.json.issue).WT1410NHWW, ['lg', 'failed']);
+  assert.deepEqual(r.json.issue.changelog.at(-1).items, [{ field: 'crawled', from: null, to: '0/1', failed: 1 }]);
+
+  // 이미 CLIA 에 있으면 크롤 없이 바로 In CLIA
+  d.inClia = () => true; fail = null; crawled.length = 0;
+  await call('POST', '/api/v1/requests', { as: 'u_mth', body: { ...NEW, summary: 'Third' } });
+  await until(() => jobOf('CLIA-3') && rs.get('CLIA-3').changelog.some((x) => x.items[0].field === 'crawled'));
+  assert.equal(crawled.length, 0);
+  r = await call('GET', '/api/v1/requests/CLIA-3', { as: 'u_eth' });
+  assert.deepEqual(mm(r.json.issue).WT1410NHWW, ['clia', '']);
+
+  // 끄면 (REQUESTS_AUTOCRAWL=off) 아무것도 안 한다
+  process.env.REQUESTS_AUTOCRAWL = 'off';
+  await call('POST', '/api/v1/requests', { as: 'u_mth', body: { ...NEW, summary: 'Fourth' } });
+  await new Promise((res) => setTimeout(res, 100));
+  assert.equal(jobOf('CLIA-4'), undefined);
+  assert.equal(rs.get('CLIA-4').crawl, undefined);
+  assert.ok(sm.site.length);
+});
+
+test('auto crawl: LG.com sitemap slow when the request is created → found later in the background, then crawled', async (t) => {
+  const { call } = await setup(t);
+  process.env.REQUESTS_AUTOCRAWL = 'on'; process.env.REQUESTS_SITEMAP_WAIT_MS = '1000';
+  t.after(() => { process.env.REQUESTS_AUTOCRAWL = 'off'; process.env.REQUESTS_SITEMAP_WAIT_MS = '2000'; });
+  const imp = require('../admin-imports'), d = imp._deps, keep = { ...d };
+  t.after(() => Object.assign(d, keep));
+  const crawled = [];
+  d.lane = (fn) => fn(); d.inClia = () => false; d.crawl = async (url) => { crawled.push(url); return {}; };
+  sitemap.index.mock.mockImplementation(() => new Promise((ok) => setTimeout(() => ok({ idx: new Map() }), 1500)));
+  const r = await call('POST', '/api/v1/requests', { as: 'u_mth', body: NEW });
+  assert.equal(r.status, 200);
+  assert.equal(rs.get('CLIA-1').modelMatch.find((m) => m.model === 'WT1410NHWW').where, null, 'not found yet when created');
+  const end = Date.now() + 5000;
+  while (Date.now() < end && !crawled.length) await new Promise((res) => setTimeout(res, 50));
+  assert.deepEqual(crawled, ['https://www.lg.com/th/washing-machines/wt1410nhww/']);
+});
+
+test('screens: ticket shows crawl progress per model in 5 languages, hub pills only', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'requests', 'index.html'), 'utf8');
+  for (const k of ['crawling', 'crawlFail', 'crawlProg', 'crawlLog', 'crawledLog']) assert.equal((html.match(new RegExp(`\\b${k}:`, 'g')) || []).length, 5, k);
+  assert.match(html, /m\.crawl==='running'\?`<span class="clia-st clia-st-pend">/);
+  assert.match(html, /id="mmV"/);
+  // 벌크가 주소를 다시 쓸 때 (Review 단계 · 필터) ticket= 을 남긴다 — 새로 고쳐도 티켓 줄이 그대로
+  assert.match(fs.readFileSync(path.join(ROOT, 'bulk', 'bulk-review.js'), 'utf8'), /const KEEP = \[[^\]]*'ticket'/);
 });
