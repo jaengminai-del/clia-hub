@@ -4,6 +4,7 @@ slice-preview.js 가 한 번 띄워 두고 계속 쓴다 (요청마다 파이썬
 stdin 한 줄 = {"id", "src", "dst", "w"[, "q"]} → src 를 폭 w(기본 400)로 줄여 dst(JPEG)에 저장 → stdout 한 줄 {"id", "ok"[, "error"]}
 허브 Feature 썸네일(img-thumb.js, 2026-11-30): "h" 가 있으면 w×h 상자 안에 맞추고, "fmt": "webp" 면 WebP(투명 그대로)로 저장
 "q" (2026-12-02): 품질 (기본 WebP 78 · JPEG 80) — 하나씩 보기용 1000 WebP 는 80
+"op": "sharp" (2026-12-03, PDP Clinic · archive.js): src 를 원래 크기로 디코드해 {"id", "ok", "w", "h", "sharp", "n"} (img_sharpness.py) — 파일은 만들지 않는다
 """
 import json
 import os
@@ -18,6 +19,10 @@ for line in sys.stdin:
     job = {}
     try:
         job = json.loads(line)
+        if job.get("op") == "sharp":
+            from img_sharpness import measure
+            print(json.dumps({"id": job.get("id"), "ok": True, **measure(job["src"])}), flush=True)
+            continue
         w = max(80, min(1000, int(job.get("w") or 400)))
         h = max(80, min(1000, int(job["h"]))) if job.get("h") else None
         webp = job.get("fmt") == "webp"

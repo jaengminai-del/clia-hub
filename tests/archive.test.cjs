@@ -12,6 +12,7 @@ const JSZip = require('jszip');
 
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-archive-'));
 process.env.ARCHIVE_DIR = ROOT;
+process.env.ARCHIVE_IMG_SHARP = '0';   // PDP Clinic 선명도(2단계 — 이미지를 통째로 받아 Pillow 일꾼)는 archive-clinic.test.cjs 에서. 여기선 기록 · 원복만
 process.on('exit', () => fs.rmSync(ROOT, { recursive: true, force: true }));
 const jobs = require('../bulk-jobs');
 const archive = require('../archive');
@@ -36,7 +37,7 @@ function setup(t) {
   const calls = [];
   t.mock.method(global, 'fetch', async (url, o) => {
     const u = new URL(String(url));
-    if (o && o.method === 'HEAD') { if (/lz05e4/.test(u.href)) return new Response(null, { status: 404 }); return new Response(null, { status: 200 }); }   // 이미지 열림 확인(진단)은 받기가 아니다
+    if (o && (o.method === 'HEAD' || (o.headers && o.headers.Range))) return new Response(/lz05e4/.test(u.href) ? 'gone' : PNG, { status: /lz05e4/.test(u.href) ? 404 : 206 });   // 이미지 재기(진단 · 앞부분만)는 사본 받기가 아니다
     calls.push(u.href);
     if (/lz05e4/.test(u.href)) return new Response('gone', { status: 404 });
     if (/cf\.shopee\.co\.th|slatic\.net/.test(u.hostname)) return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
