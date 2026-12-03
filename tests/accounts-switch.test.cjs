@@ -67,7 +67,7 @@ test('ACCOUNTS: off (default) brings back the demo sign-in and closes accounts; 
     assert.notEqual((await get(s.base, p)).status, 403, p + ': not blocked');
   }
   for (const p of ['/bulk/', '/review/', '/archive/', '/guide/', '/clia/', '/shopee-lazada-pdp/']) assert.equal((await get(s.base, p)).status, 200, p);
-  for (const p of ['/auth/', '/auth/index.html', '/auth/?lang=ko&view=signup', '/accounts/', '/accounts/mails.html', '/accounts', '/admin', '/admin/', '/admin/accounts/', '/admin/accounts/mails.html?lang=ko']) {   // 어드민도 (2026-12-03) — 로그인 없는 운영에서 열리면 누구나 쓰게 된다
+  for (const p of ['/auth/', '/auth/index.html', '/auth/?lang=ko&view=signup', '/accounts/', '/accounts/mails.html', '/accounts', '/admin', '/admin/', '/admin/accounts/', '/admin/accounts/mails.html?lang=ko', '/admin/products/', '/admin/products/?id=imp_x']) {   // 어드민도 (2026-12-03) — 로그인 없는 운영에서 열리면 누구나 쓰게 된다
     const r = await get(s.base, p);
     assert.equal(r.status, 302, p); assert.equal(r.headers.get('location'), '/clia/', p + ' → hub');
   }

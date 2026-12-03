@@ -3229,6 +3229,8 @@ app.listen(PORT, () => {
   } else {
     require('./bulk-jobs').resumeAll().catch((e) => console.warn('[bulk] resume', e.message));
   }
+  // 어드민 제품 가져오기 이어 하기 (2026-12-03, admin-imports.js) — ACCOUNTS on 일 때만 · 제품 목록 동기화와 이전 서버 마무리를 기다린 뒤
+  require('./admin-imports').resumeAll().catch((e) => console.warn('[import] resume', e.message));
   // 예전 벌크 업로드를 Archive 에 채우기 — ARCHIVE_BACKFILL=dry|apply 일 때만, 60초 뒤 뒤에서 (scripts/archive-backfill.js auto)
   require('./scripts/archive-backfill').auto();
 });
