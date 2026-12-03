@@ -1,4 +1,7 @@
 /* clia-auth.js — 허브 로그인 · 역할별 메뉴 (2026-12-02, auth/)
+   ACCOUNTS off (서버 기본, 2026-12-03 — /me 가 accounts:false): 아무것도 바꾸지 않는다 = #144 이전 시연 로그인 그대로
+     (「Demo mode」 안내 · 예전 오류 문구 · /api/v1/auth/login 을 부르지 않음 · 계정 동그라미 · 계정 관리 메뉴 · 첫 로그인 프로필 고르기 없음).
+   아래는 ACCOUNTS=on 일 때.
    AUTH_MODE=off (기본): 지금과 똑같이 시연 로그인. 다만 /auth/ 에서 관리자로 로그인해 두었으면 [계정 관리] 메뉴가 보인다.
    soft · on: 허브 로그인 카드(그대로)를 진짜 로그인으로 — 메일 + 비밀번호, [가입] · [비밀번호를 잊었어요] 는 /auth/.
      법인은 계정의 담당 법인에서 (여럿이면 위 법인 버튼으로 바꾼다 · 전체 법인 역할은 모든 법인). 승인 대기 계정은 /auth/ 안내로.
@@ -17,6 +20,7 @@
   const $ = (id) => document.getElementById(id);
   let ME = { mode: 'off', user: null };
   const real = () => ME.mode !== 'off';
+  const off = () => ME.accounts === false;   // 계정 기능 꺼짐 (ACCOUNTS off)
   const active = () => !!(ME.user && ME.user.status === 'active' && !ME.user.mustChange);
   const can = (cap) => active() && (ME.user.caps || []).includes(cap);
   const allowed = () => (!active() ? [] : ME.user.all ? Object.keys(CORPS) : (ME.user.corps || []).filter((c) => CORPS[c]));
@@ -25,6 +29,7 @@
   async function me() {
     try { ME = await fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json()); } catch (_) { ME = { mode: 'off', user: null }; }
     try { sessionStorage.setItem('clia_auth_mode', ME.mode || 'off'); } catch (_) {}
+    if (!off()) { window.cliaAccountsOn = true; const h = document.querySelector('#loginView .clia-login-hint'); if (h) h.hidden = true; }   // 계정이 켜져 있으면 시연 안내 · 문구 없이 (2026-12-02 그대로)
     return ME;
   }
   // 허브 로그인 카드를 진짜 로그인으로 (모양은 그대로): 법인 칸 · 시연 안내 대신 [가입] · [비밀번호를 잊었어요]
@@ -61,6 +66,7 @@
   }
   // 역할별 메뉴 (applyCorpUI 뒤에)
   function menus() {
+    if (off()) return;
     const rail = document.querySelector('.clia-rail-bottom');
     let acc = $('railAccounts');
     const admin = can('accounts');
@@ -123,7 +129,7 @@
     }
     return demoLogin();
   }
-  window.cliaLogin = function () { return real() ? realLogin() : offLogin(); };
+  window.cliaLogin = function () { return off() ? demoLogin() : real() ? realLogin() : offLogin(); };
   window.cliaLogout = async function () {
     if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; if (window.CliaAccount) window.CliaAccount.unmount($('tbAvatar')); }
     demoLogout();
@@ -133,6 +139,11 @@
 
   (async () => {
     await me();
+    if (off()) {   // 계정 꺼짐: 예전 initLogin 그대로 — 시연 로그인이 살아 있으면 바로 허브 (전에 켜져 있을 때 남은 clia_auth_mode 때문에 로그인 카드가 남지 않게)
+      let c = '', u = ''; try { c = sessionStorage.getItem('clia_corp') || ''; u = sessionStorage.getItem('clia_user') || ''; } catch (_) {}
+      if (CORPS[c] && u && !$('loginView').classList.contains('hidden')) { $('loginView').classList.add('hidden'); applyCorpUI(); }
+      return;
+    }
     if (!real()) { if (active()) { enter(false); return; } menus(); return; }   // off: 계정으로 로그인해 있으면 그 계정으로 (법인 · 메뉴), 아니면 시연 로그인 그대로
     realCard();
     if (ME.user && (ME.user.status === 'pending' || ME.user.mustChange)) { location.href = '/auth/?lang=' + L(); return; }   // 승인 대기 · 임시 비밀번호 → /auth/

@@ -8,7 +8,7 @@ const app = express();
 // file:// 포함 모든 origin 허용 (CORS)
 app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: false }));
 app.use(express.json({ limit: '50mb' }));
-app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js)
+app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js). ACCOUNTS=on 이 아니면 계정 기능 전체가 꺼진다 (2026-12-03)
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
@@ -38,7 +38,7 @@ for (const d of require('./auth/roles').APP_DIRS) {
 }
 
 // Health check
-app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) }));   // 배포 확인용 커밋
+app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7), accounts: require('./auth/guard').accounts() ? 'on' : 'off' }));   // 배포 확인용 커밋 · 계정 스위치 (ACCOUNTS)
 
 /* ──────────────────────────────────────────
    /api/analyze  — LG.com PDP 섹션 추출
