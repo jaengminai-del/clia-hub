@@ -181,7 +181,7 @@ router.post('/api/v1/auth/password', json, async (req, res) => {
 const rawImg = express.raw({ type: ['image/jpeg', 'image/png', 'image/webp'], limit: '300kb' });
 router.post('/api/v1/auth/avatar', (req, res, next) => rawImg(req, res, (e) => (e ? err(res, { error: e.type === 'entity.too.large' ? 'image_too_big' : 'bad_image', status: e.type === 'entity.too.large' ? 413 : 400 }) : next())), async (req, res) => {
   const a = userOf(req); if (!a || a.status !== 'active') return err(res, { error: 'login_required', status: 401 });
-  const r = await store.setAvatar(a, req.body); if (r.error) return err(res, r);
+  const r = await store.setAvatar(a, req.body, req.query.pick); if (r.error) return err(res, r);   // pick: 캐릭터로 만든 사진이면 'joy.smile.0'
   res.json({ user: store.view(a) });
 });
 router.post('/api/v1/auth/avatar/skip', async (req, res) => {   // 처음 로그인 창 [나중에 할게요]

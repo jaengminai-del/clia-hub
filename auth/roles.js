@@ -26,11 +26,11 @@ const ROLES = {
 };
 // 화면 말 (계정 관리 · 허브) — 다섯 언어
 const ROLE_LABEL = {
-  en: { admin: 'Admin', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
-  ko: { admin: '관리자', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
-  th: { admin: 'ผู้ดูแล', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
-  de: { admin: 'Admin', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
-  ar: { admin: 'مسؤول', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
+  en: { admin: 'Admin', operator: 'Operator', approver: 'Approver', channel: 'Channel', viewer: 'Viewer' },
+  ko: { admin: '관리자', operator: '운영자', approver: '승인자', channel: '채널', viewer: '뷰어' },
+  th: { admin: 'ผู้ดูแล', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ', channel: 'ช่องทาง', viewer: 'ผู้ดู' },
+  de: { admin: 'Admin', operator: 'Betrieb', approver: 'Freigabe', channel: 'Kanal', viewer: 'Lesen' },
+  ar: { admin: 'مسؤول', operator: 'تشغيل', approver: 'معتمِد', channel: 'القناة', viewer: 'مشاهد' },
 };
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다

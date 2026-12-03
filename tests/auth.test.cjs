@@ -447,7 +447,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/suspend`, { sid: adminSid });
   await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/activate`, { sid: adminSid });
   assert.deepEqual(to('a1@lge.com').slice(1), ['CLIA 계정이 승인됐어요', 'CLIA 계정이 중지됐어요', 'CLIA 계정을 다시 쓸 수 있어요']);
-  assert.match(sent.find((m) => m.subject === 'CLIA 계정이 승인됐어요').text, /역할: 승인자 \(법인\)/);
+  assert.match(sent.find((m) => m.subject === 'CLIA 계정이 승인됐어요').text, /역할: 승인자\n/);
   assert.deepEqual(to('a2@lge.com').slice(1), ['CLIA 가입이 승인되지 않았어요']);
   // 관리자가 임시 비밀번호로 계정을 만든다: 화면에 한 번만 · 메일엔 비밀번호 없음 · 첫 로그인 땐 비밀번호를 바꾸기 전 아무것도 못 한다
   r = await call('POST', '/api/v1/accounts', { sid: adminSid, body: { email: 'new@lge.com', firstName: 'New', lastName: 'Person', team: 'th obs', corporation: 'th', role: 'operator', corps: ['th'], mode: 'temp', send: true, lang: 'en' } });
@@ -572,8 +572,16 @@ test('admin invites by email: they fill in name, team, corporation and password 
   assert.deepEqual([got.status, got.headers.get('content-type'), got.headers.get('x-content-type-options')], [200, 'image/webp', 'nosniff']);
   assert.ok(Buffer.from(await got.arrayBuffer()).equals(webp));
   assert.equal((await call('GET', '/api/v1/auth/me', { sid: nara })).json.user.avatar, avUrl);
+  // 캐릭터로 만든 사진은 고른 것(캐릭터 · 표정 · 배경)을 같이 저장 — 다음에 열면 그것부터 (2026-12-03). 올린 사진은 없음 · 이상한 값은 버린다
+  assert.equal(r.json.user.avatarPick, null, 'uploaded photo: no character');
+  const upPick = (pick) => fetch(base + '/api/v1/auth/avatar?pick=' + encodeURIComponent(pick), { method: 'POST', headers: { 'Content-Type': 'image/webp', Cookie: `${guard.COOKIE}=${nara}` }, body: webp }).then((x) => x.json());
+  assert.equal((await upPick('hope.cool.9')).user.avatarPick, 'hope.cool.9');
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: nara })).json.user.avatarPick, 'hope.cool.9');
+  assert.equal((await upPick('<x>.cool.1')).user.avatarPick, null);
+  r = { json: await upPick('joy.smile.0') }; assert.equal(r.json.user.avatarPick, 'joy.smile.0');
+  const avUrl2 = r.json.user.avatar;
   r = await call('DELETE', '/api/v1/auth/avatar', { sid: nara });
-  assert.equal(r.json.user.avatar, null); assert.equal((await call('GET', avUrl, { sid: sid.viewer })).status, 404);
+  assert.equal(r.json.user.avatar, null); assert.equal(r.json.user.avatarPick, null); assert.equal((await call('GET', avUrl2, { sid: sid.viewer })).status, 404);
   assert.ok(!fs.existsSync(path.join(process.env.AUTH_DIR, 'avatars', store.byEmail('new.admin@lge.com').id + '.webp')), 'file removed');
   // 처음 로그인: 사진이 없으면 한 번 묻는다 — 고르면(위) 또는 [나중에 할게요] 면 다시 묻지 않는다
   assert.equal((await call('GET', '/api/v1/auth/me', { sid: nara })).json.user.askAvatar, false, 'chose a photo before (then removed it)');
