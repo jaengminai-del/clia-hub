@@ -8,8 +8,10 @@
   PDP Clinic (2026-12-03, 예전 Archive 자리): 지금 라이브인 마켓 PDP 의 설명 칸을 진단 → CLIA 로 고치기. 데이터 /api/v1/archive/* (archive.js)
   · 맨 위 한 줄: 제목 · Shopee | Lazada · 나라 · (오른쪽) 기준일(가장 최근 업로드, 7일 넘으면 heritage 색) · 새 엑셀 올리기(기록만) · Fix N with CLIA
   · 그 아래 숫자 칸: Fix now · Review · Good (· Downloaded — CLIA 결과를 받은 뒤 다음 업로드 전까지)
-  · 왼쪽 레일: 문제별 수 (누르면 그 문제 있는 PDP 만) · 오른쪽: 카드 = PDP 를 위에서부터 통째로 줄여 그림 (설명 폭 Shopee 873 · Lazada 798 기준)
-  · 카드를 누르면 오른쪽 상세 패널: PDP + 문제 목록 (번호 1:1) · History (버전 · 원복용 엑셀 — 예전 Archive 상품 화면)
+  · 숫자 칸 아래 칩 한 줄: 문제 이름 + 개수 (0 은 숨김, 누르면 그 문제 있는 PDP 만) — 묶음(Missing · Looks broken · Could be better)은 칩 색으로만
+  · 카드 = PDP 를 위에서부터 통째로 줄여 그림 (설명 폭 Shopee 873 · Lazada 798 기준) · 사람이 정한 것은 'Set by you'
+  · 카드를 누르면 한 장씩 보기 (벌크 Review 와 같은 모양: 가운데 큰 PDP · 양옆 이전/다음 흐릿하게 · 끌기 · ← →) — 옆에 문제 목록 (번호 1:1),
+    맨 위 [Fix now] [Good] = 사람 판정 저장 → 다음 장 (진단보다 우선, 설명이 바뀌면 지워짐) · Undo · n / N · ✕. 지금 묶음 안에서, 마지막 뒤엔 목록으로
   · Fix N with CLIA: 저장해 둔 가장 최근 업로드 파일 + 고른 상품만 → 벌크 Check (/bulk/?check=1&clinic=<토큰>)
   주소: /archive/?country=th&lang=en[&market=shopee][&batch=<작업 ID>][&embed=1 — 허브 위에 띄움]
 -->
@@ -55,13 +57,16 @@ button,select,input{font:inherit;color:inherit}
 .st.fx b{color:var(--heritage)}.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
 /* 레일 + 카드 */
 .main{flex:1;min-height:0;display:flex}
-.rl{flex:none;width:190px;overflow-y:auto;padding:4px 8px 24px 16px}
-.rl h4{margin:12px 0 4px;font-size:11px;font-weight:600;color:var(--g500);text-transform:uppercase;letter-spacing:.02em}
-.rl button{display:flex;width:100%;align-items:center;gap:6px;border:0;background:none;padding:5px 8px;border-radius:8px;cursor:pointer;text-align:start;font-size:13px}
-.rl button b{margin-inline-start:auto;font-weight:600;font-variant-numeric:tabular-nums}.rl button:hover{background:var(--g100)}
-.rl button.on{background:var(--g900);color:#fff}.rl button.z{opacity:.35}
-.lst{flex:1;min-width:0;overflow-y:auto;padding:4px 16px 32px 8px}
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;max-width:1400px}
+/* 문제 칩 한 줄 (숫자 칸 아래) — 묶음은 색으로만: 빠짐 = 빨강 · 깨져 보임 = 주황 · 더 좋게 = 회색 */
+.chips{flex:none;display:flex;gap:6px;padding:2px 16px 10px;flex-wrap:wrap}
+.cp{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:999px;border:1px solid transparent;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.cp b{font-weight:700;font-variant-numeric:tabular-nums}
+.cp.missing{background:#FBEFF3;color:var(--heritage)}.cp.broken{background:#FFF1E2;color:#8A4B00}.cp.better{background:#EFECE6;color:var(--g700)}
+.cp:hover{border-color:currentColor}.cp.on{background:var(--g900);color:#fff;border-color:var(--g900)}
+.cp:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
+.cp .lg{flex:none;width:12px;height:12px;border-radius:2px;box-shadow:inset 0 0 0 2px var(--red)}.cp.on .lg{box-shadow:inset 0 0 0 2px #fff}
+.lst{flex:1;min-width:0;overflow-y:auto;padding:4px 16px 32px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:14px}
 .none{padding:40px 0;color:var(--g400);text-align:center}
 .cd{position:relative;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
 .cd:hover{border-color:var(--g400)}.cd.dim{opacity:.6}
@@ -70,7 +75,8 @@ button,select,input{font:inherit;color:inherit}
 .cd .n{position:absolute;top:6px;inset-inline-end:6px;z-index:2;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
 .cm2{padding:7px 9px 8px;display:flex;flex-direction:column;gap:2px;min-width:0;border-top:1px solid var(--line)}
 .cm2 b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cm2 span{font-size:11px;color:var(--heritage);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm2 span.ok{color:var(--g500)}
+.cm2 span{font-size:12px;color:var(--heritage);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm2 span.ok{color:var(--g500)}
+.cm2 em,.vcap em{font-style:normal;font-size:11px;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm2 em::before,.vcap em::before{content:'✓ ';color:var(--g700)}
 /* PDP 를 위에서부터 (카드 · 상세 같은 그림) — 폭은 마켓 설명 폭(--W px) 기준으로 줄여서 */
 .pg{background:#fff;font-family:Roboto,'Helvetica Neue',Arial,'LINESeedSansTH',sans-serif;color:#222}
 .pg .t{padding:calc(var(--k) * 12px) calc(var(--k) * 16px);font-size:max(5px,calc(var(--k) * 14px));line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
@@ -79,33 +85,46 @@ button,select,input{font:inherit;color:inherit}
 .pg .im.bad i{box-shadow:inset 0 0 0 3px var(--red)}
 .pg .im.miss i{background:var(--g200)}
 .pg.noimg{min-height:100%;display:flex;flex-direction:column}.pg .fill{flex:1;min-height:40px;background:var(--hatch)}
-.rl .lg{flex:none;width:12px;height:12px;border-radius:2px;box-shadow:inset 0 0 0 2px var(--red)}   /* 카드의 문제 이미지 표시와 같은 모양 */
 .pg.nodesc{background:var(--hatch);height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--heritage);font-weight:600}
-/* 상세 패널 (오른쪽 640) */
-.dp{position:fixed;top:0;bottom:0;inset-inline-end:0;width:640px;max-width:100%;background:#fff;box-shadow:0 0 0 1px var(--line),-12px 0 32px rgba(0,0,0,.08);display:flex;flex-direction:column;z-index:20}
-.dh{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
-.dh .pos{font-size:12px;color:var(--g500);font-variant-numeric:tabular-nums;white-space:nowrap}
-.dt{flex:none;padding:8px 14px 0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.dt b{font-size:15px}.dt span{font-size:12px;color:var(--g500)}
-.db{flex:1;min-height:0;display:flex;gap:12px;padding:10px 12px 12px 14px}
-.dw{position:relative;flex:none;width:340px}
-.ds{height:100%;overflow-y:auto;border:1px solid var(--line);border-radius:8px;scrollbar-width:thin}
-.ds .pg{padding-bottom:8px}
-.ds .blk{position:relative;transition:opacity .15s}.ds.focus .blk{opacity:.22}.ds.focus .blk.lit{opacity:1}
-.ds .mk{position:absolute;top:4px;inset-inline-start:4px;display:flex;gap:3px;z-index:1}
-.mk b,.pl .no{font-style:normal;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-.ds .top0{display:flex;gap:3px;padding:6px;border-bottom:1px dashed var(--g200)}
-.tk{position:absolute;top:0;bottom:0;inset-inline-end:-7px;width:4px}.tk i{position:absolute;inset-inline-start:0;width:4px;height:6px;border-radius:2px;background:var(--red)}
-.pl{flex:1;min-width:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
-.pl button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:6px 8px;border-radius:8px;cursor:pointer;text-align:start;font-size:13px;line-height:1.3}
-.pl button:hover{background:var(--g100)}.pl button.on{background:var(--g100);box-shadow:inset 0 0 0 1px var(--g900)}
-.pl button.rv .no{background:var(--g500)}
-.pl .ok{color:var(--g500);padding:8px}
+/* 한 장씩 보기 (벌크 Review 와 같은 모양 — bulk/index.html .dk-*): 가운데 큰 PDP · 양옆 이전/다음 · 끌기 · ← → */
+.vw{position:fixed;inset:0;z-index:20;background:#F8F7F5;overflow:hidden}
+.vtop{position:absolute;top:12px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
+.vcount{font-size:15px;font-variant-numeric:tabular-nums}.vcount span{color:var(--g500);font-weight:600}
+.vprog{width:220px;height:3px;border-radius:2px;background:rgba(38,38,38,.12);overflow:hidden}.vprog i{display:block;height:100%;width:0;background:var(--g900);transition:width .3s}
+.vbar{position:absolute;top:50px;left:0;right:0;display:flex;justify-content:center;gap:12px;z-index:40}
+.va{height:36px;padding:0 22px;border-radius:999px;border:1px solid var(--g300);background:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.va:hover{border-color:var(--g700)}.va:focus-visible,.vx:focus-visible,.varw:focus-visible,.vl button:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
+.va.fx{border-color:var(--heritage);color:var(--heritage)}.va.fx[aria-pressed=true]{background:var(--heritage);color:#fff}
+.va.gd[aria-pressed=true]{background:var(--g900);border-color:var(--g900);color:#fff}
+.va.un{height:36px;border-color:transparent;background:var(--g100);font-weight:500}
+.va:disabled{opacity:.4;cursor:default}
+.vx{position:absolute;top:12px;inset-inline-end:16px;width:36px;height:36px;border-radius:50%;border:1px solid var(--g300);background:#fff;cursor:pointer;font-size:14px;z-index:41}
+.vcap{position:absolute;top:100px;display:flex;align-items:baseline;gap:10px;min-width:0;pointer-events:none}
+.vcap b{font-size:17px;font-weight:700;white-space:nowrap}.vcap span{font-size:13px;color:var(--g500);white-space:nowrap}.vcap em{font-size:13px}
+.vcar{position:absolute;overflow:hidden;touch-action:pan-y;cursor:grab}.vcar.drag{cursor:grabbing}
+.vtrack{position:absolute;inset:0;will-change:transform}
+.vc{position:absolute;top:0;height:100%;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;transition:border-color .25s,box-shadow .25s}
+.vc.bad{border-color:var(--heritage);box-shadow:0 0 0 3px rgba(165,0,52,.08)}
+.vsc{position:absolute;inset:0;overflow-y:auto;scrollbar-width:thin}.vc:not(.on) .vsc{overflow:hidden}
+.vsc .pg{min-height:100%}.vsc .pg.nodesc{font-size:16px}
+.vsc .blk{position:relative;transition:opacity .15s}.vsc.focus .blk{opacity:.22}.vsc.focus .blk.lit{opacity:1}
+.vsc .mk{position:absolute;top:6px;inset-inline-start:6px;display:flex;gap:3px;z-index:1}
+.vsc .top0{display:flex;gap:4px;padding:8px;border-bottom:1px dashed var(--g200)}.vsc .top0 .mk{position:static}
+.mk b,.vl .no{font-style:normal;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.varw{position:absolute;width:40px;height:40px;border-radius:50%;border:1px solid var(--g300);background:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:30}
+.varw svg{width:18px;height:18px;fill:none;stroke:var(--g900);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.varw:disabled{opacity:.3;cursor:default}
+/* 문제 목록 (카드 바로 옆, 번호 = PDP 위 번호) */
+.vl{position:absolute;z-index:35;display:flex;flex-direction:column;gap:2px;max-height:var(--h,60vh);overflow-y:auto;padding:8px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.06)}
+.vl button{display:flex;align-items:center;gap:10px;border:0;background:none;padding:8px;border-radius:8px;cursor:pointer;text-align:start;font-size:14px;line-height:1.3}
+.vl button:hover{background:var(--g100)}.vl button.on{background:var(--g100);box-shadow:inset 0 0 0 1px var(--g900)}
+.vl button.rv .no{background:var(--g500)}.vl .ok{color:var(--g500);padding:8px;font-size:14px}
+.vl .hb{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}.vl .hb button{height:30px;padding:0 14px;border:1px solid var(--g300);border-radius:999px;font-size:13px;color:var(--g900)}.vl .hb button:hover{background:#fff;border-color:var(--g700)}
 .vs{display:flex;flex-direction:column;gap:4px}
-.vs button{border:1px solid var(--g300);background:#fff;border-radius:8px;padding:6px 9px;cursor:pointer;text-align:start;font-size:12px;line-height:1.35}
+.vs button{border:1px solid var(--g300);background:#fff;border-radius:8px;padding:7px 9px;cursor:pointer;text-align:start;font-size:13px;line-height:1.35}
 .vs button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.k{color:var(--g500)}.k.c{color:var(--heritage)}
 .drop{position:fixed;inset:0;background:rgba(38,38,38,.35);display:flex;align-items:center;justify-content:center;z-index:30;pointer-events:none}
 .drop div{background:#fff;border-radius:14px;padding:22px 30px;font-size:15px;font-weight:600;border:2px dashed var(--g700)}
-@media (max-width:760px){.rl{display:none}.dp{width:100%}.dw{width:52%}}
+
 </style>
 </head><body>
 <div class="top">
@@ -123,15 +142,19 @@ button,select,input{font:inherit;color:inherit}
 </div>
 <div class="res" id="res" hidden><span class="rt" id="resT"></span><span class="sp"></span><span class="rt" id="resR"></span><button class="rx" id="resX" type="button" aria-label="Close">✕</button><i class="bar" id="resBar"></i></div>
 <div class="tiles"><div class="tg" id="tiles" role="group"></div><span class="tot" id="tot"></span></div>
+<div class="chips" id="chips" role="group"></div>
 <div class="main">
-  <nav class="rl" id="rail"></nav>
   <div class="lst" id="lst"></div>
 </div>
-<aside class="dp" id="dp" hidden>
-  <div class="dh"><span class="pos" id="dpPos"></span><button class="btn" id="dpNext" type="button"></button><button class="btn" id="dpHist" type="button"></button><span class="sp"></span><button class="btn pri" id="dpFix" type="button"></button><button class="x" id="dpX" type="button" aria-label="Close">✕</button></div>
-  <div class="dt"><b id="dpModel"></b><span id="dpPid"></span></div>
-  <div class="db"><div class="dw"><div class="ds" id="dpS"></div><div class="tk" id="dpTk"></div></div><div class="pl" id="dpL"></div></div>
-</aside>
+<div class="vw" id="vw" hidden role="dialog" aria-modal="true">
+  <div class="vtop"><div class="vcount" id="vwN"></div><div class="vprog"><i id="vwProg"></i></div></div>
+  <div class="vbar"><button class="va fx" id="vwFix" type="button" aria-pressed="false"></button><button class="va gd" id="vwGood" type="button" aria-pressed="false"></button><button class="va un" id="vwUndo" type="button" hidden></button></div>
+  <button class="vx" id="vwX" type="button" aria-label="Close">✕</button>
+  <div class="vcap" id="vwCap"></div>
+  <div class="vcar" id="vwCar"><div class="vtrack" id="vwTrack"></div></div>
+  <button class="varw" id="vwPrev" type="button"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="varw" id="vwNext" type="button"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div class="vl" id="vwL"></div>
+</div>
 <div class="drop" id="dropV" hidden><div id="dropT"></div></div>
 
 <script src="/bulk/bulk-market.js"></script>
@@ -190,6 +213,12 @@ button,select,input{font:inherit;color:inherit}
         cantopen: (i, v) => `لا تفتح · صورة ${i} · HTTP ${v}`, small: (i, v) => `صورة صغيرة · صورة ${i} · ${v}px`, smallish: (i, v) => `صورة صغيرة · صورة ${i} · ${v}px`,
         blurry: (i, v) => `صورة ضبابية · صورة ${i} · ${v}`, softish: (i, v) => `صورة ضبابية · صورة ${i} · ${v}`, repeated: (i, v) => `صورة مكررة · صورة ${i} = صورة ${v}` }, good: 'لا مشكلات' },
   };
+  // 한 장씩 보기 · 사람 판정 (2026-12-03)
+  Object.assign(TX.en, { prev: 'Previous', undo: 'Undo', setYou: 'Set by you', setBy: (n) => `Set by ${n}` });
+  Object.assign(TX.ko, { prev: '이전', undo: '되돌리기', setYou: '내가 정함', setBy: (n) => `${n} 님이 정함` });
+  Object.assign(TX.th, { prev: 'ก่อนหน้า', undo: 'เลิกทำ', setYou: 'คุณเป็นผู้กำหนด', setBy: (n) => `กำหนดโดย ${n}` });
+  Object.assign(TX.de, { prev: 'Zurück', undo: 'Rückgängig', setYou: 'Von dir gesetzt', setBy: (n) => `Gesetzt von ${n}` });
+  Object.assign(TX.ar, { prev: 'السابق', undo: 'تراجع', setYou: 'حدّدته أنت', setBy: (n) => `حدّده ${n}` });
   const RAIL = { missing: ['nodesc', 'noimg', 'few', 'testtext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'notext', 'short'] };
   const RAIL_OF = { smallish: 'small', softish: 'blurry' };
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
@@ -211,14 +240,16 @@ button,select,input{font:inherit;color:inherit}
   // ── 맨 위 ──
   $('cc').innerHTML = CORPS.map((c) => `<option value="${c}">${c.toUpperCase()}</option>`).join('');
   $('cc').value = S.country;
-  $('up').textContent = T.up; $('dpNext').textContent = T.next; $('dpHist').textContent = T.hist; $('dpFix').textContent = T.fix1; $('dropT').textContent = T.drop;
+  $('up').textContent = T.up; $('dropT').textContent = T.drop;
+  $('vwFix').textContent = T.tiles.fix; $('vwGood').textContent = T.tiles.good; $('vwUndo').textContent = T.undo;
+  $('vwPrev').setAttribute('aria-label', L === 'ar' ? T.next : T.prev); $('vwNext').setAttribute('aria-label', L === 'ar' ? T.prev : T.next);
   if (EMBED) { $('close').hidden = false; $('close').onclick = () => parent.postMessage('clia-archive-close', '*'); }
   const reset = () => { S.group = 'fix'; S.p = ''; S.sel = null; S.selKey = ''; };
   $('mk').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== S.market) { S.market = b.dataset.m; reset(); load(); } };
   $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; reset(); load(); };
   $('batch').onclick = () => { S.batch = null; reset(); load(); };
 
-  // ── 숫자 칸 · 레일 ──
+  // ── 숫자 칸 · 칩 ──
   async function summary(my) {
     let d;
     try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { groups: {}, rail: {}, dataAt: null }; }
@@ -231,7 +262,10 @@ button,select,input{font:inherit;color:inherit}
     S.notInLatest = new Set(d.notInLatest || []); S.live = (d.statuses || {}).live || 0; S.allN = Object.values(d.statuses || {}).reduce((x, y) => x + y, 0);
     // 글이 필수인 나라(TH): 'No text' 는 Missing 묶음에 (선택인 나라는 숨김)
     const secs = d.textRule === 'required' ? { missing: [...RAIL.missing, 'notext'], broken: RAIL.broken, better: RAIL.better.filter((k) => k !== 'notext') } : RAIL;
-    $('rail').innerHTML = Object.entries(secs).map(([sec, ks]) => [sec, ks.filter((k) => shown.has(k))]).filter(([, ks]) => ks.length).map(([sec, ks]) => `<h4>${esc(T.secs[sec])}</h4>` + ks.map((k) => `<button type="button" data-p="${k}" class="${S.p === k ? 'on' : ''}${r[k] ? '' : ' z'}" aria-pressed="${S.p === k}">${k === 'small' || k === 'blurry' ? '<i class="lg" aria-hidden="true"></i>' : ''}<span>${esc(T.rail[k])}</span><b>${r[k] || 0}</b></button>`).join('')).join('');
+    // 칩 한 줄: 문제 이름 + 개수 (0 은 숨김 — 골라 둔 것은 0 이어도 남김) · 묶음은 색으로만 (이름은 title 에)
+    $('chips').innerHTML = Object.entries(secs).flatMap(([sec, ks]) => ks.filter((k) => shown.has(k) && (r[k] || S.p === k)).map((k) =>
+      `<button type="button" class="cp ${sec}${S.p === k ? ' on' : ''}" data-p="${k}" data-sec="${sec}" title="${esc(T.secs[sec])}" aria-pressed="${S.p === k}">${k === 'small' || k === 'blurry' ? '<i class="lg" aria-hidden="true"></i>' : ''}<span>${esc(T.rail[k])}</span><b>${r[k] || 0}</b></button>`)).join('');
+    $('chips').hidden = !$('chips').children.length;
     // 기준일 = 가장 최근 업로드 — 7일 넘으면 heritage 색
     const at = parseAt(d.dataAt);
     $('data').innerHTML = d.dataAt ? esc(T.data(mday(d.dataAt))) : ''; $('data').hidden = !d.dataAt;
@@ -242,7 +276,7 @@ button,select,input{font:inherit;color:inherit}
     return d;
   }
   $('tiles').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) { S.group = b.dataset.g; S.p = ''; load(); } };
-  $('rail').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.p = S.p === b.dataset.p ? '' : b.dataset.p; load(); } };
+  $('chips').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.p = S.p === b.dataset.p ? '' : b.dataset.p; load(); } };
 
   // ── 선택 (Fix now 는 처음에 전부 선택) ──
   async function initSel() {
@@ -282,7 +316,9 @@ button,select,input{font:inherit;color:inherit}
   const card = (x) => `<div class="cd${x.group === 'downloaded' ? ' dim' : ''}" tabindex="0" role="button" data-pid="${esc(x.pid)}">
     <input class="ck" type="checkbox" aria-label="${esc(x.model || x.pid)}"${S.sel && S.sel.has(x.pid) ? ' checked' : ''}>${x.pn ? `<span class="n">${x.pn}</span>` : ''}
     <div class="cv">${pdpHtml(x.view)}</div>
-    <div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><span class="${x.pn ? '' : 'ok'}">${line(x) || esc(x.group === 'downloaded' ? T.tiles.downloaded : T.good)}</span></div></div>`;
+    <div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><span class="${x.pn ? '' : 'ok'}">${line(x) || esc(x.group === 'downloaded' ? T.tiles.downloaded : T.good)}</span>${setBy(x) ? `<em>${esc(setBy(x))}</em>` : ''}</div></div>`;
+  // 사람이 정한 것: 'Set by you' (다른 사람이면 이름)
+  const setBy = (x) => (x.vd ? (x.vdMine ? T.setYou : T.setBy(x.vdName || '')) : '');
   // 문제 이미지가 아래에 있으면 카드가 그 자리부터 보이게
   const aim = (root) => root.querySelectorAll('.cv').forEach((cv) => { const b = cv.querySelector('.im.bad'); if (b && b.offsetTop > cv.clientHeight * 0.5) cv.scrollTop = Math.max(0, b.offsetTop - 12); });
   // 카드 칸 폭으로 비율 (--k = 칸 폭 / 마켓 설명 폭)
@@ -301,7 +337,7 @@ button,select,input{font:inherit;color:inherit}
     const [, d] = await Promise.all([summary(my), page(my, 0), initSel()]);
     if (!d) return;
     $('batch').hidden = !d.batch; if (d.batch) $('batchN').textContent = d.batch.fileName;
-    S.items = d.items;
+    S.items = d.items; S.total = d.total;
     // 라이브 정보가 없는 마켓 · 국가 (Status 칸 · Live 목록이 없었음) → 한 줄만
     $('lst').innerHTML = d.items.length ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div id="more" style="height:1px"></div>`
       : `<div class="none">${esc(!S.live && S.allN ? T.nolive : T.none)}</div>`;
@@ -341,7 +377,6 @@ button,select,input{font:inherit;color:inherit}
     location.href = d.url + `&lang=${L}` + (EMBED ? '&embed=1' : '');
   }
   $('fix').onclick = () => fixWith([...(S.sel || [])]);
-  $('dpFix').onclick = () => S.dp && fixWith([S.dp.pid]);
 
   // ── 새 엑셀 올리기: 기록만 (벌크 작업 시작 안 함) → 바로 다시 진단 ──
   // 결과 한 줄 (다음 업로드나 ✕ 전까지): 성공 · 상태 목록 · 안 됨 · 올리는 중(막대)
@@ -405,79 +440,188 @@ button,select,input{font:inherit;color:inherit}
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; $('dropV').hidden = true; const f = e.dataTransfer.files[0]; if (f) uploadFile(f); });
 
-  // ── 상세 (오른쪽 640): PDP + 문제 목록 (번호 1:1) · 고른 문제만 밝게 · 스크롤 옆 빨간 표시 · History ──
+  // ── 한 장씩 보기 (2026-12-03 장혁님: "하나를 누르면 벌크 업로드 Review 페이지처럼 가운데에 하나가 보이고, 옆에 어떤 부분이 문제인지 보이고,
+  //    옆으로 넘기면서 이 PDP 를 Fix now 로 보낼지 Good 으로 보낼지 사용자가 정하게") — bulk-check.js 하나씩 보기와 같은 모양 · 움직임
+  //   가운데 큰 PDP (문제 자리 빨간 테두리 · 빗금 · 번호) · 양옆 이전/다음은 일부만, 끝으로 갈수록 흐리게 · 끌기 · 가로 휠 · ← → · 옆 장을 누르면 그 장
+  //   카드 바로 옆 문제 목록 (번호 1:1, 누르면 그 자리로) — 목록이 다음 장을 가리지 않게 '다음' 쪽 장은 목록 폭만큼 더 떨어져 있다
+  //   맨 위 [Fix now] [Good] → 판정 저장 → 다음 장 · 판정이 있으면 [Undo] · n / N · ✕ (Esc). 지금 묶음 · 칩 안에서, 마지막 장 뒤엔 목록으로
   const ptext = (x) => { const f = T.p[x.k]; const v = typeof x.v === 'number' && x.v < 1 && x.v > 0 ? x.v.toFixed(2) : x.k === 'repeated' ? x.v + 1 : x.v;
     return typeof f === 'function' ? (x.img != null ? f(x.img + 1, v) : f(v)) : f; };
-  async function openItem(pid, v) {
-    const my = ++S.dseq;
-    const p = new URLSearchParams({ market: S.market, country: S.country, pid }); if (v) p.set('v', v);
-    let d; try { d = await api('/api/v1/archive/item?' + p); } catch (_) { return; }
-    if (my !== S.dseq) return;
-    const N = ((d.clinic && d.clinic.problems) || []).length;
-    S.dp = { pid, d, hist: S.dp && S.dp.pid === pid ? S.dp.hist : false, sel: N ? 0 : -1 };   // 첫 문제부터
-    $('dp').hidden = false;
-    $('dpModel').textContent = d.model || d.sku || pid; $('dpPid').textContent = pid;
-    drawDp();
+  const RTL = L === 'ar', SGN = RTL ? -1 : 1, GAP = 28, WIN = 2;
+  const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
+  const V = { i: 0, cards: new Map(), changed: false, sel: -1, hist: null, busy: false, drag: null, moved: false, wheel: 0 };
+  let G = null;
+  function geo() {
+    const W = innerWidth, H = innerHeight, y = 132, ch = Math.max(300, H - y - 20);
+    const listW = W >= 1000 ? Math.min(320, Math.round(W * 0.22)) : 0, extra = listW ? listW + 16 : 0;
+    const cw = Math.round(Math.max(300, Math.min(560, ch * 0.66, W - 2 * extra - 120)));
+    const x = Math.round((W - cw - extra) / 2 + (RTL ? extra : 0));
+    return { W, H, y, ch, cw, x, listW, extra, step: cw + GAP };
   }
-  function drawDp() {
-    const { d, hist } = S.dp, v = d.clinic;
-    $('dpHist').classList.toggle('pri', hist);
-    pos();
-    if (hist) {   // History: 버전 · 원복용 엑셀 (예전 Archive 상품 화면) — 고른 버전의 PDP 를 왼쪽에
-      const side = d.after;
-      $('dpS').classList.remove('focus');
-      $('dpS').innerHTML = window.CliaMarket ? CliaMarket.page(S.market, { body: `<div class="ab">${side.blocks.map((b) => (b.t === 'img' ? `<img src="${esc(b.src)}" alt="" style="width:100%;display:block">` : `<p style="margin:0;padding:8px 10px;white-space:pre-line">${esc(b.v)}</p>`)).join('')}</div>` }) : '';
-      $('dpTk').innerHTML = '';
-      const kind = (k) => `<span class="k${k === 'clia' ? ' c' : ''}">${esc(k === 'clia' ? T.clia : T.upd)}</span>`;
-      $('dpL').innerHTML = `<div class="vs">${d.versions.map((x) => `<button type="button" data-v="${x.v}" class="${x.v === d.v ? 'on' : ''}"><b>v${x.v}</b> ${kind(x.kind)}${x.uploads > 1 ? ` · ${esc(T.ups(x.uploads))}` : ''} · ${bdi(mday(x.when))}</button>`).join('')}</div>`
-        + (d.before ? `<p><a class="btn" href="/api/v1/archive/item/original?market=${S.market}&country=${S.country}&pid=${d.pid}&v=${d.v}" download>${esc(T.orig)}</a></p>` : '');
+  // 장 k 의 자리 (지금 장 = 0): 다음 쪽은 문제 목록 폭만큼 더
+  const posOf = (d) => SGN * (d * G.step + (d > 0 ? G.extra : 0));
+  function place() {
+    G = geo();
+    const car = $('vwCar');
+    Object.assign(car.style, { left: '0px', top: G.y + 'px', width: G.W + 'px', height: G.ch + 'px' });
+    const m = 'linear-gradient(to right, transparent 0, #000 14%, #000 86%, transparent 100%)'; car.style.webkitMaskImage = m; car.style.maskImage = m;
+    $('vwPrev').style.top = $('vwNext').style.top = (G.y + G.ch / 2 - 20) + 'px';
+    $('vwPrev').style.left = '16px'; $('vwNext').style.left = (G.W - 56) + 'px';
+    $('vwCap').style.left = G.x + 'px'; $('vwCap').style.maxWidth = (G.cw + G.listW) + 'px';
+    const vl = $('vwL');
+    if (G.listW) Object.assign(vl.style, { top: G.y + 'px', left: (RTL ? G.x - 16 - G.listW : G.x + G.cw + 16) + 'px', width: G.listW + 'px', right: '', bottom: '' });
+    else Object.assign(vl.style, { top: '', left: '16px', right: '16px', width: '', bottom: '12px' });
+    vl.style.setProperty('--h', (G.listW ? G.ch : Math.round(G.H * 0.3)) + 'px');
+    for (const [k, c] of V.cards) size(c, k);
+  }
+  function size(c, k) {
+    c.style.width = G.cw + 'px';
+    c.querySelector('.vsc').style.setProperty('--k', (G.cw / ((S.items[k].view && S.items[k].view.width) || S.width)).toFixed(4));
+  }
+  function cardEl(k) {
+    const x = S.items[k], v = x.view, c = document.createElement('div');
+    c.className = 'vc' + (x.pn ? ' bad' : ''); c.dataset.k = k; c.dataset.pid = x.pid;
+    const top0 = v && v.problems.some((p) => p.img == null) ? `<div class="top0">${v.problems.map((p, n) => (p.img == null ? `<span class="mk"><b>${n + 1}</b></span>` : '')).join('')}</div>` : '';
+    c.innerHTML = `<div class="vsc">${top0}${pdpHtml(v, { detail: true })}</div>`;
+    c.addEventListener('click', () => { if (!V.moved && +c.dataset.k !== V.i) go(+c.dataset.k - V.i); });
+    $('vwTrack').append(c); size(c, k); watch(c);
+    return c;
+  }
+  function layout(anim) {
+    const list = S.items;
+    for (let k = V.i - WIN; k <= V.i + WIN; k++) if (k >= 0 && k < list.length && !V.cards.has(k)) V.cards.set(k, cardEl(k));
+    for (const [k, c] of V.cards) {
+      if (Math.abs(k - V.i) > WIN) { V.cards.delete(k); setTimeout(() => c.remove(), anim ? 560 : 0); continue; }
+      c.style.transition = anim && !reduced() ? 'transform .52s cubic-bezier(.16,1,.3,1)' : 'none';
+      c.style.transform = `translate3d(${G.x + posOf(k - V.i)}px,0,0)`;
+      const on = k === V.i;
+      if (c.classList.contains('on') && !on) setTimeout(() => { if (!c.classList.contains('on')) c.querySelector('.vsc').scrollTop = 0; }, 560);
+      c.classList.toggle('on', on);
+    }
+    V.sel = -1; V.hist = null;
+    head(); side();
+    if (V.i >= list.length - 3 && S.next != null) more().then(() => { if (!$('vw').hidden) { layout(false); head(); } });   // 다음 쪽을 미리
+  }
+  const cur = () => S.items[V.i];
+  // 맨 위: n / N · 진행 막대 · 판정 버튼 (지금 판정은 눌린 모양) · Undo · 카드 위 모델 · 상품 ID · 'Set by you'
+  function head() {
+    const x = cur(), N = Math.max(S.total || 0, S.items.length);
+    $('vwN').innerHTML = `<b>${bdi(V.i + 1)}</b> <span>/ ${bdi(N)}</span>`;
+    $('vwProg').style.width = `${((V.i + 1) / Math.max(1, N)) * 100}%`;
+    $('vwFix').setAttribute('aria-pressed', String(x.vd === 'fix')); $('vwGood').setAttribute('aria-pressed', String(x.vd === 'good'));
+    $('vwUndo').hidden = !x.vd;
+    $('vwFix').disabled = $('vwGood').disabled = $('vwUndo').disabled = V.busy;
+    $('vwPrev').disabled = V.i === 0; $('vwNext').disabled = V.i >= N - 1;
+    $('vwCap').innerHTML = `<b>${esc(x.model || x.sku || x.pid)}</b><span>${bdi(x.pid)}</span>${setBy(x) ? `<em>${esc(setBy(x))}</em>` : ''}`;
+  }
+  // 옆: 문제 목록 (번호 = PDP 위 번호) · 맨 아래 History (버전 · 원래 엑셀)
+  function side() {
+    const x = cur(), v = x.view, vl = $('vwL');
+    if (V.hist) {
+      const d = V.hist, kind = (k) => `<span class="k${k === 'clia' ? ' c' : ''}">${esc(k === 'clia' ? T.clia : T.upd)}</span>`;
+      vl.innerHTML = `<div class="vs">${d.versions.map((y) => `<button type="button" data-v="${y.v}" class="${y.v === d.v ? 'on' : ''}"><b>v${y.v}</b> ${kind(y.kind)}${y.uploads > 1 ? ` · ${esc(T.ups(y.uploads))}` : ''} · ${bdi(mday(y.when))}</button>`).join('')}</div>`
+        + (d.before ? `<p><a class="btn" href="/api/v1/archive/item/original?market=${S.market}&country=${S.country}&pid=${d.pid}&v=${d.v}" download>${esc(T.orig)}</a></p>` : '')
+        + `<div class="hb"><button type="button" data-h="0">${esc(T.issues)}</button></div>`;
       return;
     }
-    const W = 340;
-    $('dpS').innerHTML = (v && v.problems.some((x) => x.img == null) ? `<div class="top0">${v.problems.map((x, k) => (x.img == null ? `<span class="mk" style="position:static"><b>${k + 1}</b></span>` : '')).join('')}</div>` : '') + pdpHtml(v, { detail: true });
-    $('dpS').style.setProperty('--k', (W / ((v && v.width) || S.width)).toFixed(4));
-    $('dpL').innerHTML = v && v.problems.length ? v.problems.map((x, k) => `<button type="button" data-k="${k}" class="${x.level === 'review' ? 'rv' : ''}${S.dp.sel === k ? ' on' : ''}"><span class="no">${k + 1}</span><span>${esc(ptext(x))}</span></button>`).join('')
-      : `<div class="ok">${esc(T.good)}</div>`;
-    watch($('dpS'));
-    requestAnimationFrame(ticks);
-    focus(S.dp.sel);
+    vl.innerHTML = (v && v.problems.length ? v.problems.map((p, k) => `<button type="button" data-k="${k}" class="${p.level === 'review' ? 'rv' : ''}${V.sel === k ? ' on' : ''}"><span class="no">${k + 1}</span><span>${esc(ptext(p))}</span></button>`).join('')
+      : `<div class="ok">${esc(T.good)}</div>`) + `<div class="hb"><button type="button" data-h="1">${esc(T.hist)}</button></div>`;
   }
-  // 스크롤 옆 빨간 표시: 문제 이미지 자리
-  function ticks() {
-    const s = $('dpS'), H = s.scrollHeight || 1;
-    $('dpTk').innerHTML = [...s.querySelectorAll('.blk.bad')].map((b) => `<i style="top:${((b.offsetTop / H) * 100).toFixed(2)}%"></i>`).join('');
+  function focusP(k) {
+    V.sel = V.sel === k ? -1 : k;
+    const c = V.cards.get(V.i), sc = c.querySelector('.vsc');
+    sc.classList.toggle('focus', V.sel >= 0);
+    sc.querySelectorAll('.blk').forEach((b) => b.classList.toggle('lit', V.sel >= 0 && (b.dataset.p || '').split(' ').includes(String(V.sel))));
+    $('vwL').querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('on', +b.dataset.k === V.sel));
+    if (V.sel < 0) return;
+    const t = sc.querySelector('.blk.lit');
+    sc.scrollTo({ top: t ? Math.max(0, t.offsetTop - 24) : 0, behavior: reduced() ? 'auto' : 'smooth' });
   }
-  // 맨 위 'n / N' = 이 PDP 안의 문제 번호 · Next = 다음 문제 (마지막 문제 다음은 다음 PDP 의 첫 문제)
-  function pos() {
-    const N = ((S.dp.d.clinic && S.dp.d.clinic.problems) || []).length, i = S.items.findIndex((x) => x.pid === S.dp.pid);
-    $('dpPos').innerHTML = `${bdi(N && S.dp.sel >= 0 ? S.dp.sel + 1 : 0)} / ${bdi(N)}`;
-    $('dpNext').disabled = !(S.dp.sel < N - 1) && !(i >= 0 && S.items[i + 1]);
+  async function hist(v) {
+    const p = new URLSearchParams({ market: S.market, country: S.country, pid: cur().pid }); if (v) p.set('v', v);
+    try { V.hist = await api('/api/v1/archive/item?' + p); } catch (_) { return; }
+    side();
   }
-  function focus(k) {
-    S.dp.sel = k;
-    pos();
-    const s = $('dpS');
-    s.classList.toggle('focus', k >= 0);
-    s.querySelectorAll('.blk').forEach((b) => b.classList.toggle('lit', (b.dataset.p || '').split(' ').includes(String(k))));
-    $('dpL').querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('on', +b.dataset.k === k));
-    const t = s.querySelector('.blk.lit'); if (t) s.scrollTo({ top: Math.max(0, t.offsetTop - 24), behavior: 'smooth' });
-  }
-  $('dpL').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-k]'); if (b) return focus(S.dp.sel === +b.dataset.k ? -1 : +b.dataset.k);
-    const vb = e.target.closest('[data-v]'); if (vb && S.dp) openItem(S.dp.pid, +vb.dataset.v);
+  $('vwL').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]'); if (b) return focusP(+b.dataset.k);
+    const h = e.target.closest('[data-h]'); if (h) { if (h.dataset.h === '1') hist(); else { V.hist = null; side(); } return; }
+    const vb = e.target.closest('[data-v]'); if (vb) hist(+vb.dataset.v);
   });
-  $('dpHist').onclick = () => { if (S.dp) { S.dp.hist = !S.dp.hist; drawDp(); } };
-  $('dpNext').onclick = () => {
-    if (!S.dp) return;
-    const N = ((S.dp.d.clinic && S.dp.d.clinic.problems) || []).length;
-    if (!S.dp.hist && S.dp.sel < N - 1) return focus(S.dp.sel + 1);
-    const i = S.items.findIndex((x) => x.pid === S.dp.pid); if (i >= 0 && S.items[i + 1]) openItem(S.items[i + 1].pid);
+  function go(d) {
+    const j = V.i + d, N = Math.max(S.total || 0, S.items.length);
+    if (j < 0 || j >= N) return false;
+    if (j >= S.items.length) { more().then(() => { if (j < S.items.length) go(j - V.i); }); return true; }
+    V.i = j; layout(true);
+    return true;
+  }
+  function openItem(pid) {
+    const k = S.items.findIndex((x) => x.pid === pid);
+    if (k < 0) return;
+    V.i = k; V.changed = false;
+    $('vw').hidden = false; document.body.style.overflow = 'hidden';
+    place(); layout(false);
+    $('vwFix').focus({ preventScroll: true });
+  }
+  function closeVw() {
+    if ($('vw').hidden) return;
+    $('vw').hidden = true;
+    for (const c of V.cards.values()) c.remove();
+    V.cards.clear(); V.hist = null;
+    if (V.changed) load();   // 판정이 바뀌었으면 묶음 · 숫자 다시
+  }
+  // 판정: 저장 → 그 장에 표시 → 다음 장 (마지막 장 뒤엔 목록으로). 같은 판정을 다시 누르면 그냥 다음 장
+  async function decide(v) {
+    if (V.busy) return;
+    const x = cur(), N = Math.max(S.total || 0, S.items.length);
+    if (v && x.vd === v) { if (!go(1)) closeVw(); return; }
+    V.busy = true; head();
+    let r;
+    try { r = await api('/api/v1/archive/verdict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pid: x.pid, v }) }); }
+    catch (e) { V.busy = false; head(); alert((e.d && e.d.error) || e.message); return; }
+    V.busy = false; V.changed = true;
+    Object.assign(x, { vd: r.verdict, vdMine: true, vdName: r.vdName, vdAt: r.vdAt, group: r.group });
+    if (S.sel) { if (r.group === 'fix') S.sel.add(x.pid); else S.sel.delete(x.pid); }   // Fix now = Fix with CLIA 대상
+    head();
+    if (!v) return;   // Undo: 그 장에 머문다
+    setTimeout(() => { if ($('vw').hidden) return; if (V.i >= N - 1 || !go(1)) closeVw(); }, reduced() ? 0 : 220);
+  }
+  $('vwFix').onclick = () => decide('fix');
+  $('vwGood').onclick = () => decide('good');
+  $('vwUndo').onclick = () => decide(null);
+  $('vwX').onclick = closeVw;
+  $('vwPrev').onclick = () => go(RTL ? 1 : -1);
+  $('vwNext').onclick = () => go(RTL ? -1 : 1);
+  // 끌기 · 스와이프 (세로로 움직이면 PDP 스크롤에 양보) · 트랙패드 가로 밀기 — 벌크와 같은 기준 (60px 또는 빠르게)
+  const car = $('vwCar');
+  car.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; V.drag = { x: e.clientX, y: e.clientY, t: performance.now(), on: false, id: e.pointerId }; V.moved = false; });
+  car.addEventListener('pointermove', (e) => {
+    const d = V.drag; if (!d || e.pointerId !== d.id) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.on) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; if (Math.abs(dy) >= Math.abs(dx)) { V.drag = null; return; } d.on = true; V.moved = true; car.setPointerCapture(e.pointerId); car.classList.add('drag'); }
+    const N = Math.max(S.total || 0, S.items.length), edge = (SGN * dx > 0 && V.i === 0) || (SGN * dx < 0 && V.i >= N - 1), ddx = edge ? dx * 0.3 : dx;
+    for (const [k, c] of V.cards) { c.style.transition = 'none'; c.style.transform = `translate3d(${G.x + posOf(k - V.i) + ddx}px,0,0)`; }
+  });
+  const endDrag = (e) => {
+    const d = V.drag; V.drag = null; car.classList.remove('drag'); if (!d || !d.on) return;
+    const dx = e.clientX - d.x, v = dx / Math.max(1, performance.now() - d.t), s2 = SGN * dx, sv = SGN * v;
+    if ((s2 < -60 || sv < -0.45) && go(1)) return; if ((s2 > 60 || sv > 0.45) && go(-1)) return;
+    layout(true);   // 제자리로
   };
-  const closeDp = () => { $('dp').hidden = true; S.dp = null; S.dseq = (S.dseq || 0) + 1; };
-  $('dpX').onclick = closeDp;
+  car.addEventListener('pointerup', endDrag); car.addEventListener('pointercancel', endDrag);
+  car.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault(); const now = performance.now(); if (now < V.wheel || Math.abs(e.deltaX) < 20) return;
+    V.wheel = now + 450; go(SGN * Math.sign(e.deltaX));
+  }, { passive: false });
+  addEventListener('resize', () => { if (!$('vw').hidden) { place(); layout(false); } });
   addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (!$('dp').hidden) closeDp(); else if (EMBED) parent.postMessage('clia-archive-close', '*');
+    if (!$('vw').hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeVw(); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); go(RTL ? -1 : 1); }
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); go(RTL ? 1 : -1); }
+      return;
+    }
+    if (e.key === 'Escape' && EMBED) parent.postMessage('clia-archive-close', '*');
   });
   load();
 })();

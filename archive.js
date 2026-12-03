@@ -619,7 +619,7 @@ async function indexEntry(it) {
     last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind, pdp: info.type, imgs: info.imgs, thumb: info.thumb, snippet: info.snippet,
     ...(info.body !== undefined ? { body: info.body } : {}),
     tx: info.tx, sp: info.sp, len: textLen(text), ...(broken ? { broken } : {}),
-    lvl: d.level, dx: d.dx, pn: d.problems.length, ...(dl ? { dl } : {}),
+    lvl: d.level, dx: d.dx, pn: d.problems.length, ...(dl ? { dl } : {}), ...vdEntry(verdictOf(it)),
     ...(it.status ? { st: it.status.v, stBy: it.status.by, stAt: it.status.at, stFile: it.status.fileName } : {}) };
 }
 // 예전 목록 줄(본문 없음): 그 쪽에 보일 글 · 스펙 카드만 상품 기록에서 바로 (reindex 가 목록에 채운다)
@@ -865,6 +865,7 @@ async function recordUpload(a) {
       setModel(item, p.model, p.by);
       const before = item.versions.length;
       const v = applyOccurrence(item, 'upload', h, normKey(p.text), occ);
+      if (item.verdict && !verdictOf(item)) dropVerdict(item, { id: 'upload', name: man.fileName }, 'text changed');   // 설명이 바뀌면 사람 판정을 지우고 다시 진단
       if (!item.status && pendSt[p.pid]) applyStatus(item, pendSt[p.pid]);
       if (p.status != null) setStatus(item, p.status, occ);
       await putJson(itemPath(a.market, a.country, p.pid), item);
@@ -1195,7 +1196,8 @@ const GROUPS = ['fix', 'review', 'good', 'downloaded'];
 const RAIL = { missing: ['nodesc', 'noimg', 'few', 'testtext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'notext', 'short'] };
 const RAIL_OF = { smallish: 'small', softish: 'blurry' };   // 레일 한 칸 = Fix 와 Review 단계를 합쳐서 (작은 이미지 · 흐린 이미지)
 const railKeys = (dx) => [...new Set(Object.keys(dx || {}).map((k) => RAIL_OF[k] || k))];
-const groupOf = (e) => (e.dl ? 'downloaded' : e.lvl || 'good');
+// 사람 판정(vd)이 진단보다 먼저. 판정 뒤에 CLIA 결과를 받았으면 Downloaded (그 반대면 판정)
+const groupOf = (e) => (e.dl && !(e.vd && e.vdAt > Date.parse(e.dl + (/Z$/.test(e.dl) ? '' : 'Z'))) ? 'downloaded' : e.vd || e.lvl || 'good');
 // 구성 요소 (reindex 전 예전 목록 줄은 예전 한 가지 유형으로 짐작)
 const elementsOf = (e) => [(e.tx ?? e.pdp === 'text') && 'text', (e.sp ?? e.pdp === 'spec') && 'spec', (e.imgs || 0) > 0 && 'img'].filter(Boolean);
 const comboOf = (e) => { const el = elementsOf(e); return comboKey(el.includes('text'), el.includes('spec'), el.includes('img')); };
@@ -1211,6 +1213,32 @@ async function scopeOf(o) {
   return { ...f, pids, status, statuses, dataAt: dataMs ? all.find((e) => e.lastMs === dataMs).last : null };
 }
 const PAGE = 60, PAGE_MAX = 200;
+// ── PDP Clinic 사람 판정 (2026-12-03 장혁님: "넘기면서 이 PDP 를 Fix now 로 보낼지 Good 으로 보낼지 사용자가 정하게") ──
+//   item.verdict = { v: 'fix' | 'good', by: { id, name } | null, at (ms), key (판정한 때 진단 기준 설명의 내용 키) } — 진단보다 우선
+//   다음 업로드에서 그 상품 설명이 바뀌면(내용 키가 다르면) 지운다 → 다시 진단. 지우기(되돌리기) = v: null.
+//   item.verdicts = 판정 기록 (최근 20건: v · by · at · why)
+const VERDICTS = ['fix', 'good'];
+const diagKey = (it) => { const { up } = latestUpload(it); return up ? up.x.key || up.x.text : null; };
+const verdictOf = (it) => (it.verdict && VERDICTS.includes(it.verdict.v) && it.verdict.key === diagKey(it) ? it.verdict : null);
+const vdEntry = (v) => (v ? { vd: v.v, vdAt: v.at, ...(v.by ? { vdBy: v.by.id, vdName: v.by.name } : {}) } : {});
+const logVerdict = (it, ev) => { it.verdicts = [...(it.verdicts || []), ev].slice(-20); };
+function dropVerdict(it, by, why) { logVerdict(it, { v: null, by, at: Date.now(), why }); delete it.verdict; }
+/** 판정 저장 (v: 'fix' | 'good' | null=지우기) → 목록 줄 (묶음 포함). who = 로그인 계정 { id, name } (계정 꺼짐이면 null) */
+async function setVerdict(market, cc, pid, v, who) {
+  if (v !== null && !VERDICTS.includes(v)) return { error: 'bad verdict' };
+  let entry = null;
+  const ok = await locked(itemPath(market, cc, pid), async () => {
+    const it = await getJson(itemPath(market, cc, pid));
+    if (!it || !it.versions.length) return false;
+    const by = who ? { id: String(who.id), name: String(who.name || '').slice(0, 80) } : null;
+    if (v) { it.verdict = { v, by, at: Date.now(), key: diagKey(it) }; logVerdict(it, { v, by, at: it.verdict.at }); } else if (it.verdict) dropVerdict(it, by, 'undo');
+    await putJson(itemPath(market, cc, pid), it);
+    await saveIndex(market, cc, [it]);
+    entry = (await getJson(indexPath(market, cc)))[pid];
+    return true;
+  });
+  return ok ? { pid, verdict: entry.vd || null, group: groupOf(entry), vdBy: entry.vdBy || null, vdName: entry.vdName || null, vdAt: entry.vdAt || null } : { error: 'not found' };
+}
 /** 한 상품의 카드 · 상세용 PDP: 설명을 위에서부터 (글 · 이미지 + 잰 값 + 그 이미지의 문제) · 문제 목록(번호 = 순서) */
 async function clinicView(market, cc, pid) {
   const it = await getJson(itemPath(market, cc, pid));
@@ -1313,8 +1341,12 @@ router.get('/api/v1/archive/list', async (req, res) => {
     const j = await require('./bulk-jobs').getJob(batch);
     if (j && j.status === 'ready' && !(await getJson(`archive/jobs/${batch}.json`))) { const d = await require('./bulk-jobs').deliver(j); if (!d.error) await pending.get(batch); }
   }
-  res.json(await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, combo: req.query.combo,
-    status: req.query.status || 'live', group: req.query.group, p: req.query.p, ids: req.query.ids === '1', view: req.query.view === '1', offset: req.query.offset, limit: req.query.limit }));
+  const r = await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, combo: req.query.combo,
+    status: req.query.status || 'live', group: req.query.group, p: req.query.p, ids: req.query.ids === '1', view: req.query.view === '1', offset: req.query.offset, limit: req.query.limit });
+  // 사람 판정을 한 사람이 지금 보는 사람인지 (계정이 꺼져 있으면 모두 '나')
+  const me = req.user && req.user.kind === 'user' ? req.user.id : null;
+  for (const x of r.items || []) if (x.vd) x.vdMine = !x.vdBy || !me || x.vdBy === me;
+  res.json(r);
 });
 //   GET /api/v1/archive/summary?market=&country=&q=&days=&batch= → PDP 유형별 상품 수 (합계 = total)
 router.get('/api/v1/archive/summary', async (req, res) => {
@@ -1322,6 +1354,15 @@ router.get('/api/v1/archive/summary', async (req, res) => {
   if (!market || !country) return res.status(400).json({ error: 'market and country required' });
   const batch = /^[0-9a-f]{16}$/.test(req.query.batch || '') ? req.query.batch : null;
   res.json(await summary({ market, country, q: req.query.q, days: +req.query.days || 0, batch, status: req.query.status || 'live' }));
+});
+//   POST /api/v1/archive/verdict { market, country, pid, v: 'fix' | 'good' | null } → { pid, verdict, group, vdBy, vdName, vdAt } — 사람 판정 (null = 되돌리기)
+router.post('/api/v1/archive/verdict', express.json(), async (req, res) => {
+  const b = req.body || {}, { market, country, pid } = params({ market: b.market, country: b.country, pid: b.pid });
+  if (!market || !country || !pid || !(b.v === null || VERDICTS.includes(b.v))) return res.status(400).json({ error: 'market, country, pid and v (fix | good | null) required' });
+  const w = req.user && req.user.kind === 'user' ? { id: req.user.id, name: req.user.name } : null;
+  const r = await setVerdict(market, country, pid, b.v, w);
+  if (r.error) return res.status(r.error === 'not found' ? 404 : 400).json(r);
+  res.json(r);
 });
 //   GET /api/v1/archive/item?market=&country=&pid=&v= → 버전 목록 + 고른 버전과 바로 앞 버전 (PDP 블록, 변경 전 이미지는 사본 주소)
 router.get('/api/v1/archive/item', async (req, res) => {
@@ -1455,4 +1496,4 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
 });
 
 module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, CLINIC, CLINIC_RULES, GROUPS, RAIL, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, sharpUrls, imageHeader, diagnose, clinicView, latestUploadOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
-  list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };
+  list, compare, setVerdict, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };
