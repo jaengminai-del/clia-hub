@@ -990,7 +990,23 @@
       if (j.status === 'running') poll(j);
     } catch (e) { fail('other', { error: e.message }); }
   }
-  if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) resume(qs.get('job'));
+  // PDP Clinic 에서 넘어옴 (2026-12-03, archive.js): ?clinic=<토큰> — Archive 가 저장해 둔 가장 최근 업로드 파일 전체를 다시 올리지 않고 받아
+  //   여기서 그대로 첨부하고, Check 는 고른 상품 ID 만 준비한다 (나머지 행은 엑셀 원본 그대로). CLIA 에 없는 상품은 지금처럼 LG.com 에서
+  const CLINIC = /^[0-9a-f]{24}$/.test(qs.get('clinic') || '') ? qs.get('clinic') : '';
+  if (CLINIC) {
+    $('clinicTag').textContent = ({ ko: 'Clinic 에서', th: 'จาก Clinic', de: 'Aus Clinic', ar: 'من Clinic' })[L] || 'From Clinic';
+    $('clinicTag').classList.remove('hidden');
+    (async () => {
+      try {
+        const c = await api('/api/v1/archive/clinic/' + CLINIC);
+        S.clinic = new Set(c.pids.map(String));
+        const r = await fetch(`/api/v1/archive/clinic/${CLINIC}/file`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const blob = await r.blob();
+        attach(new File([blob], c.fileName || 'clinic.xlsx', { type: blob.type }));
+      } catch (e) { fail('other', { error: e.message }); }
+    })();
+  } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) resume(qs.get('job'));
   else {
     let last = store.get(lastKey);
     if (!last && home) { const o = store.get(oldKey); if (o && o.job) last = { ...o, migrate: true }; }

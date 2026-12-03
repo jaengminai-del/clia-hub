@@ -44,7 +44,7 @@ function spawnWorker() {
       let m = null; try { m = JSON.parse(line); } catch (_) { continue; }
       const t = slot.cur; if (!t || t.id !== m.id) continue;
       slot.cur = null; clearTimeout(t.timer);
-      m.ok ? t.ok() : t.no(new Error(m.error || 'preview failed'));
+      m.ok ? t.ok(m) : t.no(new Error(m.error || 'preview failed'));   // 결과 줄 그대로 (op: 'sharp' 는 w · h · sharp · n)
       pump();
     }
   });
