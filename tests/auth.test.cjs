@@ -193,7 +193,7 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   const { sid } = await people(t);
   const off = await app(t, 'off');
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' } })).status, 200, 'off: anonymous like today');
-  assert.equal((await off.call('GET', '/server.js')).status, 200);
+  assert.equal((await off.call('GET', '/server.js')).json.ok, true, 'off: the guard lets it through — static files then return 404 for it (tests/static-exposure.test.cjs runs the real server)');
   // 계정 관리 화면은 off 에서도 활성 관리자만: 로그인 전 → 허브 로그인 (가려던 곳) · 관리자가 아니면 → 권한 없음 · 승인 대기 → 막힘
   for (const pg of ['/accounts/', '/accounts', '/accounts/mails.html?lang=ko']) {
     const a = await off.call('GET', pg);
