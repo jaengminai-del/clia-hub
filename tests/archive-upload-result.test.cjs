@@ -56,7 +56,7 @@ const P = Array.from({ length: 6 }, (_, i) => 7710000001 + i);
 const TH_ROWS = P.slice(0, 5).map((p, i) => [p, `LG สินค้า ${i}`, `${LONG} (${i})`, `MODEL${i}A`, i < 3 ? 'Live' : 'Unlisted']);
 const F1 = 'mass_update_sales_info_20261201100000.xlsx', F2 = 'mass_update_sales_info_20261202093000.xlsx';
 
-test('upload result: success numbers, same file, wrong country, no description column, status list, totals and recent uploads', async (t) => {
+test('upload result: success numbers, same file, wrong country, no description column, status list, totals and upload history', async (t) => {
   isolate(t);
   const { base, post } = await serve(t);
   // 1) 첫 업로드: 5개 · Live 3 · 모두 새 상품 · Needs fix 0 → 3
@@ -84,20 +84,38 @@ test('upload result: success numbers, same file, wrong country, no description c
   // 6) 상태 목록: Live 칸 (Live / 빈칸) → Live · Not live 만
   const sl = await raw('Shopee_LG_Mapping_261203.xlsx', await fx.liveList([[P[3], 'MODEL3A', 'LG 3', 'Live'], [P[5], 'MODEL5A', 'LG 5', ''], [7799999999, 'X', 'LG X', 'Live']]), 'th');
   assert.deepEqual([sl.status, sl.live, sl.notLive, sl.pending, sl.at], ['status-list', 1, 1, 1, '2026-12-03']);
-  // 7) 총 상품 수 (그 마켓 · 나라 전체) · Live 수 · 최근 업로드 목록
+  // 7) 총 상품 수 (그 마켓 · 나라 전체) · Live 수 · 업로드 기록 (올린 때 최근 것부터 — 기록한 것만, 안 된 업로드는 없음)
   const s = await (await fetchReal(`${base}/api/v1/archive/summary?market=shopee&country=th`)).json();
   const all = Object.values(s.statuses).reduce((x, y) => x + y, 0);
   assert.deepEqual([all, s.statuses.live], [6, 4]);   // 3 Live 였던 것 + 6번째 → 4; 목록이 4를 Live 로, 6을 Not live 로
-  assert.deepEqual(s.recent.map((u) => [u.kind, u.at, u.fileName]), [
-    ['status-list', '2026-12-03', 'Shopee_LG_Mapping_261203.xlsx'],
-    ['upload', '2026-12-02T09:30:00', F2],
-    ['upload', '2026-12-01T10:00:00', F1]]);
-  assert.deepEqual([s.recent[1].products, s.recent[1].new, s.recent[1].changed, s.recent[1].same], [6, 1, 1, 4]);
-  assert.deepEqual([s.recent[0].live, s.recent[0].notLive], [1, 1]);
+  assert.equal(s.uploadsN, 3);
+  assert.deepEqual(s.uploads.map((u) => [u.kind, u.at, u.fileName, u.by]), [
+    ['status-list', '2026-12-03', 'Shopee_LG_Mapping_261203.xlsx', ''],
+    ['upload', '2026-12-02T09:30:00', F2, ''],
+    ['upload', '2026-12-01T10:00:00', F1, '']]);   // 계정이 꺼져 있으면 누가 = ''
+  assert.deepEqual([s.uploads[1].products, s.uploads[1].new, s.uploads[1].changed, s.uploads[1].same], [6, 1, 1, 4]);
+  assert.deepEqual([s.uploads[2].products, s.uploads[2].new, s.uploads[2].changed, s.uploads[2].same], [5, 5, 0, 0]);
+  assert.deepEqual([s.uploads[0].live, s.uploads[0].notLive], [1, 1]);
+  const ats = s.uploads.map((u) => u.uploadAt);
+  assert.ok(ats.every((x) => Number.isFinite(x) && Math.abs(Date.now() - x) < 120000), JSON.stringify(ats));   // 올린 때 (엑셀 날짜 아님)
+  assert.deepEqual(ats, [...ats].sort((x, y) => y - x));
+  // 그때 올린 엑셀 다시 받기: 기록마다 원본 사본 (상태 목록 포함) — 바이트 그대로 · 파일 이름 그대로
+  assert.ok(s.uploads.every((u) => u.file === true && /^[0-9a-f]{16}$/.test(u.upload)), JSON.stringify(s.uploads));
+  const dl = (q) => fetchReal(`${base}/api/v1/archive/upload/file?${new URLSearchParams(q)}`);
+  const got = await dl({ market: 'shopee', country: 'th', upload: s.uploads[1].upload });
+  assert.equal(got.status, 200);
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(buf2), 'same bytes as uploaded');
+  assert.match(got.headers.get('content-disposition'), new RegExp(`filename\\*=UTF-8''${F2.replace(/\./g, '\\.')}$`));
+  const sl1 = await dl({ market: 'shopee', country: 'th', upload: s.uploads[0].upload });
+  assert.deepEqual([sl1.status, Buffer.from(await sl1.arrayBuffer()).subarray(0, 2).toString()], [200, 'PK']);
+  assert.equal((await dl({ market: 'shopee', country: 'sg', upload: s.uploads[1].upload })).status, 404);   // 다른 나라 주소로는 못 받음
+  assert.equal((await dl({ market: 'lazada', country: 'th', upload: s.uploads[1].upload })).status, 404);
+  assert.equal((await dl({ market: 'shopee', country: 'th', upload: 'f'.repeat(16) })).status, 404);
+  assert.equal((await dl({ market: 'shopee', country: 'th', upload: '../x' })).status, 400);
   assert.equal(s.dataAt, '2026-12-02T09:30:00');   // 기준일 = 엑셀을 받은 때 (올린 때가 아님)
 });
 
-test('Clinic page: result line, red failure line, totals, recent uploads list, progress bar — 5 languages', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+test('Clinic page: result line, red failure line, totals, SKU total, upload history table, progress bar — 5 languages', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
   isolate(t);
   const { base, post } = await serve(t);
   const C = 'sg';   // 다른 나라 묶음 (위 테스트와 섞이지 않게)
@@ -122,6 +140,35 @@ test('Clinic page: result line, red failure line, totals, recent uploads list, p
   assert.equal(await pg.isHidden('#res'), true);
   assert.equal(await pg.textContent('#tot'), 'Live 3 of 5 products');
   assert.equal(await pg.textContent('#data'), 'Data: Dec 1');
+  // 왼쪽 패널 맨 위: 클리닉한 SKU 총수 (숫자 칸 위)
+  assert.deepEqual(await pg.$$eval('#all > *', (x) => x.map((e) => e.textContent)), ['5', 'SKUs checked']);
+  assert.ok(await pg.$eval('#all', (x) => x.getBoundingClientRect().bottom) <= await pg.$eval('#tiles', (x) => x.getBoundingClientRect().top));
+  assert.equal(await pg.$eval('#all b', (x) => getComputedStyle(x).fontSize), '28px');
+  // 맨 위 'Manage Excel' 버튼 하나 → 전체 화면 (주소 #excel): 기본 수치 칸 · 새 엑셀 올리기 칸 · 업로드 기록 (따로 'Upload new Excel' 버튼은 맨 위에 없음)
+  assert.equal(await pg.textContent('#xlBtn'), 'Manage Excel');
+  assert.equal(await pg.isHidden('#xl'), true); assert.equal(await pg.isHidden('#up'), true);
+  await pg.click('#xlBtn');
+  assert.equal(await pg.evaluate(() => location.hash), '#excel');
+  const [xr, vp] = await Promise.all([pg.$eval('#xl', (x) => x.getBoundingClientRect().toJSON()), pg.evaluate(() => [innerWidth, innerHeight])]);
+  assert.deepEqual([xr.left, xr.top, xr.width, xr.height], [0, 0, ...vp]);   // 화면 전체
+  assert.deepEqual([await pg.textContent('#xlT'), await pg.textContent('#xlCtx')], ['Manage Excel', 'Shopee · SG']);
+  // 기본 수치: 등록된 SKU · Live · Not live (· No live status) · 엑셀 업로드 · 마지막 업로드 — summary 와 같은 수
+  const sg = await (await fetchReal(`${base}/api/v1/archive/summary?market=shopee&country=${C}`)).json();
+  const st = await pg.$$eval('#xlSt .xs', (d) => d.map((x) => [x.dataset.k, x.querySelector('b').textContent, x.querySelector('span').textContent]));
+  assert.deepEqual(st.slice(0, 3), [['regd', '5', 'SKUs registered'], ['live', String(sg.statuses.live), 'Live'], ['notLive', String(sg.statuses['not-live']), 'Not live']]);
+  assert.equal(sg.statuses.live + sg.statuses['not-live'] + sg.statuses.unknown, 5);
+  assert.deepEqual(st.slice(-2).map((x) => [x[0], x[2]]), [['ups', 'Excel uploads'], ['last', 'Last upload']]);
+  assert.equal(st[st.length - 2][1], '1');
+  assert.match(st[st.length - 1][1], /^[A-Z][a-z]{2} \d{1,2}, \d\d:\d\d$/);
+  assert.deepEqual([await pg.textContent('#up'), await pg.textContent('#upHint'), await pg.textContent('#histH')], ['Upload new Excel', 'or drop the file here', 'Upload history1']);
+  const [sb, xup, hh] = await Promise.all(['#xlSt', '#xup', '#histH'].map((q) => pg.$eval(q, (x) => x.getBoundingClientRect().toJSON())));
+  assert.ok(sb.bottom <= xup.top && xup.bottom <= hh.top, 'numbers, then upload box, then history');
+  // 'Upload new Excel' 을 누르면 파일 고르기
+  const [chooser] = await Promise.all([pg.waitForEvent('filechooser'), pg.click('#up')]);
+  assert.equal(chooser.isMultiple(), false);
+  assert.equal(await pg.isHidden('#xl'), false);   // 고르는 동안은 열린 채로
+  await pg.keyboard.press('Escape'); assert.equal(await pg.isHidden('#xl'), true);
+  assert.equal(await pg.evaluate(() => location.hash), '');
   // 올리는 동안: 결과 줄 자리에 파일 이름 · % 막대 (요청을 잠깐 붙잡아 본다)
   let release; const held = new Promise((r) => { release = r; });
   await pg.route(/\/api\/v1\/archive\/upload/, async (r) => { await held; await r.continue(); }, { times: 1 });
@@ -137,6 +184,7 @@ test('Clinic page: result line, red failure line, totals, recent uploads list, p
   assert.equal(await pg.textContent('#up'), 'Upload new Excel');
   assert.equal(await pg.textContent('#tot'), 'Live 4 of 6 products');
   assert.equal(await pg.textContent('#data'), 'Data: Dec 2');
+  assert.equal(await pg.textContent('#all b'), '6');
   // 버튼 줄 바로 아래
   const [top, res] = await Promise.all(['.top', '#res'].map((s) => pg.$eval(s, (e) => e.getBoundingClientRect().toJSON())));
   assert.ok(Math.abs(res.top - top.bottom) < 1, JSON.stringify([top, res]));
@@ -157,20 +205,55 @@ test('Clinic page: result line, red failure line, totals, recent uploads list, p
   assert.equal(await pg.textContent('#resR'), '');
   // ✕ 로 닫기
   await pg.click('#resX'); assert.equal(await pg.isHidden('#res'), true);
-  // 기준일을 누르면 최근 업로드 목록
-  await pg.click('#data');
-  assert.deepEqual(await pg.$$eval('#ups > div', (d) => d.map((x) => x.textContent)), [
-    'Dec 3Shopee_LG_Mapping_261203.xlsxLive 1 · Not live 1',
-    `Dec 2${F2}6 · New 1 · Changed 1`,
-    `Dec 1${F1}5 · New 5 · Changed 0`]);
-  await pg.mouse.click(700, 600); assert.equal(await pg.isHidden('#ups'), true);
+  // Manage Excel → 업로드 기록 표: 올린 때(날짜 · 시각) · 엑셀 파일 · 상품 · New · Changed · Same — 최근 것이 위 (실패한 업로드는 없음)
+  await pg.click('#xlBtn');
+  assert.equal(await pg.textContent('#histH b'), '3');
+  assert.equal(await pg.textContent('#xlSt [data-k="regd"] b'), '6');
+  assert.deepEqual(await pg.$$eval('#ups th', (d) => d.map((x) => x.textContent)), ['Uploaded', 'Excel file', 'Products', 'New', 'Changed', 'Same', '']);   // 계정이 꺼져 있으면 '누가' 칸 없음 · 맨 끝 = 받기
+  const rows = await pg.$$eval('#ups tbody tr', (d) => d.map((r) => [...r.cells].map((c) => c.textContent)));
+  assert.equal(rows.length, 3);
+  for (const r of rows) assert.match(r[0], /^[A-Z][a-z]{2} \d{1,2}, \d\d:\d\d$/, r[0]);   // 올린 때 = 날짜 · 시각 (엑셀 날짜 아님)
+  assert.deepEqual(rows.map((r) => r.slice(1)), [
+    ['Shopee_LG_Mapping_261203.xlsxLive status', 'Live 1 · Not live 1', 'Download'],
+    [F2, '6', '1', '1', '4', 'Download'],
+    [F1, '5', '5', '0', '0', 'Download']]);
+  // 'Download' = 그때 올린 엑셀 그대로 (파일 이름 그대로)
+  const [d2] = await Promise.all([pg.waitForEvent('download'), pg.click('#ups tbody tr:nth-child(2) td.dl a')]);
+  assert.equal(d2.suggestedFilename(), F2);
+  assert.ok(fs.readFileSync(await d2.path()).equals(fs.readFileSync(f2)), 'downloaded = uploaded bytes');
+  assert.equal(await pg.isHidden('#xl'), false);   // 받는 동안 화면은 그대로
+  // ✕ · Esc · 브라우저 뒤로 가기로 닫기 · 주소 #excel 로 바로 열기
+  await pg.click('#xlX'); assert.equal(await pg.isHidden('#xl'), true);
+  await pg.click('#xlBtn'); await pg.goBack(); await pg.waitForFunction(() => document.getElementById('xl').hidden);
+  assert.equal(await pg.evaluate(() => location.hash), '');
+  await pg.goto(`${base}/archive/?lang=en&country=${C}&market=shopee#excel`);
+  await pg.waitForFunction(() => !document.getElementById('xl').hidden && document.querySelectorAll('#ups tbody tr').length === 3);
+  await pg.keyboard.press('Escape'); assert.equal(await pg.isHidden('#xl'), true);
+  assert.equal(await pg.evaluate(() => location.hash), '');
+  // Excel 관리 화면에서 올리면 화면을 닫고 결과 줄을 보여 줌
+  await pg.click('#xlBtn');
+  const f3 = await file('mass_update_sales_info_20261203080000.xlsx', await fx.shopeeRows([[P[5] + 100, 'LG item 5', LONG + ' v3', 'MODEL5A', 'Live']]));   // 한 상품만 바뀐 파일 (Live 수는 그대로)
+  await pg.setInputFiles('#file', f3);
+  await pg.waitForFunction(() => document.getElementById('resT').textContent.startsWith('✓ mass_update_sales_info_20261203080000'));
+  assert.equal(await pg.isHidden('#xl'), true);
+  await pg.click('#xlBtn');
+  assert.equal(await pg.textContent('#histH b'), '4');
+  assert.match(await pg.textContent('#ups tbody tr:first-child'), /mass_update_sales_info_20261203080000\.xlsx/);
+  await pg.keyboard.press('Escape');
   assert.deepEqual(errors, []);
-  // 5개 언어: 총 상품 수 · 실패 문구 (Clinic 이름은 번역하지 않는다)
-  const W = { ko: ['전체 6개 중 라이브 5', '설명 칸이 없음'], th: ['Live 5 จาก 6 สินค้า', 'ไม่มีคอลัมน์คำอธิบาย'], de: ['Live 5 von 6 Produkten', 'Keine Beschreibungsspalte'], ar: ['نشط 5 من 6 منتج', 'لا يوجد عمود الوصف'] };
+  // 5개 언어: 총 상품 수 · SKU 총수 · 업로드 기록 버튼 · 실패 문구 (Clinic 이름은 번역하지 않는다)
+  const W = { ko: ['전체 6개 중 라이브 5', '설명 칸이 없음', '클리닉한 SKU', 'Excel 관리', '업로드 기록', '등록된 SKU'], th: ['Live 5 จาก 6 สินค้า', 'ไม่มีคอลัมน์คำอธิบาย', 'SKU ที่ตรวจแล้ว', 'จัดการ Excel', 'ประวัติการอัปโหลด', 'SKU ที่ลงทะเบียน'],
+    de: ['Live 5 von 6 Produkten', 'Keine Beschreibungsspalte', 'Geprüfte SKUs', 'Excel verwalten', 'Upload-Verlauf', 'Registrierte SKUs'], ar: ['نشط 5 من 6 منتج', 'لا يوجد عمود الوصف', 'SKU تم فحصها', 'إدارة Excel', 'سجل الرفع', 'SKU مسجلة'] };
   const nd = await file('Shopee_media_261204.xlsx', await fx.liveList([[MY[0][0], 'MODEL0A', 'LG 0', 'x']], { head: 'Remarks' }));
-  for (const [lang, [tot, err]] of Object.entries(W)) {
+  for (const [lang, [tot, err, allN, xl, hist, regd]] of Object.entries(W)) {
     const { pg: p, errors: e } = await open(lang);
     assert.equal(await p.textContent('#tot'), tot, lang);
+    assert.deepEqual(await p.$$eval('#all > *', (x) => x.map((y) => y.textContent)), ['6', allN], lang);
+    assert.equal(await p.textContent('#xlBtn'), xl, lang);
+    await p.click('#xlBtn'); assert.equal(await p.$$eval('#ups tbody tr', (r) => r.length), 4, lang);
+    assert.deepEqual([await p.textContent('#xlT'), await p.textContent('#histH'), await p.textContent('#xlSt [data-k="regd"] span')], [xl, hist + '4', regd], lang);
+    assert.ok(await p.$$eval('#xlSt .xs span', (d) => d.every((x) => x.scrollWidth <= x.clientWidth)), lang + ': number label cut off');
+    await p.keyboard.press('Escape');
     await p.setInputFiles('#file', nd);
     await p.waitForFunction(() => document.getElementById('res').classList.contains('bad'));
     assert.equal(await p.textContent('#resT'), `✕ Shopee_media_261204.xlsx · ${err}`, lang);

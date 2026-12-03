@@ -94,6 +94,30 @@ test('Clinic routes: Editor own corporation only, Viewer 403, anonymous 401 (AUT
   assert.equal((await call('GET', `/api/v1/archive/clinic/${SG}/file`, { sid: sid.admin })).status, 200);
 });
 
+test('upload history records who uploaded (accounts on)', async (t) => {
+  const sid = await people(t);
+  const call = await app(t, 'on');
+  const fx = require('./fixtures/market-xlsx.cjs');
+  const LONG = 'LG OLED evo brings self-lit pixels that switch off completely for perfect black and infinite contrast. The AI Processor tunes picture and sound to what you watch.';
+  const buf = await fx.shopeeRows([0, 1].map((i) => [7930000001 + i, `LG สินค้า ${i}`, LONG, `MODEL${i}A`, 'Live']));
+  const up = await call('POST', '/api/v1/archive/upload?name=mass_update_sales_info_20261203090000.xlsx&country=th&market=shopee', { raw: buf, sid: sid.operator });
+  assert.deepEqual([up.status, up.json.status], [200, 'recorded']);
+  await archive.checksSettled();
+  const s = (await call('GET', '/api/v1/archive/summary?market=shopee&country=th', { sid: sid.viewer })).json;   // 보는 사람도 기록을 본다 (archive.read)
+  assert.deepEqual([s.uploadsN, s.uploads[0].fileName, s.uploads[0].by, s.uploads[0].products], [1, 'mass_update_sales_info_20261203090000.xlsx', 'operator Test', 2]);
+  // 그때 올린 엑셀 다시 받기 (roles.js 한 줄, archive.read · ?country= 필수): 자기 법인 OK · 다른 법인 403 · 나라 없음 corp_required · 로그인 없음 401
+  const q = (cc) => `/api/v1/archive/upload/file?market=shopee&country=${cc}&upload=${s.uploads[0].upload}`;
+  for (const who of ['operator', 'viewer', 'admin']) {
+    const r = await call('GET', q('th'), { sid: sid[who] });
+    assert.deepEqual([r.status, r.text.length > 0], [200, true], who);
+  }
+  const sg = await call('GET', q('sg'), { sid: sid.operator });   // TH 담당 Editor (Viewer 는 모든 법인)
+  assert.deepEqual([sg.status, sg.json.code], [403, 'corp_forbidden']);
+  for (const who of ['viewer', 'admin']) assert.equal((await call('GET', q('sg'), { sid: sid[who] })).status, 404, who);   // 모든 법인 계정도 기록과 다른 나라 주소로는 못 받음
+  assert.equal((await call('GET', `/api/v1/archive/upload/file?market=shopee&upload=${s.uploads[0].upload}`, { sid: sid.operator })).json.code, 'corp_required');
+  assert.equal((await call('GET', q('th'))).status, 401);
+});
+
 test('Clinic routes stay open as now when AUTH_MODE is soft or ACCOUNTS is off', async (t) => {
   const sid = await people(t);
   const soft = await app(t, 'soft');
