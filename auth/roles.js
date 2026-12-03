@@ -49,6 +49,8 @@ const ROUTES = [
   ['GET', '/media/*', 'public'],                    // 상세 이미지 · 캡처 · 내보낸 파일 — Shopee · Lazada 가 엑셀의 이미지 주소를 로그인 없이 받는다
   // ── 계정 관리 ──
   ['*', '/api/v1/accounts', 'accounts'], ['*', '/api/v1/accounts/*', 'accounts'],
+  // ── 요청 티켓 (2026-12-03, requests-routes.js 가 역할 · 담당 법인을 따로 본다 — Manager 만 만들기 등) ──
+  ['*', '/api/v1/requests', 'user'], ['*', '/api/v1/requests/*', 'user'],
   // ── 벌크 ──
   ['GET', '/api/v1/bulk/config', 'user'],
   ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],
@@ -90,12 +92,12 @@ const ROUTES = [
 ];
 
 // 앱 폴더 (화면) — HTML 은 아래 권한, 나머지 파일(JS · CSS · 그림 · 글꼴)은 누구나
-const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'accounts'];
+const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'accounts', 'requests'];
 const PAGES = {
   clia: 'public',      // 허브 틀 — 로그인 화면이 여기 있다. 제품 목록 등 내용은 API 가 막는다
   review: 'public',    // 검토 · 승인 화면 틀 — 공유 링크의 「LG.com과 비교」 새 탭이 쓴다 (내용은 API 가 막는다)
   auth: 'public',      // 로그인 · 가입 · 비밀번호 재설정 · 권한 없음
-  bulk: 'bulk.view', archive: 'archive.read', accounts: 'accounts', guide: 'user',
+  bulk: 'bulk.view', archive: 'archive.read', accounts: 'accounts', guide: 'user', requests: 'user',
   'amazon-aplus': 'read', 'ebay-listing': 'read', 'shopee-lazada-pdp': 'read', css: 'public', fonts: 'public', shared: 'public',
 };
 
