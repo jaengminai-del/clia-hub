@@ -1,6 +1,9 @@
 /* CLIA 어드민 (2026-12-03) — 틀 · 모양은 허브와 같은 shared/clia-ui.css 만 쓴다 (admin/admin-shell.js).
-   여기에는 배치만: 좁은 화면에서 넓은 표(계정 · 가져오기)가 카드 안에서 옆으로 넘어가게. */
+   여기에는 배치만: 좁은 화면에서 넓은 표(계정 · 가져오기)가 카드 안에서 옆으로 넘어가게, 언어 알약은 EN / 한국어 만. */
 @media (max-width: 860px) {
   .clia-admin .clia-card-flush { overflow-x: auto; }
   .clia-admin .lt td, .clia-admin .lt th { white-space: nowrap; }
+  .clia-admin .tb-corp > span:first-child { display: none; }   /* 언어 알약: 좁은 화면에선 EN / 한국어 만 */
+  .clia-admin .tb-corp.has-lang { padding-inline-start: 4px; }
+  .clia-admin .tb-lang b { white-space: nowrap; }
 }
