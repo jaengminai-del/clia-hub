@@ -154,6 +154,7 @@
     const hasStatus = !!d.cols?.status;
     const live = [], skip = [];
     for (const r of [...S.ok, ...S.reg, ...S.skip]) {
+      if (S.clinic && !S.clinic.has(String(r.id || '').trim())) continue;   // PDP Clinic 에서 고른 상품만 (2026-12-03) — 나머지 행은 엑셀 원본 그대로
       const isProduct = ['clia', 'new', 'bundle'].includes(r.kind);
       const eligible = !hasStatus || /^(live|active)$/i.test(String(r.status || '').trim());
       if (eligible && isProduct) live.push(r);

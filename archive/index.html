@@ -1,368 +1,382 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CLIA · Archive</title>
+<title>PDP Clinic</title>
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/bulk/bulk-market.css">
 <!--
-  Archive (2026-12-01, Draft): 벌크 엑셀 설명 칸의 시점별 기록 — 데이터 /api/v1/archive/* (archive.js)
-  · 목록: 위에 검색(모델 · 상품 ID) · 국가 · 날짜 · 갤러리 | 목록, 그 아래 Shopee | Lazada 탭, PDP 유형별 숫자(누르면 그 유형만 — /api/v1/archive/summary),
-          갤러리(기본: 썸네일 · 모델 · 상품 ID · 버전 수) 또는 목록. 60개씩 내려가며 더 불러온다 (/api/v1/archive/list?offset=)
-  · 상품: 버전 고르기 → 바로 앞 버전 | 고른 버전 PDP 나란히 (변경 전 이미지는 사본, 없으면 원래 주소). 위에 원래 엑셀
-          PDP 는 벌크 Check 프리뷰와 같은 Shopee · Lazada 상단 프레임(bulk/bulk-market.js · .css 그대로) 안에 — 설명 칸 내용만 진짜, 상품명 · 가격은 넣지 않는다
-  주소: /archive/?country=th&lang=en[&market=shopee][&batch=<작업 ID> — 벌크 완료 화면에서 그 배치 상품만][&embed=1 — 허브 위에 띄움]
-  국가는 허브 로그인 법인이 기본 — 목록은 늘 한 나라 것만 (섞지 않는다)
+  PDP Clinic (2026-12-03, 예전 Archive 자리): 지금 라이브인 마켓 PDP 의 설명 칸을 진단 → CLIA 로 고치기. 데이터 /api/v1/archive/* (archive.js)
+  · 맨 위 한 줄: 제목 · Shopee | Lazada · 나라 · (오른쪽) 기준일(가장 최근 업로드, 7일 넘으면 heritage 색) · 새 엑셀 올리기(기록만) · Fix N with CLIA
+  · 그 아래 숫자 칸: Fix now · Review · Good (· Downloaded — CLIA 결과를 받은 뒤 다음 업로드 전까지)
+  · 왼쪽 레일: 문제별 수 (누르면 그 문제 있는 PDP 만) · 오른쪽: 카드 = PDP 를 위에서부터 통째로 줄여 그림 (설명 폭 Shopee 873 · Lazada 798 기준)
+  · 카드를 누르면 오른쪽 상세 패널: PDP + 문제 목록 (번호 1:1) · History (버전 · 원복용 엑셀 — 예전 Archive 상품 화면)
+  · Fix N with CLIA: 저장해 둔 가장 최근 업로드 파일 + 고른 상품만 → 벌크 Check (/bulk/?check=1&clinic=<토큰>)
+  주소: /archive/?country=th&lang=en[&market=shopee][&batch=<작업 ID>][&embed=1 — 허브 위에 띄움]
 -->
 <style>
 :root{--f:'LGEIHeadline','LINESeedSansTH',-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;
---g50:#FAF9F5;--g100:#F6F3EB;--g200:#E8E4DC;--g300:#D6D1C7;--g400:#A8A29A;--g500:#7A746C;--g700:#4A4540;--g900:#262626;--red:#FD312E;--heritage:#A50034;--line:#ECE8E0}
+--g50:#FAF9F5;--g100:#F6F3EB;--g200:#E8E4DC;--g300:#D6D1C7;--g400:#A8A29A;--g500:#7A746C;--g700:#4A4540;--g900:#262626;--red:#FD312E;--heritage:#A50034;--line:#ECE8E0;
+--hatch:repeating-linear-gradient(135deg,rgba(253,49,46,.22) 0 2px,transparent 2px 7px)}
 *{box-sizing:border-box}html,body{margin:0;height:100%}[hidden]{display:none!important}
 body{font:13px/1.4 var(--f);color:var(--g900);background:#F8F7F5;display:flex;flex-direction:column;overflow:hidden}
 html[lang=th] body{font-family:'LINESeedSansTH','LGEIHeadline',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
 button,select,input{font:inherit;color:inherit}
-/* 조밀하게 (2026-12-01 피드백): 줄 높이 · 글자 · 프레임을 줄여 한 화면에 더 많이 */
-.top{flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line)}
-.top h1{margin:0;font-size:14px;font-weight:600}.sp{flex:1}
-.x{width:30px;height:30px;border-radius:50%;border:1px solid var(--g300);background:#fff;cursor:pointer;font-size:13px}
 .btn{display:inline-flex;align-items:center;justify-content:center;height:30px;padding:0 14px;border-radius:999px;border:1px solid var(--g300);background:#fff;font-size:13px;font-weight:500;white-space:nowrap;text-decoration:none;color:var(--g900);cursor:pointer}
-.btn:hover:not([aria-disabled=true]){border-color:var(--g700)}.btn[aria-disabled=true]{opacity:.35;cursor:default;pointer-events:none}
-.btn:focus-visible,.x:focus-visible,.vs button:focus-visible,.tab:focus-visible,tr.r:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
-.view{flex:1;min-height:0;display:flex;flex-direction:column}
-/* 목록 */
-.ctl{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 16px 4px}
-.q{height:30px;border:1px solid var(--g300);border-radius:999px;padding:0 12px;width:240px;max-width:100%;background:#fff}
+.btn:hover:not([aria-disabled=true]):not(:disabled){border-color:var(--g700)}.btn[aria-disabled=true],.btn:disabled{opacity:.35;cursor:default;pointer-events:none}
+.btn.pri{background:var(--g900);border-color:var(--g900);color:#fff}.btn.pri:hover:not(:disabled){background:#000}
+.btn:focus-visible,.x:focus-visible,.seg button:focus-visible,.st:focus-visible,.rl button:focus-visible,.cd:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
+.x{width:30px;height:30px;border-radius:50%;border:1px solid var(--g300);background:#fff;cursor:pointer;font-size:13px;flex:none}
 .sel{height:30px;border:1px solid var(--g300);border-radius:999px;padding:0 8px;background:#fff}
-.chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border-radius:999px;background:var(--g100);border:0;font-size:12px;max-width:320px;cursor:pointer}
-.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip i{font-style:normal;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--g500)}
-.chip:hover i{background:var(--g200);color:var(--g900)}
-.tabs{flex:none;display:flex;gap:18px;padding:2px 16px 0;border-bottom:1px solid var(--line)}
-.tab{border:0;background:none;padding:7px 0;color:var(--g500);border-bottom:2px solid transparent;font-weight:600;cursor:pointer;margin-bottom:-1px}
-.tab.on{color:var(--g900);border-color:var(--g900)}
-.lst{flex:1;overflow:auto;padding:8px 16px 32px}
-table{width:100%;max-width:880px;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-th,td{text-align:start;padding:6px 12px;border-bottom:1px solid var(--line);font-size:13px;vertical-align:middle}
-tr:last-child td{border-bottom:0}
-th{font-size:11px;color:var(--g500);font-weight:600;background:var(--g50)}
-td.n,th.n{text-align:end;font-variant-numeric:tabular-nums;width:76px}td.t{color:var(--g500);white-space:nowrap;width:130px}
-td.id{color:var(--g500);font-variant-numeric:tabular-nums}
-tr.r{cursor:pointer}tr.r:hover td{background:var(--g50)}
-.m{font-weight:600}.none{padding:32px 0;color:var(--g400);text-align:center;max-width:880px}
-/* 보기 전환 · 유형 숫자 · 갤러리 (2026-12-01) */
 .seg{display:inline-flex;border:1px solid var(--g300);border-radius:999px;overflow:hidden;background:#fff;height:30px}
 .seg button{border:0;background:none;padding:0 12px;cursor:pointer;color:var(--g500)}.seg button.on{background:var(--g900);color:#fff}
-.sum{flex:none;display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px 2px}
-.st{flex:1 1 0;min-width:92px;max-width:150px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
+.chip{display:inline-flex;align-items:center;gap:4px;height:26px;padding:0 4px 0 10px;border-radius:999px;background:var(--g100);border:0;font-size:12px;max-width:280px;cursor:pointer}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chip i{font-style:normal;width:18px;height:18px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--g500)}
+/* 맨 위 한 줄 */
+.top{flex:none;display:flex;align-items:center;gap:8px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{margin:0 6px 0 0;font-size:15px;font-weight:600;white-space:nowrap}.sp{flex:1}
+.data{font-size:12px;color:var(--g500);white-space:nowrap}.data.old{color:var(--heritage);font-weight:600}
+/* 숫자 칸 */
+.tiles{flex:none;display:flex;gap:6px;padding:10px 16px 6px}
+.st{width:104px;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
 .st b{font-size:19px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:11px;color:var(--g500);white-space:nowrap}
-.st .nm{display:flex;align-items:baseline;gap:5px;color:inherit;font-size:inherit}.st .nm i{font-style:normal;font-size:10px;color:var(--g400);font-variant-numeric:tabular-nums}
-.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.st.dim{opacity:.45}
-.seg button b{font-weight:600;margin-inline-start:4px;font-variant-numeric:tabular-nums}.seg button.on b{color:#fff}
-.fx .st b{color:var(--g900)}.fx .st.hot b{color:var(--heritage)}.fx .st .nm i{color:#2E7D32}
-.fx .rd{display:flex;flex-direction:column;gap:4px;justify-content:center}.fx .rd button{height:24px;border:1px solid var(--line);border-radius:999px;background:#fff;padding:0 10px;font-size:11px;cursor:pointer;color:var(--g700);white-space:nowrap}
-.fx .rd button b{font-variant-numeric:tabular-nums;margin-inline-start:4px}.fx .rd button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
-.els{flex:none;display:flex;flex-wrap:wrap;gap:4px;padding:6px 16px 2px}.els button{height:24px;border:1px solid var(--line);border-radius:999px;background:#fff;padding:0 9px;font-size:11px;color:var(--g700);cursor:pointer;white-space:nowrap}
-.els button b{font-variant-numeric:tabular-nums;margin-inline-start:4px}.els button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900);color:var(--g900)}.els i{width:10px}
-.cm2 .r3{display:flex;gap:5px;font-size:10px;color:var(--g400);white-space:nowrap;overflow:hidden}.cm2 .r3 .e.y{color:var(--g700);font-weight:600}
-.cm2 .r3 .mk{margin-inline-start:auto;display:flex;gap:5px}.cm2 .bad{color:var(--heritage)}.cm2 .ok{color:#2E7D32;font-weight:600}
-.cm2 .r2 .lv{margin-inline-start:auto;white-space:nowrap;font-size:10px}.lv.live{color:#2E7D32}.lv.not-live{color:var(--g500)}.lv.unknown{color:var(--g400)}
-.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:10px;max-width:1240px}
-.cd{display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
-.cd:hover{border-color:var(--g400)}.cd:focus-visible,.st:focus-visible,.seg button:focus-visible{outline:2px solid var(--g900);outline-offset:2px}
-.tb{aspect-ratio:4/5;background:var(--g100);overflow:hidden;position:relative}
-.tb img{width:100%;height:100%;object-fit:cover;object-position:top;display:block;opacity:0;transition:opacity .2s}.tb img.in{opacity:1}
-/* 이미지 없는 설명 (글 · 스펙 · 비어 있음): 마켓 설명 칸을 줄인 것처럼 — 흰 바탕 + 마켓 색 띠(bulk-market.css 의 --cm-c) + 실제 글, 아래는 흐려짐 */
-.tb.pg{display:flex;flex-direction:column;background:#fff;text-align:start;container-type:inline-size}
-.tb.pg .hd{flex:none;height:5px;background:var(--cm-c)}
-.tb.pg .bd{flex:1;min-height:0;overflow:hidden;padding:6cqw 7cqw 0;font-size:6.2cqw;line-height:1.5;color:#222;-webkit-mask-image:linear-gradient(#000 52%,transparent 94%);mask-image:linear-gradient(#000 52%,transparent 94%)}
-.tb.pg .bd p{margin:0 0 .55em;white-space:pre-line;overflow-wrap:anywhere}
-.tb.pg table{width:100%;max-width:none;border:0;border-radius:0;border-collapse:collapse;background:none;table-layout:fixed}
-.tb.pg th,.tb.pg td{padding:.32em .3em .32em 0;border:0;border-bottom:1px solid #EDEDED;font-size:inherit;line-height:1.35;vertical-align:top;background:none;overflow-wrap:anywhere}
-.tb.pg th{width:44%;color:#757575;font-weight:400}.tb.pg td{color:#222}
-.tb.pg .bd.nil{-webkit-mask-image:none;mask-image:none}.tb.pg .bd.nil::before{content:'';display:block;border-top:1px dashed #E8E5DF;margin-top:3cqw}
-.cm2{padding:6px 8px 7px;display:flex;flex-direction:column;gap:1px;min-width:0}
+.st.fx b{color:var(--heritage)}.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
+/* 레일 + 카드 */
+.main{flex:1;min-height:0;display:flex}
+.rl{flex:none;width:190px;overflow-y:auto;padding:4px 8px 24px 16px}
+.rl h4{margin:12px 0 4px;font-size:11px;font-weight:600;color:var(--g500);text-transform:uppercase;letter-spacing:.02em}
+.rl button{display:flex;width:100%;align-items:center;gap:6px;border:0;background:none;padding:5px 8px;border-radius:8px;cursor:pointer;text-align:start;font-size:13px}
+.rl button b{margin-inline-start:auto;font-weight:600;font-variant-numeric:tabular-nums}.rl button:hover{background:var(--g100)}
+.rl button.on{background:var(--g900);color:#fff}.rl button.z{opacity:.35}
+.lst{flex:1;min-width:0;overflow-y:auto;padding:4px 16px 32px 8px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:12px;max-width:1400px}
+.none{padding:40px 0;color:var(--g400);text-align:center}
+.cd{position:relative;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
+.cd:hover{border-color:var(--g400)}.cd.dim{opacity:.6}
+.cv{height:300px;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
+.cd .ck{position:absolute;top:8px;inset-inline-start:8px;z-index:2;width:18px;height:18px;margin:0;accent-color:var(--g900);cursor:pointer}
+.cd .n{position:absolute;top:6px;inset-inline-end:6px;z-index:2;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.cm2{padding:7px 9px 8px;display:flex;flex-direction:column;gap:2px;min-width:0;border-top:1px solid var(--line)}
 .cm2 b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cm2 .r2{display:flex;gap:6px;font-size:11px;color:var(--g500);font-variant-numeric:tabular-nums}.cm2 .r2 .ty{margin-inline-start:auto;white-space:nowrap}
-.more{height:1px}
-/* 상품 */
-.ph{flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px 6px}
-.ph .who{min-width:0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.ph .who b{font-size:15px}.ph .who span{color:var(--g500);font-size:12px}
-.vs{flex:none;display:flex;gap:4px;padding:2px 16px 8px;overflow-x:auto}
-.vs button{flex:none;border:1px solid var(--g300);background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer;text-align:start;font-size:12px;line-height:1.35}
-.vs button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
-.k{color:var(--g500)}.k.c{color:var(--heritage)}.u{color:var(--g500)}
-.cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,340px));justify-content:center;gap:16px;padding:0 16px 16px}
-.col{display:flex;flex-direction:column;min-height:0}
-.col h3{margin:0 0 4px;font-size:12px;font-weight:400;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.col h3 b{color:var(--g900)}
-.pdp{flex:1;min-height:0;overflow-y:auto;background:#fff;border:1px solid var(--g200);border-radius:10px}
-/* 마켓 프레임(.cm, bulk-market.css): 상단 바 · '상세' 제목은 칸 폭에 맞춰 줄이고(--z, Check 카드처럼 426 기준) 설명 내용은 읽히는 크기 */
-.pdp .cm{min-height:100%;font-size:12px}.pdp .cm-bar,.pdp .cm-bh{zoom:var(--z,1)}
-.pdp .ab p{margin:0;padding:8px 10px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
-.pdp .ab img{display:block;width:100%;height:auto}
-.pdp .miss{aspect-ratio:1;background:var(--g100)}
-.pdp .e{color:var(--g400)}.col.nil .pdp{background:transparent;border-style:dashed}
-.wait .pdp{opacity:.25}
-@media (max-width:600px){.ctl,.tabs,.lst,.ph,.vs,.sum{padding-inline:10px}.gal{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .sum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.st{min-width:0;max-width:none;padding:6px}.st b{font-size:17px}.st span{white-space:normal;font-size:10px;line-height:1.2}.q{width:100%}.cols{gap:8px;padding:0 8px 10px}.pdp .ab p{padding:6px;font-size:11px}
-  td.id,th.id{display:none}td.t{width:auto}}
-</style></head>
-<body>
-<div class="top"><h1 id="title">Archive</h1><span class="sp"></span><button class="x" id="close" type="button" hidden aria-label="Close">✕</button></div>
-
-<div class="view" id="listV">
-  <div class="ctl">
-    <input class="q" id="q" type="search" autocomplete="off">
-    <select class="sel" id="cc" aria-label="Country"></select>
-    <select class="sel" id="days" aria-label="Date"></select>
-    <button class="chip" id="batch" type="button" hidden><span id="batchN"></span><i aria-hidden="true">✕</i></button>
-    <div class="seg" role="group" id="stSeg"></div>
-    <span class="sp"></span>
-    <button class="btn" id="copy" type="button"></button>
-    <div class="seg" role="group" id="viewSeg"><button type="button" data-view="gal"></button><button type="button" data-view="tbl"></button></div>
-    <a class="btn" id="batchOrig" hidden download></a>
-  </div>
-  <div class="tabs" role="tablist"><button class="tab" role="tab" data-m="shopee">Shopee</button><button class="tab" role="tab" data-m="lazada">Lazada</button></div>
-  <div class="sum fx" id="fix" role="group"></div>
-  <div class="sum" id="sum" role="group"></div>
-  <div class="els" id="els" role="group"></div>
+.cm2 span{font-size:11px;color:var(--heritage);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm2 span.ok{color:var(--g500)}
+/* PDP 를 위에서부터 (카드 · 상세 같은 그림) — 폭은 마켓 설명 폭(--W px) 기준으로 줄여서 */
+.pg{background:#fff;font-family:Roboto,'Helvetica Neue',Arial,'LINESeedSansTH',sans-serif;color:#222}
+.pg .t{padding:calc(var(--k) * 12px) calc(var(--k) * 16px);font-size:max(5px,calc(var(--k) * 14px));line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+.pg .im{position:relative;display:flex;background:var(--hatch)}   /* 마켓 폭보다 좁은 이미지 → 남는 자리는 빨간 빗금 */
+.pg .im i{display:block;flex:none;background:var(--g100) center/100% 100% no-repeat}
+.pg .im.bad i{box-shadow:inset 0 0 0 3px var(--red)}
+.pg .im.miss i{background:var(--g200)}
+.pg.nodesc{background:var(--hatch);height:100%;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--heritage);font-weight:600}
+/* 상세 패널 (오른쪽 640) */
+.dp{position:fixed;top:0;bottom:0;inset-inline-end:0;width:640px;max-width:100%;background:#fff;box-shadow:0 0 0 1px var(--line),-12px 0 32px rgba(0,0,0,.08);display:flex;flex-direction:column;z-index:20}
+.dh{flex:none;display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line)}
+.dh .pos{font-size:12px;color:var(--g500);font-variant-numeric:tabular-nums;white-space:nowrap}
+.dt{flex:none;padding:8px 14px 0;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.dt b{font-size:15px}.dt span{font-size:12px;color:var(--g500)}
+.db{flex:1;min-height:0;display:flex;gap:12px;padding:10px 12px 12px 14px}
+.dw{position:relative;flex:none;width:340px}
+.ds{height:100%;overflow-y:auto;border:1px solid var(--line);border-radius:8px;scrollbar-width:thin}
+.ds .pg{padding-bottom:8px}
+.ds .blk{position:relative;transition:opacity .15s}.ds.focus .blk{opacity:.22}.ds.focus .blk.lit{opacity:1}
+.ds .mk{position:absolute;top:4px;inset-inline-start:4px;display:flex;gap:3px;z-index:1}
+.mk b,.pl .no{font-style:normal;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
+.ds .top0{display:flex;gap:3px;padding:6px;border-bottom:1px dashed var(--g200)}
+.tk{position:absolute;top:0;bottom:0;inset-inline-end:-7px;width:4px}.tk i{position:absolute;inset-inline-start:0;width:4px;height:6px;border-radius:2px;background:var(--red)}
+.pl{flex:1;min-width:0;overflow-y:auto;display:flex;flex-direction:column;gap:2px}
+.pl button{display:flex;align-items:center;gap:8px;border:0;background:none;padding:6px 8px;border-radius:8px;cursor:pointer;text-align:start;font-size:13px;line-height:1.3}
+.pl button:hover{background:var(--g100)}.pl button.on{background:var(--g100);box-shadow:inset 0 0 0 1px var(--g900)}
+.pl button.rv .no{background:var(--g500)}
+.pl .ok{color:var(--g500);padding:8px}
+.vs{display:flex;flex-direction:column;gap:4px}
+.vs button{border:1px solid var(--g300);background:#fff;border-radius:8px;padding:6px 9px;cursor:pointer;text-align:start;font-size:12px;line-height:1.35}
+.vs button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.k{color:var(--g500)}.k.c{color:var(--heritage)}
+.drop{position:fixed;inset:0;background:rgba(38,38,38,.35);display:flex;align-items:center;justify-content:center;z-index:30;pointer-events:none}
+.drop div{background:#fff;border-radius:14px;padding:22px 30px;font-size:15px;font-weight:600;border:2px dashed var(--g700)}
+@media (max-width:760px){.rl{display:none}.dp{width:100%}.dw{width:52%}}
+</style>
+</head><body>
+<div class="top">
+  <h1 id="title">PDP Clinic</h1>
+  <div class="seg" role="group" id="mk"><button type="button" data-m="shopee">Shopee</button><button type="button" data-m="lazada">Lazada</button></div>
+  <select class="sel" id="cc" aria-label="Country"></select>
+  <button class="chip" id="batch" type="button" hidden><span id="batchN"></span><i aria-hidden="true">✕</i></button>
+  <span class="sp"></span>
+  <span class="data" id="data"></span>
+  <button class="btn" id="up" type="button"></button><input type="file" id="file" accept=".xlsx" hidden>
+  <button class="btn pri" id="fix" type="button" disabled></button>
+  <button class="x" id="close" type="button" hidden aria-label="Close">✕</button>
+</div>
+<div class="tiles" id="tiles" role="group"></div>
+<div class="main">
+  <nav class="rl" id="rail"></nav>
   <div class="lst" id="lst"></div>
 </div>
-
-<div class="view" id="itemV" hidden>
-  <div class="ph"><button class="btn" id="back" type="button"></button><div class="who"><b id="iModel"></b><span id="iPid"></span></div><span class="sp"></span><a class="btn" id="orig" download></a></div>
-  <div class="vs" id="vs" role="tablist"></div>
-  <div class="cols" id="cols">
-    <section class="col" id="cB"><h3 id="hB"></h3><div class="pdp" id="pB" dir="ltr"></div></section>
-    <section class="col" id="cA"><h3 id="hA"></h3><div class="pdp" id="pA" dir="ltr"></div></section>
-  </div>
-</div>
+<aside class="dp" id="dp" hidden>
+  <div class="dh"><span class="pos" id="dpPos"></span><button class="btn" id="dpNext" type="button"></button><button class="btn" id="dpHist" type="button"></button><span class="sp"></span><button class="btn pri" id="dpFix" type="button"></button><button class="x" id="dpX" type="button" aria-label="Close">✕</button></div>
+  <div class="dt"><b id="dpModel"></b><span id="dpPid"></span></div>
+  <div class="db"><div class="dw"><div class="ds" id="dpS"></div><div class="tk" id="dpTk"></div></div><div class="pl" id="dpL"></div></div>
+</aside>
+<div class="drop" id="dropV" hidden><div id="dropT"></div></div>
 
 <script src="/bulk/bulk-market.js"></script>
 <script>
 (function () {
+  // 문구 (5개 언어, 짧게). 이름 'PDP Clinic' · 'CLIA' 는 그대로
   const TX = {
-    en: { types: { none: 'Empty', text: 'Text', spec: 'Specs', '?': '?' }, tot: 'All', imgs: (r) => `${r} images`, gal: 'Gallery', tbl: 'List', type: 'Type', ups: (n) => `${n} uploads`, title: 'Archive', search: 'Model or product ID', all: 'All time', days: (n) => `Last ${n} days`, model: 'Model', pid: 'Product ID', vers: 'Versions', last: 'Last', none: 'No products', back: '← Back', orig: 'Original Excel', up: 'Uploaded', clia: 'CLIA', empty: 'Empty', clear: 'Clear' },
-    ko: { types: { none: '비어 있음', text: '글만', spec: '스펙만', '?': '?' }, tot: '전체', imgs: (r) => `이미지 ${r}장`, gal: '갤러리', tbl: '목록', type: '유형', ups: (n) => `업로드 ${n}회`, title: '아카이브', search: '모델명 또는 상품 ID', all: '전체 기간', days: (n) => `최근 ${n}일`, model: '모델', pid: '상품 ID', vers: '버전', last: '마지막', none: '상품 없음', back: '← 돌아가기', orig: '원래 엑셀', up: '업로드', clia: 'CLIA', empty: '비어 있음', clear: '지우기' },
-    th: { types: { none: 'ว่าง', text: 'ข้อความ', spec: 'สเปก', '?': '?' }, tot: 'ทั้งหมด', imgs: (r) => `${r} รูป`, gal: 'แกลเลอรี', tbl: 'รายการ', type: 'ประเภท', ups: (n) => `อัปโหลด ${n} ครั้ง`, title: 'คลังข้อมูล', search: 'รุ่นหรือรหัสสินค้า', all: 'ทั้งหมด', days: (n) => `${n} วันล่าสุด`, model: 'รุ่น', pid: 'รหัสสินค้า', vers: 'เวอร์ชัน', last: 'ล่าสุด', none: 'ไม่มีสินค้า', back: '← กลับ', orig: 'Excel เดิม', up: 'อัปโหลด', clia: 'CLIA', empty: 'ว่าง', clear: 'ล้าง' },
-    de: { types: { none: 'Leer', text: 'Text', spec: 'Specs', '?': '?' }, tot: 'Alle', imgs: (r) => `${r} Bilder`, gal: 'Galerie', tbl: 'Liste', type: 'Typ', ups: (n) => `${n} Uploads`, title: 'Archiv', search: 'Modell oder Produkt-ID', all: 'Gesamter Zeitraum', days: (n) => `Letzte ${n} Tage`, model: 'Modell', pid: 'Produkt-ID', vers: 'Versionen', last: 'Zuletzt', none: 'Keine Produkte', back: '← Zurück', orig: 'Original-Excel', up: 'Hochgeladen', clia: 'CLIA', empty: 'Leer', clear: 'Entfernen' },
-    ar: { types: { none: 'فارغ', text: 'نص', spec: 'مواصفات', '?': '?' }, tot: 'الكل', imgs: (r, n) => `\u2066${r}\u2069 ${n <= 10 ? 'صور' : 'صورة'}`, gal: 'معرض', tbl: 'قائمة', type: 'النوع', ups: (n) => (n === 2 ? 'رفع مرتين' : n <= 10 ? `رفع ${n} مرات` : `رفع ${n} مرة`), title: 'الأرشيف', search: 'الطراز أو معرّف المنتج', all: 'كل الأوقات', days: (n) => (n <= 10 ? `آخر ${n} أيام` : `آخر ${n} يومًا`), model: 'الطراز', pid: 'معرّف المنتج', vers: 'الإصدارات', last: 'الأحدث', none: 'لا توجد منتجات', back: '→ رجوع', orig: 'Excel الأصلي', up: 'مرفوع', clia: 'CLIA', empty: 'فارغ', clear: 'مسح' },
+    en: { tiles: { fix: 'Fix now', review: 'Review', good: 'Good', downloaded: 'Downloaded' }, fixN: (n) => `Fix ${n} with CLIA`, fix1: 'Fix with CLIA', up: 'Upload new Excel', uploading: 'Uploading…',
+      data: (d) => `Data: ${d}`, next: 'Next', hist: 'History', issues: 'Issues', orig: 'Original Excel', clia: 'CLIA', upd: 'Uploaded', ups: (n) => `${n} uploads`, none: 'Nothing here', drop: 'Drop Excel to update',
+      secs: { missing: 'Missing', broken: 'Looks broken', better: 'Could be better' },
+      rail: { nodesc: 'No description', noimg: 'No images', few: 'Too few images', testtext: 'Test text', small: 'Small images', blurry: 'Blurry images', repeated: 'Repeated image', cantopen: "Can't open", mid: '4–7 images', notext: 'No text', short: 'Short text' },
+      p: { nodesc: 'No description', noimg: 'No images', testtext: (v) => `Test text · ${v} chars`, short: (v) => `Short text · ${v} chars`, few: (v) => `Too few images · ${v}`, mid: (v) => `${v} images`, notext: 'No text',
+        cantopen: (i, v) => `Can't open · image ${i} · HTTP ${v}`, small: (i, v) => `Small image · image ${i} · ${v}px`, smallish: (i, v) => `Small image · image ${i} · ${v}px`,
+        blurry: (i, v) => `Blurry image · image ${i} · ${v}`, softish: (i, v) => `Blurry image · image ${i} · ${v}`, repeated: (i, v) => `Repeated image · image ${i} = image ${v}` }, good: 'No issues' },
+    ko: { tiles: { fix: '지금 고치기', review: '검토', good: '양호', downloaded: '받음' }, fixN: (n) => `CLIA로 ${n}개 고치기`, fix1: 'CLIA로 고치기', up: '새 엑셀 올리기', uploading: '올리는 중…',
+      data: (d) => `기준: ${d}`, next: '다음', hist: '기록', issues: '문제', orig: '원래 엑셀', clia: 'CLIA', upd: '업로드', ups: (n) => `업로드 ${n}회`, none: '없음', drop: '엑셀을 놓으면 다시 진단',
+      secs: { missing: '빠짐', broken: '깨져 보임', better: '더 좋게' },
+      rail: { nodesc: '설명 없음', noimg: '이미지 없음', few: '이미지 부족', testtext: '테스트 문구', small: '작은 이미지', blurry: '흐린 이미지', repeated: '반복 이미지', cantopen: '안 열림', mid: '이미지 4–7장', notext: '글 없음', short: '짧은 글' },
+      p: { nodesc: '설명 없음', noimg: '이미지 없음', testtext: (v) => `테스트 문구 · ${v}자`, short: (v) => `짧은 글 · ${v}자`, few: (v) => `이미지 부족 · ${v}장`, mid: (v) => `이미지 ${v}장`, notext: '글 없음',
+        cantopen: (i, v) => `안 열림 · 이미지 ${i} · HTTP ${v}`, small: (i, v) => `작은 이미지 · 이미지 ${i} · ${v}px`, smallish: (i, v) => `작은 이미지 · 이미지 ${i} · ${v}px`,
+        blurry: (i, v) => `흐린 이미지 · 이미지 ${i} · ${v}`, softish: (i, v) => `흐린 이미지 · 이미지 ${i} · ${v}`, repeated: (i, v) => `반복 이미지 · 이미지 ${i} = 이미지 ${v}` }, good: '문제 없음' },
+    th: { tiles: { fix: 'แก้ตอนนี้', review: 'ตรวจ', good: 'ดี', downloaded: 'ดาวน์โหลดแล้ว' }, fixN: (n) => `แก้ ${n} รายการด้วย CLIA`, fix1: 'แก้ด้วย CLIA', up: 'อัปโหลด Excel ใหม่', uploading: 'กำลังอัปโหลด…',
+      data: (d) => `ข้อมูล: ${d}`, next: 'ถัดไป', hist: 'ประวัติ', issues: 'ปัญหา', orig: 'Excel เดิม', clia: 'CLIA', upd: 'อัปโหลด', ups: (n) => `อัปโหลด ${n} ครั้ง`, none: 'ไม่มี', drop: 'วาง Excel เพื่ออัปเดต',
+      secs: { missing: 'ขาดหาย', broken: 'ดูเสีย', better: 'ปรับให้ดีขึ้น' },
+      rail: { nodesc: 'ไม่มีคำอธิบาย', noimg: 'ไม่มีรูป', few: 'รูปน้อยเกินไป', testtext: 'ข้อความทดสอบ', small: 'รูปเล็ก', blurry: 'รูปเบลอ', repeated: 'รูปซ้ำ', cantopen: 'เปิดไม่ได้', mid: '4–7 รูป', notext: 'ไม่มีข้อความ', short: 'ข้อความสั้น' },
+      p: { nodesc: 'ไม่มีคำอธิบาย', noimg: 'ไม่มีรูป', testtext: (v) => `ข้อความทดสอบ · ${v} ตัวอักษร`, short: (v) => `ข้อความสั้น · ${v} ตัวอักษร`, few: (v) => `รูปน้อยเกินไป · ${v}`, mid: (v) => `${v} รูป`, notext: 'ไม่มีข้อความ',
+        cantopen: (i, v) => `เปิดไม่ได้ · รูป ${i} · HTTP ${v}`, small: (i, v) => `รูปเล็ก · รูป ${i} · ${v}px`, smallish: (i, v) => `รูปเล็ก · รูป ${i} · ${v}px`,
+        blurry: (i, v) => `รูปเบลอ · รูป ${i} · ${v}`, softish: (i, v) => `รูปเบลอ · รูป ${i} · ${v}`, repeated: (i, v) => `รูปซ้ำ · รูป ${i} = รูป ${v}` }, good: 'ไม่มีปัญหา' },
+    de: { tiles: { fix: 'Jetzt beheben', review: 'Prüfen', good: 'Gut', downloaded: 'Geladen' }, fixN: (n) => `${n} mit CLIA beheben`, fix1: 'Mit CLIA beheben', up: 'Neues Excel hochladen', uploading: 'Lädt hoch…',
+      data: (d) => `Daten: ${d}`, next: 'Weiter', hist: 'Verlauf', issues: 'Probleme', orig: 'Original-Excel', clia: 'CLIA', upd: 'Hochgeladen', ups: (n) => `${n} Uploads`, none: 'Nichts', drop: 'Excel ablegen zum Aktualisieren',
+      secs: { missing: 'Fehlt', broken: 'Sieht defekt aus', better: 'Geht besser' },
+      rail: { nodesc: 'Keine Beschreibung', noimg: 'Keine Bilder', few: 'Zu wenige Bilder', testtext: 'Testtext', small: 'Kleine Bilder', blurry: 'Unscharfe Bilder', repeated: 'Wiederholtes Bild', cantopen: 'Lädt nicht', mid: '4–7 Bilder', notext: 'Kein Text', short: 'Kurzer Text' },
+      p: { nodesc: 'Keine Beschreibung', noimg: 'Keine Bilder', testtext: (v) => `Testtext · ${v} Zeichen`, short: (v) => `Kurzer Text · ${v} Zeichen`, few: (v) => `Zu wenige Bilder · ${v}`, mid: (v) => `${v} Bilder`, notext: 'Kein Text',
+        cantopen: (i, v) => `Lädt nicht · Bild ${i} · HTTP ${v}`, small: (i, v) => `Kleines Bild · Bild ${i} · ${v}px`, smallish: (i, v) => `Kleines Bild · Bild ${i} · ${v}px`,
+        blurry: (i, v) => `Unscharfes Bild · Bild ${i} · ${v}`, softish: (i, v) => `Unscharfes Bild · Bild ${i} · ${v}`, repeated: (i, v) => `Wiederholtes Bild · Bild ${i} = Bild ${v}` }, good: 'Keine Probleme' },
+    ar: { tiles: { fix: 'أصلح الآن', review: 'مراجعة', good: 'جيد', downloaded: 'تم التنزيل' }, fixN: (n) => `أصلح ${n} بـ CLIA`, fix1: 'أصلح بـ CLIA', up: 'رفع Excel جديد', uploading: 'جارٍ الرفع…',
+      data: (d) => `البيانات: ${d}`, next: 'التالي', hist: 'السجل', issues: 'المشكلات', orig: 'Excel الأصلي', clia: 'CLIA', upd: 'مرفوع', ups: (n) => `رفع ${n}`, none: 'لا شيء', drop: 'أفلت ملف Excel للتحديث',
+      secs: { missing: 'ناقص', broken: 'يبدو معطلاً', better: 'يمكن تحسينه' },
+      rail: { nodesc: 'بلا وصف', noimg: 'بلا صور', few: 'صور قليلة', testtext: 'نص تجريبي', small: 'صور صغيرة', blurry: 'صور ضبابية', repeated: 'صورة مكررة', cantopen: 'لا تفتح', mid: '4–7 صور', notext: 'بلا نص', short: 'نص قصير' },
+      p: { nodesc: 'بلا وصف', noimg: 'بلا صور', testtext: (v) => `نص تجريبي · ${v} حرفًا`, short: (v) => `نص قصير · ${v} حرفًا`, few: (v) => `صور قليلة · ${v}`, mid: (v) => `${v} صور`, notext: 'بلا نص',
+        cantopen: (i, v) => `لا تفتح · صورة ${i} · HTTP ${v}`, small: (i, v) => `صورة صغيرة · صورة ${i} · ${v}px`, smallish: (i, v) => `صورة صغيرة · صورة ${i} · ${v}px`,
+        blurry: (i, v) => `صورة ضبابية · صورة ${i} · ${v}`, softish: (i, v) => `صورة ضبابية · صورة ${i} · ${v}`, repeated: (i, v) => `صورة مكررة · صورة ${i} = صورة ${v}` }, good: 'لا مشكلات' },
   };
-  // 진단 화면 (2026-12-02): 판매 상태 · 구성 요소(글 · 스펙 · 이미지, 겹침) · 고칠 것
-  const TX2 = {
-    en: { st: { live: 'Live', 'not-live': 'Not live', unknown: 'Unknown', all: 'All' }, el: { text: 'Text', spec: 'Specs', img: 'Images' },
-      combo: { 'text-spec-img': 'Text+Specs+Images', 'text-img': 'Text+Images', 'spec-img': 'Specs+Images', img: 'Images only', 'text-spec': 'Text+Specs', text: 'Text only', spec: 'Specs only', none: 'Empty' },
-      fix: { any: 'To fix', empty: 'Empty', noimg: 'No images', broken: 'Broken images', imgonly: 'Images only', over: 'Over limit' },
-      ready: 'Ready', need: 'Needs CLIA', copy: 'Copy IDs', copied: (n) => `Copied ${n}`, broken: (n) => `${n} broken`, byList: 'Live list', by: 'Status' },
-    ko: { st: { live: '라이브', 'not-live': '라이브 아님', unknown: '모름', all: '전체' }, el: { text: '글', spec: '스펙', img: '이미지' },
-      combo: { 'text-spec-img': '글+스펙+이미지', 'text-img': '글+이미지', 'spec-img': '스펙+이미지', img: '이미지만', 'text-spec': '글+스펙', text: '글만', spec: '스펙만', none: '비어 있음' },
-      fix: { any: '고칠 것', empty: '비어 있음', noimg: '이미지 없음', broken: '이미지 깨짐', imgonly: '이미지만', over: '한도 초과' },
-      ready: '바로 교체', need: 'CLIA 준비 필요', copy: 'ID 복사', copied: (n) => `${n}개 복사함`, broken: (n) => `깨짐 ${n}`, byList: 'Live 목록', by: 'Status 열' },
-    th: { st: { live: 'ไลฟ์', 'not-live': 'ไม่ไลฟ์', unknown: 'ไม่ทราบ', all: 'ทั้งหมด' }, el: { text: 'ข้อความ', spec: 'สเปก', img: 'รูป' },
-      combo: { 'text-spec-img': 'ข้อความ+สเปก+รูป', 'text-img': 'ข้อความ+รูป', 'spec-img': 'สเปก+รูป', img: 'รูปอย่างเดียว', 'text-spec': 'ข้อความ+สเปก', text: 'ข้อความอย่างเดียว', spec: 'สเปกอย่างเดียว', none: 'ว่าง' },
-      fix: { any: 'ต้องแก้', empty: 'ว่าง', noimg: 'ไม่มีรูป', broken: 'รูปเสีย', imgonly: 'รูปอย่างเดียว', over: 'เกินขีดจำกัด' },
-      ready: 'พร้อม', need: 'ต้องมี CLIA', copy: 'คัดลอกรหัส', copied: (n) => `คัดลอก ${n}`, broken: (n) => `เสีย ${n}`, byList: 'รายการ Live', by: 'Status' },
-    de: { st: { live: 'Live', 'not-live': 'Nicht live', unknown: 'Unbekannt', all: 'Alle' }, el: { text: 'Text', spec: 'Specs', img: 'Bilder' },
-      combo: { 'text-spec-img': 'Text+Specs+Bilder', 'text-img': 'Text+Bilder', 'spec-img': 'Specs+Bilder', img: 'Nur Bilder', 'text-spec': 'Text+Specs', text: 'Nur Text', spec: 'Nur Specs', none: 'Leer' },
-      fix: { any: 'Zu beheben', empty: 'Leer', noimg: 'Keine Bilder', broken: 'Defekte Bilder', imgonly: 'Nur Bilder', over: 'Über Limit' },
-      ready: 'Bereit', need: 'CLIA fehlt', copy: 'IDs kopieren', copied: (n) => `${n} kopiert`, broken: (n) => `${n} defekt`, byList: 'Live-Liste', by: 'Status' },
-    ar: { st: { live: 'نشط', 'not-live': 'غير نشط', unknown: 'غير معروف', all: 'الكل' }, el: { text: 'نص', spec: 'مواصفات', img: 'صور' },
-      combo: { 'text-spec-img': 'نص+مواصفات+صور', 'text-img': 'نص+صور', 'spec-img': 'مواصفات+صور', img: 'صور فقط', 'text-spec': 'نص+مواصفات', text: 'نص فقط', spec: 'مواصفات فقط', none: 'فارغ' },
-      fix: { any: 'للإصلاح', empty: 'فارغ', noimg: 'بلا صور', broken: 'صور معطلة', imgonly: 'صور فقط', over: 'تجاوز الحد' },
-      ready: 'جاهز', need: 'يحتاج CLIA', copy: 'نسخ المعرّفات', copied: (n) => `تم نسخ ${n}`, broken: (n) => `${n} معطلة`, byList: 'قائمة Live', by: 'Status' },
-  };
-  for (const k of Object.keys(TX)) Object.assign(TX[k], TX2[k]);
+  const RAIL = { missing: ['nodesc', 'noimg', 'few', 'testtext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'notext', 'short'] };
+  const RAIL_OF = { smallish: 'small', softish: 'blurry' };
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
   const qs = new URLSearchParams(location.search);
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
+  const EMBED = qs.get('embed') === '1';
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const bdi = (x) => `<bdi>${esc(x)}</bdi>`;
   document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
   const S = { country: CORPS.includes(qs.get('country')) ? qs.get('country') : 'th', market: qs.get('market') === 'lazada' ? 'lazada' : 'shopee',
-    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, q: '', days: 0, seq: 0, next: null, loading: false,
-    status: 'live', combo: '', el: '', ib: '', fix: '', ready: '',
-    view: (() => { try { return localStorage.getItem('clia-archive-view') === 'tbl' ? 'tbl' : 'gal'; } catch (_) { return 'gal'; } })() };
-  // 유형 이름: 이미지 칸은 키의 숫자 그대로 (img-4-7 → '4–7 images', img-12 → '12 images') — 경계는 서버(archive.js PDP) 한 곳
-  const typeName = (k) => { const m = /^img-(\d+)(?:-(\d+))?$/.exec(k || ''); return m ? T.imgs(m[2] ? `${m[1]}–${m[2]}` : m[1], +(m[2] || m[1])) : T.types[k] || ''; };
-  // 시각: export 시각(시간대 없는 현지 시각)은 그대로, 업로드 · 받기 시각은 이 브라우저 시간대로
-  const fmt = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (_) { return iso; } };
-  const api = async (u) => { const r = await fetch(u); if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.status); return r.json(); };
+    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, group: 'fix', p: '', seq: 0, next: null, loading: false,
+    sel: null, selKey: '', width: 873, items: [], dp: null, dseq: 0 };
+  const api = async (u, o) => { const r = await fetch(u, o); const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || r.status), { d }); return d; };
+  const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, status: 'live' }); if (S.batch) p.set('batch', S.batch); return p; };
+  const parseAt = (s) => (s ? Date.parse(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s + (s.length > 10 ? '' : 'T00:00:00')) : NaN);
+  const mday = (s) => { const t = parseAt(s); try { return Number.isFinite(t) ? new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric' }).format(new Date(t)) : ''; } catch (_) { return ''; } };
 
-  $('title').textContent = document.title = T.title;
-  $('q').placeholder = T.search; $('q').setAttribute('aria-label', T.search);
+  // ── 맨 위 ──
   $('cc').innerHTML = CORPS.map((c) => `<option value="${c}">${c.toUpperCase()}</option>`).join('');
   $('cc').value = S.country;
-  $('days').innerHTML = [[0, T.all], [7, T.days(7)], [30, T.days(30)], [90, T.days(90)]].map(([v, t]) => `<option value="${v}">${esc(t)}</option>`).join('');
-  $('back').textContent = T.back; $('orig').textContent = T.orig; $('batchOrig').textContent = T.orig;
-  $('batch').setAttribute('aria-label', T.clear);
-  if (qs.get('embed') === '1') { $('close').hidden = false; $('close').onclick = () => parent.postMessage('clia-archive-close', '*'); }
+  $('up').textContent = T.up; $('dpNext').textContent = T.next; $('dpHist').textContent = T.hist; $('dpFix').textContent = T.fix1; $('dropT').textContent = T.drop;
+  if (EMBED) { $('close').hidden = false; $('close').onclick = () => parent.postMessage('clia-archive-close', '*'); }
+  const reset = () => { S.group = 'fix'; S.p = ''; S.sel = null; S.selKey = ''; };
+  $('mk').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== S.market) { S.market = b.dataset.m; reset(); load(); } };
+  $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; reset(); load(); };
+  $('batch').onclick = () => { S.batch = null; reset(); load(); };
 
-  // ── 목록: 유형 숫자 + 갤러리 / 목록 (60개씩, 아래로 가면 더) ──
-  document.querySelectorAll('#viewSeg button').forEach((b) => { b.textContent = T[b.dataset.view]; b.onclick = () => { S.view = b.dataset.view; try { localStorage.setItem('clia-archive-view', S.view); } catch (_) {} load(); }; });
-  const FILT = ['combo', 'el', 'ib', 'fix', 'ready'];
-  const clearFilters = () => FILT.forEach((k) => { S[k] = ''; });
-  const anyFilter = () => FILT.some((k) => S[k]);
-  const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, q: S.q, days: S.days, status: S.status }); if (S.batch) p.set('batch', S.batch); return p; };
-  const tile = (attr, on, dim, n, label, extra = '', cls = '') => `<button type="button" class="st${on ? ' on' : ''}${dim ? ' dim' : ''}${cls}" ${attr} aria-pressed="${on}">${extra ? `<span class="nm"><b>${n}</b><i><bdi>${extra}</bdi></i></span>` : `<b>${n}</b>`}<span>${esc(label)}</span></button>`;
+  // ── 숫자 칸 · 레일 ──
   async function summary(my) {
     let d;
-    try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { total: 0, combos: {}, pct: {}, elements: {}, buckets: {}, statuses: {}, fix: {}, fixTotal: 0, fixReady: 0 }; }
-    if (my !== S.seq) return;
-    // 판매 상태: Live(기본) · Not live · Unknown · All — 숫자 · 비율 · 고칠 것 모두 고른 범위로
-    const st = d.statuses || {}, all = Object.values(st).reduce((x, y) => x + y, 0);
-    $('stSeg').innerHTML = ['live', 'not-live', 'unknown', 'all'].map((k) => `<button type="button" data-st="${k}" class="${S.status === k ? 'on' : ''}" aria-pressed="${S.status === k}"><bdi>${esc(T.st[k])}</bdi><b><bdi>${k === 'all' ? all : st[k] || 0}</bdi></b></button>`).join('');
-    // 지금 고칠 것: 하나라도 있는 상품 수 · 항목별 수(✓ = 그중 CLIA 준비됨) · 바로 교체 / CLIA 준비 필요
-    const fx = d.fix || {};
-    $('fix').innerHTML = tile('data-f="any"', S.fix === 'any', S.fix && S.fix !== 'any', d.fixTotal || 0, T.fix.any, `✓${d.fixReady || 0}`, ' hot')
-      + Object.keys(fx).map((k) => tile(`data-f="${k}"`, S.fix === k, S.fix && S.fix !== k, fx[k].n, k === 'few' ? typeName('img-1-3') : T.fix[k], `✓${fx[k].ready}`, k === 'empty' && fx[k].n ? ' hot' : '')).join('')
-      + `<div class="rd"><button type="button" data-r="1" class="${S.ready === '1' ? 'on' : ''}" aria-pressed="${S.ready === '1'}"><bdi>${esc(T.ready)}</bdi><b><bdi>${d.fixReady || 0}</bdi></b></button><button type="button" data-r="0" class="${S.ready === '0' ? 'on' : ''}" aria-pressed="${S.ready === '0'}"><bdi>${esc(T.need)}</bdi><b><bdi>${(d.fixTotal || 0) - (d.fixReady || 0)}</bdi></b></button></div>`;
-    // 조합 (겹치지 않음, 합 = 전체 · 비율 합 100%) — 맨 앞 '전체' 는 모든 거르기 해제
-    const pct = d.pct || {};
-    $('sum').innerHTML = tile('data-c=""', !anyFilter(), false, d.total, T.tot)
-      + Object.keys(d.combos || {}).map((k) => tile(`data-c="${k}"`, S.combo === k, !!S.combo && S.combo !== k, d.combos[k], T.combo[k], `${pct[k] || 0}%`)).join('');
-    // 요소 (겹침) · 이미지 장수 구간 (이미지 있는 것 안)
-    const el = d.elements || {}, bk = d.buckets || {};
-    $('els').innerHTML = Object.keys(el).map((k) => `<button type="button" data-el="${k}" class="${S.el === k ? 'on' : ''}" aria-pressed="${S.el === k}"><bdi>${esc(T.el[k])}</bdi><b><bdi>${el[k]}</bdi></b></button>`).join('')
-      + '<i></i>' + Object.keys(bk).map((k) => `<button type="button" data-ib="${k}" class="${S.ib === k ? 'on' : ''}" aria-pressed="${S.ib === k}"><bdi>${esc(typeName(k))}</bdi><b><bdi>${bk[k]}</bdi></b></button>`).join('');
+    try { d = await api('/api/v1/archive/summary?' + query()); } catch (_) { d = { groups: {}, rail: {}, dataAt: null }; }
+    if (my !== S.seq) return null;
+    S.width = d.width || 873;
+    const g = d.groups || {};
+    $('tiles').innerHTML = ['fix', 'review', 'good', ...(g.downloaded ? ['downloaded'] : [])].map((k) => `<button type="button" class="st${k === 'fix' ? ' fx' : ''}${S.group === k ? ' on' : ''}" data-g="${k}" aria-pressed="${S.group === k}"><b>${g[k] || 0}</b><span>${esc(T.tiles[k])}</span></button>`).join('');
+    const r = (d.rail || {})[S.group] || {};
+    $('rail').innerHTML = Object.entries(RAIL).map(([sec, ks]) => `<h4>${esc(T.secs[sec])}</h4>` + ks.map((k) => `<button type="button" data-p="${k}" class="${S.p === k ? 'on' : ''}${r[k] ? '' : ' z'}" aria-pressed="${S.p === k}"><span>${esc(T.rail[k])}</span><b>${r[k] || 0}</b></button>`).join('')).join('');
+    // 기준일 = 가장 최근 업로드 — 7일 넘으면 heritage 색
+    const at = parseAt(d.dataAt);
+    $('data').innerHTML = d.dataAt ? esc(T.data(mday(d.dataAt))) : '';
+    $('data').classList.toggle('old', Number.isFinite(at) && Date.now() - at > 7 * 864e5);
+    return d;
   }
-  const pick = (k, v) => { const same = S[k] === v; if (k === 'fix' || k === 'combo') { S.combo = ''; S.fix = ''; } S[k] = same ? '' : v; if (k === 'ready' && S[k] && !S.fix) S.fix = 'any'; load(); };
-  $('fix').addEventListener('click', (e) => { const b = e.target.closest('[data-f], [data-r]'); if (!b) return; if (b.dataset.r) pick('ready', b.dataset.r); else { if (S.fix === b.dataset.f) S.ready = ''; pick('fix', b.dataset.f); } });
-  $('sum').addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b) return; if (!b.dataset.c) { clearFilters(); load(); } else pick('combo', b.dataset.c); });
-  $('els').addEventListener('click', (e) => { const b = e.target.closest('[data-el], [data-ib]'); if (b) pick(b.dataset.el ? 'el' : 'ib', b.dataset.el || b.dataset.ib); });
-  $('stSeg').addEventListener('click', (e) => { const b = e.target.closest('[data-st]'); if (b && S.status !== b.dataset.st) { S.status = b.dataset.st; load(); } });
-  // 지금 보이는 거르기의 상품 ID 전부 → 클립보드 (벌크 업로드 화면에 붙여 넣기)
-  $('copy').textContent = T.copy;
-  $('copy').onclick = async () => {
-    const p = query(); FILT.forEach((k) => { if (S[k]) p.set(k, S[k]); }); p.set('ids', '1');
-    let d; try { d = await api('/api/v1/archive/list?' + p); } catch (_) { return; }
-    const text = d.ids.join('\n');
-    try { await navigator.clipboard.writeText(text); } catch (_) { const t = Object.assign(document.createElement('textarea'), { value: text }); document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); }
-    $('copy').textContent = T.copied(d.ids.length); setTimeout(() => { $('copy').textContent = T.copy; }, 1600);
-  };
-  // 썸네일: 화면 가까이 온 것만, 동시에 6장까지 (작은 주소 → 안 되면 원래 주소 → 안 되면 빈 칸)
-  const IQ = { n: 0, q: [] };
-  const pump = () => { while (IQ.n < 6 && IQ.q.length) { const im = IQ.q.shift(); if (!im.isConnected) continue; IQ.n++; im.src = im.dataset.src; } };
-  const done = (im) => { IQ.n = Math.max(0, IQ.n - 1); pump(); };
-  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); IQ.q.push(e.target); } pump(); }, { root: $('lst'), rootMargin: '400px 0px' }) : null;
-  function watchImgs(root) {
-    root.querySelectorAll('img[data-src]:not([data-w])').forEach((im) => {
-      im.dataset.w = '1';
-      im.onload = () => { im.classList.add('in'); done(im); };
-      im.onerror = () => { done(im); if (im.dataset.full && im.dataset.src !== im.dataset.full) { im.dataset.src = im.dataset.full; IQ.q.unshift(im); pump(); } else im.remove(); };
-      if (io) io.observe(im); else { IQ.q.push(im); pump(); }
-    });
+  $('tiles').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) { S.group = b.dataset.g; S.p = ''; load(); } };
+  $('rail').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.p = S.p === b.dataset.p ? '' : b.dataset.p; load(); } };
+
+  // ── 선택 (Fix now 는 처음에 전부 선택) ──
+  async function initSel() {
+    const key = `${S.market}-${S.country}-${S.batch || ''}`;
+    if (S.sel && S.selKey === key) return;
+    const p = query(); p.set('group', 'fix'); p.set('ids', '1');
+    let d; try { d = await api('/api/v1/archive/list?' + p); } catch (_) { d = { ids: [] }; }
+    S.sel = new Set(d.ids); S.selKey = key; fixBtn();
   }
-  // 이미지 없는 설명: 글은 문단 그대로, 스펙은 항목 | 값 2열 표, 비어 있음은 띠만
-  const desc = (x) => {
-    const b = x.body !== undefined ? x.body : x.snippet || '';
-    const paras = (t) => t.split(/\n{2,}/).map((p) => `<p>${esc(p)}</p>`).join('');
-    const table = (rows) => `<table>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</table>`;
-    const inner = Array.isArray(b) && b.length ? `<div class="bd" dir="auto">${table(b)}</div>`
-      : b && typeof b === 'object' && !Array.isArray(b) ? `<div class="bd" dir="auto">${paras(b.text || '')}${table(b.pairs || [])}</div>`   // 글 + 스펙
-      : x.combo !== 'none' && typeof b === 'string' && b ? `<div class="bd" dir="auto">${paras(b)}</div>`
-      : '<div class="bd nil"></div>';
-    return `<div class="tb pg cm ${S.market === 'lazada' ? 'lz' : 'sp'}"><i class="hd"></i>${inner}</div>`;
-  };
-  // 판매 상태 · 근거(Status 칸 · 그 날짜) — 아주 작게
-  const mday = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'numeric', day: 'numeric' }).format(new Date(iso)); } catch (_) { return ''; } };
-  const stWord = (x) => `<span class="lv ${x.status}" title="${esc(x.status === 'unknown' ? '' : [x.stBy === 'live-list' ? T.byList : T.by, x.stFile, x.stAt].filter(Boolean).join(' · '))}">${esc(T.st[x.status])}${x.status !== 'unknown' && x.stAt ? ` · ${esc(x.stBy === 'live-list' ? T.byList : T.by)} <bdi>${esc(mday(x.stAt))}</bdi>` : ''}</span>`;
-  // 요소 태그 3개 (있는 것만 진하게): 글 · 스펙 · 이미지 N
-  const elTags = (x) => ['text', 'spec', 'img'].map((k) => `<span class="e${(x.elements || []).includes(k) ? ' y' : ''}">${esc(T.el[k])}${k === 'img' && x.imgs ? ` <bdi>${x.imgs}</bdi>` : ''}</span>`).join('');
-  const card = (x) => {
-    const top = x.thumb ? `<div class="tb"><img data-src="${esc(x.thumb)}" data-full="${esc(x.full || x.thumb)}" alt="" decoding="async"></div>` : desc(x);
-    const marks = `${x.broken ? `<span class="bad">${esc(T.broken(x.broken))}</span>` : ''}${x.ready ? '<span class="ok">CLIA</span>' : ''}`;
-    return `<div class="cd" tabindex="0" role="link" data-pid="${esc(x.pid)}">${top}<div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><div class="r2"><span>${esc(x.pid)}</span><span>v${x.n}</span>${stWord(x)}</div><div class="r3">${elTags(x)}<span class="mk">${marks}</span></div></div></div>`;
-  };
-  const row = (x) => `<tr class="r" tabindex="0" data-pid="${esc(x.pid)}"><td class="m">${esc(x.model || x.sku || x.pid)}</td><td class="id">${esc(x.pid)}</td><td class="t">${esc(T.combo[x.combo] || '')}${x.imgs ? ` · <bdi>${x.imgs}</bdi>` : ''}</td><td class="t">${stWord(x)}</td><td class="n">${x.n}</td><td class="t">${esc(fmt(x.last))}</td></tr>`;
+  const fixBtn = () => { const n = S.sel ? S.sel.size : 0; $('fix').textContent = T.fixN(n); $('fix').disabled = !n; };
+
+  // ── PDP 를 위에서부터 그리기 (카드 · 상세): 폭은 마켓 설명 폭 기준 비율, 좁은 이미지는 좁게 + 빈 자리 빗금, 문제 이미지는 빨간 테두리 ──
+  function pdpHtml(v, { detail } = {}) {
+    if (!v || !v.pdp.length) return `<div class="pg nodesc">${esc(T.p.nodesc)}</div>`;
+    const W = v.width || S.width;
+    return `<div class="pg">${v.pdp.map((b, j) => {
+      if (b.t === 'text') return `<div class="blk t" data-j="${j}" data-p="${v.problems.map((x, k) => (x.img == null && ['testtext', 'short'].includes(x.k) ? k : -1)).filter((k) => k >= 0).join(' ')}" dir="auto">${esc(b.v)}</div>`;
+      const w = b.w ? Math.min(100, (b.w / W) * 100) : 100, ar = b.w && b.h ? `${b.w}/${b.h}` : '1/1';
+      const src = detail ? b.src : b.thumb || b.src;
+      const mk = detail && b.p.length ? `<span class="mk">${b.p.map((k) => `<b>${k + 1}</b>`).join('')}</span>` : '';
+      return `<div class="blk im${b.p.length ? ' bad' : ''}" data-j="${j}" data-p="${b.p.join(' ')}">${mk}<i data-src="${esc(src)}" style="width:${w.toFixed(2)}%;aspect-ratio:${ar}"></i></div>`;
+    }).join('')}</div>`;
+  }
+  // 이미지는 화면 가까이 온 것만 (배경 그림으로 — 깨진 주소는 회색 칸)
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { io.unobserve(e.target); paint(e.target); } }, { rootMargin: '300px 0px' }) : null;
+  function paint(el) { const u = el.dataset.src; if (!u) return; const im = new Image(); im.onload = () => { el.style.backgroundImage = `url("${u.replace(/"/g, '%22')}")`; }; im.onerror = () => el.parentElement.classList.add('miss'); im.src = u; }
+  const watch = (root) => root.querySelectorAll('i[data-src]:not([data-w])').forEach((el) => { el.dataset.w = '1'; if (io) io.observe(el); else paint(el); });
+  // 카드 아래 한 줄: 'Small images ×7 · Repeated'
+  const line = (x) => { const c = {}; for (const [k, n] of Object.entries(x.dx || {})) { const r = RAIL_OF[k] || k; c[r] = (c[r] || 0) + n; }
+    const ks = Object.values(RAIL).flat().filter((k) => c[k]);
+    return ks.length ? ks.map((k) => esc(T.rail[k]) + (c[k] > 1 ? ` ×${c[k]}` : '')).join(' · ') : ''; };
+  const card = (x) => `<div class="cd${x.group === 'downloaded' ? ' dim' : ''}" tabindex="0" role="button" data-pid="${esc(x.pid)}">
+    <input class="ck" type="checkbox" aria-label="${esc(x.model || x.pid)}"${S.sel && S.sel.has(x.pid) ? ' checked' : ''}>${x.pn ? `<span class="n">${x.pn}</span>` : ''}
+    <div class="cv">${pdpHtml(x.view)}</div>
+    <div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><span class="${x.pn ? '' : 'ok'}">${line(x) || esc(x.group === 'downloaded' ? T.tiles.downloaded : T.good)}</span></div></div>`;
+  // 문제 이미지가 아래에 있으면 카드가 그 자리부터 보이게
+  const aim = (root) => root.querySelectorAll('.cv').forEach((cv) => { const b = cv.querySelector('.im.bad'); if (b && b.offsetTop > cv.clientHeight * 0.5) cv.scrollTop = Math.max(0, b.offsetTop - 12); });
+  // 카드 칸 폭으로 비율 (--k = 칸 폭 / 마켓 설명 폭)
+  const scale = (root) => root.querySelectorAll('.cv').forEach((cv) => cv.style.setProperty('--k', (cv.clientWidth / S.width).toFixed(4)));
+
   async function page(my, offset) {
-    const p = query(); p.set('offset', offset); p.set('limit', 60); FILT.forEach((k) => { if (S[k]) p.set(k, S[k]); });
-    let d;
-    try { d = await api('/api/v1/archive/list?' + p); } catch (e) { d = { items: [], total: 0, next: null }; }
+    const p = query(); p.set('group', S.group); if (S.p) p.set('p', S.p); p.set('offset', offset); p.set('limit', 30); p.set('view', '1');
+    let d; try { d = await api('/api/v1/archive/list?' + p); } catch (_) { d = { items: [], total: 0, next: null }; }
     if (my !== S.seq) return null;
     S.next = d.next;
     return d;
   }
   async function load() {
     const my = ++S.seq;
-    document.querySelectorAll('.tab').forEach((t) => { const on = t.dataset.m === S.market; t.classList.toggle('on', on); t.setAttribute('aria-selected', String(on)); });
-    document.querySelectorAll('#viewSeg button').forEach((b) => { const on = b.dataset.view === S.view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    summary(my);
-    const d = await page(my, 0);
+    document.querySelectorAll('#mk button').forEach((b) => b.classList.toggle('on', b.dataset.m === S.market));
+    const [, d] = await Promise.all([summary(my), page(my, 0), initSel()]);
     if (!d) return;
-    $('batch').hidden = !d.batch; $('batchOrig').hidden = !d.batch;
-    if (d.batch) { $('batchN').textContent = d.batch.fileName; $('batchOrig').href = `/api/v1/archive/batch/${S.batch}/original`; }
-    IQ.q.length = 0;
-    $('lst').innerHTML = !d.items.length ? `<div class="none">${esc(T.none)}</div>`
-      : S.view === 'gal' ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div class="more" id="more"></div>`
-      : `<table><thead><tr><th>${esc(T.model)}</th><th class="id">${esc(T.pid)}</th><th>${esc(T.type)}</th><th>Status</th><th class="n">${esc(T.vers)}</th><th>${esc(T.last)}</th></tr></thead><tbody id="items">${d.items.map(row).join('')}</tbody></table><div class="more" id="more"></div>`;
+    $('batch').hidden = !d.batch; if (d.batch) $('batchN').textContent = d.batch.fileName;
+    S.items = d.items;
+    $('lst').innerHTML = d.items.length ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div id="more" style="height:1px"></div>` : `<div class="none">${esc(T.none)}</div>`;
     $('lst').scrollTop = 0;
-    watchImgs($('lst'));
+    after($('lst'));
     if ($('more') && moreIO) moreIO.observe($('more'));
+    fixBtn();
   }
-  // 아래 끝이 보이면 다음 60개
+  const after = (root) => { scale(root); watch(root); aim(root); };
   async function more() {
     if (S.loading || S.next == null || !$('items')) return;
     S.loading = true;
     const my = S.seq, d = await page(my, S.next);
     S.loading = false;
     if (!d) return;
-    $('items').insertAdjacentHTML('beforeend', d.items.map(S.view === 'gal' ? card : row).join(''));
-    watchImgs($('items'));
+    S.items = S.items.concat(d.items);
+    const box = document.createElement('div'); box.innerHTML = d.items.map(card).join('');
+    const nodes = [...box.children]; nodes.forEach((n) => $('items').append(n));
+    nodes.forEach((n) => after(n));
     if (S.next != null && $('more')) { moreIO.unobserve($('more')); moreIO.observe($('more')); }
   }
   const moreIO = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more(); }, { root: $('lst'), rootMargin: '600px 0px' }) : null;
-  const openFrom = (e) => { const r = e.target.closest('tr.r, .cd'); if (r) open(r.dataset.pid); };
-  $('lst').addEventListener('click', openFrom);
-  $('lst').addEventListener('keydown', (e) => { if (e.key === 'Enter') openFrom(e); });
-  let tq; $('q').oninput = () => { clearTimeout(tq); tq = setTimeout(() => { S.q = $('q').value; load(); }, 200); };
-  $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; clearFilters(); load(); };   // 한 나라 것만 — 바꾸면 배치 필터도 뺀다
-  $('days').onchange = () => { S.days = +$('days').value; load(); };
-  $('batch').onclick = () => { S.batch = null; load(); };
-  document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => { S.market = t.dataset.m; clearFilters(); load(); }; });
+  if (window.ResizeObserver) new ResizeObserver(() => scale($('lst'))).observe($('lst'));
+  $('lst').addEventListener('click', (e) => {
+    const ck = e.target.closest('.ck');
+    if (ck) { const pid = ck.closest('.cd').dataset.pid; if (ck.checked) S.sel.add(pid); else S.sel.delete(pid); fixBtn(); return; }
+    const c = e.target.closest('.cd'); if (c) openItem(c.dataset.pid);
+  });
+  $('lst').addEventListener('keydown', (e) => { const c = e.target.closest('.cd'); if (c && (e.key === 'Enter' || e.key === ' ') && !e.target.closest('.ck')) { e.preventDefault(); openItem(c.dataset.pid); } });
 
-  // ── 상품: 버전 고르기 → 바로 앞 버전 | 고른 버전 ──
-  // 벌크 Check 프리뷰와 같은 마켓 프레임 (CliaMarket.page — 상단 바 + '상세' 칸). 안에는 설명 칸 내용만
-  const pdp = (side) => {
-    const body = side.blocks.length ? side.blocks.map((b) => (b.t === 'img'
-      ? `<img src="${esc(b.src)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('div'), { className: 'miss' }))">`
-      : `<p>${esc(b.v)}</p>`)).join('') : `<p class="e">${esc(T.empty)}</p>`;
-    return window.CliaMarket ? CliaMarket.page(S.market, { body: `<div class="ab">${body}</div>` }) : `<div class="ab">${body}</div>`;
-  };
-  // 프레임 상단 바는 Check 카드처럼 폭 426 기준으로 줄인다
-  const fit = () => document.querySelectorAll('.pdp').forEach((x) => x.style.setProperty('--z', Math.min(1, x.clientWidth / 426).toFixed(3)));
-  if (window.ResizeObserver) new ResizeObserver(fit).observe($('cols'));
-  const kind = (k) => `<span class="k${k === 'clia' ? ' c' : ''}">${esc(k === 'clia' ? T.clia : T.up)}</span>`;
-  const day = (iso) => { try { return new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric' }).format(new Date(iso)); } catch (_) { return iso; } };
-  // 그 뒤 업로드에서도 같았으면 처음 – 마지막 (날짜가 다르면 날짜만). 날짜는 <bdi> 로 따로 — 아랍어에서 섞이지 않게
-  const when = (x) => (x.until && day(x.until) !== day(x.when) ? `<bdi>${esc(day(x.when))}</bdi> – <bdi>${esc(day(x.until))}</bdi>` : `<bdi>${esc(fmt(x.when))}</bdi>`);
-  // 같은 내용으로 여러 번 올라왔으면 버전 하나에: v1 · Uploaded · 3 uploads · Nov 9 – Nov 11
-  const label = (x) => `<b>v${x.v}</b> ${kind(x.kind)}${x.uploads > 1 ? ` · <span class="u">${esc(T.ups(x.uploads))}</span>` : ''} · ${when(x)}`;
-  let cur = null;
-  async function open(pid, v) {
-    const my = ++S.seq;
-    $('listV').hidden = true; $('itemV').hidden = false; $('cols').classList.add('wait');
-    const p = new URLSearchParams({ market: S.market, country: S.country, pid });
-    if (v) p.set('v', v);
+  // ── Fix with CLIA: 저장해 둔 가장 최근 업로드 파일 + 고른 상품 → 벌크 Check ──
+  async function fixWith(pids) {
+    if (!pids.length) return;
     let d;
-    try { d = await api('/api/v1/archive/item?' + p); } catch (e) { return; }
-    if (my !== S.seq) return;
-    cur = d;
-    $('iModel').textContent = d.model || d.sku || d.pid; $('iPid').innerHTML = `${esc(d.pid)} · ${stWord({ status: d.status, stAt: d.statusAt, stFile: d.statusFile, stBy: d.statusBy })}`;
-    $('vs').innerHTML = d.versions.map((x) => `<button type="button" role="tab" data-v="${x.v}" class="${x.v === d.v ? 'on' : ''}" aria-selected="${x.v === d.v}">${label(x)}</button>`).join('');
-    const o = $('orig');
-    if (d.before) { o.href = `/api/v1/archive/item/original?market=${S.market}&country=${S.country}&pid=${d.pid}&v=${d.v}`; o.removeAttribute('aria-disabled'); }
-    else { o.removeAttribute('href'); o.setAttribute('aria-disabled', 'true'); }
-    $('hA').innerHTML = label(d.after);
-    $('pA').innerHTML = pdp(d.after);
-    $('cB').classList.toggle('nil', !d.before);
-    $('hB').innerHTML = d.before ? label(d.before) : '&nbsp;';
-    $('pB').innerHTML = d.before ? pdp(d.before) : '';
-    $('pA').scrollTop = 0; $('pB').scrollTop = 0; fit();
-    $('cols').classList.remove('wait');
+    try { d = await api('/api/v1/archive/clinic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pids }) }); }
+    catch (e) { alert(e.message); return; }
+    location.href = d.url + `&lang=${L}` + (EMBED ? '&embed=1' : '');
   }
-  $('vs').addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b && cur) open(cur.pid, +b.dataset.v); });
-  const back = () => { S.seq++; $('itemV').hidden = true; $('listV').hidden = false; cur = null; };
-  $('back').onclick = back;
+  $('fix').onclick = () => fixWith([...(S.sel || [])]);
+  $('dpFix').onclick = () => S.dp && fixWith([S.dp.pid]);
+
+  // ── 새 엑셀 올리기: 기록만 (벌크 작업 시작 안 함) → 바로 다시 진단 ──
+  async function uploadFile(f) {
+    if (!f) return;
+    $('up').textContent = T.uploading; $('up').disabled = true;
+    try {
+      const d = await api(`/api/v1/archive/upload?name=${encodeURIComponent(f.name)}&country=${S.country}&market=${S.market}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f });
+      if (d.market && d.market !== S.market) S.market = d.market;
+      reset(); await load();
+    } catch (e) { alert((e.d && e.d.reason) || e.message); }
+    finally { $('up').textContent = T.up; $('up').disabled = false; }
+  }
+  $('up').onclick = () => $('file').click();
+  $('file').onchange = () => { uploadFile($('file').files[0]); $('file').value = ''; };
+  let dragN = 0;
+  addEventListener('dragenter', (e) => { if ([...(e.dataTransfer.types || [])].includes('Files')) { dragN++; $('dropV').hidden = false; } });
+  addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('dropV').hidden = true; } });
+  addEventListener('dragover', (e) => e.preventDefault());
+  addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; $('dropV').hidden = true; const f = e.dataTransfer.files[0]; if (f) uploadFile(f); });
+
+  // ── 상세 (오른쪽 640): PDP + 문제 목록 (번호 1:1) · 고른 문제만 밝게 · 스크롤 옆 빨간 표시 · History ──
+  const ptext = (x) => { const f = T.p[x.k]; const v = typeof x.v === 'number' && x.v < 1 && x.v > 0 ? x.v.toFixed(2) : x.k === 'repeated' ? x.v + 1 : x.v;
+    return typeof f === 'function' ? (x.img != null ? f(x.img + 1, v) : f(v)) : f; };
+  async function openItem(pid, v) {
+    const my = ++S.dseq;
+    const p = new URLSearchParams({ market: S.market, country: S.country, pid }); if (v) p.set('v', v);
+    let d; try { d = await api('/api/v1/archive/item?' + p); } catch (_) { return; }
+    if (my !== S.dseq) return;
+    S.dp = { pid, d, hist: S.dp && S.dp.pid === pid ? S.dp.hist : false, sel: -1 };
+    $('dp').hidden = false;
+    const i = S.items.findIndex((x) => x.pid === pid);
+    $('dpPos').innerHTML = i >= 0 ? `${bdi(i + 1)} / ${bdi(S.items.length)}` : '';
+    $('dpNext').disabled = i < 0 || i >= S.items.length - 1;
+    $('dpModel').textContent = d.model || d.sku || pid; $('dpPid').textContent = pid;
+    drawDp();
+  }
+  function drawDp() {
+    const { d, hist } = S.dp, v = d.clinic;
+    $('dpHist').classList.toggle('pri', hist);
+    if (hist) {   // History: 버전 · 원복용 엑셀 (예전 Archive 상품 화면) — 고른 버전의 PDP 를 왼쪽에
+      const side = d.after;
+      $('dpS').classList.remove('focus');
+      $('dpS').innerHTML = window.CliaMarket ? CliaMarket.page(S.market, { body: `<div class="ab">${side.blocks.map((b) => (b.t === 'img' ? `<img src="${esc(b.src)}" alt="" style="width:100%;display:block">` : `<p style="margin:0;padding:8px 10px;white-space:pre-line">${esc(b.v)}</p>`)).join('')}</div>` }) : '';
+      $('dpTk').innerHTML = '';
+      const kind = (k) => `<span class="k${k === 'clia' ? ' c' : ''}">${esc(k === 'clia' ? T.clia : T.upd)}</span>`;
+      $('dpL').innerHTML = `<div class="vs">${d.versions.map((x) => `<button type="button" data-v="${x.v}" class="${x.v === d.v ? 'on' : ''}"><b>v${x.v}</b> ${kind(x.kind)}${x.uploads > 1 ? ` · ${esc(T.ups(x.uploads))}` : ''} · ${bdi(mday(x.when))}</button>`).join('')}</div>`
+        + (d.before ? `<p><a class="btn" href="/api/v1/archive/item/original?market=${S.market}&country=${S.country}&pid=${d.pid}&v=${d.v}" download>${esc(T.orig)}</a></p>` : '');
+      return;
+    }
+    const W = 340;
+    $('dpS').innerHTML = (v && v.problems.some((x) => x.img == null) ? `<div class="top0">${v.problems.map((x, k) => (x.img == null ? `<span class="mk" style="position:static"><b>${k + 1}</b></span>` : '')).join('')}</div>` : '') + pdpHtml(v, { detail: true });
+    $('dpS').style.setProperty('--k', (W / ((v && v.width) || S.width)).toFixed(4));
+    $('dpL').innerHTML = v && v.problems.length ? v.problems.map((x, k) => `<button type="button" data-k="${k}" class="${x.level === 'review' ? 'rv' : ''}${S.dp.sel === k ? ' on' : ''}"><span class="no">${k + 1}</span><span>${esc(ptext(x))}</span></button>`).join('')
+      : `<div class="ok">${esc(T.good)}</div>`;
+    watch($('dpS'));
+    requestAnimationFrame(ticks);
+    focus(S.dp.sel);
+  }
+  // 스크롤 옆 빨간 표시: 문제 이미지 자리
+  function ticks() {
+    const s = $('dpS'), H = s.scrollHeight || 1;
+    $('dpTk').innerHTML = [...s.querySelectorAll('.blk.bad')].map((b) => `<i style="top:${((b.offsetTop / H) * 100).toFixed(2)}%"></i>`).join('');
+  }
+  function focus(k) {
+    S.dp.sel = k;
+    const s = $('dpS');
+    s.classList.toggle('focus', k >= 0);
+    s.querySelectorAll('.blk').forEach((b) => b.classList.toggle('lit', (b.dataset.p || '').split(' ').includes(String(k))));
+    $('dpL').querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('on', +b.dataset.k === k));
+    const t = s.querySelector('.blk.lit'); if (t) s.scrollTo({ top: Math.max(0, t.offsetTop - 24), behavior: 'smooth' });
+  }
+  $('dpL').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]'); if (b) return focus(S.dp.sel === +b.dataset.k ? -1 : +b.dataset.k);
+    const vb = e.target.closest('[data-v]'); if (vb && S.dp) openItem(S.dp.pid, +vb.dataset.v);
+  });
+  $('dpHist').onclick = () => { if (S.dp) { S.dp.hist = !S.dp.hist; drawDp(); } };
+  $('dpNext').onclick = () => { const i = S.items.findIndex((x) => x.pid === (S.dp && S.dp.pid)); if (i >= 0 && S.items[i + 1]) openItem(S.items[i + 1].pid); };
+  const closeDp = () => { $('dp').hidden = true; S.dp = null; S.dseq = (S.dseq || 0) + 1; };
+  $('dpX').onclick = closeDp;
   addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (!$('itemV').hidden) back(); else if (qs.get('embed') === '1') parent.postMessage('clia-archive-close', '*');
+    if (!$('dp').hidden) closeDp(); else if (EMBED) parent.postMessage('clia-archive-close', '*');
   });
   load();
 })();
