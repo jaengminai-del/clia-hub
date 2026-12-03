@@ -7,12 +7,12 @@
 <!--
   PDP Clinic (2026-12-03, 예전 Archive 자리): 지금 라이브인 마켓 PDP 의 설명 칸을 진단 → CLIA 로 고치기. 데이터 /api/v1/archive/* (archive.js)
   · 맨 위 한 줄: 제목 · Shopee | Lazada · 나라 · (오른쪽) 기준일(가장 최근 업로드, 7일 넘으면 heritage 색) · 새 엑셀 올리기(기록만) · Fix N with CLIA
-  · 왼쪽 패널 (버튼 줄 아래부터 바닥까지, 폭 300, 패널 안에서만 스크롤): 숫자 칸 Fix now · Review · Good (· Downloaded) · 'Live N of M products'
+  · 왼쪽 패널 (버튼 줄 아래부터 바닥까지, 폭 300, 패널 안에서만 스크롤): 숫자 칸 Needs fix · Review · Good (· Downloaded) · 'Live N of M products'
     · 묶음 카드 3개 (Missing · Looks broken · Could be better): 줄 = 문제 이름 + 개수 (누르면 그 문제 있는 PDP 만) · 0 인 것은 맨 아래 흐린 한 줄
   · 카드 격자는 패널 오른쪽 전체 (1440 에서 한 줄 6개)
   · 카드 = PDP 를 위에서부터 통째로 줄여 그림 (설명 폭 Shopee 873 · Lazada 798 기준) · 사람이 정한 것은 'Set by you'
   · 카드를 누르면 한 장씩 보기 (벌크 Review 와 같은 모양: 가운데 큰 PDP · 양옆 이전/다음 흐릿하게 · 끌기 · ← →) — 옆에 문제 목록 (번호 1:1),
-    맨 위 [Fix now] [Good] = 사람 판정 저장 → 다음 장 (진단보다 우선, 설명이 바뀌면 지워짐) · Undo · n / N · ✕. 지금 묶음 안에서, 마지막 뒤엔 목록으로
+    맨 위 [Needs fix] [Good] = 사람 판정 저장 → 다음 장 (진단보다 우선, 설명이 바뀌면 지워짐) · Undo · 묶음 이름 · n / N · ✕. 지금 묶음 안에서, 마지막 뒤엔 목록으로
   · Fix N with CLIA: 저장해 둔 가장 최근 업로드 파일 + 고른 상품만 → 벌크 Check (/bulk/?check=1&clinic=<토큰>)
   주소: /archive/?country=th&lang=en[&market=shopee][&batch=<작업 ID>][&embed=1 — 허브 위에 띄움]
 -->
@@ -55,7 +55,7 @@ button,select,input{font:inherit;color:inherit}
 .side{flex:none;width:300px;background:#fff;border-inline-end:1px solid var(--line);overflow-y:auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:12px}
 .side .tg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .st{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
-.st b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:12px;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.st b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:12px;line-height:1.25;color:var(--g500);max-width:100%;overflow-wrap:anywhere}   /* 좁은 칸에서 긴 이름(de 'Korrektur nötig')은 두 줄로 — 자르지 않는다 */
 .st.fx b{color:var(--heritage)}.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
 .tot{margin-top:-4px;font-size:13px;color:var(--g500);font-variant-numeric:tabular-nums}
 #secs{display:flex;flex-direction:column;gap:12px}
@@ -80,6 +80,7 @@ button,select,input{font:inherit;color:inherit}
 .none{padding:40px 0;color:var(--g400);text-align:center}
 .cd{position:relative;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;min-width:0}
 .cd:hover{border-color:var(--g400)}.cd.dim{opacity:.6}
+.cd.ok .pg .im,.cd.ok .pg .fill{background:none}.cd.ok .pg .im.bad i{box-shadow:none}.cd.ok .pg.nodesc{background:var(--g50);color:var(--g400)}
 .cv{aspect-ratio:3/4;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(#000 78%,transparent);mask-image:linear-gradient(#000 78%,transparent)}
 .cd .ck{position:absolute;top:8px;inset-inline-start:8px;z-index:2;width:18px;height:18px;margin:0;accent-color:var(--g900);cursor:pointer}
 .cd .n{position:absolute;top:6px;inset-inline-end:6px;z-index:2;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
@@ -99,7 +100,7 @@ button,select,input{font:inherit;color:inherit}
 /* 한 장씩 보기 (벌크 Review 와 같은 모양 — bulk/index.html .dk-*): 가운데 큰 PDP · 양옆 이전/다음 · 끌기 · ← → */
 .vw{position:fixed;inset:0;z-index:20;background:#F8F7F5;overflow:hidden}
 .vtop{position:absolute;top:12px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none}
-.vcount{font-size:15px;font-variant-numeric:tabular-nums}.vcount span{color:var(--g500);font-weight:600}
+.vcount{font-size:15px;font-variant-numeric:tabular-nums}.vcount span{color:var(--g500);font-weight:600}.vcount .g{color:var(--g900)}
 .vprog{width:220px;height:3px;border-radius:2px;background:rgba(38,38,38,.12);overflow:hidden}.vprog i{display:block;height:100%;width:0;background:var(--g900);transition:width .3s}
 .vbar{position:absolute;top:50px;left:0;right:0;display:flex;justify-content:center;gap:12px;z-index:40}
 .va{height:36px;padding:0 22px;border-radius:999px;border:1px solid var(--g300);background:#fff;font-size:14px;font-weight:600;cursor:pointer}
@@ -128,7 +129,7 @@ button,select,input{font:inherit;color:inherit}
 .vl button{display:flex;align-items:center;gap:10px;border:0;background:none;padding:8px;border-radius:8px;cursor:pointer;text-align:start;font-size:14px;line-height:1.3}
 .vl button:hover{background:var(--g100)}.vl button.on{background:var(--g100);box-shadow:inset 0 0 0 1px var(--g900)}
 .vl button.rv .no{background:var(--g500)}.vl .ok{color:var(--g500);padding:8px;font-size:14px}
-.vl .hb{margin-top:6px;border-top:1px solid var(--line);padding-top:8px}.vl .hb button{height:30px;padding:0 14px;border:1px solid var(--g300);border-radius:999px;font-size:13px;color:var(--g900)}.vl .hb button:hover{background:#fff;border-color:var(--g700)}
+.vl .hb{margin-top:4px;padding:4px 8px 2px}.vl .hb button{border:0;background:none;padding:0;font-size:12.5px;color:var(--g500);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.vl .hb button:hover{color:var(--g900);background:none}
 .vs{display:flex;flex-direction:column;gap:4px}
 .vs button{border:1px solid var(--g300);background:#fff;border-radius:8px;padding:7px 9px;cursor:pointer;text-align:start;font-size:13px;line-height:1.35}
 .vs button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.k{color:var(--g500)}.k.c{color:var(--heritage)}
@@ -180,7 +181,7 @@ button,select,input{font:inherit;color:inherit}
     en: { noChange: 'No changes', res: { products: 'Products', live: 'Live', new: 'New', changed: 'Changed', same: 'Same', notLive: 'Not live' }, tot: (l, a) => `Live ${l} of ${a} products`, totNo: (a) => `${a} products · No live status`,
       err: { no_desc: 'No description column', no_id: 'No product ID column', no_rows: 'No product rows', market_unknown: 'Not a Shopee or Lazada file', country_unknown: 'Country not recognised',
         wrong_country: (s, d) => `Not a ${s} file${d}`, same_file: (d) => `No change — already uploaded (${d})`, not_excel: 'Not an Excel file', excluded: 'Upload excluded', not_recorded: 'Not recorded', network: 'Upload failed' },
-      tiles: { fix: 'Fix now', review: 'Review', good: 'Good', downloaded: 'Downloaded' }, fixN: (n) => `Fix ${n} with CLIA`, fix1: 'Fix with CLIA', up: 'Upload new Excel', uploading: 'Uploading…',
+      tiles: { fix: 'Needs fix', review: 'Review', good: 'Good', downloaded: 'Downloaded' }, fixN: (n) => `Fix ${n} with CLIA`, fix1: 'Fix with CLIA', up: 'Upload new Excel', uploading: 'Uploading…',
       data: (d) => `Data: ${d}`, next: 'Next', hist: 'History', issues: 'Issues', orig: 'Original Excel', clia: 'CLIA', upd: 'Uploaded', ups: (n) => `${n} uploads`, nolive: 'No live status', notin: (n) => `${n} not in latest file`, none: 'Nothing here', drop: 'Drop Excel to update',
       secs: { missing: 'Missing', broken: 'Looks broken', better: 'Could be better' },
       rail: { nodesc: 'No description', noimg: 'No images', few: 'Too few images', testtext: 'Test text', small: 'Small images', blurry: 'Blurry images', repeated: 'Repeated image', cantopen: "Can't open", mid: '4–7 images', notext: 'No text', short: 'Short text' },
@@ -190,7 +191,7 @@ button,select,input{font:inherit;color:inherit}
     ko: { noChange: '변화 없음', res: { products: '상품', live: '라이브', new: '새 상품', changed: '바뀜', same: '그대로', notLive: '라이브 아님' }, tot: (l, a) => `전체 ${a}개 중 라이브 ${l}`, totNo: (a) => `상품 ${a}개 · 라이브 정보 없음`,
       err: { no_desc: '설명 칸이 없음', no_id: '상품 ID 칸이 없음', no_rows: '상품 행이 없음', market_unknown: 'Shopee · Lazada 파일이 아님', country_unknown: '나라를 알 수 없음',
         wrong_country: (s, d) => `${s} 파일이 아님${d}`, same_file: (d) => `변화 없음 — 이미 올린 파일 (${d})`, not_excel: '엑셀 파일이 아님', excluded: '기록하지 않는 업로드', not_recorded: '기록하지 않음', network: '올리지 못함' },
-      tiles: { fix: '지금 고치기', review: '검토', good: '양호', downloaded: '받음' }, fixN: (n) => `CLIA로 ${n}개 고치기`, fix1: 'CLIA로 고치기', up: '새 엑셀 올리기', uploading: '올리는 중…',
+      tiles: { fix: '수정 필요', review: '검토', good: '양호', downloaded: '받음' }, fixN: (n) => `CLIA로 ${n}개 고치기`, fix1: 'CLIA로 고치기', up: '새 엑셀 올리기', uploading: '올리는 중…',
       data: (d) => `기준: ${d}`, next: '다음', hist: '기록', issues: '문제', orig: '원래 엑셀', clia: 'CLIA', upd: '업로드', ups: (n) => `업로드 ${n}회`, nolive: '라이브 정보 없음', notin: (n) => `최신 파일에 없음 ${n}`, none: '없음', drop: '엑셀을 놓으면 다시 진단',
       secs: { missing: '빠짐', broken: '깨져 보임', better: '더 좋게' },
       rail: { nodesc: '설명 없음', noimg: '이미지 없음', few: '이미지 부족', testtext: '테스트 문구', small: '작은 이미지', blurry: '흐린 이미지', repeated: '반복 이미지', cantopen: '안 열림', mid: '이미지 4–7장', notext: '글 없음', short: '짧은 글' },
@@ -200,7 +201,7 @@ button,select,input{font:inherit;color:inherit}
     th: { noChange: 'ไม่มีการเปลี่ยนแปลง', res: { products: 'สินค้า', live: 'Live', new: 'ใหม่', changed: 'เปลี่ยน', same: 'เหมือนเดิม', notLive: 'ไม่ไลฟ์' }, tot: (l, a) => `Live ${l} จาก ${a} สินค้า`, totNo: (a) => `${a} สินค้า · ไม่มีข้อมูลสถานะ Live`,
       err: { no_desc: 'ไม่มีคอลัมน์คำอธิบาย', no_id: 'ไม่มีคอลัมน์รหัสสินค้า', no_rows: 'ไม่มีแถวสินค้า', market_unknown: 'ไม่ใช่ไฟล์ Shopee หรือ Lazada', country_unknown: 'ไม่ทราบประเทศ',
         wrong_country: (s, d) => `ไม่ใช่ไฟล์ ${s}${d}`, same_file: (d) => `ไม่มีการเปลี่ยนแปลง — อัปโหลดแล้ว (${d})`, not_excel: 'ไม่ใช่ไฟล์ Excel', excluded: 'ไม่บันทึกการอัปโหลดนี้', not_recorded: 'ไม่ได้บันทึก', network: 'อัปโหลดไม่สำเร็จ' },
-      tiles: { fix: 'แก้ตอนนี้', review: 'ตรวจ', good: 'ดี', downloaded: 'ดาวน์โหลดแล้ว' }, fixN: (n) => `แก้ ${n} รายการด้วย CLIA`, fix1: 'แก้ด้วย CLIA', up: 'อัปโหลด Excel ใหม่', uploading: 'กำลังอัปโหลด…',
+      tiles: { fix: 'ต้องแก้ไข', review: 'ตรวจ', good: 'ดี', downloaded: 'ดาวน์โหลดแล้ว' }, fixN: (n) => `แก้ ${n} รายการด้วย CLIA`, fix1: 'แก้ด้วย CLIA', up: 'อัปโหลด Excel ใหม่', uploading: 'กำลังอัปโหลด…',
       data: (d) => `ข้อมูล: ${d}`, next: 'ถัดไป', hist: 'ประวัติ', issues: 'ปัญหา', orig: 'Excel เดิม', clia: 'CLIA', upd: 'อัปโหลด', ups: (n) => `อัปโหลด ${n} ครั้ง`, nolive: 'ไม่มีข้อมูลสถานะ Live', notin: (n) => `ไม่อยู่ในไฟล์ล่าสุด ${n}`, none: 'ไม่มี', drop: 'วาง Excel เพื่ออัปเดต',
       secs: { missing: 'ขาดหาย', broken: 'ดูเสีย', better: 'ปรับให้ดีขึ้น' },
       rail: { nodesc: 'ไม่มีคำอธิบาย', noimg: 'ไม่มีรูป', few: 'รูปน้อยเกินไป', testtext: 'ข้อความทดสอบ', small: 'รูปเล็ก', blurry: 'รูปเบลอ', repeated: 'รูปซ้ำ', cantopen: 'เปิดไม่ได้', mid: '4–7 รูป', notext: 'ไม่มีข้อความ', short: 'ข้อความสั้น' },
@@ -210,7 +211,7 @@ button,select,input{font:inherit;color:inherit}
     de: { noChange: 'Keine Änderungen', res: { products: 'Produkte', live: 'Live', new: 'Neu', changed: 'Geändert', same: 'Gleich', notLive: 'Nicht live' }, tot: (l, a) => `Live ${l} von ${a} Produkten`, totNo: (a) => `${a} Produkte · Kein Live-Status`,
       err: { no_desc: 'Keine Beschreibungsspalte', no_id: 'Keine Produkt-ID-Spalte', no_rows: 'Keine Produktzeilen', market_unknown: 'Keine Shopee- oder Lazada-Datei', country_unknown: 'Land nicht erkannt',
         wrong_country: (s, d) => `Keine ${s}-Datei${d}`, same_file: (d) => `Keine Änderung — schon hochgeladen (${d})`, not_excel: 'Keine Excel-Datei', excluded: 'Upload ausgeschlossen', not_recorded: 'Nicht gespeichert', network: 'Hochladen fehlgeschlagen' },
-      tiles: { fix: 'Jetzt beheben', review: 'Prüfen', good: 'Gut', downloaded: 'Geladen' }, fixN: (n) => `${n} mit CLIA beheben`, fix1: 'Mit CLIA beheben', up: 'Neues Excel hochladen', uploading: 'Lädt hoch…',
+      tiles: { fix: 'Korrektur nötig', review: 'Prüfen', good: 'Gut', downloaded: 'Geladen' }, fixN: (n) => `${n} mit CLIA beheben`, fix1: 'Mit CLIA beheben', up: 'Neues Excel hochladen', uploading: 'Lädt hoch…',
       data: (d) => `Daten: ${d}`, next: 'Weiter', hist: 'Verlauf', issues: 'Probleme', orig: 'Original-Excel', clia: 'CLIA', upd: 'Hochgeladen', ups: (n) => `${n} Uploads`, nolive: 'Kein Live-Status', notin: (n) => `${n} nicht in neuester Datei`, none: 'Nichts', drop: 'Excel ablegen zum Aktualisieren',
       secs: { missing: 'Fehlt', broken: 'Sieht defekt aus', better: 'Geht besser' },
       rail: { nodesc: 'Keine Beschreibung', noimg: 'Keine Bilder', few: 'Zu wenige Bilder', testtext: 'Testtext', small: 'Kleine Bilder', blurry: 'Unscharfe Bilder', repeated: 'Wiederholtes Bild', cantopen: 'Lädt nicht', mid: '4–7 Bilder', notext: 'Kein Text', short: 'Kurzer Text' },
@@ -220,7 +221,7 @@ button,select,input{font:inherit;color:inherit}
     ar: { noChange: 'لا تغييرات', res: { products: 'منتجات', live: 'نشط', new: 'جديد', changed: 'تغيّر', same: 'كما هو', notLive: 'غير نشط' }, tot: (l, a) => `نشط ${l} من ${a} منتج`, totNo: (a) => `${a} منتج · لا توجد حالة Live`,
       err: { no_desc: 'لا يوجد عمود الوصف', no_id: 'لا يوجد عمود معرّف المنتج', no_rows: 'لا توجد صفوف منتجات', market_unknown: 'ليس ملف Shopee أو Lazada', country_unknown: 'البلد غير معروف',
         wrong_country: (s, d) => `ليس ملف ${s}${d}`, same_file: (d) => `لا تغيير — تم رفعه من قبل (${d})`, not_excel: 'ليس ملف Excel', excluded: 'رفع مستبعد', not_recorded: 'لم يُسجَّل', network: 'فشل الرفع' },
-      tiles: { fix: 'أصلح الآن', review: 'مراجعة', good: 'جيد', downloaded: 'تم التنزيل' }, fixN: (n) => `أصلح ${n} بـ CLIA`, fix1: 'أصلح بـ CLIA', up: 'رفع Excel جديد', uploading: 'جارٍ الرفع…',
+      tiles: { fix: 'يحتاج إصلاح', review: 'مراجعة', good: 'جيد', downloaded: 'تم التنزيل' }, fixN: (n) => `أصلح ${n} بـ CLIA`, fix1: 'أصلح بـ CLIA', up: 'رفع Excel جديد', uploading: 'جارٍ الرفع…',
       data: (d) => `البيانات: ${d}`, next: 'التالي', hist: 'السجل', issues: 'المشكلات', orig: 'Excel الأصلي', clia: 'CLIA', upd: 'مرفوع', ups: (n) => `رفع ${n}`, nolive: 'لا توجد حالة Live', notin: (n) => `${n} ليست في أحدث ملف`, none: 'لا شيء', drop: 'أفلت ملف Excel للتحديث',
       secs: { missing: 'ناقص', broken: 'يبدو معطلاً', better: 'يمكن تحسينه' },
       rail: { nodesc: 'بلا وصف', noimg: 'بلا صور', few: 'صور قليلة', testtext: 'نص تجريبي', small: 'صور صغيرة', blurry: 'صور ضبابية', repeated: 'صورة مكررة', cantopen: 'لا تفتح', mid: '4–7 صور', notext: 'بلا نص', short: 'نص قصير' },
@@ -229,11 +230,11 @@ button,select,input{font:inherit;color:inherit}
         blurry: (i, v) => `صورة ضبابية · صورة ${i} · ${v}`, softish: (i, v) => `صورة ضبابية · صورة ${i} · ${v}`, repeated: (i, v) => `صورة مكررة · صورة ${i} = صورة ${v}` }, good: 'لا مشكلات' },
   };
   // 한 장씩 보기 · 사람 판정 (2026-12-03)
-  Object.assign(TX.en, { prev: 'Previous', undo: 'Undo', setYou: 'Set by you', setBy: (n) => `Set by ${n}` });
-  Object.assign(TX.ko, { prev: '이전', undo: '되돌리기', setYou: '내가 정함', setBy: (n) => `${n} 님이 정함` });
-  Object.assign(TX.th, { prev: 'ก่อนหน้า', undo: 'เลิกทำ', setYou: 'คุณเป็นผู้กำหนด', setBy: (n) => `กำหนดโดย ${n}` });
-  Object.assign(TX.de, { prev: 'Zurück', undo: 'Rückgängig', setYou: 'Von dir gesetzt', setBy: (n) => `Gesetzt von ${n}` });
-  Object.assign(TX.ar, { prev: 'السابق', undo: 'تراجع', setYou: 'حدّدته أنت', setBy: (n) => `حدّده ${n}` });
+  Object.assign(TX.en, { setManual: 'Set manually', prev: 'Previous', undo: 'Undo', setYou: 'Set by you', setBy: (n) => `Set by ${n}` });
+  Object.assign(TX.ko, { setManual: '직접 정함', prev: '이전', undo: '되돌리기', setYou: '내가 정함', setBy: (n) => `${n} 님이 정함` });
+  Object.assign(TX.th, { setManual: 'กำหนดเอง', prev: 'ก่อนหน้า', undo: 'เลิกทำ', setYou: 'คุณเป็นผู้กำหนด', setBy: (n) => `กำหนดโดย ${n}` });
+  Object.assign(TX.de, { setManual: 'Manuell gesetzt', prev: 'Zurück', undo: 'Rückgängig', setYou: 'Von dir gesetzt', setBy: (n) => `Gesetzt von ${n}` });
+  Object.assign(TX.ar, { setManual: 'حُدِّد يدويًا', prev: 'السابق', undo: 'تراجع', setYou: 'حدّدته أنت', setBy: (n) => `حدّده ${n}` });
   const RAIL = { missing: ['nodesc', 'noimg', 'few', 'testtext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'notext', 'short'] };
   const RAIL_OF = { smallish: 'small', softish: 'blurry' };
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
@@ -298,7 +299,7 @@ button,select,input{font:inherit;color:inherit}
   $('tiles').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) { S.group = b.dataset.g; S.p = ''; load(); } };
   $('secs').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.p = S.p === b.dataset.p ? '' : b.dataset.p; load(); } };
 
-  // ── 선택 (Fix now 는 처음에 전부 선택) ──
+  // ── 선택 (Needs fix 는 처음에 전부 선택) ──
   async function initSel() {
     const key = `${S.market}-${S.country}-${S.batch || ''}`;
     if (S.sel && S.selKey === key) return;
@@ -333,12 +334,14 @@ button,select,input{font:inherit;color:inherit}
   const line = (x) => { const c = {}; for (const [k, n] of Object.entries(x.dx || {})) { const r = RAIL_OF[k] || k; c[r] = (c[r] || 0) + n; }
     const ks = Object.values(RAIL).flat().filter((k) => c[k]);
     return ks.length ? ks.map((k) => esc(T.rail[k]) + (c[k] > 1 ? ` ×${c[k]}` : '')).join(' · ') : ''; };
-  const card = (x) => `<div class="cd${x.group === 'downloaded' ? ' dim' : ''}" tabindex="0" role="button" data-pid="${esc(x.pid)}">
-    <input class="ck" type="checkbox" aria-label="${esc(x.model || x.pid)}"${S.sel && S.sel.has(x.pid) ? ' checked' : ''}>${x.pn ? `<span class="n">${x.pn}</span>` : ''}
+  // Good 으로 보낸 상품 (Good 묶음): 빨간 숫자 · 빨간 테두리 · 빗금 없이 — 사람 판정 작은 표시만 (진단은 한 장 보기에서 그대로)
+  const card = (x) => { const ok = x.vd === 'good' && x.group === 'good';
+    return `<div class="cd${x.group === 'downloaded' ? ' dim' : ''}${ok ? ' ok' : ''}" tabindex="0" role="button" data-pid="${esc(x.pid)}">
+    <input class="ck" type="checkbox" aria-label="${esc(x.model || x.pid)}"${S.sel && S.sel.has(x.pid) ? ' checked' : ''}>${x.pn && !ok ? `<span class="n">${x.pn}</span>` : ''}
     <div class="cv">${pdpHtml(x.view)}</div>
-    <div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b><span class="${x.pn ? '' : 'ok'}">${line(x) || esc(x.group === 'downloaded' ? T.tiles.downloaded : T.good)}</span>${setBy(x) ? `<em>${esc(setBy(x))}</em>` : ''}</div></div>`;
-  // 사람이 정한 것: 'Set by you' (다른 사람이면 이름)
-  const setBy = (x) => (x.vd ? (x.vdMine ? T.setYou : T.setBy(x.vdName || '')) : '');
+    <div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b>${ok ? '' : `<span class="${x.pn ? '' : 'ok'}">${line(x) || esc(x.group === 'downloaded' ? T.tiles.downloaded : T.good)}</span>`}${setBy(x) ? `<em>${esc(setBy(x))}</em>` : ''}</div></div>`; };
+  // 사람이 정한 것: 'Set by you' (다른 사람이면 이름) · 계정 기능이 꺼져 있어 누군지 모르면 'Set manually'
+  const setBy = (x) => (x.vd ? (!x.vdBy ? T.setManual : x.vdMine ? T.setYou : T.setBy(x.vdName || x.vdBy)) : '');
   // 문제 이미지가 아래에 있으면 카드가 그 자리부터 보이게
   const aim = (root) => root.querySelectorAll('.cv').forEach((cv) => { const b = cv.querySelector('.im.bad'); if (b && b.offsetTop > cv.clientHeight * 0.5) cv.scrollTop = Math.max(0, b.offsetTop - 12); });
   // 카드 칸 폭으로 비율 (--k = 칸 폭 / 마켓 설명 폭)
@@ -411,7 +414,7 @@ button,select,input{font:inherit;color:inherit}
     $('resBar').className = 'bar' + (p == null ? ' ind' : ''); $('resBar').style.width = p == null ? '' : `${(p * 100).toFixed(1)}%`;
   };
   $('resX').onclick = () => { $('res').hidden = true; S.resSeq = (S.resSeq || 0) + 1; };
-  // 이미지를 뒤에서 재는 동안: 결과 줄 아래 막대만 (글 없음) → 끝나면 결과 줄의 Fix now 숫자와 숫자 칸을 다시
+  // 이미지를 뒤에서 재는 동안: 결과 줄 아래 막대만 (글 없음) → 끝나면 결과 줄의 Needs fix 숫자와 숫자 칸을 다시
   async function afterCheck(market, country) {
     const my = S.resSeq;
     $('resBar').className = 'bar ind';
@@ -483,7 +486,7 @@ button,select,input{font:inherit;color:inherit}
   //    옆으로 넘기면서 이 PDP 를 Fix now 로 보낼지 Good 으로 보낼지 사용자가 정하게") — bulk-check.js 하나씩 보기와 같은 모양 · 움직임
   //   가운데 큰 PDP (문제 자리 빨간 테두리 · 빗금 · 번호) · 양옆 이전/다음은 일부만, 끝으로 갈수록 흐리게 · 끌기 · 가로 휠 · ← → · 옆 장을 누르면 그 장
   //   카드 바로 옆 문제 목록 (번호 1:1, 누르면 그 자리로) — 목록이 다음 장을 가리지 않게 '다음' 쪽 장은 목록 폭만큼 더 떨어져 있다
-  //   맨 위 [Fix now] [Good] → 판정 저장 → 다음 장 · 판정이 있으면 [Undo] · n / N · ✕ (Esc). 지금 묶음 · 칩 안에서, 마지막 장 뒤엔 목록으로
+  //   맨 위 [Needs fix] [Good] → 판정 저장 → 다음 장 · 판정이 있으면 [Undo] · n / N · ✕ (Esc). 지금 묶음 · 고른 문제 안에서, 마지막 장 뒤엔 목록으로
   const ptext = (x) => { const f = T.p[x.k]; const v = typeof x.v === 'number' && x.v < 1 && x.v > 0 ? x.v.toFixed(2) : x.k === 'repeated' ? x.v + 1 : x.v;
     return typeof f === 'function' ? (x.img != null ? f(x.img + 1, v) : f(v)) : f; };
   const RTL = L === 'ar', SGN = RTL ? -1 : 1, GAP = 28, WIN = 2;
@@ -545,7 +548,7 @@ button,select,input{font:inherit;color:inherit}
   // 맨 위: n / N · 진행 막대 · 판정 버튼 (지금 판정은 눌린 모양) · Undo · 카드 위 모델 · 상품 ID · 'Set by you'
   function head() {
     const x = cur(), N = Math.max(S.total || 0, S.items.length);
-    $('vwN').innerHTML = `<b>${bdi(V.i + 1)}</b> <span>/ ${bdi(N)}</span>`;
+    $('vwN').innerHTML = `<span class="g">${esc(T.tiles[S.group] || '')}</span> · <b>${bdi(V.i + 1)}</b> <span>/ ${bdi(N)}</span>`;
     $('vwProg').style.width = `${((V.i + 1) / Math.max(1, N)) * 100}%`;
     $('vwFix').setAttribute('aria-pressed', String(x.vd === 'fix')); $('vwGood').setAttribute('aria-pressed', String(x.vd === 'good'));
     $('vwUndo').hidden = !x.vd;
@@ -618,8 +621,8 @@ button,select,input{font:inherit;color:inherit}
     try { r = await api('/api/v1/archive/verdict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pid: x.pid, v }) }); }
     catch (e) { V.busy = false; head(); alert((e.d && e.d.error) || e.message); return; }
     V.busy = false; V.changed = true;
-    Object.assign(x, { vd: r.verdict, vdMine: true, vdName: r.vdName, vdAt: r.vdAt, group: r.group });
-    if (S.sel) { if (r.group === 'fix') S.sel.add(x.pid); else S.sel.delete(x.pid); }   // Fix now = Fix with CLIA 대상
+    Object.assign(x, { vd: r.verdict, vdBy: r.vdBy, vdMine: !!r.vdBy, vdName: r.vdName, vdAt: r.vdAt, group: r.group });
+    if (S.sel) { if (r.group === 'fix') S.sel.add(x.pid); else S.sel.delete(x.pid); }   // Needs fix = Fix with CLIA 대상
     head();
     if (!v) return;   // Undo: 그 장에 머문다
     setTimeout(() => { if ($('vw').hidden) return; if (V.i >= N - 1 || !go(1)) closeVw(); }, reduced() ? 0 : 220);

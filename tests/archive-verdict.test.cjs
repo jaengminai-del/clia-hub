@@ -1,5 +1,5 @@
 // PDP Clinic 사람 판정 (2026-12-03, archive.js setVerdict · POST /api/v1/archive/verdict)
-//   저장(누가 · 언제 · 어느 쪽) · 진단보다 우선 · Good 이면 Fix now / Review 에서 빠짐 · Fix now 면 Fix with CLIA 대상 ·
+//   저장(누가 · 언제 · 어느 쪽) · 진단보다 우선 · Good 이면 Needs fix / Review 에서 빠짐 · Needs fix 면 Fix with CLIA 대상 ·
 //   다음 업로드에서 설명이 바뀌면 지우고 다시 진단 (그대로면 남음) · 되돌리기. 합성 엑셀만 (이미지 재기 끔).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -23,7 +23,7 @@ const LONG = 'LG OLED evo brings self-lit pixels that switch off completely for 
 const IMGS = (n, o) => Array.from({ length: n }, (_, i) => fx.SHOPEE_IMG(`vd${o}x${i}`)).join('\n');
 const A = 7810000001, B = 7810000002, C = 7810000003;
 const rows = (cText = `${LONG}\n${IMGS(9, 'c')}`) => [
-  [A, 'LG A สินค้า', LONG, 'MA1', 'Live'],                 // 이미지 0장 → Fix now
+  [A, 'LG A สินค้า', LONG, 'MA1', 'Live'],                 // 이미지 0장 → Needs fix
   [B, 'LG B สินค้า', `${LONG}\n${IMGS(5, 'b')}`, 'MB1', 'Live'],   // 5장 → Review
   [C, 'LG C สินค้า', cText, 'MC1', 'Live']];                 // 9장 · 긴 글 → Good
 
@@ -51,7 +51,7 @@ test('verdict: saved with who and when, wins over diagnosis, Fix with CLIA targe
   assert.equal((await up('mass_update_sales_info_20261201100000.xlsx', await fx.shopeeRows(rows()))).status, 'recorded');
   assert.deepEqual(await groups(), { fix: 1, review: 1, good: 1, downloaded: 0 });
 
-  // A → Good: Fix now 에서 빠지고 Good 에 (진단보다 우선) · 누가 · 언제
+  // A → Good: Needs fix 에서 빠지고 Good 에 (진단보다 우선) · 누가 · 언제
   const t0 = Date.now();
   const a = await vd(A, 'good');
   assert.deepEqual([a.http, a.verdict, a.group, a.vdBy, a.vdName], [200, 'good', 'good', 'u1', 'Kim u1']);
@@ -60,7 +60,7 @@ test('verdict: saved with who and when, wins over diagnosis, Fix with CLIA targe
   const g = (await list('good')).find((x) => x.pid === String(A));
   assert.deepEqual([g.vd, g.vdMine, g.lvl, g.pn], ['good', true, 'fix', 1]);   // 진단 자체는 그대로 (문제 1개) — 묶음만 사람 판정
   assert.equal((await list('good', 'u2')).find((x) => x.pid === String(A)).vdMine, false);   // 다른 사람이 정함
-  // C(진단 Good) → Fix now: Fix with CLIA 대상에 들어간다
+  // C(진단 Good) → Needs fix: Fix with CLIA 대상에 들어간다
   assert.equal((await vd(C, 'fix')).group, 'fix');
   assert.deepEqual(await fixIds(), [String(C)]);
   // B(Review) → Good
@@ -82,7 +82,13 @@ test('verdict: saved with who and when, wins over diagnosis, Fix with CLIA targe
   assert.deepEqual((await item(C)).verdicts.map((x) => [x.v, x.why || '']), [['fix', ''], [null, 'text changed']]);
   assert.equal((await item(A)).verdict.v, 'good');
   assert.deepEqual(await fixIds(), []);
-  // A 를 되돌리면 다시 Fix now (진단대로)
+  // A 를 되돌리면 다시 Needs fix (진단대로)
   assert.equal((await vd(A, null)).group, 'fix');
   assert.deepEqual(await fixIds(), [String(A)]);
+  // 계정 기능이 꺼져 있음 (req.user 없음): 누가 정했는지 모름 → vdBy 없음 · vdMine false (화면은 'Set manually')
+  const anon = await fetchReal(`${base}/api/v1/archive/verdict`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: 'shopee', country: 'th', pid: String(A), v: 'good' }) });
+  assert.deepEqual([anon.status, (await anon.json()).vdBy ?? null], [200, null]);
+  const ga = (await (await fetchReal(`${base}/api/v1/archive/list?market=shopee&country=th&group=good`)).json()).items.find((x) => x.pid === String(A));
+  assert.deepEqual([ga.vd, ga.vdBy, ga.vdMine], ['good', undefined, false]);
+  assert.equal((await list('good', 'u1')).find((x) => x.pid === String(A)).vdMine, false);   // 로그인한 사람에게도 '나'가 아님
 });

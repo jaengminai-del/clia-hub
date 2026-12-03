@@ -1,5 +1,5 @@
 // PDP Clinic "Upload new Excel" 뒤 이미지 재기 (2026-12-03, #167 질문 1 · 3 답)
-//   1) 결과 줄은 바로 보여 주고, 뒤에서 이미지를 다 재면 결과 줄의 Fix now 숫자와 숫자 칸을 저절로 다시 (재는 동안 결과 줄 아래 막대만)
+//   1) 결과 줄은 바로 보여 주고, 뒤에서 이미지를 다 재면 결과 줄의 Needs fix 숫자와 숫자 칸을 저절로 다시 (재는 동안 결과 줄 아래 막대만)
 //   3) 파일은 달라도 내용이 전부 같으면 빨간 줄이 아니라 회색 한 줄 "No changes · Same N"
 //   합성 엑셀 · 가짜 마켓 이미지 응답만 (네트워크에 닿지 않는다).
 const { test } = require('node:test');
@@ -27,11 +27,11 @@ const fetchReal = global.fetch;
 const LONG = 'LG OLED evo brings self-lit pixels that switch off completely for perfect black and infinite contrast. The AI Processor tunes picture and sound to what you watch, and webOS puts streaming one click away.';
 const IMGS = (n, o) => Array.from({ length: n }, (_, i) => fx.SHOPEE_IMG(`rc${o}x${i}`)).join('\n');
 const A = 7910000001, B = 7910000002, C = 7910000003;
-// A: 이미지 0장 → 바로 Fix now · B: 9장인데 열리지 않음(404) → 재고 나면 Fix now · C: 9장 열림 → Fix now 아님
+// A: 이미지 0장 → 바로 Needs fix · B: 9장인데 열리지 않음(404) → 재고 나면 Needs fix · C: 9장 열림 → Needs fix 아님
 const ROWS = [[A, 'LG A สินค้า', LONG, 'MA1', 'Live'], [B, 'LG B สินค้า', `${LONG}\n${IMGS(9, 'b')}`, 'MB1', 'Live'], [C, 'LG C สินค้า', `${LONG}\n${IMGS(9, 'c')}`, 'MC1', 'Live']];
 const PNG = (w, h) => { const b = Buffer.alloc(33); b.writeUInt32BE(0x89504e47, 0); b.writeUInt32BE(0x0d0a1a0a, 4); b.writeUInt32BE(13, 8); b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); return b; };
 
-test('after upload: result line first, then Fix now number and tiles refresh when the image check ends; same content in another file = grey line', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+test('after upload: result line first, then Needs fix number and tiles refresh when the image check ends; same content in another file = grey line', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
   t.mock.method(store, 'enabled', () => false);
   t.mock.method(store, 'whenPulled', async () => true);
   let open = null; const gate = () => new Promise((r) => { open = r; });
@@ -67,11 +67,11 @@ test('after upload: result line first, then Fix now number and tiles refresh whe
   await pg.goto(`${base}/archive/?lang=en&country=th&market=shopee`);
   await pg.waitForFunction(() => document.querySelectorAll('#tiles .st').length === 3);
 
-  // 1) 이미지를 재는 동안: 결과 줄은 바로 (B 는 아직 문제로 세지 않음 → Fix now 0 → 1) · 결과 줄 아래 막대만 (글 없음)
+  // 1) 이미지를 재는 동안: 결과 줄은 바로 (B 는 아직 문제로 세지 않음 → Needs fix 0 → 1) · 결과 줄 아래 막대만 (글 없음)
   const F1 = 'mass_update_sales_info_20261201100000.xlsx';
   await pg.setInputFiles('#file', await file(F1, await fx.shopeeRows(ROWS)));
   await pg.waitForFunction(() => document.getElementById('resT').textContent.startsWith('✓'));
-  assert.equal(await pg.textContent('#resR'), 'Fix now 0 → 1');
+  assert.equal(await pg.textContent('#resR'), 'Needs fix 0 → 1');
   assert.equal(await pg.getAttribute('#resBar', 'class'), 'bar ind');
   assert.equal(await pg.textContent('#tiles [data-g="fix"] b'), '1');
   const s1 = await summary();
@@ -80,7 +80,7 @@ test('after upload: result line first, then Fix now number and tiles refresh whe
   open(); await archive.checksSettled();
   const s2 = await summary();
   assert.deepEqual([s2.checking, s2.groups.fix], [false, 2]);
-  await pg.waitForFunction(() => document.getElementById('resR').textContent === 'Fix now 0 → 2', null, { timeout: 15000 });
+  await pg.waitForFunction(() => document.getElementById('resR').textContent === 'Needs fix 0 → 2', null, { timeout: 15000 });
   await pg.waitForFunction(() => document.querySelector('#tiles [data-g="fix"] b').textContent === '2');
   assert.equal(await pg.getAttribute('#resBar', 'class'), 'bar');
   assert.equal(await pg.textContent('#resT'), `✓ ${F1} · Products 3 · Live 3 · New 3 · Changed 0 · Same 0`);   // 왼쪽은 그대로

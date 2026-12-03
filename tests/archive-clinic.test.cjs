@@ -1,4 +1,4 @@
-// PDP Clinic (2026-12-03, archive.js): 진단 경계 · 이미지 재기(앞부분 헤더 → 선명도) · Fix now / Review / Good · Fix 넘기기 · Downloaded → 다음 업로드
+// PDP Clinic (2026-12-03, archive.js): 진단 경계 · 이미지 재기(앞부분 헤더 → 선명도) · Needs fix / Review / Good · Fix 넘기기 · Downloaded → 다음 업로드
 //   합성 그림만 (파이썬 Pillow 로 만들고, 가짜 마켓 CDN 이 Range 대로 준다). 버킷 · 실제 마켓 · LG.com · 운영 데이터에 닿지 않는다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -125,7 +125,7 @@ test('diagnosis boundaries (each Fix / Review item)', () => {
   assert.deepEqual(mix.problems.map((x) => [x.k, x.img ?? null]), [['testtext', null], ['few', null], ['small', 0], ['cantopen', 1], ['blurry', 2]]);
 });
 
-test('measure images, Fix now / Review / Good, rail counts, card PDP, hand-off to bulk Check, record-only upload', { skip: !haveImages && ('python3 + Pillow needed: ' + made.stderr), timeout: 120000 }, async (t) => {
+test('measure images, Needs fix / Review / Good, rail counts, card PDP, hand-off to bulk Check, record-only upload', { skip: !haveImages && ('python3 + Pillow needed: ' + made.stderr), timeout: 120000 }, async (t) => {
   isolate(t);
   t.after(() => require('../slice-preview')._stop());
   const S = (n, o = 0) => Array.from({ length: n }, (_, i) => URL_OF(`sharp${(i + o) % 9}`));

@@ -548,7 +548,7 @@ function latestUpload(it) {
 const diagText = async (it) => { const { up } = latestUpload(it); return getText(up.o.text || up.x.text); };
 
 // ── PDP Clinic 진단 (2026-12-03) — 기준 숫자는 여기 한 곳 ──
-//   Fix now: 설명 없음 · 이미지 0장 · 글 50자 미만(테스트 문구) · 이미지 1–3장 · 안 열리는 이미지 · 폭 700px 미만 · 선명도 0.40 미만
+//   Needs fix (fix): 설명 없음 · 이미지 0장 · 글 50자 미만(테스트 문구) · 이미지 1–3장 · 안 열리는 이미지 · 폭 700px 미만 · 선명도 0.40 미만
 //   Review : 글 200자 미만 · 이미지 4–7장 · 폭 700–799px · 선명도 0.40–0.45 · 같은 이미지 반복(폭 × 높이 × 용량 같음) · 글 없음(이미지만)
 //   Good   : 해당 없음. 글 = 태그 · 이미지 주소를 뺀 글 줄(스펙 줄 포함)의 글자 수
 //   글 규칙은 나라(법인)마다 — CLINIC_RULES (2026-12-03 장혁님: "글 없이 이미지만 있다고 문제는 아니다. 다만 태국은 설명 맨 위에 글이 반드시 있어야 한다")
@@ -1193,7 +1193,7 @@ async function filtered({ market, country, q, days, batch }) {
   if (+days > 0) pids = pids.filter((p) => idx[p].lastMs >= Date.now() - days * 864e5);
   return { idx, pids, b };
 }
-// ── PDP Clinic 화면: 판매 상태 범위 · Fix now / Review / Good / Downloaded · 문제별 ──
+// ── PDP Clinic 화면: 판매 상태 범위 · Needs fix / Review / Good / Downloaded · 문제별 ──
 //   status: 'live'(화면 API 기본) | 'not-live' | 'unknown' | 'all'(라이브러리 기본)
 const GROUPS = ['fix', 'review', 'good', 'downloaded'];
 const RAIL = { missing: ['nodesc', 'noimg', 'few', 'testtext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'notext', 'short'] };
@@ -1346,9 +1346,9 @@ router.get('/api/v1/archive/list', async (req, res) => {
   }
   const r = await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, combo: req.query.combo,
     status: req.query.status || 'live', group: req.query.group, p: req.query.p, ids: req.query.ids === '1', view: req.query.view === '1', offset: req.query.offset, limit: req.query.limit });
-  // 사람 판정을 한 사람이 지금 보는 사람인지 (계정이 꺼져 있으면 모두 '나')
+  // 사람 판정을 한 사람이 지금 보는 사람인지 (계정이 꺼져 있어 누군지 모르면 false)
   const me = req.user && req.user.kind === 'user' ? req.user.id : null;
-  for (const x of r.items || []) if (x.vd) x.vdMine = !x.vdBy || !me || x.vdBy === me;
+  for (const x of r.items || []) if (x.vd) x.vdMine = !!(x.vdBy && me && x.vdBy === me);   // 누가 정했는지 모르면(계정 꺼짐) 화면이 "Set manually"
   res.json(r);
 });
 //   GET /api/v1/archive/summary?market=&country=&q=&days=&batch= → PDP 유형별 상품 수 (합계 = total)
@@ -1380,7 +1380,7 @@ router.get('/api/v1/archive/item', async (req, res) => {
 //   POST /api/v1/archive/upload?name=&country=[&market=] (엑셀 본문) → Archive 에만 기록 (벌크 작업 · LG.com 조회 없음) → 바로 다시 진단
 //   응답 (2026-12-03 — 화면이 결과 한 줄을 그린다):
 //     성공      { status: 'recorded', fileName, market, country, at (엑셀을 받은 때), products, live, new, changed, same, fixBefore, fixAfter,
-//                 checking (이미지를 뒤에서 재는 중 — 화면은 summary.checking 이 false 가 되면 Fix now 숫자를 다시) }
+//                 checking (이미지를 뒤에서 재는 중 — 화면은 summary.checking 이 false 가 되면 Needs fix 숫자를 다시) }
 //     상태 목록 { status: 'status-list', fileName, market, country, at, live, notLive, pending }
 //     안 됨     { status: 'skip', code: no_desc | no_id | no_rows | market_unknown | country_unknown | wrong_country(+detected) | same_file(+at, sameFile) | not_excel | excluded | not_recorded }
 const SKIP_CODE = { 'no description column': 'no_desc', 'no product ID column': 'no_id', 'no product rows': 'no_rows', 'market unknown': 'market_unknown',

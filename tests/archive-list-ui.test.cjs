@@ -1,4 +1,4 @@
-// Archive → PDP Clinic 화면 (2026-12-02 · 12-03): 판매 상태(Status) · 구성 요소(글 · 스펙 · 이미지, 겹침) · Fix now / Review / Good
+// Archive → PDP Clinic 화면 (2026-12-02 · 12-03): 판매 상태(Status) · 구성 요소(글 · 스펙 · 이미지, 겹침) · Needs fix / Review / Good
 //   서버: archive.js pdpInfo(구성 요소) · setStatus · summary · list · 이미지 확인(가짜 CDN 404) · reindex 가 예전 기록의 Status 채우기
 //   화면: 합성 기록 + archive/index.html(PDP Clinic) 을 크로미움으로 — 5개 언어(아랍어 RTL) · 기본 Live · 숫자 칸 · 레일 · 상세 번호 · Fix 넘기기 · 카드 렌더 스냅샷
 //   Playwright · 크로미움이 없으면 화면 테스트만 건너뛴다. 버킷 · 마켓 · 운영 데이터 · LG.com 에 닿지 않는다.
@@ -105,7 +105,7 @@ test('components: text, specs and images can overlap; HTML is read line by line'
   assert.equal(archive.pdpInfo(`${PARA}\n${SP('x')}`).body, undefined);                     // 이미지가 있으면 카드는 썸네일
 });
 
-test('status from the Status column; summary, Fix now / Review / Good, broken images, reindex', async (t) => {
+test('status from the Status column; summary, Needs fix / Review / Good, broken images, reindex', async (t) => {
   isolate(t);
   // Lazada TH — Status 열 있음
   await record('ffff000000000001', await fx.lazadaRows(Object.values(L)), { market: 'lazada', at: T('2026-11-11T03:00:00Z'), fileName: 'pc_product_export_1111-10-00-00.xlsx' });
@@ -115,7 +115,7 @@ test('status from the Status column; summary, Fix now / Review / Good, broken im
   assert.deepEqual(live.combos, { 'text-spec-img': 1, 'text-img': 2, 'spec-img': 1, img: 1, 'text-spec': 0, text: 1, spec: 0, none: 1 });
   assert.equal(sumOf(live.combos), live.total);                     // 조합: 겹치지 않음
   assert.equal(sumOf(live.pct), 100);
-  // TH = 설명 맨 위에 글 필수. Fix now: 비어 있음 · 글만(이미지 0장) · 3장 · 2장 · 안 열리는 이미지 · 이미지만(맨 위 글 없음) / Review: 글 98자(12장)
+  // TH = 설명 맨 위에 글 필수. Needs fix: 비어 있음 · 글만(이미지 0장) · 3장 · 2장 · 안 열리는 이미지 · 이미지만(맨 위 글 없음) / Review: 글 98자(12장)
   assert.deepEqual(live.groups, { fix: 6, review: 1, good: 0, downloaded: 0 });
   assert.equal(sumOf(live.groups), live.total);
   const f = live.rail.fix;
@@ -190,15 +190,16 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
     t.after(() => pg.close());
     return { pg, errors };
   };
-  const LBL = { en: ['Fix now', 'Fix 6 with CLIA', 'No description', 'Upload new Excel'], ko: ['지금 고치기', 'CLIA로 6개 고치기', '설명 없음', '새 엑셀 올리기'],
-    th: ['แก้ตอนนี้', 'แก้ 6 รายการด้วย CLIA', 'ไม่มีคำอธิบาย', 'อัปโหลด Excel ใหม่'], de: ['Jetzt beheben', '6 mit CLIA beheben', 'Keine Beschreibung', 'Neues Excel hochladen'],
-    ar: ['أصلح الآن', 'أصلح 6 بـ CLIA', 'بلا وصف', 'رفع Excel جديد'] };
+  const LBL = { en: ['Needs fix', 'Fix 6 with CLIA', 'No description', 'Upload new Excel'], ko: ['수정 필요', 'CLIA로 6개 고치기', '설명 없음', '새 엑셀 올리기'],
+    th: ['ต้องแก้ไข', 'แก้ 6 รายการด้วย CLIA', 'ไม่มีคำอธิบาย', 'อัปโหลด Excel ใหม่'], de: ['Korrektur nötig', '6 mit CLIA beheben', 'Keine Beschreibung', 'Neues Excel hochladen'],
+    ar: ['يحتاج إصلاح', 'أصلح 6 بـ CLIA', 'بلا وصف', 'رفع Excel جديد'] };
   for (const lang of Object.keys(LBL)) {
     const { pg, errors } = await open(lang);
     const [tile, fixB, rail, up] = LBL[lang];
     assert.deepEqual(await pg.$$eval('#tiles .st', (s) => s.map((x) => [x.dataset.g, x.querySelector('b').textContent])), [['fix', '6'], ['review', '1'], ['good', '0']], lang);
     assert.equal(await pg.textContent('#tiles [data-g="fix"] span'), tile, lang);
-    assert.equal(await pg.textContent('#fix'), fixB, lang);                                           // Fix now 는 전부 선택된 채로 시작
+    assert.ok(await pg.$$eval('#tiles .st span', (s) => s.every((x) => x.scrollWidth <= x.clientWidth)), lang + ': tile label cut off');   // 좁은 칸에서도 자르지 않음
+    assert.equal(await pg.textContent('#fix'), fixB, lang);                                           // Needs fix 는 전부 선택된 채로 시작
     assert.equal(await pg.textContent('#secs [data-p="nodesc"] span'), rail, lang);
     const GOOD = { en: ['Good', 'Undo'], ko: ['양호', '되돌리기'], th: ['ดี', 'เลิกทำ'], de: ['Gut', 'Rückgängig'], ar: ['جيد', 'تراجع'] }[lang];
     assert.deepEqual([await pg.textContent('#vwFix'), await pg.textContent('#vwGood'), await pg.textContent('#vwUndo')], [tile, ...GOOD], lang);   // 한 장 보기 맨 위 버튼
@@ -260,14 +261,14 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
   // 선택 해제 → Fix 5
   await pg.click(`.cd[data-pid="${L.empty[0]}"] .ck`);
   assert.equal(await pg.textContent('#fix'), 'Fix 5 with CLIA');
-  // 한 장씩 보기 (오른쪽 패널 없음): 가운데 큰 PDP · 옆 문제 목록 (번호 1:1) · 맨 위 n / N · [Fix now] [Good] · ✕
+  // 한 장씩 보기 (오른쪽 패널 없음): 가운데 큰 PDP · 옆 문제 목록 (번호 1:1) · 맨 위 n / N · [Needs fix] [Good] · ✕
   const order = await pg.$$eval('.cd', (cs) => cs.map((c) => c.dataset.pid));
   const bi = order.indexOf(String(L.broken[0]));
   await pg.click(`${brCard} .cv`);
   await pg.waitForSelector('#vw:not([hidden]) #vwL [data-k]');
   assert.equal(await pg.$('#dp'), null);
-  assert.equal(await pg.textContent('#vwN'), `${bi + 1} / 6`);
-  assert.deepEqual([await pg.textContent('#vwFix'), await pg.textContent('#vwGood'), await pg.isHidden('#vwUndo')], ['Fix now', 'Good', true]);
+  assert.equal(await pg.textContent('#vwN'), `Needs fix · ${bi + 1} / 6`);   // 묶음 이름 · n / N
+  assert.deepEqual([await pg.textContent('#vwFix'), await pg.textContent('#vwGood'), await pg.isHidden('#vwUndo')], ['Needs fix', 'Good', true]);
   assert.match(await pg.textContent('#vwCap'), new RegExp(String(L.broken[0])));
   assert.deepEqual(await pg.$$eval('#vwL [data-k]', (b) => b.map((x) => x.textContent)), ['1Short text · 98 chars', '24 images', "3Can't open · image 4 · HTTP 404"]);
   const on = '#vw .vc.on';
@@ -285,10 +286,12 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
   assert.ok(await pg.$eval('#vwL [data-k="2"]', (b) => b.classList.contains('on')));
   // ← → · 화살표 · 옆 장 누르기
   await pg.keyboard.press('ArrowRight');
-  await pg.waitForFunction((n) => document.getElementById('vwN').textContent.startsWith(String(n)), bi + 2);
+  await pg.waitForFunction((n) => document.getElementById('vwN').textContent.endsWith(` ${n} / 6`), bi + 2);
   await pg.keyboard.press('ArrowLeft');
-  await pg.waitForFunction((n) => document.getElementById('vwN').textContent.startsWith(String(n)), bi + 1);
-  // History (버전 · 원래 엑셀) — 문제 목록 아래
+  await pg.waitForFunction((n) => document.getElementById('vwN').textContent.endsWith(` ${n} / 6`), bi + 1);
+  // History (버전 · 원래 엑셀) — 문제 목록 아래 작은 글자 링크 (버튼 모양 아님)
+  assert.deepEqual(await pg.$eval('#vwL [data-h="1"]', (b) => { const c = getComputedStyle(b); return [b.textContent, c.borderTopStyle, c.textDecorationLine, parseFloat(c.fontSize) < 13, c.backgroundColor]; }),
+    ['History', 'none', 'underline', true, 'rgba(0, 0, 0, 0)']);
   await pg.click('#vwL [data-h="1"]');
   await pg.waitForSelector('#vwL .vs button');
   assert.match(await pg.textContent('#vwL .vs button'), /^v1 Uploaded/);
@@ -317,36 +320,45 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
   assert.ok(posted && posted.body.equals(file), 'bulk page uploads the stored file as is');
   assert.match(posted.url, /name=pc_product_export_1111-10-00-00\.xlsx&country=th&check=1&async=1/);
 
-  // 사람 판정: [Good] → 저장 → 다음 장 · 돌아가면 눌린 모양 + 'Set by you' · Undo · 닫으면 묶음이 바뀜 · 마지막 장 뒤엔 목록으로
+  // 사람 판정: [Good] → 저장 → 다음 장 · 돌아가면 눌린 모양 + 'Set manually'(계정 꺼짐) · Undo · 닫으면 묶음이 바뀜 · 마지막 장 뒤엔 목록으로
   const { pg: q, errors: qe } = await open('en');
   const first = await q.$eval('.cd', (c) => c.dataset.pid);
   await q.click('.cd .cv');
   await q.waitForSelector('#vw:not([hidden]) .vc.on');
-  assert.equal(await q.textContent('#vwN'), '1 / 6');
+  assert.equal(await q.textContent('#vwN'), 'Needs fix · 1 / 6');
   await q.click('#vwGood');
-  await q.waitForFunction(() => document.getElementById('vwN').textContent === '2 / 6');
+  await q.waitForFunction(() => document.getElementById('vwN').textContent === 'Needs fix · 2 / 6');
   await q.keyboard.press('ArrowLeft');
-  await q.waitForFunction(() => document.getElementById('vwN').textContent === '1 / 6');
-  assert.deepEqual([await q.getAttribute('#vwGood', 'aria-pressed'), await q.getAttribute('#vwFix', 'aria-pressed'), await q.isHidden('#vwUndo'), await q.textContent('#vwCap em')], ['true', 'false', false, 'Set by you']);
+  await q.waitForFunction(() => document.getElementById('vwN').textContent === 'Needs fix · 1 / 6');
+  assert.deepEqual([await q.getAttribute('#vwGood', 'aria-pressed'), await q.getAttribute('#vwFix', 'aria-pressed'), await q.isHidden('#vwUndo'), await q.textContent('#vwCap em')], ['true', 'false', false, 'Set manually']);
   await q.click('#vwUndo');
   await q.waitForFunction(() => document.getElementById('vwUndo').hidden);
   assert.equal(await q.getAttribute('#vwGood', 'aria-pressed'), 'false');
   await q.click('#vwGood');
-  await q.waitForFunction(() => document.getElementById('vwN').textContent === '2 / 6');
+  await q.waitForFunction(() => document.getElementById('vwN').textContent === 'Needs fix · 2 / 6');
   await q.keyboard.press('Escape');
   await q.waitForFunction(() => document.querySelector('#tiles [data-g="good"] b').textContent === '1');
   assert.equal(await q.textContent('#tiles [data-g="fix"] b'), '5');
   assert.equal(await q.textContent('#fix'), 'Fix 5 with CLIA');   // Good 으로 보낸 것은 Fix with CLIA 대상에서 빠짐
   await q.click('#tiles [data-g="good"]');
   await q.waitForFunction((p) => !!document.querySelector(`.cd[data-pid="${p}"]`), first);
-  assert.equal(await q.textContent(`.cd[data-pid="${first}"] .cm2 em`), 'Set by you');
+  // Good 묶음 카드: 빨간 숫자 · 빨간 테두리 · 빗금 없이 'Set manually' 작은 표시만 (계정이 꺼져 있어 누군지 모름)
+  assert.equal(await q.textContent(`.cd[data-pid="${first}"] .cm2 em`), 'Set manually');
+  assert.deepEqual(await q.$eval(`.cd[data-pid="${first}"]`, (c) => [c.classList.contains('ok'), !!c.querySelector('.n'), !!c.querySelector('.cm2 span'),
+    [...c.querySelectorAll('.pg .im, .pg .fill, .pg.nodesc')].every((x) => getComputedStyle(x).backgroundImage === 'none'),
+    [...c.querySelectorAll('.pg .im.bad i')].every((x) => getComputedStyle(x).boxShadow === 'none')]), [true, false, false, true, true]);
+  // 한 장 보기에서는 진단(문제 목록)이 그대로
+  await q.click(`.cd[data-pid="${first}"]`);
+  await q.waitForFunction(() => document.getElementById('vwN').textContent === 'Good · 1 / 1');
+  assert.ok(await q.$$eval('#vwL [data-k]', (b) => b.length) > 0);
+  await q.keyboard.press('Escape');
   const it = await item('lazada', 'th', first);
   assert.deepEqual([it.verdict.v, it.verdicts.map((x) => x.v)], ['good', ['good', null, 'good']]);
   // 마지막 장에서 정하면 목록으로
   await q.click('#tiles [data-g="fix"]');
   await q.waitForFunction(() => document.querySelectorAll('.cd').length === 5);
   await q.click('.cd >> nth=4');
-  await q.waitForFunction(() => document.getElementById('vwN').textContent === '5 / 5');
+  await q.waitForFunction(() => document.getElementById('vwN').textContent === 'Needs fix · 5 / 5');
   await q.click('#vwFix');
   await q.waitForFunction(() => document.getElementById('vw').hidden);
   assert.deepEqual(qe, []);
