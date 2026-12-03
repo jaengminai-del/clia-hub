@@ -7,7 +7,7 @@
  * 티켓 모양 — 필드 이름은 Jira REST 와 같게 (나중에 Jira 와 주고받을 수 있게):
  *   { id, key, created, updated, fields: { summary, description, issuetype, status, priority, labels[], duedate, reporter, assignee, approver,
  *       channel, corporation, models[] },   ← approver · channel · corporation · models 는 Jira 의 custom field 자리
- *     modelMatch[] (만들 때의 LG.com 매칭 결과), attachments[], comments[], changelog[], job (P3: 이 티켓의 벌크 작업 id) }
+ *     modelMatch[] (만들 때의 LG.com 매칭 결과), attachments[], comments[] (Jira 댓글: { id, author, body, created }), changelog[], job (이 티켓의 벌크 작업 id — requests-flow.js) }
  *   사람: { accountId, displayName, emailAddress } (Jira 사용자 모양). 값(issuetype · status · priority)은 짧은 키로 두고 Jira 이름은 아래 JIRA 표.
  */
 const fs = require('fs');
@@ -23,7 +23,7 @@ const PROJECT = () => (String(process.env.REQUESTS_KEY || 'CLIA').toUpperCase().
 // 값 → Jira 이름 (화면 말은 requests/index.html 이 다섯 언어로)
 const JIRA = {
   issuetype: { new_listing: 'New listing', update: 'Update' },
-  status: { todo: 'To Do', in_progress: 'In Progress', in_review: 'In Review', changes_requested: 'Changes Requested', done: 'Done' },
+  status: { todo: 'To Do', in_progress: 'In Progress', in_review: 'In Review', changes_requested: 'Changes Requested', approved: 'Approved', done: 'Done' },
   priority: { highest: 'Highest', high: 'High', medium: 'Medium', low: 'Low', lowest: 'Lowest' },
   channel: { shopee: 'Shopee', lazada: 'Lazada' },
 };
@@ -69,6 +69,20 @@ function create(actor, fields, { modelMatch = [], attachments = [] } = {}) {
   save();
   return t;
 }
+/** 필드 바꾸기 + changelog 한 줄 (items: [{ field, from, to }] — status 는 fields.status 에도 넣는다. 다른 필드는 부르는 쪽이 이미 바꿨다) */
+function change(t, actor, items) {
+  const at = iso();
+  for (const x of items) if (x.field === 'status') t.fields.status = x.to;
+  t.changelog.push({ id: String(t.changelog.length + 1), created: at, author: actor || null, items });
+  t.updated = at;
+  save();
+}
+function comment(t, actor, body) {
+  const at = iso(), c = { id: String(t.comments.length + 1), author: actor, body, created: at, updated: at };
+  t.comments.push(c); t.updated = at;
+  save();
+  return c;
+}
 const get = (key) => D.tickets.find((t) => t.key === String(key || '').toUpperCase()) || null;
 const all = () => D.tickets.slice();
 
@@ -113,5 +127,5 @@ async function attachment(t, id) {
   try { return { att: a, buf: fs.readFileSync(fp('files', t.key, id)) }; } catch (_) { return null; }
 }
 
-module.exports = { load, save, create, get, all, putUpload, takeUpload, attachment, person, JIRA, TYPES, STATUSES, PRIORITIES, CHANNELS, PROJECT,
+module.exports = { load, save, create, change, comment, get, all, putUpload, takeUpload, attachment, person, JIRA, TYPES, STATUSES, PRIORITIES, CHANNELS, PROJECT,
   _reset: () => { D = null; loading = null; } };

@@ -426,6 +426,9 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   //   대신 화면이 시작 전에 예상 시간을 보여 주고(GET /api/v1/bulk/estimate), 길면 확인을 받고 시작한다
   const email = b.notify && b.notify.email ? String(b.notify.email).trim() : '';
   if (email && !bulkJobs.emailOk(email)) return res.status(400).json({ error: 'email address not allowed', code: 'bad_email' });
+  // 요청 티켓에서 연 제작 (2026-12-03, requests-flow.js): ?ticket= — 그 티켓을 맡을 수 있는 사람 · 같은 채널 · 같은 법인일 때만. 만든 뒤 티켓에 작업을 붙인다
+  const tk = b.ticket ? await require('./requests-flow').forBuild(req, String(b.ticket), { channel: b.channel, country }) : {};
+  if (tk.error) return res.status(tk.status || 400).json({ error: tk.error, code: tk.code });
   const base = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
   const j = bulkJobs.create({ upload: b.id, channel: b.channel, country, sheet: b.sheet, descCol, items, base, skus, skuCol, check: ck,
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
@@ -436,7 +439,8 @@ router.post('/api/v1/bulk/build', async (req, res) => {
     .catch((e) => console.warn('[archive] build', b.id, e.message));
   // 내보낸 엑셀의 상품 ID 를 그 나라 히스토리에 (다음 업로드 확인용)
   bulkCountry.remember(country, sheetOut, analyze, (buf) => xlsx.load(buf)).catch((e) => console.warn('[bulk-country]', e.message));
-  console.log(`[bulk] build ${j.outName}: ${items.length} rows, register ${items.filter((x) => x.register).length}`);
+  if (tk.ticket) require('./requests-flow').link(tk.ticket, j, req.user);
+  console.log(`[bulk] build ${j.outName}: ${items.length} rows, register ${items.filter((x) => x.register).length}${tk.ticket ? ' · ' + tk.ticket.key : ''}`);
   res.json(bulkJobs.jobView(j));
 });
 

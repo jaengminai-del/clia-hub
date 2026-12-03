@@ -493,5 +493,56 @@ function buildImportDone(o = {}, lang) {
   return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
     text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), '', `${t.open}: ${href}`].join('\n') };
 }
+
+// 요청 티켓 (2026-12-03, requests-flow.js) — 담당 · 승인 요청 · 수정 요청 · 승인 · 완료. 받는 사람 계정 언어 (다섯 언어)
+const REQ_TX = {
+  en: { key: 'Request', summary: 'Summary', channel: 'Channel', corp: 'Corporation', due: 'Due date', open: 'Open request',
+    assigned: { s: (o) => `Assigned to you · ${o.key}`, p: (o) => `${o.by || 'A manager'} assigned this request to you. Open it to start production in CLIA.` },
+    review: { s: (o) => `Approval requested · ${o.key}`, p: (o) => `${o.by || 'The assignee'} finished the PDPs for this request and asked you to approve them. Review each product in CLIA.` },
+    changes: { s: (o) => `Changes requested · ${o.key}`, p: (o) => `${o.by || 'The approver'} asked for changes on some products. Open the request to see the comments.` },
+    approved: { s: (o) => `Approved · ${o.key}`, p: (o) => `All products in this request are approved. Download the Excel and upload it to ${o.channel}.` },
+    done: { s: (o) => `Done · ${o.key}`, p: (o) => `${o.by || 'The assignee'} uploaded the Excel to ${o.channel}. This request is done.` } },
+  ko: { key: '요청', summary: '제목', channel: '채널', corp: '법인', due: '기한', open: '요청 열기',
+    assigned: { s: (o) => `담당으로 지정됐어요 · ${o.key}`, p: (o) => `${o.by || '매니저'}님이 이 요청을 맡겼어요. 열어서 CLIA 에서 제작을 시작하세요.` },
+    review: { s: (o) => `승인 요청 · ${o.key}`, p: (o) => `${o.by || '담당자'}님이 이 요청의 PDP 를 다 만들고 승인을 요청했어요. CLIA 에서 제품별로 검토해 주세요.` },
+    changes: { s: (o) => `수정 요청 · ${o.key}`, p: (o) => `${o.by || '승인자'}님이 일부 제품의 수정을 요청했어요. 요청을 열어 댓글을 확인하세요.` },
+    approved: { s: (o) => `승인 완료 · ${o.key}`, p: (o) => `이 요청의 제품이 모두 승인됐어요. 엑셀을 받아 ${o.channel}에 올리세요.` },
+    done: { s: (o) => `완료 · ${o.key}`, p: (o) => `${o.by || '담당자'}님이 엑셀을 ${o.channel}에 올렸어요. 이 요청은 끝났어요.` } },
+  th: { key: 'คำขอ', summary: 'หัวข้อ', channel: 'ช่องทาง', corp: 'บริษัท', due: 'กำหนดส่ง', open: 'เปิดคำขอ',
+    assigned: { s: (o) => `มอบหมายให้คุณ · ${o.key}`, p: (o) => `${o.by || 'ผู้จัดการ'} มอบหมายคำขอนี้ให้คุณ เปิดเพื่อเริ่มผลิตใน CLIA` },
+    review: { s: (o) => `ขออนุมัติ · ${o.key}`, p: (o) => `${o.by || 'ผู้รับผิดชอบ'} ทำ PDP ของคำขอนี้เสร็จแล้วและขอให้คุณอนุมัติ โปรดตรวจสอบทีละสินค้าใน CLIA` },
+    changes: { s: (o) => `ขอให้แก้ไข · ${o.key}`, p: (o) => `${o.by || 'ผู้อนุมัติ'} ขอให้แก้ไขสินค้าบางรายการ เปิดคำขอเพื่อดูความคิดเห็น` },
+    approved: { s: (o) => `อนุมัติแล้ว · ${o.key}`, p: (o) => `สินค้าทั้งหมดในคำขอนี้ได้รับอนุมัติแล้ว ดาวน์โหลด Excel แล้วอัปโหลดไปที่ ${o.channel}` },
+    done: { s: (o) => `เสร็จแล้ว · ${o.key}`, p: (o) => `${o.by || 'ผู้รับผิดชอบ'} อัปโหลด Excel ไปที่ ${o.channel} แล้ว คำขอนี้เสร็จสิ้น` } },
+  de: { key: 'Anfrage', summary: 'Zusammenfassung', channel: 'Kanal', corp: 'Gesellschaft', due: 'Fällig', open: 'Anfrage öffnen',
+    assigned: { s: (o) => `Ihnen zugewiesen · ${o.key}`, p: (o) => `${o.by || 'Ein Manager'} hat Ihnen diese Anfrage zugewiesen. Öffnen Sie sie, um die Produktion in CLIA zu starten.` },
+    review: { s: (o) => `Freigabe angefragt · ${o.key}`, p: (o) => `${o.by || 'Die zuständige Person'} hat die PDPs dieser Anfrage fertiggestellt und bittet um Freigabe. Prüfen Sie jedes Produkt in CLIA.` },
+    changes: { s: (o) => `Änderungen angefragt · ${o.key}`, p: (o) => `${o.by || 'Die freigebende Person'} hat Änderungen an einigen Produkten angefragt. Öffnen Sie die Anfrage, um die Kommentare zu sehen.` },
+    approved: { s: (o) => `Freigegeben · ${o.key}`, p: (o) => `Alle Produkte dieser Anfrage sind freigegeben. Laden Sie die Excel-Datei herunter und bei ${o.channel} hoch.` },
+    done: { s: (o) => `Erledigt · ${o.key}`, p: (o) => `${o.by || 'Die zuständige Person'} hat die Excel-Datei bei ${o.channel} hochgeladen. Diese Anfrage ist erledigt.` } },
+  ar: { key: 'الطلب', summary: 'الملخص', channel: 'القناة', corp: 'الشركة', due: 'تاريخ الاستحقاق', open: 'فتح الطلب',
+    assigned: { s: (o) => `أُسند إليك · ${o.key}`, p: (o) => `أسند ${o.by || 'المدير'} هذا الطلب إليك. افتحه لبدء الإنتاج في CLIA.` },
+    review: { s: (o) => `طلب موافقة · ${o.key}`, p: (o) => `أنهى ${o.by || 'المسؤول'} صفحات PDP لهذا الطلب ويطلب موافقتك. راجع كل منتج في CLIA.` },
+    changes: { s: (o) => `مطلوب تعديلات · ${o.key}`, p: (o) => `طلب ${o.by || 'المعتمِد'} تعديلات على بعض المنتجات. افتح الطلب لرؤية التعليقات.` },
+    approved: { s: (o) => `تمت الموافقة · ${o.key}`, p: (o) => `تمت الموافقة على كل منتجات هذا الطلب. نزّل ملف Excel وارفعه إلى ${o.channel}.` },
+    done: { s: (o) => `اكتمل · ${o.key}`, p: (o) => `رفع ${o.by || 'المسؤول'} ملف Excel إلى ${o.channel}. اكتمل هذا الطلب.` } },
+};
+const REQ_KINDS = ['assigned', 'review', 'changes', 'approved', 'done'];
+/** 요청 티켓 메일 하나 — o: { key, summary, channel(표시 글), corporation, duedate, by(한 사람 이름), base } */
+function buildRequestMail(kind, o = {}, lang) {
+  const L = REQ_TX[lang] ? lang : 'en', t = REQ_TX[L], k = t[kind];
+  if (!k) throw new Error('unknown request mail ' + kind);
+  const base = publicBase(o.base), lg = logoFor(o.base);
+  const subject = k.s(o), para = k.p(o);
+  const live = [[t.key, o.key], [t.summary, o.summary], [t.channel, o.channel], [t.corp, String(o.corporation || '').toUpperCase()], [t.due, o.duedate]].filter(([, v]) => v);
+  const href = `${base}/requests/?key=${encodeURIComponent(o.key || '')}&lang=${L}`;
+  const content = `${heading(subject)}${paragraph(para)}${panel(live.map(([a, b], i) => dataRow(a, String(b), T.fg, false, i === 0)).join(''))}${button(t.open, href)}`;
+  return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
+    text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), '', `${t.open}: ${href}`].join('\n') };
+}
+
+
 module.exports = { expiry, CORP_TZ, buildAccountMail, ACC_KINDS, ACC_TX, build, buildAdmin, buildShare, buildAuthLink, buildAuthCode, AUTH_TX, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };
 module.exports.buildImportDone = buildImportDone;   // 제품 등록하기 끝 (admin-imports.js)
+module.exports.buildRequestMail = buildRequestMail;   // 요청 티켓 (requests-flow.js)
+module.exports.REQ_TX = REQ_TX; module.exports.REQ_KINDS = REQ_KINDS;

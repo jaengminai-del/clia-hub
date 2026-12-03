@@ -10,25 +10,29 @@
  *   POST /api/v1/requests/match { corp, models[] }                   모델 → LG.com 매칭 미리보기 (벌크와 같은 코드: CLIA 제품 → 그 나라 LG.com 사이트맵)
  *   POST /api/v1/requests/models/parse?name=  (xlsx 본문)            엑셀에서 모델 목록 + 올려 둔 파일 id (만들 때 첨부로)
  *   POST /api/v1/requests { … }                                      만들기 (Manager · Admin) → 상태 To Do
- *   GET  /api/v1/requests/:key  ·  GET /api/v1/requests/:key/attachments/:id
+ *   GET  /api/v1/requests/:key  ·  GET /api/v1/requests/:key/attachments/:id      하나 보기 — 제작 진행(벌크 작업 요약) · 내가 할 수 있는 것(can) 같이
+ * 진행 (P2 · P3, 2026-12-03 — 상태 흐름 · 동기화 · 메일은 requests-flow.js):
+ *   POST /api/v1/requests/:key/start      제작 시작 → 벌크 주소 (To Do → In Progress · 담당이 없으면 나)
+ *   POST /api/v1/requests/:key/submit     승인 요청 (In Progress · Changes Requested → In Review, 준비 끝 · 수정 요청 남은 것 없음)
+ *   POST /api/v1/requests/:key/done       마켓에 올림 (Approved → Done)
+ *   POST /api/v1/requests/:key/comments   { body } 댓글
+ *   POST /api/v1/requests/:key/assign     { assignee: 계정 id | null } — Manager · Admin, Editor 는 비어 있을 때 자기만
  */
 const express = require('express');
 const guard = require('./auth/guard');
 const auth = require('./auth/store');
 const rs = require('./requests-store');
 
+const flow = require('./requests-flow');
+
 const router = express.Router();
-const SL_CORPS = ['th', 'sg'];   // Shopee · Lazada 법인 (clia/index.html SL_CORPS 와 같다)
-// 역할 → 이 화면의 뜻. 예전 이름(operator · approver · channel)도 같은 뜻으로 (main · staging 어느 쪽 역할 표에서도)
-const KIND = { admin: 'admin', manager: 'manager', approver: 'manager', editor: 'editor', operator: 'editor', viewer: 'viewer', channel: 'viewer' };
-const kindOf = (role) => KIND[role] || null;
+// 역할 → 이 화면의 뜻 · 담당 법인 (requests-flow.js — 예전 이름 operator · approver · channel 도 같은 뜻으로)
+const { SL_CORPS, kindOf, myCorps } = flow;
 const canCreate = (who) => ['admin', 'manager'].includes(kindOf(who.role));
 const ASSIGNEE = ['admin', 'manager', 'editor'], APPROVER = ['admin', 'manager'];
 const MAX_MODELS = 2000, MAX_LABELS = 10;
 
 const err = (res, status, code, extra = {}) => res.status(status).json({ error: code, code, ...extra });
-const isAll = (who) => who.all || kindOf(who.role) === 'admin';
-const myCorps = (who) => (isAll(who) ? SL_CORPS.slice() : SL_CORPS.filter((c) => (who.corps || []).includes(c)));
 
 // 계정 스위치 · 로그인 · 활성 계정
 router.use('/api/v1/requests', async (req, res, next) => {
@@ -193,6 +197,7 @@ router.post('/api/v1/requests', async (req, res) => {
   if (b.assignee && !assignee) return err(res, 400, 'bad_assignee');
   const approver = pick(ppl.approvers, b.approver);
   if (!approver) return err(res, 400, b.approver ? 'bad_approver' : 'approver_required');
+  if (assignee && assignee.accountId === approver.accountId) return err(res, 400, 'same_person');   // 만든 사람이 자기 작업을 승인하지 않는다
   const strip = ({ role, ...p }) => p;
   const { results } = await matchModels(corp, models.slice(0, 500)).catch(() => ({ results: [] }));
   const t = rs.create(auth.byId(who.id) || { id: who.id, name: who.name, email: who.email }, {
@@ -201,19 +206,26 @@ router.post('/api/v1/requests', async (req, res) => {
   }, { modelMatch: results.map(({ model, where, url, slug, fuzzy }) => ({ model, where: where || null, url: url || null, ...(slug ? { slug } : {}), ...(fuzzy ? { fuzzy } : {}) })) });
   const atts = uploads.map((id) => rs.takeUpload(who, id, t.key)).filter(Boolean);
   if (atts.length) { t.attachments.push(...atts); rs.save(); }
+  if (t.fields.assignee) flow.notify(t, 'assigned', [t.fields.assignee], t.fields.reporter);
   res.json({ ok: true, key: t.key, issue: row(t) });
 });
 
-// ── 하나 보기 (P1: 목록에서 누르면 요약 창 · P2 상세 화면이 같은 것을 쓴다) ──
+// ── 하나 보기 (상세 화면 /requests/?key=) ──
 function visible(req, res) {
   const t = rs.get(req.params.key);
   if (!t || !myCorps(req.user).includes(t.fields.corporation)) { err(res, 404, 'not_found'); return null; }
   return t;
 }
-router.get('/api/v1/requests/:key', (req, res) => {
-  const t = visible(req, res); if (!t) return;
+const freshLog = (list) => (list || []).map((x) => ({ ...x, author: fresh(x.author) }));
+async function view(t, who) {
   const f = t.fields;
-  res.json({ issue: { ...row(t), description: f.description || '', models: f.models || [], modelMatch: t.modelMatch || [], attachments: t.attachments || [], comments: t.comments || [], changelog: t.changelog || [], job: t.job || null } });
+  const production = await flow.sync(t, null).catch(() => null) || await flow.production(t).catch(() => null);   // 재배포 · 공유 링크 승인도 여기서 맞춘다
+  return { issue: { ...row(t), description: f.description || '', models: f.models || [], modelMatch: t.modelMatch || [], attachments: t.attachments || [],
+    comments: freshLog(t.comments), changelog: freshLog(t.changelog), job: t.job || null, production, can: flow.can(t, who, production) } };
+}
+router.get('/api/v1/requests/:key', async (req, res) => {
+  const t = visible(req, res); if (!t) return;
+  res.json(await view(t, req.user));
 });
 router.get('/api/v1/requests/:key/attachments/:id', async (req, res) => {
   const t = visible(req, res); if (!t) return;
@@ -223,5 +235,53 @@ router.get('/api/v1/requests/:key/attachments/:id', async (req, res) => {
   res.set('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(a.att.filename)}`);
   res.send(a.buf);
 });
+
+// ── 진행 ──
+const bulkUrl = (t) => `/bulk/?check=1&channel=${t.fields.channel}&corp=${t.fields.corporation}&ticket=${encodeURIComponent(t.key)}${t.job ? '&job=' + t.job : ''}`;
+async function act(req, res, name, fn) {
+  const t = visible(req, res); if (!t) return;
+  const prod = await flow.production(t).catch(() => null);
+  if (name && !flow.can(t, req.user, prod)[name]) return err(res, 409, 'not_allowed', { status: t.fields.status });
+  const r = await fn(t, flow.me(req.user), prod);
+  if (r && r.error) return err(res, r.status || 400, r.error);
+  res.json({ ...(r || {}), ...(await view(t, req.user)) });
+}
+router.post('/api/v1/requests/:key/start', (req, res) => act(req, res, 'start', (t, me) => {
+  const f = t.fields, more = [];
+  if (!f.assignee && !(f.approver && f.approver.accountId === me.accountId)) { f.assignee = me; more.push({ field: 'assignee', from: null, to: me.displayName }); }
+  if (f.status === 'todo' || more.length) flow.move(t, f.status === 'todo' ? 'in_progress' : f.status, me, more);
+  return { url: bulkUrl(t) };
+}));
+router.post('/api/v1/requests/:key/submit', (req, res) => act(req, res, 'submit', async (t, me, prod) => {
+  flow.move(t, 'in_review', me);
+  await flow.sync(t, me);   // 이미 모두 승인돼 있으면 바로 Approved
+  return {};
+}));
+router.post('/api/v1/requests/:key/done', (req, res) => act(req, res, 'done', (t, me) => { flow.move(t, 'done', me); return {}; }));
+router.post('/api/v1/requests/:key/comments', (req, res) => act(req, res, 'comment', (t, me) => {
+  const body = String((req.body || {}).body || '').replace(/\r\n/g, '\n').trim();
+  if (!body) return { error: 'comment_required' };
+  if (body.length > 8000) return { error: 'comment_long' };
+  rs.comment(t, me, body);
+  return {};
+}));
+router.post('/api/v1/requests/:key/assign', (req, res) => act(req, res, null, async (t, me) => {
+  const c = flow.can(t, req.user, null), id = (req.body || {}).assignee || null;
+  if (!(c.assign || (c.assignSelf && id === req.user.id))) return { error: 'not_allowed', status: 409 };
+  const f = t.fields;
+  let to = null;
+  if (id) {
+    to = (await people(f.corporation, ASSIGNEE)).find((p) => p.accountId === id);
+    if (!to) return { error: 'bad_assignee' };
+    if (f.approver && f.approver.accountId === to.accountId) return { error: 'same_person' };
+    const { role, ...p } = to; to = p;
+  }
+  if ((f.assignee && f.assignee.accountId) === (to && to.accountId)) return {};
+  const from = f.assignee ? f.assignee.displayName : null;
+  f.assignee = to;
+  flow.move(t, f.status, me, [{ field: 'assignee', from, to: to ? to.displayName : null }]);
+  if (to) flow.notify(t, 'assigned', [to], me);
+  return {};
+}));
 
 module.exports = { router, matchModels, modelsFromWorkbook, cleanModels, SL_CORPS, kindOf };
