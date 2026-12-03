@@ -856,7 +856,7 @@ async function recordUpload(a) {
     if (st && byPid.get(pid).status == null) byPid.get(pid).status = st.slice(0, 40);
   }
   const pendSt = (await getJson(statusPendingPath(a.market, a.country))) || {};   // 상태 목록이 먼저 온 상품
-  const done = [], man = { upload: a.upload, market: a.market, country: a.country, fileName: a.fileName || '', uploadAt, exportAt: ex, file,
+  const done = [], man = { upload: a.upload, market: a.market, country: a.country, fileName: a.fileName || '', uploadAt, exportAt: ex, file, ...(a.by ? { by: a.by } : {}),
     sheet: a.sheet, col: a.cols.desc, items: {}, stats: { newItems: 0, newVersions: 0, same: 0 } };
   await pool([...byPid.values()], 8, async (p) => {
     const h = await putText(p.text);
@@ -968,7 +968,8 @@ async function recordStatusList(o, a, list) {
     await putJson(statusPendingPath(market, country), cur);
   });
   latestMemo.delete(`${market}-${country}`);
-  await putJson(`archive/uploads/${o.upload}.json`, { upload: o.upload, kind: 'status-list', market, country, fileName: o.fileName || '', uploadAt, day, items: {}, stats: R });
+  await putJson(`archive/uploads/${o.upload}.json`, { upload: o.upload, kind: 'status-list', market, country, fileName: o.fileName || '', uploadAt, day, items: {}, stats: R, ...(o.by ? { by: o.by } : {}),
+    ...(o.buf ? { file: await putFile(o.buf) } : {}) });   // 원본 사본 (Excel 관리에서 다시 받기 — 예전 상태 목록 기록에는 없음)
   const reason = `상태 갱신 ${R.n}개 (live ${R.live} / not-live ${R.notLive})${R.older ? ` · 더 최근 근거가 있어 그대로 ${R.older}` : ''}${R.pending ? ` · 아직 기록 없는 상품 ${R.pending}(처음 기록될 때 적용)` : ''}`;
   console.log(`[archive] 상태 목록 ${o.fileName || o.upload} (${market}/${country}, ${day}): ${reason}`);
   return { status: 'status-list', reason, market, country, day, ...R };
@@ -1038,7 +1039,7 @@ async function recordAllNow(o) {
   }
   if (reason) return { status: 'skip', reason };
   const man = await recordUpload({ upload: o.upload, buf: o.buf, wb: o.wb, market, country, fileName: o.fileName, uploadAt: o.uploadAt,
-    sheet: a.sheet, cols: a.cols, rows: o.rows });
+    sheet: a.sheet, cols: a.cols, rows: o.rows, by: o.by });
   if (!man) return { status: 'skip', reason: 'sheet not found' };
   const pend = await getJson(`archive/pending/${o.upload}.json`);
   if (pend && !pend.resolved) await putJson(`archive/pending/${o.upload}.json`, { ...pend, resolved: { market, country, at: Date.now() } });
@@ -1309,9 +1310,7 @@ async function summary(o) {
   const man = await latestUploadOfMemo(o.market, o.country), notInLatest = man ? s.pids.filter((x) => !(man.items && x in man.items)) : [];
   const keys = keysFor(o.country);
   return { total: s.pids.length, groups, rail, secs, status: s.status, statuses: s.statuses, dataAt: s.dataAt, combos, pct: percents(combos, s.pids.length),
-    recent: (await uploadsOf(o.market, o.country)).slice(0, 8).map((m) => (m.kind === 'status-list'
-      ? { at: m.at, fileName: m.fileName, kind: 'status-list', live: (m.stats || {}).live || 0, notLive: (m.stats || {}).notLive || 0 }
-      : { at: m.at, fileName: m.fileName, kind: 'upload', products: Object.keys(m.items || {}).length, new: (m.stats || {}).newItems || 0, changed: (m.stats || {}).newVersions || 0, same: (m.stats || {}).same || 0 })),
+    ...(await uploadHistory(o.market, o.country)),
     width: CLINIC.WIDTH[o.market] || 873, textRule: ruleOf(o.country).text, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
     notInLatest, checking: checkingOf(o.market, o.country) };
 }
@@ -1399,9 +1398,10 @@ router.post('/api/v1/archive/upload', express.raw({ type: () => true, limit: '40
   let wb, a;
   try { wb = await xlsx.load(buf); a = require('./bulk-routes').analyze(wb, fileName); } catch (e) { return skip('not_excel'); }
   const upload = crypto.randomBytes(8).toString('hex'), uploadAt = Date.now();
+  const by = req.user && req.user.kind === 'user' ? { id: req.user.id, name: req.user.name || '' } : null;   // 업로드 기록의 '누가' (계정이 꺼져 있으면 없음)
   // 상태 목록 (설명 칸 없음 + 상품 ID · Live/Status 칸): 버전 없이 상태만
   if ((!a.cols || !a.cols.desc) && statusList(wb).size) {
-    const r = await recordAll({ upload, buf, wb, analysis: a, rows: rowsOf(a), selected: cc, fileName, uploadAt, ...(MARKETS.includes(a.channel) || MARKETS.includes(req.query.market) ? { market: MARKETS.includes(a.channel) ? a.channel : req.query.market } : {}) });
+    const r = await recordAll({ upload, buf, wb, analysis: a, rows: rowsOf(a), selected: cc, fileName, uploadAt, by, ...(MARKETS.includes(a.channel) || MARKETS.includes(req.query.market) ? { market: MARKETS.includes(a.channel) ? a.channel : req.query.market } : {}) });
     if (r.status !== 'status-list') return skip(SKIP_CODE[r.reason] || 'not_recorded');
     return res.json({ status: 'status-list', fileName, market: r.market, country: r.country, at: r.day, live: r.live, notLive: r.notLive, pending: r.pending });
   }
@@ -1419,7 +1419,7 @@ router.post('/api/v1/archive/upload', express.raw({ type: () => true, limit: '40
   const fh = sha(buf), same = (await uploadsOf(market, cc)).find((m) => m.file === fh);
   if (same) return skip('same_file', { at: same.at, sameFile: same.fileName });
   const before = (await summary({ market, country: cc, status: 'live' })).groups.fix;
-  const r = await recordAll({ upload, buf, wb, analysis: a, rows, selected: cc, fileName, uploadAt, market, country: cc });
+  const r = await recordAll({ upload, buf, wb, analysis: a, rows, selected: cc, fileName, uploadAt, market, country: cc, by });
   if (r.status !== 'recorded') return skip(SKIP_CODE[r.reason] || 'not_recorded');
   const idx = (await getJson(indexPath(market, cc))) || {}, pids = Object.keys(r.man.items);
   const after = (await summary({ market, country: cc, status: 'live' })).groups.fix;
@@ -1444,9 +1444,33 @@ async function uploadsOf(market, cc) {
   latestMemo.set(k, { v, at: Date.now() });
   return v;
 }
+/**
+ * 업로드 기록 (2026-12-03 — 언제 어떤 엑셀을 올렸는지): 올린 때(uploadAt) 최근 것부터 최대 HIST_MAX 개 · uploadsN = 전부
+ *   { upload (id), file (원본 사본이 있는지 — GET /api/v1/archive/upload/file), uploadAt (ms), at (엑셀을 받은 때 = 기준일), fileName, kind: 'upload' | 'status-list', by (올린 사람 이름, 계정이 꺼져 있으면 ''),
+ *     upload → products · new · changed · same / status-list → live · notLive }
+ */
+const HIST_MAX = 200;
+async function uploadHistory(market, cc) {
+  const all = [...(await uploadsOf(market, cc))].sort((p, q) => (q.uploadAt || q.ms || 0) - (p.uploadAt || p.ms || 0));
+  return { uploadsN: all.length, uploads: all.slice(0, HIST_MAX).map((m) => {
+    const st = m.stats || {}, base = { upload: m.upload, file: !!m.file, uploadAt: m.uploadAt || m.ms || null, at: m.at, fileName: m.fileName, kind: m.kind === 'status-list' ? 'status-list' : 'upload', by: m.by ? String(m.by.name || m.by.id || '') : '' };
+    return m.kind === 'status-list' ? { ...base, live: st.live || 0, notLive: st.notLive || 0 }
+      : { ...base, products: Object.keys(m.items || {}).length, new: st.newItems || 0, changed: st.newVersions || 0, same: st.same || 0 };
+  }) };
+}
 const latestUploadOfMemo = async (market, cc) => (await uploadsOf(market, cc)).find((m) => m.kind !== 'status-list' && m.file) || null;
 /** 그 마켓 · 국가의 가장 최근 업로드(상태 목록 말고) 기록 */
 async function latestUploadOf(market, cc) { latestMemo.delete(`${market}-${cc}`); return latestUploadOfMemo(market, cc); }
+//   GET /api/v1/archive/upload/file?market=&country=&upload= → 그때 올린 엑셀 그대로 (Excel 관리 · 업로드 기록). 기록의 마켓 · 나라가 다르면 404 (다른 법인 것을 주소로 받지 못하게)
+router.get('/api/v1/archive/upload/file', async (req, res) => {
+  const { market, country } = params(req.query), id = String(req.query.upload || '');
+  if (!market || !country || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'market, country and upload required' });
+  const man = await getJson(`archive/uploads/${id}.json`);
+  if (!man || man.market !== market || man.country !== country || !man.file) return res.status(404).json({ error: 'not found' });
+  const bytes = await getFile(man.file);
+  if (!bytes) return res.status(404).json({ error: 'file not found' });
+  sendXlsx(res, { name: man.fileName || 'upload.xlsx', bytes });
+});
 //   POST /api/v1/archive/clinic { market, country, pids } → { token, url, inFile, missing } — 저장해 둔 가장 최근 업로드 파일 전체 + 고른 상품만
 router.post('/api/v1/archive/clinic', express.json(), async (req, res) => {
   const b = req.body || {}, market = MARKETS.includes(b.market) ? b.market : null, country = ccOk(b.country) ? b.country : null;
