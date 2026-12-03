@@ -395,6 +395,14 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-rail-item { position: relative; }
 .clia-rail-dot { position: absolute; top: 10px; left: 36px; width: 8px; height: 8px; border-radius: 50%; background: var(--clia-brand); }
 .clia-rail:hover .clia-rail-dot { display: none; }
+/* 머리의 언어 알약 (2026-12-03 — 허브 clia/index.html 안의 규칙과 같은 값을 공용으로. 어드민 /admin/ 도 이걸 쓴다) */
+.clia-hub button.tb-corp { font: inherit; font-size: 14px; cursor: pointer; }
+.clia-hub button.tb-corp.has-lang { padding: 0 4px 0 14px; }
+.clia-hub button.tb-corp:hover:not(:disabled) { border-color: var(--clia-gray-600); }
+.clia-hub .tb-lang { display: none; gap: 2px; padding: 2px; border-radius: 999px; background: var(--clia-gray-100); }
+.clia-hub .tb-corp.has-lang .tb-lang { display: inline-flex; }
+.clia-hub .tb-lang b { font-size: 11px; font-weight: 600; line-height: 1; padding: 6px 8px; border-radius: 999px; color: var(--clia-gray-500); }
+.clia-hub .tb-lang b.on { background: #fff; color: var(--clia-gray-900); box-shadow: 0 1px 2px rgba(38, 38, 38, .15); }
 .clia-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .clia-row .sp { flex: 1; }
 .clia-row > .clia-input { flex: 1; min-width: 0; width: auto; }

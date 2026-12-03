@@ -1,49 +1,6 @@
-/* CLIA 어드민 틀 (2026-12-03) — 허브와 다른 틀: 흰 머리 + 어두운 왼쪽 메뉴(이름 보이는 240px). 색 · 글꼴은 shared/clia-ui.css 토큰만.
-   화면 안 내용(카드 · 표 · 대화 상자)은 허브와 같은 clia-ui 조각을 쓴다. */
-body.clia-admin { margin: 0; font-family: var(--clia-font); background: var(--clia-page); color: var(--clia-gray-900); font-size: 13px; -webkit-font-smoothing: antialiased; }
-.adm-top { position: fixed; top: 0; left: 0; right: 0; height: 64px; z-index: 200; display: flex; align-items: center; gap: 14px; padding: 0 24px 0 20px; background: #fff; border-bottom: 1px solid var(--clia-gray-200); box-sizing: border-box; }
-.adm-top img { height: 24px; display: block; }
-.adm-top .tb-div { width: 1px; height: 16px; background: var(--clia-gray-200); }
-.adm-title { font-weight: 700; font-size: 15px; color: var(--clia-gray-900); white-space: nowrap; }
-.adm-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; background: var(--clia-gray-900); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .4px; text-transform: uppercase; }
-.adm-right { margin-inline-start: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
-.adm-lang { width: auto; height: 36px; padding-block: 0; border-radius: 999px; font-size: 14px; }
-.adm-who { color: var(--clia-gray-600); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
-.adm-side { position: fixed; top: 64px; bottom: 0; inset-inline-start: 0; width: 240px; z-index: 190; background: var(--clia-gray-900); display: flex; flex-direction: column; padding: 16px 12px; box-sizing: border-box; overflow-y: auto; }
-.adm-sec { margin: 6px 10px 8px; color: var(--clia-gray-400); font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; }
-.adm-nav a { display: flex; align-items: center; gap: 12px; height: 42px; padding: 0 12px; margin-bottom: 2px; border-radius: 10px; color: var(--clia-gray-300); font-size: 14px; font-weight: 500; text-decoration: none; white-space: nowrap; }
-.adm-nav a svg { width: 18px; height: 18px; flex: none; stroke: currentColor; stroke-width: 1.75; fill: none; }
-.adm-nav a:hover { background: var(--clia-gray-800); color: #fff; }
-.adm-nav a.act { background: var(--clia-gray-700); color: #fff; box-shadow: inset 3px 0 0 var(--clia-brand); }
-.adm-nav a:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
-.adm-nav .clia-rail-badge { margin-inline-start: auto; }
-.adm-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--clia-gray-700); }
-.clia-admin .clia-page-body { margin: 64px 0 0; margin-inline-start: 240px; }
+/* CLIA 어드민 (2026-12-03) — 틀 · 모양은 허브와 같은 shared/clia-ui.css 만 쓴다 (admin/admin-shell.js).
+   여기에는 배치만: 좁은 화면에서 넓은 표(계정 · 가져오기)가 카드 안에서 옆으로 넘어가게. */
 @media (max-width: 860px) {
-  .adm-side { position: sticky; top: 64px; bottom: auto; width: auto; flex-direction: row; align-items: center; gap: 4px; padding: 8px 12px; margin-top: 64px; overflow-x: auto; }
-  .adm-nav { display: flex; gap: 4px; }
-  .adm-side .adm-sec, .adm-side .adm-foot { display: none; }
-  .adm-nav a { height: 36px; margin: 0; }
-  .adm-nav a.act { box-shadow: inset 0 -3px 0 var(--clia-brand); }
-  .clia-admin .clia-page-body { margin: 0; margin-inline-start: 0; padding: 20px 16px 32px; }
-  .adm-who { display: none; }
-  .adm-top { padding: 0 12px; gap: 10px; }
-  .adm-top .tb-div, .adm-badge { display: none; }
-  .clia-admin .clia-card-flush { overflow-x: auto; }   /* 넓은 표(계정 · 가져오기)는 카드 안에서 옆으로 */
+  .clia-admin .clia-card-flush { overflow-x: auto; }
   .clia-admin .lt td, .clia-admin .lt th { white-space: nowrap; }
-  .adm-lang { height: 34px; padding-inline: 12px 30px; font-size: 13px; background-position: right 10px center; }
 }
-/* 제품 가져오기 (2026-12-03, admin/products/) — 진행 막대 · 숫자 줄 */
-.adm-bar { height: 8px; border-radius: 999px; background: var(--clia-gray-100); overflow: hidden; display: flex; }
-.adm-bar > i { display: block; height: 100%; background: var(--clia-gray-900); }
-.adm-bar > i.fail { background: var(--clia-brand); }
-.adm-bar > i.skip { background: var(--clia-gray-300); }
-.adm-stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 14px 0 4px; }
-.adm-stats div { display: flex; flex-direction: column; gap: 2px; min-width: 88px; }
-.adm-stats dt { color: var(--clia-gray-500); font-size: 12px; }
-.adm-stats dd { margin: 0; font-size: 20px; font-weight: 700; color: var(--clia-gray-900); }
-.adm-url { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; color: var(--clia-gray-600); }
-.adm-sum { padding: 20px 24px; }
-.adm-note { color: var(--clia-gray-600); font-size: 13px; line-height: 1.6; margin: 6px 0 0; }
-.adm-pv > * + * { margin-top: 16px; }
-.adm-pv .adm-stats { margin-top: 18px; }

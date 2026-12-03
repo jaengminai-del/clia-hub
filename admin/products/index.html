@@ -30,7 +30,7 @@ const TX={
   st:{running:'Running',paused:'Paused',stopped:'Stopped',done:'Done'},
   newT:'New product import',pick:'Select a corporation',xlsx:'Excel file (.xlsx)',fileP:'One row per product: Model and LG.com URL. The URLs must be this corporation’s LG.com. Up to {max} rows.',check:'Check the file',cancel:'Close',start:'Start import',checking:'Checking…',
   rows:'Rows',newR:'New',exists:'Already in CLIA',wrong:'Not this corporation',dup:'Duplicate',bad:'Format error',warn:'Model warning',
-  existQ:'Products already in CLIA',skip:'Skip them',recrawl:'Crawl them again',eta:'Estimated time',etaP:'About {t} with {n} crawls at a time (shared with bulk uploads).',notify:'Email me when it’s done',noMail:'Email isn’t set up on this server, so no email will be sent.',
+  existQ:'Products already in CLIA',skip:'Skip them',recrawl:'Crawl them again',eta:'Estimated time',etaP:'About {t} · {n} at a time (shared with bulk uploads)',all:'All',doneOf:'{d} of {n} done',leftT:'about {t} left',started:'Started {w} by {b}',notify:'Email me when it’s done',noMail:'Email isn’t set up on this server, so no email will be sent.',
   probT:'Rows to check',runs:'still runs',more:'and {n} more — see the result Excel',nothing:'Nothing to crawl: every row is skipped or has a problem.',
   stop:'Stop',resume:'Resume',retry:'Retry failed',result:'Download result',back:'← All imports',
   added:'Added',recrawled:'Crawled again',skipped:'Skipped',failed:'Failed',invalid:'Not run',queued:'Waiting',runningR:'Crawling',left:'Left',
@@ -43,7 +43,7 @@ const TX={
   st:{running:'진행 중',paused:'일시 정지',stopped:'멈춤',done:'끝'},
   newT:'제품 새로 가져오기',pick:'법인을 골라 주세요',xlsx:'엑셀 파일 (.xlsx)',fileP:'한 행에 제품 하나: Model 과 LG.com URL. URL 은 이 법인의 LG.com 이어야 해요. 최대 {max}행.',check:'파일 확인',cancel:'닫기',start:'가져오기 시작',checking:'확인 중…',
   rows:'행',newR:'새 제품',exists:'이미 CLIA 에 있음',wrong:'다른 법인 URL',dup:'중복',bad:'형식 오류',warn:'모델 경고',
-  existQ:'이미 CLIA 에 있는 제품',skip:'건너뛰기',recrawl:'다시 크롤',eta:'예상 시간',etaP:'한 번에 {n}개씩(벌크 업로드와 같은 줄) 약 {t}.',notify:'끝나면 메일로 알려 주기',noMail:'이 서버는 메일 설정이 없어 메일은 가지 않아요.',
+  existQ:'이미 CLIA 에 있는 제품',skip:'건너뛰기',recrawl:'다시 크롤',eta:'예상 시간',etaP:'약 {t} · 한 번에 {n}개 (벌크 업로드와 같은 줄)',all:'전체',doneOf:'{n}개 중 {d}개 끝',leftT:'약 {t} 남음',started:'{w} 시작 · {b}',notify:'끝나면 메일로 알려 주기',noMail:'이 서버는 메일 설정이 없어 메일은 가지 않아요.',
   probT:'확인할 행',runs:'그래도 크롤함',more:'외 {n}행 — 결과 엑셀에서 확인',nothing:'크롤할 행이 없어요: 모두 건너뛰거나 문제가 있어요.',
   stop:'멈추기',resume:'이어하기',retry:'실패만 다시',result:'결과 엑셀',back:'← 전체 목록',
   added:'추가',recrawled:'다시 크롤',skipped:'건너뜀',failed:'실패',invalid:'안 함',queued:'대기',runningR:'크롤 중',left:'남음',
@@ -67,14 +67,15 @@ async function api(p,o={}){const r=await fetch(p,o);const j=await r.json().catch
 const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
 const errText=(e)=>fill(T.e[e.code]||T.e.fail,e.body||{});
 const corpName=c=>CORPS[c]?CORPS[c][0]+' '+c.toUpperCase():c;
-function bar(c){const t=c.total||1,w=k=>`${(100*(c[k]||0)/t).toFixed(2)}%`;return `<div class="adm-bar" role="img" aria-label="${esc(T.progress)}"><i style="width:${w('added')}"></i><i style="width:${w('recrawled')}"></i><i class="skip" style="width:${w('skipped')}"></i><i class="skip" style="width:${w('invalid')}"></i><i class="fail" style="width:${w('failed')}"></i></div>`;}
+let TAB='all',TAB_ID='';   // 하나 보기: 결과 탭 (허브의 .wtabs)
+const shortUrl=u=>{try{const x=new URL(u);return x.pathname;}catch(_){return u;}};
 const doneOf=c=>c.added+c.recrawled+c.skipped+c.failed+c.invalid;
 
 // ── 목록 ──
 async function list(){
   try{const d=await api('/api/v1/admin/imports');META=d;
     $('rows').innerHTML=d.imports.length?d.imports.map(j=>`<tr data-id="${esc(j.id)}"><td>${esc(fmt.format(new Date(j.createdAt)))}</td><td>${esc(corpName(j.corp))}</td><td><b>${esc(j.file||'—')}</b><div class="lt-sub">${j.counts.total} ${esc(T.rows)}</div></td>
-      <td><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span></td><td style="min-width:160px">${bar(j.counts)}<div class="lt-sub">${doneOf(j.counts)} / ${j.counts.total}${j.counts.failed?` · ${esc(T.failed)} ${j.counts.failed}`:''}</div></td>
+      <td><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span></td><td><b>${doneOf(j.counts)} / ${j.counts.total}</b>${j.counts.failed?`<div class="lt-sub">${esc(T.failed)} ${j.counts.failed}</div>`:''}</td>
       <td>${esc(j.by?j.by.name||j.by.email:'')}</td><td><button class="det-btn" type="button" data-o="${esc(j.id)}">${esc(T.open)}</button></td></tr>`).join(''):`<tr><td colspan="7" class="empty">${esc(T.none)}</td></tr>`;
     $('rows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>show(tr.dataset.id));
   }catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e))}</td></tr>`;if(e.status===401)location.href='/clia/?next='+encodeURIComponent(location.pathname+location.search);}
@@ -89,14 +90,20 @@ async function detail(){
   const c=j.counts,left=c.queued+c.running,live=j.status==='running'||j.status==='paused';
   const note=j.status==='paused'&&j.pause==='blocked'?fill(T.pauseBlocked,{t:fmt.format(new Date(j.resumeAt))}):j.status==='stopped'?T.stoppedP:'';
   const acts=`${live?`<button class="clia-btn" type="button" id="bStop">${esc(T.stop)}</button>`:''}${j.status==='stopped'||j.status==='paused'?`<button class="clia-btn" type="button" id="bRes">${esc(T.resume)}</button>`:''}${!live&&c.failed?`<button class="clia-btn" type="button" id="bRetry">${esc(T.retry)}</button>`:''}<a class="clia-btn primary" href="/api/v1/admin/imports/${encodeURIComponent(j.id)}/result.xlsx" download>${esc(T.result)}</a>`;
-  $('detail').innerHTML=`<div class="clia-row" style="margin-bottom:12px"><button class="clia-link" type="button" id="bBack">${esc(T.back)}</button></div>
-  <div class="clia-card adm-sum"><div class="clia-row"><b style="font-size:16px">${esc(j.file||j.id)}</b><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span><span class="clia-st clia-st-pend">${esc(corpName(j.corp))}</span><span class="sp" style="flex:1"></span>${acts}</div>
-   <dl class="adm-stats">${[['rows',c.total],['added',c.added],['recrawled',c.recrawled],['skipped',c.skipped],['failed',c.failed],['invalid',c.invalid],['left',left]].filter(([k,v])=>v||k==='rows'||k==='added'||k==='failed').map(([k,v])=>`<div><dt>${esc(T[k])}</dt><dd>${v}</dd></div>`).join('')}${live&&left?`<div><dt>${esc(T.eta)}</dt><dd>${esc(dur(j.etaSec))}</dd></div>`:''}</dl>
-   ${bar(c)}${note?`<p class="adm-note">${esc(note)}</p>`:''}${j.mailed&&j.mailed.to?`<p class="adm-note">${esc(fill(T.mailed,{e:j.mailed.to}))}</p>`:''}<p class="clia-err" id="dE" role="alert"></p></div>
-  <div class="clia-card clia-card-flush" style="margin-top:16px"><table class="lt"><thead><tr><th>${esc(T.cRow)}</th><th>${esc(T.cModel)}</th><th>${esc(T.cUrl)}</th><th>${esc(T.cRes)}</th><th>${esc(T.cWhy)}</th></tr></thead><tbody>
-   ${j.rows.map(r=>`<tr><td>${r.row}</td><td><b>${esc(r.model)}</b></td><td><a class="adm-url" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" title="${esc(r.url)}">${esc(r.url)}</a></td><td><span class="clia-st ${RPILL[r.state]||''}">${esc(r.state==='running'?T.runningR:T[r.state]||r.state)}</span></td><td>${esc(r.state==='failed'?T.fail[r.code]||r.reason||r.code:T.reason[r.code]||'')}${r.warn?`<div class="lt-sub">${esc(T.reason[r.warn]||r.warn)}</div>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  if(TAB_ID!==j.id){TAB='all';TAB_ID=j.id;}
+  const TABS=[['all',c.total],['added',c.added],['recrawled',c.recrawled],['skipped',c.skipped],['failed',c.failed],['invalid',c.invalid],['queued',left]].filter(([k,v])=>k==='all'||v);
+  if(!TABS.some(([k])=>k===TAB))TAB='all';
+  const inTab=r=>TAB==='all'||(TAB==='queued'?r.state==='queued'||r.state==='running':r.state===TAB);
+  const sub=[fill(T.doneOf,{d:doneOf(c),n:c.total}),live&&left?fill(T.leftT,{t:dur(j.etaSec)}):''].filter(Boolean).join(' · ');
+  $('detail').innerHTML=`<div class="clia-card clia-card-flush">
+  <div class="clia-card-hd"><b>${esc(j.file||j.id)}</b><span>${esc(corpName(j.corp))} · ${esc(fill(T.started,{w:fmt.format(new Date(j.createdAt)),b:j.by?j.by.name||j.by.email:''}))}</span><span>${esc(sub)}</span>${note?`<span>${esc(note)}</span>`:''}${j.mailed&&j.mailed.to?`<span>${esc(fill(T.mailed,{e:j.mailed.to}))}</span>`:''}</div>
+  <div class="wbar"><button class="clia-link" type="button" id="bBack">${esc(T.back)}</button><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span><span class="clia-err" id="dErr" role="alert"></span><span class="sp"></span>${acts}</div>
+  <div class="wtabs" role="tablist">${TABS.map(([k,v])=>`<button class="tab${TAB===k?' on':''}" type="button" role="tab" aria-selected="${TAB===k}" data-tab="${k}">${esc(k==='queued'?T.left:T[k])}<b>${v}</b></button>`).join('')}</div>
+  <table class="lt"><thead><tr><th>${esc(T.cRow)}</th><th>${esc(T.cModel)}</th><th>${esc(T.cRes)}</th><th>${esc(T.cWhy)}</th></tr></thead><tbody>
+   ${j.rows.filter(inTab).map(r=>`<tr><td>${r.row}</td><td><b>${esc(r.model)}</b><div class="lt-sub" title="${esc(r.url)}">${esc(shortUrl(r.url))}</div></td><td><span class="clia-st ${RPILL[r.state]||''}">${esc(r.state==='running'?T.runningR:T[r.state]||r.state)}</span></td><td>${esc(r.state==='failed'?T.fail[r.code]||r.reason||r.code:T.reason[r.code]||'')}${r.warn?`<div class="lt-sub">${esc(T.reason[r.warn]||r.warn)}</div>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  $('detail').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;detail();});
   $('bBack').onclick=()=>{qs.delete('id');history.replaceState(null,'','?'+qs.toString());detail();};
-  const op=async(o)=>{try{await post(`/api/v1/admin/imports/${encodeURIComponent(j.id)}/${o}`);detail();}catch(e){$('dE').textContent=errText(e);}};
+  const op=async(o)=>{try{await post(`/api/v1/admin/imports/${encodeURIComponent(j.id)}/${o}`);detail();}catch(e){$('dErr').textContent=errText(e);}};
   if($('bStop'))$('bStop').onclick=()=>op('stop');if($('bRes'))$('bRes').onclick=()=>op('resume');if($('bRetry'))$('bRetry').onclick=()=>op('retry');
   if(live)POLL=setTimeout(detail,3000);
 }
@@ -110,10 +117,10 @@ $('new').onclick=()=>{
   open(`<h3 id="dT">${esc(T.newT)}</h3>
    <div class="clia-field"><label for="iC">${esc(T.corp)}</label><select class="clia-input clia-select" id="iC"><option value="" selected disabled>${esc(T.pick)}</option>${Object.entries(CORPS).map(([k,[f,n]])=>`<option value="${k}">${f} ${esc(n)}</option>`).join('')}</select></div>
    <div class="clia-field"><label for="iF">${esc(T.xlsx)}</label><input class="clia-input" id="iF" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><p class="clia-login-msg">${esc(fill(T.fileP,{max:META.max||500}))}</p></div>
-   <div id="pv" class="adm-pv"></div><div class="clia-err" id="dE" role="alert"></div>
+   <div id="pv" hidden></div><div class="clia-err" id="dE" role="alert"></div>
    <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn" type="button" id="bChk">${esc(T.check)}</button><button class="clia-btn primary" type="button" id="bGo" hidden>${esc(T.start)}</button></div>`);
   $('bX').onclick=close;let PV=null;
-  const reset=()=>{PV=null;$('pv').innerHTML='';$('bGo').hidden=true;$('bChk').hidden=false;$('dE').textContent='';};
+  const reset=()=>{PV=null;$('dB').querySelectorAll('[data-pv]').forEach(x=>x.remove());$('bGo').hidden=true;$('bChk').hidden=false;$('dE').textContent='';};
   $('iC').onchange=reset;$('iF').onchange=reset;
   $('bChk').onclick=async()=>{$('dE').textContent='';const corp=$('iC').value,f=$('iF').files[0];
     if(!corp){$('dE').textContent=T.e.bad_corp;return;}if(!f){$('dE').textContent=T.e.no_file;return;}
@@ -124,11 +131,12 @@ $('new').onclick=()=>{
   function renderPv(){
     const c=PV.counts,probs=PV.rows.filter(r=>!['new','exists'].includes(r.status)||r.warn);
     const runN=()=>c.new+($('xE')&&$('xE').value==='recrawl'?c.exists:0);
-    $('pv').innerHTML=`<dl class="adm-stats">${[['rows',c.total],['newR',c.new],['exists',c.exists],['wrong',c.wrong_corp],['dup',c.dup],['bad',c.bad],['warn',c.warn]].filter(([k,v])=>v||k==='rows'||k==='newR').map(([k,v])=>`<div><dt>${esc(T[k])}</dt><dd>${v}</dd></div>`).join('')}</dl>
-     ${c.exists?`<div class="clia-field"><label for="xE">${esc(T.existQ)} (${c.exists})</label><select class="clia-input clia-select" id="xE"><option value="skip" selected>${esc(T.skip)}</option><option value="recrawl">${esc(T.recrawl)}</option></select></div>`:''}
-     <div class="clia-field"><label>${esc(T.eta)}</label><p class="adm-note" id="eta"></p></div>
-     ${probs.length?`<div class="clia-field"><label>${esc(T.probT)}</label><dl class="clia-kv">${probs.slice(0,8).map(r=>`<div><dt>${esc(T.cRow)} ${r.row} · ${esc(r.model||'—')}</dt><dd>${esc(T.reason[r.reason||r.warn]||r.status)}${r.warn&&!r.reason?` · ${esc(T.runs)}`:''}</dd></div>`).join('')}</dl>${probs.length>8?`<p class="adm-note">${esc(fill(T.more,{n:probs.length-8}))}</p>`:''}</div>`:''}
-     <label class="clia-row"><span class="clia-check"><input type="checkbox" id="iN" checked${META.mail?'':' disabled'}><span class="cb"></span></span><span>${esc(T.notify)}</span></label>${META.mail?'':`<p class="adm-note">${esc(T.noMail)}</p>`}`;
+    $('dB').querySelectorAll('[data-pv]').forEach(x=>x.remove());
+    const kv=[['rows',c.total],['newR',c.new],['exists',c.exists],['wrong',c.wrong_corp],['dup',c.dup],['bad',c.bad],['warn',c.warn]].filter(([k,v])=>v||k==='rows'||k==='newR');
+    $('pv').insertAdjacentHTML('beforebegin',`<dl class="clia-kv" data-pv>${kv.map(([k,v])=>`<div><dt>${esc(T[k])}</dt><dd>${v}</dd></div>`).join('')}<div class="on"><dt>${esc(T.eta)}</dt><dd id="eta"></dd></div></dl>
+     ${c.exists?`<div class="clia-field" data-pv><label for="xE">${esc(T.existQ)} (${c.exists})</label><select class="clia-input clia-select" id="xE"><option value="skip" selected>${esc(T.skip)}</option><option value="recrawl">${esc(T.recrawl)}</option></select></div>`:''}
+     ${probs.length?`<div class="clia-field" data-pv><label>${esc(T.probT)}</label><dl class="clia-kv">${probs.slice(0,8).map(r=>`<div><dt>${esc(T.cRow)} ${r.row} · ${esc(r.model||'—')}</dt><dd>${esc(T.reason[r.reason||r.warn]||r.status)}${r.warn&&!r.reason?` · ${esc(T.runs)}`:''}</dd></div>`).join('')}${probs.length>8?`<div><dt>${esc(fill(T.more,{n:probs.length-8}))}</dt><dd></dd></div>`:''}</dl></div>`:''}
+     <label class="clia-row" data-pv><span class="clia-check"><input type="checkbox" id="iN" checked${META.mail?'':' disabled'}><span class="cb"></span></span><span>${esc(T.notify)}</span></label>${META.mail?'':`<p class="clia-warn" data-pv>${esc(T.noMail)}</p>`}`);
     const upd=()=>{const n=runN(),s=$('xE')&&$('xE').value==='recrawl'?PV.eta.recrawl:PV.eta.skip;$('eta').textContent=n?fill(T.etaP,{t:dur(s),n:PV.eta.conc}):T.nothing;$('bGo').hidden=false;$('bGo').disabled=false;};
     if($('xE'))$('xE').onchange=upd;upd();$('bChk').hidden=true;
   }
@@ -137,7 +145,7 @@ $('new').onclick=()=>{
     catch(e){$('dE').textContent=errText(e);$('bGo').disabled=false;}};
 };
 (async()=>{CliaAdmin.mount({sec:'imports',lang:L});
-  document.title='CLIA Admin · '+T.title;$('h').textContent=T.title;$('tpl').textContent=T.tpl;$('new').textContent=T.new;
+  document.title='CLIA · '+T.title;$('h').textContent=T.title;$('tpl').textContent=T.tpl;$('new').textContent=T.new;
   [['cW','when'],['cC','corp'],['cF','file'],['cS','status'],['cP','progress'],['cB','by']].forEach(([id,k])=>$(id).textContent=T[k]);
   try{const ME=await api('/api/v1/auth/me');if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
   await list();if(qs.get('id'))detail();

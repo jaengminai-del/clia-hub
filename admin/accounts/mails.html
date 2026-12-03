@@ -17,7 +17,7 @@
 <body class="clia-hub clia-admin">
 <div id="admShell"></div><script src="/admin/admin-shell.js"></script>
 <main class="clia-page-body">
-  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><label class="clia-row" for="ml"><span id="mlL"></span><select class="clia-input clia-select adm-lang" id="ml"></select></label><a class="clia-btn" id="back" href="/admin/accounts/"></a></div>
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><label class="clia-row" for="ml"><span id="mlL"></span><select class="clia-input clia-select" id="ml"></select></label><a class="clia-btn" id="back" href="/admin/accounts/"></a></div>
   <div class="clia-grid" id="grid"></div>
 </main>
 <script>
@@ -41,7 +41,7 @@ document.documentElement.lang=L;
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('h').textContent=T.title;$('back').textContent=T.back;$('back').href='/admin/accounts/?lang='+L;CliaAdmin.mount({sec:'mails',lang:L});
 $('mlL').textContent=T.mailLang;$('ml').innerHTML=Object.entries(MAIL_LANGS).map(([k,n])=>`<option value="${k}"${k===ML?' selected':''}>${n}</option>`).join('');$('ml').onchange=()=>{qs.set('ml',$('ml').value);location.search=qs.toString();};
-$('lang').value=L;$('lang').onchange=()=>{qs.set('lang',$('lang').value);location.search=qs.toString();};
+
 // 메일 본문은 서버가 만든 HTML — 스크립트 없는 틀(sandbox)에 넣는다. 각 메일의 제목은 그 HTML 의 clia-subject
 $('grid').innerHTML=KINDS.map(k=>`<section class="clia-card clia-card-flush" id="m-${k}"><div class="clia-card-hd"><b>${esc(T.k[k][0])}</b><span>${esc(T.k[k][1])}</span></div><iframe class="clia-preview-frame" sandbox title="${esc(T.k[k][0])}" src="/api/v1/accounts/mail-preview?kind=${k}&lang=${ML}"></iframe></section>`).join('');
 </script>
