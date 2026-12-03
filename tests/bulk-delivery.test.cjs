@@ -428,3 +428,16 @@ test('a product being retried automatically can be removed, stays removed when t
   assert.equal((await jobs.checkAction(j, [3], 'undo')).ok, true);
   assert.equal(b.check, null);
 });
+
+test('self-approval is recorded: a maker approving their own job writes self:true on the approval and the row; the next approval by someone else clears it', async t => {
+  const { j, texts } = await fixture(t);
+  await jobs._writeResult(j, texts);
+  const approvals = require('../approvals');
+  assert.equal((await jobs.checkAction(j, [2], 'ok', 'Maker', false, reviewed(j.items), { via: 'direct', self: true, actor: 'u_maker' })).ok, true);
+  assert.equal(approvals.status('alpha').self, true);
+  assert.equal(j.items[0].checkedSelf, true);
+  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Maker', false, null, {})).status, 409, 'approved rows are not "removed"');
+  assert.equal((await jobs.checkAction(j, [3], 'ok', 'Other', false, reviewed(j.items), { via: 'direct', actor: 'u_other' })).ok, true);
+  assert.equal(approvals.status('beta').self, undefined);
+  assert.equal(j.items[1].checkedSelf, undefined);
+});

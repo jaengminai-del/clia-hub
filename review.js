@@ -637,7 +637,7 @@ router.get('/api/v1/review/list', (req, res) => {
     }
     const a = approvals.status(p.slug);
     return { slug: p.slug, url: p.url, country: p.country, model: p.model, title: p.title, thumb: p.thumb, dv: p.dv, grp: p.grp, crawled_at: p.crawled_at,
-      approval: { status: a.status, via: a.via || '', by: a.by || '', at: a.at || 0, comment: a.comment || '' }, prep };
+      approval: { status: a.status, via: a.via || '', by: a.by || '', at: a.at || 0, comment: a.comment || '', ...(a.self ? { self: true } : {}) }, prep };
   }).sort((a, b) => b.crawled_at - a.crawled_at);
   res.json({ gate: approvals.gateOn(), countries, products, hidden: inCountry.length - shown.length, queue: queueStats() });
 });
