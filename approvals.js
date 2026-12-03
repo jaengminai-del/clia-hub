@@ -54,14 +54,14 @@ function status(slug) {
 const isApproved = (slug) => status(slug).status === 'approved';
 
 const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
-function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null }) {
+function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null, self = false }) {
   const s = cleanSlug(slug);
   if (!s || s.startsWith('_') || !fs.existsSync(path.join(cr.OUT_DIR, s, 'mirror.json'))) return null;
   const fp = fileOf(s);
   if (state === 'pending') { try { fs.unlinkSync(fp); } catch (_) {} return { status: 'pending' }; }
   const sum = cr.productSummary(s);
   const rec = { state, by: String(by).slice(0, 120), at: Date.now() / 1000, via: String(via).slice(0, 20),
-    comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), ...(annotations && annotations.length ? { annotations: require('./review-log').cleanAnnotations(annotations) } : {}), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes) };
+    comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), ...(annotations && annotations.length ? { annotations: require('./review-log').cleanAnnotations(annotations) } : {}), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes), ...(self && state === 'approved' ? { self: true } : {}) };   // 본인 승인 (만든 사람 = 승인자)
   fs.writeFileSync(fp, JSON.stringify(rec, null, 1));
   require('./crawl-store').pushPaths([fp]).catch((e) => console.warn('[approvals] 버킷 업로드 실패', e.message));
   return status(s);
@@ -115,19 +115,23 @@ async function post(req, res, slugs) {
   if (who.by) b.by = who.by;
   const state = b.state === 'pending' ? 'pending' : STATES.has(b.state) ? b.state : null;
   if (!state) return res.status(400).json({ error: "state must be 'approved', 'rejected', 'changes_requested' or 'pending'" });
-  if (state === 'approved') {   // 본인 승인 금지: 벌크로 그 제품을 만든 사람은 승인 못 한다 (관리자는 대리 승인 — via admin_override). 기록 없는 예전 제품은 제한 없음
+  const own = new Set();   // 본인 승인: 벌크로 그 제품을 만든 사람이 승인 → 기록에 self:true (매니저도 된다 · 관리자는 via admin_override). 기록 없는 예전 제품은 해당 없음
+  if (state === 'approved') {
     const bj = require('./bulk-jobs'), mine = [];
-    for (const s of slugs) { const m = await bj.madeByOf(cleanSlug(s)); const r = m && guard.selfApproval(req, [m.id]); if (r === 'self_approval') mine.push(cleanSlug(s)); else if (r) b.via = r; }
+    for (const s of slugs) {
+      const m = await bj.madeByOf(cleanSlug(s)), r = m && guard.selfApproval(req, [m.id]);
+      if (r === 'self_approval') mine.push(cleanSlug(s)); else if (r) { own.add(cleanSlug(s)); if (r === 'admin_override') b.via = r; }
+    }
     if (mine.length) return res.status(403).json({ error: 'self_approval', code: 'self_approval', slugs: mine });
   }
   if (state === 'rejected' && !String(b.comment || '').trim()) return res.status(400).json({ error: 'comment required to reject' });
   const items = {}, missing = [];
   for (const s of slugs) {
-    const r = write(s, { state, by: b.by, via: b.via, comment: b.comment, pos: b.pos, hashes: b.hashes && b.hashes[cleanSlug(s)] ? b.hashes[cleanSlug(s)] : b.hashes });
+    const r = write(s, { state, by: b.by, via: b.via, self: own.has(cleanSlug(s)), comment: b.comment, pos: b.pos, hashes: b.hashes && b.hashes[cleanSlug(s)] ? b.hashes[cleanSlug(s)] : b.hashes });
     if (r) items[cleanSlug(s)] = r; else missing.push(cleanSlug(s));
   }
   const action = { approved: 'approve', rejected: 'reject', changes_requested: 'request_changes', pending: 'reset' }[state];
-  require('./review-log').append(Object.keys(items).map((slug) => ({ slug, action, by: b.by, actor: who.actor, via: b.via || 'review', comment: b.comment, pos: b.pos })))
+  require('./review-log').append(Object.keys(items).map((slug) => ({ slug, action, by: b.by, actor: who.actor, via: b.via || 'review', self: own.has(slug), comment: b.comment, pos: b.pos })))
     .catch((e) => console.warn('[approvals] 기록 실패', e.message));
   console.log(`[approvals] ${state} ${Object.keys(items).length}개${missing.length ? ` (없는 제품 ${missing.length})` : ''} via=${b.via || ''}`);
   res.json({ gate: gateOn(), items, missing });

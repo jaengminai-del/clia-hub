@@ -745,6 +745,7 @@ function clearConfirmation(it) {
   delete it.checkedContentDigest;
   delete it.checkedBy;
   delete it.checkedAt;
+  delete it.checkedSelf;
 }
 function checkAction(j, rows, action, by, override, reviewed, meta = {}) {
   return transact(j, async () => {
@@ -757,7 +758,7 @@ const LOG_ACTION = { ok: 'approve', changes: 'request_changes', remove: 'remove'
 function logDecision(j, its, action, by, meta) {
   require('./review-log').append(units(its).map(u => ({ job: j.id, rows: u.map(x => x.row), slug: u[0].bundle ? '' : u[0].slug,
     slugs: u[0].bundle ? u[0].bundle.map(x => x.slug).filter(Boolean) : [], model: u[0].model || u[0].title || '', channel: j.channel,
-    action: LOG_ACTION[action], by, actor: meta.actor || null, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
+    action: LOG_ACTION[action], by, actor: meta.actor || null, via: meta.via || 'direct', self: action === 'ok' && !!meta.self, share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
     annotations: action === 'changes' ? meta.annotations : null })))
     .catch(e => console.warn('[bulk] review log', j.id, e.message));
 }
@@ -800,11 +801,12 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
           stamped.set(it.slug, it.hash);
           const prior = approvals.status(it.slug);
           const hashes = prior.status === 'approved' ? prior.hashes : null;
-          approvals.write(it.slug, { state: 'approved', by: who, via: meta.via === 'share' ? 'share' : meta.via === 'admin_override' ? 'admin_override' : override ? 'bulk-override' : 'bulk',
+          approvals.write(it.slug, { state: 'approved', by: who, self: !!meta.self, via: meta.via === 'share' ? 'share' : meta.via === 'admin_override' ? 'admin_override' : override ? 'bulk-override' : 'bulk',
             hashes: { ...hashes, [j.channel]: it.hash } });
         }
         Object.assign(it, { check: 'ok', checkedBy: who, checkedAt: Date.now(),
           checkedHash: it.hash, checkedChannel: j.channel, checkedContentDigest: it.contentDigest });
+        if (meta.self) it.checkedSelf = true; else delete it.checkedSelf;   // 본인 승인 (만든 사람 = 승인자) — Review 목록에 표시
       }
     } else if (action === 'remove') {
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; delete staged.retrying; delete staged.redo; } })));

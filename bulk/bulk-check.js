@@ -993,7 +993,7 @@
       const fam = familyOf(u);
       const aiBad = !busy(u) && !empty(u) && aiRows(u).some((x) => !x.ok), nAnn = ((it.change && it.change.annotations) || []).length;
       cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>`
-        : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}</div>`);
+        : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && u.some((x) => x.checkedSelf) ? `<em class="rv-chip rv-c-self">${e(T.selfOk)}</em>` : ''}${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}</div>`);
       cmp();
       hist(u);
       nav({ step: inCheck ? 'check' : 'review', view: 'one', set: all ? null : 'needs', row: it.row }, C.push); C.push = false;

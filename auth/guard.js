@@ -132,12 +132,14 @@ async function middleware(req, res, next) {
 
 /** 서버가 자기 API 를 부를 때 붙이는 머리 (bulk-jobs.js · review.js) */
 const internalHeaders = () => ({ 'x-clia-internal': INTERNAL });
-/** 본인 승인 (2026-12-03 장혁님 결정): 자기가 만든 작업(벌크 작업 createdBy · 제품을 만든 사람)은 승인 못 한다.
- *  creators: 만든 사람 계정 id 목록 (없으면 예전 작업 — 제한 없음). → null(괜찮음) | 'self_approval'(막음) | 'admin_override'(관리자 대리 승인, 기록에 남긴다) */
+/** 본인 승인 (2026-12-03 장혁님 결정): 자기가 만든 작업(벌크 작업 createdBy · 제품을 만든 사람)을 승인하는지.
+ *  매니저는 해도 된다 (요청 · 제작이 한 사람뿐인 작은 법인) — 기록에 self:true. 관리자는 via admin_override + self:true.
+ *  creators: 만든 사람 계정 id 목록 (없으면 예전 작업 — 해당 없음).
+ *  → null(본인 것 아님) | 'self'(매니저 본인 승인) | 'admin_override'(관리자) | 'self_approval'(승인 권한이 없는 사람 — 막음, 보통은 그 전에 403) */
 function selfApproval(req, creators) {
   const u = req && req.user;
   if (!u || u.kind !== 'user' || !(creators || []).filter(Boolean).includes(u.id)) return null;
-  return u.role === 'admin' ? 'admin_override' : 'self_approval';   // 매니저는 다른 매니저나 관리자가 승인한다
+  return u.role === 'admin' ? 'admin_override' : roles.can(u.role, 'review.approve') ? 'self' : 'self_approval';
 }
 /** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
 const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});

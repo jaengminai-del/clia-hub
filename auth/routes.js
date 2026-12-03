@@ -269,7 +269,8 @@ for (const op of ['approve', 'reject', 'update', 'suspend', 'activate']) {
     const b = req.body || {};
     const r = await store.change(req.admin.id, req.params.id, op, { role: b.role, corps: b.corps, name: b.name, team: b.team });
     if (r.error) return err(res, r);
-    const kind = { approve: 'approved', reject: 'rejected', suspend: 'suspended', activate: 'activated' }[op];
+    // 수정(update)은 권한 · 역할 · 담당 법인이 실제로 바뀌었을 때만 알린다 (관리자끼리 바꿔도 같다 — 2026-12-03)
+    const kind = { approve: 'approved', reject: 'rejected', suspend: 'suspended', activate: 'activated', update: r.changed ? 'access_changed' : null }[op];
     if (kind && b.notify !== false) sendAcc(kind, r.account, req, { by: req.admin.name });
     res.json({ account: store.view(r.account), pending: store.pendingCount() });
   });
@@ -291,7 +292,7 @@ router.post('/api/v1/accounts/:id/temp-password', admin, json, async (req, res) 
   res.json({ temp: r.temp, sent });
 });
 // 메일 미리 보기 (관리자): 어떤 메일이 언제 가는지 — 견본 값으로. 로고는 메일의 첨부(cid) 대신 같은 그림 파일
-const PREVIEW_KINDS = ['code', 'join', 'code_password', 'signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'created', 'temp_password', 'invite', 'reset', 'password_changed'];
+const PREVIEW_KINDS = ['code', 'join', 'code_password', 'signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'access_changed', 'created', 'temp_password', 'invite', 'reset', 'password_changed'];
 router.get('/api/v1/accounts/mail-preview', admin, (req, res) => {
   const kind = String(req.query.kind || ''), lang = String(req.query.lang || 'en'), mail = require('../bulk-mail');
   if (!PREVIEW_KINDS.includes(kind)) return res.json({ kinds: PREVIEW_KINDS });

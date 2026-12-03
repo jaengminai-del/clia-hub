@@ -306,8 +306,9 @@ async function change(actor, id, op, { role, corps, name, team } = {}) {
       ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}) });
     saveA();
     logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, corps: a.corps, status: a.status } });
-    if (op === 'update' && (before.role !== a.role || String(before.corps) !== String(a.corps))) endSessions(a.id);   // 권한이 바뀌면 다시 로그인
-    return { account: a };
+    const changed = before.role !== a.role || String(before.corps) !== String(a.corps);
+    if (op === 'update' && changed) endSessions(a.id);   // 권한이 바뀌면 다시 로그인
+    return { account: a, changed };
   }
   if (op === 'reject') {
     if (a.status !== 'pending') return { error: 'not_pending', status: 409 };

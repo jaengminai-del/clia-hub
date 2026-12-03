@@ -508,7 +508,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'new@lge.com', password: r.json.temp } })).json.user.mustChange, true);
   // 미리 보기: 관리자만 · 모든 종류 · 다섯 언어
   r = await call('GET', '/api/v1/accounts/mail-preview', { sid: adminSid });
-  assert.equal(r.json.kinds.length, 14);
+  assert.equal(r.json.kinds.length, 15);
   for (const kind of r.json.kinds) for (const lang of ['en', 'ko', 'th', 'de', 'ar']) {
     const p = await call('GET', `/api/v1/accounts/mail-preview?kind=${kind}&lang=${lang}`, { sid: adminSid });
     assert.equal(p.status, 200, kind + lang); assert.match(p.text, /<meta name="clia-subject" content="[^"]+">/); assert.ok(!p.text.includes('cid:'), 'logo as a file in previews');
@@ -763,7 +763,7 @@ test('viewers from before 2026-12-03 (all corporations, no list): they see nothi
   assert.equal(store.view(store.byEmail('viewer@lge.com')).needsCorp, false);
 });
 
-test('self-approval: a Manager cannot approve a bulk job they made (403 self_approval) — another Manager can; Editors cannot approve at all; admins can, recorded as admin_override; old jobs are not limited', async (t) => {
+test('self-approval: a Manager can approve a bulk job they made — recorded self:true (small corporations); another Manager too; Editors cannot approve at all; admins recorded admin_override + self; old jobs are not marked', async (t) => {
   await fresh(t);
   const { sid, boss } = await people(t);
   const ed = store.byEmail('manager@lge.com'), pr = store.byEmail('editor@lge.com'), m2 = store.byEmail('manager2@lge.com');
@@ -773,7 +773,7 @@ test('self-approval: a Manager cannot approve a bulk job they made (403 self_app
   t.mock.method(jobs, 'getJob', async (id) => JOBS[id] || null);
   t.mock.method(jobs, 'jobView', (j) => ({ id: j.id, createdBy: j.createdBy || null }));
   const calls = [];
-  t.mock.method(jobs, 'checkAction', async (j, rows, action, by, override, reviewed, meta) => { calls.push({ job: j.id, action, by, via: meta.via, actor: meta.actor }); return {}; });
+  t.mock.method(jobs, 'checkAction', async (j, rows, action, by, override, reviewed, meta) => { calls.push({ job: j.id, action, by, via: meta.via, self: meta.self, actor: meta.actor }); return {}; });
   t.mock.method(crawler, 'productSummary', (slug) => (/-th-/.test(slug) ? { slug, country: 'th', url: 'https://www.lg.com/th/x/' } : null));
   const { call, base } = await app(t, 'on');
   const real = express(); real.use(express.json()); real.use(guard.middleware); real.use(require('../bulk-routes').router); real.use(require('../approvals').router);
@@ -781,16 +781,16 @@ test('self-approval: a Manager cannot approve a bulk job they made (403 self_app
   const rb = 'http://127.0.0.1:' + server.address().port;
   const post = async (p, s0, body) => { const r = await fetch(rb + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${guard.COOKIE}=${s0}` }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
   const check = (job, s0, action = 'ok') => post(`/api/v1/bulk/jobs/${job}/check`, s0, { rows: [1], action });
-  // 매니저는 자기가 만든 작업을 승인 못 한다
+  // 매니저는 자기가 만든 작업도 승인한다 (요청 · 제작이 한 사람뿐인 작은 법인 — 2026-12-03) · 기록에 self:true
   let r = await check(MINE, sid.manager);
-  assert.deepEqual([r.status, r.json.code], [403, 'self_approval']);
-  assert.equal(calls.length, 0, 'nothing recorded');
-  assert.equal((await check(MINE, sid.manager, 'changes')).status, 200, 'only approving is limited — the maker can still ask for changes');
-  // 다른 매니저는 승인한다 · 다른 사람이 만든 작업 · 예전 작업(createdBy 없음)도
+  assert.equal(r.status, 200, 'a Manager approves their own job');
+  assert.equal((await check(MINE, sid.manager, 'changes')).status, 200);
+  // 다른 매니저 · 다른 사람이 만든 작업 · 예전 작업(createdBy 없음): self 아님
   assert.equal((await check(MINE, sid.manager2)).status, 200, 'another Manager approves it');
   assert.equal((await check(PROD, sid.manager)).status, 200);
-  assert.equal((await check(OLD, sid.manager)).status, 200, 'old jobs without a maker are not limited');
-  assert.deepEqual(calls.filter((c) => c.action === 'ok').map((c) => [c.job, c.via, c.actor]), [[MINE, 'direct', m2.id], [PROD, 'direct', ed.id], [OLD, 'direct', ed.id]]);
+  assert.equal((await check(OLD, sid.manager)).status, 200, 'old jobs without a maker are not marked');
+  assert.deepEqual(calls.filter((c) => c.action === 'ok').map((c) => [c.job, c.via, c.self, c.actor]),
+    [[MINE, 'direct', true, ed.id], [MINE, 'direct', false, m2.id], [PROD, 'direct', false, ed.id], [OLD, 'direct', false, ed.id]]);
   // 에디터는 승인 자체가 안 된다 (자기 것이든 남의 것이든) — 수정 요청은 된다
   r = await check(PROD, sid.editor);
   assert.deepEqual([r.status, r.json.code], [403, 'forbidden']);
@@ -801,7 +801,7 @@ test('self-approval: a Manager cannot approve a bulk job they made (403 self_app
   calls.length = 0;
   assert.equal((await check(BOSS, sid.admin)).status, 200);
   assert.equal((await check(MINE, sid.admin)).status, 200);
-  assert.deepEqual(calls.map((c) => [c.job, c.via, c.actor]), [[BOSS, 'admin_override', boss.id], [MINE, 'direct', boss.id]]);
+  assert.deepEqual(calls.map((c) => [c.job, c.via, c.self, c.actor]), [[BOSS, 'admin_override', true, boss.id], [MINE, 'direct', false, boss.id]]);
   // 제품 단위 승인(Review 화면): 벌크로 그 제품을 만든 사람 기록 → 같은 규칙
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-self-')), oldOut = crawler.OUT_DIR;
   crawler.OUT_DIR = dir; t.after(() => { crawler.OUT_DIR = oldOut; fs.rmSync(dir, { recursive: true, force: true }); });
@@ -815,19 +815,27 @@ test('self-approval: a Manager cannot approve a bulk job they made (403 self_app
   await jobs._noteMadeBy({ id: BOSS, items: [{ bundle: [{ slug: S3 }, { slug: 'www-lg-com-th-x' }] }], createdBy: { id: boss.id, name: boss.name, at: 2 } });
   assert.deepEqual(await jobs.madeByOf(S), { id: ed.id, name: ed.name, job: MINE, at: 1 });
   assert.equal(await jobs.madeByOf(S2), null, 'never made in a bulk job → no maker');
+  const A = require('../approvals'), RL = require('../review-log');
+  r = await post(`/api/v1/approvals/${S}`, sid.manager, { state: 'changes_requested', comment: 'x' });
+  assert.equal(r.status, 200, 'the maker can ask for changes');
   r = await post(`/api/v1/approvals/${S}`, sid.manager, { state: 'approved' });
-  assert.deepEqual([r.status, r.json.code, r.json.slugs], [403, 'self_approval', [S]]);
+  assert.equal(r.status, 200, 'a Manager approves their own product');
+  assert.equal(A.status(S).self, true, 'approval record: self:true');
+  assert.equal((await post(`/api/v1/approvals/${S}`, sid.editor, { state: 'approved' })).status, 403, 'editors cannot approve products');
   r = await post('/api/v1/approvals', sid.manager, { slugs: [S2, S], state: 'approved' });
-  assert.equal(r.status, 403, 'a list approval with one of your own is refused as a whole');
-  assert.equal((await post(`/api/v1/approvals/${S2}`, sid.manager, { state: 'approved' })).status, 200, 'products without a maker are not limited');
-  assert.equal((await post(`/api/v1/approvals/${S}`, sid.manager, { state: 'changes_requested', comment: 'x' })).status, 200, 'the maker can still ask for changes');
-  assert.equal((await post(`/api/v1/approvals/${S}`, sid.editor, { state: 'approved' })).status, 403, 'editors cannot approve products either');
-  assert.equal((await post(`/api/v1/approvals/${S}`, sid.manager2, { state: 'approved' })).status, 200, 'another Manager approves the product');
+  assert.equal(r.status, 200);
+  assert.deepEqual([A.status(S2).self, A.status(S).self], [undefined, true], 'only the product they made is marked in a list approval');
+  r = await post(`/api/v1/approvals/${S}`, sid.manager2, { state: 'approved' });
+  assert.equal(r.status, 200); assert.equal(A.status(S).self, undefined, 'another Manager → not self');
+  await new Promise((res) => setTimeout(res, 30));
+  const apv = RL.forSlug(S).filter((e) => e.action === 'approve');
+  assert.deepEqual(apv.map((e) => [e.actor, !!e.self]).sort(), [[ed.id, true], [ed.id, true], [m2.id, false]].sort(), 'review history keeps self:true');
   r = await post(`/api/v1/approvals/${S3}`, sid.admin, { state: 'approved' });
   assert.equal(r.status, 200);
-  assert.equal(require('../approvals').status(S3).via, 'admin_override');
+  assert.deepEqual([A.status(S3).via, A.status(S3).self], ['admin_override', true]);
   await new Promise((res) => setTimeout(res, 30));
-  assert.equal(require('../review-log').forSlug(S3).find((e) => e.action === 'approve').via, 'admin_override');
+  const ae = RL.forSlug(S3).find((e) => e.action === 'approve');
+  assert.deepEqual([ae.via, ae.self], ['admin_override', true]);
   void call; void base;
 });
 
@@ -862,4 +870,55 @@ test('old accounts move on load (once): approver · approve duty → Manager, op
   assert.equal(r.account.role, 'manager');
   assert.equal(v('u_ed').needsRole, false);
   assert.equal(v('u_odd').needsRole, true, 'saving corporations alone keeps the flag until a role is chosen');
+});
+
+test('admins manage each other: demote to Member · Editor and back, suspend and reactivate; last active admin and self-suspend are refused; history keeps actor and before/after; the person gets an email', async (t) => {
+  const sent = [], realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test';
+  await fresh(t);
+  const { sid, boss } = await people(t);
+  const b2 = (await store.signup({ email: 'admin2@lge.com', firstName: 'Ann', lastName: 'Admin', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  await store.change(boss.id, b2.id, 'approve', { role: 'admin' });
+  const sidB = store.newSession(b2.id);
+  const { call } = await app(t, 'on');
+  const mailsTo = async (addr) => { for (let i = 0; i < 30; i++) { if (sent.some((m) => m.to[0] === addr)) break; await new Promise((r) => setTimeout(r, 10)); } return sent.filter((m) => m.to[0] === addr).map((m) => m.subject); };
+  // 다른 관리자 행도 같은 목록 · 같은 수정 (관리자 A → 관리자 B 를 Member · Editor 로)
+  assert.ok((await call('GET', '/api/v1/accounts', { sid: sid.admin })).json.accounts.some((a) => a.id === b2.id && a.access === 'admin'));
+  let r = await call('POST', `/api/v1/accounts/${b2.id}/update`, { sid: sid.admin, body: { role: 'editor', corps: ['th'] } });
+  assert.equal(r.status, 200); assert.deepEqual([r.json.account.role, r.json.account.access, r.json.account.corps], ['editor', 'member', ['th']]);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sidB })).json.user, null, 'a change of access ends their sessions');
+  assert.deepEqual(await mailsTo('admin2@lge.com'), ['Your CLIA access changed']);
+  assert.match(sent.at(-1).text, /Access · Role: Member · Editor\n/);
+  let ev = store.events({ target: b2.id }).find((e) => e.type === 'update');
+  assert.deepEqual([ev.actor, ev.before.role, ev.after.role, ev.after.corps], [boss.id, 'admin', 'editor', ['th']]);
+  // 다시 관리자로 (승격)
+  r = await call('POST', `/api/v1/accounts/${b2.id}/update`, { sid: sid.admin, body: { role: 'admin' } });
+  assert.deepEqual([r.status, r.json.account.role, r.json.account.corps], [200, 'admin', []]);
+  // 이름 · 팀만 저장하면 메일 없음
+  sent.length = 0;
+  assert.equal((await call('POST', `/api/v1/accounts/${b2.id}/update`, { sid: sid.admin, body: { role: 'admin', team: 'HQ' } })).status, 200);
+  await new Promise((res) => setTimeout(res, 50));
+  assert.deepEqual(sent.map((m) => m.subject), [], 'no email when nothing about access changed');
+  // 다른 관리자 중지 · 다시 활성 (B 가 A 를)
+  const sidB2 = store.newSession(b2.id);
+  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/suspend`, { sid: sidB2 })).status, 200, 'an admin suspends another admin');
+  assert.deepEqual(await mailsTo('boss@lge.com'), ['Your CLIA account is suspended']);
+  assert.equal(store.events({ target: boss.id }).find((e) => e.type === 'suspend').actor, b2.id);
+  // B 는 이제 마지막 활성 관리자: 자기 강등 409 · 자기 중지 409
+  assert.equal((await call('POST', `/api/v1/accounts/${b2.id}/update`, { sid: sidB2, body: { role: 'manager', corps: ['th'] } })).json.code, 'last_admin');
+  r = await call('POST', `/api/v1/accounts/${b2.id}/suspend`, { sid: sidB2 });
+  assert.deepEqual([r.status, r.json.code], [409, 'last_admin']);
+  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/activate`, { sid: sidB2 })).status, 200);
+  // 관리자가 둘이면: 자기 중지는 여전히 409 (self) · 자기 강등은 된다 (다른 관리자가 있으니)
+  r = await call('POST', `/api/v1/accounts/${b2.id}/suspend`, { sid: sidB2 });
+  assert.deepEqual([r.status, r.json.code], [409, 'self']);
+  r = await call('POST', `/api/v1/accounts/${b2.id}/update`, { sid: sidB2, body: { role: 'manager', corps: ['th'] } });
+  assert.deepEqual([r.status, r.json.account.role], [200, 'manager'], 'self-demotion is allowed while another admin is active');
+  // 이제 boss 가 마지막 관리자: 강등 409
+  const sidA = store.newSession(boss.id);
+  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/update`, { sid: sidA, body: { role: 'editor', corps: ['th'] } })).json.code, 'last_admin');
 });

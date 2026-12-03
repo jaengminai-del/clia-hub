@@ -507,11 +507,11 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   // 승인 · 수정 요청 · 빼기 · 되돌리기는 Review 에서 한 번에 (몇백 행, 전체 선택) · 다시 준비는 한 제품씩
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, b.action === 'retry' ? 50 : 5000);
   const guard = require('./auth/guard'), who = guard.actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
-  // 본인 승인 금지: 자기가 만든 작업은 다른 승인자가 (관리자는 대리 승인 — 기록 via admin_override). createdBy 없는 예전 작업은 제한 없음
+  // 본인 승인: 만든 사람(createdBy)이 승인하면 기록에 self:true — 매니저도 된다, 관리자는 via admin_override. createdBy 없는 예전 작업은 해당 없음
   const self = String(b.action || '') === 'ok' ? guard.selfApproval(req, [j.createdBy && j.createdBy.id]) : null;
   if (self === 'self_approval') return res.status(403).json({ error: 'self_approval', code: 'self_approval' });
   const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), who.by || b.by, !!b.override, b.reviewed,
-    { via: self || 'direct', actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
+    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(bulkJobs.jobView(j));
 });
