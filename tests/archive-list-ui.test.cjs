@@ -280,10 +280,46 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
   assert.ok(ll.left > cc.right && ll.left - cc.right < 24 && Math.abs(ll.top - cc.top) < 2, JSON.stringify([cc, ll]));
   const sides = await pg.$$eval('#vw .vc:not(.on)', (cs) => cs.map((c) => c.getBoundingClientRect()).filter((r) => r.right > 0 && r.left < innerWidth).length);
   assert.ok(sides >= 1);
-  // 문제를 누르면 그 자리만 밝게 · 그 자리로
+  // 가운데 PDP 는 기본이 원본 그대로: 빨간 테두리 · 번호 · 빗금 · 회색 칸 · 흐리게 없음 (양옆 카드도)
+  await pg.mouse.move(5, 890);
+  const look = () => pg.evaluate(() => {
+    const c = document.querySelector('#vw .vc.on'), im = c.querySelector('.blk.im.bad');
+    return { mking: document.getElementById('vw').classList.contains('mking'), border: getComputedStyle(c).borderTopColor,
+      badges: [...c.querySelectorAll('.mk')].filter((x) => getComputedStyle(x).display !== 'none').length, top0: getComputedStyle(c.querySelector('.top0')).display,
+      ring: getComputedStyle(im.querySelector('i')).boxShadow, hatch: [...c.querySelectorAll('.pg .im')].some((x) => getComputedStyle(x).backgroundImage !== 'none'),
+      dim: [...c.querySelectorAll('[data-p] .mk')].filter((x) => getComputedStyle(x).opacity !== '1').length, lit: c.querySelector('.vsc .lit') === im, pick: c.querySelector('.vsc').classList.contains('pick'),
+      side: [...document.querySelectorAll('#vw .vc:not(.on)')].every((x) => [...x.querySelectorAll('.mk')].every((m) => getComputedStyle(m).display === 'none') && [...x.querySelectorAll('.im.bad i')].every((i) => getComputedStyle(i).boxShadow === 'none')) };
+  });
+  const L0 = await look();
+  assert.deepEqual([L0.mking, L0.badges, L0.top0, L0.ring, L0.hatch, L0.side, L0.border === 'rgb(165, 0, 52)'], [false, 0, 'none', 'none', false, true, false], JSON.stringify(L0));
+  // 문제 목록 위에 마우스 → 모든 문제 마킹 (가운데 카드만)
+  const lb = await pg.$eval('#vwL', (x) => x.getBoundingClientRect().toJSON());
+  await pg.mouse.move(lb.right - 6, lb.bottom - 4);
+  await pg.waitForFunction(() => document.getElementById('vw').classList.contains('mking'));
+  const L1 = await look();
+  assert.deepEqual([L1.badges > 0, L1.top0, /253, 49, 46/.test(L1.ring), L1.pick, L1.dim, L1.side, L1.border], [true, 'flex', true, false, 0, true, 'rgb(165, 0, 52)'], JSON.stringify(L1));
+  // 한 줄에 마우스 → 그 문제 마킹은 진하게 (나머지는 옅게) · 그 자리로 스크롤
+  await pg.hover('#vwL [data-k="2"]');
+  await pg.waitForFunction(() => document.querySelector('#vw .vc.on .vsc').classList.contains('pick'));
+  const L2 = await look();
+  assert.ok(L2.lit && /5px/.test(L2.ring), JSON.stringify(L2));
+  await pg.waitForFunction(() => { const sc = document.querySelector('#vw .vc.on .vsc'), b = sc.querySelector('.blk.lit'); return Math.abs(sc.scrollTop - Math.min(b.offsetTop - 24, sc.scrollHeight - sc.clientHeight)) < 4; });
+  // 목록을 벗어나면 다시 원본
+  await pg.mouse.move(5, 890);
+  await pg.waitForFunction(() => !document.getElementById('vw').classList.contains('mking'));
+  assert.equal((await look()).badges, 0);
+  // 줄을 누르면 고정 (목록을 벗어나도 남음 — 터치 화면도) · 다시 누르거나 Esc 로 해제 (Esc 는 먼저 해제, 그다음 닫기)
   await pg.click('#vwL [data-k="2"]');
-  assert.ok(await pg.$eval(`${on} .vsc`, (s) => s.classList.contains('focus') && s.querySelector('.blk.lit') === s.querySelector('.blk.im.bad')));
-  assert.ok(await pg.$eval('#vwL [data-k="2"]', (b) => b.classList.contains('on')));
+  await pg.mouse.move(5, 890);
+  const L3 = await look();
+  assert.deepEqual([L3.mking, L3.pick, L3.lit, await pg.$eval('#vwL [data-k="2"]', (b) => b.classList.contains('on'))], [true, true, true, true]);
+  await pg.keyboard.press('Escape');
+  assert.deepEqual([(await look()).mking, await pg.isHidden('#vw')], [false, false]);
+  await pg.click('#vwL [data-k="2"]'); await pg.mouse.move(5, 890);
+  await pg.click('#vwL [data-k="2"]'); await pg.mouse.move(5, 890);
+  assert.equal((await look()).mking, false);
+  // 목록 화면의 카드 썸네일 마킹은 그대로
+  assert.equal(await pg.$eval(`${brCard} .blk.im.bad i`, (i) => /253, 49, 46/.test(getComputedStyle(i).boxShadow)), true);
   // ← → · 화살표 · 옆 장 누르기
   await pg.keyboard.press('ArrowRight');
   await pg.waitForFunction((n) => document.getElementById('vwN').textContent.endsWith(` ${n} / 6`), bi + 2);
