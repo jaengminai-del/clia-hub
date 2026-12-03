@@ -9,17 +9,17 @@
    언어: 영어(기본) · 한국어만 — 다른 lang 값은 영어로. 머리의 언어 알약(허브와 같은 .tb-corp.has-lang)을 누르면 바뀐다. */
 (function () {
   const TX = {
-    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Product import', hub: 'Back to CLIA', menu: 'Admin menu', lang: 'Language' },
-    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 가져오기', hub: 'CLIA로 돌아가기', menu: '어드민 메뉴', lang: '언어' },
+    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Register products', hub: 'Back to CLIA', menu: 'Admin menu', lang: 'Language' },
+    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 등록하기', hub: 'CLIA로 돌아가기', menu: '어드민 메뉴', lang: '언어' },
   };
   const ICON = {
     accounts: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/>',
     mails: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
-    imports: '<path d="M12 3v11m0 0-4-4m4 4 4-4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+    imports: '<path d="M12 15V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     hub: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
   };
   // [id, 주소] — 레일 위쪽에 차례로. "CLIA로 돌아가기"는 레일 아래쪽
-  const NAV = [['accounts', '/admin/accounts/'], ['mails', '/admin/accounts/mails.html'], ['imports', '/admin/products/']];   // 제품 가져오기 (admin-imports.js)
+  const NAV = [['accounts', '/admin/accounts/'], ['mails', '/admin/accounts/mails.html'], ['imports', '/admin/products/']];   // 제품 등록하기 (admin-imports.js)
   const LANGS = { en: 'EN', ko: '한국어' };   // 어드민 화면은 영어 · 한국어만 (2026-12-03). 받는 사람에게 가는 메일은 다섯 언어 그대로
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
