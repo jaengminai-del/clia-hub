@@ -73,6 +73,7 @@ const ROUTES = [
   ['GET', '/media/*', 'public'],                    // 상세 이미지 · 캡처 · 내보낸 파일 — Shopee · Lazada 가 엑셀의 이미지 주소를 로그인 없이 받는다
   // ── 계정 관리 ──
   ['*', '/api/v1/accounts', 'accounts'], ['*', '/api/v1/accounts/*', 'accounts'],
+  ['*', '/api/v1/admin', 'accounts'], ['*', '/api/v1/admin/*', 'accounts'],   // 어드민 API (2026-12-03)
   // ── 요청 티켓 (2026-12-03, requests-routes.js 가 역할 · 담당 법인을 따로 본다 — Manager 만 만들기 등) ──
   ['*', '/api/v1/requests', 'user'], ['*', '/api/v1/requests/*', 'user'],
   // ── 벌크 ──
@@ -116,14 +117,17 @@ const ROUTES = [
 ];
 
 // 앱 폴더 (화면) — HTML 은 아래 권한, 나머지 파일(JS · CSS · 그림 · 글꼴)은 누구나
-const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'accounts', 'requests'];
+const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'admin', 'requests'];   // accounts/ → admin/accounts/ (2026-12-03)
 const PAGES = {
   clia: 'public',      // 허브 틀 — 로그인 화면이 여기 있다. 제품 목록 등 내용은 API 가 막는다
   review: 'public',    // 검토 · 승인 화면 틀 — 공유 링크의 「LG.com과 비교」 새 탭이 쓴다 (내용은 API 가 막는다)
   auth: 'public',      // 로그인 · 가입 · 비밀번호 재설정 · 권한 없음
-  bulk: 'bulk.view', archive: 'archive.read', accounts: 'accounts', guide: 'user', requests: 'user',
+  bulk: 'bulk.view', archive: 'archive.read', admin: 'accounts', guide: 'user', requests: 'user',   // admin: 어드민 (계정 관리 등) — 관리자만
   'amazon-aplus': 'read', 'ebay-listing': 'read', 'shopee-lazada-pdp': 'read', css: 'public', fonts: 'public', shared: 'public',
 };
+
+// 옮긴 폴더: 예전 주소는 새 주소로 보내기만 한다 (admin-routes.js) — 누구나 받고, 새 주소가 다시 검사한다
+const MOVED = { accounts: 'public' };   // /accounts/ → /admin/accounts/ (2026-12-03)
 
 // 주소 → 정규식 (':이름' 한 칸 · '*' 나머지 전부)
 function compile(p) {
@@ -148,7 +152,7 @@ function match(method, path) {
 /** 화면 · 파일 주소 → 필요한 권한 ('public' · 'user' · cap · 'admin-only') */
 function pageCap(path) {
   const seg = path.split('/')[1] || '';
-  if (!APP_DIRS.includes(seg)) return 'admin-only';
+  if (!APP_DIRS.includes(seg)) return MOVED[seg] || 'admin-only';
   const isPage = /\/$/.test(path) || /\.html?$/i.test(path) || !/\.[a-z0-9]{1,6}$/i.test(path.split('/').pop());
   if (!isPage) return 'public';
   return PAGES[seg] || 'read';

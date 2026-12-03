@@ -72,7 +72,7 @@
     let acc = $('railAccounts');
     const admin = can('accounts');
     if (admin && !acc && rail) {
-      rail.insertAdjacentHTML('beforebegin', `<button class="clia-rail-item" id="railAccounts" type="button" onclick="location.href='/accounts/'"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span id="railAccountsL"></span><b class="clia-rail-badge" id="railAccountsN" hidden></b><i class="clia-rail-dot" id="railAccountsDot" hidden></i></button>`);
+      rail.insertAdjacentHTML('beforebegin', `<button class="clia-rail-item" id="railAccounts" type="button" onclick="location.href='/admin/accounts/?lang='+encodeURIComponent(document.documentElement.lang||'en')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span id="railAccountsL"></span><b class="clia-rail-badge" id="railAccountsN" hidden></b><i class="clia-rail-dot" id="railAccountsDot" hidden></i></button>`);
       acc = $('railAccounts');
     }
     if (acc) {

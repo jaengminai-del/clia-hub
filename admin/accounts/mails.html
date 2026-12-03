@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA · Account emails</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<!--
+  계정 메일 미리 보기 (2026-12-02, admin 전용 — /api/v1/accounts/mail-preview 가 관리자를 검사한다)
+  가입 · 승인 · 비밀번호 · 인증 코드 등 계정 메일이 언제 · 누구에게 가는지와 실제 내용(견본 값)을 다섯 언어로. 모양은 clia-ui.css 만.
+  2026-12-03: 어드민(/admin/) 안으로 옮김 — 예전 주소 /accounts/mails.html 은 여기로.
+  주소: /admin/accounts/mails.html?lang=en|ko&ml=en|ko|th|de|ar
+  2026-12-03: 화면 문구는 영어 · 한국어만. 메일은 받는 사람 언어(다섯 개)라서 미리 볼 메일 언어(ml)는 따로 고른다.
+-->
+</head>
+<body class="clia-hub clia-admin">
+<div id="admShell"></div><script src="/admin/admin-shell.js"></script>
+<main class="clia-page-body">
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><label style="display:inline-flex;align-items:center;gap:8px;margin-inline-end:12px;font-size:14px;color:var(--clia-gray-700);cursor:pointer;"><span class="clia-check"><input type="checkbox" id="dk"><span class="cb"></span></span><span id="dkT"></span></label><label class="clia-row" for="ml"><span id="mlL"></span><select class="clia-input clia-select adm-lang" id="ml"></select></label><a class="clia-btn" id="back" href="/admin/accounts/"></a></div>
+  <div class="clia-grid" id="grid"></div>
+</main>
+<script>
+const TX={
+ en:{mailLang:'Email language',title:'Account emails',products:'Products',accounts:'Accounts',back:'← Accounts',
+  k:{join:['Invite (they fill in their details)','When an admin invites by email. They enter name, team, corporation and password. Link works once, 72 hours.'],code_password:['Code to change password','When the person presses “Send code” on Change password. To the person.'],code:['Verification code','Sign-up: when the person presses “Send code”. To the person signing up.'],signup_received:['Sign-up received','After sign-up. To the person.'],signup_admin:['New sign-up','After sign-up. To every active admin.'],
+   approved:['Approved','When an admin approves. To the person.'],rejected:['Not approved','When an admin rejects. To the person.'],suspended:['Suspended','When an admin suspends the account. To the person.'],activated:['Active again','When an admin reactivates the account. To the person.'],access_changed:['Access changed','When an admin changes the access, role or corporations. To the person.'],
+   created:['Account created','When an admin creates an account with a temporary password. The password is not in the email; the admin gives it.'],temp_password:['Temporary password made','When an admin makes a new temporary password. To the person.'],
+   invite:['Set your password (invite)','When an admin creates an account with an email link. Link works once, 72 hours.'],reset:['Reset password','“Forgot password?”, or a link made by an admin. Works once, 60 minutes (admin link 72 hours).'],password_changed:['Password changed','After the person changes or resets the password. To the person.']}},
+ ko:{mailLang:'메일 언어',title:'계정 메일',products:'제품',accounts:'계정 관리',back:'← 계정 관리',
+  k:{join:['초대 (본인이 정보 입력)','관리자가 메일로 초대할 때. 이름 · 팀 · 소속 · 비밀번호를 본인이 적어요. 한 번만 · 72시간.'],code_password:['비밀번호 변경 코드','비밀번호 바꾸기에서 「인증 코드 받기」를 누를 때. 그 사람에게.'],code:['인증 코드','가입: 「인증 코드 받기」를 누를 때. 가입하는 사람에게.'],signup_received:['가입 접수','가입한 뒤. 그 사람에게.'],signup_admin:['새 가입 신청','가입한 뒤. 활성 관리자 모두에게.'],
+   approved:['승인','관리자가 승인할 때. 그 사람에게.'],rejected:['승인 안 됨','관리자가 거절할 때. 그 사람에게.'],suspended:['중지','관리자가 계정을 중지할 때. 그 사람에게.'],activated:['다시 활성','관리자가 다시 활성할 때. 그 사람에게.'],access_changed:['권한 변경','관리자가 권한 · 역할 · 법인을 바꿀 때. 그 사람에게.'],
+   created:['계정 만들어짐','관리자가 임시 비밀번호로 계정을 만들 때. 비밀번호는 메일에 없고 관리자가 직접 전해요.'],temp_password:['임시 비밀번호 만듦','관리자가 임시 비밀번호를 새로 만들 때. 그 사람에게.'],
+   invite:['비밀번호 정하기 (초대)','관리자가 메일 링크로 계정을 만들 때. 한 번만 · 72시간.'],reset:['비밀번호 재설정','「비밀번호를 잊었어요」 또는 관리자가 만든 링크. 한 번만 · 60분 (관리자 링크 72시간).'],password_changed:['비밀번호 바뀜','비밀번호를 바꾸거나 재설정한 뒤. 그 사람에게.']}},
+};
+const KINDS=['code','join','code_password','signup_received','signup_admin','approved','rejected','suspended','activated','access_changed','created','temp_password','invite','reset','password_changed'];
+const qs=new URLSearchParams(location.search);
+const L=TX[qs.get('lang')]?qs.get('lang'):'en',T=TX[L];
+const MAIL_LANGS={en:'English',ko:'한국어',th:'ไทย',de:'Deutsch',ar:'العربية'},ML=MAIL_LANGS[qs.get('ml')]?qs.get('ml'):L;
+document.documentElement.lang=L;
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('h').textContent=T.title;$('back').textContent=T.back;$('back').href='/admin/accounts/?lang='+L;CliaAdmin.mount({sec:'mails',lang:L});
+$('mlL').textContent=T.mailLang;$('ml').innerHTML=Object.entries(MAIL_LANGS).map(([k,n])=>`<option value="${k}"${k===ML?' selected':''}>${n}</option>`).join('');$('ml').onchange=()=>{qs.set('ml',$('ml').value);location.search=qs.toString();};
+// Outlook 다크 (모의) — 2026-12-03: 인라인 색을 Outlook 다크처럼 바꾼 미리 보기 (?dark=1, mail-darksim.js). 실제 Outlook 확인 전 점검용
+const DK={en:'Outlook dark (simulated)',ko:'Outlook 다크 (모의)'},DARK=qs.get('dark')==='1';
+$('dkT').textContent=DK[L];$('dk').checked=DARK;$('dk').onchange=()=>{if($('dk').checked)qs.set('dark','1');else qs.delete('dark');location.search=qs.toString();};
+$('lang').value=L;$('lang').onchange=()=>{qs.set('lang',$('lang').value);location.search=qs.toString();};
+// 메일 본문은 서버가 만든 HTML — 스크립트 없는 틀(sandbox)에 넣는다. 각 메일의 제목은 그 HTML 의 clia-subject
+$('grid').innerHTML=KINDS.map(k=>`<section class="clia-card clia-card-flush" id="m-${k}"><div class="clia-card-hd"><b>${esc(T.k[k][0])}</b><span>${esc(T.k[k][1])}</span></div><iframe class="clia-preview-frame" sandbox title="${esc(T.k[k][0])}" src="/api/v1/accounts/mail-preview?kind=${k}&lang=${ML}${DARK?'&dark=1':''}"></iframe></section>`).join('');
+</script>
+</body></html>
