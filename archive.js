@@ -1373,14 +1373,25 @@ router.post('/api/v1/archive/clinic', express.json(), async (req, res) => {
   res.json({ token, inFile: inFile.length, missing, fileName: man.fileName, url: `/bulk/?check=1&clinic=${token}&channel=${market}&corp=${country}` });
 });
 const clinicOf = async (t) => (/^[0-9a-f]{24}$/.test(t || '') ? getJson(`archive/clinic/${t}.json`) : null);
+// :token 주소는 권한 표만으로 법인을 알 수 없다 → 묶음에 저장된 나라가 로그인 계정의 담당 법인인지 여기서 (guard 와 같은 모드 규칙: on 일 때만 막는다)
+function corpOk(req, cc) {
+  const g = require('./auth/guard');
+  if (!g.accounts() || g.mode() !== 'on') return true;
+  const w = req.user;
+  return !!(w && (w.all || (w.corps || []).includes(cc)));
+}
+const corpDenied = (res, cc) => res.status(403).json({ error: 'forbidden', code: 'corp_forbidden', corps: [cc] });
 //   GET /api/v1/archive/clinic/:token → { market, country, pids, fileName } · /file → 그 엑셀 (벌크 Check 가 받아 그대로 올린다)
 router.get('/api/v1/archive/clinic/:token', async (req, res) => {
   const c = await clinicOf(req.params.token);
   if (!c) return res.status(404).json({ error: 'not found' });
+  if (!corpOk(req, c.country)) return corpDenied(res, c.country);
   res.json({ market: c.market, country: c.country, pids: c.pids, missing: c.missing, fileName: c.fileName });
 });
 router.get('/api/v1/archive/clinic/:token/file', async (req, res) => {
-  const c = await clinicOf(req.params.token), buf = c && await getFile(c.file);
+  const c = await clinicOf(req.params.token);
+  if (c && !corpOk(req, c.country)) return corpDenied(res, c.country);
+  const buf = c && await getFile(c.file);
   if (!buf) return res.status(404).json({ error: 'not found' });
   res.set('Content-Disposition', `attachment; filename="clinic.xlsx"; filename*=UTF-8''${encodeURIComponent(c.fileName || 'clinic.xlsx')}`);
   res.type(XLSX_TYPE).send(buf);
