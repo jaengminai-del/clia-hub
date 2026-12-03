@@ -34,22 +34,20 @@ test('every mail embeds the LG logo as an inline attachment and links only to th
   assert.match(mail.build(job, { base: '' }).html, /href="https:\/\/clia\.lge-d2c\.com\/bulk\/\?job=/);
 });
 
-test('light only in dark mode: color-scheme meta, explicit backgrounds on every panel cell, card and button', () => {
+test('light only, and every cell carries its own background: color-scheme meta, bgcolor on every td, warm-gray table, button', () => {
   for (const [name, m] of mails()) {
     const h = m.html;
     assert.match(h, /<meta name="color-scheme" content="light only">/, name);
     assert.match(h, /<meta name="supported-color-schemes" content="light only">/, name);
-    assert.match(h, /@media \(prefers-color-scheme: dark\)/, name);
-    assert.match(h, /\[data-ogsb\] \.cm-card/, name); assert.match(h, /\[data-ogsc\] \.cm-fg/, name);
-    for (const td of h.match(/<td\b[^>]*>/g)) assert.match(td, /bgcolor="#[0-9a-fA-F]{6}"/, `${name}: ${td.slice(0, 80)}`);   // 칸마다 배경
-    for (const tr of h.match(/<tr\b[^>]*>/g).filter((x) => x.includes('bgcolor'))) assert.match(tr, /background:#/, name);
-    const labels = h.match(/<td class="cm-lab"[^>]*>/g) || [], values = h.match(/<td class="cm-val"[^>]*>/g) || [];
+    // 2026-12-03 Outlook 다크: <style> 에 색 규칙 없음 (Outlook 이 body 선택자를 div 로 바꿔 글자 칸을 흰 바탕으로 칠했다) — 자세한 검사는 mail-dark.test.cjs
+    assert.doesNotMatch(h, /data-ogs[bc]|prefers-color-scheme|!important/, name);
+    for (const td of h.match(/<td\b[^>]*>/g)) { assert.match(td, /bgcolor="#[0-9a-fA-F]{6}"/, `${name}: ${td.slice(0, 80)}`); assert.match(td, /background-color:#/, name); }   // 칸마다 배경
+    const labels = h.match(/<td bgcolor="#F6F3EB"[^>]*>/g) || [], values = h.match(/<td bgcolor="#FAF9F5"[^>]*>/g) || [];
     assert.ok(labels.length === values.length && (labels.length >= 3 || name === 'failed'), name);   // 실패 메일은 표 없이 버튼 둘
-    // 표 바탕 (2026-12-02): 흰 카드 위에서도 보이게 웜 그레이 — 라벨 #F6F3EB · 값 #FAF9F5 · 선 #E6E1D6, 스타일 블록도 같은 색
-    for (const x of labels) { assert.match(x, /bgcolor="#F6F3EB"/); assert.match(x, /background-color:#F6F3EB/); }
-    for (const x of values) { assert.match(x, /bgcolor="#FAF9F5"/); assert.match(x, /background-color:#FAF9F5/); assert.match(x, /border-left:1px solid #E6E1D6/); }
-    if (labels.length) { assert.match(h, /<table class="cm-panel"[^>]*bgcolor="#FAF9F5"[^>]*border:1px solid #E6E1D6/, name); assert.match(h, /\.cm-val, \.cm-panel \{ background:#FAF9F5 !important; \}/, name); }
-    assert.doesNotMatch(h, /\.cm-val[^{]*\{ background:#ffffff/, name + ': table cells are not forced back to white');
-    assert.match(h, /<td class="cm-btn" bgcolor="#fd312e"/, name);
+    // 표 바탕 (2026-12-02): 흰 카드 위에서도 보이게 웜 그레이 — 라벨 #F6F3EB · 값 #FAF9F5 · 선 #E6E1D6
+    for (const x of labels) { assert.match(x, /background-color:#F6F3EB/); assert.match(x, /color:#5C5B5A/); }
+    for (const x of values) { assert.match(x, /background-color:#FAF9F5/); assert.match(x, /border-left:1px solid #E6E1D6/); }
+    if (labels.length) assert.match(h, /<table role="presentation"[^>]*bgcolor="#FAF9F5"[^>]*border:1px solid #E6E1D6/, name);
+    assert.match(h, /<td bgcolor="#E22825"/, name);   // 버튼: --clia-brand-hover (흰 글자와 4.6:1)
   }
 });
