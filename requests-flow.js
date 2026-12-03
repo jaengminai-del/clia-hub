@@ -8,6 +8,9 @@
  *   Approved 뒤에 수정 요청 · 되돌리기가 생기면 다시 Changes Requested · In Review 로.
  * 동기화: 벌크 Check 버튼(bulk-jobs checkAction)이 끝날 때 onJob(j) + 티켓을 열 때마다 한 번 더 (재배포 · 공유 링크 승인도 놓치지 않게).
  * 메일: 담당 · 승인 요청 · 수정 요청 · 승인 · 완료 — 받는 사람 계정 언어 (bulk-mail.js buildRequestMail). 메일 설정이 없으면 보내지 않는다.
+ * 자동 크롤 (2026-12-03): 요청을 만들면 LG.com 에서 찾은 모델(CLIA 에 아직 없는 것)을 바로 크롤해 CLIA 에 넣는다 — 관리자 「제품 등록하기」와 같은 엔진
+ *   (admin-imports.js startFor: 벌크와 같은 크롤 줄 · LG.com 이 막으면 멈췄다 30분 뒤 이어 함 · 재시작해도 이어 함). 만들 때 사이트맵이 늦어 못 찾은 모델은 끝까지 기다려 다시 찾는다.
+ *   t.crawl = 그 작업 id. 상세 화면은 모델마다 Crawling · Crawl failed 를 보이고, 끝나면 In CLIA. REQUESTS_AUTOCRAWL=off 로 끈다.
  * 역할 (auth/roles.js 예전 이름도 같은 뜻으로): Manager = 만들기 · 승인 / Editor = 제작 · 승인 요청 · 댓글 / Viewer = 보기 / Admin = 전체
  */
 const rs = require('./requests-store');
@@ -155,4 +158,68 @@ function link(t, j, who) {
   move(t, f.status === 'todo' ? 'in_progress' : f.status, actor, more);
 }
 
-module.exports = { SL_CORPS, KIND, kindOf, isAll, myCorps, me, can, production, verdict, move, sync, onJob, forBuild, link, notify, setMailer, unitsOf, OPEN };
+// ── 요청하면 LG.com 제품 자동 크롤 ──
+const autoOn = () => !/^(0|off|no|false)$/i.test(String(process.env.REQUESTS_AUTOCRAWL || '').trim());
+const imports = () => require('./admin-imports');
+const RESOLVE_WAIT_MS = () => Math.max(1000, parseInt(process.env.REQUESTS_RESOLVE_WAIT_MS, 10) || 5 * 60 * 1000);
+/** 만든 뒤 (응답은 먼저 나간다): 못 찾은 모델 다시 찾기 → LG.com 주소들을 크롤 작업으로 */
+async function autoCrawl(t, base) {
+  if (!autoOn() || t.crawl) return null;
+  const mm = t.modelMatch || (t.modelMatch = []);
+  const miss = mm.filter((m) => !m.where).map((m) => m.model);
+  if (miss.length) {   // 만들 때 사이트맵이 늦었던 것 (pending) — 이번엔 끝까지 기다린다
+    const { results } = await require('./requests-routes').matchModels(t.fields.corporation, miss, { waitMs: RESOLVE_WAIT_MS() }).catch(() => ({ results: [] }));
+    for (const r of results) {
+      const m = r.where && mm.find((x) => x.model === r.model && !x.where);
+      if (m) Object.assign(m, { where: r.where, url: r.url || null, ...(r.slug ? { slug: r.slug } : {}), ...(r.fuzzy ? { fuzzy: true } : {}) });
+    }
+    rs.save();
+  }
+  const todo = mm.filter((m) => m.where === 'lg' && m.url);
+  if (!todo.length || t.crawl) return null;
+  const a = auth.byId(t.fields.reporter && t.fields.reporter.accountId);
+  const j = await imports().startFor({ rows: todo.map((m) => ({ model: m.model, url: m.url })), by: a ? { id: a.id, name: a.name, email: a.email, lang: a.lang } : null,
+    base, file: t.key, source: { ticket: t.key } });
+  t.crawl = j.id;
+  rs.change(t, null, [{ field: 'crawl', from: null, to: String(todo.length) }]);   // 기록: CLIA 가 LG.com 크롤을 시작
+  console.log(`[requests] ${t.key} auto crawl ${j.id}: ${todo.length}`);
+  if (j.status === 'done') await crawlDone(j);
+  return j;
+}
+/** 크롤 작업의 행 → 모델 매칭에 반영 (CLIA 에 들어간 것은 where: clia) · 진행 요약 */
+function applyCrawl(t, j) {
+  const by = new Map(j.rows.map((r) => [r.url, r]));
+  const cleanUrl = (u) => { try { return require('./crawler-routes').cleanUrl(u); } catch (_) { return u; } };
+  let changed = false;
+  for (const m of t.modelMatch || []) {
+    if (m.where !== 'lg' || !m.url) { delete m.crawl; continue; }
+    const r = by.get(m.url) || by.get(cleanUrl(m.url));
+    if (!r) continue;
+    if (['added', 'recrawled', 'skipped'].includes(r.state)) { m.where = 'clia'; if (r.slug) m.slug = r.slug; delete m.crawl; changed = true; }
+    else m.crawl = r.state === 'failed' || r.state === 'invalid' ? 'failed' : 'running';
+  }
+  const c = imports().counts(j);
+  return { changed, state: { id: j.id, status: j.status, total: c.total, done: c.added + c.recrawled + c.skipped, failed: c.failed + c.invalid, left: c.queued + c.running } };
+}
+/** 상세 화면 (GET /:key): 진행 · 모델마다 상태 */
+async function crawlState(t) {
+  if (!t.crawl) return null;
+  const j = await imports().load(t.crawl);
+  if (!j) return null;
+  const { changed, state } = applyCrawl(t, j);
+  if (changed) rs.save();
+  return state;
+}
+/** 크롤 작업이 끝나면 (admin-imports onFinish): 티켓에 반영 + 기록 */
+async function crawlDone(j) {
+  const key = j.source && j.source.ticket;
+  if (!key) return;
+  await rs.load();
+  const t = rs.get(key);
+  if (!t || t.crawl !== j.id) return;
+  const { state } = applyCrawl(t, j);
+  rs.change(t, null, [{ field: 'crawled', from: null, to: `${state.done}/${state.total}`, failed: state.failed }]);
+}
+try { require('./admin-imports').onFinish(crawlDone); } catch (_) {}
+
+module.exports = { autoCrawl, crawlState, crawlDone, applyCrawl, SL_CORPS, KIND, kindOf, isAll, myCorps, me, can, production, verdict, move, sync, onJob, forBuild, link, notify, setMailer, unitsOf, OPEN };

@@ -63,7 +63,7 @@
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
 
   // ── 주소 ──
-  const KEEP = ['embed', 'channel', 'lang', 'corp', 'check'];
+  const KEEP = ['embed', 'channel', 'lang', 'corp', 'check', 'ticket'];   // ticket: 요청 티켓에서 연 벌크 — 단계를 옮겨도 · 새로 고쳐도 티켓 줄이 남게
   const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'fam', 'q'];
   const isShare = () => /^\/bulk\/s\//.test(location.pathname);
   const BulkNav = {

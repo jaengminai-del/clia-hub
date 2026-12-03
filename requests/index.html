@@ -140,7 +140,7 @@ const TX={
 const CORPS={th:['🇹🇭','Thailand','LGETH'],sg:['🇸🇬','Singapore','LGESG'],uk:['🇬🇧','United Kingdom','LGEUK'],de:['🇩🇪','Germany','LGEDE'],sa:['🇸🇦','Saudi Arabia','LGESJ']};
 // 상세 화면 말 (P2) — 상태 'Approved' 도 여기서 더한다
 const DX={
- en:{approved:'Approved',back:'Requests',start:'Start production',cont:'Open production',submit:'Request approval',review:'Review',download:'Download Excel',done:'Mark as uploaded',assignMe:'Assign to me',
+ en:{approved:'Approved',crawling:'Crawling',crawlFail:'Crawl failed',crawlProg:(d,t)=>`Crawling LG.com · ${d} of ${t} done`,crawlLog:n=>`LG.com crawl started · ${n} products`,crawledLog:(s,f)=>`LG.com crawl finished · ${s} in CLIA${f?` · ${f} failed`:''}`,back:'Requests',start:'Start production',cont:'Open production',submit:'Request approval',review:'Review',download:'Download Excel',done:'Mark as uploaded',assignMe:'Assign to me',
   notReady:'Available when every product is prepared and no changes are open.',prod:'CLIA production',notStarted:'Not started yet',
   job:{running:'Preparing',queued:'Preparing',ready:'Ready',failed:'Failed',cancelled:'Stopped',missing:'Job not found'},
   p:{status:'Status',products:'Products',prepared:'Prepared',approved:'Approved',pending:'Waiting for approval',changes:'Changes requested',removed:'Removed',failed:'Failed',file:'Excel'},
@@ -148,7 +148,7 @@ const DX={
   doneT:'Mark as uploaded?',doneQ:ch=>`Upload the Excel to ${ch} first. The request moves to Done.`,
   ok:{start:'Production started.',submit:'Approval requested.',done:'Marked as uploaded.',comment:'Comment added.',assign:'Assignee changed.'},
   e:{not_allowed:'This step is not available now.',comment_required:'Write a comment.',comment_long:'Keep the comment under 8,000 characters.',same_person:'The assignee and the approver must be different people.'}},
- ko:{approved:'승인됨',back:'요청',start:'제작 시작',cont:'제작 열기',submit:'승인 요청',review:'검토',download:'엑셀 받기',done:'업로드 완료',assignMe:'내가 맡기',
+ ko:{approved:'승인됨',crawling:'크롤 중',crawlFail:'크롤 실패',crawlProg:(d,t)=>`LG.com 크롤 중 · ${t}개 중 ${d}개 끝남`,crawlLog:n=>`LG.com 크롤 시작 · 제품 ${n}개`,crawledLog:(s,f)=>`LG.com 크롤 끝 · ${s} CLIA 에 들어감${f?` · ${f}개 실패`:''}`,back:'요청',start:'제작 시작',cont:'제작 열기',submit:'승인 요청',review:'검토',download:'엑셀 받기',done:'업로드 완료',assignMe:'내가 맡기',
   notReady:'모든 제품이 준비되고 남은 수정 요청이 없을 때 쓸 수 있어요.',prod:'CLIA 제작',notStarted:'아직 시작하지 않았어요',
   job:{running:'준비 중',queued:'준비 중',ready:'준비됨',failed:'실패',cancelled:'중단됨',missing:'작업을 찾을 수 없어요'},
   p:{status:'상태',products:'제품',prepared:'준비됨',approved:'승인',pending:'승인 대기',changes:'수정 요청',removed:'뺌',failed:'실패',file:'엑셀'},
@@ -156,7 +156,7 @@ const DX={
   doneT:'업로드 완료로 바꿀까요?',doneQ:ch=>`먼저 엑셀을 ${ch}에 올려 주세요. 요청이 완료로 바뀌어요.`,
   ok:{start:'제작을 시작했어요.',submit:'승인을 요청했어요.',done:'업로드 완료로 바꿨어요.',comment:'댓글을 남겼어요.',assign:'담당자를 바꿨어요.'},
   e:{not_allowed:'지금은 할 수 없는 단계예요.',comment_required:'댓글을 써 주세요.',comment_long:'댓글은 8,000자까지예요.',same_person:'담당자와 승인자는 다른 사람이어야 해요.'}},
- th:{approved:'อนุมัติแล้ว',back:'คำขอ',start:'เริ่มผลิตงาน',cont:'เปิดงานผลิต',submit:'ขออนุมัติ',review:'ตรวจสอบ',download:'ดาวน์โหลด Excel',done:'อัปโหลดแล้ว',assignMe:'มอบหมายให้ฉัน',
+ th:{approved:'อนุมัติแล้ว',crawling:'กำลังครอล',crawlFail:'ครอลไม่สำเร็จ',crawlProg:(d,t)=>`กำลังครอล LG.com · เสร็จ ${d} จาก ${t}`,crawlLog:n=>`เริ่มครอล LG.com · ${n} สินค้า`,crawledLog:(s,f)=>`ครอล LG.com เสร็จ · เข้า CLIA ${s}${f?` · ไม่สำเร็จ ${f}`:''}`,back:'คำขอ',start:'เริ่มผลิตงาน',cont:'เปิดงานผลิต',submit:'ขออนุมัติ',review:'ตรวจสอบ',download:'ดาวน์โหลด Excel',done:'อัปโหลดแล้ว',assignMe:'มอบหมายให้ฉัน',
   notReady:'ใช้ได้เมื่อเตรียมสินค้าครบทุกรายการและไม่มีคำขอแก้ไขค้างอยู่',prod:'การผลิตใน CLIA',notStarted:'ยังไม่เริ่ม',
   job:{running:'กำลังเตรียม',queued:'กำลังเตรียม',ready:'พร้อม',failed:'ล้มเหลว',cancelled:'หยุดแล้ว',missing:'ไม่พบงาน'},
   p:{status:'สถานะ',products:'สินค้า',prepared:'เตรียมแล้ว',approved:'อนุมัติแล้ว',pending:'รออนุมัติ',changes:'ขอแก้ไข',removed:'นำออกแล้ว',failed:'ล้มเหลว',file:'Excel'},
@@ -164,7 +164,7 @@ const DX={
   doneT:'ทำเครื่องหมายว่าอัปโหลดแล้ว?',doneQ:ch=>`อัปโหลด Excel ไปที่ ${ch} ก่อน คำขอจะเปลี่ยนเป็นเสร็จแล้ว`,
   ok:{start:'เริ่มผลิตงานแล้ว',submit:'ส่งคำขออนุมัติแล้ว',done:'ทำเครื่องหมายว่าอัปโหลดแล้ว',comment:'เพิ่มความคิดเห็นแล้ว',assign:'เปลี่ยนผู้รับผิดชอบแล้ว'},
   e:{not_allowed:'ขั้นตอนนี้ยังใช้ไม่ได้ในตอนนี้',comment_required:'โปรดเขียนความคิดเห็น',comment_long:'ความคิดเห็นต้องไม่เกิน 8,000 ตัวอักษร',same_person:'ผู้รับผิดชอบและผู้อนุมัติต้องเป็นคนละคน'}},
- de:{approved:'Freigegeben',back:'Anfragen',start:'Produktion starten',cont:'Produktion öffnen',submit:'Freigabe anfragen',review:'Prüfen',download:'Excel herunterladen',done:'Als hochgeladen markieren',assignMe:'Mir zuweisen',
+ de:{approved:'Freigegeben',crawling:'Wird gecrawlt',crawlFail:'Crawl fehlgeschlagen',crawlProg:(d,t)=>`LG.com wird gecrawlt · ${d} von ${t} fertig`,crawlLog:n=>`LG.com-Crawl gestartet · ${n} Produkte`,crawledLog:(s,f)=>`LG.com-Crawl beendet · ${s} in CLIA${f?` · ${f} fehlgeschlagen`:''}`,back:'Anfragen',start:'Produktion starten',cont:'Produktion öffnen',submit:'Freigabe anfragen',review:'Prüfen',download:'Excel herunterladen',done:'Als hochgeladen markieren',assignMe:'Mir zuweisen',
   notReady:'Verfügbar, wenn alle Produkte vorbereitet sind und keine Änderungen offen sind.',prod:'CLIA-Produktion',notStarted:'Noch nicht gestartet',
   job:{running:'Wird vorbereitet',queued:'Wird vorbereitet',ready:'Bereit',failed:'Fehlgeschlagen',cancelled:'Gestoppt',missing:'Job nicht gefunden'},
   p:{status:'Status',products:'Produkte',prepared:'Vorbereitet',approved:'Freigegeben',pending:'Wartet auf Freigabe',changes:'Änderungen angefragt',removed:'Entfernt',failed:'Fehlgeschlagen',file:'Excel'},
@@ -172,7 +172,7 @@ const DX={
   doneT:'Als hochgeladen markieren?',doneQ:ch=>`Laden Sie die Excel-Datei zuerst bei ${ch} hoch. Die Anfrage wird auf Fertig gesetzt.`,
   ok:{start:'Produktion gestartet.',submit:'Freigabe angefragt.',done:'Als hochgeladen markiert.',comment:'Kommentar hinzugefügt.',assign:'Bearbeiter geändert.'},
   e:{not_allowed:'Dieser Schritt ist gerade nicht möglich.',comment_required:'Bitte einen Kommentar schreiben.',comment_long:'Höchstens 8.000 Zeichen.',same_person:'Bearbeiter und freigebende Person müssen verschieden sein.'}},
- ar:{approved:'تمت الموافقة',back:'الطلبات',start:'بدء الإنتاج',cont:'فتح الإنتاج',submit:'طلب الموافقة',review:'مراجعة',download:'تنزيل Excel',done:'تحديد كمرفوع',assignMe:'إسناد إليّ',
+ ar:{approved:'تمت الموافقة',crawling:'جارٍ الزحف',crawlFail:'فشل الزحف',crawlProg:(d,t)=>`جارٍ الزحف على LG.com · اكتمل ${d} من ${t}`,crawlLog:n=>`بدأ الزحف على LG.com · ${n} منتجات`,crawledLog:(s,f)=>`انتهى الزحف على LG.com · ${s} في CLIA${f?` · فشل ${f}`:''}`,back:'الطلبات',start:'بدء الإنتاج',cont:'فتح الإنتاج',submit:'طلب الموافقة',review:'مراجعة',download:'تنزيل Excel',done:'تحديد كمرفوع',assignMe:'إسناد إليّ',
   notReady:'متاح عندما تكون كل المنتجات جاهزة ولا توجد تعديلات مفتوحة.',prod:'الإنتاج في CLIA',notStarted:'لم يبدأ بعد',
   job:{running:'قيد التحضير',queued:'قيد التحضير',ready:'جاهز',failed:'فشل',cancelled:'متوقف',missing:'المهمة غير موجودة'},
   p:{status:'الحالة',products:'المنتجات',prepared:'جاهزة',approved:'تمت الموافقة',pending:'بانتظار الموافقة',changes:'مطلوب تعديلات',removed:'أُزيلت',failed:'فشلت',file:'Excel'},
@@ -245,7 +245,7 @@ function open(html){lastFocus=document.activeElement;$('dB').innerHTML=html;$('d
 function close(){$('dlg').hidden=true;$('dB').innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus();}
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))close();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)close();});
-const matchPill=m=>m.where==='clia'?`<span class="clia-st clia-st-ok">${esc(T.inClia)}</span>`:m.where==='lg'?`<span class="clia-st clia-st-off">${esc(T.onLg)}</span>`:`<span class="clia-st clia-st-warn">${esc(T.notFound)}</span>`;
+const matchPill=m=>m.crawl==='running'?`<span class="clia-st clia-st-pend">${esc(T.d.crawling)}</span>`:m.crawl==='failed'?`<span class="clia-st clia-st-warn">${esc(T.d.crawlFail)}</span>`:m.where==='clia'?`<span class="clia-st clia-st-ok">${esc(T.inClia)}</span>`:m.where==='lg'?`<span class="clia-st clia-st-off">${esc(T.onLg)}</span>`:`<span class="clia-st clia-st-warn">${esc(T.notFound)}</span>`;
 const matchList=list=>`<dl class="clia-kv rq-list">${list.map(m=>`<div><dt>${m.url?`<a class="clia-link" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.model)}</a>`:esc(m.model)}</dt><dd>${matchPill(m)}</dd></div>`).join('')}</dl>`;
 
 // ── 상세 (?key=) ──
@@ -254,7 +254,7 @@ const bulkHref=(i,job)=>withLang(`/bulk/?check=1&channel=${i.channel}&corp=${i.c
 const stText=s=>T.status[s]||s||'—';
 function logLine(x){
   if(x.type==='created')return D.createdLog;
-  return (x.items||[]).map(it=>it.field==='status'?`${D.status}: ${stText(it.from)} → ${stText(it.to)}`:it.field==='job'?D.jobLinked:it.field==='assignee'?`${T.f.assignee}: ${it.from||T.unassigned} → ${it.to||T.unassigned}`:`${it.field}: ${it.from??'—'} → ${it.to??'—'}`).join(' · ');
+  return (x.items||[]).map(it=>it.field==='status'?`${D.status}: ${stText(it.from)} → ${stText(it.to)}`:it.field==='job'?D.jobLinked:it.field==='crawl'?D.crawlLog(it.to):it.field==='crawled'?D.crawledLog(it.to,it.failed):it.field==='assignee'?`${T.f.assignee}: ${it.from||T.unassigned} → ${it.to||T.unassigned}`:`${it.field}: ${it.from??'—'} → ${it.to??'—'}`).join(' · ');
 }
 function prodBlock(p){
   if(!p)return `<p class="empty">${esc(D.notStarted)}</p>`;
@@ -274,9 +274,23 @@ function activity(i){
     :`<dl class="clia-kv">${i.changelog.slice().reverse().map(x=>`<div><dt>${by(x.author)} · ${esc(logLine(x))}</dt><dd>${at(x.created)}</dd></div>`).join('')}</dl>`;
   return tabs+`<div class="rq-main">${body}</div>`;
 }
+// 모델 · LG.com 자동 크롤 진행 — 크롤 중이면 이 칸만 10초마다 다시 그린다 (댓글 쓰던 것은 그대로)
+function modelsField(i){
+  const mm=i.modelMatch&&i.modelMatch.length?i.modelMatch:i.models.map(model=>({model,where:null})),c=i.crawl;
+  return `<label>${esc(T.f.models)} · ${esc(T.found(mm.filter(m=>m.where).length,mm.length))}${c&&c.left?` · ${esc(D.crawlProg(c.done,c.total))}`:''}</label>${matchList(mm)}`;
+}
+let crawlT=0;
+function watchCrawl(){
+  clearTimeout(crawlT);
+  if(!I||!I.crawl||!I.crawl.left)return;
+  crawlT=setTimeout(async()=>{
+    if(document.hidden){watchCrawl();return;}
+    try{const n=(await api('/api/v1/requests/'+encodeURIComponent(I.key))).issue;I.crawl=n.crawl;I.modelMatch=n.modelMatch;if($('mmV'))$('mmV').innerHTML=modelsField(I);}catch(_){}
+    watchCrawl();
+  },10000);
+}
 function drawDetail(){
   const i=I,c=i.can||{},p=i.production,kv=(k,v)=>`<div><dt>${esc(T.f[k]||k)}</dt><dd>${v}</dd></div>`;
-  const mm=i.modelMatch&&i.modelMatch.length?i.modelMatch:i.models.map(model=>({model,where:null}));
   const making=c.start&&(i.status==='in_progress'||i.status==='changes_requested');
   const btn=(id,label,primary,dis,title)=>`<button class="clia-btn${primary?' primary':''}" type="button" id="${id}"${dis?' disabled':''}${title?` title="${esc(title)}"`:''}>${esc(label)}</button>`;
   const acts=[
@@ -295,13 +309,13 @@ function drawDetail(){
         <div class="clia-row"><span class="clia-st ${PILL[i.status]||''}">${esc(stText(i.status))}</span><span class="clia-st clia-st-pend">${esc(T.type[i.issuetype]||i.issuetype)}</span>${(i.labels||[]).map(l=>`<span class="clia-st clia-st-pend">${esc(l)}</span>`).join('')}</div>
         ${i.description?`<div class="clia-field"><label>${esc(T.f.description)}</label><p class="rq-desc">${esc(i.description)}</p></div>`:''}
         <div class="clia-field"><label>${esc(D.prod)}</label>${prodBlock(p)}</div>
-        <div class="clia-field"><label>${esc(T.f.models)} · ${esc(T.found(mm.filter(m=>m.where).length,mm.length))}</label>${matchList(mm)}</div>
+        <div class="clia-field" id="mmV">${modelsField(i)}</div>
         ${i.attachments&&i.attachments.length?`<div class="clia-field"><label>${esc(T.f.attachments)}</label><div class="clia-row">${i.attachments.map(a=>`<a class="clia-link" href="/api/v1/requests/${encodeURIComponent(i.key)}/attachments/${encodeURIComponent(a.id)}">${esc(a.filename)}</a>`).join('')}</div></div>`:''}
       </div>
       <aside class="rq-side"><dl class="clia-kv">${kv('reporter',who(i.reporter))}${kv('assignee',assignee)}${kv('approver',who(i.approver))}${kv('corporation',esc(corpText(i.corporation)))}${kv('channel',esc(T.channel[i.channel]||i.channel))}${kv('duedate',esc(day(i.duedate)))}${kv('priority',esc(T.priority[i.priority]||i.priority))}${kv('created',esc(fmtAt.format(new Date(i.created))))}<div><dt>${esc(D.updated)}</dt><dd>${esc(fmtAt.format(new Date(i.updated)))}</dd></div></dl></aside>
     </div></div>
     <div class="clia-card clia-card-flush" id="actV">${activity(i)}</div></div>`;
-  bindDetail();
+  bindDetail();watchCrawl();
 }
 async function act(path,body,okKey){
   $('dE').textContent='';
