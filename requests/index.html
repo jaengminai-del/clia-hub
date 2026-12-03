@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA · Requests</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<!--
+  요청 티켓 (2026-12-03, P1: 목록 + 만들기 — 계정이 켜져 있을 때만. API: requests-routes.js)
+  Jira 티켓 형식: 키(CLIA-12) · 요약 · 설명 · 유형 · 채널 · 법인 · 모델 목록 · 보고자(자동) · 담당자 · 승인자 · 기한 · 우선순위 · 레이블 · 상태.
+  목록: 키 · 요약 · 유형 · 상태 · 담당자 · 승인자 · 기한 + 탭 (전체 · 내가 보고자 · 내가 담당자 · 내가 승인자). 줄을 누르면 요약 창 (상세 화면은 P2).
+  만들기 (?create=1, Manager · Admin): 왼쪽 유형 · 요약 · 설명 · 모델 목록(붙여 넣기 · 엑셀 → LG.com 매칭 미리보기), 오른쪽 법인 · 채널 · 담당자 · 승인자 · 기한 · 우선순위 · 레이블.
+  허브와 같은 틀 (흰 머리 · 아이콘 레일 · 흰 카드 · 알약 버튼 · .lt 표) — 모양은 clia-ui.css 토큰만.
+  주소: /requests/?lang=en|ko|th|de|ar&f=all|reported|assigned|approve&q=&create=1
+-->
+<style>
+.rq-form { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 0; }
+.rq-main, .rq-side { padding: 28px; display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.rq-side { border-inline-start: 1px solid var(--clia-gray-200); background: var(--clia-gray-50); }
+@media (max-width: 960px) { .rq-form { grid-template-columns: 1fr; } .rq-side { border-inline-start: 0; border-top: 1px solid var(--clia-gray-200); } }
+.rq-form .clia-field label { margin-bottom: 8px; }
+.rq-form .req::after { content: " *"; color: var(--clia-brand); }
+textarea.clia-input { height: auto; min-height: 112px; padding: 12px 14px; line-height: 1.5; resize: vertical; }
+textarea.clia-input.mono { min-height: 140px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.rq-help { margin: -2px 0 8px; font-size: 13px; color: var(--clia-gray-500); line-height: 1.5; }
+.rq-file { display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px 0 12px; border: 1px solid var(--clia-gray-200); border-radius: 999px; background: #fff; font-size: 13px; color: var(--clia-gray-700); max-width: 100%; }
+.rq-file span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rq-file button { border: 0; background: none; cursor: pointer; color: var(--clia-gray-500); font-size: 16px; line-height: 1; padding: 4px 6px; border-radius: 999px; }
+.rq-file button:hover { color: var(--clia-gray-900); background: var(--clia-gray-100); }
+.rq-match { border: 1px solid var(--clia-gray-200); border-radius: 10px; background: #fff; }
+.rq-match-hd { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-size: 13px; color: var(--clia-gray-700); border-bottom: 1px solid var(--clia-gray-100); }
+.rq-match-hd b { font-size: 15px; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; }
+.rq-match-hd .sp { flex: 1; }
+.rq-match ol { list-style: none; margin: 0; padding: 4px 0; max-height: 260px; overflow: auto; }
+.rq-match li { display: flex; align-items: center; gap: 10px; padding: 6px 14px; font-size: 13px; color: var(--clia-gray-900); }
+.rq-match li .m { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rq-match li a { color: var(--clia-gray-500); font-size: 12px; text-decoration: none; }
+.rq-match li a:hover { color: var(--clia-brand); }
+.rq-match .note { padding: 8px 14px 12px; font-size: 12px; color: var(--clia-gray-500); line-height: 1.5; }
+.rq-acts { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 28px; border-top: 1px solid var(--clia-gray-200); }
+.rq-me { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--clia-gray-900); }
+.rq-key { font-weight: 700; color: var(--clia-gray-900); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.clia-hub .lt td.rq-late { color: var(--clia-warn); font-weight: 600; }
+.clia-hub .lt tr[data-k] { cursor: pointer; }
+.rq-msg { font-size: 13px; }
+.rq-desc { margin: 0; white-space: pre-wrap; font-size: 14px; line-height: 1.6; color: var(--clia-gray-900); overflow-wrap: anywhere; }
+.clia-modal-box.wide { width: min(680px, 100%); }
+.rq-sec { font-size: 13px; font-weight: 600; color: var(--clia-gray-700); margin: 0 0 8px; }
+.rq-atts { display: flex; flex-wrap: wrap; gap: 8px; }
+.rq-atts a { color: var(--clia-gray-900); font-size: 13px; }
+</style>
+</head>
+<body class="clia-hub">
+<div class="topbar">
+  <div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span>
+  <div class="tb-right"><div class="tb-avatar" id="av" title=""></div></div>
+</div>
+<nav class="clia-rail"><div class="clia-rail-in">
+  <button class="clia-rail-item" type="button" id="rHome"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span id="rP"></span></button>
+  <button class="clia-rail-item act" type="button" id="rReq" aria-current="page"><svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5V6h6V3.5M8.5 11h7M8.5 15h4.5"/></svg><span id="rR"></span></button>
+</div></nav>
+<main class="clia-page-body">
+  <section id="listV">
+    <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><span class="rq-msg clia-ok" id="okMsg" role="status"></span><button class="clia-btn primary" id="newB" type="button" hidden></button></div>
+    <div class="clia-card clia-card-flush">
+      <div class="wtabs" id="tabs" role="tablist"></div>
+      <div class="wbar"><label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" autocomplete="off"></label><span class="sp"></span></div>
+      <table class="lt"><thead><tr><th id="cK"></th><th id="cS"></th><th id="cT"></th><th id="cSt"></th><th id="cA"></th><th id="cAp"></th><th id="cD"></th></tr></thead><tbody id="rows"></tbody></table>
+    </div>
+  </section>
+  <section id="createV" hidden>
+    <div class="clia-page-hd"><h2 id="hC"></h2></div>
+    <form class="clia-card clia-card-flush" id="form" novalidate>
+      <div class="rq-form">
+        <div class="rq-main">
+          <div class="clia-field"><label for="fType" class="req" id="lType"></label><select class="clia-input clia-select" id="fType"></select></div>
+          <div class="clia-field"><label for="fSum" class="req" id="lSum"></label><input class="clia-input" id="fSum" type="text" maxlength="255" autocomplete="off"></div>
+          <div class="clia-field"><label for="fDesc" id="lDesc"></label><textarea class="clia-input" id="fDesc" maxlength="32000"></textarea></div>
+          <div class="clia-field">
+            <label for="fModels" class="req" id="lModels"></label>
+            <p class="rq-help" id="hModels"></p>
+            <textarea class="clia-input mono" id="fModels" spellcheck="false"></textarea>
+            <div class="clia-row" style="margin-top:10px"><button class="clia-btn" type="button" id="attachB"></button><input type="file" id="fFile" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden><span id="fileChip"></span></div>
+          </div>
+          <div class="rq-match" id="match" hidden></div>
+        </div>
+        <aside class="rq-side">
+          <div class="clia-field"><label id="lRep"></label><div class="rq-me" id="fRep"></div></div>
+          <div class="clia-field"><label for="fCorp" class="req" id="lCorp"></label><select class="clia-input clia-select" id="fCorp"></select></div>
+          <div class="clia-field"><label for="fCh" class="req" id="lCh"></label><select class="clia-input clia-select" id="fCh"></select></div>
+          <div class="clia-field"><label for="fAs" id="lAs"></label><select class="clia-input clia-select" id="fAs"></select></div>
+          <div class="clia-field"><label for="fAp" class="req" id="lAp"></label><select class="clia-input clia-select" id="fAp" required></select></div>
+          <div class="clia-field"><label for="fDue" id="lDue"></label><input class="clia-input" id="fDue" type="date"></div>
+          <div class="clia-field"><label for="fPri" id="lPri"></label><select class="clia-input clia-select" id="fPri"></select></div>
+          <div class="clia-field"><label for="fLab" id="lLab"></label><input class="clia-input" id="fLab" type="text" maxlength="400" autocomplete="off"></div>
+        </aside>
+      </div>
+      <div class="rq-acts"><span class="clia-err" id="cE" role="alert" style="margin-inline-end:auto;align-self:center"></span><button class="clia-btn" type="button" id="cancelB"></button><button class="clia-btn primary" type="submit" id="goB"></button></div>
+    </form>
+  </section>
+</main>
+<div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dT"><div class="clia-modal-box wide" id="dB"></div></div>
+<script src="/shared/clia-account.js"></script>
+<script>
+const TX={
+ en:{title:'Requests',create:'Create request',products:'Products',search:'Search key or summary',tabs:{all:'All',reported:'Reported by me',assigned:'Assigned to me',approve:'To approve'},
+  cols:{key:'Key',summary:'Summary',type:'Type',status:'Status',assignee:'Assignee',approver:'Approver',due:'Due date'},none:'No requests yet',noneHere:'No requests here',unassigned:'Unassigned',
+  type:{new_listing:'New listing',update:'Update'},status:{todo:'To Do',in_progress:'In Progress',in_review:'In Review',changes_requested:'Changes Requested',done:'Done'},
+  priority:{highest:'Highest',high:'High',medium:'Medium',low:'Low',lowest:'Lowest'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  f:{issuetype:'Type',summary:'Summary',description:'Description',models:'Models',reporter:'Reporter',corporation:'Corporation',channel:'Channel',assignee:'Assignee',approver:'Approver',duedate:'Due date',priority:'Priority',labels:'Labels',created:'Created',attachments:'Attachments'},
+  ph:{summary:'e.g. TH Shopee — 2026 OLED new listings',description:'What should be made, and anything the producer should know',models:'OLED65G5PSA\nWT1410NHWW',labels:'Comma-separated, e.g. q1-promo, oled'},
+  modelsHelp:'Paste model codes, one per line, or attach an Excel file.',attach:'Attach Excel',remove:'Remove',pick:'Choose',cancel:'Cancel',go:'Create',close:'Close',
+  created:k=>`${k} created.`,found:(n,t)=>`${n} / ${t} found`,inClia:'In CLIA',onLg:'On LG.com',notFound:'Not found',checking:'Checking LG.com…',
+  slow:'LG.com is slow to answer. Models shown as not found may still be there — they are checked again when production starts.',fileModels:(n,f)=>`${n} models from ${f}`,fileNone:'No model codes found in this file. Paste them instead.',
+  noCorp:'Your account has no Shopee or Lazada corporation. Ask an admin.',noApprover:'No manager in this corporation yet. Ask an admin.',viewOnly:'Only managers can create requests.',
+  e:{summary_required:'Enter a summary.',summary_long:'Keep the summary under 255 characters.',models_required:'Add at least one model.',approver_required:'Choose an approver.',bad_approver:'This person cannot approve for this corporation.',bad_assignee:'This person cannot work on this corporation.',due_past:'The due date is in the past.',bad_due:'Check the due date.',too_many_labels:'Up to 10 labels.',corp_forbidden:'You do not have access to this corporation.',forbidden:'Only managers can create requests.',login_required:'Sign in to see requests.',not_xlsx:'Attach an .xlsx file.',not_found:'This request is not available.',accounts_off:'Requests are not available.',bad_type:'Choose a type.',bad_channel:'Choose a channel.',fail:'Something went wrong. Try again.'}},
+ ko:{title:'요청',create:'요청 만들기',products:'제품',search:'키 · 요약 검색',tabs:{all:'전체',reported:'내가 보고자',assigned:'내가 담당자',approve:'내가 승인자'},
+  cols:{key:'키',summary:'요약',type:'유형',status:'상태',assignee:'담당자',approver:'승인자',due:'기한'},none:'아직 요청이 없어요',noneHere:'여기에 요청이 없어요',unassigned:'미지정',
+  type:{new_listing:'신규 등록',update:'업데이트'},status:{todo:'해야 할 일',in_progress:'진행 중',in_review:'검토 중',changes_requested:'수정 요청',done:'완료'},
+  priority:{highest:'가장 높음',high:'높음',medium:'보통',low:'낮음',lowest:'가장 낮음'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  f:{issuetype:'유형',summary:'요약',description:'설명',models:'모델',reporter:'보고자',corporation:'법인',channel:'채널',assignee:'담당자',approver:'승인자',duedate:'기한',priority:'우선순위',labels:'레이블',created:'만든 날',attachments:'첨부'},
+  ph:{summary:'예: TH Shopee — 2026 OLED 신규 등록',description:'무엇을 만들어야 하는지, 제작자가 알아야 할 것',models:'OLED65G5PSA\nWT1410NHWW',labels:'쉼표로 구분, 예: q1-promo, oled'},
+  modelsHelp:'모델 코드를 한 줄에 하나씩 붙여 넣거나 엑셀을 첨부해 주세요.',attach:'엑셀 첨부',remove:'빼기',pick:'선택',cancel:'취소',go:'만들기',close:'닫기',
+  created:k=>`${k} 을(를) 만들었어요.`,found:(n,t)=>`${n} / ${t} 찾음`,inClia:'CLIA 에 있음',onLg:'LG.com 에 있음',notFound:'못 찾음',checking:'LG.com 확인 중…',
+  slow:'LG.com 응답이 늦어요. 못 찾음으로 보이는 모델도 있을 수 있어요 — 제작을 시작할 때 다시 확인해요.',fileModels:(n,f)=>`${f} 에서 모델 ${n}개`,fileNone:'이 파일에서 모델 코드를 찾지 못했어요. 붙여 넣어 주세요.',
+  noCorp:'계정에 Shopee · Lazada 법인이 없어요. 관리자에게 요청해 주세요.',noApprover:'이 법인에 아직 매니저가 없어요. 관리자에게 요청해 주세요.',viewOnly:'요청은 매니저만 만들 수 있어요.',
+  e:{summary_required:'요약을 적어 주세요.',summary_long:'요약은 255자까지예요.',models_required:'모델을 하나 이상 넣어 주세요.',approver_required:'승인자를 골라 주세요.',bad_approver:'이 법인을 승인할 수 없는 사람이에요.',bad_assignee:'이 법인 일을 맡을 수 없는 사람이에요.',due_past:'기한이 지난 날짜예요.',bad_due:'기한을 확인해 주세요.',too_many_labels:'레이블은 10개까지예요.',corp_forbidden:'이 법인에 권한이 없어요.',forbidden:'요청은 매니저만 만들 수 있어요.',login_required:'로그인해야 요청을 볼 수 있어요.',not_xlsx:'.xlsx 파일을 첨부해 주세요.',not_found:'볼 수 없는 요청이에요.',accounts_off:'요청을 쓸 수 없어요.',bad_type:'유형을 골라 주세요.',bad_channel:'채널을 골라 주세요.',fail:'잘 안 됐어요. 다시 해 주세요.'}},
+ th:{title:'คำขอ',create:'สร้างคำขอ',products:'สินค้า',search:'ค้นหาคีย์หรือสรุป',tabs:{all:'ทั้งหมด',reported:'ฉันเป็นผู้รายงาน',assigned:'มอบหมายให้ฉัน',approve:'รอฉันอนุมัติ'},
+  cols:{key:'คีย์',summary:'สรุป',type:'ประเภท',status:'สถานะ',assignee:'ผู้รับผิดชอบ',approver:'ผู้อนุมัติ',due:'กำหนดส่ง'},none:'ยังไม่มีคำขอ',noneHere:'ไม่มีคำขอในส่วนนี้',unassigned:'ยังไม่มอบหมาย',
+  type:{new_listing:'ลงสินค้าใหม่',update:'อัปเดต'},status:{todo:'ต้องทำ',in_progress:'กำลังทำ',in_review:'กำลังตรวจ',changes_requested:'ขอแก้ไข',done:'เสร็จแล้ว'},
+  priority:{highest:'สูงสุด',high:'สูง',medium:'ปานกลาง',low:'ต่ำ',lowest:'ต่ำสุด'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  f:{issuetype:'ประเภท',summary:'สรุป',description:'รายละเอียด',models:'รุ่น',reporter:'ผู้รายงาน',corporation:'บริษัทในเครือ',channel:'ช่องทาง',assignee:'ผู้รับผิดชอบ',approver:'ผู้อนุมัติ',duedate:'กำหนดส่ง',priority:'ความสำคัญ',labels:'ป้ายกำกับ',created:'สร้างเมื่อ',attachments:'ไฟล์แนบ'},
+  ph:{summary:'เช่น TH Shopee — ลงสินค้าใหม่ OLED 2026',description:'สิ่งที่ต้องทำ และสิ่งที่ผู้ผลิตงานควรรู้',models:'OLED65G5PSA\nWT1410NHWW',labels:'คั่นด้วยจุลภาค เช่น q1-promo, oled'},
+  modelsHelp:'วางรหัสรุ่นบรรทัดละหนึ่งรุ่น หรือแนบไฟล์ Excel',attach:'แนบ Excel',remove:'นำออก',pick:'เลือก',cancel:'ยกเลิก',go:'สร้าง',close:'ปิด',
+  created:k=>`สร้าง ${k} แล้ว`,found:(n,t)=>`พบ ${n} / ${t}`,inClia:'มีใน CLIA',onLg:'มีใน LG.com',notFound:'ไม่พบ',checking:'กำลังตรวจ LG.com…',
+  slow:'LG.com ตอบช้า รุ่นที่แสดงว่าไม่พบอาจยังมีอยู่ — จะตรวจอีกครั้งเมื่อเริ่มผลิตงาน',fileModels:(n,f)=>`${n} รุ่นจาก ${f}`,fileNone:'ไม่พบรหัสรุ่นในไฟล์นี้ โปรดวางรหัสแทน',
+  noCorp:'บัญชีของคุณไม่มีบริษัทในเครือที่ใช้ Shopee หรือ Lazada โปรดติดต่อผู้ดูแล',noApprover:'บริษัทในเครือนี้ยังไม่มีผู้จัดการ โปรดติดต่อผู้ดูแล',viewOnly:'เฉพาะผู้จัดการเท่านั้นที่สร้างคำขอได้',
+  e:{summary_required:'โปรดใส่สรุป',summary_long:'สรุปต้องไม่เกิน 255 ตัวอักษร',models_required:'เพิ่มอย่างน้อยหนึ่งรุ่น',approver_required:'เลือกผู้อนุมัติ',bad_approver:'ผู้ใช้นี้อนุมัติให้บริษัทในเครือนี้ไม่ได้',bad_assignee:'ผู้ใช้นี้ทำงานให้บริษัทในเครือนี้ไม่ได้',due_past:'กำหนดส่งเป็นวันที่ผ่านมาแล้ว',bad_due:'โปรดตรวจสอบกำหนดส่ง',too_many_labels:'ป้ายกำกับได้ไม่เกิน 10 รายการ',corp_forbidden:'คุณไม่มีสิทธิ์ในบริษัทในเครือนี้',forbidden:'เฉพาะผู้จัดการเท่านั้นที่สร้างคำขอได้',login_required:'เข้าสู่ระบบเพื่อดูคำขอ',not_xlsx:'แนบไฟล์ .xlsx',not_found:'ไม่สามารถดูคำขอนี้ได้',accounts_off:'ไม่สามารถใช้คำขอได้',bad_type:'เลือกประเภท',bad_channel:'เลือกช่องทาง',fail:'เกิดข้อผิดพลาด โปรดลองอีกครั้ง'}},
+ de:{title:'Anfragen',create:'Anfrage erstellen',products:'Produkte',search:'Schlüssel oder Zusammenfassung suchen',tabs:{all:'Alle',reported:'Von mir gemeldet',assigned:'Mir zugewiesen',approve:'Von mir freizugeben'},
+  cols:{key:'Schlüssel',summary:'Zusammenfassung',type:'Typ',status:'Status',assignee:'Bearbeiter',approver:'Freigabe durch',due:'Fällig'},none:'Noch keine Anfragen',noneHere:'Hier gibt es keine Anfragen',unassigned:'Nicht zugewiesen',
+  type:{new_listing:'Neues Listing',update:'Aktualisierung'},status:{todo:'Zu erledigen',in_progress:'In Arbeit',in_review:'In Prüfung',changes_requested:'Änderungen angefragt',done:'Fertig'},
+  priority:{highest:'Höchste',high:'Hoch',medium:'Mittel',low:'Niedrig',lowest:'Niedrigste'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  f:{issuetype:'Typ',summary:'Zusammenfassung',description:'Beschreibung',models:'Modelle',reporter:'Melder',corporation:'Landesgesellschaft',channel:'Kanal',assignee:'Bearbeiter',approver:'Freigabe durch',duedate:'Fälligkeitsdatum',priority:'Priorität',labels:'Labels',created:'Erstellt',attachments:'Anhänge'},
+  ph:{summary:'z. B. TH Shopee — neue OLED-Listings 2026',description:'Was erstellt werden soll und was die Produktion wissen muss',models:'OLED65G5PSA\nWT1410NHWW',labels:'Durch Kommas getrennt, z. B. q1-promo, oled'},
+  modelsHelp:'Modellcodes einfügen, einer pro Zeile, oder eine Excel-Datei anhängen.',attach:'Excel anhängen',remove:'Entfernen',pick:'Auswählen',cancel:'Abbrechen',go:'Erstellen',close:'Schließen',
+  created:k=>`${k} erstellt.`,found:(n,t)=>`${n} / ${t} gefunden`,inClia:'In CLIA',onLg:'Auf LG.com',notFound:'Nicht gefunden',checking:'LG.com wird geprüft …',
+  slow:'LG.com antwortet langsam. Als nicht gefunden markierte Modelle können trotzdem vorhanden sein — sie werden beim Start der Produktion erneut geprüft.',fileModels:(n,f)=>`${n} Modelle aus ${f}`,fileNone:'In dieser Datei wurden keine Modellcodes gefunden. Bitte einfügen.',
+  noCorp:'Ihrem Konto ist keine Shopee- oder Lazada-Landesgesellschaft zugewiesen. Bitte an einen Admin wenden.',noApprover:'Diese Landesgesellschaft hat noch keinen Manager. Bitte an einen Admin wenden.',viewOnly:'Nur Manager können Anfragen erstellen.',
+  e:{summary_required:'Bitte eine Zusammenfassung eingeben.',summary_long:'Die Zusammenfassung darf höchstens 255 Zeichen haben.',models_required:'Mindestens ein Modell hinzufügen.',approver_required:'Bitte eine freigebende Person wählen.',bad_approver:'Diese Person kann für diese Landesgesellschaft nicht freigeben.',bad_assignee:'Diese Person kann für diese Landesgesellschaft nicht arbeiten.',due_past:'Das Fälligkeitsdatum liegt in der Vergangenheit.',bad_due:'Bitte das Fälligkeitsdatum prüfen.',too_many_labels:'Höchstens 10 Labels.',corp_forbidden:'Kein Zugriff auf diese Landesgesellschaft.',forbidden:'Nur Manager können Anfragen erstellen.',login_required:'Bitte anmelden, um Anfragen zu sehen.',not_xlsx:'Bitte eine .xlsx-Datei anhängen.',not_found:'Diese Anfrage ist nicht verfügbar.',accounts_off:'Anfragen sind nicht verfügbar.',bad_type:'Bitte einen Typ wählen.',bad_channel:'Bitte einen Kanal wählen.',fail:'Etwas ist schiefgelaufen. Bitte erneut versuchen.'}},
+ ar:{title:'الطلبات',create:'إنشاء طلب',products:'المنتجات',search:'ابحث بالمفتاح أو الملخص',tabs:{all:'الكل',reported:'أبلغتُ عنها',assigned:'مسندة إليّ',approve:'بانتظار موافقتي'},
+  cols:{key:'المفتاح',summary:'الملخص',type:'النوع',status:'الحالة',assignee:'المسؤول',approver:'المعتمِد',due:'تاريخ الاستحقاق'},none:'لا توجد طلبات بعد',noneHere:'لا توجد طلبات هنا',unassigned:'غير مسند',
+  type:{new_listing:'إدراج جديد',update:'تحديث'},status:{todo:'للتنفيذ',in_progress:'قيد التنفيذ',in_review:'قيد المراجعة',changes_requested:'مطلوب تعديلات',done:'تم'},
+  priority:{highest:'الأعلى',high:'عالية',medium:'متوسطة',low:'منخفضة',lowest:'الأدنى'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  f:{issuetype:'النوع',summary:'الملخص',description:'الوصف',models:'الطرازات',reporter:'المُبلِّغ',corporation:'الشركة التابعة',channel:'القناة',assignee:'المسؤول',approver:'المعتمِد',duedate:'تاريخ الاستحقاق',priority:'الأولوية',labels:'التسميات',created:'تاريخ الإنشاء',attachments:'المرفقات'},
+  ph:{summary:'مثال: TH Shopee — إدراجات OLED جديدة 2026',description:'ما المطلوب إنتاجه وما يجب أن يعرفه المنتِج',models:'OLED65G5PSA\nWT1410NHWW',labels:'مفصولة بفواصل، مثل q1-promo, oled'},
+  modelsHelp:'الصق رموز الطرازات، رمزًا في كل سطر، أو أرفق ملف Excel.',attach:'إرفاق Excel',remove:'إزالة',pick:'اختر',cancel:'إلغاء',go:'إنشاء',close:'إغلاق',
+  created:k=>`تم إنشاء ${k}.`,found:(n,t)=>`عُثر على ${n} من ${t}`,inClia:'في CLIA',onLg:'على LG.com',notFound:'غير موجود',checking:'جارٍ التحقق من LG.com…',
+  slow:'LG.com بطيء في الاستجابة. قد تكون الطرازات التي تظهر غير موجودة متاحة فعلًا — سيُعاد التحقق منها عند بدء الإنتاج.',fileModels:(n,f)=>`${n} طرازًا من ${f}`,fileNone:'لم يُعثر على رموز طرازات في هذا الملف. الصقها بدلًا من ذلك.',
+  noCorp:'لا توجد في حسابك شركة تابعة تستخدم Shopee أو Lazada. تواصل مع المسؤول.',noApprover:'لا يوجد مدير في هذه الشركة التابعة بعد. تواصل مع المسؤول.',viewOnly:'المديرون فقط يمكنهم إنشاء الطلبات.',
+  e:{summary_required:'أدخل الملخص.',summary_long:'يجب ألا يتجاوز الملخص 255 حرفًا.',models_required:'أضف طرازًا واحدًا على الأقل.',approver_required:'اختر المعتمِد.',bad_approver:'لا يمكن لهذا الشخص الموافقة لهذه الشركة التابعة.',bad_assignee:'لا يمكن لهذا الشخص العمل لهذه الشركة التابعة.',due_past:'تاريخ الاستحقاق في الماضي.',bad_due:'تحقق من تاريخ الاستحقاق.',too_many_labels:'حتى 10 تسميات.',corp_forbidden:'ليست لديك صلاحية لهذه الشركة التابعة.',forbidden:'المديرون فقط يمكنهم إنشاء الطلبات.',login_required:'سجّل الدخول لرؤية الطلبات.',not_xlsx:'أرفق ملف ‎.xlsx‎.',not_found:'هذا الطلب غير متاح.',accounts_off:'الطلبات غير متاحة.',bad_type:'اختر النوع.',bad_channel:'اختر القناة.',fail:'حدث خطأ. حاول مرة أخرى.'}},
+};
+const CORPS={th:['🇹🇭','Thailand','LGETH'],sg:['🇸🇬','Singapore','LGESG'],uk:['🇬🇧','United Kingdom','LGEUK'],de:['🇩🇪','Germany','LGEDE'],sa:['🇸🇦','Saudi Arabia','LGESJ']};
+const PILL={todo:'clia-st-pend',in_progress:'clia-st-off',in_review:'clia-st-off',changes_requested:'clia-st-warn',done:'clia-st-ok'};
+const FILTERS=['all','reported','assigned','approve'];
+const qs=new URLSearchParams(location.search);
+const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);return TX[q]?q:'en';})();   // 기본 영어 — 주소에 ?lang= 이 있을 때만 다른 말
+const T=TX[L];
+document.documentElement.lang=L;document.documentElement.dir=L==='ar'?'rtl':'ltr';
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtDay=new Intl.DateTimeFormat(L,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'});
+const fmtAt=new Intl.DateTimeFormat(L,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const day=s=>s?fmtDay.format(new Date(s+'T00:00:00Z')):'—';
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
+const corpText=c=>CORPS[c]?`${CORPS[c][0]} ${CORPS[c][2]}`:String(c||'').toUpperCase();
+const who=p=>p?esc(p.displayName):`<span class="empty">${esc(T.unassigned)}</span>`;
+const errText=c=>T.e[c]||T.e.fail;
+const withLang=u=>L==='en'?u:u+(u.includes('?')?'&':'?')+'lang='+L;
+async function api(p,body,opt={}){
+  const r=await fetch(p,body!==undefined?{method:'POST',headers:opt.raw?{'Content-Type':'application/octet-stream'}:{'Content-Type':'application/json'},body:opt.raw?body:JSON.stringify(body)}:{});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail',status:r.status});
+  return j;
+}
+let LIST={issues:[],counts:{},canCreate:false},META=null,ME=null;
+const state=()=>({f:FILTERS.includes(qs.get('f'))?qs.get('f'):'all',q:qs.get('q')||''});
+function setQ(k,v){if(v)qs.set(k,v);else qs.delete(k);history.replaceState(null,'','?'+qs.toString());}
+
+// ── 목록 ──
+function statics(){
+  document.title='CLIA · '+T.title;
+  $('h').textContent=T.title;$('newB').textContent=T.create;$('rP').textContent=T.products;$('rR').textContent=T.title;
+  $('rHome').onclick=()=>location.href=withLang('/clia/');
+  $('q').placeholder=T.search;$('q').setAttribute('aria-label',T.search);$('q').value=state().q;
+  [['cK','key'],['cS','summary'],['cT','type'],['cSt','status'],['cA','assignee'],['cAp','approver'],['cD','due']].forEach(([id,k])=>$(id).textContent=T.cols[k]);
+  $('hC').textContent=T.create;$('cancelB').textContent=T.cancel;$('goB').textContent=T.go;$('attachB').textContent=T.attach;$('hModels').textContent=T.modelsHelp;
+  [['lType','issuetype'],['lSum','summary'],['lDesc','description'],['lModels','models'],['lRep','reporter'],['lCorp','corporation'],['lCh','channel'],['lAs','assignee'],['lAp','approver'],['lDue','duedate'],['lPri','priority'],['lLab','labels']].forEach(([id,k])=>$(id).textContent=T.f[k]);
+  $('fSum').placeholder=T.ph.summary;$('fDesc').placeholder=T.ph.description;$('fModels').placeholder=T.ph.models;$('fLab').placeholder=T.ph.labels;
+}
+function render(){
+  const S=state(),q=S.q.toLowerCase();
+  $('tabs').innerHTML=FILTERS.map(f=>`<button class="tab${S.f===f?' on':''}" type="button" role="tab" aria-selected="${S.f===f}" data-f="${f}">${esc(T.tabs[f])}<b>${LIST.counts[f]||0}</b></button>`).join('');
+  $('tabs').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{setQ('f',b.dataset.f==='all'?'':b.dataset.f);load();});
+  $('newB').hidden=!LIST.canCreate;
+  const rows=LIST.issues.filter(i=>!q||i.key.toLowerCase().includes(q)||i.summary.toLowerCase().includes(q));
+  const hi=qs.get('new')||'';
+  $('rows').innerHTML=rows.length?rows.map(i=>{const late=i.duedate&&i.status!=='done'&&i.duedate<today();
+    return `<tr data-k="${esc(i.key)}"${i.key===hi?' class="sel"':''} tabindex="0"><td><span class="rq-key">${esc(i.key)}</span></td><td><b>${esc(i.summary)}</b><div class="lt-sub">${esc(corpText(i.corporation))} · ${esc(T.channel[i.channel]||i.channel)}</div></td>
+    <td>${esc(T.type[i.issuetype]||i.issuetype)}</td><td><span class="clia-st ${PILL[i.status]||''}">${esc(T.status[i.status]||i.status)}</span></td>
+    <td>${who(i.assignee)}</td><td>${who(i.approver)}</td><td${late?' class="rq-late"':''}>${esc(day(i.duedate))}</td></tr>`;}).join('')
+    :`<tr><td colspan="7" class="empty">${esc(LIST.counts.all?T.noneHere:T.none)}</td></tr>`;
+  $('rows').querySelectorAll('tr[data-k]').forEach(tr=>{tr.onclick=()=>details(tr.dataset.k);tr.onkeydown=e=>{if(e.key==='Enter')details(tr.dataset.k);};});
+}
+async function load(){
+  try{LIST=await api('/api/v1/requests?filter='+state().f);render();}
+  catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e.code))}</td></tr>`;if(e.status===401)location.href='/clia/?next='+encodeURIComponent(location.pathname+location.search);}
+}
+let qT=0;$('q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{setQ('q',e.target.value.trim());render();},150);};
+
+// ── 요약 창 (목록에서 누르면 — 상세 화면은 다음 단계) ──
+let lastFocus=null;
+function open(html){lastFocus=document.activeElement;$('dB').innerHTML=html;$('dlg').hidden=false;$('dB').scrollTop=0;const f=$('dB').querySelector('button');if(f)f.focus({preventScroll:true});}   // 닫기 단추가 아래에 있어도 창은 맨 위부터
+function close(){$('dlg').hidden=true;$('dB').innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus();}
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))close();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)close();});
+const matchPill=m=>m.where==='clia'?`<span class="clia-st clia-st-ok">${esc(T.inClia)}</span>`:m.where==='lg'?`<span class="clia-st clia-st-off">${esc(T.onLg)}</span>`:`<span class="clia-st clia-st-warn">${esc(T.notFound)}</span>`;
+const matchList=list=>`<ol>${list.map(m=>`<li><span class="m">${esc(m.model)}</span>${matchPill(m)}${m.url?`<a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">LG.com ↗</a>`:''}</li>`).join('')}</ol>`;
+async function details(key){
+  let i;try{i=(await api('/api/v1/requests/'+encodeURIComponent(key))).issue;}catch(e){open(`<h3 id="dT">${esc(key)}</h3><p class="clia-err">${esc(errText(e.code))}</p><div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.close)}</button></div>`);$('bX').onclick=close;return;}
+  const kv=(k,v)=>`<div><dt>${esc(T.f[k])}</dt><dd>${v}</dd></div>`;
+  const mm=i.modelMatch&&i.modelMatch.length?i.modelMatch:i.models.map(model=>({model,where:null}));
+  open(`<h3 id="dT"><span class="rq-key">${esc(i.key)}</span> · ${esc(i.summary)}</h3>
+    <div class="clia-row"><span class="clia-st ${PILL[i.status]||''}">${esc(T.status[i.status]||i.status)}</span><span class="clia-st clia-st-pend">${esc(T.type[i.issuetype]||i.issuetype)}</span>${(i.labels||[]).map(l=>`<span class="clia-st clia-st-pend">${esc(l)}</span>`).join('')}</div>
+    <dl class="clia-kv">${kv('corporation',esc(corpText(i.corporation)))}${kv('channel',esc(T.channel[i.channel]||i.channel))}${kv('reporter',who(i.reporter))}${kv('assignee',who(i.assignee))}${kv('approver',who(i.approver))}${kv('duedate',esc(day(i.duedate)))}${kv('priority',esc(T.priority[i.priority]||i.priority))}${kv('created',esc(fmtAt.format(new Date(i.created))))}</dl>
+    ${i.description?`<div><p class="rq-sec">${esc(T.f.description)}</p><p class="rq-desc">${esc(i.description)}</p></div>`:''}
+    <div><p class="rq-sec">${esc(T.f.models)}</p><div class="rq-match"><div class="rq-match-hd"><b>${esc(T.found(mm.filter(m=>m.where).length,mm.length))}</b></div>${matchList(mm)}</div></div>
+    ${i.attachments&&i.attachments.length?`<div><p class="rq-sec">${esc(T.f.attachments)}</p><div class="rq-atts">${i.attachments.map(a=>`<a href="/api/v1/requests/${encodeURIComponent(i.key)}/attachments/${encodeURIComponent(a.id)}">${esc(a.filename)}</a>`).join('')}</div></div>`:''}
+    <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.close)}</button></div>`);
+  $('bX').onclick=close;
+}
+
+// ── 만들기 ──
+let UPLOAD=null,PEOPLE={assignees:[],approvers:[]},mT=0,mSeq=0;
+const opt=(v,label,sel)=>`<option value="${esc(v)}"${sel?' selected':''}>${esc(label)}</option>`;
+const modelLines=()=>{const seen=new Set();return $('fModels').value.split(/[\n\r,;\t]+/).map(s=>s.trim()).filter(s=>{const k=s.toUpperCase().replace(/[^A-Z0-9]/g,'');if(k.length<3||seen.has(k))return false;seen.add(k);return true;});};
+async function showCreate(){
+  if(!META){try{META=await api('/api/v1/requests/meta');}catch(e){$('cE').textContent=errText(e.code);}}
+  $('listV').hidden=true;$('createV').hidden=false;$('cE').textContent='';
+  if(!META||!META.canCreate){$('cE').textContent=T.viewOnly;$('goB').disabled=true;return;}
+  if(!META.corps.length){$('cE').textContent=T.noCorp;$('goB').disabled=true;return;}
+  $('fType').innerHTML=META.types.map(k=>opt(k,T.type[k]||k,k==='new_listing')).join('');
+  $('fCorp').innerHTML=META.corps.map(c=>opt(c,corpText(c),false)).join('');$('fCorp').disabled=META.corps.length<2;
+  $('fCh').innerHTML=`<option value="" disabled selected>${esc(T.pick)}</option>`+META.channels.map(k=>opt(k,T.channel[k]||k,false)).join('');
+  $('fPri').innerHTML=META.priorities.map(k=>opt(k,T.priority[k]||k,k==='medium')).join('');
+  $('fDue').min=today();
+  $('fRep').innerHTML=META.me?esc(META.me.displayName):'';
+  await loadPeople();
+  $('fSum').focus();
+}
+async function loadPeople(){
+  const corp=$('fCorp').value;
+  try{PEOPLE=await api('/api/v1/requests/people?corp='+encodeURIComponent(corp));}catch(_){PEOPLE={assignees:[],approvers:[]};}
+  const keepA=$('fAs').value,keepP=$('fAp').value;
+  $('fAs').innerHTML=opt('',T.unassigned,true)+PEOPLE.assignees.map(p=>opt(p.accountId,p.displayName,p.accountId===keepA)).join('');
+  $('fAp').innerHTML=`<option value="" disabled${PEOPLE.approvers.some(p=>p.accountId===keepP)?'':' selected'}>${esc(T.pick)}</option>`+PEOPLE.approvers.map(p=>opt(p.accountId,p.displayName,p.accountId===keepP)).join('');
+  $('fAp').disabled=!PEOPLE.approvers.length;
+  if(!PEOPLE.approvers.length)$('cE').textContent=T.noApprover;else if($('cE').textContent===T.noApprover)$('cE').textContent='';
+}
+$('fCorp').onchange=()=>{loadPeople();queueMatch(0);};
+// 모델 → LG.com 매칭 미리보기 (벌크와 같은 매칭: CLIA 제품 → 그 나라 LG.com 사이트맵)
+function queueMatch(ms){clearTimeout(mT);mT=setTimeout(runMatch,ms==null?700:ms);}
+async function runMatch(){
+  const models=modelLines(),box=$('match'),seq=++mSeq;
+  if(!models.length){box.hidden=true;box.innerHTML='';return;}
+  box.hidden=false;box.innerHTML=`<div class="rq-match-hd"><span>${esc(T.checking)}</span></div>`;
+  try{
+    const r=await api('/api/v1/requests/match',{corp:$('fCorp').value,models});
+    if(seq!==mSeq)return;
+    box.innerHTML=`<div class="rq-match-hd"><b>${esc(T.found(r.found,r.total))}</b><span class="sp"></span></div>${matchList(r.results)}${r.pending?`<p class="note">${esc(T.slow)}</p>`:''}`;
+  }catch(e){if(seq===mSeq)box.innerHTML=`<div class="rq-match-hd"><span class="clia-err">${esc(errText(e.code))}</span></div>`;}
+}
+$('fModels').oninput=()=>queueMatch();
+$('attachB').onclick=()=>$('fFile').click();
+function fileChip(name,n){$('fileChip').innerHTML=name?`<span class="rq-file"><span>${esc(n==null?name:T.fileModels(n,name))}</span><button type="button" id="fileX" aria-label="${esc(T.remove)}" title="${esc(T.remove)}">×</button></span>`:'';if(name)$('fileX').onclick=()=>{UPLOAD=null;fileChip('');};}
+$('fFile').onchange=async()=>{
+  const f=$('fFile').files[0];$('fFile').value='';if(!f)return;$('cE').textContent='';
+  try{
+    const r=await api('/api/v1/requests/models/parse?name='+encodeURIComponent(f.name),await f.arrayBuffer(),{raw:true});
+    UPLOAD=r.upload;fileChip(f.name,r.models.length);
+    if(!r.models.length){$('cE').textContent=T.fileNone;return;}
+    const have=modelLines(),seen=new Set(have.map(s=>s.toUpperCase().replace(/[^A-Z0-9]/g,'')));
+    const add=r.models.filter(m=>!seen.has(m.toUpperCase().replace(/[^A-Z0-9]/g,'')));
+    $('fModels').value=[...have,...add].join('\n');queueMatch(0);
+  }catch(e){$('cE').textContent=errText(e.code);}
+};
+function hideCreate(){$('createV').hidden=true;$('listV').hidden=false;setQ('create','');}
+$('cancelB').onclick=hideCreate;
+$('newB').onclick=()=>{setQ('create','1');showCreate();};
+$('form').onsubmit=async e=>{
+  e.preventDefault();$('cE').textContent='';
+  const body={issuetype:$('fType').value,summary:$('fSum').value,description:$('fDesc').value,models:modelLines(),corporation:$('fCorp').value,channel:$('fCh').value,
+    assignee:$('fAs').value||null,approver:$('fAp').value||null,duedate:$('fDue').value||null,priority:$('fPri').value,labels:$('fLab').value,uploads:UPLOAD?[UPLOAD]:[]};
+  const local=!body.summary.trim()?['summary_required','fSum']:!body.models.length?['models_required','fModels']:!body.channel?['bad_channel','fCh']:!body.approver?['approver_required','fAp']:null;
+  if(local){$('cE').textContent=errText(local[0]);$(local[1]).focus();return;}
+  $('goB').disabled=true;
+  try{const r=await api('/api/v1/requests',body);
+    $('form').reset();UPLOAD=null;fileChip('');$('match').hidden=true;$('match').innerHTML='';hideCreate();
+    setQ('f','');setQ('new',r.key);$('okMsg').textContent=T.created(r.key);await load();}
+  catch(err){$('cE').textContent=errText(err.code);}
+  finally{$('goB').disabled=false;}
+};
+
+(async()=>{
+  statics();
+  try{ME=await api('/api/v1/auth/me');if(ME.user&&window.CliaAccount){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
+  await load();
+  if(qs.get('create')==='1')showCreate();
+})();
+</script>
+</body></html>
