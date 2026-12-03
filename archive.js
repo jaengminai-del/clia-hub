@@ -355,10 +355,12 @@ async function sharpUrls(market, cc, urls) {
   return todo.length;
 }
 const brokenIn = (cache, urls) => urls.filter((u) => cache.has(u) && verdict(cache.get(u).c) === 'bad').length;
-const checks = new Set();
+const checks = new Set(), checkingMc = new Map();   // 마켓 · 나라마다 뒤에서 재는 중인 수 (화면: 끝나면 결과 줄 · 숫자 칸을 다시)
+const checkingOf = (market, cc) => (checkingMc.get(`${market}-${cc}`) || 0) > 0;
 /** 기록한 상품들의 이미지를 뒤에서 재고(1단계 → 2단계), 진단이 바뀐 상품만 목록을 다시 쓴다 */
 function checkLater(market, cc, pids) {
   if (!checkOn() || !pids.length) return;
+  const mc = `${market}-${cc}`; checkingMc.set(mc, (checkingMc.get(mc) || 0) + 1);
   const p = (async () => {
     const texts = (await Promise.all(pids.map(async (pid) => { const it = await getJson(itemPath(market, cc, pid)); return it && it.versions.length ? [pid, imageUrls(await diagText(it))] : null; }))).filter(Boolean);
     const urls = texts.flatMap((x) => x[1]);
@@ -374,7 +376,8 @@ function checkLater(market, cc, pids) {
     await checkUrls(market, cc, urls); await resave(before);
     before = sig();
     if (await sharpUrls(market, cc, urls)) await resave(before);
-  })().catch((e) => console.warn('[archive] image check', market, cc, e.message));
+  })().catch((e) => console.warn('[archive] image check', market, cc, e.message))
+    .finally(() => { const n = (checkingMc.get(mc) || 1) - 1; if (n > 0) checkingMc.set(mc, n); else checkingMc.delete(mc); });
   checks.add(p); p.finally(() => checks.delete(p));
 }
 /** 테스트 · 화면: 뒤에서 하던 이미지 확인이 끝날 때까지 */
@@ -1305,7 +1308,7 @@ async function summary(o) {
       ? { at: m.at, fileName: m.fileName, kind: 'status-list', live: (m.stats || {}).live || 0, notLive: (m.stats || {}).notLive || 0 }
       : { at: m.at, fileName: m.fileName, kind: 'upload', products: Object.keys(m.items || {}).length, new: (m.stats || {}).newItems || 0, changed: (m.stats || {}).newVersions || 0, same: (m.stats || {}).same || 0 })),
     width: CLINIC.WIDTH[o.market] || 873, textRule: ruleOf(o.country).text, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
-    notInLatest };
+    notInLatest, checking: checkingOf(o.market, o.country) };
 }
 function percents(counts, total) {
   const pct = Object.fromEntries(Object.keys(counts).map((k) => [k, total ? Math.round((counts[k] * 100) / total) : 0]));
@@ -1376,7 +1379,8 @@ router.get('/api/v1/archive/item', async (req, res) => {
 // ── PDP Clinic: 새 엑셀 기록 · Fix with CLIA 넘기기 (2026-12-03) ──
 //   POST /api/v1/archive/upload?name=&country=[&market=] (엑셀 본문) → Archive 에만 기록 (벌크 작업 · LG.com 조회 없음) → 바로 다시 진단
 //   응답 (2026-12-03 — 화면이 결과 한 줄을 그린다):
-//     성공      { status: 'recorded', fileName, market, country, at (엑셀을 받은 때), products, live, new, changed, same, fixBefore, fixAfter }
+//     성공      { status: 'recorded', fileName, market, country, at (엑셀을 받은 때), products, live, new, changed, same, fixBefore, fixAfter,
+//                 checking (이미지를 뒤에서 재는 중 — 화면은 summary.checking 이 false 가 되면 Fix now 숫자를 다시) }
 //     상태 목록 { status: 'status-list', fileName, market, country, at, live, notLive, pending }
 //     안 됨     { status: 'skip', code: no_desc | no_id | no_rows | market_unknown | country_unknown | wrong_country(+detected) | same_file(+at, sameFile) | not_excel | excluded | not_recorded }
 const SKIP_CODE = { 'no description column': 'no_desc', 'no product ID column': 'no_id', 'no product rows': 'no_rows', 'market unknown': 'market_unknown',
@@ -1417,7 +1421,7 @@ router.post('/api/v1/archive/upload', express.raw({ type: () => true, limit: '40
   console.log(`[archive] clinic upload ${fileName}: recorded ${pids.length} (new ${r.man.stats.newItems} · changed ${r.man.stats.newVersions} · same ${r.man.stats.same}) · fix ${before} → ${after}`);
   res.json({ status: 'recorded', upload, fileName, market, country: cc, at: r.man.exportAt || new Date(uploadAt).toISOString(), products: pids.length,
     live: pids.filter((x) => idx[x] && statusOf(idx[x]) === 'live').length, new: r.man.stats.newItems, changed: r.man.stats.newVersions, same: r.man.stats.same,
-    fixBefore: before, fixAfter: after });
+    fixBefore: before, fixAfter: after, checking: checkingOf(market, cc) });
 });
 // 그 마켓 · 국가의 업로드 기록 (상태 목록 포함, 최근 것 먼저) — 30초 · 새 업로드를 기록하면 비움
 const latestMemo = new Map();
