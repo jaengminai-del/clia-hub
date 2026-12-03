@@ -1,5 +1,5 @@
 // PDP Clinic "Upload new Excel" 결과 (2026-12-03, archive.js 업로드 경로 · archive/index.html 결과 한 줄)
-//   성공(Products · Live · New · Changed · Same · Fix now 전 → 후) · 변화 없음(같은 파일) · 나라 다름(TH 화면에 SG 파일) ·
+//   성공(Products · Live · New · Changed · Same · Needs fix 전 → 후) · 변화 없음(같은 파일) · 나라 다름(TH 화면에 SG 파일) ·
 //   설명 칸 없음 · 상태 목록(Live · Not live) · 총 상품 수 · 최근 업로드 목록(기준일 = 엑셀을 받은 날) · 올리는 동안 막대.
 //   합성 엑셀만 — 회사 파일 · 버킷 · 마켓 · LG.com 에 닿지 않는다 (이미지 재기 끔).
 const { test } = require('node:test');
@@ -52,14 +52,14 @@ async function serve(t) {
 
 const LONG = 'LG OLED evo brings self-lit pixels that switch off completely for perfect black and infinite contrast, tuned by the AI Processor.';
 const P = Array.from({ length: 6 }, (_, i) => 7710000001 + i);
-// 태국 파일 (태국어 상품명): 1–3 Live · 4–5 Unlisted — 이미지 0장이라 Live 3개가 Fix now
+// 태국 파일 (태국어 상품명): 1–3 Live · 4–5 Unlisted — 이미지 0장이라 Live 3개가 Needs fix
 const TH_ROWS = P.slice(0, 5).map((p, i) => [p, `LG สินค้า ${i}`, `${LONG} (${i})`, `MODEL${i}A`, i < 3 ? 'Live' : 'Unlisted']);
 const F1 = 'mass_update_sales_info_20261201100000.xlsx', F2 = 'mass_update_sales_info_20261202093000.xlsx';
 
 test('upload result: success numbers, same file, wrong country, no description column, status list, totals and recent uploads', async (t) => {
   isolate(t);
   const { base, post } = await serve(t);
-  // 1) 첫 업로드: 5개 · Live 3 · 모두 새 상품 · Fix now 0 → 3
+  // 1) 첫 업로드: 5개 · Live 3 · 모두 새 상품 · Needs fix 0 → 3
   const a = await post(F1, await fx.shopeeRows(TH_ROWS));
   assert.deepEqual([a.http, a.status, a.fileName, a.market, a.country, a.at], [200, 'recorded', F1, 'shopee', 'th', '2026-12-01T10:00:00']);
   assert.deepEqual([a.products, a.live, a.new, a.changed, a.same, a.fixBefore, a.fixAfter], [5, 3, 5, 0, 0, 0, 3]);
@@ -133,7 +133,7 @@ test('Clinic page: result line, red failure line, totals, recent uploads list, p
   // 성공 한 줄
   await pg.waitForFunction(() => document.getElementById('resT').textContent.startsWith('✓'));
   assert.equal(await pg.textContent('#resT'), `✓ ${F2} · Products 6 · Live 4 · New 1 · Changed 1 · Same 4`);
-  assert.equal(await pg.textContent('#resR'), 'Fix now 3 → 4');
+  assert.equal(await pg.textContent('#resR'), 'Needs fix 3 → 4');
   assert.equal(await pg.textContent('#up'), 'Upload new Excel');
   assert.equal(await pg.textContent('#tot'), 'Live 4 of 6 products');
   assert.equal(await pg.textContent('#data'), 'Data: Dec 2');

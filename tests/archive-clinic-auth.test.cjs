@@ -1,4 +1,4 @@
-// PDP Clinic 주소 권한 (2026-12-03, #162): auth/roles.js 의 4줄 + :token 두 경로의 법인 확인 (archive.js corpOk)
+// PDP Clinic 주소 권한 (2026-12-03, #162 · 판정 1줄 추가): auth/roles.js 의 5줄 + :token 두 경로의 법인 확인 (archive.js corpOk)
 //   Editor(operator) 는 자기 법인 묶음 OK · 다른 법인 403, Viewer 는 4개 다 403, 로그인 없음 401, ACCOUNTS off 면 지금처럼 열림.
 //   합성 계정 · 임시 폴더만 (실제 메일 · 버킷 없음).
 const { test } = require('node:test');
@@ -73,6 +73,7 @@ test('Clinic routes: Editor own corporation only, Viewer 403, anonymous 401 (AUT
     ['POST', '/api/v1/archive/clinic', { body: { market: 'shopee', country: cc, pids: ['1234567'] } }],
     ['GET', `/api/v1/archive/clinic/${tok}`, {}],
     ['GET', `/api/v1/archive/clinic/${tok}/file`, {}],
+    ['POST', '/api/v1/archive/verdict', { body: { market: 'shopee', country: cc, pid: '1234567', v: 'good' } }],   // 사람 판정 (2026-12-03)
   ];
   // Editor (operator, TH 담당): TH 는 통과, SG 는 403
   for (const [m, p, o] of four('th', TH)) assert.ok(passed(await call(m, p, { ...o, sid: sid.operator })), `operator ${m} ${p}`);
