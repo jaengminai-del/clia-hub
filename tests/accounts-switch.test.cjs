@@ -67,19 +67,19 @@ test('ACCOUNTS: off (default) brings back the demo sign-in and closes accounts; 
     assert.notEqual((await get(s.base, p)).status, 403, p + ': not blocked');
   }
   for (const p of ['/bulk/', '/review/', '/archive/', '/guide/', '/clia/', '/shopee-lazada-pdp/']) assert.equal((await get(s.base, p)).status, 200, p);
-  for (const p of ['/auth/', '/auth/index.html', '/auth/?lang=ko&view=signup', '/accounts/', '/accounts/mails.html', '/accounts']) {
+  for (const p of ['/auth/', '/auth/index.html', '/auth/?lang=ko&view=signup', '/accounts/', '/accounts/mails.html', '/accounts', '/admin', '/admin/', '/admin/accounts/', '/admin/accounts/mails.html?lang=ko', '/admin/products/', '/admin/products/?id=imp_x']) {   // 어드민도 (2026-12-03) — 로그인 없는 운영에서 열리면 누구나 쓰게 된다
     const r = await get(s.base, p);
     assert.equal(r.status, 302, p); assert.equal(r.headers.get('location'), '/clia/', p + ' → hub');
   }
   for (const [m, p, b] of [['POST', '/api/v1/auth/login', { email: USER.email, password: USER.password }], ['POST', '/api/v1/auth/signup', { ...USER, email: 'new.one@example.test' }],
     ['POST', '/api/v1/auth/forgot', { email: USER.email }], ['POST', '/api/v1/auth/signup/code', { email: 'x@example.test' }], ['GET', '/api/v1/auth/lists'],
     ['POST', '/api/v1/auth/logout'], ['GET', '/api/v1/accounts'], ['POST', '/api/v1/accounts', { mode: 'open', emails: ['y@example.test'], role: 'viewer' }],
-    ['POST', '/api/v1/accounts/u_1/update', { role: 'admin' }], ['POST', '/api/v1/accounts/u_1/reset-link', { send: true }]]) {
+    ['POST', '/api/v1/accounts/u_1/update', { role: 'admin' }], ['GET', '/api/v1/admin/imports'], ['POST', '/api/v1/accounts/u_1/reset-link', { send: true }]]) {
     const r = m === 'GET' ? await get(s.base, p, { cookie }) : await fetch(s.base + p, { method: m, headers: { 'Content-Type': 'application/json', cookie }, body: JSON.stringify(b || {}) });
     assert.equal(r.status, 404, `${m} ${p}`); assert.equal((await r.json()).code, 'accounts_off', `${m} ${p}`);
   }
   // 정적 파일 차단(#156)은 그대로
-  for (const p of ['/server.js', '/auth/store.js', '/auth/roles.js', '/auth/guard.js', '/auth/../server.js', '/accounts/x.js', '/media-cache/auth/accounts.json', '/package.json', '/tests/auth.test.cjs']) assert.equal((await get(s.base, p)).status, 404, p);
+  for (const p of ['/server.js', '/auth/store.js', '/auth/roles.js', '/auth/guard.js', '/auth/../server.js', '/accounts/x.js', '/admin/admin-shell.js', '/admin/admin.css', '/media-cache/auth/accounts.json', '/package.json', '/tests/auth.test.cjs']) assert.equal((await get(s.base, p)).status, 404, p);
   await s.stop();
   assert.deepEqual(snap(authDir), saved, 'off: account files neither read into new state nor written (no seeding, no sessions, no logs)');
   assert.doesNotMatch(s.log(), /\[auth\] mail/, 'off: no account mail attempted');
