@@ -1272,7 +1272,7 @@ async function summary(o) {
   const man = await latestUploadOfMemo(o.market, o.country), notInLatest = man ? s.pids.filter((x) => !(man.items && x in man.items)) : [];
   const keys = keysFor(o.country);
   return { total: s.pids.length, groups, rail, status: s.status, statuses: s.statuses, dataAt: s.dataAt, combos, pct: percents(combos, s.pids.length),
-    width: CLINIC.WIDTH[o.market] || 873, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
+    width: CLINIC.WIDTH[o.market] || 873, textRule: ruleOf(o.country).text, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
     notInLatest };
 }
 function percents(counts, total) {

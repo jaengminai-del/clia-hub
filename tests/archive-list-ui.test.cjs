@@ -219,6 +219,19 @@ test('PDP Clinic page: Live only, tiles, rail, cards, detail numbering, History,
   await pg.click('#rail [data-p="short"]');
   await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 6);
   assert.ok(await pg.$('#rail [data-p="notext"]'));   // TH: 글 필수 → 'No text' · 'Test text' 가 보인다 (다른 나라는 숨김 — archive-clinic.test)
+  // TH 의 'No text' 는 Missing 묶음에 (Could be better 아님)
+  assert.deepEqual(await pg.$$eval('#rail h4', (hs) => hs.map((h) => { const ks = []; for (let n = h.nextElementSibling; n && n.tagName === 'BUTTON'; n = n.nextElementSibling) ks.push(n.dataset.p); return ks; })),
+    [['nodesc', 'noimg', 'few', 'testtext', 'notext'], ['small', 'blurry', 'repeated', 'cantopen'], ['mid', 'short']]);
+  // 범례: Small · Blurry 앞에 빨간 테두리 표시 (카드의 문제 이미지 표시와 같은 모양)
+  assert.deepEqual(await pg.$$eval('#rail .lg', (x) => x.map((i) => i.parentElement.dataset.p)), ['small', 'blurry']);
+  // 카드: 1440 에서 한 줄에 7개 · 세로 3:4
+  const tops = await pg.$$eval('.cd', (cs) => cs.map((c) => Math.round(c.getBoundingClientRect().top)));
+  assert.equal(tops.filter((x) => x === tops[0]).length, 6);   // 6개 모두 첫 줄 (7칸 중)
+  assert.equal(await pg.$eval('.gal', (g) => getComputedStyle(g).gridTemplateColumns.split(' ').length), 7);
+  const cv = await pg.$eval('.cv', (c) => c.getBoundingClientRect());
+  assert.ok(Math.abs(cv.height / cv.width - 4 / 3) < 0.02, JSON.stringify(cv));
+  // 이미지 없음 카드: 글 아래 빈 자리 빗금
+  assert.ok(await pg.$(`.cd[data-pid="${L.text[0]}"] .pg.noimg .fill`));
   assert.equal(await pg.isHidden('#notin'), true);
   // 카드: 문제 수 빨간 숫자 · 아래 한 줄 · 설명 없음은 통째로 빗금
   const brCard = `.cd[data-pid="${L.broken[0]}"]`;
@@ -231,12 +244,25 @@ test('PDP Clinic page: Live only, tiles, rail, cards, detail numbering, History,
   // 상세: 문제 목록 번호 = PDP 위 번호 · 고른 문제만 밝게 · History
   await pg.click(`${brCard} .cv`);
   await pg.waitForSelector('#dp:not([hidden]) #dpL [data-k]');
+  // 맨 위 'n / N' = 이 PDP 안의 문제 · Next = 다음 문제
+  assert.equal(await pg.textContent('#dpPos'), '1 / 3');
+  await pg.click('#dpNext'); assert.equal(await pg.textContent('#dpPos'), '2 / 3');
   assert.deepEqual(await pg.$$eval('#dpL [data-k]', (b) => b.map((x) => x.textContent)), ['1Short text · 98 chars', '24 images', "3Can't open · image 4 · HTTP 404"]);
   assert.equal(await pg.textContent('#dpS .blk.im.bad .mk b'), '3');
   assert.deepEqual(await pg.$$eval('#dpS .top0 b', (b) => b.map((x) => x.textContent)), ['1', '2']);   // 설명 단위 문제는 맨 위 자리에
   await pg.click('#dpL [data-k="2"]');
   assert.ok(await pg.$eval('#dpS', (s) => s.classList.contains('focus') && s.querySelector('.blk.lit') === s.querySelector('.blk.im.bad')));
   assert.equal(await pg.$$eval('#dpTk i', (x) => x.length), 1);   // 스크롤 옆 빨간 표시
+  assert.equal(await pg.textContent('#dpPos'), '3 / 3');
+  // 마지막 문제 다음 = 다음 PDP 의 첫 문제
+  const nextPid = await pg.evaluate((pid) => { const cs = [...document.querySelectorAll('.cd')]; const i = cs.findIndex((c) => c.dataset.pid === pid); return cs[i + 1] && cs[i + 1].dataset.pid; }, String(L.broken[0]));
+  if (nextPid) {
+    await pg.click('#dpNext');
+    await pg.waitForFunction((p) => document.getElementById('dpPid').textContent === p, nextPid);
+    assert.match(await pg.textContent('#dpPos'), /^1 \/ \d+$/);
+    await pg.click(`${brCard} .cv`);
+    await pg.waitForFunction((p) => document.getElementById('dpPid').textContent === p, String(L.broken[0]));
+  }
   await pg.click('#dpHist');
   await pg.waitForSelector('#dpL .vs button');
   assert.match(await pg.textContent('#dpL .vs button'), /^v1 Uploaded/);
