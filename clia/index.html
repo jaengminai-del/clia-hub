@@ -1111,6 +1111,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
         <div class="clia-login-err" id="loginErr"></div>
         <button class="clia-btn primary clia-login-btn" onclick="cliaLogin()">Sign in</button>
       </div>
+      <div class="clia-login-hint">Demo mode · any email and password will sign you in.</div><!-- 계정이 켜져 있으면(ACCOUNTS=on) clia-auth.js 가 숨긴다 -->
     </div>
   </div>
 </div>
@@ -1478,7 +1479,7 @@ function cliaLogin(){
   const id=document.getElementById('loginId').value.trim(),pw=document.getElementById('loginPw').value;
   const corp=document.getElementById('loginCorp').value;
   const err=document.getElementById('loginErr');
-  if(!id||!pw){err.textContent='Please enter your email and password.';return;}
+  if(!id||!pw){err.textContent=window.cliaAccountsOn?'Please enter your email and password.':'Please enter any email and password (demo mode).';return;}   // 계정 꺼짐(ACCOUNTS off, 2026-12-03)이면 예전 시연 문구
   if(!CORPS[corp]){err.textContent='Please select your corporation.';return;}
   err.textContent='';
   CORP=corp;
