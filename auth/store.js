@@ -1,7 +1,7 @@
 /**
  * auth/store.js — 계정 · 세션 · 일회용 링크 · 계정 기록 (2026-12-02)
  *
- * 저장: media-cache/auth/{accounts.json, sessions.json, tokens.json, events.jsonl} + 버킷 auth/… (crawl-store — 재배포 뒤에도 남는다).
+ * 저장: AUTH_DIR (기본 앱 폴더 밖 $TMPDIR/clia-auth)/{accounts.json, sessions.json, tokens.json, events.jsonl} + 버킷 auth/… (crawl-store — 재배포 뒤에도 남는다).
  *   서버 한 대 기준 (Railway clia-hub 는 1 replica). 여러 대가 되면 세션 · 횟수 제한을 공용 저장소(DB · Redis)로 옮겨야 한다.
  * 계정: { id, email, name, role(admin · manager · editor · viewer — auth/roles.js), roleCheck?, corps[], status: pending|active|suspended|rejected, requestedCorp, pw: { alg, N, r, p, salt, hash },
  *         createdAt, updatedAt, approvedAt, approvedBy, lastLoginAt, failed, lockUntil }   — 개인정보는 메일 · 이름뿐
@@ -11,10 +11,12 @@
  */
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const crypto = require('crypto');
 const roles = require('./roles');
 
-const DIR = () => process.env.AUTH_DIR || path.join(__dirname, '..', 'media-cache', 'auth');
+// 기본 위치는 앱 폴더 밖 (2026-12-03) — 앱 폴더 안(media-cache/auth)이면 정적 파일로 열릴 수 있었다. 재배포 뒤에는 버킷에서 다시 읽는다
+const DIR = () => process.env.AUTH_DIR || path.join(os.tmpdir(), 'clia-auth');
 const fp = (n) => path.join(DIR(), n);
 const store = () => require('../crawl-store');
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
@@ -484,7 +486,7 @@ const list = async () => { await load(); return A.accounts.slice(); };
 const pendingCount = () => (A ? A.accounts.filter((a) => a.status === 'pending').length : 0);
 
 // ── 프로필 사진 (2026-12-02 피드백): 브라우저가 256×256 으로 잘라 보낸 작은 그림만 (JPEG · PNG · WebP · 300KB 까지).
-//   media-cache/auth/avatars/<id>.<ext> + 버킷 auth/avatars/… — 내용이 정말 그 형식인지 첫 바이트로 확인한다
+//   AUTH_DIR/avatars/<id>.<ext> + 버킷 auth/avatars/… — 내용이 정말 그 형식인지 첫 바이트로 확인한다
 const AV_MAX = 300 * 1024;
 const AV_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 function sniff(buf) {
