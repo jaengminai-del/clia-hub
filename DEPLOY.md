@@ -94,6 +94,30 @@ Cloud Run은 기본적으로 디스크가 유지되지 않습니다. 크롤링 �
 | 크롤링 캐시 | `https://<주소>/api/v1/products?country=uk` 에 제품 목록 |
 | 크롤러 | 허브에서 새 LG.com URL 크롤 → Coffee Break 팝업 진행률 → 완료 후 목록에 추가 |
 
+## 7. staging 서버
+
+운영과 따로 확인하는 서버. Railway 의 **staging 환경**이 저장소의 `staging` 브랜치를 배포한다.
+
+**흐름**
+1. 새 기능 PR (base `main`, Draft)
+2. 그 브랜치를 `staging` 에 merge commit 으로 합친다 → staging 서버에서 확인
+3. "머지해" 뒤 PR 을 `main` 에 머지 → 운영 배포
+4. `main` 이 바뀌면 `staging` 에 `main` 을 다시 합친다
+
+**환경 변수** (staging 서비스에만. 비밀 값은 Railway 화면에서 직접)
+
+| 변수 | staging 값 | 뜻 |
+|---|---|---|
+| `APP_ENV` | `staging` | 화면 위 가운데 「STAGING」 표시, 모든 응답 `X-Robots-Tag: noindex, nofollow`, `/robots.txt` 는 `Disallow: /`, `/api/health` 의 `env`. 운영은 적지 않는다(= `production`) |
+| `MAIL_ALLOW_DOMAINS` | (적지 않으면 `hsad.co.kr`) | `APP_ENV=staging` 이면 이 도메인(하위 도메인 포함, 쉼표로 여러 개)의 주소에만 메일을 보내고, 나머지 받는 사람은 빼고 서버 로그에 `[staging] mail held` 만 남긴다. 계정 · 공유 링크 · 완료 · 담당자 메일 모두 |
+| `ACCOUNTS` | `on` | 계정 기능 스위치 (기본 off = 예전 시연 로그인). 운영은 당분간 적지 않는다 |
+| `AUTH_MODE` | `soft` 또는 `on` | `ACCOUNTS=on` 일 때만 뜻이 있다. `off` · `soft`(기록만) · `on`(실제로 막음) |
+| `PUBLIC_BASE_URL` | staging 주소 (`https://…`) | 메일 속 링크(초대 · 비밀번호 · 공유 · 완료)가 운영 주소가 아니라 staging 으로 가게 |
+| `AUTH_ADMIN_EMAILS` | 시험할 관리자 메일 (허용 도메인) | 첫 관리자. 허용 도메인 밖이면 초대 메일이 기록만 된다 |
+| 버킷 변수 5개 | **staging 전용 버킷** | 운영 버킷을 가리키지 않는다. 비어 있어도 서버는 뜬다 |
+
+확인: `https://<staging 주소>/api/health` → `{ "env": "staging", "rev": "<staging 브랜치 커밋>" … }`
+
 ## 문제 해결
 
 - **크롤이 바로 실패** → API 키 2개가 모두 입력됐는지, 메모리가 2GB 이상인지 확인
