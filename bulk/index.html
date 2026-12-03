@@ -758,6 +758,9 @@ a.dk-act { display: inline-flex; align-items: center; justify-content: center; t
 .ck-dt { font-size: 20px; font-weight: 700; } .ck-ds { margin-top: 8px; font-size: 14px; color: var(--muted); } .ck-done .clia-btn { margin-top: 26px; }
 /* 승인 권한이 없는 역할(뷰어): 하나씩 보기 · 목록 일괄의 승인 버튼을 숨긴다 (bulk.js) */
 body.no-decide [data-a="ok"],body.no-decide [data-b="ok"]{display:none!important}
+body.no-changes [data-a="changes"],body.no-changes [data-b="changes"]{display:none!important}
+body.no-run [data-a="remove"],body.no-run [data-b="remove"],body.no-run [data-a="retry"],body.no-run #rvShare,body.no-run #rvOff{display:none!important}
+body.no-build [data-a="edit"]{display:none!important}
 </style>
 </head>
 <body>
