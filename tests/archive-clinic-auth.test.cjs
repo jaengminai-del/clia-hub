@@ -115,7 +115,8 @@ test('upload history records who uploaded (accounts on)', async (t) => {
   }
   const sg = await call('GET', q('sg'), { sid: sid.operator });   // TH 담당 Editor (Viewer 는 모든 법인)
   assert.deepEqual([sg.status, sg.json.code], [403, 'corp_forbidden']);
-  for (const who of ['viewer', 'admin']) assert.equal((await call('GET', q('sg'), { sid: sid[who] })).status, 404, who);   // 모든 법인 계정도 기록과 다른 나라 주소로는 못 받음
+  // 모든 법인 계정도 기록과 다른 나라 주소로는 못 받음 (404). staging 의 Viewer 는 담당 법인만이라 다른 법인은 403 — 역할 표에서 정한다
+  for (const who of ['viewer', 'admin']) assert.equal((await call('GET', q('sg'), { sid: sid[who] })).status, who === 'admin' || require('../auth/roles').allCorps(who) ? 404 : 403, who);
   assert.equal((await call('GET', `/api/v1/archive/upload/file?market=shopee&upload=${s.uploads[0].upload}`, { sid: sid.operator })).json.code, 'corp_required');
   assert.equal((await call('GET', q('th'))).status, 401);
 });
