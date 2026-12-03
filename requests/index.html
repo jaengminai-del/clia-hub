@@ -11,7 +11,9 @@
   목록: 키 · 요약 · 유형 · 상태 · 담당자 · 승인자 · 기한 + 탭 (전체 · 내가 보고자 · 내가 담당자 · 내가 승인자). 줄을 누르면 요약 창 (상세 화면은 P2).
   만들기 (?create=1, Manager · Admin): 왼쪽 유형 · 요약 · 설명 · 모델 목록(붙여 넣기 · 엑셀 → LG.com 매칭 미리보기), 오른쪽 법인 · 채널 · 담당자 · 승인자 · 기한 · 우선순위 · 레이블.
   허브와 같은 틀 (흰 머리 · 아이콘 레일 · 흰 카드 · 알약 버튼 · .lt 표) — 모양은 clia-ui.css 토큰만.
-  주소: /requests/?lang=en|ko|th|de|ar&f=all|reported|assigned|approve&q=&create=1
+  상세 (?key=CLIA-12, 2026-12-03 P2): 왼쪽 할 일 버튼 · 설명 · CLIA 제작(벌크 작업 요약) · 모델 · 첨부 · 활동(댓글 · 기록), 오른쪽 사람 · 법인 · 채널 · 기한 등.
+    버튼은 서버가 준 can 대로만: 제작 시작/열기 · 승인 요청 · 검토(승인자) · 엑셀 받기 · 업로드 완료. 상태 흐름은 requests-flow.js.
+  주소: /requests/?lang=en|ko|th|de|ar&f=all|reported|assigned|approve&q=&create=1  ·  /requests/?key=CLIA-12
 -->
 <style>
 /* 배치만 (2026-12-03 장혁님: CLIA css 에 없는 모양은 빼기) — 모양은 shared/clia-ui.css 조각 */
@@ -23,6 +25,7 @@ textarea.clia-input { height: auto; min-height: 112px; padding-block: 12px; resi
 .rq-list { max-height: 260px; overflow: auto; }
 .rq-desc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .clia-modal-box.wide { width: min(680px, 100%); }
+.rq-stack { display: flex; flex-direction: column; gap: 24px; }   /* 상세: 티켓 카드와 활동 카드 사이 (.clia-grid 와 같은 간격) */
 </style>
 </head>
 <body class="clia-hub">
@@ -43,6 +46,7 @@ textarea.clia-input { height: auto; min-height: 112px; padding-block: 12px; resi
       <table class="lt"><thead><tr><th id="cK"></th><th id="cS"></th><th id="cT"></th><th id="cSt"></th><th id="cA"></th><th id="cAp"></th><th id="cD"></th></tr></thead><tbody id="rows"></tbody></table>
     </div>
   </section>
+  <section id="detailV" hidden></section>
   <section id="createV" hidden>
     <div class="clia-page-hd"><h2 id="hC"></h2></div>
     <form class="clia-card clia-card-flush" id="form" novalidate>
@@ -134,7 +138,51 @@ const TX={
   e:{summary_required:'أدخل الملخص.',summary_long:'يجب ألا يتجاوز الملخص 255 حرفًا.',models_required:'أضف طرازًا واحدًا على الأقل.',approver_required:'اختر المعتمِد.',bad_approver:'لا يمكن لهذا الشخص الموافقة لهذه الشركة التابعة.',bad_assignee:'لا يمكن لهذا الشخص العمل لهذه الشركة التابعة.',due_past:'تاريخ الاستحقاق في الماضي.',bad_due:'تحقق من تاريخ الاستحقاق.',too_many_labels:'حتى 10 تسميات.',corp_forbidden:'ليست لديك صلاحية لهذه الشركة التابعة.',forbidden:'المديرون فقط يمكنهم إنشاء الطلبات.',login_required:'سجّل الدخول لرؤية الطلبات.',not_xlsx:'أرفق ملف ‎.xlsx‎.',not_found:'هذا الطلب غير متاح.',accounts_off:'الطلبات غير متاحة.',bad_type:'اختر النوع.',bad_channel:'اختر القناة.',fail:'حدث خطأ. حاول مرة أخرى.'}},
 };
 const CORPS={th:['🇹🇭','Thailand','LGETH'],sg:['🇸🇬','Singapore','LGESG'],uk:['🇬🇧','United Kingdom','LGEUK'],de:['🇩🇪','Germany','LGEDE'],sa:['🇸🇦','Saudi Arabia','LGESJ']};
-const PILL={todo:'clia-st-pend',in_progress:'clia-st-off',in_review:'clia-st-off',changes_requested:'clia-st-warn',done:'clia-st-ok'};
+// 상세 화면 말 (P2) — 상태 'Approved' 도 여기서 더한다
+const DX={
+ en:{approved:'Approved',back:'Requests',start:'Start production',cont:'Open production',submit:'Request approval',review:'Review',download:'Download Excel',done:'Mark as uploaded',assignMe:'Assign to me',
+  notReady:'Available when every product is prepared and no changes are open.',prod:'CLIA production',notStarted:'Not started yet',
+  job:{running:'Preparing',queued:'Preparing',ready:'Ready',failed:'Failed',cancelled:'Stopped',missing:'Job not found'},
+  p:{status:'Status',products:'Products',prepared:'Prepared',approved:'Approved',pending:'Waiting for approval',changes:'Changes requested',removed:'Removed',failed:'Failed',file:'Excel'},
+  comments:'Comments',history:'History',ph:'Add a comment',send:'Comment',noComments:'No comments yet',system:'CLIA',jobLinked:'Bulk job linked',createdLog:'Created the request',updated:'Updated',status:'Status',
+  doneT:'Mark as uploaded?',doneQ:ch=>`Upload the Excel to ${ch} first. The request moves to Done.`,
+  ok:{start:'Production started.',submit:'Approval requested.',done:'Marked as uploaded.',comment:'Comment added.',assign:'Assignee changed.'},
+  e:{not_allowed:'This step is not available now.',comment_required:'Write a comment.',comment_long:'Keep the comment under 8,000 characters.',same_person:'The assignee and the approver must be different people.'}},
+ ko:{approved:'승인됨',back:'요청',start:'제작 시작',cont:'제작 열기',submit:'승인 요청',review:'검토',download:'엑셀 받기',done:'업로드 완료',assignMe:'내가 맡기',
+  notReady:'모든 제품이 준비되고 남은 수정 요청이 없을 때 쓸 수 있어요.',prod:'CLIA 제작',notStarted:'아직 시작하지 않았어요',
+  job:{running:'준비 중',queued:'준비 중',ready:'준비됨',failed:'실패',cancelled:'중단됨',missing:'작업을 찾을 수 없어요'},
+  p:{status:'상태',products:'제품',prepared:'준비됨',approved:'승인',pending:'승인 대기',changes:'수정 요청',removed:'뺌',failed:'실패',file:'엑셀'},
+  comments:'댓글',history:'기록',ph:'댓글 쓰기',send:'댓글',noComments:'아직 댓글이 없어요',system:'CLIA',jobLinked:'벌크 작업 연결',createdLog:'요청을 만들었어요',updated:'바뀐 날',status:'상태',
+  doneT:'업로드 완료로 바꿀까요?',doneQ:ch=>`먼저 엑셀을 ${ch}에 올려 주세요. 요청이 완료로 바뀌어요.`,
+  ok:{start:'제작을 시작했어요.',submit:'승인을 요청했어요.',done:'업로드 완료로 바꿨어요.',comment:'댓글을 남겼어요.',assign:'담당자를 바꿨어요.'},
+  e:{not_allowed:'지금은 할 수 없는 단계예요.',comment_required:'댓글을 써 주세요.',comment_long:'댓글은 8,000자까지예요.',same_person:'담당자와 승인자는 다른 사람이어야 해요.'}},
+ th:{approved:'อนุมัติแล้ว',back:'คำขอ',start:'เริ่มผลิตงาน',cont:'เปิดงานผลิต',submit:'ขออนุมัติ',review:'ตรวจสอบ',download:'ดาวน์โหลด Excel',done:'อัปโหลดแล้ว',assignMe:'มอบหมายให้ฉัน',
+  notReady:'ใช้ได้เมื่อเตรียมสินค้าครบทุกรายการและไม่มีคำขอแก้ไขค้างอยู่',prod:'การผลิตใน CLIA',notStarted:'ยังไม่เริ่ม',
+  job:{running:'กำลังเตรียม',queued:'กำลังเตรียม',ready:'พร้อม',failed:'ล้มเหลว',cancelled:'หยุดแล้ว',missing:'ไม่พบงาน'},
+  p:{status:'สถานะ',products:'สินค้า',prepared:'เตรียมแล้ว',approved:'อนุมัติแล้ว',pending:'รออนุมัติ',changes:'ขอแก้ไข',removed:'นำออกแล้ว',failed:'ล้มเหลว',file:'Excel'},
+  comments:'ความคิดเห็น',history:'ประวัติ',ph:'เขียนความคิดเห็น',send:'แสดงความคิดเห็น',noComments:'ยังไม่มีความคิดเห็น',system:'CLIA',jobLinked:'เชื่อมงาน Bulk แล้ว',createdLog:'สร้างคำขอ',updated:'อัปเดตเมื่อ',status:'สถานะ',
+  doneT:'ทำเครื่องหมายว่าอัปโหลดแล้ว?',doneQ:ch=>`อัปโหลด Excel ไปที่ ${ch} ก่อน คำขอจะเปลี่ยนเป็นเสร็จแล้ว`,
+  ok:{start:'เริ่มผลิตงานแล้ว',submit:'ส่งคำขออนุมัติแล้ว',done:'ทำเครื่องหมายว่าอัปโหลดแล้ว',comment:'เพิ่มความคิดเห็นแล้ว',assign:'เปลี่ยนผู้รับผิดชอบแล้ว'},
+  e:{not_allowed:'ขั้นตอนนี้ยังใช้ไม่ได้ในตอนนี้',comment_required:'โปรดเขียนความคิดเห็น',comment_long:'ความคิดเห็นต้องไม่เกิน 8,000 ตัวอักษร',same_person:'ผู้รับผิดชอบและผู้อนุมัติต้องเป็นคนละคน'}},
+ de:{approved:'Freigegeben',back:'Anfragen',start:'Produktion starten',cont:'Produktion öffnen',submit:'Freigabe anfragen',review:'Prüfen',download:'Excel herunterladen',done:'Als hochgeladen markieren',assignMe:'Mir zuweisen',
+  notReady:'Verfügbar, wenn alle Produkte vorbereitet sind und keine Änderungen offen sind.',prod:'CLIA-Produktion',notStarted:'Noch nicht gestartet',
+  job:{running:'Wird vorbereitet',queued:'Wird vorbereitet',ready:'Bereit',failed:'Fehlgeschlagen',cancelled:'Gestoppt',missing:'Job nicht gefunden'},
+  p:{status:'Status',products:'Produkte',prepared:'Vorbereitet',approved:'Freigegeben',pending:'Wartet auf Freigabe',changes:'Änderungen angefragt',removed:'Entfernt',failed:'Fehlgeschlagen',file:'Excel'},
+  comments:'Kommentare',history:'Verlauf',ph:'Kommentar schreiben',send:'Kommentieren',noComments:'Noch keine Kommentare',system:'CLIA',jobLinked:'Bulk-Job verknüpft',createdLog:'Anfrage erstellt',updated:'Aktualisiert',status:'Status',
+  doneT:'Als hochgeladen markieren?',doneQ:ch=>`Laden Sie die Excel-Datei zuerst bei ${ch} hoch. Die Anfrage wird auf Fertig gesetzt.`,
+  ok:{start:'Produktion gestartet.',submit:'Freigabe angefragt.',done:'Als hochgeladen markiert.',comment:'Kommentar hinzugefügt.',assign:'Bearbeiter geändert.'},
+  e:{not_allowed:'Dieser Schritt ist gerade nicht möglich.',comment_required:'Bitte einen Kommentar schreiben.',comment_long:'Höchstens 8.000 Zeichen.',same_person:'Bearbeiter und freigebende Person müssen verschieden sein.'}},
+ ar:{approved:'تمت الموافقة',back:'الطلبات',start:'بدء الإنتاج',cont:'فتح الإنتاج',submit:'طلب الموافقة',review:'مراجعة',download:'تنزيل Excel',done:'تحديد كمرفوع',assignMe:'إسناد إليّ',
+  notReady:'متاح عندما تكون كل المنتجات جاهزة ولا توجد تعديلات مفتوحة.',prod:'الإنتاج في CLIA',notStarted:'لم يبدأ بعد',
+  job:{running:'قيد التحضير',queued:'قيد التحضير',ready:'جاهز',failed:'فشل',cancelled:'متوقف',missing:'المهمة غير موجودة'},
+  p:{status:'الحالة',products:'المنتجات',prepared:'جاهزة',approved:'تمت الموافقة',pending:'بانتظار الموافقة',changes:'مطلوب تعديلات',removed:'أُزيلت',failed:'فشلت',file:'Excel'},
+  comments:'التعليقات',history:'السجل',ph:'أضف تعليقًا',send:'تعليق',noComments:'لا توجد تعليقات بعد',system:'CLIA',jobLinked:'تم ربط مهمة Bulk',createdLog:'أنشأ الطلب',updated:'آخر تحديث',status:'الحالة',
+  doneT:'تحديد كمرفوع؟',doneQ:ch=>`ارفع ملف Excel إلى ${ch} أولًا. سينتقل الطلب إلى «تم».`,
+  ok:{start:'بدأ الإنتاج.',submit:'تم طلب الموافقة.',done:'تم التحديد كمرفوع.',comment:'تمت إضافة التعليق.',assign:'تم تغيير المسؤول.'},
+  e:{not_allowed:'هذه الخطوة غير متاحة الآن.',comment_required:'اكتب تعليقًا.',comment_long:'يجب ألا يتجاوز التعليق 8000 حرف.',same_person:'يجب أن يكون المسؤول والمعتمِد شخصين مختلفين.'}},
+};
+for(const k in DX){TX[k].d=DX[k];TX[k].status.approved=DX[k].approved;Object.assign(TX[k].e,DX[k].e);}
+const PILL={todo:'clia-st-pend',in_progress:'clia-st-off',in_review:'clia-st-off',changes_requested:'clia-st-warn',approved:'clia-st-ok',done:'clia-st-ok'};
 const FILTERS=['all','reported','assigned','approve'];
 const qs=new URLSearchParams(location.search);
 const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);return TX[q]?q:'en';})();   // 기본 영어 — 주소에 ?lang= 이 있을 때만 다른 말
@@ -182,7 +230,8 @@ function render(){
     <td>${esc(T.type[i.issuetype]||i.issuetype)}</td><td><span class="clia-st ${PILL[i.status]||''}">${esc(T.status[i.status]||i.status)}</span></td>
     <td>${who(i.assignee)}</td><td>${who(i.approver)}</td><td>${esc(day(i.duedate))}</td></tr>`;}).join('')
     :`<tr><td colspan="7" class="empty">${esc(LIST.counts.all?T.noneHere:T.none)}</td></tr>`;
-  $('rows').querySelectorAll('tr[data-k]').forEach(tr=>{tr.onclick=()=>details(tr.dataset.k);tr.onkeydown=e=>{if(e.key==='Enter')details(tr.dataset.k);};});
+  const go=k=>location.href=withLang('/requests/?key='+encodeURIComponent(k));
+  $('rows').querySelectorAll('tr[data-k]').forEach(tr=>{tr.onclick=()=>go(tr.dataset.k);tr.onkeydown=e=>{if(e.key==='Enter')go(tr.dataset.k);};});
 }
 async function load(){
   try{LIST=await api('/api/v1/requests?filter='+state().f);render();}
@@ -190,26 +239,105 @@ async function load(){
 }
 let qT=0;$('q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>{setQ('q',e.target.value.trim());render();},150);};
 
-// ── 요약 창 (목록에서 누르면 — 상세 화면은 다음 단계) ──
+// ── 창 (업로드 완료 확인) ──
 let lastFocus=null;
-function open(html){lastFocus=document.activeElement;$('dB').innerHTML=html;$('dlg').hidden=false;$('dB').scrollTop=0;const f=$('dB').querySelector('button');if(f)f.focus({preventScroll:true});}   // 닫기 단추가 아래에 있어도 창은 맨 위부터
+function open(html){lastFocus=document.activeElement;$('dB').innerHTML=html;$('dlg').hidden=false;$('dB').scrollTop=0;const f=$('dB').querySelector('button');if(f)f.focus({preventScroll:true});}
 function close(){$('dlg').hidden=true;$('dB').innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus();}
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))close();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)close();});
 const matchPill=m=>m.where==='clia'?`<span class="clia-st clia-st-ok">${esc(T.inClia)}</span>`:m.where==='lg'?`<span class="clia-st clia-st-off">${esc(T.onLg)}</span>`:`<span class="clia-st clia-st-warn">${esc(T.notFound)}</span>`;
 const matchList=list=>`<dl class="clia-kv rq-list">${list.map(m=>`<div><dt>${m.url?`<a class="clia-link" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.model)}</a>`:esc(m.model)}</dt><dd>${matchPill(m)}</dd></div>`).join('')}</dl>`;
-async function details(key){
-  let i;try{i=(await api('/api/v1/requests/'+encodeURIComponent(key))).issue;}catch(e){open(`<h3 id="dT">${esc(key)}</h3><p class="clia-err">${esc(errText(e.code))}</p><div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.close)}</button></div>`);$('bX').onclick=close;return;}
-  const kv=(k,v)=>`<div><dt>${esc(T.f[k])}</dt><dd>${v}</dd></div>`;
+
+// ── 상세 (?key=) ──
+const D=T.d;let I=null,TAB='comments',OK='';
+const bulkHref=(i,job)=>withLang(`/bulk/?check=1&channel=${i.channel}&corp=${i.corporation}&ticket=${encodeURIComponent(i.key)}${job?'&job='+job:''}`);
+const stText=s=>T.status[s]||s||'—';
+function logLine(x){
+  if(x.type==='created')return D.createdLog;
+  return (x.items||[]).map(it=>it.field==='status'?`${D.status}: ${stText(it.from)} → ${stText(it.to)}`:it.field==='job'?D.jobLinked:it.field==='assignee'?`${T.f.assignee}: ${it.from||T.unassigned} → ${it.to||T.unassigned}`:`${it.field}: ${it.from??'—'} → ${it.to??'—'}`).join(' · ');
+}
+function prodBlock(p){
+  if(!p)return `<p class="empty">${esc(D.notStarted)}</p>`;
+  const st=(D.job[p.status]||p.status)+(p.status==='running'&&p.pct!=null?` · ${Math.floor(p.pct)}%`:'');
+  const rows=[['status',st],['products',p.products],['prepared',p.prepared],['approved',p.approved],['pending',p.pending],['changes',p.changes,p.changes>0],['removed',p.removed],['failed',p.failed,p.failed>0]]
+    .filter(([k,v])=>k==='status'||k==='products'||k==='prepared'||k==='approved'||k==='pending'||v);
+  const file=p.file&&I.can.download?`<div><dt>${esc(D.p.file)}</dt><dd><a class="clia-link" href="${esc(p.file)}">${esc(p.fileName||'Excel')}</a></dd></div>`:'';
+  return `<dl class="clia-kv">${rows.map(([k,v,warn])=>`<div${warn?' class="warn"':''}><dt>${esc(D.p[k])}</dt><dd>${esc(v)}</dd></div>`).join('')}${file}</dl>`;
+}
+function activity(i){
+  const tabs=`<div class="wtabs" role="tablist">${['comments','history'].map(k=>`<button class="tab${TAB===k?' on':''}" type="button" role="tab" aria-selected="${TAB===k}" data-t="${k}">${esc(D[k])}${k==='comments'?`<b>${i.comments.length}</b>`:''}</button>`).join('')}</div>`;
+  const by=p=>p?esc(p.displayName):esc(D.system);
+  const at=s=>esc(fmtAt.format(new Date(s)));
+  const body=TAB==='comments'
+    ?(i.comments.length?i.comments.map(c=>`<div class="clia-field"><label>${by(c.author)} · ${at(c.created)}</label><p class="rq-desc">${esc(c.body)}</p></div>`).join(''):`<p class="empty">${esc(D.noComments)}</p>`)
+     +(i.can.comment?`<div class="clia-field"><textarea class="clia-input" id="cBody" maxlength="8000" placeholder="${esc(D.ph)}" aria-label="${esc(D.ph)}"></textarea></div><div class="clia-row"><span class="sp"></span><button class="clia-btn" type="button" id="cSend">${esc(D.send)}</button></div>`:'')
+    :`<dl class="clia-kv">${i.changelog.slice().reverse().map(x=>`<div><dt>${by(x.author)} · ${esc(logLine(x))}</dt><dd>${at(x.created)}</dd></div>`).join('')}</dl>`;
+  return tabs+`<div class="rq-main">${body}</div>`;
+}
+function drawDetail(){
+  const i=I,c=i.can||{},p=i.production,kv=(k,v)=>`<div><dt>${esc(T.f[k]||k)}</dt><dd>${v}</dd></div>`;
   const mm=i.modelMatch&&i.modelMatch.length?i.modelMatch:i.models.map(model=>({model,where:null}));
-  open(`<h3 id="dT">${esc(i.key)} · ${esc(i.summary)}</h3>
-    <div class="clia-row"><span class="clia-st ${PILL[i.status]||''}">${esc(T.status[i.status]||i.status)}</span><span class="clia-st clia-st-pend">${esc(T.type[i.issuetype]||i.issuetype)}</span>${(i.labels||[]).map(l=>`<span class="clia-st clia-st-pend">${esc(l)}</span>`).join('')}</div>
-    <dl class="clia-kv">${kv('corporation',esc(corpText(i.corporation)))}${kv('channel',esc(T.channel[i.channel]||i.channel))}${kv('reporter',who(i.reporter))}${kv('assignee',who(i.assignee))}${kv('approver',who(i.approver))}${kv('duedate',esc(day(i.duedate)))}${kv('priority',esc(T.priority[i.priority]||i.priority))}${kv('created',esc(fmtAt.format(new Date(i.created))))}</dl>
-    ${i.description?`<div class="clia-field"><label>${esc(T.f.description)}</label><p class="rq-desc">${esc(i.description)}</p></div>`:''}
-    <div class="clia-field"><label>${esc(T.f.models)} · ${esc(T.found(mm.filter(m=>m.where).length,mm.length))}</label>${matchList(mm)}</div>
-    ${i.attachments&&i.attachments.length?`<div class="clia-field"><label>${esc(T.f.attachments)}</label><div class="clia-row">${i.attachments.map(a=>`<a class="clia-link" href="/api/v1/requests/${encodeURIComponent(i.key)}/attachments/${encodeURIComponent(a.id)}">${esc(a.filename)}</a>`).join('')}</div></div>`:''}
-    <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.close)}</button></div>`);
-  $('bX').onclick=close;
+  const making=c.start&&(i.status==='in_progress'||i.status==='changes_requested');
+  const btn=(id,label,primary,dis,title)=>`<button class="clia-btn${primary?' primary':''}" type="button" id="${id}"${dis?' disabled':''}${title?` title="${esc(title)}"`:''}>${esc(label)}</button>`;
+  const acts=[
+    c.start?btn('aStart',i.status==='todo'?D.start:D.cont,i.status==='todo'):'',
+    making||c.submit?btn('aSubmit',D.submit,true,!c.submit,c.submit?'':D.notReady):'',
+    c.review?btn('aReview',D.review,i.status==='in_review'):'',
+    c.download?btn('aDl',D.download,i.status==='approved'&&!c.done):'',
+    c.done?btn('aDone',D.done,true):'',
+  ].join('');
+  const assignee=c.assign?`<select class="clia-input clia-select" id="aAs" aria-label="${esc(T.f.assignee)}"><option>${esc(i.assignee?i.assignee.displayName:T.unassigned)}</option></select>`
+    :who(i.assignee)+(c.assignSelf?` <button class="clia-link" type="button" id="aMe">${esc(D.assignMe)}</button>`:'');
+  $('detailV').innerHTML=`<div class="clia-row"><button class="clia-link" type="button" id="dBack">${esc(D.back)}</button><span>/</span><span>${esc(i.key)}</span></div>
+    <div class="clia-page-hd"><h2>${esc(i.summary)}</h2><span class="sp"></span><span class="clia-ok" role="status">${esc(OK)}</span><span class="clia-err" id="dE" role="alert"></span>${acts}</div>
+    <div class="rq-stack"><div class="clia-card clia-card-flush"><div class="rq-form">
+      <div class="rq-main">
+        <div class="clia-row"><span class="clia-st ${PILL[i.status]||''}">${esc(stText(i.status))}</span><span class="clia-st clia-st-pend">${esc(T.type[i.issuetype]||i.issuetype)}</span>${(i.labels||[]).map(l=>`<span class="clia-st clia-st-pend">${esc(l)}</span>`).join('')}</div>
+        ${i.description?`<div class="clia-field"><label>${esc(T.f.description)}</label><p class="rq-desc">${esc(i.description)}</p></div>`:''}
+        <div class="clia-field"><label>${esc(D.prod)}</label>${prodBlock(p)}</div>
+        <div class="clia-field"><label>${esc(T.f.models)} · ${esc(T.found(mm.filter(m=>m.where).length,mm.length))}</label>${matchList(mm)}</div>
+        ${i.attachments&&i.attachments.length?`<div class="clia-field"><label>${esc(T.f.attachments)}</label><div class="clia-row">${i.attachments.map(a=>`<a class="clia-link" href="/api/v1/requests/${encodeURIComponent(i.key)}/attachments/${encodeURIComponent(a.id)}">${esc(a.filename)}</a>`).join('')}</div></div>`:''}
+      </div>
+      <aside class="rq-side"><dl class="clia-kv">${kv('reporter',who(i.reporter))}${kv('assignee',assignee)}${kv('approver',who(i.approver))}${kv('corporation',esc(corpText(i.corporation)))}${kv('channel',esc(T.channel[i.channel]||i.channel))}${kv('duedate',esc(day(i.duedate)))}${kv('priority',esc(T.priority[i.priority]||i.priority))}${kv('created',esc(fmtAt.format(new Date(i.created))))}<div><dt>${esc(D.updated)}</dt><dd>${esc(fmtAt.format(new Date(i.updated)))}</dd></div></dl></aside>
+    </div></div>
+    <div class="clia-card clia-card-flush" id="actV">${activity(i)}</div></div>`;
+  bindDetail();
+}
+async function act(path,body,okKey){
+  $('dE').textContent='';
+  try{const r=await api(`/api/v1/requests/${encodeURIComponent(I.key)}/${path}`,body||{});I=r.issue;OK=D.ok[okKey]||'';drawDetail();return r;}
+  catch(e){$('dE').textContent=errText(e.code);return null;}
+}
+function bindDetail(){
+  const on=(id,f)=>{const el=$(id);if(el)el.onclick=f;};
+  on('dBack',()=>location.href=withLang('/requests/'));
+  on('aStart',async()=>{const r=await act('start',{},'start');if(r&&r.url)location.href=withLang(r.url);});
+  on('aSubmit',()=>act('submit',{},'submit'));
+  on('aReview',()=>location.href=bulkHref(I,I.job));
+  on('aDl',()=>location.href=I.production.file);
+  on('aDone',()=>{
+    open(`<h3 id="dT">${esc(D.doneT)}</h3><p>${esc(D.doneQ(T.channel[I.channel]||I.channel))}</p><div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn primary" type="button" id="bY">${esc(D.done)}</button></div>`);
+    $('bX').onclick=close;$('bY').onclick=async()=>{close();await act('done',{},'done');};
+  });
+  on('aMe',()=>act('assign',{assignee:ME&&ME.user&&ME.user.id},'assign'));
+  const sel=$('aAs');
+  if(sel)api('/api/v1/requests/people?corp='+encodeURIComponent(I.corporation)).then(pp=>{
+    const cur=I.assignee&&I.assignee.accountId;
+    sel.innerHTML=opt('',T.unassigned,!cur)+pp.assignees.filter(x=>!I.approver||x.accountId!==I.approver.accountId).map(x=>opt(x.accountId,x.displayName,x.accountId===cur)).join('');
+    sel.onchange=()=>act('assign',{assignee:sel.value||null},'assign');
+  }).catch(()=>{});
+  $('actV').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;$('actV').innerHTML=activity(I);bindDetail();});
+  on('cSend',async()=>{const v=$('cBody').value;if(!v.trim()){$('dE').textContent=errText('comment_required');$('cBody').focus();return;}$('cSend').disabled=true;const r=await act('comments',{body:v},'comment');if(!r&&$('cSend'))$('cSend').disabled=false;});
+}
+async function showDetail(key){
+  $('listV').hidden=true;$('detailV').hidden=false;
+  document.title=`CLIA · ${key}`;
+  try{I=(await api('/api/v1/requests/'+encodeURIComponent(key))).issue;drawDetail();document.title=`CLIA · ${I.key} · ${I.summary}`;}
+  catch(e){
+    if(e.status===401){location.href='/clia/?next='+encodeURIComponent(location.pathname+location.search);return;}
+    $('detailV').innerHTML=`<div class="clia-row"><button class="clia-link" type="button" id="dBack">${esc(D.back)}</button><span>/</span><span>${esc(key)}</span></div><div class="clia-card"><p class="clia-err">${esc(errText(e.code))}</p></div>`;
+    $('dBack').onclick=()=>location.href=withLang('/requests/');
+  }
 }
 
 // ── 만들기 ──
@@ -286,6 +414,7 @@ $('form').onsubmit=async e=>{
 (async()=>{
   statics();
   try{ME=await api('/api/v1/auth/me');if(ME.user&&window.CliaAccount){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
+  if(qs.get('key'))return showDetail(qs.get('key'));
   await load();
   if(qs.get('create')==='1')showCreate();
 })();

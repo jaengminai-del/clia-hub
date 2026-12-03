@@ -244,3 +244,172 @@ test('screens: 5 languages, Jira field names, menu only for signed-in accounts, 
   assert.equal(roles.match('POST', '/api/v1/requests').cap, 'user');
   assert.match(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), /app\.use\(require\('\.\/requests-routes'\)\.router\)/);
 });
+
+// ── P2 · P3 진행 (2026-12-03, requests-flow.js): 가짜 벌크 작업 · 메일은 보내지 않고 모으기만 ──
+const flow = require('../requests-flow');
+const bulkJobs = require('../bulk-jobs');
+function fakeJob(t, id = 'aaaaaaaaaaaaaaaa') {
+  const j = { id, status: 'ready', items: [
+    { row: 2, slug: 'oled65g5psa-th', status: 'ok', check: null },
+    { row: 3, slug: 'oled65g5psa-th', status: 'ok', check: null },   // 같은 제품 두 행 = 제품 하나
+    { row: 4, slug: 'wt1410nhww-th', status: 'ok', check: null },
+  ] };
+  t.mock.method(bulkJobs, 'getJob', async (x) => (x === j.id ? j : null));
+  t.mock.method(bulkJobs, 'jobView', (x) => ({ id: x.id, status: x.status, pct: 100, total: x.items.length, items: x.items, fileName: 'th-shopee-clia-shopee.xlsx',
+    file: x.status === 'ready' && !x.items.some((it) => it.check === null) ? `/api/v1/bulk/jobs/${x.id}/file` : null, at: 1 }));
+  return j;
+}
+const mails = (t) => { const out = []; flow.setMailer(async (p) => { out.push(p); }); t.after(() => flow.setMailer(null)); return out; };
+const user = (id) => { const a = ACC.find((x) => x.id === id); return { kind: 'user', id: a.id, name: a.name, email: a.email, role: a.role, corps: a.corps, all: a.role === 'admin', status: 'active' }; };
+
+test('workflow: To Do → In Progress (start / bulk build) → In Review → Changes Requested → In Review → Approved → Done, with mails', async (t) => {
+  const { call } = await setup(t);
+  const sent = mails(t);
+  let r = await call('POST', '/api/v1/requests', { as: 'u_mth', body: NEW });
+  assert.equal(r.json.key, 'CLIA-1');
+  assert.deepEqual(sent.map((m) => [m.to[0], m.subject]), [['editor.th@hsad.co.kr', 'Assigned to you · CLIA-1']], 'assignee gets a mail when the request is created');
+
+  // 볼 수 있는 것 · 할 수 있는 것
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  assert.deepEqual([r.json.issue.production, r.json.issue.can.start, r.json.issue.can.submit, r.json.issue.can.review], [null, true, false, false]);
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_vth' });
+  assert.deepEqual(Object.entries(r.json.issue.can).filter(([, v]) => v), [], 'viewer: read only');
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_vth' })).status, 409);
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_esg' })).status, 404, 'other corporation does not see it');
+
+  // 제작 시작 → 벌크 주소 (티켓 · 채널 · 법인)
+  r = await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_eth' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.url, '/bulk/?check=1&channel=shopee&corp=th&ticket=CLIA-1');
+  assert.equal(r.json.issue.status, 'in_progress');
+
+  // 벌크 준비 시작이 티켓에 붙는다 (bulk-routes.js 가 부르는 것과 같이)
+  const t1 = rs.get('CLIA-1');
+  assert.deepEqual(await flow.forBuild({ user: user('u_eth') }, 'CLIA-1', { channel: 'lazada', country: 'th' }), { status: 400, error: 'channel differs from the ticket', code: 'ticket_channel' });
+  assert.equal((await flow.forBuild({ user: user('u_eth') }, 'CLIA-1', { channel: 'shopee', country: 'sg' })).code, 'ticket_corp');
+  assert.equal((await flow.forBuild({ user: user('u_esg') }, 'CLIA-1', { channel: 'shopee', country: 'th' })).code, 'ticket_not_found');
+  assert.equal((await flow.forBuild({ user: user('u_vth') }, 'CLIA-1', { channel: 'shopee', country: 'th' })).code, 'ticket_forbidden');
+  assert.equal((await flow.forBuild({ user: user('u_eth') }, 'CLIA-1', { channel: 'shopee', country: 'th' })).ticket, t1);
+  const j = fakeJob(t);
+  flow.link(t1, j, user('u_eth'));
+  assert.equal(t1.job, j.id);
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  assert.deepEqual(r.json.issue.production && [r.json.issue.production.products, r.json.issue.production.prepared, r.json.issue.production.pending], [2, 2, 2], 'counted by product');
+  assert.equal(r.json.issue.can.submit, true);
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/submit', { as: 'u_mth2' })).status, 409, 'approver is not the producer');
+
+  // 승인 요청 → 승인자에게 메일
+  sent.length = 0;
+  r = await call('POST', '/api/v1/requests/CLIA-1/submit', { as: 'u_eth' });
+  assert.equal(r.json.issue.status, 'in_review');
+  assert.deepEqual(sent.map((m) => [m.to[0], m.subject]), [['manager2.th@lge.com', 'Approval requested · CLIA-1']]);
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_mth2' });
+  assert.equal(r.json.issue.can.review, true, 'approver opens Review');
+
+  // Review 에서 한 제품 수정 요청 → Changes Requested (담당자에게 메일) · 승인 요청은 고칠 때까지 막힌다
+  sent.length = 0;
+  j.items[2].check = 'changes';
+  await flow.onJob(j, 'u_mth2');
+  assert.equal(t1.fields.status, 'changes_requested');
+  assert.deepEqual(sent.map((m) => [m.to[0], m.subject]), [['editor.th@hsad.co.kr', 'Changes requested · CLIA-1']]);
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  assert.deepEqual([r.json.issue.production.changes, r.json.issue.can.submit, r.json.issue.can.start], [1, false, true]);
+
+  // 고침 (다시 준비 → 수정 요청이 풀린다) → 다시 승인 요청 → 모두 승인 → Approved (보고자 · 담당자에게 메일) · 엑셀 받기
+  j.items[2].check = null;
+  r = await call('POST', '/api/v1/requests/CLIA-1/submit', { as: 'u_eth' });
+  assert.equal(r.json.issue.status, 'in_review');
+  sent.length = 0;
+  for (const it of j.items) it.check = 'ok';
+  await flow.onJob(j, 'u_mth2');
+  assert.equal(t1.fields.status, 'approved');
+  assert.deepEqual(sent.map((m) => m.to[0]).sort(), ['editor.th@hsad.co.kr', 'manager.th@lge.com']);
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_mth' });
+  assert.deepEqual([r.json.issue.production.file, r.json.issue.can.download, r.json.issue.can.done], ['/api/v1/bulk/jobs/aaaaaaaaaaaaaaaa/file', roles.can(MGR, 'bulk.download'), true], 'download follows the role table (main approver has no download)');
+  assert.equal((await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' })).json.issue.can.download, true);
+
+  // 승인 뒤 되돌리기가 생기면 다시 In Review (열 때 맞춘다)
+  j.items[0].check = null; j.items[1].check = null;
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_mth' });
+  assert.equal(r.json.issue.status, 'in_review');
+  j.items[0].check = 'ok'; j.items[1].check = 'ok';
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_mth' });
+  assert.equal(r.json.issue.status, 'approved');
+
+  // 마켓에 올림 → Done
+  sent.length = 0;
+  r = await call('POST', '/api/v1/requests/CLIA-1/done', { as: 'u_eth' });
+  assert.equal(r.json.issue.status, 'done');
+  assert.deepEqual(sent.map((m) => m.to[0]).sort(), ['manager.th@lge.com', 'manager2.th@lge.com'], 'reporter and approver (not the person who clicked)');
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/done', { as: 'u_eth' })).status, 409);
+  assert.deepEqual(t1.changelog.flatMap((x) => x.items.filter((i) => i.field === 'status').map((i) => i.to)),
+    ['todo', 'in_progress', 'in_review', 'changes_requested', 'in_review', 'approved', 'in_review', 'approved', 'done']);
+  assert.ok(t1.changelog.some((x) => x.items.some((i) => i.field === 'job' && i.to === j.id)));
+});
+
+test('comments and assignee: who may write, who may assign, approver cannot be the assignee', async (t) => {
+  const { call } = await setup(t);
+  mails(t);
+  await call('POST', '/api/v1/requests', { as: 'u_mth', body: { ...NEW, assignee: null } });
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/comments', { as: 'u_vth', body: { body: 'hi' } })).status, 409, 'viewer cannot comment');
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/comments', { as: 'u_eth', body: { body: '  ' } })).json.code, 'comment_required');
+  let r = await call('POST', '/api/v1/requests/CLIA-1/comments', { as: 'u_eth', body: { body: 'Which banner?\nThe Q1 one?' } });
+  assert.deepEqual(r.json.issue.comments.map((c) => [c.author.accountId, c.body]), [['u_eth', 'Which banner?\nThe Q1 one?']]);
+  // 담당: 에디터는 비어 있을 때 자기만, 매니저는 누구나 (승인자는 안 된다)
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/assign', { as: 'u_eth', body: { assignee: 'u_mth' } })).status, 409);
+  r = await call('POST', '/api/v1/requests/CLIA-1/assign', { as: 'u_eth', body: { assignee: 'u_eth' } });
+  assert.equal(r.json.issue.assignee.accountId, 'u_eth');
+  assert.equal(r.json.issue.can.assignSelf, false);
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/assign', { as: 'u_mth', body: { assignee: 'u_mth2' } })).json.code, 'same_person');
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/assign', { as: 'u_mth', body: { assignee: 'u_esg' } })).json.code, 'bad_assignee', 'SG editor cannot work on TH');
+  r = await call('POST', '/api/v1/requests/CLIA-1/assign', { as: 'u_mth', body: { assignee: null } });
+  assert.equal(r.json.issue.assignee, null);
+  assert.equal((await call('POST', '/api/v1/requests', { as: 'u_mth', body: { ...NEW, assignee: 'u_mth2' } })).json.code, 'same_person', 'create: assignee ≠ approver');
+  // 담당이 없는 티켓을 에디터가 시작하면 담당이 된다
+  r = await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_eth' });
+  assert.deepEqual([r.json.issue.status, r.json.issue.assignee.accountId], ['in_progress', 'u_eth']);
+  // 다른 에디터가 맡은 티켓은 못 만진다
+  assert.equal(flow.can(rs.get('CLIA-1'), { ...user('u_eth'), id: 'u_other' }, null).start, false);
+});
+
+test('ACCOUNTS off: bulk Check buttons do not touch tickets · no mail without mail settings', async (t) => {
+  const { call } = await setup(t);
+  await call('POST', '/api/v1/requests', { as: 'u_mth', body: NEW });
+  const t1 = rs.get('CLIA-1'); t1.fields.status = 'in_review';
+  const j = fakeJob(t); t1.job = j.id; j.items.forEach((it) => { it.check = 'changes'; });
+  process.env.ACCOUNTS = '';
+  await flow.onJob(j, 'u_mth2');
+  assert.equal(t1.fields.status, 'in_review');
+  process.env.ACCOUNTS = 'on';
+  const posts = t.mock.method(bulkJobs, 'postMail', async () => ({}));
+  await flow.onJob(j, 'u_mth2');
+  assert.equal(t1.fields.status, 'changes_requested');
+  assert.equal(posts.mock.callCount(), 0, 'mail is not set up → nothing sent');
+  assert.equal((await flow.forBuild({ user: user('u_eth') }, '', {})).ticket, undefined, 'no ticket → bulk works as before');
+});
+
+test('request mails: 5 languages, link to the ticket, no raw HTML from the summary', () => {
+  const m = require('../bulk-mail');
+  for (const l of ['en', 'ko', 'th', 'de', 'ar']) for (const k of m.REQ_KINDS) {
+    const x = m.buildRequestMail(k, { key: 'CLIA-7', summary: '<b>x</b>', channel: 'Shopee', corporation: 'th', duedate: '2026-12-10', by: 'Eddy', base: 'https://clia.example' }, l);
+    assert.ok(x.subject.includes('CLIA-7'), `${l} ${k}`);
+    assert.ok(x.html.includes('/requests/?key=CLIA-7&amp;lang=' + l) || x.html.includes('/requests/?key=CLIA-7&lang=' + l), `${l} ${k} link`);
+    assert.ok(!x.html.includes('<b>x</b>'), 'escaped');
+  }
+});
+
+test('screens: ticket detail and bulk ticket bar use hub pieces only', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'requests', 'index.html'), 'utf8');
+  const dx = html.slice(html.indexOf('const DX={'), html.indexOf('for(const k in DX)'));
+  for (const l of ['en', 'ko', 'th', 'de', 'ar']) assert.match(dx, new RegExp(`\\n ${l}:\\{approved:`), l);
+  for (const k of ['start:', 'submit:', 'review:', 'download:', 'done:', 'not_allowed:', 'same_person:']) assert.equal((dx.match(new RegExp('[{,]' + k, 'g')) || []).length >= 5, true, k);
+  assert.doesNotMatch(html.match(/<style>[\s\S]*?<\/style>/)[0], /\.rq-(detail|bar|tl|timeline)\b/, 'no new detail styles');
+  const bar = fs.readFileSync(path.join(ROOT, 'bulk', 'bulk-ticket.js'), 'utf8');
+  assert.doesNotMatch(bar, /style=|#[0-9a-f]{3,6}\b|className|classList\.add\('(?!hidden)/i, 'bulk ticket: existing .ch / .pill only');
+  const bi = fs.readFileSync(path.join(ROOT, 'bulk', 'index.html'), 'utf8');
+  assert.ok(bi.indexOf('bulk-ticket.js') > 0 && bi.indexOf('bulk-ticket.js') < bi.indexOf('src="bulk.js"'));
+  assert.match(bi, /<div class="hd">.*id="tkTag".*id="tkView".*id="tkSubmit".*id="close"/, 'ticket in the bulk header row (shown in Check / Review too)');
+  const bj = fs.readFileSync(path.join(ROOT, 'bulk', 'bulk.js'), 'utf8');
+  assert.match(bj, /\.\.\.\(TICKET \? \{ ticket: TICKET \} : \{\}\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'bulk', 'bulk-check.js'), 'utf8'), /\.\.\.\(core\.ticket \? \{ ticket: core\.ticket \} : \{\}\)/);
+});
