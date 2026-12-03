@@ -451,4 +451,23 @@ function buildAccountMail(kind, o = {}, lang) {
     text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), ...(btn ? ['', `${btn[0]}: ${btn[1]}`] : [])].join('\n') };
 }
 
+// 제품 등록하기 끝 (2026-12-03, admin-imports.js) — 시작한 관리자에게. 어드민 화면처럼 영어 · 한국어만
+const IMPORT_TX = {
+  en: { s: (o) => `Register products finished · ${o.corp}`, p: (o) => `${o.total} rows from ${o.file || 'your Excel file'}. Open it to see each row and download the result Excel.`,
+    added: 'Added', recrawled: 'Crawled again', skipped: 'Skipped (already in CLIA)', failed: 'Failed', invalid: 'Not run (check the file)', open: 'Open Register products' },
+  ko: { s: (o) => `제품 등록하기 끝 · ${o.corp}`, p: (o) => `${o.file || '엑셀'}의 ${o.total}행. 열면 행별 결과를 보고 결과 엑셀을 받을 수 있어요.`,
+    added: '추가', recrawled: '다시 크롤', skipped: '건너뜀 (이미 CLIA 에 있음)', failed: '실패', invalid: '실행 안 함 (파일 확인)', open: '제품 등록하기 열기' },
+};
+function buildImportDone(o = {}, lang) {
+  const L = IMPORT_TX[lang] ? lang : 'en', t = IMPORT_TX[L], c = o.counts || {};
+  const base = publicBase(o.base), lg = logoFor(o.base);
+  const subject = t.s(o), para = t.p(o);
+  const live = ['added', 'recrawled', 'skipped', 'failed', 'invalid'].filter((k) => c[k]).map((k) => [t[k], String(c[k])]);
+  const href = `${base}/admin/products/?id=${encodeURIComponent(o.id || '')}&lang=${L}`;
+  const content = `${heading(subject)}${paragraph(para)}${live.length ? panel(live.map(([a, b], i) => dataRow(a, b, T.fg, false, i === 0)).join('')) : ''}${button(t.open, href)}`;
+  return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
+    text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), '', `${t.open}: ${href}`].join('\n') };
+}
+
 module.exports = { buildAccountMail, ACC_KINDS, ACC_TX, build, buildAdmin, buildShare, buildAuthLink, buildAuthCode, AUTH_TX, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };
+module.exports.buildImportDone = buildImportDone;   // 제품 등록하기 끝 (admin-imports.js)
