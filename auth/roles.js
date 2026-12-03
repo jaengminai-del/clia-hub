@@ -7,6 +7,11 @@
  *   editor   에디터   담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정 · 수정 요청) · Review 승인 · 공유 링크 · 엑셀 받기 · Archive
  *   viewer   뷰어     담당 법인 읽기 · 엑셀 받기 (바꾸지 못한다)
  *   (2026-12-03 장혁님 결정) 에디터도 승인한다 · 뷰어도 담당 법인만 — 모든 법인은 관리자뿐. 담당 법인이 없는 계정은 아무것도 못 본다 (계정 관리에 「법인 지정 필요」)
+ * 담당 (DUTIES, 2026-12-03 장혁님 결정): 에디터 계정마다 관리자가 고른다 (하나 이상) — 관리자는 전부, 뷰어는 없음 (보기만)
+ *   request  요청자   수정 요청 (요청 화면이 생기면 그 화면도)
+ *   produce  제작자   크롤 · 빌더 · 벌크 업로드 · 준비 · 다시 준비 · 빼기 · 공유 링크
+ *   approve  승인자   Review · 벌크 Check · 목록 일괄 승인 + 수정 요청 + 제작자의 일 전부 (approve ⊃ produce, 2026-12-03 장혁님 결정 — 승인자는 제작도 한다)
+ *   역할의 caps 가 상한, 그중 DUTY_CAPS 에 걸린 것은 담당이 있어야 (capsOf). 자기가 만든 벌크 작업은 승인 못 한다 (관리자는 대리 승인 — via admin_override)
  *
  * 주소 (ROUTES): [방법, 주소, 권한, 법인 찾는 법]. 위에서부터 처음 맞는 줄. 표에 없는 /api/ 는 admin 만 (닫힌 쪽이 기본).
  *   권한 'public' = 로그인 없이 · 'user' = 로그인한 활성 계정이면 누구나 · 그 밖은 CAPS 중 하나 (함수면 요청을 보고 고른다)
@@ -30,9 +35,32 @@ const ROLE_LABEL = {
   de: { admin: 'Admin', editor: 'Bearbeiter', viewer: 'Lesen' },
   ar: { admin: 'مسؤول', editor: 'محرر', viewer: 'مشاهد' },
 };
-// 예전 역할 → 지금 역할 (저장된 계정 · AUTH_API_TOKEN_ROLE 이 예전 이름이어도)
-const LEGACY = { operator: 'editor', approver: 'editor', channel: 'editor' };
-const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
+// 담당 (에디터) — 화면 말은 다섯 언어
+const DUTIES = ['request', 'produce', 'approve'];
+const DUTY_CAPS = { request: ['review.changes'], produce: ['crawl', 'build', 'bulk.run', 'review.prepare'], approve: ['review.approve', 'review.changes'] };
+const DUTY_GATED = [...new Set(Object.values(DUTY_CAPS).flat())];
+const DUTY_LABEL = {
+  en: { request: 'Requester', produce: 'Producer', approve: 'Approver' },
+  ko: { request: '요청자', produce: '제작자', approve: '승인자' },
+  th: { request: 'ผู้ขอ', produce: 'ผู้ผลิต', approve: 'ผู้อนุมัติ' },
+  de: { request: 'Anfragende', produce: 'Ersteller', approve: 'Freigebende' },
+  ar: { request: 'مقدّم الطلب', produce: 'المنتج', approve: 'المعتمِد' },
+};
+/** 담당 정리: 아는 것만 · 승인자면 제작자도 (approve ⊃ produce) */
+const normDuties = (duties) => { const d = new Set((Array.isArray(duties) ? duties : []).filter((x) => DUTIES.includes(x))); if (d.has('approve')) d.add('produce'); return DUTIES.filter((x) => d.has(x)); };
+/** 계정의 담당 — 관리자는 전부, 뷰어 · 없는 역할은 없음, 에디터는 저장된 것 (승인자면 제작자도) */
+const dutiesOf = (role, duties) => (role === 'admin' ? DUTIES.slice() : role === 'editor' ? normDuties(duties) : []);
+/** 역할 + 담당으로 실제로 할 수 있는 것 */
+function capsOf(role, duties) {
+  const r = ROLES[role]; if (!r) return [];
+  if (role === 'admin') return r.caps.slice();
+  const extra = new Set(dutiesOf(role, duties).flatMap((d) => DUTY_CAPS[d]));
+  return r.caps.filter((c) => !DUTY_GATED.includes(c) || extra.has(c));
+}
+// 예전 역할 → 지금 역할 + 담당 (저장된 계정 · AUTH_API_TOKEN_ROLE 이 예전 이름이어도)
+//   operator → 에디터 · 제작자 / approver → 에디터 · 승인자 (+ 제작자) / channel → 뷰어 (엑셀 받기만 하던 역할 — 제작 없음)
+const LEGACY = { operator: { role: 'editor', duties: ['produce'] }, approver: { role: 'editor', duties: ['produce', 'approve'] }, channel: { role: 'viewer', duties: [] } };
+const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] ? LEGACY[r].role : null);
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
 const ORGS = [...CORPS, 'hsad', 'other'];
@@ -128,13 +156,13 @@ function pageCap(path) {
   if (!isPage) return 'public';
   return PAGES[seg] || 'read';
 }
-/** 역할이 이 권한을 가졌는지 */
-function can(role, cap) {
+/** 역할이 이 권한을 가졌는지 — duties 를 주면 담당까지 (주지 않으면 역할의 상한) */
+function can(role, cap, duties) {
   const r = ROLES[role];
   if (!r) return false;
   if (cap === 'user') return true;
-  return r.caps.includes(cap);
+  return (duties === undefined ? r.caps : capsOf(role, duties)).includes(cap);
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CORP_CODE, CAPS, ROLES, ROLE_LABEL, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, CAPS, ROLES, ROLE_LABEL, DUTIES, DUTY_CAPS, DUTY_LABEL, normDuties, dutiesOf, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

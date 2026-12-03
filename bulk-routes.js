@@ -429,7 +429,8 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const base = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
   const j = bulkJobs.create({ upload: b.id, channel: b.channel, country, sheet: b.sheet, descCol, items, base, skus, skuCol, check: ck,
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
-    notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en' });
+    notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en',
+    createdBy: req.user && req.user.kind === 'user' ? { id: req.user.id, name: req.user.name } : null });   // 만든 사람 — 본인 승인 막기
   // Archive: 업로드 때 마켓 · 국가를 못 정해 pending 이었으면 지금 고른 것으로 (이미 남겼으면 그대로)
   if (country) require('./archive').ensureUpload(b.id, { market: b.channel, country })
     .catch((e) => console.warn('[archive] build', b.id, e.message));
@@ -505,9 +506,12 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   const b = req.body || {};
   // 승인 · 수정 요청 · 빼기 · 되돌리기는 Review 에서 한 번에 (몇백 행, 전체 선택) · 다시 준비는 한 제품씩
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, b.action === 'retry' ? 50 : 5000);
-  const who = require('./auth/guard').actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
+  const guard = require('./auth/guard'), who = guard.actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
+  // 본인 승인 금지: 자기가 만든 작업은 다른 승인자가 (관리자는 대리 승인 — 기록 via admin_override). createdBy 없는 예전 작업은 제한 없음
+  const self = String(b.action || '') === 'ok' ? guard.selfApproval(req, [j.createdBy && j.createdBy.id]) : null;
+  if (self === 'self_approval') return res.status(403).json({ error: 'self_approval', code: 'self_approval' });
   const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), who.by || b.by, !!b.override, b.reviewed,
-    { via: 'direct', actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
+    { via: self || 'direct', actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(bulkJobs.jobView(j));
 });

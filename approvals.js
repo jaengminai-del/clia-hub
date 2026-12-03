@@ -109,11 +109,17 @@ router.get('/api/v1/approvals', (req, res) => {
   res.json({ gate: gateOn(), items });
 });
 
-function post(req, res, slugs) {
-  const b = { ...(req.body || {}) }, who = require('./auth/guard').actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
+async function post(req, res, slugs) {
+  const guard = require('./auth/guard');
+  const b = { ...(req.body || {}) }, who = guard.actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
   if (who.by) b.by = who.by;
   const state = b.state === 'pending' ? 'pending' : STATES.has(b.state) ? b.state : null;
   if (!state) return res.status(400).json({ error: "state must be 'approved', 'rejected', 'changes_requested' or 'pending'" });
+  if (state === 'approved') {   // 본인 승인 금지: 벌크로 그 제품을 만든 사람은 승인 못 한다 (관리자는 대리 승인 — via admin_override). 기록 없는 예전 제품은 제한 없음
+    const bj = require('./bulk-jobs'), mine = [];
+    for (const s of slugs) { const m = await bj.madeByOf(cleanSlug(s)); const r = m && guard.selfApproval(req, [m.id]); if (r === 'self_approval') mine.push(cleanSlug(s)); else if (r) b.via = r; }
+    if (mine.length) return res.status(403).json({ error: 'self_approval', code: 'self_approval', slugs: mine });
+  }
   if (state === 'rejected' && !String(b.comment || '').trim()) return res.status(400).json({ error: 'comment required to reject' });
   const items = {}, missing = [];
   for (const s of slugs) {
@@ -126,11 +132,11 @@ function post(req, res, slugs) {
   console.log(`[approvals] ${state} ${Object.keys(items).length}개${missing.length ? ` (없는 제품 ${missing.length})` : ''} via=${b.via || ''}`);
   res.json({ gate: gateOn(), items, missing });
 }
-router.post('/api/v1/approvals/:slug', cr.auth, (req, res) => post(req, res, [req.params.slug]));
+router.post('/api/v1/approvals/:slug', cr.auth, (req, res) => post(req, res, [req.params.slug]).catch((e) => res.status(500).json({ error: e.message })));
 router.post('/api/v1/approvals', cr.auth, (req, res) => {
   const slugs = Array.isArray((req.body || {}).slugs) ? req.body.slugs.slice(0, 2000) : [];
   if (!slugs.length) return res.status(400).json({ error: 'slugs required' });
-  post(req, res, slugs);
+  post(req, res, slugs).catch((e) => res.status(500).json({ error: e.message }));
 });
 
 module.exports = { router, status, isApproved, pendingOf, gateOn, write };   // write: 벌크 Check 확인 (bulk-jobs.js checkAction)

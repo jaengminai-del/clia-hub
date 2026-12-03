@@ -306,7 +306,7 @@ function jobView(j) {
   // 예전에 그려 둔 PDP 첫 장 (2026-12-01 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 아직 그리지 않은 행은 그 제품의 예전 PDP 를
   //   그리드 칸에 먼저 (화면이 slices-t 로) — 이번 작업의 PDP(early · imgs)가 나오면 바뀐다. 벌크가 마지막에 그린 것 → 검토 준비 때 그린 것
   if (j.check && !done) its = its.map((it) => (it.status === 'ok' || (it.early || []).length || !it.slug ? it : { ...it, prev: lastPdp(it.slug, j.channel) }));
-  return { id: j.id, v: version(j.id), upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
+  return { id: j.id, v: version(j.id), createdBy: j.createdBy || null, upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed').length,
     replaced: its.filter((x) => x.status === 'ok' && x.prevLen > 0).length,
@@ -800,7 +800,7 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
           stamped.set(it.slug, it.hash);
           const prior = approvals.status(it.slug);
           const hashes = prior.status === 'approved' ? prior.hashes : null;
-          approvals.write(it.slug, { state: 'approved', by: who, via: meta.via === 'share' ? 'share' : override ? 'bulk-override' : 'bulk',
+          approvals.write(it.slug, { state: 'approved', by: who, via: meta.via === 'share' ? 'share' : meta.via === 'admin_override' ? 'admin_override' : override ? 'bulk-override' : 'bulk',
             hashes: { ...hashes, [j.channel]: it.hash } });
         }
         Object.assign(it, { check: 'ok', checkedBy: who, checkedAt: Date.now(),
@@ -1141,10 +1141,34 @@ function start(j) {
   return j;
 }
 
-function create({ upload, channel, country, sheet, descCol, items, outName, base, notify: nt, lang, skus, skuCol, check }) {
+// 만든 사람 (2026-12-03): 벌크 작업에 createdBy {id, name, at} — 본인 승인 막기 (auth/guard.js selfApproval).
+// 제품 단위 승인(Review 화면 /api/v1/approvals)도 막으려고 제품 → 마지막으로 만든 사람을 따로 둔다 (bulk/jobs/made-by.json · 버킷)
+const MADE_FILE = path.join(DIR, 'jobs', 'made-by.json');
+let madeBy = null;
+async function loadMadeBy() {
+  if (madeBy) return madeBy;
+  let o = readJson(MADE_FILE);
+  if (!o) { const b = await store.getBuffer('bulk/jobs/made-by.json').catch(() => null); try { o = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+  if (!madeBy) madeBy = o && typeof o === 'object' ? o : {};
+  return madeBy;
+}
+async function noteMadeBy(j) {
+  if (!j.createdBy) return;
+  const m = await loadMadeBy();
+  const slugs = new Set(j.items.flatMap((it) => (it.bundle ? it.bundle.map((x) => x.slug) : [it.slug])).filter(Boolean));
+  for (const s of slugs) m[s] = { id: j.createdBy.id, name: j.createdBy.name, job: j.id, at: j.createdBy.at };
+  const buf = Buffer.from(JSON.stringify(m));
+  fs.mkdirSync(path.dirname(MADE_FILE), { recursive: true }); fs.writeFileSync(MADE_FILE, buf);
+  await store.putBuffer('bulk/jobs/made-by.json', buf, 'application/json').catch(() => {});
+}
+/** 이 제품을 벌크로 마지막에 만든 사람 { id, name, job, at } — 기록 전(예전 작업)이면 null */
+async function madeByOf(slug) { return (await loadMadeBy())[slug] || null; }
+function create({ upload, channel, country, sheet, descCol, items, outName, base, notify: nt, lang, skus, skuCol, check, createdBy }) {
   const j = { id: crypto.randomBytes(8).toString('hex'), upload, channel, country: country || countryOf({ items }), sheet, descCol, items, outName, base, lang, check: check || null,
     skus: skus && skus.length && skuCol ? skus : [], skuCol: skuCol || null,
-    notify: nt && nt.email ? { email: nt.email, lang } : null, status: 'running', phase: 'queued', error: '', at: Date.now() };
+    notify: nt && nt.email ? { email: nt.email, lang } : null, status: 'running', phase: 'queued', error: '', at: Date.now(),
+    createdBy: createdBy && createdBy.id ? { id: String(createdBy.id), name: String(createdBy.name || '').slice(0, 80), at: Date.now() } : null };
+  noteMadeBy(j).catch((e) => console.warn('[bulk] made-by', e.message));
   for (const [k, x] of jobs) if (Date.now() - (x.at || 0) > KEEP_MS) jobs.delete(k);
   cleanup();
   return start(j);
@@ -1246,4 +1270,4 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
