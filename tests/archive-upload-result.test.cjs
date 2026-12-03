@@ -131,18 +131,31 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   assert.deepEqual(await pg.$$eval('#all > *', (x) => x.map((e) => e.textContent)), ['5', 'SKUs checked']);
   assert.ok(await pg.$eval('#all', (x) => x.getBoundingClientRect().bottom) <= await pg.$eval('#tiles', (x) => x.getBoundingClientRect().top));
   assert.equal(await pg.$eval('#all b', (x) => getComputedStyle(x).fontSize), '28px');
-  // 맨 위 'Manage Excel' 버튼 하나 → 패널: 위 = 새 엑셀 올리기 칸 · 아래 = 업로드 기록 (따로 'Upload new Excel' 버튼은 맨 위에 없음)
+  // 맨 위 'Manage Excel' 버튼 하나 → 전체 화면 (주소 #excel): 기본 수치 칸 · 새 엑셀 올리기 칸 · 업로드 기록 (따로 'Upload new Excel' 버튼은 맨 위에 없음)
   assert.equal(await pg.textContent('#xlBtn'), 'Manage Excel');
   assert.equal(await pg.isHidden('#xl'), true); assert.equal(await pg.isHidden('#up'), true);
   await pg.click('#xlBtn');
+  assert.equal(await pg.evaluate(() => location.hash), '#excel');
+  const [xr, vp] = await Promise.all([pg.$eval('#xl', (x) => x.getBoundingClientRect().toJSON()), pg.evaluate(() => [innerWidth, innerHeight])]);
+  assert.deepEqual([xr.left, xr.top, xr.width, xr.height], [0, 0, ...vp]);   // 화면 전체
+  assert.deepEqual([await pg.textContent('#xlT'), await pg.textContent('#xlCtx')], ['Manage Excel', 'Shopee · SG']);
+  // 기본 수치: 등록된 SKU · Live · Not live (· No live status) · 엑셀 업로드 · 마지막 업로드 — summary 와 같은 수
+  const sg = await (await fetchReal(`${base}/api/v1/archive/summary?market=shopee&country=${C}`)).json();
+  const st = await pg.$$eval('#xlSt .xs', (d) => d.map((x) => [x.dataset.k, x.querySelector('b').textContent, x.querySelector('span').textContent]));
+  assert.deepEqual(st.slice(0, 3), [['regd', '5', 'SKUs registered'], ['live', String(sg.statuses.live), 'Live'], ['notLive', String(sg.statuses['not-live']), 'Not live']]);
+  assert.equal(sg.statuses.live + sg.statuses['not-live'] + sg.statuses.unknown, 5);
+  assert.deepEqual(st.slice(-2).map((x) => [x[0], x[2]]), [['ups', 'Excel uploads'], ['last', 'Last upload']]);
+  assert.equal(st[st.length - 2][1], '1');
+  assert.match(st[st.length - 1][1], /^[A-Z][a-z]{2} \d{1,2}, \d\d:\d\d$/);
   assert.deepEqual([await pg.textContent('#up'), await pg.textContent('#upHint'), await pg.textContent('#histH')], ['Upload new Excel', 'or drop the file here', 'Upload history1']);
-  const [xup, hh] = await Promise.all(['#xup', '#histH'].map((q) => pg.$eval(q, (x) => x.getBoundingClientRect().toJSON())));
-  assert.ok(xup.bottom <= hh.top, 'upload box above the history');
+  const [sb, xup, hh] = await Promise.all(['#xlSt', '#xup', '#histH'].map((q) => pg.$eval(q, (x) => x.getBoundingClientRect().toJSON())));
+  assert.ok(sb.bottom <= xup.top && xup.bottom <= hh.top, 'numbers, then upload box, then history');
   // 'Upload new Excel' 을 누르면 파일 고르기
   const [chooser] = await Promise.all([pg.waitForEvent('filechooser'), pg.click('#up')]);
   assert.equal(chooser.isMultiple(), false);
   assert.equal(await pg.isHidden('#xl'), false);   // 고르는 동안은 열린 채로
   await pg.keyboard.press('Escape'); assert.equal(await pg.isHidden('#xl'), true);
+  assert.equal(await pg.evaluate(() => location.hash), '');
   // 올리는 동안: 결과 줄 자리에 파일 이름 · % 막대 (요청을 잠깐 붙잡아 본다)
   let release; const held = new Promise((r) => { release = r; });
   await pg.route(/\/api\/v1\/archive\/upload/, async (r) => { await held; await r.continue(); }, { times: 1 });
@@ -181,8 +194,8 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   await pg.click('#resX'); assert.equal(await pg.isHidden('#res'), true);
   // Manage Excel → 업로드 기록 표: 올린 때(날짜 · 시각) · 엑셀 파일 · 상품 · New · Changed · Same — 최근 것이 위 (실패한 업로드는 없음)
   await pg.click('#xlBtn');
-  assert.equal(await pg.getAttribute('#xlBtn', 'aria-expanded'), 'true');
   assert.equal(await pg.textContent('#histH b'), '3');
+  assert.equal(await pg.textContent('#xlSt [data-k="regd"] b'), '6');
   assert.deepEqual(await pg.$$eval('#ups th', (d) => d.map((x) => x.textContent)), ['Uploaded', 'Excel file', 'Products', 'New', 'Changed', 'Same']);   // 계정이 꺼져 있으면 '누가' 칸 없음
   const rows = await pg.$$eval('#ups tbody tr', (d) => d.map((r) => [...r.cells].map((c) => c.textContent)));
   assert.equal(rows.length, 3);
@@ -191,12 +204,15 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
     ['Shopee_LG_Mapping_261203.xlsxLive status', 'Live 1 · Not live 1'],
     [F2, '6', '1', '1', '4'],
     [F1, '5', '5', '0', '0']]);
-  // 바깥을 누르거나 Esc 로 닫기
-  await pg.mouse.click(700, 700); assert.equal(await pg.isHidden('#xl'), true);
-  await pg.click('#xlBtn'); assert.equal(await pg.isHidden('#xl'), false);
+  // ✕ · Esc · 브라우저 뒤로 가기로 닫기 · 주소 #excel 로 바로 열기
+  await pg.click('#xlX'); assert.equal(await pg.isHidden('#xl'), true);
+  await pg.click('#xlBtn'); await pg.goBack(); await pg.waitForFunction(() => document.getElementById('xl').hidden);
+  assert.equal(await pg.evaluate(() => location.hash), '');
+  await pg.goto(`${base}/archive/?lang=en&country=${C}&market=shopee#excel`);
+  await pg.waitForFunction(() => !document.getElementById('xl').hidden && document.querySelectorAll('#ups tbody tr').length === 3);
   await pg.keyboard.press('Escape'); assert.equal(await pg.isHidden('#xl'), true);
-  assert.equal(await pg.getAttribute('#xlBtn', 'aria-expanded'), 'false');
-  // 패널이 열린 채 올리면 패널을 닫고 결과 줄을 보여 줌
+  assert.equal(await pg.evaluate(() => location.hash), '');
+  // Excel 관리 화면에서 올리면 화면을 닫고 결과 줄을 보여 줌
   await pg.click('#xlBtn');
   const f3 = await file('mass_update_sales_info_20261203080000.xlsx', await fx.shopeeRows([[P[5] + 100, 'LG item 5', LONG + ' v3', 'MODEL5A', 'Live']]));   // 한 상품만 바뀐 파일 (Live 수는 그대로)
   await pg.setInputFiles('#file', f3);
@@ -208,18 +224,17 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   await pg.keyboard.press('Escape');
   assert.deepEqual(errors, []);
   // 5개 언어: 총 상품 수 · SKU 총수 · 업로드 기록 버튼 · 실패 문구 (Clinic 이름은 번역하지 않는다)
-  const W = { ko: ['전체 6개 중 라이브 5', '설명 칸이 없음', '클리닉한 SKU', 'Excel 관리', '업로드 기록'], th: ['Live 5 จาก 6 สินค้า', 'ไม่มีคอลัมน์คำอธิบาย', 'SKU ที่ตรวจแล้ว', 'จัดการ Excel', 'ประวัติการอัปโหลด'],
-    de: ['Live 5 von 6 Produkten', 'Keine Beschreibungsspalte', 'Geprüfte SKUs', 'Excel verwalten', 'Upload-Verlauf'], ar: ['نشط 5 من 6 منتج', 'لا يوجد عمود الوصف', 'SKU تم فحصها', 'إدارة Excel', 'سجل الرفع'] };
+  const W = { ko: ['전체 6개 중 라이브 5', '설명 칸이 없음', '클리닉한 SKU', 'Excel 관리', '업로드 기록', '등록된 SKU'], th: ['Live 5 จาก 6 สินค้า', 'ไม่มีคอลัมน์คำอธิบาย', 'SKU ที่ตรวจแล้ว', 'จัดการ Excel', 'ประวัติการอัปโหลด', 'SKU ที่ลงทะเบียน'],
+    de: ['Live 5 von 6 Produkten', 'Keine Beschreibungsspalte', 'Geprüfte SKUs', 'Excel verwalten', 'Upload-Verlauf', 'Registrierte SKUs'], ar: ['نشط 5 من 6 منتج', 'لا يوجد عمود الوصف', 'SKU تم فحصها', 'إدارة Excel', 'سجل الرفع', 'SKU مسجلة'] };
   const nd = await file('Shopee_media_261204.xlsx', await fx.liveList([[MY[0][0], 'MODEL0A', 'LG 0', 'x']], { head: 'Remarks' }));
-  for (const [lang, [tot, err, allN, xl, hist]] of Object.entries(W)) {
+  for (const [lang, [tot, err, allN, xl, hist, regd]] of Object.entries(W)) {
     const { pg: p, errors: e } = await open(lang);
     assert.equal(await p.textContent('#tot'), tot, lang);
     assert.deepEqual(await p.$$eval('#all > *', (x) => x.map((y) => y.textContent)), ['6', allN], lang);
     assert.equal(await p.textContent('#xlBtn'), xl, lang);
     await p.click('#xlBtn'); assert.equal(await p.$$eval('#ups tbody tr', (r) => r.length), 4, lang);
-    assert.equal(await p.textContent('#histH'), hist + '4', lang);
-    const [b, v] = await Promise.all(['#xl', 'body'].map((q) => p.$eval(q, (x) => x.getBoundingClientRect().toJSON())));
-    assert.ok(b.left >= 0 && b.right <= v.width + 1, lang);   // 화면 안 (ar 은 왼쪽)
+    assert.deepEqual([await p.textContent('#xlT'), await p.textContent('#histH'), await p.textContent('#xlSt [data-k="regd"] span')], [xl, hist + '4', regd], lang);
+    assert.ok(await p.$$eval('#xlSt .xs span', (d) => d.every((x) => x.scrollWidth <= x.clientWidth)), lang + ': number label cut off');
     await p.keyboard.press('Escape');
     await p.setInputFiles('#file', nd);
     await p.waitForFunction(() => document.getElementById('res').classList.contains('bad'));
