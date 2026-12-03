@@ -78,7 +78,7 @@ async function boot(t, extra) {
 test('APP_ENV=staging: STAGING badge and noindex on every screen, env in /api/health; production unchanged', { timeout: 90000 }, async (t) => {
   let base = await boot(t, { APP_ENV: 'staging' });
   assert.equal((await (await fetch(base + '/api/health')).json()).env, 'staging');
-  for (const p of ['/clia/', '/bulk/', '/review/', '/archive/', '/auth/', '/clia/index.html', '/guide/']) {
+  for (const p of ['/clia/', '/bulk/', '/review/', '/archive/', '/shopee-lazada-pdp/', '/clia/index.html', '/guide/']) {   // /auth/ 는 계정 스위치(ACCOUNTS)에 따라 /clia/ 로 갈 수 있어 뺐다
     const r = await fetch(base + p, { redirect: 'manual' });
     assert.equal(r.status, 200, p);
     const h = await r.text();
