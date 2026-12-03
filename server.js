@@ -10,6 +10,7 @@ app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: false }));
 app.use(express.json({ limit: '50mb' }));
 app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js). ACCOUNTS=on 이 아니면 계정 기능 전체가 꺼진다 (2026-12-03)
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
+app.use(require('./admin-routes').router); // 어드민 /admin/ (2026-12-03) — 계정 관리 화면이 여기로 · 예전 /accounts/ 는 새 주소로
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
 app.use(require('./video-frames').router); // 동영상 카드 장면 고르기 (빌더 카드 목록 팝업 → ffmpeg 장면 추출)
@@ -3228,6 +3229,8 @@ app.listen(PORT, () => {
   } else {
     require('./bulk-jobs').resumeAll().catch((e) => console.warn('[bulk] resume', e.message));
   }
+  // 어드민 제품 등록하기 이어 하기 (2026-12-03, admin-imports.js) — ACCOUNTS on 일 때만 · 제품 목록 동기화와 이전 서버 마무리를 기다린 뒤
+  require('./admin-imports').resumeAll().catch((e) => console.warn('[import] resume', e.message));
   // 예전 벌크 업로드를 Archive 에 채우기 — ARCHIVE_BACKFILL=dry|apply 일 때만, 60초 뒤 뒤에서 (scripts/archive-backfill.js auto)
   require('./scripts/archive-backfill').auto();
 });

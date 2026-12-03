@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA · Account emails</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<!--
+  계정 메일 미리 보기 (2026-12-02, admin 전용 — /api/v1/accounts/mail-preview 가 관리자를 검사한다)
+  가입 · 승인 · 비밀번호 · 인증 코드 등 계정 메일이 언제 · 누구에게 가는지와 실제 내용(견본 값)을 다섯 언어로. 모양은 clia-ui.css 만.
+  2026-12-03: 어드민(/admin/) 안으로 옮김 — 예전 주소 /accounts/mails.html 은 여기로.
+  주소: /admin/accounts/mails.html?lang=en|ko&ml=en|ko|th|de|ar
+  2026-12-03: 화면 문구는 영어 · 한국어만. 메일은 받는 사람 언어(다섯 개)라서 미리 볼 메일 언어(ml)는 따로 고른다.
+-->
+</head>
+<body class="clia-hub clia-admin">
+<div id="admShell"></div><script src="/admin/admin-shell.js"></script>
+<main class="clia-page-body">
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><span class="clia-checks"><label><span class="clia-check"><input type="checkbox" id="dk"><span class="cb"></span></span><span id="dkT"></span></label></span><label class="clia-row" for="ml"><span id="mlL"></span><select class="clia-input clia-select" id="ml"></select></label></div>
+  <div class="clia-grid" id="grid"></div>
+</main>
+<script>
+const TX={
+ en:{mailLang:'Email language',title:'Account emails',products:'Products',accounts:'Accounts',back:'← Accounts',
+  k:{join:['Invite (they fill in their details)'],code_password:['Code to change password'],code:['Verification code'],signup_received:['Sign-up received'],signup_admin:['New sign-up'],
+   approved:['Approved'],rejected:['Not approved'],suspended:['Suspended'],activated:['Active again'],
+   created:['Account created'],temp_password:['Temporary password made'],
+   invite:['Set your password (invite)'],reset:['Reset password'],password_changed:['Password changed']}},
+ ko:{mailLang:'메일 언어',title:'계정 메일',products:'제품',accounts:'계정 관리',back:'← 계정 관리',
+  k:{join:['초대 (본인이 정보 입력)'],code_password:['비밀번호 변경 코드'],code:['인증 코드'],signup_received:['가입 접수'],signup_admin:['새 가입 신청'],
+   approved:['승인'],rejected:['승인 안 됨'],suspended:['중지'],activated:['다시 활성'],
+   created:['계정 만들어짐'],temp_password:['임시 비밀번호 만듦'],
+   invite:['비밀번호 정하기 (초대)'],reset:['비밀번호 재설정'],password_changed:['비밀번호 바뀜']}},
+};
+const KINDS=['code','join','code_password','signup_received','signup_admin','approved','rejected','suspended','activated','created','temp_password','invite','reset','password_changed'];
+const qs=new URLSearchParams(location.search);
+const L=TX[qs.get('lang')]?qs.get('lang'):'en',T=TX[L];
+const MAIL_LANGS={en:'English',ko:'한국어',th:'ไทย',de:'Deutsch',ar:'العربية'},ML=MAIL_LANGS[qs.get('ml')]?qs.get('ml'):L;
+document.documentElement.lang=L;
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('h').textContent=T.title;CliaAdmin.mount({sec:'mails',lang:L});
+$('mlL').textContent=T.mailLang;$('ml').innerHTML=Object.entries(MAIL_LANGS).map(([k,n])=>`<option value="${k}"${k===ML?' selected':''}>${n}</option>`).join('');$('ml').onchange=()=>{qs.set('ml',$('ml').value);location.search=qs.toString();};
+
+// Outlook 다크 (모의) — 2026-12-03: 인라인 색을 Outlook 다크처럼 바꾼 미리 보기 (?dark=1, mail-darksim.js). 실제 Outlook 확인 전 점검용
+const DK={en:'Outlook dark (simulated)',ko:'Outlook 다크 (모의)'},DARK=qs.get('dark')==='1';
+$('dkT').textContent=DK[L];$('dk').checked=DARK;$('dk').onchange=()=>{if($('dk').checked)qs.set('dark','1');else qs.delete('dark');location.search=qs.toString();};
+// 메일 본문은 서버가 만든 HTML — 스크립트 없는 틀(sandbox)에 넣는다. 각 메일의 제목은 그 HTML 의 clia-subject
+$('grid').innerHTML=KINDS.map(k=>`<section class="clia-card clia-card-flush" id="m-${k}"><div class="clia-card-hd"><b>${esc(T.k[k][0])}</b></div><iframe class="clia-preview-frame" sandbox title="${esc(T.k[k][0])}" src="/api/v1/accounts/mail-preview?kind=${k}&lang=${ML}${DARK?'&dark=1':''}"></iframe></section>`).join('');
+</script>
+</body></html>

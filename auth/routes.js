@@ -280,14 +280,15 @@ router.post('/api/v1/accounts/:id/reset-link', admin, json, async (req, res) => 
   if (r.error) return err(res, r);
   const kind = r.account.pw ? 'reset' : 'invite';
   let sent = false;
-  if (b.send) sent = await sendLink(r.account, r.link, kind, b.lang, req, { by: req.admin.name }).then(() => true, () => false);
+  // 받는 사람 언어로 (2026-12-03: 어드민 화면은 영어 · 한국어만 — 메일은 계정에 적힌 그 사람 언어, 없으면 보낸 값)
+  if (b.send) sent = await sendLink(r.account, r.link, kind, r.account.lang || b.lang, req, { by: req.admin.name }).then(() => true, () => false);
   res.json({ url: `${base(req)}/auth/#${kind}=${r.link.token}`, expiresAt: r.link.exp, kind, sent });
 });
 router.post('/api/v1/accounts/:id/temp-password', admin, json, async (req, res) => {
   const b = req.body || {};
   const r = await store.tempPassword(req.admin.id, req.params.id);
   if (r.error) return err(res, r);
-  const sent = b.send ? await sendAcc('temp_password', r.account, req, { by: req.admin.name, lang: b.lang }) : false;
+  const sent = b.send ? await sendAcc('temp_password', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
   res.json({ temp: r.temp, sent });
 });
 // 메일 미리 보기 (관리자): 어떤 메일이 언제 가는지 — 견본 값으로. 로고는 메일의 첨부(cid) 대신 같은 그림 파일
@@ -313,3 +314,4 @@ router.get('/api/v1/accounts/:id/events', admin, async (req, res) => {
 });
 
 module.exports = { router };
+module.exports.admin = admin;   // 관리자만 (어드민 API — admin-imports.js 도 쓴다)
