@@ -968,7 +968,8 @@ async function recordStatusList(o, a, list) {
     await putJson(statusPendingPath(market, country), cur);
   });
   latestMemo.delete(`${market}-${country}`);
-  await putJson(`archive/uploads/${o.upload}.json`, { upload: o.upload, kind: 'status-list', market, country, fileName: o.fileName || '', uploadAt, day, items: {}, stats: R, ...(o.by ? { by: o.by } : {}) });
+  await putJson(`archive/uploads/${o.upload}.json`, { upload: o.upload, kind: 'status-list', market, country, fileName: o.fileName || '', uploadAt, day, items: {}, stats: R, ...(o.by ? { by: o.by } : {}),
+    ...(o.buf ? { file: await putFile(o.buf) } : {}) });   // 원본 사본 (Excel 관리에서 다시 받기 — 예전 상태 목록 기록에는 없음)
   const reason = `상태 갱신 ${R.n}개 (live ${R.live} / not-live ${R.notLive})${R.older ? ` · 더 최근 근거가 있어 그대로 ${R.older}` : ''}${R.pending ? ` · 아직 기록 없는 상품 ${R.pending}(처음 기록될 때 적용)` : ''}`;
   console.log(`[archive] 상태 목록 ${o.fileName || o.upload} (${market}/${country}, ${day}): ${reason}`);
   return { status: 'status-list', reason, market, country, day, ...R };
@@ -1445,14 +1446,14 @@ async function uploadsOf(market, cc) {
 }
 /**
  * 업로드 기록 (2026-12-03 — 언제 어떤 엑셀을 올렸는지): 올린 때(uploadAt) 최근 것부터 최대 HIST_MAX 개 · uploadsN = 전부
- *   { uploadAt (ms), at (엑셀을 받은 때 = 기준일), fileName, kind: 'upload' | 'status-list', by (올린 사람 이름, 계정이 꺼져 있으면 ''),
+ *   { upload (id), file (원본 사본이 있는지 — GET /api/v1/archive/upload/file), uploadAt (ms), at (엑셀을 받은 때 = 기준일), fileName, kind: 'upload' | 'status-list', by (올린 사람 이름, 계정이 꺼져 있으면 ''),
  *     upload → products · new · changed · same / status-list → live · notLive }
  */
 const HIST_MAX = 200;
 async function uploadHistory(market, cc) {
   const all = [...(await uploadsOf(market, cc))].sort((p, q) => (q.uploadAt || q.ms || 0) - (p.uploadAt || p.ms || 0));
   return { uploadsN: all.length, uploads: all.slice(0, HIST_MAX).map((m) => {
-    const st = m.stats || {}, base = { uploadAt: m.uploadAt || m.ms || null, at: m.at, fileName: m.fileName, kind: m.kind === 'status-list' ? 'status-list' : 'upload', by: m.by ? String(m.by.name || m.by.id || '') : '' };
+    const st = m.stats || {}, base = { upload: m.upload, file: !!m.file, uploadAt: m.uploadAt || m.ms || null, at: m.at, fileName: m.fileName, kind: m.kind === 'status-list' ? 'status-list' : 'upload', by: m.by ? String(m.by.name || m.by.id || '') : '' };
     return m.kind === 'status-list' ? { ...base, live: st.live || 0, notLive: st.notLive || 0 }
       : { ...base, products: Object.keys(m.items || {}).length, new: st.newItems || 0, changed: st.newVersions || 0, same: st.same || 0 };
   }) };
@@ -1460,6 +1461,16 @@ async function uploadHistory(market, cc) {
 const latestUploadOfMemo = async (market, cc) => (await uploadsOf(market, cc)).find((m) => m.kind !== 'status-list' && m.file) || null;
 /** 그 마켓 · 국가의 가장 최근 업로드(상태 목록 말고) 기록 */
 async function latestUploadOf(market, cc) { latestMemo.delete(`${market}-${cc}`); return latestUploadOfMemo(market, cc); }
+//   GET /api/v1/archive/upload/file?market=&country=&upload= → 그때 올린 엑셀 그대로 (Excel 관리 · 업로드 기록). 기록의 마켓 · 나라가 다르면 404 (다른 법인 것을 주소로 받지 못하게)
+router.get('/api/v1/archive/upload/file', async (req, res) => {
+  const { market, country } = params(req.query), id = String(req.query.upload || '');
+  if (!market || !country || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'market, country and upload required' });
+  const man = await getJson(`archive/uploads/${id}.json`);
+  if (!man || man.market !== market || man.country !== country || !man.file) return res.status(404).json({ error: 'not found' });
+  const bytes = await getFile(man.file);
+  if (!bytes) return res.status(404).json({ error: 'file not found' });
+  sendXlsx(res, { name: man.fileName || 'upload.xlsx', bytes });
+});
 //   POST /api/v1/archive/clinic { market, country, pids } → { token, url, inFile, missing } — 저장해 둔 가장 최근 업로드 파일 전체 + 고른 상품만
 router.post('/api/v1/archive/clinic', express.json(), async (req, res) => {
   const b = req.body || {}, market = MARKETS.includes(b.market) ? b.market : null, country = ccOk(b.country) ? b.country : null;

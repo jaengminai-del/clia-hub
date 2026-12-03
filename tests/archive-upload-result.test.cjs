@@ -99,6 +99,19 @@ test('upload result: success numbers, same file, wrong country, no description c
   const ats = s.uploads.map((u) => u.uploadAt);
   assert.ok(ats.every((x) => Number.isFinite(x) && Math.abs(Date.now() - x) < 120000), JSON.stringify(ats));   // 올린 때 (엑셀 날짜 아님)
   assert.deepEqual(ats, [...ats].sort((x, y) => y - x));
+  // 그때 올린 엑셀 다시 받기: 기록마다 원본 사본 (상태 목록 포함) — 바이트 그대로 · 파일 이름 그대로
+  assert.ok(s.uploads.every((u) => u.file === true && /^[0-9a-f]{16}$/.test(u.upload)), JSON.stringify(s.uploads));
+  const dl = (q) => fetchReal(`${base}/api/v1/archive/upload/file?${new URLSearchParams(q)}`);
+  const got = await dl({ market: 'shopee', country: 'th', upload: s.uploads[1].upload });
+  assert.equal(got.status, 200);
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(buf2), 'same bytes as uploaded');
+  assert.match(got.headers.get('content-disposition'), new RegExp(`filename\\*=UTF-8''${F2.replace(/\./g, '\\.')}$`));
+  const sl1 = await dl({ market: 'shopee', country: 'th', upload: s.uploads[0].upload });
+  assert.deepEqual([sl1.status, Buffer.from(await sl1.arrayBuffer()).subarray(0, 2).toString()], [200, 'PK']);
+  assert.equal((await dl({ market: 'shopee', country: 'sg', upload: s.uploads[1].upload })).status, 404);   // 다른 나라 주소로는 못 받음
+  assert.equal((await dl({ market: 'lazada', country: 'th', upload: s.uploads[1].upload })).status, 404);
+  assert.equal((await dl({ market: 'shopee', country: 'th', upload: 'f'.repeat(16) })).status, 404);
+  assert.equal((await dl({ market: 'shopee', country: 'th', upload: '../x' })).status, 400);
   assert.equal(s.dataAt, '2026-12-02T09:30:00');   // 기준일 = 엑셀을 받은 때 (올린 때가 아님)
 });
 
@@ -196,14 +209,19 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   await pg.click('#xlBtn');
   assert.equal(await pg.textContent('#histH b'), '3');
   assert.equal(await pg.textContent('#xlSt [data-k="regd"] b'), '6');
-  assert.deepEqual(await pg.$$eval('#ups th', (d) => d.map((x) => x.textContent)), ['Uploaded', 'Excel file', 'Products', 'New', 'Changed', 'Same']);   // 계정이 꺼져 있으면 '누가' 칸 없음
+  assert.deepEqual(await pg.$$eval('#ups th', (d) => d.map((x) => x.textContent)), ['Uploaded', 'Excel file', 'Products', 'New', 'Changed', 'Same', '']);   // 계정이 꺼져 있으면 '누가' 칸 없음 · 맨 끝 = 받기
   const rows = await pg.$$eval('#ups tbody tr', (d) => d.map((r) => [...r.cells].map((c) => c.textContent)));
   assert.equal(rows.length, 3);
   for (const r of rows) assert.match(r[0], /^[A-Z][a-z]{2} \d{1,2}, \d\d:\d\d$/, r[0]);   // 올린 때 = 날짜 · 시각 (엑셀 날짜 아님)
   assert.deepEqual(rows.map((r) => r.slice(1)), [
-    ['Shopee_LG_Mapping_261203.xlsxLive status', 'Live 1 · Not live 1'],
-    [F2, '6', '1', '1', '4'],
-    [F1, '5', '5', '0', '0']]);
+    ['Shopee_LG_Mapping_261203.xlsxLive status', 'Live 1 · Not live 1', 'Download'],
+    [F2, '6', '1', '1', '4', 'Download'],
+    [F1, '5', '5', '0', '0', 'Download']]);
+  // 'Download' = 그때 올린 엑셀 그대로 (파일 이름 그대로)
+  const [d2] = await Promise.all([pg.waitForEvent('download'), pg.click('#ups tbody tr:nth-child(2) td.dl a')]);
+  assert.equal(d2.suggestedFilename(), F2);
+  assert.ok(fs.readFileSync(await d2.path()).equals(fs.readFileSync(f2)), 'downloaded = uploaded bytes');
+  assert.equal(await pg.isHidden('#xl'), false);   // 받는 동안 화면은 그대로
   // ✕ · Esc · 브라우저 뒤로 가기로 닫기 · 주소 #excel 로 바로 열기
   await pg.click('#xlX'); assert.equal(await pg.isHidden('#xl'), true);
   await pg.click('#xlBtn'); await pg.goBack(); await pg.waitForFunction(() => document.getElementById('xl').hidden);

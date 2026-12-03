@@ -55,7 +55,9 @@ button,select,input{font:inherit;color:inherit}
 .ups td{padding:7px 10px;border-bottom:1px solid var(--g100);white-space:nowrap;color:var(--g700)}.ups tr:last-child td{border-bottom:0}
 .ups th.n,.ups td.n{text-align:end;width:1%}.ups td.n b{font-weight:600;color:var(--g900)}.ups td.d{color:var(--g900)}.ups td.w{color:var(--g500)}
 .ups td.f{max-width:520px;overflow:hidden;text-overflow:ellipsis;color:var(--g900)}.ups td.f i{font-style:normal;color:var(--g500);font-size:11.5px;margin-inline-start:6px}
-.ups tbody tr:first-child td{background:var(--g50)}.ups td.sl{text-align:end;color:var(--g500)}
+.ups tbody tr:first-child td{background:var(--g50)}
+.ups td.dl,.ups th.dl{width:1%;text-align:end}.ups td.dl a{color:var(--g900);font-weight:500;text-decoration:underline;text-underline-offset:2px}.ups td.dl a:hover{color:var(--heritage)}   /* 그때 올린 엑셀 다시 받기 */
+.ups td.sl{text-align:end;color:var(--g500)}
 /* 왼쪽 패널 맨 위: 클리닉한 SKU 총수 */
 .all{display:flex;align-items:baseline;gap:8px;padding:2px 2px 0}.all b{font-size:28px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}.all span{font-size:13px;color:var(--g700)}
 /* 업로드 결과 한 줄 (다음 업로드나 ✕ 전까지) */
@@ -281,11 +283,11 @@ button,select,input{font:inherit;color:inherit}
   const qs = new URLSearchParams(location.search);
   // 업로드 기록 · 클리닉한 SKU 총수 (2026-12-03)
   const TX2 = {
-    en: { xs: { regd: 'SKUs registered', ups: 'Excel uploads', last: 'Last upload' }, allN: 'SKUs checked', xl: 'Manage Excel', upHint: 'or drop the file here', upHist: 'Upload history', hc: { at: 'Uploaded', file: 'Excel file', by: 'By' }, stList: 'Live status' },
-    ko: { xs: { regd: '등록된 SKU', ups: '엑셀 업로드', last: '마지막 업로드' }, allN: '클리닉한 SKU', xl: 'Excel 관리', upHint: '또는 파일을 여기에 놓기', upHist: '업로드 기록', hc: { at: '올린 때', file: '엑셀 파일', by: '올린 사람' }, stList: '라이브 상태' },
-    th: { xs: { regd: 'SKU ที่ลงทะเบียน', ups: 'อัปโหลด Excel', last: 'อัปโหลดล่าสุด' }, allN: 'SKU ที่ตรวจแล้ว', xl: 'จัดการ Excel', upHint: 'หรือวางไฟล์ที่นี่', upHist: 'ประวัติการอัปโหลด', hc: { at: 'อัปโหลดเมื่อ', file: 'ไฟล์ Excel', by: 'โดย' }, stList: 'สถานะ Live' },
-    de: { xs: { regd: 'Registrierte SKUs', ups: 'Excel-Uploads', last: 'Letzter Upload' }, allN: 'Geprüfte SKUs', xl: 'Excel verwalten', upHint: 'oder Datei hier ablegen', upHist: 'Upload-Verlauf', hc: { at: 'Hochgeladen', file: 'Excel-Datei', by: 'Von' }, stList: 'Live-Status' },
-    ar: { xs: { regd: 'SKU مسجلة', ups: 'ملفات Excel المرفوعة', last: 'آخر رفع' }, allN: 'SKU تم فحصها', xl: 'إدارة Excel', upHint: 'أو أفلت الملف هنا', upHist: 'سجل الرفع', hc: { at: 'وقت الرفع', file: 'ملف Excel', by: 'بواسطة' }, stList: 'حالة Live' } };
+    en: { dl: 'Download', xs: { regd: 'SKUs registered', ups: 'Excel uploads', last: 'Last upload' }, allN: 'SKUs checked', xl: 'Manage Excel', upHint: 'or drop the file here', upHist: 'Upload history', hc: { at: 'Uploaded', file: 'Excel file', by: 'By' }, stList: 'Live status' },
+    ko: { dl: '받기', xs: { regd: '등록된 SKU', ups: '엑셀 업로드', last: '마지막 업로드' }, allN: '클리닉한 SKU', xl: 'Excel 관리', upHint: '또는 파일을 여기에 놓기', upHist: '업로드 기록', hc: { at: '올린 때', file: '엑셀 파일', by: '올린 사람' }, stList: '라이브 상태' },
+    th: { dl: 'ดาวน์โหลด', xs: { regd: 'SKU ที่ลงทะเบียน', ups: 'อัปโหลด Excel', last: 'อัปโหลดล่าสุด' }, allN: 'SKU ที่ตรวจแล้ว', xl: 'จัดการ Excel', upHint: 'หรือวางไฟล์ที่นี่', upHist: 'ประวัติการอัปโหลด', hc: { at: 'อัปโหลดเมื่อ', file: 'ไฟล์ Excel', by: 'โดย' }, stList: 'สถานะ Live' },
+    de: { dl: 'Herunterladen', xs: { regd: 'Registrierte SKUs', ups: 'Excel-Uploads', last: 'Letzter Upload' }, allN: 'Geprüfte SKUs', xl: 'Excel verwalten', upHint: 'oder Datei hier ablegen', upHist: 'Upload-Verlauf', hc: { at: 'Hochgeladen', file: 'Excel-Datei', by: 'Von' }, stList: 'Live-Status' },
+    ar: { dl: 'تنزيل', xs: { regd: 'SKU مسجلة', ups: 'ملفات Excel المرفوعة', last: 'آخر رفع' }, allN: 'SKU تم فحصها', xl: 'إدارة Excel', upHint: 'أو أفلت الملف هنا', upHist: 'سجل الرفع', hc: { at: 'وقت الرفع', file: 'ملف Excel', by: 'بواسطة' }, stList: 'حالة Live' } };
   for (const k of Object.keys(TX)) Object.assign(TX[k], TX2[k]);
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
@@ -532,9 +534,10 @@ button,select,input{font:inherit;color:inherit}
       const by = S.uploads.some((u) => u.by), th = (k, c) => `<th${c ? ` class="${c}"` : ''}>${esc(k)}</th>`;
       const n = (v) => `<td class="n"><b>${v}</b></td>`;
       $('histH').innerHTML = `<span>${esc(T.upHist)}</span><b>${S.uploadsN}</b>`;
-      $('ups').innerHTML = !S.uploads.length ? `<div class="no">${esc(T.none)}</div>` : `<table><thead><tr>${th(T.hc.at)}${th(T.hc.file)}${th(T.res.products, 'n')}${th(T.res.new, 'n')}${th(T.res.changed, 'n')}${th(T.res.same, 'n')}${by ? th(T.hc.by) : ''}</tr></thead><tbody>${S.uploads.map((u) =>
+      $('ups').innerHTML = !S.uploads.length ? `<div class="no">${esc(T.none)}</div>` : `<table><thead><tr>${th(T.hc.at)}${th(T.hc.file)}${th(T.res.products, 'n')}${th(T.res.new, 'n')}${th(T.res.changed, 'n')}${th(T.res.same, 'n')}${by ? th(T.hc.by) : ''}<th class="dl"></th></tr></thead><tbody>${S.uploads.map((u) =>
         `<tr data-kind="${u.kind}"><td class="d"><bdi>${esc(mtime(u.uploadAt))}</bdi></td><td class="f" title="${esc(u.fileName)}"><bdi>${esc(u.fileName)}</bdi>${u.kind === 'status-list' ? `<i>${esc(T.stList)}</i>` : ''}</td>${u.kind === 'status-list'
-          ? `<td class="sl" colspan="4">${esc(T.res.live)} <b>${u.live}</b> · ${esc(T.res.notLive)} <b>${u.notLive}</b></td>` : `${n(u.products)}${n(u.new)}${n(u.changed)}${n(u.same)}`}${by ? `<td class="w"><bdi>${esc(u.by || '—')}</bdi></td>` : ''}</tr>`).join('')}</tbody></table>`;
+          ? `<td class="sl" colspan="4">${esc(T.res.live)} <b>${u.live}</b> · ${esc(T.res.notLive)} <b>${u.notLive}</b></td>` : `${n(u.products)}${n(u.new)}${n(u.changed)}${n(u.same)}`}${by ? `<td class="w"><bdi>${esc(u.by || '—')}</bdi></td>` : ''}<td class="dl">${u.file && u.upload
+          ? `<a href="/api/v1/archive/upload/file?${new URLSearchParams({ market: S.market, country: S.country, upload: u.upload })}" download="${esc(u.fileName)}">${esc(T.dl)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`;
     }
     $('xl').hidden = !open;
     if (open) $('xlX').focus();
