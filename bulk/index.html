@@ -19,6 +19,7 @@ button { font-family: inherit; }
 .hd { flex: none; height: 60px; display: flex; align-items: center; gap: 10px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--line); }
 .hd .t { font-weight: 700; font-size: 16px; }
 .hd .ch { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--clia-gray-900); color: #fff; font-size: 12px; font-weight: 700; }
+.hd .ch.ch-clinic { background: #fff; color: var(--clia-gray-900); box-shadow: inset 0 0 0 1px var(--clia-gray-900); margin-inline-start: 6px; }   /* PDP Clinic 에서 넘어온 작업 (2026-12-03) */
 .hd .sp { flex: 1; }
 .x { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--clia-gray-300); background: #fff; cursor: pointer; font-size: 16px; color: var(--clia-gray-700); }
 .x:hover { border-color: var(--clia-gray-700); }
@@ -759,7 +760,7 @@ a.dk-act { display: inline-flex; align-items: center; justify-content: center; t
 </style>
 </head>
 <body>
-<div class="hd"><span class="t" data-i="title"></span><span class="ch hidden" id="chTag"></span><span class="sp"></span><button class="x" id="close" aria-label="Close">✕</button></div>
+<div class="hd"><span class="t" data-i="title"></span><span class="ch hidden" id="chTag"></span><span class="ch ch-clinic hidden" id="clinicTag"></span><span class="sp"></span><button class="x" id="close" aria-label="Close">✕</button></div>
 <div class="body"><div class="wrap">
 
   <section id="s1">

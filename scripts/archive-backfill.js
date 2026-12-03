@@ -368,6 +368,9 @@ module.exports = { run, assign, count, args, setLocalDir, auto, listAll, purge, 
 if (require.main === module) {
   const o = args(process.argv.slice(2));
   const job = o.count ? count() : o.list ? listAll() : o.reindex ? reindexAll({ apply: o.apply }) : o.purge ? purge({ ids: o.purge, apply: o.apply }) : o.assign ? assign(o) : run(o);
-  job.then((r) => { if (o.json) console.log(JSON.stringify(r, null, 1)); })
-    .catch((e) => { console.error('archive-backfill:', e.message); process.exit(1); });
+  job.then(async (r) => {
+    if (o.json) console.log(JSON.stringify(r, null, 1));
+    // 명령줄로 돌렸을 때: 뒤에서 하던 이미지 재기(선명도 — PDP Clinic)가 끝나면 Pillow 일꾼을 끝내고 나간다 (서버 안에서는 그대로 계속)
+    await archive.checksSettled(); require('../slice-preview')._stop();
+  }).catch((e) => { console.error('archive-backfill:', e.message); process.exit(1); });
 }
