@@ -17,22 +17,14 @@ const jobs = require('../bulk-jobs');
 const cstore = require('../crawl-store');
 
 // 권한 표 (회의 결정 그대로 — 코드의 표와 따로 적는다)
-const CAP_ROLES = {   // 2026-12-03 장혁님 결정: 관리자 · 에디터 · 뷰어 — 에디터도 승인 (담당 법인 안에서), 모든 법인은 관리자만
-  read: ['admin', 'editor', 'viewer'], crawl: ['admin', 'editor'], build: ['admin', 'editor'],
-  'bulk.run': ['admin', 'editor'], 'bulk.view': ['admin', 'editor', 'viewer'], 'bulk.download': ['admin', 'editor', 'viewer'],
-  'review.read': ['admin', 'editor', 'viewer'], 'review.approve': ['admin', 'editor'], 'review.changes': ['admin', 'editor'],
-  'review.prepare': ['admin', 'editor'], 'archive.read': ['admin', 'editor', 'viewer'], accounts: ['admin'],
-  user: ['admin', 'editor', 'viewer'], public: ['admin', 'editor', 'viewer', null], 'admin-only': ['admin'],
+const CAP_ROLES = {   // 2026-12-03 장혁님 결정: 권한 Admin · Member + 역할 Manager · Editor · Viewer — 승인은 매니저 · 관리자만, 모든 법인은 관리자만
+  read: ['admin', 'manager', 'editor', 'viewer'], crawl: ['admin', 'manager', 'editor'], build: ['admin', 'manager', 'editor'],
+  'bulk.run': ['admin', 'manager', 'editor'], 'bulk.view': ['admin', 'manager', 'editor', 'viewer'], 'bulk.download': ['admin', 'manager', 'editor', 'viewer'],
+  'review.read': ['admin', 'manager', 'editor', 'viewer'], 'review.approve': ['admin', 'manager'], 'review.changes': ['admin', 'manager', 'editor'],
+  'review.prepare': ['admin', 'manager', 'editor'], 'archive.read': ['admin', 'manager', 'editor', 'viewer'], accounts: ['admin'],
+  user: ['admin', 'manager', 'editor', 'viewer'], public: ['admin', 'manager', 'editor', 'viewer', null], 'admin-only': ['admin'],
 };
-const ROLE_NAMES = ['admin', 'editor', 'viewer'];
-// 담당 × 기능 (2026-12-03 장혁님 결정 — 승인자는 제작도 한다: approve ⊃ produce). 계정: editor = 에디터 · 승인자(→ 제작자도), producer = 에디터 · 제작자만, requester = 에디터 · 요청자만
-const ALLW = ['admin', 'editor', 'producer', 'requester', 'viewer'];
-const CAP_WHO = {
-  read: ALLW, 'bulk.view': ALLW, 'bulk.download': ALLW, 'review.read': ALLW, 'archive.read': ALLW, user: ALLW, public: [...ALLW, null],
-  crawl: ['admin', 'editor', 'producer'], build: ['admin', 'editor', 'producer'], 'bulk.run': ['admin', 'editor', 'producer'], 'review.prepare': ['admin', 'editor', 'producer'],
-  'review.approve': ['admin', 'editor'], 'review.changes': ['admin', 'editor', 'requester'], accounts: ['admin'], 'admin-only': ['admin'],
-};
-const WHO_DUTIES = { admin: ['request', 'produce', 'approve'], editor: ['produce', 'approve'], producer: ['produce'], requester: ['request'], viewer: [] };
+const ROLE_NAMES = ['admin', 'manager', 'editor', 'viewer'];
 // 모든 주소 × 필요한 권한 (서버 코드의 라우트 전부 + 화면 · 파일)
 const J = 'aaaaaaaaaaaaaaaa', S = 'www-lg-com-th-oled65c4psa';
 const EXPECT = [
@@ -101,16 +93,11 @@ async function people(t) {
   t.after(() => { if (env === undefined) delete process.env.AUTH_ADMIN_EMAILS; else process.env.AUTH_ADMIN_EMAILS = env; });
   const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
   const sid = { admin: store.newSession(boss.id) };
-  for (const r of ROLE_NAMES.filter((x) => x !== 'admin')) {
+  for (const r of [...ROLE_NAMES.filter((x) => x !== 'admin'), 'manager2']) {   // manager2 = 다른 매니저 (본인 승인 금지 — 다른 매니저가 승인)
     const a = (await store.signup({ email: `${r}@lge.com`, firstName: r, lastName: 'Test', password: 'correct horse 1', corporation: 'th', team: 'TH OBS' })).account;
     assert.equal(a.status, 'pending');
-    assert.ok((await store.change(boss.id, a.id, 'approve', { role: r, corps: ['th'], duties: r === 'editor' ? ['approve'] : undefined })).account);
+    assert.ok((await store.change(boss.id, a.id, 'approve', { role: r.replace(/\d$/, ''), corps: ['th'] })).account);
     sid[r] = store.newSession(a.id);
-  }
-  for (const [k, duties] of [['producer', ['produce']], ['requester', ['request']]]) {   // 담당별 에디터
-    const a = (await store.signup({ email: `${k}@lge.com`, firstName: k, lastName: 'Test', password: 'correct horse 1', corporation: 'th', team: 'TH OBS' })).account;
-    assert.ok((await store.change(boss.id, a.id, 'approve', { role: 'editor', corps: ['th'], duties })).account);
-    sid[k] = store.newSession(a.id);
   }
   const p = (await store.signup({ email: 'pending@lge.com', firstName: 'Wait', lastName: 'Test', password: 'correct horse 1', corporation: 'th', team: 'TH OBS' })).account;
   sid.pending = store.newSession(p.id);
@@ -121,16 +108,16 @@ function mockData(t) {
   t.mock.method(crawler, 'productSummary', (slug) => (/-th-/.test(slug) ? { slug, country: 'th', url: 'https://www.lg.com/th/x/' } : /-sg-/.test(slug) ? { slug, country: 'sg', url: 'https://www.lg.com/sg/x/' } : null));
 }
 
-test('role × duty × address table: every route and page, every role and duty, anonymous and pending (AUTH_MODE=on)', async (t) => {
+test('access · role × address table: every route and page, every role, anonymous and pending (AUTH_MODE=on)', async (t) => {
   await fresh(t); mockData(t);
   const { sid } = await people(t);
   const { call } = await app(t, 'on');
   let n = 0;
   for (const [m, p, cap, body] of EXPECT) {
-    assert.ok(CAP_WHO[cap], cap);
-    for (const who of [...ALLW, null]) {
+    assert.ok(CAP_ROLES[cap], cap);
+    for (const who of [...ROLE_NAMES, null]) {
       const r = await call(m, p, { body: body || (m !== 'GET' && m !== 'DELETE' ? {} : undefined), sid: who ? sid[who] : undefined });
-      const ok = CAP_WHO[cap].includes(who);
+      const ok = CAP_ROLES[cap].includes(who);
       const passed = ![401, 403, 302].includes(r.status);   // 막히지 않음 (계정 API 처럼 진짜 처리가 붙은 주소는 그 답 — 400 · 404 도 '통과')
       assert.equal(passed, ok, `${who || 'anonymous'} ${m} ${p} (${cap}) → ${r.status} ${r.text.slice(0, 80)}`);
       if (!ok) {
@@ -172,12 +159,12 @@ test('every route registered in the server code is in the table (no route left o
   // 표의 역할 권한 = 회의 결정 (위 CAP_ROLES)
   for (const cap of roles.CAPS) assert.deepEqual(ROLE_NAMES.filter((r) => roles.can(r, cap)), CAP_ROLES[cap], cap);
   assert.deepEqual(ROLE_NAMES.filter((r) => roles.allCorps(r)), ['admin']);
-  // 담당 × 기능 = 장혁님 결정 (위 CAP_WHO) · 승인자면 제작자도 · 관리자는 담당 전부 · 뷰어는 없음
-  const roleOfWho = (w) => (['admin', 'viewer'].includes(w) ? w : 'editor');
-  for (const cap of roles.CAPS) assert.deepEqual(ALLW.filter((w) => roles.can(roleOfWho(w), cap, w === 'editor' ? ['approve'] : WHO_DUTIES[w])), CAP_WHO[cap], cap);
-  assert.deepEqual(roles.dutiesOf('editor', ['approve']), ['produce', 'approve'], 'approvers also produce');
-  assert.deepEqual(roles.dutiesOf('admin', []), ['request', 'produce', 'approve']);
-  assert.deepEqual(roles.dutiesOf('viewer', ['approve']), [], 'viewers only look');
+  // 권한: admin 은 Admin, 나머지는 Member · 역할 표시
+  assert.deepEqual(ROLE_NAMES.map((r) => roles.accessOf(r)), ['admin', 'member', 'member', 'member']);
+  assert.deepEqual(roles.MEMBER_ROLES, ['manager', 'editor', 'viewer']);
+  assert.deepEqual(['admin', 'manager', 'editor', 'viewer'].map((r) => roles.roleText(r, 'en')), ['Admin', 'Member · Manager', 'Member · Editor', 'Member · Viewer']);
+  assert.equal(roles.roleText('manager', 'ko'), '멤버 · 매니저');
+  for (const L of ['en', 'ko', 'th', 'de', 'ar']) for (const r of ROLE_NAMES) assert.ok(roles.ROLE_LABEL[L][r] && roles.ACCESS_LABEL[L][roles.accessOf(r)], L + r);
 });
 
 test('corporation scope: jobs, products, review list, crawl URL, approvals; lists are filtered; only admins see everything', async (t) => {
@@ -194,7 +181,9 @@ test('corporation scope: jobs, products, review list, crawl URL, approvals; list
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}/file`, { sid: sid.viewer })).status, 403);
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.admin })).status, 200);
   assert.equal((await call('POST', `/api/v1/bulk/jobs/${SG}/check`, { sid: sid.editor, body: { action: 'ok' } })).status, 403);
-  assert.equal((await call('POST', `/api/v1/bulk/jobs/${J}/check`, { sid: sid.editor, body: { action: 'ok' } })).status, 200, 'editor approves in its own corporation');
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${SG}/check`, { sid: sid.manager, body: { action: 'ok' } })).status, 403, 'managers approve only in their own corporations');
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${J}/check`, { sid: sid.manager, body: { action: 'ok' } })).status, 200, 'manager approves in its own corporation');
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${J}/check`, { sid: sid.editor, body: { action: 'ok' } })).status, 403, 'editors cannot approve');
   assert.equal((await call('POST', `/api/v1/bulk/jobs/${J}/check`, { sid: sid.viewer, body: { action: 'ok' } })).status, 403, 'viewer cannot approve');
   assert.equal((await call('GET', '/api/v1/review/list?country=sg', { sid: sid.editor })).status, 403);
   r = await call('GET', '/api/v1/review/list', { sid: sid.editor });
@@ -205,8 +194,8 @@ test('corporation scope: jobs, products, review list, crawl URL, approvals; list
   assert.equal((await call('GET', '/api/v1/review/item/www-lg-com-sg-x', { sid: sid.editor })).status, 403);
   assert.equal((await call('POST', '/api/v1/crawl', { sid: sid.editor, body: { url: 'https://www.lg.com/sg/tvs/x/' } })).status, 403);
   assert.equal((await call('POST', '/api/v1/crawl', { sid: sid.editor, body: { url: 'https://www.lg.com/th/tvs/x/' } })).status, 200);
-  assert.equal((await call('POST', '/api/v1/approvals', { sid: sid.editor, body: { slugs: ['www-lg-com-th-a', 'www-lg-com-sg-b'], state: 'approved' } })).status, 403);
-  assert.equal((await call('POST', '/api/v1/approvals', { sid: sid.editor, body: { slugs: ['www-lg-com-th-a'], state: 'approved' } })).status, 200, 'list approval in its own corporation');
+  assert.equal((await call('POST', '/api/v1/approvals', { sid: sid.manager, body: { slugs: ['www-lg-com-th-a', 'www-lg-com-sg-b'], state: 'approved' } })).status, 403);
+  assert.equal((await call('POST', '/api/v1/approvals', { sid: sid.manager, body: { slugs: ['www-lg-com-th-a'], state: 'approved' } })).status, 200, 'list approval in its own corporation');
   assert.equal((await call('GET', '/api/v1/archive/list?country=sg', { sid: sid.editor })).status, 403);
   assert.equal((await call('GET', `/api/v1/review-events?job=${SG}`, { sid: sid.editor })).status, 403);
   // 목록: 담당 법인만 (라우트가 req.authCorps 로 거른다)
@@ -256,6 +245,10 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   const bearer = { authorization: 'Bearer test-api-token-placeholder' };
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, headers: bearer })).status, 200);
   assert.equal((await off.call('POST', `/api/v1/bulk/jobs/${J}/check`, { body: { action: 'ok' }, headers: bearer })).status, 403, 'an API token does not approve (approvals are by a person) unless AUTH_API_TOKEN_ROLE=admin');
+  for (const r of ['manager', 'approver']) {   // 매니저 토큰도 승인 못 한다 (예전 이름 approver → manager)
+    process.env.AUTH_API_TOKEN_ROLE = r;
+    assert.equal((await off.call('POST', `/api/v1/bulk/jobs/${J}/check`, { body: { action: 'ok' }, headers: bearer })).status, 403, r + ' token does not approve');
+  }
   process.env.AUTH_API_TOKEN_ROLE = 'admin';
   assert.equal((await off.call('POST', `/api/v1/bulk/jobs/${J}/check`, { body: { action: 'ok' }, headers: bearer })).status, 200, 'admin token approves');
   delete process.env.AUTH_API_TOKEN_ROLE;
@@ -324,9 +317,9 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   assert.equal(JSON.stringify(r.json).includes('"pw"'), false, 'no password data in the admin view');
   assert.equal((await call('GET', '/api/v1/accounts', { sid: minaSid })).status, 403);
   assert.equal((await call('POST', `/api/v1/accounts/${mina.id}/approve`, { sid: bossSid, body: { role: 'editor', corps: [] } })).json.code, 'corp_required');
-  assert.equal((await call('POST', `/api/v1/accounts/${mina.id}/approve`, { sid: bossSid, body: { role: 'editor', corps: ['th'] } })).json.code, 'duty_required', 'editors need at least one duty');
-  r = await call('POST', `/api/v1/accounts/${mina.id}/approve`, { sid: bossSid, body: { role: 'editor', corps: ['th', 'sg', 'xx'], duties: ['produce', 'nope'] } });
-  assert.deepEqual([r.json.account.role, r.json.account.corps, r.json.account.duties, r.json.account.status, r.json.pending], ['editor', ['th', 'sg'], ['produce'], 'active', 0]);
+  assert.equal((await call('POST', `/api/v1/accounts/${mina.id}/approve`, { sid: bossSid, body: { role: 'approver', corps: ['th'] } })).json.code, 'bad_role', 'old role names are not accepted');
+  r = await call('POST', `/api/v1/accounts/${mina.id}/approve`, { sid: bossSid, body: { role: 'editor', corps: ['th', 'sg', 'xx'] } });
+  assert.deepEqual([r.json.account.role, r.json.account.access, r.json.account.corps, r.json.account.status, r.json.pending], ['editor', 'member', ['th', 'sg'], 'active', 0]);
   assert.equal((await call('GET', '/api/v1/review/list?country=sg', { sid: minaSid })).status, 200, 'same session works after approval');
   // 로그인: 틀린 비밀번호와 없는 메일은 같은 답 · 5번 틀리면 15분 잠금 (맞는 비밀번호도)
   assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'nobody@lge.com', password: 'whatever 123' } })).json.code, 'bad_login');
@@ -374,7 +367,7 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   assert.equal((await call('POST', '/api/v1/auth/reset', { body: { token: adminTok, password: 'late password 5', password2: 'late password 5' } })).status, 410, 'expired after 72 hours');
   Date.now = realNow;
   // 초대: 활성 · 비밀번호 없음 → 링크로 정한다 (메일은 가짜 Resend)
-  r = await call('POST', '/api/v1/accounts', { sid: bossSid, body: { email: 'op@lge.com', name: 'Op', role: 'editor', corps: ['th'], duties: ['produce'], send: true, lang: 'en' } });
+  r = await call('POST', '/api/v1/accounts', { sid: bossSid, body: { email: 'op@lge.com', name: 'Op', role: 'editor', corps: ['th'], send: true, lang: 'en' } });
   assert.equal(r.json.sent, true); assert.equal(sent.at(-1).subject, 'Your CLIA account is ready');
   const invTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.url)[1];
   assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'op@lge.com', password: 'anything at all' } })).status, 401);
@@ -394,7 +387,7 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   const types = store.events({ limit: 100 }).map((e) => e.type);
   for (const k of ['signup', 'approve', 'locked', 'reset_mail', 'password_reset', 'password_change', 'reset_link', 'invite', 'password_set', 'suspend', 'activate', 'update']) assert.ok(types.includes(k), k);
   const ap = store.events({ target: mina.id }).find((e) => e.type === 'approve');
-  assert.equal(ap.actor, boss.id); assert.deepEqual(ap.after, { role: 'editor', corps: ['th', 'sg'], duties: ['produce'], status: 'active' });
+  assert.equal(ap.actor, boss.id); assert.deepEqual(ap.after, { role: 'editor', corps: ['th', 'sg'], status: 'active' });
   // 로그아웃
   assert.equal((await call('POST', '/api/v1/auth/logout', { sid: bossSid })).status, 200);
   assert.equal((await call('GET', '/api/v1/auth/me', { sid: bossSid })).json.user, null);
@@ -413,16 +406,17 @@ test('decisions by a logged-in person: review-log actor = account id, by = accou
   const base = 'http://127.0.0.1:' + server.address().port;
   const approve = (s0) => fetch(`${base}/api/v1/approvals/${S}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${guard.COOKIE}=${s0}` }, body: JSON.stringify({ state: 'approved', by: 'Typed Name' }) });
   assert.equal((await approve(sid.viewer)).status, 403, 'viewers cannot approve');
-  // 에디터도 승인 (담당 법인 th 의 제품) — 승인자 기록은 그 계정 (2026-12-03 장혁님 결정)
-  assert.equal((await approve(sid.editor)).status, 200, 'editors approve in their own corporation');
-  assert.equal(require('../approvals').status(S).by, 'editor Test', 'approval by = account name, not the typed name');
+  assert.equal((await approve(sid.editor)).status, 403, 'editors cannot approve');
+  // 매니저가 승인 (담당 법인 th 의 제품) — 승인자 기록은 그 계정
+  assert.equal((await approve(sid.manager)).status, 200, 'managers approve in their own corporation');
+  assert.equal(require('../approvals').status(S).by, 'manager Test', 'approval by = account name, not the typed name');
   const r = await approve(sid.admin);
   assert.equal(r.status, 200);
   assert.equal(require('../approvals').status(S).by, 'Boss Kim');
   await new Promise((res) => setTimeout(res, 30));
   const evs = require('../review-log').forSlug(S);
   const byActor = (id) => evs.find((e) => e.actor === id);
-  assert.equal(byActor(store.byEmail('editor@lge.com').id).by, 'editor Test');
+  assert.equal(byActor(store.byEmail('manager@lge.com').id).by, 'manager Test');
   assert.equal(byActor(store.byEmail('boss@lge.com').id).by, 'Boss Kim');
 });
 
@@ -479,15 +473,15 @@ test('seeded admin, temporary password with forced change, account emails for ea
   assert.ok(to('root@lge.com').includes('New CLIA sign-up: A B'));
   // 승인 · 거절 · 중지 · 다시 활성 메일
   const id = (e) => store.byEmail(e).id;
-  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/approve`, { sid: adminSid, body: { role: 'editor', corps: ['th'], duties: ['approve'] } });
+  await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/approve`, { sid: adminSid, body: { role: 'manager', corps: ['th'] } });
   await call('POST', `/api/v1/accounts/${id('a2@lge.com')}/reject`, { sid: adminSid });
   await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/suspend`, { sid: adminSid });
   await call('POST', `/api/v1/accounts/${id('a1@lge.com')}/activate`, { sid: adminSid });
   assert.deepEqual(to('a1@lge.com').slice(1), ['CLIA 계정이 승인됐어요', 'CLIA 계정이 중지됐어요', 'CLIA 계정을 다시 쓸 수 있어요']);
-  assert.match(sent.find((m) => m.subject === 'CLIA 계정이 승인됐어요').text, /역할: 에디터\n/);
+  assert.match(sent.find((m) => m.subject === 'CLIA 계정이 승인됐어요').text, /권한 · 역할: 멤버 · 매니저\n/, 'the approval email shows access · role');
   assert.deepEqual(to('a2@lge.com').slice(1), ['CLIA 가입이 승인되지 않았어요']);
   // 관리자가 임시 비밀번호로 계정을 만든다: 화면에 한 번만 · 메일엔 비밀번호 없음 · 첫 로그인 땐 비밀번호를 바꾸기 전 아무것도 못 한다
-  r = await call('POST', '/api/v1/accounts', { sid: adminSid, body: { email: 'new@lge.com', firstName: 'New', lastName: 'Person', team: 'th obs', corporation: 'th', role: 'editor', corps: ['th'], duties: ['produce'], mode: 'temp', send: true, lang: 'en' } });
+  r = await call('POST', '/api/v1/accounts', { sid: adminSid, body: { email: 'new@lge.com', firstName: 'New', lastName: 'Person', team: 'th obs', corporation: 'th', role: 'editor', corps: ['th'], mode: 'temp', send: true, lang: 'en' } });
   const temp = r.json.temp;
   assert.match(temp, /^[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}-[A-HJ-NP-Za-km-z2-9]{4}$/);
   assert.equal(r.json.account.team, 'TH OBS'); assert.equal(r.json.account.mustChange, true);
@@ -586,11 +580,11 @@ test('admin invites by email: they fill in name, team, corporation and password 
   const acc2 = await call('POST', '/api/v1/auth/reset', { body: { token: 'x'.repeat(43), firstName: 'A', lastName: 'B', team: 'OBS', password: 'second pass 12', password2: 'second pass 12' } });
   assert.equal(acc2.status, 410);
   // 법인 역할 초대: 담당 법인은 관리자가 정한 그대로
-  r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: ['th.app@lge.com'], role: 'editor', corps: ['th'], duties: ['request'], send: false } });
+  r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: ['th.app@lge.com'], role: 'manager', corps: ['th'], send: false } });
   assert.deepEqual([r.json.results[0].sent, r.json.results[0].account.corps], [false, ['th']]);
   const thTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.results[0].url)[1];
   r = await call('POST', '/api/v1/auth/reset', { body: { token: thTok, firstName: 'Som', lastName: 'Chai', team: 'TH OBS', corporation: 'th', password: 'somchai pass 1', password2: 'somchai pass 1' } });
-  assert.deepEqual([r.json.user.role, r.json.user.corps, r.json.user.duties, r.json.user.team], ['editor', ['th'], ['request'], 'TH OBS']);
+  assert.deepEqual([r.json.user.role, r.json.user.access, r.json.user.corps, r.json.user.team], ['manager', 'member', ['th'], 'TH OBS']);
   // 임시 비밀번호로 처음 들어온 때는 메일 코드 없이 바꾼다 (관리자가 준 비밀번호)
   // 뷰어도 담당 법인을 하나 이상 (2026-12-03) — 모든 법인은 관리자만
   r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { email: 'temp@lge.com', firstName: 'T', lastName: 'P', team: 'HQ', corporation: 'hsad', role: 'viewer', mode: 'temp' } });
@@ -769,10 +763,10 @@ test('viewers from before 2026-12-03 (all corporations, no list): they see nothi
   assert.equal(store.view(store.byEmail('viewer@lge.com')).needsCorp, false);
 });
 
-test('self-approval: the person who made a bulk job cannot approve it (403 self_approval); admins can, recorded as admin_override; old jobs without a maker are not limited', async (t) => {
+test('self-approval: a Manager cannot approve a bulk job they made (403 self_approval) — another Manager can; Editors cannot approve at all; admins can, recorded as admin_override; old jobs are not limited', async (t) => {
   await fresh(t);
   const { sid, boss } = await people(t);
-  const ed = store.byEmail('editor@lge.com'), pr = store.byEmail('producer@lge.com');
+  const ed = store.byEmail('manager@lge.com'), pr = store.byEmail('editor@lge.com'), m2 = store.byEmail('manager2@lge.com');
   const MINE = 'cccccccccccccccc', OLD = 'dddddddddddddddd', BOSS = 'eeeeeeeeeeeeeeee', PROD = 'ffffffffffffffff';
   const JOBS = { [MINE]: { id: MINE, country: 'th', items: [], createdBy: { id: ed.id, name: ed.name, at: 1 } }, [OLD]: { id: OLD, country: 'th', items: [] },
     [BOSS]: { id: BOSS, country: 'th', items: [], createdBy: { id: boss.id, name: boss.name, at: 1 } }, [PROD]: { id: PROD, country: 'th', items: [], createdBy: { id: pr.id, name: pr.name, at: 1 } } };
@@ -787,18 +781,22 @@ test('self-approval: the person who made a bulk job cannot approve it (403 self_
   const rb = 'http://127.0.0.1:' + server.address().port;
   const post = async (p, s0, body) => { const r = await fetch(rb + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${guard.COOKIE}=${s0}` }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
   const check = (job, s0, action = 'ok') => post(`/api/v1/bulk/jobs/${job}/check`, s0, { rows: [1], action });
-  // 승인자(에디터 · 승인 담당)는 자기가 만든 작업을 승인 못 한다
-  let r = await check(MINE, sid.editor);
+  // 매니저는 자기가 만든 작업을 승인 못 한다
+  let r = await check(MINE, sid.manager);
   assert.deepEqual([r.status, r.json.code], [403, 'self_approval']);
   assert.equal(calls.length, 0, 'nothing recorded');
-  assert.equal((await check(MINE, sid.editor, 'changes')).status, 200, 'only approving is limited — the maker can still ask for changes');
-  // 다른 사람이 만든 작업 · 예전 작업(createdBy 없음)은 승인
-  assert.equal((await check(PROD, sid.editor)).status, 200);
-  assert.equal((await check(OLD, sid.editor)).status, 200, 'old jobs without a maker are not limited');
-  assert.deepEqual(calls.filter((c) => c.action === 'ok').map((c) => [c.job, c.via]), [[PROD, 'direct'], [OLD, 'direct']]);
-  // 제작자만 가진 사람은 승인 자체가 안 된다 (자기 것이든 남의 것이든)
-  assert.equal((await check(PROD, sid.producer)).status, 403);
-  assert.equal((await check(MINE, sid.producer)).status, 403);
+  assert.equal((await check(MINE, sid.manager, 'changes')).status, 200, 'only approving is limited — the maker can still ask for changes');
+  // 다른 매니저는 승인한다 · 다른 사람이 만든 작업 · 예전 작업(createdBy 없음)도
+  assert.equal((await check(MINE, sid.manager2)).status, 200, 'another Manager approves it');
+  assert.equal((await check(PROD, sid.manager)).status, 200);
+  assert.equal((await check(OLD, sid.manager)).status, 200, 'old jobs without a maker are not limited');
+  assert.deepEqual(calls.filter((c) => c.action === 'ok').map((c) => [c.job, c.via, c.actor]), [[MINE, 'direct', m2.id], [PROD, 'direct', ed.id], [OLD, 'direct', ed.id]]);
+  // 에디터는 승인 자체가 안 된다 (자기 것이든 남의 것이든) — 수정 요청은 된다
+  r = await check(PROD, sid.editor);
+  assert.deepEqual([r.status, r.json.code], [403, 'forbidden']);
+  assert.equal((await check(MINE, sid.editor)).status, 403);
+  assert.equal((await check(MINE, sid.editor, 'changes')).status, 200, 'editors can ask for changes');
+  assert.equal((await check(MINE, sid.viewer, 'changes')).status, 403, 'viewers cannot');
   // 관리자: 자기가 만든 작업도 대리 승인 — 기록 via admin_override · 다른 사람 작업은 평소대로
   calls.length = 0;
   assert.equal((await check(BOSS, sid.admin)).status, 200);
@@ -817,12 +815,14 @@ test('self-approval: the person who made a bulk job cannot approve it (403 self_
   await jobs._noteMadeBy({ id: BOSS, items: [{ bundle: [{ slug: S3 }, { slug: 'www-lg-com-th-x' }] }], createdBy: { id: boss.id, name: boss.name, at: 2 } });
   assert.deepEqual(await jobs.madeByOf(S), { id: ed.id, name: ed.name, job: MINE, at: 1 });
   assert.equal(await jobs.madeByOf(S2), null, 'never made in a bulk job → no maker');
-  r = await post(`/api/v1/approvals/${S}`, sid.editor, { state: 'approved' });
+  r = await post(`/api/v1/approvals/${S}`, sid.manager, { state: 'approved' });
   assert.deepEqual([r.status, r.json.code, r.json.slugs], [403, 'self_approval', [S]]);
-  r = await post('/api/v1/approvals', sid.editor, { slugs: [S2, S], state: 'approved' });
+  r = await post('/api/v1/approvals', sid.manager, { slugs: [S2, S], state: 'approved' });
   assert.equal(r.status, 403, 'a list approval with one of your own is refused as a whole');
-  assert.equal((await post(`/api/v1/approvals/${S2}`, sid.editor, { state: 'approved' })).status, 200, 'products without a maker are not limited');
-  assert.equal((await post(`/api/v1/approvals/${S}`, sid.editor, { state: 'changes_requested', comment: 'x' })).status, 200, 'the maker can still ask for changes');
+  assert.equal((await post(`/api/v1/approvals/${S2}`, sid.manager, { state: 'approved' })).status, 200, 'products without a maker are not limited');
+  assert.equal((await post(`/api/v1/approvals/${S}`, sid.manager, { state: 'changes_requested', comment: 'x' })).status, 200, 'the maker can still ask for changes');
+  assert.equal((await post(`/api/v1/approvals/${S}`, sid.editor, { state: 'approved' })).status, 403, 'editors cannot approve products either');
+  assert.equal((await post(`/api/v1/approvals/${S}`, sid.manager2, { state: 'approved' })).status, 200, 'another Manager approves the product');
   r = await post(`/api/v1/approvals/${S3}`, sid.admin, { state: 'approved' });
   assert.equal(r.status, 200);
   assert.equal(require('../approvals').status(S3).via, 'admin_override');
@@ -831,28 +831,35 @@ test('self-approval: the person who made a bulk job cannot approve it (403 self_
   void call; void base;
 });
 
-test('old accounts move on load: operator → Editor · Producer, approver → Editor · Approver (+ Producer), channel → Viewer; an Editor without duties shows "Needs duties" and can only look', async (t) => {
+test('old accounts move on load (once): approver · approve duty → Manager, operator · produce duty → Editor, channel · viewer → Viewer; unclear → Viewer + "Needs role check"', async (t) => {
   await fresh(t);
   const acc = (id, role, extra = {}) => ({ id, email: `${id}@lge.com`, name: id, role, corps: ['th'], status: 'active', pw: null, createdAt: 1, updatedAt: 1, failed: 0, lockUntil: 0, ...extra });
   fs.writeFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), JSON.stringify({ accounts: [
-    acc('u_admin', 'admin', { corps: [] }), acc('u_op', 'operator'), acc('u_ap', 'approver'), acc('u_ch', 'channel'), acc('u_ed', 'editor'), acc('u_vw', 'viewer'),
+    acc('u_admin', 'admin', { corps: [] }), acc('u_op', 'operator'), acc('u_ap', 'approver'), acc('u_ch', 'channel'), acc('u_vw', 'viewer'),
+    acc('u_d_ap', 'editor', { duties: ['produce', 'approve'] }), acc('u_d_pr', 'editor', { duties: ['produce'] }), acc('u_d_rq', 'editor', { duties: ['request'] }),
+    acc('u_ed', 'editor'), acc('u_odd', 'superuser'), acc('u_pend', null, { status: 'pending' }),
   ] }));
   store._reset(); await store.load();
   const v = (id) => store.view(store.byId(id));
-  assert.deepEqual(['u_op', 'u_ap', 'u_ch', 'u_ed', 'u_vw', 'u_admin'].map((id) => [v(id).role, v(id).duties, v(id).needsDuty]), [
-    ['editor', ['produce'], false], ['editor', ['produce', 'approve'], false], ['viewer', [], false],
-    ['editor', [], true], ['viewer', [], false], ['admin', ['request', 'produce', 'approve'], false]]);
-  assert.deepEqual(store.byId('u_ch').corps, ['th'], 'channel keeps its corporations as a viewer');
-  const ev = store.events({ target: 'u_ap' }).find((e) => e.type === 'role_migrated');
-  assert.deepEqual([ev.from, ev.to, ev.duties], ['approver', 'editor', ['produce', 'approve']]);
-  // 담당 없는 에디터: 보기만 (크롤 · 승인 · 수정 요청 없음)
-  const caps = roles.capsOf('editor', store.byId('u_ed').duties);
-  assert.deepEqual(caps, ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read']);
-  // 두 번 읽어도 그대로 (다시 옮기지 않는다)
+  const ids = ['u_admin', 'u_op', 'u_ap', 'u_ch', 'u_vw', 'u_d_ap', 'u_d_pr', 'u_d_rq', 'u_ed', 'u_odd', 'u_pend'];
+  assert.deepEqual(ids.map((id) => [id, v(id).access, v(id).role, v(id).needsRole]), [
+    ['u_admin', 'admin', 'admin', false], ['u_op', 'member', 'editor', false], ['u_ap', 'member', 'manager', false], ['u_ch', 'member', 'viewer', false], ['u_vw', 'member', 'viewer', false],
+    ['u_d_ap', 'member', 'manager', false], ['u_d_pr', 'member', 'editor', false], ['u_d_rq', 'member', 'viewer', true],
+    ['u_ed', 'member', 'viewer', true], ['u_odd', 'member', 'viewer', true], ['u_pend', null, null, false]]);
+  assert.ok(ids.every((id) => !('duties' in store.byId(id))), 'duties are gone');
+  assert.deepEqual(store.byId('u_ch').corps, ['th'], 'corporations stay');
+  const ev = store.events({ target: 'u_d_ap' }).find((e) => e.type === 'role_migrated');
+  assert.deepEqual([ev.from, ev.to, ev.duties], ['editor', 'manager', ['produce', 'approve']]);
+  assert.equal(store.events({ target: 'u_ed' }).find((e) => e.type === 'role_migrated').check, true);
+  // 한 번만: 다시 읽어도 그대로 · 그 뒤에 만든 에디터는 에디터 그대로
+  const r0 = await store.change('u_admin', 'u_d_pr', 'update', { role: 'editor' });
+  assert.ok(r0.account);
   store._reset(); await store.load();
   assert.equal(store.events({ target: 'u_op' }).filter((e) => e.type === 'role_migrated').length, 1);
-  // 관리자가 담당을 고르면 풀린다 · 승인자를 고르면 제작자도
-  const r = await store.change('u_admin', 'u_ed', 'update', { role: 'editor', duties: ['approve'] });
-  assert.deepEqual(r.account.duties, ['produce', 'approve']);
-  assert.equal(v('u_ed').needsDuty, false);
+  assert.equal(v('u_d_pr').role, 'editor', 'a new-style Editor stays an Editor');
+  // 관리자가 역할을 골라 저장하면 「역할 확인 필요」가 풀린다
+  const r = await store.change('u_admin', 'u_ed', 'update', { role: 'manager' });
+  assert.equal(r.account.role, 'manager');
+  assert.equal(v('u_ed').needsRole, false);
+  assert.equal(v('u_odd').needsRole, true, 'saving corporations alone keeps the flag until a role is chosen');
 });

@@ -68,7 +68,7 @@ async function deliver(kind, to, mail, target) {
 async function sendLink(a, link, kind, lang, req, { by } = {}) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en', join = kind === 'invite' && a.profileOpen;
   const mail = require('../bulk-mail').buildAuthLink({ kind: join ? 'join' : kind, name: a.name || a.email.split('@')[0], email: a.email, url: `${base(req)}/auth/#${kind === 'invite' ? 'invite' : 'reset'}=${link.token}`, expiresAt: link.exp, lang: L, base: base(req),
-    ...(join ? { role: roles.ROLE_LABEL[L][a.role] || a.role || '', by: by || '' } : {}) });
+    ...(join ? { role: roles.roleText(a.role, L), by: by || '' } : {}) });
   await deliver(join ? 'join' : kind, a.email, mail, a.id);
 }
 
@@ -77,8 +77,7 @@ const CORP_NAME = { uk: 'United Kingdom', de: 'Germany', th: 'Thailand', sg: 'Si
 const orgLabel = (a) => (a.corporation === 'other' ? a.company || '' : a.corporation === 'hsad' ? 'HSAD' : roles.CORP_CODE[a.corporation] || '');   // 소속: 법인 코드 (LGETH …)
 function mailFacts(a, lang, by) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en';
-  return { name: a.name, email: a.email, corporation: orgLabel(a), team: a.team || '', role: a.role ? (roles.ROLE_LABEL[L][a.role] || a.role) : '',
-    duties: roles.dutiesOf(a.role, a.duties).map((d) => roles.DUTY_LABEL[L][d]).join(', '),
+  return { name: a.name, email: a.email, corporation: orgLabel(a), team: a.team || '', role: a.role ? roles.roleText(a.role, L) : '',   // 「권한 · 역할」 (Member · Manager · 관리자는 Admin)
     access: a.role ? (roles.allCorps(a.role) ? require('../bulk-mail').ACC_TX[L].all : (a.corps || []).map((c) => CORP_NAME[c] || c.toUpperCase()).join(', ')) : '', by: by || '' };
 }
 async function sendAcc(kind, a, req, { to, by, lang } = {}) {
@@ -109,8 +108,8 @@ router.get('/api/v1/auth/me', async (req, res) => {
   await store.load();
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
-  res.json({ mode: guard.mode(), user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role, a.duties) : [], all: ok && roles.allCorps(a.role) } : null,
-    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn() });
+  res.json({ mode: guard.mode(), user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role) : [], all: ok && roles.allCorps(a.role) } : null,
+    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), memberRoles: roles.MEMBER_ROLES, corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn() });
 });
 // 가입 메일 인증 코드 (AUTH_EMAIL_VERIFY=0 이면 끔 — 메일이 없는 개발 서버용. 비밀번호 바꾸기 코드도 같이 꺼진다)
 router.post('/api/v1/auth/signup/code', json, async (req, res) => {
@@ -240,7 +239,7 @@ router.get('/api/v1/accounts', admin, async (req, res) => {
   const st = String(req.query.status || ''), q = String(req.query.q || '').trim().toLowerCase();
   let list = (await store.list()).filter((a) => (!st || a.status === st) && (!q || a.email.includes(q) || a.name.toLowerCase().includes(q)));
   list.sort((x, y) => (x.status === 'pending') - (y.status === 'pending') || y.createdAt - x.createdAt).reverse();
-  res.json({ accounts: list.map(store.view), pending: store.pendingCount(), roles: Object.keys(roles.ROLES), corps: roles.CORPS });
+  res.json({ accounts: list.map(store.view), pending: store.pendingCount(), roles: Object.keys(roles.ROLES), memberRoles: roles.MEMBER_ROLES, corps: roles.CORPS });
 });
 router.post('/api/v1/accounts', admin, json, async (req, res) => {
   const b = req.body || {};
@@ -250,14 +249,14 @@ router.post('/api/v1/accounts', admin, json, async (req, res) => {
     if (emails.length > 50) return err(res, { error: 'too_many' });
     const results = [];
     for (const email of emails) {
-      const r = await store.invite(req.admin.id, { email, role: b.role, corps: b.corps, duties: b.duties, mode: 'open', lang: b.lang });
+      const r = await store.invite(req.admin.id, { email, role: b.role, corps: b.corps, mode: 'open', lang: b.lang });
       if (r.error) { results.push({ email, ok: false, error: r.error }); if (r.error === 'bad_role' || r.error === 'corp_required') return err(res, r); continue; }
       const sent = b.send ? await sendLink(r.account, r.link, 'invite', b.lang, req, { by: req.admin.name }).then(() => true, () => false) : false;
       results.push({ email, ok: true, account: store.view(r.account), url: `${base(req)}/auth/#invite=${r.link.token}`, expiresAt: r.link.exp, sent });
     }
     return res.json({ results });
   }
-  const r = await store.invite(req.admin.id, { email: b.email, name: b.name, firstName: b.firstName, lastName: b.lastName, role: b.role, corps: b.corps, duties: b.duties, team: b.team, corporation: b.corporation, company: b.company, mode: b.mode, lang: b.lang });
+  const r = await store.invite(req.admin.id, { email: b.email, name: b.name, firstName: b.firstName, lastName: b.lastName, role: b.role, corps: b.corps, team: b.team, corporation: b.corporation, company: b.company, mode: b.mode, lang: b.lang });
   if (r.error) return err(res, { ...r, status: r.error === 'email_taken' ? 409 : 400 });
   // 임시 비밀번호: 화면에 한 번만 (메일에는 넣지 않는다 — 계정이 생겼다는 알림만) · 링크: 비밀번호 정하기 메일
   if (r.temp) { const sent = b.send ? await sendAcc('created', r.account, req, { by: req.admin.name, lang: b.lang }) : false; return res.json({ account: store.view(r.account), temp: r.temp, sent }); }
@@ -268,7 +267,7 @@ router.post('/api/v1/accounts', admin, json, async (req, res) => {
 for (const op of ['approve', 'reject', 'update', 'suspend', 'activate']) {
   router.post(`/api/v1/accounts/:id/${op}`, admin, json, async (req, res) => {
     const b = req.body || {};
-    const r = await store.change(req.admin.id, req.params.id, op, { role: b.role, corps: b.corps, duties: b.duties, name: b.name, team: b.team });
+    const r = await store.change(req.admin.id, req.params.id, op, { role: b.role, corps: b.corps, name: b.name, team: b.team });
     if (r.error) return err(res, r);
     const kind = { approve: 'approved', reject: 'rejected', suspend: 'suspended', activate: 'activated' }[op];
     if (kind && b.notify !== false) sendAcc(kind, r.account, req, { by: req.admin.name });
@@ -300,7 +299,7 @@ router.get('/api/v1/accounts/mail-preview', admin, (req, res) => {
   const exp = Date.now() + (/^code/.test(kind) ? 600e3 : kind === 'reset' ? 3600e3 : 72 * 3600e3);
   const L = roles.ROLE_LABEL[lang] ? lang : 'en';
   const m = /^code/.test(kind) ? mail.buildAuthCode({ code: '482913', email: sample.email, expiresAt: exp, lang, base: base(req), purpose: kind === 'code_password' ? 'password' : 'signup' })
-    : kind === 'join' ? mail.buildAuthLink({ kind, email: sample.email, url: `${base(req)}/auth/#invite=SAMPLE`, expiresAt: exp, lang, base: base(req), role: roles.ROLE_LABEL[L].admin, by: req.admin.name })
+    : kind === 'join' ? mail.buildAuthLink({ kind, email: sample.email, url: `${base(req)}/auth/#invite=SAMPLE`, expiresAt: exp, lang, base: base(req), role: roles.roleText('admin', L), by: req.admin.name })
     : kind === 'invite' || kind === 'reset' ? mail.buildAuthLink({ kind, name: sample.name, email: sample.email, url: `${base(req)}/auth/#${kind}=SAMPLE`, expiresAt: exp, lang, base: base(req) })
     : mail.buildAccountMail(kind, { ...mailFacts(sample, lang, req.admin.name), base: base(req) }, lang);
   res.set('Content-Security-Policy', "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'");

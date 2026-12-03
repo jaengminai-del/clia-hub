@@ -19,7 +19,7 @@ const store = require('./store');
 const INTERNAL = crypto.randomBytes(24).toString('hex');   // 시작할 때마다 새로 — 메모리에만
 const mode = () => (['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
 const COOKIE = 'clia_sid';
-const tokenRole = () => roles.roleOf(process.env.AUTH_API_TOKEN_ROLE) || 'editor';   // 예전 이름(operator)도 editor 로
+const tokenRole = () => roles.roleOf(process.env.AUTH_API_TOKEN_ROLE) || 'editor';   // 기본 에디터 (제작 · 수정 요청). 예전 이름(operator)도 editor 로
 
 function cookie(req, name) {
   const h = req.headers.cookie || '';
@@ -31,19 +31,19 @@ const crossSite = (req) => {
   const o = req.headers.origin; if (!o || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return false;
   try { return new URL(o).host !== req.headers.host; } catch (_) { return true; }
 };
-/** 요청한 사람 → { kind: system|token|user, id, name, role, duties, corps, all, account? } | null */
+/** 요청한 사람 → { kind: system|token|user, id, name, role, corps, all, account? } | null */
 function identify(req) {
   if (safeEq(req.get('x-clia-internal') || '', INTERNAL)) return { kind: 'system', id: 'system', name: 'system', role: 'admin', corps: [], all: true };
   const api = (process.env.CLIA_API_TOKEN || '').trim(), exp = (process.env.EXPORT_TOKEN || '').trim();
   if ((api && safeEq(req.get('authorization') || '', `Bearer ${api}`)) || (exp && safeEq(req.get('x-export-token') || '', exp))) {
-    const r = tokenRole(); return { kind: 'token', id: 'token:' + r, name: 'API token', role: r, duties: r === 'editor' ? ['request', 'produce'] : [], corps: [], all: true };   // 에디터 토큰 = 제작 · 수정 요청 (승인은 사람만)
+    const r = tokenRole(); return { kind: 'token', id: 'token:' + r, name: 'API token', role: r, corps: [], all: true };
   }
   const raw = cookie(req, COOKIE);
   if (!raw || crossSite(req)) return null;
   const a = store.sessionUser(raw);
   if (!a) return null;
   const st = a.status === 'active' && a.mustChange ? 'must_change' : a.status;   // 임시 비밀번호로 들어왔으면 바꾸기 전엔 아무것도 못 한다
-  return { kind: 'user', id: a.id, name: a.name, email: a.email, role: st === 'active' ? a.role : null, status: st, corps: a.corps || [], duties: a.duties || [], all: st === 'active' && roles.allCorps(a.role), account: a };
+  return { kind: 'user', id: a.id, name: a.name, email: a.email, role: st === 'active' ? a.role : null, status: st, corps: a.corps || [], all: st === 'active' && roles.allCorps(a.role), account: a };
 }
 
 // ── 법인 찾기 ──
@@ -92,8 +92,8 @@ async function decide(req, who) {
   if (!who) return { ok: false, status: 401, code: 'login_required', need };
   if (who.kind === 'user' && who.status !== 'active') return { ok: false, status: 403, code: who.status === 'must_change' ? 'password_change_required' : 'pending', need };
   if (need === 'admin-only') return who.role === 'admin' ? { ok: true, need } : { ok: false, status: 403, code: 'forbidden', need };
-  if (!roles.can(who.role, need, who.duties || [])) return { ok: false, status: 403, code: 'forbidden', need };   // 역할 + 담당 (auth/roles.js capsOf)
-  // 승인은 사람만 (승인자 기록 = 계정 id · 이름). 2026-12-03 에디터가 승인할 수 있게 되면서 기본 에디터인 API 토큰은 승인에서 뺀다 — AUTH_API_TOKEN_ROLE=admin 일 때만
+  if (!roles.can(who.role, need)) return { ok: false, status: 403, code: 'forbidden', need };
+  // 승인은 사람만 (승인자 기록 = 계정 id · 이름). API 토큰은 AUTH_API_TOKEN_ROLE=admin 일 때만 (manager 여도 못 한다)
   if (who.kind === 'token' && need === 'review.approve' && who.role !== 'admin') return { ok: false, status: 403, code: 'forbidden', need };
   if (corp === 'list') { req.authCorps = who.all ? null : who.corps.slice(); return { ok: true, need }; }
   if (corp && !who.all) {
@@ -132,14 +132,14 @@ async function middleware(req, res, next) {
 
 /** 서버가 자기 API 를 부를 때 붙이는 머리 (bulk-jobs.js · review.js) */
 const internalHeaders = () => ({ 'x-clia-internal': INTERNAL });
-/** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
 /** 본인 승인 (2026-12-03 장혁님 결정): 자기가 만든 작업(벌크 작업 createdBy · 제품을 만든 사람)은 승인 못 한다.
  *  creators: 만든 사람 계정 id 목록 (없으면 예전 작업 — 제한 없음). → null(괜찮음) | 'self_approval'(막음) | 'admin_override'(관리자 대리 승인, 기록에 남긴다) */
 function selfApproval(req, creators) {
   const u = req && req.user;
   if (!u || u.kind !== 'user' || !(creators || []).filter(Boolean).includes(u.id)) return null;
-  return u.role === 'admin' ? 'admin_override' : 'self_approval';
+  return u.role === 'admin' ? 'admin_override' : 'self_approval';   // 매니저는 다른 매니저나 관리자가 승인한다
 }
+/** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
 const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
 
 module.exports = { middleware, decide, identify, mode, internalHeaders, actorOf, selfApproval, COOKIE, corpsOf, lgCountry, _blocked: blocked };

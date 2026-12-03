@@ -65,8 +65,10 @@ const TX={
    email_taken:'هذا البريد مسجل. سجّل الدخول أو أعد تعيين كلمة المرور.',name_required:'أدخل اسمك.',corp_required:'اختر الشركة التابعة.',password_short:n=>`استخدم ${n} أحرف على الأقل.`,password_long:'كلمة المرور طويلة جدًا.',
    password_is_email:'لا تستخدم بريدك ككلمة مرور.',password_mismatch:'كلمتا المرور غير متطابقتين.',bad_password:'كلمة المرور الحالية غير صحيحة.',link_invalid:'انتهت صلاحية هذا الرابط أو استُخدم. اطلب رابطًا جديدًا.',fail:'حدث خطأ. حاول مرة أخرى.'}},
 };
-const ROLE={en:{admin:'Admin',editor:'Editor',viewer:'Viewer'},ko:{admin:'관리자',editor:'에디터',viewer:'뷰어'},th:{admin:'ผู้ดูแล',editor:'ผู้แก้ไข',viewer:'ผู้ดู'},de:{admin:'Admin',editor:'Bearbeiter',viewer:'Lesen'},
- ar:{admin:'مسؤول',editor:'محرر',viewer:'مشاهد'}};   // auth/roles.js ROLE_LABEL 과 같은 말
+const ROLE={en:{admin:'Admin',member:'Member',manager:'Manager',editor:'Editor',viewer:'Viewer'},ko:{admin:'관리자',member:'멤버',manager:'매니저',editor:'에디터',viewer:'뷰어'},
+ th:{admin:'ผู้ดูแล',member:'สมาชิก',manager:'ผู้จัดการ',editor:'ผู้แก้ไข',viewer:'ผู้ดู'},de:{admin:'Admin',member:'Mitglied',manager:'Manager',editor:'Bearbeiter',viewer:'Lesen'},
+ ar:{admin:'مسؤول',member:'عضو',manager:'مدير',editor:'محرر',viewer:'مشاهد'}};   // 「권한 · 역할」 — auth/roles.js ACCESS_LABEL · ROLE_LABEL 과 같은 말
+const roleText=r=>!r?'':r==='admin'?ROLE[L].admin:ROLE[L][r]?ROLE[L].member+' · '+ROLE[L][r]:r;
 const CORPS={uk:['🇬🇧','United Kingdom'],de:['🇩🇪','Germany'],th:['🇹🇭','Thailand'],sg:['🇸🇬','Singapore'],sa:['🇸🇦','Saudi Arabia']};
 const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE 와 같은 값)
 const qs=new URLSearchParams(location.search),hs=new URLSearchParams(location.hash.slice(1));
@@ -148,7 +150,7 @@ async function setPw(kind,token){
   const email=`<div class="clia-field"><label>${esc(T.emailId)}</label><input class="clia-input" type="email" value="${esc(info.email)}" disabled autocomplete="username"></div>`;
   // 초대 받기 (2026-12-02): 관리자는 메일 · 역할만 정했다 → 본인이 이름 · 팀 · 소속 · 비밀번호를 적으면 바로 그 역할로
   if(info.profile){
-    const role=ROLE[L][info.role]||info.role||'',one=(info.corps||[]).length===1?info.corps[0]:info.role==='admin'?'hsad':'';
+    const role=roleText(info.role),one=(info.corps||[]).length===1?info.corps[0]:info.role==='admin'?'hsad':'';
     card(T.joinT,`<p class="clia-login-msg">${esc(T.joinP(info.by||'',role,info.role==='admin'))}</p>`+email+profileHtml(one,info.role==='admin')+pwPair(T.pw)+`<div class="clia-login-err" id="err" role="alert"></div><button class="clia-btn primary clia-login-btn" type="submit">${esc(T.joinGo)}</button>`);
     wireProfile();wirePair();
   }else{
@@ -156,7 +158,7 @@ async function setPw(kind,token){
     wirePair();
   }
   wire(async()=>{mismatch();const r=await api('/api/v1/auth/reset',{token,password:$('pw').value,password2:$('pw2').value,...(info.profile?profileVal():{})});history.replaceState(null,'',location.pathname);
-    $('f').innerHTML=`<p class="clia-login-msg clia-ok" role="status">${esc(r.accepted?T.joinDone(r.user.firstName||r.user.name,ROLE[L][r.user.role]||r.user.role):T.setDone)}</p><button class="clia-btn primary clia-login-btn" type="button" id="hub">${esc(T.toHub)}</button>`;$('hub').onclick=()=>{location.href=r.user.status==='pending'?location.pathname:'/clia/';};});
+    $('f').innerHTML=`<p class="clia-login-msg clia-ok" role="status">${esc(r.accepted?T.joinDone(r.user.firstName||r.user.name,roleText(r.user.role)):T.setDone)}</p><button class="clia-btn primary clia-login-btn" type="button" id="hub">${esc(T.toHub)}</button>`;$('hub').onclick=()=>{location.href=r.user.status==='pending'?location.pathname:'/clia/';};});
 }
 // 비밀번호 바꾸기 (2026-12-02 피드백): 지금 비밀번호 → 메일로 받은 6자리 코드 → 새 비밀번호 두 번. 임시 비밀번호로 처음 들어온 때는 코드 없이
 function password(first){
