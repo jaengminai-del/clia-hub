@@ -96,7 +96,10 @@ Cloud Run은 기본적으로 디스크가 유지되지 않습니다. 크롤링 �
 
 ## 7. staging 서버
 
-운영과 따로 확인하는 서버. Railway 의 **staging 환경**이 저장소의 `staging` 브랜치를 배포한다.
+운영과 따로 확인하는 서버: https://clia-staging.lge-d2c.com — Railway 의 **staging 환경**이 저장소의 `staging` 브랜치를 배포한다.
+
+- **staging** = 로그인이 필요한 가장 최신 버전: 계정 켬(`ACCOUNTS=on`, `AUTH_MODE=on`) · 가입 없음(`AUTH_SIGNUP=off`, 계정은 초대로만) · 최신 권한 · 역할 · 검증 중인 새 기능 전부
+- **운영(main)** = 최신 기능이지만 로그인 · 계정 관리만 없는 버전 (`ACCOUNTS` 를 적지 않음 = 시연 로그인)
 
 **흐름**
 1. 새 기능 PR (base `main`, Draft)
@@ -111,12 +114,16 @@ Cloud Run은 기본적으로 디스크가 유지되지 않습니다. 크롤링 �
 | `APP_ENV` | `staging` | 화면 위 가운데 「STAGING」 표시, 모든 응답 `X-Robots-Tag: noindex, nofollow`, `/robots.txt` 는 `Disallow: /`, `/api/health` 의 `env`. 운영은 적지 않는다(= `production`) |
 | `MAIL_ALLOW_DOMAINS` | (적지 않으면 `hsad.co.kr`) | `APP_ENV=staging` 이면 이 도메인(하위 도메인 포함, 쉼표로 여러 개)의 주소에만 메일을 보내고, 나머지 받는 사람은 빼고 서버 로그에 `[staging] mail held` 만 남긴다. 계정 · 공유 링크 · 완료 · 담당자 메일 모두 |
 | `ACCOUNTS` | `on` | 계정 기능 스위치 (기본 off = 예전 시연 로그인). 운영은 당분간 적지 않는다 |
-| `AUTH_MODE` | `soft` 또는 `on` | `ACCOUNTS=on` 일 때만 뜻이 있다. `off` · `soft`(기록만) · `on`(실제로 막음) |
-| `PUBLIC_BASE_URL` | staging 주소 (`https://…`) | 메일 속 링크(초대 · 비밀번호 · 공유 · 완료)가 운영 주소가 아니라 staging 으로 가게 |
+| `AUTH_MODE` | `on` | `ACCOUNTS=on` 일 때만 뜻이 있다. `off` · `soft`(기록만) · `on`(실제로 막음 — 로그인 필요) |
+| `AUTH_SIGNUP` | `off` | 가입 화면 · 가입 API 를 닫는다 (403 `signup_closed`). 계정은 관리자 초대와 `AUTH_ADMIN_EMAILS` 로만. 초대 받기 · "Forgot password?" 는 그대로. 기본 on |
+| `AUTH_ADMIN_INVITE` | `0` | 첫 관리자에게 초대 메일을 자동으로 보내지 않는다 |
+| `PUBLIC_BASE_URL` | `https://clia-staging.lge-d2c.com` | 메일 속 링크(초대 · 비밀번호 · 공유 · 완료)가 운영 주소가 아니라 staging 으로 가게 |
 | `AUTH_ADMIN_EMAILS` | 시험할 관리자 메일 (허용 도메인) | 첫 관리자. 허용 도메인 밖이면 초대 메일이 기록만 된다 |
 | 버킷 변수 5개 | **staging 전용 버킷** | 운영 버킷을 가리키지 않는다. 비어 있어도 서버는 뜬다 |
 
-확인: `https://<staging 주소>/api/health` → `{ "env": "staging", "rev": "<staging 브랜치 커밋>" … }`
+확인: https://clia-staging.lge-d2c.com/api/health → `{ "env": "staging", "accounts": "on", "rev": "<staging 브랜치 커밋>" … }`
+
+**첫 관리자 들어가기** (빈 버킷 · 초대 메일 꺼짐): `AUTH_ADMIN_EMAILS` 에 허용 도메인 메일을 적고 배포 → 서버가 비밀번호 없는 활성 관리자를 만든다 → `/auth/` 의 **Forgot password?** 에 그 메일 → 받은 링크에서 이름 · 팀 · 비밀번호를 정하고 로그인. 메일이 나가려면 staging 에도 `RESEND_API_KEY` · `CLIA_MAIL_FROM` 이 있어야 한다.
 
 ## 문제 해결
 
