@@ -290,7 +290,7 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
 }
 
 // ── 담당자 알림 (작업이 실패하면 자동으로) — 원인을 찾는 데 필요한 것만 ──
-function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'ko' } = {}) {
+function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'en' } = {}) {
   const ko = lang === 'ko';
   const b = publicBase(base);
   const open = `${b}/bulk/?job=${encodeURIComponent(j.id)}&lang=${ko ? 'ko' : 'en'}`;

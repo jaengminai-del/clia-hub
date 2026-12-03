@@ -6,10 +6,9 @@
 (function () {
   const TX = window.BULK_TX;
   const qs = new URLSearchParams(location.search);
-  // 공유 링크 (2026-12-01, bulk-share.js · bulk-review.js): /bulk/s/<토큰> — 이 작업의 Review 만. 언어는 주소에 없으면 브라우저 언어
+  // 공유 링크 (2026-12-01, bulk-share.js · bulk-review.js): /bulk/s/<토큰> — 이 작업의 Review 만. 언어는 주소에 없으면 영어
   const SHARE = (/^\/bulk\/s\/([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname) || [])[1] || '';
-  const navLang = () => (navigator.languages || [navigator.language || '']).map((x) => String(x).slice(0, 2).toLowerCase()).find((x) => TX[x]);
-  const L = TX[qs.get('lang')] ? qs.get('lang') : (SHARE && navLang()) || 'en';
+  const L = TX[qs.get('lang')] ? qs.get('lang') : 'en';   // 기본 영어 (2026-12-03) — 공유 링크도 브라우저 언어로 바꾸지 않는다
   const T = TX[L];
   // 채널을 정해서 열었으면(CLIA·빌더의 Shopee / Lazada 버튼) 안내 문구의 'Shopee / Lazada' 를 그 채널 하나로 쓴다 (2026-11-19)
   const ONE_CH = { shopee: 'Shopee', lazada: 'Lazada' }[qs.get('channel')] || '';
