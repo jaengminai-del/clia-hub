@@ -27,7 +27,15 @@ app.use('/crawler-py', (req, res) => res.sendStatus(404)); // 크롤러 소스·
 app.get('/', (req, res) => res.redirect(302, '/clia/' + req.url.slice(req.path.length)));
 // 탭 아이콘: 아이콘을 따로 지정하지 않은 화면(빌더 등)에서 브라우저가 찾는 기본 주소
 app.get('/favicon.ico', (req, res) => res.redirect(302, '/shared/assets/clia-icon.svg'));
-app.use(express.static('.'));
+// 화면 파일은 앱 폴더(auth/roles.js APP_DIRS)만 내보낸다 (2026-12-03) — 전에는 express.static('.') 이 저장소 전체(서버 코드 · 계정 파일 · tests)를 내보냈다.
+// auth/ 는 서버 코드가 같이 있어서 폴더 주소(/auth/)와 .html 만 내보내고 나머지는 404.
+for (const d of require('./auth/roles').APP_DIRS) {
+  const files = express.static(require('path').join(__dirname, d), { dotfiles: 'ignore' });
+  app.use('/' + d, d !== 'auth' ? files : (req, res, next) => {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (req.path === '/' || /^\/[^/]+\.html$/.test(req.path))) return files(req, res, next);
+    res.sendStatus(404);
+  });
+}
 
 // Health check
 app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7) }));   // 배포 확인용 커밋
