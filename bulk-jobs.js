@@ -745,6 +745,8 @@ function clearConfirmation(it) {
   delete it.checkedContentDigest;
   delete it.checkedBy;
   delete it.checkedAt;
+  delete it.checkList;   // 승인 체크리스트 (2026-12-02) — 내용이 바뀌면(다시 준비 · stale) 같이 지운다
+  delete it.checkMode;
 }
 function checkAction(j, rows, action, by, override, reviewed, meta = {}) {
   return transact(j, async () => {
@@ -758,6 +760,7 @@ function logDecision(j, its, action, by, meta) {
   require('./review-log').append(units(its).map(u => ({ job: j.id, rows: u.map(x => x.row), slug: u[0].bundle ? '' : u[0].slug,
     slugs: u[0].bundle ? u[0].bundle.map(x => x.slug).filter(Boolean) : [], model: u[0].model || u[0].title || '', channel: j.channel,
     action: LOG_ACTION[action], by, actor: meta.actor || null, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
+    ...(action === 'ok' && meta.checked ? { check: meta.checked.mode, checklist: meta.checked.list } : {}),
     annotations: action === 'changes' ? meta.annotations : null })))
     .catch(e => console.warn('[bulk] review log', j.id, e.message));
 }
@@ -777,6 +780,11 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
         const seen = reviewed?.[it.row];
         return !it.hash || !it.contentDigest || seen?.hash !== it.hash || seen?.contentDigest !== it.contentDigest;
       })) return { error: 'The PDP changed. Review it again before confirming.', status: 409, code: 'review_changed' };
+      // 승인 체크리스트 (2026-12-02, bulk/review-checklist.js): 보냈으면 모두 체크해야 한다 → 항목별 true + 확인 방식(개별 single · 일괄 bulk).
+      //   안 보낸 승인(받기 전 한 번에 확인 · 이 기능 전)은 '체크 기록 없음'으로 남는다
+      const CL = require('./bulk/review-checklist');
+      if (meta.checklist != null && !CL.complete(meta.checklist)) return { error: 'Check every item before approving', status: 400, code: 'checklist_incomplete', missing: CL.missing(meta.checklist) };
+      meta.checked = meta.checklist != null ? { list: CL.clean(meta.checklist), mode: meta.checkMode === 'bulk' ? 'bulk' : 'single' } : null;
       // 수정 요청한 것을 승인: 먼저 엑셀에 다시 넣는다 (그 행의 결과 칸 · 증명을 같이 다시 쓴다). 뺀 것은 되돌리기(undo)를 먼저 — 그대로 409
       const back = its.filter(it => it.status === 'ok' && it.check === 'changes');
       // 주석은 '해결됨'으로 남긴다 (다시 열면 회색 마커)
@@ -801,10 +809,12 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
           const prior = approvals.status(it.slug);
           const hashes = prior.status === 'approved' ? prior.hashes : null;
           approvals.write(it.slug, { state: 'approved', by: who, via: meta.via === 'share' ? 'share' : override ? 'bulk-override' : 'bulk',
-            hashes: { ...hashes, [j.channel]: it.hash } });
+            hashes: { ...hashes, [j.channel]: it.hash }, checklist: meta.checked && meta.checked.list, check: meta.checked && meta.checked.mode });
         }
         Object.assign(it, { check: 'ok', checkedBy: who, checkedAt: Date.now(),
           checkedHash: it.hash, checkedChannel: j.channel, checkedContentDigest: it.contentDigest });
+        if (meta.checked) Object.assign(it, { checkList: meta.checked.list, checkMode: meta.checked.mode });
+        else { delete it.checkList; delete it.checkMode; }
       }
     } else if (action === 'remove') {
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; delete staged.retrying; delete staged.redo; } })));

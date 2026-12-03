@@ -16,6 +16,7 @@ const xlsx = require('../bulk-xlsx');
 const share = require('../bulk-share');
 const reviewLog = require('../review-log');
 
+process.env.REVIEW_PREWARM = '0'; process.env.REVIEW_UPGRADE_CONC = '0';   // review.js (비교 화면) — 미리 준비 없이
 const sheet = 'xl/worksheets/sheet1.xml';
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const reviewed = (items) => Object.fromEntries(items.map(({ row, hash, contentDigest }) => [row, { hash, contentDigest }]));
@@ -82,6 +83,8 @@ async function fixture(t) {
   return { j, other, call, dir };
 }
 
+const ALL = { legal: true, typo: true, usp: true, model: true };   // 승인 체크리스트 네 항목 (bulk/review-checklist.js)
+
 test('share link: create, scoped view, decisions with reviewer name, events, revoke and expiry', async (t) => {
   const { j, other, call, dir } = await fixture(t);
   // 토큰 없이 · 모양이 틀린 토큰 · 없는 토큰
@@ -122,11 +125,19 @@ test('share link: create, scoped view, decisions with reviewer name, events, rev
   assert.equal((await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'ok', reviewed: reviewed(j.items) })).json.code, 'name_required');
   assert.equal((await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'retry', by: 'Mina' })).status, 403);
 
-  // 승인 · 수정 요청(사유 + 위치) · 삭제
+  // 승인 체크리스트 (2026-12-02): 공유 링크 승인은 네 항목이 모두 true 여야 — 없거나 덜 됐으면 400, 남은 항목
   let r = await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'ok', by: 'Mina', reviewed: reviewed(j.items) });
+  assert.equal(r.status, 400); assert.equal(r.json.code, 'checklist_incomplete');
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'ok', by: 'Mina', reviewed: reviewed(j.items), checklist: { legal: true, typo: true, usp: true, model: 'yes' } });
+  assert.equal(r.status, 400); assert.deepEqual(r.json.missing, ['model']);
+  assert.notEqual(j.items[0].check, 'ok');
+  // 승인 · 수정 요청(사유 + 위치) · 삭제
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [2], action: 'ok', by: 'Mina', reviewed: reviewed(j.items), checklist: { ...ALL, extra: true }, checkMode: 'single' });
   assert.equal(r.status, 200);
   assert.equal(j.items[0].check, 'ok');
+  assert.deepEqual(j.items[0].checkList, ALL); assert.equal(j.items[0].checkMode, 'single');
   assert.equal(approvals.status('alpha').via, 'share');
+  assert.equal(approvals.status('alpha').check, 'single'); assert.deepEqual(approvals.status('alpha').checklist, ALL);
   r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'changes', by: 'Mina', comment: 'Wrong energy label <b>', pos: { slice: 4, of: 12, issue: 0, kind: 'img' } });
   assert.equal(r.status, 200);
   assert.equal(j.items[1].check, 'changes');
@@ -149,11 +160,12 @@ test('share link: create, scoped view, decisions with reviewer name, events, rev
   delete process.env.BULK_CHANGES_GATE;
 
   // 수정 요청한 것을 승인 → 엑셀에 다시 들어간다. 삭제한 것은 되돌리기 먼저 (승인은 409)
-  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [4], action: 'ok', by: 'Mina', reviewed: reviewed(j.items) });
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [4], action: 'ok', by: 'Mina', reviewed: reviewed(j.items), checklist: ALL });
   assert.equal(r.status, 409);
-  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'ok', by: 'Mina', reviewed: reviewed(j.items) });
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'ok', by: 'Mina', reviewed: reviewed(j.items), checklist: ALL, checkMode: 'bulk' });
   assert.equal(r.status, 200);
   assert.equal(j.items[1].check, 'ok');
+  assert.equal(j.items[1].checkMode, 'bulk');
   r = await call('POST', `/api/v1/share/${token}/check`, { rows: [4], action: 'undo', by: 'Mina' });
   assert.equal(j.items[2].check, null);
 
@@ -162,6 +174,11 @@ test('share link: create, scoped view, decisions with reviewer name, events, rev
   const evs = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events;
   assert.deepEqual(evs.map((e) => e.action), ['restore', 'approve', 'remove', 'request_changes', 'approve']);
   const ch = evs.find((e) => e.action === 'request_changes');
+  // 승인 기록: 항목별 true + 확인 방식 (개별 · 일괄). 수정 요청 · 삭제에는 없다
+  const oks = evs.filter((e) => e.action === 'approve');
+  assert.deepEqual(oks.map((e) => e.check), ['bulk', 'single']);
+  for (const e of oks) assert.deepEqual(e.checklist, ALL);
+  assert.equal(ch.checklist, undefined);
   assert.equal(ch.by, 'Mina'); assert.equal(ch.via, 'share'); assert.equal(ch.share, j.shares[0].id); assert.equal(ch.actor, null);
   assert.equal(ch.comment, 'Wrong energy label <b>'); assert.equal(ch.pos.slice, 4); assert.deepEqual(ch.rows, [3]); assert.equal(ch.slug, 'beta');
   const lines = fs.readFileSync(path.join(jobs.DIR, 'events', j.id + '.jsonl'), 'utf8').trim().split('\n');
@@ -246,7 +263,7 @@ test('request changes with annotations: cleaned, stored on the row, approval and
   assert.equal(ev.annotations.length, 50);
   assert.equal(ev.annotations[0].comment, 'Price badge is outdated');
   // 다시 승인 → 주석은 '해결됨' (남아 있고 resolvedAt · resolvedBy)
-  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'ok', by: 'Owner', reviewed: reviewed(j.items) });
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'ok', by: 'Owner', reviewed: reviewed(j.items), checklist: ALL });
   assert.equal(r.status, 200);
   assert.equal(it.check, 'ok');
   assert.equal(it.change.annotations.length, 50);
@@ -323,4 +340,57 @@ test('email share: new link per send, one mail per recipient, limits, domains, d
   const cur = (await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['e@lge.com'] })).json.url.split('/').pop();
   assert.equal((await call('POST', `/api/v1/share/${cur}/mail`, { to: ['e@lge.com'] })).status, 404);
   assert.equal((await call('POST', `/api/v1/share/${cur}/share/mail`, { to: ['e@lge.com'] })).status, 404);
+});
+
+test('approval checklist: owner records single / bulk / none, incomplete is refused, a content change clears it; LG.com facts and compare stay in the job', async (t) => {
+  const { j, other, call, dir } = await fixture(t);
+  const [a, b, c] = j.items;
+  // 소유자: 체크리스트 없이 승인 (받기 전 한 번에 확인 · 이 기능 전) → 체크 기록 없음
+  let r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2], action: 'ok', by: 'Owner', override: true, reviewed: reviewed(j.items) });
+  assert.equal(r.status, 200);
+  assert.equal(a.check, 'ok'); assert.equal(a.checkList, undefined); assert.equal(a.checkMode, undefined);
+  assert.equal(approvals.status('alpha').check, undefined);
+  // 덜 된 체크리스트는 거절 (남은 항목)
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [3], action: 'ok', by: 'Owner', override: true, reviewed: reviewed(j.items), checklist: { legal: true, usp: true } });
+  assert.equal(r.status, 400); assert.equal(r.json.code, 'checklist_incomplete'); assert.deepEqual(r.json.missing, ['typo', 'model']);
+  assert.notEqual(b.check, 'ok');
+  // 일괄 확인 (목록) · 개별 확인 (하나씩 보기)
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [3, 4], action: 'ok', by: 'Owner', override: true, reviewed: reviewed(j.items), checklist: ALL, checkMode: 'bulk' });
+  assert.equal(r.status, 200);
+  assert.equal(b.checkMode, 'bulk'); assert.equal(c.checkMode, 'bulk'); assert.deepEqual(c.checkList, ALL);
+  assert.equal(approvals.status('gamma').check, 'bulk');
+  // 화면에 가는 보기에도 (목록 표시 · 받기 전 요약)
+  const v = (await call('GET', `/api/v1/bulk/jobs/${j.id}`)).json;
+  assert.deepEqual(v.items.map((x) => x.checkMode || ''), ['', 'bulk', 'bulk']);
+  // 다시 승인하면 마지막 것으로 · 기록 없이 다시 승인하면 체크 표시도 지운다
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2], action: 'ok', by: 'Owner', override: true, reviewed: reviewed(j.items), checklist: ALL, checkMode: 'single' });
+  assert.equal(a.checkMode, 'single');
+  await new Promise((res) => setTimeout(res, 20));
+  const evs = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events.filter((e) => e.action === 'approve');
+  assert.deepEqual(evs.map((e) => e.check || ''), ['single', 'bulk', 'bulk', '']);   // 제품마다 한 줄
+  assert.equal(evs[3].checklist, undefined);
+  // 내용이 바뀌면 (다시 준비 · 자동 재시도) 승인과 체크가 같이 풀린다
+  await jobs._commitRender(j, [b], { text: 'beta PDP v2', images: 1, allImages: 1, urls: [], unified: true, hash: 'f'.repeat(20) }, []);
+  assert.equal(b.check, null); assert.equal(b.checkList, undefined); assert.equal(b.checkMode, undefined);
+
+  // LG.com 과 비교: 준비된 비교 기록에서 USP 이름 · 카피 차이 수 · 캡처 여부 (없으면 빈 값)
+  t.mock.method(crawler, 'productSummary', (slug) => (['alpha', 'beta', 'gamma'].includes(slug) ? { slug, url: `https://www.lg.com/th/tvs/${slug}/`, title: slug, crawled_at: 1 } : null));
+  fs.writeFileSync(path.join(dir, 'alpha', 'review-shopee.json'), JSON.stringify({ v: 6, hash: 'h', slices: [], usps: ['Brightness Booster', 'Slim Design'],
+    align: { anchors: [{ L: 1, R: 1, copy: { nMissing: 2, nExtra: 1 } }, { L: 2, R: 2 }] }, shot: { key: 'k', w: 960, h: 2000, top: 0, bottom: 1000 } }));
+  r = await call('GET', `/api/v1/bulk/jobs/${j.id}/lg?row=2`);
+  assert.deepEqual(r.json, { slug: 'alpha', url: 'https://www.lg.com/th/tvs/alpha/', compare: true, usps: ['Brightness Booster', 'Slim Design'], copyDiff: 3 });
+  r = await call('GET', `/api/v1/bulk/jobs/${j.id}/lg?row=3`);
+  assert.deepEqual(r.json, { slug: 'beta', url: 'https://www.lg.com/th/tvs/beta/', compare: false, usps: [], copyDiff: null });
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/lg?row=99`)).status, 404);
+  // 공유 링크: 같은 것 + 비교 전용 보기는 이 작업 제품만, 승인 기록 · 준비 작업 없이
+  const token = (await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, {})).json.url.split('/').pop();
+  assert.equal((await call('GET', `/api/v1/share/${token}/lg?row=2`)).json.copyDiff, 3);
+  r = await call('GET', `/api/v1/share/${token}/compare/alpha?channel=shopee`);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.json.approval, { status: 'approved' }); assert.equal(r.json.job, null);
+  assert.equal(r.json.product.url, 'https://www.lg.com/th/tvs/alpha/');
+  assert.equal((await call('GET', `/api/v1/share/${token}/compare/delta?channel=shopee`)).status, 404);
+  assert.equal((await call('GET', `/api/v1/share/${token}/compare/..%2F..%2Fdelta?channel=shopee`)).status, 404);   // 경로를 섞어도 이 작업 제품만
+  assert.equal((await call('GET', `/api/v1/share/not-a-token-${'x'.repeat(30)}/compare/alpha`)).status, 404);
+  void other;
 });

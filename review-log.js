@@ -5,7 +5,8 @@
  * 계정이 생기면 actor 칸에 계정 id 만 채우면 된다 (지금은 null — 이름은 검토자가 직접 적은 것이라 by 로만).
  *   { v: 1, id, at(ms), job, rows, slug, slugs(묶음 구성품), model, channel,
  *     action: 'approve' | 'request_changes' | 'remove' | 'restore' | 'retry' | 'reject' | 'reset' | 'share_mail'(공유 링크 메일, to: 받는 사람),
- *     by, actor(계정 id | 'system' | null), via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos, annotations(수정 요청 주석 — 번호 · 좌표 · 댓글) }
+ *     by, actor(계정 id | 'system' | null), via: 'direct' | 'share' | 'review' | …, share(공유 링크 id), comment, pos, annotations(수정 요청 주석 — 번호 · 좌표 · 댓글),
+ *     check: 'single' | 'bulk', checklist: { legal, typo, usp, model }(승인 체크리스트 — 승인일 때만) }
  * 저장: 작업별 media-cache/bulk/events/<job>.jsonl (버킷 bulk/events/<job>.jsonl)
  *       제품별 crawler-py/out/<slug>/approval-events.jsonl (버킷 — crawl-store 가 out/ 를 동기화)
  *   GET /api/v1/review-events?job=<id>[&row=&slug=&limit=] · ?slug=<slug>[&limit=]  → { events: [...] } (새것부터)
@@ -56,6 +57,8 @@ function make(e) {
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
     ...(Array.isArray(e.to) ? { to: e.to.map((x) => str(x, 254).toLowerCase()).slice(0, 10) } : {}),
     ...(Array.isArray(e.annotations) && e.annotations.length ? { annotations: cleanAnnotations(e.annotations) } : {}),
+    // 승인 체크리스트 (2026-12-02): 항목별 true · 확인 방식 (개별 single · 일괄 bulk) — 없는 승인은 체크 기록 없음
+    ...(e.action === 'approve' && (e.check === 'single' || e.check === 'bulk') ? { check: e.check, checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
   };
 }
 

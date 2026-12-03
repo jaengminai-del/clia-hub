@@ -3,6 +3,7 @@
 <title>CLIA · Review</title>
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css" media="not all" id="cliaUi"><!-- 비교 전용 화면에서만 켠다 (CLIA 값 · 부품) -->
 <!--
   검토·승인 화면 (2026-11-24, docs/clia-pdp-review/mockups/v12 를 운영으로)
   · 목록: CLIA 크롤 제품 전체 (법인별) — BU·제품군 필터, 리스트/갤러리, 전체 선택 → 선택 승인 · 선택 준비
@@ -10,6 +11,10 @@
           스크롤 막대 하나로 같은 영역을 같이 움직이고, 짧은 쪽은 끝에서 기다린다. 체크리스트를 다 보면 승인.
   · 데이터: /api/v1/review/* (review.js) · 승인 기록: /api/v1/approvals (approvals.js)
   주소: /review/?lang=th|en|ko&country=th (허브 로그인 법인 — 화면에서 바꾸지 않음)[&url=<LG.com 주소> — 그 제품 비교 화면으로][&embed=1 — 허브 위에 띄움]
+  비교 전용 (2026-12-02, 벌크 Review [LG.com과 비교] — 새 탭): /review/?compare=<slug>&ch=shopee|lazada&lang=en|th|ko|de|ar[#share=<공유 토큰>]
+    목록 · 승인 · 반려 · 범위 맞추기 · 다시 캡처 · 준비 시작 없이 「LG.COM 원본 ↔ 결과」 나란히 보기만. 공유 토큰은 주소 # 뒤에 (lg.com 으로 가는 Referer 에 실리지 않게)
+    → 이 작업의 제품만 /api/v1/share/<토큰>/compare/<slug> (bulk-share.js). 토큰이 없으면 /api/v1/review/item/<slug>
+    같은 탭으로 온다 (#back=<벌크 Review 주소>) — [Review로 돌아가기] 가 그 자리로 (필터 · 제품 · 체크 · 승인 그대로)
 -->
 <style>
 :root{--f:'LGEIHeadline','LINESeedSansTH',-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;
@@ -133,12 +138,23 @@ aside{display:flex;flex-direction:column;min-height:0;background:#fff;border-lef
 .it .look .sec li{font-family:'LINESeedSansTH',var(--f)}
 .it .t small.sub{display:block;font-size:11px;font-weight:400;color:var(--g400)}.it .est{font-size:10.5px;color:var(--warn);background:var(--warnb);border-radius:999px;padding:0 6px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--g900);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
+/* 비교 전용 (벌크 Review 에서 새 탭) — 승인 · 반려 · 범위 맞추기 · 검토자 · 목록 없음.
+   색 · 서체 · 머리 · 버튼은 clia-ui.css 값 (2026-12-02): 이 페이지의 이름(--g* · --red …)을 CLIA 변수로 돌린다 — 새 값 없음 */
+body.cmp-only{--f:var(--clia-font);--g50:var(--clia-gray-50);--g100:var(--clia-gray-100);--g200:var(--clia-gray-200);--g300:var(--clia-gray-300);--g400:var(--clia-gray-400);--g500:var(--clia-gray-500);--g700:var(--clia-gray-700);--g900:var(--clia-gray-900);
+  --red:var(--clia-brand);--ok:var(--clia-ok);--okb:var(--clia-ok-soft);--bad:var(--clia-brand);--badb:var(--clia-brand-soft);--warn:var(--clia-warn);--warnb:var(--clia-warn-soft);--line:var(--clia-gray-200);
+  font-family:var(--clia-font);background:var(--clia-page);color:var(--clia-gray-900)}
+body.cmp-only .top{height:64px;padding:0 24px 0 20px}body.cmp-only .top img{height:24px}body.cmp-only .top .t{font-size:15px;font-weight:700}
+body.cmp-only .btn{height:36px;padding:0 18px;font-size:14px;font-weight:500;color:var(--clia-gray-700)}
+body.cmp-only .sel{height:36px;border-radius:999px;border-color:var(--clia-gray-300);font-size:14px}
+body.cmp-only #vList,body.cmp-only .who,body.cmp-only #countryTag,body.cmp-only #bWhy,body.cmp-only #cmt,body.cmp-only #bUndo,body.cmp-only #bRej,body.cmp-only #bOk,
+body.cmp-only #cropBtn,body.cmp-only #cropEd,body.cmp-only #banner .btn,body.cmp-only .ckh,body.cmp-only .it .x{display:none!important}
+.prep .box a.btn{display:inline-block;text-decoration:none;color:inherit;margin-top:8px}
 </style></head>
 <body>
 <div class="top"><img src="/shared/assets/lg-logo.svg" alt="LG"><span class="t">CLIA Content Hub</span><span class="sp"></span>
  <label class="who"><span data-t="who"></span><input id="who" data-tp="whoPh" autocomplete="name" onchange="setWho(this.value)"></label>
  <span class="badge b-q" id="countryTag"></span>
- <select class="sel" id="lang" onchange="setLang(this.value)" aria-label="Language"><option value="th">ไทย</option><option value="en">English</option><option value="ko">한국어</option></select>
+ <select class="sel" id="lang" onchange="setLang(this.value)" aria-label="Language"><option value="th">ไทย</option><option value="en">English</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ar">العربية</option></select>
  <button class="btn" id="closeBtn" hidden onclick="parent.postMessage('clia-review-close','*')">✕</button></div>
 
 <main class="view on" id="vList">
@@ -160,7 +176,7 @@ aside{display:flex;flex-direction:column;min-height:0;background:#fff;border-lef
 </main>
 
 <main class="view" id="vCmp">
- <div class="chd"><button class="btn" onclick="closeCmp()">←</button><div class="id"><div class="m" id="cModel"></div><a class="s" id="cTitle" lang="th" target="_blank" rel="noopener"></a></div>
+ <div class="chd"><button class="btn" id="cmpBack" onclick="closeCmp()">←</button><div class="id"><div class="m" id="cModel"></div><a class="s" id="cTitle" lang="th" target="_blank" rel="noopener"></a></div>
   <span id="cSt"></span><span class="sp"></span>
   <span class="why" id="bWhy"></span><input class="cmt" id="cmt" data-tp="cmtPh">
   <button class="btn" id="bUndo" hidden onclick="unapprove()" data-t="unapprove"></button><button class="btn" id="bRej" onclick="reject()" data-t="reject"></button><button class="btn pri" id="bOk" onclick="approve()" data-t="approve"></button></div>
@@ -258,6 +274,33 @@ const TX={
   staleTx:'ข้อมูลครอว์ล ฉบับแก้ไข สรุป หรือภาพหน้าจอ lg.com เปลี่ยนหลังจากเตรียมแล้ว สิ่งที่เห็นเป็นเนื้อหาเก่า',reprep:'เตรียมใหม่',imgFail:s=>`สร้างขณะที่บางภาพโหลดไม่ได้ (${s})`,
   cropBtn:'ปรับช่วง',cropTop:'เริ่ม (px)',cropBottom:'สิ้นสุด (px)',cropAuto:'อัตโนมัติ',cropSave:'บันทึก',recapture:'ถ่ายใหม่',cropSaved:'บันทึกช่วง lg.com แล้ว',cropAutoT:'กลับไปใช้ช่วงอัตโนมัติแล้ว',
   cropWarnTop:'หาจุดเริ่มอัตโนมัติไม่ได้',cropWarnBot:'หาจุดสิ้นสุดอัตโนมัติไม่ได้',cropManual:'ช่วงที่คนปรับ',noShot:e=>`ไม่มีภาพหน้าจอ lg.com (${e}) กรุณากด “ถ่ายใหม่”`,recapToast:'กำลังถ่ายภาพหน้าจอ lg.com ใหม่ (1–2 นาที)'}};
+// 비교 전용 화면 (벌크 Review [LG.com과 비교], 2026-12-02): 캡처가 없을 때 · 독일어 · 아랍어 (이 화면에 보이는 말만 — 나머지는 영어)
+TX.ko.cmpNone='아직 LG.com 캡처가 없어요';TX.en.cmpNone='No LG.com capture yet';TX.th.cmpNone='ยังไม่มีภาพหน้าจอ LG.com';
+TX.ko.backRv='Review로 돌아가기';TX.en.backRv='Back to Review';TX.th.backRv='กลับไปที่ Review';
+TX.de=Object.assign({},TX.en,{lgNoPdp:'Kein Funktionsbereich (PDP) auf lg.com — nur die technischen Daten werden verglichen, wie auf lg.com',copyHead:n=>`Text weicht in diesem Bereich an ${n} Stellen ab (gegenüber der lg.com-Komponente)`,copyLg:'Nur auf LG.com',copyClia:'Nur in CLIA',
+  shotThin:'Kaum Details auf der lg.com-Seite',segSum:'PDP-Zusammenfassung',segIntro:'Intro (Hauptbild)',segN:n=>`Abschnitt ${n}`,segNoneL:'nicht auf LG.com · wartet',segNoneR:'hier nicht · wartet',segHint:'Gleiche Nummer und Farbe = gleicher Bereich',
+  lgHead:'LG.COM-ORIGINAL',openLg:'LG.com öffnen ↗',uspHead:'lg.com-USPs in diesem Bild',est:(a,b)=>`geschätzt Bild ${a}–${b}`,estT:'Dieser USP-Name wurde im Bildtext nicht gefunden und wird zwischen den USPs davor und danach eingeordnet',more:n=>`… ${n} weitere`,
+  mkShopee:(n,a)=>`${n}/${a} Bilder · Text ohne Tags`,mkLazada:a=>`${a} Bilder · HTML`,noSum:'Keine PDP-Zusammenfassung',noSumErr:e=>`PDP-Zusammenfassung nicht erstellt — ${e}`,cutNote:k=>`Die ${k} Bilder unten kommen nicht in die Shopee-Beschreibung (erste 12 · 3.000 Zeichen)`,
+  sumTitle:s=>s?'PDP-Zusammenfassung (Text)':'PDP-Zusammenfassung (HTML)',lkBreak:'Zeilenumbrüche und Aufzählungszeichen (•) sind intakt',lkAi:'Nichts, was nicht auf lg.com steht, keine Übertreibung (von KI geschrieben)',lkNum:'Zahlen und technische Werte stimmen mit lg.com überein',
+  cutTitle:(a,b)=>`Bilder ${a}–${b} gehen nicht an Shopee`,cutSub:'Regel: erste 12 · Beschreibung mit 3.000 Zeichen',cutLk1:c=>`Shopee übernimmt die ersten 12 Bilder und 3.000 Zeichen (${c} mit Zusammenfassung)`,cutLk2:'Keine wichtigen USP-, Daten- oder Warnhinweise fehlen',
+  sub:i=>`Detailbild ${i}`,leadTag:' · erster Text im Bild',spec:'Datenblatt',cont:' (Forts.)',intro:'Intro-Bild (Hauptbanner)',imgOnly:'Nur Bild',
+  lkUsp:['USP-Name, Beschreibung und Zahlen stimmen mit lg.com links überein','Im Bild ist nichts abgeschnitten oder fehlt'],lkSpec:['Technische Werte stimmen mit der lg.com-Tabelle überein','Es fehlen keine Zeilen'],lkOther:['Stimmt mit demselben Teil von lg.com links überein','Im Bild ist nichts abgeschnitten oder fehlt'],
+  prepTitle:'Vergleich wird vorbereitet',prepNote:'Es werden dieselben Bilder erstellt, die Builder und Bulk-Excel herunterladen.',prepErrT:'Vorbereitung fehlgeschlagen',retry:'Erneut versuchen',
+  steps:{queued:'Wartet',html:'Beschreibungs-HTML',slices:'Detailbilder werden erstellt',summary:'PDP-Zusammenfassung',['fullshot-check']:'lg.com-Aufnahme wird gesucht',fullshot:'lg.com wird aufgenommen',analyze:'PDP-Bereich und USP-Namen werden gesucht'},
+  staleTx:'Crawl, Builder-Bearbeitung, Zusammenfassung oder lg.com-Aufnahme haben sich danach geändert. Sie sehen den alten Inhalt.',imgFail:s=>`Erstellt, obwohl einige Bilder nicht geladen wurden (${s})`,
+  cropWarnTop:'Anfang nicht erkannt',cropWarnBot:'Ende nicht erkannt',cropManual:'Bereich von Hand gesetzt',noShot:e=>`Keine lg.com-Aufnahme (${e}).`,cmpNone:'Noch keine LG.com-Aufnahme',backRv:'Zurück zu Review',loadErr:e=>`Laden fehlgeschlagen: ${e}`});
+TX.ar=Object.assign({},TX.en,{lgNoPdp:'لا يوجد قسم ميزات (PDP) على lg.com — تتم مقارنة المواصفات فقط كما على lg.com',copyHead:n=>`النص مختلف في ${n} مواضع في هذه المنطقة (مقارنة بمكوّن lg.com)`,copyLg:'على LG.com فقط',copyClia:'في CLIA فقط',
+  shotThin:'تفاصيل قليلة في صفحة lg.com',segSum:'ملخص PDP',segIntro:'المقدمة (الصورة الرئيسية)',segN:n=>`القسم ${n}`,segNoneL:'غير موجود على LG.com · بانتظار',segNoneR:'غير موجود هنا · بانتظار',segHint:'نفس الرقم واللون = نفس المنطقة',
+  lgHead:'أصل LG.COM',openLg:'فتح LG.com ↗',uspHead:'ميزات lg.com في هذه الصورة',est:(a,b)=>`تقديري الصورة ${a}–${b}`,estT:'لم يُعثر على اسم الميزة في نص الصورة، لذا وُضعت بين الميزات السابقة واللاحقة',more:n=>`… ${n} أخرى`,
+  mkShopee:(n,a)=>`${n}/${a} صور · نص بلا وسوم`,mkLazada:a=>`${a} صور · HTML`,noSum:'لا يوجد ملخص PDP',noSumErr:e=>`تعذّر إنشاء ملخص PDP — ${e}`,cutNote:k=>`الصور الـ ${k} أدناه لا تُضاف إلى وصف Shopee (أول 12 · 3,000 حرف)`,
+  sumTitle:s=>s?'ملخص PDP (نص)':'ملخص PDP (HTML)',lkBreak:'فواصل الأسطر والنقاط (•) سليمة',lkAi:'لا شيء غير موجود على lg.com ولا مبالغة (كتبه الذكاء الاصطناعي)',lkNum:'الأرقام وقيم المواصفات مطابقة لـ lg.com',
+  cutTitle:(a,b)=>`الصور ${a}–${b} لا تُرسل إلى Shopee`,cutSub:'القاعدة: أول 12 · وصف بـ 3,000 حرف',cutLk1:c=>`يأخذ Shopee أول 12 صورة و3,000 حرف (${c} مع الملخص)`,cutLk2:'لا يُحذف نص أساسي للميزات أو المواصفات أو التحذيرات',
+  sub:i=>`صورة التفاصيل ${i}`,leadTag:' · أول نص في الصورة',spec:'جدول المواصفات',cont:' (تابع)',intro:'صورة المقدمة (اللافتة الرئيسية)',imgOnly:'جزء صور فقط',
+  lkUsp:['اسم الميزة ووصفها وأرقامها مطابقة لـ lg.com','لا شيء مقطوع أو ناقص في الصورة'],lkSpec:['قيم المواصفات مطابقة لجدول lg.com','لا توجد صفوف ناقصة'],lkOther:['مطابق للجزء نفسه من lg.com','لا شيء مقطوع أو ناقص في الصورة'],
+  prepTitle:'جارٍ تجهيز المقارنة',prepNote:'يتم إنشاء الصور نفسها التي يحمّلها المنشئ وملف Excel الجماعي.',prepErrT:'تعذّر التجهيز',retry:'إعادة المحاولة',
+  steps:{queued:'في الانتظار',html:'HTML الوصف',slices:'إنشاء صور التفاصيل',summary:'ملخص PDP',['fullshot-check']:'البحث عن لقطة lg.com',fullshot:'التقاط lg.com',analyze:'تحديد نطاق PDP وأسماء الميزات'},
+  staleTx:'تغيّرت البيانات أو التعديل أو الملخص أو لقطة lg.com بعد التجهيز. أنت ترى المحتوى القديم.',imgFail:s=>`أُنشئ مع تعذّر تحميل بعض الصور (${s})`,
+  cropWarnTop:'لم تُكتشف البداية',cropWarnBot:'لم تُكتشف النهاية',cropManual:'نطاق حدده شخص',noShot:e=>`لا توجد لقطة lg.com (${e}).`,cmpNone:'لا توجد لقطة LG.com بعد',backRv:'العودة إلى Review',loadErr:e=>`تعذّر التحميل: ${e}`});
 const GRP={ko:{TV:'TV',Audio:'오디오',Monitor:'모니터',Laptop:'노트북',Projector:'프로젝터',Fridge:'냉장고',Washer:'세탁기',Dryer:'건조기',Vacuum:'청소기',Dishwasher:'식기세척기',Cooking:'조리기기',Styler:'스타일러',AC:'에어컨',Purifier:'공기청정기',Dehumidifier:'제습기',Other:'기타'},
  en:{TV:'TV',Audio:'Audio',Monitor:'Monitor',Laptop:'Laptop',Projector:'Projector',Fridge:'Fridge',Washer:'Washer',Dryer:'Dryer',Vacuum:'Vacuum',Dishwasher:'Dishwasher',Cooking:'Cooking',Styler:'Styler',AC:'Air conditioner',Purifier:'Air purifier',Dehumidifier:'Dehumidifier',Other:'Other'},
  th:{TV:'ทีวี',Audio:'เครื่องเสียง',Monitor:'จอมอนิเตอร์',Laptop:'แล็ปท็อป',Projector:'โปรเจกเตอร์',Fridge:'ตู้เย็น',Washer:'เครื่องซักผ้า',Dryer:'เครื่องอบผ้า',Vacuum:'เครื่องดูดฝุ่น',Dishwasher:'เครื่องล้างจาน',Cooking:'เครื่องครัว',Styler:'สไตเลอร์',AC:'เครื่องปรับอากาศ',Purifier:'เครื่องฟอกอากาศ',Dehumidifier:'เครื่องลดความชื้น',Other:'อื่น ๆ'}};
@@ -267,6 +310,12 @@ const CHS=['shopee','lazada'];
 const PAGE=120;   // 목록은 120개씩 그린다 (제품이 많아도 가볍게)
 
 const qs=new URLSearchParams(location.search);
+// 비교 전용 (벌크 Review [LG.com과 비교] 새 탭, 2026-12-02): ?compare=<slug>&ch= · 공유 링크면 #share=<토큰> — 읽기만 (준비 · 승인 없음)
+const CMPO=String(qs.get('compare')||'').slice(0,200);
+const HS=new URLSearchParams(location.hash.slice(1));
+const SHARE_T=/^[A-Za-z0-9_-]{43}$/.test(HS.get('share')||'')?HS.get('share'):'';
+const BACK=/^\/bulk\/(?!\/)[^\s]*$/.test(HS.get('back')||'')?HS.get('back'):'';   // 벌크 Review 로 돌아갈 곳 (같은 사이트의 /bulk/ 만)
+const itemPath=(slug,ch)=>SHARE_T?`/api/v1/share/${SHARE_T}/compare/${encodeURIComponent(slug)}?channel=${ch}`:`/api/v1/review/item/${encodeURIComponent(slug)}?channel=${ch}`;
 const ls={get:k=>{try{return localStorage.getItem(k);}catch(_){return null;}},set:(k,v)=>{try{localStorage.setItem(k,v);}catch(_){}}};
 const qLang=(qs.get('lang')||ls.get('clia-review-lang')||'').slice(0,2);
 const S={lang:TX[qLang]?qLang:(qLang==='ko'?'ko':'en'),// 국가는 고르지 않는다 — 허브에 로그인할 때 고른 법인(허브·빌더가 주소로 넘김, 없으면 같은 창의 로그인 정보)만 보인다
@@ -276,7 +325,7 @@ const S={lang:TX[qLang]?qLang:(qLang==='ko'?'ko':'en'),// 국가는 고르지 �
 let DATA=[];        // 목록 (/api/v1/review/list)
 let C=null;         // 비교 화면: { p, ch, d: { shopee, lazada }, st: { shopee, lazada }, seen, flags }
 const t=(k,...a)=>{const v=TX[S.lang][k]??TX.en[k];return typeof v==='function'?v(...a):v;};
-const gname=g=>GRP[S.lang][g]||g;
+const gname=g=>(GRP[S.lang]||GRP.en)[g]||g;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const x=$('toast');x.textContent=m;x.classList.add('on');clearTimeout(x._h);x._h=setTimeout(()=>x.classList.remove('on'),2600);}
@@ -290,7 +339,7 @@ async function api(path,body){
 function safeHtml(h){const d=new DOMParser().parseFromString(String(h||''),'text/html');d.querySelectorAll('script,iframe,object,embed,link,meta').forEach(e=>e.remove());
   d.querySelectorAll('*').forEach(e=>[...e.attributes].forEach(a=>{if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value))e.removeAttribute(a.name);}));return d.body.innerHTML;}
 
-function applyStatic(){document.documentElement.lang=S.lang;$('lang').value=S.lang;
+function applyStatic(){document.documentElement.lang=S.lang;$('lang').value=S.lang;document.querySelectorAll('.top,.chd,aside,.prep').forEach(x=>x.dir=S.lang==='ar'?'rtl':'ltr');
   document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));document.querySelectorAll('[data-tp]').forEach(e=>e.placeholder=t(e.dataset.tp));
   $('who').value=S.who;}
 function setLang(l){S.lang=TX[l]?l:'en';ls.set('clia-review-lang',S.lang);try{const u=new URL(location.href);u.searchParams.set('lang',S.lang);history.replaceState(null,'',u);}catch(_){}
@@ -407,7 +456,8 @@ async function openCmp(slug){
 async function fetchItems(start){
   if(!C)return;const slug=C.p.slug;clearTimeout(itemTimer);
   await Promise.all(CHS.map(async ch=>{
-    try{let j=await api(`/api/v1/review/item/${encodeURIComponent(slug)}?channel=${ch}`);
+    try{let j=await api(itemPath(slug,ch));
+      if(CMPO&&j.product){const P=C.p;P.model=P.model||j.product.model;P.title=P.title||j.product.title;P.url=P.url||j.product.url;}
       // 미리 준비가 비워 둔 것(PDP 요약 · lg.com 캡처)이 있으면 이 제품을 열 때 채운다
       if(start&&j.state==='ready'&&j.data&&(j.data.missing||[]).length){await api(`/api/v1/review/item/${encodeURIComponent(slug)}/prepare`,{channel:ch,force:true});j={...j,state:'pending',job:{step:'queued'}};}
       if(start&&(j.state==='none'||(j.state==='pending'&&j.job&&j.job.bg))){   // 미리 준비 차례를 기다리던 것은 사람 차례(맨 앞)로
@@ -455,6 +505,7 @@ function renderPrep(){
   const showing=!!C.d[ch];
   $('prep').hidden=showing&&!err;
   if(showing&&!err)return;
+  if(CMPO&&(err||!st||st.state==='none'||st.state==='error')){box.innerHTML=`<h3>${esc(t('cmpNone'))}</h3>${C.p.url?`<a class="btn pri" href="${esc(C.p.url)}" target="_blank" rel="noopener noreferrer">${esc(t('openLg'))}</a>`:''}`;return;}   // 비교 전용: 준비를 시작하지 않는다 → LG.com 페이지로
   if(err){box.innerHTML=`<h3>${t('prepErrT')}</h3><div class="err">${esc(err)}</div><button class="btn pri" onclick="prepareCur(false)">${t('retry')}</button>`;return;}
   const cur=st&&st.job?st.job.step:'queued',k=STEPS.indexOf(cur);
   box.innerHTML=`<h3>${t('prepTitle')} · ${ch==='shopee'?'Shopee':'Lazada'}</h3><p>${t('prepNote')}</p><ol>${STEPS.filter(s=>s!=='fullshot'||cur==='fullshot').map(s=>`<li class="${s===cur?'on':STEPS.indexOf(s)<k?'done':''}">${esc(t('steps')[s])}</li>`).join('')}</ol>`;
@@ -633,7 +684,7 @@ function jumpTo(a){if(!G)return;const y=G.anchors[a];if(y==null)return;$('sc').s
 function flag(id){C.flags.has(id)?C.flags.delete(id):C.flags.add(id);
   const it=allItems().find(x=>x.id===id),c=$('cmt');if(C.flags.has(id)&&it){c.value=(c.value?c.value+' · ':'')+it.title+': '+t('flagNote');}saveProg();renderCk();renderBar();}
 function renderBar(){
-  if(!C)return;const p=C.p,s=stOf(p),done=s==='ok',both=CHS.every(ready),pr=progress();
+  if(!C)return;if(CMPO){$('cSt').innerHTML='';return;}const p=C.p,s=stOf(p),done=s==='ok',both=CHS.every(ready),pr=progress();
   const stale=CHS.some(ch=>C.st[ch]&&C.st[ch].state==='stale');
   const why=done?t('whyDone'):stale?t('whyStale'):!both?t('whyPrep'):pr.flags?t('whyFlag',pr.flags):pr.n<pr.all?t('whyProg',pr.n,pr.all):'';
   // 버튼 자리는 늘 같다: 오른쪽 위 [반려 | 승인 취소] [승인]. 승인을 못 하는 까닭은 그 왼쪽 한 줄로
@@ -658,6 +709,14 @@ document.addEventListener('click',e=>{document.querySelectorAll('details.dd[open
 document.fonts&&document.fonts.ready.then(()=>{if(C&&C.d[C.ch]&&G){const s=G.s;layout();$('sc').scrollTop=Math.min(s,G.sMax);update();}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&qs.get('embed')==='1'&&!C)parent.postMessage('clia-review-close','*');});
 if(qs.get('embed')==='1')$('closeBtn').hidden=false;
-applyStatic();load();
+async function openCmpOnly(slug,ch){
+  $('cliaUi').media='all';document.body.classList.add('cmp-only');document.title='CLIA · LG.com';
+  C={p:{slug,model:'',title:'',url:'',approval:{status:'pending'},prep:{shopee:{},lazada:{}}},ch:CHS.includes(ch)?ch:'shopee',d:{},st:{},err:{},seen:new Set(),flags:new Set()};
+  $('vList').classList.remove('on');$('vCmp').classList.add('on');$('cTitle').rel='noopener noreferrer';
+  const b=$('cmpBack');if(BACK){b.textContent='← '+t('backRv');b.onclick=()=>{location.href=BACK;};}else b.hidden=true;   // 벌크 Review 의 같은 자리로 (필터 · 제품 · 체크 · 승인 그대로)
+  await fetchItems(false);
+}
+if(CMPO){applyStatic();openCmpOnly(CMPO,qs.get('ch'));}
+else{applyStatic();load();}
 </script>
 </body></html>
