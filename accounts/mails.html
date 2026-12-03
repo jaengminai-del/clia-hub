@@ -21,7 +21,7 @@
   <button class="clia-rail-item act" type="button" id="rAb"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span id="rA"></span></button>
 </div></nav>
 <main class="clia-page-body">
-  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><a class="clia-btn" id="back" href="/accounts/"></a></div>
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><label style="display:inline-flex;align-items:center;gap:8px;margin-inline-end:12px;font-size:14px;color:var(--clia-gray-700);cursor:pointer;"><span class="clia-check"><input type="checkbox" id="dk"><span class="cb"></span></span><span id="dkT"></span></label><a class="clia-btn" id="back" href="/accounts/"></a></div>
   <div class="clia-grid" id="grid"></div>
 </main>
 <script>
@@ -58,8 +58,11 @@ const L=TX[qs.get('lang')]?qs.get('lang'):'en',T=TX[L];
 document.documentElement.lang=L;
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 $('h').textContent=T.title;$('rP').textContent=T.products;$('rA').textContent=T.accounts;$('back').textContent=T.back;$('back').href='/accounts/?lang='+L;$('rAb').onclick=()=>{location.href='/accounts/?lang='+L;};
+// Outlook 다크 (모의) — 2026-12-03: 인라인 색을 Outlook 다크처럼 바꾼 미리 보기 (?dark=1, mail-darksim.js). 실제 Outlook 확인 전 점검용
+const DK={en:'Outlook dark (simulated)',ko:'Outlook 다크 (모의)',th:'Outlook โหมดมืด (จำลอง)',de:'Outlook dunkel (simuliert)',ar:'Outlook الداكن (محاكاة)'},DARK=qs.get('dark')==='1';
+$('dkT').textContent=DK[L];$('dk').checked=DARK;$('dk').onchange=()=>{if($('dk').checked)qs.set('dark','1');else qs.delete('dark');location.search=qs.toString();};
 $('lang').value=L;$('lang').onchange=()=>{qs.set('lang',$('lang').value);location.search=qs.toString();};
 // 메일 본문은 서버가 만든 HTML — 스크립트 없는 틀(sandbox)에 넣는다. 각 메일의 제목은 그 HTML 의 clia-subject
-$('grid').innerHTML=KINDS.map(k=>`<section class="clia-card clia-card-flush" id="m-${k}"><div class="clia-card-hd"><b>${esc(T.k[k][0])}</b><span>${esc(T.k[k][1])}</span></div><iframe class="clia-preview-frame" sandbox title="${esc(T.k[k][0])}" src="/api/v1/accounts/mail-preview?kind=${k}&lang=${L}"></iframe></section>`).join('');
+$('grid').innerHTML=KINDS.map(k=>`<section class="clia-card clia-card-flush" id="m-${k}"><div class="clia-card-hd"><b>${esc(T.k[k][0])}</b><span>${esc(T.k[k][1])}</span></div><iframe class="clia-preview-frame" sandbox title="${esc(T.k[k][0])}" src="/api/v1/accounts/mail-preview?kind=${k}&lang=${L}${DARK?'&dark=1':''}"></iframe></section>`).join('');
 </script>
 </body></html>
