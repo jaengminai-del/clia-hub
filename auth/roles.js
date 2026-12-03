@@ -2,11 +2,10 @@
  * auth/roles.js — 역할 · 권한 · 주소 표 (2026-12-02). 권한을 바꾸려면 이 파일의 표만 고친다.
  *
  * 역할 (ROLES): 무엇을 할 수 있는지(caps) + 법인 범위(all: 모든 법인 · 아니면 계정의 담당 법인만)
- *   admin    (관리자)            전부 + 계정 관리 · 모든 법인
- *   operator 운영팀               담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정) · 공유 링크 · 엑셀 받기 · Archive
- *   approver 법인 OBS · BU 담당   담당 법인의 Review 보기 · 승인 · 수정 요청만
- *   channel  채널 운영 · 이네이블러 담당 법인의 승인된 엑셀 받기 · Archive 진단만
- *   viewer   LGE HQ              모든 법인 읽기 전용
+ *   세 가지 (2026-12-03 피드백 — 예전 operator · approver · channel 은 editor 로 옮긴다, LEGACY)
+ *   admin    관리자   전부 + 계정 관리 · Review 승인 · 모든 법인
+ *   editor   에디터   담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정 · 수정 요청) · 공유 링크 · 엑셀 받기 · Archive — 승인은 못 한다 (관리자만)
+ *   viewer   뷰어     모든 법인 읽기 · 엑셀 받기 (바꾸지 못한다)
  *
  * 주소 (ROUTES): [방법, 주소, 권한, 법인 찾는 법]. 위에서부터 처음 맞는 줄. 표에 없는 /api/ 는 admin 만 (닫힌 쪽이 기본).
  *   권한 'public' = 로그인 없이 · 'user' = 로그인한 활성 계정이면 누구나 · 그 밖은 CAPS 중 하나 (함수면 요청을 보고 고른다)
@@ -19,19 +18,20 @@ const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download'
 
 const ROLES = {
   admin: { all: true, caps: CAPS },
-  operator: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.changes', 'review.prepare', 'archive.read'] },
-  approver: { all: false, caps: ['bulk.view', 'review.read', 'review.approve', 'review.changes'] },
-  channel: { all: false, caps: ['bulk.view', 'bulk.download', 'archive.read'] },
+  editor: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.changes', 'review.prepare', 'archive.read'] },
   viewer: { all: true, caps: ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read'] },
 };
 // 화면 말 (계정 관리 · 허브) — 다섯 언어
 const ROLE_LABEL = {
-  en: { admin: 'Admin', operator: 'Operator', approver: 'Approver', channel: 'Channel', viewer: 'Viewer' },
-  ko: { admin: '관리자', operator: '운영자', approver: '승인자', channel: '채널', viewer: '뷰어' },
-  th: { admin: 'ผู้ดูแล', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ', channel: 'ช่องทาง', viewer: 'ผู้ดู' },
-  de: { admin: 'Admin', operator: 'Betrieb', approver: 'Freigabe', channel: 'Kanal', viewer: 'Lesen' },
-  ar: { admin: 'مسؤول', operator: 'تشغيل', approver: 'معتمِد', channel: 'القناة', viewer: 'مشاهد' },
+  en: { admin: 'Admin', editor: 'Editor', viewer: 'Viewer' },
+  ko: { admin: '관리자', editor: '에디터', viewer: '뷰어' },
+  th: { admin: 'ผู้ดูแล', editor: 'ผู้แก้ไข', viewer: 'ผู้ดู' },
+  de: { admin: 'Admin', editor: 'Bearbeiter', viewer: 'Lesen' },
+  ar: { admin: 'مسؤول', editor: 'محرر', viewer: 'مشاهد' },
 };
+// 예전 역할 → 지금 역할 (저장된 계정 · AUTH_API_TOKEN_ROLE 이 예전 이름이어도)
+const LEGACY = { operator: 'editor', approver: 'editor', channel: 'editor' };
+const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
 const ORGS = [...CORPS, 'hsad', 'other'];
@@ -136,4 +136,4 @@ function can(role, cap) {
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CORP_CODE, CAPS, ROLES, ROLE_LABEL, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, CAPS, ROLES, ROLE_LABEL, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

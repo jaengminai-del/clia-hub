@@ -19,7 +19,7 @@ const store = require('./store');
 const INTERNAL = crypto.randomBytes(24).toString('hex');   // 시작할 때마다 새로 — 메모리에만
 const mode = () => (['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
 const COOKIE = 'clia_sid';
-const tokenRole = () => (roles.ROLES[process.env.AUTH_API_TOKEN_ROLE] ? process.env.AUTH_API_TOKEN_ROLE : 'operator');
+const tokenRole = () => roles.roleOf(process.env.AUTH_API_TOKEN_ROLE) || 'editor';   // 예전 이름(operator)도 editor 로
 
 function cookie(req, name) {
   const h = req.headers.cookie || '';

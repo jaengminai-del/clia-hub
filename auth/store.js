@@ -37,7 +37,7 @@ function load() {
   if (!loading) loading = (async () => {
     for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl']) await pull(n).catch(() => {});
     A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {});
-    seedLists(); seedAdmins();
+    seedLists(); migrateRoles(); seedAdmins();
   })();
   return loading;
 }
@@ -174,6 +174,16 @@ function canon(kind, raw) {
 // 직접 적은 회사가 HSAD · LG전자 법인이면 그 선택지로
 const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
 const orgOf = (raw) => { const k = normKey(raw); for (const [code, names] of Object.entries(ORG_NAMES)) if (names.some((n) => n === k || (k.length >= 6 && lev(n, k) <= 1))) return code; return null; };
+// 역할 세 가지로 (2026-12-03): 예전 operator · approver · channel → editor. 담당 법인은 그대로 · 계정 기록에 남긴다
+function migrateRoles() {
+  let n = 0;
+  for (const a of A.accounts) {
+    const to = a.role && roles.LEGACY[a.role];
+    if (!to) continue;
+    logEvent('role_migrated', 'system', a.id, { from: a.role, to }); a.role = to; a.updatedAt = now(); n++;
+  }
+  if (n) { saveA(); console.log(`[auth] 역할 ${n}개를 editor 로 옮김 (operator · approver · channel)`); }
+}
 function seedLists() {   // 예전 계정의 팀 · 회사도 목록에
   const L = lists();
   for (const a of A.accounts) {
