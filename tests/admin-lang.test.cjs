@@ -45,7 +45,7 @@ test('admin frame: the hub\'s own top bar and icon rail, no admin-only look', ()
   assert.doesNotMatch(src, /adm-(top|side|nav|badge|title|lang|sec|foot)/);
   const css = read('admin/admin.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /color|background|border|shadow|font|#[0-9a-f]{3}|rgba?\(|var\(--/i, 'admin.css: layout only');
-  assert.deepEqual([...new Set([...css.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]))].sort(), ['clia-admin', 'clia-card-flush', 'lt']);
+  assert.deepEqual([...new Set([...css.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]))].sort(), ['clia-admin', 'clia-card-flush', 'has-lang', 'lt', 'tb-corp', 'tb-lang']);
   for (const p of ['admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html']) {
     const html = read(p);
     assert.match(html, /<body class="clia-hub clia-admin">/, p);

@@ -28,7 +28,7 @@
 const TX={
  en:{title:'Product import',tpl:'Download template',new:'New import',when:'Started',corp:'Corporation',file:'File',status:'Status',progress:'Progress',by:'By',open:'Open',none:'No imports yet. Download the template, fill in Model and LG.com URL, then start a new import.',
   st:{running:'Running',paused:'Paused',stopped:'Stopped',done:'Done'},
-  newT:'New product import',pick:'Select a corporation',xlsx:'Excel file (.xlsx)',fileP:'One row per product: Model and LG.com URL. The URLs must be this corporation’s LG.com. Up to {max} rows.',check:'Check the file',cancel:'Close',start:'Start import',checking:'Checking…',
+  newT:'New product import',pick:'Select a corporation',xlsx:'Excel file (.xlsx)',fileP:'One row per product: Model and LG.com URL. The URLs must be this corporation’s LG.com. Up to {max} rows.',check:'Check the file',choose:'Choose file',noFile:'No file chosen',cancel:'Close',start:'Start import',checking:'Checking…',
   rows:'Rows',newR:'New',exists:'Already in CLIA',wrong:'Not this corporation',dup:'Duplicate',bad:'Format error',warn:'Model warning',
   existQ:'Products already in CLIA',skip:'Skip them',recrawl:'Crawl them again',eta:'Estimated time',etaP:'About {t} · {n} at a time (shared with bulk uploads)',all:'All',doneOf:'{d} of {n} done',leftT:'about {t} left',started:'Started {w} by {b}',notify:'Email me when it’s done',noMail:'Email isn’t set up on this server, so no email will be sent.',
   probT:'Rows to check',runs:'still runs',more:'and {n} more — see the result Excel',nothing:'Nothing to crawl: every row is skipped or has a problem.',
@@ -41,7 +41,7 @@ const TX={
   e:{bad_corp:'Select a corporation.',no_file:'Choose an Excel file.',not_xlsx:'This isn’t an .xlsx file.',empty:'No rows found. Use the template.',too_many:'Too many rows: {rows}. Up to {max} at a time.',preview_expired:'The check expired. Check the file again.',fail:'Something went wrong. Try again.',forbidden:'Admins only.',login_required:'Sign in as an admin.'}},
  ko:{title:'제품 가져오기',tpl:'양식 받기',new:'새로 가져오기',when:'시작',corp:'법인',file:'파일',status:'상태',progress:'진행',by:'시작한 사람',open:'열기',none:'아직 가져오기가 없어요. 양식을 받아 Model · LG.com URL 을 채운 뒤 새로 가져오기를 시작하세요.',
   st:{running:'진행 중',paused:'일시 정지',stopped:'멈춤',done:'끝'},
-  newT:'제품 새로 가져오기',pick:'법인을 골라 주세요',xlsx:'엑셀 파일 (.xlsx)',fileP:'한 행에 제품 하나: Model 과 LG.com URL. URL 은 이 법인의 LG.com 이어야 해요. 최대 {max}행.',check:'파일 확인',cancel:'닫기',start:'가져오기 시작',checking:'확인 중…',
+  newT:'제품 새로 가져오기',pick:'법인을 골라 주세요',xlsx:'엑셀 파일 (.xlsx)',fileP:'한 행에 제품 하나: Model 과 LG.com URL. URL 은 이 법인의 LG.com 이어야 해요. 최대 {max}행.',check:'파일 확인',choose:'파일 고르기',noFile:'고른 파일 없음',cancel:'닫기',start:'가져오기 시작',checking:'확인 중…',
   rows:'행',newR:'새 제품',exists:'이미 CLIA 에 있음',wrong:'다른 법인 URL',dup:'중복',bad:'형식 오류',warn:'모델 경고',
   existQ:'이미 CLIA 에 있는 제품',skip:'건너뛰기',recrawl:'다시 크롤',eta:'예상 시간',etaP:'약 {t} · 한 번에 {n}개 (벌크 업로드와 같은 줄)',all:'전체',doneOf:'{n}개 중 {d}개 끝',leftT:'약 {t} 남음',started:'{w} 시작 · {b}',notify:'끝나면 메일로 알려 주기',noMail:'이 서버는 메일 설정이 없어 메일은 가지 않아요.',
   probT:'확인할 행',runs:'그래도 크롤함',more:'외 {n}행 — 결과 엑셀에서 확인',nothing:'크롤할 행이 없어요: 모두 건너뛰거나 문제가 있어요.',
@@ -116,12 +116,12 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)cl
 $('new').onclick=()=>{
   open(`<h3 id="dT">${esc(T.newT)}</h3>
    <div class="clia-field"><label for="iC">${esc(T.corp)}</label><select class="clia-input clia-select" id="iC"><option value="" selected disabled>${esc(T.pick)}</option>${Object.entries(CORPS).map(([k,[f,n]])=>`<option value="${k}">${f} ${esc(n)}</option>`).join('')}</select></div>
-   <div class="clia-field"><label for="iF">${esc(T.xlsx)}</label><input class="clia-input" id="iF" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><p class="clia-login-msg">${esc(fill(T.fileP,{max:META.max||500}))}</p></div>
+   <div class="clia-field"><label for="iFb">${esc(T.xlsx)}</label><div class="clia-row"><button class="clia-btn" type="button" id="iFb">${esc(T.choose)}</button><span id="iFn">${esc(T.noFile)}</span></div><input id="iF" type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"><p class="clia-login-msg">${esc(fill(T.fileP,{max:META.max||500}))}</p></div>
    <div id="pv" hidden></div><div class="clia-err" id="dE" role="alert"></div>
    <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn" type="button" id="bChk">${esc(T.check)}</button><button class="clia-btn primary" type="button" id="bGo" hidden>${esc(T.start)}</button></div>`);
   $('bX').onclick=close;let PV=null;
   const reset=()=>{PV=null;$('dB').querySelectorAll('[data-pv]').forEach(x=>x.remove());$('bGo').hidden=true;$('bChk').hidden=false;$('dE').textContent='';};
-  $('iC').onchange=reset;$('iF').onchange=reset;
+  $('iC').onchange=reset;$('iFb').onclick=()=>$('iF').click();$('iF').onchange=()=>{const f=$('iF').files[0];$('iFn').textContent=f?f.name:T.noFile;reset();};
   $('bChk').onclick=async()=>{$('dE').textContent='';const corp=$('iC').value,f=$('iF').files[0];
     if(!corp){$('dE').textContent=T.e.bad_corp;return;}if(!f){$('dE').textContent=T.e.no_file;return;}
     $('bChk').disabled=true;$('bChk').textContent=T.checking;
