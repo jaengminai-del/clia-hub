@@ -1,4 +1,4 @@
-// 어드민 제품 가져오기 (2026-12-03, admin-imports.js) — 크롤 · 메일 · 버킷은 가짜 (실제 LG.com · 메일 · 버킷 없음)
+// 어드민 제품 등록하기 (2026-12-03, admin-imports.js) — 크롤 · 메일 · 버킷은 가짜 (실제 LG.com · 메일 · 버킷 없음)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,14 +52,29 @@ async function setup(t) {
 const until = async (fn, ms = 5000) => { const t0 = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > ms) throw new Error('timeout'); await new Promise((r) => setTimeout(r, 20)); } };
 const sheet = (rows) => imp.writeXlsx('Products', [['Model', 'LG.com URL', 'Note'], ...rows]);
 
-test('URL rules: https www.lg.com product address of the chosen corporation', () => {
-  assert.equal(imp.urlProblem(TH('OLED55C4'), 'th'), '');
-  assert.equal(imp.urlProblem('https://www.lg.com/sa_en/tvs/oled/oled55/', 'sa'), '');
-  assert.equal(imp.urlProblem(TH('OLED55C4'), 'sg'), 'wrong_corp');
-  assert.equal(imp.urlProblem('http://www.lg.com/th/tvs/x/', 'th'), 'not_lg');
-  assert.equal(imp.urlProblem('https://lg.com/th/tvs/x/', 'th'), 'not_lg');
-  assert.equal(imp.urlProblem('https://www.lg.com/th/tvs/', 'th'), 'not_product');
-  assert.equal(imp.urlProblem('not a url', 'th'), 'bad_url');
+test('URL rules: the corporation comes from the LG.com country path, the same rule as the product list', () => {
+  for (const [u, c] of [[TH('OLED55C4'), 'th'], ['https://www.lg.com/uk/tvs/oled/oled55/', 'uk'], ['https://www.lg.com/de/tv/oled/oled55/', 'de'], ['https://www.lg.com/sg/tvs/oled/oled55/', 'sg'],
+    ['https://www.lg.com/sa_en/tvs/oled/oled55/', 'sa'], ['https://www.lg.com/sa/tvs/oled/oled55/', 'sa'], ['https://www.lg.com/sa_ar/tvs/oled/oled55/', 'sa']]) {
+    assert.equal(imp.urlProblem(u), '', u); assert.equal(imp.corpOf(u), c, u);
+  }
+  assert.equal(imp.urlProblem('https://www.lg.com/us/tvs/oled/oled55/'), 'not_clia_corp');
+  assert.equal(imp.urlProblem('https://www.lg.com/global/tvs/oled55/'), 'no_country');
+  assert.equal(imp.urlProblem('https://www.lg.com/'), 'no_country');
+  assert.equal(imp.urlProblem('http://www.lg.com/th/tvs/x/'), 'not_lg');
+  assert.equal(imp.urlProblem('https://lg.com/th/tvs/x/'), 'not_lg');
+  assert.equal(imp.urlProblem('https://www.samsung.com/th/tvs/x/'), 'not_lg');
+  assert.equal(imp.urlProblem('https://www.lg.com/th/tvs/'), 'not_product');
+  assert.equal(imp.urlProblem('not a url'), 'bad_url');
+});
+
+test('Excel: the Model column is optional; a sheet of bare URLs works too', async () => {
+  let { rows } = await imp.readRows(await imp.writeXlsx('S', [['LG.com URL'], [TH('OLED55C4')]]));
+  assert.deepEqual(rows, [{ row: 2, model: '', url: TH('OLED55C4'), note: '' }]);
+  ({ rows } = await imp.readRows(await imp.writeXlsx('S', [[TH('OLED55C4')], [TH('OLED65C4')]])));
+  assert.deepEqual(rows.map((r) => [r.model, r.url]), [['', TH('OLED55C4')], ['', TH('OLED65C4')]]);
+  const c = imp.check([{ row: 2, model: '', url: TH('OLED55C4') }]);
+  assert.equal(c[0].model, 'OLED55C4', 'no model: taken from the URL, as CLIA names products');
+  assert.equal(c[0].warn, undefined, 'no model, no warning');
 });
 
 test('template and result files are real .xlsx that the Excel reader opens', async () => {
@@ -73,16 +88,20 @@ test('template and result files are real .xlsx that the Excel reader opens', asy
 test('preview: counts each kind of row; start: crawls new rows one by one, skips ones already in CLIA, emails the admin', async (t) => {
   const s = await setup(t);
   assert.equal((await s.call('GET', '/api/v1/admin/imports', { sid: store.newSession(s.other.id) })).status, 403, 'admins only');
+  const SG = 'https://www.lg.com/sg/tvs/oled/oled55/';
   const file = await sheet([
     ['OLED55C4', TH('OLED55C4')], ['OLED65C4', TH('OLED65C4')], ['OLED55C4 again', TH('OLED55C4') + '?utm_source=x'],
-    ['SG-TV', 'https://www.lg.com/sg/tvs/oled/oled55/'], ['', TH('X1')], ['QNED80', TH('OLED77G4')], ['OLED48C4', 'www.lg.com/th/x'],
+    ['', SG], ['X1', ''], ['QNED80', TH('OLED77G4')], ['OLED48C4', 'www.lg.com/th/x'], ['US-TV', 'https://www.lg.com/us/tvs/oled55/'],
   ]);
-  assert.equal((await s.call('POST', '/api/v1/admin/imports/preview?corp=zz', { raw: file })).json.code, 'bad_corp');
-  assert.equal((await s.call('POST', '/api/v1/admin/imports/preview?corp=th', { raw: Buffer.from('nope') })).json.code, 'not_xlsx');
-  let r = await s.call('POST', '/api/v1/admin/imports/preview?corp=th&file=th.xlsx', { raw: file });
+  assert.equal((await s.call('POST', '/api/v1/admin/imports/preview', { raw: Buffer.from('nope') })).json.code, 'not_xlsx');
+  let r = await s.call('POST', '/api/v1/admin/imports/preview?file=mixed.xlsx', { raw: file });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json.counts, { total: 7, new: 2, exists: 1, wrong_corp: 1, dup: 1, bad: 2, warn: 1 });
-  assert.deepEqual(r.json.rows.map((x) => x.status), ['new', 'exists', 'dup', 'wrong_corp', 'bad', 'new', 'bad']);
+  assert.deepEqual(r.json.counts, { total: 8, new: 3, exists: 1, dup: 1, bad: 3, warn: 1 });
+  assert.deepEqual(r.json.rows.map((x) => x.status), ['new', 'exists', 'dup', 'new', 'bad', 'new', 'bad', 'bad']);
+  assert.deepEqual(r.json.rows.map((x) => x.reason || ''), ['', '', 'dup', '', 'no_url', '', 'bad_url', 'not_clia_corp']);
+  assert.deepEqual(r.json.rows.map((x) => x.corp), ['th', 'th', 'th', 'sg', '', 'th', '', '']);
+  assert.deepEqual(r.json.corps, [{ corp: 'th', rows: 3 }, { corp: 'sg', rows: 1 }], 'rows per corporation (new + already in CLIA)');
+  assert.equal(r.json.rows[3].model, 'OLED55', 'empty model: from the URL');
   assert.equal(r.json.rows[5].warn, 'model_mismatch');
   assert.ok(r.json.eta.skip > 0 && r.json.eta.recrawl > r.json.eta.skip);
   const token = r.json.token;
@@ -92,24 +111,31 @@ test('preview: counts each kind of row; start: crawls new rows one by one, skips
   const id = r.json.id;
   assert.equal((await s.call('POST', '/api/v1/admin/imports', { body: { token } })).json.code, 'preview_expired', 'a preview starts once');
   const done = await until(async () => { const v = (await s.call('GET', '/api/v1/admin/imports/' + id)).json; return v.status === 'done' && v; });
-  assert.deepEqual(s.crawled, [[TH('OLED55C4'), false], [TH('OLED77G4'), false]], 'only new rows, in order, no force');
-  assert.deepEqual(done.rows.map((x) => x.state), ['added', 'skipped', 'invalid', 'invalid', 'invalid', 'added', 'invalid']);
-  assert.equal(done.counts.added, 2);
+  assert.deepEqual(s.crawled, [[TH('OLED55C4'), false], [SG, false], [TH('OLED77G4'), false]], 'only new rows, in order, no force');
+  assert.deepEqual(done.rows.map((x) => x.state), ['added', 'skipped', 'invalid', 'added', 'invalid', 'added', 'invalid', 'invalid']);
+  assert.deepEqual(done.rows.map((x) => x.corp), ['th', 'th', 'th', 'sg', '', 'th', '', '']);
+  assert.deepEqual(done.corps, ['th', 'sg']);
+  assert.equal(done.counts.added, 3);
   // 메일: 시작한 관리자에게 한 통, 그 사람 말(ko)로
   assert.equal(s.mails.length, 1);
   assert.deepEqual(s.mails[0].to, ['boss@lge.com']);
-  assert.match(s.mails[0].subject, /제품 가져오기 끝 · LGETH/);
+  assert.equal(s.mails[0].subject, '제품 등록하기 끝 · LGETH · LGESG');
   assert.equal(done.mailed.to, 'boss@lge.com');
   // 목록 · 결과 엑셀
   const list = (await s.call('GET', '/api/v1/admin/imports')).json;
   assert.equal(list.imports[0].id, id); assert.equal(list.imports[0].rows, undefined, 'list is short');
+  assert.deepEqual(list.imports[0].corps, ['th', 'sg']);
   r = await s.call('GET', `/api/v1/admin/imports/${id}/result.xlsx`);
   assert.match(r.headers.get('content-type'), /spreadsheetml/);
+  assert.match(r.headers.get('content-disposition'), /clia-register-products-th-sg-/);
   const res = (await xlsx.load(r.buf)).sheets[0].rows;
-  assert.equal(res.get(1).get(4), 'Result');
-  assert.deepEqual([2, 3, 4, 5].map((n) => res.get(n).get(4)), ['Added', 'Skipped (already in CLIA)', 'Not run', 'Not run']);
-  assert.equal(res.get(4).get(5), 'Same URL as an earlier row');
-  assert.match(res.get(2).get(7), /\/review\/\?url=.*&country=th$/);
+  assert.deepEqual([1, 2, 3, 4, 5].map((c) => res.get(1).get(c)), ['Row', 'Corporation', 'Model', 'LG.com URL', 'Result']);
+  assert.deepEqual([2, 3, 4, 5, 6, 9].map((n) => res.get(n).get(2) || ''), ['LGETH', 'LGETH', 'LGETH', 'LGESG', '', '']);
+  assert.deepEqual([2, 3, 4, 5].map((n) => res.get(n).get(5)), ['Added', 'Skipped (already in CLIA)', 'Not run', 'Added']);
+  assert.equal(res.get(4).get(6), 'Same URL as an earlier row');
+  assert.equal(res.get(9).get(6), 'Country not in CLIA');
+  assert.match(res.get(2).get(8), /\/review\/\?url=.*&country=th$/);
+  assert.match(res.get(5).get(8), /\/review\/\?url=.*&country=sg$/, 'each row links to its own corporation');
   // 기록은 버킷에도 (서버가 다시 떠도)
   assert.ok(s.bucket.has(`admin/imports/${id}.json`) && s.bucket.has('admin/imports/index.json'));
 });
@@ -118,7 +144,7 @@ test('re-crawl existing, failures, retry failed only, stop and resume', async (t
   const s = await setup(t);
   let fail = new Set([TH('OLED77G4')]);
   s.setCrawl(async (url) => { if (fail.has(url)) throw Object.assign(new Error("This isn't an LG.com product page."), { code: 'not_product' }); return {}; });
-  let r = await s.call('POST', '/api/v1/admin/imports/preview?corp=th', { raw: await sheet([['OLED65C4', TH('OLED65C4')], ['OLED77G4', TH('OLED77G4')]]) });
+  let r = await s.call('POST', '/api/v1/admin/imports/preview', { raw: await sheet([['OLED65C4', TH('OLED65C4')], ['OLED77G4', TH('OLED77G4')]]) });
   r = await s.call('POST', '/api/v1/admin/imports', { body: { token: r.json.token, existing: 'recrawl', notify: false } });
   const id = r.json.id;
   let v = await until(async () => { const x = (await s.call('GET', '/api/v1/admin/imports/' + id)).json; return x.status === 'done' && x; });
@@ -135,7 +161,7 @@ test('re-crawl existing, failures, retry failed only, stop and resume', async (t
   // 멈추기 → 이어하기
   let release; const gate = new Promise((ok) => { release = ok; });
   s.setCrawl(async () => { await gate; return {}; });
-  r = await s.call('POST', '/api/v1/admin/imports/preview?corp=th', { raw: await sheet([['A1', TH('A1')], ['A2', TH('A2')], ['A3', TH('A3')]]) });
+  r = await s.call('POST', '/api/v1/admin/imports/preview', { raw: await sheet([['A1', TH('A1')], ['A2', TH('A2')], ['A3', TH('A3')]]) });
   const id2 = (await s.call('POST', '/api/v1/admin/imports', { body: { token: r.json.token } })).json.id;
   await until(async () => (await s.call('GET', '/api/v1/admin/imports/' + id2)).json.counts.running === 1);
   assert.equal((await s.call('POST', `/api/v1/admin/imports/${id2}/stop`)).json.status, 'stopped');
@@ -152,7 +178,7 @@ test('LG.com blocking: pauses itself after 5 blocked rows in a row and puts them
   const s = await setup(t);
   s.setCrawl(async () => { throw Object.assign(new Error("LG.com isn't responding."), { code: 'unreachable' }); });
   const rows = Array.from({ length: 7 }, (_, i) => [`M${i}`, TH(`m${i}`)]);
-  let r = await s.call('POST', '/api/v1/admin/imports/preview?corp=th', { raw: await sheet(rows) });
+  let r = await s.call('POST', '/api/v1/admin/imports/preview', { raw: await sheet(rows) });
   const id = (await s.call('POST', '/api/v1/admin/imports', { body: { token: r.json.token } })).json.id;
   const v = await until(async () => { const x = (await s.call('GET', '/api/v1/admin/imports/' + id)).json; return x.status === 'paused' && !imp._running.has(id) && x; });
   assert.equal(v.pause, 'blocked');
@@ -169,7 +195,7 @@ test('LG.com blocking: pauses itself after 5 blocked rows in a row and puts them
 
 test('server restart: a running import goes on from where it stopped', async (t) => {
   const s = await setup(t);
-  let r = await s.call('POST', '/api/v1/admin/imports/preview?corp=th', { raw: await sheet([['B1', TH('B1')], ['B2', TH('B2')]]) });
+  let r = await s.call('POST', '/api/v1/admin/imports/preview', { raw: await sheet([['B1', TH('B1')], ['B2', TH('B2')]]) });
   // 가짜로 「돌던 중 서버가 꺼진」 기록을 만든다: 첫 행 끝 · 둘째 행 running
   let release; const gate = new Promise((ok) => { release = ok; });
   s.setCrawl(async () => { await gate; return {}; });
@@ -192,8 +218,8 @@ test('server restart: a running import goes on from where it stopped', async (t)
 test('too many rows and empty files are refused before anything runs', async (t) => {
   const s = await setup(t);
   const many = Array.from({ length: imp.MAX_ROWS + 1 }, (_, i) => [`M${i}`, TH(`m${i}`)]);
-  const r = await s.call('POST', '/api/v1/admin/imports/preview?corp=th', { raw: await sheet(many) });
+  const r = await s.call('POST', '/api/v1/admin/imports/preview', { raw: await sheet(many) });
   assert.deepEqual([r.json.code, r.json.max, r.json.rows], ['too_many', imp.MAX_ROWS, imp.MAX_ROWS + 1]);
-  assert.equal((await s.call('POST', '/api/v1/admin/imports/preview?corp=th', { raw: await sheet([]) })).json.code, 'empty');
+  assert.equal((await s.call('POST', '/api/v1/admin/imports/preview', { raw: await sheet([]) })).json.code, 'empty');
   assert.equal(s.crawled.length, 0);
 });

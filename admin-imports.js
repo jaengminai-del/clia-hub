@@ -1,8 +1,10 @@
 /**
- * admin-imports.js — 어드민 「제품 가져오기 (Product import)」 (2026-12-03, /admin/products/)
+ * admin-imports.js — 어드민 「제품 등록하기 (Register products)」 (2026-12-03, /admin/products/)
  *
- * 관리자가 법인을 고르고 엑셀(Model · LG.com URL)을 올리면 그 URL 들을 차례로 크롤해 그 법인의 CLIA 제품 목록에 넣는다.
- *   1) 미리 보기  POST /api/v1/admin/imports/preview?corp=th   (본문 = .xlsx)  → 행마다 new · exists · wrong_corp · dup · bad + 예상 시간
+ * 관리자가 엑셀(LG.com URL, Model 은 있어도 없어도)을 올리면 그 URL 들을 차례로 크롤해 CLIA 제품 목록에 넣는다.
+ * 법인은 고르지 않는다 — 행마다 URL 의 나라 경로(/th/ · /sa_en/ …)로 정한다 (crawler-routes.js countryOf, 제품 목록 법인 필터와 같은 규칙).
+ * 한 파일에 여러 법인이 섞여도 되고, 각 행은 자기 법인 제품 목록에 들어간다. CLIA 법인이 아닌 나라 · LG.com 이 아님 · 나라 경로 없음 → 실행 안 함.
+ *   1) 미리 보기  POST /api/v1/admin/imports/preview   (본문 = .xlsx)  → 행마다 new · exists · dup · bad + 법인별 행 수 + 예상 시간
  *   2) 시작       POST /api/v1/admin/imports { token, existing: 'skip' | 'recrawl', notify }
  *   3) 진행       GET  /api/v1/admin/imports/:id   (화면이 몇 초마다 다시 읽는다)
  *      멈추기 POST :id/stop · 이어하기 POST :id/resume · 실패만 다시 POST :id/retry
@@ -46,20 +48,23 @@ const deps = {
 // ── 행 검사 ──
 const cr = () => require('./crawler-routes');
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-/** LG.com 제품 주소인지 · 그 법인 사이트인지 (bulk-routes.js lgUrlOk 와 같은 규칙) */
-function urlProblem(url, corp) {
+/** URL → CLIA 법인 (uk · de · th · sg · sa). 나라 경로는 제품 목록과 같은 규칙 (sa_en · sa_ar → sa) */
+const corpOf = (url) => { const c = cr().countryOf(url); return roles.CORPS.includes(c) ? c : ''; };
+/** LG.com 제품 주소인지 · CLIA 법인 사이트인지 (bulk-routes.js lgUrlOk 와 같은 규칙) */
+function urlProblem(url) {
   let u;
   try { u = new URL(String(url || '').trim()); } catch (_) { return 'bad_url'; }
   if (u.protocol !== 'https:' || u.hostname !== 'www.lg.com') return 'not_lg';
   const segs = u.pathname.split('/').filter(Boolean);
-  if (segs.length < 3 || !/^[a-z]{2}(_[a-z]{2})?$/.test(segs[0])) return 'not_product';
-  if (segs[0].slice(0, 2) !== corp) return 'wrong_corp';
+  if (!segs.length || !/^[a-z]{2}(_[a-z]{2})?$/.test(segs[0])) return 'no_country';
+  if (!corpOf(u.href)) return 'not_clia_corp';
+  if (segs.length < 3) return 'not_product';
   return '';
 }
 const urlModel = (url) => { try { const s = new URL(url).pathname.split('/').filter(Boolean); return (s[s.length - 1] || '').replace(/\.html?$/i, ''); } catch (_) { return ''; } };
 const slugOf = (url) => cr().slugify(cr().cleanUrl(url));
 
-/** 엑셀 → 행. 첫 시트, 머리줄에서 Model · URL 칸을 찾는다 (없으면 A · B) */
+/** 엑셀 → 행. 첫 시트, 머리줄에서 URL · Model 칸을 찾는다 (없으면 A · B). Model 칸은 없어도 된다 */
 async function readRows(buf) {
   const wb = await require('./bulk-xlsx').load(buf);
   const sh = wb.sheets[0];
@@ -70,35 +75,40 @@ async function readRows(buf) {
     const cells = sh.rows.get(n);
     const find = (re) => { for (const [c, v] of cells) if (re.test(String(v).trim())) return c; return 0; };
     const m = find(/^(model|모델|모델명|sku)/i), u = find(/(url|주소|link)/i);
-    if (m && u) { head = n; cM = m; cU = u; cN = find(/^(note|메모|비고)/i) || 0; break; }
+    if (u) { head = n; cM = m; cU = u; cN = find(/^(note|메모|비고)/i) || 0; break; }
   }
   const rows = [];
   for (const n of nums) {
     if (n <= head) continue;
     const cells = sh.rows.get(n), g = (c) => (c ? String(cells.get(c) || '').trim() : '');
-    const model = g(cM), url = g(cU), note = g(cN);
+    let model = g(cM), url = g(cU);
+    const note = g(cN);
+    if (!url && /^https?:\/\//i.test(model)) { url = model; model = ''; }   // 머리줄 없이 URL 만 있는 파일
     if (!model && !url) continue;
     rows.push({ row: n, model, url, note });
   }
   return { rows };
 }
 
-/** 미리 보기: 행마다 상태 + 경고 */
-function check(rows, corp) {
+/** 미리 보기: 행마다 법인 · 상태 + 경고. Model 이 비면 CLIA 제품 목록과 같이 URL 끝 경로가 모델명 */
+function check(rows) {
   const seen = new Map();
   return rows.map((r) => {
-    const o = { row: r.row, model: r.model, url: r.url, note: r.note || '' };
-    if (!r.model || !r.url) return { ...o, status: 'bad', reason: r.model ? 'no_url' : 'no_model' };
-    const p = urlProblem(r.url, corp);
-    if (p === 'wrong_corp') return { ...o, status: 'wrong_corp', reason: 'wrong_corp' };
+    const o = { row: r.row, model: r.model || '', url: r.url, note: r.note || '', corp: '' };
+    if (!r.url) return { ...o, status: 'bad', reason: 'no_url' };
+    const p = urlProblem(r.url);
     if (p) return { ...o, status: 'bad', reason: p };
-    const url = cr().cleanUrl(r.url), slug = slugOf(url);
+    o.corp = corpOf(r.url);
+    const url = cr().cleanUrl(r.url), slug = slugOf(url), um = urlModel(url);
+    if (!o.model) o.model = um.toUpperCase();
     if (seen.has(slug)) return { ...o, url, status: 'dup', reason: 'dup', dupOf: seen.get(slug) };
     seen.set(slug, r.row);
-    const um = urlModel(url), warn = norm(um) && norm(r.model) && !norm(um).includes(norm(r.model)) && !norm(r.model).includes(norm(um)) ? 'model_mismatch' : '';
+    const warn = r.model && norm(um) && !norm(um).includes(norm(r.model)) && !norm(r.model).includes(norm(um)) ? 'model_mismatch' : '';
     return { ...o, url, slug, status: deps.inClia(url) ? 'exists' : 'new', ...(warn ? { warn } : {}) };
   });
 }
+/** 들어간 법인 (CLIA 법인 순서) */
+const corpsIn = (rows) => roles.CORPS.filter((c) => rows.some((r) => r.corp === c));
 const countBy = (rows, k) => rows.reduce((m, r) => { m[r[k]] = (m[r[k]] || 0) + 1; return m; }, {});
 const etaSec = (n) => Math.round((n * (SEC_PER_ROW + 4.5)) / conc());
 
@@ -141,11 +151,13 @@ function counts(j) {
   const c = countBy(j.rows, 'state');
   return { total: j.rows.length, queued: c.queued || 0, running: c.running || 0, added: c.added || 0, recrawled: c.recrawled || 0, skipped: c.skipped || 0, failed: c.failed || 0, invalid: c.invalid || 0 };
 }
+// 들어간 법인 — 법인을 고르던 때(12-03 전) 기록은 j.corp 하나
+const corpsOfJob = (j) => j.corps || (j.corp ? [j.corp] : []);
 function view(j, full = true) {
   const c = counts(j), left = c.queued + c.running;
-  const v = { id: j.id, corp: j.corp, file: j.file, by: j.by && { name: j.by.name, email: j.by.email }, status: j.status, pause: j.pause || null, existing: j.existing, notify: !!j.notify,
+  const v = { id: j.id, corps: corpsOfJob(j), file: j.file, by: j.by && { name: j.by.name, email: j.by.email }, status: j.status, pause: j.pause || null, existing: j.existing, notify: !!j.notify,
     createdAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt || null, resumeAt: j.resumeAt || null, counts: c, etaSec: j.status === 'running' || j.status === 'paused' ? etaSec(left) : 0, mailed: j.mailed || null };
-  if (full) v.rows = j.rows.map((r) => ({ row: r.row, model: r.model, url: r.url, state: r.state, code: r.code || '', reason: r.reason || '', warn: r.warn || '', slug: r.slug || '', ms: r.ms || 0, at: r.at || 0 }));
+  if (full) v.rows = j.rows.map((r) => ({ row: r.row, corp: r.corp ?? j.corp ?? '', model: r.model, url: r.url, state: r.state, code: r.code || '', reason: r.reason || '', warn: r.warn || '', slug: r.slug || '', ms: r.ms || 0, at: r.at || 0 }));
   return v;
 }
 
@@ -210,7 +222,7 @@ async function resume(j, why) {
 async function mailDone(j) {
   if (!j.notify || !j.by || !j.by.email || !deps.mailReady()) return;
   try {
-    const m = require('./bulk-mail').buildImportDone({ id: j.id, corp: roles.CORP_CODE[j.corp] || j.corp.toUpperCase(), file: j.file, total: j.rows.length, counts: counts(j), base: j.base }, j.by.lang === 'ko' ? 'ko' : 'en');
+    const m = require('./bulk-mail').buildImportDone({ id: j.id, corp: corpsOfJob(j).map((c) => roles.CORP_CODE[c] || c.toUpperCase()).join(' · '), file: j.file, total: j.rows.length, counts: counts(j), base: j.base }, j.by.lang === 'ko' ? 'ko' : 'en');
     await deps.mail({ to: [j.by.email], subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}) });
     j.mailed = { to: j.by.email, at: Date.now() };
   } catch (e) { j.mailed = { error: e.code || e.message, at: Date.now() }; console.warn('[import] mail', j.id, e.message); }
@@ -247,34 +259,34 @@ async function writeXlsx(sheet, rows, widths = []) {
 }
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const RESULT = { added: 'Added', recrawled: 'Crawled again', skipped: 'Skipped (already in CLIA)', failed: 'Failed', invalid: 'Not run', queued: 'Waiting', running: 'Running' };
-const REASON = { bad_url: 'Not a web address', not_lg: 'Not a www.lg.com address', not_product: 'Not an LG.com product address', wrong_corp: "Not this corporation's LG.com", dup: 'Same URL as an earlier row', no_url: 'URL is empty', no_model: 'Model is empty', model_mismatch: "Model doesn't match the URL" };
+const REASON = { bad_url: 'Not a web address', not_lg: 'Not a www.lg.com address', no_country: 'No country in the URL', not_clia_corp: 'Country not in CLIA', not_product: 'Not an LG.com product address', dup: 'Same URL as an earlier row', no_url: 'URL is empty', model_mismatch: "Model doesn't match the URL" };
 
 // ── API ──
 const { admin } = require('./auth/routes');
 const json = express.json({ limit: '256kb' });
 const raw = express.raw({ type: () => true, limit: MAX_MB + 'mb' });
 const bad = (res, code, status = 400) => res.status(status).json({ code });
-const previews = new Map();   // token → { corp, file, rows, by, at } (30분)
+const previews = new Map();   // token → { file, rows, by, at } (30분)
 const base = (req) => (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '');
 
 router.get('/api/v1/admin/imports/template.xlsx', admin, async (req, res) => {
-  const buf = await writeXlsx('Products', [['Model', 'LG.com URL', 'Note'], ['OLED65C4PTA', 'https://www.lg.com/th/tvs-soundbars/oled-evo/oled65c4pta/', 'Example — delete this row']], [22, 70, 30]);
-  res.set({ 'Content-Type': XLSX, 'Content-Disposition': 'attachment; filename="clia-product-import-template.xlsx"' }).send(buf);
+  const buf = await writeXlsx('Register products', [['LG.com URL', 'Model', 'Note'], ['https://www.lg.com/th/tvs-soundbars/oled-evo/oled65c4pta/', 'OLED65C4PTA', 'Example — delete this row'], ['https://www.lg.com/sg/tvs-soundbars/oled-evo/oled65c4psa/', '', 'Model can be empty']], [70, 22, 30]);
+  res.set({ 'Content-Type': XLSX, 'Content-Disposition': 'attachment; filename="clia-register-products-template.xlsx"' }).send(buf);
 });
 router.post('/api/v1/admin/imports/preview', admin, raw, async (req, res) => {
-  const corp = String(req.query.corp || '');
-  if (!roles.CORPS.includes(corp)) return bad(res, 'bad_corp');
   if (!Buffer.isBuffer(req.body) || !req.body.length) return bad(res, 'no_file');
   let parsed;
   try { parsed = await readRows(req.body); } catch (_) { return bad(res, 'not_xlsx'); }
   if (!parsed.rows.length) return bad(res, 'empty');
   if (parsed.rows.length > MAX_ROWS) return res.status(400).json({ code: 'too_many', max: MAX_ROWS, rows: parsed.rows.length });
-  const rows = check(parsed.rows, corp), c = countBy(rows, 'status');
+  const rows = check(parsed.rows), c = countBy(rows, 'status');
+  const ok = rows.filter((r) => r.status === 'new' || r.status === 'exists'), byCorp = countBy(ok, 'corp');
   const token = crypto.randomBytes(12).toString('hex');
   for (const [k, v] of previews) if (Date.now() - v.at > 30 * 60 * 1000) previews.delete(k);
-  previews.set(token, { corp, file: String(req.query.file || '').slice(0, 120), rows, by: req.admin.id, at: Date.now() });
-  res.json({ token, corp, file: String(req.query.file || '').slice(0, 120), max: MAX_ROWS, rows,
-    counts: { total: rows.length, new: c.new || 0, exists: c.exists || 0, wrong_corp: c.wrong_corp || 0, dup: c.dup || 0, bad: c.bad || 0, warn: rows.filter((r) => r.warn).length },
+  previews.set(token, { file: String(req.query.file || '').slice(0, 120), rows, by: req.admin.id, at: Date.now() });
+  res.json({ token, file: String(req.query.file || '').slice(0, 120), max: MAX_ROWS, rows,
+    corps: corpsIn(ok).map((k) => ({ corp: k, rows: byCorp[k] })),
+    counts: { total: rows.length, new: c.new || 0, exists: c.exists || 0, dup: c.dup || 0, bad: c.bad || 0, warn: rows.filter((r) => r.warn).length },
     eta: { skip: etaSec(c.new || 0), recrawl: etaSec((c.new || 0) + (c.exists || 0)), conc: conc() } });
 });
 router.post('/api/v1/admin/imports', admin, json, async (req, res) => {
@@ -282,14 +294,14 @@ router.post('/api/v1/admin/imports', admin, json, async (req, res) => {
   if (!p || p.by !== req.admin.id) return bad(res, 'preview_expired', 410);
   const existing = b.existing === 'recrawl' ? 'recrawl' : 'skip';
   const rows = p.rows.map((r) => {
-    const o = { row: r.row, model: r.model, url: r.url, slug: r.slug || '', warn: r.warn || '' };
+    const o = { row: r.row, corp: r.corp || '', model: r.model, url: r.url, slug: r.slug || '', warn: r.warn || '' };
     if (r.status === 'new') return { ...o, state: 'queued' };
     if (r.status === 'exists') return existing === 'recrawl' ? { ...o, state: 'queued', force: true } : { ...o, state: 'skipped', code: 'exists' };
     return { ...o, state: 'invalid', code: r.reason || r.status, reason: REASON[r.reason] || '' };
   });
   const id = 'imp_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
   const by = { id: req.admin.id, name: req.admin.name, email: req.admin.email, lang: req.admin.lang };
-  const j = { id, corp: p.corp, file: p.file, by, existing, notify: b.notify !== false, base: base(req), createdAt: Date.now(), startedAt: Date.now(), status: 'running', rows };
+  const j = { id, corps: corpsIn(rows.filter((r) => r.state !== 'invalid')), file: p.file, by, existing, notify: b.notify !== false, base: base(req), createdAt: Date.now(), startedAt: Date.now(), status: 'running', rows };
   previews.delete(String(b.token));
   jobs.set(id, j);
   await save(j);
@@ -333,11 +345,12 @@ router.get('/api/v1/admin/imports/:id/result.xlsx', admin, async (req, res) => {
   const j = await load(req.params.id);
   if (!j) return bad(res, 'not_found', 404);
   const b = base(req);
-  const rows = [['Row', 'Model', 'LG.com URL', 'Result', 'Reason', 'Warning', 'CLIA link', 'Time (s)']]
-    .concat(j.rows.map((r) => [String(r.row), r.model, r.url, RESULT[r.state] || r.state, r.state === 'failed' ? r.reason || r.code : r.state === 'invalid' ? REASON[r.code] || r.code : '', REASON[r.warn] || '',
-      ['added', 'recrawled', 'skipped'].includes(r.state) && r.slug ? `${b}/review/?url=${encodeURIComponent(r.url)}&country=${j.corp}` : '', r.ms ? String(Math.round(r.ms / 1000)) : '']));
-  const buf = await writeXlsx('Result', rows, [6, 20, 60, 24, 36, 26, 50, 9]);
-  res.set({ 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="clia-import-${j.corp}-${j.id.slice(4)}.xlsx"` }).send(buf);
+  // 시각 칸은 없다 — 걸린 시간(초)만. 행 법인은 법인 코드(LGETH …)
+  const rows = [['Row', 'Corporation', 'Model', 'LG.com URL', 'Result', 'Reason', 'Warning', 'CLIA link', 'Time (s)']]
+    .concat(j.rows.map((r) => { const corp = r.corp ?? j.corp ?? ''; return [String(r.row), roles.CORP_CODE[corp] || '', r.model, r.url, RESULT[r.state] || r.state, r.state === 'failed' ? r.reason || r.code : r.state === 'invalid' ? REASON[r.code] || r.code : '', REASON[r.warn] || '',
+      ['added', 'recrawled', 'skipped'].includes(r.state) && r.slug && corp ? `${b}/review/?url=${encodeURIComponent(r.url)}&country=${corp}` : '', r.ms ? String(Math.round(r.ms / 1000)) : '']; }));
+  const buf = await writeXlsx('Result', rows, [6, 12, 20, 60, 24, 30, 26, 50, 9]);
+  res.set({ 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="clia-register-products-${corpsOfJob(j).join('-') || 'none'}-${j.id.slice(4)}.xlsx"` }).send(buf);
 });
 
-module.exports = { router, resumeAll, readRows, check, urlProblem, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
+module.exports = { router, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
