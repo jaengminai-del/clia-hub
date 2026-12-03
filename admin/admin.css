@@ -29,5 +29,21 @@ body.clia-admin { margin: 0; font-family: var(--clia-font); background: var(--cl
   .adm-who { display: none; }
   .adm-top { padding: 0 12px; gap: 10px; }
   .adm-top .tb-div, .adm-badge { display: none; }
+  .clia-admin .clia-card-flush { overflow-x: auto; }   /* 넓은 표(계정 · 가져오기)는 카드 안에서 옆으로 */
+  .clia-admin .lt td, .clia-admin .lt th { white-space: nowrap; }
   .adm-lang { height: 34px; padding-inline: 12px 30px; font-size: 13px; background-position: right 10px center; }
 }
+/* 제품 가져오기 (2026-12-03, admin/products/) — 진행 막대 · 숫자 줄 */
+.adm-bar { height: 8px; border-radius: 999px; background: var(--clia-gray-100); overflow: hidden; display: flex; }
+.adm-bar > i { display: block; height: 100%; background: var(--clia-gray-900); }
+.adm-bar > i.fail { background: var(--clia-brand); }
+.adm-bar > i.skip { background: var(--clia-gray-300); }
+.adm-stats { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 14px 0 4px; }
+.adm-stats div { display: flex; flex-direction: column; gap: 2px; min-width: 88px; }
+.adm-stats dt { color: var(--clia-gray-500); font-size: 12px; }
+.adm-stats dd { margin: 0; font-size: 20px; font-weight: 700; color: var(--clia-gray-900); }
+.adm-url { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; color: var(--clia-gray-600); }
+.adm-sum { padding: 20px 24px; }
+.adm-note { color: var(--clia-gray-600); font-size: 13px; line-height: 1.6; margin: 6px 0 0; }
+.adm-pv > * + * { margin-top: 16px; }
+.adm-pv .adm-stats { margin-top: 18px; }

@@ -322,3 +322,4 @@ router.get('/api/v1/accounts/:id/events', admin, async (req, res) => {
 });
 
 module.exports = { router };
+module.exports.admin = admin;   // 관리자만 (어드민 API — admin-imports.js 도 쓴다)
