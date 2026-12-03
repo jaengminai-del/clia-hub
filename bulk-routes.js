@@ -511,8 +511,8 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   const self = String(b.action || '') === 'ok' ? guard.selfApproval(req, [j.createdBy && j.createdBy.id]) : null;
   if (self === 'self_approval') return res.status(403).json({ error: 'self_approval', code: 'self_approval' });
   const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), who.by || b.by, !!b.override, b.reviewed,
-    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations }).catch((e) => ({ error: e.message, status: 500 }));
-  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations, checklist: b.checklist, checkMode: b.checkMode }).catch((e) => ({ error: e.message, status: 500 }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(bulkJobs.jobView(j));
 });
 
