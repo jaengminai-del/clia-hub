@@ -8,7 +8,7 @@
   PDP Clinic (2026-12-03, 예전 Archive 자리): 지금 라이브인 마켓 PDP 의 설명 칸을 진단 → CLIA 로 고치기. 데이터 /api/v1/archive/* (archive.js)
   · 맨 위 한 줄: 제목 · Shopee | Lazada · 나라 · (오른쪽) 기준일(가장 최근 업로드, 7일 넘으면 heritage 색) · 새 엑셀 올리기(기록만) · Fix N with CLIA
   · 왼쪽 패널 (버튼 줄 아래부터 바닥까지, 폭 300, 패널 안에서만 스크롤): 숫자 칸 Needs fix · Review · Good (· Downloaded) · 'Live N of M products'
-    · 묶음 카드 3개 (Missing · Looks broken · Could be better): 줄 = 문제 이름 + 개수 (누르면 그 문제 있는 PDP 만) · 0 인 것은 맨 아래 흐린 한 줄
+    · 묶음 카드 3개 (Missing · Looks broken · Could be better): 줄 = 문제 이름 + 개수 (누르면 그 문제 있는 PDP 만) · 머리줄 합계 = 그 묶음 문제가 있는 상품 수 · 0 인 것은 맨 아래 흐린 한 줄
   · 카드 격자는 패널 오른쪽 전체 (1440 에서 한 줄 6개)
   · 카드 = PDP 를 위에서부터 통째로 줄여 그림 (설명 폭 Shopee 873 · Lazada 798 기준) · 사람이 정한 것은 'Set by you'
   · 카드를 누르면 한 장씩 보기 (벌크 Review 와 같은 모양: 가운데 큰 PDP · 양옆 이전/다음 흐릿하게 · 끌기 · ← →) — 옆에 문제 목록 (번호 1:1),
@@ -53,9 +53,10 @@ button,select,input{font:inherit;color:inherit}
 /* 왼쪽 패널 (맨 위 버튼 줄 아래부터 바닥까지, 폭 300 · 흰 바탕 · 패널 안에서만 스크롤): 숫자 칸 3개 · 상품 수 · 묶음 카드 3개 */
 .body{flex:1;min-height:0;display:flex}
 .side{flex:none;width:300px;background:#fff;border-inline-end:1px solid var(--line);overflow-y:auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:12px}
-.side .tg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.side .tg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.side .tg.n4{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.tg.n4 .st{padding:6px 7px}.tg.n4 .st b{font-size:18px}.tg.n4 .st span{font-size:11px}
 .st{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
-.st b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:12px;line-height:1.25;color:var(--g500);max-width:100%;overflow-wrap:anywhere}   /* 좁은 칸에서 긴 이름(de 'Korrektur nötig')은 두 줄로 — 자르지 않는다 */
+.st b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:12px;line-height:1.25;color:var(--g500);max-width:100%;overflow-wrap:break-word;hyphens:auto}   /* 좁은 칸에서 긴 이름(de 'Korrektur nötig')은 두 줄로 — 자르지 않는다 */
 .st.fx b{color:var(--heritage)}.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
 .tot{margin-top:-4px;font-size:13px;color:var(--g500);font-variant-numeric:tabular-nums}
 #secs{display:flex;flex-direction:column;gap:12px}
@@ -194,7 +195,7 @@ button,select,input{font:inherit;color:inherit}
     en: { noChange: 'No changes', res: { products: 'Products', live: 'Live', new: 'New', changed: 'Changed', same: 'Same', notLive: 'Not live' }, tot: (l, a) => `Live ${l} of ${a} products`, totNo: (a) => `${a} products · No live status`,
       err: { no_desc: 'No description column', no_id: 'No product ID column', no_rows: 'No product rows', market_unknown: 'Not a Shopee or Lazada file', country_unknown: 'Country not recognised',
         wrong_country: (s, d) => `Not a ${s} file${d}`, same_file: (d) => `No change — already uploaded (${d})`, not_excel: 'Not an Excel file', excluded: 'Upload excluded', not_recorded: 'Not recorded', network: 'Upload failed' },
-      tiles: { fix: 'Needs fix', review: 'Review', good: 'Good', downloaded: 'Downloaded' }, fixN: (n) => `Fix ${n} with CLIA`, fix1: 'Fix with CLIA', up: 'Upload new Excel', uploading: 'Uploading…',
+      tiles: { fix: 'Needs fix', review: 'Review', good: 'Good', downloaded: 'Down\u00ADloaded' }, fixN: (n) => `Fix ${n} with CLIA`, fix1: 'Fix with CLIA', up: 'Upload new Excel', uploading: 'Uploading…',
       data: (d) => `Data: ${d}`, next: 'Next', hist: 'History', issues: 'Issues', orig: 'Original Excel', clia: 'CLIA', upd: 'Uploaded', ups: (n) => `${n} uploads`, nolive: 'No live status', notin: (n) => `${n} not in latest file`, none: 'Nothing here', drop: 'Drop Excel to update',
       secs: { missing: 'Missing', broken: 'Looks broken', better: 'Could be better' },
       rail: { nodesc: 'No description', noimg: 'No images', few: 'Too few images', testtext: 'Test text', small: 'Small images', blurry: 'Blurry images', repeated: 'Repeated image', cantopen: "Can't open", mid: '4–7 images', notext: 'No text', short: 'Short text' },
@@ -286,17 +287,19 @@ button,select,input{font:inherit;color:inherit}
     if (my !== S.seq) return null;
     S.width = d.width || 873;
     const g = d.groups || {};
-    $('tiles').innerHTML = ['fix', 'review', 'good', ...(g.downloaded ? ['downloaded'] : [])].map((k) => `<button type="button" class="st${k === 'fix' ? ' fx' : ''}${S.group === k ? ' on' : ''}" data-g="${k}" aria-pressed="${S.group === k}"><b>${g[k] || 0}</b><span>${esc(T.tiles[k])}</span></button>`).join('');
+    const tk = ['fix', 'review', 'good', ...(g.downloaded ? ['downloaded'] : [])];   // Downloaded 는 0 이면 칸을 안 그림 · 있으면 4칸이 한 줄에
+    $('tiles').classList.toggle('n4', tk.length === 4);
+    $('tiles').innerHTML = tk.map((k) => `<button type="button" class="st${k === 'fix' ? ' fx' : ''}${S.group === k ? ' on' : ''}" data-g="${k}" aria-pressed="${S.group === k}"><b>${g[k] || 0}</b><span>${esc(T.tiles[k])}</span></button>`).join('');
     const r = (d.rail || {})[S.group] || {};
     const shown = new Set(d.railKeys || Object.values(RAIL).flat());   // 그 나라에 해당 없는 문제는 숨김 (CLINIC_RULES)
     S.notInLatest = new Set(d.notInLatest || []); S.live = (d.statuses || {}).live || 0; S.allN = Object.values(d.statuses || {}).reduce((x, y) => x + y, 0);
     // 글이 필수인 나라(TH): 'No text' 는 Missing 묶음에 (선택인 나라는 숨김)
     const secs = d.textRule === 'required' ? { missing: [...RAIL.missing, 'notext'], broken: RAIL.broken, better: RAIL.better.filter((k) => k !== 'notext') } : RAIL;
-    // 묶음 카드 3개: 머리줄 = 점 + 이름 + 합계 · 줄 = 문제 이름 + 개수 · 0 인 것은 맨 아래 흐린 한 줄로 모아서 (골라 둔 것은 0 이어도 줄로)
+    // 묶음 카드 3개: 머리줄 = 점 + 이름 + 합계(그 묶음 문제가 있는 상품 수 — 숫자 칸과 같은 단위) · 줄 = 문제 이름 + 개수 · 0 인 것은 맨 아래 흐린 한 줄로 모아서 (골라 둔 것은 0 이어도 줄로)
     $('secs').innerHTML = Object.entries(secs).map(([sec, ks]) => {
       const vis = ks.filter((k) => shown.has(k)), rows = vis.filter((k) => r[k] || S.p === k), zero = vis.filter((k) => !r[k] && S.p !== k);
       if (!vis.length) return '';
-      return `<section class="sec ${sec}" data-sec="${sec}"><h3><i aria-hidden="true"></i><span>${esc(T.secs[sec])}</span><b>${vis.reduce((n, k) => n + (r[k] || 0), 0)}</b></h3>${rows.map((k) =>
+      return `<section class="sec ${sec}" data-sec="${sec}"><h3><i aria-hidden="true"></i><span>${esc(T.secs[sec])}</span><b>${((d.secs || {})[S.group] || {})[sec] || 0}</b></h3>${rows.map((k) =>
         `<button type="button" class="rw${S.p === k ? ' on' : ''}" data-p="${k}" aria-pressed="${S.p === k}"><span>${esc(T.rail[k])}</span><b>${r[k] || 0}</b></button>`).join('')}${zero.length
         ? `<div class="z">${zero.map((k) => `<span data-z="${k}">${esc(T.rail[k])} · 0</span>`).join('')}</div>` : ''}</section>`;
     }).join('');

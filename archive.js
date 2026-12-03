@@ -1197,7 +1197,9 @@ async function filtered({ market, country, q, days, batch }) {
 //   status: 'live'(화면 API 기본) | 'not-live' | 'unknown' | 'all'(라이브러리 기본)
 const GROUPS = ['fix', 'review', 'good', 'downloaded'];
 const RAIL = { missing: ['nodesc', 'noimg', 'few', 'testtext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'notext', 'short'] };
-const RAIL_OF = { smallish: 'small', softish: 'blurry' };   // 레일 한 칸 = Fix 와 Review 단계를 합쳐서 (작은 이미지 · 흐린 이미지)
+const RAIL_OF = { smallish: 'small', softish: 'blurry' };
+// 왼쪽 패널 묶음 (화면과 같은 나눔): 글이 필수인 나라(TH)는 'No text' 가 Missing 묶음
+const secsOf = (cc) => (ruleOf(cc).text === 'required' ? { missing: [...RAIL.missing, 'notext'], broken: RAIL.broken, better: RAIL.better.filter((k) => k !== 'notext') } : RAIL);   // 레일 한 칸 = Fix 와 Review 단계를 합쳐서 (작은 이미지 · 흐린 이미지)
 const railKeys = (dx) => [...new Set(Object.keys(dx || {}).map((k) => RAIL_OF[k] || k))];
 // 사람 판정(vd)이 진단보다 먼저. 판정 뒤에 CLIA 결과를 받았으면 Downloaded (그 반대면 판정)
 const groupOf = (e) => (e.dl && !(e.vd && e.vdAt > Date.parse(e.dl + (/Z$/.test(e.dl) ? '' : 'Z'))) ? 'downloaded' : e.vd || e.lvl || 'good');
@@ -1295,15 +1297,18 @@ async function summary(o) {
   const railZero = () => zero(Object.values(RAIL).flat());
   if (s.bad) return { total: 0, groups: zero(GROUPS), rail: Object.fromEntries(GROUPS.map((g) => [g, railZero()])), status: 'live', statuses: zero(STATUSES), dataAt: null, combos: zero(COMBOS), pct: zero(COMBOS) };
   const groups = zero(GROUPS), rail = Object.fromEntries(GROUPS.map((g) => [g, railZero()])), combos = zero(COMBOS);
+  // secs[묶음][Missing · Looks broken · Could be better] = 그 묶음 안 문제가 하나라도 있는 상품 수 (숫자 칸과 같은 단위)
+  const SEC = Object.entries(secsOf(o.country)), secs = Object.fromEntries(GROUPS.map((g) => [g, zero(SEC.map((x) => x[0]))]));
   for (const x of s.pids) {
-    const e = s.idx[x], g = groupOf(e);
+    const e = s.idx[x], g = groupOf(e), ks = railKeys(e.dx);
     groups[g]++; combos[comboOf(e)]++;
-    for (const k of railKeys(e.dx)) if (k in rail[g]) rail[g][k]++;
+    for (const k of ks) if (k in rail[g]) rail[g][k]++;
+    for (const [sec, list] of SEC) if (ks.some((k) => list.includes(k))) secs[g][sec]++;
   }
   // 가장 최근 업로드 파일에 없는 상품 (Fix 로 넘길 수 없다 — 화면이 고른 것 중 몇 개인지 작게)
   const man = await latestUploadOfMemo(o.market, o.country), notInLatest = man ? s.pids.filter((x) => !(man.items && x in man.items)) : [];
   const keys = keysFor(o.country);
-  return { total: s.pids.length, groups, rail, status: s.status, statuses: s.statuses, dataAt: s.dataAt, combos, pct: percents(combos, s.pids.length),
+  return { total: s.pids.length, groups, rail, secs, status: s.status, statuses: s.statuses, dataAt: s.dataAt, combos, pct: percents(combos, s.pids.length),
     recent: (await uploadsOf(o.market, o.country)).slice(0, 8).map((m) => (m.kind === 'status-list'
       ? { at: m.at, fileName: m.fileName, kind: 'status-list', live: (m.stats || {}).live || 0, notLive: (m.stats || {}).notLive || 0 }
       : { at: m.at, fileName: m.fileName, kind: 'upload', products: Object.keys(m.items || {}).length, new: (m.stats || {}).newItems || 0, changed: (m.stats || {}).newVersions || 0, same: (m.stats || {}).same || 0 })),

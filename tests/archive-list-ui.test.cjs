@@ -221,13 +221,31 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
   assert.equal(await pg.textContent('#tot'), 'Live 7 of 8 products');
   assert.ok(await pg.$eval('#tot', (x) => x.getBoundingClientRect().top) > await pg.$eval('#tiles', (x) => x.getBoundingClientRect().bottom) - 1);
   assert.equal(await pg.$('#chips'), null); assert.equal(await pg.$('#rail'), null);
+  // Downloaded 칸: 0 이면 안 그림 (3칸) · 있으면 4칸이 한 줄에, 글자는 자르지 않음 (5개 언어)
+  assert.equal(await pg.$('#tiles [data-g="downloaded"]'), null);
+  for (const lang of ['en', 'ko', 'th', 'de', 'ar']) {
+    const q4 = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await q4.route(/\/api\/v1\/archive\/summary/, async (r) => { const res = await r.fetch(); const j = await res.json(); j.groups.downloaded = 12; await r.fulfill({ response: res, json: j }); });
+    await q4.goto(`${base}/archive/?lang=${lang}&country=th&market=lazada`);
+    await q4.waitForSelector('#tiles [data-g="downloaded"]');
+    const t4 = await q4.$$eval('#tiles .st', (s) => { const sd = document.getElementById('side').getBoundingClientRect(); return s.map((x) => { const r = x.getBoundingClientRect(), sp = x.querySelector('span'); return [Math.round(r.top), r.left >= sd.left && r.right <= sd.right, sp.scrollWidth <= sp.clientWidth]; }); });   // 패널 안 (ar 은 오른쪽)
+    assert.equal(t4.length, 4, lang);
+    assert.ok(t4.every((x) => x[0] === t4[0][0] && x[1] && x[2]), lang + ' ' + JSON.stringify(t4));
+    await q4.close();
+  }
   // 묶음 카드 3개: 머리줄 = 점 + 대문자 이름 + 합계 · 줄 = 문제 이름(14.5px) + 개수 알약 · 0 은 맨 아래 흐린 한 줄 · 아이콘 없음
   const secs = await pg.$$eval('#secs .sec', (ss) => ss.map((x) => ({ sec: x.dataset.sec, head: getComputedStyle(x.querySelector('h3')).textTransform + ' ' + x.querySelector('h3 span').textContent, total: x.querySelector('h3 b').textContent,
     dot: getComputedStyle(x.querySelector('h3 i')).backgroundColor, rows: [...x.querySelectorAll('.rw')].map((r) => [r.dataset.p, r.querySelector('b').textContent]), zero: [...x.querySelectorAll('.z span')].map((z) => z.textContent) })));
+  // 머리줄 합계 = 그 묶음 문제가 하나라도 있는 상품 수 (숫자 칸과 같은 단위 — 줄 알약의 합이 아님). 목록 API 의 상품별 문제로 따로 센다
+  const fixItems = (await (await fetchReal(`${base}/api/v1/archive/list?market=lazada&country=th&group=fix&limit=100`)).json()).items;
+  const SECK = { missing: ['nodesc', 'noimg', 'few', 'testtext', 'notext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'short'] };
+  const want = Object.fromEntries(Object.entries(SECK).map(([k, ks]) => [k, String(fixItems.filter((x) => x.rail.some((r) => ks.includes(r))).length)]));
   assert.deepEqual(secs.map((x) => [x.sec, x.head, x.total, x.rows]), [
-    ['missing', 'uppercase Missing', '5', [['nodesc', '1'], ['noimg', '1'], ['few', '2'], ['notext', '1']]],
-    ['broken', 'uppercase Looks broken', '1', [['cantopen', '1']]],
-    ['better', 'uppercase Could be better', '6', [['mid', '2'], ['short', '4']]]]);
+    ['missing', 'uppercase Missing', want.missing, [['nodesc', '1'], ['noimg', '1'], ['few', '2'], ['notext', '1']]],
+    ['broken', 'uppercase Looks broken', want.broken, [['cantopen', '1']]],
+    ['better', 'uppercase Could be better', want.better, [['mid', '2'], ['short', '4']]]]);
+  assert.ok(+want.better < 6, 'a product with two "better" problems is counted once: ' + want.better);   // 알약 합(2 + 4)보다 적다
+  assert.ok(secs.every((x) => +x.total <= 6));   // 어느 묶음도 Needs fix 6개를 넘지 않는다
   assert.deepEqual(secs.map((x) => x.dot), ['rgb(165, 0, 52)', 'rgb(165, 0, 52)', 'rgb(168, 162, 154)']);   // Fix 쪽 heritage · Could be better 회색
   for (const x of secs) assert.ok(x.zero.every((z) => / · 0$/.test(z)), JSON.stringify(x.zero));
   assert.ok(secs[0].zero.includes('Test text · 0'), JSON.stringify(secs[0].zero));
