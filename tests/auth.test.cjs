@@ -17,10 +17,10 @@ const jobs = require('../bulk-jobs');
 const cstore = require('../crawl-store');
 
 // 권한 표 (회의 결정 그대로 — 코드의 표와 따로 적는다)
-const CAP_ROLES = {   // 2026-12-03: 관리자 · 에디터 · 뷰어 — 승인은 관리자만
+const CAP_ROLES = {   // 2026-12-03 장혁님 결정: 관리자 · 에디터 · 뷰어 — 에디터도 승인 (담당 법인 안에서), 모든 법인은 관리자만
   read: ['admin', 'editor', 'viewer'], crawl: ['admin', 'editor'], build: ['admin', 'editor'],
   'bulk.run': ['admin', 'editor'], 'bulk.view': ['admin', 'editor', 'viewer'], 'bulk.download': ['admin', 'editor', 'viewer'],
-  'review.read': ['admin', 'editor', 'viewer'], 'review.approve': ['admin'], 'review.changes': ['admin', 'editor'],
+  'review.read': ['admin', 'editor', 'viewer'], 'review.approve': ['admin', 'editor'], 'review.changes': ['admin', 'editor'],
   'review.prepare': ['admin', 'editor'], 'archive.read': ['admin', 'editor', 'viewer'], accounts: ['admin'],
   user: ['admin', 'editor', 'viewer'], public: ['admin', 'editor', 'viewer', null], 'admin-only': ['admin'],
 };
@@ -158,10 +158,10 @@ test('every route registered in the server code is in the table (no route left o
   assert.deepEqual(missing, []);
   // 표의 역할 권한 = 회의 결정 (위 CAP_ROLES)
   for (const cap of roles.CAPS) assert.deepEqual(ROLE_NAMES.filter((r) => roles.can(r, cap)), CAP_ROLES[cap], cap);
-  assert.deepEqual(ROLE_NAMES.filter((r) => roles.allCorps(r)), ['admin', 'viewer']);
+  assert.deepEqual(ROLE_NAMES.filter((r) => roles.allCorps(r)), ['admin']);
 });
 
-test('corporation scope: jobs, products, review list, crawl URL, approvals; lists are filtered; all-corp roles see everything', async (t) => {
+test('corporation scope: jobs, products, review list, crawl URL, approvals; lists are filtered; only admins see everything', async (t) => {
   await fresh(t); mockData(t);
   const { sid } = await people(t);
   const { call } = await app(t, 'on');
@@ -170,22 +170,30 @@ test('corporation scope: jobs, products, review list, crawl URL, approvals; list
   let r = await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.editor });
   assert.equal(r.status, 403); assert.equal(r.json.code, 'corp_forbidden'); assert.deepEqual(r.json.corps, ['sg']);
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}/file`, { sid: sid.editor })).status, 403);
-  assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.viewer })).status, 200, 'viewer: all corporations');
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.viewer })).status, 403, 'viewer: only its corporations (2026-12-03)');
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${J}`, { sid: sid.viewer })).status, 200);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}/file`, { sid: sid.viewer })).status, 403);
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${SG}`, { sid: sid.admin })).status, 200);
   assert.equal((await call('POST', `/api/v1/bulk/jobs/${SG}/check`, { sid: sid.editor, body: { action: 'ok' } })).status, 403);
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${J}/check`, { sid: sid.editor, body: { action: 'ok' } })).status, 200, 'editor approves in its own corporation');
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${J}/check`, { sid: sid.viewer, body: { action: 'ok' } })).status, 403, 'viewer cannot approve');
   assert.equal((await call('GET', '/api/v1/review/list?country=sg', { sid: sid.editor })).status, 403);
   r = await call('GET', '/api/v1/review/list', { sid: sid.editor });
   assert.equal(r.status, 403); assert.equal(r.json.code, 'corp_required');
-  assert.equal((await call('GET', '/api/v1/review/list', { sid: sid.viewer })).status, 200);
+  assert.equal((await call('GET', '/api/v1/review/list', { sid: sid.viewer })).json.code, 'corp_required');
+  assert.equal((await call('GET', '/api/v1/review/list?country=th', { sid: sid.viewer })).status, 200);
+  assert.equal((await call('GET', '/api/v1/review/list', { sid: sid.admin })).status, 200, 'only admins see every corporation');
   assert.equal((await call('GET', '/api/v1/review/item/www-lg-com-sg-x', { sid: sid.editor })).status, 403);
   assert.equal((await call('POST', '/api/v1/crawl', { sid: sid.editor, body: { url: 'https://www.lg.com/sg/tvs/x/' } })).status, 403);
   assert.equal((await call('POST', '/api/v1/crawl', { sid: sid.editor, body: { url: 'https://www.lg.com/th/tvs/x/' } })).status, 200);
   assert.equal((await call('POST', '/api/v1/approvals', { sid: sid.editor, body: { slugs: ['www-lg-com-th-a', 'www-lg-com-sg-b'], state: 'approved' } })).status, 403);
+  assert.equal((await call('POST', '/api/v1/approvals', { sid: sid.editor, body: { slugs: ['www-lg-com-th-a'], state: 'approved' } })).status, 200, 'list approval in its own corporation');
   assert.equal((await call('GET', '/api/v1/archive/list?country=sg', { sid: sid.editor })).status, 403);
   assert.equal((await call('GET', `/api/v1/review-events?job=${SG}`, { sid: sid.editor })).status, 403);
   // 목록: 담당 법인만 (라우트가 req.authCorps 로 거른다)
   assert.deepEqual((await call('GET', '/api/v1/products', { sid: sid.editor })).json.authCorps, ['th']);
-  assert.equal((await call('GET', '/api/v1/products', { sid: sid.viewer })).json.authCorps, null);
+  assert.deepEqual((await call('GET', '/api/v1/products', { sid: sid.viewer })).json.authCorps, ['th']);
+  assert.equal((await call('GET', '/api/v1/products', { sid: sid.admin })).json.authCorps, null);
 });
 
 test('AUTH_MODE: off changes nothing, soft only records what would be blocked, on blocks; services and the server itself', async (t) => {
@@ -219,7 +227,7 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   assert.ok(warn.mock.calls.some((c) => /would-block 403 forbidden POST \/api\/v1\/crawl/.test(c.arguments[0])));
   process.env.AUTH_MODE = 'on';
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/th/x/' } })).status, 401);
-  // 서버 자기 호출 (시작할 때 만든 값) = system · API 토큰 = operator (설정으로 바꿀 수 있다) · 틀린 값은 그냥 익명
+  // 서버 자기 호출 (시작할 때 만든 값) = system · API 토큰 = editor (설정으로 바꿀 수 있다 · 승인은 admin 토큰만) · 틀린 값은 그냥 익명
   assert.equal((await off.call('GET', '/api/v1/accounts/x/events', { headers: guard.internalHeaders() })).status, 401, 'account APIs need a person');
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, headers: guard.internalHeaders() })).status, 200);
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, headers: { 'x-clia-internal': 'nope' } })).status, 401);
@@ -228,7 +236,10 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   process.env.CLIA_API_TOKEN = 'test-api-token-placeholder'; process.env.EXPORT_TOKEN = 'test-export-token-placeholder'; delete process.env.AUTH_API_TOKEN_ROLE;
   const bearer = { authorization: 'Bearer test-api-token-placeholder' };
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, headers: bearer })).status, 200);
-  assert.equal((await off.call('POST', `/api/v1/bulk/jobs/${J}/check`, { body: { action: 'ok' }, headers: bearer })).status, 403, 'operator token cannot approve');
+  assert.equal((await off.call('POST', `/api/v1/bulk/jobs/${J}/check`, { body: { action: 'ok' }, headers: bearer })).status, 403, 'an API token does not approve (approvals are by a person) unless AUTH_API_TOKEN_ROLE=admin');
+  process.env.AUTH_API_TOKEN_ROLE = 'admin';
+  assert.equal((await off.call('POST', `/api/v1/bulk/jobs/${J}/check`, { body: { action: 'ok' }, headers: bearer })).status, 200, 'admin token approves');
+  delete process.env.AUTH_API_TOKEN_ROLE;
   assert.equal((await off.call('GET', '/api/v1/products', { headers: { 'x-export-token': 'test-export-token-placeholder' } })).status, 200, 'th-batch (EXPORT_TOKEN)');
   process.env.AUTH_API_TOKEN_ROLE = 'viewer';
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/th/x/' }, headers: bearer })).status, 403);
@@ -355,7 +366,7 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   assert.equal((await call('GET', '/api/v1/auth/me', { sid: opSid })).json.user, null, 'suspend ends sessions');
   assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'op@lge.com', password: 'operator pass 6' } })).json.code, 'suspended');
   assert.equal((await call('POST', `/api/v1/accounts/${op.id}/activate`, { sid: bossSid })).status, 200);
-  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/update`, { sid: bossSid, body: { role: 'viewer' } })).json.code, 'last_admin');
+  assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/update`, { sid: bossSid, body: { role: 'viewer', corps: ['th'] } })).json.code, 'last_admin');
   assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/suspend`, { sid: bossSid })).json.code, 'last_admin');
   await call('POST', `/api/v1/accounts/${op.id}/update`, { sid: bossSid, body: { role: 'admin' } });
   assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/suspend`, { sid: bossSid })).json.code, 'self');
@@ -381,13 +392,18 @@ test('decisions by a logged-in person: review-log actor = account id, by = accou
   const server = a.listen(0, '127.0.0.1'); await once(server, 'listening'); t.after(() => new Promise((r) => server.close(r)));
   const base = 'http://127.0.0.1:' + server.address().port;
   const approve = (s0) => fetch(`${base}/api/v1/approvals/${S}`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `${guard.COOKIE}=${s0}` }, body: JSON.stringify({ state: 'approved', by: 'Typed Name' }) });
-  assert.equal((await approve(sid.editor)).status, 403, 'editors cannot approve — admins only (2026-12-03)');
+  assert.equal((await approve(sid.viewer)).status, 403, 'viewers cannot approve');
+  // 에디터도 승인 (담당 법인 th 의 제품) — 승인자 기록은 그 계정 (2026-12-03 장혁님 결정)
+  assert.equal((await approve(sid.editor)).status, 200, 'editors approve in their own corporation');
+  assert.equal(require('../approvals').status(S).by, 'editor Test', 'approval by = account name, not the typed name');
   const r = await approve(sid.admin);
   assert.equal(r.status, 200);
-  assert.equal(require('../approvals').status(S).by, 'Boss Kim', 'approval by = account name, not the typed name');
+  assert.equal(require('../approvals').status(S).by, 'Boss Kim');
   await new Promise((res) => setTimeout(res, 30));
-  const ev = require('../review-log').forSlug(S)[0];
-  assert.equal(ev.by, 'Boss Kim'); assert.equal(ev.actor, store.byEmail('boss@lge.com').id);
+  const evs = require('../review-log').forSlug(S);
+  const byActor = (id) => evs.find((e) => e.actor === id);
+  assert.equal(byActor(store.byEmail('editor@lge.com').id).by, 'editor Test');
+  assert.equal(byActor(store.byEmail('boss@lge.com').id).by, 'Boss Kim');
 });
 
 test('seeded admin, temporary password with forced change, account emails for each event, previews, team/company lists merge typos', async (t) => {
@@ -556,7 +572,12 @@ test('admin invites by email: they fill in name, team, corporation and password 
   r = await call('POST', '/api/v1/auth/reset', { body: { token: thTok, firstName: 'Som', lastName: 'Chai', team: 'TH OBS', corporation: 'th', password: 'somchai pass 1', password2: 'somchai pass 1' } });
   assert.deepEqual([r.json.user.role, r.json.user.corps, r.json.user.team], ['editor', ['th'], 'TH OBS']);
   // 임시 비밀번호로 처음 들어온 때는 메일 코드 없이 바꾼다 (관리자가 준 비밀번호)
+  // 뷰어도 담당 법인을 하나 이상 (2026-12-03) — 모든 법인은 관리자만
   r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { email: 'temp@lge.com', firstName: 'T', lastName: 'P', team: 'HQ', corporation: 'hsad', role: 'viewer', mode: 'temp' } });
+  assert.equal(r.json.code, 'corp_required', 'viewers need a corporation');
+  r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: ['v.open@lge.com'], role: 'viewer', send: false } });
+  assert.equal(r.json.code || r.json.results[0].error, 'corp_required', 'open invites too');
+  r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { email: 'temp@lge.com', firstName: 'T', lastName: 'P', team: 'HQ', corporation: 'hsad', role: 'viewer', corps: ['th'], mode: 'temp' } });
   const tsid = sidOf(await call('POST', '/api/v1/auth/login', { body: { email: 'temp@lge.com', password: r.json.temp } }));
   assert.equal((await call('POST', '/api/v1/auth/password', { sid: tsid, body: { current: r.json.temp, next: 'viewer pass 12' } })).status, 200);
   // 프로필 사진: 본인만 바꾸고 지운다 · 로그인한 사람만 본다 · JPEG · PNG · WebP 만 (첫 바이트로 확인) · 300KB
@@ -706,4 +727,24 @@ test('account mails: each address is logged (masked) with the Resend id or the f
   assert.deepEqual([inv.ok, inv.sent], [true, false]);
   const ie = (await call('GET', `/api/v1/accounts/${store.byEmail('broken.invitee@lge.com').id}/events`, { sid })).json.events.find((e) => e.type === 'mail');
   assert.deepEqual([ie.kind, ie.ok, ie.error], ['join', false, 'http_422']);
+});
+
+test('viewers from before 2026-12-03 (all corporations, no list): they see nothing and the accounts page shows "Needs corporation" until an admin picks one', async (t) => {
+  await fresh(t); mockData(t);
+  const { call } = await app(t, 'on');
+  const { sid } = await people(t);
+  const v = store.byEmail('viewer@lge.com');
+  v.corps = [];   // 예전 뷰어 (모든 법인이라 비워 둠)
+  assert.equal(store.view(v).needsCorp, true);
+  assert.equal(store.view(store.byEmail('editor@lge.com')).needsCorp, false);
+  assert.equal(store.view(store.byEmail('boss@lge.com')).needsCorp, false, 'admins cover every corporation');
+  const row = (await call('GET', '/api/v1/accounts', { sid: sid.admin })).json.accounts.find((a) => a.id === v.id);
+  assert.equal(row.needsCorp, true);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${J}`, { sid: sid.viewer })).status, 403, 'no corporation → nothing');
+  assert.deepEqual((await call('GET', '/api/v1/products', { sid: sid.viewer })).json.authCorps, []);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sid.viewer })).json.user.needsCorp, true, 'the denied screen says to ask an admin');
+  // 법인 없이 바꾸기는 막고, 고르면 풀린다
+  assert.equal((await call('POST', `/api/v1/accounts/${v.id}/update`, { sid: sid.admin, body: { role: 'viewer' } })).json.code, 'corp_required');
+  assert.equal((await call('POST', `/api/v1/accounts/${v.id}/update`, { sid: sid.admin, body: { role: 'viewer', corps: ['th'] } })).status, 200);
+  assert.equal(store.view(store.byEmail('viewer@lge.com')).needsCorp, false);
 });

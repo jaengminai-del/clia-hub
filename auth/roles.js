@@ -4,8 +4,9 @@
  * 역할 (ROLES): 무엇을 할 수 있는지(caps) + 법인 범위(all: 모든 법인 · 아니면 계정의 담당 법인만)
  *   세 가지 (2026-12-03 피드백 — 예전 operator · approver · channel 은 editor 로 옮긴다, LEGACY)
  *   admin    관리자   전부 + 계정 관리 · Review 승인 · 모든 법인
- *   editor   에디터   담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정 · 수정 요청) · 공유 링크 · 엑셀 받기 · Archive — 승인은 못 한다 (관리자만)
- *   viewer   뷰어     모든 법인 읽기 · 엑셀 받기 (바꾸지 못한다)
+ *   editor   에디터   담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정 · 수정 요청) · Review 승인 · 공유 링크 · 엑셀 받기 · Archive
+ *   viewer   뷰어     담당 법인 읽기 · 엑셀 받기 (바꾸지 못한다)
+ *   (2026-12-03 장혁님 결정) 에디터도 승인한다 · 뷰어도 담당 법인만 — 모든 법인은 관리자뿐. 담당 법인이 없는 계정은 아무것도 못 본다 (계정 관리에 「법인 지정 필요」)
  *
  * 주소 (ROUTES): [방법, 주소, 권한, 법인 찾는 법]. 위에서부터 처음 맞는 줄. 표에 없는 /api/ 는 admin 만 (닫힌 쪽이 기본).
  *   권한 'public' = 로그인 없이 · 'user' = 로그인한 활성 계정이면 누구나 · 그 밖은 CAPS 중 하나 (함수면 요청을 보고 고른다)
@@ -18,8 +19,8 @@ const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download'
 
 const ROLES = {
   admin: { all: true, caps: CAPS },
-  editor: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.changes', 'review.prepare', 'archive.read'] },
-  viewer: { all: true, caps: ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read'] },
+  editor: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.approve', 'review.changes', 'review.prepare', 'archive.read'] },
+  viewer: { all: false, caps: ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read'] },
 };
 // 화면 말 (계정 관리 · 허브) — 다섯 언어
 const ROLE_LABEL = {
@@ -38,7 +39,7 @@ const ORGS = [...CORPS, 'hsad', 'other'];
 // 소속 법인 이름 (2026-12-02 피드백 — 가입 · 계정 화면 · 메일): LG전자 법인 코드. 담당 법인(권한) 목록은 나라 이름 그대로
 const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };
 
-// 벌크 Check · Review 버튼: 승인은 approver · admin, 수정 요청은 + operator, 빼기 · 되돌리기 · 다시 준비는 operator
+// 벌크 Check · Review 버튼: 승인은 review.approve, 수정 요청은 review.changes, 빼기 · 되돌리기 · 다시 준비는 bulk.run (지금은 에디터 · 관리자 모두)
 const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
 
 const ROUTES = [

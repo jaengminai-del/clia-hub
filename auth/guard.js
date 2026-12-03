@@ -93,6 +93,8 @@ async function decide(req, who) {
   if (who.kind === 'user' && who.status !== 'active') return { ok: false, status: 403, code: who.status === 'must_change' ? 'password_change_required' : 'pending', need };
   if (need === 'admin-only') return who.role === 'admin' ? { ok: true, need } : { ok: false, status: 403, code: 'forbidden', need };
   if (!roles.can(who.role, need)) return { ok: false, status: 403, code: 'forbidden', need };
+  // 승인은 사람만 (승인자 기록 = 계정 id · 이름). 2026-12-03 에디터가 승인할 수 있게 되면서 기본 에디터인 API 토큰은 승인에서 뺀다 — AUTH_API_TOKEN_ROLE=admin 일 때만
+  if (who.kind === 'token' && need === 'review.approve' && who.role !== 'admin') return { ok: false, status: 403, code: 'forbidden', need };
   if (corp === 'list') { req.authCorps = who.all ? null : who.corps.slice(); return { ok: true, need }; }
   if (corp && !who.all) {
     const cs = await corpsOf(req, corp, params);

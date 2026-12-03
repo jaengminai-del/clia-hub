@@ -25,6 +25,8 @@
     return d;
   };
   const EMBED = qs.get('embed') === '1';
+  // 승인 권한(review.approve)이 없는 역할(뷰어)에게는 Check · Review 의 승인 버튼을 숨긴다 (2026-12-03, bulk/index.html .no-decide). 로그인 안 한 공유 링크는 그대로
+  if (!SHARE) fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => { if (d && d.user && !(d.user.caps || []).includes('review.approve')) document.body.classList.add('no-decide'); }).catch(() => {});
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
   const core = () => ({ S, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });

@@ -22,7 +22,7 @@
   };
   const ROLE = { en: { admin: 'Admin', editor: 'Editor', viewer: 'Viewer' }, ko: { admin: '관리자', editor: '에디터', viewer: '뷰어' }, th: { admin: 'ผู้ดูแล', editor: 'ผู้แก้ไข', viewer: 'ผู้ดู' },
     de: { admin: 'Admin', editor: 'Bearbeiter', viewer: 'Lesen' }, ar: { admin: 'مسؤول', editor: 'محرر', viewer: 'مشاهد' } };   // auth/roles.js ROLE_LABEL 과 같은 말
-  const ALL = ['admin', 'viewer'];
+  const ALL = ['admin'];   // 모든 법인은 관리자만 (2026-12-03)
   const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };   // 소속 법인 이름 (auth/roles.js CORP_CODE)
   const CORPS = { uk: ['🇬🇧', 'United Kingdom'], de: ['🇩🇪', 'Germany'], th: ['🇹🇭', 'Thailand'], sg: ['🇸🇬', 'Singapore'], sa: ['🇸🇦', 'Saudi Arabia'] };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
