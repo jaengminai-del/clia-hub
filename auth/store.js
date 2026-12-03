@@ -97,7 +97,7 @@ const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => St
 /** 화면에 내보내는 모양 — 비밀번호 · 잠금 내부 값은 빼고 */
 const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
   createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange, invited: !a.pw && !!a.profileOpen,
-  avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null,
+  avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null, avatarPick: (a.avatar && a.avatar.pick) || null,
   askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked });   // 처음 로그인 때 프로필 사진 고르기 (한 번)
 const activeAdmins = () => A.accounts.filter((a) => a.status === 'active' && a.role === 'admin');
 
@@ -459,7 +459,7 @@ function sniff(buf) {
   return null;
 }
 const avPath = (id, type) => fp(path.join('avatars', `${id}.${AV_TYPES[type]}`));
-async function setAvatar(a, buf) {
+async function setAvatar(a, buf, pick) {
   if (!Buffer.isBuffer(buf) || !buf.length) return { error: 'bad_image' };
   if (buf.length > AV_MAX) return { error: 'image_too_big', status: 413 };
   const type = sniff(buf); if (!type) return { error: 'bad_image' };
@@ -467,7 +467,8 @@ async function setAvatar(a, buf) {
   fs.mkdirSync(fp('avatars'), { recursive: true }); fs.writeFileSync(avPath(a.id, type), buf);
   await store().putBuffer(`auth/avatars/${a.id}.${AV_TYPES[type]}`, buf, type).catch((e) => console.warn('[auth] 사진 버킷 저장 실패', e.message));
   if (old && old.type !== type) await dropAvatarFile(a.id, old.type);
-  a.avatar = { type, at: now(), size: buf.length }; a.avatarAsked = true; a.updatedAt = now(); saveA();
+  const pk = typeof pick === 'string' && /^[a-z]{2,12}\.[a-z]{2,12}\.\d{1,2}$/.test(pick) ? pick : '';   // 캐릭터 · 표정 · 배경 (다음에 열면 이것부터) — 올린 사진 · AI 그림은 없음
+  a.avatar = { type, at: now(), size: buf.length, ...(pk ? { pick: pk } : {}) }; a.avatarAsked = true; a.updatedAt = now(); saveA();
   logEvent('avatar_set', a.id, a.id, {});
   return { ok: true };
 }
