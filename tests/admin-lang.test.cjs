@@ -13,7 +13,7 @@ test('admin shell: English and Korean only, left to right', () => {
   vm.runInNewContext(read('admin/admin-shell.js'), { window: win });
   assert.deepEqual(Object.keys(win.CliaAdmin.TX), ['en', 'ko']);
   const src = read('admin/admin-shell.js');
-  assert.match(src, /const LANGS = \{ en: 'English', ko: '한국어' \}/);
+  assert.match(src, /const LANGS = \{ en: 'EN', ko: '한국어' \}/);
   assert.doesNotMatch(src + read('admin/admin.css'), /rtl/);
 });
 
@@ -35,4 +35,24 @@ test('emails stay in the person\'s language: five mail languages to pick from', 
   assert.doesNotMatch(inv, /checked,lang:L\b|send:(true|false),lang:/);
   // 미리 보기: 메일 언어(ml)로
   assert.match(mails, /mail-preview\?kind=\$\{k\}&lang=\$\{ML\}/);
+});
+
+// 어드민 CSS (2026-12-03 장혁님): 허브와 같은 CSS · 같은 틀 — 흰 머리(.topbar) + 밝은 아이콘 레일(.clia-rail) + .clia-page-body.
+// 어드민 전용 색 · 모양은 없다: admin/admin.css 는 배치 몇 줄(좁은 화면의 표 넘김)만.
+test('admin frame: the hub\'s own top bar and icon rail, no admin-only look', () => {
+  const src = read('admin/admin-shell.js');
+  for (const c of ['class="topbar"', 'class="tb-logo"', 'class="tb-title">CLIA Content Hub', 'class="tb-corp has-lang"', 'class="clia-rail"', 'class="clia-rail-in"', 'clia-rail-item', 'class="clia-rail-bottom"']) assert.ok(src.includes(c), c);
+  assert.doesNotMatch(src, /adm-(top|side|nav|badge|title|lang|sec|foot)/);
+  const css = read('admin/admin.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(css, /color|background|border|shadow|font|#[0-9a-f]{3}|rgba?\(|var\(--/i, 'admin.css: layout only');
+  assert.deepEqual([...new Set([...css.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]))].sort(), ['clia-admin', 'clia-card-flush', 'lt']);
+  for (const p of ['admin/accounts/index.html', 'admin/accounts/mails.html']) {
+    const html = read(p);
+    assert.match(html, /<body class="clia-hub clia-admin">/, p);
+    assert.match(html, /href="\/shared\/clia-ui\.css"/, p);
+    assert.doesNotMatch(html, /class="[^"]*\badm-/, p);
+  }
+  // 언어 알약 모양은 허브와 같은 값으로 공용 CSS 에
+  const ui = read('shared/clia-ui.css');
+  for (const r of ['.clia-hub .tb-lang {', '.clia-hub .tb-corp.has-lang .tb-lang {', '.clia-hub .tb-lang b.on {']) assert.ok(ui.includes(r), r);
 });
