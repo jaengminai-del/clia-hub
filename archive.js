@@ -548,25 +548,36 @@ const diagText = async (it) => { const { up } = latestUpload(it); return getText
 //   Fix now: 설명 없음 · 이미지 0장 · 글 50자 미만(테스트 문구) · 이미지 1–3장 · 안 열리는 이미지 · 폭 700px 미만 · 선명도 0.40 미만
 //   Review : 글 200자 미만 · 이미지 4–7장 · 폭 700–799px · 선명도 0.40–0.45 · 같은 이미지 반복(폭 × 높이 × 용량 같음) · 글 없음(이미지만)
 //   Good   : 해당 없음. 글 = 태그 · 이미지 주소를 뺀 글 줄(스펙 줄 포함)의 글자 수
+//   글 규칙은 나라(법인)마다 — CLINIC_RULES (2026-12-03 장혁님: "글 없이 이미지만 있다고 문제는 아니다. 다만 태국은 설명 맨 위에 글이 반드시 있어야 한다")
+//     required (TH): 첫 이미지보다 앞에 글이 없으면 Fix 'No text' · 글 50자 미만 Fix 'Test text' · 50–199자 Review 'Short text'
+//     optional (그 밖): 글 없음은 문제 아님 · 50자 미만만 Review 'Short text'
+//     '맨 위' = 첫 이미지보다 앞 (Aside 해석)
 const CLINIC = { TEST_TEXT: 50, SHORT_TEXT: 200, FEW: 3, MID: 7, SMALL_FIX: 700, SMALL_REVIEW: 800, BLUR_FIX: 0.40, BLUR_REVIEW: 0.45,
   WIDTH: { shopee: 873, lazada: 798 } };   // 마켓 PDP 에 실제로 그려지는 설명 폭 (12/3 실측) — 카드 · 상세가 이 폭을 기준으로 줄여 그린다
-const LEVEL = { nodesc: 'fix', noimg: 'fix', testtext: 'fix', few: 'fix', cantopen: 'fix', small: 'fix', blurry: 'fix',
-  short: 'review', mid: 'review', smallish: 'review', softish: 'review', repeated: 'review', notext: 'review' };
+const CLINIC_RULES = { th: { text: 'required' }, default: { text: 'optional' } };
+const ruleOf = (cc) => CLINIC_RULES[cc] || CLINIC_RULES.default;
+const LEVEL = { nodesc: 'fix', noimg: 'fix', testtext: 'fix', few: 'fix', cantopen: 'fix', small: 'fix', blurry: 'fix', notext: 'fix',
+  short: 'review', mid: 'review', smallish: 'review', softish: 'review', repeated: 'review' };
+/** 그 나라에서 쓰는 문제들 (화면 왼쪽 목록이 나머지를 숨긴다) */
+const keysFor = (cc) => (ruleOf(cc).text === 'required' ? Object.keys(LEVEL) : Object.keys(LEVEL).filter((k) => k !== 'notext' && k !== 'testtext'));
 const ITEM_KEYS = ['nodesc', 'noimg', 'testtext', 'few', 'short', 'mid', 'notext'];
 /**
- * 진단 (순수 함수): { empty, len (글자 수), imgs: [재기 결과 { c, w, h, b, s } | null — 설명 안 순서대로, 같은 주소 반복 포함] }
+ * 진단 (순수 함수): { empty, len (글자 수), lead (첫 이미지보다 앞 글자 수), text ('required' | 'optional' — 나라 규칙),
+ *   imgs: [재기 결과 { c, w, h, b, s } | null — 설명 안 순서대로, 같은 주소 반복 포함] }
  * → { dx: { 문제: 개수 }, problems: [{ k, level, img?(0부터), v? }] (설명 단위 먼저, 그다음 이미지 순서), level: 'fix' | 'review' | 'good' }
  */
-function diagnose({ empty, len = 0, imgs = [] }) {
+function diagnose({ empty, len = 0, lead = len, text = 'required', imgs = [] }) {
   const P = [];
   if (empty) P.push({ k: 'nodesc' });
   else {
     const n = imgs.length;
     if (!n) P.push({ k: 'noimg' });
-    if (len > 0 && len < CLINIC.TEST_TEXT) P.push({ k: 'testtext', v: len });
-    else if (len >= CLINIC.TEST_TEXT && len < CLINIC.SHORT_TEXT) P.push({ k: 'short', v: len });
+    if (text === 'required') {   // 설명 맨 위(첫 이미지보다 앞)에 글이 있어야
+      if (n && lead === 0) P.push({ k: 'notext' });
+      else if (len > 0 && len < CLINIC.TEST_TEXT) P.push({ k: 'testtext', v: len });
+      else if (len >= CLINIC.TEST_TEXT && len < CLINIC.SHORT_TEXT) P.push({ k: 'short', v: len });
+    } else if (len > 0 && len < CLINIC.TEST_TEXT) P.push({ k: 'short', v: len });   // 글 없음은 문제 아님 · 짧은 글만 Review
     if (n >= 1 && n <= CLINIC.FEW) P.push({ k: 'few', v: n }); else if (n > CLINIC.FEW && n <= CLINIC.MID) P.push({ k: 'mid', v: n });
-    if (n && len === 0) P.push({ k: 'notext' });
     const seen = new Map();
     imgs.forEach((m, i) => {
       if (!m) return;
@@ -588,10 +599,12 @@ function diagnose({ empty, len = 0, imgs = [] }) {
 }
 const imgSrcs = (text) => blocks(text).filter((b) => b.t === 'img' && /^https?:\/\//i.test(b.src)).map((b) => b.src);
 const textChars = (text) => components(text).lines.join('\n').length;
+// 첫 이미지보다 앞의 글자 수 (이미지가 없으면 전부)
+const leadChars = (text) => { const bs = blocks(text), i = bs.findIndex((b) => b.t === 'img'); return textLines((i < 0 ? bs : bs.slice(0, i)).filter((b) => b.t === 'text').map((b) => b.v).join('\n')).join('\n').length; };
 async function diagnoseText(market, cc, text) {
   const cache = market ? await checkCache(market, cc) : new Map();
   const info = pdpInfo(text), srcs = imgSrcs(text);
-  return { info, srcs, ...diagnose({ empty: info.combo === 'none', len: textChars(text), imgs: srcs.map((u) => cache.get(u) || null) }) };
+  return { info, srcs, ...diagnose({ empty: info.combo === 'none', len: textChars(text), lead: leadChars(text), text: ruleOf(cc).text, imgs: srcs.map((u) => cache.get(u) || null) }) };
 }
 // 마켓이 세는 설명 글자 수 (이미지 주소만 있는 줄은 빼고) — Shopee 3,000자 한도
 const textLen = (text) => String(text || '').split(/\r?\n/).filter((l) => !URL_LINE.test(l.trim())).join('\n').trim().length;
@@ -862,6 +875,7 @@ async function recordUpload(a) {
   });
   await saveIndex(a.market, a.country, done);
   await putJson(`archive/uploads/${a.upload}.json`, man);
+  latestMemo.delete(`${a.market}-${a.country}`);
   if (!dry()) checkLater(a.market, a.country, done.map((it) => it.pid));   // 설명 안 이미지가 열리는지 (기다리지 않는다)
   return man;
 }
@@ -1254,8 +1268,12 @@ async function summary(o) {
     groups[g]++; combos[comboOf(e)]++;
     for (const k of railKeys(e.dx)) if (k in rail[g]) rail[g][k]++;
   }
+  // 가장 최근 업로드 파일에 없는 상품 (Fix 로 넘길 수 없다 — 화면이 고른 것 중 몇 개인지 작게)
+  const man = await latestUploadOfMemo(o.market, o.country), notInLatest = man ? s.pids.filter((x) => !(man.items && x in man.items)) : [];
+  const keys = keysFor(o.country);
   return { total: s.pids.length, groups, rail, status: s.status, statuses: s.statuses, dataAt: s.dataAt, combos, pct: percents(combos, s.pids.length),
-    width: CLINIC.WIDTH[o.market] || 873 };
+    width: CLINIC.WIDTH[o.market] || 873, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
+    notInLatest };
 }
 function percents(counts, total) {
   const pct = Object.fromEntries(Object.keys(counts).map((k) => [k, total ? Math.round((counts[k] * 100) / total) : 0]));
@@ -1325,6 +1343,12 @@ router.post('/api/v1/archive/upload', express.raw({ type: () => true, limit: '40
   res.status(r.status === 'recorded' || r.status === 'status-list' ? 200 : 400).json({ upload, status: r.status, reason: r.reason || '',
     market: (r.man && r.man.market) || r.market || '', country: (r.man && r.man.country) || r.country || '', stats: (r.man && r.man.stats) || null });
 });
+const latestMemo = new Map();   // 요약마다 업로드 기록을 다 읽지 않게 (30초 · 새 업로드를 기록하면 비움)
+async function latestUploadOfMemo(market, cc) {
+  const k = `${market}-${cc}`, m = latestMemo.get(k);
+  if (m && Date.now() - m.at < 30000) return m.v;
+  const v = await latestUploadOf(market, cc); latestMemo.set(k, { v, at: Date.now() }); return v;
+}
 /** 그 마켓 · 국가의 가장 최근 업로드(상태 목록 말고) 기록 */
 async function latestUploadOf(market, cc) {
   let best = null;
@@ -1382,5 +1406,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, CLINIC, GROUPS, RAIL, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, sharpUrls, imageHeader, diagnose, clinicView, latestUploadOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, CLINIC, CLINIC_RULES, GROUPS, RAIL, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, sharpUrls, imageHeader, diagnose, clinicView, latestUploadOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };

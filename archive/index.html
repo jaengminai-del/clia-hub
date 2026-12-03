@@ -101,6 +101,7 @@ button,select,input{font:inherit;color:inherit}
   <span class="sp"></span>
   <span class="data" id="data"></span>
   <button class="btn" id="up" type="button"></button><input type="file" id="file" accept=".xlsx" hidden>
+  <span class="data" id="notin" hidden></span>
   <button class="btn pri" id="fix" type="button" disabled></button>
   <button class="x" id="close" type="button" hidden aria-label="Close">✕</button>
 </div>
@@ -122,35 +123,35 @@ button,select,input{font:inherit;color:inherit}
   // 문구 (5개 언어, 짧게). 이름 'PDP Clinic' · 'CLIA' 는 그대로
   const TX = {
     en: { tiles: { fix: 'Fix now', review: 'Review', good: 'Good', downloaded: 'Downloaded' }, fixN: (n) => `Fix ${n} with CLIA`, fix1: 'Fix with CLIA', up: 'Upload new Excel', uploading: 'Uploading…',
-      data: (d) => `Data: ${d}`, next: 'Next', hist: 'History', issues: 'Issues', orig: 'Original Excel', clia: 'CLIA', upd: 'Uploaded', ups: (n) => `${n} uploads`, none: 'Nothing here', drop: 'Drop Excel to update',
+      data: (d) => `Data: ${d}`, next: 'Next', hist: 'History', issues: 'Issues', orig: 'Original Excel', clia: 'CLIA', upd: 'Uploaded', ups: (n) => `${n} uploads`, nolive: 'No live status', notin: (n) => `${n} not in latest file`, none: 'Nothing here', drop: 'Drop Excel to update',
       secs: { missing: 'Missing', broken: 'Looks broken', better: 'Could be better' },
       rail: { nodesc: 'No description', noimg: 'No images', few: 'Too few images', testtext: 'Test text', small: 'Small images', blurry: 'Blurry images', repeated: 'Repeated image', cantopen: "Can't open", mid: '4–7 images', notext: 'No text', short: 'Short text' },
       p: { nodesc: 'No description', noimg: 'No images', testtext: (v) => `Test text · ${v} chars`, short: (v) => `Short text · ${v} chars`, few: (v) => `Too few images · ${v}`, mid: (v) => `${v} images`, notext: 'No text',
         cantopen: (i, v) => `Can't open · image ${i} · HTTP ${v}`, small: (i, v) => `Small image · image ${i} · ${v}px`, smallish: (i, v) => `Small image · image ${i} · ${v}px`,
         blurry: (i, v) => `Blurry image · image ${i} · ${v}`, softish: (i, v) => `Blurry image · image ${i} · ${v}`, repeated: (i, v) => `Repeated image · image ${i} = image ${v}` }, good: 'No issues' },
     ko: { tiles: { fix: '지금 고치기', review: '검토', good: '양호', downloaded: '받음' }, fixN: (n) => `CLIA로 ${n}개 고치기`, fix1: 'CLIA로 고치기', up: '새 엑셀 올리기', uploading: '올리는 중…',
-      data: (d) => `기준: ${d}`, next: '다음', hist: '기록', issues: '문제', orig: '원래 엑셀', clia: 'CLIA', upd: '업로드', ups: (n) => `업로드 ${n}회`, none: '없음', drop: '엑셀을 놓으면 다시 진단',
+      data: (d) => `기준: ${d}`, next: '다음', hist: '기록', issues: '문제', orig: '원래 엑셀', clia: 'CLIA', upd: '업로드', ups: (n) => `업로드 ${n}회`, nolive: '라이브 정보 없음', notin: (n) => `최신 파일에 없음 ${n}`, none: '없음', drop: '엑셀을 놓으면 다시 진단',
       secs: { missing: '빠짐', broken: '깨져 보임', better: '더 좋게' },
       rail: { nodesc: '설명 없음', noimg: '이미지 없음', few: '이미지 부족', testtext: '테스트 문구', small: '작은 이미지', blurry: '흐린 이미지', repeated: '반복 이미지', cantopen: '안 열림', mid: '이미지 4–7장', notext: '글 없음', short: '짧은 글' },
       p: { nodesc: '설명 없음', noimg: '이미지 없음', testtext: (v) => `테스트 문구 · ${v}자`, short: (v) => `짧은 글 · ${v}자`, few: (v) => `이미지 부족 · ${v}장`, mid: (v) => `이미지 ${v}장`, notext: '글 없음',
         cantopen: (i, v) => `안 열림 · 이미지 ${i} · HTTP ${v}`, small: (i, v) => `작은 이미지 · 이미지 ${i} · ${v}px`, smallish: (i, v) => `작은 이미지 · 이미지 ${i} · ${v}px`,
         blurry: (i, v) => `흐린 이미지 · 이미지 ${i} · ${v}`, softish: (i, v) => `흐린 이미지 · 이미지 ${i} · ${v}`, repeated: (i, v) => `반복 이미지 · 이미지 ${i} = 이미지 ${v}` }, good: '문제 없음' },
     th: { tiles: { fix: 'แก้ตอนนี้', review: 'ตรวจ', good: 'ดี', downloaded: 'ดาวน์โหลดแล้ว' }, fixN: (n) => `แก้ ${n} รายการด้วย CLIA`, fix1: 'แก้ด้วย CLIA', up: 'อัปโหลด Excel ใหม่', uploading: 'กำลังอัปโหลด…',
-      data: (d) => `ข้อมูล: ${d}`, next: 'ถัดไป', hist: 'ประวัติ', issues: 'ปัญหา', orig: 'Excel เดิม', clia: 'CLIA', upd: 'อัปโหลด', ups: (n) => `อัปโหลด ${n} ครั้ง`, none: 'ไม่มี', drop: 'วาง Excel เพื่ออัปเดต',
+      data: (d) => `ข้อมูล: ${d}`, next: 'ถัดไป', hist: 'ประวัติ', issues: 'ปัญหา', orig: 'Excel เดิม', clia: 'CLIA', upd: 'อัปโหลด', ups: (n) => `อัปโหลด ${n} ครั้ง`, nolive: 'ไม่มีข้อมูลสถานะ Live', notin: (n) => `ไม่อยู่ในไฟล์ล่าสุด ${n}`, none: 'ไม่มี', drop: 'วาง Excel เพื่ออัปเดต',
       secs: { missing: 'ขาดหาย', broken: 'ดูเสีย', better: 'ปรับให้ดีขึ้น' },
       rail: { nodesc: 'ไม่มีคำอธิบาย', noimg: 'ไม่มีรูป', few: 'รูปน้อยเกินไป', testtext: 'ข้อความทดสอบ', small: 'รูปเล็ก', blurry: 'รูปเบลอ', repeated: 'รูปซ้ำ', cantopen: 'เปิดไม่ได้', mid: '4–7 รูป', notext: 'ไม่มีข้อความ', short: 'ข้อความสั้น' },
       p: { nodesc: 'ไม่มีคำอธิบาย', noimg: 'ไม่มีรูป', testtext: (v) => `ข้อความทดสอบ · ${v} ตัวอักษร`, short: (v) => `ข้อความสั้น · ${v} ตัวอักษร`, few: (v) => `รูปน้อยเกินไป · ${v}`, mid: (v) => `${v} รูป`, notext: 'ไม่มีข้อความ',
         cantopen: (i, v) => `เปิดไม่ได้ · รูป ${i} · HTTP ${v}`, small: (i, v) => `รูปเล็ก · รูป ${i} · ${v}px`, smallish: (i, v) => `รูปเล็ก · รูป ${i} · ${v}px`,
         blurry: (i, v) => `รูปเบลอ · รูป ${i} · ${v}`, softish: (i, v) => `รูปเบลอ · รูป ${i} · ${v}`, repeated: (i, v) => `รูปซ้ำ · รูป ${i} = รูป ${v}` }, good: 'ไม่มีปัญหา' },
     de: { tiles: { fix: 'Jetzt beheben', review: 'Prüfen', good: 'Gut', downloaded: 'Geladen' }, fixN: (n) => `${n} mit CLIA beheben`, fix1: 'Mit CLIA beheben', up: 'Neues Excel hochladen', uploading: 'Lädt hoch…',
-      data: (d) => `Daten: ${d}`, next: 'Weiter', hist: 'Verlauf', issues: 'Probleme', orig: 'Original-Excel', clia: 'CLIA', upd: 'Hochgeladen', ups: (n) => `${n} Uploads`, none: 'Nichts', drop: 'Excel ablegen zum Aktualisieren',
+      data: (d) => `Daten: ${d}`, next: 'Weiter', hist: 'Verlauf', issues: 'Probleme', orig: 'Original-Excel', clia: 'CLIA', upd: 'Hochgeladen', ups: (n) => `${n} Uploads`, nolive: 'Kein Live-Status', notin: (n) => `${n} nicht in neuester Datei`, none: 'Nichts', drop: 'Excel ablegen zum Aktualisieren',
       secs: { missing: 'Fehlt', broken: 'Sieht defekt aus', better: 'Geht besser' },
       rail: { nodesc: 'Keine Beschreibung', noimg: 'Keine Bilder', few: 'Zu wenige Bilder', testtext: 'Testtext', small: 'Kleine Bilder', blurry: 'Unscharfe Bilder', repeated: 'Wiederholtes Bild', cantopen: 'Lädt nicht', mid: '4–7 Bilder', notext: 'Kein Text', short: 'Kurzer Text' },
       p: { nodesc: 'Keine Beschreibung', noimg: 'Keine Bilder', testtext: (v) => `Testtext · ${v} Zeichen`, short: (v) => `Kurzer Text · ${v} Zeichen`, few: (v) => `Zu wenige Bilder · ${v}`, mid: (v) => `${v} Bilder`, notext: 'Kein Text',
         cantopen: (i, v) => `Lädt nicht · Bild ${i} · HTTP ${v}`, small: (i, v) => `Kleines Bild · Bild ${i} · ${v}px`, smallish: (i, v) => `Kleines Bild · Bild ${i} · ${v}px`,
         blurry: (i, v) => `Unscharfes Bild · Bild ${i} · ${v}`, softish: (i, v) => `Unscharfes Bild · Bild ${i} · ${v}`, repeated: (i, v) => `Wiederholtes Bild · Bild ${i} = Bild ${v}` }, good: 'Keine Probleme' },
     ar: { tiles: { fix: 'أصلح الآن', review: 'مراجعة', good: 'جيد', downloaded: 'تم التنزيل' }, fixN: (n) => `أصلح ${n} بـ CLIA`, fix1: 'أصلح بـ CLIA', up: 'رفع Excel جديد', uploading: 'جارٍ الرفع…',
-      data: (d) => `البيانات: ${d}`, next: 'التالي', hist: 'السجل', issues: 'المشكلات', orig: 'Excel الأصلي', clia: 'CLIA', upd: 'مرفوع', ups: (n) => `رفع ${n}`, none: 'لا شيء', drop: 'أفلت ملف Excel للتحديث',
+      data: (d) => `البيانات: ${d}`, next: 'التالي', hist: 'السجل', issues: 'المشكلات', orig: 'Excel الأصلي', clia: 'CLIA', upd: 'مرفوع', ups: (n) => `رفع ${n}`, nolive: 'لا توجد حالة Live', notin: (n) => `${n} ليست في أحدث ملف`, none: 'لا شيء', drop: 'أفلت ملف Excel للتحديث',
       secs: { missing: 'ناقص', broken: 'يبدو معطلاً', better: 'يمكن تحسينه' },
       rail: { nodesc: 'بلا وصف', noimg: 'بلا صور', few: 'صور قليلة', testtext: 'نص تجريبي', small: 'صور صغيرة', blurry: 'صور ضبابية', repeated: 'صورة مكررة', cantopen: 'لا تفتح', mid: '4–7 صور', notext: 'بلا نص', short: 'نص قصير' },
       p: { nodesc: 'بلا وصف', noimg: 'بلا صور', testtext: (v) => `نص تجريبي · ${v} حرفًا`, short: (v) => `نص قصير · ${v} حرفًا`, few: (v) => `صور قليلة · ${v}`, mid: (v) => `${v} صور`, notext: 'بلا نص',
@@ -194,7 +195,9 @@ button,select,input{font:inherit;color:inherit}
     const g = d.groups || {};
     $('tiles').innerHTML = ['fix', 'review', 'good', ...(g.downloaded ? ['downloaded'] : [])].map((k) => `<button type="button" class="st${k === 'fix' ? ' fx' : ''}${S.group === k ? ' on' : ''}" data-g="${k}" aria-pressed="${S.group === k}"><b>${g[k] || 0}</b><span>${esc(T.tiles[k])}</span></button>`).join('');
     const r = (d.rail || {})[S.group] || {};
-    $('rail').innerHTML = Object.entries(RAIL).map(([sec, ks]) => `<h4>${esc(T.secs[sec])}</h4>` + ks.map((k) => `<button type="button" data-p="${k}" class="${S.p === k ? 'on' : ''}${r[k] ? '' : ' z'}" aria-pressed="${S.p === k}"><span>${esc(T.rail[k])}</span><b>${r[k] || 0}</b></button>`).join('')).join('');
+    const shown = new Set(d.railKeys || Object.values(RAIL).flat());   // 그 나라에 해당 없는 문제는 숨김 (CLINIC_RULES)
+    S.notInLatest = new Set(d.notInLatest || []); S.live = (d.statuses || {}).live || 0; S.allN = Object.values(d.statuses || {}).reduce((x, y) => x + y, 0);
+    $('rail').innerHTML = Object.entries(RAIL).map(([sec, ks]) => [sec, ks.filter((k) => shown.has(k))]).filter(([, ks]) => ks.length).map(([sec, ks]) => `<h4>${esc(T.secs[sec])}</h4>` + ks.map((k) => `<button type="button" data-p="${k}" class="${S.p === k ? 'on' : ''}${r[k] ? '' : ' z'}" aria-pressed="${S.p === k}"><span>${esc(T.rail[k])}</span><b>${r[k] || 0}</b></button>`).join('')).join('');
     // 기준일 = 가장 최근 업로드 — 7일 넘으면 heritage 색
     const at = parseAt(d.dataAt);
     $('data').innerHTML = d.dataAt ? esc(T.data(mday(d.dataAt))) : '';
@@ -212,7 +215,11 @@ button,select,input{font:inherit;color:inherit}
     let d; try { d = await api('/api/v1/archive/list?' + p); } catch (_) { d = { ids: [] }; }
     S.sel = new Set(d.ids); S.selKey = key; fixBtn();
   }
-  const fixBtn = () => { const n = S.sel ? S.sel.size : 0; $('fix').textContent = T.fixN(n); $('fix').disabled = !n; };
+  const fixBtn = () => {
+    const n = S.sel ? S.sel.size : 0; $('fix').textContent = T.fixN(n); $('fix').disabled = !n;
+    const m = S.sel && S.notInLatest ? [...S.sel].filter((x) => S.notInLatest.has(x)).length : 0;   // 고른 것 중 가장 최근 파일에 없는 것 (넘길 수 없다)
+    $('notin').hidden = !m; $('notin').textContent = m ? T.notin(m) : '';
+  };
 
   // ── PDP 를 위에서부터 그리기 (카드 · 상세): 폭은 마켓 설명 폭 기준 비율, 좁은 이미지는 좁게 + 빈 자리 빗금, 문제 이미지는 빨간 테두리 ──
   function pdpHtml(v, { detail } = {}) {
@@ -257,7 +264,9 @@ button,select,input{font:inherit;color:inherit}
     if (!d) return;
     $('batch').hidden = !d.batch; if (d.batch) $('batchN').textContent = d.batch.fileName;
     S.items = d.items;
-    $('lst').innerHTML = d.items.length ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div id="more" style="height:1px"></div>` : `<div class="none">${esc(T.none)}</div>`;
+    // 라이브 정보가 없는 마켓 · 국가 (Status 칸 · Live 목록이 없었음) → 한 줄만
+    $('lst').innerHTML = d.items.length ? `<div class="gal" id="items">${d.items.map(card).join('')}</div><div id="more" style="height:1px"></div>`
+      : `<div class="none">${esc(!S.live && S.allN ? T.nolive : T.none)}</div>`;
     $('lst').scrollTop = 0;
     after($('lst'));
     if ($('more') && moreIO) moreIO.observe($('more'));

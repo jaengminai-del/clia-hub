@@ -115,14 +115,14 @@ test('status from the Status column; summary, Fix now / Review / Good, broken im
   assert.deepEqual(live.combos, { 'text-spec-img': 1, 'text-img': 2, 'spec-img': 1, img: 1, 'text-spec': 0, text: 1, spec: 0, none: 1 });
   assert.equal(sumOf(live.combos), live.total);                     // 조합: 겹치지 않음
   assert.equal(sumOf(live.pct), 100);
-  // Fix now: 비어 있음 · 글만(이미지 0장) · 3장 · 2장 · 안 열리는 이미지 / Review: 글 98자(12장) · 이미지만 5장
-  assert.deepEqual(live.groups, { fix: 5, review: 2, good: 0, downloaded: 0 });
+  // TH = 설명 맨 위에 글 필수. Fix now: 비어 있음 · 글만(이미지 0장) · 3장 · 2장 · 안 열리는 이미지 · 이미지만(맨 위 글 없음) / Review: 글 98자(12장)
+  assert.deepEqual(live.groups, { fix: 6, review: 1, good: 0, downloaded: 0 });
   assert.equal(sumOf(live.groups), live.total);
   const f = live.rail.fix;
-  assert.deepEqual([f.nodesc, f.noimg, f.few, f.cantopen, f.mid, f.short, f.testtext], [1, 1, 2, 1, 1, 4, 0]);
-  assert.deepEqual([live.rail.review.notext, live.rail.review.mid, live.rail.review.short], [1, 1, 1]);
+  assert.deepEqual([f.nodesc, f.noimg, f.few, f.cantopen, f.mid, f.short, f.testtext, f.notext], [1, 1, 2, 1, 2, 4, 0, 1]);
+  assert.deepEqual([live.rail.review.notext, live.rail.review.mid, live.rail.review.short], [0, 0, 1]);
   const fix = await archive.list({ market: 'lazada', country: 'th', status: 'live', group: 'fix' });
-  assert.deepEqual(fix.items.map((x) => x.pid).sort(), [L.empty, L.text, L.all3, L.si2, L.broken].map((r) => String(r[0])).sort());
+  assert.deepEqual(fix.items.map((x) => x.pid).sort(), [L.empty, L.text, L.all3, L.si2, L.broken, L.img5].map((r) => String(r[0])).sort());
   for (const k of Object.keys(f)) assert.equal((await archive.list({ market: 'lazada', country: 'th', status: 'live', group: 'fix', p: k })).total, f[k], k);   // 레일 숫자 = 그 목록
   const br = (await archive.list({ market: 'lazada', country: 'th', status: 'live', group: 'fix', p: 'cantopen', view: true })).items[0];
   assert.deepEqual([br.pid, br.broken, br.imgs, br.dx], [String(L.broken[0]), 1, 4, { short: 1, mid: 1, cantopen: 1 }]);   // 가짜 CDN 404 한 장
@@ -140,9 +140,9 @@ test('status from the Status column; summary, Fix now / Review / Good, broken im
   let sh = await archive.summary({ market: 'shopee', country: 'th', status: 'all' });
   assert.deepEqual(sh.statuses, { live: 0, 'not-live': 0, unknown: 3 });
   assert.equal((await archive.summary({ market: 'shopee', country: 'th', status: 'live' })).total, 0);   // 라이브 근거 없음 → 라이브 0
-  // Shopee 3,000자 · 12장 초과는 진단에서 뺐다 (12/3) — S1(3,000자 넘음 · 1장) 은 '이미지 1–3장' 만, S2(13장 · 글 없음) 는 Review
+  // Shopee 3,000자 · 12장 초과는 진단에서 뺐다 (12/3) — S1(3,000자 넘음 · 1장) 은 '이미지 1–3장' 만, S2(13장 · 글 없음) 는 TH 라 'No text'
   const unk = await archive.summary({ market: 'shopee', country: 'th', status: 'unknown' });
-  assert.deepEqual([unk.groups.fix, unk.groups.review, unk.rail.fix.few, unk.rail.review.notext], [2, 1, 1, 1]);
+  assert.deepEqual([unk.groups.fix, unk.groups.review, unk.rail.fix.few, unk.rail.fix.notext], [3, 0, 1, 1]);
   await record('ffff000000000003', await fx.shopeeRows([[...S1, 'Unlisted'], [...S3, 'Live']]), { market: 'shopee', at: T('2026-11-11T03:00:00Z'), fileName: 'mass_update_sales_info_20261111100000.xlsx' });
   await record('ffff000000000004', await fx.shopeeRows([S1, S2, S3]), { market: 'shopee', at: T('2026-11-20T03:00:00Z'), fileName: 'mass_update_basic_info_20261120100000.xlsx' });
   await record('ffff000000000005', await fx.shopeeRows([[...S3, 'Banned']]), { market: 'shopee', at: T('2026-11-01T03:00:00Z'), fileName: 'mass_update_sales_info_20261101100000.xlsx' });
@@ -160,7 +160,7 @@ test('status from the Status column; summary, Fix now / Review / Good, broken im
   const dry = await backfill.reindexAll({ apply: false }, (x) => logs.push(x));
   assert.deepEqual([dry.groups['lazada/th'].lives.found, JSON.parse(fs.readFileSync(ip, 'utf8')).status], [1, undefined]);
   assert.ok(logs.includes('  Status: live 7 · not-live 1 · unknown 0 (업로드 원본 Status 칸에서 새로 1) · 이미지 깨짐 상품 1'), logs.join('\n'));
-  assert.ok(logs.includes('  Clinic (live 7): fix 5 · review 2 · good 0 · downloaded 0'), logs.join('\n'));
+  assert.ok(logs.includes('  Clinic (live 7): fix 6 · review 1 · good 0 · downloaded 0'), logs.join('\n'));
   await backfill.reindexAll({ apply: true }, () => {});
   assert.equal(JSON.parse(fs.readFileSync(ip, 'utf8')).status.raw, 'Active');
   assert.deepEqual((await archive.summary({ market: 'lazada', country: 'th', status: 'all' })).statuses, { live: 7, 'not-live': 1, unknown: 0 });
@@ -186,17 +186,17 @@ test('PDP Clinic page: Live only, tiles, rail, cards, detail numbering, History,
     const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
     await pg.route(/slatic\.net|shopee\.co\.th/, (r) => r.fulfill({ status: 404, body: '' }));
     await pg.goto(`${base}/archive/?lang=${lang}&country=th&market=lazada`);
-    await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 5 && /\d/.test(document.getElementById('fix').textContent));
+    await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 6 && /\d/.test(document.getElementById('fix').textContent));
     t.after(() => pg.close());
     return { pg, errors };
   };
-  const LBL = { en: ['Fix now', 'Fix 5 with CLIA', 'No description', 'Upload new Excel'], ko: ['지금 고치기', 'CLIA로 5개 고치기', '설명 없음', '새 엑셀 올리기'],
-    th: ['แก้ตอนนี้', 'แก้ 5 รายการด้วย CLIA', 'ไม่มีคำอธิบาย', 'อัปโหลด Excel ใหม่'], de: ['Jetzt beheben', '5 mit CLIA beheben', 'Keine Beschreibung', 'Neues Excel hochladen'],
-    ar: ['أصلح الآن', 'أصلح 5 بـ CLIA', 'بلا وصف', 'رفع Excel جديد'] };
+  const LBL = { en: ['Fix now', 'Fix 6 with CLIA', 'No description', 'Upload new Excel'], ko: ['지금 고치기', 'CLIA로 6개 고치기', '설명 없음', '새 엑셀 올리기'],
+    th: ['แก้ตอนนี้', 'แก้ 6 รายการด้วย CLIA', 'ไม่มีคำอธิบาย', 'อัปโหลด Excel ใหม่'], de: ['Jetzt beheben', '6 mit CLIA beheben', 'Keine Beschreibung', 'Neues Excel hochladen'],
+    ar: ['أصلح الآن', 'أصلح 6 بـ CLIA', 'بلا وصف', 'رفع Excel جديد'] };
   for (const lang of Object.keys(LBL)) {
     const { pg, errors } = await open(lang);
     const [tile, fixB, rail, up] = LBL[lang];
-    assert.deepEqual(await pg.$$eval('#tiles .st', (s) => s.map((x) => [x.dataset.g, x.querySelector('b').textContent])), [['fix', '5'], ['review', '2'], ['good', '0']], lang);
+    assert.deepEqual(await pg.$$eval('#tiles .st', (s) => s.map((x) => [x.dataset.g, x.querySelector('b').textContent])), [['fix', '6'], ['review', '1'], ['good', '0']], lang);
     assert.equal(await pg.textContent('#tiles [data-g="fix"] span'), tile, lang);
     assert.equal(await pg.textContent('#fix'), fixB, lang);                                           // Fix now 는 전부 선택된 채로 시작
     assert.equal(await pg.textContent('#rail [data-p="nodesc"] span'), rail, lang);
@@ -217,7 +217,9 @@ test('PDP Clinic page: Live only, tiles, rail, cards, detail numbering, History,
   await pg.click('#rail [data-p="short"]');
   await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 4);
   await pg.click('#rail [data-p="short"]');
-  await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 5);
+  await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 6);
+  assert.ok(await pg.$('#rail [data-p="notext"]'));   // TH: 글 필수 → 'No text' · 'Test text' 가 보인다 (다른 나라는 숨김 — archive-clinic.test)
+  assert.equal(await pg.isHidden('#notin'), true);
   // 카드: 문제 수 빨간 숫자 · 아래 한 줄 · 설명 없음은 통째로 빗금
   const brCard = `.cd[data-pid="${L.broken[0]}"]`;
   assert.deepEqual([await pg.textContent(`${brCard} .n`), await pg.textContent(`${brCard} .cm2 span`)], ['3', "Can't open · 4–7 images · Short text"]);
@@ -225,7 +227,7 @@ test('PDP Clinic page: Live only, tiles, rail, cards, detail numbering, History,
   assert.equal(await pg.$$eval(`${brCard} .im.bad`, (x) => x.length), 1);   // 안 열리는 이미지만 빨간 테두리
   // 선택 해제 → Fix 4
   await pg.click(`.cd[data-pid="${L.empty[0]}"] .ck`);
-  assert.equal(await pg.textContent('#fix'), 'Fix 4 with CLIA');
+  assert.equal(await pg.textContent('#fix'), 'Fix 5 with CLIA');
   // 상세: 문제 목록 번호 = PDP 위 번호 · 고른 문제만 밝게 · History
   await pg.click(`${brCard} .cv`);
   await pg.waitForSelector('#dp:not([hidden]) #dpL [data-k]');
@@ -243,7 +245,7 @@ test('PDP Clinic page: Live only, tiles, rail, cards, detail numbering, History,
   const snap = (await pg.$$eval('.cd', (cs) => cs.map((c) => c.outerHTML))).join('\n').replace(/ data-w="1"/g, '').replace(/ style="--k:[^"]*"/g, '') + '\n';
   if (process.env.UPDATE_SNAPSHOTS || !fs.existsSync(SNAP)) { fs.mkdirSync(path.dirname(SNAP), { recursive: true }); fs.writeFileSync(SNAP, snap); }
   assert.equal(snap, fs.readFileSync(SNAP, 'utf8'));
-  // Fix 4 with CLIA → 저장해 둔 가장 최근 업로드 + 고른 4개 → 벌크 Check
+  // Fix 5 with CLIA → 저장해 둔 가장 최근 업로드 + 고른 5개 → 벌크 Check
   //   벌크 화면은 저장해 둔 파일을 받아 그대로 올린다 (여기선 올리기 요청만 잡아서 본다 — 매칭 · 준비는 bulk 테스트)
   let posted = null;
   await pg.route(/\/api\/v1\/bulk\/upload/, (r) => { posted = { url: r.request().url(), body: r.request().postDataBuffer() }; r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"test stop"}' }); });
@@ -252,7 +254,7 @@ test('PDP Clinic page: Live only, tiles, rail, cards, detail numbering, History,
   await pg.waitForURL(/\/bulk\/\?check=1&clinic=[0-9a-f]{24}&channel=lazada&corp=th&lang=en/);
   const token = /clinic=([0-9a-f]{24})/.exec(pg.url())[1];
   const info = await (await fetchReal(`${base}/api/v1/archive/clinic/${token}`)).json();
-  assert.deepEqual(info.pids.sort(), [L.text, L.all3, L.si2, L.broken].map((r) => String(r[0])).sort());
+  assert.deepEqual(info.pids.sort(), [L.text, L.all3, L.si2, L.broken, L.img5].map((r) => String(r[0])).sort());
   await pg.waitForFunction(() => !document.getElementById('clinicTag').classList.contains('hidden'));
   assert.equal(await pg.textContent('#clinicTag'), 'From Clinic');
   for (let i = 0; i < 50 && !posted; i++) await pg.waitForTimeout(100);

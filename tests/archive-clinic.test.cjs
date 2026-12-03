@@ -89,11 +89,16 @@ test('diagnosis boundaries (each Fix / Review item)', () => {
   assert.deepEqual([keys({}), lvl({})], [[], 'good']);
   assert.deepEqual([keys({ empty: true }), lvl({ empty: true })], [['nodesc'], 'fix']);
   assert.deepEqual(keys({ imgs: [] }), ['noimg']);
-  // 글자 수: 0 (이미지만) · 1 · 49 · 50 · 199 · 200
-  assert.deepEqual([keys({ len: 0 }), lvl({ len: 0 })], [['notext'], 'review']);
+  // 글자 수 (TH = 글 필수): 0 (이미지만) · 1 · 49 · 50 · 199 · 200
+  assert.deepEqual([keys({ len: 0 }), lvl({ len: 0 })], [['notext'], 'fix']);
+  assert.deepEqual([keys({ len: 300, lead: 0 }), lvl({ len: 300, lead: 0 })], [['notext'], 'fix']);   // 글이 이미지 뒤에만 → 맨 위에 글 없음
   assert.deepEqual([keys({ len: 1 }), keys({ len: 49 }), lvl({ len: 49 })], [['testtext'], ['testtext'], 'fix']);
   assert.deepEqual([keys({ len: 50 }), keys({ len: 199 }), lvl({ len: 199 })], [['short'], ['short'], 'review']);
   assert.deepEqual(keys({ len: 200 }), []);
+  // 글 선택 (그 밖의 나라): 글 없음은 문제 아님 · 1–49자만 Review 'Short text'
+  const o = (len, lead) => d({ text: 'optional', len, lead });
+  assert.deepEqual([Object.keys(o(0).dx), Object.keys(o(300, 0).dx), Object.keys(o(1).dx), o(49).level, Object.keys(o(50).dx), Object.keys(o(199).dx)],
+    [[], [], ['short'], 'review', [], []]);
   // 장수: 1 · 3 · 4 · 7 · 8
   const n = (k) => Array.from({ length: k }, (_, i) => ({ c: 200, w: 1000, h: 1250, b: i + 1, s: 0.7 }));
   assert.deepEqual([keys({ imgs: n(1) }), keys({ imgs: n(3) }), lvl({ imgs: n(3) })], [['few'], ['few'], 'fix']);
@@ -127,7 +132,7 @@ test('measure images, Fix now / Review / Good, rail counts, card PDP, hand-off t
   const rows = [
     ['good', [LONG, ...S(9)]], ['small', [LONG, URL_OF('sharp0'), URL_OF('small'), ...S(6, 1)]], ['blur', [LONG, URL_OF('sharp0'), URL_OF('blur'), ...S(6, 1)]],
     ['mid', [LONG, URL_OF('sharp0'), URL_OF('mid'), ...S(6, 1)]], ['rep', [LONG, URL_OF('sharp0'), URL_OF('rep'), ...S(6, 1)]],
-    ['broken', [LONG, ...S(7), URL_OF('gone')]], ['notext', S(9)], ['off', [LONG, ...S(9)], 'Unlisted'],
+    ['broken', [LONG, ...S(7), URL_OF('gone')]], ['notext', [...S(9), LONG]], ['off', [LONG, ...S(9)], 'Unlisted'],   // notext: 글이 이미지 뒤에만 (TH 는 맨 위에 글 필수)
   ].map(([k, lines, st], i) => [8100000001 + i, `LG ${k} สินค้า`, lines.join('\n'), `M${k.toUpperCase()}1`, st || 'Live']);
   const pid = (k) => String(rows.find((r) => r[3] === `M${k.toUpperCase()}1`)[0]);
   const buf = await fx.shopeeRows(rows), name = 'mass_update_sales_info_20261201100000.xlsx';
@@ -145,12 +150,13 @@ test('measure images, Fix now / Review / Good, rail counts, card PDP, hand-off t
   assert.equal(cache[URL_OF('rep')].b, cache[URL_OF('sharp0')].b);
 
   const s = await archive.summary({ market: 'shopee', country: 'th', status: 'live' });
-  assert.deepEqual([s.total, s.groups], [7, { fix: 3, review: 3, good: 1, downloaded: 0 }]);
+  assert.deepEqual([s.total, s.groups], [7, { fix: 4, review: 2, good: 1, downloaded: 0 }]);
   assert.equal(Object.values(s.groups).reduce((x, y) => x + y, 0), s.total);   // 묶음 합 = 라이브 전체
-  assert.deepEqual([s.rail.fix.small, s.rail.fix.blurry, s.rail.fix.cantopen, s.rail.review.small, s.rail.review.repeated, s.rail.review.notext], [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([s.rail.fix.small, s.rail.fix.blurry, s.rail.fix.cantopen, s.rail.fix.notext, s.rail.review.small, s.rail.review.repeated], [1, 1, 1, 1, 1, 1]);
+  assert.deepEqual([s.railKeys.includes('notext'), s.railKeys.includes('testtext'), s.notInLatest], [true, true, []]);
   assert.equal(s.dataAt, '2026-12-01T10:00:00');
   const fixIds = (await archive.list({ market: 'shopee', country: 'th', status: 'live', group: 'fix', ids: true })).ids;
-  assert.deepEqual(fixIds.sort(), [pid('small'), pid('blur'), pid('broken')].sort());
+  assert.deepEqual(fixIds.sort(), [pid('small'), pid('blur'), pid('broken'), pid('notext')].sort());
   assert.deepEqual((await archive.list({ market: 'shopee', country: 'th', status: 'live', group: 'review', p: 'small' })).items.map((x) => x.pid), [pid('mid')]);
   // 카드 PDP: 이미지마다 잰 값 · 그 이미지의 문제 번호
   const v = (await archive.list({ market: 'shopee', country: 'th', status: 'live', group: 'fix', p: 'small', view: true })).items[0].view;
@@ -179,7 +185,7 @@ test('measure images, Fix now / Review / Good, rail counts, card PDP, hand-off t
   assert.equal(up.status, 'recorded');
   await archive.checksSettled();
   const s2 = await archive.summary({ market: 'shopee', country: 'th', status: 'live' });
-  assert.deepEqual([s2.groups.fix, s2.dataAt], [2, '2026-12-10T10:00:00']);
+  assert.deepEqual([s2.groups.fix, s2.dataAt], [3, '2026-12-10T10:00:00']);
   assert.ok(!fs.existsSync(path.join(jobs.DIR, up.upload)));   // 벌크 업로드(작업 재료)는 만들지 않는다
 });
 
@@ -218,4 +224,10 @@ test('after CLIA result is downloaded the product is "Downloaded"; the next uplo
   // 다음 엑셀(마켓에 올린 뒤 내려받은 것)이 오면 그 내용으로 다시 진단 — 여기선 아직 고치지 않은 그대로
   await up(R, 'mass_update_sales_info_20271231100000.xlsx');
   assert.deepEqual(await g(), { 8200000001: 'fix', 8200000002: 'fix' });
+  // MY = 글 선택: 왼쪽 목록에서 '글 없음' · '테스트 문구' 를 숨긴다 · 'test'(4자) 는 Review 'Short text' (이미지 0장이라 Fix 는 그대로)
+  const my = await archive.summary({ market: 'shopee', country: 'my', status: 'live' });
+  assert.deepEqual([my.railKeys.includes('notext'), my.railKeys.includes('testtext'), my.railKeys.includes('short'), my.rail.fix.short, my.rail.fix.noimg], [false, false, true, 1, 2]);
+  // 가장 최근 파일에 없는 상품 (Fix 로 넘길 수 없다)
+  await up([R[0]], 'mass_update_sales_info_20280101100000.xlsx');
+  assert.deepEqual((await archive.summary({ market: 'shopee', country: 'my', status: 'live' })).notInLatest, ['8200000002']);
 });
