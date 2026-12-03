@@ -110,10 +110,10 @@ async function decide(req, who) {
 }
 
 const blocked = new Map();   // soft: 막혔을 요청 수 (경로 · 이유)
-/** 모드와 상관없이 늘 막는 화면: 계정 관리 (/accounts/ · /accounts/mails.html) */
+/** 모드와 상관없이 늘 막는 화면: 어드민 (/admin/ — 계정 관리 · 계정 메일 등, 2026-12-03) */
 const alwaysGuarded = (req) => (req.method === 'GET' || req.method === 'HEAD') && roles.pageCap(req.path) === 'accounts';
 /** ACCOUNTS off: 계정 화면 · API 를 닫는다 (권한 검사 · 계정 파일 · 계정 메일 없음) */
-const ACC_PAGE = /^\/(auth|accounts)(\/|\/[^/]+\.html)?$/, ACC_DIR = /^\/(auth|accounts)\//, ACC_API = /^\/api\/v1\/(auth|accounts)(\/|$)/;
+const ACC_PAGE = /^\/(auth|accounts|admin)(\/|\/[^/]+\.html|\/[\w-]+\/?|\/[\w-]+\/[^/]+\.html)?$/, ACC_DIR = /^\/(auth|accounts|admin)\//, ACC_API = /^\/api\/v1\/(auth|accounts|admin)(\/|$)/;
 function accountsOff(req, res, next) {
   if (ACC_API.test(req.path)) {
     res.set('Cache-Control', 'no-store');
