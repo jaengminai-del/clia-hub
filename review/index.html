@@ -133,6 +133,8 @@ aside{display:flex;flex-direction:column;min-height:0;background:#fff;border-lef
 .it .look .sec li{font-family:'LINESeedSansTH',var(--f)}
 .it .t small.sub{display:block;font-size:11px;font-weight:400;color:var(--g400)}.it .est{font-size:10.5px;color:var(--warn);background:var(--warnb);border-radius:999px;padding:0 6px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--g900);color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}.toast.on{opacity:1}
+/* 승인 권한(review.approve)이 없는 역할(뷰어)에게는 승인 · 반려 · 승인 취소 · 선택 승인을 숨긴다 (2026-12-03). 로그인 안 한 화면(공유 링크 · AUTH_MODE=off)은 그대로 */
+body.no-decide #bOk,body.no-decide #bRej,body.no-decide #bUndo,body.no-decide #bSelOk,body.no-decide #bWhy{display:none!important}
 </style></head>
 <body>
 <div class="top"><img src="/shared/assets/lg-logo.svg" alt="LG"><span class="t">CLIA Content Hub</span><span class="sp"></span>
@@ -143,7 +145,7 @@ aside{display:flex;flex-direction:column;min-height:0;background:#fff;border-lef
 
 <main class="view on" id="vList">
  <div class="lhd"><h2 data-t="h"></h2><span class="cnt" id="okCnt"></span><span class="sp"></span>
-  <div class="selbar" id="selbar"><span id="selN"></span><button class="btn" onclick="S.sel.clear();renderList()" data-t="cancel"></button><button class="btn pri" onclick="bulkApprove()" data-t="approveSel"></button></div></div>
+  <div class="selbar" id="selbar"><span id="selN"></span><button class="btn" onclick="S.sel.clear();renderList()" data-t="cancel"></button><button class="btn pri" id="bSelOk" onclick="bulkApprove()" data-t="approveSel"></button></div></div>
  <div class="flt">
   <div class="tabs" id="tabs"></div>
   <details class="dd" id="ddDv"><summary id="sDv"></summary><div class="ddp" id="pDv"></div></details>
@@ -658,6 +660,8 @@ document.addEventListener('click',e=>{document.querySelectorAll('details.dd[open
 document.fonts&&document.fonts.ready.then(()=>{if(C&&C.d[C.ch]&&G){const s=G.s;layout();$('sc').scrollTop=Math.min(s,G.sMax);update();}});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&qs.get('embed')==='1'&&!C)parent.postMessage('clia-review-close','*');});
 if(qs.get('embed')==='1')$('closeBtn').hidden=false;
+// 로그인한 계정에 승인 권한이 없으면 결정 버튼을 숨긴다 (서버도 막는다 — auth/roles.js POST /api/v1/approvals = review.approve)
+fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(d&&d.user&&!(d.user.caps||[]).includes('review.approve'))document.body.classList.add('no-decide');}).catch(()=>{});
 applyStatic();load();
 </script>
 </body></html>

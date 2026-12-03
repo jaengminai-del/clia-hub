@@ -39,7 +39,7 @@ function load() {
   if (!loading) loading = (async () => {
     for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl']) await pull(n).catch(() => {});
     A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {});
-    seedLists(); seedAdmins();
+    seedLists(); migrateRoles(); seedAdmins();
   })();
   return loading;
 }
@@ -100,7 +100,8 @@ const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => St
 const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
   createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange, invited: !a.pw && !!a.profileOpen,
   avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null, avatarPick: (a.avatar && a.avatar.pick) || null,
-  askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked });   // 처음 로그인 때 프로필 사진 고르기 (한 번)
+  askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked,   // 처음 로그인 때 프로필 사진 고르기 (한 번)
+  needsCorp: a.status === 'active' && !!a.role && !roles.allCorps(a.role) && !(a.corps || []).length });   // 담당 법인이 없어 아무것도 못 본다 → 계정 관리에 「법인 지정 필요」
 const activeAdmins = () => A.accounts.filter((a) => a.status === 'active' && a.role === 'admin');
 
 /** 이름 · 팀 · 소속 확인 (가입 · 초대 받기가 같이 쓴다) → { error } | 값. 목록에는 아직 넣지 않는다 */
@@ -176,6 +177,20 @@ function canon(kind, raw) {
 // 직접 적은 회사가 HSAD · LG전자 법인이면 그 선택지로
 const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
 const orgOf = (raw) => { const k = normKey(raw); for (const [code, names] of Object.entries(ORG_NAMES)) if (names.some((n) => n === k || (k.length >= 6 && lev(n, k) <= 1))) return code; return null; };
+// 역할 세 가지로 (2026-12-03): 예전 operator · approver · channel → editor. 담당 법인은 그대로 · 계정 기록에 남긴다
+function migrateRoles() {
+  let n = 0;
+  for (const a of A.accounts) {
+    const to = a.role && roles.LEGACY[a.role];
+    if (!to) continue;
+    logEvent('role_migrated', 'system', a.id, { from: a.role, to }); a.role = to; a.updatedAt = now(); n++;
+  }
+  if (n) { saveA(); console.log(`[auth] 역할 ${n}개를 editor 로 옮김 (operator · approver · channel)`); }
+  // 뷰어는 전에는 모든 법인 (corps 를 비워 둠) → 이제 담당 법인만 (2026-12-03). 법인을 짐작해 넣지 않는다: 비어 있으면 아무것도 못 보고,
+  // 계정 관리 목록에 「법인 지정 필요」가 뜬다 (view().needsCorp). 관리자가 법인을 고르면 풀린다.
+  const empty = A.accounts.filter((a) => a.status === 'active' && a.role && !roles.allCorps(a.role) && !(a.corps || []).length).length;
+  if (empty) console.log(`[auth] 담당 법인이 없는 활성 계정 ${empty}개 — 계정 관리에서 법인을 지정해야 한다`);
+}
 function seedLists() {   // 예전 계정의 팀 · 회사도 목록에
   const L = lists();
   for (const a of A.accounts) {
