@@ -5,6 +5,7 @@
  *   GET  /api/v1/auth/me                       → { mode, user | null, pending(관리자만), roles, corps }
  *   POST /api/v1/auth/signup/code { email, lang }  → 메일로 6자리 인증 코드 (10분 · 5번 틀리면 끝 · 60초 뒤 다시 · 메일당 한 시간 5번)
  *   POST /api/v1/auth/signup  { email(= ID), code, password, password2, firstName, lastName, team, corporation(uk·de·th·sg·sa · hsad · other), company(other 일 때) }  — 역할은 관리자가 승인하면서  → 승인 대기로 만들고 로그인 (승인 전엔 안내만). AUTH_ADMIN_EMAILS 면 바로 admin
+ *   (AUTH_SIGNUP=off 면 위 두 가입 API 는 403 signup_closed · /me 의 signup:false — 2026-12-03)
  *   POST /api/v1/auth/login   { email, password }   → 세션 쿠키. 틀리면 같은 답 (bad_login) · 5번 틀리면 15분 잠금 · 주소당 30번
  *   POST /api/v1/auth/logout
  *   POST /api/v1/auth/password/code { lang }        → 로그인한 본인 메일로 6자리 코드 (비밀번호 바꾸기 — 메일 주인임을 다시 확인)
@@ -94,6 +95,10 @@ async function sendAcc(kind, a, req, { to, by, lang } = {}) {
 }
 
 const verifyOn = () => process.env.AUTH_EMAIL_VERIFY !== '0';
+// 회원 가입 스위치 (2026-12-03): AUTH_SIGNUP=off 면 가입 화면 · 가입 API 를 닫는다 — 계정은 관리자 초대(계정 관리)와 AUTH_ADMIN_EMAILS 로만.
+//   초대 받기(/auth/#invite=) · 「Forgot password?」(이미 있는 계정) 는 그대로. 기본 on (운영에서 계정을 다시 켤 때는 지금처럼 가입 가능)
+const signupOn = () => !/^(off|0|false|no)$/i.test(String(process.env.AUTH_SIGNUP || '').trim());
+const signupClosed = (res) => res.status(403).json({ error: 'signup_closed', code: 'signup_closed' });
 // 첫 관리자 (AUTH_ADMIN_EMAILS) 를 새로 만들면 바로 초대 메일 (2026-12-02 피드백) — 이름 · 팀 · 소속 · 비밀번호는 본인이 적는다.
 //   AUTH_ADMIN_INVITE=0 이면 보내지 않는다 (그때는 /auth/ 「비밀번호를 잊었어요」 또는 관리자 화면의 「초대 다시 보내기」). 주소는 PUBLIC_BASE_URL (없으면 운영 주소)
 store.onSeeded(async (a) => {
@@ -109,10 +114,11 @@ router.get('/api/v1/auth/me', async (req, res) => {
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
   res.json({ mode: guard.mode(), accounts: true, user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.ROLES[a.role].caps : [], all: ok && roles.allCorps(a.role) } : null,
-    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn() });
+    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn(), signup: signupOn() });
 });
 // 가입 메일 인증 코드 (AUTH_EMAIL_VERIFY=0 이면 끔 — 메일이 없는 개발 서버용. 비밀번호 바꾸기 코드도 같이 꺼진다)
 router.post('/api/v1/auth/signup/code', json, async (req, res) => {
+  if (!signupOn()) return signupClosed(res);
   const b = req.body || {};
   if (!verifyOn()) return res.json({ ok: true, off: true });
   const r = await store.makeCode(b.email, req.ip);
@@ -123,6 +129,7 @@ router.post('/api/v1/auth/signup/code', json, async (req, res) => {
   res.json({ ok: true, expiresAt: r.exp });
 });
 router.post('/api/v1/auth/signup', json, async (req, res) => {
+  if (!signupOn()) return signupClosed(res);
   const b = req.body || {};
   if (String(b.password || '') !== String(b.password2 || '')) return err(res, { error: 'password_mismatch' });
   const pre = store.pwProblem(b.password, b.email);

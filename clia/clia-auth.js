@@ -39,9 +39,10 @@
     const card = document.querySelector('#loginView .clia-login-card');
     if (card && !$('loginLinks')) {
       const q = 'lang=' + encodeURIComponent(L()) + (safeNext() ? '&next=' + encodeURIComponent(safeNext()) : '');
-      card.insertAdjacentHTML('beforeend', `<div class="clia-login-links" id="loginLinks"><a class="clia-link" id="loginSignup" href="/auth/?view=signup&${q}"></a><a class="clia-link" id="loginForgot" href="/auth/?view=forgot&${q}"></a></div>`);
+      card.insertAdjacentHTML('beforeend', `<div class="clia-login-links" id="loginLinks">${ME.signup === false ? '' : `<a class="clia-link" id="loginSignup" href="/auth/?view=signup&${q}"></a>`}<a class="clia-link" id="loginForgot" href="/auth/?view=forgot&${q}"></a></div>`);   // 가입이 닫혀 있으면(AUTH_SIGNUP=off) 「Create an account」 없이
     }
-    if ($('loginSignup')) { $('loginSignup').textContent = t('signup'); $('loginForgot').textContent = t('forgot'); }
+    if ($('loginSignup')) $('loginSignup').textContent = t('signup');
+    if ($('loginForgot')) $('loginForgot').textContent = t('forgot');
   }
   async function realLogin() {
     const err = $('loginErr'), email = $('loginId').value.trim(), password = $('loginPw').value;
