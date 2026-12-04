@@ -155,7 +155,7 @@ function counts(j) {
 const corpsOfJob = (j) => j.corps || (j.corp ? [j.corp] : []);
 function view(j, full = true) {
   const c = counts(j), left = c.queued + c.running;
-  const v = { id: j.id, corps: corpsOfJob(j), file: j.file, by: j.by && { name: j.by.name, email: j.by.email }, status: j.status, pause: j.pause || null, existing: j.existing, notify: !!j.notify,
+  const v = { id: j.id, corps: corpsOfJob(j), file: j.file, ...(j.source ? { source: j.source } : {}), by: j.by && { name: j.by.name, email: j.by.email }, status: j.status, pause: j.pause || null, existing: j.existing, notify: !!j.notify,
     createdAt: j.createdAt, startedAt: j.startedAt, finishedAt: j.finishedAt || null, resumeAt: j.resumeAt || null, counts: c, etaSec: j.status === 'running' || j.status === 'paused' ? etaSec(left) : 0, mailed: j.mailed || null };
   if (full) v.rows = j.rows.map((r) => ({ row: r.row, corp: r.corp ?? j.corp ?? '', model: r.model, url: r.url, state: r.state, code: r.code || '', reason: r.reason || '', warn: r.warn || '', slug: r.slug || '', ms: r.ms || 0, at: r.at || 0 }));
   return v;
@@ -197,11 +197,38 @@ async function run(j) {
       j.status = 'done'; j.finishedAt = Date.now(); j.pause = null;
       await save(j);
       await mailDone(j);
+      for (const fn of finished) { try { await fn(j); } catch (e) { console.warn('[import] done hook', j.id, e.message); } }
     }
   } finally {
     running.delete(j.id);
   }
 }
+// 끝났을 때 부를 것 (요청 티켓 자동 크롤 — requests-flow.js)
+const finished = [];
+const onFinish = (fn) => { finished.push(fn); };
+
+/** 화면 없이 시작 (요청 티켓 자동 크롤, 2026-12-03): URL 목록 → 같은 줄 · 같은 차단 멈춤 · 재시작 이어 하기. 이미 CLIA 에 있는 것은 건너뛴다 · 메일 없음.
+ *  관리자 「제품 등록하기」 목록에도 보인다 (파일 이름 자리에 티켓 키) */
+async function startFor({ rows: list, by, base: b, file, source }) {
+  const rows = check(list.map((x, i) => ({ row: i + 1, model: x.model || '', url: x.url }))).map((r) => {
+    const o = { row: r.row, corp: r.corp || '', model: r.model, url: r.url, slug: r.slug || '', warn: r.warn || '' };
+    if (r.status === 'new') return { ...o, state: 'queued' };
+    if (r.status === 'exists') return { ...o, state: 'skipped', code: 'exists' };
+    return { ...o, state: 'invalid', code: r.reason || r.status, reason: REASON[r.reason] || '' };
+  });
+  const id = 'imp_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
+  const j = { id, corps: corpsIn(rows.filter((r) => r.state !== 'invalid')), file: String(file || '').slice(0, 120), by, existing: 'skip', notify: false, base: b || '',
+    source: source || null, createdAt: Date.now(), startedAt: Date.now(), status: 'running', rows };
+  jobs.set(id, j);
+  await save(j);
+  await writeIndex([id, ...(await readIndex()).filter((x) => x !== id)]);
+  if (!rows.some((r) => r.state === 'queued')) {
+    j.status = 'done'; j.finishedAt = Date.now(); await save(j);
+    for (const fn of finished) { try { await fn(j); } catch (e) { console.warn('[import] done hook', j.id, e.message); } }
+  } else run(j).catch((e) => console.warn('[import] run', id, e.message));
+  return j;
+}
+
 function schedule(j) {
   clearTimeout(timers.get(j.id));
   if (!j.resumeAt) return;
@@ -353,4 +380,4 @@ router.get('/api/v1/admin/imports/:id/result.xlsx', admin, async (req, res) => {
   res.set({ 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="clia-register-products-${corpsOfJob(j).join('-') || 'none'}-${j.id.slice(4)}.xlsx"` }).send(buf);
 });
 
-module.exports = { router, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
+module.exports = { router, resumeAll, startFor, onFinish, load, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
