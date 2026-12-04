@@ -39,9 +39,9 @@ function can(t, who, prod) {
   return {
     start: maker && OPEN.includes(st),
     submit: maker && ['in_progress', 'changes_requested'].includes(st) && ready && prod.prepared > 0 && prod.changes === 0,
-    review: approver && ['in_review', 'approved'].includes(st) && !!t.job && roles().can(who.role, 'review.approve'),
+    review: approver && ['in_review', 'approved'].includes(st) && !!(t.job || t.mode === 'single') && roles().can(who.role, 'review.approve'),
     download: !!(prod && prod.file) && corp && roles().can(who.role, 'bulk.download'),   // 역할 표 그대로 (main 의 approver 는 받기 권한이 없다)
-    done: st === 'approved' && !!(prod && prod.file) && (maker || approver || is(f.reporter, who)),
+    done: st === 'approved' && !!(prod && (prod.file || prod.mode === 'single')) && (maker || approver || is(f.reporter, who)),   // 하나씩 만들면 엑셀이 없다
     comment: corp && ['admin', 'manager', 'editor'].includes(k),
     assign: boss && st !== 'done',
     assignSelf: corp && k === 'editor' && !f.assignee && st !== 'done' && !is(f.approver, who),
@@ -52,6 +52,7 @@ function can(t, who, prod) {
 const unitsOf = (its) => { const m = new Map(); for (const it of its) { const k = it.bundle ? 'b:' + it.row : it.slug || it.url || 'r:' + it.row; if (!m.has(k)) m.set(k, []); m.get(k).push(it); } return [...m.values()]; };
 /** 티켓의 벌크 작업 요약 (제품 기준 — 같은 제품의 여러 행은 하나) · 작업이 없으면 null */
 async function production(t) {
+  if (t.mode === 'single') return single(t);
   if (!t.job) return null;
   const bj = require('./bulk-jobs');
   const j = await bj.getJob(t.job).catch(() => null);
@@ -70,8 +71,21 @@ async function production(t) {
     pending: us.filter((u) => ok(u) && !out(u) && !u.every((x) => x.check === 'ok')).length,
   };
 }
+// 하나씩 만들기 (start mode 'single', 2026-12-04): CLIA 제품 화면에서 제품마다 만든다 — 벌크 작업 · 엑셀 없이 제품별 승인(approvals.js)으로 진행을 센다
+const slugsOf = (t) => [...new Set((t.modelMatch || []).filter((m) => m.where === 'clia' && m.slug).map((m) => m.slug))];
+//   제품 상태: approved · changes (수정 요청 · 반려 — 그 뒤 빌더에서 다시 저장했거나 다시 크롤했으면 고친 것으로 보고 pending) · pending
+function single(t) {
+  const ap = require('./approvals'), mm = (t.modelMatch || []).filter((m) => m.where);
+  const items = slugsOf(t).map((slug) => {
+    const a = ap.status(slug), x = a.status;
+    return { slug, state: x === 'approved' ? 'approved' : (x === 'changes_requested' || x === 'rejected') && !ap.changedAfter(slug, a) ? 'changes' : 'pending' };
+  });
+  const n = (k) => items.filter((i) => i.state === k).length;
+  return { mode: 'single', status: mm.some((m) => m.crawl === 'running') ? 'running' : 'ready', products: mm.length, prepared: items.length,
+    failed: mm.filter((m) => m.crawl === 'failed').length, approved: n('approved'), changes: n('changes'), removed: 0, pending: n('pending'), file: null, items };
+}
 /** 작업 결과로 정해지는 상태 — 'changes' | 'approved' | null */
-const verdict = (p) => (!p || p.missing || p.status !== 'ready' ? null : p.changes > 0 ? 'changes' : p.approved > 0 && p.pending === 0 && p.file ? 'approved' : null);
+const verdict = (p) => (!p || p.missing || p.status !== 'ready' ? null : p.changes > 0 ? 'changes' : p.approved > 0 && p.pending === 0 && (p.file || p.mode === 'single') ? 'approved' : null);
 
 // ── 메일 ──
 let sender = null;   // 테스트가 바꿔 낀다 (실제 메일 없이)
@@ -113,7 +127,7 @@ function move(t, to, actor, more = []) {
 
 /** 작업 결과에 맞춰 상태를 옮긴다 (In Review · Approved · Changes Requested 일 때만) */
 async function sync(t, actor) {
-  if (!t.job || !['in_review', 'approved', 'changes_requested'].includes(t.fields.status)) return null;
+  if (!(t.job || t.mode === 'single') || !['in_review', 'approved', 'changes_requested'].includes(t.fields.status)) return null;
   const p = await production(t), v = verdict(p), st = t.fields.status;
   const by = actor || null;
   if (v === 'changes' && st !== 'changes_requested') move(t, 'changes_requested', by);
@@ -131,6 +145,16 @@ async function onJob(j, actorId) {
     const a = actorId ? auth.byId(actorId) : null;
     await sync(t, a ? rs.person(a) : null);
   } catch (e) { console.warn('[requests] sync', j && j.id, e.message); }
+}
+
+/** 제품 승인 · 수정 요청 뒤 (approvals.js POST) — 하나씩 만드는 티켓 중 그 제품이 든 것의 상태를 맞춘다 */
+async function onApprovals(slugs, actorId) {
+  try {
+    if (!require('./auth/guard').accounts()) return;
+    await Promise.all([rs.load(), auth.load()]);
+    const set = new Set(slugs), a = actorId ? auth.byId(actorId) : null;
+    for (const t of rs.all().filter((x) => x.mode === 'single' && slugsOf(x).some((s) => set.has(s)))) await sync(t, a ? rs.person(a) : null);
+  } catch (e) { console.warn('[requests] approvals sync', e.message); }
 }
 
 // ── 벌크 준비 시작과 티켓 잇기 (bulk-routes.js /api/v1/bulk/build) ──
@@ -222,4 +246,4 @@ async function crawlDone(j) {
 }
 try { require('./admin-imports').onFinish(crawlDone); } catch (_) {}
 
-module.exports = { autoCrawl, crawlState, crawlDone, applyCrawl, SL_CORPS, KIND, kindOf, isAll, myCorps, me, can, production, verdict, move, sync, onJob, forBuild, link, notify, setMailer, unitsOf, OPEN };
+module.exports = { onApprovals, slugsOf, autoCrawl, crawlState, crawlDone, applyCrawl, SL_CORPS, KIND, kindOf, isAll, myCorps, me, can, production, verdict, move, sync, onJob, forBuild, link, notify, setMailer, unitsOf, OPEN };

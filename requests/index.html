@@ -144,7 +144,7 @@ const DX={
   notReady:'Available when every product is prepared and no changes are open.',prod:'CLIA production',notStarted:'Not started yet',
   job:{running:'Preparing',queued:'Preparing',ready:'Ready',failed:'Failed',cancelled:'Stopped',missing:'Job not found'},
   p:{status:'Status',products:'Products',prepared:'Prepared',approved:'Approved',pending:'Waiting for approval',changes:'Changes requested',removed:'Removed',failed:'Failed',file:'Excel'},
-  comments:'Comments',history:'History',ph:'Add a comment',send:'Comment',noComments:'No comments yet',system:'CLIA',jobLinked:'Bulk job linked',createdLog:'Created the request',updated:'Updated',status:'Status',
+  comments:'Comments',history:'History',ph:'Add a comment',send:'Comment',noComments:'No comments yet',system:'CLIA',jobLinked:'Bulk job linked',modes:{bulk:'Bulk upload',single:'One by one'},modeQ:n=>`How will you make the ${n} products?`,modeLog:'Production',createdLog:'Created the request',updated:'Updated',status:'Status',
   doneT:'Mark as uploaded?',doneQ:ch=>`Upload the Excel to ${ch} first. The request moves to Done.`,
   ok:{start:'Production started.',submit:'Approval requested.',done:'Marked as uploaded.',comment:'Comment added.',assign:'Assignee changed.'},
   e:{not_allowed:'This step is not available now.',comment_required:'Write a comment.',comment_long:'Keep the comment under 8,000 characters.',same_person:'The assignee and the approver must be different people.'}},
@@ -152,7 +152,7 @@ const DX={
   notReady:'모든 제품이 준비되고 남은 수정 요청이 없을 때 쓸 수 있어요.',prod:'CLIA 제작',notStarted:'아직 시작하지 않았어요',
   job:{running:'준비 중',queued:'준비 중',ready:'준비됨',failed:'실패',cancelled:'중단됨',missing:'작업을 찾을 수 없어요'},
   p:{status:'상태',products:'제품',prepared:'준비됨',approved:'승인',pending:'승인 대기',changes:'수정 요청',removed:'뺌',failed:'실패',file:'엑셀'},
-  comments:'댓글',history:'기록',ph:'댓글 쓰기',send:'댓글',noComments:'아직 댓글이 없어요',system:'CLIA',jobLinked:'벌크 작업 연결',createdLog:'요청을 만들었어요',updated:'바뀐 날',status:'상태',
+  comments:'댓글',history:'기록',ph:'댓글 쓰기',send:'댓글',noComments:'아직 댓글이 없어요',system:'CLIA',jobLinked:'벌크 작업 연결',modes:{bulk:'벌크 업로드',single:'하나씩 제작'},modeQ:n=>`제품 ${n}개를 어떻게 만들까요?`,modeLog:'제작 방식',createdLog:'요청을 만들었어요',updated:'바뀐 날',status:'상태',
   doneT:'업로드 완료로 바꿀까요?',doneQ:ch=>`먼저 엑셀을 ${ch}에 올려 주세요. 요청이 완료로 바뀌어요.`,
   ok:{start:'제작을 시작했어요.',submit:'승인을 요청했어요.',done:'업로드 완료로 바꿨어요.',comment:'댓글을 남겼어요.',assign:'담당자를 바꿨어요.'},
   e:{not_allowed:'지금은 할 수 없는 단계예요.',comment_required:'댓글을 써 주세요.',comment_long:'댓글은 8,000자까지예요.',same_person:'담당자와 승인자는 다른 사람이어야 해요.'}},
@@ -160,7 +160,7 @@ const DX={
   notReady:'ใช้ได้เมื่อเตรียมสินค้าครบทุกรายการและไม่มีคำขอแก้ไขค้างอยู่',prod:'การผลิตใน CLIA',notStarted:'ยังไม่เริ่ม',
   job:{running:'กำลังเตรียม',queued:'กำลังเตรียม',ready:'พร้อม',failed:'ล้มเหลว',cancelled:'หยุดแล้ว',missing:'ไม่พบงาน'},
   p:{status:'สถานะ',products:'สินค้า',prepared:'เตรียมแล้ว',approved:'อนุมัติแล้ว',pending:'รออนุมัติ',changes:'ขอแก้ไข',removed:'นำออกแล้ว',failed:'ล้มเหลว',file:'Excel'},
-  comments:'ความคิดเห็น',history:'ประวัติ',ph:'เขียนความคิดเห็น',send:'แสดงความคิดเห็น',noComments:'ยังไม่มีความคิดเห็น',system:'CLIA',jobLinked:'เชื่อมงาน Bulk แล้ว',createdLog:'สร้างคำขอ',updated:'อัปเดตเมื่อ',status:'สถานะ',
+  comments:'ความคิดเห็น',history:'ประวัติ',ph:'เขียนความคิดเห็น',send:'แสดงความคิดเห็น',noComments:'ยังไม่มีความคิดเห็น',system:'CLIA',jobLinked:'เชื่อมงาน Bulk แล้ว',modes:{bulk:'อัปโหลดแบบ Bulk',single:'ทำทีละรายการ'},modeQ:n=>`จะทำสินค้า ${n} รายการด้วยวิธีใด`,modeLog:'วิธีผลิต',createdLog:'สร้างคำขอ',updated:'อัปเดตเมื่อ',status:'สถานะ',
   doneT:'ทำเครื่องหมายว่าอัปโหลดแล้ว?',doneQ:ch=>`อัปโหลด Excel ไปที่ ${ch} ก่อน คำขอจะเปลี่ยนเป็นเสร็จแล้ว`,
   ok:{start:'เริ่มผลิตงานแล้ว',submit:'ส่งคำขออนุมัติแล้ว',done:'ทำเครื่องหมายว่าอัปโหลดแล้ว',comment:'เพิ่มความคิดเห็นแล้ว',assign:'เปลี่ยนผู้รับผิดชอบแล้ว'},
   e:{not_allowed:'ขั้นตอนนี้ยังใช้ไม่ได้ในตอนนี้',comment_required:'โปรดเขียนความคิดเห็น',comment_long:'ความคิดเห็นต้องไม่เกิน 8,000 ตัวอักษร',same_person:'ผู้รับผิดชอบและผู้อนุมัติต้องเป็นคนละคน'}},
@@ -168,7 +168,7 @@ const DX={
   notReady:'Verfügbar, wenn alle Produkte vorbereitet sind und keine Änderungen offen sind.',prod:'CLIA-Produktion',notStarted:'Noch nicht gestartet',
   job:{running:'Wird vorbereitet',queued:'Wird vorbereitet',ready:'Bereit',failed:'Fehlgeschlagen',cancelled:'Gestoppt',missing:'Job nicht gefunden'},
   p:{status:'Status',products:'Produkte',prepared:'Vorbereitet',approved:'Freigegeben',pending:'Wartet auf Freigabe',changes:'Änderungen angefragt',removed:'Entfernt',failed:'Fehlgeschlagen',file:'Excel'},
-  comments:'Kommentare',history:'Verlauf',ph:'Kommentar schreiben',send:'Kommentieren',noComments:'Noch keine Kommentare',system:'CLIA',jobLinked:'Bulk-Job verknüpft',createdLog:'Anfrage erstellt',updated:'Aktualisiert',status:'Status',
+  comments:'Kommentare',history:'Verlauf',ph:'Kommentar schreiben',send:'Kommentieren',noComments:'Noch keine Kommentare',system:'CLIA',jobLinked:'Bulk-Job verknüpft',modes:{bulk:'Bulk-Upload',single:'Einzeln'},modeQ:n=>`Wie möchten Sie die ${n} Produkte erstellen?`,modeLog:'Produktion',createdLog:'Anfrage erstellt',updated:'Aktualisiert',status:'Status',
   doneT:'Als hochgeladen markieren?',doneQ:ch=>`Laden Sie die Excel-Datei zuerst bei ${ch} hoch. Die Anfrage wird auf Fertig gesetzt.`,
   ok:{start:'Produktion gestartet.',submit:'Freigabe angefragt.',done:'Als hochgeladen markiert.',comment:'Kommentar hinzugefügt.',assign:'Bearbeiter geändert.'},
   e:{not_allowed:'Dieser Schritt ist gerade nicht möglich.',comment_required:'Bitte einen Kommentar schreiben.',comment_long:'Höchstens 8.000 Zeichen.',same_person:'Bearbeiter und freigebende Person müssen verschieden sein.'}},
@@ -176,7 +176,7 @@ const DX={
   notReady:'متاح عندما تكون كل المنتجات جاهزة ولا توجد تعديلات مفتوحة.',prod:'الإنتاج في CLIA',notStarted:'لم يبدأ بعد',
   job:{running:'قيد التحضير',queued:'قيد التحضير',ready:'جاهز',failed:'فشل',cancelled:'متوقف',missing:'المهمة غير موجودة'},
   p:{status:'الحالة',products:'المنتجات',prepared:'جاهزة',approved:'تمت الموافقة',pending:'بانتظار الموافقة',changes:'مطلوب تعديلات',removed:'أُزيلت',failed:'فشلت',file:'Excel'},
-  comments:'التعليقات',history:'السجل',ph:'أضف تعليقًا',send:'تعليق',noComments:'لا توجد تعليقات بعد',system:'CLIA',jobLinked:'تم ربط مهمة Bulk',createdLog:'أنشأ الطلب',updated:'آخر تحديث',status:'الحالة',
+  comments:'التعليقات',history:'السجل',ph:'أضف تعليقًا',send:'تعليق',noComments:'لا توجد تعليقات بعد',system:'CLIA',jobLinked:'تم ربط مهمة Bulk',modes:{bulk:'رفع مجمّع',single:'منتجًا تلو الآخر'},modeQ:n=>`كيف تريد إنشاء ${n} من المنتجات؟`,modeLog:'طريقة الإنتاج',createdLog:'أنشأ الطلب',updated:'آخر تحديث',status:'الحالة',
   doneT:'تحديد كمرفوع؟',doneQ:ch=>`ارفع ملف Excel إلى ${ch} أولًا. سينتقل الطلب إلى «تم».`,
   ok:{start:'بدأ الإنتاج.',submit:'تم طلب الموافقة.',done:'تم التحديد كمرفوع.',comment:'تمت إضافة التعليق.',assign:'تم تغيير المسؤول.'},
   e:{not_allowed:'هذه الخطوة غير متاحة الآن.',comment_required:'اكتب تعليقًا.',comment_long:'يجب ألا يتجاوز التعليق 8000 حرف.',same_person:'يجب أن يكون المسؤول والمعتمِد شخصين مختلفين.'}},
@@ -254,7 +254,7 @@ const bulkHref=(i,job)=>withLang(`/bulk/?check=1&channel=${i.channel}&corp=${i.c
 const stText=s=>T.status[s]||s||'—';
 function logLine(x){
   if(x.type==='created')return D.createdLog;
-  return (x.items||[]).map(it=>it.field==='status'?`${D.status}: ${stText(it.from)} → ${stText(it.to)}`:it.field==='job'?D.jobLinked:it.field==='crawl'?D.crawlLog(it.to):it.field==='crawled'?D.crawledLog(it.to,it.failed):it.field==='assignee'?`${T.f.assignee}: ${it.from||T.unassigned} → ${it.to||T.unassigned}`:`${it.field}: ${it.from??'—'} → ${it.to??'—'}`).join(' · ');
+  return (x.items||[]).map(it=>it.field==='status'?`${D.status}: ${stText(it.from)} → ${stText(it.to)}`:it.field==='job'?D.jobLinked:it.field==='mode'?`${D.modeLog}: ${D.modes[it.to]||it.to}`:it.field==='crawl'?D.crawlLog(it.to):it.field==='crawled'?D.crawledLog(it.to,it.failed):it.field==='assignee'?`${T.f.assignee}: ${it.from||T.unassigned} → ${it.to||T.unassigned}`:`${it.field}: ${it.from??'—'} → ${it.to??'—'}`).join(' · ');
 }
 function prodBlock(p){
   if(!p)return `<p class="empty">${esc(D.notStarted)}</p>`;
@@ -325,9 +325,16 @@ async function act(path,body,okKey){
 function bindDetail(){
   const on=(id,f)=>{const el=$(id);if(el)el.onclick=f;};
   on('dBack',()=>location.href=withLang('/requests/'));
-  on('aStart',async()=>{const r=await act('start',{},'start');if(r&&r.url)location.href=withLang(r.url);});
+  // 시작: 처음에는 벌크 업로드 · 하나씩 제작 중 고른다 (하나씩 → CLIA 제품 목록, 이 티켓 제품만). 고른 뒤에는 그 화면으로 바로
+  const go=async mode=>{const r=await act('start',mode?{mode}:{},'start');if(r&&r.url)location.href=withLang(r.url);};
+  on('aStart',()=>{
+    if(I.mode)return go();
+    const n=(I.modelMatch||[]).filter(m=>m.where).length||I.models.length;
+    open(`<h3 id="dT">${esc(D.start)}</h3><p>${esc(D.modeQ(n))}</p><div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn" type="button" id="bS">${esc(D.modes.single)}</button><button class="clia-btn primary" type="button" id="bB">${esc(D.modes.bulk)}</button></div>`);
+    $('bX').onclick=close;$('bS').onclick=()=>{close();go('single');};$('bB').onclick=()=>{close();go('bulk');};
+  });
   on('aSubmit',()=>act('submit',{},'submit'));
-  on('aReview',()=>location.href=bulkHref(I,I.job));
+  on('aReview',()=>location.href=I.mode==='single'?withLang(`/review/?country=${I.corporation}&ticket=${encodeURIComponent(I.key)}`):bulkHref(I,I.job));
   on('aDl',()=>location.href=I.production.file);
   on('aDone',()=>{
     open(`<h3 id="dT">${esc(D.doneT)}</h3><p>${esc(D.doneQ(T.channel[I.channel]||I.channel))}</p><div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn primary" type="button" id="bY">${esc(D.done)}</button></div>`);

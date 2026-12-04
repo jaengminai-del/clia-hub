@@ -507,3 +507,91 @@ test('screens: ticket shows crawl progress per model in 5 languages, hub pills o
   // 벌크가 주소를 다시 쓸 때 (Review 단계 · 필터) ticket= 을 남긴다 — 새로 고쳐도 티켓 줄이 그대로
   assert.match(fs.readFileSync(path.join(ROOT, 'bulk', 'bulk-review.js'), 'utf8'), /const KEEP = \[[^\]]*'ticket'/);
 });
+
+// ── 시작: 벌크 업로드 · 하나씩 제작 (2026-12-04) ──
+test('start: bulk upload or one by one — one by one opens CLIA with the ticket, progress comes from product approvals (no Excel)', async (t) => {
+  const { call } = await setup(t);
+  mails(t);
+  const ap = require('../approvals');
+  const A = {}, edited = new Set(), S = 'oled65g5psa-th';
+  t.mock.method(ap, 'status', (s) => A[s] || { status: 'pending' });
+  t.mock.method(ap, 'changedAfter', (s) => (edited.has(s) ? 'edited' : null));
+  await call('POST', '/api/v1/requests', { as: 'u_mth', body: NEW });
+  let r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  assert.deepEqual([r.json.issue.mode, r.json.issue.production], [null, null], 'not chosen yet');
+  assert.equal((await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_eth', body: { mode: 'excel' } })).status, 400);
+
+  r = await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_eth', body: { mode: 'single' } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.url, '/clia/?corp=th&ticket=CLIA-1', 'CLIA product list, this corporation, this ticket');
+  assert.deepEqual([r.json.issue.status, r.json.issue.mode, r.json.issue.assignee.displayName], ['in_progress', 'single', 'Eddy TH']);
+  const modeLog = (i) => i.changelog.flatMap((x) => x.items || []).filter((it) => it.field === 'mode').map((it) => it.to);
+  assert.deepEqual(modeLog(r.json.issue), ['single']);
+  let p = r.json.issue.production;
+  // 제품 2개(CLIA 1 · LG.com 1 — 자동 크롤 꺼짐), 못 찾은 모델은 세지 않는다 · 엑셀 없음
+  assert.deepEqual([p.mode, p.status, p.products, p.prepared, p.approved, p.changes, p.pending, p.file], ['single', 'ready', 2, 1, 0, 0, 1, null]);
+  assert.deepEqual(p.items, [{ slug: S, state: 'pending' }]);
+  assert.deepEqual([r.json.issue.can.submit, r.json.issue.can.download], [true, false]);
+  r = await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_eth' });
+  assert.equal(r.json.url, '/clia/?corp=th&ticket=CLIA-1', 'open again → the mode chosen before');
+  assert.deepEqual(modeLog(r.json.issue), ['single'], 'no new log line');
+
+  // 승인 요청 → 승인자: Review (벌크 작업 없이)
+  r = await call('POST', '/api/v1/requests/CLIA-1/submit', { as: 'u_eth' });
+  assert.equal(r.json.issue.status, 'in_review');
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_mth2' });
+  assert.equal(r.json.issue.can.review, true);
+
+  // 승인자가 제품에 수정 요청 (approvals.js POST 뒤) → Changes Requested · 다시 요청은 막힌다
+  A[S] = { status: 'changes_requested', at: 10 };
+  await flow.onApprovals([S], 'u_mth2');
+  assert.equal(rs.get('CLIA-1').fields.status, 'changes_requested');
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  assert.deepEqual([r.json.issue.production.items[0].state, r.json.issue.production.changes, r.json.issue.can.submit], ['changes', 1, false]);
+  // 빌더에서 고쳐 저장하면 고친 것으로 → 다시 승인 요청
+  edited.add(S);
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_eth' });
+  assert.deepEqual([r.json.issue.production.items[0].state, r.json.issue.can.submit], ['pending', true]);
+  r = await call('POST', '/api/v1/requests/CLIA-1/submit', { as: 'u_eth' });
+  assert.equal(r.json.issue.status, 'in_review');
+
+  // 다른 제품의 승인은 이 티켓을 건드리지 않는다 · 이 제품 승인 → Approved → 엑셀 없이 완료
+  await flow.onApprovals(['other-th'], 'u_mth2');
+  assert.equal(rs.get('CLIA-1').fields.status, 'in_review');
+  A[S] = { status: 'approved', at: 20 };
+  await flow.onApprovals([S], 'u_mth2');
+  assert.equal(rs.get('CLIA-1').fields.status, 'approved');
+  r = await call('GET', '/api/v1/requests/CLIA-1', { as: 'u_mth' });
+  assert.deepEqual([r.json.issue.can.done, r.json.issue.can.download], [true, false]);
+  r = await call('POST', '/api/v1/requests/CLIA-1/done', { as: 'u_mth' });
+  assert.equal(r.json.issue.status, 'done');
+});
+
+test('start: no mode sent → bulk upload as before; a ticket already linked to a bulk job reads as bulk', async (t) => {
+  const { call } = await setup(t);
+  mails(t);
+  await call('POST', '/api/v1/requests', { as: 'u_mth', body: NEW });
+  let r = await call('POST', '/api/v1/requests/CLIA-1/start', { as: 'u_eth' });
+  assert.deepEqual([r.json.url, r.json.issue.mode], ['/bulk/?check=1&channel=shopee&corp=th&ticket=CLIA-1', 'bulk']);
+  r = await call('POST', '/api/v1/requests', { as: 'u_mth', body: NEW });
+  const t2 = rs.get(r.json.key), j = fakeJob(t);
+  flow.link(t2, j, user('u_eth'));
+  r = await call('GET', '/api/v1/requests/' + t2.key, { as: 'u_eth' });
+  assert.deepEqual([r.json.issue.mode, r.json.issue.production.mode], ['bulk', undefined]);
+});
+
+test('screens: start asks bulk upload or one by one (5 languages); CLIA opens the ticket products with hub pieces; Review filters by ticket', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'requests', 'index.html'), 'utf8');
+  for (const k of ['modes', 'modeQ', 'modeLog']) assert.equal((html.match(new RegExp(`\\b${k}:`, 'g')) || []).length, 5, k);
+  assert.match(html, /if\(I\.mode\)return go\(\);/, 'chosen once → straight to that screen');
+  assert.match(html, /id="bS">\$\{esc\(D\.modes\.single\)\}<\/button><button class="clia-btn primary" type="button" id="bB">/);
+  assert.match(html, /I\.mode==='single'\?withLang\(`\/review\/\?country=\$\{I\.corporation\}&ticket=/);
+  const clia = fs.readFileSync(path.join(ROOT, 'clia', 'index.html'), 'utf8');
+  for (const L of ['en', 'de', 'th', 'ar']) assert.match(clia, new RegExp(`Object\\.assign\\(I18N\\.${L},\\{'tk\\.view':`), L);
+  assert.match(clia, /<div class="bulk-row" id="tkRow" style="display:none"><button class="clia-btn" type="button" id="tkView"><\/button><button class="clia-btn primary" type="button" id="tkSubmit"><\/button><\/div>/);
+  assert.match(clia, /if\(curView==='ticket'\)return tkRows\(\);/);
+  assert.doesNotMatch(clia, /\.tk[A-Z][a-zA-Z]*\s*\{|#tk[A-Z][a-zA-Z]*\s*\{/, 'no new CSS for the ticket row');
+  assert.match(fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8'), /SL_CORPS\.includes\(CORP\) && !TK_KEY\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'review', 'index.html'), 'utf8'), /filter\(p=>!ts\|\|ts\.has\(p\.slug\)\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'), /require\('\.\/requests-flow'\)\.onApprovals\(/);
+});
