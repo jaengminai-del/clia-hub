@@ -225,7 +225,7 @@ async function view(t, who) {
   const f = t.fields;
   const production = await flow.sync(t, null).catch(() => null) || await flow.production(t).catch(() => null);   // 재배포 · 공유 링크 승인도 여기서 맞춘다
   const crawl = await flow.crawlState(t).catch(() => null);   // 자동 크롤 진행 (모델마다 crawl: running · failed)
-  return { issue: { ...row(t), description: f.description || '', models: f.models || [], modelMatch: t.modelMatch || [], attachments: t.attachments || [], crawl,
+  return { issue: { ...row(t), mode: t.mode || (t.job ? 'bulk' : null), description: f.description || '', models: f.models || [], modelMatch: t.modelMatch || [], attachments: t.attachments || [], crawl,
     comments: freshLog(t.comments), changelog: freshLog(t.changelog), job: t.job || null, production, can: flow.can(t, who, production) } };
 }
 router.get('/api/v1/requests/:key', async (req, res) => {
@@ -243,6 +243,8 @@ router.get('/api/v1/requests/:key/attachments/:id', async (req, res) => {
 
 // ── 진행 ──
 const bulkUrl = (t) => `/bulk/?check=1&channel=${t.fields.channel}&corp=${t.fields.corporation}&ticket=${encodeURIComponent(t.key)}${t.job ? '&job=' + t.job : ''}`;
+const cliaUrl = (t) => `/clia/?corp=${t.fields.corporation}&ticket=${encodeURIComponent(t.key)}`;   // 하나씩 만들기: CLIA 제품 목록 (이 티켓 제품만)
+const MODES = ['bulk', 'single'];
 async function act(req, res, name, fn) {
   const t = visible(req, res); if (!t) return;
   const prod = await flow.production(t).catch(() => null);
@@ -251,11 +253,15 @@ async function act(req, res, name, fn) {
   if (r && r.error) return err(res, r.status || 400, r.error);
   res.json({ ...(r || {}), ...(await view(t, req.user)) });
 }
+// 시작: mode 'bulk' (벌크 엑셀) | 'single' (CLIA 에서 하나씩) — 안 보내면 고른 것 그대로 (처음이면 벌크)
 router.post('/api/v1/requests/:key/start', (req, res) => act(req, res, 'start', (t, me) => {
-  const f = t.fields, more = [];
+  const f = t.fields, more = [], want = (req.body || {}).mode;
+  if (want != null && !MODES.includes(want)) return { error: 'bad_mode' };
+  const mode = want || t.mode || 'bulk';
+  if (mode !== t.mode) { more.push({ field: 'mode', from: t.mode || null, to: mode }); t.mode = mode; }
   if (!f.assignee && !(f.approver && f.approver.accountId === me.accountId)) { f.assignee = me; more.push({ field: 'assignee', from: null, to: me.displayName }); }
   if (f.status === 'todo' || more.length) flow.move(t, f.status === 'todo' ? 'in_progress' : f.status, me, more);
-  return { url: bulkUrl(t) };
+  return { url: mode === 'single' ? cliaUrl(t) : bulkUrl(t) };
 }));
 router.post('/api/v1/requests/:key/submit', (req, res) => act(req, res, 'submit', async (t, me, prod) => {
   flow.move(t, 'in_review', me);

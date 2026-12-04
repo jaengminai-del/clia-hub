@@ -380,11 +380,13 @@ async function bulkPrepare(){
 let listTimer=null;
 // 준비 중인 것이 있으면 목록을 다시 읽는다 — 사람이 연 것은 5초, 미리 준비만 돌고 있으면 30초마다
 function pollList(){clearTimeout(listTimer);const pend=DATA.flatMap(p=>CHS.map(ch=>p.prep[ch])).filter(x=>x.state==='pending');if(pend.length)listTimer=setTimeout(()=>{if(!C)load(true);else pollList();},pend.some(x=>!x.bg)?5000:30000);}
+// 요청 티켓에서 연 Review (?ticket=, 하나씩 만드는 요청): 그 티켓 제품만 — 티켓을 못 읽으면 전부
+async function ticketSlugs(k){try{const i=(await api('/api/v1/requests/'+encodeURIComponent(k))).issue;return new Set((i.modelMatch||[]).filter(m=>m.slug).map(m=>m.slug));}catch(_){return null;}}
 async function load(quiet){
   if(!S.country){$('rows').innerHTML=`<tr><td colspan="6" class="empty">${esc(t('noCountry'))} <a href="/clia/">CLIA Hub ↗</a></td></tr>`;return;}
-  $('countryTag').textContent=S.country.toUpperCase();
-  try{const j=await api('/api/v1/review/list?country='+encodeURIComponent(S.country));
-    S.gate=!!j.gate;DATA=j.products||[];S.hidden=j.hidden||0;
+  const tk=qs.get('ticket');$('countryTag').textContent=S.country.toUpperCase()+(tk?' · '+tk:'');
+  try{const [j,ts]=await Promise.all([api('/api/v1/review/list?country='+encodeURIComponent(S.country)),tk?ticketSlugs(tk):null]);
+    S.gate=!!j.gate;DATA=(j.products||[]).filter(p=>!ts||ts.has(p.slug));S.hidden=j.hidden||0;
     applyStatic();if(!C)renderList();pollList();
     if(!quiet&&qs.get('url')){const u=qs.get('url').replace(/\/+$/,'').toLowerCase(),p=DATA.find(x=>x.url.replace(/\/+$/,'').toLowerCase()===u);if(p)openCmp(p.slug);}
   }catch(e){if(!quiet){$('rows').innerHTML=`<tr><td colspan="8" class="empty">${esc(t('loadErr',e.message))}</td></tr>`;}}

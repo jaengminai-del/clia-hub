@@ -1130,11 +1130,13 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 </div></nav>
 <div class="wrap">
 <div class="left">
-<div class="lh"><h2 id="listTitle"></h2><div class="lh-meta"><span id="countLabel"></span><span id="listSubtitle"></span></div></div>
+<div class="lh"><h2 id="listTitle"></h2><div class="lh-meta"><span id="countLabel"></span><span id="listSubtitle"></span><span id="tkMeta" role="status"></span></div></div>
 <div class="lh-ctrl">
 <div class="crawl-url-row"><input class="sbox" id="newCrawlUrl" placeholder="LG.com product URL" onkeydown="if(event.key==='Enter')crawlNewUrl()"><button class="crawl-url-btn" id="newCrawlBtn" onclick="crawlNewUrl()">Crawl</button></div>
 <!-- 벌크 엑셀 (2026-11-19): 빌더를 거치지 않고 여기서 바로 연다 — 채널을 정해서 /bulk/ 를 이 화면 위에 띄운다
      Shopee/Lazada 법인 전용 (2026-11-23): 태국 · 싱가포르(테스트)만 쓴다 — 다른 법인은 applyCorpUI 에서 숨긴다 -->
+<!-- 요청 티켓 (?ticket=): [View ticket] [Request approval] — 벌크 업로드 버튼 줄 대신 -->
+<div class="bulk-row" id="tkRow" style="display:none"><button class="clia-btn" type="button" id="tkView"></button><button class="clia-btn primary" type="button" id="tkSubmit"></button></div>
 <div class="bulk-row" id="bulkRow" style="display:none"><button class="ch-btn ch-main" style="--ch-color:#EE4D2D" id="bulkShopee" onclick="openBulkExcel('shopee')">Shopee bulk upload</button><button class="ch-btn ch-main" style="--ch-color:#0F146D" id="bulkLazada" onclick="openBulkExcel('lazada')">Lazada bulk upload</button></div>
 <div class="list-warn" id="listWarn"></div>
 </div>
@@ -1192,6 +1194,9 @@ const CORPS={
   sg:{flag:'🇸🇬',name:'Singapore',lang:'en'},   // 2026-11-23 테스트: 태국과 같은 Shopee/Lazada 방식 (영어, PDP 요약 없음)
   sa:{flag:'🇸🇦',name:'Saudi Arabia',lang:'ar'},
 };
+// 요청 티켓에서 열면 (2026-12-04, /clia/?corp=th&ticket=CLIA-12 · requests 「하나씩 제작」): 그 법인으로 열고 그 티켓 제품만 따로 보인다
+const CLIA_Q=new URLSearchParams(location.search),TK_KEY=(CLIA_Q.get('ticket')||'').trim().slice(0,40);
+{const c=(CLIA_Q.get('corp')||'').toLowerCase();if(CORPS[c])try{sessionStorage.setItem('clia_corp',c);}catch(e){}}
 let CORP=CORPS[sessionStorage.getItem('clia_corp')]?sessionStorage.getItem('clia_corp'):'uk';
 // 화면 언어 (2026-11-19): 기본은 법인 언어, 상단 국가 버튼으로 영어 ↔ 법인 언어를 바꾼다.
 // 바뀌는 것은 화면 글자뿐 — 크롤한 제품 내용과 만드는 결과물은 그 나라 LG.com 언어 그대로다
@@ -1461,11 +1466,12 @@ function applyCorpUI(){
   document.getElementById('listSubtitle').textContent='LG.com/'+CORP_SITE[CORP];
   document.getElementById('prodSearch').placeholder=t('list.search');
   [['bulkShopee','shopee','Shopee'],['bulkLazada','lazada','Lazada']].forEach(([id,k,ch])=>{const b=document.getElementById(id);b.textContent=t('bulk.'+k);b.title=t('bulk.tip',{ch});});
-  document.getElementById('bulkRow').style.display=SL_CORPS.includes(CORP)?'':'none';   // 벌크 업로드는 Shopee/Lazada 법인 전용
+  document.getElementById('bulkRow').style.display=SL_CORPS.includes(CORP)&&!TK_KEY?'':'none';   // 벌크 업로드는 Shopee/Lazada 법인 전용
   {const r=document.getElementById('railReview');r.style.display=SL_CORPS.includes(CORP)?'':'none';r.title=t('review.tip');}
   {const r=document.getElementById('railArchive');r.style.display=SL_CORPS.includes(CORP)?'':'none';document.getElementById('railArchiveL').textContent=r.title=t('rail.archive');}   // Archive(/archive/): 벌크 엑셀 설명 칸의 시점별 기록 — Shopee/Lazada 법인 전용   // 검토·승인(/review/)도 Shopee/Lazada 법인 전용 — 사이드바 아이콘
   const u=sessionStorage.getItem('clia_user')||'';
   document.getElementById('tbAvatar').textContent=(u.replace(/[^\p{L}\p{N}]/gu,'').slice(0,2)||'JJ').toUpperCase();
+  if(typeof tkDraw==='function')tkDraw();   // 요청 티켓 줄도 새 언어로
   startI18n();
 }
 // ── 로그인 (시연용: 어떤 이메일/비밀번호든 통과) ──
@@ -2618,7 +2624,7 @@ const LIVE_READY=Promise.all(Object.entries(LIVE_LISTS).map(([corp,f])=>fetch(f,
 }).catch(()=>{})));
 const liveShown=p=>{const L=LIVE[CORP];if(!L)return true;const u=liveKey(p.crawler_url||p.url);return L.live.has(u)||!L.catalog.has(u);};
 function fltCorpRows(){return P.filter(p=>productCorp(p)===CORP&&liveShown(p));}
-function fltViewRows(){const r=fltCorpRows();return curView==='md-only'?r.filter(p=>p.md):r;}
+function fltViewRows(){if(curView==='ticket')return tkRows();const r=fltCorpRows();return curView==='md-only'?r.filter(p=>p.md):r;}
 // 지금 탭에 있는 본부·제품군만 [[본부,[제품군…]]] — 순서는 벌크 엑셀과 같다
 function fltTree(rows){
   const dvs=FLT_DIVS.concat([...new Set(rows.map(p=>p.dv).filter(d=>d&&!FLT_DIVS.includes(d)))]);
@@ -2629,8 +2635,9 @@ function renderFilters(){
   const all=fltCorpRows(),mdN=all.filter(p=>p.md).length;
   if(curView==='md-only'&&!mdN)curView='all';
   const trN=trashRows().length;if(curView==='trash'&&!trN&&!trashKeep)curView='all';
-  const tabs=[['all',t('tab.all'),all.length],['md-only',t('tab.md'),mdN],['trash',t('tab.trash'),trN]].filter(([k,,n])=>k==='all'||n||(k==='trash'&&curView==='trash'));
-  document.getElementById('viewTabs').innerHTML=tabs.map(([k,l,n])=>`<button class="tab${curView===k?' on':''}" role="tab" aria-selected="${curView===k}" data-tab="${k}">${fltEsc(l)}<b>${n}</b></button>`).join('');
+  if(curView==='ticket'&&!TK)curView='all';
+  const tabs=[...(TK?[['ticket',TK.key,tkRows().length]]:[]),['all',t('tab.all'),all.length],['md-only',t('tab.md'),mdN],['trash',t('tab.trash'),trN]].filter(([k,,n])=>k==='all'||k==='ticket'||n||(k==='trash'&&curView==='trash'));
+  document.getElementById('viewTabs').innerHTML=tabs.map(([k,l,n])=>`<button class="tab${curView===k?' on':''}" role="tab" aria-selected="${curView===k}" data-tab="${k}"${k==='ticket'?` title="${fltEsc(TK.summary)}"`:''}>${fltEsc(l)}<b>${n}</b></button>`).join('');
   const rows=fltViewRows(),tree=fltTree(rows);
   const chev='<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
   const lbl=(k,v)=>`<span class="k">${fltEsc(t(k))}</span><span class="v">${fltEsc(v)}</span>${chev}`;
@@ -2677,11 +2684,63 @@ function renderList(){
     const s=curSearch;
     return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s);
   });
-  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td><span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span></td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td>${(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
   const pc=document.getElementById('prodCount');if(pc)pc.textContent=fltCorpRows().length;   // 상단 배지 = 법인 전체 제품 수 (태국은 라이브 제품 기준)
 }
 function sch(v){curSearch=v.toLowerCase();renderList();}
+
+// ── 요청 티켓에서 연 목록 (?ticket=, 2026-12-04) — 요청의 「하나씩 제작」 ──
+//   탭 맨 앞에 티켓 키 탭(그 티켓 제품만) · 제품마다 승인 · 수정 요청 표시 · [View ticket] [Request approval]. 상태는 서버가 바꾼다 — 15초마다 다시 읽는다
+Object.assign(I18N.en,{'tk.view':'View ticket','tk.submit':'Request approval','tk.sent':'Approval requested.','tk.notReady':'Available when every product is in CLIA and no changes are open.','tk.due':'Due {d}','tk.approver':'Approver {n}','tk.crawl':'Crawling LG.com · {d} of {n} done','tk.approved':'Approved','tk.changes':'Changes requested',
+  'tk.st.todo':'To Do','tk.st.in_progress':'In Progress','tk.st.in_review':'In Review','tk.st.changes_requested':'Changes Requested','tk.st.approved':'Approved','tk.st.done':'Done'});
+Object.assign(I18N.de,{'tk.view':'Anfrage ansehen','tk.submit':'Freigabe anfragen','tk.sent':'Freigabe angefragt.','tk.notReady':'Verfügbar, wenn alle Produkte in CLIA sind und keine Änderungen offen sind.','tk.due':'Fällig {d}','tk.approver':'Freigabe durch {n}','tk.crawl':'LG.com wird gecrawlt · {d} von {n} fertig','tk.approved':'Freigegeben','tk.changes':'Änderungen angefragt',
+  'tk.st.todo':'Zu erledigen','tk.st.in_progress':'In Arbeit','tk.st.in_review':'In Prüfung','tk.st.changes_requested':'Änderungen angefragt','tk.st.approved':'Freigegeben','tk.st.done':'Fertig'});
+Object.assign(I18N.th,{'tk.view':'ดูคำขอ','tk.submit':'ขออนุมัติ','tk.sent':'ส่งคำขออนุมัติแล้ว','tk.notReady':'ใช้ได้เมื่อสินค้าทุกรายการอยู่ใน CLIA และไม่มีคำขอแก้ไขค้างอยู่','tk.due':'กำหนดส่ง {d}','tk.approver':'ผู้อนุมัติ {n}','tk.crawl':'กำลังครอล LG.com · เสร็จ {d} จาก {n}','tk.approved':'อนุมัติแล้ว','tk.changes':'ขอแก้ไข',
+  'tk.st.todo':'ต้องทำ','tk.st.in_progress':'กำลังทำ','tk.st.in_review':'กำลังตรวจ','tk.st.changes_requested':'ขอแก้ไข','tk.st.approved':'อนุมัติแล้ว','tk.st.done':'เสร็จแล้ว'});
+Object.assign(I18N.ar,{'tk.view':'عرض الطلب','tk.submit':'طلب الموافقة','tk.sent':'تم طلب الموافقة.','tk.notReady':'متاح عندما تكون كل المنتجات في CLIA ولا توجد تعديلات مفتوحة.','tk.due':'الاستحقاق {d}','tk.approver':'المعتمِد {n}','tk.crawl':'جارٍ الزحف إلى LG.com · اكتمل {d} من {n}','tk.approved':'تمت الموافقة','tk.changes':'مطلوب تعديلات',
+  'tk.st.todo':'للتنفيذ','tk.st.in_progress':'قيد التنفيذ','tk.st.in_review':'قيد المراجعة','tk.st.changes_requested':'مطلوب تعديلات','tk.st.approved':'تمت الموافقة','tk.st.done':'تم'});
+var TK=null,tkTimer=0,tkSig='';   // var: 이 블록보다 먼저 도는 renderList 에서도 읽힌다
+const tkSlugs=()=>new Set(((TK&&TK.modelMatch)||[]).filter(m=>m.where==='clia'&&m.slug).map(m=>m.slug));
+function tkRows(){if(!TK)return [];const s=tkSlugs();return P.filter(p=>p._slug&&s.has(p._slug));}   // 라이브 목록 필터(liveShown)와 상관없이 티켓 제품은 다 보인다
+function tkState(p){const it=TK&&TK.production&&(TK.production.items||[]).find(x=>x.slug===p._slug);return it&&it.state!=='pending'?it.state:null;}
+function tkDraw(){
+  const row=document.getElementById('tkRow'),meta=document.getElementById('tkMeta');
+  if(!TK){row.style.display='none';meta.textContent='';return;}
+  const due=TK.duedate?new Intl.DateTimeFormat(uiLang(),{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(TK.duedate+'T00:00:00Z')):'';
+  const c=TK.crawl&&TK.crawl.left?t('tk.crawl',{d:TK.crawl.done,n:TK.crawl.total}):'';
+  meta.textContent=[TK.key+' · '+t('tk.st.'+TK.status),c,due&&t('tk.due',{d:due}),TK.approver&&t('tk.approver',{n:TK.approver.displayName})].filter(Boolean).join(' · ');
+  const can=TK.can||{},v=document.getElementById('tkView'),b=document.getElementById('tkSubmit');
+  v.textContent=t('tk.view');b.textContent=t('tk.submit');
+  b.hidden=!(can.submit||(can.start&&['in_progress','changes_requested'].includes(TK.status)));   // 만드는 사람에게만 — 아직이면 흐리게
+  b.disabled=!can.submit;b.title=can.submit?'':t('tk.notReady');
+  row.style.display='';
+}
+async function tkLoad(){
+  clearTimeout(tkTimer);
+  try{
+    const r=await fetch(CRAWLER_API+'/api/v1/requests/'+encodeURIComponent(TK_KEY));const d=await r.json().catch(()=>({}));
+    if(r.ok){
+      const first=!TK,i=d.issue&&d.issue.corporation===CORP?d.issue:null,sig=JSON.stringify(i&&[i.status,i.can,i.production,i.crawl,i.modelMatch]);
+      TK=i;if(first&&TK)curView='ticket';
+      if([...tkSlugs()].some(s=>!P.some(p=>p._slug===s)))loadCrawledProducts();   // 자동 크롤로 새로 들어온 제품
+      if(sig!==tkSig){tkSig=sig;tkDraw();renderList();}
+    }else if([401,403,404].includes(r.status)){TK=null;tkDraw();renderList();return;}
+  }catch(_){}
+  tkTimer=setTimeout(()=>{if(!document.hidden)tkLoad();else tkLoad.later=true;},15000);
+}
+if(TK_KEY){
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&tkLoad.later){tkLoad.later=false;tkLoad();}});
+  document.getElementById('tkView').onclick=()=>{location.href='/requests/?key='+encodeURIComponent(TK_KEY)+(uiLang()==='en'?'':'&lang='+uiLang());};
+  document.getElementById('tkSubmit').onclick=async e=>{
+    const b=e.currentTarget;b.disabled=true;
+    try{const r=await fetch(CRAWLER_API+'/api/v1/requests/'+encodeURIComponent(TK_KEY)+'/submit',{method:'POST'});const d=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(d.code||'HTTP '+r.status);
+      TK=d.issue;tkSig='';tkDraw();renderList();undoToast(t('tk.sent'));}
+    catch(_){tkLoad();}
+  };
+  window.addEventListener('load',()=>tkLoad());   // CRAWLER_API 는 뒤 스크립트 블록에서 정의된다
+}
 // ── 최근 삭제한 제품 · 되돌리기 (2026-11-26) ── 서버 /api/v1/products-trash (버킷 trash/ 기준 — 재배포돼도 남는다)
 //   휴지통으로 지운 직후 '삭제됨 · 되돌리기' 안내를 잠깐 띄우고, 목록 탭 「최근 삭제」 에서도 되돌린다.
 //   그새 같은 제품을 다시 크롤했으면 서버가 덮어쓰지 않고 409 recrawled → 알리기만 한다.

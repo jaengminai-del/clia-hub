@@ -87,7 +87,7 @@
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
     show($('railReview'), can('review.read') && SL_CORPS.includes(CORP));
     show($('railArchive'), can('archive.read') && SL_CORPS.includes(CORP));
-    show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP));
+    show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP) && !TK_KEY);   // 요청 티켓에서 열면 티켓 줄이 대신 (clia/index.html TK_KEY)
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
     const left = document.querySelector('.wrap > .left'); show(left, can('read'));
     // 내 계정 (2026-12-02): 위 오른쪽 동그라미 → 작은 창 (shared/clia-account.js)
