@@ -148,8 +148,8 @@ test('ADMIN_CONSOLE screens: /auth/ has no sign-up and leads to Admin; admin pag
   const html = fs.readFileSync(path.join(ROOT, 'auth', 'index.html'), 'utf8');
   assert.equal((html.match(/toAdmin:'/g) || []).length, 5, '5 languages');
   assert.match(html, /const hub=\(\)=>ME\.console\?'\/admin\/':'\/clia\/'/);
-  assert.match(html, /linkRow\(ME\.signup===false\?'':/);
-  assert.match(html, /if\(v==='signup'&&ME\.signup!==false\)return signup\(\);/);
+  assert.match(html, /linkRow\((ME\.signup===false\?'':|su\?)/);   // 가입이 닫혀 있으면 링크 없음 (staging 은 const su=ME.signup!==false)
+  assert.match(html, /if\(v==='signup'(&&ME\.signup!==false\)return signup\(\);|\)return ME\.signup===false\?login\('signup_closed'\):signup\(\);)/);
   for (const f of ['accounts', 'products']) {
     const a = fs.readFileSync(path.join(ROOT, 'admin', f, 'index.html'), 'utf8');
     assert.match(a, /location\.href='\/auth\/\?view=login&next='/, f); assert.doesNotMatch(a, /\/clia\/\?next=/, f);

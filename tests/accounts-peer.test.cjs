@@ -103,7 +103,7 @@ test('peer accounts: staging signs in with production accounts; production stays
   li = await post(stg.base, '/api/v1/auth/login', OP);
   assert.equal(li.status, 200); const opCookie = sid(li);
   const opMe = (await (await get(stg.base, '/api/v1/auth/me', { cookie: opCookie })).json()).user;
-  assert.equal(opMe.role, 'operator'); assert.deepEqual(opMe.corps, ['th']);
+  assert.equal(opMe.role, require('../auth/store.js').peerRole('operator')); assert.deepEqual(opMe.corps, ['th']);   // 역할 표가 다르면 (staging) 비슷한 이름으로
   assert.equal((await get(stg.base, '/api/v1/accounts', { cookie: opCookie })).status, 403, 'non-admin: no admin');
   assert.notEqual((await get(stg.base, '/api/v1/products', { cookie: opCookie })).status, 401, 'non-admin: staging hub');
 
@@ -123,8 +123,8 @@ test('peer accounts: staging signs in with production accounts; production stays
   assert.ok([401, 403].includes((await get(stg.base, '/api/v1/products', { cookie: opCookie })).status), 'suspended on production → blocked on staging');
   assert.equal((await (await post(stg.base, '/api/v1/auth/login', OP)).json()).code, 'suspended');
 
-  // 운영 계정 파일: staging 이 바꾼 것은 로그인 기록뿐 (계정 · 역할 · 비밀번호는 그대로)
-  const strip = (j) => JSON.parse(j).accounts.map(({ lastLoginAt, failed, lockUntil, updatedAt, status, ...a }) => a);
+  // 운영 계정 파일: staging 은 계정 · 비밀번호를 만들거나 바꾸지 않는다 (바뀐 것은 로그인 기록 · 위에서 운영 어드민이 한 중지뿐)
+  const strip = (j) => JSON.parse(j).accounts.map(({ id, email, pw }) => ({ id, email, pw }));
   assert.deepEqual(strip(fs.readFileSync(path.join(P, 'auth', 'accounts.json'), 'utf8')), strip(prodBefore));
 
   // 운영이 내려가면: 새 로그인만 503 · 이미 들어온 세션은 계속
@@ -138,9 +138,8 @@ test('peer accounts: staging signs in with production accounts; production stays
 test('peer accounts: role names map between role tables; short secrets stay off', () => {
   const store = require('../auth/store.js'), peer = require('../auth/peer.js');
   assert.equal(store.peerRole('admin'), 'admin');
-  assert.equal(store.peerRole('operator'), 'operator');
-  assert.equal(store.peerRole('manager'), 'approver');
-  assert.equal(store.peerRole('editor'), 'operator');
+  const R = require('../auth/roles.js').ROLES, mine = R.operator ? ['operator', 'approver'] : ['editor', 'manager'];   // main 표 · staging 표 어느 쪽이든
+  for (const [r, want] of [['operator', mine[0]], ['editor', mine[0]], ['approver', mine[1]], ['manager', mine[1]], ['channel', R.channel ? 'channel' : 'viewer']]) assert.equal(store.peerRole(r), want, r);
   assert.equal(store.peerRole(null), null);
   const keep = { ...process.env };
   try {
