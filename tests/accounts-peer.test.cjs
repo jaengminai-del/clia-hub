@@ -139,7 +139,7 @@ test('peer accounts: role names map between role tables; short secrets stay off'
   const store = require('../auth/store.js'), peer = require('../auth/peer.js');
   assert.equal(store.peerRole('admin'), 'admin');
   const R = require('../auth/roles.js').ROLES, mine = R.operator ? ['operator', 'approver'] : ['editor', 'manager'];   // main 표 · staging 표 어느 쪽이든
-  for (const [r, want] of [['operator', mine[0]], ['editor', mine[0]], ['approver', mine[1]], ['manager', mine[1]], ['channel', 'viewer']]) assert.equal(store.peerRole(r), want, r);
+  for (const [r, want] of [['operator', mine[0]], ['editor', mine[0]], ['approver', mine[1]], ['manager', mine[1]], ['channel', R.channel ? 'channel' : 'viewer']]) assert.equal(store.peerRole(r), want, r);
   assert.equal(store.peerRole(null), null);
   const keep = { ...process.env };
   try {
