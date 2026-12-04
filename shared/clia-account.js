@@ -172,7 +172,7 @@
       show(false);
       if (opt.onLogout) return opt.onLogout();
       try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {}
-      location.href = '/clia/';
+      location.href = me.console ? '/auth/' : '/clia/';   // 어드민만 켠 때(ADMIN_CONSOLE)는 허브가 시연이라 어드민 로그인으로
     };
     if (!window.__cliaAccDoc) {   // 밖을 누르거나 Esc → 닫기 (한 번만 건다)
       window.__cliaAccDoc = 1;

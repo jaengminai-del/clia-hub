@@ -104,11 +104,12 @@ store.onSeeded(async (a) => {
 });
 // 가입 화면의 팀 · 회사 드롭다운 (직접 적은 것이 쌓인 목록 — 이름만)
 router.get('/api/v1/auth/lists', async (req, res) => res.json(await store.listsView()));
+// accounts: 허브 계정이 켜졌나 (ADMIN_CONSOLE 만 켠 때는 false — 허브 clia-auth.js 는 시연 그대로, 어드민 · /auth/ 화면은 user 를 본다 · 가입 없음)
 router.get('/api/v1/auth/me', async (req, res) => {
   await store.load();
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
-  res.json({ mode: guard.mode(), accounts: true, user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.ROLES[a.role].caps : [], all: ok && roles.allCorps(a.role) } : null,
+  res.json({ mode: guard.mode(), accounts: guard.accounts(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.ROLES[a.role].caps : [], all: ok && roles.allCorps(a.role) } : null,
     ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn() });
 });
 // 가입 메일 인증 코드 (AUTH_EMAIL_VERIFY=0 이면 끔 — 메일이 없는 개발 서버용. 비밀번호 바꾸기 코드도 같이 꺼진다)

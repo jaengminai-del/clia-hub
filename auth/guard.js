@@ -6,6 +6,13 @@
  *        /auth/ · /accounts/ 화면 → /clia/ 로 (이미 나간 초대 링크가 깨진 화면이 되지 않게). /api/v1/auth/me → { mode:'off', user:null, accounts:false },
  *        나머지 /api/v1/auth/* · /api/v1/accounts* → 404 { error:'accounts_off' }. 버킷의 계정 파일은 그대로라 다시 켜면 기존 계정이 그대로 살아난다.
  *   on : 아래 AUTH_MODE 대로 (2026-12-03 main 과 같다)
+ * ADMIN_CONSOLE (기본 off — 2026-12-04) — ACCOUNTS off 여도 어드민(/admin/)만 진짜 로그인으로 연다. 허브는 그대로 시연 로그인 · 권한 검사 없음.
+ *   열리는 것 (AUTH_MODE=on 처럼 실제로 막는다 — 활성 관리자만): /admin/… · /auth/ (로그인 · 비밀번호 재설정 · 초대 수락 화면) · 예전 /accounts/ 주소
+ *     · /api/v1/admin/* · /api/v1/accounts* · /api/v1/auth/ 의 me · login · logout · password(/code) · forgot · reset · lists · avatar(/…)
+ *   가입(/api/v1/auth/signup…)은 닫힌다 (초대제). 그 밖의 경로는 ACCOUNTS off 와 똑같다 — 요청한 사람을 읽지도 않는다.
+ *   /api/v1/auth/me 는 accounts:false 그대로라 허브(clia/clia-auth.js)는 시연 로그인 — 어드민 · /auth/ 화면은 user 를 본다.
+ *   로그인 전에 /admin/ 화면을 열면 허브가 아니라 /auth/?view=login&next=… 로.
+ *   ACCOUNTS on 이면 이 스위치는 뜻이 없다 (어드민은 원래 열려 있다).
  * AUTH_MODE (기본 off)
  *   off  — 지금과 똑같이 (막지 않는다. 허브는 시연 로그인). /auth/ 는 쓸 수 있다
  *          계정 관리(/accounts/ 화면 · 계정 API)는 어느 모드에서나 활성 관리자만 — 화면은 로그인 전이면 /clia/ 로, 관리자가 아니면 /auth/?denied= 로 (2026-12-02)
@@ -23,6 +30,7 @@ const store = require('./store');
 
 const INTERNAL = crypto.randomBytes(24).toString('hex');   // 시작할 때마다 새로 — 메모리에만
 const accounts = () => /^(on|1|true|yes)$/i.test(String(process.env.ACCOUNTS || '').trim());
+const adminConsole = () => !accounts() && /^(on|1|true|yes)$/i.test(String(process.env.ADMIN_CONSOLE || '').trim());   // 허브 계정은 끄고 어드민만
 const mode = () => (!accounts() ? 'off' : ['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
 const COOKIE = 'clia_sid';
 const tokenRole = () => (roles.ROLES[process.env.AUTH_API_TOKEN_ROLE] ? process.env.AUTH_API_TOKEN_ROLE : 'operator');
@@ -124,9 +132,17 @@ function accountsOff(req, res, next) {
   if (ACC_PAGE.test(req.path) || ACC_DIR.test(req.path)) return res.sendStatus(404);   // 그 밖의 파일은 지금처럼 404 (#156)
   return next();
 }
+// ADMIN_CONSOLE: 이 경로들만 계정으로 (나머지는 ACCOUNTS off 그대로)
+const CON_PAGE = /^\/(admin|auth|accounts)(\/|$)/, CON_API = /^\/api\/v1\/(admin|accounts)(\/|$)/;
+const CON_AUTH = /^\/api\/v1\/auth\/(me|login|logout|password|password\/code|forgot|reset|lists|avatar|avatar\/[\w.-]+)$/;
+const consolePath = (p) => CON_PAGE.test(p) || CON_API.test(p) || CON_AUTH.test(p);
 async function middleware(req, res, next) {
+  if (adminConsole()) return consolePath(req.path) ? check(req, res, next, 'on') : accountsOff(req, res, next);
   if (!accounts()) return accountsOff(req, res, next);
-  const md = mode(), always = alwaysGuarded(req);
+  return check(req, res, next, mode());
+}
+async function check(req, res, next, md) {
+  const always = alwaysGuarded(req);
   if (md === 'off' && !always && !req.headers.cookie) return next();
   try { await store.load(); } catch (_) {}
   const who = identify(req);
@@ -143,7 +159,7 @@ async function middleware(req, res, next) {
   }
   res.set('Cache-Control', 'no-store');
   if (/^\/api\//.test(req.path) || req.method !== 'GET' || !req.accepts('html')) return res.status(d.status).json({ error: d.code, code: d.code, need: d.need, ...(d.corps ? { corps: d.corps } : {}) });
-  if (d.status === 401) return res.redirect(302, '/clia/?next=' + encodeURIComponent(req.originalUrl));
+  if (d.status === 401) return res.redirect(302, (adminConsole() ? '/auth/?view=login&next=' : '/clia/?next=') + encodeURIComponent(req.originalUrl));   // 어드민만 켠 때는 허브(시연)가 아니라 계정 로그인
   return res.redirect(302, '/auth/?denied=' + encodeURIComponent(d.code) + '&from=' + encodeURIComponent(req.path));
 }
 
@@ -152,4 +168,4 @@ const internalHeaders = () => ({ 'x-clia-internal': INTERNAL });
 /** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
 const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
 
-module.exports = { middleware, decide, identify, mode, accounts, internalHeaders, actorOf, COOKIE, corpsOf, lgCountry, _blocked: blocked };
+module.exports = { middleware, decide, identify, mode, accounts, adminConsole, internalHeaders, actorOf, COOKIE, corpsOf, lgCountry, _blocked: blocked };
