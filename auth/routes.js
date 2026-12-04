@@ -93,7 +93,7 @@ async function deliver(kind, to, mail, target) {
 // 초대 링크인데 이름 · 팀 · 소속을 아직 안 적은 계정이면 「초대」 메일 (역할 · 초대한 사람)
 async function sendLink(a, link, kind, lang, req, { by } = {}) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en', join = kind === 'invite' && a.profileOpen;
-  const mail = require('../bulk-mail').buildAuthLink({ kind: join ? 'join' : kind, name: a.name || a.email.split('@')[0], email: a.email, url: `${base(req)}/auth/#${kind === 'invite' ? 'invite' : 'reset'}=${link.token}`, expiresAt: link.exp, lang: L, base: base(req),
+  const mail = require('../bulk-mail').buildAuthLink({ kind: join ? 'join' : kind, name: a.name || a.email.split('@')[0], email: a.email, url: `${base(req)}/auth/#${kind === 'invite' ? 'invite' : 'reset'}=${link.token}`, expiresAt: link.exp, lang: L, base: base(req), corp: a.corporation,   // 만료 시각은 받는 사람 법인 시간대 (2026-12-03)
     ...(join ? { role: roles.ROLE_LABEL[L][a.role] || a.role || '', by: by || '' } : {}) });
   await deliver(join ? 'join' : kind, a.email, mail, a.id);
 }
@@ -339,10 +339,12 @@ router.get('/api/v1/accounts/mail-preview', admin, (req, res) => {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en';
   const m = /^code/.test(kind) ? mail.buildAuthCode({ code: '482913', email: sample.email, expiresAt: exp, lang, base: base(req), purpose: kind === 'code_password' ? 'password' : 'signup' })
     : kind === 'join' ? mail.buildAuthLink({ kind, email: sample.email, url: `${base(req)}/auth/#invite=SAMPLE`, expiresAt: exp, lang, base: base(req), role: roles.ROLE_LABEL[L].admin, by: req.admin.name })
-    : kind === 'invite' || kind === 'reset' ? mail.buildAuthLink({ kind, name: sample.name, email: sample.email, url: `${base(req)}/auth/#${kind}=SAMPLE`, expiresAt: exp, lang, base: base(req) })
+    : kind === 'invite' || kind === 'reset' ? mail.buildAuthLink({ kind, name: sample.name, email: sample.email, url: `${base(req)}/auth/#${kind}=SAMPLE`, expiresAt: exp, lang, base: base(req), corp: sample.corporation })
     : mail.buildAccountMail(kind, { ...mailFacts(sample, lang, req.admin.name), base: base(req) }, lang);
   res.set('Content-Security-Policy', "default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'");
-  res.type('html').send(m.html.replace(/src="cid:[^"]+"/g, 'src="/shared/assets/lg-logo-mail.png"').replace('<head>', `<head><meta name="clia-subject" content="${m.subject.replace(/"/g, '&quot;')}">`));
+  // ?dark=1 (2026-12-03): Outlook 다크 모드 모의 — 인라인 색을 Outlook 처럼 바꿔서 (mail-darksim.js)
+  const html = req.query.dark === '1' ? require('../mail-darksim').outlookHtml(m.html) : m.html;
+  res.type('html').send(html.replace(/src="cid:[^"]+"/g, 'src="/shared/assets/lg-logo-mail.png"').replace('<head>', `<head><meta name="clia-subject" content="${m.subject.replace(/"/g, '&quot;')}">`));
 });
 router.get('/api/v1/accounts/:id/events', admin, async (req, res) => {
   await store.load();

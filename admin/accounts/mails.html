@@ -17,7 +17,7 @@
 <body class="clia-hub clia-admin">
 <div id="admShell"></div><script src="/admin/admin-shell.js"></script>
 <main class="clia-page-body">
-  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><label class="clia-row" for="ml"><span id="mlL"></span><select class="clia-input clia-select" id="ml"></select></label></div>
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><span class="clia-checks"><label><span class="clia-check"><input type="checkbox" id="dk"><span class="cb"></span></span><span id="dkT"></span></label></span><label class="clia-row" for="ml"><span id="mlL"></span><select class="clia-input clia-select" id="ml"></select></label></div>
   <div class="clia-grid" id="grid"></div>
 </main>
 <script>
@@ -42,7 +42,10 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,
 $('h').textContent=T.title;CliaAdmin.mount({sec:'mails',lang:L});
 $('mlL').textContent=T.mailLang;$('ml').innerHTML=Object.entries(MAIL_LANGS).map(([k,n])=>`<option value="${k}"${k===ML?' selected':''}>${n}</option>`).join('');$('ml').onchange=()=>{qs.set('ml',$('ml').value);location.search=qs.toString();};
 
+// Outlook 다크 (모의) — 2026-12-03: 인라인 색을 Outlook 다크처럼 바꾼 미리 보기 (?dark=1, mail-darksim.js). 실제 Outlook 확인 전 점검용
+const DK={en:'Outlook dark (simulated)',ko:'Outlook 다크 (모의)'},DARK=qs.get('dark')==='1';
+$('dkT').textContent=DK[L];$('dk').checked=DARK;$('dk').onchange=()=>{if($('dk').checked)qs.set('dark','1');else qs.delete('dark');location.search=qs.toString();};
 // 메일 본문은 서버가 만든 HTML — 스크립트 없는 틀(sandbox)에 넣는다. 각 메일의 제목은 그 HTML 의 clia-subject
-$('grid').innerHTML=KINDS.map(k=>`<section class="clia-card clia-card-flush" id="m-${k}"><div class="clia-card-hd"><b>${esc(T.k[k][0])}</b></div><iframe class="clia-preview-frame" sandbox title="${esc(T.k[k][0])}" src="/api/v1/accounts/mail-preview?kind=${k}&lang=${ML}"></iframe></section>`).join('');
+$('grid').innerHTML=KINDS.map(k=>`<section class="clia-card clia-card-flush" id="m-${k}"><div class="clia-card-hd"><b>${esc(T.k[k][0])}</b></div><iframe class="clia-preview-frame" sandbox title="${esc(T.k[k][0])}" src="/api/v1/accounts/mail-preview?kind=${k}&lang=${ML}${DARK?'&dark=1':''}"></iframe></section>`).join('');
 </script>
 </body></html>
