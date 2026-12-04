@@ -38,7 +38,8 @@ const HEAD = {
   idNot: /categor|cat[_\s-]*id|shop|brand|variation|model[_\s-]*id/i,
   name: /product[_\s-]*name|item[_\s-]*name|ชื่อสินค้า|nama\s*produk|tên\s*sản\s*phẩm|商品名称/i,
   // 판매 상태 (Shopee Live · Lazada Active) — 벌크 Check 가 라이브 아닌 행을 건너뛴다 (2026-11-26). 칸 이름이 그 말 하나일 때만
-  status: /^\s*(?:et_title_)?(?:product[_\s-]*|item[_\s-]*|listing[_\s-]*)?status\s*$|^\s*สถานะ(?:สินค้า)?\s*$/i,
+  //   2026-12-04: 칸 이름 뒤에 날짜 · 괄호가 붙어도 ("Status (12/3/2026)" · "Status 2026-12-03" · "Status [3 Dec]") — 괄호 안에 숫자가 있을 때만
+  status: /^\s*(?:et_title_)?(?:product[_\s-]*|item[_\s-]*|listing[_\s-]*)?status(?:\s*(?:\([^()]*\d[^()]*\)|\[[^[\]]*\d[^[\]]*\]|[:\-–]?\s*\d{1,4}[/.\-]\d{1,2}(?:[/.\-]\d{2,4})?))?\s*$|^\s*สถานะ(?:สินค้า)?(?:\s*\([^()]*\d[^()]*\))?\s*$/i,
 };
 const HEAD_ROWS = 15;
 
@@ -83,11 +84,42 @@ function detect(sheet) {
   return { cols, found, headEnd };
 }
 
-function channelGuess(fileName, cols) {
-  const all = (fileName + ' ' + cols.map((c) => c.labels.join(' ')).join(' ')).toLowerCase();
-  if (/shopee|et_title|mass_update|ps_product/.test(all)) return 'shopee';
-  if (/lazada|sellersku|lorikeet|catid/.test(all)) return 'lazada';
-  return '';
+// ── 마켓 판정 (2026-12-04 — Lazada 파일이 Shopee 로 기록된 일): 한 단어가 먼저 맞으면 끝나던 것을 점수로 ──
+//   파일 이름(3) · 마켓 내부 키 머리글(3: Shopee et_title · mass_update · ps_product / Lazada catId · SellerSku · lorikeet) ·
+//   머리글에 다른 마켓 이름만 적힌 것(1 — 매핑 목록의 "Shopee ID" 칸 같은 것) · 설명 본문 이미지 주소(5: Shopee susercontent · cf.shopee /
+//   Lazada slatic.net · lzd-article · lazcdn — 데이터 행의 과반). 높은 쪽, 같으면 '' (모름)
+const MARKET_SIG = {
+  shopee: { name: /shopee/, key: /et_title|mass_update|ps_product/, word: /shopee/, host: /susercontent\.com|(?:^|[/.])cf\.shopee\.|shopee\.(?:co\.th|sg|com\.my|ph|vn|co\.id|tw)\// },
+  lazada: { name: /lazada/, key: /sellersku|lorikeet|catid|lzd[_-]?article/, word: /lazada/, host: /slatic\.net|lzd-article|lazcdn\.com|lazada\.(?:co\.th|sg|com\.my|com\.ph|vn|co\.id)\// },
+};
+function marketSignals(fileName, cols, hosts = {}) {
+  const name = String(fileName || '').toLowerCase(), labels = cols.flatMap((c) => c.labels.map((l) => String(l).toLowerCase()));
+  const score = { shopee: 0, lazada: 0 }, why = [];
+  for (const [m, g] of Object.entries(MARKET_SIG)) {
+    if (g.name.test(name)) { score[m] += 3; why.push(`${m}: file name`); }
+    const keys = [...new Set(labels.filter((l) => g.key.test(l)))], words = [...new Set(labels.filter((l) => !g.key.test(l) && g.word.test(l)))];
+    if (keys.length) { score[m] += 3; why.push(`${m}: column ${keys.slice(0, 3).join(' · ')}`); }
+    if (words.length) { score[m] += 1; why.push(`${m}: label ${words.slice(0, 3).join(' · ')}`); }
+  }
+  const rows = hosts.rows || 0;
+  for (const m of ['shopee', 'lazada']) {
+    const n = hosts[m] || 0;
+    if (n && n * 2 > rows) { score[m] += 5; why.push(`${m}: images ${n}/${rows} rows`); }
+  }
+  const market = score.shopee > score.lazada ? 'shopee' : score.lazada > score.shopee ? 'lazada' : '';
+  return { market, score, why };
+}
+const channelGuess = (fileName, cols, hosts) => marketSignals(fileName, cols, hosts).market;
+/** 설명 본문의 이미지 주소가 어느 마켓 것인지 (행 수) */
+function hostCount(descs) {
+  const h = { shopee: 0, lazada: 0, rows: 0 };
+  for (const d of descs) {
+    if (!d) continue;
+    h.rows++;
+    const t = d.toLowerCase();
+    for (const m of ['shopee', 'lazada']) if (MARKET_SIG[m].host.test(t)) h[m]++;
+  }
+  return h;
 }
 
 // ── 분석 ──
@@ -108,7 +140,7 @@ function analyze(wb, fileName, { sheet: wantSheet, cols: over } = {}) {
   let headEnd = d.headEnd;
   if (over && over.headEnd != null) headEnd = +over.headEnd;
 
-  const rows = [];
+  const rows = [], descs = [];
   for (const [r, cells] of [...sheet.rows.entries()].sort((a, b) => a[0] - b[0])) {
     if (r <= headEnd) continue;
     const get = (c) => (c ? String(cells.get(c) || '').trim() : '');
@@ -116,13 +148,14 @@ function analyze(wb, fileName, { sheet: wantSheet, cols: over } = {}) {
     // 데이터 행: 상품 ID 가 숫자 (ID 열이 없으면 SKU·상품명이 있는 행) — 설명·예시 행을 거른다
     if (f.id ? !/^\d{3,}$/.test(id) : !(sku || parentSku || name)) continue;
     const desc = get(f.desc);
+    descs.push(desc);
     const m = matchRow({ sku, parentSku, name }, idx);
     rows.push({ row: r, id, sku, parentSku, name: name.slice(0, 200), descLen: desc.length, descHead: desc.slice(0, 160), ...(f.status ? { status: get(f.status).slice(0, 40) } : {}), ...m });
   }
   const used = new Set(rows.flatMap((x) => x.candidates));
   const products = Object.fromEntries([...used].map((k) => [k, idx.products[k]]));
   return {
-    fileName, channel: channelGuess(fileName, d.cols),
+    fileName, ...(() => { const g = marketSignals(fileName, d.cols, hostCount(descs)); return { channel: g.market, channelWhy: g }; })(),
     sheets: wb.sheets.map((s) => ({ path: s.path, name: s.name, hidden: s.hidden })),
     sheet: sheet.path, headEnd,
     // 마켓 벌크 엑셀처럼 보이는지 (설명·상품 ID·SKU 열 가운데 하나라도 찾았는지) — 아니면 화면이 "마켓 파일이 아님" 안내
@@ -596,4 +629,4 @@ router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);
 });
 
-module.exports = { router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry };
+module.exports = { router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };

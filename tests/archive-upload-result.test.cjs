@@ -201,7 +201,9 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   const sl = await file('Shopee_LG_Mapping_261203.xlsx', await fx.liveList([[MY[3][0], 'MODEL3A', 'LG 3', 'Live'], [MY[4][0], 'MODEL4A', 'LG 4', '']]));
   await pg.setInputFiles('#file', sl);
   await pg.waitForFunction(() => /Not live/.test(document.getElementById('resT').textContent));
-  assert.equal(await pg.textContent('#resT'), '✓ Shopee_LG_Mapping_261203.xlsx · Live 1 · Not live 1');
+  // 최신 엑셀(F2)에 Status 칸이 있어 목록은 숫자에 안 쓴다 (2026-12-04 — 기록만)
+  assert.equal(await pg.textContent('#resT'), '✓ Shopee_LG_Mapping_261203.xlsx · Live 1 · Not live 1 · Not counted — latest Excel decides');
+  assert.equal(await pg.textContent('#tot'), 'Live 4 of 6 products');
   assert.equal(await pg.textContent('#resR'), '');
   // ✕ 로 닫기
   await pg.click('#resX'); assert.equal(await pg.isHidden('#res'), true);
@@ -232,7 +234,8 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   assert.equal(await pg.evaluate(() => location.hash), '');
   // Excel 관리 화면에서 올리면 화면을 닫고 결과 줄을 보여 줌
   await pg.click('#xlBtn');
-  const f3 = await file('mass_update_sales_info_20261203080000.xlsx', await fx.shopeeRows([[P[5] + 100, 'LG item 5', LONG + ' v3', 'MODEL5A', 'Live']]));   // 한 상품만 바뀐 파일 (Live 수는 그대로)
+  const F2R = [...MY.map((r, i) => (i === 0 ? [r[0], r[1], r[2] + ' new', r[3], r[4]] : r)), [P[5] + 100, 'LG item 5', LONG, 'MODEL5A', 'Live']];
+  const f3 = await file('mass_update_sales_info_20261203080000.xlsx', await fx.shopeeRows(F2R.map((r) => (r[0] === P[5] + 100 ? [r[0], r[1], LONG + ' v3', r[3], r[4]] : r))));   // 한 상품만 바뀐 새 엑셀 (최신 한 장 = 6개 · Live 수는 그대로)
   await pg.setInputFiles('#file', f3);
   await pg.waitForFunction(() => document.getElementById('resT').textContent.startsWith('✓ mass_update_sales_info_20261203080000'));
   assert.equal(await pg.isHidden('#xl'), true);
@@ -242,8 +245,8 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   await pg.keyboard.press('Escape');
   assert.deepEqual(errors, []);
   // 5개 언어: 총 상품 수 · SKU 총수 · 업로드 기록 버튼 · 실패 문구 (Clinic 이름은 번역하지 않는다)
-  const W = { ko: ['전체 6개 중 라이브 5', '설명 칸이 없음', '클리닉한 SKU', 'Excel 관리', '업로드 기록', '등록된 SKU'], th: ['Live 5 จาก 6 สินค้า', 'ไม่มีคอลัมน์คำอธิบาย', 'SKU ที่ตรวจแล้ว', 'จัดการ Excel', 'ประวัติการอัปโหลด', 'SKU ที่ลงทะเบียน'],
-    de: ['Live 5 von 6 Produkten', 'Keine Beschreibungsspalte', 'Geprüfte SKUs', 'Excel verwalten', 'Upload-Verlauf', 'Registrierte SKUs'], ar: ['نشط 5 من 6 منتج', 'لا يوجد عمود الوصف', 'SKU تم فحصها', 'إدارة Excel', 'سجل الرفع', 'SKU مسجلة'] };
+  const W = { ko: ['전체 6개 중 라이브 4', '설명 칸이 없음', '클리닉한 SKU', 'Excel 관리', '업로드 기록', '등록된 SKU'], th: ['Live 4 จาก 6 สินค้า', 'ไม่มีคอลัมน์คำอธิบาย', 'SKU ที่ตรวจแล้ว', 'จัดการ Excel', 'ประวัติการอัปโหลด', 'SKU ที่ลงทะเบียน'],
+    de: ['Live 4 von 6 Produkten', 'Keine Beschreibungsspalte', 'Geprüfte SKUs', 'Excel verwalten', 'Upload-Verlauf', 'Registrierte SKUs'], ar: ['نشط 4 من 6 منتج', 'لا يوجد عمود الوصف', 'SKU تم فحصها', 'إدارة Excel', 'سجل الرفع', 'SKU مسجلة'] };
   const nd = await file('Shopee_media_261204.xlsx', await fx.liveList([[MY[0][0], 'MODEL0A', 'LG 0', 'x']], { head: 'Remarks' }));
   for (const [lang, [tot, err, allN, xl, hist, regd]] of Object.entries(W)) {
     const { pg: p, errors: e } = await open(lang);
