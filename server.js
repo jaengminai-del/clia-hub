@@ -8,6 +8,7 @@ const app = express();
 // file:// 포함 모든 origin 허용 (CORS)
 app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: false }));
 app.use(express.json({ limit: '50mb' }));
+app.use(require('./staging').robots); // APP_ENV=staging: 모든 응답 X-Robots-Tag noindex · robots.txt Disallow (2026-12-03)
 app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js). ACCOUNTS=on 이 아니면 계정 기능 전체가 꺼진다 (2026-12-03)
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
 app.use(require('./admin-routes').router); // 어드민 /admin/ (2026-12-03) — 계정 관리 화면이 여기로 · 예전 /accounts/ 는 새 주소로
@@ -30,6 +31,7 @@ app.get('/', (req, res) => res.redirect(302, '/clia/' + req.url.slice(req.path.l
 app.get('/favicon.ico', (req, res) => res.redirect(302, '/shared/assets/clia-icon.svg'));
 // 화면 파일은 앱 폴더(auth/roles.js APP_DIRS)만 내보낸다 (2026-12-03) — 전에는 express.static('.') 이 저장소 전체(서버 코드 · 계정 파일 · tests)를 내보냈다.
 // auth/ 는 서버 코드가 같이 있어서 폴더 주소(/auth/)와 .html 만 내보내고 나머지는 404.
+app.use(require('./staging').middleware(__dirname, require('./auth/roles').APP_DIRS));   // APP_ENV=staging: 화면 위 「STAGING」 · noindex (2026-12-03, staging.js)
 for (const d of require('./auth/roles').APP_DIRS) {
   const files = express.static(require('path').join(__dirname, d), { dotfiles: 'ignore' });
   app.use('/' + d, d !== 'auth' ? files : (req, res, next) => {
@@ -39,7 +41,7 @@ for (const d of require('./auth/roles').APP_DIRS) {
 }
 
 // Health check
-app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7), accounts: require('./auth/guard').accounts() ? 'on' : 'off' }));   // 배포 확인용 커밋 · 계정 스위치 (ACCOUNTS)
+app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7), env: require('./staging').appEnv(), accounts: require('./auth/guard').accounts() ? 'on' : 'off' }));   // 배포 확인용 커밋 · 환경 (APP_ENV) · 계정 스위치 (ACCOUNTS)
 
 /* ──────────────────────────────────────────
    /api/analyze  — LG.com PDP 섹션 추출

@@ -1198,12 +1198,16 @@ async function sendMail(j, to, key, from) {
     require('./archive').recordDelivery(j, buf);   // 메일로 내준 엑셀도 마켓에 올라갈 수 있다 (archive.js)
   }
   const m = require('./bulk-mail').build(j, { base, attached: !!attachments, reviewRequired: !!(j.check && !buf) });
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    // 엑셀 먼저, 그다음 로고(붙인 그림 cid — bulk-mail.js)
-    body: JSON.stringify({ from, to: [to], subject: m.subject, html: m.html, text: m.text, attachments: [...(attachments || []), ...(m.attachments || [])] }), signal: AbortSignal.timeout(60000) });
+  // 엑셀 먼저, 그다음 로고(붙인 그림 cid — bulk-mail.js)
+  const r = await resend(key, { from, to: [to], subject: m.subject, html: m.html, text: m.text, attachments: [...(attachments || []), ...(m.attachments || [])] }, 60000);
   if (!r.ok) throw new Error(`mail HTTP ${r.status}`);
   j.notify.sent = true;
+}
+// Resend 부르기 한 곳 (2026-12-03): APP_ENV=staging 이면 허용 도메인 밖 받는 사람은 빼고 기록만 (staging.js) — 남는 사람이 없으면 보내지 않는다
+async function resend(key, body, ms) {
+  const g = require('./staging').guardMail(body);
+  if (!g.body) return { ok: true, held: true, json: async () => ({ id: null, held: g.held.length }) };
+  return fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(g.body), signal: AbortSignal.timeout(ms) });
 }
 // 작업이 실패하면 담당자(BULK_ADMIN_EMAIL, 쉼표로 여러 명 — 첫 번째 To, 나머지 CC)에게 자동으로 — 사용자가 메일을 신청했든 안 했든
 async function alertAdmin(j) {
@@ -1213,10 +1217,8 @@ async function alertAdmin(j) {
   if (!to.length || !key || !from || j.adminSent) return;
   j.adminSent = true;
   const m = mail.buildAdmin(j, { base: (process.env.PUBLIC_BASE_URL || j.base || '').replace(/\/$/, '') });
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    // 첫 번째 담당자는 받는 사람(To), 나머지는 참조(CC)
-    body: JSON.stringify({ from, to: [to[0]], ...(to.length > 1 ? { cc: to.slice(1) } : {}), subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}), ...(j.notify && j.notify.email ? { reply_to: j.notify.email } : {}) }), signal: AbortSignal.timeout(30000) });
+  // 첫 번째 담당자는 받는 사람(To), 나머지는 참조(CC)
+  const r = await resend(key, { from, to: [to[0]], ...(to.length > 1 ? { cc: to.slice(1) } : {}), subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}), ...(j.notify && j.notify.email ? { reply_to: j.notify.email } : {}) }, 30000);
   if (!r.ok) { j.adminSent = false; throw new Error(`mail HTTP ${r.status}`); }
 }
 const MAIL_ATTACH_MAX = 15 * 1024 * 1024;   // Resend 한도(40MB)보다 넉넉히 작게
@@ -1233,9 +1235,7 @@ async function setNotify(j, email, lang) {
 async function postMail(payload, ms = 30000) {
   const key = process.env.RESEND_API_KEY, from = process.env.CLIA_MAIL_FROM;
   if (!key || !from) throw Object.assign(new Error('mail is not set up'), { code: 'no_mail' });
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from, ...payload }), signal: AbortSignal.timeout(ms) });
+  const r = await resend(key, { from, ...payload }, ms);
   if (!r.ok) throw Object.assign(new Error(`mail HTTP ${r.status}`), { code: `http_${r.status}` });
   return r.json().catch(() => ({}));   // { id } — Resend 의 메일 id (기록용)
 }
