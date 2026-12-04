@@ -146,16 +146,23 @@ test('status from the Status column; summary, Needs fix / Review / Good, broken 
   await record('ffff000000000003', await fx.shopeeRows([[...S1, 'Unlisted'], [...S3, 'Live']]), { market: 'shopee', at: T('2026-11-11T03:00:00Z'), fileName: 'mass_update_sales_info_20261111100000.xlsx' });
   await record('ffff000000000004', await fx.shopeeRows([S1, S2, S3]), { market: 'shopee', at: T('2026-11-20T03:00:00Z'), fileName: 'mass_update_basic_info_20261120100000.xlsx' });
   await record('ffff000000000005', await fx.shopeeRows([[...S3, 'Banned']]), { market: 'shopee', at: T('2026-11-01T03:00:00Z'), fileName: 'mass_update_sales_info_20261101100000.xlsx' });
+  // 숫자 = 최신 엑셀 한 장 (2026-12-04): 최신(11/20)에 Status 칸이 없고 그 뒤 상태 목록도 없음 → 예전(11/11) Status 를 끌어오지 않고 전부 모름
+  sh = await archive.summary({ market: 'shopee', country: 'th', status: 'all' });
+  assert.deepEqual(sh.statuses, { live: 0, 'not-live': 0, unknown: 3 });
+  // 더 새 파일(11/25)에 Status 칸 → 그 값만 (빈칸 = 모름)
+  await record('ffff000000000006', await fx.shopeeRows([[...S1, 'Unlisted'], [...S2, ''], [...S3, 'Live']]), { market: 'shopee', at: T('2026-11-25T03:00:00Z'), fileName: 'mass_update_sales_info_20261125100000.xlsx' });
   sh = await archive.summary({ market: 'shopee', country: 'th', status: 'all' });
   assert.deepEqual(sh.statuses, { live: 1, 'not-live': 1, unknown: 1 });
   const s3 = (await archive.list({ market: 'shopee', country: 'th', status: 'live' })).items[0];
-  assert.deepEqual([s3.pid, s3.status, s3.stAt, s3.stFile], [String(S3[0]), 'live', '2026-11-11T10:00:00', 'mass_update_sales_info_20261111100000.xlsx']);
+  assert.deepEqual([s3.pid, s3.status, s3.stAt, s3.stFile], [String(S3[0]), 'live', '2026-11-25T10:00:00', 'mass_update_sales_info_20261125100000.xlsx']);
+  assert.equal((await item('shopee', 'th', S1[0])).status.v, 'not-live');
 
   // reindex: Status 가 없는 예전 기록 → 업로드 원본의 Status 칸에서 (미리 보기는 쓰지 않음)
   const ip = path.join(ROOT, `archive/items/lazada/th/${L.text[0]}.json`), ik = path.join(ROOT, 'archive/index/lazada-th.json');
   const old = JSON.parse(fs.readFileSync(ip, 'utf8')); delete old.status; fs.writeFileSync(ip, JSON.stringify(old));
   const idx = JSON.parse(fs.readFileSync(ik, 'utf8')); delete idx[L.text[0]].st; delete idx[L.text[0]].stAt; delete idx[L.text[0]].stFile; fs.writeFileSync(ik, JSON.stringify(idx));
-  assert.equal((await archive.summary({ market: 'lazada', country: 'th', status: 'all' })).statuses.unknown, 1);
+  // 화면 숫자는 최신 엑셀 원본의 Status 칸을 직접 읽는다 → 목록 줄의 상태가 지워져도 그대로
+  assert.equal((await archive.summary({ market: 'lazada', country: 'th', status: 'all' })).statuses.unknown, 0);
   const logs = [];
   const dry = await backfill.reindexAll({ apply: false }, (x) => logs.push(x));
   assert.deepEqual([dry.groups['lazada/th'].lives.found, JSON.parse(fs.readFileSync(ip, 'utf8')).status], [1, undefined]);

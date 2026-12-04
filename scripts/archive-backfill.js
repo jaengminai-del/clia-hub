@@ -14,7 +14,10 @@
  *   node scripts/archive-backfill.js --list                업로드마다 한 줄 (마켓 · 국가 · 행 수 · 상품 ID 범위 · 모델 샘플 · 합성 의심) — 읽기 전용
  *   node scripts/archive-backfill.js --purge <id,id,…> [--apply]   그 업로드들의 기록을 Archive 에서 완전히 빼기 (기본은 세기만)
  *   node scripts/archive-backfill.js --reindex [--apply]   목록(index)에 PDP 유형 · 썸네일을 다시 계산 (기본은 세기만, 멱등)
- *   서버 자동 실행: 환경 변수 ARCHIVE_BACKFILL=dry|apply|list|rebuild-dry|rebuild|reindex-dry|reindex (auto() — 아래)
+ *   node scripts/archive-backfill.js --why <업로드 ID>      그 업로드가 왜 그 마켓으로 기록됐는지 (Clinic · 벌크 · 마켓 판정) — 읽기 전용
+ *   node scripts/archive-backfill.js --move <업로드 ID> --market lazada --country th [--from shopee/th] [--apply]
+ *        잘못된 마켓 · 나라로 기록된 업로드 옮기기: 같은 원본을 그 마켓 · 나라로 다시 기록하고 원래 기록은 빼기 (기본은 미리 보기 — 숫자 전후)
+ *   서버 자동 실행: 환경 변수 ARCHIVE_BACKFILL=dry|apply|list|rebuild-dry|rebuild|reindex-dry|reindex|move-dry|move (auto() — 아래)
  *
  * 읽는 곳 (읽기만): 버킷 bulk/<업로드>/source.xlsx · meta.json(올린 시각 · 파일 이름) — 없으면 로컬 media-cache/bulk/…,
  *   작업 bulk/jobs/*.json (그 업로드로 만든 작업의 마켓 · 나라), bulk/history.json (상품 ID → 나라).
@@ -34,7 +37,7 @@ const setLocalDir = (d) => { LOCAL = d; };
 const ID = /^[0-9a-f]{16}$/;
 
 function args(argv) {
-  const o = { apply: false, limit: 0, from: '', count: false, json: false, assign: '', market: '', country: '', list: false, purge: '', reindex: false };
+  const o = { apply: false, limit: 0, from: '', count: false, json: false, assign: '', market: '', country: '', list: false, purge: '', reindex: false, why: '', move: '', force: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], next = () => argv[++i] || '';
     if (a === '--apply') o.apply = true;
@@ -47,6 +50,9 @@ function args(argv) {
     else if (a === '--reindex') o.reindex = true;
     else if (a === '--purge') o.purge = next();
     else if (a === '--assign') o.assign = next();
+    else if (a === '--why') o.why = next();
+    else if (a === '--move') o.move = next();
+    else if (a === '--force') o.force = true;
     else if (a === '--market') o.market = next();
     else if (a === '--country') o.country = next().toLowerCase();
     else throw new Error('unknown option ' + a);
@@ -322,23 +328,120 @@ async function thumbCheck(log, per = 2) {
   }
 }
 
+// ── 잘못된 마켓 기록 진단 · 옮기기 (2026-12-04 — Lazada_List update_20261203.xlsx 가 Shopee TH 로 기록된 일) ──
+const OLD_SHOPEE = /shopee|et_title|mass_update|ps_product/, OLD_LAZADA = /lazada|sellersku|lorikeet|catid/;
+/** 그 업로드가 어디서 · 왜 그 마켓으로 기록됐는지 (읽기 전용) */
+async function why(id, log = console.log, pre = {}) {
+  if (!ID.test(id || '')) throw new Error('--why <upload id>');
+  const man = pre.man || await archive.getJson(`archive/uploads/${id}.json`);
+  if (!man) { log(`${id}: Archive 기록 없음`); return { id, found: false }; }
+  const buf = pre.buf || (man.file ? await archive.getFile(man.file) : null) || await read(`bulk/${id}/source.xlsx`);
+  const meta = await readJson(`bulk/${id}/meta.json`);
+  const jobs = [];
+  for (const k of (await keys('bulk/jobs/')).filter((x) => /\.json$/.test(x))) { const j = await readJson(k); if (j && j.upload === id) jobs.push({ job: j.id, channel: j.channel, country: require('../bulk-jobs').countryOf(j) }); }
+  const D = { id, found: true, recorded: `${man.market}/${man.country}`, fileName: man.fileName || '', uploadAt: man.uploadAt ? new Date(man.uploadAt).toISOString() : '', by: man.by ? (man.by.name || man.by.id) : '',
+    products: Object.keys(man.items || {}).length, source: meta ? 'bulk' : 'clinic', bulkMeta: meta ? { fileName: meta.fileName, at: meta.at ? new Date(meta.at).toISOString() : '' } : null, jobs };
+  if (buf) {
+    const R = require('../bulk-routes'), wb = await xlsx.load(buf), a = R.analyze(wb, man.fileName || 'upload.xlsx');
+    // 머리글 줄만 (예전 판정은 앞 15줄의 데이터 칸까지 봤다 — 그것도 같이)
+    const sheet = wb.sheets.find((x) => x.path === a.sheet), heads = R.detect(sheet).cols.map((c) => ({ letter: c.letter, label: c.labels.filter((l, n) => c.rows[n] <= a.headEnd).join(' / ') })).filter((c) => c.label);
+    const text = (String(man.fileName || '') + ' ' + R.detect(sheet).cols.map((c) => c.labels.join(' ')).join(' ')).toLowerCase();
+    const hit = (re) => [...new Set((text.match(new RegExp(re.source, 'g')) || []))];
+    D.oldGuess = OLD_SHOPEE.test(text) ? 'shopee' : OLD_LAZADA.test(text) ? 'lazada' : '';   // 예전 판정 (Shopee 말이 먼저 하나라도 있으면 Shopee)
+    D.oldWords = { shopee: hit(OLD_SHOPEE), lazada: hit(OLD_LAZADA) };
+    D.shopeeColumns = heads.filter((c) => OLD_SHOPEE.test(c.label.toLowerCase())).map((c) => `${c.letter}: ${c.label}`).slice(0, 5);
+    D.newGuess = a.channel; D.score = a.channelWhy.score; D.signals = a.channelWhy.why;
+    D.statusColumn = a.cols.status ? (heads.find((c) => c.letter === (a.columns.find((x) => x.col === a.cols.status) || {}).letter) || {}).label || true : null;
+  }
+  // 어떻게 들어갔는지 (추정): Clinic 업로드는 예전 코드가 엑셀 판정(a.channel)을 탭보다 먼저 썼다 · 벌크는 업로드 때 엑셀 판정, 못 정하면 작업(Build) 채널
+  D.cause = D.oldGuess === man.market ? `예전 마켓 판정이 '${man.market}' (파일 이름 · 머리글에서 ${(D.oldWords || {})[man.market]?.join(', ') || '—'} 를 먼저 봄)`
+    : !D.oldGuess ? `엑셀로 마켓을 못 정함 → ${D.source === 'bulk' ? `작업 채널(${jobs.map((j) => j.channel).join(', ') || '—'}) · 벌크 Check 기본값 shopee` : '고른 탭'} 그대로`
+    : `엑셀 판정은 '${D.oldGuess}' 인데 ${D.source === 'bulk' ? `작업 채널(${jobs.map((j) => j.channel).join(', ') || '—'})` : '탭'}으로 기록`;
+  log(`${id} · ${D.recorded} · ${D.fileName} · 올림 ${D.uploadAt}${D.by ? ' · ' + D.by : ''} · 상품 ${D.products}`);
+  log(`  어디서: ${D.source === 'bulk' ? `벌크 업로드 (bulk/${id}/meta 있음${jobs.length ? ` · 작업 ${jobs.map((j) => `${j.job} ${j.channel}/${j.country}`).join(', ')}` : ' · 작업 없음'})` : 'PDP Clinic 업로드 (벌크 기록 없음)'}`);
+  if (buf) {
+    log(`  예전 판정: ${D.oldGuess || '모름'} (Shopee 말 ${D.oldWords.shopee.join(', ') || '없음'} · Lazada 말 ${D.oldWords.lazada.join(', ') || '없음'})${D.shopeeColumns.length ? ` — Shopee 말이 있는 칸 ${D.shopeeColumns.join(' | ')}` : ''}`);
+    log(`  새 판정: ${D.newGuess || '모름'} (점수 shopee ${D.score.shopee} · lazada ${D.score.lazada} — ${D.signals.join(', ') || '신호 없음'}) · Status 칸 ${D.statusColumn || '없음'}`);
+  } else log('  원본 사본 없음 — 판정 확인 불가');
+  log(`  원인(추정): ${D.cause}`);
+  return D;
+}
+/** 화면 숫자 (최신 엑셀 기준) + 예전 방식(누적 · 기록된 상태) 숫자 — 전후 비교용 */
+async function numbers(market, cc) {
+  const s = await archive.summary({ market, country: cc, status: 'live' }), sc = await archive.latestScope(market, cc);
+  const idx = (await archive.getJson(`archive/index/${market}-${cc}.json`)) || {}, all = Object.values(idx);
+  const st = s.statuses;
+  return { latest: sc ? sc.fileName : '', statusBy: sc ? sc.by : 'none', live: st.live, of: st.live + st['not-live'] + st.unknown, notLive: st['not-live'], unknown: st.unknown,
+    fix: s.groups.fix, review: s.groups.review, good: s.groups.good, uploads: s.uploadsN,
+    cumulative: { products: all.length, live: all.filter((e) => e.st === 'live').length } };
+}
+const fmt = (n) => `Live ${n.live} of ${n.of} (not live ${n.notLive} · no status ${n.unknown}) · Fix ${n.fix} · Review ${n.review} · Good ${n.good} · 기준 ${n.latest || '—'} [${n.statusBy}] · (누적 방식이었다면 live ${n.cumulative.live} / 상품 ${n.cumulative.products})`;
+/**
+ * 옮기기: 같은 원본(Archive 사본)을 to 마켓 · 나라로 새 업로드 ID(옛 ID 에서 정해짐 — 다시 돌려도 같은 ID)로 기록 → 옛 기록을 purge.
+ *   새 판정이 to 와 다르면 멈춤 (--force 로만). apply 가 아니면 미리 보기 — 메모리에서 끝까지 해 보고 숫자 전후만
+ */
+async function move({ id, market, country, from = '', apply = false, force = false }, log = console.log) {
+  if (!ID.test(id || '') || !['shopee', 'lazada'].includes(market) || !/^[a-z]{2}$/.test(country || '')) throw new Error('--move <upload id> --market shopee|lazada --country <cc>');
+  const body = async () => {
+    const man = await archive.getJson(`archive/uploads/${id}.json`), to = `${market}/${country}`;
+    const newId = require('crypto').createHash('sha256').update(`moved:${id}:${to}`).digest('hex').slice(0, 16);
+    if (!man) {
+      const done = await archive.getJson(`archive/uploads/${newId}.json`);
+      log(done ? `${id}: 이미 옮김 → ${to} (${newId}) — 할 일 없음` : `${id}: Archive 기록 없음 — 할 일 없음`);
+      return { id, newId, changed: false, done: !!done };
+    }
+    const at = `${man.market}/${man.country}`;
+    if (from && from !== at) { log(`${id}: ${at} 에 기록돼 있음 (--from ${from} 과 다름) — 하지 않음`); return { id, changed: false, refused: 'from' }; }
+    if (at === to) { log(`${id}: 이미 ${to} — 할 일 없음`); return { id, changed: false }; }
+    const buf = man.file ? await archive.getFile(man.file) : null;
+    if (!buf) throw new Error(`original copy missing for ${id}`);
+    const D = await why(id, log, { man, buf });
+    if (D.newGuess && D.newGuess !== market && !force) { log(`  새 판정이 ${D.newGuess} — ${market} 로 옮기지 않음 (--force 로만)`); return { id, changed: false, refused: 'market', why: D }; }
+    const before = { [at]: await numbers(man.market, man.country), [to]: await numbers(market, country) };
+    log(`전 ${at}: ${fmt(before[at])}`); log(`전 ${to}: ${fmt(before[to])}`);
+    // 1) 같은 원본을 새 마켓 · 나라로 (올린 때 · 파일 이름 · 올린 사람 그대로)
+    const wb = await xlsx.load(buf), analysis = require('../bulk-routes').analyze(wb, man.fileName || 'upload.xlsx');
+    const r = await archive.recordAll({ upload: newId, buf, wb, analysis, rows: archive.rowsOf(analysis), fileName: man.fileName, uploadAt: man.uploadAt, market, country, by: man.by, force });
+    if (r.status !== 'recorded' && r.reason !== 'already recorded') throw new Error(`re-record failed: ${r.status} ${r.reason || ''}`);
+    const nm = await archive.getJson(`archive/uploads/${newId}.json`);
+    if (nm && !nm.movedFrom) await archive.putJson(`archive/uploads/${newId}.json`, { ...nm, movedFrom: { upload: id, market: man.market, country: man.country, at: new Date().toISOString() } });
+    log(`  다시 기록 ${to} (${newId}): 상품 ${nm ? Object.keys(nm.items).length : '?'}${r.man ? ` · 새 상품 ${r.man.stats.newItems} · 새 버전 ${r.man.stats.newVersions} · 그대로 ${r.man.stats.same}` : ''}`);
+    // 2) 옛 기록 빼기 (그 업로드 · 작업 기록 · 상품의 그때 기록 — 원본 사본은 새 기록이 쓰므로 남는다). 옛 ID 는 다시 기록되지 않는다
+    const P = await archive.purgeUploads([id], { apply: true, log });
+    archive.forgetMemo(man.market, man.country); archive.forgetMemo(market, country);
+    const after = { [at]: await numbers(man.market, man.country), [to]: await numbers(market, country) };
+    log(`후 ${at}: ${fmt(after[at])}`); log(`후 ${to}: ${fmt(after[to])}`);
+    const R = { mode: apply ? 'apply' : 'dry-run', id, newId, from: at, to, why: D, before, after, purge: { itemsTouched: P.itemsTouched, itemsDeleted: P.itemsDeleted, versionsRemoved: P.versionsRemoved, jobs: P.jobs }, changed: true };
+    if (apply) { await archive.putJson('archive/move-report.json', { ...R, finishedAt: new Date().toISOString() }); log('요약 → archive/move-report.json'); }
+    else log('(미리 보기 — 아무것도 쓰지 않았습니다. 실제로: ARCHIVE_BACKFILL=move)');
+    return R;
+  };
+  const R = apply ? await body() : await archive.withDryRun(body);
+  if (!apply) { archive.forgetMemo(market, country); }
+  return R;
+}
+
 /**
  * 서버가 스스로 (2026-12-01 — 운영 셸 없이): 환경 변수 ARCHIVE_BACKFILL
  *   없음 · 빈 값 = 아무것도 안 함 · 'dry' = 미리 보기(쓰기 없음, 로그만) · 'apply' = 기록 + 요약을 버킷 archive/backfill-report.json 에
  *   'list' = 업로드마다 한 줄 (읽기 전용) · 'rebuild-dry' / 'rebuild' = ARCHIVE_PURGE_UPLOADS=<id,id,…> 의 기록을 빼기 (세기만 / 실제로)
  *   'reindex-dry' / 'reindex' = 목록에 PDP 유형 · 썸네일 다시 계산 (세기만 / 저장) — 새 업로드는 저절로 들어간다
+ *   'move-dry' / 'move' = ARCHIVE_PURGE_UPLOADS=<업로드 ID 하나> 를 ARCHIVE_MOVE_TO=<마켓>/<나라> 로 옮기기 (미리 보기 — 숫자 전후 / 실제로)
+ *     ARCHIVE_MOVE_FROM=<마켓>/<나라> 를 주면 지금 그 마켓 · 나라에 기록된 경우에만
  *   — rebuild 는 archive/ 안만 지운다 (원본 업로드 bulk/<업로드>/ 는 절대 지우지 않음). 지운 업로드는 다시 기록되지 않는다
  * 서버가 뜬 뒤 delayMs(기본 60초) 뒤, 버킷 → 로컬 제품 데이터를 받고 이전 서버가 끝난 뒤(drain gate) 시작한다.
  * 한 번에 하나씩, 업로드 사이 pauseMs(기본 300ms) 쉬며 요청 처리에 양보. 재배포 때(drain)는 다음 업로드를 시작하지 않고 멈춘다.
  * 이미 기록된 업로드는 건너뛰므로 켜 둔 채 다시 시작해도 안전 — 할 일이 없으면 버킷에 아무것도 쓰지 않는다.
  */
 let autoRun = null;
-function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCHIVE_PURGE_UPLOADS, delayMs = 60000, pauseMs = 300, log, gate } = {}) {
+function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCHIVE_PURGE_UPLOADS, moveTo = process.env.ARCHIVE_MOVE_TO, moveFrom = process.env.ARCHIVE_MOVE_FROM, delayMs = 60000, pauseMs = 300, log, gate } = {}) {
   const m = String(mode || '').trim().toLowerCase();
   if (!m) return null;
   const L = log || ((x) => console.log('[archive-backfill] ' + x));
-  if (!['dry', 'apply', 'list', 'rebuild-dry', 'rebuild', 'reindex-dry', 'reindex'].includes(m)) { L(`ARCHIVE_BACKFILL=${m} — dry · apply · list · rebuild-dry · rebuild · reindex-dry · reindex 만 — 실행하지 않음`); return null; }
-  if (m.startsWith('rebuild') && !String(purgeIds || '').trim()) { L(`ARCHIVE_BACKFILL=${m} 인데 ARCHIVE_PURGE_UPLOADS 가 비어 있음 — 실행하지 않음`); return null; }
+  if (!['dry', 'apply', 'list', 'rebuild-dry', 'rebuild', 'reindex-dry', 'reindex', 'move-dry', 'move'].includes(m)) { L(`ARCHIVE_BACKFILL=${m} — dry · apply · list · rebuild-dry · rebuild · reindex-dry · reindex · move-dry · move 만 — 실행하지 않음`); return null; }
+  if ((m.startsWith('rebuild') || m.startsWith('move')) && !String(purgeIds || '').trim()) { L(`ARCHIVE_BACKFILL=${m} 인데 ARCHIVE_PURGE_UPLOADS 가 비어 있음 — 실행하지 않음`); return null; }
+  const [mvM, mvC] = String(moveTo || '').trim().toLowerCase().split('/'), mvIds = String(purgeIds || '').split(/[\s,]+/).filter(Boolean);
+  if (m.startsWith('move') && (!['shopee', 'lazada'].includes(mvM) || !/^[a-z]{2}$/.test(mvC || '') || mvIds.length !== 1)) { L(`ARCHIVE_BACKFILL=${m} 은 ARCHIVE_PURGE_UPLOADS=<업로드 ID 하나> · ARCHIVE_MOVE_TO=<shopee|lazada>/<cc> 가 필요 — 실행하지 않음`); return null; }
   if (autoRun) return autoRun;
   const drain = require('../drain');
   let stop = false, busy = 0;
@@ -352,6 +455,7 @@ function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCH
       if (m === 'list') return listAll(L);
       if (m.startsWith('reindex')) { busy = 1; try { return await reindexAll({ apply: m === 'reindex' }, L); } finally { busy = 0; } }
       if (m.startsWith('rebuild')) { busy = 1; try { return await purge({ ids: purgeIds, apply: m === 'rebuild' }, L); } finally { busy = 0; } }
+      if (m.startsWith('move')) { busy = 1; try { return await move({ id: mvIds[0], market: mvM, country: mvC, from: String(moveFrom || '').trim().toLowerCase(), apply: m === 'move' }, L); } finally { busy = 0; } }
       const S = await run({ apply: m === 'apply', compact: true, pauseMs, stop: () => stop, busy: (n) => { busy = n; } }, L);
       if (m === 'apply' && (S.recorded || S.pending || S.errors.length)) {
         await archive.putJson('archive/backfill-report.json', { ...S, finishedAt: new Date().toISOString() });
@@ -363,11 +467,12 @@ function auto({ mode = process.env.ARCHIVE_BACKFILL, purgeIds = process.env.ARCH
   return autoRun;
 }
 
-module.exports = { run, assign, count, args, setLocalDir, auto, listAll, purge, suspicion, reindexAll, _resetAuto: () => { autoRun = null; } };
+module.exports = { run, assign, count, args, setLocalDir, auto, listAll, purge, suspicion, reindexAll, why, move, numbers, _resetAuto: () => { autoRun = null; } };
 
 if (require.main === module) {
   const o = args(process.argv.slice(2));
-  const job = o.count ? count() : o.list ? listAll() : o.reindex ? reindexAll({ apply: o.apply }) : o.purge ? purge({ ids: o.purge, apply: o.apply }) : o.assign ? assign(o) : run(o);
+  const job = o.count ? count() : o.list ? listAll() : o.reindex ? reindexAll({ apply: o.apply }) : o.purge ? purge({ ids: o.purge, apply: o.apply })
+    : o.why ? archive.withDryRun(() => why(o.why)) : o.move ? move({ id: o.move, market: o.market, country: o.country, from: o.from, apply: o.apply, force: o.force }) : o.assign ? assign(o) : run(o);
   job.then(async (r) => {
     if (o.json) console.log(JSON.stringify(r, null, 1));
     // 명령줄로 돌렸을 때: 뒤에서 하던 이미지 재기(선명도 — PDP Clinic)가 끝나면 Pillow 일꾼을 끝내고 나간다 (서버 안에서는 그대로 계속)
