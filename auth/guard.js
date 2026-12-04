@@ -27,6 +27,7 @@
 const crypto = require('crypto');
 const roles = require('./roles');
 const store = require('./store');
+const peer = require('./peer');
 
 const INTERNAL = crypto.randomBytes(24).toString('hex');   // 시작할 때마다 새로 — 메모리에만
 const accounts = () => /^(on|1|true|yes)$/i.test(String(process.env.ACCOUNTS || '').trim());
@@ -55,7 +56,7 @@ function identify(req) {
   const raw = cookie(req, COOKIE);
   if (!raw || crossSite(req)) return null;
   const a = store.sessionUser(raw);
-  if (!a) return null;
+  if (!a || (peer.client() && !a.peerId)) return null;   // staging 이 운영 계정을 쓰면 (auth/peer.js) 운영 계정의 사본만
   const st = a.status === 'active' && a.mustChange ? 'must_change' : a.status;   // 임시 비밀번호로 들어왔으면 바꾸기 전엔 아무것도 못 한다
   return { kind: 'user', id: a.id, name: a.name, email: a.email, role: st === 'active' ? a.role : null, status: st, corps: a.corps || [], all: st === 'active' && roles.allCorps(a.role), account: a };
 }
@@ -134,8 +135,17 @@ function accountsOff(req, res, next) {
 }
 // ADMIN_CONSOLE: 이 경로들만 계정으로 (나머지는 ACCOUNTS off 그대로)
 const CON_PAGE = /^\/(admin|auth|accounts)(\/|$)/, CON_API = /^\/api\/v1\/(admin|accounts)(\/|$)/;
-const CON_AUTH = /^\/api\/v1\/auth\/(me|login|logout|password|password\/code|forgot|reset|lists|avatar|avatar\/[\w.-]+)$/;
+const CON_AUTH = /^\/api\/v1\/auth\/(me|login|logout|password|password\/code|forgot|reset|lists|avatar|avatar\/[\w.-]+|peer\/login|peer\/account)$/;   // peer: staging 이 맡긴 로그인 (auth/peer.js)
 const consolePath = (p) => CON_PAGE.test(p) || CON_API.test(p) || CON_AUTH.test(p);
+/** staging: 운영 계정 상태를 10분마다 다시 읽는다 (중지 · 역할 변경 · 삭제가 반영되게). 운영이 안 되면 마지막 상태로 */
+async function peerRefresh(a) {
+  try {
+    const p = await peer.call('/api/v1/auth/peer/account', { id: a.peerId });
+    if (p.status === 200 && p.d.account) await store.peerUpsert(p.d.account);
+    else if (p.status === 404 && p.d.code === 'not_found') await store.peerGone(a.id);
+    else a.peerAt = Date.now() - peer.REFRESH_MS + 60e3;   // 1분 뒤 다시
+  } catch (_) { a.peerAt = Date.now() - peer.REFRESH_MS + 60e3; }
+}
 async function middleware(req, res, next) {
   if (adminConsole()) return consolePath(req.path) ? check(req, res, next, 'on') : accountsOff(req, res, next);
   if (!accounts()) return accountsOff(req, res, next);
@@ -145,7 +155,8 @@ async function check(req, res, next, md) {
   const always = alwaysGuarded(req);
   if (md === 'off' && !always && !req.headers.cookie) return next();
   try { await store.load(); } catch (_) {}
-  const who = identify(req);
+  let who = identify(req);
+  if (who && who.kind === 'user' && peer.client() && Date.now() - (who.account.peerAt || 0) > peer.REFRESH_MS) { await peerRefresh(who.account); who = identify(req); }
   if (who) req.user = who;
   if (md === 'off' && !always) return next();
   const d = await decide(req, who);
