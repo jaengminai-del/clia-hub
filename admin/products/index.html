@@ -79,7 +79,7 @@ async function list(){
       <td><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span></td><td><b>${doneOf(j.counts)} / ${j.counts.total}</b>${j.counts.failed?`<div class="lt-sub">${esc(T.failed)} ${j.counts.failed}</div>`:''}</td>
       <td>${esc(j.by?j.by.name||j.by.email:'')}</td><td><button class="det-btn" type="button" data-o="${esc(j.id)}">${esc(T.open)}</button></td></tr>`).join(''):`<tr><td colspan="7" class="empty">${esc(T.none)}</td></tr>`;
     $('rows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>show(tr.dataset.id));
-  }catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e))}</td></tr>`;if(e.status===401)location.href='/clia/?next='+encodeURIComponent(location.pathname+location.search);}
+  }catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e))}</td></tr>`;if(e.status===401)location.href='/auth/?view=login&next='+encodeURIComponent(location.pathname+location.search);}
 }
 // ── 하나 보기 (진행 · 행별 결과) ──
 function show(id){qs.set('id',id);history.replaceState(null,'','?'+qs.toString());detail();}

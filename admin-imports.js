@@ -257,7 +257,7 @@ async function mailDone(j) {
 }
 /** 서버가 다시 떴을 때: 돌던 작업 이어 하기 · 막혀 멈춘 작업은 시간 맞춰 (제품 목록 동기화 · 이전 서버 마무리 뒤) */
 async function resumeAll() {
-  if (!require('./auth/guard').accounts()) return 0;
+  const g = require('./auth/guard'); if (!g.accounts() && !g.adminConsole()) return 0;   // 어드민만 켠 운영(ADMIN_CONSOLE)에서도 이어 한다
   await store.whenPulled(10 * 60 * 1000);
   await require('./drain').gate().catch(() => {});
   let n = 0;

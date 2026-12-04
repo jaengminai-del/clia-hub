@@ -31,6 +31,7 @@ const store = require('./store');
 const roles = require('./roles');
 const guard = require('./guard');
 const aiAvatar = require('./ai-avatar');
+const peer = require('./peer');
 
 const router = express.Router();
 const json = express.json({ limit: '64kb' });
@@ -49,6 +50,31 @@ router.use(['/api/v1/auth', '/api/v1/accounts'], (req, res, next) => {
   next();
 });
 const userOf = (req) => (req.user && req.user.kind === 'user' ? store.byId(req.user.id) : null);
+// ── 계정 원본은 하나 (2026-12-04, auth/peer.js) ──
+// staging (AUTH_PEER_URL): 계정을 바꾸는 것은 운영 어드민에서 — 가입 · 비밀번호 · 초대 · 만들기 · 승인 · 중지는 409 peer_managed (역할 · 법인 update 만 staging 에 남는다)
+const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password)$/];
+router.use((req, res, next) => {
+  if (!peer.client() || req.method === 'GET' || !PEER_MANAGED.some((r) => r.test(req.path))) return next();
+  res.status(409).json({ error: 'peer_managed', code: 'peer_managed', manage: peer.base() + '/admin/accounts/' });
+});
+// 운영: staging 이 맡긴 로그인 확인 · 계정 다시 읽기 (서명된 서버 요청만 — 운영 세션은 만들지 않는다)
+router.post('/api/v1/auth/peer/login', json, async (req, res) => {
+  if (!peer.server()) return err(res, { error: 'not_found', status: 404 });
+  if (!peer.verify(req)) return err(res, { error: 'bad_signature', status: 401 });
+  const b = req.body || {};
+  const r = await store.login(b.email, b.password, 'peer:' + String(b.ip || '').slice(0, 64), { session: false });   // 잠금 · 시도 제한은 운영 규칙 그대로 (사람 IP 기준)
+  if (r.error) return err(res, r);
+  store.logEvent('peer_login', r.account.id, r.account.id, {});
+  res.json({ account: peer.view(r.account) });
+});
+router.post('/api/v1/auth/peer/account', json, async (req, res) => {
+  if (!peer.server()) return err(res, { error: 'not_found', status: 404 });
+  if (!peer.verify(req)) return err(res, { error: 'bad_signature', status: 401 });
+  await store.load();
+  const a = store.byId(String((req.body || {}).id || ''));
+  if (!a) return err(res, { error: 'not_found', status: 404 });
+  res.json({ account: peer.view(a) });
+});
 // 계정 메일 보내기 + 기록 (2026-12-02): 받는 주소마다 성공 · 실패를 서버 로그에 남긴다 (주소는 앞 3글자 + 도메인 · Resend 메일 id).
 //   계정이 정해진 메일은 그 계정의 기록(관리자 화면 → 기록)에도 남긴다: 「Email sent · 제목」 / 「Email not sent · 제목」.
 //   Resend 가 받았다는 뜻이지 받은 편지함에 들어갔다는 뜻은 아니다 (반송 · 스팸은 Resend 화면에서 id 로 확인)
@@ -109,12 +135,13 @@ store.onSeeded(async (a) => {
 });
 // 가입 화면의 팀 · 회사 드롭다운 (직접 적은 것이 쌓인 목록 — 이름만)
 router.get('/api/v1/auth/lists', async (req, res) => res.json(await store.listsView()));
+// accounts: 허브 계정이 켜졌나 (ADMIN_CONSOLE 만 켠 때는 false — 허브 clia-auth.js 는 시연 그대로, 어드민 · /auth/ 화면은 user 를 본다 · 가입 없음)
 router.get('/api/v1/auth/me', async (req, res) => {
   await store.load();
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
-  res.json({ mode: guard.mode(), accounts: true, user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role) : [], all: ok && roles.allCorps(a.role) } : null,
-    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), memberRoles: roles.MEMBER_ROLES, corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn(), signup: signupOn() });
+  res.json({ mode: guard.mode(), accounts: guard.accounts(), user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role) : [], all: ok && roles.allCorps(a.role) } : null,
+    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), memberRoles: roles.MEMBER_ROLES, corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn(), signup: signupOn(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), ...(peer.client() ? { peer: peer.base(), signup: false } : {}) });   // 어드민만 · staging 사본: 가입 없음
 });
 // 가입 메일 인증 코드 (AUTH_EMAIL_VERIFY=0 이면 끔 — 메일이 없는 개발 서버용. 비밀번호 바꾸기 코드도 같이 꺼진다)
 router.post('/api/v1/auth/signup/code', json, async (req, res) => {
@@ -153,6 +180,17 @@ router.post('/api/v1/auth/signup', json, async (req, res) => {
 });
 router.post('/api/v1/auth/login', json, async (req, res) => {
   const b = req.body || {};
+  if (peer.client()) {   // staging: 운영에 확인 → 계정 사본 → staging 세션
+    let p;
+    try { p = await peer.call('/api/v1/auth/peer/login', { email: String(b.email || ''), password: String(b.password || ''), ip: req.ip }); }
+    catch (e) { console.warn('[auth] peer login', e.name, e.message); return err(res, { error: 'peer_unavailable', status: 503 }); }
+    if (p.status !== 200 || !p.d.account) return err(res, p.status >= 500 || !p.d.code ? { error: 'peer_unavailable', status: 503 } : { error: p.d.code, status: p.status, until: p.d.until });
+    const a = await store.peerUpsert(p.d.account);
+    if (a.status === 'suspended') return err(res, { error: 'suspended', status: 403 });
+    if (a.mustChange) return err(res, { error: 'peer_password', status: 403 });   // 운영의 임시 비밀번호 — 운영에서 먼저 바꾼다
+    setCookie(req, res, store.newSession(a.id), SESSION_MS());
+    return res.json({ user: store.view(a) });
+  }
   const r = await store.login(b.email, b.password, req.ip);
   if (r.error) return err(res, r);
   setCookie(req, res, r.token, SESSION_MS());

@@ -42,7 +42,7 @@ for (const d of require('./auth/roles').APP_DIRS) {
 }
 
 // Health check
-app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7), env: require('./staging').appEnv(), accounts: require('./auth/guard').accounts() ? 'on' : 'off' }));   // 배포 확인용 커밋 · 환경 (APP_ENV) · 계정 스위치 (ACCOUNTS)
+app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7), env: require('./staging').appEnv(), accounts: require('./auth/guard').accounts() ? 'on' : 'off', admin: require('./auth/guard').accounts() || require('./auth/guard').adminConsole() ? 'on' : 'off', peer: require('./auth/peer').server() ? 'source' : require('./auth/peer').client() ? 'copy' : 'off' }));   // admin: /admin/ 열림 (ACCOUNTS 또는 ADMIN_CONSOLE) · peer: 계정 원본/사본 (auth/peer.js)   // 배포 확인용 커밋 · 환경 (APP_ENV) · 계정 스위치 (ACCOUNTS)
 
 /* ──────────────────────────────────────────
    /api/analyze  — LG.com PDP 섹션 추출

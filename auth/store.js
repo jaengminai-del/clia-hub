@@ -222,6 +222,7 @@ function seedLists() {   // 예전 계정의 팀 · 회사도 목록에
 //   /auth/ 「비밀번호를 잊었어요」 로 메일 링크를 받아 정한다. 비밀번호가 대화 · PR · 기록에 남지 않게)
 //   이름 · 팀 · 소속은 비어 있다 (profileOpen) — 링크로 비밀번호를 정할 때 본인이 적는다 (관리자 초대와 같은 화면)
 function seedAdmins() {
+  if (require('./peer').client()) return;   // staging 이 운영 계정을 쓰면 (auth/peer.js) 관리자도 운영에서 — 여기서 만들지 않는다
   for (const e of adminEmails()) {
     if (!EMAIL_RE.test(e) || byEmail(e)) continue;
     const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: '', firstName: '', lastName: '', team: '', corporation: '', role: 'admin', corps: [], status: 'active',
@@ -305,7 +306,7 @@ async function change(actor, id, op, { role, corps, name, team } = {}) {
     const before = { role: a.role, corps: a.corps, status: a.status };
     if (role) delete a.roleCheck;   // 관리자가 역할을 골라 저장했다 → 「역할 확인 필요」 풀림
     Object.assign(a, { role: r, corps: c, updatedAt: now(), ...(name ? { name: String(name).trim().slice(0, 80) } : {}), ...(team != null && String(team).trim() ? { team: canon('teams', team) } : {}),
-      ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}) });
+      ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}), ...(op === 'update' && a.peerId ? { localRole: true } : {}) });   // 운영 계정의 사본이면 staging 에만 남는 역할 · 법인
     saveA();
     logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, corps: a.corps, status: a.status } });
     const changed = before.role !== a.role || String(before.corps) !== String(a.corps);
@@ -414,7 +415,7 @@ const ipFails = new Map();   // ip → { n, at } (메모리 — 서버 한 대 �
 const tooManyIp = (ip) => { const m = ipFails.get(ip); return !!m && m.n >= 30 && now() - m.at < LOCK_MS; };
 function failIp(ip) { const m = ipFails.get(ip); if (!m || now() - m.at > LOCK_MS) ipFails.set(ip, { n: 1, at: now() }); else m.n++; if (ipFails.size > 5000) ipFails.clear(); }
 /** → { account, token } | { error: bad_login | locked | rate_limited, status } — 없는 메일 · 틀린 비밀번호는 같은 답 */
-async function login(email, password, ip) {
+async function login(email, password, ip, { session = true } = {}) {   // session:false — 확인만 (staging 이 맡긴 로그인, auth/peer.js)
   await load();
   if (tooManyIp(ip)) return { error: 'rate_limited', status: 429 };
   const a = byEmail(email);
@@ -432,8 +433,28 @@ async function login(email, password, ip) {
   if (a.status === 'rejected') return { error: 'bad_login', status: 401 };
   if (a.status === 'suspended') return { error: 'suspended', status: 403 };
   a.failed = 0; a.lockUntil = 0; a.lastLoginAt = now(); saveA();
-  return { account: a, token: newSession(a.id) };
+  return { account: a, token: session ? newSession(a.id) : null };
 }
+// ── 운영 계정의 사본 (staging, auth/peer.js) ── 운영 계정 id 로 잇는다 (처음에는 같은 메일의 staging 계정에 — 기존 staging 기록이 그대로 이어진다)
+//   비밀번호는 두지 않는다 (staging 에서 따로 로그인할 수 없다). staging 에서 바꾼 역할 · 법인(localRole)은 그대로 둔다
+//   역할 이름이 이쪽 표에 없으면 (main ↔ staging 표가 다를 때) 비슷한 것으로: approver ↔ manager · operator ↔ editor · channel → viewer
+const PEER_ROLE = { approver: 'manager', manager: 'approver', operator: 'editor', editor: 'operator', channel: 'viewer' };
+const peerRole = (r) => (!r ? null : roles.ROLES[r] ? r : roles.ROLES[PEER_ROLE[r]] ? PEER_ROLE[r] : roles.ROLES.viewer ? 'viewer' : null);
+async function peerUpsert(p) {
+  await load();
+  let a = A.accounts.find((x) => x.peerId === p.id) || byEmail(p.email);
+  if (!a) { a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), createdAt: now(), failed: 0, lockUntil: 0 }; A.accounts.push(a); logEvent('peer_copy', 'system', a.id, { email: normEmail(p.email) }); }
+  const keep = a.localRole ? { role: a.role, corps: a.corps } : { role: peerRole(p.role), corps: cleanCorps(p.corps) };
+  Object.assign(a, { peerId: p.id, email: normEmail(p.email), name: String(p.name || '').slice(0, 80), firstName: p.firstName || '', lastName: p.lastName || '', team: p.team || '', corporation: p.corporation || '',
+    lang: p.lang || a.lang || '', status: ['active', 'pending', 'suspended', 'rejected'].includes(p.status) ? p.status : 'suspended', ...keep, pw: null, peerAt: now(), updatedAt: now() });
+  if (p.company) a.company = p.company; else delete a.company;
+  if (p.mustChange) a.mustChange = true; else delete a.mustChange;
+  delete a.profileOpen;
+  saveA();
+  return a;
+}
+/** 운영에서 지워진 계정 → staging 사본은 중지 (세션도 끝) */
+async function peerGone(id) { await load(); const a = byId(id); if (!a || a.status === 'suspended') return; a.status = 'suspended'; a.peerAt = now(); saveA(); endSessions(a.id); logEvent('peer_gone', 'system', a.id, {}); }
 function newSession(uid) {
   const raw = crypto.randomBytes(32).toString('base64url');
   for (const [h, s] of Object.entries(S)) if (s.exp < now()) delete S[h];
@@ -532,6 +553,6 @@ async function getAvatar(id) {
 }
 
 const listsView = async () => { await load(); const L = lists(); return { teams: orderTeams(L.teams), companies: L.companies.slice() }; };
-module.exports = { saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
