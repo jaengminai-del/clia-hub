@@ -750,6 +750,7 @@ function checkAction(j, rows, action, by, override, reviewed, meta = {}) {
   return transact(j, async () => {
     const r = await checkActionNow(j, rows, action, by, override, reviewed, meta);
     if (r && r.ok) logDecision(j, j.items.filter(x => rows.includes(x.row)), action, by, meta);
+    if (r && r.ok && action !== 'retry') require('./requests-flow').onJob(j, meta.actor);   // 요청 티켓 상태 (승인 · 수정 요청 → In Review · Approved · Changes Requested)
     return r;
   });
 }
