@@ -11,6 +11,7 @@ app.use(express.json({ limit: '50mb' }));
 app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js). ACCOUNTS=on 이 아니면 계정 기능 전체가 꺼진다 (2026-12-03)
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
 app.use(require('./admin-routes').router); // 어드민 /admin/ (2026-12-03) — 계정 관리 화면이 여기로 · 예전 /accounts/ 는 새 주소로
+app.use(require('./requests-routes').router); // 요청 티켓 (Jira 형식, 2026-12-03) — 계정이 켜져 있을 때만 (ACCOUNTS=on). 화면 /requests/
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
 app.use(require('./video-frames').router); // 동영상 카드 장면 고르기 (빌더 카드 목록 팝업 → ffmpeg 장면 추출)
