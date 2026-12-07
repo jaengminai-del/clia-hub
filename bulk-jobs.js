@@ -708,7 +708,7 @@ function fixPlan(it, ai) {
 // 다시 그리기 횟수: 빠진 이미지만이면 1번 (2026-11-28) — 같은 이미지가 또 빠지면 다시 그려도 그대로라 사람에게 바로 넘긴다.
 //   운영 140개 Check: 처음 결과는 30초에 나왔는데 같은 4개를 2번씩 다시 그리느라(이미지마다 최대 90초 기다림) 4분 30초를 더 썼고 결과는 같았다
 const drawsFor = (ai) => { const bad = (k) => (ai || []).some((x) => x.k === k && !x.ok); return bad('sum') || bad('preview') || bad('spec') ? MAX_DRAWS : 1; };
-const retryable = (it, ai) => { const p = fixPlan(it, ai); return !!p && ((p.crawl && (it.crawls || 0) < MAX_CRAWLS) || (p.draw && (it.tries || 0) < drawsFor(ai)) || (p.fetch && (it.fetches || 0) < FETCH_GAP.length)); };
+const retryable = (it, ai) => { const p = fixPlan(it, ai); return !!p && ((p.crawl && (it.crawls || 0) < MAX_CRAWLS) || (p.draw && (it.tries || 0) < drawsFor(ai)) || (!!p.fetch && (it.fetches || 0) < FETCH_GAP.length)); };
 // 서버가 lg.com 이미지를 못 받아 빈칸으로 그려진 것 (2026-12-07): 사본으로 다시 받기 → 받아지면 다시 그리기. lg.com 이 막는 동안은 간격을 두고 뒤에서.
 //   간격 FETCH_GAP (근거: PR 본문 — 운영 로그의 lg.com 막힘 길이). 끝까지 못 받으면 'fetch' 행을 gaveUp(받기 막음)으로 남기고 로그
 const FETCH_GAP = [30, 120, 300, 300, 300, 300].map((x) => x * 1000);
