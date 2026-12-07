@@ -41,27 +41,27 @@
   };
   // Check 화면 (덱 2026-11-27 → 그리드 2026-11-28) 문구 — 위 TX 에 덧붙인다
   const TXD = {
-    en: { archive: 'PDP Clinic', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', sysL: 'Couldn’t prepare on the server · retries failed', sysN: n => `${n} not prepared on the server`, w_sumSys: 'Couldn’t make the Thai summary on the server', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
+    en: { archive: 'PDP Clinic', w_cmp: 'Couldn’t compare specs', bCmp: 'Couldn’t compare specs with LG.com', prepN: n => `${n} preparing`, retryB: 'Retry', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', sysL: 'Couldn’t prepare on the server · retries failed', sysN: n => `${n} not prepared on the server`, w_sumSys: 'Couldn’t make the Thai summary on the server', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
       okIn: 'Looks good · keep',
       rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs checking` : `${n} PDPs need checking`), rsAll: (n) => (n === 1 ? `${n} PDP is ready` : `All ${n} PDPs are ready`), rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
       rcCrawl: 'Fetching from lg.com again…', rcFetch: 'Getting images from lg.com · retrying automatically…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Marked as checked once it succeeds', chk: 'Checked',
       allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} ${n === 1 ? 'image' : 'images'}`, moreRows: (n) => `+ ${n} more ${n === 1 ? 'row' : 'rows'}`, confirmDl: (n) => `Confirm ${n} & download` },
-    th: { archive: 'PDP Clinic', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', sysL: 'เซิร์ฟเวอร์เตรียมไม่สำเร็จ · ลองใหม่อัตโนมัติไม่สำเร็จ', sysN: n => `เซิร์ฟเวอร์เตรียมไม่สำเร็จ ${n} รายการ`, w_sumSys: 'เซิร์ฟเวอร์สร้างสรุปภาษาไทยไม่สำเร็จ', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
+    th: { archive: 'PDP Clinic', w_cmp: 'เทียบสเปกไม่ได้', bCmp: 'เทียบสเปกกับ LG.com ไม่ได้', prepN: n => `กำลังเตรียม ${n} รายการ`, retryB: 'ลองอีกครั้ง', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', sysL: 'เซิร์ฟเวอร์เตรียมไม่สำเร็จ · ลองใหม่อัตโนมัติไม่สำเร็จ', sysN: n => `เซิร์ฟเวอร์เตรียมไม่สำเร็จ ${n} รายการ`, w_sumSys: 'เซิร์ฟเวอร์สร้างสรุปภาษาไทยไม่สำเร็จ', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
       okIn: 'ใช้ได้ · ใส่ไว้',
       rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ${n} รายการต้องตรวจสอบ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
       rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcFetch: 'กำลังดึงรูปจาก lg.com · ลองใหม่อัตโนมัติ…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะขึ้นว่า “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
       allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'รายละเอียด', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} รายการและดาวน์โหลด` },
-    ko: { archive: 'PDP Clinic', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', sysL: '서버에서 준비하지 못했어요 · 자동 재시도 실패', sysN: n => `서버에서 준비 못 함 ${n}`, w_sumSys: '서버에서 태국어 요약을 만들지 못했어요', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
+    ko: { archive: 'PDP Clinic', w_cmp: '스펙 비교 못 함', bCmp: 'LG.com과 스펙을 비교하지 못했어요', prepN: n => `${n}개 준비 중`, retryB: '다시 준비', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', sysL: '서버에서 준비하지 못했어요 · 자동 재시도 실패', sysN: n => `서버에서 준비 못 함 ${n}`, w_sumSys: '서버에서 태국어 요약을 만들지 못했어요', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
       okIn: '이대로 포함',
       rsFix: (n) => `${n}개 자동 수정 중`, rsFixAll: (n) => `PDP ${n}개를 자동으로 고치고 있어요`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP가 ${n}개 있어요`, rsAll: (n) => `PDP ${n}개 모두 준비됐어요`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
       rcCrawl: 'lg.com에서 다시 가져오는 중…', rcFetch: 'lg.com에서 이미지를 받는 중 · 자동으로 다시 시도 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '재시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
       allDone: '모두 확인했어요', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
-    de: { archive: 'PDP Clinic', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', sysL: 'Auf dem Server nicht vorbereitet · automatische Versuche fehlgeschlagen', sysN: n => `${n} auf dem Server nicht vorbereitet`, w_sumSys: 'Thai-Zusammenfassung auf dem Server nicht erstellt', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
+    de: { archive: 'PDP Clinic', w_cmp: 'Specs nicht verglichen', bCmp: 'Specs nicht mit LG.com verglichen', prepN: n => `${n} in Vorbereitung`, retryB: 'Erneut versuchen', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', sysL: 'Auf dem Server nicht vorbereitet · automatische Versuche fehlgeschlagen', sysN: n => `${n} auf dem Server nicht vorbereitet`, w_sumSys: 'Thai-Zusammenfassung auf dem Server nicht erstellt', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
       okIn: 'Passt · übernehmen',
       rsFix: (n) => (n === 1 ? `${n} wird automatisch korrigiert` : `${n} werden automatisch korrigiert`), rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => (n === 1 ? `${n} PDP ist bereit` : `Alle ${n} PDPs sind bereit`), rv: 'Prüfen', redoN: (n) => (n === 1 ? `${n} wird neu vorbereitet…` : `${n} werden neu vorbereitet…`),
       rcCrawl: 'Wird erneut von lg.com geladen…', rcFetch: 'Bilder werden von lg.com geladen · automatischer neuer Versuch…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
       allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => (n === 1 ? '1 Bild' : `${n} Bilder`), moreRows: (n) => (n === 1 ? '+ 1 weitere Zeile' : `+ ${n} weitere Zeilen`), confirmDl: (n) => `${n} bestätigen & herunterladen` },
-    ar: { archive: 'PDP Clinic', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', sysL: 'تعذّر التجهيز على الخادم · فشلت المحاولات التلقائية', sysN: n => `${n} لم تُجهَّز على الخادم`, w_sumSys: 'تعذّر إنشاء الملخص بالتايلاندية على الخادم', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
+    ar: { archive: 'PDP Clinic', w_cmp: 'تعذّرت مقارنة المواصفات', bCmp: 'تعذّرت مقارنة المواصفات مع LG.com', prepN: n => `${n} قيد التجهيز`, retryB: 'إعادة المحاولة', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', sysL: 'تعذّر التجهيز على الخادم · فشلت المحاولات التلقائية', sysN: n => `${n} لم تُجهَّز على الخادم`, w_sumSys: 'تعذّر إنشاء الملخص بالتايلاندية على الخادم', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
       okIn: 'سليم · تضمين',
       rsFix: (n) => `جارٍ إصلاح ${n} تلقائيًا`, rsFixAll: (n) => `جارٍ إصلاح ${n} PDP تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} PDP بحاجة إلى مراجعة`, rsAll: (n) => `جميع صفحات PDP جاهزة (${n})`, rv: 'مراجعة', redoN: (n) => `جارٍ تجهيز ${n} مجددًا…`,
       rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcFetch: 'جارٍ جلب الصور من lg.com · إعادة المحاولة تلقائيًا…', rcDraw: 'جارٍ تجهيز PDP مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'يُعلَّم «تم التحقق» عند النجاح', chk: 'تم التحقق',
@@ -251,7 +251,7 @@
   // 이미지: 슬라이스에서 못 가져온 것이나 크롤에서 빠진 것이나 사람 눈에는 같은 '빠진 이미지'
   const whyImg = (x) => C.T.w_img(x.n);
   const shown = (x) => !x.ok && !(x.sys && !x.gaveUp);   // 서버가 아직 다시 받는 중인 이미지는 문제로 적지 않는다 (2026-12-07)
-  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => (x.sys ? C.T.w_sumSys : C.T.w_sum), spec: () => x.unknown ? C.T.bSpecUnknown : C.T.w_spec, preview: () => C.T.bPreview, n12: () => C.T.bLimit, fetch: () => C.T.w_fetch, fail: () => (x.sys ? C.T.sysL : C.T.w_fail), redo: () => (x.sys ? C.T.sysL : C.T.w_fail) }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
+  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => (x.sys ? C.T.w_sumSys : C.T.w_sum), spec: () => (x.sys ? C.T.w_cmp : x.unknown ? C.T.bSpecUnknown : C.T.w_spec), preview: () => C.T.bPreview, n12: () => C.T.bLimit, fetch: () => C.T.w_fetch, fail: () => (x.sys ? C.T.sysL : C.T.w_fail), redo: () => (x.sys ? C.T.sysL : C.T.w_fail) }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const EZ = { out: 'cubic-bezier(.16,1,.3,1)', p3out: 'cubic-bezier(.33,1,.68,1)', p3in: 'cubic-bezier(.32,0,.67,0)', io: 'cubic-bezier(.45,0,.55,1)' };
   const busy = (u) => u.some((x) => x.status === 'working' || x.retrying);
@@ -269,6 +269,8 @@
     : x.status === 'ok' && (x.ai || []).some((a) => !a.ok && a.sys && a.blocked) && (x.ai || []).every((a) => a.ok || a.sys)));
   const empty = (u) => u.every((x) => x.empty) || sysHold(u);
   const noneL = (u) => { if (!sysHold(u)) return C.T.noLg; const x = aiRows(u).find((a) => !a.ok && a.sys && a.blocked); return x ? why(x) : C.T.sysL; };
+  // 막지 않는 시스템 상태 한 줄 (자동 재시도 뒤, 2026-12-07): 스펙 비교 못 함 · 요약 못 만듦 — 승인은 그대로, 'AI 확인 필요'는 아님
+  const sysNote = (u) => (busy(u) ? null : aiRows(u).find((x) => !x.ok && x.sys && x.gaveUp && !x.blocked) || null);
   const isOk = (u) => u.every((x) => x.check === 'ok');
   const isChg = (u) => u.every((x) => x.check === 'changes');   // 수정 요청 (Review, 2026-12-01) — 사람이 정한 것 · 이번 엑셀엔 원래 내용
 
@@ -289,6 +291,8 @@
         }
       } else if (check.k === 'fetch') {
         if (check.gaveUp) out.push({ kind: 'fetch' });   // 시스템 상태 (자동 재시도를 다 하고도 못 받음) — 위치 표시 없음
+      } else if (check.k === 'spec' && check.sys) {
+        if (check.gaveUp) out.push({ kind: 'cmp' });   // 스펙 비교 못 함 (시스템 · 자동 재크롤 뒤) — 위치 표시 없음
       } else if (check.k === 'txt' || check.k === 'spec' || check.k === 'sum' || check.k === 'preview' || check.k === 'n12') {
         const kind = check.k === 'txt' ? 'lines' : check.unknown && check.k === 'spec' ? 'specUnknown' : check.k;
         const issues = check.issues && check.issues.length ? check.issues : [{ lines: check.lines }];
@@ -753,7 +757,7 @@
       <button class="dk-arw" id="dkPrev" type="button" aria-label="${e(rtl ? T.next : T.prev)}">${ARL}</button><button class="dk-arw" id="dkNext" type="button" aria-label="${e(rtl ? T.prev : T.next)}">${ARR}</button>
       <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div>
       <div class="dk-log" id="dkLog" hidden></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
-      <div class="dk-bar dk-bar-s"><button class="dk-act pri" data-a="ok" type="button">${e(T.approve || T.okIn)}</button><button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button>
+      <div class="dk-bar dk-bar-s"><button class="dk-act pri" data-a="ok" type="button">${e(T.approve || T.okIn)}</button><button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button><button class="dk-act" data-a="retry" type="button" hidden>${e(T.retryB)}</button>
         <button class="dk-act pri" data-n="send" type="button" hidden>${e(T.send)}</button><button class="dk-act" data-n="cancel" type="button" hidden>${e(T.cancel)}</button></div>`);
     const cap = document.getElementById('dkCap'), car = document.getElementById('dkCar'), track = document.getElementById('dkTrack');
     const stage = car.closest('.dk-stage'), viewport = stage.parentElement;
@@ -770,7 +774,7 @@
     // 오른쪽 칸 (2026-11-27 장혁 피드백 '단순하게'): 맨 위 큰 한 문장(무슨 일인지) + 그 아래 lg.com 원본(빠진 문구 · 이미지). 화면에 같은 말은 한 번만.
     //   카드 바로 옆, 꼭지가 문제 자리를 가리킴. 문제가 여럿이면 칸 바로 밑에 '1/3 ⌄' — 누르면 다음 문제로, 칸 내용도 그 문제 것으로
     const cmpEl = document.getElementById('dkCmp'), cmpBox = cmpEl.querySelector('.dk-cmp-box'), cmpH = cmpEl.querySelector('.dk-cmp-h'), cmpB = cmpEl.querySelector('.dk-cmp-b'), cmpS = cmpEl.querySelector('.dk-cmp-s'), cmpN = cmpEl.querySelector('.dk-cnav');
-    const HEAD = { img: T.bImg, lines: T.bLines, sum: T.bSum, spec: T.bSpec, specUnknown: T.bSpecUnknown, preview: T.bPreview, n12: T.bLimit, fetch: T.bFetch, fail: T.bFail };
+    const HEAD = { img: T.bImg, lines: T.bLines, sum: T.bSum, spec: T.bSpec, specUnknown: T.bSpecUnknown, cmp: T.bCmp, preview: T.bPreview, n12: T.bLimit, fetch: T.bFetch, fail: T.bFail };
     let cmpT = 0, pointFrame = 0, sliding = false;
     function cmp(later) {
       if (later) {
@@ -805,7 +809,7 @@
         const nb = cmpN.querySelector('button'); if (nb) { nb.onclick = () => seek(el, k + 1); if (keepFocus) nb.focus({ preventScroll: true }); }
       }
       cmpBox.dataset.location = marks.length ? 'mapped' : 'unknown';
-      cmpBox.querySelector('.dk-cmp-location').textContent = ['fail', 'preview', 'specUnknown', 'n12'].includes(p.kind) || marks.length ? '' : T.noLocation;
+      cmpBox.querySelector('.dk-cmp-location').textContent = ['fail', 'preview', 'specUnknown', 'cmp', 'n12'].includes(p.kind) || marks.length ? '' : T.noLocation;
       const rc = stageRel(c.querySelector('.dk-sc'));
       // Point to the visible part of this issue only. A scrolled-out region has no arrow.
       const visible = marks.map(stageRel).find((r) => r.w > 0 && r.y + r.h >= rc.y && r.y < rc.y + rc.h);
@@ -980,7 +984,7 @@
         const finish = (v) => {
           if (!annot) return;
           annot = null; if (ctl) ctl.destroy();
-          D.root.classList.remove('dk-annot'); sendB.hidden = cancelB.hidden = true; acts.forEach((b) => { b.hidden = false; });
+          D.root.classList.remove('dk-annot'); sendB.hidden = cancelB.hidden = true; acts.forEach((b) => { if (b.dataset.a !== 'retry') b.hidden = false; });
           if (alive) { panel(); showAnns(el, list[i]); }
           done(v);
         };
@@ -1006,7 +1010,7 @@
       const fam = familyOf(u);
       const aiBad = !busy(u) && !empty(u) && aiRows(u).some((x) => !x.ok && !x.sys), nAnn = ((it.change && it.change.annotations) || []).length;
       cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>`
-        : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}</div>`);
+        : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}${!aiBad && sysNote(u) ? `<em class="rv-chip rv-c-pending">${e(why(sysNote(u)))}</em>` : ''}</div>`);
       cmp();
       hist(u);
       nav({ step: inCheck ? 'check' : 'review', view: 'one', set: all ? null : 'needs', row: it.row }, C.push); C.push = false;
@@ -1015,7 +1019,9 @@
       // 버튼 셋은 늘 같은 자리 — 상태에 맞지 않는 것은 흐리게
       const chk = !!(el && el._checked);   // ✓ 확인됨을 보여 주는 동안은 누를 것 없음
       // 승인: AI 가 통과시킨 것도 사람이 (2026-12-01) — 이미 승인 · 삭제 · 준비 중 · 막는 문제가 있으면 흐리게. 삭제한 것은 같은 자리 버튼이 '되돌리기'
-      const can = { remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty(u),
+      // 서버에서 끝내 준비하지 못한 행(시스템 보류, 2026-12-07): [다시 준비]만 더 — 서버가 줄 서서 다시 만든다. 승인 · 수정 요청은 그대로 막힘 (공유 링크는 없음)
+      const sysH = !C.share && sysHold(u), rtB = acts.find((b) => b.dataset.a === 'retry'); if (rtB) rtB.hidden = !sysH;
+      const can = { retry: !chk && sysH, remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty(u),
         ok: !chk && s !== 'rm' && s !== 'busy' && !isOk(u) && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
       const locked = performance.now() < guard;
       acts.forEach((b) => { b.disabled = locked || !can[b.dataset.a]; });
@@ -1041,6 +1047,7 @@
       const u = list[i];
       let a = b.dataset.a, opts = a === 'ok' ? { override: true } : null;
       if (a === 'remove' && isRemoved(u)) a = 'undo';   // 삭제한 것: 같은 자리 버튼이 되돌리기
+      if (a === 'retry') { acts.forEach((x) => { x.disabled = true; }); await act(core, u, 'retry'); sync(); return; }   // 다시 준비: 이 카드에 남아 '준비 중'으로
       if (C.share && window.BulkReview && !(await BulkReview.ensureName(core))) return;   // 공유 링크: 검토자 이름을 먼저 (기록용)
       if (a === 'changes' && window.BulkAnnotate && el && el.querySelector('.ck-imgs img')) {   // 수정 요청: PDP 위 주석 (2026-12-01)
         const anns = await annotate();
@@ -1268,14 +1275,17 @@
   const finLine = (core, todo) => { const T = C.T, ck = C.job.check || {}, removed = C.units.filter(isRemoved).length, sy = C.units.filter(sysHold).length, none = C.units.filter(empty).length - sy;
     return `<b>${core.esc(T.allDone)}</b><span>${core.esc([T.fReady + ' ' + todo.length, removed ? T.removed(removed) : '', none ? T.noneN(none) : '', sy ? T.sysN(sy) : '', ck.skipModels ? T.skipped(ck.skipModels) : ''].filter(Boolean).join(' · '))}</span>`; };
   const doneLine = (core) => { const T = C.T, ck = C.job.check || {};
-    return `${CK}<b>${core.esc(T.doneT(ck.confirmed || 0))}</b><span>${core.esc([ck.removed ? T.removed(ck.removed) : '', ck.skipModels ? T.skipped(ck.skipModels) : ''].filter(Boolean).join(' · '))}</span>`; };
+    const sy = C.units.filter(sysHold).length;   // 서버에서 끝내 준비하지 못한 행 (엑셀에는 원래 내용 그대로)
+    return `${CK}<b>${core.esc(T.doneT(ck.confirmed || 0))}</b><span>${core.esc([ck.removed ? T.removed(ck.removed) : '', ck.skipModels ? T.skipped(ck.skipModels) : '', sy ? T.sysN(sy) : ''].filter(Boolean).join(' · '))}</span>`; };
   const dlBtn = (core) => `<a class="dk-act pri" id="ckDl" href="${core.esc(C.job.file || '#')}" download>${core.esc(C.T.dl)}</a>`;
   // 끝: 준비된 것을 한 번에 확인 (승인 기록 via 'bulk' + 본 이미지 해시) → 받기. 시트는 설명 칸이 빈 채로 미리 보이고, 확인하면 채워진다
   async function finishView(core, go) {   // go: 그리드의 '확인하고 받기'로 왔으면 바로 확인 → 받기
     const T = C.T, e = core.esc;
     // 전체 보기에서 다시 준비한 것: 끝날 때까지 기다렸다가, 걸리면 검토로
     stop();
-    while (C.units.some((u) => busy(u) && !isRemoved(u) && !isChg(u))) { alertLine(core, T.redoing + '…'); await sleep(2000); await refresh(core); }
+    const prepping = () => C.units.filter((u) => busy(u) && !isRemoved(u) && !isChg(u)).length;   // 자동 재시도 중인 행이 있으면 받지 않는다 (예전 내용이 올라가지 않게)
+    while (prepping()) { alertLine(core, T.prepN(prepping())); await sleep(2000); await refresh(core); }
+    alertLine(core, '');
     if (needs().length) return viewer(core, 'review', 0, 'grid');   // 아직 정할 것이 있으면 하나씩 (돌아가기는 그리드로)
     const todo = C.units.filter((u) => passed(u) && !isOk(u) && !isRemoved(u) && !isChg(u));
     if (!todo.length) return doneView(core);
@@ -1324,7 +1334,10 @@
   function sheet(core) {
     const T = C.T, e = core.esc;
     const rows = C.units.flatMap((u) => u.map((x) => ({ row: x.row, model: x.model || x.title || '', u, rm: isRemoved(u) || empty(u), none: empty(u) ? noneL(u) : '' }))).sort((a, b) => a.row - b.row);
-    const MAXR = 9, vis = rows.length > MAXR ? rows.slice(0, MAXR - 1) : rows, rest = rows.slice(vis.length), restOk = rest.filter((r) => !r.rm).length;
+    // 서버에서 준비하지 못한 행은 '+N행' 막대 속에 숨기지 않는다 (2026-12-07) — 앞 행 대신 먼저 보이게, 엑셀 순서는 그대로
+    const MAXR = 9, sysRows = rows.filter((r) => sysHold(r.u)).slice(0, MAXR - 1), keep = new Set(sysRows);
+    for (const r of rows) { if (keep.size >= Math.min(rows.length, rows.length > MAXR ? MAXR - 1 : MAXR)) break; keep.add(r); }
+    const vis = rows.filter((r) => keep.has(r)), rest = rows.filter((r) => !keep.has(r)), restOk = rest.filter((r) => !r.rm).length;
     const fill = (r) => (r.rm ? `<span class="xs-rmv">${e(r.none || T.removedL)}</span>`
       : `<span class="xs-fill">${(r.u[0].imgs || []).slice(0, 3).map((s) => `<img src="${e(small(s))}" alt="">`).join('')}<em>${e(T.imgsN((r.u[0].imgs || []).length))}</em></span>`);
     const html = `<div class="xs" id="xs"><div class="xs-hd"><i></i>${e(C.fileName || 'result.xlsx')}</div>
@@ -1560,5 +1573,5 @@
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
   window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, noneL, aiRows, why, familyOf, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
+    kit: { ctx: () => C, units, settled, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();
