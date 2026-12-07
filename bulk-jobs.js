@@ -4,7 +4,8 @@
  * 한 작업 = 고른 행들을 (필요하면 먼저 LG.com 에서 크롤해 CLIA 에 등록하고) 설명 칸 내용을 만들어 엑셀에 쓴다.
  *   크롤: 서버 전체에서 동시에 BULK_CRAWL_CONC(기본 2)개 — 200개를 한 번에 띄우면 서버가 버티지 못한다
  *   내용: 작업마다 동시에 2개 (/api/ebay-generate → /api/v1/slice-html, 태국 제품은 /api/v1/pdp-summary 도 — Lazada 는 HTML, Shopee 는 글)
- *   확인 필요(flags): 크롤·생성 실패, 원문 누락, 동영상 장면 자동 선택, Shopee 12장 초과, Lazada 요약 실패, 주소 추정
+ *   확인 필요(flags): 크롤·생성 실패, 원문 누락, 동영상 장면 자동 선택, Shopee 12장 초과, Lazada 요약 실패, 주소 추정, TikTok 인증 라벨 없음
+ *   TikTok Shop (2026-12-07): Lazada 와 같은 내용을 <p> · <img src> 로 (bulk-tiktok.js) — 행마다 기존 설명의 인증 라벨을 맨 아래에
  *   보관: 작업·올린 파일·결과를 로컬 + 버킷(bulk/…)에 7일 — 재배포·재시작 뒤 진행 중이던 작업을 이어서 한다
  *   알림: 끝나면 메일 (RESEND_API_KEY + CLIA_MAIL_FROM 이 있을 때, lge-d2c.com 발신) · 화면은 브라우저 알림
  */
@@ -408,7 +409,7 @@ async function post(p, body, timeoutMs) {
   return j;
 }
 async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
-  const listing = channel === 'lazada' && !opt.check;
+  const listing = channel !== 'shopee' && !opt.check;   // Lazada · TikTok: 리스팅 문구 카드 포함
   // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
   const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
   // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
@@ -434,6 +435,12 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
     const text = head + urls.join('\n') + tail;
     return { text, images: urls.length, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
              tooLong: text.length > SHOPEE_DESC_MAX ? text.length : 0, urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+  }
+  if (channel === 'tiktok') {   // 요약 <p> + PDP <img src> + 그 행 기존 설명의 인증 라벨 (opt.keep) — 30장 · 10,000자
+    const d = require('./bulk-tiktok').description({ summary: sm && sm.text ? sm.text : '', urls: sl.urls || [], keep: opt.keep || [] });
+    if (!d.used) throw new Error('no images');
+    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
+             tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, ...sliceEvidence(sl, opt.check) };
   }
   return { text: (sm && sm.html ? sm.html + '\n' : '') + sl.html, images: sl.count, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
            urls: sl.urls || [], hash: sl.hash, ...sliceEvidence(sl, opt.check) };
@@ -501,6 +508,11 @@ async function contentForBundle(channel, it, title, opt = {}) {
     if (opt.check) while (urls.length > 1 && urls.join('\n').length > SHOPEE_DESC_MAX) urls.pop();
     if (!urls.length) throw new Error('no images');
     return { tooLong: opt.check && urls.join('\n').length > SHOPEE_DESC_MAX, text: urls.join('\n'), images: urls.length, allImages: sl.count, summaryErr: '', urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+  }
+  if (channel === 'tiktok') {
+    const d = require('./bulk-tiktok').description({ urls: sl.urls || [], keep: opt.keep || [] });
+    if (!d.used) throw new Error('no images');
+    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: '', tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, ...sliceEvidence(sl, opt.check) };
   }
   return { text: sl.html, images: sl.count, allImages: sl.count, summaryErr: '', urls: sl.urls || [], hash: sl.hash, ...sliceEvidence(sl, opt.check) };   // 묶음은 PDP 요약 없이 (요약은 제품 하나 기준)
 }
@@ -644,6 +656,11 @@ function aiChecks(j, it, c) {
   if (j.channel === 'shopee') {
     // Shopee 한도(앞 12장 · 3,000자)로 뒤가 잘리는 것은 자동 — 앞 12장만 엑셀에 넣고 막지 않는다 (2026-11-28 결정)
     out.push({ k: 'n12', ok: true, cut: used < (c?.allImages ?? used) || !!c?.tooLong, used, all: c?.allImages ?? used });
+  }
+  if (j.channel === 'tiktok') {
+    // TikTok 한도(30장 · 10,000자)로 뒤 PDP 이미지를 뺀 것은 자동 — 안내만 (Shopee 와 같게). 인증 라벨이 없으면 사람이 확인 (막지는 않는다)
+    out.push({ k: 'n30', ok: true, cut: !!c?.cut, used, all: c?.allImages ?? used, keep: c?.keep || 0 });
+    out.push({ k: 'label', ok: !!it.labels, warn: !it.labels, n: it.labels || 0 });
   }
   out.push({ k: 'spec', ok: !specIssues.length && !legacyUnknown, unknown: legacyUnknown && specIssues.every(x => x.unknown), blocked: !!specIssues.length || legacyUnknown,
     crawl: it.bundle ? !!crawlParts.length : !specsInMirror || legacyUnknown || !!q.legacySpecs?.length, crawlParts, issues: specIssues });
@@ -903,7 +920,7 @@ async function retryLater(j, it, same) {
           catalog.invalidate();
         }
         if (doDraw) await transact(j, () => { const tries = (it.tries || 0) + 1; for (const x of all) x.tries = tries; });
-        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check }) : contentFor(j.channel, it.url, { fresh: true, check: j.check })));
+        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep })));
         if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
         const ai = aiChecks(j, it, c);
         if (!retryable({ ...it, status: 'ok' }, ai)) await settleImg(ai);   // 마지막이면 lg.com 원본도 확인
@@ -928,7 +945,7 @@ async function redo(j, it, same = []) {
     const targets = it.bundle ? it.bundle.map(x => x.url).filter(Boolean) : [it.url];
     for (const url of new Set(targets)) await crawlSlot(() => cr.crawl(url, { force: true, base: j.base }));
     catalog.invalidate();
-    const c = it.bundle ? await contentForBundle(j.channel, it, it.bundleTitle, { check: j.check }) : await contentFor(j.channel, it.url, { check: j.check });
+    const c = it.bundle ? await contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep }) : await contentFor(j.channel, it.url, { check: j.check, keep: it.keep });
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     await commitRender(j, [it, ...same], c, aiChecks(j, it, c));
   } catch (e) {
@@ -966,6 +983,8 @@ function flagsFor(j, it, c) {
   const frames = autoFrames(mirror).filter((m) => !m.auto_frame.confirmed).length;
   if (frames) f.push({ code: 'frame', sev: 'info', n: frames });                        // 자동으로 고른 장면은 정상 동작 — 바꾸고 싶을 때만
   if (c && j.channel === 'shopee' && c.allImages > SHOPEE_MAX_IMAGES) f.push({ code: 'over12', sev: 'info', all: c.allImages });   // 앞 12장만 넣는 것은 정한 동작 — 안내만
+  if (c && j.channel === 'tiktok' && c.cut) f.push({ code: 'over30', sev: 'info', used: c.images, all: c.allImages });   // TikTok 30장 · 10,000자 — 뒤 이미지부터 뺌 (안내만)
+  if (j.channel === 'tiktok' && !it.labels) f.push({ code: 'label', sev: 'warn' });   // 인증 라벨(TIS) 칸이 비어 있음 — TikTok 필수, 빠지면 비활성화될 수 있다
   if (c && c.summaryErr) f.push({ code: 'summary', sev: 'warn' });
   if (c && c.tooLong) f.push({ code: 'long', sev: 'warn', n: c.tooLong });   // 상품 설명 정보까지 합쳐 Shopee 3,000자 넘음 — 문구를 줄여야
   if (it.fuzzy) f.push({ code: 'fuzzy', sev: 'warn' });
@@ -1017,7 +1036,7 @@ async function run(j) {
         if (!j.items.some((x) => (x.register || x.force) && !x.crawled && x.status !== 'failed')) j.phase = 'content';
         it.status = 'working'; persist(j);
         const key = 'bundle:' + (j.check ? it.row : bundleKey(it));
-        if (!contentBy.has(key)) contentBy.set(key, contentSlot(() => { stop(); return contentForBundle(j.channel, it, it.bundleTitle, { check: j.check }); }));
+        if (!contentBy.has(key)) contentBy.set(key, contentSlot(() => { stop(); return contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep }); }));
         const c = await contentBy.get(key);
         stop();
         if (c.text.length > CELL_MAX) throw Object.assign(new Error(`too long for one Excel cell (${c.text.length} chars)`), { stage: 'content' });
@@ -1056,8 +1075,10 @@ async function run(j) {
       const onSlices = j.check ? (urls) => { for (const x of sameSlug()) x.early = urls.slice(0, 3); rememberPdp(it.slug, j.channel, urls); require('./slice-preview').ensure(urls.slice(0, 3)).catch(() => {}); persist(j); } : null;
       const onEarly = j.check ? (url) => { for (const x of sameSlug()) if (!(x.early || []).length) x.early = [url]; persist(j); } : null;
       const prio = j.items.indexOf(it);
-      if (!contentBy.has(it.slug)) contentBy.set(it.slug, contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio }); }));
-      let c = await contentBy.get(it.slug);
+      // TikTok: 행마다 기존 설명의 인증 라벨이 다를 수 있다 → 제품 + 라벨 묶음마다 한 번 (그리기 · 요약은 캐시라 같은 제품이면 바로)
+      const ckey = j.channel === 'tiktok' && (it.keep || []).length ? it.slug + '|' + it.keep.join('|') : it.slug;
+      if (!contentBy.has(ckey)) contentBy.set(ckey, contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio, keep: it.keep }); }));
+      let c = await contentBy.get(ckey);
       stop();
       if (j.check) {   // 자동 재시도(다시 크롤)는 기다리지 않는다 — 작업이 끝난 뒤 뒤에서 (retryLater). 그동안 화면엔 '검토 필요 · 다시 시도 중'
         const ai = aiChecks(j, it, c);
@@ -1246,5 +1267,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _flagsFor: flagsFor };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
