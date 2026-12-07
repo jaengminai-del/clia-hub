@@ -419,6 +419,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   const fp = fileOf(slug, ch);
   fs.writeFileSync(fp, JSON.stringify(rec));
   store.pushPaths([fp]).catch((e) => console.warn('[review] 버킷 업로드 실패', e.message));
+  require('./production/hooks').review(slug, ch, rec);   // 제작 기록에 같이 남기기 (1b — PRODUCTION_RECORD=1 일 때만, 결과 변화 없음)
   step('');
   const secs = Object.entries(T).filter(([, v]) => v >= 100).map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}`).join(' ');
   if (rec.shot && rec.source === 'crawl') lgVisibilityCheck(slug, rec).catch((e) => console.warn('[review] lg.com 기능 섹션 확인 실패', slug, e.message));
@@ -446,6 +447,7 @@ function pump() {
     runningSlugs.set(slug, (runningSlugs.get(slug) || 0) + 1);
     prepare(slug, ch, { ...opts, bg }).then(() => jobs.delete(key)).catch((e) => {
       console.warn('[review] 준비 실패', slug, ch, e.message);
+      require('./production/hooks').reviewFail(slug, ch, e);
       const prevTries = (jobs.get(key) || {}).tries || 0;   // 같은 채널이 연달아 실패한 수 (일시 오류 빠른 재시도는 3번까지)
       jobs.set(key, { state: 'error', error: String(e.message).slice(0, 300), at: Date.now(), bg, tries: prevTries + 1 });
     }).finally(() => {

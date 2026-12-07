@@ -1,5 +1,5 @@
 // 제작 기록 1a (2026-12-08, docs/one-producer-design.md 4.1): 형식 · 읽기 · 쓰기 · 문제 등록부.
-//   아직 아무 데서도 부르지 않는다 — 화면 · 엑셀 · 메일 동작 변화 없음 (마지막 테스트가 지킨다)
+//   읽는 곳은 어드민 API 하나 (1b) — 화면 · 엑셀 · 메일 동작 변화 없음 (마지막 테스트 · production-hooks.test.cjs 가 지킨다)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -150,16 +150,16 @@ test('problem registry: every failure code and AI check has a tag; unknown or sy
     [{ code: 'txt', sys: false, step: 'checks' }, { code: 'fetch', sys: true, step: 'img' }]);
 });
 
-test('1a changes no behaviour: nothing outside production/ and its test uses the record yet', () => {
+test('no behaviour change: outside production/ only the admin read API uses the record (writes go through production/hooks)', () => {
   const hits = [];
   const walk = (d) => {
     for (const n of fs.readdirSync(d, { withFileTypes: true })) {
-      if (['node_modules', '.git', 'production', 'crawler-py', 'media-cache'].includes(n.name) || n.name.startsWith('.')) continue;
+      if (['node_modules', '.git', 'production', 'crawler-py', 'media-cache', 'tests'].includes(n.name) || n.name.startsWith('.')) continue;
       const p = path.join(d, n.name);
       if (n.isDirectory()) walk(p);
       else if (/\.(c?js|html)$/.test(n.name) && !p.endsWith('production-record.test.cjs') && /production\/(record|kinds)|production-(shopee|lazada|tiktok)/.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(ROOT, p));
     }
   };
   walk(ROOT);
-  assert.deepEqual(hits, []);
+  assert.deepEqual(hits, ['admin-production.js']);
 });
