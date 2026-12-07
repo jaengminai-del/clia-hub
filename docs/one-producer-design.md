@@ -188,6 +188,7 @@
 | 단계 | 내용 | 되돌리기 | 운영 위험 | PR | 선행 조건 |
 |---|---|---|---|---|---|
 | 1 기록 형식 + 같이 남기기 | `production/record.js` · `kinds.js` 등록부. 벌크 · /review/ · 캡처가 끝날 때 지금 결과를 같은 모양으로 기록에도 남긴다. **읽는 곳은 없고 화면 동작도 바뀌지 않는다** (4.1) | 스위치 off 또는 revert | 낮음. 제품 × 채널마다 파일이 하나 늘고, 쓰기 실패는 무시한다 | 2 · 소 + 소 (4.1) | #178 머지 |
+| 1c 어드민 기록 보기 (결정 12-08) | `/admin/`에서 제품별 제작 기록을 본다: 단계별 상태 · 문제(내용/시스템) · 오류 원문 · 재시도 횟수 · lg.com 캡처 링크. Admin만 (4.2) | revert | 없음. 읽기만, Admin만 | 1 · 소 | 1b (기록이 쌓여야 볼 것이 있다) |
 | 2 새 경로 (staging) | 스위치가 켜지면 벌크 · /review/가 `ensure()`를 부른다. 운영 기본값은 off | 스위치 off | staging만 | 2–3 · 대 | 1단계, #176 머지 (TikTok 셀), 열린 질문 1 · 4 |
 | 3 비교 | 같은 파일을 옛 경로와 새 경로로 돌린다: TikTok TH `_3` 133행, Shopee TH 큰 파일. 행별 슬라이스 해시 · 셀 digest · 문제(태그) · 시간 · 프로세스 최대치 · 실패 수를 표로 | 해당 없음 | staging 부하 | 0–1 · 소 (비교 스크립트, 숫자는 PR 코멘트) | 2단계 |
 | 4 화면 전환 | 하나씩: 메일 → 공유 → 벌크 Check · Review → 하나씩 보기 → /review/ → 빌더 → 받기 | 화면별 revert | 표시 차이. 받기는 중 | 화면당 1 · 소–중 (약 7개) | 3단계 숫자 확인 |
@@ -207,6 +208,8 @@
 | 고침 | `bulk-jobs.js` | `commitRender` 끝(첫 준비 · 자동 재시도 · 다시 준비가 모두 여기를 지난다)에서 `note(...)`. 실패를 기록하는 자리 2곳(`run` · `retryLater` catch)에서 `problems`만 | ~15 |
 | 고침 | `review.js` | `prepare` 끝에서 `review-<ch>.json`을 쓴 바로 뒤에 `slices` · `summary` · `lg.compare` | ~8 |
 | 고침 | `server.js` | `startFullshot`이 끝날 때 `lg.shot` `{ key, w, h, via, at }` | ~6 |
+| 고침 | `production/record.js` | `errors[]` 칸 추가 — `{ step, code, msg(300자까지), at }`. 오류 원문은 **Admin 화면 · 로그에만**, 제작자 · 승인자 화면 API(`jobView` · 공유 · /review/)에는 싣지 않는다 (1c에서 씀) | ~10 |
+| 새 | `admin-production.js` | 읽기 API `GET /api/v1/admin/production/:slug` → 채널별 기록. `admin` 가드(`auth/routes`, `admin-imports.js:265`와 같음) | ~40 |
 
 **기록 예시** (가짜 값):
 
@@ -256,7 +259,7 @@
 | | 1a: 기록 형식 | 1b: 같이 남기기 |
 |---|---|---|
 | 들어가는 것 | `record.js` · `kinds.js` · 테스트 1–5 | 위 고침 3곳 + 테스트 6–9 |
-| 줄 수 | ~430 (코드 ~230 · 테스트 ~200) | ~150 (코드 ~30 · 테스트 ~120) |
+| 줄 수 | ~430 (코드 ~230 · 테스트 ~200) | ~220 (코드 ~80 · 테스트 ~140) |
 | 크기 | 소 | 소 |
 
 **#178과의 파일 충돌 — 지금 바로 시작하면**
@@ -271,6 +274,38 @@
 1a는 새 파일뿐이라 #178과 파일이 겹치지 않는다. 다만 `kinds.js`는 #178의 `fail-kind.js` 코드 목록을 쓰므로, 지금 시작하면 #178에서 그 목록만 따라 적어야 한다. 1b는 #178 머지 뒤(또 `bulk-jobs.js`는 #176과도 겹침)에 시작한다.
 
 ---
+
+### 4.2 1c 어드민 기록 보기 (결정 12-08)
+
+**언제:** 1b 다음, 2단계(새 경로) 전. 이유는 둘이다.
+- 1b부터 기록이 쌓이므로 그때부터 볼 것이 있다.
+- 2 · 3단계(새 경로 · 옛 경로 대 새 경로 비교) 동안 행마다 무엇이 다른지 이 화면으로 본다.
+
+**구현은 #178 머지 → 1b → 1c 순서.**
+
+**화면 규칙:** `/admin/` 그대로 따른다.
+- 허브 조각만 쓴다 (`clia-page-hd` · `clia-btn` · 탭 · 표).
+- 새 CSS 0, 설명 문단 금지.
+- Admin만 들어온다 (`admin` 가드, 메뉴는 `admin-shell.js`).
+
+| 보여 줄 것 | 기록의 칸 | 비고 |
+|---|---|---|
+| 단계별 상태 | `steps.<단계>.state` · `at` · `nextAt` | crawl → html → img → slices → preview → summary → checks → cell → shot → compare 순서 |
+| 재시도 횟수 | `steps.<단계>.tries` | |
+| 문제 목록 (내용 / 시스템) | `problems[]` `{ code, tag, step }` | 태그로 나눠 두 칸. 안내(`info`)는 빼거나 회색 |
+| 오류 원문 | `errors[]` `{ step, code, msg, at }` (1b에서 추가) | **Admin 화면에서만.** 제작자 · 승인자 화면에는 지금처럼 code와 짧은 줄만 |
+| lg.com 원본 캡처 링크 | `lg.shot.key` → `/media/fullshot/<key>.jpg` (`server.js:3215`) + lg.com 주소(`source.json` url) | 캡처가 없으면 '없음'. 이 화면은 캡처를 새로 찍지 않는다 |
+| 납품 지문 · 세대 | `deliver` · `gen` · `inputs.crawled_at` | 승인과 비교할 때 |
+| 채널 | 기록 파일마다 (shopee · lazada · tiktok) | 탭 |
+
+| 구분 | 파일 | 내용 | 줄 수 (예상) |
+|---|---|---|---|
+| 새 | `admin/production/index.html` | 제품 찾기(모델 · slug) → 채널 탭 → 위 표. 읽기만 | ~150 |
+| 고침 | `admin/admin-shell.js` | 메뉴 한 줄 | ~2 |
+| 고침 | `admin-production.js` (1b에서 새로 만든 것) | 찾기 `GET /api/v1/admin/production?q=` (제품 목록에서 모델 · slug로) | ~30 |
+| 새 | `tests/admin-production.test.cjs` | Admin 아니면 403. `errors` 원문이 `jobView` · 공유 · /review/ 응답에 없음. 화면이 새 CSS를 쓰지 않음(`<style>` · 새 클래스 없음) | ~100 |
+
+#178 · #176과 겹치는 파일은 없다 (둘 다 `admin/`을 건드리지 않는다).
 
 ## 5. 열린 질문 — 모두 결정됨 (3번 12-08, 나머지 6개 12-08)
 
