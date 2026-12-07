@@ -606,7 +606,7 @@ async function analyzePDP() {
           body: JSON.stringify({ features: crawledFeatures, url, medium: MEDIUM, listing: CHANNEL !== 'shopee' }),
         });
         const gd = await gen.json();
-        if (!gen.ok) throw new Error(gd.error || `generate ${gen.status}`);
+        if (!gen.ok) throw Object.assign(new Error(gd.error || `generate ${gen.status}`), { sys: !!gd.sys });   // 서버 쪽 이유(페이지 생성 · 자원)는 '크롤 실패'가 아니다
         originalHTML = gd.html;
         generatedHTML = gd.html;
         const saved = await loadSavedEdit(url);   // 저장한 편집본이 있으면 그것으로 (원본으로 되돌리기 가능)
@@ -669,7 +669,7 @@ async function analyzePDP() {
   } catch (e) {
     const msg = e.message || String(e);
     console.warn('[analyze] 실패:', msg);   // 기술 내용은 콘솔에만
-    showCrawlFail(/Failed to fetch|NetworkError|Load failed/i.test(msg) ? 'network' : 'unknown', '', url);
+    showCrawlFail(/Failed to fetch|NetworkError|Load failed/i.test(msg) ? 'network' : e.sys ? 'busy' : 'unknown', '', url);
   } finally {
     btn.disabled = false; btn.textContent = 'Analyze';
   }
