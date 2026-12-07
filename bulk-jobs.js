@@ -548,6 +548,8 @@ const python = () => process.env.CRAWLER_PYTHON || (fs.existsSync(path.join(PY_D
 const runPy = (args, timeoutMs) => require('./proc-slot').run('bundle', () => new Promise((resolve, reject) => require('child_process').execFile(python(), args, { cwd: PY_DIR, timeout: timeoutMs },
   (err, out, stderr) => (err ? reject(new Error(String(stderr || err.message).trim().split('\n').pop().slice(0, 300))) : resolve(String(out))))), 1);   // 서버 전체 줄 (proc-slot.js)
 const bundleKey = (it) => crypto.createHash('sha1').update(it.bundle.map((x) => x.slug).join('+')).digest('hex').slice(0, 16);
+// 제작 기록에 같이 남기기 (1b, production/hooks.js — PRODUCTION_RECORD=1 일 때만, 읽는 화면 없음 · 결과 변화 없음)
+const noteRow = (j, it, text, err) => { for (const x of [].concat(it)) require('./production/hooks').bulk(j, x, { bundleKey: x.bundle ? bundleKey(x) : '', text, err }); };
 async function contentForBundle(channel, it, title, opt = {}) {
   const dir = opt.check ? fs.mkdtempSync(path.join(os.tmpdir(), 'clia-check-bundle-')) : path.join(DIR, 'bundles', bundleKey(it));
   const spec = { title: title || it.model, components: it.bundle.map((x) => ({ model: x.model || '', url: x.url, slug: x.slug })) };
@@ -988,7 +990,7 @@ function commitRender(j, items, c, ai) {
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
       staged.flags = flagsFor(j, staged, c);
     },
-  }))));
+  })))).then((v) => { noteRow(j, items, c.text); return v; });
 }
 // 자동 재시도 (2026-11-27): 작업이 끝난 뒤 뒤에서 — 사람은 결과를 바로 보고, 고쳐지면 그 제품이 '준비됨'으로 옮겨 간다
 const retryingJobs = new Set();
@@ -1039,6 +1041,7 @@ async function retryLater(j, it, same) {
         console.warn('[bulk] check auto retry', j.id, it.slug, it.crawls || 0, it.tries || 0, e.message);
         const fk = failKind(e);
         if (it.status === 'failed') await transact(j, () => { for (const x of all) Object.assign(x, { error: String(e.message || e).slice(0, 300), sys: fk.sys ? fk.code : undefined }); });
+        noteRow(j, all, undefined, e);
       }
     }, j.id);
     await transact(j, () => persist(j, true));
@@ -1118,6 +1121,7 @@ async function redo(j, it, same = []) {
       for (const x of [it, ...same]) Object.assign(x, { status: x.error && !x.imgs ? 'failed' : 'ok',
         unified: false, ai: [...(x.ai || []).filter(y => y.k !== 'redo'), { k: 'redo', ok: false, msg: String(e.message || e).slice(0, 200), ...(fk.sys ? { sys: true, gaveUp: true, blocked: true, code: fk.code } : {}) }] });
     });
+    noteRow(j, [it, ...same], undefined, e);
   }
   await transact(j, async () => { for (const x of [it, ...same]) reviewWrites.delete(x); await persist(j, true); });
 }
@@ -1242,6 +1246,7 @@ async function run(j) {
         it.flags = flagsFor(j, it, c);
         it.videos = 0;
         persist(j);
+        noteRow(j, it, c.text);
         return;
       }
       if ((it.register || it.force) && !it.crawled) {
@@ -1297,7 +1302,7 @@ async function run(j) {
       if (e.cancelled || j.status === 'cancelled') { it.status = 'cancelled'; persist(j); return; }
       if (e.paused) { it.status = 'queued'; return; }   // 새 서버가 이어서 (크롤이 끝난 것은 crawled 로 남아 다시 크롤하지 않는다)
       const msg = String(e.message || e).slice(0, 300), fk = failKind(e);
-      if (fk.code === 'empty') { Object.assign(it, { status: 'failed', empty: true, error: msg, flags: [{ code: 'empty', sev: 'info', msg }] }); persist(j); return; }
+      if (fk.code === 'empty') { Object.assign(it, { status: 'failed', empty: true, error: msg, flags: [{ code: 'empty', sev: 'info', msg }] }); persist(j); noteRow(j, it); return; }
       const stage = (it.register || it.force) && !it.crawled ? 'crawl' : 'content';
       // 시스템 실패(다시 해도 끝내 안 됨): 원인 종류만 행에 (화면은 시스템 상태 한 줄), 원문은 작업 기록 · 로그에만
       if (fk.sys) {
@@ -1307,6 +1312,7 @@ async function run(j) {
       } else Object.assign(it, { status: 'failed', error: msg, flags: [{ code: stage, sev: 'error', msg }] });
     }
     persist(j);
+    noteRow(j, it, texts.get(it.row));
   }));
   if (j.status === 'cancelled') return;   // 중단했으면 엑셀을 만들지 않는다
   if (paused) return;                      // 재배포: 새 서버가 이어서 엑셀까지 만든다
