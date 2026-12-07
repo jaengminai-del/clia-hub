@@ -23,7 +23,7 @@ const express = require('express');
 const store = require('./crawl-store');
 
 const router = express.Router();
-const CHANNELS = new Set(['shopee', 'lazada']);
+const CHANNELS = new Set(['shopee', 'lazada', 'tiktok']);   // tiktok (2026-12-07): 빌더는 Lazada 와 같은 내용
 const MAX_HTML = 4 * 1024 * 1024;
 const cr = () => require('./crawler-routes');
 const readJson = (fp) => { try { return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return null; } };
@@ -92,7 +92,7 @@ function listEdits(channel) {
 function args(req) {
   const q = { ...req.query, ...(req.body || {}) };
   const channel = String(q.channel || '');
-  if (!CHANNELS.has(channel)) return { error: 'channel must be shopee or lazada', status: 400 };
+  if (!CHANNELS.has(channel)) return { error: 'channel must be shopee, lazada or tiktok', status: 400 };
   const dir = productDir(q.url);
   if (!dir) return { error: 'product not crawled (LG.com product URL required)', status: 404 };
   return { channel, dir, f: files(dir, channel) };

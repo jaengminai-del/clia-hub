@@ -5,6 +5,7 @@
  * CLIA 에 크롤된 제품과 연결하고, 사용자가 고른 행의 상품 설명 칸만 CLIA 결과로 바꿔 같은 서식의 엑셀로 돌려준다.
  *   Shopee: 슬라이스 이미지 주소 앞 12장 (한 줄에 하나) — 빌더의 "Copy image URLs" 와 같다
  *   Lazada: PDP 요약 + 이미지 HTML — 빌더의 "Copy image HTML" 과 같다
+ *   TikTok Shop (2026-12-07): 요약 <p> + 이미지 <img src> 줄 (Seller Center 일괄수정 파일의 product_description 칸만) — bulk-tiktok.js
  * 이미 설명이 있던 칸은 지우고 바꾼다 (화면에 "교체" 로 표시). 고르지 않은 행은 그대로 둔다.
  *
  *   POST /api/v1/bulk/upload?name=<파일명>&country=<cc> (본문 = .xlsx) → 분석 (CLIA 에 없는 행은 같은 나라 LG.com 주소 lg)
@@ -25,6 +26,7 @@ const { productIndex, matchRow, skuKeys, classifyUrl, norm } = require('./bulk-c
 const sitemap = require('./bulk-sitemap');
 const bulkJobs = require('./bulk-jobs');
 const checkMatch = require('./bulk-check-match');
+const tiktok = require('./bulk-tiktok');
 
 const cleanName = (s) => String(s || 'bulk.xlsx').replace(/[\x00-\x1f\\/:*?"<>|]+/g, '_').slice(0, 150) || 'bulk.xlsx';
 
@@ -34,6 +36,7 @@ const HEAD = {
   descNot: /short|highlight|title|name|video|image|ชื่อ/i,
   parentSku: /parent[_\s-]*sku|sku\s*หลัก|sku\s*induk|sku\s*cha|主商品货号/i,
   sku: /seller[_\s-]*sku|sellersku|variation[_\s-]*sku|\bsku\b/i,
+  skuNot: /parent[_\s-]*sku|sku\s*หลัก|sku\s*induk|sku\s*cha|主商品货号|\bsku[_\s-]*id\b/i,   // TikTok 'SKU ID'(숫자 ID)는 판매자 SKU 가 아니다 (2026-12-07)
   id: /product[_\s-]*id|item[_\s-]*id|รหัสสินค้า|\bspu[_\s-]*id/i,
   idNot: /categor|cat[_\s-]*id|shop|brand|variation|model[_\s-]*id/i,
   name: /product[_\s-]*name|item[_\s-]*name|ชื่อสินค้า|nama\s*produk|tên\s*sản\s*phẩm|商品名称/i,
@@ -79,7 +82,7 @@ function detect(sheet) {
     dataStart = rows.find(r => r > headEnd && /^\d{3,}$/.test(String(sheet.rows.get(r)?.get(id) || '').trim())) || null;
   }
   const found = { desc: pick(HEAD.desc, HEAD.descNot), parentSku: pick(HEAD.parentSku), id, name: pick(HEAD.name), status: pick(HEAD.status) };
-  found.sku = pick(HEAD.sku, HEAD.parentSku, [found.parentSku]);
+  found.sku = pick(HEAD.sku, HEAD.skuNot, [found.parentSku]);
   if (dataStart) headEnd = dataStart - 1;
   return { cols, found, headEnd };
 }
@@ -91,10 +94,13 @@ function detect(sheet) {
 const MARKET_SIG = {
   shopee: { name: /shopee/, key: /et_title|mass_update|ps_product/, word: /shopee/, host: /susercontent\.com|(?:^|[/.])cf\.shopee\.|shopee\.(?:co\.th|sg|com\.my|ph|vn|co\.id|tw)\// },
   lazada: { name: /lazada/, key: /sellersku|lorikeet|catid|lzd[_-]?article/, word: /lazada/, host: /slatic\.net|lzd-article|lazcdn\.com|lazada\.(?:co\.th|sg|com\.my|com\.ph|vn|co\.id)\// },
+  // TikTok Shop Seller Center 일괄수정 (2026-12-07): 1행 내부 키(main_image · product_property/<숫자>) · 2행 "V4 | All_Information | metric" · 설명 이미지 TikTok CDN
+  tiktok: { name: /tiktok/, key: /^main_image$|^product_property\/\d+$|all_information/, word: /tiktok/, host: /ibyteimg\.com|tiktokcdn\.com/ },
 };
+const MARKETS = Object.keys(MARKET_SIG);
 function marketSignals(fileName, cols, hosts = {}) {
   const name = String(fileName || '').toLowerCase(), labels = cols.flatMap((c) => c.labels.map((l) => String(l).toLowerCase()));
-  const score = { shopee: 0, lazada: 0 }, why = [];
+  const score = Object.fromEntries(MARKETS.map((m) => [m, 0])), why = [];
   for (const [m, g] of Object.entries(MARKET_SIG)) {
     if (g.name.test(name)) { score[m] += 3; why.push(`${m}: file name`); }
     const keys = [...new Set(labels.filter((l) => g.key.test(l)))], words = [...new Set(labels.filter((l) => !g.key.test(l) && g.word.test(l)))];
@@ -102,22 +108,23 @@ function marketSignals(fileName, cols, hosts = {}) {
     if (words.length) { score[m] += 1; why.push(`${m}: label ${words.slice(0, 3).join(' · ')}`); }
   }
   const rows = hosts.rows || 0;
-  for (const m of ['shopee', 'lazada']) {
+  for (const m of MARKETS) {
     const n = hosts[m] || 0;
     if (n && n * 2 > rows) { score[m] += 5; why.push(`${m}: images ${n}/${rows} rows`); }
   }
-  const market = score.shopee > score.lazada ? 'shopee' : score.lazada > score.shopee ? 'lazada' : '';
+  const top = Math.max(...MARKETS.map((m) => score[m])), best = MARKETS.filter((m) => score[m] === top);
+  const market = top > 0 && best.length === 1 ? best[0] : '';   // 높은 쪽 하나, 같으면 '' (모름)
   return { market, score, why };
 }
 const channelGuess = (fileName, cols, hosts) => marketSignals(fileName, cols, hosts).market;
 /** 설명 본문의 이미지 주소가 어느 마켓 것인지 (행 수) */
 function hostCount(descs) {
-  const h = { shopee: 0, lazada: 0, rows: 0 };
+  const h = { ...Object.fromEntries(MARKETS.map((m) => [m, 0])), rows: 0 };
   for (const d of descs) {
     if (!d) continue;
     h.rows++;
     const t = d.toLowerCase();
-    for (const m of ['shopee', 'lazada']) if (MARKET_SIG[m].host.test(t)) h[m]++;
+    for (const m of MARKETS) if (MARKET_SIG[m].host.test(t)) h[m]++;
   }
   return h;
 }
@@ -128,7 +135,8 @@ function analyze(wb, fileName, { sheet: wantSheet, cols: over } = {}) {
   const scored = wb.sheets.map((s) => {
     const d = detect(s);
     const n = [...s.rows.keys()].filter((r) => r > d.headEnd).length;
-    return { s, d, score: (d.found.desc ? 1000000 : 0) + (d.found.id || d.found.sku || d.found.parentSku ? 100000 : 0) + n - (s.hidden ? 50000 : 0) };
+    // TikTok: 상품이 몇 개 안 되는 Template 보다 Instruction 시트(설명 글이 더 많은 행)가 앞서지 않게 — 1행 키가 TikTok 틀인 시트를 먼저 (2026-12-07 실제 파일)
+    return { s, d, score: (d.found.desc ? 1000000 : 0) + (d.found.id || d.found.sku || d.found.parentSku ? 100000 : 0) + (tiktok.layout(s, null) ? 500000 : 0) + n - (s.hidden ? 50000 : 0) };
   }).sort((a, b) => b.score - a.score);
   if (!scored.length) throw new Error('no sheets in the file');
   const chosen = scored.find((x) => x.s.path === wantSheet) || scored[0];
@@ -141,6 +149,7 @@ function analyze(wb, fileName, { sheet: wantSheet, cols: over } = {}) {
   if (over && over.headEnd != null) headEnd = +over.headEnd;
 
   const rows = [], descs = [];
+  const tk = tiktok.layout(sheet, f.desc);   // TikTok 일괄수정 파일이면 인증 라벨 칸 (bulk-tiktok.js)
   for (const [r, cells] of [...sheet.rows.entries()].sort((a, b) => a[0] - b[0])) {
     if (r <= headEnd) continue;
     const get = (c) => (c ? String(cells.get(c) || '').trim() : '');
@@ -150,7 +159,7 @@ function analyze(wb, fileName, { sheet: wantSheet, cols: over } = {}) {
     const desc = get(f.desc);
     descs.push(desc);
     const m = matchRow({ sku, parentSku, name }, idx);
-    rows.push({ row: r, id, sku, parentSku, name: name.slice(0, 200), descLen: desc.length, descHead: desc.slice(0, 160), ...(f.status ? { status: get(f.status).slice(0, 40) } : {}), ...m });
+    rows.push({ row: r, id, sku, parentSku, name: name.slice(0, 200), descLen: desc.length, descHead: desc.slice(0, 160), ...(f.status ? { status: get(f.status).slice(0, 40) } : {}), ...(tk ? { tiktok: tiktok.rowLabels(tk, cells, desc) } : {}), ...m });
   }
   const used = new Set(rows.flatMap((x) => x.candidates));
   const products = Object.fromEntries([...used].map((k) => [k, idx.products[k]]));
@@ -304,7 +313,8 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   //   성능 · 합성 테스트는 ?archive=0 (또는 헤더 X-Archive: off) — Archive 에 남기지 않는다 (업로드 meta 에도 남겨 작업 · 받기 때도 기록 안 함)
   const archive = require('./archive');
   const archiveOff = req.query.archive === '0' || /^(0|off|no|false)$/i.test(String(req.get('x-archive') || ''));
-  if (!archiveOff) archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: String(req.query.country || '').toLowerCase(), fileName, uploadAt: t0 })
+  // TikTok 파일은 Archive(PDP Clinic)에 남기지 않는다 (2026-12-07 — TikTok 진단은 다음 단계)
+  if (!archiveOff && a.channel !== 'tiktok') archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: String(req.query.country || '').toLowerCase(), fileName, uploadAt: t0 })
     .then((r) => { if (r.status !== 'recorded') console.log(`[archive] upload ${fileName}: ${r.status} (${r.reason})`); })
     .catch((e) => console.warn('[archive] upload', id, e.message));
   // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
@@ -320,7 +330,7 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
       const out = await (check ? addCheckMatches(a, req.query.country, (p) => onProgress(withPct(p))) : addLgUrls(a, req.query.country));
       const at = Date.now();
       await bulkJobs.saveUpload(id, buf, { fileName, at, ...(archiveOff ? { archive: false } : {}) });
-      if (!archiveOff) archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
+      if (!archiveOff && a.channel !== 'tiktok') archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
       const st = out.selected && out.selected.stats;
       if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
       if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
@@ -380,7 +390,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const b = req.body || {};
   const up = await bulkJobs.readUpload(b.id);
   if (!up) return res.status(404).json({ error: 'upload not found — upload again' });
-  if (!['shopee', 'lazada'].includes(b.channel)) return res.status(400).json({ error: 'channel must be shopee or lazada' });
+  if (!MARKETS.includes(b.channel)) return res.status(400).json({ error: 'channel must be shopee, lazada or tiktok' });
   const descCol = parseInt(b.descCol, 10);
   if (!(descCol >= 1 && descCol <= 16384)) return res.status(400).json({ error: 'description column required' });
   const country = /^[a-z]{2}$/.test(b.country || '') ? b.country : '';
@@ -454,6 +464,11 @@ router.post('/api/v1/bulk/build', async (req, res) => {
     console.log(`[bulk] build check ${b.id}: 매칭 ${selected.saved ? '업로드 때 결과 사용' : `다시 계산${matchLog(selected.stats)}`}`);
   }
   if (!items.length) return res.status(400).json({ error: 'select at least one product' });
+  // TikTok: 그 행의 인증 라벨 (기존 설명에 있던 라벨 이미지는 새 설명 맨 아래에 그대로 · 라벨이 없으면 확인 필요) — bulk-tiktok.js
+  if (b.channel === 'tiktok') {
+    const lab = new Map(sheetOut.rows.map((r) => [r.row, r.tiktok]));
+    for (const it of items) { const t = lab.get(it.row); it.labels = t ? t.labels : 0; it.labelNeed = !!(t && t.need); it.keep = t ? t.keep : []; }
+  }
   if (items.length > 2000) return res.status(400).json({ error: 'too many rows (max 2000)' });
   // 신규 등록(크롤) 개수 제한은 없다 (2026-11-30 사용자 결정 — 예전 BULK_MAX_REGISTER 기본 300).
   //   대신 화면이 시작 전에 예상 시간을 보여 주고(GET /api/v1/bulk/estimate), 길면 확인을 받고 시작한다
@@ -464,7 +479,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
     notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en' });
   // Archive: 업로드 때 마켓 · 국가를 못 정해 pending 이었으면 지금 고른 것으로 (이미 남겼으면 그대로)
-  if (country) require('./archive').ensureUpload(b.id, { market: b.channel, country })
+  if (country && b.channel !== 'tiktok') require('./archive').ensureUpload(b.id, { market: b.channel, country })
     .catch((e) => console.warn('[archive] build', b.id, e.message));
   // 내보낸 엑셀의 상품 ID 를 그 나라 히스토리에 (다음 업로드 확인용)
   bulkCountry.remember(country, sheetOut, analyze, (buf) => xlsx.load(buf)).catch((e) => console.warn('[bulk-country]', e.message));

@@ -12,7 +12,7 @@
   const L = TX[qs.get('lang')] ? qs.get('lang') : (SHARE && navLang()) || 'en';
   const T = TX[L];
   // 채널을 정해서 열었으면(CLIA·빌더의 Shopee / Lazada 버튼) 안내 문구의 'Shopee / Lazada' 를 그 채널 하나로 쓴다 (2026-11-19)
-  const ONE_CH = { shopee: 'Shopee', lazada: 'Lazada' }[qs.get('channel')] || '';
+  const ONE_CH = { shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' }[qs.get('channel')] || '';
   const oneCh = (v) => (!ONE_CH ? v : typeof v === 'string' ? v.replace(/Shopee-\/Lazada-/g, ONE_CH + '-').replace(/Shopee\s*[\/·]\s*Lazada/g, ONE_CH) : Array.isArray(v) ? v.map(oneCh) : v);
   const t = (k, ...a) => { const v = T[k] ?? TX.en[k]; return oneCh(typeof v === 'function' ? v(...a) : v); };
   const $ = (id) => document.getElementById(id);
@@ -34,8 +34,8 @@
   const DIVS = ['MS', 'HS', 'ES'];
   const GRPS = { MS: ['TV', 'Audio', 'Monitor', 'Laptop', 'Projector', 'Other'], HS: ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other'], ES: ['AC', 'Purifier', 'Dehumidifier'] };
   const grpName = (g) => (T.grp || TX.en.grp)[g] || g;
-  const CH0 = ['shopee', 'lazada'].includes(qs.get('channel')) ? qs.get('channel') : '';
-  const chName = (c) => (c === 'lazada' ? 'Lazada' : 'Shopee');
+  const CH0 = ['shopee', 'lazada', 'tiktok'].includes(qs.get('channel')) ? qs.get('channel') : '';
+  const chName = (c) => (c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
   const S = { tab: 'all', q: '', last: null, mis: '', data: null, channel: CH0, ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
   const act = () => S.ok.concat(S.reg.filter((r) => S.regOn || S.own[r.row]));
   // 매칭 불가 = CLIA 가 건드리지 않는 행: 제품을 못 정한 행 + (등록을 켜지 않았으면) CLIA 에 없는 행
@@ -77,7 +77,7 @@
   }
   // 고른 나라와 다른 엑셀 (bulk-country.js): 왜 그렇게 봤는지 + 고른 나라의 템플릿을 올리라는 안내
   function wrongCountry(d, fileName) {
-    const ch = S.channel === 'lazada' ? 'Lazada' : S.channel === 'shopee' ? 'Shopee' : 'Shopee / Lazada';
+    const ch = S.channel ? chName(S.channel) : 'Shopee / Lazada';
     const det = d.detected === 'other' ? '' : cName(d.detected);
     const why = d.by === 'history' ? t('wcHist', d.n, d.all, det) : d.by === 'sku' ? t('wcSku', d.n, det, d.ex || '')
       : d.detected === 'other' ? t('wcNotThai', d.n, d.all) : t('wcThai', d.n, d.all);
@@ -239,7 +239,7 @@
   const openFlags = (row) => flagsOf(row).filter((f) => f.sev !== 'info' && f.sev !== 'sys' && !S.ack.has(`${row}:${f.code}`));
   const sysFlag = (row) => flagsOf(row).find((f) => f.sev === 'sys');
   const flagText = (f) => ({ editChanged: () => t('f_editChanged'), bundle: () => t('f_bundle', f.n), crawl: () => t('f_crawl'), content: () => t('f_content'), qa: () => t('f_qa', f.images), qaTx: () => t('f_qaTx', f.texts), frame: () => t('f_frame', f.n),
-    over12: () => t('f_over12', f.all), summary: () => t('f_summary'), long: () => t('f_long', f.n), fuzzy: () => t('f_fuzzy'), alts: () => t('f_alts', f.n) }[f.code] || (() => f.code))();
+    over12: () => t('f_over12', f.all), over30: () => t('f_over30', f.used, f.all), label: () => t('f_label'), summary: () => t('f_summary'), long: () => t('f_long', f.n), fuzzy: () => t('f_fuzzy'), alts: () => t('f_alts', f.n) }[f.code] || (() => f.code))();
   const builderUrl = (u) => `/shopee-lazada-pdp/index.html?url=${encodeURIComponent(u || '')}&channel=${S.channel || 'shopee'}&lang=${L}`;
   const reviewRows = () => act().filter((r) => openFlags(r.row).length);
   // 다시 돌리면 고쳐지는 것: LG.com 페이지 · 이미지 누락은 다시 가져오고, 설명 · 요약은 다시 만든다
@@ -661,7 +661,7 @@
       const th = /lg\.com\/th\//i.test(url);
       const edP = fetch(`/api/v1/edits?url=${encodeURIComponent(url)}&channel=${ch}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       const smP = th ? api('/api/v1/pdp-summary', { url, cachedOnly: true }).catch(() => null) : Promise.resolve(null);
-      edP.then((ed) => (ed && ed.html ? { html: ed.html, edited: true } : api('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: ch === 'lazada' })))
+      edP.then((ed) => (ed && ed.html ? { html: ed.html, edited: true } : api('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: ch !== 'shopee' })))
         .then(async (g) => { PV[key] = { html: g.html || '', edited: !!g.edited, sum: await smP, th }; }, () => { PV[key] = { err: true }; })
         .then(() => { if (DW.row != null) fillDetail(); });
       return `<div class="dw-empty">${esc(t('dwPvLoading'))}</div>`;
