@@ -59,7 +59,8 @@ test('list flags synthetic uploads; purge removes them completely; rerun and bac
   const ap = await backfill.run({ apply: true }, quiet);
   assert.equal(ap.recorded, 4);
   assert.equal((await archive.list({ market: 'shopee', country: 'sg' })).total, 40);
-  assert.equal((await archive.list({ market: 'shopee', country: 'th' })).total, 6 + 30);
+  assert.equal((await archive.list({ market: 'shopee', country: 'th' })).total, 6);   // 화면 숫자 = 최신 엑셀(11/30) 한 장
+  assert.equal(Object.keys(await archive.getJson('archive/index/shopee-th.json')).length, 6 + 30);   // 기록은 전부
   const oled0 = await item('shopee', 'th', S[0][0]);
   assert.deepEqual(oled0.versions.map((x) => x.seen.length), [2, 1]);   // v1 실제(11/03 · 11/30) · v2 합성(11/29)
 

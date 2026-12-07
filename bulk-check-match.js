@@ -2,7 +2,7 @@
 // sitemap and the actual product page corroborate the SKU and exposure.
 const { norm, skuKeys, classifyUrl } = require('./bulk-catalog');
 const sitemap = require('./bulk-sitemap');
-const live = (r, cols) => !cols.status || /^(live|active)$/i.test(String(r.status || '').trim());
+const live = (r, cols) => !cols.status || /^(live|active)(\s*\(\d+\))?$/i.test(String(r.status || '').trim());   // TikTok 은 'Live(1)' (2026-12-07)
 const parsed = value => { try { const u = new URL(value); return u.origin === 'https://www.lg.com' && !u.username && !u.password ? u : null; } catch (_) { return null; } };
 const keyOf = u => u.pathname.replace(/\/+$/, '').replace(/\.html?$/i, '').toLowerCase();
 const entries = html => [...html.matchAll(/<(meta|link)\b[^>]*>/gi)].map(([tag, type]) => [type.toLowerCase(), Object.fromEntries([...tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g)].map(([, k, a, b, c]) => [k.toLowerCase(), a ?? b ?? c]))]);

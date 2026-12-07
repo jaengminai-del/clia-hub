@@ -25,8 +25,11 @@ const JIRA = {
   issuetype: { new_listing: 'New listing', update: 'Update' },
   status: { todo: 'To Do', in_progress: 'In Progress', in_review: 'In Review', changes_requested: 'Changes Requested', approved: 'Approved', done: 'Done' },
   priority: { highest: 'Highest', high: 'High', medium: 'Medium', low: 'Low', lowest: 'Lowest' },
-  channel: { shopee: 'Shopee', lazada: 'Lazada' },
+  channel: { shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' },
 };
+// 채널을 쓰는 법인이 정해진 것 (2026-12-07 TikTok Shop 은 TH 만 — clia/index.html CORP_MARKETS 와 같게). 없으면 모든 법인
+const CHANNEL_CORPS = { tiktok: ['th'] };
+const channelOk = (ch, corp) => !CHANNEL_CORPS[ch] || CHANNEL_CORPS[ch].includes(corp);
 const TYPES = Object.keys(JIRA.issuetype), STATUSES = Object.keys(JIRA.status), PRIORITIES = Object.keys(JIRA.priority), CHANNELS = Object.keys(JIRA.channel);
 
 let D = null;          // { next, tickets: [] }
@@ -127,5 +130,5 @@ async function attachment(t, id) {
   try { return { att: a, buf: fs.readFileSync(fp('files', t.key, id)) }; } catch (_) { return null; }
 }
 
-module.exports = { load, save, create, change, comment, get, all, putUpload, takeUpload, attachment, person, JIRA, TYPES, STATUSES, PRIORITIES, CHANNELS, PROJECT,
+module.exports = { CHANNEL_CORPS, channelOk, load, save, create, change, comment, get, all, putUpload, takeUpload, attachment, person, JIRA, TYPES, STATUSES, PRIORITIES, CHANNELS, PROJECT,
   _reset: () => { D = null; loading = null; } };

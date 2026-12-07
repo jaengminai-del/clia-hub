@@ -71,7 +71,7 @@ router.get('/api/v1/requests', (req, res) => {
 
 router.get('/api/v1/requests/meta', (req, res) => {
   const who = req.user;
-  res.json({ project: rs.PROJECT(), corps: myCorps(who), channels: rs.CHANNELS, types: rs.TYPES, priorities: rs.PRIORITIES, statuses: rs.STATUSES, canCreate: canCreate(who), me: rs.person(auth.byId(who.id) || { id: who.id, name: who.name, email: who.email }) });
+  res.json({ project: rs.PROJECT(), corps: myCorps(who), channels: rs.CHANNELS, channelCorps: rs.CHANNEL_CORPS, types: rs.TYPES, priorities: rs.PRIORITIES, statuses: rs.STATUSES, canCreate: canCreate(who), me: rs.person(auth.byId(who.id) || { id: who.id, name: who.name, email: who.email }) });
 });
 
 /** 이 법인에서 이 일을 맡을 수 있는 활성 계정들 */
@@ -183,7 +183,7 @@ router.post('/api/v1/requests', async (req, res) => {
   const description = String(b.description || '').replace(/\r\n/g, '\n').trim();
   if (description.length > 32000) return err(res, 400, 'description_long');
   if (!rs.TYPES.includes(b.issuetype)) return err(res, 400, 'bad_type');
-  if (!rs.CHANNELS.includes(b.channel)) return err(res, 400, 'bad_channel');
+  if (!rs.CHANNELS.includes(b.channel) || !rs.channelOk(b.channel, String(b.corporation || '').toLowerCase())) return err(res, 400, 'bad_channel');   // TikTok 은 TH 만
   const priority = b.priority == null || b.priority === '' ? 'medium' : b.priority;
   if (!rs.PRIORITIES.includes(priority)) return err(res, 400, 'bad_priority');
   const duedate = b.duedate ? String(b.duedate) : null;

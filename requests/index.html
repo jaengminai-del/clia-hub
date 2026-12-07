@@ -84,7 +84,7 @@ const TX={
  en:{title:'Requests',create:'Create request',products:'Products',search:'Search key or summary',tabs:{all:'All',reported:'Reported by me',assigned:'Assigned to me',approve:'To approve'},
   cols:{key:'Key',summary:'Summary',type:'Type',status:'Status',assignee:'Assignee',approver:'Approver',due:'Due date'},none:'No requests yet',noneHere:'No requests here',unassigned:'Unassigned',
   type:{new_listing:'New listing',update:'Update'},status:{todo:'To Do',in_progress:'In Progress',in_review:'In Review',changes_requested:'Changes Requested',done:'Done'},
-  priority:{highest:'Highest',high:'High',medium:'Medium',low:'Low',lowest:'Lowest'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  priority:{highest:'Highest',high:'High',medium:'Medium',low:'Low',lowest:'Lowest'},channel:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},
   f:{issuetype:'Type',summary:'Summary',description:'Description',models:'Models',reporter:'Reporter',corporation:'Corporation',channel:'Channel',assignee:'Assignee',approver:'Approver',duedate:'Due date',priority:'Priority',labels:'Labels',created:'Created',attachments:'Attachments'},
   ph:{summary:'e.g. TH Shopee — 2026 OLED new listings',description:'What should be made, and anything the producer should know',models:'OLED65G5PSA\nWT1410NHWW',labels:'Comma-separated, e.g. q1-promo, oled'},
   attach:'Attach Excel',remove:'Remove',pick:'Choose',cancel:'Cancel',go:'Create',close:'Close',
@@ -95,7 +95,7 @@ const TX={
  ko:{title:'요청',create:'요청 만들기',products:'제품',search:'키 · 요약 검색',tabs:{all:'전체',reported:'내가 보고자',assigned:'내가 담당자',approve:'내가 승인자'},
   cols:{key:'키',summary:'요약',type:'유형',status:'상태',assignee:'담당자',approver:'승인자',due:'기한'},none:'아직 요청이 없어요',noneHere:'여기에 요청이 없어요',unassigned:'미지정',
   type:{new_listing:'신규 등록',update:'업데이트'},status:{todo:'해야 할 일',in_progress:'진행 중',in_review:'검토 중',changes_requested:'수정 요청',done:'완료'},
-  priority:{highest:'가장 높음',high:'높음',medium:'보통',low:'낮음',lowest:'가장 낮음'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  priority:{highest:'가장 높음',high:'높음',medium:'보통',low:'낮음',lowest:'가장 낮음'},channel:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},
   f:{issuetype:'유형',summary:'요약',description:'설명',models:'모델',reporter:'보고자',corporation:'법인',channel:'채널',assignee:'담당자',approver:'승인자',duedate:'기한',priority:'우선순위',labels:'레이블',created:'만든 날',attachments:'첨부'},
   ph:{summary:'예: TH Shopee — 2026 OLED 신규 등록',description:'무엇을 만들어야 하는지, 제작자가 알아야 할 것',models:'OLED65G5PSA\nWT1410NHWW',labels:'쉼표로 구분, 예: q1-promo, oled'},
   attach:'엑셀 첨부',remove:'빼기',pick:'선택',cancel:'취소',go:'만들기',close:'닫기',
@@ -106,7 +106,7 @@ const TX={
  th:{title:'คำขอ',create:'สร้างคำขอ',products:'สินค้า',search:'ค้นหาคีย์หรือสรุป',tabs:{all:'ทั้งหมด',reported:'ฉันเป็นผู้รายงาน',assigned:'มอบหมายให้ฉัน',approve:'รอฉันอนุมัติ'},
   cols:{key:'คีย์',summary:'สรุป',type:'ประเภท',status:'สถานะ',assignee:'ผู้รับผิดชอบ',approver:'ผู้อนุมัติ',due:'กำหนดส่ง'},none:'ยังไม่มีคำขอ',noneHere:'ไม่มีคำขอในส่วนนี้',unassigned:'ยังไม่มอบหมาย',
   type:{new_listing:'ลงสินค้าใหม่',update:'อัปเดต'},status:{todo:'ต้องทำ',in_progress:'กำลังทำ',in_review:'กำลังตรวจ',changes_requested:'ขอแก้ไข',done:'เสร็จแล้ว'},
-  priority:{highest:'สูงสุด',high:'สูง',medium:'ปานกลาง',low:'ต่ำ',lowest:'ต่ำสุด'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  priority:{highest:'สูงสุด',high:'สูง',medium:'ปานกลาง',low:'ต่ำ',lowest:'ต่ำสุด'},channel:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},
   f:{issuetype:'ประเภท',summary:'สรุป',description:'รายละเอียด',models:'รุ่น',reporter:'ผู้รายงาน',corporation:'บริษัทในเครือ',channel:'ช่องทาง',assignee:'ผู้รับผิดชอบ',approver:'ผู้อนุมัติ',duedate:'กำหนดส่ง',priority:'ความสำคัญ',labels:'ป้ายกำกับ',created:'สร้างเมื่อ',attachments:'ไฟล์แนบ'},
   ph:{summary:'เช่น TH Shopee — ลงสินค้าใหม่ OLED 2026',description:'สิ่งที่ต้องทำ และสิ่งที่ผู้ผลิตงานควรรู้',models:'OLED65G5PSA\nWT1410NHWW',labels:'คั่นด้วยจุลภาค เช่น q1-promo, oled'},
   attach:'แนบ Excel',remove:'นำออก',pick:'เลือก',cancel:'ยกเลิก',go:'สร้าง',close:'ปิด',
@@ -117,7 +117,7 @@ const TX={
  de:{title:'Anfragen',create:'Anfrage erstellen',products:'Produkte',search:'Schlüssel oder Zusammenfassung suchen',tabs:{all:'Alle',reported:'Von mir gemeldet',assigned:'Mir zugewiesen',approve:'Von mir freizugeben'},
   cols:{key:'Schlüssel',summary:'Zusammenfassung',type:'Typ',status:'Status',assignee:'Bearbeiter',approver:'Freigabe durch',due:'Fällig'},none:'Noch keine Anfragen',noneHere:'Hier gibt es keine Anfragen',unassigned:'Nicht zugewiesen',
   type:{new_listing:'Neues Listing',update:'Aktualisierung'},status:{todo:'Zu erledigen',in_progress:'In Arbeit',in_review:'In Prüfung',changes_requested:'Änderungen angefragt',done:'Fertig'},
-  priority:{highest:'Höchste',high:'Hoch',medium:'Mittel',low:'Niedrig',lowest:'Niedrigste'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  priority:{highest:'Höchste',high:'Hoch',medium:'Mittel',low:'Niedrig',lowest:'Niedrigste'},channel:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},
   f:{issuetype:'Typ',summary:'Zusammenfassung',description:'Beschreibung',models:'Modelle',reporter:'Melder',corporation:'Landesgesellschaft',channel:'Kanal',assignee:'Bearbeiter',approver:'Freigabe durch',duedate:'Fälligkeitsdatum',priority:'Priorität',labels:'Labels',created:'Erstellt',attachments:'Anhänge'},
   ph:{summary:'z. B. TH Shopee — neue OLED-Listings 2026',description:'Was erstellt werden soll und was die Produktion wissen muss',models:'OLED65G5PSA\nWT1410NHWW',labels:'Durch Kommas getrennt, z. B. q1-promo, oled'},
   attach:'Excel anhängen',remove:'Entfernen',pick:'Auswählen',cancel:'Abbrechen',go:'Erstellen',close:'Schließen',
@@ -128,7 +128,7 @@ const TX={
  ar:{title:'الطلبات',create:'إنشاء طلب',products:'المنتجات',search:'ابحث بالمفتاح أو الملخص',tabs:{all:'الكل',reported:'أبلغتُ عنها',assigned:'مسندة إليّ',approve:'بانتظار موافقتي'},
   cols:{key:'المفتاح',summary:'الملخص',type:'النوع',status:'الحالة',assignee:'المسؤول',approver:'المعتمِد',due:'تاريخ الاستحقاق'},none:'لا توجد طلبات بعد',noneHere:'لا توجد طلبات هنا',unassigned:'غير مسند',
   type:{new_listing:'إدراج جديد',update:'تحديث'},status:{todo:'للتنفيذ',in_progress:'قيد التنفيذ',in_review:'قيد المراجعة',changes_requested:'مطلوب تعديلات',done:'تم'},
-  priority:{highest:'الأعلى',high:'عالية',medium:'متوسطة',low:'منخفضة',lowest:'الأدنى'},channel:{shopee:'Shopee',lazada:'Lazada'},
+  priority:{highest:'الأعلى',high:'عالية',medium:'متوسطة',low:'منخفضة',lowest:'الأدنى'},channel:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},
   f:{issuetype:'النوع',summary:'الملخص',description:'الوصف',models:'الطرازات',reporter:'المُبلِّغ',corporation:'الشركة التابعة',channel:'القناة',assignee:'المسؤول',approver:'المعتمِد',duedate:'تاريخ الاستحقاق',priority:'الأولوية',labels:'التسميات',created:'تاريخ الإنشاء',attachments:'المرفقات'},
   ph:{summary:'مثال: TH Shopee — إدراجات OLED جديدة 2026',description:'ما المطلوب إنتاجه وما يجب أن يعرفه المنتِج',models:'OLED65G5PSA\nWT1410NHWW',labels:'مفصولة بفواصل، مثل q1-promo, oled'},
   attach:'إرفاق Excel',remove:'إزالة',pick:'اختر',cancel:'إلغاء',go:'إنشاء',close:'إغلاق',
@@ -372,7 +372,7 @@ async function showCreate(){
   if(!META.corps.length){$('cE').textContent=T.noCorp;$('goB').disabled=true;return;}
   $('fType').innerHTML=META.types.map(k=>opt(k,T.type[k]||k,k==='new_listing')).join('');
   $('fCorp').innerHTML=META.corps.map(c=>opt(c,corpText(c),false)).join('');$('fCorp').disabled=META.corps.length<2;
-  $('fCh').innerHTML=`<option value="" disabled selected>${esc(T.pick)}</option>`+META.channels.map(k=>opt(k,T.channel[k]||k,false)).join('');
+  chOpts();
   $('fPri').innerHTML=META.priorities.map(k=>opt(k,T.priority[k]||k,k==='medium')).join('');
   $('fDue').min=today();
   $('fRep').innerHTML=META.me?esc(META.me.displayName):'';
@@ -388,7 +388,10 @@ async function loadPeople(){
   $('fAp').disabled=!PEOPLE.approvers.length;
   if(!PEOPLE.approvers.length)$('cE').textContent=T.noApprover;else if($('cE').textContent===T.noApprover)$('cE').textContent='';
 }
-$('fCorp').onchange=()=>{loadPeople();queueMatch(0);};
+$('fCorp').onchange=()=>{chOpts();loadPeople();queueMatch(0);};
+// 채널: 법인이 쓰는 것만 (TikTok Shop 은 TH 만 — META.channelCorps)
+function chOpts(){const c=$('fCorp').value,cc=META.channelCorps||{},cur=$('fCh').value,ks=META.channels.filter(k=>!cc[k]||cc[k].includes(c));
+  $('fCh').innerHTML=`<option value="" disabled${ks.includes(cur)?'':' selected'}>${esc(T.pick)}</option>`+ks.map(k=>opt(k,T.channel[k]||k,k===cur)).join('');}
 // 모델 → LG.com 매칭 미리보기 (벌크와 같은 매칭: CLIA 제품 → 그 나라 LG.com 사이트맵)
 function queueMatch(ms){clearTimeout(mT);mT=setTimeout(runMatch,ms==null?700:ms);}
 async function runMatch(){

@@ -363,12 +363,12 @@ const IMAGE_PREFER = 'pc';
 window.CLIA_UI_FONT = "'LGEIText','LINESeedSansTH',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif";
 // 내보내는 HTML(Copy HTML · ZIP · 이미지 HTML · 슬라이스)에는 편집 화면용 동영상 표시(data-video-src)를 넣지 않는다
 const exportHtml = h => String(h || '').replace(/\s+data-video-src="[^"]*"/gi, '');
-// 허브가 연 채널 (?channel=shopee|lazada). 리스팅 문구(허브 제품 상세에서 작성): Lazada 는 HTML 맨 위·맨 아래 카드,
+// 허브가 연 채널 (?channel=shopee|lazada|tiktok — TikTok Shop 은 Lazada 와 같은 내용, 2026-12-07). 리스팅 문구(허브 제품 상세에서 작성): Lazada 는 HTML 맨 위·맨 아래 카드,
 // Shopee 는 설명란이 일반 텍스트라 이미지에 넣지 않고 "설명 텍스트 복사" 버튼으로 제공
 const CHANNEL = new URLSearchParams(location.search).get('channel') || '';
 // Shopee 상세 설명 이미지는 최대 12장 (Lazada 는 제한 표시 안 함)
 const SHOPEE_MAX_IMAGES = 12;
-const shopeeLimit = () => CHANNEL !== 'lazada';
+const shopeeLimit = () => !/^(lazada|tiktok)$/.test(CHANNEL);
 // Shopee 로 열면 '이미지 HTML 복사' = 이미지 주소만 앞 12장 (설명에 글·alt 를 못 넣음) — 버튼 이름도 그에 맞게
 if (CHANNEL === 'shopee') {
   // ZIP 은 전체 / 앞 12장 두 가지 (2026-11-11)
@@ -1887,7 +1887,7 @@ syncBulkBtn();
 // ══════════════════════════════════════════
 let originalHTML = '';   // 크롤 데이터로 만든 원본 (원본으로 되돌리기)
 let savedBase = null;    // 마지막으로 저장했거나 불러온 상태 — 이것과 다르면 저장하지 않은 편집이 있음
-const canSave = () => /^(shopee|lazada)$/.test(CHANNEL);
+const canSave = () => /^(shopee|lazada|tiktok)$/.test(CHANNEL);
 const txT = (s) => (window.CLIA_I18N && CLIA_I18N.tx && CLIA_I18N.tx(s)) || s;
 const curUrl = () => (document.getElementById('pdpUrl').value || '').trim();
 // 저장 버튼은 미리보기를 실제로 바꿨을 때만 켠다 (2026-11-25) — 글 고치기 · 카드 삭제 · 순서 바꾸기 · 이미지 확대 등

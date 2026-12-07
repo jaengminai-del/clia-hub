@@ -10,7 +10,7 @@
  *   rejected  — 반려
  *   changes_requested — 수정 요청 (벌크 Review · 공유 링크, 2026-12-01). 사유(comment)는 없어도 된다 · 어느 PDP 위치인지(pos)
  *   stale     — 승인 뒤 다시 크롤했거나 빌더 편집본을 새로 저장해 내용이 바뀜 → 승인 전으로 본다
- *   승인 기록에는 그때 본 슬라이스 묶음 해시(hashes: { shopee, lazada })도 남긴다 (검토·승인 화면 /review/)
+ *   승인 기록에는 그때 본 슬라이스 묶음 해시(hashes: { shopee, lazada, tiktok })도 남긴다 (검토·승인 화면 /review/)
  *
  * 다운로드 잠금은 서버 설정 APPROVAL_GATE=1 일 때만 켜진다 (기본 꺼짐).
  *   검토·승인 화면이 운영에 생기기 전에 켜면 모든 다운로드가 막히기 때문 — 화면이 생긴 뒤 켠다.
@@ -50,7 +50,7 @@ function changedAfter(slug, a) {
   if (!a) return null;
   const sum = cr.productSummary(cleanSlug(slug)), now = sum && sum.crawled_at ? Number(sum.crawled_at) : 0;
   if (a.crawled_at && now > Number(a.crawled_at) + 1) return 'recrawled';
-  for (const ch of ['shopee', 'lazada']) {
+  for (const ch of ['shopee', 'lazada', 'tiktok']) {
     let e = null;
     try { e = JSON.parse(fs.readFileSync(path.join(cr.OUT_DIR, cleanSlug(slug), `edit-${ch}.json`), 'utf8')); } catch (_) {}
     if (e && Number(e.at) / 1000 > Number(a.at) + 1) return 'edited';
@@ -58,7 +58,7 @@ function changedAfter(slug, a) {
   return null;
 }
 
-const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
+const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada', 'tiktok'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
 function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null, self = false, checklist = null, check = null }) {
   const s = cleanSlug(slug);
   if (!s || s.startsWith('_') || !fs.existsSync(path.join(cr.OUT_DIR, s, 'mirror.json'))) return null;
