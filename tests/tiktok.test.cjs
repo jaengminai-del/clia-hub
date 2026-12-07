@@ -61,6 +61,28 @@ test('TIS labels: label column images are counted; the same image in the old des
   assert.match(a.rows[0].tiktok.keep[0], /f0e1d2c3b4a50001~tplv-aphluv4xwc-resize-webp:800:800\.jpeg$/);
   // 갤러리(main_image · image_n)의 이미지는 라벨이 아니다
   assert.equal(tk.imgKey('https://X.ibyteimg.com/a/b~tplv-1.jpeg?x=1'), '//x.ibyteimg.com/a/b');
+  // 라벨 칸은 qualification/<id> 만 — product_property 는 글(보증 · 인증 번호)이라 라벨이 아니다
+  assert.deepEqual(a.rows.map((r) => r.tiktok.need), [true, true, true, true]);
+});
+
+test('category template without a label column (e.g. monitors): no label check, no flag', async () => {
+  const wb = await xlsx.load(await fx.tiktok({ noLabelCols: true }));
+  const a = routes.analyze(wb, fx.FILE_NAME);
+  assert.equal(a.channel, 'tiktok');
+  assert.deepEqual(a.rows.map((r) => [r.tiktok.labels, r.tiktok.need]), fx.ROWS.map(() => [0, false]));
+  const c = { images: 3, allImages: 3, keep: 0, cut: false, urls: ['a', 'b', 'c'], text: '<p>x</p>' };
+  const j = { channel: 'tiktok' };
+  assert.equal(jobs._flagsFor(j, { slug: 'x', labels: 0, labelNeed: false }, c).some((f) => f.code === 'label'), false);
+  assert.equal(jobs.aiChecks(j, { slug: 'x', labels: 0, labelNeed: false }, c).some((x) => x.k === 'label'), false);
+});
+
+test('sheet choice: the Template sheet wins over a longer Instruction sheet', async () => {
+  const wb = await xlsx.load(await fx.tiktok());
+  const ins = wb.sheets.find((s) => s.name === 'Instruction');
+  for (let r = 1; r <= 400; r++) ins.rows.set(r, new Map([[1, `Instruction line ${r} product_description seller_sku price`], [2, 'Live']]));
+  const a = routes.analyze(wb, fx.FILE_NAME);
+  assert.equal(a.sheet, wb.sheets.find((s) => s.name === 'Template').path);
+  assert.equal(a.rows.length, fx.ROWS.length);
 });
 
 test('description: <p> summary → PDP <img src> → kept label at the bottom; only p · br · img tags', () => {
@@ -160,7 +182,7 @@ test('build route: channel tiktok accepted; the row label count and kept label g
   const src = read('bulk-routes.js');
   assert.match(src, /if \(!MARKETS\.includes\(b\.channel\)\)/);
   assert.match(src, /channel must be shopee, lazada or tiktok/);
-  assert.match(src, /it\.labels = t \? t\.labels : 0; it\.keep = t \? t\.keep : \[\]/);
+  assert.match(src, /it\.labels = t \? t\.labels : 0; it\.labelNeed = !!\(t && t\.need\); it\.keep = t \? t\.keep : \[\]/);
   // Archive(PDP Clinic) 은 아직 Shopee · Lazada 만 — TikTok 파일은 기록하지 않는다
   assert.match(src, /a\.channel !== 'tiktok'\) archive\.recordAll/);
   assert.match(src, /b\.channel !== 'tiktok'\) require\('\.\/archive'\)\.ensureUpload/);

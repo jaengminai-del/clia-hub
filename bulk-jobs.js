@@ -660,7 +660,7 @@ function aiChecks(j, it, c) {
   if (j.channel === 'tiktok') {
     // TikTok 한도(30장 · 10,000자)로 뒤 PDP 이미지를 뺀 것은 자동 — 안내만 (Shopee 와 같게). 인증 라벨이 없으면 사람이 확인 (막지는 않는다)
     out.push({ k: 'n30', ok: true, cut: !!c?.cut, used, all: c?.allImages ?? used, keep: c?.keep || 0 });
-    out.push({ k: 'label', ok: !!it.labels, warn: !it.labels, n: it.labels || 0 });
+    if (it.labelNeed !== false) out.push({ k: 'label', ok: !!it.labels, warn: !it.labels, n: it.labels || 0 });   // 라벨 칸이 없는 카테고리(모니터 등)는 보지 않는다
   }
   out.push({ k: 'spec', ok: !specIssues.length && !legacyUnknown, unknown: legacyUnknown && specIssues.every(x => x.unknown), blocked: !!specIssues.length || legacyUnknown,
     crawl: it.bundle ? !!crawlParts.length : !specsInMirror || legacyUnknown || !!q.legacySpecs?.length, crawlParts, issues: specIssues });
@@ -984,7 +984,7 @@ function flagsFor(j, it, c) {
   if (frames) f.push({ code: 'frame', sev: 'info', n: frames });                        // 자동으로 고른 장면은 정상 동작 — 바꾸고 싶을 때만
   if (c && j.channel === 'shopee' && c.allImages > SHOPEE_MAX_IMAGES) f.push({ code: 'over12', sev: 'info', all: c.allImages });   // 앞 12장만 넣는 것은 정한 동작 — 안내만
   if (c && j.channel === 'tiktok' && c.cut) f.push({ code: 'over30', sev: 'info', used: c.images, all: c.allImages });   // TikTok 30장 · 10,000자 — 뒤 이미지부터 뺌 (안내만)
-  if (j.channel === 'tiktok' && !it.labels) f.push({ code: 'label', sev: 'warn' });   // 인증 라벨(TIS) 칸이 비어 있음 — TikTok 필수, 빠지면 비활성화될 수 있다
+  if (j.channel === 'tiktok' && it.labelNeed !== false && !it.labels) f.push({ code: 'label', sev: 'warn' });   // 인증 라벨(TIS) 칸이 비어 있음 — TikTok 필수, 빠지면 비활성화될 수 있다
   if (c && c.summaryErr) f.push({ code: 'summary', sev: 'warn' });
   if (c && c.tooLong) f.push({ code: 'long', sev: 'warn', n: c.tooLong });   // 상품 설명 정보까지 합쳐 Shopee 3,000자 넘음 — 문구를 줄여야
   if (it.fuzzy) f.push({ code: 'fuzzy', sev: 'warn' });
