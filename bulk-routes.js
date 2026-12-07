@@ -135,7 +135,8 @@ function analyze(wb, fileName, { sheet: wantSheet, cols: over } = {}) {
   const scored = wb.sheets.map((s) => {
     const d = detect(s);
     const n = [...s.rows.keys()].filter((r) => r > d.headEnd).length;
-    return { s, d, score: (d.found.desc ? 1000000 : 0) + (d.found.id || d.found.sku || d.found.parentSku ? 100000 : 0) + n - (s.hidden ? 50000 : 0) };
+    // TikTok: 상품이 몇 개 안 되는 Template 보다 Instruction 시트(설명 글이 더 많은 행)가 앞서지 않게 — 1행 키가 TikTok 틀인 시트를 먼저 (2026-12-07 실제 파일)
+    return { s, d, score: (d.found.desc ? 1000000 : 0) + (d.found.id || d.found.sku || d.found.parentSku ? 100000 : 0) + (tiktok.layout(s, null) ? 500000 : 0) + n - (s.hidden ? 50000 : 0) };
   }).sort((a, b) => b.score - a.score);
   if (!scored.length) throw new Error('no sheets in the file');
   const chosen = scored.find((x) => x.s.path === wantSheet) || scored[0];
@@ -466,7 +467,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   // TikTok: 그 행의 인증 라벨 (기존 설명에 있던 라벨 이미지는 새 설명 맨 아래에 그대로 · 라벨이 없으면 확인 필요) — bulk-tiktok.js
   if (b.channel === 'tiktok') {
     const lab = new Map(sheetOut.rows.map((r) => [r.row, r.tiktok]));
-    for (const it of items) { const t = lab.get(it.row); it.labels = t ? t.labels : 0; it.keep = t ? t.keep : []; }
+    for (const it of items) { const t = lab.get(it.row); it.labels = t ? t.labels : 0; it.labelNeed = !!(t && t.need); it.keep = t ? t.keep : []; }
   }
   if (items.length > 2000) return res.status(400).json({ error: 'too many rows (max 2000)' });
   // 신규 등록(크롤) 개수 제한은 없다 (2026-11-30 사용자 결정 — 예전 BULK_MAX_REGISTER 기본 300).

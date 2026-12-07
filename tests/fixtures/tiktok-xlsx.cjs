@@ -4,7 +4,7 @@
  *   시트 Template · Instruction · HiddenStyle(숨김) · HiddenAttr(숨김) · SpecialProductListingType · TemplateConfig(숨김) · Brand
  *   Template: 1행 내부 키 · 2행 "V4 | All_Information | metric" · 3행 표시 이름 · 4행 Mandatory/Optional · 5행 설명 · 데이터 6행부터
  *   상태 · COD 칸은 드롭다운(데이터 검증, 숨은 시트 목록) · 머리글 서식 · 틀 고정 · 열 너비
- *   인증 라벨(TIS) 칸 = product_property/<숫자>, 값은 <img src="…">
+ *   인증 라벨(TIS) 칸 = qualification/<숫자>, 값은 <img src="…"> (실제 파일과 같게). opt.noLabelCols: 그 칸이 없는 카테고리 템플릿 (모니터 등)
  */
 const JSZip = require('jszip');
 
@@ -17,17 +17,20 @@ const tag = (u) => `<img src="${u}">`;
 
 // 1행 키 (세탁기 · 건조기 카테고리 — 38칸). 다른 카테고리는 product_property 칸 수가 달라 38~45칸
 const PROPS = [100392, 100107, 101400, 100216, 100198, 101102, 100347, 101589, 100902, 101610];
-const LABEL_PROP = 'product_property/100107';   // TIS 인증 라벨 사진
-const KEYS = ['product_id', 'category', 'product_name', 'product_status', 'sku_id', 'variation_value', 'product_description', 'brand', 'price',
+const LABEL_PROP = 'qualification/9000000000000000101';   // TIS 인증 마크가 보이는 라벨 사진
+const QUAL = [LABEL_PROP, 'qualification/9000000000000000102'];   // + 태국어 라벨 사진
+const keysOf = (noLabelCols) => ['product_id', 'category', 'product_name', 'product_status', 'sku_id', 'variation_value', 'product_description', 'brand', 'price',
   'pre_order_time', 'seller_sku', 'parcel_weight', 'parcel_length', 'parcel_width', 'parcel_height', 'cod', 'main_image',
   ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `image_${n}`), 'size_chart', 'special_product_listing_type', 'auction_starting_price',
-  ...PROPS.map((p) => `product_property/${p}`)];
+  ...PROPS.map((p) => `product_property/${p}`), ...(noLabelCols ? [] : QUAL)];
+const KEYS = keysOf(false);
 const NAMES = { product_id: 'Product ID', category: 'Category', product_name: 'Product name', product_status: 'Product status', sku_id: 'SKU ID',
   variation_value: 'Variation value', product_description: 'Product description', brand: 'Brand', price: 'Retail price (Local currency)',
   pre_order_time: 'Pre-order time', seller_sku: 'Seller SKU', parcel_weight: 'Parcel weight (kg)', parcel_length: 'Parcel length (cm)',
   parcel_width: 'Parcel width (cm)', parcel_height: 'Parcel height (cm)', cod: 'Cash on delivery', main_image: 'Main product image',
   size_chart: 'Size chart', special_product_listing_type: 'Special product listing type', auction_starting_price: 'Auction starting price',
-  'product_property/100392': 'Warranty type', 'product_property/100107': 'TIS certificate label', 'product_property/101400': 'Energy efficiency',
+  'product_property/100392': 'Warranty type', 'product_property/100107': 'Battery in the product',
+  [LABEL_PROP]: 'TIS Certificate mark on the product label', 'qualification/9000000000000000102': 'Photo of product label in Thai with TIS', 'product_property/101400': 'Energy efficiency',
   'product_property/100216': 'Capacity', 'product_property/100198': 'Power', 'product_property/101102': 'Warranty duration',
   'product_property/100347': 'Model', 'product_property/101589': 'Inverter', 'product_property/100902': 'Material', 'product_property/101610': 'Colour' };
 const nameOf = (k) => NAMES[k] || k.replace(/^image_(\d)$/, 'Product image $1');
@@ -36,12 +39,12 @@ const MAND = new Set(['product_id', 'category', 'product_name', 'product_descrip
 const CAT = 'Washing Machines & Dryers (850184)';
 // 상품: id · 이름 · 상태 · seller_sku · 기존 설명 · 라벨 이미지 id (없으면 '')
 const ROWS = [
-  { id: '1731880023456789011', name: 'LG เครื่องซักผ้าฝาหน้า 10.5 กก. AI DD รุ่น FV1450S2B', status: 'Live(1)', sku: 'FV1450S2B.ATH',
+  { id: '1731880023456789011', name: 'LG เครื่องซักผ้าฝาหน้า 10.5 กก. AI DD รุ่น FV1450S2B', status: 'Live(1)', sku: 'FV1450S2B.ABWPETH.EATH.TH.C',
     desc: `<p>LG เครื่องซักผ้าฝาหน้า AI Direct Drive™</p><p>ซักสะอาด ถนอมผ้า</p>\n${tag(IMG('a1b2c3d4e5f60001'))}\n${tag(IMG('a1b2c3d4e5f60002'))}\n${tag(IMG('f0e1d2c3b4a50001', 'resize-webp:800:800'))}`,
     label: 'f0e1d2c3b4a50001' },
   { id: '1731880023456789012', name: 'LG ตู้เย็น 2 ประตู 14 คิว Smart Inverter รุ่น GN-B392PLGB', status: 'Live(1)', sku: '',
     desc: `<p>LG ตู้เย็น Smart Inverter Compressor</p>\n${tag(IMG('a1b2c3d4e5f60003'))}`, label: 'f0e1d2c3b4a50002' },
-  { id: '1731880023456789013', name: 'LG UltraGear OLED Gaming Monitor 27" (27GR95QE)', status: 'Live(1)', sku: '27GR95QE-B',
+  { id: '1731880023456789013', name: 'LG UltraGear OLED Gaming Monitor 27" (27GR95QE)', status: 'Live(1)', sku: '27GR95QE-B.ATM.EATH.TH.C',
     desc: `<p>LG UltraGear™ OLED 240Hz</p>\n${tag(IMG('a1b2c3d4e5f60004'))}`, label: '' },
   { id: '1731880023456789014', name: 'LG OLED evo 65 นิ้ว 4K Smart TV OLED65C4PSA', status: 'Seller deactivated(4)', sku: 'OLED65C4PSA.ATM',
     desc: `<p>LG OLED evo</p>\n${tag(IMG('a1b2c3d4e5f60005'))}`, label: 'f0e1d2c3b4a50003' },
@@ -66,7 +69,8 @@ function sheetXml(rows, { cols = '', pane = '', validations = '', merges = '', s
 /**
  * opt.rows: 상품 행 (기본 ROWS) · opt.edits: { 행 번호: 새 설명 }
  */
-async function tiktok({ rows = ROWS, edits = {} } = {}) {
+async function tiktok({ rows = ROWS, edits = {}, noLabelCols = false } = {}) {
+  const KEYS = keysOf(noLabelCols);
   const sst = [], idx = new Map();
   const si = (t) => { if (!idx.has(t)) { idx.set(t, sst.length); sst.push(t); } return idx.get(t); };
   const at = (k) => KEYS.indexOf(k);
@@ -87,7 +91,7 @@ async function tiktok({ rows = ROWS, edits = {} } = {}) {
     r[at('image_2')] = IMG(`9a8b7c6d5e4f${String(i).padStart(4, '0')}b`);
     r[at('product_property/100392')] = 'Manufacturer warranty'; r[at('product_property/101400')] = '5 stars';
     r[at('product_property/100347')] = p.sku.split('.')[0];
-    if (p.label) r[at(LABEL_PROP)] = tag(IMG(p.label));
+    if (p.label && !noLabelCols) r[at(LABEL_PROP)] = tag(IMG(p.label));
     return r;
   });
   const descC = at('product_description') + 1, statusC = at('product_status') + 1, codC = at('cod') + 1;
