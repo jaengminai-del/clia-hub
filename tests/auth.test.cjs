@@ -940,3 +940,14 @@ test('admins manage each other: demote to Member · Editor and back, suspend and
   const sidA = store.newSession(boss.id);
   assert.equal((await call('POST', `/api/v1/accounts/${boss.id}/update`, { sid: sidA, body: { role: 'editor', corps: ['th'] } })).json.code, 'last_admin');
 });
+
+test('child processes the server starts (slice drawing, crawl) get the internal key for the server\'s own API', () => {
+  // 2026-12-07 staging AUTH_MODE=on: 그리기의 이미지 사본 요청이 머리 없이 401 → lg.com 이미지 전부 빈칸
+  const guard = require('../auth/guard');
+  const key = guard.internalHeaders()['x-clia-internal'];
+  assert.ok(key && key.length >= 32);
+  assert.equal(process.env.CLIA_INTERNAL, key);
+  assert.equal(guard.identify({ get: (h) => (h === 'x-clia-internal' ? process.env.CLIA_INTERNAL : ''), headers: {} }).kind, 'system');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'crawler-routes.js'), 'utf8');
+  assert.match(src, /\/api\/v1\/fullshot`, \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json', \.\.\.require\('\.\/auth\/guard'\)\.internalHeaders\(\) \}/);
+});
