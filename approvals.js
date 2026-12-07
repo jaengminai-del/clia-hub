@@ -39,19 +39,23 @@ function read(slug) {
 function status(slug) {
   const a = read(slug);
   if (!a || !STATES.has(a.state)) return { status: 'pending' };
-  const sum = cr.productSummary(cleanSlug(slug));
-  const now = sum && sum.crawled_at ? Number(sum.crawled_at) : 0;
-  if (a.state === 'approved' && a.crawled_at && now > Number(a.crawled_at) + 1) return { ...a, status: 'stale', why: 'recrawled' };
-  if (a.state === 'approved') {   // 승인 뒤 빌더에서 편집본을 새로 저장함 (edit-<채널>.json at 은 ms)
-    for (const ch of ['shopee', 'lazada']) {
-      let e = null;
-      try { e = JSON.parse(fs.readFileSync(path.join(cr.OUT_DIR, cleanSlug(slug), `edit-${ch}.json`), 'utf8')); } catch (_) {}
-      if (e && Number(e.at) / 1000 > Number(a.at) + 1) return { ...a, status: 'stale', why: 'edited' };
-    }
-  }
+  const why = a.state === 'approved' ? changedAfter(slug, a) : null;   // 승인 뒤 다시 크롤했거나 빌더에서 편집본을 새로 저장함
+  if (why) return { ...a, status: 'stale', why };
   return { ...a, status: a.state };
 }
 const isApproved = (slug) => status(slug).status === 'approved';
+/** 결정 뒤에 내용이 바뀌었나 (다시 크롤 · 빌더 편집본 저장) → 'recrawled' | 'edited' | null — 수정 요청을 고쳤는지 볼 때 (requests-flow 하나씩 만들기) */
+function changedAfter(slug, a) {
+  if (!a) return null;
+  const sum = cr.productSummary(cleanSlug(slug)), now = sum && sum.crawled_at ? Number(sum.crawled_at) : 0;
+  if (a.crawled_at && now > Number(a.crawled_at) + 1) return 'recrawled';
+  for (const ch of ['shopee', 'lazada']) {
+    let e = null;
+    try { e = JSON.parse(fs.readFileSync(path.join(cr.OUT_DIR, cleanSlug(slug), `edit-${ch}.json`), 'utf8')); } catch (_) {}
+    if (e && Number(e.at) / 1000 > Number(a.at) + 1) return 'edited';
+  }
+  return null;
+}
 
 const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
 function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null }) {
@@ -123,6 +127,7 @@ function post(req, res, slugs) {
   const action = { approved: 'approve', rejected: 'reject', changes_requested: 'request_changes', pending: 'reset' }[state];
   require('./review-log').append(Object.keys(items).map((slug) => ({ slug, action, by: b.by, actor: who.actor, via: b.via || 'review', comment: b.comment, pos: b.pos })))
     .catch((e) => console.warn('[approvals] 기록 실패', e.message));
+  if (Object.keys(items).length) require('./requests-flow').onApprovals(Object.keys(items), who.actor);   // 하나씩 만드는 요청 티켓 상태 (계정이 켜졌을 때만)
   console.log(`[approvals] ${state} ${Object.keys(items).length}개${missing.length ? ` (없는 제품 ${missing.length})` : ''} via=${b.via || ''}`);
   res.json({ gate: gateOn(), items, missing });
 }
@@ -133,4 +138,4 @@ router.post('/api/v1/approvals', cr.auth, (req, res) => {
   post(req, res, slugs);
 });
 
-module.exports = { router, status, isApproved, pendingOf, gateOn, write };   // write: 벌크 Check 확인 (bulk-jobs.js checkAction)
+module.exports = { router, status, changedAfter, isApproved, pendingOf, gateOn, write };   // write: 벌크 Check 확인 (bulk-jobs.js checkAction)

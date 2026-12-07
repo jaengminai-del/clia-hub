@@ -83,10 +83,12 @@
       acc.setAttribute('aria-label', t('accounts') + (n ? ` (${n})` : ''));
     }
     if (!active()) return;   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
+    // 요청 티켓 (2026-12-03, /requests/ — requests/index.html): 계정으로 로그인했고 Shopee · Lazada 법인(th · sg)을 볼 수 있을 때만. ACCOUNTS off 면 위 off() 에서 이미 돌아갔다
+    if (rail && (ME.user.all || (ME.user.corps || []).some((c) => c === 'th' || c === 'sg'))) { if (!$('railRequests')) rail.insertAdjacentHTML('beforebegin', '<button class="clia-rail-item" id="railRequests" type="button"><svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5V6h6V3.5M8.5 11h7M8.5 15h4.5"/></svg><span id="railRequestsL"></span></button>'); const rq = $('railRequests'), lb = ({ en: 'Requests', ko: '요청', th: 'คำขอ', de: 'Anfragen', ar: 'الطلبات' })[L()]; $('railRequestsL').textContent = lb; rq.title = lb; rq.onclick = () => { location.href = '/requests/' + (L() === 'en' ? '' : '?lang=' + L()); }; }
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
     show($('railReview'), can('review.read') && SL_CORPS.includes(CORP));
     show($('railArchive'), can('archive.read') && SL_CORPS.includes(CORP));
-    show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP));
+    show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP) && !TK_KEY);   // 요청 티켓에서 열면 티켓 줄이 대신 (clia/index.html TK_KEY)
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
     const left = document.querySelector('.wrap > .left'); show(left, can('read'));
     // 내 계정 (2026-12-02): 위 오른쪽 동그라미 → 작은 창 (shared/clia-account.js)
