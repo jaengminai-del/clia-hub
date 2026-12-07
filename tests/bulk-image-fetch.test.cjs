@@ -157,7 +157,8 @@ test('still blocked after every gap: a blocked system row and a server log line,
   assert.equal(row.gaveUp, true);
   assert.equal(row.blocked, true);
   assert.equal(it.ai.find((x) => x.k === 'img').ok, true);
-  assert.equal(jobs.exportBlocked(it), true);                          // 빈칸 있는 PDP 를 엑셀에 넣지 않는다
+  assert.equal(jobs.exportBlocked(it), false);                         // 시스템 보류 (2026-12-07): 빈칸 있는 PDP 는 엑셀에 넣지 않고(행은 그대로) 받기는 막지 않는다
+  assert.equal(jobs._sysHeld(it), true);
   assert.ok(warn.mock.calls.some((c) => c.arguments[0] === '[bulk] lg.com image fetch gave up' && c.arguments[1] === j.id));
   assert.equal(warn.mock.calls.filter((c) => c.arguments[0] === '[bulk] lg.com image fetch retry').length, jobs.FETCH_GAP.length);
   assert.equal(it.retrying, undefined);
