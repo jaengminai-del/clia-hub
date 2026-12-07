@@ -416,9 +416,10 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   const ed = require('./edits').getEdit(slug, channel);
   const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, ...(opt.check ? { reviewMap: true } : {}) }, 5 * 60 * 1000);
   if (!g.html) throw new Error('generate returned no HTML');
-  prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다
+  const pre = prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다 — 그리기 직전에 끝나기를 기다린다
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}) };
-  const sl = await sliceContent(g.html, sliceOpts, opt.check, slug, { prio: opt.prio, onEarly: opt.onEarly });
+  const sl = await sliceContent(g.html, sliceOpts, opt.check, slug, { prio: opt.prio, onEarly: opt.onEarly, ready: pre.done });
+  await sortBroken(sl);
   if (opt.onSlices) { try { opt.onSlices(sl.urls || []); } catch (_) {} }   // PDP 장이 나오면 바로 (요약 · 확인을 기다리지 않고 — 화면이 그리드 칸 그림을 미리 받게)
   const sm = await summaryP;
   if (channel === 'shopee') {
@@ -442,13 +443,26 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
 // 슬라이스 차례를 기다리는 동안 그 PDP 의 lg.com 이미지를 사본(image-cache.js)으로 미리 받는다 (2026-12-01).
 //   운영 SG Check(94행, 처음 그리는 제품들): 슬라이스가 그릴 때 이미지를 하나씩 받느라 한 장 그리기가 20초 넘게 걸렸다.
 //   이미 받은 · 받는 중인 이미지는 사본이 한 번만 받는다. 실패는 무시 (그릴 때 다시 묻고, lg.com 이 막는 동안은 바로 빈칸)
+//   2026-12-07: 그리기 직전에 받기가 끝나기를 기다린다(done, 최대 PREFETCH_WAIT) — 기다리지 않고 그리면 그 순간 못 받은 이미지가 빈칸으로 잘려
+//   제작자에게 '빠진 이미지'로 갔다 (staging TikTok TH 22개 중 21개, 크롤은 정상). 못 받은 것은 그린 뒤 sortBroken 이 가린다
+const PREFETCH_WAIT = 120 * 1000;
 function prefetchImages(html) {
   const ic = require('./image-cache');
-  const urls = new Set();
-  for (const m of String(html).matchAll(/(?:src|data-src)="(https:\/\/[^"]+)"/g)) { const u = ic.lgUrl(m[1].replace(/&amp;/g, '&')); if (u) urls.add(u.href); }
-  for (const u of urls) ic.get(u).catch(() => {});
-  return urls.size;
+  const urls = ic.lgSrcs(html);
+  // 막힘(COOL) 동안 바로 끝나지 않게 — 풀릴 때까지 기다렸다 다시 (H3, image-cache settle)
+  const done = Promise.race([ic.settle(urls, PREFETCH_WAIT), nap(PREFETCH_WAIT)]).then(() => {});
+  return { size: urls.length, done };
 }
+// 그리기에서 빠진 lg.com 이미지를 나눈다 (2026-12-07, 장혁 결정 — 서버가 못 받은 것은 제작자 문제가 아니다): image-cache sortBroken
+//   lgGone  lg.com 이 404 · 410 — lg.com 에도 없다 (문제 아님, 예전 settleImg 와 같음)
+//   sys     서버 쪽: 사본이 지금은 있음('got' → 다시 그리면 채워짐) 또는 받기 실패('fail' — 막힘 · 시간 초과). 벌크가 뒤에서 다시 받고 다시 그린다
+//   그 밖(lg.com 이 아닌 주소)은 예전처럼 빠진 이미지. 슬라이스 서버(/api/v1/slice-html)도 같은 표시를 달아 보낸다 — 여기서는 지금 상태로 다시 본다
+async function sortBroken(sl) {
+  if (Array.isArray(sl && sl.broken)) await require('./image-cache').sortBroken(sl.broken, SORT_WAIT);
+  return sl;
+}
+const SORT_WAIT = 30 * 1000;
+const nap = (ms) => new Promise((r) => setTimeout(r, ms).unref());   // 경주(race)용 — 끝난 뒤 남아도 프로세스를 붙잡지 않는다
 
 // Check sends only the PDP render to XLSX and reviews the exact URLs retained in that cell.
 // hooks (2026-12-01, 벌크 Check 그리드): prio = 그리기 차례(작을수록 먼저 — 작업의 앞 행), onEarly(url) = PDP 맨 위가 먼저 나오면
@@ -458,6 +472,7 @@ async function sliceContent(html, sliceOpts, check, slug, hooks = {}) {
   const gallery = ((mirror && mirror._gallery) || []).flatMap(g => [g.pc_url, g.mobile_url, g.unified_url]).filter(Boolean).map(imgKey);
   const body = { html, ...sliceOpts, ...(check ? { review: true, reviewGallery: gallery } : {}) };
   if (!sliceOpts.rev) { try { return await post('/api/v1/slice-html', { ...body, cacheOnly: true }, 60 * 1000); } catch (_) { /* 없으면 그린다 */ } }
+  if (hooks.ready) await hooks.ready;   // 이미지 사본 받기가 끝난 뒤 그린다 (prefetchImages)
   let earlyId = null, onEarly = null;
   if (hooks.onEarly) {
     earlyId = crypto.randomBytes(10).toString('hex');
@@ -495,7 +510,9 @@ async function contentForBundle(channel, it, title, opt = {}) {
     if (opt.check) fs.rmSync(dir, { recursive: true, force: true });
   }
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}) };
-  const sl = await sliceContent(html, sliceOpts, opt.check);
+  // 묶음도 단품과 같은 규칙 (H5, 2026-12-07): 그리기 전에 이미지 사본 받기를 기다리고, 그린 뒤 빈칸을 나눈다
+  const sl = await sliceContent(html, sliceOpts, opt.check, null, { ready: prefetchImages(html).done });
+  await sortBroken(sl);
   if (channel === 'shopee') {
     const urls = (sl.urls || []).slice(0, SHOPEE_MAX_IMAGES);
     if (opt.check) while (urls.length > 1 && urls.join('\n').length > SHOPEE_DESC_MAX) urls.pop();
@@ -574,7 +591,9 @@ function aiChecks(j, it, c) {
     });
   };
   const used = c?.urls?.length || 0;
-  const at = collect(c, used);
+  const all = collect(c, used);
+  // 서버가 못 받은 것(sys)은 제작자에게 보이는 '빠진 이미지'가 아니다 → 'fetch' (시스템 상태, 뒤에서 자동으로). lg.com 404 · 410(lgGone)은 문제 아님
+  const sys = all.filter((b) => b.sys), at = all.filter((b) => !b.sys && !b.lgGone);
   const bad = at.length;
   const regions = ({ source_key }) => {
     const map = c?.sections || {};
@@ -639,6 +658,7 @@ function aiChecks(j, it, c) {
   const texts = textIssues.reduce((n, x) => n + x.lines.length, 0);
   out.push({ k: 'img', ok: !bad && !lgImg, n: bad + lgImg, bad, lg: lgImg,
     ...(at && at.length ? { at } : {}), issues: imageIssues });
+  if (sys.length) out.push({ k: 'fetch', ok: false, sys: true, n: sys.length, src: [...new Set(sys.map((b) => b.src))] });
   out.push({ k: 'txt', ok: texts < 5, n: texts, issues: textIssues });
   if (!it.bundle && /lg\.com\/th\//i.test(it.url || '')) out.push({ k: 'sum', ok: !(c && c.summaryErr) });
   if (j.channel === 'shopee') {
@@ -673,12 +693,18 @@ function fixPlan(it, ai) {
   const spec = (ai || []).find((x) => x.k === 'spec');
   const crawl = (!it.bundle && ((!img.ok && img.lg > 0) || bad('txt'))) || (bad('spec') && spec.crawl !== false);
   const draw = (!img.ok && img.bad > 0) || bad('sum') || bad('preview') || (bad('spec') && spec.crawl === false);
-  return crawl || draw ? { crawl, draw } : null;
+  const fetch = (ai || []).some((x) => x.k === 'fetch' && !x.ok && !x.gaveUp);
+  return crawl || draw || fetch ? (fetch ? { crawl, draw, fetch } : { crawl, draw }) : null;
 }
 // 다시 그리기 횟수: 빠진 이미지만이면 1번 (2026-11-28) — 같은 이미지가 또 빠지면 다시 그려도 그대로라 사람에게 바로 넘긴다.
 //   운영 140개 Check: 처음 결과는 30초에 나왔는데 같은 4개를 2번씩 다시 그리느라(이미지마다 최대 90초 기다림) 4분 30초를 더 썼고 결과는 같았다
 const drawsFor = (ai) => { const bad = (k) => (ai || []).some((x) => x.k === k && !x.ok); return bad('sum') || bad('preview') || bad('spec') ? MAX_DRAWS : 1; };
-const retryable = (it, ai) => { const p = fixPlan(it, ai); return !!p && ((p.crawl && (it.crawls || 0) < MAX_CRAWLS) || (p.draw && (it.tries || 0) < drawsFor(ai))); };
+const retryable = (it, ai) => { const p = fixPlan(it, ai); return !!p && ((p.crawl && (it.crawls || 0) < MAX_CRAWLS) || (p.draw && (it.tries || 0) < drawsFor(ai)) || (!!p.fetch && (it.fetches || 0) < FETCH_GAP.length)); };
+// 서버가 lg.com 이미지를 못 받아 빈칸으로 그려진 것 (2026-12-07): 사본으로 다시 받기 → 받아지면 다시 그리기. lg.com 이 막는 동안은 간격을 두고 뒤에서.
+//   간격 FETCH_GAP (근거: PR 본문 — 운영 로그의 lg.com 막힘 길이). 끝까지 못 받으면 'fetch' 행을 gaveUp(받기 막음)으로 남기고 로그
+const FETCH_GAP = [30, 120, 300, 300, 300, 300].map((x) => x * 1000);
+const imgCache = () => require('./image-cache');
+const fetchSlot = limiter(Math.max(1, Math.min(8, parseInt(process.env.BULK_FETCH_CONC, 10) || 3)));   // 뒤에서 다시 받기 — 동시에 3개 제품 (H16)
 // 다시 해도 못 가져온 이미지: lg.com 원본 주소를 직접 열어 본다 — lg.com 에서도 없으면(404 · 410) PDP 에 없는 게 맞다 → 문제 아님
 async function settleImg(ai) {
   const img = (ai || []).find((x) => x.k === 'img'); if (!img || img.ok || !(img.at || []).length) return ai;
@@ -883,6 +909,8 @@ async function retryLater(j, it, same) {
     if (all.every((x) => x.check === 'removed')) break;   // 사람이 이번 엑셀에서 뺐으면 그만
     const plan = fixPlan(it, it.ai); if (!plan) break;
     const doCrawl = plan.crawl && (it.crawls || 0) < MAX_CRAWLS, doDraw = plan.draw && (it.tries || 0) < drawsFor(it.ai);
+    const doFetch = !doCrawl && !doDraw && plan.fetch && (it.fetches || 0) < FETCH_GAP.length;
+    if (doFetch) { await refetch(j, it, all); continue; }
     if (!doCrawl && !doDraw) break;
     // 화면에 무엇을 다시 하는지 알린다 (2026-11-28): 'crawl' lg.com 에서 다시 크롤 · 'draw' PDP 를 다시 그림 — 문제는 it.ai 그대로
     await transact(j, async () => { for (const x of all) x.redo = doCrawl ? 'crawl' : 'draw'; await persist(j, true); });
@@ -916,7 +944,41 @@ async function retryLater(j, it, same) {
     });
     await transact(j, () => persist(j, true));
   }
+  await giveUpFetch(j, it, all);
   await transact(j, async () => { for (const x of all) { delete x.retrying; delete x.redo; } await persist(j, true); });
+}
+// 서버가 못 받은 lg.com 이미지 (2026-12-07): 간격(FETCH_GAP)을 두고 사본으로 다시 받기 → 다 받아지면(또는 lg.com 에 없음) 다시 그리기.
+//   기다리는 동안 화면은 '준비 중'(redo 'fetch') — 제작자가 정할 것이 아니다. 받기는 가볍다(사본 · 같은 주소는 한 번) — 그리기만 retrySlot
+async function refetch(j, it, all) {
+  const k = it.fetches || 0, row = (it.ai || []).find((x) => x.k === 'fetch') || { src: [] };
+  await transact(j, async () => { for (const x of all) { x.redo = 'fetch'; x.fetches = k + 1; } await persist(j, true); });
+  await sleep(Math.round(FETCH_GAP[k] * (0.75 + Math.random() * 0.5)));   // 흔들기 (H16): 140개가 같은 순간 lg.com 에 가지 않게
+  if (all.every((x) => x.check === 'removed')) return;
+  // 한 번에 FETCH_CONC 개 제품만 받고, 막힘(COOL)이면 풀릴 때까지 기다렸다 (image-cache settle)
+  const failed = (await fetchSlot(() => imgCache().settle(row.src || [], 60 * 1000))).fail;
+  const log = { at: Date.now(), try: k + 1, n: (row.src || []).length, failed: failed.length, err: failed[0] ? failed[0].err : '' };
+  await transact(j, () => { for (const x of all) x.fetchLog = [...(x.fetchLog || []), log].slice(-FETCH_GAP.length); });
+  if (failed.length) { console.warn('[bulk] lg.com image fetch retry', j.id, it.slug, `${k + 1}/${FETCH_GAP.length}`, `${failed.length}/${log.n}`, log.err); return; }
+  await retrySlot(async () => {
+    try {
+      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check }) : contentFor(j.channel, it.url, { fresh: true, check: j.check })));
+      if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
+      await commitRender(j, all, c, aiChecks(j, it, c));
+      for (const x of all) require('./slice-preview').ensure(x.imgs).catch(() => {});
+    } catch (e) { console.warn('[bulk] lg.com image redraw', j.id, it.slug, e.message); }
+  });
+  await transact(j, () => persist(j, true));
+}
+// 끝까지 못 받음: 'fetch' 행을 받기 막음(blocked)으로 — 빈칸 있는 PDP 를 엑셀에 넣지 않는다. 제작자용 '빠진 이미지'가 아니라 시스템 상태 한 줄 (화면 w_fetch)
+//   어드민용 기록: 서버 로그 + 작업 기록의 it.fetchLog (시도마다 시각 · 못 받은 수 · 오류)
+async function giveUpFetch(j, it, all) {
+  const row = (it.ai || []).find((x) => x.k === 'fetch' && !x.ok);
+  if (!row || row.gaveUp || all.every((x) => x.check === 'removed')) return;
+  console.warn('[bulk] lg.com image fetch gave up', j.id, it.slug, `tries ${it.fetches || 0}`, `images ${row.n}`, (row.src || []).slice(0, 3).join(' '));
+  await transact(j, async () => {
+    for (const x of all) { const r = (x.ai || []).find((y) => y.k === 'fetch'); if (r) Object.assign(r, { gaveUp: true, blocked: true }); }
+    await persist(j, true);
+  });
 }
 async function redoAll(j, its) {
   await Promise.all(units(its).map(([first, ...rest]) => redo(j, first, rest)));
@@ -930,7 +992,13 @@ async function redo(j, it, same = []) {
     catalog.invalidate();
     const c = it.bundle ? await contentForBundle(j.channel, it, it.bundleTitle, { check: j.check }) : await contentFor(j.channel, it.url, { check: j.check });
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
-    await commitRender(j, [it, ...same], c, aiChecks(j, it, c));
+    const ai = aiChecks(j, it, c);
+    await commitRender(j, [it, ...same], c, ai);
+    // 서버가 못 받은 이미지가 있으면 사람이 누른 '다시 준비'도 뒤에서 이어서 받는다 (자동 재시도와 같은 규칙)
+    if (ai.some((x) => x.k === 'fetch')) {
+      await transact(j, () => { for (const x of [it, ...same]) { x.retrying = 1; x.fetches = 0; delete x.fetchLog; } });
+      retryLater(j, it, same).catch((e) => console.warn('[bulk] lg.com image retry', j.id, it.slug, e.message));
+    }
   } catch (e) {
     await transact(j, () => {
       for (const x of [it, ...same]) Object.assign(x, { status: x.error && !x.imgs ? 'failed' : 'ok',
@@ -1246,5 +1314,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

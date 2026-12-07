@@ -30,6 +30,9 @@ const store = require('./store');
 const peer = require('./peer');
 
 const INTERNAL = crypto.randomBytes(24).toString('hex');   // 시작할 때마다 새로 — 메모리에만
+// 이 서버가 띄운 파이썬(슬라이스 그리기 · 크롤)이 이 서버의 API(이미지 사본 · lg-fetch · 이미지 중계)를 부를 때도 같은 머리를 붙이게 (2026-12-07).
+//   없으면 AUTH_MODE=on 에서 그 요청이 401 로 막혀 슬라이스의 lg.com 이미지가 전부 빈칸이 된다 (staging TikTok TH 22개 → 'Missing lg.com image')
+process.env.CLIA_INTERNAL = INTERNAL;
 const accounts = () => /^(on|1|true|yes)$/i.test(String(process.env.ACCOUNTS || '').trim());
 const adminConsole = () => !accounts() && /^(on|1|true|yes)$/i.test(String(process.env.ADMIN_CONSOLE || '').trim());   // 허브 계정은 끄고 어드민만
 const mode = () => (!accounts() ? 'off' : ['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');

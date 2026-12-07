@@ -44,46 +44,46 @@
     en: { archive: 'PDP Clinic', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
       okIn: 'Looks good · keep',
       rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs checking` : `${n} PDPs need checking`), rsAll: (n) => (n === 1 ? `${n} PDP is ready` : `All ${n} PDPs are ready`), rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
-      rcCrawl: 'Fetching from lg.com again…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Marked as checked once it succeeds', chk: 'Checked',
+      rcCrawl: 'Fetching from lg.com again…', rcFetch: 'Getting images from lg.com · retrying automatically…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Marked as checked once it succeeds', chk: 'Checked',
       allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} ${n === 1 ? 'image' : 'images'}`, moreRows: (n) => `+ ${n} more ${n === 1 ? 'row' : 'rows'}`, confirmDl: (n) => `Confirm ${n} & download` },
     th: { archive: 'PDP Clinic', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
       okIn: 'ใช้ได้ · ใส่ไว้',
       rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ${n} รายการต้องตรวจสอบ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
-      rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะขึ้นว่า “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
+      rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcFetch: 'กำลังดึงรูปจาก lg.com · ลองใหม่อัตโนมัติ…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะขึ้นว่า “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
       allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'รายละเอียด', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} รายการและดาวน์โหลด` },
     ko: { archive: 'PDP Clinic', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
       okIn: '이대로 포함',
       rsFix: (n) => `${n}개 자동 수정 중`, rsFixAll: (n) => `PDP ${n}개를 자동으로 고치고 있어요`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP가 ${n}개 있어요`, rsAll: (n) => `PDP ${n}개 모두 준비됐어요`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
-      rcCrawl: 'lg.com에서 다시 가져오는 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '재시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
+      rcCrawl: 'lg.com에서 다시 가져오는 중…', rcFetch: 'lg.com에서 이미지를 받는 중 · 자동으로 다시 시도 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '재시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
       allDone: '모두 확인했어요', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
     de: { archive: 'PDP Clinic', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
       okIn: 'Passt · übernehmen',
       rsFix: (n) => (n === 1 ? `${n} wird automatisch korrigiert` : `${n} werden automatisch korrigiert`), rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => (n === 1 ? `${n} PDP ist bereit` : `Alle ${n} PDPs sind bereit`), rv: 'Prüfen', redoN: (n) => (n === 1 ? `${n} wird neu vorbereitet…` : `${n} werden neu vorbereitet…`),
-      rcCrawl: 'Wird erneut von lg.com geladen…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
+      rcCrawl: 'Wird erneut von lg.com geladen…', rcFetch: 'Bilder werden von lg.com geladen · automatischer neuer Versuch…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
       allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => (n === 1 ? '1 Bild' : `${n} Bilder`), moreRows: (n) => (n === 1 ? '+ 1 weitere Zeile' : `+ ${n} weitere Zeilen`), confirmDl: (n) => `${n} bestätigen & herunterladen` },
     ar: { archive: 'PDP Clinic', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
       okIn: 'سليم · تضمين',
       rsFix: (n) => `جارٍ إصلاح ${n} تلقائيًا`, rsFixAll: (n) => `جارٍ إصلاح ${n} PDP تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} PDP بحاجة إلى مراجعة`, rsAll: (n) => `جميع صفحات PDP جاهزة (${n})`, rv: 'مراجعة', redoN: (n) => `جارٍ تجهيز ${n} مجددًا…`,
-      rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcDraw: 'جارٍ تجهيز PDP مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'يُعلَّم «تم التحقق» عند النجاح', chk: 'تم التحقق',
+      rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcFetch: 'جارٍ جلب الصور من lg.com · إعادة المحاولة تلقائيًا…', rcDraw: 'جارٍ تجهيز PDP مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'يُعلَّم «تم التحقق» عند النجاح', chk: 'تم التحقق',
       allDone: 'تم التحقق من الكل', colModel: 'الطراز', colDesc: 'الوصف', imgsN: (n) => ({ one: 'صورة واحدة', two: 'صورتان', few: `${n} صور` })[new Intl.PluralRules('ar').select(n)] || `${n} صورة`, moreRows: (n) => `+ ${({ one: 'صف آخر', two: 'صفّان آخران', few: `${n} صفوف أخرى`, many: `${n} صفًا آخر` })[new Intl.PluralRules('ar').select(n)] || `${n} صف آخر`}`, confirmDl: (n) => `تأكيد ${n} وتنزيل` },
   };
   // 문제 문구 (2026-11-27 장혁 피드백 '단순하게'): 오른쪽 칸 맨 위 큰 한 문장 · 다섯 언어 같은 톤. w_* 는 그리드 칸 아래 짧은 글
   const TXP = {
     en: { fam: { dish: 'Dishwasher', tower: 'WashTower', wd: 'Washer-dryer', styler: 'Styler', dryer: 'Dryer', washer: 'Washer', fridge: 'Refrigerator', buds: 'Earbuds', soundbar: 'Soundbar', speaker: 'Speaker', monitor: 'Monitor', tv: 'TV', ac: 'Air conditioner', purifier: 'Air purifier', dehum: 'Dehumidifier', micro: 'Microwave', vacuum: 'Vacuum', laptop: 'Laptop', projector: 'Projector' },
-      bImg: 'Missing lg.com image', bLines: 'Missing lg.com text', bSum: 'Couldn’t create the Thai summary', bSpec: 'Missing lg.com spec table', bFail: "Couldn’t create the PDP", noOrig: 'Original image unavailable', noLocation: 'Can’t show where this is in the PDP', bSpecUnknown: 'Couldn’t verify lg.com specs', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Part of the Excel PDP was cut to fit Shopee limits',
-      w_img: (n) => `${n} missing image${n === 1 ? '' : 's'}`, w_txt: (n) => `${n} missing line${n === 1 ? '' : 's'}`, w_spec: 'Missing spec table', w_sum: 'No Thai summary', nextP: 'Next' },
+      bImg: 'Missing lg.com image', bFetch: 'Couldn’t get images from lg.com · automatic retries failed', bLines: 'Missing lg.com text', bSum: 'Couldn’t create the Thai summary', bSpec: 'Missing lg.com spec table', bFail: "Couldn’t create the PDP", noOrig: 'Original image unavailable', noLocation: 'Can’t show where this is in the PDP', bSpecUnknown: 'Couldn’t verify lg.com specs', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Part of the Excel PDP was cut to fit Shopee limits',
+      w_img: (n) => `${n} missing image${n === 1 ? '' : 's'}`, w_fetch: 'Couldn’t get images from lg.com', w_txt: (n) => `${n} missing line${n === 1 ? '' : 's'}`, w_spec: 'Missing spec table', w_sum: 'No Thai summary', nextP: 'Next' },
     th: { fam: { dish: 'เครื่องล้างจาน', tower: 'WashTower', wd: 'เครื่องซักอบผ้า', styler: 'สไตเลอร์', dryer: 'เครื่องอบผ้า', washer: 'เครื่องซักผ้า', fridge: 'ตู้เย็น', buds: 'หูฟังไร้สาย', soundbar: 'ซาวด์บาร์', speaker: 'ลำโพง', monitor: 'จอมอนิเตอร์', tv: 'ทีวี', ac: 'เครื่องปรับอากาศ', purifier: 'เครื่องฟอกอากาศ', dehum: 'เครื่องลดความชื้น', micro: 'ไมโครเวฟ', vacuum: 'เครื่องดูดฝุ่น', laptop: 'แล็ปท็อป', projector: 'โปรเจกเตอร์' },
-      bImg: 'รูปจาก lg.com หายไป', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่สำเร็จ', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่สำเร็จ', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'เช็กสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'PDP ใน Excel ถูกตัดบางส่วนตามข้อจำกัดของ Shopee',
-      w_img: (n) => `รูปหายไป ${n} รูป`, w_txt: (n) => `ข้อความหายไป ${n} บรรทัด`, w_spec: 'ไม่มีตารางสเปก', w_sum: 'ไม่มีสรุปภาษาไทย', nextP: 'ถัดไป' },
+      bImg: 'รูปจาก lg.com หายไป', bFetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ · ลองใหม่อัตโนมัติแล้วไม่สำเร็จ', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่สำเร็จ', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่สำเร็จ', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'เช็กสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'PDP ใน Excel ถูกตัดบางส่วนตามข้อจำกัดของ Shopee',
+      w_img: (n) => `รูปหายไป ${n} รูป`, w_fetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ', w_txt: (n) => `ข้อความหายไป ${n} บรรทัด`, w_spec: 'ไม่มีตารางสเปก', w_sum: 'ไม่มีสรุปภาษาไทย', nextP: 'ถัดไป' },
     ko: { fam: { dish: '식기세척기', tower: '워시타워', wd: '세탁건조기', styler: '스타일러', dryer: '건조기', washer: '세탁기', fridge: '냉장고', buds: '이어버드', soundbar: '사운드바', speaker: '스피커', monitor: '모니터', tv: 'TV', ac: '에어컨', purifier: '공기청정기', dehum: '제습기', micro: '전자레인지', vacuum: '청소기', laptop: '노트북', projector: '프로젝터' },
-      bImg: 'lg.com 원본 이미지가 빠졌어요', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 만들지 못했어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 찾을 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한 때문에 Excel에 PDP를 다 담지 못했어요',
-      w_img: (n) => `빠진 이미지 ${n}장`, w_txt: (n) => `빠진 문구 ${n}줄`, w_spec: '빠진 스펙 표', w_sum: '태국어 요약 없음', nextP: '다음' },
+      bImg: 'lg.com 원본 이미지가 빠졌어요', bFetch: 'lg.com에서 이미지를 못 받아왔어요 · 자동 재시도 실패', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 만들지 못했어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 찾을 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한 때문에 Excel에 PDP를 다 담지 못했어요',
+      w_img: (n) => `빠진 이미지 ${n}장`, w_fetch: 'lg.com에서 이미지를 못 받아왔어요', w_txt: (n) => `빠진 문구 ${n}줄`, w_spec: '빠진 스펙 표', w_sum: '태국어 요약 없음', nextP: '다음' },
     de: { fam: { dish: 'Geschirrspüler', tower: 'WashTower', wd: 'Waschtrockner', styler: 'Styler', dryer: 'Trockner', washer: 'Waschmaschine', fridge: 'Kühlschrank', buds: 'Ohrhörer', soundbar: 'Soundbar', speaker: 'Lautsprecher', monitor: 'Monitor', tv: 'Fernseher', ac: 'Klimaanlage', purifier: 'Luftreiniger', dehum: 'Luftentfeuchter', micro: 'Mikrowelle', vacuum: 'Staubsauger', laptop: 'Laptop', projector: 'Beamer' },
-      bImg: 'Bild von lg.com fehlt', bLines: 'Text von lg.com fehlt', bSum: 'Thailändische Zusammenfassung nicht erstellt', bSpec: 'Technische Daten von lg.com fehlen', bFail: 'PDP konnte nicht erstellt werden', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'Technische Daten von lg.com nicht prüfbar', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Excel-PDP wegen Shopee-Limit gekürzt',
-      w_img: (n) => (n === 1 ? `${n} Bild fehlt` : `${n} Bilder fehlen`), w_txt: (n) => (n === 1 ? `${n} Textzeile fehlt` : `${n} Textzeilen fehlen`), w_spec: 'Technische Daten fehlen', w_sum: 'Keine thailändische Zusammenfassung', nextP: 'Weiter' },
+      bImg: 'Bild von lg.com fehlt', bFetch: 'Bilder von lg.com nicht geladen · automatische Versuche fehlgeschlagen', bLines: 'Text von lg.com fehlt', bSum: 'Thailändische Zusammenfassung nicht erstellt', bSpec: 'Technische Daten von lg.com fehlen', bFail: 'PDP konnte nicht erstellt werden', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'Technische Daten von lg.com nicht prüfbar', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Excel-PDP wegen Shopee-Limit gekürzt',
+      w_img: (n) => (n === 1 ? `${n} Bild fehlt` : `${n} Bilder fehlen`), w_fetch: 'Bilder von lg.com nicht geladen', w_txt: (n) => (n === 1 ? `${n} Textzeile fehlt` : `${n} Textzeilen fehlen`), w_spec: 'Technische Daten fehlen', w_sum: 'Keine thailändische Zusammenfassung', nextP: 'Weiter' },
     ar: { fam: { dish: 'غسالة صحون', tower: 'WashTower', wd: 'غسالة ومجففة', styler: 'ستايلر', dryer: 'مجفف', washer: 'غسالة', fridge: 'ثلاجة', buds: 'سماعات أذن', soundbar: 'ساوندبار', speaker: 'مكبر صوت', monitor: 'شاشة', tv: 'تلفزيون', ac: 'مكيف', purifier: 'منقي هواء', dehum: 'مزيل رطوبة', micro: 'ميكروويف', vacuum: 'مكنسة كهربائية', laptop: 'لابتوب', projector: 'بروجكتور' },
-      bImg: 'صورة lg.com مفقودة', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص بالتايلاندية', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'موضعها في PDP غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يلزم إعادة تجهيز PDP لملف Excel', bLimit: 'حدود Shopee اقتطعت جزءًا من PDP في Excel',
-      w_img: (n) => ({ one: 'صورة مفقودة', two: 'صورتان مفقودتان', few: `${n} صور مفقودة` })[new Intl.PluralRules('ar').select(n)] || `${n} صورة مفقودة`, w_txt: (n) => ({ one: 'سطر مفقود', two: 'سطران مفقودان', few: `${n} أسطر مفقودة`, many: `${n} سطرًا مفقودًا` })[new Intl.PluralRules('ar').select(n)] || `${n} سطر مفقود`, w_spec: 'جدول المواصفات مفقود', w_sum: 'لا يوجد ملخص بالتايلاندية', nextP: 'التالي' },
+      bImg: 'صورة lg.com مفقودة', bFetch: 'تعذّر جلب الصور من lg.com · فشلت إعادة المحاولة التلقائية', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص بالتايلاندية', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'موضعها في PDP غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يلزم إعادة تجهيز PDP لملف Excel', bLimit: 'حدود Shopee اقتطعت جزءًا من PDP في Excel',
+      w_img: (n) => ({ one: 'صورة مفقودة', two: 'صورتان مفقودتان', few: `${n} صور مفقودة` })[new Intl.PluralRules('ar').select(n)] || `${n} صورة مفقودة`, w_fetch: 'تعذّر جلب الصور من lg.com', w_txt: (n) => ({ one: 'سطر مفقود', two: 'سطران مفقودان', few: `${n} أسطر مفقودة`, many: `${n} سطرًا مفقودًا` })[new Intl.PluralRules('ar').select(n)] || `${n} سطر مفقود`, w_spec: 'جدول المواصفات مفقود', w_sum: 'لا يوجد ملخص بالتايلاندية', nextP: 'التالي' },
   };
   // 신규 등록 · 예상 시간 (2026-11-30): 오래 걸리면 시작 전에 '모든 제품 준비까지 약 X' (신규 가져오기 + PDP 만들기, 사람의 Check 는 빼고)
   //   진행 중에는 등록 수 · 남은 시간. 시간 표기(분 · 시간 · 범위)는 bulk-i18n.js BULK_DUR
@@ -249,13 +249,15 @@
   const aiRows = (u) => (u[0].empty ? [] : u[0].status === 'failed' ? [{ k: 'fail', ok: false, msg: u[0].error }] : u[0].ai || []);
   // 이미지: 슬라이스에서 못 가져온 것이나 크롤에서 빠진 것이나 사람 눈에는 같은 '빠진 이미지'
   const whyImg = (x) => C.T.w_img(x.n);
-  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => C.T.w_sum, spec: () => x.unknown ? C.T.bSpecUnknown : C.T.w_spec, preview: () => C.T.bPreview, n12: () => C.T.bLimit, fail: () => C.T.w_fail, redo: () => C.T.w_fail }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
+  const shown = (x) => !x.ok && !(x.sys && !x.gaveUp);   // 서버가 아직 다시 받는 중인 이미지는 문제로 적지 않는다 (2026-12-07)
+  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => C.T.w_sum, spec: () => x.unknown ? C.T.bSpecUnknown : C.T.w_spec, preview: () => C.T.bPreview, n12: () => C.T.bLimit, fetch: () => C.T.w_fetch, fail: () => C.T.w_fail, redo: () => C.T.w_fail }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const EZ = { out: 'cubic-bezier(.16,1,.3,1)', p3out: 'cubic-bezier(.33,1,.68,1)', p3in: 'cubic-bezier(.32,0,.67,0)', io: 'cubic-bezier(.45,0,.55,1)' };
   const busy = (u) => u.some((x) => x.status === 'working' || x.retrying);
   // 자동 재시도에서 지금 하는 일 (2026-11-28, 서버 retryLater 가 it.redo 를 둔다): crawl lg.com 다시 크롤 · draw PDP 다시 그림 · 없으면 차례 기다림. 사람이 누른 '다시 준비'는 null
-  const redoOf = (u) => { const it = u.find((x) => x.retrying); return !it ? null : it.redo === 'crawl' || it.redo === 'draw' ? it.redo : 'wait'; };
-  const redoLine = (u) => ({ crawl: C.T.rcCrawl, draw: C.T.rcDraw, wait: C.T.rcWait }[redoOf(u)] || C.T.redoing);
+  //   fetch (2026-12-07): 서버가 lg.com 이미지를 다시 받는 중 — 제작자가 정할 것이 아니라 '준비 중'
+  const redoOf = (u) => { const it = u.find((x) => x.retrying); return !it ? null : it.redo === 'crawl' || it.redo === 'draw' || it.redo === 'fetch' ? it.redo : 'wait'; };
+  const redoLine = (u) => ({ crawl: C.T.rcCrawl, draw: C.T.rcDraw, fetch: C.T.rcFetch, wait: C.T.rcWait }[redoOf(u)] || C.T.redoing);
   const settled = (u) => u.every((x) => x.status === 'ok' || x.status === 'failed' || x.status === 'cancelled');
   const passed = (u) => !busy(u) && u.every((x) => x.status === 'ok') && aiRows(u).every((x) => x.ok);
   const isRemoved = (u) => u.every((x) => x.check === 'removed');
@@ -278,6 +280,8 @@
         if ((check.bad || 0) > broken.length || (check.lg || 0) > missing.length || (!broken.length && !missing.length)) {
           out.push({ kind: 'img' });
         }
+      } else if (check.k === 'fetch') {
+        if (check.gaveUp) out.push({ kind: 'fetch' });   // 시스템 상태 (자동 재시도를 다 하고도 못 받음) — 위치 표시 없음
       } else if (check.k === 'txt' || check.k === 'spec' || check.k === 'sum' || check.k === 'preview' || check.k === 'n12') {
         const kind = check.k === 'txt' ? 'lines' : check.unknown && check.k === 'spec' ? 'specUnknown' : check.k;
         const issues = check.issues && check.issues.length ? check.issues : [{ lines: check.lines }];
@@ -318,7 +322,7 @@
     C.dk.root.appendChild(el); cardState(el, u); return el;
   }
   function cardState(el, u) {
-    const bad = aiRows(u).filter((x) => !x.ok);
+    const bad = aiRows(u).filter(shown);
     el.classList.toggle('dk-busy', busy(u)); el.classList.toggle('dk-ok', passed(u)); el.classList.toggle('dk-rm', isRemoved(u));
     // 사람이 정할 문제가 남은 카드: 나머지 장은 어둡게, 문제 장만 선명하게 (CSS .dk-prob)
     el.classList.toggle('dk-prob', !passed(u) && !isRemoved(u) && !busy(u) && !isOk(u) && el._issues.length > 0);
@@ -467,7 +471,7 @@
     }
     function paint(t, u, anim) {
       const prev = t._cat, cat = catOf(u, G.landed.has(t._k)), changed = cat !== 'wait' && fill(t, u);
-      const rd = cat === 'busy' ? redoOf(u) : null, reasons = aiRows(u).filter((x) => !x.ok).map(why).join(' · '), sk = [cat, rd, reasons].join('|');
+      const rd = cat === 'busy' ? redoOf(u) : null, reasons = aiRows(u).filter(shown).map(why).join(' · '), sk = [cat, rd, reasons].join('|');
       // 결과 화면에서 다시 준비 · 자동 재시도가 통과: 잠깐(~1초) 썸네일 가운데 ✓ 확인됨 (어둡게 덮인 것이 걷히며) → rowNow 가 줄에서 뺀다
       if (!t._checked && prev === 'busy' && cat === 'ok' && G.root.classList.contains('gd-rs') && !t.classList.contains('gd-hide')) {
         t._checked = performance.now(); t._sk = null;
@@ -478,7 +482,7 @@
       }
       if (t._sk !== sk && !t._checked) {   // 상태 (다시 크롤 · 다시 그림 · 기다림이 바뀌어도)
         t._sk = sk;
-        t.className = `gd-it gd-${cat}${rd ? ' gd-rd gd-' + (rd === 'wait' ? 'queue' : rd) : ''}${G.vis.has(t) ? ' gd-vis' : ''}${t.classList.contains('gd-hide') ? ' gd-hide' : ''}`;
+        t.className = `gd-it gd-${cat}${rd ? ' gd-rd gd-' + (rd === 'wait' ? 'queue' : rd === 'fetch' ? 'draw' : rd) : ''}${G.vis.has(t) ? ' gd-vis' : ''}${t.classList.contains('gd-hide') ? ' gd-hide' : ''}`;
         const st = t.querySelector('.gd-st');
         if (rd) {   // 자동 재시도: 썸네일 가운데(어둡게 · 흐리게 덮고) 지금 하는 일 · 성공하면 확인됨. 찾은 문제는 다른 칸처럼 칸 아래
           cover(t, `<span class="gd-o2">${e(redoLine(u))}</span><span class="gd-o3">${e(T.rcHint)}</span>`);
@@ -758,7 +762,7 @@
     // 오른쪽 칸 (2026-11-27 장혁 피드백 '단순하게'): 맨 위 큰 한 문장(무슨 일인지) + 그 아래 lg.com 원본(빠진 문구 · 이미지). 화면에 같은 말은 한 번만.
     //   카드 바로 옆, 꼭지가 문제 자리를 가리킴. 문제가 여럿이면 칸 바로 밑에 '1/3 ⌄' — 누르면 다음 문제로, 칸 내용도 그 문제 것으로
     const cmpEl = document.getElementById('dkCmp'), cmpBox = cmpEl.querySelector('.dk-cmp-box'), cmpH = cmpEl.querySelector('.dk-cmp-h'), cmpB = cmpEl.querySelector('.dk-cmp-b'), cmpS = cmpEl.querySelector('.dk-cmp-s'), cmpN = cmpEl.querySelector('.dk-cnav');
-    const HEAD = { img: T.bImg, lines: T.bLines, sum: T.bSum, spec: T.bSpec, specUnknown: T.bSpecUnknown, preview: T.bPreview, n12: T.bLimit, fail: T.bFail };
+    const HEAD = { img: T.bImg, lines: T.bLines, sum: T.bSum, spec: T.bSpec, specUnknown: T.bSpecUnknown, preview: T.bPreview, n12: T.bLimit, fetch: T.bFetch, fail: T.bFail };
     let cmpT = 0, pointFrame = 0, sliding = false;
     function cmp(later) {
       if (later) {
@@ -992,7 +996,7 @@
       }
       // 위엔 모델명과 제품군만 표시.
       const fam = familyOf(u);
-      const aiBad = !busy(u) && !empty(u) && aiRows(u).some((x) => !x.ok), nAnn = ((it.change && it.change.annotations) || []).length;
+      const aiBad = !busy(u) && !empty(u) && aiRows(u).some((x) => !x.ok && !x.sys), nAnn = ((it.change && it.change.annotations) || []).length;
       cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>`
         : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}</div>`);
       cmp();

@@ -152,4 +152,56 @@ router.get('/api/v1/img-cache', async (req, res) => {
   }
 });
 
-module.exports = Object.assign(api, { router, get, lgUrl, sniff });
+// lg.com 이 막는 중이면 풀릴 때까지 남은 시간 (ms, 0 = 안 막힘)
+const coolLeft = () => Math.max(0, coolUntil - Date.now());
+const nap = (ms) => new Promise((r) => setTimeout(r, ms));
+/**
+ * 여러 lg.com 이미지를 사본으로 받아 둔다 (2026-12-07, H3 — 슬라이스 그리기 · 벌크 · 검토 · 빌더가 같이 쓴다).
+ * 막힘(COOL) 동안은 바로 실패하므로, 막혀서 실패한 것은 막힘이 풀릴 때까지 기다렸다 다시 — 시간 한도(waitMs) 안에서.
+ * → { got: [src], gone: [src], fail: [{ src, err }] }   (gone = lg.com 404 · 410, fail = 서버가 못 받음)
+ */
+async function settle(srcs, waitMs = 120000) {
+  const until = Date.now() + waitMs;
+  const left = new Set([...new Set(srcs || [])].filter((s) => lgUrl(s)));
+  const out = { got: [], gone: [], fail: [] };
+  for (let round = 0; left.size; round++) {
+    const res = await Promise.all([...left].map((s) => module.exports.get(s).then(() => [s, null], (e) => [s, e])));
+    const again = [];
+    for (const [s, e] of res) {
+      if (!e) out.got.push(s); else if (e.gone) out.gone.push(s); else if (e.blocked) again.push([s, e]);   // 막힘만 기다렸다 다시 — 그 밖은 fromLg 가 이미 다시 해 봤다
+      else out.fail.push({ src: s, err: String(e.message || e).slice(0, 120) });
+      if (!e || !e.blocked) left.delete(s);
+    }
+    const wait = coolLeft() + 250 * (round + 1);
+    if (!again.length || Date.now() + wait > until) { for (const [s, e] of again) out.fail.push({ src: s, err: String(e.message || e).slice(0, 120) }); break; }
+    await nap(wait);
+  }
+  return out;
+}
+/** HTML 안의 lg.com 이미지 주소 (src · data-src) */
+function lgSrcs(html) {
+  const urls = new Set();
+  for (const m of String(html || '').matchAll(/(?:src|data-src)="(https:\/\/[^"]+)"/g)) { const u = lgUrl(m[1].replace(/&amp;/g, '&')); if (u) urls.add(u.href); }
+  return [...urls];
+}
+/**
+ * 그린 뒤 빈칸 이미지 나누기 (2026-12-07, 장혁 결정 — 서버가 못 받은 것은 제작자 문제가 아니다). broken 항목에 표시를 단다:
+ *   lgGone  lg.com 404 · 410 — lg.com 에도 없다 (문제 아님)
+ *   sys     'got' 사본이 지금은 있음(다시 그리면 채워짐) · 'fail' 서버가 못 받음(막힘 · 시간 초과) — 뒤에서 다시 받고 다시 그린다
+ *   표시 없음 — lg.com 이 아닌 주소 등, 예전처럼 빠진 이미지
+ */
+async function sortBroken(list, waitMs = 30000) {
+  const lg = (list || []).filter((b) => b && lgUrl(b.src));
+  if (!lg.length) return list;
+  const r = await settle(lg.map((b) => b.src), waitMs);
+  const got = new Set(r.got), gone = new Set(r.gone), fail = new Map(r.fail.map((x) => [x.src, x.err]));
+  for (const b of lg) {
+    delete b.sys; delete b.lgGone; delete b.err;
+    if (gone.has(b.src)) b.lgGone = 1;
+    else if (got.has(b.src)) b.sys = 'got';
+    else { b.sys = 'fail'; b.err = fail.get(b.src) || ''; }
+  }
+  return list;
+}
+
+module.exports = Object.assign(api, { router, get, lgUrl, sniff, coolLeft, settle, lgSrcs, sortBroken });

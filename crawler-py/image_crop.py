@@ -19,6 +19,11 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
 
 
+def _internal() -> dict:   # 이 서버의 API(이미지 중계)를 부를 때 붙이는 머리 — auth/guard.js CLIA_INTERNAL (2026-12-07)
+    v = os.environ.get("CLIA_INTERNAL")
+    return {"x-clia-internal": v} if v else {}
+
+
 def image_proxy() -> Optional[str]:
     """같은 서버의 이미지 중계 (/api/proxy-image?url=). 배포 서버(데이터센터 IP)에서는 Python 이 LG.com 이미지를
     직접 요청하면 403 으로 막히고, Node 중계는 통과한다 (2026-10-16 확인). CLIA_IMAGE_PROXY 가 없으면 PORT(서버 포트)로 만든다."""
@@ -41,7 +46,7 @@ def fetch_bytes(url: str, timeout: int = 20) -> bytes:
         proxy = image_proxy()
         if not proxy:
             raise
-        r = requests.get(proxy + quote(url, safe=""), headers=headers, timeout=timeout)
+        r = requests.get(proxy + quote(url, safe=""), headers={**headers, **_internal()}, timeout=timeout)
         r.raise_for_status()
         return r.content
 

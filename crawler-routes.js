@@ -137,7 +137,7 @@ function willCrawlCapture(url) {
 }
 function crawlCapture(url, slug) {
   if (!willCrawlCapture(url)) return;
-  fetch(`http://127.0.0.1:${process.env.PORT || 3001}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  fetch(`http://127.0.0.1:${process.env.PORT || 3001}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() },
     body: JSON.stringify({ url, force: true, via: 'direct' }) })
     .then((r) => r.json())
     .then((j) => {
