@@ -146,7 +146,7 @@ test('screens: compare line, Retry on server holds, "N preparing" blocks downloa
   assert.match(ck, /retry: !chk && sysH, remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty\(u\)/);
   // 받기: 준비 중이면 기다림 · 받기 단계 위 줄과 Review 위 줄에 'N not prepared on the server'
   assert.match(ck, /while \(prepping\(\)\) \{ alertLine\(core, T\.prepN\(prepping\(\)\)\)/);
-  assert.match(ck, /sy \? T\.sysN\(sy\) : ''\]\.filter\(Boolean\)\.join\(' · '\)\)\}<\/span>`; \};\n  const dlBtn/);
+  assert.match(ck, /const doneLine = [^\n]*\n[^\n]*sysHold[^\n]*\n[^\n]*sy \? T\.sysN\(sy\) : ''/);   // 받기 위 줄
   assert.match(ck, /const MAXR = 9, sysRows = rows\.filter\(\(r\) => sysHold\(r\.u\)\)/);
   assert.match(rv, /<b class="rv-n" id="rvSys"><\/b>/);
   assert.match(rv, /go\.disabled = C2\.job\.status !== 'ready' \|\| k\.running\(\) \|\| prepN > 0/);
