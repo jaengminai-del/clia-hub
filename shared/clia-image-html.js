@@ -14,15 +14,18 @@
  */
 (function () {
   const T = {
-    en: { busy: '⏳ Building images…', done: (n) => `✓ Copied (${n} images)`, cut: (n, all) => `✓ Copied ${n} image URLs (first ${n} of ${all})`, lock: 'Click "Done editing" first.',
+    en: { fetching: 'Getting images from lg.com · retrying automatically', fetchFail: 'Couldn’t get images from lg.com. Nothing was copied — try again in a few minutes.', busy: '⏳ Building images…', done: (n) => `✓ Copied (${n} images)`, cut: (n, all) => `✓ Copied ${n} image URLs (first ${n} of ${all})`, lock: 'Click "Done editing" first.',
           fail: 'Image HTML failed: ', manual: 'Copy the HTML below (Ctrl/⌘+C) and paste it into the marketplace HTML editor.', close: 'Close', copy: 'Copy', summaryFail: 'Copied the images only — the product summary could not be made: ' },
-    ko: { busy: '⏳ 이미지 만드는 중…', done: (n) => `✓ 복사됨 (이미지 ${n}장)`, cut: (n, all) => `✓ 이미지 주소 ${n}개 복사됨 (${all}장 중 앞 ${n}장)`, lock: '편집을 마치려면 먼저 잠금(Lock)을 눌러 주세요.',
+    ko: { fetching: 'lg.com에서 이미지를 받는 중 · 자동으로 다시 시도', fetchFail: 'lg.com에서 이미지를 못 받아왔어요. 복사하지 않았어요 — 몇 분 뒤 다시 해 주세요.', busy: '⏳ 이미지 만드는 중…', done: (n) => `✓ 복사됨 (이미지 ${n}장)`, cut: (n, all) => `✓ 이미지 주소 ${n}개 복사됨 (${all}장 중 앞 ${n}장)`, lock: '편집을 마치려면 먼저 잠금(Lock)을 눌러 주세요.',
           fail: '이미지형 HTML 생성 실패: ', manual: '아래 HTML 을 복사(Ctrl/⌘+C)해서 마켓 HTML 편집기에 붙여 넣으세요.', close: '닫기', copy: '복사', summaryFail: '이미지만 복사했습니다 — 요약 설명을 만들지 못했습니다: ' },
-    de: { busy: '⏳ Bilder werden erstellt…', done: (n) => `✓ Kopiert (${n} Bilder)`, cut: (n, all) => `✓ ${n} Bild-URLs kopiert (erste ${n} von ${all})`, lock: 'Bitte zuerst „Sperren“ drücken.',
+    de: { fetching: 'Bilder von lg.com werden geladen · automatischer neuer Versuch', fetchFail: 'Bilder von lg.com nicht geladen. Nichts kopiert — in ein paar Minuten erneut versuchen.', busy: '⏳ Bilder werden erstellt…', done: (n) => `✓ Kopiert (${n} Bilder)`, cut: (n, all) => `✓ ${n} Bild-URLs kopiert (erste ${n} von ${all})`, lock: 'Bitte zuerst „Sperren“ drücken.',
           fail: 'Bild-HTML fehlgeschlagen: ', manual: 'HTML unten kopieren (Strg/⌘+C) und in den HTML-Editor einfügen.', close: 'Schließen', copy: 'Kopieren', summaryFail: 'Nur Bilder kopiert — Zusammenfassung fehlgeschlagen: ' },
-    th: { busy: '⏳ กำลังสร้างรูปภาพ…', done: (n) => `✓ คัดลอกแล้ว (${n} รูป)`, cut: (n, all) => `✓ คัดลอกลิงก์รูป ${n} รายการ (${n} รูปแรกจาก ${all})`, lock: 'กรุณากดล็อกก่อนเพื่อจบการแก้ไข',
+    th: { fetching: 'กำลังดึงรูปจาก lg.com · ลองใหม่อัตโนมัติ', fetchFail: 'ดึงรูปจาก lg.com ไม่สำเร็จ ยังไม่ได้คัดลอก — ลองใหม่ในอีกไม่กี่นาที', busy: '⏳ กำลังสร้างรูปภาพ…', done: (n) => `✓ คัดลอกแล้ว (${n} รูป)`, cut: (n, all) => `✓ คัดลอกลิงก์รูป ${n} รายการ (${n} รูปแรกจาก ${all})`, lock: 'กรุณากดล็อกก่อนเพื่อจบการแก้ไข',
           fail: 'สร้าง HTML รูปภาพไม่สำเร็จ: ', manual: 'คัดลอก HTML ด้านล่าง (Ctrl/⌘+C) แล้ววางในตัวแก้ไข HTML ของมาร์เก็ตเพลส', close: 'ปิด', copy: 'คัดลอก', summaryFail: 'คัดลอกเฉพาะรูปภาพ — สร้างคำบรรยายสินค้าไม่สำเร็จ: ' },
   };
+  const FETCH_GAPS = [30 * 1000, 2 * 60 * 1000];
+  const LG = /^https:\/\/([\w-]+\.)*lg\.com\//i;
+  const sysOf = (d) => (Array.isArray(d && d.broken) ? d.broken : []).filter((b) => b && !b.lgGone && (b.sys || LG.test(b.src || '')));
   const tr = () => T[(window.CLIA_LANG || document.documentElement.lang || 'en').slice(0, 2)] || T.en;
 
   function manualModal(text) {
@@ -58,12 +61,27 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: sUrl }),
     }).then(async (x) => { const j = await x.json().catch(() => ({})); if (!x.ok || !j.html) throw new Error(j.error || `HTTP ${x.status}`); return j; })
       : Promise.resolve(null);
-    const r = await fetch((opts.apiBase || '') + '/api/v1/slice-html', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ html, medium: 'shopee_lazada' }),   // 업로드 규격(폭 1000px 등)은 Shopee/Lazada spec 공통
-    });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok || !d.html) throw new Error(d.error || `HTTP ${r.status}`);
+    const slice = async () => {
+      const r = await fetch((opts.apiBase || '') + '/api/v1/slice-html', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ html, medium: 'shopee_lazada' }),   // 업로드 규격(폭 1000px 등)은 Shopee/Lazada spec 공통
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.html) throw new Error(d.error || `HTTP ${r.status}`);
+      return d;
+    };
+    // 서버가 lg.com 이미지를 못 받은 채 그렸으면(sys) 내보내지 않고 기다렸다 다시 그린다 (2026-12-07, bulk 와 같은 규칙).
+    //   제작자 문제가 아니라 「lg.com 에서 이미지를 받는 중 · 자동으로 다시 시도」. 다 하고도 못 받으면 내보내지 않고 한 줄.
+    //   lg.com 404 · 410(lgGone)은 lg.com 에도 없는 것 — 기다리지도 알리지도 않는다
+    let d = await slice();
+    for (const gap of opts.fetchGaps || FETCH_GAPS) {
+      const sys = sysOf(d);
+      if (!sys.length) break;
+      if (opts.onWait) opts.onWait(tr().fetching);
+      await new Promise((ok) => setTimeout(ok, sys.every((b) => b.sys === 'got') ? Math.min(gap, 3000) : gap));
+      d = await slice();
+    }
+    if (sysOf(d).length) { const e = new Error(tr().fetchFail); e.fetch = true; throw e; }
     const set = { hash: d.hash, width: d.width };
     if (nUrls) {
       // Shopee: HTML 을 받지 않으므로 요약은 태그 없는 글로 맨 위, 그 아래 이미지 주소 (2026-11-24). 설명 한도 3,000자를 넘으면 뒤 이미지부터 뺀다
@@ -91,7 +109,7 @@
     if (btn) { btn.disabled = true; btn.textContent = t.busy; }
     try {
       const nUrls = typeof opts.urlsOnly === 'function' ? opts.urlsOnly() : opts.urlsOnly;
-      const b = await build({ ...opts, html });
+      const b = await build({ ...opts, html, onWait: (m) => { if (btn) btn.textContent = '⏳ ' + m; } });
       try { await navigator.clipboard.writeText(b.text); }
       catch (_) { manualModal(b.text); }
       if (b.summaryErr) alert(t.summaryFail + b.summaryErr);
@@ -101,7 +119,7 @@
       else if (btn) { btn.textContent = label; setTimeout(() => { btn.textContent = orig; }, 3500); }
       return b;
     } catch (e) {
-      alert(t.fail + e.message);
+      alert(e.fetch ? e.message : t.fail + e.message);
       if (btn) btn.textContent = orig;
     } finally {
       if (btn) btn.disabled = false;

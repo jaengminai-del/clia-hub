@@ -118,6 +118,30 @@ async function getJ(p, timeoutMs = 30000) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 그리기에서 빠진 이미지 나누기 (2026-12-07, 장혁 결정 — bulk 와 같은 규칙): 서버가 lg.com 에서 못 받은 것(sys)은 제작자 문제가 아니다
+//   miss  진짜 빠진 것 (lg.com 밖 이미지) — 화면에 경고
+//   sys   서버가 못 받음 · 받았는데 그림에 안 들어감 — 화면엔 「자동으로 다시 받는 중」, 미리 준비가 다시 그린다
+//   lg.com 404 · 410(lgGone)은 lg.com 에도 없다 — 세지 않음. 표시 없는 lg.com 이미지 · broken 없는 예전 기록은 sys 로 (모르는 것은 시스템이 다시)
+function imgSort(man, loaded) {
+  const ic = require('./image-cache');
+  const br = Array.isArray(man && man.broken) ? man.broken : null;
+  if (!br) { const m = /^(\d+)\/(\d+)$/.exec(loaded || ''); return { miss: 0, sys: m ? Math.max(0, +m[2] - +m[1]) : 0 }; }
+  let miss = 0, sys = 0;
+  for (const b of br) { if (!b || b.lgGone) continue; if (b.sys || ic.lgUrl(b.src)) sys++; else miss++; }
+  return { miss, sys };
+}
+
+// 다시 받기 횟수 — 5분 간격 4번까지 (bulk 와 같은 상한). 다 하고도 못 받으면 gaveUp: 화면엔 시스템 줄, 관리자 로그 한 줄
+const IMG_TRIES = 4;
+function imgTries(img, prev, slug, ch) {
+  const was = prev && prev.img && prev.img.sys ? prev.img.tries || 0 : 0;
+  if (!img.sys) return img;
+  const tries = prev && prev.img && prev.img.sys ? was + 1 : 0;
+  const out = { ...img, tries };
+  if (tries >= IMG_TRIES) { out.gaveUp = true; if (!(prev.img && prev.img.gaveUp)) console.warn('[review] lg.com image fetch gave up', slug, ch, `tries ${tries}`, `images ${img.sys}`); }
+  return out;
+}
+
 async function sliceManifest(hash) {
   const fp = path.join(SLICE_CACHE, hash, 'manifest.json');
   const m = readJson(fp);
@@ -383,6 +407,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   const rec = {
     v: PREP_V, slug, channel: ch, url: sum.url, prepared_at: Date.now(), sig, source: ed ? 'edit' : 'crawl', hash: sl.hash,
     slices: slices.map(({ src, w, h }) => ({ src, w, h })), images_loaded: man.images_loaded || sl.images_loaded || '',
+    img: imgTries(imgSort(man, man.images_loaded || sl.images_loaded), readJson(fileOf(slug, ch)), slug, ch),
     usps: a.usps, sliceUsps: a.sliceUsps, secs: a.secs, kind: a.kind, lead: a.lead, align: a.align || null, alignErr: a.alignErr || '',
     sum: ch === 'lazada' && sm && sm.html ? sm.html : '', sumText: ch === 'shopee' && sm && sm.text ? sm.text.trim() : '', summaryErr,
     // 미리 준비에서 빈 것 — 화면이 제품을 열 때 채운다
@@ -516,9 +541,11 @@ function prewarm() {
       // 막힌 동안에도 채운다 — 차단기가 열려 있으면 준비가 바로 Firecrawl 로 찍는다 (REVIEW_FIRECRAWL_FALLBACK)
       // 요약이 예전 규칙으로 실패한 것도 다시 (규칙이 바뀌면 서버가 새로 만든다 — 같은 규칙으로 실패한 것은 서버가 24시간 기억해 바로 돌려줌)
       const sumRetry = rec && /rule not met/.test(rec.summaryErr || '');
-      const refill = state === 'ready' && !PREWARM_EXISTING_ONLY && rec && (transient || sumRetry || (!rec.shot && (isBlockErr(rec.shotErr) || movedBack(rec) || /Firecrawl 캡처 실패/.test(rec.shotErr || ''))))
+      // 서버가 lg.com 이미지를 못 받은 채 그린 것 — 5분 뒤 다시 준비 (slice-html 이 받아 두고 다시 그린다). 예전 기록은 images_loaded 로
+      const imgRetry = rec && (rec.img ? rec.img.sys > 0 && !rec.img.gaveUp : imgSort(null, rec.images_loaded).sys > 0);
+      const refill = state === 'ready' && !PREWARM_EXISTING_ONLY && rec && (transient || sumRetry || imgRetry || (!rec.shot && (isBlockErr(rec.shotErr) || movedBack(rec) || /Firecrawl 캡처 실패/.test(rec.shotErr || ''))))
         && (FIRECRAWL_FALLBACK || !captureBlocked()) && refills < 40
-        && Date.now() - (rec.prepared_at || 0) > (transient ? 5 : 60) * 60 * 1000;
+        && Date.now() - (rec.prepared_at || 0) > (transient || imgRetry ? 5 : 60) * 60 * 1000;
       if (state === 'none' || state === 'stale' || state === 'error' || refill) {
         enqueue(p.slug, ch, { existingOnly: PREWARM_EXISTING_ONLY }, true); n++;
         if (refill) refills++;
@@ -736,4 +763,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, _reusable: reusable };
+module.exports = { router, prepState, enqueue, firstSlice, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries };

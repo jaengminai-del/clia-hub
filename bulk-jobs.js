@@ -448,28 +448,17 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
 const PREFETCH_WAIT = 120 * 1000;
 function prefetchImages(html) {
   const ic = require('./image-cache');
-  const urls = new Set();
-  for (const m of String(html).matchAll(/(?:src|data-src)="(https:\/\/[^"]+)"/g)) { const u = ic.lgUrl(m[1].replace(/&amp;/g, '&')); if (u) urls.add(u.href); }
-  const all = Promise.allSettled([...urls].map((u) => ic.get(u)));
-  const done = Promise.race([all, nap(PREFETCH_WAIT)]).then(() => {});
-  return { size: urls.size, done };
+  const urls = ic.lgSrcs(html);
+  // 막힘(COOL) 동안 바로 끝나지 않게 — 풀릴 때까지 기다렸다 다시 (H3, image-cache settle)
+  const done = Promise.race([ic.settle(urls, PREFETCH_WAIT), nap(PREFETCH_WAIT)]).then(() => {});
+  return { size: urls.length, done };
 }
-// 그리기에서 빠진 lg.com 이미지를 나눈다 (2026-12-07, 장혁 결정 — 서버가 못 받은 것은 제작자 문제가 아니다):
+// 그리기에서 빠진 lg.com 이미지를 나눈다 (2026-12-07, 장혁 결정 — 서버가 못 받은 것은 제작자 문제가 아니다): image-cache sortBroken
 //   lgGone  lg.com 이 404 · 410 — lg.com 에도 없다 (문제 아님, 예전 settleImg 와 같음)
 //   sys     서버 쪽: 사본이 지금은 있음('got' → 다시 그리면 채워짐) 또는 받기 실패('fail' — 막힘 · 시간 초과). 벌크가 뒤에서 다시 받고 다시 그린다
-//   그 밖(lg.com 이 아닌 주소)은 예전처럼 빠진 이미지
+//   그 밖(lg.com 이 아닌 주소)은 예전처럼 빠진 이미지. 슬라이스 서버(/api/v1/slice-html)도 같은 표시를 달아 보낸다 — 여기서는 지금 상태로 다시 본다
 async function sortBroken(sl) {
-  const list = Array.isArray(sl && sl.broken) ? sl.broken : [];
-  const ic = require('./image-cache');
-  await Promise.all(list.map(async (b) => {
-    if (!ic.lgUrl(b.src)) return;
-    try {
-      await Promise.race([ic.get(b.src), nap(SORT_WAIT).then(() => { throw Object.assign(new Error('timeout'), { status: 0 }); })]);
-      b.sys = 'got';
-    } catch (e) {
-      if (e.gone) b.lgGone = 1; else { b.sys = 'fail'; b.err = String(e.message || e).slice(0, 120); }
-    }
-  }));
+  if (Array.isArray(sl && sl.broken)) await require('./image-cache').sortBroken(sl.broken, SORT_WAIT);
   return sl;
 }
 const SORT_WAIT = 30 * 1000;
@@ -521,7 +510,9 @@ async function contentForBundle(channel, it, title, opt = {}) {
     if (opt.check) fs.rmSync(dir, { recursive: true, force: true });
   }
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}) };
-  const sl = await sliceContent(html, sliceOpts, opt.check);
+  // 묶음도 단품과 같은 규칙 (H5, 2026-12-07): 그리기 전에 이미지 사본 받기를 기다리고, 그린 뒤 빈칸을 나눈다
+  const sl = await sliceContent(html, sliceOpts, opt.check, null, { ready: prefetchImages(html).done });
+  await sortBroken(sl);
   if (channel === 'shopee') {
     const urls = (sl.urls || []).slice(0, SHOPEE_MAX_IMAGES);
     if (opt.check) while (urls.length > 1 && urls.join('\n').length > SHOPEE_DESC_MAX) urls.pop();
@@ -713,6 +704,7 @@ const retryable = (it, ai) => { const p = fixPlan(it, ai); return !!p && ((p.cra
 //   간격 FETCH_GAP (근거: PR 본문 — 운영 로그의 lg.com 막힘 길이). 끝까지 못 받으면 'fetch' 행을 gaveUp(받기 막음)으로 남기고 로그
 const FETCH_GAP = [30, 120, 300, 300, 300, 300].map((x) => x * 1000);
 const imgCache = () => require('./image-cache');
+const fetchSlot = limiter(Math.max(1, Math.min(8, parseInt(process.env.BULK_FETCH_CONC, 10) || 3)));   // 뒤에서 다시 받기 — 동시에 3개 제품 (H16)
 // 다시 해도 못 가져온 이미지: lg.com 원본 주소를 직접 열어 본다 — lg.com 에서도 없으면(404 · 410) PDP 에 없는 게 맞다 → 문제 아님
 async function settleImg(ai) {
   const img = (ai || []).find((x) => x.k === 'img'); if (!img || img.ok || !(img.at || []).length) return ai;
@@ -960,10 +952,10 @@ async function retryLater(j, it, same) {
 async function refetch(j, it, all) {
   const k = it.fetches || 0, row = (it.ai || []).find((x) => x.k === 'fetch') || { src: [] };
   await transact(j, async () => { for (const x of all) { x.redo = 'fetch'; x.fetches = k + 1; } await persist(j, true); });
-  await sleep(FETCH_GAP[k]);
+  await sleep(Math.round(FETCH_GAP[k] * (0.75 + Math.random() * 0.5)));   // 흔들기 (H16): 140개가 같은 순간 lg.com 에 가지 않게
   if (all.every((x) => x.check === 'removed')) return;
-  const res = await Promise.allSettled((row.src || []).map((u) => imgCache().get(u)));
-  const failed = res.map((r, i) => (r.status === 'rejected' && !r.reason.gone ? { src: row.src[i], err: String(r.reason.message || r.reason).slice(0, 120) } : null)).filter(Boolean);
+  // 한 번에 FETCH_CONC 개 제품만 받고, 막힘(COOL)이면 풀릴 때까지 기다렸다 (image-cache settle)
+  const failed = (await fetchSlot(() => imgCache().settle(row.src || [], 60 * 1000))).fail;
   const log = { at: Date.now(), try: k + 1, n: (row.src || []).length, failed: failed.length, err: failed[0] ? failed[0].err : '' };
   await transact(j, () => { for (const x of all) x.fetchLog = [...(x.fetchLog || []), log].slice(-FETCH_GAP.length); });
   if (failed.length) { console.warn('[bulk] lg.com image fetch retry', j.id, it.slug, `${k + 1}/${FETCH_GAP.length}`, `${failed.length}/${log.n}`, log.err); return; }
@@ -1322,5 +1314,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live };
+module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
