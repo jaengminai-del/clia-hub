@@ -26,7 +26,7 @@ def png(color):
 
 
 @contextlib.contextmanager
-def image_copy(delay=0.0):
+def image_copy(delay=0.0, key=None):
     asked = []
 
     class Handler(http.server.BaseHTTPRequestHandler):
@@ -37,6 +37,10 @@ def image_copy(delay=0.0):
             url = parse_qs(urlparse(self.path).query).get("url", [""])[0]
             asked.append(url)
             time.sleep(delay)
+            if key and self.headers.get("x-clia-internal") != key:   # AUTH_MODE=on: 이 서버의 API 는 내부 머리 없이는 401
+                self.send_response(401)
+                self.end_headers()
+                return
             if "gone" in url:
                 self.send_response(404)
                 self.end_headers()
@@ -66,8 +70,11 @@ def page(names):
 
 
 class SliceImageCopyTest(unittest.TestCase):
-    def render(self, html, cache):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, {"CLIA_IMAGE_CACHE": cache}):
+    def render(self, html, cache, internal=None):
+        env = {"CLIA_IMAGE_CACHE": cache, **({"CLIA_INTERNAL": internal} if internal else {})}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env):
+            if not internal:
+                os.environ.pop("CLIA_INTERNAL", None)
             started = time.monotonic()
             out = render({"html": html, "medium": "shopee_lazada", "viewportWidth": 400, "outputWidth": 400},
                          Path(tmp, "s.zip"))
@@ -88,6 +95,19 @@ class SliceImageCopyTest(unittest.TestCase):
             out, _ = self.render(page(["fine", "gone"]), cache)
         self.assertEqual(out["images_loaded"], "1/2")
         self.assertEqual(len(asked), 2)
+
+    def test_the_server_copy_is_asked_with_the_internal_key_when_sign_in_is_on(self):
+        # 2026-12-07 staging (AUTH_MODE=on): 그리기가 이 서버의 사본에 머리 없이 가서 401 → lg.com 이미지 전부 빈칸이었다
+        with image_copy(key="k1") as (cache, _):
+            before, _ = self.render(page(["a", "b"]), cache)
+            after, _ = self.render(page(["a", "b"]), cache, internal="k1")
+        self.assertEqual(before["images_loaded"], "0/2")
+        self.assertEqual(after["images_loaded"], "2/2")
+
+    def test_python_fetches_send_the_internal_key(self):
+        import lg_fetch
+        with image_copy(key="k2") as (cache, _), mock.patch.dict(os.environ, {"CLIA_IMAGE_CACHE": cache, "CLIA_INTERNAL": "k2"}):
+            self.assertTrue(lg_fetch.fetch_bytes("https://www.lg.com/clia-test/x.png").startswith(b"\x89PNG"))
 
 
 if __name__ == "__main__":

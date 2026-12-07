@@ -715,3 +715,14 @@ test('account mails: each address is logged (masked) with the Resend id or the f
   const ie = (await call('GET', `/api/v1/accounts/${store.byEmail('broken.invitee@lge.com').id}/events`, { sid })).json.events.find((e) => e.type === 'mail');
   assert.deepEqual([ie.kind, ie.ok, ie.error], ['join', false, 'http_422']);
 });
+
+test('child processes the server starts (slice drawing, crawl) get the internal key for the server\'s own API', () => {
+  // 2026-12-07 staging AUTH_MODE=on: 그리기의 이미지 사본 요청이 머리 없이 401 → lg.com 이미지 전부 빈칸
+  const guard = require('../auth/guard');
+  const key = guard.internalHeaders()['x-clia-internal'];
+  assert.ok(key && key.length >= 32);
+  assert.equal(process.env.CLIA_INTERNAL, key);
+  assert.equal(guard.identify({ get: (h) => (h === 'x-clia-internal' ? process.env.CLIA_INTERNAL : ''), headers: {} }).kind, 'system');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'crawler-routes.js'), 'utf8');
+  assert.match(src, /\/api\/v1\/fullshot`, \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json', \.\.\.require\('\.\/auth\/guard'\)\.internalHeaders\(\) \}/);
+});
