@@ -217,3 +217,35 @@ test('hub · builder · bulk screens: TikTok Shop for TH only, same ch-btn / pil
   // 새 CSS 규칙 없음: TikTok 때문에 늘어난 <style> · .css 규칙이 없다
   for (const f of ['clia/index.html', 'bulk/index.html', 'shopee-lazada-pdp/index.html']) assert.doesNotMatch(read(f), /\.tiktok\s*[{,]|#bulkTiktok\s*[{,]|\[data-ch="tiktok"\]\s*[{,]/);
 });
+
+// #178 시스템 원인 규칙 (2026-12-07)이 tiktok 채널에도 같게 (#176 을 #178 뒤 main 과 합친 뒤 확인, 12-08)
+test('tiktok channel follows the system-not-content rules: server holds stay out of failed · check counts, do not block the Excel; a missing label still asks a person', () => {
+  const j = { id: '00000000000000e1', upload: '00000000000000e2', status: 'ready', channel: 'tiktok', country: 'th', check: { live: 3 }, at: Date.now(), finishedAt: Date.now(), items: [
+    { row: 6, slug: 'a', url: 'https://www.lg.com/th/a/', status: 'failed', sys: 'busy', error: 'spawn python3 EAGAIN', flags: [{ code: 'sys', sev: 'sys' }] },
+    { row: 7, slug: 'b', url: 'https://www.lg.com/th/b/', status: 'failed', error: 'too long for one Excel cell (40000 chars)', flags: [{ code: 'content', sev: 'error' }] },
+    { row: 8, slug: 'c', url: 'https://www.lg.com/th/c/', status: 'failed', empty: true, error: 'no content on lg.com', flags: [{ code: 'empty', sev: 'info' }] },
+  ] };
+  const v = jobs.jobView(j);
+  assert.equal(v.sys, 1);
+  assert.equal(v.failed, 2);
+  const a = v.items.find((x) => x.row === 6);
+  assert.equal(a.sys, 'busy');
+  assert.equal(a.error, undefined);                                                // 원문 오류는 화면에 보내지 않는다
+  assert.equal(jobs.exportBlocked(j.items[0]), false);                            // 서버가 못 한 행은 받기를 막지 않는다
+  assert.equal(jobs.exportBlocked(j.items[1]), true);                             // 내용 문제는 막는다
+  assert.equal(jobs.exportBlocked({ ...j.items[0], retrying: 1 }), true);         // 자동 재시도 중이면 '준비 중'
+  // 요약 실패는 시스템 (TikTok 은 요약을 <p> 로 넣는다)
+  const c = { urls: ['u1'], loaded: '1/1', broken: [], summaryErr: 'timeout', sections: {}, specTables: [], images: 1, allImages: 1 };
+  const it = { slug: 'clia-test-none', url: 'https://www.lg.com/th/x/', labels: 0 };
+  const ai = jobs.aiChecks(j, it, c);
+  assert.equal(ai.find((x) => x.k === 'sum').sys, true);
+  assert.equal(ai.find((x) => x.k === 'label').warn, true);                       // 라벨은 내용 — 사람이 확인
+  const codes = jobs._flagsFor(j, it, c).map((f) => `${f.code}:${f.sev}`);
+  assert.ok(codes.includes('summary:sys') && codes.includes('label:warn'), codes.join(','));
+  // lg.com 이미지를 끝내 못 받음 = 시스템 보류. 라벨이 비어 있으면 사람이 봐야 하므로 보류가 아니다
+  const held = { status: 'ok', unified: true, hash: 'h', contentDigest: 'd', ai: [{ k: 'n30', ok: true }, { k: 'fetch', ok: false, sys: true, gaveUp: true, blocked: true }] };
+  assert.equal(jobs._sysHeld(held), true);
+  assert.equal(jobs._sysHeld({ ...held, ai: [...held.ai, { k: 'label', ok: false, warn: true }] }), false);
+  // 끊긴 행은 다시 그리기만 (크롤 없이) — 다시 준비
+  assert.deepEqual(jobs._fixPlan({ status: 'failed', sys: 'interrupted', crawled: true }, []), { crawl: false, draw: true });
+});
