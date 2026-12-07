@@ -106,6 +106,68 @@ test('switch on or off: the job record, jobView and every file inside the result
   assert.deepEqual(await xlsxFiles(on.result), await xlsxFiles(off.result));    // 결과 엑셀 (안의 파일마다 바이트)
 });
 
+// staging 12-08 Shopee TH: 갤러리만 있는 제품(lg.com 캡처에서 기능 섹션 0/10 → 숨김, 스펙 0)은 행을 시작할 때 'no content on lg.com'.
+//   같은 파일 바로 앞 실행에서 ok 였던 것은 그 사이 다시 크롤(16:02Z)이 숨김을 되돌렸고, 그 행이 캡처 확인(16:03Z, 다시 숨김)보다 먼저 만들어져서.
+//   스위치와 관계없다: 실제 작업(create → run)을 켜고/끄고 돌려 같은 결과
+async function runJob(t, on) {
+  switchTo(t, on);
+  const dir = outDir(t), upload = randomBytes(8).toString('hex');
+  t.after(() => fs.rmSync(path.join(jobs.DIR, upload), { recursive: true, force: true }));
+  t.mock.method(store, 'putBuffer', async () => {});
+  t.mock.method(store, 'pushPaths', async (ps) => ps.length);
+  t.mock.method(require('../slice-preview'), 'ensure', async () => {});
+  t.mock.method(require('../edits'), 'getEdit', () => null);
+  t.mock.method(crawler, 'crawl', async () => { throw new Error('no crawl in this test'); });
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(global, 'fetch', async (u) => {
+    const p = new URL(u).pathname;
+    if (p === '/api/ebay-generate') return Response.json({ html: '<p>x</p>' });
+    if (p === '/api/v1/slice-html') return Response.json({ html: '<img src="https://example.test/s1.jpg">', urls: ['https://example.test/s1.jpg'], count: 1, hash: 'h3h3h3h3h3h3h3h3h3h3', images_loaded: '1/1', broken: [], specTables: [] });
+    throw new Error('unexpected ' + p);
+  });
+  const mk = (url, mirror) => { const slug = crawler.slugify(url); fs.mkdirSync(path.join(dir, slug), { recursive: true });
+    fs.writeFileSync(path.join(dir, slug, 'mirror.json'), JSON.stringify(mirror));
+    fs.writeFileSync(path.join(dir, slug, 'qa_report.json'), JSON.stringify({ coverage: { source_ownership: 2, source_specs: [] } })); return slug; };
+  const okUrl = 'https://www.lg.com/th/fixture/normal/', emptyUrl = 'https://www.lg.com/th/fixture/gallery-only/';
+  const okSlug = mk(okUrl, { sections: [{ component_id: 'CM0001', order: 1 }], _aem_stats: { components: 1 } });
+  const emptySlug = mk(emptyUrl, { sections: [], _aem_stats: { components: 4 }, _gallery: Array.from({ length: 15 }, (_, i) => ({ url: `g${i}.jpg` })), _no_feature_area: null,
+    _lg_hidden: { at: 1, reason: 'x', visible: '0/10', sections: [{ component_id: 'AEM:heroimage' }] } });
+  const sheet = 'xl/worksheets/sheet1.xml', zip = new JSZip();
+  zip.file('xl/workbook.xml', '<workbook><sheets><sheet name="Test" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file(sheet, '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Product Name</t></is></c><c r="B1" t="inlineStr"><is><t>Description</t></is></c></row>'
+    + '<row r="2"><c r="A2" t="inlineStr"><is><t>Normal</t></is></c></row><row r="3"><c r="A3" t="inlineStr"><is><t>Gallery only</t></is></c><c r="B3" t="inlineStr"><is><t>old text</t></is></c></row></sheetData></worksheet>');
+  await jobs.saveUpload(upload, await zip.generateAsync({ type: 'nodebuffer' }), {});
+  const j = jobs.create({ upload, channel: 'shopee', country: 'th', sheet, descCol: 1, outName: 'fixture.xlsx', base: 'https://example.test', check: {},
+    items: [{ row: 2, url: okUrl, slug: okSlug, model: 'NORMAL', status: 'queued' }, { row: 3, url: emptyUrl, slug: emptySlug, model: 'GALLERY', status: 'queued' }] });
+  t.after(() => fs.rmSync(path.join(jobs.DIR, 'jobs', j.id + '.json'), { force: true }));
+  for (let i = 0; i < 400 && j.status === 'running'; i++) await new Promise((r) => setTimeout(r, 25));
+  await settle();
+  return { j, dir, emptySlug, result: fs.readFileSync(path.join(jobs.DIR, upload, `result-${j.id}.xlsx`)) };
+}
+
+test('gallery-only product (lg.com shows no feature sections): "no content on lg.com" with the switch on or off — same rows, same jobView, same Excel', async (t) => {
+  const strip = (j) => JSON.stringify(j.items.map(({ ai, ...x }) => ({ ...x, ai: (ai || []).map(({ at, ...y }) => y) })));
+  let off, on;
+  await t.test('off', async (t2) => { const f = await runJob(t2, false); off = { j: f.j, items: strip(f.j), view: JSON.stringify(jobs.jobView({ ...f.j, at: 0 }).items), result: f.result };
+    assert.equal(fs.readdirSync(path.join(f.dir, f.emptySlug)).some((n) => n.startsWith('production-')), false); });
+  await t.test('on', async (t2) => { const f = await runJob(t2, true); on = { j: f.j, items: strip(f.j), view: JSON.stringify(jobs.jobView({ ...f.j, at: 0 }).items), result: f.result };
+    const r = rec.read(f.emptySlug, 'shopee');
+    assert.equal(r.steps.html.state, 'fail');
+    assert.deepEqual(r.problems.map((x) => [x.code, x.tag]), [['empty', 'content']]);
+    assert.equal(r.deliver, null); });
+  for (const x of [off, on]) {
+    assert.equal(x.j.status, 'ready');
+    const [ok, empty] = x.j.items;
+    assert.equal(ok.status, 'ok');
+    assert.deepEqual([empty.status, empty.empty, empty.error, empty.flags.map((f) => f.code)], ['failed', true, 'no content on lg.com', ['empty']]);
+  }
+  assert.equal(on.items, off.items);
+  assert.equal(on.view, off.view);
+  assert.deepEqual(await xlsxFiles(on.result), await xlsxFiles(off.result));
+});
+
 test('bulk failure: problem code + tag, raw error only in errors[]; "crawl has no page sections" split by evidence', async (t) => {
   switchTo(t, true);
   const dir = outDir(t);
@@ -170,6 +232,10 @@ test('/review/ prepare and lg.com capture: slices, summary, shot and compare lan
   r = rec.read(slug, 'shopee');
   assert.deepEqual(r.problems.find((x) => x.step === 'html'), { code: 'build', tag: 'system', step: 'html' });
   assert.equal(r.errors.at(-1).msg, 'page build failed');
+  // /review/ 는 서버 응답의 code 없이 문구만 받는다 — 문구로 나눈다 (staging 12-08 갤러리만 제품: 'other' 로 남던 것)
+  fs.writeFileSync(path.join(dir, slug, 'mirror.json'), JSON.stringify({ sections: [], _aem_stats: { components: 4 }, _gallery: [1, 2], _lg_hidden: { visible: '0/10', sections: [] } }));
+  await hooks.reviewFail(slug, 'lazada', new Error('crawl has no page sections'));
+  assert.deepEqual(rec.read(slug, 'lazada').problems, [{ code: 'lg_no_features', tag: 'content', step: 'html', why: 'lg.com capture: 0/10 feature sections visible' }]);
 });
 
 test('hooks are wired where results are written, and switched off they do nothing', async (t) => {
