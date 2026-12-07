@@ -318,7 +318,7 @@
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
         const md = s === 'approved' && CLX() ? k.checkModeOf(u) : null;   // 승인 · 개별 확인 4/4 | 일괄 확인 | 체크 기록 없음
-        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? C2.T.noLg : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', md === null ? '' : md === 'single' ? X.single : md === 'bulk' ? X.bulk : X.none, bad ? T.aiFlag : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
+        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', md === null ? '' : md === 'single' ? X.single : md === 'bulk' ? X.bulk : X.none, bad ? T.aiFlag : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
         t.classList.toggle('rv-nock', md === '');
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));

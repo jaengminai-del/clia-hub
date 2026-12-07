@@ -41,27 +41,27 @@
   };
   // Check 화면 (덱 2026-11-27 → 그리드 2026-11-28) 문구 — 위 TX 에 덧붙인다
   const TXD = {
-    en: { archive: 'PDP Clinic', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
+    en: { archive: 'PDP Clinic', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', sysL: 'Couldn’t prepare on the server · retries failed', sysN: n => `${n} not prepared on the server`, w_sumSys: 'Couldn’t make the Thai summary on the server', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
       okIn: 'Looks good · keep',
       rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs checking` : `${n} PDPs need checking`), rsAll: (n) => (n === 1 ? `${n} PDP is ready` : `All ${n} PDPs are ready`), rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
       rcCrawl: 'Fetching from lg.com again…', rcFetch: 'Getting images from lg.com · retrying automatically…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Marked as checked once it succeeds', chk: 'Checked',
       allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} ${n === 1 ? 'image' : 'images'}`, moreRows: (n) => `+ ${n} more ${n === 1 ? 'row' : 'rows'}`, confirmDl: (n) => `Confirm ${n} & download` },
-    th: { archive: 'PDP Clinic', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
+    th: { archive: 'PDP Clinic', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', sysL: 'เซิร์ฟเวอร์เตรียมไม่สำเร็จ · ลองใหม่อัตโนมัติไม่สำเร็จ', sysN: n => `เซิร์ฟเวอร์เตรียมไม่สำเร็จ ${n} รายการ`, w_sumSys: 'เซิร์ฟเวอร์สร้างสรุปภาษาไทยไม่สำเร็จ', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
       okIn: 'ใช้ได้ · ใส่ไว้',
       rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ${n} รายการต้องตรวจสอบ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
       rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcFetch: 'กำลังดึงรูปจาก lg.com · ลองใหม่อัตโนมัติ…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะขึ้นว่า “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
       allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'รายละเอียด', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} รายการและดาวน์โหลด` },
-    ko: { archive: 'PDP Clinic', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
+    ko: { archive: 'PDP Clinic', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', sysL: '서버에서 준비하지 못했어요 · 자동 재시도 실패', sysN: n => `서버에서 준비 못 함 ${n}`, w_sumSys: '서버에서 태국어 요약을 만들지 못했어요', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
       okIn: '이대로 포함',
       rsFix: (n) => `${n}개 자동 수정 중`, rsFixAll: (n) => `PDP ${n}개를 자동으로 고치고 있어요`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP가 ${n}개 있어요`, rsAll: (n) => `PDP ${n}개 모두 준비됐어요`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
       rcCrawl: 'lg.com에서 다시 가져오는 중…', rcFetch: 'lg.com에서 이미지를 받는 중 · 자동으로 다시 시도 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '재시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
       allDone: '모두 확인했어요', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
-    de: { archive: 'PDP Clinic', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
+    de: { archive: 'PDP Clinic', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', sysL: 'Auf dem Server nicht vorbereitet · automatische Versuche fehlgeschlagen', sysN: n => `${n} auf dem Server nicht vorbereitet`, w_sumSys: 'Thai-Zusammenfassung auf dem Server nicht erstellt', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
       okIn: 'Passt · übernehmen',
       rsFix: (n) => (n === 1 ? `${n} wird automatisch korrigiert` : `${n} werden automatisch korrigiert`), rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => (n === 1 ? `${n} PDP ist bereit` : `Alle ${n} PDPs sind bereit`), rv: 'Prüfen', redoN: (n) => (n === 1 ? `${n} wird neu vorbereitet…` : `${n} werden neu vorbereitet…`),
       rcCrawl: 'Wird erneut von lg.com geladen…', rcFetch: 'Bilder werden von lg.com geladen · automatischer neuer Versuch…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
       allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => (n === 1 ? '1 Bild' : `${n} Bilder`), moreRows: (n) => (n === 1 ? '+ 1 weitere Zeile' : `+ ${n} weitere Zeilen`), confirmDl: (n) => `${n} bestätigen & herunterladen` },
-    ar: { archive: 'PDP Clinic', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
+    ar: { archive: 'PDP Clinic', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', sysL: 'تعذّر التجهيز على الخادم · فشلت المحاولات التلقائية', sysN: n => `${n} لم تُجهَّز على الخادم`, w_sumSys: 'تعذّر إنشاء الملخص بالتايلاندية على الخادم', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
       okIn: 'سليم · تضمين',
       rsFix: (n) => `جارٍ إصلاح ${n} تلقائيًا`, rsFixAll: (n) => `جارٍ إصلاح ${n} PDP تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} PDP بحاجة إلى مراجعة`, rsAll: (n) => `جميع صفحات PDP جاهزة (${n})`, rv: 'مراجعة', redoN: (n) => `جارٍ تجهيز ${n} مجددًا…`,
       rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcFetch: 'جارٍ جلب الصور من lg.com · إعادة المحاولة تلقائيًا…', rcDraw: 'جارٍ تجهيز PDP مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'يُعلَّم «تم التحقق» عند النجاح', chk: 'تم التحقق',
@@ -246,11 +246,12 @@
     const hit = FAM_RULES.find(([, re]) => re.test(s));
     return hit ? (C.T.fam[hit[0]] || '') : '';
   }
-  const aiRows = (u) => (u[0].empty ? [] : u[0].status === 'failed' ? [{ k: 'fail', ok: false, msg: u[0].error }] : u[0].ai || []);
+  // 서버에서 준비하지 못한 행(sys, 2026-12-07)은 '실패'가 아니라 시스템 상태 — 사람이 정할 문제로 세지 않는다
+  const aiRows = (u) => (u[0].empty ? [] : u[0].status === 'failed' ? [u[0].sys ? { k: 'fail', ok: false, sys: true, gaveUp: true, blocked: true } : { k: 'fail', ok: false, msg: u[0].error }] : u[0].ai || []);
   // 이미지: 슬라이스에서 못 가져온 것이나 크롤에서 빠진 것이나 사람 눈에는 같은 '빠진 이미지'
   const whyImg = (x) => C.T.w_img(x.n);
   const shown = (x) => !x.ok && !(x.sys && !x.gaveUp);   // 서버가 아직 다시 받는 중인 이미지는 문제로 적지 않는다 (2026-12-07)
-  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => C.T.w_sum, spec: () => x.unknown ? C.T.bSpecUnknown : C.T.w_spec, preview: () => C.T.bPreview, n12: () => C.T.bLimit, label: () => C.T.w_label, fetch: () => C.T.w_fetch, fail: () => C.T.w_fail, redo: () => C.T.w_fail }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
+  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => (x.sys ? C.T.w_sumSys : C.T.w_sum), spec: () => x.unknown ? C.T.bSpecUnknown : C.T.w_spec, preview: () => C.T.bPreview, n12: () => C.T.bLimit, label: () => C.T.w_label, fetch: () => C.T.w_fetch, fail: () => (x.sys ? C.T.sysL : C.T.w_fail), redo: () => (x.sys ? C.T.sysL : C.T.w_fail) }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const EZ = { out: 'cubic-bezier(.16,1,.3,1)', p3out: 'cubic-bezier(.33,1,.68,1)', p3in: 'cubic-bezier(.32,0,.67,0)', io: 'cubic-bezier(.45,0,.55,1)' };
   const busy = (u) => u.some((x) => x.status === 'working' || x.retrying);
@@ -259,9 +260,15 @@
   const redoOf = (u) => { const it = u.find((x) => x.retrying); return !it ? null : it.redo === 'crawl' || it.redo === 'draw' || it.redo === 'fetch' ? it.redo : 'wait'; };
   const redoLine = (u) => ({ crawl: C.T.rcCrawl, draw: C.T.rcDraw, fetch: C.T.rcFetch, wait: C.T.rcWait }[redoOf(u)] || C.T.redoing);
   const settled = (u) => u.every((x) => x.status === 'ok' || x.status === 'failed' || x.status === 'cancelled');
-  const passed = (u) => !busy(u) && u.every((x) => x.status === 'ok') && aiRows(u).every((x) => x.ok);
+  // 시스템 항목(요약을 못 만듦 등 — 막지 않는 것)은 통과를 막지 않는다. 막는 시스템 항목은 sysHold (아래)
+  const passed = (u) => !busy(u) && u.every((x) => x.status === 'ok') && aiRows(u).every((x) => x.ok || (x.sys && !x.blocked));
   const isRemoved = (u) => u.every((x) => x.check === 'removed');
-  const empty = (u) => u.every((x) => x.empty);   // lg.com 에 내용 없음 — 엑셀 행은 그대로, 확인할 것 없음 (2026-11-28)
+  // 사람이 정할 것 없음: lg.com 에 내용 없음(2026-11-28) 또는 서버에서 준비하지 못함(sysHold, 2026-12-07) — 엑셀 행은 그대로
+  //   서버 쪽 이유(자원 · 받기 · 재시작)로 끝내 준비하지 못한 것은 제작 문제가 아니다: 승인 · 수정 요청 · 'AI 확인 필요' 수에서 빠지고 시스템 상태 한 줄만
+  const sysHold = (u) => !busy(u) && u.every((x) => (x.status === 'failed' ? !!x.sys
+    : x.status === 'ok' && (x.ai || []).some((a) => !a.ok && a.sys && a.blocked) && (x.ai || []).every((a) => a.ok || a.sys)));
+  const empty = (u) => u.every((x) => x.empty) || sysHold(u);
+  const noneL = (u) => { if (!sysHold(u)) return C.T.noLg; const x = aiRows(u).find((a) => !a.ok && a.sys && a.blocked); return x ? why(x) : C.T.sysL; };
   const isOk = (u) => u.every((x) => x.check === 'ok');
   const isChg = (u) => u.every((x) => x.check === 'changes');   // 수정 요청 (Review, 2026-12-01) — 사람이 정한 것 · 이번 엑셀엔 원래 내용
   // 승인 체크리스트 중간 상태 (2026-12-02, review-checklist.js): 작업 + 행 기준으로 이 브라우저에 — 내용(해시 · 내용 지문)이 바뀌면 처음부터
@@ -276,7 +283,7 @@
   const rel = (el) => { const a = el.getBoundingClientRect(), b = C.dk.root.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; };
   function problems(it) {
     if (it.empty) return [];
-    if (it.status === 'failed') return [{ kind: 'fail' }];
+    if (it.status === 'failed') return it.sys ? [] : [{ kind: 'fail' }];   // 서버에서 준비하지 못함은 문제 자리가 아니다
     const out = [];
     for (const check of it.ai || []) {
       if (check.ok) continue;
@@ -334,7 +341,7 @@
     el.classList.toggle('dk-busy', busy(u)); el.classList.toggle('dk-ok', passed(u)); el.classList.toggle('dk-rm', isRemoved(u));
     // 사람이 정할 문제가 남은 카드: 나머지 장은 어둡게, 문제 장만 선명하게 (CSS .dk-prob)
     el.classList.toggle('dk-prob', !passed(u) && !isRemoved(u) && !busy(u) && !isOk(u) && el._issues.length > 0);
-    el.querySelector('.dk-st').textContent = isRemoved(u) ? C.T.removedL : busy(u) ? C.T.redoing : empty(u) ? C.T.noLg
+    el.querySelector('.dk-st').textContent = isRemoved(u) ? C.T.removedL : busy(u) ? C.T.redoing : empty(u) ? noneL(u)
       : passed(u) ? C.T.fReady : bad.map(why).join(' · ');
     // 다시 준비 · 자동 재시도 중인 카드 (2026-11-28, 결과 화면 칸과 같은 모양): 어둡게 · 흐리게 덮고 가운데 지금 하는 일 + '성공하면 확인됨'.
     //   다시 크롤 · 그림이면 밝은 띠가 반복. 비교 칸은 없음(dk-prob 아님) · 버튼 셋은 흐리게 (panel)
@@ -479,6 +486,7 @@
     }
     function paint(t, u, anim) {
       const prev = t._cat, cat = catOf(u, G.landed.has(t._k)), changed = cat !== 'wait' && fill(t, u);
+      t._sys = cat === 'none' && sysHold(u);
       const rd = cat === 'busy' ? redoOf(u) : null, reasons = aiRows(u).filter(shown).map(why).join(' · '), sk = [cat, rd, reasons].join('|');
       // 결과 화면에서 다시 준비 · 자동 재시도가 통과: 잠깐(~1초) 썸네일 가운데 ✓ 확인됨 (어둡게 덮인 것이 걷히며) → rowNow 가 줄에서 뺀다
       if (!t._checked && prev === 'busy' && cat === 'ok' && G.root.classList.contains('gd-rs') && !t.classList.contains('gd-hide')) {
@@ -497,7 +505,7 @@
           st.textContent = st.title = reasons;
         } else {
           cover(t, null);
-          st.textContent = st.title = { wait: '', ok: T.fReady, busy: T.redoing, in: T.stApproved, out: T.removedL, none: T.noLg, chg: T.stChanges }[cat] ?? reasons;   // 사람이 정한 것: 승인 · 수정 요청 · 뺌 (Review 와 같은 말)
+          st.textContent = st.title = { wait: '', ok: T.fReady, busy: T.redoing, in: T.stApproved, out: T.removedL, none: noneL(u), chg: T.stChanges }[cat] ?? reasons;   // 사람이 정한 것: 승인 · 수정 요청 · 뺌 (Review 와 같은 말)
         }
       }
       if (cat !== prev || changed) {
@@ -510,16 +518,16 @@
       return cat !== prev;
     }
     function nums() {
-      let ok = 0, rev = 0, out = 0, bz = 0, none = 0;
-      for (const t of G.tiles.values()) { const c = t._cat; if (c === 'ok' || c === 'in') ok++; if (c === 'bad') rev++; if (c === 'out' || c === 'chg') out++; if (c === 'busy') bz++; if (c === 'none') none++; }
+      let ok = 0, rev = 0, out = 0, bz = 0, none = 0, sy = 0;
+      for (const t of G.tiles.values()) { const c = t._cat; if (c === 'ok' || c === 'in') ok++; if (c === 'bad') rev++; if (c === 'out' || c === 'chg') out++; if (c === 'busy') bz++; if (c === 'none') { if (t._sys) sy++; else none++; } }
       // 신규 등록 중이고 아직 AI 확인한 제품이 없으면 위 큰 줄은 지금 단계 ('LG.com에서 제품을 가져오고 있습니다') — AI 확인이 시작되면 'AI 확인 중 N / M'
       const rg0 = C.job.reg, fetching = G.mode === 'scan' && running() && rg0 && rg0.total && rg0.done < rg0.total && !G.landed.size;
-      const box = byId('gdNums'), key = G.mode + (out || none ? 'o' : '') + (fetching ? 'f' : '');
+      const box = byId('gdNums'), key = G.mode + (out || none || sy ? 'o' : '') + (fetching ? 'f' : '');
       if (box._key !== key) {
         box._key = key;
         box.innerHTML = fetching ? `<div class="gd-n gd-fetch"><b>${e(T.regFetch)}</b></div>`
           : G.mode === 'scan' ? `<div class="gd-n"><span>${e(T.aiChk)}</span><b id="gdA">${G.landed.size}</b><span class="of">/ ${N}</span></div>`
-          : `<div class="gd-n"><span class="ck">${CK}</span><b id="gdA">${ok}</b><span>${e(T.fReady)}</span></div><div class="gd-n bad"><i class="dot"></i><b id="gdB">${rev}</b><span>${e(T.fReview)}</span></div>${out || none ? '<div class="gd-n out"><span id="gdC"></span></div>' : ''}`;
+          : `<div class="gd-n"><span class="ck">${CK}</span><b id="gdA">${ok}</b><span>${e(T.fReady)}</span></div><div class="gd-n bad"><i class="dot"></i><b id="gdB">${rev}</b><span>${e(T.fReview)}</span></div>${out || none || sy ? '<div class="gd-n out"><span id="gdC"></span></div>' : ''}`;
       }
       byId('gdProgW').classList.toggle('off', G.mode !== 'scan');
       // 신규 등록이 있는 준비(내보내기 뒤): 따로 0→100 % · 등록 진행 · 남은 시간 (뒤로 가지 않게 화면에서도 최대값)
@@ -533,7 +541,7 @@
       if (note.textContent !== nt) note.textContent = nt;
       note.parentElement.classList.toggle('two', G.mode === 'scan' && !!regLine);
       if (G.mode === 'scan') { const a = byId('gdA'); if (a) a.textContent = G.landed.size; byId('gdProg').style.width = (regOn ? C.pct : G.landed.size / Math.max(1, N) * 100) + '%'; }
-      else { roll('gdA', ok); roll('gdB', rev); const c = byId('gdC'); if (c) c.textContent = [out ? T.removed(out) : '', none ? T.noneN(none) : ''].filter(Boolean).join(' · '); }
+      else { roll('gdA', ok); roll('gdB', rev); const c = byId('gdC'); if (c) c.textContent = [out ? T.removed(out) : '', none ? T.noneN(none) : '', sy ? T.sysN(sy) : ''].filter(Boolean).join(' · '); }
       const rb = byId('gdRev');
       rb.disabled = G.mode === 'scan' || (!(rev + bz) && !window.BulkReview);   // 고치는 중인 것도 검토에서 뺄 수 있다 · Review 목록은 늘 (사람이 모두 승인)
       byId('gdGo').disabled = G.mode === 'scan' || C.job.status !== 'ready' || rev + bz > 0;
@@ -718,7 +726,7 @@
         if (anim) fadeIn(box, 520, 6);
         if (G.follow && G.list.scrollTop > 0) G.list.scrollTo({ top: 0, behavior: anim ? 'smooth' : 'auto' });
       }
-      if (C.job.status !== 'ready') { alertLine(core, T.err + (C.job.error || C.job.status)); return; }
+      if (C.job.status !== 'ready') { alertLine(core, C.job.errorSys ? T.sysL : T.err + (C.job.error || C.job.status)); return; }
       watch();   // 다 끝나면(자동 재시도까지) 결과 알림
     })().catch((err) => alertLine(core, T.err + err.message));
   }
@@ -937,7 +945,7 @@
     }, { passive: false });
     const stateOf = (u) => (isRemoved(u) ? 'rm' : isChg(u) ? 'chg' : busy(u) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');
     // 지금 상태 (Review): 대기 · 승인 · 수정 요청 · 삭제 — AI 가 통과시켰어도 사람이 승인하기 전엔 대기
-    const stTxt = (u) => (isRemoved(u) ? T.stRemoved : isChg(u) ? T.stChanges : isOk(u) ? T.stApproved : empty(u) ? T.noLg : T.stPending) || '';
+    const stTxt = (u) => (isRemoved(u) ? T.stRemoved : isChg(u) ? T.stChanges : isOk(u) ? T.stApproved : empty(u) ? noneL(u) : T.stPending) || '';
     // 최근 결정 3건 (review-log.js) — 제품을 바꿀 때마다, 결정하면 다시
     const logEl = document.getElementById('dkLog'), logs = new Map();
     function hist(u) {
@@ -1321,8 +1329,8 @@
       <div class="dk-body"><div class="xs-wrap">${body}</div></div></div><div id="ckGo"></div>`;
     return el;
   }
-  const finLine = (core, todo) => { const T = C.T, ck = C.job.check || {}, removed = C.units.filter(isRemoved).length, none = C.units.filter(empty).length;
-    return `<b>${core.esc(T.allDone)}</b><span>${core.esc([T.fReady + ' ' + todo.length, removed ? T.removed(removed) : '', none ? T.noneN(none) : '', ck.skipModels ? T.skipped(ck.skipModels) : '', C.job.channel === 'tiktok' ? T.tkFirst : ''].filter(Boolean).join(' · '))}</span>`; };
+  const finLine = (core, todo) => { const T = C.T, ck = C.job.check || {}, removed = C.units.filter(isRemoved).length, sy = C.units.filter(sysHold).length, none = C.units.filter(empty).length - sy;
+    return `<b>${core.esc(T.allDone)}</b><span>${core.esc([T.fReady + ' ' + todo.length, removed ? T.removed(removed) : '', none ? T.noneN(none) : '', sy ? T.sysN(sy) : '', ck.skipModels ? T.skipped(ck.skipModels) : '', C.job.channel === 'tiktok' ? T.tkFirst : ''].filter(Boolean).join(' · '))}</span>`; };
   const doneLine = (core) => { const T = C.T, ck = C.job.check || {};
     return `${CK}<b>${core.esc(T.doneT(ck.confirmed || 0))}</b><span>${core.esc([ck.removed ? T.removed(ck.removed) : '', ck.skipModels ? T.skipped(ck.skipModels) : '', C.job.channel === 'tiktok' ? T.tkFirst : ''].filter(Boolean).join(' · '))}</span>`; };
   const dlBtn = (core) => `<a class="dk-act pri" id="ckDl" href="${core.esc(C.job.file || '#')}" download>${core.esc(C.T.dl)}</a>`;
@@ -1380,9 +1388,9 @@
   // 엑셀 시트: 행 = 제품(엑셀 순서) · 행 번호 · 모델 · 설명 칸(강조). 9행 넘으면 앞 8행 + '+N행' 막대. 뺀 행은 처음부터 회색 빗금
   function sheet(core) {
     const T = C.T, e = core.esc;
-    const rows = C.units.flatMap((u) => u.map((x) => ({ row: x.row, model: x.model || x.title || '', u, rm: isRemoved(u) || empty(u), none: empty(u) }))).sort((a, b) => a.row - b.row);
+    const rows = C.units.flatMap((u) => u.map((x) => ({ row: x.row, model: x.model || x.title || '', u, rm: isRemoved(u) || empty(u), none: empty(u) ? noneL(u) : '' }))).sort((a, b) => a.row - b.row);
     const MAXR = 9, vis = rows.length > MAXR ? rows.slice(0, MAXR - 1) : rows, rest = rows.slice(vis.length), restOk = rest.filter((r) => !r.rm).length;
-    const fill = (r) => (r.rm ? `<span class="xs-rmv">${e(r.none ? T.noLg : T.removedL)}</span>`
+    const fill = (r) => (r.rm ? `<span class="xs-rmv">${e(r.none || T.removedL)}</span>`
       : `<span class="xs-fill">${(r.u[0].imgs || []).slice(0, 3).map((s) => `<img src="${e(small(s))}" alt="">`).join('')}<em>${e(T.imgsN((r.u[0].imgs || []).length))}</em></span>`);
     const html = `<div class="xs" id="xs"><div class="xs-hd"><i></i>${e(C.fileName || 'result.xlsx')}</div>
       <div class="xs-row xs-h"><span class="xs-n"></span><span class="xs-m">${e(T.colModel)}</span><span class="xs-d">${e(T.colDesc)}</span></div>
@@ -1592,7 +1600,7 @@
       skip: { n: (job.check && job.check.skipModels) || 0, models: [], rows: (job.check && job.check.skipRows) || 0, by: job.check && job.check.by, asOf: job.check && job.check.asOf } };
     listen(core);
     if (job.status === 'running' || job.status === 'queued' || job.status === 'ready') return route(core);   // 주소의 단계 · 보기로 (이미 끝난 칸은 연출 없이 바로)
-    prepView(core); alertLine(core, C.T.err + (job.error || job.status));
+    prepView(core); alertLine(core, job.errorSys ? C.T.sysL : C.T.err + (job.error || job.status));
   }
   // 주소 → 화면 (2026-12-01): 새로고침 · 뒤로 · 앞으로 · 직접 열기가 같은 화면으로. 진행 중인 작업은 늘 그리드
   function route(core) {
@@ -1618,5 +1626,5 @@
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
   window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, checkModeOf, ckGet, ckSet, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, aiRows, why, familyOf, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
+    kit: { ctx: () => C, units, settled, checkModeOf, ckGet, ckSet, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, noneL, aiRows, why, familyOf, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();
