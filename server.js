@@ -2069,7 +2069,11 @@ app.post('/api/ebay-generate', async (req, res) => {
 
   // ── CCG 경로 우선: 크롤 캐시 mirror에 컴포넌트 정보(component_id/layout_type)가
   //    있으면 ebay_builder.py(CCG 레이아웃 템플릿)로 렌더 — lg.com 디자인 가이드 재현.
-  //    실패/미보유 시 아래 기존 JS 템플릿으로 폴백.
+  //    실패/미보유 시 아래 기존 JS 템플릿으로 폴백 — features 를 보낸 경우만 (2026-12-07, H17).
+  //    features 없이 부른 곳(벌크 · /review/)은 폴백이 없으므로 원인대로 답한다: 페이지 생성 실패 503 build_failed / 크롤 없음 404 no_crawl.
+  //    예전엔 둘 다 'no crawl cache …' 400 이라 크롤이 있는데도 제작자에게 '크롤 없음'으로 보였다 (staging 12-07: 81개, 실제 원인 EAGAIN)
+  const prio = req.body.bg === 2 ? 2 : req.body.bg ? 1 : 0;   // 서버 전체 줄 (proc-slot.js): 사람이 기다리는 빌더 0 · 벌크 1 · 뒤에서 미리 준비 2
+  let ccgFail = null, noCrawl = 'no crawl cache for this URL';
   if (url) {
     try {
       const path = require('path');
@@ -2077,7 +2081,10 @@ app.post('/api/ebay-generate', async (req, res) => {
       const slug = url.replace(/https?:\/\//, '').replace(/[^\w]+/g, '-').replace(/-+$/, '');
       const slugDir = path.join(__dirname, 'crawler-py', 'out', slug);
       const mirrorFp = path.join(slugDir, 'mirror.json');
-      if (fs.existsSync(mirrorFp)) {
+      // 다시 크롤 중이면(지난 결과는 .prev) 끝날 때까지 기다린다 (H7) — 그 사이 그리면 크롤 없음 · 반쪽 결과가 된다
+      for (let t = 0; t < 300 && require('./crawler-routes').crawlingNow(require('./crawler-routes').slugify(url)); t++) await new Promise((r) => setTimeout(r, 2000));
+      if (!fs.existsSync(mirrorFp)) noCrawl = 'no crawl cache for this URL';
+      else {
         const mir = JSON.parse(fs.readFileSync(mirrorFp, 'utf8'));
         // 기능 소개 영역이 없는 페이지(_no_feature_area: 액세서리 등)도 빌더로 — 제품명·갤러리로 만든다
         const hasCcg = (mir.sections || []).some(s => s.component_id)
@@ -2098,20 +2105,24 @@ app.post('/api/ebay-generate', async (req, res) => {
             args.push('--listing', lf);
           }
           // 비동기 실행 필수: 렌더러가 같은 서버의 /api/proxy-image 로 이미지를 받는다 (동기 실행이면 서버가 멈춰 응답 못 함)
-          await new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000 },
-            (err, _o, stderr) => (err ? reject(new Error(String(stderr || err.message))) : resolve())));
+          await require('./proc-slot').run('build', () => new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000 },
+            (err, _o, stderr) => (err ? reject(new Error(String(stderr || err.message))) : resolve()))), prio);
           const html = fs.readFileSync(path.join(slugDir, outName), 'utf8');
           console.log(`[ebay-generate] CCG 빌더 렌더 완료 (${medium}, ${html.length} chars)`);
           return res.json({ success: true, html, charCount: html.length, engine: 'ccg', medium, listingVersion: listing ? listing.v : null });
         }
+        noCrawl = 'crawl has no page sections';   // 예전 방식 크롤 — 다시 크롤하면 된다
       }
     } catch (ccgErr) {
-      console.warn('[ebay-generate] CCG 빌더 실패 → 기존 템플릿 폴백:', ccgErr.message.slice(0, 200));
+      ccgFail = ccgErr;
+      console.warn(`[ebay-generate] CCG 빌더 실패${features && features.length ? ' → 기존 템플릿 폴백' : ''}:`, ccgErr.message.slice(0, 200));
     }
   }
 
   if (!features || !features.length) {
-    return res.status(400).json({ error: 'no crawl cache for this URL and no features for the fallback template' });
+    // 원문 오류는 로그에만 (위 console.warn) — 부른 쪽에는 원인 종류만
+    if (ccgFail) return res.status(503).json({ error: 'page build failed', code: 'build_failed', sys: true });
+    return res.status(404).json({ error: noCrawl, code: 'no_crawl', sys: true });
   }
   try {
     console.log(`[ebay-generate] Building HTML from ${features.length} sections`);
@@ -2536,7 +2547,8 @@ function renderSlicesPy(body) {
   const venvPy = path.join(crawlerDir, '.venv', 'bin', 'python');
   const py = process.env.CRAWLER_PYTHON || (fs.existsSync(venvPy) ? venvPy : 'python3');
   const zipPath = path.join(os.tmpdir(), `slices-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.zip`);
-  return new Promise((resolve, reject) => {
+  // 서버 전체 줄 (proc-slot.js, H18): 그리기 하나에 프로세스 약 12 — 띄우기 전에 자리를 잡는다
+  return require('./proc-slot').run('slice', () => new Promise((resolve, reject) => {
     const proc = spawn(py, ['-m', 'content_gen.slices', zipPath], {
       // 이미지는 lg.com 이 아니라 이 서버의 사본(image-cache.js)으로 받는다 — 한꺼번에 많이 그리면 lg.com 이 막아 빈칸이 되던 것 (2026-11-28)
       cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${PORT}/api/v1/img-cache?url=` },
@@ -2562,7 +2574,7 @@ function renderSlicesPy(body) {
       finally { fs.rmSync(zipPath, { force: true }); }
     });
     proc.stdin.end(JSON.stringify({ ...body, fontsCss: `http://127.0.0.1:${PORT}/css/fonts.css` }));
-  });
+  }), Number.isInteger(body.prio) ? body.prio : 0);
 }
 
 /* ──────────────────────────────────────────
@@ -2590,6 +2602,7 @@ async function writeFixed(h, fixed) {
 app.post('/api/v1/slice-html', async (req, res) => {
   const path = require('path'), fs = require('fs'), crypto = require('crypto');
   const { html: rawHtml, medium = 'shopee_lazada', name = 'pdp', rev = '', review = false, reviewGallery, earlyId, cacheOnly } = req.body || {};
+  const prio = req.body && req.body.bg === 2 ? 2 : req.body && req.body.bg ? 1 : 0;   // 서버 전체 줄 (proc-slot.js)
   if (typeof rawHtml !== 'string' || !rawHtml) return res.status(400).json({ error: 'html required' });
   // 편집 화면용 동영상 표시(data-video-src, 동영상 장면 고르기)는 그림에 영향이 없다 — 빼고 해시해야
   // 같은 컨텐츠가 표시 유무에 따라 다른 주소(새 슬라이스 묶음)로 갈라지지 않는다
@@ -2639,7 +2652,7 @@ app.post('/api/v1/slice-html', async (req, res) => {
           await ic.settle(ic.lgSrcs(html), 120 * 1000).catch(() => {});
           const tmp = `${target}.tmp-${crypto.randomBytes(4).toString('hex')}`;
           // 크로미움이 뜨자마자 닫히는 일(운영 12-01: 'browser has been closed' 5건이 한꺼번에 — 프로세스가 몰린 순간)은 한 번 더 그린다
-          const opts = { html, medium: med, name: 'slice', imagesDir: tmp, review: review === true, reviewGallery: gallery };
+          const opts = { html, medium: med, name: 'slice', imagesDir: tmp, review: review === true, reviewGallery: gallery, prio };
           // 첫 장 먼저: 벌크가 준 earlyId 로 PDP 맨 위를 media-cache/slices-early/<id>.jpg 에 두고 알린다 (slice-preview events 'early')
           if (/^[\w-]{1,64}$/.test(String(earlyId || ''))) {
             const sp = require('./slice-preview');
@@ -2860,7 +2873,8 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
   }
   let job = summaryJobs.get(key);
   if (!job) {
-    job = new Promise((resolve, reject) => {
+    const prio = req.body.bg === 2 ? 2 : req.body.bg ? 1 : 0;   // 서버 전체 줄 (proc-slot.js)
+    job = require('./proc-slot').run('summary', () => new Promise((resolve, reject) => {
       const crawlerDir = path.join(__dirname, 'crawler-py');
       const venvPy = path.join(crawlerDir, '.venv', 'bin', 'python');
       const py = process.env.CRAWLER_PYTHON || (fs.existsSync(venvPy) ? venvPy : 'python3');
@@ -2872,12 +2886,14 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
         if (err || d.error) return reject(new Error(d.error || String(stderr || err.message).trim().split('\n').pop()));
         resolve(d);
       });
-    }).then(async (d) => {
+    }), prio).then(async (d) => {
       if (fs.existsSync(failFp)) { fs.rmSync(failFp, { force: true }); Promise.resolve(sliceStore.removePaths && sliceStore.removePaths([failFp])).catch(() => {}); }
       await sliceStore.pushPaths([path.join(slugDir, 'summary.json')]).catch((e) => console.warn('[pdp-summary] 버킷 업로드 실패', e.message));
       return d;
     }, (e) => {
-      if (!model) {   // 실패 기억 (위) — 재배포해도 남게 버킷에도
+      // 실패 기억은 규칙 미달만 (2026-12-07, H10): 서버 쪽 실패(자원 부족 · 시간 초과 · 통신)를 30분 기억하면
+      //   자동 재시도가 바로 같은 실패를 받았다. 서버 쪽 실패는 서버 전체 줄(proc-slot)이 몰리지 않게 한다
+      if (!model && /rule not met/.test(e.message)) {   // 실패 기억 (위) — 재배포해도 남게 버킷에도
         try {
           fs.writeFileSync(failFp, JSON.stringify({ v: SUMMARY_RULE_V, at: Date.now(), error: String(e.message).slice(0, 300), rule: /rule not met/.test(e.message), mirror: mirrorSig() }));
           sliceStore.pushPaths([failFp]).catch(() => {});

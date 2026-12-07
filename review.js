@@ -265,8 +265,9 @@ function reusable(other, hash, key, bytes) {
     && other.shot.bytes === bytes && (other.align || !isTransientErr(other.alignErr)));
 }
 
-function runPrep(input) {
-  return new Promise((resolve, reject) => {
+function runPrep(input, prio = 0) {
+  // 서버 전체 줄 (proc-slot.js, H18): 검토 준비도 크로미움을 띄운다
+  return require('./proc-slot').run('shot', () => new Promise((resolve, reject) => {
     const p = require('child_process').execFile(python(), ['review_prep.py'], { cwd: PY_DIR, timeout: 5 * 60 * 1000, maxBuffer: 16 * 1024 * 1024,
       // 검토 준비의 크로미움도 lg.com 이미지는 서버 사본으로 (2026-12-01 — 예전엔 직접 불렀다)
       env: { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${process.env.PORT || 3001}/api/v1/img-cache?url=` } }, (err, out, stderr) => {
@@ -276,7 +277,7 @@ function runPrep(input) {
       resolve(d);
     });
     p.stdin.end(JSON.stringify(input));
-  });
+  }), prio);
 }
 
 // existingOnly (미리 준비): 크롤 데이터와 이미 있는 것만으로 — PDP 요약(AI)·lg.com 캡처(Firecrawl)를 새로 만들지 않는다.
@@ -294,11 +295,11 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   // 1) 설명 HTML — 벌크 엑셀과 같은 순서 (편집본 → 크롤 데이터로 새로)
   step('html');
   const ed = require('./edits').getEdit(slug, ch);
-  const html = ed ? ed.html : (await LANES.render(() => post('/api/ebay-generate', { url: sum.url, medium: 'shopee_lazada', listing: ch === 'lazada' }, 5 * 60 * 1000), !bg)).html;
+  const html = ed ? ed.html : (await LANES.render(() => post('/api/ebay-generate', { url: sum.url, medium: 'shopee_lazada', listing: ch === 'lazada', ...(bg ? { bg: 2 } : {}) }, 5 * 60 * 1000), !bg)).html;
   if (!html) throw new Error('generate returned no HTML');
   // 2) 슬라이스 이미지 (빌더 이미지 ZIP·이미지형 HTML·벌크 엑셀과 같은 해시)
   step('slices');
-  const sl = await LANES.render(() => post('/api/v1/slice-html', { html, medium: 'shopee_lazada' }, 12 * 60 * 1000), !bg);
+  const sl = await LANES.render(() => post('/api/v1/slice-html', { html, medium: 'shopee_lazada', ...(bg ? { bg: 2 } : {}) }, 12 * 60 * 1000), !bg);
   const man = await sliceManifest(sl.hash);
   if (!man || !(man.images || []).length) throw new Error('slice manifest missing');
   const slices = man.images.map((im) => ({ src: `/media/slices/${sl.hash}/${im.file}`, w: im.width, h: im.height, text: im.text || '' }));
@@ -306,7 +307,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   let sm = null, summaryErr = '';
   if (isTh(sum.url)) {
     step('summary');
-    sm = await LANES.summary(() => post('/api/v1/pdp-summary', { url: sum.url, cachedOnly: existingOnly }, 7 * 60 * 1000), !bg).catch((e) => {
+    sm = await LANES.summary(() => post('/api/v1/pdp-summary', { url: sum.url, cachedOnly: existingOnly, ...(bg ? { bg: 2 } : {}) }, 7 * 60 * 1000), !bg).catch((e) => {
       if (!(existingOnly && /no summary yet/.test(e.message))) summaryErr = String(e.message).slice(0, 200);
       return null;
     });
@@ -356,7 +357,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
       const pushLayout = () => { if (!hadLayout && fs.existsSync(layoutCache)) store.putBuffer(`media-slices/${sl.hash}/align-layout.json`, fs.readFileSync(layoutCache), 'application/json').catch(() => {}); };
       const res = { shotPath, a: await LANES.analyze(() => runPrep({ fullshot: shotPath && fs.existsSync(shotPath) ? shotPath : null, boxes, layoutCache, mirror: path.join(dirOf(slug), 'mirror.json'),
         slices: slices.map((s) => ({ text: s.text })), html: htmlTmp, medium: 'shopee_lazada',
-        fontsCss: `http://127.0.0.1:${process.env.PORT || 3001}/css/fonts.css`, sliceWidth: slices[0].w }), !bg) };
+        fontsCss: `http://127.0.0.1:${process.env.PORT || 3001}/css/fonts.css`, sliceWidth: slices[0].w }, bg ? 2 : 0), !bg) };
       pushLayout();
       return res;
     } finally { fs.rmSync(htmlTmp, { force: true }); }
