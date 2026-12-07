@@ -3159,6 +3159,7 @@ function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만
         fullshotJobs.delete(key);
       } else fullshotJobs.set(key, { status: 'error', error: meta.error || `exit ${code}` });
       console.warn('[fullshot] 실패', url, meta.error || code);
+      require('./production/hooks').shot(url, { key, error: meta.error || `exit ${code}`, gone: !!meta.gone });   // 제작 기록 (1b — 있는 채널 기록에만)
       return;
     }
     fs.renameSync(tmp, abs);
@@ -3174,6 +3175,7 @@ function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만
     putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs) });
     fullshotJobs.set(key, { status: 'ready' });
     console.log(`[fullshot] ${url} → ${meta.width}x${meta.height} ${Math.round(meta.bytes / 1024)}KB ${meta.seconds}s`);
+    require('./production/hooks').shot(url, { key, w: meta.width, h: meta.height, via: meta.via || '' });   // 제작 기록 (1b — 있는 채널 기록에만)
     await sliceStore.putBuffer(`media-fullshot/${key}.jpg`, fs.readFileSync(abs), 'image/jpeg').catch((e) => console.warn('[fullshot] 버킷 업로드 실패', e.message));
   });
 }
