@@ -259,7 +259,7 @@
     el.innerHTML = `<div class="gd gd-pg rv${live ? ' rv-live' : ''}" id="rv">${live ? `<div class="gd-top"><div class="gd-nums" id="rvNums" aria-live="polite"></div>
         <div class="gd-sub"><div class="gd-pct" id="rvPct" aria-live="polite"></div><div class="gd-prog"><i id="rvProg"></i></div><div class="gd-note" id="rvNote" aria-live="polite"></div></div></div>` : ''}
       <div class="rv-bar" id="rvBar">
-        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div>${share ? '' : btn('rvGo', T.goDl, true)}</div>
+        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share ? '' : btn('rvGo', T.goDl, true)}</div>
         <div class="rv-row">
           <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button><b class="rv-n" id="rvN"></b>
           <span class="rv-bulk"><button class="dk-act" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button></span>
@@ -318,7 +318,7 @@
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
         const md = s === 'approved' && CLX() ? k.checkModeOf(u) : null;   // 승인 · 개별 확인 4/4 | 일괄 확인 | 체크 기록 없음
-        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', md === null ? '' : md === 'single' ? X.single : md === 'bulk' ? X.bulk : X.none, bad ? T.aiFlag : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
+        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', md === null ? '' : md === 'single' ? X.single : md === 'bulk' ? X.bulk : X.none, bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
         t.classList.toggle('rv-nock', md === '');
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
@@ -338,7 +338,11 @@
       const picked = [...sel].map((x) => unitOf.get(x)).filter(Boolean);
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; });
-      const go = byId('rvGo'); if (go) go.disabled = C2.job.status !== 'ready' || k.running();
+      // 위 줄 (2026-12-07): 자동 재시도 중 'N 준비 중' · 서버에서 끝내 준비하지 못함 'N not prepared on the server' — 준비 중인 행이 있으면 받기를 막는다
+      const prepN = C2.units.filter((u) => k.busy(u) && !k.isRemoved(u) && !k.isChg(u)).length, sysN = C2.units.filter(k.sysHold).length;
+      const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : ''].filter(Boolean).join(' · ');
+      if (sl.textContent !== st) sl.textContent = st;
+      const go = byId('rvGo'); if (go) go.disabled = C2.job.status !== 'ready' || k.running() || prepN > 0;
       prog();
       return elig;
     }

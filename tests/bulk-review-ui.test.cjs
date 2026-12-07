@@ -162,13 +162,14 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
   assert.equal(await gp.locator('#rvWho span').textContent(), 'Mina');
   assert.ok(!(await gp.content()).includes(info.job), 'job id not in the shared page');
-  // 하나씩 보기: 버튼 줄은 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 시작 끝에서, 다시 준비 없음
+  // 하나씩 보기: 버튼 줄은 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 시작 끝에서
   await gp.click('#rvF [data-f="approved"]');
   await gp.locator('.rv-it:visible').first().locator('.gd-pdp').click();
   await gp.waitForSelector('#dk .dk-cc.dk-on');
   assert.deepEqual(await gp.locator('.dk-bar .dk-act:visible').allTextContents(), ['Approve', 'Request changes', 'Remove']);
   assert.ok(await gp.locator('.dk-bar [data-a="ok"]').evaluate((b) => b.classList.contains('pri')));
-  assert.equal(await gp.locator('.dk-bar [data-a="retry"]').count(), 0, 'no prepare again');
+  // 다시 준비는 서버에서 끝내 준비하지 못한 행(시스템 보류)에만, 공유 링크에는 없음 (2026-12-07)
+  assert.equal(await gp.locator('.dk-bar [data-a="retry"]:visible').count(), 0, 'no prepare again on a shared link');
   const cardBox = await gp.locator('#dk .dk-cc.dk-on .dk-ph').boundingBox(), okBox = await gp.locator('.dk-bar [data-a="ok"]').boundingBox();
   assert.ok(Math.abs(okBox.x - cardBox.x) < 2, `bar starts at the card's left edge (${okBox.x} vs ${cardBox.x})`);
   const annRow = new URL(gp.url()).searchParams.get('row');
