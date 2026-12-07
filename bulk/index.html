@@ -760,7 +760,7 @@ a.dk-act { display: inline-flex; align-items: center; justify-content: center; t
 </style>
 </head>
 <body>
-<div class="hd"><span class="t" data-i="title"></span><span class="ch hidden" id="chTag"></span><span class="ch ch-clinic hidden" id="clinicTag"></span><span class="sp"></span><button class="x" id="close" aria-label="Close">✕</button></div>
+<div class="hd"><span class="t" data-i="title"></span><span class="ch hidden" id="chTag"></span><span class="ch ch-clinic hidden" id="clinicTag"></span><span class="ch ch-clinic hidden" id="tkTag"></span><span class="sp"></span><span class="hidden" id="tkMeta" role="status"></span><button class="pill hidden" type="button" id="tkView"></button><button class="pill on hidden" type="button" id="tkSubmit"></button><button class="x" id="close" aria-label="Close">✕</button></div><!-- 요청 티켓 (?ticket=, bulk-ticket.js): 키 · 상태 태그 + 기한 · 승인자 + [View ticket] [Request approval] — 머리 줄은 Check 화면에서도 보인다 -->
 <div class="body"><div class="wrap">
 
   <section id="s1">
@@ -859,6 +859,7 @@ a.dk-act { display: inline-flex; align-items: center; justify-content: center; t
 <script src="bulk-check.js"></script>
 <script src="bulk-review.js"></script>
 <script src="bulk-annotate.js"></script>
+<script src="bulk-ticket.js"></script>
 <script src="bulk.js"></script>
 </body>
 </html>
