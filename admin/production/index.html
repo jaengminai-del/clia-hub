@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA Admin · Production records</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<!--
+  제작 기록 (1단계 1c, 2026-12-08 · docs/one-producer-design.md 4.2 — 관리자만. API 는 admin-production.js)
+  제품 찾기(모델 · slug · 제목) → 채널 탭 → 단계 · 문제(내용 / 시스템) · 오류 원문 · 재시도 횟수 · lg.com 캡처 링크 · 납품 지문.
+  읽기만 — 기록을 고치거나 캡처를 새로 찍지 않는다. 허브 조각만 (새 CSS 0).
+  문구는 영어(기본) · 한국어만. 주소: /admin/production/?lang=en|ko&slug=<제품>&ch=<채널>
+-->
+</head>
+<body class="clia-hub clia-admin">
+<div id="admShell"></div><script src="/admin/admin-shell.js"></script>
+<main class="clia-page-body">
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span></div>
+  <div id="detail"></div>
+  <div class="clia-card clia-card-flush" id="listCard">
+    <div class="wbar"><label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" autocomplete="off"></label><span class="lt-sub" id="lHint"></span><span class="sp"></span></div>
+    <table class="lt"><thead><tr><th id="cP"></th><th id="cC"></th><th>Shopee</th><th>Lazada</th><th>TikTok</th><th id="cU"></th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+</main>
+<script src="/shared/clia-account.js"></script>
+<script>
+const TX={
+ en:{title:'Production records',search:'Model, slug or product name',recent:'Latest records',found:'Search results',product:'Product',country:'Country',updated:'Updated',open:'Open',none:'No records yet',noHit:'No products found',back:'← All records',
+  st:{ok:'Done',fail:'Failed',run:'Running',wait:'Waiting'},noRec:'No record',content:'Content',system:'System',errorsN:'{n} errors',
+  steps:'Steps',step:'Step',state:'State',tries:'Tries',when:'When',key:'Key',problems:'Problems',kind:'Type',code:'Code',why:'Why',errors:'Raw errors',msg:'Message',noProb:'No problems',noErr:'No errors',
+  src:'Written by',gen:'Generation',crawled:'Crawled',deliver:'Delivery',lgPage:'LG.com page',shot:'LG.com capture',noShot:'None',openShot:'Open capture',bundle:'Bundle',
+  stepN:{crawl:'Crawl',html:'Page',img:'Images',slices:'Slices',preview:'Preview',summary:'Summary',checks:'Checks',cell:'Excel cell',shot:'LG.com capture',compare:'Compare'},
+  e:{fail:'Something went wrong. Try again.',forbidden:'Admins only.',login_required:'Sign in as an admin.',bad_slug:'Not a product.'}},
+ ko:{title:'제작 기록',search:'모델 · slug · 제품명',recent:'최근 기록',found:'찾은 제품',product:'제품',country:'나라',updated:'최근',open:'열기',none:'아직 기록이 없어요',noHit:'찾은 제품이 없어요',back:'← 전체 기록',
+  st:{ok:'완료',fail:'실패',run:'진행 중',wait:'대기'},noRec:'기록 없음',content:'내용',system:'시스템',errorsN:'오류 {n}개',
+  steps:'단계',step:'단계',state:'상태',tries:'시도',when:'시각',key:'키',problems:'문제',kind:'구분',code:'코드',why:'근거',errors:'오류 원문',msg:'메시지',noProb:'문제 없음',noErr:'오류 없음',
+  src:'남긴 곳',gen:'세대',crawled:'크롤',deliver:'납품 지문',lgPage:'LG.com 페이지',shot:'LG.com 캡처',noShot:'없음',openShot:'캡처 열기',bundle:'묶음',
+  stepN:{crawl:'크롤',html:'페이지',img:'이미지',slices:'슬라이스',preview:'미리 보기',summary:'요약',checks:'확인',cell:'엑셀 칸',shot:'LG.com 캡처',compare:'비교'},
+  e:{fail:'문제가 생겼어요. 다시 해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.',bad_slug:'제품이 아니에요.'}},
+};
+const CH=['shopee','lazada','tiktok'],CHN={shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok'};
+const STEPS=['crawl','html','img','slices','preview','summary','checks','cell','shot','compare'];
+const PILL={ok:'clia-st-ok',fail:'clia-st-warn',run:'clia-st-pend',wait:'clia-st-off'};
+const qs=new URLSearchParams(location.search);
+const L=TX[qs.get('lang')]?qs.get('lang'):'en',T=TX[L];
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fill=(s,o)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>o[k]??m);
+const fmt=new Intl.DateTimeFormat(L,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const when=s=>s?fmt.format(new Date(s*1000)):'—';   // 기록의 시각은 초
+const pill=s=>`<span class="clia-st ${PILL[s]||''}">${esc(T.st[s]||s)}</span>`;
+const short=h=>h?String(h).slice(0,10):'—';
+async function api(p){const r=await fetch(p,{headers:{Accept:'application/json'}});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail',status:r.status});return j;}
+const errText=e=>T.e[e.code]||T.e.fail;
+const login=e=>{if(e.status===401)location.href='/auth/?view=login&next='+encodeURIComponent(location.pathname+location.search);};
+const go=o=>{for(const[k,v]of Object.entries(o))v?qs.set(k,v):qs.delete(k);history.replaceState(null,'','?'+qs.toString());route();};
+
+// ── 목록 (찾기 · 최근 기록) ──
+const cell=b=>b?`${pill(b.state)}${b.content||b.system?`<div class="lt-sub">${[b.content?`${esc(T.content)} ${b.content}`:'',b.system?`${esc(T.system)} ${b.system}`:''].filter(Boolean).join(' · ')}</div>`:''}`:`<span class="lt-sub">—</span>`;
+let SEQ=0;
+async function list(){
+  const q=$('q').value.trim(),n=++SEQ;$('lHint').textContent=q?T.found:T.recent;
+  try{const d=await api('/api/v1/admin/production'+(q?'?q='+encodeURIComponent(q):''));if(n!==SEQ)return;
+    $('rows').innerHTML=d.items.length?d.items.map(x=>{const at=Math.max(0,...CH.map(c=>x.ch[c]?x.ch[c].at:0));
+      return `<tr data-s="${esc(x.slug)}"><td><b>${esc(x.model||(x.slug.startsWith('_bundle-')?T.bundle:x.slug))}</b><div class="lt-sub">${esc(x.title&&x.title!==x.slug?x.title:x.slug)}</div></td><td>${esc((x.country||'').toUpperCase()||'—')}</td>${CH.map(c=>`<td>${cell(x.ch[c])}</td>`).join('')}<td>${esc(at?when(at):'—')}</td><td><button class="det-btn" type="button">${esc(T.open)}</button></td></tr>`;}).join('')
+      :`<tr><td colspan="7" class="empty">${esc(q?T.noHit:T.none)}</td></tr>`;
+    $('rows').querySelectorAll('tr[data-s]').forEach(tr=>tr.onclick=()=>go({slug:tr.dataset.s,ch:''}));
+  }catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e))}</td></tr>`;login(e);}
+}
+let QT=0;$('q').oninput=()=>{clearTimeout(QT);QT=setTimeout(list,250);};
+
+// ── 한 제품 (채널 탭) ──
+function recHtml(r){
+  if(!r)return `<p class="empty">${esc(T.noRec)}</p>`;
+  const lg=r.lg||{},sh=lg.shot&&lg.shot.key?lg.shot:null,dl=r.deliver;
+  const kv=[[T.src,r.src||'—'],[T.updated,when(r.at)],[T.gen,r.gen??'—'],[T.crawled,when(r.inputs&&r.inputs.crawled_at)],[T.deliver,dl?`${short(dl.slices)} · ${short(dl.cell)}`:'—']];
+  const shotLink=sh?`<a class="clia-link" href="/media/fullshot/${encodeURIComponent(sh.key)}.jpg" target="_blank" rel="noopener">${esc(T.openShot)}</a><div class="lt-sub">${esc([sh.w&&sh.h?`${sh.w}×${sh.h}`:'',when(sh.at)].filter(Boolean).join(' · '))}</div>`:esc(T.noShot);
+  const steps=STEPS.filter(k=>r.steps&&r.steps[k]);
+  const probs=r.problems||[],errs=(r.errors||[]).slice().reverse();
+  return `<table class="lt"><tbody>${kv.map(([k,v])=>`<tr><td><span class="lt-sub">${esc(k)}</span></td><td><b>${esc(v)}</b></td></tr>`).join('')}<tr><td><span class="lt-sub">${esc(T.shot)}</span></td><td>${shotLink}</td></tr></tbody></table>
+  <div class="clia-card-hd"><b>${esc(T.steps)}</b></div>
+  <table class="lt"><thead><tr><th>${esc(T.step)}</th><th>${esc(T.state)}</th><th>${esc(T.tries)}</th><th>${esc(T.when)}</th><th>${esc(T.key)}</th></tr></thead><tbody>
+   ${steps.length?steps.map(k=>{const s=r.steps[k];return `<tr><td><b>${esc(T.stepN[k]||k)}</b></td><td>${pill(s.state)}</td><td>${s.tries??'—'}</td><td>${esc(when(s.at))}${s.nextAt?`<div class="lt-sub">→ ${esc(when(s.nextAt))}</div>`:''}</td><td><span class="lt-sub">${esc(s.key?short(s.key):'—')}</span></td></tr>`;}).join(''):`<tr><td colspan="5" class="empty">—</td></tr>`}</tbody></table>
+  <div class="clia-card-hd"><b>${esc(T.problems)}</b><span>${esc([`${T.content} ${probs.filter(p=>p.tag==='content').length}`,`${T.system} ${probs.filter(p=>p.tag==='system').length}`].join(' · '))}</span></div>
+  <table class="lt"><thead><tr><th>${esc(T.kind)}</th><th>${esc(T.code)}</th><th>${esc(T.step)}</th><th>${esc(T.why)}</th></tr></thead><tbody>
+   ${probs.length?probs.map(p=>`<tr><td><span class="clia-st ${p.tag==='content'?'clia-st-warn':'clia-st-off'}">${esc(p.tag==='content'?T.content:T.system)}</span></td><td><b>${esc(p.code)}</b></td><td>${esc(p.step?T.stepN[p.step]||p.step:'—')}</td><td>${esc(p.why||'')}</td></tr>`).join(''):`<tr><td colspan="4" class="empty">${esc(T.noProb)}</td></tr>`}</tbody></table>
+  <div class="clia-card-hd"><b>${esc(T.errors)}</b><span>${esc(fill(T.errorsN,{n:errs.length}))}</span></div>
+  <table class="lt"><thead><tr><th>${esc(T.when)}</th><th>${esc(T.step)}</th><th>${esc(T.code)}</th><th>${esc(T.msg)}</th></tr></thead><tbody>
+   ${errs.length?errs.map(e=>`<tr><td>${esc(when(e.at))}</td><td>${esc(e.step?T.stepN[e.step]||e.step:'—')}</td><td>${esc(e.code||'—')}</td><td><span class="lt-sub">${esc(e.msg)}</span></td></tr>`).join(''):`<tr><td colspan="4" class="empty">${esc(T.noErr)}</td></tr>`}</tbody></table>`;
+}
+async function detail(slug){
+  $('listCard').hidden=true;
+  let d;try{d=await api('/api/v1/admin/production/'+encodeURIComponent(slug));}catch(e){$('detail').innerHTML=`<p class="clia-err">${esc(errText(e))}</p>`;login(e);return;}
+  const has=CH.filter(c=>d.records[c]);let ch=qs.get('ch');if(!CH.includes(ch))ch=has[0]||CH[0];
+  const p=d.product||{},r=d.records[ch];
+  const n=c=>{const x=d.records[c];return x?(x.problems||[]).length:'';};
+  $('detail').innerHTML=`<div class="clia-card clia-card-flush">
+  <div class="clia-card-hd"><b>${esc(p.model||(slug.startsWith('_bundle-')?T.bundle:slug))}</b><span>${esc([(p.country||'').toUpperCase(),p.title&&p.title!==slug?p.title:'',slug].filter(Boolean).join(' · '))}</span></div>
+  <div class="wbar"><button class="clia-link" type="button" id="bBack">${esc(T.back)}</button><span class="sp"></span>${p.url?`<a class="clia-btn" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(T.lgPage)}</a>`:''}</div>
+  <div class="wtabs" role="tablist">${CH.map(c=>`<button class="tab${c===ch?' on':''}" type="button" role="tab" aria-selected="${c===ch}" data-ch="${c}"${d.records[c]?'':' disabled'}>${esc(CHN[c])}<b>${n(c)}</b></button>`).join('')}</div>
+  ${recHtml(r)}</div>`;
+  $('bBack').onclick=()=>go({slug:'',ch:''});
+  $('detail').querySelectorAll('[data-ch]').forEach(b=>b.onclick=()=>go({ch:b.dataset.ch}));
+}
+function route(){const s=qs.get('slug');if(s)detail(s);else{$('detail').innerHTML='';$('listCard').hidden=false;list();}}
+(async()=>{CliaAdmin.mount({sec:'production',lang:L});
+  document.title='CLIA · '+T.title;$('h').textContent=T.title;$('q').placeholder=T.search;$('q').setAttribute('aria-label',T.search);
+  [['cP','product'],['cC','country'],['cU','updated']].forEach(([id,k])=>$(id).textContent=T[k]);
+  try{const ME=await api('/api/v1/auth/me');if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
+  route();
+})();
+</script>
+</body></html>
