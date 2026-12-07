@@ -201,7 +201,7 @@
 
 | 구분 | 파일 | 내용 | 줄 수 (예상) |
 |---|---|---|---|
-| 새 | `production/record.js` | `note(slug, ch, part, { src })` · `read(slug, ch)` · `path()`. 저장 위치는 `out/<slug>/production-<ch>.json`(열린 질문 1의 추천 ①). 임시 파일에 쓴 뒤 rename한다. 버킷 업로드는 `crawl-store.pushPaths`. 실패하면 로그만 남기고 throw하지 않는다. `inputs`가 바뀔 때만 `gen`을 +1. `deliver = { slices: it.hash, cell: it.contentDigest }` | ~150 |
+| 새 | `production/record.js` | `note(slug, ch, part, { src })` · `read(slug, ch)` · `path()`. 저장 위치는 `out/<slug>/production-<ch>.json`(결정 1), 묶음은 `out/_bundle-<key>/`(결정 4). 임시 파일에 쓴 뒤 rename한다. 버킷 업로드는 `crawl-store.pushPaths`. 실패하면 로그만 남기고 throw하지 않는다. `inputs`가 바뀔 때만 `gen`을 +1. `deliver = { slices: it.hash, cell: it.contentDigest }` | ~150 |
 | 새 | `production/kinds.js` | 문제 code → `content` / `system` 태그 등록부. #178의 `fail-kind.js` 코드와 `aiChecks`의 `k`(img · txt · spec · sum · preview · n12 · fetch · label · n30)를 모은다. 태그가 없으면 system. 문구는 옮기지 않는다(화면 변화 없음) | ~80 |
 | 새 | `tests/production-record.test.cjs` | 아래 테스트 계획 | ~320 (1a ~200 · 1b ~120) |
 | 고침 | `bulk-jobs.js` | `commitRender` 끝(첫 준비 · 자동 재시도 · 다시 준비가 모두 여기를 지난다)에서 `note(...)`. 실패를 기록하는 자리 2곳(`run` · `retryLater` catch)에서 `problems`만 | ~15 |
@@ -272,14 +272,14 @@
 
 ---
 
-## 5. 열린 질문
+## 5. 열린 질문 — 모두 결정됨 (3번 12-08, 나머지 6개 12-08)
 
 | # | 질문 | 선택지 | 걸리는 것 |
 |---|---|---|---|
-| 1 | 기록을 어디에 둘까 | ① `out/<slug>/production-<ch>.json` + 버킷 push ② 버킷만 ③ 작은 DB | `pullAll`은 지우지 않는다 (`crawl-store.js:190-200`). 재시작 뒤 이어 하기, 동시 쓰기 |
-| 2 | 편집과의 관계 | ① 편집을 `html` 단계의 입력으로 ② 편집본을 별도 기록으로 | 빌더의 저장 전 미리보기는 기록 밖에 둘지 |
+| 1 | 기록을 어디에 둘까 | **결정됨 12-08: ① `out/<slug>/production-<ch>.json` + 버킷 push** (`approval.json`과 같은 서버 저장소 · 같은 동기화. 화면이 아님) | `pullAll`은 지우지 않으므로 `inputs`가 지금과 다르면 옛 기록으로 본다. 쓰는 곳은 제품 × 채널마다 하나, 임시 파일 + rename. 다시 크롤은 크롤 결과 파일만 `.prev`로 옮기므로(`crawler-routes.js:326`) 기록은 남는다. 작업 7일 보관(`KEEP_MS`)과 상관없이 제품 폴더가 있는 동안 남는다 |
+| 2 | 편집과의 관계 | **결정됨 12-08: ① 편집을 `html` 단계의 입력으로** (편집 서명을 `inputs`에) | 편집하면 `deliver`가 바뀌어 승인이 저절로 풀린다 — `approvals.js`의 편집 시각 판정은 없어진다. 빌더의 저장 전 미리보기는 기록 밖 |
 | 3 | 승인 해시를 어느 버전에 묶을까 | **결정됨 12-08: ② 납품 지문** — 채널별 슬라이스 해시 + 셀 digest (`deliver`). ①은 셀만 바뀐 것을 놓치고, ③은 납품과 상관없는 변화(캡처 등)에도 승인이 풀린다 | 1.3의 '승인 stale' · '벌크 승인 게이트'를 이 하나로. 크롤 시각은 판정에서 빠진다(결과가 같으면 승인 유지). #178의 '승인 제품은 스펙 재크롤 제외'는 이것이 들어오면 지운다 |
-| 4 | 묶음 | ① 묶음 키로 별도 기록 ② 구성 제품 기록을 참조 | 묶음에는 요약이 없다 (`bulk-jobs.js:516-522`) |
-| 5 | lg.com 캡처 시점 | ① 크롤과 함께 (지금 종료 훅에서 두 번) ② 비교가 필요할 때 별도 단계 | Firecrawl 비용, 차단기, 캡처 키 |
-| 6 | Check 슬라이스(review 플래그)와 일반 슬라이스 | ① 하나로 ② 기록에 둘 다 | #143 비교가 승인한 세트를 보여 주는지 |
-| 7 | 채널 축 | ① 제품 × 채널 기록 ② 제품 기록 + 채널 셀 칸 | Shopee · Lazada가 html · 슬라이스를 공유한다 |
+| 4 | 묶음 | **결정됨 12-08: ① 묶음 키로 별도 기록** — `out/_bundle-<bundleKey>/production-<ch>.json`, `inputs`에 구성 제품의 crawled_at · mirror sha | 묶음에는 요약이 없다 (`bulk-jobs.js:516-522`). `_`로 시작하는 폴더는 제품 경로에서 빠진다(`crawler-routes.js:444`). 목록 화면은 1b에서 확인 |
+| 5 | lg.com 캡처 시점 | **결정됨 12-08: ② 비교가 필요할 때 별도 단계** (같은 키는 한 번, 열린 Check · Review 작업의 제품은 미리 준비 순위 2) | 크롤 끝의 두 번 찍기를 없앤다. 캡처는 `deliver`에 들어가지 않는다 |
+| 6 | Check 슬라이스(review 플래그)와 일반 슬라이스 | **결정됨 12-08: ① 하나로 — 납품되는 세트** (Check 방식) | /review/ 기존 제품은 4단계 /review/ 차례에 한 번 다시 준비 |
+| 7 | 채널 축 | **결정됨 12-08: ① 제품 × 채널 기록** | Shopee · Lazada가 같은 슬라이스를 쓰면 해시 캐시로 한 번만 그린다 |
