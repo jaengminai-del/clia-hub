@@ -116,6 +116,7 @@
 | `cell` | 채널 셀 텍스트 · digest · 잘림 정보 |
 | `problems[]` | `{code, tag:'content'|'system', step}`. **태그가 없으면 시스템이다** |
 | `lg` | 캡처 `{key, w, h, top, bottom, via, at}`, 비교 `{usps, align, missing, copyDiff}` |
+| `deliver` | **납품 지문 (결정 12-08):** 이 채널로 납품되는 것의 지문 `{ slices: 슬라이스 해시, cell: 셀 digest }`. 승인은 이 지문에 묶는다 |
 | `logRef` | 로그 id. 원문 오류는 로그에만 남긴다 |
 
 ### 2.3 단계 · 멱등 키
@@ -159,7 +160,7 @@
 | 공유 | ● | ● | | ● | ● | ● | ● | `shareView` 범위 |
 | 메일 | | | | | 개수만 | | | |
 | 빌더 | ● | ● | | ● | ● | ● | | 저장 전 편집은 열린 질문 2번 |
-| 받기 (엑셀) | ● | | ● | | ● | | ● | 승인 해시 = 열린 질문 3번 |
+| 받기 (엑셀) | ● | | ● | | ● | | ● | 승인 = `deliver` 지문 (결정 12-08) |
 | PDP Clinic | | | | | | | | `archive/`만 읽는다. 변경 없음 |
 | 요청 티켓 | ● | | | | 개수만 | | | main에 없다 (#161 계열) |
 
@@ -186,22 +187,98 @@
 
 | 단계 | 내용 | 되돌리기 | 운영 위험 | PR | 선행 조건 |
 |---|---|---|---|---|---|
-| 1 기록 형식 | `production/record.js` · `kinds.js` 등록부 · 스키마 테스트. 아무 데서도 쓰지 않는다 | revert | 없음 | 1 · 소 | #178 머지, 문제 태그 등록부 합의 |
-| 2 이중 쓰기 | 벌크 `run` · `retryLater`, /review/ `prepare`, `startFullshot` 끝에서 같은 모양으로 기록을 쓴다. 읽는 곳은 없다 | 스위치 off | 낮음. 제품마다 파일이 하나 늘고, 쓰기 실패는 무시한다 | 1–2 · 중 | 1단계, #176 머지 (TikTok 셀) |
-| 3 새 경로 (staging) | 스위치가 켜지면 벌크 · /review/가 `ensure()`를 부른다. 운영 기본값은 off | 스위치 off | staging만 | 2–3 · 대 | 2단계, 열린 질문 1 · 3 · 4 |
-| 4 비교 | 같은 파일을 옛 경로와 새 경로로 돌린다: TikTok TH `_3` 133행, Shopee TH 큰 파일. 행별 슬라이스 해시 · 셀 digest · 문제(태그) · 시간 · 프로세스 최대치 · 실패 수를 표로 | 해당 없음 | staging 부하 | 0–1 · 소 (비교 스크립트, 숫자는 PR 코멘트) | 3단계 |
-| 5 화면 전환 | 하나씩: 메일 → 공유 → 벌크 Check · Review → 하나씩 보기 → /review/ → 빌더 → 받기 | 화면별 revert | 표시 차이. 받기는 중 | 화면당 1 · 소–중 (약 7개) | 4단계 숫자 확인 |
-| 6 정리 | 중복 호출 · 상한 11곳 · 판정 다섯 가지 삭제. HTTP 경로는 래퍼만 남긴다 | revert | 중 | 2–3 · 중 | 5단계 전부 |
+| 1 기록 형식 + 같이 남기기 | `production/record.js` · `kinds.js` 등록부. 벌크 · /review/ · 캡처가 끝날 때 지금 결과를 같은 모양으로 기록에도 남긴다. **읽는 곳은 없고 화면 동작도 바뀌지 않는다** (4.1) | 스위치 off 또는 revert | 낮음. 제품 × 채널마다 파일이 하나 늘고, 쓰기 실패는 무시한다 | 2 · 소 + 소 (4.1) | #178 머지 |
+| 2 새 경로 (staging) | 스위치가 켜지면 벌크 · /review/가 `ensure()`를 부른다. 운영 기본값은 off | 스위치 off | staging만 | 2–3 · 대 | 1단계, #176 머지 (TikTok 셀), 열린 질문 1 · 4 |
+| 3 비교 | 같은 파일을 옛 경로와 새 경로로 돌린다: TikTok TH `_3` 133행, Shopee TH 큰 파일. 행별 슬라이스 해시 · 셀 digest · 문제(태그) · 시간 · 프로세스 최대치 · 실패 수를 표로 | 해당 없음 | staging 부하 | 0–1 · 소 (비교 스크립트, 숫자는 PR 코멘트) | 2단계 |
+| 4 화면 전환 | 하나씩: 메일 → 공유 → 벌크 Check · Review → 하나씩 보기 → /review/ → 빌더 → 받기 | 화면별 revert | 표시 차이. 받기는 중 | 화면당 1 · 소–중 (약 7개) | 3단계 숫자 확인 |
+| 5 정리 | 중복 호출 · 상한 11곳 · 판정 다섯 가지 삭제. HTTP 경로는 래퍼만 남긴다 | revert | 중 | 2–3 · 중 | 4단계 전부 |
+
+### 4.1 1단계 구체 범위
+
+**목표.** 지금 결과를 바꾸지 않고 기록만 같이 남긴다. 2단계 비교(옛 경로 대 새 경로)의 '옛 경로' 기준이 된다.
+- 읽는 곳이 없다. 화면 · 엑셀 · 메일 출력은 스위치가 켜져 있어도 꺼져 있어도 바이트까지 같다.
+- 스위치는 `PRODUCTION_RECORD=1`이다. 기본은 off이고, staging에서만 켠다. 이 변수는 staging 권한 있는 분이 넣는다.
+
+| 구분 | 파일 | 내용 | 줄 수 (예상) |
+|---|---|---|---|
+| 새 | `production/record.js` | `note(slug, ch, part, { src })` · `read(slug, ch)` · `path()`. 저장 위치는 `out/<slug>/production-<ch>.json`(열린 질문 1의 추천 ①). 임시 파일에 쓴 뒤 rename한다. 버킷 업로드는 `crawl-store.pushPaths`. 실패하면 로그만 남기고 throw하지 않는다. `inputs`가 바뀔 때만 `gen`을 +1. `deliver = { slices: it.hash, cell: it.contentDigest }` | ~150 |
+| 새 | `production/kinds.js` | 문제 code → `content` / `system` 태그 등록부. #178의 `fail-kind.js` 코드와 `aiChecks`의 `k`(img · txt · spec · sum · preview · n12 · fetch · label · n30)를 모은다. 태그가 없으면 system. 문구는 옮기지 않는다(화면 변화 없음) | ~80 |
+| 새 | `tests/production-record.test.cjs` | 아래 테스트 계획 | ~320 (1a ~200 · 1b ~120) |
+| 고침 | `bulk-jobs.js` | `commitRender` 끝(첫 준비 · 자동 재시도 · 다시 준비가 모두 여기를 지난다)에서 `note(...)`. 실패를 기록하는 자리 2곳(`run` · `retryLater` catch)에서 `problems`만 | ~15 |
+| 고침 | `review.js` | `prepare` 끝에서 `review-<ch>.json`을 쓴 바로 뒤에 `slices` · `summary` · `lg.compare` | ~8 |
+| 고침 | `server.js` | `startFullshot`이 끝날 때 `lg.shot` `{ key, w, h, via, at }` | ~6 |
+
+**기록 예시** (가짜 값):
+
+```json
+{
+  "v": 1,
+  "slug": "example-washer-wx0000",
+  "ch": "shopee",
+  "gen": 3,
+  "at": 1765180800,
+  "src": "bulk:00000000000000a1",
+  "inputs": { "crawled_at": 1765170000, "mirror": "1111111111111111", "edit": "", "listing": "", "rules": { "summary": 4, "slice": 2, "compare": 1 } },
+  "steps": {
+    "crawl":   { "state": "ok",   "at": 1765170000, "tries": 1 },
+    "html":    { "state": "ok",   "at": 1765170100 },
+    "slices":  { "state": "ok",   "at": 1765170160, "key": "0123456789abcdef0123" },
+    "summary": { "state": "fail", "at": 1765170170, "tries": 2 },
+    "cell":    { "state": "ok",   "at": 1765170200 },
+    "shot":    { "state": "wait" },
+    "compare": { "state": "wait" }
+  },
+  "slices":  { "hash": "0123456789abcdef0123", "n": 9, "broken": [] },
+  "cell":    { "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "chars": 2480, "cut": false },
+  "deliver": { "slices": "0123456789abcdef0123", "cell": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" },
+  "problems": [ { "code": "sum_failed", "tag": "system", "step": "summary" } ],
+  "lg": null,
+  "logRef": "bulk:00000000000000a1:row:2"
+}
+```
+
+**테스트 계획**
+
+| # | 확인 |
+|---|---|
+| 1 | 쓰기 → 읽기가 같다. 임시 파일 + rename으로 쓴다. 반쯤 쓴 파일은 읽지 않는다 |
+| 2 | `v`가 다르거나 JSON이 깨졌으면 `read`가 `null`이다(던지지 않음). slug 경로를 정리한다(`basename`, `_`로 시작하면 거절). 채널은 shopee · lazada · tiktok만 |
+| 3 | `inputs`가 같으면 `gen`이 그대로이고, 바뀌면 +1 |
+| 4 | 디스크 · 버킷 쓰기 실패: 작업은 그대로 끝나고 로그 한 줄만 남는다 |
+| 5 | 등록부: `aiChecks` · `fail-kind`가 내는 모든 code에 태그가 있다. 모르는 code는 system |
+| 6 | 벌크 가짜 작업(기존 테스트 fixture): 준비 → 기록의 `deliver`가 행의 `hash` · `contentDigest`와 같다. 자동 재시도 뒤에도 같다 |
+| 7 | **화면 변화 없음:** 스위치 on / off에서 `jobView` 출력 · 결과 엑셀 바이트 · 메일 본문이 같다. off면 파일이 생기지 않는다 |
+| 8 | /review/ `prepare` · `startFullshot` 가짜 실행 → `lg` · `slices`가 기록된다 |
+| 9 | 읽는 곳이 없다: 화면 파일(`bulk/` · `review/` · `shopee-lazada-pdp/`)과 서버가 `production-` 파일을 읽지 않는다(소스 검사) |
+
+**PR 크기와 나누기**
+
+| | 1a: 기록 형식 | 1b: 같이 남기기 |
+|---|---|---|
+| 들어가는 것 | `record.js` · `kinds.js` · 테스트 1–5 | 위 고침 3곳 + 테스트 6–9 |
+| 줄 수 | ~430 (코드 ~230 · 테스트 ~200) | ~150 (코드 ~30 · 테스트 ~120) |
+| 크기 | 소 | 소 |
+
+**#178과의 파일 충돌 — 지금 바로 시작하면**
+
+| 파일 | #178 | #176 | 1a | 1b |
+|---|---|---|---|---|
+| `production/*.js` · `tests/production-record.test.cjs` (새) | — | — | 충돌 없음 | — |
+| `bulk-jobs.js` | 고침 (`commitRender` · `retryLater` · `run` 근처) | 고침 | — | **충돌** |
+| `review.js` | 고침 | — | — | **충돌** |
+| `server.js` | 고침 (생성 실패 분류) | — | — | **충돌** |
+
+1a는 새 파일뿐이라 #178과 파일이 겹치지 않는다. 다만 `kinds.js`는 #178의 `fail-kind.js` 코드 목록을 쓰므로, 지금 시작하면 #178에서 그 목록만 따라 적어야 한다. 1b는 #178 머지 뒤(또 `bulk-jobs.js`는 #176과도 겹침)에 시작한다.
 
 ---
 
-## 5. 열린 질문 (결정하지 않음)
+## 5. 열린 질문
 
 | # | 질문 | 선택지 | 걸리는 것 |
 |---|---|---|---|
 | 1 | 기록을 어디에 둘까 | ① `out/<slug>/production-<ch>.json` + 버킷 push ② 버킷만 ③ 작은 DB | `pullAll`은 지우지 않는다 (`crawl-store.js:190-200`). 재시작 뒤 이어 하기, 동시 쓰기 |
 | 2 | 편집과의 관계 | ① 편집을 `html` 단계의 입력으로 ② 편집본을 별도 기록으로 | 빌더의 저장 전 미리보기는 기록 밖에 둘지 |
-| 3 | 승인 해시를 어느 버전에 묶을까 | ① 슬라이스 해시 (지금) ② 슬라이스 + 셀 digest ③ `gen` | 요약만 바뀌었을 때 stale인지. 1.3의 다섯 판정을 하나로 |
+| 3 | 승인 해시를 어느 버전에 묶을까 | **결정됨 12-08: ② 납품 지문** — 채널별 슬라이스 해시 + 셀 digest (`deliver`). ①은 셀만 바뀐 것을 놓치고, ③은 납품과 상관없는 변화(캡처 등)에도 승인이 풀린다 | 1.3의 '승인 stale' · '벌크 승인 게이트'를 이 하나로. 크롤 시각은 판정에서 빠진다(결과가 같으면 승인 유지). #178의 '승인 제품은 스펙 재크롤 제외'는 이것이 들어오면 지운다 |
 | 4 | 묶음 | ① 묶음 키로 별도 기록 ② 구성 제품 기록을 참조 | 묶음에는 요약이 없다 (`bulk-jobs.js:516-522`) |
 | 5 | lg.com 캡처 시점 | ① 크롤과 함께 (지금 종료 훅에서 두 번) ② 비교가 필요할 때 별도 단계 | Firecrawl 비용, 차단기, 캡처 키 |
 | 6 | Check 슬라이스(review 플래그)와 일반 슬라이스 | ① 하나로 ② 기록에 둘 다 | #143 비교가 승인한 세트를 보여 주는지 |
