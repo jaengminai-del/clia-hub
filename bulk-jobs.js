@@ -774,11 +774,27 @@ function fixPlan(it, ai) {
 // 다시 그리기 횟수: 빠진 이미지만이면 1번 (2026-11-28) — 같은 이미지가 또 빠지면 다시 그려도 그대로라 사람에게 바로 넘긴다.
 //   운영 140개 Check: 처음 결과는 30초에 나왔는데 같은 4개를 2번씩 다시 그리느라(이미지마다 최대 90초 기다림) 4분 30초를 더 썼고 결과는 같았다
 // 다시 크롤 횟수: 스펙 비교 기준만 없으면 1번 (2026-12-07) — 지금 방식으로 한 번 크롤해도 기준이 없으면 lg.com 에 스펙이 없는 것. 같은 크롤을 3번 하지 않는다
-const crawlsFor = (it, ai) => {
+const crawlOther = (it, ai) => {   // 스펙 비교 기준 말고 다른 이유(빠진 이미지 · 문구 · 진짜 스펙 누락)로 다시 크롤
   const bad = (k) => (ai || []).some((x) => x.k === k && !x.ok), img = (ai || []).find((x) => x.k === 'img') || {}, spec = (ai || []).find((x) => x.k === 'spec');
-  const other = (!it.bundle && ((!img.ok && img.lg > 0) || bad('txt'))) || (!!spec && !spec.ok && !cmpOnly(spec) && spec.crawl !== false);
-  return other ? MAX_CRAWLS : 1;
+  return (!it.bundle && ((!img.ok && img.lg > 0) || bad('txt'))) || (!!spec && !spec.ok && !cmpOnly(spec) && spec.crawl !== false);
 };
+// 승인된 제품은 스펙 비교만을 위한 자동 다시 크롤에서 뺀다 (2026-12-08 장혁 결정 B): 다시 크롤하면 crawled_at 이 늘어 결과가 같아도
+//   승인이 풀린다(approvals.js status() 'stale'). 승인한 크롤 결과를 시스템이 바꾸지 않게 — 화면은 'Couldn’t compare specs' 한 줄(막지 않음).
+//   TODO(#179 ② 납품 지문 비교가 들어오면 제거): 그때는 다시 크롤해도 결과가 같으면 승인이 유지된다
+const approvedNow = (slug) => !!slug && require('./approvals').status(slug).status === 'approved';
+const cmpParts = (it, ai) => {   // 스펙 비교 기준을 만들려고 다시 크롤할 제품 [{ url, slug }] — 승인된 것은 뺌 (읽는 시점: 크롤 직전)
+  const spec = (ai || []).find((x) => x.k === 'spec') || {};
+  const parts = it.bundle ? (spec.crawlParts || []).map((n) => it.bundle[n - 1]).filter(Boolean) : [{ url: it.url, slug: it.slug }];
+  return parts.filter((x) => x.url && !approvedNow(x.slug));
+};
+const crawlsFor = (it, ai) => (crawlOther(it, ai) ? MAX_CRAWLS : (ai || []).some(cmpOnly) && !cmpParts(it, ai).length ? 0 : 1);
+// 승인돼 있어 스펙 비교 다시 크롤을 하지 않은 제품: 로그 · 작업 기록에 한 번 (어드민 — '비교 못 함'과 같은 자리)
+function noteCmpSkip(j, it, ai) {
+  if (it.cmpGaveUp || crawlOther(it, ai) || !(ai || []).some(cmpOnly) || cmpParts(it, ai).length) return;
+  console.warn('[bulk] spec compare skipped (approved)', j.id, it.slug || `row ${it.row}`);
+  it.cmpGaveUp = Date.now(); it.cmpSkip = 'approved';
+  for (const r of ai) if (cmpOnly(r)) r.gaveUp = true;   // 자동 재시도를 거치지 않으므로 여기서 — 화면 'Couldn’t compare specs' 한 줄
+}
 const drawsFor = (ai) => { const bad = (k) => (ai || []).some((x) => x.k === k && !x.ok); return bad('sum') || bad('preview') || bad('spec') ? MAX_DRAWS : 1; };
 const retryable = (it, ai) => { const p = fixPlan(it, ai); return !!p && ((p.crawl && (it.crawls || 0) < crawlsFor(it, ai)) || (p.draw && (it.tries || 0) < drawsFor(ai)) || (!!p.fetch && (it.fetches || 0) < FETCH_GAP.length)); };
 // 서버가 lg.com 이미지를 못 받아 빈칸으로 그려진 것 (2026-12-07): 사본으로 다시 받기 → 받아지면 다시 그리기. lg.com 이 막는 동안은 간격을 두고 뒤에서.
@@ -1018,8 +1034,8 @@ async function retryLater(j, it, same) {
             for (const x of all) x.crawls = k + 1;
             await persist(j, true);
           });
-          const targets = it.bundle ? (it.ai.find(x => x.k === 'spec')?.crawlParts || [])
-            .map(part => it.bundle[part - 1]?.url).filter(Boolean) : [it.url];
+          const targets = !crawlOther(it, it.ai) && it.ai.some(cmpOnly) ? cmpParts(it, it.ai).map((x) => x.url)   // 스펙 비교만: 승인된 제품은 뺌 (크롤 직전에 읽음)
+            : it.bundle ? (it.ai.find(x => x.k === 'spec')?.crawlParts || []).map(part => it.bundle[part - 1]?.url).filter(Boolean) : [it.url];
           for (const url of new Set(targets)) {
             await crawlSlot(() => cr.crawl(url, { force: true, base: j.base, prio: 1 })).catch((e) => console.warn('[bulk] check auto crawl', it.slug, e.message));
           }
@@ -1043,6 +1059,7 @@ async function retryLater(j, it, same) {
   await giveUpFetch(j, it, all);
   // 다시 크롤해도 스펙 비교 기준이 없음: 어드민 · 로그에만 (작업 기록 it.cmpGaveUp · 서버 로그) — 화면은 시스템 상태 한 줄
   const cmp = (it.ai || []).find(cmpOnly);
+  if (cmp && !it.crawls && !all.every((x) => x.check === 'removed')) await transact(j, () => noteCmpSkip(j, it, it.ai));   // 승인돼 있어 크롤하지 않음
   if (cmp && !it.cmpGaveUp && !all.every((x) => x.check === 'removed')) {
     console.warn('[bulk] spec compare gave up', j.id, it.slug, `crawls ${it.crawls || 0}`, (cmp.issues || []).map((x) => x.model).filter(Boolean).join(' '));
     await transact(j, () => { for (const x of all) x.cmpGaveUp = Date.now(); });
@@ -1229,7 +1246,7 @@ async function run(j) {
         texts.set(it.row, c.text);
         if (j.check) {
           const ai = aiChecks(j, it, c);
-          if (retryable({ ...it, status: 'ok' }, ai)) it.retrying = 1;
+          if (retryable({ ...it, status: 'ok' }, ai)) it.retrying = 1; else noteCmpSkip(j, it, ai);
           Object.assign(it, { contentDigest: digest(c.text), ai, imgs: c.urls || [], unified: c.unified === true, hash: c.hash || '' });
           await saveTexts(j, texts, false);
           require('./slice-preview').ensure(it.imgs).catch(() => {});
@@ -1279,7 +1296,7 @@ async function run(j) {
       stop();
       if (j.check) {   // 자동 재시도(다시 크롤)는 기다리지 않는다 — 작업이 끝난 뒤 뒤에서 (retryLater). 그동안 화면엔 '검토 필요 · 다시 시도 중'
         const ai = aiChecks(j, it, c);
-        if (retryable(it, ai)) it.retrying = 1;
+        if (retryable(it, ai)) it.retrying = 1; else noteCmpSkip(j, it, ai);
         Object.assign(it, { ai, contentDigest: digest(c.text), imgs: c.urls || [], unified: c.unified === true, hash: c.hash || '' }); stop();
         require('./slice-preview').ensure(it.imgs).catch(() => {}); }   // Check 화면용 작은 미리보기를 미리 (원본은 그대로)
       if (c.text.length > CELL_MAX) throw Object.assign(new Error(`too long for one Excel cell (${c.text.length} chars)`), { stage: 'content' });
@@ -1492,5 +1509,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _redo: redo, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _flagsFor: flagsFor, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP };
+module.exports = { _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _flagsFor: flagsFor, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
