@@ -103,7 +103,10 @@ test('a product with no content on lg.com is not an error: no retry, row left as
   assert.equal(bj._lgEmpty('clia-test-missing'), false);
   const empty = { status: 'failed', empty: true };
   assert.equal(bj._retryable(empty, []), false);
-  assert.equal(bj._retryable({ status: 'failed' }, []), true);
+  // 준비 실패는 무조건 다시 크롤하지 않는다 (2026-12-07, H8): 시스템 실패는 준비할 때 그 자리에서 이미 다시 했다 — 재시작으로 끊긴 것만 이어 한다
+  assert.equal(bj._retryable({ status: 'failed' }, []), false);
+  assert.equal(bj._retryable({ status: 'failed', sys: 'interrupted', crawled: true }, []), true);
+  assert.deepEqual(bj._fixPlan({ status: 'failed', sys: 'interrupted', crawled: true }, []), { crawl: false, draw: true });
   assert.equal(bj.exportBlocked(empty), false);
   assert.equal(bj.exportBlocked({ status: 'failed' }), true);
 });
