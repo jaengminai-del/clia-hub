@@ -175,3 +175,52 @@ test('Retry on a server hold: no re-crawl unless the crawl itself failed', async
   await jobs._redo(j, noCrawl, []);
   assert.deepEqual(crawls, [url]);
 });
+
+// 승인된 제품은 스펙 비교만을 위한 자동 다시 크롤에서 뺀다 (2026-12-08 장혁 결정 B) — 다시 크롤하면 crawled_at 이 늘어 승인이 풀리므로.
+//   #179 ② 납품 지문 비교가 들어오면 이 규칙과 테스트를 지운다
+const approve = (dir, slug) => fs.writeFileSync(path.join(dir, slug, 'approval.json'), JSON.stringify({ state: 'approved', by: 'tester', at: 1, via: 'bulk', crawled_at: 0, hashes: {} }));
+
+test('approved product: no re-crawl for the spec baseline, one status line, approval kept, logged once', (t) => {
+  const dir = outDir(t);
+  product(dir, 'ok1', legacyQa); approve(dir, 'ok1');
+  const it = { row: 2, slug: 'ok1', url: 'https://www.lg.com/sg/ok1/', status: 'ok', unified: true, hash: 'h', contentDigest: 'd' };
+  const ai = jobs.aiChecks({ channel: 'lazada' }, it, C), spec = ai.find((x) => x.k === 'spec');
+  assert.equal(spec.sys, true);
+  assert.equal(spec.blocked, false);                                              // 승인 · 받기를 막지 않는다
+  assert.equal(jobs._crawlsFor(it, ai), 0);
+  assert.equal(jobs._retryable(it, ai), false);                                   // 자동 재시도 줄에 넣지 않음 ('준비 중' 없이 바로 한 줄)
+  assert.equal(jobs._crawlsFor(it, [...ai, { k: 'txt', ok: false, n: 2 }]), 3);  // 다른 이유(빠진 문구)의 다시 크롤은 그대로 — 이 PR 밖
+  const warn = t.mock.method(console, 'warn', () => {});
+  jobs._noteCmpSkip({ id: 'j1' }, it, ai); jobs._noteCmpSkip({ id: 'j1' }, it, ai);
+  assert.equal(warn.mock.calls.filter((c) => c.arguments[0] === '[bulk] spec compare skipped (approved)').length, 1);
+  assert.equal(it.cmpSkip, 'approved');
+  assert.ok(it.cmpGaveUp > 0);
+  const v = jobs.jobView({ id: '00000000000000f1', upload: '00000000000000f2', status: 'ready', channel: 'lazada', check: {}, at: Date.now(), items: [{ ...it, ai }], resultRows: { 2: { hash: 'h', contentDigest: 'd' } } });
+  assert.equal(v.items[0].ai.find((x) => x.k === 'spec').gaveUp, true);           // 화면: 'Couldn’t compare specs'
+  assert.equal(require('../approvals').status('ok1').status, 'approved');
+});
+
+test('approved product already in the retry queue: no crawl, approval stays approved, "skipped" not "gave up"', async (t) => {
+  const { j, it, crawls } = await fixture(t, modernQa);
+  approve(crawler.OUT_DIR, it.slug);
+  const warn = t.mock.method(console, 'warn', () => {});
+  await jobs._retryLater(j, it, []);
+  assert.deepEqual(crawls, []);
+  assert.equal(require('../approvals').status(it.slug).status, 'approved');
+  assert.equal(it.ai.find((x) => x.k === 'spec').gaveUp, true);
+  assert.ok(warn.mock.calls.some((c) => c.arguments[0] === '[bulk] spec compare skipped (approved)'));
+  assert.ok(!warn.mock.calls.some((c) => c.arguments[0] === '[bulk] spec compare gave up'));
+  assert.equal(it.retrying, undefined);
+});
+
+test('bundle: only the parts that are not approved are re-crawled for the baseline', (t) => {
+  const dir = outDir(t);
+  product(dir, 'p1', legacyQa); product(dir, 'p2', legacyQa); approve(dir, 'p1');
+  const it = { row: 3, bundle: [{ url: 'https://www.lg.com/sg/p1/', slug: 'p1' }, { url: 'https://www.lg.com/sg/p2/', slug: 'p2' }] };
+  const ai = [{ k: 'spec', ok: false, unknown: true, sys: true, crawl: true, crawlParts: [1, 2], issues: [{ unknown: true }] }];
+  assert.equal(jobs._crawlsFor(it, ai), 1);
+  approve(dir, 'p2');
+  assert.equal(jobs._crawlsFor(it, ai), 0);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'bulk-jobs.js'), 'utf8');
+  assert.match(src, /#179 ② 납품 지문 비교가 들어오면 제거/);                     // 지울 자리 표시
+});
