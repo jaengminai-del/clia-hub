@@ -43,11 +43,11 @@ def _fetch(url: str):
     from urllib.parse import quote
     import requests
     from PIL import Image
-    from image_crop import UA, image_proxy
+    from image_crop import UA, image_proxy, _internal
     proxy = image_proxy()
     if proxy:
         try:
-            r = requests.get(proxy + quote(url, safe=""), headers={"User-Agent": UA, "Referer": "https://www.lg.com/"}, timeout=8)
+            r = requests.get(proxy + quote(url, safe=""), headers={"User-Agent": UA, "Referer": "https://www.lg.com/", **_internal()}, timeout=8)
             r.raise_for_status()
             return Image.open(BytesIO(r.content)).convert("RGB")
         except Exception:

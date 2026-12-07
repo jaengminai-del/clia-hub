@@ -1141,7 +1141,7 @@ async function downloadImages(maxImages) {
   const summaryP = pdpSummaryHtml().catch((e) => ({ error: e.message }));   // 전체 HTML 맨 위 PDP 요약
   try {
     if (!window.CLIAImageHTML) throw new Error('image HTML not available');
-    const ih = await CLIAImageHTML.build(imageHtmlOpts(html));
+    const ih = await CLIAImageHTML.build({ ...imageHtmlOpts(html), onWait: (m) => { if (info) info.textContent = '⏳ ' + m; } });   // lg.com 이미지를 서버가 다시 받는 동안 (2026-12-07)
     if (!ih.hash) throw new Error('no slice set');
     const base = slugFromUrl(), lim = maxImages && ih.count > maxImages ? maxImages : 0;
     if (info) info.textContent = 'packing ZIP…';
@@ -1195,6 +1195,7 @@ async function downloadImages(maxImages) {
       ? 'Cannot reach the render server. Run node server.js first.'
       : e.message;
     if (info) info.textContent = '';
+    if (e.fetch) { setStatus('⚠ ' + e.message, 'err'); alert(e.message); return; }   // 시스템 상태 — lg.com 에서 못 받음 (제작자 문제 아님)
     setStatus('✗ Image export failed: ' + hint, 'err');
     alert('Image export failed: ' + hint);
   } finally {

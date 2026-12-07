@@ -9,6 +9,6 @@ test('the PDP\'s lg.com images are fetched into the copy before the slice is dra
   t.mock.method(ic, 'get', async (u) => { asked.push(u); return {}; });
   const html = `<img src="https://www.lg.com/content/dam/a.jpg"><img data-src="https://www.lg.com/content/dam/b.png?x=1&amp;y=2">
     <img src="https://www.lg.com/content/dam/a.jpg"><img src="https://example.test/c.jpg"><img src="/media/slices/x.jpg">`;
-  assert.equal(jobs._prefetchImages(html), 2);
+  assert.equal(jobs._prefetchImages(html).size, 2);
   assert.deepEqual(asked.sort(), ['https://www.lg.com/content/dam/a.jpg', 'https://www.lg.com/content/dam/b.png?x=1&y=2']);
 });
