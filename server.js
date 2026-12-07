@@ -2575,6 +2575,7 @@ function renderSlicesPy(body) {
    같은 HTML·규격이면 같은 해시 → 다시 만들지 않음 (v2 2026-11-09: 이미지 중간을 자르지 않는 자르기 규칙으로 새로 그림). 저장: 로컬 media-cache/slices/<hash>/ + 버킷 media-slices/<hash>/
 ────────────────────────────────────────── */
 const SLICE_CACHE = require('path').join(__dirname, 'media-cache', 'slices');
+const sliceDrawing = new Map();   // 지금 그리는 묶음 (해시 → 끝나면 목록) — 같은 묶음을 동시에 두 번 그리지 않게 (H6)
 const sliceStore = require('./crawl-store');
 // 빠진 이미지 없이 다시 그린 묶음의 해시 — 원래 묶음 옆에 (로컬 media-cache/slices/<원래>/fixed.json + 버킷 media-slices/<원래>/fixed.json)
 async function readFixed(h) {
@@ -2615,55 +2616,79 @@ app.post('/api/v1/slice-html', async (req, res) => {
   };
   try {
     let man = await kept(hash);
+    const ic = require('./image-cache');
     // 이미지가 빠진 채 그려 둔 묶음은 다시 그린다 (2026-11-28) — 예전엔 lg.com 이 막아 빈칸으로 잘린 것이 같은 해시로 계속 재사용됐다.
     // 이제 이미지는 사본(image-cache.js)으로 받으니 다시 그리면 채워진다. 이미 나간 주소(엑셀 · 1년 캐시)는 그대로 두고 새 해시에 그린다.
     //  - 다시 그려서 다 채워졌으면 그 해시를 원래 묶음 옆에 적어 두고(fixed.json) 다음부터 그것을 쓴다
-    //  - 아직 빠지면 같은 시간(1시간) 안에는 그 결과를 쓰고, 다음 시간에 한 번 더 — 횟수로 막았더니(3번) 사본 받기가 밀린 때 세 번 다 빈칸이라
-    //    그대로 굳었다 (운영 140개 Check 세 번 모두 같은 4개 — 그 이미지들은 운영 슬라이스에서도 3/3 열림)
-    const broken = (m) => { const [got, all] = String(m?.images_loaded || '').split('/').map(Number); return !!m && all > got; };
+    // 2026-12-07 (H4): lg.com 404 · 410(lgGone)만 빠진 묶음은 다시 그려도 같다 → 고칠 것 아님. 고칠 빈칸이 있는 묶음은
+    //  - cacheOnly(벌크)에 돌려주지 않는다 — 예전엔 같은 시간(1시간) 안이면 빈칸 묶음을 그대로 돌려줘 다음 작업 · 다른 채널도 빈칸이었다
+    //  - 빠졌던 lg.com 이미지를 지금 사본으로 받을 수 있을 때만 다시 그린다 (못 받으면 다시 그려도 같은 빈칸 → 그대로 돌려주고, 부른 쪽이 뒤에서 다시)
+    const sp = require('./slice-pick'), fixable = sp.fixable;
     const first = hash;
-    let fixedNow = false;
-    if (broken(man)) {
-      const fx = await readFixed(first);
-      const good = fx && await kept(fx);
-      if (good && !broken(good)) { hash = fx; dir = path.join(SLICE_CACHE, hash); man = good; }
-      else {
-        hash = crypto.createHash('sha1').update(`${key}|img-copy|${new Date().toISOString().slice(0, 13)}`).digest('hex').slice(0, 20);
-        dir = path.join(SLICE_CACHE, hash);
-        man = await kept(hash);
-        fixedNow = !man;   // 새로 그리면 끝나고 채워졌는지 보고 적어 둔다
-      }
-    }
+    const pk = await sp.pick({ hash, man, cacheOnly, key, kept, readFixed, settle: ic.settle, lgUrl: ic.lgUrl,
+      hashOf: (k) => crypto.createHash('sha1').update(k).digest('hex').slice(0, 20) });
+    if (pk.blank) return res.status(404).json({ miss: true, hash, blank: true });
+    hash = pk.hash; dir = path.join(SLICE_CACHE, hash); man = pk.man;
+    const fixedNow = pk.fixedNow;
     // cacheOnly (2026-12-01, 벌크): 이미 그려 둔 묶음이 있을 때만 돌려준다 — 없으면 404. 그려 둔 행은 그리기 차례를 기다리지 않게
     if (!man && cacheOnly === true) return res.status(404).json({ miss: true, hash });
     if (!man) {
-      // 크로미움이 뜨자마자 닫히는 일(운영 12-01: 'browser has been closed' 5건이 한꺼번에 — 프로세스가 몰린 순간)은 한 번 더 그린다
-      const opts = { html, medium: med, name: 'slice', imagesDir: dir, review: review === true, reviewGallery: gallery };
-      // 첫 장 먼저: 벌크가 준 earlyId 로 PDP 맨 위를 media-cache/slices-early/<id>.jpg 에 두고 알린다 (slice-preview events 'early')
-      if (/^[\w-]{1,64}$/.test(String(earlyId || ''))) {
-        const sp = require('./slice-preview');
-        fs.mkdirSync(sp.EARLY_DIR, { recursive: true });
-        opts.earlyFile = path.join(sp.EARLY_DIR, `${earlyId}.jpg`);
-        opts.onEarly = () => sp.events.emit('early', earlyId, `/media/slices-early/${earlyId}.jpg`);
+      // 같은 묶음(해시)을 동시에 그리지 않는다 (H6, 2026-12-07): 예전엔 두 그리기가 같은 폴더에 써서 한쪽의 목록과 다른 쪽의 그림이 섞였다
+      //   (같은 나라 Shopee · Lazada Check 를 함께 돌릴 때). 먼저 시작한 그리기를 기다려 그 결과를 쓴다. 그리기는 임시 폴더에 → 끝나면 이름 바꾸기
+      {
+        const h = hash, target = dir;
+        require('./slice-pick').once(sliceDrawing, h, async () => {
+          // 그리기 전에 이 PDP 의 lg.com 이미지를 사본으로 받아 둔다 (H3 — 막힘이면 풀릴 때까지, 최대 2분). 벌크는 이미 받아 둬서 바로 끝난다
+          await ic.settle(ic.lgSrcs(html), 120 * 1000).catch(() => {});
+          const tmp = `${target}.tmp-${crypto.randomBytes(4).toString('hex')}`;
+          // 크로미움이 뜨자마자 닫히는 일(운영 12-01: 'browser has been closed' 5건이 한꺼번에 — 프로세스가 몰린 순간)은 한 번 더 그린다
+          const opts = { html, medium: med, name: 'slice', imagesDir: tmp, review: review === true, reviewGallery: gallery };
+          // 첫 장 먼저: 벌크가 준 earlyId 로 PDP 맨 위를 media-cache/slices-early/<id>.jpg 에 두고 알린다 (slice-preview events 'early')
+          if (/^[\w-]{1,64}$/.test(String(earlyId || ''))) {
+            const sp = require('./slice-preview');
+            fs.mkdirSync(sp.EARLY_DIR, { recursive: true });
+            opts.earlyFile = path.join(sp.EARLY_DIR, `${earlyId}.jpg`);
+            opts.onEarly = () => sp.events.emit('early', earlyId, `/media/slices-early/${earlyId}.jpg`);
+          }
+          try {
+            const { meta } = await renderSlicesPy(opts).catch(async (e) => {
+              if (!/has been closed|EAGAIN|Chromium을 실행할 수 없|Target closed/i.test(String(e && e.message))) throw e;
+              console.warn('[slice-html] 크로미움이 닫힘 → 한 번 더', String(e.message).slice(0, 120));
+              await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
+              return renderSlicesPy(opts);
+            });
+            console.log(`[slice-html] ${meta.log}`);
+            const m = JSON.parse(fs.readFileSync(path.join(tmp, 'manifest.json'), 'utf8'));
+            // 빈칸 나누기 (lg.com 404 · 410 / 서버가 못 받음) — 목록에 남겨 두면 다음에 꺼내 쓸 때도 같은 판단
+            if (Array.isArray(m.broken) && m.broken.length) { await ic.sortBroken(m.broken, 30 * 1000).catch(() => {}); fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(m)); }
+            fs.rmSync(target, { recursive: true, force: true });
+            fs.renameSync(tmp, target);
+            // 버킷에도 올림 (재배포·재시작 후에도 주소 유지) — 한꺼번에 6장씩 (예전엔 한 장씩 — 39장이면 그만큼 기다렸다)
+            const ims = [...m.images];
+            await Promise.all(Array.from({ length: Math.min(6, ims.length) }, async () => {
+              for (let im; (im = ims.shift());) {
+                await sliceStore.putBuffer(`media-slices/${h}/${im.file}`, fs.readFileSync(path.join(target, im.file)), 'image/jpeg').catch((e) =>
+                  console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
+              }
+            }));
+            await sliceStore.putBuffer(`media-slices/${h}/manifest.json`, fs.readFileSync(path.join(target, 'manifest.json')), 'application/json').catch(() => {});
+            return m;
+          } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+        });
       }
-      const { meta } = await renderSlicesPy(opts).catch(async (e) => {
-        if (!/has been closed|EAGAIN|Chromium을 실행할 수 없|Target closed/i.test(String(e && e.message))) throw e;
-        console.warn('[slice-html] 크로미움이 닫힘 → 한 번 더', String(e.message).slice(0, 120));
-        await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
-        return renderSlicesPy(opts);
-      });
-      console.log(`[slice-html] ${meta.log}`);
-      man = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-      // 버킷에도 올림 (재배포·재시작 후에도 주소 유지) — 한꺼번에 6장씩 (예전엔 한 장씩 — 39장이면 그만큼 기다렸다)
-      const ims = [...man.images];
-      await Promise.all(Array.from({ length: Math.min(6, ims.length) }, async () => {
-        for (let im; (im = ims.shift());) {
-          await sliceStore.putBuffer(`media-slices/${hash}/${im.file}`, fs.readFileSync(path.join(dir, im.file)), 'image/jpeg').catch((e) =>
-            console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
-        }
-      }));
-      await sliceStore.putBuffer(`media-slices/${hash}/manifest.json`, fs.readFileSync(path.join(dir, 'manifest.json')), 'application/json').catch(() => {});
-      if (fixedNow && !broken(man)) await writeFixed(first, hash);
+      man = await sliceDrawing.get(hash);
+      if (fixedNow && !fixable(man)) await writeFixed(first, hash);
+      // 다시 그리기(rev — 벌크 자동 다시 하기)가 깨끗하면 rev 없는 원래 묶음에도 적어 둔다 — 다음 작업이 그 빈칸 묶음을 다시 만나지 않게 (H4)
+      if (rv && !fixable(man)) {
+        const base = crypto.createHash('sha1').update(`${ver}|${med}|${html}${reviewKey}`).digest('hex').slice(0, 20);
+        const old = await kept(base);
+        if (old && fixable(old)) await writeFixed(base, hash);
+      }
+    }
+    // 예전에 그려 둔 묶음(빈칸 표시 없음)도 돌려줄 때는 지금 상태로 나눈다 — 사본에 있으면 바로 끝남
+    if (Array.isArray(man.broken) && man.broken.some((b) => ic.lgUrl(b.src) && !b.sys && !b.lgGone)) {
+      man = { ...man, broken: man.broken.map((b) => ({ ...b })) };
+      await ic.sortBroken(man.broken, 30 * 1000).catch(() => {});
     }
     const base = (process.env.PUBLIC_BASE_URL || `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     const esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

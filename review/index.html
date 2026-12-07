@@ -227,7 +227,7 @@ const TX={
   lkUsp:['USP 이름·설명·숫자가 왼쪽 lg.com과 같은지','이미지가 잘리거나 빠진 곳이 없는지'],lkSpec:['스펙 값이 lg.com 스펙 표와 같은지','빠진 줄이 없는지'],lkOther:['왼쪽 lg.com 같은 부분과 같은지','이미지가 잘리거나 빠진 곳이 없는지'],
   prepTitle:'비교 화면 준비 중',prepNote:'빌더·벌크 엑셀이 내려받는 것과 같은 이미지를 만듭니다. 처음이면 몇 분 걸릴 수 있어요.',prepErrT:'준비하지 못했어요',retry:'다시 시도',
   steps:{queued:'차례 기다리는 중',html:'설명 HTML (편집본 또는 크롤 결과)',slices:'상세 이미지 만들기',summary:'PDP 요약',['fullshot-check']:'lg.com 캡처 찾기',fullshot:'lg.com 캡처하기',analyze:'PDP 범위 · USP 이름 찾기'},
-  staleTx:'준비한 뒤 크롤·편집본·요약 또는 lg.com 캡처가 바뀌었어요. 보이는 것은 예전 내용입니다.',reprep:'다시 준비',imgFail:s=>`이미지 일부를 못 불러온 채 만들어짐 (${s})`,
+  staleTx:'준비한 뒤 크롤·편집본·요약 또는 lg.com 캡처가 바뀌었어요. 보이는 것은 예전 내용입니다.',reprep:'다시 준비',imgFail:n=>`빠진 이미지 ${n}장`,imgSys:'lg.com에서 이미지를 받는 중 · 자동으로 다시 시도',imgGaveUp:'lg.com에서 이미지를 못 받아왔어요',
   cropBtn:'범위 맞추기',cropTop:'시작(px)',cropBottom:'끝(px)',cropAuto:'자동으로',cropSave:'저장',recapture:'다시 캡처',cropSaved:'lg.com 범위를 저장했어요',cropAutoT:'자동 범위로 돌렸어요',
   cropWarnTop:'시작 자동 감지 못 함',cropWarnBot:'끝 자동 감지 못 함',cropManual:'사람이 맞춘 범위',noShot:e=>`lg.com 캡처가 없어요 (${e}). 「다시 캡처」를 눌러 주세요.`,recapToast:'lg.com을 다시 캡처하고 있어요 (1~2분)'},
  en:{lgNoPdp:'No feature section (PDP) on lg.com — comparing the specs only, as on lg.com',hiddenN:n=>`${n} being recaptured from lg.com — they appear as they are ready`,copyN:n=>`copy differs ${n}`,copyHead:n=>`Copy differs in ${n} places in this area (vs the lg.com component)`,copyLg:'LG.com only',copyClia:'CLIA only',appTag:'Review / Approve',noCountry:'Log in to the CLIA hub and choose your subsidiary, then open this page.',shotThin:'Little detail on the lg.com page (click to capture again)',readyCnt:(n,a)=>`Prepared <b>${n}</b>/${a}`,waitShort:'waiting',segSum:'PDP summary',segIntro:'Intro (main image)',segN:n=>`Section ${n}`,segNoneL:'not on LG.com · waiting',segNoneR:'not here · waiting',segHint:'Same number and color = same area',who:'Reviewer',whoPh:'Name (saved with approvals)',whoNeed:'Enter the reviewer name first',h:'Review',
@@ -251,7 +251,7 @@ const TX={
   lkUsp:['USP name, description and numbers match lg.com on the left','Nothing is cut off or missing in the image'],lkSpec:['Spec values match the lg.com spec table','No rows are missing'],lkOther:['Matches the same part of lg.com on the left','Nothing is cut off or missing in the image'],
   prepTitle:'Preparing the comparison',prepNote:'Making the same images that the builder and bulk Excel download. The first time can take a few minutes.',prepErrT:'Could not prepare',retry:'Try again',
   steps:{queued:'Waiting in line',html:'Description HTML (builder edit or crawl)',slices:'Making the detail images',summary:'PDP summary',['fullshot-check']:'Finding the lg.com capture',fullshot:'Capturing lg.com',analyze:'Finding the PDP range and USP names'},
-  staleTx:'The crawl, builder edit, summary or lg.com capture changed after this was prepared. You are looking at the old content.',reprep:'Prepare again',imgFail:s=>`Made while some images failed to load (${s})`,
+  staleTx:'The crawl, builder edit, summary or lg.com capture changed after this was prepared. You are looking at the old content.',reprep:'Prepare again',imgFail:n=>`${n} missing image${n===1?'':'s'}`,imgSys:'Getting images from lg.com · retrying automatically',imgGaveUp:'Couldn’t get images from lg.com',
   cropBtn:'Adjust range',cropTop:'Start (px)',cropBottom:'End (px)',cropAuto:'Automatic',cropSave:'Save',recapture:'Capture again',cropSaved:'lg.com range saved',cropAutoT:'Back to the automatic range',
   cropWarnTop:'Start not detected',cropWarnBot:'End not detected',cropManual:'Range set by a person',noShot:e=>`No lg.com capture (${e}). Press “Capture again”.`,recapToast:'Capturing lg.com again (1–2 minutes)'},
  th:{lgNoPdp:'lg.com ไม่มีส่วนฟีเจอร์ (PDP) — เทียบเฉพาะสเปกเหมือน lg.com',hiddenN:n=>`กำลังถ่าย lg.com ใหม่ ${n} รายการ — จะแสดงเมื่อพร้อม`,copyN:n=>`ข้อความต่าง ${n}`,copyHead:n=>`ข้อความในส่วนนี้ต่างกัน ${n} จุด (เทียบกับคอมโพเนนต์ lg.com)`,copyLg:'มีเฉพาะ LG.com',copyClia:'มีเฉพาะ CLIA',appTag:'ตรวจสอบ / อนุมัติ',noCountry:'กรุณาเข้าสู่ระบบ CLIA Hub และเลือกบริษัทในเครือก่อนเปิดหน้านี้',shotThin:'หน้า lg.com แทบไม่มีรายละเอียด (คลิกเพื่อถ่ายใหม่)',readyCnt:(n,a)=>`เตรียมแล้ว <b>${n}</b>/${a}`,waitShort:'รออยู่',segSum:'สรุป PDP',segIntro:'ส่วนแนะนำ (ภาพหลัก)',segN:n=>`ส่วนที่ ${n}`,segNoneL:'ไม่มีใน LG.com · รออยู่',segNoneR:'ไม่มีในส่วนนี้ · รออยู่',segHint:'หมายเลขและสีเดียวกัน = ส่วนเดียวกัน',who:'ผู้ตรวจ',whoPh:'ชื่อ (บันทึกพร้อมการอนุมัติ)',whoNeed:'กรุณาใส่ชื่อผู้ตรวจก่อน',h:'ตรวจสอบ',
@@ -275,7 +275,7 @@ const TX={
   lkUsp:['ชื่อ USP คำอธิบาย และตัวเลขตรงกับ lg.com ด้านซ้าย','ภาพไม่ถูกตัดหรือขาดหาย'],lkSpec:['ค่าสเปคตรงกับตารางสเปคของ lg.com','ไม่มีแถวที่ขาดหาย'],lkOther:['ตรงกับส่วนเดียวกันของ lg.com ด้านซ้าย','ภาพไม่ถูกตัดหรือขาดหาย'],
   prepTitle:'กำลังเตรียมหน้าเปรียบเทียบ',prepNote:'สร้างภาพชุดเดียวกับที่ตัวสร้างและ Bulk Excel ดาวน์โหลด ครั้งแรกอาจใช้เวลาหลายนาที',prepErrT:'เตรียมไม่สำเร็จ',retry:'ลองอีกครั้ง',
   steps:{queued:'รอคิว',html:'HTML คำอธิบาย (ฉบับแก้ไขหรือข้อมูลครอว์ล)',slices:'สร้างภาพรายละเอียด',summary:'สรุป PDP',['fullshot-check']:'หาภาพหน้าจอ lg.com',fullshot:'ถ่ายภาพหน้าจอ lg.com',analyze:'หาช่วง PDP และชื่อ USP'},
-  staleTx:'ข้อมูลครอว์ล ฉบับแก้ไข สรุป หรือภาพหน้าจอ lg.com เปลี่ยนหลังจากเตรียมแล้ว สิ่งที่เห็นเป็นเนื้อหาเก่า',reprep:'เตรียมใหม่',imgFail:s=>`สร้างขณะที่บางภาพโหลดไม่ได้ (${s})`,
+  staleTx:'ข้อมูลครอว์ล ฉบับแก้ไข สรุป หรือภาพหน้าจอ lg.com เปลี่ยนหลังจากเตรียมแล้ว สิ่งที่เห็นเป็นเนื้อหาเก่า',reprep:'เตรียมใหม่',imgFail:n=>`รูปหายไป ${n} รูป`,imgSys:'กำลังดึงรูปจาก lg.com · ลองใหม่อัตโนมัติ',imgGaveUp:'ดึงรูปจาก lg.com ไม่สำเร็จ',
   cropBtn:'ปรับช่วง',cropTop:'เริ่ม (px)',cropBottom:'สิ้นสุด (px)',cropAuto:'อัตโนมัติ',cropSave:'บันทึก',recapture:'ถ่ายใหม่',cropSaved:'บันทึกช่วง lg.com แล้ว',cropAutoT:'กลับไปใช้ช่วงอัตโนมัติแล้ว',
   cropWarnTop:'หาจุดเริ่มอัตโนมัติไม่ได้',cropWarnBot:'หาจุดสิ้นสุดอัตโนมัติไม่ได้',cropManual:'ช่วงที่คนปรับ',noShot:e=>`ไม่มีภาพหน้าจอ lg.com (${e}) กรุณากด “ถ่ายใหม่”`,recapToast:'กำลังถ่ายภาพหน้าจอ lg.com ใหม่ (1–2 นาที)'}};
 // 비교 전용 화면 (벌크 Review [LG.com과 비교], 2026-12-02): 캡처가 없을 때 · 독일어 · 아랍어 (이 화면에 보이는 말만 — 나머지는 영어)
@@ -517,6 +517,10 @@ function renderPrep(){
   const cur=st&&st.job?st.job.step:'queued',k=STEPS.indexOf(cur);
   box.innerHTML=`<h3>${t('prepTitle')} · ${ch==='shopee'?'Shopee':'Lazada'}</h3><p>${t('prepNote')}</p><ol>${STEPS.filter(s=>s!=='fullshot'||cur==='fullshot').map(s=>`<li class="${s===cur?'on':STEPS.indexOf(s)<k?'done':''}">${esc(t('steps')[s])}</li>`).join('')}</ol>`;
 }
+// 빠진 이미지 (2026-12-07, bulk 와 같은 규칙): 진짜 빠진 것(lg.com 밖)만 경고. 서버가 lg.com 에서 못 받은 것은 시스템 상태 —
+//   다시 받는 동안 「자동으로 다시 시도」, 다 하고도 못 받으면 한 줄. lg.com 404 · 410 은 세지 않음. 예전 기록(img 없음)은 n/m 이 다르면 시스템 상태로
+function imgOf(d){const g=d.img;if(!g){const m=/^(\d+)\/(\d+)$/.exec(d.images_loaded||'');return m&&m[1]!==m[2]?{k:'sys'}:null;}
+  if(g.miss)return{k:'miss',n:g.miss};if(g.sys)return{k:g.gaveUp?'gaveUp':'sys'};return null;}
 function renderCmp(fresh,keepS){
   if(!C)return;const p=C.p,ch=C.ch,shp=ch==='shopee',d=C.d[ch];
   $('cModel').textContent=p.model;$('cTitle').textContent=p.title;$('cTitle').href=p.url;
@@ -525,7 +529,7 @@ function renderCmp(fresh,keepS){
   const stale=CHS.some(c=>C.st[c]&&C.st[c].state==='stale');$('banner').hidden=!stale;$('bannerTx').textContent=t('staleTx');
   renderBar();
   if(!d){$('mvL').innerHTML='';$('mvR').innerHTML='';$('ckl').innerHTML='';$('ckP').textContent='';G=null;$('spacer').style.height='0px';$('snaps').innerHTML='';return;}
-  {const m=/^(\d+)\/(\d+)$/.exec(d.images_loaded||''),w=$('imgWarn');w.hidden=!(m&&m[1]!==m[2]);w.textContent=w.hidden?'':'⚠ '+t('imgFail',d.images_loaded);}   // 이미지 일부를 못 불러온 채 만들어졌을 때만
+  {const w=$('imgWarn'),g=imgOf(d);w.hidden=!g;w.className='badge '+(g&&g.k==='sys'?'b-q':'b-warn');w.textContent=!g?'':g.k==='sys'?t('imgSys'):g.k==='gaveUp'?'⚠ '+t('imgGaveUp'):'⚠ '+t('imgFail',g.n);}
   renderLeft();
   const n=shp?d.shopeeN:d.slices.length,hasSum=shp?d.sumText:d.sum;
   const sum=!hasSum?`<div class="nosum" data-a="sum">${esc(d.summaryErr?t('noSumErr',d.summaryErr):t('noSum'))}</div>`:shp?`<pre class="stxt" data-a="sum" lang="th">${esc(d.sumText)}</pre>`:`<div class="lsum" data-a="sum" lang="th">${safeHtml(d.sum)}</div>`;
