@@ -108,7 +108,8 @@ test('a product with no content on lg.com is not an error: no retry, row left as
   assert.equal(bj._retryable({ status: 'failed', sys: 'interrupted', crawled: true }, []), true);
   assert.deepEqual(bj._fixPlan({ status: 'failed', sys: 'interrupted', crawled: true }, []), { crawl: false, draw: true });
   assert.equal(bj.exportBlocked(empty), false);
-  assert.equal(bj.exportBlocked({ status: 'failed' }), true);
+  assert.equal(bj.exportBlocked({ status: 'failed', error: 'too long for one Excel cell (40000 chars)' }), true);   // 내용 문제는 막는다
+  assert.equal(bj.exportBlocked({ status: 'failed' }), false);   // 원인 모름 = 시스템 보류 (2026-12-07): 행은 그대로, 받기는 막지 않는다
 });
 
 test('after a redeploy, resuming jobs skips a job this server is already running', async (t) => {

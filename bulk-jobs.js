@@ -220,7 +220,10 @@ const incompletePdp = it => it.unified !== true || !it.hash || !it.contentDigest
 // lg.com 에 내용이 없는 제품(empty): 엑셀 행은 그대로 두고 받기를 막지 않는다 (2026-11-28 결정)
 // 이번 엑셀에서 빠진 행: 뺌(removed) · 수정 요청(changes — Review 2026-12-01, 원래 내용 그대로 두고 받기 전에 경고)
 const excluded = it => it.check === 'removed' || it.check === 'changes';
-const exportBlocked = it => reviewWrites.has(it) || (!excluded(it) && !it.empty &&
+// 서버에서 끝내 준비하지 못한 행 (시스템 보류, 2026-12-07): 사람이 정할 것이 없다 — 엑셀 행은 그대로 두고 받기를 막지 않는다 (화면 sysHold 와 같은 규칙)
+const sysHeld = it => !it.retrying && (!!sysOf(it) || (it.status === 'ok' &&
+  (it.ai || []).some(x => !x.ok && x.sys && x.blocked) && (it.ai || []).every(x => x.ok || x.sys || x.k === 'n12')));
+const exportBlocked = it => reviewWrites.has(it) || (!excluded(it) && !it.empty && !sysHeld(it) &&
   (it.status !== 'ok' || it.retrying || incompletePdp(it)));
 const skuConflict = ({ descCol, skuCol, skus }) => Number(descCol) === Number(skuCol) && !!skus?.length;
 function assertSeparateColumns(job) {
@@ -235,7 +238,7 @@ async function workbookMatches(j, bytes, proofs) {
     });
   } catch (_) { return false; }
 }
-const included = it => it.status === 'ok' && !excluded(it);
+const included = it => it.status === 'ok' && !excluded(it) && !sysHeld(it);
 // 수정 요청이 남은 채 받기: 기본은 경고만(화면), BULK_CHANGES_GATE=block 이면 서버가 막는다 (장혁 결정용 설정 하나)
 const changesGate = () => (process.env.BULK_CHANGES_GATE === 'block' ? 'block' : 'warn');
 // lg.com 화면에 기능 섹션도 스펙도 없는 제품 (lg-visibility 가 페이지 데이터에만 있는 섹션을 다 숨김, 예: T2310NBTB): 만들 PDP 가 없다 —
@@ -334,7 +337,10 @@ function jobView(j) {
   // 예전에 그려 둔 PDP 첫 장 (2026-12-01 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 아직 그리지 않은 행은 그 제품의 예전 PDP 를
   //   그리드 칸에 먼저 (화면이 slices-t 로) — 이번 작업의 PDP(early · imgs)가 나오면 바뀐다. 벌크가 마지막에 그린 것 → 검토 준비 때 그린 것
   if (j.check && !done) its = its.map((it) => (it.status === 'ok' || (it.early || []).length || !it.slug ? it : { ...it, prev: lastPdp(it.slug, j.channel) }));
-  return { id: j.id, v: version(j.id), upload: j.upload, status: j.status, error: j.error, channel: j.channel, country: countryOf(j), phase: j.phase,
+  // 작업 전체 실패의 원인이 서버 쪽이면 (모든 행이 서버에서 준비 못 함 · 자원 · 재시작) 화면에는 시스템 상태 한 줄만 — 원문은 로그에만
+  const fk = j.status === 'failed' && j.error ? failKind(j.error) : null;
+  const errorSys = !!fk && ((fk.sys && fk.code !== 'other') || (/no row could be filled/.test(j.error) && j.items.some(sysOf) && j.items.every((x) => x.status === 'ok' || x.empty || sysOf(x))));
+  return { id: j.id, v: version(j.id), upload: j.upload, status: j.status, error: errorSys ? undefined : j.error, errorSys, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed' && !x.sys).length,
     sys: its.filter((x) => x.status === 'failed' && x.sys).length,   // 서버에서 준비하지 못함 (제작 실패 아님)
@@ -439,11 +445,11 @@ async function post(p, body, timeoutMs) {
 async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
   const listing = channel === 'lazada' && !opt.check;
   // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
-  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg || 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
+  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
   // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
   const slug = require('./crawler-routes').slugify(url);
   const ed = require('./edits').getEdit(slug, channel);
-  const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, bg: opt.bg || 1, ...(opt.check ? { reviewMap: true } : {}) }, 5 * 60 * 1000);
+  const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, bg: opt.bg ?? 1, ...(opt.check ? { reviewMap: true } : {}) }, 5 * 60 * 1000);
   if (!g.html) throw new Error('generate returned no HTML');
   const pre = prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다 — 그리기 직전에 끝나기를 기다린다
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}), ...(opt.bg ? { bg: opt.bg } : {}) };
@@ -1038,7 +1044,8 @@ async function redo(j, it, same = []) {
     const targets = it.bundle ? it.bundle.map(x => x.url).filter(Boolean) : [it.url];
     for (const url of new Set(targets)) await crawlSlot(() => cr.crawl(url, { force: true, base: j.base, prio: 1 }));
     catalog.invalidate();
-    const c = it.bundle ? await contentForBundle(j.channel, it, it.bundleTitle, { check: j.check }) : await contentFor(j.channel, it.url, { check: j.check });
+    // 사람이 누른 다시 준비도 같은 줄에 (서버 전체 동시 실행 상한 — 띄우다 실패하지 않게)
+    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check }) : contentFor(j.channel, it.url, { check: j.check, bg: 0 })));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = aiChecks(j, it, c);
     await commitRender(j, [it, ...same], c, ai);
@@ -1052,7 +1059,7 @@ async function redo(j, it, same = []) {
       // 다시 준비가 서버 쪽 이유로 실패했으면 시스템 상태 (sys) — 제작자에게 '만들지 못함'으로 보이지 않게
       const fk = failKind(e);
       for (const x of [it, ...same]) Object.assign(x, { status: x.error && !x.imgs ? 'failed' : 'ok',
-        unified: false, ai: [...(x.ai || []).filter(y => y.k !== 'redo'), { k: 'redo', ok: false, msg: String(e.message || e).slice(0, 200), ...(fk.sys ? { sys: true, gaveUp: true, code: fk.code } : {}) }] });
+        unified: false, ai: [...(x.ai || []).filter(y => y.k !== 'redo'), { k: 'redo', ok: false, msg: String(e.message || e).slice(0, 200), ...(fk.sys ? { sys: true, gaveUp: true, blocked: true, code: fk.code } : {}) }] });
     });
   }
   await transact(j, async () => { for (const x of [it, ...same]) reviewWrites.delete(x); await persist(j, true); });
@@ -1404,5 +1411,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, SYS_GAP };
+module.exports = { shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

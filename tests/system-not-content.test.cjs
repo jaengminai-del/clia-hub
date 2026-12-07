@@ -128,3 +128,72 @@ test('page generation answers with the real cause, not "no crawl cache"', () => 
   assert.match(route, /proc-slot'\)\.run\('build'/);
   assert.match(route, /crawlingNow/);
 });
+
+// 받기 (엑셀): 서버에서 끝내 준비하지 못한 행은 사람이 정할 것이 없다 — 엑셀 행은 그대로, 받기는 막지 않는다 (화면 sysHold 와 같은 규칙)
+test('a row the server could not prepare does not block the Excel; a content problem still does', () => {
+  assert.equal(bj.exportBlocked({ status: 'failed', sys: 'busy', error: 'spawn python3 EAGAIN' }), false);
+  assert.equal(bj.exportBlocked({ status: 'failed', error: 'no crawl cache for this URL' }), false);   // 예전 기록도 지금 규칙으로
+  assert.equal(bj.exportBlocked({ status: 'failed', error: 'too long for one Excel cell (40000 chars)' }), true);
+  // lg.com 이미지를 끝내 못 받음 (서버 · 외부) — 시스템 보류
+  const fetchGaveUp = { status: 'ok', unified: true, hash: 'h', contentDigest: 'd', ai: [{ k: 'img', ok: true }, { k: 'fetch', ok: false, sys: true, gaveUp: true, blocked: true }] };
+  assert.equal(bj._sysHeld(fetchGaveUp), true);
+  assert.equal(bj.exportBlocked(fetchGaveUp), false);
+  // 같은 행에 내용 문제가 같이 있으면 사람이 봐야 한다
+  const mixed = { ...fetchGaveUp, ai: [...fetchGaveUp.ai, { k: 'spec', ok: false, blocked: true }] };
+  assert.equal(bj._sysHeld(mixed), false);
+  assert.equal(bj.exportBlocked(mixed), true);
+  // 자동 재시도 중이면 아직 '준비 중' — 받기는 기다린다
+  assert.equal(bj.exportBlocked({ status: 'failed', sys: 'busy', retrying: 1 }), true);
+  // 사람이 누른 다시 준비가 서버 쪽 이유로 실패: 막는 시스템 항목
+  const redo = { status: 'ok', unified: false, ai: [{ k: 'redo', ok: false, sys: true, gaveUp: true, blocked: true, code: 'busy' }] };
+  assert.equal(bj.exportBlocked(redo), false);
+});
+
+test('a job that failed only for server reasons shows a system line, not the raw error', () => {
+  const base = { id: '00000000000000d1', upload: '00000000000000d2', channel: 'lazada', at: Date.now() };
+  const v = bj.jobView({ ...base, status: 'failed', error: 'no row could be filled', items: [
+    { row: 2, url: 'https://www.lg.com/th/a/', status: 'failed', sys: 'busy', error: 'spawn python3 EAGAIN' },
+    { row: 3, url: 'https://www.lg.com/th/b/', status: 'failed', empty: true, error: 'no content on lg.com' }] });
+  assert.equal(v.errorSys, true);
+  assert.equal(v.error, undefined);
+  const u = bj.jobView({ ...base, status: 'failed', error: 'sheet not found', items: [] });
+  assert.equal(u.errorSys, false);
+  assert.equal(u.error, 'sheet not found');   // 사람이 고칠 입력 문제는 그대로
+});
+
+test('Bulk Check screen: a server hold is not a review item and its card is not a content verdict', () => {
+  const vm = require('node:vm');
+  const w = {}; const ctx = { window: w, addEventListener() {}, document: { getElementById() { return null; } }, location: {}, console };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'bulk', 'bulk-check.js'), 'utf8'), ctx);
+  const k = w.BulkCheck.kit;
+  const sysFail = [{ row: 2, status: 'failed', sys: 'busy' }];
+  assert.equal(k.sysHold(sysFail), true);
+  assert.equal(k.empty(sysFail), true);   // 승인 · 수정 요청 · AI 확인 필요 수에서 빠진다
+  assert.equal(k.aiRows(sysFail)[0].sys, true);
+  assert.equal(k.sysHold([{ row: 2, status: 'failed', error: 'too long for one Excel cell' }]), false);
+  assert.equal(k.sysHold([{ row: 2, status: 'failed', sys: 'busy', retrying: 1 }]), false);   // 다시 하는 중 = 준비 중
+  const gaveUp = [{ row: 3, status: 'ok', ai: [{ k: 'fetch', ok: false, sys: true, gaveUp: true, blocked: true }] }];
+  assert.equal(k.sysHold(gaveUp), true);
+  // 요약을 서버에서 못 만듦: 막지 않는 시스템 항목 — 통과
+  assert.equal(k.passed([{ row: 4, status: 'ok', ai: [{ k: 'img', ok: true }, { k: 'sum', ok: false, sys: true }] }]), true);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'bulk', 'bulk-check.js'), 'utf8');
+  for (const key of ['sysL', 'sysN', 'w_sumSys']) assert.equal((src.match(new RegExp(`\\b${key}:`, 'g')) || []).length, 5, key);
+});
+
+test('other screens: Review list, non-check bulk, mail and /review/ keep server reasons out of review counts and raw text', () => {
+  const rd = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.match(rd('bulk/bulk-review.js'), /s === 'none' \? k\.noneL\(u\)/);
+  const bulk = rd('bulk/bulk.js');
+  assert.match(bulk, /f\.sev !== 'info' && f\.sev !== 'sys'/);
+  const i18n = rd('bulk/bulk-i18n.js');
+  for (const key of ['st_sys', 'f_sys', 'f_sumSys']) assert.equal((i18n.match(new RegExp(`\\b${key}:`, 'g')) || []).length, 5, key);
+  const mail = require('../bulk-mail');
+  const html = JSON.stringify(mail.build ? mail.build({ id: 'x', status: 'ready', items: [
+    { row: 2, status: 'failed', sys: 'busy', flags: [{ code: 'sys', sev: 'sys' }] },
+    { row: 3, status: 'ok', flags: [{ code: 'summary', sev: 'sys' }] }] }, { lang: 'en' }) : '');
+  if (mail.build) assert.doesNotMatch(html, /need review/);
+  const rv = rd('review/index.html');
+  assert.doesNotMatch(rv, /t\('noSumErr',d\.summaryErr\)|t\('noShot',\(d&&d\.shotErr\)/);
+  assert.match(rv, /CONTENT_ERR\.test\(err\)\?err:t\('prepSys'\)/);
+});
