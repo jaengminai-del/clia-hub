@@ -38,7 +38,8 @@ function failOf(slug, msg, sysCode, empty) {
   if (empty) return { code: 'empty', sys: false };
   const fk = require('../fail-kind').failKind(msg);
   const code = sysCode || fk.code, sys = sysCode ? true : fk.sys;
-  if (code === 'no_crawl' && K.NO_SECTIONS.test(String(msg || '')) && slug && !slug.startsWith('_')) {
+  // 문구로 본다: /review/ 는 서버 응답의 code(no_crawl) 없이 문구만 받는다 (staging 12-08: 이 경우 'other' 로 남던 것)
+  if (K.NO_SECTIONS.test(String(msg || '')) && slug && !slug.startsWith('_')) {
     const ns = K.noSections(mirrorOf(slug));
     if (ns) return { code: ns.code, sys: K.tagOf(ns.code) === 'system', why: ns.why };
   }

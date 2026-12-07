@@ -232,6 +232,10 @@ test('/review/ prepare and lg.com capture: slices, summary, shot and compare lan
   r = rec.read(slug, 'shopee');
   assert.deepEqual(r.problems.find((x) => x.step === 'html'), { code: 'build', tag: 'system', step: 'html' });
   assert.equal(r.errors.at(-1).msg, 'page build failed');
+  // /review/ 는 서버 응답의 code 없이 문구만 받는다 — 문구로 나눈다 (staging 12-08 갤러리만 제품: 'other' 로 남던 것)
+  fs.writeFileSync(path.join(dir, slug, 'mirror.json'), JSON.stringify({ sections: [], _aem_stats: { components: 4 }, _gallery: [1, 2], _lg_hidden: { visible: '0/10', sections: [] } }));
+  await hooks.reviewFail(slug, 'lazada', new Error('crawl has no page sections'));
+  assert.deepEqual(rec.read(slug, 'lazada').problems, [{ code: 'lg_no_features', tag: 'content', step: 'html', why: 'lg.com capture: 0/10 feature sections visible' }]);
 });
 
 test('hooks are wired where results are written, and switched off they do nothing', async (t) => {
