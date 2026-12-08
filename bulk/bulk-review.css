@@ -294,11 +294,11 @@
 .dk-pop-none { color: var(--clia-gray-600); } .dk-pop-none p { margin: 8px 0 12px; }
 .dk-pop-load { height: 120px; border-radius: var(--clia-radius-sm); background: var(--clia-gray-100); }
 /* 팝업이 열리면 카드를 옆으로 비켜 세우고 (이웃 카드는 숨김) · 문제 설명 칸은 좁게 */
-body.dk-pop-open #dk { transform: translateX(-200px); transition: transform .3s cubic-bezier(.16,1,.3,1); }
-html[dir="rtl"] body.dk-pop-open #dk { transform: translateX(200px); }
-body.dk-pop-open #dk .dk-card:not(.dk-on) { visibility: hidden; }
-body.dk-pop-open #dk .dk-cmp, body.dk-pop-open #dk .dk-cmp-box { width: 236px !important; max-width: 236px !important; }
-@media (prefers-reduced-motion: reduce) { body.dk-pop-open #dk { transition: none; } }
+body.dk-popped #dk { transform: translateX(-200px); transition: transform .3s cubic-bezier(.16,1,.3,1); }
+html[dir="rtl"] body.dk-popped #dk { transform: translateX(200px); }
+body.dk-popped #dk .dk-card:not(.dk-on) { visibility: hidden; }
+body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !important; max-width: 236px !important; }
+@media (prefers-reduced-motion: reduce) { body.dk-popped #dk { transition: none; } }
 /* 체크가 덜 된 [승인]: 흐리게 (clia-btn:disabled 와 같은 .5) — 눌리면 남은 항목을 알려 준다 */
 .dk-act.dk-need, .clia-btn.primary.dk-need { opacity: .5; }
 /* 이력 · 목록: 체크 표시 */
