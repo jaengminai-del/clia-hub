@@ -7,7 +7,7 @@
 //   다시 준비가 서버 쪽 이유로 실패하면 Fixed 가 아니라 'Retry' (#178 — 제작 잘못으로 보이지 않게)
 (function () {
   const qs = new URLSearchParams(location.search);
-  const tok = (location.pathname.match(/^\/bulk\/f\/([A-Za-z0-9_-]{43})\/?$/) || [])[1] || '';
+  const tok = (location.pathname.match(/^\/bulk\/f\/([^/]+)\/?$/) || [])[1] || '';   // 모양이 틀린 링크도 Fix 화면에서 'This link does not exist' (보통 빌더로 열지 않는다)
   const job = qs.get('fix') || '';
   if (!tok && !/^[0-9a-f]{16}$/.test(job)) return;
   const API = tok ? `/api/v1/fix/${tok}` : `/api/v1/bulk/jobs/${job}/fix`;
@@ -38,6 +38,7 @@
   function frame() {
     const bar = $('bulkBackBar'), back = bar.querySelector('.bb-back'), save = $('bbSave');
     back.textContent = '← ' + tx('Back to review');
+    back.hidden = !!tok; save.hidden = true; $('btnEditMode').hidden = true;   // 제품을 불러오기 전엔 숨김 (paintTop 이 정한다)
     const hd = $('mainHeader'), brand = document.createElement('span');
     brand.className = 'fx-brand';
     brand.innerHTML = `<img src="../amazon-aplus/assets/lg-logo-symbol.png" alt="LG"><span>${esc(tx('Shopee / Lazada PDP Content Builder'))}</span>`;
@@ -166,7 +167,7 @@
     setStatus('<span class="spinner"></span> ' + esc(tx('Loading…')), '');
     let d;
     try { d = await api(`/pdp?row=${u.row}`); }
-    catch (e) { setStatus(esc(tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
+    catch (e) { document.body.classList.add('fx-dead'); setStatus(esc(tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
     if (F.cur !== u) return;
     $('pdpUrl').value = d.url;
     try { crawledFeatures = mirrorToEbayFeatures(d.mirror || {}); } catch (_) { crawledFeatures = []; }
@@ -252,7 +253,7 @@
     frame();
     setStatus('<span class="spinner"></span> ' + esc(tx('Loading…')), '');
     try { F.view = await api(''); }
-    catch (e) { setStatus(esc(e.status === 410 ? tx('This link was turned off') : e.status === 404 ? tx('This link does not exist') : tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
+    catch (e) { document.body.classList.add('fx-dead'); setStatus(esc(e.status === 410 ? tx('This link was turned off') : e.status === 404 ? tx('This link does not exist') : tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
     // 수정용 링크는 주소에 채널이 없다 — 한 번만 채널을 붙여 다시 연다 (빌더가 채널로 Shopee · Lazada 를 정한다)
     if (!qs.get('channel') && F.view.channel) { const p = new URLSearchParams(location.search); p.set('channel', F.view.channel); location.replace(location.pathname + '?' + p); return; }
     setStatus('', 'ok');

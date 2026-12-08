@@ -4,7 +4,8 @@
 .fix-mode .input-section { padding: 0; border: 0; background: none; }
 .fix-mode .input-section:has(.status-area:empty) { display: none; }
 .fix-mode .status-area:not(:empty) { margin: 16px 16px 0; }
-.fix-mode .intro-view { display: none !important; }
+.fix-mode .intro-view, .fix-mode #previewEmpty { display: none !important; }
+.fx-dead .panel-left, .fx-dead #fxRail, .fx-dead #sectionsPanel { display: none !important; }   /* 링크가 틀렸거나 꺼짐: 알림 한 줄만 */
 /* 위 한 줄 */
 .fx-brand { display: flex; align-items: center; gap: 12px; min-width: 0; padding-inline-start: 8px; font-size: 14px; font-weight: 700; color: var(--clia-gray-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fx-brand img { width: 28px; height: 28px; flex: none; }

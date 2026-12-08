@@ -503,3 +503,21 @@ test('Review complete opens the download summary once everything is approved or 
   await pg.waitForURL(/step=download/);
   assert.deepEqual(errors, []);
 });
+
+// 수정용 링크가 틀렸거나 꺼졌으면 (Fix = Build 2026-12-08 staging 확인): 'This link does not exist' 만 — 보통 빌더 · Back to review · Save · Edit 없음
+test('a wrong fix link shows only "This link does not exist"', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  for (const tok of ['A'.repeat(43), 'abc', info.token]) {   // 모양만 맞는 것 · 모양이 틀린 것 · Review 공유 링크 토큰 (역할이 다름)
+    await pg.goto(`${base}/bulk/f/${tok}?lang=en`);
+    await pg.waitForFunction(() => /This link does not exist/.test((document.getElementById('statusArea') || {}).textContent || ''), null, { timeout: 15000 });
+    for (const s of ['#bulkBackBar .bb-back', '#bbSave', '#btnEditMode', '#previewEmpty', '#urlInput']) assert.equal(await pg.locator(s).first().isVisible().catch(() => false), false, `${tok.slice(0, 6)} ${s}`);
+  }
+  assert.deepEqual(errors, []);
+});
