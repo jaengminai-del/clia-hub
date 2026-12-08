@@ -70,6 +70,7 @@ const ROUTES = [
   ['GET', '/', 'public'], ['GET', '/favicon.ico', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'],
   ['*', '/api/v1/auth/*', 'public'],                // 로그인 · 가입 · 비밀번호 (안에서 따로 막는다)
   ['GET', '/bulk/s/:token', 'public'], ['*', '/api/v1/share/*', 'public'],   // 공유 링크: 토큰이 그 작업의 Review 만 연다 (bulk-share.js)
+  ['GET', '/bulk/f/:token', 'public'], ['*', '/api/v1/fix/*', 'public'],     // 수정용 링크 (Fix = Build): 토큰이 그 작업의 Fix 빌더만 연다
   ['GET', '/media/*', 'public'],                    // 상세 이미지 · 캡처 · 내보낸 파일 — Shopee · Lazada 가 엑셀의 이미지 주소를 로그인 없이 받는다
   // ── 계정 관리 ──
   ['*', '/api/v1/accounts', 'accounts'], ['*', '/api/v1/accounts/*', 'accounts'],
@@ -85,7 +86,7 @@ const ROUTES = [
   ['GET', '/api/v1/bulk/jobs/:job/file', 'bulk.download', 'job'],
   ['POST', '/api/v1/bulk/jobs/:job/cancel', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/notify', 'bulk.run', 'job'],
   ['POST', '/api/v1/bulk/jobs/:job/check', checkCap, 'job'],
-  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],
+  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix/pdp', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/fix/save', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],
   // ── 검토 · 승인 · 기록 ──
   ['GET', '/api/v1/review/list', 'review.read', 'qreq'],
   ['GET', '/api/v1/review/item/:slug', 'review.read', 'slug'], ['GET', '/api/v1/review/item/:slug/align-debug', 'review.read', 'slug'],

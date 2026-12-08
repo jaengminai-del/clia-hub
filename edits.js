@@ -108,19 +108,28 @@ router.get('/api/v1/edits', (req, res) => {
   res.json(e);
 });
 
+/** 편집본 저장 (빌더 PUT · 벌크 Fix 저장 공용) — dir: 크롤 폴더 */
+async function putEdit(dir, channel, raw) {
+  if (!CHANNELS.has(channel) || !dir) return { error: 'channel must be shopee, lazada or tiktok', status: 400 };
+  const html = clean(raw || '');
+  if (!html.trim()) return { error: 'html required', status: 400 };
+  if (html.length > MAX_HTML) return { error: 'edit too large', status: 413 };
+  const f = files(dir, channel);
+  const src = readJson(path.join(dir, 'source.json')) || {};
+  const meta = { at: Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(dir) };
+  fs.writeFileSync(f.html, html);
+  fs.writeFileSync(f.meta, JSON.stringify(meta));
+  await store.pushPaths([f.html, f.meta]).catch(() => {});
+  console.log(`[edits] saved ${path.basename(dir)} ${channel} (${html.length} chars)`);
+  return { meta };
+}
+
 router.put('/api/v1/edits', async (req, res) => {
   const a = args(req);
   if (a.error) return res.status(a.status).json({ error: a.error });
-  const html = clean((req.body || {}).html || '');
-  if (!html.trim()) return res.status(400).json({ error: 'html required' });
-  if (html.length > MAX_HTML) return res.status(413).json({ error: 'edit too large' });
-  const src = readJson(path.join(a.dir, 'source.json')) || {};
-  const meta = { at: Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(a.dir) };
-  fs.writeFileSync(a.f.html, html);
-  fs.writeFileSync(a.f.meta, JSON.stringify(meta));
-  await store.pushPaths([a.f.html, a.f.meta]).catch(() => {});
-  console.log(`[edits] saved ${path.basename(a.dir)} ${a.channel} (${html.length} chars)`);
-  res.json({ ...meta, changed: false });
+  const r = await putEdit(a.dir, a.channel, (req.body || {}).html);
+  if (r.error) return res.status(r.status).json({ error: r.error });
+  res.json({ ...r.meta, changed: false });
 });
 
 // 편집본 그대로 쓰기 — 바뀐 LG.com 내용을 확인했으니 지문을 지금 것으로 (다음에 또 바뀌면 다시 표시)
@@ -144,4 +153,4 @@ router.delete('/api/v1/edits', async (req, res) => {
   res.json({ ok: true });
 });
 
-module.exports = { router, getEdit, listEdits, clean, contentSig };
+module.exports = { router, getEdit, putEdit, productDir, listEdits, clean, contentSig };

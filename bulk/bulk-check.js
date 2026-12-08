@@ -239,7 +239,7 @@
   const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => (x.sys ? C.T.w_sumSys : C.T.w_sum), spec: () => (x.sys ? C.T.w_cmp : x.unknown ? C.T.bSpecUnknown : C.T.w_spec), preview: () => C.T.bPreview, n12: () => C.T.bLimit, label: () => C.T.w_label, fetch: () => C.T.w_fetch, fail: () => (x.sys ? C.T.sysL : C.T.w_fail), redo: () => (x.sys ? C.T.sysL : C.T.w_fail) }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const EZ = { out: 'cubic-bezier(.16,1,.3,1)', p3out: 'cubic-bezier(.33,1,.68,1)', p3in: 'cubic-bezier(.32,0,.67,0)', io: 'cubic-bezier(.45,0,.55,1)' };
-  const busy = (u) => u.some((x) => x.status === 'working' || x.retrying);
+  const busy = (u) => u.some((x) => x.status === 'working' || x.retrying || x.fixing);   // fixing: Fix 저장 뒤 다시 준비 중 (2026-12-08)
   // 자동 재시도에서 지금 하는 일 (2026-11-28, 서버 retryLater 가 it.redo 를 둔다): crawl lg.com 다시 크롤 · draw PDP 다시 그림 · 없으면 차례 기다림. 사람이 누른 '다시 준비'는 null
   //   fetch (2026-12-07): 서버가 lg.com 이미지를 다시 받는 중 — 제작자가 정할 것이 아니라 '준비 중'
   const redoOf = (u) => { const it = u.find((x) => x.retrying); return !it ? null : it.redo === 'crawl' || it.redo === 'draw' || it.redo === 'fetch' ? it.redo : 'wait'; };
@@ -1616,7 +1616,8 @@
       if (st.view === 'confirm') return finishView(core);
       return BulkReview.list(core);
     }
-    if (st.step === 'download') return needs().length || C.units.some((u) => passed(u) && !isOk(u) && !isRemoved(u) && !isChg(u)) ? finishView(core) : doneView(core);
+    // 받기 단계는 모두 정해졌을 때만 (AI 통과 자동 승인 없음, 2026-12-08) — 남은 것이 있으면 Review 목록으로
+    if (st.step === 'download') return needs().length || C.units.some((u) => passed(u) && !isOk(u) && !isRemoved(u)) ? (window.BulkReview ? BulkReview.list(core) : finishView(core)) : doneView(core);
     if (st.view === 'one' && Number.isFinite(row)) return viewer(core, 'all', at(C.units), 'grid');
     return grid(core);
   }

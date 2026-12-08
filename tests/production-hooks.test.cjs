@@ -244,7 +244,7 @@ test('hooks are wired where results are written, and switched off they do nothin
   const bj = src('bulk-jobs.js'), rv = src('review.js'), sv = src('server.js');
   assert.match(bj, /\}\)\)\)\)\.then\(\(v\) => \{ noteRow\(j, items, c\.text\); return v; \}\);/);            // commitRender (재시도 · 다시 준비 · 이미지 다시 받기)
   assert.match(bj, /persist\(j\);\n {4}noteRow\(j, it, texts\.get\(it\.row\)\);\n {2}\}\)\);/);                  // 첫 준비 (성공 · 실패)
-  assert.equal((bj.match(/noteRow\(/g) || []).length, 6);                                                         // 부르는 곳 6 (첫 준비 · 묶음 · lg.com 내용 없음 · 그리기 · 재시도 실패 · 다시 준비 실패)
+  assert.equal((bj.match(/noteRow\(/g) || []).length, 7);                                                         // 부르는 곳 7 (첫 준비 · 묶음 · lg.com 내용 없음 · 그리기 · 재시도 실패 · 다시 준비 실패 · Fix 다시 준비 실패)
   assert.match(rv, /fs\.writeFileSync\(fp, JSON\.stringify\(rec\)\);\n[^\n]*\n {2}require\('\.\/production\/hooks'\)\.review\(slug, ch, rec\);/);
   assert.match(rv, /'\[review\] 준비 실패', slug, ch, e\.message\);\n {6}require\('\.\/production\/hooks'\)\.reviewFail\(slug, ch, e\);/);
   assert.equal((sv.match(/require\('\.\/production\/hooks'\)\.shot\(url, /g) || []).length, 2);

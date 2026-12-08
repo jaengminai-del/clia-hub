@@ -7,7 +7,11 @@
 .rv-row > .sp { flex: 1; }
 .rv-row1 { display: flex; align-items: center; gap: 8px 16px; min-width: 0; }
 .rv-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.rv-row1 #rvGo { flex: none; margin-inline-start: auto; min-width: 0; height: 36px; padding: 0 18px; font-size: 14px; white-space: nowrap; }   /* 받기: 칩 줄 끝 (RTL 이면 왼쪽 끝) */
+.rv-go { display: flex; align-items: center; gap: 16px; flex: none; margin-inline-start: auto; min-width: 0; }   /* 위 줄 끝 (RTL 이면 왼쪽 끝): 남은 수 · 승인된 것만 받기 · [Fix N] | [Review complete] */
+.rv-go:empty { display: none; }
+.rv-go .dk-act { flex: none; min-width: 0; height: 36px; padding: 0 18px; font-size: 14px; white-space: nowrap; }
+.rv-dla { font-size: 14px; color: var(--clia-gray-700); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.rv-dla:hover { color: var(--clia-gray-900); }
 .rv-chip-b { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--clia-gray-300); background: #fff; color: var(--clia-gray-700); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .rv-chip-b b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--clia-gray-900); }
 .rv-chip-b:hover:not([disabled]) { border-color: var(--clia-gray-700); }

@@ -22,7 +22,7 @@ const cleanSlug = (s) => path.basename(String(s || ''));
 const slugFile = (slug) => path.join(require('./crawler-routes').OUT_DIR, cleanSlug(slug), 'approval-events.jsonl');
 const jobFile = (job) => path.join(JOB_DIR(), `${job}.jsonl`);
 const store = () => require('./crawl-store');
-const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail']);
+const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail', 'fixed']);
 const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 
 /** 어느 PDP 위치인지 (화면이 보낸 것 — 숫자만 남긴다): { slice, of, issue, kind } */

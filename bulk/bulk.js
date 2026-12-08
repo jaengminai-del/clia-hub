@@ -700,9 +700,9 @@
     try { await api('/api/v1/edits/keep', { url, channel: S.channel }); } catch (e) { b.disabled = false; alert(e.message); return; }
     await loadEdits();
   }
-  function openEditor(url) {
+  function openEditor(url, src) {
     edScroll = scroller().scrollTop;
-    $('edFrame').src = builderUrl(url) + '&from=bulk';
+    $('edFrame').src = src || builderUrl(url) + '&from=bulk';
     $('edov').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
   }
@@ -716,7 +716,9 @@
     scroller().scrollTop = edScroll;
     await loadEdits();   // 저장했으면 그 행에 '편집됨'
     scroller().scrollTop = edScroll;
+    dispatchEvent(new Event('clia-edit-closed'));   // Review 목록이 다시 받는다 (Fix = Build)
   }
+  window.BulkEditor = { open: (src) => openEditor('', src) };   // Review [Fix N] → 빌더 Fix 모드 (bulk-review.js)
   window.addEventListener('message', (e) => { if (e.data && e.data.type === 'clia-edit-back' && e.source === $('edFrame').contentWindow) closeEditor(); });
 
   // 등록 스위치 · 주소 직접 넣기
