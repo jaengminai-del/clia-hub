@@ -252,10 +252,6 @@
 .dk-side { position: absolute; top: 0; left: 0; z-index: 30; display: flex; flex-direction: column; gap: 12px; }
 .dk-side[hidden] { display: none; }
 .dk-side .dk-log { position: static; }
-.dk-ckl { box-sizing: border-box; padding: 16px; font-size: 13px; line-height: 1.45; color: var(--clia-gray-900); }
-.dk-ckl[hidden] { display: none; }
-.dk-ckh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
-.dk-ckh b { font-weight: 700; }
 .dk-ckls { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .dk-ckls > li { border-radius: var(--clia-radius-sm); transition: background-color .2s; }
 .dk-cki { display: flex; align-items: flex-start; gap: 10px; padding: 8px; cursor: pointer; }
@@ -264,12 +260,37 @@
 .dk-ckls > li.dk-ckm { background: var(--clia-brand-soft); }
 .dk-ckw { margin: 8px 0 0; font-weight: 600; }
 .dk-ckw[hidden] { display: none; }
-.dk-ckf { margin: 0 8px 8px 34px; font-size: 13px; }
-.dk-ckf summary { cursor: pointer; font-weight: 600; }
-.dk-ckf ol { margin: 4px 0 0; padding-inline-start: 18px; max-height: 180px; overflow: auto; }
-.dk-cmpb.clia-btn { width: 100%; margin-top: 16px; }
-.dk-cmpb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-html[dir="rtl"] .dk-cmpb svg { transform: scaleX(-1); }
+.rv-ckerr { color: var(--clia-gray-700); }   /* 저장 못 함 (시스템): 빨간 오류가 아니라 회색 한 줄 */
+/* 옆 팝업 (2026-12-08, review-pop.js): [LG.com과 비교] · [As is description] — 오른쪽 같은 자리에 하나만, 큰 제목 · 안은 스크롤 */
+.dk-tools { display: flex; flex-direction: column; gap: 8px; }
+.dk-tools[hidden] { display: none; }
+.dk-tools .clia-btn { width: 100%; }
+.dk-tools .clia-btn.on { border-color: var(--clia-gray-900); background: var(--clia-gray-900); color: #fff; }
+.dk-pop { position: fixed; top: 120px; right: 16px; bottom: 16px; z-index: 900; box-sizing: border-box; width: min(400px, calc(100vw - 32px)); display: flex; flex-direction: column; overflow: hidden; padding: 0; box-shadow: 0 8px 32px rgba(38,38,38,.16); }
+.dk-pop[hidden] { display: none; }
+.dk-pop.dk-pop-rtl { right: auto; left: 16px; }
+.dk-pop-h { display: flex; align-items: flex-start; gap: 8px; padding: 16px 16px 12px; border-bottom: 1px solid var(--clia-gray-200); }
+.dk-pop-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dk-pop-tt b { font-size: 22px; line-height: 1.25; font-weight: 700; color: var(--clia-gray-900); }
+.dk-pop-sub { font-size: 13px; color: var(--clia-gray-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dk-pop-open { align-self: center; font-size: 13px; font-weight: 600; color: var(--clia-gray-700); white-space: nowrap; }
+.dk-pop-open[hidden] { display: none; }
+.dk-pop-x.clia-btn { width: 36px; padding: 0; flex: none; }
+.dk-pop-b { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 16px; font-size: 14px; line-height: 1.55; color: var(--clia-gray-900); }
+.dk-pop-crop { width: 100%; overflow: hidden; background: #fff; }
+.dk-pop-crop img { display: block; width: 100%; height: auto; }
+.dk-pop-txt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dk-pop-html { overflow-wrap: anywhere; }
+.dk-pop-html img { max-width: 100%; height: auto; }
+.dk-pop-html table { border-collapse: collapse; } .dk-pop-html td, .dk-pop-html th { border: 1px solid var(--clia-gray-200); padding: 4px 6px; }
+.dk-pop-none { color: var(--clia-gray-600); } .dk-pop-none p { margin: 8px 0 12px; }
+.dk-pop-load { height: 120px; border-radius: var(--clia-radius-sm); background: var(--clia-gray-100); }
+/* 팝업이 열리면 카드를 옆으로 비켜 세우고 (이웃 카드는 숨김) · 문제 설명 칸은 좁게 */
+body.dk-pop-open #dk { transform: translateX(-200px); transition: transform .3s cubic-bezier(.16,1,.3,1); }
+html[dir="rtl"] body.dk-pop-open #dk { transform: translateX(200px); }
+body.dk-pop-open #dk .dk-card:not(.dk-on) { visibility: hidden; }
+body.dk-pop-open #dk .dk-cmp, body.dk-pop-open #dk .dk-cmp-box { width: 236px !important; max-width: 236px !important; }
+@media (prefers-reduced-motion: reduce) { body.dk-pop-open #dk { transition: none; } }
 /* 체크가 덜 된 [승인]: 흐리게 (clia-btn:disabled 와 같은 .5) — 눌리면 남은 항목을 알려 준다 */
 .dk-act.dk-need, .clia-btn.primary.dk-need { opacity: .5; }
 /* 이력 · 목록: 체크 표시 */
