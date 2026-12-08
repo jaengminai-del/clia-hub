@@ -356,10 +356,16 @@ async function popFlow(pg, base, url, { owner = true } = {}) {
   assert.equal(await pg.locator('#dkPop .dk-pop-sub').textContent(), 'Excel · row 3');
   assert.equal(await pg.locator('#dkPop .dk-pop-txt').textContent(), 'OLED55B4PSA input');
   assert.deepEqual(await pg.locator('#dkTools .clia-btn').evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-pressed'))), ['false', 'true']);
+  // 팝업이 떠 있어도 글은 줄바꿈된다 — 체크리스트 글이 카드 밖으로 나가지 않는다 (2026-12-08: body 클래스가 링크 클래스와 이름이 같아 nowrap 이 번졌다)
+  assert.equal(await pg.evaluate(() => getComputedStyle(document.body).whiteSpace), 'normal');
+  if (await pg.locator('#dkCkl:not([hidden])').count()) {
+    const over = await pg.locator('#dkCkl').evaluate((c) => { const r = c.getBoundingClientRect().right; return [...c.querySelectorAll('li span')].filter((x) => x.getBoundingClientRect().right > r + 1).length; });
+    assert.equal(over, 0, 'checklist text stays inside its card');
+  }
   // 같은 버튼을 다시 누르면 닫힌다 · Esc 도
   await pg.click('#dkAsB');
   assert.ok(await pg.locator('#dkPop').isHidden());
-  assert.ok(!(await pg.evaluate(() => document.body.classList.contains('dk-pop-open'))));
+  assert.ok(!(await pg.evaluate(() => document.body.classList.contains('dk-popped'))));
   await pg.click('#dkAsB'); await pg.waitForSelector('#dkPop[data-kind="asis"]:not([hidden])');
   await pg.keyboard.press('Escape');
   assert.ok(await pg.locator('#dkPop').isHidden());
