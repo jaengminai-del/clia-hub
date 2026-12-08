@@ -1,6 +1,6 @@
 # ④ 화면 목록 (와이어프레임 수준)
 
-그림은 `wireframes/w1.png` – `w6.png`(원본 `wireframes/wireframes.html`). 회색의 작은 글은 와이어프레임 설명이며 실제 화면에는 넣지 않는다.
+그림은 `wireframes/w1.png` – `w6.png`(원본 `wireframes/wireframes.html`). W5 의 숫자는 예시(0)다.
 모든 화면: 버튼은 위 막대에 · 설명 박스 없음 · 5개 언어 · ar 좌우 반전.
 
 | # | 화면 | 주소 | 새로? | 내용 | PR |

@@ -29,6 +29,7 @@ HSAD 남재욱 책임의 「APAC 3P 콘텐츠 운영 프로세스 및 Governance
 ## 문서
 | | 파일 |
 |---|---|
+| ⓪ 전체 프로세스 한 장(스윔레인 · 탭) | [00-overview.html](00-overview.html) · [00-overview.png](00-overview.png) |
 | ① 54단계 ↔ CLIA 기능 매핑 | [01-mapping.md](01-mapping.md) |
 | ② 데이터 모델 | [02-data-model.md](02-data-model.md) |
 | ③ 상태 · 역할 · 권한 | [03-states-roles.md](03-states-roles.md) |
