@@ -116,6 +116,8 @@ async function main() {
   });
   fs.writeFileSync(path.join(jobs.DIR, id, 'texts-' + id + '.json'), JSON.stringify(Object.fromEntries(texts)));
   await jobs._writeResult(j, texts);
+  // FIXTURE_SYS=1 (2026-12-08): 서버에서 준비하지 못한 제품 하나 (건조기 — 이 제품군에는 이것뿐) · 자동 재시도도 끝남
+  if (process.env.FIXTURE_SYS === '1') j.items.push({ row: j.items.length + 2, slug: 'www-lg-com-th-dry-sys1', model: 'DRY-SYS1', url: 'https://www.lg.com/th/dryers/heat-pump/dry-sys1/', status: 'failed', sys: 'busy', error: 'spawn EAGAIN', ai: [], imgs: [] });
   // AI 확인 중인 작업 (Review 레이아웃 + 진행 표시줄) — 반은 끝, 반은 기다림. GET /__test/finish 로 끝낸다
   const liveId = crypto.randomBytes(8).toString('hex');
   const live = { ...j, id: liveId, upload: id, status: 'running', check: { skipModels: 0, skipRows: 0 }, shares: [],

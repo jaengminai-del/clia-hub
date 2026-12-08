@@ -367,9 +367,10 @@
     //   순서 고정(MS → HS → ES, 안에서 허브 목록 순서) · 다 끝난 줄은 흐리게 + ✓ · BU 접기. 이름 = 그것만 · 체크 = 여러 개 · BU 체크 = 아래 전부.
     //   좁은 화면은 같은 목록을 펼침 상자 하나에 (한 번 열고 바로 체크)
     const folded = new Set();
-    const decided = (u) => { const s = stateOf(u); return s === 'approved' || s === 'changes' || s === 'removed'; };
-    const tally = (us) => { const xs = us.filter((u) => stateOf(u) !== 'none'), n = (st) => xs.filter((u) => stateOf(u) === st).length;
-      const t = { N: xs.length, a: n('approved'), c: n('changes'), r: n('removed') }; t.done = t.a + t.c + t.r; t.left = t.N - t.done; return t; };
+    // 전체는 위 'All' 칩과 같은 기준 — 준비 중 · 서버에서 준비하지 못한 것도 '남은 것' (시스템 문제가 '다 끝남'으로 보이면 안 된다, #178).
+    //   ✓ 는 그 줄의 모든 제품이 결정(승인 · 수정 요청 · 삭제)됐을 때만
+    const tally = (us) => { const n = (st) => us.filter((u) => stateOf(u) === st).length;
+      const t = { N: us.length, a: n('approved'), c: n('changes'), r: n('removed') }; t.done = t.a + t.c + t.r; t.left = t.N - t.done; return t; };
     const barH = (t) => `<span class="ck-bar rv-pb">${[['a', 'rv-pa'], ['c', 'rv-pc'], ['r', 'rv-pr']].map(([x, c]) => `<i class="${c}" style="width:${t.N ? (t[x] / t.N * 100).toFixed(2) : 0}%"></i>`).join('')}</span>`;
     function treeOf(units) {
       const by = new Map();
