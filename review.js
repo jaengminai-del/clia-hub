@@ -672,15 +672,32 @@ router.get('/api/v1/review/list', (req, res) => {
   res.json({ gate: approvals.gateOn(), countries, products, hidden: inCountry.length - shown.length, queue: queueStats() });
 });
 
-router.get('/api/v1/review/item/:slug', (req, res) => {
-  const slug = cleanSlug(req.params.slug), ch = CHANNELS.has(req.query.channel) ? req.query.channel : 'shopee';
+/** 비교 화면 한 제품 (읽기만 — 준비를 시작하지 않는다). 벌크 공유 링크의 비교 전용 화면도 같은 것 (bulk-share.js) */
+function itemView(slug0, ch0) {
+  const slug = cleanSlug(slug0), ch = CHANNELS.has(ch0) ? ch0 : 'shopee';
   const p = require('./bulk-catalog').productIndex().products[slug] || cr.productSummary(slug);
-  if (!p) return res.status(404).json({ error: 'product not found' });
+  if (!p) return null;
   const { state, job } = prepState(slug, ch);
-  res.json({ product: { slug, url: p.url, model: p.model || '', title: p.title, dv: p.dv || '', grp: p.grp || '' }, channel: ch,
+  return { product: { slug, url: p.url, model: p.model || '', title: p.title, dv: p.dv || '', grp: p.grp || '' }, channel: ch,
     approval: approvals.status(slug), gate: approvals.gateOn(), state, job, data: state === 'ready' || state === 'stale' ? readPrep(slug, ch) : null,
-    lgNoFeature: lgNoFeatureOf(slug) });
+    lgNoFeature: lgNoFeatureOf(slug) };
+}
+router.get('/api/v1/review/item/:slug', (req, res) => {
+  const v = itemView(req.params.slug, req.query.channel);
+  if (!v) return res.status(404).json({ error: 'product not found' });
+  res.json(v);
 });
+/** 벌크 Review 승인 체크리스트 (2026-12-02): Key features 옆에 보일 것 — 이미 준비된 것만 (lg.com USP 이름 · 카피 차이 수 · 캡처가 있는지). 없으면 빈 값 */
+function lgFacts(slug0, ch) {
+  const slug = cleanSlug(slug0);
+  const p = require('./bulk-catalog').productIndex().products[slug] || cr.productSummary(slug);
+  const other = ch === 'lazada' ? 'shopee' : 'lazada';
+  const rec = readPrep(slug, CHANNELS.has(ch) ? ch : 'shopee') || readPrep(slug, other);
+  const usps = rec && Array.isArray(rec.usps) ? rec.usps.map((u) => (typeof u === 'string' ? u : u && u.t)).filter(Boolean).map((u) => String(u).slice(0, 120)).slice(0, 30) : [];
+  const withCopy = ((rec && rec.align && rec.align.anchors) || []).filter((a) => a && a.copy);
+  const copyDiff = withCopy.length ? withCopy.reduce((n, a) => n + (a.copy.nMissing || 0) + (a.copy.nExtra || 0), 0) : null;
+  return { slug, url: (p && p.url) || '', compare: !!(rec && rec.shot), usps, copyDiff };
+}
 function lgNoFeatureOf(slug) {   // lg.com 화면에 기능 섹션이 없어 숨긴 제품 (lg-visibility.js)
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));
   return m && m._lg_hidden ? { visible: m._lg_hidden.visible, at: m._lg_hidden.at, hidden: (m._lg_hidden.sections || []).length } : null;
@@ -766,4 +783,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries };
+module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries };

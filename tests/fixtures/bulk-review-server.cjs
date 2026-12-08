@@ -10,6 +10,7 @@ const JSZip = require('jszip');
 // 버킷에 쓰지 않게 — crawl-store.js config() 가 읽는 이름 모두 (컨테이너에 BUCKET · ENDPOINT · ACCESS_KEY_ID 등이 있을 수 있다)
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k)) delete process.env[k];
 process.env.APPROVAL_GATE = '0';
+process.env.REVIEW_PREWARM = '0'; process.env.REVIEW_UPGRADE_CONC = '0';   // 검토·승인 비교 화면(review.js)은 읽기만 — 미리 준비 · 캡처 없음
 delete process.env.PUBLIC_BASE_URL;   // 메일 링크는 이 테스트 서버 주소로
 // 메일: 가짜 Resend (실제 발송 없음) — 보낸 것은 GET /__test/mails 로 본다
 process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test';
@@ -56,6 +57,13 @@ if (SLICES) {
 const sliceSets = SLICES ? fs.readdirSync(SLICES).filter((h) => /^[0-9a-f]{20}$/.test(h)).sort()
   .map((h) => fs.readdirSync(path.join(SLICES, h)).filter((f) => /^[\w-]+\.jpg$/.test(f)).sort().map((f) => `/media/slices/${h}/${f}`)) : [];
 crawler.OUT_DIR = OUT;
+// productSummary 는 crawler-routes 안의 OUT_DIR 를 읽는다 → 임시 폴더를 읽게 (검토·승인 비교 화면 · LG.com 주소)
+crawler.productSummary = (slug) => {
+  try {
+    const src = JSON.parse(fs.readFileSync(path.join(OUT, slug, 'source.json'), 'utf8')), m = JSON.parse(fs.readFileSync(path.join(OUT, slug, 'mirror.json'), 'utf8'));
+    return { slug, url: src.url, country: 'th', title: m.product_title || slug, thumb: '', crawled_at: src.crawled_at, sections: 0, gallery: 0 };
+  } catch (_) { return null; }
+};
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const sheet = 'xl/worksheets/sheet1.xml';
 // 제품군은 lg.com 주소로 (bulk-check.js familyOf)
@@ -75,12 +83,25 @@ async function main() {
     PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
-  const j = { id, upload: id, status: 'ready', channel: 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
+  const j = { id, upload: id, status: 'ready', channel: process.env.FIXTURE_CHANNEL === 'tiktok' ? 'tiktok' : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
     const slug = 'www-lg-com-th-' + model.toLowerCase();
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
-    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), '{"sections": []}');
+    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: [], product_title: `LG ${model}` }));
     const row = i + 2, text = model + ' PDP';
+    const lgUrl = `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`;
+    fs.writeFileSync(path.join(OUT, slug, 'source.json'), JSON.stringify({ url: lgUrl, crawled_at: 1764600000 }));
+    // LG.com 과 비교 (2026-12-02): 앞 두 제품만 비교 준비가 된 것처럼 (합성 lg.com 캡처 · USP 이름 · 카피 차이). 나머지는 캡처 없음 → LG.com 페이지로
+    if (i < 2) {
+      const n0 = 6 + (i % 4), sl = Array.from({ length: n0 }, (_, k) => ({ src: `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n0}&h=${(i * 37) % 360}`, w: 860, h: 1100 }));
+      const usps = ['α Wireless 4K Picture', 'Brightness Booster', 'Dolby Vision & Atmos', 'webOS 24 with ThinQ AI', 'Slim Design'];
+      const rec = { v: 6, slug, url: lgUrl, hash: sha(text).slice(0, 20), prepared_at: 1764600100, sig: { crawled_at: 1764600000, edit_at: 0, sum_at: 0 }, source: 'crawl',
+        slices: sl, shopeeN: Math.min(12, n0), shopeeChars: 900, sumText: '', sum: '', usps, sliceUsps: sl.map((_, k) => (k > 0 && k <= usps.length ? [{ t: usps[k - 1] }] : [])), secs: [], kind: [], lead: [],
+        align: { mode: 'component', anchors: sl.slice(1).map((_, k) => ({ label: usps[k] || `Section ${k + 2}`, L: 300 + (k + 1) * 1100, R: (k + 1) * 1100, score: 0.9,
+          ...(k === 1 ? { copy: { nMissing: 1, nExtra: 1, missing: ['Up to 30% brighter'], extra: ['Up to 3x brighter'] } } : {}) })) },
+        shot: { key: `fixture${i}`, w: 960, h: 300 + n0 * 1100 + 400, top: 300, bottom: 300 + n0 * 1100, bytes: 0, auto: { top: true, bottom: true } }, shotErr: '', images_loaded: '' };
+      fs.writeFileSync(path.join(OUT, slug, 'review-shopee.json'), JSON.stringify(rec));
+    }
     texts.set(row, text);
     const n = 6 + (i % 4);
     const imgs = sliceSets[i] || Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
@@ -118,6 +139,14 @@ async function main() {
       <rect x="60" y="880" width="480" height="28" rx="6" fill="${i === 1 ? '#888' : '#c8c3bb'}"/><rect x="60" y="930" width="360" height="28" rx="6" fill="${i === 1 ? '#666' : '#ddd8cf'}"/></svg>`);
   });
   app.get('/__test/mails', (req, res) => res.json(SENT));
+  // 합성 lg.com 전체 화면 캡처 (운영은 media-cache/fullshot) — 위 프로모션 띠 + 섹션마다 한 칸
+  app.get('/media/fullshot/:f', (req, res) => {
+    const k = /^fixture(\d)\.jpg$/.exec(req.params.f); if (!k) return res.status(404).end();
+    const it = j.items[+k[1]], n0 = 6 + (+k[1] % 4), H = 300 + n0 * 1100 + 400;
+    res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="${H}"><rect width="960" height="${H}" fill="#fff"/><rect width="960" height="300" fill="#a50034"/>
+      <text x="48" y="170" font-family="Arial" font-size="56" font-weight="700" fill="#fff">LG.com · ${it.model}</text>
+      ${Array.from({ length: n0 }, (_, s) => `<rect x="48" y="${330 + s * 1100}" width="864" height="1040" rx="16" fill="hsl(${(+k[1] * 37) % 360},18%,${s === 0 ? 22 : 95}%)"/><text x="96" y="${460 + s * 1100}" font-family="Arial" font-size="56" font-weight="700" fill="${s === 0 ? '#fff' : '#262626'}">${it.model}</text><text x="96" y="${530 + s * 1100}" font-family="Arial" font-size="32" fill="#555">LG.com section ${s + 1}</text>`).join('')}</svg>`);
+  });
   app.get('/media/slices/:h/:f', (req, res) => {   // 원본 (운영은 server.js)
     const { h, f } = req.params;
     if (!SLICES || !/^[0-9a-f]{20}$/.test(h) || !/^[\w-]+\.jpg$/.test(f)) return res.status(404).end();
@@ -128,6 +157,7 @@ async function main() {
   app.use(share.router);
   app.use(require('../../review-log').router);
   app.use(require('../../approvals').router);
+  app.use(require('../../review').router);   // 비교 화면 /api/v1/review/item (읽기만)
   app.use(express.static(ROOT));
   const server = app.listen(+process.env.PORT || 0, '127.0.0.1', async () => {
     // 테스트가 쓸 공유 링크 하나 (소유자 [공유하기] 와 같은 API)
