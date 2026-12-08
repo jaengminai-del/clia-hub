@@ -373,7 +373,8 @@ function jobView(j) {
     // 벌크 Check (?check=1): 라이브 아닌 것 건너뜀 수 · 확인 · 뺀 수
     // 확인 · 뺀 수는 제품 기준 (같은 제품의 여러 행은 하나) — 진행 막대 · 건너뜀 수와 같은 단위
     check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length,
-      changes: units(its).filter((u) => u.every((x) => x.check === 'changes')).length, changesGate: changesGate() } : null,
+      changes: units(its).filter((u) => u.every((x) => x.check === 'changes')).length, changesGate: changesGate(),
+      finalCheck: j.finalCheck ? { by: j.finalCheck.by, at: j.finalCheck.at } : null } : null,   // Review complete 체크리스트 (2026-12-08)
     // 공유 링크 (bulk-share.js): 켜져 있으면 만료 시각만 — 토큰은 서버에 해시로만 있다
     share: shareInfo(j), fixShare: shareInfo(j, 'fix'),   // 수정용 링크 (Fix = Build, role 'fix') — 따로 하나
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
@@ -886,6 +887,34 @@ function clearConfirmation(it) {
   delete it.checkedAt;
   delete it.checkList;   // 승인 체크리스트 (2026-12-02) — 내용이 바뀌면(다시 준비 · stale) 같이 지운다
   delete it.checkMode;
+}
+// Review complete 체크리스트 (2026-12-08 장혁: 체크는 한 번만 — 리뷰를 끝내고 받기 전에): 네 항목을 모두 체크해야 기록한다.
+//   작업에 한 줄 j.finalCheck { by, at, via, items } + 결정 기록 'final_check'. 제품별 승인에는 더 묻지 않는다
+function finalCheck(j, list, by, meta = {}) {
+  const CL = require('./bulk/review-checklist');
+  if (!CL.complete(list)) return Promise.resolve({ status: 400, error: 'Check every item first', code: 'checklist_incomplete', missing: CL.missing(list) });
+  return transact(j, async () => {
+    j.finalCheck = { by: String(by || '').trim().slice(0, 120), at: Date.now(), via: meta.via === 'share' ? 'share' : 'direct', items: CL.clean(list) };
+    await persist(j, true);
+    require('./review-log').append([{ job: j.id, rows: [], channel: j.channel, action: 'final_check', by: j.finalCheck.by, actor: meta.actor || null, via: j.finalCheck.via, share: meta.share, checklist: j.finalCheck.items }])
+      .catch(e => console.warn('[bulk] review log', j.id, e.message));
+    return { ok: true };
+  });
+}
+// As is description (2026-12-08): 올린 엑셀(source.xlsx) 그 행의 설명 칸 원문 — 이 작업의 행만 · 읽기만 (최근 5개 작업만 기억)
+const asisCache = new Map();
+async function asisOf(j, row) {
+  if (!Number.isInteger(row) || !j.items.some((x) => x.row === row)) return { status: 404, error: 'row not found' };
+  let cells = asisCache.get(j.id);
+  if (!cells) {
+    const up = await readUpload(j.upload);
+    const sheet = up && (await xlsx.load(up.buf)).sheets.find((s) => s.path === j.sheet);
+    if (!sheet) return { status: 404, error: 'original file unavailable', code: 'no_source' };
+    cells = new Map(j.items.map((x) => [x.row, String((sheet.rows.get(x.row) || new Map()).get(Number(j.descCol)) || '')]));
+    asisCache.set(j.id, cells);
+    while (asisCache.size > 5) asisCache.delete(asisCache.keys().next().value);
+  }
+  return { row, text: cells.get(row) || '' };
 }
 function checkAction(j, rows, action, by, override, reviewed, meta = {}) {
   return transact(j, async () => {
@@ -1616,5 +1645,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
+module.exports = { finalCheck, asisOf, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

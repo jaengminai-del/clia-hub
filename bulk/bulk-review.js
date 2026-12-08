@@ -116,16 +116,14 @@
     const sel = new Set(units.filter((u) => bus.has(String(u[0].dv || '').toLowerCase()) || gs.has(gidOf(u))).map(gidOf));
     return sel.size ? sel : null;
   }
-  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', ck: st.ck === 'none', sel: selOf(st, K().ctx().units), q: st.q || '' }; };
-  // 승인 체크리스트 (2026-12-02, review-checklist.js) — 체크 기록 없는 승인 (이 기능 전 · 받기 전 한 번에 확인)
+  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '' }; };
+  // 체크리스트 (review-checklist.js): Review complete 에서 한 번 (2026-12-08 장혁 — 제품별 체크 · 체크 기록 없음 표시는 없앴다)
   const CLX = () => window.ReviewChecklist;
   const ctx = (L) => (CLX() ? CLX().tx(L) : {});
-  const noCheck = (u) => stateOf(u) === 'approved' && !K().checkModeOf(u);
   function matches(u, F) {
     const k = K();
     if (F.f === 'fixed' ? !(stateOf(u) === 'changes' && fixedU(u)) : F.f !== 'all' && stateOf(u) !== F.f) return false;
     if (F.ai && !aiBad(u)) return false;
-    if (F.ck && !noCheck(u)) return false;
     if (F.sel && !F.sel.has(gidOf(u))) return false;
     if (F.q) {
       const q = F.q.toLowerCase(), it = u[0];
@@ -213,41 +211,37 @@
         buttons: block ? [{ label: T.okB, pri: true, value: false }] : [{ label: T.cancel, value: false }, { label: T.dlGo, pri: true, value: true }] });
       if (ok !== true) return false;
     }
-    return approvalSummary(core);
+    const C2 = K().ctx();
+    if (C2.finalOk) return true;
+    const ok = await finalChecklist(core);
+    if (ok) C2.finalOk = true;
+    return ok;
   }
-  // 받기 전 요약 (2026-12-02): 승인 N개 중 개별 확인 · 일괄 확인 · 체크 기록 없음. 체크 기록 없는 승인이 있으면 경고만 (막지 않음)
-  //   대기 중이지만 AI 가 통과시킨 것은 [Confirm & download] 가 지금 체크 없이 승인한다 (bulk-check.js finishView) → 체크 기록 없음에 넣고 따로 한 줄
-  function approvalCounts() {
-    const k = K(), us = k.ctx().units;
-    const ok = us.filter((u) => k.isOk(u)), todo = us.filter((u) => k.passed(u) && !k.isOk(u) && !k.isRemoved(u) && !k.isChg(u) && !k.busy(u));
-    const single = ok.filter((u) => k.checkModeOf(u) === 'single').length, bulk = ok.filter((u) => k.checkModeOf(u) === 'bulk').length;
-    return { n: ok.length + todo.length, single, bulk, none: ok.length - single - bulk + todo.length, todo: todo.length };
-  }
-  async function approvalSummary(core) {
-    if (!CLX()) return true;
-    const c = approvalCounts(), X = ctx(core.L), e = core.esc;
-    if (!c.n) return true;
-    const row = (label, v, cls) => `<div${cls ? ` class="${cls}"` : ''}><dt>${e(label)}</dt><dd>${v}</dd></div>`;
-    const ok = await dialog(core, { title: X.sumT,
-      body: `<dl class="clia-kv rv-sum">${row(X.sumN, c.n, 'on')}${row(X.sumSingle, c.single)}${row(X.sumBulk, c.bulk)}${row(X.sumNone, c.none, c.none ? 'warn' : '')}</dl>`
-        + (c.none ? `<p class="clia-warn rv-warn" role="alert">${e(X.sumWarn(c.none))}${c.todo ? ' ' + e(X.sumTodo(c.todo)) : ''}</p>` : ''),
-      buttons: [{ label: X.cancel, value: false }, { label: X.sumGo, pri: true, value: true }] });
-    return ok === true;
-  }
-  // 목록 일괄 승인: 같은 네 항목 — 모두 체크해야 승인 (아니면 남은 항목). 기록은 '일괄 확인'
-  async function askChecklist(core, n) {
-    const L = CLX(); if (!L) return {};
-    const X = ctx(core.L), e = core.esc;
-    return dialog(core, { title: X.bulkT(n),
-      body: `<ul class="dk-ckls rv-ckls">${L.ITEMS.map((id) => `<li><label class="dk-cki"><span class="clia-check"><input type="checkbox" data-ck="${id}"><span class="cb"></span></span><span><b>${e(X[id][0])}</b> ${e(X[id][1])}</span></label></li>`).join('')}</ul><p class="dk-ckw clia-err" id="rvCkw" role="alert" hidden></p>`,
-      buttons: [{ label: X.cancel, value: null }, { label: X.approve, pri: true, value: 'form' }],
+  // Review complete 체크리스트 (2026-12-08 장혁: 체크는 한 번만 — 리뷰를 끝내고 다음으로 갈 때): 네 항목을 모두 체크해야 [받기].
+  //   서버에 작업 기록으로 남긴다 (POST …/final-check) — 남기지 못하면 이 창에 한 줄 (받기는 멈춤)
+  async function finalChecklist(core) {
+    const L = CLX(); if (!L) return true;
+    const C2 = K().ctx(), X = ctx(core.L), e = core.esc;
+    if (C2.share && !(await askName(core))) return false;
+    return dialog(core, { title: X.title,
+      body: `<ul class="dk-ckls rv-ckls">${L.ITEMS.map((id) => `<li><label class="dk-cki"><span class="clia-check"><input type="checkbox" data-ck="${id}"><span class="cb"></span></span><span><b>${e(X[id][0])}</b> ${e(X[id][1])}</span></label></li>`).join('')}</ul><p class="dk-ckw clia-err" id="rvCkw" role="alert" hidden></p><p class="dk-ckw rv-ckerr" id="rvCkErr" role="status" hidden></p>`,
+      buttons: [{ label: X.cancel, value: false }, { label: X.sumGo, pri: true, value: 'form' }],
       init: (m, close) => {
-        const go = m.querySelector('.clia-btn.primary'), w = m.querySelector('#rvCkw');
+        const go = m.querySelector('.clia-btn.primary'), w = m.querySelector('#rvCkw'), er = m.querySelector('#rvCkErr');
         const val = () => Object.fromEntries([...m.querySelectorAll('input[data-ck]')].map((x) => [x.dataset.ck, x.checked]));
         const upd = () => { const miss = L.missing(val()); go.classList.toggle('dk-need', !!miss.length); m.querySelectorAll('li').forEach((li) => { const id = li.querySelector('input').dataset.ck; li.classList.toggle('dk-ckm', !w.hidden && miss.includes(id)); }); if (!w.hidden) { w.textContent = X.left(miss.map((x) => X[x][0]).join(' · ')); w.hidden = !miss.length; } };
         m.querySelectorAll('input[data-ck]').forEach((x) => { x.onchange = upd; });
         go.setAttribute('aria-describedby', 'rvCkw');
-        go.onclick = () => { const v = val(), miss = L.missing(v); if (!miss.length) { close(L.clean(v)); return; } w.hidden = false; upd(); const f = m.querySelector(`input[data-ck="${miss[0]}"]`); if (f) f.focus(); };
+        go.onclick = async () => {
+          const v = val(), miss = L.missing(v);
+          if (miss.length) { w.hidden = false; upd(); const f = m.querySelector(`input[data-ck="${miss[0]}"]`); if (f) f.focus(); return; }
+          go.disabled = true; er.hidden = true;
+          try {
+            const r = await core.api(`${C2.api}/final-check`, { checklist: L.clean(v), by: name() || undefined });
+            if (r && r.check) C2.job.check = r.check;
+            close(true);
+          } catch (_) { go.disabled = false; er.textContent = X.saveErr; er.hidden = false; }
+        };
         upd();
         const f = m.querySelector('input[data-ck]'); if (f) setTimeout(() => f.focus(), 0);
       } });
@@ -264,14 +258,14 @@
     const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     return `<b class="rv-ht">${e(T.histT)}</b><ol>${evs.slice(0, 3).map((x) => `<li><span class="rv-ha rv-a-${e(x.action)}">${e(T.acts[x.action] || x.action)}</span>
       <span class="rv-hm">${e([x.by, fmt.format(new Date(x.at)), x.via === 'share' ? T.viaShare : ''].filter(Boolean).join(' · '))}</span>
-      ${x.action === 'approve' && CLX() ? `<span class="rv-hc${x.check ? '' : ' rv-hc-none'}">${e(x.check ? (x.check === 'bulk' ? X.bulk + ' · ' : '') + X.checked(CLX().ITEMS.filter((k) => x.checklist && x.checklist[k]).map((k) => X[k][0]).join(' · ')) : X.none)}</span>` : ''}
+      ${x.action === 'approve' && x.check && CLX() ? `<span class="rv-hc">${e((x.check === 'bulk' ? X.bulk + ' · ' : '') + X.checked(CLX().ITEMS.filter((k) => x.checklist && x.checklist[k]).map((k) => X[k][0]).join(' · ')))}</span>` : ''}
       ${x.comment ? `<q>${e(x.comment)}</q>` : ''}${(x.annotations || []).length ? `<ul class="rv-han">${x.annotations.map((a) => `<li><b>${a.n}</b>${e(a.comment || '')}</li>`).join('')}</ul>` : ''}${x.pos && x.pos.slice ? `<span class="rv-hm">${e(T.posL(x.pos.slice, x.pos.of || '?'))}</span>` : ''}</li>`).join('')}</ol>`;
   }
 
   // ── Review 목록 ──
   let L = null;   // 지금 목록 (정리용)
   function list(core) {
-    const k = K(), C = k.ctx(), T = Object.assign({}, C.T, tr(core.L)), e = core.esc, X = ctx(core.L);
+    const k = K(), C = k.ctx(), T = Object.assign({}, C.T, tr(core.L)), e = core.esc;
     k.stop();
     // 2026-12-01: Check 가 끝나면 이 화면이 기본 (그리드 · [Review] 버튼 없음). AI 확인 중이면 위에 진행 표시줄 · 단계는 Check
     const live = k.running();
@@ -329,21 +323,19 @@
       if (!R.alive) return;
       const C2 = k.ctx(), F2 = filterOf();
       unitOf.clear(); for (const u of C2.units) unitOf.set(k.ukey(u), u);
-      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, nock: 0 };
+      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0 };
       let shown = 0;
       for (const [key, t] of R.tiles) {
         const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
-        if (!F2.sel || F2.sel.has(gidOf(u))) { counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (CLX() && noCheck(u)) counts.nock++; }
+        if (!F2.sel || F2.sel.has(gidOf(u))) { counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; }
         fill(t, u, s === 'wait');
         t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) && s !== 'wait' ? ' gd-busy' : ''}`;
         const nA = s === 'changes' ? ((u[0].change && u[0].change.annotations) || []).length : 0, nb = t.querySelector('.rv-nb');   // 주석 수 배지
         nb.hidden = !nA; if (nA) { nb.textContent = nA; nb.setAttribute('aria-label', T.annCount(nA)); nb.title = T.annCount(nA); }
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
-        const md = s === 'approved' && CLX() ? k.checkModeOf(u) : null;   // 승인 · 개별 확인 4/4 | 일괄 확인 | 체크 기록 없음
-        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], md === null ? '' : md === 'single' ? X.single : md === 'bulk' ? X.bulk : X.none, bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');
-        t.classList.toggle('rv-nock', md === '');
+        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
       }
@@ -355,7 +347,7 @@
       const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ...(counts.fixed || F2.f === 'fixed' ? [['fixed', T.stFixed]] : []), ['removed', T.stRemoved]]
         .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.f === v ? ' on' : ''}" data-f="${v}" aria-pressed="${F2.f === v}">${e(l)}<b>${counts[v]}</b></button>`).join('')
         + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`
-        + (CLX() ? `<button type="button" class="rv-chip-b rv-ckb${F2.ck ? ' on' : ''}" data-ck="none" aria-pressed="${F2.ck}"${counts.nock || F2.ck ? '' : ' disabled'}>${e(X.none)}<b>${counts.nock}</b></button>` : '');
+;
       const box = byId('rvF'); if (box._h !== chips) { box._h = chips; box.innerHTML = chips; }
       paintNav(C2, F2);
       // 전체 선택 (보이는 것만) · 선택 수 · 일괄 버튼
@@ -385,7 +377,7 @@
       const h = done ? btn('rvDone', T.rvDone, true)
         : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${okN && ready ? `<a class="rv-dla" id="rvDla" href="${e(`/api/v1/bulk/jobs/${encodeURIComponent(C2.job.id)}/file?approved=1`)}" download>${e(T.dlApproved(okN))}</a>` : ''}${chg.length ? btn('rvFix', T.fixN(chg.length), true, ready ? '' : ' disabled') : ''}`;
       if (go._h === h) return; go._h = h; go.innerHTML = h;
-      const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전 요약 (체크 기록 없는 승인 경고) 그대로
+      const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번)
       const f = byId('rvFix'); if (f) f.onclick = () => openFix(chg[0][0][0].row);
     }
     // 빌더 Fix 모드 (?fix=<job>&row=<n>) — 벌크 화면의 빌더 틀(bulk.js)에. 닫으면 목록을 다시 받아 고친 것을 맨 위로
@@ -481,7 +473,7 @@
     const setF = (patch) => { BulkNav.patch(patch, false); paint(); };
     byId('rvF').addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
-      if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' }); else if (b.dataset.ck) setF({ ck: filterOf().ck ? null : 'none' });
+      if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' });
     });
     let qT = 0; byId('rvQ').oninput = (ev) => { clearTimeout(qT); qT = setTimeout(() => setF({ q: ev.target.value.trim() || null }), 150); };
     byId('rvSel').onclick = () => {
@@ -509,7 +501,6 @@
       if (!us.length) return;
       let opts = action === 'ok' ? { override: true } : null;
       if (share && !(await askName(core))) return;
-      if (action === 'ok' && CLX()) { const c = await askChecklist(core, us.length); if (!c) return; opts = { override: true, checklist: c, checkMode: 'bulk' }; }
       if (action === 'changes') { const f = await askChanges(core, { n: us.length }); if (!f) return; opts = { comment: f.comment }; }
       el.querySelectorAll('[data-b]').forEach((x) => { x.disabled = true; });
       const r = await k.act(core, us.flat(), action, opts);

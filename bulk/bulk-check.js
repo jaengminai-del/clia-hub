@@ -258,12 +258,6 @@
   const sysNote = (u) => (busy(u) ? null : aiRows(u).find((x) => !x.ok && x.sys && x.gaveUp && !x.blocked) || null);
   const isOk = (u) => u.every((x) => x.check === 'ok');
   const isChg = (u) => u.every((x) => x.check === 'changes');   // 수정 요청 (Review, 2026-12-01) — 사람이 정한 것 · 이번 엑셀엔 원래 내용
-  // 승인 체크리스트 중간 상태 (2026-12-02, review-checklist.js): 작업 + 행 기준으로 이 브라우저에 — 내용(해시 · 내용 지문)이 바뀌면 처음부터
-  const ckKey = () => 'clia-ckl:' + ((C.job && (C.job.id || (C.job.shareInfo && 's' + C.job.shareInfo.id))) || '');
-  const ckDigest = (u) => u.map((x) => `${x.row}:${x.hash || ''}:${x.contentDigest || ''}`).join('|');
-  const ckAll = () => { try { return JSON.parse(localStorage.getItem(ckKey()) || '{}') || {}; } catch (_) { return {}; } };
-  const ckGet = (u) => { const r = ckAll()[u[0].row]; return r && r.d === ckDigest(u) ? { ...(r.c || {}) } : {}; };
-  function ckSet(u, c) { const m = ckAll(); if (c) m[u[0].row] = { d: ckDigest(u), c, at: Date.now() }; else delete m[u[0].row]; try { localStorage.setItem(ckKey(), JSON.stringify(m)); } catch (_) {} }
   /** 승인 방식: 'single' 개별 확인 · 'bulk' 일괄 확인 · '' 체크 기록 없음 (이 기능 전 · 받기 전 한 번에 확인) — 승인한 것만 */
   const checkModeOf = (u) => (u.every((x) => x.check === 'ok' && x.checkMode === u[0].checkMode) && u[0].checkMode) || '';
 
@@ -749,7 +743,7 @@
       <div class="dk-viewport" tabindex="0"><div class="dk-stage"><div class="dk-car" id="dkCar"><div class="dk-track" id="dkTrack"></div></div>
       <button class="dk-arw" id="dkPrev" type="button" aria-label="${e(rtl ? T.next : T.prev)}">${ARL}</button><button class="dk-arw" id="dkNext" type="button" aria-label="${e(rtl ? T.prev : T.next)}">${ARR}</button>
       <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div>
-      <div class="dk-side" id="dkSide" hidden><div class="dk-ckl clia-card" id="dkCkl" hidden></div><div class="dk-log" id="dkLog" hidden></div></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
+      <div class="dk-side" id="dkSide" hidden><div class="dk-ckl clia-card" id="dkCkl" hidden></div><div class="dk-tools" id="dkTools" hidden><button class="clia-btn dk-tb" type="button" id="dkLgB" data-pop="lg" aria-pressed="false"></button><button class="clia-btn dk-tb" type="button" id="dkAsB" data-pop="asis" aria-pressed="false"></button></div><div class="dk-log" id="dkLog" hidden></div></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
       <div class="dk-bar dk-bar-s"><button class="dk-act pri" data-a="ok" type="button">${e(T.approve || T.okIn)}</button><button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button><button class="dk-act" data-a="retry" type="button" hidden>${e(T.retryB)}</button>
         <button class="dk-act pri" data-n="send" type="button" hidden>${e(T.send)}</button><button class="dk-act" data-n="cancel" type="button" hidden>${e(T.cancel)}</button></div>`);
     const cap = document.getElementById('dkCap'), car = document.getElementById('dkCar'), track = document.getElementById('dkTrack');
@@ -855,7 +849,8 @@
       Object.assign(car.style, { left: L + 'px', top: G.y + 'px', width: W + 'px', height: G.ch + 'px' });
       const m = `linear-gradient(to right, transparent 0%, #000 ${f}%, #000 ${100 - f}%, transparent 100%)`; car.style.webkitMaskImage = m; car.style.maskImage = m;
       prevB.style.top = nextB.style.top = (G.y + G.ch / 2 - 20) + 'px'; prevB.style.left = (G.compact ? 6 : L - 52) + 'px'; nextB.style.left = (G.compact ? G.w - 46 : L + W + 12) + 'px';
-      barEl.style.paddingInlineStart = G.compact ? '' : Math.round(rtl ? G.w - G.x - G.cw : G.x) + 'px';   // 버튼 줄은 카드 시작 끝에 맞춘다
+      const padS = Math.round(rtl ? G.w - G.x - G.cw : G.x), padE = G.w - G.cw - padS;   // 버튼 줄은 카드 가운데에 (넘치면 양쪽으로 똑같이)
+      barEl.style.paddingInlineStart = G.compact ? '' : padS + 'px'; barEl.style.paddingInlineEnd = G.compact ? '' : Math.max(0, padE) + 'px';
     }
     const cardLeft = (k) => G.side + GAP + sgn * k * G.step;
     function mk(k, before) {
@@ -959,45 +954,28 @@
       elm.style.width = W + 'px';
       elm.style.transform = `translate(${Math.round(right ? rc.x + rc.w + 16 : rc.x - 16 - W)}px,${G.y}px)`;
     }
-    // 카드 옆(시작 쪽) 한 줄: 승인 체크리스트 위 · 이력 아래 (2026-12-02)
-    const sideEl = document.getElementById('dkSide'), cklEl = document.getElementById('dkCkl');
-    const logPlace = () => { sideEl.hidden = !!annot || (logEl.hidden && cklEl.hidden); sidePlace(sideEl, 'start'); };
-    // ── 승인 체크리스트 (2026-12-02, review-checklist.js): 네 항목을 모두 체크해야 [승인]. 체크 중간 상태는 작업 + 행 기준으로 이 브라우저에
-    //   (새로고침해도 남음) — 내용(해시 · 내용 지문)이 바뀌면(다시 준비 · stale) 처음부터. 승인한 것은 기록된 체크를 그대로 보여 준다 (누를 것 없음)
-    //   Key features 옆: 이미 준비된 lg.com USP 이름 · 카피 차이 수 (없으면 생략) · [LG.com과 비교] 새 탭
-    const CLX = window.ReviewChecklist, CT = CLX ? CLX.tx(core.L) : null, facts = new Map();
-    function ckDraw(u) {
-      if (!CLX) { cklEl.hidden = true; return; }
-      const it = u[0], done = isOk(u);
-      if (busy(u) || empty(u) || isRemoved(u) || annot) { cklEl.hidden = true; return; }
-      const c = done ? (it.checkMode ? it.checkList || {} : {}) : ckGet(u), miss = cklEl._miss && cklEl._row === it.row ? cklEl._miss : null;
-      const f = facts.get(it.row), fx = f && (f.usps.length || f.copyDiff) ? `<details class="dk-ckf"><summary>${e([f.usps.length ? CT.lgUsp(f.usps.length) : '', f.copyDiff ? CT.copyDiff(f.copyDiff) : ''].filter(Boolean).join(' · '))}</summary>${f.usps.length ? `<ol lang="th">${f.usps.map((x) => `<li>${e(x)}</li>`).join('')}</ol>` : ''}</details>` : '';
-      const tag = done ? `<span class="clia-st clia-st-${it.checkMode ? 'ok' : 'warn'}">${e(it.checkMode === 'bulk' ? CT.bulk : it.checkMode ? CT.single : CT.none)}</span>` : '';
-      const h = `<div class="dk-ckh"><b>${e(CT.title)}</b>${tag}</div><ul class="dk-ckls">${CLX.ITEMS.map((id) => `<li${miss && miss.includes(id) ? ' class="dk-ckm"' : ''}><label class="dk-cki"><span class="clia-check"><input type="checkbox" data-ck="${id}"${c[id] ? ' checked' : ''}${done ? ' disabled' : ''}><span class="cb"></span></span><span><b>${e(CT[id][0])}</b> ${e(CT[id][1])}</span></label>${id === 'usp' ? fx : ''}</li>`).join('')}</ul>
-        <p class="dk-ckw clia-err" id="dkCkw" role="alert"${miss ? '' : ' hidden'}>${miss ? e(CT.left(miss.map((x) => CT[x][0]).join(' · '))) : ''}</p><button class="clia-btn dk-cmpb" type="button">${e(CT.compare)}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></button>`;
-      if (cklEl._h !== h) {
-        const open = cklEl.querySelector('.dk-ckf[open]');
-        cklEl._h = h; cklEl.innerHTML = h;
-        if (open) { const d = cklEl.querySelector('.dk-ckf'); if (d) d.open = true; }
-        cklEl.querySelectorAll('input[data-ck]').forEach((x) => { x.onchange = () => { const v = ckGet(list[i]); v[x.dataset.ck] = x.checked; ckSet(list[i], v); if (cklEl._miss) cklEl._miss = CLX.missing(v).length ? CLX.missing(v).filter((k) => cklEl._miss.includes(k)) : null; ckDraw(list[i]); panel(); }; });
-        const d = cklEl.querySelector('.dk-ckf'); if (d) d.ontoggle = () => logPlace();
-        cklEl.querySelector('.dk-cmpb').onclick = () => compare(list[i]);
-      }
-      cklEl.hidden = false;
-      if (!facts.has(it.row)) {
-        facts.set(it.row, null);
-        core.api(`${C.api}/lg?row=${it.row}`).then((x) => { facts.set(it.row, x); if (alive && list[i] && list[i][0].row === it.row) { ckDraw(list[i]); logPlace(); } }).catch(() => facts.delete(it.row));
-      }
+    // 카드 옆(시작 쪽) 한 줄: [LG.com과 비교] · [As is description] 위 · 이력 아래
+    const sideEl = document.getElementById('dkSide'), toolEl = document.getElementById('dkTools'), cklEl = document.getElementById('dkCkl');
+    const logPlace = () => { sideEl.hidden = !!annot || (logEl.hidden && toolEl.hidden && cklEl.hidden); sidePlace(sideEl, 'start'); };
+    // ── 옆 팝업 (2026-12-08 장혁, review-pop.js): 같은 탭 · 같은 화면에서 오른쪽에 하나만 — 두 버튼이 서로 바꾼다.
+    //   LG.com 은 준비된 캡처를 이 카드와 1:1 로 같이 스크롤 (카피 + 이미지 세트끼리) · As is 는 올린 엑셀의 원래 설명. 체크리스트는 Review complete 에서 한 번 (bulk-review.js)
+    const PT = window.ReviewPop ? ReviewPop.tx(core.L) : null, facts = new Map();
+    const factsOf = (row) => { if (!facts.has(row)) facts.set(row, core.api(`${C.api}/lg?row=${row}`).catch((x) => { facts.delete(row); throw x; })); return facts.get(row); };
+    const pop = window.ReviewPop ? ReviewPop.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, share: !!C.share, channel: C.job.channel, facts: factsOf,
+      onChange: (k) => { toolEl.querySelectorAll('[data-pop]').forEach((b) => { const on = b.dataset.pop === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }) : null;
+    // 승인 체크리스트는 보여 주기만 (2026-12-08 장혁): 체크 칸 없이 ✓ 아이콘 + 내용 — 실제 체크는 Review complete 에서 한 번
+    const CLX = window.ReviewChecklist;
+    if (CLX && !cklEl.firstChild) {
+      const X = CLX.tx(core.L), ic = '<svg class="dk-cki-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+      cklEl.innerHTML = `<div class="dk-ckh"><b>${e(X.title)}</b></div><ul class="dk-ckls dk-ckro">${CLX.ITEMS.map((id) => `<li data-ck="${id}">${ic}<span><b>${e(X[id][0])}</b> ${e(X[id][1])}</span></li>`).join('')}</ul>`;
     }
-    // [LG.com과 비교] (2026-12-02 피드백): 같은 탭에서 검토·승인 화면의 나란히 보기(비교 전용, 1:1)로 간다 → [Review로 돌아가기] 가 이 자리로.
-    //   돌아오면 같은 주소(필터 · 제품) · 체크 중간 상태(이 브라우저) · 승인(서버)이 그대로 — 이어서 검토. 캡처가 없으면 그 화면이 LG.com 페이지 링크를 보여 준다.
-    //   주소 # 뒤: 돌아올 곳(back) · 공유 토큰 (lg.com 으로 가는 Referer 에 실리지 않게)
-    function compare(u) {
-      const it = u[0], f = facts.get(it.row), slug = f && f.slug || (it.bundle && it.bundle.length ? (it.bundle.find((x) => x.slug) || {}).slug : it.slug) || '';
-      if (!slug) { const lg = (f && f.url) || it.url; if (lg) window.open(lg, '_blank', 'noopener'); return; }
-      const tok = C.share ? (/\/api\/v1\/share\/([A-Za-z0-9_-]{43})/.exec(C.api) || [])[1] : '';
-      const h = new URLSearchParams({ back: location.pathname + location.search }); if (tok) h.set('share', tok);
-      location.href = `/review/?${new URLSearchParams({ compare: slug, ch: C.job.channel || 'shopee', lang: core.L })}#${h}`;
+    function toolsDraw(u) {
+      cklEl.hidden = !CLX || busy(u) || empty(u) || !!annot;
+      if (!pop || busy(u) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
+      const lb = toolEl.querySelector('#dkLgB'), ab = toolEl.querySelector('#dkAsB');
+      if (!lb.textContent) { lb.textContent = PT.lgB; ab.textContent = PT.asisB; toolEl.querySelectorAll('[data-pop]').forEach((b) => { b.onclick = () => pop.toggle(b.dataset.pop, list[i][0], el); }); }
+      toolEl.hidden = false;
+      pop.follow(u[0], el);
     }
     // 남은 주석 (수정 요청) · 승인 뒤 '해결됨' — 번호 마커를 PDP 위에 (누를 것 없음)
     function showAnns(c, u) {
@@ -1044,8 +1022,7 @@
       cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>`
         : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}${!aiBad && sysNote(u) ? `<em class="rv-chip rv-c-pending">${e(why(sysNote(u)))}</em>` : ''}</div>`);
       cmp();
-      if (cklEl._row !== it.row) { cklEl._row = it.row; cklEl._miss = null; }
-      ckDraw(u);
+      toolsDraw(u);
       hist(u);
       nav({ step: inCheck ? 'check' : 'review', view: 'one', set: all ? null : 'needs', row: it.row }, C.push); C.push = false;
       cap.style.left = g.x + 'px'; cap.style.width = g.cw + 'px';
@@ -1059,8 +1036,6 @@
         ok: !chk && s !== 'rm' && s !== 'busy' && !isOk(u) && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
       const locked = performance.now() < guard;
       acts.forEach((b) => { b.disabled = locked || !can[b.dataset.a]; });
-      const okB = acts.find((b) => b.dataset.a === 'ok');   // 체크가 덜 됐으면 흐리게 — 눌리면 남은 항목을 알려 준다
-      if (okB) { const need = CLX && can.ok && !CLX.complete(ckGet(u)); okB.classList.toggle('dk-need', !!need); if (need) okB.setAttribute('aria-describedby', 'dkCkw'); else okB.removeAttribute('aria-describedby'); }
       const rmB = acts.find((b) => b.dataset.a === 'remove'); if (rmB) rmB.textContent = s === 'rm' ? (T.restore || T.undo) : T.rmS;
     }
     // 뺀 뒤 5초 동안 '되돌리기' (숫자 옆) — 누르면 그 제품을 다시 검토로, 그 카드로 돌아간다
@@ -1084,16 +1059,6 @@
       let a = b.dataset.a, opts = a === 'ok' ? { override: true } : null;
       if (a === 'remove' && isRemoved(u)) a = 'undo';   // 삭제한 것: 같은 자리 버튼이 되돌리기
       if (a === 'retry') { acts.forEach((x) => { x.disabled = true; }); await act(core, u, 'retry'); sync(); return; }   // 다시 준비: 이 카드에 남아 '준비 중'으로
-      if (a === 'ok' && CLX) {   // 승인: 네 항목을 모두 체크해야 — 아니면 남은 항목을 알려 주고 멈춘다
-        const c = ckGet(u), miss = CLX.missing(c);
-        if (miss.length) {
-          cklEl._miss = miss; cklEl._row = u[0].row; ckDraw(u); logPlace();
-          const first = cklEl.querySelector(`input[data-ck="${miss[0]}"]`); if (first) first.focus({ preventScroll: false });
-          if (!reduced()) cklEl.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 240, easing: 'ease-out' });
-          return;
-        }
-        opts = { override: true, checklist: CLX.clean(c), checkMode: 'single' };
-      }
       if (C.share && window.BulkReview && !(await BulkReview.ensureName(core))) return;   // 공유 링크: 검토자 이름을 먼저 (기록용)
       if (a === 'changes' && window.BulkAnnotate && el && el.querySelector('.ck-imgs img')) {   // 수정 요청: PDP 위 주석 (2026-12-01)
         const anns = await annotate();
@@ -1107,7 +1072,6 @@
       acts.forEach((x) => { x.disabled = true; });
       if ((await act(core, u, a, opts)) !== true) { sync(); return; }
       logs.delete(String(u[0].row));
-      if (a === 'ok') ckSet(u, null);   // 승인했으면 체크 중간 상태는 지운다 (기록은 서버에)
       if (window.BulkReview) BulkReview.decided(core);
       sync();
       if (!alive) return;
@@ -1271,6 +1235,7 @@
       if (!alive) return false;
       if (annot) annot.finish(null);
       alive = false; cancelAnimationFrame(pointFrame); clearTimeout(cmpT); clearTimeout(undoT); cmpSize.disconnect(); document.removeEventListener('keydown', key); removeEventListener('resize', onResize);
+      if (pop) pop.destroy();
       return true;
     }
     function leave(toGrid) {   // toGrid: 돌아가기 · Esc — 그리드 · Review 목록에서 왔으면 그리로. 아니면(다 정함 · 끝 화면에서 옴) 끝 화면으로
@@ -1623,5 +1588,5 @@
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
   window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, checkModeOf, ckGet, ckSet, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
+    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();
