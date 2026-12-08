@@ -126,8 +126,8 @@
       unbind(); unbind = () => {};
       const sc = card && card.querySelector('.dk-sc'), crop = body.querySelector('.dk-pop-crop');
       if (!sc || !crop || !data) return;
-      const sl = data.slices || [], cum = [0]; sl.forEach((x, k) => cum.push(cum[k] + (x.h || 0)));
-      const rTot = cum[cum.length - 1] || 1, P0 = pairs(data.align, data.shot, rTot), top = data.shot.top || 0;
+      const d = data, sl = d.slices || [], cum = [0]; sl.forEach((x, k) => cum.push(cum[k] + (x.h || 0)));
+      const rTot = cum[cum.length - 1] || 1, P0 = pairs(d.align, d.shot, rTot), top = d.shot.top || 0;
       const relTop = (x, box) => x.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
       const cardY = (r) => {
         const sis = [...card.querySelectorAll('.dk-si')];
@@ -137,7 +137,7 @@
         }
         return r / rTot * sc.scrollHeight;   // 장 수가 다르면 길이 비율로
       };
-      const popY = (l) => relTop(crop, body) + (l - top) * (crop.getBoundingClientRect().width / data.shot.w);
+      const popY = (l) => relTop(crop, body) + (l - top) * (crop.getBoundingClientRect().width / d.shot.w);
       const pts = () => P0.map((p) => ({ c: cardY(p.r), p: popY(p.l) }));
       // 내가 옮긴 자리에서 오는 스크롤만 건너뛴다 (사람이 그 사이에 움직인 것은 그대로 따라간다)
       const set = new Map();
@@ -147,8 +147,8 @@
       const fromPop = () => { if (mine(body)) return; move(sc, map(pts(), body.scrollTop + OFF, 'p', 'c') - OFF); };
       sc.addEventListener('scroll', fromCard, { passive: true }); body.addEventListener('scroll', fromPop, { passive: true });
       const img = crop.querySelector('img'); if (img && !img.complete) img.addEventListener('load', fromCard, { once: true });
-      requestAnimationFrame(fromCard);
-      unbind = () => { sc.removeEventListener('scroll', fromCard); body.removeEventListener('scroll', fromPop); };
+      let live = true; requestAnimationFrame(() => { if (live) fromCard(); });
+      unbind = () => { live = false; sc.removeEventListener('scroll', fromCard); body.removeEventListener('scroll', fromPop); if (img) img.removeEventListener('load', fromCard); };
     }
     return {
       el,
