@@ -76,8 +76,9 @@ test('summary adds up, pages of 60, type filter, reindex dry/apply/idempotent', 
   // 요약: 조합(겹치지 않음, 합 = 전체) — 이미지 상품은 글 한 줄도 있어 글+이미지 · 이미지 장수 구간은 이미지 있는 것 안에서 20개씩
   const combos = { 'text-spec-img': 0, 'text-img': 80, 'spec-img': 0, img: 0, 'text-spec': 0, text: 20, spec: 20, none: 20 };
   const buckets = { 'img-1-3': 20, 'img-4-7': 20, 'img-8-11': 20, 'img-12': 20 };
+  const bucketsOf = async () => Object.fromEntries(await Promise.all(Object.keys(buckets).map(async (k) => [k, (await archive.list({ market: 'shopee', country: 'th', pdp: k })).total])));
   const sum = await archive.summary({ market: 'shopee', country: 'th' });
-  assert.deepEqual([sum.combos, sum.buckets, sum.total], [combos, buckets, 140]);
+  assert.deepEqual([sum.combos, await bucketsOf(), sum.total], [combos, buckets, 140]);
   assert.deepEqual(Object.keys(sum.combos), archive.COMBOS);   // 화면이 이 순서로 숫자 칸을 그린다
   assert.equal(Object.values(sum.combos).reduce((x, y) => x + y, 0), sum.total);
   // 60개씩
@@ -114,7 +115,7 @@ test('summary adds up, pages of 60, type filter, reindex dry/apply/idempotent', 
   fs.writeFileSync(path.join(ROOT, ik), JSON.stringify(oldIdx)); B.set(ik, Buffer.from(JSON.stringify(oldIdx)));
   // reindex 전에도 예전 이미지 키는 장수로 새 구간에
   const before = await archive.summary({ market: 'shopee', country: 'th' });
-  assert.deepEqual(before.buckets, buckets);
+  assert.deepEqual(await bucketsOf(), buckets);   // 예전 키(image-part · image-full)도 장수로 새 구간에
   const l47 = await archive.list({ market: 'shopee', country: 'th', pdp: 'img-4-7', limit: 200 });
   assert.ok(l47.total === 20 && l47.items.every((x) => x.pdp === 'img-4-7'));
   const w0 = writes.length, L = [];
@@ -129,7 +130,7 @@ test('summary adds up, pages of 60, type filter, reindex dry/apply/idempotent', 
   assert.deepEqual(Object.values(saved).map((e) => e.pdp).filter((k) => !archive.PDP.TYPES.includes(k)), []);   // 예전 키 없음
   assert.ok(Object.entries(saved).every(([p, e]) => e.pdp === kindOf((+p - 5000000000) / 7)));
   const after = await archive.summary({ market: 'shopee', country: 'th' });
-  assert.deepEqual([after.combos, after.buckets], [combos, buckets]);
+  assert.deepEqual([after.combos, await bucketsOf()], [combos, buckets]);
   const w1 = writes.length;
   const again = await backfill.reindexAll({ apply: true }, () => {});
   assert.deepEqual([again.changed, writes.length], [0, w1]);   // 멱등

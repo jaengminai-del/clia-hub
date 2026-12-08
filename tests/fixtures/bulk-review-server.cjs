@@ -83,7 +83,7 @@ async function main() {
     PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
-  const j = { id, upload: id, status: 'ready', channel: 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
+  const j = { id, upload: id, status: 'ready', channel: process.env.FIXTURE_CHANNEL === 'tiktok' ? 'tiktok' : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
     const slug = 'www-lg-com-th-' + model.toLowerCase();
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });

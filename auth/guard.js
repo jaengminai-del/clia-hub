@@ -1,8 +1,21 @@
 /**
  * auth/guard.js — 모든 요청의 역할 · 법인 검사 (2026-12-02). 표는 auth/roles.js.
  *
+ * ACCOUNTS (기본 off — 2026-12-03, 운영 잠시 원복) — 계정 기능 전체 스위치. on 일 때만 아래 AUTH_MODE 가 뜻이 있다.
+ *   off: 허브는 예전 시연 로그인 (#144 이전), 권한 검사 없음 (AUTH_MODE 무시), 계정 파일을 읽지도 쓰지도 않고 계정 메일도 없다.
+ *        /auth/ · /accounts/ 화면 → /clia/ 로 (이미 나간 초대 링크가 깨진 화면이 되지 않게). /api/v1/auth/me → { mode:'off', user:null, accounts:false },
+ *        나머지 /api/v1/auth/* · /api/v1/accounts* → 404 { error:'accounts_off' }. 버킷의 계정 파일은 그대로라 다시 켜면 기존 계정이 그대로 살아난다.
+ *   on : 아래 AUTH_MODE 대로 (2026-12-03 main 과 같다)
+ * ADMIN_CONSOLE (기본 off — 2026-12-04) — ACCOUNTS off 여도 어드민(/admin/)만 진짜 로그인으로 연다. 허브는 그대로 시연 로그인 · 권한 검사 없음.
+ *   열리는 것 (AUTH_MODE=on 처럼 실제로 막는다 — 활성 관리자만): /admin/… · /auth/ (로그인 · 비밀번호 재설정 · 초대 수락 화면) · 예전 /accounts/ 주소
+ *     · /api/v1/admin/* · /api/v1/accounts* · /api/v1/auth/ 의 me · login · logout · password(/code) · forgot · reset · lists · avatar(/…)
+ *   가입(/api/v1/auth/signup…)은 닫힌다 (초대제). 그 밖의 경로는 ACCOUNTS off 와 똑같다 — 요청한 사람을 읽지도 않는다.
+ *   /api/v1/auth/me 는 accounts:false 그대로라 허브(clia/clia-auth.js)는 시연 로그인 — 어드민 · /auth/ 화면은 user 를 본다.
+ *   로그인 전에 /admin/ 화면을 열면 허브가 아니라 /auth/?view=login&next=… 로.
+ *   ACCOUNTS on 이면 이 스위치는 뜻이 없다 (어드민은 원래 열려 있다).
  * AUTH_MODE (기본 off)
- *   off  — 지금과 똑같이 (막지 않는다. 허브는 시연 로그인). 계정 API · /auth/ · /accounts/ 는 미리 써 볼 수 있다
+ *   off  — 지금과 똑같이 (막지 않는다. 허브는 시연 로그인). /auth/ 는 쓸 수 있다
+ *          계정 관리(/accounts/ 화면 · 계정 API)는 어느 모드에서나 활성 관리자만 — 화면은 로그인 전이면 /clia/ 로, 관리자가 아니면 /auth/?denied= 로 (2026-12-02)
  *   soft — 로그인은 되고, 막혔을 요청을 막지 않고 기록만 ([auth] would-block …)
  *   on   — 실제로 막는다: API 는 401 (로그인 필요) · 403 (권한 · 법인 밖) JSON, 화면은 로그인(/clia/) · 권한 없음(/auth/?denied=) 으로
  * 누구인가 (차례대로)
@@ -14,9 +27,15 @@
 const crypto = require('crypto');
 const roles = require('./roles');
 const store = require('./store');
+const peer = require('./peer');
 
 const INTERNAL = crypto.randomBytes(24).toString('hex');   // 시작할 때마다 새로 — 메모리에만
-const mode = () => (['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
+// 이 서버가 띄운 파이썬(슬라이스 그리기 · 크롤)이 이 서버의 API(이미지 사본 · lg-fetch · 이미지 중계)를 부를 때도 같은 머리를 붙이게 (2026-12-07).
+//   없으면 AUTH_MODE=on 에서 그 요청이 401 로 막혀 슬라이스의 lg.com 이미지가 전부 빈칸이 된다 (staging TikTok TH 22개 → 'Missing lg.com image')
+process.env.CLIA_INTERNAL = INTERNAL;
+const accounts = () => /^(on|1|true|yes)$/i.test(String(process.env.ACCOUNTS || '').trim());
+const adminConsole = () => !accounts() && /^(on|1|true|yes)$/i.test(String(process.env.ADMIN_CONSOLE || '').trim());   // 허브 계정은 끄고 어드민만
+const mode = () => (!accounts() ? 'off' : ['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
 const COOKIE = 'clia_sid';
 const tokenRole = () => (roles.ROLES[process.env.AUTH_API_TOKEN_ROLE] ? process.env.AUTH_API_TOKEN_ROLE : 'operator');
 
@@ -40,7 +59,7 @@ function identify(req) {
   const raw = cookie(req, COOKIE);
   if (!raw || crossSite(req)) return null;
   const a = store.sessionUser(raw);
-  if (!a) return null;
+  if (!a || (peer.client() && !a.peerId)) return null;   // staging 이 운영 계정을 쓰면 (auth/peer.js) 운영 계정의 사본만
   const st = a.status === 'active' && a.mustChange ? 'must_change' : a.status;   // 임시 비밀번호로 들어왔으면 바꾸기 전엔 아무것도 못 한다
   return { kind: 'user', id: a.id, name: a.name, email: a.email, role: st === 'active' ? a.role : null, status: st, corps: a.corps || [], all: st === 'active' && roles.allCorps(a.role), account: a };
 }
@@ -103,16 +122,49 @@ async function decide(req, who) {
 }
 
 const blocked = new Map();   // soft: 막혔을 요청 수 (경로 · 이유)
+/** 모드와 상관없이 늘 막는 화면: 어드민 (/admin/ — 계정 관리 · 계정 메일 등, 2026-12-03) */
+const alwaysGuarded = (req) => (req.method === 'GET' || req.method === 'HEAD') && roles.pageCap(req.path) === 'accounts';
+/** ACCOUNTS off: 계정 화면 · API 를 닫는다 (권한 검사 · 계정 파일 · 계정 메일 없음) */
+const ACC_PAGE = /^\/(auth|accounts|admin)(\/|\/[^/]+\.html|\/[\w-]+\/?|\/[\w-]+\/[^/]+\.html)?$/, ACC_DIR = /^\/(auth|accounts|admin)\//, ACC_API = /^\/api\/v1\/(auth|accounts|admin)(\/|$)/;
+function accountsOff(req, res, next) {
+  if (ACC_API.test(req.path)) {
+    res.set('Cache-Control', 'no-store');
+    if (req.path === '/api/v1/auth/me' && req.method === 'GET') return res.json({ mode: 'off', user: null, accounts: false });
+    return res.status(404).json({ error: 'accounts_off', code: 'accounts_off' });
+  }
+  if (ACC_PAGE.test(req.path) && (req.method === 'GET' || req.method === 'HEAD')) return res.redirect(302, '/clia/');   // 화면 (폴더 · .html) → 허브
+  if (ACC_PAGE.test(req.path) || ACC_DIR.test(req.path)) return res.sendStatus(404);   // 그 밖의 파일은 지금처럼 404 (#156)
+  return next();
+}
+// ADMIN_CONSOLE: 이 경로들만 계정으로 (나머지는 ACCOUNTS off 그대로)
+const CON_PAGE = /^\/(admin|auth|accounts)(\/|$)/, CON_API = /^\/api\/v1\/(admin|accounts)(\/|$)/;
+const CON_AUTH = /^\/api\/v1\/auth\/(me|login|logout|password|password\/code|forgot|reset|lists|avatar|avatar\/[\w.-]+|peer\/login|peer\/account)$/;   // peer: staging 이 맡긴 로그인 (auth/peer.js)
+const consolePath = (p) => CON_PAGE.test(p) || CON_API.test(p) || CON_AUTH.test(p);
+/** staging: 운영 계정 상태를 10분마다 다시 읽는다 (중지 · 역할 변경 · 삭제가 반영되게). 운영이 안 되면 마지막 상태로 */
+async function peerRefresh(a) {
+  try {
+    const p = await peer.call('/api/v1/auth/peer/account', { id: a.peerId });
+    if (p.status === 200 && p.d.account) await store.peerUpsert(p.d.account);
+    else if (p.status === 404 && p.d.code === 'not_found') await store.peerGone(a.id);
+    else a.peerAt = Date.now() - peer.REFRESH_MS + 60e3;   // 1분 뒤 다시
+  } catch (_) { a.peerAt = Date.now() - peer.REFRESH_MS + 60e3; }
+}
 async function middleware(req, res, next) {
-  const md = mode();
-  if (md === 'off' && !req.headers.cookie) return next();
+  if (adminConsole()) return consolePath(req.path) ? check(req, res, next, 'on') : accountsOff(req, res, next);
+  if (!accounts()) return accountsOff(req, res, next);
+  return check(req, res, next, mode());
+}
+async function check(req, res, next, md) {
+  const always = alwaysGuarded(req);
+  if (md === 'off' && !always && !req.headers.cookie) return next();
   try { await store.load(); } catch (_) {}
-  const who = identify(req);
+  let who = identify(req);
+  if (who && who.kind === 'user' && peer.client() && Date.now() - (who.account.peerAt || 0) > peer.REFRESH_MS) { await peerRefresh(who.account); who = identify(req); }
   if (who) req.user = who;
-  if (md === 'off') return next();
+  if (md === 'off' && !always) return next();
   const d = await decide(req, who);
   if (d.ok) return next();
-  if (md === 'soft') {
+  if (md === 'soft' && !always) {
     const k = `${req.method} ${req.path} ${d.code}`;
     blocked.set(k, (blocked.get(k) || 0) + 1);
     if (blocked.size > 2000) blocked.clear();
@@ -121,7 +173,7 @@ async function middleware(req, res, next) {
   }
   res.set('Cache-Control', 'no-store');
   if (/^\/api\//.test(req.path) || req.method !== 'GET' || !req.accepts('html')) return res.status(d.status).json({ error: d.code, code: d.code, need: d.need, ...(d.corps ? { corps: d.corps } : {}) });
-  if (d.status === 401) return res.redirect(302, '/clia/?next=' + encodeURIComponent(req.originalUrl));
+  if (d.status === 401) return res.redirect(302, (adminConsole() ? '/auth/?view=login&next=' : '/clia/?next=') + encodeURIComponent(req.originalUrl));   // 어드민만 켠 때는 허브(시연)가 아니라 계정 로그인
   return res.redirect(302, '/auth/?denied=' + encodeURIComponent(d.code) + '&from=' + encodeURIComponent(req.path));
 }
 
@@ -130,4 +182,4 @@ const internalHeaders = () => ({ 'x-clia-internal': INTERNAL });
 /** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
 const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
 
-module.exports = { middleware, decide, identify, mode, internalHeaders, actorOf, COOKIE, corpsOf, lgCountry, _blocked: blocked };
+module.exports = { middleware, decide, identify, mode, accounts, adminConsole, internalHeaders, actorOf, COOKIE, corpsOf, lgCountry, _blocked: blocked };

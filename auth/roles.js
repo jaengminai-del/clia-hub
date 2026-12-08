@@ -2,7 +2,7 @@
  * auth/roles.js — 역할 · 권한 · 주소 표 (2026-12-02). 권한을 바꾸려면 이 파일의 표만 고친다.
  *
  * 역할 (ROLES): 무엇을 할 수 있는지(caps) + 법인 범위(all: 모든 법인 · 아니면 계정의 담당 법인만)
- *   admin    HSAD HQ             전부 + 계정 관리 · 모든 법인
+ *   admin    (관리자)            전부 + 계정 관리 · 모든 법인
  *   operator 운영팀               담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정) · 공유 링크 · 엑셀 받기 · Archive
  *   approver 법인 OBS · BU 담당   담당 법인의 Review 보기 · 승인 · 수정 요청만
  *   channel  채널 운영 · 이네이블러 담당 법인의 승인된 엑셀 받기 · Archive 진단만
@@ -13,7 +13,7 @@
  *   법인 찾는 법 (corp): 'job'(:job 의 작업 법인) · 'slug'(:slug 제품) · 'q'(?country=) · 'qreq'(?country= 꼭 있어야 — 전체 법인 계정 빼고)
  *     · 'url'(본문 · 주소의 lg.com 주소) · 'body'(본문 country) · 'slugs'(본문 slugs[]) · 'events'(?job= · ?slug=) · 'list'(목록을 담당 법인으로 거른다 — 라우트가 req.authCorps 를 본다)
  * 페이지 (PAGES): 앱 폴더의 HTML 만 권한을 본다. 앱 폴더의 JS · CSS · 그림은 누구나 (공유 링크 화면이 같은 파일을 쓴다).
- *   앱 폴더가 아닌 것(서버 소스 · media-cache · docs · tests …)은 admin 만 — 지금은 express.static('.') 이 저장소 전체를 내준다 (켜면 막힘).
+ *   앱 폴더가 아닌 것(서버 소스 · media-cache · docs · tests …)은 정적 파일로 내보내지 않는다 (server.js, 2026-12-03 — 전에는 express.static('.') 이 저장소 전체를 내줬다).
  */
 const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.approve', 'review.changes', 'review.prepare', 'archive.read', 'accounts'];
 
@@ -26,11 +26,11 @@ const ROLES = {
 };
 // 화면 말 (계정 관리 · 허브) — 다섯 언어
 const ROLE_LABEL = {
-  en: { admin: 'Admin (HSAD HQ)', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
-  ko: { admin: '관리자 (HSAD HQ)', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
-  th: { admin: 'ผู้ดูแล (HSAD HQ)', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
-  de: { admin: 'Admin (HSAD HQ)', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
-  ar: { admin: 'مسؤول (HSAD HQ)', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
+  en: { admin: 'Admin', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
+  ko: { admin: '관리자', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
+  th: { admin: 'ผู้ดูแล', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
+  de: { admin: 'Admin', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
+  ar: { admin: 'مسؤول', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
 };
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
@@ -49,6 +49,7 @@ const ROUTES = [
   ['GET', '/media/*', 'public'],                    // 상세 이미지 · 캡처 · 내보낸 파일 — Shopee · Lazada 가 엑셀의 이미지 주소를 로그인 없이 받는다
   // ── 계정 관리 ──
   ['*', '/api/v1/accounts', 'accounts'], ['*', '/api/v1/accounts/*', 'accounts'],
+  ['*', '/api/v1/admin', 'accounts'], ['*', '/api/v1/admin/*', 'accounts'],   // 어드민 API (2026-12-03)
   // ── 벌크 ──
   ['GET', '/api/v1/bulk/config', 'user'],
   ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],
@@ -70,6 +71,11 @@ const ROUTES = [
   ['GET', '/api/v1/archive/list', 'archive.read', 'qreq'], ['GET', '/api/v1/archive/summary', 'archive.read', 'qreq'],
   ['GET', '/api/v1/archive/batch/:job/original', 'archive.read', 'job'],
   ['GET', '/api/v1/archive/item', 'archive.read', 'q'], ['GET', '/api/v1/archive/item/original', 'archive.read', 'q'], ['GET', '/api/v1/archive/img/:k', 'archive.read'],
+  // PDP Clinic (2026-12-03, #162): 새 엑셀 기록 · Fix 넘기기 — :token 두 경로는 묶음에 저장된 나라를 archive.js 가 한 번 더 확인
+  ['POST', '/api/v1/archive/upload', 'bulk.run', 'qreq'], ['POST', '/api/v1/archive/clinic', 'bulk.run', 'body'],
+  ['GET', '/api/v1/archive/clinic/:token', 'bulk.run'], ['GET', '/api/v1/archive/clinic/:token/file', 'bulk.run'],
+  ['POST', '/api/v1/archive/verdict', 'bulk.run', 'body'],   // PDP Clinic 사람 판정 (Fix now · Good · 되돌리기)
+  ['GET', '/api/v1/archive/upload/file', 'archive.read', 'qreq'],   // Excel 관리: 그때 올린 엑셀 다시 받기 — 기록의 마켓 · 나라가 ?country= 와 같은지 archive.js 가 한 번 더 확인
   // ── 제품 · 크롤 ──
   ['GET', '/api/v1/products', 'read', 'list'], ['GET', '/api/v1/products-trash', 'read', 'list'],
   ['GET', '/api/v1/products/:slug', 'read', 'slug'], ['DELETE', '/api/v1/products/:slug', 'crawl', 'slug'],
@@ -90,14 +96,17 @@ const ROUTES = [
 ];
 
 // 앱 폴더 (화면) — HTML 은 아래 권한, 나머지 파일(JS · CSS · 그림 · 글꼴)은 누구나
-const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'accounts'];
+const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'admin'];   // accounts/ → admin/accounts/ (2026-12-03)
 const PAGES = {
   clia: 'public',      // 허브 틀 — 로그인 화면이 여기 있다. 제품 목록 등 내용은 API 가 막는다
   review: 'public',    // 검토 · 승인 화면 틀 — 공유 링크의 「LG.com과 비교」 새 탭이 쓴다 (내용은 API 가 막는다)
   auth: 'public',      // 로그인 · 가입 · 비밀번호 재설정 · 권한 없음
-  bulk: 'bulk.view', archive: 'archive.read', accounts: 'accounts', guide: 'user',
+  bulk: 'bulk.view', archive: 'archive.read', admin: 'accounts', guide: 'user',   // 어드민 (계정 관리 등) — 관리자만
   'amazon-aplus': 'read', 'ebay-listing': 'read', 'shopee-lazada-pdp': 'read', css: 'public', fonts: 'public', shared: 'public',
 };
+
+// 옮긴 폴더: 예전 주소는 새 주소로 보내기만 한다 (admin-routes.js) — 누구나 받고, 새 주소가 다시 검사한다
+const MOVED = { accounts: 'public' };   // /accounts/ → /admin/accounts/ (2026-12-03)
 
 // 주소 → 정규식 (':이름' 한 칸 · '*' 나머지 전부)
 function compile(p) {
@@ -122,7 +131,7 @@ function match(method, path) {
 /** 화면 · 파일 주소 → 필요한 권한 ('public' · 'user' · cap · 'admin-only') */
 function pageCap(path) {
   const seg = path.split('/')[1] || '';
-  if (!APP_DIRS.includes(seg)) return 'admin-only';
+  if (!APP_DIRS.includes(seg)) return MOVED[seg] || 'admin-only';
   const isPage = /\/$/.test(path) || /\.html?$/i.test(path) || !/\.[a-z0-9]{1,6}$/i.test(path.split('/').pop());
   if (!isPage) return 'public';
   return PAGES[seg] || 'read';

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA · Accounts</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<!--
+  계정 관리 (2026-12-02, admin 전용 — 서버가 늘 검사: auth/routes.js /api/v1/accounts*)
+  허브와 같은 틀 (흰 머리 64px · 아이콘 레일 · 흰 카드 + 연회색 테두리 · 알약 버튼 · .lt 표 · 상태 알약) — 모양은 clia-ui.css 만.
+  목록 · 검색 · 상태(승인 대기 · 활성 · 중지 · 거절) · 가입 승인/거절(역할 · 담당 법인) · 역할/법인 바꾸기 · 중지/다시 활성 · 비밀번호 재설정 링크 · 초대 · 마지막 로그인 · 계정 기록.
+  관리자도 비밀번호는 볼 수 없다 (링크만). 마지막 관리자는 중지 · 강등할 수 없다 (서버).
+  2026-12-03: 어드민(/admin/) 안으로 옮김 — 틀은 admin/admin-shell.js. 예전 주소 /accounts/ 는 여기로 보낸다 (admin-routes.js).
+  주소: /admin/accounts/?lang=en|ko&st=pending|active|suspended|rejected&q=
+-->
+</head>
+<body class="clia-hub clia-admin">
+<div id="admShell"></div><script src="/admin/admin-shell.js"></script>
+<main class="clia-page-body">
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="clia-st clia-st-pend" id="hubOff" hidden></span><span class="sp"></span><button class="clia-btn primary" id="inv" type="button"></button></div>
+  <div class="clia-card clia-card-flush">
+    <div class="wtabs" id="tabs" role="tablist"></div>
+    <div class="wbar"><label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" autocomplete="off"></label><span class="sp"></span></div>
+    <table class="lt"><thead><tr><th id="cN"></th><th id="cO"></th><th id="cR"></th><th id="cC"></th><th id="cS"></th><th id="cL"></th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+</main>
+<div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dT"><div class="clia-modal-box" id="dB"></div></div>
+<script src="/shared/clia-account.js"></script>
+<script>
+const TX={
+ en:{mailLang:'Email language',inviteType:'How',typeOpen:'Invite by email',typeMake:'Create the account myself',emails:'Emails',emailsPh:'name@lge.com, name2@lge.com',sendInv:'Send the invite email',inviteSend:'Send invites',invited:'Invited',resSent:'Invite sent',resNot:'Not sent — copy the link',resendInv:'Send invite again',copyInv:'Copy invite link',mails:'Email previews',first:'First name',last:'Last name',how:'Password',howTemp:'Temporary password (shown once)',howLink:'Email a link to set it',tempB:'Temporary password',tempT:'Temporary password',tempP:'Shown only once.',notify:'Email the person',teamPick:'Select a team',corpPick:'Select a corporation',typeIt:'Others',typeTeam:'Team name',companiesL:'Production companies',lgL:'LG Electronics',company:'Company name',org:'Corporation',hsad:'HSAD',other:'Other',chooseRole:'Choose a role',team:'Team',req:r=>`Requested: ${r}`,title:'Accounts',hubOff:'Hub sign-in is off (Demo). Accounts take effect when it is turned on.',products:'Products',invite:'Invite',all:'All',pending:'Pending approval',active:'Active',suspended:'Suspended',rejected:'Rejected',search:'Search name or email',
+  cName:'Name',cRole:'Role',cCorp:'Corporation access',cStatus:'Status',cLast:'Last login',manage:'Manage',review:'Review',never:'Never',none:'No accounts',allCorps:'All corporations',asked:c=>`Asked for ${c}`,
+  role:'Role',corps:'Corporation access',email:'Email',name:'Name',approve:'Approve',reject:'Reject',save:'Save',suspend:'Suspend',activate:'Activate again',resetLink:'Create password link',cancel:'Close',
+  linkT:'Password link',linkP:'Works once, expires in 72 hours.',copy:'Copy',copied:'Copied',sendMail:'Also send it by email',sentOk:'Email sent',sentNo:'Email could not be sent. Copy the link instead.',
+  inviteT:'Invite a person',inviteGo:'Create account',history:'History',joined:'Joined',
+  ev:{invite_accept:'Accepted the invite',seed_admin:'Admin from server setting',create_temp:'Created with a temporary password',temp_password:'Temporary password made',signup:'Signed up',approve:'Approved',reject:'Rejected',update:'Role or corporations changed',suspend:'Suspended',activate:'Activated again',invite:'Invited',reset_link:'Password link created',reset_mail:'Reset email requested',password_reset:'Password reset',password_set:'Password set',password_change:'Password changed',locked:'Locked after failed sign-ins',invite_mail:'Invite email sent',mail_ok:'Email sent',mail_no:'Email not sent'},
+  e:{peer_managed:'Accounts are managed in CLIA Admin. Invite, approve or suspend people there.',too_many:'Up to 50 emails at a time.',invite_open:'This person has not accepted the invite yet. Send the invite again.',last_admin:'This is the last admin. Make someone else an admin first.',self:'You cannot suspend yourself.',corp_required:'Choose at least one corporation.',bad_role:'Choose a role.',email_taken:'This email already has an account.',bad_email:'Check the email address.',name_required:'Enter a name.',not_pending:'This account is no longer pending.',forbidden:'Only admins can manage accounts.',login_required:'Sign in as an admin.',fail:'Something went wrong. Try again.'}},
+ ko:{mailLang:'메일 언어',inviteType:'방법',typeOpen:'메일로 초대',typeMake:'내가 계정을 직접 만들기',emails:'메일',emailsPh:'name@lge.com, name2@lge.com',sendInv:'초대 메일 보내기',inviteSend:'초대 보내기',invited:'초대함',resSent:'초대를 보냈어요',resNot:'못 보냈어요 — 링크를 복사해 주세요',resendInv:'초대 다시 보내기',copyInv:'초대 링크 복사',mails:'메일 미리 보기',first:'이름',last:'성',how:'비밀번호',howTemp:'임시 비밀번호 (한 번만 보임)',howLink:'메일로 비밀번호 정하기 링크',tempB:'임시 비밀번호',tempT:'임시 비밀번호',tempP:'한 번만 보여요.',notify:'메일로 알리기',teamPick:'팀을 골라 주세요',corpPick:'법인을 골라 주세요',typeIt:'기타',typeTeam:'팀 이름',companiesL:'외부 제작사',lgL:'LG전자',company:'회사 이름',org:'소속 법인',hsad:'HSAD',other:'기타',chooseRole:'역할을 정해 주세요',team:'팀',req:r=>`신청 역할: ${r}`,title:'계정 관리',hubOff:'허브 로그인 꺼짐 (Demo). 켜면 이 계정들이 쓰여요.',products:'제품',invite:'초대',all:'전체',pending:'승인 대기',active:'활성',suspended:'중지',rejected:'거절',search:'이름 · 메일 검색',
+  cName:'이름',cRole:'역할',cCorp:'담당 법인',cStatus:'상태',cLast:'마지막 로그인',manage:'관리',review:'검토',never:'없음',none:'계정이 없어요',allCorps:'모든 법인',asked:c=>`신청 법인 ${c}`,
+  role:'역할',corps:'담당 법인',email:'메일',name:'이름',approve:'승인',reject:'거절',save:'저장',suspend:'중지',activate:'다시 활성',resetLink:'비밀번호 링크 만들기',cancel:'닫기',
+  linkT:'비밀번호 링크',linkP:'한 번만 · 72시간 뒤 만료.',copy:'복사',copied:'복사했어요',sendMail:'메일로도 보내기',sentOk:'메일을 보냈어요',sentNo:'메일을 보내지 못했어요. 링크를 복사해 전해 주세요.',
+  inviteT:'초대하기',inviteGo:'계정 만들기',history:'기록',joined:'가입',
+  ev:{invite_accept:'초대를 받음',seed_admin:'서버 설정의 관리자',create_temp:'임시 비밀번호로 만듦',temp_password:'임시 비밀번호 만듦',signup:'가입',approve:'승인',reject:'거절',update:'역할 · 법인 변경',suspend:'중지',activate:'다시 활성',invite:'초대',reset_link:'비밀번호 링크 만듦',reset_mail:'재설정 메일 요청',password_reset:'비밀번호 재설정',password_set:'비밀번호 정함',password_change:'비밀번호 변경',locked:'로그인 실패로 잠김',invite_mail:'초대 메일 보냄',mail_ok:'메일 보냄',mail_no:'메일 못 보냄'},
+  e:{peer_managed:'계정은 CLIA 어드민에서 관리해요. 초대 · 승인 · 중지는 거기서 해 주세요.',too_many:'한 번에 50개까지예요.',invite_open:'아직 초대를 받지 않았어요. 초대를 다시 보내 주세요.',last_admin:'마지막 관리자예요. 다른 사람을 먼저 관리자로 정해 주세요.',self:'자기 계정은 중지할 수 없어요.',corp_required:'담당 법인을 하나 이상 골라 주세요.',bad_role:'역할을 골라 주세요.',email_taken:'이미 계정이 있는 메일이에요.',bad_email:'메일 주소를 확인해 주세요.',name_required:'이름을 적어 주세요.',not_pending:'이미 처리된 가입이에요.',forbidden:'관리자만 계정을 관리할 수 있어요.',login_required:'관리자로 로그인해 주세요.',fail:'잘 안 됐어요. 다시 해 주세요.'}},
+};
+const ROLE={en:{admin:'Admin',operator:'Operator',approver:'Approver (corporation)',channel:'Channel',viewer:'Viewer (LGE HQ)'},ko:{admin:'관리자',operator:'운영',approver:'승인자 (법인)',channel:'채널',viewer:'보기 (LGE HQ)'}};   // auth/roles.js ROLE_LABEL 과 같은 말
+const ALL_CORPS_ROLES=['admin','viewer'];
+// 메일 언어 (2026-12-03): 어드민 화면은 영어 · 한국어만, 받는 사람에게 가는 메일은 받는 사람 언어(다섯 개 그대로).
+//   초대: 메일 언어를 고른다 (처음 고른 담당 법인의 언어로 미리 정해 둔다). 이미 있는 계정: 서버가 그 계정의 언어로 보낸다.
+const MAIL_LANGS={en:'English',ko:'한국어',th:'ไทย',de:'Deutsch',ar:'العربية'},CORP_LANG={th:'th',de:'de',sa:'ar',uk:'en',sg:'en'};
+const CORPS={uk:['🇬🇧','United Kingdom'],de:['🇩🇪','Germany'],th:['🇹🇭','Thailand'],sg:['🇸🇬','Singapore'],sa:['🇸🇦','Saudi Arabia']};
+const qs=new URLSearchParams(location.search);
+const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);if(TX[q])return q;try{const h=sessionStorage.getItem('clia_ui_en')==='1'?'en':'';if(h)return h;}catch(_){}const n=(navigator.language||'en').slice(0,2);return TX[n]?n:'en';})();
+const T=TX[L],R=ROLE[L];document.documentElement.lang=L;
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=new Intl.DateTimeFormat(L,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const ST=['all','pending','active','suspended','rejected'],PILL={active:'clia-st-ok',pending:'clia-st-warn',suspended:'clia-st-off',rejected:'clia-st-pend'};
+let LIST=[],PENDING=0,ME=null;
+const state=()=>({st:ST.includes(qs.get('st'))?qs.get('st'):'all',q:qs.get('q')||''});
+function setQ(k,v){if(v)qs.set(k,v);else qs.delete(k);history.replaceState(null,'','?'+qs.toString());render();}
+async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail',status:r.status});return j;}
+const errText=c=>T.e[c]||T.e.fail;
+// 기록 한 줄: 메일은 「Email sent · 제목 (보낸 수/전체)」
+const evText=e=>e.type==='mail'?`${e.ok?T.ev.mail_ok:T.ev.mail_no}${e.subject?' · '+e.subject:''}${e.of>1?` (${e.sent}/${e.of})`:''}`:(T.ev[e.type]||e.type)+(e.after&&e.after.role?' · '+(R[e.after.role]||e.after.role):'');
+const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE)
+const orgText=a=>a.corporation==='other'?(a.company||T.other):a.corporation==='hsad'?'HSAD':CORP_CODE[a.corporation]||'—';
+const corpText=a=>ALL_CORPS_ROLES.includes(a.role)?T.allCorps:(a.corps||[]).map(c=>CORPS[c]?CORPS[c][0]+' '+c.toUpperCase():c).join(' · ')||'—';
+function statics(){
+  $('h').textContent=T.title;$('inv').textContent=T.invite;$('q').placeholder=T.search;$('q').setAttribute('aria-label',T.search);
+  [['cN','cName'],['cO','org'],['cR','cRole'],['cC','cCorp'],['cS','cStatus'],['cL','cLast']].forEach(([id,k])=>$(id).textContent=T[k]);
+  $('q').value=state().q;
+}
+function render(){
+  const S=state(),q=S.q.toLowerCase(),cnt=Object.fromEntries(ST.map(s=>[s,s==='all'?LIST.length:LIST.filter(a=>a.status===s).length]));
+  $('tabs').innerHTML=ST.map(s=>`<button class="tab${S.st===s?' on':''}${s==='pending'&&cnt.pending?' rv':''}" type="button" role="tab" aria-selected="${S.st===s}" data-st="${s}">${esc(T[s])}<b>${cnt[s]}</b></button>`).join('');
+  $('tabs').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>setQ('st',b.dataset.st==='all'?'':b.dataset.st));
+  const rows=LIST.filter(a=>(S.st==='all'||a.status===S.st)&&(!q||a.email.includes(q)||a.name.toLowerCase().includes(q)));
+  $('rows').innerHTML=rows.length?rows.map(a=>`<tr data-id="${esc(a.id)}"><td><b>${esc(a.name||a.email)}</b><div class="lt-sub">${esc(a.name?a.email:'')}</div></td><td>${esc(orgText(a))}<div class="lt-sub">${esc(a.team||'')}</div></td>
+    <td>${a.role?esc(R[a.role]||a.role):'—'}</td><td>${esc(a.status==='pending'?'—':corpText(a))}</td>
+    <td><span class="clia-st ${a.invited?'clia-st-pend':PILL[a.status]||''}">${esc(a.invited?T.invited:T[a.status]||a.status)}</span></td><td>${a.lastLoginAt?esc(fmt.format(new Date(a.lastLoginAt))):esc(T.never)}</td>
+    <td><button class="det-btn" type="button" data-m="${esc(a.id)}">${esc(a.status==='pending'?T.review:T.manage)}</button></td></tr>`).join(''):`<tr><td colspan="7" class="empty">${esc(T.none)}</td></tr>`;
+  $('rows').querySelectorAll('[data-m]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();manage(b.dataset.m);});
+  $('rows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>manage(tr.dataset.id));
+  CliaAdmin.badge('accounts',PENDING);
+}
+async function load(){
+  try{const d=await api('/api/v1/accounts');LIST=d.accounts;PENDING=d.pending;render();}
+  catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e.code))}</td></tr>`;if(e.status===401)location.href='/auth/?view=login&next='+encodeURIComponent(location.pathname+location.search);}
+}
+// 대화 상자
+let lastFocus=null;
+function open(html,init){lastFocus=document.activeElement;$('dB').innerHTML=html;$('dlg').hidden=false;if(init)init();const f=$('dB').querySelector('select,input:not([disabled]),button.primary');if(f)f.focus();}
+function close(){$('dlg').hidden=true;$('dB').innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus();}
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))close();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)close();});
+const roleSel=(cur)=>`<div class="clia-field"><label for="fR">${esc(T.role)}</label><select class="clia-input clia-select" id="fR" required><option value="" disabled${cur?'':' selected'}>—</option>${Object.keys(ROLE.en).map(r=>`<option value="${r}"${r===cur?' selected':''}>${esc(R[r])}</option>`).join('')}</select></div>`;
+const corpBox=(cur)=>`<div class="clia-field"><label>${esc(T.corps)}</label><div class="clia-checks" id="fC">${Object.entries(CORPS).map(([k,[f,n]])=>`<label><span class="clia-check"><input type="checkbox" value="${k}"${cur.includes(k)?' checked':''}><span class="cb"></span></span>${f} ${esc(n)}</label>`).join('')}</div></div>`;
+function syncCorps(){const r=$('fR').value,all=ALL_CORPS_ROLES.includes(r);$('fC').querySelectorAll('input').forEach(i=>{i.disabled=all;if(all)i.checked=true;});}
+const picked=()=>[...$('fC').querySelectorAll('input:checked')].map(i=>i.value);
+function manage(id){
+  const a=LIST.find(x=>x.id===id);if(!a)return;
+  const pend=a.status==='pending',cur=pend?[a.requestedCorp].filter(Boolean):(ALL_CORPS_ROLES.includes(a.role)?Object.keys(CORPS):a.corps||[]);
+  const btns=pend?`<button class="clia-btn" type="button" id="bRej">${esc(T.reject)}</button><button class="clia-btn primary" type="button" id="bOk">${esc(T.approve)}</button>`
+    :`${a.status==='active'?`<button class="clia-btn" type="button" id="bSus">${esc(T.suspend)}</button>`:a.status==='suspended'?`<button class="clia-btn" type="button" id="bAct">${esc(T.activate)}</button>`:''}${a.status!=='rejected'?`${a.invited?`<button class="clia-btn" type="button" id="bLink">${esc(T.copyInv)}</button><button class="clia-btn" type="button" id="bInv">${esc(T.resendInv)}</button>`:`<button class="clia-btn" type="button" id="bTemp">${esc(T.tempB)}</button><button class="clia-btn" type="button" id="bLink">${esc(T.resetLink)}</button>`}<button class="clia-btn primary" type="button" id="bSave">${esc(T.save)}</button>`:''}`;
+  open(`<h3 id="dT">${esc(a.name||a.email)}</h3><div class="clia-row"><span>${esc(a.email)}</span><span class="clia-st ${a.invited?'clia-st-pend':PILL[a.status]}">${esc(a.invited?T.invited:T[a.status])}</span>${a.invited?'':`<span class="clia-st clia-st-pend">${esc(T.org)}: ${esc(orgText(a))}</span>`}${a.team?`<span class="clia-st clia-st-pend">${esc(T.team)}: ${esc(a.team)}</span>`:''}</div>
+    ${a.status!=='rejected'?roleSel(a.role||'')+corpBox(cur):''}<div class="clia-err" id="dE" role="alert"></div><div id="dLink"></div>
+    <div class="clia-field"><label>${esc(T.history)}</label><ol class="clia-kv" id="dH"></ol></div>
+    <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button>${btns}</div>`,()=>{
+    if($('fR')){$('fR').onchange=syncCorps;syncCorps();}
+    $('bX').onclick=close;
+    const run=async(op,body)=>{$('dE').textContent='';try{const r=await api(`/api/v1/accounts/${encodeURIComponent(a.id)}/${op}`,body||{});await load();if(op==='reset-link'){showLink(r);return;}if(op==='temp-password'){showTemp(r.temp);return;}close();}catch(e){$('dE').textContent=errText(e.code);}};
+    if($('bTemp'))$('bTemp').onclick=()=>run('temp-password',{send:true});
+    if($('bOk'))$('bOk').onclick=()=>{if(!$('fR').value){$('dE').textContent=T.chooseRole;$('fR').focus();return;}run('approve',{role:$('fR').value,corps:picked()});};
+    if($('bRej'))$('bRej').onclick=()=>run('reject');
+    if($('bSave'))$('bSave').onclick=()=>run('update',{role:$('fR').value,corps:picked()});
+    if($('bSus'))$('bSus').onclick=()=>run('suspend');
+    if($('bAct'))$('bAct').onclick=()=>run('activate');
+    if($('bLink'))$('bLink').onclick=()=>run('reset-link',{send:false});
+    if($('bInv'))$('bInv').onclick=()=>run('reset-link',{send:true});
+    api(`/api/v1/accounts/${encodeURIComponent(a.id)}/events`).then(d=>{const h=$('dH');if(!h)return;h.innerHTML=(d.events||[]).slice(0,8).map(e=>`<div><dt>${esc(evText(e))}</dt><dd>${esc(fmt.format(new Date(e.at)))}</dd></div>`).join('')||`<div><dt>${esc(T.joined)}</dt><dd>${esc(fmt.format(new Date(a.createdAt)))}</dd></div>`;}).catch(()=>{});
+  });
+}
+// 임시 비밀번호: 이 화면에 한 번만 (서버는 해시만 둔다)
+function showTemp(temp){
+  $('dLink').innerHTML=`<div class="clia-field"><label for="lU">${esc(T.tempT)}</label><div class="clia-row"><input class="clia-input" id="lU" readonly value="${esc(temp)}"><button class="clia-btn" type="button" id="lC">${esc(T.copy)}</button></div></div><p class="clia-login-msg">${esc(T.tempP)}</p>`;
+  $('lU').onfocus=()=>$('lU').select();
+  $('lC').onclick=async()=>{try{await navigator.clipboard.writeText(temp);}catch(_){$('lU').select();document.execCommand('copy');}$('lC').textContent=T.copied;};
+}
+// 팀 · 법인 드롭다운 + 직접 입력 (가입 화면과 같은 목록)
+let LISTS={teams:[],companies:[]};
+const teamSel=()=>`<div class="clia-field"><label for="iTs">${esc(T.team)}</label><select class="clia-input clia-select" id="iTs"><option value="" selected>${esc(T.teamPick)}</option>${LISTS.teams.map(x=>`<option value="t:${esc(x)}">${esc(x)}</option>`).join('')}<option value="__new">${esc(T.typeIt)}</option></select><input class="clia-input" id="iT" type="text" maxlength="80" hidden aria-label="${esc(T.typeTeam)}" placeholder="${esc(T.typeTeam)}"></div>`;
+const orgSel=()=>`<div class="clia-field"><label for="iO">${esc(T.org)}</label><select class="clia-input clia-select" id="iO"><option value="" selected>${esc(T.corpPick)}</option>${Object.keys(CORPS).map(k=>`<option value="${k}">${CORP_CODE[k]}</option>`).join('')}<option value="hsad">HSAD</option>${LISTS.companies.map(c=>`<option value="co:${esc(c)}">${esc(c)}</option>`).join('')}<option value="other">${esc(T.typeIt)}</option></select><input class="clia-input" id="iC" type="text" maxlength="80" hidden aria-label="${esc(T.company)}" placeholder="${esc(T.company)}"></div>`;
+function showLink(r){
+  $('dLink').innerHTML=`<div class="clia-field"><label for="lU">${esc(T.linkT)}</label><div class="clia-row"><input class="clia-input" id="lU" readonly value="${esc(r.url)}"><button class="clia-btn" type="button" id="lC">${esc(T.copy)}</button></div></div><p class="clia-login-msg">${esc(T.linkP)}</p>${r.sent===true?`<p class="clia-ok">${esc(T.sentOk)}</p>`:''}`;
+  $('lU').onfocus=()=>$('lU').select();
+  $('lC').onclick=async()=>{try{await navigator.clipboard.writeText(r.url);}catch(_){$('lU').select();document.execCommand('copy');}$('lC').textContent=T.copied;};
+}
+// 사람 초대 (2026-12-02 피드백): 기본은 「메일로 초대」 — 메일(여러 개) · 역할 · 담당 법인만 정하면 받는 사람이 나머지를 적는다.
+//   「내가 계정을 직접 만들기」 는 전과 같다 (이름 · 팀 · 소속 · 임시 비밀번호 또는 비밀번호 링크)
+$('inv').onclick=()=>{
+  open(`<h3 id="dT">${esc(T.inviteT)}</h3>
+    <div class="clia-field"><label for="iK">${esc(T.inviteType)}</label><select class="clia-input clia-select" id="iK"><option value="open" selected>${esc(T.typeOpen)}</option><option value="make">${esc(T.typeMake)}</option></select></div>
+    <div class="clia-field" data-k="open"><label for="iEs">${esc(T.emails)}</label><input class="clia-input" id="iEs" type="text" autocomplete="off" inputmode="email" placeholder="${esc(T.emailsPh)}"></div>
+    <div class="clia-field" data-k="make" hidden><label for="iE">${esc(T.email)}</label><input class="clia-input" id="iE" type="email" autocomplete="off" placeholder="name@lge.com"></div>
+    <div class="clia-field-row" data-k="make" hidden><div class="clia-field"><label for="iF">${esc(T.first)}</label><input class="clia-input" id="iF" type="text" maxlength="40" autocomplete="off"></div><div class="clia-field"><label for="iL">${esc(T.last)}</label><input class="clia-input" id="iL" type="text" maxlength="40" autocomplete="off"></div></div>
+    <div class="clia-field-row" data-k="make" hidden>${teamSel()}${orgSel()}</div>${roleSel('')}${corpBox([])}
+    <div class="clia-field" data-k="make" hidden><label for="iH">${esc(T.how)}</label><select class="clia-input clia-select" id="iH"><option value="temp" selected>${esc(T.howTemp)}</option><option value="link">${esc(T.howLink)}</option></select></div>
+    <label class="clia-row"><span class="clia-check"><input type="checkbox" id="iM" checked><span class="cb"></span></span><span id="iML">${esc(T.sendInv)}</span></label>
+    <div class="clia-field"><label for="iLg">${esc(T.mailLang)}</label><select class="clia-input clia-select" id="iLg">${Object.entries(MAIL_LANGS).map(([k,n])=>`<option value="${k}"${k==='en'?' selected':''}>${n}</option>`).join('')}</select></div><div class="clia-err" id="dE" role="alert"></div><div id="dLink"></div>
+    <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn primary" type="button" id="bGo">${esc(T.inviteSend)}</button></div>`,()=>{
+    $('fR').onchange=syncCorps;$('bX').onclick=close;$('iEs').focus();
+    let lgTouched=false;$('iLg').onchange=()=>{lgTouched=true;};
+    $('fC').addEventListener('change',()=>{if(lgTouched)return;const c=picked()[0];$('iLg').value=CORP_LANG[c]||'en';});
+    const kind=()=>$('iK').value;
+    $('iK').onchange=()=>{const k=kind();$('dB').querySelectorAll('[data-k]').forEach(el=>el.hidden=el.dataset.k!==k);$('iML').textContent=k==='open'?T.sendInv:T.notify;$('bGo').textContent=k==='open'?T.inviteSend:T.inviteGo;$('dE').textContent='';$('dLink').innerHTML='';$('bGo').hidden=false;(k==='open'?$('iEs'):$('iE')).focus();};
+    $('iTs').onchange=()=>{$('iT').hidden=$('iTs').value!=='__new';if(!$('iT').hidden)$('iT').focus();};
+    $('iO').onchange=()=>{$('iC').hidden=$('iO').value!=='other';if(!$('iC').hidden)$('iC').focus();const v=$('iO').value;if(CORPS[v]&&!picked().length){const b=$('fC').querySelector(`input[value="${v}"]`);if(b)b.checked=true;}};
+    $('bGo').onclick=async()=>{$('dE').textContent='';
+      if(!$('fR').value){$('dE').textContent=T.chooseRole;$('fR').focus();return;}
+      if(kind()==='open'){
+        try{const r=await api('/api/v1/accounts',{mode:'open',emails:$('iEs').value,role:$('fR').value,corps:picked(),send:$('iM').checked,lang:$('iLg').value});
+          await load();$('bGo').hidden=true;showResults(r.results||[]);}
+        catch(e){$('dE').textContent=errText(e.code);}
+        return;
+      }
+      const tv=$('iTs').value,ov=$('iO').value,mode=$('iH').value;
+      try{const r=await api('/api/v1/accounts',{email:$('iE').value,firstName:$('iF').value,lastName:$('iL').value,team:tv==='__new'?$('iT').value:tv.replace(/^t:/,''),
+          corporation:/^co:/.test(ov)?'other':ov,company:ov==='other'?$('iC').value:/^co:/.test(ov)?ov.slice(3):'',role:$('fR').value,corps:picked(),mode,send:$('iM').checked,lang:$('iLg').value});
+        await load();LISTS=await api('/api/v1/auth/lists').catch(()=>LISTS);$('bGo').hidden=true;
+        if(r.temp)showTemp(r.temp);else showLink(r);if($('iM').checked&&!r.sent)$('dE').textContent=T.sentNo;}
+      catch(e){$('dE').textContent=errText(e.code);}};
+  });
+};
+// 초대 결과: 메일마다 — 보냄 · 못 보냄(링크 복사) · 안 됨(이유)
+function showResults(list){
+  $('dLink').innerHTML=`<dl class="clia-kv">${list.map((x,i)=>`<div><dt>${esc(x.email)}</dt><dd>${x.ok?(x.sent?`<span class="clia-st clia-st-ok">${esc(T.resSent)}</span>`:`<button class="clia-link" type="button" data-u="${i}">${esc(T.copyInv)}</button>`):`<span class="clia-st clia-st-warn">${esc(errText(x.error))}</span>`}</dd></div>`).join('')}</dl>`
+    +(list.some(x=>x.ok&&!x.sent)&&$('iM').checked?`<p class="clia-err">${esc(T.resNot)}</p>`:'');
+  $('dLink').querySelectorAll('[data-u]').forEach(b=>b.onclick=async()=>{const u=list[+b.dataset.u].url;try{await navigator.clipboard.writeText(u);}catch(_){}b.textContent=T.copied;});
+}
+let qT=0;$('q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>setQ('q',e.target.value.trim()),150);};
+(async()=>{CliaAdmin.mount({sec:'accounts',lang:L});statics();try{LISTS=await api('/api/v1/auth/lists');}catch(_){}try{ME=await api('/api/v1/auth/me');if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});CliaAccount.firstRun(ME,{lang:L,onChange:oc});}if(ME.console){$('hubOff').textContent=T.hubOff;$('hubOff').hidden=false;}if(ME.peer){$('inv').style.display='none';$('hubOff').textContent=T.e.peer_managed;$('hubOff').hidden=false;}}catch(_){}load();})();   // 어드민만 켠 때: 허브는 시연 — 한 줄로
+</script>
+</body></html>

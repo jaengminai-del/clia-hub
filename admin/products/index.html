@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA Admin · Register products</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<!--
+  제품 등록하기 (2026-12-03, 어드민 — 관리자만. API 는 admin-imports.js)
+  엑셀(LG.com URL, Model 은 비어도 됨)을 올리면 → 미리 보기(행 수 · 법인별 행 수 · 이미 CLIA 에 있음 · 중복 · 실행 안 함 · 예상 시간)
+  법인은 고르지 않는다 — 행마다 URL 의 나라 경로(/th/ · /sa_en/ …)로. 한 파일에 여러 법인이 섞여도 된다.
+  → 시작하면 서버가 뒤에서 차례로 크롤(벌크와 같은 크롤 줄) → 진행 · 행별 결과 · 멈추기 · 이어하기 · 실패만 다시 · 결과 엑셀.
+  문구는 영어(기본) · 한국어만. 주소: /admin/products/?lang=en|ko&id=<등록 작업>
+-->
+</head>
+<body class="clia-hub clia-admin">
+<div id="admShell"></div><script src="/admin/admin-shell.js"></script>
+<main class="clia-page-body">
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><a class="clia-btn" id="tpl" href="/api/v1/admin/imports/template.xlsx" download></a><button class="clia-btn primary" id="new" type="button"></button></div>
+  <div id="detail"></div>
+  <div class="clia-card clia-card-flush" id="listCard">
+    <table class="lt"><thead><tr><th id="cW"></th><th id="cC"></th><th id="cF"></th><th id="cS"></th><th id="cP"></th><th id="cB"></th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
+</main>
+<div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dT"><div class="clia-modal-box" id="dB"></div></div>
+<script src="/shared/clia-account.js"></script>
+<script>
+const TX={
+ en:{title:'Register products',tpl:'Download template',new:'New registration',when:'Started',corp:'Corporation',file:'File',status:'Status',progress:'Progress',by:'By',open:'Open',none:'Nothing registered yet',
+  st:{running:'Running',paused:'Paused',stopped:'Stopped',done:'Done'},
+  newT:'Register products',xlsx:'Excel file (.xlsx, up to {max} rows)',check:'Check the file',choose:'Choose file',noFile:'No file chosen',cancel:'Close',start:'Start registration',checking:'Checking…',
+  rows:'Rows',newR:'New',exists:'Already in CLIA',dup:'Duplicate',bad:'Not run',warn:'Model warning',
+  existQ:'Products already in CLIA',skip:'Skip them',recrawl:'Crawl them again',eta:'Estimated time',etaP:'About {t}',all:'All',leftT:'about {t} left',notify:'Email me when it’s done',
+  probT:'Rows to check',runs:'still runs',more:'+{n} more',nothing:'Nothing to crawl',
+  stop:'Stop',resume:'Resume',retry:'Retry failed',result:'Download result',back:'← All registrations',
+  added:'Added',recrawled:'Crawled again',skipped:'Skipped',failed:'Failed',invalid:'Not run',queued:'Waiting',runningR:'Crawling',left:'Left',
+  pauseBlocked:'LG.com blocked requests. Retries at {t}.',
+  fail:{not_product:'Not an LG.com product page',unreachable:'LG.com didn’t respond',busy:'Server busy',incomplete:'Page too long',declined:'Page can’t be crawled',stopped:'Crawl stopped',setup:'Crawling isn’t set up',unknown:'Something went wrong'},
+  cRow:'Row',cModel:'Model',cUrl:'LG.com URL',cRes:'Result',cWhy:'Reason',
+  reason:{bad_url:'Not a web address',not_lg:'Not a www.lg.com address',no_country:'No country in the URL',not_clia_corp:'Country not in CLIA',not_product:'Not an LG.com product address',dup:'Same URL as an earlier row',no_url:'URL is empty',model_mismatch:'Model doesn’t match the URL',exists:'Already in CLIA'},
+  e:{no_file:'Choose an Excel file.',not_xlsx:'This isn’t an .xlsx file.',empty:'No rows found. Use the template.',too_many:'Too many rows: {rows}. Up to {max} at a time.',preview_expired:'The check expired. Check the file again.',fail:'Something went wrong. Try again.',forbidden:'Admins only.',login_required:'Sign in as an admin.'}},
+ ko:{title:'제품 등록하기',tpl:'양식 받기',new:'새로 등록하기',when:'시작',corp:'법인',file:'파일',status:'상태',progress:'진행',by:'시작한 사람',open:'열기',none:'아직 등록한 게 없어요',
+  st:{running:'진행 중',paused:'일시 정지',stopped:'멈춤',done:'끝'},
+  newT:'제품 등록하기',xlsx:'엑셀 파일 (.xlsx, 최대 {max}행)',check:'파일 확인',choose:'파일 고르기',noFile:'고른 파일 없음',cancel:'닫기',start:'등록 시작',checking:'확인 중…',
+  rows:'행',newR:'새 제품',exists:'이미 CLIA 에 있음',dup:'중복',bad:'실행 안 함',warn:'모델 경고',
+  existQ:'이미 CLIA 에 있는 제품',skip:'건너뛰기',recrawl:'다시 크롤',eta:'예상 시간',etaP:'약 {t}',all:'전체',leftT:'약 {t} 남음',notify:'끝나면 메일로 알려 주기',
+  probT:'확인할 행',runs:'그래도 크롤함',more:'외 {n}행',nothing:'크롤할 행 없음',
+  stop:'멈추기',resume:'이어하기',retry:'실패만 다시',result:'결과 엑셀',back:'← 전체 목록',
+  added:'추가',recrawled:'다시 크롤',skipped:'건너뜀',failed:'실패',invalid:'실행 안 함',queued:'대기',runningR:'크롤 중',left:'남음',
+  pauseBlocked:'LG.com 이 막음. {t}에 다시 시도.',
+  fail:{not_product:'LG.com 제품 페이지가 아님',unreachable:'LG.com 응답 없음',busy:'서버가 바쁨',incomplete:'페이지가 너무 김',declined:'크롤할 수 없는 페이지',stopped:'크롤이 멈춤',setup:'크롤 설정이 안 됨',unknown:'문제가 생김'},
+  cRow:'행',cModel:'Model',cUrl:'LG.com URL',cRes:'결과',cWhy:'이유',
+  reason:{bad_url:'웹 주소가 아님',not_lg:'www.lg.com 주소가 아님',no_country:'URL 에 나라 경로가 없음',not_clia_corp:'CLIA 법인이 아닌 나라',not_product:'LG.com 제품 주소가 아님',dup:'위 행과 같은 URL',no_url:'URL 이 비어 있음',model_mismatch:'Model 이 URL 과 다름',exists:'이미 CLIA 에 있음'},
+  e:{no_file:'엑셀 파일을 골라 주세요.',not_xlsx:'.xlsx 파일이 아니에요.',empty:'행이 없어요. 양식을 써 주세요.',too_many:'행이 너무 많아요: {rows}행. 한 번에 {max}행까지.',preview_expired:'확인 시간이 지났어요. 파일을 다시 확인해 주세요.',fail:'문제가 생겼어요. 다시 해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.'}},
+};
+const CORPS={uk:'LGEUK · United Kingdom',de:'LGEDE · Germany',th:'LGETH · Thailand',sg:'LGESG · Singapore',sa:'LGESJ · Saudi Arabia'};
+const qs=new URLSearchParams(location.search);
+const L=TX[qs.get('lang')]?qs.get('lang'):'en',T=TX[L];
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fill=(s,o)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>o[k]??m);
+const fmt=new Intl.DateTimeFormat(L,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const dur=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.ceil((s%3600)/60);return L==='ko'?(h?`${h}시간 `:'')+`${m}분`:(h?`${h} h `:'')+`${m} min`;};
+const PILL={running:'clia-st-pend',paused:'clia-st-warn',stopped:'clia-st-off',done:'clia-st-ok'};
+const RPILL={added:'clia-st-ok',recrawled:'clia-st-ok',skipped:'clia-st-off',failed:'clia-st-warn',invalid:'clia-st-off',queued:'clia-st-pend',running:'clia-st-pend'};
+let META={max:500,conc:2,mail:false},POLL=0;
+async function api(p,o={}){const r=await fetch(p,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail',status:r.status,body:j});return j;}
+const post=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b||{})});
+const errText=(e)=>fill(T.e[e.code]||T.e.fail,e.body||{});
+const corpsOf=j=>(j.corps||[]).map(c=>c.toUpperCase()).join(' · ');   // 들어간 법인들: TH · SG
+let TAB='all',TAB_ID='';   // 하나 보기: 결과 탭 (허브의 .wtabs)
+const shortUrl=u=>{try{const x=new URL(u);return x.pathname;}catch(_){return u;}};
+const doneOf=c=>c.added+c.recrawled+c.skipped+c.failed+c.invalid;
+
+// ── 목록 ──
+async function list(){
+  try{const d=await api('/api/v1/admin/imports');META=d;
+    $('rows').innerHTML=d.imports.length?d.imports.map(j=>`<tr data-id="${esc(j.id)}"><td>${esc(fmt.format(new Date(j.createdAt)))}</td><td>${esc(corpsOf(j)||'—')}</td><td><b>${esc(j.file||'—')}</b><div class="lt-sub">${j.counts.total} ${esc(T.rows)}</div></td>
+      <td><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span></td><td><b>${doneOf(j.counts)} / ${j.counts.total}</b>${j.counts.failed?`<div class="lt-sub">${esc(T.failed)} ${j.counts.failed}</div>`:''}</td>
+      <td>${esc(j.by?j.by.name||j.by.email:'')}</td><td><button class="det-btn" type="button" data-o="${esc(j.id)}">${esc(T.open)}</button></td></tr>`).join(''):`<tr><td colspan="7" class="empty">${esc(T.none)}</td></tr>`;
+    $('rows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>show(tr.dataset.id));
+  }catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e))}</td></tr>`;if(e.status===401)location.href='/auth/?view=login&next='+encodeURIComponent(location.pathname+location.search);}
+}
+// ── 하나 보기 (진행 · 행별 결과) ──
+function show(id){qs.set('id',id);history.replaceState(null,'','?'+qs.toString());detail();}
+async function detail(){
+  clearTimeout(POLL);const id=qs.get('id');
+  if(!id){$('detail').innerHTML='';$('listCard').hidden=false;list();return;}
+  let j;try{j=await api('/api/v1/admin/imports/'+encodeURIComponent(id));}catch(e){$('detail').innerHTML=`<p class="clia-err">${esc(errText(e))}</p>`;return;}
+  $('listCard').hidden=true;
+  const c=j.counts,left=c.queued+c.running,live=j.status==='running'||j.status==='paused';
+  const note=j.status==='paused'&&j.pause==='blocked'?fill(T.pauseBlocked,{t:fmt.format(new Date(j.resumeAt))}):'';
+  const acts=`${live?`<button class="clia-btn" type="button" id="bStop">${esc(T.stop)}</button>`:''}${j.status==='stopped'||j.status==='paused'?`<button class="clia-btn" type="button" id="bRes">${esc(T.resume)}</button>`:''}${!live&&c.failed?`<button class="clia-btn" type="button" id="bRetry">${esc(T.retry)}</button>`:''}<a class="clia-btn primary" href="/api/v1/admin/imports/${encodeURIComponent(j.id)}/result.xlsx" download>${esc(T.result)}</a>`;
+  if(TAB_ID!==j.id){TAB='all';TAB_ID=j.id;}
+  const TABS=[['all',c.total],['added',c.added],['recrawled',c.recrawled],['skipped',c.skipped],['failed',c.failed],['invalid',c.invalid],['queued',left]].filter(([k,v])=>k==='all'||v);
+  if(!TABS.some(([k])=>k===TAB))TAB='all';
+  const inTab=r=>TAB==='all'||(TAB==='queued'?r.state==='queued'||r.state==='running':r.state===TAB);
+  const sub=[`${doneOf(c)} / ${c.total}`,live&&left?fill(T.leftT,{t:dur(j.etaSec)}):''].filter(Boolean).join(' · ');
+  $('detail').innerHTML=`<div class="clia-card clia-card-flush">
+  <div class="clia-card-hd"><b>${esc(j.file||j.id)}</b><span>${esc([corpsOf(j),fmt.format(new Date(j.createdAt)),j.by?j.by.name||j.by.email:'',sub,note].filter(Boolean).join(' · '))}</span></div>
+  <div class="wbar"><button class="clia-link" type="button" id="bBack">${esc(T.back)}</button><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span><span class="clia-err" id="dErr" role="alert"></span><span class="sp"></span>${acts}</div>
+  <div class="wtabs" role="tablist">${TABS.map(([k,v])=>`<button class="tab${TAB===k?' on':''}" type="button" role="tab" aria-selected="${TAB===k}" data-tab="${k}">${esc(k==='queued'?T.left:T[k])}<b>${v}</b></button>`).join('')}</div>
+  <table class="lt"><thead><tr><th>${esc(T.cRow)}</th><th>${esc(T.corp)}</th><th>${esc(T.cModel)}</th><th>${esc(T.cRes)}</th><th>${esc(T.cWhy)}</th></tr></thead><tbody>
+   ${j.rows.filter(inTab).map(r=>`<tr><td>${r.row}</td><td>${esc((r.corp||'').toUpperCase()||'—')}</td><td><b>${esc(r.model||'—')}</b><div class="lt-sub" title="${esc(r.url)}">${esc(shortUrl(r.url))}</div></td><td><span class="clia-st ${RPILL[r.state]||''}">${esc(r.state==='running'?T.runningR:T[r.state]||r.state)}</span></td><td>${esc(r.state==='failed'?T.fail[r.code]||r.reason||r.code:T.reason[r.code]||'')}${r.warn?`<div class="lt-sub">${esc(T.reason[r.warn]||r.warn)}</div>`:''}</td></tr>`).join('')}</tbody></table></div>`;
+  $('detail').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;detail();});
+  $('bBack').onclick=()=>{qs.delete('id');history.replaceState(null,'','?'+qs.toString());detail();};
+  const op=async(o)=>{try{await post(`/api/v1/admin/imports/${encodeURIComponent(j.id)}/${o}`);detail();}catch(e){$('dErr').textContent=errText(e);}};
+  if($('bStop'))$('bStop').onclick=()=>op('stop');if($('bRes'))$('bRes').onclick=()=>op('resume');if($('bRetry'))$('bRetry').onclick=()=>op('retry');
+  if(live)POLL=setTimeout(detail,3000);
+}
+// ── 새로 등록하기: 파일 → 확인(미리 보기) → 시작. 법인은 행마다 URL 로 ──
+let lastFocus=null;
+function open(html){lastFocus=document.activeElement;$('dB').innerHTML=html;$('dlg').hidden=false;const f=$('dB').querySelector('select,button');if(f)f.focus();}
+function close(){$('dlg').hidden=true;$('dB').innerHTML='';if(lastFocus&&lastFocus.focus)lastFocus.focus();}
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))close();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('dlg').hidden)close();});
+$('new').onclick=()=>{
+  open(`<h3 id="dT">${esc(T.newT)}</h3>
+   <div class="clia-field"><label for="iFb">${esc(fill(T.xlsx,{max:META.max||500}))}</label><div class="clia-row"><button class="clia-btn" type="button" id="iFb">${esc(T.choose)}</button><span id="iFn">${esc(T.noFile)}</span></div><input id="iF" type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+   <div id="pv" hidden></div><div class="clia-err" id="dE" role="alert"></div>
+   <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn" type="button" id="bChk">${esc(T.check)}</button><button class="clia-btn primary" type="button" id="bGo" hidden>${esc(T.start)}</button></div>`);
+  $('bX').onclick=close;let PV=null;
+  const reset=()=>{PV=null;$('dB').querySelectorAll('[data-pv]').forEach(x=>x.remove());$('bGo').hidden=true;$('bChk').hidden=false;$('dE').textContent='';};
+  $('iFb').onclick=()=>$('iF').click();$('iF').onchange=()=>{const f=$('iF').files[0];$('iFn').textContent=f?f.name:T.noFile;reset();};
+  $('bChk').onclick=async()=>{$('dE').textContent='';const f=$('iF').files[0];
+    if(!f){$('dE').textContent=T.e.no_file;return;}
+    $('bChk').disabled=true;$('bChk').textContent=T.checking;
+    try{PV=await api(`/api/v1/admin/imports/preview?file=${encodeURIComponent(f.name)}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});renderPv();}
+    catch(e){$('dE').textContent=errText(e);}
+    finally{$('bChk').disabled=false;$('bChk').textContent=T.check;}};
+  function renderPv(){
+    const c=PV.counts,probs=PV.rows.filter(r=>!['new','exists'].includes(r.status)||r.warn);
+    const runN=()=>c.new+($('xE')&&$('xE').value==='recrawl'?c.exists:0);
+    $('dB').querySelectorAll('[data-pv]').forEach(x=>x.remove());
+    const kv=[[T.rows,c.total],...PV.corps.map(x=>[CORPS[x.corp]||x.corp,x.rows]),[T.newR,c.new],[T.exists,c.exists],[T.dup,c.dup],[T.bad,c.bad],[T.warn,c.warn]].filter(([k,v],i)=>v||i===0);
+    $('pv').insertAdjacentHTML('beforebegin',`<dl class="clia-kv" data-pv>${kv.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('')}<div class="on"><dt>${esc(T.eta)}</dt><dd id="eta"></dd></div></dl>
+     ${c.exists?`<div class="clia-field" data-pv><label for="xE">${esc(T.existQ)} (${c.exists})</label><select class="clia-input clia-select" id="xE"><option value="skip" selected>${esc(T.skip)}</option><option value="recrawl">${esc(T.recrawl)}</option></select></div>`:''}
+     ${probs.length?`<div class="clia-field" data-pv><label>${esc(T.probT)}</label><dl class="clia-kv">${probs.slice(0,8).map(r=>`<div><dt>${esc(T.cRow)} ${r.row} · ${esc(r.model||shortUrl(r.url)||'—')}</dt><dd>${esc(T.reason[r.reason||r.warn]||r.status)}${r.warn&&!r.reason?` · ${esc(T.runs)}`:''}</dd></div>`).join('')}${probs.length>8?`<div><dt>${esc(fill(T.more,{n:probs.length-8}))}</dt><dd></dd></div>`:''}</dl></div>`:''}
+     <label class="clia-row" data-pv><span class="clia-check"><input type="checkbox" id="iN" checked${META.mail?'':' disabled'}><span class="cb"></span></span><span>${esc(T.notify)}</span></label>`);
+    const upd=()=>{const n=runN(),s=$('xE')&&$('xE').value==='recrawl'?PV.eta.recrawl:PV.eta.skip;$('eta').textContent=n?fill(T.etaP,{t:dur(s)}):T.nothing;$('bGo').hidden=false;$('bGo').disabled=false;};
+    if($('xE'))$('xE').onchange=upd;upd();$('bChk').hidden=true;
+  }
+  $('bGo').onclick=async()=>{$('dE').textContent='';$('bGo').disabled=true;
+    try{const j=await post('/api/v1/admin/imports',{token:PV.token,existing:$('xE')&&$('xE').value==='recrawl'?'recrawl':'skip',notify:$('iN').checked});close();show(j.id);}
+    catch(e){$('dE').textContent=errText(e);$('bGo').disabled=false;}};
+};
+(async()=>{CliaAdmin.mount({sec:'imports',lang:L});
+  document.title='CLIA · '+T.title;$('h').textContent=T.title;$('tpl').textContent=T.tpl;$('new').textContent=T.new;
+  [['cW','when'],['cC','corp'],['cF','file'],['cS','status'],['cP','progress'],['cB','by']].forEach(([id,k])=>$(id).textContent=T[k]);
+  try{const ME=await api('/api/v1/auth/me');if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
+  await list();if(qs.get('id'))detail();
+})();
+</script>
+</body></html>

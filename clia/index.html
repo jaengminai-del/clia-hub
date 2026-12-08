@@ -1111,7 +1111,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
         <div class="clia-login-err" id="loginErr"></div>
         <button class="clia-btn primary clia-login-btn" onclick="cliaLogin()">Sign in</button>
       </div>
-      <div class="clia-login-hint">Demo mode · any email and password will sign you in.</div>
+      <div class="clia-login-hint">Demo mode · any email and password will sign you in.</div><!-- 계정이 켜져 있으면(ACCOUNTS=on) clia-auth.js 가 숨긴다 -->
     </div>
   </div>
 </div>
@@ -1122,7 +1122,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 <nav class="clia-rail"><div class="clia-rail-in">
   <button class="clia-rail-item act" onclick="cliaGoHome()"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span id="railProducts">Products</span></button>
   <button class="clia-rail-item" id="railReview" onclick="openReview()" style="display:none"><svg viewBox="0 0 24 24"><path d="M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="m9 13.5 2 2 4-4"/></svg><span>Review</span></button>
-  <button class="clia-rail-item" id="railArchive" onclick="openArchive()" style="display:none"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4"/></svg><span id="railArchiveL">Archive</span></button>
+  <button class="clia-rail-item" id="railArchive" onclick="openArchive()" style="display:none"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4"/></svg><span id="railArchiveL">PDP Clinic</span></button>
   <div class="clia-rail-bottom">
     <button class="clia-rail-item" onclick="openContentGuide()"><svg viewBox="0 0 24 24"><path d="M2 4h7a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H2zM22 4h-7a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h8z"/></svg><span id="railGuide">Content Guide</span></button>
     <button class="clia-rail-item" onclick="cliaLogout()"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span id="tbLogout">Log out</span></button>
@@ -1135,7 +1135,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 <div class="crawl-url-row"><input class="sbox" id="newCrawlUrl" placeholder="LG.com product URL" onkeydown="if(event.key==='Enter')crawlNewUrl()"><button class="crawl-url-btn" id="newCrawlBtn" onclick="crawlNewUrl()">Crawl</button></div>
 <!-- 벌크 엑셀 (2026-11-19): 빌더를 거치지 않고 여기서 바로 연다 — 채널을 정해서 /bulk/ 를 이 화면 위에 띄운다
      Shopee/Lazada 법인 전용 (2026-11-23): 태국 · 싱가포르(테스트)만 쓴다 — 다른 법인은 applyCorpUI 에서 숨긴다 -->
-<div class="bulk-row" id="bulkRow" style="display:none"><button class="ch-btn ch-main" style="--ch-color:#EE4D2D" id="bulkShopee" onclick="openBulkExcel('shopee')">Shopee bulk upload</button><button class="ch-btn ch-main" style="--ch-color:#0F146D" id="bulkLazada" onclick="openBulkExcel('lazada')">Lazada bulk upload</button></div>
+<div class="bulk-row" id="bulkRow" style="display:none"><button class="ch-btn ch-main" style="--ch-color:#EE4D2D" id="bulkShopee" onclick="openBulkExcel('shopee')">Shopee bulk upload</button><button class="ch-btn ch-main" style="--ch-color:#0F146D" id="bulkLazada" onclick="openBulkExcel('lazada')">Lazada bulk upload</button><button class="ch-btn ch-main" style="--ch-color:#000000" id="bulkTiktok" onclick="openBulkExcel('tiktok')">TikTok Shop bulk upload</button></div>
 <div class="list-warn" id="listWarn"></div>
 </div>
 <!-- 목록 필터 (2026-11-19): 벌크 엑셀 화면과 같은 모양 — 밑줄 탭 · 펼침 버튼(본부 · 제품군) · 검색 -->
@@ -1204,7 +1204,7 @@ function corpOfCountry(c){return String(c||'').toLowerCase().slice(0,2);}
 function productCorp(p){return p._corp||(p.geo==='de'?'de':'sa');}
 // UI 문구 사전 — 법인 언어별 (없는 키는 영어로 폴백)
 const I18N={en:{
-  'rail.products':'Products','rail.guide':'Content Guide','rail.archive':'Archive',
+  'rail.products':'Products','rail.guide':'Content Guide','rail.archive':'PDP Clinic',
   'tb.logout':'Log out',
   'list.title':'Product List — {c}',
   'list.count':'{n} products',
@@ -1259,7 +1259,7 @@ const I18N={en:{
 function t(k,vars){const L=I18N[uiLang()]||{};let v=L[k]!=null?L[k]:(I18N.en[k]!=null?I18N.en[k]:k);if(vars)for(const x in vars)v=v.split('{'+x+'}').join(vars[x]);return v;}
 // ── 법인 언어 번역 (로그인 화면 제외, 로그인 이후 모든 UI) ──
 I18N.de={
-  'rail.products':'Produkte','rail.guide':'Content-Leitfaden','rail.archive':'Archiv',
+  'rail.products':'Produkte','rail.guide':'Content-Leitfaden','rail.archive':'PDP Clinic',
   'geo.pscores':'Bewertung je KI-Plattform','geo.why.pp':'Zitiert Quellen — gewichtet belegte Q&A, technische Daten und Feature-Details','geo.why.gp':'Shopping-Attribute — gewichtet technische Daten, Bilder, Features und Preis','geo.why.go':'Antwort-Snippets — gewichtet FAQ, Strukturdaten und Features','geo.why.bi':'Suchanfragen-Abgleich — gewichtet Keywords, technische Daten und Bilder','geo.generating':'KI-Q&A und Keywords werden aus der gecrawlten Seite erstellt…','geo.genFail':'KI-Q&A-Erstellung fehlgeschlagen: ','geo.retry':'Erneut versuchen','geo.md':'Optimierte MD-Datei erstellen','coffee.geo':'GEO-Q&A und Keywords werden erstellt…','md.features':'Wichtigste Merkmale','md.specs':'Technische Daten','md.faq':'Häufig gestellte Fragen','md.keywords':'Keywords',
   'tb.logout':'Abmelden','list.title':'Produktliste — {c}','list.count':'{n} Produkte',
   'st.ready':'✓ Bereit','st.md':'✓ MD','st.pend':'○ Ausstehend',
@@ -1286,7 +1286,7 @@ I18N.de={
 };
 I18N.th={
   'list.delete':'ลบข้อมูลที่ครอว์ล','list.deleteConfirm':'ลบข้อมูลที่ครอว์ลของ {m}?\n{u}\n\nหลังจากนั้นสามารถครอว์ล URL นี้ใหม่ได้','list.deleteFail':'ลบไม่สำเร็จ: ',
-  'rail.products':'สินค้า','rail.guide':'คู่มือคอนเทนต์','rail.archive':'คลังข้อมูล',
+  'rail.products':'สินค้า','rail.guide':'คู่มือคอนเทนต์','rail.archive':'PDP Clinic',
   'geo.pscores':'คะแนนตามแพลตฟอร์ม AI','geo.why.pp':'อ้างอิงแหล่งที่มา — ให้น้ำหนักกับถาม-ตอบที่มีแหล่งอ้างอิง ข้อมูลจำเพาะ และรายละเอียดฟีเจอร์','geo.why.gp':'คุณสมบัติสำหรับช้อปปิ้ง — ให้น้ำหนักกับข้อมูลจำเพาะ ภาพ ฟีเจอร์ และราคา','geo.why.go':'สนิปเป็ตคำตอบ — ให้น้ำหนักกับ FAQ ข้อมูลโครงสร้าง และฟีเจอร์','geo.why.bi':'การจับคู่คำค้น — ให้น้ำหนักกับคีย์เวิร์ด ข้อมูลจำเพาะ และภาพ','geo.generating':'กำลังสร้างถาม-ตอบและคีย์เวิร์ดด้วย AI จากหน้าที่ครอว์ล…','geo.genFail':'สร้างถาม-ตอบด้วย AI ไม่สำเร็จ: ','geo.retry':'ลองอีกครั้ง','geo.md':'สร้างไฟล์ MD ที่ปรับแต่งแล้ว','coffee.geo':'กำลังสร้างถาม-ตอบและคีย์เวิร์ด GEO…','md.features':'ฟีเจอร์หลัก','md.specs':'ข้อมูลจำเพาะ','md.faq':'คำถามที่พบบ่อย','md.keywords':'คีย์เวิร์ด',
   'tb.logout':'ออกจากระบบ','list.title':'รายการสินค้า — {c}','list.count':'{n} สินค้า',
   'st.ready':'✓ พร้อม','st.md':'✓ MD','st.pend':'○ รอดำเนินการ',
@@ -1313,7 +1313,7 @@ I18N.th={
 };
 I18N.ar={
   'list.delete':'حذف البيانات المزحوفة','list.deleteConfirm':'حذف البيانات المزحوفة لـ {m}؟\n{u}\n\nيمكنك زحف هذا الرابط مرة أخرى بعد ذلك.','list.deleteFail':'فشل الحذف: ',
-  'rail.products':'المنتجات','rail.guide':'دليل المحتوى','rail.archive':'الأرشيف',
+  'rail.products':'المنتجات','rail.guide':'دليل المحتوى','rail.archive':'PDP Clinic',
   'geo.pscores':'تقييم كل منصة ذكاء اصطناعي','geo.why.pp':'يستشهد بالمصادر — يركز على الأسئلة والأجوبة الموثقة والمواصفات وتفاصيل الميزات','geo.why.gp':'سمات التسوق — يركز على المواصفات والصور والميزات والسعر','geo.why.go':'مقتطفات الإجابات — يركز على الأسئلة الشائعة والبيانات المنظمة والميزات','geo.why.bi':'مطابقة الاستعلامات — يركز على الكلمات المفتاحية والمواصفات والصور','geo.generating':'جارٍ إنشاء الأسئلة والأجوبة والكلمات المفتاحية بالذكاء الاصطناعي من الصفحة…','geo.genFail':'فشل إنشاء الأسئلة والأجوبة بالذكاء الاصطناعي: ','geo.retry':'إعادة المحاولة','geo.md':'إنشاء ملف MD محسّن','coffee.geo':'جارٍ إنشاء أسئلة وأجوبة وكلمات GEO المفتاحية…','md.features':'الميزات الرئيسية','md.specs':'المواصفات','md.faq':'الأسئلة الشائعة','md.keywords':'الكلمات المفتاحية',
   'tb.logout':'تسجيل الخروج','list.title':'قائمة المنتجات — {c}','list.count':'{n} منتج',
   'st.ready':'✓ جاهز','st.md':'✓ MD','st.pend':'○ قيد الانتظار',
@@ -1428,8 +1428,8 @@ function corpLabel(c){const n=CORP_NAMES[c];return n?(CORPS[c].flag+' '+(n[_txLa
 const SL_CORPS=['th','sg'];
 // 나라마다 쓰는 3P 마켓플레이스 (2026-11-24): 아시아는 Shopee · Lazada, 영국 · 독일은 Amazon · eBay.
 //   상품 상세의 채널 버튼은 이 목록만 보인다. 목록에 없는 법인(사우디)은 네 개 모두
-const CORP_MARKETS={th:['shopee','lazada'],sg:['shopee','lazada'],uk:['amazon','ebay'],de:['amazon','ebay']};
-const MARKET_INFO={amazon:['Amazon','#FF9900'],ebay:['eBay','#E53238'],shopee:['Shopee','#EE4D2D'],lazada:['Lazada','#0F146D']};
+const CORP_MARKETS={th:['shopee','lazada','tiktok'],sg:['shopee','lazada'],uk:['amazon','ebay'],de:['amazon','ebay']};   // 법인별 매체 — TikTok Shop(2026-12-07)은 우선 TH: 다른 법인은 여기에 'tiktok' 만 넣으면 된다
+const MARKET_INFO={amazon:['Amazon','#FF9900'],ebay:['eBay','#E53238'],shopee:['Shopee','#EE4D2D'],lazada:['Lazada','#0F146D'],tiktok:['TikTok Shop','#000000']};   // tiktok (2026-12-07): 빌더 · 벌크는 Shopee/Lazada 것을 channel=tiktok 으로
 function marketsOf(c){return CORP_MARKETS[c]||['amazon','ebay','shopee','lazada'];}
 const CORP_SITE={uk:'uk',de:'de',th:'th',sg:'sg',sa:'sa_en'};
 const LANG_NAMES={th:{en:'Thai',th:'ภาษาไทย'},de:{en:'German',de:'Deutsch'},ar:{en:'Arabic',ar:'العربية'}};
@@ -1460,7 +1460,8 @@ function applyCorpUI(){
   document.getElementById('listTitle').textContent=t('list.title',{c:corpLabel(CORP).replace(/^\S+\s/,'')});
   document.getElementById('listSubtitle').textContent='LG.com/'+CORP_SITE[CORP];
   document.getElementById('prodSearch').placeholder=t('list.search');
-  [['bulkShopee','shopee','Shopee'],['bulkLazada','lazada','Lazada']].forEach(([id,k,ch])=>{const b=document.getElementById(id);b.textContent=t('bulk.'+k);b.title=t('bulk.tip',{ch});});
+  [['bulkShopee','shopee','Shopee'],['bulkLazada','lazada','Lazada'],['bulkTiktok','tiktok','TikTok Shop']].forEach(([id,k,ch])=>{const b=document.getElementById(id);b.textContent=t('bulk.'+k);b.title=t('bulk.tip',{ch});});
+  document.getElementById('bulkTiktok').style.display=marketsOf(CORP).includes('tiktok')?'':'none';   // TikTok 벌크는 CORP_MARKETS 에 tiktok 이 있는 법인만
   document.getElementById('bulkRow').style.display=SL_CORPS.includes(CORP)?'':'none';   // 벌크 업로드는 Shopee/Lazada 법인 전용
   {const r=document.getElementById('railReview');r.style.display=SL_CORPS.includes(CORP)?'':'none';r.title=t('review.tip');}
   {const r=document.getElementById('railArchive');r.style.display=SL_CORPS.includes(CORP)?'':'none';document.getElementById('railArchiveL').textContent=r.title=t('rail.archive');}   // Archive(/archive/): 벌크 엑셀 설명 칸의 시점별 기록 — Shopee/Lazada 법인 전용   // 검토·승인(/review/)도 Shopee/Lazada 법인 전용 — 사이드바 아이콘
@@ -1479,7 +1480,7 @@ function cliaLogin(){
   const id=document.getElementById('loginId').value.trim(),pw=document.getElementById('loginPw').value;
   const corp=document.getElementById('loginCorp').value;
   const err=document.getElementById('loginErr');
-  if(!id||!pw){err.textContent='Please enter any email and password (demo mode).';return;}
+  if(!id||!pw){err.textContent=window.cliaAccountsOn?'Please enter your email and password.':'Please enter any email and password (demo mode).';return;}   // 계정 꺼짐(ACCOUNTS off, 2026-12-03)이면 예전 시연 문구
   if(!CORPS[corp]){err.textContent='Please select your corporation.';return;}
   err.textContent='';
   CORP=corp;
@@ -2547,10 +2548,10 @@ Object.assign(I18N.de,{'tb.langTip':'Nur die Sprache der Oberfläche — erstell
 Object.assign(I18N.th,{'tb.langTip':'เปลี่ยนเฉพาะภาษาของหน้าจอ — คอนเทนต์ที่สร้างยังเป็น{lang}'});
 Object.assign(I18N.ar,{'tb.langTip':'لغة الواجهة فقط — يبقى المحتوى الذي تنشئه باللغة {lang}'});
 // 목록 필터 · 벌크 엑셀 버튼 (2026-11-19) — 필터 낱말은 벌크 엑셀 화면(bulk/bulk-i18n.js)과 같다
-Object.assign(I18N.en,{'tab.all':'All','tab.md':'Only MD','flt.dv':'BU','flt.grp':'Product group','flt.all':'All','flt.none':'None','flt.n':'{n} selected','flt.grpHint':'Only groups in the selected BUs can be chosen','list.search':'Search product name...','bulk.shopee':'Shopee bulk upload','bulk.lazada':'Lazada bulk upload','bulk.tip':'Upload a {ch} bulk Excel — CLIA fills in the product descriptions, and crawls LG.com for products it does not have yet'});
-Object.assign(I18N.de,{'tab.all':'Alle','tab.md':'Nur MD','flt.dv':'BU','flt.grp':'Produktgruppe','flt.all':'Alle','flt.none':'Keine','flt.n':'{n} gewählt','flt.grpHint':'Nur Gruppen der gewählten BUs sind wählbar','list.search':'Produktname suchen...','bulk.shopee':'Shopee-Bulk-Upload','bulk.lazada':'Lazada-Bulk-Upload','bulk.tip':'{ch}-Bulk-Excel hochladen — CLIA füllt die Produktbeschreibungen und crawlt fehlende Produkte von LG.com'});
-Object.assign(I18N.th,{'tab.all':'ทั้งหมด','tab.md':'เฉพาะ MD','flt.dv':'BU','flt.grp':'กลุ่มสินค้า','flt.all':'ทั้งหมด','flt.none':'ไม่ได้เลือก','flt.n':'เลือก {n}','flt.grpHint':'เลือกได้เฉพาะกลุ่มสินค้าของ BU ที่เลือก','list.search':'ค้นหาชื่อสินค้า...','bulk.shopee':'อัปโหลด Shopee แบบกลุ่ม','bulk.lazada':'อัปโหลด Lazada แบบกลุ่ม','bulk.tip':'อัปโหลดไฟล์ Excel แบบกลุ่มของ {ch} — CLIA จะเติมรายละเอียดสินค้า และครอว์ลสินค้าที่ยังไม่มีจาก LG.com'});
-Object.assign(I18N.ar,{'tab.all':'الكل','tab.md':'MD فقط','flt.dv':'BU','flt.grp':'فئة المنتج','flt.all':'الكل','flt.none':'لا شيء','flt.n':'{n} محدد','flt.grpHint':'يمكن اختيار فئات BU المحددة فقط','list.search':'ابحث عن اسم المنتج...','bulk.shopee':'رفع جماعي إلى Shopee','bulk.lazada':'رفع جماعي إلى Lazada','bulk.tip':'ارفع ملف Excel المجمّع لـ {ch} — يملأ CLIA أوصاف المنتجات ويزحف إلى LG.com للمنتجات غير الموجودة'});
+Object.assign(I18N.en,{'tab.all':'All','tab.md':'Only MD','flt.dv':'BU','flt.grp':'Product group','flt.all':'All','flt.none':'None','flt.n':'{n} selected','flt.grpHint':'Only groups in the selected BUs can be chosen','list.search':'Search product name...','bulk.shopee':'Shopee bulk upload','bulk.lazada':'Lazada bulk upload','bulk.tiktok':'TikTok Shop bulk upload','bulk.tip':'Upload a {ch} bulk Excel — CLIA fills in the product descriptions, and crawls LG.com for products it does not have yet'});
+Object.assign(I18N.de,{'tab.all':'Alle','tab.md':'Nur MD','flt.dv':'BU','flt.grp':'Produktgruppe','flt.all':'Alle','flt.none':'Keine','flt.n':'{n} gewählt','flt.grpHint':'Nur Gruppen der gewählten BUs sind wählbar','list.search':'Produktname suchen...','bulk.shopee':'Shopee-Bulk-Upload','bulk.lazada':'Lazada-Bulk-Upload','bulk.tiktok':'TikTok-Shop-Bulk-Upload','bulk.tip':'{ch}-Bulk-Excel hochladen — CLIA füllt die Produktbeschreibungen und crawlt fehlende Produkte von LG.com'});
+Object.assign(I18N.th,{'tab.all':'ทั้งหมด','tab.md':'เฉพาะ MD','flt.dv':'BU','flt.grp':'กลุ่มสินค้า','flt.all':'ทั้งหมด','flt.none':'ไม่ได้เลือก','flt.n':'เลือก {n}','flt.grpHint':'เลือกได้เฉพาะกลุ่มสินค้าของ BU ที่เลือก','list.search':'ค้นหาชื่อสินค้า...','bulk.shopee':'อัปโหลด Shopee แบบกลุ่ม','bulk.lazada':'อัปโหลด Lazada แบบกลุ่ม','bulk.tiktok':'อัปโหลด TikTok Shop แบบกลุ่ม','bulk.tip':'อัปโหลดไฟล์ Excel แบบกลุ่มของ {ch} — CLIA จะเติมรายละเอียดสินค้า และครอว์ลสินค้าที่ยังไม่มีจาก LG.com'});
+Object.assign(I18N.ar,{'tab.all':'الكل','tab.md':'MD فقط','flt.dv':'BU','flt.grp':'فئة المنتج','flt.all':'الكل','flt.none':'لا شيء','flt.n':'{n} محدد','flt.grpHint':'يمكن اختيار فئات BU المحددة فقط','list.search':'ابحث عن اسم المنتج...','bulk.shopee':'رفع جماعي إلى Shopee','bulk.lazada':'رفع جماعي إلى Lazada','bulk.tiktok':'رفع جماعي إلى TikTok Shop','bulk.tip':'ارفع ملف Excel المجمّع لـ {ch} — يملأ CLIA أوصاف المنتجات ويزحف إلى LG.com للمنتجات غير الموجودة'});
 // 최근 삭제 · 되돌리기 (2026-11-26)
 Object.assign(I18N.en,{'list.delQ':'Delete {m}?','list.delMsg':'You can restore it from Recently deleted.'});
 Object.assign(I18N.de,{'list.delQ':'{m} löschen?','list.delMsg':'Du kannst es unter „Kürzlich gelöscht“ wiederherstellen.'});
@@ -2566,7 +2567,7 @@ Object.assign(I18N.th,{'review.tip':'เปรียบเทียบภาพ 
 Object.assign(I18N.ar,{'review.tip':'قارن صور Shopee/Lazada مع LG.com واعتمدها — يعرض المنشئ “غير معتمد” حتى ذلك الحين'});
 // 벌크 엑셀: 이 화면 위에 /bulk/ 를 띄운다 (채널·법인·언어를 넘긴다). 닫으면 벌크가 새로 크롤한 제품까지 목록을 다시 불러온다
 function openBulkExcel(ch){
-  if(!SL_CORPS.includes(CORP))return;   // Shopee/Lazada 법인 전용
+  if(!SL_CORPS.includes(CORP)||(ch==='tiktok'&&!marketsOf(CORP).includes('tiktok')))return;   // Shopee/Lazada 법인 전용 · TikTok 은 켠 법인만
   const p=new URLSearchParams({embed:'1',channel:ch,lang:_txLang(),corp:CORP,check:'1'});
   try{sessionStorage.removeItem('clia-bulk-url');}catch(_){}
   document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/?'+p;
@@ -7415,6 +7416,7 @@ const BUILDERS={
   amazon:{path:'../amazon-aplus/index-test3.html',title:'Amazon A+ Content Builder'},
   shopee:{path:'../shopee-lazada-pdp/index.html',title:'Shopee PDP Builder'},
   lazada:{path:'../shopee-lazada-pdp/index.html',title:'Lazada PDP Builder'},   // Shopee와 동일 컨텐츠
+  tiktok:{path:'../shopee-lazada-pdp/index.html',title:'TikTok Shop PDP Builder'},   // Lazada 와 같은 내용 (요약 + PDP 이미지 HTML, 2026-12-07)
 };
 // 크롤러에 없는 제품(기존 42개 등)은 한 번 크롤해 둔 뒤 진행 — 이후 모든 채널이 같은 데이터를 쓴다
 async function ensureCrawled(p){

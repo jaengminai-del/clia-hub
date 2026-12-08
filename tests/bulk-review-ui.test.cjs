@@ -11,9 +11,9 @@ try { pw = require('playwright'); } catch (_) {}
 async function launch() {
   try { return await pw.chromium.launch(); } catch (_) { return pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); }
 }
-function startServer(t) {
+function startServer(t, env = null) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'bulk-review-server.cjs')], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'bulk-review-server.cjs')], { stdio: ['ignore', 'pipe', 'inherit'], ...(env ? { env: { ...process.env, ...env } } : {}) });
     t.after(() => child.kill('SIGTERM'));
     let buf = '';
     child.stdout.on('data', (d) => {
@@ -162,13 +162,14 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
   assert.equal(await gp.locator('#rvWho span').textContent(), 'Mina');
   assert.ok(!(await gp.content()).includes(info.job), 'job id not in the shared page');
-  // 하나씩 보기: 버튼 줄은 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 시작 끝에서, 다시 준비 없음
+  // 하나씩 보기: 버튼 줄은 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 시작 끝에서
   await gp.click('#rvF [data-f="approved"]');
   await gp.locator('.rv-it:visible').first().locator('.gd-pdp').click();
   await gp.waitForSelector('#dk .dk-cc.dk-on');
   assert.deepEqual(await gp.locator('.dk-bar .dk-act:visible').allTextContents(), ['Approve', 'Request changes', 'Remove']);
   assert.ok(await gp.locator('.dk-bar [data-a="ok"]').evaluate((b) => b.classList.contains('pri')));
-  assert.equal(await gp.locator('.dk-bar [data-a="retry"]').count(), 0, 'no prepare again');
+  // 다시 준비는 서버에서 끝내 준비하지 못한 행(시스템 보류)에만, 공유 링크에는 없음 (2026-12-07)
+  assert.equal(await gp.locator('.dk-bar [data-a="retry"]:visible').count(), 0, 'no prepare again on a shared link');
   const cardBox = await gp.locator('#dk .dk-cc.dk-on .dk-ph').boundingBox(), okBox = await gp.locator('.dk-bar [data-a="ok"]').boundingBox();
   assert.ok(Math.abs(okBox.x - cardBox.x) < 2, `bar starts at the card's left edge (${okBox.x} vs ${cardBox.x})`);
   const annRow = new URL(gp.url()).searchParams.get('row');
@@ -429,5 +430,48 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   await gp.click('#cmpBack');
   await gp.waitForSelector('#dkCkl:not([hidden])');
   assert.match(gp.url(), new RegExp(`/bulk/s/${info.token}\\?lang=en.*view=one&row=3`));
+  assert.deepEqual(errors, []);
+});
+
+// TikTok 채널 (2026-12-08): 하나씩 보기의 체크리스트 · LG.com 과 비교가 같은 모양으로 — 비교 화면은 Shopee 준비본을 보여 준다 (ACCOUNTS off)
+test('approval checklist and Compare with LG.com on a tiktok job', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_CHANNEL: 'tiktok', ACCOUNTS: '' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  const one = async (row) => { await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=${row}`); await pg.waitForSelector('#dkCkl:not([hidden])'); };
+  await one(3);
+  assert.deepEqual(await pg.locator('#dkCkl input[data-ck]').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal', 'typo', 'usp', 'model']);
+  await pg.waitForSelector('#dkCkl .dk-ckf summary');
+  assert.equal(await pg.locator('#dkCkl .dk-ckf summary').textContent(), '5 key features on LG.com · Copy differs in 2 places');
+  // 체크 전 승인은 남은 항목만
+  await pg.click('.dk-bar [data-a="ok"]');
+  assert.equal(await pg.locator('#dkCkw').textContent(), 'Check first: Legal · Typos · Key features · Model');
+  assert.equal(await pg.locator('#dkCap .rv-chip').first().textContent(), 'Pending');
+  // LG.com 과 비교 → 같은 탭 비교 화면 (ch=tiktok · Shopee 준비본) → 돌아오기
+  await pg.check('#dkCkl input[data-ck="legal"]');
+  await pg.click('#dkCkl .dk-cmpb');
+  await pg.waitForURL(/\/review\/\?compare=/);
+  assert.match(pg.url(), /\/review\/\?compare=www-lg-com-th-oled55b4psa&ch=tiktok&lang=en#back=/);
+  await pg.waitForSelector('#mvL .lg img');
+  assert.equal(await pg.locator('#cModel').textContent(), 'OLED55B4PSA');
+  assert.ok(!(await pg.locator('#bOk').isVisible()));
+  await pg.click('#cmpBack');
+  await pg.waitForSelector('#dkCkl:not([hidden])');
+  assert.match(pg.url(), /view=one&row=3/);
+  assert.deepEqual(await pg.locator('#dkCkl input:checked').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal']);
+  // 네 항목 → 승인 · 기록된 체크
+  for (const id of ['typo', 'usp', 'model']) await pg.check(`#dkCkl input[data-ck="${id}"]`);
+  await pg.click('.dk-bar [data-a="ok"]');
+  await pg.waitForFunction(() => new URLSearchParams(location.search).get('row') !== '3');
+  await one(3);
+  assert.equal(await pg.locator('#dkCkl .dk-ckh .clia-st').textContent(), 'Checked 4/4');
+  // 공유 링크: 서버가 체크리스트 없는 승인을 거절
+  const direct = await pg.evaluate(async (tok) => (await fetch(`/api/v1/share/${tok}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: [7], action: 'ok', by: 'Mina', reviewed: {} }) })).json(), info.token);
+  assert.equal(direct.code, 'checklist_incomplete');
   assert.deepEqual(errors, []);
 });

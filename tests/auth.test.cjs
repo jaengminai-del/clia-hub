@@ -7,6 +7,7 @@ const path = require('node:path');
 const { once } = require('node:events');
 const express = require('express');
 
+process.env.ACCOUNTS = 'on';   // 계정 기능 스위치 (2026-12-03, 기본 off) — 이 파일은 켜진 상태를 본다. 꺼진 상태는 tests/accounts-switch.test.cjs
 process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-auth-'));
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k)) delete process.env[k];
 const store = require('../auth/store');
@@ -34,7 +35,7 @@ const EXPECT = [
   ['GET', '/bulk/s/tok', 'public'], ['GET', '/api/v1/share/tok', 'public'], ['POST', '/api/v1/share/tok/check', 'public'], ['GET', '/api/v1/share/tok/events', 'public'], ['GET', '/api/v1/share/tok/lg', 'public'], ['GET', '/api/v1/share/tok/compare/x', 'public'],
   // /api/v1/auth/* 는 로그인 없이 (실제 처리는 아래 가입 · 로그인 테스트)
   ['GET', '/clia/', 'public'], ['GET', '/clia/index.html', 'public'], ['GET', '/review/', 'public'], ['GET', '/auth/', 'public'], ['GET', '/shared/clia-ui.css', 'public'], ['GET', '/bulk/bulk-check.js', 'public'], ['GET', '/css/fonts.css', 'public'],
-  ['GET', '/bulk/', 'bulk.view'], ['GET', '/archive/', 'archive.read'], ['GET', '/accounts/', 'accounts'], ['GET', '/guide/', 'user'],
+  ['GET', '/bulk/', 'bulk.view'], ['GET', '/archive/', 'archive.read'], ['GET', '/admin/accounts/', 'accounts'], ['GET', '/accounts/', 'public'], ['GET', '/admin/products/', 'accounts'], ['GET', '/api/v1/admin/imports', 'accounts'], ['POST', '/api/v1/admin/imports/preview', 'accounts'], ['GET', '/guide/', 'user'],
   ['GET', '/shopee-lazada-pdp/', 'read'], ['GET', '/ebay-listing/index.html', 'read'], ['GET', '/amazon-aplus/', 'read'],
   ['GET', '/server.js', 'admin-only'], ['GET', '/media-cache/bulk/jobs/x.json', 'admin-only'], ['GET', '/docs/x.md', 'admin-only'], ['GET', '/package.json', 'admin-only'],
   ['GET', '/api/v1/accounts', 'accounts'], ['POST', '/api/v1/accounts', 'accounts'], ['POST', '/api/v1/accounts/u_1/approve', 'accounts'],
@@ -70,6 +71,7 @@ async function app(t, mode = 'on') {
   a.use(express.json());
   a.use(guard.middleware);
   a.use(require('../auth/routes').router);
+  a.use(require('../admin-routes').router);   // 어드민 (예전 /accounts/ 주소 → /admin/accounts/)
   a.use((req, res) => res.json({ ok: true, authCorps: req.authCorps === undefined ? 'unset' : req.authCorps }));
   const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((r) => server.close(r)));
@@ -135,8 +137,8 @@ test('role × address table: every route and page, every role, anonymous and pen
   // 화면: 로그인 전 → 허브 로그인 (가려던 곳), 권한 없음 → 권한 없음 화면
   let r = await call('GET', '/bulk/?job=x');
   assert.equal(r.headers.get('location'), '/clia/?next=' + encodeURIComponent('/bulk/?job=x'));
-  r = await call('GET', '/accounts/', { sid: sid.operator });
-  assert.equal(r.headers.get('location'), '/auth/?denied=forbidden&from=%2Faccounts%2F');
+  r = await call('GET', '/admin/accounts/', { sid: sid.operator });
+  assert.equal(r.headers.get('location'), '/auth/?denied=forbidden&from=%2Fadmin%2Faccounts%2F');
 });
 
 test('every route registered in the server code is in the table (no route left open by accident)', () => {
@@ -193,13 +195,37 @@ test('AUTH_MODE: off changes nothing, soft only records what would be blocked, o
   const { sid } = await people(t);
   const off = await app(t, 'off');
   assert.equal((await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' } })).status, 200, 'off: anonymous like today');
-  assert.equal((await off.call('GET', '/server.js')).status, 200);
+  assert.equal((await off.call('GET', '/server.js')).json.ok, true, 'off: the guard lets it through — static files then return 404 for it (tests/static-exposure.test.cjs runs the real server)');
+  // 계정 관리 화면은 off 에서도 활성 관리자만: 로그인 전 → 허브 로그인 (가려던 곳) · 관리자가 아니면 → 권한 없음 · 승인 대기 → 막힘
+  // 예전 주소 (2026-12-03): 새 주소로 보내기만 — 새 주소가 다시 검사한다
+  for (const [pg, to] of [['/accounts/', '/admin/accounts/'], ['/accounts', '/admin/accounts/'], ['/accounts/?st=pending&lang=ko', '/admin/accounts/?st=pending&lang=ko'], ['/accounts/mails.html?lang=ko', '/admin/accounts/mails.html?lang=ko']]) {
+    for (const who of [null, 'operator', 'admin']) {
+      const a = await off.call('GET', pg, who && sid[who] ? { sid: sid[who] } : {});
+      assert.equal(a.headers.get('location'), to, `old address ${pg} (${who || 'anonymous'})`);
+    }
+  }
+  assert.equal((await off.call('GET', '/admin/?lang=th', { sid: sid.admin })).headers.get('location'), '/admin/accounts/?lang=th', '/admin/ → accounts (admin)');
+  assert.equal((await off.call('GET', '/admin/')).headers.get('location'), '/clia/?next=%2Fadmin%2F', '/admin/: sign in first');
+  for (const pg of ['/admin/accounts/', '/admin/accounts', '/admin/accounts/mails.html?lang=ko']) {
+    const a = await off.call('GET', pg);
+    assert.equal(a.status, 302, `off anonymous ${pg}`);
+    assert.equal(a.headers.get('location'), '/clia/?next=' + encodeURIComponent(pg));
+  }
+  for (const who of ['operator', 'approver', 'viewer'].filter((x) => sid[x])) {
+    const a = await off.call('GET', '/admin/accounts/', { sid: sid[who] });
+    assert.equal(a.headers.get('location'), '/auth/?denied=forbidden&from=%2Fadmin%2Faccounts%2F', `off ${who}`);
+  }
+  assert.equal((await off.call('GET', '/admin/accounts/', { sid: sid.pending })).status, 302, 'off pending');
+  assert.equal((await off.call('GET', '/admin/accounts/', { sid: sid.admin })).status, 200, 'off admin');
+  assert.equal((await off.call('GET', '/admin/accounts/', { headers: { Accept: 'application/json' } })).status, 401, 'not html → JSON 401');
+  assert.equal((await off.call('GET', '/auth/')).status, 200, 'sign-in pages stay open');
   process.env.AUTH_MODE = 'soft'; guard._blocked.clear();
   const warn = t.mock.method(console, 'warn', () => {});
   let r = await off.call('GET', '/api/v1/accounts');
   assert.equal(r.status, 401, 'account APIs always check the admin, in every mode');
   r = await off.call('POST', '/api/v1/crawl', { body: { url: 'https://www.lg.com/sg/x/' }, sid: sid.approver });
   assert.equal(r.status, 200, 'soft: not blocked');
+  assert.equal((await off.call('GET', '/admin/accounts/', { sid: sid.approver })).status, 302, 'soft: the accounts page is still blocked');
   assert.equal(guard._blocked.get('POST /api/v1/crawl forbidden'), 1);
   assert.ok(warn.mock.calls.some((c) => /would-block 403 forbidden POST \/api\/v1\/crawl/.test(c.arguments[0])));
   process.env.AUTH_MODE = 'on';
@@ -388,8 +414,9 @@ test('seeded admin, temporary password with forced change, account emails for ea
   // 첫 관리자에게 바로 초대 메일 (2026-12-02): 이름 · 팀 · 소속 · 비밀번호는 본인이 — 한 번만 (이미 있는 계정엔 다시 안 감)
   for (let i = 0; i < 20 && !sent.some((m) => m.to[0] === 'root@lge.com'); i++) await new Promise((r) => setTimeout(r, 10));
   const seedMail = sent.find((m) => m.to[0] === 'root@lge.com');
-  assert.equal(seedMail.subject, "You're invited to CLIA"); assert.match(seedMail.text, /You are invited to CLIA as Admin \(HSAD HQ\)/); assert.match(seedMail.text, /\/auth\/#invite=[A-Za-z0-9_-]{43}/);
-  assert.ok(store.events().some((e) => e.type === 'invite_mail'));
+  assert.equal(seedMail.subject, "You're invited to CLIA"); assert.match(seedMail.text, /You are invited to CLIA as Admin/); assert.match(seedMail.text, /\/auth\/#invite=[A-Za-z0-9_-]{43}/);
+  for (let i = 0; i < 20 && !store.events().some((e) => e.type === 'mail'); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(store.events().some((e) => e.type === 'mail' && e.kind === 'join' && e.ok && e.target === root.id), 'the invite email is in the account history');
   store._reset(); await store.load();
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(sent.filter((m) => m.to[0] === 'root@lge.com').length, 1, 'not sent again when the server restarts');
@@ -404,7 +431,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   const nSent = sent.length;
   r = await call('POST', '/api/v1/auth/reset', { body: { token: rootTok, password: 'root password 1', password2: 'root password 1', firstName: 'Root', lastName: 'Admin', team: 'HQ', corporation: 'hsad' } });
   const adminSid = sidOf(r);
-  assert.deepEqual([r.json.accepted, r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.invited], [true, 'Root Admin', 'HQ', 'hsad', 'admin', false]);
+  assert.deepEqual([r.json.accepted, r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.invited], [true, 'Root Admin', 'HQ', '', 'admin', false]);
   assert.equal(sent.length, nSent, 'no "password changed" email when the account is first set up');
   // 가입: 팀 · 회사 목록 — 띄어쓰기 · 대소문자 · 기호 · 작은 오타는 하나로, HSAD 를 적으면 HSAD 로
   const su = async (email, team, corporation, company) => (await call('POST', '/api/v1/auth/signup', { body: { email, firstName: 'A', lastName: 'B', team, corporation, company, password: 'long enough 1', password2: 'long enough 1', lang: 'ko' } })).json.user;
@@ -492,7 +519,7 @@ test('admin invites by email: they fill in name, team, corporation and password 
   // 초대 메일: 받는 사람에게 한 통씩 · 역할 · 초대한 사람 · 링크 (# 뒤) — 비밀번호 없음
   const mail = sent.find((m) => m.to[0] === 'new.admin@lge.com');
   assert.equal(mail.subject, "You're invited to CLIA");
-  assert.match(mail.text, /Boss Kim invited you to CLIA as Admin \(HSAD HQ\)/); assert.match(mail.text, /Role: Admin \(HSAD HQ\)/);
+  assert.match(mail.text, /Boss Kim invited you to CLIA as Admin/); assert.match(mail.text, /Role: Admin/);
   const tok = /\/auth\/#invite=([A-Za-z0-9_-]{43})/.exec(mail.text)[1];
   assert.equal(sent.filter((m) => /invited/.test(m.subject)).length, 2);
   // 받기 전: 로그인 안 됨 · 임시 비밀번호 대신 초대를 다시
@@ -507,7 +534,7 @@ test('admin invites by email: they fill in name, team, corporation and password 
   const before = sent.length;
   r = await call('POST', '/api/v1/auth/reset', { body: { token: tok, ...P } });
   assert.equal(r.status, 200); assert.equal(r.json.accepted, true);
-  assert.deepEqual([r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.status, r.json.user.invited], ['Nara Park', 'D2C Contents', 'hsad', 'admin', 'active', false]);
+  assert.deepEqual([r.json.user.name, r.json.user.team, r.json.user.corporation, r.json.user.role, r.json.user.status, r.json.user.invited], ['Nara Park', 'D2C Contents', '', 'admin', 'active', false]);
   assert.equal(sent.length, before, 'no password-changed email on first setup');
   const nara = sidOf(r);
   // 바로 관리자: 계정 목록 · 내 계정(/me)
@@ -521,10 +548,23 @@ test('admin invites by email: they fill in name, team, corporation and password 
   // 초대 다시 보내기 (관리자 · 아직 안 받은 사람) — 같은 초대 메일, 예전 링크는 끝
   const second = r.json && store.byEmail('second@hsad.co.kr');
   const oldTok = /\/auth\/#invite=([A-Za-z0-9_-]{43})/.exec(sent.find((m) => m.to[0] === 'second@hsad.co.kr').text)[1];
+  // 2026-12-03: 어드민 화면은 영어 · 한국어만 — 메일은 받는 사람 언어(초대할 때 정한 언어). 화면 언어(lang: 'ko')를 보내도 영어 초대
   r = await call('POST', `/api/v1/accounts/${second.id}/reset-link`, { sid: sid.admin, body: { send: true, lang: 'ko' } });
   assert.deepEqual([r.json.kind, r.json.sent], ['invite', true]);
-  assert.equal(sent.at(-1).subject, 'CLIA 초대가 왔어요'); assert.match(sent.at(-1).text, /Boss Kim님이 CLIA 관리자 \(HSAD HQ\) 역할로 초대했어요/);
+  assert.equal(sent.at(-1).subject, "You're invited to CLIA"); assert.match(sent.at(-1).text, /Boss Kim invited you to CLIA as Admin/);
+  // 태국어로 초대한 사람: 처음 메일도 · 다시 보내기도 태국어 (화면 언어와 상관없이)
+  const th = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: 'somchai@lge.com', role: 'approver', corps: ['th'], send: true, lang: 'th' } });
+  const thFirst = sent.at(-1);
+  assert.equal(thFirst.to[0], 'somchai@lge.com'); assert.match(thFirst.subject, /[\u0E00-\u0E7F]/, 'Thai invite');
+  await call('POST', `/api/v1/accounts/${th.json.results[0].account.id}/reset-link`, { sid: sid.admin, body: { send: true, lang: 'en' } });
+  assert.equal(sent.at(-1).subject, thFirst.subject, 'resend in the person\'s language');
   assert.equal((await call('GET', '/api/v1/auth/reset?token=' + oldTok)).status, 410, 'older invite link ended');
+  // 관리자 초대 받기: 소속(법인)은 묻지도 저장하지도 않는다 (다른 값을 보내도 빈 값)
+  const newTok = /#invite=([A-Za-z0-9_-]{43})$/.exec(r.json.url)[1];
+  const acc = await call('POST', '/api/v1/auth/reset', { body: { token: newTok, firstName: 'Sec', lastName: 'Ond', team: 'OBS', corporation: 'uk', password: 'second pass 12', password2: 'second pass 12' } });
+  assert.deepEqual([acc.json.user.role, acc.json.user.corporation, acc.json.user.team], ['admin', '', 'OBS'], 'admins: no corporation saved (they cover all)');
+  const acc2 = await call('POST', '/api/v1/auth/reset', { body: { token: 'x'.repeat(43), firstName: 'A', lastName: 'B', team: 'OBS', password: 'second pass 12', password2: 'second pass 12' } });
+  assert.equal(acc2.status, 410);
   // 법인 역할 초대: 담당 법인은 관리자가 정한 그대로
   r = await call('POST', '/api/v1/accounts', { sid: sid.admin, body: { mode: 'open', emails: ['th.app@lge.com'], role: 'approver', corps: ['th'], send: false } });
   assert.deepEqual([r.json.results[0].sent, r.json.results[0].account.corps], [false, ['th']]);
@@ -636,4 +676,53 @@ test('LG family characters for My account: 8 characters × 6 expressions (WebP, 
   // 배경색은 LG 코어 팔레트에서 (흰색 없음)
   const colors = JSON.parse(/const COLORS = (\[[^\]]+\])/.exec(src)[1].replace(/'/g, '"'));
   assert.ok(colors.includes('#FD312E') && !colors.map((c) => c.toUpperCase()).includes('#FFFFFF'));
+});
+
+test('account mails: each address is logged (masked) with the Resend id or the failure; the account history shows sent / not sent', async (t) => {
+  await fresh(t);
+  const realFetch = global.fetch; t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => {
+    if (String(u) !== 'https://api.resend.com/emails') return realFetch(u, o);
+    const to = JSON.parse(o.body).to[0];
+    return /^broken/.test(to) ? new Response('{"message":"bad"}', { status: 422 }) : new Response(JSON.stringify({ id: 'msg-' + to.split('@')[0] }));
+  };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com'; process.env.AUTH_EMAIL_VERIFY = '0';
+  const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  const two = (await store.signup({ email: 'broken.admin@lge.com', firstName: 'Second', lastName: 'Admin', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  assert.ok((await store.change(boss.id, two.id, 'approve', { role: 'admin', corps: [] })).account);
+  const logs = [], warns = [];
+  t.mock.method(console, 'log', (...a) => logs.push(a.join(' '))); t.mock.method(console, 'warn', (...a) => warns.push(a.join(' ')));
+  const { call } = await app(t, 'off');
+  // 새 가입 → 본인에게 접수 메일 + 관리자 둘에게 알림 (한 명 실패해도 다른 한 명에게는 간다)
+  const r = await call('POST', '/api/v1/auth/signup', { body: { email: 'newbie@lge.com', firstName: 'New', lastName: 'Bie', team: 'TH OBS', corporation: 'th', password: 'long enough 1', password2: 'long enough 1' } });
+  assert.equal(r.json.user.status, 'pending');
+  const all = logs.concat(warns).join('\n');
+  assert.match(all, /\[auth\] mail sent signup_received to=new\*\*\*@lge\.com id=msg-newbie/);
+  assert.match(all, /\[auth\] mail sent signup_admin to=bos\*\*\*@lge\.com id=msg-boss/);
+  assert.match(all, /\[auth\] mail failed signup_admin to=bro\*\*\*@lge\.com http_422/);
+  assert.ok(!/newbie@lge\.com|boss@lge\.com|broken\.admin@lge\.com/.test(all), 'full addresses are not in the logs');
+  // 계정 기록 (관리자 화면)
+  const sid = store.newSession(boss.id), nb = store.byEmail('newbie@lge.com');
+  const ev = (await call('GET', `/api/v1/accounts/${nb.id}/events`, { sid })).json.events.filter((e) => e.type === 'mail');
+  const adminEv = ev.find((e) => e.kind === 'signup_admin'), selfEv = ev.find((e) => e.kind === 'signup_received');
+  assert.deepEqual([adminEv.ok, adminEv.sent, adminEv.of], [true, 1, 2]); assert.match(adminEv.subject, /New CLIA sign-up: New Bie/);
+  assert.equal(selfEv.ok, true);
+  // 받는 사람 쪽 실패도 기록: 초대 링크 메일 (Send invite again) → Email not sent
+  const inv = (await call('POST', '/api/v1/accounts', { sid, body: { mode: 'open', emails: 'broken.invitee@lge.com', role: 'viewer', corps: ['th'], send: true } })).json.results[0];
+  assert.deepEqual([inv.ok, inv.sent], [true, false]);
+  const ie = (await call('GET', `/api/v1/accounts/${store.byEmail('broken.invitee@lge.com').id}/events`, { sid })).json.events.find((e) => e.type === 'mail');
+  assert.deepEqual([ie.kind, ie.ok, ie.error], ['join', false, 'http_422']);
+});
+
+test('child processes the server starts (slice drawing, crawl) get the internal key for the server\'s own API', () => {
+  // 2026-12-07 staging AUTH_MODE=on: 그리기의 이미지 사본 요청이 머리 없이 401 → lg.com 이미지 전부 빈칸
+  const guard = require('../auth/guard');
+  const key = guard.internalHeaders()['x-clia-internal'];
+  assert.ok(key && key.length >= 32);
+  assert.equal(process.env.CLIA_INTERNAL, key);
+  assert.equal(guard.identify({ get: (h) => (h === 'x-clia-internal' ? process.env.CLIA_INTERNAL : ''), headers: {} }).kind, 'system');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'crawler-routes.js'), 'utf8');
+  assert.match(src, /\/api\/v1\/fullshot`, \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json', \.\.\.require\('\.\/auth\/guard'\)\.internalHeaders\(\) \}/);
 });

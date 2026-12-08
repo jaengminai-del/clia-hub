@@ -3,7 +3,7 @@
  *
  *   CliaMarket.page(ch, { body })  → 상단 바 + '상세' 칸. body 는 엑셀 설명 칸에 들어가는 상세 이미지 그대로.
  *
- * ch: 'shopee' | 'lazada'.
+ * ch: 'shopee' | 'lazada' | 'tiktok'.
  */
 (function (root) {
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -17,8 +17,10 @@
       detail: 'รายละเอียดสินค้า' },
     lazada: { cls: 'lz', logo: `${HEART}<span>Lazada</span>`, search: 'ค้นหาในลาซาด้า',
       detail: 'รายละเอียด' },
+    tiktok: { cls: 'lz', logo: `${BAG}<span>TikTok Shop</span>`, search: 'ค้นหาใน TikTok Shop',   // TikTok (2026-12-07): Lazada 틀 그대로, 이름만
+      detail: 'รายละเอียดสินค้า' },
   };
-  const tOf = (ch) => T[ch === 'lazada' ? 'lazada' : 'shopee'];
+  const tOf = (ch) => T[T[ch] ? ch : 'shopee'];
 
   function barHtml(t) {
     return `<div class="cm-bar"><div class="cm-logo">${t.logo}</div><div class="cm-search"><span>${esc(t.search)}</span><b>${SEARCH}</b></div>${CART}</div>`;

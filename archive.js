@@ -49,7 +49,7 @@ const dry = () => dryCtx.getStore() || null;
 const withDryRun = (fn) => dryCtx.run(new Map(), fn);
 async function put(key, buf, type) {
   const DRY = dry();
-  if (DRY) { DRY.set(key, buf); return; }
+  if (DRY) { DRY.set(key, buf); DRY.delete(key + '\u0000deleted'); return; }
   const abs = path.join(DIR, key);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buf);
@@ -58,6 +58,7 @@ async function put(key, buf, type) {
 async function get(key) {
   const DRY = dry();
   if (DRY && DRY.has(key)) return DRY.get(key);
+  if (DRY && DRY.has(key + '\u0000deleted')) return null;   // 미리 보기 안에서 지운 것
   const abs = path.join(DIR, key);
   if (fs.existsSync(abs)) return fs.readFileSync(abs);
   const buf = await store.getBuffer(key).catch(() => null);
@@ -66,7 +67,7 @@ async function get(key) {
 }
 const getJson = async (key) => { const b = await get(key); try { return b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { return null; } };
 const putJson = (key, v) => put(key, Buffer.from(JSON.stringify(v)), 'application/json');
-async function putOnce(key, buf, type) { const DRY = dry(); if (!(DRY && DRY.has(key)) && !fs.existsSync(path.join(DIR, key))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
+async function putOnce(key, buf, type) { const DRY = dry(); if (!(DRY && DRY.has(key)) && (!fs.existsSync(path.join(DIR, key)) || (DRY && DRY.has(key + '\u0000deleted')))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
 async function putText(text) { const h = sha(text); await putOnce(`archive/text/${h}.txt`, Buffer.from(text, 'utf8'), 'text/plain; charset=utf-8'); return h; }
 const getText = async (h) => (/^[0-9a-f]{64}$/.test(h || '') ? ((await get(`archive/text/${h}.txt`)) || Buffer.from('')).toString('utf8') : '');
 async function putFile(buf) { const h = sha(buf); await putOnce(`archive/files/${h}.xlsx`, buf, XLSX_TYPE); return h; }
@@ -235,54 +236,149 @@ async function checkCache(market, cc) {
   if (!checkMem.has(k)) checkMem.set(k, new Map(Object.entries((await getJson(checkPath(market, cc))) || {})));
   return checkMem.get(k);
 }
-async function headCode(url) {
-  let u = url;
-  try {
-    for (let hop = 0; hop < 4; hop++) {
-      const x = new URL(u);
-      if (!/^https?:$/.test(x.protocol) || !hostOk(x.hostname.toLowerCase())) return -1;   // 마켓 CDN 이 아니면 확인하지 않는다
-      const opt = { redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (CLIA archive check)' } };
-      let r = await fetch(u, { ...opt, method: 'HEAD' });
-      if (r.status === 405 || r.status === 501) r = await fetch(u, { ...opt, headers: { ...opt.headers, Range: 'bytes=0-0' } });
-      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u).href; continue; }
-      return r.status;
+// ── 이미지 재기 (2026-12-03, PDP Clinic) ──
+//   1단계: 앞부분만(Range 0-65535) GET → 응답 코드 · 폭 · 높이(PNG IHDR · JPEG SOF · WebP VP8/VP8L/VP8X 헤더) · 용량(Content-Range 전체 · Content-Length)
+//   2단계: 원래 크기 그대로 받아 선명도 (Pillow 일꾼 crawler-py/preview_worker.py op 'sharp' — slice-preview.js 일꾼 그대로, 맨 뒤 차례)
+//   캐시 = 주소마다 { c 응답 코드, at, w, h, b 바이트, s 선명도(null = 표본 부족 · 모름), sn 표본 수 } — 예전 { c, at } 도 그대로 읽는다
+const HEAD_BYTES = 65536, SHARP_CONC = Math.max(1, Math.min(4, parseInt(process.env.ARCHIVE_SHARP_CONC, 10) || 2));
+const sharpOn = () => checkOn() && process.env.ARCHIVE_IMG_SHARP !== '0';
+/** 이미지 파일 앞부분 → { type, w, h } | null */
+function imageHeader(buf) {
+  const b = Buffer.isBuffer(buf) ? buf : Buffer.from(buf || []);
+  if (b.length >= 24 && b.readUInt32BE(0) === 0x89504e47 && b.toString('latin1', 12, 16) === 'IHDR') return { type: 'png', w: b.readUInt32BE(16), h: b.readUInt32BE(20) };
+  if (b.length >= 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m === 0xff) { i++; continue; }
+      if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { i += 2; continue; }
+      const len = b.readUInt16BE(i + 2);
+      if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { type: 'jpeg', w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+      if (m === 0xda) break;   // 그림 데이터 시작 — SOF 가 없었다
+      i += 2 + len;
     }
-    return 0;
-  } catch (_) { return 0; }
+    return null;
+  }
+  if (b.length >= 16 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') {
+    const f = b.toString('latin1', 12, 16);
+    if (f === 'VP8X' && b.length >= 30) return { type: 'webp', w: 1 + b.readUIntLE(24, 3), h: 1 + b.readUIntLE(27, 3) };
+    if (f === 'VP8 ' && b.length >= 30) return { type: 'webp', w: b.readUInt16LE(26) & 0x3fff, h: b.readUInt16LE(28) & 0x3fff };
+    if (f === 'VP8L' && b.length >= 25) { const v = b.readUInt32LE(21); return { type: 'webp', w: (v & 0x3fff) + 1, h: ((v >> 14) & 0x3fff) + 1 }; }
+  }
+  return null;
 }
-/** 주소들을 확인 (캐시가 새것이면 그대로). → 새로 저장한 수 */
-async function checkUrls(market, cc, urls) {
-  const cache = await checkCache(market, cc), now = Date.now(), fresh = [];
-  const todo = [...new Set(urls)].filter((u) => { const e = cache.get(u); if (e && now - e.at < CHECK_TTL[verdict(e.c)]) return false;
-    const m = unsureMem.get(u); return !(m && now - m < UNSURE_TTL); });
-  await Promise.all(todo.map((u) => checkSlot(async () => {
-    const c = await headCode(u);
-    if (c < 0) return;
-    if (verdict(c) === 'unsure') { unsureMem.set(u, Date.now()); return; }
-    cache.set(u, { c, at: Date.now() }); fresh.push(u);
-  })));
-  if (fresh.length && !dry()) await locked(checkPath(market, cc), async () => {
+async function readUpTo(r, max, info = {}) {
+  if (!r.body) return Buffer.alloc(0);
+  const parts = []; let n = 0;
+  const rd = r.body.getReader();
+  try { for (;;) { const { done, value } = await rd.read(); if (done) { info.whole = true; break; } parts.push(Buffer.from(value)); n += value.length; if (n >= max) break; } }
+  finally { rd.cancel().catch(() => {}); }
+  info.n = n;
+  return Buffer.concat(parts).subarray(0, max);
+}
+async function openImg(url, range) {   // 마켓 CDN 만 · 넘겨주기 3번까지 → Response | -1 (확인하지 않는 주소)
+  let u = url;
+  for (let hop = 0; hop < 4; hop++) {
+    const x = new URL(u);
+    if (!/^https?:$/.test(x.protocol) || !hostOk(x.hostname.toLowerCase())) return -1;
+    const r = await fetch(u, { redirect: 'manual', signal: AbortSignal.timeout(range ? 10000 : 30000), headers: { 'User-Agent': 'Mozilla/5.0 (CLIA archive check)', ...(range ? { Range: range } : {}) } });
+    if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { u = new URL(r.headers.get('location'), u).href; continue; }
+    return r;
+  }
+  return null;
+}
+/** 1단계: 주소 하나 → { c, w?, h?, b? } | -1 (확인하지 않는 주소) */
+async function probe(url) {
+  try {
+    const r = await openImg(url, `bytes=0-${HEAD_BYTES - 1}`);
+    if (r === -1) return -1;
+    if (!r) return { c: 0 };
+    if (!r.ok) { r.body && r.body.cancel().catch(() => {}); return { c: r.status }; }
+    const got = {}, head = imageHeader(await readUpTo(r, HEAD_BYTES, got));
+    const total = +((/\/(\d+)\s*$/.exec(r.headers.get('content-range') || '') || [])[1] || (r.status === 200 ? r.headers.get('content-length') : 0) || 0)
+      || (r.status === 200 && got.whole ? got.n : 0);   // 크기를 안 알려 주는 서버: 끝까지 받았으면 받은 크기
+    return { c: r.status === 206 ? 200 : r.status, ...(head ? { w: head.w, h: head.h } : {}), ...(total ? { b: total } : {}) };
+  } catch (_) { return { c: 0 }; }
+}
+let sharping = 0; const sharpWait = [];
+const sharpSlot = (fn) => new Promise((ok, no) => {
+  const go = () => { sharping++; Promise.resolve().then(fn).then(ok, no).finally(() => { sharping--; if (sharpWait.length) sharpWait.shift()(); }); };
+  if (sharping < SHARP_CONC) go(); else sharpWait.push(go);
+});
+/** 2단계: 원래 크기로 받아 선명도 → { s, sn, w, h } | null */
+async function sharpOf(url) {
+  const r = await openImg(url).catch(() => null);
+  if (!r || r === -1 || !r.ok) return null;
+  const buf = await readUpTo(r, IMG_MAX);
+  const tmp = path.join(require('os').tmpdir(), `clia-sharp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`);
+  fs.writeFileSync(tmp, buf);
+  try { const m = await require('./slice-preview').run({ op: 'sharp', src: tmp }, 2); return { s: m.sharp, sn: m.n, w: m.w, h: m.h, hx: sha(buf).slice(0, 16) }; }
+  catch (e) { return null; }
+  finally { fs.rmSync(tmp, { force: true }); }
+}
+const fresh_ = (e, now) => e && now - e.at < CHECK_TTL[verdict(e.c)] && (verdict(e.c) !== 'ok' || e.w);   // 예전 {c, at} 은 폭이 없어 다시 잰다
+async function saveCheck(market, cc, cache, urls) {
+  if (!urls.length || dry()) return;
+  await locked(checkPath(market, cc), async () => {
     const cur = (await getJson(checkPath(market, cc))) || {};
-    for (const u of fresh) cur[u] = cache.get(u);
+    for (const u of urls) cur[u] = cache.get(u);
     await putJson(checkPath(market, cc), cur);
   });
+}
+/** 1단계를 주소들에 (캐시가 새것이면 그대로). → 새로 저장한 수 */
+async function checkUrls(market, cc, urls) {
+  const cache = await checkCache(market, cc), now = Date.now(), fresh = [];
+  const todo = [...new Set(urls)].filter((u) => { if (fresh_(cache.get(u), now)) return false; const m = unsureMem.get(u); return !(m && now - m < UNSURE_TTL); });
+  await Promise.all(todo.map((u) => checkSlot(async () => {
+    const m = await probe(u);
+    if (m === -1) return;
+    if (verdict(m.c) === 'unsure') { unsureMem.set(u, Date.now()); return; }
+    const prev = cache.get(u) || {};
+    cache.set(u, { ...(prev.s !== undefined && prev.b === m.b ? { s: prev.s, sn: prev.sn } : {}), ...m, at: Date.now() }); fresh.push(u);
+  })));
+  await saveCheck(market, cc, cache, fresh);
   return fresh.length;
 }
+/** 2단계를 열리는 주소들에 (선명도가 없는 것만). → 새로 저장한 수 */
+async function sharpUrls(market, cc, urls) {
+  if (!sharpOn()) return 0;
+  const cache = await checkCache(market, cc), done = [];
+  const todo = [...new Set(urls)].filter((u) => { const e = cache.get(u); return e && verdict(e.c) === 'ok' && e.s === undefined; });
+  await Promise.all(todo.map((u) => sharpSlot(async () => {
+    const m = await sharpOf(u);
+    if (!m) return;
+    const e = cache.get(u);
+    cache.set(u, { ...e, s: m.s, sn: m.sn, hx: m.hx, ...(e.w ? {} : { w: m.w, h: m.h }) }); done.push(u);
+    if (done.length % 25 === 0) await saveCheck(market, cc, cache, done.splice(0));   // 오래 걸리니 중간중간 저장
+  })));
+  await saveCheck(market, cc, cache, done);
+  return todo.length;
+}
 const brokenIn = (cache, urls) => urls.filter((u) => cache.has(u) && verdict(cache.get(u).c) === 'bad').length;
-const checks = new Set();
-/** 기록한 상품들의 이미지를 뒤에서 확인하고, 깨짐 수가 바뀐 상품만 목록을 다시 쓴다 */
+const checks = new Set(), checkingMc = new Map();   // 마켓 · 나라마다 뒤에서 재는 중인 수 (화면: 끝나면 결과 줄 · 숫자 칸을 다시)
+const checkingOf = (market, cc) => (checkingMc.get(`${market}-${cc}`) || 0) > 0;
+/** 기록한 상품들의 이미지를 뒤에서 재고(1단계 → 2단계), 진단이 바뀐 상품만 목록을 다시 쓴다 */
 function checkLater(market, cc, pids) {
   if (!checkOn() || !pids.length) return;
+  const mc = `${market}-${cc}`; checkingMc.set(mc, (checkingMc.get(mc) || 0) + 1);
   const p = (async () => {
-    const texts = await Promise.all(pids.map(async (pid) => { const it = await getJson(itemPath(market, cc, pid)); return it && it.versions.length ? [pid, imageUrls(await latestText(it))] : null; }));
-    const urls = texts.filter(Boolean).flatMap((x) => x[1]);
+    const texts = (await Promise.all(pids.map(async (pid) => { const it = await getJson(itemPath(market, cc, pid)); return it && it.versions.length ? [pid, imageUrls(await diagText(it))] : null; }))).filter(Boolean);
+    const urls = texts.flatMap((x) => x[1]);
     if (!urls.length) return;
-    const cache = await checkCache(market, cc), before = new Map(texts.filter(Boolean).map(([pid, us]) => [pid, brokenIn(cache, us)]));
-    if (!(await checkUrls(market, cc, urls))) return;
-    const changed = texts.filter(Boolean).filter(([pid, us]) => brokenIn(cache, us) !== before.get(pid)).map((x) => x[0]);
-    const items = (await Promise.all(changed.map((pid) => getJson(itemPath(market, cc, pid))))).filter(Boolean);   // 그새 바뀐 기록으로
-    if (items.length) await saveIndex(market, cc, items);
-  })().catch((e) => console.warn('[archive] image check', market, cc, e.message));
+    const cache = await checkCache(market, cc);
+    const sig = () => new Map(texts.map(([pid, us]) => [pid, JSON.stringify(us.map((u) => cache.get(u) || null))]));
+    const resave = async (before) => {
+      const after = sig(), changed = texts.filter(([pid]) => after.get(pid) !== before.get(pid)).map((x) => x[0]);
+      const items = (await Promise.all(changed.map((pid) => getJson(itemPath(market, cc, pid))))).filter(Boolean);   // 그새 바뀐 기록으로
+      if (items.length) await saveIndex(market, cc, items);
+    };
+    let before = sig();
+    await checkUrls(market, cc, urls); await resave(before);
+    before = sig();
+    if (await sharpUrls(market, cc, urls)) await resave(before);
+  })().catch((e) => console.warn('[archive] image check', market, cc, e.message))
+    .finally(() => { const n = (checkingMc.get(mc) || 1) - 1; if (n > 0) checkingMc.set(mc, n); else checkingMc.delete(mc); });
   checks.add(p); p.finally(() => checks.delete(p));
 }
 /** 테스트 · 화면: 뒤에서 하던 이미지 확인이 끝날 때까지 */
@@ -444,18 +540,90 @@ function latestVersion(it) {
   return it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o)).pop();
 }
 const latestText = async (it) => { const occ = latestVersion(it); return getText(occ.o.text || occ.x.text); };
+// 진단 기준 = 가장 최근 '업로드' (CLIA 결과 받기는 진단하지 않는다 — 받은 뒤 다음 업로드 전까지는 'Downloaded')
+function latestUpload(it) {
+  const all = it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o));
+  const ups = all.filter((y) => y.o.kind !== 'clia');
+  return { up: (ups.length ? ups : all).pop(), clia: all.filter((y) => y.o.kind === 'clia').pop() || null };
+}
+const diagText = async (it) => { const { up } = latestUpload(it); return getText(up.o.text || up.x.text); };
+
+// ── PDP Clinic 진단 (2026-12-03) — 기준 숫자는 여기 한 곳 ──
+//   Needs fix (fix): 설명 없음 · 이미지 0장 · 글 50자 미만(테스트 문구) · 이미지 1–3장 · 안 열리는 이미지 · 폭 700px 미만 · 선명도 0.40 미만
+//   Review : 글 200자 미만 · 이미지 4–7장 · 폭 700–799px · 선명도 0.40–0.45 · 같은 이미지 반복(폭 × 높이 × 용량 같음) · 글 없음(이미지만)
+//   Good   : 해당 없음. 글 = 태그 · 이미지 주소를 뺀 글 줄(스펙 줄 포함)의 글자 수
+//   글 규칙은 나라(법인)마다 — CLINIC_RULES (2026-12-03 장혁님: "글 없이 이미지만 있다고 문제는 아니다. 다만 태국은 설명 맨 위에 글이 반드시 있어야 한다")
+//     required (TH): 첫 이미지보다 앞에 글이 없으면 Fix 'No text' · 글 50자 미만 Fix 'Test text' · 50–199자 Review 'Short text'
+//     optional (그 밖): 글 없음은 문제 아님 · 50자 미만만 Review 'Short text'
+//     '맨 위' = 첫 이미지보다 앞 (Aside 해석)
+const CLINIC = { TEST_TEXT: 50, SHORT_TEXT: 200, FEW: 3, MID: 7, SMALL_FIX: 700, SMALL_REVIEW: 800, BLUR_FIX: 0.40, BLUR_REVIEW: 0.45,
+  WIDTH: { shopee: 873, lazada: 798 } };   // 마켓 PDP 에 실제로 그려지는 설명 폭 (12/3 실측) — 카드 · 상세가 이 폭을 기준으로 줄여 그린다
+const CLINIC_RULES = { th: { text: 'required' }, default: { text: 'optional' } };
+const ruleOf = (cc) => CLINIC_RULES[cc] || CLINIC_RULES.default;
+const LEVEL = { nodesc: 'fix', noimg: 'fix', testtext: 'fix', few: 'fix', cantopen: 'fix', small: 'fix', blurry: 'fix', notext: 'fix',
+  short: 'review', mid: 'review', smallish: 'review', softish: 'review', repeated: 'review' };
+/** 그 나라에서 쓰는 문제들 (화면 왼쪽 목록이 나머지를 숨긴다) */
+const keysFor = (cc) => (ruleOf(cc).text === 'required' ? Object.keys(LEVEL) : Object.keys(LEVEL).filter((k) => k !== 'notext' && k !== 'testtext'));
+const ITEM_KEYS = ['nodesc', 'noimg', 'testtext', 'few', 'short', 'mid', 'notext'];
+/**
+ * 진단 (순수 함수): { empty, len (글자 수), lead (첫 이미지보다 앞 글자 수), text ('required' | 'optional' — 나라 규칙),
+ *   imgs: [재기 결과 { c, w, h, b, s } | null — 설명 안 순서대로, 같은 주소 반복 포함] }
+ * → { dx: { 문제: 개수 }, problems: [{ k, level, img?(0부터), v? }] (설명 단위 먼저, 그다음 이미지 순서), level: 'fix' | 'review' | 'good' }
+ */
+function diagnose({ empty, len = 0, lead = len, text = 'required', imgs = [] }) {
+  const P = [];
+  if (empty) P.push({ k: 'nodesc' });
+  else {
+    const n = imgs.length;
+    if (!n) P.push({ k: 'noimg' });
+    if (text === 'required') {   // 설명 맨 위(첫 이미지보다 앞)에 글이 있어야
+      if (n && lead === 0) P.push({ k: 'notext' });
+      else if (len > 0 && len < CLINIC.TEST_TEXT) P.push({ k: 'testtext', v: len });
+      else if (len >= CLINIC.TEST_TEXT && len < CLINIC.SHORT_TEXT) P.push({ k: 'short', v: len });
+    } else if (len > 0 && len < CLINIC.TEST_TEXT) P.push({ k: 'short', v: len });   // 글 없음은 문제 아님 · 짧은 글만 Review
+    if (n >= 1 && n <= CLINIC.FEW) P.push({ k: 'few', v: n }); else if (n > CLINIC.FEW && n <= CLINIC.MID) P.push({ k: 'mid', v: n });
+    const seen = new Map();
+    imgs.forEach((m, i) => {
+      if (!m) return;
+      if (verdict(m.c) === 'bad') { P.push({ k: 'cantopen', img: i, v: m.c }); return; }
+      if (m.w) { if (m.w < CLINIC.SMALL_FIX) P.push({ k: 'small', img: i, v: m.w }); else if (m.w < CLINIC.SMALL_REVIEW) P.push({ k: 'smallish', img: i, v: m.w }); }
+      if (m.s != null) { if (m.s < CLINIC.BLUR_FIX) P.push({ k: 'blurry', img: i, v: m.s }); else if (m.s < CLINIC.BLUR_REVIEW) P.push({ k: 'softish', img: i, v: m.s }); }
+      // 같은 이미지 = 폭 × 높이 × 용량이 같음. 둘 다 내용 해시(2단계에서 받은 것)가 있으면 해시까지 같아야 (크기만 우연히 같은 다른 그림 — 합성 데모에서 실제로 나왔다)
+      if (m.w && m.h && m.b) {
+        const k = `${m.w}x${m.h}x${m.b}`, f = (seen.get(k) || []).find((x) => !(x.hx && m.hx && x.hx !== m.hx));
+        if (f) P.push({ k: 'repeated', img: i, v: f.i }); else seen.set(k, [...(seen.get(k) || []), { i, hx: m.hx }]);
+      }
+    });
+  }
+  P.forEach((x) => { x.level = LEVEL[x.k]; });
+  P.sort((a, b) => (a.img ?? -1) - (b.img ?? -1));
+  const dx = {};
+  for (const x of P) dx[x.k] = (dx[x.k] || 0) + 1;
+  return { dx, problems: P, level: P.some((x) => x.level === 'fix') ? 'fix' : P.length ? 'review' : 'good' };
+}
+const imgSrcs = (text) => blocks(text).filter((b) => b.t === 'img' && /^https?:\/\//i.test(b.src)).map((b) => b.src);
+const textChars = (text) => components(text).lines.join('\n').length;
+// 첫 이미지보다 앞의 글자 수 (이미지가 없으면 전부)
+const leadChars = (text) => { const bs = blocks(text), i = bs.findIndex((b) => b.t === 'img'); return textLines((i < 0 ? bs : bs.slice(0, i)).filter((b) => b.t === 'text').map((b) => b.v).join('\n')).join('\n').length; };
+async function diagnoseText(market, cc, text) {
+  const cache = market ? await checkCache(market, cc) : new Map();
+  const info = pdpInfo(text), srcs = imgSrcs(text);
+  return { info, srcs, ...diagnose({ empty: info.combo === 'none', len: textChars(text), lead: leadChars(text), text: ruleOf(cc).text, imgs: srcs.map((u) => cache.get(u) || null) }) };
+}
 // 마켓이 세는 설명 글자 수 (이미지 주소만 있는 줄은 빼고) — Shopee 3,000자 한도
 const textLen = (text) => String(text || '').split(/\r?\n/).filter((l) => !URL_LINE.test(l.trim())).join('\n').trim().length;
 async function indexEntry(it) {
-  const occ = latestVersion(it);
+  const { up: occ, clia } = latestUpload(it);
   const text = await getText(occ.o.text || occ.x.text);
-  const info = pdpInfo(text);
+  const d = await diagnoseText(it.market, it.country, text), info = d.info;
   const urls = info.imgs ? imageUrls(text) : [];
   const broken = urls.length && it.market ? brokenIn(await checkCache(it.market, it.country), urls) : 0;
+  const dl = clia && msOf(clia.o) > msOf(occ.o) ? whenOf(clia.o) : null;   // 마지막 업로드 뒤에 CLIA 결과를 받음 → 다음 업로드 전까지 Downloaded
   return { sku: it.sku || '', model: it.model || '', name: (it.name || '').slice(0, 120), n: it.versions.length,
     last: whenOf(occ.o), lastMs: msOf(occ.o), kind: occ.x.kind, pdp: info.type, imgs: info.imgs, thumb: info.thumb, snippet: info.snippet,
     ...(info.body !== undefined ? { body: info.body } : {}),
     tx: info.tx, sp: info.sp, len: textLen(text), ...(broken ? { broken } : {}),
+    lvl: d.level, dx: d.dx, pn: d.problems.length, ...(dl ? { dl } : {}), ...vdEntry(verdictOf(it)),
     ...(it.status ? { st: it.status.v, stBy: it.status.by, stAt: it.status.at, stFile: it.status.fileName } : {}) };
 }
 // 예전 목록 줄(본문 없음): 그 쪽에 보일 글 · 스펙 카드만 상품 기록에서 바로 (reindex 가 목록에 채운다)
@@ -485,6 +653,7 @@ async function listKeys(prefix) {
   const walk = (d, rel) => { let es = []; try { es = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
     for (const e of es) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else out.add(rel + e.name); } };
   walk(path.join(DIR, prefix), prefix);
+  if (dry()) for (const k of dry().keys()) if (typeof k === 'string' && k.startsWith(prefix) && !k.includes('\u0000')) out.add(k);   // 미리 보기 안에서 새로 쓴 것
   return [...out].filter((k) => !(dry() && dry().has(k + '\u0000deleted')));
 }
 /** 지우기 — archive/ 접두사 안만 (원본 업로드 bulk/<업로드>/ 등 다른 것은 절대 지우지 않는다) */
@@ -540,7 +709,7 @@ async function reindex({ apply = false, log = () => {} } = {}) {
       }
     }
     // 설명 안 이미지 확인 (저장할 때만 — 미리 보기는 마켓에 요청하지 않는다)
-    if (apply && checkOn()) await checkUrls(market, cc, (await Promise.all(items.map(async (it) => imageUrls(await latestText(it))))).flat());
+    if (apply && checkOn()) await checkUrls(market, cc, (await Promise.all(items.map(async (it) => imageUrls(await diagText(it))))).flat());
     let broken = 0;
     for (const it of items) {
       const e = await indexEntry(it);
@@ -560,6 +729,11 @@ async function reindex({ apply = false, log = () => {} } = {}) {
     log(`  Status: live ${lives.live} · not-live ${lives['not-live']} · unknown ${lives.unknown} (업로드 원본 Status 칸에서 새로 ${lives.found}) · 이미지 깨짐 상품 ${broken}`);
     Object.assign(R.groups[g], { els, lives, broken });
     if (apply && changed) await locked(indexPath(market, cc), () => putJson(indexPath(market, cc), idx));
+    const lv = Object.values(idx).filter((e) => e.st === 'live'), gc = { fix: 0, review: 0, good: 0, downloaded: 0 };
+    for (const e of lv) gc[e.dl ? 'downloaded' : e.lvl || 'good']++;
+    log(`  Clinic (live ${lv.length}): fix ${gc.fix} · review ${gc.review} · good ${gc.good} · downloaded ${gc.downloaded}`);
+    Object.assign(R.groups[g], { clinic: gc });
+    if (apply && sharpOn()) checkLater(market, cc, items.map((it) => it.pid));   // 선명도(2단계)는 오래 걸려 뒤에서 — 끝나는 대로 목록을 다시 쓴다
   }
   return R;
 }
@@ -574,7 +748,7 @@ async function reindex({ apply = false, log = () => {} } = {}) {
  */
 async function purgeUploads(ids, { apply = false, log = () => {} } = {}) {
   const P = new Set((ids || []).map((x) => String(x).trim().toLowerCase()).filter((x) => /^[0-9a-f]{16}$/.test(x)));
-  const R = { mode: apply ? 'apply' : 'dry-run', requested: P.size, recorded: [], pending: [], notFound: [], jobs: [], groups: {},
+  const R = { mode: apply && !dry() ? 'apply' : 'dry-run', requested: P.size, recorded: [], pending: [], notFound: [], jobs: [], groups: {},
     itemsTouched: 0, itemsDeleted: 0, versionsRemoved: 0, occurrencesRemoved: 0, files: 0, texts: 0, excludedAdded: 0, changed: false };
   if (!P.size) return R;
   const groups = new Set(), files = new Set(), dropKeys = [];
@@ -658,6 +832,7 @@ async function purgeUploads(ids, { apply = false, log = () => {} } = {}) {
     });
   }
   await del([...dropKeys, ...delFiles, ...delTexts]);
+  for (const g of groups) { latestMemo.delete(g.replace('/', '-')); scopeMemo.delete(g.replace('/', '-')); }
   return R;
 }
 
@@ -684,7 +859,7 @@ async function recordUpload(a) {
     if (st && byPid.get(pid).status == null) byPid.get(pid).status = st.slice(0, 40);
   }
   const pendSt = (await getJson(statusPendingPath(a.market, a.country))) || {};   // 상태 목록이 먼저 온 상품
-  const done = [], man = { upload: a.upload, market: a.market, country: a.country, fileName: a.fileName || '', uploadAt, exportAt: ex, file,
+  const done = [], man = { upload: a.upload, market: a.market, country: a.country, fileName: a.fileName || '', uploadAt, exportAt: ex, file, ...(a.by ? { by: a.by } : {}),
     sheet: a.sheet, col: a.cols.desc, items: {}, stats: { newItems: 0, newVersions: 0, same: 0 } };
   await pool([...byPid.values()], 8, async (p) => {
     const h = await putText(p.text);
@@ -696,6 +871,7 @@ async function recordUpload(a) {
       setModel(item, p.model, p.by);
       const before = item.versions.length;
       const v = applyOccurrence(item, 'upload', h, normKey(p.text), occ);
+      if (item.verdict && !verdictOf(item)) dropVerdict(item, { id: 'upload', name: man.fileName }, 'text changed');   // 설명이 바뀌면 사람 판정을 지우고 다시 진단
       if (!item.status && pendSt[p.pid]) applyStatus(item, pendSt[p.pid]);
       if (p.status != null) setStatus(item, p.status, occ);
       await putJson(itemPath(a.market, a.country, p.pid), item);
@@ -706,6 +882,7 @@ async function recordUpload(a) {
   });
   await saveIndex(a.market, a.country, done);
   await putJson(`archive/uploads/${a.upload}.json`, man);
+  latestMemo.delete(`${a.market}-${a.country}`);
   if (!dry()) checkLater(a.market, a.country, done.map((it) => it.pid));   // 설명 안 이미지가 열리는지 (기다리지 않는다)
   return man;
 }
@@ -793,7 +970,9 @@ async function recordStatusList(o, a, list) {
     for (const [pid, ev] of Object.entries(pend)) if (wins(ev, cur[pid])) cur[pid] = ev;
     await putJson(statusPendingPath(market, country), cur);
   });
-  await putJson(`archive/uploads/${o.upload}.json`, { upload: o.upload, kind: 'status-list', market, country, fileName: o.fileName || '', uploadAt, day, items: {}, stats: R });
+  latestMemo.delete(`${market}-${country}`);
+  await putJson(`archive/uploads/${o.upload}.json`, { upload: o.upload, kind: 'status-list', market, country, fileName: o.fileName || '', uploadAt, day, items: {}, stats: R, ...(o.by ? { by: o.by } : {}),
+    ...(o.buf ? { file: await putFile(o.buf) } : {}) });   // 원본 사본 (Excel 관리에서 다시 받기 — 예전 상태 목록 기록에는 없음)
   const reason = `상태 갱신 ${R.n}개 (live ${R.live} / not-live ${R.notLive})${R.older ? ` · 더 최근 근거가 있어 그대로 ${R.older}` : ''}${R.pending ? ` · 아직 기록 없는 상품 ${R.pending}(처음 기록될 때 적용)` : ''}`;
   console.log(`[archive] 상태 목록 ${o.fileName || o.upload} (${market}/${country}, ${day}): ${reason}`);
   return { status: 'status-list', reason, market, country, day, ...R };
@@ -848,6 +1027,9 @@ async function recordAllNow(o) {
   const held = await getJson(`archive/pending/${o.upload}.json`);
   if (held && !held.resolved && !forced) return { status: 'skip', reason: 'pending — needs assign' };   // 다시 돌려도 그대로 (지정해야 기록)
   const a = o.analysis;
+  // 정한 마켓(탭 · 작업 · 지정)과 엑셀이 가리키는 마켓이 다르면 기록하지 않는다 (2026-12-04 — Lazada 파일이 Shopee TH 로 기록된 일)
+  const want = MARKETS.includes(o.market) ? o.market : o.job && MARKETS.includes(o.job.channel) ? o.job.channel : '';
+  if (want && MARKETS.includes(a.channel) && a.channel !== want && !o.force) return { status: 'skip', reason: 'wrong market', selected: want, detected: a.channel };
   if (!a.cols || !a.cols.desc) {   // 설명 칸 없음 + 상품 ID · Live(Status) 칸 → 상태 목록 (버전 없이 상태만)
     const list = statusList(o.wb || await xlsx.load(o.buf));
     if (list.size) return recordStatusList(o, a, list);
@@ -863,7 +1045,7 @@ async function recordAllNow(o) {
   }
   if (reason) return { status: 'skip', reason };
   const man = await recordUpload({ upload: o.upload, buf: o.buf, wb: o.wb, market, country, fileName: o.fileName, uploadAt: o.uploadAt,
-    sheet: a.sheet, cols: a.cols, rows: o.rows });
+    sheet: a.sheet, cols: a.cols, rows: o.rows, by: o.by });
   if (!man) return { status: 'skip', reason: 'sheet not found' };
   const pend = await getJson(`archive/pending/${o.upload}.json`);
   if (pend && !pend.resolved) await putJson(`archive/pending/${o.upload}.json`, { ...pend, resolved: { market, country, at: Date.now() } });
@@ -1006,8 +1188,14 @@ const verView = (x) => { const ts = x.seen.slice().sort((a, b) => msOf(a) - msOf
   return { v: x.v, kind: x.kind, when: whenOf(ts[0]), until: ts.length > 1 ? whenOf(ts[ts.length - 1]) : null, uploads: x.seen.filter((o) => o.kind === 'upload').length, fileName: x.seen[0].fileName || '' }; };
 // 목록 · 요약이 같이 쓰는 거르기 (유형 필터 전까지) — 유형이 없는 예전 인덱스는 reindex 전까지 '?' 로 센다 (예전 이미지 키는 장수로 새 키)
 async function filtered({ market, country, q, days, batch }) {
-  const idx = (await getJson(indexPath(market, country))) || {};
-  let pids = Object.keys(idx), b = null;
+  let idx = (await getJson(indexPath(market, country))) || {};
+  let pids = Object.keys(idx), b = null, sc = null;
+  if (!batch && (sc = await latestScope(market, country))) {   // 최신 엑셀 한 장의 상품만 · 그 기준 상태로 (배치 범위는 그대로)
+    const all = idx;
+    pids = sc.pids.filter((p) => all[p]);
+    idx = { ...all };
+    for (const p of pids) idx[p] = scopedEntry(sc, p, all[p]);
+  }
   if (batch) {
     b = await getJson(`archive/jobs/${batch}.json`);
     if (!b || b.market !== market || b.country !== country) return { idx, pids: [], b: null, bad: true };
@@ -1016,29 +1204,21 @@ async function filtered({ market, country, q, days, batch }) {
   const s = String(q || '').trim().toLowerCase();
   if (s) pids = pids.filter((p) => p.includes(s) || [idx[p].model, idx[p].sku, idx[p].name].some((x) => String(x || '').toLowerCase().includes(s)));
   if (+days > 0) pids = pids.filter((p) => idx[p].lastMs >= Date.now() - days * 864e5);
-  return { idx, pids, b };
+  return { idx, pids, b, sc };
 }
-// ── 진단: 판매 상태 범위 · 구성 요소 · CLIA 준비 · 고칠 것 ──
-//   status: 'live'(기본) | 'not-live' | 'unknown' | 'all'. 숫자 · 비율 · 고칠 것 모두 그 범위로
-const FIX = ['empty', 'noimg', 'few', 'broken', 'imgonly', 'over'];   // 이 순서가 우선순위
-const SHOPEE_MAX = { chars: 3000, imgs: 12 };
-// 구성 요소: reindex 전 예전 목록 줄(tx · sp 없음)은 예전 한 가지 유형으로 짐작 (이미지가 있으면 글 · 스펙은 모름 → 이미지만)
+// ── PDP Clinic 화면: 판매 상태 범위 · Needs fix / Review / Good / Downloaded · 문제별 ──
+//   status: 'live'(화면 API 기본) | 'not-live' | 'unknown' | 'all'(라이브러리 기본)
+const GROUPS = ['fix', 'review', 'good', 'downloaded'];
+const RAIL = { missing: ['nodesc', 'noimg', 'few', 'testtext'], broken: ['small', 'blurry', 'repeated', 'cantopen'], better: ['mid', 'notext', 'short'] };
+const RAIL_OF = { smallish: 'small', softish: 'blurry' };
+// 왼쪽 패널 묶음 (화면과 같은 나눔): 글이 필수인 나라(TH)는 'No text' 가 Missing 묶음
+const secsOf = (cc) => (ruleOf(cc).text === 'required' ? { missing: [...RAIL.missing, 'notext'], broken: RAIL.broken, better: RAIL.better.filter((k) => k !== 'notext') } : RAIL);   // 레일 한 칸 = Fix 와 Review 단계를 합쳐서 (작은 이미지 · 흐린 이미지)
+const railKeys = (dx) => [...new Set(Object.keys(dx || {}).map((k) => RAIL_OF[k] || k))];
+// 사람 판정(vd)이 진단보다 먼저. 판정 뒤에 CLIA 결과를 받았으면 Downloaded (그 반대면 판정)
+const groupOf = (e) => (e.dl && !(e.vd && e.vdAt > Date.parse(e.dl + (/Z$/.test(e.dl) ? '' : 'Z'))) ? 'downloaded' : e.vd || e.lvl || 'good');
+// 구성 요소 (reindex 전 예전 목록 줄은 예전 한 가지 유형으로 짐작)
 const elementsOf = (e) => [(e.tx ?? e.pdp === 'text') && 'text', (e.sp ?? e.pdp === 'spec') && 'spec', (e.imgs || 0) > 0 && 'img'].filter(Boolean);
 const comboOf = (e) => { const el = elementsOf(e); return comboKey(el.includes('text'), el.includes('spec'), el.includes('img')); };
-const bucketOf = (e) => ((e.imgs || 0) > 0 ? imageType(e.imgs) : null);
-const readyMemo = new WeakMap();
-const normModel = (m) => String(m || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-/** CLIA 준비됨 = 같은 나라 CLIA 제품(크롤 · PDP)이 그 모델로 있다 — 벌크와 같은 제품 목록 · SKU 매칭(bulk-catalog, 읽기만) */
-function readyOf(cc, e) {
-  const cat = require('./bulk-catalog'), idx = cat.productIndex();
-  let m = readyMemo.get(idx); if (!m) readyMemo.set(idx, (m = new Map()));
-  const k = [cc, e.sku, e.model, e.name].join('\u0000');
-  if (!m.has(k)) {
-    const hit = [...cat.matchRow({ sku: e.sku || e.model, parentSku: '', name: e.name }, idx).candidates, ...(idx.byModel.get(normModel(e.model)) || [])];
-    m.set(k, hit.some((slug) => (idx.products[slug] || {}).country === cc));
-  }
-  return m.get(k);
-}
 async function scopeOf(o) {
   const f = await filtered(o);
   if (f.bad) return f;
@@ -1046,71 +1226,105 @@ async function scopeOf(o) {
   const statuses = Object.fromEntries(STATUSES.map((k) => [k, 0]));
   for (const p of f.pids) statuses[statusOf(f.idx[p])]++;
   const pids = status === 'all' ? f.pids : f.pids.filter((p) => statusOf(f.idx[p]) === status);
-  const flagsOf = (p) => {
-    const e = f.idx[p], c = comboOf(e), out = [];
-    if (c === 'none') out.push('empty'); else if (!(e.imgs > 0)) out.push('noimg'); else if (bucketOf(e) === 'img-1-3') out.push('few');
-    if (e.broken) out.push('broken');
-    if (c === 'img') out.push('imgonly');
-    if (o.market === 'shopee' && ((e.len || 0) > SHOPEE_MAX.chars || (e.imgs || 0) > SHOPEE_MAX.imgs)) out.push('over');
-    return out;
-  };
-  const flags = new Map(pids.map((p) => [p, flagsOf(p)]));
-  const ready = new Map(pids.map((p) => [p, readyOf(o.country, f.idx[p])]));
-  return { ...f, pids, status, statuses, flags, ready };
+  const all = Object.values(f.idx);
+  const dataMs = all.reduce((m, e) => Math.max(m, e.lastMs || 0), 0);
+  return { ...f, pids, status, statuses, dataAt: f.sc ? f.sc.at : dataMs ? all.find((e) => e.lastMs === dataMs).last : null };
 }
-const rankOf = (fl) => { const i = FIX.findIndex((k) => fl.includes(k)); return i < 0 ? FIX.length : i; };
 const PAGE = 60, PAGE_MAX = 200;
+// ── PDP Clinic 사람 판정 (2026-12-03 장혁님: "넘기면서 이 PDP 를 Fix now 로 보낼지 Good 으로 보낼지 사용자가 정하게") ──
+//   item.verdict = { v: 'fix' | 'good', by: { id, name } | null, at (ms), key (판정한 때 진단 기준 설명의 내용 키) } — 진단보다 우선
+//   다음 업로드에서 그 상품 설명이 바뀌면(내용 키가 다르면) 지운다 → 다시 진단. 지우기(되돌리기) = v: null.
+//   item.verdicts = 판정 기록 (최근 20건: v · by · at · why)
+const VERDICTS = ['fix', 'good'];
+const diagKey = (it) => { const { up } = latestUpload(it); return up ? up.x.key || up.x.text : null; };
+const verdictOf = (it) => (it.verdict && VERDICTS.includes(it.verdict.v) && it.verdict.key === diagKey(it) ? it.verdict : null);
+const vdEntry = (v) => (v ? { vd: v.v, vdAt: v.at, ...(v.by ? { vdBy: v.by.id, vdName: v.by.name } : {}) } : {});
+const logVerdict = (it, ev) => { it.verdicts = [...(it.verdicts || []), ev].slice(-20); };
+function dropVerdict(it, by, why) { logVerdict(it, { v: null, by, at: Date.now(), why }); delete it.verdict; }
+/** 판정 저장 (v: 'fix' | 'good' | null=지우기) → 목록 줄 (묶음 포함). who = 로그인 계정 { id, name } (계정 꺼짐이면 null) */
+async function setVerdict(market, cc, pid, v, who) {
+  if (v !== null && !VERDICTS.includes(v)) return { error: 'bad verdict' };
+  let entry = null;
+  const ok = await locked(itemPath(market, cc, pid), async () => {
+    const it = await getJson(itemPath(market, cc, pid));
+    if (!it || !it.versions.length) return false;
+    const by = who ? { id: String(who.id), name: String(who.name || '').slice(0, 80) } : null;
+    if (v) { it.verdict = { v, by, at: Date.now(), key: diagKey(it) }; logVerdict(it, { v, by, at: it.verdict.at }); } else if (it.verdict) dropVerdict(it, by, 'undo');
+    await putJson(itemPath(market, cc, pid), it);
+    await saveIndex(market, cc, [it]);
+    entry = (await getJson(indexPath(market, cc)))[pid];
+    return true;
+  });
+  return ok ? { pid, verdict: entry.vd || null, group: groupOf(entry), vdBy: entry.vdBy || null, vdName: entry.vdName || null, vdAt: entry.vdAt || null } : { error: 'not found' };
+}
+/** 한 상품의 카드 · 상세용 PDP: 설명을 위에서부터 (글 · 이미지 + 잰 값 + 그 이미지의 문제) · 문제 목록(번호 = 순서) */
+async function clinicView(market, cc, pid) {
+  const it = await getJson(itemPath(market, cc, pid));
+  if (!it || !it.versions.length) return null;
+  const text = await diagText(it), d = await diagnoseText(market, cc, text), cache = await checkCache(market, cc);
+  let n = -1;
+  const pdp = blocks(text).map((b) => {
+    if (b.t !== 'img') return { t: 'text', v: b.v.slice(0, 2000) };
+    if (!/^https?:\/\//i.test(b.src)) return null;
+    n++;
+    const m = cache.get(b.src) || {}, i = n;
+    return { t: 'img', src: b.src, thumb: thumbUrl(b.src), i, w: m.w || null, h: m.h || null, b: m.b || null, s: m.s ?? null,
+      p: d.problems.map((x, k) => (x.img === i ? k : -1)).filter((k) => k >= 0) };
+  }).filter(Boolean);
+  return { pdp, problems: d.problems, level: d.level, width: CLINIC.WIDTH[market] || 873 };
+}
 /**
- * 목록 한 쪽. 거르기: status · combo(조합 하나) · el(요소 하나, 겹침) · ib(이미지 장수 구간 img-1-3 …) · fix(고칠 것 하나 또는 any) · ready(1 · 0).
- * 정렬: 고칠 것 우선순위(비어 있음 > 이미지 없음 > 1–3장 > 깨짐 > 이미지만 > 한도 초과), 같은 단계는 CLIA 준비됨 먼저, 그다음 최근 것.
- * ids=1 이면 거른 상품 ID 전부만 (복사용). next = 다음 쪽 offset (없으면 null)
+ * 목록 한 쪽. group: fix | review | good | downloaded (없으면 전부) · p: 레일 문제 하나 · status · q · days · batch · offset · limit.
+ * 정렬: 문제 많은 것 먼저 → 최근. ids=1 이면 거른 상품 ID 전부만 (Fix 넘기기 · 선택). view=1 이면 쪽마다 PDP · 문제 목록까지
  */
-async function list({ market, country, q, days, batch, status, pdp, combo, el, ib, fix, ready, ids, offset = 0, limit = PAGE }) {
+async function list({ market, country, q, days, batch, status, pdp, combo, group, p, ids, view, offset = 0, limit = PAGE }) {
   const s = await scopeOf({ market, country, q, days, batch, status });
   if (s.bad) return { items: [], total: 0, offset: 0, next: null, batch: null };
   const idx = s.idx;
   let pids = s.pids;
-  if (PDP.TYPES.includes(pdp)) pids = pids.filter((p) => pdpKey(idx[p]) === pdp);   // 예전 한 가지 유형 (호환)
-  if (COMBOS.includes(combo)) pids = pids.filter((p) => comboOf(idx[p]) === combo);
-  if (ELEMENTS.includes(el)) pids = pids.filter((p) => elementsOf(idx[p]).includes(el));
-  if (PDP.TYPES.includes(ib) && /^img-/.test(ib)) pids = pids.filter((p) => bucketOf(idx[p]) === ib);
-  if (fix === 'any') pids = pids.filter((p) => s.flags.get(p).length);
-  else if (FIX.includes(fix)) pids = pids.filter((p) => s.flags.get(p).includes(fix));
-  if (ready === '1' || ready === '0') pids = pids.filter((p) => s.ready.get(p) === (ready === '1'));
-  const rank = new Map(pids.map((p) => [p, rankOf(s.flags.get(p))]));
-  pids.sort((x, y) => rank.get(x) - rank.get(y) || (s.ready.get(y) - s.ready.get(x)) || idx[y].lastMs - idx[x].lastMs || x.localeCompare(y));
+  if (PDP.TYPES.includes(pdp)) pids = pids.filter((x) => pdpKey(idx[x]) === pdp);   // 예전 한 가지 유형 (호환)
+  if (COMBOS.includes(combo)) pids = pids.filter((x) => comboOf(idx[x]) === combo);
+  if (GROUPS.includes(group)) pids = pids.filter((x) => groupOf(idx[x]) === group);
+  if (p) pids = pids.filter((x) => railKeys(idx[x].dx).includes(p));
+  pids.sort((x, y) => (idx[y].pn || 0) - (idx[x].pn || 0) || idx[y].lastMs - idx[x].lastMs || x.localeCompare(y));
   if (ids) return { total: pids.length, ids: pids, status: s.status };
   const o = Math.max(0, +offset || 0), n = Math.min(PAGE_MAX, Math.max(1, +limit || PAGE));
-  const page = await Promise.all(pids.slice(o, o + n).map(async (p) => {
-    const e = idx[p];
+  const page = await Promise.all(pids.slice(o, o + n).map(async (x) => {
+    const e = idx[x];
     let thumb = e.thumb ? thumbUrl(e.thumb) : '';
     if (e.thumb && !/\/media\/slices\//.test(e.thumb)) { const m = await getJson(`archive/img/${imgKey(e.thumb)}.json`); if (m && m.ok) thumb = `/api/v1/archive/img/${imgKey(e.thumb)}`; }   // CLIA 사본이 있으면 그것
-    const body = !(e.imgs > 0) && elementsOf(e).length && e.body === undefined ? await bodyOf(market, country, p) : e.body;
-    return { pid: p, ...e, pdp: pdpKey(e) || '?', combo: comboOf(e), elements: elementsOf(e), status: statusOf(e), thumb, full: e.thumb || '',
-      ...(body !== undefined ? { body } : {}), flags: s.flags.get(p), ready: s.ready.get(p) };
+    const body = !(e.imgs > 0) && elementsOf(e).length && e.body === undefined ? await bodyOf(market, country, x) : e.body;
+    return { pid: x, ...e, pdp: pdpKey(e) || '?', combo: comboOf(e), elements: elementsOf(e), status: statusOf(e), group: groupOf(e), rail: railKeys(e.dx),
+      thumb, full: e.thumb || '', ...(body !== undefined ? { body } : {}), ...(view ? { view: await clinicView(market, country, x) } : {}) };
   }));
   return { total: pids.length, offset: o, next: o + n < pids.length ? o + n : null, items: page, status: s.status,
     batch: s.b && { job: s.b.job, fileName: s.b.outName || s.b.fileName, at: s.b.at } };
 }
 /**
- * 요약 (같은 거르기 · 판매 상태 범위, 다른 필터 없이):
- *   combos 조합별 수(겹치지 않음, 합 = total) · pct(합 100) · elements 요소별 수(겹침, 합 ≥ total) · buckets 이미지 장수 구간(이미지 있는 것 안)
- *   statuses 판매 상태별 수(범위와 상관없이) · fix 고칠 것별 { n, ready } (한 상품이 여러 항목에 들 수 있다) · fixTotal · fixReady
+ * 요약 (같은 거르기 · 판매 상태 범위): groups 묶음별 수 (합 = total) · rail[묶음] 문제별 수 (한 상품이 여러 문제에 들 수 있다) ·
+ * statuses 판매 상태별 수 (범위와 상관없이) · dataAt 그 마켓 · 국가의 가장 최근 업로드 시각 · combos (구성 요소 조합, 합 = total)
  */
 async function summary(o) {
   const s = await scopeOf(o);
   const zero = (ks) => Object.fromEntries(ks.map((k) => [k, 0]));
-  if (s.bad) return { total: 0, combos: zero(COMBOS), pct: zero(COMBOS), elements: zero(ELEMENTS), buckets: zero(IMAGE_BUCKETS.map(bucketKey)), status: 'live', statuses: zero(STATUSES), fix: {}, fixTotal: 0, fixReady: 0 };
-  const combos = zero(COMBOS), elements = zero(ELEMENTS), buckets = zero(IMAGE_BUCKETS.map(bucketKey));
-  for (const p of s.pids) { const e = s.idx[p]; combos[comboOf(e)]++; for (const k of elementsOf(e)) elements[k]++; const b = bucketOf(e); if (b) buckets[b]++; }
-  const fix = Object.fromEntries(FIX.filter((k) => k !== 'over' || o.market === 'shopee').map((k) => [k, { n: 0, ready: 0 }]));
-  let fixTotal = 0, fixReady = 0;
-  for (const p of s.pids) {
-    const fl = s.flags.get(p), r = s.ready.get(p);
-    for (const k of fl) { fix[k].n++; if (r) fix[k].ready++; }
-    if (fl.length) { fixTotal++; if (r) fixReady++; }
+  const railZero = () => zero(Object.values(RAIL).flat());
+  if (s.bad) return { total: 0, groups: zero(GROUPS), rail: Object.fromEntries(GROUPS.map((g) => [g, railZero()])), status: 'live', statuses: zero(STATUSES), dataAt: null, combos: zero(COMBOS), pct: zero(COMBOS) };
+  const groups = zero(GROUPS), rail = Object.fromEntries(GROUPS.map((g) => [g, railZero()])), combos = zero(COMBOS);
+  // secs[묶음][Missing · Looks broken · Could be better] = 그 묶음 안 문제가 하나라도 있는 상품 수 (숫자 칸과 같은 단위)
+  const SEC = Object.entries(secsOf(o.country)), secs = Object.fromEntries(GROUPS.map((g) => [g, zero(SEC.map((x) => x[0]))]));
+  for (const x of s.pids) {
+    const e = s.idx[x], g = groupOf(e), ks = railKeys(e.dx);
+    groups[g]++; combos[comboOf(e)]++;
+    for (const k of ks) if (k in rail[g]) rail[g][k]++;
+    for (const [sec, list] of SEC) if (ks.some((k) => list.includes(k))) secs[g][sec]++;
   }
-  return { total: s.pids.length, combos, pct: percents(combos, s.pids.length), elements, buckets, status: s.status, statuses: s.statuses, fix, fixTotal, fixReady };
+  // 가장 최근 업로드 파일에 없는 상품 (Fix 로 넘길 수 없다 — 화면이 고른 것 중 몇 개인지 작게)
+  const man = await latestUploadOfMemo(o.market, o.country), notInLatest = man ? s.pids.filter((x) => !(man.items && x in man.items)) : [];
+  const keys = keysFor(o.country);
+  return { total: s.pids.length, groups, rail, secs, status: s.status, statuses: s.statuses, dataAt: s.dataAt, combos, pct: percents(combos, s.pids.length),
+    ...(await uploadHistory(o.market, o.country)),
+    width: CLINIC.WIDTH[o.market] || 873, textRule: ruleOf(o.country).text, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
+    notInLatest, checking: checkingOf(o.market, o.country) };
 }
 function percents(counts, total) {
   const pct = Object.fromEntries(Object.keys(counts).map((k) => [k, total ? Math.round((counts[k] * 100) / total) : 0]));
@@ -1146,8 +1360,12 @@ router.get('/api/v1/archive/list', async (req, res) => {
     const j = await require('./bulk-jobs').getJob(batch);
     if (j && j.status === 'ready' && !(await getJson(`archive/jobs/${batch}.json`))) { const d = await require('./bulk-jobs').deliver(j); if (!d.error) await pending.get(batch); }
   }
-  res.json(await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, fix: req.query.fix, ready: req.query.ready,
-    status: req.query.status || 'live', combo: req.query.combo, el: req.query.el, ib: req.query.ib, ids: req.query.ids === '1', offset: req.query.offset, limit: req.query.limit }));
+  const r = await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, combo: req.query.combo,
+    status: req.query.status || 'live', group: req.query.group, p: req.query.p, ids: req.query.ids === '1', view: req.query.view === '1', offset: req.query.offset, limit: req.query.limit });
+  // 사람 판정을 한 사람이 지금 보는 사람인지 (계정이 꺼져 있어 누군지 모르면 false)
+  const me = req.user && req.user.kind === 'user' ? req.user.id : null;
+  for (const x of r.items || []) if (x.vd) x.vdMine = !!(x.vdBy && me && x.vdBy === me);   // 누가 정했는지 모르면(계정 꺼짐) 화면이 "Set manually"
+  res.json(r);
 });
 //   GET /api/v1/archive/summary?market=&country=&q=&days=&batch= → PDP 유형별 상품 수 (합계 = total)
 router.get('/api/v1/archive/summary', async (req, res) => {
@@ -1156,13 +1374,213 @@ router.get('/api/v1/archive/summary', async (req, res) => {
   const batch = /^[0-9a-f]{16}$/.test(req.query.batch || '') ? req.query.batch : null;
   res.json(await summary({ market, country, q: req.query.q, days: +req.query.days || 0, batch, status: req.query.status || 'live' }));
 });
+//   POST /api/v1/archive/verdict { market, country, pid, v: 'fix' | 'good' | null } → { pid, verdict, group, vdBy, vdName, vdAt } — 사람 판정 (null = 되돌리기)
+router.post('/api/v1/archive/verdict', express.json(), async (req, res) => {
+  const b = req.body || {}, { market, country, pid } = params({ market: b.market, country: b.country, pid: b.pid });
+  if (!market || !country || !pid || !(b.v === null || VERDICTS.includes(b.v))) return res.status(400).json({ error: 'market, country, pid and v (fix | good | null) required' });
+  const w = req.user && req.user.kind === 'user' ? { id: req.user.id, name: req.user.name } : null;
+  const r = await setVerdict(market, country, pid, b.v, w);
+  if (r.error) return res.status(r.error === 'not found' ? 404 : 400).json(r);
+  res.json(r);
+});
 //   GET /api/v1/archive/item?market=&country=&pid=&v= → 버전 목록 + 고른 버전과 바로 앞 버전 (PDP 블록, 변경 전 이미지는 사본 주소)
 router.get('/api/v1/archive/item', async (req, res) => {
   const { market, country, pid } = params(req.query);
   if (!market || !country || !pid) return res.status(400).json({ error: 'market, country and pid required' });
   const r = await compare(market, country, pid, req.query.v);
   if (!r) return res.status(404).json({ error: 'not found' });
-  res.json(r);
+  const sc = await latestScope(market, country);   // 판매 상태 = 최신 엑셀 기준 (목록과 같게)
+  if (sc) { const x = sc.st.get(pid); Object.assign(r, { status: x ? x.v : 'unknown', statusAt: x ? x.at : null, statusFile: x ? x.fileName : '', statusBy: x ? x.by : '', inLatest: sc.pids.includes(pid) }); }
+  res.json({ ...r, clinic: await clinicView(market, country, pid) });   // PDP Clinic 상세: 가장 최근 업로드의 PDP · 문제 목록
+});
+
+// ── PDP Clinic: 새 엑셀 기록 · Fix with CLIA 넘기기 (2026-12-03) ──
+//   POST /api/v1/archive/upload?name=&country=[&market=] (엑셀 본문) → Archive 에만 기록 (벌크 작업 · LG.com 조회 없음) → 바로 다시 진단
+//   응답 (2026-12-03 — 화면이 결과 한 줄을 그린다):
+//     성공      { status: 'recorded', fileName, market, country, at (엑셀을 받은 때), products, live, new, changed, same, fixBefore, fixAfter,
+//                 checking (이미지를 뒤에서 재는 중 — 화면은 summary.checking 이 false 가 되면 Needs fix 숫자를 다시) }
+//     상태 목록 { status: 'status-list', fileName, market, country, at, live, notLive, pending }
+//     안 됨     { status: 'skip', code: no_desc | no_id | no_rows | market_unknown | country_unknown | wrong_country(+detected) | wrong_market(+selected, detected) | same_file(+at, sameFile) | not_excel | excluded | not_recorded }
+//     unused: true (+latest) = 숫자에 쓰이지 않음 (최신 엑셀보다 오래된 파일 · 목록, 최신 엑셀에 Status 칸이 있을 때의 상태 목록) — 기록만
+const SKIP_CODE = { 'no description column': 'no_desc', 'no product ID column': 'no_id', 'no product rows': 'no_rows', 'market unknown': 'market_unknown',
+  'country unknown': 'country_unknown', 'status list: market unknown': 'market_unknown', 'status list: country unknown': 'country_unknown', excluded: 'excluded', 'wrong market': 'wrong_market' };
+router.post('/api/v1/archive/upload', express.raw({ type: () => true, limit: '40mb' }), async (req, res) => {
+  const buf = req.body;
+  if (!Buffer.isBuffer(buf) || !buf.length) return res.status(400).json({ status: 'skip', code: 'not_excel', error: 'file required (.xlsx body)' });
+  const fileName = String(req.query.name || 'upload.xlsx').replace(/[\x00-\x1f\\/:*?"<>|]+/g, '_').slice(0, 150);
+  const cc = ccOk(req.query.country) ? req.query.country : '';
+  const skip = (code, extra = {}) => { console.log(`[archive] clinic upload ${fileName}: ${code}`); return res.status(400).json({ status: 'skip', code, fileName, ...extra }); };
+  let wb, a;
+  try { wb = await xlsx.load(buf); a = require('./bulk-routes').analyze(wb, fileName); } catch (e) { return skip('not_excel'); }
+  const upload = crypto.randomBytes(8).toString('hex'), uploadAt = Date.now();
+  const by = req.user && req.user.kind === 'user' ? { id: req.user.id, name: req.user.name || '' } : null;   // 업로드 기록의 '누가' (계정이 꺼져 있으면 없음)
+  // 마켓: 고른 탭(market) — 엑셀(파일 이름 · 칸 · 설명 이미지 주소)이 다른 마켓을 가리키면 기록하지 않는다 (2026-12-04). 탭이 없으면 엑셀 판정
+  const tab = MARKETS.includes(req.query.market) ? req.query.market : '';
+  if (tab && MARKETS.includes(a.channel) && a.channel !== tab) {
+    console.log(`[archive] clinic upload ${fileName}: wrong market (tab ${tab}, file ${a.channel} — ${(a.channelWhy && a.channelWhy.why || []).join(', ')})`);
+    return skip('wrong_market', { selected: tab, detected: a.channel });
+  }
+  const market = tab || (MARKETS.includes(a.channel) ? a.channel : '');
+  // 상태 목록 (설명 칸 없음 + 상품 ID · Live/Status 칸): 버전 없이 상태만
+  if ((!a.cols || !a.cols.desc) && statusList(wb).size) {
+    const r = await recordAll({ upload, buf, wb, analysis: a, rows: rowsOf(a), selected: cc, fileName, uploadAt, by, ...(market ? { market } : {}) });
+    if (r.status !== 'status-list') return skip(SKIP_CODE[r.reason] || 'not_recorded');
+    // 숫자에 쓰이지 않는 목록 (최신 엑셀에 Status 칸이 있거나, 최신 엑셀보다 오래된 목록) → 기록만 — 화면이 한 줄로
+    const sc = await latestScope(r.market, r.country), used = sc && sc.by === 'status-list' && sc.lists.some((l) => l.upload === upload);
+    return res.json({ status: 'status-list', fileName, market: r.market, country: r.country, at: r.day, live: r.live, notLive: r.notLive, pending: r.pending,
+      ...(sc && !used ? { unused: true, latest: sc.fileName } : {}) });
+  }
+  if (!a.cols || !a.cols.desc) return skip('no_desc');
+  if (!a.cols.id) return skip('no_id');
+  const rows = rowsOf(a);
+  if (!rows.length) return skip('no_rows');
+  if (!market) return skip('market_unknown');
+  if (!cc) return skip('country_unknown');
+  // 고른 나라와 다른 엑셀 (벌크 업로드와 같은 판정 — 상품 ID 히스토리 · 모델 코드 · 태국 문자) → 기록하지 않는다
+  const bad = await require('./bulk-country').check(a, cc, require('./bulk-routes').analyze, (b) => xlsx.load(b));
+  if (bad) return skip('wrong_country', { selected: cc, detected: bad.detected });
+  // 같은 파일을 이미 올렸음 → 변화 없음
+  const fh = sha(buf), same = (await uploadsOf(market, cc)).find((m) => m.file === fh);
+  if (same) return skip('same_file', { at: same.at, sameFile: same.fileName });
+  const before = (await summary({ market, country: cc, status: 'live' })).groups.fix;
+  const r = await recordAll({ upload, buf, wb, analysis: a, rows, selected: cc, fileName, uploadAt, market, country: cc, by });
+  if (r.status !== 'recorded') return skip(SKIP_CODE[r.reason] || 'not_recorded', r.detected ? { selected: r.selected, detected: r.detected } : {});
+  const pids = Object.keys(r.man.items), sum = await summary({ market, country: cc, status: 'live' }), after = sum.groups.fix;
+  const sc = await latestScope(market, cc), mine = sc && sc.upload === r.man.upload;   // 이 파일이 최신 엑셀이면 그 Live 수 (예전 내보내기면 지금 숫자는 그대로)
+  console.log(`[archive] clinic upload ${fileName}: recorded ${pids.length} (new ${r.man.stats.newItems} · changed ${r.man.stats.newVersions} · same ${r.man.stats.same}) · fix ${before} → ${after}`);
+  res.json({ status: 'recorded', upload, fileName, market, country: cc, at: r.man.exportAt || new Date(uploadAt).toISOString(), products: pids.length,
+    live: mine ? sum.statuses.live : pids.filter((x) => scopedStatus(sc, x) === 'live').length, ...(mine ? {} : { unused: true, latest: sc && sc.fileName }), new: r.man.stats.newItems, changed: r.man.stats.newVersions, same: r.man.stats.same,
+    fixBefore: before, fixAfter: after, checking: checkingOf(market, cc) });
+});
+// 그 마켓 · 국가의 업로드 기록 (상태 목록 포함, 최근 것 먼저) — 30초 · 새 업로드를 기록하면 비움
+const latestMemo = new Map();
+async function uploadsOf(market, cc) {
+  const k = `${market}-${cc}`, m = !dry() && latestMemo.get(k);   // 미리 보기(dry-run) 안에서는 기억을 읽지도 쓰지도 않는다
+  if (m && Date.now() - m.at < 30000) return m.v;
+  const v = [];
+  for (const key of await listKeys('archive/uploads/')) {
+    const x = await getJson(key);
+    if (!x || x.market !== market || x.country !== cc) continue;
+    const at = x.kind === 'status-list' ? x.day : x.exportAt || new Date(x.uploadAt).toISOString();   // 엑셀을 받은 때 (파일 이름의 내보내기 시각, 없으면 올린 때)
+    v.push({ ...x, at, ms: x.kind === 'status-list' ? Date.parse(x.day + 'T00:00:00Z') : x.exportAt ? Date.parse(x.exportAt + 'Z') : x.uploadAt });
+  }
+  v.sort((p, q) => q.ms - p.ms || (q.uploadAt || 0) - (p.uploadAt || 0));
+  if (!dry()) latestMemo.set(k, { v, at: Date.now() });
+  return v;
+}
+/**
+ * 업로드 기록 (2026-12-03 — 언제 어떤 엑셀을 올렸는지): 올린 때(uploadAt) 최근 것부터 최대 HIST_MAX 개 · uploadsN = 전부
+ *   { upload (id), file (원본 사본이 있는지 — GET /api/v1/archive/upload/file), uploadAt (ms), at (엑셀을 받은 때 = 기준일), fileName, kind: 'upload' | 'status-list', by (올린 사람 이름, 계정이 꺼져 있으면 ''),
+ *     upload → products · new · changed · same / status-list → live · notLive }
+ */
+const HIST_MAX = 200;
+async function uploadHistory(market, cc) {
+  const all = [...(await uploadsOf(market, cc))].sort((p, q) => (q.uploadAt || q.ms || 0) - (p.uploadAt || p.ms || 0));
+  return { uploadsN: all.length, uploads: all.slice(0, HIST_MAX).map((m) => {
+    const st = m.stats || {}, base = { upload: m.upload, file: !!m.file, uploadAt: m.uploadAt || m.ms || null, at: m.at, fileName: m.fileName, kind: m.kind === 'status-list' ? 'status-list' : 'upload', by: m.by ? String(m.by.name || m.by.id || '') : '' };
+    return m.kind === 'status-list' ? { ...base, live: st.live || 0, notLive: st.notLive || 0 }
+      : { ...base, products: Object.keys(m.items || {}).length, new: st.newItems || 0, changed: st.newVersions || 0, same: st.same || 0 };
+  }) };
+}
+const latestUploadOfMemo = async (market, cc) => (await uploadsOf(market, cc)).find((m) => m.kind !== 'status-list' && m.file) || null;
+/**
+ * 숫자의 기준 = 그 마켓 · 나라의 최신 엑셀 한 장 (2026-12-04 장혁님: 누적이 아니라 대체)
+ *   상품: 가장 최근 업로드(설명 칸 있는 파일, 상태 목록 말고)에 있는 상품만 — 예전 파일에만 있던 상품은 숫자에서 빠진다 (기록 · 버전은 그대로).
+ *   판매 상태: ① 그 파일에 Status 칸이 있으면 그 값만 (빈칸 = 모름) ② 없으면 그 파일과 같은 날이거나 더 새 상태 목록 (새 것 먼저)
+ *   ③ 둘 다 없으면 전부 모름 ("No live status"). 예전 파일 · 예전 목록의 상태는 끌어오지 않는다.
+ * → { upload, fileName, at, day, pids, st: Map(pid → { v, by, at, fileName }), by: 'status-column' | 'status-list' | 'none', lists } | null (업로드 기록 없음)
+ */
+const scopeMemo = new Map(), fileStatusMemo = new Map(), listMemo = new Map();
+async function listStatuses(m, idx) {   // 상태 목록 하나 → Map(pid → { live, raw, by })
+  if (listMemo.has(m.upload)) return listMemo.get(m.upload);
+  let out = null;
+  try { const buf = m.file ? await getFile(m.file) : null; if (buf) out = statusList(await xlsx.load(buf)); } catch (e) { console.warn('[archive] status list', m.upload, e.message); }
+  if (!out) {   // 예전 상태 목록 기록 (원본 사본 없음): 그 목록에서 상태를 받은 상품만 (목록의 날짜 · 파일 이름이 같은 것)
+    out = new Map();
+    for (const [pid, e] of Object.entries(idx)) if (e.st && e.stFile === m.fileName && String(e.stAt || '').slice(0, 10) === m.day) out.set(pid, { live: e.st === 'live', raw: '', by: e.stBy || 'live-list' });
+  } else if (!dry()) listMemo.set(m.upload, out);
+  return out;
+}
+async function latestScope(market, cc) {
+  const ups = await uploadsOf(market, cc);
+  const man = ups.find((m) => m.kind !== 'status-list');
+  if (!man) return null;
+  const day = String(man.at || '').slice(0, 10);
+  const newer = ups.filter((m) => m.kind === 'status-list' && m.day >= day);   // 최신 엑셀과 같은 날 · 더 새 상태 목록 (uploadsOf 순서 = 새 것 먼저)
+  const sig = [man.upload, ...newer.map((m) => m.upload)].join(',');
+  const hit = !dry() && scopeMemo.get(`${market}-${cc}`);
+  if (hit && hit.sig === sig && Date.now() - hit.t < 30000) return hit.v;
+  const pids = Object.keys(man.items || {}), st = new Map();
+  let by = 'none';
+  const col = man.file ? await statusesOf(man.upload, fileStatusMemo) : null;
+  if (col) {
+    by = 'status-column';
+    for (const p of pids) { const raw = col.get(p); if (raw) st.set(p, { v: liveWord(raw) ? 'live' : 'not-live', by, raw: raw.slice(0, 40), at: man.at, fileName: man.fileName || '' }); }
+  } else if (newer.length) {
+    by = 'status-list';
+    const idx = (await getJson(indexPath(market, cc))) || {};
+    for (const m of newer) {
+      const l = await listStatuses(m, idx);
+      for (const p of pids) { const x = !st.has(p) && l.get(p); if (x) st.set(p, { v: x.live ? 'live' : 'not-live', by: x.by, raw: x.raw, at: m.day, fileName: m.fileName || '' }); }
+    }
+  }
+  const v = { upload: man.upload, fileName: man.fileName || '', at: man.at, day, pids, st, by, lists: newer.map((m) => ({ upload: m.upload, fileName: m.fileName, day: m.day })) };
+  if (!dry()) scopeMemo.set(`${market}-${cc}`, { sig, v, t: Date.now() });
+  return v;
+}
+const scopedStatus = (sc, pid) => { const x = sc && sc.st.get(pid); return x ? x.v : 'unknown'; };
+/** 목록 줄을 최신 엑셀 기준 상태로 (st · stBy · stAt · stFile 만 바꾼 사본) */
+function scopedEntry(sc, pid, e) {
+  const { st: _a, stBy: _b, stAt: _c, stFile: _d, ...rest } = e, x = sc.st.get(pid);
+  return x ? { ...rest, st: x.v, stBy: x.by, stAt: x.at, stFile: x.fileName } : rest;
+}
+/** 그 마켓 · 국가의 가장 최근 업로드(상태 목록 말고) 기록 */
+async function latestUploadOf(market, cc) { latestMemo.delete(`${market}-${cc}`); return latestUploadOfMemo(market, cc); }
+//   GET /api/v1/archive/upload/file?market=&country=&upload= → 그때 올린 엑셀 그대로 (Excel 관리 · 업로드 기록). 기록의 마켓 · 나라가 다르면 404 (다른 법인 것을 주소로 받지 못하게)
+router.get('/api/v1/archive/upload/file', async (req, res) => {
+  const { market, country } = params(req.query), id = String(req.query.upload || '');
+  if (!market || !country || !/^[0-9a-f]{16}$/.test(id)) return res.status(400).json({ error: 'market, country and upload required' });
+  const man = await getJson(`archive/uploads/${id}.json`);
+  if (!man || man.market !== market || man.country !== country || !man.file) return res.status(404).json({ error: 'not found' });
+  const bytes = await getFile(man.file);
+  if (!bytes) return res.status(404).json({ error: 'file not found' });
+  sendXlsx(res, { name: man.fileName || 'upload.xlsx', bytes });
+});
+//   POST /api/v1/archive/clinic { market, country, pids } → { token, url, inFile, missing } — 저장해 둔 가장 최근 업로드 파일 전체 + 고른 상품만
+router.post('/api/v1/archive/clinic', express.json(), async (req, res) => {
+  const b = req.body || {}, market = MARKETS.includes(b.market) ? b.market : null, country = ccOk(b.country) ? b.country : null;
+  const pids = [...new Set((Array.isArray(b.pids) ? b.pids : []).map(String).filter(pidOk))].slice(0, 5000);
+  if (!market || !country || !pids.length) return res.status(400).json({ error: 'market, country and pids required' });
+  const man = await latestUploadOf(market, country);
+  if (!man) return res.status(404).json({ error: 'no upload for this market and country', code: 'no_upload' });
+  const inFile = pids.filter((x) => man.items && x in man.items), missing = pids.filter((x) => !(man.items && x in man.items));
+  const token = crypto.randomBytes(12).toString('hex');
+  await putJson(`archive/clinic/${token}.json`, { token, market, country, pids: inFile, missing, upload: man.upload, file: man.file, fileName: man.fileName, at: Date.now() });
+  res.json({ token, inFile: inFile.length, missing, fileName: man.fileName, url: `/bulk/?check=1&clinic=${token}&channel=${market}&corp=${country}` });
+});
+const clinicOf = async (t) => (/^[0-9a-f]{24}$/.test(t || '') ? getJson(`archive/clinic/${t}.json`) : null);
+// :token 주소는 권한 표만으로 법인을 알 수 없다 → 묶음에 저장된 나라가 로그인 계정의 담당 법인인지 여기서 (guard 와 같은 모드 규칙: on 일 때만 막는다)
+function corpOk(req, cc) {
+  const g = require('./auth/guard');
+  if (!g.accounts() || g.mode() !== 'on') return true;
+  const w = req.user;
+  return !!(w && (w.all || (w.corps || []).includes(cc)));
+}
+const corpDenied = (res, cc) => res.status(403).json({ error: 'forbidden', code: 'corp_forbidden', corps: [cc] });
+//   GET /api/v1/archive/clinic/:token → { market, country, pids, fileName } · /file → 그 엑셀 (벌크 Check 가 받아 그대로 올린다)
+router.get('/api/v1/archive/clinic/:token', async (req, res) => {
+  const c = await clinicOf(req.params.token);
+  if (!c) return res.status(404).json({ error: 'not found' });
+  if (!corpOk(req, c.country)) return corpDenied(res, c.country);
+  res.json({ market: c.market, country: c.country, pids: c.pids, missing: c.missing, fileName: c.fileName });
+});
+router.get('/api/v1/archive/clinic/:token/file', async (req, res) => {
+  const c = await clinicOf(req.params.token);
+  if (c && !corpOk(req, c.country)) return corpDenied(res, c.country);
+  const buf = c && await getFile(c.file);
+  if (!buf) return res.status(404).json({ error: 'not found' });
+  res.set('Content-Disposition', `attachment; filename="clinic.xlsx"; filename*=UTF-8''${encodeURIComponent(c.fileName || 'clinic.xlsx')}`);
+  res.type(XLSX_TYPE).send(buf);
 });
 //   GET /api/v1/archive/item/original?market=&country=&pid=&v= → 원복용 엑셀 (그 상품 설명 칸만 v-1)
 router.get('/api/v1/archive/item/original', async (req, res) => {
@@ -1185,5 +1603,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, FIX, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, readyOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
-  list, compare, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson };
+module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, CLINIC, CLINIC_RULES, GROUPS, RAIL, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, sharpUrls, imageHeader, diagnose, clinicView, latestUploadOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+  list, compare, setVerdict, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson, latestScope, getFile, forgetMemo: (market, cc) => { latestMemo.delete(`${market}-${cc}`); scopeMemo.delete(`${market}-${cc}`); } };

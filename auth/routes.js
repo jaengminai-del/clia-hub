@@ -30,6 +30,7 @@ const store = require('./store');
 const roles = require('./roles');
 const guard = require('./guard');
 const aiAvatar = require('./ai-avatar');
+const peer = require('./peer');
 
 const router = express.Router();
 const json = express.json({ limit: '64kb' });
@@ -48,12 +49,53 @@ router.use(['/api/v1/auth', '/api/v1/accounts'], (req, res, next) => {
   next();
 });
 const userOf = (req) => (req.user && req.user.kind === 'user' ? store.byId(req.user.id) : null);
+// ── 계정 원본은 하나 (2026-12-04, auth/peer.js) ──
+// staging (AUTH_PEER_URL): 계정을 바꾸는 것은 운영 어드민에서 — 가입 · 비밀번호 · 초대 · 만들기 · 승인 · 중지는 409 peer_managed (역할 · 법인 update 만 staging 에 남는다)
+const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password)$/];
+router.use((req, res, next) => {
+  if (!peer.client() || req.method === 'GET' || !PEER_MANAGED.some((r) => r.test(req.path))) return next();
+  res.status(409).json({ error: 'peer_managed', code: 'peer_managed', manage: peer.base() + '/admin/accounts/' });
+});
+// 운영: staging 이 맡긴 로그인 확인 · 계정 다시 읽기 (서명된 서버 요청만 — 운영 세션은 만들지 않는다)
+router.post('/api/v1/auth/peer/login', json, async (req, res) => {
+  if (!peer.server()) return err(res, { error: 'not_found', status: 404 });
+  if (!peer.verify(req)) return err(res, { error: 'bad_signature', status: 401 });
+  const b = req.body || {};
+  const r = await store.login(b.email, b.password, 'peer:' + String(b.ip || '').slice(0, 64), { session: false });   // 잠금 · 시도 제한은 운영 규칙 그대로 (사람 IP 기준)
+  if (r.error) return err(res, r);
+  store.logEvent('peer_login', r.account.id, r.account.id, {});
+  res.json({ account: peer.view(r.account) });
+});
+router.post('/api/v1/auth/peer/account', json, async (req, res) => {
+  if (!peer.server()) return err(res, { error: 'not_found', status: 404 });
+  if (!peer.verify(req)) return err(res, { error: 'bad_signature', status: 401 });
+  await store.load();
+  const a = store.byId(String((req.body || {}).id || ''));
+  if (!a) return err(res, { error: 'not_found', status: 404 });
+  res.json({ account: peer.view(a) });
+});
+// 계정 메일 보내기 + 기록 (2026-12-02): 받는 주소마다 성공 · 실패를 서버 로그에 남긴다 (주소는 앞 3글자 + 도메인 · Resend 메일 id).
+//   계정이 정해진 메일은 그 계정의 기록(관리자 화면 → 기록)에도 남긴다: 「Email sent · 제목」 / 「Email not sent · 제목」.
+//   Resend 가 받았다는 뜻이지 받은 편지함에 들어갔다는 뜻은 아니다 (반송 · 스팸은 Resend 화면에서 id 로 확인)
+const maskMail = (e) => { const [u, d] = String(e || '').split('@'); return `${(u || '').slice(0, 3)}***@${d || ''}`; };
+async function deliver(kind, to, mail, target) {
+  try {
+    const r = await require('../bulk-jobs').postMail({ to: [to], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
+    console.log(`[auth] mail sent ${kind} to=${maskMail(to)}${r && r.id ? ' id=' + String(r.id).slice(0, 64) : ''}`);
+    if (target) store.logEvent('mail', 'system', target, { kind, ok: true, subject: mail.subject });
+    return r;
+  } catch (e) {
+    console.warn(`[auth] mail failed ${kind} to=${maskMail(to)} ${e.code || e.message}`); e.logged = true;
+    if (target) store.logEvent('mail', 'system', target, { kind, ok: false, subject: mail.subject, error: String(e.code || 'failed').slice(0, 40) });
+    throw e;
+  }
+}
 // 초대 링크인데 이름 · 팀 · 소속을 아직 안 적은 계정이면 「초대」 메일 (역할 · 초대한 사람)
 async function sendLink(a, link, kind, lang, req, { by } = {}) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en', join = kind === 'invite' && a.profileOpen;
   const mail = require('../bulk-mail').buildAuthLink({ kind: join ? 'join' : kind, name: a.name || a.email.split('@')[0], email: a.email, url: `${base(req)}/auth/#${kind === 'invite' ? 'invite' : 'reset'}=${link.token}`, expiresAt: link.exp, lang: L, base: base(req),
     ...(join ? { role: roles.ROLE_LABEL[L][a.role] || a.role || '', by: by || '' } : {}) });
-  await require('../bulk-jobs').postMail({ to: [a.email], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
+  await deliver(join ? 'join' : kind, a.email, mail, a.id);
 }
 
 // 계정 메일 (bulk-mail.js buildAccountMail) — 보내기 실패는 흐름을 막지 않는다 (기록만)
@@ -68,11 +110,13 @@ async function sendAcc(kind, a, req, { to, by, lang } = {}) {
   const L = lang || a.lang || 'en';
   try {
     const m = require('../bulk-mail').buildAccountMail(kind, { ...mailFacts(a, L, by), base: base(req) }, L);
-    const rcpt = to || [a.email];
-    if (!rcpt.length) return false;
-    for (const r of rcpt) await require('../bulk-jobs').postMail({ to: [r], subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}) });
-    return true;
-  } catch (e) { console.warn('[auth] 메일 실패', kind, e.message); return false; }
+    if (!to) { await deliver(kind, a.email, m, a.id); return true; }
+    // 여러 관리자에게 (새 가입 알림): 한 사람이 실패해도 나머지에게는 보낸다 · 계정 기록에는 한 줄 (보낸 수 / 전체)
+    let sent = 0;
+    for (const r of to) { try { await deliver(kind, r, m, null); sent++; } catch (_) {} }
+    if (to.length) store.logEvent('mail', 'system', a.id, { kind, ok: sent > 0, subject: m.subject, sent, of: to.length });
+    return sent > 0;
+  } catch (e) { if (!e.logged) console.warn('[auth] 메일 실패', kind, e.message); return false; }
 }
 
 const verifyOn = () => process.env.AUTH_EMAIL_VERIFY !== '0';
@@ -82,16 +126,16 @@ store.onSeeded(async (a) => {
   if (process.env.AUTH_ADMIN_INVITE === '0') return;
   const r = await store.adminResetLink('system', a.id); if (r.error) return;
   const b = require('../bulk-mail').publicBase();
-  await sendLink(r.account, r.link, 'invite', 'en', { secure: true, protocol: 'https', get: () => new URL(b).host, headers: {} });
-  store.logEvent('invite_mail', 'system', a.id, { via: 'AUTH_ADMIN_EMAILS' });
+  await sendLink(r.account, r.link, 'invite', 'en', { secure: true, protocol: 'https', get: () => new URL(b).host, headers: {} });   // 기록은 deliver 가
 });
 // 가입 화면의 팀 · 회사 드롭다운 (직접 적은 것이 쌓인 목록 — 이름만)
 router.get('/api/v1/auth/lists', async (req, res) => res.json(await store.listsView()));
+// accounts: 허브 계정이 켜졌나 (ADMIN_CONSOLE 만 켠 때는 false — 허브 clia-auth.js 는 시연 그대로, 어드민 · /auth/ 화면은 user 를 본다 · 가입 없음)
 router.get('/api/v1/auth/me', async (req, res) => {
   await store.load();
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
-  res.json({ mode: guard.mode(), user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.ROLES[a.role].caps : [], all: ok && roles.allCorps(a.role) } : null,
+  res.json({ mode: guard.mode(), accounts: guard.accounts(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), ...(peer.client() ? { peer: peer.base(), signup: false } : {}), user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.ROLES[a.role].caps : [], all: ok && roles.allCorps(a.role) } : null,
     ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn() });
 });
 // 가입 메일 인증 코드 (AUTH_EMAIL_VERIFY=0 이면 끔 — 메일이 없는 개발 서버용. 비밀번호 바꾸기 코드도 같이 꺼진다)
@@ -101,8 +145,8 @@ router.post('/api/v1/auth/signup/code', json, async (req, res) => {
   const r = await store.makeCode(b.email, req.ip);
   if (r.error) return err(res, { ...r, ...(r.wait ? { until: Date.now() + r.wait * 1000 } : {}) });
   const mail = require('../bulk-mail').buildAuthCode({ code: r.code, email: store.normEmail(b.email), expiresAt: r.exp, lang: b.lang, base: base(req) });
-  try { await require('../bulk-jobs').postMail({ to: [store.normEmail(b.email)], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) }); }
-  catch (e) { console.warn('[auth] 인증 메일 실패', e.message); return err(res, { error: 'mail_failed', status: 502 }); }
+  try { await deliver('code', store.normEmail(b.email), mail, null); }   // 아직 계정이 없다 — 서버 로그만
+  catch (e) { return err(res, { error: 'mail_failed', status: 502 }); }
   res.json({ ok: true, expiresAt: r.exp });
 });
 router.post('/api/v1/auth/signup', json, async (req, res) => {
@@ -129,6 +173,17 @@ router.post('/api/v1/auth/signup', json, async (req, res) => {
 });
 router.post('/api/v1/auth/login', json, async (req, res) => {
   const b = req.body || {};
+  if (peer.client()) {   // staging: 운영에 확인 → 계정 사본 → staging 세션
+    let p;
+    try { p = await peer.call('/api/v1/auth/peer/login', { email: String(b.email || ''), password: String(b.password || ''), ip: req.ip }); }
+    catch (e) { console.warn('[auth] peer login', e.name, e.message); return err(res, { error: 'peer_unavailable', status: 503 }); }
+    if (p.status !== 200 || !p.d.account) return err(res, p.status >= 500 || !p.d.code ? { error: 'peer_unavailable', status: 503 } : { error: p.d.code, status: p.status, until: p.d.until });
+    const a = await store.peerUpsert(p.d.account);
+    if (a.status === 'suspended') return err(res, { error: 'suspended', status: 403 });
+    if (a.mustChange) return err(res, { error: 'peer_password', status: 403 });   // 운영의 임시 비밀번호 — 운영에서 먼저 바꾼다
+    setCookie(req, res, store.newSession(a.id), SESSION_MS());
+    return res.json({ user: store.view(a) });
+  }
   const r = await store.login(b.email, b.password, req.ip);
   if (r.error) return err(res, r);
   setCookie(req, res, r.token, SESSION_MS());
@@ -147,8 +202,8 @@ router.post('/api/v1/auth/password/code', json, async (req, res) => {
   const r = await store.makeCode(a.email, req.ip, 'password');
   if (r.error) return err(res, { ...r, ...(r.wait ? { until: Date.now() + r.wait * 1000 } : {}) });
   const b = req.body || {}, mail = require('../bulk-mail').buildAuthCode({ code: r.code, email: a.email, expiresAt: r.exp, lang: b.lang || a.lang, base: base(req), purpose: 'password' });
-  try { await require('../bulk-jobs').postMail({ to: [a.email], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) }); }
-  catch (e) { console.warn('[auth] 인증 메일 실패', e.message); return err(res, { error: 'mail_failed', status: 502 }); }
+  try { await deliver('code_password', a.email, mail, a.id); }
+  catch (e) { return err(res, { error: 'mail_failed', status: 502 }); }
   res.json({ ok: true, expiresAt: r.exp });
 });
 router.post('/api/v1/auth/password', json, async (req, res) => {
@@ -193,7 +248,7 @@ router.post('/api/v1/auth/forgot', json, async (req, res) => {
   const b = req.body || {};
   const r = await store.forgot(b.email, req.ip);
   if (r.error) return err(res, r);
-  if (r.link) await sendLink(r.account, r.link, 'reset', b.lang, req).catch((e) => console.warn('[auth] 재설정 메일 실패', e.message));
+  if (r.link) await sendLink(r.account, r.link, 'reset', b.lang, req).catch((e) => { if (!e.logged) console.warn('[auth] 재설정 메일 실패', e.message); });
   res.json({ ok: true });
 });
 router.get('/api/v1/auth/reset', async (req, res) => {
@@ -263,14 +318,15 @@ router.post('/api/v1/accounts/:id/reset-link', admin, json, async (req, res) => 
   if (r.error) return err(res, r);
   const kind = r.account.pw ? 'reset' : 'invite';
   let sent = false;
-  if (b.send) sent = await sendLink(r.account, r.link, kind, b.lang, req, { by: req.admin.name }).then(() => true, () => false);
+  // 받는 사람 언어로 (2026-12-03: 어드민 화면은 영어 · 한국어만 — 메일은 계정에 적힌 그 사람 언어, 없으면 보낸 값)
+  if (b.send) sent = await sendLink(r.account, r.link, kind, r.account.lang || b.lang, req, { by: req.admin.name }).then(() => true, () => false);
   res.json({ url: `${base(req)}/auth/#${kind}=${r.link.token}`, expiresAt: r.link.exp, kind, sent });
 });
 router.post('/api/v1/accounts/:id/temp-password', admin, json, async (req, res) => {
   const b = req.body || {};
   const r = await store.tempPassword(req.admin.id, req.params.id);
   if (r.error) return err(res, r);
-  const sent = b.send ? await sendAcc('temp_password', r.account, req, { by: req.admin.name, lang: b.lang }) : false;
+  const sent = b.send ? await sendAcc('temp_password', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
   res.json({ temp: r.temp, sent });
 });
 // 메일 미리 보기 (관리자): 어떤 메일이 언제 가는지 — 견본 값으로. 로고는 메일의 첨부(cid) 대신 같은 그림 파일
@@ -294,3 +350,4 @@ router.get('/api/v1/accounts/:id/events', admin, async (req, res) => {
 });
 
 module.exports = { router };
+module.exports.admin = admin;   // 관리자만 (어드민 API — admin-imports.js 도 쓴다)

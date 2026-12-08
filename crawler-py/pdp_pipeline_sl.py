@@ -1308,7 +1308,7 @@ def _clean_media(mirror: dict) -> None:
         # 2026-12-01: 서버 이미지 사본(로컬 · 버킷 → 서버 Chrome → Firecrawl)으로 — 받힌 이미지는 슬라이스 그릴 때 다시 쓴다. 404 = 없어진 이미지
         from urllib.parse import quote as _q
         try:
-            r = requests.get(proxy + _q(u, safe=""), timeout=120)
+            r = requests.get(proxy + _q(u, safe=""), headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {}, timeout=120)
             if r.status_code == 404: return u, "HTTP 404"
             if r.status_code == 200 and len(r.content) < 300: return u, f"placeholder ({len(r.content)} bytes)"
         except Exception:

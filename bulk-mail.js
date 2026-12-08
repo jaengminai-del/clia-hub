@@ -30,8 +30,9 @@ const T = {
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fs = require('fs');
 const path = require('path');
-// 표 칸 색 (다크 모드에서도 이대로): 라벨 · 값 · 구분선
-const P = { label: '#f5f5f5', value: '#ffffff', line: '#eaeaea' };
+// 표 칸 색 (다크 모드에서도 이대로): 라벨 · 값 · 구분선 · 표 바탕
+//   2026-12-02 피드백: 흰 카드 위에 흰 표라 표가 안 보였다 → CLIA 웜 그레이 (shared/clia-ui.css --clia-gray-50/100/200)
+const P = { label: '#F6F3EB', value: '#FAF9F5', line: '#E6E1D6' };
 
 // ── 메일 속 주소: 늘 운영 절대 https (2026-12-02) — 상대 주소 · http · 내부 주소(localhost · *.internal · 사설 IP)면 운영 주소로 ──
 const PROD = 'https://clia.lge-d2c.com';
@@ -110,13 +111,15 @@ function shell(o) {
   <style>
     :root { color-scheme: light only; supported-color-schemes: light only; }
     body, .cm-page { background:${T.bg} !important; }
-    .cm-card, .cm-val, .cm-panel, .cm-btn2 { background:${T.surface} !important; }
+    .cm-card, .cm-btn2 { background:${T.surface} !important; }
+    .cm-val, .cm-panel { background:${P.value} !important; }
     .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
     .cm-fg, .cm-val { color:${T.fg} !important; }
     .cm-btn { background:${T.accent} !important; color:${T.onAccent} !important; }
     @media (prefers-color-scheme: dark) {
       body, .cm-page { background:${T.bg} !important; }
-      .cm-card, .cm-val, .cm-panel, .cm-btn2 { background:${T.surface} !important; }
+      .cm-card, .cm-btn2 { background:${T.surface} !important; }
+      .cm-val, .cm-panel { background:${P.value} !important; }
       .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
       .cm-fg, .cm-val { color:${T.fg} !important; }
       .cm-muted { color:${T.muted} !important; }
@@ -127,7 +130,8 @@ function shell(o) {
     [data-ogsc] .cm-muted { color:${T.muted} !important; }
     [data-ogsc] .cm-lab { color:#6b6b6b !important; }
     [data-ogsb] body, [data-ogsb] .cm-page { background-color:${T.bg} !important; }
-    [data-ogsb] .cm-card, [data-ogsb] .cm-val, [data-ogsb] .cm-panel, [data-ogsb] .cm-btn2 { background-color:${T.surface} !important; }
+    [data-ogsb] .cm-card, [data-ogsb] .cm-btn2 { background-color:${T.surface} !important; }
+    [data-ogsb] .cm-val, [data-ogsb] .cm-panel { background-color:${P.value} !important; }
     [data-ogsb] .cm-lab { background-color:${P.label} !important; }
     [data-ogsb] .cm-btn { background-color:${T.accent} !important; }
     [data-ogsc] .cm-btn { color:${T.onAccent} !important; }
@@ -228,6 +232,7 @@ function failKind(j) {
   const e = String(j.error || '');
   if (/uploaded file expired/i.test(e)) return 'upload';
   if (/no row could be filled/i.test(e)) {
+    if ((j.items || []).some((x) => x.sys) && (j.items || []).every((x) => x.status === 'ok' || x.empty || x.sys)) return 'server';   // 모두 서버 쪽 이유
     const codes = (j.items || []).map((x) => ((x.flags || []).find((f) => f.sev === 'error') || {}).code).filter(Boolean);
     if (codes.length && codes.every((c) => c === 'crawl')) return 'crawl';
     if (codes.length && codes.every((c) => c === 'content')) return 'content';
@@ -247,7 +252,7 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
   const open = `${b}/bulk/?job=${encodeURIComponent(j.id)}&lang=${encodeURIComponent(L)}${j.check ? '&check=1' : ''}`;   // 벌크 Check 작업은 Check 화면으로
   const lg = logoFor(base), logo = lg.src, attachments = lg.attachments;
   const its = j.items || [];
-  const needs = (x) => (x.flags || []).some((f) => f.sev !== 'info');
+  const needs = (x) => (x.flags || []).some((f) => f.sev !== 'info' && f.sev !== 'sys');   // 서버 쪽 이유(sys)는 '확인 필요'가 아니다 (2026-12-07)
   const rv = its.filter(needs).length;                                   // 확인 필요
   const ok = its.filter((x) => x.status === 'ok' && !needs(x)).length;   // 매칭 완료 — 화면의 세 상태가 겹치지 않게 확인 필요는 뺀다
 
@@ -297,7 +302,7 @@ function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'ko' }
   const L = ko ? { h: '벌크 엑셀 작업이 실패했습니다', p: '사용자가 결과 파일을 받지 못했습니다. 원인을 확인해 주세요.', who: '요청자', none: '메일 알림 신청 안 함', job: '작업 번호', ch: '채널', file: '파일', kind: '분류', err: '오류', items: '제품', first: '첫 실패 내용', open: '작업 열기', s: `[CLIA 담당자] 벌크 엑셀 실패 — ${j.id}` }
     : { h: 'A bulk Excel job failed', p: 'The user did not get a result file. Please check the cause.', who: 'Requester', none: 'no mail requested', job: 'Job number', ch: 'Channel', file: 'File', kind: 'Kind', err: 'Error', items: 'Products', first: 'First failure', open: 'Open job', s: `[CLIA admin] Bulk Excel failed — ${j.id}` };
   const kind = failKind(j);
-  const facts = [[L.who, (j.notify && j.notify.email) || L.none], [L.job, j.id], [L.ch, j.channel === 'lazada' ? 'Lazada' : 'Shopee'], [L.file, j.outName || ''],
+  const facts = [[L.who, (j.notify && j.notify.email) || L.none], [L.job, j.id], [L.ch, j.channel === 'lazada' ? 'Lazada' : j.channel === 'tiktok' ? 'TikTok Shop' : 'Shopee'], [L.file, j.outName || ''],
     [L.kind, (TX[ko ? 'ko' : 'en'].why || {})[kind] || kind], [L.err, j.error || ''], [L.items, `${bad.length} / ${its.length} failed`], ...(firstErr ? [[L.first, firstErr.slice(0, 300)]] : [])];
   const rows = facts.map(([k, v], i) => dataRow(k, v, T.fg, false, i === 0)).join('');
   return {
@@ -440,11 +445,30 @@ function buildAccountMail(kind, o = {}, lang) {
   else if (kind === 'approved' || kind === 'created') rows.push([t.email, o.email], [t.role, o.role], [t.access, o.access]);
   else rows.push([t.email, o.email]);
   const live = rows.filter(([, v]) => v);
-  const btn = kind === 'signup_admin' ? [t.review, `${base}/accounts/?st=pending`] : kind === 'password_changed' ? [t.reset, `${base}/auth/?view=forgot&lang=${L}`]
+  const btn = kind === 'signup_admin' ? [t.review, `${base}/admin/accounts/?st=pending`] : kind === 'password_changed' ? [t.reset, `${base}/auth/?view=forgot&lang=${L}`]
     : ['approved', 'activated', 'created', 'temp_password'].includes(kind) ? [t.signIn, `${base}/clia/`] : null;
   const content = `${heading(subject)}${paragraph(para)}${live.length ? panel(live.map(([a, b], i) => dataRow(a, String(b), T.fg, false, i === 0)).join('')) : ''}${btn ? button(btn[0], btn[1]) : ''}`;
   return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
     text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), ...(btn ? ['', `${btn[0]}: ${btn[1]}`] : [])].join('\n') };
 }
 
+// 제품 등록하기 끝 (2026-12-03, admin-imports.js) — 시작한 관리자에게. 어드민 화면처럼 영어 · 한국어만
+const IMPORT_TX = {
+  en: { s: (o) => `Register products finished · ${o.corp}`, p: (o) => `${o.total} rows from ${o.file || 'your Excel file'}. Open it to see each row and download the result Excel.`,
+    added: 'Added', recrawled: 'Crawled again', skipped: 'Skipped (already in CLIA)', failed: 'Failed', invalid: 'Not run (check the file)', open: 'Open Register products' },
+  ko: { s: (o) => `제품 등록하기 끝 · ${o.corp}`, p: (o) => `${o.file || '엑셀'}의 ${o.total}행. 열면 행별 결과를 보고 결과 엑셀을 받을 수 있어요.`,
+    added: '추가', recrawled: '다시 크롤', skipped: '건너뜀 (이미 CLIA 에 있음)', failed: '실패', invalid: '실행 안 함 (파일 확인)', open: '제품 등록하기 열기' },
+};
+function buildImportDone(o = {}, lang) {
+  const L = IMPORT_TX[lang] ? lang : 'en', t = IMPORT_TX[L], c = o.counts || {};
+  const base = publicBase(o.base), lg = logoFor(o.base);
+  const subject = t.s(o), para = t.p(o);
+  const live = ['added', 'recrawled', 'skipped', 'failed', 'invalid'].filter((k) => c[k]).map((k) => [t[k], String(c[k])]);
+  const href = `${base}/admin/products/?id=${encodeURIComponent(o.id || '')}&lang=${L}`;
+  const content = `${heading(subject)}${paragraph(para)}${live.length ? panel(live.map(([a, b], i) => dataRow(a, b, T.fg, false, i === 0)).join('')) : ''}${button(t.open, href)}`;
+  return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
+    text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), '', `${t.open}: ${href}`].join('\n') };
+}
+
 module.exports = { buildAccountMail, ACC_KINDS, ACC_TX, build, buildAdmin, buildShare, buildAuthLink, buildAuthCode, AUTH_TX, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };
+module.exports.buildImportDone = buildImportDone;   // 제품 등록하기 끝 (admin-imports.js)
