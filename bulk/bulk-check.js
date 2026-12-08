@@ -743,7 +743,7 @@
       <div class="dk-viewport" tabindex="0"><div class="dk-stage"><div class="dk-car" id="dkCar"><div class="dk-track" id="dkTrack"></div></div>
       <button class="dk-arw" id="dkPrev" type="button" aria-label="${e(rtl ? T.next : T.prev)}">${ARL}</button><button class="dk-arw" id="dkNext" type="button" aria-label="${e(rtl ? T.prev : T.next)}">${ARR}</button>
       <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div>
-      <div class="dk-side" id="dkSide" hidden><div class="dk-tools" id="dkTools" hidden><button class="clia-btn dk-tb" type="button" id="dkLgB" data-pop="lg" aria-pressed="false"></button><button class="clia-btn dk-tb" type="button" id="dkAsB" data-pop="asis" aria-pressed="false"></button></div><div class="dk-log" id="dkLog" hidden></div></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
+      <div class="dk-side" id="dkSide" hidden><div class="dk-ckl clia-card" id="dkCkl" hidden></div><div class="dk-tools" id="dkTools" hidden><button class="clia-btn dk-tb" type="button" id="dkLgB" data-pop="lg" aria-pressed="false"></button><button class="clia-btn dk-tb" type="button" id="dkAsB" data-pop="asis" aria-pressed="false"></button></div><div class="dk-log" id="dkLog" hidden></div></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
       <div class="dk-bar dk-bar-s"><button class="dk-act pri" data-a="ok" type="button">${e(T.approve || T.okIn)}</button><button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button><button class="dk-act" data-a="retry" type="button" hidden>${e(T.retryB)}</button>
         <button class="dk-act pri" data-n="send" type="button" hidden>${e(T.send)}</button><button class="dk-act" data-n="cancel" type="button" hidden>${e(T.cancel)}</button></div>`);
     const cap = document.getElementById('dkCap'), car = document.getElementById('dkCar'), track = document.getElementById('dkTrack');
@@ -954,15 +954,22 @@
       elm.style.transform = `translate(${Math.round(right ? rc.x + rc.w + 16 : rc.x - 16 - W)}px,${G.y}px)`;
     }
     // 카드 옆(시작 쪽) 한 줄: [LG.com과 비교] · [As is description] 위 · 이력 아래
-    const sideEl = document.getElementById('dkSide'), toolEl = document.getElementById('dkTools');
-    const logPlace = () => { sideEl.hidden = !!annot || (logEl.hidden && toolEl.hidden); sidePlace(sideEl, 'start'); };
+    const sideEl = document.getElementById('dkSide'), toolEl = document.getElementById('dkTools'), cklEl = document.getElementById('dkCkl');
+    const logPlace = () => { sideEl.hidden = !!annot || (logEl.hidden && toolEl.hidden && cklEl.hidden); sidePlace(sideEl, 'start'); };
     // ── 옆 팝업 (2026-12-08 장혁, review-pop.js): 같은 탭 · 같은 화면에서 오른쪽에 하나만 — 두 버튼이 서로 바꾼다.
     //   LG.com 은 준비된 캡처를 이 카드와 1:1 로 같이 스크롤 (카피 + 이미지 세트끼리) · As is 는 올린 엑셀의 원래 설명. 체크리스트는 Review complete 에서 한 번 (bulk-review.js)
     const PT = window.ReviewPop ? ReviewPop.tx(core.L) : null, facts = new Map();
     const factsOf = (row) => { if (!facts.has(row)) facts.set(row, core.api(`${C.api}/lg?row=${row}`).catch((x) => { facts.delete(row); throw x; })); return facts.get(row); };
     const pop = window.ReviewPop ? ReviewPop.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, share: !!C.share, channel: C.job.channel, facts: factsOf,
       onChange: (k) => { toolEl.querySelectorAll('[data-pop]').forEach((b) => { const on = b.dataset.pop === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }) : null;
+    // 승인 체크리스트는 보여 주기만 (2026-12-08 장혁): 체크 칸 없이 ✓ 아이콘 + 내용 — 실제 체크는 Review complete 에서 한 번
+    const CLX = window.ReviewChecklist;
+    if (CLX && !cklEl.firstChild) {
+      const X = CLX.tx(core.L), ic = '<svg class="dk-cki-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+      cklEl.innerHTML = `<div class="dk-ckh"><b>${e(X.title)}</b></div><ul class="dk-ckls dk-ckro">${CLX.ITEMS.map((id) => `<li data-ck="${id}">${ic}<span><b>${e(X[id][0])}</b> ${e(X[id][1])}</span></li>`).join('')}</ul>`;
+    }
     function toolsDraw(u) {
+      cklEl.hidden = !CLX || busy(u) || empty(u) || !!annot;
       if (!pop || busy(u) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
       const lb = toolEl.querySelector('#dkLgB'), ab = toolEl.querySelector('#dkAsB');
       if (!lb.textContent) { lb.textContent = PT.lgB; ab.textContent = PT.asisB; toolEl.querySelectorAll('[data-pop]').forEach((b) => { b.onclick = () => pop.toggle(b.dataset.pop, list[i][0], el); }); }

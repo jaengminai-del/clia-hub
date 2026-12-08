@@ -309,7 +309,12 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
 async function popFlow(pg, base, url, { owner = true } = {}) {
   await pg.goto(url(3));
   await pg.waitForSelector('#dkTools:not([hidden])');
-  assert.equal(await pg.locator('#dk input[data-ck]').count(), 0, 'no checklist on the detail page');
+  assert.equal(await pg.locator('#dk input[data-ck]').count(), 0, 'no checkboxes on the detail page');
+  // 체크리스트는 보여 주기만: 제목 · 네 항목 · ✓ 아이콘 (누를 것 없음)
+  assert.equal(await pg.locator('#dkCkl:not([hidden]) .dk-ckh b').textContent(), 'Approval checklist');
+  assert.deepEqual(await pg.locator('#dkCkl li').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal', 'typo', 'usp', 'model']);
+  assert.equal(await pg.locator('#dkCkl li svg.dk-cki-ic').count(), 4);
+  assert.equal(await pg.locator('#dkCkl input, #dkCkl button').count(), 0);
   assert.deepEqual(await pg.locator('#dkTools .clia-btn').allTextContents(), ['Compare with LG.com', 'As is description']);
   // LG.com: 준비된 캡처 (PDP 범위로 자름) · 큰 제목 · 모델 · lg.com 링크
   await pg.click('#dkLgB');
