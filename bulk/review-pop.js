@@ -67,7 +67,7 @@
   function create(o) {
     const T = tx(o.L), e = o.esc, doc = root.document;
     const old = doc.getElementById('dkPop'); if (old) old.remove();   // 앞 화면이 남긴 것
-    doc.body.classList.remove('dk-pop-open');
+    doc.body.classList.remove('dk-popped');
     const el = doc.createElement('aside');
     el.className = 'dk-pop clia-card' + (o.rtl ? ' dk-pop-rtl' : ''); el.id = 'dkPop'; el.hidden = true;
     el.setAttribute('role', 'region'); el.setAttribute('aria-labelledby', 'dkPopT');
@@ -84,7 +84,7 @@
 
     function close() {
       if (!kind) return;
-      kind = null; seq++; unbind(); unbind = () => {}; el.hidden = true; doc.body.classList.remove('dk-pop-open');
+      kind = null; seq++; unbind(); unbind = () => {}; el.hidden = true; doc.body.classList.remove('dk-popped');
       doc.removeEventListener('keydown', key, true);
       if (o.onChange) o.onChange(null);
     }
@@ -96,7 +96,7 @@
     const fail = (my, k, it) => { if (my !== seq) return; body.innerHTML = `<div class="dk-pop-none"><p>${e(T.err)}</p><button class="clia-btn" type="button">${e(T.retry)}</button></div>`; body.querySelector('button').onclick = () => show(k, it, card); };
     async function show(k, it, c) {
       const my = ++seq; kind = k; row = it.row; card = c; data = null; unbind(); unbind = () => {};
-      head(k, it); el.dataset.kind = k; el.hidden = false; doc.body.classList.add('dk-pop-open');
+      head(k, it); el.dataset.kind = k; el.hidden = false; doc.body.classList.add('dk-popped');
       doc.addEventListener('keydown', key, true);
       body.innerHTML = '<div class="dk-pop-load" aria-busy="true"></div>'; body.scrollTop = 0;
       if (o.onChange) o.onChange(k);
