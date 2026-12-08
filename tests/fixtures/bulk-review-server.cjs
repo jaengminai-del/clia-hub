@@ -67,7 +67,11 @@ crawler.productSummary = (slug) => {
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const sheet = 'xl/worksheets/sheet1.xml';
 // 제품군은 lg.com 주소로 (bulk-check.js familyOf)
-const PRODUCTS = [
+// FIXTURE_ROWS=many (2026-12-08, Review BU · 제품군 화면 캡처용): 가짜 모델명 133개 (HS 92 · MS 25 · ES 16) — 실제 상품 ID 없음
+const MANY = [['TVX', 'tvs/oled-tvs', 15], ['MON', 'monitors/gaming', 4], ['AUD', 'speakers/soundbars', 6], ['WSH', 'washers/front-load', 34], ['DRY', 'dryers/heat-pump', 10],
+  ['FRG', 'refrigerators/side-by-side', 28], ['DSH', 'dishwashers/built-in', 8], ['CKG', 'microwaves/solo', 6], ['VAC', 'vacuum-cleaners/cordless', 6], ['ACX', 'air-conditioners/inverter', 12], ['PUR', 'air-purifiers/puricare', 4]]
+  .flatMap(([p, cat, n]) => Array.from({ length: n }, (_, i) => [`${p}-${String(2101 + i * 7).padStart(4, '0')}Q`, cat]));
+const PRODUCTS = process.env.FIXTURE_ROWS === 'many' ? MANY : [
   ['OLED65C4PSA', 'tvs/oled-tvs'], ['OLED55B4PSA', 'tvs/oled-tvs'], ['75QNED86TSA', 'tvs/qned'], ['FV1450S2B', 'washers/front-load'],
   ['FV1411H3BA', 'washers/front-load'], ['WD-V12BK', 'washer-dryers'], ['GN-B392PLGB', 'refrigerators/top-freezer'], ['GC-X257CSES', 'refrigerators/side-by-side'],
   ['S90TY', 'speakers/soundbars'], ['XG8T', 'speakers/xboom'], ['27GR95QE', 'monitors/gaming'], ['AS10GDBY0', 'air-conditioners/inverter'],
@@ -83,7 +87,7 @@ async function main() {
     PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
-  const j = { id, upload: id, status: 'ready', channel: process.env.FIXTURE_CHANNEL === 'tiktok' ? 'tiktok' : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
+  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
     const slug = 'www-lg-com-th-' + model.toLowerCase();
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
@@ -123,6 +127,12 @@ async function main() {
   await jobs.checkAction(j, [2], 'ok', 'Owner', true, rv(j.items), { via: 'direct' });
   await jobs.checkAction(j, [5], 'changes', 'Owner', false, null, { via: 'direct', comment: 'Use the 2026 energy label', pos: { slice: 3, of: 7 } });
   await jobs.checkAction(j, [15], 'remove', 'Owner', false, null, { via: 'direct' });
+  if (process.env.FIXTURE_ROWS === 'many') {   // 진행이 보이게: 제품군마다 승인 · 수정 요청 몇 개 (ES 는 아직 아무도)
+    const rowsOf = (p, from, n) => j.items.filter((x) => x.model.startsWith(p + '-')).slice(from, from + n).map((x) => x.row);
+    const ok = [['TVX', 1, 7], ['MON', 0, 4], ['WSH', 0, 19], ['DRY', 0, 4], ['FRG', 0, 9], ['DSH', 0, 7], ['CKG', 0, 2]].flatMap(([p, f, n]) => rowsOf(p, f, n));
+    await jobs.checkAction(j, ok, 'ok', 'Owner', true, rv(j.items), { via: 'direct' });
+    await jobs.checkAction(j, [...rowsOf('TVX', 8, 1), ...rowsOf('WSH', 19, 2), ...rowsOf('FRG', 9, 2), ...rowsOf('DSH', 7, 1)], 'changes', 'Owner', false, null, { via: 'direct', comment: 'Check the energy label' });
+  }
 
   const app = express();
   app.use(express.json());
