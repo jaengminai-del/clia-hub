@@ -568,6 +568,16 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   res.json(bulkJobs.jobView(j));
 });
 
+// Review complete 체크리스트 (2026-12-08): { checklist } — 네 항목 모두. 받기 전 한 번 (bulk-jobs.js finalCheck)
+router.post('/api/v1/bulk/jobs/:job/final-check', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j || !j.check) return res.status(404).json({ error: 'job not found' });
+  const who = require('./auth/guard').actorOf(req);
+  const r = await bulkJobs.finalCheck(j, (req.body || {}).checklist, who.by || (req.body || {}).by, { via: 'direct', actor: who.actor }).catch((e) => ({ error: e.message, status: 500 }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
+  res.json(bulkJobs.jobView(j));
+});
+
 router.post('/api/v1/bulk/jobs/:job/cancel', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });

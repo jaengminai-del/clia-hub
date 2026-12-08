@@ -16,7 +16,9 @@
  *   GET    /bulk/s/:token                                   → 벌크 화면 (공유 모드, Referrer-Policy: no-referrer · no-store)
  *   GET    /api/v1/share/:token[?wait=1&v=]                 → 공유용 작업 보기
  *   POST   /api/v1/share/:token/check  { rows, action: ok|changes|remove|undo, by, reviewed, comment, pos, checklist, checkMode } → 공유용 작업 보기
- *          승인(ok)은 체크리스트 네 항목이 모두 true 여야 한다 (bulk/review-checklist.js, 2026-12-02) — 아니면 400 checklist_incomplete
+ *          승인(ok)에 체크리스트는 묻지 않는다 (2026-12-08 — Review complete 에서 한 번, POST /final-check)
+ *   POST   /api/v1/share/:token/final-check { by, checklist } → Review complete 체크리스트 (네 항목 모두)
+ *   GET    /api/v1/share/:token/asis?row=  → { row, text } 올린 엑셀의 원래 설명 (As is description)
  *   GET    /api/v1/share/:token/events[?row=&limit=]        → { events }  (이 작업 것만)
  *   LG.com 과 비교 (2026-12-02, 읽기만):
  *   GET    /api/v1/bulk/jobs/:job/lg?row= · /api/v1/share/:token/lg?row=  → { slug, url, compare(캡처 있음), usps(lg.com USP 이름), copyDiff(카피 차이 수 | null) }
@@ -26,7 +28,6 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
-const CL = require('./bulk/review-checklist');
 const bulkJobs = require('./bulk-jobs');
 const reviewLog = require('./review-log');
 
@@ -233,12 +234,17 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   if (!SHARE_ACTIONS.has(action)) return res.status(403).json({ error: 'not allowed with a shared link', code: 'share_forbidden' });
   const by = String(b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
-  // 승인은 체크리스트를 모두 체크해야 (2026-12-02) — 공유 링크로는 체크 없는 승인을 받지 않는다
-  if (action === 'ok' && !CL.complete(b.checklist)) return res.status(400).json({ error: 'Check every item before approving', code: 'checklist_incomplete', missing: CL.missing(b.checklist) });
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 5000);
-  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos, annotations: b.annotations,
-    ...(action === 'ok' ? { checklist: b.checklist, checkMode: b.checkMode } : {}) })
+  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos, annotations: b.annotations })
     .catch((e) => ({ error: e.message, status: 500 }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
+  res.json(shareView(j, rec));
+});
+router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
+  const { j, rec } = req.share, b = req.body || {};
+  const by = String(b.by || '').trim().slice(0, 120);
+  if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
+  const r = await bulkJobs.finalCheck(j, b.checklist, by, { via: 'share', share: rec.id }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(shareView(j, rec));
 });
@@ -297,6 +303,18 @@ router.get('/api/v1/bulk/jobs/:job/lg', async (req, res) => {
   lgOf(j, req, res);
 });
 router.get('/api/v1/share/:token/lg', gate, (req, res) => lgOf(req.share.j, req, res));
+// As is description (2026-12-08): 올린 엑셀의 원래 설명 칸
+async function asisRes(j, req, res) {
+  const r = await bulkJobs.asisOf(j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not read the original file now', code: 'sys', detail: e.message }));
+  if (r.error) { if (r.detail) console.warn('[bulk-share] asis', r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
+  res.set('Cache-Control', 'no-store'); res.json(r);
+}
+router.get('/api/v1/bulk/jobs/:job/asis', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j || !j.check) return res.status(404).json({ error: 'job not found' });
+  asisRes(j, req, res);
+});
+router.get('/api/v1/share/:token/asis', gate, (req, res) => asisRes(req.share.j, req, res));
 // 비교 전용 화면 (/review/?compare=) 이 읽는 것 — 검토·승인 화면과 같은 모양에서 승인 기록 · 준비 작업은 뺀다
 router.get('/api/v1/share/:token/compare/:slug', gate, (req, res) => {
   const slug = path.basename(String(req.params.slug || ''));
