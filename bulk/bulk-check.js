@@ -849,7 +849,8 @@
       Object.assign(car.style, { left: L + 'px', top: G.y + 'px', width: W + 'px', height: G.ch + 'px' });
       const m = `linear-gradient(to right, transparent 0%, #000 ${f}%, #000 ${100 - f}%, transparent 100%)`; car.style.webkitMaskImage = m; car.style.maskImage = m;
       prevB.style.top = nextB.style.top = (G.y + G.ch / 2 - 20) + 'px'; prevB.style.left = (G.compact ? 6 : L - 52) + 'px'; nextB.style.left = (G.compact ? G.w - 46 : L + W + 12) + 'px';
-      barEl.style.paddingInlineStart = G.compact ? '' : Math.round(rtl ? G.w - G.x - G.cw : G.x) + 'px';   // 버튼 줄은 카드 시작 끝에 맞춘다
+      const padS = Math.round(rtl ? G.w - G.x - G.cw : G.x), padE = G.w - G.cw - padS;   // 버튼 줄은 카드 가운데에 (넘치면 양쪽으로 똑같이)
+      barEl.style.paddingInlineStart = G.compact ? '' : padS + 'px'; barEl.style.paddingInlineEnd = G.compact ? '' : Math.max(0, padE) + 'px';
     }
     const cardLeft = (k) => G.side + GAP + sgn * k * G.step;
     function mk(k, before) {
