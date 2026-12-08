@@ -60,12 +60,13 @@ async function saveIndex() {
   await store().putBuffer('bulk/shares.json', buf, 'application/json').catch(() => {});
 }
 
-async function create(j, by) {
+const roleOf = (x) => (x === 'fix' ? 'fix' : '');   // '' = 검토 링크 · 'fix' = 수정용 링크 (Fix = Build, 2026-12-08)
+async function create(j, by, role) {
   const token = crypto.randomBytes(32).toString('base64url');
-  const hash = hashOf(token), now = Date.now();
-  const rec = { id: hash.slice(0, 12), hash, createdAt: now, expiresAt: now + DAYS() * 864e5, revokedAt: null, by: String(by || '').slice(0, 120) };
+  const hash = hashOf(token), now = Date.now(), r = roleOf(role);
+  const rec = { id: hash.slice(0, 12), hash, createdAt: now, expiresAt: now + DAYS() * 864e5, revokedAt: null, by: String(by || '').slice(0, 120), ...(r ? { role: r } : {}) };
   j.shares = j.shares || [];
-  for (const s of j.shares) if (!s.revokedAt) s.revokedAt = now;   // 한 작업에 켜진 링크는 하나
+  for (const s of j.shares) if (!s.revokedAt && roleOf(s.role) === r) s.revokedAt = now;   // 한 작업에 켜진 링크는 종류마다 하나 (검토 · 수정용)
   j.shares.push(rec);
   await bulkJobs.persistNow(j);
   await loadIndex();
@@ -73,10 +74,10 @@ async function create(j, by) {
   await saveIndex();
   return { token, rec };
 }
-async function revoke(j) {
-  const now = Date.now();
+async function revoke(j, role) {
+  const now = Date.now(), r = roleOf(role);
   let n = 0;
-  for (const s of j.shares || []) if (!s.revokedAt) { s.revokedAt = now; n++; }
+  for (const s of j.shares || []) if (!s.revokedAt && roleOf(s.role) === r) { s.revokedAt = now; n++; }
   if (n) await bulkJobs.persistNow(j);
   return n;
 }
@@ -91,7 +92,7 @@ function miss(ip) {
 }
 
 /** 토큰 → { j, rec } 또는 { status, code } (없음 404 · 꺼짐 410 · 만료 410) */
-async function resolve(token, ip) {
+async function resolve(token, ip, role) {
   if (tooMany(ip)) return { status: 429, code: 'share_rate_limited' };
   if (!TOKEN_RE.test(String(token || ''))) { miss(ip); return { status: 404, code: 'share_not_found' }; }
   const hash = hashOf(token);
@@ -99,20 +100,21 @@ async function resolve(token, ip) {
   const at = index[hash];
   const j = at && (await bulkJobs.getJob(at.job));
   const rec = j && (j.shares || []).find((s) => s.hash === hash);
-  if (!rec || !j.check) { miss(ip); return { status: 404, code: 'share_not_found' }; }
+  if (!rec || !j.check || roleOf(rec.role) !== roleOf(role)) { miss(ip); return { status: 404, code: 'share_not_found' }; }   // 수정용 링크로는 검토 API 를, 검토 링크로는 Fix API 를 못 부른다
   if (rec.revokedAt) return { status: 410, code: 'share_revoked' };
   if (rec.expiresAt <= Date.now()) return { status: 410, code: 'share_expired' };
   return { j, rec };
 }
 const ERR = { share_not_found: 'This link does not exist', share_revoked: 'This link was turned off', share_expired: 'This link has expired', share_rate_limited: 'Too many attempts' };
-async function gate(req, res, next) {
+const gateFor = (role) => async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   res.set('Referrer-Policy', 'no-referrer');
-  const r = await resolve(req.params.token, req.ip);
+  const r = await resolve(req.params.token, req.ip, role);
   if (!r.j) return res.status(r.status).json({ error: ERR[r.code], code: r.code });
   req.share = r;
   next();
-}
+};
+const gate = gateFor(''), fixGate = gateFor('fix');
 
 /** 공유용 보기: 작업 id · 업로드 id · 엑셀 링크 · 알림 · 파일명은 뺀다 (받는 사람이 다른 API 를 부를 수 없게) */
 function shareView(j, rec) {
@@ -126,16 +128,17 @@ router.post('/api/v1/bulk/jobs/:job/share', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
   if (!j.check) return res.status(400).json({ error: 'only Check jobs can be shared', code: 'not_check' });
-  const { token, rec } = await create(j, (req.body || {}).by);
-  console.log(`[bulk-share] on ${j.id} share=${rec.id} until ${new Date(rec.expiresAt).toISOString()}`);
+  const role = roleOf((req.body || {}).role);
+  const { token, rec } = await create(j, (req.body || {}).by, role);
+  console.log(`[bulk-share] on ${j.id} ${role || 'share'}=${rec.id} until ${new Date(rec.expiresAt).toISOString()}`);
   res.set('Cache-Control', 'no-store');
-  res.json({ url: `/bulk/s/${token}`, id: rec.id, createdAt: rec.createdAt, expiresAt: rec.expiresAt, days: DAYS() });
+  res.json({ url: role === 'fix' ? `/bulk/f/${token}` : `/bulk/s/${token}`, role, id: rec.id, createdAt: rec.createdAt, expiresAt: rec.expiresAt, days: DAYS() });
 });
 router.delete('/api/v1/bulk/jobs/:job/share', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
-  const n = await revoke(j);
-  console.log(`[bulk-share] off ${j.id} (${n})`);
+  const n = await revoke(j, req.query.role);
+  console.log(`[bulk-share] off ${j.id} ${roleOf(req.query.role) || 'share'} (${n})`);
   res.json({ ok: true, off: n });
 });
 
@@ -233,6 +236,34 @@ router.get('/api/v1/share/:token/events', gate, async (req, res) => {
   const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
   const evs = await reviewLog.forJob(req.share.j.id, { row, limit });
   res.json({ events: evs.map(({ job, ...x }) => x) });   // 작업 id 는 빼고
+});
+
+// ── 수정용 링크 (Fix = Build, 2026-12-08): 작업당 하나 · 이름 한 번 — 이 작업의 Fix 모드 빌더만 (승인 · 결정 · 엑셀 받기 · 다른 작업 없음) ──
+//   GET  /bulk/f/:token[?row=]               → 빌더 화면 (Fix 모드, <base href="/shopee-lazada-pdp/">)
+//   GET  /api/v1/fix/:token                  → Fix 목록 (작업 id 없음)
+//   GET  /api/v1/fix/:token/pdp?row=         → 빌더가 열 PDP (크롤 데이터 · 생성 HTML · 저장한 편집본)
+//   POST /api/v1/fix/:token/save { row, html, by } → 편집본 저장 → 다시 준비 → Fixed
+let fixHtml = null;
+router.get('/bulk/f/:token', (req, res) => {
+  if (!fixHtml) fixHtml = fs.readFileSync(path.join(__dirname, 'shopee-lazada-pdp', 'index.html'), 'utf8').replace('<head>', '<head>\n<base href="/shopee-lazada-pdp/">');
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': "frame-ancestors 'self'" });
+  res.type('html').send(fixHtml);
+});
+router.get('/api/v1/fix/:token', fixGate, (req, res) => {
+  res.json({ ...bulkJobs.fixView(req.share.j), role: 'fix', shareInfo: { id: req.share.rec.id, expiresAt: req.share.rec.expiresAt } });
+});
+router.get('/api/v1/fix/:token/pdp', fixGate, async (req, res) => {
+  const r = await bulkJobs.fixPdp(req.share.j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not open this product now', code: 'sys', detail: e.message }));
+  if (r.error) { if (r.detail) console.warn('[bulk-share] fix pdp', r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
+  res.json(r);
+});
+router.post('/api/v1/fix/:token/save', fixGate, async (req, res) => {
+  const { j, rec } = req.share, b = req.body || {};
+  const by = String(b.by || '').trim().slice(0, 120);
+  if (!by) return res.status(400).json({ error: 'name required', code: 'name_required' });
+  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, by).catch((e) => ({ status: 500, error: e.message }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  res.json({ ...bulkJobs.fixView(j), role: 'fix', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } });
 });
 
 // ── LG.com 과 비교 (2026-12-02): 이 작업의 제품만 · 읽기만 ──

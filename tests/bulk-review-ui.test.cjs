@@ -115,7 +115,10 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await pg.locator('#rvOne').count(), 0);
   // 받기는 상태 칩 줄 맨 끝 (2026-12-01) — 위에 따로 있던 버튼 줄은 없다
   assert.equal(await pg.locator('#rvActs').count(), 0);
-  assert.equal(await pg.locator('.rv-row1 > #rvGo').textContent(), 'Confirm & download');
+  // Fix = Build (2026-12-08): 'Confirm & download' 없음 (AI 통과 자동 승인 없음) — 수정 요청이 있으면 [Fix N], 승인된 것만 받기는 작은 링크
+  assert.equal(await pg.locator('.rv-row1 > #rvGo #rvFix').textContent(), 'Fix 4');
+  assert.equal(await pg.locator('#rvGo #rvDla').textContent(), 'Download approved (9)');
+  assert.doesNotMatch(await pg.locator('#rvGo').textContent(), /Confirm/);
   const chipsBox = await pg.locator('#rvF').boundingBox(), goBox = await pg.locator('#rvGo').boundingBox();
   assert.ok(Math.abs((chipsBox.y + chipsBox.height / 2) - (goBox.y + goBox.height / 2)) < 4, 'download sits on the chip row');
   assert.ok(goBox.x + goBox.width > 1440 - 40, 'at the end of the row');
@@ -305,7 +308,7 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.match(await ep.locator('#rvNums').textContent(), /AI checking\s*7\s*\/ 14/);
   assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Check');
   assert.equal(await ep.locator('.rv-it.rv-wait').count(), 7);
-  assert.ok(await ep.locator('#rvGo').isDisabled());
+  assert.equal(await ep.locator('#rvGo #rvDone, #rvGo #rvDla').count(), 0, 'nothing to download while AI checks run');
   await fetch(`${base}/__test/finish`);
   await ep.waitForSelector('#rv:not(.rv-live)');
   assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Review');
@@ -363,19 +366,6 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   await pg.click('#rvF [data-ck="none"]');
   assert.doesNotMatch(pg.url(), /[?&]ck=/);
   assert.ok((await pg.locator('.rv-it.rv-approved .gd-st').allTextContents()).some((x) => x.startsWith('Approved · Checked 4/4')));
-
-  // 받기 전 요약: 승인 N 중 개별 · 일괄 · 체크 기록 없음 + 경고 (막지는 않음)
-  await pg.click('#rvGo');
-  let modal = await pg.waitForSelector('.rv-modal');
-  if (!(await pg.locator('.rv-sum').count())) { await pg.click('.rv-modal .clia-btn.primary'); modal = await pg.waitForSelector('.rv-sum'); }
-  const sum = await pg.locator('.rv-sum > div').evaluateAll((xs) => xs.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]));
-  assert.deepEqual(sum.map((x) => x[0]), ['Approved', 'Checked one by one', 'Bulk checked', 'No check record']);
-  assert.equal(sum[1][1], '1'); assert.equal(sum[2][1], '0');
-  assert.equal(+sum[0][1], 1 + +sum[3][1]);
-  assert.match(await pg.locator('.rv-warn').textContent(), /approvals? ha(s|ve) no check record\. \d+ pending products? (is|are) approved now, without checks\./);
-  await pg.click('.rv-modal .clia-btn:not(.primary)');
-  assert.equal(await pg.locator('.rv-modal').count(), 0);
-  assert.match(pg.url(), /step=review/, 'cancel keeps the Review list');
 
   // LG.com 과 비교 (2026-12-02 피드백): 같은 탭에서 검토·승인 화면의 나란히 보기(읽기만)로 → [Review로 돌아가기] 로 같은 자리 · 체크 · 승인 그대로
   await one(2);
@@ -473,5 +463,201 @@ test('approval checklist and Compare with LG.com on a tiktok job', { skip: !pw &
   // 공유 링크: 서버가 체크리스트 없는 승인을 거절
   const direct = await pg.evaluate(async (tok) => (await fetch(`/api/v1/share/${tok}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: [7], action: 'ok', by: 'Mina', reviewed: {} }) })).json(), info.token);
   assert.equal(direct.code, 'checklist_incomplete');
+  assert.deepEqual(errors, []);
+});
+
+// BU · 제품군 목록 (2026-12-08): 고정 순서 · 합계 · 체크로 여러 개 · 이름은 그것만 · 주소 ?bu=&grp= · 새로고침 · 공유 링크 · 하나씩 보기 범위 · 좁은 화면
+async function groupsFlow(t, channel) {
+  const info = await startServer(t, channel ? { FIXTURE_CHANNEL: channel } : null);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  const ready = () => pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
+  const vis = () => pg.locator('.rv-it:visible').count();
+  const head = async () => (await pg.locator('#rvNav .rv-navhd .rv-big').textContent()).trim();
+  const q = () => new URL(pg.url()).searchParams;
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await ready();
+  // 고정 순서: MS → HS → ES, 안에서 허브 목록 순서 · 남은 수 · 다 끝난 줄은 ✓
+  const tree = await pg.locator('#rvNav .rv-bu').evaluateAll((bs) => bs.map((b) => [b.querySelector('.rv-bur .rv-nm').textContent, [...b.querySelectorAll('.rv-gr')].map((g) => [g.querySelector('.rv-nm').textContent, g.querySelector('.rv-nl').textContent, g.classList.contains('rv-done')])]));
+  assert.deepEqual(tree, [
+    ['MS', [['TV', '2 left', false], ['Audio', '2 left', false], ['Monitor', '1 left', false]]],
+    ['HS', [['Fridge', '2 left', false], ['Washer', '2 left', false], ['Vacuum', '✓', true], ['Cooking', '1 left', false]]],
+    ['ES', [['Air conditioner', '1 left', false]]]]);
+  assert.equal(await head(), '3 / 14');
+  assert.equal(await pg.locator('#rvNav .rv-all .rv-nl').count(), 0, 'All row has no number or bar');
+  assert.equal(await pg.locator('#rvNav .rv-all .rv-pb').count(), 0);
+  // 같은 칸: 숫자 오른쪽 끝 · 막대 시작이 모든 줄에서 같은 x
+  const cols = await pg.locator('#rvNav .rv-bur, #rvNav .rv-gr').evaluateAll((rs) => rs.map((r) => [Math.round(r.querySelector('.rv-nl').getBoundingClientRect().right), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().left), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().width)]));
+  assert.equal(new Set(cols.map((c) => c.join())).size, 1, JSON.stringify(cols));
+  assert.equal(await pg.locator('#rvTtl').textContent(), 'All11 left of 14');
+
+  // 체크 = 더하기: TV + Monitor → 주소 · 제목 · 합계 · 칩 · BU 반쯤 체크
+  await pg.check('#rvNav input[data-g="tv"]');
+  await pg.check('#rvNav input[data-g="monitor"]');
+  assert.equal(q().get('grp'), 'tv,monitor');
+  assert.match(pg.url(), /grp=tv,monitor/);
+  assert.equal(await vis(), 4);
+  assert.equal(await head(), '1 / 4');
+  assert.equal(await pg.locator('#rvTtl b').textContent(), 'TV · Monitor');
+  assert.equal(await pg.locator('#rvTtl span').textContent(), '3 left of 4');
+  assert.equal(await pg.locator('#rvF [data-f="all"] b').textContent(), '4');
+  assert.equal(await pg.locator('#rvNav input[data-bu="MS"]').evaluate((c) => c.indeterminate), true);
+  // 하나씩 보기 ‹ › 는 고른 것 안에서만
+  await pg.locator('.rv-it:visible').first().locator('.gd-pdp').click();
+  await pg.waitForSelector('#dk .dk-cc.dk-on');
+  assert.equal(await pg.locator('#dkNn').textContent(), ' / 4');
+  for (let i = 0; i < 5; i++) await pg.keyboard.press('ArrowRight');
+  await pg.waitForFunction(() => /row=12/.test(location.search));   // Monitor (마지막) 에서 멈춘다
+  assert.equal(await pg.locator('#dkI').textContent(), '4');
+  assert.equal(q().get('grp'), 'tv,monitor', 'the selection stays in the address while viewing one by one');
+  await pg.goBack();
+  await ready();
+  assert.equal(await vis(), 4);
+  // BU 전부 → ?bu=ms (새로고침해도 그대로)
+  await pg.check('#rvNav input[data-g="audio"]');
+  assert.equal(q().get('bu'), 'ms'); assert.equal(q().get('grp'), null);
+  assert.equal(await pg.locator('#rvNav input[data-bu="MS"]').isChecked(), true);
+  await pg.reload(); await ready();
+  assert.equal(await vis(), 6);
+  assert.equal(await head(), '1 / 6');
+  // 이름 = 그것만
+  await pg.click('#rvNav [data-pick="g:washer"]');
+  assert.equal(q().get('grp'), 'washer'); assert.equal(q().get('bu'), null);
+  assert.equal(await vis(), 3);
+  // BU 체크 = 아래 전부 (Washer 에 더해 HS 전부 → bu=hs) · 접기
+  await pg.check('#rvNav input[data-bu="HS"]');
+  assert.equal(q().get('bu'), 'hs');
+  assert.equal(await vis(), 7);
+  await pg.click('#rvNav [data-fold="HS"]');
+  assert.equal(await pg.locator('#rvNav .rv-bu.closed .rv-gr:visible').count(), 0);
+  // 상태 필터와 같이 · All 로 전체
+  await pg.click('#rvF [data-f="pending"]');
+  assert.equal(await vis(), 5);
+  await pg.click('#rvNav [data-pick=""]');
+  assert.equal(q().get('bu'), null); assert.equal(q().get('grp'), null);
+  assert.equal(await vis(), 11);
+  // 없는 열쇠는 무시 → 전체
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&grp=nope`); await ready();
+  assert.equal(await vis(), 14);
+
+  // 공유 링크: 같은 주소 규칙
+  const sc = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await sc.addInitScript(() => { try { localStorage.setItem('clia-review-name', 'Mina'); } catch (_) {} });
+  const gp = await sc.newPage(); gp.on('pageerror', (e) => errors.push(e.message));
+  await gp.goto(`${base}/bulk/s/${info.token}?lang=ko&grp=tv,monitor`);
+  await gp.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
+  assert.equal(await gp.locator('.rv-it:visible').count(), 4);
+  assert.equal(await gp.locator('#rvTtl span').textContent(), '4개 중 3개 남음');
+  await gp.click('#rvNav [data-pick="bu:ES"]');
+  assert.match(gp.url(), new RegExp(`/bulk/s/${info.token}\\?lang=ko&step=review&bu=es$`));
+  assert.equal(await gp.locator('.rv-it:visible').count(), 1);
+
+  // 좁은 화면: 펼침 상자 하나 — 열고 바로 체크 (BU 를 따로 펼치지 않는다)
+  const mc = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const mp = await mc.newPage(); mp.on('pageerror', (e) => errors.push(e.message));
+  await mp.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await mp.waitForSelector('#rvNav .rv-dd > summary');
+  assert.equal(await mp.locator('#rvNav .rv-dd').evaluate((d) => d.open), false);
+  assert.equal(await mp.locator('#rvNav .rv-dd > summary').textContent(), 'All');
+  await mp.click('#rvNav .rv-dd > summary');
+  await mp.check('#rvNav input[data-g="tv"]');
+  await mp.check('#rvNav input[data-g="monitor"]');
+  assert.match(mp.url(), /grp=tv,monitor/);
+  assert.equal(await mp.locator('#rvNav .rv-dd > summary').textContent(), 'TV · Monitor');
+  assert.equal(await mp.locator('.rv-it:visible').count(), 4);
+  await mp.click('#rvNav [data-pick="g:fridge"]');
+  assert.equal(await mp.locator('#rvNav .rv-dd').evaluate((d) => d.open), false, 'picking one closes the box');
+  assert.equal(await mp.locator('.rv-it:visible').count(), 2);
+  assert.deepEqual(errors, []);
+}
+test('Review BU and product group list: order, totals, multi-select, address, share link, one by one, narrow screen', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t));
+test('Review BU and product group list on a tiktok job', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t, 'tiktok'));
+test('Review BU and product group list on a lazada job', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t, 'lazada'));
+
+// 서버에서 준비하지 못한 제품 (2026-12-08 staging 확인): 왼쪽 · 맨 위 숫자에서 빠지면 안 되고, 그것만 있는 제품군은 ✓ 가 아니다
+test('Review BU list counts products not prepared on the server as left', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_SYS: '1', FIXTURE_CHANNEL: 'tiktok' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
+  const all = await pg.locator('#rvF [data-f="all"] b').textContent();
+  assert.equal(all, '15');
+  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), `3 / ${all}`, 'the top total matches the All chip');
+  const buN = await pg.locator('#rvNav .rv-bur .rv-nl').allTextContents();
+  assert.deepEqual(buN, ['5 left', '6 left', '1 left']);
+  assert.equal(buN.reduce((a, x) => a + parseInt(x, 10), 0) + 3, Number(all), 'BU totals add up to the All chip');
+  const dry = pg.locator('#rvNav .rv-gr', { has: pg.locator('[data-g="dryer"]') });
+  assert.equal(await dry.locator('.rv-nl').textContent(), '1 left');
+  assert.equal(await dry.evaluate((r) => r.classList.contains('rv-done')), false, 'a group with only a not-prepared product is not done');
+  await pg.click('#rvNav [data-pick="g:dryer"]');
+  assert.equal(await pg.locator('#rvTtl span').textContent(), '1 left of 1');
+  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), '0 / 1');
+  assert.equal(await pg.locator('.rv-it:visible').count(), 1);
+  assert.deepEqual(errors, []);
+});
+
+// 받기 전 요약 (Fix = Build 2026-12-08): 모두 승인 · 삭제로 정해지면 [Review complete] → 승인 N 중 개별 · 일괄 · 체크 기록 없음 + 경고 (막지는 않음)
+test('Review complete opens the download summary once everything is approved or removed', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await pg.locator('#rvDone').count(), 0, 'no Review complete while products are left');
+  assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '11 left');
+  await pg.evaluate(async (job) => {   // 남은 것 전부 승인 (체크 없이 → 체크 기록 없음)
+    const j = await (await fetch(`/api/v1/bulk/jobs/${job}`)).json();
+    const its = j.items.filter((x) => x.status === 'ok' && x.check !== 'ok' && x.check !== 'removed');
+    const reviewed = Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
+    const r = await fetch(`/api/v1/bulk/jobs/${job}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: its.map((x) => x.row), action: 'ok', by: 'Owner', override: true, reviewed }) });
+    if (!r.ok) throw new Error('approve ' + r.status);
+  }, info.job);
+  await pg.reload();
+  await pg.waitForSelector('#rvDone');
+  assert.equal(await pg.locator('#rvGo').textContent(), 'Review complete');
+  await pg.click('#rvDone');
+  await pg.waitForSelector('.rv-sum');
+  const sum = await pg.locator('.rv-sum > div').evaluateAll((xs) => xs.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]));
+  assert.deepEqual(sum.map((x) => x[0]), ['Approved', 'Checked one by one', 'Bulk checked', 'No check record']);
+  assert.equal(+sum[0][1], +sum[1][1] + +sum[2][1] + +sum[3][1]);
+  assert.match(await pg.locator('.rv-warn').textContent(), /approvals? ha(s|ve) no check record\.$/, 'nothing is approved without a person');
+  await pg.click('.rv-modal .clia-btn:not(.primary)');
+  assert.equal(await pg.locator('.rv-modal').count(), 0);
+  assert.match(pg.url(), /step=review/, 'cancel keeps the Review list');
+  await pg.click('#rvDone');
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForURL(/step=download/);
+  assert.deepEqual(errors, []);
+});
+
+// 수정용 링크가 틀렸거나 꺼졌으면 (Fix = Build 2026-12-08 staging 확인): 'This link does not exist' 만 — 보통 빌더 · Back to review · Save · Edit 없음
+test('a wrong fix link shows only "This link does not exist"', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  for (const tok of ['A'.repeat(43), 'abc', info.token]) {   // 모양만 맞는 것 · 모양이 틀린 것 · Review 공유 링크 토큰 (역할이 다름)
+    await pg.goto(`${base}/bulk/f/${tok}?lang=en`);
+    await pg.waitForFunction(() => /This link does not exist/.test((document.getElementById('statusArea') || {}).textContent || ''), null, { timeout: 15000 });
+    for (const s of ['#bulkBackBar .bb-back', '#bbSave', '#btnEditMode', '#previewEmpty', '#urlInput']) assert.equal(await pg.locator(s).first().isVisible().catch(() => false), false, `${tok.slice(0, 6)} ${s}`);
+  }
   assert.deepEqual(errors, []);
 });

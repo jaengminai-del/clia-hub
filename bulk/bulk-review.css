@@ -7,7 +7,11 @@
 .rv-row > .sp { flex: 1; }
 .rv-row1 { display: flex; align-items: center; gap: 8px 16px; min-width: 0; }
 .rv-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1; min-width: 0; }
-.rv-row1 #rvGo { flex: none; margin-inline-start: auto; min-width: 0; height: 36px; padding: 0 18px; font-size: 14px; white-space: nowrap; }   /* 받기: 칩 줄 끝 (RTL 이면 왼쪽 끝) */
+.rv-go { display: flex; align-items: center; gap: 16px; flex: none; margin-inline-start: auto; min-width: 0; }   /* 위 줄 끝 (RTL 이면 왼쪽 끝): 남은 수 · 승인된 것만 받기 · [Fix N] | [Review complete] */
+.rv-go:empty { display: none; }
+.rv-go .dk-act { flex: none; min-width: 0; height: 36px; padding: 0 18px; font-size: 14px; white-space: nowrap; }
+.rv-dla { font-size: 14px; color: var(--clia-gray-700); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+.rv-dla:hover { color: var(--clia-gray-900); }
 .rv-chip-b { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--clia-gray-300); background: #fff; color: var(--clia-gray-700); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .rv-chip-b b { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--clia-gray-900); }
 .rv-chip-b:hover:not([disabled]) { border-color: var(--clia-gray-700); }
@@ -93,6 +97,36 @@
 .rv-dcard svg { width: 40px; height: 40px; fill: none; stroke: var(--clia-gray-700); stroke-width: 1.8; stroke-linecap: round; }
 .rv-dcard b { font-size: 18px; }
 
+/* 왼쪽 BU · 제품군 목록 (2026-12-08): 배치만 — 색은 clia-ui.css 토큰 · 막대는 .ck-bar · 머리는 .clia-card-hd.
+   줄은 모두 같은 칸 [체크 16][들여쓰기 16][이름][N 남음 64][막대 56] — 숫자 · 막대가 한 세로선 */
+.rv-body { flex: 1; min-height: 0; display: flex; gap: 24px; width: 100%; max-width: 1680px; margin: 0 auto; padding-inline: 24px; box-sizing: border-box; }
+.rv-body .gd-list { flex: 1; min-width: 0; }
+.rv-body .gd-grid { padding-inline: 0; max-width: none; }
+.rv-nav { flex: none; width: 320px; align-self: flex-start; max-height: calc(100% - 16px); overflow-y: auto; box-sizing: border-box; }
+.rv-navhd .rv-big { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.rv-nav .rv-pb { display: flex; margin: 0; } .rv-nav .rv-pb i { border-radius: 0; flex: none; }
+.rv-pb .rv-pa { background: var(--clia-ok); } .rv-pb .rv-pc { background: var(--clia-warn); } .rv-pb .rv-pr { background: var(--clia-gray-500); }
+.rv-navhd .rv-pb { height: 8px; margin: 4px 0; }
+.rv-dd > summary { display: none; }
+.rv-tree { padding: 4px 20px 12px; }
+.rv-tr { display: grid; grid-template-columns: 16px 16px minmax(0, 1fr) 64px 56px; column-gap: 8px; align-items: center; min-height: 32px; font-size: 14px; color: var(--clia-gray-700); }
+.rv-tr > input[type=checkbox] { margin: 0; width: 14px; height: 14px; accent-color: var(--clia-gray-900); cursor: pointer; }
+.rv-bur > input { grid-column: 1; } .rv-gr > input { grid-column: 2; }
+.rv-bur > .rv-nmc, .rv-all > .rv-nm { grid-column: 2 / 4; } .rv-gr > .rv-nm { grid-column: 3; }
+.rv-nmc { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.rv-nm { min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-nm:hover { text-decoration: underline; }
+.rv-nm:focus-visible, .rv-tr > input:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.rv-bur .rv-nm, .rv-all .rv-nm, .rv-tr.on .rv-nm { font-weight: 700; color: var(--clia-gray-900); }
+.rv-nl { grid-column: 4; text-align: end; font-weight: 700; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rv-tr > .rv-pb { grid-column: 5; }
+.rv-done { opacity: .45; } .rv-done .rv-nl { color: var(--clia-ok); }
+.rv-bu { border-top: 1px solid var(--clia-gray-200); padding: 4px 0; }
+.rv-bu.closed .rv-gr { display: none; }
+.rv-nmc .ck-fold { width: 24px; height: 24px; }
+.rv-bu.closed .ck-fold svg { transform: rotate(-90deg); } [dir="rtl"] .rv-bu.closed .ck-fold svg { transform: rotate(90deg); }
+.rv-ttl { border-bottom: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0 10px; }
+
 @media (max-width: 760px) {
   .rv-bar { gap: 12px; padding: 0 16px 12px; }
   .rv-row1 { flex-wrap: wrap; }
@@ -101,6 +135,16 @@
   .rv-q { width: auto; flex: 1 1 160px; }
   .rv-row > .sp { display: none; }
   .rv-fam { flex: 1 1 140px; max-width: none; }
+  .rv-body { flex-direction: column; gap: 0; padding-inline: 0; }
+  .rv-body .gd-list { flex: 1; min-height: 0; }
+  .rv-nav { width: auto; align-self: stretch; margin: 0 16px 12px; max-height: 60%; }
+  .rv-dd > summary { display: flex; align-items: center; justify-content: space-between; margin: 12px 20px; cursor: pointer; list-style: none; }
+  .rv-dd > summary::-webkit-details-marker { display: none; }
+  .rv-dd > summary::after { content: ''; width: 8px; height: 8px; margin-inline-start: 12px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); }
+  .rv-dd[open] > summary::after { transform: rotate(-135deg); }
+  .rv-tree { padding-top: 0; }
+  .rv-bu.closed .rv-gr { display: grid; } .rv-nmc .ck-fold { display: none; }
+  .rv-body .gd-grid, .rv-ttl { padding-inline: 16px; }
 }
 @media (max-width: 560px) {
   .rv-bar { padding: 0 14px 12px; }

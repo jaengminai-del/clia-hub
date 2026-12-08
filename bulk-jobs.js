@@ -307,10 +307,21 @@ function deliver(j, row, { record = true } = {}) {
 }
 
 // 지금 켜진 공유 링크 (꺼짐 · 만료 제외, 가장 최근 것) — bulk-share.js 가 j.shares 에 해시로 둔다
-function shareInfo(j) {
+function shareInfo(j, role) {
   const now = Date.now();
-  const s = (j.shares || []).filter(x => !x.revokedAt && x.expiresAt > now).pop();
+  const s = (j.shares || []).filter(x => !x.revokedAt && x.expiresAt > now && (x.role || '') === (role || '')).pop();
   return s ? { id: s.id, createdAt: s.createdAt, expiresAt: s.expiresAt } : null;
+}
+const groupCache = new Map();
+function groupOf(it) {
+  const url = it.bundle ? ((it.bundle[0] || {}).url || '') : it.url || '';
+  if (!url) return { dv: '', grp: 'Other' };
+  if (!groupCache.has(url)) {
+    const c = catalog.classifyUrl(url);
+    if (groupCache.size > 5000) groupCache.clear();
+    groupCache.set(url, c ? { dv: c.dv, grp: c.grp } : { dv: '', grp: 'Other' });
+  }
+  return groupCache.get(url);
 }
 function jobView(j) {
   const done = j.status !== 'running' && j.status !== 'queued';
@@ -324,6 +335,7 @@ function jobView(j) {
   const sysView = (it) => { const k = sysOf(it); if (!k) return it; const { error, ...rest } = it; return { ...rest, sys: k, flags: [{ code: 'sys', sev: 'sys' }] }; };
   let its = (done ? j.items.map((it) => { const flags = currentFlags(j, it); return withVideos(flags === it.flags ? it : { ...it, flags }); }) : j.items)
     .map(sysView)
+    .map(it => (it.fixing && !fixingNow(it) ? { ...it, fixing: undefined, fixErr: it.fixErr || { sys: true, code: 'other' } } : it))   // Fix 다시 준비가 재시작으로 끊김 → 다시 시도
     .map(it => ((it.ai || []).some(x => cmpOnly(x) && !x.sys)
       ? { ...it, ai: it.ai.map(x => (cmpOnly(x) ? { ...x, sys: true, blocked: false, gaveUp: x.gaveUp || !it.retrying } : x)) } : it))   // 예전 기록의 스펙 '확인 못 함' → 시스템
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok)
@@ -337,6 +349,8 @@ function jobView(j) {
       if (it.unified && it.contentDigest && ((it.ai || []).some(blocking) || it.retrying)) return { ...it, check: null };
       return { ...it, check: null, imgs: [], ai: [{ k: 'preview', ok: false, blocked: true }] };
     });
+  // Review 목록의 BU · 제품군 (2026-12-08): lg.com 주소로 — 허브 목록 · Check 시작 화면과 같은 분류 (bulk-catalog.js classifyUrl). 묶음은 첫 구성품
+  if (j.check) its = its.map((it) => ({ ...it, ...groupOf(it) }));
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
   const reg = regProgress(j);
   // 예전에 그려 둔 PDP 첫 장 (2026-12-01 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 아직 그리지 않은 행은 그 제품의 예전 PDP 를
@@ -361,7 +375,7 @@ function jobView(j) {
     check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length,
       changes: units(its).filter((u) => u.every((x) => x.check === 'changes')).length, changesGate: changesGate() } : null,
     // 공유 링크 (bulk-share.js): 켜져 있으면 만료 시각만 — 토큰은 서버에 해시로만 있다
-    share: shareInfo(j),
+    share: shareInfo(j), fixShare: shareInfo(j, 'fix'),   // 수정용 링크 (Fix = Build, role 'fix') — 따로 하나
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
     approval: done ? { gate: approvals.gateOn(), pending: pending.length, models: pending.slice(0, 20).map(x => x.model || x.slug) } : null };
 }
@@ -989,12 +1003,14 @@ async function commitRows(j, updates) {
   j.resultDigest = staged.resultDigest;
   j.resultRows = staged.resultRows;
 }
-function commitRender(j, items, c, ai) {
+function commitRender(j, items, c, ai, opt = {}) {
   return transact(j, () => commitRows(j, items.map(it => ({
     it, text: c.text, apply: staged => {
       const out = staged.check === 'removed';   // 재시도가 끝나기 전에 뺀 것은 뺀 채로
       clearConfirmation(staged);
       if (out) staged.check = 'removed';
+      // Fix 저장 뒤 다시 준비 (2026-12-08): 수정 요청 상태 · 주석은 그대로 + 고친 시각 — Review 에서 다시 본다
+      if (opt.fixed && !out) { staged.check = 'changes'; staged.change = { ...(staged.change || {}), fixedAt: opt.fixed.at, fixedBy: opt.fixed.by || '' }; delete staged.fixErr; }
       Object.assign(staged, { status: 'ok', error: '', images: c.images, allImages: c.allImages,
         chars: c.text.length, summaryErr: c.summaryErr || '', imgs: c.urls || [], unified: c.unified === true,
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
@@ -1134,6 +1150,118 @@ async function redo(j, it, same = []) {
     noteRow(j, [it, ...same], undefined, e);
   }
   await transact(j, async () => { for (const x of [it, ...same]) reviewWrites.delete(x); await persist(j, true); });
+}
+
+// ── Fix = Build (2026-12-08 장혁 결정) ──
+//   Review 에서 수정 요청한 제품을 빌더에서 고치고 [Save] → 편집본 저장 → 다시 크롤 없이 다시 준비(슬라이스 · 엑셀 칸) →
+//   그 행은 Fixed (change.fixedAt — 수정 요청 상태는 그대로, Review 맨 위에서 다시 본다). 승인하면 주석 '해결됨' · 다시 요청하면 Changes requested.
+//   다시 준비가 실패하면 Fixed 가 아니라 '다시 시도'(fixErr — 원문 오류는 로그에만, #178). 승인 · 뺀 · 대기 행은 저장을 받지 않는다.
+//   상태: changes · fixing(다시 준비 중) · fixed · retry · approved · removed (대기 = pending 은 Fix 목록에 없다)
+const fixingNow = (x) => !!x.fixing && reviewWrites.has(x);   // 재시작 뒤 남은 fixing 은 '다시 시도'로
+function fixState(u) {
+  const it = u[0];
+  if (it.check === 'removed') return 'removed';
+  if (it.check === 'ok') return 'approved';
+  if (it.check !== 'changes') return 'pending';
+  if (u.some(fixingNow)) return 'fixing';
+  if (u.some((x) => x.fixErr || x.fixing)) return 'retry';
+  return it.change && it.change.fixedAt ? 'fixed' : 'changes';
+}
+function fixView(j) {
+  const out = [];
+  for (const u of units(j.items)) {
+    const state = fixState(u);
+    if (state === 'pending') continue;
+    const it = u[0], c = it.change || null;
+    out.push({ row: it.row, rows: u.map((x) => x.row), model: it.model || it.title || '', ...groupOf(it), bundle: !!it.bundle, url: it.bundle ? '' : it.url || '', state,
+      change: c ? { comment: c.comment || '', annotations: c.annotations || [], by: c.by || '', at: c.at || 0, fixedAt: c.fixedAt || 0, fixedBy: c.fixedBy || '', resolvedAt: c.resolvedAt || 0 } : null,
+      checkedBy: it.check === 'ok' ? it.checkedBy || '' : '', checkedAt: it.check === 'ok' ? it.checkedAt || 0 : 0,
+      ...(state === 'retry' ? { fixErr: { sys: true, code: (it.fixErr && it.fixErr.code) || 'other' } } : {}) });
+  }
+  return { v: version(j.id), status: j.status, channel: j.channel, country: countryOf(j), units: out };
+}
+const fixUnit = (j, row) => units(j.items).find((u) => u.some((x) => x.row === row)) || null;
+async function fixPdp(j, row) {
+  const u = fixUnit(j, row);
+  if (!u || !j.check) return { status: 404, error: 'row not found' };
+  const state = fixState(u), it = u[0];
+  if (state === 'pending') return { status: 409, error: 'not change-requested', code: 'not_requested' };
+  if (it.bundle) return { status: 409, error: 'edit bundles in Review', code: 'bundle' };
+  const dir = require('./edits').productDir(it.url);
+  if (!dir) return { status: 404, error: 'product not crawled' };
+  const mirror = readJson(path.join(dir, 'mirror.json')), qa = readJson(path.join(dir, 'qa_report.json'));
+  const ed = require('./edits').getEdit(dir, j.channel);
+  const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee' }, 5 * 60 * 1000);
+  return { row: it.row, url: it.url, channel: j.channel, state, mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
+}
+function fixSave(j, row, html, by) {
+  return transact(j, async () => {
+    const u = fixUnit(j, row);
+    if (!u || !j.check) return { status: 404, error: 'row not found' };
+    if (j.status !== 'ready') return { status: 409, error: 'job is not ready' };
+    const state = fixState(u), it = u[0];
+    if (state === 'approved') return { status: 409, error: 'approved products cannot be edited', code: 'approved' };
+    if (it.bundle) return { status: 409, error: 'edit bundles in Review', code: 'bundle' };
+    if (state !== 'changes' && state !== 'fixed' && state !== 'retry') return { status: state === 'fixing' ? 409 : 409, error: state === 'fixing' ? 'already preparing' : 'not change-requested', code: state === 'fixing' ? 'busy' : 'not_requested' };
+    if (u.some((x) => reviewWrites.has(x) || x.status === 'working' || x.retrying)) return { status: 409, error: 'already preparing', code: 'busy' };
+    if (html != null && html !== '') {
+      const dir = require('./edits').productDir(it.url);
+      if (!dir) return { status: 404, error: 'product not crawled' };
+      const r = await require('./edits').putEdit(dir, j.channel, html);
+      if (r.error) return { status: r.status, error: r.error };
+    }
+    const at = Date.now();
+    for (const x of u) { x.fixing = at; delete x.fixErr; reviewWrites.add(x); }
+    await persist(j, true);
+    fixRedo(j, u, String(by || '').slice(0, 120)).catch((e) => console.warn('[bulk] fix redo', j.id, row, e.message));
+    return { ok: true };
+  });
+}
+async function fixRedo(j, u, by) {
+  const it = u[0];
+  try {
+    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true }));
+    if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
+    const ai = aiChecks(j, it, c);
+    await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by } });
+    for (const x of u) require('./slice-preview').ensure(x.imgs).catch(() => {});
+    require('./review-log').append(units(u).map((v) => ({ job: j.id, rows: v.map((x) => x.row), slug: v[0].slug, model: v[0].model || '', channel: j.channel, action: 'fixed', by, via: 'fix' })))
+      .catch((e) => console.warn('[bulk] review log', j.id, e.message));
+  } catch (e) {
+    console.warn('[bulk] fix prepare failed', j.id, it.slug, e.message);
+    const fk = failKind(e);
+    await transact(j, () => { for (const x of u) { x.fixErr = { at: Date.now(), sys: true, code: fk.sys ? fk.code : 'other' }; delete x.fixing; } });
+    noteRow(j, u, undefined, e);
+  } finally {
+    await transact(j, async () => { for (const x of u) { reviewWrites.delete(x); delete x.fixing; } await persist(j, true); });
+  }
+}
+// 승인된 것만 지금 받기: 승인(지금 내용 그대로)된 행만 채운 엑셀 — 나머지 행은 올린 원래 내용. Archive 기록은 하지 않는다 (전체 받기 때만)
+const approvedCurrent = (j, it) => included(it) && !exportBlocked(it) && isCurrentRow(j, it) && it.check === 'ok' &&
+  it.checkedHash === it.hash && it.checkedChannel === j.channel && it.checkedContentDigest === it.contentDigest;
+function deliverApproved(j) {
+  return transact(j, async () => {
+    if (j.status !== 'ready' || !j.check) return { status: 404, error: 'file not ready' };
+    if (skuConflict(j)) return { status: 409, error: 'SKU and PDP description must use different columns', code: 'sku_description_conflict' };
+    const rows = j.items.filter((it) => approvedCurrent(j, it));
+    if (!rows.length) return { status: 409, error: 'nothing approved yet', code: 'none_approved' };
+    const texts = await loadTexts(j);
+    const up = await readUpload(j.upload);
+    if (!up) return { status: 404, error: 'uploaded file expired' };
+    const wb = await xlsx.load(up.buf);
+    if (!wb.sheets.find((x) => x.path === j.sheet)) return { status: 404, error: 'sheet not found' };
+    const proofs = {};
+    for (const it of rows) {
+      const t = texts.get(it.row);
+      if (t == null || digest(t) !== it.contentDigest) return { status: 409, error: 'Some PDPs need review again', code: 'pdp_export_blocked' };
+      wb.setCell(j.sheet, it.row, j.descCol, t);
+      proofs[it.row] = { hash: it.hash, contentDigest: it.contentDigest };
+    }
+    for (const x of j.skus || []) if (j.skuCol) wb.setCell(j.sheet, x.row, j.skuCol, x.sku);
+    const bytes = await wb.save();
+    if (!(await workbookMatches(j, bytes, proofs))) return { status: 409, error: 'Written PDP cells differ from review', code: 'pdp_export_blocked' };
+    return { bytes, rows: units(rows).length };
+  });
 }
 
 // ── 확인 필요 ──
@@ -1488,5 +1616,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
+module.exports = { fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
