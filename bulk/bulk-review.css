@@ -186,8 +186,8 @@
 .rv-nb { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 6; min-width: 24px; height: 24px; padding: 0 7px; box-sizing: border-box; border-radius: 999px; background: var(--clia-heritage); color: #fff; font-size: 12px; font-weight: 700; line-height: 24px; text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #fff; }
 .rv-nb[hidden] { display: none; }
 
-/* 하나씩 보기 버튼 줄 (2026-12-01): 카드 시작 끝에서 [승인](빨강) [수정 요청] [삭제] */
-.dk-br .dk-bar.dk-bar-s { justify-content: flex-start; }
+/* 하나씩 보기 버튼 줄 (2026-12-01 · 12-08 가운데): 카드 가운데에 [승인](빨강) [수정 요청] [빼기] */
+.dk-br .dk-bar.dk-bar-s { justify-content: center; }
 .dk-bar .dk-act[hidden] { display: none; }
 .rv-c-res { background: var(--clia-gray-100); color: var(--clia-gray-700); }
 .rv-c-self { background: var(--clia-warn-soft); color: var(--clia-warn); }   /* 본인 승인 (만든 사람 = 승인자) — 기록 표시 */

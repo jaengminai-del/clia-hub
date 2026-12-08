@@ -165,8 +165,10 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.ok(await gp.locator('.dk-bar [data-a="ok"]').evaluate((b) => b.classList.contains('pri')));
   // 다시 준비는 서버에서 끝내 준비하지 못한 행(시스템 보류)에만, 공유 링크에는 없음 (2026-12-07)
   assert.equal(await gp.locator('.dk-bar [data-a="retry"]:visible').count(), 0, 'no prepare again on a shared link');
-  const cardBox = await gp.locator('#dk .dk-cc.dk-on .dk-ph').boundingBox(), okBox = await gp.locator('.dk-bar [data-a="ok"]').boundingBox();
-  assert.ok(Math.abs(okBox.x - cardBox.x) < 2, `bar starts at the card's left edge (${okBox.x} vs ${cardBox.x})`);
+  // 버튼 줄은 카드 가운데에 (2026-12-08: 카드 왼쪽에서 시작해 오른쪽으로 치우쳤다)
+  const cardBox = await gp.locator('#dk .dk-cc.dk-on').boundingBox(), okBox = await gp.locator('.dk-bar [data-a="ok"]').boundingBox(), rmBox = await gp.locator('.dk-bar [data-a="remove"]').boundingBox();
+  const barMid = (okBox.x + rmBox.x + rmBox.width) / 2, cardMid = cardBox.x + cardBox.width / 2;
+  assert.ok(Math.abs(barMid - cardMid) < 2, `buttons are centred on the card (${barMid} vs ${cardMid})`);
   const annRow = new URL(gp.url()).searchParams.get('row');
   // [수정 요청] → 주석 모드: 끌어서 사각형 · 눌러서 핀 · 댓글 → 목록 · [요청 보내기] [취소]
   await gp.click('.dk-bar [data-a="changes"]');
