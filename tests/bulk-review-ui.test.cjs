@@ -588,3 +588,30 @@ async function groupsFlow(t, channel) {
 test('Review BU and product group list: order, totals, multi-select, address, share link, one by one, narrow screen', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t));
 test('Review BU and product group list on a tiktok job', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t, 'tiktok'));
 test('Review BU and product group list on a lazada job', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t, 'lazada'));
+
+// 서버에서 준비하지 못한 제품 (2026-12-08 staging 확인): 왼쪽 · 맨 위 숫자에서 빠지면 안 되고, 그것만 있는 제품군은 ✓ 가 아니다
+test('Review BU list counts products not prepared on the server as left', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_SYS: '1', FIXTURE_CHANNEL: 'tiktok' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
+  const all = await pg.locator('#rvF [data-f="all"] b').textContent();
+  assert.equal(all, '15');
+  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), `3 / ${all}`, 'the top total matches the All chip');
+  const buN = await pg.locator('#rvNav .rv-bur .rv-nl').allTextContents();
+  assert.deepEqual(buN, ['5 left', '6 left', '1 left']);
+  assert.equal(buN.reduce((a, x) => a + parseInt(x, 10), 0) + 3, Number(all), 'BU totals add up to the All chip');
+  const dry = pg.locator('#rvNav .rv-gr', { has: pg.locator('[data-g="dryer"]') });
+  assert.equal(await dry.locator('.rv-nl').textContent(), '1 left');
+  assert.equal(await dry.evaluate((r) => r.classList.contains('rv-done')), false, 'a group with only a not-prepared product is not done');
+  await pg.click('#rvNav [data-pick="g:dryer"]');
+  assert.equal(await pg.locator('#rvTtl span').textContent(), '1 left of 1');
+  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), '0 / 1');
+  assert.equal(await pg.locator('.rv-it:visible').count(), 1);
+  assert.deepEqual(errors, []);
+});
