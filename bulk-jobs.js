@@ -312,7 +312,6 @@ function shareInfo(j, role) {
   const s = (j.shares || []).filter(x => !x.revokedAt && x.expiresAt > now && (x.role || '') === (role || '')).pop();
   return s ? { id: s.id, createdAt: s.createdAt, expiresAt: s.expiresAt } : null;
 }
-// Fix 모드 왼쪽 목록의 BU · 제품군 (2026-12-08): lg.com 주소로 — 허브 목록 · Check 시작 화면과 같은 분류 (bulk-catalog.js classifyUrl). 묶음은 첫 구성품
 const groupCache = new Map();
 function groupOf(it) {
   const url = it.bundle ? ((it.bundle[0] || {}).url || '') : it.url || '';
@@ -350,6 +349,8 @@ function jobView(j) {
       if (it.unified && it.contentDigest && ((it.ai || []).some(blocking) || it.retrying)) return { ...it, check: null };
       return { ...it, check: null, imgs: [], ai: [{ k: 'preview', ok: false, blocked: true }] };
     });
+  // Review 목록의 BU · 제품군 (2026-12-08): lg.com 주소로 — 허브 목록 · Check 시작 화면과 같은 분류 (bulk-catalog.js classifyUrl). 묶음은 첫 구성품
+  if (j.check) its = its.map((it) => ({ ...it, ...groupOf(it) }));
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
   const reg = regProgress(j);
   // 예전에 그려 둔 PDP 첫 장 (2026-12-01 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 아직 그리지 않은 행은 그 제품의 예전 PDP 를
@@ -1615,5 +1616,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
+module.exports = { fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
