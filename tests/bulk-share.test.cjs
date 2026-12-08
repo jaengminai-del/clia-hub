@@ -21,7 +21,7 @@ const sheet = 'xl/worksheets/sheet1.xml';
 const sha = (text) => createHash('sha256').update(text).digest('hex');
 const reviewed = (items) => Object.fromEntries(items.map(({ row, hash, contentDigest }) => [row, { hash, contentDigest }]));
 
-async function fixture(t) {
+async function fixture(t, { channel = 'shopee' } = {}) {
   const id = randomBytes(8).toString('hex');
   const root = path.join(jobs.DIR, id);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-share-'));
@@ -51,7 +51,7 @@ async function fixture(t) {
   zip.file(sheet, '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Product Name</t></is></c></row>' +
     slugs.map((s, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${s} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
-  const j = { id, upload: id, status: 'ready', channel: 'shopee', sheet, descCol: 1, check: {}, items: [], outName: 'fixture.xlsx', notify: { lang: 'en' }, base: 'https://example.test' };
+  const j = { id, upload: id, status: 'ready', channel, sheet, descCol: 1, check: {}, items: [], outName: 'fixture.xlsx', notify: { lang: 'en' }, base: 'https://example.test' };
   const texts = new Map();
   slugs.forEach((slug, i) => {
     const row = i + 2, text = slug + ' PDP';
@@ -393,4 +393,51 @@ test('approval checklist: owner records single / bulk / none, incomplete is refu
   assert.equal((await call('GET', `/api/v1/share/${token}/compare/..%2F..%2Fdelta?channel=shopee`)).status, 404);   // 경로를 섞어도 이 작업 제품만
   assert.equal((await call('GET', `/api/v1/share/not-a-token-${'x'.repeat(30)}/compare/alpha`)).status, 404);
   void other;
+});
+
+// TikTok 채널 (2026-12-08, #143 을 main 에 — #176 TikTok 다음): 같은 체크리스트 · 같은 강제 · LG.com 비교. ACCOUNTS off(운영과 같은 조건)
+test('approval checklist on a tiktok job: owner and shared link enforce the four items, approval keeps the tiktok hash, LG.com facts and compare work', async (t) => {
+  const acc = process.env.ACCOUNTS; delete process.env.ACCOUNTS;
+  t.after(() => { if (acc === undefined) delete process.env.ACCOUNTS; else process.env.ACCOUNTS = acc; });
+  const { j, call, dir } = await fixture(t, { channel: 'tiktok' });
+  const [a, b, c] = j.items;
+  assert.equal(j.channel, 'tiktok');
+  // 소유자: 덜 된 체크리스트는 거절 · 다 된 것은 개별/일괄로 남는다
+  let r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2], action: 'ok', by: 'Owner', override: true, reviewed: reviewed(j.items), checklist: { legal: true } });
+  assert.equal(r.status, 400); assert.equal(r.json.code, 'checklist_incomplete'); assert.deepEqual(r.json.missing, ['typo', 'usp', 'model']);
+  assert.notEqual(a.check, 'ok');
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2], action: 'ok', by: 'Owner', override: true, reviewed: reviewed(j.items), checklist: ALL, checkMode: 'single' });
+  assert.equal(r.status, 200);
+  assert.equal(a.check, 'ok'); assert.equal(a.checkMode, 'single'); assert.deepEqual(a.checkList, ALL);
+  const st = approvals.status('alpha');
+  assert.equal(st.check, 'single'); assert.deepEqual(st.checklist, ALL);
+  assert.equal(st.hashes.tiktok, a.hash, 'the approval is pinned to the tiktok content');
+  // ACCOUNTS off: 승인한 사람은 보낸 이름 그대로, 계정 id 없음
+  await new Promise((res) => setTimeout(res, 20));
+  let evs = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events.filter((e) => e.action === 'approve');
+  assert.deepEqual(evs.map((e) => [e.by, e.actor, e.check]), [['Owner', null, 'single']]);
+  assert.deepEqual(evs[0].checklist, ALL);
+  // 공유 링크: 체크리스트 없이는 400 · 다 되면 승인 (via share)
+  const token = (await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, {})).json.url.split('/').pop();
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3], action: 'ok', by: 'Mina', reviewed: reviewed(j.items) });
+  assert.equal(r.status, 400); assert.equal(r.json.code, 'checklist_incomplete');
+  assert.notEqual(b.check, 'ok');
+  r = await call('POST', `/api/v1/share/${token}/check`, { rows: [3, 4], action: 'ok', by: 'Mina', reviewed: reviewed(j.items), checklist: ALL, checkMode: 'bulk' });
+  assert.equal(r.status, 200);
+  assert.equal(b.checkMode, 'bulk'); assert.equal(c.checkMode, 'bulk');
+  assert.equal(approvals.status('beta').via, 'share'); assert.equal(approvals.status('beta').hashes.tiktok, b.hash);
+  await new Promise((res) => setTimeout(res, 20));
+  evs = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events.filter((e) => e.action === 'approve');
+  assert.deepEqual(evs.map((e) => [e.by, e.via, e.check]).sort(), [['Mina', 'share', 'bulk'], ['Mina', 'share', 'bulk'], ['Owner', 'direct', 'single']]);   // 제품마다 한 줄
+  // LG.com 과 비교: TikTok 작업도 준비된 비교 기록(검토·승인 화면은 Shopee · Lazada)에서 USP · 카피 차이 · 캡처 여부
+  t.mock.method(crawler, 'productSummary', (slug) => (['alpha', 'beta', 'gamma'].includes(slug) ? { slug, url: `https://www.lg.com/th/tvs/${slug}/`, title: slug, crawled_at: 1 } : null));
+  fs.writeFileSync(path.join(dir, 'alpha', 'review-shopee.json'), JSON.stringify({ v: 6, hash: 'h', slices: [], usps: ['Brightness Booster'],
+    align: { anchors: [{ L: 1, R: 1, copy: { nMissing: 1, nExtra: 1 } }] }, shot: { key: 'k', w: 960, h: 2000, top: 0, bottom: 1000 } }));
+  r = await call('GET', `/api/v1/bulk/jobs/${j.id}/lg?row=2`);
+  assert.deepEqual(r.json, { slug: 'alpha', url: 'https://www.lg.com/th/tvs/alpha/', compare: true, usps: ['Brightness Booster'], copyDiff: 2 });
+  assert.equal((await call('GET', `/api/v1/share/${token}/lg?row=2`)).json.compare, true);
+  r = await call('GET', `/api/v1/share/${token}/compare/alpha?channel=tiktok`);
+  assert.equal(r.status, 200);
+  assert.equal(r.json.product.url, 'https://www.lg.com/th/tvs/alpha/'); assert.equal(r.json.job, null);
+  assert.equal((await call('GET', `/api/v1/share/${token}/compare/delta?channel=tiktok`)).status, 404);
 });

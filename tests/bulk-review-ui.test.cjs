@@ -11,9 +11,9 @@ try { pw = require('playwright'); } catch (_) {}
 async function launch() {
   try { return await pw.chromium.launch(); } catch (_) { return pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); }
 }
-function startServer(t) {
+function startServer(t, env = null) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'bulk-review-server.cjs')], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const child = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'bulk-review-server.cjs')], { stdio: ['ignore', 'pipe', 'inherit'], ...(env ? { env: { ...process.env, ...env } } : {}) });
     t.after(() => child.kill('SIGTERM'));
     let buf = '';
     child.stdout.on('data', (d) => {
@@ -430,5 +430,48 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   await gp.click('#cmpBack');
   await gp.waitForSelector('#dkCkl:not([hidden])');
   assert.match(gp.url(), new RegExp(`/bulk/s/${info.token}\\?lang=en.*view=one&row=3`));
+  assert.deepEqual(errors, []);
+});
+
+// TikTok 채널 (2026-12-08): 하나씩 보기의 체크리스트 · LG.com 과 비교가 같은 모양으로 — 비교 화면은 Shopee 준비본을 보여 준다 (ACCOUNTS off)
+test('approval checklist and Compare with LG.com on a tiktok job', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_CHANNEL: 'tiktok', ACCOUNTS: '' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  const one = async (row) => { await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=${row}`); await pg.waitForSelector('#dkCkl:not([hidden])'); };
+  await one(3);
+  assert.deepEqual(await pg.locator('#dkCkl input[data-ck]').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal', 'typo', 'usp', 'model']);
+  await pg.waitForSelector('#dkCkl .dk-ckf summary');
+  assert.equal(await pg.locator('#dkCkl .dk-ckf summary').textContent(), '5 key features on LG.com · Copy differs in 2 places');
+  // 체크 전 승인은 남은 항목만
+  await pg.click('.dk-bar [data-a="ok"]');
+  assert.equal(await pg.locator('#dkCkw').textContent(), 'Check first: Legal · Typos · Key features · Model');
+  assert.equal(await pg.locator('#dkCap .rv-chip').first().textContent(), 'Pending');
+  // LG.com 과 비교 → 같은 탭 비교 화면 (ch=tiktok · Shopee 준비본) → 돌아오기
+  await pg.check('#dkCkl input[data-ck="legal"]');
+  await pg.click('#dkCkl .dk-cmpb');
+  await pg.waitForURL(/\/review\/\?compare=/);
+  assert.match(pg.url(), /\/review\/\?compare=www-lg-com-th-oled55b4psa&ch=tiktok&lang=en#back=/);
+  await pg.waitForSelector('#mvL .lg img');
+  assert.equal(await pg.locator('#cModel').textContent(), 'OLED55B4PSA');
+  assert.ok(!(await pg.locator('#bOk').isVisible()));
+  await pg.click('#cmpBack');
+  await pg.waitForSelector('#dkCkl:not([hidden])');
+  assert.match(pg.url(), /view=one&row=3/);
+  assert.deepEqual(await pg.locator('#dkCkl input:checked').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal']);
+  // 네 항목 → 승인 · 기록된 체크
+  for (const id of ['typo', 'usp', 'model']) await pg.check(`#dkCkl input[data-ck="${id}"]`);
+  await pg.click('.dk-bar [data-a="ok"]');
+  await pg.waitForFunction(() => new URLSearchParams(location.search).get('row') !== '3');
+  await one(3);
+  assert.equal(await pg.locator('#dkCkl .dk-ckh .clia-st').textContent(), 'Checked 4/4');
+  // 공유 링크: 서버가 체크리스트 없는 승인을 거절
+  const direct = await pg.evaluate(async (tok) => (await fetch(`/api/v1/share/${tok}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: [7], action: 'ok', by: 'Mina', reviewed: {} }) })).json(), info.token);
+  assert.equal(direct.code, 'checklist_incomplete');
   assert.deepEqual(errors, []);
 });
