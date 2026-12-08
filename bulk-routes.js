@@ -635,10 +635,36 @@ router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
   res.json({ row, text: cells.get(row) || '' });
 });
 
+// Fix = Build (2026-12-08): 수정 요청한 제품 목록 · 빌더가 열 PDP · 저장(편집본 → 다시 준비 → Fixed). 수정용 링크는 bulk-share.js /api/v1/fix/:token
+async function fixJob(req, res) {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j || !j.check) { res.status(404).json({ error: 'job not found' }); return null; }
+  res.set('Cache-Control', 'no-store');
+  return j;
+}
+router.get('/api/v1/bulk/jobs/:job/fix', async (req, res) => {
+  const j = await fixJob(req, res); if (!j) return;
+  res.json(bulkJobs.fixView(j));
+});
+router.get('/api/v1/bulk/jobs/:job/fix/pdp', async (req, res) => {
+  const j = await fixJob(req, res); if (!j) return;
+  const r = await bulkJobs.fixPdp(j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not open this product now', code: 'sys', detail: e.message }));
+  if (r.error) { if (r.detail) console.warn('[bulk] fix pdp', j.id, r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
+  res.json(r);
+});
+router.post('/api/v1/bulk/jobs/:job/fix/save', async (req, res) => {
+  const j = await fixJob(req, res); if (!j) return;
+  const b = req.body || {}, who = require('./auth/guard').actorOf(req);
+  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, String(who.by || b.by || '').trim()).catch((e) => ({ status: 500, error: e.message }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  res.json(bulkJobs.fixView(j));
+});
+
 router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
-  const result = await bulkJobs.deliver(j);
+  // 승인된 것만 지금 받기 (Review 의 작은 링크, 2026-12-08) — 나머지 행은 원래 내용
+  const result = req.query.approved === '1' ? await bulkJobs.deliverApproved(j) : await bulkJobs.deliver(j);
   if (result.error) return res.status(result.status).json(result);
   res.set('Content-Disposition', `attachment; filename="clia-bulk.xlsx"; filename*=UTF-8''${encodeURIComponent(j.outName)}`);
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);

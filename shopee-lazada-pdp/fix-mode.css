@@ -1,0 +1,70 @@
+/* Fix = Build (2026-12-08) — 빌더 Fix 모드 (fix-mode.js). 색 · 크기는 shared/clia-ui.css 값만 */
+.fix-mode .header, .fix-mode .hint-fold, .fix-mode #tbSide, .fix-mode #btnInfo, .fix-mode #btnBulk, .fix-mode #savedInfo, .fix-mode #editNote { display: none !important; }
+.fix-mode .input-section .input-label, .fix-mode .input-section .input-row { display: none; }
+.fix-mode .input-section { padding: 0; border: 0; background: none; }
+.fix-mode .input-section:has(.status-area:empty) { display: none; }
+.fix-mode .status-area:not(:empty) { margin: 16px 16px 0; }
+.fix-mode .intro-view { display: none !important; }
+/* 위 한 줄 */
+.fx-brand { display: flex; align-items: center; gap: 12px; min-width: 0; padding-inline-start: 8px; font-size: 14px; font-weight: 700; color: var(--clia-gray-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fx-brand img { width: 28px; height: 28px; flex: none; }
+.fx-nav { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; font-size: 14px; font-weight: 700; color: var(--clia-gray-900); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fx-arw { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--clia-gray-300); background: #fff; color: var(--clia-gray-900); font: 400 18px/1 var(--clia-font); cursor: pointer; }
+.fx-arw:hover:not([disabled]) { border-color: var(--clia-gray-700); }
+.fx-arw[disabled] { opacity: .4; cursor: default; }
+.fix-mode .bulk-back-bar .bb-sp { display: none; }
+.fix-mode .bulk-back-bar .bb-save[hidden], .fix-mode .bulk-back-bar .bb-back[hidden], .fix-mode #btnEditMode[hidden] { display: none; }
+/* 왼쪽 상태 목록 */
+.fix-mode .workspace { display: flex; }
+.fx-rail { flex: 0 0 272px; margin: 16px 0 16px 16px; overflow: auto; align-self: stretch; box-sizing: border-box; }
+.fix-mode .panel-left { flex: 1 1 auto; min-width: 0; }
+.fix-mode .panel-right { width: 440px; flex: 0 0 440px; }
+.fx-sum { display: flex; flex-wrap: wrap; gap: 4px 8px; padding: 16px; border-bottom: 1px solid var(--clia-gray-200); font-size: 14px; color: var(--clia-gray-700); }
+.fx-sum b { color: var(--clia-gray-900); font-variant-numeric: tabular-nums; }
+.fx-bar { display: flex; flex: 1 0 100%; height: 6px; margin-top: 8px; border-radius: 999px; overflow: hidden; background: var(--clia-gray-100); }
+.fx-bar i { display: block; height: 100%; }
+.fx-ba { background: var(--clia-ok); } .fx-bf { background: var(--clia-gray-500); } .fx-bc { background: var(--clia-warn); }
+.fx-sec { border-bottom: 1px solid var(--clia-gray-200); }
+.fx-sec:last-child { border-bottom: 0; }
+.fx-sh { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 16px; border: 0; background: none; font: inherit; font-size: 14px; color: var(--clia-gray-900); cursor: pointer; text-align: start; }
+.fx-sh svg { width: 14px; height: 14px; fill: none; stroke: var(--clia-gray-500); stroke-width: 2; stroke-linecap: round; flex: none; }
+.fx-sh svg.shut { transform: rotate(-90deg); }
+[dir="rtl"] .fx-sh svg.shut { transform: rotate(90deg); }
+.fx-n { font-variant-numeric: tabular-nums; }
+.fx-s-changes .fx-sh b:first-of-type { color: var(--clia-heritage); }
+.fx-s-approved .fx-sh b:first-of-type { color: var(--clia-ok); }
+.fx-s-removed .fx-sh { color: var(--clia-gray-500); }
+.fx-bu { padding: 8px 16px 2px; font-size: 12px; font-weight: 700; color: var(--clia-gray-500); }
+.fx-grp { padding: 4px 16px 2px; font-size: 12px; color: var(--clia-gray-500); }
+.fx-it { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 16px 8px 28px; color: var(--clia-gray-900); text-decoration: none; font-size: 14px; }
+.fx-it b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-it span { font-size: 12px; color: var(--clia-gray-600); white-space: nowrap; }
+a.fx-it:hover { background: var(--clia-gray-50); }
+.fx-it.on { background: var(--clia-gray-100); box-shadow: inset 3px 0 0 var(--clia-gray-900); }
+[dir="rtl"] .fx-it.on { box-shadow: inset -3px 0 0 var(--clia-gray-900); }
+.fx-mute { color: var(--clia-gray-500); }
+.fx-mute b { font-weight: 500; }
+/* 오른쪽 요청 패널 */
+.fx-req { margin: 0 0 16px; overflow: hidden; }
+.fx-req:empty { display: none; }
+.fx-rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 16px 20px; font-size: 14px; color: var(--clia-gray-600); }
+.fx-rh b { font-size: 16px; color: var(--clia-gray-900); }
+.fx-rh b.fx-ok { color: var(--clia-ok); }
+.fx-st { margin-inline-start: auto; font-weight: 700; color: var(--clia-gray-600); }
+.fx-rc { margin: 0; padding: 0 20px 16px; font-size: 14px; color: var(--clia-gray-900); }
+.fx-rl { list-style: none; margin: 0; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--clia-gray-200); font-size: 14px; color: var(--clia-gray-900); }
+.fx-rl li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; }
+.fx-rl li b { width: 22px; height: 22px; border-radius: 50%; background: var(--clia-brand); color: #fff; font-size: 12px; line-height: 22px; text-align: center; }
+.fx-rl.fx-done li b { background: var(--clia-gray-500); }
+/* 핀 (Review 주석과 같은 모양) */
+.preview-scroll { position: relative; }
+.fx-pins { position: absolute; z-index: 20; pointer-events: none; }
+.fx-pin { position: absolute; }
+.fx-pm { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: var(--clia-brand); color: #fff; font: 700 13px/26px var(--clia-font); text-align: center; box-shadow: 0 0 0 2px #fff, var(--clia-shadow); }
+.fx-pbox { position: absolute; left: 0; top: 0; border: 2px solid var(--clia-brand); border-radius: 4px; background: var(--clia-brand-soft); }
+.fx-gray .fx-pm { background: var(--clia-gray-500); }
+.fx-gray .fx-pbox { border-color: var(--clia-gray-400); border-style: dashed; background: none; }
+/* 이름 묻기 (수정용 링크, 한 번) */
+.fx-modal { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(38, 38, 38, .45); }
+.fx-dlg { display: flex; flex-direction: column; gap: 16px; width: min(360px, calc(100% - 32px)); padding: 20px; box-sizing: border-box; font-size: 16px; color: var(--clia-gray-900); }
+.fx-db { display: flex; justify-content: flex-end; gap: 8px; }

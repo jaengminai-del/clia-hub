@@ -56,6 +56,14 @@
   Object.assign(TR.ko, { annC: '댓글', annEdit: '수정', annDel: '삭제', annRes: '해결됨', annCount: (n) => `주석 ${n}개` });
   Object.assign(TR.de, { annC: 'Kommentar', annEdit: 'Bearbeiten', annDel: 'Löschen', annRes: 'Erledigt', annCount: (n) => (n === 1 ? '1 Notiz' : `${n} Notizen`) });
   Object.assign(TR.ar, { annC: 'تعليق', annEdit: 'تعديل', annDel: 'حذف', annRes: 'تم الحل', annCount: (n) => `${n} ملاحظة` });
+  // Fix = Build (2026-12-08): 위 줄 [Fix N] · [Review complete] · 승인된 것만 받기 · 'Fixed' 칩
+  Object.assign(TR.en, { leftN: (n) => `${n} left`, stFixed: 'Fixed', fixN: (n) => `Fix ${n}`, rvDone: 'Review complete', dlApproved: (n) => `Download approved (${n})` });
+  Object.assign(TR.th, { leftN: (n) => `เหลือ ${n}`, stFixed: 'แก้แล้ว', fixN: (n) => `แก้ไข ${n}`, rvDone: 'ตรวจเสร็จแล้ว', dlApproved: (n) => `ดาวน์โหลดที่อนุมัติ (${n})` });
+  Object.assign(TR.ko, { leftN: (n) => `${n}개 남음`, stFixed: '수정됨', fixN: (n) => `수정 ${n}`, rvDone: '검토 완료', dlApproved: (n) => `승인된 것만 받기 (${n})` });
+  Object.assign(TR.de, { leftN: (n) => `${n} offen`, stFixed: 'Korrigiert', fixN: (n) => `${n} korrigieren`, rvDone: 'Prüfung abgeschlossen', dlApproved: (n) => `Freigegebene herunterladen (${n})` });
+  Object.assign(TR.ar, { leftN: (n) => `متبقٍ ${n}`, stFixed: 'تم التصحيح', fixN: (n) => `تصحيح ${n}`, rvDone: 'اكتملت المراجعة', dlApproved: (n) => `تنزيل المعتمد (${n})` });
+  Object.assign(TR.en, { fixLink: 'Fix link' }); Object.assign(TR.th, { fixLink: 'ลิงก์แก้ไข' }); Object.assign(TR.ko, { fixLink: '수정용 링크' }); Object.assign(TR.de, { fixLink: 'Korrektur-Link' }); Object.assign(TR.ar, { fixLink: 'رابط التصحيح' });
+  for (const [l, x] of Object.entries({ en: 'Fixed', th: 'แก้แล้ว', ko: '수정됨', de: 'Korrigiert', ar: 'تم التصحيح' })) TR[l].acts = { ...TR[l].acts, fixed: x };
   window.BULK_RV_TX = TR;   // bulk-check.js 하나씩 보기도 같은 말 (approve · reqChanges · restore · st*)
   const tr = (L) => Object.assign({}, TR.en, TR[L] || {});
   const K = () => window.BulkCheck.kit;
@@ -86,18 +94,19 @@
 
   // ── 상태 ──
   const stateOf = (u) => { const k = K(); return k.running() && !k.settled(u) ? 'wait' : k.isRemoved(u) ? 'removed' : k.isChg(u) ? 'changes' : k.isOk(u) ? 'approved' : k.empty(u) ? 'none' : 'pending'; };
+  const fixedU = (u) => u.every((x) => x.check === 'changes' && x.change && x.change.fixedAt);   // Fix 에서 고쳐 다시 준비됨 — 다시 보고 승인
   const aiBad = (u) => { const k = K(); return !k.busy(u) && !k.empty(u) && k.aiRows(u).some((x) => !x.ok && !x.sys); };   // 서버가 lg.com 이미지를 못 받은 것(sys)은 'AI 확인 필요'가 아니다 (2026-12-07)
   const canApprove = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
   const canChange = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.empty(u); };
   const canRemove = (u) => { const k = K(); return !k.isRemoved(u) && !k.empty(u); };
-  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'removed'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', ck: st.ck === 'none', fam: st.fam || '', q: st.q || '' }; };
+  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', ck: st.ck === 'none', fam: st.fam || '', q: st.q || '' }; };
   // 승인 체크리스트 (2026-12-02, review-checklist.js) — 체크 기록 없는 승인 (이 기능 전 · 받기 전 한 번에 확인)
   const CLX = () => window.ReviewChecklist;
   const ctx = (L) => (CLX() ? CLX().tx(L) : {});
   const noCheck = (u) => stateOf(u) === 'approved' && !K().checkModeOf(u);
   function matches(u, F) {
     const k = K();
-    if (F.f !== 'all' && stateOf(u) !== F.f) return false;
+    if (F.f === 'fixed' ? !(stateOf(u) === 'changes' && fixedU(u)) : F.f !== 'all' && stateOf(u) !== F.f) return false;
     if (F.ai && !aiBad(u)) return false;
     if (F.ck && !noCheck(u)) return false;
     if (F.fam && k.familyOf(u) !== F.fam) return false;
@@ -259,7 +268,7 @@
     el.innerHTML = `<div class="gd gd-pg rv${live ? ' rv-live' : ''}" id="rv">${live ? `<div class="gd-top"><div class="gd-nums" id="rvNums" aria-live="polite"></div>
         <div class="gd-sub"><div class="gd-pct" id="rvPct" aria-live="polite"></div><div class="gd-prog"><i id="rvProg"></i></div><div class="gd-note" id="rvNote" aria-live="polite"></div></div></div>` : ''}
       <div class="rv-bar" id="rvBar">
-        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share ? '' : btn('rvGo', T.goDl, true)}</div>
+        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share ? '' : '<span class="rv-go" id="rvGo"></span>'}</div>
         <div class="rv-row">
           <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button><b class="rv-n" id="rvN"></b>
           <span class="rv-bulk"><button class="dk-act" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button></span>
@@ -305,12 +314,12 @@
       if (!R.alive) return;
       const C2 = k.ctx(), F2 = filterOf();
       unitOf.clear(); for (const u of C2.units) unitOf.set(k.ukey(u), u);
-      const counts = { all: 0, pending: 0, approved: 0, changes: 0, removed: 0, ai: 0, nock: 0 };
+      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, nock: 0 };
       let shown = 0;
       for (const [key, t] of R.tiles) {
         const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
-        counts.all++; if (counts[s] != null) counts[s]++; if (bad) counts.ai++; if (CLX() && noCheck(u)) counts.nock++;
+        counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (CLX() && noCheck(u)) counts.nock++;
         fill(t, u, s === 'wait');
         t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) && s !== 'wait' ? ' gd-busy' : ''}`;
         const nA = s === 'changes' ? ((u[0].change && u[0].change.annotations) || []).length : 0, nb = t.querySelector('.rv-nb');   // 주석 수 배지
@@ -318,14 +327,17 @@
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
         const md = s === 'approved' && CLX() ? k.checkModeOf(u) : null;   // 승인 · 개별 확인 4/4 | 일괄 확인 | 체크 기록 없음
-        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved }[s], md === null ? '' : md === 'single' ? X.single : md === 'bulk' ? X.bulk : X.none, bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');
+        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], md === null ? '' : md === 'single' ? X.single : md === 'bulk' ? X.bulk : X.none, bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');
         t.classList.toggle('rv-nock', md === '');
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
       }
       byId('rvNone').hidden = !!shown;
+      // 고친 제품(Fixed)은 목록 맨 위 (다시 준비된 새 PDP 로 다시 보게)
+      const fx = C2.units.filter((u) => stateOf(u) === 'changes' && fixedU(u)).map(k.ukey), fxk = fx.join('|');
+      if (R.fx !== fxk) { R.fx = fxk; for (const key of fx.slice().reverse()) { const t = R.tiles.get(key); if (t) grid.prepend(t); } }
       // 필터 칩: 상태(개수) · AI 확인 필요
-      const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ['removed', T.stRemoved]]
+      const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ...(counts.fixed || F2.f === 'fixed' ? [['fixed', T.stFixed]] : []), ['removed', T.stRemoved]]
         .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.f === v ? ' on' : ''}" data-f="${v}" aria-pressed="${F2.f === v}">${e(l)}<b>${counts[v]}</b></button>`).join('')
         + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`
         + (CLX() ? `<button type="button" class="rv-chip-b rv-ckb${F2.ck ? ' on' : ''}" data-ck="none" aria-pressed="${F2.ck}"${counts.nock || F2.ck ? '' : ' disabled'}>${e(X.none)}<b>${counts.nock}</b></button>` : '');
@@ -342,10 +354,31 @@
       const prepN = C2.units.filter((u) => k.busy(u) && !k.isRemoved(u) && !k.isChg(u)).length, sysN = C2.units.filter(k.sysHold).length;
       const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : ''].filter(Boolean).join(' · ');
       if (sl.textContent !== st) sl.textContent = st;
-      const go = byId('rvGo'); if (go) go.disabled = C2.job.status !== 'ready' || k.running() || prepN > 0;
+      const go = byId('rvGo'); if (go) paintGo(C2, go, prepN);
       prog();
       return elig;
     }
+    // 위 줄 오른쪽 (Fix = Build, 2026-12-08): 리뷰 중엔 남은 수 · 수정 요청이 있으면 [Fix N] → 빌더 Fix 모드,
+    //   모두 승인 또는 삭제로 정해지면 [Review complete] → 받기. AI 통과 자동 승인은 없다. '승인된 것만 지금 받기'는 작은 링크
+    function paintGo(C2, go, prepN) {
+      const us = C2.units, sts = us.map((u) => [u, stateOf(u)]);
+      const left = sts.filter(([u, x]) => (x === 'pending' || x === 'wait') && !k.sysHold(u)).length;
+      const chg = sts.filter(([u, x]) => x === 'changes' && !fixedU(u)), fixedN = sts.filter(([u, x]) => x === 'changes' && fixedU(u)).length;
+      const okN = sts.filter(([, x]) => x === 'approved').length, ready = C2.job.status === 'ready' && !k.running();
+      const done = ready && !left && !chg.length && !fixedN && !prepN && okN > 0;
+      const h = done ? btn('rvDone', T.rvDone, true)
+        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${okN && ready ? `<a class="rv-dla" id="rvDla" href="${e(`/api/v1/bulk/jobs/${encodeURIComponent(C2.job.id)}/file?approved=1`)}" download>${e(T.dlApproved(okN))}</a>` : ''}${chg.length ? btn('rvFix', T.fixN(chg.length), true, ready ? '' : ' disabled') : ''}`;
+      if (go._h === h) return; go._h = h; go.innerHTML = h;
+      const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전 요약 (체크 기록 없는 승인 경고) 그대로
+      const f = byId('rvFix'); if (f) f.onclick = () => openFix(chg[0][0][0].row);
+    }
+    // 빌더 Fix 모드 (?fix=<job>&row=<n>) — 벌크 화면의 빌더 틀(bulk.js)에. 닫으면 목록을 다시 받아 고친 것을 맨 위로
+    function openFix(row) {
+      const C2 = k.ctx(), src = `/shopee-lazada-pdp/index.html?fix=${encodeURIComponent(C2.job.id)}&row=${row}&channel=${encodeURIComponent(C2.job.channel || 'shopee')}&lang=${encodeURIComponent(core.L)}&from=bulk`;
+      if (window.BulkEditor) window.BulkEditor.open(src); else location.href = src;
+    }
+    const onEdClosed = async () => { if (!R.alive) { removeEventListener('clia-edit-closed', onEdClosed); return; } await k.refresh(core); if (R.alive) { paint(); follow(); } };
+    addEventListener('clia-edit-closed', onEdClosed);
     // 필터 · 검색 → 주소 (고쳐 씀) · 목록 다시
     const setF = (patch) => { BulkNav.patch(patch, false); paint(); };
     byId('rvF').addEventListener('click', (ev) => {
@@ -373,8 +406,6 @@
     };
     grid.addEventListener('click', (ev) => { const t = ev.target.closest('.rv-it'); if (t && !t.classList.contains('rv-wait') && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k); });
     grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
-    const go = byId('rvGo');
-    if (go) go.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; C.chgOk = true; k.finishView(core, true); };
     // 일괄: 고른 것 중 할 수 있는 것만 (승인: 준비됨 · 막는 문제 없음 · 삭제 안 됨) — 나머지는 건너뜀 수로
     el.querySelectorAll('[data-b]').forEach((b) => { b.onclick = async () => {
       const action = b.dataset.b, elig = paint(), us = elig[action], skipped = sel.size - us.length;
@@ -393,6 +424,11 @@
       }
       paint();
     }; });
+    // 다시 준비 중(자동 재시도 · Fix 저장 뒤)인 것이 있으면 2.5초마다
+    async function follow() {
+      if (R.polling) return; R.polling = true;
+      try { while (R.alive && k.ctx().units.some((u) => k.busy(u))) { await sleep(2500); if (!R.alive) break; await k.refresh(core); if (R.alive) paint(); } } finally { R.polling = false; }
+    }
     paint();
     // AI 확인 중: 바뀌면 바로 (긴 조회 — 그리드와 같은 방식) → 끝나면 Review 로 다시 그림. 그 뒤 다시 준비 중인 것이 있으면 2.5초마다
     (async () => {
@@ -403,7 +439,7 @@
         if (!k.running()) { list(core); return; }
         await sleep(k.ctx().job.v !== v0 ? 250 : Date.now() - t0 < 1000 ? 600 : 0);
       }
-      while (R.alive && k.ctx().units.some((u) => k.busy(u))) { await sleep(2500); if (!R.alive) break; await k.refresh(core); if (R.alive) paint(); }
+      follow();
     })();
     if (share) paintName(core);
   }
@@ -463,6 +499,7 @@
     p.innerHTML = (link ? `<div class="rv-pl"><input class="rv-pu" id="rvLink" readonly value="${e(link.url)}" aria-label="${e(T.share)}"><button class="dk-act" id="rvCopy" type="button">${e(T.copyB)}</button></div>`
       : `<button class="dk-act pri rv-mk" id="rvMake" type="button">${e(T.makeLink)}</button>`)
       + (on ? `<div class="rv-pe"><span>${e(T.expires(day))}</span><button class="rv-off" id="rvOff" type="button">${e(T.shareOff)}</button></div>` : '')
+      + fixPop(C, e, T)
       + (mailOn(C) ? `<div class="rv-pm"><div class="rv-tos" id="rvTo"><input class="rv-tin" id="rvMail" type="email" inputmode="email" autocomplete="email" placeholder="${e(T.mailPh)}" aria-label="${e(T.mailL)}"></div>
         <div class="rv-perr" id="rvMailErr" role="alert"></div><button class="dk-act" id="rvSend" type="button"></button></div>` : '');
     const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
@@ -472,6 +509,7 @@
     const mk = p.querySelector('#rvMake'); if (mk) mk.onclick = () => make(core, mk);
     const off = p.querySelector('#rvOff'); if (off) off.onclick = () => turnOff(core, off);
     if (mailOn(C)) bindMail(C, p);
+    bindFix(C, p);
     if (!reduced() && !p._shown) { p._shown = true; p.animate([{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: 'cubic-bezier(.16,1,.3,1)' }); }
   }
   async function copy(core, url, fresh) {
@@ -496,6 +534,39 @@
     C.job.share = { id: r.id, createdAt: r.createdAt, expiresAt: r.expiresAt };
     renderPop();
     await copy(core, link.url, fresh);
+  }
+  // ── 수정용 링크 (Fix = Build, 2026-12-08): 작업당 하나 — 받는 사람은 이 작업의 Fix 모드 빌더만 (승인 · 엑셀 받기 없음). 수정 요청이 있을 때만 ──
+  const fixKey = (C) => 'clia-bulk-fix-' + C.job.id;
+  function savedFix(C) {
+    let s = null; try { s = JSON.parse(localStorage.getItem(fixKey(C)) || 'null'); } catch (_) {}
+    return s && C.job.fixShare && s.id === C.job.fixShare.id && s.expiresAt > Date.now() ? s : null;
+  }
+  function fixPop(C, e, T) {
+    const on = C.job.fixShare;
+    if (!on && !(C.units || []).some((u) => K().isChg(u))) return '';
+    const link = savedFix(C);
+    return `<div class="rv-pm"><b>${e(T.fixLink)}</b>${link ? `<div class="rv-pl"><input class="rv-pu" id="rvFLink" readonly value="${e(link.url)}" aria-label="${e(T.fixLink)}"><button class="dk-act" id="rvFCopy" type="button">${e(T.copyB)}</button></div>`
+      : `<button class="dk-act rv-mk" id="rvFMake" type="button">${e(T.makeLink)}</button>`}${on ? `<div class="rv-pe"><span></span><button class="rv-off" id="rvFOff" type="button">${e(T.shareOff)}</button></div>` : ''}</div>`;
+  }
+  function bindFix(C, p) {
+    const core = C.core, link = savedFix(C);
+    const inp = p.querySelector('#rvFLink'); if (inp) inp.onfocus = () => inp.select();
+    const cp = p.querySelector('#rvFCopy'); if (cp) cp.onclick = async () => { try { await navigator.clipboard.writeText(link.url); toast(core, tr(core.L).copied); } catch (_) { inp.focus(); inp.select(); } };
+    const mk = p.querySelector('#rvFMake'); if (mk) mk.onclick = async () => {
+      mk.disabled = true;
+      let r; try { r = await core.api(`/api/v1/bulk/jobs/${C.job.id}/share`, { role: 'fix', by: sender() }); } catch (err) { mk.disabled = false; K().alertLine(core, C.T.err + err.message); return; }
+      const l = { url: location.origin + r.url, id: r.id, expiresAt: r.expiresAt };
+      try { localStorage.setItem(fixKey(C), JSON.stringify(l)); } catch (_) {}
+      C.job.fixShare = { id: r.id, createdAt: r.createdAt, expiresAt: r.expiresAt };
+      renderPop();
+      try { await navigator.clipboard.writeText(l.url); toast(core, tr(core.L).copied); } catch (_) {}
+    };
+    const off = p.querySelector('#rvFOff'); if (off) off.onclick = async () => {
+      off.disabled = true;
+      try { const r = await fetch(`/api/v1/bulk/jobs/${C.job.id}/share?role=fix`, { method: 'DELETE' }); if (!r.ok) throw new Error('HTTP ' + r.status); } catch (err) { off.disabled = false; K().alertLine(core, C.T.err + err.message); return; }
+      try { localStorage.removeItem(fixKey(C)); } catch (_) {}
+      C.job.fixShare = null; renderPop();
+    };
   }
   // ── 이메일로 보내기 (2026-12-01): 받는 사람 칩(쉼표 · 엔터 · 붙여넣기, 최대 10명) + [보내기] — 켜진 링크가 있으면 [새 링크로 보내기] 한 가지 ──
   //   서버가 새 링크를 만들어(이전 링크는 꺼짐) 한 사람에 한 통 (bulk-share.js /share/mail). 입력 중인 받는 사람은 팝오버를 다시 그려도 남는다

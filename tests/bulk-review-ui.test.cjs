@@ -115,7 +115,10 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await pg.locator('#rvOne').count(), 0);
   // 받기는 상태 칩 줄 맨 끝 (2026-12-01) — 위에 따로 있던 버튼 줄은 없다
   assert.equal(await pg.locator('#rvActs').count(), 0);
-  assert.equal(await pg.locator('.rv-row1 > #rvGo').textContent(), 'Confirm & download');
+  // Fix = Build (2026-12-08): 'Confirm & download' 없음 (AI 통과 자동 승인 없음) — 수정 요청이 있으면 [Fix N], 승인된 것만 받기는 작은 링크
+  assert.equal(await pg.locator('.rv-row1 > #rvGo #rvFix').textContent(), 'Fix 4');
+  assert.equal(await pg.locator('#rvGo #rvDla').textContent(), 'Download approved (9)');
+  assert.doesNotMatch(await pg.locator('#rvGo').textContent(), /Confirm/);
   const chipsBox = await pg.locator('#rvF').boundingBox(), goBox = await pg.locator('#rvGo').boundingBox();
   assert.ok(Math.abs((chipsBox.y + chipsBox.height / 2) - (goBox.y + goBox.height / 2)) < 4, 'download sits on the chip row');
   assert.ok(goBox.x + goBox.width > 1440 - 40, 'at the end of the row');
@@ -305,7 +308,7 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.match(await ep.locator('#rvNums').textContent(), /AI checking\s*7\s*\/ 14/);
   assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Check');
   assert.equal(await ep.locator('.rv-it.rv-wait').count(), 7);
-  assert.ok(await ep.locator('#rvGo').isDisabled());
+  assert.equal(await ep.locator('#rvGo #rvDone, #rvGo #rvDla').count(), 0, 'nothing to download while AI checks run');
   await fetch(`${base}/__test/finish`);
   await ep.waitForSelector('#rv:not(.rv-live)');
   assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Review');
@@ -363,19 +366,6 @@ test('approval checklist: one by one, kept on reload, history, no-check filter, 
   await pg.click('#rvF [data-ck="none"]');
   assert.doesNotMatch(pg.url(), /[?&]ck=/);
   assert.ok((await pg.locator('.rv-it.rv-approved .gd-st').allTextContents()).some((x) => x.startsWith('Approved · Checked 4/4')));
-
-  // 받기 전 요약: 승인 N 중 개별 · 일괄 · 체크 기록 없음 + 경고 (막지는 않음)
-  await pg.click('#rvGo');
-  let modal = await pg.waitForSelector('.rv-modal');
-  if (!(await pg.locator('.rv-sum').count())) { await pg.click('.rv-modal .clia-btn.primary'); modal = await pg.waitForSelector('.rv-sum'); }
-  const sum = await pg.locator('.rv-sum > div').evaluateAll((xs) => xs.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]));
-  assert.deepEqual(sum.map((x) => x[0]), ['Approved', 'Checked one by one', 'Bulk checked', 'No check record']);
-  assert.equal(sum[1][1], '1'); assert.equal(sum[2][1], '0');
-  assert.equal(+sum[0][1], 1 + +sum[3][1]);
-  assert.match(await pg.locator('.rv-warn').textContent(), /approvals? ha(s|ve) no check record\. \d+ pending products? (is|are) approved now, without checks\./);
-  await pg.click('.rv-modal .clia-btn:not(.primary)');
-  assert.equal(await pg.locator('.rv-modal').count(), 0);
-  assert.match(pg.url(), /step=review/, 'cancel keeps the Review list');
 
   // LG.com 과 비교 (2026-12-02 피드백): 같은 탭에서 검토·승인 화면의 나란히 보기(읽기만)로 → [Review로 돌아가기] 로 같은 자리 · 체크 · 승인 그대로
   await one(2);
@@ -473,5 +463,43 @@ test('approval checklist and Compare with LG.com on a tiktok job', { skip: !pw &
   // 공유 링크: 서버가 체크리스트 없는 승인을 거절
   const direct = await pg.evaluate(async (tok) => (await fetch(`/api/v1/share/${tok}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: [7], action: 'ok', by: 'Mina', reviewed: {} }) })).json(), info.token);
   assert.equal(direct.code, 'checklist_incomplete');
+  assert.deepEqual(errors, []);
+});
+
+// 받기 전 요약 (Fix = Build 2026-12-08): 모두 승인 · 삭제로 정해지면 [Review complete] → 승인 N 중 개별 · 일괄 · 체크 기록 없음 + 경고 (막지는 않음)
+test('Review complete opens the download summary once everything is approved or removed', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await pg.locator('#rvDone').count(), 0, 'no Review complete while products are left');
+  assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '11 left');
+  await pg.evaluate(async (job) => {   // 남은 것 전부 승인 (체크 없이 → 체크 기록 없음)
+    const j = await (await fetch(`/api/v1/bulk/jobs/${job}`)).json();
+    const its = j.items.filter((x) => x.status === 'ok' && x.check !== 'ok' && x.check !== 'removed');
+    const reviewed = Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
+    const r = await fetch(`/api/v1/bulk/jobs/${job}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: its.map((x) => x.row), action: 'ok', by: 'Owner', override: true, reviewed }) });
+    if (!r.ok) throw new Error('approve ' + r.status);
+  }, info.job);
+  await pg.reload();
+  await pg.waitForSelector('#rvDone');
+  assert.equal(await pg.locator('#rvGo').textContent(), 'Review complete');
+  await pg.click('#rvDone');
+  await pg.waitForSelector('.rv-sum');
+  const sum = await pg.locator('.rv-sum > div').evaluateAll((xs) => xs.map((x) => [x.querySelector('dt').textContent, x.querySelector('dd').textContent]));
+  assert.deepEqual(sum.map((x) => x[0]), ['Approved', 'Checked one by one', 'Bulk checked', 'No check record']);
+  assert.equal(+sum[0][1], +sum[1][1] + +sum[2][1] + +sum[3][1]);
+  assert.match(await pg.locator('.rv-warn').textContent(), /approvals? ha(s|ve) no check record\.$/, 'nothing is approved without a person');
+  await pg.click('.rv-modal .clia-btn:not(.primary)');
+  assert.equal(await pg.locator('.rv-modal').count(), 0);
+  assert.match(pg.url(), /step=review/, 'cancel keeps the Review list');
+  await pg.click('#rvDone');
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForURL(/step=download/);
   assert.deepEqual(errors, []);
 });

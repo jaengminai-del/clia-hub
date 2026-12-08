@@ -1,0 +1,264 @@
+// Fix = Build (2026-12-08): 수정 요청한 제품을 빌더에서 고치고 저장 → 다시 크롤 없이 다시 준비 → Fixed (수정 요청 상태는 그대로)
+// 합성 작업 · 합성 모델만 (운영 데이터 없음)
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash, randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const JSZip = require('jszip');
+const express = require('express');
+const jobs = require('../bulk-jobs');
+const crawler = require('../crawler-routes');
+const store = require('../crawl-store');
+const xlsx = require('../bulk-xlsx');
+const share = require('../bulk-share');
+const reviewLog = require('../review-log');
+
+const sheet = 'xl/worksheets/sheet1.xml';
+const sha = (text) => createHash('sha256').update(text).digest('hex');
+const wait = async (cond, ms = 5000) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 20)); } };
+const MODELS = ['FXA-1001Q', 'FXB-1002Q', 'FXC-1003Q', 'FXD-1004Q'];
+
+async function fixture(t) {
+  const id = randomBytes(8).toString('hex');
+  const root = path.join(jobs.DIR, id);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-fix-'));
+  const oldDir = crawler.OUT_DIR, oldGate = process.env.APPROVAL_GATE, oldFetch = global.fetch;
+  crawler.OUT_DIR = dir;
+  process.env.APPROVAL_GATE = '0';
+  t.after(() => {
+    crawler.OUT_DIR = oldDir; global.fetch = oldFetch;
+    if (oldGate === undefined) delete process.env.APPROVAL_GATE; else process.env.APPROVAL_GATE = oldGate;
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
+    fs.rmSync(path.join(jobs.DIR, 'jobs', id + '.json'), { force: true });
+    fs.rmSync(path.join(jobs.DIR, 'events', id + '.jsonl'), { force: true });
+  });
+  t.mock.method(store, 'putBuffer', async () => {});
+  t.mock.method(store, 'getBuffer', async () => null);
+  t.mock.method(store, 'pushPaths', async () => 0);
+  const urls = MODELS.map((m) => `https://www.lg.com/sg/fixture/${m.toLowerCase()}`);
+  for (const u of urls) {
+    const d = path.join(dir, crawler.slugify(u));
+    fs.mkdirSync(d);
+    fs.writeFileSync(path.join(d, 'mirror.json'), '{"sections": []}');
+  }
+  const zip = new JSZip();
+  zip.file('xl/workbook.xml', '<workbook><sheets><sheet name="Test" r:id="rId1"/></sheets></workbook>');
+  zip.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+  zip.file(sheet, '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Product Name</t></is></c></row>' +
+    MODELS.map((s, i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${s} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
+  await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
+  const j = { id, upload: id, status: 'ready', channel: 'shopee', sheet, descCol: 1, check: {}, items: [], outName: 'fixture.xlsx', base: 'https://example.test' };
+  const texts = new Map();
+  MODELS.forEach((m, i) => {
+    const row = i + 2, text = m + ' PDP';
+    texts.set(row, text);
+    j.items.push({ row, slug: crawler.slugify(urls[i]), url: urls[i], model: m, status: 'ok', unified: true, hash: sha(text).slice(0, 20), contentDigest: sha(text), ai: [], imgs: [] });
+  });
+  fs.writeFileSync(path.join(root, 'texts-' + id + '.json'), JSON.stringify(Object.fromEntries(texts)));
+  await jobs._writeResult(j, texts);
+  const app = express();
+  app.use(express.json({ limit: '5mb' }));
+  app.use(require('../bulk-routes').router);
+  app.use(share.router);
+  app.use(reviewLog.router);
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  t.mock.method(jobs, 'getJob', async (x) => (x === j.id ? j : null));
+  t.mock.method(jobs, 'persistNow', async () => {});
+  share._resetIndex();
+  const base = 'http://127.0.0.1:' + server.address().port;
+  // 서버가 자기 API(슬라이스 그리기)를 부르는 것만 가짜로 — 시험이 부르는 것은 진짜 서버로
+  let slices = 0, sliceFail = false;
+  global.fetch = async (target, init) => {
+    const u = String(target);
+    if (u.startsWith(base)) return oldFetch(target, init);
+    const route = new URL(u).pathname;
+    if (route === '/api/v1/slice-html') {
+      if (sliceFail) return Response.json({ error: 'slice server busy (ENOMEM)' }, { status: 503 });
+      slices++;
+      const list = [`https://example.test/slices/fixed-${slices}/1.jpg`, `https://example.test/slices/fixed-${slices}/2.jpg`];
+      return Response.json({ html: list.join('\n'), hash: 'fixed' + slices, count: 2, urls: list, images_loaded: '0/0', sections: {}, specTables: [] });
+    }
+    if (route === '/api/ebay-generate') return Response.json({ html: '<div class="lg-container"><section>generated</section></div>' });
+    if (route === '/api/pcg-vision') return Response.json({ sections: [] });
+    throw new Error('unexpected fetch ' + route);
+  };
+  const call = async (method, p, body) => {
+    const r = await oldFetch(base + p, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const text = await r.text();
+    let json = null; try { json = JSON.parse(text); } catch (_) {}
+    return { status: r.status, json, text, headers: r.headers };
+  };
+  const ctl = { set sliceFail(v) { sliceFail = v; }, get slices() { return slices; } };
+  return { j, call, dir, base, ctl };
+}
+const reviewedOf = (items) => Object.fromEntries(items.map(({ row, hash, contentDigest }) => [row, { hash, contentDigest }]));
+const ANN = [{ x: 0.1, y: 0.2, w: 0, h: 0, slice: 1, sy: 0.4, comment: 'Use the beige photo' }, { x: 0.1, y: 0.5, w: 0.6, h: 0.1, slice: 2, sy: 0.1, slice2: 2, sy2: 0.3, comment: 'Remove the warranty line' }];
+
+test('fix view: states come from the review decision; pending products are not in the Fix list', async (t) => {
+  const { j, call } = await fixture(t);
+  const [a, b, c] = j.items;
+  assert.equal((await jobs.checkAction(j, [a.row], 'changes', 'Mina', false, null, { annotations: ANN })).ok, true);
+  assert.equal((await jobs.checkAction(j, [b.row], 'ok', 'Sora', true, reviewedOf([b]))).ok, true);
+  assert.equal((await jobs.checkAction(j, [c.row], 'remove', 'Sora')).ok, true);
+  const r = await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`);
+  assert.equal(r.status, 200);
+  const st = Object.fromEntries(r.json.units.map((u) => [u.model, u.state]));
+  assert.deepEqual(st, { [MODELS[0]]: 'changes', [MODELS[1]]: 'approved', [MODELS[2]]: 'removed' });   // MODELS[3] 은 대기 — Fix 목록에 없음
+  const ua = r.json.units.find((u) => u.model === MODELS[0]);
+  assert.equal(ua.change.annotations.length, 2);
+  assert.equal(ua.change.by, 'Mina');
+  assert.equal(r.json.units.find((u) => u.model === MODELS[1]).checkedBy, 'Sora');
+});
+
+test('save a fix: edit saved, prepared again without a crawl, row Fixed and still change-requested; approving resolves it', async (t) => {
+  const { j, call, ctl } = await fixture(t);
+  const a = j.items[0];
+  await jobs.checkAction(j, [a.row], 'changes', 'Mina', false, null, { annotations: ANN });
+  const crawl = t.mock.method(crawler, 'crawl', async () => { throw new Error('must not crawl'); });
+  const r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, html: '<div class="lg-container"><section>Fixed copy</section></div>' });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.units.find((u) => u.row === a.row).state, 'fixing');
+  await wait(() => !a.fixing);
+  assert.equal(crawl.mock.callCount(), 0);
+  assert.equal(ctl.slices, 1);
+  assert.equal(a.check, 'changes');                 // 수정 요청 상태는 그대로 — Review 에서 다시 본다
+  assert.ok(a.change.fixedAt > 0);
+  assert.equal(a.change.annotations.length, 2);
+  assert.deepEqual(a.imgs, ['https://example.test/slices/fixed-1/1.jpg', 'https://example.test/slices/fixed-1/2.jpg']);
+  assert.equal(a.fixErr, undefined);
+  const saved = fs.readFileSync(path.join(crawler.OUT_DIR, a.slug, 'edit-shopee.html'), 'utf8');
+  assert.match(saved, /Fixed copy/);
+  const v = await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`);
+  assert.equal(v.json.units.find((u) => u.row === a.row).state, 'fixed');
+  // Review 보기: 고친 PDP 그대로 (새 이미지) · 수정 요청 + fixedAt
+  const rv = jobs.jobView(j).items.find((x) => x.row === a.row);
+  assert.equal(rv.check, 'changes'); assert.ok(rv.change.fixedAt);
+  // 승인하면 주석은 '해결됨' · Fix 목록에서는 Approved 로
+  assert.equal((await jobs.checkAction(j, [a.row], 'ok', 'Sora', true, reviewedOf([a]))).ok, true);
+  assert.ok(a.change.resolvedAt > 0);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((u) => u.row === a.row).state, 'approved');
+  // 다시 수정 요청하면 Changes requested 로 돌아간다 (fixedAt 없는 새 요청)
+  await jobs.checkAction(j, [a.row], 'changes', 'Sora', false, null, { comment: 'Again' });
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((u) => u.row === a.row).state, 'changes');
+  const evs = await reviewLog.forJob(j.id, { row: a.row, limit: 10 });
+  assert.ok(evs.some((e) => e.action === 'fixed'));
+});
+
+test('approved, removed and pending rows refuse a fix save; a failed prepare is Retry, not Fixed', async (t) => {
+  const { j, call, ctl } = await fixture(t);
+  const [a, b, c, d] = j.items;
+  await jobs.checkAction(j, [a.row], 'changes', 'Mina');
+  await jobs.checkAction(j, [b.row], 'ok', 'Sora', true, reviewedOf([b]));
+  await jobs.checkAction(j, [c.row], 'remove', 'Sora');
+  const html = '<div class="lg-container"><section>x</section></div>';
+  let r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: b.row, html });
+  assert.equal(r.status, 409); assert.equal(r.json.code, 'approved');
+  assert.equal(fs.existsSync(path.join(crawler.OUT_DIR, b.slug, 'edit-shopee.html')), false);   // 승인 행은 편집본도 쓰지 않는다
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: c.row, html });
+  assert.equal(r.status, 409); assert.equal(r.json.code, 'not_requested');
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: d.row, html });
+  assert.equal(r.status, 409); assert.equal(r.json.code, 'not_requested');
+  // 다시 준비가 서버 쪽 이유로 실패: Fixed 가 아니라 '다시 시도' (시스템) — 제작 실패로 보이지 않게
+  ctl.sliceFail = true;
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, html });
+  assert.equal(r.status, 200);
+  await wait(() => !a.fixing);
+  assert.equal(a.change.fixedAt, undefined);
+  assert.ok(a.fixErr && a.fixErr.sys);
+  assert.equal(a.status, 'ok');
+  let u = (await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((x) => x.row === a.row);
+  assert.equal(u.state, 'retry');
+  assert.equal(JSON.stringify(u).includes('ENOMEM'), false);   // 원문 오류는 화면으로 보내지 않는다
+  // 다시 시도 (편집본은 이미 저장됨 — html 없이)
+  ctl.sliceFail = false;
+  r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row });
+  assert.equal(r.status, 200);
+  await wait(() => !a.fixing);
+  assert.ok(a.change.fixedAt > 0);
+  assert.equal(a.fixErr, undefined);
+  u = (await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((x) => x.row === a.row);
+  assert.equal(u.state, 'fixed');
+});
+
+test('fix PDP: the builder gets the saved edit or the generated page for a change-requested row only', async (t) => {
+  const { j, call } = await fixture(t);
+  const a = j.items[0], d = j.items[3];
+  await jobs.checkAction(j, [a.row], 'changes', 'Mina');
+  let r = await call('GET', `/api/v1/bulk/jobs/${j.id}/fix/pdp?row=${a.row}`);
+  assert.equal(r.status, 200, r.text);
+  assert.equal(r.json.url, a.url);
+  assert.match(r.json.html, /generated/);
+  assert.equal(r.json.edit, null);
+  fs.writeFileSync(path.join(crawler.OUT_DIR, a.slug, 'edit-shopee.html'), '<div>saved edit</div>');
+  r = await call('GET', `/api/v1/bulk/jobs/${j.id}/fix/pdp?row=${a.row}`);
+  assert.match(r.json.edit.html, /saved edit/);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/fix/pdp?row=${d.row}`)).status, 409);   // 대기 중인 제품은 Fix 로 열지 않는다
+});
+
+test('fix link: one per job, name once, only the Fix build — no approving, no Excel, no other job; review link keeps working', async (t) => {
+  const { j, call } = await fixture(t);
+  const a = j.items[0], b = j.items[1];
+  await jobs.checkAction(j, [a.row], 'changes', 'Mina');
+  await jobs.checkAction(j, [b.row], 'changes', 'Mina');
+  const rv = await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, { by: 'owner' });
+  const rvTok = rv.json.url.split('/').pop();
+  const f1 = await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, { by: 'owner', role: 'fix' });
+  assert.equal(f1.status, 200);
+  assert.match(f1.json.url, /^\/bulk\/f\/[A-Za-z0-9_-]{43}$/);
+  const f2 = await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, { by: 'owner', role: 'fix' });
+  const tok1 = f1.json.url.split('/').pop(), tok = f2.json.url.split('/').pop();
+  assert.equal((await call('GET', `/api/v1/fix/${tok1}`)).json.code, 'share_revoked');   // 작업당 수정용 링크 하나
+  assert.equal((await call('GET', `/api/v1/share/${rvTok}`)).status, 200);              // 검토 링크는 그대로
+  const own = (await call('GET', `/api/v1/bulk/jobs/${j.id}`)).json;
+  assert.equal(own.share.id, j.shares.find((s) => !s.role).id);
+  assert.equal(own.fixShare.id, j.shares.filter((s) => s.role === 'fix').pop().id);
+  // 수정용 링크: Fix 보기 · PDP · 저장 (이름 필요)
+  const page = await call('GET', '/bulk/f/' + tok);
+  assert.equal(page.status, 200);
+  assert.match(page.text, /<base href="\/shopee-lazada-pdp\/">/);
+  assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+  const v = await call('GET', `/api/v1/fix/${tok}`);
+  assert.equal(v.status, 200);
+  assert.ok(!v.text.includes(j.id), 'job id must not leak through the fix link');
+  assert.equal(v.json.units.length, 2);
+  assert.equal((await call('GET', `/api/v1/fix/${tok}/pdp?row=${a.row}`)).status, 200);
+  let r = await call('POST', `/api/v1/fix/${tok}/save`, { row: a.row, html: '<div>fix</div>' });
+  assert.equal(r.status, 400); assert.equal(r.json.code, 'name_required');
+  r = await call('POST', `/api/v1/fix/${tok}/save`, { row: a.row, html: '<div>fix</div>', by: 'Jae' });
+  assert.equal(r.status, 200);
+  await wait(() => !a.fixing);
+  assert.equal(a.change.fixedBy, 'Jae');
+  // 수정용 링크로는 승인 · 결정 · 엑셀이 안 된다
+  assert.equal((await call('GET', `/api/v1/share/${tok}`)).status, 404);
+  assert.equal((await call('POST', `/api/v1/share/${tok}/check`, { rows: [a.row], action: 'ok', by: 'Jae' })).status, 404);
+  // 검토 링크로는 Fix 저장이 안 된다
+  assert.equal((await call('POST', `/api/v1/fix/${rvTok}/save`, { row: b.row, html: '<div>x</div>', by: 'Jae' })).status, 404);
+  // 꺼짐
+  assert.equal((await call('DELETE', `/api/v1/bulk/jobs/${j.id}/share?role=fix`)).json.off, 1);
+  assert.equal((await call('GET', `/api/v1/fix/${tok}`)).json.code, 'share_revoked');
+  assert.equal((await call('GET', `/api/v1/share/${rvTok}`)).status, 200);
+});
+
+test('download approved only: approved rows filled, others keep the original; full download still needs every row decided', async (t) => {
+  const { j, call, base } = await fixture(t);
+  const [a, b] = j.items;
+  await jobs.checkAction(j, [a.row], 'ok', 'Sora', true, reviewedOf([a]));
+  await jobs.checkAction(j, [b.row], 'changes', 'Mina');
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/file`)).status, 409);
+  const r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file?approved=1`);
+  assert.equal(r.status, 200);
+  const wb = await xlsx.load(Buffer.from(await r.arrayBuffer()));
+  const rows = wb.sheets.find((x) => x.path === sheet).rows;
+  assert.equal(rows.get(a.row).get(1), MODELS[0] + ' PDP');
+  assert.equal(rows.get(b.row).get(1), MODELS[1] + ' input');
+  assert.equal(rows.get(j.items[2].row).get(1), MODELS[2] + ' input');
+  // 승인된 것이 하나도 없으면 받을 것이 없다
+  await jobs.checkAction(j, [a.row], 'changes', 'Mina');
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/file?approved=1`)).status, 409);
+});
