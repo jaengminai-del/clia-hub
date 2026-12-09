@@ -196,7 +196,7 @@ function summarize(j) {
   else if (j.downloadedAt) state = 'got';
   else if (j.check) { n = its.filter((x) => x.check === 'ok' || x.check === 'removed').length; state = n >= N ? 'ready' : 'review'; }
   else state = 'ready';
-  return { id: j.id, file: upName, by: j.by || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N };
+  return { id: j.id, file: upName, by: j.by || (j.createdBy && j.createdBy.name) || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N };
 }
 async function listJobs({ country, channel } = {}) {
   const ids = new Map();   // id → sig (모르면 '')
