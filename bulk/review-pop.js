@@ -127,7 +127,11 @@
         const d = v && v.data, s = d && d.shot;
         if (!s || !s.w) { body.innerHTML = `<div class="dk-pop-none"><p>${e(T.noShot)}</p>${f && f.url ? `<a href="${e(f.url)}" target="_blank" rel="noopener noreferrer">${e(T.open)}</a>` : ''}</div>`; return; }
         const top = s.top || 0, bot = s.bottom || s.h, src = s.src || `/media/fullshot/${s.key}.jpg`;
-        body.innerHTML = `<div class="dk-pop-crop" style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}"><img src="${e(src)}" width="${s.w}" height="${s.h}" style="margin-top:-${(top / s.w * 100).toFixed(4)}%" alt="${e(T.lg)}"></div>`;
+        body.innerHTML = `<div class="dk-pop-crop" aria-busy="true" style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}"><img src="${e(src)}" width="${s.w}" height="${s.h}" style="margin-top:-${(top / s.w * 100).toFixed(4)}%" alt="${e(T.lg)}"></div>`;
+        // 캡처 그림 (2026-12-09 장혁 「PDP 가 안 보임」): 오는 동안은 회색 · 못 받으면 빈 흰 칸 대신 짧은 상태 문구 + 다시 시도 (#178)
+        const crop = body.querySelector('.dk-pop-crop'), im = crop.querySelector('img');
+        const ok = () => crop.removeAttribute('aria-busy');
+        if (im.complete && im.naturalWidth) ok(); else { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', () => fail(my, k, it), { once: true }); }
         data = d; bind();
       } catch (_) { fail(my, k, it); }
     }
