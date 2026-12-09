@@ -113,7 +113,10 @@
           const r = await once('a' + it.row, () => o.api(`${o.base}/asis?row=${it.row}`));
           if (my !== seq) return;
           const text = String(r.text || '');
-          body.innerHTML = !text.trim() ? `<p class="dk-pop-none">${e(T.empty)}</p>` : isHtml(text) ? `<div class="dk-pop-html">${cleanHtml(text)}</div>` : hasUrl(text) ? `<div class="dk-pop-txt">${textHtml(text)}</div>` : `<div class="dk-pop-txt">${e(text)}</div>`;
+          // 이미지 칸 (TikTok main_image · image_N / Shopee 표지 · 상품 이미지) → 설명 위에 그림 (2026-12-09)
+          const imgs = (Array.isArray(r.images) ? r.images : []).map(safeUrl).filter(Boolean);
+          const top = imgs.length ? `<div class="dk-pop-imgs">${imgs.map((u) => `<img src="${attrEsc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>` : '';
+          body.innerHTML = top + (!text.trim() ? (top ? '' : `<p class="dk-pop-none">${e(T.empty)}</p>`) : isHtml(text) ? `<div class="dk-pop-html">${cleanHtml(text)}</div>` : hasUrl(text) ? `<div class="dk-pop-txt">${textHtml(text)}</div>` : `<div class="dk-pop-txt">${e(text)}</div>`);
           // 그림이 안 열리면 주소를 링크로 남긴다
           body.querySelectorAll('img').forEach((im) => im.addEventListener('error', () => { const a = doc.createElement('a'); a.href = im.src; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = im.src; a.className = 'dk-pop-url'; im.replaceWith(a); }, { once: true }));
           return;
