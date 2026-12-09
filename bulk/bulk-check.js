@@ -8,31 +8,31 @@
    bulk.js 가 매칭(setData)까지 하고 BulkCheck.begin(core) 로 넘긴다. 기존 벌크 흐름은 그대로. */
 (function () {
   const TX = {
-    en: { steps: ['Attach', 'Prepare', 'Check', 'Review', 'Download'], rows: (n) => `${n} rows`, prep: (a, b) => `Preparing ${a} / ${b}`, liveP: "matched products",
+    en: { steps: ['Attach', 'Prepare', 'Check', 'Review', 'Fix', 'Download'], rows: (n) => `${n} rows`, prep: (a, b) => `Preparing ${a} / ${b}`, liveP: "matched products",
       skip: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, view: 'View', hide: 'Hide', asOf: (d) => `Live list as of ${d}`, byStatus: 'Based on the Status column',
       skipRows: (n) => `${n} rows left unchanged in the Excel`, notLive: 'Not live', unknown: 'Unknown', none: "No products in this file match a live LG.com product.", unmatched: "LG.com match not confirmed",
 
       w_fail: "Couldn’t prepare", w_retried: 'still failing after a retry', redo: 'Prepare again', remove: 'Remove from this Excel',
       redoing: 'Preparing again', tkFirst: 'TikTok: upload one product first to check', doneT: (n) => `${n} checked`, removed: (n) => `${n} removed`, skipped: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, dl: 'Download Excel', err: 'Something went wrong: ', reviewChanged: 'The PDP has changed. Review the latest version before you confirm.' },
-    th: { steps: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'รีวิว', 'ดาวน์โหลด'], rows: (n) => `${n} แถว`, prep: (a, b) => `กำลังเตรียม ${a} / ${b}`, liveP: "สินค้าที่จับคู่ได้",
+    th: { steps: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'รีวิว', 'แก้ไข', 'ดาวน์โหลด'], rows: (n) => `${n} แถว`, prep: (a, b) => `กำลังเตรียม ${a} / ${b}`, liveP: "สินค้าที่จับคู่ได้",
       skip: n=>`คงเดิม ${n} รายการ`, view: 'ดู', hide: 'ซ่อน', asOf: (d) => `สินค้าที่วางขาย ณ ${d}`, byStatus: 'อ้างอิงคอลัมน์ Status',
       skipRows: (n) => `${n} แถวใน Excel — คงเดิม`, notLive: 'ไม่ได้วางขาย', unknown: 'ไม่ทราบ', none: "ไฟล์นี้ไม่มีสินค้าที่จับคู่กับ LG.com ได้", unmatched: "ยังยืนยันการจับคู่กับ LG.com ไม่ได้",
 
       w_fail: 'เตรียมไม่สำเร็จ', w_retried: 'ลองใหม่แล้วยังพบปัญหา', redo: 'เตรียมใหม่', remove: 'นำออกจาก Excel นี้',
       redoing: 'กำลังเตรียมใหม่', tkFirst: 'TikTok: อัปโหลด 1 รายการก่อนเพื่อตรวจสอบ', doneT: (n) => `ตรวจแล้ว ${n} รายการ`, removed: (n) => `นำออก ${n}`, skipped: n=>`คงเดิม ${n} รายการ`, dl: 'ดาวน์โหลด Excel', err: 'เกิดข้อผิดพลาด: ', reviewChanged: 'PDP มีการเปลี่ยนแปลง โปรดดูฉบับล่าสุดก่อนยืนยัน' },
-    ko: { steps: ['첨부', '준비', 'Check', 'Review', '받기'], rows: (n) => `${n}행`, prep: (a, b) => `준비 중 ${a} / ${b}`, liveP: "매칭된 제품",
+    ko: { steps: ['첨부', '준비', 'Check', 'Review', '수정', '받기'], rows: (n) => `${n}행`, prep: (a, b) => `준비 중 ${a} / ${b}`, liveP: "매칭된 제품",
       skip: n=>`제품 ${n}개는 그대로 둬요`, view: '보기', hide: '접기', asOf: (d) => `${d} 라이브 목록 기준`, byStatus: 'Status 열 기준',
       skipRows: (n) => `엑셀 ${n}행 · 원래 내용 그대로 둬요`, notLive: '라이브 아님', unknown: '알 수 없음', none: "LG.com 공개 상품과 매칭된 제품이 없어요.", unmatched: "LG.com 매칭 확인 안 됨",
 
       w_fail: '준비 실패', w_retried: '다시 해도 그대로예요', redo: '다시 준비', remove: '이번 엑셀에서 빼기',
       redoing: '다시 준비하는 중', tkFirst: 'TikTok: 1개 먼저 올려 확인', doneT: (n) => `${n}개 확인 완료`, removed: (n) => `${n}개 뺌`, skipped: n=>`${n}개 그대로 둠`, dl: '엑셀 받기', err: '문제가 생겼어요: ', reviewChanged: 'PDP가 바뀌었어요. 바뀐 내용을 보고 다시 확인해 주세요.' },
-    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Freigeben', 'Herunterladen'], rows: (n) => (n === 1 ? '1 Zeile' : `${n} Zeilen`), prep: (a, b) => `${a} von ${b}`, liveP: "zugeordneten Produkten vorbereitet",
+    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Freigeben', 'Korrigieren', 'Herunterladen'], rows: (n) => (n === 1 ? '1 Zeile' : `${n} Zeilen`), prep: (a, b) => `${a} von ${b}`, liveP: "zugeordneten Produkten vorbereitet",
       skip: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), view: 'Anzeigen', hide: 'Ausblenden', asOf: (d) => `Laut Live-Liste vom ${d}`, byStatus: 'Laut Spalte Status',
       skipRows: (n) => (n === 1 ? '1 Zeile in der Excel-Datei – bleibt unverändert' : `${n} Zeilen in der Excel-Datei – bleiben unverändert`), notLive: 'Nicht live', unknown: 'Unbekannt', none: "Keine passenden LG.com-Produkte in dieser Datei.", unmatched: "LG.com-Zuordnung nicht bestätigt",
 
       w_fail: 'Vorbereitung fehlgeschlagen', w_retried: 'auch nach erneutem Versuch', redo: 'Neu vorbereiten', remove: 'Aus Excel entfernen',
       redoing: 'Wird neu vorbereitet', tkFirst: 'TikTok: zuerst ein Produkt hochladen und prüfen', doneT: (n) => `${n} geprüft`, removed: (n) => `${n} entfernt`, skipped: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), dl: 'Excel herunterladen', err: 'Fehler: ', reviewChanged: 'Die PDP hat sich geändert. Bitte prüfen Sie die neue Version, bevor Sie bestätigen.' },
-    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'مراجعة', 'تنزيل'], rows: (n) => ({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`, prep: (a, b) => `جارٍ تجهيز ${a} / ${b}`, liveP: "من المنتجات المطابقة",
+    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'مراجعة', 'تصحيح', 'تنزيل'], rows: (n) => ({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`, prep: (a, b) => `جارٍ تجهيز ${a} / ${b}`, liveP: "من المنتجات المطابقة",
       skip: n=>`${({ one: 'منتج واحد', two: 'منتجان', few: `${n} منتجات`, many: `${n} منتجًا` })[new Intl.PluralRules('ar').select(n)] || `${n} منتج`} دون تغيير`, view: 'عرض', hide: 'إخفاء', asOf: (d) => `حسب قائمة المنتجات المعروضة للبيع في ${d}`, byStatus: 'حسب عمود Status',
       skipRows: (n) => `${({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`} في Excel — دون تغيير`, notLive: 'غير معروض للبيع', unknown: 'غير معروف', none: "لا توجد في هذا الملف مطابقات مؤهلة على LG.com.", unmatched: "لم تُؤكَّد المطابقة على LG.com",
 
@@ -1330,13 +1330,13 @@
   }
   function download() { if (C.job.file) { const a = document.createElement('a'); a.href = C.job.file; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); } }
   function doneTop(core) {   // 같은 자리에서: 확인 버튼 → 엑셀 받기, 위 한 줄 → 완료
-    steps(core, 4);
+    steps(core, 5);   // Fix(4) 다음 (2026-12-09)
     nav({ step: 'download', view: null, set: null, row: null }, false);
     const line = document.getElementById('dkLine'), bar = document.getElementById('dkBar'); if (!line || !bar) return;
     line.innerHTML = doneLine(core); bar.innerHTML = archiveLink(core) + dlBtn(core);
     if (!reduced()) [line, bar].forEach((x) => x.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EZ.out }));
   }
-  function doneView(core) { stop(); nav({ step: 'download', view: null, set: null, row: null }, C.push); C.push = false; const sh = sheet(core); pageFrame(core, 4, doneLine(core), archiveLink(core) + dlBtn(core), sh.html); fillSheet(core, sh); }
+  function doneView(core) { stop(); nav({ step: 'download', view: null, set: null, row: null }, C.push); C.push = false; const sh = sheet(core); pageFrame(core, 5, doneLine(core), archiveLink(core) + dlBtn(core), sh.html); fillSheet(core, sh); }
   // Archive 로 가는 링크 하나 (2026-12-01, archive.js): 이 배치에서 바뀐 상품만 보이게 — 변경 전 / 후 · 원래 엑셀은 Archive 에서
   const archiveLink = (core) => {
     if (!['shopee', 'lazada'].includes(C.job.channel)) return '';   // TikTok 은 PDP Clinic(Archive) 에 아직 없다 (2026-12-07)

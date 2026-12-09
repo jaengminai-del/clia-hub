@@ -47,6 +47,11 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await chip('changes'), '1');
   assert.equal(await chip('removed'), '1');
   assert.equal(await pg.locator('.ck-st.ck-o').textContent(), 'Review');
+  // Fix 는 Review 다음 단계 (2026-12-09)
+  assert.deepEqual(await pg.locator('.ck-st').allTextContents(), ['Attach', 'Prepare', 'Check', 'Review', 'Fix', 'Download']);
+  // 일괄 버튼은 필터 줄이 아니라, 고른 것이 있을 때만 뜨는 아래 선택 막대 (2026-12-09 — 필터처럼 보였다)
+  assert.equal(await pg.locator('.rv-bar [data-b]').count(), 0, 'bulk actions are not in the filter rows');
+  assert.equal(await pg.locator('#rvSelBar').isVisible(), false, 'hidden until something is selected');
 
   // 필터 → 주소 (새로고침해도 그대로)
   await pg.click('#rvF [data-f="pending"]');
@@ -62,6 +67,9 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await pg.locator('.rv-it:visible').count(), 3);
   await pg.click('#rvSel');
   assert.equal(await pg.locator('#rvN').textContent(), '3 selected');
+  assert.equal(await pg.locator('#rvSelBar').isVisible(), true);
+  { const ab = await pg.locator('#rvSelBar').boundingBox(), fb = await pg.locator('.rv-bar').boundingBox();
+    assert.ok(ab.y > fb.y + fb.height + 200, 'selection bar sits at the bottom, away from the filters'); }
   await pg.click('[data-b="changes"]');
   await pg.fill('#rvWhy', 'Missing energy copy');
   await pg.click('.rv-modal .clia-btn.primary');
@@ -108,7 +116,7 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   // 받기는 상태 칩 줄 맨 끝 (2026-12-01) — 위에 따로 있던 버튼 줄은 없다
   assert.equal(await pg.locator('#rvActs').count(), 0);
   // Fix = Build (2026-12-08): 'Confirm & download' 없음 (AI 통과 자동 승인 없음) — 수정 요청이 있으면 [Fix N], 승인된 것만 받기는 작은 링크
-  assert.equal(await pg.locator('.rv-row1 > #rvGo #rvFix').textContent(), 'Fix 4');
+  assert.equal(await pg.locator('.rv-row1 > #rvGo #rvFix').textContent(), 'Next');
   assert.equal(await pg.locator('#rvGo #rvDla').textContent(), 'Download approved (9)');
   assert.doesNotMatch(await pg.locator('#rvGo').textContent(), /Confirm/);
   const chipsBox = await pg.locator('#rvF').boundingBox(), goBox = await pg.locator('#rvGo').boundingBox();
@@ -667,6 +675,28 @@ test('Review complete opens the download summary once everything is approved or 
   for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
   await pg.click('.rv-modal .clia-btn.primary');
   await pg.waitForURL(/step=download/);
+  assert.equal(await pg.locator('.ck-st.ck-o').textContent(), 'Download');
+  assert.deepEqual(errors, []);
+});
+
+// 빌더 Fix 화면 (2026-12-09): LG 로고가 찌그러지지 않고, 단계 줄에서 Fix 가 지금 단계
+test('fix builder: LG logo keeps its shape and the step bar shows Fix', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  await pg.goto(`${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`);
+  await pg.waitForSelector('.fx-brand img');
+  await pg.waitForFunction(() => document.querySelector('.fx-brand img').naturalWidth > 0);
+  const r = await pg.evaluate(() => { const i = document.querySelector('.fx-brand img'), b = i.getBoundingClientRect(); return { nat: i.naturalWidth / i.naturalHeight, shown: b.width / b.height, h: b.height }; });
+  assert.ok(Math.abs(r.nat - r.shown) < 0.1, `logo ratio ${r.shown.toFixed(2)} vs ${r.nat.toFixed(2)}`);
+  assert.ok(r.h >= 16 && r.h <= 32, 'logo height ' + r.h);
+  assert.deepEqual(await pg.locator('.fx-steps .ck-st').allTextContents(), ['Attach', 'Prepare', 'Check', 'Review', 'Fix', 'Download']);
+  assert.equal(await pg.locator('.fx-steps .ck-st.ck-o').textContent(), 'Fix');
   assert.deepEqual(errors, []);
 });
 
