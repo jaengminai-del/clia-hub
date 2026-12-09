@@ -63,7 +63,7 @@
     const lv = $('loginView'); lv.classList.add('hidden');
     const n = safeNext(); if (n && fresh) { location.href = n; return; }
     applyCorpUI(); if (typeof renderList === 'function') renderList(); if (fresh && typeof loadCrawledProducts === 'function') loadCrawledProducts();
-    if (!can('read')) { if (can('review.read') && SL_CORPS.includes(CORP)) openReview(); else if (can('archive.read') && SL_CORPS.includes(CORP)) openArchive(); }
+    if (!can('read')) { if (can('review.read') && REVIEW_PAGE_ON() && SL_CORPS.includes(CORP)) openReview(); else if (can('archive.read') && SL_CORPS.includes(CORP)) openArchive(); }
   }
   // 역할별 메뉴 (applyCorpUI 뒤에)
   function menus() {
@@ -84,7 +84,7 @@
     }
     if (!active()) return;   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
-    show($('railReview'), can('review.read') && SL_CORPS.includes(CORP));
+    show($('railReview'), can('review.read') && REVIEW_PAGE_ON() && SL_CORPS.includes(CORP));   // REVIEW_PAGE_ON: shared/clia-flags.js
     show($('railArchive'), can('archive.read') && SL_CORPS.includes(CORP));
     show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP));
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
