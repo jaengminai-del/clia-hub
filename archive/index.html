@@ -55,7 +55,11 @@ button,select,input{font:inherit;color:inherit}
 .ups td{padding:7px 10px;border-bottom:1px solid var(--g100);white-space:nowrap;color:var(--g700)}.ups tr:last-child td{border-bottom:0}
 .ups th.n,.ups td.n{text-align:end;width:1%}.ups td.n b{font-weight:600;color:var(--g900)}.ups td.d{color:var(--g900)}.ups td.w{color:var(--g500)}
 .ups td.f{max-width:520px;overflow:hidden;text-overflow:ellipsis;color:var(--g900)}.ups td.f i{font-style:normal;color:var(--g500);font-size:11.5px;margin-inline-start:6px}
-.ups tbody tr:first-child td{background:var(--g50)}
+.ups tr.main td{background:var(--g50)}   /* 기준 엑셀 줄 (2026-12-09 — 고른 것, 없으면 가장 최근) */
+.ups td.f i.mn{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--g900);color:#fff;font-weight:600}
+.ups td.dl .dlw{display:inline-flex;align-items:center;gap:12px}
+.ups button.pin{height:28px;padding:0 12px;border:1px solid var(--g300);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;font-weight:500;color:var(--g900);cursor:pointer;white-space:nowrap}.ups button.pin:hover{border-color:var(--g700)}.ups button.pin:disabled{opacity:.4;cursor:default}
+.xl h3 .xm{margin-inline-start:auto}.xl h3 .xm button{height:28px;padding:0 12px;border:1px solid var(--g300);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;font-weight:500;color:var(--g900);cursor:pointer}
 .ups td.dl,.ups th.dl{width:1%;text-align:end}.ups td.dl a{color:var(--g900);font-weight:500;text-decoration:underline;text-underline-offset:2px}.ups td.dl a:hover{color:var(--heritage)}   /* 그때 올린 엑셀 다시 받기 */
 .ups td.sl{text-align:end;color:var(--g500)}
 /* 왼쪽 패널 맨 위 (2026-12-04): 175 Live / 638 SKUs 한 줄 + 얇은 막대 (전체 = SKUs, 채운 부분 = Live). 상태 정보가 없으면 SKUs + No live status, 막대 없음 */
@@ -289,11 +293,11 @@ button,select,input{font:inherit;color:inherit}
   const qs = new URLSearchParams(location.search);
   // 업로드 기록 · 클리닉한 SKU 총수 (2026-12-03)
   const TX2 = {
-    en: { wm: { file: (m) => `${m} file`, sw: (m) => `switch to ${m}` }, unused: 'Not counted — latest Excel decides', dl: 'Download', xs: { regd: 'SKUs', ups: 'Excel uploads', last: 'Last upload' }, xl: 'Manage Excel', upHint: 'or drop the file here', upHist: 'Upload history', hc: { at: 'Uploaded', file: 'Excel file', by: 'By' }, stList: 'Live status' },
-    ko: { wm: { file: (m) => `${m} 파일`, sw: (m) => `${m} 로 전환` }, unused: '숫자에 안 씀 — 최신 엑셀 기준', dl: '받기', xs: { regd: 'SKU', ups: '엑셀 업로드', last: '마지막 업로드' }, xl: 'Excel 관리', upHint: '또는 파일을 여기에 놓기', upHist: '업로드 기록', hc: { at: '올린 때', file: '엑셀 파일', by: '올린 사람' }, stList: '라이브 상태' },
-    th: { wm: { file: (m) => `ไฟล์ ${m}`, sw: (m) => `สลับไป ${m}` }, unused: 'ไม่นับ — ใช้ Excel ล่าสุด', dl: 'ดาวน์โหลด', xs: { regd: 'SKU', ups: 'อัปโหลด Excel', last: 'อัปโหลดล่าสุด' }, xl: 'จัดการ Excel', upHint: 'หรือวางไฟล์ที่นี่', upHist: 'ประวัติการอัปโหลด', hc: { at: 'อัปโหลดเมื่อ', file: 'ไฟล์ Excel', by: 'โดย' }, stList: 'สถานะ Live' },
-    de: { wm: { file: (m) => `${m}-Datei`, sw: (m) => `zu ${m} wechseln` }, unused: 'Nicht gezählt — neueste Excel zählt', dl: 'Herunterladen', xs: { regd: 'SKUs', ups: 'Excel-Uploads', last: 'Letzter Upload' }, xl: 'Excel verwalten', upHint: 'oder Datei hier ablegen', upHist: 'Upload-Verlauf', hc: { at: 'Hochgeladen', file: 'Excel-Datei', by: 'Von' }, stList: 'Live-Status' },
-    ar: { wm: { file: (m) => `ملف ${m}`, sw: (m) => `التبديل إلى ${m}` }, unused: 'لا يُحتسب — يُعتمد أحدث Excel', dl: 'تنزيل', xs: { regd: 'SKU', ups: 'ملفات Excel المرفوعة', last: 'آخر رفع' }, xl: 'إدارة Excel', upHint: 'أو أفلت الملف هنا', upHist: 'سجل الرفع', hc: { at: 'وقت الرفع', file: 'ملف Excel', by: 'بواسطة' }, stList: 'حالة Live' } };
+    en: { mn: { main: 'Main', latest: 'Main · latest', pin: 'Use as main', unpin: 'Use latest' }, wm: { file: (m) => `${m} file`, sw: (m) => `switch to ${m}` }, unused: 'Not counted — latest Excel decides', dl: 'Download', xs: { regd: 'SKUs', ups: 'Excel uploads', last: 'Last upload' }, xl: 'Manage Excel', upHint: 'or drop the file here', upHist: 'Upload history', hc: { at: 'Uploaded', file: 'Excel file', by: 'By' }, stList: 'Live status' },
+    ko: { mn: { main: '기준', latest: '기준 · 최신', pin: '기준으로', unpin: '최신으로' }, wm: { file: (m) => `${m} 파일`, sw: (m) => `${m} 로 전환` }, unused: '숫자에 안 씀 — 최신 엑셀 기준', dl: '받기', xs: { regd: 'SKU', ups: '엑셀 업로드', last: '마지막 업로드' }, xl: 'Excel 관리', upHint: '또는 파일을 여기에 놓기', upHist: '업로드 기록', hc: { at: '올린 때', file: '엑셀 파일', by: '올린 사람' }, stList: '라이브 상태' },
+    th: { mn: { main: 'หลัก', latest: 'หลัก · ล่าสุด', pin: 'ใช้เป็นหลัก', unpin: 'ใช้ล่าสุด' }, wm: { file: (m) => `ไฟล์ ${m}`, sw: (m) => `สลับไป ${m}` }, unused: 'ไม่นับ — ใช้ Excel ล่าสุด', dl: 'ดาวน์โหลด', xs: { regd: 'SKU', ups: 'อัปโหลด Excel', last: 'อัปโหลดล่าสุด' }, xl: 'จัดการ Excel', upHint: 'หรือวางไฟล์ที่นี่', upHist: 'ประวัติการอัปโหลด', hc: { at: 'อัปโหลดเมื่อ', file: 'ไฟล์ Excel', by: 'โดย' }, stList: 'สถานะ Live' },
+    de: { mn: { main: 'Basis', latest: 'Basis · neueste', pin: 'Als Basis', unpin: 'Neueste verwenden' }, wm: { file: (m) => `${m}-Datei`, sw: (m) => `zu ${m} wechseln` }, unused: 'Nicht gezählt — neueste Excel zählt', dl: 'Herunterladen', xs: { regd: 'SKUs', ups: 'Excel-Uploads', last: 'Letzter Upload' }, xl: 'Excel verwalten', upHint: 'oder Datei hier ablegen', upHist: 'Upload-Verlauf', hc: { at: 'Hochgeladen', file: 'Excel-Datei', by: 'Von' }, stList: 'Live-Status' },
+    ar: { mn: { main: 'الأساس', latest: 'الأساس · الأحدث', pin: 'اجعله الأساس', unpin: 'استخدم الأحدث' }, wm: { file: (m) => `ملف ${m}`, sw: (m) => `التبديل إلى ${m}` }, unused: 'لا يُحتسب — يُعتمد أحدث Excel', dl: 'تنزيل', xs: { regd: 'SKU', ups: 'ملفات Excel المرفوعة', last: 'آخر رفع' }, xl: 'إدارة Excel', upHint: 'أو أفلت الملف هنا', upHist: 'سجل الرفع', hc: { at: 'وقت الرفع', file: 'ملف Excel', by: 'بواسطة' }, stList: 'حالة Live' } };
   for (const k of Object.keys(TX)) Object.assign(TX[k], TX2[k]);
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
@@ -351,7 +355,7 @@ button,select,input{font:inherit;color:inherit}
     const at = parseAt(d.dataAt);
     $('data').textContent = d.dataAt ? T.data(mday(d.dataAt)) : ''; $('data').hidden = !d.dataAt;
     // Excel 관리 패널의 업로드 기록 (열려 있으면 바로 다시 그림)
-    S.uploads = d.uploads || []; S.uploadsN = d.uploadsN || 0; S.statuses = d.statuses || {};
+    S.uploads = d.uploads || []; S.uploadsN = d.uploadsN || 0; S.statuses = d.statuses || {}; S.mainPinned = !!d.mainPinned;
     if (!$('xl').hidden || xlOn()) showXl(true);   // 열려 있으면 다시 그림 · 주소가 #excel 이면 열기
     // 맨 위 한 줄 (2026-12-04): [Live 수] Live / [최신 엑셀 상품 수] SKUs + 막대. 그 마켓 · 나라에 판매 상태 정보가 없으면 SKUs + No live status (막대 없음)
     //   아래 숫자 칸(Needs fix · Review · Good)은 Live 상품 안에서 센다
@@ -554,11 +558,11 @@ button,select,input{font:inherit;color:inherit}
       $('xlCtx').textContent = `${S.market === 'lazada' ? 'Lazada' : 'Shopee'} · ${S.country.toUpperCase()}`;
       const by = S.uploads.some((u) => u.by), th = (k, c) => `<th${c ? ` class="${c}"` : ''}>${esc(k)}</th>`;
       const n = (v) => `<td class="n"><b>${v}</b></td>`;
-      $('histH').innerHTML = `<span>${esc(T.upHist)}</span><b>${S.uploadsN}</b>`;
+      $('histH').innerHTML = `<span>${esc(T.upHist)}</span><b>${S.uploadsN}</b>${S.mainPinned ? `<span class="xm" id="xlMain"><button type="button" data-pin="">${esc(T.mn.unpin)}</button></span>` : ''}`;
       $('ups').innerHTML = !S.uploads.length ? `<div class="no">${esc(T.none)}</div>` : `<table><thead><tr>${th(T.hc.at)}${th(T.hc.file)}${th(T.res.products, 'n')}${th(T.res.new, 'n')}${th(T.res.changed, 'n')}${th(T.res.same, 'n')}${by ? th(T.hc.by) : ''}<th class="dl"></th></tr></thead><tbody>${S.uploads.map((u) =>
-        `<tr data-kind="${u.kind}"><td class="d"><bdi>${esc(mtime(u.uploadAt))}</bdi></td><td class="f" title="${esc(u.fileName)}"><bdi>${esc(u.fileName)}</bdi>${u.kind === 'status-list' ? `<i>${esc(T.stList)}</i>` : ''}</td>${u.kind === 'status-list'
-          ? `<td class="sl" colspan="4">${esc(T.res.live)} <b>${u.live}</b> · ${esc(T.res.notLive)} <b>${u.notLive}</b></td>` : `${n(u.products)}${n(u.new)}${n(u.changed)}${n(u.same)}`}${by ? `<td class="w"><bdi>${esc(u.by || '—')}</bdi></td>` : ''}<td class="dl">${u.file && u.upload
-          ? `<a href="/api/v1/archive/upload/file?${new URLSearchParams({ market: S.market, country: S.country, upload: u.upload })}" download="${esc(u.fileName)}">${esc(T.dl)}</a>` : ''}</td></tr>`).join('')}</tbody></table>`;
+        `<tr data-kind="${u.kind}"${u.main ? ' class="main"' : ''}><td class="d"><bdi>${esc(mtime(u.uploadAt))}</bdi></td><td class="f" title="${esc(u.fileName)}"><bdi>${esc(u.fileName)}</bdi>${u.kind === 'status-list' ? `<i>${esc(T.stList)}</i>` : ''}${u.main ? `<i class="mn">${esc(S.mainPinned ? T.mn.main : T.mn.latest)}</i>` : ''}</td>${u.kind === 'status-list'
+          ? `<td class="sl" colspan="4">${esc(T.res.live)} <b>${u.live}</b> · ${esc(T.res.notLive)} <b>${u.notLive}</b></td>` : `${n(u.products)}${n(u.new)}${n(u.changed)}${n(u.same)}`}${by ? `<td class="w"><bdi>${esc(u.by || '—')}</bdi></td>` : ''}<td class="dl"><span class="dlw">${u.kind !== 'status-list' && u.file && u.upload && !u.main ? `<button type="button" class="pin" data-pin="${esc(u.upload)}">${esc(T.mn.pin)}</button>` : ''}${u.file && u.upload
+          ? `<a href="/api/v1/archive/upload/file?${new URLSearchParams({ market: S.market, country: S.country, upload: u.upload })}" download="${esc(u.fileName)}">${esc(T.dl)}</a>` : ''}</span></td></tr>`).join('')}</tbody></table>`;
     }
     $('xl').hidden = !open;
     if (open) $('xlX').focus();
@@ -574,6 +578,16 @@ button,select,input{font:inherit;color:inherit}
   }
   addEventListener('popstate', () => { if (!xlOn()) xlPushed = false; showXl(xlOn()); });
   $('xlBtn').onclick = openXl; $('xlX').onclick = closeXl;
+  // 기준 엑셀 고르기 (2026-12-09): 줄의 [Use as main] · 머리의 [Use latest] → 서버에 저장 → 숫자 · 목록을 다시
+  $('xl').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-pin]'); if (!b) return;
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/v1/archive/main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, upload: b.dataset.pin || null }) });
+      if (!r.ok) throw new Error(r.status);
+      reset(); await load();
+    } catch (_) { b.disabled = false; }
+  });
   $('up').onclick = () => $('file').click();
   $('file').onchange = () => { uploadFile($('file').files[0]); $('file').value = ''; };
   let dragN = 0;
