@@ -417,16 +417,17 @@ async function popFlow(pg, base, url, { owner = true } = {}) {
   assert.ok(await pg.locator('#dkPop .dk-pop-txt img').evaluate((im) => im.complete && im.naturalWidth > 0));
   assert.match(await pg.locator('#dkPop .dk-pop-txt').textContent(), /^Big screen\n/);
   await pg.unroute('**/asis?row=*');
-  // 이미지 칸 (TikTok main_image · image_N / Shopee 표지 · 상품 이미지): 설명 위에 그림으로 — 설명이 없어도
+  // HTML 설명 (Lazada · TikTok): 설명 안의 <img> 가 그림으로 — //호스트 주소도. 갤러리 이미지는 보여 주지 않는다 (2026-12-09 장혁)
   await pg.keyboard.press('Escape');
   const before = await pg.evaluate(() => new URLSearchParams(location.search).get('row'));
   await pg.keyboard.press('ArrowRight');   // 팝업은 행마다 한 번만 읽는다 — 다음 제품으로
   await pg.waitForFunction((b) => new URLSearchParams(location.search).get('row') !== b, before);
-  await pg.route('**/asis?row=*', (r) => r.fulfill({ json: { row: 9, text: '<p>Spec</p>', images: ['https://img.test/ok.png', 'https://img.test/gone.png'] } }));
+  await pg.route('**/asis?row=*', (r) => r.fulfill({ json: { row: 9, text: '<p>Spec</p><img src="https://img.test/ok.png"><img src=//img.test/gone.png>', images: ['https://img.test/gallery.png'] } }));
   await pg.click('#dkAsB');
-  await pg.waitForSelector('#dkPop .dk-pop-imgs img[src="https://img.test/ok.png"]');
-  await pg.waitForSelector('#dkPop .dk-pop-imgs a.dk-pop-url[href="https://img.test/gone.png"]');
-  assert.equal(await pg.locator('#dkPop .dk-pop-imgs + .dk-pop-html').innerHTML(), '<p>Spec</p>', 'images first, then the description');
+  await pg.waitForSelector('#dkPop .dk-pop-html img[src="https://img.test/ok.png"]');
+  await pg.waitForSelector('#dkPop .dk-pop-html a.dk-pop-url[href="https://img.test/gone.png"]');
+  assert.equal(await pg.locator('#dkPop img[src="https://img.test/gallery.png"]').count(), 0, 'no gallery image');
+  assert.match(await pg.locator('#dkPop .dk-pop-html').textContent(), /^Spec/);
   await pg.unroute('**/asis?row=*'); await pg.unroute('https://img.test/**');
   await pg.keyboard.press('Escape');
   void base; void owner;
@@ -779,4 +780,56 @@ test('starting a check goes straight to the grid and shows the current stage', {
   assert.match(await pg.locator('#rvNote').textContent(), /Writing AI summaries · 2/);
   assert.equal(await pg.locator('#rv .rv-it:visible').count(), 3, 'tiles are kept, not duplicated');
   assert.deepEqual(errors, []);
+});
+
+// Compare with LG.com (2026-12-09 장혁 「PDP 가 안 보임」): 캡처 그림이 오는 동안은 불러오는 중 표시, 못 받으면 빈 흰 칸이 아니라 짧은 상태 문구 + 다시 시도
+test('LG.com popup: loading state while the capture loads, short status if it cannot load', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  let mode = 'hold', release; const held = new Promise((r) => { release = r; });
+  await pg.route('**/media/fullshot/**', async (r) => { if (mode === 'hold') { await held; return r.fulfill({ status: 503, body: '' }); } return r.continue(); });
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=3`);
+  await pg.waitForSelector('#dkTools:not([hidden])');
+  await pg.click('#dkLgB');
+  await pg.waitForSelector('#dkPop .dk-pop-crop img', { state: 'attached' });
+  assert.equal(await pg.locator('#dkPop .dk-pop-crop').getAttribute('aria-busy'), 'true', 'loading while the capture comes');
+  release();
+  await pg.waitForSelector('#dkPop .dk-pop-none');
+  assert.equal(await pg.locator('#dkPop .dk-pop-none p').textContent(), 'Couldn’t load this now');
+  assert.equal(await pg.locator('#dkPop .dk-pop-crop').count(), 0, 'no empty white box');
+  mode = 'ok';
+  await pg.click('#dkPop .dk-pop-none button');
+  await pg.waitForFunction(() => { const im = document.querySelector('#dkPop .dk-pop-crop img'); return im && im.complete && im.naturalWidth > 0; });
+  assert.equal(await pg.locator('#dkPop .dk-pop-crop').getAttribute('aria-busy'), null);
+  assert.deepEqual(errors, []);
+});
+
+// Fix 를 누르면 (2026-12-09 장혁 「뭔가 잠깐 떴다 사라지고 빌드 페이지가 뜸」): 빌더의 첫 화면(제목 · 주소 칸 · Go)이 Fix 스크립트가 숨기기 전까지 보였다 →
+//   Fix 주소면 처음부터 숨긴다 (스크립트가 늦게 와도)
+test('fix builder: the builder home screen never shows while Fix mode loads', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await pg.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  let release; const held = new Promise((r) => { release = r; });
+  await pg.route('**/shopee-lazada-pdp/fix-mode.js', async (r) => { await held; r.continue(); });
+  for (const url of [`${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`, `${base}/bulk/f/abc?row=1&lang=en`]) {
+    await pg.goto(url, { waitUntil: 'commit' });
+    await pg.waitForSelector('#introView', { state: 'attached' });
+    await pg.waitForTimeout(300);
+    const shown = await pg.evaluate(() => ['introView', 'mainHeader'].filter((id) => { const x = document.getElementById(id); return x && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden'; }));
+    assert.deepEqual(shown, [], `${url}: builder home or header showed before Fix mode`);
+  }
+  release();
+  // 보통 빌더 (Fix 아님) 는 그대로 첫 화면
+  await pg.goto(`${base}/shopee-lazada-pdp/index.html`);
+  await pg.waitForSelector('#introView', { state: 'visible' });
 });
