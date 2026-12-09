@@ -762,6 +762,21 @@ body.no-decide [data-a="ok"],body.no-decide [data-b="ok"]{display:none!important
 body.no-changes [data-a="changes"],body.no-changes [data-b="changes"]{display:none!important}
 body.no-run [data-a="remove"],body.no-run [data-b="remove"],body.no-run [data-a="retry"],body.no-run #rvShare,body.no-run #rvOff{display:none!important}
 body.no-build [data-a="edit"]{display:none!important}
+/* 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 (최근 10개 + More) — 그 나라 · 채널의 모든 벌크 작업 (서버 목록, 누가 어느 브라우저에서 올렸든). 0개면 숨김 */
+#s1.has-past .drop { padding: 32px 24px; }
+.past { margin-top: 24px; }
+.past-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
+.past-h h3 { margin: 0; font-size: 16px; font-weight: 700; }
+.past-h span { font-size: 13px; color: var(--muted); }
+.past-l { background: #fff; border: 1px solid var(--line); border-radius: var(--clia-radius); overflow: hidden; }
+.pu-it { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; width: 100%; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--clia-gray-100); background: none; text-align: left; font: inherit; cursor: pointer; }
+.pu-it:last-child { border-bottom: 0; }
+.pu-it:hover, .pu-it:focus-visible { background: var(--clia-gray-50); outline: none; }
+.pu-f { font-size: 14px; font-weight: 600; color: var(--clia-gray-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pu-m { grid-column: 1; font-size: 12px; color: var(--muted); }
+.pu-s { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 13px; color: var(--clia-gray-700); white-space: nowrap; }
+.pu-s.pu-ok { color: var(--ok); font-weight: 600; }
+.past-more { text-align: center; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -775,6 +790,7 @@ body.no-build [data-a="edit"]{display:none!important}
       <div class="big" data-i="drop"></div>
       <div class="small" data-i="dropSub"></div>
     </div>
+    <div class="past hidden" id="past"><div class="past-h"><h3 id="pastT"></h3><span id="pastN"></span></div><div class="past-l" id="pastL"></div><div class="past-more hidden" id="pastMw"><button class="clia-btn" type="button" id="pastM"></button></div></div>
     <div class="resume hidden" id="resume"><span id="resumeT"></span><button class="pill on" id="resumeB"></button><button class="pill hidden" id="resumeS" type="button"></button></div>
     <div class="ecard hidden" id="ecard" role="alert"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div><div class="et" id="et"></div><div class="eb" id="eb"></div><div class="ef" id="ef"></div></div></div>
   </section>

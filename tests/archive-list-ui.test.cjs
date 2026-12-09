@@ -225,9 +225,11 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
   // 왼쪽 패널: 버튼 줄 아래부터 바닥까지 · 폭 300 · 흰 바탕 · 패널 안에서만 스크롤
   const side = await pg.$eval('#side', (x) => { const r = x.getBoundingClientRect(), c = getComputedStyle(x); return { top: Math.round(r.top), bottom: Math.round(r.bottom), w: Math.round(r.width), bg: c.backgroundColor, oy: c.overflowY, top0: Math.round(document.querySelector('.top').getBoundingClientRect().bottom) }; });
   assert.deepEqual([side.top, side.bottom, side.w, side.bg, side.oy], [side.top0, 900, 300, 'rgb(255, 255, 255)', 'auto']);
-  // 맨 위 한 줄 (2026-12-04): 7 Live / 8 SKUs + 막대 (7/8) — 숫자 칸 바로 위, 예전 'Live N of M products' 줄은 없음
-  assert.deepEqual(await pg.$$eval('#all .nums > span:not(.sl)', (x) => x.map((e) => `${e.querySelector('b').textContent} ${e.querySelector('i').textContent}`)), ['7 Live', '8 SKUs']);
-  assert.equal(await pg.$eval('#all .lbar i', (x) => x.style.width), '87.5%');
+  // 맨 위 (2026-12-09): 기준 시점 Live · Excluded · To improve 세 칸 + 작은 줄 '8 SKUs' — 숫자 칸 바로 위, 막대 없음
+  assert.deepEqual(await pg.$$eval('#all .nums3 > *', (x) => x.map((e) => e.querySelector('b').textContent)), ['7', '0', String(await pg.$$eval('#tiles .st b', (b) => +b[0].textContent + +b[1].textContent))]);
+  assert.match(await pg.textContent('#all [data-n=live] i'), /^Live · /);
+  assert.equal(await pg.textContent('#all .sub'), '8 SKUs');
+  assert.equal(await pg.$('#all .lbar'), null);
   assert.ok(await pg.$eval('#all', (x) => x.getBoundingClientRect().bottom) <= await pg.$eval('#tiles', (x) => x.getBoundingClientRect().top));
   assert.equal(await pg.$('#tot'), null);
   // 상태 정보가 없는 마켓 (Shopee SG — Status 칸 없는 파일): 3 SKUs + No live status, 막대 없음
