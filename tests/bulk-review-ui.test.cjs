@@ -518,10 +518,11 @@ async function groupsFlow(t, channel) {
   const q = () => new URL(pg.url()).searchParams;
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await ready();
-  // 고정 순서: MS → HS → ES, 안에서 허브 목록 순서 · 남은 수 · 다 끝난 줄은 ✓
+  // 고정 순서: MS → IT → HS → ES (2026-12-09 BU 넷), 안에서 허브 목록 순서 · 남은 수 · 다 끝난 줄은 ✓
   const tree = await pg.locator('#rvNav .rv-bu').evaluateAll((bs) => bs.map((b) => [b.querySelector('.rv-bur .rv-nm').textContent, [...b.querySelectorAll('.rv-gr')].map((g) => [g.querySelector('.rv-nm').textContent, g.querySelector('.rv-nl').textContent, g.classList.contains('rv-done')])]));
   assert.deepEqual(tree, [
-    ['MS', [['TV', '2 left', false], ['Audio', '2 left', false], ['Monitor', '1 left', false]]],
+    ['MS', [['TV', '2 left', false], ['Audio', '2 left', false]]],
+    ['IT', [['Monitor', '1 left', false]]],
     ['HS', [['Fridge', '2 left', false], ['Washer', '2 left', false], ['Vacuum', '✓', true], ['Cooking', '1 left', false]]],
     ['ES', [['Air conditioner', '1 left', false]]]]);
   assert.equal(await head(), '3 / 14');
@@ -532,14 +533,13 @@ async function groupsFlow(t, channel) {
   assert.equal(new Set(cols.map((c) => c.join())).size, 1, JSON.stringify(cols));
   assert.equal(await pg.locator('#rvTtl').textContent(), 'All11 left of 14');
 
-  // 체크 = 더하기: TV + Monitor → 주소 · 제목 · 합계 · 칩 · BU 반쯤 체크
+  // 체크 = 더하기: TV + Monitor → 주소 · 제목 · 합계 · 칩 · BU 반쯤 체크 (Monitor 는 IT 의 전부 → bu=it)
   await pg.check('#rvNav input[data-g="tv"]');
   await pg.check('#rvNav input[data-g="monitor"]');
-  assert.equal(q().get('grp'), 'tv,monitor');
-  assert.match(pg.url(), /grp=tv,monitor/);
+  assert.equal(q().get('grp'), 'tv'); assert.equal(q().get('bu'), 'it');
   assert.equal(await vis(), 4);
   assert.equal(await head(), '1 / 4');
-  assert.equal(await pg.locator('#rvTtl b').textContent(), 'TV · Monitor');
+  assert.equal(await pg.locator('#rvTtl b').textContent(), 'TV · IT');
   assert.equal(await pg.locator('#rvTtl span').textContent(), '3 left of 4');
   assert.equal(await pg.locator('#rvF [data-f="all"] b').textContent(), '4');
   assert.equal(await pg.locator('#rvNav input[data-bu="MS"]').evaluate((c) => c.indeterminate), true);
@@ -550,13 +550,13 @@ async function groupsFlow(t, channel) {
   for (let i = 0; i < 5; i++) await pg.keyboard.press('ArrowRight');
   await pg.waitForFunction(() => /row=12/.test(location.search));   // Monitor (마지막) 에서 멈춘다
   assert.equal(await pg.locator('#dkI').textContent(), '4');
-  assert.equal(q().get('grp'), 'tv,monitor', 'the selection stays in the address while viewing one by one');
+  assert.equal(q().get('grp'), 'tv', 'the selection stays in the address while viewing one by one'); assert.equal(q().get('bu'), 'it');
   await pg.goBack();
   await ready();
   assert.equal(await vis(), 4);
-  // BU 전부 → ?bu=ms (새로고침해도 그대로)
+  // BU 전부 → ?bu=ms,it (새로고침해도 그대로)
   await pg.check('#rvNav input[data-g="audio"]');
-  assert.equal(q().get('bu'), 'ms'); assert.equal(q().get('grp'), null);
+  assert.equal(q().get('bu'), 'ms,it'); assert.equal(q().get('grp'), null);
   assert.equal(await pg.locator('#rvNav input[data-bu="MS"]').isChecked(), true);
   await pg.reload(); await ready();
   assert.equal(await vis(), 6);
@@ -603,8 +603,8 @@ async function groupsFlow(t, channel) {
   await mp.click('#rvNav .rv-dd > summary');
   await mp.check('#rvNav input[data-g="tv"]');
   await mp.check('#rvNav input[data-g="monitor"]');
-  assert.match(mp.url(), /grp=tv,monitor/);
-  assert.equal(await mp.locator('#rvNav .rv-dd > summary').textContent(), 'TV · Monitor');
+  assert.equal(new URL(mp.url()).searchParams.get('grp'), 'tv'); assert.equal(new URL(mp.url()).searchParams.get('bu'), 'it');
+  assert.equal(await mp.locator('#rvNav .rv-dd > summary').textContent(), 'TV · IT');
   assert.equal(await mp.locator('.rv-it:visible').count(), 4);
   await mp.click('#rvNav [data-pick="g:fridge"]');
   assert.equal(await mp.locator('#rvNav .rv-dd').evaluate((d) => d.open), false, 'picking one closes the box');
@@ -630,7 +630,7 @@ test('Review BU list counts products not prepared on the server as left', { skip
   assert.equal(all, '15');
   assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), `3 / ${all}`, 'the top total matches the All chip');
   const buN = await pg.locator('#rvNav .rv-bur .rv-nl').allTextContents();
-  assert.deepEqual(buN, ['5 left', '6 left', '1 left']);
+  assert.deepEqual(buN, ['4 left', '1 left', '6 left', '1 left']);   // MS · IT · HS · ES (2026-12-09)
   assert.equal(buN.reduce((a, x) => a + parseInt(x, 10), 0) + 3, Number(all), 'BU totals add up to the All chip');
   const dry = pg.locator('#rvNav .rv-gr', { has: pg.locator('[data-g="dryer"]') });
   assert.equal(await dry.locator('.rv-nl').textContent(), '1 left');

@@ -2504,16 +2504,18 @@ Each H3 is designed to maximize LLM adoption of specific phrasing:
 // 사업부 구분 (2026-11-12): MS = TV·오디오·모니터·노트북 등 IT / HS = 냉장고·세탁기·건조기·청소기·식기세척기·조리 등 생활가전
 //   (예전 'HA' = 지금의 HS) / ES = 에어컨·공기청정기·제습기 등 에어솔루션. 제품 데이터의 dv 값과 관계없이 카테고리·URL 로 다시 정한다.
 const DIV_ES=/(^|[^a-z])(aircon|air[-_ ]?condition\w*|air[-_ ]?purif\w*|puricare|dehumid\w*|air[-_ ]?solution\w*|air[-_ ]?care|klima\w*|luftreiniger|luftentfeuchter|condicionado|purificador)([^a-z]|$)/i;
-const DIV_MS=/(^|[^a-z])(tvs?|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free|monitors?|monitore|laptops?|gram|notebooks?|it[-_ ]?products?|projectors?|beamer|cinebeam)([^a-z]|$)/i;
+const DIV_MS=/(^|[^a-z])(tvs?|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free)([^a-z]|$)/i;
+const DIV_IT=/(^|[^a-z])(monitors?|monitore|laptops?|gram|notebooks?|it[-_ ]?products?|projectors?|beamer|cinebeam)([^a-z]|$)/i;   // 2026-12-09: BU 는 MS · IT · HS · ES — 모니터·노트북·프로젝터 = IT
 function divOf(p){
   const k=[p.cat,p.sub,(p.url||'').replace(/^https?:\/\/[^/]+/,'')].join(' ');
   if(p.cat==='Air'||DIV_ES.test(k))return 'ES';
+  if(p.cat==='Monitor'||p.cat==='Laptop'||DIV_IT.test(k))return 'IT';
   if(DIV_MS.test(k))return 'MS';
   return 'HS';
 }
 P.forEach(p=>{p.dv=divOf(p);});
-// 2단계 필터 (2026-11-12): 1줄 사업부(All·MS·HS·ES) → 2줄 그 사업부에 실제로 있는 제품군만 (제품 수 표시)
-const GRP_ORDER={MS:['TV','Audio','Monitor','Laptop','Projector','Other'],HS:['Fridge','Washer','Dryer','Vacuum','Dishwasher','Cooking','Styler','Other'],ES:['AC','Purifier','Dehumidifier']};
+// 2단계 필터 (2026-11-12): 1줄 사업부(All·MS·IT·HS·ES) → 2줄 그 사업부에 실제로 있는 제품군만 (제품 수 표시)
+const GRP_ORDER={MS:['TV','Audio','Other'],IT:['Monitor','Laptop','Projector'],HS:['Fridge','Washer','Dryer','Vacuum','Dishwasher','Cooking','Styler','Other'],ES:['AC','Purifier','Dehumidifier']};
 function grpOf(p){
   const k=[p.cat,p.sub,(p.url||'').replace(/^https?:\/\/[^/]+/,'')].join(' ').toLowerCase();
   if(p.dv==='ES'){
@@ -2522,10 +2524,12 @@ function grpOf(p){
     if(/purif|puricare|luftreiniger|purificador/.test(k))return 'Purifier';
     return 'AC';
   }
-  if(p.dv==='MS'){
-    if(/monitor/.test(k))return 'Monitor';
+  if(p.dv==='IT'){
     if(/laptop|gram|notebook/.test(k))return 'Laptop';
     if(/projector|beamer|cinebeam/.test(k))return 'Projector';
+    return 'Monitor';
+  }
+  if(p.dv==='MS'){
     if(/audio|soundbar|sound[-_ ]?suite|speaker|lautsprecher|xboom|earbuds|kopfhoerer|headphone|tone[-_ ]?free/.test(k)&&!/tvs?[-_ ]?(und|and|&)?[-_ ]?soundbar|tvs?-soundbars/.test(k))return 'Audio';
     return 'TV';
   }
@@ -2599,7 +2603,7 @@ const BULK_Q=/^\?[\w%=&.\-]*$/;
 window.addEventListener('message',e=>{const d=e.data;if(d&&d.type==='clia-bulk-url'&&typeof d.q==='string'&&BULK_Q.test(d.q)&&e.source===document.getElementById('bulkFrame').contentWindow&&document.getElementById('bulkOverlay').style.display==='block'){try{sessionStorage.setItem('clia-bulk-url',d.q);}catch(_){}}});
 window.addEventListener('load',()=>{let q='';try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
 // 목록 필터 (2026-11-19) — 벌크 엑셀 화면과 같은 모양·동작: 밑줄 탭(전체 · MD만) + 펼침 버튼(본부 · 제품군, 체크와 보이는/전체 개수) + 검색
-const FLT_DIVS=['MS','HS','ES'];
+const FLT_DIVS=['MS','IT','HS','ES'];
 const fltOff=new Set();   // 숨긴 제품군 'MS|TV' — 비어 있으면 전부 보인다 (새로 크롤해 생긴 제품군은 기본으로 보인다)
 const fltKey=(dv,g)=>dv+'|'+g;
 const fltShown=p=>!fltOff.has(fltKey(p.dv,grpOf(p)));
