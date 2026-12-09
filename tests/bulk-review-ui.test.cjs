@@ -898,40 +898,57 @@ test('fix builder: an approved product hides the drag-to-reorder hint; a product
   assert.deepEqual(errors, []);
 });
 
-// 지난 업로드 (2026-12-09 장혁): 첨부 영역 아래 작은 「Past uploads n」 → 그 나라 · 채널의 모든 벌크 작업 (서버 목록). 다른 브라우저(빈 localStorage)에서도 같은 목록 ·
-//   누르면 그 작업이 열린다 · 공유 링크엔 없다
-test('past uploads: the same server list in any browser, opens a job, not on share links', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+// 지난 업로드 (2026-12-09 장혁, B 확정): 첨부 영역 아래 전체 폭 목록 — 그 나라 · 채널의 모든 벌크 작업 (서버 목록). 다른 브라우저(빈 localStorage)에서도 같은 목록 ·
+//   최근 10개 + More · 누르면 그 작업 · 0개면 목록 영역 없음 · 공유 링크엔 없다
+test('past uploads: list under the attach area, same in any browser, More, opens a job, hidden when empty and on share links', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
   const info = await startServer(t);
   const base = `http://127.0.0.1:${info.port}`;
   let browser;
   try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
   t.after(() => browser.close());
   const errors = [];
+  const page = async () => { const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message)); return pg; };
+  const rowsOf = (pg) => pg.locator('#pastL .pu-it').evaluateAll((xs) => xs.map((x) => [x.querySelector('.pu-f').textContent, x.querySelector('.pu-s').textContent, x.querySelector('.pu-m').textContent]));
   const look = async () => {
-    const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
-    await pg.goto(`${base}/bulk/?lang=en&corp=th&channel=shopee`);
-    await pg.waitForSelector('#past:not(.hidden)');
-    const link = (await pg.locator('#pastB').textContent()).replace(/\s+/g, ' ').trim();
-    await pg.click('#pastB');
-    await pg.waitForSelector('#pu:not(.hidden) .pu-it');
-    const rows = await pg.locator('.pu-it').evaluateAll((xs) => xs.map((x) => [x.querySelector('.pu-f').textContent, x.querySelector('.pu-s').textContent, x.querySelector('.pu-m').textContent]));
-    return { pg, link, rows };
+    const pg = await page();
+    await pg.goto(`${base}/bulk/?lang=en&corp=th&channel=shopee&check=1`);
+    await pg.waitForSelector('#past:not(.hidden) .pu-it');
+    return { pg, head: `${await pg.locator('#pastT').textContent()} ${await pg.locator('#pastN').textContent()}`, rows: await rowsOf(pg) };
   };
   const a = await look();
-  assert.equal(a.link, 'Past uploads 2');
-  assert.equal(a.rows.length, 2, 'Lazada job is not in the Shopee list');
-  assert.deepEqual(a.rows.map((r) => r[0]), ['shopee-mass-update.xlsx', 'Shopee_TH_week48.xlsx'], 'newest first');
+  assert.equal(a.head, 'Past uploads 2');
+  assert.deepEqual(a.rows.map((r) => r[0]), ['shopee-mass-update.xlsx', 'Shopee_TH_week48.xlsx'], 'newest first, no Lazada job');
   assert.match(a.rows[0][1], /^Review \d+ \/ \d+$/);
   assert.equal(a.rows[1][1], 'Downloaded');
   assert.match(a.rows[1][2], /^Mina Lee · .+ · 1 row$/);
+  assert.equal(await a.pg.locator('#pastMw').isHidden(), true, 'no More for 2 rows');
+  const g = await a.pg.evaluate(() => { const d = document.getElementById('drop').getBoundingClientRect(), p = document.getElementById('past').getBoundingClientRect(); return { below: p.top >= d.bottom, full: Math.abs(p.width - d.width) < 2 }; });
+  assert.deepEqual(g, { below: true, full: true }, 'full width, under the attach area');
   const b = await look();   // 새 브라우저 (localStorage 비어 있음)
   assert.deepEqual(b.rows, a.rows, 'same list in another browser');
-  await a.pg.keyboard.press('Escape');
-  assert.equal(await a.pg.locator('#pu').isHidden(), true);
-  await b.pg.click('.pu-it >> nth=0');
+  await b.pg.click('#pastL .pu-it >> nth=0');
   await b.pg.waitForFunction((id) => new URLSearchParams(location.search).get('job') === id, info.job, { timeout: 15000 });
+  // 12개: 처음 10개 + More → 12개
+  const many = await page();
+  const jobs12 = Array.from({ length: 12 }, (_, i) => ({ id: (i + 10).toString(16).padStart(2, '0').repeat(8), file: `Synthetic_${i + 1}.xlsx`, by: '', at: 1765000000000 - i * 3600e3, rows: 3, state: 'got', n: 0, N: 3 }));
+  await many.route(/\/api\/v1\/bulk\/jobs\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs: jobs12, total: 12 }) }));
+  await many.goto(`${base}/bulk/?lang=en&corp=th&channel=shopee&check=1`);
+  await many.waitForSelector('#past:not(.hidden) .pu-it');
+  assert.equal((await rowsOf(many)).length, 10);
+  assert.equal(await many.locator('#pastM').textContent(), 'More');
+  await many.click('#pastM');
+  assert.equal((await rowsOf(many)).length, 12);
+  assert.equal(await many.locator('#pastMw').isHidden(), true);
+  // 0개: 목록 영역 없음 (첨부만)
+  const none = await page();
+  await none.route(/\/api\/v1\/bulk\/jobs\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ jobs: [], total: 0 }) }));
+  const asked = none.waitForResponse(/\/api\/v1\/bulk\/jobs\?/);
+  await none.goto(`${base}/bulk/?lang=en&corp=th&channel=shopee&check=1`);
+  await asked; await none.waitForTimeout(300);
+  assert.equal(await none.locator('#past').isHidden(), true);
+  assert.equal(await none.locator('#s1.has-past').count(), 0);
   // 공유 링크: 그 작업만
-  const s = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); s.on('pageerror', (e) => errors.push(e.message));
+  const s = await page();
   await s.goto(`${base}/bulk/s/${info.token}?lang=en`);
   await s.waitForSelector('#rvGrid, .rv-it, #dkTools', { timeout: 20000 }).catch(() => {});
   assert.equal(await s.locator('#past').isVisible(), false);
