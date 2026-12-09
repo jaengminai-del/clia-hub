@@ -74,3 +74,5 @@ a.fx-it:hover { background: var(--clia-gray-50); }
 .fx-modal { position: fixed; inset: 0; z-index: 2000; display: flex; align-items: center; justify-content: center; background: rgba(38, 38, 38, .45); }
 .fx-dlg { display: flex; flex-direction: column; gap: 16px; width: min(360px, calc(100% - 32px)); padding: 20px; box-sizing: border-box; font-size: 16px; color: var(--clia-gray-900); }
 .fx-db { display: flex; justify-content: flex-end; gap: 8px; }
+/* 편집이 꺼진 제품 (Approved 등): 카드 끌기 안내 숨김 (2026-12-09) */
+.fx-ro .clia-card-hint { display: none !important; }
