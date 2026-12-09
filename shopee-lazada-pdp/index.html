@@ -6,8 +6,8 @@
 <title>Shopee / Lazada PDP Content Builder</title>
 <link rel="stylesheet" href="../css/fonts.css">
 <!-- CLIA 허브가 ?url= 로 열면 첫 화면(URL 입력)을 그리기 전부터 숨긴다 — 잠깐 보였다 사라지는 깜빡임 없애기 (2026-11-19) -->
-<script>if(new URLSearchParams(location.search).get('url'))document.documentElement.classList.add('clia-direct');</script>
-<style>.clia-direct .intro-view{display:none!important}</style>
+<script>if(new URLSearchParams(location.search).get('url'))document.documentElement.classList.add('clia-direct');if(/^[0-9a-f]{16}$/.test(new URLSearchParams(location.search).get('fix')||'')||/^\/bulk\/f\//.test(location.pathname))document.documentElement.classList.add('clia-fix');</script>
+<style>.clia-direct .intro-view{display:none!important}.clia-fix .intro-view,.clia-fix #mainHeader{display:none!important}</style><!-- Fix 모드: 빌더 첫 화면 · 머리줄을 처음부터 숨김 (fix-mode.js 가 오기 전에 잠깐 보였다, 2026-12-09) -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'LGEIText', 'LINESeedSansTH',Arial,sans-serif;background:#F6F3EB;height:100vh;overflow:hidden;display:flex;flex-direction:column}
