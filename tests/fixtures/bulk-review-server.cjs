@@ -122,7 +122,10 @@ async function main() {
   const liveId = crypto.randomBytes(8).toString('hex');
   const live = { ...j, id: liveId, upload: id, status: 'running', check: { skipModels: 0, skipRows: 0 }, shares: [],
     items: j.items.map((it, i) => (i % 2 ? { row: it.row, slug: it.slug, model: it.model, url: it.url, status: 'queued', ai: [], imgs: [] } : { ...it, check: null })) };
-  jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : null);   // 라우트는 모듈 객체로 부른다
+  // 등록 중에 연 작업 (2026-12-09): 처음엔 제품이 없다가 /__test/arrive 로 들어온다 (반은 끝, 반은 기다림)
+  const live2Id = crypto.randomBytes(8).toString('hex');
+  const live2 = { ...live, id: live2Id, items: [] };
+  jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : x === live2Id ? live2 : null);   // 라우트는 모듈 객체로 부른다
   jobs.persistNow = async () => {};
   // 처음 상태: 하나 승인 · 하나 수정 요청 · 하나 삭제 (이력이 보이게)
   const rv = (its) => Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
@@ -145,6 +148,7 @@ async function main() {
 
   const app = express();
   app.use(express.json());
+  app.get('/__test/arrive', (req, res) => { live2.items = live.items.map((it) => ({ ...it })); jobs._touch(live2); res.json({ ok: true }); });
   app.get('/__test/finish', (req, res) => {
     live.items = live.items.map((it, i) => (it.status === 'ok' ? it : { ...j.items[i], check: null }));
     live.status = 'ready'; jobs._touch(live); res.json({ ok: true });
@@ -194,7 +198,7 @@ async function main() {
     if (process.env.FIXTURE_FIX === '1') process.env.BULK_API_BASE = `http://127.0.0.1:${server.address().port}`;
     // 테스트가 쓸 공유 링크 하나 (소유자 [공유하기] 와 같은 API)
     const r = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/bulk/jobs/${id}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json());
-    process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, token: r.url.split('/').pop() }) + '\n');
+    process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, live2: live2Id, token: r.url.split('/').pop() }) + '\n');
   });
   const bye = () => { try { slicePreview._stop(); } catch (_) {} try { fs.rmSync(OUT, { recursive: true, force: true }); fs.rmSync(path.join(jobs.DIR, id), { recursive: true, force: true }); } catch (_) {} process.exit(0); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye);

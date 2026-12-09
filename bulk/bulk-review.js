@@ -289,14 +289,16 @@
     const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
     const R = L = { alive: true, tiles: new Map(), polling: false };
     C.off = () => { R.alive = false; };
-    // 칸: PDP 앞 장(작게) · 선택 · 모델 · 상태
-    for (const u of C.units) {
+    // 칸: PDP 앞 장(작게) · 선택 · 모델 · 상태 — 그릴 때마다 새로 들어온 제품의 칸을 더한다
+    //   (2026-12-09 장혁: 등록 중에 연 작업은 처음에 제품이 없어서, 끝날 때까지 그리드가 비어 있었다 — 들어오는 대로 나타나게)
+    function addTile(u) {
       const t = document.createElement('div'), it = u[0], key = k.ukey(u);
       t.className = 'gd-it rv-it'; t._k = key;
       t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
         <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       R.tiles.set(key, t); grid.appendChild(t);
     }
+    for (const u of C.units) addTile(u);
     const unitOf = new Map();
     function fill(t, u, wait) {
       // 준비 중이면 그리는 중인 맨 위 장(early) · 예전 PDP 첫 장(prev) — 없으면 모델명 + 작은 로딩 표시 (Check 그리드와 같은 자리)
@@ -322,7 +324,7 @@
     function paint() {
       if (!R.alive) return;
       const C2 = k.ctx(), F2 = filterOf();
-      unitOf.clear(); for (const u of C2.units) unitOf.set(k.ukey(u), u);
+      unitOf.clear(); for (const u of C2.units) { const key = k.ukey(u); unitOf.set(key, u); if (!R.tiles.has(key)) addTile(u); }
       const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0 };
       let shown = 0;
       for (const [key, t] of R.tiles) {
@@ -330,6 +332,9 @@
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
         if (!F2.sel || F2.sel.has(gidOf(u))) { counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; }
         fill(t, u, s === 'wait');
+        // 끝난 제품은 기다리는 칸들 앞으로 — 끝나는 순서대로 위에 쌓인다 (2026-12-09 장혁)
+        if (t._w !== false && s !== 'wait') { const fw = grid.querySelector('.rv-it.rv-wait'); if (fw && fw !== t) grid.insertBefore(t, fw); }
+        t._w = s === 'wait';
         t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) && s !== 'wait' ? ' gd-busy' : ''}`;
         const nA = s === 'changes' ? ((u[0].change && u[0].change.annotations) || []).length : 0, nb = t.querySelector('.rv-nb');   // 주석 수 배지
         nb.hidden = !nA; if (nA) { nb.textContent = nA; nb.setAttribute('aria-label', T.annCount(nA)); nb.title = T.annCount(nA); }
