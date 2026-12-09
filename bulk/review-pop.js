@@ -133,7 +133,7 @@
         const one = () => `<img src="${e(src)}" width="${s.w}" height="${s.h}" style="margin-top:-${(top / s.w * 100).toFixed(4)}%" alt="${e(T.lg)}">`;
         const tiles = () => {
           const i0 = Math.floor(top / step), i1 = Math.floor((Math.max(top + 1, bot) - 1) / step), out = [];
-          for (let i = i0; i <= i1; i++) out.push(`<img src="/media/fullshot-t/${e(s.key)}/${ver[1]}/${i}.webp" width="${s.w}" height="${Math.min(step, s.h - i * step)}" alt="${i === i0 ? e(T.lg) : ''}"${i === i0 ? ' fetchpriority="high"' : ''}>`);
+          for (let i = i0; i <= i1; i++) out.push(`<img src="/media/fullshot-t/${e(s.key)}/${ver[1]}/${i}.webp" width="${s.w}" height="${Math.min(step, s.h - i * step)}" alt="${i === i0 ? e(T.lg) : ''}"${i === i0 ? ' fetchpriority="high"' : i > i0 + 1 ? ' loading="lazy"' : ''}>`);   // 위 두 조각만 바로, 나머지는 스크롤해 다가갈 때 (2Mbps 측정 11초 → 1.2~1.5초)
           return `<div class="dk-pop-tiles" style="margin-top:-${((top - i0 * step) / s.w * 100).toFixed(4)}%">${out.join('')}</div>`;
         };
         const tiled = !!(ver && /^[0-9a-f]{20}$/.test(s.key || '') && s.h);
