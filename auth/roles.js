@@ -75,6 +75,7 @@ const ROUTES = [
   // PDP Clinic (2026-12-03, #162): 새 엑셀 기록 · Fix 넘기기 — :token 두 경로는 묶음에 저장된 나라를 archive.js 가 한 번 더 확인
   ['POST', '/api/v1/archive/upload', 'bulk.run', 'qreq'], ['POST', '/api/v1/archive/clinic', 'bulk.run', 'body'],
   ['GET', '/api/v1/archive/clinic/:token', 'bulk.run'], ['GET', '/api/v1/archive/clinic/:token/file', 'bulk.run'],
+  ['POST', '/api/v1/archive/main', 'bulk.run', 'body'],   // Manage Excel: 기준 엑셀 고르기 (2026-12-09)
   ['POST', '/api/v1/archive/verdict', 'bulk.run', 'body'],   // PDP Clinic 사람 판정 (Fix now · Good · 되돌리기)
   ['GET', '/api/v1/archive/upload/file', 'archive.read', 'qreq'],   // Excel 관리: 그때 올린 엑셀 다시 받기 — 기록의 마켓 · 나라가 ?country= 와 같은지 archive.js 가 한 번 더 확인
   // ── 제품 · 크롤 ──
