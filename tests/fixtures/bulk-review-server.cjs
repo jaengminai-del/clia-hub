@@ -87,7 +87,7 @@ async function main() {
     PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
-  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
+  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, at: 1765000000000, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
     const slug = process.env.FIXTURE_FIX === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
@@ -127,6 +127,10 @@ async function main() {
   const live2 = { ...live, id: live2Id, items: [] };
   jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : x === live2Id ? live2 : null);   // 라우트는 모듈 객체로 부른다
   jobs.persistNow = async () => {};
+  // 지난 업로드 목록 (운영은 버킷의 작업 기록) — 이 서버의 작업 + 합성 지난 작업 둘 (다른 채널 하나)
+  const past = [{ id: 'e1'.repeat(8), country: 'th', channel: 'shopee', outName: 'Shopee_TH_week48-clia-shopee.xlsx', at: 1764500000000, status: 'ready', downloadedAt: 1764510000000, by: 'Mina Lee', items: [{ row: 2, status: 'ok', check: 'ok' }] },
+    { id: 'e2'.repeat(8), country: 'th', channel: 'lazada', outName: 'Lazada_TH-clia-lazada.xlsx', at: 1764900000000, status: 'ready', items: [{ row: 2, status: 'ok' }] }];
+  jobs.listJobs = async ({ country, channel }) => [j, ...past].map(jobs._summarize).filter((x) => x.country === country && x.channel === channel).sort((a, b) => b.at - a.at);
   // 처음 상태: 하나 승인 · 하나 수정 요청 · 하나 삭제 (이력이 보이게)
   const rv = (its) => Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
   await jobs.checkAction(j, [2], 'ok', 'Owner', true, rv(j.items), { via: 'direct' });

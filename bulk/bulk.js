@@ -899,7 +899,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') xpClose(); });
   // 이 화면에서 마지막으로 한 작업 — 나라·채널별로 따로 (2026-11-23: 태국 작업이 싱가포르 화면에 보이지 않게)
   const lastKey = 'clia-bulk-last-' + (home || 'any') + '-' + (CH0 || 'any');
-  const oldKey = 'clia-bulk-last-' + (CH0 || 'any');   // 나라 구분 전 기록 — 같은 나라 작업일 때만 옮겨 쓴다
   const jobUrl = (id) => '/api/v1/bulk/jobs/' + id + (home ? '?country=' + encodeURIComponent(home) : '');
   // ── 중단: 확인 팝업 → 서버에 cancel. 이미 등록한 제품은 남고 엑셀은 만들지 않는다 ──
   const cfClose = () => $('cf').classList.add('hidden');
@@ -1004,20 +1003,28 @@
     })();
   } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) resume(qs.get('job'));
   else {
-    let last = store.get(lastKey);
-    if (!last && home) { const o = store.get(oldKey); if (o && o.job) last = { ...o, migrate: true }; }
-    if (last && last.job && Date.now() - last.at < 7 * 864e5) {
-      api(jobUrl(last.job)).then((j) => {   // 다른 나라 작업이면 서버가 404 → 보이지 않는다
-        if (last.migrate) { store.set(lastKey, { job: last.job, file: last.file, at: last.at }); }
-        $('resume').classList.remove('hidden');
-        const label = (x) => t('resumeT', last.file || '') + ' · ' + (x.status === 'running' ? t('resumeRun', x.done, x.total) : x.status === 'cancelled' ? t('st_stop') : t('resumeDone'));
-        $('resumeT').textContent = label(j);
-        $('resumeB').textContent = t('resumeBtn');
-        $('resumeB').onclick = () => resume(last.job);
-        $('resumeS').textContent = t('stop'); $('resumeS').classList.toggle('hidden', j.status !== 'running');
-        $('resumeS').onclick = () => askStop(last.job, (x) => { $('resumeT').textContent = label(x); $('resumeS').classList.add('hidden'); });
-      }).catch(() => {});
-    }
+    pastUploads();
+  }
+  // 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 — 그 나라 · 채널의 모든 벌크 작업 (서버 목록 — 브라우저마다 같다).
+  //   최근 10개 + More, 누르면 그 작업 (?job=). 0개면 숨김. 공유 · Fix 링크엔 없다
+  async function pastUploads() {
+    if (!home || !CH0) return;
+    let r; try { r = await api(`/api/v1/bulk/jobs?country=${encodeURIComponent(home)}&channel=${CH0}`); } catch (_) { return; }
+    const list = (r && r.jobs) || [];
+    if (!list.length || !$('s1') || $('s1').classList.contains('hidden')) return;
+    const fmt = new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const st = (x) => x.state === 'prep' ? t('ps_prep', x.n, x.N) : x.state === 'review' ? t('ps_review', x.n, x.N) : t('ps_' + x.state);
+    const row = (x) => `<button class="pu-it" type="button" data-id="${esc(x.id)}"><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>`;
+    const FIRST = 10;
+    $('pastT').textContent = t('past');
+    $('pastN').textContent = String(r.total || list.length);
+    $('pastL').innerHTML = list.slice(0, FIRST).map(row).join('');
+    $('pastMw').classList.toggle('hidden', list.length <= FIRST);
+    $('pastM').textContent = t('pastMore');
+    $('pastM').onclick = () => { $('pastL').insertAdjacentHTML('beforeend', list.slice(FIRST).map(row).join('')); $('pastMw').classList.add('hidden'); };
+    $('pastL').onclick = (e) => { const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); location.assign(u.toString()); };   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+    $('past').classList.remove('hidden');
+    $('s1').classList.add('has-past');
   }
   // 표 머리 고정 (2026-11-24): 머리는 위에 고정된 작업 상황판(#panel) 바로 아래에 붙는다 — 상황판 높이가 바뀌면(진행 막대 · 등록 줄) 따라간다
   (function stickHead() {
