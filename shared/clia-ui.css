@@ -350,6 +350,9 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-modal.clia-modal-top { z-index: 2147483600; }
 .clia-acc-first { display: flex; justify-content: center; }   /* 미리 보기 큰 동그라미만 (설명 문장 없음) */
 .clia-acc-av.clia-acc-av-lg { width: 96px; height: 96px; }
+/* 계정 관리 (2026-12-09, admin/accounts/): 목록 이름 왼쪽 · 검토/관리 창 머리의 작은 동그라미 — 위 .clia-acc-av 그대로, 크기만 */
+.clia-acc-av.clia-acc-av-sm { width: 32px; height: 32px; font-size: 12px; }
+.clia-who { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
 /* 261008 보정: 목록 폭·배지 줄바꿈, 대표 이미지, GEO 점 */
 .clia-hub .left { width: 480px; min-width: 480px; }

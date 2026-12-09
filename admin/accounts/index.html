@@ -66,6 +66,10 @@ const evText=e=>e.type==='mail'?`${e.ok?T.ev.mail_ok:T.ev.mail_no}${e.subject?' 
 const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE)
 const orgText=a=>a.corporation==='other'?(a.company||T.other):a.corporation==='hsad'?'HSAD':CORP_CODE[a.corporation]||'—';
 const corpText=a=>ALL_CORPS_ROLES.includes(a.role)?T.allCorps:(a.corps||[]).map(c=>CORPS[c]?CORPS[c][0]+' '+c.toUpperCase():c).join(' · ')||'—';
+// 프로필 동그라미 (2026-12-09): 허브에서 고른 사진(store.view 의 avatar 주소) · 없으면 이름 첫 글자 — 모양은 허브 계정 창과 같은 .clia-acc-av. 사진을 못 읽으면 글자로
+const avIni=a=>window.CliaAccount?CliaAccount.initials(a):String(a.name||a.email||'?').slice(0,1).toUpperCase();
+const avHtml=a=>`<span class="clia-acc-av clia-acc-av-sm" aria-hidden="true" data-ini="${esc(avIni(a))}">${a.avatar?`<img src="${esc(a.avatar)}" alt="" loading="lazy">`:esc(avIni(a))}</span>`;
+const avFallback=root=>root.querySelectorAll('.clia-acc-av img').forEach(i=>{i.onerror=()=>{const s=i.parentNode;if(s)s.textContent=s.dataset.ini;};});
 function statics(){
   $('h').textContent=T.title;$('inv').textContent=T.invite;$('q').placeholder=T.search;$('q').setAttribute('aria-label',T.search);
   [['cN','cName'],['cO','org'],['cR','cRole'],['cC','cCorp'],['cS','cStatus'],['cL','cLast']].forEach(([id,k])=>$(id).textContent=T[k]);
@@ -76,10 +80,11 @@ function render(){
   $('tabs').innerHTML=ST.map(s=>`<button class="tab${S.st===s?' on':''}${s==='pending'&&cnt.pending?' rv':''}" type="button" role="tab" aria-selected="${S.st===s}" data-st="${s}">${esc(T[s])}<b>${cnt[s]}</b></button>`).join('');
   $('tabs').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>setQ('st',b.dataset.st==='all'?'':b.dataset.st));
   const rows=LIST.filter(a=>(S.st==='all'||a.status===S.st)&&(!q||a.email.includes(q)||a.name.toLowerCase().includes(q)));
-  $('rows').innerHTML=rows.length?rows.map(a=>`<tr data-id="${esc(a.id)}"><td><b>${esc(a.name||a.email)}</b><div class="lt-sub">${esc(a.name?a.email:'')}</div></td><td>${esc(orgText(a))}<div class="lt-sub">${esc(a.team||'')}</div></td>
+  $('rows').innerHTML=rows.length?rows.map(a=>`<tr data-id="${esc(a.id)}"><td><div class="clia-who">${avHtml(a)}<div><b>${esc(a.name||a.email)}</b><div class="lt-sub">${esc(a.name?a.email:'')}</div></div></div></td><td>${esc(orgText(a))}<div class="lt-sub">${esc(a.team||'')}</div></td>
     <td>${a.role?esc(R[a.role]||a.role):'—'}</td><td>${esc(a.status==='pending'?'—':corpText(a))}</td>
     <td><span class="clia-st ${a.invited?'clia-st-pend':PILL[a.status]||''}">${esc(a.invited?T.invited:T[a.status]||a.status)}</span></td><td>${a.lastLoginAt?esc(fmt.format(new Date(a.lastLoginAt))):esc(T.never)}</td>
     <td><button class="det-btn" type="button" data-m="${esc(a.id)}">${esc(a.status==='pending'?T.review:T.manage)}</button></td></tr>`).join(''):`<tr><td colspan="7" class="empty">${esc(T.none)}</td></tr>`;
+  avFallback($('rows'));
   $('rows').querySelectorAll('[data-m]').forEach(b=>b.onclick=(e)=>{e.stopPropagation();manage(b.dataset.m);});
   $('rows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>manage(tr.dataset.id));
   CliaAdmin.badge('accounts',PENDING);
@@ -103,10 +108,11 @@ function manage(id){
   const pend=a.status==='pending',cur=pend?[a.requestedCorp].filter(Boolean):(ALL_CORPS_ROLES.includes(a.role)?Object.keys(CORPS):a.corps||[]);
   const btns=pend?`<button class="clia-btn" type="button" id="bRej">${esc(T.reject)}</button><button class="clia-btn primary" type="button" id="bOk">${esc(T.approve)}</button>`
     :`${a.status==='active'?`<button class="clia-btn" type="button" id="bSus">${esc(T.suspend)}</button>`:a.status==='suspended'?`<button class="clia-btn" type="button" id="bAct">${esc(T.activate)}</button>`:''}${a.status!=='rejected'?`${a.invited?`<button class="clia-btn" type="button" id="bLink">${esc(T.copyInv)}</button><button class="clia-btn" type="button" id="bInv">${esc(T.resendInv)}</button>`:`<button class="clia-btn" type="button" id="bTemp">${esc(T.tempB)}</button><button class="clia-btn" type="button" id="bLink">${esc(T.resetLink)}</button>`}<button class="clia-btn primary" type="button" id="bSave">${esc(T.save)}</button>`:''}`;
-  open(`<h3 id="dT">${esc(a.name||a.email)}</h3><div class="clia-row"><span>${esc(a.email)}</span><span class="clia-st ${a.invited?'clia-st-pend':PILL[a.status]}">${esc(a.invited?T.invited:T[a.status])}</span>${a.invited?'':`<span class="clia-st clia-st-pend">${esc(T.org)}: ${esc(orgText(a))}</span>`}${a.team?`<span class="clia-st clia-st-pend">${esc(T.team)}: ${esc(a.team)}</span>`:''}</div>
+  open(`<div class="clia-who">${avHtml(a)}<h3 id="dT">${esc(a.name||a.email)}</h3></div><div class="clia-row"><span>${esc(a.email)}</span><span class="clia-st ${a.invited?'clia-st-pend':PILL[a.status]}">${esc(a.invited?T.invited:T[a.status])}</span>${a.invited?'':`<span class="clia-st clia-st-pend">${esc(T.org)}: ${esc(orgText(a))}</span>`}${a.team?`<span class="clia-st clia-st-pend">${esc(T.team)}: ${esc(a.team)}</span>`:''}</div>
     ${a.status!=='rejected'?roleSel(a.role||'')+corpBox(cur):''}<div class="clia-err" id="dE" role="alert"></div><div id="dLink"></div>
     <div class="clia-field"><label>${esc(T.history)}</label><ol class="clia-kv" id="dH"></ol></div>
     <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button>${btns}</div>`,()=>{
+    avFallback($('dB'));
     if($('fR')){$('fR').onchange=syncCorps;syncCorps();}
     $('bX').onclick=close;
     const run=async(op,body)=>{$('dE').textContent='';try{const r=await api(`/api/v1/accounts/${encodeURIComponent(a.id)}/${op}`,body||{});await load();if(op==='reset-link'){showLink(r);return;}if(op==='temp-password'){showTemp(r.temp);return;}close();}catch(e){$('dE').textContent=errText(e.code);}};

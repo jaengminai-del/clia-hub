@@ -210,5 +210,5 @@
     };
     m.querySelector('#cliaFirstPick .clia-acc-face').focus();
   }
-  window.CliaAccount = { mount, unmount, firstRun };
+  window.CliaAccount = { mount, unmount, firstRun, initials };   // initials: 계정 관리 목록의 동그라미도 같은 글자 (2026-12-09)
 })();
