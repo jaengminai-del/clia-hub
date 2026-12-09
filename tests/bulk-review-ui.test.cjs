@@ -833,3 +833,27 @@ test('fix builder: the builder home screen never shows while Fix mode loads', { 
   await pg.goto(`${base}/shopee-lazada-pdp/index.html`);
   await pg.waitForSelector('#introView', { state: 'visible' });
 });
+
+// Fix 빌더 (2026-12-09 장혁 운영 확인): Approved 제품은 편집이 꺼져 있는데 오른쪽 「Drag to reorder · click a thumbnail to enlarge」 안내가 보였다 → 목업대로 숨김
+test('fix builder: an approved product hides the drag-to-reorder hint; a product to fix keeps it', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  // 빌더가 여는 PDP (운영은 lg.com 크롤 → 생성) — 합성 섹션 둘
+  const html = '<div class="lg-container"><section><h2>Synthetic hero</h2><p>Synthetic copy.</p><img src="/fixture/pdp.svg?m=FX&i=1&n=2"></section><section><h2>Synthetic feature</h2><p>More copy.</p><img src="/fixture/pdp.svg?m=FX&i=2&n=2"></section></div>';
+  await pg.route(/\/fix\/pdp\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ html, mirror: {} }) }));
+  const hint = () => pg.evaluate(() => [...document.querySelectorAll('.clia-card-hint')].filter((x) => x.getClientRects().length).map((x) => x.textContent));
+  await pg.goto(`${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`);
+  await pg.waitForSelector('.clia-card-hint', { state: 'visible', timeout: 30000 });
+  assert.deepEqual(await hint(), ['↕ Drag to reorder · click a thumbnail to enlarge'], 'changes requested: editable, hint shown');
+  await pg.goto(`${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=2&channel=shopee&lang=en&from=bulk`);
+  await pg.waitForFunction(() => /Approved/.test((document.getElementById('fxReq') || {}).textContent || ''), null, { timeout: 30000 });
+  await pg.waitForSelector('.clia-card-hint', { state: 'attached', timeout: 30000 });
+  assert.deepEqual(await hint(), [], 'approved: no hint');
+  assert.deepEqual(errors, []);
+});
