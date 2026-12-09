@@ -89,3 +89,36 @@ test('the card copy is a 1000px WebP (no upscaling of narrower originals)', asyn
   const src = execFileSync('python3', ['-c', 'import sys; from PIL import Image; print(*Image.open(sys.argv[1]).size)', path.join(preview.paths.src, hash, names[0])]).toString().trim().split(' ').map(Number);
   assert.equal(size[0], Math.min(1000, src[0]));
 });
+
+// Compare with LG.com (2026-12-09 장혁 「10초 동안 회색」): 긴 lg.com 캡처를 위에서부터 높이 1000 씩 자른 WebP — 위 조각만 받아도 첫 화면이 보이게
+test('a long lg.com capture is served as 1000px-tall WebP pieces from the top', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fullshot-t-'));
+  const old = { f: preview.paths.fullshot, t: preview.paths.fullshotT };
+  preview.paths.fullshot = path.join(dir, 'fullshot'); preview.paths.fullshotT = path.join(dir, 'fullshot-t');
+  t.mock.method(store, 'getBuffer', async () => null);
+  t.after(() => { Object.assign(preview.paths, { fullshot: old.f, fullshotT: old.t }); preview._stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const key = 'cd'.repeat(10);
+  fs.mkdirSync(preview.paths.fullshot, { recursive: true });
+  const src = path.join(preview.paths.fullshot, `${key}.jpg`);
+  execFileSync('python3', ['-c', `import sys
+from PIL import Image
+Image.effect_noise((960, 2500), 60).convert('RGB').save(sys.argv[1], 'JPEG', quality=90)`, src]);
+  const v = fs.statSync(src).size;
+  const app = express(); app.use(preview.router);
+  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise((r) => server.close(r)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const size = (b) => execFileSync('python3', ['-c', 'import sys,io\nfrom PIL import Image\nim=Image.open(io.BytesIO(sys.stdin.buffer.read()));print(im.format, im.width, im.height)'], { input: b }).toString().trim();
+  const got = [];
+  for (const i of [0, 1, 2]) {
+    const r = await fetch(`${base}/media/fullshot-t/${key}/${v}/${i}.webp`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('content-type'), 'image/webp');
+    assert.match(r.headers.get('cache-control'), /immutable/);
+    got.push(size(Buffer.from(await r.arrayBuffer())));
+  }
+  assert.deepEqual(got, ['WEBP 960 1000', 'WEBP 960 1000', 'WEBP 960 500']);
+  assert.equal((await fetch(`${base}/media/fullshot-t/${key}/${v}/3.webp`)).status, 404, 'past the bottom');
+  assert.equal((await fetch(`${base}/media/fullshot-t/${'ee'.repeat(10)}/1/0.webp`)).status, 404, 'no capture');
+  assert.equal((await fetch(`${base}/media/fullshot-t/nothex/${v}/0.webp`)).status, 400);
+});

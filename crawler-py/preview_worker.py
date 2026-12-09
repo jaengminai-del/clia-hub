@@ -4,6 +4,7 @@ slice-preview.js 가 한 번 띄워 두고 계속 쓴다 (요청마다 파이썬
 stdin 한 줄 = {"id", "src", "dst", "w"[, "q"]} → src 를 폭 w(기본 400)로 줄여 dst(JPEG)에 저장 → stdout 한 줄 {"id", "ok"[, "error"]}
 허브 Feature 썸네일(img-thumb.js, 2026-11-30): "h" 가 있으면 w×h 상자 안에 맞추고, "fmt": "webp" 면 WebP(투명 그대로)로 저장
 "q" (2026-12-02): 품질 (기본 WebP 78 · JPEG 80) — 하나씩 보기용 1000 WebP 는 80
+"op": "tiles" (2026-12-09, 벌크 Compare with LG.com): 긴 캡처 src 를 위에서부터 높이 step 씩 잘라 dst-0.webp, dst-1.webp … 로 저장 → {"id", "ok", "n", "w", "h"}
 "op": "sharp" (2026-12-03, PDP Clinic · archive.js): src 를 원래 크기로 디코드해 {"id", "ok", "w", "h", "sharp", "n"} (img_sharpness.py) — 파일은 만들지 않는다
 """
 import json
@@ -22,6 +23,18 @@ for line in sys.stdin:
         if job.get("op") == "sharp":
             from img_sharpness import measure
             print(json.dumps({"id": job.get("id"), "ok": True, **measure(job["src"])}), flush=True)
+            continue
+        if job.get("op") == "tiles":
+            step = max(200, min(4000, int(job.get("step") or 1000)))
+            q = max(40, min(95, int(job.get("q") or 80)))
+            with Image.open(job["src"]) as im:
+                im = im.convert("RGB")
+                n = (im.height + step - 1) // step
+                for i in range(n):
+                    tmp = f'{job["dst"]}-{i}.webp.part'
+                    im.crop((0, i * step, im.width, min(im.height, (i + 1) * step))).save(tmp, "WEBP", quality=q, method=4)
+                    os.replace(tmp, f'{job["dst"]}-{i}.webp')
+                print(json.dumps({"id": job.get("id"), "ok": True, "n": n, "w": im.width, "h": im.height}), flush=True)
             continue
         w = max(80, min(1000, int(job.get("w") or 400)))
         h = max(80, min(1000, int(job["h"]))) if job.get("h") else None
