@@ -184,6 +184,46 @@ async function getJob(id) {
   return loadingJobs.get(id);
 }
 
+// 지난 업로드 (2026-12-09 장혁): 그 나라 · 채널의 모든 벌크 작업 — 누가 어느 브라우저에서 올렸든. 저장된 작업 기록(로컬 + 버킷 bulk/jobs/*.json)을
+//   읽기만 해서 요약한다 (새로 쓰는 것 없음 · 옮기기 없음). 요약은 메모리에 (같은 크기면 다시 안 읽는다). 새 필드: by (올린 사람) · downloadedAt (전체 받기)
+const summaries = new Map();   // id → { sig, s } — sig: 버킷 ETag 또는 로컬 크기:수정 시각
+function summarize(j) {
+  const its = j.items || [], N = its.length, upName = String(j.outName || '').replace(/-clia-[a-z]+\.xlsx$/i, '.xlsx');
+  let state, n = 0;
+  if (j.status === 'running' || j.status === 'queued') { state = 'prep'; n = its.filter(fin).length; }
+  else if (j.status === 'cancelled') state = 'stop';
+  else if (j.status === 'error') state = 'fail';
+  else if (j.downloadedAt) state = 'got';
+  else if (j.check) { n = its.filter((x) => x.check === 'ok' || x.check === 'removed').length; state = n >= N ? 'ready' : 'review'; }
+  else state = 'ready';
+  return { id: j.id, file: upName, by: j.by || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N };
+}
+async function listJobs({ country, channel } = {}) {
+  const ids = new Map();   // id → sig (모르면 '')
+  try { for (const f of fs.readdirSync(path.join(DIR, 'jobs'))) { const m = /^([0-9a-f]{16})\.json$/.exec(f); if (m) { const st = fs.statSync(path.join(DIR, 'jobs', f)); ids.set(m[1], `${st.size}:${st.mtimeMs}`); } } } catch (_) {}
+  if (store.enabled && store.enabled()) {
+    const remote = await store.listRemote('bulk/jobs/').catch(() => new Map());
+    for (const [k, v] of remote) { const m = /^bulk\/jobs\/([0-9a-f]{16})\.json$/.exec(k); if (m && !ids.has(m[1])) ids.set(m[1], v.etag || `${v.size}`); }
+  }
+  for (const id of jobs.keys()) if (!ids.has(id)) ids.set(id, '');
+  const out = [];
+  const todo = [...ids];
+  const one = async ([id, sig]) => {
+    const live = jobs.get(id);
+    if (live) { out.push(summarize(live)); return; }
+    const c = summaries.get(id);
+    if (c && sig && c.sig === sig) { out.push(c.s); return; }
+    let j = readJson(jobFile(id));
+    if (!j) { const b = await store.getBuffer(`bulk/jobs/${id}.json`).catch(() => null); try { j = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+    if (!j || !j.id) return;
+    const sm = summarize(j);
+    summaries.set(id, { sig, s: sm });
+    out.push(sm);
+  };
+  for (let i = 0; i < todo.length; i += 16) await Promise.all(todo.slice(i, i + 16).map(one));
+  return out.filter((x) => (!country || x.country === country) && (!channel || x.channel === channel)).sort((a, b) => b.at - a.at);
+}
+
 // 끝난 작업을 다시 열 때 '확인 필요'를 지금 규칙으로 다시 센다 (2026-11-23) — 작업 기록·결과 엑셀은 그대로, 화면에 보내는 값만.
 // 작업이 끝난 뒤 그 제품을 다시 크롤했으면 지금 데이터는 엑셀에 들어간 내용과 다르므로 그때 저장한 것을 쓴다.
 // 저장한 이유를 그대로 쓸 때도 제품 데이터 없이 알 수 있는 것은 지금 규칙으로 (화면 bulk.js normFlag 와 같은 규칙):
@@ -1568,11 +1608,11 @@ async function noteMadeBy(j) {
 }
 /** 이 제품을 벌크로 마지막에 만든 사람 { id, name, job, at } — 기록 전(예전 작업)이면 null */
 async function madeByOf(slug) { return (await loadMadeBy())[slug] || null; }
-function create({ upload, channel, country, sheet, descCol, items, outName, base, notify: nt, lang, skus, skuCol, check, createdBy }) {
+function create({ upload, channel, country, sheet, descCol, items, outName, base, notify: nt, lang, skus, skuCol, check, createdBy, by }) {
   const j = { id: crypto.randomBytes(8).toString('hex'), upload, channel, country: country || countryOf({ items }), sheet, descCol, items, outName, base, lang, check: check || null,
     skus: skus && skus.length && skuCol ? skus : [], skuCol: skuCol || null,
     notify: nt && nt.email ? { email: nt.email, lang } : null, status: 'running', phase: 'queued', error: '', at: Date.now(),
-    createdBy: createdBy && createdBy.id ? { id: String(createdBy.id), name: String(createdBy.name || '').slice(0, 80), at: Date.now() } : null };
+    createdBy: createdBy && createdBy.id ? { id: String(createdBy.id), name: String(createdBy.name || '').slice(0, 80), at: Date.now() } : null, ...(by ? { by: String(by).slice(0, 120) } : {}) };
   noteMadeBy(j).catch((e) => console.warn('[bulk] made-by', e.message));
   for (const [k, x] of jobs) if (Date.now() - (x.at || 0) > KEEP_MS) jobs.delete(k);
   cleanup();
@@ -1675,5 +1715,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _flagsFor: flagsFor, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP };
+module.exports = { listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _flagsFor: flagsFor, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

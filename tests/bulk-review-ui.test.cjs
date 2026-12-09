@@ -897,3 +897,43 @@ test('fix builder: an approved product hides the drag-to-reorder hint; a product
   assert.deepEqual(await hint(), [], 'approved: no hint');
   assert.deepEqual(errors, []);
 });
+
+// 지난 업로드 (2026-12-09 장혁): 첨부 영역 아래 작은 「Past uploads n」 → 그 나라 · 채널의 모든 벌크 작업 (서버 목록). 다른 브라우저(빈 localStorage)에서도 같은 목록 ·
+//   누르면 그 작업이 열린다 · 공유 링크엔 없다
+test('past uploads: the same server list in any browser, opens a job, not on share links', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const look = async () => {
+    const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+    await pg.goto(`${base}/bulk/?lang=en&corp=th&channel=shopee`);
+    await pg.waitForSelector('#past:not(.hidden)');
+    const link = (await pg.locator('#pastB').textContent()).replace(/\s+/g, ' ').trim();
+    await pg.click('#pastB');
+    await pg.waitForSelector('#pu:not(.hidden) .pu-it');
+    const rows = await pg.locator('.pu-it').evaluateAll((xs) => xs.map((x) => [x.querySelector('.pu-f').textContent, x.querySelector('.pu-s').textContent, x.querySelector('.pu-m').textContent]));
+    return { pg, link, rows };
+  };
+  const a = await look();
+  assert.equal(a.link, 'Past uploads 2');
+  assert.equal(a.rows.length, 2, 'Lazada job is not in the Shopee list');
+  assert.deepEqual(a.rows.map((r) => r[0]), ['shopee-mass-update.xlsx', 'Shopee_TH_week48.xlsx'], 'newest first');
+  assert.match(a.rows[0][1], /^Review \d+ \/ \d+$/);
+  assert.equal(a.rows[1][1], 'Downloaded');
+  assert.match(a.rows[1][2], /^Mina Lee · .+ · 1 rows$/);
+  const b = await look();   // 새 브라우저 (localStorage 비어 있음)
+  assert.deepEqual(b.rows, a.rows, 'same list in another browser');
+  await a.pg.keyboard.press('Escape');
+  assert.equal(await a.pg.locator('#pu').isHidden(), true);
+  await b.pg.click('.pu-it >> nth=0');
+  await b.pg.waitForFunction((id) => new URLSearchParams(location.search).get('job') === id, info.job, { timeout: 15000 });
+  // 공유 링크: 그 작업만
+  const s = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); s.on('pageerror', (e) => errors.push(e.message));
+  await s.goto(`${base}/bulk/s/${info.token}?lang=en`);
+  await s.waitForSelector('#rvGrid, .rv-it, #dkTools', { timeout: 20000 }).catch(() => {});
+  assert.equal(await s.locator('#past').isVisible(), false);
+  assert.deepEqual(errors, []);
+});
