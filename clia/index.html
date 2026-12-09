@@ -1117,7 +1117,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
   </div>
 </div>
 <div class="topbar">
-<div class="tb-logo"><img src="../shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span>
+<a class="tb-home" href="/clia/#home" aria-label="Home" onclick="return cliaLogoHome(event)"><div class="tb-logo"><img src="../shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
 <div class="tb-right"><button class="tb-corp" id="tbCorp" type="button" onclick="toggleUiLang()" data-no-i18n><span id="tbCorpName"></span><span class="tb-lang" id="tbLang"><b id="tbLangNative"></b><b id="tbLangEn">EN</b></span></button><div class="tb-avatar" id="tbAvatar" title="">JJ</div></div>
 </div>
 <nav class="clia-rail"><div class="clia-rail-in">
@@ -1492,6 +1492,20 @@ function cliaLogin(){
   setTimeout(()=>{lv.classList.add('hidden');lv.classList.remove('fading-out');},350);
   cliaGoHome();
   applyCorpUI();renderList();loadCrawledProducts();
+}
+// 왼쪽 위 「LG | CLIA Content Hub」 로고 = Home (2026-12-09 장혁님) — 레일 첫 번째 집 아이콘과 같은 곳.
+//   새로고침 없이: 위에 띄운 화면(벌크 · PDP Clinic · Review · 빌더)을 닫고 제품 목록 첫 상태로. 법인 · 화면 언어는 그대로(sessionStorage).
+//   ⌘/Ctrl/Shift/가운데 클릭은 브라우저 기본(새 탭에 /clia/). 로그인 화면이 떠 있으면 아무것도 안 함.
+//   다른 화면(/admin/ · /review/)의 로고는 /clia/#home 으로 온다 → 아래 load 에서 벌크 화면을 다시 열지 않는다
+function cliaLogoHome(e){
+  if(e&&(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button>0))return true;
+  if(e)e.preventDefault();
+  const lv=document.getElementById('loginView');if(lv&&!lv.classList.contains('hidden'))return false;
+  if(document.getElementById('bulkOverlay').style.display==='block')closeBulkExcel();
+  if(document.getElementById('chbOverlay').classList.contains('show'))closeBuilderFrame();
+  if(document.getElementById('ebbOverlay').classList.contains('show'))closeEbayBuilder();
+  cliaGoHome();
+  return false;
 }
 function cliaGoHome(){
   selId=null;
@@ -2600,10 +2614,11 @@ function closeBulkExcel(){
   loadCrawledProducts();
 }
 window.addEventListener('message',e=>{if((e.data==='clia-bulk-close'||e.data==='clia-review-close'||e.data==='clia-archive-close')&&e.source===document.getElementById('bulkFrame').contentWindow)closeBulkExcel();});
+window.addEventListener('message',e=>{if(e.data==='clia-go-home'&&e.source===document.getElementById('bulkFrame').contentWindow)cliaLogoHome();});   // 띄운 화면(/review/ 등) 안의 로고 → Home (2026-12-09)
 // 벌크 화면 주소 (2026-12-01, bulk-review.js BulkNav): iframe 안의 단계 · 작업 · 보기 상태를 이 탭에 기억 → 허브를 새로고침해도 같은 화면으로 다시 연다
 const BULK_Q=/^\?[\w%=&.\-]*$/;
 window.addEventListener('message',e=>{const d=e.data;if(d&&d.type==='clia-bulk-url'&&typeof d.q==='string'&&BULK_Q.test(d.q)&&e.source===document.getElementById('bulkFrame').contentWindow&&document.getElementById('bulkOverlay').style.display==='block'){try{sessionStorage.setItem('clia-bulk-url',d.q);}catch(_){}}});
-window.addEventListener('load',()=>{let q='';try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
+window.addEventListener('load',()=>{let q='';if(location.hash==='#home'){try{sessionStorage.removeItem('clia-bulk-url');}catch(_){}history.replaceState(null,'',location.pathname+location.search);}try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
 // 목록 필터 (2026-11-19) — 벌크 엑셀 화면과 같은 모양·동작: 밑줄 탭(전체 · MD만) + 펼침 버튼(본부 · 제품군, 체크와 보이는/전체 개수) + 검색
 const FLT_DIVS=['MS','IT','HS','ES'];
 const fltOff=new Set();   // 숨긴 제품군 'MS|TV' — 비어 있으면 전부 보인다 (새로 크롤해 생긴 제품군은 기본으로 보인다)
@@ -8035,7 +8050,7 @@ window.addEventListener('load',()=>{
 <!-- ═══ EBAY LIVE BUILDER OVERLAY ═══ -->
 <div class="chb-overlay" id="chbOverlay">
   <div class="ebb-header">
-    <div class="ebb-logo">LG<b>CLIA</b></div>
+    <a class="ebb-logo" href="/clia/#home" aria-label="Home" onclick="return cliaLogoHome(event)">LG<b>CLIA</b></a>
     <div class="ebb-sep"></div>
     <div class="ebb-title" id="chbTitle"></div>
     <div class="chb-side" id="chbSide"></div>
@@ -8045,7 +8060,7 @@ window.addEventListener('load',()=>{
 </div>
 <div class="ebay-builder-overlay" id="ebbOverlay">
   <div class="ebb-header">
-    <div class="ebb-logo">LG<b>CLIA</b></div>
+    <a class="ebb-logo" href="/clia/#home" aria-label="Home" onclick="return cliaLogoHome(event)">LG<b>CLIA</b></a>
     <div class="ebb-sep"></div>
     <div class="ebb-title">eBay Listing Content Builder</div>
     <button class="ebb-close" onclick="closeEbayBuilder()">Close</button>
