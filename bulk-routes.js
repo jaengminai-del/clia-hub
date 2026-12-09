@@ -477,7 +477,8 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const base = `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`;
   const j = bulkJobs.create({ upload: b.id, channel: b.channel, country, sheet: b.sheet, descCol, items, base, skus, skuCol, check: ck,
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
-    notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en' });
+    notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en',
+    by: require('./auth/guard').actorOf(req).by || email || '' });   // 지난 업로드 목록의 「올린 사람」 (2026-12-09)
   // Archive: 업로드 때 마켓 · 국가를 못 정해 pending 이었으면 지금 고른 것으로 (이미 남겼으면 그대로)
   if (country && b.channel !== 'tiktok') require('./archive').ensureUpload(b.id, { market: b.channel, country })
     .catch((e) => console.warn('[archive] build', b.id, e.message));
@@ -528,6 +529,15 @@ router.get('/api/v1/bulk/config', (req, res) => {
   res.json({ mail: bulkJobs.mailReady(), crawlConc: bulkJobs.CRAWL_CONC, secPerCrawl: Math.round(eta.stats('crawl').p[1]), secPerItem: +(eta.stats('own').p[1] * 2).toFixed(1) });
 });
 
+// 지난 업로드 (2026-12-09 장혁): 그 나라 · 채널의 모든 벌크 작업, 최신순 — 누가 어느 브라우저에서 올렸든 같은 목록
+router.get('/api/v1/bulk/jobs', async (req, res) => {
+  const country = /^[a-z]{2}$/.test(req.query.country || '') ? req.query.country : '';
+  const channel = ['shopee', 'lazada', 'tiktok'].includes(req.query.channel) ? req.query.channel : '';
+  if (!country || !channel) return res.status(400).json({ error: 'country and channel required' });
+  res.set('Cache-Control', 'no-store');
+  const list = await bulkJobs.listJobs({ country, channel });
+  res.json({ jobs: list.slice(0, 200).map(({ country: _c, channel: _h, ...x }) => x), total: list.length });
+});
 router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   let j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
@@ -676,6 +686,7 @@ router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
   // 승인된 것만 지금 받기 (Review 의 작은 링크, 2026-12-08) — 나머지 행은 원래 내용
   const result = req.query.approved === '1' ? await bulkJobs.deliverApproved(j) : await bulkJobs.deliver(j);
   if (result.error) return res.status(result.status).json(result);
+  if (req.query.approved !== '1' && !j.downloadedAt) { j.downloadedAt = Date.now(); bulkJobs.persistNow(j).catch(() => {}); }   // 지난 업로드: 「Downloaded」
   res.set('Content-Disposition', `attachment; filename="clia-bulk.xlsx"; filename*=UTF-8''${encodeURIComponent(j.outName)}`);
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);
 });
