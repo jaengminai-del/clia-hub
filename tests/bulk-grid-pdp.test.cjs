@@ -35,3 +35,17 @@ test('rows not drawn yet carry the product\'s earlier PDP (last bulk render, els
   assert.equal(by[6].prev, undefined);   // 이번 작업이 다 그림
   assert.equal(jobs._lastPdp('from-bulk', 'lazada'), '');   // 채널이 다르면 다른 PDP
 });
+
+// AI 확인 중 (2026-12-09 장혁): 다 준비된 행은 결과 파일이 아직 없어도 그 PDP 와 AI 결과 그대로 — 빈 칸 · 'AI 확인 필요'로 보이지 않게
+test('while the job runs, a finished row shows its PDP and AI result before the result file exists', () => {
+  const ok = { row: 2, slug: 'done-row', status: 'ok', unified: true, hash: 'h1', contentDigest: 'c1',
+    imgs: ['/media/slices/dddddddddddddddddddd/slice-01.jpg'], ai: [{ k: 'img', ok: true }, { k: 'txt', ok: true }] };
+  const v = jobs.jobView({ id: 'b'.repeat(16), status: 'running', check: {}, channel: 'shopee', at: Date.now(), items: [ok, { row: 3, slug: 'later', status: 'queued' }] });
+  const it = v.items.find((x) => x.row === 2);
+  assert.deepEqual(it.imgs, ok.imgs);
+  assert.ok(!it.ai.some((x) => x.k === 'preview'), 'no "AI check needed" placeholder for a finished row');
+  assert.equal(it.check, null);
+  // 작업이 끝났는데 결과 파일에 없는 행은 예전처럼 막는다
+  const done = jobs.jobView({ id: 'c'.repeat(16), status: 'ready', check: {}, channel: 'shopee', at: Date.now(), items: [{ ...ok }] });
+  assert.ok(done.items[0].ai.some((x) => x.k === 'preview'));
+});

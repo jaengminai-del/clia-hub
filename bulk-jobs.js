@@ -347,6 +347,8 @@ function jobView(j) {
           it.checkedContentDigest === it.contentDigest && (!approvals.gateOn() || !pendingSlugs.has(it.slug))) ? it : { ...it, check: null };
       }
       if (it.unified && it.contentDigest && ((it.ai || []).some(blocking) || it.retrying)) return { ...it, check: null };
+      // 작업이 도는 동안: 결과 파일은 끝에 한 번 쓰므로 다 준비된 행도 아직 그 안에 없다 — 그 PDP · AI 결과를 그대로 (2026-12-09 장혁: 빈 칸 · 'AI 확인 필요'로 보였다)
+      if (!done && !exportBlocked(it) && !j.resultRows?.[it.row]) return { ...it, check: null };
       return { ...it, check: null, imgs: [], ai: [{ k: 'preview', ok: false, blocked: true }] };
     });
   // Review 목록의 BU · 제품군 (2026-12-08): lg.com 주소로 — 허브 목록 · Check 시작 화면과 같은 분류 (bulk-catalog.js classifyUrl). 묶음은 첫 구성품
