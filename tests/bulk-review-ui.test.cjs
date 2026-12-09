@@ -741,3 +741,42 @@ test('a wrong fix link shows only "This link does not exist"', { skip: !pw && 'p
   }
   assert.deepEqual(errors, []);
 });
+
+// 준비 시작 (2026-12-09 장혁 「진행 사항이 보인다기보다 갑자기 확 보여지네」): 작업을 만드는 동안(/build)에도 그리드로 바로 — 칸이 먼저 서고,
+//   위 줄에 지금 단계 (시작 중 → AI 요약 작성 중 · n) · 끝난 것은 끝나는 대로
+test('starting a check goes straight to the grid and shows the current stage', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+  const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  const JOB = '00000000000a5b6c';
+  const it = (n, status, extra = {}) => ({ row: n + 1, slug: `s-${n}`, url: `https://www.lg.com/th/x/s-${n}/`, model: `MODEL-${n}`, status, ...extra });
+  const job = { id: JOB, v: 1, status: 'running', phase: 'content', channel: 'shopee', country: 'th', check: { skipModels: 0, skipRows: 0 },
+    items: [it(1, 'ok', { imgs: [], ai: [{ k: 'txt', ok: true }] }), it(2, 'working'), it(3, 'working')] };
+  let release; const built = new Promise((r) => { release = r; });
+  await pg.route('**/api/v1/bulk/estimate**', (r) => r.fulfill({ json: { long: false, sec: 60 } }));
+  await pg.route('**/api/v1/bulk/build', async (r) => { await built; r.fulfill({ json: job }); });
+  await pg.route(`**/api/v1/bulk/jobs/${JOB}**`, async (r) => { await new Promise((x) => setTimeout(x, 400)); r.fulfill({ json: job }); });
+  await pg.goto(`${base}/bulk/?check=1&lang=en`);
+  await pg.waitForFunction(() => window.BulkCheck && document.querySelector('.hd'));
+  await pg.evaluate(() => {
+    const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const api = async (p, body) => { const r = await fetch(p, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); return r.json(); };
+    const ok = [1, 2, 3].map((n) => ({ kind: 'clia', row: n + 1, id: String(n), p: { slug: `s-${n}`, model: `MODEL-${n}` } }));
+    window.BulkCheck.begin({ S: { ok, reg: [], skip: [], channel: 'shopee' }, d: { id: 'u1', fileName: 'demo.xlsx', rows: ok, cols: { desc: 3 }, sheet: 's1', channel: 'shopee' },
+      L: 'en', home: () => 'th', api, esc, remember() {} });
+  });
+  // 작업을 만드는 동안: 그리드 · 칸 셋 · '시작 중'
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await pg.locator('#rv .rv-it').count(), 3);
+  assert.match(await pg.locator('#rvNums').textContent(), /Starting/);
+  // 작업이 생기면: 끝난 것 1 · 나머지는 'AI 요약 작성 중 · 2'
+  release();
+  await pg.waitForFunction(() => /AI checking\s*1\s*\/ 3/.test(document.getElementById('rvNums')?.textContent || ''));
+  assert.match(await pg.locator('#rvNote').textContent(), /Writing AI summaries · 2/);
+  assert.equal(await pg.locator('#rv .rv-it:visible').count(), 3, 'tiles are kept, not duplicated');
+  assert.deepEqual(errors, []);
+});
