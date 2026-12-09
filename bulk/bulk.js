@@ -1005,28 +1005,26 @@
   else {
     pastUploads();
   }
-  // 지난 업로드 (2026-12-09 장혁): 첨부 영역 아래 작은 링크 → 그 나라 · 채널의 모든 벌크 작업 (서버 목록 — 브라우저마다 같다). 공유 · Fix 링크엔 없다
+  // 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 — 그 나라 · 채널의 모든 벌크 작업 (서버 목록 — 브라우저마다 같다).
+  //   최근 10개 + More, 누르면 그 작업 (?job=). 0개면 숨김. 공유 · Fix 링크엔 없다
   async function pastUploads() {
     if (!home || !CH0) return;
     let r; try { r = await api(`/api/v1/bulk/jobs?country=${encodeURIComponent(home)}&channel=${CH0}`); } catch (_) { return; }
     const list = (r && r.jobs) || [];
     if (!list.length || !$('s1') || $('s1').classList.contains('hidden')) return;
-    $('pastB').innerHTML = `${esc(t('past'))} <b>${r.total || list.length}</b>`;
-    $('past').classList.remove('hidden');
     const fmt = new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const st = (x) => x.state === 'prep' ? t('ps_prep', x.n, x.N) : x.state === 'review' ? t('ps_review', x.n, x.N) : t('ps_' + x.state);
-    const close = () => { $('pu').classList.add('hidden'); document.removeEventListener('keydown', key, true); $('pastB').focus(); };
-    const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
-    $('pastB').onclick = () => {
-      $('puT').textContent = `${t('past')} · ${r.total || list.length}`;
-      $('puL').innerHTML = list.map((x) => `<button class="pu-it" type="button" data-id="${esc(x.id)}"><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>`).join('');
-      $('pu').classList.remove('hidden');
-      document.addEventListener('keydown', key, true);
-      const f = $('puL').querySelector('button'); if (f) f.focus();
-    };
-    $('puX').onclick = close;
-    $('pu').onclick = (e) => { if (e.target === $('pu')) close(); };
-    $('puL').onclick = (e) => { const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); location.assign(u.toString()); };   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+    const row = (x) => `<button class="pu-it" type="button" data-id="${esc(x.id)}"><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>`;
+    const FIRST = 10;
+    $('pastT').textContent = t('past');
+    $('pastN').textContent = String(r.total || list.length);
+    $('pastL').innerHTML = list.slice(0, FIRST).map(row).join('');
+    $('pastMw').classList.toggle('hidden', list.length <= FIRST);
+    $('pastM').textContent = t('pastMore');
+    $('pastM').onclick = () => { $('pastL').insertAdjacentHTML('beforeend', list.slice(FIRST).map(row).join('')); $('pastMw').classList.add('hidden'); };
+    $('pastL').onclick = (e) => { const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); location.assign(u.toString()); };   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+    $('past').classList.remove('hidden');
+    $('s1').classList.add('has-past');
   }
   // 표 머리 고정 (2026-11-24): 머리는 위에 고정된 작업 상황판(#panel) 바로 아래에 붙는다 — 상황판 높이가 바뀌면(진행 막대 · 등록 줄) 따라간다
   (function stickHead() {
