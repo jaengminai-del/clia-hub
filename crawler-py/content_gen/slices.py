@@ -367,13 +367,15 @@ def _route_images(ctx):
     cache = os.environ.get("CLIA_IMAGE_CACHE")
     if not cache:
         return
+    _internal = {"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {}
 
     def via_cache(route):
         req = route.request
         if req.resource_type != "image":
             return route.continue_()
         try:
-            res = route.fetch(url=cache + quote(req.url, safe=""), timeout=60000)
+            # 이 서버의 API 라 내부 머리를 붙인다 (없으면 AUTH_MODE=on 에서 401 → 빈칸, 2026-12-07)
+            res = route.fetch(url=cache + quote(req.url, safe=""), headers={**req.headers, **_internal}, timeout=60000)
             if res.ok:
                 return route.fulfill(response=res)
         except Exception:

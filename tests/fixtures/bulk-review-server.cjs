@@ -10,6 +10,7 @@ const JSZip = require('jszip');
 // 버킷에 쓰지 않게 — crawl-store.js config() 가 읽는 이름 모두 (컨테이너에 BUCKET · ENDPOINT · ACCESS_KEY_ID 등이 있을 수 있다)
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k)) delete process.env[k];
 process.env.APPROVAL_GATE = '0';
+process.env.REVIEW_PREWARM = '0'; process.env.REVIEW_UPGRADE_CONC = '0';   // 검토·승인 비교 화면(review.js)은 읽기만 — 미리 준비 · 캡처 없음
 delete process.env.PUBLIC_BASE_URL;   // 메일 링크는 이 테스트 서버 주소로
 // 메일: 가짜 Resend (실제 발송 없음) — 보낸 것은 GET /__test/mails 로 본다
 process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test';
@@ -56,10 +57,21 @@ if (SLICES) {
 const sliceSets = SLICES ? fs.readdirSync(SLICES).filter((h) => /^[0-9a-f]{20}$/.test(h)).sort()
   .map((h) => fs.readdirSync(path.join(SLICES, h)).filter((f) => /^[\w-]+\.jpg$/.test(f)).sort().map((f) => `/media/slices/${h}/${f}`)) : [];
 crawler.OUT_DIR = OUT;
+// productSummary 는 crawler-routes 안의 OUT_DIR 를 읽는다 → 임시 폴더를 읽게 (검토·승인 비교 화면 · LG.com 주소)
+crawler.productSummary = (slug) => {
+  try {
+    const src = JSON.parse(fs.readFileSync(path.join(OUT, slug, 'source.json'), 'utf8')), m = JSON.parse(fs.readFileSync(path.join(OUT, slug, 'mirror.json'), 'utf8'));
+    return { slug, url: src.url, country: 'th', title: m.product_title || slug, thumb: '', crawled_at: src.crawled_at, sections: 0, gallery: 0 };
+  } catch (_) { return null; }
+};
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const sheet = 'xl/worksheets/sheet1.xml';
 // 제품군은 lg.com 주소로 (bulk-check.js familyOf)
-const PRODUCTS = [
+// FIXTURE_ROWS=many (2026-12-08, Review BU · 제품군 화면 캡처용): 가짜 모델명 133개 (HS 92 · MS 25 · ES 16) — 실제 상품 ID 없음
+const MANY = [['TVX', 'tvs/oled-tvs', 15], ['MON', 'monitors/gaming', 4], ['AUD', 'speakers/soundbars', 6], ['WSH', 'washers/front-load', 34], ['DRY', 'dryers/heat-pump', 10],
+  ['FRG', 'refrigerators/side-by-side', 28], ['DSH', 'dishwashers/built-in', 8], ['CKG', 'microwaves/solo', 6], ['VAC', 'vacuum-cleaners/cordless', 6], ['ACX', 'air-conditioners/inverter', 12], ['PUR', 'air-purifiers/puricare', 4]]
+  .flatMap(([p, cat, n]) => Array.from({ length: n }, (_, i) => [`${p}-${String(2101 + i * 7).padStart(4, '0')}Q`, cat]));
+const PRODUCTS = process.env.FIXTURE_ROWS === 'many' ? MANY : [
   ['OLED65C4PSA', 'tvs/oled-tvs'], ['OLED55B4PSA', 'tvs/oled-tvs'], ['75QNED86TSA', 'tvs/qned'], ['FV1450S2B', 'washers/front-load'],
   ['FV1411H3BA', 'washers/front-load'], ['WD-V12BK', 'washer-dryers'], ['GN-B392PLGB', 'refrigerators/top-freezer'], ['GC-X257CSES', 'refrigerators/side-by-side'],
   ['S90TY', 'speakers/soundbars'], ['XG8T', 'speakers/xboom'], ['27GR95QE', 'monitors/gaming'], ['AS10GDBY0', 'air-conditioners/inverter'],
@@ -75,12 +87,25 @@ async function main() {
     PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
-  const j = { id, upload: id, status: 'ready', channel: 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
+  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
-    const slug = 'www-lg-com-th-' + model.toLowerCase();
+    const slug = process.env.FIXTURE_FIX === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
-    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), '{"sections": []}');
+    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: [], product_title: `LG ${model}` }));
     const row = i + 2, text = model + ' PDP';
+    const lgUrl = `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`;
+    fs.writeFileSync(path.join(OUT, slug, 'source.json'), JSON.stringify({ url: lgUrl, crawled_at: 1764600000 }));
+    // LG.com 과 비교 (2026-12-02): 앞 두 제품만 비교 준비가 된 것처럼 (합성 lg.com 캡처 · USP 이름 · 카피 차이). 나머지는 캡처 없음 → LG.com 페이지로
+    if (i < 2) {
+      const n0 = 6 + (i % 4), sl = Array.from({ length: n0 }, (_, k) => ({ src: `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n0}&h=${(i * 37) % 360}`, w: 860, h: 1100 }));
+      const usps = ['α Wireless 4K Picture', 'Brightness Booster', 'Dolby Vision & Atmos', 'webOS 24 with ThinQ AI', 'Slim Design'];
+      const rec = { v: 6, slug, url: lgUrl, hash: sha(text).slice(0, 20), prepared_at: 1764600100, sig: { crawled_at: 1764600000, edit_at: 0, sum_at: 0 }, source: 'crawl',
+        slices: sl, shopeeN: Math.min(12, n0), shopeeChars: 900, sumText: '', sum: '', usps, sliceUsps: sl.map((_, k) => (k > 0 && k <= usps.length ? [{ t: usps[k - 1] }] : [])), secs: [], kind: [], lead: [],
+        align: { mode: 'component', anchors: sl.slice(1).map((_, k) => ({ label: usps[k] || `Section ${k + 2}`, L: 300 + (k + 1) * 1100, R: (k + 1) * 1100, score: 0.9,
+          ...(k === 1 ? { copy: { nMissing: 1, nExtra: 1, missing: ['Up to 30% brighter'], extra: ['Up to 3x brighter'] } } : {}) })) },
+        shot: { key: `fixture${i}`, w: 960, h: 300 + n0 * 1100 + 400, top: 300, bottom: 300 + n0 * 1100, bytes: 0, auto: { top: true, bottom: true } }, shotErr: '', images_loaded: '' };
+      fs.writeFileSync(path.join(OUT, slug, 'review-shopee.json'), JSON.stringify(rec));
+    }
     texts.set(row, text);
     const n = 6 + (i % 4);
     const imgs = sliceSets[i] || Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
@@ -91,20 +116,39 @@ async function main() {
   });
   fs.writeFileSync(path.join(jobs.DIR, id, 'texts-' + id + '.json'), JSON.stringify(Object.fromEntries(texts)));
   await jobs._writeResult(j, texts);
+  // FIXTURE_SYS=1 (2026-12-08): 서버에서 준비하지 못한 제품 하나 (건조기 — 이 제품군에는 이것뿐) · 자동 재시도도 끝남
+  if (process.env.FIXTURE_SYS === '1') j.items.push({ row: j.items.length + 2, slug: 'www-lg-com-th-dry-sys1', model: 'DRY-SYS1', url: 'https://www.lg.com/th/dryers/heat-pump/dry-sys1/', status: 'failed', sys: 'busy', error: 'spawn EAGAIN', ai: [], imgs: [] });
   // AI 확인 중인 작업 (Review 레이아웃 + 진행 표시줄) — 반은 끝, 반은 기다림. GET /__test/finish 로 끝낸다
   const liveId = crypto.randomBytes(8).toString('hex');
   const live = { ...j, id: liveId, upload: id, status: 'running', check: { skipModels: 0, skipRows: 0 }, shares: [],
     items: j.items.map((it, i) => (i % 2 ? { row: it.row, slug: it.slug, model: it.model, url: it.url, status: 'queued', ai: [], imgs: [] } : { ...it, check: null })) };
-  jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : null);   // 라우트는 모듈 객체로 부른다
+  // 등록 중에 연 작업 (2026-12-09): 처음엔 제품이 없다가 /__test/arrive 로 들어온다 (반은 끝, 반은 기다림)
+  const live2Id = crypto.randomBytes(8).toString('hex');
+  const live2 = { ...live, id: live2Id, items: [] };
+  jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : x === live2Id ? live2 : null);   // 라우트는 모듈 객체로 부른다
   jobs.persistNow = async () => {};
   // 처음 상태: 하나 승인 · 하나 수정 요청 · 하나 삭제 (이력이 보이게)
   const rv = (its) => Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
   await jobs.checkAction(j, [2], 'ok', 'Owner', true, rv(j.items), { via: 'direct' });
   await jobs.checkAction(j, [5], 'changes', 'Owner', false, null, { via: 'direct', comment: 'Use the 2026 energy label', pos: { slice: 3, of: 7 } });
   await jobs.checkAction(j, [15], 'remove', 'Owner', false, null, { via: 'direct' });
+  if (process.env.FIXTURE_ROWS === 'many') {   // 진행이 보이게: 제품군마다 승인 · 수정 요청 몇 개 (ES 는 아직 아무도)
+    const rowsOf = (p, from, n) => j.items.filter((x) => x.model.startsWith(p + '-')).slice(from, from + n).map((x) => x.row);
+    const ok = [['TVX', 1, 7], ['MON', 0, 4], ['WSH', 0, 19], ['DRY', 0, 4], ['FRG', 0, 9], ['DSH', 0, 7], ['CKG', 0, 2]].flatMap(([p, f, n]) => rowsOf(p, f, n));
+    await jobs.checkAction(j, ok, 'ok', 'Owner', true, rv(j.items), { via: 'direct' });
+    await jobs.checkAction(j, [...rowsOf('TVX', 8, 1), ...rowsOf('WSH', 19, 2), ...rowsOf('FRG', 9, 2), ...rowsOf('DSH', 7, 1)], 'changes', 'Owner', false, null, { via: 'direct', comment: 'Check the energy label' });
+    if (process.env.FIXTURE_FIX === '1') {   // Fix = Build 화면 (2026-12-08): PDP 위 주석이 있는 수정 요청 몇 개 (합성 문구)
+      const A = (list) => list.map(([slice, x, sy, comment, w, h]) => ({ x, y: 0, w: w || 0, h: h || 0, slice, sy, ...(w ? { slice2: slice, sy2: sy + 0.12 } : {}), comment }));
+      const ann = [['WSH', 3, 'Mina', [[1, 0.45, 0.35, 'Hero image is the old colour. Use the beige one.'], [2, 0.08, 0.2, 'Remove the 2-year warranty line.', 0.6, 0.05]]],
+        ['MON', 4, 'Sora', [[1, 0.7, 0.18, 'Headline should say “Sharp detail”, not “Sharp details”.']]],
+        ['FRG', 1, 'Jae', [[1, 0.5, 0.4, 'Hero image is cropped.'], [2, 0.1, 0.15, 'Shelf copy is too long.', 0.7, 0.06], [3, 0.6, 0.3, 'Use the slim-fit photo.'], [4, 0.3, 0.2, 'Add the colour to the spec table.']]]];
+      for (const [p, k, who, list] of ann) await jobs.checkAction(j, rowsOf(p, k, 1), 'changes', who, false, null, { via: 'direct', annotations: A(list) });
+    }
+  }
 
   const app = express();
   app.use(express.json());
+  app.get('/__test/arrive', (req, res) => { live2.items = live.items.map((it) => ({ ...it })); jobs._touch(live2); res.json({ ok: true }); });
   app.get('/__test/finish', (req, res) => {
     live.items = live.items.map((it, i) => (it.status === 'ok' ? it : { ...j.items[i], check: null }));
     live.status = 'ready'; jobs._touch(live); res.json({ ok: true });
@@ -118,21 +162,43 @@ async function main() {
       <rect x="60" y="880" width="480" height="28" rx="6" fill="${i === 1 ? '#888' : '#c8c3bb'}"/><rect x="60" y="930" width="360" height="28" rx="6" fill="${i === 1 ? '#666' : '#ddd8cf'}"/></svg>`);
   });
   app.get('/__test/mails', (req, res) => res.json(SENT));
+  // 합성 lg.com 전체 화면 캡처 (운영은 media-cache/fullshot) — 위 프로모션 띠 + 섹션마다 한 칸
+  app.get('/media/fullshot/:f', (req, res) => {
+    const k = /^fixture(\d)\.jpg$/.exec(req.params.f); if (!k) return res.status(404).end();
+    const it = j.items[+k[1]], n0 = 6 + (+k[1] % 4), H = 300 + n0 * 1100 + 400;
+    res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="${H}"><rect width="960" height="${H}" fill="#fff"/><rect width="960" height="300" fill="#a50034"/>
+      <text x="48" y="170" font-family="Arial" font-size="56" font-weight="700" fill="#fff">LG.com · ${it.model}</text>
+      ${Array.from({ length: n0 }, (_, s) => `<rect x="48" y="${330 + s * 1100}" width="864" height="1040" rx="16" fill="hsl(${(+k[1] * 37) % 360},18%,${s === 0 ? 22 : 95}%)"/><text x="96" y="${460 + s * 1100}" font-family="Arial" font-size="56" font-weight="700" fill="${s === 0 ? '#fff' : '#262626'}">${it.model}</text><text x="96" y="${530 + s * 1100}" font-family="Arial" font-size="32" fill="#555">LG.com section ${s + 1}</text>`).join('')}</svg>`);
+  });
   app.get('/media/slices/:h/:f', (req, res) => {   // 원본 (운영은 server.js)
     const { h, f } = req.params;
     if (!SLICES || !/^[0-9a-f]{20}$/.test(h) || !/^[\w-]+\.jpg$/.test(f)) return res.status(404).end();
     res.set('Cache-Control', 'public, max-age=31536000, immutable').sendFile(path.join(SLICES, h, f));
   });
+  if (process.env.FIXTURE_FIX === '1') {   // Fix 저장 뒤 다시 준비 (서버 자기 호출): 합성 PDP 생성 · 슬라이스 — 크롤 · lg.com 없음
+    let n = 0;
+    app.post('/api/ebay-generate', (req, res) => {
+      const m = String(req.body.url || '').split('/').filter(Boolean).pop() || 'model';
+      res.json({ success: true, html: `<div class="lg-container"><section><h2>${m.toUpperCase()}</h2><p>Synthetic product copy.</p><img src="/fixture/pdp.svg?m=${encodeURIComponent(m)}&i=1&n=3"></section></div>` });
+    });
+    app.post('/api/v1/slice-html', (req, res) => {
+      n++; const h = crypto.createHash('sha1').update(String(req.body.html || '') + n).digest('hex').slice(0, 20);
+      const urls = [1, 2, 3, 4].map((i) => `/fixture/pdp.svg?m=FIXED-${n}&i=${i}&n=4&h=${(n * 53) % 360}`);
+      res.json({ html: urls.join('\n'), hash: h, count: urls.length, urls, images_loaded: '0/0', sections: {}, specTables: [] });
+    });
+  }
   app.use(slicePreview.router);
   app.use(require('../../bulk-routes').router);
   app.use(share.router);
   app.use(require('../../review-log').router);
   app.use(require('../../approvals').router);
+  app.use(require('../../review').router);   // 비교 화면 /api/v1/review/item (읽기만)
   app.use(express.static(ROOT));
   const server = app.listen(+process.env.PORT || 0, '127.0.0.1', async () => {
+    if (process.env.FIXTURE_FIX === '1') process.env.BULK_API_BASE = `http://127.0.0.1:${server.address().port}`;
     // 테스트가 쓸 공유 링크 하나 (소유자 [공유하기] 와 같은 API)
     const r = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/bulk/jobs/${id}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json());
-    process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, token: r.url.split('/').pop() }) + '\n');
+    process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, live2: live2Id, token: r.url.split('/').pop() }) + '\n');
   });
   const bye = () => { try { slicePreview._stop(); } catch (_) {} try { fs.rmSync(OUT, { recursive: true, force: true }); fs.rmSync(path.join(jobs.DIR, id), { recursive: true, force: true }); } catch (_) {} process.exit(0); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye);

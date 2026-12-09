@@ -91,12 +91,19 @@ def _blocked(status: int, text: str = "") -> bool:
     return status in (403, 429) or (status == 200 and "<title>Access Denied</title>" in (text or "")[:4000])
 
 
+def internal_headers() -> dict:
+    """이 서버 자신의 API 를 부를 때 붙이는 머리 (Node 가 띄울 때 CLIA_INTERNAL 로 넘긴다 — auth/guard.js, 2026-12-07).
+    없으면 AUTH_MODE=on 에서 이미지 사본 · lg-fetch · 이미지 중계가 401 로 막힌다."""
+    v = os.environ.get("CLIA_INTERNAL")
+    return {"x-clia-internal": v} if v else {}
+
+
 def _server(url: str, kind: str, head_only: bool):
     base = os.environ.get("CLIA_LG_FETCH")   # (LG_DIRECT=only 면 서버도 예전 방식으로 받는다 — lg-fetch.js)
     if not base:
         return None
     try:
-        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}", timeout=180)
+        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}", headers=internal_headers(), timeout=180)
         if r.status_code != 200:
             return None
         return r.content, int(r.headers.get("X-LG-Status") or 0), unquote(r.headers.get("X-LG-Url") or url)
@@ -137,7 +144,7 @@ def fetch_bytes(url: str, timeout: int = 60) -> bytes:
     cache = os.environ.get("CLIA_IMAGE_CACHE") or (os.environ.get("CLIA_IMAGE_PROXY") or "")
     if cache:
         try:
-            r = requests.get(cache + quote(url, safe=""), timeout=timeout + 60)
+            r = requests.get(cache + quote(url, safe=""), headers=internal_headers(), timeout=timeout + 60)
             if r.status_code == 200 and r.content:
                 return r.content
             if r.status_code == 404:

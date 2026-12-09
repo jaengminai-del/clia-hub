@@ -39,9 +39,10 @@
     const card = document.querySelector('#loginView .clia-login-card');
     if (card && !$('loginLinks')) {
       const q = 'lang=' + encodeURIComponent(L()) + (safeNext() ? '&next=' + encodeURIComponent(safeNext()) : '');
-      card.insertAdjacentHTML('beforeend', `<div class="clia-login-links" id="loginLinks"><a class="clia-link" id="loginSignup" href="/auth/?view=signup&${q}"></a><a class="clia-link" id="loginForgot" href="/auth/?view=forgot&${q}"></a></div>`);
+      card.insertAdjacentHTML('beforeend', `<div class="clia-login-links" id="loginLinks">${ME.signup === false ? '' : `<a class="clia-link" id="loginSignup" href="/auth/?view=signup&${q}"></a>`}<a class="clia-link" id="loginForgot" href="${ME.peer ? ME.peer + '/auth/?view=forgot&lang=' + encodeURIComponent(L()) : '/auth/?view=forgot&' + q}"></a></div>`);   // 가입 없음(초대제) · staging 은 비밀번호를 운영(계정 원본)에서
     }
-    if ($('loginSignup')) { $('loginSignup').textContent = t('signup'); $('loginForgot').textContent = t('forgot'); }
+    if ($('loginSignup')) $('loginSignup').textContent = t('signup');
+    if ($('loginForgot')) $('loginForgot').textContent = t('forgot');
   }
   async function realLogin() {
     const err = $('loginErr'), email = $('loginId').value.trim(), password = $('loginPw').value;
@@ -62,7 +63,7 @@
     const lv = $('loginView'); lv.classList.add('hidden');
     const n = safeNext(); if (n && fresh) { location.href = n; return; }
     applyCorpUI(); if (typeof renderList === 'function') renderList(); if (fresh && typeof loadCrawledProducts === 'function') loadCrawledProducts();
-    if (!can('read')) { if (can('review.read') && SL_CORPS.includes(CORP)) openReview(); else if (can('archive.read') && SL_CORPS.includes(CORP)) openArchive(); }
+    if (!can('read')) { if (can('review.read') && REVIEW_PAGE_ON() && SL_CORPS.includes(CORP)) openReview(); else if (can('archive.read') && SL_CORPS.includes(CORP)) openArchive(); }
   }
   // 역할별 메뉴 (applyCorpUI 뒤에)
   function menus() {
@@ -83,7 +84,7 @@
     }
     if (!active()) return;   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
-    show($('railReview'), can('review.read') && SL_CORPS.includes(CORP));
+    show($('railReview'), can('review.read') && REVIEW_PAGE_ON() && SL_CORPS.includes(CORP));   // REVIEW_PAGE_ON: shared/clia-flags.js
     show($('railArchive'), can('archive.read') && SL_CORPS.includes(CORP));
     show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP));
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));

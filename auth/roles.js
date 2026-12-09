@@ -46,6 +46,7 @@ const ROUTES = [
   ['GET', '/', 'public'], ['GET', '/favicon.ico', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'],
   ['*', '/api/v1/auth/*', 'public'],                // 로그인 · 가입 · 비밀번호 (안에서 따로 막는다)
   ['GET', '/bulk/s/:token', 'public'], ['*', '/api/v1/share/*', 'public'],   // 공유 링크: 토큰이 그 작업의 Review 만 연다 (bulk-share.js)
+  ['GET', '/bulk/f/:token', 'public'], ['*', '/api/v1/fix/*', 'public'],     // 수정용 링크 (Fix = Build): 토큰이 그 작업의 Fix 빌더만 연다
   ['GET', '/media/*', 'public'],                    // 상세 이미지 · 캡처 · 내보낸 파일 — Shopee · Lazada 가 엑셀의 이미지 주소를 로그인 없이 받는다
   // ── 계정 관리 ──
   ['*', '/api/v1/accounts', 'accounts'], ['*', '/api/v1/accounts/*', 'accounts'],
@@ -55,11 +56,11 @@ const ROUTES = [
   ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],
   ['POST', '/api/v1/bulk/upload', 'bulk.run', 'body'], ['GET', '/api/v1/bulk/upload/:id', 'bulk.run'],
   ['POST', '/api/v1/bulk/analyze', 'bulk.run', 'body'], ['POST', '/api/v1/bulk/build', 'bulk.run', 'body'],
-  ['GET', '/api/v1/bulk/jobs/:job', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/cell', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/lg', 'bulk.view', 'job'],
+  ['GET', '/api/v1/bulk/jobs/:job', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/cell', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/lg', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/asis', 'bulk.view', 'job'],
   ['GET', '/api/v1/bulk/jobs/:job/file', 'bulk.download', 'job'],
   ['POST', '/api/v1/bulk/jobs/:job/cancel', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/notify', 'bulk.run', 'job'],
-  ['POST', '/api/v1/bulk/jobs/:job/check', checkCap, 'job'],
-  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],
+  ['POST', '/api/v1/bulk/jobs/:job/check', checkCap, 'job'], ['POST', '/api/v1/bulk/jobs/:job/final-check', 'review.approve', 'job'],
+  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix/pdp', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/fix/save', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],
   // ── 검토 · 승인 · 기록 ──
   ['GET', '/api/v1/review/list', 'review.read', 'qreq'],
   ['GET', '/api/v1/review/item/:slug', 'review.read', 'slug'], ['GET', '/api/v1/review/item/:slug/align-debug', 'review.read', 'slug'],
@@ -74,7 +75,9 @@ const ROUTES = [
   // PDP Clinic (2026-12-03, #162): 새 엑셀 기록 · Fix 넘기기 — :token 두 경로는 묶음에 저장된 나라를 archive.js 가 한 번 더 확인
   ['POST', '/api/v1/archive/upload', 'bulk.run', 'qreq'], ['POST', '/api/v1/archive/clinic', 'bulk.run', 'body'],
   ['GET', '/api/v1/archive/clinic/:token', 'bulk.run'], ['GET', '/api/v1/archive/clinic/:token/file', 'bulk.run'],
+  ['POST', '/api/v1/archive/main', 'bulk.run', 'body'],   // Manage Excel: 기준 엑셀 고르기 (2026-12-09)
   ['POST', '/api/v1/archive/verdict', 'bulk.run', 'body'],   // PDP Clinic 사람 판정 (Fix now · Good · 되돌리기)
+  ['GET', '/api/v1/archive/upload/file', 'archive.read', 'qreq'],   // Excel 관리: 그때 올린 엑셀 다시 받기 — 기록의 마켓 · 나라가 ?country= 와 같은지 archive.js 가 한 번 더 확인
   // ── 제품 · 크롤 ──
   ['GET', '/api/v1/products', 'read', 'list'], ['GET', '/api/v1/products-trash', 'read', 'list'],
   ['GET', '/api/v1/products/:slug', 'read', 'slug'], ['DELETE', '/api/v1/products/:slug', 'crawl', 'slug'],

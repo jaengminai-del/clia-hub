@@ -15,8 +15,14 @@
  *          작업당 한 시간에 BULK_SHARE_MAIL_PER_HOUR(기본 10)번 · 받는 사람 합계 BULK_SHARE_MAIL_RCPT_PER_HOUR(기본 30). 발송은 결정 기록에 (share_mail)
  *   GET    /bulk/s/:token                                   → 벌크 화면 (공유 모드, Referrer-Policy: no-referrer · no-store)
  *   GET    /api/v1/share/:token[?wait=1&v=]                 → 공유용 작업 보기
- *   POST   /api/v1/share/:token/check  { rows, action: ok|changes|remove|undo, by, reviewed, comment, pos } → 공유용 작업 보기
+ *   POST   /api/v1/share/:token/check  { rows, action: ok|changes|remove|undo, by, reviewed, comment, pos, checklist, checkMode } → 공유용 작업 보기
+ *          승인(ok)에 체크리스트는 묻지 않는다 (2026-12-08 — Review complete 에서 한 번, POST /final-check)
+ *   POST   /api/v1/share/:token/final-check { by, checklist } → Review complete 체크리스트 (네 항목 모두)
+ *   GET    /api/v1/share/:token/asis?row=  → { row, text } 올린 엑셀의 원래 설명 (As is description)
  *   GET    /api/v1/share/:token/events[?row=&limit=]        → { events }  (이 작업 것만)
+ *   LG.com 과 비교 (2026-12-02, 읽기만):
+ *   GET    /api/v1/bulk/jobs/:job/lg?row= · /api/v1/share/:token/lg?row=  → { slug, url, compare(캡처 있음), usps(lg.com USP 이름), copyDiff(카피 차이 수 | null) }
+ *   GET    /api/v1/share/:token/compare/:slug?channel=      → 검토·승인 화면의 제품 보기 (이 작업 제품만 · 승인 기록 · 준비 작업 빼고)
  */
 const fs = require('fs');
 const path = require('path');
@@ -55,12 +61,13 @@ async function saveIndex() {
   await store().putBuffer('bulk/shares.json', buf, 'application/json').catch(() => {});
 }
 
-async function create(j, by) {
+const roleOf = (x) => (x === 'fix' ? 'fix' : '');   // '' = 검토 링크 · 'fix' = 수정용 링크 (Fix = Build, 2026-12-08)
+async function create(j, by, role) {
   const token = crypto.randomBytes(32).toString('base64url');
-  const hash = hashOf(token), now = Date.now();
-  const rec = { id: hash.slice(0, 12), hash, createdAt: now, expiresAt: now + DAYS() * 864e5, revokedAt: null, by: String(by || '').slice(0, 120) };
+  const hash = hashOf(token), now = Date.now(), r = roleOf(role);
+  const rec = { id: hash.slice(0, 12), hash, createdAt: now, expiresAt: now + DAYS() * 864e5, revokedAt: null, by: String(by || '').slice(0, 120), ...(r ? { role: r } : {}) };
   j.shares = j.shares || [];
-  for (const s of j.shares) if (!s.revokedAt) s.revokedAt = now;   // 한 작업에 켜진 링크는 하나
+  for (const s of j.shares) if (!s.revokedAt && roleOf(s.role) === r) s.revokedAt = now;   // 한 작업에 켜진 링크는 종류마다 하나 (검토 · 수정용)
   j.shares.push(rec);
   await bulkJobs.persistNow(j);
   await loadIndex();
@@ -68,10 +75,10 @@ async function create(j, by) {
   await saveIndex();
   return { token, rec };
 }
-async function revoke(j) {
-  const now = Date.now();
+async function revoke(j, role) {
+  const now = Date.now(), r = roleOf(role);
   let n = 0;
-  for (const s of j.shares || []) if (!s.revokedAt) { s.revokedAt = now; n++; }
+  for (const s of j.shares || []) if (!s.revokedAt && roleOf(s.role) === r) { s.revokedAt = now; n++; }
   if (n) await bulkJobs.persistNow(j);
   return n;
 }
@@ -86,7 +93,7 @@ function miss(ip) {
 }
 
 /** 토큰 → { j, rec } 또는 { status, code } (없음 404 · 꺼짐 410 · 만료 410) */
-async function resolve(token, ip) {
+async function resolve(token, ip, role) {
   if (tooMany(ip)) return { status: 429, code: 'share_rate_limited' };
   if (!TOKEN_RE.test(String(token || ''))) { miss(ip); return { status: 404, code: 'share_not_found' }; }
   const hash = hashOf(token);
@@ -94,20 +101,21 @@ async function resolve(token, ip) {
   const at = index[hash];
   const j = at && (await bulkJobs.getJob(at.job));
   const rec = j && (j.shares || []).find((s) => s.hash === hash);
-  if (!rec || !j.check) { miss(ip); return { status: 404, code: 'share_not_found' }; }
+  if (!rec || !j.check || roleOf(rec.role) !== roleOf(role)) { miss(ip); return { status: 404, code: 'share_not_found' }; }   // 수정용 링크로는 검토 API 를, 검토 링크로는 Fix API 를 못 부른다
   if (rec.revokedAt) return { status: 410, code: 'share_revoked' };
   if (rec.expiresAt <= Date.now()) return { status: 410, code: 'share_expired' };
   return { j, rec };
 }
 const ERR = { share_not_found: 'This link does not exist', share_revoked: 'This link was turned off', share_expired: 'This link has expired', share_rate_limited: 'Too many attempts' };
-async function gate(req, res, next) {
+const gateFor = (role) => async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   res.set('Referrer-Policy', 'no-referrer');
-  const r = await resolve(req.params.token, req.ip);
+  const r = await resolve(req.params.token, req.ip, role);
   if (!r.j) return res.status(r.status).json({ error: ERR[r.code], code: r.code });
   req.share = r;
   next();
-}
+};
+const gate = gateFor(''), fixGate = gateFor('fix');
 
 /** 공유용 보기: 작업 id · 업로드 id · 엑셀 링크 · 알림 · 파일명은 뺀다 (받는 사람이 다른 API 를 부를 수 없게) */
 function shareView(j, rec) {
@@ -121,16 +129,17 @@ router.post('/api/v1/bulk/jobs/:job/share', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
   if (!j.check) return res.status(400).json({ error: 'only Check jobs can be shared', code: 'not_check' });
-  const { token, rec } = await create(j, (req.body || {}).by);
-  console.log(`[bulk-share] on ${j.id} share=${rec.id} until ${new Date(rec.expiresAt).toISOString()}`);
+  const role = roleOf((req.body || {}).role);
+  const { token, rec } = await create(j, (req.body || {}).by, role);
+  console.log(`[bulk-share] on ${j.id} ${role || 'share'}=${rec.id} until ${new Date(rec.expiresAt).toISOString()}`);
   res.set('Cache-Control', 'no-store');
-  res.json({ url: `/bulk/s/${token}`, id: rec.id, createdAt: rec.createdAt, expiresAt: rec.expiresAt, days: DAYS() });
+  res.json({ url: role === 'fix' ? `/bulk/f/${token}` : `/bulk/s/${token}`, role, id: rec.id, createdAt: rec.createdAt, expiresAt: rec.expiresAt, days: DAYS() });
 });
 router.delete('/api/v1/bulk/jobs/:job/share', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
-  const n = await revoke(j);
-  console.log(`[bulk-share] off ${j.id} (${n})`);
+  const n = await revoke(j, req.query.role);
+  console.log(`[bulk-share] off ${j.id} ${roleOf(req.query.role) || 'share'} (${n})`);
   res.json({ ok: true, off: n });
 });
 
@@ -228,7 +237,15 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 5000);
   const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos, annotations: b.annotations })
     .catch((e) => ({ error: e.message, status: 500 }));
-  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
+  res.json(shareView(j, rec));
+});
+router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
+  const { j, rec } = req.share, b = req.body || {};
+  const by = String(b.by || '').trim().slice(0, 120);
+  if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
+  const r = await bulkJobs.finalCheck(j, b.checklist, by, { via: 'share', share: rec.id }).catch((e) => ({ error: e.message, status: 500 }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(shareView(j, rec));
 });
 router.get('/api/v1/share/:token/events', gate, async (req, res) => {
@@ -236,6 +253,75 @@ router.get('/api/v1/share/:token/events', gate, async (req, res) => {
   const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
   const evs = await reviewLog.forJob(req.share.j.id, { row, limit });
   res.json({ events: evs.map(({ job, ...x }) => x) });   // 작업 id 는 빼고
+});
+
+// ── 수정용 링크 (Fix = Build, 2026-12-08): 작업당 하나 · 이름 한 번 — 이 작업의 Fix 모드 빌더만 (승인 · 결정 · 엑셀 받기 · 다른 작업 없음) ──
+//   GET  /bulk/f/:token[?row=]               → 빌더 화면 (Fix 모드, <base href="/shopee-lazada-pdp/">)
+//   GET  /api/v1/fix/:token                  → Fix 목록 (작업 id 없음)
+//   GET  /api/v1/fix/:token/pdp?row=         → 빌더가 열 PDP (크롤 데이터 · 생성 HTML · 저장한 편집본)
+//   POST /api/v1/fix/:token/save { row, html, by } → 편집본 저장 → 다시 준비 → Fixed
+let fixHtml = null;
+router.get('/bulk/f/:token', (req, res) => {
+  if (!fixHtml) fixHtml = fs.readFileSync(path.join(__dirname, 'shopee-lazada-pdp', 'index.html'), 'utf8').replace('<head>', '<head>\n<base href="/shopee-lazada-pdp/">');
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', 'Content-Security-Policy': "frame-ancestors 'self'" });
+  res.type('html').send(fixHtml);
+});
+router.get('/api/v1/fix/:token', fixGate, (req, res) => {
+  res.json({ ...bulkJobs.fixView(req.share.j), role: 'fix', shareInfo: { id: req.share.rec.id, expiresAt: req.share.rec.expiresAt } });
+});
+router.get('/api/v1/fix/:token/pdp', fixGate, async (req, res) => {
+  const r = await bulkJobs.fixPdp(req.share.j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not open this product now', code: 'sys', detail: e.message }));
+  if (r.error) { if (r.detail) console.warn('[bulk-share] fix pdp', r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
+  res.json(r);
+});
+router.post('/api/v1/fix/:token/save', fixGate, async (req, res) => {
+  const { j, rec } = req.share, b = req.body || {};
+  const by = String(b.by || '').trim().slice(0, 120);
+  if (!by) return res.status(400).json({ error: 'name required', code: 'name_required' });
+  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, by).catch((e) => ({ status: 500, error: e.message }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  res.json({ ...bulkJobs.fixView(j), role: 'fix', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } });
+});
+
+// ── LG.com 과 비교 (2026-12-02): 이 작업의 제품만 · 읽기만 ──
+/** 행 → 비교할 제품 (묶음은 첫 구성품) */
+function slugOfRow(j, row) {
+  const it = j.items.find((x) => x.row === row);
+  if (!it) return null;
+  return it.bundle && it.bundle.length ? (it.bundle.find((x) => x.slug) || {}).slug || '' : it.slug || '';
+}
+const jobSlugs = (j) => new Set(j.items.flatMap((it) => [it.slug, ...((it.bundle || []).map((x) => x.slug))]).filter(Boolean));
+function lgOf(j, req, res) {
+  const slug = slugOfRow(j, parseInt(req.query.row, 10));
+  if (slug == null) return res.status(404).json({ error: 'row not found' });
+  if (!slug) return res.json({ slug: '', url: '', compare: false, usps: [], copyDiff: null });
+  res.json(require('./review').lgFacts(slug, j.channel));
+}
+router.get('/api/v1/bulk/jobs/:job/lg', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j || !j.check) return res.status(404).json({ error: 'job not found' });
+  lgOf(j, req, res);
+});
+router.get('/api/v1/share/:token/lg', gate, (req, res) => lgOf(req.share.j, req, res));
+// As is description (2026-12-08): 올린 엑셀의 원래 설명 칸
+async function asisRes(j, req, res) {
+  const r = await bulkJobs.asisOf(j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not read the original file now', code: 'sys', detail: e.message }));
+  if (r.error) { if (r.detail) console.warn('[bulk-share] asis', r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
+  res.set('Cache-Control', 'no-store'); res.json(r);
+}
+router.get('/api/v1/bulk/jobs/:job/asis', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j || !j.check) return res.status(404).json({ error: 'job not found' });
+  asisRes(j, req, res);
+});
+router.get('/api/v1/share/:token/asis', gate, (req, res) => asisRes(req.share.j, req, res));
+// 비교 전용 화면 (/review/?compare=) 이 읽는 것 — 검토·승인 화면과 같은 모양에서 승인 기록 · 준비 작업은 뺀다
+router.get('/api/v1/share/:token/compare/:slug', gate, (req, res) => {
+  const slug = path.basename(String(req.params.slug || ''));
+  if (!jobSlugs(req.share.j).has(slug)) return res.status(404).json({ error: 'product not found' });
+  const v = require('./review').itemView(slug, req.query.channel);
+  if (!v) return res.status(404).json({ error: 'product not found' });
+  res.json({ ...v, approval: { status: v.approval.status }, job: null, gate: false });
 });
 
 module.exports = { router, resolve, shareView, hashOf, mailAllowed, _resetIndex: () => { index = null; } };

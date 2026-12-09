@@ -2,14 +2,15 @@
  * approvals.js — Shopee/Lazada PDP 검토·승인 상태 (2026-11-24)
  *
  * 제품마다 crawler-py/out/<slug>/approval.json 에 마지막 결정을 둔다 (버킷에도 — crawl-store 가 out/ 전체를 동기화).
- *   { state: 'approved' | 'rejected' | 'changes_requested', by, at, via: 'checklist' | 'bulk' | 'share' | …, comment, pos, crawled_at }
+ *   { state: 'approved' | 'rejected' | 'changes_requested', by, at, via: 'checklist' | 'bulk' | 'share' | …, comment, pos, crawled_at,
+ *     check: 'single' | 'bulk', checklist: { legal, typo, usp, model } (벌크 Review 승인 체크리스트 2026-12-02 — 없으면 체크 기록 없음) }
  * 상태(status)
  *   pending   — 결정 없음 (승인 전)
  *   approved  — 승인됨
  *   rejected  — 반려
  *   changes_requested — 수정 요청 (벌크 Review · 공유 링크, 2026-12-01). 사유(comment)는 없어도 된다 · 어느 PDP 위치인지(pos)
  *   stale     — 승인 뒤 다시 크롤했거나 빌더 편집본을 새로 저장해 내용이 바뀜 → 승인 전으로 본다
- *   승인 기록에는 그때 본 슬라이스 묶음 해시(hashes: { shopee, lazada })도 남긴다 (검토·승인 화면 /review/)
+ *   승인 기록에는 그때 본 슬라이스 묶음 해시(hashes: { shopee, lazada, tiktok })도 남긴다 (검토·승인 화면 /review/)
  *
  * 다운로드 잠금은 서버 설정 APPROVAL_GATE=1 일 때만 켜진다 (기본 꺼짐).
  *   검토·승인 화면이 운영에 생기기 전에 켜면 모든 다운로드가 막히기 때문 — 화면이 생긴 뒤 켠다.
@@ -43,7 +44,7 @@ function status(slug) {
   const now = sum && sum.crawled_at ? Number(sum.crawled_at) : 0;
   if (a.state === 'approved' && a.crawled_at && now > Number(a.crawled_at) + 1) return { ...a, status: 'stale', why: 'recrawled' };
   if (a.state === 'approved') {   // 승인 뒤 빌더에서 편집본을 새로 저장함 (edit-<채널>.json at 은 ms)
-    for (const ch of ['shopee', 'lazada']) {
+    for (const ch of ['shopee', 'lazada', 'tiktok']) {
       let e = null;
       try { e = JSON.parse(fs.readFileSync(path.join(cr.OUT_DIR, cleanSlug(slug), `edit-${ch}.json`), 'utf8')); } catch (_) {}
       if (e && Number(e.at) / 1000 > Number(a.at) + 1) return { ...a, status: 'stale', why: 'edited' };
@@ -53,15 +54,16 @@ function status(slug) {
 }
 const isApproved = (slug) => status(slug).status === 'approved';
 
-const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
-function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null }) {
+const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada', 'tiktok'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
+function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null, checklist = null, check = null }) {
   const s = cleanSlug(slug);
   if (!s || s.startsWith('_') || !fs.existsSync(path.join(cr.OUT_DIR, s, 'mirror.json'))) return null;
   const fp = fileOf(s);
   if (state === 'pending') { try { fs.unlinkSync(fp); } catch (_) {} return { status: 'pending' }; }
   const sum = cr.productSummary(s);
   const rec = { state, by: String(by).slice(0, 120), at: Date.now() / 1000, via: String(via).slice(0, 20),
-    comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), ...(annotations && annotations.length ? { annotations: require('./review-log').cleanAnnotations(annotations) } : {}), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes) };
+    comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), ...(annotations && annotations.length ? { annotations: require('./review-log').cleanAnnotations(annotations) } : {}), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes),
+    ...(state === 'approved' && (check === 'single' || check === 'bulk') ? { check, checklist: require('./bulk/review-checklist').clean(checklist) } : {}) };
   fs.writeFileSync(fp, JSON.stringify(rec, null, 1));
   require('./crawl-store').pushPaths([fp]).catch((e) => console.warn('[approvals] 버킷 업로드 실패', e.message));
   return status(s);

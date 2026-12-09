@@ -39,7 +39,7 @@ for (const d of require('./auth/roles').APP_DIRS) {
 }
 
 // Health check
-app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7), accounts: require('./auth/guard').accounts() ? 'on' : 'off' }));   // 배포 확인용 커밋 · 계정 스위치 (ACCOUNTS)
+app.get('/api/health', (req, res) => res.json({ ok: true, rev: (process.env.RAILWAY_GIT_COMMIT_SHA || '').slice(0, 7), accounts: require('./auth/guard').accounts() ? 'on' : 'off', admin: require('./auth/guard').accounts() || require('./auth/guard').adminConsole() ? 'on' : 'off', peer: require('./auth/peer').server() ? 'source' : require('./auth/peer').client() ? 'copy' : 'off' }));   // peer: 계정 원본(운영) · 사본(staging) — auth/peer.js   // admin: /admin/ 이 열렸나 (ACCOUNTS 또는 ADMIN_CONSOLE)   // 배포 확인용 커밋 · 계정 스위치 (ACCOUNTS)
 
 /* ──────────────────────────────────────────
    /api/analyze  — LG.com PDP 섹션 추출
@@ -2069,7 +2069,11 @@ app.post('/api/ebay-generate', async (req, res) => {
 
   // ── CCG 경로 우선: 크롤 캐시 mirror에 컴포넌트 정보(component_id/layout_type)가
   //    있으면 ebay_builder.py(CCG 레이아웃 템플릿)로 렌더 — lg.com 디자인 가이드 재현.
-  //    실패/미보유 시 아래 기존 JS 템플릿으로 폴백.
+  //    실패/미보유 시 아래 기존 JS 템플릿으로 폴백 — features 를 보낸 경우만 (2026-12-07, H17).
+  //    features 없이 부른 곳(벌크 · /review/)은 폴백이 없으므로 원인대로 답한다: 페이지 생성 실패 503 build_failed / 크롤 없음 404 no_crawl.
+  //    예전엔 둘 다 'no crawl cache …' 400 이라 크롤이 있는데도 제작자에게 '크롤 없음'으로 보였다 (staging 12-07: 81개, 실제 원인 EAGAIN)
+  const prio = req.body.bg === 2 ? 2 : req.body.bg ? 1 : 0;   // 서버 전체 줄 (proc-slot.js): 사람이 기다리는 빌더 0 · 벌크 1 · 뒤에서 미리 준비 2
+  let ccgFail = null, noCrawl = 'no crawl cache for this URL';
   if (url) {
     try {
       const path = require('path');
@@ -2077,7 +2081,10 @@ app.post('/api/ebay-generate', async (req, res) => {
       const slug = url.replace(/https?:\/\//, '').replace(/[^\w]+/g, '-').replace(/-+$/, '');
       const slugDir = path.join(__dirname, 'crawler-py', 'out', slug);
       const mirrorFp = path.join(slugDir, 'mirror.json');
-      if (fs.existsSync(mirrorFp)) {
+      // 다시 크롤 중이면(지난 결과는 .prev) 끝날 때까지 기다린다 (H7) — 그 사이 그리면 크롤 없음 · 반쪽 결과가 된다
+      for (let t = 0; t < 300 && require('./crawler-routes').crawlingNow(require('./crawler-routes').slugify(url)); t++) await new Promise((r) => setTimeout(r, 2000));
+      if (!fs.existsSync(mirrorFp)) noCrawl = 'no crawl cache for this URL';
+      else {
         const mir = JSON.parse(fs.readFileSync(mirrorFp, 'utf8'));
         // 기능 소개 영역이 없는 페이지(_no_feature_area: 액세서리 등)도 빌더로 — 제품명·갤러리로 만든다
         const hasCcg = (mir.sections || []).some(s => s.component_id)
@@ -2098,20 +2105,24 @@ app.post('/api/ebay-generate', async (req, res) => {
             args.push('--listing', lf);
           }
           // 비동기 실행 필수: 렌더러가 같은 서버의 /api/proxy-image 로 이미지를 받는다 (동기 실행이면 서버가 멈춰 응답 못 함)
-          await new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000 },
-            (err, _o, stderr) => (err ? reject(new Error(String(stderr || err.message))) : resolve())));
+          await require('./proc-slot').run('build', () => new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000 },
+            (err, _o, stderr) => (err ? reject(new Error(String(stderr || err.message))) : resolve()))), prio);
           const html = fs.readFileSync(path.join(slugDir, outName), 'utf8');
           console.log(`[ebay-generate] CCG 빌더 렌더 완료 (${medium}, ${html.length} chars)`);
           return res.json({ success: true, html, charCount: html.length, engine: 'ccg', medium, listingVersion: listing ? listing.v : null });
         }
+        noCrawl = 'crawl has no page sections';   // 예전 방식 크롤 — 다시 크롤하면 된다
       }
     } catch (ccgErr) {
-      console.warn('[ebay-generate] CCG 빌더 실패 → 기존 템플릿 폴백:', ccgErr.message.slice(0, 200));
+      ccgFail = ccgErr;
+      console.warn(`[ebay-generate] CCG 빌더 실패${features && features.length ? ' → 기존 템플릿 폴백' : ''}:`, ccgErr.message.slice(0, 200));
     }
   }
 
   if (!features || !features.length) {
-    return res.status(400).json({ error: 'no crawl cache for this URL and no features for the fallback template' });
+    // 원문 오류는 로그에만 (위 console.warn) — 부른 쪽에는 원인 종류만
+    if (ccgFail) return res.status(503).json({ error: 'page build failed', code: 'build_failed', sys: true });
+    return res.status(404).json({ error: noCrawl, code: 'no_crawl', sys: true });
   }
   try {
     console.log(`[ebay-generate] Building HTML from ${features.length} sections`);
@@ -2536,7 +2547,8 @@ function renderSlicesPy(body) {
   const venvPy = path.join(crawlerDir, '.venv', 'bin', 'python');
   const py = process.env.CRAWLER_PYTHON || (fs.existsSync(venvPy) ? venvPy : 'python3');
   const zipPath = path.join(os.tmpdir(), `slices-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.zip`);
-  return new Promise((resolve, reject) => {
+  // 서버 전체 줄 (proc-slot.js, H18): 그리기 하나에 프로세스 약 12 — 띄우기 전에 자리를 잡는다
+  return require('./proc-slot').run('slice', () => new Promise((resolve, reject) => {
     const proc = spawn(py, ['-m', 'content_gen.slices', zipPath], {
       // 이미지는 lg.com 이 아니라 이 서버의 사본(image-cache.js)으로 받는다 — 한꺼번에 많이 그리면 lg.com 이 막아 빈칸이 되던 것 (2026-11-28)
       cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${PORT}/api/v1/img-cache?url=` },
@@ -2562,7 +2574,7 @@ function renderSlicesPy(body) {
       finally { fs.rmSync(zipPath, { force: true }); }
     });
     proc.stdin.end(JSON.stringify({ ...body, fontsCss: `http://127.0.0.1:${PORT}/css/fonts.css` }));
-  });
+  }), Number.isInteger(body.prio) ? body.prio : 0);
 }
 
 /* ──────────────────────────────────────────
@@ -2572,6 +2584,7 @@ function renderSlicesPy(body) {
    같은 HTML·규격이면 같은 해시 → 다시 만들지 않음 (v2 2026-11-09: 이미지 중간을 자르지 않는 자르기 규칙으로 새로 그림). 저장: 로컬 media-cache/slices/<hash>/ + 버킷 media-slices/<hash>/
 ────────────────────────────────────────── */
 const SLICE_CACHE = require('path').join(__dirname, 'media-cache', 'slices');
+const sliceDrawing = new Map();   // 지금 그리는 묶음 (해시 → 끝나면 목록) — 같은 묶음을 동시에 두 번 그리지 않게 (H6)
 const sliceStore = require('./crawl-store');
 // 빠진 이미지 없이 다시 그린 묶음의 해시 — 원래 묶음 옆에 (로컬 media-cache/slices/<원래>/fixed.json + 버킷 media-slices/<원래>/fixed.json)
 async function readFixed(h) {
@@ -2589,6 +2602,7 @@ async function writeFixed(h, fixed) {
 app.post('/api/v1/slice-html', async (req, res) => {
   const path = require('path'), fs = require('fs'), crypto = require('crypto');
   const { html: rawHtml, medium = 'shopee_lazada', name = 'pdp', rev = '', review = false, reviewGallery, earlyId, cacheOnly } = req.body || {};
+  const prio = req.body && req.body.bg === 2 ? 2 : req.body && req.body.bg ? 1 : 0;   // 서버 전체 줄 (proc-slot.js)
   if (typeof rawHtml !== 'string' || !rawHtml) return res.status(400).json({ error: 'html required' });
   // 편집 화면용 동영상 표시(data-video-src, 동영상 장면 고르기)는 그림에 영향이 없다 — 빼고 해시해야
   // 같은 컨텐츠가 표시 유무에 따라 다른 주소(새 슬라이스 묶음)로 갈라지지 않는다
@@ -2612,55 +2626,79 @@ app.post('/api/v1/slice-html', async (req, res) => {
   };
   try {
     let man = await kept(hash);
+    const ic = require('./image-cache');
     // 이미지가 빠진 채 그려 둔 묶음은 다시 그린다 (2026-11-28) — 예전엔 lg.com 이 막아 빈칸으로 잘린 것이 같은 해시로 계속 재사용됐다.
     // 이제 이미지는 사본(image-cache.js)으로 받으니 다시 그리면 채워진다. 이미 나간 주소(엑셀 · 1년 캐시)는 그대로 두고 새 해시에 그린다.
     //  - 다시 그려서 다 채워졌으면 그 해시를 원래 묶음 옆에 적어 두고(fixed.json) 다음부터 그것을 쓴다
-    //  - 아직 빠지면 같은 시간(1시간) 안에는 그 결과를 쓰고, 다음 시간에 한 번 더 — 횟수로 막았더니(3번) 사본 받기가 밀린 때 세 번 다 빈칸이라
-    //    그대로 굳었다 (운영 140개 Check 세 번 모두 같은 4개 — 그 이미지들은 운영 슬라이스에서도 3/3 열림)
-    const broken = (m) => { const [got, all] = String(m?.images_loaded || '').split('/').map(Number); return !!m && all > got; };
+    // 2026-12-07 (H4): lg.com 404 · 410(lgGone)만 빠진 묶음은 다시 그려도 같다 → 고칠 것 아님. 고칠 빈칸이 있는 묶음은
+    //  - cacheOnly(벌크)에 돌려주지 않는다 — 예전엔 같은 시간(1시간) 안이면 빈칸 묶음을 그대로 돌려줘 다음 작업 · 다른 채널도 빈칸이었다
+    //  - 빠졌던 lg.com 이미지를 지금 사본으로 받을 수 있을 때만 다시 그린다 (못 받으면 다시 그려도 같은 빈칸 → 그대로 돌려주고, 부른 쪽이 뒤에서 다시)
+    const sp = require('./slice-pick'), fixable = sp.fixable;
     const first = hash;
-    let fixedNow = false;
-    if (broken(man)) {
-      const fx = await readFixed(first);
-      const good = fx && await kept(fx);
-      if (good && !broken(good)) { hash = fx; dir = path.join(SLICE_CACHE, hash); man = good; }
-      else {
-        hash = crypto.createHash('sha1').update(`${key}|img-copy|${new Date().toISOString().slice(0, 13)}`).digest('hex').slice(0, 20);
-        dir = path.join(SLICE_CACHE, hash);
-        man = await kept(hash);
-        fixedNow = !man;   // 새로 그리면 끝나고 채워졌는지 보고 적어 둔다
-      }
-    }
+    const pk = await sp.pick({ hash, man, cacheOnly, key, kept, readFixed, settle: ic.settle, lgUrl: ic.lgUrl,
+      hashOf: (k) => crypto.createHash('sha1').update(k).digest('hex').slice(0, 20) });
+    if (pk.blank) return res.status(404).json({ miss: true, hash, blank: true });
+    hash = pk.hash; dir = path.join(SLICE_CACHE, hash); man = pk.man;
+    const fixedNow = pk.fixedNow;
     // cacheOnly (2026-12-01, 벌크): 이미 그려 둔 묶음이 있을 때만 돌려준다 — 없으면 404. 그려 둔 행은 그리기 차례를 기다리지 않게
     if (!man && cacheOnly === true) return res.status(404).json({ miss: true, hash });
     if (!man) {
-      // 크로미움이 뜨자마자 닫히는 일(운영 12-01: 'browser has been closed' 5건이 한꺼번에 — 프로세스가 몰린 순간)은 한 번 더 그린다
-      const opts = { html, medium: med, name: 'slice', imagesDir: dir, review: review === true, reviewGallery: gallery };
-      // 첫 장 먼저: 벌크가 준 earlyId 로 PDP 맨 위를 media-cache/slices-early/<id>.jpg 에 두고 알린다 (slice-preview events 'early')
-      if (/^[\w-]{1,64}$/.test(String(earlyId || ''))) {
-        const sp = require('./slice-preview');
-        fs.mkdirSync(sp.EARLY_DIR, { recursive: true });
-        opts.earlyFile = path.join(sp.EARLY_DIR, `${earlyId}.jpg`);
-        opts.onEarly = () => sp.events.emit('early', earlyId, `/media/slices-early/${earlyId}.jpg`);
+      // 같은 묶음(해시)을 동시에 그리지 않는다 (H6, 2026-12-07): 예전엔 두 그리기가 같은 폴더에 써서 한쪽의 목록과 다른 쪽의 그림이 섞였다
+      //   (같은 나라 Shopee · Lazada Check 를 함께 돌릴 때). 먼저 시작한 그리기를 기다려 그 결과를 쓴다. 그리기는 임시 폴더에 → 끝나면 이름 바꾸기
+      {
+        const h = hash, target = dir;
+        require('./slice-pick').once(sliceDrawing, h, async () => {
+          // 그리기 전에 이 PDP 의 lg.com 이미지를 사본으로 받아 둔다 (H3 — 막힘이면 풀릴 때까지, 최대 2분). 벌크는 이미 받아 둬서 바로 끝난다
+          await ic.settle(ic.lgSrcs(html), 120 * 1000).catch(() => {});
+          const tmp = `${target}.tmp-${crypto.randomBytes(4).toString('hex')}`;
+          // 크로미움이 뜨자마자 닫히는 일(운영 12-01: 'browser has been closed' 5건이 한꺼번에 — 프로세스가 몰린 순간)은 한 번 더 그린다
+          const opts = { html, medium: med, name: 'slice', imagesDir: tmp, review: review === true, reviewGallery: gallery, prio };
+          // 첫 장 먼저: 벌크가 준 earlyId 로 PDP 맨 위를 media-cache/slices-early/<id>.jpg 에 두고 알린다 (slice-preview events 'early')
+          if (/^[\w-]{1,64}$/.test(String(earlyId || ''))) {
+            const sp = require('./slice-preview');
+            fs.mkdirSync(sp.EARLY_DIR, { recursive: true });
+            opts.earlyFile = path.join(sp.EARLY_DIR, `${earlyId}.jpg`);
+            opts.onEarly = () => sp.events.emit('early', earlyId, `/media/slices-early/${earlyId}.jpg`);
+          }
+          try {
+            const { meta } = await renderSlicesPy(opts).catch(async (e) => {
+              if (!/has been closed|EAGAIN|Chromium을 실행할 수 없|Target closed/i.test(String(e && e.message))) throw e;
+              console.warn('[slice-html] 크로미움이 닫힘 → 한 번 더', String(e.message).slice(0, 120));
+              await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
+              return renderSlicesPy(opts);
+            });
+            console.log(`[slice-html] ${meta.log}`);
+            const m = JSON.parse(fs.readFileSync(path.join(tmp, 'manifest.json'), 'utf8'));
+            // 빈칸 나누기 (lg.com 404 · 410 / 서버가 못 받음) — 목록에 남겨 두면 다음에 꺼내 쓸 때도 같은 판단
+            if (Array.isArray(m.broken) && m.broken.length) { await ic.sortBroken(m.broken, 30 * 1000).catch(() => {}); fs.writeFileSync(path.join(tmp, 'manifest.json'), JSON.stringify(m)); }
+            fs.rmSync(target, { recursive: true, force: true });
+            fs.renameSync(tmp, target);
+            // 버킷에도 올림 (재배포·재시작 후에도 주소 유지) — 한꺼번에 6장씩 (예전엔 한 장씩 — 39장이면 그만큼 기다렸다)
+            const ims = [...m.images];
+            await Promise.all(Array.from({ length: Math.min(6, ims.length) }, async () => {
+              for (let im; (im = ims.shift());) {
+                await sliceStore.putBuffer(`media-slices/${h}/${im.file}`, fs.readFileSync(path.join(target, im.file)), 'image/jpeg').catch((e) =>
+                  console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
+              }
+            }));
+            await sliceStore.putBuffer(`media-slices/${h}/manifest.json`, fs.readFileSync(path.join(target, 'manifest.json')), 'application/json').catch(() => {});
+            return m;
+          } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+        });
       }
-      const { meta } = await renderSlicesPy(opts).catch(async (e) => {
-        if (!/has been closed|EAGAIN|Chromium을 실행할 수 없|Target closed/i.test(String(e && e.message))) throw e;
-        console.warn('[slice-html] 크로미움이 닫힘 → 한 번 더', String(e.message).slice(0, 120));
-        await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1500));
-        return renderSlicesPy(opts);
-      });
-      console.log(`[slice-html] ${meta.log}`);
-      man = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
-      // 버킷에도 올림 (재배포·재시작 후에도 주소 유지) — 한꺼번에 6장씩 (예전엔 한 장씩 — 39장이면 그만큼 기다렸다)
-      const ims = [...man.images];
-      await Promise.all(Array.from({ length: Math.min(6, ims.length) }, async () => {
-        for (let im; (im = ims.shift());) {
-          await sliceStore.putBuffer(`media-slices/${hash}/${im.file}`, fs.readFileSync(path.join(dir, im.file)), 'image/jpeg').catch((e) =>
-            console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
-        }
-      }));
-      await sliceStore.putBuffer(`media-slices/${hash}/manifest.json`, fs.readFileSync(path.join(dir, 'manifest.json')), 'application/json').catch(() => {});
-      if (fixedNow && !broken(man)) await writeFixed(first, hash);
+      man = await sliceDrawing.get(hash);
+      if (fixedNow && !fixable(man)) await writeFixed(first, hash);
+      // 다시 그리기(rev — 벌크 자동 다시 하기)가 깨끗하면 rev 없는 원래 묶음에도 적어 둔다 — 다음 작업이 그 빈칸 묶음을 다시 만나지 않게 (H4)
+      if (rv && !fixable(man)) {
+        const base = crypto.createHash('sha1').update(`${ver}|${med}|${html}${reviewKey}`).digest('hex').slice(0, 20);
+        const old = await kept(base);
+        if (old && fixable(old)) await writeFixed(base, hash);
+      }
+    }
+    // 예전에 그려 둔 묶음(빈칸 표시 없음)도 돌려줄 때는 지금 상태로 나눈다 — 사본에 있으면 바로 끝남
+    if (Array.isArray(man.broken) && man.broken.some((b) => ic.lgUrl(b.src) && !b.sys && !b.lgGone)) {
+      man = { ...man, broken: man.broken.map((b) => ({ ...b })) };
+      await ic.sortBroken(man.broken, 30 * 1000).catch(() => {});
     }
     const base = (process.env.PUBLIC_BASE_URL || `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`).replace(/\/$/, '');
     const esc = (t) => String(t || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -2835,7 +2873,8 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
   }
   let job = summaryJobs.get(key);
   if (!job) {
-    job = new Promise((resolve, reject) => {
+    const prio = req.body.bg === 2 ? 2 : req.body.bg ? 1 : 0;   // 서버 전체 줄 (proc-slot.js)
+    job = require('./proc-slot').run('summary', () => new Promise((resolve, reject) => {
       const crawlerDir = path.join(__dirname, 'crawler-py');
       const venvPy = path.join(crawlerDir, '.venv', 'bin', 'python');
       const py = process.env.CRAWLER_PYTHON || (fs.existsSync(venvPy) ? venvPy : 'python3');
@@ -2847,12 +2886,14 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
         if (err || d.error) return reject(new Error(d.error || String(stderr || err.message).trim().split('\n').pop()));
         resolve(d);
       });
-    }).then(async (d) => {
+    }), prio).then(async (d) => {
       if (fs.existsSync(failFp)) { fs.rmSync(failFp, { force: true }); Promise.resolve(sliceStore.removePaths && sliceStore.removePaths([failFp])).catch(() => {}); }
       await sliceStore.pushPaths([path.join(slugDir, 'summary.json')]).catch((e) => console.warn('[pdp-summary] 버킷 업로드 실패', e.message));
       return d;
     }, (e) => {
-      if (!model) {   // 실패 기억 (위) — 재배포해도 남게 버킷에도
+      // 실패 기억은 규칙 미달만 (2026-12-07, H10): 서버 쪽 실패(자원 부족 · 시간 초과 · 통신)를 30분 기억하면
+      //   자동 재시도가 바로 같은 실패를 받았다. 서버 쪽 실패는 서버 전체 줄(proc-slot)이 몰리지 않게 한다
+      if (!model && /rule not met/.test(e.message)) {   // 실패 기억 (위) — 재배포해도 남게 버킷에도
         try {
           fs.writeFileSync(failFp, JSON.stringify({ v: SUMMARY_RULE_V, at: Date.now(), error: String(e.message).slice(0, 300), rule: /rule not met/.test(e.message), mirror: mirrorSig() }));
           sliceStore.pushPaths([failFp]).catch(() => {});
@@ -3115,6 +3156,7 @@ function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만
         fullshotJobs.delete(key);
       } else fullshotJobs.set(key, { status: 'error', error: meta.error || `exit ${code}` });
       console.warn('[fullshot] 실패', url, meta.error || code);
+      require('./production/hooks').shot(url, { key, error: meta.error || `exit ${code}`, gone: !!meta.gone });   // 제작 기록 (1b — 있는 채널 기록에만)
       return;
     }
     fs.renameSync(tmp, abs);
@@ -3130,6 +3172,7 @@ function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만
     putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs) });
     fullshotJobs.set(key, { status: 'ready' });
     console.log(`[fullshot] ${url} → ${meta.width}x${meta.height} ${Math.round(meta.bytes / 1024)}KB ${meta.seconds}s`);
+    require('./production/hooks').shot(url, { key, w: meta.width, h: meta.height, via: meta.via || '' });   // 제작 기록 (1b — 있는 채널 기록에만)
     await sliceStore.putBuffer(`media-fullshot/${key}.jpg`, fs.readFileSync(abs), 'image/jpeg').catch((e) => console.warn('[fullshot] 버킷 업로드 실패', e.message));
   });
 }

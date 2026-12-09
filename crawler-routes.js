@@ -81,7 +81,7 @@ function failureOf(job) {
   const code = job.signal ? 'stopped'   // 프로세스가 강제로 끝남 (메모리 부족 · 재시작 등)
     : /different page|canonical|errors\/404|not a product|no product|404/i.test(d) ? 'not_product'
     : /GEMINI_API_KEY|ANTHROPIC_API_KEY|FIRECRAWL_API_KEY|api key|402|payment required|credits/i.test(d) ? 'setup'   // 키 · 크레딧: 다시 해도 안 됨 → 관리자
-    : /429|RESOURCE_EXHAUSTED|quota|overloaded|529|rate.?limit/i.test(d) ? 'busy'
+    : /429|RESOURCE_EXHAUSTED|quota|overloaded|529|rate.?limit|EAGAIN|ENOMEM|can't start new thread|Resource temporarily unavailable|Chromium/i.test(d) ? 'busy'   // 서버 자원 부족도 '바쁨' (2026-12-07)
     : /JSONDecodeError|incomplete|truncated/i.test(d) ? 'incomplete'
     : /declined|refusal/i.test(d) ? 'declined'
     : /firecrawl|402|payment required|timeout|timed out|net::|ERR_|403|502|503|connection/i.test(d) ? 'unreachable'
@@ -137,7 +137,7 @@ function willCrawlCapture(url) {
 }
 function crawlCapture(url, slug) {
   if (!willCrawlCapture(url)) return;
-  fetch(`http://127.0.0.1:${process.env.PORT || 3001}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  fetch(`http://127.0.0.1:${process.env.PORT || 3001}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() },
     body: JSON.stringify({ url, force: true, via: 'direct' }) })
     .then((r) => r.json())
     .then((j) => {
@@ -150,7 +150,7 @@ function crawlCapture(url, slug) {
     .catch((e) => console.warn('[crawl] lg.com 캡처 시작 실패', slug, e.message));
 }
 
-function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base = '') {
+function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base = '', done = () => {}) {   // done: 프로세스가 끝나면 (서버 전체 줄 자리 돌려주기)
   const slug = slugify(url);
   const out = path.join(OUT_DIR, slug);
   fs.mkdirSync(out, { recursive: true });
@@ -179,6 +179,8 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
   fs.closeSync(logFd);
   const job = jobs.get(jobId);
   Object.assign(job, { slug, out, proc, exited: false });
+  proc.on('exit', done);
+  proc.on('error', done);
   proc.on('exit', (code, signal) => {
     const ok = code === 0 && fs.existsSync(path.join(out, 'mirror.json'));
     if (!ok) job.failedRun = true;
@@ -252,6 +254,9 @@ function snapshot(jobId) {
   const mirrorFp = path.join(job.out, 'mirror.json');
   const prog = readJson(path.join(job.out, 'progress.json')) || { percent: 0, message: '' };
 
+  if (job.queued) {   // 서버 전체 줄에서 차례를 기다리는 중 (proc-slot.js)
+    return { job_id: jobId, status: 'processing', progress_percent: 0, log_message: '작업 대기열 등록됨', step: 'queued', updated_at: Date.now() / 1000 };
+  }
   if (job.post) {   // 파이프라인은 끝났고 동영상 자동 장면을 고르는 중
     return { job_id: jobId, status: 'processing', progress_percent: 98,
       log_message: '동영상 대표 장면 확인 중...', step: 'video', updated_at: Date.now() / 1000 };
@@ -349,7 +354,7 @@ function settlePrev(out, ok) {
 }
 
 // 크롤 작업 등록 → { jobId, cached }. 캐시(mirror.json)가 있으면 파이프라인 없이 즉시 완료.
-function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '' } = {}) {
+function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0 } = {}) {
   url = cleanUrl(url);
   const slug = slugify(url);
   const out = path.join(OUT_DIR, slug);
@@ -357,7 +362,7 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   //   두 크롤이 같은 폴더에 동시에 쓰면 결과가 섞이고, '다시 크롤'(force)은 진행 중인 크롤의 결과 파일을 지운다.
   //   허브 · 빌더 · 벌크 엑셀 모두 이 함수를 거치므로 여러 사람이 같은 제품을 눌러도 크롤은 하나
   for (const [id, j] of jobs) {
-    if (j.slug === slug && j.proc && (!j.exited || j.post)) {
+    if (j.slug === slug && (j.proc || j.queued) && (!j.exited || j.post)) {
       console.log(`[crawl] ${slug}: 이미 크롤 중 → 같은 작업(${id})에 합류`);
       return { jobId: id, cached: false, joined: true };
     }
@@ -371,18 +376,32 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   // 다시 크롤(force): 지난 결과를 지우지 않고 .prev 로 옮겨 둔다 → 새 크롤이 실패하면 되돌린다 (2026-11-28).
   //   예전엔 먼저 지웠다 — 운영에서 재크롤이 몰려 서버 자원이 바닥나 크롤이 실패하자(can't start new thread · EAGAIN)
   //   제품 35개가 허브 목록에서 사라졌다 (재시작해 버킷에서 다시 받아 복구)
-  if (force && fs.existsSync(out)) stashPrev(out);
+  // 서버 전체 줄 (proc-slot.js, H18 — 2026-12-07): 크롤도 띄우기 전에 자리를 잡는다. 기다리는 동안은 '대기' —
+  //   지난 결과는 띄우는 순간에 .prev 로 옮긴다 (줄에서 기다리는 동안 허브 목록 · 빌더에서 사라지지 않게)
   const jobId = 'job_' + crypto.randomBytes(6).toString('hex');
-  jobs.set(jobId, { url, slug, startedAt: Date.now() / 1000 });
-  launchPipeline(jobId, url, pro, geminiKey, fullAi, html, base);
+  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true });
+  require('./proc-slot').run('crawl', () => new Promise((done) => {
+    const job = jobs.get(jobId);
+    job.queued = false;
+    job.startedAt = Date.now() / 1000;
+    try {
+      if (force && fs.existsSync(out)) stashPrev(out);
+      launchPipeline(jobId, url, pro, geminiKey, fullAi, html, base, done);
+    } catch (e) {
+      Object.assign(job, { failedRun: true, exited: true, spawnError: e.message });
+      console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — 시작 못 함 · ${e.message}`);
+      done();
+    }
+  }), Number.isInteger(prio) ? prio : 0);
   return { jobId, cached: false };
 }
 
 // 크롤 후 완료까지 대기해 mirror(+_qa) 반환 — /api/pcg-vision 등 서버 내부용
 async function crawl(url, opts = {}) {
   const { jobId } = startCrawl(url, opts);
-  const deadline = Date.now() + 20 * 60 * 1000;
+  let deadline = Date.now() + 20 * 60 * 1000;
   while (Date.now() < deadline) {
+    if ((jobs.get(jobId) || {}).queued) deadline = Date.now() + 20 * 60 * 1000;   // 줄에서 기다린 시간은 빼고 20분
     const snap = snapshot(jobId);
     if (snap.status === 'completed') return snap.result;
     if (snap.status === 'failed') throw Object.assign(new Error(snap.error || CRAWL_FAIL.unknown), { code: snap.code, ref: snap.ref });
@@ -513,7 +532,7 @@ async function bucketMeta(e) {
   trashMetaCache.set(k, meta);
   return meta;
 }
-const crawlingNow = (slug) => [...jobs.values()].some((j) => j.slug === slug && j.proc && !j.exited);
+const crawlingNow = (slug) => [...jobs.values()].some((j) => j.slug === slug && (j.proc || j.queued) && !j.exited);
 
 router.get('/api/v1/products-trash', auth, async (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
@@ -766,6 +785,7 @@ module.exports.crawl = crawl;
 module.exports._prev = { stashPrev, settlePrev, PREV };
 module.exports.cleanUrl = cleanUrl;
 module.exports.slugify = slugify;
+module.exports.crawlingNow = crawlingNow;   // 다시 크롤 중이면 페이지 생성이 기다린다 (server.js /api/ebay-generate, H7)
 module.exports.stripNonContent = stripNonContent;
 module.exports.productSummary = productSummary;
 module.exports.countryOf = countryOf;   // 제품 등록하기: 행마다 URL 로 법인 (admin-imports.js)   // 벌크 엑셀 SKU 연결 (bulk-routes.js)

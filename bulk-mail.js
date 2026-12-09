@@ -250,6 +250,7 @@ function failKind(j) {
   const e = String(j.error || '');
   if (/uploaded file expired/i.test(e)) return 'upload';
   if (/no row could be filled/i.test(e)) {
+    if ((j.items || []).some((x) => x.sys) && (j.items || []).every((x) => x.status === 'ok' || x.empty || x.sys)) return 'server';   // 모두 서버 쪽 이유
     const codes = (j.items || []).map((x) => ((x.flags || []).find((f) => f.sev === 'error') || {}).code).filter(Boolean);
     if (codes.length && codes.every((c) => c === 'crawl')) return 'crawl';
     if (codes.length && codes.every((c) => c === 'content')) return 'content';
@@ -269,7 +270,7 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
   const open = `${b}/bulk/?job=${encodeURIComponent(j.id)}&lang=${encodeURIComponent(L)}${j.check ? '&check=1' : ''}`;   // 벌크 Check 작업은 Check 화면으로
   const lg = logoFor(base), logo = lg.src, attachments = lg.attachments;
   const its = j.items || [];
-  const needs = (x) => (x.flags || []).some((f) => f.sev !== 'info');
+  const needs = (x) => (x.flags || []).some((f) => f.sev !== 'info' && f.sev !== 'sys');   // 서버 쪽 이유(sys)는 '확인 필요'가 아니다 (2026-12-07)
   const rv = its.filter(needs).length;                                   // 확인 필요
   const ok = its.filter((x) => x.status === 'ok' && !needs(x)).length;   // 매칭 완료 — 화면의 세 상태가 겹치지 않게 확인 필요는 뺀다
 
@@ -319,7 +320,7 @@ function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'ko' }
   const L = ko ? { h: '벌크 엑셀 작업이 실패했습니다', p: '사용자가 결과 파일을 받지 못했습니다. 원인을 확인해 주세요.', who: '요청자', none: '메일 알림 신청 안 함', job: '작업 번호', ch: '채널', file: '파일', kind: '분류', err: '오류', items: '제품', first: '첫 실패 내용', open: '작업 열기', s: `[CLIA 담당자] 벌크 엑셀 실패 — ${j.id}` }
     : { h: 'A bulk Excel job failed', p: 'The user did not get a result file. Please check the cause.', who: 'Requester', none: 'no mail requested', job: 'Job number', ch: 'Channel', file: 'File', kind: 'Kind', err: 'Error', items: 'Products', first: 'First failure', open: 'Open job', s: `[CLIA admin] Bulk Excel failed — ${j.id}` };
   const kind = failKind(j);
-  const facts = [[L.who, (j.notify && j.notify.email) || L.none], [L.job, j.id], [L.ch, j.channel === 'lazada' ? 'Lazada' : 'Shopee'], [L.file, j.outName || ''],
+  const facts = [[L.who, (j.notify && j.notify.email) || L.none], [L.job, j.id], [L.ch, j.channel === 'lazada' ? 'Lazada' : j.channel === 'tiktok' ? 'TikTok Shop' : 'Shopee'], [L.file, j.outName || ''],
     [L.kind, (TX[ko ? 'ko' : 'en'].why || {})[kind] || kind], [L.err, j.error || ''], [L.items, `${bad.length} / ${its.length} failed`], ...(firstErr ? [[L.first, firstErr.slice(0, 300)]] : [])];
   const rows = facts.map(([k, v], i) => dataRow(k, v, T.fg, false, i === 0)).join('');
   return {

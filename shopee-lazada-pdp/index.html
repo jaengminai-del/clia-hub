@@ -6,8 +6,9 @@
 <title>Shopee / Lazada PDP Content Builder</title>
 <link rel="stylesheet" href="../css/fonts.css">
 <!-- CLIA 허브가 ?url= 로 열면 첫 화면(URL 입력)을 그리기 전부터 숨긴다 — 잠깐 보였다 사라지는 깜빡임 없애기 (2026-11-19) -->
-<script>if(new URLSearchParams(location.search).get('url'))document.documentElement.classList.add('clia-direct');</script>
-<style>.clia-direct .intro-view{display:none!important}</style>
+<script>if(new URLSearchParams(location.search).get('url'))document.documentElement.classList.add('clia-direct');if(/^[0-9a-f]{16}$/.test(new URLSearchParams(location.search).get('fix')||'')||/^\/bulk\/f\//.test(location.pathname))document.documentElement.classList.add('clia-fix');</script>
+<script src="../shared/clia-flags.js"></script><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
+<style>.clia-direct .intro-view{display:none!important}.clia-fix .intro-view,.clia-fix #mainHeader{display:none!important}</style><!-- Fix 모드: 빌더 첫 화면 · 머리줄을 처음부터 숨김 (fix-mode.js 가 오기 전에 잠깐 보였다, 2026-12-09) -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:'LGEIText', 'LINESeedSansTH',Arial,sans-serif;background:#F6F3EB;height:100vh;overflow:hidden;display:flex;flex-direction:column}
@@ -170,6 +171,7 @@ body{font-family:'LGEIText', 'LINESeedSansTH',Arial,sans-serif;background:#F6F3E
 .compliance-bar:not(.shp-over):not(.warn){display:none!important}
 </style>
 <link rel="stylesheet" href="../shared/clia-ui.css">
+<link rel="stylesheet" href="./fix-mode.css">
 <style>
 /* 태국어 글꼴(LINE Seed Sans TH)은 이 화면에서만 — 공용 파일(shared/clia-ui.css · clia-card-list.js)은 원본 그대로 둔다 */
 :root{ --clia-font: 'LGEIHeadline', 'LG EI Headline', 'LGEIText', 'LINESeedSansTH', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif; }
@@ -363,12 +365,12 @@ const IMAGE_PREFER = 'pc';
 window.CLIA_UI_FONT = "'LGEIText','LINESeedSansTH',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif";
 // 내보내는 HTML(Copy HTML · ZIP · 이미지 HTML · 슬라이스)에는 편집 화면용 동영상 표시(data-video-src)를 넣지 않는다
 const exportHtml = h => String(h || '').replace(/\s+data-video-src="[^"]*"/gi, '');
-// 허브가 연 채널 (?channel=shopee|lazada). 리스팅 문구(허브 제품 상세에서 작성): Lazada 는 HTML 맨 위·맨 아래 카드,
+// 허브가 연 채널 (?channel=shopee|lazada|tiktok — TikTok Shop 은 Lazada 와 같은 내용, 2026-12-07). 리스팅 문구(허브 제품 상세에서 작성): Lazada 는 HTML 맨 위·맨 아래 카드,
 // Shopee 는 설명란이 일반 텍스트라 이미지에 넣지 않고 "설명 텍스트 복사" 버튼으로 제공
 const CHANNEL = new URLSearchParams(location.search).get('channel') || '';
 // Shopee 상세 설명 이미지는 최대 12장 (Lazada 는 제한 표시 안 함)
 const SHOPEE_MAX_IMAGES = 12;
-const shopeeLimit = () => CHANNEL !== 'lazada';
+const shopeeLimit = () => !/^(lazada|tiktok)$/.test(CHANNEL);
 // Shopee 로 열면 '이미지 HTML 복사' = 이미지 주소만 앞 12장 (설명에 글·alt 를 못 넣음) — 버튼 이름도 그에 맞게
 if (CHANNEL === 'shopee') {
   // ZIP 은 전체 / 앞 12장 두 가지 (2026-11-11)
@@ -606,7 +608,7 @@ async function analyzePDP() {
           body: JSON.stringify({ features: crawledFeatures, url, medium: MEDIUM, listing: CHANNEL !== 'shopee' }),
         });
         const gd = await gen.json();
-        if (!gen.ok) throw new Error(gd.error || `generate ${gen.status}`);
+        if (!gen.ok) throw Object.assign(new Error(gd.error || `generate ${gen.status}`), { sys: !!gd.sys });   // 서버 쪽 이유(페이지 생성 · 자원)는 '크롤 실패'가 아니다
         originalHTML = gd.html;
         generatedHTML = gd.html;
         const saved = await loadSavedEdit(url);   // 저장한 편집본이 있으면 그것으로 (원본으로 되돌리기 가능)
@@ -669,7 +671,7 @@ async function analyzePDP() {
   } catch (e) {
     const msg = e.message || String(e);
     console.warn('[analyze] 실패:', msg);   // 기술 내용은 콘솔에만
-    showCrawlFail(/Failed to fetch|NetworkError|Load failed/i.test(msg) ? 'network' : 'unknown', '', url);
+    showCrawlFail(/Failed to fetch|NetworkError|Load failed/i.test(msg) ? 'network' : e.sys ? 'busy' : 'unknown', '', url);
   } finally {
     btn.disabled = false; btn.textContent = 'Analyze';
   }
@@ -1028,6 +1030,7 @@ function approvalBlocks() {
   return true;
 }
 const AP_LABEL = { pending: 'Not approved', stale: 'Waiting for review', approved: 'Approved', rejected: 'Rejected' };
+const reviewPageOn = () => !!(window.CLIA_FLAGS && window.CLIA_FLAGS.reviewPage);   // 검토·승인(/review/) 입구 — shared/clia-flags.js (2026-12-09 잠시 숨김)
 const reviewUrl = (url) => `${API_BASE}/review/?url=${encodeURIComponent(url)}&country=${(/lg\.com\/([a-z]{2})/i.exec(url) || [, 'th'])[1].toLowerCase()}&lang=${encodeURIComponent((document.documentElement.lang || 'en').slice(0, 2))}`;
 // 상태 하나를 { 글자 · 설명(마우스) · 누르면 열 주소 } 로 — 툴바(허브 밖)와 허브 머리줄이 같은 내용을 쓴다
 function approvalView() {
@@ -1037,9 +1040,9 @@ function approvalView() {
   if (st === 'rejected') {
     const by = (approvalState.by || '').trim(), c = (approvalState.comment || '').trim();
     tip = [by ? txT('Rejected by {by}').replace('{by}', by) : '', c].filter(Boolean).join('\n');
-  } else if (st === 'pending') tip = txT('Open this product in Review');
+  } else if (st === 'pending' && reviewPageOn()) tip = txT('Open this product in Review');
   else if (st === 'stale') tip = txT('Changed after approval — needs another review');
-  return { status: st, key: txT('Status'), label: txT(AP_LABEL[st]), tip, link: st === 'pending' && url ? reviewUrl(url) : '' };
+  return { status: st, key: txT('Status'), label: txT(AP_LABEL[st]), tip, link: st === 'pending' && url && reviewPageOn() ? reviewUrl(url) : '' };
 }
 async function refreshApproval() {
   const url = curUrl(), badge = document.getElementById('apBadge');
@@ -1141,7 +1144,7 @@ async function downloadImages(maxImages) {
   const summaryP = pdpSummaryHtml().catch((e) => ({ error: e.message }));   // 전체 HTML 맨 위 PDP 요약
   try {
     if (!window.CLIAImageHTML) throw new Error('image HTML not available');
-    const ih = await CLIAImageHTML.build(imageHtmlOpts(html));
+    const ih = await CLIAImageHTML.build({ ...imageHtmlOpts(html), onWait: (m) => { if (info) info.textContent = '⏳ ' + m; } });   // lg.com 이미지를 서버가 다시 받는 동안 (2026-12-07)
     if (!ih.hash) throw new Error('no slice set');
     const base = slugFromUrl(), lim = maxImages && ih.count > maxImages ? maxImages : 0;
     if (info) info.textContent = 'packing ZIP…';
@@ -1195,6 +1198,7 @@ async function downloadImages(maxImages) {
       ? 'Cannot reach the render server. Run node server.js first.'
       : e.message;
     if (info) info.textContent = '';
+    if (e.fetch) { setStatus('⚠ ' + e.message, 'err'); alert(e.message); return; }   // 시스템 상태 — lg.com 에서 못 받음 (제작자 문제 아님)
     setStatus('✗ Image export failed: ' + hint, 'err');
     alert('Image export failed: ' + hint);
   } finally {
@@ -1887,7 +1891,7 @@ syncBulkBtn();
 // ══════════════════════════════════════════
 let originalHTML = '';   // 크롤 데이터로 만든 원본 (원본으로 되돌리기)
 let savedBase = null;    // 마지막으로 저장했거나 불러온 상태 — 이것과 다르면 저장하지 않은 편집이 있음
-const canSave = () => /^(shopee|lazada)$/.test(CHANNEL);
+const canSave = () => /^(shopee|lazada|tiktok)$/.test(CHANNEL);
 const txT = (s) => (window.CLIA_I18N && CLIA_I18N.tx && CLIA_I18N.tx(s)) || s;
 const curUrl = () => (document.getElementById('pdpUrl').value || '').trim();
 // 저장 버튼은 미리보기를 실제로 바꿨을 때만 켠다 (2026-11-25) — 글 고치기 · 카드 삭제 · 순서 바꾸기 · 이미지 확대 등
@@ -2019,5 +2023,6 @@ window.addEventListener('message', (e) => { if (e.data === 'clia-bulk-close') cl
 <script src="../shared/clia-image-html.js"></script>
 <script src="../shared/clia-frame-picker.js"></script>
 <script src="../shared/clia-card-list.js"></script>
+<script src="./fix-mode.js"></script>   <!-- Fix = Build (?fix= · /bulk/f/<token>) — 아니면 아무것도 하지 않는다 -->
 </body>
 </html>

@@ -232,3 +232,24 @@ test('Excel membership, locations and approval use one retained PDP, also for sa
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// Review 목록의 BU · 제품군 (2026-12-08): 서버가 lg.com 주소로 — 허브 목록 · Check 시작 화면과 같은 classifyUrl. 화면에 따로 분류표를 두지 않는다
+test('Review groups come from classifyUrl on the lg.com address (bundle = first part)', () => {
+  const { classifyUrl } = require('../bulk-catalog');
+  const cases = [['https://www.lg.com/th/tvs/oled-tvs/x1/', 'MS', 'TV'], ['https://www.lg.com/th/speakers/soundbars/x2/', 'MS', 'Audio'], ['https://www.lg.com/th/monitors/gaming/x3/', 'IT', 'Monitor'],
+    ['https://www.lg.com/th/washer-dryers/x4/', 'HS', 'Washer'], ['https://www.lg.com/th/dryers/heat-pump/x5/', 'HS', 'Dryer'], ['https://www.lg.com/th/refrigerators/side-by-side/x6/', 'HS', 'Fridge'],
+    ['https://www.lg.com/th/microwaves/solo/x7/', 'HS', 'Cooking'], ['https://www.lg.com/th/air-conditioners/inverter/x8/', 'ES', 'AC'], ['https://www.lg.com/th/air-purifiers/puricare/x9/', 'ES', 'Purifier']];
+  for (const [url, dv, grp] of cases) {
+    assert.deepEqual(jobs._groupOf({ url }), { dv, grp }, url);
+    const c = classifyUrl(url); assert.deepEqual([c.dv, c.grp], [dv, grp], 'same rule as the hub list');
+  }
+  assert.deepEqual(jobs._groupOf({ bundle: [{ url: cases[4][0] }, { url: cases[0][0] }] }), { dv: 'HS', grp: 'Dryer' });
+  assert.deepEqual(jobs._groupOf({ slug: 'no-url' }), { dv: '', grp: 'Other' });
+  // jobView: Check 작업의 행에만
+  const j = { id: 'g1', status: 'running', channel: 'tiktok', check: {}, items: [{ row: 2, url: cases[0][0], status: 'queued' }, { row: 3, bundle: [{ url: cases[7][0] }], status: 'queued' }] };
+  const v = jobs.jobView(j);
+  assert.deepEqual(v.items.map((x) => [x.dv, x.grp]), [['MS', 'TV'], ['ES', 'AC']]);
+  assert.equal(jobs.jobView({ ...j, check: null }).items[0].dv, undefined);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'bulk', 'bulk-check.js'), 'utf8');
+  assert.doesNotMatch(src, /FAM_RULES/, 'the Review screen keeps no separate family table');
+});

@@ -38,15 +38,44 @@ button,select,input{font:inherit;color:inherit}
 .top{flex:none;display:flex;align-items:center;gap:8px;padding:8px 16px;background:#fff;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .top h1{margin:0 6px 0 0;font-size:15px;font-weight:600;white-space:nowrap}.sp{flex:1}
 .data{font-size:12px;color:var(--g500);white-space:nowrap}.data.old{color:var(--heritage);font-weight:600}
-.top{position:relative}.data.dt{border:0;background:none;padding:4px 6px;border-radius:6px;cursor:pointer;font-family:inherit}.data.dt:hover{background:var(--g100)}.data.dt::after{content:' ▾';font-size:9px}
-/* 최근 업로드 (기준일을 누르면) */
-.ups{position:absolute;top:100%;inset-inline-end:16px;z-index:25;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.08);padding:6px;width:min(560px,calc(100vw - 32px))}
-.ups div{display:flex;gap:10px;padding:5px 8px;font-size:12px;white-space:nowrap;border-radius:6px}.ups div:first-child{background:var(--g50)}
-.ups .d{color:var(--g500);width:52px;flex:none}.ups .f{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}.ups .n{color:var(--g700);font-variant-numeric:tabular-nums}
+.top{position:relative}
+/* Excel 관리 (맨 위 버튼 → 전체 화면, 주소 #excel · 뒤로/✕/Esc 로 닫음): 기본 수치 칸 · 새 엑셀 올리기 칸 · 업로드 기록 (올린 때 · 엑셀 파일 · 상품 · New · Changed · Same (· 누가) — 최근 것이 위) */
+.xl{position:fixed;inset:0;z-index:40;background:#F8F7F5;display:flex;flex-direction:column}
+.xh{flex:none;display:flex;align-items:center;gap:10px;padding:8px 16px;min-height:47px;background:#fff;border-bottom:1px solid var(--line)}
+.xh h2{margin:0;font-size:15px;font-weight:600;white-space:nowrap}.xh .ctx{font-size:12px;color:var(--g500);white-space:nowrap}
+.xb{flex:1;min-height:0;overflow-y:auto}.xw{max-width:1200px;margin:0 auto;padding:20px 24px 40px}
+.xst{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.xs{display:flex;flex-direction:column;gap:2px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:10px;min-width:0}
+.xs b{font-size:26px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.xs b.t{font-size:18px;line-height:1.6}.xs span{font-size:12.5px;color:var(--g500)}.xs.m b{color:var(--g500)}
+.xup{display:flex;align-items:center;gap:12px;padding:18px;border:1.5px dashed var(--g300);border-radius:10px;background:#fff}.xup span{font-size:12.5px;color:var(--g500)}
+.xl h3{display:flex;align-items:baseline;gap:6px;margin:22px 2px 8px;font-size:14px;font-weight:600}.xl h3 b{font-weight:600;color:var(--g500);font-variant-numeric:tabular-nums}
+.ups{overflow:clip;background:#fff;border:1px solid var(--line);border-radius:10px}.ups .no{padding:14px 12px;font-size:12.5px;color:var(--g500)}
+.ups table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+.ups th{position:sticky;top:0;background:#fff;text-align:start;font-weight:500;color:var(--g500);padding:9px 10px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
+.ups td{padding:7px 10px;border-bottom:1px solid var(--g100);white-space:nowrap;color:var(--g700)}.ups tr:last-child td{border-bottom:0}
+.ups th.n,.ups td.n{text-align:end;width:1%}.ups td.n b{font-weight:600;color:var(--g900)}.ups td.d{color:var(--g900)}.ups td.w{color:var(--g500)}
+.ups td.f{max-width:520px;overflow:hidden;text-overflow:ellipsis;color:var(--g900)}.ups td.f i{font-style:normal;color:var(--g500);font-size:11.5px;margin-inline-start:6px}
+.ups tr.main td{background:var(--g50)}   /* 기준 엑셀 줄 (2026-12-09 — 고른 것, 없으면 가장 최근) */
+.ups td.f i.mn{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--g900);color:#fff;font-weight:600}
+.ups td.dl .dlw{display:inline-flex;align-items:center;gap:12px}
+.ups button.pin{height:28px;padding:0 12px;border:1px solid var(--g300);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;font-weight:500;color:var(--g900);cursor:pointer;white-space:nowrap}.ups button.pin:hover{border-color:var(--g700)}.ups button.pin:disabled{opacity:.4;cursor:default}
+.xl h3 .xm{margin-inline-start:auto}.xl h3 .xm button{height:28px;padding:0 12px;border:1px solid var(--g300);border-radius:999px;background:#fff;font:inherit;font-size:12.5px;font-weight:500;color:var(--g900);cursor:pointer}
+.ups td.dl,.ups th.dl{width:1%;text-align:end}.ups td.dl a{color:var(--g900);font-weight:500;text-decoration:underline;text-underline-offset:2px}.ups td.dl a:hover{color:var(--heritage)}   /* 그때 올린 엑셀 다시 받기 */
+.ups td.sl{text-align:end;color:var(--g500)}
+/* 왼쪽 패널 맨 위 (2026-12-04): 175 Live / 638 SKUs 한 줄 + 얇은 막대 (전체 = SKUs, 채운 부분 = Live). 상태 정보가 없으면 SKUs + No live status, 막대 없음 */
+.all{display:flex;flex-direction:column;gap:8px;padding:2px 2px 0}
+.all .nums{display:flex;align-items:baseline;flex-wrap:wrap;column-gap:6px;row-gap:2px;font-variant-numeric:tabular-nums}
+.all .nums>span{display:inline-flex;align-items:baseline;gap:5px}
+.all b{font-size:28px;font-weight:600;line-height:1}.all i{font-style:normal;font-size:13px}
+.all .lv b{color:var(--g900)}.all .lv i{color:var(--g900);font-weight:600}
+.all .sk b{color:var(--g400)}.all .sk i{color:var(--g500)}.all .sk.only b{color:var(--g900)}
+.all .sl{font-size:20px;color:var(--g300);line-height:1}.all .nl{font-size:12px;color:var(--g500)}
+.all .lbar{height:5px;border-radius:999px;background:var(--g200);overflow:hidden}.all .lbar i{display:block;height:100%;border-radius:999px;background:var(--g900)}
 /* 업로드 결과 한 줄 (다음 업로드나 ✕ 전까지) */
 .res{flex:none;position:relative;display:flex;align-items:center;gap:10px;padding:7px 12px 7px 16px;background:#EEF6EC;border-bottom:1px solid var(--line);font-size:13px;overflow:hidden}
 .res.bad{background:#FCEFF1;color:var(--heritage)}.res.busy{background:#fff}.res.same{background:var(--g100);color:var(--g700)}
 .res .rt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.res b{font-weight:600;font-variant-numeric:tabular-nums}.res .k{color:var(--g500)}.res.bad .k{color:inherit}
+.res .sw{border:0;background:none;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer;font-weight:600}
 .res .rx{flex:none;border:0;background:none;cursor:pointer;color:var(--g500);width:24px;height:24px;border-radius:50%}.res .rx:hover{background:rgba(0,0,0,.06)}
 .res .bar{position:absolute;inset-inline-start:0;bottom:0;height:2px;width:0;background:var(--g900);transition:width .2s}.res .bar.ind{width:30%;animation:ind 1.1s linear infinite}
 @keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
@@ -58,7 +87,6 @@ button,select,input{font:inherit;color:inherit}
 .st{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
 .st b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:12px;line-height:1.25;color:var(--g500);max-width:100%;overflow-wrap:break-word;hyphens:auto}   /* 좁은 칸에서 긴 이름(de 'Korrektur nötig')은 두 줄로 — 자르지 않는다 */
 .st.fx b{color:var(--heritage)}.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
-.tot{margin-top:-4px;font-size:13px;color:var(--g500);font-variant-numeric:tabular-nums}
 #secs{display:flex;flex-direction:column;gap:12px}
 .sec{border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .sec h3{margin:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--g700);border-bottom:1px solid var(--line)}
@@ -147,7 +175,7 @@ button,select,input{font:inherit;color:inherit}
 .vs{display:flex;flex-direction:column;gap:4px}
 .vs button{border:1px solid var(--g300);background:#fff;border-radius:8px;padding:7px 9px;cursor:pointer;text-align:start;font-size:13px;line-height:1.35}
 .vs button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.k{color:var(--g500)}.k.c{color:var(--heritage)}
-.drop{position:fixed;inset:0;background:rgba(38,38,38,.35);display:flex;align-items:center;justify-content:center;z-index:30;pointer-events:none}
+.drop{position:fixed;inset:0;background:rgba(38,38,38,.35);display:flex;align-items:center;justify-content:center;z-index:50;pointer-events:none}
 .drop div{background:#fff;border-radius:14px;padding:22px 30px;font-size:15px;font-weight:600;border:2px dashed var(--g700)}
 
 </style>
@@ -158,17 +186,17 @@ button,select,input{font:inherit;color:inherit}
   <select class="sel" id="cc" aria-label="Country"></select>
   <button class="chip" id="batch" type="button" hidden><span id="batchN"></span><i aria-hidden="true">✕</i></button>
   <span class="sp"></span>
-  <button class="data dt" id="data" type="button" aria-expanded="false" hidden></button>
-  <div class="ups" id="ups" hidden></div>
-  <button class="btn" id="up" type="button"></button><input type="file" id="file" accept=".xlsx" hidden>
+  <span class="data" id="data" hidden></span>
+  <button class="btn" id="xlBtn" type="button" aria-controls="xl"></button>
+  <input type="file" id="file" accept=".xlsx" hidden>
   <span class="data" id="notin" hidden></span>
   <button class="btn pri" id="fix" type="button" disabled></button>
   <button class="x" id="close" type="button" hidden aria-label="Close">✕</button>
 </div>
 <div class="body">
   <aside class="side" id="side">
+    <div class="all" id="all" hidden></div>
     <div class="tg" id="tiles" role="group"></div>
-    <div class="tot" id="tot"></div>
     <div id="secs"></div>
   </aside>
   <div class="right">
@@ -185,6 +213,16 @@ button,select,input{font:inherit;color:inherit}
   <button class="varw" id="vwPrev" type="button"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><button class="varw" id="vwNext" type="button"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   <div class="vl" id="vwL"></div>
 </div>
+<!-- Excel 관리 (전체 화면): 머리줄 = 제목 · 마켓 · 나라 · ✕ / 기본 수치 칸 / 새 엑셀 올리기 칸 / 업로드 기록 -->
+<div class="xl" id="xl" role="dialog" aria-modal="true" aria-labelledby="xlT" hidden>
+  <div class="xh"><h2 id="xlT"></h2><span class="ctx" id="xlCtx"></span><span class="sp"></span><button class="x" id="xlX" type="button" aria-label="Close">✕</button></div>
+  <div class="xb"><div class="xw">
+    <div class="xst" id="xlSt"></div>
+    <div class="xup" id="xup"><button class="btn pri" id="up" type="button"></button><span id="upHint"></span></div>
+    <h3 id="histH"></h3>
+    <div class="ups" id="ups"></div>
+  </div></div>
+</div>
 <div class="drop" id="dropV" hidden><div id="dropT"></div></div>
 
 <script src="/bulk/bulk-market.js"></script>
@@ -192,7 +230,7 @@ button,select,input{font:inherit;color:inherit}
 (function () {
   // 문구 (5개 언어, 짧게). 이름 'PDP Clinic' · 'CLIA' 는 그대로
   const TX = {
-    en: { noChange: 'No changes', res: { products: 'Products', live: 'Live', new: 'New', changed: 'Changed', same: 'Same', notLive: 'Not live' }, tot: (l, a) => `Live ${l} of ${a} products`, totNo: (a) => `${a} products · No live status`,
+    en: { noChange: 'No changes', res: { products: 'Products', live: 'Live', new: 'New', changed: 'Changed', same: 'Same', notLive: 'Not live' },
       err: { no_desc: 'No description column', no_id: 'No product ID column', no_rows: 'No product rows', market_unknown: 'Not a Shopee or Lazada file', country_unknown: 'Country not recognised',
         wrong_country: (s, d) => `Not a ${s} file${d}`, same_file: (d) => `No change — already uploaded (${d})`, not_excel: 'Not an Excel file', excluded: 'Upload excluded', not_recorded: 'Not recorded', network: 'Upload failed' },
       tiles: { fix: 'Needs fix', review: 'Review', good: 'Good', downloaded: 'Down\u00ADloaded' }, fixN: (n) => `Fix ${n} with CLIA`, fix1: 'Fix with CLIA', up: 'Upload new Excel', uploading: 'Uploading…',
@@ -202,7 +240,7 @@ button,select,input{font:inherit;color:inherit}
       p: { nodesc: 'No description', noimg: 'No images', testtext: (v) => `Test text · ${v} chars`, short: (v) => `Short text · ${v} chars`, few: (v) => `Too few images · ${v}`, mid: (v) => `${v} images`, notext: 'No text',
         cantopen: (i, v) => `Can't open · image ${i} · HTTP ${v}`, small: (i, v) => `Small image · image ${i} · ${v}px`, smallish: (i, v) => `Small image · image ${i} · ${v}px`,
         blurry: (i, v) => `Blurry image · image ${i} · ${v}`, softish: (i, v) => `Blurry image · image ${i} · ${v}`, repeated: (i, v) => `Repeated image · image ${i} = image ${v}` }, good: 'No issues' },
-    ko: { noChange: '변화 없음', res: { products: '상품', live: '라이브', new: '새 상품', changed: '바뀜', same: '그대로', notLive: '라이브 아님' }, tot: (l, a) => `전체 ${a}개 중 라이브 ${l}`, totNo: (a) => `상품 ${a}개 · 라이브 정보 없음`,
+    ko: { noChange: '변화 없음', res: { products: '상품', live: '라이브', new: '새 상품', changed: '바뀜', same: '그대로', notLive: '라이브 아님' },
       err: { no_desc: '설명 칸이 없음', no_id: '상품 ID 칸이 없음', no_rows: '상품 행이 없음', market_unknown: 'Shopee · Lazada 파일이 아님', country_unknown: '나라를 알 수 없음',
         wrong_country: (s, d) => `${s} 파일이 아님${d}`, same_file: (d) => `변화 없음 — 이미 올린 파일 (${d})`, not_excel: '엑셀 파일이 아님', excluded: '기록하지 않는 업로드', not_recorded: '기록하지 않음', network: '올리지 못함' },
       tiles: { fix: '수정 필요', review: '검토', good: '양호', downloaded: '받음' }, fixN: (n) => `CLIA로 ${n}개 고치기`, fix1: 'CLIA로 고치기', up: '새 엑셀 올리기', uploading: '올리는 중…',
@@ -212,7 +250,7 @@ button,select,input{font:inherit;color:inherit}
       p: { nodesc: '설명 없음', noimg: '이미지 없음', testtext: (v) => `테스트 문구 · ${v}자`, short: (v) => `짧은 글 · ${v}자`, few: (v) => `이미지 부족 · ${v}장`, mid: (v) => `이미지 ${v}장`, notext: '글 없음',
         cantopen: (i, v) => `안 열림 · 이미지 ${i} · HTTP ${v}`, small: (i, v) => `작은 이미지 · 이미지 ${i} · ${v}px`, smallish: (i, v) => `작은 이미지 · 이미지 ${i} · ${v}px`,
         blurry: (i, v) => `흐린 이미지 · 이미지 ${i} · ${v}`, softish: (i, v) => `흐린 이미지 · 이미지 ${i} · ${v}`, repeated: (i, v) => `반복 이미지 · 이미지 ${i} = 이미지 ${v}` }, good: '문제 없음' },
-    th: { noChange: 'ไม่มีการเปลี่ยนแปลง', res: { products: 'สินค้า', live: 'Live', new: 'ใหม่', changed: 'เปลี่ยน', same: 'เหมือนเดิม', notLive: 'ไม่ไลฟ์' }, tot: (l, a) => `Live ${l} จาก ${a} สินค้า`, totNo: (a) => `${a} สินค้า · ไม่มีข้อมูลสถานะ Live`,
+    th: { noChange: 'ไม่มีการเปลี่ยนแปลง', res: { products: 'สินค้า', live: 'Live', new: 'ใหม่', changed: 'เปลี่ยน', same: 'เหมือนเดิม', notLive: 'ไม่ไลฟ์' },
       err: { no_desc: 'ไม่มีคอลัมน์คำอธิบาย', no_id: 'ไม่มีคอลัมน์รหัสสินค้า', no_rows: 'ไม่มีแถวสินค้า', market_unknown: 'ไม่ใช่ไฟล์ Shopee หรือ Lazada', country_unknown: 'ไม่ทราบประเทศ',
         wrong_country: (s, d) => `ไม่ใช่ไฟล์ ${s}${d}`, same_file: (d) => `ไม่มีการเปลี่ยนแปลง — อัปโหลดแล้ว (${d})`, not_excel: 'ไม่ใช่ไฟล์ Excel', excluded: 'ไม่บันทึกการอัปโหลดนี้', not_recorded: 'ไม่ได้บันทึก', network: 'อัปโหลดไม่สำเร็จ' },
       tiles: { fix: 'ต้องแก้ไข', review: 'ตรวจ', good: 'ดี', downloaded: 'ดาวน์โหลดแล้ว' }, fixN: (n) => `แก้ ${n} รายการด้วย CLIA`, fix1: 'แก้ด้วย CLIA', up: 'อัปโหลด Excel ใหม่', uploading: 'กำลังอัปโหลด…',
@@ -222,7 +260,7 @@ button,select,input{font:inherit;color:inherit}
       p: { nodesc: 'ไม่มีคำอธิบาย', noimg: 'ไม่มีรูป', testtext: (v) => `ข้อความทดสอบ · ${v} ตัวอักษร`, short: (v) => `ข้อความสั้น · ${v} ตัวอักษร`, few: (v) => `รูปน้อยเกินไป · ${v}`, mid: (v) => `${v} รูป`, notext: 'ไม่มีข้อความ',
         cantopen: (i, v) => `เปิดไม่ได้ · รูป ${i} · HTTP ${v}`, small: (i, v) => `รูปเล็ก · รูป ${i} · ${v}px`, smallish: (i, v) => `รูปเล็ก · รูป ${i} · ${v}px`,
         blurry: (i, v) => `รูปเบลอ · รูป ${i} · ${v}`, softish: (i, v) => `รูปเบลอ · รูป ${i} · ${v}`, repeated: (i, v) => `รูปซ้ำ · รูป ${i} = รูป ${v}` }, good: 'ไม่มีปัญหา' },
-    de: { noChange: 'Keine Änderungen', res: { products: 'Produkte', live: 'Live', new: 'Neu', changed: 'Geändert', same: 'Gleich', notLive: 'Nicht live' }, tot: (l, a) => `Live ${l} von ${a} Produkten`, totNo: (a) => `${a} Produkte · Kein Live-Status`,
+    de: { noChange: 'Keine Änderungen', res: { products: 'Produkte', live: 'Live', new: 'Neu', changed: 'Geändert', same: 'Gleich', notLive: 'Nicht live' },
       err: { no_desc: 'Keine Beschreibungsspalte', no_id: 'Keine Produkt-ID-Spalte', no_rows: 'Keine Produktzeilen', market_unknown: 'Keine Shopee- oder Lazada-Datei', country_unknown: 'Land nicht erkannt',
         wrong_country: (s, d) => `Keine ${s}-Datei${d}`, same_file: (d) => `Keine Änderung — schon hochgeladen (${d})`, not_excel: 'Keine Excel-Datei', excluded: 'Upload ausgeschlossen', not_recorded: 'Nicht gespeichert', network: 'Hochladen fehlgeschlagen' },
       tiles: { fix: 'Korrektur nötig', review: 'Prüfen', good: 'Gut', downloaded: 'Geladen' }, fixN: (n) => `${n} mit CLIA beheben`, fix1: 'Mit CLIA beheben', up: 'Neues Excel hochladen', uploading: 'Lädt hoch…',
@@ -232,7 +270,7 @@ button,select,input{font:inherit;color:inherit}
       p: { nodesc: 'Keine Beschreibung', noimg: 'Keine Bilder', testtext: (v) => `Testtext · ${v} Zeichen`, short: (v) => `Kurzer Text · ${v} Zeichen`, few: (v) => `Zu wenige Bilder · ${v}`, mid: (v) => `${v} Bilder`, notext: 'Kein Text',
         cantopen: (i, v) => `Lädt nicht · Bild ${i} · HTTP ${v}`, small: (i, v) => `Kleines Bild · Bild ${i} · ${v}px`, smallish: (i, v) => `Kleines Bild · Bild ${i} · ${v}px`,
         blurry: (i, v) => `Unscharfes Bild · Bild ${i} · ${v}`, softish: (i, v) => `Unscharfes Bild · Bild ${i} · ${v}`, repeated: (i, v) => `Wiederholtes Bild · Bild ${i} = Bild ${v}` }, good: 'Keine Probleme' },
-    ar: { noChange: 'لا تغييرات', res: { products: 'منتجات', live: 'نشط', new: 'جديد', changed: 'تغيّر', same: 'كما هو', notLive: 'غير نشط' }, tot: (l, a) => `نشط ${l} من ${a} منتج`, totNo: (a) => `${a} منتج · لا توجد حالة Live`,
+    ar: { noChange: 'لا تغييرات', res: { products: 'منتجات', live: 'نشط', new: 'جديد', changed: 'تغيّر', same: 'كما هو', notLive: 'غير نشط' },
       err: { no_desc: 'لا يوجد عمود الوصف', no_id: 'لا يوجد عمود معرّف المنتج', no_rows: 'لا توجد صفوف منتجات', market_unknown: 'ليس ملف Shopee أو Lazada', country_unknown: 'البلد غير معروف',
         wrong_country: (s, d) => `ليس ملف ${s}${d}`, same_file: (d) => `لا تغيير — تم رفعه من قبل (${d})`, not_excel: 'ليس ملف Excel', excluded: 'رفع مستبعد', not_recorded: 'لم يُسجَّل', network: 'فشل الرفع' },
       tiles: { fix: 'يحتاج إصلاح', review: 'مراجعة', good: 'جيد', downloaded: 'تم التنزيل' }, fixN: (n) => `أصلح ${n} بـ CLIA`, fix1: 'أصلح بـ CLIA', up: 'رفع Excel جديد', uploading: 'جارٍ الرفع…',
@@ -253,6 +291,14 @@ button,select,input{font:inherit;color:inherit}
   const RAIL_OF = { smallish: 'small', softish: 'blurry' };
   const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];
   const qs = new URLSearchParams(location.search);
+  // 업로드 기록 · 클리닉한 SKU 총수 (2026-12-03)
+  const TX2 = {
+    en: { mn: { main: 'Main', latest: 'Main · latest', pin: 'Use as main', unpin: 'Use latest' }, wm: { file: (m) => `${m} file`, sw: (m) => `switch to ${m}` }, unused: 'Not counted — latest Excel decides', dl: 'Download', xs: { regd: 'SKUs', ups: 'Excel uploads', last: 'Last upload' }, xl: 'Manage Excel', upHint: 'or drop the file here', upHist: 'Upload history', hc: { at: 'Uploaded', file: 'Excel file', by: 'By' }, stList: 'Live status' },
+    ko: { mn: { main: '기준', latest: '기준 · 최신', pin: '기준으로', unpin: '최신으로' }, wm: { file: (m) => `${m} 파일`, sw: (m) => `${m} 로 전환` }, unused: '숫자에 안 씀 — 최신 엑셀 기준', dl: '받기', xs: { regd: 'SKU', ups: '엑셀 업로드', last: '마지막 업로드' }, xl: 'Excel 관리', upHint: '또는 파일을 여기에 놓기', upHist: '업로드 기록', hc: { at: '올린 때', file: '엑셀 파일', by: '올린 사람' }, stList: '라이브 상태' },
+    th: { mn: { main: 'หลัก', latest: 'หลัก · ล่าสุด', pin: 'ใช้เป็นหลัก', unpin: 'ใช้ล่าสุด' }, wm: { file: (m) => `ไฟล์ ${m}`, sw: (m) => `สลับไป ${m}` }, unused: 'ไม่นับ — ใช้ Excel ล่าสุด', dl: 'ดาวน์โหลด', xs: { regd: 'SKU', ups: 'อัปโหลด Excel', last: 'อัปโหลดล่าสุด' }, xl: 'จัดการ Excel', upHint: 'หรือวางไฟล์ที่นี่', upHist: 'ประวัติการอัปโหลด', hc: { at: 'อัปโหลดเมื่อ', file: 'ไฟล์ Excel', by: 'โดย' }, stList: 'สถานะ Live' },
+    de: { mn: { main: 'Basis', latest: 'Basis · neueste', pin: 'Als Basis', unpin: 'Neueste verwenden' }, wm: { file: (m) => `${m}-Datei`, sw: (m) => `zu ${m} wechseln` }, unused: 'Nicht gezählt — neueste Excel zählt', dl: 'Herunterladen', xs: { regd: 'SKUs', ups: 'Excel-Uploads', last: 'Letzter Upload' }, xl: 'Excel verwalten', upHint: 'oder Datei hier ablegen', upHist: 'Upload-Verlauf', hc: { at: 'Hochgeladen', file: 'Excel-Datei', by: 'Von' }, stList: 'Live-Status' },
+    ar: { mn: { main: 'الأساس', latest: 'الأساس · الأحدث', pin: 'اجعله الأساس', unpin: 'استخدم الأحدث' }, wm: { file: (m) => `ملف ${m}`, sw: (m) => `التبديل إلى ${m}` }, unused: 'لا يُحتسب — يُعتمد أحدث Excel', dl: 'تنزيل', xs: { regd: 'SKU', ups: 'ملفات Excel المرفوعة', last: 'آخر رفع' }, xl: 'إدارة Excel', upHint: 'أو أفلت الملف هنا', upHist: 'سجل الرفع', hc: { at: 'وقت الرفع', file: 'ملف Excel', by: 'بواسطة' }, stList: 'حالة Live' } };
+  for (const k of Object.keys(TX)) Object.assign(TX[k], TX2[k]);
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
   const CHECK_POLL = 2000;   // 이미지를 뒤에서 재는 동안 확인 간격
@@ -267,16 +313,18 @@ button,select,input{font:inherit;color:inherit}
   const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, status: 'live' }); if (S.batch) p.set('batch', S.batch); return p; };
   const parseAt = (s) => (s ? Date.parse(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s + (s.length > 10 ? '' : 'T00:00:00')) : NaN);
   const mday = (s) => { const t = parseAt(s); try { return Number.isFinite(t) ? new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric' }).format(new Date(t)) : ''; } catch (_) { return ''; } };
+  const mtime = (ms) => { try { return Number.isFinite(ms) ? new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(ms)) : ''; } catch (_) { return ''; } };
 
   // ── 맨 위 ──
   $('cc').innerHTML = CORPS.map((c) => `<option value="${c}">${c.toUpperCase()}</option>`).join('');
   $('cc').value = S.country;
-  $('up').textContent = T.up; $('dropT').textContent = T.drop;
+  $('up').textContent = T.up; $('dropT').textContent = T.drop; $('xlBtn').textContent = T.xl; $('xlT').textContent = T.xl; $('upHint').textContent = T.upHint;
   $('vwFix').textContent = T.tiles.fix; $('vwGood').textContent = T.tiles.good; $('vwUndo').textContent = T.undo;
   $('vwPrev').setAttribute('aria-label', L === 'ar' ? T.next : T.prev); $('vwNext').setAttribute('aria-label', L === 'ar' ? T.prev : T.next);
   if (EMBED) { $('close').hidden = false; $('close').onclick = () => parent.postMessage('clia-archive-close', '*'); }
   const reset = () => { S.group = 'fix'; S.p = ''; S.sel = null; S.selKey = ''; };
   $('mk').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== S.market) { S.market = b.dataset.m; reset(); load(); } };
+  $('resT').onclick = (e) => { const b = e.target.closest('.sw[data-m]'); if (b && b.dataset.m !== S.market) { S.market = b.dataset.m; $('res').hidden = true; reset(); load(); } };
   $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; reset(); load(); };
   $('batch').onclick = () => { S.batch = null; reset(); load(); };
 
@@ -305,10 +353,19 @@ button,select,input{font:inherit;color:inherit}
     }).join('');
     // 기준일 = 가장 최근 업로드 — 7일 넘으면 heritage 색
     const at = parseAt(d.dataAt);
-    $('data').innerHTML = d.dataAt ? esc(T.data(mday(d.dataAt))) : ''; $('data').hidden = !d.dataAt;
-    S.recent = d.recent || [];
-    // 전체 상품 수 · 라이브 수 (그 마켓 · 나라에 기록된 것)
-    $('tot').textContent = S.allN ? (S.live ? T.tot(S.live, S.allN) : T.totNo(S.allN)) : '';
+    $('data').textContent = d.dataAt ? T.data(mday(d.dataAt)) : ''; $('data').hidden = !d.dataAt;
+    // Excel 관리 패널의 업로드 기록 (열려 있으면 바로 다시 그림)
+    S.uploads = d.uploads || []; S.uploadsN = d.uploadsN || 0; S.statuses = d.statuses || {}; S.mainPinned = !!d.mainPinned;
+    if (!$('xl').hidden || xlOn()) showXl(true);   // 열려 있으면 다시 그림 · 주소가 #excel 이면 열기
+    // 맨 위 한 줄 (2026-12-04): [Live 수] Live / [최신 엑셀 상품 수] SKUs + 막대. 그 마켓 · 나라에 판매 상태 정보가 없으면 SKUs + No live status (막대 없음)
+    //   아래 숫자 칸(Needs fix · Review · Good)은 Live 상품 안에서 센다
+    const st = d.statuses || {}, hasSt = (st.live || 0) + (st['not-live'] || 0) > 0;
+    const sk = (c) => `<span class="sk${c}"><b>${S.allN}</b><i>${esc(T.xs.regd)}</i></span>`;
+    $('all').innerHTML = !S.allN ? '' : hasSt
+      ? `<div class="nums"><span class="lv"><b>${S.live}</b><i>${esc(T.res.live)}</i></span><span class="sl" aria-hidden="true">/</span>${sk('')}</div>`
+        + `<div class="lbar" role="img" aria-label="${S.live} / ${S.allN}"><i style="width:${(100 * S.live / S.allN).toFixed(2)}%"></i></div>`
+      : `<div class="nums">${sk(' only')}<span class="nl">${esc(T.nolive)}</span></div>`;
+    $('all').hidden = !S.allN;
     $('data').classList.toggle('old', Number.isFinite(at) && Date.now() - at > 7 * 864e5);
     return d;
   }
@@ -460,6 +517,7 @@ button,select,input{font:inherit;color:inherit}
   }
   async function uploadFile(f) {
     if (!f) return;
+    closeXl();   // 결과 줄 · 새 진단이 보이게 Excel 관리 화면을 닫는다 (다시 열면 새 기록이 맨 위)
     $('up').textContent = T.uploading; $('up').disabled = true;
     prog(f.name, 0);
     const d = await send(f);
@@ -468,12 +526,20 @@ button,select,input{font:inherit;color:inherit}
     if (d.status === 'recorded' || d.status === 'status-list') {
       if (d.market && d.market !== S.market) S.market = d.market;
       reset(); await load();
-      if (d.status === 'status-list') showRes('ok', `✓ ${name} · ${num('live', d.live)} · ${num('notLive', d.notLive)}`);
+      // 숫자에 쓰이지 않는 파일 · 목록 (최신 엑셀보다 오래됨 · 최신 엑셀에 Status 칸): 기록만 하고 숫자는 그대로 (2026-12-04)
+      const old = d.unused ? ` · <span class="k">${esc(T.unused)}</span>` : '';
+      if (d.status === 'status-list') showRes('ok', `✓ ${name} · ${num('live', d.live)} · ${num('notLive', d.notLive)}${old}`);
       // 파일은 달라도 내용이 전부 같음 → 회색 한 줄
       else if (!d.new && !d.changed) showRes('same', `${name} · ${esc(T.noChange)} · ${num('same', d.same)}`);
-      else showRes('ok', `✓ ${name} · ${num('products', d.products)} · ${num('live', d.live)} · ${num('new', d.new)} · ${num('changed', d.changed)} · ${num('same', d.same)}`,
+      else showRes('ok', `✓ ${name} · ${num('products', d.products)} · ${num('live', d.live)} · ${num('new', d.new)} · ${num('changed', d.changed)} · ${num('same', d.same)}${old}`,
         `<span class="k">${esc(T.tiles.fix)}</span> <b>${d.fixBefore}</b> → <b id="resFa">${d.fixAfter}</b>`);
       if (d.status === 'recorded' && d.checking) afterCheck(d.market || S.market, d.country || S.country);
+      return;
+    }
+    // 고른 탭과 다른 마켓 엑셀 (2026-12-04): "Lazada file — switch to Lazada" (누르면 그 탭으로 — 다시 올리면 된다)
+    if (d.code === 'wrong_market' && (d.detected === 'shopee' || d.detected === 'lazada')) {
+      const M = d.detected === 'lazada' ? 'Lazada' : 'Shopee';
+      showRes('bad', `✕ ${name} · ${esc(T.wm.file(M))} — <button type="button" class="sw" data-m="${d.detected}">${esc(T.wm.sw(M))}</button>`);
       return;
     }
     const e = T.err[d.code] || T.err.not_recorded;
@@ -481,15 +547,47 @@ button,select,input{font:inherit;color:inherit}
       : d.code === 'same_file' ? e(mday(d.at)) : e;
     showRes('bad', `✕ ${name} · ${esc(msg)}`);
   }
-  // 기준일(엑셀을 받은 날)을 누르면 최근 업로드: 날짜 · 파일 · 상품 수 · New / Changed (상태 목록은 Live / Not live)
-  $('data').onclick = (e) => {
-    e.stopPropagation();
-    const open = $('ups').hidden;
-    $('ups').innerHTML = (S.recent || []).map((u) => `<div><span class="d"><bdi>${esc(mday(u.at))}</bdi></span><span class="f"><bdi>${esc(u.fileName)}</bdi></span><span class="n">${u.kind === 'status-list'
-      ? `${num('live', u.live)} · ${num('notLive', u.notLive)}` : `<b>${u.products}</b> · ${num('new', u.new)} · ${num('changed', u.changed)}`}</span></div>`).join('');
-    $('ups').hidden = !open; $('data').setAttribute('aria-expanded', String(open));
-  };
-  addEventListener('click', (e) => { if (!$('ups').hidden && !e.target.closest('#ups')) { $('ups').hidden = true; $('data').setAttribute('aria-expanded', 'false'); } });
+  // 업로드 기록 (언제 어떤 엑셀을 올렸는지): 올린 때 · 엑셀 파일 · 상품 · New · Changed · Same (· 누가 — 계정이 켜져 있을 때만). 상태 목록은 Live · Not live
+  function showXl(open) {
+    if (open) {
+      // 기본 수치 (왼쪽 패널과 같은 말): Live · SKUs (최신 엑셀 상품 수) · Not live · (No live status) · 엑셀 업로드 수 · 마지막 업로드
+      const st = S.statuses || {}, all = Object.values(st).reduce((x, y) => x + y, 0), last = S.uploads[0];
+      const box = (v, k, c = '') => `<div class="xs${c}" data-k="${k}"><b${typeof v === 'string' ? ' class="t"' : ''}>${typeof v === 'string' ? `<bdi>${esc(v)}</bdi>` : v}</b><span>${esc(k === 'regd' || k === 'ups' || k === 'last' ? T.xs[k] : k === 'unknown' ? T.nolive : T.res[k])}</span></div>`;
+      $('xlSt').innerHTML = box(st.live || 0, 'live') + box(all, 'regd') + box(st['not-live'] || 0, 'notLive') + (st.unknown ? box(st.unknown, 'unknown', ' m') : '')
+        + box(S.uploadsN, 'ups') + (last ? box(mtime(last.uploadAt), 'last') : '');
+      $('xlCtx').textContent = `${S.market === 'lazada' ? 'Lazada' : 'Shopee'} · ${S.country.toUpperCase()}`;
+      const by = S.uploads.some((u) => u.by), th = (k, c) => `<th${c ? ` class="${c}"` : ''}>${esc(k)}</th>`;
+      const n = (v) => `<td class="n"><b>${v}</b></td>`;
+      $('histH').innerHTML = `<span>${esc(T.upHist)}</span><b>${S.uploadsN}</b>${S.mainPinned ? `<span class="xm" id="xlMain"><button type="button" data-pin="">${esc(T.mn.unpin)}</button></span>` : ''}`;
+      $('ups').innerHTML = !S.uploads.length ? `<div class="no">${esc(T.none)}</div>` : `<table><thead><tr>${th(T.hc.at)}${th(T.hc.file)}${th(T.res.products, 'n')}${th(T.res.new, 'n')}${th(T.res.changed, 'n')}${th(T.res.same, 'n')}${by ? th(T.hc.by) : ''}<th class="dl"></th></tr></thead><tbody>${S.uploads.map((u) =>
+        `<tr data-kind="${u.kind}"${u.main ? ' class="main"' : ''}><td class="d"><bdi>${esc(mtime(u.uploadAt))}</bdi></td><td class="f" title="${esc(u.fileName)}"><bdi>${esc(u.fileName)}</bdi>${u.kind === 'status-list' ? `<i>${esc(T.stList)}</i>` : ''}${u.main ? `<i class="mn">${esc(S.mainPinned ? T.mn.main : T.mn.latest)}</i>` : ''}</td>${u.kind === 'status-list'
+          ? `<td class="sl" colspan="4">${esc(T.res.live)} <b>${u.live}</b> · ${esc(T.res.notLive)} <b>${u.notLive}</b></td>` : `${n(u.products)}${n(u.new)}${n(u.changed)}${n(u.same)}`}${by ? `<td class="w"><bdi>${esc(u.by || '—')}</bdi></td>` : ''}<td class="dl"><span class="dlw">${u.kind !== 'status-list' && u.file && u.upload && !u.main ? `<button type="button" class="pin" data-pin="${esc(u.upload)}">${esc(T.mn.pin)}</button>` : ''}${u.file && u.upload
+          ? `<a href="/api/v1/archive/upload/file?${new URLSearchParams({ market: S.market, country: S.country, upload: u.upload })}" download="${esc(u.fileName)}">${esc(T.dl)}</a>` : ''}</span></td></tr>`).join('')}</tbody></table>`;
+    }
+    $('xl').hidden = !open;
+    if (open) $('xlX').focus();
+  }
+  // 주소 #excel = Excel 관리 화면 (브라우저 뒤로 가기로도 닫힘 · 주소로 바로 열 수 있음)
+  const xlOn = () => location.hash === '#excel';
+  let xlPushed = false;
+  function openXl() { if (!xlOn()) { history.pushState(null, '', '#excel'); xlPushed = true; } showXl(true); }
+  function closeXl() {
+    const was = !$('xl').hidden; showXl(false);
+    if (xlOn()) { if (xlPushed) { xlPushed = false; history.back(); } else history.replaceState(null, '', location.pathname + location.search); }
+    if (was) $('xlBtn').focus();
+  }
+  addEventListener('popstate', () => { if (!xlOn()) xlPushed = false; showXl(xlOn()); });
+  $('xlBtn').onclick = openXl; $('xlX').onclick = closeXl;
+  // 기준 엑셀 고르기 (2026-12-09): 줄의 [Use as main] · 머리의 [Use latest] → 서버에 저장 → 숫자 · 목록을 다시
+  $('xl').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button[data-pin]'); if (!b) return;
+    b.disabled = true;
+    try {
+      const r = await fetch('/api/v1/archive/main', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, upload: b.dataset.pin || null }) });
+      if (!r.ok) throw new Error(r.status);
+      reset(); await load();
+    } catch (_) { b.disabled = false; }
+  });
   $('up').onclick = () => $('file').click();
   $('file').onchange = () => { uploadFile($('file').files[0]); $('file').value = ''; };
   let dragN = 0;
@@ -688,6 +786,7 @@ button,select,input{font:inherit;color:inherit}
       else if (e.key === 'ArrowLeft') { e.preventDefault(); go(RTL ? 1 : -1); }
       return;
     }
+    if (!$('xl').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeXl(); } return; }
     if (e.key === 'Escape' && EMBED) parent.postMessage('clia-archive-close', '*');
   });
   load();

@@ -104,7 +104,8 @@ async function lazada(edits = {}) {
 
 // 마켓을 알 수 없는 엑셀 (Shopee · Lazada 머리글 표시가 없음) — Archive 에서 '마켓 모름'으로 보류되어야 한다
 async function generic() {
-  const rows = [['Product ID', 'Product Name', 'Description'], ...SHOPEE_ROWS.slice(0, 3).map(([id, name, desc]) => [id + 900000, name, desc])];
+  //   설명 글만 (마켓 이미지 주소도 마켓 표시라 — 2026-12-04 마켓 판정이 설명 이미지 주소도 본다)
+  const rows = [['Product ID', 'Product Name', 'Description'], ...SHOPEE_ROWS.slice(0, 3).map(([id, name, desc]) => [id + 900000, name, desc.split('\n').filter((l) => !/^https?:/.test(l)).join('\n')])];
   return build({ sheetName: 'Sheet1', rows });
 }
 
@@ -142,4 +143,7 @@ async function lazadaRows(rows) {
   return build({ sheetName: 'Products', rows: [...head, ...rows.map(([id, name, desc, sku, st]) => [10003462, id, name, desc, sku, st])], styleOf: (r) => (r === 2 ? 1 : 0) });
 }
 
-module.exports = { shopeeRows, lazadaRows, liveList, synthetic, generic, shopee, lazada, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };
+// 행을 그대로 주는 엑셀 (머리글 줄 포함 — 팀이 만든 목록 흉내)
+const sheet = (rows, sheetName = 'Sheet1') => build({ sheetName, rows });
+
+module.exports = { shopeeRows, lazadaRows, liveList, synthetic, generic, shopee, lazada, sheet, lzArticle, SHOPEE_ROWS, LAZADA_ROWS, SHOPEE_IMG, LAZ_IMG };

@@ -12,12 +12,15 @@ const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const CAT = [[/tvs?[-_/]|oled|qned|stanbyme|lifestyle-(tvs|screens|ekranlar)/i, 'TV'], [/soundbar|speaker|lautsprecher|audio/i, 'Audio'],
   [/fridge|refrigerator|kuehl/i, 'Fridge'], [/dishwasher/i, 'Dishwasher'], [/wash|laundry|dryer|waesche/i, 'Washer'], [/monitor/i, 'Monitor'],
   [/laptop|gram/i, 'Laptop'], [/microwave|cook|oven/i, 'Cooking'], [/air|puricare|dehumid|condicionado/i, 'Air']];
-// 사업부 (허브 목록과 같은 규칙, clia/index.html divOf): 에어 솔루션 = ES, TV·오디오·모니터·노트북 = MS, 나머지 = HS
+// 사업부 (허브 목록과 같은 규칙, clia/index.html divOf): 에어 솔루션 = ES, 모니터·노트북·프로젝터 = IT, TV·오디오 = MS, 나머지 = HS
+//   (2026-12-09 장혁: BU 는 MS · IT · HS · ES 넷 — 노트북은 IT)
 const DIV_ES = /(^|[^a-z])(aircon|air[-_ ]?condition\w*|air[-_ ]?purif\w*|puricare|dehumid\w*|air[-_ ]?solution\w*|air[-_ ]?care|klima\w*|luftreiniger|luftentfeuchter|condicionado|purificador)([^a-z]|$)/i;
-const DIV_MS = /(^|[^a-z])(tvs?|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free|monitors?|monitore|laptops?|gram|notebooks?|it[-_ ]?products?|projectors?|beamer|cinebeam)([^a-z]|$)/i;
+const DIV_MS = /(^|[^a-z])(tvs?|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free)([^a-z]|$)/i;
+const DIV_IT = /(^|[^a-z])(monitors?|monitore|laptops?|gram|notebooks?|it[-_ ]?products?|projectors?|beamer|cinebeam)([^a-z]|$)/i;
 function divOf(cat, sub, url) {
   const k = [cat, sub, String(url || '').replace(/^https?:\/\/[^/]+/, '')].join(' ');
   if (cat === 'Air' || DIV_ES.test(k)) return 'ES';
+  if (cat === 'Monitor' || cat === 'Laptop' || DIV_IT.test(k)) return 'IT';
   return DIV_MS.test(k) ? 'MS' : 'HS';
 }
 // 제품군 (허브 목록 2단계 필터와 같은 규칙, clia/index.html grpOf)
@@ -29,10 +32,12 @@ function grpOf(p) {
     if (/purif|puricare|luftreiniger|purificador/.test(k)) return 'Purifier';
     return 'AC';
   }
-  if (p.dv === 'MS') {
-    if (/monitor/.test(k)) return 'Monitor';
+  if (p.dv === 'IT') {
     if (/laptop|gram|notebook/.test(k)) return 'Laptop';
     if (/projector|beamer|cinebeam/.test(k)) return 'Projector';
+    return 'Monitor';
+  }
+  if (p.dv === 'MS') {
     if (/audio|soundbar|sound[-_ ]?suite|speaker|lautsprecher|xboom|earbuds|kopfhoerer|headphone|tone[-_ ]?free/.test(k) && !/tvs?[-_ ]?(und|and|&)?[-_ ]?soundbar|tvs?-soundbars/.test(k)) return 'Audio';
     return 'TV';
   }

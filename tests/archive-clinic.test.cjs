@@ -227,7 +227,9 @@ test('after CLIA result is downloaded the product is "Downloaded"; the next uplo
   // MY = 글 선택: 왼쪽 목록에서 '글 없음' · '테스트 문구' 를 숨긴다 · 'test'(4자) 는 Review 'Short text' (이미지 0장이라 Fix 는 그대로)
   const my = await archive.summary({ market: 'shopee', country: 'my', status: 'live' });
   assert.deepEqual([my.railKeys.includes('notext'), my.railKeys.includes('testtext'), my.railKeys.includes('short'), my.rail.fix.short, my.rail.fix.noimg], [false, false, true, 1, 2]);
-  // 가장 최근 파일에 없는 상품 (Fix 로 넘길 수 없다)
+  // 가장 최근 파일에 없는 상품: 숫자 · 목록에서 빠진다 (2026-12-04 — 최신 엑셀 한 장 기준). 기록은 그대로
   await up([R[0]], 'mass_update_sales_info_20280101100000.xlsx');
-  assert.deepEqual((await archive.summary({ market: 'shopee', country: 'my', status: 'live' })).notInLatest, ['8200000002']);
+  const last = await archive.summary({ market: 'shopee', country: 'my', status: 'live' });
+  assert.deepEqual([last.total, last.notInLatest, Object.keys(await g())], [1, [], ['8200000001']]);
+  assert.ok(await archive.compare('shopee', 'my', '8200000002'), 'record kept');
 });
