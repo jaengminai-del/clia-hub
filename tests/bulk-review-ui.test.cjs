@@ -780,3 +780,28 @@ test('starting a check goes straight to the grid and shows the current stage', {
   assert.equal(await pg.locator('#rv .rv-it:visible').count(), 3, 'tiles are kept, not duplicated');
   assert.deepEqual(errors, []);
 });
+
+// Fix 를 누르면 (2026-12-09 장혁 「뭔가 잠깐 떴다 사라지고 빌드 페이지가 뜸」): 빌더의 첫 화면(제목 · 주소 칸 · Go)이 Fix 스크립트가 숨기기 전까지 보였다 →
+//   Fix 주소면 처음부터 숨긴다 (스크립트가 늦게 와도)
+test('fix builder: the builder home screen never shows while Fix mode loads', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await pg.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  let release; const held = new Promise((r) => { release = r; });
+  await pg.route('**/shopee-lazada-pdp/fix-mode.js', async (r) => { await held; r.continue(); });
+  for (const url of [`${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`, `${base}/bulk/f/abc?row=1&lang=en`]) {
+    await pg.goto(url, { waitUntil: 'commit' });
+    await pg.waitForSelector('#introView', { state: 'attached' });
+    await pg.waitForTimeout(300);
+    const shown = await pg.evaluate(() => ['introView', 'mainHeader'].filter((id) => { const x = document.getElementById(id); return x && x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden'; }));
+    assert.deepEqual(shown, [], `${url}: builder home or header showed before Fix mode`);
+  }
+  release();
+  // 보통 빌더 (Fix 아님) 는 그대로 첫 화면
+  await pg.goto(`${base}/shopee-lazada-pdp/index.html`);
+  await pg.waitForSelector('#introView', { state: 'visible' });
+});
