@@ -416,6 +416,17 @@ async function popFlow(pg, base, url, { owner = true } = {}) {
   await pg.waitForSelector('#dkPop .dk-pop-txt a.dk-pop-url[href="https://img.test/gone.png"]');
   assert.ok(await pg.locator('#dkPop .dk-pop-txt img').evaluate((im) => im.complete && im.naturalWidth > 0));
   assert.match(await pg.locator('#dkPop .dk-pop-txt').textContent(), /^Big screen\n/);
+  await pg.unroute('**/asis?row=*');
+  // 이미지 칸 (TikTok main_image · image_N / Shopee 표지 · 상품 이미지): 설명 위에 그림으로 — 설명이 없어도
+  await pg.keyboard.press('Escape');
+  const before = await pg.evaluate(() => new URLSearchParams(location.search).get('row'));
+  await pg.keyboard.press('ArrowRight');   // 팝업은 행마다 한 번만 읽는다 — 다음 제품으로
+  await pg.waitForFunction((b) => new URLSearchParams(location.search).get('row') !== b, before);
+  await pg.route('**/asis?row=*', (r) => r.fulfill({ json: { row: 9, text: '<p>Spec</p>', images: ['https://img.test/ok.png', 'https://img.test/gone.png'] } }));
+  await pg.click('#dkAsB');
+  await pg.waitForSelector('#dkPop .dk-pop-imgs img[src="https://img.test/ok.png"]');
+  await pg.waitForSelector('#dkPop .dk-pop-imgs a.dk-pop-url[href="https://img.test/gone.png"]');
+  assert.equal(await pg.locator('#dkPop .dk-pop-imgs + .dk-pop-html').innerHTML(), '<p>Spec</p>', 'images first, then the description');
   await pg.unroute('**/asis?row=*'); await pg.unroute('https://img.test/**');
   await pg.keyboard.press('Escape');
   void base; void owner;

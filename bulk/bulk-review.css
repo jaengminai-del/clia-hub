@@ -305,6 +305,8 @@
 .dk-pop-txt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dk-pop-html { overflow-wrap: anywhere; }
 .dk-pop-txt img { display: block; max-width: 100%; height: auto; margin: 8px 0; }
+.dk-pop-imgs { display: grid; gap: 8px; margin-bottom: 16px; }
+.dk-pop-imgs img { display: block; width: 100%; height: auto; border-radius: var(--clia-radius-sm); }
 .dk-pop-url { display: block; color: var(--clia-gray-600); }
 .dk-pop-html img { max-width: 100%; height: auto; }
 .dk-pop-html table { border-collapse: collapse; } .dk-pop-html td, .dk-pop-html th { border: 1px solid var(--clia-gray-200); padding: 4px 6px; }
