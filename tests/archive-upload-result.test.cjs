@@ -24,8 +24,10 @@ try { pw = require('playwright'); } catch (_) {}
 const launch = async () => { try { return await pw.chromium.launch(); } catch (_) { return pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); } };
 
 const fetchReal = global.fetch;
-// 왼쪽 패널 맨 위 한 줄: ['175 Live', '638 SKUs'] (상태 정보 없으면 ['638 SKUs', 'No live status'])
-const topLine = (pg) => pg.$$eval('#all .nums > span:not(.sl)', (x) => x.map((e) => (e.querySelector('b') ? `${e.querySelector('b').textContent} ${e.querySelector('i').textContent}` : e.textContent)));
+// 왼쪽 패널 맨 위: ['175 Live', '638 SKUs'] — 2026-12-09 부터 Live 는 세 칸(Live · Excluded · To improve)의 첫 칸, SKU 수는 아래 작은 줄 (상태 정보 없으면 ['638 SKUs', 'No live status'])
+const topLine = (pg) => pg.$eval('#all', (a) => (a.querySelector('.nums3')
+  ? [`${a.querySelector('[data-n=live] b').textContent} ${a.querySelector('[data-n=live] i').textContent.split(' · ')[0]}`, a.querySelector('.sub').textContent.split(' · ')[0]]
+  : [...a.querySelectorAll('.nums > span:not(.sl)')].map((e) => (e.querySelector('b') ? `${e.querySelector('b').textContent} ${e.querySelector('i').textContent}` : e.textContent))));
 function isolate(t) {
   t.mock.method(store, 'enabled', () => false);
   t.mock.method(store, 'whenPulled', async () => true);
@@ -141,19 +143,16 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   const { pg, errors } = await open('en');
   assert.equal(await pg.isHidden('#res'), true);
   assert.deepEqual(await topLine(pg), ['3 Live', '5 SKUs']);
-  assert.equal(await pg.$eval('#all .lbar i', (x) => x.style.width), '60%');   // 막대: 전체 5 · 채운 부분 3
-  assert.deepEqual(await pg.$eval('#all .lbar', (x) => [getComputedStyle(x).height, getComputedStyle(x).borderRadius]), ['5px', '999px']);
+  assert.equal(await pg.$('#all .lbar'), null);   // 막대 없음 (2026-12-09 — 기준 숫자 세 칸)
   assert.equal(await pg.$('#tot'), null);   // 예전 'Live N of M products' 줄 · 'SKUs checked' 는 없음
   assert.equal(await pg.textContent('#data'), 'Data: Dec 1');
   // 왼쪽 패널 맨 위 한 줄 (숫자 칸 위): Live 수 (진하게) / SKUs (같은 크기 · 회색)
   assert.ok(await pg.$eval('#all', (x) => x.getBoundingClientRect().bottom) <= await pg.$eval('#tiles', (x) => x.getBoundingClientRect().top));
-  const sty = await pg.$$eval('#all .nums b, #all .nums i', (d) => d.map((x) => [getComputedStyle(x).fontSize, getComputedStyle(x).color, getComputedStyle(x).fontWeight]));
-  // 문서 순서: [Live 수, 'Live', SKUs 수, 'SKUs']
-  assert.deepEqual([sty[0][0], sty[2][0]], ['28px', '28px']);                       // 175 · 638 같은 크기
-  assert.notEqual(sty[0][1], sty[2][1]);                                             // 175 진한색 · 638 회색
-  assert.deepEqual([sty[1][0], sty[1][2], sty[3][0], sty[3][2]], ['13px', '600', '13px', '400']);   // 'Live' 작게 · 진하게, 'SKUs' 작게
-  const [y1, y2] = await pg.$$eval('#all .nums b', (d) => d.map((x) => Math.round(x.getBoundingClientRect().top)));
-  assert.equal(y1, y2, 'one line');
+  // 세 칸 (Live · Excluded · To improve) 같은 크기 한 줄 · SKU 수는 작은 줄 (12px)
+  const sty = await pg.$$eval('#all .nums3 b', (d) => d.map((x) => [getComputedStyle(x).fontSize, Math.round(x.getBoundingClientRect().top)]));
+  assert.deepEqual(sty.map((x) => x[0]), ['28px', '28px', '28px']);
+  assert.equal(new Set(sty.map((x) => x[1])).size, 1, 'one line');
+  assert.equal(await pg.$eval('#all .sub', (x) => getComputedStyle(x).fontSize), '12px');
   // 맨 위 'Manage Excel' 버튼 하나 → 전체 화면 (주소 #excel): 기본 수치 칸 · 새 엑셀 올리기 칸 · 업로드 기록 (따로 'Upload new Excel' 버튼은 맨 위에 없음)
   assert.equal(await pg.textContent('#xlBtn'), 'Manage Excel');
   assert.equal(await pg.isHidden('#xl'), true); assert.equal(await pg.isHidden('#up'), true);
@@ -260,11 +259,9 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   for (const [lang, [tot, err, xl, hist, regd]] of Object.entries(W)) {
     const { pg: p, errors: e } = await open(lang);
     assert.deepEqual(await topLine(p), tot, lang);
-    if (lang === 'ar') {   // 좌우 반전: Live 가 오른쪽(시작) · 막대도 오른쪽부터 채움
-      const [lv, sk] = await p.$$eval('#all .nums > span:not(.sl)', (d) => d.map((x) => x.getBoundingClientRect().left));
-      assert.ok(lv > sk, 'Live first on the right in RTL');
-      const [bar, fill] = await p.$$eval('#all .lbar, #all .lbar i', (d) => d.map((x) => x.getBoundingClientRect().right));
-      assert.ok(Math.abs(bar - fill) < 1, 'bar fills from the right in RTL');
+    if (lang === 'ar') {   // 좌우 반전: Live 가 오른쪽(시작)
+      const [lv, tg] = await p.$$eval('#all [data-n=live], #all [data-n=target]', (d) => d.map((x) => x.getBoundingClientRect().left));
+      assert.ok(lv > tg, 'Live first on the right in RTL');
     }
     assert.equal(await p.textContent('#xlBtn'), xl, lang);
     await p.click('#xlBtn'); assert.equal(await p.$$eval('#ups tbody tr', (r) => r.length), 4, lang);
