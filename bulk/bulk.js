@@ -42,8 +42,8 @@
   const core = () => ({ S, d: S.data, L, home: () => home, api, esc, ticket: TICKET, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
   const cName = (c) => ((T.cn || TX.en.cn)[c]) || String(c || '').toUpperCase();
   let home = String(qs.get('corp') || '').toLowerCase();
-  const DIVS = ['MS', 'HS', 'ES'];
-  const GRPS = { MS: ['TV', 'Audio', 'Monitor', 'Laptop', 'Projector', 'Other'], HS: ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other'], ES: ['AC', 'Purifier', 'Dehumidifier'] };
+  const DIVS = ['MS', 'IT', 'HS', 'ES'];
+  const GRPS = { MS: ['TV', 'Audio', 'Other'], IT: ['Monitor', 'Laptop', 'Projector'], HS: ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other'], ES: ['AC', 'Purifier', 'Dehumidifier'] };
   const grpName = (g) => (T.grp || TX.en.grp)[g] || g;
   const CH0 = ['shopee', 'lazada', 'tiktok'].includes(qs.get('channel')) ? qs.get('channel') : '';
   const chName = (c) => (c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');

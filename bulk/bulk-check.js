@@ -8,31 +8,31 @@
    bulk.js 가 매칭(setData)까지 하고 BulkCheck.begin(core) 로 넘긴다. 기존 벌크 흐름은 그대로. */
 (function () {
   const TX = {
-    en: { steps: ['Attach', 'Prepare', 'Check', 'Review', 'Download'], rows: (n) => `${n} rows`, prep: (a, b) => `Preparing ${a} / ${b}`, liveP: "matched products",
+    en: { steps: ['Attach', 'Prepare', 'Check', 'Review', 'Fix', 'Download'], rows: (n) => `${n} rows`, prep: (a, b) => `Preparing ${a} / ${b}`, liveP: "matched products",
       skip: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, view: 'View', hide: 'Hide', asOf: (d) => `Live list as of ${d}`, byStatus: 'Based on the Status column',
       skipRows: (n) => `${n} rows left unchanged in the Excel`, notLive: 'Not live', unknown: 'Unknown', none: "No products in this file match a live LG.com product.", unmatched: "LG.com match not confirmed",
 
       w_fail: "Couldn’t prepare", w_retried: 'still failing after a retry', redo: 'Prepare again', remove: 'Remove from this Excel',
       selfApp: 'Work you created needs another approver', redoing: 'Preparing again', tkFirst: 'TikTok: upload one product first to check', doneT: (n) => `${n} checked`, removed: (n) => `${n} removed`, skipped: n=>`${n} ${n === 1 ? 'product' : 'products'} left unchanged`, dl: 'Download Excel', err: 'Something went wrong: ', reviewChanged: 'The PDP has changed. Review the latest version before you confirm.' },
-    th: { steps: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'รีวิว', 'ดาวน์โหลด'], rows: (n) => `${n} แถว`, prep: (a, b) => `กำลังเตรียม ${a} / ${b}`, liveP: "สินค้าที่จับคู่ได้",
+    th: { steps: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'รีวิว', 'แก้ไข', 'ดาวน์โหลด'], rows: (n) => `${n} แถว`, prep: (a, b) => `กำลังเตรียม ${a} / ${b}`, liveP: "สินค้าที่จับคู่ได้",
       skip: n=>`คงเดิม ${n} รายการ`, view: 'ดู', hide: 'ซ่อน', asOf: (d) => `สินค้าที่วางขาย ณ ${d}`, byStatus: 'อ้างอิงคอลัมน์ Status',
       skipRows: (n) => `${n} แถวใน Excel — คงเดิม`, notLive: 'ไม่ได้วางขาย', unknown: 'ไม่ทราบ', none: "ไฟล์นี้ไม่มีสินค้าที่จับคู่กับ LG.com ได้", unmatched: "ยังยืนยันการจับคู่กับ LG.com ไม่ได้",
 
       w_fail: 'เตรียมไม่สำเร็จ', w_retried: 'ลองใหม่แล้วยังพบปัญหา', redo: 'เตรียมใหม่', remove: 'นำออกจาก Excel นี้',
       selfApp: 'งานที่คุณสร้างเองต้องให้ผู้อนุมัติคนอื่นอนุมัติ', redoing: 'กำลังเตรียมใหม่', tkFirst: 'TikTok: อัปโหลด 1 รายการก่อนเพื่อตรวจสอบ', doneT: (n) => `ตรวจแล้ว ${n} รายการ`, removed: (n) => `นำออก ${n}`, skipped: n=>`คงเดิม ${n} รายการ`, dl: 'ดาวน์โหลด Excel', err: 'เกิดข้อผิดพลาด: ', reviewChanged: 'PDP มีการเปลี่ยนแปลง โปรดดูฉบับล่าสุดก่อนยืนยัน' },
-    ko: { steps: ['첨부', '준비', 'Check', 'Review', '받기'], rows: (n) => `${n}행`, prep: (a, b) => `준비 중 ${a} / ${b}`, liveP: "매칭된 제품",
+    ko: { steps: ['첨부', '준비', 'Check', 'Review', '수정', '받기'], rows: (n) => `${n}행`, prep: (a, b) => `준비 중 ${a} / ${b}`, liveP: "매칭된 제품",
       skip: n=>`제품 ${n}개는 그대로 둬요`, view: '보기', hide: '접기', asOf: (d) => `${d} 라이브 목록 기준`, byStatus: 'Status 열 기준',
       skipRows: (n) => `엑셀 ${n}행 · 원래 내용 그대로 둬요`, notLive: '라이브 아님', unknown: '알 수 없음', none: "LG.com 공개 상품과 매칭된 제품이 없어요.", unmatched: "LG.com 매칭 확인 안 됨",
 
       w_fail: '준비 실패', w_retried: '다시 해도 그대로예요', redo: '다시 준비', remove: '이번 엑셀에서 빼기',
       selfApp: '직접 만든 작업은 다른 승인자가 승인해야 해요', redoing: '다시 준비하는 중', tkFirst: 'TikTok: 1개 먼저 올려 확인', doneT: (n) => `${n}개 확인 완료`, removed: (n) => `${n}개 뺌`, skipped: n=>`${n}개 그대로 둠`, dl: '엑셀 받기', err: '문제가 생겼어요: ', reviewChanged: 'PDP가 바뀌었어요. 바뀐 내용을 보고 다시 확인해 주세요.' },
-    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Freigeben', 'Herunterladen'], rows: (n) => (n === 1 ? '1 Zeile' : `${n} Zeilen`), prep: (a, b) => `${a} von ${b}`, liveP: "zugeordneten Produkten vorbereitet",
+    de: { steps: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Freigeben', 'Korrigieren', 'Herunterladen'], rows: (n) => (n === 1 ? '1 Zeile' : `${n} Zeilen`), prep: (a, b) => `${a} von ${b}`, liveP: "zugeordneten Produkten vorbereitet",
       skip: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), view: 'Anzeigen', hide: 'Ausblenden', asOf: (d) => `Laut Live-Liste vom ${d}`, byStatus: 'Laut Spalte Status',
       skipRows: (n) => (n === 1 ? '1 Zeile in der Excel-Datei – bleibt unverändert' : `${n} Zeilen in der Excel-Datei – bleiben unverändert`), notLive: 'Nicht live', unknown: 'Unbekannt', none: "Keine passenden LG.com-Produkte in dieser Datei.", unmatched: "LG.com-Zuordnung nicht bestätigt",
 
       w_fail: 'Vorbereitung fehlgeschlagen', w_retried: 'auch nach erneutem Versuch', redo: 'Neu vorbereiten', remove: 'Aus Excel entfernen',
       selfApp: 'Selbst erstellte Arbeit muss jemand anderes freigeben', redoing: 'Wird neu vorbereitet', tkFirst: 'TikTok: zuerst ein Produkt hochladen und prüfen', doneT: (n) => `${n} geprüft`, removed: (n) => `${n} entfernt`, skipped: n=>(n === 1 ? '1 Produkt bleibt unverändert' : `${n} Produkte bleiben unverändert`), dl: 'Excel herunterladen', err: 'Fehler: ', reviewChanged: 'Die PDP hat sich geändert. Bitte prüfen Sie die neue Version, bevor Sie bestätigen.' },
-    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'مراجعة', 'تنزيل'], rows: (n) => ({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`, prep: (a, b) => `جارٍ تجهيز ${a} / ${b}`, liveP: "من المنتجات المطابقة",
+    ar: { steps: ['إرفاق', 'تجهيز', 'تحقق', 'مراجعة', 'تصحيح', 'تنزيل'], rows: (n) => ({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`, prep: (a, b) => `جارٍ تجهيز ${a} / ${b}`, liveP: "من المنتجات المطابقة",
       skip: n=>`${({ one: 'منتج واحد', two: 'منتجان', few: `${n} منتجات`, many: `${n} منتجًا` })[new Intl.PluralRules('ar').select(n)] || `${n} منتج`} دون تغيير`, view: 'عرض', hide: 'إخفاء', asOf: (d) => `حسب قائمة المنتجات المعروضة للبيع في ${d}`, byStatus: 'حسب عمود Status',
       skipRows: (n) => `${({ one: 'صف واحد', two: 'صفّان', few: `${n} صفوف`, many: `${n} صفًا` })[new Intl.PluralRules('ar').select(n)] || `${n} صف`} في Excel — دون تغيير`, notLive: 'غير معروض للبيع', unknown: 'غير معروف', none: "لا توجد في هذا الملف مطابقات مؤهلة على LG.com.", unmatched: "لم تُؤكَّد المطابقة على LG.com",
 
@@ -41,27 +41,27 @@
   };
   // Check 화면 (덱 2026-11-27 → 그리드 2026-11-28) 문구 — 위 TX 에 덧붙인다
   const TXD = {
-    en: { archive: 'PDP Clinic', w_cmp: 'Couldn’t compare specs', bCmp: 'Couldn’t compare specs with LG.com', prepN: n => `${n} preparing`, retryB: 'Retry', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', sysL: 'Couldn’t prepare on the server · retries failed', sysN: n => `${n} not prepared on the server`, w_sumSys: 'Couldn’t make the Thai summary on the server', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
+    en: { archive: 'PDP Clinic', stStart: 'Starting', stItems: n => `${n} products`, stWrite: n => `Writing AI summaries · ${n}`, stRedo: n => `Preparing again · ${n}`, w_cmp: 'Couldn’t compare specs', bCmp: 'Couldn’t compare specs with LG.com', prepN: n => `${n} preparing`, retryB: 'Retry', rmS: 'Remove', viewAll: (n) => `View all ${n}`, moreBelow: 'More below', back: '← Back', prev: 'Previous', next: 'Next', removedL: 'Removed from this Excel', fReady: 'Ready', noLg: 'No content on lg.com', sysL: 'Couldn’t prepare on the server · retries failed', sysN: n => `${n} not prepared on the server`, w_sumSys: 'Couldn’t make the Thai summary on the server', noneN: n => `${n} with no content on lg.com`, fReview: 'Needs review', aiChk: 'AI checking', goDl: 'Confirm & download',
       okIn: 'Looks good · keep',
       rsFix: (n) => `Fixing ${n} automatically`, rsFixAll: (n) => (n === 1 ? `${n} PDP is being fixed automatically` : `${n} PDPs are being fixed automatically`), undo: 'Undo', undone: 'Removed', rsNeed: (n) => (n === 1 ? `${n} PDP needs checking` : `${n} PDPs need checking`), rsAll: (n) => (n === 1 ? `${n} PDP is ready` : `All ${n} PDPs are ready`), rv: 'Review', redoN: (n) => `Preparing ${n} again…`,
       rcCrawl: 'Fetching from lg.com again…', rcFetch: 'Getting images from lg.com · retrying automatically…', rcDraw: 'Preparing the PDP again…', rcWait: 'Waiting to retry…', rcHint: 'Marked as checked once it succeeds', chk: 'Checked',
       allDone: 'All checked', colModel: 'Model', colDesc: 'Description', imgsN: (n) => `${n} ${n === 1 ? 'image' : 'images'}`, moreRows: (n) => `+ ${n} more ${n === 1 ? 'row' : 'rows'}`, confirmDl: (n) => `Confirm ${n} & download` },
-    th: { archive: 'PDP Clinic', w_cmp: 'เทียบสเปกไม่ได้', bCmp: 'เทียบสเปกกับ LG.com ไม่ได้', prepN: n => `กำลังเตรียม ${n} รายการ`, retryB: 'ลองอีกครั้ง', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', sysL: 'เซิร์ฟเวอร์เตรียมไม่สำเร็จ · ลองใหม่อัตโนมัติไม่สำเร็จ', sysN: n => `เซิร์ฟเวอร์เตรียมไม่สำเร็จ ${n} รายการ`, w_sumSys: 'เซิร์ฟเวอร์สร้างสรุปภาษาไทยไม่สำเร็จ', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
+    th: { archive: 'PDP Clinic', stStart: 'กำลังเริ่ม', stItems: n => `${n} สินค้า`, stWrite: n => `กำลังเขียนสรุป AI · ${n}`, stRedo: n => `กำลังเตรียมใหม่ · ${n}`, w_cmp: 'เทียบสเปกไม่ได้', bCmp: 'เทียบสเปกกับ LG.com ไม่ได้', prepN: n => `กำลังเตรียม ${n} รายการ`, retryB: 'ลองอีกครั้ง', rmS: 'นำออก', viewAll: (n) => `ดูทั้งหมด ${n}`, moreBelow: 'ยังมีอีกด้านล่าง', back: '← กลับ', prev: 'ก่อนหน้า', next: 'ถัดไป', removedL: 'นำออกจาก Excel นี้แล้ว', fReady: 'พร้อม', noLg: 'ไม่มีเนื้อหาบน lg.com', sysL: 'เซิร์ฟเวอร์เตรียมไม่สำเร็จ · ลองใหม่อัตโนมัติไม่สำเร็จ', sysN: n => `เซิร์ฟเวอร์เตรียมไม่สำเร็จ ${n} รายการ`, w_sumSys: 'เซิร์ฟเวอร์สร้างสรุปภาษาไทยไม่สำเร็จ', noneN: n => `ไม่มีเนื้อหาบน lg.com ${n} รายการ`, fReview: 'ต้องตรวจสอบ', aiChk: 'AI กำลังตรวจ', goDl: 'ยืนยันและดาวน์โหลด',
       okIn: 'ใช้ได้ · ใส่ไว้',
       rsFix: (n) => `กำลังแก้อัตโนมัติ ${n} รายการ`, rsFixAll: (n) => `กำลังแก้ PDP อัตโนมัติ ${n} รายการ`, undo: 'เลิกทำ', undone: 'นำออกแล้ว', rsNeed: (n) => `PDP ${n} รายการต้องตรวจสอบ`, rsAll: (n) => `PDP ทั้ง ${n} รายการพร้อมแล้ว`, rv: 'ตรวจสอบ', redoN: (n) => `กำลังเตรียมใหม่ ${n} รายการ…`,
       rcCrawl: 'กำลังดึงข้อมูลจาก lg.com ใหม่…', rcFetch: 'กำลังดึงรูปจาก lg.com · ลองใหม่อัตโนมัติ…', rcDraw: 'กำลังเตรียม PDP ใหม่…', rcWait: 'รอลองใหม่…', rcHint: 'สำเร็จแล้วจะขึ้นว่า “ตรวจแล้ว”', chk: 'ตรวจแล้ว',
       allDone: 'ตรวจครบแล้ว', colModel: 'รุ่น', colDesc: 'รายละเอียด', imgsN: (n) => `${n} รูป`, moreRows: (n) => `+ อีก ${n} แถว`, confirmDl: (n) => `ยืนยัน ${n} รายการและดาวน์โหลด` },
-    ko: { archive: 'PDP Clinic', w_cmp: '스펙 비교 못 함', bCmp: 'LG.com과 스펙을 비교하지 못했어요', prepN: n => `${n}개 준비 중`, retryB: '다시 준비', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', sysL: '서버에서 준비하지 못했어요 · 자동 재시도 실패', sysN: n => `서버에서 준비 못 함 ${n}`, w_sumSys: '서버에서 태국어 요약을 만들지 못했어요', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
+    ko: { archive: 'PDP Clinic', stStart: '시작 중', stItems: n => `제품 ${n}개`, stWrite: n => `AI 요약 작성 중 · ${n}`, stRedo: n => `다시 준비 중 · ${n}`, w_cmp: '스펙 비교 못 함', bCmp: 'LG.com과 스펙을 비교하지 못했어요', prepN: n => `${n}개 준비 중`, retryB: '다시 준비', rmS: '빼기', viewAll: (n) => `전체 ${n}개 보기`, moreBelow: '아래에 더 있어요', back: '← 돌아가기', prev: '이전', next: '다음', removedL: '이번 엑셀에서 뺌', fReady: '준비 완료', noLg: 'lg.com에 내용 없음', sysL: '서버에서 준비하지 못했어요 · 자동 재시도 실패', sysN: n => `서버에서 준비 못 함 ${n}`, w_sumSys: '서버에서 태국어 요약을 만들지 못했어요', noneN: n => `lg.com에 내용 없음 ${n}`, fReview: '검토 필요', aiChk: 'AI 확인 중', goDl: '확인하고 받기',
       okIn: '이대로 포함',
       rsFix: (n) => `${n}개 자동 수정 중`, rsFixAll: (n) => `PDP ${n}개를 자동으로 고치고 있어요`, undo: '되돌리기', undone: '뺐어요', rsNeed: (n) => `확인이 필요한 PDP가 ${n}개 있어요`, rsAll: (n) => `PDP ${n}개 모두 준비됐어요`, rv: '검토', redoN: (n) => `${n}개 다시 준비 중…`,
       rcCrawl: 'lg.com에서 다시 가져오는 중…', rcFetch: 'lg.com에서 이미지를 받는 중 · 자동으로 다시 시도 중…', rcDraw: 'PDP 다시 만드는 중…', rcWait: '재시도 대기 중…', rcHint: '성공하면 확인됨으로 바뀌어요', chk: '확인됨',
       allDone: '모두 확인했어요', colModel: '모델', colDesc: '설명', imgsN: (n) => `이미지 ${n}장`, moreRows: (n) => `+ ${n}행 더`, confirmDl: (n) => `${n}개 확인하고 받기` },
-    de: { archive: 'PDP Clinic', w_cmp: 'Specs nicht verglichen', bCmp: 'Specs nicht mit LG.com verglichen', prepN: n => `${n} in Vorbereitung`, retryB: 'Erneut versuchen', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', sysL: 'Auf dem Server nicht vorbereitet · automatische Versuche fehlgeschlagen', sysN: n => `${n} auf dem Server nicht vorbereitet`, w_sumSys: 'Thai-Zusammenfassung auf dem Server nicht erstellt', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
+    de: { archive: 'PDP Clinic', stStart: 'Wird gestartet', stItems: n => `${n} Produkte`, stWrite: n => `KI-Zusammenfassungen · ${n}`, stRedo: n => `Erneut vorbereiten · ${n}`, w_cmp: 'Specs nicht verglichen', bCmp: 'Specs nicht mit LG.com verglichen', prepN: n => `${n} in Vorbereitung`, retryB: 'Erneut versuchen', rmS: 'Entfernen', viewAll: (n) => `Alle ${n} anzeigen`, moreBelow: 'Weitere unten', back: '← Zurück', prev: 'Zurück', next: 'Weiter', removedL: 'Aus Excel entfernt', fReady: 'Bereit', noLg: 'Kein Inhalt auf lg.com', sysL: 'Auf dem Server nicht vorbereitet · automatische Versuche fehlgeschlagen', sysN: n => `${n} auf dem Server nicht vorbereitet`, w_sumSys: 'Thai-Zusammenfassung auf dem Server nicht erstellt', noneN: n => `${n} ohne Inhalt auf lg.com`, fReview: 'Zu prüfen', aiChk: 'KI-Prüfung', goDl: 'Bestätigen & herunterladen',
       okIn: 'Passt · übernehmen',
       rsFix: (n) => (n === 1 ? `${n} wird automatisch korrigiert` : `${n} werden automatisch korrigiert`), rsFixAll: (n) => (n === 1 ? `${n} PDP wird automatisch korrigiert` : `${n} PDPs werden automatisch korrigiert`), undo: 'Rückgängig', undone: 'Entfernt', rsNeed: (n) => (n === 1 ? `${n} PDP muss geprüft werden` : `${n} PDPs müssen geprüft werden`), rsAll: (n) => (n === 1 ? `${n} PDP ist bereit` : `Alle ${n} PDPs sind bereit`), rv: 'Prüfen', redoN: (n) => (n === 1 ? `${n} wird neu vorbereitet…` : `${n} werden neu vorbereitet…`),
       rcCrawl: 'Wird erneut von lg.com geladen…', rcFetch: 'Bilder werden von lg.com geladen · automatischer neuer Versuch…', rcDraw: 'PDP wird neu erstellt…', rcWait: 'Wartet auf neuen Versuch…', rcHint: 'Bei Erfolg als geprüft markiert', chk: 'Geprüft',
       allDone: 'Alles geprüft', colModel: 'Modell', colDesc: 'Beschreibung', imgsN: (n) => (n === 1 ? '1 Bild' : `${n} Bilder`), moreRows: (n) => (n === 1 ? '+ 1 weitere Zeile' : `+ ${n} weitere Zeilen`), confirmDl: (n) => `${n} bestätigen & herunterladen` },
-    ar: { archive: 'PDP Clinic', w_cmp: 'تعذّرت مقارنة المواصفات', bCmp: 'تعذّرت مقارنة المواصفات مع LG.com', prepN: n => `${n} قيد التجهيز`, retryB: 'إعادة المحاولة', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', sysL: 'تعذّر التجهيز على الخادم · فشلت المحاولات التلقائية', sysN: n => `${n} لم تُجهَّز على الخادم`, w_sumSys: 'تعذّر إنشاء الملخص بالتايلاندية على الخادم', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
+    ar: { archive: 'PDP Clinic', stStart: 'جارٍ البدء', stItems: n => `${n} منتجات`, stWrite: n => `جارٍ كتابة ملخصات الذكاء الاصطناعي · ${n}`, stRedo: n => `إعادة التجهيز · ${n}`, w_cmp: 'تعذّرت مقارنة المواصفات', bCmp: 'تعذّرت مقارنة المواصفات مع LG.com', prepN: n => `${n} قيد التجهيز`, retryB: 'إعادة المحاولة', rmS: 'إزالة', viewAll: (n) => `عرض الكل (${n})`, moreBelow: 'المزيد بالأسفل', back: '→ رجوع', prev: 'السابق', next: 'التالي', removedL: 'أُزيل من ملف Excel هذا', fReady: 'جاهز', noLg: 'لا محتوى على lg.com', sysL: 'تعذّر التجهيز على الخادم · فشلت المحاولات التلقائية', sysN: n => `${n} لم تُجهَّز على الخادم`, w_sumSys: 'تعذّر إنشاء الملخص بالتايلاندية على الخادم', noneN: n => `${n} بلا محتوى على lg.com`, fReview: 'بحاجة إلى مراجعة', aiChk: 'فحص بالذكاء الاصطناعي', goDl: 'تأكيد وتنزيل',
       okIn: 'سليم · تضمين',
       rsFix: (n) => `جارٍ إصلاح ${n} تلقائيًا`, rsFixAll: (n) => `جارٍ إصلاح ${n} PDP تلقائيًا`, undo: 'تراجع', undone: 'تمت الإزالة', rsNeed: (n) => `${n} PDP بحاجة إلى مراجعة`, rsAll: (n) => `جميع صفحات PDP جاهزة (${n})`, rv: 'مراجعة', redoN: (n) => `جارٍ تجهيز ${n} مجددًا…`,
       rcCrawl: 'جارٍ الجلب من lg.com مجددًا…', rcFetch: 'جارٍ جلب الصور من lg.com · إعادة المحاولة تلقائيًا…', rcDraw: 'جارٍ تجهيز PDP مجددًا…', rcWait: 'بانتظار إعادة المحاولة…', rcHint: 'يُعلَّم «تم التحقق» عند النجاح', chk: 'تم التحقق',
@@ -343,6 +343,7 @@
   }
   // wait: 진행 중 그리드 — 서버가 '바뀌면' 답한다(긴 조회, 최대 20초). 예전 서버는 바로 답하므로 아래에서 0.6초 쉬고 다시 묻는다
   async function refresh(core, wait) {
+    if (C.starting) { await C.starting; return; }   // 작업을 아직 만드는 중 — 생기면 바로
     const q = wait && C.job.v != null ? `?wait=1&v=${C.job.v}` : '';
     try { C.job = await core.api(C.api + q); C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
   }
@@ -1331,13 +1332,13 @@
   }
   function download() { if (C.job.file) { const a = document.createElement('a'); a.href = C.job.file; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); } }
   function doneTop(core) {   // 같은 자리에서: 확인 버튼 → 엑셀 받기, 위 한 줄 → 완료
-    steps(core, 4);
+    steps(core, 5);   // Fix(4) 다음 (2026-12-09)
     nav({ step: 'download', view: null, set: null, row: null }, false);
     const line = document.getElementById('dkLine'), bar = document.getElementById('dkBar'); if (!line || !bar) return;
     line.innerHTML = doneLine(core); bar.innerHTML = archiveLink(core) + dlBtn(core);
     if (!reduced()) [line, bar].forEach((x) => x.animate([{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EZ.out }));
   }
-  function doneView(core) { stop(); nav({ step: 'download', view: null, set: null, row: null }, C.push); C.push = false; const sh = sheet(core); pageFrame(core, 4, doneLine(core), archiveLink(core) + dlBtn(core), sh.html); fillSheet(core, sh); }
+  function doneView(core) { stop(); nav({ step: 'download', view: null, set: null, row: null }, C.push); C.push = false; const sh = sheet(core); pageFrame(core, 5, doneLine(core), archiveLink(core) + dlBtn(core), sh.html); fillSheet(core, sh); }
   // Archive 로 가는 링크 하나 (2026-12-01, archive.js): 이 배치에서 바뀐 상품만 보이게 — 변경 전 / 후 · 원래 엑셀은 Archive 에서
   const archiveLink = (core) => {
     if (!['shopee', 'lazada'].includes(C.job.channel)) return '';   // TikTok 은 PDP Clinic(Archive) 에 아직 없다 (2026-12-07)
@@ -1405,6 +1406,13 @@
     const items = live.map((r) => (r.kind === 'bundle'
       ? { row: r.row, title: r.name, bundle: r.p.parts.map((x) => (x.register ? { url: x.url, register: true } : { slug: x.slug })) }
       : r.kind === 'new' ? { row: r.row, url: r.p.url, register: true, alts: r.p.alts, fuzzy: r.p.fuzzy } : { row: r.row, slug: r.p.slug }));
+    // 작업을 만드는 동안(/build, 운영 30개에 36초)에도 그리드로 바로 (2026-12-09 장혁 「갑자기 확 보여지네」) — 고른 제품의 칸이 먼저 서고
+    //   위 줄은 '시작 중'. 작업이 생기면 그 작업으로 바꿔 끼우고 결과가 닿는 대로 채운다
+    C.job = { id: null, v: null, status: 'running', phase: 'start', starting: true, check: {},
+      items: items.map((x) => ({ ...x, model: modelOf(live.find((r) => r.row === x.row) || {}), status: 'queued' })) };
+    C.units = units(C.job);
+    let ready; C.starting = new Promise((r) => { ready = r; });
+    grid(core);
     try {
       C.job = await core.api('/api/v1/bulk/build', { id: d.id, channel: S.channel || d.channel || 'shopee', sheet: d.sheet, descCol: d.cols.desc, country: core.home(), lang: core.L, items, ...(notify ? { notify } : {}), ...(core.ticket ? { ticket: core.ticket } : {}),
         check: { skipModels: k.models.length, skipRows: k.skip.length, by: k.by, asOf: k.asOf } });
@@ -1412,16 +1420,17 @@
       C.api = '/api/v1/bulk/jobs/' + C.job.id;
       if (core.ticket && window.BulkTicket) BulkTicket.refresh();   // 요청 티켓: To Do → In Progress
       core.remember(C.job.id);
+      C.units = units(C.job); C.starting = null; ready();
       C.push = true; listen(core);
-      grid(core);
-    } catch (e) { alertLine(core, C.T.err + e.message); }
+      nav({ job: C.job.id }, false);
+    } catch (e) { C.starting = null; ready(); stop(); C.job = null; prepView(core); alertLine(core, C.T.err + e.message); }
     return true;
   }
   // 오래 걸리는 준비 (2026-11-30 화면 피드백): 다른 Check 화면처럼 위 가운데 버튼 줄 — [뒤로] [제품군 골라서] [CLIA에 있는 것만 먼저] [전체 진행],
   //   그 위 큰 한 줄 '모든 제품 준비까지 약 X', 아래 작은 두 줄과 완료 메일.
   //   [제품군 골라서] 는 같은 자리에서 제품군 목록으로 (허브 목록 · 벌크 화면과 같은 분류, 줄마다 신규 수 · 시간, 고를 때마다 합계 다시)
   //   → { mode: 'all' | 'own' | 'groups', groups: Set('BU:제품군'), email } · [뒤로] 면 null
-  const GORDER = [['MS', ['TV', 'Audio', 'Monitor', 'Laptop', 'Projector', 'Other']], ['HS', ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other']], ['ES', ['AC', 'Purifier', 'Dehumidifier']]];
+  const GORDER = [['MS', ['TV', 'Audio', 'Other']], ['IT', ['Monitor', 'Laptop', 'Projector']], ['HS', ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other']], ['ES', ['AC', 'Purifier', 'Dehumidifier']]];
   // 서버(bulk-eta.js estimate)와 같은 식 — 서버가 보낸 근거(최근 크롤 · 행당 시간 · 동시 수 · 앞의 줄)로
   function estFor(est, crawls, rows) {
     const one = (i) => Math.max(crawls ? (crawls + est.ahead) * est.basis.crawl.p[i] / est.conc : 0, rows * est.basis.row.p[i]) + (crawls ? est.tail || 0 : 0);

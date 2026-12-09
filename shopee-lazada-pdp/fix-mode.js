@@ -32,7 +32,7 @@
   const todo = () => units().filter((u) => !u.bundle && (u.state === 'changes' || u.state === 'retry'));
   const editable = (u) => !!u && !u.bundle && ['changes', 'fixed', 'retry'].includes(u.state);
   const when = (at) => (at ? new Intl.DateTimeFormat(qs.get('lang') || document.documentElement.lang || 'en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(at)) : '');
-  const ORDER = ['MS', 'HS', 'ES'];
+  const ORDER = ['MS', 'IT', 'HS', 'ES'];
 
   // ── 화면 틀: 머리줄을 위 한 줄로, 주소 칸 · 안내 · 승인 상태 · 내보내기 숨김 ──
   function frame() {
@@ -43,6 +43,13 @@
     brand.className = 'fx-brand';
     brand.innerHTML = `<img src="../amazon-aplus/assets/lg-logo-symbol.png" alt="LG"><span>${esc(tx('Shopee / Lazada PDP Content Builder'))}</span>`;
     back.after(brand);
+    // 단계 줄 (2026-12-09 장혁: Fix 는 Review 다음 단계) — 벌크 화면(bulk-check.js steps)과 같은 말 · 수정용 링크로 연 화면은 Fix 만
+    const STEPS = { en: ['Attach', 'Prepare', 'Check', 'Review', 'Fix', 'Download'], th: ['แนบไฟล์', 'เตรียม', 'ตรวจ', 'รีวิว', 'แก้ไข', 'ดาวน์โหลด'], ko: ['첨부', '준비', 'Check', 'Review', '수정', '받기'],
+      de: ['Anhängen', 'Vorbereiten', 'Prüfen', 'Freigeben', 'Korrigieren', 'Herunterladen'], ar: ['إرفاق', 'تجهيز', 'تحقق', 'مراجعة', 'تصحيح', 'تنزيل'] };
+    const sl = STEPS[qs.get('lang')] || STEPS.en, steps = document.createElement('div');
+    steps.className = 'fx-steps'; steps.setAttribute('aria-label', sl[4]);
+    steps.innerHTML = (tok ? [[sl[4], 4]] : sl.map((x, i) => [x, i])).map(([x, i]) => `<span class="ck-st ${i < 4 ? 'ck-d' : i === 4 ? 'ck-o' : ''}"${i === 4 ? ' aria-current="step"' : ''}>${esc(x)}</span>`).join('<span class="ck-sep">›</span>');
+    bar.after(steps);
     const nav = document.createElement('span'); nav.className = 'fx-nav'; nav.id = 'fxNav';
     save.before(nav);
     hd.style.display = 'none';

@@ -19,7 +19,8 @@
 .rv-chip-b[disabled] { opacity: .4; cursor: default; }
 .rv-chip-b:focus-visible, .rv-sel:focus-visible, .rv-fam:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
 .rv-div { width: 1px; height: 20px; background: var(--line); }
-.rv-sel { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--clia-gray-300); background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--clia-gray-900); cursor: pointer; white-space: nowrap; }
+/* 전체 선택 (2026-12-09): 필터 칩과 다르게 — 테두리 없는 체크박스 + 글자 */
+.rv-sel { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px; border: 0; border-radius: 4px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--clia-gray-900); cursor: pointer; white-space: nowrap; }
 .rv-sel[disabled] { opacity: .4; cursor: default; }
 .rv-cb { position: relative; width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid var(--clia-gray-500); background: #fff; flex: none; }
 .rv-sel.on .rv-cb, .rv-sel.part .rv-cb { background: var(--clia-gray-900); border-color: var(--clia-gray-900); }
@@ -27,8 +28,20 @@
 .rv-sel.part .rv-cb::after { content: ''; position: absolute; left: 3px; right: 3px; top: 6px; height: 2px; background: #fff; }
 .rv-n { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; min-width: 0; }
 .rv-n:empty { display: none; }
+/* 선택 막대 (2026-12-09 장혁: 일괄 버튼이 필터 줄에 같은 모양으로 있어 필터처럼 보였다) — 고른 것이 있을 때만 아래 가운데에 */
+.rv-selbar { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; max-width: calc(100vw - 32px); padding: 8px 8px 8px 20px; border-radius: 12px; background: var(--clia-gray-900); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, .24); box-sizing: border-box; }
+.rv-selbar[hidden] { display: none; }
+.rv-selbar .rv-n { color: #fff; white-space: nowrap; }
 .rv-bulk { display: inline-flex; gap: 8px; }
-.rv-bulk .dk-act { min-width: 0; height: 36px; padding: 0 16px; font-size: 14px; white-space: nowrap; }
+.rv-bulk .dk-act { min-width: 0; height: 36px; padding: 0 16px; font-size: 14px; white-space: nowrap; background: transparent; border: 1px solid rgba(255, 255, 255, .4); color: #fff; }
+.rv-bulk .dk-act.pri { background: #fff; border-color: #fff; color: var(--clia-gray-900); }
+.rv-bulk .dk-act:hover:not([disabled]) { border-color: #fff; }
+.rv-bulk .dk-act[disabled] { opacity: .4; }
+.rv-selx { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: none; color: #fff; cursor: pointer; }
+.rv-selx svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.rv-selx:hover { background: rgba(255, 255, 255, .12); }
+.rv-selbar .dk-act:focus-visible, .rv-selx:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.rv-has-sel .rv-grid { padding-bottom: 96px; }   /* 막대가 마지막 줄을 가리지 않게 */
 .rv-fam { height: 36px; max-width: 220px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 999px; background: #fff; font: inherit; font-size: 14px; color: var(--clia-gray-900); }
 .rv-q { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid var(--clia-gray-300); border-radius: 999px; width: 240px; max-width: 100%; background: #fff; box-sizing: border-box; }
 .rv-q svg { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--clia-gray-500); stroke-width: 2; stroke-linecap: round; }
@@ -150,8 +163,11 @@
   .rv-bar { padding: 0 14px 12px; }
   .rv-chips { margin-inline: -14px; padding-inline: 14px; }
   .rv-row1 #rvGo { flex: 1 1 100%; }
+  .rv-selbar { left: 12px; right: 12px; bottom: 12px; transform: none; max-width: none; flex-wrap: wrap; gap: 8px; padding: 8px 8px 8px 16px; }
+  .rv-selbar .rv-n { flex: 1; }
   .rv-bulk { flex: 1 1 100%; order: 3; }
   .rv-bulk .dk-act { flex: 1 1 0; padding: 0 8px; font-size: 13px; white-space: normal; line-height: 1.15; }
+  .rv-has-sel .rv-grid { padding-bottom: 140px; }
   .rv-ck { width: 26px; height: 26px; top: 6px; inset-inline-start: 6px; }
 }
 
@@ -289,6 +305,10 @@
 .dk-pop-crop img { display: block; width: 100%; height: auto; }
 .dk-pop-txt { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dk-pop-html { overflow-wrap: anywhere; }
+.dk-pop-txt img { display: block; max-width: 100%; height: auto; margin: 8px 0; }
+.dk-pop-imgs { display: grid; gap: 8px; margin-bottom: 16px; }
+.dk-pop-imgs img { display: block; width: 100%; height: auto; border-radius: var(--clia-radius-sm); }
+.dk-pop-url { display: block; color: var(--clia-gray-600); }
 .dk-pop-html img { max-width: 100%; height: auto; }
 .dk-pop-html table { border-collapse: collapse; } .dk-pop-html td, .dk-pop-html th { border: 1px solid var(--clia-gray-200); padding: 4px 6px; }
 .dk-pop-none { color: var(--clia-gray-600); } .dk-pop-none p { margin: 8px 0 12px; }

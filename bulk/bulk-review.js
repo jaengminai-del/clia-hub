@@ -62,12 +62,12 @@
   Object.assign(TR.ko, { reviewedL: '검토', leftN: (n) => `${n}개 남음`, leftOf: (n, N) => `${N}개 중 ${n}개 남음`, navL: '제품군' });
   Object.assign(TR.de, { reviewedL: 'Geprüft', leftN: (n) => `${n} offen`, leftOf: (n, N) => `${n} von ${N} offen`, navL: 'Produktgruppen' });
   Object.assign(TR.ar, { reviewedL: 'تمت المراجعة', leftN: (n) => `متبقٍ ${n}`, leftOf: (n, N) => `متبقٍ ${n} من ${N}`, navL: 'مجموعات المنتجات' });
-  // Fix = Build (2026-12-08): 위 줄 [Fix N] · [Review complete] · 승인된 것만 받기 · 'Fixed' 칩
-  Object.assign(TR.en, { stFixed: 'Fixed', fixN: (n) => `Fix ${n}`, rvDone: 'Review complete', dlApproved: (n) => `Download approved (${n})` });
-  Object.assign(TR.th, { stFixed: 'แก้แล้ว', fixN: (n) => `แก้ไข ${n}`, rvDone: 'ตรวจเสร็จแล้ว', dlApproved: (n) => `ดาวน์โหลดที่อนุมัติ (${n})` });
-  Object.assign(TR.ko, { stFixed: '수정됨', fixN: (n) => `수정 ${n}`, rvDone: '검토 완료', dlApproved: (n) => `승인된 것만 받기 (${n})` });
-  Object.assign(TR.de, { stFixed: 'Korrigiert', fixN: (n) => `${n} korrigieren`, rvDone: 'Prüfung abgeschlossen', dlApproved: (n) => `Freigegebene herunterladen (${n})` });
-  Object.assign(TR.ar, { stFixed: 'تم التصحيح', fixN: (n) => `تصحيح ${n}`, rvDone: 'اكتملت المراجعة', dlApproved: (n) => `تنزيل المعتمد (${n})` });
+  // Fix = Build (2026-12-08): 위 줄 [Next] (2026-12-09 — 'Fix N' → Next, 다음 단계 Fix 빌더로) · [Review complete] · 승인된 것만 받기 · 'Fixed' 칩
+  Object.assign(TR.en, { stFixed: 'Fixed', next: 'Next', rvDone: 'Review complete', dlApproved: (n) => `Download approved (${n})` });
+  Object.assign(TR.th, { stFixed: 'แก้แล้ว', next: 'ถัดไป', rvDone: 'ตรวจเสร็จแล้ว', dlApproved: (n) => `ดาวน์โหลดที่อนุมัติ (${n})` });
+  Object.assign(TR.ko, { stFixed: '수정됨', next: '다음', rvDone: '검토 완료', dlApproved: (n) => `승인된 것만 받기 (${n})` });
+  Object.assign(TR.de, { stFixed: 'Korrigiert', next: 'Weiter', rvDone: 'Prüfung abgeschlossen', dlApproved: (n) => `Freigegebene herunterladen (${n})` });
+  Object.assign(TR.ar, { stFixed: 'تم التصحيح', next: 'التالي', rvDone: 'اكتملت المراجعة', dlApproved: (n) => `تنزيل المعتمد (${n})` });
   Object.assign(TR.en, { fixLink: 'Fix link' }); Object.assign(TR.th, { fixLink: 'ลิงก์แก้ไข' }); Object.assign(TR.ko, { fixLink: '수정용 링크' }); Object.assign(TR.de, { fixLink: 'Korrektur-Link' }); Object.assign(TR.ar, { fixLink: 'رابط التصحيح' });
   for (const [l, x] of Object.entries({ en: 'Fixed', th: 'แก้แล้ว', ko: '수정됨', de: 'Korrigiert', ar: 'تم التصحيح' })) TR[l].acts = { ...TR[l].acts, fixed: x };
   window.BULK_RV_TX = TR;   // bulk-check.js 하나씩 보기도 같은 말 (approve · reqChanges · restore · st*)
@@ -279,13 +279,15 @@
       <div class="rv-bar" id="rvBar">
         <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share ? '' : '<span class="rv-go" id="rvGo"></span>'}</div>
         <div class="rv-row">
-          <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button><b class="rv-n" id="rvN"></b>
-          <span class="rv-bulk"><button class="dk-act" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button></span>
+          <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button>
           <span class="sp"></span>
           <label class="sbox rv-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rvQ" autocomplete="off" aria-label="Search" value="${e(F.q)}"></label>
         </div></div>
       <div class="rv-body"><nav class="clia-card rv-nav" id="rvNav" aria-label="${e(T.navL)}"></nav>
-      <div class="gd-list" id="rvList"><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div></div><div id="ckGo"></div>`;
+      <div class="gd-list" id="rvList"><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div>
+      <div class="rv-selbar" id="rvSelBar" role="toolbar" aria-label="${e(T.selAll)}" hidden><b class="rv-n" id="rvN"></b>
+        <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button></span>
+        <button class="rv-selx" id="rvSelX" type="button" aria-label="${e(T.cancel || 'Cancel')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div><div id="ckGo"></div>`;
     const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
     const R = L = { alive: true, tiles: new Map(), polling: false };
     C.off = () => { R.alive = false; };
@@ -312,13 +314,18 @@
     function prog() {
       const nums = byId('rvNums'); if (!nums) return;
       const C2 = k.ctx(), us = C2.units, N = us.length, done = us.filter(k.settled).length, rg = C2.job.reg, regOn = !!(rg && rg.total);
-      const fetching = regOn && rg.done < rg.total && !done;
-      const h = fetching ? `<div class="gd-n gd-fetch"><b>${e(C2.T.regFetch)}</b></div>` : `<div class="gd-n"><span>${e(C2.T.aiChk)}</span><b>${done}</b><span class="of">/ ${N}</span></div>`;
+      const fetching = regOn && rg.done < rg.total && !done, starting = !!C2.job.starting;
+      const h = starting ? `<div class="gd-n gd-fetch"><b>${e(C2.T.stStart)}</b></div>`
+        : fetching ? `<div class="gd-n gd-fetch"><b>${e(C2.T.regFetch)}</b></div>` : `<div class="gd-n"><span>${e(C2.T.aiChk)}</span><b>${done}</b><span class="of">/ ${N}</span></div>`;
       if (nums._h !== h) { nums._h = h; nums.innerHTML = h; }
       if (regOn) R.pct = Math.max(R.pct || 0, C2.job.pct || 0);
       byId('rvPct').textContent = regOn ? k.pctText(R.pct) : '';
       byId('rvProg').style.width = (regOn ? R.pct : done / Math.max(1, N) * 100) + '%';
-      const note = byId('rvNote'); note.textContent = regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '';
+      // 지금 단계 (2026-12-09 장혁): 시작 중 · AI 요약 작성 중 n (PDP 를 그리고 요약하는 제품) · 다시 준비 중 n (뒤에서 다시 가져오기 · 그리기)
+      const writeN = us.filter((u) => !k.settled(u) && u.some((x) => x.status === 'working')).length;
+      const redoN = us.filter((u) => k.settled(u) && u.some((x) => x.retrying)).length;
+      const stage = starting ? C2.T.stItems(N) : [writeN ? C2.T.stWrite(writeN) : '', redoN ? C2.T.stRedo(redoN) : ''].filter(Boolean).join(' · ');
+      const note = byId('rvNote'); note.textContent = [regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '', stage].filter(Boolean).join(' · ');
       note.parentElement.classList.toggle('two', !!note.textContent);
     }
     function paint() {
@@ -360,6 +367,7 @@
       const nSel = sel.size, all = visKeys.length && visKeys.every((x) => sel.has(x));
       const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !visKeys.length;
       byId('rvN').textContent = nSel ? T.selN(nSel) : '';
+      byId('rvSelBar').hidden = !nSel; byId('rv').classList.toggle('rv-has-sel', !!nSel);   // 일괄 버튼은 고른 것이 있을 때만, 아래 막대에 (2026-12-09 — 필터 줄에 있어 필터처럼 보였다)
       const picked = [...sel].map((x) => unitOf.get(x)).filter(Boolean);
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; });
@@ -380,7 +388,7 @@
       const okN = sts.filter(([, x]) => x === 'approved').length, ready = C2.job.status === 'ready' && !k.running();
       const done = ready && !left && !chg.length && !fixedN && !prepN && okN > 0;
       const h = done ? btn('rvDone', T.rvDone, true)
-        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${okN && ready ? `<a class="rv-dla" id="rvDla" href="${e(`/api/v1/bulk/jobs/${encodeURIComponent(C2.job.id)}/file?approved=1`)}" download>${e(T.dlApproved(okN))}</a>` : ''}${chg.length ? btn('rvFix', T.fixN(chg.length), true, ready ? '' : ' disabled') : ''}`;
+        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${okN && ready ? `<a class="rv-dla" id="rvDla" href="${e(`/api/v1/bulk/jobs/${encodeURIComponent(C2.job.id)}/file?approved=1`)}" download>${e(T.dlApproved(okN))}</a>` : ''}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
       if (go._h === h) return; go._h = h; go.innerHTML = h;
       const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번)
       const f = byId('rvFix'); if (f) f.onclick = () => openFix(chg[0][0][0].row);
@@ -394,7 +402,7 @@
     addEventListener('clia-edit-closed', onEdClosed);
     // ── 왼쪽 BU · 제품군 목록 (2026-12-08) ──
     //   맨 위 '검토 n / N' + 막대(승인 · 수정 요청 · 삭제 · 남은) — 고른 것 합계. 줄은 모두 같은 칸 [체크][이름][N 남음][막대],
-    //   순서 고정(MS → HS → ES, 안에서 허브 목록 순서) · 다 끝난 줄은 흐리게 + ✓ · BU 접기. 이름 = 그것만 · 체크 = 여러 개 · BU 체크 = 아래 전부.
+    //   순서 고정(MS → IT → HS → ES, 안에서 허브 목록 순서) · 다 끝난 줄은 흐리게 + ✓ · BU 접기. 이름 = 그것만 · 체크 = 여러 개 · BU 체크 = 아래 전부.
     //   좁은 화면은 같은 목록을 펼침 상자 하나에 (한 번 열고 바로 체크)
     const folded = new Set();
     // 전체는 위 'All' 칩과 같은 기준 — 준비 중 · 서버에서 준비하지 못한 것도 '남은 것' (시스템 문제가 '다 끝남'으로 보이면 안 된다, #178).
@@ -487,6 +495,7 @@
       for (const x of visKeys) { if (all) sel.delete(x); else sel.add(x); }
       paint();
     };
+    byId('rvSelX').onclick = () => { sel.clear(); paint(); };
     grid.addEventListener('change', (ev) => {
       const t = ev.target.closest('.rv-it'); if (!t || ev.target.type !== 'checkbox') return;
       if (ev.target.checked) sel.add(t._k); else sel.delete(t._k);

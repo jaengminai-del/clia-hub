@@ -46,3 +46,17 @@ test('popup text in five languages', () => {
   assert.equal(P.tx('en').lgB, 'Compare with LG.com');
   assert.equal(P.tx('xx').lg, 'LG.com');
 });
+
+test('As is description: image addresses in plain text show as pictures, other text stays text', () => {
+  const text = 'Big screen <3\nhttps://cf.shopee.test/file/abc.jpg\nSee https://img.test/a.png here\njavascript:alert(1)\nhttp://x.test/"onerror="y';
+  const out = P.textHtml(text);
+  assert.match(out, /<img src="https:\/\/cf\.shopee\.test\/file\/abc\.jpg" alt="" loading="lazy" referrerpolicy="no-referrer">/);
+  assert.match(out, /<img src="https:\/\/img\.test\/a\.png"/);
+  assert.match(out, /Big screen &lt;3/);
+  assert.match(out, /See /);
+  assert.match(out, / here/);
+  assert.doesNotMatch(out, /<img[^>]*javascript|onerror="/);
+  assert.equal(P.textHtml('Line 1\nLine 2'), 'Line 1\nLine 2');
+  assert.equal(P.hasUrl('Line 1\nhttps://a.test/x.jpg'), true);
+  assert.equal(P.hasUrl('Line 1\nLine 2'), false);
+});

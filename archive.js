@@ -541,12 +541,26 @@ function latestVersion(it) {
 }
 const latestText = async (it) => { const occ = latestVersion(it); return getText(occ.o.text || occ.x.text); };
 // 진단 기준 = 가장 최근 '업로드' (CLIA 결과 받기는 진단하지 않는다 — 받은 뒤 다음 업로드 전까지는 'Downloaded')
+//   기준 엑셀을 골라 두었고(Manage Excel, 2026-12-09) 그 엑셀에 이 상품이 있으면 그 업로드의 설명 — 뒤에 올린 테스트 엑셀의 글이 아니라
 function latestUpload(it) {
   const all = it.versions.flatMap((x) => x.seen.map((o) => ({ o, x }))).sort((a, b) => msOf(a.o) - msOf(b.o));
   const ups = all.filter((y) => y.o.kind !== 'clia');
-  return { up: (ups.length ? ups : all).pop(), clia: all.filter((y) => y.o.kind === 'clia').pop() || null };
+  const pin = PINS.get(`${it.market}-${it.country}`), mine = pin ? ups.filter((y) => y.o.upload === pin) : [];
+  return { up: (mine.length ? mine : ups.length ? ups : all).pop(), clia: all.filter((y) => y.o.kind === 'clia').pop() || null };
 }
-const diagText = async (it) => { const { up } = latestUpload(it); return getText(up.o.text || up.x.text); };
+// ── 기준 엑셀 (2026-12-09 장혁: 테스트로 벌크에 올린 엑셀이 실수로 기준이 된다) ──
+//   archive/main/<market>-<cc>.json = { upload, by, at } — 고른 업로드가 그 마켓 · 나라의 기준 (없으면 가장 최근 엑셀).
+//   PINS = 읽어 둔 값 (latestUpload 는 동기라 여기서 읽는다 — 진단 · 목록을 만드는 곳이 먼저 loadPin)
+const PINS = new Map();
+const pinPath = (market, cc) => `archive/main/${market}-${cc}.json`;
+async function loadPin(market, cc) {
+  const k = `${market}-${cc}`;
+  if (!PINS.has(k)) { const x = await getJson(pinPath(market, cc)); PINS.set(k, (x && x.upload) || null); }
+  return PINS.get(k);
+}
+// 업로드 기록(새 것 먼저)에서 기준 엑셀: 고른 것(원본 사본이 있는 설명 파일) → 없으면 가장 최근 설명 파일
+const pickMain = (ups, pin, needFile) => (pin && ups.find((m) => m.upload === pin && m.kind !== 'status-list' && m.file)) || ups.find((m) => m.kind !== 'status-list' && (!needFile || m.file)) || null;
+const diagText = async (it) => { await loadPin(it.market, it.country); const { up } = latestUpload(it); return getText(up.o.text || up.x.text); };
 
 // ── PDP Clinic 진단 (2026-12-03) — 기준 숫자는 여기 한 곳 ──
 //   Needs fix (fix): 설명 없음 · 이미지 0장 · 글 50자 미만(테스트 문구) · 이미지 1–3장 · 안 열리는 이미지 · 폭 700px 미만 · 선명도 0.40 미만
@@ -613,6 +627,7 @@ async function diagnoseText(market, cc, text) {
 // 마켓이 세는 설명 글자 수 (이미지 주소만 있는 줄은 빼고) — Shopee 3,000자 한도
 const textLen = (text) => String(text || '').split(/\r?\n/).filter((l) => !URL_LINE.test(l.trim())).join('\n').trim().length;
 async function indexEntry(it) {
+  await loadPin(it.market, it.country);
   const { up: occ, clia } = latestUpload(it);
   const text = await getText(occ.o.text || occ.x.text);
   const d = await diagnoseText(it.market, it.country, text), info = d.info;
@@ -1244,6 +1259,7 @@ function dropVerdict(it, by, why) { logVerdict(it, { v: null, by, at: Date.now()
 /** 판정 저장 (v: 'fix' | 'good' | null=지우기) → 목록 줄 (묶음 포함). who = 로그인 계정 { id, name } (계정 꺼짐이면 null) */
 async function setVerdict(market, cc, pid, v, who) {
   if (v !== null && !VERDICTS.includes(v)) return { error: 'bad verdict' };
+  await loadPin(market, cc);
   let entry = null;
   const ok = await locked(itemPath(market, cc, pid), async () => {
     const it = await getJson(itemPath(market, cc, pid));
@@ -1456,6 +1472,7 @@ router.post('/api/v1/archive/upload', express.raw({ type: () => true, limit: '40
 const latestMemo = new Map();
 async function uploadsOf(market, cc) {
   const k = `${market}-${cc}`, m = !dry() && latestMemo.get(k);   // 미리 보기(dry-run) 안에서는 기억을 읽지도 쓰지도 않는다
+  await loadPin(market, cc);
   if (m && Date.now() - m.at < 30000) return m.v;
   const v = [];
   for (const key of await listKeys('archive/uploads/')) {
@@ -1475,14 +1492,17 @@ async function uploadsOf(market, cc) {
  */
 const HIST_MAX = 200;
 async function uploadHistory(market, cc) {
-  const all = [...(await uploadsOf(market, cc))].sort((p, q) => (q.uploadAt || q.ms || 0) - (p.uploadAt || p.ms || 0));
-  return { uploadsN: all.length, uploads: all.slice(0, HIST_MAX).map((m) => {
-    const st = m.stats || {}, base = { upload: m.upload, file: !!m.file, uploadAt: m.uploadAt || m.ms || null, at: m.at, fileName: m.fileName, kind: m.kind === 'status-list' ? 'status-list' : 'upload', by: m.by ? String(m.by.name || m.by.id || '') : '' };
+  const ups = await uploadsOf(market, cc), pin = PINS.get(`${market}-${cc}`) || null, main = pickMain(ups, pin, false);
+  const pinned = !!(pin && main && main.upload === pin);   // 고른 엑셀이 지금 기준인지 (고른 기록이 지워졌으면 false — 가장 최근 엑셀)
+  const all = [...ups].sort((p, q) => (q.uploadAt || q.ms || 0) - (p.uploadAt || p.ms || 0));
+  return { uploadsN: all.length, mainPinned: pinned, mainUpload: main ? main.upload : null, uploads: all.slice(0, HIST_MAX).map((m) => {
+    const st = m.stats || {}, base = { upload: m.upload, file: !!m.file, uploadAt: m.uploadAt || m.ms || null, at: m.at, fileName: m.fileName, kind: m.kind === 'status-list' ? 'status-list' : 'upload', by: m.by ? String(m.by.name || m.by.id || '') : '',
+      main: !!main && m.upload === main.upload };
     return m.kind === 'status-list' ? { ...base, live: st.live || 0, notLive: st.notLive || 0 }
       : { ...base, products: Object.keys(m.items || {}).length, new: st.newItems || 0, changed: st.newVersions || 0, same: st.same || 0 };
   }) };
 }
-const latestUploadOfMemo = async (market, cc) => (await uploadsOf(market, cc)).find((m) => m.kind !== 'status-list' && m.file) || null;
+const latestUploadOfMemo = async (market, cc) => { const ups = await uploadsOf(market, cc); return pickMain(ups, PINS.get(`${market}-${cc}`), true); };   // 기준 엑셀 (고른 것 → 가장 최근)
 /**
  * 숫자의 기준 = 그 마켓 · 나라의 최신 엑셀 한 장 (2026-12-04 장혁님: 누적이 아니라 대체)
  *   상품: 가장 최근 업로드(설명 칸 있는 파일, 상태 목록 말고)에 있는 상품만 — 예전 파일에만 있던 상품은 숫자에서 빠진다 (기록 · 버전은 그대로).
@@ -1503,7 +1523,7 @@ async function listStatuses(m, idx) {   // 상태 목록 하나 → Map(pid → 
 }
 async function latestScope(market, cc) {
   const ups = await uploadsOf(market, cc);
-  const man = ups.find((m) => m.kind !== 'status-list');
+  const man = pickMain(ups, PINS.get(`${market}-${cc}`), false);   // 기준 엑셀 (Manage Excel 에서 고른 것 → 가장 최근, 2026-12-09)
   if (!man) return null;
   const day = String(man.at || '').slice(0, 10);
   const newer = ups.filter((m) => m.kind === 'status-list' && m.day >= day);   // 최신 엑셀과 같은 날 · 더 새 상태 목록 (uploadsOf 순서 = 새 것 먼저)
@@ -1545,6 +1565,25 @@ router.get('/api/v1/archive/upload/file', async (req, res) => {
   const bytes = await getFile(man.file);
   if (!bytes) return res.status(404).json({ error: 'file not found' });
   sendXlsx(res, { name: man.fileName || 'upload.xlsx', bytes });
+});
+//   POST /api/v1/archive/main { market, country, upload | null } → { market, country, upload, pinned } — 기준 엑셀 고르기 (null = 가장 최근 엑셀로)
+//   고른 업로드는 그 마켓 · 나라의 설명 파일(원본 사본 있음)이어야 한다. 바꾸면 그 묶음의 목록을 다시 만든다 (상세 PDP · 숫자가 그 엑셀 기준)
+router.post('/api/v1/archive/main', express.json(), async (req, res) => {
+  const b = req.body || {}, { market, country } = params(b);
+  if (!market || !country || !(b.upload === null || /^[0-9a-f]{16}$/.test(String(b.upload || '')))) return res.status(400).json({ error: 'market, country and upload (or null) required' });
+  if (b.upload) {
+    const man = await getJson(`archive/uploads/${b.upload}.json`);
+    if (!man || man.market !== market || man.country !== country || man.kind === 'status-list' || !man.file) return res.status(404).json({ error: 'not found' });
+  }
+  const by = req.user && req.user.kind === 'user' ? { id: String(req.user.id), name: String(req.user.name || '').slice(0, 80) } : null;
+  await putJson(pinPath(market, country), { upload: b.upload || null, by, at: Date.now() });
+  PINS.set(`${market}-${country}`, b.upload || null);
+  latestMemo.delete(`${market}-${country}`); scopeMemo.delete(`${market}-${country}`);
+  const items = [];
+  for (const k of await listKeys(`archive/items/${market}/${country}/`)) { const it = await getJson(k); if (it && it.versions.length) items.push(it); }
+  if (items.length) await saveIndex(market, country, items);
+  console.log(`[archive] main ${market}/${country} → ${b.upload || 'latest'} (${items.length} items)`);
+  res.json({ market, country, upload: b.upload || null, pinned: !!b.upload });
 });
 //   POST /api/v1/archive/clinic { market, country, pids } → { token, url, inFile, missing } — 저장해 둔 가장 최근 업로드 파일 전체 + 고른 상품만
 router.post('/api/v1/archive/clinic', express.json(), async (req, res) => {

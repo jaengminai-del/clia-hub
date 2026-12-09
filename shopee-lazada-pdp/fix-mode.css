@@ -8,7 +8,12 @@
 .fx-dead .panel-left, .fx-dead #fxRail, .fx-dead #sectionsPanel { display: none !important; }   /* 링크가 틀렸거나 꺼짐: 알림 한 줄만 */
 /* 위 한 줄 */
 .fx-brand { display: flex; align-items: center; gap: 12px; min-width: 0; padding-inline-start: 8px; font-size: 14px; font-weight: 700; color: var(--clia-gray-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fx-brand img { width: 28px; height: 28px; flex: none; }
+.fx-brand img { width: auto; height: 24px; flex: none; }   /* 로고 그림은 가로로 길다 (1596×703) — 높이만 정해 찌그러지지 않게 (2026-12-09) */
+/* 단계 줄 (2026-12-09): 벌크 화면과 같은 모양 — Review 다음 Fix */
+.fx-steps { flex: none; display: flex; gap: 10px; align-items: center; justify-content: center; height: 44px; background: #fff; border-bottom: 1px solid var(--clia-gray-200); font-size: 13px; }
+.fx-steps .ck-st { color: var(--clia-gray-500); font-weight: 500; } .fx-steps .ck-st.ck-d { color: var(--clia-gray-600); } .fx-steps .ck-st.ck-o { color: var(--clia-gray-900); font-weight: 700; }
+.fx-steps .ck-sep { color: var(--clia-gray-300); }
+.fx-dead .fx-steps { display: none; }
 .fx-nav { display: flex; align-items: center; gap: 12px; margin-inline-start: auto; font-size: 14px; font-weight: 700; color: var(--clia-gray-900); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .fx-arw { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--clia-gray-300); background: #fff; color: var(--clia-gray-900); font: 400 18px/1 var(--clia-font); cursor: pointer; }
 .fx-arw:hover:not([disabled]) { border-color: var(--clia-gray-700); }

@@ -226,8 +226,8 @@ test('Clinic page: result line, red failure line, totals, SKU total, upload hist
   for (const r of rows) assert.match(r[0], /^[A-Z][a-z]{2} \d{1,2}, \d\d:\d\d$/, r[0]);   // 올린 때 = 날짜 · 시각 (엑셀 날짜 아님)
   assert.deepEqual(rows.map((r) => r.slice(1)), [
     ['Shopee_LG_Mapping_261203.xlsxLive status', 'Live 1 · Not live 1', 'Download'],
-    [F2, '6', '1', '1', '4', 'Download'],
-    [F1, '5', '5', '0', '0', 'Download']]);
+    [F2 + 'Main · latest', '6', '1', '1', '4', 'Download'],   // 기준 엑셀 (고른 것이 없으면 가장 최근, 2026-12-09)
+    [F1, '5', '5', '0', '0', 'Use as mainDownload']]);
   // 'Download' = 그때 올린 엑셀 그대로 (파일 이름 그대로)
   const [d2] = await Promise.all([pg.waitForEvent('download'), pg.click('#ups tbody tr:nth-child(2) td.dl a')]);
   assert.equal(d2.suggestedFilename(), F2);
