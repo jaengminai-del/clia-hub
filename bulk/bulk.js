@@ -450,13 +450,15 @@
     // 알림 고르기: 오래 걸릴 작업(새로 등록 포함 또는 상품 40개 초과)에만
     // 버튼 하나: 끝났고 선택이 그대로면 '엑셀 받기', 아니면 '내보내기 / 다시 내보내기 (N)' — 늘 같은 자리
     // 검토·승인 (approvals.js): 잠금이 켜져 있고 승인 전 상품이 있으면 엑셀 받기를 잠근다
-    const apLock = !!(j && j.approval && j.approval.gate && j.approval.pending > 0);
-    const dlNow = !!(j && j.status === 'ready' && !S.busy && sameAsJob() && !apLock);
-    $('export').classList.toggle('hidden', dlNow || running);
+    // 승인이 다 끝나기 전엔 받기 잠김 (2026-12-09 — 일반 Bulk 도. 서버가 file 을 주지 않는다) — 버튼은 그 자리에 잠긴 모양으로
+    const apLock = !!(j && (j.dlLock || (j.approval && j.approval.gate && j.approval.pending > 0)));
+    const dlShow = !!(j && j.status === 'ready' && !S.busy && sameAsJob()), dlNow = dlShow && !apLock && !!j.file;
+    $('export').classList.toggle('hidden', dlShow || running);
     $('export').textContent = S.busy ? t('exporting') : (j && !running ? t('expAgain', c.length) : t('exp', c.length));
     $('export').disabled = S.busy || !c.length || !S.channel || !S.data.cols.desc;
-    $('dl').classList.toggle('hidden', !dlNow);
-    if (j && j.file) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); }
+    $('dl').classList.toggle('hidden', !dlShow);
+    if (dlNow) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); $('dl').removeAttribute('aria-disabled'); $('dl').dataset.i = 'dlAgain'; $('dl').textContent = t('dlAgain'); }
+    else if (dlShow) { $('dl').removeAttribute('href'); $('dl').removeAttribute('download'); $('dl').setAttribute('aria-disabled', 'true'); $('dl').dataset.i = 'dlLocked'; $('dl').textContent = t('dlLocked'); }
     $('again').disabled = S.busy;
     if (DW.row != null) fillDetail();
   }

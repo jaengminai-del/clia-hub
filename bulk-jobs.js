@@ -242,8 +242,9 @@ async function workbookMatches(j, bytes, proofs) {
   } catch (_) { return false; }
 }
 const included = it => it.status === 'ok' && !excluded(it) && !sysHeld(it);
-// 수정 요청이 남은 채 받기: 기본은 경고만(화면), BULK_CHANGES_GATE=block 이면 서버가 막는다 (장혁 결정용 설정 하나)
-const changesGate = () => (process.env.BULK_CHANGES_GATE === 'block' ? 'block' : 'warn');
+// 다운로드 = 그 작업의 승인이 다 끝난 뒤에만 (2026-12-09 장혁님 결정). 수정 요청이 남은 행이 있으면 늘 막는다
+//   (예전: 기본은 경고만, BULK_CHANGES_GATE=block 일 때만 막음 — 그 설정은 이제 읽지 않는다)
+const changesGate = () => 'block';
 // lg.com 화면에 기능 섹션도 스펙도 없는 제품 (lg-visibility 가 페이지 데이터에만 있는 섹션을 다 숨김, 예: T2310NBTB): 만들 PDP 가 없다 —
 //   실패가 아니라 'lg.com 에 내용 없음', 엑셀 행은 그대로 (2026-11-28 결정: lg.com 에 있는데 못 가져온 것만 오류)
 function lgEmpty(slug) {
@@ -264,12 +265,14 @@ function deliveryDenial(j) {
         it.checkedContentDigest !== it.contentDigest))) {
     return { status: 409, error: 'Some PDPs are incomplete or need review again', code: 'pdp_export_blocked' };
   }
-  if (j.check && changesGate() === 'block' && j.items.some(it => it.check === 'changes')) {
+  if (j.check && j.items.some(it => it.check === 'changes')) {
     return { status: 409, error: 'Some products have change requests', code: 'changes_requested',
       changes: units(j.items.filter(it => it.check === 'changes')).length };
   }
   const approvals = require('./approvals');
-  if (approvals.gateOn()) {
+  // 일반 Bulk (Check 없음): 끝나자마자 받던 것을 제품 승인(Review)이 다 끝난 뒤로 — APPROVAL_GATE 와 상관없이.
+  //   Check 작업은 위에서 모든 행 확인(= 승인)을 이미 봤다. APPROVAL_GATE=1 이면 제품 승인 기록까지 (예전 그대로)
+  if (!j.check || approvals.gateOn()) {
     const pending = approvals.pendingOf(j.items, j.check ? j.channel : undefined);
     if (pending.length) return { status: 409, error: 'not approved', code: 'not_approved', pending: pending.length,
       models: pending.slice(0, 20).map(x => x.model || x.slug) };
@@ -371,7 +374,8 @@ function jobView(j) {
     reg: { total: reg.all.size, done: reg.done.size }, eta: done ? null : remaining(j, reg), pct: pctOf(j, done),
     review: its.filter((x) => (x.flags || []).some((f) => f.sev !== 'info' && f.sev !== 'sys')).length,
     notify: j.notify ? { email: !!j.notify.email, sent: !!j.notify.sent } : null,
-    skus: j.skus || [], items: its, file: j.status === 'ready' && (!j.check || !deliveryDenial(j)) ? `/api/v1/bulk/jobs/${j.id}/file` : null, fileName: j.outName, at: j.at, finishedAt: j.finishedAt,
+    skus: j.skus || [], items: its, file: j.status === 'ready' && !deliveryDenial(j) ? `/api/v1/bulk/jobs/${j.id}/file` : null,
+    dlLock: j.status === 'ready' ? ((deliveryDenial(j) || {}).code || (deliveryDenial(j) ? 'locked' : null)) : null,   // 받기 잠김 이유 (버튼을 잠긴 모양으로) fileName: j.outName, at: j.at, finishedAt: j.finishedAt,
     // 벌크 Check (?check=1): 라이브 아닌 것 건너뜀 수 · 확인 · 뺀 수
     // 확인 · 뺀 수는 제품 기준 (같은 제품의 여러 행은 하나) — 진행 막대 · 건너뜀 수와 같은 단위
     check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length,
@@ -380,7 +384,7 @@ function jobView(j) {
     // 공유 링크 (bulk-share.js): 켜져 있으면 만료 시각만 — 토큰은 서버에 해시로만 있다
     share: shareInfo(j), fixShare: shareInfo(j, 'fix'),   // 수정용 링크 (Fix = Build, role 'fix') — 따로 하나
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
-    approval: done ? { gate: approvals.gateOn(), pending: pending.length, models: pending.slice(0, 20).map(x => x.model || x.slug) } : null };
+    approval: done ? { gate: !j.check || approvals.gateOn(), pending: pending.length, models: pending.slice(0, 20).map(x => x.model || x.slug) } : null };
 }
 
 // 신규 등록(크롤)할 주소 · 끝난 주소 (실패 · 중단도 끝난 것으로)
@@ -1276,7 +1280,9 @@ const approvedCurrent = (j, it) => included(it) && !exportBlocked(it) && isCurre
 function deliverApproved(j) {
   return transact(j, async () => {
     if (j.status !== 'ready' || !j.check) return { status: 404, error: 'file not ready' };
-    if (skuConflict(j)) return { status: 409, error: 'SKU and PDP description must use different columns', code: 'sku_description_conflict' };
+    // 「승인된 것만 먼저 받기」도 승인이 다 끝나기 전엔 잠근다 (2026-12-09 장혁님 결정 — 승인 전엔 누구도 · 관리자도)
+    const denial = deliveryDenial(j);
+    if (denial) return denial;
     const rows = j.items.filter((it) => approvedCurrent(j, it));
     if (!rows.length) return { status: 409, error: 'nothing approved yet', code: 'none_approved' };
     const texts = await loadTexts(j);

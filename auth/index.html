@@ -65,10 +65,10 @@ const TX={
    email_taken:'هذا البريد مسجل. سجّل الدخول أو أعد تعيين كلمة المرور.',name_required:'أدخل اسمك.',corp_required:'اختر الشركة التابعة.',password_short:n=>`استخدم ${n} أحرف على الأقل.`,password_long:'كلمة المرور طويلة جدًا.',
    password_is_email:'لا تستخدم بريدك ككلمة مرور.',password_mismatch:'كلمتا المرور غير متطابقتين.',bad_password:'كلمة المرور الحالية غير صحيحة.',link_invalid:'انتهت صلاحية هذا الرابط أو استُخدم. اطلب رابطًا جديدًا.',fail:'حدث خطأ. حاول مرة أخرى.'}},
 };
-const ROLE={en:{admin:'Admin',member:'Member',manager:'Manager',editor:'Editor',viewer:'Viewer'},ko:{admin:'관리자',member:'멤버',manager:'매니저',editor:'에디터',viewer:'뷰어'},
- th:{admin:'ผู้ดูแล',member:'สมาชิก',manager:'ผู้จัดการ',editor:'ผู้แก้ไข',viewer:'ผู้ดู'},de:{admin:'Admin',member:'Mitglied',manager:'Manager',editor:'Bearbeiter',viewer:'Lesen'},
- ar:{admin:'مسؤول',member:'عضو',manager:'مدير',editor:'محرر',viewer:'مشاهد'}};   // 「권한 · 역할」 — auth/roles.js ACCESS_LABEL · ROLE_LABEL 과 같은 말
-const roleText=r=>!r?'':r==='admin'?ROLE[L].admin:ROLE[L][r]?ROLE[L].member+' · '+ROLE[L][r]:r;
+const ROLE={en:{admin:'Admin',editor:'Editor',manager:'Manager',viewer:'Viewer'},ko:{admin:'관리자',editor:'에디터',manager:'매니저',viewer:'뷰어'},
+ th:{admin:'ผู้ดูแล',editor:'ผู้แก้ไข',manager:'ผู้จัดการ',viewer:'ผู้ดู'},de:{admin:'Admin',editor:'Bearbeiter',manager:'Manager',viewer:'Lesen'},
+ ar:{admin:'مسؤول',editor:'محرر',manager:'مدير',viewer:'مشاهد'}};   // 역할 4개 — auth/roles.js ROLE_LABEL 과 같은 말
+const roleText=r=>!r?'':ROLE[L][r]||r;
 const CORPS={uk:['🇬🇧','United Kingdom'],de:['🇩🇪','Germany'],th:['🇹🇭','Thailand'],sg:['🇸🇬','Singapore'],sa:['🇸🇦','Saudi Arabia']};
 const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE 와 같은 값)
 const qs=new URLSearchParams(location.search),hs=new URLSearchParams(location.hash.slice(1));

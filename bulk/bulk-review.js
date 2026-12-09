@@ -201,7 +201,7 @@
       valueOf: (m) => ({ comment: m.querySelector('#rvWhy').value.trim(), pos: pos && m.querySelector('#rvPos') && m.querySelector('#rvPos').checked ? pos : null }) });
   }
 
-  // ── 받기 전: 수정 요청이 남았으면 알림 (서버 설정 BULK_CHANGES_GATE=block 이면 막음) ──
+  // ── 받기 전: 수정 요청이 남았으면 막음 (2026-12-09 — 승인이 다 끝나야 받기. 「승인된 것만 받기」 링크도 없앴다) ──
   async function guardDownload(core) {
     const C = K().ctx(), ck = (C.job && C.job.check) || {}, n = ck.changes || 0, T = tr(core.L);
     if (C.chgOk) { C.chgOk = false; return true; }
@@ -388,7 +388,7 @@
       const okN = sts.filter(([, x]) => x === 'approved').length, ready = C2.job.status === 'ready' && !k.running();
       const done = ready && !left && !chg.length && !fixedN && !prepN && okN > 0;
       const h = done ? btn('rvDone', T.rvDone, true)
-        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${okN && ready ? `<a class="rv-dla" id="rvDla" href="${e(`/api/v1/bulk/jobs/${encodeURIComponent(C2.job.id)}/file?approved=1`)}" download>${e(T.dlApproved(okN))}</a>` : ''}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
+        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
       if (go._h === h) return; go._h = h; go.innerHTML = h;
       const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번)
       const f = byId('rvFix'); if (f) f.onclick = () => openFix(chg[0][0][0].row);

@@ -245,20 +245,16 @@ test('fix link: one per job, name once, only the Fix build — no approving, no 
   assert.equal((await call('GET', `/api/v1/share/${rvTok}`)).status, 200);
 });
 
-test('download approved only: approved rows filled, others keep the original; full download still needs every row decided', async (t) => {
-  const { j, call, base } = await fixture(t);
+test('"download approved only" is locked until every row is approved (2026-12-09): approved + change-requested + pending → 409 for the full file and ?approved=1; the job view has no file and says why', async (t) => {
+  const { j, call } = await fixture(t);
   const [a, b] = j.items;
   await jobs.checkAction(j, [a.row], 'ok', 'Sora', true, reviewedOf([a]));
   await jobs.checkAction(j, [b.row], 'changes', 'Mina');
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/file`)).status, 409);
-  const r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file?approved=1`);
-  assert.equal(r.status, 200);
-  const wb = await xlsx.load(Buffer.from(await r.arrayBuffer()));
-  const rows = wb.sheets.find((x) => x.path === sheet).rows;
-  assert.equal(rows.get(a.row).get(1), MODELS[0] + ' PDP');
-  assert.equal(rows.get(b.row).get(1), MODELS[1] + ' input');
-  assert.equal(rows.get(j.items[2].row).get(1), MODELS[2] + ' input');
-  // 승인된 것이 하나도 없으면 받을 것이 없다
+  const r = await call('GET', `/api/v1/bulk/jobs/${j.id}/file?approved=1`);
+  assert.equal(r.status, 409, 'approved rows are not handed out early');
+  const v = jobs.jobView(j);
+  assert.equal(v.file, null); assert.ok(v.dlLock, 'lock reason for the button');
   await jobs.checkAction(j, [a.row], 'changes', 'Mina');
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/file?approved=1`)).status, 409);
 });

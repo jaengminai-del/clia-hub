@@ -159,15 +159,10 @@ test('share link: create, scoped view, decisions with reviewer name, events, rev
   assert.equal(r.json.check.removed, 1);
   assert.equal(r.json.check.changes, 1);
 
-  // 수정 요청이 남은 엑셀: 기본은 받기 가능(화면이 경고), 수정 요청 행은 원래 내용
-  const bytes = (await jobs.deliver(j)).bytes;
-  assert.ok(bytes, 'warn mode does not block');
-  const rows = (await xlsx.load(bytes)).sheets[0].rows;
-  assert.equal(rows.get(2).get(1), 'alpha PDP');
-  assert.equal(rows.get(3).get(1), 'beta input');
-  assert.equal(rows.get(4).get(1), 'gamma input');
-  process.env.BULK_CHANGES_GATE = 'block';
+  // 수정 요청이 남은 엑셀: 늘 막는다 (2026-12-09 — 승인이 다 끝나야 받기. BULK_CHANGES_GATE=warn 이어도)
   assert.equal((await jobs.deliver(j)).code, 'changes_requested');
+  process.env.BULK_CHANGES_GATE = 'warn';
+  assert.equal((await jobs.deliver(j)).code, 'changes_requested', 'the old warn setting no longer opens it');
   delete process.env.BULK_CHANGES_GATE;
 
   // 수정 요청한 것을 승인 → 엑셀에 다시 들어간다. 삭제한 것은 되돌리기 먼저 (승인은 409)
@@ -234,8 +229,9 @@ test('owner Review: bulk request changes with comment, undo restores pending, se
   let r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2, 3, 4], action: 'changes', by: 'owner', comment: 'Use the new key visual' });
   assert.equal(r.status, 200);
   assert.equal(r.json.check.changes, 3);
-  assert.equal(r.json.check.changesGate, 'warn');
-  assert.ok(r.json.file, 'warn mode keeps the download link');
+  assert.equal(r.json.check.changesGate, 'block');
+  assert.equal(r.json.file, null, 'no download link while change requests remain');
+  assert.equal(r.json.dlLock, 'changes_requested');
   r = await call('POST', `/api/v1/bulk/jobs/${j.id}/check`, { rows: [2], action: 'undo', by: 'owner' });
   assert.equal(j.items[0].check, null);
   assert.equal(approvals.status('alpha').status, 'pending');

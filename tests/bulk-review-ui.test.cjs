@@ -115,9 +115,10 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await pg.locator('#rvOne').count(), 0);
   // 받기는 상태 칩 줄 맨 끝 (2026-12-01) — 위에 따로 있던 버튼 줄은 없다
   assert.equal(await pg.locator('#rvActs').count(), 0);
-  // Fix = Build (2026-12-08): 'Confirm & download' 없음 (AI 통과 자동 승인 없음) — 수정 요청이 있으면 [Fix N], 승인된 것만 받기는 작은 링크
+  // Fix = Build (2026-12-08): 'Confirm & download' 없음 (AI 통과 자동 승인 없음) — 수정 요청이 있으면 [Fix N]
+  // 「승인된 것만 받기」 링크는 없다 (2026-12-09 — 승인이 다 끝나야 받기)
   assert.equal(await pg.locator('.rv-row1 > #rvGo #rvFix').textContent(), 'Next');
-  assert.equal(await pg.locator('#rvGo #rvDla').textContent(), 'Download approved (9)');
+  assert.equal(await pg.locator('#rvGo #rvDla').count(), 0);
   assert.doesNotMatch(await pg.locator('#rvGo').textContent(), /Confirm/);
   const chipsBox = await pg.locator('#rvF').boundingBox(), goBox = await pg.locator('#rvGo').boundingBox();
   assert.ok(Math.abs((chipsBox.y + chipsBox.height / 2) - (goBox.y + goBox.height / 2)) < 4, 'download sits on the chip row');
@@ -680,6 +681,10 @@ test('Review complete opens the download summary once everything is approved or 
   await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
   assert.equal(await pg.locator('#rvDone').count(), 0, 'no Review complete while products are left');
   assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '11 left');
+  // 승인이 다 끝나기 전: 작업에 받기 주소가 없고(잠김 이유만) 서버도 409 — 「승인된 것만 받기」(?approved=1)도
+  assert.deepEqual(await pg.evaluate(async (job) => { const j = await (await fetch(`/api/v1/bulk/jobs/${job}`)).json(); return [j.file, !!j.dlLock]; }, info.job), [null, true]);
+  assert.equal((await pg.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}/file`)).status, info.job)), 409);
+  assert.equal((await pg.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}/file?approved=1`)).status, info.job)), 409);
   await pg.evaluate(async (job) => {   // 남은 것 전부 승인
     const j = await (await fetch(`/api/v1/bulk/jobs/${job}`)).json();
     const its = j.items.filter((x) => x.status === 'ok' && x.check !== 'ok' && x.check !== 'removed');
@@ -701,6 +706,7 @@ test('Review complete opens the download summary once everything is approved or 
   await pg.click('.rv-modal .clia-btn.primary');
   await pg.waitForURL(/step=download/);
   assert.equal(await pg.locator('.ck-st.ck-o').textContent(), 'Download');
+  assert.deepEqual(await pg.locator('#ckDl').evaluate((el) => [el.tagName, el.getAttribute('href')]), ['A', `/api/v1/bulk/jobs/${info.job}/file`], 'unlocked once everything is approved');
   assert.deepEqual(errors, []);
 });
 

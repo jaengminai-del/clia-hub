@@ -43,7 +43,7 @@
 .clia-btn:hover { border-color: var(--clia-gray-700); color: var(--clia-gray-900); }
 .clia-btn.primary { background: var(--clia-brand); border-color: var(--clia-brand); color: #fff; }
 .clia-btn.primary:hover { background: var(--clia-brand-hover); border-color: var(--clia-brand-hover); }
-.clia-btn:disabled { opacity: .5; cursor: default; }
+.clia-btn:disabled, .clia-btn[aria-disabled="true"] { opacity: .5; cursor: default; pointer-events: none; }
 .clia-input { width: 100%; height: 44px; padding: 0 14px; border: 1px solid var(--clia-gray-300); border-radius: 10px; background: #fff; color: var(--clia-gray-900); font: 400 14px var(--clia-font); outline: none; transition: border-color .15s, box-shadow .15s; box-sizing: border-box; }
 .clia-input:focus { border-color: var(--clia-brand); box-shadow: 0 0 0 3px var(--clia-brand-soft); }
 .clia-input::placeholder { color: var(--clia-gray-400); }
