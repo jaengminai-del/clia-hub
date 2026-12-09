@@ -792,7 +792,7 @@ test('LG.com popup: loading state while the capture loads, short status if it ca
   const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
   let mode = 'hold', release; const held = new Promise((r) => { release = r; });
-  await pg.route('**/media/fullshot/**', async (r) => { if (mode === 'hold') { await held; return r.fulfill({ status: 503, body: '' }); } return r.continue(); });
+  await pg.route(/\/media\/fullshot(-t)?\//, async (r) => { if (mode === 'hold') { await held; return r.fulfill({ status: 503, body: '' }); } return r.continue(); });
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=3`);
   await pg.waitForSelector('#dkTools:not([hidden])');
   await pg.click('#dkLgB');
@@ -832,4 +832,44 @@ test('fix builder: the builder home screen never shows while Fix mode loads', { 
   // 보통 빌더 (Fix 아님) 는 그대로 첫 화면
   await pg.goto(`${base}/shopee-lazada-pdp/index.html`);
   await pg.waitForSelector('#introView', { state: 'visible' });
+});
+
+// Compare with LG.com 이 느림 (2026-12-09 장혁 「10초 동안 회색」): 캡처 한 장(960×7791)을 통째로 받던 것 → 위에서부터 자른 조각을 쌓아 맨 위 조각만 와도 첫 화면.
+//   조각이 안 오면 예전처럼 한 장으로
+test('LG.com popup: the capture comes in pieces from the top, the whole image only as a fallback', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  const whole = [], pieces = [];
+  let release; const held = new Promise((r) => { release = r; });
+  await pg.route(/\/media\/fullshot\//, async (r) => { whole.push(r.request().url()); await held; r.abort().catch(() => {}); });   // 한 장은 안 온다
+  await pg.route(/\/media\/fullshot-t\//, async (r) => { const u = r.request().url(); pieces.push(+/\/(\d+)\.webp/.exec(u)[1]); if (/\/0\.webp/.test(u)) return r.continue(); await held; r.abort().catch(() => {}); });   // 맨 위 조각만 온다
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=3`);
+  await pg.waitForSelector('#dkTools:not([hidden])');
+  await pg.click('#dkLgB');
+  await pg.waitForFunction(() => { const c = document.querySelector('#dkPop .dk-pop-crop'); return c && !c.hasAttribute('aria-busy'); }, null, { timeout: 15000 });
+  const g = await pg.evaluate(() => {
+    const c = document.querySelector('#dkPop .dk-pop-crop'), ims = [...c.querySelectorAll('.dk-pop-tiles img')], cr = c.getBoundingClientRect(), r0 = ims[0].getBoundingClientRect();
+    return { n: ims.length, first: ims[0].naturalWidth, offset: Math.round((cr.top - r0.top) / cr.width * 960), heights: ims.map((x) => +x.getAttribute('height')) };
+  });
+  // 합성 캡처 (row 3): 높이 300 + 7×1100 + 400 = 8400, PDP 범위 300 ~ 8000 → 조각 0 ~ 7, 위 300px 는 가려진다
+  assert.equal(g.n, 8); assert.ok(g.first > 0, 'top piece shown'); assert.equal(g.offset, 300);
+  assert.deepEqual(g.heights, Array(8).fill(1000));
+  assert.equal(pieces[0], 0, 'top piece asked first');
+  assert.deepEqual(whole, [], 'the whole capture is not downloaded');
+  // 조각이 안 오면 한 장으로
+  release();
+  await pg.unrouteAll({ behavior: 'ignoreErrors' });
+  await pg.route(/\/media\/fullshot-t\//, (r) => r.fulfill({ status: 404, body: '' }));
+  await pg.keyboard.press('Escape');
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=3`);
+  await pg.waitForSelector('#dkTools:not([hidden])');
+  await pg.click('#dkLgB');
+  await pg.waitForFunction(() => { const im = document.querySelector('#dkPop .dk-pop-crop > img'); return im && im.complete && im.naturalWidth > 0; }, null, { timeout: 15000 });
+  assert.equal(await pg.locator('#dkPop .dk-pop-tiles').count(), 0);
+  assert.deepEqual(errors, []);
 });
