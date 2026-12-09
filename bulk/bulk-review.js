@@ -314,13 +314,18 @@
     function prog() {
       const nums = byId('rvNums'); if (!nums) return;
       const C2 = k.ctx(), us = C2.units, N = us.length, done = us.filter(k.settled).length, rg = C2.job.reg, regOn = !!(rg && rg.total);
-      const fetching = regOn && rg.done < rg.total && !done;
-      const h = fetching ? `<div class="gd-n gd-fetch"><b>${e(C2.T.regFetch)}</b></div>` : `<div class="gd-n"><span>${e(C2.T.aiChk)}</span><b>${done}</b><span class="of">/ ${N}</span></div>`;
+      const fetching = regOn && rg.done < rg.total && !done, starting = !!C2.job.starting;
+      const h = starting ? `<div class="gd-n gd-fetch"><b>${e(C2.T.stStart)}</b></div>`
+        : fetching ? `<div class="gd-n gd-fetch"><b>${e(C2.T.regFetch)}</b></div>` : `<div class="gd-n"><span>${e(C2.T.aiChk)}</span><b>${done}</b><span class="of">/ ${N}</span></div>`;
       if (nums._h !== h) { nums._h = h; nums.innerHTML = h; }
       if (regOn) R.pct = Math.max(R.pct || 0, C2.job.pct || 0);
       byId('rvPct').textContent = regOn ? k.pctText(R.pct) : '';
       byId('rvProg').style.width = (regOn ? R.pct : done / Math.max(1, N) * 100) + '%';
-      const note = byId('rvNote'); note.textContent = regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '';
+      // 지금 단계 (2026-12-09 장혁): 시작 중 · AI 요약 작성 중 n (PDP 를 그리고 요약하는 제품) · 다시 준비 중 n (뒤에서 다시 가져오기 · 그리기)
+      const writeN = us.filter((u) => !k.settled(u) && u.some((x) => x.status === 'working')).length;
+      const redoN = us.filter((u) => k.settled(u) && u.some((x) => x.retrying)).length;
+      const stage = starting ? C2.T.stItems(N) : [writeN ? C2.T.stWrite(writeN) : '', redoN ? C2.T.stRedo(redoN) : ''].filter(Boolean).join(' · ');
+      const note = byId('rvNote'); note.textContent = [regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '', stage].filter(Boolean).join(' · ');
       note.parentElement.classList.toggle('two', !!note.textContent);
     }
     function paint() {
