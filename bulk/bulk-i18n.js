@@ -1,7 +1,7 @@
 /* bulk-i18n.js — 벌크 엑셀 화면 문구 (en · th · ko · de · ar). 화면 언어는 법인 언어(?lang=), 확인용 ?lang=ko */
 window.BULK_TX = {
   en: {
-    past: 'Past uploads', pastNone: 'No uploads yet', pastRows: (n) => `${n} rows`, ps_prep: (n, t) => `Preparing ${n} / ${t}`, ps_review: (n, t) => `Review ${n} / ${t}`, ps_ready: 'Ready to download', ps_got: 'Downloaded', ps_stop: 'Stopped', ps_fail: 'Failed',
+    past: 'Past uploads', pastNone: 'No uploads yet', pastRows: (n) => `${n} row${n === 1 ? '' : 's'}`, ps_prep: (n, t) => `Preparing ${n} / ${t}`, ps_review: (n, t) => `Review ${n} / ${t}`, ps_ready: 'Ready to download', ps_got: 'Downloaded', ps_stop: 'Stopped', ps_fail: 'Failed',
     apPend: (n) => `${n} products awaiting approval — you can download the Excel once all are approved`, apPendOff: (n) => `${n} products awaiting approval (download lock off)`,
     title: 'Bulk Excel', drop: 'Attach the Shopee / Lazada bulk Excel', dropSub: 'Drop an .xlsx file here, or click to browse',
     reading: 'Reading the Excel file', matching: 'Matching products', pWarm: 'Server is loading product data', e_warming_up: ['The server is still loading product data', 'It was just updated or restarted. Try attaching the file again in a minute.'], pCountry: 'Checking the file', pSitemap: 'Loading the LG.com product list', pVerify: 'Checking products on LG.com', pChecked: (d, n) => `${d.toLocaleString()} of ${n.toLocaleString()} SKUs checked`, pMatched: (m) => `${m.toLocaleString()} matched on LG.com`, again: 'Attach another file',
@@ -184,7 +184,7 @@ window.BULK_TX = {
     upFail: '파일을 읽지 못했어요: ', expFail: '내보내지 못했어요: ', leave: '엑셀을 내보내고 있어요. 그래도 닫을까요?',
   },
   de: {
-    past: 'Frühere Uploads', pastNone: 'Noch keine Uploads', pastRows: (n) => `${n} Zeilen`, ps_prep: (n, t) => `Vorbereitung ${n} / ${t}`, ps_review: (n, t) => `Prüfung ${n} / ${t}`, ps_ready: 'Bereit zum Download', ps_got: 'Heruntergeladen', ps_stop: 'Gestoppt', ps_fail: 'Fehlgeschlagen',
+    past: 'Frühere Uploads', pastNone: 'Noch keine Uploads', pastRows: (n) => `${n} Zeile${n === 1 ? '' : 'n'}`, ps_prep: (n, t) => `Vorbereitung ${n} / ${t}`, ps_review: (n, t) => `Prüfung ${n} / ${t}`, ps_ready: 'Bereit zum Download', ps_got: 'Heruntergeladen', ps_stop: 'Gestoppt', ps_fail: 'Fehlgeschlagen',
     apPend: (n) => `${n === 1 ? '1 Produkt' : n + ' Produkte'} noch nicht freigegeben – Download erst möglich, wenn alle freigegeben sind`, apPendOff: (n) => `${n === 1 ? '1 Produkt' : n + ' Produkte'} noch nicht freigegeben (Download-Sperre aus)`,
     title: 'Bulk-Excel', drop: 'Shopee-/Lazada-Bulk-Excel anhängen', dropSub: '.xlsx-Datei hierher ziehen oder zum Auswählen klicken',
     reading: 'Excel-Datei wird gelesen', matching: 'Produkte werden zugeordnet', pWarm: 'Server lädt Produktdaten', e_warming_up: ['Der Server lädt noch die Produktdaten', 'Er wurde gerade aktualisiert oder neu gestartet. Hängen Sie die Datei in etwa einer Minute erneut an.'], pCountry: 'Excel-Datei wird geprüft', pSitemap: 'Produktliste von LG.com wird geladen', pVerify: 'Produkte auf LG.com werden geprüft', pChecked: (d, n) => `${d.toLocaleString()} von ${n.toLocaleString()} SKUs geprüft`, pMatched: (m) => `${m.toLocaleString()} auf LG.com gefunden`, again: 'Andere Datei anhängen',
