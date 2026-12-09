@@ -38,9 +38,16 @@ const EXCLUDE = [
 const shouldSync = (rel) => !EXCLUDE.some((re) => re.test(rel));
 
 // Railway 버킷 변수(BUCKET, ENDPOINT …)와 AWS SDK 프리셋 변수(AWS_*) 모두 지원
-const env = (...names) => names.map((n) => (process.env[n] || '').trim()).find(Boolean) || '';
+// ⚠️ 버킷 이름의 AWS 기본 이름(AWS_S3_BUCKET_NAME · S3_BUCKET)은 Railway 위에서만(또는 CLIA_STORE_AWS=1) — 로컬 · 클라우드 세션에
+//    다른 프로젝트의 AWS 키가 있으면 CLIA 버킷이 빈 채로 그 버킷에 썼다(12-09). 풀리지 않은 Railway 자리표시 ${{…}} 는 빈 값.
+// ⚠️ 테스트(node --test) 안에서는 버킷을 쓰지 않는다 — CLIA_TEST_BUCKET=1 일 때만.
+const env = (...names) => names.map((n) => (process.env[n] || '').trim()).find((v) => v && !v.startsWith('${{')) || '';
+const awsNames = () => !!(process.env.RAILWAY_ENVIRONMENT_ID || process.env.RAILWAY_PROJECT_ID) || process.env.CLIA_STORE_AWS === '1';
+const inTest = () => !!process.env.NODE_TEST_CONTEXT && process.env.CLIA_TEST_BUCKET !== '1';
 function config() {
-  const bucket = env('CLIA_BUCKET', 'BUCKET', 'AWS_S3_BUCKET_NAME', 'S3_BUCKET');
+  if (inTest()) return null;
+  const aws = awsNames();
+  const bucket = env('CLIA_BUCKET', 'BUCKET', ...(aws ? ['AWS_S3_BUCKET_NAME', 'S3_BUCKET'] : []));
   const accessKeyId = env('ACCESS_KEY_ID', 'AWS_ACCESS_KEY_ID');
   const secretAccessKey = env('SECRET_ACCESS_KEY', 'AWS_SECRET_ACCESS_KEY');
   if (!bucket || !accessKeyId || !secretAccessKey) return null;
