@@ -236,7 +236,7 @@ test('Excel membership, locations and approval use one retained PDP, also for sa
 // Review 목록의 BU · 제품군 (2026-12-08): 서버가 lg.com 주소로 — 허브 목록 · Check 시작 화면과 같은 classifyUrl. 화면에 따로 분류표를 두지 않는다
 test('Review groups come from classifyUrl on the lg.com address (bundle = first part)', () => {
   const { classifyUrl } = require('../bulk-catalog');
-  const cases = [['https://www.lg.com/th/tvs/oled-tvs/x1/', 'MS', 'TV'], ['https://www.lg.com/th/speakers/soundbars/x2/', 'MS', 'Audio'], ['https://www.lg.com/th/monitors/gaming/x3/', 'MS', 'Monitor'],
+  const cases = [['https://www.lg.com/th/tvs/oled-tvs/x1/', 'MS', 'TV'], ['https://www.lg.com/th/speakers/soundbars/x2/', 'MS', 'Audio'], ['https://www.lg.com/th/monitors/gaming/x3/', 'IT', 'Monitor'],
     ['https://www.lg.com/th/washer-dryers/x4/', 'HS', 'Washer'], ['https://www.lg.com/th/dryers/heat-pump/x5/', 'HS', 'Dryer'], ['https://www.lg.com/th/refrigerators/side-by-side/x6/', 'HS', 'Fridge'],
     ['https://www.lg.com/th/microwaves/solo/x7/', 'HS', 'Cooking'], ['https://www.lg.com/th/air-conditioners/inverter/x8/', 'ES', 'AC'], ['https://www.lg.com/th/air-purifiers/puricare/x9/', 'ES', 'Purifier']];
   for (const [url, dv, grp] of cases) {

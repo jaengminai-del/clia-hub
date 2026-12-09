@@ -304,7 +304,7 @@ TX.ar=Object.assign({},TX.en,{lgNoPdp:'لا يوجد قسم ميزات (PDP) ع�
 const GRP={ko:{TV:'TV',Audio:'오디오',Monitor:'모니터',Laptop:'노트북',Projector:'프로젝터',Fridge:'냉장고',Washer:'세탁기',Dryer:'건조기',Vacuum:'청소기',Dishwasher:'식기세척기',Cooking:'조리기기',Styler:'스타일러',AC:'에어컨',Purifier:'공기청정기',Dehumidifier:'제습기',Other:'기타'},
  en:{TV:'TV',Audio:'Audio',Monitor:'Monitor',Laptop:'Laptop',Projector:'Projector',Fridge:'Fridge',Washer:'Washer',Dryer:'Dryer',Vacuum:'Vacuum',Dishwasher:'Dishwasher',Cooking:'Cooking',Styler:'Styler',AC:'Air conditioner',Purifier:'Air purifier',Dehumidifier:'Dehumidifier',Other:'Other'},
  th:{TV:'ทีวี',Audio:'เครื่องเสียง',Monitor:'จอมอนิเตอร์',Laptop:'แล็ปท็อป',Projector:'โปรเจกเตอร์',Fridge:'ตู้เย็น',Washer:'เครื่องซักผ้า',Dryer:'เครื่องอบผ้า',Vacuum:'เครื่องดูดฝุ่น',Dishwasher:'เครื่องล้างจาน',Cooking:'เครื่องครัว',Styler:'สไตเลอร์',AC:'เครื่องปรับอากาศ',Purifier:'เครื่องฟอกอากาศ',Dehumidifier:'เครื่องลดความชื้น',Other:'อื่น ๆ'}};
-const GRP_ORDER={MS:['TV','Audio','Monitor','Laptop','Projector','Other'],HS:['Fridge','Washer','Dryer','Vacuum','Dishwasher','Cooking','Styler','Other'],ES:['AC','Purifier','Dehumidifier']};
+const GRP_ORDER={MS:['TV','Audio','Other'],IT:['Monitor','Laptop','Projector'],HS:['Fridge','Washer','Dryer','Vacuum','Dishwasher','Cooking','Styler','Other'],ES:['AC','Purifier','Dehumidifier']};
 const STEPS=['queued','html','slices','summary','fullshot-check','fullshot','analyze'];
 const CHS=['shopee','lazada'];
 const PAGE=120;   // 목록은 120개씩 그린다 (제품이 많아도 가볍게)
@@ -321,7 +321,7 @@ const qLang=(qs.get('lang')||ls.get('clia-review-lang')||'').slice(0,2);
 const S={lang:TX[qLang]?qLang:(qLang==='ko'?'ko':'en'),// 국가는 고르지 않는다 — 허브에 로그인할 때 고른 법인(허브·빌더가 주소로 넘김, 없으면 같은 창의 로그인 정보)만 보인다
   country:(qs.get('country')||qs.get('corp')||(()=>{try{return sessionStorage.getItem('clia_corp')||'';}catch(_){return '';}})()).toLowerCase().replace(/[^a-z]/g,'').slice(0,2),view:ls.get('clia-review-view')==='list'?'list':'grid',   // 기본은 갤러리 (2026-11-25)
   
-  tab:'all',q:'',dv:new Set(['MS','HS','ES']),grp:null,sel:new Set(),page:1,who:ls.get('clia-review-who')||'',gate:false,countries:{}};
+  tab:'all',q:'',dv:new Set(['MS','IT','HS','ES']),grp:null,sel:new Set(),page:1,who:ls.get('clia-review-who')||'',gate:false,countries:{}};
 let DATA=[];        // 목록 (/api/v1/review/list)
 let C=null;         // 비교 화면: { p, ch, d: { shopee, lazada }, st: { shopee, lazada }, seen, flags }
 // 서버 쪽 이유의 오류 원문은 화면에 내지 않는다 (2026-12-07) — 사람이 고칠 내용 문제만 그대로
@@ -379,9 +379,9 @@ function visible(){const f=TABS.find(x=>x[0]===S.tab)[2];return DATA.filter(p=>i
 function renderFilters(){
   const base=DATA.filter(matchQ);
   $('tabs').innerHTML=TABS.map(([k,l,f])=>`<button class="tab ${S.tab===k?'on':''}" onclick="S.tab='${k}';S.page=1;renderList()">${t(l)}<b>${DATA.filter(p=>inFilter(p)&&f(p)).length}</b></button>`).join('');
-  const dvs=['MS','HS','ES'];
-  $('sDv').textContent='BU: '+(S.dv.size===3?t('all'):S.dv.size?[...S.dv].join(', '):t('none'));
-  $('pDv').innerHTML=`<div class="row"><button onclick="S.dv=new Set(['MS','HS','ES']);S.grp=null;renderList()">${t('all')}</button><button onclick="S.dv=new Set();renderList()">${t('none')}</button></div>`+
+  const dvs=['MS','IT','HS','ES'];
+  $('sDv').textContent='BU: '+(S.dv.size===4?t('all'):S.dv.size?[...S.dv].join(', '):t('none'));
+  $('pDv').innerHTML=`<div class="row"><button onclick="S.dv=new Set(['MS','IT','HS','ES']);S.grp=null;renderList()">${t('all')}</button><button onclick="S.dv=new Set();renderList()">${t('none')}</button></div>`+
     dvs.map(d=>`<label><input type="checkbox" ${S.dv.has(d)?'checked':''} onchange="tgDv('${d}',this.checked)">${d}<span class="n">${base.filter(p=>p.dv===d).length}</span></label>`).join('');
   const grps=dvs.filter(d=>S.dv.has(d)).flatMap(d=>GRP_ORDER[d].map(g=>[d,g])).filter(([d,g])=>base.some(p=>p.dv===d&&p.grp===g));
   $('sGrp').textContent=t('grpBtn')+': '+(!S.grp?t('all'):S.grp.size?[...S.grp].map(gname).join(', '):t('none'));

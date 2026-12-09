@@ -32,7 +32,7 @@
   const todo = () => units().filter((u) => !u.bundle && (u.state === 'changes' || u.state === 'retry'));
   const editable = (u) => !!u && !u.bundle && ['changes', 'fixed', 'retry'].includes(u.state);
   const when = (at) => (at ? new Intl.DateTimeFormat(qs.get('lang') || document.documentElement.lang || 'en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(at)) : '');
-  const ORDER = ['MS', 'HS', 'ES'];
+  const ORDER = ['MS', 'IT', 'HS', 'ES'];
 
   // ── 화면 틀: 머리줄을 위 한 줄로, 주소 칸 · 안내 · 승인 상태 · 내보내기 숨김 ──
   function frame() {
