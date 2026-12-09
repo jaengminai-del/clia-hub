@@ -24,7 +24,7 @@ const TX={
   forgotT:'Reset your password',send:'Send reset link',sent:'If this email has an active account, a reset link is on its way. It works once and expires in 60 minutes.',
   setT:'Set a new password',inviteT:'Set your password',setGo:'Save password',setDone:'Password saved',toHub:'Go to CLIA',toAdmin:'Open Admin',linkBad:'This link has expired or was already used. Ask for a new one.',
   pwT:'Change password',pwCur:'Current password',pwNew:'New password',pwSave:'Change password',pwDone:'Password changed. Other devices were signed out.',
-  deniedT:'No access to this page',deniedP:'Your account does not have permission for this page. Ask an admin if you need it.',corpDenied:'This belongs to a corporation your account does not cover.',
+  deniedT:'No access to this page',deniedP:'Your account does not have permission for this page. Ask an admin if you need it.',corpDenied:'This belongs to a corporation your account does not cover.',noCorp:'Your account has no corporation yet. Ask an admin to assign one.',
   e:{peer_password:'Set your own password in CLIA Admin first.',peer_unavailable:'Sign-in is not available right now. Try again in a few minutes.',peer_managed:'Change this in CLIA Admin.',password_same:'Use a password different from the temporary one.',password_change_required:'Set your own password first.',first_name_required:'Enter your first name.',last_name_required:'Enter your last name.',company_required:'Enter the company name.',code_required:'Send the code to your email first.',code_invalid:'The code is not right.',code_expired:'The code expired. Send a new one.',code_tries:'Too many wrong codes. Send a new one.',code_wait:'Wait a minute before sending again.',team_required:'Enter your team.',role_required:'Select your role.',mail_failed:'The email could not be sent. Try again.',bad_login:'Check your email and password.',locked:'Too many tries. Try again in 15 minutes.',rate_limited:'Too many tries. Try again later.',suspended:'This account is suspended. Ask an admin.',bad_email:'Check the email address.',
    email_taken:'This email is already registered. Sign in or reset your password.',name_required:'Enter your name.',corp_required:'Select your corporation.',password_short:n=>`Use at least ${n} characters.`,password_long:'The password is too long.',
    password_is_email:'Do not use your email as the password.',password_mismatch:'The passwords do not match.',bad_password:'The current password is not right.',link_invalid:'This link has expired or was already used. Ask for a new one.',fail:'Something went wrong. Try again.'}},
@@ -33,7 +33,7 @@ const TX={
   forgotT:'비밀번호 재설정',send:'재설정 링크 받기',sent:'이 메일의 활성 계정이 있으면 재설정 링크를 보냈어요. 한 번만 쓸 수 있고 60분 뒤 만료돼요.',
   setT:'새 비밀번호 정하기',inviteT:'비밀번호 정하기',setGo:'저장',setDone:'비밀번호를 저장했어요',toHub:'CLIA로 가기',toAdmin:'어드민 열기',linkBad:'만료됐거나 이미 쓴 링크예요. 새 링크를 받아 주세요.',
   pwT:'비밀번호 바꾸기',pwCur:'지금 비밀번호',pwNew:'새 비밀번호',pwSave:'바꾸기',pwDone:'비밀번호를 바꿨어요. 다른 기기는 로그아웃됐어요.',
-  deniedT:'이 화면을 볼 권한이 없어요',deniedP:'계정에 이 화면 권한이 없어요. 필요하면 관리자에게 요청해 주세요.',corpDenied:'계정의 담당 법인이 아닌 곳이에요.',
+  deniedT:'이 화면을 볼 권한이 없어요',deniedP:'계정에 이 화면 권한이 없어요. 필요하면 관리자에게 요청해 주세요.',corpDenied:'계정의 담당 법인이 아닌 곳이에요.',noCorp:'계정에 담당 법인이 아직 없어요. 관리자에게 법인 지정을 요청해 주세요.',
   e:{peer_password:'먼저 CLIA 어드민에서 내 비밀번호를 정해 주세요.',peer_unavailable:'지금은 로그인할 수 없어요. 몇 분 뒤에 다시 해 주세요.',peer_managed:'CLIA 어드민에서 바꿔 주세요.',password_same:'임시 비밀번호와 다른 비밀번호를 정해 주세요.',password_change_required:'먼저 내 비밀번호를 정해 주세요.',first_name_required:'이름을 적어 주세요.',last_name_required:'성을 적어 주세요.',company_required:'회사 이름을 적어 주세요.',code_required:'먼저 메일로 인증 코드를 받아 주세요.',code_invalid:'인증 코드가 맞지 않아요.',code_expired:'코드가 만료됐어요. 다시 받아 주세요.',code_tries:'틀린 코드가 너무 많아요. 다시 받아 주세요.',code_wait:'1분 뒤에 다시 받아 주세요.',team_required:'팀을 적어 주세요.',role_required:'역할을 골라 주세요.',mail_failed:'메일을 보내지 못했어요. 다시 해 주세요.',bad_login:'메일과 비밀번호를 확인해 주세요.',locked:'시도가 너무 많아요. 15분 뒤에 다시 해 주세요.',rate_limited:'시도가 너무 많아요. 잠시 뒤에 다시 해 주세요.',suspended:'중지된 계정이에요. 관리자에게 문의해 주세요.',bad_email:'메일 주소를 확인해 주세요.',
    email_taken:'이미 가입된 메일이에요. 로그인하거나 비밀번호를 재설정해 주세요.',name_required:'이름을 적어 주세요.',corp_required:'법인을 골라 주세요.',password_short:n=>`${n}자 이상으로 정해 주세요.`,password_long:'비밀번호가 너무 길어요.',
    password_is_email:'메일 주소를 비밀번호로 쓸 수 없어요.',password_mismatch:'두 비밀번호가 달라요.',bad_password:'지금 비밀번호가 맞지 않아요.',link_invalid:'만료됐거나 이미 쓴 링크예요. 새 링크를 받아 주세요.',fail:'잘 안 됐어요. 다시 해 주세요.'}},
@@ -42,7 +42,7 @@ const TX={
   forgotT:'รีเซ็ตรหัสผ่าน',send:'ส่งลิงก์รีเซ็ต',sent:'หากอีเมลนี้มีบัญชีที่ใช้งานอยู่ เราได้ส่งลิงก์รีเซ็ตแล้ว ใช้ได้ครั้งเดียวและหมดอายุใน 60 นาที',
   setT:'ตั้งรหัสผ่านใหม่',inviteT:'ตั้งรหัสผ่าน',setGo:'บันทึก',setDone:'บันทึกรหัสผ่านแล้ว',toHub:'ไปที่ CLIA',toAdmin:'เปิดหน้าผู้ดูแล',linkBad:'ลิงก์หมดอายุหรือถูกใช้แล้ว โปรดขอลิงก์ใหม่',
   pwT:'เปลี่ยนรหัสผ่าน',pwCur:'รหัสผ่านปัจจุบัน',pwNew:'รหัสผ่านใหม่',pwSave:'เปลี่ยนรหัสผ่าน',pwDone:'เปลี่ยนรหัสผ่านแล้ว อุปกรณ์อื่นออกจากระบบแล้ว',
-  deniedT:'ไม่มีสิทธิ์เข้าหน้านี้',deniedP:'บัญชีของคุณไม่มีสิทธิ์สำหรับหน้านี้ หากต้องการโปรดติดต่อผู้ดูแล',corpDenied:'รายการนี้เป็นของบริษัทในเครือที่บัญชีของคุณไม่ได้ดูแล',
+  deniedT:'ไม่มีสิทธิ์เข้าหน้านี้',deniedP:'บัญชีของคุณไม่มีสิทธิ์สำหรับหน้านี้ หากต้องการโปรดติดต่อผู้ดูแล',corpDenied:'รายการนี้เป็นของบริษัทในเครือที่บัญชีของคุณไม่ได้ดูแล',noCorp:'บัญชีของคุณยังไม่มีบริษัทในเครือ โปรดขอให้ผู้ดูแลกำหนดให้',
   e:{peer_password:'โปรดตั้งรหัสผ่านของคุณใน CLIA Admin ก่อน',peer_unavailable:'ยังเข้าสู่ระบบไม่ได้ในขณะนี้ โปรดลองอีกครั้งในอีกสักครู่',peer_managed:'โปรดเปลี่ยนใน CLIA Admin',password_same:'โปรดใช้รหัสผ่านที่ต่างจากรหัสชั่วคราว',password_change_required:'โปรดตั้งรหัสผ่านของคุณก่อน',first_name_required:'โปรดใส่ชื่อ',last_name_required:'โปรดใส่นามสกุล',company_required:'โปรดใส่ชื่อบริษัท',code_required:'โปรดขอรหัสทางอีเมลก่อน',code_invalid:'รหัสไม่ถูกต้อง',code_expired:'รหัสหมดอายุ โปรดขอใหม่',code_tries:'ใส่รหัสผิดหลายครั้งเกินไป โปรดขอใหม่',code_wait:'โปรดรอหนึ่งนาทีก่อนส่งอีกครั้ง',team_required:'โปรดใส่ทีม',role_required:'โปรดเลือกบทบาท',mail_failed:'ส่งอีเมลไม่ได้ โปรดลองอีกครั้ง',bad_login:'โปรดตรวจสอบอีเมลและรหัสผ่าน',locked:'ลองหลายครั้งเกินไป โปรดลองอีกครั้งใน 15 นาที',rate_limited:'ลองหลายครั้งเกินไป โปรดลองใหม่ภายหลัง',suspended:'บัญชีนี้ถูกระงับ โปรดติดต่อผู้ดูแล',bad_email:'โปรดตรวจสอบอีเมล',
    email_taken:'อีเมลนี้ลงทะเบียนแล้ว โปรดเข้าสู่ระบบหรือรีเซ็ตรหัสผ่าน',name_required:'โปรดใส่ชื่อ',corp_required:'โปรดเลือกบริษัทในเครือ',password_short:n=>`ใช้อย่างน้อย ${n} ตัวอักษร`,password_long:'รหัสผ่านยาวเกินไป',
    password_is_email:'ห้ามใช้อีเมลเป็นรหัสผ่าน',password_mismatch:'รหัสผ่านไม่ตรงกัน',bad_password:'รหัสผ่านปัจจุบันไม่ถูกต้อง',link_invalid:'ลิงก์หมดอายุหรือถูกใช้แล้ว โปรดขอลิงก์ใหม่',fail:'เกิดข้อผิดพลาด โปรดลองอีกครั้ง'}},
@@ -51,7 +51,7 @@ const TX={
   forgotT:'Passwort zurücksetzen',send:'Link senden',sent:'Wenn es zu dieser E-Mail ein aktives Konto gibt, ist ein Link unterwegs. Er funktioniert einmal und läuft nach 60 Minuten ab.',
   setT:'Neues Passwort festlegen',inviteT:'Passwort festlegen',setGo:'Speichern',setDone:'Passwort gespeichert',toHub:'Zu CLIA',toAdmin:'Admin öffnen',linkBad:'Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte einen neuen anfordern.',
   pwT:'Passwort ändern',pwCur:'Aktuelles Passwort',pwNew:'Neues Passwort',pwSave:'Passwort ändern',pwDone:'Passwort geändert. Andere Geräte wurden abgemeldet.',
-  deniedT:'Kein Zugriff auf diese Seite',deniedP:'Ihr Konto hat keine Berechtigung für diese Seite. Wenden Sie sich bei Bedarf an einen Admin.',corpDenied:'Dies gehört zu einer Landesgesellschaft, die Ihr Konto nicht abdeckt.',
+  deniedT:'Kein Zugriff auf diese Seite',deniedP:'Ihr Konto hat keine Berechtigung für diese Seite. Wenden Sie sich bei Bedarf an einen Admin.',corpDenied:'Dies gehört zu einer Landesgesellschaft, die Ihr Konto nicht abdeckt.',noCorp:'Ihrem Konto ist noch keine Landesgesellschaft zugewiesen. Bitten Sie einen Admin darum.',
   e:{peer_password:'Bitte zuerst in CLIA Admin ein eigenes Passwort festlegen.',peer_unavailable:'Anmeldung gerade nicht möglich. Bitte in einigen Minuten erneut versuchen.',peer_managed:'Bitte in CLIA Admin ändern.',password_same:'Bitte ein anderes Passwort als das vorläufige wählen.',password_change_required:'Bitte zuerst eigenes Passwort festlegen.',first_name_required:'Bitte Vornamen eingeben.',last_name_required:'Bitte Nachnamen eingeben.',company_required:'Bitte Firmennamen eingeben.',code_required:'Bitte zuerst den Code per E-Mail anfordern.',code_invalid:'Der Code ist nicht richtig.',code_expired:'Der Code ist abgelaufen. Bitte neu anfordern.',code_tries:'Zu viele falsche Codes. Bitte neu anfordern.',code_wait:'Bitte eine Minute warten.',team_required:'Bitte Team eingeben.',role_required:'Bitte Rolle wählen.',mail_failed:'Die E-Mail konnte nicht gesendet werden.',bad_login:'Bitte E-Mail und Passwort prüfen.',locked:'Zu viele Versuche. In 15 Minuten erneut versuchen.',rate_limited:'Zu viele Versuche. Später erneut versuchen.',suspended:'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.',bad_email:'Bitte E-Mail-Adresse prüfen.',
    email_taken:'Diese E-Mail ist bereits registriert. Anmelden oder Passwort zurücksetzen.',name_required:'Bitte Namen eingeben.',corp_required:'Bitte Landesgesellschaft wählen.',password_short:n=>`Mindestens ${n} Zeichen.`,password_long:'Das Passwort ist zu lang.',
    password_is_email:'Die E-Mail nicht als Passwort verwenden.',password_mismatch:'Die Passwörter stimmen nicht überein.',bad_password:'Das aktuelle Passwort ist falsch.',link_invalid:'Dieser Link ist abgelaufen oder wurde schon benutzt. Bitte einen neuen anfordern.',fail:'Etwas ist schiefgelaufen. Bitte erneut versuchen.'}},
@@ -60,18 +60,19 @@ const TX={
   forgotT:'إعادة تعيين كلمة المرور',send:'إرسال رابط',sent:'إذا كان لهذا البريد حساب نشط فقد أُرسل رابط. يعمل مرة واحدة وينتهي بعد 60 دقيقة.',
   setT:'تعيين كلمة مرور جديدة',inviteT:'تعيين كلمة المرور',setGo:'حفظ',setDone:'تم حفظ كلمة المرور',toHub:'الذهاب إلى CLIA',toAdmin:'فتح لوحة الإدارة',linkBad:'انتهت صلاحية هذا الرابط أو استُخدم. اطلب رابطًا جديدًا.',
   pwT:'تغيير كلمة المرور',pwCur:'كلمة المرور الحالية',pwNew:'كلمة المرور الجديدة',pwSave:'تغيير',pwDone:'تم تغيير كلمة المرور وتسجيل خروج الأجهزة الأخرى.',
-  deniedT:'لا يمكنك الوصول إلى هذه الصفحة',deniedP:'ليس لحسابك إذن لهذه الصفحة. اطلبه من المسؤول عند الحاجة.',corpDenied:'هذا يخص شركة تابعة لا يغطيها حسابك.',
+  deniedT:'لا يمكنك الوصول إلى هذه الصفحة',deniedP:'ليس لحسابك إذن لهذه الصفحة. اطلبه من المسؤول عند الحاجة.',corpDenied:'هذا يخص شركة تابعة لا يغطيها حسابك.',noCorp:'لم تُحدَّد لحسابك شركة تابعة بعد. اطلب من المسؤول تحديدها.',
   e:{peer_password:'عيّن كلمة مرورك في CLIA Admin أولًا.',peer_unavailable:'تسجيل الدخول غير متاح الآن. حاول بعد بضع دقائق.',peer_managed:'غيّر ذلك في CLIA Admin.',password_same:'استخدم كلمة مرور مختلفة عن المؤقتة.',password_change_required:'عيّن كلمة مرورك أولًا.',first_name_required:'أدخل اسمك الأول.',last_name_required:'أدخل اسم العائلة.',company_required:'أدخل اسم الشركة.',code_required:'اطلب الرمز على بريدك أولًا.',code_invalid:'الرمز غير صحيح.',code_expired:'انتهت صلاحية الرمز. اطلب رمزًا جديدًا.',code_tries:'رموز خاطئة كثيرة. اطلب رمزًا جديدًا.',code_wait:'انتظر دقيقة قبل الإرسال مجددًا.',team_required:'أدخل فريقك.',role_required:'اختر دورك.',mail_failed:'تعذّر إرسال البريد. حاول مرة أخرى.',bad_login:'تحقق من البريد وكلمة المرور.',locked:'محاولات كثيرة. حاول بعد 15 دقيقة.',rate_limited:'محاولات كثيرة. حاول لاحقًا.',suspended:'هذا الحساب موقوف. تواصل مع المسؤول.',bad_email:'تحقق من البريد الإلكتروني.',
    email_taken:'هذا البريد مسجل. سجّل الدخول أو أعد تعيين كلمة المرور.',name_required:'أدخل اسمك.',corp_required:'اختر الشركة التابعة.',password_short:n=>`استخدم ${n} أحرف على الأقل.`,password_long:'كلمة المرور طويلة جدًا.',
    password_is_email:'لا تستخدم بريدك ككلمة مرور.',password_mismatch:'كلمتا المرور غير متطابقتين.',bad_password:'كلمة المرور الحالية غير صحيحة.',link_invalid:'انتهت صلاحية هذا الرابط أو استُخدم. اطلب رابطًا جديدًا.',fail:'حدث خطأ. حاول مرة أخرى.'}},
 };
-const ROLE={en:{admin:'Admin',operator:'Operator',approver:'Approver (corporation)',channel:'Channel',viewer:'Viewer (LGE HQ)'},ko:{admin:'관리자',operator:'운영',approver:'승인자 (법인)',channel:'채널',viewer:'보기 (LGE HQ)'},
- th:{admin:'ผู้ดูแล',operator:'ผู้ปฏิบัติงาน',approver:'ผู้อนุมัติ (บริษัท)',channel:'ช่องทาง',viewer:'ผู้ดู (LGE HQ)'},de:{admin:'Admin',operator:'Betrieb',approver:'Freigabe (Unternehmen)',channel:'Kanal',viewer:'Lesen (LGE HQ)'},
- ar:{admin:'مسؤول',operator:'تشغيل',approver:'معتمِد (الشركة)',channel:'القناة',viewer:'مشاهد (LGE HQ)'}};   // auth/roles.js ROLE_LABEL 과 같은 말
+const ROLE={en:{admin:'Admin',member:'Member',manager:'Manager',editor:'Editor',viewer:'Viewer'},ko:{admin:'관리자',member:'멤버',manager:'매니저',editor:'에디터',viewer:'뷰어'},
+ th:{admin:'ผู้ดูแล',member:'สมาชิก',manager:'ผู้จัดการ',editor:'ผู้แก้ไข',viewer:'ผู้ดู'},de:{admin:'Admin',member:'Mitglied',manager:'Manager',editor:'Bearbeiter',viewer:'Lesen'},
+ ar:{admin:'مسؤول',member:'عضو',manager:'مدير',editor:'محرر',viewer:'مشاهد'}};   // 「권한 · 역할」 — auth/roles.js ACCESS_LABEL · ROLE_LABEL 과 같은 말
+const roleText=r=>!r?'':r==='admin'?ROLE[L].admin:ROLE[L][r]?ROLE[L].member+' · '+ROLE[L][r]:r;
 const CORPS={uk:['🇬🇧','United Kingdom'],de:['🇩🇪','Germany'],th:['🇹🇭','Thailand'],sg:['🇸🇬','Singapore'],sa:['🇸🇦','Saudi Arabia']};
 const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE 와 같은 값)
 const qs=new URLSearchParams(location.search),hs=new URLSearchParams(location.hash.slice(1));
-const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);if(TX[q])return q;try{const s=localStorage.getItem('clia-auth-lang');if(TX[s])return s;}catch(_){}const n=(navigator.language||'en').slice(0,2);return TX[n]?n:'en';})();
+const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);if(TX[q])return q;try{const s=localStorage.getItem('clia-auth-lang');if(TX[s])return s;}catch(_){}return 'en';})();   // 기본 영어 (2026-12-03) — 브라우저 언어로 바꾸지 않는다
 const T=TX[L];document.documentElement.lang=L;document.documentElement.dir=L==='ar'?'rtl':'ltr';
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ME={},PWMIN=10,LISTS=null;
@@ -151,7 +152,7 @@ async function setPw(kind,token){
   const email=`<div class="clia-field"><label>${esc(T.emailId)}</label><input class="clia-input" type="email" value="${esc(info.email)}" disabled autocomplete="username"></div>`;
   // 초대 받기 (2026-12-02): 관리자는 메일 · 역할만 정했다 → 본인이 이름 · 팀 · 소속 · 비밀번호를 적으면 바로 그 역할로
   if(info.profile){
-    const role=ROLE[L][info.role]||info.role||'',one=(info.corps||[]).length===1?info.corps[0]:info.role==='admin'?'hsad':'';
+    const role=roleText(info.role),one=(info.corps||[]).length===1?info.corps[0]:info.role==='admin'?'hsad':'';
     card(T.joinT,`<p class="clia-login-msg">${esc(T.joinP(info.by||'',role,info.role==='admin'))}</p>`+email+profileHtml(one,info.role==='admin')+pwPair(T.pw)+`<div class="clia-login-err" id="err" role="alert"></div><button class="clia-btn primary clia-login-btn" type="submit">${esc(T.joinGo)}</button>`);
     wireProfile();wirePair();
   }else{
@@ -159,7 +160,7 @@ async function setPw(kind,token){
     wirePair();
   }
   wire(async()=>{mismatch();const r=await api('/api/v1/auth/reset',{token,password:$('pw').value,password2:$('pw2').value,...(info.profile?profileVal():{})});history.replaceState(null,'',location.pathname);
-    $('f').innerHTML=`<p class="clia-login-msg clia-ok" role="status">${esc(r.accepted?T.joinDone(r.user.firstName||r.user.name,ROLE[L][r.user.role]||r.user.role):T.setDone)}</p><button class="clia-btn primary clia-login-btn" type="button" id="hub">${esc(hubText())}</button>`;$('hub').onclick=()=>{location.href=r.user.status==='pending'?location.pathname:hub();};});
+    $('f').innerHTML=`<p class="clia-login-msg clia-ok" role="status">${esc(r.accepted?T.joinDone(r.user.firstName||r.user.name,roleText(r.user.role)):T.setDone)}</p><button class="clia-btn primary clia-login-btn" type="button" id="hub">${esc(hubText())}</button>`;$('hub').onclick=()=>{location.href=r.user.status==='pending'?location.pathname:hub();};});
 }
 // 비밀번호 바꾸기 (2026-12-02 피드백): 지금 비밀번호 → 메일로 받은 6자리 코드 → 새 비밀번호 두 번. 임시 비밀번호로 처음 들어온 때는 코드 없이
 function password(first){
@@ -172,7 +173,7 @@ function password(first){
   wire(async()=>{mismatch();await api('/api/v1/auth/password',{current:$('cur').value,next:$('pw').value,...(code?{code:$('cd').value}:{})});if(first){location.href=next();return;}$('f').innerHTML=`<p class="clia-login-msg clia-ok" role="status">${esc(T.pwDone)}</p>`+linkRow(`<a class="clia-link" href="${hub()}">${esc(hubText())}</a>`);});
 }
 function denied(code){
-  card(T.deniedT,`<p class="clia-login-msg" role="alert">${esc(/^corp_/.test(code)?T.corpDenied:T.deniedP)}</p><a class="clia-btn primary clia-login-btn" href="${hub()}">${esc(hubText())}</a>`+(ME.user?`<button class="clia-btn" type="button" id="lo">${esc(T.logout)}</button>`:''));
+  card(T.deniedT,`<p class="clia-login-msg" role="alert">${esc(ME.user&&ME.user.needsCorp?T.noCorp:/^corp_/.test(code)?T.corpDenied:T.deniedP)}</p><a class="clia-btn primary clia-login-btn" href="${hub()}">${esc(hubText())}</a>`+(ME.user?`<button class="clia-btn" type="button" id="lo">${esc(T.logout)}</button>`:''));
   const lo=$('lo');if(lo)lo.onclick=logout;
 }
 async function logout(){try{await fetch('/api/v1/auth/logout',{method:'POST'});}catch(_){}location.href=location.pathname;}

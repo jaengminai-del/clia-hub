@@ -37,7 +37,7 @@ const accounts = () => /^(on|1|true|yes)$/i.test(String(process.env.ACCOUNTS || 
 const adminConsole = () => !accounts() && /^(on|1|true|yes)$/i.test(String(process.env.ADMIN_CONSOLE || '').trim());   // 허브 계정은 끄고 어드민만
 const mode = () => (!accounts() ? 'off' : ['soft', 'on'].includes(String(process.env.AUTH_MODE || '').toLowerCase()) ? String(process.env.AUTH_MODE).toLowerCase() : 'off');
 const COOKIE = 'clia_sid';
-const tokenRole = () => (roles.ROLES[process.env.AUTH_API_TOKEN_ROLE] ? process.env.AUTH_API_TOKEN_ROLE : 'operator');
+const tokenRole = () => roles.roleOf(process.env.AUTH_API_TOKEN_ROLE) || 'editor';   // 기본 에디터 (제작 · 수정 요청). 예전 이름(operator)도 editor 로
 
 function cookie(req, name) {
   const h = req.headers.cookie || '';
@@ -111,6 +111,8 @@ async function decide(req, who) {
   if (who.kind === 'user' && who.status !== 'active') return { ok: false, status: 403, code: who.status === 'must_change' ? 'password_change_required' : 'pending', need };
   if (need === 'admin-only') return who.role === 'admin' ? { ok: true, need } : { ok: false, status: 403, code: 'forbidden', need };
   if (!roles.can(who.role, need)) return { ok: false, status: 403, code: 'forbidden', need };
+  // 승인은 사람만 (승인자 기록 = 계정 id · 이름). API 토큰은 AUTH_API_TOKEN_ROLE=admin 일 때만 (manager 여도 못 한다)
+  if (who.kind === 'token' && need === 'review.approve' && who.role !== 'admin') return { ok: false, status: 403, code: 'forbidden', need };
   if (corp === 'list') { req.authCorps = who.all ? null : who.corps.slice(); return { ok: true, need }; }
   if (corp && !who.all) {
     const cs = await corpsOf(req, corp, params);
@@ -179,7 +181,16 @@ async function check(req, res, next, md) {
 
 /** 서버가 자기 API 를 부를 때 붙이는 머리 (bulk-jobs.js · review.js) */
 const internalHeaders = () => ({ 'x-clia-internal': INTERNAL });
+/** 본인 승인 (2026-12-03 장혁님 결정): 자기가 만든 작업(벌크 작업 createdBy · 제품을 만든 사람)을 승인하는지.
+ *  매니저는 해도 된다 (요청 · 제작이 한 사람뿐인 작은 법인) — 기록에 self:true. 관리자는 via admin_override + self:true.
+ *  creators: 만든 사람 계정 id 목록 (없으면 예전 작업 — 해당 없음).
+ *  → null(본인 것 아님) | 'self'(매니저 본인 승인) | 'admin_override'(관리자) | 'self_approval'(승인 권한이 없는 사람 — 막음, 보통은 그 전에 403) */
+function selfApproval(req, creators) {
+  const u = req && req.user;
+  if (!u || u.kind !== 'user' || !(creators || []).filter(Boolean).includes(u.id)) return null;
+  return u.role === 'admin' ? 'admin_override' : roles.can(u.role, 'review.approve') ? 'self' : 'self_approval';
+}
 /** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
 const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
 
-module.exports = { middleware, decide, identify, mode, accounts, adminConsole, internalHeaders, actorOf, COOKIE, corpsOf, lgCountry, _blocked: blocked };
+module.exports = { middleware, decide, identify, mode, accounts, adminConsole, internalHeaders, actorOf, selfApproval, COOKIE, corpsOf, lgCountry, _blocked: blocked };

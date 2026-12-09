@@ -1,12 +1,15 @@
 /**
- * auth/roles.js — 역할 · 권한 · 주소 표 (2026-12-02). 권한을 바꾸려면 이 파일의 표만 고친다.
+ * auth/roles.js — 권한 · 역할 · 주소 표 (2026-12-03). 권한을 바꾸려면 이 파일의 표만 고친다.
  *
- * 역할 (ROLES): 무엇을 할 수 있는지(caps) + 법인 범위(all: 모든 법인 · 아니면 계정의 담당 법인만)
- *   admin    (관리자)            전부 + 계정 관리 · 모든 법인
- *   operator 운영팀               담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정) · 공유 링크 · 엑셀 받기 · Archive
- *   approver 법인 OBS · BU 담당   담당 법인의 Review 보기 · 승인 · 수정 요청만
- *   channel  채널 운영 · 이네이블러 담당 법인의 승인된 엑셀 받기 · Archive 진단만
- *   viewer   LGE HQ              모든 법인 읽기 전용
+ * 계정 관리에서 「권한」과 「역할」을 따로 고른다 (2026-12-03 장혁님 결정). 저장은 한 칸 (계정.role = 아래 ROLES 의 키).
+ *   권한 (ACCESS · 시스템): admin = 계정 관리 + 모든 법인 + 대리 승인 (via admin_override) / member = 배정된 법인 안에서 역할대로
+ *     (장혁님은 처음 Admin/Edit/Viewer 3단을 말했지만 역할 Viewer 와 겹쳐 2단으로. 3단이 필요하면 ACCESS 에 한 줄 + ROLES 에 그 권한의 역할을 더하면 된다)
+ *   역할 (MEMBER_ROLES · 업무, member 가 하나 고른다):
+ *     manager  매니저   요청 + 제작(크롤 · 빌더 · 벌크 업로드 · 준비 · 다시 준비 · 공유 링크) + 승인 요청 + 승인 — 자기가 만든 작업은 승인 못 한다 (self_approval)
+ *     editor   에디터   제작 + 승인 요청 + 수정 요청 — 승인 못 한다
+ *     viewer   뷰어     보기 + 엑셀 받기
+ *   담당 법인이 없는 member 는 아무것도 못 본다 (계정 관리에 「법인 지정 필요」)
+ *   예전 이름은 LEGACY 로 옮긴다: approver → manager · operator → editor · channel → viewer (애매하면 viewer + 「역할 확인 필요」 — auth/store.js migrateRoles)
  *
  * 주소 (ROUTES): [방법, 주소, 권한, 법인 찾는 법]. 위에서부터 처음 맞는 줄. 표에 없는 /api/ 는 admin 만 (닫힌 쪽이 기본).
  *   권한 'public' = 로그인 없이 · 'user' = 로그인한 활성 계정이면 누구나 · 그 밖은 CAPS 중 하나 (함수면 요청을 보고 고른다)
@@ -17,28 +20,49 @@
  */
 const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.approve', 'review.changes', 'review.prepare', 'archive.read', 'accounts'];
 
+const MAKE = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.changes', 'review.prepare', 'archive.read'];   // 제작 + 승인 요청 + 수정 요청
 const ROLES = {
-  admin: { all: true, caps: CAPS },
-  operator: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.changes', 'review.prepare', 'archive.read'] },
-  approver: { all: false, caps: ['bulk.view', 'review.read', 'review.approve', 'review.changes'] },
-  channel: { all: false, caps: ['bulk.view', 'bulk.download', 'archive.read'] },
-  viewer: { all: true, caps: ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read'] },
+  admin: { access: 'admin', all: true, caps: CAPS },
+  manager: { access: 'member', all: false, caps: [...MAKE, 'review.approve'] },
+  editor: { access: 'member', all: false, caps: MAKE },
+  viewer: { access: 'member', all: false, caps: ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read'] },
 };
-// 화면 말 (계정 관리 · 허브) — 다섯 언어
+const ACCESS = ['admin', 'member'];
+const MEMBER_ROLES = Object.keys(ROLES).filter((r) => ROLES[r].access === 'member');
+// 화면 말 (계정 관리 · 허브 · 메일) — 다섯 언어. 보여 줄 때는 「권한 · 역할」 (admin 은 권한만)
+const ACCESS_LABEL = {
+  en: { admin: 'Admin', member: 'Member' },
+  ko: { admin: '관리자', member: '멤버' },
+  th: { admin: 'ผู้ดูแล', member: 'สมาชิก' },
+  de: { admin: 'Admin', member: 'Mitglied' },
+  ar: { admin: 'مسؤول', member: 'عضو' },
+};
 const ROLE_LABEL = {
-  en: { admin: 'Admin', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
-  ko: { admin: '관리자', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
-  th: { admin: 'ผู้ดูแล', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
-  de: { admin: 'Admin', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
-  ar: { admin: 'مسؤول', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
+  en: { admin: 'Admin', manager: 'Manager', editor: 'Editor', viewer: 'Viewer' },
+  ko: { admin: '관리자', manager: '매니저', editor: '에디터', viewer: '뷰어' },
+  th: { admin: 'ผู้ดูแล', manager: 'ผู้จัดการ', editor: 'ผู้แก้ไข', viewer: 'ผู้ดู' },
+  de: { admin: 'Admin', manager: 'Manager', editor: 'Bearbeiter', viewer: 'Lesen' },
+  ar: { admin: 'مسؤول', manager: 'مدير', editor: 'محرر', viewer: 'مشاهد' },
 };
+const accessOf = (role) => (ROLES[role] ? ROLES[role].access : null);
+/** 「권한 · 역할」 표시 글 — admin → 'Admin' · manager → 'Member · Manager' */
+function roleText(role, lang) {
+  const L = ROLE_LABEL[lang] ? lang : 'en';
+  if (!ROLES[role]) return role || '';
+  const ac = ACCESS_LABEL[L][accessOf(role)];
+  return accessOf(role) === 'admin' ? ac : ac + ' · ' + ROLE_LABEL[L][role];
+}
+const capsOf = (role) => (ROLES[role] ? ROLES[role].caps.slice() : []);
+// 예전 이름 → 지금 역할 (저장된 계정 · AUTH_API_TOKEN_ROLE 이 예전 이름이어도). 담당(duties)이 있던 에디터는 auth/store.js migrateRoles 가 담당을 보고 옮긴다
+const LEGACY = { operator: 'editor', approver: 'manager', channel: 'viewer' };
+const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
 const ORGS = [...CORPS, 'hsad', 'other'];
 // 소속 법인 이름 (2026-12-02 피드백 — 가입 · 계정 화면 · 메일): LG전자 법인 코드. 담당 법인(권한) 목록은 나라 이름 그대로
 const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };
 
-// 벌크 Check · Review 버튼: 승인은 approver · admin, 수정 요청은 + operator, 빼기 · 되돌리기 · 다시 준비는 operator
+// 벌크 Check · Review 버튼: 승인은 review.approve (매니저 · 관리자), 수정 요청은 review.changes, 빼기 · 되돌리기 · 다시 준비는 bulk.run (에디터도)
 const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
 
 const ROUTES = [
@@ -147,4 +171,4 @@ function can(role, cap) {
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CORP_CODE, CAPS, ROLES, ROLE_LABEL, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, CAPS, ROLES, ACCESS, MEMBER_ROLES, ACCESS_LABEL, ROLE_LABEL, accessOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

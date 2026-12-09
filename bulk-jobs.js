@@ -361,7 +361,7 @@ function jobView(j) {
   // 작업 전체 실패의 원인이 서버 쪽이면 (모든 행이 서버에서 준비 못 함 · 자원 · 재시작) 화면에는 시스템 상태 한 줄만 — 원문은 로그에만
   const fk = j.status === 'failed' && j.error ? failKind(j.error) : null;
   const errorSys = !!fk && ((fk.sys && fk.code !== 'other') || (/no row could be filled/.test(j.error) && j.items.some(sysOf) && j.items.every((x) => x.status === 'ok' || x.empty || sysOf(x))));
-  return { id: j.id, v: version(j.id), upload: j.upload, status: j.status, error: errorSys ? undefined : j.error, errorSys, channel: j.channel, country: countryOf(j), phase: j.phase,
+  return { id: j.id, v: version(j.id), createdBy: j.createdBy || null, upload: j.upload, status: j.status, error: errorSys ? undefined : j.error, errorSys, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed' && !x.sys).length,
     sys: its.filter((x) => x.status === 'failed' && x.sys).length,   // 서버에서 준비하지 못함 (제작 실패 아님)
@@ -887,6 +887,7 @@ function clearConfirmation(it) {
   delete it.checkedContentDigest;
   delete it.checkedBy;
   delete it.checkedAt;
+  delete it.checkedSelf;
   delete it.checkList;   // 승인 체크리스트 (2026-12-02) — 내용이 바뀌면(다시 준비 · stale) 같이 지운다
   delete it.checkMode;
 }
@@ -930,7 +931,7 @@ const LOG_ACTION = { ok: 'approve', changes: 'request_changes', remove: 'remove'
 function logDecision(j, its, action, by, meta) {
   require('./review-log').append(units(its).map(u => ({ job: j.id, rows: u.map(x => x.row), slug: u[0].bundle ? '' : u[0].slug,
     slugs: u[0].bundle ? u[0].bundle.map(x => x.slug).filter(Boolean) : [], model: u[0].model || u[0].title || '', channel: j.channel,
-    action: LOG_ACTION[action], by, actor: meta.actor || null, via: meta.via || 'direct', share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
+    action: LOG_ACTION[action], by, actor: meta.actor || null, via: meta.via || 'direct', self: action === 'ok' && !!meta.self, share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
     ...(action === 'ok' && meta.checked ? { check: meta.checked.mode, checklist: meta.checked.list } : {}),
     annotations: action === 'changes' ? meta.annotations : null })))
     .catch(e => console.warn('[bulk] review log', j.id, e.message));
@@ -979,11 +980,12 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
           stamped.set(it.slug, it.hash);
           const prior = approvals.status(it.slug);
           const hashes = prior.status === 'approved' ? prior.hashes : null;
-          approvals.write(it.slug, { state: 'approved', by: who, via: meta.via === 'share' ? 'share' : override ? 'bulk-override' : 'bulk',
+          approvals.write(it.slug, { state: 'approved', by: who, self: !!meta.self, via: meta.via === 'share' ? 'share' : meta.via === 'admin_override' ? 'admin_override' : override ? 'bulk-override' : 'bulk',
             hashes: { ...hashes, [j.channel]: it.hash }, checklist: meta.checked && meta.checked.list, check: meta.checked && meta.checked.mode });
         }
         Object.assign(it, { check: 'ok', checkedBy: who, checkedAt: Date.now(),
           checkedHash: it.hash, checkedChannel: j.channel, checkedContentDigest: it.contentDigest });
+        if (meta.self) it.checkedSelf = true; else delete it.checkedSelf;   // 본인 승인 (만든 사람 = 승인자) — Review 목록에 표시
         if (meta.checked) Object.assign(it, { checkList: meta.checked.list, checkMode: meta.checked.mode });
         else { delete it.checkList; delete it.checkMode; }
       }
@@ -1543,10 +1545,34 @@ function start(j) {
   return j;
 }
 
-function create({ upload, channel, country, sheet, descCol, items, outName, base, notify: nt, lang, skus, skuCol, check }) {
+// 만든 사람 (2026-12-03): 벌크 작업에 createdBy {id, name, at} — 본인 승인 막기 (auth/guard.js selfApproval).
+// 제품 단위 승인(Review 화면 /api/v1/approvals)도 막으려고 제품 → 마지막으로 만든 사람을 따로 둔다 (bulk/jobs/made-by.json · 버킷)
+const MADE_FILE = path.join(DIR, 'jobs', 'made-by.json');
+let madeBy = null;
+async function loadMadeBy() {
+  if (madeBy) return madeBy;
+  let o = readJson(MADE_FILE);
+  if (!o) { const b = await store.getBuffer('bulk/jobs/made-by.json').catch(() => null); try { o = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+  if (!madeBy) madeBy = o && typeof o === 'object' ? o : {};
+  return madeBy;
+}
+async function noteMadeBy(j) {
+  if (!j.createdBy) return;
+  const m = await loadMadeBy();
+  const slugs = new Set(j.items.flatMap((it) => (it.bundle ? it.bundle.map((x) => x.slug) : [it.slug])).filter(Boolean));
+  for (const s of slugs) m[s] = { id: j.createdBy.id, name: j.createdBy.name, job: j.id, at: j.createdBy.at };
+  const buf = Buffer.from(JSON.stringify(m));
+  fs.mkdirSync(path.dirname(MADE_FILE), { recursive: true }); fs.writeFileSync(MADE_FILE, buf);
+  await store.putBuffer('bulk/jobs/made-by.json', buf, 'application/json').catch(() => {});
+}
+/** 이 제품을 벌크로 마지막에 만든 사람 { id, name, job, at } — 기록 전(예전 작업)이면 null */
+async function madeByOf(slug) { return (await loadMadeBy())[slug] || null; }
+function create({ upload, channel, country, sheet, descCol, items, outName, base, notify: nt, lang, skus, skuCol, check, createdBy }) {
   const j = { id: crypto.randomBytes(8).toString('hex'), upload, channel, country: country || countryOf({ items }), sheet, descCol, items, outName, base, lang, check: check || null,
     skus: skus && skus.length && skuCol ? skus : [], skuCol: skuCol || null,
-    notify: nt && nt.email ? { email: nt.email, lang } : null, status: 'running', phase: 'queued', error: '', at: Date.now() };
+    notify: nt && nt.email ? { email: nt.email, lang } : null, status: 'running', phase: 'queued', error: '', at: Date.now(),
+    createdBy: createdBy && createdBy.id ? { id: String(createdBy.id), name: String(createdBy.name || '').slice(0, 80), at: Date.now() } : null };
+  noteMadeBy(j).catch((e) => console.warn('[bulk] made-by', e.message));
   for (const [k, x] of jobs) if (Date.now() - (x.at || 0) > KEEP_MS) jobs.delete(k);
   cleanup();
   return start(j);
@@ -1648,5 +1674,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
+module.exports = { madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
