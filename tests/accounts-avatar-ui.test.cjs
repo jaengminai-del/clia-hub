@@ -71,6 +71,17 @@ test('accounts page: avatar circle uses the hub look (.clia-acc-av) and initials
   for (const l of added) assert.doesNotMatch(l, /#[0-9a-f]{3,8}\b|rgb|hsl/i, 'no new colours');
 });
 
+test('accounts page: every account history event the server writes has an English and a Korean label (no internal names like avatar_set)', () => {
+  const page = read('admin/accounts/index.html');
+  const types = new Set();
+  for (const f of ['auth/store.js', 'auth/routes.js']) for (const m of read(f).matchAll(/logEvent\('([a-z_]+)'/g)) types.add(m[1]);
+  types.delete('mail');   // 메일 기록은 따로 (mail_ok · mail_no + 제목)
+  assert.ok(types.has('avatar_set') && types.size > 10, 'found the server event names');
+  const evBlocks = [...page.matchAll(/\n\s*ev:\{([^}]*)\}/g)].map((m) => m[1]);
+  assert.equal(evBlocks.length, 2, 'en + ko');
+  for (const [i, b] of evBlocks.entries()) for (const ty of types) assert.match(b, new RegExp(`(^|,)${ty}:'`), `${['en', 'ko'][i]} label for ${ty}`);
+  assert.match(page, /T\.ev\[e\.type\]\|\|T\.ev\.other/, 'unknown names fall back to a plain label, not the internal name');
+});
 test('accounts list API: avatar address for people with a photo, null without; admins can open another person\'s photo', async (t) => {
   const { ava, ben, gus, pat, sid } = await people(t);
   const base = await app(t);
@@ -127,6 +138,9 @@ test('accounts page in a browser: photo or initials in the list, the review wind
   // 관리 창: 사진
   await page.locator(`#rows button[data-m="${ava.id}"]`).click();
   await page.waitForFunction(() => { const i = document.querySelector('#dB .clia-who .clia-acc-av img'); return i && i.complete && i.naturalWidth > 0; });
+  // 기록 칸: 사진을 바꾼 기록은 사람 말로 (내부 이름 avatar_set 이 보이지 않게)
+  await page.waitForFunction(() => /Changed profile picture/.test(document.getElementById('dH').textContent));
+  assert.doesNotMatch(await page.locator('#dH').textContent(), /avatar_|[a-z]+_[a-z]+/);
   if (process.env.AVATAR_SHOT) await page.screenshot({ path: path.join(process.env.AVATAR_SHOT, 'accounts-manage.png') });
   await page.locator('#bX').click();
   // 관리 창: 사진 파일이 없으면 글자
