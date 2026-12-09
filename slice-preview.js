@@ -6,6 +6,8 @@
  *   GET /media/slices-m/<hash>/<file>  → 폭 1000px WebP (2026-12-02, 하나씩 보기 카드 — 2배 화면에서 카드가 ~940px 로 그려져 400 은 뭉개짐.
  *                                        원본(1000px JPEG q88)과 같은 폭, q80 — 스펙 표 글자는 q86 과 구별되지 않고 21% 작다)
  *   ensure(urls)                       → 미리 만들어 둔다 (벌크 준비가 끝난 제품 — Review 화면이 바로 받게). 그리드 칸 앞 3장이 먼저, 그다음 하나씩 보기용 1000 WebP
+ *   GET /media/fullshot-t/<key>/<v>/<i>.webp → lg.com 전체 캡처(/media/fullshot/<key>.jpg)를 위에서부터 높이 1000px 씩 자른 i 번째 (2026-12-09, Compare with LG.com —
+ *                                        960×7791 한 장(2~3MB)을 다 받을 때까지 회색이던 것을 위 조각부터 바로). v = 캡처 바이트 수 (다시 찍으면 바뀐다). 로컬에만 둔다 (다시 만들기 0.5초)
  * 처음 요청 때 만들고 로컬(media-cache/slices-p · slices-t) + 버킷(media-slices-p/ · media-slices-t/)에 둔다 → 재배포 뒤에도 다시 안 만든다.
  * 만들기는 파이썬 일꾼(crawler-py/preview_worker.py, Pillow) 2개(SLICE_PREVIEW_WORKERS)를 띄워 두고 한 장씩 맡긴다 — 화면이 기다리는 것이 먼저.
  */
@@ -131,6 +133,36 @@ async function ensure(urls) {
   await Promise.all(ms.map((m) => make(m[1], m[2], 'm', 2).catch(() => null)));
 }
 
+// 캡처 조각 (2026-12-09): 한 장을 한 번에 다 자른다 (요청 조각마다 7791px 를 다시 디코드하지 않게)
+paths.fullshot = path.join(__dirname, 'media-cache', 'fullshot');
+paths.fullshotT = path.join(__dirname, 'media-cache', 'fullshot-t');
+const TILE_STEP = 1000;
+async function fullshotTile(key, v, i) {
+  const dst = path.join(paths.fullshotT, `${key}-${v}`);
+  const one = `${dst}-${i}.webp`;
+  if (fs.existsSync(one)) return one;
+  const k = 'ft:' + key + '-' + v;
+  let m = making.get(k);
+  if (!m) {
+    m = { prio: 0, task: null };
+    m.p = (async () => {
+      const src = path.join(paths.fullshot, `${key}.jpg`);
+      if (!fs.existsSync(src)) {   // 재배포 뒤: 버킷에서 (server.js fullshotReady 와 같은 열쇠)
+        const b = await store.getBuffer(`media-fullshot/${key}.jpg`).catch(() => null);
+        if (!b || b.length < 80 * 1024) return null;
+        fs.mkdirSync(paths.fullshot, { recursive: true });
+        fs.writeFileSync(src, b);
+      }
+      fs.mkdirSync(paths.fullshotT, { recursive: true });
+      await run({ op: 'tiles', src, dst, step: TILE_STEP, q: 80 }, 0);
+      return true;
+    })().finally(() => making.delete(k));
+    making.set(k, m);
+  }
+  if (!(await m.p) && !fs.existsSync(one)) return null;
+  return fs.existsSync(one) ? one : null;
+}
+
 const router = express.Router();
 const serve = (kind) => async (req, res) => {
   const { hash, file } = req.params;
@@ -161,8 +193,21 @@ router.get('/media/slices-early/:id', (req, res) => {
   if (!fs.existsSync(abs)) return res.status(404).end();
   res.set('Cache-Control', 'public, max-age=3600').type('jpeg').sendFile(abs);
 });
+router.get('/media/fullshot-t/:key/:v/:file', async (req, res) => {
+  const { key, v, file } = req.params, m = /^(\d{1,3})\.webp$/.exec(file);
+  if (!/^[0-9a-f]{20}$/.test(key) || !/^\d{1,12}$/.test(v) || !m) return res.status(400).end();
+  try {
+    const abs = await fullshotTile(key, v, +m[1]);
+    if (!abs) return res.status(404).end();
+    res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'Access-Control-Allow-Origin': '*' });
+    res.type('image/webp').sendFile(abs);
+  } catch (e) {
+    console.warn('[slice-preview] fullshot tile', key, file, e.message);
+    res.status(404).end();
+  }
+});
 router.get('/media/slices-p/:hash/:file', serve('p'));
 router.get('/media/slices-t/:hash/:file', serve('t'));
 router.get('/media/slices-m/:hash/:file', serve('m'));
 
-module.exports = { router, ensure, run, make, KINDS, paths, events, EARLY_DIR, _stop: () => { for (const x of pool.splice(0)) x.w.kill(); } };   // _stop: 시험이 일꾼을 끝낼 때
+module.exports = { router, ensure, run, make, KINDS, TILE_STEP, paths, events, EARLY_DIR, _stop: () => { for (const x of pool.splice(0)) x.w.kill(); } };   // _stop: 시험이 일꾼을 끝낼 때
