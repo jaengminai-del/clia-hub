@@ -298,6 +298,18 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Check');
   assert.equal(await ep.locator('.rv-it.rv-wait').count(), 7);
   assert.equal(await ep.locator('#rvGo #rvDone, #rvGo #rvDla').count(), 0, 'nothing to download while AI checks run');
+  // 등록 중에 열어 제품이 나중에 들어와도 (2026-12-09 장혁): 들어오는 대로 칸이 생기고 끝난 것부터 채워진다 — 끝날 때까지 비어 있지 않게
+  const lp = watch(await owner.newPage());
+  await lp.goto(`${base}/bulk/?check=1&lang=en&job=${info.live2}`);
+  await lp.waitForSelector('#rv.rv-live #rvNums');
+  assert.equal(await lp.locator('.rv-it').count(), 0);
+  await fetch(`${base}/__test/arrive`);
+  await lp.waitForFunction(() => document.querySelectorAll('#rvGrid .rv-it:not([hidden])').length === 14, null, { timeout: 8000 });
+  assert.equal(await lp.locator('.rv-it.rv-wait').count(), 7);
+  assert.deepEqual(await lp.$$eval('#rvGrid .rv-it', (ts) => ts.map((t) => t.classList.contains('rv-wait'))), [...Array(7).fill(false), ...Array(7).fill(true)], 'finished products stack on top, waiting ones below');
+  assert.ok(await lp.locator('#rvNone').isHidden());
+  assert.equal(await lp.locator('#rvF [data-f="all"] b').textContent(), '14');
+  await lp.close();
   await fetch(`${base}/__test/finish`);
   await ep.waitForSelector('#rv:not(.rv-live)');
   assert.equal(await ep.locator('.ck-st.ck-o').textContent(), 'Review');
