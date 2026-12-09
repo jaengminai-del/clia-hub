@@ -913,33 +913,12 @@ async function asisOf(j, row) {
     const up = await readUpload(j.upload);
     const sheet = up && (await xlsx.load(up.buf)).sheets.find((s) => s.path === j.sheet);
     if (!sheet) return { status: 404, error: 'original file unavailable', code: 'no_source' };
-    const imgCols = asisImageCols(sheet);
-    cells = new Map(j.items.map((x) => { const r = sheet.rows.get(x.row) || new Map(); return [x.row, { text: String(r.get(Number(j.descCol)) || ''), images: asisImages(r, imgCols) }]; }));
+    // 원래 설명 칸만 — 글과 설명 안의 이미지 (Shopee 줄마다 주소 · Lazada · TikTok <img>). 갤러리 이미지 칸은 보여 주지 않는다 (2026-12-09 장혁)
+    cells = new Map(j.items.map((x) => [x.row, String((sheet.rows.get(x.row) || new Map()).get(Number(j.descCol)) || '')]));
     asisCache.set(j.id, cells);
     while (asisCache.size > 5) asisCache.delete(asisCache.keys().next().value);
   }
-  const c = cells.get(row) || { text: '', images: [] };
-  return c.images.length ? { row, text: c.text, images: c.images } : { row, text: c.text };
-}
-// As is 의 이미지 칸 (2026-12-09): 머리글 줄(위 15행)에 이미지 칸 이름 — TikTok main_image · image_N / Shopee et_title_image_N · Cover image · Item Image N /
-//   Lazada Images · MainImage. 옵션 · 사이즈표 · 영상 칸은 뺀다. 칸 순서대로 http(s) 주소만, 같은 주소는 한 번
-const ASIS_IMG = /^(?:et_title_)?(?:main[_\s-]*)?images?(?:[_\s-]*\d+)?$|^cover[_\s-]*image$|^item[_\s-]*image(?:[_\s-]*\d+)?$|^รูป(?:ภาพ)?(?:ปก|สินค้า)?\s*\d*$/i;
-const ASIS_IMG_NOT = /variation|\boptions?\b|size|chart|video|sku|white[_\s-]*background/i;
-function asisImageCols(sheet) {
-  const hit = new Set(), bad = new Set();
-  for (const [r, cells] of sheet.rows) {
-    if (r > 15) continue;
-    for (const [c, v] of cells) {
-      const t = String(v).trim(); if (!t || t.length > 120 || /^https?:\/\//i.test(t) || /<\w/.test(t)) continue;   // 머리글만 — 데이터 행의 주소 · 긴 글은 빼고 본다
-      if (ASIS_IMG_NOT.test(t)) bad.add(c); else if (ASIS_IMG.test(t)) hit.add(c);
-    }
-  }
-  return [...hit].filter((c) => !bad.has(c)).sort((a, b) => a - b);
-}
-function asisImages(cells, cols) {
-  const out = [];
-  for (const c of cols) for (const u of String(cells.get(c) || '').split(/[\s,]+/)) if (/^https?:\/\/\S+$/i.test(u) && !out.includes(u) && out.length < 30) out.push(u);
-  return out;
+  return { row, text: cells.get(row) || '' };
 }
 function checkAction(j, rows, action, by, override, reviewed, meta = {}) {
   return transact(j, async () => {

@@ -46,7 +46,7 @@
   const KEEP = new Set(['p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'div', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'img', 'a', 'small', 'sup', 'sub', 'hr', 'blockquote']);
   const DROP = /<(script|style|iframe|noscript|template|textarea|title|object|embed|svg|math|select)\b[\s\S]*?<\/\1\s*>/gi;
   const attrEsc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const safeUrl = (u) => { const v = String(u || '').trim().replace(/&amp;/g, '&'); return /^https?:\/\//i.test(v) ? v : ''; };
+  const safeUrl = (u) => { const v = String(u || '').trim().replace(/&amp;/g, '&').replace(/^\/\/(?=[a-z0-9])/i, 'https://'); return /^https?:\/\//i.test(v) ? v : ''; };   // //호스트/… 주소는 https
   function cleanHtml(html) {
     return String(html || '').replace(/<!--[\s\S]*?-->/g, '').replace(DROP, '').replace(/<\/?([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g, (m, tag, rest) => {
       const t = tag.toLowerCase(); if (!KEEP.has(t)) return '';
@@ -114,9 +114,7 @@
           if (my !== seq) return;
           const text = String(r.text || '');
           // 이미지 칸 (TikTok main_image · image_N / Shopee 표지 · 상품 이미지) → 설명 위에 그림 (2026-12-09)
-          const imgs = (Array.isArray(r.images) ? r.images : []).map(safeUrl).filter(Boolean);
-          const top = imgs.length ? `<div class="dk-pop-imgs">${imgs.map((u) => `<img src="${attrEsc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>` : '';
-          body.innerHTML = top + (!text.trim() ? (top ? '' : `<p class="dk-pop-none">${e(T.empty)}</p>`) : isHtml(text) ? `<div class="dk-pop-html">${cleanHtml(text)}</div>` : hasUrl(text) ? `<div class="dk-pop-txt">${textHtml(text)}</div>` : `<div class="dk-pop-txt">${e(text)}</div>`);
+          body.innerHTML = !text.trim() ? `<p class="dk-pop-none">${e(T.empty)}</p>` : isHtml(text) ? `<div class="dk-pop-html">${cleanHtml(text)}</div>` : hasUrl(text) ? `<div class="dk-pop-txt">${textHtml(text)}</div>` : `<div class="dk-pop-txt">${e(text)}</div>`;
           // 그림이 안 열리면 주소를 링크로 남긴다
           body.querySelectorAll('img').forEach((im) => im.addEventListener('error', () => { const a = doc.createElement('a'); a.href = im.src; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = im.src; a.className = 'dk-pop-url'; im.replaceWith(a); }, { once: true }));
           return;
