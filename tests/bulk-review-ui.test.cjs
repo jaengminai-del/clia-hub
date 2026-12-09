@@ -780,3 +780,30 @@ test('starting a check goes straight to the grid and shows the current stage', {
   assert.equal(await pg.locator('#rv .rv-it:visible').count(), 3, 'tiles are kept, not duplicated');
   assert.deepEqual(errors, []);
 });
+
+// Compare with LG.com (2026-12-09 장혁 「PDP 가 안 보임」): 캡처 그림이 오는 동안은 불러오는 중 표시, 못 받으면 빈 흰 칸이 아니라 짧은 상태 문구 + 다시 시도
+test('LG.com popup: loading state while the capture loads, short status if it cannot load', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  let mode = 'hold', release; const held = new Promise((r) => { release = r; });
+  await pg.route('**/media/fullshot/**', async (r) => { if (mode === 'hold') { await held; return r.fulfill({ status: 503, body: '' }); } return r.continue(); });
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=3`);
+  await pg.waitForSelector('#dkTools:not([hidden])');
+  await pg.click('#dkLgB');
+  await pg.waitForSelector('#dkPop .dk-pop-crop img', { state: 'attached' });
+  assert.equal(await pg.locator('#dkPop .dk-pop-crop').getAttribute('aria-busy'), 'true', 'loading while the capture comes');
+  release();
+  await pg.waitForSelector('#dkPop .dk-pop-none');
+  assert.equal(await pg.locator('#dkPop .dk-pop-none p').textContent(), 'Couldn’t load this now');
+  assert.equal(await pg.locator('#dkPop .dk-pop-crop').count(), 0, 'no empty white box');
+  mode = 'ok';
+  await pg.click('#dkPop .dk-pop-none button');
+  await pg.waitForFunction(() => { const im = document.querySelector('#dkPop .dk-pop-crop img'); return im && im.complete && im.naturalWidth > 0; });
+  assert.equal(await pg.locator('#dkPop .dk-pop-crop').getAttribute('aria-busy'), null);
+  assert.deepEqual(errors, []);
+});
