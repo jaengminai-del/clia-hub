@@ -103,6 +103,8 @@ const ROUTES = [
   ['GET', '/api/v1/archive/clinic/:token', 'bulk.run'], ['GET', '/api/v1/archive/clinic/:token/file', 'bulk.run'],
   ['POST', '/api/v1/archive/main', 'bulk.run', 'body'],   // Manage Excel: 기준 엑셀 고르기 (2026-12-09)
   ['POST', '/api/v1/archive/verdict', 'bulk.run', 'body'],   // PDP Clinic 사람 판정 (Fix now · Good · 되돌리기)
+  ['POST', '/api/v1/archive/exclude', 'bulk.run', 'body'], ['POST', '/api/v1/archive/exclude/upload', 'bulk.run', 'qreq'],   // PDP Clinic 제외 SKU 지정 · 해제 · 엑셀로 여럿 (2026-12-09)
+  ['GET', '/api/v1/archive/excluded', 'archive.read', 'qreq'],
   ['GET', '/api/v1/archive/upload/file', 'archive.read', 'qreq'],   // Excel 관리: 그때 올린 엑셀 다시 받기 — 기록의 마켓 · 나라가 ?country= 와 같은지 archive.js 가 한 번 더 확인
   // ── 제품 · 크롤 ──
   ['GET', '/api/v1/products', 'read', 'list'], ['GET', '/api/v1/products-trash', 'read', 'list'],
