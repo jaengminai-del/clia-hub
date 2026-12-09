@@ -1243,7 +1243,35 @@ async function scopeOf(o) {
   const pids = status === 'all' ? f.pids : f.pids.filter((p) => statusOf(f.idx[p]) === status);
   const all = Object.values(f.idx);
   const dataMs = all.reduce((m, e) => Math.max(m, e.lastMs || 0), 0);
-  return { ...f, pids, status, statuses, dataAt: f.sc ? f.sc.at : dataMs ? all.find((e) => e.lastMs === dataMs).last : null };
+  const skip = await skipsOf(o.market, o.country), again = f.sc ? await againOf(o.market, o.country, f.sc) : new Set();
+  return { ...f, pids, status, statuses, skip, again, dataAt: f.sc ? f.sc.at : dataMs ? all.find((e) => e.lastMs === dataMs).last : null };
+}
+// ── 제외 SKU (2026-12-09 장혁 · 3P 주간회의: 현지에서 따로 만든 SKU · OBS/유통 전용 SKU 는 Clinic 에서 뺀다) ──
+//   archive/skip/<market>-<cc>.json = { ids: { <상품 ID>: { why: 'local' | 'obs' | 'other', by: { id, name } | 없음, at } } }
+//   상품 ID 기준이라 기준 엑셀이 바뀌어도 그대로. 제외한 상품은 묶음(Needs fix · Review · Good · Downloaded) · 개선 대상 · Fix with CLIA 에서 빠진다
+//   (Live 수에는 그대로 — 기준 시점의 Live 는 Live). 기록 · 버전은 그대로 남는다
+const SKIP_WHY = ['local', 'obs', 'other'];
+const skipPath = (market, cc) => `archive/skip/${market}-${cc}.json`;
+const skipsOf = async (market, cc) => ((await getJson(skipPath(market, cc))) || {}).ids || {};
+/** 제외 지정(why) · 해제(why = null) → { changed, total } */
+function setSkips(market, cc, pids, why, by) {
+  return locked(skipPath(market, cc), async () => {
+    const cur = (await getJson(skipPath(market, cc))) || { ids: {} };
+    let changed = 0;
+    for (const p of pids) {
+      if (why) { if (!cur.ids[p] || cur.ids[p].why !== why) { changed++; cur.ids[p] = { why, ...(by ? { by } : {}), at: Date.now() }; } }
+      else if (cur.ids[p]) { delete cur.ids[p]; changed++; }
+    }
+    if (changed) await putJson(skipPath(market, cc), cur);
+    return { changed, total: Object.keys(cur.ids).length };
+  });
+}
+// ── 다시 Live (2026-12-09): 바로 앞 기준(기준 엑셀보다 먼저 받은 설명 엑셀 · 그 기준의 Status 칸 또는 Live 목록)에서 'Not live' 였는데
+//   지금 기준에서 Live 인 상품. 앞 기준에 없던 상품(새 상품) · 앞 기준 상태를 모르는 상품은 넣지 않는다 (스냅샷 두 장만 비교)
+async function againOf(market, cc, sc) {
+  const pv = await prevScope(market, cc);
+  if (!pv) return new Set();
+  return new Set(sc.pids.filter((p) => scopedStatus(sc, p) === 'live' && scopedStatus(pv, p) === 'not-live'));
 }
 const PAGE = 60, PAGE_MAX = 200;
 // ── PDP Clinic 사람 판정 (2026-12-03 장혁님: "넘기면서 이 PDP 를 Fix now 로 보낼지 Good 으로 보낼지 사용자가 정하게") ──
@@ -1293,11 +1321,12 @@ async function clinicView(market, cc, pid) {
  * 목록 한 쪽. group: fix | review | good | downloaded (없으면 전부) · p: 레일 문제 하나 · status · q · days · batch · offset · limit.
  * 정렬: 문제 많은 것 먼저 → 최근. ids=1 이면 거른 상품 ID 전부만 (Fix 넘기기 · 선택). view=1 이면 쪽마다 PDP · 문제 목록까지
  */
-async function list({ market, country, q, days, batch, status, pdp, combo, group, p, ids, view, offset = 0, limit = PAGE }) {
+async function list({ market, country, q, days, batch, status, pdp, combo, group, p, again, ids, view, offset = 0, limit = PAGE }) {
   const s = await scopeOf({ market, country, q, days, batch, status });
   if (s.bad) return { items: [], total: 0, offset: 0, next: null, batch: null };
   const idx = s.idx;
-  let pids = s.pids;
+  let pids = group === 'excluded' ? s.pids.filter((x) => s.skip[x]) : s.pids.filter((x) => !s.skip[x]);   // 제외한 상품은 'excluded' 로만
+  if (again) pids = pids.filter((x) => s.again.has(x));
   if (PDP.TYPES.includes(pdp)) pids = pids.filter((x) => pdpKey(idx[x]) === pdp);   // 예전 한 가지 유형 (호환)
   if (COMBOS.includes(combo)) pids = pids.filter((x) => comboOf(idx[x]) === combo);
   if (GROUPS.includes(group)) pids = pids.filter((x) => groupOf(idx[x]) === group);
@@ -1311,6 +1340,7 @@ async function list({ market, country, q, days, batch, status, pdp, combo, group
     if (e.thumb && !/\/media\/slices\//.test(e.thumb)) { const m = await getJson(`archive/img/${imgKey(e.thumb)}.json`); if (m && m.ok) thumb = `/api/v1/archive/img/${imgKey(e.thumb)}`; }   // CLIA 사본이 있으면 그것
     const body = !(e.imgs > 0) && elementsOf(e).length && e.body === undefined ? await bodyOf(market, country, x) : e.body;
     return { pid: x, ...e, pdp: pdpKey(e) || '?', combo: comboOf(e), elements: elementsOf(e), status: statusOf(e), group: groupOf(e), rail: railKeys(e.dx),
+      ...(s.skip[x] ? { skip: s.skip[x].why } : {}), ...(s.again.has(x) ? { again: true } : {}),
       thumb, full: e.thumb || '', ...(body !== undefined ? { body } : {}), ...(view ? { view: await clinicView(market, country, x) } : {}) };
   }));
   return { total: pids.length, offset: o, next: o + n < pids.length ? o + n : null, items: page, status: s.status,
@@ -1324,20 +1354,27 @@ async function summary(o) {
   const s = await scopeOf(o);
   const zero = (ks) => Object.fromEntries(ks.map((k) => [k, 0]));
   const railZero = () => zero(Object.values(RAIL).flat());
-  if (s.bad) return { total: 0, groups: zero(GROUPS), rail: Object.fromEntries(GROUPS.map((g) => [g, railZero()])), status: 'live', statuses: zero(STATUSES), dataAt: null, combos: zero(COMBOS), pct: zero(COMBOS) };
+  if (s.bad) return { total: 0, groups: zero(GROUPS), rail: Object.fromEntries(GROUPS.map((g) => [g, railZero()])), status: 'live', statuses: zero(STATUSES), dataAt: null, combos: zero(COMBOS), pct: zero(COMBOS), base: null };
+  const kept = s.pids.filter((x) => !s.skip[x]);   // 제외한 상품은 묶음 · 문제 수에서 뺀다
   const groups = zero(GROUPS), rail = Object.fromEntries(GROUPS.map((g) => [g, railZero()])), combos = zero(COMBOS);
   // secs[묶음][Missing · Looks broken · Could be better] = 그 묶음 안 문제가 하나라도 있는 상품 수 (숫자 칸과 같은 단위)
   const SEC = Object.entries(secsOf(o.country)), secs = Object.fromEntries(GROUPS.map((g) => [g, zero(SEC.map((x) => x[0]))]));
-  for (const x of s.pids) {
+  for (const x of kept) {
     const e = s.idx[x], g = groupOf(e), ks = railKeys(e.dx);
     groups[g]++; combos[comboOf(e)]++;
     for (const k of ks) if (k in rail[g]) rail[g][k]++;
     for (const [sec, list] of SEC) if (ks.some((k) => list.includes(k))) secs[g][sec]++;
   }
   // 가장 최근 업로드 파일에 없는 상품 (Fix 로 넘길 수 없다 — 화면이 고른 것 중 몇 개인지 작게)
-  const man = await latestUploadOfMemo(o.market, o.country), notInLatest = man ? s.pids.filter((x) => !(man.items && x in man.items)) : [];
+  const man = await latestUploadOfMemo(o.market, o.country), notInLatest = man ? kept.filter((x) => !(man.items && x in man.items)) : [];
   const keys = keysFor(o.country);
-  return { total: s.pids.length, groups, rail, secs, status: s.status, statuses: s.statuses, dataAt: s.dataAt, combos, pct: percents(combos, s.pids.length),
+  // 맨 위 기준 숫자 (2026-12-09 3P 주간회의): 기준 시점 · Live · 제외(Live 중) · 개선 대상(Live − 제외 중 Needs fix + Review) · 다시 Live(제외 빼고)
+  //   기준 시점 = 판매 상태의 날짜 — 기준 엑셀의 Status 칸이면 그 엑셀 날짜, Live 목록이면 쓴 목록 중 가장 새 날짜 (그 밖엔 기준 엑셀 날짜)
+  const sc = s.sc, liveP = sc ? sc.pids.filter((x) => scopedStatus(sc, x) === 'live') : [];
+  const base = sc && !o.batch ? { at: sc.by === 'status-list' && sc.lists.length ? sc.lists[0].day : sc.at, by: sc.by, skus: sc.pids.length, live: liveP.length,
+    excluded: liveP.filter((x) => s.skip[x]).length, target: s.status === 'live' ? groups.fix + groups.review : liveP.filter((x) => !s.skip[x] && ['fix', 'review'].includes(groupOf(s.idx[x]))).length,
+    again: [...s.again].filter((x) => !s.skip[x]).length, skipAll: Object.keys(s.skip).length } : null;
+  return { total: kept.length, groups, rail, secs, status: s.status, statuses: s.statuses, dataAt: s.dataAt, base, combos, pct: percents(combos, kept.length),
     ...(await uploadHistory(o.market, o.country)),
     width: CLINIC.WIDTH[o.market] || 873, textRule: ruleOf(o.country).text, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
     notInLatest, checking: checkingOf(o.market, o.country) };
@@ -1377,7 +1414,7 @@ router.get('/api/v1/archive/list', async (req, res) => {
     if (j && j.status === 'ready' && !(await getJson(`archive/jobs/${batch}.json`))) { const d = await require('./bulk-jobs').deliver(j); if (!d.error) await pending.get(batch); }
   }
   const r = await list({ market, country, q: req.query.q, days: +req.query.days || 0, batch, pdp: req.query.pdp, combo: req.query.combo,
-    status: req.query.status || 'live', group: req.query.group, p: req.query.p, ids: req.query.ids === '1', view: req.query.view === '1', offset: req.query.offset, limit: req.query.limit });
+    status: req.query.status || 'live', group: req.query.group, p: req.query.p, again: req.query.again === '1', ids: req.query.ids === '1', view: req.query.view === '1', offset: req.query.offset, limit: req.query.limit });
   // 사람 판정을 한 사람이 지금 보는 사람인지 (계정이 꺼져 있어 누군지 모르면 false)
   const me = req.user && req.user.kind === 'user' ? req.user.id : null;
   for (const x of r.items || []) if (x.vd) x.vdMine = !!(x.vdBy && me && x.vdBy === me);   // 누가 정했는지 모르면(계정 꺼짐) 화면이 "Set manually"
@@ -1406,7 +1443,8 @@ router.get('/api/v1/archive/item', async (req, res) => {
   const r = await compare(market, country, pid, req.query.v);
   if (!r) return res.status(404).json({ error: 'not found' });
   const sc = await latestScope(market, country);   // 판매 상태 = 최신 엑셀 기준 (목록과 같게)
-  if (sc) { const x = sc.st.get(pid); Object.assign(r, { status: x ? x.v : 'unknown', statusAt: x ? x.at : null, statusFile: x ? x.fileName : '', statusBy: x ? x.by : '', inLatest: sc.pids.includes(pid) }); }
+  if (sc) { const x = sc.st.get(pid); Object.assign(r, { status: x ? x.v : 'unknown', statusAt: x ? x.at : null, statusFile: x ? x.fileName : '', statusBy: x ? x.by : '', inLatest: sc.pids.includes(pid), again: (await againOf(market, country, sc)).has(pid) }); }
+  const sk = (await skipsOf(market, country))[pid]; if (sk) r.skip = sk.why;
   res.json({ ...r, clinic: await clinicView(market, country, pid) });   // PDP Clinic 상세: 가장 최근 업로드의 PDP · 문제 목록
 });
 
@@ -1524,11 +1562,22 @@ async function listStatuses(m, idx) {   // 상태 목록 하나 → Map(pid → 
 async function latestScope(market, cc) {
   const ups = await uploadsOf(market, cc);
   const man = pickMain(ups, PINS.get(`${market}-${cc}`), false);   // 기준 엑셀 (Manage Excel 에서 고른 것 → 가장 최근, 2026-12-09)
+  return man ? scopeAt(market, cc, ups, man, `${market}-${cc}`) : null;
+}
+/** 바로 앞 기준 (다시 Live 감지, 2026-12-09): 기준 엑셀보다 먼저 받은 설명 엑셀 + 그보다 늦고 기준 엑셀 날짜보다 이른 상태 목록 — 없으면 null */
+async function prevScope(market, cc) {
+  const ups = await uploadsOf(market, cc), man = pickMain(ups, PINS.get(`${market}-${cc}`), false);
   if (!man) return null;
+  const day = String(man.at || '').slice(0, 10);
+  const older = ups.filter((m) => m.upload !== man.upload && (m.kind === 'status-list' ? m.day < day : m.ms < man.ms));
+  const pm = pickMain(older, null, false);
+  return pm ? scopeAt(market, cc, older, pm, `${market}-${cc}-prev`) : null;
+}
+async function scopeAt(market, cc, ups, man, memoKey) {
   const day = String(man.at || '').slice(0, 10);
   const newer = ups.filter((m) => m.kind === 'status-list' && m.day >= day);   // 최신 엑셀과 같은 날 · 더 새 상태 목록 (uploadsOf 순서 = 새 것 먼저)
   const sig = [man.upload, ...newer.map((m) => m.upload)].join(',');
-  const hit = !dry() && scopeMemo.get(`${market}-${cc}`);
+  const hit = !dry() && scopeMemo.get(memoKey);
   if (hit && hit.sig === sig && Date.now() - hit.t < 30000) return hit.v;
   const pids = Object.keys(man.items || {}), st = new Map();
   let by = 'none';
@@ -1545,7 +1594,7 @@ async function latestScope(market, cc) {
     }
   }
   const v = { upload: man.upload, fileName: man.fileName || '', at: man.at, day, pids, st, by, lists: newer.map((m) => ({ upload: m.upload, fileName: m.fileName, day: m.day })) };
-  if (!dry()) scopeMemo.set(`${market}-${cc}`, { sig, v, t: Date.now() });
+  if (!dry()) scopeMemo.set(memoKey, { sig, v, t: Date.now() });
   return v;
 }
 const scopedStatus = (sc, pid) => { const x = sc && sc.st.get(pid); return x ? x.v : 'unknown'; };
@@ -1578,12 +1627,50 @@ router.post('/api/v1/archive/main', express.json(), async (req, res) => {
   const by = req.user && req.user.kind === 'user' ? { id: String(req.user.id), name: String(req.user.name || '').slice(0, 80) } : null;
   await putJson(pinPath(market, country), { upload: b.upload || null, by, at: Date.now() });
   PINS.set(`${market}-${country}`, b.upload || null);
-  latestMemo.delete(`${market}-${country}`); scopeMemo.delete(`${market}-${country}`);
+  latestMemo.delete(`${market}-${country}`); scopeMemo.delete(`${market}-${country}`); scopeMemo.delete(`${market}-${country}-prev`);
   const items = [];
   for (const k of await listKeys(`archive/items/${market}/${country}/`)) { const it = await getJson(k); if (it && it.versions.length) items.push(it); }
   if (items.length) await saveIndex(market, country, items);
   console.log(`[archive] main ${market}/${country} → ${b.upload || 'latest'} (${items.length} items)`);
   res.json({ market, country, upload: b.upload || null, pinned: !!b.upload });
+});
+// ── 제외 SKU (2026-12-09) ──
+//   POST /api/v1/archive/exclude { market, country, pids, why: 'local' | 'obs' | 'other' | null } → { changed, total } — 지정 · 해제(null)
+//   GET  /api/v1/archive/excluded?market=&country= → { items: [{ pid, sku, model, name, why, by, at, status }] } (최근 것 먼저)
+//   POST /api/v1/archive/exclude/upload?market=&country=&why=&name= (엑셀 본문) → { status: 'excluded', fileName, found, changed, total, unknown }
+//     엑셀 안의 칸 값 중 그 마켓 · 나라에 기록된 상품 ID 만 (모르는 숫자 — 가격 · 수량 등 — 는 건너뜀)
+const whoOf = (req) => (req.user && req.user.kind === 'user' ? { id: String(req.user.id), name: String(req.user.name || '').slice(0, 80) } : null);
+router.post('/api/v1/archive/exclude', express.json(), async (req, res) => {
+  const b = req.body || {}, { market, country } = params(b);
+  const pids = [...new Set((Array.isArray(b.pids) ? b.pids : []).map(String).filter(pidOk))].slice(0, 5000);
+  if (!market || !country || !pids.length || !(b.why === null || SKIP_WHY.includes(b.why))) return res.status(400).json({ error: 'market, country, pids and why (local | obs | other | null) required' });
+  res.json(await setSkips(market, country, pids, b.why, whoOf(req)));
+});
+router.get('/api/v1/archive/excluded', async (req, res) => {
+  const { market, country } = params(req.query);
+  if (!market || !country) return res.status(400).json({ error: 'market and country required' });
+  const sk = await skipsOf(market, country), idx = (await getJson(indexPath(market, country))) || {}, sc = await latestScope(market, country);
+  const items = Object.entries(sk).map(([pid, x]) => ({ pid, sku: (idx[pid] || {}).sku || '', model: (idx[pid] || {}).model || '', name: (idx[pid] || {}).name || '',
+    why: x.why, by: x.by ? x.by.name || x.by.id : '', at: x.at, status: sc ? scopedStatus(sc, pid) : statusOf(idx[pid] || {}) })).sort((a, b) => b.at - a.at || a.pid.localeCompare(b.pid));
+  res.json({ items });
+});
+router.post('/api/v1/archive/exclude/upload', express.raw({ type: () => true, limit: '20mb' }), async (req, res) => {
+  const { market, country } = params(req.query), why = SKIP_WHY.includes(req.query.why) ? req.query.why : null;
+  const fileName = String(req.query.name || 'exclude.xlsx').replace(/[\x00-\x1f\\/:*?"<>|]+/g, '_').slice(0, 150);
+  if (!market || !country || !why) return res.status(400).json({ error: 'market, country and why required' });
+  if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ status: 'skip', code: 'not_excel', fileName });
+  let wb; try { wb = await xlsx.load(req.body); } catch (_) { return res.status(400).json({ status: 'skip', code: 'not_excel', fileName }); }
+  const idx = (await getJson(indexPath(market, country))) || {}, seen = new Set();
+  let unknown = 0;
+  for (const sh of wb.sheets) for (const cells of sh.rows.values()) for (const v of cells.values()) {
+    const t = String(v ?? '').trim(); if (!pidOk(t) || seen.has(t)) continue;
+    seen.add(t); if (!idx[t]) unknown++;
+  }
+  const found = [...seen].filter((p) => idx[p]);
+  if (!found.length) return res.status(400).json({ status: 'skip', code: 'no_rows', fileName });
+  const r = await setSkips(market, country, found, why, whoOf(req));
+  console.log(`[archive] exclude list ${fileName} (${market}/${country}, ${why}): ${found.length} found · ${r.changed} changed · ${unknown} unknown numbers`);
+  res.json({ status: 'excluded', fileName, found: found.length, changed: r.changed, total: r.total, unknown });
 });
 //   POST /api/v1/archive/clinic { market, country, pids } → { token, url, inFile, missing } — 저장해 둔 가장 최근 업로드 파일 전체 + 고른 상품만
 router.post('/api/v1/archive/clinic', express.json(), async (req, res) => {
@@ -1592,10 +1679,11 @@ router.post('/api/v1/archive/clinic', express.json(), async (req, res) => {
   if (!market || !country || !pids.length) return res.status(400).json({ error: 'market, country and pids required' });
   const man = await latestUploadOf(market, country);
   if (!man) return res.status(404).json({ error: 'no upload for this market and country', code: 'no_upload' });
-  const inFile = pids.filter((x) => man.items && x in man.items), missing = pids.filter((x) => !(man.items && x in man.items));
+  const sk = await skipsOf(market, country), excluded = pids.filter((x) => sk[x]);   // 제외 SKU 는 넘기지 않는다 (2026-12-09)
+  const inFile = pids.filter((x) => !sk[x] && man.items && x in man.items), missing = pids.filter((x) => !sk[x] && !(man.items && x in man.items));
   const token = crypto.randomBytes(12).toString('hex');
   await putJson(`archive/clinic/${token}.json`, { token, market, country, pids: inFile, missing, upload: man.upload, file: man.file, fileName: man.fileName, at: Date.now() });
-  res.json({ token, inFile: inFile.length, missing, fileName: man.fileName, url: `/bulk/?check=1&clinic=${token}&channel=${market}&corp=${country}` });
+  res.json({ token, inFile: inFile.length, missing, excluded: excluded.length, fileName: man.fileName, url: `/bulk/?check=1&clinic=${token}&channel=${market}&corp=${country}` });
 });
 const clinicOf = async (t) => (/^[0-9a-f]{24}$/.test(t || '') ? getJson(`archive/clinic/${t}.json`) : null);
 // :token 주소는 권한 표만으로 법인을 알 수 없다 → 묶음에 저장된 나라가 로그인 계정의 담당 법인인지 여기서 (guard 와 같은 모드 규칙: on 일 때만 막는다)
@@ -1643,4 +1731,5 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
 });
 
 module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, CLINIC, CLINIC_RULES, GROUPS, RAIL, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, sharpUrls, imageHeader, diagnose, clinicView, latestUploadOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
-  list, compare, setVerdict, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson, latestScope, getFile, forgetMemo: (market, cc) => { latestMemo.delete(`${market}-${cc}`); scopeMemo.delete(`${market}-${cc}`); } };
+  list, compare, setVerdict, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson, latestScope, getFile, forgetMemo: (market, cc) => { latestMemo.delete(`${market}-${cc}`); scopeMemo.delete(`${market}-${cc}`); scopeMemo.delete(`${market}-${cc}-prev`); },
+  skipsOf, setSkips, SKIP_WHY, prevScope };
