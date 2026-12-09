@@ -859,7 +859,7 @@ test('past uploads: the same server list in any browser, opens a job, not on sha
   assert.deepEqual(a.rows.map((r) => r[0]), ['shopee-mass-update.xlsx', 'Shopee_TH_week48.xlsx'], 'newest first');
   assert.match(a.rows[0][1], /^Review \d+ \/ \d+$/);
   assert.equal(a.rows[1][1], 'Downloaded');
-  assert.match(a.rows[1][2], /^Mina Lee · .+ · 1 rows$/);
+  assert.match(a.rows[1][2], /^Mina Lee · .+ · 1 row$/);
   const b = await look();   // 새 브라우저 (localStorage 비어 있음)
   assert.deepEqual(b.rows, a.rows, 'same list in another browser');
   await a.pg.keyboard.press('Escape');
