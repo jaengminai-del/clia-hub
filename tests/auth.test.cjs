@@ -483,7 +483,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   u = await su('a4@lge.com', 'D2C', 'other', 'H.S.A.D'); assert.deepEqual([u.team, u.corporation, u.company], ['D2C', 'hsad', ''], 'typed HSAD becomes the HSAD choice');
   u = await su('a5@lge.com', 'D2', 'other', 'Seoul Motion'); assert.equal(u.team, 'D2', 'short names need an exact match');
   r = await call('GET', '/api/v1/auth/lists');
-  assert.deepEqual(r.json, { teams: ['D2C Contents', 'OBS', 'AX Contents', 'D2', 'D2C', 'HQ', 'TH OBS'], companies: ['Bangkok Studio', 'Seoul Motion'] }, 'preset teams first (D2C Contents · OBS · AX Contents), then typed ones A–Z');
+  assert.deepEqual(r.json, { teams: ['D2C Contents', 'OBS', 'AX Contents', 'HQ'], companies: [] }, 'preset teams first (D2C Contents · OBS · AX Contents), then active accounts\' teams A–Z — sign-ups waiting for approval are not shown (2026-12-10)');
   u = await su('a6@lge.com', 'ax-contents', 'other', 'LGEDE'); assert.deepEqual([u.team, u.corporation], ['AX Contents', 'de'], 'typed preset team and a typed corporation code');
   u = await su('a7@lge.com', 'obs', 'other', 'lgesj'); assert.deepEqual([u.team, u.corporation], ['OBS', 'sa']);
   assert.deepEqual(roles.CORP_CODE, { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' });
@@ -983,4 +983,66 @@ test('child processes the server starts (slice drawing, crawl) get the internal 
   assert.equal(guard.identify({ get: (h) => (h === 'x-clia-internal' ? process.env.CLIA_INTERNAL : ''), headers: {} }).kind, 'system');
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'crawler-routes.js'), 'utf8');
   assert.match(src, /\/api\/v1\/fullshot`, \{ method: 'POST', headers: \{ 'Content-Type': 'application\/json', \.\.\.require\('\.\/auth\/guard'\)\.internalHeaders\(\) \}/);
+});
+
+test('sign-up lists show only active accounts\' teams and companies (rejected · pending · suspended never, old saved lists dropped); LGE HQ corporation in sign-up, admin screens and mails (2026-12-10)', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_ADMIN_EMAILS; process.env.AUTH_EMAIL_VERIFY = '0';
+  // 운영처럼: 예전 코드가 저장해 둔 목록에 거절된 테스트 가입의 값이 이미 들어 있다
+  store._reset();
+  fs.rmSync(process.env.AUTH_DIR, { recursive: true, force: true }); fs.mkdirSync(process.env.AUTH_DIR, { recursive: true });
+  fs.writeFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), JSON.stringify({ rolesV: 4, accounts: [
+    { id: 'u_old', email: 'old-test@lge.com', name: 'TEST 테스트 메일', team: 'TEST 테스트 메일 - 무시해 주세요', corporation: 'other', company: 'TEST 테스트 메일', status: 'rejected', role: null, corps: [] },
+  ], lists: { teams: ['D2C Contents', 'OBS', 'AX Contents', 'TEST 테스트 메일 - 무시해 주세요'], companies: ['TEST 테스트 메일'] } }));
+  t.mock.method(cstore, 'putBuffer', async () => {}); t.mock.method(cstore, 'getBuffer', async () => null);
+  await store.load();
+  process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com';   // 불러온 뒤에 — 가입하면 바로 관리자 (이름 · 팀 HQ 와 함께)
+  const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  const adminSid = store.newSession(boss.id);
+  const { call } = await app(t, 'on');
+  const lists = async () => (await call('GET', '/api/v1/auth/lists')).json;
+  assert.deepEqual(await lists(), { teams: ['D2C Contents', 'OBS', 'AX Contents', 'HQ'], companies: [] }, 'a value saved by the old code from a rejected sign-up is not shown');
+  const su = async (email, team, corporation, company) => (await call('POST', '/api/v1/auth/signup', { body: { email, firstName: 'A', lastName: 'B', team, corporation, company, password: 'long enough 1', password2: 'long enough 1', lang: 'en' } })).json.user;
+  const id = (e) => store.byEmail(e).id;
+  await su('rej@lge.com', 'TEST 테스트 메일 - 무시해 주세요', 'other', 'TEST 테스트 메일');
+  await su('wait@lge.com', 'Waiting Team', 'other', 'Waiting Studio');
+  await su('gone@lge.com', 'Gone Team', 'other', 'Gone Studio');
+  await su('live@lge.com', 'Live Team', 'other', 'Live Studio');
+  assert.deepEqual(await lists(), { teams: ['D2C Contents', 'OBS', 'AX Contents', 'HQ'], companies: [] }, 'what someone typed at sign-up is not shown to others before approval');
+  await call('POST', `/api/v1/accounts/${id('rej@lge.com')}/reject`, { sid: adminSid });
+  for (const e of ['gone@lge.com', 'live@lge.com']) await call('POST', `/api/v1/accounts/${id(e)}/approve`, { sid: adminSid, body: { role: 'editor', corps: ['th'] } });
+  await call('POST', `/api/v1/accounts/${id('gone@lge.com')}/suspend`, { sid: adminSid });
+  const L = await lists();
+  assert.deepEqual(L, { teams: ['D2C Contents', 'OBS', 'AX Contents', 'HQ', 'Live Team'], companies: ['Live Studio'] }, 'only active accounts (+ the three preset teams)');
+  assert.ok(!JSON.stringify(L).includes('TEST'));
+  // 오타 · 띄어쓰기 합치기는 승인된 이름으로
+  let u = await su('typo@lge.com', ' live-team ', 'other', 'Live Studoi'); assert.deepEqual([u.team, u.company], ['Live Team', 'Live Studio']);
+  u = await su('rej2@lge.com', 'TEST 테스트 메일 - 무시해 주세요', 'other', 'TEST 테스트 메일'); assert.equal(u.team, 'TEST 테스트 메일 - 무시해 주세요', 'a rejected value is not a known name — kept as typed for that person only');
+  // LGE HQ: 가입 목록 · 저장값 · 메일 · 승인 (담당 법인은 승인하면서 관리자가 — 미리 고른 법인 없음)
+  assert.ok(roles.ORGS.includes('hq')); assert.equal(roles.ORG_NAME.hq, 'LGE HQ'); assert.equal(roles.ORG_NAME.th, 'LGETH'); assert.equal(roles.ORG_NAME.hsad, 'HSAD');
+  assert.ok(!roles.CORPS.includes('hq'), 'HQ is where someone works, not a corporation scope');
+  u = await su('judy@lge.com', 'D2C Contents team', 'hq');
+  assert.deepEqual([u.corporation, u.company, u.team, u.status], ['hq', '', 'D2C Contents team', 'pending']);
+  assert.equal(store.byEmail('judy@lge.com').requestedCorp, '', 'no corporation pre-ticked for HQ');
+  for (let i = 0; i < 50 && !sent.some((m) => m.to[0] === 'judy@lge.com'); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.match(sent.find((m) => m.to[0] === 'judy@lge.com').text, /Corporation: LGE HQ\n/, 'sign-up received mail');
+  assert.match(sent.find((m) => m.subject === 'New CLIA sign-up: A B' && m.text.includes('judy@lge.com')).text, /Corporation: LGE HQ\n/, 'admin alert mail');
+  assert.equal((await su('typed-hq@lge.com', 'X', 'other', 'LG Electronics HQ')).corporation, 'hq', 'typed HQ becomes the LGE HQ choice');
+  const r = await call('POST', `/api/v1/accounts/${id('judy@lge.com')}/approve`, { sid: adminSid, body: { role: 'viewer', corps: ['uk', 'de', 'th', 'sg', 'sa'], org: 'hq' } });
+  assert.deepEqual([r.json.account.role, r.json.account.corporation, r.json.account.org], ['viewer', 'hq', 'hq']);
+  for (let i = 0; i < 50 && !sent.some((m) => m.subject === 'Your CLIA account is approved' && m.to[0] === 'judy@lge.com'); i++) await new Promise((r2) => setTimeout(r2, 10));
+  const ok = sent.find((m) => m.to[0] === 'judy@lge.com' && /approved/i.test(m.subject));
+  assert.match(ok.text, /Corporation: LGE HQ\n/, 'the approval email shows where they work');
+  assert.match(ok.text, /Role: Viewer\n/);
+  // 화면: 가입 목록 · 계정 관리 · 내 계정이 같은 이름
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.match(src('auth/index.html'), /<option value="hq"[^>]*>LGE HQ<\/option>|value="hq"\$\{[^}]*\}>LGE HQ</);
+  assert.match(src('admin/accounts/index.html'), /hq:'LGE HQ'/);
+  assert.match(src('admin/accounts/index.html'), /a\.corporation==='hq'\?'hq'/, 'the approval window guesses group HQ');
+  assert.match(src('shared/clia-account.js'), /hq: 'LGE HQ'/);
 });
