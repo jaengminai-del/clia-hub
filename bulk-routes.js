@@ -693,12 +693,12 @@ router.post('/api/v1/bulk/jobs/:job/fix/save', async (req, res) => {
 
 // 엑셀 내주기 — 작업 화면과 공유 링크(bulk-share.js)가 같이 쓴다. ?bu=HS 면 그 BU 만 (2026-12-10, bulk-jobs.js deliverBu):
 //   안 끝난 BU · 체크리스트 전이면 409, 파일 이름 끝에 _HS, Activity 한 줄에 BU · 제품 수 (엑셀 내용 · 열은 전체 받기와 같은 규칙 — 기록 열 없음).
-//   파일에는 그때 끝난 BU 가 모두 채워진다 (나중 파일이 앞 파일을 포함) — 이름 · Activity 는 고른 BU
+//   파일에는 그때 끝난 BU 가 모두 채워진다 — 이름 · Activity 는 고른 BU. 한 번 나간 내용은 어느 받기에서도 올린 원래 내용으로 되돌리지 않는다 (bulk-jobs.js loadSent)
 async function sendFile(req, res, j, via = {}) {
   if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
   const bu = typeof req.query.bu === 'string' ? req.query.bu.trim().toUpperCase().slice(0, 20) : '', approved = !bu && req.query.approved === '1';
   // 승인된 것만 지금 받기 (Review 의 작은 링크, 2026-12-08) — 나머지 행은 원래 내용
-  const result = bu ? await bulkJobs.deliverBu(j, bu) : approved ? await bulkJobs.deliverApproved(j) : await bulkJobs.deliver(j);
+  const result = bu ? await bulkJobs.deliverBu(j, bu) : approved ? await bulkJobs.deliverApproved(j) : await bulkJobs.deliver(j, undefined, { out: true });
   if (result.error) return res.status(result.status).json(result);
   // 받은 사람 (2026-12-10 Activity): 매번 기록 · 작업에는 마지막으로 받은 사람 (화면 위 한 줄)
   const who = require('./auth/guard').actorOf(req);

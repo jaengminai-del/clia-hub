@@ -334,14 +334,33 @@ function transact(j, fn) {
   tail.then(() => { if (jobTransactions.get(j.id) === tail) jobTransactions.delete(j.id); });
   return run;
 }
-function deliver(j, row, { record = true } = {}) {
+// out: 사람에게 파일을 내주는 받기 (bulk-routes.js sendFile) — 이 파일에 실린 내용을 「나간 내용」 으로 적는다 (아래 loadSent). Archive 를 채우려고 부르는 것 · 한 칸 보기는 적지 않는다
+function deliver(j, row, { record = true, out = false } = {}) {
   return transact(j, async () => {
     const denial = deliveryDenial(j);
     if (denial) return denial;
     if (row !== undefined && !j.items.some(it => it.row === row && included(it))) {
       return { status: 404, error: 'row not filled by this job', code: 'not_filled' };
     }
-    const bytes = await resultBytes(j);
+    let bytes = await resultBytes(j);
+    if (j.check && bytes && row === undefined) {
+      // 이미 나간 행 가운데 이 파일이 채우지 않는 것(나간 뒤 뺀 행 등)은 마지막으로 나간 내용으로 — 올린 원래 내용으로 되돌리지 않는다
+      const sent = await loadSent(j);
+      if (!sent) return SENT_LOST;
+      const rows = j.items.filter((it) => j.resultRows[it.row]), kept = keptOf(j, sent, new Set(rows.map((it) => it.row)));
+      if (kept.size) {   // 결과 엑셀(검증된 것)에 그 칸만 더 적는다 — 적힌 것을 다시 읽어 확인
+        const wb = await xlsx.load(bytes);
+        for (const [r, t] of kept) wb.setCell(j.sheet, r, j.descCol, t);
+        bytes = await wb.save();
+        const proofs = { ...j.resultRows, ...Object.fromEntries([...kept].map(([r, t]) => [r, { contentDigest: digest(t) }])) };
+        if (!(await workbookMatches(j, bytes, proofs))) return { status: 409, error: 'Written PDP cells differ from review', code: 'pdp_export_blocked' };
+      }
+      if (out && !deliveryDenial(j)) {   // 나간 내용 = 내주는 파일에 실제로 적힌 칸 (resultBytes 가 승인 기록과 맞는지 이미 봤다)
+        const sheet = (await xlsx.load(bytes)).sheets.find((x) => x.path === j.sheet);
+        const texts = new Map(rows.map((it) => [it.row, sheet && sheet.rows.get(it.row)?.get(Number(j.descCol))]));
+        if ([...texts.values()].some((t) => typeof t !== 'string') || !(await saveSent(j, new Map([...sent, ...texts])))) return SENT_FAIL;
+      }
+    }
     const denied = deliveryDenial(j);
     // 엑셀 전체를 내줄 때: 바뀐 행의 새 칸을 Archive 에 'CLIA' 버전으로 (archive.js) — 기다리지 않고, 실패해도 받기는 그대로
     if (!denied && bytes && row === undefined && record) require('./archive').recordDelivery(j, bytes);
@@ -893,6 +912,35 @@ async function loadTexts(j) {
   if (!d) { const b = await store.getBuffer(`bulk/${j.upload}/texts-${j.id}.json`).catch(() => null); try { d = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
   return new Map(Object.entries(d || {}).map(([k, v]) => [+k, v]));
 }
+// 이미 나간 내용 (2026-12-10 장혁님 — 「우리가 승인해 나간 것은 절대 덮어쓰지 않게」): 받은 파일에 승인된 내용으로 들어간 행은, 그 뒤의 어떤 파일
+//   (다른 BU · 전체 · 다시 받기)에서도 올린 원래 내용으로 돌아가지 않는다. 그래서 행마다 마지막으로 나간 내용을 따로 적어 둔다 —
+//   sent-<job>.json { 행: 내용 } (texts 와 같은 자리 · 버킷에도). 작업에는 그 행 번호만 (j.sentRows): 번호는 있는데 내용을 못 읽으면
+//   파일을 내주지 않는다 (조용히 원래 내용으로 되돌리지 않으려고 — loadSent 가 null)
+const sentFile = (j) => path.join(DIR, j.upload, `sent-${j.id}.json`);
+const SENT_LOST = { status: 503, error: 'The record of earlier downloads could not be read — try again', code: 'sent_record_unavailable' };
+const SENT_FAIL = { status: 503, error: 'The download record could not be saved — try again', code: 'sent_record_failed' };
+async function loadSent(j) {
+  let d = readJson(sentFile(j));
+  if (!d) { const b = await store.getBuffer(`bulk/${j.upload}/sent-${j.id}.json`).catch(() => null); try { d = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+  const m = new Map(Object.entries(d || {}).map(([k, v]) => [+k, v]));
+  // 이 기록이 생기기 전에 전체를 받은 작업 (j.downloadedAt 만 있다): 그때 나간 내용은 Archive 의 배치 기록에 있다 — 거기서 읽어 온다 (없으면 그대로)
+  if (!j.sentRows && j.downloadedAt) for (const [row, t] of await require('./archive').deliveredTexts(j).catch(() => new Map())) if (!m.has(row)) m.set(row, t);
+  return (j.sentRows || []).every((row) => typeof m.get(row) === 'string') ? m : null;
+}
+// 기록을 남기지 못하면 false — 부른 쪽이 파일을 내주지 않는다 (기록 없이 나간 행은 다음 파일에서 되돌아갈 수 있다)
+async function saveSent(j, sent) {
+  try {
+    const buf = Buffer.from(JSON.stringify(Object.fromEntries(sent)));
+    fs.mkdirSync(path.join(DIR, j.upload), { recursive: true });
+    fs.writeFileSync(sentFile(j), buf);
+    await store.putBuffer(`bulk/${j.upload}/sent-${j.id}.json`, buf, 'application/json');
+    j.sentRows = [...sent.keys()].sort((x, y) => x - y);
+    await persist(j, true);
+    return true;
+  } catch (e) { console.warn('[bulk] sent record', j.id, e.message); return false; }
+}
+// 이 파일에 「마지막으로 나간 내용」 으로 넣을 행: 나간 적이 있는데 이번에 지금 내용으로 채우지 않는 행 (다시 열림 · 뺌 · 그 BU 가 다시 잠김 …)
+const keptOf = (j, sent, now) => { const live = new Set(j.items.map((it) => it.row)); return new Map([...sent].filter(([row]) => live.has(row) && !now.has(row))); };
 // 결과 엑셀 = 올린 파일 + (빼지 않은) 채운 행. 뺀 행은 원래 내용 그대로
 async function writeResult(j, texts) {
   assertSeparateColumns(j);
@@ -1340,11 +1388,12 @@ async function fixRedo(j, u, by, org) {
     await transact(j, async () => { for (const x of u) { reviewWrites.delete(x); delete x.fixing; } await persist(j, true); });
   }
 }
-// 승인된 것만 지금 받기: 승인(지금 내용 그대로)된 행만 채운 엑셀 — 나머지 행은 올린 원래 내용. Archive 기록은 하지 않는다 (전체 받기 때만)
+// 승인된 것만 지금 받기: 승인(지금 내용 그대로)된 행만 채운 엑셀 — 나머지 행은 올린 원래 내용 (이미 나간 행은 마지막으로 나간 내용). Archive 기록은 하지 않는다 (전체 받기 때만)
 const approvedCurrent = (j, it) => included(it) && !exportBlocked(it) && isCurrentRow(j, it) && it.check === 'ok' &&
   it.checkedHash === it.hash && it.checkedChannel === j.channel && it.checkedContentDigest === it.contentDigest;
-// 올린 파일 + 그 행들(승인된 지금 내용)만 채운 엑셀 — 나머지 행은 올린 원래 내용 (칸만 고친다 · 행 · 열 · 시트는 그대로). skuRow: SKU 를 채울 행
-async function fillApproved(j, rows, skuRow = () => true) {
+// 올린 파일 + 그 행들(승인된 지금 내용)만 채운 엑셀 — 나머지 행은 올린 원래 내용 (칸만 고친다 · 행 · 열 · 시트는 그대로). skuRow: SKU 를 채울 행.
+//   kept: 이미 나간 행 가운데 지금 채우지 않는 것 → 마지막으로 나간 내용 (행 → 내용, keptOf). texts: 이번에 지금 내용으로 채운 행 → 내용
+async function fillApproved(j, rows, skuRow = () => true, kept = new Map()) {
   const texts = await loadTexts(j);
   const up = await readUpload(j.upload);
   if (!up) return { status: 404, error: 'uploaded file expired' };
@@ -1357,10 +1406,18 @@ async function fillApproved(j, rows, skuRow = () => true) {
     wb.setCell(j.sheet, it.row, j.descCol, t);
     proofs[it.row] = { hash: it.hash, contentDigest: it.contentDigest };
   }
-  for (const x of j.skus || []) if (j.skuCol && skuRow(x.row)) wb.setCell(j.sheet, x.row, j.skuCol, x.sku);
+  for (const [row, t] of kept) { wb.setCell(j.sheet, row, j.descCol, t); proofs[row] = { contentDigest: digest(t) }; }
+  for (const x of j.skus || []) if (j.skuCol && (skuRow(x.row) || kept.has(x.row))) wb.setCell(j.sheet, x.row, j.skuCol, x.sku);
   const bytes = await wb.save();
   if (!(await workbookMatches(j, bytes, proofs))) return { status: 409, error: 'Written PDP cells differ from review', code: 'pdp_export_blocked' };
-  return { bytes };
+  return { bytes, texts: new Map(rows.map((it) => [it.row, texts.get(it.row)])) };
+}
+// 사람에게 내줄 파일: rows 는 지금 승인된 내용, 이미 나간 나머지 행은 마지막으로 나간 내용. commit() 이 이번에 나간 내용을 적는다 (파일을 내주기 직전에)
+async function fillOut(j, rows, skuRow) {
+  const sent = await loadSent(j);
+  if (!sent) return SENT_LOST;
+  const r = await fillApproved(j, rows, skuRow, keptOf(j, sent, new Set(rows.map((it) => it.row))));
+  return r.error ? r : { bytes: r.bytes, commit: () => saveSent(j, new Map([...sent, ...r.texts])) };
 }
 function deliverApproved(j) {
   return transact(j, async () => {
@@ -1370,16 +1427,21 @@ function deliverApproved(j) {
     if (denial) return denial;
     const rows = j.items.filter((it) => approvedCurrent(j, it));
     if (!rows.length) return { status: 409, error: 'nothing approved yet', code: 'none_approved' };
-    const r = await fillApproved(j, rows);
-    return r.error ? r : { bytes: r.bytes, rows: units(rows).length };
+    const r = await fillOut(j, rows);
+    if (r.error) return r;
+    return deliveryDenial(j) || ((await r.commit()) ? { bytes: r.bytes, rows: units(rows).length } : SENT_FAIL);
   });
 }
 // ── BU 별 받기 (2026-12-10 장혁님 요청): BU(MS · IT · HS · ES)마다 승인자 · 제작자가 달라, 한 BU 가 끝나면 그 BU 만 먼저 받는다 ──
 //   열리는 때: 그 BU 의 제품이 모두 끝나고(지금 내용 그대로 승인 · 빼기 — BU 체크리스트 buCheck 와 같은 기준) 그 BU 체크리스트까지 확인했을 때.
 //   파일 (장혁님 12-10 결정): 올린 엑셀 그대로에, 받는 시점에 이미 끝난 BU(제품이 모두 끝남 + 체크리스트 확인)의 승인된 행을 모두 채운다 —
-//     고른 BU 만이 아니다. 나중에 받은 파일이 앞에 받은 파일의 내용을 늘 포함하므로, 마켓에 어느 순서로 올려 덮어써도 앞 BU 가 원래 내용으로 돌아가지 않는다.
-//     안 끝난 BU 의 행 · 뺀 행은 올린 원래 내용 (행 · 열 · 시트는 전체 받기와 같다). 파일 이름 · Activity 는 고른 BU.
-//   BU 를 모르는 제품(lg.com 주소로 분류 못 함 — buOf 'Other')은 BU 별 받기에 없다 (전체 받기에만). 전체 받기(deliver)는 그대로
+//     고른 BU 만이 아니다. 파일 이름 · Activity 는 고른 BU. 행 · 열 · 시트는 전체 받기와 같다.
+//   한 번 나간 내용은 되돌리지 않는다 (장혁님 12-10 추가, 위 loadSent): 받은 파일에 승인된 내용으로 들어간 행은 그 뒤 어떤 파일에서도 올린 원래 내용으로
+//     돌아가지 않는다 — 그 BU 가 다시 잠겼거나(수정 요청 등) 그 행을 뺐어도 마지막으로 나간 내용을 싣고, 그 BU 가 다시 끝나면 새로 승인된 내용을 싣는다.
+//   한 번도 나간 적 없는 행 (안 끝난 BU 의 승인된 행 · 승인 전 · 뺀 행)은 올린 원래 내용. 승인만 된 행을 BU 가 끝나기 전에 싣지 않는 까닭: 나간 적이 없으니
+//     원래 내용을 실어도 덮어쓸 승인 내용이 없고, 실으면 그 BU 의 승인 · 체크리스트가 끝나기 전에 내용이 나가며(12-09 결정: 승인이 다 끝나기 전엔 받지 못한다)
+//     한 번 나간 내용은 위 규칙으로 다시 거둘 수 없다.
+//   BU 를 모르는 제품(lg.com 주소로 분류 못 함 — buOf 'Other')은 BU 별 받기에 없다 (전체 받기에만 — 전체로 나간 뒤에는 위 규칙대로 BU 파일에도 그 내용)
 const BUS = ['MS', 'IT', 'HS', 'ES'];
 /** 받기 메뉴가 그리는 것 → { ok, left, bus: [{ bu, n, ok, left, checked }] } · 끝나지 않은 작업 · 일반 Bulk 는 null.
  *  ok = 승인된(지금 내용 그대로) 제품 수 · left = 승인도 빼기도 안 된 제품 수 (수정 요청 포함) — ok + left = 뺀 것을 뺀 전체. 맨 위 ok · left 는 작업 전체 (BU 모르는 제품 포함) */
@@ -1411,11 +1473,12 @@ function deliverBu(j, bu) {
     const done = new Set(buState(j).bus.filter((x) => !x.left && x.checked).map((x) => x.bu));
     const mine = new Set(j.items.filter((it) => done.has(buOf(it))).map((it) => it.row));
     const rows = j.items.filter((it) => mine.has(it.row) && approvedCurrent(j, it));
-    const r = await fillApproved(j, rows, (row) => mine.has(row));
+    const r = await fillOut(j, rows, (row) => mine.has(row));
     if (r.error) return r;
     const denied = buDenial(j, bu);
     if (denied) return denied;
-    // 마켓에 올라갈 파일이라 Archive 에도 (archive.js) — 이 파일에 채운 BU 의 행만 고쳐 적는다 (아직 안 끝난 BU 의 기록은 건드리지 않는다)
+    if (!(await r.commit())) return SENT_FAIL;
+    // 마켓에 올라갈 파일이라 Archive 에도 (archive.js) — 이 파일에 지금 내용으로 채운 BU 의 행을 고쳐 적는다 (먼저 적힌 다른 행은 지우지 않는다)
     require('./archive').recordDelivery(j, r.bytes, [...mine]);
     return { bytes: r.bytes, rows: units(rows.filter((it) => buOf(it) === bu)).length };   // rows: 고른 BU 의 제품 수 (Activity 한 줄 「Downloaded HS · N products」)
   });

@@ -1,6 +1,7 @@
 // BU 별 받기 (2026-12-10, bulk-jobs.js deliverBu · bulk-routes.js sendFile · bulk-share.js /file): 합성 Shopee 엑셀로
 //   한 BU 가 끝나면(승인 · 빼기 + 그 BU 체크리스트) 그 BU 만 받는다 — 안 끝난 BU · 전체는 409.
 //   파일은 올린 엑셀 그대로(시트 · 행 · 열 · 서식)에, 받는 시점에 끝난 BU 의 승인된 행을 모두 채운 것 (나중 파일이 앞 파일을 포함 — 장혁님 12-10).
+//   한 번 승인돼 나간 내용은 그 뒤 어떤 파일(다른 BU · 전체 · 다시 받기)에서도 올린 원래 내용으로 돌아가지 않는다 (장혁님 12-10 추가).
 //   Activity 한 줄, 공유 링크, Archive 배치 기록.
 // 버킷 · 메일 · 이미지 CDN 은 끈다 (실제 마켓 · 버킷 · 운영 데이터에 닿지 않는다).
 const { test } = require('node:test');
@@ -85,6 +86,13 @@ async function serve(t) {
   t.after(() => new Promise((resolve) => server.close(resolve)));
   return 'http://127.0.0.1:' + server.address().port;
 }
+// 수정(Fix) 뒤 다시 준비된 것 흉내: 수정 요청 중인 행의 내용이 바뀐다 (승인은 이미 풀려 있다 — 다시 승인하면 commitRows 가 결과 엑셀에 다시 넣는다)
+async function rewrite(j, row, text) {
+  const texts = await jobs.loadTexts(j);
+  texts.set(row, text);
+  Object.assign(j.items.find((x) => x.row === row), { hash: sha(text).slice(0, 20), contentDigest: sha(text) });
+  fs.writeFileSync(path.join(jobs.DIR, j.id, `texts-${j.id}.json`), JSON.stringify(Object.fromEntries(texts)));
+}
 const approve = async (j, rows) => assert.equal((await jobs.checkAction(j, rows, 'ok', 'Somchai', false, seen(j))).ok, true);
 const checklist = async (j, bu) => assert.deepEqual(await jobs.finalCheck(j, ALL_CHECKED, 'Somchai', { bu }), { ok: true });
 async function cells(buf) {
@@ -168,10 +176,10 @@ test('BU file keeps the full workbook: removed rows and other BUs stay as upload
   await approve(j, [6, 7, 10, 11]);
   assert.equal((await get(`${api}/file?bu=MS`)).status, 409, 'each BU still needs its own checklist');
   await checklist(j, 'MS'); await checklist(j, 'ES');
-  const [all, allName] = await file('');
-  assert.equal(allName, j.outName);
   const [ms, msName] = await file('?bu=MS'), [es, esName] = await file('?bu=ES'), [hs2] = await file('?bu=HS');
   assert.deepEqual([msName, esName].map((x) => /_(\w+)\.xlsx$/.exec(x)[1]), ['MS', 'ES'], 'the name is the BU that was picked');
+  const [all, allName] = await file('');
+  assert.equal(allName, j.outName);
   assert.deepEqual(await diff(src, all), ['Template!C10', 'Template!C11', 'Template!C6', 'Template!C7', 'Template!C8']);
   // 세 BU 가 모두 끝났으니 어느 BU 로 받아도 세 BU 가 다 채워져 있다 — 전체 파일과 다른 것은 BU 를 모르는 11행뿐 (올린 내용 그대로)
   const A = await cells(all), S = await cells(src);
@@ -184,6 +192,8 @@ test('BU file keeps the full workbook: removed rows and other BUs stay as upload
     assert.deepEqual(await shape(buf), await shape(all)); assert.deepEqual(await structure(buf), await structure(all));   // 행 수 · 열 · 시트 · 서식이 전체 파일과 같다
   }
   assert.ok(j.downloadedAt > 0, 'a full download marks the job as downloaded');
+  // 전체로 한 번 나간 뒤에는 BU 를 모르는 11행도 「나간 내용」 — 그 뒤의 BU 파일이 올린 내용으로 되돌리지 않는다 (전체 파일과 같은 내용)
+  assert.deepEqual(await diff(all, (await file('?bu=MS'))[0]), []);
 });
 
 // 장혁님 12-10 결정: BU 파일에는 받는 시점에 이미 끝난 BU 가 모두 채워진다 — 나중에 받은 파일이 앞 파일의 내용을 늘 포함 (어느 순서로 올려 덮어써도 안전)
@@ -218,10 +228,111 @@ test('files taken one BU after another: the later file carries every BU finished
   // Activity: 받은 BU · 그 BU 의 제품 수 (파일에 같이 채워진 다른 BU 는 세지 않는다)
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual((await reviewLog.forJob(j.id)).filter((x) => x.action === 'download').map((x) => [x.bu, x.n]), [['MS', 2], ['HS', 1], ['MS', 2], ['MS', 2]]);
-  // 끝났던 BU 에 수정 요청이 생기면 그 BU 는 다시 「안 끝난 BU」 — 그 뒤에 받는 파일에는 올린 원래 내용으로 들어간다 (승인되지 않은 내용은 싣지 않는다)
+  // 끝났던 BU 에 수정 요청이 생기면 그 BU 는 다시 「안 끝난 BU」 — 그래도 이미 나간 내용은 그 뒤 파일에 그대로 (아래 테스트)
   assert.equal((await jobs.checkAction(j, [6], 'changes', 'Somchai', false, null, { comment: 'wrong size' })).ok, true);
-  const c4 = await cells((await file('?bu=HS'))[0]);
-  assert.deepEqual([at(c4, 6), at(c4, 7), at(c4, 8)], [at(S, 6), at(S, 7), pdp(8)]);
+  assert.deepEqual(await diff(f2, (await file('?bu=HS'))[0]), []);
+});
+
+// 장혁님 12-10 추가: 우리가 승인해 나간 것은 절대 덮어쓰지 않는다 — MS 받기 → MS 제품 하나가 수정 요청으로 다시 열림 → HS 받기
+test('content that went out is never put back: MS file, an MS product reopened, then the HS file', async (t) => {
+  const { j, src } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  const file = async (q) => { const r = await get(`${api}/file${q}`); assert.equal(r.status, 200, q); return Buffer.from(await r.arrayBuffer()); };
+  const code = async (q) => { const r = await get(`${api}/file${q}`); return [r.status, r.status === 200 ? '' : (await r.json()).code || '']; };
+  const S = await cells(src), at = (c, row) => c[`Template!C${row}`], rows = async (q, list) => { const c = await cells(await file(q)); return list.map((r) => at(c, r)); };
+  const FIXED = pdp(6) + '\nfixed copy';
+  // ① MS 받기 (6 · 7행이 승인된 내용으로 나간다)
+  await approve(j, [6, 7]); await checklist(j, 'MS');
+  assert.deepEqual(await diff(src, await file('?bu=MS')), ['Template!C6', 'Template!C7']);
+  // ② MS 제품 하나(6행)에 수정 요청 → MS 는 다시 잠긴다
+  assert.equal((await jobs.checkAction(j, [6], 'changes', 'Somchai', false, null, { comment: 'wrong size' })).ok, true);
+  assert.deepEqual(await code('?bu=MS'), [409, 'bu_not_done']);
+  // ③ HS 받기 → HS 파일의 MS 행은 이전에 승인돼 나간 내용 그대로 (올린 원래 내용이 아니다). 시트 · 행 · 열 · 서식은 올린 파일 그대로
+  await approve(j, [8]);
+  assert.equal((await jobs.checkAction(j, [9], 'remove', 'Somchai')).ok, true);
+  await checklist(j, 'HS');
+  const hs = await file('?bu=HS'), c = await cells(hs);
+  assert.deepEqual([6, 7, 8].map((r) => at(c, r)), [pdp(6), pdp(7), pdp(8)], 'the reopened MS row keeps what was approved and went out');
+  assert.notEqual(at(c, 6), at(S, 6));
+  assert.deepEqual(await diff(src, hs), ['Template!C6', 'Template!C7', 'Template!C8']);
+  assert.deepEqual([await shape(hs), await structure(hs)], [await shape(src), await structure(src)]);
+  // ④ 6행을 고쳤지만(내용이 바뀜) 아직 다시 승인 전: 계속 이전에 나간 내용 — 승인 안 된 새 내용도, 올린 원래 내용도 아니다
+  await rewrite(j, 6, FIXED);
+  assert.deepEqual(await rows('?bu=HS', [6, 7]), [pdp(6), pdp(7)]);
+  // ⑤ 다시 승인 → MS 가 다시 끝남 (체크리스트 기록은 그대로) → 어느 BU 로 받아도 새로 승인된 내용
+  await approve(j, [6]);
+  assert.deepEqual(await rows('?bu=HS', [6, 7, 8]), [FIXED, pdp(7), pdp(8)]);
+  assert.deepEqual(await rows('?bu=MS', [6, 7, 8]), [FIXED, pdp(7), pdp(8)]);
+  // ⑥ 다시 열림: 이번에는 새로 나간 내용(FIXED)을 지킨다 — 처음 나간 내용으로도 돌아가지 않는다
+  assert.equal((await jobs.checkAction(j, [6], 'changes', 'Somchai', false, null, { comment: 'again' })).ok, true);
+  assert.deepEqual(await rows('?bu=HS', [6, 7, 8]), [FIXED, pdp(7), pdp(8)]);
+});
+
+test('what each row carries: approved but never out, re-approved while its BU is locked, removed after it went out, the full file', async (t) => {
+  const { j, src } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  const file = async (q) => { const r = await get(`${api}/file${q}`); assert.equal(r.status, 200, q); return Buffer.from(await r.arrayBuffer()); };
+  const S = await cells(src), at = (c, row) => c[`Template!C${row}`], rows = async (q, list) => { const c = await cells(await file(q)); return list.map((r) => at(c, r)); };
+  const NEW6 = pdp(6) + '\nv2';
+  // MS 가 나간다. ES(10행)는 승인됐지만 체크리스트 전 = 아직 안 끝난 BU → 한 번도 나간 적 없는 승인된 행은 올린 내용 그대로
+  await approve(j, [6, 7, 10]); await checklist(j, 'MS');
+  assert.deepEqual(await rows('?bu=MS', [6, 7, 10]), [pdp(6), pdp(7), at(S, 10)], 'an approved row of an unfinished BU is not filled');
+  // MS 두 제품이 다시 열림. 6행은 고쳐서 다시 승인됐지만 7행이 아직 열려 있다 (MS 잠김) → 6행은 새 내용이 아니라 마지막으로 나간 내용
+  for (const r of [6, 7]) assert.equal((await jobs.checkAction(j, [r], 'changes', 'Somchai', false, null, { comment: 'x' })).ok, true);
+  await rewrite(j, 6, NEW6); await approve(j, [6]);
+  await checklist(j, 'ES');
+  assert.equal((await get(`${api}/file?bu=MS`)).status, 409);
+  assert.deepEqual(await rows('?bu=ES', [6, 7, 10]), [pdp(6), pdp(7), pdp(10)], 'new content waits until its BU is finished again');
+  // 7행을 뺀다 → MS 는 다시 끝남 (6행 승인 · 7행 뺌): 6행은 새 내용, 나간 뒤 뺀 7행은 마지막으로 나간 내용 (올린 내용으로 되돌리지 않는다)
+  assert.equal((await jobs.checkAction(j, [7], 'remove', 'Somchai')).ok, true);
+  assert.deepEqual(await rows('?bu=MS', [6, 7, 10]), [NEW6, pdp(7), pdp(10)]);
+  // 한 번도 나간 적 없이 뺀 행(9행)은 지금처럼 올린 내용. 전체 받기 · 「승인된 것만」 도 같은 규칙
+  assert.equal((await jobs.checkAction(j, [9], 'remove', 'Somchai')).ok, true);
+  await approve(j, [8, 11]); await checklist(j, 'HS');
+  const all = await file(''), A = await cells(all);
+  assert.deepEqual([6, 7, 8, 9, 10, 11].map((r) => at(A, r)), [NEW6, pdp(7), pdp(8), at(S, 9), pdp(10), pdp(11)]);
+  assert.deepEqual(await diff(src, all), ['Template!C10', 'Template!C11', 'Template!C6', 'Template!C7', 'Template!C8']);
+  assert.deepEqual([await shape(all), await structure(all)], [await shape(src), await structure(src)]);
+  assert.deepEqual(await diff(all, await file('?approved=1')), []);
+  assert.deepEqual(await diff(all, await file('')), [], 'taking the full file again gives the same content');
+  // 전체로 나간 뒤 한 제품이 다시 열려도 (전체는 잠김), BU 파일은 전체 파일과 같은 내용 — BU 를 모르는 11행 · 다시 열린 10행 포함
+  assert.equal((await jobs.checkAction(j, [10], 'changes', 'Somchai', false, null, { comment: 'y' })).ok, true);
+  assert.equal((await get(`${api}/file`)).status, 409);
+  assert.deepEqual(await diff(all, await file('?bu=HS')), []);
+  // 「나간 내용」 기록: 나간 뒤 뺀 7행은 남아 있고, 한 번도 나간 적 없는 9행은 없다
+  assert.deepEqual(j.sentRows, [6, 7, 8, 10, 11]);
+});
+
+test('the record of what went out: a file is refused rather than put back, and an earlier full download is read from the Archive', async (t) => {
+  const { j, src } = await fixture(t, { country: 'my' }), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  const code = async (q) => { const r = await get(`${api}/file${q}`); return [r.status, r.status === 200 ? '' : (await r.json()).code || '']; };
+  const S = await cells(src), at = (c, row) => c[`Template!C${row}`], sentFile = path.join(jobs.DIR, j.id, `sent-${j.id}.json`);
+  await approve(j, [6, 7]); await checklist(j, 'MS');
+  // 기록을 남기지 못하면(버킷 오류) 파일을 내주지 않는다 — Activity 에도 받은 것으로 남지 않는다
+  store.putBuffer.mock.mockImplementation(async (key) => { if (/\/sent-/.test(key)) throw new Error('bucket down'); return true; });
+  assert.deepEqual(await code('?bu=MS'), [503, 'sent_record_failed']);
+  store.putBuffer.mock.mockImplementation(async () => true);
+  assert.deepEqual(await code('?bu=MS'), [200, '']);
+  assert.deepEqual([j.sentRows, Object.keys(JSON.parse(fs.readFileSync(sentFile, 'utf8')))], [[6, 7], ['6', '7']]);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.equal((await reviewLog.forJob(j.id)).filter((x) => x.action === 'download').length, 1);
+  // 나간 행이 있는데 그 내용을 읽지 못하면: 올린 내용으로 조용히 되돌린 파일을 내주지 않고 503
+  await approve(j, [8]); assert.equal((await jobs.checkAction(j, [9], 'remove', 'Somchai')).ok, true); await checklist(j, 'HS');
+  const keep = fs.readFileSync(sentFile);
+  fs.rmSync(sentFile);
+  assert.deepEqual(await code('?bu=HS'), [503, 'sent_record_unavailable']);
+  fs.writeFileSync(sentFile, keep);
+  assert.deepEqual(await code('?bu=HS'), [200, '']);
+  // 이 기록이 생기기 전에 전체를 받은 작업 (기록 없음 · downloadedAt 만): 그때 나간 내용은 Archive 배치 기록에서 읽는다
+  await approve(j, [10, 11]); await checklist(j, 'ES');
+  assert.ok((await jobs.deliver(j)).bytes);   // Archive 에 전체 파일을 적는다 (사람에게 내준 것이 아니라 「나간 내용」 은 적지 않는다)
+  await archive.settled(j.id);
+  assert.deepEqual(j.sentRows, [6, 7, 8]);
+  fs.rmSync(sentFile); delete j.sentRows; j.downloadedAt = Date.now();
+  assert.equal((await jobs.checkAction(j, [6], 'changes', 'Somchai', false, null, { comment: 'late' })).ok, true);
+  const r = await get(`${api}/file?bu=HS`);
+  assert.equal(r.status, 200);
+  const c = await cells(Buffer.from(await r.arrayBuffer()));
+  assert.deepEqual([6, 7, 8, 10, 11].map((row) => at(c, row)), [6, 7, 8, 10, 11].map(pdp), 'rows of the earlier full download keep that content');
+  assert.equal(at(c, 9), at(S, 9));
 });
 
 test('share link: Excel only for a signed-in account that may download, with the same BU lock', async (t) => {
@@ -261,7 +372,7 @@ test('Archive: BU deliveries add up in the batch record instead of replacing eac
   assert.ok((await jobs.deliverBu(j, 'MS')).bytes);
   assert.deepEqual(await batch(), [[6, 7], [pid(6), pid(7)]]);
   assert.deepEqual([await kinds(6), await kinds(8)], [['upload', 'clia'], ['upload']], 'only the delivered BU gets a CLIA version');
-  // MS 를 내준 뒤 MS 에 수정 요청 (MS 는 다시 안 끝난 BU) → HS 파일에는 MS 가 없지만, 먼저 내준 MS 의 기록은 배치에 남는다
+  // MS 를 내준 뒤 MS 에 수정 요청 (MS 는 다시 안 끝난 BU) → HS 파일에도 MS 는 마지막으로 나간 내용으로 실린다 — 먼저 내준 MS 의 기록은 배치에 남는다
   await jobs.checkAction(j, [6], 'changes', 'Somchai', false, null, { comment: 'wrong size' });
   await approve(j, [8]); await jobs.checkAction(j, [9], 'remove', 'Somchai'); await checklist(j, 'HS');
   assert.ok((await jobs.deliverBu(j, 'HS')).bytes);
