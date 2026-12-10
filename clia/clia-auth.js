@@ -2,18 +2,18 @@
    ACCOUNTS off (서버 기본, 2026-12-03 — /me 가 accounts:false): 아무것도 바꾸지 않는다 = #144 이전 시연 로그인 그대로
      (「Demo mode」 안내 · 예전 오류 문구 · /api/v1/auth/login 을 부르지 않음 · 계정 동그라미 · 계정 관리 메뉴 · 첫 로그인 프로필 고르기 없음).
    아래는 ACCOUNTS=on 일 때.
-   AUTH_MODE=off (기본): 지금과 똑같이 시연 로그인. 다만 /auth/ 에서 관리자로 로그인해 두었으면 [계정 관리] 메뉴가 보인다.
+   AUTH_MODE=off (기본): 지금과 똑같이 시연 로그인. 다만 /auth/ 에서 관리자로 로그인해 두었으면 [Admin] 메뉴(→ /admin/accounts/)가 보인다.
    soft · on: 허브 로그인 카드(그대로)를 진짜 로그인으로 — 메일 + 비밀번호, [가입] · [비밀번호를 잊었어요] 는 /auth/.
      법인은 계정의 담당 법인에서 (여럿이면 위 법인 버튼으로 바꾼다 · 전체 법인 역할은 모든 법인). 승인 대기 계정은 /auth/ 안내로.
-     메뉴는 역할을 따른다: Review(review.read) · Archive(archive.read) · 벌크 버튼(bulk.run) · 크롤 칸(crawl) · 제품 목록(read) · 계정 관리(admin, 승인 대기 수).
+     메뉴는 역할을 따른다: Review(review.read) · Archive(archive.read) · 벌크 버튼(bulk.run) · 크롤 칸(crawl) · 제품 목록(read) · Admin(admin, 승인 대기 수 — 2026-12-10 「계정 관리」→「Admin」: 이 메뉴가 곧 어드민 화면).
      화면에서 숨기는 것은 편의일 뿐 — 막는 것은 서버(auth/guard.js). */
 (function () {
   const TX = {
-    en: { accounts: 'Accounts', signup: 'Create an account', forgot: 'Forgot password?', pw: 'Change password', corp: 'Corporation', bad: 'Check your email and password.', locked: 'Too many tries. Try again in 15 minutes.', suspended: 'This account is suspended. Ask an admin.', fail: 'Could not sign in. Try again.' },
-    ko: { accounts: '계정 관리', signup: '가입', forgot: '비밀번호를 잊었어요', pw: '비밀번호 바꾸기', corp: '법인', bad: '메일과 비밀번호를 확인해 주세요.', locked: '시도가 너무 많아요. 15분 뒤에 다시 해 주세요.', suspended: '중지된 계정이에요. 관리자에게 문의해 주세요.', fail: '로그인하지 못했어요. 다시 해 주세요.' },
-    th: { accounts: 'บัญชีผู้ใช้', signup: 'สร้างบัญชี', forgot: 'ลืมรหัสผ่าน?', pw: 'เปลี่ยนรหัสผ่าน', corp: 'บริษัทในเครือ', bad: 'โปรดตรวจสอบอีเมลและรหัสผ่าน', locked: 'ลองหลายครั้งเกินไป โปรดลองอีกครั้งใน 15 นาที', suspended: 'บัญชีนี้ถูกระงับ โปรดติดต่อผู้ดูแล', fail: 'เข้าสู่ระบบไม่ได้ โปรดลองอีกครั้ง' },
-    de: { accounts: 'Konten', signup: 'Konto erstellen', forgot: 'Passwort vergessen?', pw: 'Passwort ändern', corp: 'Landesgesellschaft', bad: 'Bitte E-Mail und Passwort prüfen.', locked: 'Zu viele Versuche. In 15 Minuten erneut versuchen.', suspended: 'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.', fail: 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.' },
-    ar: { accounts: 'الحسابات', signup: 'إنشاء حساب', forgot: 'نسيت كلمة المرور؟', pw: 'تغيير كلمة المرور', corp: 'الشركة التابعة', bad: 'تحقق من البريد وكلمة المرور.', locked: 'محاولات كثيرة. حاول بعد 15 دقيقة.', suspended: 'هذا الحساب موقوف. تواصل مع المسؤول.', fail: 'تعذّر تسجيل الدخول. حاول مرة أخرى.' },
+    en: { accounts: 'Admin', signup: 'Create an account', forgot: 'Forgot password?', pw: 'Change password', corp: 'Corporation', bad: 'Check your email and password.', locked: 'Too many tries. Try again in 15 minutes.', suspended: 'This account is suspended. Ask an admin.', fail: 'Could not sign in. Try again.' },
+    ko: { accounts: '관리자', signup: '가입', forgot: '비밀번호를 잊었어요', pw: '비밀번호 바꾸기', corp: '법인', bad: '메일과 비밀번호를 확인해 주세요.', locked: '시도가 너무 많아요. 15분 뒤에 다시 해 주세요.', suspended: '중지된 계정이에요. 관리자에게 문의해 주세요.', fail: '로그인하지 못했어요. 다시 해 주세요.' },
+    th: { accounts: 'ผู้ดูแลระบบ', signup: 'สร้างบัญชี', forgot: 'ลืมรหัสผ่าน?', pw: 'เปลี่ยนรหัสผ่าน', corp: 'บริษัทในเครือ', bad: 'โปรดตรวจสอบอีเมลและรหัสผ่าน', locked: 'ลองหลายครั้งเกินไป โปรดลองอีกครั้งใน 15 นาที', suspended: 'บัญชีนี้ถูกระงับ โปรดติดต่อผู้ดูแล', fail: 'เข้าสู่ระบบไม่ได้ โปรดลองอีกครั้ง' },
+    de: { accounts: 'Admin', signup: 'Konto erstellen', forgot: 'Passwort vergessen?', pw: 'Passwort ändern', corp: 'Landesgesellschaft', bad: 'Bitte E-Mail und Passwort prüfen.', locked: 'Zu viele Versuche. In 15 Minuten erneut versuchen.', suspended: 'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.', fail: 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.' },
+    ar: { accounts: 'الإدارة', signup: 'إنشاء حساب', forgot: 'نسيت كلمة المرور؟', pw: 'تغيير كلمة المرور', corp: 'الشركة التابعة', bad: 'تحقق من البريد وكلمة المرور.', locked: 'محاولات كثيرة. حاول بعد 15 دقيقة.', suspended: 'هذا الحساب موقوف. تواصل مع المسؤول.', fail: 'تعذّر تسجيل الدخول. حاول مرة أخرى.' },
   };
   const L = () => { const l = typeof _txLang === 'function' ? _txLang() : 'en'; return TX[l] ? l : 'en'; };
   const t = (k) => (TX[L()] || TX.en)[k] || TX.en[k];

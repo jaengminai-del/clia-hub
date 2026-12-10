@@ -23,7 +23,7 @@ const CAP_ROLES = {   // 2026-12-09 장혁님 결정: 역할 4개 — 관리자 
   'bulk.run': ['admin', 'editor'], 'bulk.view': ['admin', 'manager', 'editor', 'viewer'], 'bulk.download': ['admin', 'editor'],
   'review.read': ['admin', 'manager', 'editor', 'viewer'], 'review.approve': ['admin', 'manager'], 'review.changes': ['admin', 'manager'],
   'review.prepare': ['admin', 'editor'], 'archive.read': ['admin', 'manager', 'editor', 'viewer'], accounts: ['admin'],
-  'publish.mark': ['admin', 'editor'], 'request.create': ['admin', 'manager'], 'review.bu': [],   // 뒤 셋은 자리만 · BU 검토는 소속 BU 일 때만 (역할로는 아무도)
+  'publish.mark': ['admin', 'editor'], 'request.create': ['admin', 'manager'],   // 뒤 둘은 자리만 (BU 검토 자리 review.bu 는 2026-12-10 없앰 — Group 에 BU 없음)
   user: ['admin', 'manager', 'editor', 'viewer'], public: ['admin', 'manager', 'editor', 'viewer', null], 'admin-only': ['admin'],
 };
 const ROLE_NAMES = ['admin', 'manager', 'editor', 'viewer'];
@@ -169,11 +169,12 @@ test('every route registered in the server code is in the table (no route left o
     for (const r of ROLE_NAMES) assert.ok(roles.ROLE_LABEL[L][r] && !/[()·]/.test(roles.ROLE_LABEL[L][r]), L + ' ' + r);
     for (const o of roles.ORG_TYPES) assert.ok(roles.ORG_LABEL[L][o], L + ' org ' + o);
   }
-  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'bu', 'hq', 'publisher']);
-  // 소속은 권한을 바꾸지 않는다 — BU 검토 자리(review.bu)만 소속 BU 에 붙는다 (지금은 그 주소가 없다)
-  for (const r of ROLE_NAMES) for (const o of roles.ORG_TYPES) for (const cap of roles.CAPS.filter((c) => c !== 'review.bu')) assert.equal(roles.can(r, cap, o), roles.can(r, cap), `${r}/${o} ${cap}`);
-  assert.equal(roles.can('viewer', 'review.bu', 'bu'), true); assert.equal(roles.can('viewer', 'review.bu', 'corp'), false);
-  assert.ok(!roles.ROUTES.some((x) => x[2] === 'review.bu'), 'no route uses the BU review placeholder yet');
+  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'hq', 'publisher']);
+  // 소속은 권한을 바꾸지 않는다 — 예외 없음 (2026-12-10: Group BU · BU 검토 자리 review.bu · ORG_CAPS 없앰)
+  for (const r of ROLE_NAMES) for (const o of [...roles.ORG_TYPES, 'bu', '']) for (const cap of roles.CAPS) assert.equal(roles.can(r, cap, o), roles.can(r, cap), `${r}/${o} ${cap}`);
+  assert.ok(!roles.CAPS.includes('review.bu') && !('ORG_CAPS' in roles), 'no BU review placeholder');
+  assert.equal(roles.orgOf('bu'), '', 'bu is not a group (no fallback)');
+  for (const r of ROLE_NAMES) assert.deepEqual(roles.capsOf(r, 'bu'), roles.capsOf(r), r);
   // 예전 이름 → 지금 역할
   assert.deepEqual(['operator', 'approver', 'channel', 'viewer', 'admin'].map((r) => roles.roleOf(r)), ['editor', 'manager', 'editor', 'viewer', 'admin']);
 });
@@ -1043,11 +1044,11 @@ test('sign-up lists show only active accounts\' teams and companies (rejected ·
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   assert.match(src('auth/index.html'), /<option value="hq"[^>]*>LGE HQ<\/option>|value="hq"\$\{[^}]*\}>LGE HQ</);
   assert.match(src('admin/accounts/index.html'), /hq:'LGE HQ'/);
-  assert.match(src('admin/accounts/index.html'), /a\.corporation==='hq'\?'hq'/, 'the approval window guesses group HQ');
+  assert.match(src('admin/accounts/index.html'), /const GUESS=\{[^}]*hq:'hq'/, 'the approval window guesses group LGE HQ');
   assert.match(src('shared/clia-account.js'), /hq: 'LGE HQ'/);
 });
 
-test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group HSAD, Thailand pre-ticked for the admin (changeable), same name in admin screens, My account and mails; typed "HSAD Thailand" becomes it', async (t) => {
+test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group Production company (2026-12-10, was HSAD), Thailand pre-ticked for the admin (changeable), same name in admin screens, My account and mails; typed "HSAD Thailand" becomes it', async (t) => {
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
@@ -1073,15 +1074,98 @@ test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group HSAD
   assert.match(sent.find((m) => m.to[0] === 'somchai@hsad.example').text, /Corporation: HSAD TH\n/, 'sign-up received mail');
   assert.match(sent.find((m) => m.to[0] === 'boss@lge.com' && m.text.includes('somchai@hsad.example')).text, /Corporation: HSAD TH\n/, 'admin alert mail');
   // 관리자는 승인 때 법인을 바꿀 수 있다 (태국 + 싱가포르)
-  const r = await call('POST', `/api/v1/accounts/${store.byEmail('somchai@hsad.example').id}/approve`, { sid: adminSid, body: { role: 'editor', corps: ['th', 'sg'], org: 'hsad' } });
-  assert.deepEqual([r.json.account.corporation, r.json.account.org, r.json.account.corps], ['hsadth', 'hsad', ['th', 'sg']]);
+  const r = await call('POST', `/api/v1/accounts/${store.byEmail('somchai@hsad.example').id}/approve`, { sid: adminSid, body: { role: 'editor', corps: ['th', 'sg'], org: 'publisher' } });
+  assert.deepEqual([r.json.account.corporation, r.json.account.org, r.json.account.corps], ['hsadth', 'publisher', ['th', 'sg']]);
   for (let i = 0; i < 50 && !sent.some((m) => m.to[0] === 'somchai@hsad.example' && /approved/i.test(m.subject)); i++) await new Promise((r2) => setTimeout(r2, 10));
   const ok = sent.find((m) => m.to[0] === 'somchai@hsad.example' && /approved/i.test(m.subject));
   assert.match(ok.text, /Corporation: HSAD TH\n/); assert.match(ok.text, /Corporation access: Thailand, Singapore\n/);
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   assert.match(src('auth/index.html'), /<option value="hsad"[^`]*HSAD<\/option><option value="hsadth"[^`]*>HSAD TH<\/option>/, 'sign-up: HSAD TH right after HSAD');
   assert.match(src('admin/accounts/index.html'), /hsadth:'HSAD TH'/);
-  assert.match(src('admin/accounts/index.html'), /<option value="hsad">HSAD<\/option><option value="hsadth">HSAD TH<\/option>/, 'invite window');
-  assert.match(src('admin/accounts/index.html'), /a\.corporation==='hsadth'\?'hsad'/, 'the approval window guesses group HSAD');
+  assert.match(src('admin/accounts/index.html'), /o\('hq','LGE HQ'\)\}\$\{o\('hsad','HSAD'\)\}\$\{o\('hsadth','HSAD TH'\)\}/, 'invite · manage windows: LGE HQ · HSAD · HSAD TH');
+  assert.match(src('admin/accounts/index.html'), /hsadth:'publisher'/, 'the approval window guesses group Production company (2026-12-10 — was HSAD)');
   assert.match(src('shared/clia-account.js'), /hsadth: 'HSAD TH'/);
+});
+
+test('admins set an account\'s corporation in Manage (2026-12-10): seeded admins start empty ("—", not filled in); update takes corporation · company, checks it, records "corp_change", sends no email, leaves group and corporation access alone', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_EMAIL_VERIFY = '0';
+  process.env.AUTH_ADMIN_EMAILS = 'ann.admin@hsad.example,bo.admin@hsad.example,cy.admin@lge.example';   // 운영처럼: 시스템이 만든 관리자 (소속 없음)
+  await fresh(t);
+  const [ann, bo, cy] = ['ann.admin@hsad.example', 'bo.admin@hsad.example', 'cy.admin@lge.example'].map((e) => store.byEmail(e));
+  assert.deepEqual([ann.corporation, bo.corporation, cy.corporation].map((x) => x || ''), ['', '', ''], 'seeded admins have no corporation');
+  for (let i = 0; i < 30 && sent.length < 3; i++) await new Promise((r) => setTimeout(r, 10));
+  sent.length = 0;   // 첫 관리자 초대 메일은 이 테스트와 무관
+  const sid = store.newSession(ann.id);
+  const { call } = await app(t, 'on');
+  let r = await call('GET', '/api/v1/accounts', { sid });
+  const view = (e) => r.json.accounts.find((a) => a.email === e);
+  assert.equal(view('bo.admin@hsad.example').corporation, '', 'list shows "—" (empty) — nothing filled in automatically');
+  assert.equal(roles.orgLabel(bo), '');
+  // 소속만 바꾼다: HSAD · LGE HQ
+  const upd = (who, body) => call('POST', `/api/v1/accounts/${who.id}/update`, { sid, body });
+  r = await upd(bo, { role: 'admin', corps: [], org: '', corporation: 'hsad' });
+  assert.equal(r.status, 200); assert.deepEqual([r.json.account.corporation, r.json.account.role, r.json.account.org], ['hsad', 'admin', '']);
+  assert.equal(roles.orgLabel(store.byEmail('bo.admin@hsad.example')), 'HSAD', 'bulk Activity can show the corporation now');
+  r = await upd(cy, { role: 'admin', corps: [], corporation: 'hq' });
+  assert.equal(r.json.account.corporation, 'hq'); assert.equal(roles.orgLabel(store.byEmail('cy.admin@lge.example')), 'LGE HQ');
+  const ev = store.events().filter((e) => e.target === cy.id && e.type === 'corp_change');
+  assert.equal(ev.length, 1); assert.deepEqual([ev[0].actor, ev[0].before.corporation, ev[0].after.corporation], [ann.id, '', 'hq'], 'history: who, before, after');
+  assert.ok(!store.events().some((e) => e.target === cy.id && e.type === 'update'), 'only the corporation changed — one history line, not an access change');
+  // 다른 사람 (에디터 · 태국 · 그룹 법인): 소속을 HSAD TH 로 바꿔도 그룹 · 볼 수 있는 법인은 그대로
+  const ed = (await store.signup({ email: 'ed@lge.example', firstName: 'Ed', lastName: 'Kim', password: 'correct horse 1', corporation: 'th', team: 'OBS' })).account;
+  await store.change(ann.id, ed.id, 'approve', { role: 'editor', corps: ['th', 'sg'], org: 'corp' });
+  const edSid = store.newSession(ed.id);
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'], org: 'corp', corporation: 'hsadth' });
+  assert.deepEqual([r.json.account.corporation, r.json.account.org, r.json.account.corps], ['hsadth', 'corp', ['th', 'sg']]);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: edSid })).json.user.email, 'ed@lge.example', 'still signed in — access did not change');
+  // 외부 제작사: 이름을 적는다 (가입처럼 — 적은 이름이 HSAD 면 HSAD)
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'], corporation: 'other', company: 'Bangkok Studio' });
+  assert.deepEqual([r.json.account.corporation, r.json.account.company], ['other', 'Bangkok Studio']);
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'], corporation: 'other', company: 'H.S.A.D' });
+  assert.deepEqual([r.json.account.corporation, r.json.account.company], ['hsad', ''], 'typed HSAD becomes HSAD and the company name goes');
+  // 검사
+  r = await upd(ed, { role: 'editor', corps: ['th'], corporation: 'mars' }); assert.deepEqual([r.status, r.json.code], [400, 'corp_required']);
+  r = await upd(ed, { role: 'editor', corps: ['th'], corporation: 'other', company: ' ' }); assert.deepEqual([r.status, r.json.code], [400, 'company_required']);
+  assert.deepEqual([store.byEmail('ed@lge.example').corporation, store.byEmail('ed@lge.example').corps], ['hsad', ['th', 'sg']], 'a refused change changes nothing');
+  // 소속을 안 보내면 그대로
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'] }); assert.equal(r.json.account.corporation, 'hsad');
+  await new Promise((r2) => setTimeout(r2, 50));
+  assert.deepEqual(sent.filter((m) => m.subject !== "You're invited to CLIA").map((m) => m.subject), [], 'changing only the corporation sends no email (the seeded admins\' first invites arrive on their own)');
+  assert.equal(store.byEmail('ann.admin@hsad.example').corporation || '', '', 'the other seeded admin stays empty');
+});
+
+// Group 보기 이름 (2026-12-10 장혁님): 저장값(hsad · corp · bu · hq · publisher) · 권한은 그대로, 이름만.
+//   HSAD TH 는 제작사(Production company) — 다른 나라 제작사도 같은 그룹(아직 가입 전). Group 이 비면 소속에서 짐작해 미리 고른다.
+test('group names: HSAD HQ · LGE Subsidiary · LGE HQ · Production company (BU removed); the guessed group follows the corporation (2026-12-10)', () => {
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'hq', 'publisher'], 'stored values (BU removed 2026-12-10)');
+  assert.deepEqual(roles.ORG_LABEL.en, { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', hq: 'LGE HQ', publisher: 'Production company' });
+  assert.deepEqual(roles.ORG_LABEL.ko, { hsad: 'HSAD HQ', corp: 'LGE 법인', hq: 'LGE HQ', publisher: '제작사' });
+  for (const L of ['th', 'de', 'ar']) {
+    assert.deepEqual(Object.keys(roles.ORG_LABEL[L]), roles.ORG_TYPES, L + ': no BU');
+    assert.deepEqual([roles.ORG_LABEL[L].hsad, roles.ORG_LABEL[L].hq], ['HSAD HQ', 'LGE HQ'], L);
+    assert.match(roles.ORG_LABEL[L].corp, /LGE/, L);
+  }
+  // 제작사 = 가입 화면 Others 의 「Production company」 와 같은 말 (한국어만 장혁님 말 「제작사」)
+  const signup = src('auth/index.html');
+  for (const L of ['en', 'th', 'de', 'ar']) assert.ok(signup.includes(`other:'${roles.ORG_LABEL[L].publisher}'`), L);
+  const html = src('admin/accounts/index.html');
+  assert.match(html, /const ORG=\{en:\{hsad:'HSAD HQ',corp:'LGE Subsidiary',hq:'LGE HQ',publisher:'Production company'\},ko:\{hsad:'HSAD HQ',corp:'LGE 법인',hq:'LGE HQ',publisher:'제작사'\}\};/);
+  // 짐작: HSAD → HSAD HQ · HSAD TH → 제작사 · LGExx → LGE 법인 · LGE HQ → LGE HQ · Others 회사 → 제작사 · 이미 고른 그룹은 그대로
+  const lines = html.split('\n').filter((l) => /^const (GUESS|orgGuess)=/.test(l)).map((l) => l.replace(/^const /, '').replace(/;\s*\/\/.*$/, ';'));
+  const ctx = { CORPS: { uk: 1, de: 1, th: 1, sg: 1, sa: 1 } };
+  require('node:vm').runInNewContext(lines.join('\n'), ctx);
+  const g = (a) => ctx.orgGuess(a);
+  assert.deepEqual(['hsad', 'hsadth', 'uk', 'de', 'th', 'sg', 'sa', 'hq'].map((c) => g({ corporation: c })), ['hsad', 'publisher', 'corp', 'corp', 'corp', 'corp', 'corp', 'hq']);
+  assert.equal(g({ corporation: 'other', company: 'Bangkok Studio' }), 'publisher');
+  assert.equal(g({ corporation: 'other', company: '' }), '');
+  assert.equal(g({ corporation: '' }), '');
+  assert.equal(g({ corporation: 'hsadth', org: 'hq' }), 'hq', 'a saved group wins');
+  assert.match(html, /const ORG_TYPES=\['hsad','corp','hq','publisher'\];/, 'admin Group list: 4 (no BU)');
 });

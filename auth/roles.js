@@ -12,31 +12,30 @@
  *   앱 폴더가 아닌 것(서버 소스 · media-cache · docs · tests …)은 정적 파일로 내보내지 않는다 (server.js, 2026-12-03 — 전에는 express.static('.') 이 저장소 전체를 내줬다).
  */
 const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.approve', 'review.changes', 'review.prepare', 'archive.read', 'accounts',
-  'publish.mark', 'request.create', 'review.bu'];   // 뒤 셋은 자리만 (게시 완료 표시 · 요청 만들기 · BU 검토 — 3P 작업 때 화면 · 주소가 생긴다)
+  'publish.mark', 'request.create'];   // 뒤 둘은 자리만 (게시 완료 표시 · 요청 만들기 — 3P 작업 때 화면 · 주소가 생긴다)
 
 // 역할 4개 = 버튼 권한 (2026-12-09 장혁님 결정 — #157 의 「권한(Admin/Member) + 역할」 2칸을 역할 1칸으로)
 //   admin    관리자   전부 + 계정 관리 · 모든 법인 (HSAD 운영 · LGE HQ)
 //   editor   에디터   크롤 · 제작 · 벌크 · 승인 요청 · 엑셀 받기 · 게시 완료 표시 — 담당 법인 (예: HSAD TH 제작팀 · 게시 담당)
 //   manager  매니저   요청 · 승인 · 수정 요청 — 자기가 만든 작업은 승인 못 한다 (self_approval) — 담당 법인 (예: LGE TH, 법인 승인 주체)
-//   viewer   뷰어     보기만 — 담당 법인 (예: BU 담당. 소속이 BU 면 BU 검토 버튼만 더한다 — 지금은 자리만)
+//   viewer   뷰어     보기만 — 담당 법인
 //   담당 법인이 없는 admin 아닌 계정은 아무것도 못 본다 (계정 관리에 「법인 지정 필요」)
 //   엑셀 받기는 그 작업의 승인이 모두 끝난 뒤에만 (bulk-jobs.js deliveryDenial — 역할과 따로, 관리자도 같다)
 const ROLES = {
-  admin: { all: true, caps: CAPS.filter((c) => c !== 'review.bu') },
+  admin: { all: true, caps: CAPS },
   editor: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.prepare', 'archive.read', 'publish.mark'] },
   manager: { all: false, caps: ['read', 'bulk.view', 'review.read', 'review.approve', 'review.changes', 'archive.read', 'request.create'] },
   viewer: { all: false, caps: ['read', 'bulk.view', 'review.read', 'archive.read'] },
 };
-// 소속 (org, 2026-12-09) — 내 할 일 · 기본 화면을 정하는 한 칸 (docs/3p-process/03-states-roles.md 「역할 × 조직」). 지금은 저장 · 표시만, 권한은 역할로만
-//   (예외 하나: org = bu 면 review.bu — 버튼 자리만. 3P 작업에서 BU 검토 화면이 생긴다)
-const ORG_TYPES = ['hsad', 'corp', 'bu', 'hq', 'publisher'];
-const ORG_CAPS = { bu: ['review.bu'] };
-const ORG_LABEL = {
-  en: { hsad: 'HSAD', corp: 'Corporation', bu: 'BU', hq: 'HQ', publisher: 'Publishing' },
-  ko: { hsad: 'HSAD', corp: '법인', bu: 'BU', hq: 'HQ', publisher: '게시' },
-  th: { hsad: 'HSAD', corp: 'บริษัทในเครือ', bu: 'BU', hq: 'HQ', publisher: 'ฝ่ายลงประกาศ' },
-  de: { hsad: 'HSAD', corp: 'Landesgesellschaft', bu: 'BU', hq: 'HQ', publisher: 'Veröffentlichung' },
-  ar: { hsad: 'HSAD', corp: 'الشركة التابعة', bu: 'BU', hq: 'HQ', publisher: 'النشر' },
+// 소속 (org, 2026-12-09) — 내 할 일 · 기본 화면을 정하는 한 칸 (docs/3p-process/03-states-roles.md 「역할 × 조직」). 저장 · 표시만, 권한은 역할로만 (예외 없음)
+//   2026-12-10 장혁님: BU 는 LGE Subsidiary 와 같은 것이라 없앰 (BU 검토 자리 review.bu 도). 벌크 리뷰의 BU(제품 사업부)와는 다른 것
+const ORG_TYPES = ['hsad', 'corp', 'hq', 'publisher'];
+const ORG_LABEL = {   // 보기 이름 (2026-12-10 장혁님). publisher = 제작사: HSAD TH · 다른 나라 제작사 (가입 화면 Others 의 「Production company」 와 같은 말)
+  en: { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', hq: 'LGE HQ', publisher: 'Production company' },
+  ko: { hsad: 'HSAD HQ', corp: 'LGE 법인', hq: 'LGE HQ', publisher: '제작사' },
+  th: { hsad: 'HSAD HQ', corp: 'บริษัทในเครือ LGE', hq: 'LGE HQ', publisher: 'บริษัทผลิตงาน' },
+  de: { hsad: 'HSAD HQ', corp: 'LGE-Landesgesellschaft', hq: 'LGE HQ', publisher: 'Produktionsfirma' },
+  ar: { hsad: 'HSAD HQ', corp: 'شركة LGE التابعة', hq: 'LGE HQ', publisher: 'شركة إنتاج' },
 };
 // 화면 말 (계정 관리 · 허브 · 메일) — 다섯 언어. 예전 'Viewer (LGE HQ)' · 'Approver (corporation)' 같은 꼬리말 없이
 const ROLE_LABEL = {
@@ -52,8 +51,8 @@ function roleText(role, lang) {
   return ROLES[role] ? ROLE_LABEL[L][role] : role || '';
 }
 const orgOf = (o) => (ORG_TYPES.includes(o) ? o : '');
-/** 역할 권한 + 소속이 더하는 권한 (지금은 bu → review.bu 하나) */
-const capsOf = (role, org) => (ROLES[role] ? [...new Set([...ROLES[role].caps, ...((ORG_CAPS[org] || []))])] : []);
+/** 역할 권한 (소속은 권한을 바꾸지 않는다) */
+const capsOf = (role) => (ROLES[role] ? [...ROLES[role].caps] : []);
 // 예전 이름 → 지금 역할 (저장된 계정 · AUTH_API_TOKEN_ROLE 이 예전 이름이어도). channel 은 auth/store.js migrateRoles 가 소속을 「게시」로
 const LEGACY = { operator: 'editor', approver: 'manager', channel: 'editor' };
 const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
@@ -181,14 +180,14 @@ function pageCap(path) {
   return PAGES[seg] || 'read';
 }
 /** 역할이 이 권한을 가졌는지 */
-function can(role, cap, org) {
+function can(role, cap) {
   const r = ROLES[role];
   if (!r) return false;
   if (cap === 'user') return true;
-  return r.caps.includes(cap) || (ORG_CAPS[org] || []).includes(cap);
+  return r.caps.includes(cap);
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
 // 소속이 정하는 담당 법인 기본값 (승인 창에 미리 체크 — 관리자가 바꿀 수 있다): LG전자 법인은 그 법인, HSAD TH 는 태국
 const corpOfOrg = (o) => (o === 'hsadth' ? 'th' : CORPS.includes(o) ? o : '');
-module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, orgLabel, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_CAPS, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, orgLabel, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
