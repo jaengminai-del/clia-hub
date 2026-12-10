@@ -229,7 +229,8 @@
   }
   const actOut = (ev) => { if (!ev.target.closest('#rvActP, #rvActB')) closeAct(); };
   const actKey = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); closeAct(); const b = document.getElementById('rvActB'); if (b) b.focus(); } };
-  /** 새것부터 온 기록 → 묶음: 같은 사람 · 같은 일이 끊김 없이 이어진 제품 기록은 한 줄 (사이에 다른 사람 · 다른 일이 없으면 시간 간격과 상관없이 — 2026-12-10) */
+  /** 새것부터 온 기록 → 묶음: 같은 사람 · 같은 일이 끊김 없이 이어진 제품 기록은 한 줄 (사이에 다른 사람 · 다른 일이 없으면 시간 간격과 상관없이 — 2026-12-10).
+   *  시각은 그 일을 끝낸 시각 하나 (묶음의 마지막 기록 = 새것부터라 첫 기록의 at) · 펼친 제품 목록에는 시각 없음 */
   function groupActs(evs) {
     const out = [];
     for (const x of evs) {
@@ -253,16 +254,12 @@
     const url = C.share ? `${C.api}/events?limit=500` : `/api/v1/review-events?job=${encodeURIComponent(C.job.id)}&limit=500`;
     let evs = []; try { evs = (await core.api(url)).events || []; } catch (_) {}
     const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    // 묶음의 시각: 처음–끝 (같은 날이면 끝은 시각만, 같은 분이면 하나)
-    const tm = new Intl.DateTimeFormat(core.L, { hour: '2-digit', minute: '2-digit' }), dy = (t) => new Date(t).toDateString();
-    const when = (x) => { const a = x.last, b = x.at, fa = fmt.format(new Date(a)), fb = fmt.format(new Date(b));
-      return fa === fb ? fb : `${fa}–${dy(a) === dy(b) ? tm.format(new Date(b)) : fb}`; };
     const l = p.querySelector('#rvActL'); if (!l) return;
     l.innerHTML = evs.length ? groupActs(evs).map((x, i) => {
       const many = x.models.length > 1, what = x.action === 'final_check' && x.bu ? ctx(core.L).checked(`${x.bu} · ${T.nProd(x.n || 0)}`) : T.acts[x.action] || x.action;
       return `<li><span>${many ? `<button class="rv-ag" type="button" aria-expanded="false" aria-controls="rvAg${i}" aria-label="${e(what)}">▸</button>` : ''}<span class="rv-ha rv-a-${e(x.action)}">${e(what)}</span>
         <span class="rv-hm">${e(many ? T.nProd(x.models.length) : x.models[0] || '')}</span></span>
-        <span class="rv-hm">${e([x.by || '—', x.org, when(x)].filter(Boolean).join(' · '))}</span>
+        <span class="rv-hm">${e([x.by || '—', x.org, fmt.format(new Date(x.at))].filter(Boolean).join(' · '))}</span>
         ${many ? `<ul class="rv-agl" id="rvAg${i}" hidden>${x.models.map((m) => `<li>${e(m)}</li>`).join('')}</ul>` : ''}</li>`;
     }).join('') : '<li class="rv-hm">—</li>';
     l.onclick = (ev) => {

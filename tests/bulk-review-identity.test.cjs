@@ -333,10 +333,15 @@ test('Activity: old email-only records show the account name · side; an unbroke
   const rows = await pg.locator('#rvActL > li').allInnerTexts();
   const run = rows.filter((x) => /Removed\s+8 products/.test(x));
   assert.equal(run.length, 1, rows.join(' | '));
-  assert.match(run[0], /^.?\s*Removed\s+8 products\s+Mina Park · HSAD TH · \w+ \d+, \d\d:\d\d [AP]M–\d\d:\d\d [AP]M$/);
+  // 시각은 그 일을 끝낸 시각 하나 (묶음의 마지막 기록) — 범위 아님
+  const lastAt = Math.max(...old.map((x) => x.at));
+  const fmtT = await pg.evaluate((t) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(t)), lastAt);
+  assert.match(run[0], new RegExp(`^.?\\s*Removed\\s+8 products\\s+Mina Park · HSAD TH · ${fmtT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  assert.ok(!/–/.test(run[0]), 'no time range');
   assert.ok(rows.some((x) => /^Approved\s+\S+\s+carpe\.fixture@example\.test · /.test(x)), rows.join(' | '));
   const grp = pg.locator('#rvActL > li').filter({ hasText: 'Removed' }).filter({ has: pg.locator('.rv-ag') }).first();
   await grp.locator('.rv-ag').click();
   assert.equal(await grp.locator('.rv-agl li').count(), 8);
+  assert.ok((await grp.locator('.rv-agl li').allInnerTexts()).every((x) => /^[A-Z0-9-]+$/.test(x)), 'the list shows models only, no times');
   assert.deepEqual(errors, []);
 });
