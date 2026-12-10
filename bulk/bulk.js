@@ -25,15 +25,19 @@
     return d;
   };
   const EMBED = qs.get('embed') === '1';
-  // 승인 권한(review.approve)이 없는 역할(뷰어)에게는 Check · Review 의 승인 버튼을 숨긴다 (2026-12-03, bulk/index.html .no-decide). 로그인 안 한 공유 링크는 그대로
-  //   담당 (2026-12-03): 수정 요청(review.changes — 요청자 · 승인자) · 빼기 · 다시 준비 · 공유 · 편집(bulk.run · build — 제작자 · 승인자)도 권한이 없으면 숨긴다
-  if (!SHARE) (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => {   // shared/clia-gate.js 가 부른 것을 같이 쓴다
+  // 역할이 못 하는 버튼은 안 보인다 (bulk/index.html body.no-*, 서버 규칙은 auth/roles.js checkCapOf):
+  //   승인 · 빼기 · 되돌리기 = review.approve · 수정 요청 = review.changes · 다시 준비 · 공유 = bulk.run · 편집 = build.
+  //   공유 링크 화면도 같다 (2026-12-10 장혁님 — 그전에는 링크로 열면 에디터에게도 승인 · 수정 요청 · 빼기 버튼이 보였다). 계정 기능이 꺼진 서버(로그인 없음)는 그대로
+  (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => {   // shared/clia-gate.js 가 부른 것을 같이 쓴다
     if (!d || !d.user) return;
     const c = d.user.caps || [], cl = document.body.classList;
     if (!c.includes('review.approve')) cl.add('no-decide');
     if (!c.includes('review.changes')) cl.add('no-changes');
     if (!c.includes('bulk.run')) cl.add('no-run');
     if (!c.includes('build')) cl.add('no-build');
+    // 엑셀을 올릴 수 없는 계정(bulk.run 없음 — 매니저 · 뷰어)이 올리기 화면을 주소로 직접 열면 다른 화면처럼 「권한 없음」으로 (2026-12-10 장혁님 — 올리기 칸이 보이고 서버만 403 이었다).
+    //   작업 화면(?job=) · 공유 링크는 볼 수 있다 (bulk.view)
+    if (!c.includes('bulk.run') && !SHARE && !/^[0-9a-f]{16}$/.test(qs.get('job') || '')) location.replace(`/auth/?denied=forbidden&from=${encodeURIComponent(location.pathname)}&lang=${encodeURIComponent(L)}`);
   }).catch(() => {});
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
@@ -981,6 +985,8 @@
       if (!home && j.country) home = j.country;   // 메일 링크(나라 없이 열림): 작업의 나라로 맞춘다
       if (!S.channel) S.channel = j.channel;
       chTag();
+      // Check 로 만든 작업을 check=1 없이 열었으면 (주소를 직접 고쳤거나 옛 링크) 같은 주소의 새 흐름으로 — 예전 화면은 이 작업의 승인 · 받기 규칙을 모른다 (2026-12-10)
+      if (j.check && !CHECK && window.BulkCheck) { const u = new URL(location.href); u.searchParams.set('check', '1'); location.replace(u); return; }
       if (CHECK && j.check) return BulkCheck.resume(core(), j);   // Check 작업: 준비 › Check › 받기 화면으로
       const d = await api('/api/v1/bulk/analyze', { id: j.upload, country: home });
       S.own = {};

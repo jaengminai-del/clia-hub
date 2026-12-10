@@ -745,7 +745,7 @@
       <button class="dk-arw" id="dkPrev" type="button" aria-label="${e(rtl ? T.next : T.prev)}">${ARL}</button><button class="dk-arw" id="dkNext" type="button" aria-label="${e(rtl ? T.prev : T.next)}">${ARR}</button>
       <div class="dk-cmp" id="dkCmp" hidden><div class="dk-cmp-box"><div class="dk-cmp-h"></div><div class="dk-cmp-b"></div><div class="dk-cmp-s"></div><div class="dk-cmp-location"></div></div><div class="dk-cnav"></div></div>
       <div class="dk-side" id="dkSide" hidden><div class="dk-ckl clia-card" id="dkCkl" hidden></div><div class="dk-tools" id="dkTools" hidden><button class="clia-btn dk-tb" type="button" id="dkLgB" data-pop="lg" aria-pressed="false"></button><button class="clia-btn dk-tb" type="button" id="dkAsB" data-pop="asis" aria-pressed="false"></button></div><div class="dk-log" id="dkLog" hidden></div></div><div class="dk-anl" id="dkAnL" hidden></div></div></div>
-      <div class="dk-bar dk-bar-s"><button class="dk-act pri" data-a="ok" type="button">${e(T.approve || T.okIn)}</button><button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button><button class="dk-act" data-a="retry" type="button" hidden>${e(T.retryB)}</button>
+      <div class="dk-bar dk-bar-s"><button class="dk-act pri" data-a="ok" type="button">${e(T.approve || T.okIn)}</button><button class="dk-act" data-a="changes" type="button">${e(T.reqChanges || 'Request changes')}</button><button class="dk-act" data-a="remove" type="button">${e(T.rmS)}</button><button class="dk-act" data-a="retry" type="button" hidden>${e(T.retryB)}</button><button class="dk-act pri" data-a="fix" type="button" hidden>${e(T.steps[4])}</button>
         <button class="dk-act pri" data-n="send" type="button" hidden>${e(T.send)}</button><button class="dk-act" data-n="cancel" type="button" hidden>${e(T.cancel)}</button></div>`);
     const cap = document.getElementById('dkCap'), car = document.getElementById('dkCar'), track = document.getElementById('dkTrack');
     const stage = car.closest('.dk-stage'), viewport = stage.parentElement;
@@ -972,6 +972,9 @@
     }
     function toolsDraw(u) {
       cklEl.hidden = !CLX || busy(u) || empty(u) || !!annot;
+      // ✓ 는 그 BU 의 체크리스트를 확인했을 때만 (2026-12-10 장혁 — 늘 ✓ 라 확인 전인 BU 도 이미 확인한 것처럼 보였다). 예전에 작업 전체로 확인한 작업은 모두 ✓
+      const ckd = (C.job && C.job.check) || {}, ckUl = cklEl.querySelector('.dk-ckro');
+      if (ckUl) ckUl.classList.toggle('dk-ckoff', !(ckd.finalCheck || (ckd.buChecks || {})[u[0].dv || 'Other']));
       if (!pop || busy(u) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
       const lb = toolEl.querySelector('#dkLgB'), ab = toolEl.querySelector('#dkAsB');
       if (!lb.textContent) { lb.textContent = PT.lgB; ab.textContent = PT.asisB; toolEl.querySelectorAll('[data-pop]').forEach((b) => { b.onclick = () => pop.toggle(b.dataset.pop, list[i][0], el); }); }
@@ -995,7 +998,7 @@
         const finish = (v) => {
           if (!annot) return;
           annot = null; if (ctl) ctl.destroy();
-          D.root.classList.remove('dk-annot'); sendB.hidden = cancelB.hidden = true; acts.forEach((b) => { if (b.dataset.a !== 'retry') b.hidden = false; });
+          D.root.classList.remove('dk-annot'); sendB.hidden = cancelB.hidden = true; acts.forEach((b) => { if (b.dataset.a !== 'retry' && b.dataset.a !== 'fix') b.hidden = false; });
           if (alive) { panel(); showAnns(el, list[i]); }
           done(v);
         };
@@ -1033,7 +1036,10 @@
       // 승인: AI 가 통과시킨 것도 사람이 (2026-12-01) — 이미 승인 · 삭제 · 준비 중 · 막는 문제가 있으면 흐리게. 삭제한 것은 같은 자리 버튼이 '되돌리기'
       // 서버에서 끝내 준비하지 못한 행(시스템 보류, 2026-12-07): [다시 준비]만 더 — 서버가 줄 서서 다시 만든다. 승인 · 수정 요청은 그대로 막힘 (공유 링크는 없음)
       const sysH = !C.share && sysHold(u), rtB = acts.find((b) => b.dataset.a === 'retry'); if (rtB) rtB.hidden = !sysH;
-      const can = { retry: !chk && sysH, remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty(u),
+      // [Fix] (2026-12-10 장혁 — 제작자의 할 일): 아직 안 고친 수정 요청 · 제작 권한이 있을 때만 (BulkReview.fixJob — 공유 링크는 서버가 준 작업 id)
+      const fxB = acts.find((b) => b.dataset.a === 'fix'), fxOn = isChg(u) && !(it.change && it.change.fixedAt) && s !== 'busy' && !!(window.BulkReview && BulkReview.fixJob()) && C.job.status === 'ready';
+      if (fxB) fxB.hidden = !fxOn;
+      const can = { fix: !chk && fxOn, retry: !chk && sysH, remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty(u),
         ok: !chk && s !== 'rm' && s !== 'busy' && !isOk(u) && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
       const locked = performance.now() < guard;
       acts.forEach((b) => { b.disabled = locked || !can[b.dataset.a]; });
@@ -1055,11 +1061,15 @@
       };
       undoT = setTimeout(() => { undoEl.hidden = true; }, 5000);
     }
+    // 빌더(Fix)를 닫으면 이 카드를 서버 상태로 다시 (고친 것은 '다시 준비 중' → Fixed)
+    const onFixClosed = async () => { if (!alive) { removeEventListener('clia-edit-closed', onFixClosed); return; } await refresh(core); if (alive) sync(); };
+    addEventListener('clia-edit-closed', onFixClosed);
     acts.forEach((b) => { b.onclick = async () => {
       const u = list[i];
       let a = b.dataset.a, opts = a === 'ok' ? { override: true } : null;
       if (a === 'remove' && isRemoved(u)) a = 'undo';   // 삭제한 것: 같은 자리 버튼이 되돌리기
       if (a === 'retry') { acts.forEach((x) => { x.disabled = true; }); await act(core, u, 'retry'); sync(); return; }   // 다시 준비: 이 카드에 남아 '준비 중'으로
+      if (a === 'fix') { BulkReview.openFix(core, u[0].row); return; }   // 빌더 Fix 모드 (닫으면 목록을 다시 받는다 — clia-edit-closed)
       if (C.share && window.BulkReview && !(await BulkReview.ensureName(core))) return;   // 공유 링크: 검토자 이름을 먼저 (기록용)
       if (a === 'changes' && window.BulkAnnotate && el && el.querySelector('.ck-imgs img')) {   // 수정 요청: PDP 위 주석 (2026-12-01)
         const anns = await annotate();
@@ -1269,6 +1279,7 @@
     } catch (e) {
       if (C.share && /^share_/.test(e.code || '') && window.BulkReview) { stop(); BulkReview.dead(core, e.code); return false; }   // 링크가 꺼짐 · 만료
       if (e.code === 'self_approval') { alertLine(core, C.T.selfApp); return false; }   // 본인이 만든 작업 — 다른 승인자가 (2026-12-03)
+      if (e.code === 'forbidden' || e.code === 'corp_forbidden') { alertLine(core, ((window.BULK_RV_TX || {})[core.L] || {}).noAccess || C.T.err + e.message); return false; }   // 권한 없음 — 서버 말(forbidden)을 그대로 보이지 않는다 (2026-12-10)
       if (e.code === 'review_changed') {
         await refresh(core);
         alertLine(core, C.T.reviewChanged);
@@ -1294,7 +1305,7 @@
     return `${CK}<b>${core.esc(T.doneT(ck.confirmed || 0))}</b><span>${core.esc([ck.removed ? T.removed(ck.removed) : '', ck.skipModels ? T.skipped(ck.skipModels) : '', sy ? T.sysN(sy) : '', C.job.channel === 'tiktok' ? T.tkFirst : ''].filter(Boolean).join(' · '))}</span>`; };
   // 받기: 승인이 다 끝나야 서버가 file 을 준다 (2026-12-09) — 없으면 잠긴 버튼 (누를 수 없음)
   //   BU 가 있는 작업은 같은 버튼이 메뉴를 연다 (All · BU 하나 — bulk-review.js 받기 메뉴, 2026-12-10)
-  const dlBtn = (core) => ((window.BulkReview && BulkReview.dlButton(core, true)) || (C.job.file ? `<a class="dk-act pri" id="ckDl" href="${core.esc(C.job.file)}" download>${core.esc(C.T.dl)}</a>`
+  const dlBtn = (core) => (window.BulkReview && !BulkReview.can('bulk.download') ? '' : (window.BulkReview && BulkReview.dlButton(core, true)) || (C.job.file ? `<a class="dk-act pri" id="ckDl" href="${core.esc(C.job.file)}" download>${core.esc(C.T.dl)}</a>`
     : `<button class="dk-act pri" id="ckDl" type="button" disabled aria-disabled="true">${core.esc(C.T.dlLock)}</button>`));
   // 끝: 준비된 것을 한 번에 확인 (승인 기록 via 'bulk' + 본 이미지 해시) → 받기. 시트는 설명 칸이 빈 채로 미리 보이고, 확인하면 채워진다
   async function finishView(core, go) {   // go: 그리드의 '확인하고 받기'로 왔으면 바로 확인 → 받기

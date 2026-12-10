@@ -349,7 +349,8 @@ test('share link: Excel only for a signed-in account that may download, with the
   process.env.ACCOUNTS = 'on';
   assert.equal((await as(null, '/file?bu=MS')).status, 401);
   assert.deepEqual([(await as('manager', '/file?bu=MS')).status, (await (await as('manager', '')).json()).dl], [403, false]);
-  assert.deepEqual([(await as('sg', '/file?bu=MS')).status, (await (await as('sg', '')).json()).dl], [403, false]);
+  // 다른 법인 계정은 링크가 있어도 못 본다 (2026-12-10 — 그전에는 보기는 됐다)
+  assert.deepEqual([(await as('sg', '/file?bu=MS')).status, (await as('sg', '')).status, (await (await as('sg', '')).json()).code], [403, 403, 'corp_forbidden']);
   const view = await (await as('editor', '')).json();
   assert.deepEqual([view.dl, view.file, view.id, view.check.dl.bus.map((x) => [x.bu, x.left, x.checked])], [true, undefined, undefined, [['MS', 0, true], ['HS', 2, false], ['ES', 1, false]]]);
   const ok = await as('editor', '/file?bu=MS');

@@ -45,7 +45,7 @@ const EXPECT = [
   ['GET', `/api/v1/bulk/jobs/${J}`, 'bulk.view'], ['GET', `/api/v1/bulk/jobs/${J}/cell`, 'bulk.view'], ['GET', `/api/v1/bulk/jobs/${J}/lg`, 'bulk.view'], ['GET', `/api/v1/bulk/jobs/${J}/file`, 'bulk.download'],
   ['POST', `/api/v1/bulk/jobs/${J}/cancel`, 'bulk.run'], ['POST', `/api/v1/bulk/jobs/${J}/notify`, 'bulk.run'],
   ['POST', `/api/v1/bulk/jobs/${J}/check`, 'review.approve', { action: 'ok' }], ['POST', `/api/v1/bulk/jobs/${J}/check`, 'review.changes', { action: 'changes' }],
-  ['POST', `/api/v1/bulk/jobs/${J}/check`, 'bulk.run', { action: 'remove' }], ['POST', `/api/v1/bulk/jobs/${J}/check`, 'bulk.run', { action: 'retry' }],
+  ['POST', `/api/v1/bulk/jobs/${J}/check`, 'review.approve', { action: 'remove' }], ['POST', `/api/v1/bulk/jobs/${J}/check`, 'review.approve', { action: 'undo' }], ['POST', `/api/v1/bulk/jobs/${J}/check`, 'bulk.run', { action: 'retry' }],
   ['POST', `/api/v1/bulk/jobs/${J}/share`, 'bulk.run'], ['DELETE', `/api/v1/bulk/jobs/${J}/share`, 'bulk.run'], ['POST', `/api/v1/bulk/jobs/${J}/share/mail`, 'bulk.run'],
   ['GET', '/api/v1/review/list?country=th', 'review.read'], ['GET', `/api/v1/review/item/${S}`, 'review.read'], ['GET', `/api/v1/review/item/${S}/align-debug`, 'review.read'],
   ['POST', `/api/v1/review/item/${S}/prepare`, 'review.prepare'], ['POST', `/api/v1/review/item/${S}/crop`, 'review.prepare'],

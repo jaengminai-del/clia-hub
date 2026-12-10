@@ -170,8 +170,8 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await gp.click('.rv-modal .clia-btn.primary');
   await gp.waitForSelector('#rv .rv-it', { state: 'attached' });
   assert.equal(await gp.locator('#rvShare').count(), 0, 'no share icon');
-  assert.equal(await gp.locator('#rvGo').count(), 0, 'no download on a shared link');
-  assert.equal(await gp.locator('#rvGo').count(), 0, 'no download');
+  assert.equal(await gp.locator('#rvGo > *').count(), 0, 'no download on a shared link — nothing in the top-right slot');   // 자리(#rvGo)는 늘 있다 (2026-12-10 — 계정이 있으면 내 할 일 숫자)
+  assert.equal(await gp.locator('#ckDl').count(), 0, 'no download');
   assert.equal(await gp.locator('#close').isVisible(), false);
   assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
   assert.equal(await gp.locator('#rvWho span').textContent(), 'Mina');

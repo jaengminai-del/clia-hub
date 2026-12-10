@@ -16,8 +16,8 @@ const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download'
 
 // 역할 4개 = 버튼 권한 (2026-12-09 장혁님 결정 — #157 의 「권한(Admin/Member) + 역할」 2칸을 역할 1칸으로)
 //   admin    관리자   전부 + 계정 관리 · 모든 법인 (HSAD 운영 · LGE HQ)
-//   editor   에디터   크롤 · 제작 · 벌크 · 승인 요청 · 엑셀 받기 · 게시 완료 표시 — 담당 법인 (예: HSAD TH 제작팀 · 게시 담당)
-//   manager  매니저   요청 · 승인 · 수정 요청 — 자기가 만든 작업은 승인 못 한다 (self_approval) — 담당 법인 (예: LGE TH, 법인 승인 주체)
+//   editor   에디터   크롤 · 제작 · 벌크 · 승인 요청 · 수정(Fix) · 엑셀 받기 · 게시 완료 표시 — 담당 법인 (예: HSAD TH 제작팀 · 게시 담당)
+//   manager  매니저   요청 · 승인 · 수정 요청 · 빼기 · 체크리스트 — 자기가 만든 작업은 승인 못 한다 (self_approval) — 담당 법인 (예: LGE TH, 법인 승인 주체)
 //   viewer   뷰어     보기만 — 담당 법인
 //   담당 법인이 없는 admin 아닌 계정은 아무것도 못 본다 (계정 관리에 「법인 지정 필요」)
 //   엑셀 받기는 그 작업의 승인이 모두 끝난 뒤에만 (bulk-jobs.js deliveryDenial — 역할과 따로, 관리자도 같다)
@@ -76,8 +76,11 @@ function orgLabel(a) {
   return '';
 }
 
-// 벌크 Check · Review 버튼: 승인은 review.approve (매니저 · 관리자), 수정 요청은 review.changes (매니저 · 관리자), 빼기 · 되돌리기 · 다시 준비는 bulk.run (에디터 · 관리자)
-const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
+// 벌크 Check · Review 버튼 — 작업 화면 · 공유 링크가 같은 표를 쓴다 (2026-12-10 장혁님, bulk-share.js):
+//   승인 · 빼기 · 되돌리기는 review.approve, 수정 요청은 review.changes (둘 다 매니저 · 관리자), 다시 준비는 bulk.run (에디터 · 관리자).
+//   그전에는 빼기 · 되돌리기가 bulk.run 이라 에디터가 빼고 매니저는 작업 화면에서 못 뺐다 — 무엇을 내보낼지는 승인하는 쪽이 정한다
+const checkCapOf = (a) => (a === 'ok' || a === 'remove' || a === 'undo' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run');
+const checkCap = (req) => checkCapOf(String((req.body || {}).action || ''));
 
 const ROUTES = [
   // ── 로그인 없이 ──
@@ -190,4 +193,4 @@ const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
 // 소속이 정하는 담당 법인 기본값 (승인 창에 미리 체크 — 관리자가 바꿀 수 있다): LG전자 법인은 그 법인, HSAD TH 는 태국
 const corpOfOrg = (o) => (o === 'hsadth' ? 'th' : CORPS.includes(o) ? o : '');
-module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, orgLabel, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, orgLabel, checkCapOf, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

@@ -21,7 +21,10 @@ global.fetch = async (url, opt) => {
   return realFetch(url, opt);
 };
 // FIXTURE_AUTH=1 (2026-12-10, 로그인 = 리뷰어): 계정 기능을 켠다 (AUTH_MODE=soft — 막지는 않고 누가 했는지만 읽는다).
-//   합성 계정 둘: 만든 사람 Mina Park (HSAD TH) · 리뷰어 Somchai Jaidee (LGE TH). GET /__test/session?who=maker|reviewer → 세션 쿠키 값
+//   합성 계정: 만든 사람 Mina Park (HSAD TH, 에디터) · 리뷰어 Somchai Jaidee (LGE TH, 매니저) · 승인 대기 Niran Wong
+//     + 역할별 화면 · 공유 링크 권한 테스트 (2026-12-10): viewer Ploy Siri (LGE TH, 뷰어) · uk Oliver Reed (LGE UK, 매니저 — 다른 법인) · admin Hana Kim (HSAD, 관리자)
+//     · nocorp Kiet Tran (매니저, 담당 법인 없음) · temp Dao Lin (에디터, 임시 비밀번호 — 바꾸기 전).
+//   GET /__test/session?who=<위 이름> → 세션 쿠키 값 · GET /__test/creator?who=<이름> → 작업을 만든 사람을 그 계정으로 (자기 작업 승인 금지 테스트)
 if (process.env.FIXTURE_AUTH === '1') {
   process.env.ACCOUNTS = 'on'; process.env.AUTH_MODE = 'soft'; process.env.AUTH_EMAIL_VERIFY = '0';
   process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-auth-fx-'));
@@ -143,6 +146,11 @@ async function main() {
     };
     await mk('maker', 'mina.fixture@example.test', 'Mina', 'Park', 'hsad', 'editor', ['th']);
     await mk('reviewer', 'somchai.fixture@example.test', 'Somchai', 'Jaidee', 'th', 'manager', ['th']);
+    await mk('viewer', 'ploy.fixture@example.test', 'Ploy', 'Siri', 'th', 'viewer', ['th']);
+    await mk('uk', 'oliver.fixture@example.test', 'Oliver', 'Reed', 'uk', 'manager', ['uk']);
+    await mk('admin', 'hana.fixture@example.test', 'Hana', 'Kim', 'hsad', 'admin', []);
+    await mk('nocorp', 'kiet.fixture@example.test', 'Kiet', 'Tran', 'th', 'manager', []);
+    await mk('temp', 'dao.fixture@example.test', 'Dao', 'Lin', 'hsad', 'editor', ['th']); ACC.temp.mustChange = true;
     ACC.pending = (await store.signup({ email: 'new.fixture@example.test', firstName: 'Niran', lastName: 'Wong', password: 'Fixture-pass-2026!', corporation: 'th', team: 'OBS', lang: 'en' })).account;   // 승인 대기
     store.saveAccounts();
     j.createdBy = { id: ACC.maker.id, name: ACC.maker.name, org: require('../../auth/roles').orgLabel(ACC.maker), at: 1765300000000 };
@@ -192,6 +200,7 @@ async function main() {
     app.use(require('../../auth/guard').middleware);
     app.use(require('../../auth/routes').router);
     app.get('/__test/session', (req, res) => { const a = ACC[req.query.who]; if (!a) return res.status(404).end(); res.json({ cookie: require('../../auth/guard').COOKIE, value: require('../../auth/store').newSession(a.id) }); });
+    app.get('/__test/creator', (req, res) => { const a = ACC[req.query.who]; if (!a) return res.status(404).end(); j.createdBy = { id: a.id, name: a.name, org: require('../../auth/roles').orgLabel(a), at: 1765300000000 }; jobs._touch(j); res.json({ ok: true }); });
   }
   app.get('/__test/arrive', (req, res) => { live2.items = live.items.map((it) => ({ ...it })); jobs._touch(live2); res.json({ ok: true }); });
   app.get('/__test/finish', (req, res) => {

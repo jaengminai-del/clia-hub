@@ -345,12 +345,16 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   assert.equal(await rev.locator('#ckDl').count(), 0, 'no Download button for an account that may not download');
   assert.equal(await rev.evaluate(async (a) => (await fetch(a + '/file?bu=MS')).status, api), 403);
 
-  // ── 작업 화면 (에디터): 받기 버튼은 Review 윗줄에 — 남은 수 · 받기 · Next ──
+  // ── 작업 화면 (에디터): 받기 버튼은 Review 윗줄에 — 내 할 일(고칠 수정 요청 1) · 받기 · Next. 남은 수(5 left)는 왼쪽 목록 · 받기 메뉴에 (2026-12-10) ──
   const own = await open('maker', `${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
-  assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['5 left', 'Download Excel', 'Next']);
+  await own.waitForSelector('#rvTodo');
+  assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['Changes requested1', 'Download Excel', 'Next']);
+  assert.match(await own.locator('#rvNav .rv-navhd').innerText(), /5 left/);
   // [이름, 숫자, 잠김]. HS: 7개 중 1개 뺌 → 6, 승인 2, 남은 4 (안 본 3 + 수정 요청 1). All: 14 - 뺀 1 = 13, 승인 8, 남은 5 — 윗줄의 「5 left」 와 같은 수 (2026-12-10)
-  const LOCKED = [['All', '8/13 · 5 left', true], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '2/6 · 4 left', true], ['ES', '0/1 · 1 left', true]];
+  //   IT 는 다 승인됐지만 체크리스트 확인 전 — 체크리스트는 승인자가 남긴다 (서버 final-check = review.approve). 받는 사람(에디터)에게는 꺼져 있고 체크리스트 이름이 설명 (2026-12-10)
+  const LOCKED = [['All', '8/13 · 5 left', true], ['MS', '5/5', false], ['IT', '1/1', true], ['HS', '2/6 · 4 left', true], ['ES', '0/1 · 1 left', true]];
   assert.deepEqual(await menu(own), LOCKED);
+  assert.equal(await own.locator('#rvDlP .opt[data-bu="IT"]').getAttribute('title'), 'Approval checklist');
   assert.deepEqual(await own.evaluate(() => { const b = document.getElementById('ckDl').getBoundingClientRect(), p = document.getElementById('rvDlP').getBoundingClientRect();
     return [b.top < 200, p.top >= b.bottom, Math.round(p.right) === Math.round(b.right), p.bottom <= innerHeight, document.getElementById('ckDl').getAttribute('aria-expanded')]; }), [true, true, true, true, 'true'], 'the menu opens under the button at the top of the screen');
   await own.locator('#rvDlP .opt[data-bu="HS"]').click({ force: true });   // 잠긴 BU 는 눌러도 아무 일 없음
@@ -360,19 +364,22 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   assert.equal(await pick(own, 'MS'), 'shopee-mass-update_MS.xlsx');
   assert.equal(await own.locator('#rvDlP').count(), 0, 'the menu closes after a pick');
   assert.match(own.url(), /step=review/, 'a BU download keeps the Review list');
-  // 체크리스트를 아직 확인하지 않은 BU (IT): 먼저 그 BU 체크리스트 — 닫으면 받지 않는다, 확인하면 받는다
+  // 체크리스트를 아직 확인하지 않은 BU (IT): 에디터에게는 저장할 수 없는 체크리스트를 띄우지 않는다 — 눌러도 아무 일 없음.
+  //   승인자(매니저)가 그 화면을 열면 남은 BU 체크리스트를 바로 묻는다 → 확인하면 에디터 메뉴에서 켜진다
   await menu(own);
-  await own.click('#rvDlP .opt[data-bu="IT"]');
-  await own.waitForSelector('.rv-modal input[data-ck]');
-  assert.equal(await own.locator('#rvDlgT').textContent(), 'IT · 1 product');
-  await own.click('.rv-modal .clia-btn:not(.primary)');
-  await own.waitForSelector('.rv-modal', { state: 'detached' });
-  assert.deepEqual(await got(rev), [['MS', 5, 'direct', 'Mina Park']], 'closing the checklist downloads nothing');
+  await own.locator('#rvDlP .opt[data-bu="IT"]').click({ force: true });
+  assert.equal(await own.locator('.rv-modal').count(), 0, 'no checklist the editor could not save');
+  assert.deepEqual(await got(rev), [['MS', 5, 'direct', 'Mina Park']], 'nothing downloaded');
+  await own.keyboard.press('Escape');
+  await rev.reload();
+  await rev.waitForSelector('.rv-modal input[data-ck]');
+  assert.equal(await rev.locator('#rvDlgT').textContent(), 'IT · 1 product', 'the approver is asked the open BU checklist when the list opens');
+  for (const id of ['legal', 'typo', 'usp', 'model']) await rev.check(`.rv-modal input[data-ck="${id}"]`);
+  await rev.click('.rv-modal .clia-btn.primary');
+  await rev.waitForSelector('.rv-modal', { state: 'detached' });
   await menu(own);
-  await own.click('#rvDlP .opt[data-bu="IT"]');
-  await own.waitForSelector('.rv-modal input[data-ck]');
-  for (const id of ['legal', 'typo', 'usp', 'model']) await own.check(`.rv-modal input[data-ck="${id}"]`);
-  const [it] = await Promise.all([own.waitForEvent('download'), own.click('.rv-modal .clia-btn.primary')]);
+  assert.equal(await own.locator('#rvDlP .opt[data-bu="IT"]').isDisabled(), false, 'IT opens once the approver confirmed it');
+  const [it] = await Promise.all([own.waitForEvent('download'), own.click('#rvDlP .opt[data-bu="IT"]')]);
   assert.equal(it.suggestedFilename(), 'shopee-mass-update_IT.xlsx');
   // 메뉴는 Esc 로 닫히고 버튼으로 돌아간다
   await menu(own);
@@ -388,8 +395,9 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
 
   // ── 공유 링크 화면 (엑셀을 받을 수 있는 계정): 같은 메뉴 · 같은 잠김 ──
   const sm = await open('maker', share);
-  assert.deepEqual(await sm.locator('#rvGo > *').allTextContents(), ['Download Excel']);
-  assert.deepEqual(await menu(sm), LOCKED);
+  await sm.waitForSelector('#rvTodo');
+  assert.deepEqual(await sm.locator('#rvGo > *').allTextContents(), ['Changes requested1', 'Download Excel', 'Next']);   // 공유 링크도 내 할 일 · Fix (2026-12-10)
+  assert.deepEqual(await menu(sm), LOCKED.map((x) => (x[0] === 'IT' ? ['IT', '1/1', false] : x)));
   assert.equal(await pick(sm, 'MS'), 'shopee-mass-update_MS.xlsx');
   assert.equal(await sm.evaluate(async (a) => (await fetch(a + '/file?bu=HS')).status, api), 409, 'the server refuses an unfinished BU');
   assert.equal(await sm.evaluate(async (a) => (await fetch(a + '/file')).status, api), 409, 'and the whole file while anything is left');
