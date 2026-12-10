@@ -433,3 +433,33 @@ test('no content on lg.com / not prepared on the server: not counted — a BU op
   assert.deepEqual([dl().bus.find((x) => x.bu === 'HS').left, jobs.jobView(j).dlLock], [1, 'pdp_export_blocked']);
   assert.deepEqual(await code('?bu=HS'), [409, 'bu_not_done']);
 });
+
+// 판정 기준 (2026-12-10 장혁 확인): 받기를 여는 것은 작업 id · 만든 시각이 아니라 「Check 흐름으로 만든 작업인지」(j.check) 다.
+//   허브 모달(embed=1&check=1)로 만든 Check 작업 (운영 0ac18fe69c317c7b · f3c617275f4fa4a7 같은) — 전부 승인 + 체크리스트면 전체 · BU별 200, 저장했다 다시 읽어도 같다.
+//   같은 작업이라도 check 가 없으면 (/bulk/ 직접 진입으로 만든 옛 흐름) 409 review_required
+test('a Check job (made from the hub with check=1) downloads once everything is approved — full and every BU — even after a reload; a reopened BU is 409 again; the same job without check is 409', async (t) => {
+  const { j } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  j.check = { skipModels: 0, skipRows: 0 };   // 허브 Check 로 만든 작업의 모양
+  const code = async (q) => { const r = await get(`${api}/file${q}`); const b = r.status === 200 ? Buffer.from(await r.arrayBuffer()) : await r.json(); return [r.status, r.status === 200 ? '' : b.code || '']; };
+  await approve(j, ROWS);
+  for (const bu of ['MS', 'HS', 'ES']) await checklist(j, bu);
+  assert.deepEqual(await code(''), [200, '']);
+  for (const bu of ['MS', 'HS', 'ES']) assert.deepEqual(await code(`?bu=${bu}`), [200, ''], bu);
+  assert.ok(jobs.jobView(j).file, 'the job screen gets the file link');
+  // 서버를 다시 띄운 것처럼: 저장한 작업을 디스크에서 다시 읽는다 — check 가 남아 있어 그대로 열린다
+  await jobs.persistNow(j);
+  const again = JSON.parse(fs.readFileSync(path.join(jobs.DIR, 'jobs', j.id + '.json'), 'utf8'));
+  assert.deepEqual(again.check && typeof again.check, 'object');
+  jobs.getJob.mock.mockImplementation(async (x) => (x === j.id ? again : null));
+  assert.deepEqual(await code(''), [200, '']);
+  assert.deepEqual(await code('?bu=HS'), [200, '']);
+  // HS 하나가 수정 요청으로 다시 열리면 HS · 전체는 409, 끝난 MS 는 그대로 200
+  assert.equal((await jobs.checkAction(again, [8], 'changes', 'Somchai', false, null, { comment: 'Use the 2026 energy label' })).ok, true);
+  assert.deepEqual(await code('?bu=HS'), [409, 'bu_not_done']);
+  assert.deepEqual((await code(''))[0], 409);
+  assert.deepEqual(await code('?bu=MS'), [200, '']);
+  // check 가 없는 같은 작업 (옛 흐름): 승인이 다 있어도 409
+  const plain = { ...again, check: null };
+  jobs.getJob.mock.mockImplementation(async (x) => (x === j.id ? plain : null));
+  assert.deepEqual(await code(''), [409, 'review_required']);
+});
