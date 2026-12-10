@@ -1619,7 +1619,8 @@ function makeImageEditable(img) {
   // 상태 저장
   wrap._editState = state;
   wrap._editImg = img;
-  if (img.complete) applyTransform(); else img.addEventListener('load', applyTransform, { once: true, signal: ac.signal });
+  // 늦게 받은 이미지의 첫 맞춤은 수정이 아니다 (2026-12-10 운영 — 받는 순간 transform 을 써서 Save 가 켜지고 Back 에 확인창이 떴다)
+  if (img.complete) applyTransform(); else img.addEventListener('load', () => autoFrameChange(applyTransform), { once: true, signal: ac.signal });
 }
 
 // 비율 상자(padding-top + overflow:hidden) 안에 absolute 이미지가 든 구조인가 (1차 컨텐츠 생성의 크롭 이미지)
@@ -1908,6 +1909,8 @@ const _tf = (st) => ((st || '').match(/transform\s*:[^;]*/) || [''])[0];
 const _realChange = (r) => r.type !== 'attributes' || r.attributeName === 'src' ||
   (r.target.nodeName === 'IMG' && _tf(r.oldValue) !== _tf(r.target.getAttribute('style')));
 const _frameMO = new MutationObserver((rs) => { if (_quiet || !generatedHTML || _touched || !rs.some(_realChange)) return; _touched = true; syncSave(); });
+// 자동 처리(이미지 받은 뒤 맞춤 등)가 미리보기를 바꿀 때: 바꾸고 그 기록을 바로 버린다 — 같은 순간의 다른 기록이 없으니 사람이 바꾼 것은 그대로 잡힌다
+function autoFrameChange(fn) { try { fn(); } finally { _frameMO.takeRecords(); } }
 function quietFrame(ms) { _quiet++; setTimeout(() => { _frameMO.takeRecords(); _quiet--; }, ms); }
 function watchFrame() {   // 미리보기를 새로 그린 직후: 지금 상태가 기준
   const f = document.getElementById('previewFrame');
