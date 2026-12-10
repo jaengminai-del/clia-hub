@@ -479,20 +479,36 @@ test('undo (2026-12-10): approved · changes requested · removed all go back to
   assert.ok(evs.some(x => x.action === 'restore' && x.by === 'Lee' && x.org === 'LGE TH'));
 });
 
-test('plain Bulk (no Check) no longer downloads the moment it finishes: locked until every product is approved, even with APPROVAL_GATE off (2026-12-09)', async t => {
+test('plain Bulk (no Check) never gives a file or a cell, even when every product has an approval record; new jobs must use Check (2026-12-10 운영 0ac18fe69c317c7b)', async t => {
   const { j } = await fixture(t, '0');
   const plain = { ...j, check: null };
-  let d = await jobs.deliver(plain);
-  assert.deepEqual([d.status, d.code, d.pending], [409, 'not_approved', 2]);
-  let v = jobs.jobView(plain);
-  assert.deepEqual([v.file, v.dlLock, v.approval.gate, v.approval.pending], [null, 'not_approved', true, 2], 'the screen gets a lock, not a link');
+  // 운영에서 뚫린 자리: 다른 작업에서 이미 승인된 제품 → 예전 규칙(제품 승인 기록만)은 그대로 통과했다
   approvals.write('alpha', { state: 'approved' });
-  assert.equal((await jobs.deliver(plain)).pending, 1, 'one product left');
   approvals.write('beta', { state: 'approved' });
-  v = jobs.jobView(plain);
-  assert.equal(v.dlLock, null); assert.equal(v.file, `/api/v1/bulk/jobs/${j.id}/file`);
-  d = await jobs.deliver(plain);
-  assert.notEqual(d.code, 'not_approved');
+  let d = await jobs.deliver(plain);
+  assert.deepEqual([d.status, d.code], [409, 'review_required']);
+  const v = jobs.jobView(plain);
+  assert.deepEqual([v.file, v.dlLock], [null, 'review_required'], 'the screen gets a lock, not a link');
+  // 서버 경로: 받기 · 칸 · 새 작업
+  await jobs.persistNow(plain);
+  const express = require('express');
+  const app = express(); app.use(express.json()); app.use(require('../bulk-routes').router);
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  t.after(() => new Promise(r => server.close(r)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file`);
+  assert.deepEqual([r.status, (await r.json()).code], [409, 'review_required'], 'file');
+  r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file?approved=1`);
+  assert.equal(r.status, 404, 'approved-only download is Check-only'); await r.arrayBuffer();
+  r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file?bu=HS`);
+  assert.equal(r.status, 404, 'BU download is Check-only'); await r.arrayBuffer();
+  r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/cell?row=2`);
+  assert.deepEqual([r.status, (await r.json()).code], [409, 'review_required'], 'cell');
+  r = await fetch(`${base}/api/v1/bulk/build`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: j.upload, channel: 'shopee', sheet, descCol: 1, country: 'th', items: [{ row: 2 }] }) });
+  assert.deepEqual([r.status, (await r.json()).code], [400, 'check_required'], 'build without Check');
+  // Check 작업은 그대로 (승인이 끝나야 받는다 — 위 테스트들)
+  d = await jobs.deliver(j);
+  assert.equal(d.status, 409);
 });
 
 test('download buttons show a locked state in 5 languages when the server gives no file (Check, Review, plain Bulk); the "Download approved" link is gone', () => {

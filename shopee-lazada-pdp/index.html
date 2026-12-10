@@ -2010,7 +2010,16 @@ async function revertEdit(question) {
 }
 function backToBulk() {
   if (isDirty() && !confirm(txT('You have unsaved edits. Go back without saving?'))) return;
-  window.parent.postMessage({ type: 'clia-edit-back', url: curUrl(), channel: CHANNEL }, location.origin);
+  if (window.parent !== window) { window.parent.postMessage({ type: 'clia-edit-back', url: curUrl(), channel: CHANNEL }, location.origin); return; }
+  // 탭 전체로 열린 빌더 (2026-12-10 운영 — 공유 링크에서 Fix 가 탭을 통째로 바꿨고, Back 은 부모가 없어 아무 일도 없었다):
+  //   연 리뷰 화면(벌크가 sessionStorage 에 둔 주소 — 공유 링크 토큰을 이 주소창 · 이미지 요청에 싣지 않게)으로, 지금 보던 제품을 하나씩 보기로
+  const qs = new URLSearchParams(location.search), row = (window.CLIA_FIX && window.CLIA_FIX.row) || qs.get('row') || '';
+  let back = ''; try { back = sessionStorage.getItem('clia-fix-back') || ''; } catch (_) {}
+  if (!/^\/bulk\/[^/]/.test(back) && /^[0-9a-f]{16}$/.test(qs.get('fix') || '')) back = `/bulk/?check=1&lang=${encodeURIComponent(qs.get('lang') || 'en')}&job=${qs.get('fix')}&step=review`;
+  if (!/^\/bulk\/[^/]/.test(back)) { if (history.length > 1) history.back(); return; }
+  const u = new URL(back, location.origin);
+  if (row) { u.searchParams.set('view', 'one'); u.searchParams.set('row', String(row)); }
+  location.href = u.pathname + u.search;
 }
 function openBulkExcel() {
   if (!SL_CORPS.includes(bulkCorp())) return;

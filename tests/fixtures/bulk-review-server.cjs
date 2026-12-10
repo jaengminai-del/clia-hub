@@ -203,6 +203,7 @@ async function main() {
     app.get('/__test/session', (req, res) => { const a = ACC[req.query.who]; if (!a) return res.status(404).end(); res.json({ cookie: require('../../auth/guard').COOKIE, value: require('../../auth/store').newSession(a.id) }); });
     app.get('/__test/creator', (req, res) => { const a = ACC[req.query.who]; if (!a) return res.status(404).end(); j.createdBy = { id: a.id, name: a.name, org: require('../../auth/roles').orgLabel(a), at: 1765300000000 }; jobs._touch(j); res.json({ ok: true }); });
   }
+  app.get('/__test/fixed', (req, res) => { const it = j.items.find((x) => x.row === +req.query.row); if (!it || !it.change) return res.status(404).end(); it.change.fixedAt = Date.now(); jobs._touch(j); res.json({ ok: true }); });   // Fix 에서 고쳐 다시 준비된 것처럼 (2026-12-10)
   app.get('/__test/arrive', (req, res) => { live2.items = live.items.map((it) => ({ ...it })); jobs._touch(live2); res.json({ ok: true }); });
   app.get('/__test/finish', (req, res) => {
     live.items = live.items.map((it, i) => (it.status === 'ok' ? it : { ...j.items[i], check: null }));

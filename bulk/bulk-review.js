@@ -134,6 +134,7 @@
   function openFix(core, row) {
     const C = K().ctx(), job = fixJob(); if (!job) return;
     const src = `/shopee-lazada-pdp/index.html?fix=${encodeURIComponent(job)}&row=${row}&channel=${encodeURIComponent(C.job.channel || 'shopee')}&lang=${encodeURIComponent(core.L)}&from=bulk`;
+    try { sessionStorage.setItem('clia-fix-back', location.pathname + location.search); } catch (_) {}   // 빌더가 탭 전체로 열렸을 때 Back to review 가 돌아올 곳
     if (window.BulkEditor) window.BulkEditor.open(src); else location.href = src;
   }
   // BU · 제품군 고르기 (2026-12-08): 주소 ?bu=ms,hs (그 BU 전부) · ?grp=tv,monitor (제품군) — 둘 다 없으면 전체.

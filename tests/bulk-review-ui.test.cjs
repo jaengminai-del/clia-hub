@@ -1176,3 +1176,77 @@ test('past uploads: list under the attach area, same in any browser, More, opens
   assert.equal(await s.locator('#past').isVisible(), false);
   assert.deepEqual(errors, []);
 });
+
+// 운영 전체 흐름 테스트 (2026-12-10, 작업 0ac18fe69c317c7b): ① /bulk/ 를 check=1 없이 열어도 새 흐름 ② 공유 링크 Fix 는 틀 안에서, Back 이 틀을 닫는다 ·
+//   탭 전체로 연 빌더의 Back 은 리뷰 화면(같은 제품 · 하나씩 보기)으로 ③ 저장 직후 Save 꺼짐 ④ 하나씩 보기도 고친 제품은 「Fixed」
+test('full flow 12-10: /bulk/ without check=1 opens Check; share-link Fix opens in a frame and Back closes it; full-tab builder Back returns to the same row; Save off after saving; one by one says Fixed', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_FIX: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [], dialogs = [];
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const pg = await ctx.newPage();
+  pg.on('pageerror', (e) => errors.push(e.message));
+  pg.on('dialog', (d) => { dialogs.push(d.message()); d.accept(); });
+  // ① 옛 주소 → check=1
+  await pg.goto(`${base}/bulk/?country=th&channel=shopee&job=${info.job}&step=review`);
+  await pg.waitForURL(/check=1/, { timeout: 15000 });
+  assert.ok(new URL(pg.url()).searchParams.get('job') === info.job, 'same job');
+  // ④ 고친 제품: 그리드와 하나씩 보기 모두 Fixed (숫자 없이)
+  await (await fetch(`${base}/__test/fixed?row=5`)).json();
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=5`);
+  const chip = pg.locator('.dk-stt .rv-chip').first();
+  await chip.waitFor({ timeout: 20000 });
+  await pg.waitForFunction(() => /Fixed/.test((document.querySelector('.dk-stt .rv-chip') || {}).textContent || ''), null, { timeout: 10000 });
+  assert.equal((await chip.textContent()).trim(), 'Fixed', 'one by one: Fixed, no "Changes requested · 1"');
+  // ② 공유 링크: Fix 는 이 화면 위 틀 → 빌더의 Back to review 가 틀을 닫는다
+  await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
+  await pg.waitForFunction(() => !!window.BulkEditor, null, { timeout: 15000 });
+  if (await pg.locator('#rvName').waitFor({ timeout: 8000 }).then(() => true, () => false)) { await pg.fill('#rvName', 'Mina Park'); await pg.locator('.rv-modal .xpb button').first().click(); await pg.locator('.rv-modal').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {}); }   // 계정 없는 합성 서버: 이름 한 번
+  await pg.waitForTimeout(1500);
+  await pg.evaluate((job) => window.BulkEditor.open(`/shopee-lazada-pdp/index.html?fix=${job}&row=5&channel=shopee&lang=en&from=bulk`), info.job);
+  const fr = pg.frameLocator('#edFrame');
+  await fr.locator('#bulkBackBar .bb-back').waitFor({ timeout: 30000 });
+  assert.equal(await pg.locator('#edov').isVisible(), true, 'builder opens in the frame, the share page stays');
+  await fr.locator('#bulkBackBar .bb-back').click();
+  await pg.waitForFunction(() => document.getElementById('edov').classList.contains('hidden'), null, { timeout: 10000 });
+  assert.ok(pg.url().includes(`/bulk/s/${info.token}`), 'still on the share link');
+  // 탭 전체로 연 빌더: Back → 연 리뷰 화면 (sessionStorage) 의 같은 제품 · 하나씩 보기. 토큰은 빌더 주소에 실리지 않는다
+  await pg.evaluate((tok) => sessionStorage.setItem('clia-fix-back', `/bulk/s/${tok}?lang=en`), info.token);
+  const fixUrl = `${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`;
+  await pg.goto(fixUrl);
+  await pg.locator('#bulkBackBar .bb-back').waitFor({ timeout: 30000 });
+  await pg.waitForTimeout(800);
+  await pg.click('#bulkBackBar .bb-back');
+  await pg.waitForURL(/\/bulk\/s\//, { timeout: 10000 });
+  const back = new URL(pg.url());
+  assert.deepEqual([back.pathname, back.searchParams.get('view'), back.searchParams.get('row')], [`/bulk/s/${info.token}`, 'one', '5']);
+  // 기억한 주소가 없으면 그 작업의 리뷰 화면
+  await pg.evaluate(() => sessionStorage.removeItem('clia-fix-back'));
+  await pg.goto(fixUrl);
+  await pg.locator('#bulkBackBar .bb-back').waitFor({ timeout: 30000 });
+  await pg.waitForTimeout(800);
+  await pg.click('#bulkBackBar .bb-back');
+  await pg.waitForURL(/\/bulk\/\?/, { timeout: 10000 });
+  const b2 = new URL(pg.url());
+  assert.deepEqual([b2.searchParams.get('job'), b2.searchParams.get('step'), b2.searchParams.get('view'), b2.searchParams.get('row')], [info.job, 'review', 'one', '5']);
+  assert.deepEqual(dialogs, [], 'no unsaved-edits question without edits');
+  // ③ 저장 직후 Save 꺼짐 (저장은 가로챈다 — 다시 준비는 이 테스트 밖)
+  await pg.route(/\/fix\/save$/, async (r) => {
+    const v = await (await fetch(`${base}/api/v1/bulk/jobs/${info.job}/fix`)).json();
+    r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(v) });
+  });
+  await pg.goto(fixUrl);
+  await pg.locator('#previewFrame h2, #previewFrame p').first().waitFor({ timeout: 30000 });
+  await pg.waitForTimeout(1200);
+  await pg.locator('#previewFrame h2, #previewFrame p').first().click();
+  await pg.keyboard.press('End'); await pg.keyboard.type(' edited');
+  await pg.waitForFunction(() => isDirty() && !document.getElementById('bbSave').disabled, null, { timeout: 5000 });
+  await pg.click('#bbSave');
+  await pg.waitForFunction(() => !isDirty() && document.getElementById('bbSave').disabled && !/Saving/.test(document.getElementById('bbSave').textContent), null, { timeout: 15000 })
+    .catch(async (e) => { throw new Error(e.message + ' ' + JSON.stringify(await pg.evaluate(() => ({ dirty: isDirty(), off: document.getElementById('bbSave').disabled, txt: document.getElementById('bbSave').textContent })))); });
+  assert.deepEqual(errors, []);
+});

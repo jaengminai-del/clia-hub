@@ -450,6 +450,8 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   // In Check mode rederive the permitted rows and LG URLs from the uploaded
   // workbook. Never trust a stale/browser-supplied SKU, slug or arbitrary row.
   const isCheck = !!b.check && typeof b.check === 'object';
+  // 새 작업은 모두 Check → Review (2026-12-10 — 승인 없이 받는 옛 흐름을 막는다). 옛 화면 · 다른 클라이언트가 check 없이 보내면 만들지 않는다
+  if (!isCheck) return res.status(400).json({ error: 'Start the job from the Check flow', code: 'check_required' });
   let ck = null;
   if (isCheck) {
     if (descCol !== sheetOut.cols.desc) return res.status(400).json({ error: 'use the workbook product description column', code: 'description_column_required' });
@@ -648,7 +650,8 @@ router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
     return texts.has(row) ? res.json({ row, text: texts.get(row), running: true }) : res.status(404).json({ error: 'row not ready yet', code: 'row_not_ready' });
   }
   if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
-  if (!j.check && !(j.items || []).some((x) => x.row === row && x.status === 'ok')) return res.status(404).json({ error: 'row not filled by this job', code: 'not_filled' });
+  // 일반 Bulk (Check 없음): 칸 내용도 승인 없이는 내주지 않는다 (받기와 같은 규칙 — bulk-jobs.js deliveryDenial review_required, 2026-12-10)
+  if (!j.check) return res.status(409).json({ error: 'Review and approve this job before downloading', code: 'review_required' });
   const delivery = j.check ? await bulkJobs.deliver(j, row) : null;
   if (delivery?.error) return res.status(delivery.status).json(delivery);
   let cells = j.check ? null : cellCache.get(j.id);

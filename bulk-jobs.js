@@ -307,6 +307,9 @@ const isCurrentRow = (j, it) => {
 };
 function deliveryDenial(j) {
   if (j.status !== 'ready') return { status: 404, error: 'file not ready' };
+  // 일반 Bulk (Check 없음 — /bulk/ 를 check=1 없이 연 옛 흐름): 파일을 내주지 않는다 (2026-12-10 운영 0ac18fe69c317c7b — 에디터가 허브를 거치지 않고
+  //   올려 Review · 승인 없이 받았다. 예전 규칙은 제품 승인 기록(채널 · 내용 상관없이, 다른 작업의 승인도)만 봐서 그대로 통과했다). 승인은 Check → Review 에서만
+  if (!j.check) return { status: 409, error: 'Review and approve this job before downloading', code: 'review_required' };
   if (skuConflict(j)) return { status: 409, error: 'SKU and PDP description must use different columns', code: 'sku_description_conflict' };
   const rows = j.check ? j.items.filter(included) : [];
   if (j.check && (!j.resultDigest || !j.resultRows || Object.keys(j.resultRows).length !== rows.length ||
@@ -320,10 +323,9 @@ function deliveryDenial(j) {
       changes: units(j.items.filter(it => it.check === 'changes')).length };
   }
   const approvals = require('./approvals');
-  // 일반 Bulk (Check 없음): 끝나자마자 받던 것을 제품 승인(Review)이 다 끝난 뒤로 — APPROVAL_GATE 와 상관없이.
-  //   Check 작업은 위에서 모든 행 확인(= 승인)을 이미 봤다. APPROVAL_GATE=1 이면 제품 승인 기록까지 (예전 그대로)
-  if (!j.check || approvals.gateOn()) {
-    const pending = approvals.pendingOf(j.items, j.check ? j.channel : undefined);
+  // Check 작업은 위에서 모든 행 확인(= 승인)을 이미 봤다. APPROVAL_GATE=1 이면 제품 승인 기록까지 (예전 그대로)
+  if (approvals.gateOn()) {
+    const pending = approvals.pendingOf(j.items, j.channel);
     if (pending.length) return { status: 409, error: 'not approved', code: 'not_approved', pending: pending.length,
       models: pending.slice(0, 20).map(x => x.model || x.slug) };
   }
