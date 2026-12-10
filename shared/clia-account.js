@@ -26,7 +26,7 @@
     ar: { admin: 'مسؤول', editor: 'محرر', manager: 'مدير', viewer: 'مشاهد' } };
   const roleText = (r, L) => (!r ? '—' : ROLE[L][r] || r);
   const ALL = ['admin'];   // 모든 법인은 관리자만 (2026-12-03)
-  const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };   // 소속 법인 이름 (auth/roles.js CORP_CODE)
+  const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ', hq: 'LGE HQ', hsadth: 'HSAD TH' };   // 소속 법인 이름 (auth/roles.js ORG_NAME)
   const CORPS = { uk: ['🇬🇧', 'United Kingdom'], de: ['🇩🇪', 'Germany'], th: ['🇹🇭', 'Thailand'], sg: ['🇸🇬', 'Singapore'], sa: ['🇸🇦', 'Saudi Arabia'] };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const initials = (u) => { const n = (u.firstName && u.lastName) ? u.firstName[0] + u.lastName[0] : (u.name || u.email || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2); return n.toUpperCase() || '?'; };

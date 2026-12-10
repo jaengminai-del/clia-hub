@@ -60,7 +60,7 @@ const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);return TX[q]?q:'en';})(); 
 const T=TX[L],R=ROLE[L],O=ORG[L];
 const roleText=r=>!r?'—':R[r]||r;
 const orgTypeText=a=>a&&a.org&&O[a.org]?O[a.org]:'';
-const orgGuess=a=>a.org||(a.corporation==='hsad'?'hsad':CORPS[a.corporation]?'corp':'');   // 승인 창 기본값: 가입 때 적은 소속에서 (저장은 관리자가 고른 값)
+const orgGuess=a=>a.org||(a.corporation==='hsad'||a.corporation==='hsadth'?'hsad':a.corporation==='hq'?'hq':CORPS[a.corporation]?'corp':'');   // 승인 창 기본값: 가입 때 적은 소속에서 (저장은 관리자가 고른 값)
 document.documentElement.lang=L;
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=new Intl.DateTimeFormat(L,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -73,7 +73,8 @@ const errText=c=>T.e[c]||T.e.fail;
 // 기록 한 줄: 메일은 「Email sent · 제목 (보낸 수/전체)」
 const evText=e=>e.type==='mail'?`${e.ok?T.ev.mail_ok:T.ev.mail_no}${e.subject?' · '+e.subject:''}${e.of>1?` (${e.sent}/${e.of})`:''}`:(T.ev[e.type]||T.ev.other)+(e.after&&e.after.role?' · '+roleText(e.after.role):e.type==='role_migrated'&&e.to?' · '+roleText(e.to):'');
 const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE)
-const orgText=a=>a.corporation==='other'?(a.company||T.other):a.corporation==='hsad'?'HSAD':CORP_CODE[a.corporation]||'—';
+const ORG_NAME={...CORP_CODE,hq:'LGE HQ',hsad:'HSAD',hsadth:'HSAD TH'};   // 소속 표시 (auth/roles.js ORG_NAME)
+const orgText=a=>a.corporation==='other'?(a.company||T.other):ORG_NAME[a.corporation]||'—';
 const corpText=a=>ALL_CORPS_ROLES.includes(a.role)?T.allCorps:(a.corps||[]).map(c=>CORPS[c]?CORPS[c][0]+' '+c.toUpperCase():c).join(' · ')||'—';
 const needPill=a=>a.needsCorp?`<span class="clia-st clia-st-warn">${esc(T.needCorp)}</span>`:'';
 const rolePill=a=>a.needsRole?`<span class="clia-st clia-st-warn">${esc(T.needRole)}</span>`:'';   // 예전 역할에서 옮길 때 애매해서 뷰어로 둔 계정   // 담당 법인이 없어 아무것도 못 보는 계정 (예전 뷰어)
@@ -154,7 +155,7 @@ function showTemp(temp){
 // 팀 · 법인 드롭다운 + 직접 입력 (가입 화면과 같은 목록)
 let LISTS={teams:[],companies:[]};
 const teamSel=()=>`<div class="clia-field"><label for="iTs">${esc(T.team)}</label><select class="clia-input clia-select" id="iTs"><option value="" selected>${esc(T.teamPick)}</option>${LISTS.teams.map(x=>`<option value="t:${esc(x)}">${esc(x)}</option>`).join('')}<option value="__new">${esc(T.typeIt)}</option></select><input class="clia-input" id="iT" type="text" maxlength="80" hidden aria-label="${esc(T.typeTeam)}" placeholder="${esc(T.typeTeam)}"></div>`;
-const orgSel=()=>`<div class="clia-field"><label for="iO">${esc(T.org)}</label><select class="clia-input clia-select" id="iO"><option value="" selected>${esc(T.corpPick)}</option>${Object.keys(CORPS).map(k=>`<option value="${k}">${CORP_CODE[k]}</option>`).join('')}<option value="hsad">HSAD</option>${LISTS.companies.map(c=>`<option value="co:${esc(c)}">${esc(c)}</option>`).join('')}<option value="other">${esc(T.typeIt)}</option></select><input class="clia-input" id="iC" type="text" maxlength="80" hidden aria-label="${esc(T.company)}" placeholder="${esc(T.company)}"></div>`;
+const orgSel=()=>`<div class="clia-field"><label for="iO">${esc(T.org)}</label><select class="clia-input clia-select" id="iO"><option value="" selected>${esc(T.corpPick)}</option>${Object.keys(CORPS).map(k=>`<option value="${k}">${CORP_CODE[k]}</option>`).join('')}<option value="hq">LGE HQ</option><option value="hsad">HSAD</option><option value="hsadth">HSAD TH</option>${LISTS.companies.map(c=>`<option value="co:${esc(c)}">${esc(c)}</option>`).join('')}<option value="other">${esc(T.typeIt)}</option></select><input class="clia-input" id="iC" type="text" maxlength="80" hidden aria-label="${esc(T.company)}" placeholder="${esc(T.company)}"></div>`;
 function showLink(r){
   $('dLink').innerHTML=`<div class="clia-field"><label for="lU">${esc(T.linkT)}</label><div class="clia-row"><input class="clia-input" id="lU" readonly value="${esc(r.url)}"><button class="clia-btn" type="button" id="lC">${esc(T.copy)}</button></div></div><p class="clia-login-msg">${esc(T.linkP)}</p>${r.sent===true?`<p class="clia-ok">${esc(T.sentOk)}</p>`:''}`;
   $('lU').onfocus=()=>$('lU').select();

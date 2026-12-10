@@ -4,7 +4,7 @@
  *   GET  /api/v1/auth/lists                    → { teams, companies } (가입 화면 드롭다운 — 직접 적은 것이 저절로 쌓이고, 오타 · 띄어쓰기 차이는 하나로)
  *   GET  /api/v1/auth/me                       → { mode, user | null, pending(관리자만), roles, corps }
  *   POST /api/v1/auth/signup/code { email, lang }  → 메일로 6자리 인증 코드 (10분 · 5번 틀리면 끝 · 60초 뒤 다시 · 메일당 한 시간 5번)
- *   POST /api/v1/auth/signup  { email(= ID), code, password, password2, firstName, lastName, team, corporation(uk·de·th·sg·sa · hsad · other), company(other 일 때) }  — 역할은 관리자가 승인하면서  → 승인 대기로 만들고 로그인 (승인 전엔 안내만). AUTH_ADMIN_EMAILS 면 바로 admin
+ *   POST /api/v1/auth/signup  { email(= ID), code, password, password2, firstName, lastName, team, corporation(uk·de·th·sg·sa · hq · hsad · hsadth · other), company(other 일 때) }  — 역할은 관리자가 승인하면서  → 승인 대기로 만들고 로그인 (승인 전엔 안내만). AUTH_ADMIN_EMAILS 면 바로 admin
  *   POST /api/v1/auth/login   { email, password }   → 세션 쿠키. 틀리면 같은 답 (bad_login) · 5번 틀리면 15분 잠금 · 주소당 30번
  *   POST /api/v1/auth/logout
  *   POST /api/v1/auth/password/code { lang }        → 로그인한 본인 메일로 6자리 코드 (비밀번호 바꾸기 — 메일 주인임을 다시 확인)
@@ -100,7 +100,7 @@ async function sendLink(a, link, kind, lang, req, { by } = {}) {
 
 // 계정 메일 (bulk-mail.js buildAccountMail) — 보내기 실패는 흐름을 막지 않는다 (기록만)
 const CORP_NAME = { uk: 'United Kingdom', de: 'Germany', th: 'Thailand', sg: 'Singapore', sa: 'Saudi Arabia', hsad: 'HSAD' };
-const orgLabel = (a) => (a.corporation === 'other' ? a.company || '' : a.corporation === 'hsad' ? 'HSAD' : roles.CORP_CODE[a.corporation] || '');   // 소속: 법인 코드 (LGETH …)
+const orgLabel = (a) => (a.corporation === 'other' ? a.company || '' : roles.ORG_NAME[a.corporation] || '');   // 소속: 법인 코드 (LGETH …) · LGE HQ · HSAD
 function mailFacts(a, lang, by) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en';
   return { name: a.name, email: a.email, corporation: orgLabel(a), team: a.team || '', role: a.role ? roles.roleText(a.role, L) : '',   // 「권한 · 역할」 (Member · Manager · 관리자는 Admin)
@@ -135,7 +135,7 @@ router.get('/api/v1/auth/me', async (req, res) => {
   await store.load();
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
-  res.json({ mode: guard.mode(), accounts: guard.accounts(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), ...(peer.client() ? { peer: peer.base(), signup: false } : {}), user: a ? { ...store.view(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role, a.org) : [], all: ok && roles.allCorps(a.role) } : null,
+  res.json({ mode: guard.mode(), accounts: guard.accounts(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), ...(peer.client() ? { peer: peer.base(), signup: false } : {}), user: a ? { ...store.view(a), orgLabel: roles.orgLabel(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role, a.org) : [], all: ok && roles.allCorps(a.role) } : null,
     ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), orgs: roles.ORG_TYPES, corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn() });
 });
 // 가입 메일 인증 코드 (AUTH_EMAIL_VERIFY=0 이면 끔 — 메일이 없는 개발 서버용. 비밀번호 바꾸기 코드도 같이 꺼진다)

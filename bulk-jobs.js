@@ -404,7 +404,7 @@ function jobView(j) {
   // 작업 전체 실패의 원인이 서버 쪽이면 (모든 행이 서버에서 준비 못 함 · 자원 · 재시작) 화면에는 시스템 상태 한 줄만 — 원문은 로그에만
   const fk = j.status === 'failed' && j.error ? failKind(j.error) : null;
   const errorSys = !!fk && ((fk.sys && fk.code !== 'other') || (/no row could be filled/.test(j.error) && j.items.some(sysOf) && j.items.every((x) => x.status === 'ok' || x.empty || sysOf(x))));
-  return { id: j.id, v: version(j.id), createdBy: j.createdBy || null, upload: j.upload, status: j.status, error: errorSys ? undefined : j.error, errorSys, channel: j.channel, country: countryOf(j), phase: j.phase,
+  return { id: j.id, v: version(j.id), createdBy: j.createdBy || null, downloadedBy: j.downloadedBy || null, upload: j.upload, status: j.status, error: errorSys ? undefined : j.error, errorSys, channel: j.channel, country: countryOf(j), phase: j.phase,
     total: its.length, done: its.filter(fin).length,
     ok: its.filter((x) => x.status === 'ok').length, failed: its.filter((x) => x.status === 'failed' && !x.sys).length,
     sys: its.filter((x) => x.status === 'failed' && x.sys).length,   // 서버에서 준비하지 못함 (제작 실패 아님)
@@ -420,7 +420,8 @@ function jobView(j) {
     // 확인 · 뺀 수는 제품 기준 (같은 제품의 여러 행은 하나) — 진행 막대 · 건너뜀 수와 같은 단위
     check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length,
       changes: units(its).filter((u) => u.every((x) => x.check === 'changes')).length, changesGate: changesGate(),
-      finalCheck: j.finalCheck ? { by: j.finalCheck.by, at: j.finalCheck.at } : null } : null,   // Review complete 체크리스트 (2026-12-08)
+      finalCheck: j.finalCheck ? { by: j.finalCheck.by, at: j.finalCheck.at } : null,
+      buChecks: Object.fromEntries(Object.entries(j.buChecks || {}).map(([k, v]) => [k, { by: v.by, org: v.org || '', at: v.at, n: v.n }])) } : null,   // BU 별 체크리스트 (2026-12-10)   // Review complete 체크리스트 (2026-12-08)
     // 공유 링크 (bulk-share.js): 켜져 있으면 만료 시각만 — 토큰은 서버에 해시로만 있다
     share: shareInfo(j), fixShare: shareInfo(j, 'fix'),   // 수정용 링크 (Fix = Build, role 'fix') — 따로 하나
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
@@ -534,16 +535,16 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
     while (urls.length > 1 && (head + urls.join('\n') + tail).length > SHOPEE_DESC_MAX) urls.pop();
     if (!urls.length) throw new Error('no images');
     const text = head + urls.join('\n') + tail;
-    return { text, images: urls.length, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
+    return { text, images: urls.length, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed, editedBy: edBy(ed),
              tooLong: text.length > SHOPEE_DESC_MAX ? text.length : 0, urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
   }
   if (channel === 'tiktok') {   // 요약 <p> + PDP <img src> + 그 행 기존 설명의 인증 라벨 (opt.keep) — 30장 · 10,000자
     const d = require('./bulk-tiktok').description({ summary: sm && sm.text ? sm.text : '', urls: sl.urls || [], keep: opt.keep || [] });
     if (!d.used) throw new Error('no images');
-    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
+    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed, editedBy: edBy(ed),
              tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, ...sliceEvidence(sl, opt.check) };
   }
-  return { text: (sm && sm.html ? sm.html + '\n' : '') + sl.html, images: sl.count, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
+  return { text: (sm && sm.html ? sm.html + '\n' : '') + sl.html, images: sl.count, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed, editedBy: edBy(ed),
            urls: sl.urls || [], hash: sl.hash, ...sliceEvidence(sl, opt.check) };
 }
 
@@ -930,20 +931,41 @@ function clearConfirmation(it) {
   delete it.checkedChannel;
   delete it.checkedContentDigest;
   delete it.checkedBy;
+  delete it.checkedOrg;
   delete it.checkedAt;
+  delete it.removedBy; delete it.removedOrg; delete it.removedAt;
   delete it.checkedSelf;
   delete it.checkList;   // 승인 체크리스트 (2026-12-02) — 내용이 바뀌면(다시 준비 · stale) 같이 지운다
   delete it.checkMode;
 }
 // Review complete 체크리스트 (2026-12-08 장혁: 체크는 한 번만 — 리뷰를 끝내고 받기 전에): 네 항목을 모두 체크해야 기록한다.
 //   작업에 한 줄 j.finalCheck { by, at, via, items } + 결정 기록 'final_check'. 제품별 승인에는 더 묻지 않는다
+// BU 별 (2026-12-10 장혁 — BU 마다 승인자가 다르다): meta.bu 가 있으면 그 BU 의 제품이 모두 끝났을 때(승인 · 빼기) 그 BU 한 번 → j.buChecks[bu]
+const buOf = (it) => groupOf(it).dv || 'Other';
+function buUnits(j, bu) { return units(j.items.filter((it) => buOf(it) === bu)); }
 function finalCheck(j, list, by, meta = {}) {
   const CL = require('./bulk/review-checklist');
   if (!CL.complete(list)) return Promise.resolve({ status: 400, error: 'Check every item first', code: 'checklist_incomplete', missing: CL.missing(list) });
+  if (meta.bu != null) return buCheck(j, String(meta.bu).slice(0, 20), list, by, meta);
   return transact(j, async () => {
-    j.finalCheck = { by: String(by || '').trim().slice(0, 120), at: Date.now(), via: meta.via === 'share' ? 'share' : 'direct', items: CL.clean(list) };
+    j.finalCheck = { by: String(by || '').trim().slice(0, 120), ...(meta.org ? { org: String(meta.org || '').slice(0, 60) } : {}), at: Date.now(), via: meta.via === 'share' ? 'share' : 'direct', items: CL.clean(list) };
     await persist(j, true);
-    require('./review-log').append([{ job: j.id, rows: [], channel: j.channel, action: 'final_check', by: j.finalCheck.by, actor: meta.actor || null, via: j.finalCheck.via, share: meta.share, checklist: j.finalCheck.items }])
+    require('./review-log').append([{ job: j.id, rows: [], channel: j.channel, action: 'final_check', by: j.finalCheck.by, org: meta.org, actor: meta.actor || null, via: j.finalCheck.via, share: meta.share, checklist: j.finalCheck.items }])
+      .catch(e => console.warn('[bulk] review log', j.id, e.message));
+    return { ok: true };
+  });
+}
+function buCheck(j, bu, list, by, meta) {
+  const CL = require('./bulk/review-checklist');
+  const us = buUnits(j, bu);
+  if (!us.length) return Promise.resolve({ status: 400, error: 'unknown BU', code: 'unknown_bu' });
+  if (!us.every((u) => u.every((x) => x.check === 'ok' || x.check === 'removed'))) return Promise.resolve({ status: 409, error: 'This BU still has products to review', code: 'bu_not_done' });
+  return transact(j, async () => {
+    j.buChecks = j.buChecks || {};
+    if (j.buChecks[bu]) return { ok: true };   // 한 번만 — 확인한 BU 는 다시 남기지 않는다
+    j.buChecks[bu] = { by: String(by || '').trim().slice(0, 120), ...(meta.org ? { org: String(meta.org).slice(0, 60) } : {}), at: Date.now(), via: meta.via === 'share' ? 'share' : 'direct', n: us.length, items: CL.clean(list) };
+    await persist(j, true);
+    require('./review-log').append([{ job: j.id, rows: [], channel: j.channel, action: 'final_check', bu, n: us.length, by: j.buChecks[bu].by, org: meta.org, actor: meta.actor || null, via: j.buChecks[bu].via, share: meta.share, checklist: j.buChecks[bu].items }])
       .catch(e => console.warn('[bulk] review log', j.id, e.message));
     return { ok: true };
   });
@@ -975,11 +997,13 @@ const LOG_ACTION = { ok: 'approve', changes: 'request_changes', remove: 'remove'
 function logDecision(j, its, action, by, meta) {
   require('./review-log').append(units(its).map(u => ({ job: j.id, rows: u.map(x => x.row), slug: u[0].bundle ? '' : u[0].slug,
     slugs: u[0].bundle ? u[0].bundle.map(x => x.slug).filter(Boolean) : [], model: u[0].model || u[0].title || '', channel: j.channel,
-    action: LOG_ACTION[action], by, actor: meta.actor || null, via: meta.via || 'direct', self: action === 'ok' && !!meta.self, share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
+    action: LOG_ACTION[action], by, org: meta.org, actor: meta.actor || null, via: meta.via || 'direct', self: action === 'ok' && !!meta.self, share: meta.share, comment: action === 'changes' ? meta.comment : '', pos: action === 'changes' ? meta.pos : null,
     ...(action === 'ok' && meta.checked ? { check: meta.checked.mode, checklist: meta.checked.list } : {}),
     annotations: action === 'changes' ? meta.annotations : null })))
     .catch(e => console.warn('[bulk] review log', j.id, e.message));
 }
+// 편집본을 저장한 사람 (2026-12-10, edits.js meta.by · org) — 화면 「Edited」 옆 「Made by」. 예전 편집본은 null
+const edBy = (ed) => (ed && ed.by ? { by: ed.by, org: ed.org || '', at: ed.at || 0 } : null);
 async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
   {
     const its = j.items.filter(x => rows.includes(x.row));
@@ -1008,7 +1032,7 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       if (its.some(it => !included(it) || incompletePdp(it) || !isCurrentRow(j, it)) || !(await resultBytes(j))) {
         return { error: 'Review the actual Excel PDP before including this item', status: 409 };
       }
-      const who = String(by || '').slice(0, 120), stamped = new Map();
+      const who = String(by || '').slice(0, 120), org = String(meta.org || '').slice(0, 60), stamped = new Map();   // org: 소속 한 줄 (2026-12-10 — 화면 「Reviewed by」)
       if (approvals.gateOn()) {
         const hashes = new Map();
         for (const it of j.items.filter(x => included(x) && !x.bundle && x.slug)) {
@@ -1024,24 +1048,25 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
           stamped.set(it.slug, it.hash);
           const prior = approvals.status(it.slug);
           const hashes = prior.status === 'approved' ? prior.hashes : null;
-          approvals.write(it.slug, { state: 'approved', by: who, self: !!meta.self, via: meta.via === 'share' ? 'share' : meta.via === 'admin_override' ? 'admin_override' : override ? 'bulk-override' : 'bulk',
+          approvals.write(it.slug, { state: 'approved', by: who, org, self: !!meta.self, via: meta.via === 'share' ? 'share' : meta.via === 'admin_override' ? 'admin_override' : override ? 'bulk-override' : 'bulk',
             hashes: { ...hashes, [j.channel]: it.hash }, checklist: meta.checked && meta.checked.list, check: meta.checked && meta.checked.mode });
         }
-        Object.assign(it, { check: 'ok', checkedBy: who, checkedAt: Date.now(),
+        Object.assign(it, { check: 'ok', checkedBy: who, checkedAt: Date.now(), ...(org ? { checkedOrg: org } : {}),
           checkedHash: it.hash, checkedChannel: j.channel, checkedContentDigest: it.contentDigest });
         if (meta.self) it.checkedSelf = true; else delete it.checkedSelf;   // 본인 승인 (만든 사람 = 승인자) — Review 목록에 표시
         if (meta.checked) Object.assign(it, { checkList: meta.checked.list, checkMode: meta.checked.mode });
         else { delete it.checkList; delete it.checkMode; }
       }
     } else if (action === 'remove') {
-      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; delete staged.retrying; delete staged.redo; } })));
+      const rm = { removedBy: String(by || '').slice(0, 120), removedAt: Date.now(), ...(meta.org ? { removedOrg: String(meta.org || '').slice(0, 60) } : {}) };   // 뺀 사람 (2026-12-10)
+      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'removed'; Object.assign(staged, rm); delete staged.retrying; delete staged.redo; } })));
       return { ok: true };
     } else if (action === 'changes') {   // 수정 요청 (Review, 2026-12-01): 사유 · PDP 위치는 없어도 된다
       // annotations: PDP 위 주석 (번호 · 위치 · 댓글, review-log cleanAnnotations) — 다시 열면 마커로
       const who = String(by || '').slice(0, 120), note = { comment: String(meta.comment || '').slice(0, 2000), pos: require('./review-log').cleanPos(meta.pos),
-        annotations: require('./review-log').cleanAnnotations(meta.annotations), by: who, at: Date.now(), via: String(meta.via || 'direct').slice(0, 20) };
+        annotations: require('./review-log').cleanAnnotations(meta.annotations), by: who, ...(meta.org ? { org: String(meta.org || '').slice(0, 60) } : {}), at: Date.now(), via: String(meta.via || 'direct').slice(0, 20) };
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'changes'; staged.change = note; delete staged.retrying; delete staged.redo; } })));
-      for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, via: note.via === 'share' ? 'share' : 'bulk', comment: note.comment, pos: note.pos, annotations: note.annotations });
+      for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, org: note.org || '', via: note.via === 'share' ? 'share' : 'bulk', comment: note.comment, pos: note.pos, annotations: note.annotations });
       return { ok: true };
     } else if (action === 'undo') {   // 뺀 것 · 수정 요청 되돌리기 (검수 화면 '되돌리기') — 다시 검토할 것으로
       if (its.some(it => !excluded(it))) return { error: 'not removed', status: 409 };
@@ -1088,7 +1113,7 @@ function commitRender(j, items, c, ai, opt = {}) {
       clearConfirmation(staged);
       if (out) staged.check = 'removed';
       // Fix 저장 뒤 다시 준비 (2026-12-08): 수정 요청 상태 · 주석은 그대로 + 고친 시각 — Review 에서 다시 본다
-      if (opt.fixed && !out) { staged.check = 'changes'; staged.change = { ...(staged.change || {}), fixedAt: opt.fixed.at, fixedBy: opt.fixed.by || '' }; delete staged.fixErr; }
+      if (opt.fixed && !out) { staged.check = 'changes'; staged.change = { ...(staged.change || {}), fixedAt: opt.fixed.at, fixedBy: opt.fixed.by || '', ...(opt.fixed.org ? { fixedOrg: opt.fixed.org } : {}) }; delete staged.fixErr; }
       Object.assign(staged, { status: 'ok', error: '', images: c.images, allImages: c.allImages,
         chars: c.text.length, summaryErr: c.summaryErr || '', imgs: c.urls || [], unified: c.unified === true,
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
@@ -1252,8 +1277,8 @@ function fixView(j) {
     if (state === 'pending') continue;
     const it = u[0], c = it.change || null;
     out.push({ row: it.row, rows: u.map((x) => x.row), model: it.model || it.title || '', ...groupOf(it), bundle: !!it.bundle, url: it.bundle ? '' : it.url || '', state,
-      change: c ? { comment: c.comment || '', annotations: c.annotations || [], by: c.by || '', at: c.at || 0, fixedAt: c.fixedAt || 0, fixedBy: c.fixedBy || '', resolvedAt: c.resolvedAt || 0 } : null,
-      checkedBy: it.check === 'ok' ? it.checkedBy || '' : '', checkedAt: it.check === 'ok' ? it.checkedAt || 0 : 0,
+      change: c ? { comment: c.comment || '', annotations: c.annotations || [], by: c.by || '', org: c.org || '', at: c.at || 0, fixedAt: c.fixedAt || 0, fixedBy: c.fixedBy || '', fixedOrg: c.fixedOrg || '', resolvedAt: c.resolvedAt || 0 } : null,
+      checkedBy: it.check === 'ok' ? it.checkedBy || '' : '', checkedOrg: it.check === 'ok' ? it.checkedOrg || '' : '', checkedAt: it.check === 'ok' ? it.checkedAt || 0 : 0,
       ...(state === 'retry' ? { fixErr: { sys: true, code: (it.fixErr && it.fixErr.code) || 'other' } } : {}) });
   }
   return { v: version(j.id), status: j.status, channel: j.channel, country: countryOf(j), units: out };
@@ -1272,7 +1297,7 @@ async function fixPdp(j, row) {
   const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee' }, 5 * 60 * 1000);
   return { row: it.row, url: it.url, channel: j.channel, state, mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
 }
-function fixSave(j, row, html, by) {
+function fixSave(j, row, html, by, org) {
   return transact(j, async () => {
     const u = fixUnit(j, row);
     if (!u || !j.check) return { status: 404, error: 'row not found' };
@@ -1285,23 +1310,23 @@ function fixSave(j, row, html, by) {
     if (html != null && html !== '') {
       const dir = require('./edits').productDir(it.url);
       if (!dir) return { status: 404, error: 'product not crawled' };
-      const r = await require('./edits').putEdit(dir, j.channel, html);
+      const r = await require('./edits').putEdit(dir, j.channel, html, { by, org });
       if (r.error) return { status: r.status, error: r.error };
     }
     const at = Date.now();
     for (const x of u) { x.fixing = at; delete x.fixErr; reviewWrites.add(x); }
     await persist(j, true);
-    fixRedo(j, u, String(by || '').slice(0, 120)).catch((e) => console.warn('[bulk] fix redo', j.id, row, e.message));
+    fixRedo(j, u, String(by || '').slice(0, 120), String(org || '').slice(0, 60)).catch((e) => console.warn('[bulk] fix redo', j.id, row, e.message));
     return { ok: true };
   });
 }
-async function fixRedo(j, u, by) {
+async function fixRedo(j, u, by, org) {
   const it = u[0];
   try {
     const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true }));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = aiChecks(j, it, c);
-    await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by } });
+    await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by, org } });
     for (const x of u) require('./slice-preview').ensure(x.imgs).catch(() => {});
     require('./review-log').append(units(u).map((v) => ({ job: j.id, rows: v.map((x) => x.row), slug: v[0].slug, model: v[0].model || '', channel: j.channel, action: 'fixed', by, via: 'fix' })))
       .catch((e) => console.warn('[bulk] review log', j.id, e.message));
@@ -1512,7 +1537,7 @@ async function run(j) {
       if (c.text.length > CELL_MAX) throw Object.assign(new Error(`too long for one Excel cell (${c.text.length} chars)`), { stage: 'content' });
       texts.set(it.row, c.text);
       if (j.check) await saveTexts(j, texts, false);
-      Object.assign(it, { status: 'ok', error: '', images: c.images, allImages: c.allImages, chars: c.text.length, summaryErr: c.summaryErr, edited: !!c.edited });
+      Object.assign(it, { status: 'ok', error: '', images: c.images, allImages: c.allImages, chars: c.text.length, summaryErr: c.summaryErr, edited: !!c.edited, editedBy: c.editedBy || null });
       delete it.early;
       it.flags = flagsFor(j, it, c);
       it.videos = productVideos(readJson(path.join(OUT_DIR(), it.slug, 'mirror.json'))).length;   // 동영상 장면 바꾸기 버튼 (shared/clia-frame-picker.js)
@@ -1617,7 +1642,7 @@ function create({ upload, channel, country, sheet, descCol, items, outName, base
   const j = { id: crypto.randomBytes(8).toString('hex'), upload, channel, country: country || countryOf({ items }), sheet, descCol, items, outName, base, lang, check: check || null,
     skus: skus && skus.length && skuCol ? skus : [], skuCol: skuCol || null,
     notify: nt && nt.email ? { email: nt.email, lang } : null, status: 'running', phase: 'queued', error: '', at: Date.now(),
-    createdBy: createdBy && createdBy.id ? { id: String(createdBy.id), name: String(createdBy.name || '').slice(0, 80), at: Date.now() } : null, ...(by ? { by: String(by).slice(0, 120) } : {}) };
+    createdBy: createdBy && createdBy.id ? { id: String(createdBy.id), name: String(createdBy.name || '').slice(0, 80), ...(createdBy.org ? { org: String(createdBy.org).slice(0, 60) } : {}), at: Date.now() } : null, ...(by ? { by: String(by).slice(0, 120) } : {}) };
   noteMadeBy(j).catch((e) => console.warn('[bulk] made-by', e.message));
   for (const [k, x] of jobs) if (Date.now() - (x.at || 0) > KEEP_MS) jobs.delete(k);
   cleanup();

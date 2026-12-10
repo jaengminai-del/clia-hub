@@ -191,6 +191,7 @@ function selfApproval(req, creators) {
   return u.role === 'admin' ? 'admin_override' : 'self_approval';
 }
 /** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
-const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
+const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name, org: roles.orgLabel(req.user.account) } :   // org: 소속 한 줄 (2026-12-10)
+   req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
 
 module.exports = { middleware, decide, identify, mode, accounts, adminConsole, internalHeaders, actorOf, selfApproval, COOKIE, corpsOf, lgCountry, _blocked: blocked };

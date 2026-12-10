@@ -447,7 +447,8 @@ function buildAccountMail(kind, o = {}, lang) {
   const rows = [];
   if (kind === 'signup_admin') rows.push([t.name, o.name], [t.email, o.email], [t.corp, o.corporation], [t.team, o.team]);
   else if (kind === 'signup_received') rows.push([t.email, o.email], [t.corp, o.corporation], [t.team, o.team]);
-  else if (kind === 'approved' || kind === 'created' || kind === 'access_changed') rows.push([t.email, o.email], [t.role, o.role], [t.access, o.access]);   // 역할 칸은 「권한 · 역할」 (Member · Manager)
+  else if (kind === 'approved') rows.push([t.email, o.email], [t.corp, o.corporation], [t.role, o.role], [t.access, o.access]);   // 승인: 가입 때 적은 소속도 (LGE HQ · LGETH …)
+  else if (kind === 'created' || kind === 'access_changed') rows.push([t.email, o.email], [t.role, o.role], [t.access, o.access]);   // 역할 칸은 「권한 · 역할」 (Member · Manager)
   else rows.push([t.email, o.email]);
   const live = rows.filter(([, v]) => v);
   const btn = kind === 'signup_admin' ? [t.review, `${base}/admin/accounts/?st=pending`] : kind === 'password_changed' ? [t.reset, `${base}/auth/?view=forgot&lang=${L}`]
