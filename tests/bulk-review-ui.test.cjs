@@ -176,16 +176,16 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
   assert.equal(await gp.locator('#rvWho span').textContent(), 'Mina');
   assert.ok(!(await gp.content()).includes(info.job), 'job id not in the shared page');
-  // 하나씩 보기: 버튼 줄은 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 시작 끝에서
+  // 하나씩 보기: 버튼 줄은 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 시작 끝에서. 정한 제품이면 [되돌리기]도 (2026-12-10)
   await gp.click('#rvF [data-f="approved"]');
   await gp.locator('.rv-it:visible').first().locator('.gd-pdp').click();
   await gp.waitForSelector('#dk .dk-cc.dk-on');
-  assert.deepEqual(await gp.locator('.dk-bar .dk-act:visible').allTextContents(), ['Approve', 'Request changes', 'Remove']);
+  assert.deepEqual(await gp.locator('.dk-bar .dk-act:visible').allTextContents(), ['Approve', 'Request changes', 'Remove', 'Undo']);
   assert.ok(await gp.locator('.dk-bar [data-a="ok"]').evaluate((b) => b.classList.contains('pri')));
   // 다시 준비는 서버에서 끝내 준비하지 못한 행(시스템 보류)에만, 공유 링크에는 없음 (2026-12-07)
   assert.equal(await gp.locator('.dk-bar [data-a="retry"]:visible').count(), 0, 'no prepare again on a shared link');
   // 버튼 줄은 카드 가운데에 (2026-12-08: 카드 왼쪽에서 시작해 오른쪽으로 치우쳤다)
-  const cardBox = await gp.locator('#dk .dk-cc.dk-on').boundingBox(), okBox = await gp.locator('.dk-bar [data-a="ok"]').boundingBox(), rmBox = await gp.locator('.dk-bar [data-a="remove"]').boundingBox();
+  const cardBox = await gp.locator('#dk .dk-cc.dk-on').boundingBox(), okBox = await gp.locator('.dk-bar [data-a="ok"]').boundingBox(), rmBox = await gp.locator('.dk-bar .dk-act:visible').last().boundingBox();   // 끝 = 정한 제품이면 [되돌리기]
   const barMid = (okBox.x + rmBox.x + rmBox.width) / 2, cardMid = cardBox.x + cardBox.width / 2;
   assert.ok(Math.abs(barMid - cardMid) < 2, `buttons are centred on the card (${barMid} vs ${cardMid})`);
   const annRow = new URL(gp.url()).searchParams.get('row');
@@ -480,6 +480,57 @@ async function finalFlow(pg, base, job, url) {
   assert.equal(bc.HS.n, 7);
   void base;
 }
+
+test('undo (2026-12-10): selection bar Undo puts approved · changes requested · removed back to Pending; one by one shows Undo in the button row', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  const chip = (f) => pg.locator(`#rvF [data-f="${f}"] b`).textContent();
+  const chips = async () => [await chip('pending'), await chip('approved'), await chip('changes'), await chip('removed')];
+  const noBuCheck = async () => { for (;;) { const m = await pg.waitForSelector('.rv-modal input[data-ck]', { timeout: 1200 }).catch(() => null); if (!m) return; await pg.click('.rv-modal .clia-btn:not(.primary)'); await pg.waitForSelector('.rv-modal', { state: 'detached' }); } };
+  assert.deepEqual(await chips(), ['11', '1', '1', '1']);
+  // 하나씩 보기: 승인한 제품 → 버튼 줄에 Undo (빼기 옆) → Pending · History 「Undone」
+  await pg.locator('.rv-it.rv-approved .gd-pdp').first().click();
+  await pg.waitForSelector('#dk .dk-cc.dk-on');
+  await pg.waitForFunction(() => document.querySelector('#dkCap .rv-chip')?.textContent === 'Approved');
+  const one = (a) => pg.locator(`#dk .dk-act[data-a="${a}"]`);
+  assert.equal(await one('undo').isVisible(), true, 'approved: Undo');
+  assert.equal(await one('undo').textContent(), 'Undo');
+  assert.equal(await pg.evaluate(() => document.querySelector('#dk .dk-act[data-a="remove"]').nextElementSibling.dataset.a), 'undo', 'next to Remove');
+  await one('undo').click();
+  await pg.waitForFunction(() => document.querySelector('#dkCap .rv-chip')?.textContent === 'Pending');
+  await pg.waitForFunction(() => document.querySelector('#dk .dk-act[data-a="undo"]').hidden);
+  await pg.waitForSelector('#dkLog:not([hidden]) .rv-a-restore');
+  assert.equal(await pg.locator('#dkLog .rv-a-restore').first().textContent(), 'Undone');
+  await pg.click('#dkBack');
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.deepEqual(await chips(), ['12', '0', '1', '1']);
+  // 그리드: 대기 하나 승인
+  await pg.locator('.rv-it.rv-pending:not(.rv-ai) input').first().check();
+  assert.equal(await pg.locator('#rvSelBar [data-b="undo"]').isVisible(), false, 'nothing decided: no Undo');
+  await pg.click('#rvSelBar [data-b="ok"]');
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === '1 approved');
+  await noBuCheck();
+  assert.deepEqual(await chips(), ['11', '1', '1', '1']);
+  // 승인 · 수정 요청 · 삭제 + 대기 하나 → Undo (고른 것 중 정한 것만)
+  for (const st of ['approved', 'changes', 'removed', 'pending']) await pg.locator(`.rv-it.rv-${st} input`).first().check();
+  const ub = pg.locator('#rvSelBar [data-b="undo"]');
+  assert.equal(await ub.isVisible(), true);
+  assert.equal(await ub.textContent(), 'Undo');
+  assert.equal(await ub.isEnabled(), true);
+  assert.equal(await pg.evaluate(() => { const [a, b] = ['remove', 'undo'].map((x) => document.querySelector(`#rvSelBar [data-b="${x}"]`)); return getComputedStyle(a).height === getComputedStyle(b).height && a.className === b.className; }), true, 'same look as the other buttons');
+  await ub.click();
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === '3 undone · 1 skipped');
+  assert.deepEqual(await chips(), ['14', '0', '0', '0'], 'counts recompute at once');
+  assert.equal(await pg.locator('#rvSelBar').isVisible(), false);
+  assert.deepEqual(errors, []);
+});
 
 test('one by one: LG.com and As is description popups, checklist once at Review complete (owner)', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
   const info = await startServer(t);

@@ -94,6 +94,13 @@ test('share link: view and every action follow the account\'s role, corporation 
   assert.equal(it.status, 200, 'editor: downloads the finished BU');
   assert.match(it.headers.get('content-disposition') || '', /_IT\.xlsx/);
   await it.arrayBuffer();
+  // 되돌리기 (2026-12-10 장혁님): 승인한 것도 언제든 Pending 으로 — 승인자만. 그 BU 는 다시 승인돼야 받기가 열린다
+  { const r = await check('maker', 'undo', [12]); assert.deepEqual([r.status, r.code], [403, 'forbidden'], 'editor: undo an approval'); }
+  assert.equal((await check('reviewer', 'undo', [12])).status, 200, 'manager: undo an approval');
+  assert.equal(await stateOf(12), null);
+  { const f = await fetch(`${base}${api}/file?bu=IT`, { headers: { Cookie: await cookie('maker') } }); assert.equal(f.status, 409, 'undone BU is locked again'); await f.arrayBuffer(); }
+  assert.equal((await check('reviewer', 'ok', [12])).status, 200, 'approve again');
+  { const f = await fetch(`${base}${api}/file?bu=IT`, { headers: { Cookie: await cookie('maker') } }); assert.equal(f.status, 200, 'approved again: opens'); await f.arrayBuffer(); }
 
   // ── 자기가 만든 작업: 매니저는 승인할 수 없다 (수정 요청 · 빼기는 된다), 관리자는 기록을 남기고 승인 ──
   await fetch(`${base}/__test/creator?who=reviewer`);

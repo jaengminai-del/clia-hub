@@ -436,10 +436,47 @@ test('self-approval is recorded: a maker approving their own job writes self:tru
   assert.equal((await jobs.checkAction(j, [2], 'ok', 'Maker', false, reviewed(j.items), { via: 'direct', self: true, actor: 'u_maker' })).ok, true);
   assert.equal(approvals.status('alpha').self, true);
   assert.equal(j.items[0].checkedSelf, true);
-  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Maker', false, null, {})).status, 409, 'approved rows are not "removed"');
+  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Maker', false, null, {})).ok, true, 'an approval can be undone (2026-12-10)');
+  assert.equal(j.items[0].check, null);
+  assert.equal(approvals.status('alpha').status, 'pending');
   assert.equal((await jobs.checkAction(j, [3], 'ok', 'Other', false, reviewed(j.items), { via: 'direct', actor: 'u_other' })).ok, true);
   assert.equal(approvals.status('beta').self, undefined);
   assert.equal(j.items[1].checkedSelf, undefined);
+});
+
+test('undo (2026-12-10): approved · changes requested · removed all go back to Pending; the request is withdrawn; download locks again; pending rows have nothing to undo', async t => {
+  const { j, texts } = await fixture(t);
+  await jobs._writeResult(j, texts);
+  const approvals = require('../approvals'), log = require('../review-log');
+  assert.equal((await jobs.checkAction(j, [2, 3], 'ok', 'Lee', false, reviewed(j.items), { via: 'direct' })).ok, true);
+  assert.equal((await jobs.deliver(j)).error, undefined, 'all approved: downloads');
+  // 승인 되돌리기 → Pending · 승인 기록을 거둠 · 받기가 다시 잠김
+  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Lee', false, null, { org: 'LGE TH' })).ok, true);
+  assert.equal(j.items[0].check, null);
+  assert.equal(j.items[0].checkedBy, undefined);
+  assert.equal(approvals.status('alpha').status, 'pending');
+  assert.equal(approvals.status('beta').status, 'approved', 'the other product keeps its approval');
+  assert.equal((await jobs.deliver(j)).status, 409, 'download locks again');
+  assert.equal(jobs.jobView(j).items.filter(x => x.check === 'ok').length, 1);
+  // 수정 요청 되돌리기 = 요청 철회: 행에서 요청 내용이 지워지고(에디터 할 일에서 빠짐) 결정 기록에는 남는다
+  assert.equal((await jobs.checkAction(j, [3], 'changes', 'Lee', false, null, { comment: 'Fix the title', via: 'direct' })).ok, true);
+  assert.equal(approvals.status('beta').status, 'changes_requested');
+  assert.equal((await jobs.checkAction(j, [3], 'undo', 'Lee', false, null, {})).ok, true);
+  assert.equal(j.items[1].check, null);
+  assert.equal(j.items[1].change, undefined);
+  assert.equal(approvals.status('beta').status, 'pending');
+  // 빼기 되돌리기
+  assert.equal((await jobs.checkAction(j, [3], 'remove', 'Lee', false, null, {})).ok, true);
+  assert.equal((await jobs.checkAction(j, [3], 'undo', 'Lee', false, null, {})).ok, true);
+  assert.equal(j.items[1].check, null);
+  // 정하지 않은 것은 되돌릴 것이 없다
+  const no = await jobs.checkAction(j, [2], 'undo', 'Lee', false, null, {});
+  assert.deepEqual([no.status, no.code], [409, 'not_decided']);
+  // History: 요청 내용과 「되돌림」 줄 (이름 · 소속)
+  await new Promise(r => setTimeout(r, 50));
+  const evs = (await log.forJob(j.id)).filter(x => x.action === 'restore' || x.action === 'request_changes');
+  assert.ok(evs.some(x => x.action === 'request_changes' && x.comment === 'Fix the title'));
+  assert.ok(evs.some(x => x.action === 'restore' && x.by === 'Lee' && x.org === 'LGE TH'));
 });
 
 test('plain Bulk (no Check) no longer downloads the moment it finishes: locked until every product is approved, even with APPROVAL_GATE off (2026-12-09)', async t => {

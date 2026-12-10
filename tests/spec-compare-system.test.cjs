@@ -143,7 +143,7 @@ test('screens: compare line, Retry on server holds, "N preparing" blocks downloa
   // 한 장 보기: [다시 준비]는 시스템 보류에만 (공유 링크 아님), 승인 · 수정 요청은 그대로 막힘
   assert.match(ck, /data-a="retry" type="button" hidden/);
   assert.match(ck, /const sysH = !C\.share && sysHold\(u\)/);
-  assert.match(ck, /retry: !chk && sysH, remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty\(u\)/);
+  assert.match(ck, /retry: !chk && sysH, remove: !chk && s !== 'rm', changes: !chk && s !== 'rm' && s !== 'busy' && !empty\(u\)/);
   // 받기: 준비 중이면 기다림 · 받기 단계 위 줄과 Review 위 줄에 'N not prepared on the server'
   assert.match(ck, /while \(prepping\(\)\) \{ alertLine\(core, T\.prepN\(prepping\(\)\)\)/);
   assert.match(ck, /const doneLine = [^\n]*\n[^\n]*sysHold[^\n]*\n[^\n]*sy \? T\.sysN\(sy\) : ''/);   // 받기 위 줄

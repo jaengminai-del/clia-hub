@@ -1136,11 +1136,14 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'changes'; staged.change = note; delete staged.retrying; delete staged.redo; } })));
       for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, org: note.org || '', via: note.via === 'share' ? 'share' : 'bulk', comment: note.comment, pos: note.pos, annotations: note.annotations });
       return { ok: true };
-    } else if (action === 'undo') {   // 뺀 것 · 수정 요청 되돌리기 (검수 화면 '되돌리기') — 다시 검토할 것으로
-      if (its.some(it => !excluded(it))) return { error: 'not removed', status: 409 };
-      const wasChanges = slugsOf(its.filter(it => it.check === 'changes'));
-      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); } })));
+    } else if (action === 'undo') {   // 되돌리기 (검수 화면 · 공유 링크 Undo) — 승인 · 수정 요청 · 빼기 모두 다시 검토할 것(Pending)으로 (2026-12-10 장혁님: 언제든)
+      //   수정 요청 되돌리기 = 요청 철회: 요청 내용은 결정 기록(History)에만 남고 행에서는 지운다 → 에디터 할 일에서 빠진다
+      //   승인 되돌리기: 이 채널 승인 기록을 거둔다 (같은 작업에 같은 제품의 다른 승인 행이 남으면 그대로). 이미 받은 엑셀에 나간 내용은 그대로(exported) — 그 BU 는 다시 끝나야 받기가 열린다
+      if (its.some(it => it.check !== 'ok' && !excluded(it))) return { error: 'nothing to undo', status: 409, code: 'not_decided' };
+      const wasChanges = slugsOf(its.filter(it => it.check === 'changes')), wasOk = its.filter(it => it.check === 'ok' && !it.bundle && it.slug);
+      await commitRows(j, its.map(it => ({ it, apply: staged => { if (staged.check === 'changes') delete staged.change; clearConfirmation(staged); } })));
       for (const slug of wasChanges) if (approvals.status(slug).status === 'changes_requested') approvals.write(slug, { state: 'pending' });
+      for (const it of wasOk) if (!j.items.some(x => x.slug === it.slug && x.check === 'ok')) approvals.revoke(it.slug, j.channel, it.hash);
       return { ok: true };
     } else if (action === 'retry') {
       for (const it of its) { clearConfirmation(it); it.status = 'working'; reviewWrites.add(it); }
