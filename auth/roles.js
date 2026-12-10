@@ -31,12 +31,12 @@ const ROLES = {
 //   (예외 하나: org = bu 면 review.bu — 버튼 자리만. 3P 작업에서 BU 검토 화면이 생긴다)
 const ORG_TYPES = ['hsad', 'corp', 'bu', 'hq', 'publisher'];
 const ORG_CAPS = { bu: ['review.bu'] };
-const ORG_LABEL = {
-  en: { hsad: 'HSAD', corp: 'Corporation', bu: 'BU', hq: 'HQ', publisher: 'Publishing' },
-  ko: { hsad: 'HSAD', corp: '법인', bu: 'BU', hq: 'HQ', publisher: '게시' },
-  th: { hsad: 'HSAD', corp: 'บริษัทในเครือ', bu: 'BU', hq: 'HQ', publisher: 'ฝ่ายลงประกาศ' },
-  de: { hsad: 'HSAD', corp: 'Landesgesellschaft', bu: 'BU', hq: 'HQ', publisher: 'Veröffentlichung' },
-  ar: { hsad: 'HSAD', corp: 'الشركة التابعة', bu: 'BU', hq: 'HQ', publisher: 'النشر' },
+const ORG_LABEL = {   // 보기 이름만 (2026-12-10 장혁님 — 저장값 · 권한 그대로). publisher = 제작사: HSAD TH · 다른 나라 제작사 (가입 화면 Others 의 「Production company」 와 같은 말)
+  en: { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', bu: 'BU', hq: 'LGE HQ', publisher: 'Production company' },
+  ko: { hsad: 'HSAD HQ', corp: 'LGE 법인', bu: 'BU', hq: 'LGE HQ', publisher: '제작사' },
+  th: { hsad: 'HSAD HQ', corp: 'บริษัทในเครือ LGE', bu: 'BU', hq: 'LGE HQ', publisher: 'บริษัทผลิตงาน' },
+  de: { hsad: 'HSAD HQ', corp: 'LGE-Landesgesellschaft', bu: 'BU', hq: 'LGE HQ', publisher: 'Produktionsfirma' },
+  ar: { hsad: 'HSAD HQ', corp: 'شركة LGE التابعة', bu: 'BU', hq: 'LGE HQ', publisher: 'شركة إنتاج' },
 };
 // 화면 말 (계정 관리 · 허브 · 메일) — 다섯 언어. 예전 'Viewer (LGE HQ)' · 'Approver (corporation)' 같은 꼬리말 없이
 const ROLE_LABEL = {

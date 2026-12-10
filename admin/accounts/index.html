@@ -48,7 +48,7 @@ const TX={
 // 역할 4개 · 소속 구분 (auth/roles.js ROLE_LABEL · ORG_LABEL 과 같은 말). 권한은 역할로만 — 소속은 저장 · 표시만 (2026-12-09)
 const ROLE={en:{admin:'Admin',editor:'Editor',manager:'Manager',viewer:'Viewer'},ko:{admin:'관리자',editor:'에디터',manager:'매니저',viewer:'뷰어'}};
 const ROLES=['admin','editor','manager','viewer'];   // auth/roles.js ROLES
-const ORG={en:{hsad:'HSAD',corp:'Corporation',bu:'BU',hq:'HQ',publisher:'Publishing'},ko:{hsad:'HSAD',corp:'법인',bu:'BU',hq:'HQ',publisher:'게시'}};
+const ORG={en:{hsad:'HSAD HQ',corp:'LGE Subsidiary',bu:'BU',hq:'LGE HQ',publisher:'Production company'},ko:{hsad:'HSAD HQ',corp:'LGE 법인',bu:'BU',hq:'LGE HQ',publisher:'제작사'}};   // 보기 이름만 (2026-12-10, 저장값 그대로)
 const ORG_TYPES=['hsad','corp','bu','hq','publisher'];   // auth/roles.js ORG_TYPES
 const ALL_CORPS_ROLES=['admin'];   // 모든 법인은 관리자만 (2026-12-03) — 멤버는 담당 법인을 하나 이상
 // 메일 언어 (2026-12-03): 어드민 화면은 영어 · 한국어만, 받는 사람에게 가는 메일은 받는 사람 언어(다섯 개 그대로).
@@ -60,7 +60,8 @@ const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);return TX[q]?q:'en';})(); 
 const T=TX[L],R=ROLE[L],O=ORG[L];
 const roleText=r=>!r?'—':R[r]||r;
 const orgTypeText=a=>a&&a.org&&O[a.org]?O[a.org]:'';
-const orgGuess=a=>a.org||(a.corporation==='hsad'||a.corporation==='hsadth'?'hsad':a.corporation==='hq'?'hq':CORPS[a.corporation]?'corp':'');   // 승인 창 기본값: 가입 때 적은 소속에서 (저장은 관리자가 고른 값)
+const GUESS={hsad:'hsad',hsadth:'publisher',hq:'hq'};   // HSAD → HSAD HQ · HSAD TH → 제작사 · LGE HQ → LGE HQ (2026-12-10 — HSAD TH 는 제작사)
+const orgGuess=a=>a.org||GUESS[a.corporation]||(CORPS[a.corporation]?'corp':a.corporation==='other'&&a.company?'publisher':'');   // 승인 · 관리 창 기본값: 소속에서 (LGExx → LGE 법인 · Others 회사 → 제작사). 저장은 관리자가 고른 값
 document.documentElement.lang=L;
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=new Intl.DateTimeFormat(L,{year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});

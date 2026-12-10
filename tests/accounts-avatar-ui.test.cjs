@@ -171,6 +171,51 @@ test('admin page in a browser: big title and tab say "Admin" (Korean 「관리�
   assert.deepEqual(errs, []);
 });
 
+test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiary · BU · LGE HQ · Production company; approval window guesses from the corporation (HSAD TH and Others companies → Production company)', { skip: !pw && 'playwright not installed' }, async (t) => {
+  const { ava, ben, pat, sid } = await people(t);
+  const mk = (email, firstName, lastName, corporation, company) => store.signup({ email, firstName, lastName, password: 'correct horse 1', corporation, company, team: 'OBS' }).then((r) => r.account);
+  const som = await mk('som.th@hsad.example', 'Som', 'Chai', 'hsadth');
+  const kim = await mk('kim.studio@studio.example', 'Kim', 'Lee', 'other', 'Bangkok Studio');
+  const hqp = await mk('hana.hq@lge.example', 'Hana', 'Cho', 'hq');
+  assert.ok((await store.change(ava.id, ben.id, 'update', { role: 'editor', corps: ['uk'], org: 'corp' })).account);
+  const base = await app(t);
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('no chromium: ' + e.message); return; }
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: process.env.GROUP_SHOT ? 2 : 1 });
+  await ctx.addCookies([{ name: guard.COOKIE, value: sid, url: base }]);
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  const groups = async () => page.locator('#fO option').evaluateAll((xs) => xs.map((x) => [x.value, x.textContent]));
+  for (const [lang, names] of [['en', ['HSAD HQ', 'LGE Subsidiary', 'BU', 'LGE HQ', 'Production company']], ['ko', ['HSAD HQ', 'LGE 법인', 'BU', 'LGE HQ', '제작사']]]) {
+    await page.goto(base + '/admin/accounts/?lang=' + lang);
+    await page.waitForSelector('#rows tr[data-id]');
+    // 목록: 저장된 그룹(corp)이 새 이름으로
+    assert.match(await page.locator(`#rows tr[data-id="${ben.id}"]`).textContent(), new RegExp(names[1]), lang);
+    // 승인 창: 소속에서 짐작한 그룹이 골라져 있다
+    for (const [a, want] of [[som, 'publisher'], [kim, 'publisher'], [hqp, 'hq'], [pat, 'corp']]) {
+      await page.locator(`#rows button[data-m="${a.id}"]`).click();
+      await page.waitForSelector('#dlg:not([hidden]) #fO');
+      assert.deepEqual(await groups(), [['', '—'], ...['hsad', 'corp', 'bu', 'hq', 'publisher'].map((k, i) => [k, names[i]])], lang);
+      assert.equal(await page.locator('#fO').inputValue(), want, `${lang} ${a.email}`);
+      if (a === som) assert.deepEqual(await page.locator('#fC input:checked').evaluateAll((xs) => xs.map((x) => x.value)), ['th'], 'HSAD TH still sees Thailand by default');
+      await page.locator('#bX').click();
+    }
+    // 관리 창: 같은 목록 (캡처)
+    await page.locator(`#rows button[data-m="${ben.id}"]`).click();
+    await page.waitForSelector('#dlg:not([hidden]) #fO');
+    assert.deepEqual((await groups()).map((x) => x[1]).slice(1), names, lang);
+    if (process.env.GROUP_SHOT) {
+      const box = await page.locator('#fO').boundingBox();
+      await page.screenshot({ path: path.join(process.env.GROUP_SHOT, `group-manage-${lang}.png`) });
+      await page.evaluate(() => { const s = document.getElementById('fO'); s.size = s.options.length; Object.assign(s.style, { height: 'auto', backgroundImage: 'none', position: 'relative', zIndex: 5, padding: '6px' }); });   // 펼친 목록은 캡처에 안 찍혀서 칸을 펼쳐 둔다 (캡처 때만)
+      await page.screenshot({ path: path.join(process.env.GROUP_SHOT, `group-list-${lang}.png`), clip: { x: box.x - 260, y: box.y - 110, width: 560, height: 300 } });
+    }
+    await page.locator('#bX').click();
+  }
+  assert.deepEqual(errs, []);
+});
+
 test('manage window in a browser: Corporation picker (same list as sign-up) for an admin with no corporation; saving changes only the corporation, not group or corporation access; history says "Corporation changed" (2026-12-10)', { skip: !pw && 'playwright not installed' }, async (t) => {
   const { ava, ben, sid } = await people(t);
   // 운영의 시스템이 만든 관리자처럼: 관리자 · 소속 없음 · 그룹 없음

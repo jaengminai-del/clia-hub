@@ -1043,11 +1043,11 @@ test('sign-up lists show only active accounts\' teams and companies (rejected ·
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   assert.match(src('auth/index.html'), /<option value="hq"[^>]*>LGE HQ<\/option>|value="hq"\$\{[^}]*\}>LGE HQ</);
   assert.match(src('admin/accounts/index.html'), /hq:'LGE HQ'/);
-  assert.match(src('admin/accounts/index.html'), /a\.corporation==='hq'\?'hq'/, 'the approval window guesses group HQ');
+  assert.match(src('admin/accounts/index.html'), /const GUESS=\{[^}]*hq:'hq'/, 'the approval window guesses group LGE HQ');
   assert.match(src('shared/clia-account.js'), /hq: 'LGE HQ'/);
 });
 
-test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group HSAD, Thailand pre-ticked for the admin (changeable), same name in admin screens, My account and mails; typed "HSAD Thailand" becomes it', async (t) => {
+test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group Production company (2026-12-10, was HSAD), Thailand pre-ticked for the admin (changeable), same name in admin screens, My account and mails; typed "HSAD Thailand" becomes it', async (t) => {
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
@@ -1073,8 +1073,8 @@ test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group HSAD
   assert.match(sent.find((m) => m.to[0] === 'somchai@hsad.example').text, /Corporation: HSAD TH\n/, 'sign-up received mail');
   assert.match(sent.find((m) => m.to[0] === 'boss@lge.com' && m.text.includes('somchai@hsad.example')).text, /Corporation: HSAD TH\n/, 'admin alert mail');
   // 관리자는 승인 때 법인을 바꿀 수 있다 (태국 + 싱가포르)
-  const r = await call('POST', `/api/v1/accounts/${store.byEmail('somchai@hsad.example').id}/approve`, { sid: adminSid, body: { role: 'editor', corps: ['th', 'sg'], org: 'hsad' } });
-  assert.deepEqual([r.json.account.corporation, r.json.account.org, r.json.account.corps], ['hsadth', 'hsad', ['th', 'sg']]);
+  const r = await call('POST', `/api/v1/accounts/${store.byEmail('somchai@hsad.example').id}/approve`, { sid: adminSid, body: { role: 'editor', corps: ['th', 'sg'], org: 'publisher' } });
+  assert.deepEqual([r.json.account.corporation, r.json.account.org, r.json.account.corps], ['hsadth', 'publisher', ['th', 'sg']]);
   for (let i = 0; i < 50 && !sent.some((m) => m.to[0] === 'somchai@hsad.example' && /approved/i.test(m.subject)); i++) await new Promise((r2) => setTimeout(r2, 10));
   const ok = sent.find((m) => m.to[0] === 'somchai@hsad.example' && /approved/i.test(m.subject));
   assert.match(ok.text, /Corporation: HSAD TH\n/); assert.match(ok.text, /Corporation access: Thailand, Singapore\n/);
@@ -1082,7 +1082,7 @@ test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group HSAD
   assert.match(src('auth/index.html'), /<option value="hsad"[^`]*HSAD<\/option><option value="hsadth"[^`]*>HSAD TH<\/option>/, 'sign-up: HSAD TH right after HSAD');
   assert.match(src('admin/accounts/index.html'), /hsadth:'HSAD TH'/);
   assert.match(src('admin/accounts/index.html'), /o\('hq','LGE HQ'\)\}\$\{o\('hsad','HSAD'\)\}\$\{o\('hsadth','HSAD TH'\)\}/, 'invite · manage windows: LGE HQ · HSAD · HSAD TH');
-  assert.match(src('admin/accounts/index.html'), /a\.corporation==='hsadth'\?'hsad'/, 'the approval window guesses group HSAD');
+  assert.match(src('admin/accounts/index.html'), /hsadth:'publisher'/, 'the approval window guesses group Production company (2026-12-10 — was HSAD)');
   assert.match(src('shared/clia-account.js'), /hsadth: 'HSAD TH'/);
 });
 
@@ -1137,4 +1137,32 @@ test('admins set an account\'s corporation in Manage (2026-12-10): seeded admins
   await new Promise((r2) => setTimeout(r2, 50));
   assert.deepEqual(sent.filter((m) => m.subject !== "You're invited to CLIA").map((m) => m.subject), [], 'changing only the corporation sends no email (the seeded admins\' first invites arrive on their own)');
   assert.equal(store.byEmail('ann.admin@hsad.example').corporation || '', '', 'the other seeded admin stays empty');
+});
+
+// Group 보기 이름 (2026-12-10 장혁님): 저장값(hsad · corp · bu · hq · publisher) · 권한은 그대로, 이름만.
+//   HSAD TH 는 제작사(Production company) — 다른 나라 제작사도 같은 그룹(아직 가입 전). Group 이 비면 소속에서 짐작해 미리 고른다.
+test('group names: HSAD HQ · LGE Subsidiary · BU · LGE HQ · Production company (stored values unchanged); the guessed group follows the corporation (2026-12-10)', () => {
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'bu', 'hq', 'publisher'], 'stored values unchanged');
+  assert.deepEqual(roles.ORG_LABEL.en, { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', bu: 'BU', hq: 'LGE HQ', publisher: 'Production company' });
+  assert.deepEqual(roles.ORG_LABEL.ko, { hsad: 'HSAD HQ', corp: 'LGE 법인', bu: 'BU', hq: 'LGE HQ', publisher: '제작사' });
+  for (const L of ['th', 'de', 'ar']) {
+    assert.deepEqual([roles.ORG_LABEL[L].hsad, roles.ORG_LABEL[L].bu, roles.ORG_LABEL[L].hq], ['HSAD HQ', 'BU', 'LGE HQ'], L);
+    assert.match(roles.ORG_LABEL[L].corp, /LGE/, L);
+  }
+  // 제작사 = 가입 화면 Others 의 「Production company」 와 같은 말 (한국어만 장혁님 말 「제작사」)
+  const signup = src('auth/index.html');
+  for (const L of ['en', 'th', 'de', 'ar']) assert.ok(signup.includes(`other:'${roles.ORG_LABEL[L].publisher}'`), L);
+  const html = src('admin/accounts/index.html');
+  assert.match(html, /const ORG=\{en:\{hsad:'HSAD HQ',corp:'LGE Subsidiary',bu:'BU',hq:'LGE HQ',publisher:'Production company'\},ko:\{hsad:'HSAD HQ',corp:'LGE 법인',bu:'BU',hq:'LGE HQ',publisher:'제작사'\}\};/);
+  // 짐작: HSAD → HSAD HQ · HSAD TH → 제작사 · LGExx → LGE 법인 · LGE HQ → LGE HQ · Others 회사 → 제작사 · 이미 고른 그룹은 그대로
+  const lines = html.split('\n').filter((l) => /^const (GUESS|orgGuess)=/.test(l)).map((l) => l.replace(/^const /, '').replace(/;\s*\/\/.*$/, ';'));
+  const ctx = { CORPS: { uk: 1, de: 1, th: 1, sg: 1, sa: 1 } };
+  require('node:vm').runInNewContext(lines.join('\n'), ctx);
+  const g = (a) => ctx.orgGuess(a);
+  assert.deepEqual(['hsad', 'hsadth', 'uk', 'de', 'th', 'sg', 'sa', 'hq'].map((c) => g({ corporation: c })), ['hsad', 'publisher', 'corp', 'corp', 'corp', 'corp', 'corp', 'hq']);
+  assert.equal(g({ corporation: 'other', company: 'Bangkok Studio' }), 'publisher');
+  assert.equal(g({ corporation: 'other', company: '' }), '');
+  assert.equal(g({ corporation: '' }), '');
+  assert.equal(g({ corporation: 'hsadth', org: 'bu' }), 'bu', 'a saved group wins');
 });
