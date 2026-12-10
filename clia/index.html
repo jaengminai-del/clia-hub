@@ -904,6 +904,9 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 /* ═══ 261007: 신규 URL 크롤 입력 + Coffee Break 팝업 ═══ */
 .crawl-url-row{display:flex;gap:6px;width:100%;margin-top:6px;}
 .crawl-url-row .sbox{flex:1;}
+/* 역할에 없는 버튼은 숨긴다 (2026-12-10) — body 클래스는 clia-auth.js roleCss. crawl: 지우기 · 되돌리기 · 크롤 / build: 빌더 열기 · 상품 설명 저장 */
+body.no-crawl .lt-act .del-btn,body.no-crawl tr.lt-trash .del-btn,body.no-crawl .crawl-box .crawl-btn,body.no-crawl .crawl-url-row,body.no-crawl #crwlAutoBtn,body.no-crawl #crwlAutoBtn+.crwl-btn,body.no-crawl #ebbAnalyzeBtn,
+body.no-build .ch-section,body.no-build .geo-gen,body.no-build #ebbBtnCopyImg,body.no-build #lxPin,body.no-build .lx-ver-del,body.no-build .lx-ft .clia-btn,body.no-build #ltNote{display:none!important;}
 .crawl-url-btn{padding:5px 12px;background:#A50034;color:#fff;border:none;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;}
 .crawl-url-btn:hover{background:#80002a;}
 .crawl-url-btn:disabled{background:#ccc;cursor:default;}
@@ -1516,7 +1519,11 @@ function cliaGoHome(){
   if(typeof renderList==='function')renderList();
 }
 // 크롤 제품 삭제 → 다시 크롤할 수 있게 (2026-11-05). 서버는 지운 결과를 보관함(trash)에 남겨 되돌릴 수 있다.
+// 역할 (2026-12-10): 로그인한 계정에 그 권한이 없으면 참 (clia-auth.js — 계정 꺼짐 · 시연 로그인은 늘 거짓). 403 은 「HTTP 403」 대신 사람 말로
+function cliaLacks(cap){return !!(window.CliaAuth&&CliaAuth.lacks&&CliaAuth.lacks(cap));}
+function cliaDenied(){return window.CliaAuth&&CliaAuth.deniedText?CliaAuth.deniedText():'No access to this page';}
 async function deleteCrawled(id,btn){
+  if(cliaLacks('crawl'))return;
   const p=P.find(x=>x.id===id);if(!p||!p._slug)return;
   if(!await ltConfirm({title:t('list.delQ',{m:p.id}),msg:t('list.delMsg'),ok:t('lt.delOk'),host:document.body})){btn.focus();return;}
   btn.disabled=true;
@@ -1524,6 +1531,7 @@ async function deleteCrawled(id,btn){
     // label: 목록에 보이던 이름(GN-D382PQMB-TH 처럼 같은 모델이 둘이면 붙는 꼬리 포함) — 최근 삭제 · 안내에도 같은 이름으로
     const r=await fetch(CRAWLER_API+'/api/v1/products/'+encodeURIComponent(p._slug)+'?label='+encodeURIComponent(p.id),{method:'DELETE'});
     const d=await r.json().catch(()=>({}));
+    if(r.status===403){undoToast(cliaDenied(),null,6000);btn.disabled=false;return;}
     if(!r.ok)throw new Error(d.detail||('HTTP '+r.status));
     if(!p._crawledEntry){delete p._slug;delete p.crawler_url;p._lazy=false;}   // 기존(수동 등록) 제품은 목록에 남기고 크롤 연결만 해제
     if(selId===id)cliaGoHome();
@@ -2653,8 +2661,8 @@ function fltTree(rows){
 function renderFilters(){
   const all=fltCorpRows(),mdN=all.filter(p=>p.md).length;
   if(curView==='md-only'&&!mdN)curView='all';
-  const trN=trashRows().length;if(curView==='trash'&&!trN&&!trashKeep)curView='all';
-  const tabs=[['all',t('tab.all'),all.length],['md-only',t('tab.md'),mdN],['trash',t('tab.trash'),trN]].filter(([k,,n])=>k==='all'||n||(k==='trash'&&curView==='trash'));
+  const trN=cliaLacks('crawl')?0:trashRows().length;if(curView==='trash'&&((!trN&&!trashKeep)||cliaLacks('crawl')))curView='all';   // 최근 삭제 탭은 되돌리기뿐 — crawl 권한이 없으면 탭도 없다 (2026-12-10)
+  const tabs=[['all',t('tab.all'),all.length],['md-only',t('tab.md'),mdN],['trash',t('tab.trash'),trN]].filter(([k,,n])=>k==='all'||n||(k==='trash'&&curView==='trash'&&!cliaLacks('crawl')));
   document.getElementById('viewTabs').innerHTML=tabs.map(([k,l,n])=>`<button class="tab${curView===k?' on':''}" role="tab" aria-selected="${curView===k}" data-tab="${k}">${fltEsc(l)}<b>${n}</b></button>`).join('');
   const rows=fltViewRows(),tree=fltTree(rows);
   const chev='<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
@@ -2739,6 +2747,7 @@ function renderTrash(tb){
   document.getElementById('countLabel').textContent=t('trash.count',{n:rows.length});
 }
 async function restoreDeleted(slug,stamp,btn){
+  if(cliaLacks('crawl'))return false;
   const x=TRASH.find(e=>e.slug===slug&&e.stamp===stamp)||{slug,stamp,model:''};
   const m=trashName(x);
   if(btn)btn.disabled=true;
@@ -2746,6 +2755,7 @@ async function restoreDeleted(slug,stamp,btn){
     const r=await fetch(CRAWLER_API+'/api/v1/products-trash/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,stamp})});
     const d=await r.json().catch(()=>({}));
     if(r.status===409&&d.code==='recrawled'){x.recrawled=true;undoToast(t('trash.recrawled',{m}));renderList();return false;}
+    if(r.status===403){undoToast(cliaDenied(),null,6000);if(btn)btn.disabled=false;return false;}
     if(!r.ok)throw new Error(d.detail||('HTTP '+r.status));
     TRASH=TRASH.filter(e=>!(e.slug===slug&&e.stamp===stamp));
     await loadCrawledProducts();
@@ -2973,7 +2983,7 @@ const LX_IC={
 const lxIc=(k,s=16)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${LX_IC[k]}</svg>`;
 let _lt=null;   // {p, url, corp, cat, rec, from, sel, dirty}
 const _ltEsc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const _ltApi=(path,body)=>fetch(CRAWLER_API+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||d.detail||('HTTP '+r.status));return d;});
+const _ltApi=(path,body)=>fetch(CRAWLER_API+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{}).then(async r=>{const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(r.status===403?cliaDenied():(d.error||d.detail||('HTTP '+r.status)));return d;});
 const _ltCur=rec=>(!rec||!rec.versions||!rec.versions.length)?null:(rec.versions.find(v=>v.v===rec.pinned)||rec.versions[rec.versions.length-1]);
 const _ltFilled=ver=>ver?LT_FIELDS.filter(k=>((ver.fields||{})[k]||'').trim()).length:0;
 function _ltMsg(text,cls){const m=document.getElementById('lxMsg');if(m){m.textContent=text||'';m.className='lx-msg'+(cls?' '+cls:'');}}
@@ -3094,7 +3104,7 @@ function _ltCount(){
 // 태국: ② Product details 가 비어 있으면 크롤 때 만든 PDP 요약으로 채운다 (이미 결과물 맨 위에 쓰이는 글 — 고쳐서 저장하면 그 글이 대신 쓰인다)
 async function _ltAutoDetails(mine){
   const ta=document.getElementById('ltF_details'),tag=document.getElementById('ltAuto');
-  if(!ta||!tag||mine.corp!=='th'||ta.value.trim())return;
+  if(!ta||!tag||mine.corp!=='th'||ta.value.trim()||cliaLacks('build'))return;
   tag.hidden=false;tag.textContent=t('lt.autoWait');
   const ask=body=>fetch(CRAWLER_API+'/api/v1/pdp-summary',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||'HTTP '+r.status),{status:r.status});return j;});
   let j=null;
@@ -3346,7 +3356,7 @@ function geoHTML(p){
   h+=`<div class="geo-sub">${t('geo.pscores')}</div>`;
   h+=`<div class="geo-pscores">${PLATS.map(x=>`<div class="geo-ps"><div class="geo-ps-hd"><span><i class="geo-dot" style="background:${x.col}"></i>${x.n}</span><b style="color:${scoreColor(x.score)}">${x.score}</b></div><div class="geo-bar"><div class="geo-fill" style="width:${x.score}%;background:${scoreColor(x.score)};"></div></div><div class="geo-ps-why">${t('geo.why.'+x.k)}</div></div>`).join('')}</div>`;
   // AI Q&A 생성 상태 (크롤 제품)
-  if(p._slug&&!p._geo){
+  if(p._slug&&!p._geo&&!cliaLacks('build')){
     h+=p._geoErr
       ?`<div class="geo-gen">⚠ ${t('geo.genFail')}${p._geoErr}<button class="geo-retry" onclick="retryGeo('${p.id}')">${t('geo.retry')}</button></div>`
       :`<div class="geo-gen"><span class="spinner"></span>${t('geo.generating')}</div>`;
@@ -7237,12 +7247,12 @@ const crawlErr=(code,ref)=>Object.assign(new Error(code),{crawlCode:code,crawlRe
 // msg 를 주면 그 문구 (예: 잘못된 주소), 아니면 실패 이유 코드의 쉬운 말
 function showCrawlError(e,url,msgText){
   const code=e&&e.crawlCode?e.crawlCode:(/fetch|network|load failed/i.test(String(e&&e.message))?'network':'unknown');
-  const key='crawl.err.'+code,msg=msgText||(I18N.en[key]!=null?t(key):t('crawl.err.unknown'));
+  const key='crawl.err.'+code,msg=msgText||(code==='forbidden'?'':I18N.en[key]!=null?t(key):t('crawl.err.unknown'));
   if(!msgText)console.warn('[crawl] 실패',code,e&&e.crawlRef?'#'+e.crawlRef:'',e&&e.message);   // 기술 내용은 콘솔에만
   document.querySelectorAll('.cerr-ov').forEach(x=>x.remove());   // 팝업은 한 번에 하나
   const ov=document.createElement('div');ov.className='cerr-ov';ov.setAttribute('role','alertdialog');
   ov.innerHTML='<div class="cerr-card"><h3></h3><div class="msg"></div><div class="ref"></div><button type="button"></button><div style="clear:both"></div></div>';
-  ov.querySelector('h3').textContent=t('crawl.errTitle');ov.querySelector('.msg').textContent=msg;
+  ov.querySelector('h3').textContent=code==='forbidden'&&!msgText?cliaDenied():t('crawl.errTitle');   // 403: 「크롤 실패」가 아니라 권한 안내 (2026-12-10)ov.querySelector('.msg').textContent=msg;
   if(e&&e.crawlRef)ov.querySelector('.ref').textContent=t('crawl.errRef').replace('{r}',e.crawlRef);
   const btn=ov.querySelector('button');btn.textContent=t('crawl.errOk');
   const close=()=>{ov.remove();document.removeEventListener('keydown',esc);};const esc=(ev)=>{if(ev.key==='Escape')close();};
@@ -7256,7 +7266,7 @@ async function crawlerRun(url, { force = false, onProgress } = {}) {
     body: JSON.stringify({ url, force_refresh: force }),
   });
   const job = await r.json().catch(() => ({}));
-  if (!r.ok) throw crawlErr(r.status >= 500 ? 'unknown' : 'not_product');
+  if (!r.ok) throw crawlErr(r.status === 403 ? 'forbidden' : r.status >= 500 ? 'unknown' : 'not_product');
   const deadline = Date.now() + 20 * 60 * 1000;   // 신규 크롤은 약 1분 (컴포넌트 구조가 부족한 예전 형식 페이지는 Gemini 분석으로 10~15분)
   while (Date.now() < deadline) {
     const sr = await fetch(CRAWLER_API + '/api/v1/jobs/' + job.job_id);
@@ -7387,14 +7397,14 @@ function requestGeo(slug,force){
   return _geoPending[slug];
 }
 function geoForDetail(p){
-  if(!p._slug||p._geo||p._geoErr||_geoPending[p._slug])return;
+  if(!p._slug||p._geo||p._geoErr||_geoPending[p._slug]||cliaLacks('build'))return;   // build 권한이 없으면 만들기를 부르지 않는다 (2026-12-10)
   requestGeo(p._slug).then(g=>{p._geo=g;}).catch(e=>{p._geoErr=e.message;}).finally(()=>{if(selId===p.id)showDetail(p);});
 }
 function retryGeo(pid){const p=P.find(x=>x.id===pid);if(!p)return;delete p._geoErr;showDetail(p);}
 async function geoAfterCrawl(url){
   const norm=u=>String(u||'').replace(/[?#].*$/,'').replace(/\/+$/,'').toLowerCase();
   const p=P.find(x=>x._slug&&norm(x.url)===norm(url));
-  if(!p||p._geo)return;
+  if(!p||p._geo||cliaLacks('build'))return;
   updateCoffee(100,t('coffee.geo'));
   try{p._geo=await requestGeo(p._slug);}catch(e){p._geoErr=e.message;}
 }
@@ -7415,6 +7425,7 @@ function crawlStepText(step){const k='crawl.step.'+step;return t(step&&I18N.en[k
 function updateCoffee(pct,msg,step){document.getElementById('coffeeBar').style.width=Math.max(2,Math.min(100,pct))+'%';const txt=step!==undefined?crawlStepText(step):msg;if(txt)document.getElementById('coffeeStep').textContent=pct+'% · '+txt;}
 function hideCoffee(){clearInterval(_coffeeTimer);document.getElementById('coffeeOv').classList.remove('show');}
 async function crawlNewUrl(){
+  if(cliaLacks('crawl'))return;
   const inp=document.getElementById('newCrawlUrl'),btn=document.getElementById('newCrawlBtn');
   const url=cleanCrawlUrl(inp.value);
   if(!/^https?:\/\/(www\.)?lg\.com\//i.test(url)){showCrawlError(null,url,t('crawl.invalid'));return;}
@@ -7456,6 +7467,7 @@ async function ensureCrawled(p){
   }catch(e){hideCoffee();showCrawlError(e,p.url);return null;}
 }
 async function openChannel(ch,pid){
+  if(cliaLacks('build'))return;   // 빌더는 build 권한 (2026-12-10)
   const p=P.find(x=>x.id===pid);
   if(!p)return;
   const url=await ensureCrawled(p);
@@ -7507,6 +7519,7 @@ function _frameGo(id,url){
 
 // 크롤 모달: URL만으로 자동 크롤 (페이지 소스 붙여넣기 불필요)
 async function crwlAutoCrawl(force) {
+  if (cliaLacks('crawl')) return;
   const code = document.getElementById('crwlCode').value.trim();
   const url = document.getElementById('crwlUrl').value.trim();
   if (!code) { alert('No product code.'); return; }
@@ -7830,6 +7843,7 @@ function crwlBuildLargeCandidates(galCands){
 }
 
 function crwlOpen(productCode){
+  if(cliaLacks('crawl'))return;
   CRWL.currentCode=productCode;CRWL.parsed=null;CRWL.built=null;
   document.getElementById('crwlCode').value=productCode||'';
   document.getElementById('crwlHtml').value='';
@@ -8208,6 +8222,7 @@ function ebbBuildFromProduct(p) {
   return h;
 }
 async function ebbAnalyze() {
+  if (cliaLacks('crawl')) return;
   const url = document.getElementById('ebbUrlInput').value.trim();
   if (!url) return;
   const btn = document.getElementById('ebbAnalyzeBtn');

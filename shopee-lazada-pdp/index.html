@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="../css/fonts.css">
 <!-- CLIA 허브가 ?url= 로 열면 첫 화면(URL 입력)을 그리기 전부터 숨긴다 — 잠깐 보였다 사라지는 깜빡임 없애기 (2026-11-19) -->
 <script>if(new URLSearchParams(location.search).get('url'))document.documentElement.classList.add('clia-direct');if(/^[0-9a-f]{16}$/.test(new URLSearchParams(location.search).get('fix')||'')||/^\/bulk\/f\//.test(location.pathname))document.documentElement.classList.add('clia-fix');</script>
+<!-- 2026-12-10: build 권한이 없는 계정이 빌더를 바로 열면 「Crawl failed」 대신 권한 안내(/auth/?denied=)로 — 서버가 실제로 막을 때(AUTH_MODE=on)만. 계정 꺼짐 · 비로그인은 그대로 Fix 모드(?fix= · /bulk/f/)는 건드리지 않는다 -->
+<script>if(!document.documentElement.classList.contains('clia-fix'))fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(d){var u=d&&d.accounts!==false&&d.user;if(!u||u.status!=='active'||u.mustChange)return;var c=u.caps||[];if(d.mode==='on'&&c.indexOf('build')<0){location.replace('/auth/?denied=forbidden&from='+encodeURIComponent(location.pathname));return;}if(c.indexOf('bulk.run')<0)document.documentElement.classList.add('no-run');}).catch(function(){});</script>
 <script src="../shared/clia-flags.js"></script><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
 <style>.clia-direct .intro-view{display:none!important}.clia-fix .intro-view,.clia-fix #mainHeader{display:none!important}</style><!-- Fix 모드: 빌더 첫 화면 · 머리줄을 처음부터 숨김 (fix-mode.js 가 오기 전에 잠깐 보였다, 2026-12-09) -->
 <style>
@@ -180,6 +182,7 @@ body{font-family:'LGEIText', 'LINESeedSansTH',Arial,sans-serif;background:#F6F3E
 body.from-bulk .bulk-back-bar{display:flex;position:fixed;top:0;left:0;right:0;z-index:1000;height:56px;align-items:center;gap:12px;padding:0 16px;background:#fff;border-bottom:1px solid #E5E3DF;box-shadow:0 2px 10px rgba(0,0,0,.05)}
 body.from-bulk{padding-top:56px}
 body.from-bulk #btnBulk,body.from-bulk #btnSave{display:none!important}
+.no-run #btnBulk{display:none!important}   /* Bulk Excel 은 bulk.run 권한 (2026-12-10) */
 .bb-sp{flex:1}
 .bb-back{height:38px;padding:0 16px;border-radius:999px;border:1px solid #CFCCC6;background:#fff;color:#262626;font:600 14px var(--clia-font);cursor:pointer}
 .bb-back:hover{border-color:#262626}
@@ -548,6 +551,8 @@ const CRAWL_FAIL_TEXT = {
 };
 // 크롤 실패는 화면 정중앙 팝업 (제목 · 짧은 한 문장 · 오류 코드 · OK) + 상태 줄에는 짧게. 문구는 i18n.js 가 번역
 function showCrawlFail(code, ref, url) {
+  // 권한 거절(403)은 크롤 실패가 아니다 (2026-12-10) — 권한 안내 화면으로. Fix 모드는 그대로
+  if (/^(corp_)?forbidden$/.test(code) && !document.documentElement.classList.contains('clia-fix')) { location.replace('/auth/?denied=' + code + '&from=' + encodeURIComponent(location.pathname)); return; }
   setStatus('✕ Crawl failed', 'error');
   document.querySelectorAll('.cerr-ov').forEach((x) => x.remove());
   const ov = document.createElement('div'); ov.className = 'cerr-ov'; ov.setAttribute('role', 'alertdialog');
@@ -2006,7 +2011,7 @@ function backToBulk() {
 function openBulkExcel() {
   if (!SL_CORPS.includes(bulkCorp())) return;
   const qs = new URLSearchParams(location.search);
-  const p = new URLSearchParams({ embed: '1', channel: CHANNEL, lang: qs.get('lang') || 'en', corp: bulkCorp() });
+  const p = new URLSearchParams({ embed: '1', channel: CHANNEL, lang: qs.get('lang') || 'en', corp: bulkCorp(), check: '1' });   // 허브와 같은 새 벌크 흐름으로 (2026-12-10)
   document.getElementById('bulkFrame').src = (typeof API_BASE !== 'undefined' && API_BASE ? API_BASE : '..') + '/bulk/?' + p;
   document.getElementById('bulkOverlay').style.display = 'block';
 }

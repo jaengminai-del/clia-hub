@@ -81,6 +81,10 @@
 .rv-ha { font-weight: 700; } .rv-a-approve { color: var(--ok); } .rv-a-request_changes, .rv-a-reject { color: var(--clia-heritage); }
 .rv-hm { color: var(--clia-gray-700); font-size: 12.5px; }
 .dk-log q { display: block; quotes: '“' '”'; padding-inline-start: 8px; border-inline-start: 2px solid var(--clia-gray-200); }
+/* 하나씩 보기 옆 칸의 수정 요청 내용 (번호 = PDP 위 핀) · 위 줄의 내 할 일 숫자 (2026-12-10) */
+.dk-log .rv-cmt { margin: 8px 0 6px; font-size: 15px; line-height: 1.45; }
+.dk-log .rv-cmt li { margin-top: 6px; }
+.rv-todo.rv-has:not(.on) { border-color: var(--clia-heritage); color: var(--clia-heritage); } .rv-todo.rv-has:not(.on) b { color: var(--clia-heritage); }
 
 /* 알림 줄 (위 가운데, 단계 줄 위 — 버튼 줄을 가리지 않게 · 아래에는 누르는 것을 두지 않는다) */
 .rv-toast { position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 60; display: inline-flex; align-items: center; gap: 12px; max-width: calc(100% - 32px); min-height: 40px; padding: 6px 8px 6px 18px; box-sizing: border-box; border-radius: 999px; background: var(--clia-gray-900); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(38,38,38,.18); }
@@ -284,6 +288,7 @@
 .dk-ckro > li { display: flex; align-items: flex-start; gap: 10px; padding: 8px; }
 .dk-ckro b { display: block; font-weight: 700; }
 .dk-cki-ic { flex: none; width: 16px; height: 16px; margin-top: 1px; fill: none; stroke: var(--clia-ok); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.dk-ckoff .dk-cki-ic { display: none; }   /* 그 BU 의 체크리스트를 확인하기 전: ✓ 없이 내용만 (2026-12-10) */
 .dk-ckls { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .dk-ckls > li { border-radius: var(--clia-radius-sm); transition: background-color .2s; }
 .dk-cki { display: flex; align-items: flex-start; gap: 10px; padding: 8px; cursor: pointer; }

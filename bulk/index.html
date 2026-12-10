@@ -759,9 +759,10 @@ a.dk-act { display: inline-flex; align-items: center; justify-content: center; t
 .ck-ic svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .ck-dt { font-size: 20px; font-weight: 700; } .ck-ds { margin-top: 8px; font-size: 14px; color: var(--muted); } .ck-done .clia-btn { margin-top: 26px; }
 /* 승인 권한이 없는 역할(뷰어): 하나씩 보기 · 목록 일괄의 승인 버튼을 숨긴다 (bulk.js) */
-body.no-decide [data-a="ok"],body.no-decide [data-b="ok"]{display:none!important}
+body.no-decide [data-a="ok"],body.no-decide [data-b="ok"],body.no-decide [data-a="remove"],body.no-decide [data-b="remove"]{display:none!important}
 body.no-changes [data-a="changes"],body.no-changes [data-b="changes"]{display:none!important}
-body.no-run [data-a="remove"],body.no-run [data-b="remove"],body.no-run [data-a="retry"],body.no-run #rvShare,body.no-run #rvOff{display:none!important}
+body.no-run [data-a="retry"],body.no-run #rvShare,body.no-run #rvOff{display:none!important}
+body.no-decide.no-changes .rv-ck,body.no-decide.no-changes #rvSel{display:none!important}
 body.no-build [data-a="edit"]{display:none!important}
 /* 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 (최근 10개 + More) — 그 나라 · 채널의 모든 벌크 작업 (서버 목록, 누가 어느 브라우저에서 올렸든). 0개면 숨김 */
 #s1.has-past .drop { padding: 32px 24px; }

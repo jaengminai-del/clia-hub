@@ -312,7 +312,7 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
 function buildAdmin(j, { base = '', lang = process.env.BULK_ADMIN_LANG || 'en' } = {}) {
   const ko = lang === 'ko';
   const b = publicBase(base);
-  const open = `${b}/bulk/?job=${encodeURIComponent(j.id)}&lang=${ko ? 'ko' : 'en'}`;
+  const open = `${b}/bulk/?job=${encodeURIComponent(j.id)}&lang=${ko ? 'ko' : 'en'}${j.check ? '&check=1' : ''}`;   // 벌크 Check 작업은 새 흐름으로 (사용자 메일과 같게, 2026-12-10)
   const lg = logoFor(base), logo = lg.src;
   const its = j.items || [];
   const bad = its.filter((x) => x.status === 'failed');

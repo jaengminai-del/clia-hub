@@ -189,14 +189,19 @@ async function getJob(id) {
 const summaries = new Map();   // id → { sig, s } — sig: 버킷 ETag 또는 로컬 크기:수정 시각
 function summarize(j) {
   const its = j.items || [], N = its.length, upName = String(j.outName || '').replace(/-clia-[a-z]+\.xlsx$/i, '.xlsx');
-  let state, n = 0;
+  let state, n = 0, total = N;
   if (j.status === 'running' || j.status === 'queued') { state = 'prep'; n = its.filter(fin).length; }
   else if (j.status === 'cancelled') state = 'stop';
   else if (j.status === 'error') state = 'fail';
   else if (j.downloadedAt) state = 'got';
-  else if (j.check) { n = its.filter((x) => x.check === 'ok' || x.check === 'removed').length; state = n >= N ? 'ready' : 'review'; }
+  else if (j.check) {
+    // Review 화면의 「Reviewed n / N」 과 같은 수 (2026-12-10): 제품 단위 · 승인 + 삭제 / 사람이 정하는 제품 — 정할 것이 없는 제품(내용 없음 · 시스템 보류)은 세지 않는다
+    //   (예전: 행 단위로 세어, 내용 없는 제품이 하나 있으면 다 끝나도 「Review 172/173」 에서 멈췄다)
+    const us = units(its).filter((u) => !noDecision(u));
+    n = us.filter((u) => u.every((x) => x.check === 'ok') || u.every((x) => x.check === 'removed')).length; total = us.length; state = n >= total ? 'ready' : 'review';
+  }
   else state = 'ready';
-  return { id: j.id, file: upName, by: j.by || (j.createdBy && j.createdBy.name) || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N };
+  return { id: j.id, file: upName, by: j.by || (j.createdBy && j.createdBy.name) || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N: total };
 }
 async function listJobs({ country, channel } = {}) {
   const ids = new Map();   // id → sig (모르면 '')
@@ -282,6 +287,11 @@ async function workbookMatches(j, bytes, proofs) {
   } catch (_) { return false; }
 }
 const included = it => it.status === 'ok' && !excluded(it) && !sysHeld(it);
+// 사람이 정할 것이 없는 행 — 전체 받기(deliveryDenial)가 건너뛰는 행: 뺌 · lg.com 에 내용 없음(empty) · 시스템 보류(sysHeld).
+//   남은 수 · BU 숫자 · BU 잠금 · BU 체크리스트가 모두 이 기준을 쓴다 (2026-12-10 운영 T2310NBTB: 내용 없는 제품 하나가 BU 를 영원히 「1 left」 로 잠갔다)
+const skipped = it => it.check !== 'changes' && !included(it) && !exportBlocked(it);
+// 그 가운데 뺀 것이 아닌 것 (내용 없음 · 시스템 보류): 제품 수에도 세지 않는다 — 화면 Review 목록의 'none' 과 같다
+const noDecision = u => u.every(skipped) && !u.every(x => x.check === 'removed');
 // 다운로드 = 그 작업의 승인이 다 끝난 뒤에만 (2026-12-09 장혁님 결정). 수정 요청이 남은 행이 있으면 늘 막는다
 //   (예전: 기본은 경고만, BULK_CHANGES_GATE=block 일 때만 막음 — 그 설정은 이제 읽지 않는다)
 const changesGate = () => 'block';
@@ -991,7 +1001,7 @@ function clearConfirmation(it) {
 //   작업에 한 줄 j.finalCheck { by, at, via, items } + 결정 기록 'final_check'. 제품별 승인에는 더 묻지 않는다
 // BU 별 (2026-12-10 장혁 — BU 마다 승인자가 다르다): meta.bu 가 있으면 그 BU 의 제품이 모두 끝났을 때(승인 · 빼기) 그 BU 한 번 → j.buChecks[bu]
 const buOf = (it) => groupOf(it).dv || 'Other';
-function buUnits(j, bu) { return units(j.items.filter((it) => buOf(it) === bu)); }
+function buUnits(j, bu) { return units(j.items.filter((it) => buOf(it) === bu)).filter((u) => !noDecision(u)); }   // 정할 것이 없는 제품(내용 없음 · 시스템 보류)은 BU 의 제품 수에 없다
 function finalCheck(j, list, by, meta = {}) {
   const CL = require('./bulk/review-checklist');
   if (!CL.complete(list)) return Promise.resolve({ status: 400, error: 'Check every item first', code: 'checklist_incomplete', missing: CL.missing(list) });
@@ -1008,7 +1018,7 @@ function buCheck(j, bu, list, by, meta) {
   const CL = require('./bulk/review-checklist');
   const us = buUnits(j, bu);
   if (!us.length) return Promise.resolve({ status: 400, error: 'unknown BU', code: 'unknown_bu' });
-  if (!us.every((u) => u.every((x) => x.check === 'ok' || x.check === 'removed'))) return Promise.resolve({ status: 409, error: 'This BU still has products to review', code: 'bu_not_done' });
+  if (us.some(reviewLeft(j))) return Promise.resolve({ status: 409, error: 'This BU still has products to review', code: 'bu_not_done' });   // BU 잠금(buState)과 같은 기준
   return transact(j, async () => {
     j.buChecks = j.buChecks || {};
     if (j.buChecks[bu]) return { ok: true };   // 한 번만 — 확인한 BU 는 다시 남기지 않는다
@@ -1443,14 +1453,18 @@ function deliverApproved(j) {
 //     한 번 나간 내용은 위 규칙으로 다시 거둘 수 없다.
 //   BU 를 모르는 제품(lg.com 주소로 분류 못 함 — buOf 'Other')은 BU 별 받기에 없다 (전체 받기에만 — 전체로 나간 뒤에는 위 규칙대로 BU 파일에도 그 내용)
 const BUS = ['MS', 'IT', 'HS', 'ES'];
-/** 받기 메뉴가 그리는 것 → { ok, left, bus: [{ bu, n, ok, left, checked }] } · 끝나지 않은 작업 · 일반 Bulk 는 null.
- *  ok = 승인된(지금 내용 그대로) 제품 수 · left = 승인도 빼기도 안 된 제품 수 (수정 요청 포함) — ok + left = 뺀 것을 뺀 전체. 맨 위 ok · left 는 작업 전체 (BU 모르는 제품 포함) */
-function buState(j) {
-  if (!j.check || j.status !== 'ready') return null;
+// 아직 남은 제품인가 (승인도 빼기도 안 됨 · 수정 요청 · 준비 안 됨): 전체 받기를 막는 제품과 같다. 정할 것이 없는 행(skipped)은 남은 것이 아니다
+function reviewLeft(j) {
   const approvals = require('./approvals');
   const pend = approvals.gateOn() ? new Set(approvals.pendingOf(j.items, j.channel).map((x) => x.slug).filter(Boolean)) : null;
-  const gone = (u) => u.every((x) => x.check === 'removed');
-  const open = (u) => !u.every((x) => x.check === 'removed' || (approvedCurrent(j, x) && !(pend && pend.has(x.slug))));
+  return (u) => !u.every((x) => skipped(x) || (approvedCurrent(j, x) && !(pend && pend.has(x.slug))));
+}
+/** 받기 메뉴가 그리는 것 → { ok, left, bus: [{ bu, n, ok, left, checked }] } · 끝나지 않은 작업 · 일반 Bulk 는 null.
+ *  ok = 승인된(지금 내용 그대로) 제품 수 · left = 승인도 빼기도 안 된 제품 수 (수정 요청 포함) — ok + left = 뺀 것 · 정할 것이 없는 것(내용 없음 · 시스템 보류)을 뺀 전체.
+ *  맨 위 ok · left 는 작업 전체 (BU 모르는 제품 포함) — left 가 0 이면 전체 받기가 열린다. n = 그 BU 에서 사람이 정하는 제품 수 (뺀 것 포함) */
+function buState(j) {
+  if (!j.check || j.status !== 'ready') return null;
+  const gone = (u) => u.every(skipped), open = reviewLeft(j);
   const count = (us) => ({ ok: us.filter((u) => !gone(u) && !open(u)).length, left: us.filter(open).length });
   return { ...count(units(j.items)),
     bus: BUS.map((bu) => [bu, buUnits(j, bu)]).filter(([, us]) => us.length)

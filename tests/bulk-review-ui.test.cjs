@@ -107,7 +107,7 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await pg.keyboard.press('ArrowRight');
   await pg.waitForFunction(() => /row=5/.test(location.search));
   assert.equal(await pg.locator('#dkCap .rv-chip').first().textContent(), 'Changes requested');
-  await pg.waitForSelector('#dkLog:not([hidden]) li');
+  await pg.waitForSelector('#dkLog:not([hidden]) .rv-cmt');   // 수정 요청 제품: 옆 칸 = 요청 내용 (2026-12-10)
   assert.match(await pg.locator('#dkLog').textContent(), /Use the 2026 energy label/);
   await pg.goBack();
   await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
@@ -170,8 +170,8 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await gp.click('.rv-modal .clia-btn.primary');
   await gp.waitForSelector('#rv .rv-it', { state: 'attached' });
   assert.equal(await gp.locator('#rvShare').count(), 0, 'no share icon');
-  assert.equal(await gp.locator('#rvGo').count(), 0, 'no download on a shared link');
-  assert.equal(await gp.locator('#rvGo').count(), 0, 'no download');
+  assert.equal(await gp.locator('#rvGo > *').count(), 0, 'no download on a shared link — nothing in the top-right slot');   // 자리(#rvGo)는 늘 있다 (2026-12-10 — 계정이 있으면 내 할 일 숫자)
+  assert.equal(await gp.locator('#ckDl').count(), 0, 'no download');
   assert.equal(await gp.locator('#close').isVisible(), false);
   assert.deepEqual(await gp.locator('.ck-st').allTextContents(), ['Review']);
   assert.equal(await gp.locator('#rvWho span').textContent(), 'Mina');
@@ -565,19 +565,20 @@ async function groupsFlow(t, channel) {
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await ready();
   // 고정 순서: MS → IT → HS → ES (2026-12-09 BU 넷), 안에서 허브 목록 순서 · 남은 수 · 다 끝난 줄은 ✓
+  //   남은 수 = 승인도 삭제도 안 된 제품 (수정 요청 포함 — 받기 메뉴와 같은 수, 2026-12-10): Washer 셋 중 하나가 수정 요청 → 3 left
   const tree = await pg.locator('#rvNav .rv-bu').evaluateAll((bs) => bs.map((b) => [b.querySelector('.rv-bur .rv-nm').textContent, [...b.querySelectorAll('.rv-gr')].map((g) => [g.querySelector('.rv-nm').textContent, g.querySelector('.rv-nl').textContent, g.classList.contains('rv-done')])]));
   assert.deepEqual(tree, [
     ['MS', [['TV', '2 left', false], ['Audio', '2 left', false]]],
     ['IT', [['Monitor', '1 left', false]]],
-    ['HS', [['Fridge', '2 left', false], ['Washer', '2 left', false], ['Vacuum', '✓', true], ['Cooking', '1 left', false]]],
+    ['HS', [['Fridge', '2 left', false], ['Washer', '3 left', false], ['Vacuum', '✓', true], ['Cooking', '1 left', false]]],
     ['ES', [['Air conditioner', '1 left', false]]]]);
-  assert.equal(await head(), '3 / 14');
+  assert.equal(await head(), '2 / 14');   // 검토 = 승인 1 + 삭제 1 (수정 요청은 아직 남은 것)
   assert.equal(await pg.locator('#rvNav .rv-all .rv-nl').count(), 0, 'All row has no number or bar');
   assert.equal(await pg.locator('#rvNav .rv-all .rv-pb').count(), 0);
   // 같은 칸: 숫자 오른쪽 끝 · 막대 시작이 모든 줄에서 같은 x
   const cols = await pg.locator('#rvNav .rv-bur, #rvNav .rv-gr').evaluateAll((rs) => rs.map((r) => [Math.round(r.querySelector('.rv-nl').getBoundingClientRect().right), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().left), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().width)]));
   assert.equal(new Set(cols.map((c) => c.join())).size, 1, JSON.stringify(cols));
-  assert.equal(await pg.locator('#rvTtl').textContent(), 'All11 left of 14');
+  assert.equal(await pg.locator('#rvTtl').textContent(), 'All12 left of 14');
 
   // 체크 = 더하기: TV + Monitor → 주소 · 제목 · 합계 · 칩 · BU 반쯤 체크 (Monitor 는 IT 의 전부 → bu=it)
   await pg.check('#rvNav input[data-g="tv"]');
@@ -661,8 +662,9 @@ test('Review BU and product group list: order, totals, multi-select, address, sh
 test('Review BU and product group list on a tiktok job', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t, 'tiktok'));
 test('Review BU and product group list on a lazada job', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t, 'lazada'));
 
-// 서버에서 준비하지 못한 제품 (2026-12-08 staging 확인): 왼쪽 · 맨 위 숫자에서 빠지면 안 되고, 그것만 있는 제품군은 ✓ 가 아니다
-test('Review BU list counts products not prepared on the server as left', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+// 서버에서 준비하지 못한 제품: 사람이 정할 것이 없다 — 전체 받기가 건너뛰는 행이라 숫자(All · 검토 · 남은 수)에 세지 않는다 (2026-12-10 장혁, 운영 T2310NBTB.
+//   12-08 의 「남은 것으로 센다」 를 뒤집음 — 그렇게 세면 그 BU 는 영원히 안 열린다). 그것만 있는 제품군은 ✓ 도 숫자도 없고, 윗줄에 「N not prepared on the server」
+test('Review BU list leaves products not prepared on the server out of the counts — never done, never left', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
   const info = await startServer(t, { FIXTURE_SYS: '1', FIXTURE_CHANNEL: 'tiktok' });
   const base = `http://127.0.0.1:${info.port}`;
   let browser;
@@ -673,18 +675,90 @@ test('Review BU list counts products not prepared on the server as left', { skip
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
   const all = await pg.locator('#rvF [data-f="all"] b').textContent();
-  assert.equal(all, '15');
-  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), `3 / ${all}`, 'the top total matches the All chip');
+  assert.equal(all, '14');
+  assert.equal(await pg.locator('.rv-it').count(), 15, 'the product still has its tile');
+  assert.equal(await pg.locator('#rvSys').textContent(), '1 not prepared on the server');
+  const chips = await pg.locator('#rvF [data-f]').evaluateAll((bs) => Object.fromEntries(bs.map((b) => [b.dataset.f, Number((b.querySelector('b') || {}).textContent)])));
+  assert.equal(chips.pending + chips.approved + chips.changes + chips.removed, Number(all), 'the tabs add up to All');
+  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), `2 / ${all}`, 'the top total matches the All chip');
   const buN = await pg.locator('#rvNav .rv-bur .rv-nl').allTextContents();
   assert.deepEqual(buN, ['4 left', '1 left', '6 left', '1 left']);   // MS · IT · HS · ES (2026-12-09)
-  assert.equal(buN.reduce((a, x) => a + parseInt(x, 10), 0) + 3, Number(all), 'BU totals add up to the All chip');
+  assert.equal(buN.reduce((a, x) => a + parseInt(x, 10), 0) + 2, Number(all), 'BU totals add up to the All chip');
+  assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '12 left', 'the top-right number is the same sum');
   const dry = pg.locator('#rvNav .rv-gr', { has: pg.locator('[data-g="dryer"]') });
-  assert.equal(await dry.locator('.rv-nl').textContent(), '1 left');
+  assert.equal(await dry.locator('.rv-nl').textContent(), '');
   assert.equal(await dry.evaluate((r) => r.classList.contains('rv-done')), false, 'a group with only a not-prepared product is not done');
   await pg.click('#rvNav [data-pick="g:dryer"]');
-  assert.equal(await pg.locator('#rvTtl span').textContent(), '1 left of 1');
-  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), '0 / 1');
+  assert.equal(await pg.locator('#rvTtl span').count(), 0, 'nothing to count in that group');
+  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), '0 / 0');
   assert.equal(await pg.locator('.rv-it:visible').count(), 1);
+  assert.deepEqual(errors, []);
+});
+
+// lg.com 에 내용이 없는 제품 (2026-12-10, 운영 f3c6… T2310NBTB): 칸은 보이지만 어느 숫자에도 없다 — 탭 합 = All, 왼쪽 남은 수 = 윗줄 = 받기 메뉴.
+//   그 BU 의 나머지를 다 승인하면 그 BU 가 열리고 (예전: 영원히 「1 left」), 체크리스트 · 받기도 막히지 않는다. 전체 받기도 같은 기준
+test('Review counts leave out a product with no content on lg.com: tabs add up to All, left is the same everywhere, its BU opens', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_EMPTY: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  const open = async () => { await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`); await pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' }); };
+  const chips = () => pg.locator('#rvF [data-f]').evaluateAll((bs) => Object.fromEntries(bs.map((b) => [b.dataset.f, Number(b.querySelector('b').textContent)])));
+  const menu = async () => { await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP'); const m = await pg.locator('#rvDlP .opt').evaluateAll((os) => os.map((o) => [o.firstChild.textContent, (o.querySelector('.n') || {}).textContent || '', o.disabled])); await pg.keyboard.press('Escape'); return m; };
+  const approve = (pick) => pg.evaluate(async ([job, src]) => {
+    const j = await (await fetch(`/api/v1/bulk/jobs/${job}`)).json();
+    const its = j.items.filter((x) => x.status === 'ok' && x.check !== 'ok' && x.check !== 'removed' && new Function('x', 'return ' + src)(x));
+    const reviewed = Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
+    return (await fetch(`/api/v1/bulk/jobs/${job}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: its.map((x) => x.row), action: 'ok', by: 'Owner', override: true, reviewed }) })).status;
+  }, [info.job, pick]);
+  await open();
+  // 칸 15 (내용 없는 제품도 보인다) · 숫자는 14: 대기 11 + 승인 1 + 수정 요청 1 + 삭제 1
+  assert.equal(await pg.locator('.rv-it').count(), 15);
+  assert.deepEqual(await chips(), { all: 14, pending: 11, approved: 1, changes: 1, removed: 1 });
+  assert.equal(await pg.locator('#rvSys').textContent(), '1 with no content on lg.com');
+  assert.match(await pg.locator('.rv-it', { hasText: 'WTL-EMPTY1' }).innerText(), /No content on lg\.com/);
+  // 남은 수: 왼쪽 (전체 · BU) = 윗줄 = 받기 메뉴 — 12 = 대기 11 + 수정 요청 1. HS = 냉장고 2 + 세탁기 3 + 조리 1 (내용 없는 세탁기는 없다)
+  assert.equal(await pg.locator('#rvNav .rv-navhd').innerText().then((x) => x.replace(/\s+/g, ' ').trim()), 'Reviewed 2 / 14 12 left');
+  assert.equal(await pg.locator('#rvTtl').textContent(), 'All12 left of 14');
+  assert.deepEqual(await pg.locator('#rvNav .rv-bur .rv-nl').allTextContents(), ['4 left', '1 left', '6 left', '1 left']);
+  assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '12 left');
+  assert.deepEqual(await menu(), [['All', '1/13 · 12 left', true], ['MS', '1/5 · 4 left', true], ['IT', '0/1 · 1 left', true], ['HS', '0/6 · 6 left', true], ['ES', '0/1 · 1 left', true]]);
+
+  // HS 의 나머지를 모두 승인 → HS 는 다 끝났다 (내용 없는 제품이 「1 left」 로 붙잡지 않는다)
+  assert.equal(await approve(`/refrigerators|washer|microwaves/.test(x.url)`), 200);
+  await open();
+  assert.deepEqual(await chips(), { all: 14, pending: 6, approved: 7, changes: 0, removed: 1 });
+  assert.deepEqual(await pg.locator('#rvNav .rv-bur').evaluateAll((rs) => rs.map((r) => [r.querySelector('.rv-nm').textContent, r.querySelector('.rv-nl').textContent, r.classList.contains('rv-done')])),
+    [['MS', '4 left', false], ['IT', '1 left', false], ['HS', '✓', true], ['ES', '1 left', false]]);
+  assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '6 left');
+  assert.deepEqual(await menu(), [['All', '7/13 · 6 left', true], ['MS', '1/5 · 4 left', true], ['IT', '0/1 · 1 left', true], ['HS', '6/6', false], ['ES', '0/1 · 1 left', true]]);
+  // 받기: HS 체크리스트 (그 BU 에서 사람이 정한 제품 7개 — 승인 6 + 삭제 1, 내용 없는 제품은 없다) → 확인 → 파일
+  await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP');
+  await pg.click('#rvDlP .opt[data-bu="HS"]');
+  await pg.waitForSelector('.rv-modal input[data-ck]');
+  assert.equal(await pg.locator('#rvDlgT').textContent(), 'HS · 7 products');
+  for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+  const [hs] = await Promise.all([pg.waitForEvent('download'), pg.click('.rv-modal .clia-btn.primary')]);
+  assert.equal(hs.suggestedFilename(), 'shopee-mass-update_HS.xlsx');
+
+  // 나머지도 모두 승인 → 전체 받기: 남은 BU 체크리스트 셋 (HS 는 이미 확인) → Download 단계. 내용 없는 제품이 전체 받기를 막지 않는다
+  assert.equal(await approve('true'), 200);
+  await open();
+  await pg.waitForSelector('#rvDone');
+  assert.deepEqual(await chips(), { all: 14, pending: 0, approved: 13, changes: 0, removed: 1 });
+  assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), '14 / 14');
+  assert.deepEqual(await menu(), [['All', '13/13', false], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '6/6', false], ['ES', '1/1', false]]);
+  await pg.click('#rvDone');
+  for (const want of ['MS · 5 products', 'IT · 1 product', 'ES · 1 product']) {
+    await pg.waitForFunction((w) => (document.getElementById('rvDlgT') || {}).textContent === w, want);
+    for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+    await pg.click('.rv-modal .clia-btn.primary');
+  }
+  await pg.waitForURL(/step=download/);
+  assert.equal((await pg.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}/file`)).status, info.job)), 200);
   assert.deepEqual(errors, []);
 });
 
@@ -700,7 +774,7 @@ test('Review complete opens the download summary once everything is approved or 
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
   assert.equal(await pg.locator('#rvDone').count(), 0, 'no Review complete while products are left');
-  assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '11 left');
+  assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '12 left');   // 안 본 것 11 + 수정 요청 1 — 받기 메뉴 All 의 남은 수와 같다
   // 승인이 다 끝나기 전: 작업에 받기 주소가 없고(잠김 이유만) 서버도 409 — 「승인된 것만 받기」(?approved=1)도
   assert.deepEqual(await pg.evaluate(async (job) => { const j = await (await fetch(`/api/v1/bulk/jobs/${job}`)).json(); return [j.file, !!j.dlLock]; }, info.job), [null, true]);
   assert.equal((await pg.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}/file`)).status, info.job)), 409);

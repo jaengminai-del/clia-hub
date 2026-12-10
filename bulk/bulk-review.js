@@ -75,6 +75,13 @@
   Object.assign(TR.ar, { stFixed: 'تم التصحيح', next: 'التالي', rvDone: 'اكتملت المراجعة', dlApproved: (n) => `تنزيل المعتمد (${n})` });
   Object.assign(TR.en, { fixLink: 'Fix link' }); Object.assign(TR.th, { fixLink: 'ลิงก์แก้ไข' }); Object.assign(TR.ko, { fixLink: '수정용 링크' }); Object.assign(TR.de, { fixLink: 'Korrektur-Link' }); Object.assign(TR.ar, { fixLink: 'رابط التصحيح' });
   for (const [l, x] of Object.entries({ en: 'Fixed', th: 'แก้แล้ว', ko: '수정됨', de: 'Korrigiert', ar: 'تم التصحيح' })) TR[l].acts = { ...TR[l].acts, fixed: x };
+  // 공유 링크: 권한 없음 카드 · 로그아웃 (2026-12-10) — 로그인 화면(auth/index.html)의 같은 말 그대로
+  for (const [l, [logout, noAccess, corpDenied, noCorp]] of Object.entries({
+    en: ['Log out', 'No access to this page', 'This belongs to a corporation your account does not cover.', 'Your account has no corporation yet. Ask an admin to assign one.'],
+    ko: ['로그아웃', '이 화면을 볼 권한이 없어요', '계정의 담당 법인이 아닌 곳이에요.', '계정에 담당 법인이 아직 없어요. 관리자에게 법인 지정을 요청해 주세요.'],
+    th: ['ออกจากระบบ', 'ไม่มีสิทธิ์เข้าหน้านี้', 'รายการนี้เป็นของบริษัทในเครือที่บัญชีของคุณไม่ได้ดูแล', 'บัญชีของคุณยังไม่มีบริษัทในเครือ โปรดขอให้ผู้ดูแลกำหนดให้'],
+    de: ['Abmelden', 'Kein Zugriff auf diese Seite', 'Dies gehört zu einer Landesgesellschaft, die Ihr Konto nicht abdeckt.', 'Ihrem Konto ist noch keine Landesgesellschaft zugewiesen. Bitten Sie einen Admin darum.'],
+    ar: ['تسجيل الخروج', 'لا يمكنك الوصول إلى هذه الصفحة', 'هذا يخص شركة تابعة لا يغطيها حسابك.', 'لم تُحدَّد لحسابك شركة تابعة بعد. اطلب من المسؤول تحديدها.'] })) Object.assign(TR[l], { logout, noAccess, corpDenied, noCorp });
   window.BULK_RV_TX = TR;   // bulk-check.js 하나씩 보기도 같은 말 (approve · reqChanges · restore · st*)
   const tr = (L) => Object.assign({}, TR.en, TR[L] || {});
   const K = () => window.BulkCheck.kit;
@@ -111,6 +118,22 @@
   const canApprove = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
   const canChange = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.empty(u); };
   const canRemove = (u) => { const k = K(); return !k.isRemoved(u) && !k.empty(u); };
+  // 역할 (2026-12-10 장혁님): 계정 기능이 켜진 서버에서 로그인한 계정의 권한 (/api/v1/auth/me 의 caps). 계정이 없으면(계정 기능이 꺼진 서버) 예전 화면 그대로 — can() 은 늘 참.
+  //   못 하는 버튼은 안 보인다 (bulk.js body.no-* · 아래 can). 서버 규칙은 auth/roles.js — 작업 화면 · 공유 링크 같다.
+  //   내 할 일 (위 줄 오른쪽 숫자 하나 — 누르면 그 제품만): 승인자(review.approve) = 승인을 기다리는 제품 (대기 + 고쳐서 다시 온 것),
+  //     제작자(build 만) = 고쳐야 할 수정 요청 (고쳐서 다시 리뷰로 넘어가면 빠진다). 그 밖(뷰어 · 계정 없음)은 예전의 남은 수
+  const capsOf = () => { if (!meDone) return []; const a = acct(); return a ? a.caps || [] : null; };   // 아직 모르는 동안은 권한이 필요한 것을 그리지 않는다 (깜빡 보였다 사라지지 않게)
+  const can = (cap) => { const c = capsOf(); return !c || c.includes(cap); };
+  const todoRole = () => { const c = capsOf(); return !c ? '' : c.includes('review.approve') ? 'approve' : c.includes('build') ? 'fix' : ''; };
+  const isTodo = (u, r) => { const s = stateOf(u); return r === 'approve' ? s === 'pending' || (s === 'changes' && fixedU(u)) : r === 'fix' ? s === 'changes' && !fixedU(u) : false; };
+  // 수정(Fix)을 열 작업 id: 작업 화면은 제작 권한이 있을 때, 공유 링크는 서버가 준 것 (제작 권한 + 담당 법인일 때만 — bulk-share.js fixJob). 없으면 Fix 버튼이 없다
+  const fixJob = () => { const C = K().ctx(); return !C || !C.job ? '' : C.share ? C.job.fixJob || '' : can('build') ? C.job.id || '' : ''; };
+  // 빌더 Fix 모드 (?fix=<job>&row=<n>) — 벌크 화면의 빌더 틀(bulk.js)에. 닫으면 목록을 다시 받아 고친 것을 맨 위로
+  function openFix(core, row) {
+    const C = K().ctx(), job = fixJob(); if (!job) return;
+    const src = `/shopee-lazada-pdp/index.html?fix=${encodeURIComponent(job)}&row=${row}&channel=${encodeURIComponent(C.job.channel || 'shopee')}&lang=${encodeURIComponent(core.L)}&from=bulk`;
+    if (window.BulkEditor) window.BulkEditor.open(src); else location.href = src;
+  }
   // BU · 제품군 고르기 (2026-12-08): 주소 ?bu=ms,hs (그 BU 전부) · ?grp=tv,monitor (제품군) — 둘 다 없으면 전체.
   //   제품군 열쇠는 소문자 이름, 'Other' 는 BU 마다 따로 (ms-other). 이 작업에 없는 열쇠는 무시하고, 남는 것이 없으면 전체
   const gid = (dv, grp) => (!grp || grp === 'Other' ? `${String(dv || 'x').toLowerCase()}-other` : grp.toLowerCase());
@@ -122,13 +145,13 @@
     const sel = new Set(units.filter((u) => bus.has(String(u[0].dv || '').toLowerCase()) || gs.has(gidOf(u))).map(gidOf));
     return sel.size ? sel : null;
   }
-  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '' }; };
+  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '' }; };
   // 체크리스트 (review-checklist.js): Review complete 에서 한 번 (2026-12-08 장혁 — 제품별 체크 · 체크 기록 없음 표시는 없앴다)
   const CLX = () => window.ReviewChecklist;
   const ctx = (L) => (CLX() ? CLX().tx(L) : {});
   function matches(u, F) {
     const k = K();
-    if (F.f === 'fixed' ? !(stateOf(u) === 'changes' && fixedU(u)) : F.f !== 'all' && stateOf(u) !== F.f) return false;
+    if (F.f === 'todo' ? !isTodo(u, todoRole()) : F.f === 'fixed' ? !(stateOf(u) === 'changes' && fixedU(u)) : F.f !== 'all' && stateOf(u) !== F.f) return false;
     if (F.ai && !aiBad(u)) return false;
     if (F.sel && !F.sel.has(gidOf(u))) return false;
     if (F.q) {
@@ -174,9 +197,10 @@
   // ── 검토자 이름 (공유 링크): 한 번 묻고 이 브라우저에 ──
   const NAME_KEY = 'clia-review-name';
   // 로그인한 사람 = 리뷰어 (2026-12-10): 계정 이름 · 소속을 쓰고 이름 칸은 묻지 않는다 (서버도 계정으로 기록 — auth/guard.js actorOf)
-  let ME = null;
+  let ME = null, meDone = false;
   const acct = () => (ME && ME.user && ME.user.status === 'active' && !ME.user.mustChange ? ME.user : null);
-  const meP = () => (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => { ME = d; return d; }, () => { ME = null; return null; });
+  const meP = () => (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => { ME = d; meDone = true; return d; }, () => { ME = null; meDone = true; return null; });
+  const meReady = meP();   // 작업 화면 · 공유 링크 둘 다 (역할에 따라 그리는 것이 있다 — 아래 can). 끝나면 목록을 다시 그린다 (list)
   const name = () => { const a = acct(); if (a) return a.name || a.email; try { return localStorage.getItem(NAME_KEY) || ''; } catch (_) { return ''; } };
   const nameOrg = (n, o) => [n, o].filter(Boolean).join(' · ');
   async function askName(core, force) {
@@ -298,10 +322,11 @@
     if (ck2.buChecks && !ck2.finalCheck) {
       for (const [bu, us] of buGroups()) {
         if ((K().ctx().job.check.buChecks || {})[bu]) continue;
-        if (!(await finalChecklist(core, bu, us.length))) return false;
+        if (!can('review.approve') || !(await finalChecklist(core, bu, us.length))) return false;
       }
       C2.finalOk = true; return true;
     }
+    if (!ck2.finalCheck && !can('review.approve')) return false;
     const ok = await finalChecklist(core);
     if (ok) C2.finalOk = true;
     return ok;
@@ -310,21 +335,29 @@
   //   확인한 BU 는 다시 안 뜬다 (서버 j.buChecks). 닫으면 이 화면에서는 다시 묻지 않고, 받기 전에 다시 묻는다
   const buOf = (u) => u[0].dv || 'Other';
   function buGroups() {
-    const m = new Map(); for (const u of K().ctx().units || []) { const b = buOf(u); if (!m.has(b)) m.set(b, []); m.get(b).push(u); }
+    const m = new Map(); for (const u of K().ctx().units || []) { if (stateOf(u) === 'none') continue; const b = buOf(u); if (!m.has(b)) m.set(b, []); m.get(b).push(u); }   // 정할 것이 없는 제품(내용 없음 · 시스템 보류)은 BU 체크리스트의 제품이 아니다 (서버 buUnits 와 같은 기준)
     const ord = (K().GORDER || []).map((x) => x[0]);
     return [...m.entries()].sort((a, b) => (ord.indexOf(a[0]) + 1 || 99) - (ord.indexOf(b[0]) + 1 || 99));
   }
+  // 체크리스트를 남기는 것은 승인 권한 (서버 final-check = review.approve, 2026-12-10): 승인자에게만 묻는다 — 결정한 뒤, 그리고 목록을 열 때 한 번
+  //   (닫고 나간 승인자가 다시 열면 다시 묻는다 — 그전에는 다시 묻지 않아, 받는 사람(제작자)이 저장 못 하는 체크리스트 앞에서 막혔다).
+  //   승인 권한이 없는 계정에는 묻지 않는다: 받기 메뉴에서 아직 확인 안 된 BU 는 꺼져 있다 (openDl)
+  const ckOpenBus = () => { const C = window.BulkCheck && K().ctx(), k = K(), ck = (C && C.job && C.job.check) || {};
+    return !CLX() || !ck.buChecks || ck.finalCheck ? [] : buGroups().filter(([bu, us]) => !ck.buChecks[bu] && us.every((u) => k.isOk(u) || k.isRemoved(u))); };
+  const ckOpen = () => ckOpenBus().length > 0;
+  let buBusy = false;
   async function buCheck(core, touched) {
-    const C = K().ctx(), k = K(); if (!C || !C.job || !C.job.check || !C.job.check.buChecks || C.job.check.finalCheck || !CLX()) return;
+    const C = K().ctx(); if (!C || !C.job || !can('review.approve') || buBusy) return;
     C.buAsked = C.buAsked || new Set();
     const want = touched ? new Set(touched.map((it) => it.dv || 'Other')) : null;
-    for (const [bu, us] of buGroups()) {
-      if (want && !want.has(bu)) continue;
-      if (C.job.check.buChecks[bu] || C.buAsked.has(bu)) continue;
-      if (!us.every((u) => k.isOk(u) || k.isRemoved(u))) continue;
-      C.buAsked.add(bu);
-      await finalChecklist(core, bu, us.length);
-    }
+    buBusy = true;
+    try {
+      for (const [bu, us] of ckOpenBus()) {
+        if ((want && !want.has(bu)) || C.buAsked.has(bu)) continue;
+        C.buAsked.add(bu);
+        await finalChecklist(core, bu, us.length);
+      }
+    } finally { buBusy = false; }
   }
   // Review complete 체크리스트 (2026-12-08 장혁: 체크는 한 번만 — 리뷰를 끝내고 다음으로 갈 때): 네 항목을 모두 체크해야 [받기].
   //   서버에 작업 기록으로 남긴다 (POST …/final-check) — 남기지 못하면 이 창에 한 줄 (받기는 멈춤)
@@ -363,7 +396,7 @@
   //   파일에는 받는 시점에 끝난 BU 가 모두 채워진다 (bulk-jobs.js deliverBu) — 파일 이름 · Activity 는 고른 BU.
   //   작업 화면(Review 윗줄 · Download 단계)과 공유 링크 화면이 같은 메뉴 (공유 링크는 엑셀을 받을 수 있는 계정일 때만 — job.dl).
   //   모양은 공용 .ddpop · .opt (clia-ui.css), 자리는 Activity 팝오버처럼 버튼 아래에 화면이 잡는다
-  const dlState = () => { const C = window.BulkCheck && K().ctx(), d = C && C.job && C.job.check && C.job.check.dl; return d && d.bus.length && (!C.share || C.job.dl) ? d : null; };
+  const dlState = () => { const C = window.BulkCheck && K().ctx(), d = C && C.job && C.job.check && C.job.check.dl; return d && d.bus.length && (C.share ? C.job.dl : can('bulk.download')) ? d : null; };
   const dlButton = (core, pri) => (dlState() ? `<button class="dk-act${pri ? ' pri' : ''}" id="ckDl" type="button" aria-haspopup="menu" aria-expanded="false">${core.esc(K().ctx().T.dl)}</button>` : '');
   function closeDl(focus) {
     const p = document.getElementById('rvDlP'); if (!p) return;
@@ -379,9 +412,11 @@
     await k.refresh(core);   // 다른 사람이 방금 끝낸 BU 도 보이게
     const C = k.ctx(), d = dlState();
     if (!d || !b.isConnected || b.getAttribute('aria-expanded') !== 'true') { b.setAttribute('aria-expanded', 'false'); return; }
-    const opt = (bu, label, on, x) => `<button class="opt" type="button" role="menuitem" data-bu="${e(bu)}"${on ? '' : ' disabled'}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>`;
+    // 체크리스트 확인 전인 줄: 승인 권한이 있으면 누를 때 묻고, 없으면 꺼 둔다 (저장할 수 없는 체크리스트를 띄우지 않는다 — 승인자가 확인하면 켜진다)
+    const ap = can('review.approve'), ckT = ctx(core.L).title, ckAll = ap || !ckOpen();
+    const opt = (bu, label, on, x, ck) => `<button class="opt" type="button" role="menuitem" data-bu="${e(bu)}"${on && ck ? '' : ' disabled'}${on && !ck ? ` title="${e(ckT)}"` : ''}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>`;
     const p = document.createElement('div'); p.id = 'rvDlP'; p.className = 'ddpop rv-dlp'; p.setAttribute('role', 'menu'); p.setAttribute('aria-label', C.T.dl);
-    p.innerHTML = opt('', T.stAll, !C.job.dlLock, d) + d.bus.map((x) => opt(x.bu, x.bu, !x.left, x)).join('');
+    p.innerHTML = opt('', T.stAll, !C.job.dlLock, d, ckAll) + d.bus.map((x) => opt(x.bu, x.bu, !x.left, x, ap || x.checked)).join('');
     document.body.appendChild(p);
     const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
     Object.assign(p.style, { top: Math.round(r.bottom + 6) + 'px', left: rtl ? Math.max(16, Math.round(r.left)) + 'px' : 'auto', right: rtl ? 'auto' : Math.max(16, Math.round(innerWidth - r.right)) + 'px' });
@@ -391,7 +426,7 @@
   }
   async function pickDl(core, bu) {
     const k = K(), C = k.ctx(), x = bu && ((dlState() || {}).bus || []).find((y) => y.bu === bu);
-    if (bu ? !x || (!x.checked && !(await finalChecklist(core, bu, x.n))) : !(await guardDownload(core))) return;
+    if (bu ? !x || (!x.checked && (!can('review.approve') || !(await finalChecklist(core, bu, x.n)))) : !(await guardDownload(core))) return;
     const a = document.createElement('a'); a.href = `${C.api}/file${bu ? '?bu=' + encodeURIComponent(bu) : ''}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
     if (!bu && !C.share && L && L.alive) { L.alive = false; C.push = true; k.finishView(core, false); }   // 전체를 받았으면 Review 를 끝낸 것 — [Review complete] 와 같은 다음 화면
   }
@@ -412,6 +447,15 @@
       ${x.comment ? `<q>${e(x.comment)}</q>` : ''}${(x.annotations || []).length ? `<ul class="rv-han">${x.annotations.map((a) => `<li><b>${a.n}</b>${e(a.comment || '')}</li>`).join('')}</ul>` : ''}${x.pos && x.pos.slice ? `<span class="rv-hm">${e(T.posL(x.pos.slice, x.pos.of || '?'))}</span>` : ''}</li>`).join('')}</ol>`;
   }
 
+  // 수정 요청 내용 (하나씩 보기 옆 칸, 2026-12-10 장혁 — 칸 아래 글 대신): PDP 위 번호 핀과 같은 번호로 댓글 한 번씩 · 요청한 사람 · 시간은 작은 한 줄
+  function changeHtml(core, ch) {
+    const T = tr(core.L), e = core.esc, anns = (ch.annotations || []).filter((a) => a.comment);
+    const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const extra = ch.comment && !anns.some((a) => a.comment.trim() === ch.comment.trim()) ? `<p class="rv-cmt">${e(ch.comment)}</p>` : '';   // 같은 말은 한 번만
+    const body = extra + (anns.length ? `<ul class="rv-han rv-cmt">${anns.map((a) => `<li><b>${e(a.n)}</b>${e(a.comment)}</li>`).join('')}</ul>` : '');
+    return `<b class="rv-ht">${e(T.stChanges)}</b>${body}<span class="rv-hm">${e([nameOrg(ch.by, ch.org), ch.at ? fmt.format(new Date(ch.at)) : ''].filter(Boolean).join(' · '))}</span>`;
+  }
+
   // ── Review 목록 ──
   let L = null;   // 지금 목록 (정리용)
   function list(core) {
@@ -427,7 +471,7 @@
     el.innerHTML = `<div class="gd gd-pg rv${live ? ' rv-live' : ''}" id="rv">${live ? `<div class="gd-top"><div class="gd-nums" id="rvNums" aria-live="polite"></div>
         <div class="gd-sub"><div class="gd-pct" id="rvPct" aria-live="polite"></div><div class="gd-prog"><i id="rvProg"></i></div><div class="gd-note" id="rvNote" aria-live="polite"></div></div></div>` : ''}
       <div class="rv-bar" id="rvBar">
-        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share && !C.job.dl ? '' : '<span class="rv-go" id="rvGo"></span>'}</div>
+        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b><span class="rv-go" id="rvGo"></span></div>
         <div class="rv-row">
           <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button>
           <span class="sp"></span>
@@ -482,12 +526,14 @@
       if (!R.alive) return;
       const C2 = k.ctx(), F2 = filterOf();
       unitOf.clear(); for (const u of C2.units) { const key = k.ukey(u); unitOf.set(key, u); if (!R.tiles.has(key)) addTile(u); }
-      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0 };
+      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, todo: 0 };
+      const role = todoRole();
       let shown = 0;
       for (const [key, t] of R.tiles) {
         const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
-        if (!F2.sel || F2.sel.has(gidOf(u))) { counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; }
+        // All = 사람이 정하는 제품 (대기 · 승인 · 수정 요청 · 삭제의 합). lg.com 에 내용 없음 · 서버에서 준비하지 못함('none')은 칸으로는 보이지만 세지 않는다 (2026-12-10 — 숫자는 어디서나 같게)
+        if (!F2.sel || F2.sel.has(gidOf(u))) { if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (isTodo(u, role)) counts.todo++; }
         fill(t, u, s === 'wait');
         // 끝난 제품은 기다리는 칸들 앞으로 — 끝나는 순서대로 위에 쌓인다 (2026-12-09 장혁)
         if (t._w !== false && s !== 'wait') { const fw = grid.querySelector('.rv-it.rv-wait'); if (fw && fw !== t) grid.insertBefore(t, fw); }
@@ -522,33 +568,39 @@
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; });
       // 위 줄 (2026-12-07): 자동 재시도 중 'N 준비 중' · 서버에서 끝내 준비하지 못함 'N not prepared on the server' — 준비 중인 행이 있으면 받기를 막는다
+      //   lg.com 에 내용 없음 'N with no content on lg.com' (2026-12-10): 칸은 보이지만 숫자에 없는 제품이 왜 있는지 — Check 단계와 같은 문구
       const prepN = C2.units.filter((u) => k.busy(u) && !k.isRemoved(u) && !k.isChg(u)).length, sysN = C2.units.filter(k.sysHold).length;
-      const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : ''].filter(Boolean).join(' · ');
+      const noN = C2.units.filter((u) => stateOf(u) === 'none' && !k.sysHold(u)).length;
+      const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : '', noN ? C2.T.noneN(noN) : ''].filter(Boolean).join(' · ');
       if (sl.textContent !== st) sl.textContent = st;
-      const go = byId('rvGo'); if (go) paintGo(C2, go, prepN);
+      const go = byId('rvGo'); if (go) paintGo(C2, go, prepN, role, counts.todo, F2.f === 'todo');
       prog();
       return elig;
     }
-    // 위 줄 오른쪽 (Fix = Build, 2026-12-08): 리뷰 중엔 남은 수 · 수정 요청이 있으면 [Fix N] → 빌더 Fix 모드,
-    //   모두 승인 또는 삭제로 정해지면 [Review complete] → 받기. AI 통과 자동 승인은 없다. '승인된 것만 지금 받기'는 작은 링크
-    function paintGo(C2, go, prepN) {
+    // 위 줄 오른쪽 (Fix = Build, 2026-12-08): 리뷰 중엔 남은 수 · 수정 요청이 있으면 [Next] → 빌더 Fix 모드,
+    //   모두 승인 또는 삭제로 정해지면 [Review complete] → 받기. AI 통과 자동 승인은 없다.
+    // 역할 (2026-12-10 장혁님): 로그인한 계정이면 남은 수 자리에 「내 할 일」 숫자 하나 (누르면 그 제품만 — 지금 고른 BU · 제품군 안에서, 옆 칩들과 같게):
+    //   승인자 = 승인 대기(Pending N — 대기 + 고쳐서 다시 온 것) · 제작자 = 고칠 것(Changes requested N). 0 이면 숫자만 0. 못 하는 버튼은 없다:
+    //   [Next](Fix) 는 제작 권한(fixJob), 받기 메뉴는 받기 권한(dlState), [Review complete] 는 체크리스트를 남길 수 있거나(승인 권한) 이미 다 남겨졌을 때
+    function paintGo(C2, go, prepN, role, todoN, todoOn) {
       const us = C2.units, sts = us.map((u) => [u, stateOf(u)]);
       const left = sts.filter(([u, x]) => (x === 'pending' || x === 'wait') && !k.sysHold(u)).length;
       const chg = sts.filter(([u, x]) => x === 'changes' && !fixedU(u)), fixedN = sts.filter(([u, x]) => x === 'changes' && fixedU(u)).length;
       const okN = sts.filter(([, x]) => x === 'approved').length, ready = C2.job.status === 'ready' && !k.running();
       const done = ready && !left && !chg.length && !fixedN && !prepN && okN > 0;
-      // 받기 메뉴 (BU 별 받기, 2026-12-10): 끝난 작업이면 늘 이 줄에 — 공유 링크 화면은 이것만 (남은 수 · Fix · Review complete 는 작업 화면의 것)
+      // 받기 메뉴 (BU 별 받기, 2026-12-10): 끝난 작업이면 늘 이 줄에 — 공유 링크 화면은 [Review complete] 없이 (그 다음 화면 = 받기 단계는 작업 화면의 것)
       const dl = ready ? dlButton(core, false) : '';
-      const h = share ? dl : done ? dl + btn('rvDone', T.rvDone, true)
-        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${dl}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
+      const nLeft = tally(us).left;   // 남은 수는 왼쪽 목록 · 받기 메뉴와 같은 수 (승인도 빼기도 안 된 제품 — 수정 요청 포함)
+      const num = role ? `<button type="button" class="rv-chip-b rv-todo${todoOn ? ' on' : ''}${todoN ? ' rv-has' : ''}" id="rvTodo" aria-pressed="${todoOn}"${todoN || todoOn ? '' : ' disabled'}>${e(role === 'fix' ? T.stChanges : T.stPending)}<b>${todoN}</b></button>`
+        : nLeft && !done && !share ? `<b class="rv-n">${e(T.leftN(nLeft))}</b>` : '';   // 계정 없는 서버의 공유 링크는 예전처럼 받기 메뉴뿐
+      const fixB = chg.length && fixJob() ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : '';
+      const doneB = done && !share && (can('review.approve') || !ckOpen()) && (dl || ckOpen()) ? btn('rvDone', T.rvDone, true) : '';
+      const h = num + dl + (done ? doneB : fixB);
       if (go._h === h) return; go._h = h; go.innerHTML = h; closeDl();
-      const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번)
-      const f = byId('rvFix'); if (f) f.onclick = () => openFix(chg[0][0][0].row);
-    }
-    // 빌더 Fix 모드 (?fix=<job>&row=<n>) — 벌크 화면의 빌더 틀(bulk.js)에. 닫으면 목록을 다시 받아 고친 것을 맨 위로
-    function openFix(row) {
-      const C2 = k.ctx(), src = `/shopee-lazada-pdp/index.html?fix=${encodeURIComponent(C2.job.id)}&row=${row}&channel=${encodeURIComponent(C2.job.channel || 'shopee')}&lang=${encodeURIComponent(core.L)}&from=bulk`;
-      if (window.BulkEditor) window.BulkEditor.open(src); else location.href = src;
+      // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번). 받을 수 없는 승인자는 체크리스트만 남기고 이 화면에 그대로
+      const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; if (!dlState()) { await k.refresh(core); paint(); return; } R.alive = false; C.push = true; k.finishView(core, false); };
+      const f = byId('rvFix'); if (f) f.onclick = () => openFix(core, chg[0][0][0].row);
+      const td = byId('rvTodo'); if (td) td.onclick = () => setF({ f: filterOf().f === 'todo' ? null : 'todo' });
     }
     const onEdClosed = async () => { if (!R.alive) { removeEventListener('clia-edit-closed', onEdClosed); return; } await k.refresh(core); if (R.alive) { paint(); follow(); } };
     addEventListener('clia-edit-closed', onEdClosed);
@@ -557,10 +609,12 @@
     //   순서 고정(MS → IT → HS → ES, 안에서 허브 목록 순서) · 다 끝난 줄은 흐리게 + ✓ · BU 접기. 이름 = 그것만 · 체크 = 여러 개 · BU 체크 = 아래 전부.
     //   좁은 화면은 같은 목록을 펼침 상자 하나에 (한 번 열고 바로 체크)
     const folded = new Set();
-    // 전체는 위 'All' 칩과 같은 기준 — 준비 중 · 서버에서 준비하지 못한 것도 '남은 것' (시스템 문제가 '다 끝남'으로 보이면 안 된다, #178).
-    //   ✓ 는 그 줄의 모든 제품이 결정(승인 · 수정 요청 · 삭제)됐을 때만
+    // 숫자는 화면 어디서나 같게 (2026-12-10 장혁 — 운영 T2310NBTB): 전체 N 은 위 'All' 칩과 같은 수, 남은 것(left)은 받기 메뉴 · 서버 BU 잠금과 같은 수
+    //   = 승인도 빼기도 안 된 제품 (대기 · 준비 중 · 수정 요청). 검토 n = 승인 + 삭제 (n + left = N). ✓ 는 그 줄이 다 끝났을 때 (남은 것 0) — 그 BU 를 받을 수 있는 때와 같다.
+    //   사람이 정할 것이 없는 제품('none': lg.com 에 내용 없음 · 서버에서 준비하지 못함)은 세지 않는다 — 전체 받기가 건너뛰는 행 (11-28 결정).
+    //   그런 제품뿐인 줄은 숫자도 ✓ 도 없다 (시스템 문제가 '다 끝남'으로 보이면 안 된다, #178 — 시스템 상태는 윗줄 한 줄 「N not prepared on the server」)
     const tally = (us) => { const n = (st) => us.filter((u) => stateOf(u) === st).length;
-      const t = { N: us.length, a: n('approved'), c: n('changes'), r: n('removed') }; t.done = t.a + t.c + t.r; t.left = t.N - t.done; return t; };
+      const t = { N: us.length - n('none'), a: n('approved'), c: n('changes'), r: n('removed') }; t.done = t.a + t.r; t.left = t.N - t.done; return t; };
     const barH = (t) => `<span class="ck-bar rv-pb">${[['a', 'rv-pa'], ['c', 'rv-pc'], ['r', 'rv-pr']].map(([x, c]) => `<i class="${c}" style="width:${t.N ? (t[x] / t.N * 100).toFixed(2) : 0}%"></i>`).join('')}</span>`;
     function treeOf(units) {
       const by = new Map();
@@ -588,7 +642,7 @@
       const nav = byId('rvNav'); if (!nav) return;
       const tree = navTree = treeOf(C2.units), sel = F2.sel;
       const pickUs = sel ? C2.units.filter((u) => sel.has(gidOf(u))) : C2.units, tot = tally(pickUs), label = labelOf(tree, sel);
-      const num = (t) => `<span class="rv-nl">${t.left ? e(T.leftN(t.left)) : '✓'}</span>`;
+      const num = (t) => `<span class="rv-nl">${t.left ? e(T.leftN(t.left)) : t.N ? '✓' : ''}</span>`;
       const row = (cls, t, cb, name) => `<div class="rv-tr ${cls}${t && t.N && !t.left ? ' rv-done' : ''}">${cb}${name}${t ? num(t) + barH(t) : ''}</div>`;
       const body = row('rv-all' + (sel ? '' : ' on'), null, '', `<button type="button" class="rv-nm" data-pick="">${e(T.stAll)}</button>`)
         + tree.map((b) => {
@@ -598,7 +652,7 @@
             + b.groups.map((g) => { const on = !!(sel && sel.has(g.gid)), nm = k.grpName(g.grp);
               return row('rv-gr' + (on ? ' on' : ''), tally(g.units), `<input type="checkbox" data-g="${e(g.gid)}" aria-label="${e(nm)}"${on ? ' checked' : ''}>`, `<button type="button" class="rv-nm" data-pick="g:${e(g.gid)}">${e(nm)}</button>`); }).join('') + '</div>';
         }).join('');
-      const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${e(T.leftN(tot.left))}</span></div>
+      const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>
         <details class="rv-dd"${nav._open ? ' open' : ''}><summary class="rv-fam">${e(label)}</summary><div class="rv-tree">${body}</div></details>`;
       if (nav._h !== html) {
         const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'bu', 'fold', 'pick'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
@@ -606,7 +660,7 @@
         nav.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
         if (fk) { const n = nav.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
       }
-      const ttl = `<b>${e(label)}</b><span>${e(T.leftOf(tot.left, tot.N))}</span>`, tt = byId('rvTtl'); if (tt._h !== ttl) { tt._h = ttl; tt.innerHTML = ttl; }
+      const ttl = `<b>${e(label)}</b>${tot.N ? `<span>${e(T.leftOf(tot.left, tot.N))}</span>` : ''}`, tt = byId('rvTtl'); if (tt._h !== ttl) { tt._h = ttl; tt.innerHTML = ttl; }
     }
     // 넓은 화면은 목록이 늘 펼쳐져 있고, 좁은 화면은 펼침 상자 (처음은 닫힘)
     const wide = matchMedia('(min-width: 761px)');
@@ -659,7 +713,10 @@
       const at = Math.max(0, pick.findIndex((u) => k.ukey(u) === key));
       R.alive = false; C.push = true; k.viewer(core, 'all', at, 'review', pick);
     };
-    grid.addEventListener('click', (ev) => { const t = ev.target.closest('.rv-it'); if (t && !t.classList.contains('rv-wait') && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k); });
+    grid.addEventListener('click', (ev) => {
+      const t = ev.target.closest('.rv-it'); if (!t) return;
+      if (!t.classList.contains('rv-wait') && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k);
+    });
     grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
     // 일괄: 고른 것 중 할 수 있는 것만 (승인: 준비됨 · 막는 문제 없음 · 삭제 안 됨) — 나머지는 건너뜀 수로
     el.querySelectorAll('[data-b]').forEach((b) => { b.onclick = async () => {
@@ -685,6 +742,8 @@
       try { while (R.alive && k.ctx().units.some((u) => k.busy(u))) { await sleep(2500); if (!R.alive) break; await k.refresh(core); if (R.alive) paint(); } } finally { R.polling = false; }
     }
     paint();
+    R.paint = paint;
+    meReady.then(() => { if (!R.alive) return; paint(); if (!live && acct()) buCheck(core, null); });   // 계정을 알면 다시 (역할별 버튼 · 할 일 숫자) · 로그인한 승인자에게는 남은 BU 체크리스트를 (계정 없는 서버는 예전대로 결정한 뒤 · 받기 전에만)
     // AI 확인 중: 바뀌면 바로 (긴 조회 — 그리드와 같은 방식) → 끝나면 Review 로 다시 그림. 그 뒤 다시 준비 중인 것이 있으면 2.5초마다
     (async () => {
       while (R.alive && k.running()) {
@@ -915,28 +974,46 @@
   // ── 공유 링크로 열기 ──
   async function boot(core, token) {
     document.body.classList.add('rv-share');
-    const T = tr(core.L);
     // 로그인 먼저 (2026-12-10 장혁님): 계정 기능이 켜져 있으면 공유 링크는 무조건 로그인 — 로그인 · 가입 → 같은 링크로 돌아온다.
-    //   승인 대기 · 비밀번호 바꾸기 전 계정은 못 본다 (서버 bulk-share.js gate 도 같은 규칙). 이름만 적고 들어가는 방식은 없앴다
-    const me = await meP();
-    if (me && me.accounts !== false && !acct()) { signIn(core, me && me.user); return; }
+    //   승인 대기 · 비밀번호 바꾸기 전 계정은 못 본다 (서버 bulk-share.js gate 도 같은 규칙). 이름만 적고 들어가는 방식은 없앴다.
+    //   역할 · 담당 법인도 작업 화면과 같다 (서버 capDenial): 리뷰를 볼 수 없는 계정 · 다른 법인 계정은 「권한 없음」 카드.
+    //   임시 비밀번호로 처음 들어온 계정은 비밀번호 바꾸기 화면으로 보냈다가 같은 링크로 (그전에는 「승인 대기」 카드가 떴다)
+    const me = await meReady, u = me && me.user, here = encodeURIComponent(location.pathname + location.search);
+    if (me && me.accounts !== false && !acct()) {
+      if (u && u.status === 'active' && u.mustChange) { location.replace(`/auth/?view=password&lang=${encodeURIComponent(core.L)}&next=${here}`); return; }
+      signIn(core, u); return;
+    }
     let job;
     try { job = await core.api('/api/v1/share/' + token); }
-    catch (err) { if (err.code === 'login_required' || err.code === 'pending' || err.code === 'password_change_required') { signIn(core, err.code !== 'login_required'); return; } return dead(core, err.code || 'share_not_found'); }
+    catch (err) {
+      if (err.code === 'login_required' || err.code === 'pending' || err.code === 'password_change_required') { signIn(core, err.code !== 'login_required'); return; }
+      if (err.code === 'forbidden' || err.code === 'corp_forbidden') return denied(core, err.code);
+      return dead(core, err.code || 'share_not_found');
+    }
     if (core.chTag) core.chTag(job.channel);
     paintName(core);
     await window.BulkCheck.resume(core, job, token);
     actIcon(true);
     if (!name()) askName(core);
-    void T;
   }
-  function signIn(core, waiting) {
-    const T = tr(core.L), e = core.esc, next = encodeURIComponent(location.pathname + location.search), q = `lang=${encodeURIComponent(core.L)}&next=${next}`;
+  // 로그인 카드 자리의 카드들: 로그인 · 가입 / 승인 대기 / 권한 없음. 로그인돼 있는 카드에는 [Log out] 하나 (다른 계정으로 들어갈 수 있게 — 누르면 같은 링크의 로그인 카드)
+  function card(core, title, more) {
+    const T = tr(core.L), e = core.esc;
     document.querySelector('.body').classList.add('hidden');
     let el = document.getElementById('rvSign');
     if (!el) { el = document.createElement('div'); el.id = 'rvSign'; el.className = 'rv-dead'; document.querySelector('.body').after(el); }
-    el.innerHTML = `<div class="ck-card rv-dcard"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><b>${e(waiting ? T.pendT : T.signT)}</b>
-      ${waiting ? '' : `<a class="clia-btn primary" href="/auth/?view=login&${q}">${e(T.signIn)}</a><a class="clia-btn" href="/auth/?view=signup&${q}">${e(T.signUp)}</a>`}</div>`;
+    el.innerHTML = `<div class="ck-card rv-dcard"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><b>${e(title)}</b>${more != null ? more : `<button class="clia-btn" id="rvOut" type="button">${e(T.logout)}</button>`}</div>`;
+    const out = el.querySelector('#rvOut');
+    if (out) out.onclick = async () => { out.disabled = true; try { await fetch('/api/v1/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch (_) {} if (window.CliaGate) window.CliaGate.forget(); location.reload(); };
+  }
+  function signIn(core, waiting) {
+    const T = tr(core.L), e = core.esc, q = `lang=${encodeURIComponent(core.L)}&next=${encodeURIComponent(location.pathname + location.search)}`;
+    if (waiting) return card(core, T.pendT);
+    card(core, T.signT, `<a class="clia-btn primary" href="/auth/?view=login&${q}">${e(T.signIn)}</a><a class="clia-btn" href="/auth/?view=signup&${q}">${e(T.signUp)}</a>`);
+  }
+  function denied(core, code) {
+    const T = tr(core.L), e = core.esc, a = acct(), why = a && a.needsCorp ? T.noCorp : code === 'corp_forbidden' ? T.corpDenied : '';
+    card(core, T.noAccess, `${why ? `<span class="rv-hm">${e(why)}</span>` : ''}<button class="clia-btn" id="rvOut" type="button">${e(T.logout)}</button>`);
   }
   function dead(core, code) {
     const T = tr(core.L), e = core.esc;
@@ -948,5 +1025,5 @@
     el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
   }
 
-  window.BulkReview = { actIcon, me: meP, account: acct, list, boot, dead, visible, guardDownload, dlButton, askChanges, events, historyHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+  window.BulkReview = { actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
 })();
