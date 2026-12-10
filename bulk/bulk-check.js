@@ -1416,10 +1416,11 @@
     let ready; C.starting = new Promise((r) => { ready = r; });
     grid(core);
     try {
-      C.job = await core.api('/api/v1/bulk/build', { id: d.id, channel: S.channel || d.channel || 'shopee', sheet: d.sheet, descCol: d.cols.desc, country: core.home(), lang: core.L, items, ...(notify ? { notify } : {}),
+      C.job = await core.api('/api/v1/bulk/build', { id: d.id, channel: S.channel || d.channel || 'shopee', sheet: d.sheet, descCol: d.cols.desc, country: core.home(), lang: core.L, items, ...(notify ? { notify } : {}), ...(core.ticket ? { ticket: core.ticket } : {}),
         check: { skipModels: k.models.length, skipRows: k.skip.length, by: k.by, asOf: k.asOf } });
       C.skip = { ...C.skip, n: C.job.check?.skipModels ?? C.skip.n, rows: C.job.check?.skipRows ?? C.skip.rows };
       C.api = '/api/v1/bulk/jobs/' + C.job.id;
+      if (core.ticket && window.BulkTicket) BulkTicket.refresh();   // 요청 티켓: To Do → In Progress
       core.remember(C.job.id);
       C.units = units(C.job); C.starting = null; ready();
       C.push = true; listen(core);

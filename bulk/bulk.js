@@ -37,7 +37,9 @@
   }).catch(() => {});
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
-  const core = () => ({ S, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
+  // 요청 티켓에서 연 제작 (2026-12-03, bulk-ticket.js · requests-flow.js): ?ticket=CLIA-12 — 위에 티켓 줄 · 준비 시작이 티켓에 붙는다. 없으면 지금 그대로
+  const TICKET = /^[A-Z0-9]{1,10}-\d{1,7}$/.test(qs.get('ticket') || '') ? qs.get('ticket') : '';
+  const core = () => ({ S, d: S.data, L, home: () => home, api, esc, ticket: TICKET, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
   const cName = (c) => ((T.cn || TX.en.cn)[c]) || String(c || '').toUpperCase();
   let home = String(qs.get('corp') || '').toLowerCase();
   const DIVS = ['MS', 'IT', 'HS', 'ES'];
@@ -62,6 +64,7 @@
   }
   api('/api/v1/bulk/config').then((c) => { S.cfg = c; if (S.data) refresh(); }).catch(() => {});
   $('close').onclick = () => {
+    if (TICKET && !EMBED) { location.href = `/requests/?key=${encodeURIComponent(TICKET)}${L === 'en' ? '' : '&lang=' + L}`; return; }   // 티켓으로 돌아간다
     if (EMBED && parent !== window) parent.postMessage('clia-bulk-close', '*');   // 작업은 서버에서 계속된다
     else if (history.length > 1) history.back(); else location.href = '/clia/';
   };
@@ -964,7 +967,8 @@
     S.autoDl = !longJob;   // 오래 걸리는 작업은 자동 다운로드 대신 '다시 받기' 버튼 · 메일
     S.busy = true; refresh();
     try {
-      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()) });
+      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()), ...(TICKET ? { ticket: TICKET } : {}) });
+      if (TICKET && window.BulkTicket) BulkTicket.refresh();   // To Do → In Progress
       S.force = new Set(); S.redo = new Set(); S.ack = new Set();
       store.set(lastKey, { job: j.id, file: S.data.fileName, at: Date.now() });
       S.job = j; openXp(est, longJob);
@@ -1012,7 +1016,21 @@
         attach(new File([blob], c.fileName || 'clinic.xlsx', { type: blob.type }));
       } catch (e) { fail('other', { error: e.message }); }
     })();
-  } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) resume(qs.get('job'));
+  } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) { resume(qs.get('job')); if (TICKET && window.BulkTicket) BulkTicket.boot(core()); }
+  else if (TICKET && window.BulkTicket) {   // 티켓: 붙은 작업이 있으면 이어 보기 · 없으면 티켓에 첨부된 마켓 엑셀을 바로 첨부 · 둘 다 없으면 지금처럼 올리기
+    BulkTicket.boot(core()).then(async (tk) => {
+      if (!tk) return;
+      if (tk.job) return resume(tk.job);
+      const a = (tk.attachments || []).find((x) => /\.xlsx$/i.test(x.filename));
+      if (!a) return;
+      try {
+        const r = await fetch(`/api/v1/requests/${encodeURIComponent(TICKET)}/attachments/${encodeURIComponent(a.id)}`);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const blob = await r.blob();
+        attach(new File([blob], a.filename, { type: blob.type }));
+      } catch (e) { fail('other', { error: e.message }); }
+    });
+  }
   else {
     pastUploads();
   }
