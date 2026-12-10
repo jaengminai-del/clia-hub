@@ -5,6 +5,8 @@
  *   GET  /api/v1/auth/me                       → { mode, user | null, pending(관리자만), roles, corps }
  *   POST /api/v1/auth/signup/code { email, lang }  → 메일로 6자리 인증 코드 (10분 · 5번 틀리면 끝 · 60초 뒤 다시 · 메일당 한 시간 5번)
  *   POST /api/v1/auth/signup  { email(= ID), code, password, password2, firstName, lastName, team, corporation(uk·de·th·sg·sa · hq · hsad · hsadth · other), company(other 일 때) }  — 역할은 관리자가 승인하면서  → 승인 대기로 만들고 로그인 (승인 전엔 안내만). AUTH_ADMIN_EMAILS 면 바로 admin
+ *   GET  /api/v1/auth/join?token=              → 가입 초대 링크 (/auth/#join=<토큰>, 2026-12-10): { role, corporation, orgName, exp } · 끄거나 만료 410 link_invalid
+ *        가입은 위 signup 에 join: <토큰> — 소속 · 역할 · 담당 법인은 링크의 것, 바로 활성 (승인 대기 · 관리자 알림 메일 없음)
  *   POST /api/v1/auth/login   { email, password }   → 세션 쿠키. 틀리면 같은 답 (bad_login) · 5번 틀리면 15분 잠금 · 주소당 30번
  *   POST /api/v1/auth/logout
  *   POST /api/v1/auth/password/code { lang }        → 로그인한 본인 메일로 6자리 코드 (비밀번호 바꾸기 — 메일 주인임을 다시 확인)
@@ -24,6 +26,9 @@
  *   POST /api/v1/accounts/:id/{approve|reject|update|suspend|activate}  { role, corps, name }
  *   POST /api/v1/accounts/:id/reset-link { send, lang } → { url, expiresAt } (관리자는 비밀번호를 볼 수 없다 — 링크만)
  *   GET  /api/v1/accounts/:id/events           → 계정 기록
+ *   GET  /api/v1/accounts/join-links           → { links } 가입 초대 링크 (만든 사람 · 소속 · 역할 · 만료 · 가입 수 · 상태 on|off|expired)
+ *   POST /api/v1/accounts/join-links { corporation(hsadth · uk · de · th · sg · sa), role(editor · manager · viewer), days(1~30, 기본 14) } → { link }
+ *   POST /api/v1/accounts/join-links/:id/off   → 끄기 (다시 켜지 않는다 — 새로 만든다)
  */
 const express = require('express');
 const store = require('./store');
@@ -51,7 +56,7 @@ router.use(['/api/v1/auth', '/api/v1/accounts'], (req, res, next) => {
 const userOf = (req) => (req.user && req.user.kind === 'user' ? store.byId(req.user.id) : null);
 // ── 계정 원본은 하나 (2026-12-04, auth/peer.js) ──
 // staging (AUTH_PEER_URL): 계정을 바꾸는 것은 운영 어드민에서 — 가입 · 비밀번호 · 초대 · 만들기 · 승인 · 중지는 409 peer_managed (역할 · 법인 update 만 staging 에 남는다)
-const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password)$/];
+const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/join-links(\/|$)/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password)$/];
 router.use((req, res, next) => {
   if (!peer.client() || req.method === 'GET' || !PEER_MANAGED.some((r) => r.test(req.path))) return next();
   res.status(409).json({ error: 'peer_managed', code: 'peer_managed', manage: peer.base() + '/admin/accounts/' });
@@ -156,13 +161,17 @@ router.post('/api/v1/auth/signup', json, async (req, res) => {
   if (!String(b.firstName || '').trim()) return err(res, { error: 'first_name_required' });
   if (!String(b.lastName || '').trim()) return err(res, { error: 'last_name_required' });
   if (!b.team || !String(b.team).trim()) return err(res, { error: 'team_required' });
+  const join = b.join != null && b.join !== '' ? String(b.join) : null;   // 가입 초대 링크 — 소속은 링크의 것 (적은 값은 안 본다)
+  const jl = join ? await store.peekJoin(join) : null;
+  if (join && !jl) return err(res, { error: 'link_invalid', status: 410 });   // 코드를 쓰기 전에 (끈 링크로 코드만 날리지 않게)
+  if (jl) { b.corporation = jl.corporation; b.company = ''; }
   const org = String(b.corporation || '').toLowerCase();
   if (!roles.ORGS.includes(org)) return err(res, { error: 'corp_required' });
   if (org === 'other' && !String(b.company || '').trim()) return err(res, { error: 'company_required' });
   if (pre) return err(res, { error: pre });
   if (verifyOn()) { const v = await store.useCode(b.email, b.code); if (v.error) return err(res, v); }
-  const r = await store.signup({ email: b.email, firstName: b.firstName, lastName: b.lastName, password: b.password, corporation: b.corporation, company: b.company, team: b.team, lang: b.lang });
-  if (r.error) return err(res, { ...r, status: r.error === 'email_taken' ? 409 : 400 });
+  const r = await store.signup({ email: b.email, firstName: b.firstName, lastName: b.lastName, password: b.password, corporation: b.corporation, company: b.company, team: b.team, lang: b.lang, ...(join ? { join } : {}) });
+  if (r.error) return err(res, { ...r, status: r.status || (r.error === 'email_taken' ? 409 : 400) });
   if (r.account.status === 'pending') {   // 가입한 사람에게 접수 메일 · 관리자들에게 새 가입 알림
     sendAcc('signup_received', r.account, req);
     const admins = store.activeAdmins().map((x) => x.email);
@@ -170,6 +179,11 @@ router.post('/api/v1/auth/signup', json, async (req, res) => {
   }
   setCookie(req, res, store.newSession(r.account.id), SESSION_MS());
   res.json({ user: store.view(r.account) });
+});
+router.get('/api/v1/auth/join', async (req, res) => {
+  const j = await store.peekJoin(String(req.query.token || ''));
+  if (!j) return err(res, { error: 'link_invalid', status: 410 });
+  res.json(j);
 });
 router.post('/api/v1/auth/login', json, async (req, res) => {
   const b = req.body || {};
@@ -301,6 +315,23 @@ router.post('/api/v1/accounts', admin, json, async (req, res) => {
   let sent = false;
   if (b.send) sent = await sendLink(r.account, r.link, 'invite', b.lang, req).then(() => true, () => false);
   res.json({ account: store.view(r.account), url: `${base(req)}/auth/#invite=${r.link.token}`, expiresAt: r.link.exp, sent });
+});
+// 가입 초대 링크 (관리자, 2026-12-10)
+const joinUrl = (req, l) => `${base(req)}/auth/#join=${l.token}`;
+const joinView = (req, l) => { const by = store.byId(l.by), off = l.off ? store.byId(l.offBy) : null;
+  return { id: l.id, url: joinUrl(req, l), corporation: l.corporation, orgName: roles.ORG_NAME[l.corporation] || '', role: l.role, by: by ? by.name || by.email : '', at: l.at, exp: l.exp,
+    off: l.off || null, offBy: off ? off.name || off.email : '', joins: l.joins.length, state: l.off ? 'off' : l.exp <= Date.now() ? 'expired' : 'on' }; };
+router.get('/api/v1/accounts/join-links', admin, async (req, res) => res.json({ links: (await store.listJoins()).map((l) => joinView(req, l)), maxDays: store.JOIN_MAX_DAYS }));
+router.post('/api/v1/accounts/join-links', admin, json, async (req, res) => {
+  const b = req.body || {};
+  const r = await store.createJoin(req.admin.id, { corporation: b.corporation, role: b.role, days: b.days });
+  if (r.error) return err(res, r);
+  res.json({ link: joinView(req, r.link) });
+});
+router.post('/api/v1/accounts/join-links/:id/off', admin, async (req, res) => {
+  const r = await store.offJoin(req.admin.id, req.params.id);
+  if (r.error) return err(res, r);
+  res.json({ link: joinView(req, r.link) });
 });
 for (const op of ['approve', 'reject', 'update', 'suspend', 'activate']) {
   router.post(`/api/v1/accounts/:id/${op}`, admin, json, async (req, res) => {
