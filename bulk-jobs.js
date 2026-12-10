@@ -421,7 +421,8 @@ function jobView(j) {
     check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length,
       changes: units(its).filter((u) => u.every((x) => x.check === 'changes')).length, changesGate: changesGate(),
       finalCheck: j.finalCheck ? { by: j.finalCheck.by, at: j.finalCheck.at } : null,
-      buChecks: Object.fromEntries(Object.entries(j.buChecks || {}).map(([k, v]) => [k, { by: v.by, org: v.org || '', at: v.at, n: v.n }])) } : null,   // BU 별 체크리스트 (2026-12-10)   // Review complete 체크리스트 (2026-12-08)
+      buChecks: Object.fromEntries(Object.entries(j.buChecks || {}).map(([k, v]) => [k, { by: v.by, org: v.org || '', at: v.at, n: v.n }])),
+      dl: buState(j) } : null,   // 받기 메뉴: BU 마다 남은 수 · 체크리스트 (BU 별 받기, 2026-12-10)   // BU 별 체크리스트 (2026-12-10)   // Review complete 체크리스트 (2026-12-08)
     // 공유 링크 (bulk-share.js): 켜져 있으면 만료 시각만 — 토큰은 서버에 해시로만 있다
     share: shareInfo(j), fixShare: shareInfo(j, 'fix'),   // 수정용 링크 (Fix = Build, role 'fix') — 따로 하나
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
@@ -1342,6 +1343,25 @@ async function fixRedo(j, u, by, org) {
 // 승인된 것만 지금 받기: 승인(지금 내용 그대로)된 행만 채운 엑셀 — 나머지 행은 올린 원래 내용. Archive 기록은 하지 않는다 (전체 받기 때만)
 const approvedCurrent = (j, it) => included(it) && !exportBlocked(it) && isCurrentRow(j, it) && it.check === 'ok' &&
   it.checkedHash === it.hash && it.checkedChannel === j.channel && it.checkedContentDigest === it.contentDigest;
+// 올린 파일 + 그 행들(승인된 지금 내용)만 채운 엑셀 — 나머지 행은 올린 원래 내용 (칸만 고친다 · 행 · 열 · 시트는 그대로). skuRow: SKU 를 채울 행
+async function fillApproved(j, rows, skuRow = () => true) {
+  const texts = await loadTexts(j);
+  const up = await readUpload(j.upload);
+  if (!up) return { status: 404, error: 'uploaded file expired' };
+  const wb = await xlsx.load(up.buf);
+  if (!wb.sheets.find((x) => x.path === j.sheet)) return { status: 404, error: 'sheet not found' };
+  const proofs = {};
+  for (const it of rows) {
+    const t = texts.get(it.row);
+    if (t == null || digest(t) !== it.contentDigest) return { status: 409, error: 'Some PDPs need review again', code: 'pdp_export_blocked' };
+    wb.setCell(j.sheet, it.row, j.descCol, t);
+    proofs[it.row] = { hash: it.hash, contentDigest: it.contentDigest };
+  }
+  for (const x of j.skus || []) if (j.skuCol && skuRow(x.row)) wb.setCell(j.sheet, x.row, j.skuCol, x.sku);
+  const bytes = await wb.save();
+  if (!(await workbookMatches(j, bytes, proofs))) return { status: 409, error: 'Written PDP cells differ from review', code: 'pdp_export_blocked' };
+  return { bytes };
+}
 function deliverApproved(j) {
   return transact(j, async () => {
     if (j.status !== 'ready' || !j.check) return { status: 404, error: 'file not ready' };
@@ -1350,22 +1370,47 @@ function deliverApproved(j) {
     if (denial) return denial;
     const rows = j.items.filter((it) => approvedCurrent(j, it));
     if (!rows.length) return { status: 409, error: 'nothing approved yet', code: 'none_approved' };
-    const texts = await loadTexts(j);
-    const up = await readUpload(j.upload);
-    if (!up) return { status: 404, error: 'uploaded file expired' };
-    const wb = await xlsx.load(up.buf);
-    if (!wb.sheets.find((x) => x.path === j.sheet)) return { status: 404, error: 'sheet not found' };
-    const proofs = {};
-    for (const it of rows) {
-      const t = texts.get(it.row);
-      if (t == null || digest(t) !== it.contentDigest) return { status: 409, error: 'Some PDPs need review again', code: 'pdp_export_blocked' };
-      wb.setCell(j.sheet, it.row, j.descCol, t);
-      proofs[it.row] = { hash: it.hash, contentDigest: it.contentDigest };
-    }
-    for (const x of j.skus || []) if (j.skuCol) wb.setCell(j.sheet, x.row, j.skuCol, x.sku);
-    const bytes = await wb.save();
-    if (!(await workbookMatches(j, bytes, proofs))) return { status: 409, error: 'Written PDP cells differ from review', code: 'pdp_export_blocked' };
-    return { bytes, rows: units(rows).length };
+    const r = await fillApproved(j, rows);
+    return r.error ? r : { bytes: r.bytes, rows: units(rows).length };
+  });
+}
+// ── BU 별 받기 (2026-12-10 장혁님 요청): BU(MS · IT · HS · ES)마다 승인자 · 제작자가 달라, 한 BU 가 끝나면 그 BU 만 먼저 받는다 ──
+//   열리는 때: 그 BU 의 제품이 모두 끝나고(지금 내용 그대로 승인 · 빼기 — BU 체크리스트 buCheck 와 같은 기준) 그 BU 체크리스트까지 확인했을 때.
+//   파일: 올린 엑셀 그대로에 그 BU 의 승인된 행만 채운다 — 다른 BU 의 행 · 뺀 행은 원래 내용 (행 · 열 · 시트는 전체 받기와 같다).
+//   BU 를 모르는 제품(lg.com 주소로 분류 못 함 — buOf 'Other')은 BU 별 받기에 없다 (전체 받기에만). 전체 받기(deliver)는 그대로
+const BUS = ['MS', 'IT', 'HS', 'ES'];
+/** 받기 메뉴가 그리는 것 → { left(작업 전체에서 아직 안 끝난 제품 수), bus: [{ bu, n, left, checked }] } · 끝나지 않은 작업 · 일반 Bulk 는 null */
+function buState(j) {
+  if (!j.check || j.status !== 'ready') return null;
+  const approvals = require('./approvals');
+  const pend = approvals.gateOn() ? new Set(approvals.pendingOf(j.items, j.channel).map((x) => x.slug).filter(Boolean)) : null;
+  const open = (u) => !u.every((x) => x.check === 'removed' || (approvedCurrent(j, x) && !(pend && pend.has(x.slug))));
+  return { left: units(j.items).filter(open).length,
+    bus: BUS.map((bu) => [bu, buUnits(j, bu)]).filter(([, us]) => us.length)
+      .map(([bu, us]) => ({ bu, n: us.length, left: us.filter(open).length, checked: !!((j.buChecks || {})[bu] || j.finalCheck) })) };
+}
+function buDenial(j, bu) {
+  if (j.status !== 'ready' || !j.check) return { status: 404, error: 'file not ready' };
+  if (skuConflict(j)) return { status: 409, error: 'SKU and PDP description must use different columns', code: 'sku_description_conflict' };
+  const st = buState(j).bus.find((x) => x.bu === bu);
+  if (!st) return { status: 400, error: 'unknown BU', code: 'unknown_bu' };
+  if (st.left) return { status: 409, error: 'This BU still has products to review', code: 'bu_not_done', left: st.left };
+  if (!st.checked) return { status: 409, error: 'Confirm the checklist for this BU first', code: 'bu_not_checked' };
+  return null;
+}
+function deliverBu(j, bu) {
+  return transact(j, async () => {
+    const denial = buDenial(j, bu);
+    if (denial) return denial;
+    const mine = new Set(j.items.filter((it) => buOf(it) === bu).map((it) => it.row));
+    const rows = j.items.filter((it) => mine.has(it.row) && approvedCurrent(j, it));
+    const r = await fillApproved(j, rows, (row) => mine.has(row));
+    if (r.error) return r;
+    const denied = buDenial(j, bu);
+    if (denied) return denied;
+    // 마켓에 올라갈 파일이라 Archive 에도 (archive.js) — 그 BU 의 행만 고쳐 적고, 먼저 내준 다른 BU 의 기록은 그대로 둔다
+    require('./archive').recordDelivery(j, r.bytes, [...mine]);
+    return { bytes: r.bytes, rows: units(rows).length };
   });
 }
 
@@ -1745,5 +1790,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

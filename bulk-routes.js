@@ -691,21 +691,26 @@ router.post('/api/v1/bulk/jobs/:job/fix/save', async (req, res) => {
   res.json(bulkJobs.fixView(j));
 });
 
-router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
-  const j = await bulkJobs.getJob(req.params.job);
+// 엑셀 내주기 — 작업 화면과 공유 링크(bulk-share.js)가 같이 쓴다. ?bu=HS 면 그 BU 만 (2026-12-10, bulk-jobs.js deliverBu):
+//   안 끝난 BU · 체크리스트 전이면 409, 파일 이름 끝에 _HS, Activity 한 줄에 BU · 제품 수 (엑셀 내용 · 열은 전체 받기와 같은 규칙 — 기록 열 없음)
+async function sendFile(req, res, j, via = {}) {
   if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
+  const bu = typeof req.query.bu === 'string' ? req.query.bu.trim().toUpperCase().slice(0, 20) : '', approved = !bu && req.query.approved === '1';
   // 승인된 것만 지금 받기 (Review 의 작은 링크, 2026-12-08) — 나머지 행은 원래 내용
-  const result = req.query.approved === '1' ? await bulkJobs.deliverApproved(j) : await bulkJobs.deliver(j);
+  const result = bu ? await bulkJobs.deliverBu(j, bu) : approved ? await bulkJobs.deliverApproved(j) : await bulkJobs.deliver(j);
   if (result.error) return res.status(result.status).json(result);
   // 받은 사람 (2026-12-10 Activity): 매번 기록 · 작업에는 마지막으로 받은 사람 (화면 위 한 줄)
   const who = require('./auth/guard').actorOf(req);
-  j.downloadedBy = { name: who.by || '', org: who.org || '', at: Date.now(), ...(req.query.approved === '1' ? { approved: true } : {}) };
-  if (req.query.approved !== '1' && !j.downloadedAt) j.downloadedAt = Date.now();   // 지난 업로드: 「Downloaded」
+  j.downloadedBy = { name: who.by || '', org: who.org || '', at: Date.now(), ...(bu ? { bu } : approved ? { approved: true } : {}) };
+  if (!bu && !approved && !j.downloadedAt) j.downloadedAt = Date.now();   // 지난 업로드: 「Downloaded」 — 전체 받기만 (BU 하나만 받은 작업은 아직 다 받은 것이 아니다)
   bulkJobs.persistNow(j).catch(() => {});
-  require('./review-log').append([{ job: j.id, action: 'download', by: who.by || '', org: who.org, actor: who.actor, via: 'direct', channel: j.channel, comment: req.query.approved === '1' ? 'approved' : '' }])
+  require('./review-log').append([{ job: j.id, action: 'download', by: who.by || '', org: who.org, actor: who.actor, via: via.via || 'direct', share: via.share, channel: j.channel,
+    ...(bu ? { bu, n: result.rows } : {}), comment: approved ? 'approved' : '' }])
     .catch((e) => console.warn('[bulk] activity', e.message));
-  res.set('Content-Disposition', `attachment; filename="clia-bulk.xlsx"; filename*=UTF-8''${encodeURIComponent(j.outName)}`);
+  const name = bu ? String(j.outName || 'clia-bulk.xlsx').replace(/(\.xlsx)?$/i, `_${bu}$1`) : j.outName;
+  res.set('Content-Disposition', `attachment; filename="clia-bulk.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`);
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);
-});
+}
+router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => sendFile(req, res, await bulkJobs.getJob(req.params.job)));
 
-module.exports = { router, _logBuild: logBuild, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };
+module.exports = { router, sendFile, _logBuild: logBuild, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };

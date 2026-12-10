@@ -1293,8 +1293,9 @@
     const sy = C.units.filter(sysHold).length;   // 서버에서 끝내 준비하지 못한 행 (엑셀에는 원래 내용 그대로)
     return `${CK}<b>${core.esc(T.doneT(ck.confirmed || 0))}</b><span>${core.esc([ck.removed ? T.removed(ck.removed) : '', ck.skipModels ? T.skipped(ck.skipModels) : '', sy ? T.sysN(sy) : '', C.job.channel === 'tiktok' ? T.tkFirst : ''].filter(Boolean).join(' · '))}</span>`; };
   // 받기: 승인이 다 끝나야 서버가 file 을 준다 (2026-12-09) — 없으면 잠긴 버튼 (누를 수 없음)
-  const dlBtn = (core) => (C.job.file ? `<a class="dk-act pri" id="ckDl" href="${core.esc(C.job.file)}" download>${core.esc(C.T.dl)}</a>`
-    : `<button class="dk-act pri" id="ckDl" type="button" disabled aria-disabled="true">${core.esc(C.T.dlLock)}</button>`);
+  //   BU 가 있는 작업은 같은 버튼이 메뉴를 연다 (All · BU 하나 — bulk-review.js 받기 메뉴, 2026-12-10)
+  const dlBtn = (core) => ((window.BulkReview && BulkReview.dlButton(core, true)) || (C.job.file ? `<a class="dk-act pri" id="ckDl" href="${core.esc(C.job.file)}" download>${core.esc(C.T.dl)}</a>`
+    : `<button class="dk-act pri" id="ckDl" type="button" disabled aria-disabled="true">${core.esc(C.T.dlLock)}</button>`));
   // 끝: 준비된 것을 한 번에 확인 (승인 기록 via 'bulk' + 본 이미지 해시) → 받기. 시트는 설명 칸이 빈 채로 미리 보이고, 확인하면 채워진다
   async function finishView(core, go) {   // go: 그리드의 '확인하고 받기'로 왔으면 바로 확인 → 받기
     const T = C.T, e = core.esc;

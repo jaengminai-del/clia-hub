@@ -1,0 +1,232 @@
+// BU 별 받기 (2026-12-10, bulk-jobs.js deliverBu · bulk-routes.js sendFile · bulk-share.js /file): 합성 Shopee 엑셀로
+//   한 BU 가 끝나면(승인 · 빼기 + 그 BU 체크리스트) 그 BU 만 받는다 — 안 끝난 BU · 전체는 409.
+//   파일은 올린 엑셀 그대로(시트 · 행 · 열 · 서식)에 그 BU 의 승인된 행만 채운 것. Activity 한 줄, 공유 링크, Archive 배치 기록.
+// 버킷 · 메일 · 이미지 CDN 은 끈다 (실제 마켓 · 버킷 · 운영 데이터에 닿지 않는다).
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash, randomBytes } = require('node:crypto');
+const { once } = require('node:events');
+const JSZip = require('jszip');
+const express = require('express');
+
+const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-bu-archive-'));
+process.env.ARCHIVE_DIR = ROOT;
+process.env.ARCHIVE_IMG_SHARP = '0';
+process.on('exit', () => fs.rmSync(ROOT, { recursive: true, force: true }));
+const jobs = require('../bulk-jobs');
+const archive = require('../archive');
+const routes = require('../bulk-routes');
+const share = require('../bulk-share');
+const reviewLog = require('../review-log');
+const crawler = require('../crawler-routes');
+const store = require('../crawl-store');
+const xlsx = require('../bulk-xlsx');
+const fx = require('./fixtures/market-xlsx.cjs');
+
+const SHEET = 'xl/worksheets/sheet1.xml', DESC = 3;   // 합성 Shopee 엑셀: 상품은 6~11행, 설명은 C 열
+const get = global.fetch;   // 이 테스트 서버를 부를 때 (아래에서 global.fetch 는 마켓 CDN 흉내로 바꾼다)
+const sha = (t) => createHash('sha256').update(t).digest('hex');
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a5b00000000049454e44ae426082', 'hex');
+// 행 → lg.com 주소 (BU 는 주소로 — bulk-catalog.js classifyUrl): MS 6 · 7 / HS 8 · 9 / ES 10 / 11행은 주소 없음 (BU 모름)
+const URLS = { 6: 'tvs/oled-tvs/oled65c5psa', 7: 'tvs/qned/55qned80tsa', 8: 'refrigerators/side-by-side/gc-x257cses', 9: 'washers/front-load/fv1409s4w', 10: 'air-conditioners/inverter/ig13zn', 11: '' };
+const ROWS = [6, 7, 8, 9, 10, 11];
+const pdp = (row) => `LG PDP ${row}\nhttps://clia.example/media/slices/0123456789abcdef0123/${row}-1.jpg`;
+const ALL_CHECKED = { legal: true, typo: true, usp: true, model: true };
+const seen = (j) => Object.fromEntries(j.items.map((it) => [it.row, { hash: it.hash, contentDigest: it.contentDigest }]));
+const USERS = {   // auth/guard.js identify 가 만드는 모양 (계정 기능이 켜진 서버)
+  editor: { kind: 'user', id: 'acc-editor', name: 'Mina Park', role: 'editor', status: 'active', corps: ['th'], all: false, account: { corporation: 'hsad', corps: ['th'] } },
+  manager: { kind: 'user', id: 'acc-manager', name: 'Somchai Jaidee', role: 'manager', status: 'active', corps: ['th'], all: false, account: { corporation: 'th', corps: ['th'] } },
+  sg: { kind: 'user', id: 'acc-sg', name: 'Wei Tan', role: 'editor', status: 'active', corps: ['sg'], all: false, account: { corporation: 'sg', corps: ['sg'] } },
+};
+
+async function fixture(t, { country = 'th' } = {}) {   // country: Archive 기록은 나라마다 따로 — 테스트끼리 섞이지 않게
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-bu-out-'));
+  const old = crawler.OUT_DIR, env = { APPROVAL_GATE: process.env.APPROVAL_GATE, ACCOUNTS: process.env.ACCOUNTS };
+  crawler.OUT_DIR = out; process.env.APPROVAL_GATE = '0'; delete process.env.ACCOUNTS;
+  for (const r of ROWS) { fs.mkdirSync(path.join(out, `p${r}`)); fs.writeFileSync(path.join(out, `p${r}`, 'mirror.json'), '{"sections":[]}'); }
+  t.mock.method(store, 'putBuffer', async () => true);
+  t.mock.method(store, 'getBuffer', async () => null);
+  t.mock.method(store, 'pushPaths', async () => 0);
+  t.mock.method(global, 'fetch', async (url) => {   // Archive 의 변경 전 이미지 사본 (마켓 CDN 흉내)
+    if (/cf\.shopee\.co\.th/.test(String(url))) return new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } });
+    throw new Error('unexpected fetch ' + url);
+  });
+  const id = randomBytes(8).toString('hex'), src = await fx.shopee();
+  await jobs.saveUpload(id, src, { fileName: 'mass_update_basic_info_th_20261109121726.xlsx' });
+  await archive.recordUpload({ upload: id, buf: src, wb: await xlsx.load(src), ...archive.fromAnalysis(routes.analyze(await xlsx.load(src), 'mass_update_basic_info_th_20261109121726.xlsx')), country, fileName: 'mass_update_basic_info_th_20261109121726.xlsx' });
+  const j = { id, upload: id, status: 'ready', channel: 'shopee', country, sheet: SHEET, descCol: DESC, check: {}, items: [],
+    outName: 'mass_update_basic_info_th_20261109121726-clia-shopee.xlsx', notify: null, base: 'https://example.test', skus: [], skuCol: null };
+  const texts = new Map(ROWS.map((r) => [r, pdp(r)]));
+  for (const r of ROWS) j.items.push({ row: r, slug: `p${r}`, model: `M${r}`, url: URLS[r] ? `https://www.lg.com/th/${URLS[r]}/` : '', status: 'ok', unified: true, hash: sha(pdp(r)).slice(0, 20), contentDigest: sha(pdp(r)), ai: [] });
+  fs.writeFileSync(path.join(jobs.DIR, id, `texts-${id}.json`), JSON.stringify(Object.fromEntries(texts)));
+  await jobs._writeResult(j, texts);
+  t.mock.method(jobs, 'getJob', async (x) => (x === id ? j : null));
+  t.after(() => {
+    crawler.OUT_DIR = old;
+    for (const [k, v] of Object.entries(env)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    share._resetIndex();
+    for (const p of [out, path.join(jobs.DIR, id)]) fs.rmSync(p, { recursive: true, force: true });
+    for (const p of [path.join(jobs.DIR, 'jobs', id + '.json'), path.join(jobs.DIR, 'events', id + '.jsonl'), path.join(jobs.DIR, 'shares.json')]) fs.rmSync(p, { force: true });
+  });
+  return { j, src };
+}
+// 작업 화면 API + 공유 링크 API. x-test-user 머리로 로그인한 사람을 흉내 낸다 (운영은 auth/guard.js middleware)
+async function serve(t) {
+  const app = express();
+  app.use(express.json());
+  app.use((req, res, next) => { const u = USERS[req.get('x-test-user')]; if (u) req.user = u; next(); });
+  app.use(routes.router); app.use(share.router);
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  return 'http://127.0.0.1:' + server.address().port;
+}
+const approve = async (j, rows) => assert.equal((await jobs.checkAction(j, rows, 'ok', 'Somchai', false, seen(j))).ok, true);
+const checklist = async (j, bu) => assert.deepEqual(await jobs.finalCheck(j, ALL_CHECKED, 'Somchai', { bu }), { ok: true });
+async function cells(buf) {
+  const wb = await xlsx.load(buf), o = {};
+  for (const s of wb.sheets) for (const [r, c] of s.rows) for (const [k, v] of c) if (v !== '') o[`${s.name}!${xlsx.colName(k)}${r}`] = v;
+  return o;
+}
+const diff = async (a, b) => { const [x, y] = await Promise.all([cells(a), cells(b)]); return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((k) => x[k] !== y[k]).sort(); };
+async function structure(buf) {   // 칸 값 말고: 시트 · 행 · 칸 위치 · 서식 · 그 밖의 파트 (archive.test.cjs 와 같은 비교)
+  const z = await JSZip.loadAsync(buf), out = {};
+  for (const name of Object.keys(z.files).filter((n) => !z.files[n].dir && n !== 'xl/sharedStrings.xml').sort()) {
+    let x = await z.file(name).async('string');
+    if (/worksheets\/sheet1\.xml$/.test(name)) x = x.replace(/<dimension[^>]*\/>/, '').replace(/<c\b([^>]*?)(?:\/>|>[\s\S]*?<\/c>)/g, (m, a) => `<c${a.replace(/\s+t="[^"]*"/, '')}/>`);
+    out[name] = x;
+  }
+  return out;
+}
+async function shape(buf) {   // 시트마다 [이름, 숨김, 행 수, 가장 넓은 열]
+  return (await xlsx.load(buf)).sheets.map((s) => [s.name, !!s.hidden, s.rows.size, Math.max(0, ...[...s.rows.values()].flatMap((c) => [...c.keys()]))]);
+}
+const nameOf = (res) => decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(res.headers.get('content-disposition'))[1]);
+
+test('one finished BU downloads on its own; unfinished BUs and All stay locked', async (t) => {
+  const { j, src } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  const code = async (q) => { const r = await get(`${api}/file${q}`); return [r.status, r.status === 200 ? '' : (await r.json()).code || '']; };
+  // 처음: 아무것도 못 받는다
+  assert.deepEqual(await code(''), [409, 'pdp_export_blocked']);
+  assert.deepEqual(await code('?bu=MS'), [409, 'bu_not_done']);
+  // MS 두 제품 승인 → 제품은 끝났지만 그 BU 체크리스트 전: 409
+  await approve(j, [6, 7]);
+  assert.deepEqual(await code('?bu=MS'), [409, 'bu_not_checked']);
+  assert.deepEqual(jobs.jobView(j).check.dl, { left: 4, bus: [{ bu: 'MS', n: 2, left: 0, checked: false }, { bu: 'HS', n: 2, left: 2, checked: false }, { bu: 'ES', n: 1, left: 1, checked: false }] });
+  await checklist(j, 'MS');
+  // MS 만 열린다 — 다른 BU · 전체는 그대로 409, 이 작업에 없는 BU(IT) · BU 모름(Other) · 엉뚱한 값은 400
+  const res = await get(`${api}/file?bu=MS`, { headers: { 'x-test-user': 'editor' } });
+  assert.equal(res.status, 200);
+  assert.equal(nameOf(res), 'mass_update_basic_info_th_20261109121726-clia-shopee_MS.xlsx');
+  const ms = Buffer.from(await res.arrayBuffer());
+  const hs = await get(`${api}/file?bu=HS`);
+  assert.deepEqual([hs.status, await hs.json()].map((x) => (x.code ? [x.code, x.left] : x)), [409, ['bu_not_done', 2]]);
+  assert.deepEqual(await code('?bu=ES'), [409, 'bu_not_done']);
+  assert.deepEqual(await code(''), [409, 'pdp_export_blocked']);
+  assert.deepEqual(await code('?approved=1'), [409, 'pdp_export_blocked']);
+  for (const bad of ['IT', 'Other', 'XX', '../x']) assert.deepEqual(await code('?bu=' + encodeURIComponent(bad)), [400, 'unknown_bu'], bad);
+  assert.equal((await get(`${api}/file?bu=ms`)).status, 200, 'the BU name is not case sensitive');
+  // 파일: 그 BU 의 승인된 행의 설명 칸만 바뀌었다 — 시트 · 행 · 열 · 서식은 올린 파일 그대로
+  assert.deepEqual(await diff(src, ms), ['Template!C6', 'Template!C7']);
+  assert.deepEqual([(await cells(ms))['Template!C6'], (await cells(ms))['Template!C7']], [pdp(6), pdp(7)]);
+  assert.deepEqual(await structure(ms), await structure(src));
+  assert.deepEqual(await shape(ms), await shape(src));
+  // 작업 보기: 전체 받기 주소는 아직 없고, 메뉴에 그릴 BU 상태만
+  const v = jobs.jobView(j);
+  assert.deepEqual([v.file, !!v.dlLock, v.check.dl.bus.map((x) => [x.bu, x.left, x.checked])], [null, true, [['MS', 0, true], ['HS', 2, false], ['ES', 1, false]]]);
+  // Activity: 받은 사람 · BU · 제품 수 한 줄 (엑셀에는 아무 기록도 없다 — 위 비교). 전체를 받은 것은 아니다 (지난 업로드의 「Downloaded」 아님)
+  await new Promise((r) => setTimeout(r, 30));
+  const evs = (await reviewLog.forJob(j.id)).filter((x) => x.action === 'download');
+  assert.deepEqual(evs.map((x) => [x.bu, x.n, x.by, x.org || '', x.via]), [['MS', 2, '', '', 'direct'], ['MS', 2, 'Mina Park', 'HSAD TH', 'direct']]);
+  assert.deepEqual([j.downloadedBy.bu, j.downloadedAt], ['MS', undefined]);
+  assert.equal(jobs._summarize(j).state === 'got', false);
+});
+
+test('BU file keeps the full workbook: removed rows and other BUs stay as uploaded, and matches the full file row for row', async (t) => {
+  const { j, src } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  const file = async (q) => { const r = await get(`${api}/file${q}`); assert.equal(r.status, 200, q); return [Buffer.from(await r.arrayBuffer()), nameOf(r)]; };
+  // HS: 8행 승인 · 9행 빼기 → 끝 (체크리스트는 그 BU 의 제품이 다 끝나야 남길 수 있다)
+  await approve(j, [8]);
+  assert.equal((await jobs.finalCheck(j, ALL_CHECKED, 'Somchai', { bu: 'HS' })).code, 'bu_not_done');
+  assert.equal((await jobs.checkAction(j, [9], 'remove', 'Somchai')).ok, true);
+  await checklist(j, 'HS');
+  const [hs, hsName] = await file('?bu=HS');
+  assert.match(hsName, /-clia-shopee_HS\.xlsx$/);
+  assert.deepEqual(await diff(src, hs), ['Template!C8'], 'the removed row and the other BUs keep the uploaded content');
+  assert.deepEqual(await structure(hs), await structure(src));
+  // 받은 뒤 그 BU 의 제품에 수정 요청 → 다시 잠긴다 (서버가 매번 본다)
+  assert.equal((await jobs.checkAction(j, [8], 'changes', 'Somchai', false, null, { comment: 'wrong energy label' })).ok, true);
+  assert.equal((await get(`${api}/file?bu=HS`)).status, 409);
+  await approve(j, [8]);
+  assert.equal((await get(`${api}/file?bu=HS`)).status, 200);
+  // 나머지도 끝내면 전체가 열린다 — BU 를 모르는 11행은 전체에만 들어간다
+  await approve(j, [6, 7, 10, 11]);
+  assert.equal((await get(`${api}/file?bu=MS`)).status, 409, 'each BU still needs its own checklist');
+  await checklist(j, 'MS'); await checklist(j, 'ES');
+  const [all, allName] = await file('');
+  assert.equal(allName, j.outName);
+  const [ms] = await file('?bu=MS'), [es] = await file('?bu=ES'), [hs2] = await file('?bu=HS');
+  assert.deepEqual(await diff(src, all), ['Template!C10', 'Template!C11', 'Template!C6', 'Template!C7', 'Template!C8']);
+  assert.deepEqual(await diff(src, ms), ['Template!C6', 'Template!C7']);
+  assert.deepEqual(await diff(src, es), ['Template!C10']);
+  assert.deepEqual(await diff(src, hs2), ['Template!C8']);
+  const A = await cells(all);
+  for (const [buf, keys] of [[ms, ['C6', 'C7']], [es, ['C10']], [hs2, ['C8']]]) { const c = await cells(buf); for (const k of keys) assert.equal(c['Template!' + k], A['Template!' + k]); }
+  for (const buf of [ms, es, hs2]) { assert.deepEqual(await shape(buf), await shape(all)); assert.deepEqual(await structure(buf), await structure(all)); }   // 행 수 · 열 · 시트 · 서식이 전체 파일과 같다
+  assert.ok(j.downloadedAt > 0, 'a full download marks the job as downloaded');
+});
+
+test('share link: Excel only for a signed-in account that may download, with the same BU lock', async (t) => {
+  const { j } = await fixture(t), base = await serve(t);
+  await approve(j, [6, 7]); await checklist(j, 'MS');
+  const made = await (await get(`${base}/api/v1/bulk/jobs/${j.id}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
+  const api = `${base}/api/v1/share/${made.url.split('/').pop()}`;
+  const as = (who, p) => get(api + p, who ? { headers: { 'x-test-user': who } } : {});
+  // 계정 기능이 꺼진 서버 (로그인이 없다): 예전처럼 공유 링크로는 받지 못한다
+  assert.equal((await as(null, '/file?bu=MS')).status, 404);
+  assert.equal((await as(null, '/file')).status, 404);
+  assert.equal((await (await as(null, '')).json()).dl, false);
+  // 계정 기능이 켜진 서버: 로그인한 사람만 보고, 엑셀은 역할이 엑셀 받기를 가진 담당 법인 계정만
+  process.env.ACCOUNTS = 'on';
+  assert.equal((await as(null, '/file?bu=MS')).status, 401);
+  assert.deepEqual([(await as('manager', '/file?bu=MS')).status, (await (await as('manager', '')).json()).dl], [403, false]);
+  assert.deepEqual([(await as('sg', '/file?bu=MS')).status, (await (await as('sg', '')).json()).dl], [403, false]);
+  const view = await (await as('editor', '')).json();
+  assert.deepEqual([view.dl, view.file, view.id, view.check.dl.bus.map((x) => [x.bu, x.left, x.checked])], [true, undefined, undefined, [['MS', 0, true], ['HS', 2, false], ['ES', 1, false]]]);
+  const ok = await as('editor', '/file?bu=MS');
+  assert.deepEqual([ok.status, nameOf(ok), ok.headers.get('cache-control')], [200, 'mass_update_basic_info_th_20261109121726-clia-shopee_MS.xlsx', 'no-store']);
+  assert.deepEqual([(await as('editor', '/file?bu=HS')).status, (await as('editor', '/file')).status, (await as('editor', '/file?bu=Other')).status], [409, 409, 400]);
+  await new Promise((r) => setTimeout(r, 30));
+  const ev = (await reviewLog.forJob(j.id)).find((x) => x.action === 'download');
+  assert.deepEqual([ev.bu, ev.n, ev.by, ev.org, ev.via, ev.share, ev.actor], ['MS', 2, 'Mina Park', 'HSAD TH', 'share', made.id, 'acc-editor']);
+  // 공유 화면의 Activity 에도 같은 한 줄 (작업 id · 계정 id 는 빼고)
+  const shown = (await (await as('editor', '/events?limit=50')).json()).events.find((x) => x.action === 'download');
+  assert.deepEqual([shown.bu, shown.n, shown.job, shown.actor], ['MS', 2, undefined, undefined]);
+});
+
+test('Archive: BU deliveries add up in the batch record instead of replacing each other', async (t) => {
+  const { j, src } = await fixture(t, { country: 'sg' });
+  const pid = (row) => String(fx.SHOPEE_ROWS[row - 6][0]);
+  const kinds = async (row) => (await archive._getJson(`archive/items/shopee/sg/${pid(row)}.json`)).versions.map((x) => x.kind);
+  const batch = async () => { await archive.settled(j.id); const m = await archive._getJson(`archive/jobs/${j.id}.json`); return m && [Object.keys(m.rows).map(Number).sort((a, b) => a - b), [...m.pids].sort()]; };
+  await approve(j, [6, 7]); await checklist(j, 'MS');
+  assert.ok((await jobs.deliverBu(j, 'MS')).bytes);
+  assert.deepEqual(await batch(), [[6, 7], [pid(6), pid(7)]]);
+  assert.deepEqual([await kinds(6), await kinds(8)], [['upload', 'clia'], ['upload']], 'only the delivered BU gets a CLIA version');
+  await approve(j, [8]); await jobs.checkAction(j, [9], 'remove', 'Somchai'); await checklist(j, 'HS');
+  assert.ok((await jobs.deliverBu(j, 'HS')).bytes);
+  assert.deepEqual(await batch(), [[6, 7, 8], [pid(6), pid(7), pid(8)]], 'the earlier BU stays in the batch record');
+  assert.deepEqual([await kinds(8), await kinds(9)], [['upload', 'clia'], ['upload']]);
+  // 같은 BU 를 다시 받아도 새 버전은 없다
+  assert.ok((await jobs.deliverBu(j, 'MS')).bytes);
+  assert.deepEqual([await batch(), await kinds(6)], [[[6, 7, 8], [pid(6), pid(7), pid(8)]], ['upload', 'clia']]);
+  // 원복용 엑셀: 배치에서 바뀐 칸을 모두 되돌리면 올린 파일과 같다
+  assert.deepEqual(await diff(src, (await archive.originalForBatch(j.id)).bytes), []);
+  // 전체를 받으면 배치 기록은 전체 파일 기준으로
+  await approve(j, [10, 11]);
+  assert.ok((await jobs.deliver(j)).bytes);
+  assert.deepEqual((await batch())[0], [6, 7, 8, 10, 11]);
+});

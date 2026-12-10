@@ -1103,14 +1103,14 @@ const pending = new Map(), copies = new Map();
 /** 그 작업의 기록 · 이미지 복사가 끝날 때까지 (테스트 · 화면이 기다린다) */
 async function settled(id) { await pending.get(id); await copies.get(id); }
 /** CLIA 결과 엑셀을 내줄 때: 바뀐 행의 새 칸을 'clia' 버전으로, 그 행의 변경 전 이미지를 사본으로. 기다리지 않아도 되고 실패해도 받기는 그대로 */
-function recordDelivery(j, resultBuf) {
+function recordDelivery(j, resultBuf, partRows) {
   const prev = pending.get(j.id) || Promise.resolve();
-  const p = prev.then(() => deliveryNow(j, resultBuf)).catch((e) => { console.warn('[archive] delivery', j.id, e.message); return null; });
+  const p = prev.then(() => deliveryNow(j, resultBuf, partRows)).catch((e) => { console.warn('[archive] delivery', j.id, e.message); return null; });
   pending.set(j.id, p);
   p.finally(() => { if (pending.get(j.id) === p) pending.delete(j.id); });
   return p;
 }
-async function deliveryNow(j, resultBuf) {
+async function deliveryNow(j, resultBuf, partRows) {
   const jobs = require('./bulk-jobs');
   const market = j.channel, cc = jobs.countryOf(j);
   if (!MARKETS.includes(market) || !ccOk(cc)) return null;
@@ -1153,6 +1153,13 @@ async function deliveryNow(j, resultBuf) {
     });
   });
   man.pids = [...byPid.keys()];
+  // BU 하나만 내준 파일 (bulk-jobs.js deliverBu, partRows = 그 BU 의 행): 배치 기록에서 그 BU 의 행만 고쳐 적는다 — 먼저 내준 다른 BU 의 행 · 상품은 그대로
+  const before = partRows ? await getJson(`archive/jobs/${j.id}.json`) : null;
+  if (before && before.upload === j.upload && before.sheet === j.sheet) {
+    const mine = new Set(partRows.map(String));
+    man.rows = { ...Object.fromEntries(Object.entries(before.rows || {}).filter(([row]) => !mine.has(row))), ...man.rows };
+    man.pids = [...new Set(Object.values(man.rows).map((r) => r.pid).filter(Boolean))];
+  }
   await saveIndex(market, cc, done);
   await putJson(`archive/jobs/${j.id}.json`, man);
   const copying = Promise.all([...imgs].map(copyImage)).then((r) => {

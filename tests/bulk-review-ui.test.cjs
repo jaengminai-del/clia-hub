@@ -714,7 +714,7 @@ test('Review complete opens the download summary once everything is approved or 
   }, info.job);
   await pg.reload();
   await pg.waitForSelector('#rvDone');
-  assert.equal(await pg.locator('#rvGo').textContent(), 'Review complete');
+  assert.deepEqual(await pg.locator('#rvGo > *').allTextContents(), ['Download Excel', 'Review complete']);   // 받기 메뉴는 늘 이 줄에 (BU 별 받기, 2026-12-10)
   await pg.click('#rvDone');   // 받기 전 체크리스트 (한 번) — 취소하면 Review 목록 그대로
   await pg.waitForSelector('.rv-modal input[data-ck]');
   assert.equal(await pg.locator('.rv-sum').count(), 0, 'no approval summary any more');
@@ -729,7 +729,19 @@ test('Review complete opens the download summary once everything is approved or 
   }
   await pg.waitForURL(/step=download/);
   assert.equal(await pg.locator('.ck-st.ck-o').textContent(), 'Download');
-  assert.deepEqual(await pg.locator('#ckDl').evaluate((el) => [el.tagName, el.getAttribute('href')]), ['A', `/api/v1/bulk/jobs/${info.job}/file`], 'unlocked once everything is approved');
+  // 받기 (BU 별 받기, 2026-12-10): BU 가 있는 작업은 버튼이 메뉴를 연다 — 다 끝났으니 All 과 BU 가 모두 열려 있다. All = 예전과 같은 파일
+  assert.deepEqual(await pg.locator('#ckDl').evaluate((el) => [el.tagName, el.getAttribute('aria-haspopup'), el.classList.contains('pri')]), ['BUTTON', 'menu', true]);
+  await pg.click('#ckDl');
+  await pg.waitForSelector('#rvDlP');
+  assert.deepEqual(await pg.locator('#rvDlP .opt').evaluateAll((os) => os.map((o) => [o.textContent, o.disabled])), [['All', false], ['MS', false], ['IT', false], ['HS', false], ['ES', false]], 'unlocked once everything is approved');
+  const [all] = await Promise.all([pg.waitForEvent('download'), pg.click('#rvDlP .opt[data-bu=""]')]);
+  assert.equal(all.suggestedFilename(), 'shopee-mass-update.xlsx');
+  assert.equal(new URL(all.url()).pathname + new URL(all.url()).search, `/api/v1/bulk/jobs/${info.job}/file`);
+  await pg.click('#ckDl');
+  await pg.waitForSelector('#rvDlP');
+  const [hs] = await Promise.all([pg.waitForEvent('download'), pg.click('#rvDlP .opt[data-bu="HS"]')]);
+  assert.equal(hs.suggestedFilename(), 'shopee-mass-update_HS.xlsx');
+  assert.equal(await pg.locator('.ck-st.ck-o').textContent(), 'Download', 'downloading keeps the Download step');
   assert.deepEqual(errors, []);
 });
 

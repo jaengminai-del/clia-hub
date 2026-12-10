@@ -183,6 +183,8 @@
 .hd .rv-shi svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .hd .rv-shi[aria-expanded="true"] { border-color: var(--clia-gray-900); color: var(--clia-gray-900); }
 .hd .rv-shi:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+/* 받기 메뉴 (BU 별 받기, 2026-12-10): 공용 .ddpop · .opt (clia-ui.css) 를 받기 버튼 아래에 — 자리는 화면이 잡는다 (Activity 팝오버와 같은 방식) */
+.rv-dlp { position: fixed; z-index: 65; }
 .rv-pop { position: fixed; z-index: 65; width: 360px; max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(38,38,38,.14); }
 .rv-pl { display: flex; gap: 8px; }
 .rv-pu { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 8px; background: var(--clia-gray-50); font: inherit; font-size: 14px; color: var(--clia-gray-900); text-overflow: ellipsis; }
