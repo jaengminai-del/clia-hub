@@ -134,16 +134,40 @@
       const st = waiting ? tx('Waiting for review') : u.state === 'fixing' ? tx('Preparing again') : u.state === 'retry' ? tx('Couldn’t prepare on the server') : '';
       h = `<div class="fx-rh"><b>${esc(n === 1 ? tx('1 request') : tx('{n} requests').replace('{n}', n))}</b><span>${esc([c.by, when(c.at)].filter(Boolean).join(' · '))}</span>${st ? `<span class="fx-st">${esc(st)}</span>` : ''}</div>`
         + (c.comment ? `<p class="fx-rc">${esc(c.comment)}</p>` : '')
-        + (notes.length ? `<ol class="fx-rl${waiting ? ' fx-done' : ''}">${(c.annotations || []).map((a) => (a.comment ? `<li><b>${a.n}</b><span>${esc(a.comment)}</span></li>` : '')).join('')}</ol>` : '');
+        + (notes.length ? `<ol class="fx-rl${waiting ? ' fx-done' : ''}">${(c.annotations || []).map((a) => (a.comment ? `<li data-n="${a.n}"${a.block ? ' class="fx-bl"' : ''}><b>${a.n}</b><span>${esc(a.comment)}</span></li>` : '')).join('')}</ol>` : '');
     }
     if (box._h !== h) { box._h = h; box.innerHTML = h; }
+    box.onclick = (ev) => { const li = ev.target.closest('.fx-bl'); if (li) pick(+li.dataset.n); };
+  }
+
+  // ── 블록 (Review 에서 HTML 블록을 눌러 남긴 요청, 2026-12-10): 이 문서에서 모양으로 다시 찾아 핀을 그 블록에 · Fix 로 열면 그 블록을 고른 채로 ──
+  const notesOf = (u) => (u && ['changes', 'fixed', 'retry', 'fixing'].includes(u.state) ? ((u.change && u.change.annotations) || []) : []);
+  const blockEl = (a) => (a && a.block && window.CliaPdpBlock ? CliaPdpBlock.match($('previewFrame'), a.block) : null);
+  F.sel = 0;
+  function pick(n, quiet) {
+    const a = notesOf(F.cur).find((x) => x.n === n), el = blockEl(a);
+    F.sel = el ? n : 0; drawPins();
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: quiet ? 'auto' : 'smooth' });
+    if (el.isContentEditable) {   // 편집 모드: 그 블록에 커서 (글 끝)
+      el.focus({ preventScroll: true });
+      try { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const g = getSelection(); g.removeAllRanges(); g.addRange(r); } catch (_) {}
+    }
+    setTimeout(drawPins, 400);
+  }
+  // 처음 열 때: 주소의 ann=<번호> 또는 첫 블록 요청
+  function pickFirst(u) {
+    const want = parseInt(qs.get('ann'), 10); qs.delete('ann');   // 한 번만 (다른 제품으로 가면 그 제품의 첫 블록)
+    const anns = notesOf(u).filter((a) => a.block);
+    const a = anns.find((x) => x.n === want) || anns[0];
+    if (a && F.cur === u) pick(a.n, true);
   }
 
   // ── 핀: 미리보기 위 (리뷰 때 PDP 기준 위치 — 고친 뒤에는 조금 어긋날 수 있다) ──
   function drawPins() {
     const g = $('fxPins'), fr = $('previewFrame'), sc = $('previewScroll'), u = F.cur;
     if (!g) return;
-    const anns = u && ['changes', 'fixed', 'retry', 'fixing'].includes(u.state) ? ((u.change && u.change.annotations) || []) : [];
+    const anns = notesOf(u);
     if (!anns.length || fr.style.display === 'none' || !fr.innerHTML.trim()) { g.innerHTML = ''; return; }
     const box = fr.getBoundingClientRect(), sr = sc.getBoundingClientRect();
     Object.assign(g.style, { left: (box.left - sr.left + sc.scrollLeft) + 'px', top: (box.top - sr.top + sc.scrollTop) + 'px', width: box.width + 'px', height: box.height + 'px' });
@@ -155,6 +179,11 @@
     const gray = u.state === 'fixed';
     g.classList.toggle('fx-gray', gray);
     g.innerHTML = anns.map((a) => {
+      const el = blockEl(a);
+      if (el) {   // 블록: 지금 문서의 그 블록 자리 (고친 뒤에도 따라간다)
+        const b = el.getBoundingClientRect(), P = 4, l = b.left - box.left - P, t = b.top - box.top - P;
+        return `<div class="fx-pin fx-blk${F.sel === a.n ? ' fx-on' : ''}" style="left:${l.toFixed(1)}px;top:${t.toFixed(1)}px;height:${(b.height + 2 * P).toFixed(1)}px"><span class="fx-pbox" style="width:${(b.width + 2 * P).toFixed(1)}px;height:${(b.height + 2 * P).toFixed(1)}px"></span><span class="fx-pm">${a.n}</span></div>`;
+      }
       const x = a.x * box.width, y = yOf(a.slice, a.sy, a.y);
       const rect = a.w > 0 && a.h > 0 ? { w: a.w * box.width, h: Math.max(8, (a.slice2 ? yOf(a.slice2, a.sy2, a.y + a.h) : (a.y + a.h) * box.height) - y) } : null;
       return `<div class="fx-pin" style="left:${x.toFixed(1)}px;top:${y.toFixed(1)}px">${rect ? `<span class="fx-pbox" style="width:${rect.w.toFixed(1)}px;height:${rect.h.toFixed(1)}px"></span>` : ''}<span class="fx-pm">${a.n}</span></div>`;
@@ -187,7 +216,7 @@
     renderSections();
     if (editable(u) && u.state !== 'fixing' && !editMode) toggleEdit();
     paintTop();
-    setTimeout(drawPins, 50); setTimeout(drawPins, 800);
+    F.sel = 0; setTimeout(drawPins, 50); setTimeout(() => pickFirst(u), 120); setTimeout(drawPins, 800);
   }
   function step(d) {
     const t = todo(); if (!t.length) return;

@@ -2681,6 +2681,7 @@ app.post('/api/v1/slice-html', async (req, res) => {
                   console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
               }
             }));
+            if (fs.existsSync(path.join(target, 'doc.json'))) await sliceStore.putBuffer(`media-slices/${h}/doc.json`, fs.readFileSync(path.join(target, 'doc.json')), 'application/json').catch(() => {});   // 찍은 문서 (하나씩 보기 HTML)
             await sliceStore.putBuffer(`media-slices/${h}/manifest.json`, fs.readFileSync(path.join(target, 'manifest.json')), 'application/json').catch(() => {});
             return m;
           } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -2762,6 +2763,22 @@ app.get(/^\/media\/slices\/([0-9a-f]{20})\/([\w.-]{1,120}\.zip)$/, async (req, r
 });
 
 // 이미지형 HTML 슬라이스 이미지 (공개 주소 — 마켓이 이 주소로 이미지를 불러감)
+// 슬라이스를 찍은 문서 (2026-12-10): 벌크 Review 하나씩 보기가 슬라이스 대신 같은 HTML 을 띄운다 (sandbox iframe, 스크립트 없음).
+//   그 묶음(해시)을 그린 바로 그 HTML 만 — 예전 묶음은 없어서 404 → 화면은 슬라이스 그대로. JSON 으로만 (HTML 로 열리지 않게)
+app.get('/media/slices/:hash/doc.json', async (req, res) => {
+  const path = require('path'), fs = require('fs');
+  const { hash } = req.params;
+  if (!/^[0-9a-f]{20}$/.test(hash)) return res.status(400).end();
+  const abs = path.join(SLICE_CACHE, hash, 'doc.json');
+  if (!fs.existsSync(abs)) {
+    const buf = await sliceStore.getBuffer(`media-slices/${hash}/doc.json`).catch(() => null);
+    if (!buf) return res.status(404).json({ miss: true });
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, buf);
+  }
+  res.set({ 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox" });
+  res.type('application/json').sendFile(abs);
+});
 app.get('/media/slices/:hash/:file', async (req, res) => {
   const path = require('path'), fs = require('fs');
   const { hash, file } = req.params;

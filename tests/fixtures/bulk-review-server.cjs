@@ -80,7 +80,8 @@ const sheet = 'xl/worksheets/sheet1.xml';
 const MANY = [['TVX', 'tvs/oled-tvs', 15], ['MON', 'monitors/gaming', 4], ['AUD', 'speakers/soundbars', 6], ['WSH', 'washers/front-load', 34], ['DRY', 'dryers/heat-pump', 10],
   ['FRG', 'refrigerators/side-by-side', 28], ['DSH', 'dishwashers/built-in', 8], ['CKG', 'microwaves/solo', 6], ['VAC', 'vacuum-cleaners/cordless', 6], ['ACX', 'air-conditioners/inverter', 12], ['PUR', 'air-purifiers/puricare', 4]]
   .flatMap(([p, cat, n]) => Array.from({ length: n }, (_, i) => [`${p}-${String(2101 + i * 7).padStart(4, '0')}Q`, cat]));
-const PRODUCTS = process.env.FIXTURE_ROWS === 'many' ? MANY : [
+const ROWS_N = /^\d{2,4}$/.test(process.env.FIXTURE_ROWS || '') ? +process.env.FIXTURE_ROWS : 0;   // 숫자면 그 행 수 (속도 측정 — 운영 173행 작업 크기)
+const PRODUCTS = ROWS_N ? Array.from({ length: ROWS_N }, (_, i) => [MANY[i % MANY.length][0].replace(/Q$/, String.fromCharCode(65 + Math.floor(i / MANY.length))), MANY[i % MANY.length][1]]) : process.env.FIXTURE_ROWS === 'many' ? MANY : [
   ['OLED65C4PSA', 'tvs/oled-tvs'], ['OLED55B4PSA', 'tvs/oled-tvs'], ['75QNED86TSA', 'tvs/qned'], ['FV1450S2B', 'washers/front-load'],
   ['FV1411H3BA', 'washers/front-load'], ['WD-V12BK', 'washer-dryers'], ['GN-B392PLGB', 'refrigerators/top-freezer'], ['GC-X257CSES', 'refrigerators/side-by-side'],
   ['S90TY', 'speakers/soundbars'], ['XG8T', 'speakers/xboom'], ['27GR95QE', 'monitors/gaming'], ['AS10GDBY0', 'air-conditioners/inverter'],
@@ -233,15 +234,24 @@ async function main() {
     const n0 = 6 + (+k[1] % 4), H = 300 + n0 * 1100 + 400, y = +m[1] * 1000; if (y >= H) return res.status(404).end();
     res.type('image/svg+xml').send(shotSvg(+k[1], y, Math.min(1000, H - y)));
   });
+  app.get('/media/slices/:h/doc.json', (req, res) => {   // 슬라이스를 찍은 문서 (운영은 server.js) — 없는 묶음은 404 → 화면은 슬라이스
+    const { h } = req.params, abs = SLICES && /^[0-9a-f]{20}$/.test(h) && path.join(SLICES, h, 'doc.json');
+    if (!abs || !fs.existsSync(abs)) return res.status(404).json({ miss: true });
+    res.type('application/json').sendFile(abs);
+  });
   app.get('/media/slices/:h/:f', (req, res) => {   // 원본 (운영은 server.js)
     const { h, f } = req.params;
     if (!SLICES || !/^[0-9a-f]{20}$/.test(h) || !/^[\w-]+\.jpg$/.test(f)) return res.status(404).end();
     res.set('Cache-Control', 'public, max-age=31536000, immutable').sendFile(path.join(SLICES, h, f));
   });
-  if (process.env.FIXTURE_FIX === '1') {   // Fix 저장 뒤 다시 준비 (서버 자기 호출): 합성 PDP 생성 · 슬라이스 — 크롤 · lg.com 없음
+  // 슬라이스 묶음에 찍은 문서(doc.json)가 있는 제품: 빌더(Fix)도 같은 내용을 다른 틀로 (경로가 달라도 블록을 모양으로 찾는지)
+  const docOf = (m) => { const i = PRODUCTS.findIndex(([x]) => x.toLowerCase() === m), h = i >= 0 && sliceSets[i] && /\/media\/slices\/([0-9a-f]{20})\//.exec(sliceSets[i][0]);
+    try { return h ? JSON.parse(fs.readFileSync(path.join(SLICES, h[1], 'doc.json'), 'utf8')).html : null; } catch (_) { return null; } };
+  if (process.env.FIXTURE_FIX === '1' || sliceSets.length) {   // Fix 저장 뒤 다시 준비 (서버 자기 호출): 합성 PDP 생성 · 슬라이스 — 크롤 · lg.com 없음
     let n = 0;
     app.post('/api/ebay-generate', (req, res) => {
-      const m = String(req.body.url || '').split('/').filter(Boolean).pop() || 'model';
+      const m = String(req.body.url || '').split('/').filter(Boolean).pop() || 'model', d = docOf(m);
+      if (d) return res.json({ success: true, html: `<div class="fx-wrap-test"><section class="lg-gallery"><img src="/fixture/pdp.svg?m=${encodeURIComponent(m)}&i=1&n=3"></section>${d}</div>` });
       res.json({ success: true, html: `<div class="lg-container"><section><h2>${m.toUpperCase()}</h2><p>Synthetic product copy.</p><img src="/fixture/pdp.svg?m=${encodeURIComponent(m)}&i=1&n=3"></section></div>` });
     });
     app.post('/api/v1/slice-html', (req, res) => {
@@ -259,7 +269,7 @@ async function main() {
   app.use(require('../../review').router);   // 비교 화면 /api/v1/review/item (읽기만)
   app.use(express.static(ROOT));
   const server = app.listen(+process.env.PORT || 0, '127.0.0.1', async () => {
-    if (process.env.FIXTURE_FIX === '1') process.env.BULK_API_BASE = `http://127.0.0.1:${server.address().port}`;
+    if (process.env.FIXTURE_FIX === '1' || sliceSets.length) process.env.BULK_API_BASE = `http://127.0.0.1:${server.address().port}`;
     // 테스트가 쓸 공유 링크 하나 (소유자 [공유하기] 와 같은 API)
     const r = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/bulk/jobs/${id}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json());
     process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, live2: live2Id, token: r.url.split('/').pop() }) + '\n');

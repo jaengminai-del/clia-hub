@@ -626,6 +626,13 @@ def render(req: dict, zip_path: Path) -> dict:
         finally:
             browser.close()
 
+    if images_dir:      # 찍은 문서 그대로 (2026-12-10, 벌크 Review 하나씩 보기가 같은 HTML 로 띄운다 — 슬라이스와 같은 묶음 · 같은 해시)
+        #   html = _document 에 넣은 그대로 (review 필터 뒤) · vw · 콘텐츠 자리 · 자른 자리(CSS px). 글꼴은 화면이 같은 /css/fonts.css 로
+        (images_dir / "doc.json").write_text(json.dumps({
+            "v": 1, "vw": vw, "html": html,
+            "content_left": layout["contentLeft"], "content_width": layout["contentWidth"], "height": H,
+            "cuts": [cuts[0]] + [min(cuts[m["slice"]], H) for m in manifest],
+        }, ensure_ascii=False), encoding="utf-8")
     if images_dir:      # 슬라이스 목록 + 슬라이스별 글자 (이미지 alt 용)
         (images_dir / "manifest.json").write_text(json.dumps({
             "images_loaded": images_loaded,

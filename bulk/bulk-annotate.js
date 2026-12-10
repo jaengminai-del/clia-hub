@@ -6,7 +6,9 @@
    위치: PDP 전체(.ck-imgs) 기준 비율 x, y, w, h + 시작 · 끝 슬라이스 번호와 그 안 비율(slice/sy · slice2/sy2) —
      해상도 · 카드 크기가 달라도 같은 곳에 보이게, 그릴 때는 슬라이스 기준으로 다시 잰다.
    카드의 마켓 틀(.cm)은 zoom 으로 줄어 있어 주석 층은 1/zoom 으로 되돌려 글자 · 마커 크기를 화면 그대로.
-   BulkAnnotate.edit(card, opts) → { count(), result(), destroy() } · show(card, anns, { resolved }) · clear(card) */
+   BulkAnnotate.edit(card, opts) → { count(), result(), destroy() } · show(card, anns, { resolved }) · clear(card)
+   HTML 로 띄운 PDP (bulk-pdp-html.js, 2026-12-10): 마우스를 올리면 HTML 블록(제목 · 문단 · 이미지 · 목록 항목…)이 테두리로 보이고, 누르면 그 블록을 고른다 —
+     블록 테두리 + 번호 + 바로 옆 댓글 칸. 저장은 블록 표시(block: 경로 · 모양) + 그때의 자리(x · y · w · h). 끌어서 사각형은 블록으로 안 잡히는 곳(빈 자리 · 여러 블록에 걸침)의 보조 */
 (function () {
   const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
   const PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></svg>';
@@ -46,9 +48,9 @@
     L.querySelectorAll('.an-a').forEach((x) => x.remove());
     anns.forEach((a, i) => {
       const b = box(g, a), pin = !a.w && !a.h, d = document.createElement('div');
-      d.className = `an-a ${pin ? 'an-pin' : 'an-rect'} ${cls}`; d.dataset.i = i;
+      d.className = `an-a ${pin ? 'an-pin' : 'an-rect'}${a.block ? ' an-blk' : ''} ${cls}`; d.dataset.i = i;
       Object.assign(d.style, { left: b.left + '%', top: b.top + '%', width: pin ? '0' : b.width + '%', height: pin ? '0' : b.height + '%' });
-      d.innerHTML = `${pin ? '' : '<span class="an-box"></span>'}<span class="an-m"${a.comment ? ` title="${esc(a.comment)}"` : ''}>${labelOf(a, i)}</span>${!pin && cls.includes('an-ed-on') ? '<span class="an-h" aria-hidden="true"></span>' : ''}`;
+      d.innerHTML = `${pin ? '' : '<span class="an-box"></span>'}<span class="an-m"${a.comment ? ` title="${esc(a.comment)}"` : ''}>${labelOf(a, i)}</span>${!pin && !a.block && cls.includes('an-ed-on') ? '<span class="an-h" aria-hidden="true"></span>' : ''}`;
       L.appendChild(d);
     });
   }
@@ -110,22 +112,35 @@
       open(i);
     };
     const pt = (ev) => { const r = L.getBoundingClientRect(); return { x: clamp((ev.clientX - r.left) / r.width), y: clamp((ev.clientY - r.top) / r.height), r }; };
+    // HTML 블록 (opts.pick(x, y) → { el, block } · opts.rectOf(el) → 층 기준 비율). 없으면 예전처럼 끌기 · 누르기만
+    const hov = document.createElement('div'); hov.className = 'an-hov'; hov.hidden = true;
+    const pickAt = (ev) => (opts.pick && !ev.target.closest('.an-a, .an-ed') ? opts.pick(ev.clientX, ev.clientY) : null);
+    const hover = (ev) => {
+      const b = !op && pickAt(ev), r = b && opts.rectOf(b.el);
+      if (!r || !r.w || !r.h) { hov.hidden = true; L.classList.remove('an-onblk'); return; }
+      Object.assign(hov.style, { left: r.x * 100 + '%', top: r.y * 100 + '%', width: r.w * 100 + '%', height: r.h * 100 + '%' });
+      hov.hidden = false; L.classList.add('an-onblk');
+      if (hov.parentElement !== L) L.appendChild(hov);
+    };
+    L.addEventListener('pointerleave', () => { hov.hidden = true; L.classList.remove('an-onblk'); });
     L.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || ev.target.closest('.an-ed')) return;
       ev.preventDefault(); ev.stopPropagation();
       commit();
       const p = pt(ev), a = ev.target.closest('.an-a'), i = a ? +a.dataset.i : -1;
       if (ev.target.closest('.an-h') && i >= 0) op = { kind: 'size', i, p, a0: { ...anns[i] } };
+      else if (i >= 0 && anns[i].block) op = { kind: 'pick', i };   // 블록 주석은 블록에 붙어 있다 (옮기기 없음)
       else if (i >= 0) op = { kind: 'move', i, p, a0: { ...anns[i] }, moved: false };
-      else op = { kind: 'draw', p, cx: ev.clientX, cy: ev.clientY, tmp: null };
+      else op = { kind: 'draw', p, cx: ev.clientX, cy: ev.clientY, tmp: null, blk: pickAt(ev) };
       L.setPointerCapture(ev.pointerId);
     });
     L.addEventListener('pointermove', (ev) => {
-      if (!op) return;
+      if (!op) { hover(ev); return; }
+      if (op.kind === 'pick') return;
       const p = pt(ev);
       if (op.kind === 'draw') {
         if (!op.tmp && Math.hypot(ev.clientX - op.cx, ev.clientY - op.cy) < 6) return;
-        if (!op.tmp) { op.tmp = document.createElement('div'); op.tmp.className = 'an-a an-rect an-tmp'; op.tmp.innerHTML = '<span class="an-box"></span>'; L.appendChild(op.tmp); }
+        if (!op.tmp) { hov.hidden = true; op.tmp = document.createElement('div'); op.tmp.className = 'an-a an-rect an-tmp'; op.tmp.innerHTML = '<span class="an-box"></span>'; L.appendChild(op.tmp); }
         const x = Math.min(op.p.x, p.x), y = Math.min(op.p.y, p.y);
         Object.assign(op.tmp.style, { left: x * 100 + '%', top: y * 100 + '%', width: Math.abs(p.x - op.p.x) * 100 + '%', height: Math.abs(p.y - op.p.y) * 100 + '%' });
       } else {
@@ -141,8 +156,14 @@
       try { L.releasePointerCapture(ev.pointerId); } catch (_) {}
       if (o.kind === 'draw') {
         const p = pt(ev); if (o.tmp) o.tmp.remove();
-        const a = o.tmp ? { x: Math.min(o.p.x, p.x), y: Math.min(o.p.y, p.y), w: Math.abs(p.x - o.p.x), h: Math.abs(p.y - o.p.y) } : { x: o.p.x, y: o.p.y, w: 0, h: 0 };
+        let a = o.tmp ? { x: Math.min(o.p.x, p.x), y: Math.min(o.p.y, p.y), w: Math.abs(p.x - o.p.x), h: Math.abs(p.y - o.p.y) } : { x: o.p.x, y: o.p.y, w: 0, h: 0 };
         if (anns.length >= 50) return;
+        if (!o.tmp && o.blk) {   // 누른 곳의 블록 — 같은 블록을 또 누르면 그 주석을 연다
+          const same = anns.findIndex((x) => x.block && x.block.path === o.blk.block.path);
+          if (same >= 0) { open(same); return; }
+          const r = opts.rectOf(o.blk.el);
+          if (r && r.w && r.h) { a = { ...r, block: o.blk.block }; hov.hidden = true; }
+        }
         anns.push(fix(slices(L), { n: anns.length + 1, ...a, comment: '' }));
         open(anns.length - 1);
       } else open(o.i);
