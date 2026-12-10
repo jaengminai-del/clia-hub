@@ -20,6 +20,12 @@ global.fetch = async (url, opt) => {
   if (String(url) === 'https://api.resend.com/emails') { SENT.push(JSON.parse(opt.body)); return new Response('{"id":"fake"}', { status: 200 }); }
   return realFetch(url, opt);
 };
+// FIXTURE_AUTH=1 (2026-12-10, 로그인 = 리뷰어): 계정 기능을 켠다 (AUTH_MODE=soft — 막지는 않고 누가 했는지만 읽는다).
+//   합성 계정 둘: 만든 사람 Mina Park (HSAD TH) · 리뷰어 Somchai Jaidee (LGE TH). GET /__test/session?who=maker|reviewer → 세션 쿠키 값
+if (process.env.FIXTURE_AUTH === '1') {
+  process.env.ACCOUNTS = 'on'; process.env.AUTH_MODE = 'soft'; process.env.AUTH_EMAIL_VERIFY = '0';
+  process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-auth-fx-'));
+}
 const ROOT = path.join(__dirname, '..', '..');
 const crawler = require('../../crawler-routes');
 const jobs = require('../../bulk-jobs');
@@ -89,7 +95,7 @@ async function main() {
   const texts = new Map();
   const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, at: 1765000000000, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
-    const slug = process.env.FIXTURE_FIX === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
+    const slug = process.env.FIXTURE_FIX === '1' || process.env.FIXTURE_AUTH === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
     fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: [], product_title: `LG ${model}` }));
     const row = i + 2, text = model + ' PDP';
@@ -125,6 +131,24 @@ async function main() {
   // 등록 중에 연 작업 (2026-12-09): 처음엔 제품이 없다가 /__test/arrive 로 들어온다 (반은 끝, 반은 기다림)
   const live2Id = crypto.randomBytes(8).toString('hex');
   const live2 = { ...live, id: live2Id, items: [] };
+  const ACC = {};
+  if (process.env.FIXTURE_AUTH === '1') {
+    const store = require('../../auth/store');
+    const mk = async (k, email, firstName, lastName, corporation, role, corps) => {
+      const r = await store.signup({ email, firstName, lastName, password: 'Fixture-pass-2026!', corporation, team: 'D2C Contents', lang: 'en' });
+      Object.assign(r.account, { status: 'active', role, corps });
+      ACC[k] = r.account;
+    };
+    await mk('maker', 'mina.fixture@example.test', 'Mina', 'Park', 'hsad', 'editor', ['th']);
+    await mk('reviewer', 'somchai.fixture@example.test', 'Somchai', 'Jaidee', 'th', 'manager', ['th']);
+    ACC.pending = (await store.signup({ email: 'new.fixture@example.test', firstName: 'Niran', lastName: 'Wong', password: 'Fixture-pass-2026!', corporation: 'th', team: 'OBS', lang: 'en' })).account;   // 승인 대기
+    store.saveAccounts();
+    j.createdBy = { id: ACC.maker.id, name: ACC.maker.name, org: require('../../auth/roles').orgLabel(ACC.maker), at: 1765300000000 };
+    // 고친 제품 하나 (편집본을 저장한 사람 — 운영은 edits.js 기록에서 온다)
+    Object.assign(j.items[3], { edited: true, editedBy: { by: ACC.maker.name, org: j.createdBy.org, at: 1765310000000 } });
+    // 업로드 기록 (운영은 /api/v1/bulk/build 가 남긴다 — 같은 함수)
+    await require('../../bulk-routes')._logBuild({ user: { kind: 'user', id: ACC.maker.id, name: ACC.maker.name, account: ACC.maker } }, j, { channel: j.channel }, '', 'Shopee_TH_week50.xlsx');
+  }
   jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : x === live2Id ? live2 : null);   // 라우트는 모듈 객체로 부른다
   jobs.persistNow = async () => {};
   // 지난 업로드 목록 (운영은 버킷의 작업 기록) — 이 서버의 작업 + 합성 지난 작업 둘 (다른 채널 하나)
@@ -152,6 +176,11 @@ async function main() {
 
   const app = express();
   app.use(express.json());
+  if (process.env.FIXTURE_AUTH === '1') {
+    app.use(require('../../auth/guard').middleware);
+    app.use(require('../../auth/routes').router);
+    app.get('/__test/session', (req, res) => { const a = ACC[req.query.who]; if (!a) return res.status(404).end(); res.json({ cookie: require('../../auth/guard').COOKIE, value: require('../../auth/store').newSession(a.id) }); });
+  }
   app.get('/__test/arrive', (req, res) => { live2.items = live.items.map((it) => ({ ...it })); jobs._touch(live2); res.json({ ok: true }); });
   app.get('/__test/finish', (req, res) => {
     live.items = live.items.map((it, i) => (it.status === 'ok' ? it : { ...j.items[i], check: null }));
@@ -205,6 +234,7 @@ async function main() {
   app.use(share.router);
   app.use(require('../../review-log').router);
   app.use(require('../../approvals').router);
+  if (process.env.FIXTURE_AUTH === '1') app.use(require('../../edits').router);   // 제품 수정 (빌더 저장) → Activity
   app.use(require('../../review').router);   // 비교 화면 /api/v1/review/item (읽기만)
   app.use(express.static(ROOT));
   const server = app.listen(+process.env.PORT || 0, '127.0.0.1', async () => {

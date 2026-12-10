@@ -109,14 +109,15 @@ router.get('/api/v1/edits', (req, res) => {
 });
 
 /** 편집본 저장 (빌더 PUT · 벌크 Fix 저장 공용) — dir: 크롤 폴더 */
-async function putEdit(dir, channel, raw) {
+async function putEdit(dir, channel, raw, who) {
   if (!CHANNELS.has(channel) || !dir) return { error: 'channel must be shopee, lazada or tiktok', status: 400 };
   const html = clean(raw || '');
   if (!html.trim()) return { error: 'html required', status: 400 };
   if (html.length > MAX_HTML) return { error: 'edit too large', status: 413 };
   const f = files(dir, channel);
   const src = readJson(path.join(dir, 'source.json')) || {};
-  const meta = { at: Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(dir) };
+  const meta = { at: Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(dir),
+    ...(who && who.by ? { by: String(who.by).slice(0, 120), ...(who.org ? { org: String(who.org).slice(0, 60) } : {}) } : {}) };   // 고친 사람 (2026-12-10)
   fs.writeFileSync(f.html, html);
   fs.writeFileSync(f.meta, JSON.stringify(meta));
   await store.pushPaths([f.html, f.meta]).catch(() => {});
@@ -124,11 +125,24 @@ async function putEdit(dir, channel, raw) {
   return { meta };
 }
 
+// 벌크 작업 안에서 연 빌더(bulk.js openEditor — 주소에 &job=)가 저장하면 그 작업 Activity 에 「수정」 한 줄 (2026-12-10).
+//   빌더는 고치지 않는다: 빌더 화면 주소(Referer)의 job 을 읽고, 그 작업에 이 제품이 있을 때만 남긴다
+async function logBulkEdit(req, a, who) {
+  let job = '';
+  try { job = new URL(String(req.get('referer') || '')).searchParams.get('job') || ''; } catch (_) { return; }
+  if (!/^[0-9a-f]{16}$/.test(job)) return;
+  const j = await require('./bulk-jobs').getJob(job);
+  const slug = path.basename(a.dir), its = j ? j.items.filter((x) => x.slug === slug || (x.bundle || []).some((y) => y.slug === slug)) : [];
+  if (!its.length || (j.channel && j.channel !== a.channel)) return;
+  await require('./review-log').append([{ job, rows: its.map((x) => x.row), slug, model: its[0].model || '', channel: a.channel, action: 'edit', by: who.by || '', org: who.org, actor: who.actor, via: 'direct' }]);
+}
 router.put('/api/v1/edits', async (req, res) => {
   const a = args(req);
   if (a.error) return res.status(a.status).json({ error: a.error });
-  const r = await putEdit(a.dir, a.channel, (req.body || {}).html);
+  const who = require('./auth/guard').actorOf(req);
+  const r = await putEdit(a.dir, a.channel, (req.body || {}).html, who);
   if (r.error) return res.status(r.status).json({ error: r.error });
+  logBulkEdit(req, a, who).catch(() => {});
   res.json({ ...r.meta, changed: false });
 });
 

@@ -1,0 +1,309 @@
+// 벌크 리뷰 · 공유 링크 — 로그인한 사람 = 리뷰어, 「누가 만들고 누가 리뷰했나」 (2026-12-10).
+//   합성 작업 서버(tests/fixtures/bulk-review-server.cjs, FIXTURE_AUTH=1 — 합성 계정 둘) + 크로미움. 운영 데이터 · 버킷 · 실제 메일 없음
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+let pw = null;
+try { pw = require('playwright'); } catch (_) {}
+async function launch() {
+  try { return await pw.chromium.launch(); } catch (_) { return pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium' }); }
+}
+function startServer(t, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [path.join(__dirname, 'fixtures', 'bulk-review-server.cjs')], { stdio: ['ignore', 'pipe', 'ignore'], env: { ...process.env, ...env } });
+    t.after(() => child.kill('SIGTERM'));
+    let buf = '';
+    child.stdout.on('data', (d) => {
+      buf += d;
+      const line = buf.split('\n').find((x) => x.startsWith('{"port"'));
+      if (line) resolve(JSON.parse(line));
+    });
+    child.on('exit', (c) => reject(new Error('fixture server exited ' + c)));
+  });
+}
+
+test('orgLabel: one line for the account\'s side', () => {
+  const { orgLabel } = require('../auth/roles');
+  assert.equal(orgLabel({ corporation: 'th', corps: ['th'] }), 'LGE TH');
+  assert.equal(orgLabel({ corporation: 'sg' }), 'LGE SG');
+  assert.equal(orgLabel({ corporation: 'hsad', corps: ['th'] }), 'HSAD TH');
+  assert.equal(orgLabel({ corporation: 'hsad', corps: ['th', 'sg'] }), 'HSAD');
+  assert.equal(orgLabel({ corporation: 'hq' }), 'LGE HQ');
+  assert.equal(orgLabel({ corporation: 'hsadth', corps: ['th'] }), 'HSAD TH');
+  assert.equal(orgLabel({ corporation: 'other', company: 'Studio X' }), 'Studio X');
+  assert.equal(orgLabel(null), '');
+});
+
+test('bulk review: signed-in reviewer is recorded with name and side; who did what lives in the Activity popover', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_AUTH: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const watch = (pg) => { pg.on('pageerror', (e) => errors.push(e.message)); return pg; };
+  const share = `${base}/bulk/s/${info.token}?lang=en`;
+  const session = async (who) => (await fetch(`${base}/__test/session?who=${who}`)).json();
+
+  // ── 로그인 안 한 사람: 공유 링크 → 로그인 · 가입만 (이름만 적고 들어가는 방식은 없음, 2026-12-10 장혁님) — 같은 링크로 돌아오게 ──
+  const anon = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const pa = watch(await anon.newPage());
+  await pa.goto(share);
+  await pa.waitForSelector('#rvSign');
+  assert.equal(await pa.locator('.body').isVisible(), false, 'the review is not shown before signing in');
+  const hrefs = await pa.locator('#rvSign a').evaluateAll((a) => a.map((x) => x.getAttribute('href')));
+  const next = encodeURIComponent(`/bulk/s/${info.token}?lang=en`);
+  assert.deepEqual(hrefs, [`/auth/?view=login&lang=en&next=${next}`, `/auth/?view=signup&lang=en&next=${next}`]);
+  assert.equal(await pa.locator('#rvSign button').count(), 0, 'no "name only" way in');
+  // 서버도: 로그인 없이는 공유 API 를 못 쓴다
+  for (const [m, u, body] of [['GET', `/api/v1/share/${info.token}`], ['GET', `/api/v1/share/${info.token}/events`], ['POST', `/api/v1/share/${info.token}/check`, { rows: [3], action: 'ok', by: 'Anyone' }]]) {
+    const r = await fetch(base + u, { method: m, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    assert.equal(r.status, 401, `${m} ${u}`);
+    assert.equal((await r.json()).code, 'login_required');
+  }
+  // 승인 대기 계정: 볼 수 없다 (화면 · API)
+  const sp = await session('pending');
+  const pend = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await pend.addCookies([{ name: sp.cookie, value: sp.value, url: base }]);
+  const pp = watch(await pend.newPage());
+  await pp.goto(share);
+  await pp.waitForSelector('#rvSign');
+  assert.equal(await pp.locator('#rvSign b').textContent(), 'Your account is waiting for approval');
+  assert.equal(await pp.locator('#rvSign a').count(), 0);
+  assert.equal((await pp.evaluate(async (tk) => (await fetch(`/api/v1/share/${tk}`)).status, info.token)), 403);
+
+  // 로그인 화면 → 같은 공유 링크로 돌아온다
+  const anon2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const pl = watch(await anon2.newPage());
+  await pl.goto(share);
+  await pl.waitForSelector('#rvSign');
+  await pl.click('#rvSign a.primary');
+  await pl.waitForSelector('#em');
+  await pl.fill('#em', 'somchai.fixture@example.test');
+  await pl.fill('#pw', 'Fixture-pass-2026!');
+  await Promise.all([pl.waitForURL(`**/bulk/s/${info.token}?lang=en`), pl.click('button[type="submit"]')]);
+  await pl.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await pl.waitForFunction(() => /Somchai Jaidee · LGE TH/.test((document.getElementById('rvWho') || {}).textContent || ''));
+
+  // ── 로그인한 리뷰어: 이름 칸 없음 · 계정 이름 · 소속, 작업 · 제품마다 누가 ──
+  const s = await session('reviewer');
+  const rv = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await rv.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  const pg = watch(await rv.newPage());
+  await pg.goto(share);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await pg.waitForFunction(() => /Somchai/.test((document.getElementById('rvWho') || {}).textContent || ''));
+  assert.equal((await pg.locator('#rvWho').textContent()).trim(), 'Somchai Jaidee · LGE TH');
+  assert.equal(await pg.locator('#rvWho').isDisabled(), true, 'the account name is not editable');
+  // 본문에는 누가 한 줄이 없다 — 기록은 머리 오른쪽 Activity 버튼 하나 (2026-12-10 장혁님)
+  assert.equal(await pg.locator('#rvMade, #rvLast, .gd-who, .dk-who').count(), 0);
+  await pg.waitForSelector('#rvActB');
+  assert.equal(await pg.locator('#rvActB').getAttribute('aria-label'), 'Activity');
+  const MODEL = { 2: 'OLED65C4PSA', 3: 'OLED55B4PSA', 4: '75QNED86TSA', 5: 'FV1450S2B', 6: 'FV1411H3BA' };   // 합성 작업의 줄 → 모델 (fixture PRODUCTS)
+  const card = (row) => pg.locator('.rv-it').filter({ has: pg.locator('.gd-mo', { hasText: new RegExp(`^${MODEL[row]}$`) }) });
+
+  // 승인 · 수정 요청 · 빼기 — 이름 입력 없이 계정으로 기록 (서버가 적은 이름보다 계정을 쓴다)
+  const act = (body) => pg.evaluate(async ([tk, b]) => (await fetch(`/api/v1/share/${tk}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).json(), [info.token, body]);
+  const items = await pg.evaluate(async (tk) => (await (await fetch(`/api/v1/share/${tk}`)).json()).items, info.token);
+  const rv3 = items.find((x) => x.row === 3), rv4 = items.find((x) => x.row === 4);
+  let r = await act({ rows: [3], action: 'ok', by: 'Someone else', reviewed: { 3: { hash: rv3.hash, contentDigest: rv3.contentDigest } } });
+  let it = r.items.find((x) => x.row === 3);
+  assert.equal(it.check, 'ok');
+  assert.equal(it.checkedBy, 'Somchai Jaidee');
+  assert.equal(it.checkedOrg, 'LGE TH');
+  r = await act({ rows: [4], action: 'changes', comment: 'Use the 2026 label' });
+  it = r.items.find((x) => x.row === 4);
+  assert.deepEqual([it.change.by, it.change.org], ['Somchai Jaidee', 'LGE TH']);
+  r = await act({ rows: [6], action: 'remove' });
+  it = r.items.find((x) => x.row === 6);
+  assert.equal(it.check, 'removed');
+  assert.deepEqual([it.removedBy, it.removedOrg], ['Somchai Jaidee', 'LGE TH']);
+  assert.deepEqual(Object.keys(r.createdBy).sort(), ['at', 'name', 'org'], 'the share view does not expose the uploader\'s account id');
+  assert.ok(rv4);
+  // 공유 화면의 Activity 팝오버: 새것부터 · 이름 · 소속 · 제품. Esc · 바깥 클릭으로 닫힘
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActL > li');
+  assert.equal(await pg.locator('#rvActB').getAttribute('aria-expanded'), 'true');
+  const rowsS = await pg.locator('#rvActL > li').allInnerTexts();
+  assert.match(rowsS[0], /^Removed\s+FV1411H3BA\s+Somchai Jaidee · LGE TH · /);
+  assert.ok(rowsS.some((x) => /^Approved\s+OLED55B4PSA\s+Somchai Jaidee · LGE TH · /.test(x)), rowsS.join(' | '));
+  assert.ok(rowsS.some((x) => /^Uploaded\s+Mina Park · HSAD TH · /.test(x)), rowsS.join(' | '));
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('#rvActP', { state: 'detached' });
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActP');
+  await pg.mouse.click(700, 600);
+  await pg.waitForSelector('#rvActP', { state: 'detached' });
+  // 이력 (작은 줄) 에 소속
+  const ev = await pg.evaluate(async (tk) => (await (await fetch(`/api/v1/share/${tk}/events?row=3`)).json()).events, info.token);
+  assert.ok(ev.some((x) => x.by === 'Somchai Jaidee' && x.org === 'LGE TH'), JSON.stringify(ev.slice(0, 3)));
+
+  // ── 소유자 화면 (/bulk/ 작업 Review) — 로그인한 만든 사람이 수정 요청하면 그 계정으로 (본인 승인은 기존 규칙대로 막힌다) ──
+  const m = await session('maker');
+  const mk = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await mk.addCookies([{ name: m.cookie, value: m.value, url: base }]);
+  const po = watch(await mk.newPage());
+  await po.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await po.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await po.waitForSelector('#rvActB');
+  const own = await po.evaluate(async (job) => {
+    return (await fetch(`/api/v1/bulk/jobs/${job}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rows: [7], action: 'changes', comment: 'Swap the hero image' }) })).json();
+  }, info.job);
+  const o7 = own.items.find((x) => x.row === 7);
+  assert.deepEqual([o7.check, o7.change.by, o7.change.org], ['changes', 'Mina Park', 'HSAD TH']);
+
+  // ── Activity: 제품 수정 (작업 안에서 연 빌더가 저장 — 빌더 주소의 &job=) · 받기 · 공유 링크 만들기 ──
+  const url5 = `https://www.lg.com/th/washers/front-load/fv1450s2b/`;
+  const put = await po.evaluate(async ([u, job]) => (await fetch(`/api/v1/edits?url=${encodeURIComponent(u)}&channel=shopee`, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    referrer: `/shopee-lazada-pdp/index.html?url=${encodeURIComponent(u)}&channel=shopee&from=bulk&job=${job}`, body: JSON.stringify({ html: '<div class="lg-container"><p>Edited copy</p></div>' }) })).status, [url5, info.job]);
+  assert.equal(put, 200);
+  // 받기는 지금처럼 승인이 다 끝난 뒤에만 — 리뷰어가 남은 것을 모두 승인
+  const left = (await pg.evaluate(async (tk) => (await (await fetch(`/api/v1/share/${tk}`)).json()).items, info.token)).filter((x) => x.check !== 'ok' && x.check !== 'removed');
+  const fin = await act({ rows: left.map((x) => x.row), action: 'ok', reviewed: Object.fromEntries(left.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }])) });
+  assert.ok(fin.items, JSON.stringify(fin).slice(0, 200));
+  const dl = await po.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}/file`)).status, info.job);
+  assert.equal(dl, 200);
+  const jv = await po.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}`)).json(), info.job);
+  assert.deepEqual([jv.downloadedBy.name, jv.downloadedBy.org], ['Mina Park', 'HSAD TH']);
+  const sh = await po.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json(), info.job);
+  assert.match(sh.url, /^\/bulk\/s\//);
+  const all = await po.evaluate(async (job) => (await (await fetch(`/api/v1/review-events?job=${job}&limit=200`)).json()).events, info.job);
+  const has = (action, by, org) => all.some((x) => x.action === action && x.by === by && x.org === org);
+  assert.ok(has('upload', 'Mina Park', 'HSAD TH'), 'upload');
+  assert.ok(has('approve', 'Somchai Jaidee', 'LGE TH'), 'approve');
+  assert.ok(has('request_changes', 'Somchai Jaidee', 'LGE TH'), 'changes');
+  assert.ok(has('remove', 'Somchai Jaidee', 'LGE TH'), 'remove');
+  assert.ok(has('edit', 'Mina Park', 'HSAD TH'), 'edit');
+  assert.ok(has('download', 'Mina Park', 'HSAD TH'), 'download');
+  assert.ok(has('share', 'Mina Park', 'HSAD TH'), 'share');
+  assert.ok(all.every((x, i) => !i || all[i - 1].at >= x.at), 'newest first');
+  // 화면: Activity 팝오버 — 한꺼번에 승인한 것은 한 줄 (서버는 제품마다)
+  const nFin = left.length;
+  assert.ok(nFin > 1, 'bulk approve covers several products');
+  assert.equal(all.filter((x) => x.action === 'approve' && x.by === 'Somchai Jaidee').length, nFin + 1, 'the server keeps one record per product');
+  await po.reload();
+  await po.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await po.click('#rvActB');
+  await po.waitForSelector('#rvActL > li');
+  const rowsA = await po.locator('#rvActL > li').allInnerTexts();
+  assert.match(rowsA[0], /^Shared a link\s+Mina Park · HSAD TH · /);
+  assert.ok(rowsA.some((x) => /^Downloaded\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
+  assert.ok(rowsA.some((x) => /^Uploaded\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
+  assert.ok(rowsA.some((x) => /^Edited\s+FV1450S2B\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
+  const grp = po.locator('#rvActL > li').filter({ has: po.locator('.rv-ag') }).filter({ hasText: `Approved` });
+  assert.equal(await grp.count(), 1, rowsA.join(' | '));
+  assert.match(await grp.innerText(), new RegExp(`^.?\\s*Approved\\s+${nFin} products\\s+Somchai Jaidee · LGE TH · `));
+  const list = grp.locator('.rv-agl');
+  assert.equal(await list.isVisible(), false, 'collapsed by default');
+  await grp.locator('.rv-ag').click();
+  assert.equal(await list.isVisible(), true);
+  assert.equal(await grp.locator('.rv-ag').getAttribute('aria-expanded'), 'true');
+  assert.equal(await list.locator('li').count(), nFin);
+  await grp.locator('.rv-ag').click();
+  assert.equal(await list.isVisible(), false, 'collapses again');
+  assert.equal(await po.locator('#rvActP').count(), 1, 'toggling a group keeps the popover open');
+
+  assert.deepEqual(errors, []);
+});
+
+test('bulk review: old jobs without a record show "—" in Activity; accounts off keeps the name box', { skip: !pw && 'playwright not installed', timeout: 90000 }, async (t) => {
+  const info = await startServer(t, {});
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await pg.locator('#rvSign').count(), 0, 'no sign-in card while accounts are off');
+  assert.equal(await pg.locator('#rvMade, .gd-who').count(), 0);
+  if (await pg.locator('#rvName').count()) { await pg.fill('#rvName', 'Guest'); await pg.click('.rv-modal .clia-btn.primary'); }   // 계정이 꺼진 서버: 예전처럼 이름
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActL > li');
+  const old = await pg.locator('#rvActL > li').allInnerTexts();
+  assert.match(old[0], /^Shared a link\s+— · /, 'a record without a name shows "—"');
+  assert.equal(await pg.locator('#rvWho').isDisabled().catch(() => false), false, 'the typed name stays editable');
+  assert.deepEqual(errors, []);
+});
+
+test('bulk review: checklist per BU — pops when a BU is done, once per BU, recorded in Activity', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_AUTH: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const s = await (await fetch(`${base}/__test/session?who=reviewer`)).json();
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  const pg = await c.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  const share = `${base}/bulk/s/${info.token}?lang=en`;
+  const api = `/api/v1/share/${info.token}`;
+  const HS = ['FV1450S2B', 'FV1411H3BA', 'WD-V12BK', 'GN-B392PLGB', 'GC-X257CSES', 'MS2336GIB', 'A9K-ULTRA'];
+  await pg.goto(share);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  const decide = (models, action) => pg.evaluate(async ([a, ms, act]) => {
+    const its = (await (await fetch(a)).json()).items.filter((x) => ms.includes(x.model));
+    const r = await fetch(a + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: its.map((x) => x.row), action: act, override: true,
+      reviewed: Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }])) }) });
+    return r.status;
+  }, [api, models, action]);
+  // 서버: 그 BU 가 덜 끝났으면 기록하지 않는다
+  const all4 = { legal: true, typo: true, usp: true, model: true };
+  const early = await pg.evaluate(async ([a, b]) => (await fetch(a + '/final-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checklist: b, bu: 'HS' }) })).json(), [api, all4]);
+  assert.equal(early.code, 'bu_not_done');
+  // HS 하나만 남기고 정한다 (승인 · 빼기)
+  assert.equal(await decide(HS.slice(0, 5), 'ok'), 200);
+  assert.equal(await decide(['A9K-ULTRA'], 'remove'), 200);
+  await pg.reload();
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await pg.locator('.rv-modal').count(), 0, 'nothing pops while HS still has a product left');
+  // 마지막 HS 제품을 화면에서 승인 → HS 체크리스트
+  const card = (m) => pg.locator('.rv-it').filter({ has: pg.locator('.gd-mo', { hasText: new RegExp(`^${m}$`) }) });
+  await card('MS2336GIB').locator('.gd-mo').click();
+  await pg.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await pg.waitForSelector('.rv-modal input[data-ck]');
+  assert.equal(await pg.locator('#rvDlgT').textContent(), 'HS · 7 products');
+  assert.deepEqual(await pg.locator('.rv-modal input[data-ck]').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal', 'typo', 'usp', 'model']);
+  for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForSelector('.rv-modal', { state: 'detached' });
+  const view = await pg.evaluate(async (a) => (await (await fetch(a)).json()).check.buChecks, api);
+  assert.deepEqual([view.HS.by, view.HS.org, view.HS.n], ['Somchai Jaidee', 'LGE TH', 7]);
+  // 확인한 BU 는 다시 안 뜬다
+  await pg.goto(share);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await pg.waitForTimeout(800);
+  assert.equal(await pg.locator('.rv-modal').count(), 0);
+  // 다른 BU (IT · 1 제품) 가 끝나면 그 BU 체크리스트가 또
+  await card('27GR95QE').locator('.gd-mo').click();
+  await pg.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await pg.waitForFunction(() => (document.getElementById('rvDlgT') || {}).textContent === 'IT · 1 product');
+  for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForSelector('.rv-modal', { state: 'detached' });
+  // 확인한 BU 의 제품이 다시 바뀌어도(수정 요청 → 다시 승인) 다시 띄우지 않는다 — BU 마다 딱 한 번 (장혁님 12-10)
+  assert.equal(await decide(['FV1450S2B'], 'changes'), 200);
+  await pg.goto(share);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await card('FV1450S2B').locator('.gd-mo').click();
+  await pg.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await pg.waitForFunction((a) => fetch(a).then((r) => r.json()).then((j) => j.items.find((x) => x.model === 'FV1450S2B').check === 'ok'), api);
+  await pg.waitForTimeout(800);
+  assert.equal(await pg.locator('.rv-modal').count(), 0, 'HS does not ask again');
+  assert.equal((await pg.evaluate(async (a) => (await (await fetch(a)).json()).check.buChecks, api)).HS.n, 7, 'the HS record stays');
+  // 서버 기록 · Activity
+  const evs = await pg.evaluate(async (a) => (await (await fetch(a + '/events?limit=200')).json()).events, api);
+  const fc = evs.filter((x) => x.action === 'final_check');
+  assert.deepEqual(fc.map((x) => [x.bu, x.n, x.by, x.org]), [['IT', 1, 'Somchai Jaidee', 'LGE TH'], ['HS', 7, 'Somchai Jaidee', 'LGE TH']]);
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActL > li');
+  const rows = await pg.locator('#rvActL > li').allInnerTexts();
+  assert.ok(rows.some((x) => /^Checked: IT · 1 product\s+Somchai Jaidee · LGE TH · /.test(x)), rows.join(' | '));
+  assert.equal(rows.filter((x) => /^Checked: HS/.test(x)).length, 1, 'HS is checked once');
+  assert.ok(rows.some((x) => /^Checked: HS · 7 products\s+Somchai Jaidee · LGE TH · /.test(x)), rows.join(' | '));
+  assert.deepEqual(errors, []);
+});

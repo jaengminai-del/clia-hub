@@ -55,13 +55,13 @@ function status(slug) {
 const isApproved = (slug) => status(slug).status === 'approved';
 
 const cleanHashes = (h) => Object.fromEntries(['shopee', 'lazada', 'tiktok'].filter((ch) => h && /^[0-9a-f]{20}$/.test(h[ch] || '')).map((ch) => [ch, h[ch]]));
-function write(slug, { state, by = '', via = '', comment = '', hashes = null, pos = null, annotations = null, self = false, checklist = null, check = null }) {
+function write(slug, { state, by = '', org = '', via = '', comment = '', hashes = null, pos = null, annotations = null, self = false, checklist = null, check = null }) {
   const s = cleanSlug(slug);
   if (!s || s.startsWith('_') || !fs.existsSync(path.join(cr.OUT_DIR, s, 'mirror.json'))) return null;
   const fp = fileOf(s);
   if (state === 'pending') { try { fs.unlinkSync(fp); } catch (_) {} return { status: 'pending' }; }
   const sum = cr.productSummary(s);
-  const rec = { state, by: String(by).slice(0, 120), at: Date.now() / 1000, via: String(via).slice(0, 20),
+  const rec = { state, by: String(by).slice(0, 120), ...(org ? { org: String(org).slice(0, 60) } : {}), at: Date.now() / 1000, via: String(via).slice(0, 20),
     comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), ...(annotations && annotations.length ? { annotations: require('./review-log').cleanAnnotations(annotations) } : {}), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes),
     ...(self && state === 'approved' ? { self: true } : {}),   // 본인 승인 (만든 사람 = 승인자)
     ...(state === 'approved' && (check === 'single' || check === 'bulk') ? { check, checklist: require('./bulk/review-checklist').clean(checklist) } : {}) };

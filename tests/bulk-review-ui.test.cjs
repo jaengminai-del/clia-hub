@@ -87,6 +87,16 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.equal(await pg.locator('#rvF [data-ck]').count(), 0, 'no "No check record" chip');
   assert.equal(await chip('approved'), '9');
   assert.equal(await chip('pending'), '0');
+  // BU 가 다 끝나면 그 BU 체크리스트 (2026-12-10) — 닫으면 이 화면에서는 다시 묻지 않는다 (받기 전에 다시)
+  const buT = [];
+  for (;;) {
+    const m = await pg.waitForSelector('.rv-modal input[data-ck]', { timeout: 1500 }).catch(() => null);
+    if (!m) break;
+    buT.push(await pg.locator('#rvDlgT').textContent());
+    await pg.click('.rv-modal .clia-btn:not(.primary)');
+    await pg.waitForSelector('.rv-modal', { state: 'detached' });
+  }
+  assert.ok(buT.length >= 1 && buT.every((x) => /^(MS|IT|HS|ES) · \d+ products?$/.test(x)), buT.join(' | '));
 
   // 하나씩 보기: 주소에 보는 제품 · ← → · 뒤로 / 앞으로
   await pg.click('#rvF [data-f="all"]');
@@ -204,7 +214,8 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await gp.click('[data-n="send"]');
   await gp.waitForFunction(() => document.querySelector('#dkUndo:not([hidden])'));
   assert.ok(apiCalls.length > 3);
-  assert.deepEqual(apiCalls.filter((p) => !p.startsWith('/api/v1/share/')), [], 'shared page only calls the share API');
+  // 로그인 확인(/api/v1/auth/me, 읽기만)은 된다 — 로그인한 사람이면 계정으로 기록 (2026-12-10)
+  assert.deepEqual(apiCalls.filter((p) => !p.startsWith('/api/v1/share/') && p !== '/api/v1/auth/me'), [], 'shared page only calls the share API');
   // 기록: 이름 · 공유 링크 · 주석(번호 · 좌표 · 슬라이스 · 댓글)
   const evs = await (await fetch(`${base}/api/v1/review-events?job=${info.job}`)).json();
   const mine = evs.events.find((x) => x.by === 'Mina');
@@ -446,18 +457,27 @@ async function finalFlow(pg, base, job, url) {
   await pg.goto(url);
   await pg.waitForSelector('#rvDone');
   await pg.click('#rvDone');
+  // BU 별 체크리스트 (2026-12-10): 아직 확인하지 않은 BU 마다 하나씩 (MS → IT → HS → ES) — 내용은 같고 제목에 BU · 제품 수
   await pg.waitForSelector('.rv-modal input[data-ck]');
-  assert.equal(await pg.locator('#rvDlgT').textContent(), 'Approval checklist');
+  assert.equal(await pg.locator('#rvDlgT').textContent(), 'MS · 5 products');
   assert.deepEqual(await pg.locator('.rv-modal input[data-ck]').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal', 'typo', 'usp', 'model']);
   await pg.check('.rv-modal input[data-ck="legal"]');
   await pg.click('.rv-modal .clia-btn.primary');
   assert.equal(await pg.locator('#rvCkw').textContent(), 'Check first: Typos · Key features · Model');
   for (const id of ['typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
   await pg.click('.rv-modal .clia-btn.primary');
+  const titles = ['MS · 5 products'];
+  for (const want of ['IT · 1 product', 'HS · 7 products', 'ES · 1 product']) {
+    await pg.waitForFunction((w) => (document.getElementById('rvDlgT') || {}).textContent === w, want);
+    for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+    await pg.click('.rv-modal .clia-btn.primary');
+    titles.push(want);
+  }
   await pg.waitForSelector('.rv-modal', { state: 'detached' });
   await pg.waitForFunction(() => /step=download/.test(location.search), null, { timeout: 15000 });
-  const fc = await pg.evaluate(async (job) => (await (await fetch(`/api/v1/bulk/jobs/${job}`)).json()).check.finalCheck, job);
-  assert.ok(fc && fc.at > 0, 'the checklist is recorded on the job');
+  const bc = await pg.evaluate(async (job) => (await (await fetch(`/api/v1/bulk/jobs/${job}`)).json()).check.buChecks, job);
+  assert.deepEqual(Object.keys(bc).sort(), ['ES', 'HS', 'IT', 'MS'], 'each BU is recorded on the job');
+  assert.equal(bc.HS.n, 7);
   void base;
 }
 
@@ -702,8 +722,11 @@ test('Review complete opens the download summary once everything is approved or 
   assert.equal(await pg.locator('.rv-modal').count(), 0);
   assert.match(pg.url(), /step=review/, 'cancel keeps the Review list');
   await pg.click('#rvDone');
-  for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
-  await pg.click('.rv-modal .clia-btn.primary');
+  for (const want of ['MS · 5 products', 'IT · 1 product', 'HS · 7 products', 'ES · 1 product']) {   // BU 마다 하나씩
+    await pg.waitForFunction((w) => (document.getElementById('rvDlgT') || {}).textContent === w, want);
+    for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+    await pg.click('.rv-modal .clia-btn.primary');
+  }
   await pg.waitForURL(/step=download/);
   assert.equal(await pg.locator('.ck-st.ck-o').textContent(), 'Download');
   assert.deepEqual(await pg.locator('#ckDl').evaluate((el) => [el.tagName, el.getAttribute('href')]), ['A', `/api/v1/bulk/jobs/${info.job}/file`], 'unlocked once everything is approved');

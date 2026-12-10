@@ -178,7 +178,7 @@ test('share link: create, scoped view, decisions with reviewer name, events, rev
   // 결정 기록: append-only, 새것부터, 이름 · 경로 · 사유 · 위치 · 공유 링크 id
   await new Promise((res) => setTimeout(res, 20));
   const evs = (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events;
-  assert.deepEqual(evs.map((e) => e.action), ['restore', 'approve', 'remove', 'request_changes', 'approve', 'final_check']);
+  assert.deepEqual(evs.map((e) => e.action), ['restore', 'approve', 'remove', 'request_changes', 'approve', 'final_check', 'share']);   // share: 공유 링크 만들기도 기록 (2026-12-10 Activity)
   const ch = evs.find((e) => e.action === 'request_changes');
   // 승인 기록에 제품별 체크는 없다 (2026-12-08 — 체크는 Review complete 에서 작업당 한 번, final_check)
   const oks = evs.filter((e) => e.action === 'approve');
@@ -188,7 +188,7 @@ test('share link: create, scoped view, decisions with reviewer name, events, rev
   assert.equal(ch.by, 'Mina'); assert.equal(ch.via, 'share'); assert.equal(ch.share, j.shares[0].id); assert.equal(ch.actor, null);
   assert.equal(ch.comment, 'Wrong energy label <b>'); assert.equal(ch.pos.slice, 4); assert.deepEqual(ch.rows, [3]); assert.equal(ch.slug, 'beta');
   const lines = fs.readFileSync(path.join(jobs.DIR, 'events', j.id + '.jsonl'), 'utf8').trim().split('\n');
-  assert.equal(lines.length, 6);
+  assert.equal(lines.length, 7);   // + 공유 링크 만들기 (2026-12-10)
   assert.equal((await call('GET', '/api/v1/review-events?slug=beta')).json.events.length, 2);
   assert.ok(fs.existsSync(path.join(dir, 'beta', 'approval-events.jsonl')));
   // 공유 링크로 본 기록: 이 작업 것만, 작업 id 없이

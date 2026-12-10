@@ -64,6 +64,18 @@ const ORGS = [...CORPS, 'hq', 'hsad', 'hsadth', 'other'];   // hsadth = HSAD TH 
 // 소속 법인 이름 (2026-12-02 피드백 — 가입 · 계정 화면 · 메일): LG전자 법인 코드. 담당 법인(권한) 목록은 나라 이름 그대로
 const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };
 const ORG_NAME = { ...CORP_CODE, hq: 'LGE HQ', hsad: 'HSAD', hsadth: 'HSAD TH' };   // 소속 표시 (가입 · 계정 관리 · 메일). other 는 적은 회사 이름
+// 기록 · 화면에 붙는 소속 한 줄 (2026-12-10, 「누가 만들고 누가 리뷰했나」): LGE 법인 → 「LGE TH」, HSAD → 「HSAD」(담당 법인이 하나면 「HSAD TH」),
+//   LGE HQ → 「LGE HQ」, 외부 제작사 → 회사 이름. 모르면 ''
+function orgLabel(a) {
+  if (!a) return '';
+  const c = String(a.corporation || '').toLowerCase(), corps = Array.isArray(a.corps) ? a.corps : [];
+  if (CORP_CODE[c]) return 'LGE ' + CORP_CODE[c].slice(3);
+  if (c === 'hq') return 'LGE HQ';
+  if (c === 'hsadth') return 'HSAD TH';   // #209 의 새 소속 (HSAD 태국) — 먼저 들어와도 맞게
+  if (c === 'hsad') return 'HSAD' + (corps.length === 1 ? ' ' + String(corps[0]).toUpperCase() : '');
+  if (c === 'other') return String(a.company || '').slice(0, 60);
+  return '';
+}
 
 // 벌크 Check · Review 버튼: 승인은 review.approve (매니저 · 관리자), 수정 요청은 review.changes (매니저 · 관리자), 빼기 · 되돌리기 · 다시 준비는 bulk.run (에디터 · 관리자)
 const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
@@ -179,4 +191,4 @@ const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
 // 소속이 정하는 담당 법인 기본값 (승인 창에 미리 체크 — 관리자가 바꿀 수 있다): LG전자 법인은 그 법인, HSAD TH 는 태국
 const corpOfOrg = (o) => (o === 'hsadth' ? 'th' : CORPS.includes(o) ? o : '');
-module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_CAPS, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, orgLabel, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_CAPS, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

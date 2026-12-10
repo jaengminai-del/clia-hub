@@ -22,7 +22,8 @@ const cleanSlug = (s) => path.basename(String(s || ''));
 const slugFile = (slug) => path.join(require('./crawler-routes').OUT_DIR, cleanSlug(slug), 'approval-events.jsonl');
 const jobFile = (job) => path.join(JOB_DIR(), `${job}.jsonl`);
 const store = () => require('./crawl-store');
-const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail', 'fixed', 'final_check']);
+const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail', 'fixed', 'final_check',
+  'upload', 'reattach', 'edit', 'share', 'download']);   // 작업 기록 (2026-12-10 「Activity」): 업로드 · 엑셀 다시 첨부 · 제품 수정 · 공유 링크 만들기 · 받기
 const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 
 /** 어느 PDP 위치인지 (화면이 보낸 것 — 숫자만 남긴다): { slice, of, issue, kind } */
@@ -52,7 +53,8 @@ function make(e) {
     rows: Array.isArray(e.rows) ? e.rows.filter(Number.isInteger).slice(0, 200) : [],
     slug: e.slug ? cleanSlug(e.slug) : '', slugs: Array.isArray(e.slugs) ? e.slugs.map(cleanSlug).slice(0, 20) : [],
     model: str(e.model, 120), channel: str(e.channel, 20),
-    action: e.action, by: str(e.by, 120).trim(), actor: e.actor ? str(e.actor, 40) : null,   // 로그인한 사람의 계정 id (auth/ — 2026-12-02). 공유 링크 · 로그인 전은 null
+    action: e.action, by: str(e.by, 120).trim(), ...(e.org ? { org: str(e.org, 60) } : {}), actor: e.actor ? str(e.actor, 40) : null,   // org: 소속 한 줄 (2026-12-10)
+      // 로그인한 사람의 계정 id (auth/ — 2026-12-02). 공유 링크 · 로그인 전은 null
     via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
     ...(e.self ? { self: true } : {}),   // 본인 승인 — 만든 사람(createdBy)이 승인함 (2026-12-03)
@@ -62,6 +64,7 @@ function make(e) {
     ...(e.action === 'approve' && (e.check === 'single' || e.check === 'bulk') ? { check: e.check, checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
     // Review complete 체크리스트 (2026-12-08): 작업당 한 번 — 받기 전에 네 항목
     ...(e.action === 'final_check' ? { checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
+    ...(e.action === 'final_check' && e.bu ? { bu: str(e.bu, 20), n: Number.isInteger(e.n) ? e.n : 0 } : {}),   // BU 별 (2026-12-10)
   };
 }
 
