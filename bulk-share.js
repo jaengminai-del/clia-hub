@@ -164,6 +164,15 @@ function mailAllowed(e) {
   const dom = x.split('@')[1];
   return !allow.length || allow.some((d) => dom === d || dom.endsWith('.' + d));
 }
+/** 메일 주소 → 그 계정의 소속 법인 (계정 기능이 켜져 있을 때만 · 못 찾으면 '') */
+async function recipientCorp() {
+  try {
+    if (!require('./auth/guard').accounts()) return () => '';
+    const store = require('./auth/store');
+    await store.load();
+    return (addr) => { const a = store.byEmail(addr); return (a && a.corporation) || ''; };
+  } catch (_) { return () => ''; }
+}
 const mailing = new Set();   // 작업 하나에 한 번에 한 요청 (두 번 눌러 두 번 보내지 않게)
 router.post('/api/v1/bulk/jobs/:job/share/mail', async (req, res) => {
   res.set('Cache-Control', 'no-store');
@@ -194,9 +203,11 @@ router.post('/api/v1/bulk/jobs/:job/share/mail', async (req, res) => {
     const url = `${base}/bulk/s/${token}`;
     const products = new Set(j.items.map((it) => (it.bundle ? 'b:' + it.row : it.slug || it.url || 'r:' + it.row))).size;
     const lang = /^[a-z]{2}$/.test(b.lang || '') ? b.lang : j.lang;
-    const m = require('./bulk-mail').buildShare(j, { base, url, lang, by, expiresAt: rec.expiresAt, products });
+    const corpOf = await recipientCorp();
     const sent = [], failed = [];
     for (const addr of to) {   // 한 사람에 한 통 (받는 사람끼리 주소가 보이지 않게)
+      // 만료 시각은 받는 사람 계정의 법인 시간대 (2026-12-03) — 계정이 없으면 남은 날 수
+      const m = require('./bulk-mail').buildShare(j, { base, url, lang, by, expiresAt: rec.expiresAt, products, corp: corpOf(addr) });
       try { await bulkJobs.postMail({ to: [addr], subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}) }); sent.push(addr); }   // 로고(cid)
       catch (e) { failed.push(addr); console.warn('[bulk-share] mail failed', j.id, e.message); }
     }

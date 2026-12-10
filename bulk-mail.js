@@ -11,8 +11,9 @@
  * 2026-12-02 (장혁님 받은 메일 — 로고 깨짐 · 다크 모드에서 표가 투명):
  *   로고는 메일에 붙인 그림(Resend attachments content_id, src="cid:clia-lg-logo") — 외부 그림을 막는 메일 프로그램에서도 보인다.
  *   그림이 아예 안 뜨면 alt 'LG' 가 LG 빨강 굵은 글자로. 링크 · 주소는 늘 운영 절대 https (PUBLIC_BASE_URL, 아니면 https://clia.lge-d2c.com).
- *   다크 모드: color-scheme 'light only' + 모든 칸 bgcolor · background 명시 + Outlook([data-ogsc]/[data-ogsb]) · prefers-color-scheme 규칙 —
- *   밝은 바탕 그대로 (표: 라벨 칸 #f5f5f5 · 값 칸 #ffffff · 구분선 #eaeaea). 보내는 쪽은 build*() 가 주는 attachments 를 같이 보낸다.
+ *   보내는 쪽은 build*() 가 주는 attachments 를 같이 보낸다.
+ * 2026-12-03 (Outlook 다크 테마에서 제목 · 소개 글이 흰 바탕 흰 글자): <style> 의 색 규칙을 모두 빼고, 글자는 늘 바탕 · 글자색을 함께 가진 칸 안에.
+ *   로고 그림에 흰 둥근 바탕. 만료 시각은 받는 사람 법인 시간대(모르면 남은 시간). 아래 「조각들」 머리 글 · mail-darksim.js 참고.
  * 내용은 짧게: 제목 · 한 줄 · 정보 칸 · 버튼 하나, 아래 작은 글 없음. 언어: CLIA 법인 언어 en(영국) · de(독일) · th(태국) · ar(사우디, 오른쪽→왼쪽) + 확인용 ko, 그 밖은 en.
  */
 
@@ -20,6 +21,9 @@
 const T = {
   bg: '#fafafa', surface: '#ffffff', fg: '#0a0a0a', fg2: '#171717', muted: '#666666', muted2: '#8f8f8f',
   border: '#eaeaea', accent: '#fd312e', onAccent: '#ffffff', accentWash: '#fff1f0',
+  // 2026-12-03 대비 4.5:1 이상 (밝은 · Outlook 다크 둘 다): 버튼 바탕은 clia-ui --clia-brand-hover (#fd312e 는 흰 글자와 3.7:1),
+  //   빨간 글자(확인 필요 수)는 LG 빨강, 표 라벨은 --clia-gray-600, 초록 태그는 --clia-ok · --clia-ok-soft
+  btn: '#E22825', warn: '#A50034', label: '#5C5B5A', ok: '#23784A', okSoft: '#EAF6EF', line2: '#d4d4d4',
   // 작은따옴표 필수 — style="..." 안에 들어간다. 태국어 메일을 위해 Thai 글꼴을 앞쪽에 둔다.
   font: "'Apple SD Gothic Neo','Pretendard','Noto Sans Thai','Leelawadee UI',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
   mono: "Menlo,Consolas,'Courier New',monospace",
@@ -30,8 +34,7 @@ const T = {
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fs = require('fs');
 const path = require('path');
-// 표 칸 색 (다크 모드에서도 이대로): 라벨 · 값 · 구분선 · 표 바탕
-//   2026-12-02 피드백: 흰 카드 위에 흰 표라 표가 안 보였다 → CLIA 웜 그레이 (shared/clia-ui.css --clia-gray-50/100/200)
+// 표 칸 색: 라벨 · 값 · 구분선 — 2026-12-02 피드백: 흰 카드 위에 흰 표라 표가 안 보였다 → CLIA 웜 그레이 (shared/clia-ui.css --clia-gray-50/100/200)
 const P = { label: '#F6F3EB', value: '#FAF9F5', line: '#E6E1D6' };
 
 // ── 메일 속 주소: 늘 운영 절대 https (2026-12-02) — 상대 주소 · http · 내부 주소(localhost · *.internal · 사설 IP)면 운영 주소로 ──
@@ -54,6 +57,7 @@ function publicUrl(url, prefer) {
 }
 
 // ── 로고: 메일에 붙인 그림 (CID) — 외부 그림을 막아도 보인다. 파일이 없으면 운영 주소의 그림 ──
+//   2026-12-03: 그림에 흰 둥근 바탕을 구워 넣었다 (198×96, 화면 66×32) — 다크 모드의 어두운 바탕에서도 회색 「LG」 글자가 보인다
 const LOGO_CID = 'clia-lg-logo';
 let logoB64 = null;
 function logoAttachment() {
@@ -66,40 +70,78 @@ function logoFor(base) {
   return a ? { src: `cid:${LOGO_CID}`, attachments: [a] } : { src: `${publicBase(base)}/shared/assets/lg-logo-mail.png`, attachments: [] };
 }
 
+// ── 받는 사람 시각 (2026-12-03): 계정의 소속 법인 시간대 + 약어. 법인을 모르면 「60분」 처럼 남은 시간 ──
+const CORP_TZ = { hsad: 'Asia/Seoul', th: 'Asia/Bangkok', sg: 'Asia/Singapore', uk: 'Europe/London', de: 'Europe/Berlin', sa: 'Asia/Riyadh' };
+const LOC = { en: 'en-GB', ko: 'ko-KR', th: 'th-TH', de: 'de-DE', ar: 'ar' };
+function zoneAbbr(tz, d) {
+  const off = (new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(d).find((p) => p.type === 'timeZoneName') || {}).value || '';
+  const A = { 'Asia/Seoul': 'KST', 'Asia/Bangkok': 'ICT', 'Asia/Singapore': 'SGT', 'Asia/Riyadh': 'AST', 'Europe/London': off === 'GMT+1' ? 'BST' : 'GMT', 'Europe/Berlin': off === 'GMT+2' ? 'CEST' : 'CET' };
+  return A[tz] || off;
+}
+// 남은 시간 (분 · 시간 · 일) — 라벨은 「링크 만료」 대신 「링크 사용 가능」
+const REL = {
+  en: { lab: 'Link works for', u: (n, k) => `${n} ${{ m: 'minute', h: 'hour', d: 'day' }[k]}${n === 1 ? '' : 's'}` },
+  ko: { lab: '링크 사용 가능', u: (n, k) => `${n}${{ m: '분', h: '시간', d: '일' }[k]} 동안` },
+  th: { lab: 'ลิงก์ใช้ได้', u: (n, k) => `${n} ${{ m: 'นาที', h: 'ชั่วโมง', d: 'วัน' }[k]}` },
+  de: { lab: 'Link gültig für', u: (n, k) => `${n} ${n === 1 ? { m: 'Minute', h: 'Stunde', d: 'Tag' }[k] : { m: 'Minuten', h: 'Stunden', d: 'Tage' }[k]}` },
+  ar: { lab: 'الرابط صالح لمدة', u: (n, k) => { const w = { m: ['دقيقة', 'دقيقتان', 'دقائق'], h: ['ساعة', 'ساعتان', 'ساعات'], d: ['يوم', 'يومان', 'أيام'] }[k]; return n === 1 ? w[0] : n === 2 ? w[1] : n <= 10 ? `${n} ${w[2]}` : `${n} ${w[0]}`; } },
+};
+/** 만료 칸 [라벨, 값] — corp: 받는 사람 계정의 소속 법인 (hsad · th · sg · uk · de · sa). 모르면 남은 시간 */
+function expiry(expiresAt, lang, corp, label, now = Date.now()) {
+  const L = LOC[lang] ? lang : 'en', d = new Date(expiresAt), tz = CORP_TZ[String(corp || '').toLowerCase()];
+  if (tz) {
+    const s = new Intl.DateTimeFormat(LOC[L], { timeZone: tz, year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+    return [label, `${s} ${zoneAbbr(tz, d)}`];
+  }
+  const min = Math.max(1, Math.round((d.getTime() - now) / 60000)), h = Math.round(min / 60);
+  const v = min <= 120 ? REL[L].u(min, 'm') : h <= 72 ? REL[L].u(h, 'h') : REL[L].u(Math.round(h / 24), 'd');
+  return [REL[L].lab, v];
+}
+
 // ── emailTheme.ts 의 조각들 ──
-const heading = (s) => `<div class="cm-fg" style="font-size:28px;line-height:1.3;font-weight:800;letter-spacing:-0.6px;color:${T.fg};padding-bottom:12px;word-break:keep-all;">${esc(s)}</div>`;
-const paragraph = (s) => `<div class="cm-muted" style="font-size:15px;line-height:1.7;color:${T.muted};padding-bottom:14px;word-break:keep-all;">${esc(s)}</div>`;
-const dataRow = (label, value, color, html, first) => `<tr class="cm-val" bgcolor="${P.value}" style="background:${P.value};">
-    <td class="cm-lab" bgcolor="${P.label}" style="background:${P.label};background-color:${P.label};padding:11px 18px;border-top:${first ? '0' : `1px solid ${P.line}`};font-family:${T.font};font-size:13px;font-weight:700;letter-spacing:0;color:#6b6b6b;width:40%;vertical-align:top;word-break:keep-all;">${esc(label)}</td>
-    <td class="cm-val" bgcolor="${P.value}" style="background:${P.value};background-color:${P.value};padding:11px 18px;border-top:${first ? '0' : `1px solid ${P.line}`};border-left:1px solid ${P.line};font-family:${T.font};font-size:15px;font-weight:700;color:${color || T.fg};word-break:break-all;">${html ? value : esc(value)}</td>
+// 다크 모드 (2026-12-03, Outlook 다크 테마에서 제목 · 소개 글이 흰 바탕 흰 글자): 글자와 그 바탕은 늘 함께 바뀌게 —
+//   글자는 모두 바탕(bgcolor + background-color)과 글자색(color)을 함께 가진 칸(td · a · span) 바로 안에 둔다. 바탕 없는 글자 div 는 없다.
+//   <style> 에는 색을 박는 규칙(!important · 태그 선택자)을 두지 않는다 — Outlook 은 body 선택자를 div 로 바꿔 글자 칸까지 흰 바탕으로 칠했다.
+//   밝은 테마만 쓴다고 알리고(color-scheme light only: Apple Mail · iOS 는 그대로 밝게), Outlook · Gmail 처럼 스스로 뒤집는 곳은
+//   칸마다 글자 · 바탕이 같이 뒤집혀 읽힌다. 확인: mail-darksim.js (tests/mail-dark.test.cjs — 대비 4.5:1 이상)
+const bgc = (c) => `bgcolor="${c}"`, bgs = (c) => `background-color:${c};`;
+/** 글자 한 덩이 = 한 칸 (바탕 · 글자색 같이) */
+const block = (style, inner, c = T.surface) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${bgc(c)} style="${bgs(c)}"><tr><td ${bgc(c)} style="${bgs(c)}font-family:${T.font};${style}">${inner}</td></tr></table>`;
+const heading = (s) => block(`font-size:28px;line-height:1.3;font-weight:800;letter-spacing:-0.6px;color:${T.fg};padding-bottom:12px;word-break:keep-all;`, esc(s));
+const paragraph = (s) => block(`font-size:15px;line-height:1.7;color:${T.muted};padding-bottom:14px;word-break:keep-all;`, esc(s));
+const dataRow = (label, value, color, html, first) => `<tr>
+    <td ${bgc(P.label)} style="${bgs(P.label)}padding:11px 18px;border-top:${first ? '0' : `1px solid ${P.line}`};font-family:${T.font};font-size:13px;font-weight:700;letter-spacing:0;color:${T.label};width:40%;vertical-align:top;word-break:keep-all;">${esc(label)}</td>
+    <td ${bgc(P.value)} style="${bgs(P.value)}padding:11px 18px;border-top:${first ? '0' : `1px solid ${P.line}`};border-left:1px solid ${P.line};font-family:${T.font};font-size:15px;font-weight:700;color:${color || T.fg};word-break:break-all;">${html ? value : esc(value)}</td>
   </tr>`;
-const panel = (rows) => `<table class="cm-panel" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${P.value}" style="margin:10px 0 22px;background:${P.value};background-color:${P.value};border:1px solid ${P.line};border-radius:${T.radiusPanel};border-collapse:separate;overflow:hidden;">
+const panel = (rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${bgc(P.value)} style="margin:10px 0 22px;${bgs(P.value)}border:1px solid ${P.line};border-radius:${T.radiusPanel};border-collapse:separate;overflow:hidden;">
     ${rows}
   </table>`;
-const tag = (s) => `<span class="cm-tag" style="display:inline-block;margin-top:6px;padding:3px 9px;border-radius:999px;background:#EEF7F1;color:#1E7F4F;font-size:12px;font-weight:700;letter-spacing:0;white-space:nowrap;">✓ ${esc(s)}</span>`;
-const button = (label, href) => `<table class="cm-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.surface}" style="background:${T.surface};"><tr>
-    <td class="cm-card" align="center" bgcolor="${T.surface}" style="background:${T.surface};padding:10px 0 4px;">
-      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td class="cm-btn" bgcolor="${T.accent}" style="background:${T.accent};background-color:${T.accent};border-radius:${T.radiusButton};">
-      <a class="cm-btn" href="${esc(href)}" style="font-family:${T.font};display:inline-block;background:${T.accent};background-color:${T.accent};color:${T.onAccent};font-weight:700;font-size:15px;line-height:1;padding:14px 32px;border-radius:${T.radiusButton};text-decoration:none;">${esc(label)}</a>
+const tag = (s) => `<span style="display:inline-block;margin-top:6px;padding:3px 9px;border-radius:999px;${bgs(T.okSoft)}color:${T.ok};font-size:12px;font-weight:700;letter-spacing:0;white-space:nowrap;">✓ ${esc(s)}</span>`;
+const btnA = (label, href, pad) => `<a href="${esc(href)}" style="font-family:${T.font};display:inline-block;${bgs(T.btn)}color:${T.onAccent};font-weight:700;font-size:15px;line-height:1;padding:${pad};border-radius:${T.radiusButton};text-decoration:none;">${esc(label)}</a>`;
+const button = (label, href) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${bgc(T.surface)} style="${bgs(T.surface)}"><tr>
+    <td align="center" ${bgc(T.surface)} style="${bgs(T.surface)}padding:10px 0 4px;">
+      <table role="presentation" cellpadding="0" cellspacing="0"><tr><td ${bgc(T.btn)} style="${bgs(T.btn)}border-radius:${T.radiusButton};">
+      ${btnA(label, href, '14px 32px')}
       </td></tr></table>
     </td>
   </tr></table>`;
 
-/** 버튼 두 개 — 빨간 버튼(주) + 테두리 버튼(보조). 칸마다 배경을 적어 다크 모드에서도 그대로 (2026-12-02) */
-const buttons = (a, b) => `<table class="cm-card" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.surface}" style="background:${T.surface};"><tr>
-    <td class="cm-card" align="center" bgcolor="${T.surface}" style="background:${T.surface};padding:10px 0 4px;">
+/** 버튼 두 개 — 빨간 버튼(주) + 테두리 버튼(보조). 칸마다 배경 · 글자색을 함께 */
+const buttons = (a, b) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${bgc(T.surface)} style="${bgs(T.surface)}"><tr>
+    <td align="center" ${bgc(T.surface)} style="${bgs(T.surface)}padding:10px 0 4px;">
       <table role="presentation" cellpadding="0" cellspacing="0" style="display:inline-table;"><tr>
-        <td class="cm-btn" bgcolor="${T.accent}" style="background:${T.accent};background-color:${T.accent};border-radius:${T.radiusButton};">
-          <a class="cm-btn" href="${esc(a[1])}" style="font-family:${T.font};display:inline-block;background:${T.accent};background-color:${T.accent};color:${T.onAccent};font-weight:700;font-size:15px;line-height:1;padding:14px 26px;border-radius:${T.radiusButton};text-decoration:none;">${esc(a[0])}</a></td>
-        ${b ? `<td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};width:8px;font-size:0;line-height:0;">&nbsp;</td>
-        <td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};background-color:${T.surface};border:1px solid #d4d4d4;border-radius:${T.radiusButton};">
-          <a class="cm-btn2 cm-fg" href="${esc(b[1])}" style="font-family:${T.font};display:inline-block;background:${T.surface};background-color:${T.surface};color:${T.fg};font-weight:700;font-size:15px;line-height:1;padding:13px 25px;border-radius:${T.radiusButton};text-decoration:none;">${esc(b[0])}</a></td>` : ''}
+        <td ${bgc(T.btn)} style="${bgs(T.btn)}border-radius:${T.radiusButton};">
+          ${btnA(a[0], a[1], '14px 26px')}</td>
+        ${b ? `<td ${bgc(T.surface)} style="${bgs(T.surface)}width:8px;font-size:0;line-height:0;">&nbsp;</td>
+        <td ${bgc(T.surface)} style="${bgs(T.surface)}border:1px solid ${T.line2};border-radius:${T.radiusButton};">
+          <a href="${esc(b[1])}" style="font-family:${T.font};display:inline-block;${bgs(T.surface)}color:${T.fg};font-weight:700;font-size:15px;line-height:1;padding:13px 25px;border-radius:${T.radiusButton};text-decoration:none;">${esc(b[0])}</a></td>` : ''}
       </tr></table>
     </td>
   </tr></table>`;
 
 /** emailTheme.ts 의 shell() 짜임 — 머리는 CLIA 화면 상단, 배지 · 아래 작은 글 없음. */
 function shell(o) {
+  const S = T.surface;
   return `<!DOCTYPE html>
 <html lang="${esc(o.lang)}" dir="${o.lang === 'ar' ? 'rtl' : 'ltr'}">
 <head>
@@ -110,50 +152,26 @@ function shell(o) {
   <title>${esc(o.title)}</title>
   <style>
     :root { color-scheme: light only; supported-color-schemes: light only; }
-    body, .cm-page { background:${T.bg} !important; }
-    .cm-card, .cm-btn2 { background:${T.surface} !important; }
-    .cm-val, .cm-panel { background:${P.value} !important; }
-    .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
-    .cm-fg, .cm-val { color:${T.fg} !important; }
-    .cm-btn { background:${T.accent} !important; color:${T.onAccent} !important; }
-    @media (prefers-color-scheme: dark) {
-      body, .cm-page { background:${T.bg} !important; }
-      .cm-card, .cm-btn2 { background:${T.surface} !important; }
-      .cm-val, .cm-panel { background:${P.value} !important; }
-      .cm-lab { background:${P.label} !important; color:#6b6b6b !important; }
-      .cm-fg, .cm-val { color:${T.fg} !important; }
-      .cm-muted { color:${T.muted} !important; }
-      .cm-btn { background:${T.accent} !important; color:${T.onAccent} !important; }
-    }
-    /* Outlook.com · Outlook 앱 다크 모드 (색을 바꾼 칸에 data-ogsc · data-ogsb 를 붙인다) */
-    [data-ogsc] .cm-fg, [data-ogsc] .cm-val { color:${T.fg} !important; }
-    [data-ogsc] .cm-muted { color:${T.muted} !important; }
-    [data-ogsc] .cm-lab { color:#6b6b6b !important; }
-    [data-ogsb] body, [data-ogsb] .cm-page { background-color:${T.bg} !important; }
-    [data-ogsb] .cm-card, [data-ogsb] .cm-btn2 { background-color:${T.surface} !important; }
-    [data-ogsb] .cm-val, [data-ogsb] .cm-panel { background-color:${P.value} !important; }
-    [data-ogsb] .cm-lab { background-color:${P.label} !important; }
-    [data-ogsb] .cm-btn { background-color:${T.accent} !important; }
-    [data-ogsc] .cm-btn { color:${T.onAccent} !important; }
-    [data-ogsb] .cm-tag, .cm-tag { background-color:#EEF7F1 !important; color:#1E7F4F !important; }
   </style>
 </head>
-<body class="cm-page" bgcolor="${T.bg}" style="margin:0;padding:0;background:${T.bg};background-color:${T.bg};font-family:${T.font};">
+<body ${bgc(T.bg)} style="margin:0;padding:0;${bgs(T.bg)}color:${T.fg};font-family:${T.font};">
   <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">${esc(o.preheader)}</div>
-  <table class="cm-page" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.bg}" style="background:${T.bg};background-color:${T.bg};">
-    <tr><td class="cm-page" align="center" bgcolor="${T.bg}" style="background:${T.bg};padding:32px 16px;">
-      <table class="cm-page" role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${T.bg}" style="width:100%;max-width:600px;background:${T.bg};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${bgc(T.bg)} style="${bgs(T.bg)}">
+    <tr><td align="center" ${bgc(T.bg)} style="${bgs(T.bg)}padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" ${bgc(T.bg)} style="width:100%;max-width:600px;${bgs(T.bg)}">
 
-        <tr><td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};background-color:${T.surface};border:1px solid ${T.border};border-bottom:1px solid ${T.hdLine};border-radius:${T.radiusCard} ${T.radiusCard} 0 0;padding:20px 32px;">
-          <table class="cm-card" role="presentation" cellpadding="0" cellspacing="0" dir="ltr" bgcolor="${T.surface}" style="background:${T.surface};"><tr>
-            <!-- 로고: 붙인 그림(cid). 그림이 안 뜨면 alt 'LG' 가 LG 빨강 굵은 글자로 (칸 크기 그대로) -->
-            <td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};vertical-align:middle;line-height:24px;width:54px;height:24px;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;color:#A50034;letter-spacing:-0.5px;"><img src="${esc(o.logo)}" width="54" height="24" alt="LG" style="display:block;width:54px;height:24px;border:0;outline:none;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;color:#A50034;line-height:24px;letter-spacing:-0.5px;"></td>
-            <td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};vertical-align:middle;padding:0 14px;"><div style="width:1px;height:16px;background:${T.hdLine};line-height:16px;font-size:0;">&nbsp;</div></td>
-            <td class="cm-card cm-fg" bgcolor="${T.surface}" style="background:${T.surface};vertical-align:middle;font-family:${T.font};font-size:15px;font-weight:700;color:${T.hdTitle};white-space:nowrap;">CLIA Content Hub</td>
+        <tr><td ${bgc(S)} style="${bgs(S)}border:1px solid ${T.border};border-bottom:1px solid ${T.hdLine};border-radius:${T.radiusCard} ${T.radiusCard} 0 0;padding:16px 28px;">
+          <table role="presentation" cellpadding="0" cellspacing="0" dir="ltr" ${bgc(S)} style="${bgs(S)}"><tr>
+            <!-- 로고: 붙인 그림(cid, 흰 둥근 바탕 포함). 그림이 안 뜨면 alt 'LG' 가 LG 빨강 굵은 글자로 (칸 크기 그대로) -->
+            <td ${bgc(S)} style="${bgs(S)}vertical-align:middle;line-height:32px;width:66px;height:32px;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;color:#A50034;letter-spacing:-0.5px;"><img src="${esc(o.logo)}" width="66" height="32" alt="LG" style="display:block;width:66px;height:32px;border:0;outline:none;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-size:20px;font-weight:800;color:#A50034;line-height:32px;letter-spacing:-0.5px;"></td>
+            <td ${bgc(S)} style="${bgs(S)}width:10px;font-size:0;line-height:0;">&nbsp;</td>
+            <td ${bgc(T.hdLine)} style="${bgs(T.hdLine)}width:1px;height:16px;font-size:0;line-height:0;">&nbsp;</td>
+            <td ${bgc(S)} style="${bgs(S)}width:14px;font-size:0;line-height:0;">&nbsp;</td>
+            <td ${bgc(S)} style="${bgs(S)}vertical-align:middle;font-family:${T.font};font-size:15px;font-weight:700;color:${T.hdTitle};white-space:nowrap;">CLIA Content Hub</td>
           </tr></table>
         </td></tr>
 
-        <tr><td class="cm-card" bgcolor="${T.surface}" style="background:${T.surface};background-color:${T.surface};border:1px solid ${T.border};border-top:none;border-radius:0 0 ${T.radiusCard} ${T.radiusCard};padding:34px 32px 30px;font-family:${T.font};${o.lang === 'ar' ? 'direction:rtl;text-align:right;' : ''}" dir="${o.lang === 'ar' ? 'rtl' : 'ltr'}">
+        <tr><td ${bgc(S)} style="${bgs(S)}color:${T.fg};border:1px solid ${T.border};border-top:none;border-radius:0 0 ${T.radiusCard} ${T.radiusCard};padding:34px 32px 30px;font-family:${T.font};${o.lang === 'ar' ? 'direction:rtl;text-align:right;' : ''}" dir="${o.lang === 'ar' ? 'rtl' : 'ltr'}">
           ${o.content}
         </td></tr>
 
@@ -279,7 +297,7 @@ function build(j, { base = '', attached = false, reviewRequired = false, lang, a
   // 표: 매칭된 SKU → 확인 필요한 SKU → 벌크 업로드 파일명 (메일에 첨부했으면 "메일 첨부 완료")
   const file = `${esc(j.outName || '')}${attached ? `<br>${tag(t.att)}` : ''}`;
   const skip = j.check ? j.check.skipModels || 0 : null;   // 벌크 Check: 라이브 아닌 제품(모델) 수 — 화면 완료 화면과 같은 숫자
-  const rows = dataRow(t.rOk, t.n(ok), T.fg, false, true) + dataRow(t.rRv, t.n(rv), rv ? T.accent : T.fg) + (skip != null ? dataRow(t.rSkip, t.n(skip), T.fg) : '') + dataRow(t.rFile, file, T.fg, true);
+  const rows = dataRow(t.rOk, t.n(ok), T.fg, false, true) + dataRow(t.rRv, t.n(rv), rv ? T.warn : T.fg) + (skip != null ? dataRow(t.rSkip, t.n(skip), T.fg) : '') + dataRow(t.rFile, file, T.fg, true);
   const title = reviewRequired ? reviewText[L] : t.hOk;
   const content = `${heading(title)}${reviewRequired ? '' : paragraph(p)}${panel(rows)}${button(t.open, open)}`;
   const subject = reviewRequired ? title : t.sOk(ok, rv);
@@ -320,19 +338,20 @@ const SHARE_TX = {
   de: { s: 'PDP-Prüfanfrage', p: (by) => (by ? `${by} bittet Sie, diese PDPs zu prüfen.` : 'Sie wurden gebeten, diese PDPs zu prüfen.'), job: 'Auftrag', n: 'Produkte', exp: 'Link gültig bis', from: 'Von', open: 'Prüfung öffnen', loc: 'de-DE' },
   ar: { s: 'طلب مراجعة صفحات المنتجات', p: (by) => (by ? `طلب منك ${by} مراجعة صفحات المنتجات هذه.` : 'طُلب منك مراجعة صفحات المنتجات هذه.'), job: 'المهمة', n: 'المنتجات', exp: 'ينتهي الرابط في', from: 'من', open: 'فتح المراجعة', loc: 'ar' },
 };
-function buildShare(j, { base = '', url, lang, by = '', expiresAt, products = 0 } = {}) {
+// corp (2026-12-03): 받는 사람 계정의 소속 법인 — 만료 시각을 그 시간대로. 모르면 남은 날 수
+function buildShare(j, { base = '', url, lang, by = '', expiresAt, products = 0, corp = '' } = {}) {
   const L = SHARE_TX[lang] ? lang : 'en', t = SHARE_TX[L];
   const u = publicUrl(url, base);
   const link = `${u}${u.includes('?') ? '&' : '?'}lang=${encodeURIComponent(L)}`;
   const lg = logoFor(base);
-  const day = new Intl.DateTimeFormat(t.loc, { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(expiresAt));
+  const [expL, day] = expiry(expiresAt, L, corp, t.exp);
   const name = String(j.outName || j.fileName || '').slice(0, 150), who = String(by || '').slice(0, 80);
-  const rows = dataRow(t.job, name, T.fg, false, true) + dataRow(t.n, String(products)) + dataRow(t.exp, day) + (who ? dataRow(t.from, who) : '');
+  const rows = dataRow(t.job, name, T.fg, false, true) + dataRow(t.n, String(products)) + dataRow(expL, day) + (who ? dataRow(t.from, who) : '');
   const content = `${heading(t.s)}${paragraph(t.p(who))}${panel(rows)}${button(t.open, link)}`;
   return {
     subject: t.s,
     html: shell({ lang: L, title: t.s, logo: lg.src, preheader: t.p(who), content }), attachments: lg.attachments,
-    text: [t.s, '', t.p(who), '', `${t.job}: ${name}`, `${t.n}: ${products}`, `${t.exp}: ${day}`, ...(who ? [`${t.from}: ${who}`] : []), '', `${t.open}: ${link}`].join('\n'),
+    text: [t.s, '', t.p(who), '', `${t.job}: ${name}`, `${t.n}: ${products}`, `${expL}: ${day}`, ...(who ? [`${t.from}: ${who}`] : []), '', `${t.open}: ${link}`].join('\n'),
   };
 }
 
@@ -345,20 +364,21 @@ const AUTH_TX = {
   ar: { loc: 'ar', resetS: 'إعادة تعيين كلمة مرور CLIA', resetP: (n) => `مرحبًا ${n}، استخدم الزر أدناه لتعيين كلمة مرور جديدة. يعمل الرابط مرة واحدة.`, inviteS: 'حساب CLIA جاهز', inviteP: (n) => `مرحبًا ${n}، عيّن كلمة المرور لبدء استخدام CLIA. يعمل الرابط مرة واحدة.`, go: 'تعيين كلمة المرور', exp: 'ينتهي الرابط', acc: 'الحساب', joinS: 'دعوة إلى CLIA', joinP: (by, role) => `${by ? 'دعاك ' + by : 'تمت دعوتك'} إلى CLIA بدور ${role}. افتح الدعوة وأدخل اسمك وفريقك وشركتك وعيّن كلمة المرور. يعمل الرابط مرة واحدة.`, joinGo: 'قبول الدعوة', role: 'الدور' },
 };
 // kind 'join' (2026-12-02): 관리자 초대 — 받는 사람이 이름 · 팀 · 소속과 비밀번호를 직접 적는다. role · by: 표시 글 (역할 이름 · 초대한 사람)
-function buildAuthLink({ kind = 'reset', name = '', email = '', url, expiresAt, lang, base = '', role = '', by = '' } = {}) {
+// corp (2026-12-03): 받는 사람 계정의 소속 법인 (hsad · th · sg · uk · de · sa) — 만료 시각을 그 시간대 + 약어로 (예전엔 UTC). 모르면 「60분」
+function buildAuthLink({ kind = 'reset', name = '', email = '', url, expiresAt, lang, base = '', role = '', by = '', corp = '' } = {}) {
   const L = AUTH_TX[lang] ? lang : 'en', t = AUTH_TX[L], inv = kind === 'invite', join = kind === 'join';
   const link = publicUrl(url, base), lg = logoFor(base);
-  const day = new Intl.DateTimeFormat(t.loc, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' }).format(new Date(expiresAt));
+  const [expL, day] = expiry(expiresAt, L, corp, t.exp);
   if (join) {
     const s = t.joinS, p = t.joinP(String(by).slice(0, 80), String(role).slice(0, 80));
-    const rows = dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true) + (role ? dataRow(t.role, String(role).slice(0, 80)) : '') + dataRow(t.exp, day);
+    const rows = dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true) + (role ? dataRow(t.role, String(role).slice(0, 80)) : '') + dataRow(expL, day);
     return { subject: s, html: shell({ lang: L, title: s, logo: lg.src, preheader: p, content: `${heading(s)}${paragraph(p)}${panel(rows)}${button(t.joinGo, link)}` }), attachments: lg.attachments,
-      text: [s, '', p, '', `${t.acc}: ${email}`, ...(role ? [`${t.role}: ${role}`] : []), `${t.exp}: ${day}`, '', `${t.joinGo}: ${link}`].join('\n') };
+      text: [s, '', p, '', `${t.acc}: ${email}`, ...(role ? [`${t.role}: ${role}`] : []), `${expL}: ${day}`, '', `${t.joinGo}: ${link}`].join('\n') };
   }
   const s = inv ? t.inviteS : t.resetS, p = (inv ? t.inviteP : t.resetP)(String(name).slice(0, 80));
-  const content = `${heading(s)}${paragraph(p)}${panel(dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true) + dataRow(t.exp, day))}${button(t.go, link)}`;
+  const content = `${heading(s)}${paragraph(p)}${panel(dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true) + dataRow(expL, day))}${button(t.go, link)}`;
   return { subject: s, html: shell({ lang: L, title: s, logo: lg.src, preheader: p, content }), attachments: lg.attachments,
-    text: [s, '', p, '', `${t.acc}: ${email}`, `${t.exp}: ${day}`, '', `${t.go}: ${link}`].join('\n') };
+    text: [s, '', p, '', `${t.acc}: ${email}`, `${expL}: ${day}`, '', `${t.go}: ${link}`].join('\n') };
 }
 
 // 가입 메일 인증 코드 (6자리 · 10분)
@@ -372,7 +392,7 @@ const CODE_TX = {
 function buildAuthCode({ code, email = '', expiresAt, lang, base = '', purpose = 'signup' } = {}) {
   const L = CODE_TX[lang] ? lang : 'en', t0 = CODE_TX[L], lg = logoFor(base);
   const t = purpose === 'password' ? { ...t0, s: t0.ps, p: t0.pp } : t0;   // 비밀번호 바꾸기 코드 (2026-12-02)
-  const big = `<div class="cm-fg" style="font-size:36px;line-height:1.2;font-weight:800;letter-spacing:8px;color:${T.fg};padding:4px 0 18px;">${esc(code)}</div>`;
+  const big = block(`font-size:36px;line-height:1.2;font-weight:800;letter-spacing:8px;color:${T.fg};padding:4px 0 18px;`, esc(code));
   const content = `${heading(t.s)}${paragraph(t.p)}${big}${panel(dataRow(t.acc, String(email).slice(0, 254), T.fg, false, true))}`;
   void expiresAt;
   return { subject: t.s, html: shell({ lang: L, title: t.s, logo: lg.src, preheader: `${t.c}: ${code}`, content }), attachments: lg.attachments, text: [t.s, '', `${t.c}: ${code}`, '', t.p].join('\n') };
@@ -476,5 +496,5 @@ function buildImportDone(o = {}, lang) {
     text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), '', `${t.open}: ${href}`].join('\n') };
 }
 
-module.exports = { buildAccountMail, ACC_KINDS, ACC_TX, build, buildAdmin, buildShare, buildAuthLink, buildAuthCode, AUTH_TX, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };
+module.exports = { expiry, CORP_TZ, buildAccountMail, ACC_KINDS, ACC_TX, build, buildAdmin, buildShare, buildAuthLink, buildAuthCode, AUTH_TX, admins, failKind, TX, SHARE_TX, publicBase, publicUrl, LOGO_CID };
 module.exports.buildImportDone = buildImportDone;   // 제품 등록하기 끝 (admin-imports.js)
