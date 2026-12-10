@@ -1169,3 +1169,88 @@ test('group names: HSAD HQ · LGE Subsidiary · LGE HQ · Production company (BU
   assert.equal(g({ corporation: 'hsadth', org: 'hq' }), 'hq', 'a saved group wins');
   assert.match(html, /const ORG_TYPES=\['hsad','corp','hq','publisher'\];/, 'admin Group list: 4 (no BU)');
 });
+
+test('join links (2026-12-10): admin makes a shared link (corporation + role + expiry, no admin), people sign up with the email code and start active with that role and corporation; expired · turned off · taken email; list and joins count', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY;
+  await fresh(t);
+  const { call } = await app(t, 'on');
+  const { sid, boss } = await people(t);
+  const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
+  const codeOf = (to) => /: (\d{6})/.exec(sent.filter((m) => m.to[0] === to).at(-1).text)[1];
+  // 관리자만 · admin 역할 금지 · 소속은 LGE 법인 · HSAD TH 만 · 만료 1~30일 (기본 14)
+  assert.equal((await call('POST', '/api/v1/accounts/join-links', { sid: sid.manager, body: { corporation: 'th', role: 'manager' } })).status, 403);
+  assert.equal((await call('POST', '/api/v1/accounts/join-links', { body: { corporation: 'th', role: 'manager' } })).status, 401);
+  assert.equal((await call('POST', '/api/v1/accounts/join-links', { sid: sid.admin, body: { corporation: 'th', role: 'admin' } })).json.code, 'bad_role');
+  for (const corporation of ['hq', 'hsad', 'other', '']) assert.equal((await call('POST', '/api/v1/accounts/join-links', { sid: sid.admin, body: { corporation, role: 'editor' } })).json.code, 'corp_required', corporation);
+  for (const days of [0, 31, 2.5, 'x']) assert.equal((await call('POST', '/api/v1/accounts/join-links', { sid: sid.admin, body: { corporation: 'th', role: 'editor', days } })).json.code, 'bad_days', String(days));
+  let r = await call('POST', '/api/v1/accounts/join-links', { sid: sid.admin, body: { corporation: 'th', role: 'manager' } });
+  assert.equal(r.status, 200);
+  const mgr = r.json.link;
+  assert.deepEqual([mgr.role, mgr.corporation, mgr.orgName, mgr.by, mgr.joins, mgr.state], ['manager', 'th', 'LGETH', 'Boss Kim', 0, 'on']);
+  assert.ok(Math.abs(mgr.exp - (Date.now() + 14 * 864e5)) < 60e3, 'two weeks by default');
+  const tokOf = (l) => /\/auth\/#join=([A-Za-z0-9_-]{32})$/.exec(l.url)[1];
+  const mt = tokOf(mgr);
+  const ed = (await call('POST', '/api/v1/accounts/join-links', { sid: sid.admin, body: { corporation: 'hsadth', role: 'editor', days: 30 } })).json.link;
+  const et = tokOf(ed);
+  // 링크 화면: 역할 · 소속 (로그인 없이)
+  r = await call('GET', '/api/v1/auth/join?token=' + mt);
+  assert.equal(r.status, 200); assert.deepEqual([r.json.role, r.json.corporation, r.json.orgName], ['manager', 'th', 'LGETH']);
+  assert.equal((await call('GET', '/api/v1/auth/join?token=not-a-real-token-at-all-xxxxxxxx')).status, 410);
+  // 가입: 메일 6자리 코드는 그대로 · 적은 소속(uk)은 무시 · 바로 활성 (승인 대기 · 관리자 알림 없음)
+  const P = { firstName: 'Somchai', lastName: 'Jaidee', team: 'TH OBS', corporation: 'uk', password: 'somchai pass 1', password2: 'somchai pass 1' };
+  assert.equal((await call('POST', '/api/v1/auth/signup', { body: { ...P, email: 'somchai@lge.com', join: mt } })).json.code, 'code_required');
+  assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'somchai@lge.com' } })).status, 200);
+  const before = sent.length;
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...P, email: 'somchai@lge.com', code: codeOf('somchai@lge.com'), join: mt } });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.json.user.status, r.json.user.role, r.json.user.corps, r.json.user.corporation, r.json.user.org, r.json.user.needsCorp], ['active', 'manager', ['th'], 'th', 'corp', false]);
+  assert.equal(sent.length, before, 'no pending / admin emails for a join link sign-up');
+  const so = sidOf(r);
+  r = await call('GET', '/api/v1/auth/me', { sid: so });
+  assert.deepEqual([r.json.user.role, r.json.user.orgLabel, r.json.user.caps.includes('review.approve')], ['manager', 'LGE TH', true]);
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${J}`, { sid: so })).status !== 403, true, 'can open a TH job right away');
+  const acc = store.byEmail('somchai@lge.com');
+  assert.deepEqual([acc.approvedBy, acc.joinLink], [boss.id, mgr.id]);
+  assert.ok(store.events({ target: acc.id }).some((e) => e.type === 'signup' && e.via === 'join' && e.link === mgr.id && e.role === 'manager'));
+  // HSAD TH 에디터 링크 → 소속 HSAD TH · 담당 법인 th · 제작사
+  assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'mina@hsad.co.th' } })).status, 200);
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...P, firstName: 'Mina', email: 'mina@hsad.co.th', code: codeOf('mina@hsad.co.th'), join: et } });
+  assert.deepEqual([r.json.user.status, r.json.user.role, r.json.user.corps, r.json.user.corporation, r.json.user.org], ['active', 'editor', ['th'], 'hsadth', 'publisher']);
+  r = await call('GET', '/api/v1/auth/me', { sid: sidOf(r) });
+  assert.equal(r.json.user.orgLabel, 'HSAD TH');
+  // 이미 가입된 메일: 코드부터 409 (화면은 로그인 안내)
+  assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'somchai@lge.com' } })).status, 409);
+  // 목록: 가입 수 · 만든 사람
+  r = await call('GET', '/api/v1/accounts/join-links', { sid: sid.admin });
+  assert.deepEqual(r.json.links.map((l) => [l.role, l.orgName, l.joins, l.state]), [['editor', 'HSAD TH', 1, 'on'], ['manager', 'LGETH', 1, 'on']]);
+  assert.equal(r.json.maxDays, 30);
+  assert.equal((await call('GET', '/api/v1/accounts/join-links', { sid: sid.editor })).status, 403);
+  // 끄기 → 링크 화면 410 · 가입 410 (코드는 쓰지 않는다)
+  assert.equal((await call('POST', `/api/v1/accounts/join-links/${mgr.id}/off`, { sid: sid.manager })).status, 403);
+  r = await call('POST', `/api/v1/accounts/join-links/${mgr.id}/off`, { sid: sid.admin });
+  assert.deepEqual([r.json.link.state, r.json.link.offBy], ['off', 'Boss Kim']);
+  assert.equal((await call('GET', '/api/v1/auth/join?token=' + mt)).status, 410);
+  assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'late@lge.com' } })).status, 200);
+  const lateCode = codeOf('late@lge.com');
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...P, email: 'late@lge.com', code: lateCode, join: mt } });
+  assert.deepEqual([r.status, r.json.code], [410, 'link_invalid']);
+  assert.equal(store.byEmail('late@lge.com'), null);
+  // 만료 → 410 (목록에는 expired)
+  const ex = (await call('POST', '/api/v1/accounts/join-links', { sid: sid.admin, body: { corporation: 'sg', role: 'viewer', days: 1 } })).json.link;
+  const real = Date.now; t.after(() => { Date.now = real; });
+  Date.now = () => real() + 864e5 + 1000;
+  assert.equal((await call('GET', '/api/v1/auth/join?token=' + tokOf(ex))).status, 410);
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...P, email: 'late@lge.com', code: lateCode, join: tokOf(ex) } });
+  assert.equal(r.status, 410);
+  assert.equal((await call('GET', '/api/v1/accounts/join-links', { sid: sid.admin })).json.links.find((l) => l.id === ex.id).state, 'expired');
+  Date.now = real;
+  // 일반 가입은 그대로 (승인 대기)
+  r = await call('POST', '/api/v1/auth/signup', { body: { ...P, email: 'late@lge.com', code: lateCode } });
+  assert.deepEqual([r.status, r.json.user.status, r.json.user.role], [200, 'pending', null]);
+});

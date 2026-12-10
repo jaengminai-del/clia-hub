@@ -27,7 +27,7 @@ const SESSION_MS = () => Math.max(1, Math.min(30, parseFloat(process.env.AUTH_SE
 const RESET_MS = 60 * 60 * 1000, LINK_MS = 72 * 60 * 60 * 1000;
 const LOCK_AFTER = 5, LOCK_MS = 15 * 60 * 1000;
 
-let A = null, S = null, T = null;   // accounts · sessions · tokens (메모리)
+let A = null, S = null, T = null, J = null;   // accounts · sessions · tokens · 가입 초대 링크 (메모리)
 let loading = null;
 const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(fp(n), 'utf8')); } catch (_) { return d; } };
 async function pull(n) {   // 로컬에 없으면(재배포 직후) 버킷에서
@@ -37,8 +37,8 @@ async function pull(n) {   // 로컬에 없으면(재배포 직후) 버킷에서
 }
 function load() {
   if (!loading) loading = (async () => {
-    for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl']) await pull(n).catch(() => {});
-    A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {});
+    for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl', 'joinlinks.json']) await pull(n).catch(() => {});
+    A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {}); J = readJson('joinlinks.json', { links: [] });
     dropSavedLists(); migrateRoles(); seedAdmins();
   })();
   return loading;
@@ -49,7 +49,7 @@ function save(n, obj) {
   fs.writeFileSync(fp(n) + '.tmp', body); fs.renameSync(fp(n) + '.tmp', fp(n));
   store().putBuffer(`auth/${n}`, Buffer.from(body), 'application/json').catch((e) => console.warn('[auth] 버킷 저장 실패', n, e.message));
 }
-const saveA = () => save('accounts.json', A), saveS = () => save('sessions.json', S), saveT = () => save('tokens.json', T);
+const saveA = () => save('accounts.json', A), saveS = () => save('sessions.json', S), saveT = () => save('tokens.json', T), saveJ = () => save('joinlinks.json', J);
 /** 계정 기록 (덧붙이기만) — actor: 한 사람 id 또는 'system' · target: 대상 계정 id */
 function logEvent(type, actor, target, detail = {}) {
   const ev = { at: now(), type, actor: actor || null, target: target || null, ...detail };
@@ -125,16 +125,31 @@ function profileFields(p) {
 }
 /** 가입 (2026-12-02 피드백): 메일(= ID) · 비밀번호 · 이름(first · last) · 팀 · 소속 법인(LG전자 법인 · HSAD · 외부 제작사 이름). 역할은 관리자가 승인하면서.
  *  같은 메일 불가 · 승인 대기. 첫 관리자(AUTH_ADMIN_EMAILS)면 바로 admin */
-async function signup({ email, firstName, lastName, password, corporation, company, team, lang }) {
+async function signup({ email, firstName, lastName, password, corporation, company, team, lang, join }) {
   await load();
   const e = normEmail(email);
   if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
+  // 가입 초대 링크 (2026-12-10): 소속 · 역할 · 담당 법인은 링크의 것 — 적은 값은 보지 않는다. 승인 대기 없이 바로 활성
+  const jl = join != null ? liveJoin(join) : null;
+  if (join != null && !jl) return { error: 'link_invalid', status: 410 };
+  if (jl) { corporation = jl.corporation; company = ''; }
   const p = checkProfile({ firstName, lastName, team, corporation, company }); if (p.error) return p;
   const f = profileFields(p), org2 = f.corporation, co2 = f.company || '', tm2 = f.team, fn = f.firstName, ln = f.lastName, n = f.name;
   const c = cleanCorps(roles.corpOfOrg(org2));
   const pp = pwProblem(password, e); if (pp) return { error: pp };
   if (byEmail(e)) return { error: 'email_taken' };
   const boot = adminEmails().includes(e);
+  if (jl && !boot) {
+    if (!liveJoin(join)) return { error: 'link_invalid', status: 410 };   // 해시하는 동안 링크가 꺼졌으면
+    const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: n, firstName: fn, lastName: ln, role: jl.role, corps: [...jl.corps], org: jl.org, status: 'active',
+      corporation: org2, requestedCorp: c[0] || '', team: tm2, lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en', pw: await hashPw(password), createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: jl.by, joinLink: jl.id, failed: 0, lockUntil: 0 };
+    if (byEmail(e)) return { error: 'email_taken' };
+    if (!liveJoin(join)) return { error: 'link_invalid', status: 410 };
+    A.accounts.push(a); saveA();
+    jl.joins.push(a.id); saveJ();
+    logEvent('signup', a.id, a.id, { email: e, corporation: org2, team: tm2, via: 'join', link: jl.id, role: jl.role, corps: a.corps, by: jl.by });
+    return { account: a, joined: true };
+  }
   const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: n, firstName: fn, lastName: ln, role: boot ? 'admin' : null, corps: boot ? [] : [], status: boot ? 'active' : 'pending',
     corporation: org2, ...(org2 === 'other' ? { company: co2 } : {}), requestedCorp: c[0] || '', team: tm2, lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en', pw: await hashPw(password), createdAt: now(), updatedAt: now(), ...(boot ? { approvedAt: now(), approvedBy: 'system' } : {}), failed: 0, lockUntil: 0 };
   if (byEmail(e)) return { error: 'email_taken' };   // 해시하는 동안 같은 메일이 들어왔으면
@@ -404,6 +419,47 @@ async function useToken(raw, password, profile) {
   return { account: a, accepted: !!pf };
 }
 
+// ── 가입 초대 링크 (2026-12-10 장혁님 — 메일 주소를 미리 모르는 여러 명용, 예: 태국 첫 사용) ──
+//   관리자가 소속(LGE 법인 · HSAD TH) · 역할(admin 은 안 된다) · 만료(기본 14일 · 최대 30일)를 정한다. 링크를 연 사람은 메일 6자리 코드 확인 →
+//   그 역할 · 소속 · 담당 법인으로 바로 활성 (승인 대기 없음). 끄거나 만료되면 가입 불가. 1명 초대(#invite=) · 일반 가입 · 재설정과는 따로다.
+//   링크 글자는 관리자 목록에서 다시 복사하려고 그대로 둔다 (관리자만 본다 — 여러 사람에게 나눠 주는 링크라 1명용 토큰처럼 해시만 두지 않는다)
+const JOIN_ORGS = ['hsadth', ...roles.CORPS], JOIN_ROLES = ['editor', 'manager', 'viewer'];
+const JOIN_DAYS = 14, JOIN_MAX_DAYS = 30;
+const joinGroup = (org) => (org === 'hsadth' ? 'publisher' : 'corp');   // 소속 구분: HSAD TH → 제작사 · LGE 법인 → LGE Subsidiary (어드민 orgGuess 와 같다)
+function liveJoin(raw) {
+  const r = String(raw || '');
+  if (!J || r.length < 20 || r.length > 64) return null;
+  const want = sha(r);
+  const l = J.links.find((x) => crypto.timingSafeEqual(Buffer.from(sha(x.token)), Buffer.from(want)));
+  return l && !l.off && l.exp > now() ? l : null;
+}
+async function createJoin(actor, { corporation, role, days } = {}) {
+  await load();
+  const org = String(corporation || '').toLowerCase(), rl = roles.roleOf(role) || String(role || '');
+  if (!JOIN_ROLES.includes(rl)) return { error: 'bad_role' };   // admin 은 링크로 만들 수 없다
+  if (!JOIN_ORGS.includes(org)) return { error: 'corp_required' };
+  const d = days == null || days === '' ? JOIN_DAYS : Number(days);
+  if (!Number.isInteger(d) || d < 1 || d > JOIN_MAX_DAYS) return { error: 'bad_days' };
+  const l = { id: 'j_' + crypto.randomBytes(6).toString('hex'), token: crypto.randomBytes(24).toString('base64url'), corporation: org, role: rl, corps: [roles.corpOfOrg(org)], org: joinGroup(org),
+    by: actor, at: now(), exp: now() + d * 864e5, off: 0, offBy: null, joins: [] };
+  J.links.push(l); saveJ();
+  logEvent('join_link', actor, null, { link: l.id, corporation: org, role: rl, exp: l.exp });
+  return { link: l };
+}
+async function offJoin(actor, id) {
+  await load();
+  const l = J.links.find((x) => x.id === id); if (!l) return { error: 'not_found', status: 404 };
+  if (!l.off) { l.off = now(); l.offBy = actor; saveJ(); logEvent('join_link_off', actor, null, { link: l.id }); }
+  return { link: l };
+}
+async function listJoins() { await load(); return [...J.links].sort((a, b) => b.at - a.at); }
+/** 링크 화면이 보여 줄 것 (역할 · 소속 · 만료) — 끄거나 만료되면 null */
+async function peekJoin(raw) {
+  await load();
+  const l = liveJoin(raw);
+  return l ? { role: l.role, corporation: l.corporation, orgName: roles.ORG_NAME[l.corporation] || '', exp: l.exp } : null;
+}
+
 // ── 메일 인증 코드 (2026-12-02): 6자리 · 10분 · 5번 틀리면 끝 · 다시 보내기는 60초 뒤 · 메일당 한 시간 5번 · 주소당 한 시간 20번. 코드는 해시만 ──
 //   purpose 'signup' = 가입 (아직 없는 메일) · 'password' = 비밀번호 바꾸기 (로그인한 본인 메일로 — 메일 주인임을 다시 확인)
 const CODE_MS = 10 * 60 * 1000, CODE_TRIES = 5, CODE_GAP = 60 * 1000;
@@ -581,6 +637,6 @@ async function getAvatar(id) {
 }
 
 const listsView = async () => { await load(); return { teams: orderTeams(listOf('teams', ['active'])), companies: listOf('companies', ['active']) }; };
-module.exports = { peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
-  _reset: () => { A = S = T = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
+  _reset: () => { A = S = T = J = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
