@@ -26,8 +26,9 @@
   const allowed = () => (!active() ? [] : ME.user.all ? Object.keys(CORPS) : (ME.user.corps || []).filter((c) => CORPS[c]));
   const safeNext = () => { const n = new URLSearchParams(location.search).get('next') || ''; return /^\/(?!\/)\S*$/.test(n) && !/^\/clia\/?(\?|$)/.test(n) ? n : ''; };
 
-  async function me() {
-    try { ME = await fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json()); } catch (_) { ME = { mode: 'off', user: null }; }
+  // /me 는 shared/clia-gate.js 가 <head> 에서 먼저 불러 둔다 (2026-12-10 — 2MB 를 다 읽은 뒤에야 묻던 것을 앞당김). 로그인 직후처럼 새로 물을 때는 fresh
+  async function me(fresh) {
+    try { ME = await (window.CliaGate ? window.CliaGate.me(fresh) : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())); } catch (_) { ME = { mode: 'off', user: null }; }
     try { sessionStorage.setItem('clia_auth_mode', ME.mode || 'off'); } catch (_) {}
     if (!off()) { window.cliaAccountsOn = true; const h = document.querySelector('#loginView .clia-login-hint'); if (h) h.hidden = true; }   // 계정이 켜져 있으면 시연 안내 · 문구 없이 (2026-12-02 그대로)
     return ME;
@@ -51,17 +52,18 @@
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { err.textContent = t(d.code === 'bad_login' ? 'bad' : d.code === 'locked' || d.code === 'rate_limited' ? 'locked' : d.code === 'suspended' ? 'suspended' : 'fail'); return; }
     if (d.user && (d.user.status === 'pending' || d.user.mustChange)) { location.href = '/auth/?lang=' + L() + (safeNext() ? '&next=' + encodeURIComponent(safeNext()) : ''); return; }
-    await me(); enter(true);
+    await me(true); enter(true);
   }
   // 로그인한 계정으로 허브 열기: 법인 · 메뉴 · (있으면) 가려던 화면으로
   function enter(fresh) {
     const al = allowed();
-    if (!al.length) { location.href = '/auth/?denied=corp_forbidden'; return; }
+    if (!al.length) { go('/auth/?denied=corp_forbidden'); return; }
     let c = ''; try { c = sessionStorage.getItem('clia_corp') || ''; } catch (_) {}
     CORP = al.includes(c) ? c : al[0];
     try { sessionStorage.setItem('clia_corp', CORP); sessionStorage.setItem('clia_user', ME.user.name || ME.user.email); } catch (_) {}
     const lv = $('loginView'); lv.classList.add('hidden');
-    const n = safeNext(); if (n && fresh) { location.href = n; return; }
+    if (window.CliaGate) window.CliaGate.done('in');
+    const n = safeNext(); if (n && fresh) { go(n); return; }
     applyCorpUI(); if (typeof renderList === 'function') renderList(); if (fresh && typeof loadCrawledProducts === 'function') loadCrawledProducts();
     if (!can('read')) { if (can('review.read') && REVIEW_PAGE_ON() && SL_CORPS.includes(CORP)) openReview(); else if (can('archive.read') && SL_CORPS.includes(CORP)) openArchive(); }
   }
@@ -125,7 +127,7 @@
     if (email && password) {
       try {
         const r = await fetch('/api/v1/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) });
-        if (r.ok) { const d = await r.json().catch(() => ({})); if (d.user && (d.user.status === 'pending' || d.user.mustChange)) { location.href = '/auth/?lang=' + L(); return; } await me(); if (active()) { enter(true); return; } }
+        if (r.ok) { const d = await r.json().catch(() => ({})); if (d.user && (d.user.status === 'pending' || d.user.mustChange)) { location.href = '/auth/?lang=' + L(); return; } await me(true); if (active()) { enter(true); return; } }
       } catch (_) {}
     }
     return demoLogin();
@@ -138,7 +140,14 @@
   };
   window.CliaAuth = { me: () => ME, can, allowed };
 
+  // 로그인 확인이 끝나면 shared/clia-gate.js 에 알린다: 로그인 카드가 남아 있을 때만 'out' (그때만 카드가 보인다). 다른 화면으로 넘어가는 중이면 알리지 않는다
+  const decide = () => { if (!leaving && window.CliaGate) window.CliaGate.done($('loginView').classList.contains('hidden') ? 'in' : 'out'); };
+  let leaving = false;
+  const go = (url) => { leaving = true; location.href = url; };
   (async () => {
+    try { await init(); } finally { decide(); }
+  })();
+  async function init() {
     await me();
     if (off()) {   // 계정 꺼짐: 예전 initLogin 그대로 — 시연 로그인이 살아 있으면 바로 허브 (전에 켜져 있을 때 남은 clia_auth_mode 때문에 로그인 카드가 남지 않게)
       let c = '', u = ''; try { c = sessionStorage.getItem('clia_corp') || ''; u = sessionStorage.getItem('clia_user') || ''; } catch (_) {}
@@ -147,8 +156,8 @@
     }
     if (!real()) { if (active()) { enter(false); return; } menus(); return; }   // off: 계정으로 로그인해 있으면 그 계정으로 (법인 · 메뉴), 아니면 시연 로그인 그대로
     realCard();
-    if (ME.user && (ME.user.status === 'pending' || ME.user.mustChange)) { location.href = '/auth/?lang=' + L(); return; }   // 승인 대기 · 임시 비밀번호 → /auth/
+    if (ME.user && (ME.user.status === 'pending' || ME.user.mustChange)) { go('/auth/?lang=' + L()); return; }   // 승인 대기 · 임시 비밀번호 → /auth/
     if (active()) enter(false);
     else { try { sessionStorage.removeItem('clia_user'); } catch (_) {} $('loginView').classList.remove('hidden'); }
-  })();
+  }
 })();

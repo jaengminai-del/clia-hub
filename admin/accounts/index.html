@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 표 · 탭 숫자는 데이터가 온 뒤에 -->
 <title>CLIA · Accounts</title>
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
@@ -20,9 +21,9 @@
 <main class="clia-page-body">
   <div class="clia-page-hd"><h2 id="h"></h2><span class="clia-st clia-st-pend" id="hubOff" hidden></span><span class="sp"></span><button class="clia-btn primary" id="inv" type="button"></button></div>
   <div class="clia-card clia-card-flush">
-    <div class="wtabs" id="tabs" role="tablist"></div>
+    <div class="wtabs" id="tabs" role="tablist" data-await="accounts"></div>
     <div class="wbar"><label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" autocomplete="off"></label><span class="sp"></span></div>
-    <table class="lt"><thead><tr><th id="cN"></th><th id="cO"></th><th id="cR"></th><th id="cC"></th><th id="cS"></th><th id="cL"></th><th></th></tr></thead><tbody id="rows"></tbody></table>
+    <table class="lt" data-await="accounts"><thead><tr><th id="cN"></th><th id="cO"></th><th id="cR"></th><th id="cC"></th><th id="cS"></th><th id="cL"></th><th></th></tr></thead><tbody id="rows"></tbody></table>
   </div>
 </main>
 <div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dT"><div class="clia-modal-box" id="dB"></div></div>
@@ -102,6 +103,7 @@ function render(){
 async function load(){
   try{const d=await api('/api/v1/accounts');LIST=d.accounts;PENDING=d.pending;render();}
   catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e.code))}</td></tr>`;if(e.status===401)location.href='/auth/?view=login&next='+encodeURIComponent(location.pathname+location.search);}
+  CliaGate.ready('accounts');   // 첫 목록 전엔 빈 표 · 「0」 탭을 안 보인다 (shared/clia-gate.js)
 }
 // 대화 상자
 let lastFocus=null;
@@ -201,6 +203,6 @@ function showResults(list){
   $('dLink').querySelectorAll('[data-u]').forEach(b=>b.onclick=async()=>{const u=list[+b.dataset.u].url;try{await navigator.clipboard.writeText(u);}catch(_){}b.textContent=T.copied;});
 }
 let qT=0;$('q').oninput=e=>{clearTimeout(qT);qT=setTimeout(()=>setQ('q',e.target.value.trim()),150);};
-(async()=>{CliaAdmin.mount({sec:'accounts',lang:L});statics();try{LISTS=await api('/api/v1/auth/lists');}catch(_){}try{ME=await api('/api/v1/auth/me');if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});CliaAccount.firstRun(ME,{lang:L,onChange:oc});}if(ME.console){$('hubOff').textContent=T.hubOff;$('hubOff').hidden=false;}if(ME.peer){$('inv').style.display='none';$('hubOff').textContent=T.e.peer_managed;$('hubOff').hidden=false;}}catch(_){}load();})();   // 어드민만 켠 때: 허브는 시연 — 한 줄로
+(async()=>{CliaAdmin.mount({sec:'accounts',lang:L});statics();load();api('/api/v1/auth/lists').then(x=>{LISTS=x;},()=>{});try{ME=await CliaGate.me();if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});CliaAccount.firstRun(ME,{lang:L,onChange:oc});}if(ME.console){$('hubOff').textContent=T.hubOff;$('hubOff').hidden=false;}if(ME.peer){$('inv').style.display='none';$('hubOff').textContent=T.e.peer_managed;$('hubOff').hidden=false;}}catch(_){}})();   // 어드민만 켠 때: 허브는 시연 — 한 줄로
 </script>
 </body></html>

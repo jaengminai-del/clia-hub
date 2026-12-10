@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PDP Clinic</title>
+<script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 숫자 칸 · 카드는 데이터가 온 뒤에 -->
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/bulk/bulk-market.css">
@@ -204,14 +205,14 @@ button,select,input{font:inherit;color:inherit}
   <button class="x" id="close" type="button" hidden aria-label="Close">✕</button>
 </div>
 <div class="body">
-  <aside class="side" id="side">
+  <aside class="side" id="side" data-await="clinic">
     <div class="all" id="all" hidden></div>
     <div class="tg" id="tiles" role="group"></div>
     <div id="secs"></div>
   </aside>
   <div class="right">
     <div class="res" id="res" hidden><span class="rt" id="resT"></span><span class="sp"></span><span class="rt" id="resR"></span><button class="rx" id="resX" type="button" aria-label="Close">✕</button><i class="bar" id="resBar"></i></div>
-    <div class="lst" id="lst"></div>
+    <div class="lst" id="lst" data-await="clinic"></div>
   </div>
 </div>
 <div class="vw" id="vw" hidden role="dialog" aria-modal="true">
@@ -463,6 +464,7 @@ button,select,input{font:inherit;color:inherit}
     const my = ++S.seq;
     document.querySelectorAll('#mk button').forEach((b) => b.classList.toggle('on', b.dataset.m === S.market));
     const [, d] = await Promise.all([summary(my), page(my, 0), initSel()]);
+    if (window.CliaGate) CliaGate.ready('clinic');   // 첫 결과 전엔 빈 칸 · 「0」 을 안 보인다 (shared/clia-gate.js)
     if (!d) return;
     $('batch').hidden = !d.batch; if (d.batch) $('batchN').textContent = d.batch.fileName;
     S.items = d.items; S.total = d.total;
