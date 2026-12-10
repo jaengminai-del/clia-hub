@@ -148,3 +148,47 @@ test('accounts page in a browser: photo or initials in the list, the review wind
   await page.waitForFunction(() => { const s = document.querySelector('#dB .clia-who .clia-acc-av'); return s && s.textContent === 'GG'; });
   assert.deepEqual(errs, []);
 });
+
+test('manage window in a browser: Corporation picker (same list as sign-up) for an admin with no corporation; saving changes only the corporation, not group or corporation access; history says "Corporation changed" (2026-12-10)', { skip: !pw && 'playwright not installed' }, async (t) => {
+  const { ava, ben, sid } = await people(t);
+  // 운영의 시스템이 만든 관리자처럼: 관리자 · 소속 없음 · 그룹 없음
+  assert.ok((await store.change(ava.id, ben.id, 'update', { role: 'admin', corps: [] })).account);
+  Object.assign(store.byId(ben.id), { requestedCorp: '' }); delete store.byId(ben.id).corporation; store.saveAccounts();
+  const base = await app(t);
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('no chromium: ' + e.message); return; }
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addCookies([{ name: guard.COOKIE, value: sid, url: base }]);
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto(base + '/admin/accounts/?lang=en');
+  await page.waitForSelector(`#rows tr[data-id="${ben.id}"]`);
+  assert.match(await page.locator(`#rows tr[data-id="${ben.id}"]`).textContent(), /—/, 'empty corporation shows "—"');
+  await page.locator(`#rows button[data-m="${ben.id}"]`).click();
+  await page.waitForSelector('#dlg:not([hidden]) #iO');
+  assert.deepEqual(await page.locator('#iO option').allTextContents(), ['Select a corporation', 'LGEUK', 'LGEDE', 'LGETH', 'LGESG', 'LGESJ', 'LGE HQ', 'HSAD', 'HSAD TH', 'Others']);
+  assert.equal(await page.locator('#iO').inputValue(), '', 'nothing filled in for an empty corporation');
+  assert.equal(await page.locator('#iO').evaluate((el) => el.closest('.clia-field-row') !== null && el.closest('.clia-field-row').previousElementSibling.querySelector('#fR') !== null), true, 'right under the Role · Group row, same field look');
+  if (process.env.CORP_SHOT) await page.screenshot({ path: path.join(process.env.CORP_SHOT, 'manage-before.png') });
+  const group = await page.locator('#fO').inputValue(), checks = await page.locator('#fC input').evaluateAll((xs) => xs.map((x) => x.checked));
+  await page.selectOption('#iO', 'hsad');
+  assert.equal(await page.locator('#fO').inputValue(), group, 'group not changed by the corporation');
+  assert.deepEqual(await page.locator('#fC input').evaluateAll((xs) => xs.map((x) => x.checked)), checks, 'corporation access not changed');
+  await page.locator('#bSave').click();
+  await page.waitForSelector('#dlg[hidden]', { state: 'attached' });
+  await page.waitForFunction((id) => /HSAD/.test(document.querySelector(`#rows tr[data-id="${id}"]`).textContent), ben.id);
+  assert.deepEqual([store.byId(ben.id).corporation, store.byId(ben.id).org || '', store.byId(ben.id).role], ['hsad', '', 'admin']);
+  await page.locator(`#rows button[data-m="${ben.id}"]`).click();
+  await page.waitForSelector('#dlg:not([hidden]) #iO');
+  assert.equal(await page.locator('#iO').inputValue(), 'hsad');
+  await page.waitForFunction(() => /Corporation changed · HSAD/.test(document.getElementById('dH').textContent));
+  if (process.env.CORP_SHOT) await page.screenshot({ path: path.join(process.env.CORP_SHOT, 'manage-after.png') });
+  // 외부 제작사: Others → 이름
+  await page.selectOption('#iO', 'other');
+  assert.equal(await page.locator('#iC').isVisible(), true);
+  await page.fill('#iC', 'Bangkok Studio'); await page.locator('#bSave').click();
+  await page.waitForFunction((id) => /Bangkok Studio/.test(document.querySelector(`#rows tr[data-id="${id}"]`).textContent), ben.id);
+  assert.deepEqual([store.byId(ben.id).corporation, store.byId(ben.id).company], ['other', 'Bangkok Studio']);
+  assert.deepEqual(errs, []);
+});

@@ -305,9 +305,9 @@ router.post('/api/v1/accounts', admin, json, async (req, res) => {
 for (const op of ['approve', 'reject', 'update', 'suspend', 'activate']) {
   router.post(`/api/v1/accounts/:id/${op}`, admin, json, async (req, res) => {
     const b = req.body || {};
-    const r = await store.change(req.admin.id, req.params.id, op, { role: b.role, corps: b.corps, org: b.org, name: b.name, team: b.team });
+    const r = await store.change(req.admin.id, req.params.id, op, { role: b.role, corps: b.corps, org: b.org, name: b.name, team: b.team, corporation: b.corporation, company: b.company });
     if (r.error) return err(res, r);
-    // 수정(update)은 권한 · 역할 · 담당 법인이 실제로 바뀌었을 때만 알린다 (관리자끼리 바꿔도 같다 — 2026-12-03)
+    // 수정(update)은 권한 · 역할 · 담당 법인이 실제로 바뀌었을 때만 알린다 (관리자끼리 바꿔도 같다 — 2026-12-03). 소속만 바꾸면 메일 없음
     const kind = { approve: 'approved', reject: 'rejected', suspend: 'suspended', activate: 'activated', update: r.changed ? 'access_changed' : null }[op];
     if (kind && b.notify !== false) sendAcc(kind, r.account, req, { by: req.admin.name });
     res.json({ account: store.view(r.account), pending: store.pendingCount() });

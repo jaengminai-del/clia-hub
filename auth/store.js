@@ -301,8 +301,8 @@ async function tempPassword(actor, id) {
   return { account: a, temp };
 }
 
-/** 관리자 변경: approve(역할 · 법인) · reject · update(역할 · 법인 · 이름) · suspend · activate. 마지막 admin 은 중지 · 강등 불가 */
-async function change(actor, id, op, { role, corps, org, name, team } = {}) {
+/** 관리자 변경: approve(역할 · 법인) · reject · update(역할 · 법인 · 이름 · 소속) · suspend · activate. 마지막 admin 은 중지 · 강등 불가 */
+async function change(actor, id, op, { role, corps, org, name, team, corporation, company } = {}) {
   await load();
   if (role === 'channel' && org == null) org = 'publisher';   // 예전 이름도 받는다 (operator → editor · approver → manager · channel → editor + 게시)
   if (role) role = roles.roleOf(role) || role;
@@ -316,12 +316,27 @@ async function change(actor, id, op, { role, corps, org, name, team } = {}) {
     if (!roles.allCorps(r) && !c.length) return { error: 'corp_required' };
     if (lastAdmin && r !== 'admin') return { error: 'last_admin', status: 409 };
     if (org != null && org !== '' && !roles.orgOf(org)) return { error: 'bad_org' };
+    // 소속 (2026-12-10 장혁님 — 시스템이 만든 관리자는 비어 있다): 관리 창에서 관리자가 고친다. 가입과 같은 검사 · 같은 이름 합치기.
+    //   그룹 · 볼 수 있는 법인은 따라 바꾸지 않는다. 안 보내거나 '' 면 그대로
+    let corp = null;
+    if (op === 'update' && corporation != null && String(corporation) !== '') {
+      const o = String(corporation).toLowerCase(), co = String(company || '').trim().slice(0, 80);
+      if (!roles.ORGS.includes(o)) return { error: 'corp_required' };
+      if (o === 'other' && !co) return { error: 'company_required' };
+      let o2 = o, co2 = '';
+      if (o === 'other') { const known = orgOf(co); if (known) o2 = known; else co2 = canon('companies', co); }
+      if (o2 !== (a.corporation || '') || co2 !== (a.company || '')) corp = { corporation: o2, company: co2 };
+    }
     const before = { role: a.role, corps: a.corps, org: a.org || '', status: a.status };
     if (role) delete a.roleCheck;   // 관리자가 역할을 골라 저장했다 → 「역할 확인 필요」 풀림
     Object.assign(a, { role: r, corps: c, updatedAt: now(), ...(org != null ? { org: roles.orgOf(org) } : {}), ...(name ? { name: String(name).trim().slice(0, 80) } : {}), ...(team != null && String(team).trim() ? { team: canon('teams', team) } : {}),
       ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}), ...(op === 'update' && a.peerId ? { localRole: true } : {}) });   // 운영 계정의 사본이면 staging 에만 남는 역할 · 법인
+    const was = { corporation: a.corporation || '', company: a.company || '' };
+    if (corp) { a.corporation = corp.corporation; if (corp.company) a.company = corp.company; else delete a.company; }
     saveA();
-    logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, corps: a.corps, org: a.org || '', status: a.status } });
+    const same = before.role === a.role && String(before.corps) === String(a.corps) && before.org === (a.org || '') && !name && !(team != null && String(team).trim());
+    if (corp) logEvent('corp_change', actor, a.id, { before: was, after: { corporation: a.corporation, company: a.company || '' } });
+    if (!(corp && same && op === 'update')) logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, corps: a.corps, org: a.org || '', status: a.status } });   // 소속만 바꿨으면 그 한 줄만
     const changed = before.role !== a.role || String(before.corps) !== String(a.corps);
     if (op === 'update' && changed) endSessions(a.id);   // 권한이 바뀌면 다시 로그인
     return { account: a, changed };

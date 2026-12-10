@@ -1081,7 +1081,60 @@ test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group HSAD
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
   assert.match(src('auth/index.html'), /<option value="hsad"[^`]*HSAD<\/option><option value="hsadth"[^`]*>HSAD TH<\/option>/, 'sign-up: HSAD TH right after HSAD');
   assert.match(src('admin/accounts/index.html'), /hsadth:'HSAD TH'/);
-  assert.match(src('admin/accounts/index.html'), /<option value="hsad">HSAD<\/option><option value="hsadth">HSAD TH<\/option>/, 'invite window');
+  assert.match(src('admin/accounts/index.html'), /o\('hq','LGE HQ'\)\}\$\{o\('hsad','HSAD'\)\}\$\{o\('hsadth','HSAD TH'\)\}/, 'invite · manage windows: LGE HQ · HSAD · HSAD TH');
   assert.match(src('admin/accounts/index.html'), /a\.corporation==='hsadth'\?'hsad'/, 'the approval window guesses group HSAD');
   assert.match(src('shared/clia-account.js'), /hsadth: 'HSAD TH'/);
+});
+
+test('admins set an account\'s corporation in Manage (2026-12-10): seeded admins start empty ("—", not filled in); update takes corporation · company, checks it, records "corp_change", sends no email, leaves group and corporation access alone', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_EMAIL_VERIFY = '0';
+  process.env.AUTH_ADMIN_EMAILS = 'ann.admin@hsad.example,bo.admin@hsad.example,cy.admin@lge.example';   // 운영처럼: 시스템이 만든 관리자 (소속 없음)
+  await fresh(t);
+  const [ann, bo, cy] = ['ann.admin@hsad.example', 'bo.admin@hsad.example', 'cy.admin@lge.example'].map((e) => store.byEmail(e));
+  assert.deepEqual([ann.corporation, bo.corporation, cy.corporation].map((x) => x || ''), ['', '', ''], 'seeded admins have no corporation');
+  for (let i = 0; i < 30 && sent.length < 3; i++) await new Promise((r) => setTimeout(r, 10));
+  sent.length = 0;   // 첫 관리자 초대 메일은 이 테스트와 무관
+  const sid = store.newSession(ann.id);
+  const { call } = await app(t, 'on');
+  let r = await call('GET', '/api/v1/accounts', { sid });
+  const view = (e) => r.json.accounts.find((a) => a.email === e);
+  assert.equal(view('bo.admin@hsad.example').corporation, '', 'list shows "—" (empty) — nothing filled in automatically');
+  assert.equal(roles.orgLabel(bo), '');
+  // 소속만 바꾼다: HSAD · LGE HQ
+  const upd = (who, body) => call('POST', `/api/v1/accounts/${who.id}/update`, { sid, body });
+  r = await upd(bo, { role: 'admin', corps: [], org: '', corporation: 'hsad' });
+  assert.equal(r.status, 200); assert.deepEqual([r.json.account.corporation, r.json.account.role, r.json.account.org], ['hsad', 'admin', '']);
+  assert.equal(roles.orgLabel(store.byEmail('bo.admin@hsad.example')), 'HSAD', 'bulk Activity can show the corporation now');
+  r = await upd(cy, { role: 'admin', corps: [], corporation: 'hq' });
+  assert.equal(r.json.account.corporation, 'hq'); assert.equal(roles.orgLabel(store.byEmail('cy.admin@lge.example')), 'LGE HQ');
+  const ev = store.events().filter((e) => e.target === cy.id && e.type === 'corp_change');
+  assert.equal(ev.length, 1); assert.deepEqual([ev[0].actor, ev[0].before.corporation, ev[0].after.corporation], [ann.id, '', 'hq'], 'history: who, before, after');
+  assert.ok(!store.events().some((e) => e.target === cy.id && e.type === 'update'), 'only the corporation changed — one history line, not an access change');
+  // 다른 사람 (에디터 · 태국 · 그룹 법인): 소속을 HSAD TH 로 바꿔도 그룹 · 볼 수 있는 법인은 그대로
+  const ed = (await store.signup({ email: 'ed@lge.example', firstName: 'Ed', lastName: 'Kim', password: 'correct horse 1', corporation: 'th', team: 'OBS' })).account;
+  await store.change(ann.id, ed.id, 'approve', { role: 'editor', corps: ['th', 'sg'], org: 'corp' });
+  const edSid = store.newSession(ed.id);
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'], org: 'corp', corporation: 'hsadth' });
+  assert.deepEqual([r.json.account.corporation, r.json.account.org, r.json.account.corps], ['hsadth', 'corp', ['th', 'sg']]);
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: edSid })).json.user.email, 'ed@lge.example', 'still signed in — access did not change');
+  // 외부 제작사: 이름을 적는다 (가입처럼 — 적은 이름이 HSAD 면 HSAD)
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'], corporation: 'other', company: 'Bangkok Studio' });
+  assert.deepEqual([r.json.account.corporation, r.json.account.company], ['other', 'Bangkok Studio']);
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'], corporation: 'other', company: 'H.S.A.D' });
+  assert.deepEqual([r.json.account.corporation, r.json.account.company], ['hsad', ''], 'typed HSAD becomes HSAD and the company name goes');
+  // 검사
+  r = await upd(ed, { role: 'editor', corps: ['th'], corporation: 'mars' }); assert.deepEqual([r.status, r.json.code], [400, 'corp_required']);
+  r = await upd(ed, { role: 'editor', corps: ['th'], corporation: 'other', company: ' ' }); assert.deepEqual([r.status, r.json.code], [400, 'company_required']);
+  assert.deepEqual([store.byEmail('ed@lge.example').corporation, store.byEmail('ed@lge.example').corps], ['hsad', ['th', 'sg']], 'a refused change changes nothing');
+  // 소속을 안 보내면 그대로
+  r = await upd(ed, { role: 'editor', corps: ['th', 'sg'] }); assert.equal(r.json.account.corporation, 'hsad');
+  await new Promise((r2) => setTimeout(r2, 50));
+  assert.deepEqual(sent.filter((m) => m.subject !== "You're invited to CLIA").map((m) => m.subject), [], 'changing only the corporation sends no email (the seeded admins\' first invites arrive on their own)');
+  assert.equal(store.byEmail('ann.admin@hsad.example').corporation || '', '', 'the other seeded admin stays empty');
 });
