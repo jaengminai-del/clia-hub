@@ -1103,14 +1103,14 @@ const pending = new Map(), copies = new Map();
 /** 그 작업의 기록 · 이미지 복사가 끝날 때까지 (테스트 · 화면이 기다린다) */
 async function settled(id) { await pending.get(id); await copies.get(id); }
 /** CLIA 결과 엑셀을 내줄 때: 바뀐 행의 새 칸을 'clia' 버전으로, 그 행의 변경 전 이미지를 사본으로. 기다리지 않아도 되고 실패해도 받기는 그대로 */
-function recordDelivery(j, resultBuf) {
+function recordDelivery(j, resultBuf, partRows) {
   const prev = pending.get(j.id) || Promise.resolve();
-  const p = prev.then(() => deliveryNow(j, resultBuf)).catch((e) => { console.warn('[archive] delivery', j.id, e.message); return null; });
+  const p = prev.then(() => deliveryNow(j, resultBuf, partRows)).catch((e) => { console.warn('[archive] delivery', j.id, e.message); return null; });
   pending.set(j.id, p);
   p.finally(() => { if (pending.get(j.id) === p) pending.delete(j.id); });
   return p;
 }
-async function deliveryNow(j, resultBuf) {
+async function deliveryNow(j, resultBuf, partRows) {
   const jobs = require('./bulk-jobs');
   const market = j.channel, cc = jobs.countryOf(j);
   if (!MARKETS.includes(market) || !ccOk(cc)) return null;
@@ -1153,6 +1153,14 @@ async function deliveryNow(j, resultBuf) {
     });
   });
   man.pids = [...byPid.keys()];
+  // BU 별로 내준 파일 (bulk-jobs.js deliverBu, partRows = 그 파일에 지금 내용으로 채운 BU 들의 행): 배치 기록에서 그 행만 고쳐 적는다 — 먼저 적힌 다른 행 · 상품은 지우지 않는다
+  //   (이미 나간 행은 파일에 마지막으로 나간 내용으로 늘 실리므로 보통은 위 비교에 다 들어 있다 — bulk-jobs.js keptOf)
+  const before = partRows ? await getJson(`archive/jobs/${j.id}.json`) : null;
+  if (before && before.upload === j.upload && before.sheet === j.sheet) {
+    const mine = new Set(partRows.map(String));
+    man.rows = { ...Object.fromEntries(Object.entries(before.rows || {}).filter(([row]) => !mine.has(row))), ...man.rows };
+    man.pids = [...new Set(Object.values(man.rows).map((r) => r.pid).filter(Boolean))];
+  }
   await saveIndex(market, cc, done);
   await putJson(`archive/jobs/${j.id}.json`, man);
   const copying = Promise.all([...imgs].map(copyImage)).then((r) => {
@@ -1163,6 +1171,16 @@ async function deliveryNow(j, resultBuf) {
   copies.set(j.id, copying);
   copying.finally(() => { if (copies.get(j.id) === copying) copies.delete(j.id); });
   return man;
+}
+
+/** 이 작업이 마지막으로 내준 파일에서 바뀐 설명 칸 (행 → 내준 내용). bulk-jobs.js loadSent 가 「나간 내용」 기록(sent-<job>.json)이 생기기 전에
+ *  전체를 받은 작업에 쓴다 — 그 작업의 나간 내용은 여기 배치 기록에만 있다. 기록이 없으면(Archive 를 끈 업로드 등) 빈 Map */
+async function deliveredTexts(j) {
+  await pending.get(j.id);
+  const man = await getJson(`archive/jobs/${j.id}.json`), col = xlsx.colName(j.descCol), out = new Map();
+  if (!man || man.upload !== j.upload || man.sheet !== j.sheet) return out;
+  for (const [row, r] of Object.entries(man.rows || {})) { const c = (r.cells || {})[col], t = c ? await getText(c.after) : ''; if (t) out.set(+row, t); }
+  return out;
 }
 
 // ── 원복용 엑셀 ──
@@ -1730,6 +1748,6 @@ router.get('/api/v1/archive/img/:k', async (req, res) => {
   res.set('Cache-Control', 'private, max-age=31536000, immutable').type(meta.type || 'application/octet-stream').send(buf);
 });
 
-module.exports = { router, normText, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, CLINIC, CLINIC_RULES, GROUPS, RAIL, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, sharpUrls, imageHeader, diagnose, clinicView, latestUploadOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
+module.exports = { router, normText, deliveredTexts, recordUpload, recordAll, ensureUpload, refreshModels, rowsOf, modelOf, countryFor, withDryRun, get, getJson, putJson, purgeUploads, excludedIds, listKeys, pdpInfo, pdpKey, imageType, percents, thumbUrl, PDP, CLINIC, CLINIC_RULES, GROUPS, RAIL, COMBOS, ELEMENTS, components, statusList, dayFromName, checksSettled, checkUrls, sharpUrls, imageHeader, diagnose, clinicView, latestUploadOf, reindex, summary, recordDelivery, settled, fromAnalysis, exportAt, originalForItem, originalForBatch,
   list, compare, setVerdict, blocks, imageUrls, copyImage, hostOk, DIR, _getJson: getJson, latestScope, getFile, forgetMemo: (market, cc) => { latestMemo.delete(`${market}-${cc}`); scopeMemo.delete(`${market}-${cc}`); scopeMemo.delete(`${market}-${cc}-prev`); },
   skipsOf, setSkips, SKIP_WHY, prevScope };

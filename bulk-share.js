@@ -5,7 +5,9 @@
  *   토큰: 32바이트 랜덤(base64url 43자) — 작업 id 와 별개. 서버엔 sha256 해시만 둔다 (j.shares[] + 찾기용 shares 색인)
  *   만료: BULK_SHARE_DAYS (기본 14일) · [링크 끄기] 로 폐기 · 새로 만들면 이전 링크는 꺼진다 (한 작업에 켜진 링크 하나)
  *   공유 링크로 되는 것: 이 작업의 Review 보기(작업 id · 업로드 id · 엑셀 링크는 뺀 보기) · 승인 · 수정 요청 · 삭제 · 되돌리기 · 이 작업의 결정 기록.
- *   안 되는 것: 엑셀 받기 · 셀 내용 · 다시 준비 · 알림 · 중단 · 다른 작업 · 허브 (그런 API 가 이 경로 아래에 없다)
+ *     엑셀 받기 (2026-12-10, BU 별 받기 — 내부 화면과 같은 버튼): 계정 기능이 켜진 서버에서, 로그인한 사람의 역할이 엑셀 받기(bulk.download)를 가졌고
+ *     그 작업의 법인이 담당 법인일 때만 (dlDenial). 계정 기능이 꺼진 서버는 예전처럼 공유 링크로 받지 못한다 (404)
+ *   안 되는 것: 셀 내용 · 다시 준비 · 알림 · 중단 · 다른 작업 · 허브 (그런 API 가 이 경로 아래에 없다)
  *
  *   POST   /api/v1/bulk/jobs/:job/share            { by? }  → { url: '/bulk/s/<token>', id, expiresAt }   (소유자 — 작업 id 를 아는 화면)
  *   DELETE /api/v1/bulk/jobs/:job/share                     → { ok, off: n }                              ([링크 끄기])
@@ -20,6 +22,7 @@
  *   POST   /api/v1/share/:token/final-check { by, checklist } → Review complete 체크리스트 (네 항목 모두)
  *   GET    /api/v1/share/:token/asis?row=  → { row, text } 올린 엑셀의 원래 설명 (As is description)
  *   GET    /api/v1/share/:token/events[?row=&limit=]        → { events }  (이 작업 것만)
+ *   GET    /api/v1/share/:token/file[?bu=HS]                → 결과 엑셀 (전체 · BU 하나) — 위 조건일 때만, 잠김 규칙은 작업 화면과 같다 (bulk-routes.js sendFile)
  *   LG.com 과 비교 (2026-12-02, 읽기만):
  *   GET    /api/v1/bulk/jobs/:job/lg?row= · /api/v1/share/:token/lg?row=  → { slug, url, compare(캡처 있음), usps(lg.com USP 이름), copyDiff(카피 차이 수 | null) }
  *   GET    /api/v1/share/:token/compare/:slug?channel=      → 검토·승인 화면의 제품 보기 (이 작업 제품만 · 승인 기록 · 준비 작업 빼고)
@@ -124,13 +127,23 @@ const gateFor = (role) => async (req, res, next) => {
 };
 const gate = gateFor(''), fixGate = gateFor('fix');
 
-/** 공유용 보기: 작업 id · 업로드 id · 엑셀 링크 · 알림 · 파일명은 뺀다 (받는 사람이 다른 API 를 부를 수 없게) */
-function shareView(j, rec) {
+// 공유 링크로 엑셀 받기 (2026-12-10): 계정 기능이 켜져 있고(gate 가 로그인한 활성 계정임을 이미 봤다), 그 사람의 역할이 엑셀 받기를 가졌고,
+//   작업의 법인이 담당 법인일 때만 — 작업 화면의 /file 과 같은 조건 (auth/roles.js). AUTH_MODE 와 상관없이 늘 본다 (링크만으로는 못 받게)
+function dlDenial(req, j) {
+  if (!require('./auth/guard').accounts()) return { status: 404, error: 'not found', code: 'not_found' };
+  const u = req.user, cc = bulkJobs.countryOf(j);
+  if (!u || u.kind !== 'user' || !require('./auth/roles').can(u.role, 'bulk.download')) return { status: 403, error: 'forbidden', code: 'forbidden' };
+  if (!u.all && cc && !(u.corps || []).includes(cc)) return { status: 403, error: 'forbidden', code: 'corp_forbidden' };
+  return null;
+}
+/** 공유용 보기: 작업 id · 업로드 id · 엑셀 링크 · 알림 · 파일명은 뺀다 (받는 사람이 다른 API 를 부를 수 없게). dl: 이 사람이 이 링크로 엑셀을 받을 수 있는지 */
+function shareView(j, rec, dl = false) {
   const v = bulkJobs.jobView(j);
   for (const k of ['id', 'upload', 'file', 'fileName', 'notify', 'skus', 'share']) delete v[k];
   if (v.createdBy) v.createdBy = { name: v.createdBy.name || '', org: v.createdBy.org || '', at: v.createdBy.at || 0 };   // 만든 사람은 이름 · 소속만 (계정 id 는 빼고)
-  return { ...v, role: 'share', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } };
+  return { ...v, role: 'share', dl: !!dl, shareInfo: { id: rec.id, expiresAt: rec.expiresAt } };
 }
+const viewFor = (req, j = req.share.j) => shareView(j, req.share.rec, !dlDenial(req, j));
 
 // ── 소유자 ──
 router.post('/api/v1/bulk/jobs/:job/share', async (req, res) => {
@@ -228,13 +241,13 @@ router.get('/bulk/s/:token', (req, res) => {
   res.type('html').send(pageHtml);
 });
 router.get('/api/v1/share/:token', gate, async (req, res) => {
-  let { j, rec } = req.share;
+  let { j } = req.share;
   if (req.query.wait && /^\d+$/.test(req.query.v || '') && (j.status === 'running' || j.status === 'queued')) {
     await bulkJobs.whenChanged(j.id, +req.query.v, 20 * 1000);
     j = (await bulkJobs.getJob(j.id)) || j;
   }
   if (j.status !== 'running' && j.status !== 'queued') await require('./crawl-store').whenPulled(75 * 1000);
-  res.json(shareView(j, rec));
+  res.json(viewFor(req, j));
 });
 const SHARE_ACTIONS = new Set(['ok', 'changes', 'remove', 'undo']);
 router.post('/api/v1/share/:token/check', gate, async (req, res) => {
@@ -247,7 +260,7 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations })
     .catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
-  res.json(shareView(j, rec));
+  res.json(viewFor(req, j));
 });
 router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
@@ -255,7 +268,12 @@ router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
   const r = await bulkJobs.finalCheck(j, b.checklist, by, { via: 'share', share: rec.id, actor: who.actor, org: who.org, bu: b.bu || undefined }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
-  res.json(shareView(j, rec));
+  res.json(viewFor(req, j));
+});
+router.get('/api/v1/share/:token/file', gate, (req, res) => {
+  const no = dlDenial(req, req.share.j);
+  if (no) return res.status(no.status).json(no);
+  return require('./bulk-routes').sendFile(req, res, req.share.j, { via: 'share', share: req.share.rec.id });
 });
 router.get('/api/v1/share/:token/events', gate, async (req, res) => {
   const row = req.query.row != null ? parseInt(req.query.row, 10) : undefined;

@@ -256,7 +256,8 @@
     const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const l = p.querySelector('#rvActL'); if (!l) return;
     l.innerHTML = evs.length ? groupActs(evs).map((x, i) => {
-      const many = x.models.length > 1, what = x.action === 'final_check' && x.bu ? ctx(core.L).checked(`${x.bu} · ${T.nProd(x.n || 0)}`) : T.acts[x.action] || x.action;
+      const many = x.models.length > 1, what = x.action === 'final_check' && x.bu ? ctx(core.L).checked(`${x.bu} · ${T.nProd(x.n || 0)}`)
+        : x.action === 'download' && x.bu ? `${T.acts.download} ${x.bu} · ${T.nProd(x.n || 0)}` : T.acts[x.action] || x.action;   // BU 별 받기: 「Downloaded HS · 3 products」
       return `<li><span>${many ? `<button class="rv-ag" type="button" aria-expanded="false" aria-controls="rvAg${i}" aria-label="${e(what)}">▸</button>` : ''}<span class="rv-ha rv-a-${e(x.action)}">${e(what)}</span>
         <span class="rv-hm">${e(many ? T.nProd(x.models.length) : x.models[0] || '')}</span></span>
         <span class="rv-hm">${e([x.by || '—', x.org, fmt.format(new Date(x.at))].filter(Boolean).join(' · '))}</span>
@@ -355,6 +356,47 @@
       } });
   }
 
+  // ── 받기 메뉴 (BU 별 받기, 2026-12-10 장혁님 요청 — BU 마다 승인자 · 제작자가 다르다) ──
+  //   받기 버튼 하나 → All · 이 작업에 있는 BU. 한 BU 의 제품이 모두 끝나면(승인 · 빼기) 그 BU 만 받는다 — 아직이면 그 BU 체크리스트를 먼저 묻는다.
+  //   줄마다 숫자만 (장혁님 12-10): 승인된 수 / 뺀 것을 뺀 전체, 남은 것이 있으면 · 남은 수 — 「HS 3/9 · 6 left」, 끝난 BU 는 「5/5」. 남은 수 = 승인도 빼기도 안 된 제품 (수정 요청 포함).
+  //   안 끝난 것은 흐리게. All 은 지금처럼 전부 끝났을 때만. 숫자 · 잠김은 서버가 준다 (job.check.dl · dlLock) — 서버도 받을 때 다시 본다 (409).
+  //   파일에는 받는 시점에 끝난 BU 가 모두 채워진다 (bulk-jobs.js deliverBu) — 파일 이름 · Activity 는 고른 BU.
+  //   작업 화면(Review 윗줄 · Download 단계)과 공유 링크 화면이 같은 메뉴 (공유 링크는 엑셀을 받을 수 있는 계정일 때만 — job.dl).
+  //   모양은 공용 .ddpop · .opt (clia-ui.css), 자리는 Activity 팝오버처럼 버튼 아래에 화면이 잡는다
+  const dlState = () => { const C = window.BulkCheck && K().ctx(), d = C && C.job && C.job.check && C.job.check.dl; return d && d.bus.length && (!C.share || C.job.dl) ? d : null; };
+  const dlButton = (core, pri) => (dlState() ? `<button class="dk-act${pri ? ' pri' : ''}" id="ckDl" type="button" aria-haspopup="menu" aria-expanded="false">${core.esc(K().ctx().T.dl)}</button>` : '');
+  function closeDl(focus) {
+    const p = document.getElementById('rvDlP'); if (!p) return;
+    p.remove(); document.removeEventListener('pointerdown', dlOut, true); document.removeEventListener('keydown', dlKey, true); removeEventListener('resize', closeDl); removeEventListener('popstate', closeDl);
+    const b = document.getElementById('ckDl'); if (b) { b.setAttribute('aria-expanded', 'false'); if (focus === true) b.focus(); }
+  }
+  const dlOut = (ev) => { if (!ev.target.closest('#rvDlP, #ckDl')) closeDl(); };
+  const dlKey = (ev) => { if (ev.key === 'Escape' && !document.querySelector('.rv-modal')) { ev.stopPropagation(); closeDl(true); } };
+  async function openDl(b) {
+    const k = K(), core = k.ctx().core, T = tr(core.L), e = core.esc;
+    closeAct(); closePop();
+    b.setAttribute('aria-expanded', 'true');
+    await k.refresh(core);   // 다른 사람이 방금 끝낸 BU 도 보이게
+    const C = k.ctx(), d = dlState();
+    if (!d || !b.isConnected || b.getAttribute('aria-expanded') !== 'true') { b.setAttribute('aria-expanded', 'false'); return; }
+    const opt = (bu, label, on, x) => `<button class="opt" type="button" role="menuitem" data-bu="${e(bu)}"${on ? '' : ' disabled'}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>`;
+    const p = document.createElement('div'); p.id = 'rvDlP'; p.className = 'ddpop rv-dlp'; p.setAttribute('role', 'menu'); p.setAttribute('aria-label', C.T.dl);
+    p.innerHTML = opt('', T.stAll, !C.job.dlLock, d) + d.bus.map((x) => opt(x.bu, x.bu, !x.left, x)).join('');
+    document.body.appendChild(p);
+    const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
+    Object.assign(p.style, { top: Math.round(r.bottom + 6) + 'px', left: rtl ? Math.max(16, Math.round(r.left)) + 'px' : 'auto', right: rtl ? 'auto' : Math.max(16, Math.round(innerWidth - r.right)) + 'px' });
+    document.addEventListener('pointerdown', dlOut, true); document.addEventListener('keydown', dlKey, true); addEventListener('resize', closeDl); addEventListener('popstate', closeDl);
+    p.onclick = (ev) => { const o = ev.target.closest('.opt'); if (o && !o.disabled) { closeDl(); pickDl(core, o.dataset.bu); } };
+    const f = p.querySelector('.opt:not(:disabled)'); if (f) f.focus();
+  }
+  async function pickDl(core, bu) {
+    const k = K(), C = k.ctx(), x = bu && ((dlState() || {}).bus || []).find((y) => y.bu === bu);
+    if (bu ? !x || (!x.checked && !(await finalChecklist(core, bu, x.n))) : !(await guardDownload(core))) return;
+    const a = document.createElement('a'); a.href = `${C.api}/file${bu ? '?bu=' + encodeURIComponent(bu) : ''}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+    if (!bu && !C.share && L && L.alive) { L.alive = false; C.push = true; k.finishView(core, false); }   // 전체를 받았으면 Review 를 끝낸 것 — [Review complete] 와 같은 다음 화면
+  }
+  document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('#ckDl[aria-haspopup]'); if (b) { if (document.getElementById('rvDlP')) closeDl(); else if (b.getAttribute('aria-expanded') !== 'true') openDl(b); } });
+
   // ── 결정 기록 ──
   async function events(core, row, limit) {
     const C = K().ctx();
@@ -385,7 +427,7 @@
     el.innerHTML = `<div class="gd gd-pg rv${live ? ' rv-live' : ''}" id="rv">${live ? `<div class="gd-top"><div class="gd-nums" id="rvNums" aria-live="polite"></div>
         <div class="gd-sub"><div class="gd-pct" id="rvPct" aria-live="polite"></div><div class="gd-prog"><i id="rvProg"></i></div><div class="gd-note" id="rvNote" aria-live="polite"></div></div></div>` : ''}
       <div class="rv-bar" id="rvBar">
-        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share ? '' : '<span class="rv-go" id="rvGo"></span>'}</div>
+        <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share && !C.job.dl ? '' : '<span class="rv-go" id="rvGo"></span>'}</div>
         <div class="rv-row">
           <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button>
           <span class="sp"></span>
@@ -495,9 +537,11 @@
       const chg = sts.filter(([u, x]) => x === 'changes' && !fixedU(u)), fixedN = sts.filter(([u, x]) => x === 'changes' && fixedU(u)).length;
       const okN = sts.filter(([, x]) => x === 'approved').length, ready = C2.job.status === 'ready' && !k.running();
       const done = ready && !left && !chg.length && !fixedN && !prepN && okN > 0;
-      const h = done ? btn('rvDone', T.rvDone, true)
-        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
-      if (go._h === h) return; go._h = h; go.innerHTML = h;
+      // 받기 메뉴 (BU 별 받기, 2026-12-10): 끝난 작업이면 늘 이 줄에 — 공유 링크 화면은 이것만 (남은 수 · Fix · Review complete 는 작업 화면의 것)
+      const dl = ready ? dlButton(core, false) : '';
+      const h = share ? dl : done ? dl + btn('rvDone', T.rvDone, true)
+        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${dl}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
+      if (go._h === h) return; go._h = h; go.innerHTML = h; closeDl();
       const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번)
       const f = byId('rvFix'); if (f) f.onclick = () => openFix(chg[0][0][0].row);
     }
@@ -904,5 +948,5 @@
     el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
   }
 
-  window.BulkReview = { actIcon, me: meP, account: acct, list, boot, dead, visible, guardDownload, askChanges, events, historyHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+  window.BulkReview = { actIcon, me: meP, account: acct, list, boot, dead, visible, guardDownload, dlButton, askChanges, events, historyHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
 })();

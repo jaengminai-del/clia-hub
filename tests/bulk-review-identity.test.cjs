@@ -308,6 +308,95 @@ test('bulk review: checklist per BU — pops when a BU is done, once per BU, rec
   assert.deepEqual(errors, []);
 });
 
+// BU 별 받기 (2026-12-10): 받기 버튼 하나 → All · 이 작업에 있는 BU. 끝난 BU 만 누를 수 있고, 안 끝난 것은 흐리게.
+//   줄마다 숫자만: 승인된 수 / 뺀 것을 뺀 전체, 남은 것이 있으면 · 남은 수 (승인도 빼기도 안 된 제품 — 수정 요청 포함). 끝난 BU 는 「5/5」 만.
+//   작업 화면(에디터)과 공유 링크 화면(엑셀을 받을 수 있는 계정)이 같은 메뉴 · 받으면 Activity 에 한 줄. 서버 쪽 규칙은 bulk-bu-download.test.cjs
+test('bulk review: Download menu per BU — a finished BU downloads alone, the rest show what is left; same on the share link', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_AUTH: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const open = async (who, url) => {
+    const s = await (await fetch(`${base}/__test/session?who=${who}`)).json();
+    const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+    await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+    const pg = await c.newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+    await pg.goto(url);
+    await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+    return pg;
+  };
+  const share = `${base}/bulk/s/${info.token}?lang=en`, api = `/api/v1/share/${info.token}`;
+  const menu = async (pg) => { await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP'); return pg.locator('#rvDlP .opt').evaluateAll((os) => os.map((o) => [o.firstChild.textContent, (o.querySelector('.n') || {}).textContent || '', o.disabled])); };
+  const got = (pg) => pg.evaluate(async (a) => (await (await fetch(a + '/events?limit=200')).json()).events.filter((x) => x.action === 'download').map((x) => [x.bu, x.n, x.via, x.by]), api);   // 서버가 내준 받기 (최근 것부터)
+  const pick = async (pg, bu) => (await Promise.all([pg.waitForEvent('download'), pg.click(`#rvDlP .opt[data-bu="${bu}"]`)]))[0].suggestedFilename();
+
+  // 리뷰어(매니저): MS 5 · IT 1 을 모두, HS 는 둘만 승인하고 MS 체크리스트만 확인 — 매니저는 엑셀을 받을 수 없어 공유 링크 화면에 받기 버튼이 없다
+  const rev = await open('reviewer', share);
+  assert.equal(await rev.evaluate(async ([a, ms]) => {
+    const its = (await (await fetch(a)).json()).items.filter((x) => ms.includes(x.model));
+    return (await fetch(a + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: its.map((x) => x.row), action: 'ok', override: true,
+      reviewed: Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }])) }) })).status;
+  }, [api, ['OLED55B4PSA', '75QNED86TSA', 'S90TY', 'XG8T', '27GR95QE', 'WD-V12BK', 'GC-X257CSES']]), 200);
+  assert.equal(await rev.evaluate(async (a) => (await fetch(a + '/final-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checklist: { legal: true, typo: true, usp: true, model: true }, bu: 'MS' }) })).status, api), 200);
+  await rev.reload();
+  await rev.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await rev.locator('#ckDl').count(), 0, 'no Download button for an account that may not download');
+  assert.equal(await rev.evaluate(async (a) => (await fetch(a + '/file?bu=MS')).status, api), 403);
+
+  // ── 작업 화면 (에디터): 받기 버튼은 Review 윗줄에 — 남은 수 · 받기 · Next ──
+  const own = await open('maker', `${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['4 left', 'Download Excel', 'Next']);
+  // [이름, 숫자, 잠김]. HS: 7개 중 1개 뺌 → 6, 승인 2, 남은 4 (안 본 3 + 수정 요청 1 — 윗줄의 「4 left」 는 안 본 것 3 + ES 1). All: 14 - 뺀 1 = 13, 승인 8
+  const LOCKED = [['All', '8/13 · 5 left', true], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '2/6 · 4 left', true], ['ES', '0/1 · 1 left', true]];
+  assert.deepEqual(await menu(own), LOCKED);
+  assert.deepEqual(await own.evaluate(() => { const b = document.getElementById('ckDl').getBoundingClientRect(), p = document.getElementById('rvDlP').getBoundingClientRect();
+    return [b.top < 200, p.top >= b.bottom, Math.round(p.right) === Math.round(b.right), p.bottom <= innerHeight, document.getElementById('ckDl').getAttribute('aria-expanded')]; }), [true, true, true, true, 'true'], 'the menu opens under the button at the top of the screen');
+  await own.locator('#rvDlP .opt[data-bu="HS"]').click({ force: true });   // 잠긴 BU 는 눌러도 아무 일 없음
+  await own.locator('#rvDlP .opt[data-bu=""]').click({ force: true });
+  assert.equal(await own.locator('#rvDlP').count(), 1);
+  assert.deepEqual(await got(rev), [], 'a locked item asks the server for nothing');
+  assert.equal(await pick(own, 'MS'), 'shopee-mass-update_MS.xlsx');
+  assert.equal(await own.locator('#rvDlP').count(), 0, 'the menu closes after a pick');
+  assert.match(own.url(), /step=review/, 'a BU download keeps the Review list');
+  // 체크리스트를 아직 확인하지 않은 BU (IT): 먼저 그 BU 체크리스트 — 닫으면 받지 않는다, 확인하면 받는다
+  await menu(own);
+  await own.click('#rvDlP .opt[data-bu="IT"]');
+  await own.waitForSelector('.rv-modal input[data-ck]');
+  assert.equal(await own.locator('#rvDlgT').textContent(), 'IT · 1 product');
+  await own.click('.rv-modal .clia-btn:not(.primary)');
+  await own.waitForSelector('.rv-modal', { state: 'detached' });
+  assert.deepEqual(await got(rev), [['MS', 5, 'direct', 'Mina Park']], 'closing the checklist downloads nothing');
+  await menu(own);
+  await own.click('#rvDlP .opt[data-bu="IT"]');
+  await own.waitForSelector('.rv-modal input[data-ck]');
+  for (const id of ['legal', 'typo', 'usp', 'model']) await own.check(`.rv-modal input[data-ck="${id}"]`);
+  const [it] = await Promise.all([own.waitForEvent('download'), own.click('.rv-modal .clia-btn.primary')]);
+  assert.equal(it.suggestedFilename(), 'shopee-mass-update_IT.xlsx');
+  // 메뉴는 Esc 로 닫히고 버튼으로 돌아간다
+  await menu(own);
+  await own.keyboard.press('Escape');
+  assert.equal(await own.locator('#rvDlP').count(), 0);
+  assert.equal(await own.evaluate(() => document.activeElement.id), 'ckDl');
+  // Activity: 받은 BU 마다 한 줄 (누가 · 언제)
+  await own.click('#rvActB');
+  await own.waitForSelector('#rvActL > li');
+  const rows = await own.locator('#rvActL > li').allInnerTexts();
+  assert.match(rows[0], /^Downloaded IT · 1 product\s+Mina Park · HSAD TH · /);
+  assert.ok(rows.some((x) => /^Downloaded MS · 5 products\s+Mina Park · HSAD TH · /.test(x)), rows.join(' | '));
+
+  // ── 공유 링크 화면 (엑셀을 받을 수 있는 계정): 같은 메뉴 · 같은 잠김 ──
+  const sm = await open('maker', share);
+  assert.deepEqual(await sm.locator('#rvGo > *').allTextContents(), ['Download Excel']);
+  assert.deepEqual(await menu(sm), LOCKED);
+  assert.equal(await pick(sm, 'MS'), 'shopee-mass-update_MS.xlsx');
+  assert.equal(await sm.evaluate(async (a) => (await fetch(a + '/file?bu=HS')).status, api), 409, 'the server refuses an unfinished BU');
+  assert.equal(await sm.evaluate(async (a) => (await fetch(a + '/file')).status, api), 409, 'and the whole file while anything is left');
+  assert.deepEqual(await got(rev), [['MS', 5, 'share', 'Mina Park'], ['IT', 1, 'direct', 'Mina Park'], ['MS', 5, 'direct', 'Mina Park']]);
+  assert.deepEqual(errors, []);
+});
+
 test('Activity: old email-only records show the account name · side; an unbroken run is one line whatever the gap', { skip: !pw && 'playwright not installed', timeout: 90000 }, async (t) => {
   const info = await startServer(t, { FIXTURE_AUTH: '1', FIXTURE_LEGACY: '1' });
   const base = `http://127.0.0.1:${info.port}`;
