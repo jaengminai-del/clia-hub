@@ -928,7 +928,7 @@ test('starting a check goes straight to the grid and shows the current stage', {
   await pg.route('**/api/v1/bulk/estimate**', (r) => r.fulfill({ json: { long: false, sec: 60 } }));
   await pg.route('**/api/v1/bulk/build', async (r) => { await built; r.fulfill({ json: job }); });
   await pg.route(`**/api/v1/bulk/jobs/${JOB}**`, async (r) => { await new Promise((x) => setTimeout(x, 400)); r.fulfill({ json: job }); });
-  await pg.goto(`${base}/bulk/?check=1&lang=en`);
+  await pg.goto(`${base}/bulk/?check=1&lang=en&corp=th`);
   await pg.waitForFunction(() => window.BulkCheck && document.querySelector('.hd'));
   await pg.evaluate(() => {
     const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1248,5 +1248,68 @@ test('full flow 12-10: /bulk/ without check=1 opens Check; share-link Fix opens 
   await pg.click('#bbSave');
   await pg.waitForFunction(() => !isDirty() && document.getElementById('bbSave').disabled && !/Saving/.test(document.getElementById('bbSave').textContent), null, { timeout: 15000 })
     .catch(async (e) => { throw new Error(e.message + ' ' + JSON.stringify(await pg.evaluate(() => ({ dirty: isDirty(), off: document.getElementById('bbSave').disabled, txt: document.getElementById('bbSave').textContent })))); });
+  assert.deepEqual(errors, []);
+});
+
+// 운영 확인 (2026-12-10, 34ea345): ① /bulk/ 직접 진입 = 로그인한 계정의 법인 나라로 (허브와 같은 주소) · 모르면 허브로 · 서버는 나라 없는 Check 업로드를 400
+//   ② Fix 저장 뒤 다시 준비 중이면 그 카드에 「다시 준비 중」 덮개(하나씩 보기) · 그리드 칸 표시, 끝나면 새로고침 없이 새 그림으로
+test('direct /bulk/ takes the country from the account (or goes to the hub); a product prepared again after Fix shows the loading cover and swaps to the new images by itself', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_FIX: '1', FIXTURE_AUTH: '1', FIXTURE_FIX_DELAY: '6000' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const as = async (who) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+    if (who) { const s = await (await fetch(`${base}/__test/session?who=${who}`)).json(); await ctx.addCookies([{ name: s.cookie, value: s.value, url: base }]); }
+    const pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push(e.message)); return pg;
+  };
+  // ① 에디터 (HSAD, 담당 법인 th): 허브와 같은 주소로 — corp=th · check=1
+  const ed = await as('maker');
+  await ed.goto(`${base}/bulk/`);
+  await ed.waitForURL(/corp=th/, { timeout: 15000 });
+  const u = new URL(ed.url());
+  assert.deepEqual([u.searchParams.get('check'), u.searchParams.get('corp'), u.searchParams.get('lang')], ['1', 'th', 'en']);
+  await ed.goto(`${base}/bulk/?check=1&lang=th`);   // 운영에서 본 주소 (나라 없음)
+  await ed.waitForURL(/corp=th/, { timeout: 15000 });
+  assert.equal(new URL(ed.url()).searchParams.get('lang'), 'th', 'keeps the language');
+  // 담당 법인이 없는 계정 · 로그인 안 함 → 허브 (조용히 0개 매칭하지 않는다)
+  const admin = await as('admin');
+  await admin.goto(`${base}/bulk/?check=1`);
+  await admin.waitForURL(/\/clia\//, { timeout: 15000 });
+  // 작업 주소는 나라 없이도 그대로 (메일 · 공유에서 여는 작업 화면)
+  await ed.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await ed.waitForTimeout(1500);
+  assert.ok(new URL(ed.url()).searchParams.get('job') === info.job && !new URL(ed.url()).searchParams.get('corp'), 'job address untouched');
+  // 서버: 나라 없는 Check 업로드는 400 country_required
+  const r = await ed.evaluate(async () => { const x = await fetch('/api/v1/bulk/upload?name=a.xlsx&check=1&async=1', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: new Uint8Array([1, 2]) }); return [x.status, (await x.json().catch(() => ({}))).code || '']; });
+  assert.equal(r[0], 400);
+  // ② 수정 요청 row 5 → Fix 저장 (다시 준비 6초) → 하나씩 보기 · 그리드
+  const save = () => ed.evaluate(async (job) => (await fetch(`/api/v1/bulk/jobs/${job}/fix/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ row: 5, html: '<div class="lg-container"><section><h2>Fixed</h2></section></div>', by: 'Mina Park' }) })).status, info.job);
+  await ed.goto(`${base}/bulk/s/${info.token}?lang=en&view=one&row=5`);
+  const on = ed.locator('.dk-card.dk-on');
+  await on.locator('.dk-si img').first().waitFor({ timeout: 20000 });
+  const first = await on.locator('.dk-si img').first().getAttribute('src');
+  await ed.waitForFunction(() => !!window.BulkEditor, null, { timeout: 15000 });
+  await ed.evaluate((job) => window.BulkEditor.open(`/shopee-lazada-pdp/index.html?fix=${job}&row=5&channel=shopee&lang=en&from=bulk`), info.job);
+  await ed.frameLocator('#edFrame').locator('#bulkBackBar .bb-back').waitFor({ timeout: 30000 });
+  assert.equal(await save(), 200);
+  await ed.frameLocator('#edFrame').locator('#bulkBackBar .bb-back').click();
+  await ed.waitForFunction(() => { const c = document.querySelector('.dk-card.dk-on'); return c && c.classList.contains('dk-rd') && c.querySelector('.dk-ov'); }, null, { timeout: 8000 });
+  assert.match(await on.locator('.dk-ov').textContent(), /Preparing again/, 'loading cover while it is prepared again');
+  await ed.waitForFunction((src) => { const c = document.querySelector('.dk-card.dk-on'), im = c && c.querySelector('.dk-si img'); return im && im.getAttribute('src') !== src && /FIXED-/.test(im.getAttribute('src')) && !c.classList.contains('dk-rd'); }, first, { timeout: 25000 });
+  assert.equal((await ed.locator('.dk-stt .rv-chip').first().textContent()).trim(), 'Fixed', 'new images, no reload');
+  // 그리드 (승인자 화면): 다시 준비 중 칸 = gd-busy + 「다시 준비 중」, 끝나면 새 그림
+  const rv = await as('reviewer');
+  await rv.goto(`${base}/bulk/s/${info.token}?lang=en`);
+  const tile = rv.locator('.gd-it').filter({ hasText: 'FV1450S2B' }).first();
+  await tile.waitFor({ timeout: 20000 });
+  assert.equal(await save(), 200);
+  await rv.waitForFunction(() => [...document.querySelectorAll('.gd-it')].some((t) => /FV1450S2B/.test(t.textContent) && t.classList.contains('gd-busy')), null, { timeout: 10000 });
+  assert.match(await tile.textContent(), /Preparing again/);
+  await rv.waitForFunction(() => [...document.querySelectorAll('.gd-it')].some((t) => /FV1450S2B/.test(t.textContent) && !t.classList.contains('gd-busy') && /FIXED-2/.test([...t.querySelectorAll('img')].map((i) => i.getAttribute('src') || '').join(' '))), null, { timeout: 25000 })
+    .catch(async (e) => { throw new Error(e.message + ' ' + await tile.evaluate((t) => t.className + ' | ' + [...t.querySelectorAll('img')].map((i) => i.getAttribute('src')).join(' '))); });
   assert.deepEqual(errors, []);
 });

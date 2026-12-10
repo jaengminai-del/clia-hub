@@ -310,13 +310,15 @@
     const marks = regionsBySlice(issues, images.length).map((ms) => ms.map((m) =>
       `<span class="dk-bad${m.gone ? ' gone' : ''}${m.kind === 'img' ? '' : ' dk-copy-mark'}" data-issue="${m.i}" aria-hidden="true" style="top:${m.y * 100}%;height:${m.h * 100}%;left:${m.x * 100}%;width:${m.w * 100}%"></span>`));
     const slices = images.map((src, k) =>
-      `<span class="dk-si"><img src="${e(sharp ? big(src) : small(src))}" data-big="${e(big(src))}" alt="" decoding="async">${marks[k].join('')}</span>`).join('');
+      `<span class="dk-si"><img src="${e(sharp ? big(src) : small(src))}" data-big="${e(big(src))}" data-src="${e(src)}" alt="" decoding="async">${marks[k].join('')}</span>`).join('');
     const el = document.createElement('div'); el.className = 'dk-card';
     const detail = `<div class="ck-imgs">${slices}</div>`;
     const body = images.length && window.CliaMarket ? CliaMarket.page(C.job.channel, { body: detail }) : detail;
     el._issues = issues;
     el._content = JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai]);
     el.innerHTML = `<div class="dk-ph"><div class="dk-sc">${body}</div></div><div class="dk-mo">${e(it.model || '')}</div><div class="dk-st"></div>`;
+    // 새로 준비된 묶음의 작은 · 큰 사본이 아직 없으면(다시 준비 직후) 빈 자리로 남지 않게 — 잠깐 뒤 원본 그림으로 한 번 더 (2026-12-10)
+    for (const im of el.querySelectorAll('.dk-si img')) im.addEventListener('error', () => { if (im._again) return; im._again = 1; setTimeout(() => { im.src = im.dataset.src; }, 1200); });
     C.dk.root.appendChild(el); cardState(el, u); return el;
   }
   function cardState(el, u) {
@@ -346,7 +348,7 @@
   // wait: 진행 중 그리드 — 서버가 '바뀌면' 답한다(긴 조회, 최대 20초). 예전 서버는 바로 답하므로 아래에서 0.6초 쉬고 다시 묻는다
   async function refresh(core, wait) {
     if (C.starting) { await C.starting; return; }   // 작업을 아직 만드는 중 — 생기면 바로
-    const q = wait && C.job.v != null ? `?wait=1&v=${C.job.v}` : '';
+    const q = wait && C.job.v != null ? `?wait=1&v=${C.job.v}${wait === 'all' ? '&all=1' : ''}` : '';   // 'all': 끝난 작업도 바뀔 때까지 (Review 화면)
     try { C.job = await core.api(C.api + q); C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
   }
   const running = () => C.job.status === 'running' || C.job.status === 'queued';

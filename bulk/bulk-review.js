@@ -758,6 +758,13 @@
         await sleep(k.ctx().job.v !== v0 ? 250 : Date.now() - t0 < 1000 ? 600 : 0);
       }
       follow();
+      // 끝난 작업: 다른 사람이 결정하거나 Fix 로 다시 준비를 시작하면 새로고침 없이 (긴 조회 — 바뀔 때만 답한다, 2026-12-10 운영)
+      while (R.alive) {
+        const v0 = k.ctx().job.v, t0 = Date.now();
+        await k.refresh(core, 'all'); if (!R.alive) return;
+        if (k.ctx().job.v !== v0) { paint(); follow(); }
+        await sleep(Date.now() - t0 < 1000 ? 5000 : 200);   // 예전 서버(바로 답함) · 끊김: 5초 쉬고
+      }
     })();
     if (share) paintName(core);
   }

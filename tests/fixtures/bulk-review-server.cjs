@@ -255,7 +255,8 @@ async function main() {
       if (d) return res.json({ success: true, html: `<div class="fx-wrap-test"><section class="lg-gallery"><img src="/fixture/pdp.svg?m=${encodeURIComponent(m)}&i=1&n=3"></section>${d}</div>` });
       res.json({ success: true, html: `<div class="lg-container"><section><h2>${m.toUpperCase()}</h2><p>Synthetic product copy.</p><img src="/fixture/pdp.svg?m=${encodeURIComponent(m)}&i=1&n=3"></section></div>` });
     });
-    app.post('/api/v1/slice-html', (req, res) => {
+    app.post('/api/v1/slice-html', async (req, res) => {
+      if (+process.env.FIXTURE_FIX_DELAY) await new Promise((r) => setTimeout(r, +process.env.FIXTURE_FIX_DELAY));   // 운영처럼 다시 준비에 시간이 걸린다 (로딩 표시 테스트)
       n++; const h = crypto.createHash('sha1').update(String(req.body.html || '') + n).digest('hex').slice(0, 20);
       const urls = [1, 2, 3, 4].map((i) => `/fixture/pdp.svg?m=FIXED-${n}&i=${i}&n=4&h=${(n * 53) % 360}`);
       res.json({ html: urls.join('\n'), hash: h, count: urls.length, urls, images_loaded: '0/0', sections: {}, specTables: [] });

@@ -259,7 +259,7 @@ router.get('/bulk/s/:token', (req, res) => {
 });
 router.get('/api/v1/share/:token', gate, async (req, res) => {
   let { j } = req.share;
-  if (req.query.wait && /^\d+$/.test(req.query.v || '') && (j.status === 'running' || j.status === 'queued')) {
+  if (req.query.wait && /^\d+$/.test(req.query.v || '') && (j.status === 'running' || j.status === 'queued' || req.query.all === '1')) {   // all=1: 끝난 작업도 (Review 화면이 다른 사람의 결정 · Fix 다시 준비를 새로고침 없이, 2026-12-10)
     await bulkJobs.whenChanged(j.id, +req.query.v, 20 * 1000);
     j = (await bulkJobs.getJob(j.id)) || j;
   }
