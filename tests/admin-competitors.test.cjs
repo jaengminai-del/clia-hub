@@ -145,35 +145,51 @@ test('list rebuilds from the bucket after a redeploy (local copy gone)', async (
   assert.equal(list.json.items[0].id, ID);
 });
 
-test('image upload makes a large image (long side ≤ 960) and a thumbnail (long side 220), JPEG', async (t) => {
+test('image upload: width-based, aspect kept, never enlarged — PDP thumb 360 / full 1200, module 960 / 1600, full page 640 / 1440; JPEG q ≥ 82', async (t) => {
   const { call, bucket, admin } = await setup(t);
   const P = `/api/v1/admin/competitors/items/${ID}/images`;
+  assert.ok(comp.KINDS.pdp.thumb >= 360 && comp.KINDS.module.thumb >= 960 && comp.KINDS.screen.thumb >= 640);
   const r = await call('PUT', `${P}/g01.png`, { token: TOKEN, body: png(2000, 1000), type: 'image/png' });
   assert.equal(r.status, 200, JSON.stringify(r.json));
-  assert.deepEqual([r.json.name, r.json.file], ['g01', `images/${ID}/g01.jpg`]);
-  assert.deepEqual([r.json.full.w, r.json.full.h], [960, 480]);
-  assert.deepEqual([r.json.thumb.w, r.json.thumb.h], [220, 110]);
+  assert.deepEqual([r.json.name, r.json.file, r.json.kind], ['g01', `images/${ID}/g01.jpg`, 'pdp']);
+  assert.deepEqual([r.json.full.w, r.json.full.h], [1200, 600]);
+  assert.deepEqual([r.json.thumb.w, r.json.thumb.h], [360, 180]);
   assert.ok(bucket.has(`competitors/images/${ID}/g01.jpg`) && bucket.has(`competitors/thumbs/${ID}/g01.jpg`));
-  // 세로로 긴 이미지 · 작은 이미지
-  const tall = await call('PUT', `${P}/d01`, { token: TOKEN, body: png(400, 3000), type: 'image/png' });
-  assert.deepEqual([tall.json.full.w, tall.json.full.h, tall.json.thumb.h], [128, 960, 220]);
-  const small = await call('PUT', `${P}/g02`, { token: TOKEN, body: png(150, 100) });
-  assert.deepEqual([small.json.full.w, small.json.full.h, small.json.thumb.w], [150, 100, 150], 'not enlarged');
+  // 세로로 아주 긴 설명 이미지: 가로 기준이라 세로는 비율 그대로 (잘리지 않는다)
+  const tall = await call('PUT', `${P}/d01`, { token: TOKEN, body: png(800, 6000), type: 'image/png' });
+  assert.deepEqual([tall.json.thumb.w, tall.json.thumb.h, tall.json.full.w, tall.json.full.h], [360, 2700, 800, 6000]);
+  // 띠배너 (가로로 긴 것)
+  const band = await call('PUT', `${P}/g02`, { token: TOKEN, body: png(1800, 300) });
+  assert.deepEqual([band.json.thumb.w, band.json.thumb.h], [360, 60]);
+  // 작은 이미지는 키우지 않는다
+  const small = await call('PUT', `${P}/g03`, { token: TOKEN, body: png(150, 100) });
+  assert.deepEqual([small.json.full.w, small.json.full.h, small.json.thumb.w, small.json.thumb.h], [150, 100, 150, 100], 'not enlarged');
+  // 샵인샵 모듈(m..) · 전체 화면(f..) — 이름으로, 또는 ?kind= 로
+  const mod = await call('PUT', `${P}/m01`, { token: TOKEN, body: png(2400, 900) });
+  assert.deepEqual([mod.json.kind, mod.json.thumb.w, mod.json.thumb.h, mod.json.full.w], ['module', 960, 360, 1600]);
+  const scr = await call('PUT', `${P}/f01`, { token: TOKEN, body: png(1600, 8000) });
+  assert.deepEqual([scr.json.kind, scr.json.thumb.w, scr.json.thumb.h, scr.json.full.w], ['screen', 640, 3200, 1440]);
+  const byQ = await call('PUT', `${P}/x01?kind=module`, { token: TOKEN, body: png(1200, 400) });
+  assert.deepEqual([byQ.json.kind, byQ.json.thumb.w, byQ.json.full.w], ['module', 960, 1200]);
+  // 목록에 썸네일 가로 · 세로가 실린다 (화면이 칸 모양을 미리 안다)
+  await call('PUT', `/api/v1/admin/competitors/items/${ID}`, { token: TOKEN, body: ITEM });
+  const v = (await call('GET', '/api/v1/admin/competitors/items', { sid: admin })).json.items.find((x) => x.id === ID);
+  assert.deepEqual([v.g[0].w, v.g[0].h], [360, 180]);
   // 같은 이름 다시 올리기 = 덮어쓰기
   assert.equal((await call('PUT', `${P}/g01.jpg`, { token: TOKEN, body: bucket.get(`competitors/images/${ID}/g01.jpg`) })).status, 200);
   // 읽기 (관리자 세션) — 썸네일 · 큰 이미지
   const th = await call('GET', `${P}/g01?size=thumb`, { sid: admin });
   assert.equal(th.status, 200); assert.match(th.type, /image\/jpeg/);
-  assert.deepEqual(comp.jpegSize(th.buf), { w: 220, h: 110 });
+  assert.deepEqual(comp.jpegSize(th.buf), { w: 360, h: 180 });
   const full = await call('GET', `${P}/g01.jpg?size=full`, { sid: admin });
-  assert.deepEqual(comp.jpegSize(full.buf), { w: 960, h: 480 });
+  assert.deepEqual(comp.jpegSize(full.buf), { w: 1200, h: 600 });
   // 로컬이 없어도 버킷에서
   fs.rmSync(path.join(comp.DIR, 'thumbs'), { recursive: true, force: true });
   assert.equal((await call('GET', `${P}/g01?size=thumb`, { sid: admin })).status, 200);
   assert.equal((await call('GET', `${P}/nope?size=thumb`, { sid: admin })).status, 404);
   // 이미지가 아니면 415
-  assert.equal((await call('PUT', `${P}/g03`, { token: TOKEN, body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), type: 'image/svg+xml' })).status, 415);
-  assert.equal((await call('PUT', `${P}/g03`, { token: TOKEN, body: Buffer.from('GIF89a......'), type: 'image/gif' })).status, 415);
+  assert.equal((await call('PUT', `${P}/g09`, { token: TOKEN, body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), type: 'image/svg+xml' })).status, 415);
+  assert.equal((await call('PUT', `${P}/g09`, { token: TOKEN, body: Buffer.from('GIF89a......'), type: 'image/gif' })).status, 415);
 });
 
 test('path tricks are refused: id and name are [a-z0-9-] plus an image extension only', async (t) => {
@@ -231,10 +247,14 @@ test('insights: PUT replaces the BU cards, GET returns them; unknown BU or bad s
   assert.equal((await call('PUT', P, { token: TOKEN, body: '{bad', type: 'application/json' })).status, 400);
 });
 
-test('admin screen and rail: competitors page, EN/KO, data from the API only (no data or images in the repo)', () => {
+test('admin screen and rail: competitors page, five languages, data from the API only (no data or images in the repo)', () => {
   const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
   const html = read('admin/competitors/index.html');
-  assert.match(html, /CliaAdmin\.mount\(\{sec:'competitors',lang:L\}\)/);
+  assert.match(html, /CliaAdmin\.mount\(\{sec:'competitors',lang:L,langs:LANGS\}\)/);
+  // 큰 이미지 모달은 원본(full), 실패하면 썸네일 · 썸네일 칸 모양은 서버가 준 가로 · 세로
+  assert.match(html, /src="'\+esc\(x\.f\|\|x\.th\)\+'" data-th=/);
+  assert.match(html, /im\.onerror=\(\)=>\{im\.onerror=null;if\(im\.dataset\.th\)im\.src=im\.dataset\.th\}/);
+  assert.match(html, /' width="'\+x\.w\+'" height="'\+x\.h\+'"'/);
   assert.match(html, /fetch\(u,\{credentials:'same-origin'/);
   assert.match(html, /getJ\('\/api\/v1\/admin\/competitors\/items'\)/);
   assert.match(html, /<img loading="lazy"/);
@@ -264,11 +284,36 @@ test('patterns (repeated content): admin or token only; PUT replaces, GET return
   assert.equal(r.status, 200); assert.equal(r.json.patterns, 1);
   assert.ok(bucket.has('competitors/patterns.json'));
   const back = await call('GET', P, { sid: admin });
-  assert.deepEqual(back.json, body);
+  const want = body.map((p) => ({ level: 'image', area: 'g', ...p }));
+  assert.deepEqual(back.json, want);
+  // 샵인샵 · 같은 레이아웃: level · area · pos, 스토어 모듈(s) · 전체 화면(f)
+  const sp = [{ level: 'layout', area: 's', t: 'promo_price', l: 'Store hero', brands: ['Brand A'], mks: ['lazada-th', 'lazada-sg'], scope: 'brand-multi', mem: [{ id: 'st-th', w: 's', k: 0, pos: 1 }, { id: 'st-sg', w: 'f', k: 0 }] }];
+  assert.equal((await call('PUT', P, { token: TOKEN, body: sp })).status, 200);
+  const g2 = (await call('GET', P, { sid: admin })).json[0];
+  assert.deepEqual([g2.level, g2.area, g2.mem[0].pos, g2.mem[1].w], ['layout', 's', 1, 'f']);
+  for (const bad of [[{ ...sp[0], level: 'pixel' }], [{ ...sp[0], area: 'x' }]]) assert.equal((await call('PUT', P, { token: TOKEN, body: bad })).status, 400);
+  assert.equal((await call('PUT', P, { token: TOKEN, body })).status, 200);
   for (const bad of [{ x: 1 }, [{ ...body[0], scope: 'public' }], [{ ...body[0], mem: [{ id: '../x', w: 'g', k: 0 }] }], [{ ...body[0], mem: [{ id: ID, w: 'z', k: 0 }] }], [{ ...body[0], mem: [{ id: ID, w: 'g', k: -1 }] }], [{ ...body[0], mem: 'x' }]]) {
     assert.equal((await call('PUT', P, { token: TOKEN, body: bad })).status, 400, JSON.stringify(bad).slice(0, 80));
   }
-  assert.deepEqual((await call('GET', P, { sid: admin })).json, body, 'a refused PUT leaves the old patterns');
+  assert.deepEqual((await call('GET', P, { sid: admin })).json, want, 'a refused PUT leaves the old patterns');
+});
+
+test('shop-in-shop store items: page_type store, modules and full screens, no BU without a category', async (t) => {
+  const { call, admin } = await setup(t);
+  const SID = 'lazada-th-store-brand-a';
+  const store = { page_type: 'store', captured_at: '2026-12-09T03:00:00Z', marketplace: 'lazada', country: 'th', brand: 'Brand A', brand_group: 'direct', url: 'https://example.com/shop/brand-a',
+    modules: [{ pos: 1, type: 'promo_price', label: 'Hero 12.12', module_kind: 'hero', link: 'https://example.com/campaign', file: `images/${SID}/m01.jpg` }, { pos: 2, type: 'product_shot', label: 'Grid', file: `images/${SID}/m02.jpg` }, { pos: 3, type: 'x', label: 'bad link', link: 'javascript:alert(1)' }],
+    screens: { full: `images/${SID}/f01.jpg` } };
+  const r = await call('PUT', `/api/v1/admin/competitors/items/${SID}`, { token: TOKEN, body: store });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual([r.json.bu, r.json.group], [null, null]);
+  await call('PUT', `/api/v1/admin/competitors/items/${SID}/images/m01`, { token: TOKEN, body: png(1200, 500) });
+  const v = (await call('GET', '/api/v1/admin/competitors/items', { sid: admin })).json.items.find((x) => x.id === SID);
+  assert.deepEqual([v.pt, v.cc, v.bu, v.grp, v.s.length, v.f.length, v.g.length], ['store', 'TH', '', '', 3, 1, 0]);
+  assert.deepEqual([v.s[0].mk, v.s[0].u, v.s[0].w, v.s[0].h], ['hero', 'https://example.com/campaign', 960, 400]);
+  assert.equal(v.s[2].u, undefined, 'only http(s) links');
+  assert.match(v.f[0].th, /\/items\/lazada-th-store-brand-a\/images\/f01\?size=thumb$/);
 });
 
 test('privacy: JSON is no-store, images are private (never public cache), errors in logs carry no item id or key', async (t) => {

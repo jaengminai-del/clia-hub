@@ -5,8 +5,15 @@
  * 데이터 · 이미지는 GitHub 에 넣지 않는다 (공개 레포 · 경쟁사 이미지) — 레일웨이 버킷(clia-data)의 competitors/ 아래 + 로컬 사본.
  *   버킷 키 (로컬은 COMPETITORS_DIR, 기본 media-cache/competitors/ 아래 같은 경로 — 정적 파일로 내보내지 않는 폴더):
  *     competitors/items/<id>.json          제품 하나 (아래 스키마, bu · group 은 category 로 서버가 다시 채운다)
- *     competitors/images/<id>/<name>.jpg   큰 이미지 (긴 변 960px 이하, JPEG)
- *     competitors/thumbs/<id>/<name>.jpg   썸네일 (긴 변 220px, JPEG)
+ *     competitors/images/<id>/<name>.jpg   큰 이미지 (JPEG, 가로 기준 — 아래 KINDS)
+ *     competitors/thumbs/<id>/<name>.jpg   썸네일 (JPEG, 가로 기준 — 아래 KINDS)
+ *     competitors/dims/<id>.json           이미지마다 썸네일 · 큰 이미지 가로 · 세로 (화면이 불러오기 전에 칸 모양을 안다)
+ *   이미지 크기 (2026-12-10 장혁님): 원본 비율 그대로 가로 기준으로 줄이고 절대 키우지 않는다 (원본이 작으면 원본 크기).
+ *     PDP 이미지(갤러리 · 설명)   썸네일 가로 360 · 큰 이미지 가로 1200 이하 (2x 화면에서 칸 180px 까지 선명)
+ *     샵인샵 모듈                 썸네일 가로 960 · 큰 이미지 가로 1600 이하
+ *     전체 화면 캡처              썸네일 가로 640 · 큰 이미지 가로 1440 이하
+ *     JPEG 품질 썸네일 84 · 큰 이미지 86. 종류는 ?kind=pdp|module|screen, 없으면 이름으로 (m01… = 모듈, f01… · full… · top · desc = 전체 화면, 그 밖 = PDP)
+ *   item 종류: PDP (gallery[], description.images[]) · 샵인샵 page_type:"store" (modules[], screens.full[]) — 이미지마다 { pos, file, type, label, link, module_kind }
  *     competitors/insights.json            BU 별 인사이트 카드 { ALL:[{t,b,lg,ev:[id…]}], MS:[…], IT:[…], HS:[…], ES:[…] }
  *     competitors/patterns.json            반복 콘텐츠 묶음 (아래 patterns)
  *   비공개: 버킷 객체는 ACL 없이(비공개) 올리고, 브라우저에는 버킷 주소 · presigned URL 을 내보내지 않는다 — 이미지도 서버가 관리자 확인 뒤 보낸다.
@@ -22,7 +29,8 @@
  *   GET    /api/v1/admin/competitors/items/:id/images/:name?size=thumb|full
  *   GET    /api/v1/admin/competitors/insights · PUT (같은 형식, 통째로 바꾼다)
  *   GET    /api/v1/admin/competitors/patterns · PUT  반복 콘텐츠 묶음 (Aside 가 계산해 올린다, 통째로 바꾼다)
- *            [{ t:type, l:label, brands:[…], mks:['lazada-th'], pdp:N, n:N, scope:'brand|brand-multi|platform|cross', lg:bool, dates:[…], mem:[{ id, w:'g'|'d', k:index }] }]
+ *            [{ level:'image'|'layout', area:'g'|'d'|'s', t:type, l:label, brands:[…], mks:['lazada-th'], pdp:N, n:N, scope:'brand|brand-multi|platform|cross', lg:bool, dates:[…],
+ *               mem:[{ id, w:'g'|'d'|'s'|'f', k:index, pos }] }]   (w: 갤러리 · 설명 · 샵인샵 모듈 · 전체 화면)
  * 인증: 관리자 로그인 세션(auth/routes.js admin) 또는 루틴용 업로드 토큰 — Authorization: Bearer <COMPETITORS_UPLOAD_TOKEN>.
  *   토큰은 이 API 에서만 통한다 (auth/guard.js identify). 토큰이 없거나 틀리면 401, 관리자가 아닌 계정은 403.
  *   ACCOUNTS off · ADMIN_CONSOLE off 면 다른 어드민 API 처럼 404 accounts_off (auth/guard.js).
@@ -43,7 +51,14 @@ const api = {
   DIR: process.env.COMPETITORS_DIR || path.join(__dirname, 'media-cache', 'competitors'),
   resize: (job) => require('./slice-preview').run(job),   // { src, dst, w, h, q } → JPEG (crawler-py/preview_worker.py)
 };
-const FULL = 960, THUMB = 220;
+const KINDS = {
+  pdp: { thumb: 360, full: 1200 },
+  module: { thumb: 960, full: 1600 },
+  screen: { thumb: 640, full: 1440 },
+};
+const Q_THUMB = 84, Q_FULL = 86;
+/** 이미지 종류: ?kind= 또는 이름 (m01 = 샵인샵 모듈, f01 · full · top · desc = 전체 화면) */
+const kindOf = (name, q) => (KINDS[q] ? q : /^m\d/.test(name) ? 'module' : /^(f\d|full|top$|desc$|screen)/.test(name) ? 'screen' : 'pdp');
 const BUS = ['ALL', 'MS', 'IT', 'HS', 'ES'];
 
 // ── 이름 검사 ──
@@ -73,6 +88,7 @@ const absOf = (rel) => path.join(api.DIR, ...rel.split('/'));
 const itemRel = (id) => `items/${id}.json`;
 const imgRel = (id, name, size) => `${size === 'thumb' ? 'thumbs' : 'images'}/${id}/${name}.jpg`;
 const INSIGHTS = 'insights.json', PATTERNS = 'patterns.json';
+const dimsRel = (id) => `dims/${id}.json`;
 function writeLocal(rel, buf) {
   const abs = absOf(rel);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
@@ -138,13 +154,18 @@ function normalize(id, body) {
   if (!isObj(body)) return { error: 'bad_json' };
   if (body.id != null && body.id !== id) return { error: 'id_mismatch' };
   const it = { ...body, id };
-  it.category = catOf(body.category);
-  it.bu = buOf(it.category);
-  it.group = groupOf(it.category);
+  it.page_type = String(body.page_type || '').toLowerCase() === 'store' ? 'store' : 'pdp';
+  if (it.page_type === 'store' && !body.category) { it.category = null; it.bu = null; it.group = null; }   // 샵인샵: 여러 사업부 — 「전체」에만
+  else { it.category = catOf(body.category); it.bu = buOf(it.category); it.group = groupOf(it.category); }
   if (!['direct', 'chinese', 'lg'].includes(it.brand_group)) it.brand_group = /^lg$/i.test(String(it.brand || '').trim()) ? 'lg' : (it.brand_group || null);
   if (!Array.isArray(it.gallery)) it.gallery = [];
   if (!isObj(it.description)) it.description = { format: null, text_chars: null, first_text: null, images: [] };
   if (!Array.isArray(it.description.images)) it.description.images = [];
+  if (it.page_type === 'store') {
+    if (!Array.isArray(it.modules)) it.modules = [];
+    if (!isObj(it.screens)) it.screens = {};
+    if (!Array.isArray(it.screens.full)) it.screens.full = it.screens.full ? [it.screens.full] : [];
+  }
   return { item: it };
 }
 function normInsights(body) {
@@ -166,13 +187,17 @@ function normPatterns(body) {
   for (const p of body) {
     if (!isObj(p) || !Array.isArray(p.mem)) return { error: 'bad_pattern' };
     if (!SCOPES.includes(p.scope)) return { error: 'bad_scope' };
+    if (p.level != null && !['image', 'layout'].includes(p.level)) return { error: 'bad_level' };
+    if (p.area != null && !['g', 'd', 's'].includes(p.area)) return { error: 'bad_area' };
     const mem = [];
     for (const m of p.mem.slice(0, 500)) {
-      if (!isObj(m) || !okId(m.id) || !['g', 'd'].includes(m.w) || !Number.isInteger(m.k) || m.k < 0 || m.k > 999) return { error: 'bad_member' };
-      mem.push({ id: m.id, w: m.w, k: m.k });
+      if (!isObj(m) || !okId(m.id) || !['g', 'd', 's', 'f'].includes(m.w) || !Number.isInteger(m.k) || m.k < 0 || m.k > 999) return { error: 'bad_member' };
+      mem.push({ id: m.id, w: m.w, k: m.k, ...(Number.isInteger(m.pos) ? { pos: m.pos } : {}) });
     }
+    if (!mem.length) return { error: 'bad_member' };
+    const area = p.area || (mem[0].w === 'f' ? 's' : mem[0].w);
     const num = (v) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : null);
-    out.push({ t: String(p.t || 'other'), l: String(p.l || '').slice(0, 300), brands: strs(p.brands), mks: strs(p.mks), pdp: num(p.pdp), n: num(p.n), scope: p.scope, lg: !!p.lg, dates: strs(p.dates, 60), mem });
+    out.push({ level: p.level || 'image', area, t: String(p.t || 'other'), l: String(p.l || '').slice(0, 300), brands: strs(p.brands), mks: strs(p.mks), pdp: num(p.pdp), n: num(p.n), scope: p.scope, lg: !!p.lg, dates: strs(p.dates, 60), mem });
   }
   return { patterns: out };
 }
@@ -184,20 +209,30 @@ function fileName(id, file) {
   const m = /^images\/([^/]+)\/([^/]+)$/.exec(String(file || ''));
   return m && m[1] === id ? baseName(m[2]) : null;
 }
-function shot(id, x, k) {
-  const n = fileName(id, x && x.file);
-  return { p: (x && x.pos) || k + 1, t: (x && x.type) || 'other', l: (x && x.label) || '', th: n ? IMG_URL(id, n, 'thumb') : '', f: n ? IMG_URL(id, n, 'full') : '' };
+function shot(id, x, k, dims) {
+  if (typeof x === 'string') x = { file: x };
+  const n = fileName(id, x && x.file), dm = n && dims && dims[n];
+  const o = { p: (x && x.pos) || k + 1, t: (x && x.type) || 'other', l: (x && x.label) || '', th: n ? IMG_URL(id, n, 'thumb') : '', f: n ? IMG_URL(id, n, 'full') : '' };
+  if (dm && dm.t) { o.w = dm.t[0]; o.h = dm.t[1]; }   // 썸네일 가로 · 세로 — 칸 모양 (늘리거나 자르지 않게)
+  const link = x && x.link;
+  if (link && /^https?:\/\//i.test(String(link))) o.u = String(link).slice(0, 600);   // 배너 링크
+  if (x && x.module_kind) o.mk = String(x.module_kind).slice(0, 40);
+  return o;
 }
-function view(it) {
-  const d = it.description || {};
+function view(it, dims) {
+  const d = it.description || {}, store = it.page_type === 'store';
+  const sc = (it.screens && it.screens.full) || [];
   return {
-    id: it.id, bu: it.bu || buOf(it.category), grp: it.group || groupOf(it.category), brand: String(it.brand || ''), bg: it.brand_group || 'direct',
+    pt: store ? 'store' : 'pdp', cc: String(it.country || '').toUpperCase(),
+    id: it.id, bu: store && !it.category ? '' : (it.bu || buOf(it.category)), grp: store && !it.category ? '' : (it.group || groupOf(it.category)), brand: String(it.brand || ''), bg: it.brand_group || 'direct',
     mk: mkOf(it), title: it.title || '', model: it.model || '', url: it.url || '', seller: it.seller || '', official: it.official == null ? null : !!it.official,
     price: it.price == null ? '' : String(it.price), po: it.price_original == null ? '' : String(it.price_original), rating: it.rating ?? null, reviews: it.reviews ?? null,
     sold: it.sold == null ? '' : String(it.sold), campaign: it.campaign || '', video: !!it.gallery_video, notes: it.notes || '',
     at: String(it.captured_at || '').slice(0, 10), src: it.source || '',
-    g: (it.gallery || []).map((x, k) => shot(it.id, x, k)),
-    d: ((d.images) || []).map((x, k) => shot(it.id, x, k)),
+    g: (it.gallery || []).map((x, k) => shot(it.id, x, k, dims)),
+    d: ((d.images) || []).map((x, k) => shot(it.id, x, k, dims)),
+    s: store ? (it.modules || []).map((x, k) => shot(it.id, x, k, dims)) : [],
+    f: store ? (Array.isArray(sc) ? sc : [sc]).map((x, k) => shot(it.id, x, k, dims)) : [],
     df: { fmt: d.format || '', chars: d.text_chars || 0, first: d.first_text || '' },
   };
 }
@@ -222,18 +257,41 @@ function jpegSize(b) {
   }
   return null;
 }
-async function putImage(id, name, buf) {
-  const kind = sniff(buf);
-  if (!kind) return { error: 'bad_image', status: 415 };
+// 제품마다 이미지 가로 · 세로 (dims/<id>.json) — 같은 제품을 동시에 올려도 차례로 고친다
+const dimsCache = new Map(), dimsLock = new Map();
+async function readDims(id) {
+  if (dimsCache.has(id)) return dimsCache.get(id);
+  const b = await load(dimsRel(id));
+  let v = {};
+  try { v = b ? JSON.parse(b.toString('utf8')) : {}; } catch (_) {}
+  dimsCache.set(id, v);
+  return v;
+}
+function setDims(id, fn) {
+  const run = (dimsLock.get(id) || Promise.resolve()).then(async () => {
+    const v = { ...(await readDims(id)) };
+    fn(v);
+    await save(dimsRel(id), Buffer.from(JSON.stringify(v)), 'application/json');
+    dimsCache.set(id, v);
+  });
+  dimsLock.set(id, run.catch(() => {}));
+  return run;
+}
+async function putImage(id, name, buf, kindQ) {
+  const fmt = sniff(buf);
+  if (!fmt) return { error: 'bad_image', status: 415 };
+  const kind = kindOf(name, kindQ), K = KINDS[kind];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-comp-'));
   try {
-    const src = path.join(tmp, `src.${kind}`), full = path.join(tmp, 'full.jpg'), th = path.join(tmp, 'thumb.jpg');
+    const src = path.join(tmp, `src.${fmt}`), full = path.join(tmp, 'full.jpg'), th = path.join(tmp, 'thumb.jpg');
     fs.writeFileSync(src, buf);
-    await Promise.all([api.resize({ src, dst: full, w: FULL, h: FULL, q: 82 }), api.resize({ src, dst: th, w: THUMB, h: THUMB, q: 78 })]);
-    const fb = fs.readFileSync(full), tb = fs.readFileSync(th);
+    // 가로 기준 · 비율 그대로 · 키우지 않음 (preview_worker.py: h 가 없으면 가로만 보고, 원본보다 크게 만들지 않는다)
+    await Promise.all([api.resize({ src, dst: full, w: K.full, q: Q_FULL }), api.resize({ src, dst: th, w: K.thumb, q: Q_THUMB })]);
+    const fb = fs.readFileSync(full), tb = fs.readFileSync(th), fd = jpegSize(fb), td = jpegSize(tb);
     await save(imgRel(id, name, 'full'), fb, 'image/jpeg');
     await save(imgRel(id, name, 'thumb'), tb, 'image/jpeg');
-    return { full: { ...jpegSize(fb), bytes: fb.length }, thumb: { ...jpegSize(tb), bytes: tb.length } };
+    await setDims(id, (v) => { v[name] = { t: td ? [td.w, td.h] : null, f: fd ? [fd.w, fd.h] : null, k: kind }; });
+    return { kind, full: { ...fd, bytes: fb.length }, thumb: { ...td, bytes: tb.length } };
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
@@ -257,7 +315,9 @@ const withName = (req, res, next) => { const n = baseName(req.params.name); if (
 
 router.get('/api/v1/admin/competitors/items', gate, async (req, res) => {
   const m = await items(req.query.refresh === '1');
-  const list = [...m.values()].map(view);
+  const all = [...m.values()];
+  const dims = await Promise.all(all.map((it) => readDims(it.id).catch(() => ({}))));
+  const list = all.map((it, k) => view(it, dims[k]));
   const generated = [...m.values()].map((x) => String(x.captured_at || '')).sort().pop() || '';
   res.json({ generated, count: list.length, items: list });
 });
@@ -280,10 +340,11 @@ router.put('/api/v1/admin/competitors/items/:id', gate, withId, json, async (req
 router.delete('/api/v1/admin/competitors/items/:id', gate, withId, async (req, res) => {
   const id = req.params.id, m = await items();
   const existed = m.delete(id) || fs.existsSync(absOf(itemRel(id)));
-  for (const rel of [itemRel(id), `images/${id}`, `thumbs/${id}`]) fs.rmSync(absOf(rel), { recursive: true, force: true });
+  for (const rel of [itemRel(id), dimsRel(id), `images/${id}`, `thumbs/${id}`]) fs.rmSync(absOf(rel), { recursive: true, force: true });
+  dimsCache.delete(id);
   if (store.enabled()) {
     try {
-      const keys = [keyOf(itemRel(id))];
+      const keys = [keyOf(itemRel(id)), keyOf(dimsRel(id))];
       for (const pre of [`images/${id}/`, `thumbs/${id}/`]) keys.push(...(await store.listRemote(keyOf(pre))).keys());
       await store.removeKeys(keys);
     } catch (e) { console.warn('[competitors] 버킷 삭제 실패', clean(e)); return bad(res, 'store_failed', 502); }
@@ -294,7 +355,7 @@ router.put('/api/v1/admin/competitors/items/:id/images/:name', gate, withId, wit
   const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (!buf.length) return bad(res, 'empty');
   try {
-    const r = await putImage(req.params.id, req.imgName, buf);
+    const r = await putImage(req.params.id, req.imgName, buf, String(req.query.kind || ''));
     if (r.error) return bad(res, r.error, r.status);
     res.json({ ok: true, id: req.params.id, name: req.imgName, file: `images/${req.params.id}/${req.imgName}.jpg`, ...r });
   } catch (e) {
@@ -342,5 +403,5 @@ router.use(P, (err, req, res, next) => {
   next(err);
 });
 
-const _reset = () => { index = null; syncing = null; };
-module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, jpegSize, sniff, _reset });
+const _reset = () => { index = null; syncing = null; dimsCache.clear(); dimsLock.clear(); };
+module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, KINDS, kindOf, jpegSize, sniff, _reset });
