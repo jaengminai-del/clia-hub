@@ -23,7 +23,7 @@ const CAP_ROLES = {   // 2026-12-09 장혁님 결정: 역할 4개 — 관리자 
   'bulk.run': ['admin', 'editor'], 'bulk.view': ['admin', 'manager', 'editor', 'viewer'], 'bulk.download': ['admin', 'editor'],
   'review.read': ['admin', 'manager', 'editor', 'viewer'], 'review.approve': ['admin', 'manager'], 'review.changes': ['admin', 'manager'],
   'review.prepare': ['admin', 'editor'], 'archive.read': ['admin', 'manager', 'editor', 'viewer'], accounts: ['admin'],
-  'publish.mark': ['admin', 'editor'], 'request.create': ['admin', 'manager'], 'review.bu': [],   // 뒤 셋은 자리만 · BU 검토는 소속 BU 일 때만 (역할로는 아무도)
+  'publish.mark': ['admin', 'editor'], 'request.create': ['admin', 'manager'],   // 뒤 둘은 자리만 (BU 검토 자리 review.bu 는 2026-12-10 없앰 — Group 에 BU 없음)
   user: ['admin', 'manager', 'editor', 'viewer'], public: ['admin', 'manager', 'editor', 'viewer', null], 'admin-only': ['admin'],
 };
 const ROLE_NAMES = ['admin', 'manager', 'editor', 'viewer'];
@@ -169,11 +169,12 @@ test('every route registered in the server code is in the table (no route left o
     for (const r of ROLE_NAMES) assert.ok(roles.ROLE_LABEL[L][r] && !/[()·]/.test(roles.ROLE_LABEL[L][r]), L + ' ' + r);
     for (const o of roles.ORG_TYPES) assert.ok(roles.ORG_LABEL[L][o], L + ' org ' + o);
   }
-  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'bu', 'hq', 'publisher']);
-  // 소속은 권한을 바꾸지 않는다 — BU 검토 자리(review.bu)만 소속 BU 에 붙는다 (지금은 그 주소가 없다)
-  for (const r of ROLE_NAMES) for (const o of roles.ORG_TYPES) for (const cap of roles.CAPS.filter((c) => c !== 'review.bu')) assert.equal(roles.can(r, cap, o), roles.can(r, cap), `${r}/${o} ${cap}`);
-  assert.equal(roles.can('viewer', 'review.bu', 'bu'), true); assert.equal(roles.can('viewer', 'review.bu', 'corp'), false);
-  assert.ok(!roles.ROUTES.some((x) => x[2] === 'review.bu'), 'no route uses the BU review placeholder yet');
+  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'hq', 'publisher']);
+  // 소속은 권한을 바꾸지 않는다 — 예외 없음 (2026-12-10: Group BU · BU 검토 자리 review.bu · ORG_CAPS 없앰)
+  for (const r of ROLE_NAMES) for (const o of [...roles.ORG_TYPES, 'bu', '']) for (const cap of roles.CAPS) assert.equal(roles.can(r, cap, o), roles.can(r, cap), `${r}/${o} ${cap}`);
+  assert.ok(!roles.CAPS.includes('review.bu') && !('ORG_CAPS' in roles), 'no BU review placeholder');
+  assert.equal(roles.orgOf('bu'), '', 'bu is not a group (no fallback)');
+  for (const r of ROLE_NAMES) assert.deepEqual(roles.capsOf(r, 'bu'), roles.capsOf(r), r);
   // 예전 이름 → 지금 역할
   assert.deepEqual(['operator', 'approver', 'channel', 'viewer', 'admin'].map((r) => roles.roleOf(r)), ['editor', 'manager', 'editor', 'viewer', 'admin']);
 });
@@ -1141,20 +1142,21 @@ test('admins set an account\'s corporation in Manage (2026-12-10): seeded admins
 
 // Group 보기 이름 (2026-12-10 장혁님): 저장값(hsad · corp · bu · hq · publisher) · 권한은 그대로, 이름만.
 //   HSAD TH 는 제작사(Production company) — 다른 나라 제작사도 같은 그룹(아직 가입 전). Group 이 비면 소속에서 짐작해 미리 고른다.
-test('group names: HSAD HQ · LGE Subsidiary · BU · LGE HQ · Production company (stored values unchanged); the guessed group follows the corporation (2026-12-10)', () => {
+test('group names: HSAD HQ · LGE Subsidiary · LGE HQ · Production company (BU removed); the guessed group follows the corporation (2026-12-10)', () => {
   const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'bu', 'hq', 'publisher'], 'stored values unchanged');
-  assert.deepEqual(roles.ORG_LABEL.en, { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', bu: 'BU', hq: 'LGE HQ', publisher: 'Production company' });
-  assert.deepEqual(roles.ORG_LABEL.ko, { hsad: 'HSAD HQ', corp: 'LGE 법인', bu: 'BU', hq: 'LGE HQ', publisher: '제작사' });
+  assert.deepEqual(roles.ORG_TYPES, ['hsad', 'corp', 'hq', 'publisher'], 'stored values (BU removed 2026-12-10)');
+  assert.deepEqual(roles.ORG_LABEL.en, { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', hq: 'LGE HQ', publisher: 'Production company' });
+  assert.deepEqual(roles.ORG_LABEL.ko, { hsad: 'HSAD HQ', corp: 'LGE 법인', hq: 'LGE HQ', publisher: '제작사' });
   for (const L of ['th', 'de', 'ar']) {
-    assert.deepEqual([roles.ORG_LABEL[L].hsad, roles.ORG_LABEL[L].bu, roles.ORG_LABEL[L].hq], ['HSAD HQ', 'BU', 'LGE HQ'], L);
+    assert.deepEqual(Object.keys(roles.ORG_LABEL[L]), roles.ORG_TYPES, L + ': no BU');
+    assert.deepEqual([roles.ORG_LABEL[L].hsad, roles.ORG_LABEL[L].hq], ['HSAD HQ', 'LGE HQ'], L);
     assert.match(roles.ORG_LABEL[L].corp, /LGE/, L);
   }
   // 제작사 = 가입 화면 Others 의 「Production company」 와 같은 말 (한국어만 장혁님 말 「제작사」)
   const signup = src('auth/index.html');
   for (const L of ['en', 'th', 'de', 'ar']) assert.ok(signup.includes(`other:'${roles.ORG_LABEL[L].publisher}'`), L);
   const html = src('admin/accounts/index.html');
-  assert.match(html, /const ORG=\{en:\{hsad:'HSAD HQ',corp:'LGE Subsidiary',bu:'BU',hq:'LGE HQ',publisher:'Production company'\},ko:\{hsad:'HSAD HQ',corp:'LGE 법인',bu:'BU',hq:'LGE HQ',publisher:'제작사'\}\};/);
+  assert.match(html, /const ORG=\{en:\{hsad:'HSAD HQ',corp:'LGE Subsidiary',hq:'LGE HQ',publisher:'Production company'\},ko:\{hsad:'HSAD HQ',corp:'LGE 법인',hq:'LGE HQ',publisher:'제작사'\}\};/);
   // 짐작: HSAD → HSAD HQ · HSAD TH → 제작사 · LGExx → LGE 법인 · LGE HQ → LGE HQ · Others 회사 → 제작사 · 이미 고른 그룹은 그대로
   const lines = html.split('\n').filter((l) => /^const (GUESS|orgGuess)=/.test(l)).map((l) => l.replace(/^const /, '').replace(/;\s*\/\/.*$/, ';'));
   const ctx = { CORPS: { uk: 1, de: 1, th: 1, sg: 1, sa: 1 } };
@@ -1164,5 +1166,6 @@ test('group names: HSAD HQ · LGE Subsidiary · BU · LGE HQ · Production compa
   assert.equal(g({ corporation: 'other', company: 'Bangkok Studio' }), 'publisher');
   assert.equal(g({ corporation: 'other', company: '' }), '');
   assert.equal(g({ corporation: '' }), '');
-  assert.equal(g({ corporation: 'hsadth', org: 'bu' }), 'bu', 'a saved group wins');
+  assert.equal(g({ corporation: 'hsadth', org: 'hq' }), 'hq', 'a saved group wins');
+  assert.match(html, /const ORG_TYPES=\['hsad','corp','hq','publisher'\];/, 'admin Group list: 4 (no BU)');
 });

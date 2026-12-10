@@ -171,7 +171,7 @@ test('admin page in a browser: big title and tab say "Admin" (Korean 「관리�
   assert.deepEqual(errs, []);
 });
 
-test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiary · BU · LGE HQ · Production company; approval window guesses from the corporation (HSAD TH and Others companies → Production company)', { skip: !pw && 'playwright not installed' }, async (t) => {
+test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiary · LGE HQ · Production company (no BU); approval window guesses from the corporation (HSAD TH and Others companies → Production company)', { skip: !pw && 'playwright not installed' }, async (t) => {
   const { ava, ben, pat, sid } = await people(t);
   const mk = (email, firstName, lastName, corporation, company) => store.signup({ email, firstName, lastName, password: 'correct horse 1', corporation, company, team: 'OBS' }).then((r) => r.account);
   const som = await mk('som.th@hsad.example', 'Som', 'Chai', 'hsadth');
@@ -187,7 +187,7 @@ test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiar
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   const groups = async () => page.locator('#fO option').evaluateAll((xs) => xs.map((x) => [x.value, x.textContent]));
-  for (const [lang, names] of [['en', ['HSAD HQ', 'LGE Subsidiary', 'BU', 'LGE HQ', 'Production company']], ['ko', ['HSAD HQ', 'LGE 법인', 'BU', 'LGE HQ', '제작사']]]) {
+  for (const [lang, names] of [['en', ['HSAD HQ', 'LGE Subsidiary', 'LGE HQ', 'Production company']], ['ko', ['HSAD HQ', 'LGE 법인', 'LGE HQ', '제작사']]]) {
     await page.goto(base + '/admin/accounts/?lang=' + lang);
     await page.waitForSelector('#rows tr[data-id]');
     // 목록: 저장된 그룹(corp)이 새 이름으로
@@ -196,7 +196,7 @@ test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiar
     for (const [a, want] of [[som, 'publisher'], [kim, 'publisher'], [hqp, 'hq'], [pat, 'corp']]) {
       await page.locator(`#rows button[data-m="${a.id}"]`).click();
       await page.waitForSelector('#dlg:not([hidden]) #fO');
-      assert.deepEqual(await groups(), [['', '—'], ...['hsad', 'corp', 'bu', 'hq', 'publisher'].map((k, i) => [k, names[i]])], lang);
+      assert.deepEqual(await groups(), [['', '—'], ...['hsad', 'corp', 'hq', 'publisher'].map((k, i) => [k, names[i]])], lang);
       assert.equal(await page.locator('#fO').inputValue(), want, `${lang} ${a.email}`);
       if (a === som) assert.deepEqual(await page.locator('#fC input:checked').evaluateAll((xs) => xs.map((x) => x.value)), ['th'], 'HSAD TH still sees Thailand by default');
       await page.locator('#bX').click();

@@ -102,7 +102,7 @@ const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a
   avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null, avatarPick: (a.avatar && a.avatar.pick) || null,
   askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked,   // 처음 로그인 때 프로필 사진 고르기 (한 번)
   needsCorp: a.status === 'active' && !!a.role && !roles.allCorps(a.role) && !(a.corps || []).length,   // 담당 법인이 없어 아무것도 못 본다 → 계정 관리에 「법인 지정 필요」
-  org: roles.orgOf(a.org),   // 소속 (hsad · corp · bu · hq · publisher — auth/roles.js ORG_TYPES). 저장 · 표시만, 권한은 역할로
+  org: roles.orgOf(a.org),   // 소속 (hsad · corp · hq · publisher — auth/roles.js ORG_TYPES). 저장 · 표시만, 권한은 역할로
   needsRole: a.status !== 'rejected' && !!a.roleCheck });   // 예전 역할에서 옮길 때 애매해서 뷰어로 둔 계정 → 「역할 확인 필요」 (관리자가 역할을 저장하면 풀린다)
 const activeAdmins = () => A.accounts.filter((a) => a.status === 'active' && a.role === 'admin');
 

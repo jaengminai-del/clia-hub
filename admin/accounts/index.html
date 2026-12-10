@@ -48,8 +48,8 @@ const TX={
 // 역할 4개 · 소속 구분 (auth/roles.js ROLE_LABEL · ORG_LABEL 과 같은 말). 권한은 역할로만 — 소속은 저장 · 표시만 (2026-12-09)
 const ROLE={en:{admin:'Admin',editor:'Editor',manager:'Manager',viewer:'Viewer'},ko:{admin:'관리자',editor:'에디터',manager:'매니저',viewer:'뷰어'}};
 const ROLES=['admin','editor','manager','viewer'];   // auth/roles.js ROLES
-const ORG={en:{hsad:'HSAD HQ',corp:'LGE Subsidiary',bu:'BU',hq:'LGE HQ',publisher:'Production company'},ko:{hsad:'HSAD HQ',corp:'LGE 법인',bu:'BU',hq:'LGE HQ',publisher:'제작사'}};   // 보기 이름만 (2026-12-10, 저장값 그대로)
-const ORG_TYPES=['hsad','corp','bu','hq','publisher'];   // auth/roles.js ORG_TYPES
+const ORG={en:{hsad:'HSAD HQ',corp:'LGE Subsidiary',hq:'LGE HQ',publisher:'Production company'},ko:{hsad:'HSAD HQ',corp:'LGE 법인',hq:'LGE HQ',publisher:'제작사'}};   // 보기 이름 (2026-12-10 — BU 는 LGE Subsidiary 와 같아 없앰)
+const ORG_TYPES=['hsad','corp','hq','publisher'];   // auth/roles.js ORG_TYPES
 const ALL_CORPS_ROLES=['admin'];   // 모든 법인은 관리자만 (2026-12-03) — 멤버는 담당 법인을 하나 이상
 // 메일 언어 (2026-12-03): 어드민 화면은 영어 · 한국어만, 받는 사람에게 가는 메일은 받는 사람 언어(다섯 개 그대로).
 //   초대: 메일 언어를 고른다 (처음 고른 담당 법인의 언어로 미리 정해 둔다). 이미 있는 계정: 서버가 그 계정의 언어로 보낸다.
