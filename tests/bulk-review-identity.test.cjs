@@ -36,7 +36,7 @@ test('orgLabel: one line for the account\'s side', () => {
   assert.equal(orgLabel(null), '');
 });
 
-test('bulk review: signed-in reviewer is recorded with name and side; Made by / Reviewed by / Edited by lines', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+test('bulk review: signed-in reviewer is recorded with name and side; who did what lives in the Activity popover', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
   const info = await startServer(t, { FIXTURE_AUTH: '1' });
   const base = `http://127.0.0.1:${info.port}`;
   let browser;
@@ -97,13 +97,12 @@ test('bulk review: signed-in reviewer is recorded with name and side; Made by / 
   await pg.waitForFunction(() => /Somchai/.test((document.getElementById('rvWho') || {}).textContent || ''));
   assert.equal((await pg.locator('#rvWho').textContent()).trim(), 'Somchai Jaidee · LGE TH');
   assert.equal(await pg.locator('#rvWho').isDisabled(), true, 'the account name is not editable');
-  assert.match(await pg.locator('#rvMade').textContent(), /^Made by Mina Park · HSAD TH · Dec \d+$/);
+  // 본문에는 누가 한 줄이 없다 — 기록은 머리 오른쪽 Activity 버튼 하나 (2026-12-10 장혁님)
+  assert.equal(await pg.locator('#rvMade, #rvLast, .gd-who, .dk-who').count(), 0);
+  await pg.waitForSelector('#rvActB');
+  assert.equal(await pg.locator('#rvActB').getAttribute('aria-label'), 'Activity');
   const MODEL = { 2: 'OLED65C4PSA', 3: 'OLED55B4PSA', 4: '75QNED86TSA', 5: 'FV1450S2B', 6: 'FV1411H3BA' };   // 합성 작업의 줄 → 모델 (fixture PRODUCTS)
   const card = (row) => pg.locator('.rv-it').filter({ has: pg.locator('.gd-mo', { hasText: new RegExp(`^${MODEL[row]}$`) }) });
-  const tile = (row) => card(row).locator('.gd-who');
-  assert.equal(await tile(3).textContent(), '', 'pending products have no line');
-  assert.match(await tile(2).textContent(), /^Reviewed by Owner · \w+ \d+$/);
-  assert.match(await tile(5).textContent(), /^Edited by Mina Park · HSAD TH \/ Reviewed by Owner · \w+ \d+$/);
 
   // 승인 · 수정 요청 · 빼기 — 이름 입력 없이 계정으로 기록 (서버가 적은 이름보다 계정을 쓴다)
   const act = (body) => pg.evaluate(async ([tk, b]) => (await fetch(`/api/v1/share/${tk}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).json(), [info.token, body]);
@@ -123,17 +122,20 @@ test('bulk review: signed-in reviewer is recorded with name and side; Made by / 
   assert.deepEqual([it.removedBy, it.removedOrg], ['Somchai Jaidee', 'LGE TH']);
   assert.deepEqual(Object.keys(r.createdBy).sort(), ['at', 'name', 'org'], 'the share view does not expose the uploader\'s account id');
   assert.ok(rv4);
-  // 화면에도 (다시 열면)
-  await pg.reload();
-  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
-  await card(3).locator('.gd-who', { hasText: 'Somchai' }).waitFor();
-  assert.match(await tile(3).textContent(), /^Reviewed by Somchai Jaidee · LGE TH · \w+ \d+$/);
-  assert.match(await tile(4).textContent(), /^Reviewed by Somchai Jaidee · LGE TH · \w+ \d+$/);
-  assert.match(await tile(6).textContent(), /^Reviewed by Somchai Jaidee · LGE TH · \w+ \d+$/);
-  // 하나씩 보기 (상세) 에도 같은 한 줄
-  await card(3).locator('.gd-mo').click();
-  await pg.waitForSelector('.dk-who');
-  assert.match(await pg.locator('.dk-who').first().textContent(), /^Reviewed by Somchai Jaidee · LGE TH · \w+ \d+$/);
+  // 공유 화면의 Activity 팝오버: 새것부터 · 이름 · 소속 · 제품. Esc · 바깥 클릭으로 닫힘
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActL > li');
+  assert.equal(await pg.locator('#rvActB').getAttribute('aria-expanded'), 'true');
+  const rowsS = await pg.locator('#rvActL > li').allInnerTexts();
+  assert.match(rowsS[0], /^Removed\s+FV1411H3BA\s+Somchai Jaidee · LGE TH · /);
+  assert.ok(rowsS.some((x) => /^Approved\s+OLED55B4PSA\s+Somchai Jaidee · LGE TH · /.test(x)), rowsS.join(' | '));
+  assert.ok(rowsS.some((x) => /^Uploaded\s+Mina Park · HSAD TH · /.test(x)), rowsS.join(' | '));
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('#rvActP', { state: 'detached' });
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActP');
+  await pg.mouse.click(700, 600);
+  await pg.waitForSelector('#rvActP', { state: 'detached' });
   // 이력 (작은 줄) 에 소속
   const ev = await pg.evaluate(async (tk) => (await (await fetch(`/api/v1/share/${tk}/events?row=3`)).json()).events, info.token);
   assert.ok(ev.some((x) => x.by === 'Somchai Jaidee' && x.org === 'LGE TH'), JSON.stringify(ev.slice(0, 3)));
@@ -145,7 +147,7 @@ test('bulk review: signed-in reviewer is recorded with name and side; Made by / 
   const po = watch(await mk.newPage());
   await po.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await po.waitForSelector('#rv .rv-it', { state: 'attached' });
-  await po.waitForFunction(() => /Made by Mina Park/.test((document.getElementById('rvMade') || {}).textContent || ''));
+  await po.waitForSelector('#rvActB');
   const own = await po.evaluate(async (job) => {
     return (await fetch(`/api/v1/bulk/jobs/${job}/check`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rows: [7], action: 'changes', comment: 'Swap the hero image' }) })).json();
@@ -178,22 +180,36 @@ test('bulk review: signed-in reviewer is recorded with name and side; Made by / 
   assert.ok(has('download', 'Mina Park', 'HSAD TH'), 'download');
   assert.ok(has('share', 'Mina Park', 'HSAD TH'), 'share');
   assert.ok(all.every((x, i) => !i || all[i - 1].at >= x.at), 'newest first');
-  // 화면: 위 두 줄 + Activity 목록
+  // 화면: Activity 팝오버 — 한꺼번에 승인한 것은 한 줄 (서버는 제품마다)
+  const nFin = left.length;
+  assert.ok(nFin > 1, 'bulk approve covers several products');
+  assert.equal(all.filter((x) => x.action === 'approve' && x.by === 'Somchai Jaidee').length, nFin + 1, 'the server keeps one record per product');
   await po.reload();
   await po.waitForSelector('#rv .rv-it', { state: 'attached' });
-  await po.waitForFunction(() => /Downloaded by Mina Park/.test((document.getElementById('rvLast') || {}).textContent || ''));
-  assert.match(await po.locator('#rvLast').textContent(), /^Approved by Somchai Jaidee · LGE TH · \w+ \d+ \/ Downloaded by Mina Park · HSAD TH · \w+ \d+$/);
-  await po.click('#rvAct');
-  await po.waitForSelector('#rvActL li');
-  const rowsA = await po.locator('#rvActL li').allInnerTexts();
+  await po.click('#rvActB');
+  await po.waitForSelector('#rvActL > li');
+  const rowsA = await po.locator('#rvActL > li').allInnerTexts();
   assert.match(rowsA[0], /^Shared a link\s+Mina Park · HSAD TH · /);
+  assert.ok(rowsA.some((x) => /^Downloaded\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
   assert.ok(rowsA.some((x) => /^Uploaded\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
-  assert.ok(rowsA.some((x) => /^Edited FV1450S2B\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
+  assert.ok(rowsA.some((x) => /^Edited\s+FV1450S2B\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
+  const grp = po.locator('#rvActL > li').filter({ has: po.locator('.rv-ag') }).filter({ hasText: `Approved` });
+  assert.equal(await grp.count(), 1, rowsA.join(' | '));
+  assert.match(await grp.innerText(), new RegExp(`^.?\\s*Approved\\s+${nFin} products\\s+Somchai Jaidee · LGE TH · `));
+  const list = grp.locator('.rv-agl');
+  assert.equal(await list.isVisible(), false, 'collapsed by default');
+  await grp.locator('.rv-ag').click();
+  assert.equal(await list.isVisible(), true);
+  assert.equal(await grp.locator('.rv-ag').getAttribute('aria-expanded'), 'true');
+  assert.equal(await list.locator('li').count(), nFin);
+  await grp.locator('.rv-ag').click();
+  assert.equal(await list.isVisible(), false, 'collapses again');
+  assert.equal(await po.locator('#rvActP').count(), 1, 'toggling a group keeps the popover open');
 
   assert.deepEqual(errors, []);
 });
 
-test('bulk review: old jobs without a record show "—"; accounts off keeps the name box', { skip: !pw && 'playwright not installed', timeout: 90000 }, async (t) => {
+test('bulk review: old jobs without a record show "—" in Activity; accounts off keeps the name box', { skip: !pw && 'playwright not installed', timeout: 90000 }, async (t) => {
   const info = await startServer(t, {});
   const base = `http://127.0.0.1:${info.port}`;
   let browser;
@@ -204,8 +220,12 @@ test('bulk review: old jobs without a record show "—"; accounts off keeps the 
   await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
   await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
   assert.equal(await pg.locator('#rvSign').count(), 0, 'no sign-in card while accounts are off');
-  await pg.waitForFunction(() => (document.getElementById('rvMade') || {}).textContent);
-  assert.equal(await pg.locator('#rvMade').textContent(), 'Made by —');
+  assert.equal(await pg.locator('#rvMade, .gd-who').count(), 0);
+  if (await pg.locator('#rvName').count()) { await pg.fill('#rvName', 'Guest'); await pg.click('.rv-modal .clia-btn.primary'); }   // 계정이 꺼진 서버: 예전처럼 이름
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActL > li');
+  const old = await pg.locator('#rvActL > li').allInnerTexts();
+  assert.match(old[0], /^Shared a link\s+— · /, 'a record without a name shows "—"');
   assert.equal(await pg.locator('#rvWho').isDisabled().catch(() => false), false, 'the typed name stays editable');
   assert.deepEqual(errors, []);
 });

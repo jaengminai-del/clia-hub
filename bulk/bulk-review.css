@@ -110,11 +110,11 @@
 .rv-dcard { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(440px, 100%); text-align: center; }
 .rv-dcard svg { width: 40px; height: 40px; fill: none; stroke: var(--clia-gray-700); stroke-width: 1.8; stroke-linecap: round; }
 .rv-dcard b { font-size: 18px; }
+.rv-act { list-style: none; margin: -6px 0 0; padding: 0; max-height: 420px; overflow: auto; }   /* Activity 팝오버 — 길면 안에서만 스크롤 (2026-12-10) */
+.rv-ag { margin-inline-end: 6px; padding: 0; border: 0; background: none; color: var(--clia-gray-700); cursor: pointer; font: inherit; }
+.rv-agl { margin: 4px 0 0; padding-inline-start: 20px; color: var(--clia-gray-700); font-size: 12.5px; }
+.rv-agl li { margin: 0; }
 .rv-dcard .clia-btn { align-self: stretch; justify-content: center; }   /* 공유 링크 로그인 먼저 (2026-12-10) */
-.dk-stt .dk-who { align-self: center; min-width: 0; font-size: 12.5px; }
-.rv-jw { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
-.rv-act { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
-.gd-who, .dk-who { color: var(--clia-gray-500); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* Made by · Reviewed by 한 줄 (2026-12-10) */
 
 /* 왼쪽 BU · 제품군 목록 (2026-12-08): 배치만 — 색은 clia-ui.css 토큰 · 막대는 .ck-bar · 머리는 .clia-card-hd.
    줄은 모두 같은 칸 [체크 16][들여쓰기 16][이름][N 남음 64][막대 56] — 숫자 · 막대가 한 세로선 */
