@@ -127,5 +127,5 @@ test('gate script: one shared file; hub asks for sign-in, other screens only wai
     assert.doesNotMatch(h, /clia-gate\.js" data-auth/, p + ': no login card to hold back');
   }
   assert.doesNotMatch(read('auth/index.html'), /clia-gate/, 'sign-in / sign-up screen unchanged');
-  assert.match(read('bulk/bulk.js'), /if \(!SHARE\) \(window\.CliaGate/, 'share links still skip /me');
+  assert.match(read('bulk/bulk.js'), /\(window\.CliaGate \? window\.CliaGate\.me\(\)/, 'share links read /me too: role decides the buttons (2026-12-10)');
 });

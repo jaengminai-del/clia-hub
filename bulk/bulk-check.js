@@ -323,7 +323,9 @@
     const bad = aiRows(u).filter(shown);
     el.classList.toggle('dk-busy', busy(u)); el.classList.toggle('dk-ok', passed(u)); el.classList.toggle('dk-rm', isRemoved(u));
     // 사람이 정할 문제가 남은 카드: 나머지 장은 어둡게, 문제 장만 선명하게 (CSS .dk-prob)
-    el.classList.toggle('dk-prob', !passed(u) && !isRemoved(u) && !busy(u) && !isOk(u) && el._issues.length > 0);
+    // 아직 안 고친 수정 요청 (PDP 위 핀이 있는 것): 승인자 핀이 먼저 — AI 문제 칸으로 끌고 가지 않는다 (2026-12-10 장혁 — 핀이 가려졌다). AI 표시는 위 칩에 남는다
+    const pinned = isChg(u) && u[0].change && !u[0].change.fixedAt && (u[0].change.annotations || []).length > 0;
+    el.classList.toggle('dk-prob', !pinned && !passed(u) && !isRemoved(u) && !busy(u) && !isOk(u) && el._issues.length > 0);
     el.querySelector('.dk-st').textContent = isRemoved(u) ? C.T.removedL : busy(u) ? C.T.redoing : empty(u) ? noneL(u)
       : passed(u) ? C.T.fReady : bad.map(why).join(' · ');
     // 다시 준비 · 자동 재시도 중인 카드 (2026-11-28, 결과 화면 칸과 같은 모양): 어둡게 · 흐리게 덮고 가운데 지금 하는 일 + '성공하면 확인됨'.
@@ -936,6 +938,7 @@
     function hist(u) {
       const row = u[0].row, k = String(row);
       if (!window.BulkReview) return;
+      if (isChg(u) && u[0].change && BulkReview.changeHtml) { logEl.innerHTML = BulkReview.changeHtml(core, u[0].change); logEl.hidden = !!annot; logPlace(); setTimeout(() => { if (alive) logPlace(); }, 700); return; }   // 수정 요청: 기록 대신 요청 내용 (PDP 위 핀과 같은 번호)
       const draw = (evs) => { if (alive && list[i] && list[i][0].row === row) { logEl.innerHTML = BulkReview.historyHtml(core, evs); logEl.hidden = !evs.length || !!annot; logPlace(); setTimeout(() => { if (alive) logPlace(); }, 700); } };   // 카드가 자리 잡은 뒤 한 번 더
       if (logs.has(k)) { draw(logs.get(k)); return; }
       logEl.hidden = true;

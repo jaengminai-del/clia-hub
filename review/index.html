@@ -154,7 +154,9 @@ body.cmp-only #cropBtn,body.cmp-only #cropEd,body.cmp-only #banner .btn,body.cmp
 /* 승인 권한(review.approve)이 없는 역할(뷰어)에게는 승인 · 반려 · 승인 취소 · 선택 승인을 숨긴다 (2026-12-03). 로그인 안 한 화면(공유 링크 · AUTH_MODE=off)은 그대로 */
 body.no-decide #bOk,body.no-decide #bRej,body.no-decide #bUndo,body.no-decide #bSelOk,body.no-decide #bWhy{display:none!important}
 /* 준비 권한(review.prepare — 제작자 · 승인자)이 없으면 다시 준비 · 범위 맞추기 · 다시 캡처를 숨긴다 */
-body.no-prepare #banner button,body.no-prepare #cropBtn{display:none!important}
+body.no-prepare #banner button,body.no-prepare #cropBtn,body.no-prepare #prepBox button{display:none!important}
+/* 승인 권한이 없으면 고르기(일괄 승인) · 의견 · 체크리스트 표시도 쓸 데가 없다 (2026-12-10). 이름 칸은 승인 · 범위 맞추기에만 쓴다 */
+body.no-decide #rows input[type=checkbox],body.no-decide .cck,body.no-decide .selall,body.no-decide #selbar,body.no-decide #cmt,body.no-decide .it .x,body.no-decide.no-prepare .who{display:none!important}
 </style></head>
 <body>
 <div class="top"><a class="home" id="homeLink" href="/clia/#home" aria-label="Home"><img src="/shared/assets/lg-logo.svg" alt="LG"><span class="t">CLIA Content Hub</span></a><span class="sp"></span>
@@ -216,7 +218,7 @@ const TX={
   nImgs:n=>`${n}장`,shopeeN:n=>`Shopee ${n}장`,shopeeNT:n=>`Shopee에는 앞 ${n}장만`,bulkTag:'일괄 승인 · 체크 생략',selfTag:'본인 승인',diffN:n=>`다름 ${n}`,lock:'🔒 승인 전',lockOff:'승인 전 (잠금 꺼짐)',open:'열림',empty:'조건에 맞는 제품이 없어요',moreN:n=>`${n}개 더 보기`,
   prepNone:'준비 전',prepPending:'준비 중…',prepStale:'내용 바뀜',prepError:'준비 실패',prepSysS:'서버에서 준비 못 함',
   selN:n=>`${n}개 선택`,selNote:'선택 승인은 체크리스트를 건너뛴 일괄 승인으로 기록됩니다',approveSel:'선택 승인',prepSel:'선택 준비',cancel:'취소',okCnt:(n,a)=>`승인 <b>${n}</b>/${a}`,
-  bulkToast:n=>`${n}개 일괄 승인`,bulkAsk:n=>`${n}개를 체크리스트 없이 승인할까요? 승인 기록에 「일괄 승인」으로 남습니다.`,prepToast:n=>`${n}개 준비 시작 (한 번에 2개씩)`,saveErr:e=>`저장하지 못함: ${e}`,selfApp:'직접 만든 작업은 다른 승인자가 승인해야 해요',loadErr:e=>`불러오지 못함: ${e}`,
+  bulkToast:n=>`${n}개 일괄 승인`,bulkAsk:n=>`${n}개를 체크리스트 없이 승인할까요? 승인 기록에 「일괄 승인」으로 남습니다.`,prepToast:n=>`${n}개 준비 시작 (한 번에 2개씩)`,saveErr:e=>`저장하지 못함: ${e}`,selfApp:'직접 만든 작업은 다른 승인자가 승인해야 해요',denied:'이 화면을 볼 권한이 없어요',loadErr:e=>`불러오지 못함: ${e}`,
   cmtPh:'코멘트 (반려할 때 필요)',reject:'반려',approve:'승인',unapprove:'승인 취소',lgHead:'LG.COM 원본',lgSub:'PDP 첫 섹션 ~ 스펙 끝 · 전체 화면 캡처',waitL:'LG.com 끝 · 기다리는 중',waitR:'결과 끝 · 기다리는 중',openLg:'LG.com 열기 ↗',
   rTitle:c=>`${c} 상세 설명`,rSub:'모바일 390 (폭 추정)',srcEdit:'빌더 편집본',srcCrawl:'크롤 결과로 만든 것',ck:'체크리스트',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'다름',flagOn:'다름 ✕',flagNote:'다름',
   uspHead:'이 이미지의 lg.com USP',est:(a,b)=>`추정 ${a}~${b}장`,estT:'이미지 글에서 이 USP 이름을 찾지 못해 앞뒤 USP 사이로 추정',more:n=>`… ${n}개 더`,
@@ -240,7 +242,7 @@ const TX={
   nImgs:n=>`${n} images`,shopeeN:n=>`Shopee ${n}`,shopeeNT:n=>`Only the first ${n} go to Shopee`,bulkTag:'Bulk approved · checklist skipped',selfTag:'Self-approved',diffN:n=>`${n} different`,lock:'🔒 Not approved',lockOff:'Not approved (lock off)',open:'Open',empty:'No products match',moreN:n=>`Show ${n} more`,
   prepNone:'Not prepared',prepPending:'Preparing…',prepStale:'Changed',prepError:'Failed',prepSysS:'Not prepared on the server',
   selN:n=>`${n} selected`,selNote:'Approve selected is saved as a bulk approval without the checklist',approveSel:'Approve selected',prepSel:'Prepare selected',cancel:'Cancel',okCnt:(n,a)=>`Approved <b>${n}</b>/${a}`,
-  bulkToast:n=>`${n} approved in bulk`,bulkAsk:n=>`Approve ${n} products without the checklist? The record will say “bulk approval”.`,prepToast:n=>`Preparing ${n} (2 at a time)`,saveErr:e=>`Could not save: ${e}`,selfApp:'Work you created needs another approver',loadErr:e=>`Could not load: ${e}`,
+  bulkToast:n=>`${n} approved in bulk`,bulkAsk:n=>`Approve ${n} products without the checklist? The record will say “bulk approval”.`,prepToast:n=>`Preparing ${n} (2 at a time)`,saveErr:e=>`Could not save: ${e}`,selfApp:'Work you created needs another approver',denied:'No access to this page',loadErr:e=>`Could not load: ${e}`,
   cmtPh:'Comment (required to reject)',reject:'Reject',approve:'Approve',unapprove:'Undo approval',lgHead:'LG.COM ORIGINAL',lgSub:'First PDP section to end of specs · full-page capture',waitL:'End of LG.com · waiting',waitR:'End of result · waiting',openLg:'Open LG.com ↗',
   rTitle:c=>`${c} DESCRIPTION`,rSub:'Mobile 390 (estimated width)',srcEdit:'Builder edit',srcCrawl:'Made from the crawl',ck:'Checklist',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'Different',flagOn:'Different ✕',flagNote:'different',
   uspHead:'lg.com USPs in this image',est:(a,b)=>`est. image ${a}–${b}`,estT:'This USP name was not found in the image text, so it is placed between the USPs before and after it',more:n=>`… ${n} more`,
@@ -264,7 +266,7 @@ const TX={
   nImgs:n=>`${n} ภาพ`,shopeeN:n=>`Shopee ${n} ภาพ`,shopeeNT:n=>`Shopee ใส่ได้เฉพาะ ${n} ภาพแรก`,bulkTag:'อนุมัติแบบกลุ่ม · ข้ามเช็กลิสต์',selfTag:'ผู้สร้างอนุมัติเอง',diffN:n=>`ไม่ตรง ${n}`,lock:'🔒 ยังไม่อนุมัติ',lockOff:'ยังไม่อนุมัติ (ปิดล็อก)',open:'เปิดแล้ว',empty:'ไม่มีสินค้าที่ตรงเงื่อนไข',moreN:n=>`ดูเพิ่มอีก ${n} รายการ`,
   prepNone:'ยังไม่ได้เตรียม',prepPending:'กำลังเตรียม…',prepStale:'เนื้อหาเปลี่ยน',prepError:'เตรียมไม่สำเร็จ',prepSysS:'เซิร์ฟเวอร์เตรียมไม่สำเร็จ',
   selN:n=>`เลือก ${n} รายการ`,selNote:'อนุมัติที่เลือกจะบันทึกเป็นการอนุมัติแบบกลุ่มโดยไม่ผ่านเช็กลิสต์',approveSel:'อนุมัติที่เลือก',prepSel:'เตรียมที่เลือก',cancel:'ยกเลิก',okCnt:(n,a)=>`อนุมัติแล้ว <b>${n}</b>/${a}`,
-  bulkToast:n=>`อนุมัติแบบกลุ่ม ${n} รายการ`,bulkAsk:n=>`อนุมัติ ${n} รายการโดยไม่ผ่านเช็กลิสต์หรือไม่? บันทึกจะแสดงว่า “อนุมัติแบบกลุ่ม”`,prepToast:n=>`เริ่มเตรียม ${n} รายการ (ครั้งละ 2)`,saveErr:e=>`บันทึกไม่สำเร็จ: ${e}`,selfApp:'งานที่คุณสร้างเองต้องให้ผู้อนุมัติคนอื่นอนุมัติ',loadErr:e=>`โหลดไม่สำเร็จ: ${e}`,
+  bulkToast:n=>`อนุมัติแบบกลุ่ม ${n} รายการ`,bulkAsk:n=>`อนุมัติ ${n} รายการโดยไม่ผ่านเช็กลิสต์หรือไม่? บันทึกจะแสดงว่า “อนุมัติแบบกลุ่ม”`,prepToast:n=>`เริ่มเตรียม ${n} รายการ (ครั้งละ 2)`,saveErr:e=>`บันทึกไม่สำเร็จ: ${e}`,selfApp:'งานที่คุณสร้างเองต้องให้ผู้อนุมัติคนอื่นอนุมัติ',denied:'ไม่มีสิทธิ์เข้าหน้านี้',loadErr:e=>`โหลดไม่สำเร็จ: ${e}`,
   cmtPh:'ความคิดเห็น (จำเป็นเมื่อปฏิเสธ)',reject:'ปฏิเสธ',approve:'อนุมัติ',unapprove:'ยกเลิกการอนุมัติ',lgHead:'ต้นฉบับ LG.COM',lgSub:'ตั้งแต่ส่วนแรกของ PDP ถึงท้ายสเปค · ภาพหน้าจอทั้งหน้า',waitL:'สุดหน้า LG.com · รออยู่',waitR:'สุดผลลัพธ์ · รออยู่',openLg:'เปิด LG.com ↗',
   rTitle:c=>`รายละเอียดสินค้า ${c}`,rSub:'มือถือ 390 (ความกว้างโดยประมาณ)',srcEdit:'ฉบับแก้ไขในตัวสร้าง',srcCrawl:'สร้างจากข้อมูลที่ครอว์ล',ck:'เช็กลิสต์',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'ไม่ตรง',flagOn:'ไม่ตรง ✕',flagNote:'ไม่ตรง',
   uspHead:'USP ของ lg.com ในภาพนี้',est:(a,b)=>`ประมาณภาพที่ ${a}–${b}`,estT:'ไม่พบชื่อ USP นี้ในข้อความของภาพ จึงประมาณว่าอยู่ระหว่าง USP ก่อนและหลัง',more:n=>`… อีก ${n} รายการ`,
@@ -283,7 +285,7 @@ const TX={
 // 비교 전용 화면 (벌크 Review [LG.com과 비교], 2026-12-02): 캡처가 없을 때 · 독일어 · 아랍어 (이 화면에 보이는 말만 — 나머지는 영어)
 TX.ko.cmpNone='아직 LG.com 캡처가 없어요';TX.en.cmpNone='No LG.com capture yet';TX.th.cmpNone='ยังไม่มีภาพหน้าจอ LG.com';
 TX.ko.backRv='Review로 돌아가기';TX.en.backRv='Back to Review';TX.th.backRv='กลับไปที่ Review';
-TX.de=Object.assign({},TX.en,{lgNoPdp:'Kein Funktionsbereich (PDP) auf lg.com — nur die technischen Daten werden verglichen, wie auf lg.com',copyHead:n=>`Text weicht in diesem Bereich an ${n} Stellen ab (gegenüber der lg.com-Komponente)`,copyLg:'Nur auf LG.com',copyClia:'Nur in CLIA',
+TX.de=Object.assign({},TX.en,{denied:'Kein Zugriff auf diese Seite',lgNoPdp:'Kein Funktionsbereich (PDP) auf lg.com — nur die technischen Daten werden verglichen, wie auf lg.com',copyHead:n=>`Text weicht in diesem Bereich an ${n} Stellen ab (gegenüber der lg.com-Komponente)`,copyLg:'Nur auf LG.com',copyClia:'Nur in CLIA',
   shotThin:'Kaum Details auf der lg.com-Seite',segSum:'PDP-Zusammenfassung',segIntro:'Intro (Hauptbild)',segN:n=>`Abschnitt ${n}`,segNoneL:'nicht auf LG.com · wartet',segNoneR:'hier nicht · wartet',segHint:'Gleiche Nummer und Farbe = gleicher Bereich',
   lgHead:'LG.COM-ORIGINAL',openLg:'LG.com öffnen ↗',uspHead:'lg.com-USPs in diesem Bild',est:(a,b)=>`geschätzt Bild ${a}–${b}`,estT:'Dieser USP-Name wurde im Bildtext nicht gefunden und wird zwischen den USPs davor und danach eingeordnet',more:n=>`… ${n} weitere`,
   mkShopee:(n,a)=>`${n}/${a} Bilder · Text ohne Tags`,mkLazada:a=>`${a} Bilder · HTML`,noSum:'Keine PDP-Zusammenfassung',noSumErr:e=>`PDP-Zusammenfassung nicht erstellt — ${e}`,cutNote:k=>`Die ${k} Bilder unten kommen nicht in die Shopee-Beschreibung (erste 12 · 3.000 Zeichen)`,
@@ -295,7 +297,7 @@ TX.de=Object.assign({},TX.en,{lgNoPdp:'Kein Funktionsbereich (PDP) auf lg.com �
   steps:{queued:'Wartet',html:'Beschreibungs-HTML',slices:'Detailbilder werden erstellt',summary:'PDP-Zusammenfassung',['fullshot-check']:'lg.com-Aufnahme wird gesucht',fullshot:'lg.com wird aufgenommen',analyze:'PDP-Bereich und USP-Namen werden gesucht'},
   staleTx:'Crawl, Builder-Bearbeitung, Zusammenfassung oder lg.com-Aufnahme haben sich danach geändert. Sie sehen den alten Inhalt.',imgFail:n=>`${n} fehlende${n===1?'s Bild':' Bilder'}`,
   cropWarnTop:'Anfang nicht erkannt',cropWarnBot:'Ende nicht erkannt',cropManual:'Bereich von Hand gesetzt',noShot:'Noch keine lg.com-Aufnahme.',cmpNone:'Noch keine LG.com-Aufnahme',backRv:'Zurück zu Review',loadErr:e=>`Laden fehlgeschlagen: ${e}`});
-TX.ar=Object.assign({},TX.en,{lgNoPdp:'لا يوجد قسم ميزات (PDP) على lg.com — تتم مقارنة المواصفات فقط كما على lg.com',copyHead:n=>`النص مختلف في ${n} مواضع في هذه المنطقة (مقارنة بمكوّن lg.com)`,copyLg:'على LG.com فقط',copyClia:'في CLIA فقط',
+TX.ar=Object.assign({},TX.en,{denied:'لا يمكنك الوصول إلى هذه الصفحة',lgNoPdp:'لا يوجد قسم ميزات (PDP) على lg.com — تتم مقارنة المواصفات فقط كما على lg.com',copyHead:n=>`النص مختلف في ${n} مواضع في هذه المنطقة (مقارنة بمكوّن lg.com)`,copyLg:'على LG.com فقط',copyClia:'في CLIA فقط',
   shotThin:'تفاصيل قليلة في صفحة lg.com',segSum:'ملخص PDP',segIntro:'المقدمة (الصورة الرئيسية)',segN:n=>`القسم ${n}`,segNoneL:'غير موجود على LG.com · بانتظار',segNoneR:'غير موجود هنا · بانتظار',segHint:'نفس الرقم واللون = نفس المنطقة',
   lgHead:'أصل LG.COM',openLg:'فتح LG.com ↗',uspHead:'ميزات lg.com في هذه الصورة',est:(a,b)=>`تقديري الصورة ${a}–${b}`,estT:'لم يُعثر على اسم الميزة في نص الصورة، لذا وُضعت بين الميزات السابقة واللاحقة',more:n=>`… ${n} أخرى`,
   mkShopee:(n,a)=>`${n}/${a} صور · نص بلا وسوم`,mkLazada:a=>`${a} صور · HTML`,noSum:'لا يوجد ملخص PDP',noSumErr:e=>`تعذّر إنشاء ملخص PDP — ${e}`,cutNote:k=>`الصور الـ ${k} أدناه لا تُضاف إلى وصف Shopee (أول 12 · 3,000 حرف)`,
@@ -345,7 +347,7 @@ function toast(m){const x=$('toast');x.textContent=m;x.classList.add('on');clear
 async function api(path,body){
   const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw Object.assign(new Error(j.code==='self_approval'?t('selfApp'):(j.error||j.detail||('HTTP '+r.status))),{code:j.code});
+  if(!r.ok)throw Object.assign(new Error(j.code==='self_approval'?t('selfApp'):r.status===403?t('denied'):(j.error||j.detail||('HTTP '+r.status))),{code:j.code});
   return j;
 }
 // Lazada 요약은 서버가 만든 HTML — 혹시 모를 스크립트·이벤트 속성은 빼고 넣는다
@@ -470,12 +472,14 @@ async function openCmp(slug){
   await fetchItems(true);
 }
 // 두 채널을 읽고, 준비 안 된 채널은 준비를 시작한다. 준비 중이면 2초마다 다시 읽는다
+let NOPREP=false;
 async function fetchItems(start){
-  if(!C)return;const slug=C.p.slug;clearTimeout(itemTimer);
+  await ROLE_P;if(!C)return;const slug=C.p.slug;clearTimeout(itemTimer);
   await Promise.all(CHS.map(async ch=>{
     try{let j=await api(itemPath(slug,ch));
       if(CMPO&&j.product){const P=C.p;P.model=P.model||j.product.model;P.title=P.title||j.product.title;P.url=P.url||j.product.url;}
       // 미리 준비가 비워 둔 것(PDP 요약 · lg.com 캡처)이 있으면 이 제품을 열 때 채운다
+      if(NOPREP)start=false;   // 준비 권한(review.prepare)이 없으면 시작하지 않는다 — 403 을 만들지 않게 (2026-12-10)
       if(start&&j.state==='ready'&&j.data&&(j.data.missing||[]).length){await api(`/api/v1/review/item/${encodeURIComponent(slug)}/prepare`,{channel:ch,force:true});j={...j,state:'pending',job:{step:'queued'}};}
       if(start&&(j.state==='none'||(j.state==='pending'&&j.job&&j.job.bg))){   // 미리 준비 차례를 기다리던 것은 사람 차례(맨 앞)로
         await api(`/api/v1/review/item/${encodeURIComponent(slug)}/prepare`,{channel:ch});j={...j,state:'pending',job:{step:'queued'}};}
@@ -523,6 +527,7 @@ function renderPrep(){
   $('prep').hidden=showing&&!err;
   if(showing&&!err)return;
   if(CMPO&&(err||!st||st.state==='none'||st.state==='error')){box.innerHTML=`<h3>${esc(t('cmpNone'))}</h3>${C.p.url?`<a class="btn pri" href="${esc(C.p.url)}" target="_blank" rel="noopener noreferrer">${esc(t('openLg'))}</a>`:''}`;return;}   // 비교 전용: 준비를 시작하지 않는다 → LG.com 페이지로
+  if(NOPREP&&!err&&(!st||st.state==='none')){box.innerHTML=`<h3>${esc(t('prepNone'))}</h3>`;return;}   // 준비 권한 없음: 「준비 중」 대신 준비 전 (2026-12-10)
   if(err){box.innerHTML=`<h3>${t('prepErrT')}</h3><div class="err">${esc(CONTENT_ERR.test(err)?err:t('prepSys'))}</div><button class="btn pri" onclick="prepareCur(false)">${t('retry')}</button>`;return;}
   const cur=st&&st.job?st.job.step:'queued',k=STEPS.indexOf(cur);
   box.innerHTML=`<h3>${t('prepTitle')} · ${ch==='shopee'?'Shopee':'Lazada'}</h3><p>${t('prepNote')}</p><ol>${STEPS.filter(s=>s!=='fullshot'||cur==='fullshot').map(s=>`<li class="${s===cur?'on':STEPS.indexOf(s)<k?'done':''}">${esc(t('steps')[s])}</li>`).join('')}</ol>`;
@@ -739,7 +744,7 @@ async function openCmpOnly(slug,ch){
   await fetchItems(false);
 }
 // 로그인한 계정에 승인 권한이 없으면 결정 버튼을 숨긴다 (서버도 막는다 — auth/roles.js POST /api/v1/approvals = review.approve)
-(window.CliaGate?CliaGate.me():fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(r=>r.json())).then(d=>{if(!d||!d.user)return;const c=d.user.caps||[];if(!c.includes('review.approve'))document.body.classList.add('no-decide');if(!c.includes('review.prepare'))document.body.classList.add('no-prepare');}).catch(()=>{});   // 담당 (2026-12-03): 승인 · 준비 권한이 없으면 그 버튼을 숨긴다
+const ROLE_P=(window.CliaGate?CliaGate.me():fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(r=>r.json())).then(d=>{if(!d||!d.user)return;const c=d.user.caps||[];if(!c.includes('review.approve'))document.body.classList.add('no-decide');if(!c.includes('review.prepare')){NOPREP=true;document.body.classList.add('no-prepare');}}).catch(()=>{});   // 담당 (2026-12-03): 승인 · 준비 권한이 없으면 그 버튼을 숨긴다
 if(CMPO){applyStatic();openCmpOnly(CMPO,qs.get('ch'));}
 else{applyStatic();load();}
 </script>

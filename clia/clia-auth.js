@@ -9,11 +9,11 @@
      화면에서 숨기는 것은 편의일 뿐 — 막는 것은 서버(auth/guard.js). */
 (function () {
   const TX = {
-    en: { accounts: 'Admin', signup: 'Create an account', forgot: 'Forgot password?', pw: 'Change password', corp: 'Corporation', bad: 'Check your email and password.', locked: 'Too many tries. Try again in 15 minutes.', suspended: 'This account is suspended. Ask an admin.', fail: 'Could not sign in. Try again.' },
-    ko: { accounts: '관리자', signup: '가입', forgot: '비밀번호를 잊었어요', pw: '비밀번호 바꾸기', corp: '법인', bad: '메일과 비밀번호를 확인해 주세요.', locked: '시도가 너무 많아요. 15분 뒤에 다시 해 주세요.', suspended: '중지된 계정이에요. 관리자에게 문의해 주세요.', fail: '로그인하지 못했어요. 다시 해 주세요.' },
-    th: { accounts: 'ผู้ดูแลระบบ', signup: 'สร้างบัญชี', forgot: 'ลืมรหัสผ่าน?', pw: 'เปลี่ยนรหัสผ่าน', corp: 'บริษัทในเครือ', bad: 'โปรดตรวจสอบอีเมลและรหัสผ่าน', locked: 'ลองหลายครั้งเกินไป โปรดลองอีกครั้งใน 15 นาที', suspended: 'บัญชีนี้ถูกระงับ โปรดติดต่อผู้ดูแล', fail: 'เข้าสู่ระบบไม่ได้ โปรดลองอีกครั้ง' },
-    de: { accounts: 'Admin', signup: 'Konto erstellen', forgot: 'Passwort vergessen?', pw: 'Passwort ändern', corp: 'Landesgesellschaft', bad: 'Bitte E-Mail und Passwort prüfen.', locked: 'Zu viele Versuche. In 15 Minuten erneut versuchen.', suspended: 'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.', fail: 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.' },
-    ar: { accounts: 'الإدارة', signup: 'إنشاء حساب', forgot: 'نسيت كلمة المرور؟', pw: 'تغيير كلمة المرور', corp: 'الشركة التابعة', bad: 'تحقق من البريد وكلمة المرور.', locked: 'محاولات كثيرة. حاول بعد 15 دقيقة.', suspended: 'هذا الحساب موقوف. تواصل مع المسؤول.', fail: 'تعذّر تسجيل الدخول. حاول مرة أخرى.' },
+    en: { accounts: 'Admin', signup: 'Create an account', forgot: 'Forgot password?', pw: 'Change password', corp: 'Corporation', bad: 'Check your email and password.', locked: 'Too many tries. Try again in 15 minutes.', suspended: 'This account is suspended. Ask an admin.', fail: 'Could not sign in. Try again.', denied: 'No access to this page' },
+    ko: { accounts: '관리자', signup: '가입', forgot: '비밀번호를 잊었어요', pw: '비밀번호 바꾸기', corp: '법인', bad: '메일과 비밀번호를 확인해 주세요.', locked: '시도가 너무 많아요. 15분 뒤에 다시 해 주세요.', suspended: '중지된 계정이에요. 관리자에게 문의해 주세요.', fail: '로그인하지 못했어요. 다시 해 주세요.', denied: '이 화면을 볼 권한이 없어요' },
+    th: { accounts: 'ผู้ดูแลระบบ', signup: 'สร้างบัญชี', forgot: 'ลืมรหัสผ่าน?', pw: 'เปลี่ยนรหัสผ่าน', corp: 'บริษัทในเครือ', bad: 'โปรดตรวจสอบอีเมลและรหัสผ่าน', locked: 'ลองหลายครั้งเกินไป โปรดลองอีกครั้งใน 15 นาที', suspended: 'บัญชีนี้ถูกระงับ โปรดติดต่อผู้ดูแล', fail: 'เข้าสู่ระบบไม่ได้ โปรดลองอีกครั้ง', denied: 'ไม่มีสิทธิ์เข้าหน้านี้' },
+    de: { accounts: 'Admin', signup: 'Konto erstellen', forgot: 'Passwort vergessen?', pw: 'Passwort ändern', corp: 'Landesgesellschaft', bad: 'Bitte E-Mail und Passwort prüfen.', locked: 'Zu viele Versuche. In 15 Minuten erneut versuchen.', suspended: 'Dieses Konto ist gesperrt. Bitte an einen Admin wenden.', fail: 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.', denied: 'Kein Zugriff auf diese Seite' },
+    ar: { accounts: 'الإدارة', signup: 'إنشاء حساب', forgot: 'نسيت كلمة المرور؟', pw: 'تغيير كلمة المرور', corp: 'الشركة التابعة', bad: 'تحقق من البريد وكلمة المرور.', locked: 'محاولات كثيرة. حاول بعد 15 دقيقة.', suspended: 'هذا الحساب موقوف. تواصل مع المسؤول.', fail: 'تعذّر تسجيل الدخول. حاول مرة أخرى.', denied: 'لا يمكنك الوصول إلى هذه الصفحة' },
   };
   const L = () => { const l = typeof _txLang === 'function' ? _txLang() : 'en'; return TX[l] ? l : 'en'; };
   const t = (k) => (TX[L()] || TX.en)[k] || TX.en[k];
@@ -23,6 +23,9 @@
   const off = () => ME.accounts === false;   // 계정 기능 꺼짐 (ACCOUNTS off)
   const active = () => !!(ME.user && ME.user.status === 'active' && !ME.user.mustChange);
   const can = (cap) => active() && (ME.user.caps || []).includes(cap);
+  // 역할에 없는 버튼 숨기기 (2026-12-10): 로그인한 계정에 그 권한이 없을 때만 참 — 계정 꺼짐 · 시연 로그인은 늘 거짓 (지금 그대로)
+  const lacks = (cap) => !off() && active() && !(ME.user.caps || []).includes(cap);
+  const roleCss = () => { for (const c of ['crawl', 'build']) document.body.classList.toggle('no-' + c, lacks(c)); };
   const allowed = () => (!active() ? [] : ME.user.all ? Object.keys(CORPS) : (ME.user.corps || []).filter((c) => CORPS[c]));
   const safeNext = () => { const n = new URLSearchParams(location.search).get('next') || ''; return /^\/(?!\/)\S*$/.test(n) && !/^\/clia\/?(\?|$)/.test(n) ? n : ''; };
 
@@ -84,6 +87,7 @@
       b.hidden = !n; b.textContent = n; $('railAccountsDot').hidden = !n;
       acc.setAttribute('aria-label', t('accounts') + (n ? ` (${n})` : ''));
     }
+    roleCss();
     if (!active()) return;   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
     show($('railReview'), can('review.read') && REVIEW_PAGE_ON() && SL_CORPS.includes(CORP));   // REVIEW_PAGE_ON: shared/clia-flags.js
@@ -134,11 +138,11 @@
   }
   window.cliaLogin = function () { return off() ? demoLogin() : real() ? realLogin() : offLogin(); };
   window.cliaLogout = async function () {
-    if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; if (window.CliaAccount) window.CliaAccount.unmount($('tbAvatar')); }
+    if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; if (window.CliaAccount) window.CliaAccount.unmount($('tbAvatar')); roleCss(); }
     demoLogout();
     if (real()) realCard();
   };
-  window.CliaAuth = { me: () => ME, can, allowed };
+  window.CliaAuth = { me: () => ME, can, allowed, lacks, deniedText: () => t('denied') };
 
   // 로그인 확인이 끝나면 shared/clia-gate.js 에 알린다: 로그인 카드가 남아 있을 때만 'out' (그때만 카드가 보인다). 다른 화면으로 넘어가는 중이면 알리지 않는다
   const decide = () => { if (!leaving && window.CliaGate) window.CliaGate.done($('loginView').classList.contains('hidden') ? 'in' : 'out'); };

@@ -107,7 +107,7 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await pg.keyboard.press('ArrowRight');
   await pg.waitForFunction(() => /row=5/.test(location.search));
   assert.equal(await pg.locator('#dkCap .rv-chip').first().textContent(), 'Changes requested');
-  await pg.waitForSelector('#dkLog:not([hidden]) li');
+  await pg.waitForSelector('#dkLog:not([hidden]) .rv-cmt');   // 수정 요청 제품: 옆 칸 = 요청 내용 (2026-12-10)
   assert.match(await pg.locator('#dkLog').textContent(), /Use the 2026 energy label/);
   await pg.goBack();
   await pg.waitForSelector('#rv .rv-it', { state: 'attached' });

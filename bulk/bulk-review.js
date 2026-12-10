@@ -447,6 +447,15 @@
       ${x.comment ? `<q>${e(x.comment)}</q>` : ''}${(x.annotations || []).length ? `<ul class="rv-han">${x.annotations.map((a) => `<li><b>${a.n}</b>${e(a.comment || '')}</li>`).join('')}</ul>` : ''}${x.pos && x.pos.slice ? `<span class="rv-hm">${e(T.posL(x.pos.slice, x.pos.of || '?'))}</span>` : ''}</li>`).join('')}</ol>`;
   }
 
+  // 수정 요청 내용 (하나씩 보기 옆 칸, 2026-12-10 장혁 — 칸 아래 글 대신): PDP 위 번호 핀과 같은 번호로 댓글 한 번씩 · 요청한 사람 · 시간은 작은 한 줄
+  function changeHtml(core, ch) {
+    const T = tr(core.L), e = core.esc, anns = (ch.annotations || []).filter((a) => a.comment);
+    const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const extra = ch.comment && !anns.some((a) => a.comment.trim() === ch.comment.trim()) ? `<p class="rv-cmt">${e(ch.comment)}</p>` : '';   // 같은 말은 한 번만
+    const body = extra + (anns.length ? `<ul class="rv-han rv-cmt">${anns.map((a) => `<li><b>${e(a.n)}</b>${e(a.comment)}</li>`).join('')}</ul>` : '');
+    return `<b class="rv-ht">${e(T.stChanges)}</b>${body}<span class="rv-hm">${e([nameOrg(ch.by, ch.org), ch.at ? fmt.format(new Date(ch.at)) : ''].filter(Boolean).join(' · '))}</span>`;
+  }
+
   // ── Review 목록 ──
   let L = null;   // 지금 목록 (정리용)
   function list(core) {
@@ -482,13 +491,9 @@
       const t = document.createElement('div'), it = u[0], key = k.ukey(u);
       t.className = 'gd-it rv-it'; t._k = key;
       t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
-        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div><div class="rv-cm" hidden></div><button class="dk-act rv-fx" type="button" hidden>${e(T.steps[4])}</button>`;
+        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
       R.tiles.set(key, t); grid.appendChild(t);
     }
-    // 수정 요청 칸 (2026-12-10 장혁 — 제작자가 무엇을 고칠지 칸에서 바로): 요청한 사람 · 소속, 사유, 위치 (PDP 위 번호 표시의 글 · 몇 번째 이미지) — 하나씩 보기의 기록(historyHtml)과 같은 모양
-    const cmHtml = (ch) => [[ch.by, ch.org].some(Boolean) ? `<span class="rv-hm">${e(nameOrg(ch.by, ch.org))}</span>` : '', ch.comment ? `<q>${e(ch.comment)}</q>` : '',
-      (ch.annotations || []).length ? `<ul class="rv-han">${ch.annotations.map((a) => `<li><b>${e(a.n)}</b>${e(a.comment || '')}</li>`).join('')}</ul>` : '',
-      ch.pos && ch.pos.slice ? `<span class="rv-hm">${e(T.posL(ch.pos.slice, ch.pos.of || '?'))}</span>` : ''].join('');
     for (const u of C.units) addTile(u);
     const unitOf = new Map();
     function fill(t, u, wait) {
@@ -522,7 +527,7 @@
       const C2 = k.ctx(), F2 = filterOf();
       unitOf.clear(); for (const u of C2.units) { const key = k.ukey(u); unitOf.set(key, u); if (!R.tiles.has(key)) addTile(u); }
       const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, todo: 0 };
-      const role = todoRole(), canFix = !!fixJob() && C2.job.status === 'ready' && !k.running();
+      const role = todoRole();
       let shown = 0;
       for (const [key, t] of R.tiles) {
         const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
@@ -541,9 +546,6 @@
         st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
-        const cm = t.querySelector('.rv-cm'), cmh = s === 'changes' && u[0].change ? cmHtml(u[0].change) : '';
-        if (cm._h !== cmh) { cm._h = cmh; cm.innerHTML = cmh; } cm.hidden = !cmh;
-        t.querySelector('.rv-fx').hidden = !(s === 'changes' && !fixedU(u) && !k.busy(u) && canFix);   // [Fix]: 아직 안 고친 수정 요청 · 제작 권한이 있을 때만 (fixJob)
       }
       byId('rvNone').hidden = !!shown;
       // 고친 제품(Fixed)은 목록 맨 위 (다시 준비된 새 PDP 로 다시 보게)
@@ -713,8 +715,7 @@
     };
     grid.addEventListener('click', (ev) => {
       const t = ev.target.closest('.rv-it'); if (!t) return;
-      if (ev.target.closest('.rv-fx')) { const u = unitOf.get(t._k); if (u) openFix(core, u[0].row); return; }
-      if (!t.classList.contains('rv-wait') && ev.target.closest('.gd-pdp, .gd-mt, .rv-cm')) openOne(t._k);
+      if (!t.classList.contains('rv-wait') && ev.target.closest('.gd-pdp, .gd-mt')) openOne(t._k);
     });
     grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
     // 일괄: 고른 것 중 할 수 있는 것만 (승인: 준비됨 · 막는 문제 없음 · 삭제 안 됨) — 나머지는 건너뜀 수로
@@ -1024,5 +1025,5 @@
     el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
   }
 
-  window.BulkReview = { actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+  window.BulkReview = { actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
 })();

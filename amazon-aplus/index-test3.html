@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Amazon A+ Content Builder</title>
+<!-- 2026-12-10: build 권한이 없는 계정이 빌더를 바로 열면 「Crawl failed」 대신 권한 안내(/auth/?denied=)로 — 서버가 실제로 막을 때(AUTH_MODE=on)만. 계정 꺼짐 · 비로그인은 그대로 -->
+<script>fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(d){var u=d&&d.accounts!==false&&d.mode==='on'&&d.user;if(u&&u.status==='active'&&!u.mustChange&&(u.caps||[]).indexOf('build')<0)location.replace('/auth/?denied=forbidden&from='+encodeURIComponent(location.pathname));}).catch(function(){});</script>
 <link rel="stylesheet" href="../css/fonts.css">
 <link rel="stylesheet" href="../css/style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>

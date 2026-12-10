@@ -29,7 +29,15 @@
   const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ', hq: 'LGE HQ', hsadth: 'HSAD TH' };   // 소속 법인 이름 (auth/roles.js ORG_NAME)
   const CORPS = { uk: ['🇬🇧', 'United Kingdom'], de: ['🇩🇪', 'Germany'], th: ['🇹🇭', 'Thailand'], sg: ['🇸🇬', 'Singapore'], sa: ['🇸🇦', 'Saudi Arabia'] };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const initials = (u) => { const n = (u.firstName && u.lastName) ? u.firstName[0] + u.lastName[0] : (u.name || u.email || '').replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2); return n.toUpperCase() || '?'; };
+  // 머리글자 (2026-12-10): 「[TEST] Somchai」 + 「LGE TH」 가 「[L」 로 나오던 것 — [..] (..) {..} 꼬리표는 건너뛰고 글자(\p{L})만. 이름 · 성의 첫 글자, 없으면 이름(메일)의 앞 두 글자
+  const initials = (u) => {
+    const bare = (s) => { const x = String(s || ''); return x.replace(/\[[^\]]*\]|\([^)]*\)|\{[^}]*\}/g, ' ').trim() || x; };
+    const first = (s) => (bare(s).match(/\p{L}/u) || String(s || '').match(/\p{L}/u) || [''])[0];
+    const two = (s) => s.replace(/[^\p{L}\p{N}]/gu, '').slice(0, 2);
+    const src = u.name || u.email || '';
+    const n = (first(u.firstName) && first(u.lastName)) ? first(u.firstName) + first(u.lastName) : (two(bare(src)) || two(src));
+    return n.toUpperCase() || '?';
+  };
 
   // LG 패밀리 캐릭터 8 × 표정 6 (미소 · 웃음 · 놀람 · 결의 · 생각 · 쿨) (정면 증명사진 · 투명 384px WebP — Codex CLI + OpenAI 이미지로 정면 · 표정을 만들었다)
   // 배경: LG 코어 팔레트 (Active Red · Warm Gray · Black — 흰색 빼고) 단색 7 + 그 색끼리 그라데이션 6

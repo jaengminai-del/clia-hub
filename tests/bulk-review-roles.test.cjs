@@ -53,25 +53,27 @@ test('roles on the review screens: hidden buttons, my to-do number, change notes
   assert.equal(await ed.locator('#rvDone').count(), 0);
   await ed.click('#rvTodo');
   await ed.waitForFunction(() => /f=todo/.test(location.search));
-  const cards = await ed.locator('.rv-it:not([hidden])').evaluateAll((ts) => ts.map((x) => [x.querySelector('.gd-mo').textContent, x.querySelector('.rv-cm').innerText.replace(/\s+/g, ' ').trim(), !x.querySelector('.rv-fx').hidden]));
+  // 칸: 모델명 + 상태 한 줄 · 썸네일 위 숫자(PDP 위 표시 수)뿐 — 글 · 버튼 없음 (2026-12-10 장혁)
+  const cards = await ed.locator('.rv-it:not([hidden])').evaluateAll((ts) => ts.map((x) => [x.querySelector('.gd-mo').textContent, x.querySelector('.gd-mt').innerText.replace(/\s+/g, ' ').trim(), x.querySelector('.rv-nb').hidden ? '' : x.querySelector('.rv-nb').textContent, x.querySelectorAll('button').length]));
   assert.deepEqual(cards.map((c) => c[0]).sort(), ['FV1450S2B', 'WD-V12BK'], 'only what the editor has to fix');
   const byModel = Object.fromEntries(cards.map((c) => [c[0], c]));
-  assert.match(byModel['WD-V12BK'][1], /Somchai Jaidee · LGE TH/);
-  assert.match(byModel['WD-V12BK'][1], /Wrong capacity in the title/);
-  assert.match(byModel['WD-V12BK'][1], /1\s*Says 10 kg.*2\s*Old logo/);
-  assert.match(byModel.FV1450S2B[1], /Use the 2026 energy label.*Image 3 of 7/);
-  assert.ok(cards.every((c) => c[2]), 'a Fix button on each card');
+  assert.deepEqual(byModel['WD-V12BK'].slice(1), ['WD-V12BK Changes requested', '2', 0]);
+  assert.deepEqual(byModel.FV1450S2B.slice(1), ['FV1450S2B Changes requested', '', 0]);
+  assert.equal(await ed.locator('.rv-cm, .rv-fx').count(), 0, 'no comment or Fix under cards');
   assert.equal(await ed.locator('#rvTodo').getAttribute('aria-pressed'), 'true');
-  // 칸의 [Fix] → 빌더 Fix 모드 (이 작업 · 이 행)
-  await ed.locator('.rv-it:not([hidden])', { hasText: 'WD-V12BK' }).locator('.rv-fx').click();
+  // 하나씩 보기: 옆 칸에 요청 내용 (번호 = PDP 위 핀) 한 번씩 · 요청한 사람은 작은 한 줄 · [Fix] 는 위 버튼 줄
+  await ed.locator('.rv-it:not([hidden])', { hasText: 'WD-V12BK' }).locator('.gd-pdp').click();
+  await ed.waitForSelector('.dk-bar [data-a="fix"]', { state: 'attached' });
+  await ed.waitForFunction(() => { const l = document.getElementById('dkLog'); return l && !l.hidden && /Says 10 kg/.test(l.innerText); });
+  const log = await ed.locator('#dkLog').innerText();
+  assert.match(log.replace(/\s+/g, ' '), /Changes requested Wrong capacity in the title 1 Says 10 kg 2 Old logo Somchai Jaidee · LGE TH · /);
+  assert.equal((log.match(/Says 10 kg/g) || []).length, 1, 'each comment once');
+  assert.doesNotMatch(log, /Image \d of/);
+  assert.deepEqual(await ed.locator('.dk-bar .dk-act[data-a]').evaluateAll((bs) => bs.filter((b) => b.offsetParent !== null).map((b) => b.dataset.a)), ['fix'], 'editor: only Fix, no approve / remove');
+  await ed.click('.dk-bar [data-a="fix"]');
   await ed.waitForFunction(() => /[?&]fix=/.test(document.getElementById('edFrame').src));
   const src = await ed.evaluate(() => document.getElementById('edFrame').src);
   assert.match(src, new RegExp(`/shopee-lazada-pdp/index\\.html\\?fix=${info.job}&row=7&channel=shopee&lang=en&from=bulk`));
-  await ed.evaluate(() => { document.getElementById('edFrame').src = 'about:blank'; document.getElementById('edov').classList.add('hidden'); });
-  // 하나씩 보기: 승인 · 수정 요청 · 빼기 없음, 수정 요청 제품에는 [Fix]
-  await ed.locator('.rv-it:not([hidden])', { hasText: 'FV1450S2B' }).locator('.gd-pdp').click();
-  await ed.waitForSelector('.dk-bar [data-a="fix"]', { state: 'attached' });
-  assert.deepEqual(await ed.locator('.dk-bar .dk-act[data-a]').evaluateAll((bs) => bs.filter((b) => b.offsetParent !== null).map((b) => b.dataset.a)), ['fix']);
   // 체크리스트 ✓ 는 그 BU 를 확인했을 때만 (HS 는 아직)
   assert.equal(await ed.locator('#dkCkl .dk-ckro.dk-ckoff').count(), 1, 'no ticks before that BU checklist is confirmed');
   await ed.context().close();
@@ -81,7 +83,6 @@ test('roles on the review screens: hidden buttons, my to-do number, change notes
   await mg.waitForSelector('#rvTodo');
   const pend = await mg.evaluate(() => [...document.querySelectorAll('#rvF [data-f="pending"] b')].map((b) => +b.textContent)[0]);
   assert.deepEqual(await mg.locator('#rvTodo').evaluate((b) => [b.firstChild.textContent, +b.querySelector('b').textContent]), ['Pending', pend], 'manager: to-do = waiting for approval');
-  assert.equal(await mg.locator('.rv-fx:not([hidden])').count(), 0, 'manager: no Fix');
   assert.equal(await mg.locator('#ckDl').count(), 0, 'manager: no download');
   assert.ok(await shown(mg, '.rv-ck') > 0, 'manager: select boxes');
   await mg.locator('.rv-it:not([hidden])').first().locator('.rv-ck input').check();

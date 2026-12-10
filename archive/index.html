@@ -188,6 +188,8 @@ button,select,input{font:inherit;color:inherit}
 .vs button.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}.k{color:var(--g500)}.k.c{color:var(--heritage)}
 .drop{position:fixed;inset:0;background:rgba(38,38,38,.35);display:flex;align-items:center;justify-content:center;z-index:50;pointer-events:none}
 .drop div{background:#fff;border-radius:14px;padding:22px 30px;font-size:15px;font-weight:600;border:2px dashed var(--g700)}
+/* 보기만 (2026-12-10): bulk.run 권한이 없는 계정 — 고치기 · 판정 · 제외 · 엑셀 올리기 · 기준 바꾸기는 숨긴다. 숫자 · 기록 · 받기는 그대로 */
+body.no-run #fix,body.no-run .cd .ck,body.no-run #xup,body.no-run #ups button[data-pin],body.no-run #xlMain,body.no-run #skUp,body.no-run #skips button[data-inc],body.no-run #vw .vbar,body.no-run #vwL select[data-x],body.no-run #vwL .xr button[data-inc]{display:none!important}
 
 </style>
 </head><body>
@@ -321,6 +323,9 @@ button,select,input{font:inherit;color:inherit}
     de: { ex: 'Ausgeschlossen', exAct: 'Ausschließen', target: 'Zu verbessern', again: 'Wieder live', inc: 'Einbeziehen', exFile: 'Aus Excel ausschließen', why: { local: 'Lokal erstellt', obs: 'Nur OBS / Handel', other: 'Andere' } },
     ar: { ex: 'مستبعد', exAct: 'استبعاد', target: 'للتحسين', again: 'نشط مجددًا', inc: 'تضمين', exFile: 'استبعاد من Excel', why: { local: 'محلي الصنع', obs: 'OBS / للبيع بالتجزئة فقط', other: 'أخرى' } } };
   for (const k of Object.keys(TX)) { Object.assign(TX[k], TX3[k]); TX[k].tiles.excluded = TX3[k].ex; }
+  // 권한 없음 (2026-12-10): 「forbidden」 대신 사람 말 (auth/ 의 문구 그대로)
+  const NOPE = { en: 'No access to this page', ko: '이 화면을 볼 권한이 없어요', th: 'ไม่มีสิทธิ์เข้าหน้านี้', de: 'Kein Zugriff auf diese Seite', ar: 'لا يمكنك الوصول إلى هذه الصفحة' };
+  for (const k of Object.keys(TX)) { TX[k].denied = NOPE[k]; TX[k].err.forbidden = TX[k].err.corp_forbidden = NOPE[k]; }
   const WHY = ['local', 'obs', 'other'];
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
@@ -332,7 +337,10 @@ button,select,input{font:inherit;color:inherit}
   const S = { country: CORPS.includes(qs.get('country')) ? qs.get('country') : 'th', market: qs.get('market') === 'lazada' ? 'lazada' : 'shopee',
     batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, group: 'fix', p: '', again: false, seq: 0, next: null, loading: false,
     sel: null, selKey: '', width: 873, items: [], dp: null, dseq: 0 };
-  const api = async (u, o) => { const r = await fetch(u, o); const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || r.status), { d }); return d; };
+  const api = async (u, o) => { const r = await fetch(u, o); const d = await r.json().catch(() => ({})); if (r.status === 403) d.error = T.denied; if (!r.ok) throw Object.assign(new Error(d.error || r.status), { d }); return d; };
+  // 보기만 (2026-12-10): 로그인한 계정에 bulk.run 이 없으면 — 계정 기능이 꺼져 있거나 로그인 전이면 지금 그대로
+  let RO = false;
+  (window.CliaGate ? CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => { if (d && d.accounts !== false && d.user && !(d.user.caps || []).includes('bulk.run')) { RO = true; document.body.classList.add('no-run'); } }).catch(() => {});
   const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, status: 'live' }); if (S.batch) p.set('batch', S.batch); return p; };
   const parseAt = (s) => (s ? Date.parse(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s + (s.length > 10 ? '' : 'T00:00:00')) : NaN);
   const mday = (s) => { const t = parseAt(s); try { return Number.isFinite(t) ? new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric' }).format(new Date(t)) : ''; } catch (_) { return ''; } };
@@ -500,7 +508,7 @@ button,select,input{font:inherit;color:inherit}
 
   // ── Fix with CLIA: 저장해 둔 가장 최근 업로드 파일 + 고른 상품 → 벌크 Check ──
   async function fixWith(pids) {
-    if (!pids.length) return;
+    if (RO || !pids.length) return;
     let d;
     try { d = await api('/api/v1/archive/clinic', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pids }) }); }
     catch (e) { alert(e.message); return; }
@@ -550,7 +558,7 @@ button,select,input{font:inherit;color:inherit}
     });
   }
   async function uploadFile(f) {
-    if (!f) return;
+    if (RO || !f) return;
     closeXl();   // 결과 줄 · 새 진단이 보이게 Excel 관리 화면을 닫는다 (다시 열면 새 기록이 맨 위)
     $('up').textContent = T.uploading; $('up').disabled = true;
     prog(f.name, 0);
@@ -653,7 +661,7 @@ button,select,input{font:inherit;color:inherit}
   $('up').onclick = () => $('file').click();
   $('file').onchange = () => { uploadFile($('file').files[0]); $('file').value = ''; };
   let dragN = 0;
-  addEventListener('dragenter', (e) => { if ([...(e.dataTransfer.types || [])].includes('Files')) { dragN++; $('dropV').hidden = false; } });
+  addEventListener('dragenter', (e) => { if (!RO && [...(e.dataTransfer.types || [])].includes('Files')) { dragN++; $('dropV').hidden = false; } });
   addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('dropV').hidden = true; } });
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; $('dropV').hidden = true; const f = e.dataTransfer.files[0]; if (f) uploadFile(f); });
@@ -774,7 +782,7 @@ button,select,input{font:inherit;color:inherit}
   }
   // 제외 · 포함 (2026-12-09) — 숫자 · 묶음은 닫을 때 다시 (V.changed)
   async function skipOne(why) {
-    if (V.busy) return;
+    if (RO || V.busy) return;
     const x = cur(); V.busy = true;
     try { await api('/api/v1/archive/exclude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pids: [x.pid], why }) }); }
     catch (e) { V.busy = false; side(); alert((e.d && e.d.error) || e.message); return; }
@@ -802,7 +810,7 @@ button,select,input{font:inherit;color:inherit}
     V.i = k; V.changed = false;
     $('vw').hidden = false; document.body.style.overflow = 'hidden';
     place(); layout(false);
-    $('vwFix').focus({ preventScroll: true });
+    $(RO ? 'vwX' : 'vwFix').focus({ preventScroll: true });
   }
   function closeVw() {
     if ($('vw').hidden) return;
@@ -813,7 +821,7 @@ button,select,input{font:inherit;color:inherit}
   }
   // 판정: 저장 → 그 장에 표시 → 다음 장 (마지막 장 뒤엔 목록으로). 같은 판정을 다시 누르면 그냥 다음 장
   async function decide(v) {
-    if (V.busy) return;
+    if (RO || V.busy) return;
     const x = cur(), N = Math.max(S.total || 0, S.items.length);
     if (v && x.vd === v) { if (!go(1)) closeVw(); return; }
     V.busy = true; head();
