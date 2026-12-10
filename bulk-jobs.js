@@ -539,15 +539,25 @@ async function post(p, body, timeoutMs) {
   if (!r.ok) throw new Error(j.error || j.detail || `HTTP ${r.status} ${p}`);
   return j;
 }
-async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
-  const listing = channel !== 'shopee' && !opt.check;   // Lazada · TikTok: 리스팅 문구 카드 포함
-  // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
-  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
-  // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
+// 행의 PDP HTML (슬라이스를 그리는 그것) — 빌더 편집본이 있으면 그것, 없으면 크롤 데이터로. doc.json 채우기(slice-doc-backfill.js)도 같은 것을 쓴다
+async function pdpHtml(channel, url, opt = {}) {
+  const listing = channel !== 'shopee' && !opt.check;
   const slug = require('./crawler-routes').slugify(url);
   const ed = require('./edits').getEdit(slug, channel);
   const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, bg: opt.bg ?? 1, ...(opt.check ? { reviewMap: true } : {}) }, 5 * 60 * 1000);
   if (!g.html) throw new Error('generate returned no HTML');
+  return { slug, ed, g };
+}
+// Check 의 리뷰 필터가 남길 갤러리 사진 (slice-html reviewGallery)
+function reviewGallery(slug) {
+  const mirror = slug && readJson(path.join(OUT_DIR(), slug, 'mirror.json'));
+  return ((mirror && mirror._gallery) || []).flatMap(g => [g.pc_url, g.mobile_url, g.unified_url]).filter(Boolean).map(imgKey);
+}
+async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
+  // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
+  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
+  // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
+  const { slug, ed, g } = await pdpHtml(channel, url, opt);
   const pre = prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다 — 그리기 직전에 끝나기를 기다린다
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}), ...(opt.bg ? { bg: opt.bg } : {}) };
   const sl = await sliceContent(g.html, sliceOpts, opt.check, slug, { prio: opt.prio, onEarly: opt.onEarly, ready: pre.done });
@@ -613,8 +623,7 @@ const sysOf = (it) => (it.status !== 'failed' || it.empty ? '' : it.sys || (fail
 // hooks (2026-12-01, 벌크 Check 그리드): prio = 그리기 차례(작을수록 먼저 — 작업의 앞 행), onEarly(url) = PDP 맨 위가 먼저 나오면
 //   이미 그려 둔 묶음(같은 HTML)은 그리기 차례를 기다리지 않고 바로 (cacheOnly)
 async function sliceContent(html, sliceOpts, check, slug, hooks = {}) {
-  const mirror = check && slug && readJson(path.join(OUT_DIR(), slug, 'mirror.json'));
-  const gallery = ((mirror && mirror._gallery) || []).flatMap(g => [g.pc_url, g.mobile_url, g.unified_url]).filter(Boolean).map(imgKey);
+  const gallery = check ? reviewGallery(slug) : [];
   const body = { bg: 1, html, ...sliceOpts, ...(check ? { review: true, reviewGallery: gallery } : {}) };   // bg: 서버 전체 줄에서 벌크 차례 (proc-slot.js)
   if (!sliceOpts.rev) { try { return await post('/api/v1/slice-html', { ...body, cacheOnly: true }, 60 * 1000); } catch (_) { /* 없으면 그린다 */ } }
   if (hooks.ready) await hooks.ready;   // 이미지 사본 받기가 끝난 뒤 그린다 (prefetchImages)
@@ -1874,5 +1883,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

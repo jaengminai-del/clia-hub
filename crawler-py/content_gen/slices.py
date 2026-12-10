@@ -502,6 +502,12 @@ def _review_html(html, gallery_keys):
     return styles + "".join(str(container) for container in containers if not container.find_parent(class_="lg-container"))
 
 
+def _doc_json(vw, html, layout, H, cuts) -> dict:
+    """doc.json 내용 — 그릴 때와 채우기(docOnly)가 같은 모양을 쓴다"""
+    return {"v": 1, "vw": vw, "html": html,
+            "content_left": layout["contentLeft"], "content_width": layout["contentWidth"], "height": H, "cuts": cuts}
+
+
 def render(req: dict, zip_path: Path) -> dict:
     """요청(html·slices·outputWidth·format·quality·name·viewportWidth·medium·fontsCss) → ZIP 파일. 메타 반환."""
     html = req.get("html")
@@ -549,6 +555,11 @@ def render(req: dict, zip_path: Path) -> dict:
                     and (not span or cuts[-1] - cuts[-3] <= span + 1):
                 del cuts[-2]
                 n -= 1
+            if req.get("docOnly") is True:      # 찍은 문서만 (doc.json 채우기, 2026-12-10) — 이미지는 만들지 않는다. 자르기는 위와 똑같이
+                kept = [i for i in range(n) if max(1, min(cuts[i + 1], H) - cuts[i]) > 1]
+                ctx.close()
+                return {"doc": _doc_json(vw, html, layout, H, [cuts[0]] + [min(cuts[i + 1], H) for i in kept]),
+                        "images_loaded": f'{stat["loaded"]}/{stat["total"]}'}
             blocks = page.evaluate(_JS_TEXTS)
             if scale != 1:
                 ctx.close()
@@ -626,6 +637,10 @@ def render(req: dict, zip_path: Path) -> dict:
         finally:
             browser.close()
 
+    if images_dir:      # 찍은 문서 그대로 (2026-12-10, 벌크 Review 하나씩 보기가 같은 HTML 로 띄운다 — 슬라이스와 같은 묶음 · 같은 해시)
+        #   html = _document 에 넣은 그대로 (review 필터 뒤) · vw · 콘텐츠 자리 · 자른 자리(CSS px). 글꼴은 화면이 같은 /css/fonts.css 로
+        (images_dir / "doc.json").write_text(json.dumps(
+            _doc_json(vw, html, layout, H, [cuts[0]] + [min(cuts[m["slice"]], H) for m in manifest]), ensure_ascii=False), encoding="utf-8")
     if images_dir:      # 슬라이스 목록 + 슬라이스별 글자 (이미지 alt 용)
         (images_dir / "manifest.json").write_text(json.dumps({
             "images_loaded": images_loaded,

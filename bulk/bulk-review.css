@@ -238,6 +238,14 @@
 .an-ed input { display: block; width: 100%; height: 36px; box-sizing: border-box; padding: 0 10px; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--clia-gray-900); }
 .an-ro .an-m { cursor: default; }
 .an-res .an-m { background: var(--clia-gray-500); }
+/* HTML 로 띄운 PDP (bulk-pdp-html.js, 2026-12-10): 슬라이스 장은 자리만 (그림 숨김) · 자른 자리는 얇은 선 · 블록 고르기는 테두리만 */
+.dk-html { position: absolute; top: 0; left: 0; border: 0; transform-origin: 0 0; pointer-events: none; background: #fff; }
+.ck-html .dk-si img { visibility: hidden; }
+.ck-html .dk-si + .dk-si::before { content: ''; position: absolute; top: 0; left: 0; right: 0; border-top: 1px solid var(--clia-gray-200); z-index: 1; }
+.dk-card.dk-prob.dk-hotsi .ck-html .dk-si:not(.dk-hot)::after { content: ''; position: absolute; inset: 0; background: rgba(0,0,0,.62); }
+.an-hov { position: absolute; border: 2px solid var(--clia-brand); border-radius: 4px; pointer-events: none; }
+.an-edit.an-onblk { cursor: pointer; }
+.an-blk .an-box { background: none; }
 .an-res .an-box { border-color: var(--clia-gray-400); border-style: dashed; background: none; }
 .dk-annot .dk-arw { opacity: .3; pointer-events: none; }
 /* 주석 목록 (카드 옆, 좁으면 아래) */

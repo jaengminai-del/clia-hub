@@ -54,7 +54,8 @@ body{font-family:'LGEIText', 'LINESeedSansTH',Arial,sans-serif;background:#F6F3E
 .slice-guide>div{position:absolute;box-sizing:border-box}
 .slice-guide .sg-line{left:-10px;right:-10px;height:0;border-top:2px dashed #1E7F4F}   /* 절취선은 초록 (검수창 같은 영역 테두리와 같은 색, 2026-11-28) */
 .slice-guide .sg-sc{left:-34px;transform:translateY(-50%);font-size:22px;line-height:1;color:#1E7F4F}
-.slice-guide .sg-tag{left:-14px;background:#1E7F4F;display:flex;align-items:baseline;gap:4px;color:#fff;padding:5px 12px;border-radius:0 0 10px 0;font-size:14px;font-weight:600;white-space:nowrap}
+.slice-guide .sg-tag{right:-14px;transform:translateY(-100%);background:#1E7F4F;display:flex;align-items:baseline;gap:4px;color:#fff;padding:5px 12px;border-radius:10px 0 0 0;font-size:14px;font-weight:600;white-space:nowrap}   /* 절취선 오른쪽 끝 위 (2026-12-10) — 왼쪽 위는 카드의 Delete card · ↺ 자리라 겹쳤다 */
+.slice-guide .sg-tag.first{transform:none;border-radius:0 0 0 10px}   /* 첫 장은 위가 없어 선 아래 */
 .slice-guide .sg-tag b{font-size:22px;font-weight:800;line-height:1}
 .slice-guide .sg-tag s{text-decoration:none;opacity:.85}
 /* 슬라이스 보기 토글 (툴바) */
@@ -989,7 +990,7 @@ function drawSliceGuide() {
     const y = Y(S.cuts[k - 1]), hits = k > 1 ? cutsAt(S.cuts[k - 1]) : [], cls = hits.length ? ' bad' : '';
     if (hits.length) { bad++; html += hits.map(hitBox).join(''); }
     if (k > 1) html += `<div class="sg-line${cls}" style="top:${y}px"></div><div class="sg-sc${cls}" style="top:${y}px">✂</div>`;
-    html += `<div class="sg-tag" style="top:${y}px"><span>Description image</span><b>${k}</b><s>/ ${N}</s></div>`;
+    html += `<div class="sg-tag${k === 1 ? ' first' : ''}" style="top:${y}px"><span>Description image</span><b>${k}</b><s>/ ${N}</s></div>`;
     if (hits.length) html += `<div class="sg-warn" style="top:${y}px">⚠ cuts ${what(hits)}</div>`;
   }
   if (S.n > N) {   // 12장이 끝나는 자리 = 13장의 시작
@@ -2028,6 +2029,7 @@ window.addEventListener('message', (e) => { if (e.data === 'clia-bulk-close') cl
 <script src="../shared/clia-image-html.js"></script>
 <script src="../shared/clia-frame-picker.js"></script>
 <script src="../shared/clia-card-list.js"></script>
+<script src="../shared/pdp-block.js"></script>
 <script src="./fix-mode.js"></script>   <!-- Fix = Build (?fix= · /bulk/f/<token>) — 아니면 아무것도 하지 않는다 -->
 </body>
 </html>

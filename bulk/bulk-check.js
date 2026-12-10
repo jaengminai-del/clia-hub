@@ -893,6 +893,8 @@
       parallax(kick ? sgn * kick * PAR : null, anim);
       panel();
       for (const k of [i, i + 1, i - 1]) if (cards.has(k)) sharpen(cards.get(k));   // 지금 제품부터
+      // 지금 제품: 슬라이스를 찍은 같은 HTML 로 (bulk-pdp-html.js — 없으면 슬라이스 그대로). 다 그린 뒤 주석 · 문제 표시를 다시 잰다
+      if (window.BulkPdpHtml) cards.forEach((c) => BulkPdpHtml.detach(c));   // HTML 은 [수정 요청] 동안만 (annotate) — 넘기면 지운다 (메모리)
       for (const v of [list[i + WIN + 1], list[i - WIN - 1]]) if (v) for (const src of pdpImgs(v[0]).slice(0, 2).map(small)) { const im = new Image(); im.src = src; }   // 그다음 장 미리
     }
     // 작은 사본 → 큰 사본: 큰 것을 다 받아 풀어 둔 뒤(decode) 바꾼다 — 바뀌는 순간 비거나 깜빡이지 않게. 장 크기 비율은 같아 자리(문제 표시 · 주석)는 그대로
@@ -1001,13 +1003,20 @@
         const finish = (v) => {
           if (!annot) return;
           annot = null; if (ctl) ctl.destroy();
+          if (window.BulkPdpHtml) BulkPdpHtml.detach(card);   // 보내기 · 취소 → 다시 슬라이스 이미지 (저장한 블록 자리에 테두리 + 번호)
           D.root.classList.remove('dk-annot'); sendB.hidden = cancelB.hidden = true; acts.forEach((b) => { if (b.dataset.a !== 'retry' && b.dataset.a !== 'fix') b.hidden = false; });
           if (alive) { panel(); showAnns(el, list[i]); }
           done(v);
         };
-        annot = { finish };
-        ctl = BulkAnnotate.edit(el, { T, esc: e, rtl, list: anL, place: () => sidePlace(anL, 'end'), onChange: (n) => { sendB.disabled = !n; }, onCancel: () => finish(null) });
+        const cur = annot = { finish };
+        const card = el, o = { T, esc: e, rtl, list: anL, place: () => sidePlace(anL, 'end'), onChange: (n) => { sendB.disabled = !n; }, onCancel: () => finish(null) };
+        ctl = BulkAnnotate.edit(el, o);
         if (!ctl) { finish(null); return; }
+        // 이 제품만 슬라이스를 찍은 같은 HTML 로 (다 그려지면) → 블록을 눌러 고른다. 그 전 · 문서가 없으면 끌어서 사각형 · 핀 그대로
+        if (window.BulkPdpHtml) BulkPdpHtml.attach(card, pdpImgs(list[i][0])).then((ok) => {
+          if (!ok || annot !== cur) return;
+          o.pick = (x, y) => BulkPdpHtml.blockAt(card, x, y); o.rectOf = (b) => BulkPdpHtml.rectIn(card, b, card.querySelector('.an-layer'));
+        });
         sendB.onclick = () => { const r = ctl.result(); if (r.length) finish(r); };
         cancelB.onclick = () => finish(null);
       });

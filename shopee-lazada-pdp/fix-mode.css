@@ -68,6 +68,10 @@ a.fx-it:hover { background: var(--clia-gray-50); }
 .fx-pin { position: absolute; }
 .fx-pm { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: 26px; height: 26px; border-radius: 50%; background: var(--clia-brand); color: #fff; font: 700 13px/26px var(--clia-font); text-align: center; box-shadow: 0 0 0 2px #fff, var(--clia-shadow); }
 .fx-pbox { position: absolute; left: 0; top: 0; border: 2px solid var(--clia-brand); border-radius: 4px; background: var(--clia-brand-soft); }
+.fx-blk .fx-pbox { background: none; }
+.fx-blk .fx-pm { left: -18px; top: 50%; }   /* 블록 왼쪽 가운데 — 빌더의 카드 도구 줄 · 삭제 버튼(위 모서리)과 겹치지 않게 */
+.fx-blk.fx-on .fx-pbox { background: var(--clia-brand-soft); }
+.fx-rl li.fx-bl { cursor: pointer; }
 .fx-gray .fx-pm { background: var(--clia-gray-500); }
 .fx-gray .fx-pbox { border-color: var(--clia-gray-400); border-style: dashed; background: none; }
 /* 이름 묻기 (수정용 링크, 한 번) */

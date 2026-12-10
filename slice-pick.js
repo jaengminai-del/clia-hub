@@ -35,4 +35,17 @@ function once(map, hash, draw) {
   return map.get(hash);
 }
 
-module.exports = { blanks, fixable, pick, once };
+// 슬라이스 묶음 해시 열쇠 (server.js slice-html 에서 옮김, 2026-12-10) — 같은 열쇠면 같은 묶음
+//   편집 화면용 동영상 표시(data-video-src)는 그림에 영향이 없어 빼고 · rev 는 같은 HTML 을 새로 그리게 하는 선택 값
+//   판(v): Shopee·Lazada v3 (2026-11-28 글자 줄 보호), 그 밖 v1 · review(Check)는 남길 갤러리 사진까지 열쇠에
+function sliceKey({ html: rawHtml, medium = 'shopee_lazada', rev = '', review = false, reviewGallery } = {}) {
+  const html = String(rawHtml || '').replace(/\s+data-video-src="[^"]*"/gi, '');
+  const med = /^[a-z_]+$/.test(medium) ? medium : 'shopee_lazada';
+  const rv = /^[\w.-]{1,20}$/.test(String(rev)) ? `|${rev}` : '';
+  const ver = med === 'shopee_lazada' ? 'v3' : 'v1';
+  const gallery = review === true && Array.isArray(reviewGallery) ? [...new Set(reviewGallery.filter(x => typeof x === 'string'))].sort() : [];
+  const reviewKey = review === true ? '|pdp-authoritative-v4|' + JSON.stringify(gallery) : '';
+  return { html, med, rv, ver, gallery, reviewKey, key: `${ver}|${med}|${html}${rv}${reviewKey}` };
+}
+
+module.exports = { blanks, fixable, pick, once, sliceKey };
