@@ -407,9 +407,12 @@ function jobView(j) {
   const pendingSlugs = new Set(pending.map(x => x.slug).filter(Boolean));
   // 시스템 실패 행 (2026-12-07): 예전 기록(원인 종류 없음)도 지금 규칙(fail-kind.js)으로 — 원문 오류(error)는 화면에 보내지 않는다
   const sysView = (it) => { const k = sysOf(it); if (!k) return it; const { error, ...rest } = it; return { ...rest, sys: k, flags: [{ code: 'sys', sev: 'sys' }] }; };
+  // 다시 준비 중(fixing)은 원래 행 객체로 판정한다 — 아래 map 들이 행을 복사하면 reviewWrites(WeakSet) 가 못 알아봐 준비 중인 제품이 늘 「다시 시도」로 보였다
+  //   (2026-12-10 운영: Fix 저장 뒤 Back 하면 로딩 표시 없이 옛 그림 · 화면이 기다리지 않아 새로고침해야 새 그림)
+  const fixingRows = new Set(j.items.filter(fixingNow).map((x) => x.row));
   let its = (done ? j.items.map((it) => { const flags = currentFlags(j, it); return withVideos(flags === it.flags ? it : { ...it, flags }); }) : j.items)
     .map(sysView)
-    .map(it => (it.fixing && !fixingNow(it) ? { ...it, fixing: undefined, fixErr: it.fixErr || { sys: true, code: 'other' } } : it))   // Fix 다시 준비가 재시작으로 끊김 → 다시 시도
+    .map(it => (it.fixing && !fixingRows.has(it.row) ? { ...it, fixing: undefined, fixErr: it.fixErr || { sys: true, code: 'other' } } : it))   // Fix 다시 준비가 재시작으로 끊김 → 다시 시도
     .map(it => ((it.ai || []).some(x => cmpOnly(x) && !x.sys)
       ? { ...it, ai: it.ai.map(x => (cmpOnly(x) ? { ...x, sys: true, blocked: false, gaveUp: x.gaveUp || !it.retrying } : x)) } : it))   // 예전 기록의 스펙 '확인 못 함' → 시스템
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok)

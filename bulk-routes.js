@@ -306,6 +306,8 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   let a;
   try { a = analyze(wb, fileName); } catch (e) { return res.status(400).json({ error: e.message }); }
   const check = req.query.check === '1' && !!a.cols.desc;
+  // Check 는 나라가 있어야 매칭한다 (2026-12-10 운영 — 나라 없이 올리면 모든 행이 「LG.com 에 없는 제품」으로 0개 매칭돼 멈췄다)
+  if (req.query.check === '1' && !['th', 'sg'].includes(String(req.query.country || '').toLowerCase())) return res.status(400).json({ error: 'Open Bulk Excel from the hub to choose the country', code: 'country_required' });
   const id = crypto.randomBytes(8).toString('hex');
   const t0 = Date.now();
   // Archive (archive.js): 업로드만으로 — 상품 ID 가 있는 모든 행의 설명 칸을 지금 상태로. 응답 · 나라 확인 · 매칭과 따로 바로 뒤에서
@@ -552,7 +554,7 @@ router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   let j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
   // 긴 조회 (2026-12-01): ?wait=1&v=<받은 숫자> — 진행 중인 작업이 그대로면 바뀔 때까지(최대 20초) 기다렸다 답한다 (화면이 0.6초마다 묻지 않게)
-  if (req.query.wait && /^\d+$/.test(req.query.v || '') && (j.status === 'running' || j.status === 'queued')) {
+  if (req.query.wait && /^\d+$/.test(req.query.v || '') && (j.status === 'running' || j.status === 'queued' || req.query.all === '1')) {   // all=1: 끝난 작업도 (Review 화면이 다른 사람의 결정 · Fix 다시 준비를 새로고침 없이, 2026-12-10)
     await bulkJobs.whenChanged(j.id, +req.query.v, 20 * 1000);
     j = (await bulkJobs.getJob(req.params.job)) || j;
   }

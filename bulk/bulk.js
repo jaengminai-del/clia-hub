@@ -42,7 +42,22 @@
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
   // 주소에 check=1 이 없어도 늘 새 흐름(Check → Review)으로 (2026-12-10 운영 — 허브를 거치지 않고 /bulk/ 를 열면 옛 흐름이라 승인 없이 받았다. 서버도 막는다: check_required · review_required)
-  if (!CHECK && !SHARE && window.BulkCheck) { const u = new URL(location.href); u.searchParams.set('check', '1'); location.replace(u); return; }
+  //   올리기 화면(작업 없음)은 나라도 허브처럼 (2026-12-10 운영 — /bulk/ 직접 진입이 나라 없이 열려 태국 파일이 0개 매칭으로 멈췄다):
+  //   주소에 없으면 로그인한 계정의 담당 법인(하나뿐일 때) → 그래도 모르면 허브로 (조용히 0개 매칭하지 않는다). 채널은 파일에서 읽는다
+  const BULK_CORPS = ['th', 'sg'];   // 허브 clia/index.html SL_CORPS 와 같다
+  const JOBQ = /^[0-9a-f]{16}$/.test(qs.get('job') || ''), CORP_OK = BULK_CORPS.includes(String(qs.get('corp') || '').toLowerCase());
+  if (!SHARE && window.BulkCheck && (!CHECK || (!JOBQ && !CORP_OK))) {
+    const u = new URL(location.href); u.searchParams.set('check', '1');
+    if (JOBQ || CORP_OK) { location.replace(u); return; }
+    const toHub = () => location.replace(`/clia/?lang=${encodeURIComponent(L)}`);
+    (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => {
+      const a = d && d.user, mine = a ? [...new Set([...(a.corps || []), a.corporation || ''].map((c) => String(c).toLowerCase()).filter((c) => BULK_CORPS.includes(c)))] : [];
+      if (mine.length !== 1) return toHub();
+      u.searchParams.set('corp', mine[0]); if (!qs.get('lang')) u.searchParams.set('lang', L);
+      location.replace(u);
+    }).catch(toHub);
+    return;
+  }
   const core = () => ({ S, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
   const cName = (c) => ((T.cn || TX.en.cn)[c]) || String(c || '').toUpperCase();
   let home = String(qs.get('corp') || '').toLowerCase();
@@ -147,6 +162,7 @@
       if (!CHECK) askRegister();
     } catch (e) {
       if (e.code === 'wrong_country') return wrongCountry(e.info || {}, f.name);
+      if (e.code === 'country_required') return location.replace(`/clia/?lang=${encodeURIComponent(L)}`);   // 나라를 모르면 허브에서 법인을 고르고 연다
       fail(e.code || 'other', { maxMb: e.maxMb, error: e.message, fileName: f.name });
     }
   }
