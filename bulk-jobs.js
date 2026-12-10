@@ -420,7 +420,8 @@ function jobView(j) {
     // 확인 · 뺀 수는 제품 기준 (같은 제품의 여러 행은 하나) — 진행 막대 · 건너뜀 수와 같은 단위
     check: j.check ? { ...j.check, confirmed: units(its).filter((u) => u.every((x) => x.check === 'ok')).length, removed: units(its).filter((u) => u.every((x) => x.check === 'removed')).length,
       changes: units(its).filter((u) => u.every((x) => x.check === 'changes')).length, changesGate: changesGate(),
-      finalCheck: j.finalCheck ? { by: j.finalCheck.by, at: j.finalCheck.at } : null } : null,   // Review complete 체크리스트 (2026-12-08)
+      finalCheck: j.finalCheck ? { by: j.finalCheck.by, at: j.finalCheck.at } : null,
+      buChecks: Object.fromEntries(Object.entries(j.buChecks || {}).map(([k, v]) => [k, { by: v.by, org: v.org || '', at: v.at, n: v.n }])) } : null,   // BU 별 체크리스트 (2026-12-10)   // Review complete 체크리스트 (2026-12-08)
     // 공유 링크 (bulk-share.js): 켜져 있으면 만료 시각만 — 토큰은 서버에 해시로만 있다
     share: shareInfo(j), fixShare: shareInfo(j, 'fix'),   // 수정용 링크 (Fix = Build, role 'fix') — 따로 하나
     // 검토·승인 (approvals.js): 승인 안 된 제품 수. gate 가 켜져 있으면 엑셀 받기가 잠긴다
@@ -939,13 +940,32 @@ function clearConfirmation(it) {
 }
 // Review complete 체크리스트 (2026-12-08 장혁: 체크는 한 번만 — 리뷰를 끝내고 받기 전에): 네 항목을 모두 체크해야 기록한다.
 //   작업에 한 줄 j.finalCheck { by, at, via, items } + 결정 기록 'final_check'. 제품별 승인에는 더 묻지 않는다
+// BU 별 (2026-12-10 장혁 — BU 마다 승인자가 다르다): meta.bu 가 있으면 그 BU 의 제품이 모두 끝났을 때(승인 · 빼기) 그 BU 한 번 → j.buChecks[bu]
+const buOf = (it) => groupOf(it).dv || 'Other';
+function buUnits(j, bu) { return units(j.items.filter((it) => buOf(it) === bu)); }
 function finalCheck(j, list, by, meta = {}) {
   const CL = require('./bulk/review-checklist');
   if (!CL.complete(list)) return Promise.resolve({ status: 400, error: 'Check every item first', code: 'checklist_incomplete', missing: CL.missing(list) });
+  if (meta.bu != null) return buCheck(j, String(meta.bu).slice(0, 20), list, by, meta);
   return transact(j, async () => {
     j.finalCheck = { by: String(by || '').trim().slice(0, 120), ...(meta.org ? { org: String(meta.org || '').slice(0, 60) } : {}), at: Date.now(), via: meta.via === 'share' ? 'share' : 'direct', items: CL.clean(list) };
     await persist(j, true);
-    require('./review-log').append([{ job: j.id, rows: [], channel: j.channel, action: 'final_check', by: j.finalCheck.by, actor: meta.actor || null, via: j.finalCheck.via, share: meta.share, checklist: j.finalCheck.items }])
+    require('./review-log').append([{ job: j.id, rows: [], channel: j.channel, action: 'final_check', by: j.finalCheck.by, org: meta.org, actor: meta.actor || null, via: j.finalCheck.via, share: meta.share, checklist: j.finalCheck.items }])
+      .catch(e => console.warn('[bulk] review log', j.id, e.message));
+    return { ok: true };
+  });
+}
+function buCheck(j, bu, list, by, meta) {
+  const CL = require('./bulk/review-checklist');
+  const us = buUnits(j, bu);
+  if (!us.length) return Promise.resolve({ status: 400, error: 'unknown BU', code: 'unknown_bu' });
+  if (!us.every((u) => u.every((x) => x.check === 'ok' || x.check === 'removed'))) return Promise.resolve({ status: 409, error: 'This BU still has products to review', code: 'bu_not_done' });
+  return transact(j, async () => {
+    j.buChecks = j.buChecks || {};
+    if (j.buChecks[bu]) return { ok: true };   // 한 번만 — 확인한 BU 는 다시 남기지 않는다
+    j.buChecks[bu] = { by: String(by || '').trim().slice(0, 120), ...(meta.org ? { org: String(meta.org).slice(0, 60) } : {}), at: Date.now(), via: meta.via === 'share' ? 'share' : 'direct', n: us.length, items: CL.clean(list) };
+    await persist(j, true);
+    require('./review-log').append([{ job: j.id, rows: [], channel: j.channel, action: 'final_check', bu, n: us.length, by: j.buChecks[bu].by, org: meta.org, actor: meta.actor || null, via: j.buChecks[bu].via, share: meta.share, checklist: j.buChecks[bu].items }])
       .catch(e => console.warn('[bulk] review log', j.id, e.message));
     return { ok: true };
   });

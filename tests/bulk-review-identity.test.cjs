@@ -229,3 +229,70 @@ test('bulk review: old jobs without a record show "—" in Activity; accounts of
   assert.equal(await pg.locator('#rvWho').isDisabled().catch(() => false), false, 'the typed name stays editable');
   assert.deepEqual(errors, []);
 });
+
+test('bulk review: checklist per BU — pops when a BU is done, once per BU, recorded in Activity', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_AUTH: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const s = await (await fetch(`${base}/__test/session?who=reviewer`)).json();
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  const pg = await c.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  const share = `${base}/bulk/s/${info.token}?lang=en`;
+  const api = `/api/v1/share/${info.token}`;
+  const HS = ['FV1450S2B', 'FV1411H3BA', 'WD-V12BK', 'GN-B392PLGB', 'GC-X257CSES', 'MS2336GIB', 'A9K-ULTRA'];
+  await pg.goto(share);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  const decide = (models, action) => pg.evaluate(async ([a, ms, act]) => {
+    const its = (await (await fetch(a)).json()).items.filter((x) => ms.includes(x.model));
+    const r = await fetch(a + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: its.map((x) => x.row), action: act, override: true,
+      reviewed: Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }])) }) });
+    return r.status;
+  }, [api, models, action]);
+  // 서버: 그 BU 가 덜 끝났으면 기록하지 않는다
+  const all4 = { legal: true, typo: true, usp: true, model: true };
+  const early = await pg.evaluate(async ([a, b]) => (await fetch(a + '/final-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checklist: b, bu: 'HS' }) })).json(), [api, all4]);
+  assert.equal(early.code, 'bu_not_done');
+  // HS 하나만 남기고 정한다 (승인 · 빼기)
+  assert.equal(await decide(HS.slice(0, 5), 'ok'), 200);
+  assert.equal(await decide(['A9K-ULTRA'], 'remove'), 200);
+  await pg.reload();
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  assert.equal(await pg.locator('.rv-modal').count(), 0, 'nothing pops while HS still has a product left');
+  // 마지막 HS 제품을 화면에서 승인 → HS 체크리스트
+  const card = (m) => pg.locator('.rv-it').filter({ has: pg.locator('.gd-mo', { hasText: new RegExp(`^${m}$`) }) });
+  await card('MS2336GIB').locator('.gd-mo').click();
+  await pg.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await pg.waitForSelector('.rv-modal input[data-ck]');
+  assert.equal(await pg.locator('#rvDlgT').textContent(), 'HS · 7 products');
+  assert.deepEqual(await pg.locator('.rv-modal input[data-ck]').evaluateAll((xs) => xs.map((x) => x.dataset.ck)), ['legal', 'typo', 'usp', 'model']);
+  for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForSelector('.rv-modal', { state: 'detached' });
+  const view = await pg.evaluate(async (a) => (await (await fetch(a)).json()).check.buChecks, api);
+  assert.deepEqual([view.HS.by, view.HS.org, view.HS.n], ['Somchai Jaidee', 'LGE TH', 7]);
+  // 확인한 BU 는 다시 안 뜬다
+  await pg.goto(share);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await pg.waitForTimeout(800);
+  assert.equal(await pg.locator('.rv-modal').count(), 0);
+  // 다른 BU (IT · 1 제품) 가 끝나면 그 BU 체크리스트가 또
+  await card('27GR95QE').locator('.gd-mo').click();
+  await pg.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await pg.waitForFunction(() => (document.getElementById('rvDlgT') || {}).textContent === 'IT · 1 product');
+  for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForSelector('.rv-modal', { state: 'detached' });
+  // 서버 기록 · Activity
+  const evs = await pg.evaluate(async (a) => (await (await fetch(a + '/events?limit=200')).json()).events, api);
+  const fc = evs.filter((x) => x.action === 'final_check');
+  assert.deepEqual(fc.map((x) => [x.bu, x.n, x.by, x.org]), [['IT', 1, 'Somchai Jaidee', 'LGE TH'], ['HS', 7, 'Somchai Jaidee', 'LGE TH']]);
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActL > li');
+  const rows = await pg.locator('#rvActL > li').allInnerTexts();
+  assert.match(rows[0], /^Checked: IT · 1 product\s+Somchai Jaidee · LGE TH · /);
+  assert.ok(rows.some((x) => /^Checked: HS · 7 products\s+Somchai Jaidee · LGE TH · /.test(x)), rows.join(' | '));
+  assert.deepEqual(errors, []);
+});

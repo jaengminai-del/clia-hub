@@ -9,7 +9,7 @@
    버튼 36px/14px · 간격 16/24 · 다섯 언어(en/th/ko/de/ar, RTL). 회색 설명 문구 없음. */
 (function () {
   const TR = {
-    en: { nProd: (n) => `${n} products`, signT: 'Sign in to review', signIn: 'Sign in', signUp: 'Create an account', pendT: 'Your account is waiting for approval', actT: 'Activity',
+    en: { nProd: (n) => (n === 1 ? '1 product' : `${n} products`), signT: 'Sign in to review', signIn: 'Sign in', signUp: 'Create an account', pendT: 'Your account is waiting for approval', actT: 'Activity',
       stAll: 'All', stPending: 'Pending', stApproved: 'Approved', selfOk: 'Self-approved', stChanges: 'Changes requested', stRemoved: 'Removed', aiFlag: 'AI check needed',
       selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore',
       share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', mailPh: 'name@lge.com', mailL: 'Email', send2: 'Send', sendNew: 'Send with new link', mailSent: (n) => `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, mailOff: 'the previous link was turned off', mailFail: (n) => `Couldn’t send to ${n}`, mailBad: 'Check the email address', mailMax: 'Up to 10 people', mailLimit: 'Too many emails for this job. Try again later.', rmMail: (m) => `Remove ${m}`, copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
@@ -36,7 +36,7 @@
       dlT: (n) => `수정 요청이 남은 제품이 ${n}개 있어요`, dlB: '이 제품들의 행은 엑셀에 원래 내용 그대로 둬요.', dlBlock: '받기 전에 승인하거나 삭제해 주세요.', dlGo: '그래도 받기', okB: '확인',
       share_expired: '링크가 만료됐어요', share_revoked: '링크가 꺼졌어요', share_not_found: '없는 링크예요', share_rate_limited: '시도가 너무 많아요. 잠시 뒤에 다시 열어 주세요.',
       acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' , upload: '업로드', reattach: '엑셀 다시 첨부', edit: '수정', share: '공유 링크 만듦', share_mail: '링크 메일 보냄', download: '다운로드', fixed: '고침', final_check: '리뷰 완료' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
-    de: { nProd: (n) => `${n} Produkte`, signT: 'Zum Prüfen anmelden', signIn: 'Anmelden', signUp: 'Konto erstellen', pendT: 'Ihr Konto wartet auf Freigabe', actT: 'Aktivität',
+    de: { nProd: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), signT: 'Zum Prüfen anmelden', signIn: 'Anmelden', signUp: 'Konto erstellen', pendT: 'Ihr Konto wartet auf Freigabe', actT: 'Aktivität',
       stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', selfOk: 'Selbst freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt', aiFlag: 'KI-Prüfung nötig',
       selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen',
       share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', mailPh: 'name@lge.com', mailL: 'E-Mail', send2: 'Senden', sendNew: 'Mit neuem Link senden', mailSent: (n) => (n === 1 ? 'An 1 Person gesendet' : `An ${n} Personen gesendet`), mailOff: 'der alte Link wurde deaktiviert', mailFail: (n) => `An ${n} nicht gesendet`, mailBad: 'Bitte E-Mail-Adresse prüfen', mailMax: 'Höchstens 10 Personen', mailLimit: 'Zu viele E-Mails für diesen Auftrag. Bitte später erneut senden.', rmMail: (m) => `${m} entfernen`, copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
@@ -255,7 +255,7 @@
     const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const l = p.querySelector('#rvActL'); if (!l) return;
     l.innerHTML = evs.length ? groupActs(evs).map((x, i) => {
-      const many = x.models.length > 1, what = T.acts[x.action] || x.action;
+      const many = x.models.length > 1, what = x.action === 'final_check' && x.bu ? ctx(core.L).checked(`${x.bu} · ${T.nProd(x.n || 0)}`) : T.acts[x.action] || x.action;
       return `<li><span>${many ? `<button class="rv-ag" type="button" aria-expanded="false" aria-controls="rvAg${i}" aria-label="${e(what)}">▸</button>` : ''}<span class="rv-ha rv-a-${e(x.action)}">${e(what)}</span>
         <span class="rv-hm">${e(many ? T.nProd(x.models.length) : x.models[0] || '')}</span></span>
         <span class="rv-hm">${e([x.by || '—', x.org, fmt.format(new Date(x.at))].filter(Boolean).join(' · '))}</span>
@@ -291,19 +291,48 @@
     }
     const C2 = K().ctx();
     if (C2.finalOk) return true;
+    // BU 별 (2026-12-10): 아직 확인하지 않은 BU 마다 하나씩 — 예전에 작업 전체로 확인한 작업은 그대로 통과
+    const ck2 = (C2.job && C2.job.check) || {};
+    if (ck2.buChecks && !ck2.finalCheck) {
+      for (const [bu, us] of buGroups()) {
+        if ((K().ctx().job.check.buChecks || {})[bu]) continue;
+        if (!(await finalChecklist(core, bu, us.length))) return false;
+      }
+      C2.finalOk = true; return true;
+    }
     const ok = await finalChecklist(core);
     if (ok) C2.finalOk = true;
     return ok;
   }
+  // BU 별 체크리스트 (2026-12-10 장혁 — BU 마다 승인자가 다르다): 한 BU 의 제품이 모두 끝나면(승인 · 빼기) 그 BU 체크리스트를 한 번.
+  //   확인한 BU 는 다시 안 뜬다 (서버 j.buChecks). 닫으면 이 화면에서는 다시 묻지 않고, 받기 전에 다시 묻는다
+  const buOf = (u) => u[0].dv || 'Other';
+  function buGroups() {
+    const m = new Map(); for (const u of K().ctx().units || []) { const b = buOf(u); if (!m.has(b)) m.set(b, []); m.get(b).push(u); }
+    const ord = (K().GORDER || []).map((x) => x[0]);
+    return [...m.entries()].sort((a, b) => (ord.indexOf(a[0]) + 1 || 99) - (ord.indexOf(b[0]) + 1 || 99));
+  }
+  async function buCheck(core, touched) {
+    const C = K().ctx(), k = K(); if (!C || !C.job || !C.job.check || !C.job.check.buChecks || C.job.check.finalCheck || !CLX()) return;
+    C.buAsked = C.buAsked || new Set();
+    const want = touched ? new Set(touched.map((it) => it.dv || 'Other')) : null;
+    for (const [bu, us] of buGroups()) {
+      if (want && !want.has(bu)) continue;
+      if (C.job.check.buChecks[bu] || C.buAsked.has(bu)) continue;
+      if (!us.every((u) => k.isOk(u) || k.isRemoved(u))) continue;
+      C.buAsked.add(bu);
+      await finalChecklist(core, bu, us.length);
+    }
+  }
   // Review complete 체크리스트 (2026-12-08 장혁: 체크는 한 번만 — 리뷰를 끝내고 다음으로 갈 때): 네 항목을 모두 체크해야 [받기].
   //   서버에 작업 기록으로 남긴다 (POST …/final-check) — 남기지 못하면 이 창에 한 줄 (받기는 멈춤)
-  async function finalChecklist(core) {
+  async function finalChecklist(core, bu, n) {
     const L = CLX(); if (!L) return true;
     const C2 = K().ctx(), X = ctx(core.L), e = core.esc;
     if (C2.share && !(await askName(core))) return false;
-    return dialog(core, { title: X.title,
+    return dialog(core, { title: bu ? `${bu} · ${tr(core.L).nProd(n)}` : X.title,
       body: `<ul class="dk-ckls rv-ckls">${L.ITEMS.map((id) => `<li><label class="dk-cki"><span class="clia-check"><input type="checkbox" data-ck="${id}"><span class="cb"></span></span><span><b>${e(X[id][0])}</b> ${e(X[id][1])}</span></label></li>`).join('')}</ul><p class="dk-ckw clia-err" id="rvCkw" role="alert" hidden></p><p class="dk-ckw rv-ckerr" id="rvCkErr" role="status" hidden></p>`,
-      buttons: [{ label: X.cancel, value: false }, { label: X.sumGo, pri: true, value: 'form' }],
+      buttons: [{ label: X.cancel, value: false }, { label: bu ? tr(core.L).okB : X.sumGo, pri: true, value: 'form' }],   // BU 확인은 받기가 아니라 확인 (기존 키 okB)
       init: (m, close) => {
         const go = m.querySelector('.clia-btn.primary'), w = m.querySelector('#rvCkw'), er = m.querySelector('#rvCkErr');
         const val = () => Object.fromEntries([...m.querySelectorAll('input[data-ck]')].map((x) => [x.dataset.ck, x.checked]));
@@ -315,7 +344,7 @@
           if (miss.length) { w.hidden = false; upd(); const f = m.querySelector(`input[data-ck="${miss[0]}"]`); if (f) f.focus(); return; }
           go.disabled = true; er.hidden = true;
           try {
-            const r = await core.api(`${C2.api}/final-check`, { checklist: L.clean(v), by: name() || undefined });
+            const r = await core.api(`${C2.api}/final-check`, { checklist: L.clean(v), by: name() || undefined, ...(bu ? { bu } : {}) });
             if (r && r.check) C2.job.check = r.check;
             close(true);
           } catch (_) { go.disabled = false; er.textContent = X.saveErr; er.hidden = false; }
@@ -598,6 +627,7 @@
       const r = await k.act(core, us.flat(), action, opts);
       if (r === true) {
         sel.clear();
+        if (action === 'ok' || action === 'remove') setTimeout(() => buCheck(core, us.flat()), 0);
         const msg = T.doneN[action](us.length) + (skipped > 0 ? ' · ' + T.skippedN(skipped) : '');
         const undoable = action === 'remove' || action === 'changes';
         toast(core, msg, undoable ? async () => { if ((await k.act(core, us.flat(), 'undo')) === true) { toast(core, T.doneN.undo(us.length)); paint(); } } : null);
@@ -624,7 +654,7 @@
     if (share) paintName(core);
   }
   // 하나씩 보기에서 결정한 뒤 (bulk-check.js) — 공유 링크면 이름을 먼저 물었다
-  function decided() {}
+  function decided(core) { setTimeout(() => buCheck(core, null), 0); }
 
   // ── 공유 (2026-12-01 장혁 피드백): Review 화면 머리 오른쪽, 닫기(X) 바로 옆 아이콘 하나 ──
   //   누르면 이 브라우저에 링크가 있으면 바로 복사 + 짧은 알림, 그리고 작은 팝오버:

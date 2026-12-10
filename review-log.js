@@ -64,6 +64,7 @@ function make(e) {
     ...(e.action === 'approve' && (e.check === 'single' || e.check === 'bulk') ? { check: e.check, checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
     // Review complete 체크리스트 (2026-12-08): 작업당 한 번 — 받기 전에 네 항목
     ...(e.action === 'final_check' ? { checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
+    ...(e.action === 'final_check' && e.bu ? { bu: str(e.bu, 20), n: Number.isInteger(e.n) ? e.n : 0 } : {}),   // BU 별 (2026-12-10)
   };
 }
 

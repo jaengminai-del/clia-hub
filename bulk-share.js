@@ -242,7 +242,7 @@ router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
   const who = require('./auth/guard').actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
-  const r = await bulkJobs.finalCheck(j, b.checklist, by, { via: 'share', share: rec.id, actor: who.actor, org: who.org }).catch((e) => ({ error: e.message, status: 500 }));
+  const r = await bulkJobs.finalCheck(j, b.checklist, by, { via: 'share', share: rec.id, actor: who.actor, org: who.org, bu: b.bu || undefined }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(shareView(j, rec));
 });

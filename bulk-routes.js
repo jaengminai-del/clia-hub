@@ -586,7 +586,7 @@ router.post('/api/v1/bulk/jobs/:job/final-check', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j || !j.check) return res.status(404).json({ error: 'job not found' });
   const who = require('./auth/guard').actorOf(req);
-  const r = await bulkJobs.finalCheck(j, (req.body || {}).checklist, who.by || (req.body || {}).by, { via: 'direct', actor: who.actor, org: who.org }).catch((e) => ({ error: e.message, status: 500 }));
+  const r = await bulkJobs.finalCheck(j, (req.body || {}).checklist, who.by || (req.body || {}).by, { via: 'direct', actor: who.actor, org: who.org, bu: (req.body || {}).bu || undefined }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(bulkJobs.jobView(j));
 });
