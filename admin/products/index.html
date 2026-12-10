@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
+<script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 표는 데이터가 온 뒤에 -->
 <title>CLIA Admin · Register products</title>
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
@@ -19,7 +20,7 @@
 <main class="clia-page-body">
   <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><a class="clia-btn" id="tpl" href="/api/v1/admin/imports/template.xlsx" download></a><button class="clia-btn primary" id="new" type="button"></button></div>
   <div id="detail"></div>
-  <div class="clia-card clia-card-flush" id="listCard">
+  <div class="clia-card clia-card-flush" id="listCard" data-await="imports">
     <table class="lt"><thead><tr><th id="cW"></th><th id="cC"></th><th id="cF"></th><th id="cS"></th><th id="cP"></th><th id="cB"></th><th></th></tr></thead><tbody id="rows"></tbody></table>
   </div>
 </main>
@@ -80,6 +81,7 @@ async function list(){
       <td>${esc(j.by?j.by.name||j.by.email:'')}</td><td><button class="det-btn" type="button" data-o="${esc(j.id)}">${esc(T.open)}</button></td></tr>`).join(''):`<tr><td colspan="7" class="empty">${esc(T.none)}</td></tr>`;
     $('rows').querySelectorAll('tr[data-id]').forEach(tr=>tr.onclick=()=>show(tr.dataset.id));
   }catch(e){$('rows').innerHTML=`<tr><td colspan="7" class="empty">${esc(errText(e))}</td></tr>`;if(e.status===401)location.href='/auth/?view=login&next='+encodeURIComponent(location.pathname+location.search);}
+  CliaGate.ready('imports');   // 첫 목록 전엔 빈 표를 안 보인다 (shared/clia-gate.js)
 }
 // ── 하나 보기 (진행 · 행별 결과) ──
 function show(id){qs.set('id',id);history.replaceState(null,'','?'+qs.toString());detail();}
@@ -147,8 +149,9 @@ $('new').onclick=()=>{
 (async()=>{CliaAdmin.mount({sec:'imports',lang:L});
   document.title='CLIA · '+T.title;$('h').textContent=T.title;$('tpl').textContent=T.tpl;$('new').textContent=T.new;
   [['cW','when'],['cC','corp'],['cF','file'],['cS','status'],['cP','progress'],['cB','by']].forEach(([id,k])=>$(id).textContent=T[k]);
-  try{const ME=await api('/api/v1/auth/me');if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
-  await list();if(qs.get('id'))detail();
+  const ls=list();   // 목록과 내 계정을 한꺼번에 (전엔 차례로)
+  try{const ME=await CliaGate.me();if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
+  await ls;if(qs.get('id'))detail();
 })();
 </script>
 </body></html>

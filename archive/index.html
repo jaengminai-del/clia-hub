@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PDP Clinic</title>
+<script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 숫자 칸 · 카드는 데이터가 온 뒤에 -->
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/bulk/bulk-market.css">
@@ -71,6 +72,16 @@ button,select,input{font:inherit;color:inherit}
 .all .sk b{color:var(--g400)}.all .sk i{color:var(--g500)}.all .sk.only b{color:var(--g900)}
 .all .sl{font-size:20px;color:var(--g300);line-height:1}.all .nl{font-size:12px;color:var(--g500)}
 .all .lbar{height:5px;border-radius:999px;background:var(--g200);overflow:hidden}.all .lbar i{display:block;height:100%;border-radius:999px;background:var(--g900)}
+/* 맨 위 기준 숫자 (2026-12-09 3P 주간회의): 기준 시점 Live · 제외 · 개선 대상 세 칸 + 작은 줄 (그 엑셀의 SKU 수 · 다시 Live). 막대 없음 */
+.all .nums3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-variant-numeric:tabular-nums}
+.all .nums3>*{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:0;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:start}
+.all .nums3 i{font-size:12px;color:var(--g500);max-width:100%;overflow-wrap:break-word}.all .nums3 [data-n=target] b{color:var(--heritage)}
+.all .nums3 button{cursor:pointer}.all .nums3 button:hover i,.all .nums3 button.on i{color:var(--g900)}.all .nums3 button.on i{font-weight:600}
+.all .sub{font-size:12px;color:var(--g500);font-variant-numeric:tabular-nums}.all .sub button{border:0;background:none;padding:0;font:inherit;color:var(--g900);text-decoration:underline;text-underline-offset:2px;cursor:pointer}.all .sub button[aria-pressed=true]{font-weight:600}
+.cm2 em.n0::before{content:none}
+.vl .hb{display:flex;align-items:center;flex-wrap:wrap;gap:12px}.vl .hb select{height:28px;padding:0 8px;border:1px solid var(--g300);border-radius:999px;background:#fff;font-size:12.5px;color:var(--g900);cursor:pointer}
+.vl .xr{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--g500)}
+.xl .xup select{height:30px;padding:0 10px;border:1px solid var(--g300);border-radius:999px;background:#fff;font-size:13px}
 /* 업로드 결과 한 줄 (다음 업로드나 ✕ 전까지) */
 .res{flex:none;position:relative;display:flex;align-items:center;gap:10px;padding:7px 12px 7px 16px;background:#EEF6EC;border-bottom:1px solid var(--line);font-size:13px;overflow:hidden}
 .res.bad{background:#FCEFF1;color:var(--heritage)}.res.busy{background:#fff}.res.same{background:var(--g100);color:var(--g700)}
@@ -194,14 +205,14 @@ button,select,input{font:inherit;color:inherit}
   <button class="x" id="close" type="button" hidden aria-label="Close">✕</button>
 </div>
 <div class="body">
-  <aside class="side" id="side">
+  <aside class="side" id="side" data-await="clinic">
     <div class="all" id="all" hidden></div>
     <div class="tg" id="tiles" role="group"></div>
     <div id="secs"></div>
   </aside>
   <div class="right">
     <div class="res" id="res" hidden><span class="rt" id="resT"></span><span class="sp"></span><span class="rt" id="resR"></span><button class="rx" id="resX" type="button" aria-label="Close">✕</button><i class="bar" id="resBar"></i></div>
-    <div class="lst" id="lst"></div>
+    <div class="lst" id="lst" data-await="clinic"></div>
   </div>
 </div>
 <div class="vw" id="vw" hidden role="dialog" aria-modal="true">
@@ -221,6 +232,9 @@ button,select,input{font:inherit;color:inherit}
     <div class="xup" id="xup"><button class="btn pri" id="up" type="button"></button><span id="upHint"></span></div>
     <h3 id="histH"></h3>
     <div class="ups" id="ups"></div>
+    <h3 id="skH"></h3>
+    <div class="xup" id="skUp"><select id="skWhy"></select><button class="btn" id="skBtn" type="button"></button><input type="file" id="skFile" accept=".xlsx" hidden><span id="skRes"></span></div>
+    <div class="ups" id="skips"></div>
   </div></div>
 </div>
 <div class="drop" id="dropV" hidden><div id="dropT"></div></div>
@@ -299,6 +313,15 @@ button,select,input{font:inherit;color:inherit}
     de: { mn: { main: 'Basis', latest: 'Basis · neueste', pin: 'Als Basis', unpin: 'Neueste verwenden' }, wm: { file: (m) => `${m}-Datei`, sw: (m) => `zu ${m} wechseln` }, unused: 'Nicht gezählt — neueste Excel zählt', dl: 'Herunterladen', xs: { regd: 'SKUs', ups: 'Excel-Uploads', last: 'Letzter Upload' }, xl: 'Excel verwalten', upHint: 'oder Datei hier ablegen', upHist: 'Upload-Verlauf', hc: { at: 'Hochgeladen', file: 'Excel-Datei', by: 'Von' }, stList: 'Live-Status' },
     ar: { mn: { main: 'الأساس', latest: 'الأساس · الأحدث', pin: 'اجعله الأساس', unpin: 'استخدم الأحدث' }, wm: { file: (m) => `ملف ${m}`, sw: (m) => `التبديل إلى ${m}` }, unused: 'لا يُحتسب — يُعتمد أحدث Excel', dl: 'تنزيل', xs: { regd: 'SKU', ups: 'ملفات Excel المرفوعة', last: 'آخر رفع' }, xl: 'إدارة Excel', upHint: 'أو أفلت الملف هنا', upHist: 'سجل الرفع', hc: { at: 'وقت الرفع', file: 'ملف Excel', by: 'بواسطة' }, stList: 'حالة Live' } };
   for (const k of Object.keys(TX)) Object.assign(TX[k], TX2[k]);
+  // 기준 숫자 · 제외 SKU · 다시 Live (2026-12-09)
+  const TX3 = {
+    en: { ex: 'Excluded', exAct: 'Exclude', target: 'To improve', again: 'Live again', inc: 'Include', exFile: 'Exclude from Excel', why: { local: 'Local-made', obs: 'OBS / retail only', other: 'Other' } },
+    ko: { ex: '제외', exAct: '제외하기', target: '개선 대상', again: '다시 Live', inc: '포함', exFile: '엑셀로 제외', why: { local: '현지 자체 제작', obs: 'OBS·유통 전용', other: '기타' } },
+    th: { ex: 'ยกเว้น', exAct: 'ยกเว้น', target: 'ต้องปรับปรุง', again: 'กลับมา Live', inc: 'รวม', exFile: 'ยกเว้นจาก Excel', why: { local: 'ผลิตเองในประเทศ', obs: 'OBS / ค้าปลีกเท่านั้น', other: 'อื่นๆ' } },
+    de: { ex: 'Ausgeschlossen', exAct: 'Ausschließen', target: 'Zu verbessern', again: 'Wieder live', inc: 'Einbeziehen', exFile: 'Aus Excel ausschließen', why: { local: 'Lokal erstellt', obs: 'Nur OBS / Handel', other: 'Andere' } },
+    ar: { ex: 'مستبعد', exAct: 'استبعاد', target: 'للتحسين', again: 'نشط مجددًا', inc: 'تضمين', exFile: 'استبعاد من Excel', why: { local: 'محلي الصنع', obs: 'OBS / للبيع بالتجزئة فقط', other: 'أخرى' } } };
+  for (const k of Object.keys(TX)) { Object.assign(TX[k], TX3[k]); TX[k].tiles.excluded = TX3[k].ex; }
+  const WHY = ['local', 'obs', 'other'];
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
   const CHECK_POLL = 2000;   // 이미지를 뒤에서 재는 동안 확인 간격
@@ -307,7 +330,7 @@ button,select,input{font:inherit;color:inherit}
   const bdi = (x) => `<bdi>${esc(x)}</bdi>`;
   document.documentElement.lang = L; document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
   const S = { country: CORPS.includes(qs.get('country')) ? qs.get('country') : 'th', market: qs.get('market') === 'lazada' ? 'lazada' : 'shopee',
-    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, group: 'fix', p: '', seq: 0, next: null, loading: false,
+    batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, group: 'fix', p: '', again: false, seq: 0, next: null, loading: false,
     sel: null, selKey: '', width: 873, items: [], dp: null, dseq: 0 };
   const api = async (u, o) => { const r = await fetch(u, o); const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || r.status), { d }); return d; };
   const query = () => { const p = new URLSearchParams({ market: S.market, country: S.country, status: 'live' }); if (S.batch) p.set('batch', S.batch); return p; };
@@ -319,10 +342,11 @@ button,select,input{font:inherit;color:inherit}
   $('cc').innerHTML = CORPS.map((c) => `<option value="${c}">${c.toUpperCase()}</option>`).join('');
   $('cc').value = S.country;
   $('up').textContent = T.up; $('dropT').textContent = T.drop; $('xlBtn').textContent = T.xl; $('xlT').textContent = T.xl; $('upHint').textContent = T.upHint;
+  $('skBtn').textContent = T.exFile; $('skWhy').innerHTML = WHY.map((k) => `<option value="${k}">${esc(T.why[k])}</option>`).join(''); $('skWhy').setAttribute('aria-label', T.ex);
   $('vwFix').textContent = T.tiles.fix; $('vwGood').textContent = T.tiles.good; $('vwUndo').textContent = T.undo;
   $('vwPrev').setAttribute('aria-label', L === 'ar' ? T.next : T.prev); $('vwNext').setAttribute('aria-label', L === 'ar' ? T.prev : T.next);
   if (EMBED) { $('close').hidden = false; $('close').onclick = () => parent.postMessage('clia-archive-close', '*'); }
-  const reset = () => { S.group = 'fix'; S.p = ''; S.sel = null; S.selKey = ''; };
+  const reset = () => { S.group = 'fix'; S.p = ''; S.again = false; S.sel = null; S.selKey = ''; };
   $('mk').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b && b.dataset.m !== S.market) { S.market = b.dataset.m; reset(); load(); } };
   $('resT').onclick = (e) => { const b = e.target.closest('.sw[data-m]'); if (b && b.dataset.m !== S.market) { S.market = b.dataset.m; $('res').hidden = true; reset(); load(); } };
   $('cc').onchange = () => { S.country = $('cc').value; S.batch = null; reset(); load(); };
@@ -337,7 +361,7 @@ button,select,input{font:inherit;color:inherit}
     const g = d.groups || {};
     const tk = ['fix', 'review', 'good', ...(g.downloaded ? ['downloaded'] : [])];   // Downloaded 는 0 이면 칸을 안 그림 · 있으면 4칸이 한 줄에
     $('tiles').classList.toggle('n4', tk.length === 4);
-    $('tiles').innerHTML = tk.map((k) => `<button type="button" class="st${k === 'fix' ? ' fx' : ''}${S.group === k ? ' on' : ''}" data-g="${k}" aria-pressed="${S.group === k}"><b>${g[k] || 0}</b><span>${esc(T.tiles[k])}</span></button>`).join('');
+    $('tiles').innerHTML = tk.map((k) => `<button type="button" class="st${k === 'fix' ? ' fx' : ''}${S.group === k && !S.again ? ' on' : ''}" data-g="${k}" aria-pressed="${S.group === k && !S.again}"><b>${g[k] || 0}</b><span>${esc(T.tiles[k])}</span></button>`).join('');
     const r = (d.rail || {})[S.group] || {};
     const shown = new Set(d.railKeys || Object.values(RAIL).flat());   // 그 나라에 해당 없는 문제는 숨김 (CLINIC_RULES)
     S.notInLatest = new Set(d.notInLatest || []); S.live = (d.statuses || {}).live || 0; S.allN = Object.values(d.statuses || {}).reduce((x, y) => x + y, 0);
@@ -361,15 +385,24 @@ button,select,input{font:inherit;color:inherit}
     //   아래 숫자 칸(Needs fix · Review · Good)은 Live 상품 안에서 센다
     const st = d.statuses || {}, hasSt = (st.live || 0) + (st['not-live'] || 0) > 0;
     const sk = (c) => `<span class="sk${c}"><b>${S.allN}</b><i>${esc(T.xs.regd)}</i></span>`;
-    $('all').innerHTML = !S.allN ? '' : hasSt
-      ? `<div class="nums"><span class="lv"><b>${S.live}</b><i>${esc(T.res.live)}</i></span><span class="sl" aria-hidden="true">/</span>${sk('')}</div>`
-        + `<div class="lbar" role="img" aria-label="${S.live} / ${S.allN}"><i style="width:${(100 * S.live / S.allN).toFixed(2)}%"></i></div>`
+    // 2026-12-09 (3P 주간회의): 기준 시점 Live · 제외(Live 중) · 개선 대상(Live − 제외 중 Needs fix + Review) — 결정에 쓰는 숫자만 크게.
+    //   그 엑셀의 SKU 수는 아래 작은 줄 · 다시 Live(앞 기준 Not live → 지금 Live)는 누르면 그것만
+    const b = d.base, exOn = S.group === 'excluded' && !S.again;
+    $('all').innerHTML = !S.allN ? '' : hasSt && b
+      ? `<div class="nums3"><span data-n="live"><b>${b.live}</b><i>${esc(T.res.live)}${b.at ? ` · ${esc(mday(b.at))}` : ''}</i></span>`
+        + `<button type="button" data-n="excluded" class="${exOn ? 'on' : ''}" aria-pressed="${exOn}"><b>${b.excluded}</b><i>${esc(T.ex)}</i></button>`
+        + `<span data-n="target"><b>${b.target}</b><i>${esc(T.target)}</i></span></div>`
+        + `<div class="sub">${b.skus} ${esc(T.xs.regd)}${b.again || S.again ? ` · <button type="button" id="again" aria-pressed="${S.again}">${esc(T.again)} ${b.again}</button>` : ''}</div>`
       : `<div class="nums">${sk(' only')}<span class="nl">${esc(T.nolive)}</span></div>`;
     $('all').hidden = !S.allN;
     $('data').classList.toggle('old', Number.isFinite(at) && Date.now() - at > 7 * 864e5);
     return d;
   }
-  $('tiles').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) { S.group = b.dataset.g; S.p = ''; load(); } };
+  $('tiles').onclick = (e) => { const b = e.target.closest('[data-g]'); if (b) { S.group = b.dataset.g; S.p = ''; S.again = false; load(); } };
+  $('all').onclick = (e) => {
+    if (e.target.closest('[data-n="excluded"]')) { S.group = S.group === 'excluded' && !S.again ? 'fix' : 'excluded'; S.p = ''; S.again = false; load(); return; }
+    if (e.target.closest('#again')) { S.again = !S.again; S.p = ''; if (S.group === 'excluded') S.group = 'fix'; load(); }
+  };
   $('secs').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.p = S.p === b.dataset.p ? '' : b.dataset.p; load(); } };
 
   // ── 선택 (Needs fix 는 처음에 전부 선택) ──
@@ -412,7 +445,7 @@ button,select,input{font:inherit;color:inherit}
     return `<div class="cd${x.group === 'downloaded' ? ' dim' : ''}${ok ? ' ok' : ''}" tabindex="0" role="button" data-pid="${esc(x.pid)}">
     <input class="ck" type="checkbox" aria-label="${esc(x.model || x.pid)}"${S.sel && S.sel.has(x.pid) ? ' checked' : ''}>${x.pn && !ok ? `<span class="n">${x.pn}</span>` : ''}
     <div class="cv">${pdpHtml(x.view)}</div>
-    <div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b>${ok ? '' : `<span class="${x.pn ? '' : 'ok'}">${line(x) || esc(x.group === 'downloaded' ? T.tiles.downloaded : T.good)}</span>`}${setBy(x) ? `<em>${esc(setBy(x))}</em>` : ''}</div></div>`; };
+    <div class="cm2"><b>${esc(x.model || x.sku || x.pid)}</b>${x.skip ? `<span class="ok">${esc(T.ex)} · ${esc(T.why[x.skip] || '')}</span>` : ok ? '' : `<span class="${x.pn ? '' : 'ok'}">${line(x) || esc(x.group === 'downloaded' ? T.tiles.downloaded : T.good)}</span>`}${x.again ? `<em class="n0">${esc(T.again)}</em>` : ''}${setBy(x) ? `<em>${esc(setBy(x))}</em>` : ''}</div></div>`; };
   // 사람이 정한 것: 'Set by you' (다른 사람이면 이름) · 계정 기능이 꺼져 있어 누군지 모르면 'Set manually'
   const setBy = (x) => (x.vd ? (!x.vdBy ? T.setManual : x.vdMine ? T.setYou : T.setBy(x.vdName || x.vdBy)) : '');
   // 문제 이미지가 아래에 있으면 카드가 그 자리부터 보이게
@@ -421,7 +454,7 @@ button,select,input{font:inherit;color:inherit}
   const scale = (root) => root.querySelectorAll('.cv').forEach((cv) => cv.style.setProperty('--k', (cv.clientWidth / S.width).toFixed(4)));
 
   async function page(my, offset) {
-    const p = query(); p.set('group', S.group); if (S.p) p.set('p', S.p); p.set('offset', offset); p.set('limit', 30); p.set('view', '1');
+    const p = query(); if (S.again) p.set('again', '1'); else p.set('group', S.group); if (S.p) p.set('p', S.p); p.set('offset', offset); p.set('limit', 30); p.set('view', '1');
     let d; try { d = await api('/api/v1/archive/list?' + p); } catch (_) { d = { items: [], total: 0, next: null }; }
     if (my !== S.seq) return null;
     S.next = d.next;
@@ -431,6 +464,7 @@ button,select,input{font:inherit;color:inherit}
     const my = ++S.seq;
     document.querySelectorAll('#mk button').forEach((b) => b.classList.toggle('on', b.dataset.m === S.market));
     const [, d] = await Promise.all([summary(my), page(my, 0), initSel()]);
+    if (window.CliaGate) CliaGate.ready('clinic');   // 첫 결과 전엔 빈 칸 · 「0」 을 안 보인다 (shared/clia-gate.js)
     if (!d) return;
     $('batch').hidden = !d.batch; if (d.batch) $('batchN').textContent = d.batch.fileName;
     S.items = d.items; S.total = d.total;
@@ -565,8 +599,36 @@ button,select,input{font:inherit;color:inherit}
           ? `<a href="/api/v1/archive/upload/file?${new URLSearchParams({ market: S.market, country: S.country, upload: u.upload })}" download="${esc(u.fileName)}">${esc(T.dl)}</a>` : ''}</span></td></tr>`).join('')}</tbody></table>`;
     }
     $('xl').hidden = !open;
-    if (open) $('xlX').focus();
+    if (open) { $('xlX').focus(); skips(); }
   }
+  // 제외 SKU 목록 (2026-12-09): 모델 · 상품 ID · 사유 · (누가) · 언제 · Include — 엑셀로 여럿을 한 번에 (고른 사유로)
+  async function skips() {
+    const my = `${S.market}-${S.country}`;
+    let d; try { d = await api('/api/v1/archive/excluded?' + new URLSearchParams({ market: S.market, country: S.country })); } catch (_) { d = { items: [] }; }
+    if (my !== `${S.market}-${S.country}`) return;
+    $('skH').innerHTML = `<span>${esc(T.ex)}</span><b>${d.items.length}</b>`;
+    $('skips').innerHTML = !d.items.length ? `<div class="no">${esc(T.none)}</div>` : `<table><tbody>${d.items.map((x) =>
+      `<tr><td class="f"><bdi>${esc(x.model || x.sku || x.pid)}</bdi><i><bdi>${esc(x.pid)}</bdi></i>${x.status !== 'live' ? `<i>${esc(x.status === 'not-live' ? T.res.notLive : T.nolive)}</i>` : ''}</td><td class="d">${esc(T.why[x.why] || '')}</td>`
+      + `<td class="w"><bdi>${esc(x.by || '')}</bdi></td><td class="w"><bdi>${esc(mtime(x.at))}</bdi></td><td class="dl"><button type="button" class="pin" data-inc="${esc(x.pid)}">${esc(T.inc)}</button></td></tr>`).join('')}</tbody></table>`;
+  }
+  $('skips').addEventListener('click', async (e) => {
+    const b = e.target.closest('button[data-inc]'); if (!b) return;
+    b.disabled = true;
+    try { await api('/api/v1/archive/exclude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pids: [b.dataset.inc], why: null }) }); }
+    catch (_) { b.disabled = false; return; }
+    S.sel = null; S.selKey = ''; await load(); skips();
+  });
+  $('skBtn').onclick = () => $('skFile').click();
+  $('skFile').onchange = async () => {
+    const f = $('skFile').files[0]; $('skFile').value = ''; if (!f) return;
+    $('skBtn').disabled = true; $('skRes').textContent = T.uploading;
+    let d = {};
+    try { const r = await fetch(`/api/v1/archive/exclude/upload?${new URLSearchParams({ market: S.market, country: S.country, why: $('skWhy').value, name: f.name })}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }); d = await r.json().catch(() => ({})); }
+    catch (_) { d = { status: 'skip', code: 'network' }; }
+    $('skBtn').disabled = false;
+    $('skRes').textContent = d.status === 'excluded' ? `✓ ${f.name} · ${T.ex} ${d.found}` : `✕ ${f.name} · ${T.err[d.code] || T.err.not_recorded}`;
+    if (d.status === 'excluded') { S.sel = null; S.selKey = ''; await load(); skips(); }
+  };
   // 주소 #excel = Excel 관리 화면 (브라우저 뒤로 가기로도 닫힘 · 주소로 바로 열 수 있음)
   const xlOn = () => location.hash === '#excel';
   let xlPushed = false;
@@ -662,7 +724,7 @@ button,select,input{font:inherit;color:inherit}
   // 맨 위: n / N · 진행 막대 · 판정 버튼 (지금 판정은 눌린 모양) · Undo · 카드 위 모델 · 상품 ID · 'Set by you'
   function head() {
     const x = cur(), N = Math.max(S.total || 0, S.items.length);
-    $('vwN').innerHTML = `<span class="g">${esc(T.tiles[S.group] || '')}</span> · <b>${bdi(V.i + 1)}</b> <span>/ ${bdi(N)}</span>`;
+    $('vwN').innerHTML = `<span class="g">${esc(S.again ? T.again : T.tiles[S.group] || '')}</span> · <b>${bdi(V.i + 1)}</b> <span>/ ${bdi(N)}</span>`;
     $('vwProg').style.width = `${((V.i + 1) / Math.max(1, N)) * 100}%`;
     $('vwFix').setAttribute('aria-pressed', String(x.vd === 'fix')); $('vwGood').setAttribute('aria-pressed', String(x.vd === 'good'));
     $('vwUndo').hidden = !x.vd;
@@ -680,8 +742,11 @@ button,select,input{font:inherit;color:inherit}
         + `<div class="hb"><button type="button" data-h="0">${esc(T.issues)}</button></div>`;
       return;
     }
+    // 제외 (2026-12-09): 사유 하나 고르기 → 저장 (그 장에 머문다) · 제외한 것은 '제외 · 사유' + Include
+    const xr = x.skip ? `<span class="xr"><span>${esc(T.ex)} · ${esc(T.why[x.skip] || '')}</span><button type="button" data-inc>${esc(T.inc)}</button></span>`
+      : `<select data-x aria-label="${esc(T.exAct)}"><option value="">${esc(T.exAct)}</option>${WHY.map((k) => `<option value="${k}">${esc(T.why[k])}</option>`).join('')}</select>`;
     vl.innerHTML = (v && v.problems.length ? v.problems.map((p, k) => `<button type="button" data-k="${k}" class="${p.level === 'review' ? 'rv' : ''}${V.sel === k ? ' on' : ''}"><span class="no">${k + 1}</span><span>${esc(ptext(p))}</span></button>`).join('')
-      : `<div class="ok">${esc(T.good)}</div>`) + `<div class="hb"><button type="button" data-h="1">${esc(T.hist)}</button></div>`;
+      : `<div class="ok">${esc(T.good)}</div>`) + `<div class="hb"><button type="button" data-h="1">${esc(T.hist)}</button>${xr}</div>`;
   }
   // 마킹: 목록 위에 마우스(V.inL) 또는 고정한 줄(V.sel) 이 있을 때만 · 진하게 = 마우스가 올라간 줄, 없으면 고정한 줄 → 그 자리로 스크롤
   let lastStrong = -1;
@@ -707,7 +772,19 @@ button,select,input{font:inherit;color:inherit}
     try { V.hist = await api('/api/v1/archive/item?' + p); } catch (_) { return; }
     side(); marks();
   }
+  // 제외 · 포함 (2026-12-09) — 숫자 · 묶음은 닫을 때 다시 (V.changed)
+  async function skipOne(why) {
+    if (V.busy) return;
+    const x = cur(); V.busy = true;
+    try { await api('/api/v1/archive/exclude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pids: [x.pid], why }) }); }
+    catch (e) { V.busy = false; side(); alert((e.d && e.d.error) || e.message); return; }
+    V.busy = false; V.changed = true;
+    if (why) { x.skip = why; if (S.sel) S.sel.delete(x.pid); } else delete x.skip;
+    fixBtn(); side();
+  }
+  $('vwL').addEventListener('change', (e) => { const sl = e.target.closest('select[data-x]'); if (sl && sl.value) skipOne(sl.value); });
   $('vwL').addEventListener('click', (e) => {
+    if (e.target.closest('[data-inc]')) return skipOne(null);
     const b = e.target.closest('[data-k]'); if (b) return pin(+b.dataset.k);
     const h = e.target.closest('[data-h]'); if (h) { if (h.dataset.h === '1') hist(); else { V.hist = null; side(); marks(); } return; }
     const vb = e.target.closest('[data-v]'); if (vb) hist(+vb.dataset.v);

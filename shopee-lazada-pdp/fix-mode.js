@@ -117,6 +117,7 @@
     if (can && !/^⏳/.test(save.textContent)) save.textContent = u.state === 'retry' ? tx('Retry') : tx('Save');
     if (can && u.state === 'retry') save.disabled = false;
     $('btnEditMode').hidden = !can;
+    document.documentElement.classList.toggle('fx-ro', !!u && !can);   // 편집 꺼짐 (Approved 등): 「Drag to reorder …」 안내 숨김 (2026-12-09 목업)
   }
   const label = (u) => ({ changes: 'Changes requested', retry: 'Changes requested', fixing: 'Preparing again', fixed: 'Fixed', approved: 'Approved', removed: 'Removed' }[u.state] || '');
 

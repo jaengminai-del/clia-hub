@@ -127,11 +127,27 @@
         const d = v && v.data, s = d && d.shot;
         if (!s || !s.w) { body.innerHTML = `<div class="dk-pop-none"><p>${e(T.noShot)}</p>${f && f.url ? `<a href="${e(f.url)}" target="_blank" rel="noopener noreferrer">${e(T.open)}</a>` : ''}</div>`; return; }
         const top = s.top || 0, bot = s.bottom || s.h, src = s.src || `/media/fullshot/${s.key}.jpg`;
-        body.innerHTML = `<div class="dk-pop-crop" aria-busy="true" style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}"><img src="${e(src)}" width="${s.w}" height="${s.h}" style="margin-top:-${(top / s.w * 100).toFixed(4)}%" alt="${e(T.lg)}"></div>`;
+        // 위 조각부터 (2026-12-09 장혁 「10초 동안 회색」): 960×7791 한 장(2~3MB)을 다 받기 전엔 안 보였다 → 서버가 높이 1000 씩 자른 WebP 를
+        //   위에서부터 쌓는다 (slice-preview.js /media/fullshot-t). 조각이 하나라도 안 오면 예전처럼 한 장으로
+        const ver = /[?&]v=(\d+)/.exec(src), step = 1000;
+        const one = () => `<img src="${e(src)}" width="${s.w}" height="${s.h}" style="margin-top:-${(top / s.w * 100).toFixed(4)}%" alt="${e(T.lg)}">`;
+        const tiles = () => {
+          const i0 = Math.floor(top / step), i1 = Math.floor((Math.max(top + 1, bot) - 1) / step), out = [];
+          for (let i = i0; i <= i1; i++) out.push(`<img src="/media/fullshot-t/${e(s.key)}/${ver[1]}/${i}.webp" width="${s.w}" height="${Math.min(step, s.h - i * step)}" alt="${i === i0 ? e(T.lg) : ''}"${i === i0 ? ' fetchpriority="high"' : i > i0 + 1 ? ' loading="lazy"' : ''}>`);   // 위 두 조각만 바로, 나머지는 스크롤해 다가갈 때 (2Mbps 측정 11초 → 1.2~1.5초)
+          return `<div class="dk-pop-tiles" style="margin-top:-${((top - i0 * step) / s.w * 100).toFixed(4)}%">${out.join('')}</div>`;
+        };
+        const tiled = !!(ver && /^[0-9a-f]{20}$/.test(s.key || '') && s.h);
+        body.innerHTML = `<div class="dk-pop-crop" aria-busy="true" style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}">${tiled ? tiles() : one()}</div>`;
         // 캡처 그림 (2026-12-09 장혁 「PDP 가 안 보임」): 오는 동안은 회색 · 못 받으면 빈 흰 칸 대신 짧은 상태 문구 + 다시 시도 (#178)
-        const crop = body.querySelector('.dk-pop-crop'), im = crop.querySelector('img');
-        const ok = () => crop.removeAttribute('aria-busy');
-        if (im.complete && im.naturalWidth) ok(); else { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', () => fail(my, k, it), { once: true }); }
+        const crop = body.querySelector('.dk-pop-crop');
+        const watch = (whole) => {
+          const im = crop.querySelector('img'), ok = () => crop.removeAttribute('aria-busy');
+          if (im.complete && im.naturalWidth) ok(); else im.addEventListener('load', ok, { once: true });
+          if (whole) { im.addEventListener('error', () => fail(my, k, it), { once: true }); return; }
+          let gone = false;
+          crop.querySelectorAll('img').forEach((x) => x.addEventListener('error', () => { if (gone || my !== seq) return; gone = true; crop.setAttribute('aria-busy', 'true'); crop.innerHTML = one(); watch(true); }, { once: true }));
+        };
+        watch(!tiled);
         data = d; bind();
       } catch (_) { fail(my, k, it); }
     }

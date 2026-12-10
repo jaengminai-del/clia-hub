@@ -112,6 +112,13 @@ const gateFor = (role) => async (req, res, next) => {
   res.set('Referrer-Policy', 'no-referrer');
   const r = await resolve(req.params.token, req.ip, role);
   if (!r.j) return res.status(r.status).json({ error: ERR[r.code], code: r.code });
+  // 검토 링크는 로그인한 사람만 (2026-12-10 장혁님 — 이름만 적고 들어가는 방식은 없앰). 승인 대기 · 비밀번호 바꾸기 전 계정도 못 본다.
+  //   계정 기능이 꺼진 서버(ACCOUNTS off)는 로그인이 없으니 예전처럼 (Fix 링크는 이번 범위 밖 — 그대로)
+  if (!role && require('./auth/guard').accounts()) {
+    const u = req.user;
+    if (!u || u.kind !== 'user') return res.status(401).json({ error: 'Sign in to review', code: 'login_required' });
+    if (u.status !== 'active') return res.status(403).json({ error: 'Your account is not active yet', code: u.status === 'must_change' ? 'password_change_required' : 'pending' });
+  }
   req.share = r;
   next();
 };
@@ -121,6 +128,7 @@ const gate = gateFor(''), fixGate = gateFor('fix');
 function shareView(j, rec) {
   const v = bulkJobs.jobView(j);
   for (const k of ['id', 'upload', 'file', 'fileName', 'notify', 'skus', 'share']) delete v[k];
+  if (v.createdBy) v.createdBy = { name: v.createdBy.name || '', org: v.createdBy.org || '', at: v.createdBy.at || 0 };   // 만든 사람은 이름 · 소속만 (계정 id 는 빼고)
   return { ...v, role: 'share', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } };
 }
 
@@ -130,7 +138,8 @@ router.post('/api/v1/bulk/jobs/:job/share', async (req, res) => {
   if (!j) return res.status(404).json({ error: 'job not found' });
   if (!j.check) return res.status(400).json({ error: 'only Check jobs can be shared', code: 'not_check' });
   const role = roleOf((req.body || {}).role);
-  const { token, rec } = await create(j, (req.body || {}).by, role);
+  const who = require('./auth/guard').actorOf(req), { token, rec } = await create(j, who.by || (req.body || {}).by, role);
+  reviewLog.append([{ job: j.id, action: 'share', by: who.by || (req.body || {}).by || '', org: who.org, actor: who.actor, via: 'direct', share: rec.id, comment: role || '' }]).catch(() => {});   // Activity (2026-12-10)
   console.log(`[bulk-share] on ${j.id} ${role || 'share'}=${rec.id} until ${new Date(rec.expiresAt).toISOString()}`);
   res.set('Cache-Control', 'no-store');
   res.json({ url: role === 'fix' ? `/bulk/f/${token}` : `/bulk/s/${token}`, role, id: rec.id, createdAt: rec.createdAt, expiresAt: rec.expiresAt, days: DAYS() });
@@ -232,27 +241,27 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
   const action = String(b.action || '');
   if (!SHARE_ACTIONS.has(action)) return res.status(403).json({ error: 'not allowed with a shared link', code: 'share_forbidden' });
-  const by = String(b.by || '').trim().slice(0, 120);
+  const who = require('./auth/guard').actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);   // 로그인한 사람은 계정 이름 · 소속 (2026-12-10) — 적은 이름은 로그인 안 했을 때만
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 5000);
-  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, comment: b.comment, pos: b.pos, annotations: b.annotations })
+  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: 'share', share: rec.id, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations })
     .catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(shareView(j, rec));
 });
 router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
-  const by = String(b.by || '').trim().slice(0, 120);
+  const who = require('./auth/guard').actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
-  const r = await bulkJobs.finalCheck(j, b.checklist, by, { via: 'share', share: rec.id }).catch((e) => ({ error: e.message, status: 500 }));
+  const r = await bulkJobs.finalCheck(j, b.checklist, by, { via: 'share', share: rec.id, actor: who.actor, org: who.org, bu: b.bu || undefined }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(shareView(j, rec));
 });
 router.get('/api/v1/share/:token/events', gate, async (req, res) => {
   const row = req.query.row != null ? parseInt(req.query.row, 10) : undefined;
-  const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
-  const evs = await reviewLog.forJob(req.share.j.id, { row, limit });
-  res.json({ events: evs.map(({ job, ...x }) => x) });   // 작업 id 는 빼고
+  const limit = Math.max(1, Math.min(500, parseInt(req.query.limit, 10) || 50));   // Activity 는 작업 전체 (소유자 화면과 같은 500)
+  const evs = await reviewLog.withNames(await reviewLog.forJob(req.share.j.id, { row, limit }));   // 옛 기록의 이메일 → 계정 이름 · 소속 (2026-12-10)
+  res.json({ events: evs.map(({ job, actor, ...x }) => x) });   // 작업 id · 계정 id 는 빼고
 });
 
 // ── 수정용 링크 (Fix = Build, 2026-12-08): 작업당 하나 · 이름 한 번 — 이 작업의 Fix 모드 빌더만 (승인 · 결정 · 엑셀 받기 · 다른 작업 없음) ──
@@ -276,9 +285,9 @@ router.get('/api/v1/fix/:token/pdp', fixGate, async (req, res) => {
 });
 router.post('/api/v1/fix/:token/save', fixGate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
-  const by = String(b.by || '').trim().slice(0, 120);
+  const who = require('./auth/guard').actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'name required', code: 'name_required' });
-  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, by).catch((e) => ({ status: 500, error: e.message }));
+  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, by, who.org).catch((e) => ({ status: 500, error: e.message }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json({ ...bulkJobs.fixView(j), role: 'fix', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } });
 });

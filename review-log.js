@@ -22,7 +22,8 @@ const cleanSlug = (s) => path.basename(String(s || ''));
 const slugFile = (slug) => path.join(require('./crawler-routes').OUT_DIR, cleanSlug(slug), 'approval-events.jsonl');
 const jobFile = (job) => path.join(JOB_DIR(), `${job}.jsonl`);
 const store = () => require('./crawl-store');
-const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail', 'fixed', 'final_check']);
+const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail', 'fixed', 'final_check',
+  'upload', 'reattach', 'edit', 'share', 'download']);   // 작업 기록 (2026-12-10 「Activity」): 업로드 · 엑셀 다시 첨부 · 제품 수정 · 공유 링크 만들기 · 받기
 const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 
 /** 어느 PDP 위치인지 (화면이 보낸 것 — 숫자만 남긴다): { slice, of, issue, kind } */
@@ -52,15 +53,18 @@ function make(e) {
     rows: Array.isArray(e.rows) ? e.rows.filter(Number.isInteger).slice(0, 200) : [],
     slug: e.slug ? cleanSlug(e.slug) : '', slugs: Array.isArray(e.slugs) ? e.slugs.map(cleanSlug).slice(0, 20) : [],
     model: str(e.model, 120), channel: str(e.channel, 20),
-    action: e.action, by: str(e.by, 120).trim(), actor: e.actor ? str(e.actor, 40) : null,   // 로그인한 사람의 계정 id (auth/ — 2026-12-02). 공유 링크 · 로그인 전은 null
+    action: e.action, by: str(e.by, 120).trim(), ...(e.org ? { org: str(e.org, 60) } : {}), actor: e.actor ? str(e.actor, 40) : null,   // org: 소속 한 줄 (2026-12-10)
+      // 로그인한 사람의 계정 id (auth/ — 2026-12-02). 공유 링크 · 로그인 전은 null
     via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
+    ...(e.self ? { self: true } : {}),   // 본인 승인 — 만든 사람(createdBy)이 승인함 (2026-12-03)
     ...(Array.isArray(e.to) ? { to: e.to.map((x) => str(x, 254).toLowerCase()).slice(0, 10) } : {}),
     ...(Array.isArray(e.annotations) && e.annotations.length ? { annotations: cleanAnnotations(e.annotations) } : {}),
     // 승인 체크리스트 (2026-12-02): 항목별 true · 확인 방식 (개별 single · 일괄 bulk) — 없는 승인은 체크 기록 없음
     ...(e.action === 'approve' && (e.check === 'single' || e.check === 'bulk') ? { check: e.check, checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
     // Review complete 체크리스트 (2026-12-08): 작업당 한 번 — 받기 전에 네 항목
     ...(e.action === 'final_check' ? { checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
+    ...(e.action === 'final_check' && e.bu ? { bu: str(e.bu, 20), n: Number.isInteger(e.n) ? e.n : 0 } : {}),   // BU 별 (2026-12-10)
   };
 }
 
@@ -122,16 +126,32 @@ function forSlug(slug, { limit = 50 } = {}) {
   return parse(slugFile(slug)).reverse().slice(0, limit);
 }
 
+// 옛 기록의 이름 (2026-12-10 장혁 — 운영 Activity 에 「carpediem@hsad.co.kr」): 소속이 없는 기록의 by 가 계정 이메일이거나 계정 id(actor)가 있으면
+//   그 계정의 이름 · 소속으로 (새 기록과 같은 모양). 계정에 없으면 그대로 (이메일). 계정 기능이 꺼져 있으면 손대지 않는다 — 읽을 때만, 파일은 그대로
+const EMAILISH = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+async function withNames(evs) {
+  if (!evs.length || !require('./auth/guard').accounts()) return evs;
+  const store = require('./auth/store'), roles = require('./auth/roles');
+  try { await store.load(); } catch (_) { return evs; }
+  return evs.map((x) => {
+    if (x.org) return x;
+    const a = (x.actor && store.byId(x.actor)) || (EMAILISH.test(x.by || '') && store.byEmail(x.by)) || null;
+    if (!a || !a.name) return x;
+    const org = roles.orgLabel(a);
+    return { ...x, by: a.name, ...(org ? { org } : {}) };
+  });
+}
+
 const router = express.Router();
 router.get('/api/v1/review-events', async (req, res) => {
   const limit = Math.max(1, Math.min(500, parseInt(req.query.limit, 10) || 100));
   const row = req.query.row != null ? parseInt(req.query.row, 10) : undefined;
   if (req.query.job) {
     if (!jobOk(req.query.job)) return res.status(400).json({ error: 'bad job id' });
-    return res.json({ events: await forJob(req.query.job, { row, slug: req.query.slug ? cleanSlug(req.query.slug) : '', limit }) });
+    return res.json({ events: await withNames(await forJob(req.query.job, { row, slug: req.query.slug ? cleanSlug(req.query.slug) : '', limit })) });
   }
   if (req.query.slug) return res.json({ events: forSlug(req.query.slug, { limit }) });
   res.status(400).json({ error: 'job or slug required' });
 });
 
-module.exports = { router, append, forJob, forSlug, cleanPos, cleanAnnotations, ACTIONS };
+module.exports = { router, append, forJob, forSlug, withNames, cleanPos, cleanAnnotations, ACTIONS };

@@ -6,10 +6,9 @@
 (function () {
   const TX = window.BULK_TX;
   const qs = new URLSearchParams(location.search);
-  // 공유 링크 (2026-12-01, bulk-share.js · bulk-review.js): /bulk/s/<토큰> — 이 작업의 Review 만. 언어는 주소에 없으면 브라우저 언어
+  // 공유 링크 (2026-12-01, bulk-share.js · bulk-review.js): /bulk/s/<토큰> — 이 작업의 Review 만. 언어는 주소에 없으면 영어
   const SHARE = (/^\/bulk\/s\/([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname) || [])[1] || '';
-  const navLang = () => (navigator.languages || [navigator.language || '']).map((x) => String(x).slice(0, 2).toLowerCase()).find((x) => TX[x]);
-  const L = TX[qs.get('lang')] ? qs.get('lang') : (SHARE && navLang()) || 'en';
+  const L = TX[qs.get('lang')] ? qs.get('lang') : 'en';   // 기본 영어 (2026-12-03) — 공유 링크도 브라우저 언어로 바꾸지 않는다
   const T = TX[L];
   // 채널을 정해서 열었으면(CLIA·빌더의 Shopee / Lazada 버튼) 안내 문구의 'Shopee / Lazada' 를 그 채널 하나로 쓴다 (2026-11-19)
   const ONE_CH = { shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' }[qs.get('channel')] || '';
@@ -26,6 +25,16 @@
     return d;
   };
   const EMBED = qs.get('embed') === '1';
+  // 승인 권한(review.approve)이 없는 역할(뷰어)에게는 Check · Review 의 승인 버튼을 숨긴다 (2026-12-03, bulk/index.html .no-decide). 로그인 안 한 공유 링크는 그대로
+  //   담당 (2026-12-03): 수정 요청(review.changes — 요청자 · 승인자) · 빼기 · 다시 준비 · 공유 · 편집(bulk.run · build — 제작자 · 승인자)도 권한이 없으면 숨긴다
+  if (!SHARE) (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => {   // shared/clia-gate.js 가 부른 것을 같이 쓴다
+    if (!d || !d.user) return;
+    const c = d.user.caps || [], cl = document.body.classList;
+    if (!c.includes('review.approve')) cl.add('no-decide');
+    if (!c.includes('review.changes')) cl.add('no-changes');
+    if (!c.includes('bulk.run')) cl.add('no-run');
+    if (!c.includes('build')) cl.add('no-build');
+  }).catch(() => {});
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
   const core = () => ({ S, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
@@ -60,12 +69,12 @@
 
   // ── 1. 첨부 ──
   const drop = $('drop'), file = $('file');
-  drop.onclick = () => file.click();
+  drop.onclick = () => { S.prevJob = ''; file.click(); };
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]); };
+  drop.ondrop = (e) => { e.preventDefault(); S.prevJob = ''; drop.classList.remove('over'); if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]); };
   file.onchange = () => { if (file.files[0]) attach(file.files[0]); file.value = ''; };
-  $('again').onclick = () => { if (!S.busy) file.click(); };
+  $('again').onclick = () => { if (!S.busy) { S.prevJob = (S.job && S.job.id) || ''; file.click(); } };   // 엑셀 다시 첨부 — 새 작업 · 앞 작업 Activity 에 한 줄 (2026-12-10)
 
   function fail(code, extra) {
     const [title, body] = T['e_' + code] || TX.en['e_' + code] || T.e_other;
@@ -441,13 +450,15 @@
     // 알림 고르기: 오래 걸릴 작업(새로 등록 포함 또는 상품 40개 초과)에만
     // 버튼 하나: 끝났고 선택이 그대로면 '엑셀 받기', 아니면 '내보내기 / 다시 내보내기 (N)' — 늘 같은 자리
     // 검토·승인 (approvals.js): 잠금이 켜져 있고 승인 전 상품이 있으면 엑셀 받기를 잠근다
-    const apLock = !!(j && j.approval && j.approval.gate && j.approval.pending > 0);
-    const dlNow = !!(j && j.status === 'ready' && !S.busy && sameAsJob() && !apLock);
-    $('export').classList.toggle('hidden', dlNow || running);
+    // 승인이 다 끝나기 전엔 받기 잠김 (2026-12-09 — 일반 Bulk 도. 서버가 file 을 주지 않는다) — 버튼은 그 자리에 잠긴 모양으로
+    const apLock = !!(j && (j.dlLock || (j.approval && j.approval.gate && j.approval.pending > 0)));
+    const dlShow = !!(j && j.status === 'ready' && !S.busy && sameAsJob()), dlNow = dlShow && !apLock && !!j.file;
+    $('export').classList.toggle('hidden', dlShow || running);
     $('export').textContent = S.busy ? t('exporting') : (j && !running ? t('expAgain', c.length) : t('exp', c.length));
     $('export').disabled = S.busy || !c.length || !S.channel || !S.data.cols.desc;
-    $('dl').classList.toggle('hidden', !dlNow);
-    if (j && j.file) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); }
+    $('dl').classList.toggle('hidden', !dlShow);
+    if (dlNow) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); $('dl').removeAttribute('aria-disabled'); $('dl').dataset.i = 'dlAgain'; $('dl').textContent = t('dlAgain'); }
+    else if (dlShow) { $('dl').removeAttribute('href'); $('dl').removeAttribute('download'); $('dl').setAttribute('aria-disabled', 'true'); $('dl').dataset.i = 'dlLocked'; $('dl').textContent = t('dlLocked'); }
     $('again').disabled = S.busy;
     if (DW.row != null) fillDetail();
   }
@@ -690,7 +701,7 @@
   }
   function openEditor(url, src) {
     edScroll = scroller().scrollTop;
-    $('edFrame').src = src || builderUrl(url) + '&from=bulk';
+    $('edFrame').src = src || builderUrl(url) + '&from=bulk' + (S.job && S.job.id ? '&job=' + encodeURIComponent(S.job.id) : '');   // job: 저장하면 이 작업 Activity 에 (edits.js)
     $('edov').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
   }
@@ -899,7 +910,6 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') xpClose(); });
   // 이 화면에서 마지막으로 한 작업 — 나라·채널별로 따로 (2026-11-23: 태국 작업이 싱가포르 화면에 보이지 않게)
   const lastKey = 'clia-bulk-last-' + (home || 'any') + '-' + (CH0 || 'any');
-  const oldKey = 'clia-bulk-last-' + (CH0 || 'any');   // 나라 구분 전 기록 — 같은 나라 작업일 때만 옮겨 쓴다
   const jobUrl = (id) => '/api/v1/bulk/jobs/' + id + (home ? '?country=' + encodeURIComponent(home) : '');
   // ── 중단: 확인 팝업 → 서버에 cancel. 이미 등록한 제품은 남고 엑셀은 만들지 않는다 ──
   const cfClose = () => $('cf').classList.add('hidden');
@@ -954,7 +964,7 @@
     S.autoDl = !longJob;   // 오래 걸리는 작업은 자동 다운로드 대신 '다시 받기' 버튼 · 메일
     S.busy = true; refresh();
     try {
-      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()) });
+      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()), prev: S.prevJob || '' });
       S.force = new Set(); S.redo = new Set(); S.ack = new Set();
       store.set(lastKey, { job: j.id, file: S.data.fileName, at: Date.now() });
       S.job = j; openXp(est, longJob);
@@ -1004,20 +1014,28 @@
     })();
   } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) resume(qs.get('job'));
   else {
-    let last = store.get(lastKey);
-    if (!last && home) { const o = store.get(oldKey); if (o && o.job) last = { ...o, migrate: true }; }
-    if (last && last.job && Date.now() - last.at < 7 * 864e5) {
-      api(jobUrl(last.job)).then((j) => {   // 다른 나라 작업이면 서버가 404 → 보이지 않는다
-        if (last.migrate) { store.set(lastKey, { job: last.job, file: last.file, at: last.at }); }
-        $('resume').classList.remove('hidden');
-        const label = (x) => t('resumeT', last.file || '') + ' · ' + (x.status === 'running' ? t('resumeRun', x.done, x.total) : x.status === 'cancelled' ? t('st_stop') : t('resumeDone'));
-        $('resumeT').textContent = label(j);
-        $('resumeB').textContent = t('resumeBtn');
-        $('resumeB').onclick = () => resume(last.job);
-        $('resumeS').textContent = t('stop'); $('resumeS').classList.toggle('hidden', j.status !== 'running');
-        $('resumeS').onclick = () => askStop(last.job, (x) => { $('resumeT').textContent = label(x); $('resumeS').classList.add('hidden'); });
-      }).catch(() => {});
-    }
+    pastUploads();
+  }
+  // 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 — 그 나라 · 채널의 모든 벌크 작업 (서버 목록 — 브라우저마다 같다).
+  //   최근 10개 + More, 누르면 그 작업 (?job=). 0개면 숨김. 공유 · Fix 링크엔 없다
+  async function pastUploads() {
+    if (!home || !CH0) return;
+    let r; try { r = await api(`/api/v1/bulk/jobs?country=${encodeURIComponent(home)}&channel=${CH0}`); } catch (_) { return; }
+    const list = (r && r.jobs) || [];
+    if (!list.length || !$('s1') || $('s1').classList.contains('hidden')) return;
+    const fmt = new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const st = (x) => x.state === 'prep' ? t('ps_prep', x.n, x.N) : x.state === 'review' ? t('ps_review', x.n, x.N) : t('ps_' + x.state);
+    const row = (x) => `<button class="pu-it" type="button" data-id="${esc(x.id)}"><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>`;
+    const FIRST = 10;
+    $('pastT').textContent = t('past');
+    $('pastN').textContent = String(r.total || list.length);
+    $('pastL').innerHTML = list.slice(0, FIRST).map(row).join('');
+    $('pastMw').classList.toggle('hidden', list.length <= FIRST);
+    $('pastM').textContent = t('pastMore');
+    $('pastM').onclick = () => { $('pastL').insertAdjacentHTML('beforeend', list.slice(FIRST).map(row).join('')); $('pastMw').classList.add('hidden'); };
+    $('pastL').onclick = (e) => { const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); location.assign(u.toString()); };   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+    $('past').classList.remove('hidden');
+    $('s1').classList.add('has-past');
   }
   // 표 머리 고정 (2026-11-24): 머리는 위에 고정된 작업 상황판(#panel) 바로 아래에 붙는다 — 상황판 높이가 바뀌면(진행 막대 · 등록 줄) 따라간다
   (function stickHead() {

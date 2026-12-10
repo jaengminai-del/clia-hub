@@ -18,6 +18,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<script src="../shared/clia-gate.js" data-auth></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 로그인 확인 전엔 로그인 카드 · 빈 목록을 안 그린다 -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -1117,7 +1118,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
   </div>
 </div>
 <div class="topbar">
-<div class="tb-logo"><img src="../shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span>
+<a class="tb-home" href="/clia/#home" aria-label="Home" onclick="return cliaLogoHome(event)"><div class="tb-logo"><img src="../shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
 <div class="tb-right"><button class="tb-corp" id="tbCorp" type="button" onclick="toggleUiLang()" data-no-i18n><span id="tbCorpName"></span><span class="tb-lang" id="tbLang"><b id="tbLangNative"></b><b id="tbLangEn">EN</b></span></button><div class="tb-avatar" id="tbAvatar" title="">JJ</div></div>
 </div>
 <nav class="clia-rail"><div class="clia-rail-in">
@@ -1131,7 +1132,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 </div></nav>
 <div class="wrap">
 <div class="left">
-<div class="lh"><h2 id="listTitle"></h2><div class="lh-meta"><span id="countLabel"></span><span id="listSubtitle"></span></div></div>
+<div class="lh"><h2 id="listTitle"></h2><div class="lh-meta"><span id="countLabel" data-await="products"></span><span id="listSubtitle"></span></div></div>
 <div class="lh-ctrl">
 <div class="crawl-url-row"><input class="sbox" id="newCrawlUrl" placeholder="LG.com product URL" onkeydown="if(event.key==='Enter')crawlNewUrl()"><button class="crawl-url-btn" id="newCrawlBtn" onclick="crawlNewUrl()">Crawl</button></div>
 <!-- 벌크 엑셀 (2026-11-19): 빌더를 거치지 않고 여기서 바로 연다 — 채널을 정해서 /bulk/ 를 이 화면 위에 띄운다
@@ -1140,14 +1141,14 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 <div class="list-warn" id="listWarn"></div>
 </div>
 <!-- 목록 필터 (2026-11-19): 벌크 엑셀 화면과 같은 모양 — 밑줄 탭 · 펼침 버튼(본부 · 제품군) · 검색 -->
-<div class="wtabs" id="viewTabs" role="tablist"></div>
-<div class="wbar">
+<div class="wtabs" id="viewTabs" role="tablist" data-await="products"></div>
+<div class="wbar" data-await="products">
 <div class="ddw"><button class="ctlb" id="dvBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="dvPop"></button><div class="ddpop hidden" id="dvPop" role="menu"></div></div>
 <div class="ddw"><button class="ctlb" id="grpBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="grpPop"></button><div class="ddpop wide hidden" id="grpPop" role="menu"></div></div>
 <label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="prodSearch" autocomplete="off" oninput="sch(this.value)"></label>
 </div>
 <!-- 열 제목 줄은 뺐다 (2026-11-19): 탭 바로 아래 또 하나의 구분 줄이 생겨 겹쳐 보였다 — 벌크 엑셀 목록처럼 행만 둔다 -->
-<div class="lt-wrap"><table class="lt"><tbody id="pl"></tbody></table></div>
+<div class="lt-wrap" data-await="products"><table class="lt"><tbody id="pl"></tbody></table></div>
 </div>
 <div class="coffee-ov" id="coffeeOv"><div class="coffee-card">
   <div class="coffee-cup">
@@ -1194,9 +1195,9 @@ const CORPS={
   sa:{flag:'🇸🇦',name:'Saudi Arabia',lang:'ar'},
 };
 let CORP=CORPS[sessionStorage.getItem('clia_corp')]?sessionStorage.getItem('clia_corp'):'uk';
-// 화면 언어 (2026-11-19): 기본은 법인 언어, 상단 국가 버튼으로 영어 ↔ 법인 언어를 바꾼다.
+// 화면 언어 (2026-11-19 · 기본 영어 2026-12-03): 기본은 영어, 상단 국가 버튼으로 영어 ↔ 법인 언어를 바꾼다.
 // 바뀌는 것은 화면 글자뿐 — 크롤한 제품 내용과 만드는 결과물은 그 나라 LG.com 언어 그대로다
-let UI_EN=false;try{UI_EN=sessionStorage.getItem('clia_ui_en')==='1';}catch(e){}
+let UI_EN=true;try{UI_EN=sessionStorage.getItem('clia_ui_en')!=='0';}catch(e){}   // '0' = 법인 언어를 고름
 function corpLang(){return (CORPS[CORP]||{}).lang||'en';}
 function uiLang(){return UI_EN?'en':corpLang();}
 // lg.com URL 국가코드 → 법인 (sa_en/sa_ar → sa)
@@ -1439,7 +1440,7 @@ const LANG_NAMES={th:{en:'Thai',th:'ภาษาไทย'},de:{en:'German',de:'
 function toggleUiLang(){
   if(corpLang()==='en')return;
   UI_EN=!UI_EN;
-  try{UI_EN?sessionStorage.setItem('clia_ui_en','1'):sessionStorage.removeItem('clia_ui_en');}catch(e){}
+  try{sessionStorage.setItem('clia_ui_en',UI_EN?'1':'0');}catch(e){}
   applyCorpUI();   // 고정 문구는 startI18n 이 원문에서 다시 번역한다
   renderList();
   if(selId)sel(selId);   // 열어 둔 상세 화면도 새 언어로 다시 그린다
@@ -1487,11 +1488,26 @@ function cliaLogin(){
   err.textContent='';
   CORP=corp;
   sessionStorage.setItem('clia_corp',CORP);sessionStorage.setItem('clia_user',id);
+  if(window.CliaGate)CliaGate.done('in');   // 다음 새로고침엔 앱 뼈대부터
   const lv=document.getElementById('loginView');
   lv.classList.add('fading-out');
   setTimeout(()=>{lv.classList.add('hidden');lv.classList.remove('fading-out');},350);
   cliaGoHome();
   applyCorpUI();renderList();loadCrawledProducts();
+}
+// 왼쪽 위 「LG | CLIA Content Hub」 로고 = Home (2026-12-09 장혁님) — 레일 첫 번째 집 아이콘과 같은 곳.
+//   새로고침 없이: 위에 띄운 화면(벌크 · PDP Clinic · Review · 빌더)을 닫고 제품 목록 첫 상태로. 법인 · 화면 언어는 그대로(sessionStorage).
+//   ⌘/Ctrl/Shift/가운데 클릭은 브라우저 기본(새 탭에 /clia/). 로그인 화면이 떠 있으면 아무것도 안 함.
+//   다른 화면(/admin/ · /review/)의 로고는 /clia/#home 으로 온다 → 아래 load 에서 벌크 화면을 다시 열지 않는다
+function cliaLogoHome(e){
+  if(e&&(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button>0))return true;
+  if(e)e.preventDefault();
+  const lv=document.getElementById('loginView');if(lv&&!lv.classList.contains('hidden'))return false;
+  if(document.getElementById('bulkOverlay').style.display==='block')closeBulkExcel();
+  if(document.getElementById('chbOverlay').classList.contains('show'))closeBuilderFrame();
+  if(document.getElementById('ebbOverlay').classList.contains('show'))closeEbayBuilder();
+  cliaGoHome();
+  return false;
 }
 function cliaGoHome(){
   selId=null;
@@ -1518,7 +1534,8 @@ async function deleteCrawled(id,btn){
   }catch(e){undoToast(t('list.deleteFail')+e.message,null,6000);btn.disabled=false;}
 }
 function cliaLogout(){
-  sessionStorage.removeItem('clia_corp');sessionStorage.removeItem('clia_user');sessionStorage.removeItem('clia_ui_en');UI_EN=false;
+  sessionStorage.removeItem('clia_corp');sessionStorage.removeItem('clia_user');sessionStorage.removeItem('clia_ui_en');UI_EN=true;
+  if(window.CliaGate)CliaGate.done('out');
   ['ebbOverlay','chbOverlay'].forEach(id=>{const o=document.getElementById(id);if(o)o.classList.remove('show');});
   renderLoginCorps();
   document.getElementById('loginPw').value='';
@@ -2600,10 +2617,11 @@ function closeBulkExcel(){
   loadCrawledProducts();
 }
 window.addEventListener('message',e=>{if((e.data==='clia-bulk-close'||e.data==='clia-review-close'||e.data==='clia-archive-close')&&e.source===document.getElementById('bulkFrame').contentWindow)closeBulkExcel();});
+window.addEventListener('message',e=>{if(e.data==='clia-go-home'&&e.source===document.getElementById('bulkFrame').contentWindow)cliaLogoHome();});   // 띄운 화면(/review/ 등) 안의 로고 → Home (2026-12-09)
 // 벌크 화면 주소 (2026-12-01, bulk-review.js BulkNav): iframe 안의 단계 · 작업 · 보기 상태를 이 탭에 기억 → 허브를 새로고침해도 같은 화면으로 다시 연다
 const BULK_Q=/^\?[\w%=&.\-]*$/;
 window.addEventListener('message',e=>{const d=e.data;if(d&&d.type==='clia-bulk-url'&&typeof d.q==='string'&&BULK_Q.test(d.q)&&e.source===document.getElementById('bulkFrame').contentWindow&&document.getElementById('bulkOverlay').style.display==='block'){try{sessionStorage.setItem('clia-bulk-url',d.q);}catch(_){}}});
-window.addEventListener('load',()=>{let q='';try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
+window.addEventListener('load',()=>{let q='';if(location.hash==='#home'){try{sessionStorage.removeItem('clia-bulk-url');}catch(_){}history.replaceState(null,'',location.pathname+location.search);}try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
 // 목록 필터 (2026-11-19) — 벌크 엑셀 화면과 같은 모양·동작: 밑줄 탭(전체 · MD만) + 펼침 버튼(본부 · 제품군, 체크와 보이는/전체 개수) + 검색
 const FLT_DIVS=['MS','IT','HS','ES'];
 const fltOff=new Set();   // 숨긴 제품군 'MS|TV' — 비어 있으면 전부 보인다 (새로 크롤해 생긴 제품군은 기본으로 보인다)
@@ -6824,7 +6842,7 @@ function aplusAutoGenerate(){
 
 initLogin();
 renderList();
-window.addEventListener('load',()=>loadCrawledProducts());   // 크롤러 스크립트 블록이 뒤에 정의됨
+document.addEventListener('DOMContentLoaded',()=>loadCrawledProducts());   // 크롤러 스크립트 블록이 뒤에 정의됨 — 그림까지 다 받는 load 를 기다리지 않는다 (2026-12-10, 첫 목록을 앞당김)
 </script>
 
 <!-- A+ Basic Modal -->
@@ -7344,6 +7362,7 @@ async function loadCrawledProducts(){
     if(warn){warn.textContent=t('list.serverDown');warn.style.display='block';}
   }
   renderList();
+  if(window.CliaGate)CliaGate.ready('products');   // 첫 목록이 오기 전엔 「0」 · 빈 목록을 안 보인다 (shared/clia-gate.js, 2026-12-10) — 실패해도 연다
 }
 // 크롤 제품 상세(mirror) 로드 → 허브 제품 형식으로 채움
 async function hydrateCrawled(p){
@@ -8035,7 +8054,7 @@ window.addEventListener('load',()=>{
 <!-- ═══ EBAY LIVE BUILDER OVERLAY ═══ -->
 <div class="chb-overlay" id="chbOverlay">
   <div class="ebb-header">
-    <div class="ebb-logo">LG<b>CLIA</b></div>
+    <a class="ebb-logo" href="/clia/#home" aria-label="Home" onclick="return cliaLogoHome(event)">LG<b>CLIA</b></a>
     <div class="ebb-sep"></div>
     <div class="ebb-title" id="chbTitle"></div>
     <div class="chb-side" id="chbSide"></div>
@@ -8045,7 +8064,7 @@ window.addEventListener('load',()=>{
 </div>
 <div class="ebay-builder-overlay" id="ebbOverlay">
   <div class="ebb-header">
-    <div class="ebb-logo">LG<b>CLIA</b></div>
+    <a class="ebb-logo" href="/clia/#home" aria-label="Home" onclick="return cliaLogoHome(event)">LG<b>CLIA</b></a>
     <div class="ebb-sep"></div>
     <div class="ebb-title">eBay Listing Content Builder</div>
     <button class="ebb-close" onclick="closeEbayBuilder()">Close</button>

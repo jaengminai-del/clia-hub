@@ -27,6 +27,13 @@ function all(lang) {
     ['code', mail.buildAuthCode({ code: '482913', email: 'a@example.com', lang })],
     ['code (password)', mail.buildAuthCode({ code: '482913', email: 'a@example.com', lang, purpose: 'password' })],
     ...mail.ACC_KINDS.map((k) => [`account ${k}`, mail.buildAccountMail(k, facts, lang)]),
+    // 12/9 뒤에 생기거나 바뀐 메일 (2026-12-10): 관리자 가입 알림 · 접수 · 승인 · 권한 변경 — LGE HQ · HSAD TH 소속 줄, 직접 적은 팀 · 제작사
+    ...['signup_admin', 'signup_received', 'approved', 'access_changed'].flatMap((k) => [
+      [`account ${k} (LGE HQ)`, mail.buildAccountMail(k, { ...facts, name: 'Jaeyoung Kang', email: 'jaeyoung.k@example.com', corporation: 'LGE HQ', team: 'D2C Contents team', role: 'Admin', access: 'All corporations' }, lang)],
+      [`account ${k} (HSAD TH)`, mail.buildAccountMail(k, { ...facts, corporation: 'HSAD TH', team: 'Shopee Content', access: 'Thailand' }, lang)],
+      [`account ${k} (production company)`, mail.buildAccountMail(k, { ...facts, corporation: 'Bangkok Studio', team: 'Others' }, lang)],
+    ]),
+    ['import done', mail.buildImportDone({ id: 'imp_1', corp: 'LGETH · LGESG', file: 'products.xlsx', total: 12, counts: { added: 8, recrawled: 2, skipped: 1, failed: 1 } }, lang === 'ko' ? 'ko' : 'en')],
   ];
 }
 
@@ -122,4 +129,18 @@ test('(d) expiry is shown in the recipient corporation time zone with its abbrev
   assert.match(r.text, /Link expires: .*14:38 ICT/);
   const u = mail.buildAuthLink({ kind: 'reset', name: 'A', email: 'a@example.com', url: 'https://clia.lge-d2c.com/auth/#reset=x', expiresAt: Date.now() + H, lang: 'en' });
   assert.match(u.text, /Link works for: 60 minutes/);
+});
+
+// 12/9 뒤 메일도 같은 틀 (2026-12-10): 모든 메일이 shell() 하나로 — 소개 글 · 표가 Outlook 다크에서 흰 블록으로 남지 않는다
+test('every mail builder, including ones added after 12/9 (Register products), uses the one dark-safe frame', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'bulk-mail.js'), 'utf8');
+  const builders = [...src.matchAll(/^function (build\w*)\(/gm)].map((m) => m[1]);
+  assert.deepEqual(builders.sort(), ['build', 'buildAccountMail', 'buildAdmin', 'buildAuthCode', 'buildAuthLink', 'buildImportDone', 'buildShare'].sort(), 'no new mail builder outside this test');
+  for (const lang of LANGS) {
+    const names = all(lang).map(([n]) => n);
+    for (const k of ['signup_admin', 'signup_received', 'approved', 'access_changed']) for (const v of ['LGE HQ', 'HSAD TH']) assert.ok(names.includes(`account ${k} (${v})`), `${k} ${v}`);
+    for (const [name, m] of all(lang)) assert.match(m.html, /<meta name="color-scheme" content="light only">[\s\S]*:root \{ color-scheme: light only;/, `${name} ${lang}: shell frame`);
+  }
+  const hq = mail.buildAccountMail('approved', { name: 'Jaeyoung Kang', email: 'j@example.com', corporation: 'LGE HQ', team: 'D2C Contents team', role: 'Admin', access: 'All corporations', by: 'Admin' }, 'en');
+  assert.match(hq.text, /Corporation: LGE HQ\n/); assert.match(mail.buildAccountMail('approved', { name: 'S', email: 's@example.com', corporation: 'HSAD TH', role: 'Editor', access: 'Thailand' }, 'en').text, /Corporation: HSAD TH\n/);
 });

@@ -24,16 +24,16 @@
 const TX={
  en:{mailLang:'Email language',title:'Account emails',products:'Products',accounts:'Accounts',back:'← Accounts',
   k:{join:['Invite (they fill in their details)'],code_password:['Code to change password'],code:['Verification code'],signup_received:['Sign-up received'],signup_admin:['New sign-up'],
-   approved:['Approved'],rejected:['Not approved'],suspended:['Suspended'],activated:['Active again'],
+   approved:['Approved'],rejected:['Not approved'],suspended:['Suspended'],activated:['Active again'],access_changed:['Access changed'],
    created:['Account created'],temp_password:['Temporary password made'],
    invite:['Set your password (invite)'],reset:['Reset password'],password_changed:['Password changed']}},
  ko:{mailLang:'메일 언어',title:'계정 메일',products:'제품',accounts:'계정 관리',back:'← 계정 관리',
   k:{join:['초대 (본인이 정보 입력)'],code_password:['비밀번호 변경 코드'],code:['인증 코드'],signup_received:['가입 접수'],signup_admin:['새 가입 신청'],
-   approved:['승인'],rejected:['승인 안 됨'],suspended:['중지'],activated:['다시 활성'],
+   approved:['승인'],rejected:['승인 안 됨'],suspended:['중지'],activated:['다시 활성'],access_changed:['권한 변경'],
    created:['계정 만들어짐'],temp_password:['임시 비밀번호 만듦'],
    invite:['비밀번호 정하기 (초대)'],reset:['비밀번호 재설정'],password_changed:['비밀번호 바뀜']}},
 };
-const KINDS=['code','join','code_password','signup_received','signup_admin','approved','rejected','suspended','activated','created','temp_password','invite','reset','password_changed'];
+const KINDS=['code','join','code_password','signup_received','signup_admin','approved','rejected','suspended','activated','access_changed','created','temp_password','invite','reset','password_changed'];
 const qs=new URLSearchParams(location.search);
 const L=TX[qs.get('lang')]?qs.get('lang'):'en',T=TX[L];
 const MAIL_LANGS={en:'English',ko:'한국어',th:'ไทย',de:'Deutsch',ar:'العربية'},ML=MAIL_LANGS[qs.get('ml')]?qs.get('ml'):L;
