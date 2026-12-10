@@ -101,6 +101,9 @@ const TX={
 const TX2={en:{sync:'Scroll together',expand:'Expand',collapse:'Collapse',countries:'{n} countries'},ko:{sync:'같이 스크롤',expand:'펼치기',collapse:'접기',countries:'{n}개국'},
   th:{sync:'เลื่อนพร้อมกัน',expand:'ขยาย',collapse:'ย่อ',countries:'{n} ประเทศ'},de:{sync:'Gemeinsam scrollen',expand:'Aufklappen',collapse:'Zuklappen',countries:'{n} Länder'},
   ar:{sync:'تمرير معًا',expand:'توسيع',collapse:'طي',countries:'{n} دول'}};
+// 갤러리 영상 문구
+const TX3={en:{play:'Play video',frames:'Frames'},ko:{play:'영상 재생',frames:'프레임'},th:{play:'เล่นวิดีโอ',frames:'เฟรม'},de:{play:'Video abspielen',frames:'Frames'},ar:{play:'تشغيل الفيديو',frames:'الإطارات'}};
+Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l]));
 Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
 const LANGS=['en','ko','th','de','ar'];
 const qs=new URLSearchParams(location.search);
@@ -134,7 +137,11 @@ const sortI=(a,c)=>(a.bg==='lg')-(c.bg==='lg')||(ord[a.bg]??1)-(ord[c.bg]??1)||a
 const shape=x=>{if(!x.w||!x.h)return '';const a=x.w/x.h;return a<.62?' tall':a>1.7?' wide':''};
 const img=x=>'<img loading="lazy" decoding="async" src="'+esc(x.th||'')+'" alt="'+esc(x.l||'')+'"'+(x.w&&x.h?' width="'+x.w+'" height="'+x.h+'"':'')+'>';
 const ref=(i,w,k)=>esc(i.id)+'|'+w+'|'+k;
-const th=(i,w,k,x,big)=>'<button type="button" class="cp-th'+shape(x)+(big?' big':'')+(S.type&&!okT(x)?' dim':'')+'" data-im="'+ref(i,w,k)+'">'+img(x)+'<u class="'+tc(x.t)+'"></u><em>'+esc(x.p)+'. '+esc(x.l)+'</em></button>';
+// 영상 길이 0:44
+const dur=s=>{s=Math.round(+s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+// 갤러리 영상 칸: 재생 표시 + 길이 (자동 재생 없음 — 누르면 모달에서)
+const vbadge=x=>x.v?'<span class="cp-play" aria-label="'+esc(TT.play)+'">▶'+(x.v.dur?'<i>'+dur(x.v.dur)+'</i>':'')+'</span>':'';
+const th=(i,w,k,x,big)=>'<button type="button" class="cp-th'+shape(x)+(big?' big':'')+(x.v?' vid':'')+(S.type&&!okT(x)?' dim':'')+'" data-im="'+ref(i,w,k)+'">'+(x.v?'<span class="cp-im">'+img(x)+vbadge(x)+'</span>':img(x))+'<u class="'+tc(x.t)+'"></u><em>'+esc(x.p)+'. '+esc(x.l)+'</em></button>';
 const posTxt=n=>fill(TT.pos,{n});
 const span=ds=>ds.length?'<bdi>'+md(ds[0])+(ds.length>1?'–'+md(ds[ds.length-1]):'')+'</bdi>':'';
 // 국가 공통 모듈: 같은 브랜드의 샵인샵 묶음(반복 콘텐츠 area s) 가운데 2개국 이상에 나온 것 → 글자 A, B … ( "<스토어 id>|<모듈 k>" → 글자들)
@@ -270,16 +277,20 @@ function wire(){const B=$('lbB');
  B.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));
  const c=B.querySelector('.cp-x');if(c){c.onclick=closeLb;c.focus()}
  $('lb').hidden=false;B.scrollTop=0;}
+// 영상: <video controls preload="metadata"> (자동 재생 없음) + 프레임 + 요약
+const vidBlock=x=>'<video class="cp-lb-vid" controls preload="metadata" playsinline'+(x.v.fr[0]?' poster="'+esc(x.v.fr[0].f)+'"':'')+(x.v.w&&x.v.h?' width="'+x.v.w+'" height="'+x.v.h+'"':'')+' src="'+esc(x.v.u)+'"></video>'
+ +(x.v.fr.length?'<h3 class="cp-lb-sub">'+esc(TT.frames)+' '+N(x.v.fr.length)+'</h3><div class="cp-frames">'+x.v.fr.map(f=>'<a href="'+esc(f.f)+'" target="_blank" rel="noopener noreferrer">'+img({...f,l:''})+'</a>').join('')+'</div>':'')
+ +(x.v.sum?'<p class="cp-lb-sum" dir="auto">'+esc(x.v.sum)+'</p>':'');
 function openIm(r){const [id,w,k]=String(r).split('|'),i=byId[id];if(!i)return;const x=arr(i,w)[+k];if(!x)return;
- $('lbB').innerHTML='<div class="cp-lb-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b><span class="sp"></span><button type="button" class="clia-btn cp-x">'+esc(TT.close)+'</button></div>'+bigImg(x)
-  +'<div class="cp-lb-meta"><span class="clia-st clia-st-off">'+esc(wLab(w))+' '+esc(posTxt(x.p))+'</span><span class="clia-st cp-tint-'+FAM[tt(x.t)]+'">'+esc(tl(x.t))+'</span><span class="cp-lb-l">'+esc(x.l)+'</span><span class="cp-foot cp-foot-0"><bdi>'+esc(i.mk)+'</bdi> · '+esc(i.at)+'</span></div>'
+ $('lbB').innerHTML='<div class="cp-lb-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b><span class="sp"></span><button type="button" class="clia-btn cp-x">'+esc(TT.close)+'</button></div>'+(x.v&&x.v.u?vidBlock(x):bigImg(x))
+  +'<div class="cp-lb-meta"><span class="clia-st clia-st-off">'+esc(wLab(w))+' '+esc(posTxt(x.p))+'</span>'+(x.v&&x.v.dur?'<span class="clia-st clia-st-pend">▶ '+dur(x.v.dur)+'</span>':'')+'<span class="clia-st cp-tint-'+FAM[tt(x.t)]+'">'+esc(tl(x.t))+'</span><span class="cp-lb-l">'+esc(x.l)+'</span><span class="cp-foot cp-foot-0"><bdi>'+esc(i.mk)+'</bdi> · '+esc(i.at)+'</span></div>'
   +'<div class="cp-lb-acts">'+links(i,x)+'<a class="clia-btn" href="#c-'+esc(i.id)+'" data-go="'+esc(i.id)+'">'+esc(TT.inList)+'</a></div>';
  wire();}
 function openPat(p){if(!p)return;
  $('lbB').innerHTML='<div class="cp-lb-hd"><b>'+esc(p.l)+'</b><span class="clia-st cp-tint-'+FAM[tt(p.t)]+'">'+esc(tl(p.t))+'</span><span class="sp"></span><button type="button" class="clia-btn cp-x">'+esc(TT.close)+'</button></div>'
   +'<h3 class="cp-lb-sub">'+esc(TT.where)+' · '+esc(fill(TT.places,{p:N(new Set(p.mem.map(m=>m.id)).size),n:N(p.mem.length)}))+'</h3><div class="cp-occ">'+p.mem.map(m=>{const i=byId[m.id],x=shotOf(m);return '<div class="cp-oc"><button type="button" class="cp-th'+shape(x)+'" data-im="'+ref(i,m.w,m.k)+'">'+img(x)+'</button><div class="bd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b><span>'+esc(wLab(m.w))+' '+esc(posTxt(m.pos||x.p))+' · <bdi>'+esc(i.mk)+'</bdi> · '+esc(i.at)+'</span><span class="cp-oc-acts">'+links(i,x)+'</span></div></div>'}).join('')+'</div>';
  wire();}
-function closeLb(){$('lb').hidden=true;$('lbB').innerHTML='';}
+function closeLb(){const v=$('lbB').querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}$('lb').hidden=true;$('lbB').innerHTML='';}
 $('lb').onclick=e=>{if(e.target===$('lb'))closeLb()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('lb').hidden)closeLb()});
 let qT=0;$('q').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=$('q').value;render()},150)};

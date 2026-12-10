@@ -53,15 +53,15 @@ async function setup(t) {
   const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((r) => server.close(r)));
   const base = 'http://127.0.0.1:' + server.address().port;
-  const call = async (method, p, { sid, token, body, type } = {}) => {
-    const headers = { Accept: 'application/json' };
+  const call = async (method, p, { sid, token, body, type, headers: extra } = {}) => {
+    const headers = { Accept: 'application/json', ...(extra || {}) };
     if (sid) headers.Cookie = `${guard.COOKIE}=${sid}`;
     if (token) headers.Authorization = `Bearer ${token}`;
     if (body !== undefined) headers['Content-Type'] = type || 'application/json';
     const r = await fetch(base + p, { method, headers, body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body) });
     const buf = Buffer.from(await r.arrayBuffer());
     let json = null; try { json = JSON.parse(buf.toString('utf8')); } catch (_) {}
-    return { status: r.status, json, buf, type: r.headers.get('content-type') || '', cache: r.headers.get('cache-control') || '' };
+    return { status: r.status, json, buf, type: r.headers.get('content-type') || '', cache: r.headers.get('cache-control') || '', range: r.headers.get('content-range') || '' };
   };
   return { call, bucket, admin: store.newSession(boss.id), user: store.newSession(other.id) };
 }
@@ -346,6 +346,52 @@ test('thumbs/rebuild: full-page thumbnails are made again from the stored large 
   const again = await call('POST', `${R}?id=${SID}`, { token: TOKEN });
   assert.deepEqual([again.json.rebuilt, again.json.skipped], [0, 1]);
   assert.equal((await call('POST', `${R}?id=${SID}&force=1`, { token: TOKEN })).json.rebuilt, 1);
+});
+
+test('gallery videos: mp4 stored as is (≤ 50MB), admin-only GET with Range 206, deleted with the item, shown in the list', async (t) => {
+  const { call, bucket, admin, user } = await setup(t);
+  const V = `/api/v1/admin/competitors/items/${ID}/videos`;
+  // 합성 mp4: ftyp 상자 + 아무 바이트
+  const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(12), Buffer.from('mdat'), Buffer.alloc(5000, 7)]);
+  assert.equal((await call('PUT', `${V}/g01`, { body: mp4, type: 'video/mp4' })).status, 401);
+  assert.equal((await call('PUT', `${V}/g01`, { token: 'wrong-token', body: mp4, type: 'video/mp4' })).status, 401);
+  assert.equal((await call('PUT', `${V}/g01`, { sid: user, body: mp4, type: 'video/mp4' })).status, 403);
+  const up = await call('PUT', `${V}/g01.mp4`, { token: TOKEN, body: mp4, type: 'video/mp4' });
+  assert.equal(up.status, 200, JSON.stringify(up.json));
+  assert.deepEqual([up.json.file, up.json.bytes], [`videos/${ID}/g01.mp4`, mp4.length]);
+  assert.deepEqual(bucket.get(`competitors/videos/${ID}/g01.mp4`), mp4, 'original bytes, no re-encode');
+  // 읽기: 관리자만, Range
+  assert.equal((await call('GET', `${V}/g01`)).status, 401);
+  assert.equal((await call('GET', `${V}/g01`, { sid: user })).status, 403);
+  const all = await call('GET', `${V}/g01`, { sid: admin });
+  assert.equal(all.status, 200); assert.match(all.type, /video\/mp4/); assert.equal(all.buf.length, mp4.length);
+  assert.match(all.cache, /^private/); assert.doesNotMatch(all.cache, /public/);
+  const part = await call('GET', `${V}/g01`, { sid: admin, headers: { Range: 'bytes=0-99' } });
+  assert.equal(part.status, 206); assert.equal(part.range, `bytes 0-99/${mp4.length}`); assert.deepEqual(part.buf, mp4.subarray(0, 100));
+  const tail = await call('GET', `${V}/g01`, { sid: admin, headers: { Range: 'bytes=4000-' } });
+  assert.equal(tail.status, 206); assert.equal(tail.buf.length, mp4.length - 4000);
+  assert.equal((await call('GET', `${V}/g01`, { sid: admin, headers: { Range: `bytes=${mp4.length + 10}-` } })).status, 416);
+  assert.equal((await call('GET', `${V}/nope`, { sid: admin })).status, 404);
+  // mp4 가 아니면 415, 50MB 넘으면 413, 이름 조작 400
+  assert.equal((await call('PUT', `${V}/g02`, { token: TOKEN, body: png(20, 20), type: 'video/mp4' })).status, 415);
+  assert.equal((await call('PUT', `${V}/g02`, { token: TOKEN, body: Buffer.alloc(comp.VIDEO_MAX + 1), type: 'video/mp4' })).status, 413);
+  for (const n of ['G01', 'g01.mov', 'g01.mp4.jpg', 'a_b']) assert.equal((await call('PUT', `${V}/${n}`, { token: TOKEN, body: mp4, type: 'video/mp4' })).status, 400, n);
+  // 아이템 JSON 의 video → 목록에 재생 주소 · 길이 · 프레임 · 요약
+  const item = { ...ITEM, gallery: [{ pos: 1, type: 'video', label: 'Brand film', file: `images/${ID}/g01.jpg`,
+    video: { video_id: 'v-1', file: `videos/${ID}/g01.mp4`, bytes: mp4.length, duration_s: 44.2, w: 1280, h: 720, frames: [`images/${ID}/g01-v1.jpg`, 'g01-v2', { file: `images/${ID}/g01-v3.jpg` }, '../x'], summary: 'Opens on the TV, then price card.' } }] };
+  await call('PUT', `/api/v1/admin/competitors/items/${ID}`, { token: TOKEN, body: item });
+  await call('PUT', `/api/v1/admin/competitors/items/${ID}/images/g01-v1`, { token: TOKEN, body: png(1280, 720) });
+  const g = (await call('GET', '/api/v1/admin/competitors/items', { sid: admin })).json.items.find((x) => x.id === ID).g[0];
+  assert.deepEqual([g.v.u, g.v.dur, g.v.w, g.v.h, g.v.fr.length, g.v.sum], [`/api/v1/admin/competitors/items/${ID}/videos/g01`, 44.2, 1280, 720, 3, 'Opens on the TV, then price card.']);
+  assert.deepEqual([g.v.fr[0].w, g.v.fr[0].h], [360, 202]);
+  // 아이템 삭제 = 영상도
+  assert.equal((await call('DELETE', `/api/v1/admin/competitors/items/${ID}`, { token: TOKEN })).status, 200);
+  assert.ok(![...bucket.keys()].some((k) => k.startsWith(`competitors/videos/${ID}/`)));
+  assert.equal((await call('GET', `${V}/g01`, { sid: admin })).status, 404);
+  // 화면: 자동 재생 없음, preload=metadata
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  assert.match(html, /<video class="cp-lb-vid" controls preload="metadata"/);
+  assert.doesNotMatch(html, /autoplay/);
 });
 
 test('privacy: JSON is no-store, images are private (never public cache), errors in logs carry no item id or key', async (t) => {

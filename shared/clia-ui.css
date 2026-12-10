@@ -785,3 +785,11 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .cp-c-review_ugc { background: #262626; } .cp-c-brand_trust { background: #5C5B5A; } .cp-c-certification { background: #333333; }
 .cp-tint-sell { background: #FD312E22; color: var(--clia-gray-700); } .cp-tint-prod { background: #A19E9922; color: var(--clia-gray-700); } .cp-tint-feat { background: #23784A22; color: var(--clia-gray-700); } .cp-tint-trust { background: #4A494622; color: var(--clia-gray-700); }
 .cp-card [hidden], .cp-lb[hidden] { display: none !important; }
+/* 갤러리 영상 (2026-12-10): 칸에 재생 표시 + 길이, 모달에서 재생 — 자동 재생 없음 */
+.cp-im { position: relative; display: block; }
+.cp-play { position: absolute; inset-inline-start: 6px; bottom: 6px; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border-radius: 999px; background: rgba(38, 38, 38, .78); color: #fff; font: 700 10px var(--clia-font); pointer-events: none; }
+.cp-play i { font-style: normal; font-size: 11px; font-variant-numeric: tabular-nums; }
+.cp-lb-vid { display: block; max-width: 100%; max-height: 64vh; width: auto; height: auto; object-fit: contain; border-radius: 8px; background: #000; align-self: center; }
+.cp-frames { display: flex; gap: 8px; overflow-x: auto; }
+.cp-frames img { display: block; height: 96px; width: auto; border-radius: 6px; border: 1px solid var(--clia-gray-200); background: var(--clia-gray-100); }
+.cp-lb-sum { margin: 0; font-size: 13px; line-height: 1.6; color: var(--clia-gray-700); white-space: pre-line; }
