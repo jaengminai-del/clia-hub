@@ -9,46 +9,51 @@
    버튼 36px/14px · 간격 16/24 · 다섯 언어(en/th/ko/de/ar, RTL). 회색 설명 문구 없음. */
 (function () {
   const TR = {
-    en: { stAll: 'All', stPending: 'Pending', stApproved: 'Approved', selfOk: 'Self-approved', stChanges: 'Changes requested', stRemoved: 'Removed', aiFlag: 'AI check needed',
+    en: { madeBy: 'Made by', reviewedBy: 'Reviewed by', editedBy: 'Edited by', signT: 'Sign in to review', signIn: 'Sign in', signUp: 'Create an account', pendT: 'Your account is waiting for approval', approvedBy: 'Approved by', downloadedBy: 'Downloaded by', actT: 'Activity',
+      stAll: 'All', stPending: 'Pending', stApproved: 'Approved', selfOk: 'Self-approved', stChanges: 'Changes requested', stRemoved: 'Removed', aiFlag: 'AI check needed',
       selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore',
       share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', mailPh: 'name@lge.com', mailL: 'Email', send2: 'Send', sendNew: 'Send with new link', mailSent: (n) => `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, mailOff: 'the previous link was turned off', mailFail: (n) => `Couldn’t send to ${n}`, mailBad: 'Check the email address', mailMax: 'Up to 10 people', mailLimit: 'Too many emails for this job. Try again later.', rmMail: (m) => `Remove ${m}`, copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
       nameT: 'Your name', nameGo: 'Continue', chgT: 'Request changes', chgN: (n) => (n === 1 ? '1 product' : `${n} products`), reason: 'Reason', posL: (k, n) => `Image ${k} of ${n}`, send: 'Send request', cancel: 'Cancel',
       doneN: { ok: (n) => `${n} approved`, changes: (n) => `${n} change ${n === 1 ? 'request' : 'requests'} sent`, remove: (n) => `${n} removed`, undo: (n) => `${n} restored` }, skippedN: (n) => `${n} skipped`, undo: 'Undo',
       dlT: (n) => (n === 1 ? '1 product has a change request' : `${n} products have change requests`), dlB: 'Their rows stay unchanged in this Excel.', dlBlock: 'Approve or remove them before you download.', dlGo: 'Download anyway', okB: 'OK',
       share_expired: 'This link has expired', share_revoked: 'This link was turned off', share_not_found: 'This link does not exist', share_rate_limited: 'Too many attempts. Try again later.',
-      acts: { approve: 'Approved', request_changes: 'Changes requested', remove: 'Removed', restore: 'Restored', retry: 'Prepared again', reject: 'Rejected', reset: 'Reset' }, viaShare: 'Shared link', histT: 'History', noneF: 'No products match' },
-    th: { stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', selfOk: 'ผู้สร้างอนุมัติเอง', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว', aiFlag: 'AI ให้ตรวจสอบ',
+      acts: { approve: 'Approved', request_changes: 'Changes requested', remove: 'Removed', restore: 'Restored', retry: 'Prepared again', reject: 'Rejected', reset: 'Reset' , upload: 'Uploaded', reattach: 'Attached a new file', edit: 'Edited', share: 'Shared a link', share_mail: 'Sent the link', download: 'Downloaded', fixed: 'Fixed', final_check: 'Review complete' }, viaShare: 'Shared link', histT: 'History', noneF: 'No products match' },
+    th: { madeBy: 'สร้างโดย', reviewedBy: 'ตรวจสอบโดย', editedBy: 'แก้ไขโดย', signT: 'เข้าสู่ระบบเพื่อตรวจสอบ', signIn: 'เข้าสู่ระบบ', signUp: 'สร้างบัญชี', pendT: 'บัญชีของคุณกำลังรอการอนุมัติ', approvedBy: 'อนุมัติโดย', downloadedBy: 'ดาวน์โหลดโดย', actT: 'กิจกรรม',
+      stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', selfOk: 'ผู้สร้างอนุมัติเอง', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว', aiFlag: 'AI ให้ตรวจสอบ',
       selAll: 'เลือกทั้งหมด', selN: (n) => `เลือก ${n} รายการ`, approve: 'อนุมัติ', reqChanges: 'ขอแก้ไข', rmAct: 'นำออก', restore: 'กู้คืน',
       share: 'แชร์', shareOff: 'ปิดลิงก์', makeLink: 'สร้างลิงก์', mailPh: 'name@lge.com', mailL: 'อีเมล', send2: 'ส่ง', sendNew: 'ส่งด้วยลิงก์ใหม่', mailSent: (n) => `ส่งถึง ${n} คนแล้ว`, mailOff: 'ลิงก์เดิมถูกปิดแล้ว', mailFail: (n) => `ส่งไม่สำเร็จ ${n} คน`, mailBad: 'โปรดตรวจสอบอีเมล', mailMax: 'สูงสุด 10 คน', mailLimit: 'ส่งอีเมลสำหรับงานนี้มากเกินไป โปรดลองใหม่ภายหลัง', rmMail: (m) => `ลบ ${m}`, copyB: 'คัดลอก', expires: (d) => `หมดอายุ ${d}`, offQ: 'ปิดลิงก์นี้ไหม?', copied: 'คัดลอกลิงก์แล้ว', copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', offDone: 'ปิดลิงก์แล้ว',
       nameT: 'ชื่อของคุณ', nameGo: 'ดำเนินการต่อ', chgT: 'ขอแก้ไข', chgN: (n) => `${n} รายการ`, reason: 'เหตุผล', posL: (k, n) => `รูปที่ ${k} จาก ${n}`, send: 'ส่งคำขอ', cancel: 'ยกเลิก',
       doneN: { ok: (n) => `อนุมัติ ${n} รายการ`, changes: (n) => `ส่งคำขอแก้ไข ${n} รายการ`, remove: (n) => `นำออก ${n} รายการ`, undo: (n) => `กู้คืน ${n} รายการ` }, skippedN: (n) => `ข้าม ${n} รายการ`, undo: 'เลิกทำ',
       dlT: (n) => `มี ${n} รายการที่ขอแก้ไข`, dlB: 'แถวเหล่านี้ใน Excel จะคงเดิม', dlBlock: 'โปรดอนุมัติหรือนำออกก่อนดาวน์โหลด', dlGo: 'ดาวน์โหลดต่อ', okB: 'ตกลง',
       share_expired: 'ลิงก์นี้หมดอายุแล้ว', share_revoked: 'ลิงก์นี้ถูกปิดแล้ว', share_not_found: 'ไม่พบลิงก์นี้', share_rate_limited: 'ลองหลายครั้งเกินไป โปรดลองใหม่ภายหลัง',
-      acts: { approve: 'อนุมัติ', request_changes: 'ขอแก้ไข', remove: 'นำออก', restore: 'กู้คืน', retry: 'เตรียมใหม่', reject: 'ไม่อนุมัติ', reset: 'รีเซ็ต' }, viaShare: 'ลิงก์ที่แชร์', histT: 'ประวัติ', noneF: 'ไม่มีสินค้าที่ตรงกัน' },
-    ko: { stAll: '전체', stPending: '대기', stApproved: '승인', selfOk: '본인 승인', stChanges: '수정 요청', stRemoved: '삭제', aiFlag: 'AI 확인 필요',
+      acts: { approve: 'อนุมัติ', request_changes: 'ขอแก้ไข', remove: 'นำออก', restore: 'กู้คืน', retry: 'เตรียมใหม่', reject: 'ไม่อนุมัติ', reset: 'รีเซ็ต' , upload: 'อัปโหลด', reattach: 'แนบไฟล์ใหม่', edit: 'แก้ไข', share: 'แชร์ลิงก์', share_mail: 'ส่งลิงก์', download: 'ดาวน์โหลด', fixed: 'แก้ไขแล้ว', final_check: 'ตรวจสอบเสร็จ' }, viaShare: 'ลิงก์ที่แชร์', histT: 'ประวัติ', noneF: 'ไม่มีสินค้าที่ตรงกัน' },
+    ko: { madeBy: '만든 사람', reviewedBy: '리뷰한 사람', editedBy: '고친 사람', signT: '로그인하고 리뷰하기', signIn: '로그인', signUp: '계정 만들기', pendT: '계정 승인을 기다리고 있어요', approvedBy: '승인한 사람', downloadedBy: '받은 사람', actT: '활동',
+      stAll: '전체', stPending: '대기', stApproved: '승인', selfOk: '본인 승인', stChanges: '수정 요청', stRemoved: '삭제', aiFlag: 'AI 확인 필요',
       selAll: '전체 선택', selN: (n) => `${n}개 선택`, approve: '승인', reqChanges: '수정 요청', rmAct: '삭제', restore: '되돌리기',
       share: '공유하기', shareOff: '링크 끄기', makeLink: '링크 만들기', mailPh: 'name@lge.com', mailL: '이메일', send2: '보내기', sendNew: '새 링크로 보내기', mailSent: (n) => `${n}명에게 보냈어요`, mailOff: '이전 링크는 꺼졌어요', mailFail: (n) => `${n}명에게 보내지 못했어요`, mailBad: '이메일 주소를 확인해 주세요', mailMax: '최대 10명까지', mailLimit: '이 작업의 메일 발송이 너무 많아요. 잠시 뒤에 다시 보내 주세요.', rmMail: (m) => `${m} 빼기`, copyB: '복사', expires: (d) => `${d}까지`, offQ: '이 링크를 끌까요?', copied: '링크를 복사했어요', copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', offDone: '링크를 껐어요',
       nameT: '이름', nameGo: '계속', chgT: '수정 요청', chgN: (n) => `제품 ${n}개`, reason: '사유', posL: (k, n) => `이미지 ${k} / ${n}`, send: '요청 보내기', cancel: '취소',
       doneN: { ok: (n) => `${n}개 승인했어요`, changes: (n) => `${n}개 수정 요청했어요`, remove: (n) => `${n}개 삭제했어요`, undo: (n) => `${n}개 되돌렸어요` }, skippedN: (n) => `${n}개 건너뜀`, undo: '되돌리기',
       dlT: (n) => `수정 요청이 남은 제품이 ${n}개 있어요`, dlB: '이 제품들의 행은 엑셀에 원래 내용 그대로 둬요.', dlBlock: '받기 전에 승인하거나 삭제해 주세요.', dlGo: '그래도 받기', okB: '확인',
       share_expired: '링크가 만료됐어요', share_revoked: '링크가 꺼졌어요', share_not_found: '없는 링크예요', share_rate_limited: '시도가 너무 많아요. 잠시 뒤에 다시 열어 주세요.',
-      acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
-    de: { stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', selfOk: 'Selbst freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt', aiFlag: 'KI-Prüfung nötig',
+      acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' , upload: '업로드', reattach: '엑셀 다시 첨부', edit: '수정', share: '공유 링크 만듦', share_mail: '링크 메일 보냄', download: '다운로드', fixed: '고침', final_check: '리뷰 완료' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
+    de: { madeBy: 'Erstellt von', reviewedBy: 'Geprüft von', editedBy: 'Bearbeitet von', signT: 'Zum Prüfen anmelden', signIn: 'Anmelden', signUp: 'Konto erstellen', pendT: 'Ihr Konto wartet auf Freigabe', approvedBy: 'Freigegeben von', downloadedBy: 'Heruntergeladen von', actT: 'Aktivität',
+      stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', selfOk: 'Selbst freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt', aiFlag: 'KI-Prüfung nötig',
       selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen',
       share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', mailPh: 'name@lge.com', mailL: 'E-Mail', send2: 'Senden', sendNew: 'Mit neuem Link senden', mailSent: (n) => (n === 1 ? 'An 1 Person gesendet' : `An ${n} Personen gesendet`), mailOff: 'der alte Link wurde deaktiviert', mailFail: (n) => `An ${n} nicht gesendet`, mailBad: 'Bitte E-Mail-Adresse prüfen', mailMax: 'Höchstens 10 Personen', mailLimit: 'Zu viele E-Mails für diesen Auftrag. Bitte später erneut senden.', rmMail: (m) => `${m} entfernen`, copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
       nameT: 'Ihr Name', nameGo: 'Weiter', chgT: 'Änderung anfragen', chgN: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), reason: 'Grund', posL: (k, n) => `Bild ${k} von ${n}`, send: 'Anfrage senden', cancel: 'Abbrechen',
       doneN: { ok: (n) => `${n} freigegeben`, changes: (n) => (n === 1 ? '1 Änderungsanfrage gesendet' : `${n} Änderungsanfragen gesendet`), remove: (n) => `${n} entfernt`, undo: (n) => `${n} wiederhergestellt` }, skippedN: (n) => `${n} übersprungen`, undo: 'Rückgängig',
       dlT: (n) => (n === 1 ? '1 Produkt hat eine Änderungsanfrage' : `${n} Produkte haben Änderungsanfragen`), dlB: 'Ihre Zeilen bleiben in dieser Excel-Datei unverändert.', dlBlock: 'Geben Sie sie vor dem Herunterladen frei oder entfernen Sie sie.', dlGo: 'Trotzdem herunterladen', okB: 'OK',
       share_expired: 'Dieser Link ist abgelaufen', share_revoked: 'Dieser Link wurde deaktiviert', share_not_found: 'Diesen Link gibt es nicht', share_rate_limited: 'Zu viele Versuche. Bitte später erneut öffnen.',
-      acts: { approve: 'Freigegeben', request_changes: 'Änderung angefragt', remove: 'Entfernt', restore: 'Wiederhergestellt', retry: 'Neu vorbereitet', reject: 'Abgelehnt', reset: 'Zurückgesetzt' }, viaShare: 'Geteilter Link', histT: 'Verlauf', noneF: 'Keine passenden Produkte' },
-    ar: { stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', selfOk: 'اعتماد ذاتي', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة', aiFlag: 'تنبيه من الذكاء الاصطناعي',
+      acts: { approve: 'Freigegeben', request_changes: 'Änderung angefragt', remove: 'Entfernt', restore: 'Wiederhergestellt', retry: 'Neu vorbereitet', reject: 'Abgelehnt', reset: 'Zurückgesetzt' , upload: 'Hochgeladen', reattach: 'Neue Datei angehängt', edit: 'Bearbeitet', share: 'Link geteilt', share_mail: 'Link gesendet', download: 'Heruntergeladen', fixed: 'Korrigiert', final_check: 'Prüfung abgeschlossen' }, viaShare: 'Geteilter Link', histT: 'Verlauf', noneF: 'Keine passenden Produkte' },
+    ar: { madeBy: 'أنشأه', reviewedBy: 'راجعه', editedBy: 'عدّله', signT: 'سجّل الدخول للمراجعة', signIn: 'تسجيل الدخول', signUp: 'إنشاء حساب', pendT: 'حسابك بانتظار الموافقة', approvedBy: 'اعتمده', downloadedBy: 'نزّله', actT: 'النشاط',
+      stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', selfOk: 'اعتماد ذاتي', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة', aiFlag: 'تنبيه من الذكاء الاصطناعي',
       selAll: 'تحديد الكل', selN: (n) => `تم تحديد ${n}`, approve: 'اعتماد', reqChanges: 'طلب تعديل', rmAct: 'إزالة', restore: 'استعادة',
       share: 'مشاركة', shareOff: 'إيقاف الرابط', makeLink: 'إنشاء رابط', mailPh: 'name@lge.com', mailL: 'البريد الإلكتروني', send2: 'إرسال', sendNew: 'إرسال برابط جديد', mailSent: (n) => `تم الإرسال إلى ${n}`, mailOff: 'تم إيقاف الرابط السابق', mailFail: (n) => `تعذّر الإرسال إلى ${n}`, mailBad: 'تحقق من عنوان البريد الإلكتروني', mailMax: '10 أشخاص كحد أقصى', mailLimit: 'رسائل كثيرة جدًا لهذه المهمة. حاول لاحقًا.', rmMail: (m) => `إزالة ${m}`, copyB: 'نسخ', expires: (d) => `ينتهي في ${d}`, offQ: 'إيقاف هذا الرابط؟', copied: 'تم نسخ الرابط', copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', offDone: 'تم إيقاف الرابط',
       nameT: 'اسمك', nameGo: 'متابعة', chgT: 'طلب تعديل', chgN: (n) => `${n} منتج`, reason: 'السبب', posL: (k, n) => `الصورة ${k} من ${n}`, send: 'إرسال الطلب', cancel: 'إلغاء',
       doneN: { ok: (n) => `تم اعتماد ${n}`, changes: (n) => `أُرسل ${n} طلب تعديل`, remove: (n) => `تمت إزالة ${n}`, undo: (n) => `تمت استعادة ${n}` }, skippedN: (n) => `تم تخطي ${n}`, undo: 'تراجع',
       dlT: (n) => `${n} منتج عليه طلب تعديل`, dlB: 'تبقى صفوفها في ملف Excel هذا دون تغيير.', dlBlock: 'اعتمدها أو أزلها قبل التنزيل.', dlGo: 'تنزيل على أي حال', okB: 'حسنًا',
       share_expired: 'انتهت صلاحية هذا الرابط', share_revoked: 'تم إيقاف هذا الرابط', share_not_found: 'هذا الرابط غير موجود', share_rate_limited: 'محاولات كثيرة جدًا. حاول لاحقًا.',
-      acts: { approve: 'اعتماد', request_changes: 'طلب تعديل', remove: 'إزالة', restore: 'استعادة', retry: 'إعادة التجهيز', reject: 'رفض', reset: 'إعادة ضبط' }, viaShare: 'رابط مشترك', histT: 'السجل', noneF: 'لا توجد منتجات مطابقة' },
+      acts: { approve: 'اعتماد', request_changes: 'طلب تعديل', remove: 'إزالة', restore: 'استعادة', retry: 'إعادة التجهيز', reject: 'رفض', reset: 'إعادة ضبط' , upload: 'رفع', reattach: 'إرفاق ملف جديد', edit: 'تعديل', share: 'مشاركة رابط', share_mail: 'إرسال الرابط', download: 'تنزيل', fixed: 'تم الإصلاح', final_check: 'اكتملت المراجعة' }, viaShare: 'رابط مشترك', histT: 'السجل', noneF: 'لا توجد منتجات مطابقة' },
   };
   // 수정 요청 주석 (2026-12-01, bulk-annotate.js)
   Object.assign(TR.en, { annC: 'Comment', annEdit: 'Edit', annDel: 'Delete', annRes: 'Resolved', annCount: (n) => (n === 1 ? '1 note' : `${n} notes`) });
@@ -167,8 +172,14 @@
 
   // ── 검토자 이름 (공유 링크): 한 번 묻고 이 브라우저에 ──
   const NAME_KEY = 'clia-review-name';
-  const name = () => { try { return localStorage.getItem(NAME_KEY) || ''; } catch (_) { return ''; } };
+  // 로그인한 사람 = 리뷰어 (2026-12-10): 계정 이름 · 소속을 쓰고 이름 칸은 묻지 않는다 (서버도 계정으로 기록 — auth/guard.js actorOf)
+  let ME = null;
+  const acct = () => (ME && ME.user && ME.user.status === 'active' && !ME.user.mustChange ? ME.user : null);
+  const meP = () => (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => { ME = d; return d; }, () => { ME = null; return null; });
+  const name = () => { const a = acct(); if (a) return a.name || a.email; try { return localStorage.getItem(NAME_KEY) || ''; } catch (_) { return ''; } };
+  const nameOrg = (n, o) => [n, o].filter(Boolean).join(' · ');
   async function askName(core, force) {
+    if (acct()) return name();
     if (!force && name()) return name();
     const T = tr(core.L);
     const v = await dialog(core, { title: T.nameT, body: `<input class="ck-mailin rv-in" id="rvName" type="text" autocomplete="name" maxlength="80" aria-labelledby="rvDlgT" value="${core.esc(name())}">`,
@@ -185,9 +196,44 @@
   function paintName(core) {
     const hd = document.querySelector('.hd'); if (!hd || !isShare()) return;
     let b = document.getElementById('rvWho');
-    if (!b) { b = document.createElement('button'); b.id = 'rvWho'; b.type = 'button'; b.className = 'rv-who'; hd.querySelector('.sp').after(b); b.onclick = () => askName(core, true); }
-    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>${core.esc(name())}</span>`;
+    if (!b) { b = document.createElement('button'); b.id = 'rvWho'; b.type = 'button'; b.className = 'rv-who'; hd.querySelector('.sp').after(b); b.onclick = () => { if (!acct()) askName(core, true); }; }
+    const a = acct(); b.disabled = !!a;   // 계정이면 바꿀 수 없다 (이름 · 소속은 계정에서)
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>${core.esc(a ? nameOrg(name(), a.orgLabel) : name())}</span>`;
     b.hidden = !name();
+  }
+
+  // ── 누가 만들고 누가 리뷰했나 (2026-12-10, 벌크 리뷰 · 공유 링크) — 기록 없는 예전 작업은 「—」
+  //   작업: 「Made by 이름 · 소속 · 날짜」(올린 계정) · 제품: 「Edited by 이름 · 소속」(편집본을 저장한 사람) / 「Reviewed by 이름 · 소속 · 날짜」(승인 · 수정 요청 · 빼기)
+  const day = (core, ms) => (ms ? new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric' }).format(new Date(ms)) : '');
+  function jobLine(core) {
+    const T = tr(core.L), cb = (K().ctx().job || {}).createdBy;
+    return `${T.madeBy} ${cb && cb.name ? [cb.name, cb.org, day(core, cb.at)].filter(Boolean).join(' · ') : '—'}`;
+  }
+  // 마지막 승인 · 받은 사람 (2026-12-10): 「Approved by 이름 · 소속 · 날짜 / Downloaded by …」 — 둘 다 없으면 빈 줄
+  function lastLine(core) {
+    const T = tr(core.L), j = K().ctx().job || {}, out = [];
+    let a = null; for (const it of j.items || []) if (it.check === 'ok' && it.checkedAt && (!a || it.checkedAt > a.checkedAt)) a = it;
+    if (a) out.push(`${T.approvedBy} ${[a.checkedBy || '—', a.checkedOrg, day(core, a.checkedAt)].filter(Boolean).join(' · ')}`);
+    const d = j.downloadedBy; if (d && d.at) out.push(`${T.downloadedBy} ${[d.name || '—', d.org, day(core, d.at)].filter(Boolean).join(' · ')}`);
+    return out.join(' / ');
+  }
+  // 작업 전체 기록 (2026-12-10 「Activity」): 새것부터 — 이름 · 소속 · 한 일 · 시각. 서버 기록(review-log.js)을 그대로
+  async function activity(core) {
+    const C = K().ctx(), T = tr(core.L), e = core.esc;
+    const url = C.share ? `${C.api}/events?limit=200` : `/api/v1/review-events?job=${encodeURIComponent(C.job.id)}&limit=200`;
+    let evs = []; try { evs = (await core.api(url)).events || []; } catch (_) {}
+    const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const body = `<ol class="rv-act" id="rvActL">${evs.length ? evs.map((x) => `<li><span><span class="rv-ha rv-a-${e(x.action)}">${e(T.acts[x.action] || x.action)}</span>${x.model ? ` <span class="rv-hm">${e(x.model)}</span>` : ''}</span>
+      <span class="rv-hm">${e([x.by || '—', x.org, fmt.format(new Date(x.at))].filter(Boolean).join(' · '))}</span></li>`).join('') : '<li class="rv-hm">—</li>'}</ol>`;
+    await dialog(core, { title: T.actT, body, buttons: [{ label: (((window.BULK_TX || {})[core.L] || (window.BULK_TX || {}).en || {}).frClose) || T.cancel, pri: true }] });   // 기존 키 「Close」
+  }
+  function whoLine(core, u) {
+    const T = tr(core.L), it = u[0], out = [];
+    if (it.edited && it.editedBy && it.editedBy.by) out.push(`${T.editedBy} ${nameOrg(it.editedBy.by, it.editedBy.org)}`);
+    const r = it.check === 'ok' ? [it.checkedBy, it.checkedOrg, it.checkedAt] : it.check === 'changes' && it.change ? [it.change.by, it.change.org, it.change.at]
+      : it.check === 'removed' ? [it.removedBy, it.removedOrg, it.removedAt] : null;
+    if (r) out.push(`${T.reviewedBy} ${r[0] ? [r[0], r[1], day(core, r[2])].filter(Boolean).join(' · ') : '—'}`);
+    return out.join(' / ');
   }
 
   // ── 수정 요청 대화 상자: 사유(없어도 됨) + (하나씩 보기면) 지금 보는 PDP 위치 ──
@@ -257,7 +303,7 @@
     const T = tr(core.L), e = core.esc, X = ctx(core.L);
     const fmt = new Intl.DateTimeFormat(core.L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     return `<b class="rv-ht">${e(T.histT)}</b><ol>${evs.slice(0, 3).map((x) => `<li><span class="rv-ha rv-a-${e(x.action)}">${e(T.acts[x.action] || x.action)}</span>${x.self ? ` <em class="rv-chip rv-c-self">${e(T.selfOk)}</em>` : ''}
-      <span class="rv-hm">${e([x.by, fmt.format(new Date(x.at)), x.via === 'share' ? T.viaShare : ''].filter(Boolean).join(' · '))}</span>
+      <span class="rv-hm">${e([x.by, x.org, fmt.format(new Date(x.at)), x.via === 'share' ? T.viaShare : ''].filter(Boolean).join(' · '))}</span>
       ${x.action === 'approve' && x.check && CLX() ? `<span class="rv-hc">${e((x.check === 'bulk' ? X.bulk + ' · ' : '') + X.checked(CLX().ITEMS.filter((k) => x.checklist && x.checklist[k]).map((k) => X[k][0]).join(' · ')))}</span>` : ''}
       ${x.comment ? `<q>${e(x.comment)}</q>` : ''}${(x.annotations || []).length ? `<ul class="rv-han">${x.annotations.map((a) => `<li><b>${a.n}</b>${e(a.comment || '')}</li>`).join('')}</ul>` : ''}${x.pos && x.pos.slice ? `<span class="rv-hm">${e(T.posL(x.pos.slice, x.pos.of || '?'))}</span>` : ''}</li>`).join('')}</ol>`;
   }
@@ -280,7 +326,7 @@
         <div class="rv-row rv-row1"><div class="rv-chips" role="group" id="rvF"></div><b class="rv-n" id="rvSys"></b>${share ? '' : '<span class="rv-go" id="rvGo"></span>'}</div>
         <div class="rv-row">
           <button class="rv-sel" id="rvSel" type="button" role="checkbox" aria-checked="false"><span class="rv-cb"></span><span>${e(T.selAll)}</span></button>
-          <span class="sp"></span>
+          <span class="sp"></span><span class="rv-jw"><span class="gd-who" id="rvMade"></span><span class="gd-who" id="rvLast"></span></span><button class="clia-link" type="button" id="rvAct">${e(tr(core.L).actT)}</button>
           <label class="sbox rv-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rvQ" autocomplete="off" aria-label="Search" value="${e(F.q)}"></label>
         </div></div>
       <div class="rv-body"><nav class="clia-card rv-nav" id="rvNav" aria-label="${e(T.navL)}"></nav>
@@ -297,7 +343,7 @@
       const t = document.createElement('div'), it = u[0], key = k.ukey(u);
       t.className = 'gd-it rv-it'; t._k = key;
       t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
-        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
+        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div><div class="gd-who"></div></div>`;
       R.tiles.set(key, t); grid.appendChild(t);
     }
     for (const u of C.units) addTile(u);
@@ -348,10 +394,13 @@
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
         st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
+        const wl = s === 'wait' ? '' : whoLine(core, u), we = t.querySelector('.gd-who'); if (we.textContent !== wl) { we.textContent = wl; we.title = wl; }
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
       }
       byId('rvNone').hidden = !!shown;
+      { const ml = jobLine(core), me = byId('rvMade'); if (me && me.textContent !== ml) { me.textContent = ml; me.title = ml; } }
+      { const ll = lastLine(core), le = byId('rvLast'); if (le && le.textContent !== ll) { le.textContent = ll; le.title = ll; le.hidden = !ll; } }   // 작업을 올린 사람 (2026-12-10)
       // 고친 제품(Fixed)은 목록 맨 위 (다시 준비된 새 PDP 로 다시 보게)
       const fx = C2.units.filter((u) => stateOf(u) === 'changes' && fixedU(u)).map(k.ukey), fxk = fx.join('|');
       if (R.fx !== fxk) { R.fx = fxk; for (const key of fx.slice().reverse()) { const t = R.tiles.get(key); if (t) grid.prepend(t); } }
@@ -484,6 +533,7 @@
     });
     // 필터 · 검색 → 주소 (고쳐 씀) · 목록 다시
     const setF = (patch) => { BulkNav.patch(patch, false); paint(); };
+    byId('rvAct').onclick = () => activity(core);   // 작업 전체 기록 (2026-12-10)
     byId('rvF').addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
       if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' });
@@ -763,14 +813,26 @@
   async function boot(core, token) {
     document.body.classList.add('rv-share');
     const T = tr(core.L);
+    // 로그인 먼저 (2026-12-10 장혁님): 계정 기능이 켜져 있으면 공유 링크는 무조건 로그인 — 로그인 · 가입 → 같은 링크로 돌아온다.
+    //   승인 대기 · 비밀번호 바꾸기 전 계정은 못 본다 (서버 bulk-share.js gate 도 같은 규칙). 이름만 적고 들어가는 방식은 없앴다
+    const me = await meP();
+    if (me && me.accounts !== false && !acct()) { signIn(core, me && me.user); return; }
     let job;
     try { job = await core.api('/api/v1/share/' + token); }
-    catch (err) { return dead(core, err.code || 'share_not_found'); }
+    catch (err) { if (err.code === 'login_required' || err.code === 'pending' || err.code === 'password_change_required') { signIn(core, err.code !== 'login_required'); return; } return dead(core, err.code || 'share_not_found'); }
     if (core.chTag) core.chTag(job.channel);
     paintName(core);
     await window.BulkCheck.resume(core, job, token);
     if (!name()) askName(core);
     void T;
+  }
+  function signIn(core, waiting) {
+    const T = tr(core.L), e = core.esc, next = encodeURIComponent(location.pathname + location.search), q = `lang=${encodeURIComponent(core.L)}&next=${next}`;
+    document.querySelector('.body').classList.add('hidden');
+    let el = document.getElementById('rvSign');
+    if (!el) { el = document.createElement('div'); el.id = 'rvSign'; el.className = 'rv-dead'; document.querySelector('.body').after(el); }
+    el.innerHTML = `<div class="ck-card rv-dcard"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><b>${e(waiting ? T.pendT : T.signT)}</b>
+      ${waiting ? '' : `<a class="clia-btn primary" href="/auth/?view=login&${q}">${e(T.signIn)}</a><a class="clia-btn" href="/auth/?view=signup&${q}">${e(T.signUp)}</a>`}</div>`;
   }
   function dead(core, code) {
     const T = tr(core.L), e = core.esc;
@@ -782,5 +844,5 @@
     el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
   }
 
-  window.BulkReview = { list, boot, dead, visible, guardDownload, askChanges, events, historyHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+  window.BulkReview = { whoLine, jobLine, me: meP, account: acct, list, boot, dead, visible, guardDownload, askChanges, events, historyHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
 })();

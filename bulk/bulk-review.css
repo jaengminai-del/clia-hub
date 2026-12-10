@@ -77,7 +77,7 @@
 .dk-log[hidden] { display: none; }
 .rv-ht { display: block; font-size: 13px; font-weight: 700; }
 .dk-log ol { list-style: none; margin: 0; padding: 0; }
-.dk-log li { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.dk-log li, .rv-act li { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .rv-ha { font-weight: 700; } .rv-a-approve { color: var(--ok); } .rv-a-request_changes, .rv-a-reject { color: var(--clia-heritage); }
 .rv-hm { color: var(--clia-gray-700); font-size: 12.5px; }
 .dk-log q { display: block; quotes: '“' '”'; padding-inline-start: 8px; border-inline-start: 2px solid var(--clia-gray-200); }
@@ -103,12 +103,18 @@
 /* 공유 링크로 연 화면: 머리의 검토자 이름 · 링크가 끝났을 때 */
 .rv-who { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid var(--clia-gray-300); border-radius: 999px; background: #fff; font: inherit; font-size: 14px; font-weight: 600; color: var(--clia-gray-900); cursor: pointer; max-width: 40vw; }
 .rv-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-who:disabled { cursor: default; color: var(--clia-gray-900); }   /* 로그인한 계정 = 바꿀 수 없다 (2026-12-10) */
 .rv-who svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .rv-who[hidden] { display: none; }
 .rv-dead { flex: 1; display: flex; align-items: flex-start; justify-content: center; padding: 64px 16px; }
 .rv-dcard { display: flex; flex-direction: column; align-items: center; gap: 16px; width: min(440px, 100%); text-align: center; }
 .rv-dcard svg { width: 40px; height: 40px; fill: none; stroke: var(--clia-gray-700); stroke-width: 1.8; stroke-linecap: round; }
 .rv-dcard b { font-size: 18px; }
+.rv-dcard .clia-btn { align-self: stretch; justify-content: center; }   /* 공유 링크 로그인 먼저 (2026-12-10) */
+.dk-stt .dk-who { align-self: center; min-width: 0; font-size: 12.5px; }
+.rv-jw { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; }
+.rv-act { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow: auto; }
+.gd-who, .dk-who { color: var(--clia-gray-500); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* Made by · Reviewed by 한 줄 (2026-12-10) */
 
 /* 왼쪽 BU · 제품군 목록 (2026-12-08): 배치만 — 색은 clia-ui.css 토큰 · 막대는 .ck-bar · 머리는 .clia-card-hd.
    줄은 모두 같은 칸 [체크 16][들여쓰기 16][이름][N 남음 64][막대 56] — 숫자 · 막대가 한 세로선 */

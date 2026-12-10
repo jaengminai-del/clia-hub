@@ -204,7 +204,8 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   await gp.click('[data-n="send"]');
   await gp.waitForFunction(() => document.querySelector('#dkUndo:not([hidden])'));
   assert.ok(apiCalls.length > 3);
-  assert.deepEqual(apiCalls.filter((p) => !p.startsWith('/api/v1/share/')), [], 'shared page only calls the share API');
+  // 로그인 확인(/api/v1/auth/me, 읽기만)은 된다 — 로그인한 사람이면 계정으로 기록 (2026-12-10)
+  assert.deepEqual(apiCalls.filter((p) => !p.startsWith('/api/v1/share/') && p !== '/api/v1/auth/me'), [], 'shared page only calls the share API');
   // 기록: 이름 · 공유 링크 · 주석(번호 · 좌표 · 슬라이스 · 댓글)
   const evs = await (await fetch(`${base}/api/v1/review-events?job=${info.job}`)).json();
   const mine = evs.events.find((x) => x.by === 'Mina');

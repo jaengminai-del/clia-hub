@@ -69,12 +69,12 @@
 
   // ── 1. 첨부 ──
   const drop = $('drop'), file = $('file');
-  drop.onclick = () => file.click();
+  drop.onclick = () => { S.prevJob = ''; file.click(); };
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]); };
+  drop.ondrop = (e) => { e.preventDefault(); S.prevJob = ''; drop.classList.remove('over'); if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]); };
   file.onchange = () => { if (file.files[0]) attach(file.files[0]); file.value = ''; };
-  $('again').onclick = () => { if (!S.busy) file.click(); };
+  $('again').onclick = () => { if (!S.busy) { S.prevJob = (S.job && S.job.id) || ''; file.click(); } };   // 엑셀 다시 첨부 — 새 작업 · 앞 작업 Activity 에 한 줄 (2026-12-10)
 
   function fail(code, extra) {
     const [title, body] = T['e_' + code] || TX.en['e_' + code] || T.e_other;
@@ -701,7 +701,7 @@
   }
   function openEditor(url, src) {
     edScroll = scroller().scrollTop;
-    $('edFrame').src = src || builderUrl(url) + '&from=bulk';
+    $('edFrame').src = src || builderUrl(url) + '&from=bulk' + (S.job && S.job.id ? '&job=' + encodeURIComponent(S.job.id) : '');   // job: 저장하면 이 작업 Activity 에 (edits.js)
     $('edov').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
   }
@@ -964,7 +964,7 @@
     S.autoDl = !longJob;   // 오래 걸리는 작업은 자동 다운로드 대신 '다시 받기' 버튼 · 메일
     S.busy = true; refresh();
     try {
-      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()) });
+      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()), prev: S.prevJob || '' });
       S.force = new Set(); S.redo = new Set(); S.ack = new Set();
       store.set(lastKey, { job: j.id, file: S.data.fileName, at: Date.now() });
       S.job = j; openXp(est, longJob);
