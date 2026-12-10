@@ -1376,18 +1376,23 @@ function deliverApproved(j) {
 }
 // ── BU 별 받기 (2026-12-10 장혁님 요청): BU(MS · IT · HS · ES)마다 승인자 · 제작자가 달라, 한 BU 가 끝나면 그 BU 만 먼저 받는다 ──
 //   열리는 때: 그 BU 의 제품이 모두 끝나고(지금 내용 그대로 승인 · 빼기 — BU 체크리스트 buCheck 와 같은 기준) 그 BU 체크리스트까지 확인했을 때.
-//   파일: 올린 엑셀 그대로에 그 BU 의 승인된 행만 채운다 — 다른 BU 의 행 · 뺀 행은 원래 내용 (행 · 열 · 시트는 전체 받기와 같다).
+//   파일 (장혁님 12-10 결정): 올린 엑셀 그대로에, 받는 시점에 이미 끝난 BU(제품이 모두 끝남 + 체크리스트 확인)의 승인된 행을 모두 채운다 —
+//     고른 BU 만이 아니다. 나중에 받은 파일이 앞에 받은 파일의 내용을 늘 포함하므로, 마켓에 어느 순서로 올려 덮어써도 앞 BU 가 원래 내용으로 돌아가지 않는다.
+//     안 끝난 BU 의 행 · 뺀 행은 올린 원래 내용 (행 · 열 · 시트는 전체 받기와 같다). 파일 이름 · Activity 는 고른 BU.
 //   BU 를 모르는 제품(lg.com 주소로 분류 못 함 — buOf 'Other')은 BU 별 받기에 없다 (전체 받기에만). 전체 받기(deliver)는 그대로
 const BUS = ['MS', 'IT', 'HS', 'ES'];
-/** 받기 메뉴가 그리는 것 → { left(작업 전체에서 아직 안 끝난 제품 수), bus: [{ bu, n, left, checked }] } · 끝나지 않은 작업 · 일반 Bulk 는 null */
+/** 받기 메뉴가 그리는 것 → { ok, left, bus: [{ bu, n, ok, left, checked }] } · 끝나지 않은 작업 · 일반 Bulk 는 null.
+ *  ok = 승인된(지금 내용 그대로) 제품 수 · left = 승인도 빼기도 안 된 제품 수 (수정 요청 포함) — ok + left = 뺀 것을 뺀 전체. 맨 위 ok · left 는 작업 전체 (BU 모르는 제품 포함) */
 function buState(j) {
   if (!j.check || j.status !== 'ready') return null;
   const approvals = require('./approvals');
   const pend = approvals.gateOn() ? new Set(approvals.pendingOf(j.items, j.channel).map((x) => x.slug).filter(Boolean)) : null;
+  const gone = (u) => u.every((x) => x.check === 'removed');
   const open = (u) => !u.every((x) => x.check === 'removed' || (approvedCurrent(j, x) && !(pend && pend.has(x.slug))));
-  return { left: units(j.items).filter(open).length,
+  const count = (us) => ({ ok: us.filter((u) => !gone(u) && !open(u)).length, left: us.filter(open).length });
+  return { ...count(units(j.items)),
     bus: BUS.map((bu) => [bu, buUnits(j, bu)]).filter(([, us]) => us.length)
-      .map(([bu, us]) => ({ bu, n: us.length, left: us.filter(open).length, checked: !!((j.buChecks || {})[bu] || j.finalCheck) })) };
+      .map(([bu, us]) => ({ bu, n: us.length, ...count(us), checked: !!((j.buChecks || {})[bu] || j.finalCheck) })) };
 }
 function buDenial(j, bu) {
   if (j.status !== 'ready' || !j.check) return { status: 404, error: 'file not ready' };
@@ -1402,15 +1407,17 @@ function deliverBu(j, bu) {
   return transact(j, async () => {
     const denial = buDenial(j, bu);
     if (denial) return denial;
-    const mine = new Set(j.items.filter((it) => buOf(it) === bu).map((it) => it.row));
+    // 이 파일에 채울 BU: 지금 끝난 것 모두 (고른 BU 는 위에서 끝난 것을 봤다)
+    const done = new Set(buState(j).bus.filter((x) => !x.left && x.checked).map((x) => x.bu));
+    const mine = new Set(j.items.filter((it) => done.has(buOf(it))).map((it) => it.row));
     const rows = j.items.filter((it) => mine.has(it.row) && approvedCurrent(j, it));
     const r = await fillApproved(j, rows, (row) => mine.has(row));
     if (r.error) return r;
     const denied = buDenial(j, bu);
     if (denied) return denied;
-    // 마켓에 올라갈 파일이라 Archive 에도 (archive.js) — 그 BU 의 행만 고쳐 적고, 먼저 내준 다른 BU 의 기록은 그대로 둔다
+    // 마켓에 올라갈 파일이라 Archive 에도 (archive.js) — 이 파일에 채운 BU 의 행만 고쳐 적는다 (아직 안 끝난 BU 의 기록은 건드리지 않는다)
     require('./archive').recordDelivery(j, r.bytes, [...mine]);
-    return { bytes: r.bytes, rows: units(rows).length };
+    return { bytes: r.bytes, rows: units(rows.filter((it) => buOf(it) === bu)).length };   // rows: 고른 BU 의 제품 수 (Activity 한 줄 「Downloaded HS · N products」)
   });
 }
 

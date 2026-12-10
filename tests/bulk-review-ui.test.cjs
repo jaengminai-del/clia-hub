@@ -733,7 +733,8 @@ test('Review complete opens the download summary once everything is approved or 
   assert.deepEqual(await pg.locator('#ckDl').evaluate((el) => [el.tagName, el.getAttribute('aria-haspopup'), el.classList.contains('pri')]), ['BUTTON', 'menu', true]);
   await pg.click('#ckDl');
   await pg.waitForSelector('#rvDlP');
-  assert.deepEqual(await pg.locator('#rvDlP .opt').evaluateAll((os) => os.map((o) => [o.textContent, o.disabled])), [['All', false], ['MS', false], ['IT', false], ['HS', false], ['ES', false]], 'unlocked once everything is approved');
+  assert.deepEqual(await pg.locator('#rvDlP .opt').evaluateAll((os) => os.map((o) => [o.firstChild.textContent, o.querySelector('.n').textContent, o.disabled])),
+    [['All', '13/13', false], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '6/6', false], ['ES', '1/1', false]], 'unlocked once everything is approved — approved / total without the removed product, nothing left');
   const [all] = await Promise.all([pg.waitForEvent('download'), pg.click('#rvDlP .opt[data-bu=""]')]);
   assert.equal(all.suggestedFilename(), 'shopee-mass-update.xlsx');
   assert.equal(new URL(all.url()).pathname + new URL(all.url()).search, `/api/v1/bulk/jobs/${info.job}/file`);

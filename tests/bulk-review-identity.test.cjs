@@ -308,7 +308,8 @@ test('bulk review: checklist per BU — pops when a BU is done, once per BU, rec
   assert.deepEqual(errors, []);
 });
 
-// BU 별 받기 (2026-12-10): 받기 버튼 하나 → All · 이 작업에 있는 BU. 끝난 BU 만 누를 수 있고, 안 끝난 것은 흐리게 + 남은 수.
+// BU 별 받기 (2026-12-10): 받기 버튼 하나 → All · 이 작업에 있는 BU. 끝난 BU 만 누를 수 있고, 안 끝난 것은 흐리게.
+//   줄마다 숫자만: 승인된 수 / 뺀 것을 뺀 전체, 남은 것이 있으면 · 남은 수 (승인도 빼기도 안 된 제품 — 수정 요청 포함). 끝난 BU 는 「5/5」 만.
 //   작업 화면(에디터)과 공유 링크 화면(엑셀을 받을 수 있는 계정)이 같은 메뉴 · 받으면 Activity 에 한 줄. 서버 쪽 규칙은 bulk-bu-download.test.cjs
 test('bulk review: Download menu per BU — a finished BU downloads alone, the rest show what is left; same on the share link', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
   const info = await startServer(t, { FIXTURE_AUTH: '1' });
@@ -331,13 +332,13 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   const got = (pg) => pg.evaluate(async (a) => (await (await fetch(a + '/events?limit=200')).json()).events.filter((x) => x.action === 'download').map((x) => [x.bu, x.n, x.via, x.by]), api);   // 서버가 내준 받기 (최근 것부터)
   const pick = async (pg, bu) => (await Promise.all([pg.waitForEvent('download'), pg.click(`#rvDlP .opt[data-bu="${bu}"]`)]))[0].suggestedFilename();
 
-  // 리뷰어(매니저): MS 5 · IT 1 을 승인하고 MS 체크리스트만 확인 — 매니저는 엑셀을 받을 수 없어 공유 링크 화면에 받기 버튼이 없다
+  // 리뷰어(매니저): MS 5 · IT 1 을 모두, HS 는 둘만 승인하고 MS 체크리스트만 확인 — 매니저는 엑셀을 받을 수 없어 공유 링크 화면에 받기 버튼이 없다
   const rev = await open('reviewer', share);
   assert.equal(await rev.evaluate(async ([a, ms]) => {
     const its = (await (await fetch(a)).json()).items.filter((x) => ms.includes(x.model));
     return (await fetch(a + '/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: its.map((x) => x.row), action: 'ok', override: true,
       reviewed: Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }])) }) })).status;
-  }, [api, ['OLED55B4PSA', '75QNED86TSA', 'S90TY', 'XG8T', '27GR95QE']]), 200);
+  }, [api, ['OLED55B4PSA', '75QNED86TSA', 'S90TY', 'XG8T', '27GR95QE', 'WD-V12BK', 'GC-X257CSES']]), 200);
   assert.equal(await rev.evaluate(async (a) => (await fetch(a + '/final-check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ checklist: { legal: true, typo: true, usp: true, model: true }, bu: 'MS' }) })).status, api), 200);
   await rev.reload();
   await rev.waitForSelector('#rv .rv-it', { state: 'attached' });
@@ -346,8 +347,9 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
 
   // ── 작업 화면 (에디터): 받기 버튼은 Review 윗줄에 — 남은 수 · 받기 · Next ──
   const own = await open('maker', `${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
-  assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['6 left', 'Download Excel', 'Next']);
-  const LOCKED = [['All', '7 left', true], ['MS', '', false], ['IT', '', false], ['HS', '6 left', true], ['ES', '1 left', true]];   // [이름, 남은 수, 잠김] — 남은 수 = 아직 승인 · 빼기가 안 된 제품
+  assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['4 left', 'Download Excel', 'Next']);
+  // [이름, 숫자, 잠김]. HS: 7개 중 1개 뺌 → 6, 승인 2, 남은 4 (안 본 3 + 수정 요청 1 — 윗줄의 「4 left」 는 안 본 것 3 + ES 1). All: 14 - 뺀 1 = 13, 승인 8
+  const LOCKED = [['All', '8/13 · 5 left', true], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '2/6 · 4 left', true], ['ES', '0/1 · 1 left', true]];
   assert.deepEqual(await menu(own), LOCKED);
   assert.deepEqual(await own.evaluate(() => { const b = document.getElementById('ckDl').getBoundingClientRect(), p = document.getElementById('rvDlP').getBoundingClientRect();
     return [b.top < 200, p.top >= b.bottom, Math.round(p.right) === Math.round(b.right), p.bottom <= innerHeight, document.getElementById('ckDl').getAttribute('aria-expanded')]; }), [true, true, true, true, 'true'], 'the menu opens under the button at the top of the screen');

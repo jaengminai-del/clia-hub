@@ -1153,7 +1153,7 @@ async function deliveryNow(j, resultBuf, partRows) {
     });
   });
   man.pids = [...byPid.keys()];
-  // BU 하나만 내준 파일 (bulk-jobs.js deliverBu, partRows = 그 BU 의 행): 배치 기록에서 그 BU 의 행만 고쳐 적는다 — 먼저 내준 다른 BU 의 행 · 상품은 그대로
+  // BU 별로 내준 파일 (bulk-jobs.js deliverBu, partRows = 그 파일에 채운 BU 들의 행): 배치 기록에서 그 행만 고쳐 적는다 — 이 파일에 없는(그때 안 끝난) BU 의 먼저 적힌 행 · 상품은 그대로
   const before = partRows ? await getJson(`archive/jobs/${j.id}.json`) : null;
   if (before && before.upload === j.upload && before.sheet === j.sheet) {
     const mine = new Set(partRows.map(String));

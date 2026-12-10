@@ -358,7 +358,9 @@
 
   // ── 받기 메뉴 (BU 별 받기, 2026-12-10 장혁님 요청 — BU 마다 승인자 · 제작자가 다르다) ──
   //   받기 버튼 하나 → All · 이 작업에 있는 BU. 한 BU 의 제품이 모두 끝나면(승인 · 빼기) 그 BU 만 받는다 — 아직이면 그 BU 체크리스트를 먼저 묻는다.
-  //   안 끝난 것은 흐리게 + 남은 수. All 은 지금처럼 전부 끝났을 때만. 숫자 · 잠김은 서버가 준다 (job.check.dl · dlLock) — 서버도 받을 때 다시 본다 (409).
+  //   줄마다 숫자만 (장혁님 12-10): 승인된 수 / 뺀 것을 뺀 전체, 남은 것이 있으면 · 남은 수 — 「HS 3/9 · 6 left」, 끝난 BU 는 「5/5」. 남은 수 = 승인도 빼기도 안 된 제품 (수정 요청 포함).
+  //   안 끝난 것은 흐리게. All 은 지금처럼 전부 끝났을 때만. 숫자 · 잠김은 서버가 준다 (job.check.dl · dlLock) — 서버도 받을 때 다시 본다 (409).
+  //   파일에는 받는 시점에 끝난 BU 가 모두 채워진다 (bulk-jobs.js deliverBu) — 파일 이름 · Activity 는 고른 BU.
   //   작업 화면(Review 윗줄 · Download 단계)과 공유 링크 화면이 같은 메뉴 (공유 링크는 엑셀을 받을 수 있는 계정일 때만 — job.dl).
   //   모양은 공용 .ddpop · .opt (clia-ui.css), 자리는 Activity 팝오버처럼 버튼 아래에 화면이 잡는다
   const dlState = () => { const C = window.BulkCheck && K().ctx(), d = C && C.job && C.job.check && C.job.check.dl; return d && d.bus.length && (!C.share || C.job.dl) ? d : null; };
@@ -377,9 +379,9 @@
     await k.refresh(core);   // 다른 사람이 방금 끝낸 BU 도 보이게
     const C = k.ctx(), d = dlState();
     if (!d || !b.isConnected || b.getAttribute('aria-expanded') !== 'true') { b.setAttribute('aria-expanded', 'false'); return; }
-    const opt = (bu, label, on, left) => `<button class="opt" type="button" role="menuitem" data-bu="${e(bu)}"${on ? '' : ' disabled'}>${e(label)}${!on && left ? `<span class="n">${e(T.leftN(left))}</span>` : ''}</button>`;
+    const opt = (bu, label, on, x) => `<button class="opt" type="button" role="menuitem" data-bu="${e(bu)}"${on ? '' : ' disabled'}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>`;
     const p = document.createElement('div'); p.id = 'rvDlP'; p.className = 'ddpop rv-dlp'; p.setAttribute('role', 'menu'); p.setAttribute('aria-label', C.T.dl);
-    p.innerHTML = opt('', T.stAll, !C.job.dlLock, d.left) + d.bus.map((x) => opt(x.bu, x.bu, !x.left, x.left)).join('');
+    p.innerHTML = opt('', T.stAll, !C.job.dlLock, d) + d.bus.map((x) => opt(x.bu, x.bu, !x.left, x)).join('');
     document.body.appendChild(p);
     const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
     Object.assign(p.style, { top: Math.round(r.bottom + 6) + 'px', left: rtl ? Math.max(16, Math.round(r.left)) + 'px' : 'auto', right: rtl ? 'auto' : Math.max(16, Math.round(innerWidth - r.right)) + 'px' });
