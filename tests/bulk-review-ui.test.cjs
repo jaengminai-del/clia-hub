@@ -1014,6 +1014,61 @@ test('fix builder: an approved product hides the drag-to-reorder hint; a product
   assert.deepEqual(errors, []);
 });
 
+// Fix 를 열기만 하면 Save 는 꺼져 있다 (2026-12-10 운영 7df3c23ac47a7c81 row 11): 편집 모드는 이미지마다 확대 · 이동 틀을 다는데,
+//   늦게 받는 lg.com 이미지는 받은 순간 transform(scale(1) translate(0,0))을 써서 '바꾼 것'으로 잡혀 Save 가 켜지고 Back 에 확인창이 떴다.
+//   이미지 받기 · 자동 맞춤은 수정이 아니다 — 사람이 글자를 고치거나 이미지를 확대하면 그때 켜진다
+test('fix builder: opening only keeps Save off even when images load late; a real edit turns it on', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t);
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [], dialogs = [];
+  const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  pg.on('pageerror', (e) => errors.push(e.message));
+  pg.on('dialog', (d) => { dialogs.push(d.message()); d.dismiss(); });
+  // lg.com 이미지는 늦게 (운영: 슬라이스 수가 8 → 12 로 늘며 받아진다). 그 밖의 바깥 주소는 404
+  const svg = (k) => `<svg xmlns="http://www.w3.org/2000/svg" width="860" height="${400 + k * 40}"><rect width="100%" height="100%" fill="hsl(${k * 50},40%,60%)"/></svg>`;
+  await pg.route(/^https:\/\/www\.lg\.com\/th\/images\/slow-(\d)\.svg/, async (r) => {
+    const k = +/slow-(\d)/.exec(r.request().url())[1];
+    await new Promise((res) => setTimeout(res, 1500 + k * 400));
+    r.fulfill({ status: 200, contentType: 'image/svg+xml', body: svg(k) });
+  });
+  await pg.route(/^https?:\/\/(?!127\.0\.0\.1|www\.lg\.com\/th\/images\/slow-)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const sec = (k) => `<section><h2>Synthetic feature ${k}</h2><p>Synthetic copy ${k}.</p><img src="https://www.lg.com/th/images/slow-${k}.svg"></section>`;
+  const html = `<div class="lg-container">${[1, 2, 3, 4].map(sec).join('')}</div>`;
+  await pg.route(/\/fix\/pdp\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ html, mirror: {} }) }));
+  const url = `${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`;
+  const allLoaded = () => pg.waitForFunction(() => { const im = [...document.querySelectorAll('#previewFrame img')]; return im.length >= 4 && im.every((i) => i.complete && i.naturalWidth > 0); }, null, { timeout: 30000 });
+  const state = () => pg.evaluate(() => ({ dirty: isDirty(), saveOff: document.getElementById('bbSave').disabled }));
+  await pg.goto(url);
+  await allLoaded();
+  await pg.waitForTimeout(1200);   // 받은 뒤의 자동 맞춤 · 슬라이스 계산까지
+  assert.deepEqual(await state(), { dirty: false, saveOff: true }, 'opened only: Save stays off after late images load');
+  assert.equal(await pg.evaluate(() => getComputedStyle(document.getElementById('bbSave')).opacity), '0.45', 'Save looks grey');
+  await pg.click('#bulkBackBar .bb-back');   // 확인창은 Back 을 누른 그 자리에서 뜬다 (돌아가는 곳은 띄운 화면이 정한다)
+  await pg.waitForTimeout(400);
+  assert.deepEqual(dialogs, [], 'Back without edits: no unsaved-edits question');
+  // 실제 편집 1: 글자
+  await pg.goto(url);
+  await allLoaded(); await pg.waitForTimeout(1200);
+  assert.equal((await state()).dirty, false);
+  await pg.click('#previewFrame h2');
+  await pg.keyboard.press('End'); await pg.keyboard.type(' edited');
+  await pg.waitForFunction(() => isDirty() && !document.getElementById('bbSave').disabled, null, { timeout: 5000 });
+  // 실제 편집 2: 이미지 확대 (휠) — 받은 뒤의 자동 맞춤과 달리 수정이다
+  await pg.goto(url);
+  await allLoaded(); await pg.waitForTimeout(1200);
+  assert.equal((await state()).dirty, false);
+  await pg.locator('#previewFrame img').nth(1).scrollIntoViewIfNeeded();
+  const box = await pg.locator('#previewFrame img').nth(1).boundingBox();
+  await pg.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await pg.mouse.wheel(0, -200);
+  await pg.waitForFunction(() => isDirty() && !document.getElementById('bbSave').disabled, null, { timeout: 5000 })
+    .catch(async (e) => { throw new Error(e.message + ' ' + JSON.stringify(await pg.evaluate(() => ({ dirty: isDirty(), edit: editMode, tf: [...document.querySelectorAll('#previewFrame img')].map((i) => i.style.transform) })))); });
+  assert.deepEqual(errors, []);
+});
+
 // 지난 업로드 (2026-12-09 장혁, B 확정): 첨부 영역 아래 전체 폭 목록 — 그 나라 · 채널의 모든 벌크 작업 (서버 목록). 다른 브라우저(빈 localStorage)에서도 같은 목록 ·
 //   최근 10개 + More · 누르면 그 작업 · 0개면 목록 영역 없음 · 공유 링크엔 없다
 test('past uploads: list under the attach area, same in any browser, More, opens a job, hidden when empty and on share links', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
