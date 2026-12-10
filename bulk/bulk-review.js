@@ -310,7 +310,7 @@
   //   확인한 BU 는 다시 안 뜬다 (서버 j.buChecks). 닫으면 이 화면에서는 다시 묻지 않고, 받기 전에 다시 묻는다
   const buOf = (u) => u[0].dv || 'Other';
   function buGroups() {
-    const m = new Map(); for (const u of K().ctx().units || []) { const b = buOf(u); if (!m.has(b)) m.set(b, []); m.get(b).push(u); }
+    const m = new Map(); for (const u of K().ctx().units || []) { if (stateOf(u) === 'none') continue; const b = buOf(u); if (!m.has(b)) m.set(b, []); m.get(b).push(u); }   // 정할 것이 없는 제품(내용 없음 · 시스템 보류)은 BU 체크리스트의 제품이 아니다 (서버 buUnits 와 같은 기준)
     const ord = (K().GORDER || []).map((x) => x[0]);
     return [...m.entries()].sort((a, b) => (ord.indexOf(a[0]) + 1 || 99) - (ord.indexOf(b[0]) + 1 || 99));
   }
@@ -487,7 +487,8 @@
       for (const [key, t] of R.tiles) {
         const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
-        if (!F2.sel || F2.sel.has(gidOf(u))) { counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; }
+        // All = 사람이 정하는 제품 (대기 · 승인 · 수정 요청 · 삭제의 합). lg.com 에 내용 없음 · 서버에서 준비하지 못함('none')은 칸으로는 보이지만 세지 않는다 (2026-12-10 — 숫자는 어디서나 같게)
+        if (!F2.sel || F2.sel.has(gidOf(u))) { if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; }
         fill(t, u, s === 'wait');
         // 끝난 제품은 기다리는 칸들 앞으로 — 끝나는 순서대로 위에 쌓인다 (2026-12-09 장혁)
         if (t._w !== false && s !== 'wait') { const fw = grid.querySelector('.rv-it.rv-wait'); if (fw && fw !== t) grid.insertBefore(t, fw); }
@@ -522,8 +523,10 @@
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; });
       // 위 줄 (2026-12-07): 자동 재시도 중 'N 준비 중' · 서버에서 끝내 준비하지 못함 'N not prepared on the server' — 준비 중인 행이 있으면 받기를 막는다
+      //   lg.com 에 내용 없음 'N with no content on lg.com' (2026-12-10): 칸은 보이지만 숫자에 없는 제품이 왜 있는지 — Check 단계와 같은 문구
       const prepN = C2.units.filter((u) => k.busy(u) && !k.isRemoved(u) && !k.isChg(u)).length, sysN = C2.units.filter(k.sysHold).length;
-      const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : ''].filter(Boolean).join(' · ');
+      const noN = C2.units.filter((u) => stateOf(u) === 'none' && !k.sysHold(u)).length;
+      const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : '', noN ? C2.T.noneN(noN) : ''].filter(Boolean).join(' · ');
       if (sl.textContent !== st) sl.textContent = st;
       const go = byId('rvGo'); if (go) paintGo(C2, go, prepN);
       prog();
@@ -539,8 +542,9 @@
       const done = ready && !left && !chg.length && !fixedN && !prepN && okN > 0;
       // 받기 메뉴 (BU 별 받기, 2026-12-10): 끝난 작업이면 늘 이 줄에 — 공유 링크 화면은 이것만 (남은 수 · Fix · Review complete 는 작업 화면의 것)
       const dl = ready ? dlButton(core, false) : '';
+      const nLeft = tally(us).left;   // 남은 수는 왼쪽 목록 · 받기 메뉴와 같은 수 (승인도 빼기도 안 된 제품 — 수정 요청 포함)
       const h = share ? dl : done ? dl + btn('rvDone', T.rvDone, true)
-        : `${left + fixedN ? `<b class="rv-n">${e(T.leftN(left + fixedN))}</b>` : ''}${dl}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
+        : `${nLeft ? `<b class="rv-n">${e(T.leftN(nLeft))}</b>` : ''}${dl}${chg.length ? btn('rvFix', T.next, true, ready ? '' : ' disabled') : ''}`;
       if (go._h === h) return; go._h = h; go.innerHTML = h; closeDl();
       const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; R.alive = false; C.push = true; k.finishView(core, false); };   // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번)
       const f = byId('rvFix'); if (f) f.onclick = () => openFix(chg[0][0][0].row);
@@ -557,10 +561,12 @@
     //   순서 고정(MS → IT → HS → ES, 안에서 허브 목록 순서) · 다 끝난 줄은 흐리게 + ✓ · BU 접기. 이름 = 그것만 · 체크 = 여러 개 · BU 체크 = 아래 전부.
     //   좁은 화면은 같은 목록을 펼침 상자 하나에 (한 번 열고 바로 체크)
     const folded = new Set();
-    // 전체는 위 'All' 칩과 같은 기준 — 준비 중 · 서버에서 준비하지 못한 것도 '남은 것' (시스템 문제가 '다 끝남'으로 보이면 안 된다, #178).
-    //   ✓ 는 그 줄의 모든 제품이 결정(승인 · 수정 요청 · 삭제)됐을 때만
+    // 숫자는 화면 어디서나 같게 (2026-12-10 장혁 — 운영 T2310NBTB): 전체 N 은 위 'All' 칩과 같은 수, 남은 것(left)은 받기 메뉴 · 서버 BU 잠금과 같은 수
+    //   = 승인도 빼기도 안 된 제품 (대기 · 준비 중 · 수정 요청). 검토 n = 승인 + 삭제 (n + left = N). ✓ 는 그 줄이 다 끝났을 때 (남은 것 0) — 그 BU 를 받을 수 있는 때와 같다.
+    //   사람이 정할 것이 없는 제품('none': lg.com 에 내용 없음 · 서버에서 준비하지 못함)은 세지 않는다 — 전체 받기가 건너뛰는 행 (11-28 결정).
+    //   그런 제품뿐인 줄은 숫자도 ✓ 도 없다 (시스템 문제가 '다 끝남'으로 보이면 안 된다, #178 — 시스템 상태는 윗줄 한 줄 「N not prepared on the server」)
     const tally = (us) => { const n = (st) => us.filter((u) => stateOf(u) === st).length;
-      const t = { N: us.length, a: n('approved'), c: n('changes'), r: n('removed') }; t.done = t.a + t.c + t.r; t.left = t.N - t.done; return t; };
+      const t = { N: us.length - n('none'), a: n('approved'), c: n('changes'), r: n('removed') }; t.done = t.a + t.r; t.left = t.N - t.done; return t; };
     const barH = (t) => `<span class="ck-bar rv-pb">${[['a', 'rv-pa'], ['c', 'rv-pc'], ['r', 'rv-pr']].map(([x, c]) => `<i class="${c}" style="width:${t.N ? (t[x] / t.N * 100).toFixed(2) : 0}%"></i>`).join('')}</span>`;
     function treeOf(units) {
       const by = new Map();
@@ -588,7 +594,7 @@
       const nav = byId('rvNav'); if (!nav) return;
       const tree = navTree = treeOf(C2.units), sel = F2.sel;
       const pickUs = sel ? C2.units.filter((u) => sel.has(gidOf(u))) : C2.units, tot = tally(pickUs), label = labelOf(tree, sel);
-      const num = (t) => `<span class="rv-nl">${t.left ? e(T.leftN(t.left)) : '✓'}</span>`;
+      const num = (t) => `<span class="rv-nl">${t.left ? e(T.leftN(t.left)) : t.N ? '✓' : ''}</span>`;
       const row = (cls, t, cb, name) => `<div class="rv-tr ${cls}${t && t.N && !t.left ? ' rv-done' : ''}">${cb}${name}${t ? num(t) + barH(t) : ''}</div>`;
       const body = row('rv-all' + (sel ? '' : ' on'), null, '', `<button type="button" class="rv-nm" data-pick="">${e(T.stAll)}</button>`)
         + tree.map((b) => {
@@ -598,7 +604,7 @@
             + b.groups.map((g) => { const on = !!(sel && sel.has(g.gid)), nm = k.grpName(g.grp);
               return row('rv-gr' + (on ? ' on' : ''), tally(g.units), `<input type="checkbox" data-g="${e(g.gid)}" aria-label="${e(nm)}"${on ? ' checked' : ''}>`, `<button type="button" class="rv-nm" data-pick="g:${e(g.gid)}">${e(nm)}</button>`); }).join('') + '</div>';
         }).join('');
-      const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${e(T.leftN(tot.left))}</span></div>
+      const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>
         <details class="rv-dd"${nav._open ? ' open' : ''}><summary class="rv-fam">${e(label)}</summary><div class="rv-tree">${body}</div></details>`;
       if (nav._h !== html) {
         const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'bu', 'fold', 'pick'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
@@ -606,7 +612,7 @@
         nav.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
         if (fk) { const n = nav.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
       }
-      const ttl = `<b>${e(label)}</b><span>${e(T.leftOf(tot.left, tot.N))}</span>`, tt = byId('rvTtl'); if (tt._h !== ttl) { tt._h = ttl; tt.innerHTML = ttl; }
+      const ttl = `<b>${e(label)}</b>${tot.N ? `<span>${e(T.leftOf(tot.left, tot.N))}</span>` : ''}`, tt = byId('rvTtl'); if (tt._h !== ttl) { tt._h = ttl; tt.innerHTML = ttl; }
     }
     // 넓은 화면은 목록이 늘 펼쳐져 있고, 좁은 화면은 펼침 상자 (처음은 닫힘)
     const wide = matchMedia('(min-width: 761px)');

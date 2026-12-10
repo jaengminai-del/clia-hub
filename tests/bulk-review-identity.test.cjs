@@ -347,8 +347,8 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
 
   // ── 작업 화면 (에디터): 받기 버튼은 Review 윗줄에 — 남은 수 · 받기 · Next ──
   const own = await open('maker', `${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
-  assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['4 left', 'Download Excel', 'Next']);
-  // [이름, 숫자, 잠김]. HS: 7개 중 1개 뺌 → 6, 승인 2, 남은 4 (안 본 3 + 수정 요청 1 — 윗줄의 「4 left」 는 안 본 것 3 + ES 1). All: 14 - 뺀 1 = 13, 승인 8
+  assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['5 left', 'Download Excel', 'Next']);
+  // [이름, 숫자, 잠김]. HS: 7개 중 1개 뺌 → 6, 승인 2, 남은 4 (안 본 3 + 수정 요청 1). All: 14 - 뺀 1 = 13, 승인 8, 남은 5 — 윗줄의 「5 left」 와 같은 수 (2026-12-10)
   const LOCKED = [['All', '8/13 · 5 left', true], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '2/6 · 4 left', true], ['ES', '0/1 · 1 left', true]];
   assert.deepEqual(await menu(own), LOCKED);
   assert.deepEqual(await own.evaluate(() => { const b = document.getElementById('ckDl').getBoundingClientRect(), p = document.getElementById('rvDlP').getBoundingClientRect();

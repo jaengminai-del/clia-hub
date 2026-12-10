@@ -392,3 +392,43 @@ test('Archive: BU deliveries add up in the batch record instead of replacing eac
   assert.ok((await jobs.deliver(j)).bytes);
   assert.deepEqual((await batch())[0], [6, 7, 8, 10, 11]);
 });
+
+// 운영 f3c617275f4fa4a7 (TH Shopee, 2026-12-10): T2310NBTB 가 「No content on lg.com」(status failed · empty) — 사람이 정할 것이 없는 행인데
+//   BU 계산만 이것을 「남은 제품」으로 세어, HS 를 다 승인해도 HS 가 「1 left」로 안 열렸고 BU 체크리스트도 409 였다 (전체 받기는 이 행을 건너뛴다).
+//   → BU 숫자 · BU 잠금 · BU 체크리스트는 전체 받기(deliveryDenial)와 같은 기준: 내용 없음 · 시스템 보류 행은 세지 않는다 (11-28 결정: 엑셀 행 그대로, 받기를 막지 않는다)
+test('no content on lg.com / not prepared on the server: not counted — a BU opens, and its checklist saves, by the same rule as All', async (t) => {
+  const { j, src } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  const code = async (q) => { const r = await get(`${api}/file${q}`); return [r.status, r.status === 200 ? '' : (await r.json()).code || '']; };
+  // HS 9행: lg.com 에 내용 없음 (bulk-jobs.js 가 남기는 모양) · ES 10행(그 BU 에 하나뿐): 서버에서 끝내 준비하지 못함 (시스템 보류)
+  Object.assign(j.items.find((x) => x.row === 9), { status: 'failed', empty: true, error: 'No content on lg.com', flags: [{ code: 'empty', sev: 'info', msg: 'No content on lg.com' }], ai: [] });
+  Object.assign(j.items.find((x) => x.row === 10), { status: 'failed', sys: 'busy', error: 'server busy', ai: [] });
+  await jobs._writeResult(j, await jobs.loadTexts(j));
+  const dl = () => jobs.jobView(j).check.dl;
+  // 메뉴 숫자: 두 행은 어디에도 세지 않는다 — HS 는 제품 1개(8행), ES 는 정할 제품이 없어 메뉴에 없다. 맨 위(All) = 6 · 7 · 8 · 11행
+  assert.deepEqual(dl(), { ok: 0, left: 4, bus: [{ bu: 'MS', n: 2, ok: 0, left: 2, checked: false }, { bu: 'HS', n: 1, ok: 0, left: 1, checked: false }] });
+  // HS 의 남은 제품 하나를 승인하면 HS 가 끝난다 (예전: 내용 없는 9행 때문에 영원히 1 left · 체크리스트 409)
+  await approve(j, [8]);
+  assert.deepEqual(dl().bus.find((x) => x.bu === 'HS'), { bu: 'HS', n: 1, ok: 1, left: 0, checked: false });
+  assert.deepEqual(await code('?bu=HS'), [409, 'bu_not_checked']);
+  const ck = await get(`${api}/final-check`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ checklist: ALL_CHECKED, bu: 'HS' }) });
+  assert.equal(ck.status, 200, 'the HS checklist saves although one HS product has no content on lg.com');
+  assert.equal((await ck.json()).check.buChecks.HS.n, 1);
+  const res = await get(`${api}/file?bu=HS`);
+  assert.equal(res.status, 200);
+  const hs = Buffer.from(await res.arrayBuffer());
+  assert.deepEqual(await diff(src, hs), ['Template!C8'], 'only the approved HS row is filled — the no-content row stays as uploaded');
+  // 정할 제품이 없는 BU(ES)는 BU 받기 · BU 체크리스트의 대상이 아니다
+  assert.deepEqual(await code('?bu=ES'), [400, 'unknown_bu']);
+  assert.equal((await jobs.finalCheck(j, ALL_CHECKED, 'Somchai', { bu: 'ES' })).code, 'unknown_bu');
+  // 전체 받기와 같은 기준: 남은 수(맨 위 left)가 0 이 되는 때 = 전체 받기가 열리는 때
+  assert.deepEqual([dl().left, await code('')], [3, [409, 'pdp_export_blocked']]);
+  await approve(j, [6, 7, 11]);
+  assert.deepEqual([dl().ok, dl().left, jobs.jobView(j).dlLock], [4, 0, null]);
+  const all = await get(`${api}/file`);
+  assert.equal(all.status, 200);
+  assert.deepEqual(await diff(src, Buffer.from(await all.arrayBuffer())), ['Template!C11', 'Template!C6', 'Template!C7', 'Template!C8']);
+  // 내용 문제로 실패한 행(fail-kind.js content — 예: 엑셀 한 칸 한도를 넘음)은 그대로 남은 것이다 — 전체 받기도 막는다
+  Object.assign(j.items.find((x) => x.row === 9), { empty: false, error: 'The PDP is too long for one Excel cell', flags: [] });
+  assert.deepEqual([dl().bus.find((x) => x.bu === 'HS').left, jobs.jobView(j).dlLock], [1, 'pdp_export_blocked']);
+  assert.deepEqual(await code('?bu=HS'), [409, 'bu_not_done']);
+});
