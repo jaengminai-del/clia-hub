@@ -248,8 +248,8 @@ router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
 });
 router.get('/api/v1/share/:token/events', gate, async (req, res) => {
   const row = req.query.row != null ? parseInt(req.query.row, 10) : undefined;
-  const limit = Math.max(1, Math.min(200, parseInt(req.query.limit, 10) || 50));
-  const evs = await reviewLog.forJob(req.share.j.id, { row, limit });
+  const limit = Math.max(1, Math.min(500, parseInt(req.query.limit, 10) || 50));   // Activity 는 작업 전체 (소유자 화면과 같은 500)
+  const evs = await reviewLog.withNames(await reviewLog.forJob(req.share.j.id, { row, limit }));   // 옛 기록의 이메일 → 계정 이름 · 소속 (2026-12-10)
   res.json({ events: evs.map(({ job, actor, ...x }) => x) });   // 작업 id · 계정 id 는 빼고
 });
 

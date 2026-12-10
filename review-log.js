@@ -126,16 +126,32 @@ function forSlug(slug, { limit = 50 } = {}) {
   return parse(slugFile(slug)).reverse().slice(0, limit);
 }
 
+// 옛 기록의 이름 (2026-12-10 장혁 — 운영 Activity 에 「carpediem@hsad.co.kr」): 소속이 없는 기록의 by 가 계정 이메일이거나 계정 id(actor)가 있으면
+//   그 계정의 이름 · 소속으로 (새 기록과 같은 모양). 계정에 없으면 그대로 (이메일). 계정 기능이 꺼져 있으면 손대지 않는다 — 읽을 때만, 파일은 그대로
+const EMAILISH = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+async function withNames(evs) {
+  if (!evs.length || !require('./auth/guard').accounts()) return evs;
+  const store = require('./auth/store'), roles = require('./auth/roles');
+  try { await store.load(); } catch (_) { return evs; }
+  return evs.map((x) => {
+    if (x.org) return x;
+    const a = (x.actor && store.byId(x.actor)) || (EMAILISH.test(x.by || '') && store.byEmail(x.by)) || null;
+    if (!a || !a.name) return x;
+    const org = roles.orgLabel(a);
+    return { ...x, by: a.name, ...(org ? { org } : {}) };
+  });
+}
+
 const router = express.Router();
 router.get('/api/v1/review-events', async (req, res) => {
   const limit = Math.max(1, Math.min(500, parseInt(req.query.limit, 10) || 100));
   const row = req.query.row != null ? parseInt(req.query.row, 10) : undefined;
   if (req.query.job) {
     if (!jobOk(req.query.job)) return res.status(400).json({ error: 'bad job id' });
-    return res.json({ events: await forJob(req.query.job, { row, slug: req.query.slug ? cleanSlug(req.query.slug) : '', limit }) });
+    return res.json({ events: await withNames(await forJob(req.query.job, { row, slug: req.query.slug ? cleanSlug(req.query.slug) : '', limit })) });
   }
   if (req.query.slug) return res.json({ events: forSlug(req.query.slug, { limit }) });
   res.status(400).json({ error: 'job or slug required' });
 });
 
-module.exports = { router, append, forJob, forSlug, cleanPos, cleanAnnotations, ACTIONS };
+module.exports = { router, append, forJob, forSlug, withNames, cleanPos, cleanAnnotations, ACTIONS };

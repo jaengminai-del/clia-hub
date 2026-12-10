@@ -229,12 +229,13 @@
   }
   const actOut = (ev) => { if (!ev.target.closest('#rvActP, #rvActB')) closeAct(); };
   const actKey = (ev) => { if (ev.key === 'Escape') { ev.stopPropagation(); closeAct(); const b = document.getElementById('rvActB'); if (b) b.focus(); } };
-  /** 새것부터 온 기록 → 묶음: 같은 사람 · 같은 일 · 2초 안에 이어진 제품 기록은 한 줄 */
+  /** 새것부터 온 기록 → 묶음: 같은 사람 · 같은 일이 끊김 없이 이어진 제품 기록은 한 줄 (사이에 다른 사람 · 다른 일이 없으면 시간 간격과 상관없이 — 2026-12-10).
+   *  시각은 그 일을 끝낸 시각 하나 (묶음의 마지막 기록 = 새것부터라 첫 기록의 at) · 펼친 제품 목록에는 시각 없음 */
   function groupActs(evs) {
     const out = [];
     for (const x of evs) {
       const g = out[out.length - 1];
-      if (g && x.model && g.model && g.action === x.action && g.by === x.by && (g.org || '') === (x.org || '') && Math.abs(g.last - x.at) < 2000) { g.models.push(x.model); g.last = x.at; continue; }
+      if (g && x.model && g.model && g.action === x.action && g.by === x.by && (g.org || '') === (x.org || '')) { g.models.push(x.model); g.last = x.at; continue; }
       out.push({ ...x, models: x.model ? [x.model] : [], last: x.at });
     }
     return out;

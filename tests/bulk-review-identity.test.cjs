@@ -307,3 +307,41 @@ test('bulk review: checklist per BU — pops when a BU is done, once per BU, rec
   assert.ok(rows.some((x) => /^Checked: HS · 7 products\s+Somchai Jaidee · LGE TH · /.test(x)), rows.join(' | '));
   assert.deepEqual(errors, []);
 });
+
+test('Activity: old email-only records show the account name · side; an unbroken run is one line whatever the gap', { skip: !pw && 'playwright not installed', timeout: 90000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_AUTH: '1', FIXTURE_LEGACY: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const s = await (await fetch(`${base}/__test/session?who=reviewer`)).json();
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  const pg = await c.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  // 서버: 이메일이 계정에 있으면 이름 · 소속, 없으면 이메일 그대로 (기록 파일은 그대로)
+  const evs = await pg.evaluate(async (tk) => (await (await fetch(`/api/v1/share/${tk}/events?limit=500`)).json()).events, info.token);
+  const old = evs.filter((x) => x.action === 'remove' && x.by === 'Mina Park');
+  assert.equal(old.length, 8);
+  assert.ok(old.every((x) => x.org === 'HSAD TH'));
+  assert.ok(evs.some((x) => x.action === 'approve' && x.by === 'carpe.fixture@example.test' && !x.org), 'an email with no account stays');
+  assert.ok(!evs.some((x) => x.by === 'mina.fixture@example.test'));
+  // 화면: 8개를 70초에 걸쳐 연달아 뺀 것이 한 줄 · 처음–끝 시각
+  await pg.click('#rvActB');
+  await pg.waitForSelector('#rvActL > li');
+  const rows = await pg.locator('#rvActL > li').allInnerTexts();
+  const run = rows.filter((x) => /Removed\s+8 products/.test(x));
+  assert.equal(run.length, 1, rows.join(' | '));
+  // 시각은 그 일을 끝낸 시각 하나 (묶음의 마지막 기록) — 범위 아님
+  const lastAt = Math.max(...old.map((x) => x.at));
+  const fmtT = await pg.evaluate((t) => new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(t)), lastAt);
+  assert.match(run[0], new RegExp(`^.?\\s*Removed\\s+8 products\\s+Mina Park · HSAD TH · ${fmtT.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  assert.ok(!/–/.test(run[0]), 'no time range');
+  assert.ok(rows.some((x) => /^Approved\s+\S+\s+carpe\.fixture@example\.test · /.test(x)), rows.join(' | '));
+  const grp = pg.locator('#rvActL > li').filter({ hasText: 'Removed' }).filter({ has: pg.locator('.rv-ag') }).first();
+  await grp.locator('.rv-ag').click();
+  assert.equal(await grp.locator('.rv-agl li').count(), 8);
+  assert.ok((await grp.locator('.rv-agl li').allInnerTexts()).every((x) => /^[A-Z0-9-]+$/.test(x)), 'the list shows models only, no times');
+  assert.deepEqual(errors, []);
+});
