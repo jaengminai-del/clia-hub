@@ -85,8 +85,10 @@ test('roles on the review screens: hidden buttons, my to-do number, change notes
   assert.deepEqual(await mg.locator('#rvTodo').evaluate((b) => [b.firstChild.textContent, +b.querySelector('b').textContent]), ['Pending', pend], 'manager: to-do = waiting for approval');
   assert.equal(await mg.locator('#ckDl').count(), 0, 'manager: no download');
   assert.ok(await shown(mg, '.rv-ck') > 0, 'manager: select boxes');
-  await mg.locator('.rv-it:not([hidden])').first().locator('.rv-ck input').check();
+  await mg.locator('.rv-it.rv-pending:not([hidden])').first().locator('.rv-ck input').check();
   assert.deepEqual(await mg.locator('#rvSelBar [data-b]').evaluateAll((bs) => bs.filter((b) => b.offsetParent !== null).map((b) => b.dataset.b)), ['ok', 'changes', 'remove']);
+  await mg.locator('.rv-it.rv-approved:not([hidden])').first().locator('.rv-ck input').check();   // 정한 것을 고르면 Undo 도 (2026-12-10)
+  assert.deepEqual(await mg.locator('#rvSelBar [data-b]').evaluateAll((bs) => bs.filter((b) => b.offsetParent !== null).map((b) => b.dataset.b)), ['ok', 'changes', 'remove', 'undo']);
   await mg.context().close();
 
   // ── 뷰어 · 공유 링크: 보기만 ──

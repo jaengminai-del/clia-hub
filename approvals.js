@@ -70,6 +70,17 @@ function write(slug, { state, by = '', org = '', via = '', comment = '', hashes 
   return status(s);
 }
 
+/** 승인 되돌리기 (벌크 Review Undo, 2026-12-10): 그 채널의 승인 해시가 이 내용이면 거둔다 — 다른 채널 승인이 남으면 승인 그대로, 없으면 승인 전(pending) */
+function revoke(slug, channel, hash) {
+  const s = cleanSlug(slug), a = s ? read(s) : null;
+  if (!a || a.state !== 'approved' || !a.hashes || !hash || a.hashes[channel] !== hash) return;
+  const rest = { ...a.hashes }; delete rest[channel];
+  if (!Object.keys(rest).length) { write(s, { state: 'pending' }); return; }
+  const fp = fileOf(s);
+  fs.writeFileSync(fp, JSON.stringify({ ...a, hashes: rest }, null, 1));
+  require('./crawl-store').pushPaths([fp]).catch((e) => console.warn('[approvals] 버킷 업로드 실패', e.message));
+}
+
 /** 벌크 엑셀 작업의 행들 중 승인 안 된 제품 (묶음 상품은 구성품 모두) → [{ slug, model, status }] */
 function pendingOf(items, channel) {
   const out = new Map();
@@ -146,4 +157,4 @@ router.post('/api/v1/approvals', cr.auth, (req, res) => {
   post(req, res, slugs).catch((e) => res.status(500).json({ error: e.message }));
 });
 
-module.exports = { router, status, isApproved, pendingOf, gateOn, write };   // write: 벌크 Check 확인 (bulk-jobs.js checkAction)
+module.exports = { router, status, isApproved, pendingOf, gateOn, write, revoke };   // write: 벌크 Check 확인 (bulk-jobs.js checkAction)
