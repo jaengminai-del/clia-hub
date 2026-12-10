@@ -7,6 +7,7 @@
  *     competitors/items/<id>.json          제품 하나 (아래 스키마, bu · group 은 category 로 서버가 다시 채운다)
  *     competitors/images/<id>/<name>.jpg   큰 이미지 (JPEG, 가로 기준 — 아래 KINDS)
  *     competitors/thumbs/<id>/<name>.jpg   썸네일 (JPEG, 가로 기준 — 아래 KINDS)
+ *     competitors/videos/<id>/<name>.mp4   갤러리 영상 (원본 그대로)
  *     competitors/dims/<id>.json           이미지마다 썸네일 · 큰 이미지 가로 · 세로 (화면이 불러오기 전에 칸 모양을 안다)
  *   이미지 크기 (2026-12-10 장혁님): 원본 비율 그대로 가로 기준으로 줄이고 절대 키우지 않는다 (원본이 작으면 원본 크기).
  *     PDP 이미지(갤러리 · 설명)   썸네일 가로 360 · 큰 이미지 가로 1200 이하 (2x 화면에서 칸 180px 까지 선명)
@@ -29,6 +30,7 @@
  *   GET    /api/v1/admin/competitors/items/:id/images/:name?size=thumb|full
  *   GET    /api/v1/admin/competitors/insights · PUT (같은 형식, 통째로 바꾼다)
  *   GET    /api/v1/admin/competitors/patterns · PUT  반복 콘텐츠 묶음 (Aside 가 계산해 올린다, 통째로 바꾼다)
+ *   PUT    /api/v1/admin/competitors/items/:id/videos/:name   갤러리 영상 mp4 (원본 그대로, 최대 50MB) → videos/<id>/<name>.mp4 · GET 같은 경로 (관리자만, Range 206)
  *   POST   /api/v1/admin/competitors/thumbs/rebuild?kind=screen  저장된 큰 이미지에서 썸네일 다시 만들기 (다시 올리지 않고, 이미 그 크기면 건너뜀)
  *            [{ level:'image'|'layout', area:'g'|'d'|'s', t:type, l:label, brands:[…], mks:['lazada-th'], pdp:N, n:N, scope:'brand|brand-multi|platform|cross', lg:bool, dates:[…],
  *               mem:[{ id, w:'g'|'d'|'s'|'f', k:index, pos }] }]   (w: 갤러리 · 설명 · 샵인샵 모듈 · 전체 화면)
@@ -67,6 +69,9 @@ const ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,158}[a-z0-9])?$/;
 const NAME_RE = /^([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)(?:\.(jpg|jpeg|png|webp))?$/;
 const okId = (s) => typeof s === 'string' && ID_RE.test(s);
 /** 'g01' · 'g01.png' → 'g01' (아니면 null) */
+const VNAME_RE = /^([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)(?:\.mp4)?$/;
+const vidName = (s) => { const m = typeof s === 'string' ? VNAME_RE.exec(s) : null; return m ? m[1] : null; };
+const VIDEO_MAX = 50 * 1024 * 1024;   // 갤러리 영상 50MB (Lazada 720p 30~45초 · 4.4~8MB)
 const baseName = (s) => { const m = typeof s === 'string' ? NAME_RE.exec(s) : null; return m ? m[1] : null; };
 
 // ── 사업부 · 제품군 (CLIA divOf 규칙: TV · 오디오 = MS, 모니터 · 노트북 · 프로젝터 = IT, 에어 솔루션 = ES, 나머지 = HS) ──
@@ -87,6 +92,7 @@ const mkOf = (it) => {
 const keyOf = (rel) => PREFIX + rel;
 const absOf = (rel) => path.join(api.DIR, ...rel.split('/'));
 const itemRel = (id) => `items/${id}.json`;
+const vidRel = (id, name) => `videos/${id}/${name}.mp4`;
 const imgRel = (id, name, size) => `${size === 'thumb' ? 'thumbs' : 'images'}/${id}/${name}.jpg`;
 const INSIGHTS = 'insights.json', PATTERNS = 'patterns.json';
 const dimsRel = (id) => `dims/${id}.json`;
@@ -218,6 +224,18 @@ function shot(id, x, k, dims) {
   const link = x && x.link;
   if (link && /^https?:\/\//i.test(String(link))) o.u = String(link).slice(0, 600);   // 배너 링크
   if (x && x.module_kind) o.mk = String(x.module_kind).slice(0, 40);
+  const v = x && x.video;
+  if (v && typeof v === 'object') {   // 갤러리 영상 — 재생은 GET …/videos/<name> (관리자만), 프레임은 이미지
+    const m = /^videos\/([^/]+)\/([^/]+)$/.exec(String(v.file || '')), vn = m && m[1] === id ? vidName(m[2]) : null;
+    const fr = (Array.isArray(v.frames) ? v.frames : []).slice(0, 12).map((f) => {
+      const n = typeof f === 'string' && !f.includes('/') ? baseName(f) : fileName(id, typeof f === 'string' ? f : f && f.file);
+      if (!n) return null; const dm = dims && dims[n];
+      return { th: IMG_URL(id, n, 'thumb') + (dm && dm.t ? `&v=${dm.t[0]}` : ''), f: IMG_URL(id, n, 'full'), ...(dm && dm.t ? { w: dm.t[0], h: dm.t[1] } : {}) };
+    }).filter(Boolean);
+    const num = (n) => (Number.isFinite(+n) && n !== null && n !== '' ? +n : null);
+    o.v = { u: vn ? `/api/v1/admin/competitors/items/${id}/videos/${vn}` : '', dur: num(v.duration_s), w: num(v.w), h: num(v.h), bytes: num(v.bytes), fr, sum: String(v.summary || '').slice(0, 2000) };
+    if (!o.th && fr[0]) { o.th = fr[0].th; o.f = fr[0].f; if (fr[0].w) { o.w = fr[0].w; o.h = fr[0].h; } }
+  }
   return o;
 }
 function view(it, dims) {
@@ -348,6 +366,8 @@ function gate(req, res, next) {
 const bad = (res, code, status = 400, extra = {}) => res.status(status).json({ error: code, code, ...extra });
 const json = express.json({ limit: '4mb', type: () => true });
 const raw = express.raw({ limit: '30mb', type: () => true });
+const rawVideo = express.raw({ limit: VIDEO_MAX, type: () => true });
+const withVName = (req, res, next) => { const n = vidName(req.params.name); if (!n) return bad(res, 'bad_name'); req.vidName = n; next(); };
 const P = '/api/v1/admin/competitors';
 const withId = (req, res, next) => (okId(req.params.id) ? next() : bad(res, 'bad_id'));
 const withName = (req, res, next) => { const n = baseName(req.params.name); if (!n) return bad(res, 'bad_name'); req.imgName = n; next(); };
@@ -379,12 +399,12 @@ router.put('/api/v1/admin/competitors/items/:id', gate, withId, json, async (req
 router.delete('/api/v1/admin/competitors/items/:id', gate, withId, async (req, res) => {
   const id = req.params.id, m = await items();
   const existed = m.delete(id) || fs.existsSync(absOf(itemRel(id)));
-  for (const rel of [itemRel(id), dimsRel(id), `images/${id}`, `thumbs/${id}`]) fs.rmSync(absOf(rel), { recursive: true, force: true });
+  for (const rel of [itemRel(id), dimsRel(id), `images/${id}`, `thumbs/${id}`, `videos/${id}`]) fs.rmSync(absOf(rel), { recursive: true, force: true });
   dimsCache.delete(id);
   if (store.enabled()) {
     try {
       const keys = [keyOf(itemRel(id)), keyOf(dimsRel(id))];
-      for (const pre of [`images/${id}/`, `thumbs/${id}/`]) keys.push(...(await store.listRemote(keyOf(pre))).keys());
+      for (const pre of [`images/${id}/`, `thumbs/${id}/`, `videos/${id}/`]) keys.push(...(await store.listRemote(keyOf(pre))).keys());
       await store.removeKeys(keys);
     } catch (e) { console.warn('[competitors] 버킷 삭제 실패', clean(e)); return bad(res, 'store_failed', 502); }
   }
@@ -407,6 +427,28 @@ router.get('/api/v1/admin/competitors/items/:id/images/:name', gate, withId, wit
   const b = await load(imgRel(req.params.id, req.imgName, size));
   if (!b) return bad(res, 'not_found', 404);
   res.set('Cache-Control', 'private, max-age=86400').type('image/jpeg').send(b);
+});
+// 갤러리 영상 — 원본 mp4 그대로 (변환 · 재인코딩 없음), 최대 50MB. 읽기는 관리자만, Range(206) 지원, 공개 · presigned URL 없음
+router.put('/api/v1/admin/competitors/items/:id/videos/:name', gate, withId, withVName, rawVideo, async (req, res) => {
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!buf.length) return bad(res, 'empty');
+  if (!(buf.length > 12 && buf.toString('ascii', 4, 8) === 'ftyp')) return bad(res, 'bad_video', 415);   // mp4 (ISO BMFF) 만
+  try {
+    await save(vidRel(req.params.id, req.vidName), buf, 'video/mp4');
+    res.json({ ok: true, id: req.params.id, name: req.vidName, file: vidRel(req.params.id, req.vidName), bytes: buf.length });
+  } catch (e) { console.warn('[competitors] 영상 실패', clean(e)); bad(res, 'store_failed', 502); }
+});
+router.get('/api/v1/admin/competitors/items/:id/videos/:name', gate, withId, withVName, async (req, res) => {
+  const b = await load(vidRel(req.params.id, req.vidName));
+  if (!b) return bad(res, 'not_found', 404);
+  res.set({ 'Cache-Control': 'private, max-age=86400', 'Accept-Ranges': 'bytes', 'Content-Type': 'video/mp4' });
+  const m = /^bytes=(\d*)-(\d*)$/.exec(String(req.get('range') || '').trim());
+  if (!req.get('range')) return res.send(b);
+  let a = m && m[1] !== '' ? +m[1] : null, z = m && m[2] !== '' ? +m[2] : null;
+  if (m && a === null && z !== null) { a = Math.max(0, b.length - z); z = b.length - 1; }   // bytes=-N (끝에서 N)
+  if (z === null || z >= b.length) z = b.length - 1;
+  if (!m || a === null || a > z || a >= b.length) { res.set('Content-Range', `bytes */${b.length}`); return res.status(416).end(); }
+  res.status(206).set('Content-Range', `bytes ${a}-${z}/${b.length}`).send(b.subarray(a, z + 1));
 });
 // 썸네일 다시 만들기 — POST …/thumbs/rebuild?kind=screen[&id=<id>][&force=1] (기본 전체 화면만). 큰 이미지에서 만든다
 router.post('/api/v1/admin/competitors/thumbs/rebuild', gate, async (req, res) => {
@@ -451,4 +493,4 @@ router.use(P, (err, req, res, next) => {
 });
 
 const _reset = () => { index = null; syncing = null; dimsCache.clear(); dimsLock.clear(); };
-module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, KINDS, kindOf, jpegSize, sniff, _reset });
+module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, KINDS, kindOf, vidName, VIDEO_MAX, jpegSize, sniff, _reset });
