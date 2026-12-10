@@ -57,3 +57,23 @@ test('admin frame: the hub\'s own top bar and icon rail, no admin-only look', ()
   const ui = read('shared/clia-ui.css');
   for (const r of ['.clia-hub .tb-lang {', '.clia-hub .tb-corp.has-lang .tb-lang {', '.clia-hub .tb-lang b.on {']) assert.ok(ui.includes(r), r);
 });
+
+// 허브 메뉴 · 어드민 제목 = "Admin" (2026-12-10 장혁님): 허브 왼쪽 사람 아이콘(→ /admin/accounts/)은 사실 어드민 화면이라 이름을 Admin 으로.
+//   허브 메뉴는 다섯 언어(한국어 「관리자」) · 툴팁 · aria-label 같은 말. 어드민 큰 제목 · 탭 제목도 Admin(어드민 화면은 영어 · 한국어만).
+//   주소 · 권한은 그대로, 어드민 안쪽 메뉴의 「Accounts」(계정 목록)도 그대로.
+test('hub menu and admin page title say "Admin" (2026-12-10); address, rights and the inner "Accounts" item stay', () => {
+  const hub = read('clia/clia-auth.js');
+  const label = Object.fromEntries([...hub.matchAll(/^ {4}(\w\w): \{ accounts: '([^']+)'/gm)].map((m) => [m[1], m[2]]));
+  assert.deepEqual(label, { en: 'Admin', ko: '관리자', th: 'ผู้ดูแลระบบ', de: 'Admin', ar: 'الإدارة' });
+  assert.match(hub, /\$\('railAccountsL'\)\.textContent = t\('accounts'\); acc\.title = t\('accounts'\);/, 'tooltip = label');
+  assert.match(hub, /acc\.setAttribute\('aria-label', t\('accounts'\) \+/, 'aria-label = label');
+  assert.match(hub, /onclick="location\.href='\/admin\/accounts\/\?lang='/, 'same address');
+  assert.match(hub, /const admin = can\('accounts'\);/, 'same right');
+  const acc = read('admin/accounts/index.html');
+  assert.match(acc, /<title>CLIA · Admin<\/title>/);
+  assert.match(acc, /title:'Admin',products:/); assert.match(acc, /title:'관리자',products:/);
+  assert.match(acc, /document\.title='CLIA · '\+T\.title;\$\('h'\)\.textContent=T\.title;/);
+  const win = {};
+  vm.runInNewContext(read('admin/admin-shell.js'), { window: win });
+  assert.equal(win.CliaAdmin.TX.en.accounts, 'Accounts'); assert.equal(win.CliaAdmin.TX.ko.accounts, '계정 관리');
+});

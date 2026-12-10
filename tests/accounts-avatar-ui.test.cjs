@@ -149,6 +149,28 @@ test('accounts page in a browser: photo or initials in the list, the review wind
   assert.deepEqual(errs, []);
 });
 
+test('admin page in a browser: big title and tab say "Admin" (Korean 「관리자」); the inner menu item stays "Accounts" (2026-12-10)', { skip: !pw && 'playwright not installed' }, async (t) => {
+  const { sid } = await people(t);
+  const base = await app(t);
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('no chromium: ' + e.message); return; }
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.addCookies([{ name: guard.COOKIE, value: sid, url: base }]);
+  const page = await ctx.newPage();
+  const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+  for (const [lang, title, item] of [['en', 'Admin', 'Accounts'], ['ko', '관리자', '계정 관리']]) {
+    await page.goto(base + '/admin/accounts/?lang=' + lang);
+    await page.waitForSelector('#rows tr[data-id]');
+    assert.equal(await page.locator('#h').textContent(), title, lang);
+    assert.equal(await page.title(), 'CLIA · ' + title, lang);
+    assert.equal((await page.locator('.clia-rail-item[aria-current="page"] span').textContent()).trim(), item, lang);
+    assert.equal(new URL(page.url()).pathname, '/admin/accounts/');
+    if (process.env.ADMIN_SHOT) await page.screenshot({ path: path.join(process.env.ADMIN_SHOT, `admin-title-${lang}.png`) });
+  }
+  assert.deepEqual(errs, []);
+});
+
 test('manage window in a browser: Corporation picker (same list as sign-up) for an admin with no corporation; saving changes only the corporation, not group or corporation access; history says "Corporation changed" (2026-12-10)', { skip: !pw && 'playwright not installed' }, async (t) => {
   const { ava, ben, sid } = await people(t);
   // 운영의 시스템이 만든 관리자처럼: 관리자 · 소속 없음 · 그룹 없음
