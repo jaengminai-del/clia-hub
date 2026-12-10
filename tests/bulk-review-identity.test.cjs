@@ -285,6 +285,16 @@ test('bulk review: checklist per BU — pops when a BU is done, once per BU, rec
   for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
   await pg.click('.rv-modal .clia-btn.primary');
   await pg.waitForSelector('.rv-modal', { state: 'detached' });
+  // 확인한 BU 의 제품이 다시 바뀌어도(수정 요청 → 다시 승인) 다시 띄우지 않는다 — BU 마다 딱 한 번 (장혁님 12-10)
+  assert.equal(await decide(['FV1450S2B'], 'changes'), 200);
+  await pg.goto(share);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await card('FV1450S2B').locator('.gd-mo').click();
+  await pg.getByRole('button', { name: 'Approve', exact: true }).first().click();
+  await pg.waitForFunction((a) => fetch(a).then((r) => r.json()).then((j) => j.items.find((x) => x.model === 'FV1450S2B').check === 'ok'), api);
+  await pg.waitForTimeout(800);
+  assert.equal(await pg.locator('.rv-modal').count(), 0, 'HS does not ask again');
+  assert.equal((await pg.evaluate(async (a) => (await (await fetch(a)).json()).check.buChecks, api)).HS.n, 7, 'the HS record stays');
   // 서버 기록 · Activity
   const evs = await pg.evaluate(async (a) => (await (await fetch(a + '/events?limit=200')).json()).events, api);
   const fc = evs.filter((x) => x.action === 'final_check');
@@ -292,7 +302,8 @@ test('bulk review: checklist per BU — pops when a BU is done, once per BU, rec
   await pg.click('#rvActB');
   await pg.waitForSelector('#rvActL > li');
   const rows = await pg.locator('#rvActL > li').allInnerTexts();
-  assert.match(rows[0], /^Checked: IT · 1 product\s+Somchai Jaidee · LGE TH · /);
+  assert.ok(rows.some((x) => /^Checked: IT · 1 product\s+Somchai Jaidee · LGE TH · /.test(x)), rows.join(' | '));
+  assert.equal(rows.filter((x) => /^Checked: HS/.test(x)).length, 1, 'HS is checked once');
   assert.ok(rows.some((x) => /^Checked: HS · 7 products\s+Somchai Jaidee · LGE TH · /.test(x)), rows.join(' | '));
   assert.deepEqual(errors, []);
 });
