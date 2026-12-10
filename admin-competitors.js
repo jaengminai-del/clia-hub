@@ -11,7 +11,7 @@
  *   이미지 크기 (2026-12-10 장혁님): 원본 비율 그대로 가로 기준으로 줄이고 절대 키우지 않는다 (원본이 작으면 원본 크기).
  *     PDP 이미지(갤러리 · 설명)   썸네일 가로 360 · 큰 이미지 가로 1200 이하 (2x 화면에서 칸 180px 까지 선명)
  *     샵인샵 모듈                 썸네일 가로 960 · 큰 이미지 가로 1600 이하
- *     전체 화면 캡처              썸네일 가로 640 · 큰 이미지 가로 1440 이하
+ *     전체 화면 캡처              썸네일 가로 1080 · 큰 이미지 가로 1440 이하 (예전 640 썸네일은 POST …/thumbs/rebuild 로 다시)
  *     JPEG 품질 썸네일 84 · 큰 이미지 86. 종류는 ?kind=pdp|module|screen, 없으면 이름으로 (m01… = 모듈, f01… · full… · top · desc = 전체 화면, 그 밖 = PDP)
  *   item 종류: PDP (gallery[], description.images[]) · 샵인샵 page_type:"store" (modules[], screens.full[]) — 이미지마다 { pos, file, type, label, link, module_kind }
  *     competitors/insights.json            BU 별 인사이트 카드 { ALL:[{t,b,lg,ev:[id…]}], MS:[…], IT:[…], HS:[…], ES:[…] }
@@ -29,6 +29,7 @@
  *   GET    /api/v1/admin/competitors/items/:id/images/:name?size=thumb|full
  *   GET    /api/v1/admin/competitors/insights · PUT (같은 형식, 통째로 바꾼다)
  *   GET    /api/v1/admin/competitors/patterns · PUT  반복 콘텐츠 묶음 (Aside 가 계산해 올린다, 통째로 바꾼다)
+ *   POST   /api/v1/admin/competitors/thumbs/rebuild?kind=screen  저장된 큰 이미지에서 썸네일 다시 만들기 (다시 올리지 않고, 이미 그 크기면 건너뜀)
  *            [{ level:'image'|'layout', area:'g'|'d'|'s', t:type, l:label, brands:[…], mks:['lazada-th'], pdp:N, n:N, scope:'brand|brand-multi|platform|cross', lg:bool, dates:[…],
  *               mem:[{ id, w:'g'|'d'|'s'|'f', k:index, pos }] }]   (w: 갤러리 · 설명 · 샵인샵 모듈 · 전체 화면)
  * 인증: 관리자 로그인 세션(auth/routes.js admin) 또는 루틴용 업로드 토큰 — Authorization: Bearer <COMPETITORS_UPLOAD_TOKEN>.
@@ -54,7 +55,7 @@ const api = {
 const KINDS = {
   pdp: { thumb: 360, full: 1200 },
   module: { thumb: 960, full: 1600 },
-  screen: { thumb: 640, full: 1440 },
+  screen: { thumb: 1080, full: 1440 },   // 1080 (2026-12-10 장혁님: 세로 열 칸 ≈ 470px, 2x 에서 글자가 또렷하게)
 };
 const Q_THUMB = 84, Q_FULL = 86;
 /** 이미지 종류: ?kind= 또는 이름 (m01 = 샵인샵 모듈, f01 · full · top · desc = 전체 화면) */
@@ -213,7 +214,7 @@ function shot(id, x, k, dims) {
   if (typeof x === 'string') x = { file: x };
   const n = fileName(id, x && x.file), dm = n && dims && dims[n];
   const o = { p: (x && x.pos) || k + 1, t: (x && x.type) || 'other', l: (x && x.label) || '', th: n ? IMG_URL(id, n, 'thumb') : '', f: n ? IMG_URL(id, n, 'full') : '' };
-  if (dm && dm.t) { o.w = dm.t[0]; o.h = dm.t[1]; }   // 썸네일 가로 · 세로 — 칸 모양 (늘리거나 자르지 않게)
+  if (dm && dm.t) { o.w = dm.t[0]; o.h = dm.t[1]; o.th += `&v=${dm.t[0]}`; }   // 썸네일 가로 · 세로 — 칸 모양 (늘리거나 자르지 않게). v = 썸네일 가로: 다시 만들면 주소가 바뀌어 브라우저가 옛것을 쓰지 않는다
   const link = x && x.link;
   if (link && /^https?:\/\//i.test(String(link))) o.u = String(link).slice(0, 600);   // 배너 링크
   if (x && x.module_kind) o.mk = String(x.module_kind).slice(0, 40);
@@ -295,6 +296,44 @@ async function putImage(id, name, buf, kindQ) {
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
+/** 이 제품이 가리키는 이미지 이름들 (갤러리 · 설명 · 모듈 · 화면) + 이미 올라온 것(dims) */
+function namesOf(it, dims) {
+  const out = new Set(Object.keys(dims || {}));
+  const add = (x) => { const n = fileName(it.id, typeof x === 'string' ? x : x && x.file); if (n) out.add(n); };
+  (it.gallery || []).forEach(add); ((it.description || {}).images || []).forEach(add); (it.modules || []).forEach(add);
+  const sc = it.screens || {};
+  for (const v of Object.values(sc)) (Array.isArray(v) ? v : [v]).forEach(add);
+  return [...out];
+}
+/** 저장된 큰 이미지에서 썸네일을 다시 만든다 (다시 올리지 않고). 가로 기준 · 키우지 않음. 이미 그 크기면 건너뜀 (force 면 다시) */
+async function rebuildThumbs({ kind = 'screen', id = null, force = false } = {}) {
+  const K = KINDS[kind], m = await items(), r = { kind, thumb: K.thumb, checked: 0, rebuilt: 0, skipped: 0, missing: 0, failed: 0 };
+  for (const [iid, it] of m) {
+    if (id && iid !== id) continue;
+    const dims = await readDims(iid);
+    for (const name of namesOf(it, dims)) {
+      const d = dims[name];
+      if ((d && d.k ? d.k : kindOf(name)) !== kind) continue;
+      r.checked++;
+      if (!force && d && d.t && d.f && d.t[0] === Math.min(K.thumb, d.f[0])) { r.skipped++; continue; }
+      const fb = await load(imgRel(iid, name, 'full'));
+      if (!fb) { r.missing++; continue; }
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-comp-'));
+      try {
+        const src = path.join(tmp, 'full.jpg'), th = path.join(tmp, 'thumb.jpg');
+        fs.writeFileSync(src, fb);
+        await api.resize({ src, dst: th, w: K.thumb, q: Q_THUMB });
+        const tb = fs.readFileSync(th), td = jpegSize(tb), fd = jpegSize(fb);
+        await save(imgRel(iid, name, 'thumb'), tb, 'image/jpeg');
+        await setDims(iid, (v) => { v[name] = { ...(v[name] || {}), t: td ? [td.w, td.h] : null, f: fd ? [fd.w, fd.h] : (v[name] || {}).f || null, k: kind }; });
+        r.rebuilt++;
+      } catch (e) { r.failed++; console.warn('[competitors] 썸네일 다시 만들기 실패', clean(e)); }
+      finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+    }
+  }
+  return r;
+}
+
 // ── 인증: 업로드 토큰 또는 관리자 세션 ──
 const safeEq = (a, b) => !!a && !!b && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 /** Authorization 이 COMPETITORS_UPLOAD_TOKEN 과 같은지 (auth/guard.js 도 쓴다) */
@@ -368,6 +407,14 @@ router.get('/api/v1/admin/competitors/items/:id/images/:name', gate, withId, wit
   const b = await load(imgRel(req.params.id, req.imgName, size));
   if (!b) return bad(res, 'not_found', 404);
   res.set('Cache-Control', 'private, max-age=86400').type('image/jpeg').send(b);
+});
+// 썸네일 다시 만들기 — POST …/thumbs/rebuild?kind=screen[&id=<id>][&force=1] (기본 전체 화면만). 큰 이미지에서 만든다
+router.post('/api/v1/admin/competitors/thumbs/rebuild', gate, async (req, res) => {
+  const kind = String(req.query.kind || 'screen'), id = req.query.id == null ? null : String(req.query.id);
+  if (!KINDS[kind]) return bad(res, 'bad_kind');
+  if (id != null && !ID_RE.test(id)) return bad(res, 'bad_id');
+  try { res.json({ ok: true, ...(await rebuildThumbs({ kind, id, force: req.query.force === '1' })) }); }
+  catch (e) { console.warn('[competitors] 썸네일 다시 만들기 실패', clean(e)); bad(res, 'store_failed', 502); }
 });
 router.get('/api/v1/admin/competitors/insights', gate, async (req, res) => {
   const b = await load(INSIGHTS);

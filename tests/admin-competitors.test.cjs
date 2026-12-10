@@ -145,10 +145,10 @@ test('list rebuilds from the bucket after a redeploy (local copy gone)', async (
   assert.equal(list.json.items[0].id, ID);
 });
 
-test('image upload: width-based, aspect kept, never enlarged — PDP thumb 360 / full 1200, module 960 / 1600, full page 640 / 1440; JPEG q ≥ 82', async (t) => {
+test('image upload: width-based, aspect kept, never enlarged — PDP thumb 360 / full 1200, module 960 / 1600, full page 1080 / 1440; JPEG q ≥ 82', async (t) => {
   const { call, bucket, admin } = await setup(t);
   const P = `/api/v1/admin/competitors/items/${ID}/images`;
-  assert.ok(comp.KINDS.pdp.thumb >= 360 && comp.KINDS.module.thumb >= 960 && comp.KINDS.screen.thumb >= 640);
+  assert.ok(comp.KINDS.pdp.thumb >= 360 && comp.KINDS.module.thumb >= 960 && comp.KINDS.screen.thumb >= 1080);
   const r = await call('PUT', `${P}/g01.png`, { token: TOKEN, body: png(2000, 1000), type: 'image/png' });
   assert.equal(r.status, 200, JSON.stringify(r.json));
   assert.deepEqual([r.json.name, r.json.file, r.json.kind], ['g01', `images/${ID}/g01.jpg`, 'pdp']);
@@ -168,13 +168,16 @@ test('image upload: width-based, aspect kept, never enlarged — PDP thumb 360 /
   const mod = await call('PUT', `${P}/m01`, { token: TOKEN, body: png(2400, 900) });
   assert.deepEqual([mod.json.kind, mod.json.thumb.w, mod.json.thumb.h, mod.json.full.w], ['module', 960, 360, 1600]);
   const scr = await call('PUT', `${P}/f01`, { token: TOKEN, body: png(1600, 8000) });
-  assert.deepEqual([scr.json.kind, scr.json.thumb.w, scr.json.thumb.h, scr.json.full.w], ['screen', 640, 3200, 1440]);
+  assert.deepEqual([scr.json.kind, scr.json.thumb.w, scr.json.thumb.h, scr.json.full.w], ['screen', 1080, 5400, 1440]);
+  const scrSmall = await call('PUT', `${P}/f02`, { token: TOKEN, body: png(900, 3000) });
+  assert.deepEqual([scrSmall.json.thumb.w, scrSmall.json.full.w], [900, 900], 'full page narrower than 1080: not enlarged');
   const byQ = await call('PUT', `${P}/x01?kind=module`, { token: TOKEN, body: png(1200, 400) });
   assert.deepEqual([byQ.json.kind, byQ.json.thumb.w, byQ.json.full.w], ['module', 960, 1200]);
   // 목록에 썸네일 가로 · 세로가 실린다 (화면이 칸 모양을 미리 안다)
   await call('PUT', `/api/v1/admin/competitors/items/${ID}`, { token: TOKEN, body: ITEM });
   const v = (await call('GET', '/api/v1/admin/competitors/items', { sid: admin })).json.items.find((x) => x.id === ID);
   assert.deepEqual([v.g[0].w, v.g[0].h], [360, 180]);
+  assert.match(v.g[0].th, /\/images\/g01\?size=thumb&v=360$/, 'thumb URL changes when the thumb is rebuilt');
   // 같은 이름 다시 올리기 = 덮어쓰기
   assert.equal((await call('PUT', `${P}/g01.jpg`, { token: TOKEN, body: bucket.get(`competitors/images/${ID}/g01.jpg`) })).status, 200);
   // 읽기 (관리자 세션) — 썸네일 · 큰 이미지
@@ -314,6 +317,35 @@ test('shop-in-shop store items: page_type store, modules and full screens, no BU
   assert.deepEqual([v.s[0].mk, v.s[0].u, v.s[0].w, v.s[0].h], ['hero', 'https://example.com/campaign', 960, 400]);
   assert.equal(v.s[2].u, undefined, 'only http(s) links');
   assert.match(v.f[0].th, /\/items\/lazada-th-store-brand-a\/images\/f01\?size=thumb$/);
+});
+
+test('thumbs/rebuild: full-page thumbnails are made again from the stored large image (no re-upload); already right size is skipped', async (t) => {
+  const { call, admin, user } = await setup(t);
+  const SID = 'lazada-sg-store-brand-b';
+  await call('PUT', `/api/v1/admin/competitors/items/${SID}`, { token: TOKEN, body: { page_type: 'store', country: 'sg', marketplace: 'lazada', brand: 'Brand B', modules: [{ pos: 1, file: `images/${SID}/m01.jpg` }], screens: { full: [`images/${SID}/f01.jpg`] } } });
+  // 예전 규칙(640)으로 올라온 것처럼
+  const was = comp.KINDS.screen.thumb; comp.KINDS.screen.thumb = 640;
+  try {
+    const up = await call('PUT', `/api/v1/admin/competitors/items/${SID}/images/f01`, { token: TOKEN, body: png(1600, 6000) });
+    assert.deepEqual([up.json.thumb.w, up.json.full.w], [640, 1440]);
+    await call('PUT', `/api/v1/admin/competitors/items/${SID}/images/m01`, { token: TOKEN, body: png(1600, 600) });
+  } finally { comp.KINDS.screen.thumb = was; }
+  const R = '/api/v1/admin/competitors/thumbs/rebuild';
+  assert.equal((await call('POST', R)).status, 401);
+  assert.equal((await call('POST', R, { sid: user })).status, 403);
+  assert.equal((await call('POST', `${R}?kind=huge`, { sid: admin })).status, 400);
+  assert.equal((await call('POST', `${R}?id=../x`, { sid: admin })).status, 400);
+  const r = await call('POST', R, { sid: admin });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual([r.json.kind, r.json.thumb, r.json.checked, r.json.rebuilt, r.json.missing, r.json.failed], ['screen', 1080, 1, 1, 0, 0]);
+  const th = await call('GET', `/api/v1/admin/competitors/items/${SID}/images/f01?size=thumb`, { sid: admin });
+  assert.deepEqual(comp.jpegSize(th.buf), { w: 1080, h: 4050 });
+  const v = (await call('GET', '/api/v1/admin/competitors/items', { sid: admin })).json.items.find((x) => x.id === SID);
+  assert.deepEqual([v.f[0].w, v.f[0].h, v.s[0].w], [1080, 4050, 960], 'module thumbs untouched');
+  assert.match(v.f[0].th, /&v=1080$/);
+  const again = await call('POST', `${R}?id=${SID}`, { token: TOKEN });
+  assert.deepEqual([again.json.rebuilt, again.json.skipped], [0, 1]);
+  assert.equal((await call('POST', `${R}?id=${SID}&force=1`, { token: TOKEN })).json.rebuilt, 1);
 });
 
 test('privacy: JSON is no-store, images are private (never public cache), errors in logs carry no item id or key', async (t) => {
