@@ -60,10 +60,10 @@ const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + LGE HQ (2026-12-10) + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
 //   hq 는 소속일 뿐 담당 법인(CORPS)이 아니다 — HQ 로 가입한 사람이 무엇을 볼지는 승인할 때 관리자가 고른다
-const ORGS = [...CORPS, 'hq', 'hsad', 'other'];
+const ORGS = [...CORPS, 'hq', 'hsad', 'hsadth', 'other'];   // hsadth = HSAD TH (HSAD 태국, 2026-12-10 — 태국 Shopee 제작)
 // 소속 법인 이름 (2026-12-02 피드백 — 가입 · 계정 화면 · 메일): LG전자 법인 코드. 담당 법인(권한) 목록은 나라 이름 그대로
 const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };
-const ORG_NAME = { ...CORP_CODE, hq: 'LGE HQ', hsad: 'HSAD' };   // 소속 표시 (가입 · 계정 관리 · 메일). other 는 적은 회사 이름
+const ORG_NAME = { ...CORP_CODE, hq: 'LGE HQ', hsad: 'HSAD', hsadth: 'HSAD TH' };   // 소속 표시 (가입 · 계정 관리 · 메일). other 는 적은 회사 이름
 
 // 벌크 Check · Review 버튼: 승인은 review.approve (매니저 · 관리자), 수정 요청은 review.changes (매니저 · 관리자), 빼기 · 되돌리기 · 다시 준비는 bulk.run (에디터 · 관리자)
 const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
@@ -177,4 +177,6 @@ function can(role, cap, org) {
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CORP_CODE, ORG_NAME, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_CAPS, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+// 소속이 정하는 담당 법인 기본값 (승인 창에 미리 체크 — 관리자가 바꿀 수 있다): LG전자 법인은 그 법인, HSAD TH 는 태국
+const corpOfOrg = (o) => (o === 'hsadth' ? 'th' : CORPS.includes(o) ? o : '');
+module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_CAPS, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

@@ -1046,3 +1046,42 @@ test('sign-up lists show only active accounts\' teams and companies (rejected ·
   assert.match(src('admin/accounts/index.html'), /a\.corporation==='hq'\?'hq'/, 'the approval window guesses group HQ');
   assert.match(src('shared/clia-account.js'), /hq: 'LGE HQ'/);
 });
+
+test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group HSAD, Thailand pre-ticked for the admin (changeable), same name in admin screens, My account and mails; typed "HSAD Thailand" becomes it', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_ADMIN_EMAILS; process.env.AUTH_EMAIL_VERIFY = '0';
+  await fresh(t);
+  process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com';
+  const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ' })).account;
+  const adminSid = store.newSession(boss.id);
+  const { call } = await app(t, 'on');
+  assert.deepEqual(roles.ORGS, ['uk', 'de', 'th', 'sg', 'sa', 'hq', 'hsad', 'hsadth', 'other'], 'order: LG corporations · LGE HQ · HSAD · HSAD TH · Others');
+  assert.equal(roles.ORG_NAME.hsadth, 'HSAD TH');
+  assert.ok(!roles.CORPS.includes('hsadth'));
+  const su = async (email, corporation, company) => (await call('POST', '/api/v1/auth/signup', { body: { email, firstName: 'Somchai', lastName: 'K', team: 'Shopee TH', corporation, company, password: 'long enough 1', password2: 'long enough 1', lang: 'en' } })).json.user;
+  let u = await su('somchai@hsad.example', 'hsadth');
+  assert.deepEqual([u.corporation, u.company, u.status], ['hsadth', '', 'pending']);
+  assert.equal(store.byEmail('somchai@hsad.example').requestedCorp, 'th', 'Thailand is pre-ticked in the approval window');
+  for (const typed of ['HSAD Thailand', 'HSAD TH', 'hsad-th']) assert.equal((await su(`t${sent.length}-${typed.replace(/\W/g, '')}@hsad.example`, 'other', typed)).corporation, 'hsadth', typed);
+  assert.equal((await su('plain@hsad.example', 'other', 'HSAD')).corporation, 'hsad', 'plain HSAD stays HSAD');
+  for (let i = 0; i < 50 && !sent.some((m) => m.to[0] === 'somchai@hsad.example'); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.match(sent.find((m) => m.to[0] === 'somchai@hsad.example').text, /Corporation: HSAD TH\n/, 'sign-up received mail');
+  assert.match(sent.find((m) => m.to[0] === 'boss@lge.com' && m.text.includes('somchai@hsad.example')).text, /Corporation: HSAD TH\n/, 'admin alert mail');
+  // 관리자는 승인 때 법인을 바꿀 수 있다 (태국 + 싱가포르)
+  const r = await call('POST', `/api/v1/accounts/${store.byEmail('somchai@hsad.example').id}/approve`, { sid: adminSid, body: { role: 'editor', corps: ['th', 'sg'], org: 'hsad' } });
+  assert.deepEqual([r.json.account.corporation, r.json.account.org, r.json.account.corps], ['hsadth', 'hsad', ['th', 'sg']]);
+  for (let i = 0; i < 50 && !sent.some((m) => m.to[0] === 'somchai@hsad.example' && /approved/i.test(m.subject)); i++) await new Promise((r2) => setTimeout(r2, 10));
+  const ok = sent.find((m) => m.to[0] === 'somchai@hsad.example' && /approved/i.test(m.subject));
+  assert.match(ok.text, /Corporation: HSAD TH\n/); assert.match(ok.text, /Corporation access: Thailand, Singapore\n/);
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  assert.match(src('auth/index.html'), /<option value="hsad"[^`]*HSAD<\/option><option value="hsadth"[^`]*>HSAD TH<\/option>/, 'sign-up: HSAD TH right after HSAD');
+  assert.match(src('admin/accounts/index.html'), /hsadth:'HSAD TH'/);
+  assert.match(src('admin/accounts/index.html'), /<option value="hsad">HSAD<\/option><option value="hsadth">HSAD TH<\/option>/, 'invite window');
+  assert.match(src('admin/accounts/index.html'), /a\.corporation==='hsadth'\?'hsad'/, 'the approval window guesses group HSAD');
+  assert.match(src('shared/clia-account.js'), /hsadth: 'HSAD TH'/);
+});

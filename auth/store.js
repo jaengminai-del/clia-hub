@@ -131,7 +131,7 @@ async function signup({ email, firstName, lastName, password, corporation, compa
   if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
   const p = checkProfile({ firstName, lastName, team, corporation, company }); if (p.error) return p;
   const f = profileFields(p), org2 = f.corporation, co2 = f.company || '', tm2 = f.team, fn = f.firstName, ln = f.lastName, n = f.name;
-  const c = cleanCorps(org2);
+  const c = cleanCorps(roles.corpOfOrg(org2));
   const pp = pwProblem(password, e); if (pp) return { error: pp };
   if (byEmail(e)) return { error: 'email_taken' };
   const boot = adminEmails().includes(e);
@@ -186,8 +186,8 @@ function canon(kind, raw) {
   }
   return hit || label;
 }
-// 직접 적은 회사가 HSAD · LGE HQ · LG전자 법인이면 그 선택지로
-const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], hq: ['lgehq', 'lghq', 'lgeheadquarters', 'lgelectronicshq', 'lgelectronicsheadquarters', 'lgheadquarters'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
+// 직접 적은 회사가 HSAD · HSAD TH · LGE HQ · LG전자 법인이면 그 선택지로
+const ORG_NAMES = { hsadth: ['hsadth', 'hsadthailand', 'hsadthai'], hsad: ['hsad', 'hsadinc', 'hsadkorea'], hq: ['lgehq', 'lghq', 'lgeheadquarters', 'lgelectronicshq', 'lgelectronicsheadquarters', 'lgheadquarters'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
 const orgOf = (raw) => { const k = normKey(raw); for (const [code, names] of Object.entries(ORG_NAMES)) if (names.some((n) => n === k || (k.length >= 6 && lev(n, k) <= 1))) return code; return null; };
 // 역할 4개로 옮기기 (2026-12-09 장혁님 결정 — admin · editor · manager · viewer + 소속 org). 한 번만 (A.rolesV)
 //   operator → editor / approver → manager / channel → editor + 소속 「게시」(publisher) / viewer → viewer / admin → admin
@@ -381,7 +381,7 @@ async function useToken(raw, password, profile) {
   const pp = pwProblem(password, a.email); if (pp) return { error: pp };
   delete T[h]; saveT();
   a.pw = await hashPw(password); a.failed = 0; a.lockUntil = 0; a.updatedAt = now(); delete a.mustChange;
-  if (pf) { const f = profileFields(pf); delete a.company; Object.assign(a, f); if (a.role === 'admin') a.corporation = ''; if (!a.requestedCorp) a.requestedCorp = cleanCorps(f.corporation)[0] || ''; delete a.profileOpen; }
+  if (pf) { const f = profileFields(pf); delete a.company; Object.assign(a, f); if (a.role === 'admin') a.corporation = ''; if (!a.requestedCorp) a.requestedCorp = roles.corpOfOrg(f.corporation); delete a.profileOpen; }
   saveA();
   endSessions(a.id);
   logEvent(t.kind === 'invite' ? 'password_set' : 'password_reset', a.id, a.id, { via: t.kind, by: t.by });
