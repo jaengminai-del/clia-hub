@@ -155,6 +155,16 @@ async function main() {
   const past = [{ id: 'e1'.repeat(8), country: 'th', channel: 'shopee', outName: 'Shopee_TH_week48-clia-shopee.xlsx', at: 1764500000000, status: 'ready', downloadedAt: 1764510000000, by: 'Mina Lee', items: [{ row: 2, status: 'ok', check: 'ok' }] },
     { id: 'e2'.repeat(8), country: 'th', channel: 'lazada', outName: 'Lazada_TH-clia-lazada.xlsx', at: 1764900000000, status: 'ready', items: [{ row: 2, status: 'ok' }] }];
   jobs.listJobs = async ({ country, channel }) => [j, ...past].map(jobs._summarize).filter((x) => x.country === country && x.channel === channel).sort((a, b) => b.at - a.at);
+  // FIXTURE_LEGACY=1 (2026-12-10, 운영 공유 링크의 옛 기록 모양): 소속 없이 이메일만 적힌 기록 — 계정이 있는 메일(Mina) 이 1분 넘게 8개를 연달아 빼고,
+  //   계정에 없는 메일이 하나 승인. 시각은 하루 전 (파일에 직접 — 지금의 append 는 시각을 지금으로 적는다)
+  if (process.env.FIXTURE_LEGACY === '1') {
+    const fs2 = require('fs'), dir = path.join(__dirname, '..', '..', 'media-cache', 'bulk', 'events');
+    fs2.mkdirSync(dir, { recursive: true });
+    const t0 = Date.now() - 86400000, old = (i, it, action, by) => JSON.stringify({ v: 1, id: crypto.randomBytes(8).toString('hex'), at: t0 + i * 10000, job: j.id, rows: [it.row], slug: it.slug, slugs: [], model: it.model, channel: j.channel, action, by, actor: null, via: 'direct', share: null, comment: '', pos: null });
+    const lines = j.items.slice(4, 12).map((it, i) => old(i, it, 'remove', 'mina.fixture@example.test'));
+    lines.push(old(9, j.items[12], 'approve', 'carpe.fixture@example.test'));
+    fs2.writeFileSync(path.join(dir, `${j.id}.jsonl`), lines.join('\n') + '\n');
+  }
   // 처음 상태: 하나 승인 · 하나 수정 요청 · 하나 삭제 (이력이 보이게)
   const rv = (its) => Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
   await jobs.checkAction(j, [2], 'ok', 'Owner', true, rv(j.items), { via: 'direct' });
