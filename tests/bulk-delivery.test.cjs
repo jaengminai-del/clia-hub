@@ -428,3 +428,42 @@ test('a product being retried automatically can be removed, stays removed when t
   assert.equal((await jobs.checkAction(j, [3], 'undo')).ok, true);
   assert.equal(b.check, null);
 });
+
+test('self-approval is recorded: a maker approving their own job writes self:true on the approval and the row; the next approval by someone else clears it', async t => {
+  const { j, texts } = await fixture(t);
+  await jobs._writeResult(j, texts);
+  const approvals = require('../approvals');
+  assert.equal((await jobs.checkAction(j, [2], 'ok', 'Maker', false, reviewed(j.items), { via: 'direct', self: true, actor: 'u_maker' })).ok, true);
+  assert.equal(approvals.status('alpha').self, true);
+  assert.equal(j.items[0].checkedSelf, true);
+  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Maker', false, null, {})).status, 409, 'approved rows are not "removed"');
+  assert.equal((await jobs.checkAction(j, [3], 'ok', 'Other', false, reviewed(j.items), { via: 'direct', actor: 'u_other' })).ok, true);
+  assert.equal(approvals.status('beta').self, undefined);
+  assert.equal(j.items[1].checkedSelf, undefined);
+});
+
+test('plain Bulk (no Check) no longer downloads the moment it finishes: locked until every product is approved, even with APPROVAL_GATE off (2026-12-09)', async t => {
+  const { j } = await fixture(t, '0');
+  const plain = { ...j, check: null };
+  let d = await jobs.deliver(plain);
+  assert.deepEqual([d.status, d.code, d.pending], [409, 'not_approved', 2]);
+  let v = jobs.jobView(plain);
+  assert.deepEqual([v.file, v.dlLock, v.approval.gate, v.approval.pending], [null, 'not_approved', true, 2], 'the screen gets a lock, not a link');
+  approvals.write('alpha', { state: 'approved' });
+  assert.equal((await jobs.deliver(plain)).pending, 1, 'one product left');
+  approvals.write('beta', { state: 'approved' });
+  v = jobs.jobView(plain);
+  assert.equal(v.dlLock, null); assert.equal(v.file, `/api/v1/bulk/jobs/${j.id}/file`);
+  d = await jobs.deliver(plain);
+  assert.notEqual(d.code, 'not_approved');
+});
+
+test('download buttons show a locked state in 5 languages when the server gives no file (Check, Review, plain Bulk); the "Download approved" link is gone', () => {
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const ck = src('bulk/bulk-check.js'), bk = src('bulk/bulk.js'), i18n = src('bulk/bulk-i18n.js'), rv = src('bulk/bulk-review.js');
+  assert.match(ck, /C\.job\.file \? `<a class="dk-act pri" id="ckDl"[^`]*` *\n? *: `<button class="dk-act pri" id="ckDl" type="button" disabled/);
+  assert.equal((ck.match(/dlLock: '/g) || []).length, 5);
+  assert.equal((i18n.match(/dlLocked: '/g) || []).length, 5);
+  assert.match(bk, /setAttribute\('aria-disabled', 'true'\)/);
+  assert.doesNotMatch(rv, /file\?approved=1/);
+});

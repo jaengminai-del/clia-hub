@@ -6,10 +6,9 @@
 (function () {
   const TX = window.BULK_TX;
   const qs = new URLSearchParams(location.search);
-  // 공유 링크 (2026-12-01, bulk-share.js · bulk-review.js): /bulk/s/<토큰> — 이 작업의 Review 만. 언어는 주소에 없으면 브라우저 언어
+  // 공유 링크 (2026-12-01, bulk-share.js · bulk-review.js): /bulk/s/<토큰> — 이 작업의 Review 만. 언어는 주소에 없으면 영어
   const SHARE = (/^\/bulk\/s\/([A-Za-z0-9_-]{43})\/?$/.exec(location.pathname) || [])[1] || '';
-  const navLang = () => (navigator.languages || [navigator.language || '']).map((x) => String(x).slice(0, 2).toLowerCase()).find((x) => TX[x]);
-  const L = TX[qs.get('lang')] ? qs.get('lang') : (SHARE && navLang()) || 'en';
+  const L = TX[qs.get('lang')] ? qs.get('lang') : 'en';   // 기본 영어 (2026-12-03) — 공유 링크도 브라우저 언어로 바꾸지 않는다
   const T = TX[L];
   // 채널을 정해서 열었으면(CLIA·빌더의 Shopee / Lazada 버튼) 안내 문구의 'Shopee / Lazada' 를 그 채널 하나로 쓴다 (2026-11-19)
   const ONE_CH = { shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' }[qs.get('channel')] || '';
@@ -26,6 +25,16 @@
     return d;
   };
   const EMBED = qs.get('embed') === '1';
+  // 승인 권한(review.approve)이 없는 역할(뷰어)에게는 Check · Review 의 승인 버튼을 숨긴다 (2026-12-03, bulk/index.html .no-decide). 로그인 안 한 공유 링크는 그대로
+  //   담당 (2026-12-03): 수정 요청(review.changes — 요청자 · 승인자) · 빼기 · 다시 준비 · 공유 · 편집(bulk.run · build — 제작자 · 승인자)도 권한이 없으면 숨긴다
+  if (!SHARE) fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => {
+    if (!d || !d.user) return;
+    const c = d.user.caps || [], cl = document.body.classList;
+    if (!c.includes('review.approve')) cl.add('no-decide');
+    if (!c.includes('review.changes')) cl.add('no-changes');
+    if (!c.includes('bulk.run')) cl.add('no-run');
+    if (!c.includes('build')) cl.add('no-build');
+  }).catch(() => {});
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
   const core = () => ({ S, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
@@ -441,13 +450,15 @@
     // 알림 고르기: 오래 걸릴 작업(새로 등록 포함 또는 상품 40개 초과)에만
     // 버튼 하나: 끝났고 선택이 그대로면 '엑셀 받기', 아니면 '내보내기 / 다시 내보내기 (N)' — 늘 같은 자리
     // 검토·승인 (approvals.js): 잠금이 켜져 있고 승인 전 상품이 있으면 엑셀 받기를 잠근다
-    const apLock = !!(j && j.approval && j.approval.gate && j.approval.pending > 0);
-    const dlNow = !!(j && j.status === 'ready' && !S.busy && sameAsJob() && !apLock);
-    $('export').classList.toggle('hidden', dlNow || running);
+    // 승인이 다 끝나기 전엔 받기 잠김 (2026-12-09 — 일반 Bulk 도. 서버가 file 을 주지 않는다) — 버튼은 그 자리에 잠긴 모양으로
+    const apLock = !!(j && (j.dlLock || (j.approval && j.approval.gate && j.approval.pending > 0)));
+    const dlShow = !!(j && j.status === 'ready' && !S.busy && sameAsJob()), dlNow = dlShow && !apLock && !!j.file;
+    $('export').classList.toggle('hidden', dlShow || running);
     $('export').textContent = S.busy ? t('exporting') : (j && !running ? t('expAgain', c.length) : t('exp', c.length));
     $('export').disabled = S.busy || !c.length || !S.channel || !S.data.cols.desc;
-    $('dl').classList.toggle('hidden', !dlNow);
-    if (j && j.file) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); }
+    $('dl').classList.toggle('hidden', !dlShow);
+    if (dlNow) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); $('dl').removeAttribute('aria-disabled'); $('dl').dataset.i = 'dlAgain'; $('dl').textContent = t('dlAgain'); }
+    else if (dlShow) { $('dl').removeAttribute('href'); $('dl').removeAttribute('download'); $('dl').setAttribute('aria-disabled', 'true'); $('dl').dataset.i = 'dlLocked'; $('dl').textContent = t('dlLocked'); }
     $('again').disabled = S.busy;
     if (DW.row != null) fillDetail();
   }

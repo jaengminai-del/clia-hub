@@ -55,6 +55,7 @@ function make(e) {
     action: e.action, by: str(e.by, 120).trim(), actor: e.actor ? str(e.actor, 40) : null,   // 로그인한 사람의 계정 id (auth/ — 2026-12-02). 공유 링크 · 로그인 전은 null
     via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
+    ...(e.self ? { self: true } : {}),   // 본인 승인 — 만든 사람(createdBy)이 승인함 (2026-12-03)
     ...(Array.isArray(e.to) ? { to: e.to.map((x) => str(x, 254).toLowerCase()).slice(0, 10) } : {}),
     ...(Array.isArray(e.annotations) && e.annotations.length ? { annotations: cleanAnnotations(e.annotations) } : {}),
     // 승인 체크리스트 (2026-12-02): 항목별 true · 확인 방식 (개별 single · 일괄 bulk) — 없는 승인은 체크 기록 없음

@@ -206,6 +206,7 @@
 .dk-br .dk-bar.dk-bar-s { justify-content: center; }
 .dk-bar .dk-act[hidden] { display: none; }
 .rv-c-res { background: var(--clia-gray-100); color: var(--clia-gray-700); }
+.rv-c-self { background: var(--clia-warn-soft); color: var(--clia-warn); }   /* 본인 승인 (만든 사람 = 승인자) — 기록 표시 */
 
 /* 수정 요청 주석 (bulk-annotate.js) — PDP 위 번호 마커 · 사각형 · 댓글 칸 */
 .dk-card .ck-imgs { position: relative; }

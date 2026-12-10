@@ -3,7 +3,7 @@
  *
  * 저장: AUTH_DIR (기본 앱 폴더 밖 $TMPDIR/clia-auth)/{accounts.json, sessions.json, tokens.json, events.jsonl} + 버킷 auth/… (crawl-store — 재배포 뒤에도 남는다).
  *   서버 한 대 기준 (Railway clia-hub 는 1 replica). 여러 대가 되면 세션 · 횟수 제한을 공용 저장소(DB · Redis)로 옮겨야 한다.
- * 계정: { id, email, name, role, corps[], status: pending|active|suspended|rejected, requestedCorp, pw: { alg, N, r, p, salt, hash },
+ * 계정: { id, email, name, role(admin · manager · editor · viewer — auth/roles.js), roleCheck?, corps[], status: pending|active|suspended|rejected, requestedCorp, pw: { alg, N, r, p, salt, hash },
  *         createdAt, updatedAt, approvedAt, approvedBy, lastLoginAt, failed, lockUntil }   — 개인정보는 메일 · 이름뿐
  * 비밀번호: 평문은 저장 · 기록하지 않는다. scrypt (N=2^15, r=8, p=1, 64바이트) + 계정마다 16바이트 salt. 길이 10~200자.
  * 세션 · 일회용 링크: 32바이트 랜덤 → 서버에는 sha256 만. 세션 7일(AUTH_SESSION_DAYS), 메일 재설정 링크 60분, 관리자가 만든 링크 · 초대 72시간. 한 번 쓰면 끝.
@@ -39,7 +39,7 @@ function load() {
   if (!loading) loading = (async () => {
     for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl']) await pull(n).catch(() => {});
     A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {});
-    seedLists(); seedAdmins();
+    seedLists(); migrateRoles(); seedAdmins();
   })();
   return loading;
 }
@@ -99,8 +99,11 @@ const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => St
 /** 화면에 내보내는 모양 — 비밀번호 · 잠금 내부 값은 빼고 */
 const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
   createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange, invited: !a.pw && !!a.profileOpen,
-  avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null,
-  askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked });   // 처음 로그인 때 프로필 사진 고르기 (한 번)
+  avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null, avatarPick: (a.avatar && a.avatar.pick) || null,
+  askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked,   // 처음 로그인 때 프로필 사진 고르기 (한 번)
+  needsCorp: a.status === 'active' && !!a.role && !roles.allCorps(a.role) && !(a.corps || []).length,   // 담당 법인이 없어 아무것도 못 본다 → 계정 관리에 「법인 지정 필요」
+  org: roles.orgOf(a.org),   // 소속 (hsad · corp · bu · hq · publisher — auth/roles.js ORG_TYPES). 저장 · 표시만, 권한은 역할로
+  needsRole: a.status !== 'rejected' && !!a.roleCheck });   // 예전 역할에서 옮길 때 애매해서 뷰어로 둔 계정 → 「역할 확인 필요」 (관리자가 역할을 저장하면 풀린다)
 const activeAdmins = () => A.accounts.filter((a) => a.status === 'active' && a.role === 'admin');
 
 /** 이름 · 팀 · 소속 확인 (가입 · 초대 받기가 같이 쓴다) → { error } | 값. 목록에는 아직 넣지 않는다 */
@@ -176,6 +179,39 @@ function canon(kind, raw) {
 // 직접 적은 회사가 HSAD · LG전자 법인이면 그 선택지로
 const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
 const orgOf = (raw) => { const k = normKey(raw); for (const [code, names] of Object.entries(ORG_NAMES)) if (names.some((n) => n === k || (k.length >= 6 && lev(n, k) <= 1))) return code; return null; };
+// 역할 4개로 옮기기 (2026-12-09 장혁님 결정 — admin · editor · manager · viewer + 소속 org). 한 번만 (A.rolesV)
+//   operator → editor / approver → manager / channel → editor + 소속 「게시」(publisher) / viewer → viewer / admin → admin
+//   예전(v3 이전) editor 는 담당(duties)으로: 승인 → manager · 제작 → editor · 그 밖 → viewer + 「역할 확인 필요」 (roleCheck)
+//   모르는 이름 → viewer + 「역할 확인 필요」
+const ROLES_V = 4;
+function migrateTo(a, old) {
+  if (!a.role || a.role === 'admin') return null;
+  if (a.role === 'channel') return { role: 'editor', org: 'publisher' };
+  if (roles.LEGACY[a.role]) return { role: roles.LEGACY[a.role] };
+  if (a.role === 'manager' || a.role === 'viewer') return null;
+  if (a.role === 'editor') {
+    if (!old) return null;   // v3 뒤의 editor 는 지금 뜻 그대로
+    const d = Array.isArray(a.duties) ? a.duties : [];
+    return d.includes('approve') ? { role: 'manager' } : d.includes('produce') ? { role: 'editor' } : { role: 'viewer', check: true };
+  }
+  return { role: 'viewer', check: true };
+}
+function migrateRoles() {
+  let n = 0, check = 0;
+  const v = Number(A.rolesV) || 0, old = v < 3;   // v3 (역할 3개) 에서 넘어오면 이름만 바뀐 것이 없다 — 모르는 이름만 옮긴다
+  for (const a of A.accounts) {
+    const to = old ? migrateTo(a, true) : (a.role && !roles.ROLES[a.role] ? migrateTo(a, false) : null);   // 버전을 단 뒤에도 모르는 이름이 오면 (예전 백업 · 운영 사본) 옮긴다
+    const had = a.duties; delete a.duties;   // 담당(duties)은 이제 없다 — 역할에 들어갔다
+    if (!to) { if (had !== undefined) n++; continue; }
+    logEvent('role_migrated', 'system', a.id, { from: a.role, to: to.role, ...(to.org ? { org: to.org } : {}), ...(had ? { duties: had } : {}), ...(to.check ? { check: true } : {}) });
+    a.role = to.role; if (to.org && !a.org) a.org = to.org; if (to.check) { a.roleCheck = true; check++; } a.updatedAt = now(); n++;
+  }
+  if (v !== ROLES_V) { A.rolesV = ROLES_V; n++; }
+  if (n) { saveA(); console.log(`[auth] 역할 4개로 옮김 (operator → 에디터, approver → 매니저, channel → 에디터 · 게시, viewer → 뷰어)${check ? ` — 역할 확인 필요 ${check}개` : ''}`); }
+  // 담당 법인이 없는 비관리자는 아무것도 못 본다. 법인을 짐작해 넣지 않는다 — 계정 관리 목록에 「법인 지정 필요」 (view().needsCorp)
+  const empty = A.accounts.filter((a) => a.status === 'active' && a.role && !roles.allCorps(a.role) && !(a.corps || []).length).length;
+  if (empty) console.log(`[auth] 담당 법인이 없는 활성 계정 ${empty}개 — 계정 관리에서 법인을 지정해야 한다`);
+}
 function seedLists() {   // 예전 계정의 팀 · 회사도 목록에
   const L = lists();
   for (const a of A.accounts) {
@@ -208,9 +244,11 @@ function onSeeded(fn) { seededFn = fn; if (A) flushSeeded(); }
 const TEMP_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const tempPw = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => TEMP_CH[crypto.randomInt(TEMP_CH.length)]).join('')).join('-');
 /** 관리자가 직접 만든 계정: 활성. mode 'temp' = 임시 비밀번호(한 번 보여 줌 · 첫 로그인 때 바꾸기) · 'link' = 비밀번호 정하기 링크(72시간) */
-async function invite(actor, { email, name, firstName, lastName, role, corps, team, corporation, company, mode, lang }) {
+async function invite(actor, { email, name, firstName, lastName, role, corps, org: orgType, team, corporation, company, mode, lang }) {
   await load();
-  if (mode === 'open') return inviteOpen(actor, { email, role, corps, lang });
+  if (role === 'channel' && orgType == null) orgType = 'publisher';   // 예전 이름 (게시 담당) — 에디터 · 소속 게시
+  role = roles.roleOf(role) || role;
+  if (mode === 'open') return inviteOpen(actor, { email, role, corps, org: orgType, lang });
   const fn = String(firstName || '').trim().slice(0, 40), ln = String(lastName || '').trim().slice(0, 40);
   const e = normEmail(email), n = (fn || ln ? `${fn} ${ln}` : String(name || '')).trim().slice(0, 80);
   if (!EMAIL_RE.test(e)) return { error: 'bad_email' };
@@ -223,7 +261,7 @@ async function invite(actor, { email, name, firstName, lastName, role, corps, te
   team = canon('teams', team);
   const temp = mode === 'temp' ? tempPw() : null;
   const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: n, firstName: fn, lastName: ln, team: String(team || '').trim().slice(0, 80), corporation: org, ...(org === 'other' && company ? { company } : {}),
-    role, corps: roles.allCorps(role) ? [] : c, status: 'active', requestedCorp: c[0] || '', lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en',
+    role, corps: roles.allCorps(role) ? [] : c, ...(roles.orgOf(orgType) ? { org: roles.orgOf(orgType) } : {}), status: 'active', requestedCorp: c[0] || '', lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en',
     pw: temp ? await hashPw(temp) : null, ...(temp ? { mustChange: true } : {}), createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: actor, failed: 0, lockUntil: 0 };
   if (byEmail(e)) return { error: 'email_taken' };
   A.accounts.push(a); saveA();
@@ -233,13 +271,13 @@ async function invite(actor, { email, name, firstName, lastName, role, corps, te
 /** 초대 (2026-12-02 피드백): 관리자는 메일 · 역할 · 담당 법인만 정한다. 받는 사람이 링크(72시간 · 한 번)에서
  *  이름 · 팀 · 소속과 비밀번호를 직접 적으면 그 역할로 바로 쓴다 (승인을 다시 거치지 않는다 — 관리자가 보낸 초대이므로).
  *  메일 링크를 연 것으로 그 메일의 주인임을 확인한다 */
-async function inviteOpen(actor, { email, role, corps, lang }) {   // 소속(corporation · requestedCorp)은 받는 사람이 적는다 — 그 전엔 비어 있다
+async function inviteOpen(actor, { email, role, corps, org, lang }) {   // 소속(corporation · requestedCorp)은 받는 사람이 적는다 — 그 전엔 비어 있다
   const e = normEmail(email);
   if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
   if (!roles.ROLES[role]) return { error: 'bad_role' };
   const c = cleanCorps(corps); if (!roles.allCorps(role) && !c.length) return { error: 'corp_required' };
   if (byEmail(e)) return { error: 'email_taken' };
-  const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: '', firstName: '', lastName: '', team: '', corporation: '', role, corps: roles.allCorps(role) ? [] : c, status: 'active',
+  const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: '', firstName: '', lastName: '', team: '', corporation: '', role, corps: roles.allCorps(role) ? [] : c, ...(roles.orgOf(org) ? { org: roles.orgOf(org) } : {}), status: 'active',
     requestedCorp: '', lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en', pw: null, profileOpen: true, createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: actor, failed: 0, lockUntil: 0 };
   A.accounts.push(a); saveA();
   logEvent('invite', actor, a.id, { email: e, role, corps: a.corps, open: true });
@@ -259,8 +297,10 @@ async function tempPassword(actor, id) {
 }
 
 /** 관리자 변경: approve(역할 · 법인) · reject · update(역할 · 법인 · 이름) · suspend · activate. 마지막 admin 은 중지 · 강등 불가 */
-async function change(actor, id, op, { role, corps, name, team } = {}) {
+async function change(actor, id, op, { role, corps, org, name, team } = {}) {
   await load();
+  if (role === 'channel' && org == null) org = 'publisher';   // 예전 이름도 받는다 (operator → editor · approver → manager · channel → editor + 게시)
+  if (role) role = roles.roleOf(role) || role;
   const a = byId(id); if (!a) return { error: 'not_found', status: 404 };
   const lastAdmin = a.role === 'admin' && a.status === 'active' && activeAdmins().length <= 1;
   if (op === 'approve' || op === 'update') {
@@ -270,13 +310,16 @@ async function change(actor, id, op, { role, corps, name, team } = {}) {
     const c = roles.allCorps(r) ? [] : cleanCorps(corps != null ? corps : a.corps);
     if (!roles.allCorps(r) && !c.length) return { error: 'corp_required' };
     if (lastAdmin && r !== 'admin') return { error: 'last_admin', status: 409 };
-    const before = { role: a.role, corps: a.corps, status: a.status };
-    Object.assign(a, { role: r, corps: c, updatedAt: now(), ...(name ? { name: String(name).trim().slice(0, 80) } : {}), ...(team != null && String(team).trim() ? { team: canon('teams', team) } : {}),
+    if (org != null && org !== '' && !roles.orgOf(org)) return { error: 'bad_org' };
+    const before = { role: a.role, corps: a.corps, org: a.org || '', status: a.status };
+    if (role) delete a.roleCheck;   // 관리자가 역할을 골라 저장했다 → 「역할 확인 필요」 풀림
+    Object.assign(a, { role: r, corps: c, updatedAt: now(), ...(org != null ? { org: roles.orgOf(org) } : {}), ...(name ? { name: String(name).trim().slice(0, 80) } : {}), ...(team != null && String(team).trim() ? { team: canon('teams', team) } : {}),
       ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}), ...(op === 'update' && a.peerId ? { localRole: true } : {}) });   // 운영 계정의 사본이면 staging 에만 남는 역할 · 법인
     saveA();
-    logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, corps: a.corps, status: a.status } });
-    if (op === 'update' && (before.role !== a.role || String(before.corps) !== String(a.corps))) endSessions(a.id);   // 권한이 바뀌면 다시 로그인
-    return { account: a };
+    logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, corps: a.corps, org: a.org || '', status: a.status } });
+    const changed = before.role !== a.role || String(before.corps) !== String(a.corps);
+    if (op === 'update' && changed) endSessions(a.id);   // 권한이 바뀌면 다시 로그인
+    return { account: a, changed };
   }
   if (op === 'reject') {
     if (a.status !== 'pending') return { error: 'not_pending', status: 409 };
@@ -482,7 +525,7 @@ function sniff(buf) {
   return null;
 }
 const avPath = (id, type) => fp(path.join('avatars', `${id}.${AV_TYPES[type]}`));
-async function setAvatar(a, buf) {
+async function setAvatar(a, buf, pick) {
   if (!Buffer.isBuffer(buf) || !buf.length) return { error: 'bad_image' };
   if (buf.length > AV_MAX) return { error: 'image_too_big', status: 413 };
   const type = sniff(buf); if (!type) return { error: 'bad_image' };
@@ -490,7 +533,8 @@ async function setAvatar(a, buf) {
   fs.mkdirSync(fp('avatars'), { recursive: true }); fs.writeFileSync(avPath(a.id, type), buf);
   await store().putBuffer(`auth/avatars/${a.id}.${AV_TYPES[type]}`, buf, type).catch((e) => console.warn('[auth] 사진 버킷 저장 실패', e.message));
   if (old && old.type !== type) await dropAvatarFile(a.id, old.type);
-  a.avatar = { type, at: now(), size: buf.length }; a.avatarAsked = true; a.updatedAt = now(); saveA();
+  const pk = typeof pick === 'string' && /^[a-z]{2,12}\.[a-z]{2,12}\.\d{1,2}$/.test(pick) ? pick : '';   // 캐릭터 · 표정 · 배경 (다음에 열면 이것부터) — 올린 사진 · AI 그림은 없음
+  a.avatar = { type, at: now(), size: buf.length, ...(pk ? { pick: pk } : {}) }; a.avatarAsked = true; a.updatedAt = now(); saveA();
   logEvent('avatar_set', a.id, a.id, {});
   return { ok: true };
 }

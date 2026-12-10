@@ -150,6 +150,10 @@ body.cmp-only .sel{height:36px;border-radius:999px;border-color:var(--clia-gray-
 body.cmp-only #vList,body.cmp-only .who,body.cmp-only #countryTag,body.cmp-only #bWhy,body.cmp-only #cmt,body.cmp-only #bUndo,body.cmp-only #bRej,body.cmp-only #bOk,
 body.cmp-only #cropBtn,body.cmp-only #cropEd,body.cmp-only #banner .btn,body.cmp-only .ckh,body.cmp-only .it .x{display:none!important}
 .prep .box a.btn{display:inline-block;text-decoration:none;color:inherit;margin-top:8px}
+/* 승인 권한(review.approve)이 없는 역할(뷰어)에게는 승인 · 반려 · 승인 취소 · 선택 승인을 숨긴다 (2026-12-03). 로그인 안 한 화면(공유 링크 · AUTH_MODE=off)은 그대로 */
+body.no-decide #bOk,body.no-decide #bRej,body.no-decide #bUndo,body.no-decide #bSelOk,body.no-decide #bWhy{display:none!important}
+/* 준비 권한(review.prepare — 제작자 · 승인자)이 없으면 다시 준비 · 범위 맞추기 · 다시 캡처를 숨긴다 */
+body.no-prepare #banner button,body.no-prepare #cropBtn{display:none!important}
 </style></head>
 <body>
 <div class="top"><a class="home" id="homeLink" href="/clia/#home" aria-label="Home"><img src="/shared/assets/lg-logo.svg" alt="LG"><span class="t">CLIA Content Hub</span></a><span class="sp"></span>
@@ -160,7 +164,7 @@ body.cmp-only #cropBtn,body.cmp-only #cropEd,body.cmp-only #banner .btn,body.cmp
 
 <main class="view on" id="vList">
  <div class="lhd"><h2 data-t="h"></h2><span class="cnt" id="okCnt"></span><span class="sp"></span>
-  <div class="selbar" id="selbar"><span id="selN"></span><button class="btn" onclick="S.sel.clear();renderList()" data-t="cancel"></button><button class="btn pri" onclick="bulkApprove()" data-t="approveSel"></button></div></div>
+  <div class="selbar" id="selbar"><span id="selN"></span><button class="btn" onclick="S.sel.clear();renderList()" data-t="cancel"></button><button class="btn pri" id="bSelOk" onclick="bulkApprove()" data-t="approveSel"></button></div></div>
  <div class="flt">
   <div class="tabs" id="tabs"></div>
   <details class="dd" id="ddDv"><summary id="sDv"></summary><div class="ddp" id="pDv"></div></details>
@@ -208,10 +212,10 @@ const TX={
   tabAll:'전체',tabUnrev:'미검토',tabOk:'승인',tabRej:'반려',stUnrev:'미검토',stStale:'다시 확인',stOk:'승인',stRej:'반려',
   grpBtn:'제품군',all:'전체',none:'선택 안 함',grpHint:'선택한 BU의 제품군만 고를 수 있습니다',search:'모델명·상품명 검색',viewList:'리스트',viewGrid:'갤러리',selAll:'전체 선택',
   thProd:'제품',thGrp:'BU · 제품군',thImgs:'상세 이미지',thCk:'체크리스트',thBuild:'빌더 다운로드',thSt:'상태',
-  nImgs:n=>`${n}장`,shopeeN:n=>`Shopee ${n}장`,shopeeNT:n=>`Shopee에는 앞 ${n}장만`,bulkTag:'일괄 승인 · 체크 생략',diffN:n=>`다름 ${n}`,lock:'🔒 승인 전',lockOff:'승인 전 (잠금 꺼짐)',open:'열림',empty:'조건에 맞는 제품이 없어요',moreN:n=>`${n}개 더 보기`,
+  nImgs:n=>`${n}장`,shopeeN:n=>`Shopee ${n}장`,shopeeNT:n=>`Shopee에는 앞 ${n}장만`,bulkTag:'일괄 승인 · 체크 생략',selfTag:'본인 승인',diffN:n=>`다름 ${n}`,lock:'🔒 승인 전',lockOff:'승인 전 (잠금 꺼짐)',open:'열림',empty:'조건에 맞는 제품이 없어요',moreN:n=>`${n}개 더 보기`,
   prepNone:'준비 전',prepPending:'준비 중…',prepStale:'내용 바뀜',prepError:'준비 실패',prepSysS:'서버에서 준비 못 함',
   selN:n=>`${n}개 선택`,selNote:'선택 승인은 체크리스트를 건너뛴 일괄 승인으로 기록됩니다',approveSel:'선택 승인',prepSel:'선택 준비',cancel:'취소',okCnt:(n,a)=>`승인 <b>${n}</b>/${a}`,
-  bulkToast:n=>`${n}개 일괄 승인`,bulkAsk:n=>`${n}개를 체크리스트 없이 승인할까요? 승인 기록에 「일괄 승인」으로 남습니다.`,prepToast:n=>`${n}개 준비 시작 (한 번에 2개씩)`,saveErr:e=>`저장하지 못함: ${e}`,loadErr:e=>`불러오지 못함: ${e}`,
+  bulkToast:n=>`${n}개 일괄 승인`,bulkAsk:n=>`${n}개를 체크리스트 없이 승인할까요? 승인 기록에 「일괄 승인」으로 남습니다.`,prepToast:n=>`${n}개 준비 시작 (한 번에 2개씩)`,saveErr:e=>`저장하지 못함: ${e}`,selfApp:'직접 만든 작업은 다른 승인자가 승인해야 해요',loadErr:e=>`불러오지 못함: ${e}`,
   cmtPh:'코멘트 (반려할 때 필요)',reject:'반려',approve:'승인',unapprove:'승인 취소',lgHead:'LG.COM 원본',lgSub:'PDP 첫 섹션 ~ 스펙 끝 · 전체 화면 캡처',waitL:'LG.com 끝 · 기다리는 중',waitR:'결과 끝 · 기다리는 중',openLg:'LG.com 열기 ↗',
   rTitle:c=>`${c} 상세 설명`,rSub:'모바일 390 (폭 추정)',srcEdit:'빌더 편집본',srcCrawl:'크롤 결과로 만든 것',ck:'체크리스트',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'다름',flagOn:'다름 ✕',flagNote:'다름',
   uspHead:'이 이미지의 lg.com USP',est:(a,b)=>`추정 ${a}~${b}장`,estT:'이미지 글에서 이 USP 이름을 찾지 못해 앞뒤 USP 사이로 추정',more:n=>`… ${n}개 더`,
@@ -232,10 +236,10 @@ const TX={
   tabAll:'All',tabUnrev:'To review',tabOk:'Approved',tabRej:'Rejected',stUnrev:'To review',stStale:'Check again',stOk:'Approved',stRej:'Rejected',
   grpBtn:'Product group',all:'All',none:'None',grpHint:'Only groups in the selected BUs can be chosen',search:'Search model or product name',viewList:'List',viewGrid:'Gallery',selAll:'Select all',
   thProd:'Product',thGrp:'BU · Group',thImgs:'Detail images',thCk:'Checklist',thBuild:'Builder download',thSt:'Status',
-  nImgs:n=>`${n} images`,shopeeN:n=>`Shopee ${n}`,shopeeNT:n=>`Only the first ${n} go to Shopee`,bulkTag:'Bulk approved · checklist skipped',diffN:n=>`${n} different`,lock:'🔒 Not approved',lockOff:'Not approved (lock off)',open:'Open',empty:'No products match',moreN:n=>`Show ${n} more`,
+  nImgs:n=>`${n} images`,shopeeN:n=>`Shopee ${n}`,shopeeNT:n=>`Only the first ${n} go to Shopee`,bulkTag:'Bulk approved · checklist skipped',selfTag:'Self-approved',diffN:n=>`${n} different`,lock:'🔒 Not approved',lockOff:'Not approved (lock off)',open:'Open',empty:'No products match',moreN:n=>`Show ${n} more`,
   prepNone:'Not prepared',prepPending:'Preparing…',prepStale:'Changed',prepError:'Failed',prepSysS:'Not prepared on the server',
   selN:n=>`${n} selected`,selNote:'Approve selected is saved as a bulk approval without the checklist',approveSel:'Approve selected',prepSel:'Prepare selected',cancel:'Cancel',okCnt:(n,a)=>`Approved <b>${n}</b>/${a}`,
-  bulkToast:n=>`${n} approved in bulk`,bulkAsk:n=>`Approve ${n} products without the checklist? The record will say “bulk approval”.`,prepToast:n=>`Preparing ${n} (2 at a time)`,saveErr:e=>`Could not save: ${e}`,loadErr:e=>`Could not load: ${e}`,
+  bulkToast:n=>`${n} approved in bulk`,bulkAsk:n=>`Approve ${n} products without the checklist? The record will say “bulk approval”.`,prepToast:n=>`Preparing ${n} (2 at a time)`,saveErr:e=>`Could not save: ${e}`,selfApp:'Work you created needs another approver',loadErr:e=>`Could not load: ${e}`,
   cmtPh:'Comment (required to reject)',reject:'Reject',approve:'Approve',unapprove:'Undo approval',lgHead:'LG.COM ORIGINAL',lgSub:'First PDP section to end of specs · full-page capture',waitL:'End of LG.com · waiting',waitR:'End of result · waiting',openLg:'Open LG.com ↗',
   rTitle:c=>`${c} DESCRIPTION`,rSub:'Mobile 390 (estimated width)',srcEdit:'Builder edit',srcCrawl:'Made from the crawl',ck:'Checklist',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'Different',flagOn:'Different ✕',flagNote:'different',
   uspHead:'lg.com USPs in this image',est:(a,b)=>`est. image ${a}–${b}`,estT:'This USP name was not found in the image text, so it is placed between the USPs before and after it',more:n=>`… ${n} more`,
@@ -256,10 +260,10 @@ const TX={
   tabAll:'ทั้งหมด',tabUnrev:'รอตรวจ',tabOk:'อนุมัติแล้ว',tabRej:'ปฏิเสธ',stUnrev:'รอตรวจ',stStale:'ตรวจอีกครั้ง',stOk:'อนุมัติแล้ว',stRej:'ปฏิเสธ',
   grpBtn:'กลุ่มสินค้า',all:'ทั้งหมด',none:'ไม่ได้เลือก',grpHint:'เลือกได้เฉพาะกลุ่มสินค้าของ BU ที่เลือก',search:'ค้นหารุ่นหรือชื่อสินค้า',viewList:'รายการ',viewGrid:'แกลเลอรี',selAll:'เลือกทั้งหมด',
   thProd:'สินค้า',thGrp:'BU · กลุ่ม',thImgs:'ภาพรายละเอียด',thCk:'เช็กลิสต์',thBuild:'ดาวน์โหลดในตัวสร้าง',thSt:'สถานะ',
-  nImgs:n=>`${n} ภาพ`,shopeeN:n=>`Shopee ${n} ภาพ`,shopeeNT:n=>`Shopee ใส่ได้เฉพาะ ${n} ภาพแรก`,bulkTag:'อนุมัติแบบกลุ่ม · ข้ามเช็กลิสต์',diffN:n=>`ไม่ตรง ${n}`,lock:'🔒 ยังไม่อนุมัติ',lockOff:'ยังไม่อนุมัติ (ปิดล็อก)',open:'เปิดแล้ว',empty:'ไม่มีสินค้าที่ตรงเงื่อนไข',moreN:n=>`ดูเพิ่มอีก ${n} รายการ`,
+  nImgs:n=>`${n} ภาพ`,shopeeN:n=>`Shopee ${n} ภาพ`,shopeeNT:n=>`Shopee ใส่ได้เฉพาะ ${n} ภาพแรก`,bulkTag:'อนุมัติแบบกลุ่ม · ข้ามเช็กลิสต์',selfTag:'ผู้สร้างอนุมัติเอง',diffN:n=>`ไม่ตรง ${n}`,lock:'🔒 ยังไม่อนุมัติ',lockOff:'ยังไม่อนุมัติ (ปิดล็อก)',open:'เปิดแล้ว',empty:'ไม่มีสินค้าที่ตรงเงื่อนไข',moreN:n=>`ดูเพิ่มอีก ${n} รายการ`,
   prepNone:'ยังไม่ได้เตรียม',prepPending:'กำลังเตรียม…',prepStale:'เนื้อหาเปลี่ยน',prepError:'เตรียมไม่สำเร็จ',prepSysS:'เซิร์ฟเวอร์เตรียมไม่สำเร็จ',
   selN:n=>`เลือก ${n} รายการ`,selNote:'อนุมัติที่เลือกจะบันทึกเป็นการอนุมัติแบบกลุ่มโดยไม่ผ่านเช็กลิสต์',approveSel:'อนุมัติที่เลือก',prepSel:'เตรียมที่เลือก',cancel:'ยกเลิก',okCnt:(n,a)=>`อนุมัติแล้ว <b>${n}</b>/${a}`,
-  bulkToast:n=>`อนุมัติแบบกลุ่ม ${n} รายการ`,bulkAsk:n=>`อนุมัติ ${n} รายการโดยไม่ผ่านเช็กลิสต์หรือไม่? บันทึกจะแสดงว่า “อนุมัติแบบกลุ่ม”`,prepToast:n=>`เริ่มเตรียม ${n} รายการ (ครั้งละ 2)`,saveErr:e=>`บันทึกไม่สำเร็จ: ${e}`,loadErr:e=>`โหลดไม่สำเร็จ: ${e}`,
+  bulkToast:n=>`อนุมัติแบบกลุ่ม ${n} รายการ`,bulkAsk:n=>`อนุมัติ ${n} รายการโดยไม่ผ่านเช็กลิสต์หรือไม่? บันทึกจะแสดงว่า “อนุมัติแบบกลุ่ม”`,prepToast:n=>`เริ่มเตรียม ${n} รายการ (ครั้งละ 2)`,saveErr:e=>`บันทึกไม่สำเร็จ: ${e}`,selfApp:'งานที่คุณสร้างเองต้องให้ผู้อนุมัติคนอื่นอนุมัติ',loadErr:e=>`โหลดไม่สำเร็จ: ${e}`,
   cmtPh:'ความคิดเห็น (จำเป็นเมื่อปฏิเสธ)',reject:'ปฏิเสธ',approve:'อนุมัติ',unapprove:'ยกเลิกการอนุมัติ',lgHead:'ต้นฉบับ LG.COM',lgSub:'ตั้งแต่ส่วนแรกของ PDP ถึงท้ายสเปค · ภาพหน้าจอทั้งหน้า',waitL:'สุดหน้า LG.com · รออยู่',waitR:'สุดผลลัพธ์ · รออยู่',openLg:'เปิด LG.com ↗',
   rTitle:c=>`รายละเอียดสินค้า ${c}`,rSub:'มือถือ 390 (ความกว้างโดยประมาณ)',srcEdit:'ฉบับแก้ไขในตัวสร้าง',srcCrawl:'สร้างจากข้อมูลที่ครอว์ล',ck:'เช็กลิสต์',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'ไม่ตรง',flagOn:'ไม่ตรง ✕',flagNote:'ไม่ตรง',
   uspHead:'USP ของ lg.com ในภาพนี้',est:(a,b)=>`ประมาณภาพที่ ${a}–${b}`,estT:'ไม่พบชื่อ USP นี้ในข้อความของภาพ จึงประมาณว่าอยู่ระหว่าง USP ก่อนและหลัง',more:n=>`… อีก ${n} รายการ`,
@@ -340,7 +344,7 @@ function toast(m){const x=$('toast');x.textContent=m;x.classList.add('on');clear
 async function api(path,body){
   const r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
   const j=await r.json().catch(()=>({}));
-  if(!r.ok)throw new Error(j.error||j.detail||('HTTP '+r.status));
+  if(!r.ok)throw Object.assign(new Error(j.code==='self_approval'?t('selfApp'):(j.error||j.detail||('HTTP '+r.status))),{code:j.code});
   return j;
 }
 // Lazada 요약은 서버가 만든 HTML — 혹시 모를 스크립트·이벤트 속성은 빼고 넣는다
@@ -372,9 +376,10 @@ function prepCell(p){
   if(!s.n)return `<span class="badge b-q">${t('prepNone')}</span>`;
   return `${t('nImgs',s.n)}${p.prep.shopee.n&&p.prep.shopee.shopeeN<p.prep.shopee.n?` <span class="badge b-warn" title="${esc(t('shopeeNT',p.prep.shopee.shopeeN))}">${t('shopeeN',p.prep.shopee.shopeeN)}</span>`:''}${ss.includes('stale')?` <span class="badge b-warn">${t('prepStale')}</span>`:''}`;
 }
-function ckCell(p){if(stOf(p)==='ok'&&p.approval.via==='bulk')return `<span class="badge b-warn">${t('bulkTag')}</span>`;
-  const x=savedProg(p);if(!x)return '<span style="color:var(--g400)">—</span>';
-  return `<span class="prog"><i style="width:${x.all?x.n/x.all*100:0}%"></i></span>${x.n}/${x.all}${x.flags?` <span class="badge b-bad">${t('diffN',x.flags)}</span>`:''}`;}
+function ckCell(p){const me=stOf(p)==='ok'&&p.approval.self?`<span class="badge b-warn">${t('selfTag')}</span> `:'';   // 본인 승인 (만든 사람 = 승인자, 2026-12-03)
+  if(stOf(p)==='ok'&&p.approval.via==='bulk')return me+`<span class="badge b-warn">${t('bulkTag')}</span>`;
+  const x=savedProg(p);if(!x)return me||'<span style="color:var(--g400)">—</span>';
+  return me+`<span class="prog"><i style="width:${x.all?x.n/x.all*100:0}%"></i></span>${x.n}/${x.all}${x.flags?` <span class="badge b-bad">${t('diffN',x.flags)}</span>`:''}`;}
 const thumbOf=p=>p.prep.shopee.first||p.prep.lazada.first||p.thumb||'';
 
 // ── 목록 (리스트 · 갤러리) ──
@@ -426,7 +431,7 @@ async function bulkApprove(){
   const hashes={};ps.forEach(p=>{hashes[p.slug]={shopee:p.prep.shopee.hash,lazada:p.prep.lazada.hash};});
   try{const j=await api('/api/v1/approvals',{slugs:ps.map(p=>p.slug),state:'approved',via:'bulk',by:S.who,hashes});
     ps.forEach(p=>{if(j.items[p.slug])p.approval={...p.approval,...j.items[p.slug]};});S.sel.clear();renderList();toast(t('bulkToast',Object.keys(j.items).length));}
-  catch(e){toast(t('saveErr',e.message));}
+  catch(e){toast(e.code==='self_approval'?e.message:t('saveErr',e.message));}
 }
 async function bulkPrepare(){
   const ps=DATA.filter(p=>S.sel.has(p.slug));let n=0;
@@ -710,7 +715,7 @@ async function decide(state,via){
     hashes:{shopee:C.d.shopee?C.d.shopee.hash:'',lazada:C.d.lazada?C.d.lazada.hash:''}});
   const it=j.items[C.p.slug];if(it)C.p.approval={...it};renderBar();
 }
-async function approve(){if($('bOk').disabled||needWho())return;try{await decide('approved','checklist');toast(t('okToast'));}catch(e){toast(t('saveErr',e.message));}}
+async function approve(){if($('bOk').disabled||needWho())return;try{await decide('approved','checklist');toast(t('okToast'));}catch(e){toast(e.code==='self_approval'?e.message:t('saveErr',e.message));}}
 async function reject(){const c=$('cmt');if(!c.value.trim()){c.classList.add('err');c.placeholder=t('rejPh');c.focus();return;}if(needWho())return;
   try{await decide('rejected','checklist');c.classList.remove('err');toast(t('rejToast'));}catch(e){toast(t('saveErr',e.message));}}
 async function unapprove(){if(needWho())return;try{await decide('pending','checklist');toast(t('undoToast'));}catch(e){toast(t('saveErr',e.message));}}
@@ -729,6 +734,8 @@ async function openCmpOnly(slug,ch){
   const b=$('cmpBack');if(BACK){b.textContent='← '+t('backRv');b.onclick=()=>{location.href=BACK;};}else b.hidden=true;   // 벌크 Review 의 같은 자리로 (필터 · 제품 · 체크 · 승인 그대로)
   await fetchItems(false);
 }
+// 로그인한 계정에 승인 권한이 없으면 결정 버튼을 숨긴다 (서버도 막는다 — auth/roles.js POST /api/v1/approvals = review.approve)
+fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(!d||!d.user)return;const c=d.user.caps||[];if(!c.includes('review.approve'))document.body.classList.add('no-decide');if(!c.includes('review.prepare'))document.body.classList.add('no-prepare');}).catch(()=>{});   // 담당 (2026-12-03): 승인 · 준비 권한이 없으면 그 버튼을 숨긴다
 if(CMPO){applyStatic();openCmpOnly(CMPO,qs.get('ch'));}
 else{applyStatic();load();}
 </script>

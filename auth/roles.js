@@ -1,12 +1,8 @@
 /**
- * auth/roles.js — 역할 · 권한 · 주소 표 (2026-12-02). 권한을 바꾸려면 이 파일의 표만 고친다.
+ * auth/roles.js — 권한 · 역할 · 주소 표 (2026-12-03). 권한을 바꾸려면 이 파일의 표만 고친다.
  *
- * 역할 (ROLES): 무엇을 할 수 있는지(caps) + 법인 범위(all: 모든 법인 · 아니면 계정의 담당 법인만)
- *   admin    (관리자)            전부 + 계정 관리 · 모든 법인
- *   operator 운영팀               담당 법인의 크롤 · 빌더 · 벌크(업로드 · 준비 · Check · Review 수정) · 공유 링크 · 엑셀 받기 · Archive
- *   approver 법인 OBS · BU 담당   담당 법인의 Review 보기 · 승인 · 수정 요청만
- *   channel  채널 운영 · 이네이블러 담당 법인의 승인된 엑셀 받기 · Archive 진단만
- *   viewer   LGE HQ              모든 법인 읽기 전용
+ * 계정 = 역할 1칸(버튼 권한, 아래 ROLES) + 소속 1칸(org, 내 할 일 · 기본 화면) + 담당 법인 (2026-12-09 장혁님 결정).
+ *   예전 이름은 LEGACY 로 옮긴다: operator → editor · approver → manager · channel → editor (소속 게시) — auth/store.js migrateRoles
  *
  * 주소 (ROUTES): [방법, 주소, 권한, 법인 찾는 법]. 위에서부터 처음 맞는 줄. 표에 없는 /api/ 는 admin 만 (닫힌 쪽이 기본).
  *   권한 'public' = 로그인 없이 · 'user' = 로그인한 활성 계정이면 누구나 · 그 밖은 CAPS 중 하나 (함수면 요청을 보고 고른다)
@@ -15,30 +11,59 @@
  * 페이지 (PAGES): 앱 폴더의 HTML 만 권한을 본다. 앱 폴더의 JS · CSS · 그림은 누구나 (공유 링크 화면이 같은 파일을 쓴다).
  *   앱 폴더가 아닌 것(서버 소스 · media-cache · docs · tests …)은 정적 파일로 내보내지 않는다 (server.js, 2026-12-03 — 전에는 express.static('.') 이 저장소 전체를 내줬다).
  */
-const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.approve', 'review.changes', 'review.prepare', 'archive.read', 'accounts'];
+const CAPS = ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.approve', 'review.changes', 'review.prepare', 'archive.read', 'accounts',
+  'publish.mark', 'request.create', 'review.bu'];   // 뒤 셋은 자리만 (게시 완료 표시 · 요청 만들기 · BU 검토 — 3P 작업 때 화면 · 주소가 생긴다)
 
+// 역할 4개 = 버튼 권한 (2026-12-09 장혁님 결정 — #157 의 「권한(Admin/Member) + 역할」 2칸을 역할 1칸으로)
+//   admin    관리자   전부 + 계정 관리 · 모든 법인 (HSAD 운영 · LGE HQ)
+//   editor   에디터   크롤 · 제작 · 벌크 · 승인 요청 · 엑셀 받기 · 게시 완료 표시 — 담당 법인 (예: HSAD TH 제작팀 · 게시 담당)
+//   manager  매니저   요청 · 승인 · 수정 요청 — 자기가 만든 작업은 승인 못 한다 (self_approval) — 담당 법인 (예: LGE TH, 법인 승인 주체)
+//   viewer   뷰어     보기만 — 담당 법인 (예: BU 담당. 소속이 BU 면 BU 검토 버튼만 더한다 — 지금은 자리만)
+//   담당 법인이 없는 admin 아닌 계정은 아무것도 못 본다 (계정 관리에 「법인 지정 필요」)
+//   엑셀 받기는 그 작업의 승인이 모두 끝난 뒤에만 (bulk-jobs.js deliveryDenial — 역할과 따로, 관리자도 같다)
 const ROLES = {
-  admin: { all: true, caps: CAPS },
-  operator: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.changes', 'review.prepare', 'archive.read'] },
-  approver: { all: false, caps: ['bulk.view', 'review.read', 'review.approve', 'review.changes'] },
-  channel: { all: false, caps: ['bulk.view', 'bulk.download', 'archive.read'] },
-  viewer: { all: true, caps: ['read', 'bulk.view', 'bulk.download', 'review.read', 'archive.read'] },
+  admin: { all: true, caps: CAPS.filter((c) => c !== 'review.bu') },
+  editor: { all: false, caps: ['read', 'crawl', 'build', 'bulk.run', 'bulk.view', 'bulk.download', 'review.read', 'review.prepare', 'archive.read', 'publish.mark'] },
+  manager: { all: false, caps: ['read', 'bulk.view', 'review.read', 'review.approve', 'review.changes', 'archive.read', 'request.create'] },
+  viewer: { all: false, caps: ['read', 'bulk.view', 'review.read', 'archive.read'] },
 };
-// 화면 말 (계정 관리 · 허브) — 다섯 언어
+// 소속 (org, 2026-12-09) — 내 할 일 · 기본 화면을 정하는 한 칸 (docs/3p-process/03-states-roles.md 「역할 × 조직」). 지금은 저장 · 표시만, 권한은 역할로만
+//   (예외 하나: org = bu 면 review.bu — 버튼 자리만. 3P 작업에서 BU 검토 화면이 생긴다)
+const ORG_TYPES = ['hsad', 'corp', 'bu', 'hq', 'publisher'];
+const ORG_CAPS = { bu: ['review.bu'] };
+const ORG_LABEL = {
+  en: { hsad: 'HSAD', corp: 'Corporation', bu: 'BU', hq: 'HQ', publisher: 'Publishing' },
+  ko: { hsad: 'HSAD', corp: '법인', bu: 'BU', hq: 'HQ', publisher: '게시' },
+  th: { hsad: 'HSAD', corp: 'บริษัทในเครือ', bu: 'BU', hq: 'HQ', publisher: 'ฝ่ายลงประกาศ' },
+  de: { hsad: 'HSAD', corp: 'Landesgesellschaft', bu: 'BU', hq: 'HQ', publisher: 'Veröffentlichung' },
+  ar: { hsad: 'HSAD', corp: 'الشركة التابعة', bu: 'BU', hq: 'HQ', publisher: 'النشر' },
+};
+// 화면 말 (계정 관리 · 허브 · 메일) — 다섯 언어. 예전 'Viewer (LGE HQ)' · 'Approver (corporation)' 같은 꼬리말 없이
 const ROLE_LABEL = {
-  en: { admin: 'Admin', operator: 'Operator', approver: 'Approver (corporation)', channel: 'Channel', viewer: 'Viewer (LGE HQ)' },
-  ko: { admin: '관리자', operator: '운영', approver: '승인자 (법인)', channel: '채널', viewer: '보기 (LGE HQ)' },
-  th: { admin: 'ผู้ดูแล', operator: 'ผู้ปฏิบัติงาน', approver: 'ผู้อนุมัติ (บริษัท)', channel: 'ช่องทาง', viewer: 'ผู้ดู (LGE HQ)' },
-  de: { admin: 'Admin', operator: 'Betrieb', approver: 'Freigabe (Unternehmen)', channel: 'Kanal', viewer: 'Lesen (LGE HQ)' },
-  ar: { admin: 'مسؤول', operator: 'تشغيل', approver: 'معتمِد (الشركة)', channel: 'القناة', viewer: 'مشاهد (LGE HQ)' },
+  en: { admin: 'Admin', editor: 'Editor', manager: 'Manager', viewer: 'Viewer' },
+  ko: { admin: '관리자', editor: '에디터', manager: '매니저', viewer: '뷰어' },
+  th: { admin: 'ผู้ดูแล', editor: 'ผู้แก้ไข', manager: 'ผู้จัดการ', viewer: 'ผู้ดู' },
+  de: { admin: 'Admin', editor: 'Bearbeiter', manager: 'Manager', viewer: 'Lesen' },
+  ar: { admin: 'مسؤول', editor: 'محرر', manager: 'مدير', viewer: 'مشاهد' },
 };
+/** 역할 표시 글 — 'Manager' · '매니저' */
+function roleText(role, lang) {
+  const L = ROLE_LABEL[lang] ? lang : 'en';
+  return ROLES[role] ? ROLE_LABEL[L][role] : role || '';
+}
+const orgOf = (o) => (ORG_TYPES.includes(o) ? o : '');
+/** 역할 권한 + 소속이 더하는 권한 (지금은 bu → review.bu 하나) */
+const capsOf = (role, org) => (ROLES[role] ? [...new Set([...ROLES[role].caps, ...((ORG_CAPS[org] || []))])] : []);
+// 예전 이름 → 지금 역할 (저장된 계정 · AUTH_API_TOKEN_ROLE 이 예전 이름이어도). channel 은 auth/store.js migrateRoles 가 소속을 「게시」로
+const LEGACY = { operator: 'editor', approver: 'manager', channel: 'editor' };
+const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
 const ORGS = [...CORPS, 'hsad', 'other'];
 // 소속 법인 이름 (2026-12-02 피드백 — 가입 · 계정 화면 · 메일): LG전자 법인 코드. 담당 법인(권한) 목록은 나라 이름 그대로
 const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };
 
-// 벌크 Check · Review 버튼: 승인은 approver · admin, 수정 요청은 + operator, 빼기 · 되돌리기 · 다시 준비는 operator
+// 벌크 Check · Review 버튼: 승인은 review.approve (매니저 · 관리자), 수정 요청은 review.changes (매니저 · 관리자), 빼기 · 되돌리기 · 다시 준비는 bulk.run (에디터 · 관리자)
 const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
 
 const ROUTES = [
@@ -142,12 +167,12 @@ function pageCap(path) {
   return PAGES[seg] || 'read';
 }
 /** 역할이 이 권한을 가졌는지 */
-function can(role, cap) {
+function can(role, cap, org) {
   const r = ROLES[role];
   if (!r) return false;
   if (cap === 'user') return true;
-  return r.caps.includes(cap);
+  return r.caps.includes(cap) || (ORG_CAPS[org] || []).includes(cap);
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CORP_CODE, CAPS, ROLES, ROLE_LABEL, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_CAPS, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

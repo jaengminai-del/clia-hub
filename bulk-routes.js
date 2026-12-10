@@ -478,6 +478,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const j = bulkJobs.create({ upload: b.id, channel: b.channel, country, sheet: b.sheet, descCol, items, base, skus, skuCol, check: ck,
     outName: `${up.meta.fileName.replace(/\.xlsx$/i, '')}-clia-${b.channel}.xlsx`,
     notify: email && bulkJobs.mailReady() ? { email } : null, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en',
+    createdBy: req.user && req.user.kind === 'user' ? { id: req.user.id, name: req.user.name } : null,   // 만든 사람 — 본인 승인 막기
     by: require('./auth/guard').actorOf(req).by || email || '' });   // 지난 업로드 목록의 「올린 사람」 (2026-12-09)
   // Archive: 업로드 때 마켓 · 국가를 못 정해 pending 이었으면 지금 고른 것으로 (이미 남겼으면 그대로)
   if (country && b.channel !== 'tiktok') require('./archive').ensureUpload(b.id, { market: b.channel, country })
@@ -563,9 +564,12 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   const b = req.body || {};
   // 승인 · 수정 요청 · 빼기 · 되돌리기는 Review 에서 한 번에 (몇백 행, 전체 선택) · 다시 준비는 한 제품씩
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, b.action === 'retry' ? 50 : 5000);
-  const who = require('./auth/guard').actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
+  const guard = require('./auth/guard'), who = guard.actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
+  // 본인 승인: 만든 사람(createdBy)이 승인하면 기록에 self:true — 매니저도 된다, 관리자는 via admin_override. createdBy 없는 예전 작업은 해당 없음
+  const self = String(b.action || '') === 'ok' ? guard.selfApproval(req, [j.createdBy && j.createdBy.id]) : null;
+  if (self === 'self_approval') return res.status(403).json({ error: 'self_approval', code: 'self_approval' });
   const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), who.by || b.by, !!b.override, b.reviewed,
-    { via: 'direct', actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations, checklist: b.checklist, checkMode: b.checkMode }).catch((e) => ({ error: e.message, status: 500 }));
+    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, comment: b.comment, pos: b.pos, annotations: b.annotations, checklist: b.checklist, checkMode: b.checkMode }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
   res.json(bulkJobs.jobView(j));
 });
