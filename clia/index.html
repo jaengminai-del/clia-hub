@@ -18,6 +18,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<script src="../shared/clia-gate.js" data-auth></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 로그인 확인 전엔 로그인 카드 · 빈 목록을 안 그린다 -->
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <style>
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -1131,7 +1132,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 </div></nav>
 <div class="wrap">
 <div class="left">
-<div class="lh"><h2 id="listTitle"></h2><div class="lh-meta"><span id="countLabel"></span><span id="listSubtitle"></span></div></div>
+<div class="lh"><h2 id="listTitle"></h2><div class="lh-meta"><span id="countLabel" data-await="products"></span><span id="listSubtitle"></span></div></div>
 <div class="lh-ctrl">
 <div class="crawl-url-row"><input class="sbox" id="newCrawlUrl" placeholder="LG.com product URL" onkeydown="if(event.key==='Enter')crawlNewUrl()"><button class="crawl-url-btn" id="newCrawlBtn" onclick="crawlNewUrl()">Crawl</button></div>
 <!-- 벌크 엑셀 (2026-11-19): 빌더를 거치지 않고 여기서 바로 연다 — 채널을 정해서 /bulk/ 를 이 화면 위에 띄운다
@@ -1140,14 +1141,14 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 <div class="list-warn" id="listWarn"></div>
 </div>
 <!-- 목록 필터 (2026-11-19): 벌크 엑셀 화면과 같은 모양 — 밑줄 탭 · 펼침 버튼(본부 · 제품군) · 검색 -->
-<div class="wtabs" id="viewTabs" role="tablist"></div>
-<div class="wbar">
+<div class="wtabs" id="viewTabs" role="tablist" data-await="products"></div>
+<div class="wbar" data-await="products">
 <div class="ddw"><button class="ctlb" id="dvBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="dvPop"></button><div class="ddpop hidden" id="dvPop" role="menu"></div></div>
 <div class="ddw"><button class="ctlb" id="grpBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="grpPop"></button><div class="ddpop wide hidden" id="grpPop" role="menu"></div></div>
 <label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="prodSearch" autocomplete="off" oninput="sch(this.value)"></label>
 </div>
 <!-- 열 제목 줄은 뺐다 (2026-11-19): 탭 바로 아래 또 하나의 구분 줄이 생겨 겹쳐 보였다 — 벌크 엑셀 목록처럼 행만 둔다 -->
-<div class="lt-wrap"><table class="lt"><tbody id="pl"></tbody></table></div>
+<div class="lt-wrap" data-await="products"><table class="lt"><tbody id="pl"></tbody></table></div>
 </div>
 <div class="coffee-ov" id="coffeeOv"><div class="coffee-card">
   <div class="coffee-cup">
@@ -1487,6 +1488,7 @@ function cliaLogin(){
   err.textContent='';
   CORP=corp;
   sessionStorage.setItem('clia_corp',CORP);sessionStorage.setItem('clia_user',id);
+  if(window.CliaGate)CliaGate.done('in');   // 다음 새로고침엔 앱 뼈대부터
   const lv=document.getElementById('loginView');
   lv.classList.add('fading-out');
   setTimeout(()=>{lv.classList.add('hidden');lv.classList.remove('fading-out');},350);
@@ -1533,6 +1535,7 @@ async function deleteCrawled(id,btn){
 }
 function cliaLogout(){
   sessionStorage.removeItem('clia_corp');sessionStorage.removeItem('clia_user');sessionStorage.removeItem('clia_ui_en');UI_EN=true;
+  if(window.CliaGate)CliaGate.done('out');
   ['ebbOverlay','chbOverlay'].forEach(id=>{const o=document.getElementById(id);if(o)o.classList.remove('show');});
   renderLoginCorps();
   document.getElementById('loginPw').value='';
@@ -6839,7 +6842,7 @@ function aplusAutoGenerate(){
 
 initLogin();
 renderList();
-window.addEventListener('load',()=>loadCrawledProducts());   // 크롤러 스크립트 블록이 뒤에 정의됨
+document.addEventListener('DOMContentLoaded',()=>loadCrawledProducts());   // 크롤러 스크립트 블록이 뒤에 정의됨 — 그림까지 다 받는 load 를 기다리지 않는다 (2026-12-10, 첫 목록을 앞당김)
 </script>
 
 <!-- A+ Basic Modal -->
@@ -7359,6 +7362,7 @@ async function loadCrawledProducts(){
     if(warn){warn.textContent=t('list.serverDown');warn.style.display='block';}
   }
   renderList();
+  if(window.CliaGate)CliaGate.ready('products');   // 첫 목록이 오기 전엔 「0」 · 빈 목록을 안 보인다 (shared/clia-gate.js, 2026-12-10) — 실패해도 연다
 }
 // 크롤 제품 상세(mirror) 로드 → 허브 제품 형식으로 채움
 async function hydrateCrawled(p){

@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CLIA · Review</title>
+<script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 목록 · 탭 숫자는 데이터가 온 뒤에 -->
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/shared/clia-ui.css" media="not all" id="cliaUi"><!-- 비교 전용 화면에서만 켠다 (CLIA 값 · 부품) -->
@@ -163,9 +164,9 @@ body.no-prepare #banner button,body.no-prepare #cropBtn{display:none!important}
  <button class="btn" id="closeBtn" hidden onclick="parent.postMessage('clia-review-close','*')">✕</button></div>
 
 <main class="view on" id="vList">
- <div class="lhd"><h2 data-t="h"></h2><span class="cnt" id="okCnt"></span><span class="sp"></span>
+ <div class="lhd"><h2 data-t="h"></h2><span class="cnt" id="okCnt" data-await="review"></span><span class="sp"></span>
   <div class="selbar" id="selbar"><span id="selN"></span><button class="btn" onclick="S.sel.clear();renderList()" data-t="cancel"></button><button class="btn pri" id="bSelOk" onclick="bulkApprove()" data-t="approveSel"></button></div></div>
- <div class="flt">
+ <div class="flt" data-await="review">
   <div class="tabs" id="tabs"></div>
   <details class="dd" id="ddDv"><summary id="sDv"></summary><div class="ddp" id="pDv"></div></details>
   <details class="dd" id="ddGrp"><summary id="sGrp"></summary><div class="ddp" id="pGrp"></div></details>
@@ -174,10 +175,10 @@ body.no-prepare #banner button,body.no-prepare #cropBtn{display:none!important}
   <input class="search" id="q" type="search" data-tp="search" oninput="S.q=this.value;S.page=1;renderList()">
   <div class="seg" id="viewSeg"><button data-v="list" onclick="setView('list')" data-t="viewList"></button><button data-v="grid" onclick="setView('grid')" data-t="viewGrid"></button></div>
  </div>
- <div class="tbl" id="listBox"><table><thead><tr>
+ <div class="tbl" id="listBox" data-await="review"><table><thead><tr>
   <th style="width:36px"></th><th style="width:56px"></th><th data-t="thProd"></th><th data-t="thGrp"></th><th data-t="thImgs"></th><th data-t="thSt"></th></tr></thead>
   <tbody id="rows"></tbody></table><div class="more" id="moreL"></div></div>
- <div class="gal" id="galBox" hidden><div class="cards" id="cards"></div><div class="more" id="moreG"></div></div>
+ <div class="gal" id="galBox" hidden data-await="review"><div class="cards" id="cards"></div><div class="more" id="moreG"></div></div>
 </main>
 
 <main class="view" id="vCmp">
@@ -443,6 +444,9 @@ let listTimer=null;
 // 준비 중인 것이 있으면 목록을 다시 읽는다 — 사람이 연 것은 5초, 미리 준비만 돌고 있으면 30초마다
 function pollList(){clearTimeout(listTimer);const pend=DATA.flatMap(p=>CHS.map(ch=>p.prep[ch])).filter(x=>x.state==='pending');if(pend.length)listTimer=setTimeout(()=>{if(!C)load(true);else pollList();},pend.some(x=>!x.bg)?5000:30000);}
 async function load(quiet){
+  try{await loadList(quiet);}finally{if(window.CliaGate)CliaGate.ready('review');}   // 첫 목록 전엔 빈 표 · 「0」 탭을 안 보인다 (shared/clia-gate.js) — 실패 문구는 보인다
+}
+async function loadList(quiet){
   if(!S.country){$('rows').innerHTML=`<tr><td colspan="6" class="empty">${esc(t('noCountry'))} <a href="/clia/">CLIA Hub ↗</a></td></tr>`;return;}
   $('countryTag').textContent=S.country.toUpperCase();
   try{const j=await api('/api/v1/review/list?country='+encodeURIComponent(S.country));
@@ -735,7 +739,7 @@ async function openCmpOnly(slug,ch){
   await fetchItems(false);
 }
 // 로그인한 계정에 승인 권한이 없으면 결정 버튼을 숨긴다 (서버도 막는다 — auth/roles.js POST /api/v1/approvals = review.approve)
-fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(r=>r.json()).then(d=>{if(!d||!d.user)return;const c=d.user.caps||[];if(!c.includes('review.approve'))document.body.classList.add('no-decide');if(!c.includes('review.prepare'))document.body.classList.add('no-prepare');}).catch(()=>{});   // 담당 (2026-12-03): 승인 · 준비 권한이 없으면 그 버튼을 숨긴다
+(window.CliaGate?CliaGate.me():fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(r=>r.json())).then(d=>{if(!d||!d.user)return;const c=d.user.caps||[];if(!c.includes('review.approve'))document.body.classList.add('no-decide');if(!c.includes('review.prepare'))document.body.classList.add('no-prepare');}).catch(()=>{});   // 담당 (2026-12-03): 승인 · 준비 권한이 없으면 그 버튼을 숨긴다
 if(CMPO){applyStatic();openCmpOnly(CMPO,qs.get('ch'));}
 else{applyStatic();load();}
 </script>

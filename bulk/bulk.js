@@ -27,7 +27,7 @@
   const EMBED = qs.get('embed') === '1';
   // 승인 권한(review.approve)이 없는 역할(뷰어)에게는 Check · Review 의 승인 버튼을 숨긴다 (2026-12-03, bulk/index.html .no-decide). 로그인 안 한 공유 링크는 그대로
   //   담당 (2026-12-03): 수정 요청(review.changes — 요청자 · 승인자) · 빼기 · 다시 준비 · 공유 · 편집(bulk.run · build — 제작자 · 승인자)도 권한이 없으면 숨긴다
-  if (!SHARE) fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => {
+  if (!SHARE) (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => {   // shared/clia-gate.js 가 부른 것을 같이 쓴다
     if (!d || !d.user) return;
     const c = d.user.caps || [], cl = document.body.classList;
     if (!c.includes('review.approve')) cl.add('no-decide');
