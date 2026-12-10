@@ -28,7 +28,7 @@
     const L = TX[lang] ? lang : 'en', t = TX[L], q = '?lang=' + encodeURIComponent(L);
     document.documentElement.lang = L; document.documentElement.dir = 'ltr';
     const host = document.getElementById('admShell');
-    host.outerHTML = `<div class="topbar"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span>
+    host.outerHTML = `<div class="topbar"><a class="tb-home" href="/clia/#home" aria-label="Home"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
       <div class="tb-right"><button class="tb-corp has-lang" id="lang" type="button" aria-label="${esc(t.lang)}"><span>${esc(t.lang)}</span><span class="tb-lang">${Object.entries(LANGS).map(([k, n]) => `<b${k === L ? ' class="on"' : ''} lang="${k}">${esc(n)}</b>`).join('')}</span></button><div class="tb-avatar" id="av" title=""></div></div></div>
       <nav class="clia-rail" aria-label="${esc(t.menu)}"><div class="clia-rail-in">${NAV.map(([id, href]) => item(id, href + q, t, id === sec)).join('')}
         <div class="clia-rail-bottom">${item('hub', '/clia/', t, false)}</div></div></nav>`;

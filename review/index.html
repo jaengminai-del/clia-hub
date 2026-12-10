@@ -26,6 +26,7 @@ html[lang=th] body{font-family:'LINESeedSansTH','LGEIHeadline',-apple-system,Bli
 button{font:inherit;cursor:pointer}button:disabled{cursor:not-allowed}
 .top{height:56px;display:flex;align-items:center;gap:12px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
 .top img{height:22px}.top .t{font-weight:600}.top .sp{flex:1}
+.top .home{display:flex;align-items:center;gap:inherit;color:inherit;text-decoration:none}   /* 로고 = Home 링크 (2026-12-09) — 모양 그대로 */
 .who{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--g500)}
 .who input{border:1px solid var(--g300);border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;width:150px}.who input.err{border-color:var(--bad)}
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
@@ -151,7 +152,7 @@ body.cmp-only #cropBtn,body.cmp-only #cropEd,body.cmp-only #banner .btn,body.cmp
 .prep .box a.btn{display:inline-block;text-decoration:none;color:inherit;margin-top:8px}
 </style></head>
 <body>
-<div class="top"><img src="/shared/assets/lg-logo.svg" alt="LG"><span class="t">CLIA Content Hub</span><span class="sp"></span>
+<div class="top"><a class="home" id="homeLink" href="/clia/#home" aria-label="Home"><img src="/shared/assets/lg-logo.svg" alt="LG"><span class="t">CLIA Content Hub</span></a><span class="sp"></span>
  <label class="who"><span data-t="who"></span><input id="who" data-tp="whoPh" autocomplete="name" onchange="setWho(this.value)"></label>
  <span class="badge b-q" id="countryTag"></span>
  <select class="sel" id="lang" onchange="setLang(this.value)" aria-label="Language"><option value="th">ไทย</option><option value="en">English</option><option value="ko">한국어</option><option value="de">Deutsch</option><option value="ar">العربية</option></select>
@@ -329,6 +330,11 @@ const CONTENT_ERR=/isn't an LG\.com product page|no content on lg\.com|No PDP de
 const t=(k,...a)=>{const v=TX[S.lang][k]??TX.en[k];return typeof v==='function'?v(...a):v;};
 const gname=g=>(GRP[S.lang]||GRP.en)[g]||g;
 const $=id=>document.getElementById(id);
+// 왼쪽 위 로고 = 허브 Home (2026-12-09 장혁님): 허브 위에 띄웠으면 허브에 알려 이 화면을 닫고 Home 으로(새로고침 없음), 따로 열었으면 /clia/#home.
+//   공유 링크로 연 비교 화면(#share=)은 로그인 안 한 사람이 보는 곳 — 로고는 링크가 아니다(예전 그대로)
+(()=>{const a=$('homeLink');if(!a)return;
+  if(HS.has('share')){a.replaceWith(...a.childNodes);return;}
+  if(qs.get('embed')==='1'&&window.parent!==window)a.addEventListener('click',e=>{if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button>0)return;e.preventDefault();parent.postMessage('clia-go-home',location.origin);});})();
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const x=$('toast');x.textContent=m;x.classList.add('on');clearTimeout(x._h);x._h=setTimeout(()=>x.classList.remove('on'),2600);}
 async function api(path,body){

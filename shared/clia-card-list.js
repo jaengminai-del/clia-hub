@@ -322,6 +322,7 @@
     fullBtn.onclick = () => { const u = getUrl && getUrl(); if (u) fullPopup(u, apiBase); };
     head.appendChild(fullBtn);
     const hint = document.createElement('div');
+    hint.className = 'clia-card-hint';   // 편집이 꺼진 화면(Fix 빌더의 Approved 제품)이 숨긴다
     hint.style.cssText = `margin:0 0 10px;padding:8px 10px;border-radius:8px;background:#FFF8E6;border:1px solid #F1DFB0;color:#6B5A2E;font:12px/1.45 ${FONT};`;
     hint.textContent = '↕ ' + t.hint;
     const list = document.createElement('div');

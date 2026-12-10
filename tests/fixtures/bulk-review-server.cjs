@@ -87,7 +87,7 @@ async function main() {
     PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
-  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, base: 'http://127.0.0.1' };
+  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, at: 1765000000000, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
     const slug = process.env.FIXTURE_FIX === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
@@ -103,7 +103,7 @@ async function main() {
         slices: sl, shopeeN: Math.min(12, n0), shopeeChars: 900, sumText: '', sum: '', usps, sliceUsps: sl.map((_, k) => (k > 0 && k <= usps.length ? [{ t: usps[k - 1] }] : [])), secs: [], kind: [], lead: [],
         align: { mode: 'component', anchors: sl.slice(1).map((_, k) => ({ label: usps[k] || `Section ${k + 2}`, L: 300 + (k + 1) * 1100, R: (k + 1) * 1100, score: 0.9,
           ...(k === 1 ? { copy: { nMissing: 1, nExtra: 1, missing: ['Up to 30% brighter'], extra: ['Up to 3x brighter'] } } : {}) })) },
-        shot: { key: `fixture${i}`, w: 960, h: 300 + n0 * 1100 + 400, top: 300, bottom: 300 + n0 * 1100, bytes: 0, auto: { top: true, bottom: true } }, shotErr: '', images_loaded: '' };
+        shot: { key: `${'f'.repeat(19)}${i}`, w: 960, h: 300 + n0 * 1100 + 400, top: 300, bottom: 300 + n0 * 1100, bytes: 0, auto: { top: true, bottom: true } }, shotErr: '', images_loaded: '' };
       fs.writeFileSync(path.join(OUT, slug, 'review-shopee.json'), JSON.stringify(rec));
     }
     texts.set(row, text);
@@ -127,6 +127,10 @@ async function main() {
   const live2 = { ...live, id: live2Id, items: [] };
   jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : x === live2Id ? live2 : null);   // 라우트는 모듈 객체로 부른다
   jobs.persistNow = async () => {};
+  // 지난 업로드 목록 (운영은 버킷의 작업 기록) — 이 서버의 작업 + 합성 지난 작업 둘 (다른 채널 하나)
+  const past = [{ id: 'e1'.repeat(8), country: 'th', channel: 'shopee', outName: 'Shopee_TH_week48-clia-shopee.xlsx', at: 1764500000000, status: 'ready', downloadedAt: 1764510000000, by: 'Mina Lee', items: [{ row: 2, status: 'ok', check: 'ok' }] },
+    { id: 'e2'.repeat(8), country: 'th', channel: 'lazada', outName: 'Lazada_TH-clia-lazada.xlsx', at: 1764900000000, status: 'ready', items: [{ row: 2, status: 'ok' }] }];
+  jobs.listJobs = async ({ country, channel }) => [j, ...past].map(jobs._summarize).filter((x) => x.country === country && x.channel === channel).sort((a, b) => b.at - a.at);
   // 처음 상태: 하나 승인 · 하나 수정 요청 · 하나 삭제 (이력이 보이게)
   const rv = (its) => Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
   await jobs.checkAction(j, [2], 'ok', 'Owner', true, rv(j.items), { via: 'direct' });
@@ -163,12 +167,21 @@ async function main() {
   });
   app.get('/__test/mails', (req, res) => res.json(SENT));
   // 합성 lg.com 전체 화면 캡처 (운영은 media-cache/fullshot) — 위 프로모션 띠 + 섹션마다 한 칸
-  app.get('/media/fullshot/:f', (req, res) => {
-    const k = /^fixture(\d)\.jpg$/.exec(req.params.f); if (!k) return res.status(404).end();
-    const it = j.items[+k[1]], n0 = 6 + (+k[1] % 4), H = 300 + n0 * 1100 + 400;
-    res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="${H}"><rect width="960" height="${H}" fill="#fff"/><rect width="960" height="300" fill="#a50034"/>
+  const shotSvg = (n, y = 0, h = 0) => {
+    const it = j.items[n], n0 = 6 + (n % 4), H = 300 + n0 * 1100 + 400, vh = h || H;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="${vh}" viewBox="0 ${y} 960 ${vh}"><rect width="960" height="${H}" fill="#fff"/><rect width="960" height="300" fill="#a50034"/>
       <text x="48" y="170" font-family="Arial" font-size="56" font-weight="700" fill="#fff">LG.com · ${it.model}</text>
-      ${Array.from({ length: n0 }, (_, s) => `<rect x="48" y="${330 + s * 1100}" width="864" height="1040" rx="16" fill="hsl(${(+k[1] * 37) % 360},18%,${s === 0 ? 22 : 95}%)"/><text x="96" y="${460 + s * 1100}" font-family="Arial" font-size="56" font-weight="700" fill="${s === 0 ? '#fff' : '#262626'}">${it.model}</text><text x="96" y="${530 + s * 1100}" font-family="Arial" font-size="32" fill="#555">LG.com section ${s + 1}</text>`).join('')}</svg>`);
+      ${Array.from({ length: n0 }, (_, s) => `<rect x="48" y="${330 + s * 1100}" width="864" height="1040" rx="16" fill="hsl(${(n * 37) % 360},18%,${s === 0 ? 22 : 95}%)"/><text x="96" y="${460 + s * 1100}" font-family="Arial" font-size="56" font-weight="700" fill="${s === 0 ? '#fff' : '#262626'}">${it.model}</text><text x="96" y="${530 + s * 1100}" font-family="Arial" font-size="32" fill="#555">LG.com section ${s + 1}</text>`).join('')}</svg>`;
+  };
+  app.get('/media/fullshot/:f', (req, res) => {
+    const k = /^f{19}(\d)\.jpg$/.exec(req.params.f); if (!k) return res.status(404).end();
+    res.type('image/svg+xml').send(shotSvg(+k[1]));
+  });
+  // 위에서부터 높이 1000 씩 자른 조각 (운영은 slice-preview.js — 여기선 같은 그림의 SVG 조각)
+  app.get('/media/fullshot-t/:key/:v/:f', (req, res) => {
+    const k = /^f{19}(\d)$/.exec(req.params.key), m = /^(\d+)\.webp$/.exec(req.params.f); if (!k || !m) return res.status(404).end();
+    const n0 = 6 + (+k[1] % 4), H = 300 + n0 * 1100 + 400, y = +m[1] * 1000; if (y >= H) return res.status(404).end();
+    res.type('image/svg+xml').send(shotSvg(+k[1], y, Math.min(1000, H - y)));
   });
   app.get('/media/slices/:h/:f', (req, res) => {   // 원본 (운영은 server.js)
     const { h, f } = req.params;
