@@ -1,0 +1,346 @@
+/**
+ * admin-competitors.js — 어드민 「경쟁사 콘텐츠 (Competitor content)」 (2026-12-10, /admin/competitors/)
+ *
+ * 3P 마켓(Lazada · Shopee · eBay …)의 경쟁사 PDP 캡처를 모아 보는 화면의 저장 · API. 캡처는 Aside 가 매주 루틴으로 올린다.
+ * 데이터 · 이미지는 GitHub 에 넣지 않는다 (공개 레포 · 경쟁사 이미지) — 레일웨이 버킷(clia-data)의 competitors/ 아래 + 로컬 사본.
+ *   버킷 키 (로컬은 COMPETITORS_DIR, 기본 media-cache/competitors/ 아래 같은 경로 — 정적 파일로 내보내지 않는 폴더):
+ *     competitors/items/<id>.json          제품 하나 (아래 스키마, bu · group 은 category 로 서버가 다시 채운다)
+ *     competitors/images/<id>/<name>.jpg   큰 이미지 (긴 변 960px 이하, JPEG)
+ *     competitors/thumbs/<id>/<name>.jpg   썸네일 (긴 변 220px, JPEG)
+ *     competitors/insights.json            BU 별 인사이트 카드 { ALL:[{t,b,lg,ev:[id…]}], MS:[…], IT:[…], HS:[…], ES:[…] }
+ *     competitors/patterns.json            반복 콘텐츠 묶음 (아래 patterns)
+ *   비공개: 버킷 객체는 ACL 없이(비공개) 올리고, 브라우저에는 버킷 주소 · presigned URL 을 내보내지 않는다 — 이미지도 서버가 관리자 확인 뒤 보낸다.
+ *   응답은 no-store (이미지만 private, max-age=86400 — 공유 캐시 금지). 로그에 제품 id · 이름 · 내용을 남기지 않는다.
+ *   버킷 변수가 없으면(로컬 개발) 로컬에만.
+ *
+ * API — 전부 관리자 전용 (이미지 GET 포함):
+ *   GET    /api/v1/admin/competitors/items                       화면용 가벼운 목록 { generated, count, items:[…] }
+ *   GET    /api/v1/admin/competitors/items/:id                   원본 JSON 그대로
+ *   PUT    /api/v1/admin/competitors/items/:id                   JSON 저장 (같은 id 면 덮어쓰기 · 멱등)
+ *   DELETE /api/v1/admin/competitors/items/:id                   JSON + 이미지 · 썸네일 모두 지우기 (없어도 200)
+ *   PUT    /api/v1/admin/competitors/items/:id/images/:name      이미지 바이트(jpg · png · webp) → 큰 이미지 + 썸네일 (Pillow 일꾼, slice-preview.js)
+ *   GET    /api/v1/admin/competitors/items/:id/images/:name?size=thumb|full
+ *   GET    /api/v1/admin/competitors/insights · PUT (같은 형식, 통째로 바꾼다)
+ *   GET    /api/v1/admin/competitors/patterns · PUT  반복 콘텐츠 묶음 (Aside 가 계산해 올린다, 통째로 바꾼다)
+ *            [{ t:type, l:label, brands:[…], mks:['lazada-th'], pdp:N, n:N, scope:'brand|brand-multi|platform|cross', lg:bool, dates:[…], mem:[{ id, w:'g'|'d', k:index }] }]
+ * 인증: 관리자 로그인 세션(auth/routes.js admin) 또는 루틴용 업로드 토큰 — Authorization: Bearer <COMPETITORS_UPLOAD_TOKEN>.
+ *   토큰은 이 API 에서만 통한다 (auth/guard.js identify). 토큰이 없거나 틀리면 401, 관리자가 아닌 계정은 403.
+ *   ACCOUNTS off · ADMIN_CONSOLE off 면 다른 어드민 API 처럼 404 accounts_off (auth/guard.js).
+ * id · name 은 [a-z0-9-] 만 (name 은 .jpg · .jpeg · .png · .webp 확장자를 붙여도 된다 — 저장은 늘 .jpg). 경로 조작은 400.
+ */
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const store = require('./crawl-store');
+
+const router = express.Router();
+const PREFIX = 'competitors/';
+/** 로그용 오류 문구 — 경로 · 키 · 제품 id 를 지운다 (경쟁사 데이터를 로그에 남기지 않는다) */
+const clean = (e) => String((e && e.message) || e).replace(/(competitors\/|\/)[^\s'"]*/g, '…').slice(0, 200);
+const api = {
+  DIR: process.env.COMPETITORS_DIR || path.join(__dirname, 'media-cache', 'competitors'),
+  resize: (job) => require('./slice-preview').run(job),   // { src, dst, w, h, q } → JPEG (crawler-py/preview_worker.py)
+};
+const FULL = 960, THUMB = 220;
+const BUS = ['ALL', 'MS', 'IT', 'HS', 'ES'];
+
+// ── 이름 검사 ──
+const ID_RE = /^[a-z0-9](?:[a-z0-9-]{0,158}[a-z0-9])?$/;
+const NAME_RE = /^([a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?)(?:\.(jpg|jpeg|png|webp))?$/;
+const okId = (s) => typeof s === 'string' && ID_RE.test(s);
+/** 'g01' · 'g01.png' → 'g01' (아니면 null) */
+const baseName = (s) => { const m = typeof s === 'string' ? NAME_RE.exec(s) : null; return m ? m[1] : null; };
+
+// ── 사업부 · 제품군 (CLIA divOf 규칙: TV · 오디오 = MS, 모니터 · 노트북 · 프로젝터 = IT, 에어 솔루션 = ES, 나머지 = HS) ──
+const BU_OF = { tv: 'MS', audio: 'MS', monitor: 'IT', laptop: 'IT', projector: 'IT', aircon: 'ES', purifier: 'ES', dehumidifier: 'ES' };
+const GROUP_OF = { tv: 'TV', audio: 'Audio', monitor: 'Monitor', laptop: 'Laptop', projector: 'Projector', fridge: 'Fridge', washer: 'Washer', dryer: 'Dryer',
+  dishwasher: 'Dishwasher', cooking: 'Cooking', vacuum: 'Vacuum', styler: 'Styler', aircon: 'Aircon', purifier: 'Purifier', dehumidifier: 'Dehumidifier', other: 'Other' };
+const catOf = (c) => { const k = String(c || '').toLowerCase().trim(); return GROUP_OF[k] ? k : 'other'; };
+const buOf = (c) => BU_OF[catOf(c)] || 'HS';
+const groupOf = (c) => GROUP_OF[catOf(c)];
+const MK = { lazada: 'Lazada', shopee: 'Shopee', ebay: 'eBay', amazon: 'Amazon', tiktok: 'TikTok', qoo10: 'Qoo10', tokopedia: 'Tokopedia', noon: 'noon' };
+const mkOf = (it) => {
+  const m = String(it.marketplace || '').toLowerCase().trim();
+  const name = MK[m] || (m ? m[0].toUpperCase() + m.slice(1) : '');
+  return [name, String(it.country || '').toUpperCase()].filter(Boolean).join(' ') || String(it.site || '');
+};
+
+// ── 파일 ──
+const keyOf = (rel) => PREFIX + rel;
+const absOf = (rel) => path.join(api.DIR, ...rel.split('/'));
+const itemRel = (id) => `items/${id}.json`;
+const imgRel = (id, name, size) => `${size === 'thumb' ? 'thumbs' : 'images'}/${id}/${name}.jpg`;
+const INSIGHTS = 'insights.json', PATTERNS = 'patterns.json';
+function writeLocal(rel, buf) {
+  const abs = absOf(rel);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  const tmp = `${abs}.part-${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
+  fs.writeFileSync(tmp, buf);
+  fs.renameSync(tmp, abs);
+}
+/** 로컬 + 버킷. 버킷이 있는데 못 올렸으면 예외 (루틴이 다시 올리게) */
+async function save(rel, buf, type) {
+  writeLocal(rel, buf);
+  if (store.enabled()) await store.putBuffer(keyOf(rel), buf, type);
+}
+/** 로컬 → 없으면 버킷에서 받아 로컬에 둔다 → 없으면 null */
+async function load(rel) {
+  const abs = absOf(rel);
+  if (fs.existsSync(abs)) return fs.readFileSync(abs);
+  const b = await store.getBuffer(keyOf(rel)).catch(() => null);
+  if (b && b.length) { writeLocal(rel, b); return b; }
+  return null;
+}
+
+// ── 목록 (메모리) — 처음 읽을 때 로컬 폴더 + 버킷에서 한 번 맞춘다 ──
+let index = null;   // Map id → item
+let syncing = null;
+const md5 = (buf) => crypto.createHash('md5').update(buf).digest('hex');
+async function pullItems() {
+  if (!store.enabled()) return;
+  const remote = await store.listRemote(PREFIX + 'items/');
+  for (const [key, meta] of remote) {
+    const m = /^competitors\/items\/([^/]+)\.json$/.exec(key);
+    if (!m || !okId(m[1])) continue;
+    const abs = absOf(itemRel(m[1]));
+    if (fs.existsSync(abs) && (meta.etag.includes('-') || md5(fs.readFileSync(abs)) === meta.etag)) continue;
+    const b = await store.getBuffer(key).catch(() => null);
+    if (b && b.length) writeLocal(itemRel(m[1]), b);
+  }
+}
+function readLocalIndex() {
+  const out = new Map(), dir = absOf('items');
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    const m = /^(.+)\.json$/.exec(f);
+    if (!m || !okId(m[1])) continue;
+    try { out.set(m[1], JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))); } catch (_) {}
+  }
+  return out;
+}
+async function items(refresh) {
+  if (index && !refresh) return index;
+  if (!syncing) {
+    syncing = (async () => {
+      try { await pullItems(); } catch (e) { console.warn('[competitors] 버킷 목록 실패', clean(e)); }
+      index = readLocalIndex();
+    })().finally(() => { syncing = null; });
+  }
+  await syncing;
+  return index;
+}
+
+// ── 저장할 모양 ──
+const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+/** 받은 JSON → 저장할 item. 잘못이면 { error } */
+function normalize(id, body) {
+  if (!isObj(body)) return { error: 'bad_json' };
+  if (body.id != null && body.id !== id) return { error: 'id_mismatch' };
+  const it = { ...body, id };
+  it.category = catOf(body.category);
+  it.bu = buOf(it.category);
+  it.group = groupOf(it.category);
+  if (!['direct', 'chinese', 'lg'].includes(it.brand_group)) it.brand_group = /^lg$/i.test(String(it.brand || '').trim()) ? 'lg' : (it.brand_group || null);
+  if (!Array.isArray(it.gallery)) it.gallery = [];
+  if (!isObj(it.description)) it.description = { format: null, text_chars: null, first_text: null, images: [] };
+  if (!Array.isArray(it.description.images)) it.description.images = [];
+  return { item: it };
+}
+function normInsights(body) {
+  if (!isObj(body)) return { error: 'bad_json' };
+  const out = {};
+  for (const [k, v] of Object.entries(body)) {
+    if (!BUS.includes(k)) return { error: 'bad_bu', bu: k };
+    if (!Array.isArray(v)) return { error: 'bad_cards', bu: k };
+    out[k] = v.filter(isObj).map((c) => ({ t: String(c.t || ''), b: String(c.b || ''), lg: String(c.lg || ''), ev: (Array.isArray(c.ev) ? c.ev : []).map(String).filter(okId) }));
+  }
+  return { insights: out };
+}
+const SCOPES = ['brand', 'brand-multi', 'platform', 'cross'];
+const strs = (a, max = 40) => (Array.isArray(a) ? a : []).slice(0, max).map((x) => String(x == null ? '' : x).slice(0, 120));
+function normPatterns(body) {
+  if (!Array.isArray(body)) return { error: 'bad_json' };
+  if (body.length > 5000) return { error: 'too_many' };
+  const out = [];
+  for (const p of body) {
+    if (!isObj(p) || !Array.isArray(p.mem)) return { error: 'bad_pattern' };
+    if (!SCOPES.includes(p.scope)) return { error: 'bad_scope' };
+    const mem = [];
+    for (const m of p.mem.slice(0, 500)) {
+      if (!isObj(m) || !okId(m.id) || !['g', 'd'].includes(m.w) || !Number.isInteger(m.k) || m.k < 0 || m.k > 999) return { error: 'bad_member' };
+      mem.push({ id: m.id, w: m.w, k: m.k });
+    }
+    const num = (v) => (Number.isFinite(+v) && v !== null && v !== '' ? +v : null);
+    out.push({ t: String(p.t || 'other'), l: String(p.l || '').slice(0, 300), brands: strs(p.brands), mks: strs(p.mks), pdp: num(p.pdp), n: num(p.n), scope: p.scope, lg: !!p.lg, dates: strs(p.dates, 60), mem });
+  }
+  return { patterns: out };
+}
+
+// ── 화면용 가벼운 모양 (시안 JS 의 DB.items) ──
+const IMG_URL = (id, name, size) => `/api/v1/admin/competitors/items/${id}/images/${name}?size=${size}`;
+/** "images/<id>/g01.jpg" → 'g01' (이 제품의 이미지 파일일 때만) */
+function fileName(id, file) {
+  const m = /^images\/([^/]+)\/([^/]+)$/.exec(String(file || ''));
+  return m && m[1] === id ? baseName(m[2]) : null;
+}
+function shot(id, x, k) {
+  const n = fileName(id, x && x.file);
+  return { p: (x && x.pos) || k + 1, t: (x && x.type) || 'other', l: (x && x.label) || '', th: n ? IMG_URL(id, n, 'thumb') : '', f: n ? IMG_URL(id, n, 'full') : '' };
+}
+function view(it) {
+  const d = it.description || {};
+  return {
+    id: it.id, bu: it.bu || buOf(it.category), grp: it.group || groupOf(it.category), brand: String(it.brand || ''), bg: it.brand_group || 'direct',
+    mk: mkOf(it), title: it.title || '', model: it.model || '', url: it.url || '', seller: it.seller || '', official: it.official == null ? null : !!it.official,
+    price: it.price == null ? '' : String(it.price), po: it.price_original == null ? '' : String(it.price_original), rating: it.rating ?? null, reviews: it.reviews ?? null,
+    sold: it.sold == null ? '' : String(it.sold), campaign: it.campaign || '', video: !!it.gallery_video, notes: it.notes || '',
+    at: String(it.captured_at || '').slice(0, 10), src: it.source || '',
+    g: (it.gallery || []).map((x, k) => shot(it.id, x, k)),
+    d: ((d.images) || []).map((x, k) => shot(it.id, x, k)),
+    df: { fmt: d.format || '', chars: d.text_chars || 0, first: d.first_text || '' },
+  };
+}
+
+// ── 이미지 ──
+function sniff(b) {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b.length > 8 && b.readUInt32BE(0) === 0x89504e47) return 'png';
+  if (b.length > 12 && b.toString('ascii', 0, 4) === 'RIFF' && b.toString('ascii', 8, 12) === 'WEBP') return 'webp';
+  return null;
+}
+/** JPEG 의 가로 · 세로 (SOF 표시) */
+function jpegSize(b) {
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1];
+    if (m === 0xd8 || m === 0x01 || (m >= 0xd0 && m <= 0xd7) || m === 0xff) { i += m === 0xff ? 1 : 2; continue; }
+    const len = b.readUInt16BE(i + 2);
+    if ((m >= 0xc0 && m <= 0xcf) && ![0xc4, 0xc8, 0xcc].includes(m)) return { w: b.readUInt16BE(i + 7), h: b.readUInt16BE(i + 5) };
+    i += 2 + len;
+  }
+  return null;
+}
+async function putImage(id, name, buf) {
+  const kind = sniff(buf);
+  if (!kind) return { error: 'bad_image', status: 415 };
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-comp-'));
+  try {
+    const src = path.join(tmp, `src.${kind}`), full = path.join(tmp, 'full.jpg'), th = path.join(tmp, 'thumb.jpg');
+    fs.writeFileSync(src, buf);
+    await Promise.all([api.resize({ src, dst: full, w: FULL, h: FULL, q: 82 }), api.resize({ src, dst: th, w: THUMB, h: THUMB, q: 78 })]);
+    const fb = fs.readFileSync(full), tb = fs.readFileSync(th);
+    await save(imgRel(id, name, 'full'), fb, 'image/jpeg');
+    await save(imgRel(id, name, 'thumb'), tb, 'image/jpeg');
+    return { full: { ...jpegSize(fb), bytes: fb.length }, thumb: { ...jpegSize(tb), bytes: tb.length } };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+// ── 인증: 업로드 토큰 또는 관리자 세션 ──
+const safeEq = (a, b) => !!a && !!b && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+/** Authorization 이 COMPETITORS_UPLOAD_TOKEN 과 같은지 (auth/guard.js 도 쓴다) */
+const tokenOk = (req) => { const t = String(process.env.COMPETITORS_UPLOAD_TOKEN || '').trim(); return !!t && safeEq(String(req.get('authorization') || ''), `Bearer ${t}`); };
+const PATH_RE = /^\/api\/v1\/admin\/competitors(\/|$)/;
+function gate(req, res, next) {
+  res.set('Cache-Control', 'no-store');
+  if (tokenOk(req)) { req.competitorsBy = 'token'; return next(); }
+  if (/^bearer\s/i.test(String(req.get('authorization') || ''))) return res.status(401).json({ error: 'bad_token', code: 'bad_token' });
+  return require('./auth/routes').admin(req, res, () => { req.competitorsBy = req.admin.id; next(); });
+}
+const bad = (res, code, status = 400, extra = {}) => res.status(status).json({ error: code, code, ...extra });
+const json = express.json({ limit: '4mb', type: () => true });
+const raw = express.raw({ limit: '30mb', type: () => true });
+const P = '/api/v1/admin/competitors';
+const withId = (req, res, next) => (okId(req.params.id) ? next() : bad(res, 'bad_id'));
+const withName = (req, res, next) => { const n = baseName(req.params.name); if (!n) return bad(res, 'bad_name'); req.imgName = n; next(); };
+
+router.get('/api/v1/admin/competitors/items', gate, async (req, res) => {
+  const m = await items(req.query.refresh === '1');
+  const list = [...m.values()].map(view);
+  const generated = [...m.values()].map((x) => String(x.captured_at || '')).sort().pop() || '';
+  res.json({ generated, count: list.length, items: list });
+});
+router.get('/api/v1/admin/competitors/items/:id', gate, withId, async (req, res) => {
+  const b = await load(itemRel(req.params.id));
+  if (!b) return bad(res, 'not_found', 404);
+  res.type('application/json').send(b);
+});
+router.put('/api/v1/admin/competitors/items/:id', gate, withId, json, async (req, res) => {
+  const id = req.params.id;
+  const r = normalize(id, req.body);
+  if (r.error) return bad(res, r.error);
+  const m = await items();
+  const created = !m.has(id);
+  try { await save(itemRel(id), Buffer.from(JSON.stringify(r.item, null, 1)), 'application/json'); }
+  catch (e) { console.warn('[competitors] 저장 실패', clean(e)); return bad(res, 'store_failed', 502); }
+  m.set(id, r.item);
+  res.json({ ok: true, id, created, bu: r.item.bu, group: r.item.group });
+});
+router.delete('/api/v1/admin/competitors/items/:id', gate, withId, async (req, res) => {
+  const id = req.params.id, m = await items();
+  const existed = m.delete(id) || fs.existsSync(absOf(itemRel(id)));
+  for (const rel of [itemRel(id), `images/${id}`, `thumbs/${id}`]) fs.rmSync(absOf(rel), { recursive: true, force: true });
+  if (store.enabled()) {
+    try {
+      const keys = [keyOf(itemRel(id))];
+      for (const pre of [`images/${id}/`, `thumbs/${id}/`]) keys.push(...(await store.listRemote(keyOf(pre))).keys());
+      await store.removeKeys(keys);
+    } catch (e) { console.warn('[competitors] 버킷 삭제 실패', clean(e)); return bad(res, 'store_failed', 502); }
+  }
+  res.json({ ok: true, id, existed });
+});
+router.put('/api/v1/admin/competitors/items/:id/images/:name', gate, withId, withName, raw, async (req, res) => {
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!buf.length) return bad(res, 'empty');
+  try {
+    const r = await putImage(req.params.id, req.imgName, buf);
+    if (r.error) return bad(res, r.error, r.status);
+    res.json({ ok: true, id: req.params.id, name: req.imgName, file: `images/${req.params.id}/${req.imgName}.jpg`, ...r });
+  } catch (e) {
+    console.warn('[competitors] 이미지 실패', clean(e));
+    bad(res, /preview|PIL|cannot identify/i.test(e.message) ? 'bad_image' : 'store_failed', /preview|PIL|cannot identify/i.test(e.message) ? 415 : 502);
+  }
+});
+router.get('/api/v1/admin/competitors/items/:id/images/:name', gate, withId, withName, async (req, res) => {
+  const size = req.query.size === 'thumb' ? 'thumb' : 'full';
+  const b = await load(imgRel(req.params.id, req.imgName, size));
+  if (!b) return bad(res, 'not_found', 404);
+  res.set('Cache-Control', 'private, max-age=86400').type('image/jpeg').send(b);
+});
+router.get('/api/v1/admin/competitors/insights', gate, async (req, res) => {
+  const b = await load(INSIGHTS);
+  let v = {};
+  try { v = b ? JSON.parse(b.toString('utf8')) : {}; } catch (_) {}
+  res.json(v);
+});
+router.put('/api/v1/admin/competitors/insights', gate, json, async (req, res) => {
+  const r = normInsights(req.body);
+  if (r.error) return bad(res, r.error, 400, r.bu ? { bu: r.bu } : {});
+  try { await save(INSIGHTS, Buffer.from(JSON.stringify(r.insights, null, 1)), 'application/json'); }
+  catch (e) { console.warn('[competitors] 인사이트 저장 실패', clean(e)); return bad(res, 'store_failed', 502); }
+  res.json({ ok: true, bus: Object.keys(r.insights), cards: Object.values(r.insights).reduce((n, a) => n + a.length, 0) });
+});
+router.get('/api/v1/admin/competitors/patterns', gate, async (req, res) => {
+  const b = await load(PATTERNS);
+  let v = [];
+  try { v = b ? JSON.parse(b.toString('utf8')) : []; } catch (_) {}
+  res.json(Array.isArray(v) ? v : []);
+});
+router.put('/api/v1/admin/competitors/patterns', gate, json, async (req, res) => {
+  const r = normPatterns(req.body);
+  if (r.error) return bad(res, r.error);
+  try { await save(PATTERNS, Buffer.from(JSON.stringify(r.patterns)), 'application/json'); }
+  catch (e) { console.warn('[competitors] 반복 콘텐츠 저장 실패', clean(e)); return bad(res, 'store_failed', 502); }
+  res.json({ ok: true, patterns: r.patterns.length });
+});
+// 본문이 너무 크거나 JSON 이 깨졌을 때도 JSON 으로
+router.use(P, (err, req, res, next) => {
+  if (!err) return next();
+  if (err.type === 'entity.too.large') return bad(res, 'too_large', 413);
+  if (err.type === 'entity.parse.failed') return bad(res, 'bad_json');
+  next(err);
+});
+
+const _reset = () => { index = null; syncing = null; };
+module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, jpegSize, sniff, _reset });

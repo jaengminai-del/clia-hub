@@ -1,0 +1,297 @@
+// 경쟁사 콘텐츠 API (2026-12-10, admin-competitors.js): 관리자 세션 또는 COMPETITORS_UPLOAD_TOKEN 만.
+//   데이터 · 이미지는 버킷 competitors/ + 로컬 사본 (GitHub 에 넣지 않음). 계정 · 버킷은 가짜 (admin-production.test.cjs 와 같은 방식), 이미지 줄이기는 진짜 Pillow 일꾼.
+const { test, after } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { once } = require('node:events');
+const express = require('express');
+
+process.env.ACCOUNTS = 'on';
+process.env.AUTH_MODE = 'on';
+process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-comp-auth-'));
+process.env.COMPETITORS_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-comp-data-'));
+for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$|RESEND_API_KEY$|CLIA_MAIL_FROM$)/.test(k)) delete process.env[k];
+const TOKEN = 'test-only-' + require('node:crypto').randomBytes(8).toString('hex');   // 시험 안에서만 만든 값 (실제 토큰 아님)
+process.env.COMPETITORS_UPLOAD_TOKEN = TOKEN;
+const store = require('../auth/store');
+const guard = require('../auth/guard');
+const cstore = require('../crawl-store');
+const comp = require('../admin-competitors');
+after(() => { require('../slice-preview')._stop(); fs.rmSync(process.env.COMPETITORS_DIR, { recursive: true, force: true }); });
+
+/** 단색 PNG (w × h) — 합성 이미지 */
+function png(w, h) {
+  const crc = (b) => { let c, t = []; for (let n = 0; n < 256; n++) { c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } let x = 0xffffffff; for (const v of b) x = t[(x ^ v) & 0xff] ^ (x >>> 8); return (x ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const l = Buffer.alloc(4); l.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(w * 3, 0x7a)]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.concat(Array(h).fill(row)))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+async function setup(t) {
+  store._reset(); comp._reset();
+  fs.rmSync(process.env.AUTH_DIR, { recursive: true, force: true }); fs.mkdirSync(process.env.AUTH_DIR, { recursive: true });
+  fs.rmSync(comp.DIR, { recursive: true, force: true }); fs.mkdirSync(comp.DIR, { recursive: true });
+  const bucket = new Map();
+  t.mock.method(cstore, 'enabled', () => true);
+  t.mock.method(cstore, 'putBuffer', async (k, b) => { bucket.set(k, Buffer.from(b)); return true; });
+  t.mock.method(cstore, 'getBuffer', async (k) => bucket.get(k) || null);
+  t.mock.method(cstore, 'listRemote', async (pre) => new Map([...bucket.keys()].filter((k) => k.startsWith(pre)).map((k) => [k, { size: bucket.get(k).length, etag: 'x-1' }])));
+  t.mock.method(cstore, 'removeKeys', async (keys) => { keys.forEach((k) => bucket.delete(k)); return keys.length; });
+  t.mock.method(cstore, 'pushPaths', async (ps) => ps.length);
+  await store.load();
+  const env = process.env.AUTH_ADMIN_EMAILS;
+  process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com';
+  t.after(() => { if (env === undefined) delete process.env.AUTH_ADMIN_EMAILS; else process.env.AUTH_ADMIN_EMAILS = env; });
+  const boss = (await store.signup({ email: 'boss@lge.com', firstName: 'Boss', lastName: 'Kim', password: 'correct horse 1', corporation: 'hsad', team: 'HQ', lang: 'ko' })).account;
+  const other = (await store.signup({ email: 'other@lge.com', firstName: 'Ot', lastName: 'Her', password: 'correct horse 1', corporation: 'th', team: 'TH' })).account;
+  const a = express();
+  a.use(guard.middleware); a.use(require('../auth/routes').router); a.use(require('../admin-routes').router);
+  const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise((r) => server.close(r)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = async (method, p, { sid, token, body, type } = {}) => {
+    const headers = { Accept: 'application/json' };
+    if (sid) headers.Cookie = `${guard.COOKIE}=${sid}`;
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (body !== undefined) headers['Content-Type'] = type || 'application/json';
+    const r = await fetch(base + p, { method, headers, body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body) });
+    const buf = Buffer.from(await r.arrayBuffer());
+    let json = null; try { json = JSON.parse(buf.toString('utf8')); } catch (_) {}
+    return { status: r.status, json, buf, type: r.headers.get('content-type') || '', cache: r.headers.get('cache-control') || '' };
+  };
+  return { call, bucket, admin: store.newSession(boss.id), user: store.newSession(other.id) };
+}
+
+const ID = 'lazada-th-samsung-16221637326';
+const ITEM = {
+  id: ID, captured_at: '2026-12-08T03:00:00Z', source: 'aside', marketplace: 'lazada', country: 'th', site: 'lazada.co.th', brand: 'Samsung', brand_group: 'direct',
+  category: 'tv', bu: 'HS', group: 'Wrong', title: 'Samsung 55" Crystal UHD', model: 'UA55DU7000', url: 'https://www.lazada.co.th/products/x.html', seller: 'Samsung Official', official: true,
+  price: '฿12,990', price_original: '฿19,990', rating: 4.8, reviews: 1203, sold: '5K sold', campaign: '12.12', gallery_video: true,
+  gallery: [{ pos: 1, src: 'https://img/1.jpg', file: `images/${ID}/g01.jpg`, type: 'promo_price', label: '12.12 price', has_text: true, text_lang: 'th' },
+    { pos: 2, src: 'https://img/2.jpg', file: `images/${ID}/g02.jpg`, type: 'feature', label: 'Crystal 4K' }],
+  description: { format: 'images', text_chars: 120, first_text: 'Crystal', images: [{ pos: 1, src: 'https://img/d1.jpg', file: `images/${ID}/d01.jpg`, type: 'spec', label: 'Spec table' }] },
+  screens: { top: `images/${ID}/top.jpg`, desc: null }, notes: null, tags: [],
+};
+
+test('who can use it: admins and the upload token; others get 403, no or wrong token 401', async (t) => {
+  const { call, admin, user } = await setup(t);
+  const P = '/api/v1/admin/competitors/items';
+  assert.equal((await call('GET', P)).status, 401, 'no session, no token');
+  assert.equal((await call('GET', P, { token: 'wrong-token' })).status, 401, 'wrong token');
+  assert.equal((await call('PUT', `${P}/${ID}`, { token: 'wrong-token', body: ITEM })).status, 401);
+  assert.equal((await call('GET', P, { sid: user })).status, 403, 'not an admin');
+  assert.equal((await call('PUT', `${P}/${ID}`, { sid: user, body: ITEM })).status, 403);
+  assert.equal((await call('GET', `${P}/${ID}/images/g01?size=thumb`, { sid: user })).status, 403, 'images are admin-only too');
+  assert.equal((await call('GET', '/api/v1/admin/competitors/insights', { sid: user })).status, 403);
+  assert.equal((await call('GET', P, { sid: admin })).status, 200);
+  assert.equal((await call('GET', P, { token: TOKEN })).status, 200);
+  // 토큰은 이 API 에서만 — 다른 어드민 API 는 열지 않는다
+  assert.equal((await call('GET', '/api/v1/admin/imports', { token: TOKEN })).status, 401);
+  assert.equal((await call('GET', '/api/v1/accounts', { token: TOKEN })).status, 401);
+});
+
+test('the upload token is refused when the env value is not set', async (t) => {
+  const { call } = await setup(t);
+  delete process.env.COMPETITORS_UPLOAD_TOKEN;
+  t.after(() => { process.env.COMPETITORS_UPLOAD_TOKEN = TOKEN; });
+  assert.equal((await call('GET', '/api/v1/admin/competitors/items', { token: TOKEN })).status, 401);
+  assert.equal(comp.tokenOk({ get: () => 'Bearer ' }), false);
+});
+
+test('PUT item is idempotent; bu and group come from category; saved to the bucket under competitors/', async (t) => {
+  const { call, bucket } = await setup(t);
+  const P = `/api/v1/admin/competitors/items/${ID}`;
+  const a = await call('PUT', P, { token: TOKEN, body: ITEM });
+  assert.equal(a.status, 200);
+  assert.deepEqual([a.json.created, a.json.bu, a.json.group], [true, 'MS', 'TV']);
+  const k = `competitors/items/${ID}.json`, first = bucket.get(k);
+  assert.ok(first, 'in the bucket');
+  assert.ok(fs.existsSync(path.join(comp.DIR, 'items', `${ID}.json`)), 'local copy');
+  const b = await call('PUT', P, { token: TOKEN, body: ITEM });
+  assert.equal(b.status, 200); assert.equal(b.json.created, false);
+  assert.deepEqual(bucket.get(k), first, 'same bytes the second time');
+  assert.equal([...bucket.keys()].filter((x) => x.startsWith('competitors/items/')).length, 1);
+  const list = await call('GET', '/api/v1/admin/competitors/items', { token: TOKEN });
+  assert.equal(list.json.count, 1);
+  assert.equal(list.json.generated, '2026-12-08T03:00:00Z');
+  const v = list.json.items[0];
+  assert.deepEqual([v.bu, v.grp, v.mk, v.bg, v.at, v.g.length, v.d.length, v.df.chars], ['MS', 'TV', 'Lazada TH', 'direct', '2026-12-08', 2, 1, 120]);
+  assert.equal(v.g[0].th, `/api/v1/admin/competitors/items/${ID}/images/g01?size=thumb`);
+  assert.equal(v.g[0].f, `/api/v1/admin/competitors/items/${ID}/images/g01?size=full`);
+  assert.equal(v.g[0].t, 'promo_price');
+  // 다른 category → 다시 채운다 (보낸 bu · group 은 무시)
+  for (const [cat, bu, grp] of [['monitor', 'IT', 'Monitor'], ['aircon', 'ES', 'Aircon'], ['washer', 'HS', 'Washer'], ['audio', 'MS', 'Audio'], ['nonsense', 'HS', 'Other']]) {
+    const r = await call('PUT', P, { token: TOKEN, body: { ...ITEM, category: cat, bu: 'MS', group: 'X' } });
+    assert.deepEqual([r.json.bu, r.json.group], [bu, grp], cat);
+  }
+  // 원본 JSON 그대로 읽기
+  const one = await call('GET', P, { token: TOKEN });
+  assert.equal(one.json.id, ID); assert.equal(one.json.category, 'other');
+  // 본문 id 가 주소와 다르면 400
+  assert.equal((await call('PUT', P, { token: TOKEN, body: { ...ITEM, id: 'other-id' } })).status, 400);
+  assert.equal((await call('PUT', P, { token: TOKEN, body: [1, 2] })).status, 400);
+});
+
+test('list rebuilds from the bucket after a redeploy (local copy gone)', async (t) => {
+  const { call } = await setup(t);
+  await call('PUT', `/api/v1/admin/competitors/items/${ID}`, { token: TOKEN, body: ITEM });
+  fs.rmSync(comp.DIR, { recursive: true, force: true }); comp._reset();
+  const list = await call('GET', '/api/v1/admin/competitors/items', { token: TOKEN });
+  assert.equal(list.json.count, 1);
+  assert.equal(list.json.items[0].id, ID);
+});
+
+test('image upload makes a large image (long side ≤ 960) and a thumbnail (long side 220), JPEG', async (t) => {
+  const { call, bucket, admin } = await setup(t);
+  const P = `/api/v1/admin/competitors/items/${ID}/images`;
+  const r = await call('PUT', `${P}/g01.png`, { token: TOKEN, body: png(2000, 1000), type: 'image/png' });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.deepEqual([r.json.name, r.json.file], ['g01', `images/${ID}/g01.jpg`]);
+  assert.deepEqual([r.json.full.w, r.json.full.h], [960, 480]);
+  assert.deepEqual([r.json.thumb.w, r.json.thumb.h], [220, 110]);
+  assert.ok(bucket.has(`competitors/images/${ID}/g01.jpg`) && bucket.has(`competitors/thumbs/${ID}/g01.jpg`));
+  // 세로로 긴 이미지 · 작은 이미지
+  const tall = await call('PUT', `${P}/d01`, { token: TOKEN, body: png(400, 3000), type: 'image/png' });
+  assert.deepEqual([tall.json.full.w, tall.json.full.h, tall.json.thumb.h], [128, 960, 220]);
+  const small = await call('PUT', `${P}/g02`, { token: TOKEN, body: png(150, 100) });
+  assert.deepEqual([small.json.full.w, small.json.full.h, small.json.thumb.w], [150, 100, 150], 'not enlarged');
+  // 같은 이름 다시 올리기 = 덮어쓰기
+  assert.equal((await call('PUT', `${P}/g01.jpg`, { token: TOKEN, body: bucket.get(`competitors/images/${ID}/g01.jpg`) })).status, 200);
+  // 읽기 (관리자 세션) — 썸네일 · 큰 이미지
+  const th = await call('GET', `${P}/g01?size=thumb`, { sid: admin });
+  assert.equal(th.status, 200); assert.match(th.type, /image\/jpeg/);
+  assert.deepEqual(comp.jpegSize(th.buf), { w: 220, h: 110 });
+  const full = await call('GET', `${P}/g01.jpg?size=full`, { sid: admin });
+  assert.deepEqual(comp.jpegSize(full.buf), { w: 960, h: 480 });
+  // 로컬이 없어도 버킷에서
+  fs.rmSync(path.join(comp.DIR, 'thumbs'), { recursive: true, force: true });
+  assert.equal((await call('GET', `${P}/g01?size=thumb`, { sid: admin })).status, 200);
+  assert.equal((await call('GET', `${P}/nope?size=thumb`, { sid: admin })).status, 404);
+  // 이미지가 아니면 415
+  assert.equal((await call('PUT', `${P}/g03`, { token: TOKEN, body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), type: 'image/svg+xml' })).status, 415);
+  assert.equal((await call('PUT', `${P}/g03`, { token: TOKEN, body: Buffer.from('GIF89a......'), type: 'image/gif' })).status, 415);
+});
+
+test('path tricks are refused: id and name are [a-z0-9-] plus an image extension only', async (t) => {
+  const { call } = await setup(t);
+  const P = '/api/v1/admin/competitors/items';
+  for (const id of ['..%2F..%2Fetc', 'ABC', 'a_b', 'a.b', '%2Fetc%2Fpasswd', '-lead', 'trail-', 'a%00b', 'a%5Cb']) {
+    const r = await call('PUT', `${P}/${id}`, { token: TOKEN, body: { title: 'x' } });
+    assert.equal(r.status, 400, `id ${id} → ${r.status}`);
+    assert.equal((await call('GET', `${P}/${id}/images/g01?size=thumb`, { token: TOKEN })).status, 400, `img id ${id}`);
+  }
+  for (const name of ['..%2F..%2Fitems%2Fx', 'g01.json', 'g01.jpg.exe', 'G01', 'g_01', '.jpg', 'g01.', 'a%2Fb', 'g01.svg']) {
+    const r = await call('PUT', `${P}/${ID}/images/${name}`, { token: TOKEN, body: png(10, 10), type: 'image/png' });
+    assert.equal(r.status, 400, `name ${name} → ${r.status}`);
+    assert.equal((await call('GET', `${P}/${ID}/images/${name}`, { token: TOKEN })).status, 400, `get name ${name}`);
+  }
+  // 주소의 /.. 은 fetch 가 먼저 접는다 → 다른 주소(404) — 어쨌든 저장되지 않는다
+  assert.equal((await call('PUT', `${P}/..`, { token: TOKEN, body: { title: 'x' } })).status, 404);
+  // 파일은 저장 폴더 밖에 만들어지지 않았다
+  assert.deepEqual(fs.readdirSync(comp.DIR).filter((f) => !['items', 'images', 'thumbs'].includes(f)), []);
+  assert.equal(comp.okId('lazada-th-samsung-16221637326'), true);
+  assert.equal(comp.baseName('g01.webp'), 'g01');
+  assert.equal(comp.baseName('g01.jpeg'), 'g01');
+});
+
+test('DELETE removes the item, its images and thumbnails (local and bucket); again is still 200', async (t) => {
+  const { call, bucket } = await setup(t);
+  const P = `/api/v1/admin/competitors/items/${ID}`;
+  await call('PUT', P, { token: TOKEN, body: ITEM });
+  await call('PUT', `${P}/images/g01`, { token: TOKEN, body: png(300, 300) });
+  await call('PUT', '/api/v1/admin/competitors/items/other-item-1', { token: TOKEN, body: { ...ITEM, id: 'other-item-1' } });
+  const d = await call('DELETE', P, { token: TOKEN });
+  assert.equal(d.status, 200); assert.equal(d.json.existed, true);
+  assert.deepEqual([...bucket.keys()].filter((k) => k.includes(ID)), []);
+  assert.ok(bucket.has('competitors/items/other-item-1.json'), 'other items stay');
+  for (const rel of [['items', `${ID}.json`], ['images', ID], ['thumbs', ID]]) assert.equal(fs.existsSync(path.join(comp.DIR, ...rel)), false, rel.join('/'));
+  const list = await call('GET', '/api/v1/admin/competitors/items', { token: TOKEN });
+  assert.deepEqual(list.json.items.map((x) => x.id), ['other-item-1']);
+  const again = await call('DELETE', P, { token: TOKEN });
+  assert.equal(again.status, 200); assert.equal(again.json.existed, false);
+  assert.equal((await call('GET', P, { token: TOKEN })).status, 404);
+});
+
+test('insights: PUT replaces the BU cards, GET returns them; unknown BU or bad shape is 400', async (t) => {
+  const { call, bucket, admin } = await setup(t);
+  const P = '/api/v1/admin/competitors/insights';
+  assert.deepEqual((await call('GET', P, { sid: admin })).json, {});
+  const body = { ALL: [{ t: 'Price first', b: '8 of 10 open with a price card', lg: 'Put the deal in slot 1', ev: [ID, '../bad'] }], MS: [], ES: [{ t: 'Energy label', b: 'b', lg: 'l', ev: [] }] };
+  const r = await call('PUT', P, { token: TOKEN, body });
+  assert.equal(r.status, 200); assert.equal(r.json.cards, 2);
+  const g = await call('GET', P, { sid: admin });
+  assert.deepEqual(g.json.ALL[0], { t: 'Price first', b: '8 of 10 open with a price card', lg: 'Put the deal in slot 1', ev: [ID] });
+  assert.ok(bucket.has('competitors/insights.json'));
+  assert.equal((await call('PUT', P, { token: TOKEN, body: { XX: [] } })).status, 400);
+  assert.equal((await call('PUT', P, { token: TOKEN, body: { MS: 'x' } })).status, 400);
+  assert.equal((await call('PUT', P, { token: TOKEN, body: '{bad', type: 'application/json' })).status, 400);
+});
+
+test('admin screen and rail: competitors page, EN/KO, data from the API only (no data or images in the repo)', () => {
+  const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
+  const html = read('admin/competitors/index.html');
+  assert.match(html, /CliaAdmin\.mount\(\{sec:'competitors',lang:L\}\)/);
+  assert.match(html, /fetch\(u,\{credentials:'same-origin'/);
+  assert.match(html, /getJ\('\/api\/v1\/admin\/competitors\/items'\)/);
+  assert.match(html, /<img loading="lazy"/);
+  const vm = require('node:vm'), win = {};
+  vm.runInNewContext(read('admin/admin-shell.js'), { window: win });
+  assert.ok(win.CliaAdmin.NAV.some(([id, href]) => id === 'competitors' && href === '/admin/competitors/'));
+  assert.equal(win.CliaAdmin.TX.en.competitors, 'Competitor content');
+  assert.equal(win.CliaAdmin.TX.ko.competitors, '경쟁사 콘텐츠');
+  // 저장소에 경쟁사 데이터 · 이미지가 없다 (competitors/ 폴더 · 사진 파일)
+  const roles = require('../auth/roles');
+  assert.equal(roles.pageCap('/admin/competitors/'), 'accounts');
+  assert.ok(!fs.existsSync(path.join(__dirname, '..', 'competitors')));
+  assert.deepEqual(fs.readdirSync(path.join(__dirname, '..', 'admin', 'competitors')), ['index.html']);
+});
+
+test('patterns (repeated content): admin or token only; PUT replaces, GET returns; bad shape is 400; responses are no-store', async (t) => {
+  const { call, bucket, admin, user } = await setup(t);
+  const P = '/api/v1/admin/competitors/patterns';
+  assert.equal((await call('GET', P)).status, 401);
+  assert.equal((await call('GET', P, { token: 'wrong-token' })).status, 401);
+  assert.equal((await call('GET', P, { sid: user })).status, 403);
+  assert.equal((await call('PUT', P, { sid: user, body: [] })).status, 403);
+  assert.deepEqual((await call('GET', P, { sid: admin })).json, []);
+  const body = [{ t: 'promo_price', l: '12.12 price frame', brands: ['Brand A'], mks: ['lazada-th'], pdp: 2, n: 3, scope: 'brand', lg: false, dates: ['2026-12-08'],
+    mem: [{ id: ID, w: 'g', k: 0 }, { id: 'other-item-1', w: 'g', k: 0 }, { id: 'other-item-1', w: 'd', k: 1 }] }];
+  const r = await call('PUT', P, { token: TOKEN, body });
+  assert.equal(r.status, 200); assert.equal(r.json.patterns, 1);
+  assert.ok(bucket.has('competitors/patterns.json'));
+  const back = await call('GET', P, { sid: admin });
+  assert.deepEqual(back.json, body);
+  for (const bad of [{ x: 1 }, [{ ...body[0], scope: 'public' }], [{ ...body[0], mem: [{ id: '../x', w: 'g', k: 0 }] }], [{ ...body[0], mem: [{ id: ID, w: 'z', k: 0 }] }], [{ ...body[0], mem: [{ id: ID, w: 'g', k: -1 }] }], [{ ...body[0], mem: 'x' }]]) {
+    assert.equal((await call('PUT', P, { token: TOKEN, body: bad })).status, 400, JSON.stringify(bad).slice(0, 80));
+  }
+  assert.deepEqual((await call('GET', P, { sid: admin })).json, body, 'a refused PUT leaves the old patterns');
+});
+
+test('privacy: JSON is no-store, images are private (never public cache), errors in logs carry no item id or key', async (t) => {
+  const { call, admin } = await setup(t);
+  const base = await call('PUT', `/api/v1/admin/competitors/items/${ID}`, { token: TOKEN, body: ITEM });
+  assert.equal(base.status, 200);
+  await call('PUT', `/api/v1/admin/competitors/items/${ID}/images/g01`, { token: TOKEN, body: png(50, 50) });
+  for (const p of ['/api/v1/admin/competitors/items', `/api/v1/admin/competitors/items/${ID}`, '/api/v1/admin/competitors/insights', '/api/v1/admin/competitors/patterns']) {
+    const x = await call('GET', p, { sid: admin });
+    assert.equal(x.status, 200, p); assert.equal(x.cache, 'no-store', p);
+  }
+  const im = await call('GET', `/api/v1/admin/competitors/items/${ID}/images/g01?size=thumb`, { sid: admin });
+  assert.equal(im.status, 200); assert.match(im.cache, /^private\b/); assert.doesNotMatch(im.cache, /public/);
+  assert.equal((await call('GET', `/api/v1/admin/competitors/items/${ID}/images/g01?size=thumb`)).cache, 'no-store', 'refusals are no-store too');
+  // 화면 JSON 에는 버킷 주소 · presigned URL 이 없다 — 이미지는 서버 주소(관리자 확인)로만
+  const li = await call('GET', '/api/v1/admin/competitors/items', { sid: admin });
+  assert.doesNotMatch(li.buf.toString(), /X-Amz-|amazonaws|storageapi|https?:\/\/[^"]*\/competitors\//);
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.mock.method(cstore, 'putBuffer', async (k) => { throw new Error(`Access Denied for key ${k}`); });
+  const r = await call('PUT', `/api/v1/admin/competitors/items/${ID}`, { token: TOKEN, body: ITEM });
+  assert.equal(r.status, 502);
+  const logged = warn.mock.calls.map((c) => c.arguments.join(' ')).join('\n');
+  assert.match(logged, /\[competitors\]/);
+  assert.doesNotMatch(logged, new RegExp(ID));
+  assert.doesNotMatch(logged, /samsung|lazada/i);
+});
