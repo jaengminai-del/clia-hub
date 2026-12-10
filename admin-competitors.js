@@ -16,6 +16,7 @@
  *     JPEG 품질 썸네일 84 · 큰 이미지 86. 종류는 ?kind=pdp|module|screen, 없으면 이름으로 (m01… = 모듈, f01… · full… · top · desc = 전체 화면, 그 밖 = PDP)
  *   item 종류: PDP (gallery[], description.images[]) · 샵인샵 page_type:"store" (modules[], screens.full[]) — 이미지마다 { pos, file, type, label, link, module_kind }
  *     competitors/insights.json            BU 별 인사이트 카드 { ALL:[{t,b,lg,ev:[id…]}], MS:[…], IT:[…], HS:[…], ES:[…] }
+ *       카드 필드 (모두 선택): t, brand, cc, bu, position, leads:[price|feature|lifestyle|benefit], change, strategy, lg, todo, b, ev, src:[{title, url(http/https만), date}]
  *     competitors/patterns.json            반복 콘텐츠 묶음 (아래 patterns)
  *   비공개: 버킷 객체는 ACL 없이(비공개) 올리고, 브라우저에는 버킷 주소 · presigned URL 을 내보내지 않는다 — 이미지도 서버가 관리자 확인 뒤 보낸다.
  *   응답은 no-store (이미지만 private, max-age=86400 — 공유 캐시 금지). 로그에 제품 id · 이름 · 내용을 남기지 않는다.
@@ -175,13 +176,38 @@ function normalize(id, body) {
   }
   return { item: it };
 }
+// 인사이트 카드가 앞세우는 것 — 이 4개만 받는다
+const LEADS = ['price', 'feature', 'lifestyle', 'benefit'];
 function normInsights(body) {
   if (!isObj(body)) return { error: 'bad_json' };
   const out = {};
   for (const [k, v] of Object.entries(body)) {
     if (!BUS.includes(k)) return { error: 'bad_bu', bu: k };
     if (!Array.isArray(v)) return { error: 'bad_cards', bu: k };
-    out[k] = v.filter(isObj).map((c) => ({ t: String(c.t || ''), b: String(c.b || ''), lg: String(c.lg || ''), ev: (Array.isArray(c.ev) ? c.ev : []).map(String).filter(okId) }));
+    const cards = [];
+    for (const c of v.filter(isObj)) {
+      const o = { t: String(c.t || ''), b: String(c.b || ''), lg: String(c.lg || ''), ev: (Array.isArray(c.ev) ? c.ev : []).map(String).filter(okId) };
+      // 새 필드 (없으면 넣지 않음 — 옛 카드는 모양 그대로)
+      for (const f of ['brand', 'cc', 'bu', 'position', 'change', 'strategy', 'todo']) {
+        if (c[f] != null && String(c[f]).trim()) o[f] = String(c[f]).trim().slice(0, f === 'brand' || f === 'cc' || f === 'bu' ? 40 : 600);
+      }
+      if (c.leads != null) {
+        const ls = Array.isArray(c.leads) ? c.leads : [c.leads];
+        if (ls.some((x) => !LEADS.includes(x))) return { error: 'bad_leads', bu: k };
+        if (ls.length) o.leads = [...new Set(ls)];
+      }
+      if (c.src != null) {
+        if (!Array.isArray(c.src)) return { error: 'bad_src', bu: k };
+        const src = [];
+        for (const x of c.src) {
+          if (!isObj(x) || !/^https?:\/\/[^\s]+$/i.test(String(x.url || ''))) return { error: 'bad_src_url', bu: k };
+          src.push({ title: String(x.title || '').slice(0, 200), url: String(x.url).slice(0, 2000), date: String(x.date || '').slice(0, 40) });
+        }
+        if (src.length) o.src = src.slice(0, 20);
+      }
+      cards.push(o);
+    }
+    out[k] = cards;
   }
   return { insights: out };
 }
@@ -493,4 +519,4 @@ router.use(P, (err, req, res, next) => {
 });
 
 const _reset = () => { index = null; syncing = null; dimsCache.clear(); dimsLock.clear(); };
-module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, KINDS, kindOf, vidName, VIDEO_MAX, jpegSize, sniff, _reset });
+module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, LEADS, KINDS, kindOf, vidName, VIDEO_MAX, jpegSize, sniff, _reset });

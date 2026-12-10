@@ -28,7 +28,7 @@
   <div class="wtabs" id="tabs" role="tablist"></div>
   <div class="cp-fbar" id="fbar"><input class="sbox cp-q" id="q" type="search" autocomplete="off"><span class="cp-sels" id="sels"></span><button class="clia-btn cp-reset" id="reset" type="button"></button></div>
   <div class="cp-stats" id="stats"></div>
-  <div class="cp-sec" id="insS"><h3 id="insH"></h3><div class="cp-ins" id="ins"></div></div>
+  <div class="cp-sec" id="insS"><h3 id="insH"></h3><div class="cp-scope" id="insF"></div><div class="cp-ins" id="ins"></div></div>
   <div class="wtabs cp-atabs" id="atabs" role="tablist"></div>
   <div class="cp-sec" id="bxcS"><h3 id="bxcH"></h3><div class="cp-bxc" id="bxc"></div></div>
   <div class="cp-sec" id="distS"><h3 id="distH"></h3><div class="cp-dist" id="dist"></div></div>
@@ -103,7 +103,13 @@ const TX2={en:{sync:'Scroll together',expand:'Expand',collapse:'Collapse',countr
   ar:{sync:'تمرير معًا',expand:'توسيع',collapse:'طي',countries:'{n} دول'}};
 // 갤러리 영상 문구
 const TX3={en:{play:'Play video',frames:'Frames'},ko:{play:'영상 재생',frames:'프레임'},th:{play:'เล่นวิดีโอ',frames:'เฟรม'},de:{play:'Video abspielen',frames:'Frames'},ar:{play:'تشغيل الفيديو',frames:'الإطارات'}};
-Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l]));
+// 인사이트 카드: 줄 라벨 · 앞세우는 것
+const TX4={en:{iPos:'Position',iLead:'Leads with',iStr:'Strategy',iLg:'LG',iTodo:'To do',lead:{price:'Price',feature:'Features',lifestyle:'Lifestyle',benefit:'Benefits'}},
+  ko:{iPos:'입지',iLead:'앞세움',iStr:'전략',iLg:'LG',iTodo:'할 일',lead:{price:'가격',feature:'기능',lifestyle:'라이프스타일',benefit:'혜택'}},
+  th:{iPos:'ตำแหน่ง',iLead:'ชูจุดเด่น',iStr:'กลยุทธ์',iLg:'LG',iTodo:'สิ่งที่ต้องทำ',lead:{price:'ราคา',feature:'ฟีเจอร์',lifestyle:'ไลฟ์สไตล์',benefit:'สิทธิประโยชน์'}},
+  de:{iPos:'Position',iLead:'Setzt auf',iStr:'Strategie',iLg:'LG',iTodo:'To-do',lead:{price:'Preis',feature:'Funktionen',lifestyle:'Lifestyle',benefit:'Vorteile'}},
+  ar:{iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
+Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l]));
 Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
 const LANGS=['en','ko','th','de','ar'];
 const qs=new URLSearchParams(location.search);
@@ -114,7 +120,7 @@ const FAM={promo_price:'sell',gift_bundle:'sell',delivery_install:'sell',warrant
 const tt=t=>FAM[t]?t:'other',tl=t=>TT.t[tt(t)],tc=t=>'cp-c-'+tt(t);
 const BUS0=['ALL','MS','IT','HS','ES'],AREAS=['g','d','s'];
 let DB={items:[],insights:{},patterns:[]},items=[],byId={},PS=[];
-const S={bu:BUS0.includes(qs.get('bu'))?qs.get('bu'):'ALL',q:'',mk:'',brand:'',date:'',area:AREAS.includes(qs.get('area'))?qs.get('area'):'g',type:'',level:'image',scope:'',wt:'',sb:'',vmode:'f',sync:true};const OPEN=new Set();
+const S={bu:BUS0.includes(qs.get('bu'))?qs.get('bu'):'ALL',q:'',mk:'',brand:'',date:'',area:AREAS.includes(qs.get('area'))?qs.get('area'):'g',type:'',level:'image',scope:'',wt:'',sb:'',vmode:'f',sync:true,icc:''};const OPEN=new Set();
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fill=(s,o)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>o[k]??m);
 const nf=new Intl.NumberFormat(L==='ar'?'ar-u-nu-latn':L),N=n=>nf.format(n);
@@ -158,13 +164,13 @@ function rail(i,cm){return '<span class="cp-rail">'+i.s.map((x,k)=>[x,k]).sort((
 function render(){
  // 1 BU 탭 (PDP 수)
  $('tabs').innerHTML=BUS0.map(b=>'<button class="tab'+(S.bu===b?' on':'')+'" data-bu="'+b+'" role="tab" aria-selected="'+(S.bu===b)+'">'+(b==='ALL'?esc(TT.all):b)+'<b>'+N(items.filter(i=>!isStore(i)&&(b==='ALL'||i.bu===b)).length)+'</b></button>').join('');
- $('tabs').querySelectorAll('[data-bu]').forEach(e=>e.onclick=()=>{S.bu=e.dataset.bu;S.mk=S.brand='';render()});
+ $('tabs').querySelectorAll('[data-bu]').forEach(e=>e.onclick=()=>{S.bu=e.dataset.bu;S.mk=S.brand=S.icc='';render()});
  // 2 필터 바
  const b0=inBu();
  const sel=(k,ph,a)=>'<select class="cp-sel'+(S[k]?' on':'')+'" data-k="'+k+'" aria-label="'+esc(ph)+'"><option value="">'+esc(ph)+'</option>'+a.map(([v,n])=>'<option value="'+esc(v)+'"'+(S[k]===v?' selected':'')+'>'+esc(v)+' · '+N(n)+'</option>').join('')+'</select>';
  $('sels').innerHTML=sel('mk',TT.mkAll,cnt(b0,i=>i.mk))+sel('brand',TT.brAll,cnt(b0.filter(i=>!S.mk||i.mk===S.mk),i=>i.brand))+sel('date',TT.dtAll,cnt(b0,i=>i.at).sort((x,y)=>y[0].localeCompare(x[0])));
  $('sels').querySelectorAll('select').forEach(e=>e.onchange=()=>{S[e.dataset.k]=e.value;render()});
- $('reset').hidden=!(S.q||S.mk||S.brand||S.date||S.type||S.scope);
+ $('reset').hidden=!(S.q||S.mk||S.brand||S.date||S.type||S.scope||S.icc);
  const B=base(),P=B.filter(i=>!isStore(i)),ST=B.filter(isStore);
  // 3 캡처 현황
  const nImg=B.reduce((n,i)=>n+i.g.length+i.d.length+i.s.length,0),dates=[...new Set(B.map(i=>i.at).filter(Boolean))].sort();
@@ -175,9 +181,33 @@ function render(){
   +st(esc(fill(TT.mks,{n:N(mkc.length)})),mkc.map(([m,n])=>'<em><bdi>'+esc(m)+'</bdi> '+N(n)+'</em>').join('')||'–')
   +st(esc(fill(TT.brands,{n:N(brs.size)})),N(brs.size)+'<small>'+esc(fill(TT.lgRef,{n:N(lgN)}))+'</small>');
  // 4 인사이트
- const ins=(DB.insights||{})[S.bu]||[];
- $('ins').innerHTML=ins.map(x=>'<div class="cp-in"><b dir="auto">'+esc(x.t)+'</b><p dir="auto">'+esc(x.b)+'</p><span class="to" dir="auto">LG → '+esc(x.lg)+'</span><div class="cp-ev">'+(x.ev||[]).map(id=>{const it=byId[id];return it?'<a data-go="'+esc(id)+'" href="#c-'+esc(id)+'">'+esc(it.brand)+(it.model?' '+esc(it.model):'')+' · <bdi>'+esc(it.mk)+'</bdi></a>':''}).join('')+'</div></div>').join('');
- $('insS').hidden=!ins.length;
+ // 브랜드 · 나라 칩 (브랜드는 위 필터 바와 같은 값, 마켓을 고르면 그 마켓의 나라 카드만)
+ const lc=x=>String(x||'').toLowerCase(),mkCc=S.mk?lc((items.find(i=>i.mk===S.mk)||{}).cc||S.mk.split('-').pop()):'';
+ const ins0=(DB.insights||{})[S.bu]||[];
+ const okB=x=>!S.brand||!x.brand||lc(x.brand)===lc(S.brand),okC=(x,c)=>!c||!x.cc||lc(x.cc)===c;
+ const insB=cnt(ins0.filter(x=>okC(x,mkCc)&&okC(x,S.icc)),x=>x.brand),insC=cnt(ins0.filter(x=>okB(x)&&okC(x,mkCc)),x=>x.cc&&lc(x.cc));
+ const ins=ins0.filter(x=>okB(x)&&okC(x,mkCc)&&okC(x,S.icc));
+ const chip=(k,v,n,on)=>'<button type="button" class="cp-chip'+(on?' on':'')+'" data-'+k+'="'+esc(v)+'">'+(v?(k==='ic'?esc(v.toUpperCase()):esc(v)):esc(k==='ic'?fill(TT.countries,{n:N(insC.length)}):TT.brAll))+(n!=null?'<i>'+N(n)+'</i>':'')+'</button>';
+ $('insF').innerHTML=(insB.length>1||S.brand?chip('ib','',null,!S.brand)+insB.map(([v,n])=>chip('ib',v,n,lc(S.brand)===lc(v))).join(''):'')
+  +(insC.length>1||S.icc?'<span class="cp-div"></span>'+chip('ic','',null,!S.icc)+insC.map(([v,n])=>chip('ic',v,n,S.icc===v)).join(''):'');
+ $('insF').hidden=!$('insF').innerHTML;
+ $('insF').querySelectorAll('[data-ib]').forEach(e=>e.onclick=()=>{const v=e.dataset.ib;S.brand=v&&lc(S.brand)!==lc(v)?((items.find(i=>lc(i.brand)===lc(v))||{}).brand||v):'';render()});
+ $('insF').querySelectorAll('[data-ic]').forEach(e=>e.onclick=()=>{const v=e.dataset.ic;S.icc=S.icc===v?'':v;render()});
+ // 카드: 제목 + 칩 → 입지 → 앞세움 · 주기 → 전략 → (옛 b) → LG → 할 일 → 근거 · 출처 (없는 줄은 숨김)
+ const irow=(lab,cls,v)=>v?'<div class="cp-ir '+cls+'"><span>'+esc(lab)+'</span><p dir="auto">'+v+'</p></div>':'';
+ $('ins').innerHTML=ins.map(x=>{const tags=[x.brand&&esc(x.brand),x.cc&&'<bdi>'+esc(String(x.cc).toUpperCase())+'</bdi>',x.bu&&esc(x.bu)].filter(Boolean);
+  const leads=(x.leads||[]).map(l=>'<em class="cp-lead">'+esc((TT.lead||{})[l]||l)+'</em>').join('');
+  const ev=(x.ev||[]).map(id=>{const it=byId[id];return it?'<a data-go="'+esc(id)+'" href="#c-'+esc(id)+'">'+esc(it.brand)+(it.model?' '+esc(it.model):'')+' · <bdi>'+esc(it.mk)+'</bdi></a>':''}).join('');
+  const src=(x.src||[]).filter(r=>/^https?:\/\//i.test(r.url||'')).map(r=>'<a class="src" href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer" dir="auto">'+esc(r.title||r.url.replace(/^https?:\/\/(www\.)?/,'').split('/')[0])+(r.date?' · <bdi>'+esc(r.date)+'</bdi>':'')+' ↗</a>').join('');
+  return '<div class="cp-in"><div class="cp-in-hd"><b dir="auto">'+esc(x.t)+'</b>'+(tags.length?'<span class="cp-in-tg">'+tags.map(t=>'<i>'+t+'</i>').join('')+'</span>':'')+'</div>'
+   +(x.position?'<div class="cp-in-pos" dir="auto"><span>'+esc(TT.iPos)+'</span>'+esc(x.position)+'</div>':'')
+   +(leads||x.change?'<div class="cp-ir lead"><span>'+esc(TT.iLead)+'</span><p>'+leads+(x.change?'<small dir="auto">'+esc(x.change)+'</small>':'')+'</p></div>':'')
+   +irow(TT.iStr,'str',esc(x.strategy||''))
+   +(x.b?'<p class="cp-in-b" dir="auto">'+esc(x.b)+'</p>':'')
+   +irow(TT.iLg,'lg',esc(x.lg||''))
+   +irow(TT.iTodo,'todo',esc(x.todo||''))
+   +(ev||src?'<div class="cp-ev">'+ev+src+'</div>':'')+'</div>'}).join('')||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
+ $('insS').hidden=!ins0.length;
  // 5 영역 탭 (이미지 수)
  const ac={g:P.reduce((n,i)=>n+i.g.length,0),d:P.reduce((n,i)=>n+i.d.length,0),s:ST.reduce((n,i)=>n+i.s.length,0)};
  $('atabs').innerHTML=AREAS.map(a=>'<button class="tab'+(S.area===a?' on':'')+'" data-a="'+a+'" role="tab" aria-selected="'+(S.area===a)+'">'+esc(TT.area[a])+'<b>'+N(ac[a])+'</b></button>').join('');
@@ -294,7 +324,7 @@ function closeLb(){const v=$('lbB').querySelector('video');if(v){v.pause();v.rem
 $('lb').onclick=e=>{if(e.target===$('lb'))closeLb()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('lb').hidden)closeLb()});
 let qT=0;$('q').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=$('q').value;render()},150)};
-$('reset').onclick=()=>{S.q=S.mk=S.brand=S.date=S.type=S.scope=S.wt='';$('q').value='';render()};
+$('reset').onclick=()=>{S.q=S.mk=S.brand=S.date=S.type=S.scope=S.wt=S.icc='';$('q').value='';render()};
 const getJ=async u=>{const r=await fetch(u,{credentials:'same-origin',headers:{Accept:'application/json'}});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail'});return j;};
 (async()=>{CliaAdmin.mount({sec:'competitors',lang:L,langs:LANGS});
  document.documentElement.lang=L;if(L==='ar')document.documentElement.dir='rtl';
