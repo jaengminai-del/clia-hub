@@ -95,9 +95,9 @@ function login(){
 // 이름 · 팀 · 소속 칸 (가입과 초대 받기가 같이 쓴다): 두 칸씩 한 줄 · 팀과 법인은 드롭다운 (직접 적은 것이 쌓인 목록) + 직접 입력 — 서버가 오타 · 띄어쓰기 차이는 하나로 합친다
 function profileHtml(pre,noCorp){
   const LS=LISTS||{teams:[],companies:[]};
-  // 법인 (2026-12-02 피드백): 묶음 제목 없이 한 줄 목록 — LG전자 법인 코드 · HSAD · 직접 적은 제작사 · Others(직접 입력)
+  // 법인 (2026-12-02 피드백): 묶음 제목 없이 한 줄 목록 — LG전자 법인 코드 · LGE HQ · HSAD · HSAD TH (2026-12-10) · 직접 적은 제작사 · Others(직접 입력)
   const opts=`<option value="" disabled${pre?'':' selected'}>${esc(T.corpPick)}</option>`+Object.keys(CORPS).map(k=>`<option value="${k}"${pre===k?' selected':''}>${CORP_CODE[k]}</option>`).join('')
-    +`<option value="hsad"${pre==='hsad'?' selected':''}>HSAD</option>`+LS.companies.map(c=>`<option value="co:${esc(c)}">${esc(c)}</option>`).join('')+`<option value="other">${esc(T.typeIt)}</option>`;
+    +`<option value="hq"${pre==='hq'?' selected':''}>LGE HQ</option><option value="hsad"${pre==='hsad'?' selected':''}>HSAD</option><option value="hsadth"${pre==='hsadth'?' selected':''}>HSAD TH</option>`+LS.companies.map(c=>`<option value="co:${esc(c)}">${esc(c)}</option>`).join('')+`<option value="other">${esc(T.typeIt)}</option>`;
   const topts=`<option value="" disabled selected>${esc(T.teamPick)}</option>`+LS.teams.map(x=>`<option value="t:${esc(x)}">${esc(x)}</option>`).join('')+`<option value="__new">${esc(T.typeIt)}</option>`;
   return `<div class="clia-field-row">${field('fn',T.first,'text','given-name',' maxlength="40"')}${field('ln',T.last,'text','family-name',' maxlength="40"')}</div>`
     // 관리자 초대 (2026-12-02 피드백): 관리자는 모든 법인 — 소속(법인) 칸 없이 팀만 (서버가 HSAD 로)

@@ -39,7 +39,7 @@ function load() {
   if (!loading) loading = (async () => {
     for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl']) await pull(n).catch(() => {});
     A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {});
-    seedLists(); migrateRoles(); seedAdmins();
+    dropSavedLists(); migrateRoles(); seedAdmins();
   })();
   return loading;
 }
@@ -131,7 +131,7 @@ async function signup({ email, firstName, lastName, password, corporation, compa
   if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
   const p = checkProfile({ firstName, lastName, team, corporation, company }); if (p.error) return p;
   const f = profileFields(p), org2 = f.corporation, co2 = f.company || '', tm2 = f.team, fn = f.firstName, ln = f.lastName, n = f.name;
-  const c = cleanCorps(org2);
+  const c = cleanCorps(roles.corpOfOrg(org2));
   const pp = pwProblem(password, e); if (pp) return { error: pp };
   if (byEmail(e)) return { error: 'email_taken' };
   const boot = adminEmails().includes(e);
@@ -158,13 +158,25 @@ function lev(a, b) {
 }
 // 팀 기본 목록 (2026-12-02 피드백): D2C Contents · OBS · AX Contents — 늘 맨 위, 직접 적은 팀은 그 아래 가나다순. 비슷하게 적으면 이 이름으로 합친다
 const TEAM_PRESETS = ['D2C Contents', 'OBS', 'AX Contents'];
-const lists = () => { A.lists = A.lists || { teams: [], companies: [] }; for (const t of TEAM_PRESETS) if (!A.lists.teams.includes(t)) A.lists.teams.push(t); return A.lists; };
+// 목록은 저장하지 않고 계정에서 그때그때 만든다 (2026-12-10 장혁님 — 거절된 테스트 가입의 팀 · 회사가 누구에게나 보였다)
+//   보이는 목록 (가입 · 초대 화면) = 기본 팀 + 활성 계정의 값뿐. 승인 대기 · 거절 · 중지 계정의 값은 절대 안 보인다
+//   오타 합치기는 그 목록 + 승인 대기 계정의 값으로 (같은 날 같은 팀이 둘 가입하면 한 이름으로) — 거절 · 중지 값과는 합치지 않는다
+const listOf = (kind, sts) => {
+  const xs = [];
+  for (const a of A.accounts) {
+    if (!sts.includes(a.status)) continue;
+    const v = kind === 'teams' ? a.team : a.corporation === 'other' ? a.company : '';
+    if (v && !xs.includes(v)) xs.push(v);
+  }
+  if (kind === 'teams') for (const t of TEAM_PRESETS) if (!xs.includes(t)) xs.push(t);
+  return xs.sort((a, b) => a.localeCompare(b));
+};
 const orderTeams = (xs) => [...TEAM_PRESETS, ...xs.filter((x) => !TEAM_PRESETS.includes(x)).sort((a, b) => a.localeCompare(b))];
 /** 적은 값 → 목록의 이름 (같거나 비슷하면 이미 있는 것, 아니면 새로 넣는다) */
 function canon(kind, raw) {
   const label = String(raw || '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 80), k = normKey(label);
   if (!k) return '';
-  const L = lists()[kind];
+  const L = listOf(kind, ['active', 'pending']);
   let hit = L.find((x) => normKey(x) === k);
   if (!hit) {
     const tol = k.length >= 8 ? 2 : k.length >= 4 ? 1 : 0;
@@ -172,12 +184,10 @@ function canon(kind, raw) {
     for (const x of L) { const d = lev(normKey(x), k); if (d < bd) { bd = d; best = x; } }
     if (best && bd <= tol) hit = best;
   }
-  if (hit) return hit;
-  L.push(label); L.sort((a, b) => a.localeCompare(b));
-  return label;
+  return hit || label;
 }
-// 직접 적은 회사가 HSAD · LG전자 법인이면 그 선택지로
-const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
+// 직접 적은 회사가 HSAD · HSAD TH · LGE HQ · LG전자 법인이면 그 선택지로
+const ORG_NAMES = { hsadth: ['hsadth', 'hsadthailand', 'hsadthai'], hsad: ['hsad', 'hsadinc', 'hsadkorea'], hq: ['lgehq', 'lghq', 'lgeheadquarters', 'lgelectronicshq', 'lgelectronicsheadquarters', 'lgheadquarters'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
 const orgOf = (raw) => { const k = normKey(raw); for (const [code, names] of Object.entries(ORG_NAMES)) if (names.some((n) => n === k || (k.length >= 6 && lev(n, k) <= 1))) return code; return null; };
 // 역할 4개로 옮기기 (2026-12-09 장혁님 결정 — admin · editor · manager · viewer + 소속 org). 한 번만 (A.rolesV)
 //   operator → editor / approver → manager / channel → editor + 소속 「게시」(publisher) / viewer → viewer / admin → admin
@@ -212,13 +222,8 @@ function migrateRoles() {
   const empty = A.accounts.filter((a) => a.status === 'active' && a.role && !roles.allCorps(a.role) && !(a.corps || []).length).length;
   if (empty) console.log(`[auth] 담당 법인이 없는 활성 계정 ${empty}개 — 계정 관리에서 법인을 지정해야 한다`);
 }
-function seedLists() {   // 예전 계정의 팀 · 회사도 목록에
-  const L = lists();
-  for (const a of A.accounts) {
-    if (a.team && !L.teams.includes(a.team)) L.teams.push(a.team);
-    if (a.corporation === 'other' && a.company && !L.companies.includes(a.company)) L.companies.push(a.company);
-  }
-  L.teams.sort((a, b) => a.localeCompare(b)); L.companies.sort((a, b) => a.localeCompare(b));
+function dropSavedLists() {   // 예전 코드가 accounts.json 에 쌓아 둔 목록 (거절된 가입의 값까지) — 이제 안 쓴다. 따로 저장하지 않고 다음 저장 때 빠진다
+  delete A.lists;
 }
 
 // 첫 관리자 (2026-12-02): AUTH_ADMIN_EMAILS 의 메일은 서버가 시작할 때 활성 admin 계정으로 만든다 (비밀번호 없음 —
@@ -376,7 +381,7 @@ async function useToken(raw, password, profile) {
   const pp = pwProblem(password, a.email); if (pp) return { error: pp };
   delete T[h]; saveT();
   a.pw = await hashPw(password); a.failed = 0; a.lockUntil = 0; a.updatedAt = now(); delete a.mustChange;
-  if (pf) { const f = profileFields(pf); delete a.company; Object.assign(a, f); if (a.role === 'admin') a.corporation = ''; if (!a.requestedCorp) a.requestedCorp = cleanCorps(f.corporation)[0] || ''; delete a.profileOpen; }
+  if (pf) { const f = profileFields(pf); delete a.company; Object.assign(a, f); if (a.role === 'admin') a.corporation = ''; if (!a.requestedCorp) a.requestedCorp = roles.corpOfOrg(f.corporation); delete a.profileOpen; }
   saveA();
   endSessions(a.id);
   logEvent(t.kind === 'invite' ? 'password_set' : 'password_reset', a.id, a.id, { via: t.kind, by: t.by });
@@ -560,7 +565,7 @@ async function getAvatar(id) {
   return { type: a.avatar.type, buf: fs.readFileSync(p) };
 }
 
-const listsView = async () => { await load(); const L = lists(); return { teams: orderTeams(L.teams), companies: L.companies.slice() }; };
+const listsView = async () => { await load(); return { teams: orderTeams(listOf('teams', ['active'])), companies: listOf('companies', ['active']) }; };
 module.exports = { peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
