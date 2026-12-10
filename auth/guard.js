@@ -21,6 +21,7 @@
  * 누구인가 (차례대로)
  *   1) 서버가 자기 API 를 부를 때: 시작할 때 만든 메모리 전용 값 (x-clia-internal) → system (모든 권한 · 저장하지 않는다)
  *   2) Authorization: Bearer CLIA_API_TOKEN · x-export-token: EXPORT_TOKEN (th-batch 등 다른 서비스) → AUTH_API_TOKEN_ROLE (기본 operator) · 모든 법인
+ *      Authorization: Bearer COMPETITORS_UPLOAD_TOKEN → /api/v1/admin/competitors… 에서만 관리자 (경쟁사 캡처 루틴, admin-competitors.js)
  *   3) 세션 쿠키 clia_sid (HttpOnly · Secure · SameSite=Lax) → 계정. 다른 사이트(Origin 이 다름)에서 온 쓰기 요청은 쿠키를 보지 않는다
  * 법인: 역할이 all 이 아니면 계정의 담당 법인(corps) 안의 것만. 법인을 알 수 없는 요청은 권한만 본다.
  */
@@ -56,6 +57,9 @@ function identify(req) {
   if ((api && safeEq(req.get('authorization') || '', `Bearer ${api}`)) || (exp && safeEq(req.get('x-export-token') || '', exp))) {
     const r = tokenRole(); return { kind: 'token', id: 'token:' + r, name: 'API token', role: r, corps: [], all: true };
   }
+  // 경쟁사 콘텐츠 업로드 토큰 (2026-12-10, admin-competitors.js): Bearer COMPETITORS_UPLOAD_TOKEN — /api/v1/admin/competitors… 에서만 통한다 (다른 어드민 API 는 안 됨)
+  const comp = require('../admin-competitors');
+  if (comp.PATH_RE.test(req.path || '') && comp.tokenOk(req)) return { kind: 'token', id: 'token:competitors', name: 'Competitors upload token', role: 'admin', corps: [], all: true };
   const raw = cookie(req, COOKIE);
   if (!raw || crossSite(req)) return null;
   const a = store.sessionUser(raw);
