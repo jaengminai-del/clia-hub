@@ -250,6 +250,28 @@ test('insights: PUT replaces the BU cards, GET returns them; unknown BU or bad s
   assert.equal((await call('PUT', P, { token: TOKEN, body: '{bad', type: 'application/json' })).status, 400);
 });
 
+test('insights: new card fields are kept; leads only price/feature/lifestyle/benefit, src.url only http(s)', async (t) => {
+  const { call, admin } = await setup(t);
+  const P = '/api/v1/admin/competitors/insights';
+  const card = { t: 'Price-led launches', brand: 'Brand A', cc: 'th', bu: 'MS', position: 'No.2 in TH TV', leads: ['price', 'benefit', 'price'],
+    change: 'Every 2 weeks', strategy: 'Opens every gallery with a deal card', lg: 'Lead with the offer', todo: 'Put a price card in slot 1',
+    b: 'old line', ev: [ID], src: [{ title: 'Report', url: 'https://example.com/r', date: '2026-12-01' }] };
+  const r = await call('PUT', P, { token: TOKEN, body: { ALL: [card, { t: 'Old card', b: 'b', lg: 'l', ev: [] }] } });
+  assert.equal(r.status, 200);
+  const g = (await call('GET', P, { sid: admin })).json;
+  assert.deepEqual(g.ALL[0], { ...card, leads: ['price', 'benefit'] });
+  assert.deepEqual(g.ALL[1], { t: 'Old card', b: 'b', lg: 'l', ev: [] }, 'old cards keep their shape');
+  const bad = async (c) => (await call('PUT', P, { token: TOKEN, body: { ALL: [{ t: 'x', ...c }] } }));
+  let e = await bad({ leads: ['price', 'design'] }); assert.equal(e.status, 400); assert.equal(e.json.error, 'bad_leads');
+  e = await bad({ src: [{ title: 'x', url: 'javascript:alert(1)' }] }); assert.equal(e.status, 400); assert.equal(e.json.error, 'bad_src_url');
+  e = await bad({ src: [{ title: 'x', url: 'ftp://example.com/a' }] }); assert.equal(e.status, 400);
+  e = await bad({ src: 'https://example.com' }); assert.equal(e.status, 400);
+  assert.deepEqual((await call('GET', P, { sid: admin })).json.ALL[0], { ...card, leads: ['price', 'benefit'] }, 'a rejected PUT changes nothing');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  assert.match(html, /target="_blank" rel="noopener noreferrer"/);
+  for (const k of ['iPos', 'iLead', 'iStr', 'iTodo']) assert.equal((html.match(new RegExp(k + ":'", 'g')) || []).length, 5, k + ' in 5 languages');
+});
+
 test('admin screen and rail: competitors page, five languages, data from the API only (no data or images in the repo)', () => {
   const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
   const html = read('admin/competitors/index.html');
