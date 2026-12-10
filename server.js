@@ -2570,6 +2570,7 @@ function renderSlicesPy(body) {
         fs.rmSync(zipPath, { force: true });
         return reject(new Error(meta.error || (err.trim().split('\n').pop() || `slices exited ${code}`)));
       }
+      if (body.docOnly === true) { fs.rmSync(zipPath, { force: true }); return resolve({ meta, buf: null }); }   // 찍은 문서만 (doc.json 채우기) — ZIP 없음
       try { resolve({ meta, buf: fs.readFileSync(zipPath) }); } catch (e) { reject(e); }
       finally { fs.rmSync(zipPath, { force: true }); }
     });
@@ -2606,15 +2607,8 @@ app.post('/api/v1/slice-html', async (req, res) => {
   if (typeof rawHtml !== 'string' || !rawHtml) return res.status(400).json({ error: 'html required' });
   // 편집 화면용 동영상 표시(data-video-src, 동영상 장면 고르기)는 그림에 영향이 없다 — 빼고 해시해야
   // 같은 컨텐츠가 표시 유무에 따라 다른 주소(새 슬라이스 묶음)로 갈라지지 않는다
-  const html = rawHtml.replace(/\s+data-video-src="[^"]*"/gi, '');
-  const med = /^[a-z_]+$/.test(medium) ? medium : 'shopee_lazada';
-  // rev: 같은 HTML 이라도 자르기 규칙이 바뀐 것만 새로 그리게 하는 선택 값 (없으면 기존 해시 그대로)
-  const rv = /^[\w.-]{1,20}$/.test(String(rev)) ? `|${rev}` : '';
-  // 해시 판(v): Shopee·Lazada 는 자르기 규칙이 바뀐 v2 → v3(11/28 글자 줄 보호), 그 밖의 매체는 원본과 같은 v1 (원본 서버가 만든 슬라이스 주소 그대로)
-  const ver = med === 'shopee_lazada' ? 'v3' : 'v1';   // v3 (2026-11-28): 글자 줄 가운데도 자르지 않음 · 이미지 위 끝 1px 남던 것 — slices.py
-  const gallery = review === true && Array.isArray(reviewGallery) ? [...new Set(reviewGallery.filter(x => typeof x === 'string'))].sort() : [];
-  const reviewKey = review === true ? '|pdp-authoritative-v4|' + JSON.stringify(gallery) : '';
-  const key = `${ver}|${med}|${html}${rv}${reviewKey}`;
+  // 해시 열쇠는 slice-pick.js sliceKey 한 곳 (doc.json 채우기 slice-doc-backfill.js 도 같은 열쇠로 묶음을 찾는다)
+  const { html, med, rv, ver, gallery, reviewKey, key } = require('./slice-pick').sliceKey({ html: rawHtml, medium, rev, review, reviewGallery });
   let hash = crypto.createHash('sha1').update(key).digest('hex').slice(0, 20);
   let dir = path.join(SLICE_CACHE, hash);
   // 그려 둔 묶음: 로컬 → 버킷 (재배포 뒤 로컬 캐시가 비어 있어도 버킷에 같은 묶음이 있으면 다시 그리지 않는다 — 이미지는 /media/slices 가 버킷에서 가져옴)
@@ -2765,6 +2759,29 @@ app.get(/^\/media\/slices\/([0-9a-f]{20})\/([\w.-]{1,120}\.zip)$/, async (req, r
 // 이미지형 HTML 슬라이스 이미지 (공개 주소 — 마켓이 이 주소로 이미지를 불러감)
 // 슬라이스를 찍은 문서 (2026-12-10): 벌크 Review 하나씩 보기가 슬라이스 대신 같은 HTML 을 띄운다 (sandbox iframe, 스크립트 없음).
 //   그 묶음(해시)을 그린 바로 그 HTML 만 — 예전 묶음은 없어서 404 → 화면은 슬라이스 그대로. JSON 으로만 (HTML 로 열리지 않게)
+// 그려 둔 묶음에 찍은 문서만 채우기 (2026-12-10, slice-doc-backfill.js) — 관리자만. dry(기본)는 쓰지 않고 채울 수 · 건너뛸 수 · 이유만
+//   이미지는 다시 만들지 않는다 (slices.py docOnly = 레이아웃만). 해시 · 장 수 · 장마다 높이가 그 묶음과 같을 때만 doc.json 하나를 써 넣는다
+const sliceDocDeps = () => {
+  const path = require('path'), fs = require('fs'), B = require('./bulk-jobs');
+  const local = (h, f) => path.join(SLICE_CACHE, h, f);
+  return {
+    pdpHtml: B._pdpHtml, reviewGallery: B._reviewGallery, sliceKey: require('./slice-pick').sliceKey, readFixed,
+    readManifest: async (h) => {
+      try { return JSON.parse(fs.readFileSync(local(h, 'manifest.json'), 'utf8')); } catch (_) {}
+      const b = await sliceStore.getBuffer(`media-slices/${h}/manifest.json`).catch(() => null);
+      try { return b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { return null; }
+    },
+    hasDoc: async (h) => fs.existsSync(local(h, 'doc.json')) || !!(await sliceStore.getBuffer(`media-slices/${h}/doc.json`).catch(() => null)),
+    renderDoc: async (body) => (await renderSlicesPy(body)).meta,
+    writeDoc: async (h, doc) => {
+      const buf = Buffer.from(JSON.stringify(doc));
+      fs.mkdirSync(path.join(SLICE_CACHE, h), { recursive: true });
+      fs.writeFileSync(local(h, 'doc.json'), buf);
+      await sliceStore.putBuffer(`media-slices/${h}/doc.json`, buf, 'application/json');
+    },
+  };
+};
+app.use(require('./slice-doc-backfill').router(sliceDocDeps));
 app.get('/media/slices/:hash/doc.json', async (req, res) => {
   const path = require('path'), fs = require('fs');
   const { hash } = req.params;
