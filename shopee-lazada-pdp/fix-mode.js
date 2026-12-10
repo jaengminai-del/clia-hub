@@ -265,6 +265,7 @@
       const now = units().find((x) => x.row === u.row);
       F.busy = false;
       btns.forEach((b) => { b.textContent = ''; b.disabled = false; });
+      window.syncSave();   // 위 Save 는 고친 것이 있을 때만 (2026-12-10 운영 — 저장 직후 · All fixed 에도 빨갛게 켜져 있었다)
       syncEditBtn();
       if (now && now.state === 'retry') { F.cur = now; paintRail(); paintTop(); paintReq(); drawPins(); if (!editMode) toggleEdit(); return; }
       showDone(tx('Fixed'), '');
@@ -275,6 +276,7 @@
     } catch (e) {
       F.busy = false;
       btns.forEach((b) => { b.textContent = ''; b.disabled = false; });
+      window.syncSave();   // 저장 못 함: 고친 내용이 그대로라 Save 는 켜진 채
       syncEditBtn(); paintTop();
       if (!editMode) toggleEdit();
       // 서버 · 네트워크 문제는 제작 잘못이 아니다 — 고친 내용은 그대로, 다시 누르면 된다

@@ -934,7 +934,9 @@
     }, { passive: false });
     const stateOf = (u) => (isRemoved(u) ? 'rm' : isChg(u) ? 'chg' : busy(u) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');
     // 지금 상태 (Review): 대기 · 승인 · 수정 요청 · 삭제 — AI 가 통과시켰어도 사람이 승인하기 전엔 대기
-    const stTxt = (u) => (isRemoved(u) ? T.stRemoved : isChg(u) ? T.stChanges : isOk(u) ? T.stApproved : empty(u) ? noneL(u) : T.stPending) || '';
+    // Fix 에서 고쳐 다시 준비된 수정 요청 = 「Fixed」 (그리드 bulk-review.js fixedU 와 같은 말, 2026-12-10)
+    const fixedU = (u) => isChg(u) && u.every((x) => x.change && x.change.fixedAt);
+    const stTxt = (u) => (isRemoved(u) ? T.stRemoved : fixedU(u) ? T.stFixed : isChg(u) ? T.stChanges : isOk(u) ? T.stApproved : empty(u) ? noneL(u) : T.stPending) || '';
     // 최근 결정 3건 (review-log.js) — 제품을 바꿀 때마다, 결정하면 다시
     const logEl = document.getElementById('dkLog'), logs = new Map();
     function hist(u) {
@@ -1036,7 +1038,7 @@
       const fam = familyOf(u);
       const aiBad = !busy(u) && !empty(u) && aiRows(u).some((x) => !x.ok && !x.sys), nAnn = ((it.change && it.change.annotations) || []).length;
       cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>`
-        : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && u.some((x) => x.checkedSelf) ? `<em class="rv-chip rv-c-self">${e(T.selfOk)}</em>` : ''}${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}${!aiBad && sysNote(u) ? `<em class="rv-chip rv-c-pending">${e(why(sysNote(u)))}</em>` : ''}</div>`);
+        : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && !fixedU(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && u.some((x) => x.checkedSelf) ? `<em class="rv-chip rv-c-self">${e(T.selfOk)}</em>` : ''}${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}${!aiBad && sysNote(u) ? `<em class="rv-chip rv-c-pending">${e(why(sysNote(u)))}</em>` : ''}</div>`);
       cmp();
       toolsDraw(u);
       hist(u);

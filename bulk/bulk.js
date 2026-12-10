@@ -41,6 +41,8 @@
   }).catch(() => {});
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
+  // 주소에 check=1 이 없어도 늘 새 흐름(Check → Review)으로 (2026-12-10 운영 — 허브를 거치지 않고 /bulk/ 를 열면 옛 흐름이라 승인 없이 받았다. 서버도 막는다: check_required · review_required)
+  if (!CHECK && !SHARE && window.BulkCheck) { const u = new URL(location.href); u.searchParams.set('check', '1'); location.replace(u); return; }
   const core = () => ({ S, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
   const cName = (c) => ((T.cn || TX.en.cn)[c]) || String(c || '').toUpperCase();
   let home = String(qs.get('corp') || '').toLowerCase();
@@ -61,6 +63,10 @@
   chTag();
   if (SHARE) {   // 공유 링크: 첨부 · 이어 보기 · 허브 없이 Review 만
     $('close').classList.add('hidden');
+    // Fix (빌더) 도 작업 화면처럼 이 화면 위 틀에서 — Back to review 가 틀을 닫고 목록을 다시 받는다 (2026-12-10: 공유 링크는 탭을 통째로 바꿔 Back 이 듣지 않았다)
+    const edClose = () => { $('edov').classList.add('hidden'); $('edFrame').src = 'about:blank'; document.body.style.overflow = ''; dispatchEvent(new Event('clia-edit-closed')); };
+    window.BulkEditor = { open: (src) => { $('edFrame').src = src; $('edov').classList.remove('hidden'); document.body.style.overflow = 'hidden'; } };
+    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'clia-edit-back' && e.source === $('edFrame').contentWindow) edClose(); });
     if (window.BulkReview) BulkReview.boot({ S, d: null, L, home: () => '', api, esc, remember: () => {}, chTag: (ch) => { S.channel = ch; chTag(); } }, SHARE);
     return;
   }
