@@ -250,6 +250,40 @@ test('insights: PUT replaces the BU cards, GET returns them; unknown BU or bad s
   assert.equal((await call('PUT', P, { token: TOKEN, body: '{bad', type: 'application/json' })).status, 400);
 });
 
+test('insights: weekly issue + card fields (adoption, confidence, verdict, actions, valid_until); values outside the lists are 400', async (t) => {
+  const { call, admin } = await setup(t);
+  const P = '/api/v1/admin/competitors/insights';
+  const card = { t: 'Deal card in slot 1', adoption: { n: 13, m: 13, lg_n: 0, lg_m: 2 }, confidence: 'strong', verdict: 'adopt',
+    actions: [{ role: 'marketing', text: 'Book the 12.12 price card', due: '2026-12-15' }, { role: 'content', text: 'Make the card' }], valid_until: '2026-12-31', ev: [ID] };
+  const issue = { vol: 3, from: '2026-12-08', to: '2026-12-12', updated: '2026-12-12T09:30:00+09:00', headline: 'Every rival opens with price; we open with a product shot',
+    top3: [{ bu: 'MS', idx: 0 }, { bu: 'ALL', idx: 0 }], lead: { t: 'Slot 1 is a price card', bars: [{ label: 'Brand A', value: 13 }, { label: 'LG', value: 0, lg: true }], unit: '', src: 'Lazada TH, 12/8–12/12', use: 'Price card first' },
+    teardown: { item: ID, pins: [{ pos: 1, note: 'Price + gift' }, { pos: 3, note: 'Spec' }], lg: ['No price card'] }, method: { cycle: 'Weekly', countries: 'TH, SG', criteria: 'Top sellers', limits: 'Lazada and Shopee only' } };
+  let r = await call('PUT', P, { token: TOKEN, body: { ALL: [{ t: 'Old', b: 'b', lg: 'l', ev: [] }], MS: [card], issue } });
+  assert.equal(r.status, 200); assert.equal(r.json.cards, 2); assert.equal(r.json.issue, true); assert.deepEqual(r.json.bus, ['ALL', 'MS']);
+  const g = (await call('GET', P, { sid: admin })).json;
+  const kept = { ...card, b: '', lg: '' };
+  assert.deepEqual(g.MS[0], kept);
+  assert.deepEqual(g.ALL[0], { t: 'Old', b: 'b', lg: 'l', ev: [] }, 'old cards keep their shape');
+  assert.equal(g.issue.vol, '3'); assert.deepEqual(g.issue.top3, issue.top3); assert.deepEqual(g.issue.lead, issue.lead);
+  assert.deepEqual(g.issue.teardown, issue.teardown); assert.deepEqual(g.issue.method, issue.method); assert.equal(g.issue.headline, issue.headline);
+  const bad = async (c, extra) => call('PUT', P, { token: TOKEN, body: Object.assign({ MS: [{ t: 'x', ...c }] }, extra || {}) });
+  for (const [c, err] of [[{ confidence: 'high' }, 'bad_confidence'], [{ verdict: 'buy' }, 'bad_verdict'], [{ actions: [{ role: 'sales', text: 'x' }] }, 'bad_actions'],
+    [{ actions: [{ role: 'content', text: '' }] }, 'bad_actions'], [{ actions: 'x' }, 'bad_actions'], [{ adoption: { n: -1, m: 2 } }, 'bad_adoption'], [{ adoption: { n: '3', m: 4 } }, 'bad_adoption']]) {
+    r = await bad(c); assert.equal(r.status, 400, JSON.stringify(c)); assert.equal(r.json.error, err);
+  }
+  r = await bad({}, { issue: { top3: [{ bu: 'MS', idx: 5 }] } }); assert.equal(r.status, 400); assert.equal(r.json.error, 'bad_top3', 'top3 must point at a card in the same PUT');
+  r = await bad({}, { issue: { teardown: { item: '../x' } } }); assert.equal(r.status, 400);
+  r = await bad({}, { issue: { lead: { bars: [{ label: 'a', value: 'x' }] } } }); assert.equal(r.status, 400);
+  r = await bad({}, { issue: 'x' }); assert.equal(r.status, 400);
+  assert.deepEqual((await call('GET', P, { sid: admin })).json.MS[0], kept, 'a rejected PUT changes nothing');
+  r = await call('PUT', P, { token: TOKEN, body: { ALL: [] } }); assert.equal(r.json.issue, false);
+  assert.equal((await call('GET', P, { sid: admin })).json.issue, undefined, 'no issue → the block is hidden');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  assert.match(html, /<section class="clia-card cp-iss" id="iss" hidden><\/section>/);
+  for (const k of ['wVol', 'wShare', 'wUse', 'wHow', 'wRole', 'wConf', 'wVerd']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
+  assert.match(html, /class="cp-sk" loading="lazy"/, 'thumbnails show a skeleton until loaded');
+});
+
 test('insights: new card fields are kept; leads only price/feature/lifestyle/benefit, src.url only http(s)', async (t) => {
   const { call, admin } = await setup(t);
   const P = '/api/v1/admin/competitors/insights';
@@ -290,7 +324,7 @@ test('admin screen and rail: competitors page, five languages, data from the API
   assert.match(html, /' width="'\+x\.w\+'" height="'\+x\.h\+'"'/);
   assert.match(html, /fetch\(u,\{credentials:'same-origin'/);
   assert.match(html, /getJ\('\/api\/v1\/admin\/competitors\/items'\)/);
-  assert.match(html, /<img loading="lazy"/);
+  assert.match(html, /<img class="cp-sk" loading="lazy"/);
   const vm = require('node:vm'), win = {};
   vm.runInNewContext(read('admin/admin-shell.js'), { window: win });
   assert.ok(win.CliaAdmin.NAV.some(([id, href]) => id === 'competitors' && href === '/admin/competitors/'));
