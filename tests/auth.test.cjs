@@ -286,9 +286,9 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
   global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
-  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_SIGNUP_CODE'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
-  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'Boss@LGE.com';
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'Boss@LGE.com'; process.env.AUTH_SIGNUP_CODE = '1';   // 가입 코드를 켠 때 (2026-12-11 부터 기본 꺼짐)
   const { call } = await app(t, 'on');
   const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
   // 가입: 메일 인증 코드 (가짜 Resend) · 확인 비밀번호 · 길이 · 팀 · 역할 · 중복 · 첫 관리자
@@ -1175,9 +1175,9 @@ test('join links (2026-12-10): admin makes a shared link (corporation + role + e
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
   global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
-  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_EMAIL_VERIFY', 'AUTH_SIGNUP_CODE'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
-  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY;
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY; process.env.AUTH_SIGNUP_CODE = '1';   // 가입 코드를 켠 때
   await fresh(t);
   const { call } = await app(t, 'on');
   const { sid, boss } = await people(t);
@@ -1253,4 +1253,66 @@ test('join links (2026-12-10): admin makes a shared link (corporation + role + e
   // 일반 가입은 그대로 (승인 대기)
   r = await call('POST', '/api/v1/auth/signup', { body: { ...P, email: 'late@lge.com', code: lateCode } });
   assert.deepEqual([r.status, r.json.user.status, r.json.user.role], [200, 'pending', null]);
+});
+
+test('sign-up without the email code (2026-12-11, default): join link → active with the link role and corporation, normal sign-up → still pending; no code mail; taken email, turned-off link, attempt limit; history says "no email code"; password change still asks for a code; AUTH_SIGNUP_CODE=1 brings the code back', async (t) => {
+  const sent = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_EMAIL_VERIFY', 'AUTH_SIGNUP_CODE'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
+  t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY; delete process.env.AUTH_SIGNUP_CODE;
+  await fresh(t);
+  const { call } = await app(t, 'on');
+  const { sid } = await people(t);
+  const sidOf = (r) => (/clia_sid=([^;]+)/.exec(r.headers.get('set-cookie') || '') || [])[1];
+  const me = (await call('GET', '/api/v1/auth/me')).json;
+  assert.equal(me.signupCode, false, 'sign-up code is off by default'); assert.equal(me.verify, true, 'password codes stay on');
+  const link = (await call('POST', '/api/v1/accounts/join-links', { sid: sid.admin, body: { corporation: 'th', role: 'manager' } })).json.link;
+  const token = link.url.split('#join=')[1];
+  const PW = { password: 'long enough 1', password2: 'long enough 1' };
+  sent.length = 0;
+  assert.equal((await call('POST', '/api/v1/auth/signup/code', { body: { email: 'somchai@lge.com' } })).json.off, true, 'the code route sends nothing');
+  // 초대 링크: 코드 없이 바로 활성 · 역할 · 법인은 링크 값
+  let r = await call('POST', '/api/v1/auth/signup', { body: { firstName: 'Somchai', lastName: 'J', team: 'TH D2C', corporation: 'uk', email: 'somchai@lge.com', ...PW, join: token } });
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  assert.equal(r.json.user.status, 'active'); assert.equal(r.json.user.role, 'manager'); assert.deepEqual(r.json.user.corps, ['th']); assert.equal(r.json.user.corporation, 'th');
+  assert.equal(sent.length, 0, 'no email at all');
+  const joined = r.json.user;
+  assert.equal((await call('GET', '/api/v1/auth/me', { sid: sidOf(r) })).json.user.status, 'active');
+  let ev = (await call('GET', `/api/v1/accounts/${joined.id}/events`, { sid: sid.admin })).json.events.find((e) => e.type === 'signup');
+  assert.equal(ev.via, 'join'); assert.equal(ev.noCode, true, 'history: joined by link, no email code');
+  // 이미 가입한 메일 · 끈 링크
+  r = await call('POST', '/api/v1/auth/signup', { body: { firstName: 'S', lastName: 'J', team: 'TH D2C', email: 'Somchai@LGE.com', ...PW, join: token } });
+  assert.equal(r.status, 409); assert.equal(r.json.code, 'email_taken');
+  await call('POST', `/api/v1/accounts/join-links/${link.id}/off`, { sid: sid.admin });
+  r = await call('POST', '/api/v1/auth/signup', { body: { firstName: 'N', lastName: 'K', team: 'TH D2C', email: 'nida@lge.com', ...PW, join: token } });
+  assert.equal(r.status, 410); assert.equal(r.json.code, 'link_invalid');
+  // 일반 가입: 코드 없이 · 승인 대기 그대로 (관리자 알림은 지금처럼)
+  r = await call('POST', '/api/v1/auth/signup', { body: { firstName: 'Mina', lastName: 'Lee', team: 'TH OBS', corporation: 'hsadth', email: 'mina@lge.com', ...PW } });
+  assert.equal(r.status, 200); assert.equal(r.json.user.status, 'pending'); assert.equal(r.json.user.role, null);
+  assert.ok(!sent.some((m) => /code/i.test(m.subject)), 'no code mail');
+  ev = (await call('GET', `/api/v1/accounts/${r.json.user.id}/events`, { sid: sid.admin })).json.events.find((e) => e.type === 'signup');
+  assert.equal(ev.noCode, true); assert.ok(!ev.via);
+  assert.equal((await call('GET', '/api/v1/products', { sid: sidOf(r) })).json.code, 'pending', 'pending still blocks everything');
+  // 비밀번호 바꾸기는 코드 그대로
+  const li = await call('POST', '/api/v1/auth/login', { body: { email: 'somchai@lge.com', password: 'long enough 1' } });
+  assert.equal((await call('POST', '/api/v1/auth/password', { sid: sidOf(li), body: { current: 'long enough 1', next: 'new password 22' } })).json.code, 'code_required');
+  // 시도 제한: 주소당 한 시간 20번 (코드 보내기와 같은 수)
+  let last;
+  for (let i = 0; i < 21; i++) last = await call('POST', '/api/v1/auth/signup', { body: { firstName: 'X', lastName: 'Y', team: 'T', corporation: 'th', email: `x${i}@lge.com`, ...PW } });
+  assert.equal(last.status, 429); assert.equal(last.json.code, 'rate_limited');
+  // AUTH_SIGNUP_CODE=1 이면 코드가 다시 필요
+  process.env.AUTH_SIGNUP_CODE = '1';
+  assert.equal((await call('GET', '/api/v1/auth/me')).json.signupCode, true);
+  r = await call('POST', '/api/v1/auth/signup', { body: { firstName: 'Z', lastName: 'Z', team: 'T', corporation: 'th', email: 'zz@lge.com', ...PW } });
+  assert.equal(r.json.code, 'code_required');
+});
+
+test('sign-up and join pages: the code button and field show only when the server turns the sign-up code on; the email field stays', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'auth', 'index.html'), 'utf8');
+  assert.match(html, /const emailHtml=\(\)=>ME\.signupCode\?/);
+  assert.equal((html.match(/emailHtml\(\)/g) || []).length, 2, 'used by sign-up and join');
+  assert.equal((html.match(/if\(ME\.signupCode\)wireCode\('sc','\/api\/v1\/auth\/signup\/code'/g) || []).length, 2);
 });

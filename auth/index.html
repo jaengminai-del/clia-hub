@@ -124,34 +124,36 @@ function wireCode(btn,url,body,shown){
       clearTimeout(wait);wait=setTimeout(()=>{b.disabled=false;},60000);}
     catch(x){e.textContent=errText(x.code);b.disabled=false;}};
 }
-function signup(){
-  // 순서 (2026-12-02 피드백): 메일(= ID) · 인증 코드 → 비밀번호 · 확인 → 이름(first · last) · 팀 · 소속 법인. 역할은 관리자가 승인하면서 정한다
-  card(T.signupT,`<div class="clia-field"><label for="em">${esc(T.emailId)}</label><div class="clia-row"><input class="clia-input" id="em" type="email" autocomplete="email" placeholder="name@lge.com"><button class="clia-btn" type="button" id="sc">${esc(T.sendCode)}</button></div></div>
+// 가입 메일 칸 (2026-12-11 장혁님): 가입 코드는 기본 꺼짐 (서버 AUTH_SIGNUP_CODE=1 일 때만 코드 받기 버튼 · 코드 칸)
+const emailHtml=()=>ME.signupCode?`<div class="clia-field"><label for="em">${esc(T.emailId)}</label><div class="clia-row"><input class="clia-input" id="em" type="email" autocomplete="email" placeholder="name@lge.com"><button class="clia-btn" type="button" id="sc">${esc(T.sendCode)}</button></div></div>
     <div class="clia-field" id="cf" hidden><label for="cd">${esc(T.code)}</label><input class="clia-input" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"><p class="clia-ok" id="cs" role="status"></p></div>`
+  :field('em',T.emailId,'email','email',' placeholder="name@lge.com"');
+function signup(){
+  // 순서 (2026-12-02 피드백): 메일(= ID) (· 인증 코드, 켰을 때만) → 비밀번호 · 확인 → 이름(first · last) · 팀 · 소속 법인. 역할은 관리자가 승인하면서 정한다
+  card(T.signupT,emailHtml()
     +pwPair(T.pw)+profileHtml('')
     +`<div class="clia-login-err" id="err" role="alert"></div><button class="clia-btn primary clia-login-btn" type="submit">${esc(T.create)}</button>`
     +linkRow(`<button class="clia-link" type="button" id="toL">${esc(T.toLogin)}</button>`));
   $('toL').onclick=()=>go('');
   wireProfile();wirePair();
-  wireCode('sc','/api/v1/auth/signup/code',()=>({email:$('em').value,lang:L}),()=>$('em').value.trim());
+  if(ME.signupCode)wireCode('sc','/api/v1/auth/signup/code',()=>({email:$('em').value,lang:L}),()=>$('em').value.trim());
   wire(async()=>{mismatch();
-    const r=await api('/api/v1/auth/signup',{email:$('em').value,code:$('cd').value,password:$('pw').value,password2:$('pw2').value,...profileVal(),lang:L});
+    const r=await api('/api/v1/auth/signup',{email:$('em').value,...($('cd')?{code:$('cd').value}:{}),password:$('pw').value,password2:$('pw2').value,...profileVal(),lang:L});
     if(r.user.status==='pending')return pending(r.user);location.href=next();});
 }
-// 가입 초대 링크 (2026-12-10): 역할 · 소속은 링크의 것 (제목에 고정) — 메일 코드 · 비밀번호 · 이름 · 팀만. 가입하면 바로 그 역할로 (승인 대기 없음)
+// 가입 초대 링크 (2026-12-10): 역할 · 소속은 링크의 것 (제목에 고정) — 메일 · 비밀번호 · 이름 · 팀만 (코드는 켰을 때만). 가입하면 바로 그 역할로 (승인 대기 없음)
 async function join(token){
   let info;try{info=await api('/api/v1/auth/join?token='+encodeURIComponent(token));}
   catch(_){card(T.joinT,`<p class="clia-login-msg" role="alert">${esc(T.linkBad)}</p>`+linkRow(`<button class="clia-link" type="button" id="toL">${esc(T.toLogin)}</button>`));$('toL').onclick=()=>go('');return;}
-  card(T.joinAs(roleText(info.role),info.orgName),`<div class="clia-field"><label for="em">${esc(T.emailId)}</label><div class="clia-row"><input class="clia-input" id="em" type="email" autocomplete="email" placeholder="name@lge.com"><button class="clia-btn" type="button" id="sc">${esc(T.sendCode)}</button></div></div>
-    <div class="clia-field" id="cf" hidden><label for="cd">${esc(T.code)}</label><input class="clia-input" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"><p class="clia-ok" id="cs" role="status"></p></div>`
+  card(T.joinAs(roleText(info.role),info.orgName),emailHtml()
     +pwPair(T.pw)+profileHtml('',true)
     +`<div class="clia-login-err" id="err" role="alert"></div><button class="clia-btn primary clia-login-btn" type="submit">${esc(T.create)}</button>`
     +linkRow(`<button class="clia-link" type="button" id="toL">${esc(T.toLogin)}</button>`));   // 이미 가입한 메일이면 (email_taken) 여기서 로그인
   $('toL').onclick=()=>go('');
   wireProfile();wirePair();
-  wireCode('sc','/api/v1/auth/signup/code',()=>({email:$('em').value,lang:L}),()=>$('em').value.trim());
+  if(ME.signupCode)wireCode('sc','/api/v1/auth/signup/code',()=>({email:$('em').value,lang:L}),()=>$('em').value.trim());
   wire(async()=>{mismatch();
-    const r=await api('/api/v1/auth/signup',{email:$('em').value,code:$('cd').value,password:$('pw').value,password2:$('pw2').value,...profileVal(),join:token,lang:L});
+    const r=await api('/api/v1/auth/signup',{email:$('em').value,...($('cd')?{code:$('cd').value}:{}),password:$('pw').value,password2:$('pw2').value,...profileVal(),join:token,lang:L});
     history.replaceState(null,'',location.pathname+location.search);
     $('f').innerHTML=`<p class="clia-login-msg clia-ok" role="status">${esc(T.joinDone(r.user.firstName||r.user.name,roleText(r.user.role)))}</p><button class="clia-btn primary clia-login-btn" type="button" id="hub">${esc(hubText())}</button>`;$('hub').onclick=()=>{location.href=next();};});
 }
