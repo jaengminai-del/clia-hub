@@ -39,7 +39,7 @@ function load() {
   if (!loading) loading = (async () => {
     for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl', 'joinlinks.json']) await pull(n).catch(() => {});
     A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {}); J = readJson('joinlinks.json', { links: [] });
-    dropSavedLists(); migrateRoles(); seedAdmins();
+    dropSavedLists(); migrateRoles(); migrateGroups(); seedAdmins();
   })();
   return loading;
 }
@@ -237,6 +237,26 @@ function migrateRoles() {
   const empty = A.accounts.filter((a) => a.status === 'active' && a.role && !roles.allCorps(a.role) && !(a.corps || []).length).length;
   if (empty) console.log(`[auth] 담당 법인이 없는 활성 계정 ${empty}개 — 계정 관리에서 법인을 지정해야 한다`);
 }
+// HSAD TH 그룹 옮기기 (2026-12-11 장혁님): 소속이 HSAD TH 인데 그룹이 제작사(publisher)면 HSAD TH(hsadth)로 — 예전 기본값이 제작사였다.
+//   관리자가 직접 제작사로 바꾼 계정은 그대로: 계정의 orgKept (이번부터) 또는 예전 기록의 「update」 가 다른 값 → publisher 로 바꾼 것.
+//   불러올 때마다 본다 (초대를 나중에 받아 소속이 HSAD TH 가 된 계정도) · 한 계정 한 번 · 기록 group_migrated
+function keptPublisher() {
+  const ids = new Set();
+  for (const e of events({ limit: 1e6 })) if (e.type === 'update' && e.actor !== 'system' && e.after && e.after.org === 'publisher' && (!e.before || e.before.org !== 'publisher')) ids.add(e.target);
+  return ids;
+}
+function fixGroup(a, kept) {
+  if (a.corporation !== 'hsadth' || a.org !== 'publisher' || a.orgKept || (kept || keptPublisher()).has(a.id)) return false;
+  a.org = 'hsadth'; a.updatedAt = now();
+  logEvent('group_migrated', 'system', a.id, { from: 'publisher', to: 'hsadth' });
+  return true;
+}
+function migrateGroups() {
+  if (!A.accounts.some((a) => a.corporation === 'hsadth' && a.org === 'publisher' && !a.orgKept)) return;
+  const kept = keptPublisher(); let n = 0;
+  for (const a of A.accounts) if (fixGroup(a, kept)) n++;
+  if (n) { saveA(); console.log(`[auth] HSAD TH 그룹 옮김 (제작사 → HSAD TH) ${n}개`); }
+}
 function dropSavedLists() {   // 예전 코드가 accounts.json 에 쌓아 둔 목록 (거절된 가입의 값까지) — 이제 안 쓴다. 따로 저장하지 않고 다음 저장 때 빠진다
   delete A.lists;
 }
@@ -348,6 +368,7 @@ async function change(actor, id, op, { role, corps, org, name, team, corporation
       ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}), ...(op === 'update' && a.peerId ? { localRole: true } : {}) });   // 운영 계정의 사본이면 staging 에만 남는 역할 · 법인
     const was = { corporation: a.corporation || '', company: a.company || '' };
     if (corp) { a.corporation = corp.corporation; if (corp.company) a.company = corp.company; else delete a.company; }
+    if (org != null) { if (a.org === 'publisher' && a.corporation === 'hsadth' && before.org !== 'publisher') a.orgKept = true; else if (a.org !== 'publisher') delete a.orgKept; }   // 관리자가 직접 고른 제작사는 옮기지 않는다
     saveA();
     const same = before.role === a.role && String(before.corps) === String(a.corps) && before.org === (a.org || '') && !name && !(team != null && String(team).trim());
     if (corp) logEvent('corp_change', actor, a.id, { before: was, after: { corporation: a.corporation, company: a.company || '' } });
@@ -415,6 +436,7 @@ async function useToken(raw, password, profile) {
   saveA();
   endSessions(a.id);
   logEvent(t.kind === 'invite' ? 'password_set' : 'password_reset', a.id, a.id, { via: t.kind, by: t.by });
+  if (pf && fixGroup(a)) saveA();   // 초대를 받으며 소속이 HSAD TH 가 됐으면 그룹도 (2026-12-11)
   if (pf) logEvent('invite_accept', a.id, a.id, { name: a.name, team: a.team, corporation: a.corporation, ...(a.company ? { company: a.company } : {}), role: a.role });
   return { account: a, accepted: !!pf };
 }
@@ -425,7 +447,7 @@ async function useToken(raw, password, profile) {
 //   링크 글자는 관리자 목록에서 다시 복사하려고 그대로 둔다 (관리자만 본다 — 여러 사람에게 나눠 주는 링크라 1명용 토큰처럼 해시만 두지 않는다)
 const JOIN_ORGS = ['hsadth', ...roles.CORPS], JOIN_ROLES = ['editor', 'manager', 'viewer'];
 const JOIN_DAYS = 14, JOIN_MAX_DAYS = 30;
-const joinGroup = (org) => (org === 'hsadth' ? 'publisher' : 'corp');   // 소속 구분: HSAD TH → 제작사 · LGE 법인 → LGE Subsidiary (어드민 orgGuess 와 같다)
+const joinGroup = (org) => (org === 'hsadth' ? 'hsadth' : 'corp');   // 소속 구분: HSAD TH → HSAD TH (2026-12-11, 제작사 아님) · LGE 법인 → LGE Subsidiary (어드민 orgGuess 와 같다)
 function liveJoin(raw) {
   const r = String(raw || '');
   if (!J || r.length < 20 || r.length > 64) return null;

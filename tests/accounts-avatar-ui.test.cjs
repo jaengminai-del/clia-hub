@@ -187,16 +187,16 @@ test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiar
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   const groups = async () => page.locator('#fO option').evaluateAll((xs) => xs.map((x) => [x.value, x.textContent]));
-  for (const [lang, names] of [['en', ['HSAD HQ', 'LGE Subsidiary', 'LGE HQ', 'Production company']], ['ko', ['HSAD HQ', 'LGE 법인', 'LGE HQ', '제작사']]]) {
+  for (const [lang, names] of [['en', ['HSAD HQ', 'HSAD TH', 'LGE Subsidiary', 'LGE HQ', 'Production company', 'Agency']], ['ko', ['HSAD HQ', 'HSAD TH', 'LGE 법인', 'LGE HQ', '제작사', '대행사']]]) {
     await page.goto(base + '/admin/accounts/?lang=' + lang);
     await page.waitForSelector('#rows tr[data-id]');
     // 목록: 저장된 그룹(corp)이 새 이름으로
-    assert.match(await page.locator(`#rows tr[data-id="${ben.id}"]`).textContent(), new RegExp(names[1]), lang);
+    assert.match(await page.locator(`#rows tr[data-id="${ben.id}"]`).textContent(), new RegExp(names[2]), lang);
     // 승인 창: 소속에서 짐작한 그룹이 골라져 있다
-    for (const [a, want] of [[som, 'publisher'], [kim, 'publisher'], [hqp, 'hq'], [pat, 'corp']]) {
+    for (const [a, want] of [[som, 'hsadth'], [kim, 'publisher'], [hqp, 'hq'], [pat, 'corp']]) {
       await page.locator(`#rows button[data-m="${a.id}"]`).click();
       await page.waitForSelector('#dlg:not([hidden]) #fO');
-      assert.deepEqual(await groups(), [['', '—'], ...['hsad', 'corp', 'hq', 'publisher'].map((k, i) => [k, names[i]])], lang);
+      assert.deepEqual(await groups(), [['', '—'], ...['hsad', 'hsadth', 'corp', 'hq', 'publisher', 'agency'].map((k, i) => [k, names[i]])], lang);
       assert.equal(await page.locator('#fO').inputValue(), want, `${lang} ${a.email}`);
       if (a === som) assert.deepEqual(await page.locator('#fC input:checked').evaluateAll((xs) => xs.map((x) => x.value)), ['th'], 'HSAD TH still sees Thailand by default');
       await page.locator('#bX').click();
