@@ -60,7 +60,7 @@ const TX={
   dist:'유형 분포',pat:'반복 콘텐츠',lvl:{image:'같은 이미지',layout:'같은 레이아웃'},places:'{p}곳 {n}장',pos:'{n}번째 자리',
   sc:{g:{'':'전체',brand:'브랜드 표준',platform:'마켓 공통',cross:'여러 브랜드'},s:{'':'전체','brand-multi':'국가 공통',brand:'한 나라만',platform:'같은 나라 여러 브랜드',cross:'여러 나라·브랜드'}},
   wall:'유형별 비주얼',list:{g:'상품 페이지 {n}',d:'상품 페이지 {n}',s:'스토어 {n}'},gal:'상품 사진',desc:'설명',mod:'모듈',full:'전체 화면',
-  reviews:'리뷰',text:'텍스트 {n}자',empty:'비어 있음',none:'해당 없음',nothing:'없음',fail:'불러오지 못했어요. 새로고침해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.',
+  reviews:'리뷰',text:'텍스트 {n}자',empty:'비어 있음',none:'해당 없음',nothing:'없음',fail:'불러오기 실패 · 새로고침 필요',forbidden:'관리자 전용',login_required:'관리자 로그인 필요',
   link:'배너 링크',open:'상품 페이지',openS:'스토어',inList:'목록에서 보기',where:'나온 곳',close:'닫기',
   bg:{chinese:'중국 브랜드',direct:'직접 경쟁',lg:'LG'},
   t:{promo_price:'가격·할인',gift_bundle:'사은품',delivery_install:'배송·설치',warranty_service:'보증·AS',notice:'공지',product_shot:'제품 사진',kv:'대표 이미지',lifestyle:'라이프스타일',video:'영상',
@@ -113,15 +113,15 @@ const TX4={en:{iChg:'Change cycle',iEv:'Evidence',iSrc:'Sources',ibAll:'All bran
   ar:{iChg:'دورة التغيير',iEv:'الأدلة',iSrc:'المصادر',ibAll:'كل العلامات',icAll:'كل الدول',iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'ما تطبّقه LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
 // 주간 발행물: 이번 호 · 큰 숫자 · 배지 · 역할별 할 일
 const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wUse:'Our move',wHow:'How this report was made',wAdS:'{n} of {m} rivals',wAdL:'LG {n} of {m}',wValid:'Valid until {d}',wDue:'by {d}',
-  wRole:{marketing:'Marketing to-do',content:'Content to-do'},wConf:{strong:'Seen across brands',medium:'Seen in some',weak:'Few cases yet'},wVerd:{adopt:'Let’s do it too',adapt:'Try small',avoid:'Don’t do it',watch:'Keep watching'},wMth:{cycle:'Cycle',countries:'Countries',criteria:'Criteria',limits:'Limits'}},
+  wRole:{marketing:'Marketing to-do',content:'Content to-do'},wConf:{strong:'Seen across brands',medium:'Seen in some',weak:'Too few cases'},wVerd:{adopt:'Recommended',adapt:'Adapt',avoid:'Not recommended',watch:'Monitor'},wMth:{cycle:'Cycle',countries:'Countries',criteria:'Criteria',limits:'Limits'}},
   ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wUse:'우리 적용',wHow:'이 자료는 어떻게 만들었나',wAdS:'경쟁사 {m}개 중 {n}개',wAdL:'LG {m}개 중 {n}개',wValid:'{d}까지 유효',wDue:'{d}까지',
-  wRole:{marketing:'마케팅 할 일',content:'콘텐츠 제작 할 일'},wConf:{strong:'여러 브랜드에서 확인',medium:'일부에서 확인',weak:'아직 사례 적음'},wVerd:{adopt:'우리도 하자',adapt:'작게 시험',avoid:'하지 말자',watch:'지켜보기'},wMth:{cycle:'수집 주기',countries:'나라',criteria:'기준',limits:'한계'}},
+  wRole:{marketing:'마케팅 할 일',content:'콘텐츠 제작 할 일'},wConf:{strong:'여러 브랜드에서 확인',medium:'일부에서 확인',weak:'사례 부족'},wVerd:{adopt:'도입 권장',adapt:'변형 적용',avoid:'도입 비권장',watch:'관찰'},wMth:{cycle:'수집 주기',countries:'나라',criteria:'기준',limits:'한계'}},
   th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wUse:'สิ่งที่เราทำ',wHow:'รายงานนี้จัดทำอย่างไร',wAdS:'คู่แข่ง {n} จาก {m}',wAdL:'LG {n} จาก {m}',wValid:'ใช้ได้ถึง {d}',wDue:'ภายใน {d}',
-  wRole:{marketing:'งานการตลาด',content:'งานผลิตคอนเทนต์'},wConf:{strong:'พบในหลายแบรนด์',medium:'พบในบางแบรนด์',weak:'ยังมีตัวอย่างน้อย'},wVerd:{adopt:'เราทำด้วย',adapt:'ลองเล็กๆ',avoid:'ไม่ทำ',watch:'เฝ้าดูต่อ'},wMth:{cycle:'รอบเก็บข้อมูล',countries:'ประเทศ',criteria:'เกณฑ์',limits:'ข้อจำกัด'}},
+  wRole:{marketing:'งานการตลาด',content:'งานผลิตคอนเทนต์'},wConf:{strong:'พบในหลายแบรนด์',medium:'พบในบางแบรนด์',weak:'ตัวอย่างไม่พอ'},wVerd:{adopt:'แนะนำให้ใช้',adapt:'ปรับใช้',avoid:'ไม่แนะนำ',watch:'เฝ้าติดตาม'},wMth:{cycle:'รอบเก็บข้อมูล',countries:'ประเทศ',criteria:'เกณฑ์',limits:'ข้อจำกัด'}},
   de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wUse:'Unser Schritt',wHow:'So ist dieser Bericht entstanden',wAdS:'{n} von {m} Wettbewerbern',wAdL:'LG {n} von {m}',wValid:'Gültig bis {d}',wDue:'bis {d}',
-  wRole:{marketing:'Marketing-Aufgabe',content:'Content-Aufgabe'},wConf:{strong:'Bei vielen Marken gesehen',medium:'Bei einigen gesehen',weak:'Noch wenige Fälle'},wVerd:{adopt:'Machen wir auch',adapt:'Klein testen',avoid:'Nicht machen',watch:'Weiter beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
+  wRole:{marketing:'Marketing-Aufgabe',content:'Content-Aufgabe'},wConf:{strong:'Bei vielen Marken gesehen',medium:'Bei einigen gesehen',weak:'Zu wenige Fälle'},wVerd:{adopt:'Empfohlen',adapt:'Anpassen',avoid:'Nicht empfohlen',watch:'Beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
   ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wUse:'ما نطبّقه',wHow:'كيف أُعدّ هذا التقرير',wAdS:'{n} من {m} منافسين',wAdL:'LG ‏{n} من {m}',wValid:'صالح حتى {d}',wDue:'قبل {d}',
-  wRole:{marketing:'مهمة التسويق',content:'مهمة إنتاج المحتوى'},wConf:{strong:'شوهد لدى عدة علامات',medium:'شوهد لدى بعضها',weak:'حالات قليلة بعد'},wVerd:{adopt:'لنفعلها أيضًا',adapt:'تجربة صغيرة',avoid:'لا نفعلها',watch:'نواصل المراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
+  wRole:{marketing:'مهمة التسويق',content:'مهمة إنتاج المحتوى'},wConf:{strong:'شوهد لدى عدة علامات',medium:'شوهد لدى بعضها',weak:'حالات غير كافية'},wVerd:{adopt:'موصى به',adapt:'تكييف',avoid:'غير موصى به',watch:'مراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
 Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l],TX5[l]));
 Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
 const LANGS=['en','ko','th','de','ar'];
