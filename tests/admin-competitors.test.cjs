@@ -306,7 +306,7 @@ test('competitors page: plain Korean labels a first-time marketer reads at once'
   assert.match(koMain, /kv:'대표 이미지'/);
   // country codes stay in the data; the screen shows names in the page language
   assert.match(html, /new Intl\.DisplayNames\(\[L\],\{type:'region'\}\)/);
-  assert.match(html, /x\.cc&&ccN\(x\.cc\)/);
+  assert.match(html, /ccN\(x\.cc\)/);
   assert.match(html, /<small class="cp-ad-s">/, 'a plain line under the big number');
   assert.match(html, /class="cp-sk" loading="lazy"/, 'thumbnails show a skeleton until loaded');
 });
@@ -508,4 +508,39 @@ test('privacy: JSON is no-store, images are private (never public cache), errors
   assert.match(logged, /\[competitors\]/);
   assert.doesNotMatch(logged, new RegExp(ID));
   assert.doesNotMatch(logged, /samsung|lazada/i);
+});
+
+test('competitors page: text diet — panel shows the essentials, the rest folds under one "More"', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  const fn = html.slice(html.indexOf('function openIns('), html.indexOf('function closeIns('));
+  // the old to-do box only when there are no role actions and the text is not blank
+  assert.match(fn, /acts=\(x\.actions\|\|\[\]\)\.length,todo=!acts&&String\(x\.todo\|\|''\)\.trim\(\)/);
+  // order: big number + badges → actions → evidence (b + chips) → LG → sources → More
+  const at = (k) => { const i = fn.indexOf(k); assert.ok(i > 0, k); return i; };
+  const order = ["adOf(x)||bdgOf(x)", 'cp-acts-big', 'blk(TT.iEv', 'blk(TT.iLg', 'blk(TT.iSrc', 'cp-dmore'];
+  for (let i = 1; i < order.length; i++) assert.ok(at(order[i - 1]) < at(order[i]), order[i - 1] + ' before ' + order[i]);
+  // position · leads · change · strategy live only inside the closed <details>
+  assert.match(fn, /const more=blk\(TT\.iPos,.*blk\(TT\.iLead,.*blk\(TT\.iChg,.*blk\(TT\.iStr,/);
+  assert.match(fn, /<details class="cp-dmore"><summary>/);
+  assert.doesNotMatch(fn, /<details class="cp-dmore" open/);
+  // no "valid until" anywhere
+  assert.doesNotMatch(html, /wValid|cp-valid/);
+  for (const k of ['iMore']) assert.equal((html.match(new RegExp(k + ":'", 'g')) || []).length, 5, k + ' in 5 languages');
+  // feed card: title · meta · big number + badges · at most 2 actions; no body sentences
+  const card = html.slice(html.indexOf("$('ins').innerHTML=INS.map("), html.indexOf("$('ins').querySelectorAll('[data-in]')"));
+  assert.match(card, /actsOf\(x,2\)/);
+  assert.doesNotMatch(card, /x\.todo|x\.lg|x\.b\b|cp-in-do/);
+});
+
+test('competitors page: meta drops "ALL" next to a real value', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  const src = html.match(/const metaOf=x=>\{[^\n]*/)[0];
+  const lc = (v) => String(v || '').toLowerCase(), esc = (v) => String(v);
+  const brandsOf = (x) => String(x.brand || '').split(/\s*[·,/|]\s*/).filter(Boolean), ccN = (c) => ({ th: '태국' })[lc(c)] || c;
+  const metaOf = new Function('lc', 'esc', 'brandsOf', 'ccN', src + '; return metaOf;')(lc, esc, brandsOf, ccN);
+  const txt = (x) => metaOf(x).replace(/<\/?bdi>/g, '');
+  assert.equal(txt({ brand: '경쟁사 공통', bu: 'ALL' }), '경쟁사 공통');
+  assert.equal(txt({ brand: 'Brand A', cc: 'th', bu: 'MS' }), 'Brand A · 태국 · MS');
+  assert.equal(txt({ bu: 'ALL' }), 'ALL');
+  assert.equal(txt({ brand: 'Brand A', cc: 'all', bu: 'ALL' }), 'Brand A');
 });
