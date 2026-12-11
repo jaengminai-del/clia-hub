@@ -30,12 +30,12 @@ const ROLES = {
 // 소속 (org, 2026-12-09) — 내 할 일 · 기본 화면을 정하는 한 칸 (docs/3p-process/03-states-roles.md 「역할 × 조직」). 저장 · 표시만, 권한은 역할로만 (예외 없음)
 //   2026-12-10 장혁님: BU 는 LGE Subsidiary 와 같은 것이라 없앰 (BU 검토 자리 review.bu 도). 벌크 리뷰의 BU(제품 사업부)와는 다른 것
 const ORG_TYPES = ['hsad', 'corp', 'hq', 'publisher'];
-const ORG_LABEL = {   // 보기 이름 (2026-12-10 장혁님). publisher = 제작사: HSAD TH · 다른 나라 제작사 (가입 화면 Others 의 「Production company」 와 같은 말)
-  en: { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', hq: 'LGE HQ', publisher: 'Production company' },
-  ko: { hsad: 'HSAD HQ', corp: 'LGE 법인', hq: 'LGE HQ', publisher: '제작사' },
-  th: { hsad: 'HSAD HQ', corp: 'บริษัทในเครือ LGE', hq: 'LGE HQ', publisher: 'บริษัทผลิตงาน' },
-  de: { hsad: 'HSAD HQ', corp: 'LGE-Landesgesellschaft', hq: 'LGE HQ', publisher: 'Produktionsfirma' },
-  ar: { hsad: 'HSAD HQ', corp: 'شركة LGE التابعة', hq: 'LGE HQ', publisher: 'شركة إنتاج' },
+const ORG_LABEL = {   // 보기 이름 (2026-12-10 장혁님). publisher = 마케팅 · 광고 대행사: HSAD TH · 다른 나라 마케팅 · 광고 대행사 (가입 화면 Others 의 「Marketing / Ad agency」 와 같은 말)
+  en: { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', hq: 'LGE HQ', publisher: 'Marketing / Ad agency' },
+  ko: { hsad: 'HSAD HQ', corp: 'LGE 법인', hq: 'LGE HQ', publisher: '마케팅 · 광고 대행사' },
+  th: { hsad: 'HSAD HQ', corp: 'บริษัทในเครือ LGE', hq: 'LGE HQ', publisher: 'เอเจนซี่การตลาด/โฆษณา' },
+  de: { hsad: 'HSAD HQ', corp: 'LGE-Landesgesellschaft', hq: 'LGE HQ', publisher: 'Marketing- / Werbeagentur' },
+  ar: { hsad: 'HSAD HQ', corp: 'شركة LGE التابعة', hq: 'LGE HQ', publisher: 'وكالة تسويق / إعلان' },
 };
 // 화면 말 (계정 관리 · 허브 · 메일) — 다섯 언어. 예전 'Viewer (LGE HQ)' · 'Approver (corporation)' 같은 꼬리말 없이
 const ROLE_LABEL = {
@@ -57,14 +57,14 @@ const capsOf = (role) => (ROLES[role] ? [...ROLES[role].caps] : []);
 const LEGACY = { operator: 'editor', approver: 'manager', channel: 'editor' };
 const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
 const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같은 법인 — 계정이 볼 수 있는 범위(담당 법인)
-// 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + LGE HQ (2026-12-10) + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
+// 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + LGE HQ (2026-12-10) + HSAD + 마케팅 · 광고 대행사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
 //   hq 는 소속일 뿐 담당 법인(CORPS)이 아니다 — HQ 로 가입한 사람이 무엇을 볼지는 승인할 때 관리자가 고른다
 const ORGS = [...CORPS, 'hq', 'hsad', 'hsadth', 'other'];   // hsadth = HSAD TH (HSAD 태국, 2026-12-10 — 태국 Shopee 제작)
 // 소속 법인 이름 (2026-12-02 피드백 — 가입 · 계정 화면 · 메일): LG전자 법인 코드. 담당 법인(권한) 목록은 나라 이름 그대로
 const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };
 const ORG_NAME = { ...CORP_CODE, hq: 'LGE HQ', hsad: 'HSAD', hsadth: 'HSAD TH' };   // 소속 표시 (가입 · 계정 관리 · 메일). other 는 적은 회사 이름
 // 기록 · 화면에 붙는 소속 한 줄 (2026-12-10, 「누가 만들고 누가 리뷰했나」): LGE 법인 → 「LGE TH」, HSAD → 「HSAD」(담당 법인이 하나면 「HSAD TH」),
-//   LGE HQ → 「LGE HQ」, 외부 제작사 → 회사 이름. 모르면 ''
+//   LGE HQ → 「LGE HQ」, 마케팅 · 광고 대행사 → 회사 이름. 모르면 ''
 function orgLabel(a) {
   if (!a) return '';
   const c = String(a.corporation || '').toLowerCase(), corps = Array.isArray(a.corps) ? a.corps : [];

@@ -56,7 +56,7 @@ test('share link: view and every action follow the account\'s role, corporation 
   assert.equal((await call('viewer', `${api}/file`)).status, 403, 'viewer: file');
   assert.equal((await call('viewer', `${api}/events`)).status, 200, 'viewer: Activity is readable');
 
-  // ── 에디터(제작사): 보기 · Activity · 엑셀 받기(지금 규칙) · Fix 는 되고, 승인 · 수정 요청 · 빼기 · 체크리스트는 안 된다 ──
+  // ── 에디터(HSAD TH): 보기 · Activity · 엑셀 받기(지금 규칙) · Fix 는 되고, 승인 · 수정 요청 · 빼기 · 체크리스트는 안 된다 ──
   const m = await call('maker', api);
   assert.equal(m.status, 200);
   assert.equal(m.body.dl, true, 'editor: Excel download stays (bulk.download + corporation)');

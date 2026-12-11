@@ -27,11 +27,11 @@ function all(lang) {
     ['code', mail.buildAuthCode({ code: '482913', email: 'a@example.com', lang })],
     ['code (password)', mail.buildAuthCode({ code: '482913', email: 'a@example.com', lang, purpose: 'password' })],
     ...mail.ACC_KINDS.map((k) => [`account ${k}`, mail.buildAccountMail(k, facts, lang)]),
-    // 12/9 뒤에 생기거나 바뀐 메일 (2026-12-10): 관리자 가입 알림 · 접수 · 승인 · 권한 변경 — LGE HQ · HSAD TH 소속 줄, 직접 적은 팀 · 제작사
+    // 12/9 뒤에 생기거나 바뀐 메일 (2026-12-10): 관리자 가입 알림 · 접수 · 승인 · 권한 변경 — LGE HQ · HSAD TH 소속 줄, 직접 적은 팀 · 대행사
     ...['signup_admin', 'signup_received', 'approved', 'access_changed'].flatMap((k) => [
       [`account ${k} (LGE HQ)`, mail.buildAccountMail(k, { ...facts, name: 'Jaeyoung Kang', email: 'jaeyoung.k@example.com', corporation: 'LGE HQ', team: 'D2C Contents team', role: 'Admin', access: 'All corporations' }, lang)],
       [`account ${k} (HSAD TH)`, mail.buildAccountMail(k, { ...facts, corporation: 'HSAD TH', team: 'Shopee Content', access: 'Thailand' }, lang)],
-      [`account ${k} (production company)`, mail.buildAccountMail(k, { ...facts, corporation: 'Bangkok Studio', team: 'Others' }, lang)],
+      [`account ${k} (marketing agency)`, mail.buildAccountMail(k, { ...facts, corporation: 'Bangkok Studio', team: 'Others' }, lang)],
     ]),
     ['import done', mail.buildImportDone({ id: 'imp_1', corp: 'LGETH · LGESG', file: 'products.xlsx', total: 12, counts: { added: 8, recrawled: 2, skipped: 1, failed: 1 } }, lang === 'ko' ? 'ko' : 'en')],
   ];
