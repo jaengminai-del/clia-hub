@@ -44,7 +44,7 @@ test('roles on the review screens: hidden buttons, my to-do number, change notes
     body: JSON.stringify({ rows: [7], action: 'changes', comment: 'Wrong capacity in the title', annotations: [{ n: 1, x: .1, y: .2, w: .3, h: .1, slice: 1, comment: 'Says 10 kg' }, { n: 2, x: .5, y: .6, w: .2, h: .1, slice: 2, comment: 'Old logo' }] }) })).status, api), 200);
   await rev0.context().close();
 
-  // ── 에디터(제작사) · 작업 화면 ──
+  // ── 에디터(HSAD TH) · 작업 화면 ──
   const ed = await open('maker', jobUrl);
   await ed.waitForSelector('#rvTodo');
   assert.deepEqual(await ed.locator('#rvTodo').evaluate((b) => [b.firstChild.textContent, b.querySelector('b').textContent, b.disabled]), ['Changes requested', '2', false]);

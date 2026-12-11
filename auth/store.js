@@ -123,7 +123,7 @@ function profileFields(p) {
   if (org === 'other') { const known = orgOf(p.co); if (known) org = known; else co = canon('companies', p.co); }
   return { firstName: p.fn, lastName: p.ln, name: `${p.fn} ${p.ln}`.trim(), corporation: org, ...(org === 'other' ? { company: co } : {}), team: canon('teams', p.tm) };
 }
-/** 가입 (2026-12-02 피드백): 메일(= ID) · 비밀번호 · 이름(first · last) · 팀 · 소속 법인(LG전자 법인 · HSAD · 외부 제작사 이름). 역할은 관리자가 승인하면서.
+/** 가입 (2026-12-02 피드백): 메일(= ID) · 비밀번호 · 이름(first · last) · 팀 · 소속 법인(LG전자 법인 · HSAD · 마케팅 대행사 이름). 역할은 관리자가 승인하면서.
  *  같은 메일 불가 · 승인 대기. 첫 관리자(AUTH_ADMIN_EMAILS)면 바로 admin */
 async function signup({ email, firstName, lastName, password, corporation, company, team, lang, join, noCode }) {
   await load();
@@ -316,9 +316,11 @@ async function tempPassword(actor, id) {
   return { account: a, temp };
 }
 
+const FIXED_COMPANY = { hsadth: 'HSAD TH', hsad: 'HSAD' };   // 회사가 정해진 소속
 /** 관리자 변경: approve(역할 · 법인) · reject · update(역할 · 법인 · 이름 · 소속) · suspend · activate. 마지막 admin 은 중지 · 강등 불가 */
 async function change(actor, id, op, { role, corps, org, name, team, corporation, company } = {}) {
   await load();
+  const orgGiven = org != null;   // 예전 이름 channel 이 붙이는 그룹은 회사 이름을 묻지 않는다
   if (role === 'channel' && org == null) org = 'publisher';   // 예전 이름도 받는다 (operator → editor · approver → manager · channel → editor + 게시)
   if (role) role = roles.roleOf(role) || role;
   const a = byId(id); if (!a) return { error: 'not_found', status: 404 };
@@ -340,7 +342,17 @@ async function change(actor, id, op, { role, corps, org, name, team, corporation
       if (o === 'other' && !co) return { error: 'company_required' };
       let o2 = o, co2 = '';
       if (o === 'other') { const known = orgOf(co); if (known) o2 = known; else co2 = canon('companies', co); }
-      if (o2 !== (a.corporation || '') || co2 !== (a.company || '')) corp = { corporation: o2, company: co2 };
+      if (o2 !== (a.corporation || '') || (o2 === 'other' && co2 !== (a.company || ''))) corp = { corporation: o2, company: co2 };
+    }
+    // 그룹 Marketing agency(publisher)는 회사 이름이 있어야 한다 (2026-12-11 장혁님). HSAD TH · HSAD 소속은 회사가 정해져 있다
+    let pubCo = '';
+    if (orgGiven && roles.orgOf(org) === 'publisher') {
+      const o = corp ? corp.corporation : (a.corporation || ''), have = corp ? corp.company : (a.company || '');
+      if (!FIXED_COMPANY[o]) {
+        const co = o === 'other' ? have : (String(company || '').trim().slice(0, 80) || have);
+        if (!co) return { error: 'company_required' };
+        if (o !== 'other') pubCo = canon('companies', co);
+      }
     }
     const before = { role: a.role, corps: a.corps, org: a.org || '', status: a.status };
     if (role) delete a.roleCheck;   // 관리자가 역할을 골라 저장했다 → 「역할 확인 필요」 풀림
@@ -348,6 +360,7 @@ async function change(actor, id, op, { role, corps, org, name, team, corporation
       ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}), ...(op === 'update' && a.peerId ? { localRole: true } : {}) });   // 운영 계정의 사본이면 staging 에만 남는 역할 · 법인
     const was = { corporation: a.corporation || '', company: a.company || '' };
     if (corp) { a.corporation = corp.corporation; if (corp.company) a.company = corp.company; else delete a.company; }
+    if (pubCo) a.company = pubCo;
     saveA();
     const same = before.role === a.role && String(before.corps) === String(a.corps) && before.org === (a.org || '') && !name && !(team != null && String(team).trim());
     if (corp) logEvent('corp_change', actor, a.id, { before: was, after: { corporation: a.corporation, company: a.company || '' } });
@@ -425,7 +438,7 @@ async function useToken(raw, password, profile) {
 //   링크 글자는 관리자 목록에서 다시 복사하려고 그대로 둔다 (관리자만 본다 — 여러 사람에게 나눠 주는 링크라 1명용 토큰처럼 해시만 두지 않는다)
 const JOIN_ORGS = ['hsadth', ...roles.CORPS], JOIN_ROLES = ['editor', 'manager', 'viewer'];
 const JOIN_DAYS = 14, JOIN_MAX_DAYS = 30;
-const joinGroup = (org) => (org === 'hsadth' ? 'publisher' : 'corp');   // 소속 구분: HSAD TH → 제작사 · LGE 법인 → LGE Subsidiary (어드민 orgGuess 와 같다)
+const joinGroup = (org) => (org === 'hsadth' ? 'publisher' : 'corp');   // 소속 구분: HSAD TH → 마케팅 대행사 · LGE 법인 → LGE Subsidiary (어드민 orgGuess 와 같다)
 function liveJoin(raw) {
   const r = String(raw || '');
   if (!J || r.length < 20 || r.length > 64) return null;
