@@ -171,7 +171,7 @@ test('admin page in a browser: big title and tab say "Admin" (Korean 「관리�
   assert.deepEqual(errs, []);
 });
 
-test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiary · LGE HQ · Marketing agency (no BU); approval window guesses from the corporation (HSAD TH and Others companies → Marketing agency)', { skip: !pw && 'playwright not installed' }, async (t) => {
+test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiary · LGE HQ · Marketing / Ad agency (no BU); approval window guesses from the corporation (HSAD TH and Others companies → Marketing / Ad agency)', { skip: !pw && 'playwright not installed' }, async (t) => {
   const { ava, ben, pat, sid } = await people(t);
   const mk = (email, firstName, lastName, corporation, company) => store.signup({ email, firstName, lastName, password: 'correct horse 1', corporation, company, team: 'OBS' }).then((r) => r.account);
   const som = await mk('som.th@hsad.example', 'Som', 'Chai', 'hsadth');
@@ -187,7 +187,7 @@ test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiar
   const page = await ctx.newPage();
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   const groups = async () => page.locator('#fO option').evaluateAll((xs) => xs.map((x) => [x.value, x.textContent]));
-  for (const [lang, names] of [['en', ['HSAD HQ', 'LGE Subsidiary', 'LGE HQ', 'Marketing agency']], ['ko', ['HSAD HQ', 'LGE 법인', 'LGE HQ', '마케팅 대행사']]]) {
+  for (const [lang, names] of [['en', ['HSAD HQ', 'LGE Subsidiary', 'LGE HQ', 'Marketing / Ad agency']], ['ko', ['HSAD HQ', 'LGE 법인', 'LGE HQ', '마케팅 · 광고 대행사']]]) {
     await page.goto(base + '/admin/accounts/?lang=' + lang);
     await page.waitForSelector('#rows tr[data-id]');
     // 목록: 저장된 그룹(corp)이 새 이름으로
@@ -199,13 +199,13 @@ test('group names in a browser (2026-12-10): Group list HSAD HQ · LGE Subsidiar
       assert.deepEqual(await groups(), [['', '—'], ...['hsad', 'corp', 'hq', 'publisher'].map((k, i) => [k, names[i]])], lang);
       assert.equal(await page.locator('#fO').inputValue(), want, `${lang} ${a.email}`);
       if (a === som) assert.deepEqual(await page.locator('#fC input:checked').evaluateAll((xs) => xs.map((x) => x.value)), ['th'], 'HSAD TH still sees Thailand by default');
-      // 회사 이름 칸 (2026-12-11): Marketing agency 일 때만. HSAD TH · Others 는 정해진 이름(고칠 수 없음)
+      // 회사 이름 칸 (2026-12-11): Marketing / Ad agency 일 때만. HSAD TH · Others 는 정해진 이름(고칠 수 없음)
       const co = { som: 'HSAD TH', kim: 'Bangkok Studio' }[a === som ? 'som' : a === kim ? 'kim' : ''];
       assert.equal(await page.locator('#fCoW').isVisible(), !!co, `${lang} ${a.email} company field`);
       if (co) { assert.equal(await page.locator('#fCo').inputValue(), co); assert.equal(await page.locator('#fCo').evaluate((x) => x.readOnly), true); }
       await page.locator('#bX').click();
     }
-    // LGE HQ 소속을 Marketing agency 로: 칸이 나오고 비우면 승인 안 됨
+    // LGE HQ 소속을 Marketing / Ad agency 로: 칸이 나오고 비우면 승인 안 됨
     await page.locator(`#rows button[data-m="${hqp.id}"]`).click();
     await page.waitForSelector('#dlg:not([hidden]) #fO');
     await page.locator('#fR').selectOption('editor');
