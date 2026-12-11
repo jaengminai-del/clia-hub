@@ -280,7 +280,34 @@ test('insights: weekly issue + card fields (adoption, confidence, verdict, actio
   assert.equal((await call('GET', P, { sid: admin })).json.issue, undefined, 'no issue → the block is hidden');
   const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
   assert.match(html, /<section class="clia-card cp-iss" id="iss" hidden><\/section>/);
-  for (const k of ['wVol', 'wShare', 'wUse', 'wHow', 'wRole', 'wConf', 'wVerd']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
+  for (const k of ['wVol', 'wUse', 'wHow', 'wRole', 'wConf', 'wVerd']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
+  assert.doesNotMatch(html, /issShare|wShare|wCopied/, 'no share button in the issue header');
+  for (const k of ['wAdS', 'wAdL']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
+});
+
+const koMainOf = (html) => html.slice(html.indexOf(' ko:{title:'), html.indexOf(' th:{title:'));
+
+test('competitors page: plain Korean labels a first-time marketer reads at once', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  const ko = html.slice(html.indexOf("  ko:{wVol:"), html.indexOf("  th:{wVol:"));
+  assert.match(ko, /wConf:\{strong:'여러 브랜드에서 확인',medium:'일부에서 확인',weak:'사례 부족'\}/);
+  assert.match(ko, /wVerd:\{adopt:'도입 권장',adapt:'변형 적용',avoid:'도입 비권장',watch:'관찰'\}/);
+  assert.match(ko, /wRole:\{marketing:'마케팅 할 일',content:'콘텐츠 제작 할 일'\}/);
+  assert.match(ko, /wDue:'\{d\}까지'/);
+  assert.match(ko, /wUse:'우리 적용',wHow:'이 자료는 어떻게 만들었나'/);
+  assert.match(ko, /wAdS:'경쟁사 \{m\}개 중 \{n\}개',wAdL:'LG \{m\}개 중 \{n\}개'/);
+  assert.match(html, /iLg:'LG 적용'/);
+  // report tone: no casual endings (~하자, ~해요, ~다, ~세요) in Korean labels
+  const koTx = [' ko:{title:', 'ko:{sync:', 'ko:{play:', '  ko:{iChg:'].map((k) => { const i = html.indexOf(k); return html.slice(i, html.indexOf('\n', i + 4)); });
+  for (const v of [...koTx, koMainOf(html), ko].join('\n').match(/'[^']*'/g)) assert.doesNotMatch(v.slice(1, -1).trim(), /(하자|말자|[어아해]요|세요|니다|다)\.?$/, 'report tone: ' + v);
+  const koMain = koMainOf(html);
+  assert.doesNotMatch(koMain, /'[^']*(갤러리|PDP|슬롯|프레임|KV)[^']*'/, 'no gallery/PDP/slot/frame/KV jargon in Korean labels');
+  assert.match(koMain, /area:\{g:'상품 사진',d:'상품 설명'/);
+  assert.match(koMain, /kv:'대표 이미지'/);
+  // country codes stay in the data; the screen shows names in the page language
+  assert.match(html, /new Intl\.DisplayNames\(\[L\],\{type:'region'\}\)/);
+  assert.match(html, /x\.cc&&ccN\(x\.cc\)/);
+  assert.match(html, /<small class="cp-ad-s">/, 'a plain line under the big number');
   assert.match(html, /class="cp-sk" loading="lazy"/, 'thumbnails show a skeleton until loaded');
 });
 

@@ -44,59 +44,59 @@
 <script>
 const TX={
  en:{title:'Competitor content',all:'All',q:'Brand, model, image label, title',mkAll:'All markets',brAll:'All brands',dtAll:'All capture dates',reset:'Reset',
-  pdp:'PDP',store:'Shop-in-shop',stores:'Stores',imgs:'{n} images',period:'Period',days:'{n} capture days',mks:'{n} marketplaces',brands:'{n} competitor brands',lgRef:'LG reference {n}',
-  ins:'Insights',area:{g:'Gallery',d:'PDP description',s:'Shop-in-shop'},bxc:'Brand × country',common:'Same across countries',noCmp:'Can’t compare',modules:'{n} modules',
+  pdp:'Product pages',store:'Shop-in-shop',stores:'Stores',imgs:'{n} images',period:'Period',days:'{n} capture days',mks:'{n} marketplaces',brands:'{n} competitor brands',lgRef:'LG reference {n}',
+  ins:'Insights',area:{g:'Product photos',d:'Product description',s:'Shop-in-shop'},bxc:'Brand × country',common:'Same across countries',noCmp:'Can’t compare',modules:'{n} modules',
   dist:'Type distribution',pat:'Repeated content',lvl:{image:'Same image',layout:'Same layout'},places:'{p} places · {n} images',pos:'#{n}',
   sc:{g:{'':'All',brand:'Brand standard',platform:'Market-wide',cross:'Cross-brand'},s:{'':'All','brand-multi':'Same across countries',brand:'One country only',platform:'One country, several brands',cross:'Several countries and brands'}},
-  wall:'Visuals by type',list:{g:'PDPs {n}',d:'PDPs {n}',s:'Stores {n}'},gal:'Gallery',desc:'Description',mod:'Modules',full:'Full page',
+  wall:'Visuals by type',list:{g:'Product pages {n}',d:'Product pages {n}',s:'Stores {n}'},gal:'Product photos',desc:'Description',mod:'Modules',full:'Full page',
   reviews:'reviews',text:'Text {n} chars',empty:'Empty',none:'Nothing here',nothing:'None',fail:'Couldn’t load. Refresh to try again.',forbidden:'Admins only.',login_required:'Sign in as an admin.',
-  link:'Banner link',open:'PDP',openS:'Store',inList:'Show in list',where:'Found in',close:'Close',
+  link:'Banner link',open:'Product page',openS:'Store',inList:'Show in list',where:'Found in',close:'Close',
   bg:{chinese:'Chinese brand',direct:'Direct rival',lg:'LG'},
-  t:{promo_price:'Price · deal',gift_bundle:'Gift',delivery_install:'Delivery · install',warranty_service:'Warranty · service',notice:'Notice',product_shot:'Product shot',kv:'KV',lifestyle:'Lifestyle',video:'Video',
+  t:{promo_price:'Price · deal',gift_bundle:'Gift',delivery_install:'Delivery · install',warranty_service:'Warranty · service',notice:'Notice',product_shot:'Product photo',kv:'Main image',lifestyle:'Lifestyle',video:'Video',
    feature:'Feature',feature_summary:'Feature summary',comparison:'Comparison',spec:'Spec',size_lineup:'Size lineup',howto:'How-to',review_ugc:'Review',brand_trust:'Brand trust',certification:'Certification · label',other:'Other'}},
  ko:{title:'경쟁사 콘텐츠',all:'전체',q:'브랜드·모델·이미지 라벨·상품명',mkAll:'마켓 전체',brAll:'브랜드 전체',dtAll:'캡처일 전체',reset:'초기화',
-  pdp:'PDP',store:'샵인샵',stores:'스토어',imgs:'이미지 {n}장',period:'기간',days:'캡처일 {n}일',mks:'마켓플레이스 {n}',brands:'경쟁 브랜드 {n}',lgRef:'LG 기준 {n}',
-  ins:'인사이트',area:{g:'갤러리',d:'PDP 설명',s:'샵인샵'},bxc:'브랜드 × 국가',common:'국가 공통',noCmp:'비교 불가',modules:'모듈 {n}',
-  dist:'유형 분포',pat:'반복 콘텐츠',lvl:{image:'같은 이미지',layout:'같은 레이아웃'},places:'{p}곳 {n}장',pos:'{n}번',
+  pdp:'상품 페이지',store:'샵인샵',stores:'스토어',imgs:'이미지 {n}장',period:'기간',days:'캡처일 {n}일',mks:'마켓플레이스 {n}',brands:'경쟁 브랜드 {n}',lgRef:'LG 기준 {n}',
+  ins:'인사이트',area:{g:'상품 사진',d:'상품 설명',s:'샵인샵'},bxc:'브랜드 × 국가',common:'국가 공통',noCmp:'비교 불가',modules:'모듈 {n}',
+  dist:'유형 분포',pat:'반복 콘텐츠',lvl:{image:'같은 이미지',layout:'같은 레이아웃'},places:'{p}곳 {n}장',pos:'{n}번째 자리',
   sc:{g:{'':'전체',brand:'브랜드 표준',platform:'마켓 공통',cross:'여러 브랜드'},s:{'':'전체','brand-multi':'국가 공통',brand:'한 나라만',platform:'같은 나라 여러 브랜드',cross:'여러 나라·브랜드'}},
-  wall:'유형별 비주얼',list:{g:'PDP {n}',d:'PDP {n}',s:'스토어 {n}'},gal:'갤러리',desc:'설명',mod:'모듈',full:'전체 화면',
-  reviews:'리뷰',text:'텍스트 {n}자',empty:'비어 있음',none:'해당 없음',nothing:'없음',fail:'불러오지 못했어요. 새로고침해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.',
-  link:'배너 링크',open:'PDP',openS:'스토어',inList:'목록에서 보기',where:'나온 곳',close:'닫기',
+  wall:'유형별 비주얼',list:{g:'상품 페이지 {n}',d:'상품 페이지 {n}',s:'스토어 {n}'},gal:'상품 사진',desc:'설명',mod:'모듈',full:'전체 화면',
+  reviews:'리뷰',text:'텍스트 {n}자',empty:'비어 있음',none:'해당 없음',nothing:'없음',fail:'불러오기 실패 · 새로고침 필요',forbidden:'관리자 전용',login_required:'관리자 로그인 필요',
+  link:'배너 링크',open:'상품 페이지',openS:'스토어',inList:'목록에서 보기',where:'나온 곳',close:'닫기',
   bg:{chinese:'중국 브랜드',direct:'직접 경쟁',lg:'LG'},
-  t:{promo_price:'가격·할인',gift_bundle:'사은품',delivery_install:'배송·설치',warranty_service:'보증·AS',notice:'공지',product_shot:'제품컷',kv:'KV',lifestyle:'라이프스타일',video:'영상',
+  t:{promo_price:'가격·할인',gift_bundle:'사은품',delivery_install:'배송·설치',warranty_service:'보증·AS',notice:'공지',product_shot:'제품 사진',kv:'대표 이미지',lifestyle:'라이프스타일',video:'영상',
    feature:'기능',feature_summary:'기능 요약',comparison:'비교',spec:'스펙',size_lineup:'사이즈 라인업',howto:'사용법',review_ugc:'리뷰',brand_trust:'브랜드 신뢰',certification:'인증·라벨',other:'기타'}},
  th:{title:'คอนเทนต์คู่แข่ง',all:'ทั้งหมด',q:'แบรนด์ รุ่น ป้ายรูป ชื่อสินค้า',mkAll:'ทุกมาร์เก็ต',brAll:'ทุกแบรนด์',dtAll:'ทุกวันที่เก็บ',reset:'รีเซ็ต',
-  pdp:'PDP',store:'ช็อปอินช็อป',stores:'ร้าน',imgs:'{n} รูป',period:'ช่วงเวลา',days:'เก็บ {n} วัน',mks:'{n} มาร์เก็ตเพลส',brands:'แบรนด์คู่แข่ง {n}',lgRef:'LG อ้างอิง {n}',
-  ins:'อินไซต์',area:{g:'แกลเลอรี',d:'รายละเอียด PDP',s:'ช็อปอินช็อป'},bxc:'แบรนด์ × ประเทศ',common:'ซ้ำข้ามประเทศ',noCmp:'เทียบไม่ได้',modules:'{n} โมดูล',
+  pdp:'หน้าสินค้า',store:'ช็อปอินช็อป',stores:'ร้าน',imgs:'{n} รูป',period:'ช่วงเวลา',days:'เก็บ {n} วัน',mks:'{n} มาร์เก็ตเพลส',brands:'แบรนด์คู่แข่ง {n}',lgRef:'LG อ้างอิง {n}',
+  ins:'อินไซต์',area:{g:'รูปสินค้า',d:'รายละเอียดสินค้า',s:'ช็อปอินช็อป'},bxc:'แบรนด์ × ประเทศ',common:'ซ้ำข้ามประเทศ',noCmp:'เทียบไม่ได้',modules:'{n} โมดูล',
   dist:'สัดส่วนประเภท',pat:'คอนเทนต์ที่ซ้ำ',lvl:{image:'รูปเดียวกัน',layout:'เลย์เอาต์เดียวกัน'},places:'{p} ที่ · {n} รูป',pos:'#{n}',
   sc:{g:{'':'ทั้งหมด',brand:'มาตรฐานแบรนด์',platform:'ทั่วมาร์เก็ต',cross:'หลายแบรนด์'},s:{'':'ทั้งหมด','brand-multi':'ซ้ำข้ามประเทศ',brand:'ประเทศเดียว',platform:'ประเทศเดียว หลายแบรนด์',cross:'หลายประเทศและแบรนด์'}},
-  wall:'ภาพตามประเภท',list:{g:'PDP {n}',d:'PDP {n}',s:'ร้าน {n}'},gal:'แกลเลอรี',desc:'รายละเอียด',mod:'โมดูล',full:'ทั้งหน้า',
+  wall:'ภาพตามประเภท',list:{g:'หน้าสินค้า {n}',d:'หน้าสินค้า {n}',s:'ร้าน {n}'},gal:'รูปสินค้า',desc:'รายละเอียด',mod:'โมดูล',full:'ทั้งหน้า',
   reviews:'รีวิว',text:'ข้อความ {n} ตัวอักษร',empty:'ว่าง',none:'ไม่มีรายการ',nothing:'ไม่มี',fail:'โหลดไม่ได้ ลองรีเฟรช',forbidden:'สำหรับผู้ดูแลเท่านั้น',login_required:'เข้าสู่ระบบด้วยบัญชีผู้ดูแล',
-  link:'ลิงก์แบนเนอร์',open:'PDP',openS:'ร้าน',inList:'ดูในรายการ',where:'พบที่',close:'ปิด',
+  link:'ลิงก์แบนเนอร์',open:'หน้าสินค้า',openS:'ร้าน',inList:'ดูในรายการ',where:'พบที่',close:'ปิด',
   bg:{chinese:'แบรนด์จีน',direct:'คู่แข่งโดยตรง',lg:'LG'},
-  t:{promo_price:'ราคา·ส่วนลด',gift_bundle:'ของแถม',delivery_install:'จัดส่ง·ติดตั้ง',warranty_service:'รับประกัน·บริการ',notice:'ประกาศ',product_shot:'ภาพสินค้า',kv:'KV',lifestyle:'ไลฟ์สไตล์',video:'วิดีโอ',
+  t:{promo_price:'ราคา·ส่วนลด',gift_bundle:'ของแถม',delivery_install:'จัดส่ง·ติดตั้ง',warranty_service:'รับประกัน·บริการ',notice:'ประกาศ',product_shot:'ภาพสินค้า',kv:'ภาพหลัก',lifestyle:'ไลฟ์สไตล์',video:'วิดีโอ',
    feature:'ฟีเจอร์',feature_summary:'สรุปฟีเจอร์',comparison:'เปรียบเทียบ',spec:'สเปก',size_lineup:'ไลน์อัปขนาด',howto:'วิธีใช้',review_ugc:'รีวิว',brand_trust:'ความน่าเชื่อถือแบรนด์',certification:'การรับรอง·ฉลาก',other:'อื่นๆ'}},
  de:{title:'Wettbewerber-Content',all:'Alle',q:'Marke, Modell, Bildlabel, Titel',mkAll:'Alle Marktplätze',brAll:'Alle Marken',dtAll:'Alle Erfassungstage',reset:'Zurücksetzen',
-  pdp:'PDP',store:'Shop-in-Shop',stores:'Shops',imgs:'{n} Bilder',period:'Zeitraum',days:'{n} Erfassungstage',mks:'{n} Marktplätze',brands:'{n} Wettbewerbsmarken',lgRef:'LG-Referenz {n}',
-  ins:'Insights',area:{g:'Galerie',d:'PDP-Beschreibung',s:'Shop-in-Shop'},bxc:'Marke × Land',common:'Länderübergreifend gleich',noCmp:'Kein Vergleich',modules:'{n} Module',
+  pdp:'Produktseiten',store:'Shop-in-Shop',stores:'Shops',imgs:'{n} Bilder',period:'Zeitraum',days:'{n} Erfassungstage',mks:'{n} Marktplätze',brands:'{n} Wettbewerbsmarken',lgRef:'LG-Referenz {n}',
+  ins:'Insights',area:{g:'Produktfotos',d:'Produktbeschreibung',s:'Shop-in-Shop'},bxc:'Marke × Land',common:'Länderübergreifend gleich',noCmp:'Kein Vergleich',modules:'{n} Module',
   dist:'Typverteilung',pat:'Wiederholter Content',lvl:{image:'Gleiches Bild',layout:'Gleiches Layout'},places:'{p} Orte · {n} Bilder',pos:'#{n}',
   sc:{g:{'':'Alle',brand:'Markenstandard',platform:'Marktplatzweit',cross:'Markenübergreifend'},s:{'':'Alle','brand-multi':'Länderübergreifend gleich',brand:'Nur ein Land',platform:'Ein Land, mehrere Marken',cross:'Mehrere Länder und Marken'}},
-  wall:'Visuals nach Typ',list:{g:'PDPs {n}',d:'PDPs {n}',s:'Shops {n}'},gal:'Galerie',desc:'Beschreibung',mod:'Module',full:'Ganze Seite',
+  wall:'Visuals nach Typ',list:{g:'Produktseiten {n}',d:'Produktseiten {n}',s:'Shops {n}'},gal:'Produktfotos',desc:'Beschreibung',mod:'Module',full:'Ganze Seite',
   reviews:'Bewertungen',text:'Text {n} Zeichen',empty:'Leer',none:'Keine Einträge',nothing:'Keine',fail:'Laden fehlgeschlagen. Bitte neu laden.',forbidden:'Nur für Admins.',login_required:'Als Admin anmelden.',
-  link:'Banner-Link',open:'PDP',openS:'Shop',inList:'In der Liste zeigen',where:'Fundorte',close:'Schließen',
+  link:'Banner-Link',open:'Produktseite',openS:'Shop',inList:'In der Liste zeigen',where:'Fundorte',close:'Schließen',
   bg:{chinese:'Chinesische Marke',direct:'Direkter Wettbewerber',lg:'LG'},
-  t:{promo_price:'Preis · Angebot',gift_bundle:'Zugabe',delivery_install:'Lieferung · Montage',warranty_service:'Garantie · Service',notice:'Hinweis',product_shot:'Produktbild',kv:'KV',lifestyle:'Lifestyle',video:'Video',
+  t:{promo_price:'Preis · Angebot',gift_bundle:'Zugabe',delivery_install:'Lieferung · Montage',warranty_service:'Garantie · Service',notice:'Hinweis',product_shot:'Produktfoto',kv:'Hauptbild',lifestyle:'Lifestyle',video:'Video',
    feature:'Funktion',feature_summary:'Funktionsübersicht',comparison:'Vergleich',spec:'Technische Daten',size_lineup:'Größen',howto:'Anleitung',review_ugc:'Bewertung',brand_trust:'Markenvertrauen',certification:'Zertifikat · Label',other:'Sonstiges'}},
  ar:{title:'محتوى المنافسين',all:'الكل',q:'العلامة، الطراز، وسم الصورة، العنوان',mkAll:'كل الأسواق',brAll:'كل العلامات',dtAll:'كل تواريخ الالتقاط',reset:'إعادة ضبط',
-  pdp:'PDP',store:'متجر داخل متجر',stores:'المتاجر',imgs:'{n} صورة',period:'الفترة',days:'{n} أيام التقاط',mks:'{n} أسواق',brands:'{n} علامات منافسة',lgRef:'مرجع LG ‏{n}',
-  ins:'رؤى',area:{g:'المعرض',d:'وصف PDP',s:'متجر داخل متجر'},bxc:'العلامة × الدولة',common:'متكرر بين الدول',noCmp:'لا مقارنة',modules:'{n} وحدات',
+  pdp:'صفحات المنتج',store:'متجر داخل متجر',stores:'المتاجر',imgs:'{n} صورة',period:'الفترة',days:'{n} أيام التقاط',mks:'{n} أسواق',brands:'{n} علامات منافسة',lgRef:'مرجع LG ‏{n}',
+  ins:'رؤى',area:{g:'صور المنتج',d:'وصف المنتج',s:'متجر داخل متجر'},bxc:'العلامة × الدولة',common:'متكرر بين الدول',noCmp:'لا مقارنة',modules:'{n} وحدات',
   dist:'توزيع الأنواع',pat:'محتوى متكرر',lvl:{image:'الصورة نفسها',layout:'التخطيط نفسه'},places:'{p} مواضع · {n} صورة',pos:'#{n}',
   sc:{g:{'':'الكل',brand:'معيار العلامة',platform:'على مستوى السوق',cross:'عدة علامات'},s:{'':'الكل','brand-multi':'متكرر بين الدول',brand:'دولة واحدة فقط',platform:'دولة واحدة، عدة علامات',cross:'عدة دول وعلامات'}},
-  wall:'المرئيات حسب النوع',list:{g:'PDP ‏{n}',d:'PDP ‏{n}',s:'المتاجر {n}'},gal:'المعرض',desc:'الوصف',mod:'الوحدات',full:'الصفحة كاملة',
+  wall:'المرئيات حسب النوع',list:{g:'صفحات المنتج {n}',d:'صفحات المنتج {n}',s:'المتاجر {n}'},gal:'صور المنتج',desc:'الوصف',mod:'الوحدات',full:'الصفحة كاملة',
   reviews:'تقييمات',text:'نص {n} حرفًا',empty:'فارغ',none:'لا عناصر',nothing:'لا شيء',fail:'تعذر التحميل. حدّث الصفحة.',forbidden:'للمسؤولين فقط.',login_required:'سجّل الدخول كمسؤول.',
-  link:'رابط اللافتة',open:'PDP',openS:'المتجر',inList:'عرض في القائمة',where:'مواضع الظهور',close:'إغلاق',
+  link:'رابط اللافتة',open:'صفحة المنتج',openS:'المتجر',inList:'عرض في القائمة',where:'مواضع الظهور',close:'إغلاق',
   bg:{chinese:'علامة صينية',direct:'منافس مباشر',lg:'LG'},
-  t:{promo_price:'السعر · العرض',gift_bundle:'هدية',delivery_install:'التوصيل · التركيب',warranty_service:'الضمان · الخدمة',notice:'إشعار',product_shot:'صورة المنتج',kv:'KV',lifestyle:'نمط الحياة',video:'فيديو',
+  t:{promo_price:'السعر · العرض',gift_bundle:'هدية',delivery_install:'التوصيل · التركيب',warranty_service:'الضمان · الخدمة',notice:'إشعار',product_shot:'صورة المنتج',kv:'الصورة الرئيسية',lifestyle:'نمط الحياة',video:'فيديو',
    feature:'ميزة',feature_summary:'ملخص الميزات',comparison:'مقارنة',spec:'المواصفات',size_lineup:'المقاسات',howto:'طريقة الاستخدام',review_ugc:'تقييم',brand_trust:'ثقة العلامة',certification:'شهادة · ملصق',other:'أخرى'}},
 };
 // 샵인샵 세로 보기 문구
@@ -104,29 +104,32 @@ const TX2={en:{sync:'Scroll together',expand:'Expand',collapse:'Collapse',countr
   th:{sync:'เลื่อนพร้อมกัน',expand:'ขยาย',collapse:'ย่อ',countries:'{n} ประเทศ'},de:{sync:'Gemeinsam scrollen',expand:'Aufklappen',collapse:'Zuklappen',countries:'{n} Länder'},
   ar:{sync:'تمرير معًا',expand:'توسيع',collapse:'طي',countries:'{n} دول'}};
 // 갤러리 영상 문구
-const TX3={en:{play:'Play video',frames:'Frames'},ko:{play:'영상 재생',frames:'프레임'},th:{play:'เล่นวิดีโอ',frames:'เฟรม'},de:{play:'Video abspielen',frames:'Frames'},ar:{play:'تشغيل الفيديو',frames:'الإطارات'}};
+const TX3={en:{play:'Play video',frames:'Video scenes'},ko:{play:'영상 재생',frames:'영상 장면'},th:{play:'เล่นวิดีโอ',frames:'ฉากในวิดีโอ'},de:{play:'Video abspielen',frames:'Videoszenen'},ar:{play:'تشغيل الفيديو',frames:'مشاهد الفيديو'}};
 // 인사이트 카드: 줄 라벨 · 앞세우는 것
-const TX4={en:{iChg:'Change cycle',iEv:'Evidence',iSrc:'Sources',ibAll:'All brands',icAll:'All countries',iPos:'Position',iLead:'Leads with',iStr:'Strategy',iLg:'LG',iTodo:'To do',lead:{price:'Price',feature:'Features',lifestyle:'Lifestyle',benefit:'Benefits'}},
-  ko:{iChg:'바꾸는 주기',iEv:'근거',iSrc:'출처',ibAll:'브랜드 전체',icAll:'나라 전체',iPos:'입지',iLead:'앞세움',iStr:'전략',iLg:'LG',iTodo:'할 일',lead:{price:'가격',feature:'기능',lifestyle:'라이프스타일',benefit:'혜택'}},
-  th:{iChg:'รอบการเปลี่ยน',iEv:'หลักฐาน',iSrc:'แหล่งที่มา',ibAll:'ทุกแบรนด์',icAll:'ทุกประเทศ',iPos:'ตำแหน่ง',iLead:'ชูจุดเด่น',iStr:'กลยุทธ์',iLg:'LG',iTodo:'สิ่งที่ต้องทำ',lead:{price:'ราคา',feature:'ฟีเจอร์',lifestyle:'ไลฟ์สไตล์',benefit:'สิทธิประโยชน์'}},
-  de:{iChg:'Wechselrhythmus',iEv:'Belege',iSrc:'Quellen',ibAll:'Alle Marken',icAll:'Alle Länder',iPos:'Position',iLead:'Setzt auf',iStr:'Strategie',iLg:'LG',iTodo:'To-do',lead:{price:'Preis',feature:'Funktionen',lifestyle:'Lifestyle',benefit:'Vorteile'}},
-  ar:{iChg:'دورة التغيير',iEv:'الأدلة',iSrc:'المصادر',ibAll:'كل العلامات',icAll:'كل الدول',iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
+const TX4={en:{iChg:'Change cycle',iEv:'Evidence',iSrc:'Sources',ibAll:'All brands',icAll:'All countries',iPos:'Position',iLead:'Leads with',iStr:'Strategy',iLg:'LG move',iTodo:'To do',lead:{price:'Price',feature:'Features',lifestyle:'Lifestyle',benefit:'Benefits'}},
+  ko:{iChg:'바꾸는 주기',iEv:'근거',iSrc:'출처',ibAll:'브랜드 전체',icAll:'나라 전체',iPos:'입지',iLead:'앞세움',iStr:'전략',iLg:'LG 적용',iTodo:'할 일',lead:{price:'가격',feature:'기능',lifestyle:'라이프스타일',benefit:'혜택'}},
+  th:{iChg:'รอบการเปลี่ยน',iEv:'หลักฐาน',iSrc:'แหล่งที่มา',ibAll:'ทุกแบรนด์',icAll:'ทุกประเทศ',iPos:'ตำแหน่ง',iLead:'ชูจุดเด่น',iStr:'กลยุทธ์',iLg:'LG ทำอะไร',iTodo:'สิ่งที่ต้องทำ',lead:{price:'ราคา',feature:'ฟีเจอร์',lifestyle:'ไลฟ์สไตล์',benefit:'สิทธิประโยชน์'}},
+  de:{iChg:'Wechselrhythmus',iEv:'Belege',iSrc:'Quellen',ibAll:'Alle Marken',icAll:'Alle Länder',iPos:'Position',iLead:'Setzt auf',iStr:'Strategie',iLg:'LG-Schritt',iTodo:'To-do',lead:{price:'Preis',feature:'Funktionen',lifestyle:'Lifestyle',benefit:'Vorteile'}},
+  ar:{iChg:'دورة التغيير',iEv:'الأدلة',iSrc:'المصادر',ibAll:'كل العلامات',icAll:'كل الدول',iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'ما تطبّقه LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
 // 주간 발행물: 이번 호 · 큰 숫자 · 배지 · 역할별 할 일
-const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wShare:'Share',wCopied:'Link copied',wUse:'Use this',wHow:'How we make this',wValid:'Valid until {d}',wDue:'by {d}',
-  wRole:{marketing:'Marketing',content:'Content'},wConf:{strong:'Strong evidence',medium:'Medium evidence',weak:'Weak evidence'},wVerd:{adopt:'Adopt',adapt:'Adapt',avoid:'Avoid',watch:'Watch'},wMth:{cycle:'Cycle',countries:'Countries',criteria:'Criteria',limits:'Limits'}},
-  ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wShare:'공유',wCopied:'링크 복사됨',wUse:'이렇게 쓰기',wHow:'어떻게 만드나',wValid:'{d}까지 유효',wDue:'~{d}',
-  wRole:{marketing:'마케팅',content:'콘텐츠'},wConf:{strong:'근거 강함',medium:'근거 보통',weak:'근거 약함'},wVerd:{adopt:'도입',adapt:'변형',avoid:'피하기',watch:'지켜보기'},wMth:{cycle:'수집 주기',countries:'나라',criteria:'기준',limits:'한계'}},
-  th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wShare:'แชร์',wCopied:'คัดลอกลิงก์แล้ว',wUse:'นำไปใช้',wHow:'วิธีจัดทำ',wValid:'ใช้ได้ถึง {d}',wDue:'ภายใน {d}',
-  wRole:{marketing:'การตลาด',content:'คอนเทนต์'},wConf:{strong:'หลักฐานแน่น',medium:'หลักฐานปานกลาง',weak:'หลักฐานน้อย'},wVerd:{adopt:'นำมาใช้',adapt:'ปรับใช้',avoid:'หลีกเลี่ยง',watch:'เฝ้าดู'},wMth:{cycle:'รอบเก็บข้อมูล',countries:'ประเทศ',criteria:'เกณฑ์',limits:'ข้อจำกัด'}},
-  de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wShare:'Teilen',wCopied:'Link kopiert',wUse:'So nutzen',wHow:'So entsteht das',wValid:'Gültig bis {d}',wDue:'bis {d}',
-  wRole:{marketing:'Marketing',content:'Content'},wConf:{strong:'Starke Belege',medium:'Mittlere Belege',weak:'Schwache Belege'},wVerd:{adopt:'Übernehmen',adapt:'Anpassen',avoid:'Vermeiden',watch:'Beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
-  ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wShare:'مشاركة',wCopied:'تم نسخ الرابط',wUse:'استخدم هذا',wHow:'كيف نعدّ هذا',wValid:'صالح حتى {d}',wDue:'قبل {d}',
-  wRole:{marketing:'التسويق',content:'المحتوى'},wConf:{strong:'أدلة قوية',medium:'أدلة متوسطة',weak:'أدلة ضعيفة'},wVerd:{adopt:'اعتماد',adapt:'تكييف',avoid:'تجنّب',watch:'مراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
+const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wUse:'Our move',wHow:'How this report was made',wAdS:'{n} of {m} rivals',wAdL:'LG {n} of {m}',wValid:'Valid until {d}',wDue:'by {d}',
+  wRole:{marketing:'Marketing to-do',content:'Content to-do'},wConf:{strong:'Seen across brands',medium:'Seen in some',weak:'Too few cases'},wVerd:{adopt:'Recommended',adapt:'Adapt',avoid:'Not recommended',watch:'Monitor'},wMth:{cycle:'Cycle',countries:'Countries',criteria:'Criteria',limits:'Limits'}},
+  ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wUse:'우리 적용',wHow:'이 자료는 어떻게 만들었나',wAdS:'경쟁사 {m}개 중 {n}개',wAdL:'LG {m}개 중 {n}개',wValid:'{d}까지 유효',wDue:'{d}까지',
+  wRole:{marketing:'마케팅 할 일',content:'콘텐츠 제작 할 일'},wConf:{strong:'여러 브랜드에서 확인',medium:'일부에서 확인',weak:'사례 부족'},wVerd:{adopt:'도입 권장',adapt:'변형 적용',avoid:'도입 비권장',watch:'관찰'},wMth:{cycle:'수집 주기',countries:'나라',criteria:'기준',limits:'한계'}},
+  th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wUse:'สิ่งที่เราทำ',wHow:'รายงานนี้จัดทำอย่างไร',wAdS:'คู่แข่ง {n} จาก {m}',wAdL:'LG {n} จาก {m}',wValid:'ใช้ได้ถึง {d}',wDue:'ภายใน {d}',
+  wRole:{marketing:'งานการตลาด',content:'งานผลิตคอนเทนต์'},wConf:{strong:'พบในหลายแบรนด์',medium:'พบในบางแบรนด์',weak:'ตัวอย่างไม่พอ'},wVerd:{adopt:'แนะนำให้ใช้',adapt:'ปรับใช้',avoid:'ไม่แนะนำ',watch:'เฝ้าติดตาม'},wMth:{cycle:'รอบเก็บข้อมูล',countries:'ประเทศ',criteria:'เกณฑ์',limits:'ข้อจำกัด'}},
+  de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wUse:'Unser Schritt',wHow:'So ist dieser Bericht entstanden',wAdS:'{n} von {m} Wettbewerbern',wAdL:'LG {n} von {m}',wValid:'Gültig bis {d}',wDue:'bis {d}',
+  wRole:{marketing:'Marketing-Aufgabe',content:'Content-Aufgabe'},wConf:{strong:'Bei vielen Marken gesehen',medium:'Bei einigen gesehen',weak:'Zu wenige Fälle'},wVerd:{adopt:'Empfohlen',adapt:'Anpassen',avoid:'Nicht empfohlen',watch:'Beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
+  ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wUse:'ما نطبّقه',wHow:'كيف أُعدّ هذا التقرير',wAdS:'{n} من {m} منافسين',wAdL:'LG ‏{n} من {m}',wValid:'صالح حتى {d}',wDue:'قبل {d}',
+  wRole:{marketing:'مهمة التسويق',content:'مهمة إنتاج المحتوى'},wConf:{strong:'شوهد لدى عدة علامات',medium:'شوهد لدى بعضها',weak:'حالات غير كافية'},wVerd:{adopt:'موصى به',adapt:'تكييف',avoid:'غير موصى به',watch:'مراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
 Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l],TX5[l]));
 Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
 const LANGS=['en','ko','th','de','ar'];
 const qs=new URLSearchParams(location.search);
 const L=TX[qs.get('lang')]?qs.get('lang'):'en',TT=TX[L];
+// 나라 코드(th·sg·de)는 화면 언어의 나라 이름으로만 보여 준다 — 데이터 값은 그대로
+const CCN=(()=>{try{return new Intl.DisplayNames([L],{type:'region'})}catch(e){return null}})();
+const ccN=c=>{const u=String(c||'').toUpperCase();if(!/^[A-Z]{2}$/.test(u))return String(c||'');try{return (CCN&&CCN.of(u))||u}catch(e){return u}};
 // 이미지 유형 19개 → 4색 묶음 (색은 shared/clia-ui.css .cp-c-<type>)
 const FAM={promo_price:'sell',gift_bundle:'sell',delivery_install:'sell',warranty_service:'sell',notice:'sell',product_shot:'prod',kv:'prod',lifestyle:'prod',video:'prod',other:'prod',
  feature:'feat',feature_summary:'feat',comparison:'feat',spec:'feat',size_lineup:'feat',howto:'feat',review_ugc:'trust',brand_trust:'trust',certification:'trust'};
@@ -179,10 +182,12 @@ let INS=[];const lc=x=>String(x||'').toLowerCase();
 const brandsOf=x=>String(x.brand||'').split(/\s*[·,/|]\s*/).map(b=>b.trim()).filter(Boolean);
 const srcOf=x=>(x.src||[]).filter(r=>/^https?:\/\//i.test(r.url||''));
 // 메타 한 줄: 같은 값은 한 번만 (예 "ALL · ALL" → "ALL")
-const metaOf=x=>{const seen=new Set();return [...brandsOf(x),x.cc&&String(x.cc).toUpperCase(),x.bu].filter(v=>{if(!v)return false;const k=lc(v);if(seen.has(k))return false;seen.add(k);return true}).map(v=>'<bdi>'+esc(v)+'</bdi>').join(' · ')};
+const metaOf=x=>{const seen=new Set();return [...brandsOf(x),x.cc&&ccN(x.cc),x.bu].filter(v=>{if(!v)return false;const k=lc(v);if(seen.has(k))return false;seen.add(k);return true}).map(v=>'<bdi>'+esc(v)+'</bdi>').join(' · ')};
 // 날짜 12/8 · 큰 숫자 13/13 vs 0/2 · 배지 · 역할별 할 일
 const dS=d=>{const m=String(d||'').match(/^\d{4}-(\d{2})-(\d{2})/);return m?(+m[1])+'/'+(+m[2]):esc(d||'')};
-const adOf=x=>{const a=x.adoption;if(!a||a.m==null)return '';return '<span class="cp-ad" dir="ltr"><b>'+N(a.n)+'/'+N(a.m)+'</b>'+(a.lg_m!=null?'<i>vs LG</i><b class="lg">'+N(a.lg_n)+'/'+N(a.lg_m)+'</b>':'')+'</span>'};
+const adOf=x=>{const a=x.adoption;if(!a||a.m==null)return '';const lgOk=a.lg_m!=null;
+ return '<span class="cp-adw"><span class="cp-ad" dir="ltr"><b>'+N(a.n)+'/'+N(a.m)+'</b>'+(lgOk?'<i>vs LG</i><b class="lg">'+N(a.lg_n)+'/'+N(a.lg_m)+'</b>':'')+'</span>'
+  +'<small class="cp-ad-s">'+esc(fill(TT.wAdS,{n:N(a.n),m:N(a.m)}))+(lgOk?' · '+esc(fill(TT.wAdL,{n:N(a.lg_n),m:N(a.lg_m)})):'')+'</small></span>'};
 const bdgOf=x=>(x.confidence||x.verdict)?'<span class="cp-bdgs">'+(x.confidence?'<em class="cp-bdg cf-'+x.confidence+'">'+esc(TT.wConf[x.confidence])+'</em>':'')+(x.verdict?'<em class="cp-bdg vd-'+x.verdict+'">'+esc(TT.wVerd[x.verdict])+'</em>':'')+'</span>':'';
 const actsOf=(x,max)=>(x.actions||[]).length?'<span class="cp-acts">'+x.actions.slice(0,max||9).map(a=>'<span class="cp-act"><i class="r-'+a.role+'">'+esc(TT.wRole[a.role])+'</i><span dir="auto">'+esc(a.text)+'</span>'+(a.due?'<small>'+esc(fill(TT.wDue,{d:dS(a.due)}))+'</small>':'')+'</span>').join('')+'</span>':'';
 // 첫 화면 썸네일은 먼저 (eager), 나머지는 lazy — 둘 다 받기 전에는 얇은 스켈레톤
@@ -229,16 +234,14 @@ function renderIssue(){const I=(DB.insights||{}).issue,E=$('iss');if(!I||typeof 
    +lgTx.map(v=>'<p class="cp-td-lgt"><i>LG</i><span dir="auto">'+esc(v)+'</span></p>').join('')+'</section>';}
  const M=I.method;let how='';
  if(M&&(typeof M==='string'?M:Array.isArray(M)?M.length:Object.keys(M).length)){how='<details class="cp-how"><summary>'+esc(TT.wHow)+'</summary>'+(typeof M==='string'?'<p dir="auto">'+esc(M)+'</p>':Array.isArray(M)?'<ul>'+M.map(v=>'<li dir="auto">'+esc(v)+'</li>').join('')+'</ul>':'<dl>'+Object.entries(M).map(([k,v])=>'<dt>'+esc((TT.wMth||{})[k]||k)+'</dt><dd dir="auto">'+esc(v)+'</dd>').join('')+'</dl>')+'</details>';}
- E.innerHTML='<div class="cp-iss-hd"><span class="cp-iss-meta">'+meta+'</span><span class="sp"></span><button type="button" class="clia-btn" id="issShare">'+esc(TT.wShare)+'</button></div>'
+ E.innerHTML='<div class="cp-iss-hd"><span class="cp-iss-meta">'+meta+'</span></div>'
   +(I.headline?'<h2 class="cp-iss-h" dir="auto">'+esc(I.headline)+'</h2>':'')
   +(top.length?'<div class="cp-top3">'+top.map((x,j)=>'<button type="button" class="cp-tp" data-tp="'+j+'"><span class="cp-tp-r">'+N(j+1)+'</span>'+adOf(x)+'<b class="cp-tp-t" dir="auto">'+esc(x.t)+'</b>'+bdgOf(x)+actsOf(x,3)+'</button>').join('')+'</div>':'')
   +(lead||td?'<div class="cp-iss-2'+(lead&&td?'':' one')+'">'+lead+td+'</div>':'')+how;
  E.hidden=false;
  E.querySelectorAll('.cp-lbar i[data-w]').forEach(e=>{e.style.width=(+e.dataset.w*100).toFixed(1)+'%'});
  E.querySelectorAll('[data-tp]').forEach(e=>e.onclick=()=>openIns(top[+e.dataset.tp]));
- E.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));
- $('issShare').onclick=async()=>{const b=$('issShare');try{await navigator.clipboard.writeText(location.href)}catch(e){const t=document.createElement('textarea');t.value=location.href;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}
-  b.textContent=TT.wCopied;b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=TT.wShare;b.classList.remove('on')},1600)};}
+ E.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));}
 // 썸네일 스켈레톤: 받으면 (또는 실패하면) 반짝임을 끈다
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
 document.addEventListener('error',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
@@ -269,7 +272,7 @@ function render(){
  const bCnt={},cCnt={};ins0.filter(x=>okC(x,mkCc)&&okC(x,S.icc)).forEach(x=>brandsOf(x).forEach(b=>{bCnt[b]=(bCnt[b]||0)+1}));
  ins0.filter(x=>okB(x)&&okC(x,mkCc)).forEach(x=>{if(x.cc){const c=lc(x.cc);cCnt[c]=(cCnt[c]||0)+1}});
  const isel=(k,ph,m,cur,up)=>{const e=Object.entries(m).sort((a,c)=>c[1]-a[1]||a[0].localeCompare(c[0]));if(cur&&!m[cur])e.unshift([cur,0]);
-  return e.length?'<select class="cp-sel'+(cur?' on':'')+'" data-ik="'+k+'" aria-label="'+esc(ph)+'"><option value="">'+esc(ph)+'</option>'+e.map(([v,n])=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(up?v.toUpperCase():v)+' · '+N(n)+'</option>').join('')+'</select>':''};
+  return e.length?'<select class="cp-sel'+(cur?' on':'')+'" data-ik="'+k+'" aria-label="'+esc(ph)+'"><option value="">'+esc(ph)+'</option>'+e.map(([v,n])=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(up?ccN(v):v)+' · '+N(n)+'</option>').join('')+'</select>':''};
  $('insF').innerHTML=isel('ibr',TT.ibAll,bCnt,ibr,false)+isel('icc',TT.icAll,cCnt,S.icc,true);
  $('insF').querySelectorAll('[data-ik]').forEach(e=>e.onchange=()=>{S[e.dataset.ik]=e.value;render()});
  INS=ins0.filter(x=>okB(x)&&okC(x,mkCc)&&okC(x,S.icc));
@@ -298,7 +301,7 @@ function render(){
   const chips='<div class="cp-scope">'+['',...brN].map(bn=>'<button type="button" class="cp-chip'+(S.sb===bn?' on':'')+'" data-sb="'+esc(bn)+'">'+esc(bn||TT.all)+'<i>'+(bn?esc(fill(TT.countries,{n:N(nCc(bn))})):N(brN.length))+'</i></button>').join('')+'</div>';
   if(!AI.length)$('bxc').innerHTML='<span class="cp-foot">'+esc(TT.none)+'</span>';
   else if(!S.sb){
-   $('bxc').innerHTML=chips+'<div class="cp-bxc-tb"><table><thead><tr><th></th>'+ccs.map(c=>'<th>'+esc(c)+'</th>').join('')+'<th>'+esc(TT.common)+'</th></tr></thead><tbody>'+brN.map(bn=>{
+   $('bxc').innerHTML=chips+'<div class="cp-bxc-tb"><table><thead><tr><th></th>'+ccs.map(c=>'<th>'+esc(ccN(c))+'</th>').join('')+'<th>'+esc(TT.common)+'</th></tr></thead><tbody>'+brN.map(bn=>{
     const mine=AI.filter(i=>i.brand===bn),cm=commonOf(bn,aIds);
     return '<tr class="'+(mine.some(i=>i.bg==='lg')?'lg':'')+'"><th scope="row"><button type="button" class="cp-bn" data-sb="'+esc(bn)+'">'+esc(bn)+'</button></th>'+ccs.map(c=>{const it=mine.find(i=>i.cc===c);if(!it)return '<td class="no">–</td>';
      return '<td><button type="button" class="cp-cell" data-sb="'+esc(bn)+'" data-cc="'+esc(c)+'"><span class="cp-vs mini">'+stack(it,it.f.length?'f':'s',null,true)+'</span><span class="cp-foot cp-foot-0">'+esc(fill(TT.modules,{n:N(it.s.length)}))+'</span></button></td>'}).join('')
@@ -308,7 +311,7 @@ function render(){
    const tools='<div class="cp-vtools">'+(anyF?'<span class="cp-seg">'+['f','s'].map(m=>'<button type="button" class="'+(S.vmode===m?'on':'')+'" data-vm="'+m+'" aria-pressed="'+(S.vmode===m)+'">'+esc(m==='f'?TT.full:TT.mod)+'</button>').join('')+'</span>':'')
     +(mine.length>1?'<button type="button" class="cp-chip'+(S.sync?' on':'')+'" id="sync" aria-pressed="'+S.sync+'">'+esc(TT.sync)+'</button>':'')+'<span class="sp"></span><span class="cp-foot cp-foot-0">'+esc(TT.common)+' <b>'+(mine.length<2?esc(TT.noCmp):N(cm.n))+'</b></span></div>';
    $('bxc').innerHTML=chips+tools+'<div class="cp-cols">'+mine.map(it=>{const mode=S.vmode==='f'&&it.f.length?'f':'s';
-    return '<div class="cp-col'+(it.bg==='lg'?' lg':'')+'" data-cc="'+esc(it.cc)+'"><div class="cp-col-hd"><b>'+esc(it.cc)+'</b><span class="cp-foot cp-foot-0"><bdi>'+esc(it.mk)+'</bdi> · '+esc(fill(TT.modules,{n:N(it.s.length)}))+' · '+esc(it.at)+'</span><span class="sp"></span><a class="clia-btn" href="#c-'+esc(it.id)+'" data-go="'+esc(it.id)+'">'+esc(TT.inList)+'</a></div>'
+    return '<div class="cp-col'+(it.bg==='lg'?' lg':'')+'" data-cc="'+esc(it.cc)+'"><div class="cp-col-hd"><b>'+esc(ccN(it.cc))+'</b><span class="cp-foot cp-foot-0"><bdi>'+esc(it.mk)+'</bdi> · '+esc(fill(TT.modules,{n:N(it.s.length)}))+' · '+esc(it.at)+'</span><span class="sp"></span><a class="clia-btn" href="#c-'+esc(it.id)+'" data-go="'+esc(it.id)+'">'+esc(TT.inList)+'</a></div>'
      +'<div class="cp-col-bd">'+(mode==='f'?rail(it,cm.m):'')+'<div class="cp-vs">'+stack(it,mode,cm.m)+'</div></div></div>'}).join('')+'</div>';
    const vss=[...$('bxc').querySelectorAll('.cp-cols .cp-vs')];let lock=0;
    vss.forEach(v=>v.addEventListener('scroll',()=>{if(!S.sync||lock)return;lock=1;const r=v.scrollTop/Math.max(1,v.scrollHeight-v.clientHeight);vss.forEach(o=>{if(o!==v)o.scrollTop=r*(o.scrollHeight-o.clientHeight)});requestAnimationFrame(()=>{lock=0})},{passive:true}));
