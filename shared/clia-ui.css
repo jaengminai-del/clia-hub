@@ -658,6 +658,8 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 body.cp-noscroll { overflow: hidden; }
 /* 주간 발행물 (2026-12-11): 큰 숫자 · 배지 · 역할별 할 일 — 피드 카드 · 패널 · 이번 호가 같은 문법 */
 .cp-in-k { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.cp-adw { align-self: flex-start; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cp-ad-s { font-size: 12px; font-weight: 500; color: var(--clia-gray-500); line-height: 1.4; }
 .cp-ad { align-self: flex-start; display: inline-flex; align-items: baseline; gap: 6px; font-variant-numeric: tabular-nums; }
 .cp-ad b { font-size: 26px; font-weight: 700; letter-spacing: -.6px; line-height: 1.1; color: var(--clia-gray-900); }
 .cp-ad b.lg { color: var(--clia-brand); }
