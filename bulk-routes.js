@@ -541,14 +541,34 @@ router.get('/api/v1/bulk/config', (req, res) => {
   res.json({ mail: bulkJobs.mailReady(), crawlConc: bulkJobs.CRAWL_CONC, secPerCrawl: Math.round(eta.stats('crawl').p[1]), secPerItem: +(eta.stats('own').p[1] * 2).toFixed(1) });
 });
 
+// 관리자인지 (지난 업로드 숨기기 · 숨긴 목록): 로그인한 사람은 역할로(관리자만), 계정 기능이 꺼진 서버는 지금처럼 누구나.
+//   auth/roles.js ROUTES 가 먼저 막지만 AUTH_MODE=soft 에서도 막도록 여기서 한 번 더
+const jobsAdmin = (req) => { const u = req.user; return u && u.kind === 'user' ? require('./auth/roles').can(u.role, 'accounts') : require('./auth/guard').mode() === 'off'; };
 // 지난 업로드 (2026-12-09 장혁): 그 나라 · 채널의 모든 벌크 작업, 최신순 — 누가 어느 브라우저에서 올렸든 같은 목록
 router.get('/api/v1/bulk/jobs', async (req, res) => {
   const country = /^[a-z]{2}$/.test(req.query.country || '') ? req.query.country : '';
   const channel = ['shopee', 'lazada', 'tiktok'].includes(req.query.channel) ? req.query.channel : '';
   if (!country || !channel) return res.status(400).json({ error: 'country and channel required' });
   res.set('Cache-Control', 'no-store');
-  const list = await bulkJobs.listJobs({ country, channel });
-  res.json({ jobs: list.slice(0, 200).map(({ country: _c, channel: _h, ...x }) => x), total: list.length });
+  const all = await bulkJobs.listJobs({ country, channel });
+  // 숨긴 작업 (2026-12-11 장혁님 — 테스트 작업 정리): 목록 · 개수에서만 뺀다. 데이터 · 리뷰 링크 · 기록은 그대로. ?hidden=1 = 숨긴 것만 (관리자만)
+  const admin = jobsAdmin(req);
+  if (req.query.hidden === '1' && !admin) return res.status(403).json({ error: 'forbidden' });
+  const list = all.filter((x) => !!x.hidden === (req.query.hidden === '1'));
+  res.json({ jobs: list.slice(0, 200).map(({ country: _c, channel: _h, hidden: _x, ...x }) => x), total: list.length, ...(admin ? { hidden: all.filter((x) => x.hidden).length } : {}) });
+});
+// 숨기기 · 다시 보이기 (관리자만 — auth/roles.js ROUTES 'accounts'): { hidden: true | false } — 지우지 않는다. Activity 에 한 줄
+router.post('/api/v1/bulk/jobs/:job/hide', express.json(), async (req, res) => {
+  if (!jobsAdmin(req)) return res.status(403).json({ error: 'forbidden' });
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  const on = !(req.body && req.body.hidden === false), who = require('./auth/guard').actorOf(req);
+  if (!!j.hidden !== on) {
+    if (on) j.hidden = { by: who.by || '', org: who.org || '', at: Date.now() }; else delete j.hidden;
+    await bulkJobs.persistNow(j);
+    await require('./review-log').append([{ job: j.id, action: on ? 'hide' : 'unhide', by: who.by || '', org: who.org, actor: who.actor, via: 'direct', channel: j.channel }]).catch((e) => console.warn('[bulk] activity', e.message));
+  }
+  res.json({ ok: true, hidden: on });
 });
 router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   let j = await bulkJobs.getJob(req.params.job);

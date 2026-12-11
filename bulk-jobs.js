@@ -201,7 +201,7 @@ function summarize(j) {
     n = us.filter((u) => u.every((x) => x.check === 'ok') || u.every((x) => x.check === 'removed')).length; total = us.length; state = n >= total ? 'ready' : 'review';
   }
   else state = 'ready';
-  return { id: j.id, file: upName, by: j.by || (j.createdBy && j.createdBy.name) || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N: total };
+  return { id: j.id, file: upName, by: j.by || (j.createdBy && j.createdBy.name) || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N: total, ...(j.hidden ? { hidden: true } : {}) };
 }
 async function listJobs({ country, channel } = {}) {
   const ids = new Map();   // id → sig (모르면 '')

@@ -23,7 +23,7 @@ const slugFile = (slug) => path.join(require('./crawler-routes').OUT_DIR, cleanS
 const jobFile = (job) => path.join(JOB_DIR(), `${job}.jsonl`);
 const store = () => require('./crawl-store');
 const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail', 'fixed', 'final_check',
-  'upload', 'reattach', 'edit', 'share', 'download']);   // 작업 기록 (2026-12-10 「Activity」): 업로드 · 엑셀 다시 첨부 · 제품 수정 · 공유 링크 만들기 · 받기
+  'upload', 'reattach', 'edit', 'share', 'download', 'hide', 'unhide']);   // 지난 업로드에서 숨김 · 다시 보이기 (2026-12-11, 관리자)   // 작업 기록 (2026-12-10 「Activity」): 업로드 · 엑셀 다시 첨부 · 제품 수정 · 공유 링크 만들기 · 받기
 const str = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, n);
 
 /** 어느 PDP 위치인지 (화면이 보낸 것 — 숫자만 남긴다): { slice, of, issue, kind } */
