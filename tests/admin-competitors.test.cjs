@@ -282,6 +282,27 @@ test('insights: weekly issue + card fields (adoption, confidence, verdict, actio
   assert.match(html, /<section class="clia-card cp-iss" id="iss" hidden><\/section>/);
   for (const k of ['wVol', 'wUse', 'wHow', 'wRole', 'wConf', 'wVerd']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
   assert.doesNotMatch(html, /issShare|wShare|wCopied/, 'no share button in the issue header');
+  for (const k of ['wAdS', 'wAdL']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
+});
+
+test('competitors page: plain Korean labels a first-time marketer reads at once', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  const ko = html.slice(html.indexOf("  ko:{wVol:"), html.indexOf("  th:{wVol:"));
+  assert.match(ko, /wConf:\{strong:'여러 브랜드에서 확인',medium:'일부에서 확인',weak:'아직 사례 적음'\}/);
+  assert.match(ko, /wVerd:\{adopt:'우리도 하자',adapt:'작게 시험',avoid:'[^']+',watch:'지켜보기'\}/);
+  assert.match(ko, /wRole:\{marketing:'마케팅 할 일',content:'콘텐츠 제작 할 일'\}/);
+  assert.match(ko, /wDue:'\{d\}까지'/);
+  assert.match(ko, /wUse:'우리 적용',wHow:'이 자료는 어떻게 만들었나'/);
+  assert.match(ko, /wAdS:'경쟁사 \{m\}개 중 \{n\}개',wAdL:'LG \{m\}개 중 \{n\}개'/);
+  assert.match(html, /iLg:'LG 적용'/);
+  const koMain = html.slice(html.indexOf(' ko:{title:'), html.indexOf(' th:{title:'));
+  assert.doesNotMatch(koMain, /'[^']*(갤러리|PDP|슬롯|프레임|KV)[^']*'/, 'no gallery/PDP/slot/frame/KV jargon in Korean labels');
+  assert.match(koMain, /area:\{g:'상품 사진',d:'상품 설명'/);
+  assert.match(koMain, /kv:'대표 이미지'/);
+  // country codes stay in the data; the screen shows names in the page language
+  assert.match(html, /new Intl\.DisplayNames\(\[L\],\{type:'region'\}\)/);
+  assert.match(html, /x\.cc&&ccN\(x\.cc\)/);
+  assert.match(html, /<small class="cp-ad-s">/, 'a plain line under the big number');
   assert.match(html, /class="cp-sk" loading="lazy"/, 'thumbnails show a skeleton until loaded');
 });
 
