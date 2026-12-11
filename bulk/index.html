@@ -772,7 +772,8 @@ body.no-build [data-a="edit"]{display:none!important}
 .past-h span { font-size: 13px; color: var(--muted); }
 .past-l { background: #fff; border: 1px solid var(--line); border-radius: var(--clia-radius); overflow: hidden; }
 .pu-it { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; width: 100%; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--clia-gray-100); background: none; text-align: left; font: inherit; cursor: pointer; }
-.pu-it:last-child { border-bottom: 0; }
+.pu-r { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--clia-gray-100); padding-right: 18px; } .pu-r:last-child { border-bottom: 0; } .pu-r .pu-it { border-bottom: 0; flex: 1; min-width: 0; }
+#pastH { margin-left: auto; } #pastH[aria-pressed="true"] { border-color: var(--clia-gray-900); }
 .pu-it:hover, .pu-it:focus-visible { background: var(--clia-gray-50); outline: none; }
 .pu-f { font-size: 14px; font-weight: 600; color: var(--clia-gray-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pu-m { grid-column: 1; font-size: 12px; color: var(--muted); }
@@ -792,7 +793,7 @@ body.no-build [data-a="edit"]{display:none!important}
       <div class="big" data-i="drop"></div>
       <div class="small" data-i="dropSub"></div>
     </div>
-    <div class="past hidden" id="past"><div class="past-h"><h3 id="pastT"></h3><span id="pastN"></span></div><div class="past-l" id="pastL"></div><div class="past-more hidden" id="pastMw"><button class="clia-btn" type="button" id="pastM"></button></div></div>
+    <div class="past hidden" id="past"><div class="past-h"><h3 id="pastT"></h3><span id="pastN"></span><button class="clia-btn hidden" type="button" id="pastH" aria-pressed="false"></button></div><div class="past-l" id="pastL"></div><div class="past-more hidden" id="pastMw"><button class="clia-btn" type="button" id="pastM"></button></div></div>
     <div class="resume hidden" id="resume"><span id="resumeT"></span><button class="pill on" id="resumeB"></button><button class="pill hidden" id="resumeS" type="button"></button></div>
     <div class="ecard hidden" id="ecard" role="alert"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div><div class="et" id="et"></div><div class="eb" id="eb"></div><div class="ef" id="ef"></div></div></div>
   </section>
