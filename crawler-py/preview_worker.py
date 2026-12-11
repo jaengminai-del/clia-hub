@@ -36,7 +36,7 @@ for line in sys.stdin:
                     os.replace(tmp, f'{job["dst"]}-{i}.webp')
                 print(json.dumps({"id": job.get("id"), "ok": True, "n": n, "w": im.width, "h": im.height}), flush=True)
             continue
-        w = max(80, min(1000, int(job.get("w") or 400)))
+        w = max(80, min(2400, int(job.get("w") or 400)))   # 2400 (2026-12-10, 경쟁사 콘텐츠 큰 이미지 · 샵인샵 모듈 960) — 다른 곳은 1000 이하만 보낸다
         h = max(80, min(1000, int(job["h"]))) if job.get("h") else None
         webp = job.get("fmt") == "webp"
         q = max(40, min(95, int(job.get("q") or (78 if webp else 80))))

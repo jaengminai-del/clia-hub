@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<script src="/shared/clia-gate.js"></script>
+<title>CLIA Admin · Competitor content</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<!--
+  경쟁사 콘텐츠 (2026-12-10, 어드민 — 관리자만. API · 저장은 admin-competitors.js — 데이터 · 이미지는 레일웨이 비공개 버킷 competitors/, GitHub 에 없음)
+  위에서 아래로 (장혁님 2026-12-10 구조):
+    1 BU 탭(PDP 수) → 2 필터 바(위에 고정: 검색 · 마켓 · 브랜드 · 캡처일 · 초기화) → 3 캡처 현황 숫자 → 4 인사이트
+    → 5 영역 탭(갤러리 g · PDP 설명 d · 샵인샵 s, 이미지 수) — 아래는 고른 영역 기준
+    → 6 (샵인샵만) 브랜드 × 국가 표 → 7 유형 분포(누르면 아래 전부 그 유형으로) → 8 반복 콘텐츠(같은 이미지 | 같은 레이아웃, 범위, 카드 → 나온 곳 전부)
+    → 9 유형별 비주얼(브랜드별 줄) → 10 목록(PDP · 스토어 카드)
+  이미지: 서버 썸네일은 가로 기준 · 비율 그대로 · 키우지 않음 (PDP 360 · 모듈 960 · 전체 화면 640). 화면은 늘리거나 자르지 않는다 —
+    높이 고정 + 가로 자동(contain). 세로로 아주 긴 것(설명 · 전체 화면)만 위쪽부터 보이고 누르면 원본. 칸 모양은 서버가 준 썸네일 가로 · 세로(width/height).
+  큰 이미지 모달은 늘 원본(full), 실패하면 썸네일. 모양은 shared/clia-ui.css 의 .cp-* (유형 색 .cp-c-<type>).
+  문구는 다섯 언어(en · ko · th · de · ar, 아랍어는 오른쪽에서 왼쪽). 주소: /admin/competitors/?lang=…&bu=MS&area=s
+-->
+</head>
+<body class="clia-hub clia-admin">
+<div id="admShell"></div><script src="/admin/admin-shell.js"></script>
+<main class="clia-page-body cp-page">
+ <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span></div>
+ <section class="clia-card cp-iss" id="iss" hidden></section>
+ <div class="clia-card clia-card-flush cp-card" data-await="competitors">
+  <div class="wtabs" id="tabs" role="tablist"></div>
+  <div class="cp-fbar" id="fbar"><input class="sbox cp-q" id="q" type="search" autocomplete="off"><span class="cp-sels" id="sels"></span><button class="clia-btn cp-reset" id="reset" type="button"></button></div>
+  <div class="cp-stats" id="stats"></div>
+  <div class="cp-sec" id="insS"><div class="cp-sec-hd"><h3 id="insH"></h3><span class="cp-ins-f" id="insF"></span></div><div class="cp-ins" id="ins"></div></div>
+  <div class="wtabs cp-atabs" id="atabs" role="tablist"></div>
+  <div class="cp-sec" id="bxcS"><h3 id="bxcH"></h3><div class="cp-bxc" id="bxc"></div></div>
+  <div class="cp-sec" id="distS"><h3 id="distH"></h3><div class="cp-dist" id="dist"></div></div>
+  <div class="cp-sec" id="patS"><div class="cp-sec-hd"><h3 id="patH"></h3><span class="cp-seg" id="lvl"></span></div><div class="cp-scope" id="scope"></div><div class="cp-pats" id="pats"></div></div>
+  <div class="cp-sec" id="wallS"><h3 id="wallH"></h3><div class="cp-types" id="types"></div><div id="wall"></div></div>
+  <div class="cp-sec"><h3 id="listH"></h3><div class="cp-list" id="list"></div></div>
+ </div>
+</main>
+<div class="cp-drw-bg" id="drwBg" hidden></div><aside class="cp-drw" id="drw" hidden role="dialog" aria-modal="true" aria-labelledby="drwT"></aside>
+<div class="clia-modal cp-lb" id="lb" hidden role="dialog" aria-modal="true"><div class="clia-modal-box" id="lbB"></div></div>
+<script src="/shared/clia-account.js"></script>
+<script>
+const TX={
+ en:{title:'Competitor content',all:'All',q:'Brand, model, image label, title',mkAll:'All markets',brAll:'All brands',dtAll:'All capture dates',reset:'Reset',
+  pdp:'PDP',store:'Shop-in-shop',stores:'Stores',imgs:'{n} images',period:'Period',days:'{n} capture days',mks:'{n} marketplaces',brands:'{n} competitor brands',lgRef:'LG reference {n}',
+  ins:'Insights',area:{g:'Gallery',d:'PDP description',s:'Shop-in-shop'},bxc:'Brand × country',common:'Same across countries',noCmp:'Can’t compare',modules:'{n} modules',
+  dist:'Type distribution',pat:'Repeated content',lvl:{image:'Same image',layout:'Same layout'},places:'{p} places · {n} images',pos:'#{n}',
+  sc:{g:{'':'All',brand:'Brand standard',platform:'Market-wide',cross:'Cross-brand'},s:{'':'All','brand-multi':'Same across countries',brand:'One country only',platform:'One country, several brands',cross:'Several countries and brands'}},
+  wall:'Visuals by type',list:{g:'PDPs {n}',d:'PDPs {n}',s:'Stores {n}'},gal:'Gallery',desc:'Description',mod:'Modules',full:'Full page',
+  reviews:'reviews',text:'Text {n} chars',empty:'Empty',none:'Nothing here',nothing:'None',fail:'Couldn’t load. Refresh to try again.',forbidden:'Admins only.',login_required:'Sign in as an admin.',
+  link:'Banner link',open:'PDP',openS:'Store',inList:'Show in list',where:'Found in',close:'Close',
+  bg:{chinese:'Chinese brand',direct:'Direct rival',lg:'LG'},
+  t:{promo_price:'Price · deal',gift_bundle:'Gift',delivery_install:'Delivery · install',warranty_service:'Warranty · service',notice:'Notice',product_shot:'Product shot',kv:'KV',lifestyle:'Lifestyle',video:'Video',
+   feature:'Feature',feature_summary:'Feature summary',comparison:'Comparison',spec:'Spec',size_lineup:'Size lineup',howto:'How-to',review_ugc:'Review',brand_trust:'Brand trust',certification:'Certification · label',other:'Other'}},
+ ko:{title:'경쟁사 콘텐츠',all:'전체',q:'브랜드·모델·이미지 라벨·상품명',mkAll:'마켓 전체',brAll:'브랜드 전체',dtAll:'캡처일 전체',reset:'초기화',
+  pdp:'PDP',store:'샵인샵',stores:'스토어',imgs:'이미지 {n}장',period:'기간',days:'캡처일 {n}일',mks:'마켓플레이스 {n}',brands:'경쟁 브랜드 {n}',lgRef:'LG 기준 {n}',
+  ins:'인사이트',area:{g:'갤러리',d:'PDP 설명',s:'샵인샵'},bxc:'브랜드 × 국가',common:'국가 공통',noCmp:'비교 불가',modules:'모듈 {n}',
+  dist:'유형 분포',pat:'반복 콘텐츠',lvl:{image:'같은 이미지',layout:'같은 레이아웃'},places:'{p}곳 {n}장',pos:'{n}번',
+  sc:{g:{'':'전체',brand:'브랜드 표준',platform:'마켓 공통',cross:'여러 브랜드'},s:{'':'전체','brand-multi':'국가 공통',brand:'한 나라만',platform:'같은 나라 여러 브랜드',cross:'여러 나라·브랜드'}},
+  wall:'유형별 비주얼',list:{g:'PDP {n}',d:'PDP {n}',s:'스토어 {n}'},gal:'갤러리',desc:'설명',mod:'모듈',full:'전체 화면',
+  reviews:'리뷰',text:'텍스트 {n}자',empty:'비어 있음',none:'해당 없음',nothing:'없음',fail:'불러오지 못했어요. 새로고침해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.',
+  link:'배너 링크',open:'PDP',openS:'스토어',inList:'목록에서 보기',where:'나온 곳',close:'닫기',
+  bg:{chinese:'중국 브랜드',direct:'직접 경쟁',lg:'LG'},
+  t:{promo_price:'가격·할인',gift_bundle:'사은품',delivery_install:'배송·설치',warranty_service:'보증·AS',notice:'공지',product_shot:'제품컷',kv:'KV',lifestyle:'라이프스타일',video:'영상',
+   feature:'기능',feature_summary:'기능 요약',comparison:'비교',spec:'스펙',size_lineup:'사이즈 라인업',howto:'사용법',review_ugc:'리뷰',brand_trust:'브랜드 신뢰',certification:'인증·라벨',other:'기타'}},
+ th:{title:'คอนเทนต์คู่แข่ง',all:'ทั้งหมด',q:'แบรนด์ รุ่น ป้ายรูป ชื่อสินค้า',mkAll:'ทุกมาร์เก็ต',brAll:'ทุกแบรนด์',dtAll:'ทุกวันที่เก็บ',reset:'รีเซ็ต',
+  pdp:'PDP',store:'ช็อปอินช็อป',stores:'ร้าน',imgs:'{n} รูป',period:'ช่วงเวลา',days:'เก็บ {n} วัน',mks:'{n} มาร์เก็ตเพลส',brands:'แบรนด์คู่แข่ง {n}',lgRef:'LG อ้างอิง {n}',
+  ins:'อินไซต์',area:{g:'แกลเลอรี',d:'รายละเอียด PDP',s:'ช็อปอินช็อป'},bxc:'แบรนด์ × ประเทศ',common:'ซ้ำข้ามประเทศ',noCmp:'เทียบไม่ได้',modules:'{n} โมดูล',
+  dist:'สัดส่วนประเภท',pat:'คอนเทนต์ที่ซ้ำ',lvl:{image:'รูปเดียวกัน',layout:'เลย์เอาต์เดียวกัน'},places:'{p} ที่ · {n} รูป',pos:'#{n}',
+  sc:{g:{'':'ทั้งหมด',brand:'มาตรฐานแบรนด์',platform:'ทั่วมาร์เก็ต',cross:'หลายแบรนด์'},s:{'':'ทั้งหมด','brand-multi':'ซ้ำข้ามประเทศ',brand:'ประเทศเดียว',platform:'ประเทศเดียว หลายแบรนด์',cross:'หลายประเทศและแบรนด์'}},
+  wall:'ภาพตามประเภท',list:{g:'PDP {n}',d:'PDP {n}',s:'ร้าน {n}'},gal:'แกลเลอรี',desc:'รายละเอียด',mod:'โมดูล',full:'ทั้งหน้า',
+  reviews:'รีวิว',text:'ข้อความ {n} ตัวอักษร',empty:'ว่าง',none:'ไม่มีรายการ',nothing:'ไม่มี',fail:'โหลดไม่ได้ ลองรีเฟรช',forbidden:'สำหรับผู้ดูแลเท่านั้น',login_required:'เข้าสู่ระบบด้วยบัญชีผู้ดูแล',
+  link:'ลิงก์แบนเนอร์',open:'PDP',openS:'ร้าน',inList:'ดูในรายการ',where:'พบที่',close:'ปิด',
+  bg:{chinese:'แบรนด์จีน',direct:'คู่แข่งโดยตรง',lg:'LG'},
+  t:{promo_price:'ราคา·ส่วนลด',gift_bundle:'ของแถม',delivery_install:'จัดส่ง·ติดตั้ง',warranty_service:'รับประกัน·บริการ',notice:'ประกาศ',product_shot:'ภาพสินค้า',kv:'KV',lifestyle:'ไลฟ์สไตล์',video:'วิดีโอ',
+   feature:'ฟีเจอร์',feature_summary:'สรุปฟีเจอร์',comparison:'เปรียบเทียบ',spec:'สเปก',size_lineup:'ไลน์อัปขนาด',howto:'วิธีใช้',review_ugc:'รีวิว',brand_trust:'ความน่าเชื่อถือแบรนด์',certification:'การรับรอง·ฉลาก',other:'อื่นๆ'}},
+ de:{title:'Wettbewerber-Content',all:'Alle',q:'Marke, Modell, Bildlabel, Titel',mkAll:'Alle Marktplätze',brAll:'Alle Marken',dtAll:'Alle Erfassungstage',reset:'Zurücksetzen',
+  pdp:'PDP',store:'Shop-in-Shop',stores:'Shops',imgs:'{n} Bilder',period:'Zeitraum',days:'{n} Erfassungstage',mks:'{n} Marktplätze',brands:'{n} Wettbewerbsmarken',lgRef:'LG-Referenz {n}',
+  ins:'Insights',area:{g:'Galerie',d:'PDP-Beschreibung',s:'Shop-in-Shop'},bxc:'Marke × Land',common:'Länderübergreifend gleich',noCmp:'Kein Vergleich',modules:'{n} Module',
+  dist:'Typverteilung',pat:'Wiederholter Content',lvl:{image:'Gleiches Bild',layout:'Gleiches Layout'},places:'{p} Orte · {n} Bilder',pos:'#{n}',
+  sc:{g:{'':'Alle',brand:'Markenstandard',platform:'Marktplatzweit',cross:'Markenübergreifend'},s:{'':'Alle','brand-multi':'Länderübergreifend gleich',brand:'Nur ein Land',platform:'Ein Land, mehrere Marken',cross:'Mehrere Länder und Marken'}},
+  wall:'Visuals nach Typ',list:{g:'PDPs {n}',d:'PDPs {n}',s:'Shops {n}'},gal:'Galerie',desc:'Beschreibung',mod:'Module',full:'Ganze Seite',
+  reviews:'Bewertungen',text:'Text {n} Zeichen',empty:'Leer',none:'Keine Einträge',nothing:'Keine',fail:'Laden fehlgeschlagen. Bitte neu laden.',forbidden:'Nur für Admins.',login_required:'Als Admin anmelden.',
+  link:'Banner-Link',open:'PDP',openS:'Shop',inList:'In der Liste zeigen',where:'Fundorte',close:'Schließen',
+  bg:{chinese:'Chinesische Marke',direct:'Direkter Wettbewerber',lg:'LG'},
+  t:{promo_price:'Preis · Angebot',gift_bundle:'Zugabe',delivery_install:'Lieferung · Montage',warranty_service:'Garantie · Service',notice:'Hinweis',product_shot:'Produktbild',kv:'KV',lifestyle:'Lifestyle',video:'Video',
+   feature:'Funktion',feature_summary:'Funktionsübersicht',comparison:'Vergleich',spec:'Technische Daten',size_lineup:'Größen',howto:'Anleitung',review_ugc:'Bewertung',brand_trust:'Markenvertrauen',certification:'Zertifikat · Label',other:'Sonstiges'}},
+ ar:{title:'محتوى المنافسين',all:'الكل',q:'العلامة، الطراز، وسم الصورة، العنوان',mkAll:'كل الأسواق',brAll:'كل العلامات',dtAll:'كل تواريخ الالتقاط',reset:'إعادة ضبط',
+  pdp:'PDP',store:'متجر داخل متجر',stores:'المتاجر',imgs:'{n} صورة',period:'الفترة',days:'{n} أيام التقاط',mks:'{n} أسواق',brands:'{n} علامات منافسة',lgRef:'مرجع LG ‏{n}',
+  ins:'رؤى',area:{g:'المعرض',d:'وصف PDP',s:'متجر داخل متجر'},bxc:'العلامة × الدولة',common:'متكرر بين الدول',noCmp:'لا مقارنة',modules:'{n} وحدات',
+  dist:'توزيع الأنواع',pat:'محتوى متكرر',lvl:{image:'الصورة نفسها',layout:'التخطيط نفسه'},places:'{p} مواضع · {n} صورة',pos:'#{n}',
+  sc:{g:{'':'الكل',brand:'معيار العلامة',platform:'على مستوى السوق',cross:'عدة علامات'},s:{'':'الكل','brand-multi':'متكرر بين الدول',brand:'دولة واحدة فقط',platform:'دولة واحدة، عدة علامات',cross:'عدة دول وعلامات'}},
+  wall:'المرئيات حسب النوع',list:{g:'PDP ‏{n}',d:'PDP ‏{n}',s:'المتاجر {n}'},gal:'المعرض',desc:'الوصف',mod:'الوحدات',full:'الصفحة كاملة',
+  reviews:'تقييمات',text:'نص {n} حرفًا',empty:'فارغ',none:'لا عناصر',nothing:'لا شيء',fail:'تعذر التحميل. حدّث الصفحة.',forbidden:'للمسؤولين فقط.',login_required:'سجّل الدخول كمسؤول.',
+  link:'رابط اللافتة',open:'PDP',openS:'المتجر',inList:'عرض في القائمة',where:'مواضع الظهور',close:'إغلاق',
+  bg:{chinese:'علامة صينية',direct:'منافس مباشر',lg:'LG'},
+  t:{promo_price:'السعر · العرض',gift_bundle:'هدية',delivery_install:'التوصيل · التركيب',warranty_service:'الضمان · الخدمة',notice:'إشعار',product_shot:'صورة المنتج',kv:'KV',lifestyle:'نمط الحياة',video:'فيديو',
+   feature:'ميزة',feature_summary:'ملخص الميزات',comparison:'مقارنة',spec:'المواصفات',size_lineup:'المقاسات',howto:'طريقة الاستخدام',review_ugc:'تقييم',brand_trust:'ثقة العلامة',certification:'شهادة · ملصق',other:'أخرى'}},
+};
+// 샵인샵 세로 보기 문구
+const TX2={en:{sync:'Scroll together',expand:'Expand',collapse:'Collapse',countries:'{n} countries'},ko:{sync:'같이 스크롤',expand:'펼치기',collapse:'접기',countries:'{n}개국'},
+  th:{sync:'เลื่อนพร้อมกัน',expand:'ขยาย',collapse:'ย่อ',countries:'{n} ประเทศ'},de:{sync:'Gemeinsam scrollen',expand:'Aufklappen',collapse:'Zuklappen',countries:'{n} Länder'},
+  ar:{sync:'تمرير معًا',expand:'توسيع',collapse:'طي',countries:'{n} دول'}};
+// 갤러리 영상 문구
+const TX3={en:{play:'Play video',frames:'Frames'},ko:{play:'영상 재생',frames:'프레임'},th:{play:'เล่นวิดีโอ',frames:'เฟรม'},de:{play:'Video abspielen',frames:'Frames'},ar:{play:'تشغيل الفيديو',frames:'الإطارات'}};
+// 인사이트 카드: 줄 라벨 · 앞세우는 것
+const TX4={en:{iChg:'Change cycle',iEv:'Evidence',iSrc:'Sources',ibAll:'All brands',icAll:'All countries',iPos:'Position',iLead:'Leads with',iStr:'Strategy',iLg:'LG',iTodo:'To do',lead:{price:'Price',feature:'Features',lifestyle:'Lifestyle',benefit:'Benefits'}},
+  ko:{iChg:'바꾸는 주기',iEv:'근거',iSrc:'출처',ibAll:'브랜드 전체',icAll:'나라 전체',iPos:'입지',iLead:'앞세움',iStr:'전략',iLg:'LG',iTodo:'할 일',lead:{price:'가격',feature:'기능',lifestyle:'라이프스타일',benefit:'혜택'}},
+  th:{iChg:'รอบการเปลี่ยน',iEv:'หลักฐาน',iSrc:'แหล่งที่มา',ibAll:'ทุกแบรนด์',icAll:'ทุกประเทศ',iPos:'ตำแหน่ง',iLead:'ชูจุดเด่น',iStr:'กลยุทธ์',iLg:'LG',iTodo:'สิ่งที่ต้องทำ',lead:{price:'ราคา',feature:'ฟีเจอร์',lifestyle:'ไลฟ์สไตล์',benefit:'สิทธิประโยชน์'}},
+  de:{iChg:'Wechselrhythmus',iEv:'Belege',iSrc:'Quellen',ibAll:'Alle Marken',icAll:'Alle Länder',iPos:'Position',iLead:'Setzt auf',iStr:'Strategie',iLg:'LG',iTodo:'To-do',lead:{price:'Preis',feature:'Funktionen',lifestyle:'Lifestyle',benefit:'Vorteile'}},
+  ar:{iChg:'دورة التغيير',iEv:'الأدلة',iSrc:'المصادر',ibAll:'كل العلامات',icAll:'كل الدول',iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
+// 주간 발행물: 이번 호 · 큰 숫자 · 배지 · 역할별 할 일
+const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wShare:'Share',wCopied:'Link copied',wUse:'Use this',wHow:'How we make this',wValid:'Valid until {d}',wDue:'by {d}',
+  wRole:{marketing:'Marketing',content:'Content'},wConf:{strong:'Strong evidence',medium:'Medium evidence',weak:'Weak evidence'},wVerd:{adopt:'Adopt',adapt:'Adapt',avoid:'Avoid',watch:'Watch'},wMth:{cycle:'Cycle',countries:'Countries',criteria:'Criteria',limits:'Limits'}},
+  ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wShare:'공유',wCopied:'링크 복사됨',wUse:'이렇게 쓰기',wHow:'어떻게 만드나',wValid:'{d}까지 유효',wDue:'~{d}',
+  wRole:{marketing:'마케팅',content:'콘텐츠'},wConf:{strong:'근거 강함',medium:'근거 보통',weak:'근거 약함'},wVerd:{adopt:'도입',adapt:'변형',avoid:'피하기',watch:'지켜보기'},wMth:{cycle:'수집 주기',countries:'나라',criteria:'기준',limits:'한계'}},
+  th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wShare:'แชร์',wCopied:'คัดลอกลิงก์แล้ว',wUse:'นำไปใช้',wHow:'วิธีจัดทำ',wValid:'ใช้ได้ถึง {d}',wDue:'ภายใน {d}',
+  wRole:{marketing:'การตลาด',content:'คอนเทนต์'},wConf:{strong:'หลักฐานแน่น',medium:'หลักฐานปานกลาง',weak:'หลักฐานน้อย'},wVerd:{adopt:'นำมาใช้',adapt:'ปรับใช้',avoid:'หลีกเลี่ยง',watch:'เฝ้าดู'},wMth:{cycle:'รอบเก็บข้อมูล',countries:'ประเทศ',criteria:'เกณฑ์',limits:'ข้อจำกัด'}},
+  de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wShare:'Teilen',wCopied:'Link kopiert',wUse:'So nutzen',wHow:'So entsteht das',wValid:'Gültig bis {d}',wDue:'bis {d}',
+  wRole:{marketing:'Marketing',content:'Content'},wConf:{strong:'Starke Belege',medium:'Mittlere Belege',weak:'Schwache Belege'},wVerd:{adopt:'Übernehmen',adapt:'Anpassen',avoid:'Vermeiden',watch:'Beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
+  ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wShare:'مشاركة',wCopied:'تم نسخ الرابط',wUse:'استخدم هذا',wHow:'كيف نعدّ هذا',wValid:'صالح حتى {d}',wDue:'قبل {d}',
+  wRole:{marketing:'التسويق',content:'المحتوى'},wConf:{strong:'أدلة قوية',medium:'أدلة متوسطة',weak:'أدلة ضعيفة'},wVerd:{adopt:'اعتماد',adapt:'تكييف',avoid:'تجنّب',watch:'مراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
+Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l],TX5[l]));
+Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
+const LANGS=['en','ko','th','de','ar'];
+const qs=new URLSearchParams(location.search);
+const L=TX[qs.get('lang')]?qs.get('lang'):'en',TT=TX[L];
+// 이미지 유형 19개 → 4색 묶음 (색은 shared/clia-ui.css .cp-c-<type>)
+const FAM={promo_price:'sell',gift_bundle:'sell',delivery_install:'sell',warranty_service:'sell',notice:'sell',product_shot:'prod',kv:'prod',lifestyle:'prod',video:'prod',other:'prod',
+ feature:'feat',feature_summary:'feat',comparison:'feat',spec:'feat',size_lineup:'feat',howto:'feat',review_ugc:'trust',brand_trust:'trust',certification:'trust'};
+const tt=t=>FAM[t]?t:'other',tl=t=>TT.t[tt(t)],tc=t=>'cp-c-'+tt(t);
+const BUS0=['ALL','MS','IT','HS','ES'],AREAS=['g','d','s'];
+let DB={items:[],insights:{},patterns:[]},items=[],byId={},PS=[];
+const S={bu:BUS0.includes(qs.get('bu'))?qs.get('bu'):'ALL',q:'',mk:'',brand:'',date:'',area:AREAS.includes(qs.get('area'))?qs.get('area'):'g',type:'',level:'image',scope:'',wt:'',sb:'',vmode:'f',sync:true,icc:'',ibr:''};const OPEN=new Set();
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fill=(s,o)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>o[k]??m);
+const nf=new Intl.NumberFormat(L==='ar'?'ar-u-nu-latn':L),N=n=>nf.format(n);
+const md=d=>esc(String(d||'').slice(5,10).replace('-','/'));
+const $=id=>document.getElementById(id);
+const cnt=(a,f)=>{const m={};a.forEach(i=>{const k=f(i);if(k)m[k]=(m[k]||0)+1});return Object.entries(m).sort((x,y)=>y[1]-x[1]||String(x[0]).localeCompare(String(y[0])))};
+const isStore=i=>i.pt==='store';
+// 영역: g 갤러리 · d 설명 · s 샵인샵 모듈 · f 스토어 전체 화면
+const arr=(i,w)=>w==='g'?i.g:w==='d'?i.d:w==='s'?i.s:i.f;
+const shotOf=m=>{const it=byId[m.id];return it&&arr(it,m.w)[m.k]};
+const wLab=w=>w==='g'?TT.gal:w==='d'?TT.desc:w==='s'?TT.mod:TT.full;
+const hay=i=>[i.brand,i.model,i.title,...i.g,...i.d,...i.s,...i.f].map(x=>x&&typeof x==='object'?x.l:x).join(' ').toLowerCase();
+const okT=x=>!S.type||tt(x.t)===S.type;
+// BU 탭 → 필터 → 보이는 PDP · 스토어 (스토어는 BU 가 없어서 BU 탭에 상관없이 브랜드로 걸러진다)
+const inBu=()=>items.filter(i=>S.bu==='ALL'||i.bu===S.bu||(isStore(i)&&!i.bu&&items.some(p=>!isStore(p)&&p.bu===S.bu&&p.brand===i.brand)));
+const base=()=>{const q=S.q.trim().toLowerCase();return inBu().filter(i=>(!S.mk||i.mk===S.mk)&&(!S.brand||i.brand===S.brand)&&(!S.date||i.at===S.date)&&(!q||i._h.includes(q)))};
+const ord={chinese:0,direct:1,lg:2};
+const sortI=(a,c)=>(a.bg==='lg')-(c.bg==='lg')||(ord[a.bg]??1)-(ord[c.bg]??1)||a.brand.localeCompare(c.brand)||a.mk.localeCompare(c.mk)||String(a.model).localeCompare(String(c.model));
+// 썸네일 칸: 서버가 준 가로 · 세로로 모양을 정한다 — 늘리거나 자르지 않는다. 세로로 아주 긴 것만 위쪽부터
+const shape=x=>{if(!x.w||!x.h)return '';const a=x.w/x.h;return a<.62?' tall':a>1.7?' wide':''};
+const img=x=>'<img class="cp-sk" loading="lazy" decoding="async" src="'+esc(x.th||'')+'" alt="'+esc(x.l||'')+'"'+(x.w&&x.h?' width="'+x.w+'" height="'+x.h+'"':'')+'>';
+const ref=(i,w,k)=>esc(i.id)+'|'+w+'|'+k;
+// 영상 길이 0:44
+const dur=s=>{s=Math.round(+s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+// 갤러리 영상 칸: 재생 표시 + 길이 (자동 재생 없음 — 누르면 모달에서)
+const vbadge=x=>x.v?'<span class="cp-play" aria-label="'+esc(TT.play)+'">▶'+(x.v.dur?'<i>'+dur(x.v.dur)+'</i>':'')+'</span>':'';
+const th=(i,w,k,x,big)=>'<button type="button" class="cp-th'+shape(x)+(big?' big':'')+(x.v?' vid':'')+(S.type&&!okT(x)?' dim':'')+'" data-im="'+ref(i,w,k)+'">'+(x.v?'<span class="cp-im">'+img(x)+vbadge(x)+'</span>':img(x))+'<u class="'+tc(x.t)+'"></u><em>'+esc(x.p)+'. '+esc(x.l)+'</em></button>';
+const posTxt=n=>fill(TT.pos,{n});
+const span=ds=>ds.length?'<bdi>'+md(ds[0])+(ds.length>1?'–'+md(ds[ds.length-1]):'')+'</bdi>':'';
+// 국가 공통 모듈: 같은 브랜드의 샵인샵 묶음(반복 콘텐츠 area s) 가운데 2개국 이상에 나온 것 → 글자 A, B … ( "<스토어 id>|<모듈 k>" → 글자들)
+function commonOf(bn,ids){const m={};let n=0;(DB.patterns||[]).filter(p=>p.area==='s').forEach(p=>{const mem=(p.mem||[]).filter(x=>x.w==='s'&&ids.has(x.id)&&byId[x.id].brand===bn);
+ if(new Set(mem.map(x=>byId[x.id].cc)).size<2)return;const ch=String.fromCharCode(65+n%26)+(n>=26?Math.floor(n/26):'');n++;mem.forEach(x=>{const k=x.id+'|'+x.k;(m[k]=m[k]||[]).includes(ch)||(m[k]=m[k]||[]).push(ch)})});return {m,n};}
+// 세로 스택: 전체 화면(f)은 위에서 아래로 이어 붙이고, 모듈(s)은 pos 순서로 — 가로는 칸 너비, 세로는 원본 비율(늘리거나 자르지 않음)
+function stack(i,mode,cm,mini){const T=mini?'span':'button',at=(w,k)=>mini?'':' type="button" data-im="'+ref(i,w,k)+'"';
+ if(mode==='f'&&i.f.length)return '<span class="cp-stk">'+i.f.map((x,k)=>'<'+T+' class="cp-vf"'+at('f',k)+'>'+img(x)+'</'+T+'>').join('')+'</span>';
+ return '<span class="cp-stk mods">'+i.s.map((x,k)=>[x,k]).sort((a,c)=>(+a[0].p||0)-(+c[0].p||0)).map(([x,k],j)=>{const c=(cm&&cm[i.id+'|'+k])||[];
+  return '<'+T+' class="cp-vm'+(c.length?' cmn':'')+(S.type&&!okT(x)?' dim':'')+'"'+at('s',k)+'>'+img(x)+(mini?'':'<span class="cp-mk"><s class="cp-sw '+tc(x.t)+'"></s>'+N(x.p||j+1)+'</span>'+(c.length?'<span class="cp-cmk">'+c.join(' ')+'</span>':''))+'</'+T+'>'}).join('')+'</span>';}
+// 전체 화면 옆 모듈 번호 줄 (전체 화면에는 모듈 위치 좌표가 없어서 순서만 — 누르면 그 모듈 원본)
+function rail(i,cm){return '<span class="cp-rail">'+i.s.map((x,k)=>[x,k]).sort((a,c)=>(+a[0].p||0)-(+c[0].p||0)).map(([x,k],j)=>{const c=(cm&&cm[i.id+'|'+k])||[];
+ return '<button type="button" class="cp-rl'+(c.length?' cmn':'')+'" data-im="'+ref(i,'s',k)+'" title="'+esc(tl(x.t)+' · '+(x.l||''))+'"><s class="cp-sw '+tc(x.t)+'"></s>'+N(x.p||j+1)+(c.length?'<b>'+c.join(' ')+'</b>':'')+'</button>'}).join('')+'</span>';}
+// 인사이트 도우미: 카드 brand 는 "Brand A · Brand B" 처럼 여러 개일 수 있다
+let INS=[];const lc=x=>String(x||'').toLowerCase();
+const brandsOf=x=>String(x.brand||'').split(/\s*[·,/|]\s*/).map(b=>b.trim()).filter(Boolean);
+const srcOf=x=>(x.src||[]).filter(r=>/^https?:\/\//i.test(r.url||''));
+// 메타 한 줄: 같은 값은 한 번만 (예 "ALL · ALL" → "ALL")
+const metaOf=x=>{const seen=new Set();return [...brandsOf(x),x.cc&&String(x.cc).toUpperCase(),x.bu].filter(v=>{if(!v)return false;const k=lc(v);if(seen.has(k))return false;seen.add(k);return true}).map(v=>'<bdi>'+esc(v)+'</bdi>').join(' · ')};
+// 날짜 12/8 · 큰 숫자 13/13 vs 0/2 · 배지 · 역할별 할 일
+const dS=d=>{const m=String(d||'').match(/^\d{4}-(\d{2})-(\d{2})/);return m?(+m[1])+'/'+(+m[2]):esc(d||'')};
+const adOf=x=>{const a=x.adoption;if(!a||a.m==null)return '';return '<span class="cp-ad" dir="ltr"><b>'+N(a.n)+'/'+N(a.m)+'</b>'+(a.lg_m!=null?'<i>vs LG</i><b class="lg">'+N(a.lg_n)+'/'+N(a.lg_m)+'</b>':'')+'</span>'};
+const bdgOf=x=>(x.confidence||x.verdict)?'<span class="cp-bdgs">'+(x.confidence?'<em class="cp-bdg cf-'+x.confidence+'">'+esc(TT.wConf[x.confidence])+'</em>':'')+(x.verdict?'<em class="cp-bdg vd-'+x.verdict+'">'+esc(TT.wVerd[x.verdict])+'</em>':'')+'</span>':'';
+const actsOf=(x,max)=>(x.actions||[]).length?'<span class="cp-acts">'+x.actions.slice(0,max||9).map(a=>'<span class="cp-act"><i class="r-'+a.role+'">'+esc(TT.wRole[a.role])+'</i><span dir="auto">'+esc(a.text)+'</span>'+(a.due?'<small>'+esc(fill(TT.wDue,{d:dS(a.due)}))+'</small>':'')+'</span>').join('')+'</span>':'';
+// 첫 화면 썸네일은 먼저 (eager), 나머지는 lazy — 둘 다 받기 전에는 얇은 스켈레톤
+const thOf=(z,eager)=>z?'<img class="cp-sk" loading="'+(eager?'eager':'lazy')+'"'+(eager?' fetchpriority="high"':'')+' decoding="async" src="'+esc(z.th||'')+'" alt="">':'';
+const evShot=it=>it&&(it.g[0]||it.d[0]||it.s[0]||it.f[0]);
+// 펼친 내용: 오른쪽 패널 (라벨은 블록 위에 작게)
+function openIns(x){if(!x)return;const blk=(lab,v,c)=>v?'<section class="cp-dblk'+(c?' '+c:'')+'"><h4>'+esc(lab)+'</h4>'+v+'</section>':'';
+ const ev=(x.ev||[]).filter(id=>byId[id]),src=srcOf(x),todo=x.todo;
+ $('drw').innerHTML='<div class="cp-drw-hd"><span class="sp"><b id="drwT" dir="auto">'+esc(x.t)+'</b>'+(metaOf(x)?'<span class="cp-in-m" dir="auto">'+metaOf(x)+'</span>':'')+'</span><button type="button" class="clia-btn" id="drwX">'+esc(TT.close)+'</button></div>'
+  +'<div class="cp-drw-bd">'
+  +(adOf(x)||bdgOf(x)||x.valid_until?'<div class="cp-in-k">'+adOf(x)+bdgOf(x)+(x.valid_until?'<small class="cp-valid">'+esc(fill(TT.wValid,{d:dS(x.valid_until)}))+'</small>':'')+'</div>':'')
+  +((x.actions||[]).length?'<div class="cp-acts-big">'+actsOf(x)+'</div>':'')
+  +(todo?'<div class="cp-in-do big"><i>'+esc(TT.iTodo)+'</i><span dir="auto">'+esc(todo)+'</span></div>':'')
+  +blk(TT.iPos,x.position&&'<p dir="auto">'+esc(x.position)+'</p>')
+  +blk(TT.iLead,(x.leads||[]).length&&'<p class="cp-leads">'+x.leads.map(l=>'<em class="cp-lead">'+esc((TT.lead||{})[l]||l)+'</em>').join('')+'</p>')
+  +blk(TT.iChg,x.change&&'<p dir="auto">'+esc(x.change)+'</p>')
+  +blk(TT.iStr,x.strategy&&'<p dir="auto">'+esc(x.strategy)+'</p>')
+  +(x.b?'<section class="cp-dblk"><p dir="auto">'+esc(x.b)+'</p></section>':'')
+  +blk(TT.iLg,x.lg&&'<p dir="auto">'+esc(x.lg)+'</p>')
+  +blk(TT.iEv+' '+N(ev.length),ev.length&&'<div class="cp-dev">'+ev.map(id=>{const it=byId[id],z=evShot(it);return '<button type="button" data-go="'+esc(id)+'">'+(z?thOf(z):'<span class="ph"></span>')+'<span><b dir="auto">'+esc(it.brand)+(it.model?' '+esc(it.model):'')+'</b><small><bdi>'+esc(it.mk)+'</bdi>'+(it.at?' · '+md(it.at):'')+'</small></span></button>'}).join('')+'</div>')
+  +blk(TT.iSrc+' '+N(src.length),src.length&&'<div class="cp-dsrc">'+src.map(r=>'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer" dir="auto">'+esc(r.title||r.url.replace(/^https?:\/\/(www\.)?/,'').split('/')[0])+(r.date?' · <bdi>'+esc(r.date)+'</bdi>':'')+' ↗</a>').join('')+'</div>')
+  +'</div>';
+ $('drw').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeIns();go(b.dataset.go)});
+ $('drwX').onclick=closeIns;$('drw').hidden=$('drwBg').hidden=false;document.body.classList.add('cp-noscroll');$('drwX').focus();}
+function closeIns(){$('drw').hidden=$('drwBg').hidden=true;$('drw').innerHTML='';document.body.classList.remove('cp-noscroll');}
+// 이번 호: 머리줄 → 큰 제목 → Top 3 → 메인 스토리 | 해부 → 어떻게 만드나 (issue 가 없으면 블록 전체 숨김)
+const PIN='①②③④⑤⑥⑦⑧⑨';
+function tsOf(t){const m=String(t||'').match(/^\d{4}-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?/);return m?'<bdi>'+(+m[1])+'/'+(+m[2])+(m[3]?' '+m[3]:'')+'</bdi>':esc(t||'')}
+function renderIssue(){const I=(DB.insights||{}).issue,E=$('iss');if(!I||typeof I!=='object'){E.hidden=true;E.innerHTML='';return}
+ const card=t=>((DB.insights||{})[t.bu]||[])[t.idx];
+ const top=(I.top3||[]).map(card).filter(Boolean);
+ const meta=[I.vol!=null&&fill(TT.wVol,{n:esc(I.vol)}),(I.from||I.to)&&'<bdi>'+dS(I.from)+(I.to?'–'+dS(I.to):'')+'</bdi>',I.updated&&fill(esc(TT.wUpd),{t:tsOf(I.updated)})].filter(Boolean).join(' · ');
+ const L0=I.lead||null,bars=(L0&&L0.bars)||[],mx=Math.max(1,...bars.map(b=>+b.value||0));
+ const lead=L0&&(L0.t||bars.length)?'<section class="cp-lead"><b dir="auto">'+esc(L0.t||'')+'</b>'
+   +(bars.length?'<div class="cp-lbars">'+bars.map(b=>'<div class="cp-lbar'+(b.lg?' lg':'')+'"><span class="l" dir="auto">'+esc(b.label)+'</span><span class="tr"><i data-w="'+((+b.value||0)/mx).toFixed(4)+'"></i></span><span class="v">'+N(b.value)+esc(L0.unit||'')+'</span></div>').join('')+'</div>':'')
+   +(L0.src?'<p class="cp-lsrc" dir="auto">'+esc(L0.src)+'</p>':'')+(L0.use?'<p class="cp-use"><i>'+esc(TT.wUse)+'</i><span dir="auto">'+esc(L0.use)+'</span></p>':'')+'</section>':'';
+ const D=I.teardown||null,it=D&&byId[D.item];let td='';
+ if(it&&it.g.length){const pinOf={};(D.pins||[]).forEach((p,j)=>{pinOf[p.pos]=j});
+  const lgIt=(D.lg||[]).map(v=>byId[v]).filter(Boolean),lgTx=(D.lg||[]).filter(v=>!byId[v]);
+  td='<section class="cp-td"><b dir="auto">'+esc(it.brand)+(it.model?' '+esc(it.model):'')+'<small><bdi>'+esc(it.mk)+'</bdi>'+(it.at?' · '+md(it.at):'')+'</small></b>'
+   +'<div class="cp-td-strip">'+it.g.map((x,k)=>{const j=pinOf[+x.p||k+1];return '<button type="button" class="cp-td-th'+(j!=null?' pin':'')+'" data-im="'+ref(it,'g',k)+'">'+thOf(x,true)+(j!=null?'<span class="cp-pin">'+PIN[j]+'</span>':'')+'<u class="'+tc(x.t)+'"></u></button>'}).join('')+'</div>'
+   +((D.pins||[]).length?'<ol class="cp-td-notes">'+D.pins.map((p,j)=>'<li><span class="cp-pin">'+PIN[j]+'</span><span dir="auto">'+esc(p.note)+'</span></li>').join('')+'</ol>':'')
+   +(lgIt.length?'<div class="cp-td-lg"><i>LG</i><span class="cp-td-strip sm">'+lgIt.map(l=>l.g.slice(0,8).map((x,k)=>'<button type="button" class="cp-td-th" data-im="'+ref(l,'g',k)+'">'+thOf(x,true)+'</button>').join('')).join('')+'</span></div>':'')
+   +lgTx.map(v=>'<p class="cp-td-lgt"><i>LG</i><span dir="auto">'+esc(v)+'</span></p>').join('')+'</section>';}
+ const M=I.method;let how='';
+ if(M&&(typeof M==='string'?M:Array.isArray(M)?M.length:Object.keys(M).length)){how='<details class="cp-how"><summary>'+esc(TT.wHow)+'</summary>'+(typeof M==='string'?'<p dir="auto">'+esc(M)+'</p>':Array.isArray(M)?'<ul>'+M.map(v=>'<li dir="auto">'+esc(v)+'</li>').join('')+'</ul>':'<dl>'+Object.entries(M).map(([k,v])=>'<dt>'+esc((TT.wMth||{})[k]||k)+'</dt><dd dir="auto">'+esc(v)+'</dd>').join('')+'</dl>')+'</details>';}
+ E.innerHTML='<div class="cp-iss-hd"><span class="cp-iss-meta">'+meta+'</span><span class="sp"></span><button type="button" class="clia-btn" id="issShare">'+esc(TT.wShare)+'</button></div>'
+  +(I.headline?'<h2 class="cp-iss-h" dir="auto">'+esc(I.headline)+'</h2>':'')
+  +(top.length?'<div class="cp-top3">'+top.map((x,j)=>'<button type="button" class="cp-tp" data-tp="'+j+'"><span class="cp-tp-r">'+N(j+1)+'</span>'+adOf(x)+'<b class="cp-tp-t" dir="auto">'+esc(x.t)+'</b>'+bdgOf(x)+actsOf(x,3)+'</button>').join('')+'</div>':'')
+  +(lead||td?'<div class="cp-iss-2'+(lead&&td?'':' one')+'">'+lead+td+'</div>':'')+how;
+ E.hidden=false;
+ E.querySelectorAll('.cp-lbar i[data-w]').forEach(e=>{e.style.width=(+e.dataset.w*100).toFixed(1)+'%'});
+ E.querySelectorAll('[data-tp]').forEach(e=>e.onclick=()=>openIns(top[+e.dataset.tp]));
+ E.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));
+ $('issShare').onclick=async()=>{const b=$('issShare');try{await navigator.clipboard.writeText(location.href)}catch(e){const t=document.createElement('textarea');t.value=location.href;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}
+  b.textContent=TT.wCopied;b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=TT.wShare;b.classList.remove('on')},1600)};}
+// 썸네일 스켈레톤: 받으면 (또는 실패하면) 반짝임을 끈다
+document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
+document.addEventListener('error',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
+function render(){
+ renderIssue();
+ // 1 BU 탭 (PDP 수)
+ $('tabs').innerHTML=BUS0.map(b=>'<button class="tab'+(S.bu===b?' on':'')+'" data-bu="'+b+'" role="tab" aria-selected="'+(S.bu===b)+'">'+(b==='ALL'?esc(TT.all):b)+'<b>'+N(items.filter(i=>!isStore(i)&&(b==='ALL'||i.bu===b)).length)+'</b></button>').join('');
+ $('tabs').querySelectorAll('[data-bu]').forEach(e=>e.onclick=()=>{S.bu=e.dataset.bu;S.mk=S.brand=S.icc=S.ibr='';render()});
+ // 2 필터 바
+ const b0=inBu();
+ const sel=(k,ph,a)=>'<select class="cp-sel'+(S[k]?' on':'')+'" data-k="'+k+'" aria-label="'+esc(ph)+'"><option value="">'+esc(ph)+'</option>'+a.map(([v,n])=>'<option value="'+esc(v)+'"'+(S[k]===v?' selected':'')+'>'+esc(v)+' · '+N(n)+'</option>').join('')+'</select>';
+ $('sels').innerHTML=sel('mk',TT.mkAll,cnt(b0,i=>i.mk))+sel('brand',TT.brAll,cnt(b0.filter(i=>!S.mk||i.mk===S.mk),i=>i.brand))+sel('date',TT.dtAll,cnt(b0,i=>i.at).sort((x,y)=>y[0].localeCompare(x[0])));
+ $('sels').querySelectorAll('select').forEach(e=>e.onchange=()=>{S[e.dataset.k]=e.value;if(e.dataset.k==='brand')S.ibr='';render()});
+ $('reset').hidden=!(S.q||S.mk||S.brand||S.date||S.type||S.scope||S.icc||S.ibr);
+ const B=base(),P=B.filter(i=>!isStore(i)),ST=B.filter(isStore);
+ // 3 캡처 현황
+ const nImg=B.reduce((n,i)=>n+i.g.length+i.d.length+i.s.length,0),dates=[...new Set(B.map(i=>i.at).filter(Boolean))].sort();
+ const mkc=cnt(B,i=>i.mk),brs=new Set(B.filter(i=>i.bg!=='lg').map(i=>i.brand)),lgN=B.filter(i=>i.bg==='lg').length;
+ const st=(k,v)=>'<div class="cp-stat"><span>'+k+'</span><b>'+v+'</b></div>';
+ $('stats').innerHTML=st(esc(TT.pdp)+' · '+esc(TT.store),N(P.length)+'<i>·</i>'+N(ST.length)+'<small>'+esc(fill(TT.imgs,{n:N(nImg)}))+'</small>')
+  +st(esc(TT.period),(span(dates)||'–')+'<small>'+esc(fill(TT.days,{n:N(dates.length)}))+'</small>')
+  +st(esc(fill(TT.mks,{n:N(mkc.length)})),mkc.map(([m,n])=>'<em><bdi>'+esc(m)+'</bdi> '+N(n)+'</em>').join('')||'–')
+  +st(esc(fill(TT.brands,{n:N(brs.size)})),N(brs.size)+'<small>'+esc(fill(TT.lgRef,{n:N(lgN)}))+'</small>');
+ // 4 인사이트
+ // 4 인사이트: 브랜드 · 나라 드롭다운 (위 필터 바의 브랜드 · 마켓을 고르면 그것도 따름)
+ const ins0=(DB.insights||{})[S.bu]||[],mkCc=S.mk?lc((items.find(i=>i.mk===S.mk)||{}).cc||S.mk.split('-').pop()):'';
+ const ibr=S.ibr||S.brand,okB=x=>!ibr||brandsOf(x).some(b=>lc(b)===lc(ibr)),okC=(x,c)=>!c||!x.cc||lc(x.cc)===c;
+ const bCnt={},cCnt={};ins0.filter(x=>okC(x,mkCc)&&okC(x,S.icc)).forEach(x=>brandsOf(x).forEach(b=>{bCnt[b]=(bCnt[b]||0)+1}));
+ ins0.filter(x=>okB(x)&&okC(x,mkCc)).forEach(x=>{if(x.cc){const c=lc(x.cc);cCnt[c]=(cCnt[c]||0)+1}});
+ const isel=(k,ph,m,cur,up)=>{const e=Object.entries(m).sort((a,c)=>c[1]-a[1]||a[0].localeCompare(c[0]));if(cur&&!m[cur])e.unshift([cur,0]);
+  return e.length?'<select class="cp-sel'+(cur?' on':'')+'" data-ik="'+k+'" aria-label="'+esc(ph)+'"><option value="">'+esc(ph)+'</option>'+e.map(([v,n])=>'<option value="'+esc(v)+'"'+(cur===v?' selected':'')+'>'+esc(up?v.toUpperCase():v)+' · '+N(n)+'</option>').join('')+'</select>':''};
+ $('insF').innerHTML=isel('ibr',TT.ibAll,bCnt,ibr,false)+isel('icc',TT.icAll,cCnt,S.icc,true);
+ $('insF').querySelectorAll('[data-ik]').forEach(e=>e.onchange=()=>{S[e.dataset.ik]=e.value;render()});
+ INS=ins0.filter(x=>okB(x)&&okC(x,mkCc)&&okC(x,S.icc));
+ $('insH').textContent=TT.ins+' '+N(INS.length);
+ // 접힌 카드: 제목 → 브랜드 · 나라 · BU 한 줄 → 할 일 박스(3줄) → 근거 썸네일 3장 + 근거 n · 출처 n
+ $('ins').innerHTML=INS.map((x,n)=>{const ev=(x.ev||[]).filter(id=>byId[id]),src=srcOf(x),todo=x.todo||x.lg||x.b;
+  return '<button type="button" class="cp-in" data-in="'+n+'"><b class="cp-in-t" dir="auto">'+esc(x.t)+'</b>'+(metaOf(x)?'<span class="cp-in-m" dir="auto">'+metaOf(x)+'</span>':'')
+   +(adOf(x)||bdgOf(x)?'<span class="cp-in-k">'+adOf(x)+bdgOf(x)+'</span>':'')
+   +((x.actions||[]).length?actsOf(x,3):todo?'<span class="cp-in-do"><i>'+esc(x.todo?TT.iTodo:x.lg?TT.iLg:TT.ins)+'</i><span dir="auto">'+esc(todo)+'</span></span>':'')
+   +'<span class="cp-in-ft">'+(ev.length?'<span class="cp-in-th">'+ev.slice(0,3).map(id=>thOf(evShot(byId[id]),n<8)).join('')+'</span>':'')
+   +'<span class="cp-in-n">'+esc(TT.iEv)+' '+N(ev.length)+(src.length?' · '+esc(TT.iSrc)+' '+N(src.length):'')+'</span></span></button>'}).join('')||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
+ $('ins').querySelectorAll('[data-in]').forEach(e=>e.onclick=()=>openIns(INS[+e.dataset.in]));
+ $('insS').hidden=!ins0.length;
+ // 5 영역 탭 (이미지 수)
+ const ac={g:P.reduce((n,i)=>n+i.g.length,0),d:P.reduce((n,i)=>n+i.d.length,0),s:ST.reduce((n,i)=>n+i.s.length,0)};
+ $('atabs').innerHTML=AREAS.map(a=>'<button class="tab'+(S.area===a?' on':'')+'" data-a="'+a+'" role="tab" aria-selected="'+(S.area===a)+'">'+esc(TT.area[a])+'<b>'+N(ac[a])+'</b></button>').join('');
+ $('atabs').querySelectorAll('[data-a]').forEach(e=>e.onclick=()=>{S.area=e.dataset.a;S.type=S.scope=S.wt='';render()});
+ const A=S.area,AI=(A==='s'?ST:P).slice().sort(sortI),aIds=new Set(AI.map(i=>i.id));
+ // 6 브랜드 × 국가 (샵인샵만) — 브랜드당 나라에 스토어 하나. 칸 = 그 나라 스토어 페이지를 위에서 아래로(전체 화면 이어 붙이기, 없으면 모듈 순서)
+ //   브랜드를 고르면 나라별 세로 열(TH | SG …), 열마다 세로 스크롤 · 같이 스크롤 · 모듈 번호 표시 · 국가 공통 모듈은 같은 글자(A, B …)
+ $('bxcS').hidden=A!=='s';
+ if(A==='s'){
+  const ccs=[...new Set(AI.map(i=>i.cc).filter(Boolean))].sort(),brN=[...new Set(AI.map(i=>i.brand))].sort((x,y)=>(x.toUpperCase()==='LG')-(y.toUpperCase()==='LG')||x.localeCompare(y));
+  if(S.sb&&!brN.includes(S.sb))S.sb='';
+  const nCc=bn=>new Set(AI.filter(i=>i.brand===bn).map(i=>i.cc)).size;
+  const chips='<div class="cp-scope">'+['',...brN].map(bn=>'<button type="button" class="cp-chip'+(S.sb===bn?' on':'')+'" data-sb="'+esc(bn)+'">'+esc(bn||TT.all)+'<i>'+(bn?esc(fill(TT.countries,{n:N(nCc(bn))})):N(brN.length))+'</i></button>').join('')+'</div>';
+  if(!AI.length)$('bxc').innerHTML='<span class="cp-foot">'+esc(TT.none)+'</span>';
+  else if(!S.sb){
+   $('bxc').innerHTML=chips+'<div class="cp-bxc-tb"><table><thead><tr><th></th>'+ccs.map(c=>'<th>'+esc(c)+'</th>').join('')+'<th>'+esc(TT.common)+'</th></tr></thead><tbody>'+brN.map(bn=>{
+    const mine=AI.filter(i=>i.brand===bn),cm=commonOf(bn,aIds);
+    return '<tr class="'+(mine.some(i=>i.bg==='lg')?'lg':'')+'"><th scope="row"><button type="button" class="cp-bn" data-sb="'+esc(bn)+'">'+esc(bn)+'</button></th>'+ccs.map(c=>{const it=mine.find(i=>i.cc===c);if(!it)return '<td class="no">–</td>';
+     return '<td><button type="button" class="cp-cell" data-sb="'+esc(bn)+'" data-cc="'+esc(c)+'"><span class="cp-vs mini">'+stack(it,it.f.length?'f':'s',null,true)+'</span><span class="cp-foot cp-foot-0">'+esc(fill(TT.modules,{n:N(it.s.length)}))+'</span></button></td>'}).join('')
+     +'<td class="cmn">'+(nCc(bn)<2?'<span class="cp-foot cp-foot-0">'+esc(TT.noCmp)+'</span>':'<b>'+N(cm.n)+'</b>')+'</td></tr>'}).join('')+'</tbody></table></div>';
+  }else{
+   const mine=AI.filter(i=>i.brand===S.sb).sort((x,y)=>String(x.cc).localeCompare(String(y.cc))),cm=commonOf(S.sb,aIds),anyF=mine.some(i=>i.f.length);
+   const tools='<div class="cp-vtools">'+(anyF?'<span class="cp-seg">'+['f','s'].map(m=>'<button type="button" class="'+(S.vmode===m?'on':'')+'" data-vm="'+m+'" aria-pressed="'+(S.vmode===m)+'">'+esc(m==='f'?TT.full:TT.mod)+'</button>').join('')+'</span>':'')
+    +(mine.length>1?'<button type="button" class="cp-chip'+(S.sync?' on':'')+'" id="sync" aria-pressed="'+S.sync+'">'+esc(TT.sync)+'</button>':'')+'<span class="sp"></span><span class="cp-foot cp-foot-0">'+esc(TT.common)+' <b>'+(mine.length<2?esc(TT.noCmp):N(cm.n))+'</b></span></div>';
+   $('bxc').innerHTML=chips+tools+'<div class="cp-cols">'+mine.map(it=>{const mode=S.vmode==='f'&&it.f.length?'f':'s';
+    return '<div class="cp-col'+(it.bg==='lg'?' lg':'')+'" data-cc="'+esc(it.cc)+'"><div class="cp-col-hd"><b>'+esc(it.cc)+'</b><span class="cp-foot cp-foot-0"><bdi>'+esc(it.mk)+'</bdi> · '+esc(fill(TT.modules,{n:N(it.s.length)}))+' · '+esc(it.at)+'</span><span class="sp"></span><a class="clia-btn" href="#c-'+esc(it.id)+'" data-go="'+esc(it.id)+'">'+esc(TT.inList)+'</a></div>'
+     +'<div class="cp-col-bd">'+(mode==='f'?rail(it,cm.m):'')+'<div class="cp-vs">'+stack(it,mode,cm.m)+'</div></div></div>'}).join('')+'</div>';
+   const vss=[...$('bxc').querySelectorAll('.cp-cols .cp-vs')];let lock=0;
+   vss.forEach(v=>v.addEventListener('scroll',()=>{if(!S.sync||lock)return;lock=1;const r=v.scrollTop/Math.max(1,v.scrollHeight-v.clientHeight);vss.forEach(o=>{if(o!==v)o.scrollTop=r*(o.scrollHeight-o.clientHeight)});requestAnimationFrame(()=>{lock=0})},{passive:true}));
+   if(S.cc){const c=$('bxc').querySelector('.cp-col[data-cc="'+S.cc+'"]');S.cc='';if(c)requestAnimationFrame(()=>c.scrollIntoView({block:'nearest',inline:'start'}));}
+  }
+  $('bxc').querySelectorAll('[data-sb]').forEach(e=>e.onclick=()=>{S.sb=e.dataset.sb;S.cc=e.dataset.cc||'';render();if(S.sb)$('bxcS').scrollIntoView({block:'start',behavior:'smooth'})});
+  $('bxc').querySelectorAll('[data-vm]').forEach(e=>e.onclick=()=>{S.vmode=e.dataset.vm;render()});
+  const sy=$('sync');if(sy)sy.onclick=()=>{S.sync=!S.sync;sy.classList.toggle('on',S.sync);sy.setAttribute('aria-pressed',S.sync)};
+ }
+ // 7 유형 분포 — 누르면 아래 전부 그 유형으로
+ const tN={},tI={};AI.forEach(i=>arr(i,A).forEach(x=>{const t=tt(x.t);tN[t]=(tN[t]||0)+1;(tI[t]=tI[t]||new Set()).add(i.id)}));
+ const tOrd=Object.keys(tN).sort((x,y)=>tN[y]-tN[x]||x.localeCompare(y)),tMax=Math.max(1,...Object.values(tN));
+ if(S.type&&!tN[S.type])S.type='';
+ $('dist').innerHTML=tOrd.map(t=>'<button type="button" class="cp-bar-row'+(S.type===t?' on':'')+(S.type&&S.type!==t?' off':'')+'" data-t="'+t+'"><span class="nm">'+esc(tl(t))+'</span><span class="tr"><i class="'+tc(t)+'" data-w="'+(tN[t]/tMax).toFixed(4)+'"></i></span><span class="n">'+esc(fill(TT.imgs,{n:N(tN[t])}))+'</span><span class="n2">'+esc(A==='s'?TT.stores:TT.pdp)+' '+N(tI[t].size)+'</span></button>').join('')||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
+ $('dist').querySelectorAll('i[data-w]').forEach(e=>{e.style.width=(+e.dataset.w*100).toFixed(1)+'%'});
+ $('dist').querySelectorAll('[data-t]').forEach(e=>e.onclick=()=>{S.type=S.type===e.dataset.t?'':e.dataset.t;S.wt='';S.scope='';render()});
+ // 8 반복 콘텐츠 — 갤러리 · 설명은 PDP 2곳 이상, 샵인샵은 2장 이상
+ $('lvl').innerHTML=['image','layout'].map(l=>'<button type="button" class="'+(S.level===l?'on':'')+'" data-l="'+l+'" aria-pressed="'+(S.level===l)+'">'+esc(TT.lvl[l])+'</button>').join('');
+ $('lvl').querySelectorAll('[data-l]').forEach(e=>e.onclick=()=>{S.level=e.dataset.l;S.scope='';render()});
+ const pats=(DB.patterns||[]).filter(p=>(p.area||'g')===A&&(p.level||'image')===S.level&&(!S.type||tt(p.t)===S.type))
+  .map(p=>({...p,mem:(p.mem||[]).filter(m=>aIds.has(m.id)&&shotOf(m))}))
+  .filter(p=>A==='s'?p.mem.length>=2:new Set(p.mem.map(m=>m.id)).size>=2);
+ const scK=p=>A==='s'?p.scope:(String(p.scope).startsWith('brand')?'brand':p.scope);
+ const SCL=TT.sc[A==='s'?'s':'g'],scN={};pats.forEach(p=>{const k=scK(p);scN[k]=(scN[k]||0)+1});
+ if(S.scope&&!scN[S.scope])S.scope='';
+ $('scope').innerHTML=Object.keys(SCL).filter(k=>!k||scN[k]).map(k=>'<button type="button" class="cp-chip'+(S.scope===k?' on':'')+'" data-sc="'+k+'">'+esc(SCL[k])+'<i>'+N(k?scN[k]:pats.length)+'</i></button>').join('');
+ $('scope').querySelectorAll('[data-sc]').forEach(e=>e.onclick=()=>{S.scope=e.dataset.sc;render()});
+ PS=pats.filter(p=>!S.scope||scK(p)===S.scope);
+ $('patH').textContent=TT.pat+' '+N(PS.length);
+ const posSum=p=>{const g={};p.mem.forEach(m=>{const x=shotOf(m),pp=m.pos||x.p;(g[m.w]=g[m.w]||{})[pp]=(g[m.w][pp]||0)+1});
+  return Object.entries(g).map(([w,o])=>esc(wLab(w))+' '+Object.entries(o).sort((a,c)=>c[1]-a[1]||a[0]-c[0]).slice(0,4).map(([pp,n])=>esc(posTxt(pp))+(n>1?' ×'+n:'')).join(' · ')).join(' / ')};
+ $('pats').innerHTML=PS.slice(0,80).map((p,pi)=>{const first=shotOf(p.mem[0]),pl=new Set(p.mem.map(m=>m.id)).size,mk=[...new Set(p.mem.map(m=>byId[m.id].mk))],br=[...new Set(p.mem.map(m=>byId[m.id].brand))];
+  const ds=[...new Set(p.mem.map(m=>byId[m.id].at).filter(Boolean))].sort(),lg=p.mem.some(m=>byId[m.id].bg==='lg');
+  return '<button type="button" class="cp-pat'+(lg?' lg':'')+'" data-p="'+pi+'"><span class="rep'+shape(first)+'">'+img(first)+'</span><span class="bd"><span class="big">'+esc(fill(TT.places,{p:N(pl),n:N(p.mem.length)}))+'</span><span class="lb">'+esc(p.l)+'</span><span class="sub"><span class="clia-st clia-st-off">'+esc(br.join(' · '))+'</span><span class="clia-st clia-st-pend">'+esc(SCL[scK(p)]||p.scope)+'</span><span class="clia-st cp-tint-'+FAM[tt(p.t)]+'">'+esc(tl(p.t))+'</span></span><span class="cp-foot cp-foot-0">'+posSum(p)+'</span><span class="cp-foot cp-foot-0"><bdi>'+esc(mk.join(' · '))+'</bdi>'+(ds.length?' · '+span(ds):'')+'</span><span class="mini">'+p.mem.slice(1,9).map(m=>img(shotOf(m))).join('')+'</span></span></button>'}).join('')||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
+ $('pats').querySelectorAll('[data-p]').forEach(e=>e.onclick=()=>openPat(PS[+e.dataset.p]));
+ // 9 유형별 비주얼 — 제품컷 · 기타 · 기능 · 영상 빼고. 위 유형 분포에서 골랐으면 그 유형만
+ const wTypes=tOrd.filter(t=>!['product_shot','other','feature','video'].includes(t));
+ const wt=S.type||(wTypes.includes(S.wt)?S.wt:(wTypes.includes('promo_price')?'promo_price':wTypes[0]||''));
+ $('types').innerHTML=(S.type?[S.type]:wTypes).map(t=>'<button type="button" class="cp-chip'+(wt===t?' on':'')+'" data-wt="'+t+'"><s class="cp-sw '+tc(t)+'"></s>'+esc(tl(t))+'<i>'+N(tN[t]||0)+'</i></button>').join('');
+ $('types').querySelectorAll('[data-wt]').forEach(e=>e.onclick=()=>{if(!S.type){S.wt=e.dataset.wt;render()}});
+ const wb={};AI.forEach(i=>{const xs=[];arr(i,A).forEach((x,k)=>{if(tt(x.t)===wt)xs.push([i,A,k,x])});if(xs.length){(wb[i.brand]=wb[i.brand]||{lg:i.bg==='lg',xs:[],n:new Set()});wb[i.brand].xs.push(...xs);wb[i.brand].n.add(i.id)}});
+ const wbE=Object.entries(wb).sort((a,c)=>a[1].lg-c[1].lg||c[1].n.size-a[1].n.size||a[0].localeCompare(c[0]));
+ $('wallH').textContent=TT.wall;
+ $('wall').innerHTML=wbE.map(([bn,o])=>'<div class="cp-wrow'+(o.lg?' lg':'')+'"><span>'+esc(bn)+'<i>'+esc(A==='s'?TT.stores:TT.pdp)+' '+N(o.n.size)+' · '+esc(fill(TT.imgs,{n:N(o.xs.length)}))+'</i></span><div class="cp-wall">'+o.xs.slice(0,12).map(([i,w,k,x])=>th(i,w,k,x,true)).join('')+'</div></div>').join('')||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
+ $('wallS').hidden=!wt;
+ // 10 목록
+ const LI=S.type?AI.filter(i=>arr(i,A).some(okT)):AI;
+ $('listH').textContent=fill(TT.list[A],{n:N(LI.length)});
+ const row=(lab,a,w,i)=>'<div class="cp-row"><span>'+esc(lab)+' '+N(a.length)+'</span><div class="cp-strip'+(w==='s'||w==='f'?' wide':'')+'">'+a.map((x,k)=>th(i,w,k,x)).join('')+'</div></div>';
+ $('list').innerHTML=!LI.length?'<div class="empty cp-empty">'+esc(TT.none)+'</div>':LI.map(i=>{
+  const meta=[i.price,i.reviews!=null?TT.reviews+' '+N(i.reviews):'',i.sold,i.at].filter(Boolean).map(esc).join(' · ');
+  const hd='<div class="cp-pdp-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b>'+(i.bu?'<span class="clia-st clia-st-off">'+esc(i.bu)+(i.grp?' · '+esc(i.grp):'')+'</span>':'')+'<span class="clia-st clia-st-pend"><bdi>'+esc(i.mk)+'</bdi></span>'+(i.bg==='lg'?'<span class="clia-st clia-st-warn">LG</span>':'<span class="clia-st clia-st-pend">'+esc(TT.bg[i.bg]||i.bg||'')+'</span>')+(i.campaign?'<span class="clia-st clia-st-warn">'+esc(i.campaign)+'</span>':'')
+   +'<span class="sp"></span><span class="num"><bdi>'+meta+'</bdi></span>'+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+' ↗</a>':'')+'</div>';
+  const body=isStore(i)?'<div class="cp-vprev'+(OPEN.has(i.id)?' open':'')+'"><div class="cp-vs">'+stack(i,S.vmode==='f'&&i.f.length?'f':'s',commonOf(i.brand,aIds).m)+'</div></div><button type="button" class="clia-btn cp-more" data-more="'+esc(i.id)+'">'+esc(OPEN.has(i.id)?TT.collapse:TT.expand)+'</button>'
+   :(i.title?'<div class="cp-ttl">'+esc(i.title)+'</div>':'')+row(TT.gal,i.g,'g',i)+(i.d.length?row(TT.desc,i.d,'d',i):'<div class="cp-row"><span>'+esc(TT.desc)+' 0</span><div class="cp-foot cp-foot-in">'+esc(i.df.chars?fill(TT.text,{n:N(i.df.chars)}):TT.empty)+'</div></div>');
+  return '<div class="cp-pdp'+(i.bg==='lg'?' lg':'')+'" id="c-'+esc(i.id)+'">'+hd+body+(i.notes?'<div class="cp-note">'+esc(i.notes)+'</div>':'')+(i.seller?'<div class="cp-foot">'+esc(i.seller)+'</div>':'')+'</div>'}).join('');
+ document.querySelectorAll('.cp-card [data-go]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.go)});
+ document.querySelectorAll('.cp-card .cp-th[data-im], .cp-card .cp-vm[data-im], .cp-card .cp-vf[data-im], .cp-card .cp-rl[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));
+ document.querySelectorAll('[data-more]').forEach(e=>e.onclick=()=>{const id=e.dataset.more,o=!OPEN.has(id);o?OPEN.add(id):OPEN.delete(id);e.previousElementSibling.classList.toggle('open',o);e.textContent=o?TT.collapse:TT.expand});
+}
+// 목록의 그 PDP · 스토어로 — 영역이 다르면 영역부터 바꾼다
+function go(id){const it=byId[id];if(!it)return;const a=isStore(it)?'s':(S.area==='s'?'g':S.area);
+ if(S.area!==a||S.type||!base().includes(it)){S.area=a;S.type='';if(!base().includes(it)){S.q=S.mk=S.brand=S.date='';$('q').value='';}if(S.bu!=='ALL'&&!inBu().includes(it))S.bu='ALL';render()}
+ const e=$('c-'+id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'});}
+// 모달: 늘 원본(full) — 실패하면 썸네일
+const bigImg=x=>'<img class="cp-lb-img" src="'+esc(x.f||x.th)+'" data-th="'+esc(x.th||'')+'" alt="'+esc(x.l||'')+'">';
+const links=(i,x)=>(x&&x.u?'<a class="clia-btn" href="'+esc(x.u)+'" target="_blank" rel="noopener noreferrer">'+esc(TT.link)+' ↗</a>':'')+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+' ↗</a>':'');
+function wire(){const B=$('lbB');
+ B.querySelectorAll('img.cp-lb-img').forEach(im=>{im.onerror=()=>{im.onerror=null;if(im.dataset.th)im.src=im.dataset.th}});
+ B.querySelectorAll('[data-go]').forEach(a=>a.onclick=e=>{e.preventDefault();closeLb();go(a.dataset.go)});
+ B.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));
+ const c=B.querySelector('.cp-x');if(c){c.onclick=closeLb;c.focus()}
+ $('lb').hidden=false;B.scrollTop=0;}
+// 영상: <video controls preload="metadata"> (자동 재생 없음) + 프레임 + 요약
+const vidBlock=x=>'<video class="cp-lb-vid" controls preload="metadata" playsinline'+(x.v.fr[0]?' poster="'+esc(x.v.fr[0].f)+'"':'')+(x.v.w&&x.v.h?' width="'+x.v.w+'" height="'+x.v.h+'"':'')+' src="'+esc(x.v.u)+'"></video>'
+ +(x.v.fr.length?'<h3 class="cp-lb-sub">'+esc(TT.frames)+' '+N(x.v.fr.length)+'</h3><div class="cp-frames">'+x.v.fr.map(f=>'<a href="'+esc(f.f)+'" target="_blank" rel="noopener noreferrer">'+img({...f,l:''})+'</a>').join('')+'</div>':'')
+ +(x.v.sum?'<p class="cp-lb-sum" dir="auto">'+esc(x.v.sum)+'</p>':'');
+function openIm(r){const [id,w,k]=String(r).split('|'),i=byId[id];if(!i)return;const x=arr(i,w)[+k];if(!x)return;
+ $('lbB').innerHTML='<div class="cp-lb-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b><span class="sp"></span><button type="button" class="clia-btn cp-x">'+esc(TT.close)+'</button></div>'+(x.v&&x.v.u?vidBlock(x):bigImg(x))
+  +'<div class="cp-lb-meta"><span class="clia-st clia-st-off">'+esc(wLab(w))+' '+esc(posTxt(x.p))+'</span>'+(x.v&&x.v.dur?'<span class="clia-st clia-st-pend">▶ '+dur(x.v.dur)+'</span>':'')+'<span class="clia-st cp-tint-'+FAM[tt(x.t)]+'">'+esc(tl(x.t))+'</span><span class="cp-lb-l">'+esc(x.l)+'</span><span class="cp-foot cp-foot-0"><bdi>'+esc(i.mk)+'</bdi> · '+esc(i.at)+'</span></div>'
+  +'<div class="cp-lb-acts">'+links(i,x)+'<a class="clia-btn" href="#c-'+esc(i.id)+'" data-go="'+esc(i.id)+'">'+esc(TT.inList)+'</a></div>';
+ wire();}
+function openPat(p){if(!p)return;
+ $('lbB').innerHTML='<div class="cp-lb-hd"><b>'+esc(p.l)+'</b><span class="clia-st cp-tint-'+FAM[tt(p.t)]+'">'+esc(tl(p.t))+'</span><span class="sp"></span><button type="button" class="clia-btn cp-x">'+esc(TT.close)+'</button></div>'
+  +'<h3 class="cp-lb-sub">'+esc(TT.where)+' · '+esc(fill(TT.places,{p:N(new Set(p.mem.map(m=>m.id)).size),n:N(p.mem.length)}))+'</h3><div class="cp-occ">'+p.mem.map(m=>{const i=byId[m.id],x=shotOf(m);return '<div class="cp-oc"><button type="button" class="cp-th'+shape(x)+'" data-im="'+ref(i,m.w,m.k)+'">'+img(x)+'</button><div class="bd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b><span>'+esc(wLab(m.w))+' '+esc(posTxt(m.pos||x.p))+' · <bdi>'+esc(i.mk)+'</bdi> · '+esc(i.at)+'</span><span class="cp-oc-acts">'+links(i,x)+'</span></div></div>'}).join('')+'</div>';
+ wire();}
+function closeLb(){const v=$('lbB').querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}$('lb').hidden=true;$('lbB').innerHTML='';}
+$('lb').onclick=e=>{if(e.target===$('lb'))closeLb()};
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('lb').hidden)closeLb();else if(!$('drw').hidden)closeIns()});
+$('drwBg').onclick=closeIns;
+let qT=0;$('q').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=$('q').value;render()},150)};
+$('reset').onclick=()=>{S.q=S.mk=S.brand=S.date=S.type=S.scope=S.wt=S.icc=S.ibr='';$('q').value='';render()};
+const getJ=async u=>{const r=await fetch(u,{credentials:'same-origin',headers:{Accept:'application/json'}});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail'});return j;};
+(async()=>{CliaAdmin.mount({sec:'competitors',lang:L,langs:LANGS});
+ document.documentElement.lang=L;if(L==='ar')document.documentElement.dir='rtl';
+ document.title='CLIA · '+TT.title;$('h').textContent=TT.title;$('insH').textContent=TT.ins;$('bxcH').textContent=TT.bxc;$('distH').textContent=TT.dist;
+ $('q').placeholder=TT.q;$('q').setAttribute('aria-label',TT.q);$('reset').textContent=TT.reset;
+ const data=Promise.all([getJ('/api/v1/admin/competitors/items'),getJ('/api/v1/admin/competitors/insights').catch(()=>({})),getJ('/api/v1/admin/competitors/patterns').catch(()=>[])]);
+ try{const ME=await CliaGate.me();if(ME.user){const lg=['en','ko'].includes(L)?L:'en',oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:lg,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:lg,onChange:oc});}}catch(_){}
+ try{
+  const [li,ins,pt]=await data;DB={items:li.items||[],insights:ins||{},patterns:Array.isArray(pt)?pt:[]};items=DB.items;
+  items.forEach(i=>{i.g=i.g||[];i.d=i.d||[];i.s=i.s||[];i.f=i.f||[];i.df=i.df||{};i.brand=i.brand||'';i.mk=i.mk||'';i._h=hay(i);byId[i.id]=i});
+  render();
+ }catch(e){['tabs','atabs'].forEach(k=>$(k).innerHTML='');['fbar','stats','insS','bxcS','distS','patS','wallS'].forEach(k=>$(k).hidden=true);$('list').innerHTML='<div class="empty cp-empty">'+esc(TT[e.code]||TT.fail)+'</div>';}
+ CliaGate.ready('competitors');
+})();
+</script>
+</body></html>

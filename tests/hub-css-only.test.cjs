@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
-const SCREENS = ['requests/index.html', 'admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html', 'admin/admin.css'];
+const SCREENS = ['requests/index.html', 'admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html', 'admin/competitors/index.html', 'admin/admin.css'];
 const LOOK = /(^|[;{\s])(color|background(-color|-image)?|border(-[a-z-]+)?|border-radius|box-shadow|font(-[a-z]+)?|line-height|letter-spacing|text-transform|opacity|gradient)\s*:/i;
 
 test('new screens: page styles are layout only', () => {

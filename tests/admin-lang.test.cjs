@@ -23,6 +23,17 @@ test('admin pages: screen text in English and Korean only', () => {
     assert.deepEqual(dictKeys(html), ['en', 'ko'], p);
     assert.doesNotMatch(html, /'rtl'|[฀-๿]{3}.*:\s*\[|ar:\{|th:\{|de:\{/, p);
   }
+  // 하나 예외 (2026-12-10 장혁님): 경쟁사 콘텐츠는 다섯 언어(en · ko · th · de · ar, 아랍어는 화면이 dir=rtl 을 켠다).
+  // 셸은 그대로 en · ko 기본 — 이 화면만 mount({langs}) 로 다섯 언어 알약을 켠다 (TX_MORE 에 레일 · 머리 문구)
+  const comp = read('admin/competitors/index.html');
+  assert.deepEqual(dictKeys(comp), ['en', 'ko', 'th', 'de', 'ar']);
+  assert.match(comp, /CliaAdmin\.mount\(\{sec:'competitors',lang:L,langs:LANGS\}\)/);
+  assert.match(comp, /if\(L==='ar'\)document\.documentElement\.dir='rtl'/);
+  const win = {};
+  vm.runInNewContext(read('admin/admin-shell.js'), { window: win });
+  assert.deepEqual(Object.keys(win.CliaAdmin.TX_MORE), ['th', 'de', 'ar']);
+  for (const l of ['th', 'de', 'ar']) assert.ok(win.CliaAdmin.TX_MORE[l].competitors, l);
+  for (const p of ['admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html']) assert.doesNotMatch(read(p), /langs:/, p);
   assert.match(read('admin/accounts/index.html'), /const ROLE=\{en:\{[^}]*\},ko:\{[^}]*\}\};/);
 });
 
@@ -46,7 +57,7 @@ test('admin frame: the hub\'s own top bar and icon rail, no admin-only look', ()
   const css = read('admin/admin.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /color|background|border|shadow|font|#[0-9a-f]{3}|rgba?\(|var\(--/i, 'admin.css: layout only');
   assert.deepEqual([...new Set([...css.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]))].sort(), ['clia-admin', 'clia-card-flush', 'has-lang', 'lt', 'tb-corp', 'tb-lang']);
-  for (const p of ['admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html']) {
+  for (const p of ['admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html', 'admin/competitors/index.html']) {
     const html = read(p);
     assert.match(html, /<body class="clia-hub clia-admin">/, p);
     assert.match(html, /href="\/shared\/clia-ui\.css"/, p);
