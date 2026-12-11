@@ -280,7 +280,8 @@ test('insights: weekly issue + card fields (adoption, confidence, verdict, actio
   assert.equal((await call('GET', P, { sid: admin })).json.issue, undefined, 'no issue → the block is hidden');
   const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
   assert.match(html, /<section class="clia-card cp-iss" id="iss" hidden><\/section>/);
-  for (const k of ['wVol', 'wShare', 'wUse', 'wHow', 'wRole', 'wConf', 'wVerd']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
+  for (const k of ['wVol', 'wUse', 'wHow', 'wRole', 'wConf', 'wVerd']) assert.equal((html.match(new RegExp(k + ":", 'g')) || []).length, 5, k + ' in 5 languages');
+  assert.doesNotMatch(html, /issShare|wShare|wCopied/, 'no share button in the issue header');
   assert.match(html, /class="cp-sk" loading="lazy"/, 'thumbnails show a skeleton until loaded');
 });
 

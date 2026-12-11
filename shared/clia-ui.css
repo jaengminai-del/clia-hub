@@ -683,10 +683,7 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .cp-iss { margin-bottom: 20px; padding: 24px 28px 20px; display: flex; flex-direction: column; gap: 20px; }
 .cp-iss[hidden] { display: none; }
 .cp-iss-hd { display: flex; align-items: center; gap: 12px; }
-.cp-iss-hd .sp { flex: 1; }
 .cp-iss-meta { font-size: 13px; font-weight: 600; color: var(--clia-gray-500); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
-.cp-iss-hd .clia-btn { height: 32px; padding: 0 14px; font-size: 13px; }
-.cp-iss-hd .clia-btn.on { border-color: var(--clia-gray-900); color: var(--clia-gray-900); }
 .cp-iss-h { margin: -6px 0 0; font-size: clamp(24px, 2.2vw, 34px); font-weight: 700; line-height: 1.25; letter-spacing: -.8px; color: var(--clia-gray-900); }
 .cp-top3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .cp-tp { position: relative; display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 20px; border: 1px solid var(--clia-gray-200); border-radius: var(--clia-radius); background: #fff; font: inherit; text-align: start; color: inherit; cursor: pointer; }

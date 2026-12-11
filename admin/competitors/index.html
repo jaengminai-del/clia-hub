@@ -112,15 +112,15 @@ const TX4={en:{iChg:'Change cycle',iEv:'Evidence',iSrc:'Sources',ibAll:'All bran
   de:{iChg:'Wechselrhythmus',iEv:'Belege',iSrc:'Quellen',ibAll:'Alle Marken',icAll:'Alle Länder',iPos:'Position',iLead:'Setzt auf',iStr:'Strategie',iLg:'LG',iTodo:'To-do',lead:{price:'Preis',feature:'Funktionen',lifestyle:'Lifestyle',benefit:'Vorteile'}},
   ar:{iChg:'دورة التغيير',iEv:'الأدلة',iSrc:'المصادر',ibAll:'كل العلامات',icAll:'كل الدول',iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
 // 주간 발행물: 이번 호 · 큰 숫자 · 배지 · 역할별 할 일
-const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wShare:'Share',wCopied:'Link copied',wUse:'Use this',wHow:'How we make this',wValid:'Valid until {d}',wDue:'by {d}',
+const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wUse:'Use this',wHow:'How we make this',wValid:'Valid until {d}',wDue:'by {d}',
   wRole:{marketing:'Marketing',content:'Content'},wConf:{strong:'Strong evidence',medium:'Medium evidence',weak:'Weak evidence'},wVerd:{adopt:'Adopt',adapt:'Adapt',avoid:'Avoid',watch:'Watch'},wMth:{cycle:'Cycle',countries:'Countries',criteria:'Criteria',limits:'Limits'}},
-  ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wShare:'공유',wCopied:'링크 복사됨',wUse:'이렇게 쓰기',wHow:'어떻게 만드나',wValid:'{d}까지 유효',wDue:'~{d}',
+  ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wUse:'이렇게 쓰기',wHow:'어떻게 만드나',wValid:'{d}까지 유효',wDue:'~{d}',
   wRole:{marketing:'마케팅',content:'콘텐츠'},wConf:{strong:'근거 강함',medium:'근거 보통',weak:'근거 약함'},wVerd:{adopt:'도입',adapt:'변형',avoid:'피하기',watch:'지켜보기'},wMth:{cycle:'수집 주기',countries:'나라',criteria:'기준',limits:'한계'}},
-  th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wShare:'แชร์',wCopied:'คัดลอกลิงก์แล้ว',wUse:'นำไปใช้',wHow:'วิธีจัดทำ',wValid:'ใช้ได้ถึง {d}',wDue:'ภายใน {d}',
+  th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wUse:'นำไปใช้',wHow:'วิธีจัดทำ',wValid:'ใช้ได้ถึง {d}',wDue:'ภายใน {d}',
   wRole:{marketing:'การตลาด',content:'คอนเทนต์'},wConf:{strong:'หลักฐานแน่น',medium:'หลักฐานปานกลาง',weak:'หลักฐานน้อย'},wVerd:{adopt:'นำมาใช้',adapt:'ปรับใช้',avoid:'หลีกเลี่ยง',watch:'เฝ้าดู'},wMth:{cycle:'รอบเก็บข้อมูล',countries:'ประเทศ',criteria:'เกณฑ์',limits:'ข้อจำกัด'}},
-  de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wShare:'Teilen',wCopied:'Link kopiert',wUse:'So nutzen',wHow:'So entsteht das',wValid:'Gültig bis {d}',wDue:'bis {d}',
+  de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wUse:'So nutzen',wHow:'So entsteht das',wValid:'Gültig bis {d}',wDue:'bis {d}',
   wRole:{marketing:'Marketing',content:'Content'},wConf:{strong:'Starke Belege',medium:'Mittlere Belege',weak:'Schwache Belege'},wVerd:{adopt:'Übernehmen',adapt:'Anpassen',avoid:'Vermeiden',watch:'Beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
-  ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wShare:'مشاركة',wCopied:'تم نسخ الرابط',wUse:'استخدم هذا',wHow:'كيف نعدّ هذا',wValid:'صالح حتى {d}',wDue:'قبل {d}',
+  ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wUse:'استخدم هذا',wHow:'كيف نعدّ هذا',wValid:'صالح حتى {d}',wDue:'قبل {d}',
   wRole:{marketing:'التسويق',content:'المحتوى'},wConf:{strong:'أدلة قوية',medium:'أدلة متوسطة',weak:'أدلة ضعيفة'},wVerd:{adopt:'اعتماد',adapt:'تكييف',avoid:'تجنّب',watch:'مراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
 Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l],TX5[l]));
 Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
@@ -229,16 +229,14 @@ function renderIssue(){const I=(DB.insights||{}).issue,E=$('iss');if(!I||typeof 
    +lgTx.map(v=>'<p class="cp-td-lgt"><i>LG</i><span dir="auto">'+esc(v)+'</span></p>').join('')+'</section>';}
  const M=I.method;let how='';
  if(M&&(typeof M==='string'?M:Array.isArray(M)?M.length:Object.keys(M).length)){how='<details class="cp-how"><summary>'+esc(TT.wHow)+'</summary>'+(typeof M==='string'?'<p dir="auto">'+esc(M)+'</p>':Array.isArray(M)?'<ul>'+M.map(v=>'<li dir="auto">'+esc(v)+'</li>').join('')+'</ul>':'<dl>'+Object.entries(M).map(([k,v])=>'<dt>'+esc((TT.wMth||{})[k]||k)+'</dt><dd dir="auto">'+esc(v)+'</dd>').join('')+'</dl>')+'</details>';}
- E.innerHTML='<div class="cp-iss-hd"><span class="cp-iss-meta">'+meta+'</span><span class="sp"></span><button type="button" class="clia-btn" id="issShare">'+esc(TT.wShare)+'</button></div>'
+ E.innerHTML='<div class="cp-iss-hd"><span class="cp-iss-meta">'+meta+'</span></div>'
   +(I.headline?'<h2 class="cp-iss-h" dir="auto">'+esc(I.headline)+'</h2>':'')
   +(top.length?'<div class="cp-top3">'+top.map((x,j)=>'<button type="button" class="cp-tp" data-tp="'+j+'"><span class="cp-tp-r">'+N(j+1)+'</span>'+adOf(x)+'<b class="cp-tp-t" dir="auto">'+esc(x.t)+'</b>'+bdgOf(x)+actsOf(x,3)+'</button>').join('')+'</div>':'')
   +(lead||td?'<div class="cp-iss-2'+(lead&&td?'':' one')+'">'+lead+td+'</div>':'')+how;
  E.hidden=false;
  E.querySelectorAll('.cp-lbar i[data-w]').forEach(e=>{e.style.width=(+e.dataset.w*100).toFixed(1)+'%'});
  E.querySelectorAll('[data-tp]').forEach(e=>e.onclick=()=>openIns(top[+e.dataset.tp]));
- E.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));
- $('issShare').onclick=async()=>{const b=$('issShare');try{await navigator.clipboard.writeText(location.href)}catch(e){const t=document.createElement('textarea');t.value=location.href;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}
-  b.textContent=TT.wCopied;b.classList.add('on');clearTimeout(b._t);b._t=setTimeout(()=>{b.textContent=TT.wShare;b.classList.remove('on')},1600)};}
+ E.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));}
 // 썸네일 스켈레톤: 받으면 (또는 실패하면) 반짝임을 끈다
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
 document.addEventListener('error',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
