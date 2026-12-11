@@ -38,7 +38,7 @@
   <div class="cp-sec"><h3 id="listH"></h3><div class="cp-list" id="list"></div></div>
  </div>
 </main>
-<div class="cp-drw-bg" id="drwBg" hidden></div><aside class="cp-drw" id="drw" hidden role="dialog" aria-modal="true" aria-labelledby="drwT"></aside>
+<div class="cp-imd-bg" id="drwBg" hidden><div class="cp-imd" id="drw" role="dialog" aria-modal="true" aria-labelledby="drwT"></div></div>
 <div class="clia-modal cp-lb" id="lb" hidden role="dialog" aria-modal="true"><div class="clia-modal-box" id="lbB"></div></div>
 <script src="/shared/clia-account.js"></script>
 <script>
@@ -106,21 +106,21 @@ const TX2={en:{sync:'Scroll together',expand:'Expand',collapse:'Collapse',countr
 // 갤러리 영상 문구
 const TX3={en:{play:'Play video',frames:'Video scenes'},ko:{play:'영상 재생',frames:'영상 장면'},th:{play:'เล่นวิดีโอ',frames:'ฉากในวิดีโอ'},de:{play:'Video abspielen',frames:'Videoszenen'},ar:{play:'تشغيل الفيديو',frames:'مشاهد الفيديو'}};
 // 인사이트 카드: 줄 라벨 · 앞세우는 것
-const TX4={en:{iChg:'Change cycle',iEv:'Evidence',iSrc:'Sources',ibAll:'All brands',icAll:'All countries',iPos:'Position',iLead:'Leads with',iStr:'Strategy',iLg:'LG move',iTodo:'To do',lead:{price:'Price',feature:'Features',lifestyle:'Lifestyle',benefit:'Benefits'}},
-  ko:{iChg:'바꾸는 주기',iEv:'근거',iSrc:'출처',ibAll:'브랜드 전체',icAll:'나라 전체',iPos:'입지',iLead:'앞세움',iStr:'전략',iLg:'LG 적용',iTodo:'할 일',lead:{price:'가격',feature:'기능',lifestyle:'라이프스타일',benefit:'혜택'}},
-  th:{iChg:'รอบการเปลี่ยน',iEv:'หลักฐาน',iSrc:'แหล่งที่มา',ibAll:'ทุกแบรนด์',icAll:'ทุกประเทศ',iPos:'ตำแหน่ง',iLead:'ชูจุดเด่น',iStr:'กลยุทธ์',iLg:'LG ทำอะไร',iTodo:'สิ่งที่ต้องทำ',lead:{price:'ราคา',feature:'ฟีเจอร์',lifestyle:'ไลฟ์สไตล์',benefit:'สิทธิประโยชน์'}},
-  de:{iChg:'Wechselrhythmus',iEv:'Belege',iSrc:'Quellen',ibAll:'Alle Marken',icAll:'Alle Länder',iPos:'Position',iLead:'Setzt auf',iStr:'Strategie',iLg:'LG-Schritt',iTodo:'To-do',lead:{price:'Preis',feature:'Funktionen',lifestyle:'Lifestyle',benefit:'Vorteile'}},
-  ar:{iChg:'دورة التغيير',iEv:'الأدلة',iSrc:'المصادر',ibAll:'كل العلامات',icAll:'كل الدول',iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'ما تطبّقه LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
+const TX4={en:{iMore:'More',iPrev:'Previous',iNext:'Next',iChg:'Change cycle',iEv:'Evidence',iSrc:'Sources',ibAll:'All brands',icAll:'All countries',iPos:'Position',iLead:'Leads with',iStr:'Strategy',iLg:'LG move',iTodo:'To do',lead:{price:'Price',feature:'Features',lifestyle:'Lifestyle',benefit:'Benefits'}},
+  ko:{iMore:'자세히',iPrev:'이전',iNext:'다음',iChg:'바꾸는 주기',iEv:'근거',iSrc:'출처',ibAll:'브랜드 전체',icAll:'나라 전체',iPos:'입지',iLead:'앞세움',iStr:'전략',iLg:'LG 적용',iTodo:'할 일',lead:{price:'가격',feature:'기능',lifestyle:'라이프스타일',benefit:'혜택'}},
+  th:{iMore:'รายละเอียด',iPrev:'ก่อนหน้า',iNext:'ถัดไป',iChg:'รอบการเปลี่ยน',iEv:'หลักฐาน',iSrc:'แหล่งที่มา',ibAll:'ทุกแบรนด์',icAll:'ทุกประเทศ',iPos:'ตำแหน่ง',iLead:'ชูจุดเด่น',iStr:'กลยุทธ์',iLg:'LG ทำอะไร',iTodo:'สิ่งที่ต้องทำ',lead:{price:'ราคา',feature:'ฟีเจอร์',lifestyle:'ไลฟ์สไตล์',benefit:'สิทธิประโยชน์'}},
+  de:{iMore:'Details',iPrev:'Zurück',iNext:'Weiter',iChg:'Wechselrhythmus',iEv:'Belege',iSrc:'Quellen',ibAll:'Alle Marken',icAll:'Alle Länder',iPos:'Position',iLead:'Setzt auf',iStr:'Strategie',iLg:'LG-Schritt',iTodo:'To-do',lead:{price:'Preis',feature:'Funktionen',lifestyle:'Lifestyle',benefit:'Vorteile'}},
+  ar:{iMore:'التفاصيل',iPrev:'السابق',iNext:'التالي',iChg:'دورة التغيير',iEv:'الأدلة',iSrc:'المصادر',ibAll:'كل العلامات',icAll:'كل الدول',iPos:'الموقع',iLead:'يركّز على',iStr:'الاستراتيجية',iLg:'ما تطبّقه LG',iTodo:'المطلوب',lead:{price:'السعر',feature:'الميزات',lifestyle:'نمط الحياة',benefit:'المزايا'}}};
 // 주간 발행물: 이번 호 · 큰 숫자 · 배지 · 역할별 할 일
-const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wUse:'Our move',wHow:'How this report was made',wAdS:'{n} of {m} rivals',wAdL:'LG {n} of {m}',wValid:'Valid until {d}',wDue:'by {d}',
+const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wUse:'Our move',wHow:'How this report was made',wAdS:'{n} of {m} rivals',wAdL:'LG {n} of {m}',wDue:'by {d}',
   wRole:{marketing:'Marketing to-do',content:'Content to-do'},wConf:{strong:'Seen across brands',medium:'Seen in some',weak:'Too few cases'},wVerd:{adopt:'Recommended',adapt:'Adapt',avoid:'Not recommended',watch:'Monitor'},wMth:{cycle:'Cycle',countries:'Countries',criteria:'Criteria',limits:'Limits'}},
-  ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wUse:'우리 적용',wHow:'이 자료는 어떻게 만들었나',wAdS:'경쟁사 {m}개 중 {n}개',wAdL:'LG {m}개 중 {n}개',wValid:'{d}까지 유효',wDue:'{d}까지',
+  ko:{wVol:'Vol. {n}',wUpd:'{t} 업데이트',wUse:'우리 적용',wHow:'이 자료는 어떻게 만들었나',wAdS:'경쟁사 {m}개 중 {n}개',wAdL:'LG {m}개 중 {n}개',wDue:'{d}까지',
   wRole:{marketing:'마케팅 할 일',content:'콘텐츠 제작 할 일'},wConf:{strong:'여러 브랜드에서 확인',medium:'일부에서 확인',weak:'사례 부족'},wVerd:{adopt:'도입 권장',adapt:'변형 적용',avoid:'도입 비권장',watch:'관찰'},wMth:{cycle:'수집 주기',countries:'나라',criteria:'기준',limits:'한계'}},
-  th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wUse:'สิ่งที่เราทำ',wHow:'รายงานนี้จัดทำอย่างไร',wAdS:'คู่แข่ง {n} จาก {m}',wAdL:'LG {n} จาก {m}',wValid:'ใช้ได้ถึง {d}',wDue:'ภายใน {d}',
+  th:{wVol:'ฉบับ {n}',wUpd:'อัปเดต {t}',wUse:'สิ่งที่เราทำ',wHow:'รายงานนี้จัดทำอย่างไร',wAdS:'คู่แข่ง {n} จาก {m}',wAdL:'LG {n} จาก {m}',wDue:'ภายใน {d}',
   wRole:{marketing:'งานการตลาด',content:'งานผลิตคอนเทนต์'},wConf:{strong:'พบในหลายแบรนด์',medium:'พบในบางแบรนด์',weak:'ตัวอย่างไม่พอ'},wVerd:{adopt:'แนะนำให้ใช้',adapt:'ปรับใช้',avoid:'ไม่แนะนำ',watch:'เฝ้าติดตาม'},wMth:{cycle:'รอบเก็บข้อมูล',countries:'ประเทศ',criteria:'เกณฑ์',limits:'ข้อจำกัด'}},
-  de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wUse:'Unser Schritt',wHow:'So ist dieser Bericht entstanden',wAdS:'{n} von {m} Wettbewerbern',wAdL:'LG {n} von {m}',wValid:'Gültig bis {d}',wDue:'bis {d}',
+  de:{wVol:'Ausgabe {n}',wUpd:'Aktualisiert {t}',wUse:'Unser Schritt',wHow:'So ist dieser Bericht entstanden',wAdS:'{n} von {m} Wettbewerbern',wAdL:'LG {n} von {m}',wDue:'bis {d}',
   wRole:{marketing:'Marketing-Aufgabe',content:'Content-Aufgabe'},wConf:{strong:'Bei vielen Marken gesehen',medium:'Bei einigen gesehen',weak:'Zu wenige Fälle'},wVerd:{adopt:'Empfohlen',adapt:'Anpassen',avoid:'Nicht empfohlen',watch:'Beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
-  ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wUse:'ما نطبّقه',wHow:'كيف أُعدّ هذا التقرير',wAdS:'{n} من {m} منافسين',wAdL:'LG ‏{n} من {m}',wValid:'صالح حتى {d}',wDue:'قبل {d}',
+  ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wUse:'ما نطبّقه',wHow:'كيف أُعدّ هذا التقرير',wAdS:'{n} من {m} منافسين',wAdL:'LG ‏{n} من {m}',wDue:'قبل {d}',
   wRole:{marketing:'مهمة التسويق',content:'مهمة إنتاج المحتوى'},wConf:{strong:'شوهد لدى عدة علامات',medium:'شوهد لدى بعضها',weak:'حالات غير كافية'},wVerd:{adopt:'موصى به',adapt:'تكييف',avoid:'غير موصى به',watch:'مراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
 Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l],TX5[l]));
 Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
@@ -182,7 +182,7 @@ let INS=[];const lc=x=>String(x||'').toLowerCase();
 const brandsOf=x=>String(x.brand||'').split(/\s*[·,/|]\s*/).map(b=>b.trim()).filter(Boolean);
 const srcOf=x=>(x.src||[]).filter(r=>/^https?:\/\//i.test(r.url||''));
 // 메타 한 줄: 같은 값은 한 번만 (예 "ALL · ALL" → "ALL")
-const metaOf=x=>{const seen=new Set();return [...brandsOf(x),x.cc&&ccN(x.cc),x.bu].filter(v=>{if(!v)return false;const k=lc(v);if(seen.has(k))return false;seen.add(k);return true}).map(v=>'<bdi>'+esc(v)+'</bdi>').join(' · ')};
+const metaOf=x=>{const seen=new Set(),bs=brandsOf(x),cc=x.cc&&lc(x.cc)!=='all'?ccN(x.cc):'',bu=x.bu&&(String(x.bu).toUpperCase()!=='ALL'||!(bs.length||cc))?x.bu:'';return [...bs,cc,bu].filter(v=>{if(!v)return false;const k=lc(v);if(seen.has(k))return false;seen.add(k);return true}).map(v=>'<bdi>'+esc(v)+'</bdi>').join(' · ')};
 // 날짜 12/8 · 큰 숫자 13/13 vs 0/2 · 배지 · 역할별 할 일
 const dS=d=>{const m=String(d||'').match(/^\d{4}-(\d{2})-(\d{2})/);return m?(+m[1])+'/'+(+m[2]):esc(d||'')};
 const adOf=x=>{const a=x.adoption;if(!a||a.m==null)return '';const lgOk=a.lg_m!=null;
@@ -193,32 +193,49 @@ const actsOf=(x,max)=>(x.actions||[]).length?'<span class="cp-acts">'+x.actions.
 // 첫 화면 썸네일은 먼저 (eager), 나머지는 lazy — 둘 다 받기 전에는 얇은 스켈레톤
 const thOf=(z,eager)=>z?'<img class="cp-sk" loading="'+(eager?'eager':'lazy')+'"'+(eager?' fetchpriority="high"':'')+' decoding="async" src="'+esc(z.th||'')+'" alt="">':'';
 const evShot=it=>it&&(it.g[0]||it.d[0]||it.s[0]||it.f[0]);
-// 펼친 내용: 오른쪽 패널 (라벨은 블록 위에 작게)
-function openIns(x){if(!x)return;const blk=(lab,v,c)=>v?'<section class="cp-dblk'+(c?' '+c:'')+'"><h4>'+esc(lab)+'</h4>'+v+'</section>':'';
- const ev=(x.ev||[]).filter(id=>byId[id]),src=srcOf(x),todo=x.todo;
- $('drw').innerHTML='<div class="cp-drw-hd"><span class="sp"><b id="drwT" dir="auto">'+esc(x.t)+'</b>'+(metaOf(x)?'<span class="cp-in-m" dir="auto">'+metaOf(x)+'</span>':'')+'</span><button type="button" class="clia-btn" id="drwX">'+esc(TT.close)+'</button></div>'
-  +'<div class="cp-drw-bd">'
-  +(adOf(x)||bdgOf(x)||x.valid_until?'<div class="cp-in-k">'+adOf(x)+bdgOf(x)+(x.valid_until?'<small class="cp-valid">'+esc(fill(TT.wValid,{d:dS(x.valid_until)}))+'</small>':'')+'</div>':'')
-  +((x.actions||[]).length?'<div class="cp-acts-big">'+actsOf(x)+'</div>':'')
+// 인사이트 상세: 가운데 큰 창. 위 = 제목 · 큰 숫자 · 배지 / 가운데 = 근거 상품 사진 / 아래 = 할 일 · 근거 · LG · 자세히 · 출처
+// ←→ 로 같은 목록(이번 호 Top 3 또는 피드)의 이전/다음, URL #insight=<bu>-<idx> 로 열린 상태 유지
+const insAt=k=>{const m=/^([A-Za-z]+)-(\d+)$/.exec(k||'');return m?((DB.insights||{})[m[1]]||[])[+m[2]]:null};
+const shotRef=it=>{for(const w of ['g','d','s','f'])if(arr(it,w)[0])return [w,arr(it,w)[0]];return null};
+let CUR=null;// {keys:[…], i, at:'top'|'feed', k}
+function setInsHash(){history.replaceState(null,'',location.pathname+location.search+(CUR?'#insight='+CUR.k:''))}
+function openIns(keys,i,at){const k=keys[i],x=insAt(k);if(!x)return;CUR={keys,i,at,k};
+ const blk=(lab,v,c)=>v?'<section class="cp-dblk'+(c?' '+c:'')+'"><h4>'+esc(lab)+'</h4>'+v+'</section>':'';
+ const line=v=>String(v||'').trim()?'<p dir="auto">'+esc(String(v).trim())+'</p>':'';
+ const ev=(x.ev||[]).filter(id=>byId[id]),src=srcOf(x),acts=(x.actions||[]).length,todo=!acts&&String(x.todo||'').trim();
+ // 자세히 (기본 닫힘): 입지 · 앞세움 · 바꾸는 주기 · 전략 — 빈 값은 줄째 숨김
+ const more=blk(TT.iPos,line(x.position))+blk(TT.iLead,(x.leads||[]).length&&'<p class="cp-leads">'+x.leads.map(l=>'<em class="cp-lead">'+esc((TT.lead||{})[l]||l)+'</em>').join('')+'</p>')+blk(TT.iChg,line(x.change))+blk(TT.iStr,line(x.strategy));
+ const nav=keys.length>1?'<span class="cp-imd-nav"><button type="button" class="clia-btn" id="imdP" aria-label="'+esc(TT.iPrev)+'"'+(i?'':' disabled')+'><span aria-hidden="true">‹</span></button><span class="cp-imd-n">'+N(i+1)+' / '+N(keys.length)+'</span><button type="button" class="clia-btn" id="imdN" aria-label="'+esc(TT.iNext)+'"'+(i<keys.length-1?'':' disabled')+'><span aria-hidden="true">›</span></button></span>':'';
+ $('drw').innerHTML='<div class="cp-imd-hd"><span class="sp"><b id="drwT" dir="auto">'+esc(x.t)+'</b>'+(metaOf(x)?'<span class="cp-in-m" dir="auto">'+metaOf(x)+'</span>':'')+'</span>'+nav+'<button type="button" class="clia-btn" id="drwX">'+esc(TT.close)+'</button></div>'
+  +'<div class="cp-imd-bd">'
+  +(adOf(x)||bdgOf(x)?'<div class="cp-in-k">'+adOf(x)+bdgOf(x)+'</div>':'')
+  +(ev.length?'<div class="cp-imd-ev">'+ev.map(id=>{const it=byId[id],z=shotRef(it);return z?'<button type="button" class="cp-imd-th" data-im="'+ref(it,z[0],0)+'">'+thOf(z[1],true)+'<b dir="auto">'+esc(it.brand)+(it.model?' '+esc(it.model):'')+'</b><small><bdi>'+esc(it.mk)+'</bdi>'+(it.at?' · '+md(it.at):'')+'</small></button>':''}).join('')+'</div>':'')
+  +(acts?'<div class="cp-acts-big">'+actsOf(x)+'</div>':'')
   +(todo?'<div class="cp-in-do big"><i>'+esc(TT.iTodo)+'</i><span dir="auto">'+esc(todo)+'</span></div>':'')
-  +blk(TT.iPos,x.position&&'<p dir="auto">'+esc(x.position)+'</p>')
-  +blk(TT.iLead,(x.leads||[]).length&&'<p class="cp-leads">'+x.leads.map(l=>'<em class="cp-lead">'+esc((TT.lead||{})[l]||l)+'</em>').join('')+'</p>')
-  +blk(TT.iChg,x.change&&'<p dir="auto">'+esc(x.change)+'</p>')
-  +blk(TT.iStr,x.strategy&&'<p dir="auto">'+esc(x.strategy)+'</p>')
-  +(x.b?'<section class="cp-dblk"><p dir="auto">'+esc(x.b)+'</p></section>':'')
-  +blk(TT.iLg,x.lg&&'<p dir="auto">'+esc(x.lg)+'</p>')
-  +blk(TT.iEv+' '+N(ev.length),ev.length&&'<div class="cp-dev">'+ev.map(id=>{const it=byId[id],z=evShot(it);return '<button type="button" data-go="'+esc(id)+'">'+(z?thOf(z):'<span class="ph"></span>')+'<span><b dir="auto">'+esc(it.brand)+(it.model?' '+esc(it.model):'')+'</b><small><bdi>'+esc(it.mk)+'</bdi>'+(it.at?' · '+md(it.at):'')+'</small></span></button>'}).join('')+'</div>')
+  +blk(TT.iEv,line(x.b))
+  +blk(TT.iLg,line(x.lg))
+  +(more?'<details class="cp-dmore"><summary>'+esc(TT.iMore)+'</summary>'+more+'</details>':'')
   +blk(TT.iSrc+' '+N(src.length),src.length&&'<div class="cp-dsrc">'+src.map(r=>'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer" dir="auto">'+esc(r.title||r.url.replace(/^https?:\/\/(www\.)?/,'').split('/')[0])+(r.date?' · <bdi>'+esc(r.date)+'</bdi>':'')+' ↗</a>').join('')+'</div>')
   +'</div>';
- $('drw').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeIns();go(b.dataset.go)});
- $('drwX').onclick=closeIns;$('drw').hidden=$('drwBg').hidden=false;document.body.classList.add('cp-noscroll');$('drwX').focus();}
-function closeIns(){$('drw').hidden=$('drwBg').hidden=true;$('drw').innerHTML='';document.body.classList.remove('cp-noscroll');}
+ $('drw').querySelectorAll('[data-im]').forEach(b=>b.onclick=()=>openIm(b.dataset.im));
+ $('drwX').onclick=closeIns;if($('imdP'))$('imdP').onclick=()=>stepIns(-1);if($('imdN'))$('imdN').onclick=()=>stepIns(1);
+ $('drwBg').hidden=false;$('drw').querySelector('.cp-imd-bd').scrollTop=0;document.body.classList.add('cp-noscroll');setInsHash();$('drwX').focus();}
+function stepIns(d){if(!CUR)return;const j=CUR.i+d;if(j<0||j>=CUR.keys.length)return;openIns(CUR.keys,j,CUR.at);
+ const b=$(d<0?'imdP':'imdN');if(b&&!b.disabled)b.focus();}
+function closeIns(){if($('drwBg').hidden)return;const c=CUR;CUR=null;$('drwBg').hidden=true;$('drw').innerHTML='';document.body.classList.remove('cp-noscroll');setInsHash();
+ // 닫으면 누른 카드로 포커스 복귀
+ const e=c&&document.querySelector((c.at==='top'?'#iss':'#ins')+' [data-k="'+c.k+'"]');if(e)e.focus();}
+$('drwBg').addEventListener('click',e=>{if(e.target===$('drwBg'))closeIns()});
+// 창 안에서만 Tab 이 돈다
+$('drw').addEventListener('keydown',e=>{if(e.key!=='Tab')return;const f=[...$('drw').querySelectorAll('button:not([disabled]),a[href],summary')].filter(x=>x.offsetParent);if(!f.length)return;
+ const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}});
+const keysOf=sel=>[...document.querySelectorAll(sel+' [data-k]')].map(e=>e.dataset.k);
 // 이번 호: 머리줄 → 큰 제목 → Top 3 → 메인 스토리 | 해부 → 어떻게 만드나 (issue 가 없으면 블록 전체 숨김)
 const PIN='①②③④⑤⑥⑦⑧⑨';
 function tsOf(t){const m=String(t||'').match(/^\d{4}-(\d{2})-(\d{2})(?:[T ](\d{2}:\d{2}))?/);return m?'<bdi>'+(+m[1])+'/'+(+m[2])+(m[3]?' '+m[3]:'')+'</bdi>':esc(t||'')}
 function renderIssue(){const I=(DB.insights||{}).issue,E=$('iss');if(!I||typeof I!=='object'){E.hidden=true;E.innerHTML='';return}
  const card=t=>((DB.insights||{})[t.bu]||[])[t.idx];
- const top=(I.top3||[]).map(card).filter(Boolean);
+ const t3=(I.top3||[]).filter(t=>card(t)),top=t3.map(card),tk=t3.map(t=>t.bu+'-'+t.idx);
  const meta=[I.vol!=null&&fill(TT.wVol,{n:esc(I.vol)}),(I.from||I.to)&&'<bdi>'+dS(I.from)+(I.to?'–'+dS(I.to):'')+'</bdi>',I.updated&&fill(esc(TT.wUpd),{t:tsOf(I.updated)})].filter(Boolean).join(' · ');
  const L0=I.lead||null,bars=(L0&&L0.bars)||[],mx=Math.max(1,...bars.map(b=>+b.value||0));
  const lead=L0&&(L0.t||bars.length)?'<section class="cp-lead"><b dir="auto">'+esc(L0.t||'')+'</b>'
@@ -236,11 +253,11 @@ function renderIssue(){const I=(DB.insights||{}).issue,E=$('iss');if(!I||typeof 
  if(M&&(typeof M==='string'?M:Array.isArray(M)?M.length:Object.keys(M).length)){how='<details class="cp-how"><summary>'+esc(TT.wHow)+'</summary>'+(typeof M==='string'?'<p dir="auto">'+esc(M)+'</p>':Array.isArray(M)?'<ul>'+M.map(v=>'<li dir="auto">'+esc(v)+'</li>').join('')+'</ul>':'<dl>'+Object.entries(M).map(([k,v])=>'<dt>'+esc((TT.wMth||{})[k]||k)+'</dt><dd dir="auto">'+esc(v)+'</dd>').join('')+'</dl>')+'</details>';}
  E.innerHTML='<div class="cp-iss-hd"><span class="cp-iss-meta">'+meta+'</span></div>'
   +(I.headline?'<h2 class="cp-iss-h" dir="auto">'+esc(I.headline)+'</h2>':'')
-  +(top.length?'<div class="cp-top3">'+top.map((x,j)=>'<button type="button" class="cp-tp" data-tp="'+j+'"><span class="cp-tp-r">'+N(j+1)+'</span>'+adOf(x)+'<b class="cp-tp-t" dir="auto">'+esc(x.t)+'</b>'+bdgOf(x)+actsOf(x,3)+'</button>').join('')+'</div>':'')
+  +(top.length?'<div class="cp-top3">'+top.map((x,j)=>'<button type="button" class="cp-tp" data-tp="'+j+'" data-k="'+esc(tk[j])+'" aria-haspopup="dialog"><span class="cp-tp-r">'+N(j+1)+'</span>'+adOf(x)+'<b class="cp-tp-t" dir="auto">'+esc(x.t)+'</b>'+bdgOf(x)+actsOf(x,3)+'</button>').join('')+'</div>':'')
   +(lead||td?'<div class="cp-iss-2'+(lead&&td?'':' one')+'">'+lead+td+'</div>':'')+how;
  E.hidden=false;
  E.querySelectorAll('.cp-lbar i[data-w]').forEach(e=>{e.style.width=(+e.dataset.w*100).toFixed(1)+'%'});
- E.querySelectorAll('[data-tp]').forEach(e=>e.onclick=()=>openIns(top[+e.dataset.tp]));
+ E.querySelectorAll('[data-tp]').forEach(e=>e.onclick=()=>openIns(tk,+e.dataset.tp,'top'));
  E.querySelectorAll('[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));}
 // 썸네일 스켈레톤: 받으면 (또는 실패하면) 반짝임을 끈다
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
@@ -277,14 +294,14 @@ function render(){
  $('insF').querySelectorAll('[data-ik]').forEach(e=>e.onchange=()=>{S[e.dataset.ik]=e.value;render()});
  INS=ins0.filter(x=>okB(x)&&okC(x,mkCc)&&okC(x,S.icc));
  $('insH').textContent=TT.ins+' '+N(INS.length);
- // 접힌 카드: 제목 → 브랜드 · 나라 · BU 한 줄 → 할 일 박스(3줄) → 근거 썸네일 3장 + 근거 n · 출처 n
- $('ins').innerHTML=INS.map((x,n)=>{const ev=(x.ev||[]).filter(id=>byId[id]),src=srcOf(x),todo=x.todo||x.lg||x.b;
-  return '<button type="button" class="cp-in" data-in="'+n+'"><b class="cp-in-t" dir="auto">'+esc(x.t)+'</b>'+(metaOf(x)?'<span class="cp-in-m" dir="auto">'+metaOf(x)+'</span>':'')
+ // 접힌 카드: 제목 → 메타 한 줄 → 큰 숫자 + 배지 → 할 일 최대 2개 → 근거 썸네일 3장 + 근거 n · 출처 n (본문 문장은 패널에서만)
+ $('ins').innerHTML=INS.map((x,n)=>{const ev=(x.ev||[]).filter(id=>byId[id]),src=srcOf(x);
+  return '<button type="button" class="cp-in" data-in="'+n+'" data-k="'+esc(S.bu+'-'+ins0.indexOf(x))+'" aria-haspopup="dialog"><b class="cp-in-t" dir="auto">'+esc(x.t)+'</b>'+(metaOf(x)?'<span class="cp-in-m" dir="auto">'+metaOf(x)+'</span>':'')
    +(adOf(x)||bdgOf(x)?'<span class="cp-in-k">'+adOf(x)+bdgOf(x)+'</span>':'')
-   +((x.actions||[]).length?actsOf(x,3):todo?'<span class="cp-in-do"><i>'+esc(x.todo?TT.iTodo:x.lg?TT.iLg:TT.ins)+'</i><span dir="auto">'+esc(todo)+'</span></span>':'')
+   +actsOf(x,2)
    +'<span class="cp-in-ft">'+(ev.length?'<span class="cp-in-th">'+ev.slice(0,3).map(id=>thOf(evShot(byId[id]),n<8)).join('')+'</span>':'')
    +'<span class="cp-in-n">'+esc(TT.iEv)+' '+N(ev.length)+(src.length?' · '+esc(TT.iSrc)+' '+N(src.length):'')+'</span></span></button>'}).join('')||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
- $('ins').querySelectorAll('[data-in]').forEach(e=>e.onclick=()=>openIns(INS[+e.dataset.in]));
+ $('ins').querySelectorAll('[data-in]').forEach(e=>e.onclick=()=>openIns(keysOf('#ins'),+e.dataset.in,'feed'));
  $('insS').hidden=!ins0.length;
  // 5 영역 탭 (이미지 수)
  const ac={g:P.reduce((n,i)=>n+i.g.length,0),d:P.reduce((n,i)=>n+i.d.length,0),s:ST.reduce((n,i)=>n+i.s.length,0)};
@@ -400,8 +417,9 @@ function openPat(p){if(!p)return;
  wire();}
 function closeLb(){const v=$('lbB').querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}$('lb').hidden=true;$('lbB').innerHTML='';}
 $('lb').onclick=e=>{if(e.target===$('lb'))closeLb()};
-document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(!$('lb').hidden)closeLb();else if(!$('drw').hidden)closeIns()});
-$('drwBg').onclick=closeIns;
+document.addEventListener('keydown',e=>{const mo=!$('drwBg').hidden&&$('lb').hidden;
+ if(mo&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)){e.preventDefault();const rtl=document.documentElement.dir==='rtl';stepIns((e.key==='ArrowRight')!==rtl?1:-1);return}
+ if(e.key!=='Escape')return;if(!$('lb').hidden)closeLb();else if(!$('drwBg').hidden)closeIns()});
 let qT=0;$('q').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=$('q').value;render()},150)};
 $('reset').onclick=()=>{S.q=S.mk=S.brand=S.date=S.type=S.scope=S.wt=S.icc=S.ibr='';$('q').value='';render()};
 const getJ=async u=>{const r=await fetch(u,{credentials:'same-origin',headers:{Accept:'application/json'}});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail'});return j;};
@@ -414,7 +432,10 @@ const getJ=async u=>{const r=await fetch(u,{credentials:'same-origin',headers:{A
  try{
   const [li,ins,pt]=await data;DB={items:li.items||[],insights:ins||{},patterns:Array.isArray(pt)?pt:[]};items=DB.items;
   items.forEach(i=>{i.g=i.g||[];i.d=i.d||[];i.s=i.s||[];i.f=i.f||[];i.df=i.df||{};i.brand=i.brand||'';i.mk=i.mk||'';i._h=hay(i);byId[i.id]=i});
+  const hk=(/^#insight=([A-Za-z]+-\d+)$/.exec(location.hash)||[])[1],I0=(DB.insights||{}).issue,inTop=!!(hk&&I0&&(I0.top3||[]).some(t=>t.bu+'-'+t.idx===hk));
+  if(hk&&insAt(hk)&&!inTop&&BUS0.includes(hk.split('-')[0]))S.bu=hk.split('-')[0];
   render();
+  if(hk&&insAt(hk)){const ks=keysOf(inTop?'#iss':'#ins'),j=ks.indexOf(hk);if(j>=0)openIns(ks,j,inTop?'top':'feed');else openIns([hk],0,'feed');}
  }catch(e){['tabs','atabs'].forEach(k=>$(k).innerHTML='');['fbar','stats','insS','bxcS','distS','patS','wallS'].forEach(k=>$(k).hidden=true);$('list').innerHTML='<div class="empty cp-empty">'+esc(TT[e.code]||TT.fail)+'</div>';}
  CliaGate.ready('competitors');
 })();
