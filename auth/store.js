@@ -125,7 +125,7 @@ function profileFields(p) {
 }
 /** 가입 (2026-12-02 피드백): 메일(= ID) · 비밀번호 · 이름(first · last) · 팀 · 소속 법인(LG전자 법인 · HSAD · 외부 제작사 이름). 역할은 관리자가 승인하면서.
  *  같은 메일 불가 · 승인 대기. 첫 관리자(AUTH_ADMIN_EMAILS)면 바로 admin */
-async function signup({ email, firstName, lastName, password, corporation, company, team, lang, join }) {
+async function signup({ email, firstName, lastName, password, corporation, company, team, lang, join, noCode }) {
   await load();
   const e = normEmail(email);
   if (!EMAIL_RE.test(e) || e.length > 254) return { error: 'bad_email' };
@@ -147,14 +147,14 @@ async function signup({ email, firstName, lastName, password, corporation, compa
     if (!liveJoin(join)) return { error: 'link_invalid', status: 410 };
     A.accounts.push(a); saveA();
     jl.joins.push(a.id); saveJ();
-    logEvent('signup', a.id, a.id, { email: e, corporation: org2, team: tm2, via: 'join', link: jl.id, role: jl.role, corps: a.corps, by: jl.by });
+    logEvent('signup', a.id, a.id, { email: e, corporation: org2, team: tm2, via: 'join', link: jl.id, role: jl.role, corps: a.corps, by: jl.by, ...(noCode ? { noCode: true } : {}) });
     return { account: a, joined: true };
   }
   const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: n, firstName: fn, lastName: ln, role: boot ? 'admin' : null, corps: boot ? [] : [], status: boot ? 'active' : 'pending',
     corporation: org2, ...(org2 === 'other' ? { company: co2 } : {}), requestedCorp: c[0] || '', team: tm2, lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en', pw: await hashPw(password), createdAt: now(), updatedAt: now(), ...(boot ? { approvedAt: now(), approvedBy: 'system' } : {}), failed: 0, lockUntil: 0 };
   if (byEmail(e)) return { error: 'email_taken' };   // 해시하는 동안 같은 메일이 들어왔으면
   A.accounts.push(a); saveA();
-  logEvent('signup', a.id, a.id, { email: e, corporation: org2, ...(org2 === 'other' ? { company: co2 } : {}), team: tm2, ...(boot ? { role: 'admin', via: 'AUTH_ADMIN_EMAILS' } : {}) });
+  logEvent('signup', a.id, a.id, { email: e, corporation: org2, ...(org2 === 'other' ? { company: co2 } : {}), team: tm2, ...(boot ? { role: 'admin', via: 'AUTH_ADMIN_EMAILS' } : {}), ...(noCode ? { noCode: true } : {}) });
   return { account: a };
 }
 /** 관리자가 직접 만든 계정 (초대): 활성 · 비밀번호 없음 → 비밀번호 정하기 링크 */
@@ -482,6 +482,13 @@ async function makeCode(email, ip, purpose = 'signup') {
   saveT();
   return { code, exp: T[k].exp };
 }
+// 가입 코드를 끈 동안 (2026-12-11): 주소당 한 시간 20번 — 코드 보내기와 같은 수
+const signupIp = new Map();
+function signupTry(ip) {
+  const m = signupIp.get(ip); if (!m || now() - m.at > 3600e3) signupIp.set(ip, { n: 1, at: now() }); else if (++m.n > 20) return { error: 'rate_limited', status: 429 };
+  if (signupIp.size > 5000) signupIp.clear();
+  return { ok: true };
+}
 /** 가입할 때 코드 확인 — 맞으면 없앤다 (한 번만) */
 async function useCode(email, code, purpose = 'signup') {
   await load();
@@ -637,6 +644,6 @@ async function getAvatar(id) {
 }
 
 const listsView = async () => { await load(); return { teams: orderTeams(listOf('teams', ['active'])), companies: listOf('companies', ['active']) }; };
-module.exports = { createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
-  _reset: () => { A = S = T = J = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
+  _reset: () => { A = S = T = J = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); signupIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };

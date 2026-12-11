@@ -125,6 +125,9 @@ async function sendAcc(kind, a, req, { to, by, lang } = {}) {
 }
 
 const verifyOn = () => process.env.AUTH_EMAIL_VERIFY !== '0';
+// 가입 메일 코드만 따로 (2026-12-11 장혁님): LG 메일이 코드 메일을 막거나 스팸으로 보내서 기본은 끔 — AUTH_SIGNUP_CODE=1 이면 다시 켠다.
+//   비밀번호 바꾸기 · 재설정 코드는 AUTH_EMAIL_VERIFY 그대로 (이 설정과 상관없다). 끈 동안은 가입 시도를 주소당 한 시간 20번으로 막는다
+const signupCodeOn = () => verifyOn() && process.env.AUTH_SIGNUP_CODE === '1';
 // 첫 관리자 (AUTH_ADMIN_EMAILS) 를 새로 만들면 바로 초대 메일 (2026-12-02 피드백) — 이름 · 팀 · 소속 · 비밀번호는 본인이 적는다.
 //   AUTH_ADMIN_INVITE=0 이면 보내지 않는다 (그때는 /auth/ 「비밀번호를 잊었어요」 또는 관리자 화면의 「초대 다시 보내기」). 주소는 PUBLIC_BASE_URL (없으면 운영 주소)
 store.onSeeded(async (a) => {
@@ -141,12 +144,12 @@ router.get('/api/v1/auth/me', async (req, res) => {
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
   res.json({ mode: guard.mode(), accounts: guard.accounts(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), ...(peer.client() ? { peer: peer.base(), signup: false } : {}), user: a ? { ...store.view(a), orgLabel: roles.orgLabel(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role) : [], all: ok && roles.allCorps(a.role) } : null,
-    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), orgs: roles.ORG_TYPES, corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn() });
+    ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), orgs: roles.ORG_TYPES, corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn(), signupCode: signupCodeOn() });
 });
-// 가입 메일 인증 코드 (AUTH_EMAIL_VERIFY=0 이면 끔 — 메일이 없는 개발 서버용. 비밀번호 바꾸기 코드도 같이 꺼진다)
+// 가입 메일 인증 코드 (AUTH_SIGNUP_CODE=1 일 때만 · AUTH_EMAIL_VERIFY=0 이면 비밀번호 바꾸기 코드와 같이 꺼진다)
 router.post('/api/v1/auth/signup/code', json, async (req, res) => {
   const b = req.body || {};
-  if (!verifyOn()) return res.json({ ok: true, off: true });
+  if (!signupCodeOn()) return res.json({ ok: true, off: true });
   const r = await store.makeCode(b.email, req.ip);
   if (r.error) return err(res, { ...r, ...(r.wait ? { until: Date.now() + r.wait * 1000 } : {}) });
   const mail = require('../bulk-mail').buildAuthCode({ code: r.code, email: store.normEmail(b.email), expiresAt: r.exp, lang: b.lang, base: base(req) });
@@ -169,8 +172,10 @@ router.post('/api/v1/auth/signup', json, async (req, res) => {
   if (!roles.ORGS.includes(org)) return err(res, { error: 'corp_required' });
   if (org === 'other' && !String(b.company || '').trim()) return err(res, { error: 'company_required' });
   if (pre) return err(res, { error: pre });
-  if (verifyOn()) { const v = await store.useCode(b.email, b.code); if (v.error) return err(res, v); }
-  const r = await store.signup({ email: b.email, firstName: b.firstName, lastName: b.lastName, password: b.password, corporation: b.corporation, company: b.company, team: b.team, lang: b.lang, ...(join ? { join } : {}) });
+  const coded = signupCodeOn();
+  if (coded) { const v = await store.useCode(b.email, b.code); if (v.error) return err(res, v); }
+  else { const t = store.signupTry(req.ip); if (t.error) return err(res, t); }   // 코드가 없으니 시도 수로 막는다
+  const r = await store.signup({ email: b.email, firstName: b.firstName, lastName: b.lastName, password: b.password, corporation: b.corporation, company: b.company, team: b.team, lang: b.lang, ...(join ? { join } : {}), ...(coded ? {} : { noCode: true }) });
   if (r.error) return err(res, { ...r, status: r.status || (r.error === 'email_taken' ? 409 : 400) });
   if (r.account.status === 'pending') {   // 가입한 사람에게 접수 메일 · 관리자들에게 새 가입 알림
     sendAcc('signup_received', r.account, req);
