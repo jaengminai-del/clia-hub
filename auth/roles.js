@@ -29,15 +29,13 @@ const ROLES = {
 };
 // 소속 (org, 2026-12-09) — 내 할 일 · 기본 화면을 정하는 한 칸 (docs/3p-process/03-states-roles.md 「역할 × 조직」). 저장 · 표시만, 권한은 역할로만 (예외 없음)
 //   2026-12-10 장혁님: BU 는 LGE Subsidiary 와 같은 것이라 없앰 (BU 검토 자리 review.bu 도). 벌크 리뷰의 BU(제품 사업부)와는 다른 것
-const ORG_TYPES = ['hsad', 'hsadth', 'corp', 'hq', 'publisher', 'agency'];
-// 보기 이름 (2026-12-10 장혁님). publisher = 제작사 (가입 화면 Others 의 「Production company」 와 같은 말).
-//   2026-12-11 장혁님: HSAD TH 는 제작사가 아니라 같은 회사(HSAD)의 다른 법인 → 그룹 hsadth 따로 · 앞으로 쓸 대행사 agency 추가
-const ORG_LABEL = {
-  en: { hsad: 'HSAD HQ', hsadth: 'HSAD TH', corp: 'LGE Subsidiary', hq: 'LGE HQ', publisher: 'Production company', agency: 'Agency' },
-  ko: { hsad: 'HSAD HQ', hsadth: 'HSAD TH', corp: 'LGE 법인', hq: 'LGE HQ', publisher: '제작사', agency: '대행사' },
-  th: { hsad: 'HSAD HQ', hsadth: 'HSAD TH', corp: 'บริษัทในเครือ LGE', hq: 'LGE HQ', publisher: 'บริษัทผลิตงาน', agency: 'เอเจนซี่' },
-  de: { hsad: 'HSAD HQ', hsadth: 'HSAD TH', corp: 'LGE-Landesgesellschaft', hq: 'LGE HQ', publisher: 'Produktionsfirma', agency: 'Agentur' },
-  ar: { hsad: 'HSAD HQ', hsadth: 'HSAD TH', corp: 'شركة LGE التابعة', hq: 'LGE HQ', publisher: 'شركة إنتاج', agency: 'وكالة' },
+const ORG_TYPES = ['hsad', 'corp', 'hq', 'publisher'];
+const ORG_LABEL = {   // 보기 이름 (2026-12-10 장혁님). publisher = 제작사: HSAD TH · 다른 나라 제작사 (가입 화면 Others 의 「Production company」 와 같은 말)
+  en: { hsad: 'HSAD HQ', corp: 'LGE Subsidiary', hq: 'LGE HQ', publisher: 'Production company' },
+  ko: { hsad: 'HSAD HQ', corp: 'LGE 법인', hq: 'LGE HQ', publisher: '제작사' },
+  th: { hsad: 'HSAD HQ', corp: 'บริษัทในเครือ LGE', hq: 'LGE HQ', publisher: 'บริษัทผลิตงาน' },
+  de: { hsad: 'HSAD HQ', corp: 'LGE-Landesgesellschaft', hq: 'LGE HQ', publisher: 'Produktionsfirma' },
+  ar: { hsad: 'HSAD HQ', corp: 'شركة LGE التابعة', hq: 'LGE HQ', publisher: 'شركة إنتاج' },
 };
 // 화면 말 (계정 관리 · 허브 · 메일) — 다섯 언어. 예전 'Viewer (LGE HQ)' · 'Approver (corporation)' 같은 꼬리말 없이
 const ROLE_LABEL = {
