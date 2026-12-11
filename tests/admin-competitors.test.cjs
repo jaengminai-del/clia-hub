@@ -515,9 +515,9 @@ test('competitors page: text diet — panel shows the essentials, the rest folds
   const fn = html.slice(html.indexOf('function openIns('), html.indexOf('function closeIns('));
   // the old to-do box only when there are no role actions and the text is not blank
   assert.match(fn, /acts=\(x\.actions\|\|\[\]\)\.length,todo=!acts&&String\(x\.todo\|\|''\)\.trim\(\)/);
-  // order: big number + badges → actions → evidence (b + chips) → LG → sources → More
+  // order: top = big number + badges → middle = evidence photos → bottom = to-dos · evidence line · LG · More · sources
   const at = (k) => { const i = fn.indexOf(k); assert.ok(i > 0, k); return i; };
-  const order = ["adOf(x)||bdgOf(x)", 'cp-acts-big', 'blk(TT.iEv', 'blk(TT.iLg', 'blk(TT.iSrc', 'cp-dmore'];
+  const order = ["adOf(x)||bdgOf(x)", 'cp-imd-ev', 'cp-acts-big', 'blk(TT.iEv', 'blk(TT.iLg', 'cp-dmore', 'blk(TT.iSrc'];
   for (let i = 1; i < order.length; i++) assert.ok(at(order[i - 1]) < at(order[i]), order[i - 1] + ' before ' + order[i]);
   // position · leads · change · strategy live only inside the closed <details>
   assert.match(fn, /const more=blk\(TT\.iPos,.*blk\(TT\.iLead,.*blk\(TT\.iChg,.*blk\(TT\.iStr,/);
@@ -543,4 +543,31 @@ test('competitors page: meta drops "ALL" next to a real value', () => {
   assert.equal(txt({ brand: 'Brand A', cc: 'th', bu: 'MS' }), 'Brand A · 태국 · MS');
   assert.equal(txt({ bu: 'ALL' }), 'ALL');
   assert.equal(txt({ brand: 'Brand A', cc: 'all', bu: 'ALL' }), 'Brand A');
+});
+
+test('competitors page: insight detail opens in a centered modal (Top 3 too), arrows step, hash keeps it open', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'shared', 'clia-ui.css'), 'utf8');
+  // one backdrop holding the dialog; outside click closes only when the backdrop itself is clicked
+  assert.match(html, /<div class="cp-imd-bg" id="drwBg" hidden><div class="cp-imd" id="drw" role="dialog" aria-modal="true" aria-labelledby="drwT"><\/div><\/div>/);
+  assert.match(html, /\$\('drwBg'\)\.addEventListener\('click',e=>\{if\(e\.target===\$\('drwBg'\)\)closeIns\(\)\}\)/);
+  assert.doesNotMatch(html, /\$\('drwBg'\)\.onclick=closeIns/, 'a click inside the window must not close it');
+  assert.doesNotMatch(html + css, /cp-drw|panel=side|cp-exp\b/, 'no side panel, no inline expand, no compare switch');
+  // ~960px wide, at most 90% of the screen, height follows content, scroll inside only; full-screen sheet at 390
+  assert.match(css, /\.cp-imd \{ width: min\(960px, 90vw\); max-height: min\(90vh/);
+  assert.match(css, /\.cp-imd-bd \{[^}]*overflow-y: auto;/);
+  assert.match(css, /\.cp-imd \{ width: 100%; height: 100%; max-height: none; border-radius: 0; \}/);
+  // feed cards and Top 3 cards both open it, with their own list for previous/next
+  assert.match(html, /openIns\(keysOf\('#ins'\),\+e\.dataset\.in,'feed'\)/);
+  assert.match(html, /openIns\(tk,\+e\.dataset\.tp,'top'\)/);
+  assert.match(html, /e\.key==='ArrowLeft'\|\|e\.key==='ArrowRight'/);
+  assert.match(html, /id="imdP"/); assert.match(html, /id="imdN"/);
+  for (const k of ['iPrev', 'iNext']) assert.equal((html.match(new RegExp(k + ":'", 'g')) || []).length, 5, k + ' in 5 languages');
+  // URL #insight=<bu>-<idx>; focus goes into the window and back to the card
+  assert.match(html, /'#insight='\+CUR\.k/);
+  assert.match(html, /\/\^#insight=\(\[A-Za-z\]\+-\\d\+\)\$\//);
+  assert.match(html, /\$\('drwX'\)\.focus\(\)/);
+  assert.match(html, /\[data-k="'\+c\.k\+'"\]'\);if\(e\)e\.focus\(\)/);
+  // Esc closes the big image view first, then the window
+  assert.match(html, /if\(!\$\('lb'\)\.hidden\)closeLb\(\);else if\(!\$\('drwBg'\)\.hidden\)closeIns\(\)/);
 });
