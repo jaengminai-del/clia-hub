@@ -16,6 +16,8 @@
  *     JPEG 품질 썸네일 84 · 큰 이미지 86. 종류는 ?kind=pdp|module|screen, 없으면 이름으로 (m01… = 모듈, f01… · full… · top · desc = 전체 화면, 그 밖 = PDP)
  *   item 종류: PDP (gallery[], description.images[]) · 샵인샵 page_type:"store" (modules[], screens.full[]) — 이미지마다 { pos, file, type, label, link, module_kind }
  *     competitors/insights.json            BU 별 인사이트 카드 { ALL:[{t,b,lg,ev:[id…]}], MS:[…], IT:[…], HS:[…], ES:[…] }
+ *       issue (이번 호, 선택): { vol, from, to, updated, headline, top3:[{bu, idx}], lead:{t, bars:[{label, value, lg}], unit, src, use}, teardown:{item, pins:[{pos, note}], lg:[…]}, method }
+ *       카드 주간 필드: adoption{n,m,lg_n,lg_m}, confidence strong|medium|weak, verdict adopt|adapt|avoid|watch, actions:[{role marketing|content, text, due}], valid_until
  *       카드 필드 (모두 선택): t, brand, cc, bu, position, leads:[price|feature|lifestyle|benefit], change, strategy, lg, todo, b, ev, src:[{title, url(http/https만), date}]
  *     competitors/patterns.json            반복 콘텐츠 묶음 (아래 patterns)
  *   비공개: 버킷 객체는 ACL 없이(비공개) 올리고, 브라우저에는 버킷 주소 · presigned URL 을 내보내지 않는다 — 이미지도 서버가 관리자 확인 뒤 보낸다.
@@ -178,10 +180,12 @@ function normalize(id, body) {
 }
 // 인사이트 카드가 앞세우는 것 — 이 4개만 받는다
 const LEADS = ['price', 'feature', 'lifestyle', 'benefit'];
+const CONFIDENCE = ['strong', 'medium', 'weak'], VERDICTS = ['adopt', 'adapt', 'avoid', 'watch'], ROLES = ['marketing', 'content'];
 function normInsights(body) {
   if (!isObj(body)) return { error: 'bad_json' };
   const out = {};
   for (const [k, v] of Object.entries(body)) {
+    if (k === 'issue') continue;
     if (!BUS.includes(k)) return { error: 'bad_bu', bu: k };
     if (!Array.isArray(v)) return { error: 'bad_cards', bu: k };
     const cards = [];
@@ -205,11 +209,82 @@ function normInsights(body) {
         }
         if (src.length) o.src = src.slice(0, 20);
       }
+      // 주간 발행물 필드 (2026-12-11)
+      if (c.adoption != null) {
+        const a = c.adoption, ok = (x) => x == null || (Number.isInteger(x) && x >= 0 && x <= 100000);
+        if (!isObj(a) || !Number.isInteger(a.n) || !Number.isInteger(a.m) || !ok(a.n) || !ok(a.m) || !ok(a.lg_n) || !ok(a.lg_m)) return { error: 'bad_adoption', bu: k };
+        o.adoption = { n: a.n, m: a.m };
+        if (a.lg_n != null && a.lg_m != null) { o.adoption.lg_n = a.lg_n; o.adoption.lg_m = a.lg_m; }
+      }
+      if (c.confidence != null) { if (!CONFIDENCE.includes(c.confidence)) return { error: 'bad_confidence', bu: k }; o.confidence = c.confidence; }
+      if (c.verdict != null) { if (!VERDICTS.includes(c.verdict)) return { error: 'bad_verdict', bu: k }; o.verdict = c.verdict; }
+      if (c.actions != null) {
+        if (!Array.isArray(c.actions)) return { error: 'bad_actions', bu: k };
+        const acts = [];
+        for (const x of c.actions) {
+          if (!isObj(x) || !ROLES.includes(x.role) || !String(x.text || '').trim()) return { error: 'bad_actions', bu: k };
+          const a = { role: x.role, text: String(x.text).trim().slice(0, 600) };
+          if (x.due != null && String(x.due).trim()) a.due = String(x.due).trim().slice(0, 40);
+          acts.push(a);
+        }
+        if (acts.length) o.actions = acts.slice(0, 10);
+      }
+      if (c.valid_until != null && String(c.valid_until).trim()) o.valid_until = String(c.valid_until).trim().slice(0, 40);
       cards.push(o);
     }
     out[k] = cards;
   }
+  if (body.issue != null) {
+    const r = normIssue(body.issue, out);
+    if (r.error) return r;
+    out.issue = r.issue;
+  }
   return { insights: out };
+}
+// 이번 호 (issue): 없으면 화면에서 블록 전체를 숨긴다. top3 는 카드 위치 {bu, idx} 로 가리킨다
+const str = (x, n = 600) => (x == null ? '' : String(x).trim().slice(0, n));
+function normIssue(v, cards) {
+  if (!isObj(v)) return { error: 'bad_issue' };
+  const o = {};
+  if (v.vol != null && str(v.vol, 20)) o.vol = str(v.vol, 20);
+  for (const f of ['from', 'to', 'updated']) if (str(v[f], 40)) o[f] = str(v[f], 40);
+  if (str(v.headline)) o.headline = str(v.headline);
+  if (v.top3 != null) {
+    if (!Array.isArray(v.top3)) return { error: 'bad_top3' };
+    o.top3 = [];
+    for (const t of v.top3.slice(0, 3)) {
+      if (!isObj(t) || !BUS.includes(t.bu) || !Number.isInteger(t.idx) || t.idx < 0 || !(cards[t.bu] || [])[t.idx]) return { error: 'bad_top3' };
+      o.top3.push({ bu: t.bu, idx: t.idx });
+    }
+  }
+  if (v.lead != null) {
+    const l = v.lead;
+    if (!isObj(l)) return { error: 'bad_lead' };
+    const bars = [];
+    for (const b of Array.isArray(l.bars) ? l.bars.slice(0, 12) : []) {
+      if (!isObj(b) || typeof b.value !== 'number' || !Number.isFinite(b.value) || b.value < 0) return { error: 'bad_lead' };
+      bars.push(Object.assign({ label: str(b.label, 120), value: b.value }, b.lg ? { lg: true } : {}));
+    }
+    o.lead = { t: str(l.t), bars, unit: str(l.unit, 20), src: str(l.src), use: str(l.use) };
+  }
+  if (v.teardown != null) {
+    const d = v.teardown;
+    if (!isObj(d) || (d.item != null && !okId(String(d.item)))) return { error: 'bad_teardown' };
+    const pins = [];
+    for (const p of Array.isArray(d.pins) ? d.pins.slice(0, 9) : []) {
+      if (!isObj(p) || !Number.isInteger(p.pos) || p.pos < 1) return { error: 'bad_teardown' };
+      pins.push({ pos: p.pos, note: str(p.note, 300) });
+    }
+    o.teardown = { item: d.item != null ? String(d.item) : '', pins, lg: (Array.isArray(d.lg) ? d.lg : []).slice(0, 12).map((x) => str(x, 300)).filter(Boolean) };
+  }
+  if (v.method != null) {
+    // 글 한 덩어리, 줄 목록, 또는 {cycle, countries, criteria, limits …}
+    if (typeof v.method === 'string') o.method = str(v.method, 2000);
+    else if (Array.isArray(v.method)) o.method = v.method.slice(0, 12).map((x) => str(x, 400)).filter(Boolean);
+    else if (isObj(v.method)) { o.method = {}; for (const [mk, mv] of Object.entries(v.method).slice(0, 12)) if (/^[a-z_]{1,24}$/.test(mk) && str(mv, 400)) o.method[mk] = str(mv, 400); }
+    else return { error: 'bad_method' };
+  }
+  return { issue: o };
 }
 const SCOPES = ['brand', 'brand-multi', 'platform', 'cross'];
 const strs = (a, max = 40) => (Array.isArray(a) ? a : []).slice(0, max).map((x) => String(x == null ? '' : x).slice(0, 120));
@@ -495,7 +570,8 @@ router.put('/api/v1/admin/competitors/insights', gate, json, async (req, res) =>
   if (r.error) return bad(res, r.error, 400, r.bu ? { bu: r.bu } : {});
   try { await save(INSIGHTS, Buffer.from(JSON.stringify(r.insights, null, 1)), 'application/json'); }
   catch (e) { console.warn('[competitors] 인사이트 저장 실패', clean(e)); return bad(res, 'store_failed', 502); }
-  res.json({ ok: true, bus: Object.keys(r.insights), cards: Object.values(r.insights).reduce((n, a) => n + a.length, 0) });
+  const bus = Object.keys(r.insights).filter((k) => k !== 'issue');
+  res.json({ ok: true, bus, cards: bus.reduce((n, k) => n + r.insights[k].length, 0), issue: !!r.insights.issue });
 });
 router.get('/api/v1/admin/competitors/patterns', gate, async (req, res) => {
   const b = await load(PATTERNS);
