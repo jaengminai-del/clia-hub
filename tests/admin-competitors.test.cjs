@@ -269,6 +269,14 @@ test('insights: new card fields are kept; leads only price/feature/lifestyle/ben
   assert.deepEqual((await call('GET', P, { sid: admin })).json.ALL[0], { ...card, leads: ['price', 'benefit'] }, 'a rejected PUT changes nothing');
   const html = fs.readFileSync(path.join(__dirname, '..', 'admin', 'competitors', 'index.html'), 'utf8');
   assert.match(html, /target="_blank" rel="noopener noreferrer"/);
+  // 2026-12-11 레이아웃: 접힌 카드 + 오른쪽 패널, 칩 줄 대신 브랜드 · 나라 드롭다운, "Brand A · Brand B" 는 브랜드별로 나눔
+  assert.match(html, /id="drw"[^>]*role="dialog"/);
+  assert.match(html, /data-ik="'\+k\+'"/);
+  assert.doesNotMatch(html, /data-ib=|data-ic=/, 'no brand / country chip rows');
+  assert.match(html, /const brandsOf=x=>String\(x\.brand\|\|''\)\.split\(/);
+  const css = fs.readFileSync(path.join(__dirname, '..', 'shared', 'clia-ui.css'), 'utf8');
+  assert.match(css, /\.clia-page-body\.cp-page \{ max-width: calc\(1920px \+ 96px\); padding-inline: clamp\(32px, 3vw, 48px\); \}/);
+  assert.match(css, /\.cp-ins \{[^}]*minmax\(min\(360px, 100%\), 1fr\)/);
   for (const k of ['iPos', 'iLead', 'iStr', 'iTodo']) assert.equal((html.match(new RegExp(k + ":'", 'g')) || []).length, 5, k + ' in 5 languages');
 });
 
