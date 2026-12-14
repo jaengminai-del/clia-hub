@@ -633,9 +633,12 @@ const sysOf = (it) => (it.status !== 'failed' || it.empty ? '' : it.sys || (fail
 // Check sends only the PDP render to XLSX and reviews the exact URLs retained in that cell.
 // hooks (2026-12-01, 벌크 Check 그리드): prio = 그리기 차례(작을수록 먼저 — 작업의 앞 행), onEarly(url) = PDP 맨 위가 먼저 나오면
 //   이미 그려 둔 묶음(같은 HTML)은 그리기 차례를 기다리지 않고 바로 (cacheOnly)
+// slice-html 요청 몸통 한 곳 (2026-12-15) — Check 와 Check 미리 그리기(prewarmCheck)가 같은 해시(slice-pick sliceKey)에 닿게
+function sliceBody(html, sliceOpts, check, slug) {
+  return { bg: 1, html, ...sliceOpts, ...(check ? { review: true, reviewGallery: reviewGallery(slug) } : {}) };   // bg: 서버 전체 줄에서 벌크 차례 (proc-slot.js)
+}
 async function sliceContent(html, sliceOpts, check, slug, hooks = {}) {
-  const gallery = check ? reviewGallery(slug) : [];
-  const body = { bg: 1, html, ...sliceOpts, ...(check ? { review: true, reviewGallery: gallery } : {}) };   // bg: 서버 전체 줄에서 벌크 차례 (proc-slot.js)
+  const body = sliceBody(html, sliceOpts, check, slug);
   if (!sliceOpts.rev) { try { return await post('/api/v1/slice-html', { ...body, cacheOnly: true }, 60 * 1000); } catch (_) { /* 없으면 그린다 */ } }
   if (hooks.ready) await hooks.ready;   // 이미지 사본 받기가 끝난 뒤 그린다 (prefetchImages)
   let earlyId = null, onEarly = null;
@@ -647,6 +650,18 @@ async function sliceContent(html, sliceOpts, check, slug, hooks = {}) {
   try {
     return await sliceSlot(() => post('/api/v1/slice-html', { ...body, ...(earlyId ? { earlyId } : {}) }, 12 * 60 * 1000), hooks.prio);
   } finally { if (onEarly) require('./slice-preview').events.off('early', onEarly); }
+}
+// Check 미리 그리기 (2026-12-15, CHECK_PREWARM=1 일 때 review.js 미리 준비가 부른다)
+//   운영 TEST-173(12-14): 172행 중 90행이 Check 때 처음 그려져 약 11분. 미리 준비(review.js)는 TH · SG 제품을 이미 그려 두지만
+//   Check 는 다른 HTML(reviewMap) · 다른 열쇠(review: true + 갤러리)로 그려 그 묶음을 한 번도 쓰지 못했다.
+//   여기서 Check 와 똑같은 HTML · 몸통(sliceBody)으로 가장 낮은 차례(bg 2)에 그려 둔다 → Check 는 cacheOnly 로 바로 받는다.
+//   결과는 그대로: 같은 열쇠 = 같은 묶음. 내용이 바뀌면 열쇠가 바뀌어 Check 가 예전처럼 그린다. 빈칸 묶음은 cacheOnly 가 돌려주지 않는다 (slice-pick)
+//   AI 호출 없음 (요약은 부르지 않는다). 벌크 그리기 줄(sliceSlot)을 쓰지 않아 돌고 있는 Check 를 밀어내지 않는다
+async function prewarmCheck(channel, url) {
+  const { slug, g } = await pdpHtml(channel, url, { check: true, bg: 2 });
+  await prefetchImages(g.html).done;
+  const sl = await post('/api/v1/slice-html', { ...sliceBody(g.html, { medium: 'shopee_lazada' }, true, slug), bg: 2 }, 12 * 60 * 1000);
+  return { slug, hash: sl && sl.hash, broken: Array.isArray(sl && sl.broken) ? sl.broken.length : 0 };
 }
 // 마지막 그림 검사 (crawler-py/content_gen/image_audit.py, 2026-12-14) — Review 표시에 쓸 것만 작게
 const auditOf = (a) => (a && a.stats ? { removed: a.stats.removed || 0, similar: (a.flags || []).filter((f) => f.code === 'similar').length,
@@ -1929,5 +1944,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

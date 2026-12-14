@@ -103,6 +103,8 @@ const CONC = Math.max(2, BG_CONC + 1);
 // 기본은 전부 준비 — lg.com 캡처 · 상세 이미지 · PDP 요약까지 (검토 화면에서 누르면 바로 보이게, 2026-11-24 사용자 결정).
 //   REVIEW_PREWARM_MODE=existing 이면 크롤 데이터와 이미 있는 요약·캡처만으로 (AI 요약 · Firecrawl 캡처를 새로 만들지 않음 — 빈 것은 사람이 열 때 채움)
 const PREWARM_EXISTING_ONLY = process.env.REVIEW_PREWARM_MODE === 'existing';
+// 벌크 Check 묶음도 미리 그리기 (2026-12-15) — CHECK_PREWARM=1 이면 켬. 미리 준비 한 번에 그리기가 하나 더 (AI 호출 없음)
+const CHECK_PREWARM = process.env.CHECK_PREWARM === '1';
 
 async function post(p, body, timeoutMs) {
   const r = await fetch(LOCAL() + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });   // 서버 자기 호출 = system (auth/guard.js)
@@ -303,6 +305,12 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   const man = await sliceManifest(sl.hash);
   if (!man || !(man.images || []).length) throw new Error('slice manifest missing');
   const slices = man.images.map((im) => ({ src: `/media/slices/${sl.hash}/${im.file}`, w: im.width, h: im.height, text: im.text || '' }));
+  // 2b) 벌크 Check 가 쓸 묶음도 미리 (2026-12-15, CHECK_PREWARM=1 — 기본 꺼짐). 실패해도 미리 준비는 그대로 — Check 가 그때 그린다
+  if (bg && CHECK_PREWARM) {
+    step('check');
+    await LANES.render(() => require('./bulk-jobs').prewarmCheck(ch, sum.url), false)
+      .catch((e) => console.warn('[review] Check 미리 그리기 실패', slug, ch, String(e.message).slice(0, 160)));
+  }
   // 3) PDP 요약 (태국 제품만 — 벌크와 같다)
   let sm = null, summaryErr = '';
   if (isTh(sum.url)) {
