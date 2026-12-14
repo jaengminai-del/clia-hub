@@ -179,6 +179,7 @@
     const gray = u.state === 'fixed';
     g.classList.toggle('fx-gray', gray);
     g.innerHTML = anns.map((a) => {
+      if (a.text) return '';   // 설명 글 요청 (2026-12-14): 미리보기 그림 위 자리가 없다 — 오른쪽 목록에만
       const el = blockEl(a);
       if (el) {   // 블록: 지금 문서의 그 블록 자리 (고친 뒤에도 따라간다)
         const b = el.getBoundingClientRect(), P = 4, l = b.left - box.left - P, t = b.top - box.top - P;

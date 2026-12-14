@@ -47,11 +47,46 @@
     const g = slices(L);
     L.querySelectorAll('.an-a').forEach((x) => x.remove());
     anns.forEach((a, i) => {
+      if (a.text) return;   // 설명 글 주석은 글 위에 (drawText)
       const b = box(g, a), pin = !a.w && !a.h, d = document.createElement('div');
       d.className = `an-a ${pin ? 'an-pin' : 'an-rect'}${a.block ? ' an-blk' : ''} ${cls}`; d.dataset.i = i;
       Object.assign(d.style, { left: b.left + '%', top: b.top + '%', width: pin ? '0' : b.width + '%', height: pin ? '0' : b.height + '%' });
       d.innerHTML = `${pin ? '' : '<span class="an-box"></span>'}<span class="an-m"${a.comment ? ` title="${esc(a.comment)}"` : ''}>${labelOf(a, i)}</span>${!pin && !a.block && cls.includes('an-ed-on') ? '<span class="an-h" aria-hidden="true"></span>' : ''}`;
       L.appendChild(d);
+    });
+  }
+
+  // ── 설명 글 (2026-12-14): 카드의 글(.ck-txt)의 줄 · 문단(.ck-tp) 하나를 고른다. 주석은 { text: { i: 몇 번째, q: 그 글 앞부분 } } — 그림 위 자리는 없다
+  const tps = (card) => [...card.querySelectorAll('.ck-txt .ck-tp')];
+  const tq = (p) => p.textContent.trim().slice(0, 160);
+  function tpOf(card, a) {   // 같은 번호 · 같은 글 → 같은 글 → 같은 번호
+    const all = tps(card), q = a.text.q;
+    return all.find((p) => +p.dataset.p === a.text.i && (!q || tq(p) === q)) || (q && all.find((p) => tq(p) === q)) || all.find((p) => +p.dataset.p === a.text.i) || null;
+  }
+  function tlOf(box, make) {   // 글 위 층 (그림 층과 같이 1/zoom)
+    let T = box.querySelector(':scope > .an-tl');
+    if (!T && make) {
+      T = document.createElement('div'); T.className = 'an-layer an-tl';
+      const cm = box.closest('.cm'), z = cm ? parseFloat(cm.style.zoom || getComputedStyle(cm).zoom) || 1 : 1;
+      if (z !== 1) T.style.zoom = String(1 / z);
+      box.appendChild(T);
+    }
+    return T;
+  }
+  function tbox(T, p) {   // 층 기준 % (zoom 과 상관없게 비율로)
+    const lr = T.getBoundingClientRect(), r = p.getBoundingClientRect(), W = lr.width || 1, H = lr.height || 1;
+    return { left: (r.left - lr.left) / W * 100, top: (r.top - lr.top) / H * 100, width: r.width / W * 100, height: r.height / H * 100 };
+  }
+  function drawText(card, anns, cls, esc, labelOf) {
+    card.querySelectorAll('.an-tl .an-a').forEach((x) => x.remove());
+    anns.forEach((a, i) => {
+      if (!a.text) return;
+      const p = tpOf(card, a); if (!p) return;
+      const T = tlOf(p.closest('.ck-txt'), true), b = tbox(T, p), d = document.createElement('div');
+      d.className = `an-a an-rect an-blk an-txa ${cls}`; d.dataset.i = i;
+      Object.assign(d.style, { left: `calc(${b.left}% - 4px)`, top: `calc(${b.top}% - 3px)`, width: `calc(${b.width}% + 8px)`, height: `calc(${b.height}% + 6px)` });
+      d.innerHTML = `<span class="an-box"></span><span class="an-m"${a.comment ? ` title="${esc(a.comment)}"` : ''}>${labelOf(a, i)}</span>`;
+      T.appendChild(d);
     });
   }
 
@@ -63,12 +98,12 @@
     L.classList.add('an-ro'); L.classList.toggle('an-done', !!o.resolved);
     if (o.resolved && o.label) L.setAttribute('aria-label', o.label);
     const esc = o.esc || ((s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])));
-    const paint = () => { if (L.isConnected) draw(L, anns, o.resolved ? 'an-res' : '', esc, (a) => (o.resolved ? CK : String(a.n))); };
+    const paint = () => { if (!L.isConnected) return; const c = o.resolved ? 'an-res' : '', lb = (a) => (o.resolved ? CK : String(a.n)); draw(L, anns, c, esc, lb); drawText(card, anns, c, esc, lb); };
     paint();
     card.querySelectorAll('.ck-imgs img').forEach((im) => { if (!im.complete) im.addEventListener('load', paint, { once: true }); });
     L._repaint = paint;
   }
-  function clear(card) { const L = layerOf(card, false); if (L) L.remove(); }
+  function clear(card) { const L = layerOf(card, false); if (L) L.remove(); card.querySelectorAll('.an-tl').forEach((x) => x.remove()); }
 
   /** 주석 모드. opts: { T, esc, rtl, list(목록 상자), place(), onChange(n), onCancel() } */
   function edit(card, opts) {
@@ -84,14 +119,21 @@
     const sc = card.querySelector('.dk-sc');
     const paint = () => {
       draw(L, anns, 'an-ed-on', esc, (a) => String(a.n));
-      L.querySelectorAll('.an-a').forEach((x) => x.classList.toggle('an-cur', +x.dataset.i === cur));
-      L.appendChild(ed);
-      if (cur >= 0 && anns[cur]) {
+      drawText(card, anns, 'an-ed-on', esc, (a) => String(a.n));
+      card.querySelectorAll('.an-layer .an-a').forEach((x) => x.classList.toggle('an-cur', +x.dataset.i === cur));
+      const tp = cur >= 0 && anns[cur] && anns[cur].text ? tpOf(card, anns[cur]) : null;
+      if (tp) {   // 설명 글: 댓글 칸은 그 줄 바로 아래 (글 층에)
+        const T = tlOf(tp.closest('.ck-txt'), true), b = tbox(T, tp);
+        T.appendChild(ed);
+        Object.assign(ed.style, { top: `calc(${b.top + b.height}% + 8px)`, left: `max(4px, min(${b.left}%, calc(100% - 248px)))` });
+        ed.hidden = false;
+      } else if (cur >= 0 && anns[cur] && !anns[cur].text) {
         // 댓글 칸은 주석 바로 아래 (카드 안에 들어오게 — 오른쪽 끝이면 왼쪽으로 당긴다)
+        L.appendChild(ed);
         const b = box(slices(L), anns[cur]);
         Object.assign(ed.style, { top: `calc(${b.top + b.height}% + ${b.height ? 10 : 18}px)`, left: `max(4px, min(${b.left}%, calc(100% - 248px)))` });
         ed.hidden = false;
-      } else ed.hidden = true;
+      } else { L.appendChild(ed); ed.hidden = true; }
       list();
       opts.onChange && opts.onChange(anns.length);
     };
@@ -106,7 +148,7 @@
     const commit = () => { if (cur >= 0 && anns[cur]) anns[cur].comment = inp.value.trim().slice(0, 500); };
     const open = (i) => { commit(); cur = i; inp.value = (anns[i] && anns[i].comment) || ''; paint(); if (i >= 0) setTimeout(() => inp.focus({ preventScroll: true }), 0); };
     const go = (i) => {   // 목록에서 누르면 그 자리로 (PDP 를 내림)
-      const m = L.querySelector(`.an-a[data-i="${i}"]`); if (!m || !sc) return;
+      const m = card.querySelector(`.an-layer .an-a[data-i="${i}"]`); if (!m || !sc) { open(i); return; }
       const r = m.getBoundingClientRect(), s = sc.getBoundingClientRect();
       sc.scrollTo({ top: sc.scrollTop + r.top - s.top - s.height * 0.25, behavior: 'smooth' });
       open(i);
@@ -169,6 +211,20 @@
       } else open(o.i);
     };
     L.addEventListener('pointerup', up); L.addEventListener('pointercancel', up);
+    // 설명 글: 줄 · 문단에 마우스를 올리면 테두리 (CSS), 누르면 그 줄을 고른다 — 같은 줄을 또 누르면 그 주석을 연다
+    const txts = [...card.querySelectorAll('.ck-txt')];
+    const onTxt = (ev) => {
+      if (ev.button !== 0 || ev.target.closest('.an-ed')) return;
+      const p = ev.target.closest('.ck-tp'); if (!p) return;
+      ev.preventDefault(); ev.stopPropagation();
+      commit();
+      const i = +p.dataset.p, same = anns.findIndex((x) => x.text && x.text.i === i);
+      if (same >= 0) { open(same); return; }
+      if (anns.length >= 50) return;
+      anns.push({ n: anns.length + 1, x: 0, y: 0, w: 0, h: 0, slice: null, sy: 0, slice2: null, sy2: 0, text: { i, q: tq(p) }, comment: '' });
+      open(anns.length - 1);
+    };
+    txts.forEach((t) => { t.classList.add('an-tedit'); t.addEventListener('pointerdown', onTxt); });
     inp.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter') { ev.preventDefault(); commit(); cur = -1; paint(); }
       else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); commit(); cur = -1; paint(); }
@@ -196,6 +252,8 @@
       destroy() {
         document.removeEventListener('keydown', key, true);
         if (opts.list) { opts.list.removeEventListener('click', onList); opts.list.hidden = true; opts.list.innerHTML = ''; }
+        txts.forEach((t) => { t.classList.remove('an-tedit'); t.removeEventListener('pointerdown', onTxt); });
+        card.querySelectorAll('.an-tl').forEach((x) => x.remove());
         L.remove();
       },
     };

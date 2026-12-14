@@ -936,6 +936,27 @@ async function loadTexts(j) {
   if (!d) { const b = await store.getBuffer(`bulk/${j.upload}/texts-${j.id}.json`).catch(() => null); try { d = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
   return new Map(Object.entries(d || {}).map(([k, v]) => [+k, v]));
 }
+// Review 카드의 설명 글 (2026-12-14 장혁님 — 카드에 이미지만 있어 오타 · 번역 · 핵심 기능을 볼 수 없었다): 엑셀 칸에 들어가는 내용(준비 때 만든 texts)에서
+//   이미지 앞 글(h) · 뒤 글(t)만 그대로 — 가공 · 요약 없음. 이미지는 카드가 이미 슬라이스로 보여 준다.
+//   Shopee: 글 + 이미지 주소(한 줄에 하나) · Lazada · TikTok: HTML(<img> 앞뒤). 받기(승인 뒤) 규칙과 따로 — 읽기만, 승인 전 행도
+function splitText(channel, text) {
+  const s = String(text || '');
+  if (channel === 'shopee') {
+    const L = s.split('\n'), isUrl = (x) => /^https?:\/\/\S+$/.test(x.trim());
+    const a = L.findIndex(isUrl), b = L.length - 1 - [...L].reverse().findIndex(isUrl);
+    if (a < 0) return { h: s.trim(), t: '', html: false };
+    return { h: L.slice(0, a).join('\n').trim(), t: L.slice(b + 1).join('\n').trim(), html: false };
+  }
+  const a = s.search(/<img\b/i);
+  if (a < 0) return { h: s.trim(), t: '', html: true };
+  let e = a; const re = /<img\b[^>]*>/gi; re.lastIndex = a; for (let m; (m = re.exec(s));) e = m.index + m[0].length;
+  return { h: s.slice(0, a).trim(), t: s.slice(e).trim(), html: true };
+}
+async function reviewTexts(j) {
+  const texts = await loadTexts(j), out = {};
+  for (const it of j.items || []) if (texts.has(it.row)) out[it.row] = { ...splitText(j.channel, texts.get(it.row)), d: it.contentDigest || '' };
+  return out;
+}
 // 이미 나간 내용 (2026-12-10 장혁님 — 「우리가 승인해 나간 것은 절대 덮어쓰지 않게」): 받은 파일에 승인된 내용으로 들어간 행은, 그 뒤의 어떤 파일
 //   (다른 BU · 전체 · 다시 받기)에서도 올린 원래 내용으로 돌아가지 않는다. 그래서 행마다 마지막으로 나간 내용을 따로 적어 둔다 —
 //   sent-<job>.json { 행: 내용 } (texts 와 같은 자리 · 버킷에도). 작업에는 그 행 번호만 (j.sentRows): 번호는 있는데 내용을 못 읽으면
@@ -1891,5 +1912,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

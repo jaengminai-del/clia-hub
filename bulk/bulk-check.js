@@ -304,6 +304,52 @@
     });
     return out;
   }
+  // ── 설명 글 (2026-12-14 장혁님): 엑셀 설명 칸의 글 부분 그대로 — 그림 위(h) · 아래(t). 승인 전에도 보이게 출력 칸 API 와 따로 읽는다 (/texts, 읽기만).
+  //    글의 줄 · 문단 하나하나(.ck-tp)가 수정 요청으로 고를 단위. Shopee 는 평문(줄바꿈 그대로), 그 밖은 HTML 을 허용 태그만 남겨서
+  function txLoad() {
+    if (!C || !C.api || !C.job || C.starting) return;   // 공유 링크의 작업에는 id 가 없다 (C.api 가 토큰 주소)
+    const api = C.api;
+    if (C.tx && C.tx.api === api && (C.tx.p || performance.now() - C.tx.at < 4000)) return;
+    const tx = C.tx = { api, rows: (C.tx && C.tx.api === api && C.tx.rows) || {}, at: performance.now(), p: null };
+    tx.p = C.core.api(api + '/texts').then((d) => { tx.rows = (d && d.rows) || {}; }).catch(() => {}).then(() => {
+      tx.p = null; tx.at = performance.now();
+      if (C && C.tx === tx) window.dispatchEvent(new Event('clia-texts'));
+    });
+  }
+  function txOf(it) {   // 이 행의 글 — 내용이 바뀐 행(다시 준비 · Fix 뒤)은 새로 읽는다
+    if (!C) return null;
+    const x = C.tx && C.tx.api === C.api && C.tx.rows[it.row];
+    if (x && x.d === (it.contentDigest || '')) return x;
+    if (it.contentDigest || !C.tx) txLoad();
+    return x && !it.contentDigest ? x : null;
+  }
+  const ckey = (it) => { const x = txOf(it); return JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai, x ? x.d + (x.h ? 1 : 0) + (x.t ? 1 : 0) : '']); };
+  const TX_OK = /^(P|BR|B|STRONG|I|EM|U|S|SUB|SUP|SMALL|UL|OL|LI|H[1-6]|SPAN|DIV|SECTION|TABLE|THEAD|TBODY|TR|TD|TH|BLOCKQUOTE|PRE|HR)$/;
+  const TX_UNIT = /^(P|LI|H[1-6]|TD|TH|BLOCKQUOTE|PRE)$/, TX_BLOCK = /^(P|LI|H[1-6]|UL|OL|DIV|SECTION|TABLE|THEAD|TBODY|TR|TD|TH|BLOCKQUOTE|PRE|HR)$/;
+  function txHtml(s, html, esc, from) {   // → { html, n } — n: 다음 번호 (그림 아래 글은 위 글 다음 번호부터)
+    let n = from;
+    if (!s) return { html: '', n };
+    if (!html) return { html: String(s).split('\n').map((l) => (l.trim() ? `<div class="ck-tp" data-p="${n++}">${esc(l)}</div>` : '<div class="ck-tb"></div>')).join(''), n };
+    let doc; try { doc = new DOMParser().parseFromString('<!doctype html><body>' + s, 'text/html'); } catch (_) { return { html: '', n }; }
+    const walk = (node, top) => [...node.childNodes].map((c) => {
+      if (c.nodeType === 3) { const t = esc(c.nodeValue); return top && c.nodeValue.trim() ? `<div class="ck-tp" data-p="${n++}">${t}</div>` : t; }
+      if (c.nodeType !== 1) return '';
+      const tag = c.tagName;
+      if (/^(SCRIPT|STYLE|IMG|PICTURE|VIDEO|IFRAME|OBJECT|SVG|TEMPLATE|NOSCRIPT|HEAD|TITLE|META|LINK)$/.test(tag)) return '';
+      if (!TX_OK.test(tag)) return walk(c, top);   // 모르는 태그는 벗기고 속 글만
+      const t = tag.toLowerCase();
+      if (t === 'br' || t === 'hr') return `<${t}>`;
+      const unit = (TX_UNIT.test(tag) || (tag === 'DIV' && ![...c.querySelectorAll('*')].some((d) => TX_BLOCK.test(d.tagName)))) && c.textContent.trim();
+      const p = unit ? n++ : -1, inner = walk(c, false);
+      return `<${t}${unit ? ` class="ck-tp" data-p="${p}"` : ''}>${inner}</${t}>`;
+    }).join('');
+    return { html: walk(doc.body, true), n };
+  }
+  function txParts(it, esc) {   // → [위 글, 아래 글] (.ck-txt)
+    const x = txOf(it); if (!x) return ['', ''];
+    const A = txHtml(x.h, x.html, esc, 0), B = txHtml(x.t, x.html, esc, A.n), cls = `ck-txt${x.html ? ' ck-th' : ''}`;
+    return [A.html ? `<div class="${cls}">${A.html}</div>` : '', B.html ? `<div class="${cls} ck-tt">${B.html}</div>` : ''];
+  }
   function cardEl(core, u, sharp) {   // sharp: 처음부터 큰 사본 (지금 제품 · 앞뒤 하나) — 아니면 작은 사본, 나중에 sharpen() 이 바꾼다
     const e = core.esc, it = u[0], issues = problems(it);
     const images = it.status === 'failed' ? [] : pdpImgs(it);
@@ -312,10 +358,11 @@
     const slices = images.map((src, k) =>
       `<span class="dk-si"><img src="${e(sharp ? big(src) : small(src))}" data-big="${e(big(src))}" data-src="${e(src)}" alt="" decoding="async">${marks[k].join('')}</span>`).join('');
     const el = document.createElement('div'); el.className = 'dk-card';
-    const detail = `<div class="ck-imgs">${slices}</div>`;
-    const body = images.length && window.CliaMarket ? CliaMarket.page(C.job.channel, { body: detail }) : detail;
+    const [tx1, tx2] = txParts(it, e);   // 설명 글: 그림 위 · 아래 (엑셀 칸 순서 그대로, 2026-12-14)
+    const detail = `${tx1}<div class="ck-imgs">${slices}</div>${tx2}`;
+    const body = (images.length || tx1 || tx2) && window.CliaMarket ? CliaMarket.page(C.job.channel, { body: detail }) : detail;
     el._issues = issues;
-    el._content = JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai]);
+    el._content = ckey(it);
     el.innerHTML = `<div class="dk-ph"><div class="dk-sc">${body}</div></div><div class="dk-mo">${e(it.model || '')}</div><div class="dk-st"></div>`;
     // 새로 준비된 묶음의 작은 · 큰 사본이 아직 없으면(다시 준비 직후) 빈 자리로 남지 않게 — 잠깐 뒤 원본 그림으로 한 번 더 (2026-12-10)
     for (const im of el.querySelectorAll('.dk-si img')) im.addEventListener('error', () => { if (im._again) return; im._again = 1; setTimeout(() => { im.src = im.dataset.src; }, 1200); });
@@ -430,16 +477,18 @@
     setTimeout(preload, 1200);
     // PDP 내용: 통과한 칸은 앞 3장만(lazy) — 칸 높이를 채우기에 충분. 문제 칸은 마지막 문제 자리 다음 장까지(바로 불러옴 · 몇 개뿐)
     function fill(t, u) {
-      const it = u[0], key = JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai]);
+      const it = u[0], key = ckey(it);
       if (t._content === key) return false;
       t._content = key;
       const imgs = it.status === 'failed' ? [] : pdpImgs(it), marks = regionsBySlice(problems(it), imgs.length), open = !passed(u);
       const last = open ? marks.reduce((a, ms, k) => (ms.length ? k : a), -1) : -1, n = Math.min(imgs.length, Math.max(3, last + 2));
       const mv = t.querySelector('.gd-mv');
-      mv.innerHTML = imgs.slice(0, n).map((src, k) => `<span class="gd-si"><img src="${e(tiny(src))}" alt="" decoding="async"${open ? '' : ' loading="lazy"'}>${open ? marks[k].map((m) =>
+      mv.innerHTML = txParts(it, e)[0] + imgs.slice(0, n).map((src, k) => `<span class="gd-si"><img src="${e(tiny(src))}" alt="" decoding="async"${open ? '' : ' loading="lazy"'}>${open ? marks[k].map((m) =>
         `<span class="gd-mk" style="top:calc(${m.y * 100}% - 4px);height:calc(${m.h * 100}% + 8px);left:calc(${m.x * 100}% + 3px);width:calc(${m.w * 100}% - 6px)"></span>`).join('') : ''}</span>`).join('');
       mv.style.transform = ''; t._ty = 0; t._marks = last >= 0;
-      t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length);
+      const txt = !!mv.querySelector('.ck-txt');
+      t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length && !txt);
+      if (txt && !imgs.length) t.classList.add('gd-filled');
       // PDP 첫 장이 실제로 오면 준비 전 자리를 걷는다 (그 전까지는 대표 이미지 · 모델명이 그대로 — 빈 칸이 보이지 않게)
       const first = mv.querySelector('img');
       if (first) { const show = () => t.classList.add('gd-filled'); if (first.complete && first.naturalWidth) show(); else { first.addEventListener('load', show, { once: true }); first.addEventListener('error', show, { once: true }); } }
@@ -568,6 +617,8 @@
       }, 150);
     };
     addEventListener('resize', onResize);
+    const onTx = () => { if (!G.alive) { removeEventListener('clia-texts', onTx); return; } update(false); };   // 설명 글이 오면 칸을 다시 (2026-12-14)
+    addEventListener('clia-texts', onTx);
     function leaveGrid() { if (!G.alive) return false; G.alive = false; document.removeEventListener('keydown', G.rsKey); gv.scroll = G.list.scrollTop; removeEventListener('resize', onResize); G.io.disconnect(); return true; }
     // 칸을 누르면 그 제품의 자세히 보기 (비교 칸 포함) — 돌아가기는 이 그리드 같은 상태로
     function openAt(t) {
@@ -1081,6 +1132,8 @@
     // 빌더(Fix)를 닫으면 이 카드를 서버 상태로 다시 (고친 것은 '다시 준비 중' → Fixed)
     const onFixClosed = async () => { if (!alive) { removeEventListener('clia-edit-closed', onFixClosed); return; } await refresh(core); if (alive) sync(); };
     addEventListener('clia-edit-closed', onFixClosed);
+    const onTx = () => { if (!alive) { removeEventListener('clia-texts', onTx); return; } sync(); };   // 설명 글이 오면 카드를 다시 (2026-12-14)
+    addEventListener('clia-texts', onTx);
     acts.forEach((b) => { b.onclick = async () => {
       const u = list[i];
       let a = b.dataset.a, opts = a === 'ok' ? { override: true } : null;
@@ -1127,7 +1180,7 @@
           rise(c.querySelector('.dk-okl'), 6);
           continue;
         }
-        if (c._content === JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai])) {
+        if (c._content === ckey(it)) {
           cardState(c, list[k]);
           showAnns(c, list[k]);
           if (c === el && c.classList.contains('dk-prob') && c._pi == null) seek(c, 0);
@@ -1628,5 +1681,5 @@
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
   window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
+    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();

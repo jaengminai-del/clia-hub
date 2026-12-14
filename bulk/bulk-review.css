@@ -351,3 +351,11 @@ body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !impor
 .rv-warn { margin: 16px 0 0; font-weight: 600; }
 /* 승인 · 체크 표시가 붙으면 두 줄까지 (잘리지 않게) */
 .rv-it .gd-st { white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; text-overflow: clip; }
+/* 설명 글 (2026-12-14): 엑셀 칸의 글 그대로 — Shopee 상세처럼 평범하게. 그리드 칸은 칸 폭에 맞춰 같은 비율로 */
+.ck-txt { position: relative; padding: 4px 12px 12px; font-size: 14px; line-height: 1.5; color: rgba(0,0,0,.87); white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
+.ck-txt.ck-th { white-space: normal; } .ck-txt.ck-tt { padding-top: 12px; }
+.ck-tb { height: 1.5em; }
+.ck-th :is(p, ul, ol, h1, h2, h3, h4, h5, h6, table) { margin: 0 0 .5em; } .ck-th :is(h1, h2, h3, h4, h5, h6) { font-size: 1.07em; } .ck-th :is(ul, ol) { padding-inline-start: 1.4em; }
+.gd-mv { container-type: inline-size; } .gd-mv > .ck-txt { font-size: 3.3cqw; padding: .9cqw 2.8cqw 2.8cqw; }
+.an-tedit .ck-tp { cursor: pointer; border-radius: 4px; } .an-tedit .ck-tp:hover { box-shadow: 0 0 0 2px var(--clia-brand); }
+.an-tl .an-ed { pointer-events: auto; }
