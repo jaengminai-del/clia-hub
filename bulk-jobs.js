@@ -560,15 +560,21 @@ function reviewGallery(slug) {
 }
 async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
   // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
-  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
+  const t0 = Date.now(), T = {};   // 단계별 시간 (2026-12-15) — [bulk-timing] 한 줄. 결과에는 영향 없음
+  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })).finally(() => { T.summary = Date.now() - t0; }) : null;
   // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
   const { slug, ed, g } = await pdpHtml(channel, url, opt);
+  T.build = Date.now() - t0;
   const pre = prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다 — 그리기 직전에 끝나기를 기다린다
+  pre.done.then(() => { T.images = Date.now() - t0; });
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}), ...(opt.bg ? { bg: opt.bg } : {}) };
   const sl = await sliceContent(g.html, sliceOpts, opt.check, slug, { prio: opt.prio, onEarly: opt.onEarly, ready: pre.done });
+  T.slice = Date.now() - t0;
   await sortBroken(sl);
+  T.sort = Date.now() - t0;
   if (opt.onSlices) { try { opt.onSlices(sl.urls || []); } catch (_) {} }   // PDP 장이 나오면 바로 (요약 · 확인을 기다리지 않고 — 화면이 그리드 칸 그림을 미리 받게)
   const sm = await summaryP;
+  console.log(`[bulk-timing] ${slug}${opt.fresh ? ' (again)' : ''}: build ${T.build} · images ${pre.size}장 ${T.images ?? '-'} · slice ${T.slice} · sort ${T.sort} · summary ${T.summary ?? '-'} · total ${Date.now() - t0} ms (start 기준 누적) · broken ${Array.isArray(sl && sl.broken) ? sl.broken.length : 0}`);
   if (channel === 'shopee') {
     // Shopee 설명은 HTML 을 받지 않는다 → Promotion(상품 설명 정보) · 요약(태국)은 태그 없는 글로 위, 그 아래 이미지 주소 (한 줄에 하나, 앞 12장),
     // 맨 아래 상품 설명 정보의 나머지 (2026-11-25 — 태국은 Product details 가 요약 자리)
