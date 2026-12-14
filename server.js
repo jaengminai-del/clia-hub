@@ -2387,14 +2387,15 @@ ${sectionsHtml}
    이미지 프록시 (CORS 우회)
 ────────────────────────────────────────── */
 // 파이썬 크롤러(같은 서버)의 lg.com 요청 (2026-12-01): lg-fetch.js 의 Chrome 페이지로 — 이 서버 안에서만 (127.0.0.1)
-//   GET /api/v1/lg-fetch?url=&kind=html|image[&head=1] → 본문 그대로 + X-LG-Status · X-LG-Url · X-LG-Via
+//   GET /api/v1/lg-fetch?url=&kind=html|image[&head=1][&fc=0] → 본문 그대로 + X-LG-Status · X-LG-Url · X-LG-Via
 app.get('/api/v1/lg-fetch', async (req, res) => {
   const ip = String(req.socket.remoteAddress || '');
   if (!/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(ip) || req.headers['x-forwarded-for']) return res.status(403).end();
   const lf = require('./lg-fetch'), url = String(req.query.url || '');
   if (!lf.isLg(url) || !/^https:\/\//.test(url)) return res.status(400).send('lg.com https only');
   try {
-    const r = req.query.kind === 'image' ? await lf.binary(url) : await lf.page(url, { headOnly: req.query.head === '1' });
+    // fc=0: Firecrawl 마지막 폴백 없이 (PDP 직접 1순위 — 파이프라인이 Firecrawl 을 따로 마지막에 부른다, 2026-12-14)
+    const r = req.query.kind === 'image' ? await lf.binary(url) : await lf.page(url, { headOnly: req.query.head === '1', fallback: req.query.fc !== '0' });
     res.set({ 'X-LG-Status': String(r.statusCode || 0), 'X-LG-Url': encodeURI(r.url || url), 'X-LG-Via': r.via || '', 'Content-Type': r.contentType || 'application/octet-stream' });
     res.status(200).send(r.buf || Buffer.from(r.html || '', 'utf8'));
   } catch (e) { res.status(502).send(String(e.message || e)); }

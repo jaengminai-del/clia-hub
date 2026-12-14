@@ -1209,15 +1209,24 @@ def content_checks(mirror: dict, html: str = "") -> dict:
     return report
 
 
-def direct_fetch(url: str) -> str:
+def direct_fetch(url: str, firecrawl: bool = True) -> str:
     """Firecrawl 대체: 일반 Chrome 처럼 직접 받기 (봇 차단되면 차단 화면이 와서 page_check 에서 걸러짐).
-    2026-12-01: lg_fetch — 서버의 Chrome 페이지(지문 · 쿠키) / Chrome 전체 머리 (한 곳)"""
+    2026-12-01: lg_fetch — 서버의 Chrome 페이지(지문 · 쿠키) / Chrome 전체 머리 (한 곳)
+    firecrawl=False: lg_fetch 안의 Firecrawl 마지막 폴백을 끈다 (직접 1순위일 때 — Firecrawl 은 아래 fetch_product_html 이 마지막에 한 번만)"""
     import lg_fetch
-    html, status, _ = lg_fetch.fetch_html(url, 60)
+    html, status, _ = lg_fetch.fetch_html(url, 60, firecrawl=firecrawl)
     return html if status == 200 else ""
 
 
+def pdp_fetch_order() -> str:
+    """PDP 받기 순서 (2026-12-14 장혁 결정 — #229 30개 비교에서 직접 받기와 Firecrawl 결과가 같았다).
+    direct(기본): lg.com 직접(CLIA-Bot UA · 초당 상한 · 막히면 세션 교체 · 쉬기 — lg_fetch) → 그래도 안 되면 Firecrawl (마지막)
+    firecrawl: 예전 순서 (Firecrawl 1순위 → 직접). 되돌리기는 환경 변수 PDP_FETCH_ORDER=firecrawl 하나 (코드 배포 없이)"""
+    return "firecrawl" if (os.getenv("PDP_FETCH_ORDER") or "").strip().lower() == "firecrawl" else "direct"
+
+
 LAST_SHOT = {"data": None}   # 마지막으로 받은 제품 페이지의 lg.com 전체 화면 캡처 (Firecrawl screenshot — 주소 또는 base64)
+LAST_VIA = {"via": ""}       # 마지막 제품 페이지를 어디서 받았나: direct | firecrawl ("" = 받은 HTML · 캐시)
 
 
 def save_page_shot(shot, out_jpg: Path, width: int = 960, quality: int = 80) -> bool:
@@ -1243,10 +1252,30 @@ def save_page_shot(shot, out_jpg: Path, width: int = 960, quality: int = 80) -> 
 
 def fetch_product_html(url: str):
     """요청한 제품 페이지 HTML 을 확실히 받는다 → (md, html, raw).
-    Firecrawl 이 차단 화면이나 LG 홈/프로모션 페이지를 돌려주는 경우가 있어(TH 배치), 받을 때마다
-    aem_model.page_check 로 확인하고 Firecrawl 재시도 → 직접 받기 순으로. 끝내 아니면 실패로 끝낸다
-    (엉뚱한 페이지를 그 제품의 미러로 저장하지 않는다)."""
+    받을 때마다 aem_model.page_check 로 제품 페이지인지 확인한다 (차단 화면 · LG 홈/프로모션 페이지가 올 수 있다 — TH 배치).
+    순서는 pdp_fetch_order():
+      direct(기본, 2026-12-14) = 직접 받기(lg_fetch — Firecrawl 폴백은 끔) → 그래도 안 되면 Firecrawl (마지막 대체)
+      firecrawl(예전)          = Firecrawl 3번 → 직접 받기 (lg_fetch 안의 Firecrawl 폴백도 예전처럼)
+    끝내 아니면 실패로 끝낸다 (엉뚱한 페이지를 그 제품의 미러로 저장하지 않는다)."""
     reasons = []
+    LAST_VIA["via"] = ""
+    if pdp_fetch_order() == "firecrawl":
+        got = _fetch_via_firecrawl(url, reasons) or _fetch_via_direct(url, reasons)
+    else:
+        got = _fetch_via_direct(url, reasons, firecrawl=False)
+        if got is None:
+            if FIRECRAWL_KEY:
+                print("   → 직접 받기 실패 — 마지막 대체로 Firecrawl")
+                got = _fetch_via_firecrawl(url, reasons)
+            else:
+                reasons.append("firecrawl: FIRECRAWL_API_KEY 없음")
+    if got is not None:
+        return got
+    raise RuntimeError("제품 페이지를 받지 못함 — " + " | ".join(reasons))
+
+
+def _fetch_via_firecrawl(url: str, reasons: list):
+    """Firecrawl 3번 (받을 때마다 제품 페이지 확인) → (md, html, raw) | None"""
     for attempt in range(3):
         try:
             # 검토 화면 법인은 크롤 뒤에 서버가 lg.com 을 직접 캡처한다(컴포넌트 기록 포함) → 여기서는 HTML 만 (빠르게)
@@ -1255,22 +1284,44 @@ def fetch_product_html(url: str):
             ok, why = aem_model.page_check(raw or html, url)
             if ok:
                 LAST_SHOT["data"] = d.get("screenshot")
+                LAST_VIA["via"] = "firecrawl"
                 return md, html or raw, raw
             reasons.append(f"firecrawl#{attempt + 1}: {why}")
         except Exception as e:
             reasons.append(f"firecrawl#{attempt + 1}: {str(e)[:120]}")
         print(f"   ! {reasons[-1]} — 다시 시도")
         time.sleep(5 * (attempt + 1))
+    return None
+
+
+def _fetch_via_direct(url: str, reasons: list, firecrawl: bool = True):
+    """직접 받기 (lg_fetch) → ("", html, html) | None. firecrawl=False 면 lg_fetch 안의 Firecrawl 폴백을 끈다"""
     try:
-        html = direct_fetch(url)
+        html = direct_fetch(url, firecrawl=firecrawl)
         ok, why = aem_model.page_check(html, url)
         if ok:
             print("   ✓ 직접 받기로 제품 페이지 확보")
+            LAST_VIA["via"] = "direct"
             return "", html, html
         reasons.append(f"direct: {why}")
     except Exception as e:
         reasons.append(f"direct: {str(e)[:120]}")
-    raise RuntimeError("제품 페이지를 받지 못함 — " + " | ".join(reasons))
+    print(f"   ! {reasons[-1]}")
+    return None
+
+
+def markdown_for_full_ai(url: str, md: str) -> str:
+    """기존 방식(스크린샷 + Gemini) 경로는 Firecrawl markdown 을 원문으로 쓴다 (run_gemini · run_correction).
+    직접 받기로 왔으면 markdown 이 없다 → 이 경로에 들어갈 때만 Firecrawl 로 markdown 을 받는다 (예전과 같은 호출 1번).
+    키가 없거나 실패하면 빈 markdown 으로 계속 — 검증(verify)의 원문은 HTML 도 같이 쓰니 깨지지 않는다."""
+    if md or LAST_VIA["via"] != "direct" or not FIRECRAWL_KEY:
+        return md
+    try:
+        print("→ [Step1+] 기존 방식 경로 — 직접 받기에는 markdown 이 없어 Firecrawl markdown 만 받음")
+        return firecrawl_scrape(url, mobile=False, screenshot=False).get("markdown", "") or ""
+    except Exception as e:
+        print(f"   ! Firecrawl markdown 실패 → 빈 markdown 으로 계속: {str(e)[:120]}")
+        return ""
 
 
 # LG 페이지가 가끔 같은 경로를 두 번 붙여 내보낸다: …/wcms/content/dam/channel/wcms/my/… 는 404, 한 번만 쓰면 정상 이미지.
@@ -1403,7 +1454,7 @@ def main():
     args = ap.parse_args()
     full_ai = args.full_ai or os.getenv("CRAWLER_FULL_AI", "").strip() == "1"
 
-    if not FIRECRAWL_KEY and not args.html_file:
+    if not FIRECRAWL_KEY and not args.html_file and pdp_fetch_order() == "firecrawl":   # 직접 1순위(기본)는 키 없이도 받는다
         sys.exit("✗ FIRECRAWL_API_KEY 없음 (.env)")
     out = ROOT / "out" / slugify(args.url)
     out.mkdir(parents=True, exist_ok=True)
@@ -1436,9 +1487,12 @@ def main():
         print("✓ [Step1] 받은 HTML 사용 (제품 페이지 확인됨)")
         write_progress(35, "1단계: 받은 HTML 사용", "fetched")
     elif md_cached is None or html_cached is None:
-        write_progress(15, "1단계: Firecrawl 웹 스크래핑 및 HTML/DOM 트리 분석 중...", "fetch")
-        print("→ [Step1] PC 크롤링 시작 (모바일 스킵으로 극단적 최적화)...")
+        write_progress(15, ("1단계: lg.com 제품 페이지 받는 중..." if pdp_fetch_order() == "direct"
+                            else "1단계: Firecrawl 웹 스크래핑 및 HTML/DOM 트리 분석 중..."), "fetch")
+        print(f"→ [Step1] PC 크롤링 시작 (받기 순서: {pdp_fetch_order()})...")
+        _t0 = time.time()
         md, html, raw = fetch_product_html(args.url)
+        print(f"   ✓ [Step1] 받기 {LAST_VIA['via']} {time.time() - _t0:.1f}초")
         if raw:
             (out / "pc_raw.html").write_text(raw, encoding="utf-8")
         # 같은 요청에서 받은 lg.com 전체 화면 캡처 → out/lgcom_full.jpg (크롤이 끝나면 서버가 캡처 저장소에 올린다 — crawler-routes.js)
@@ -1522,6 +1576,12 @@ def main():
             print(f"\n✓ 완료 (빠른 컴포넌트 경로). 산출물: {out}/mirror.json")
             return
         print(f"→ [Fast] 컴포넌트 근거 부족(노출 {_st.get('renderable', 0)}) → 기존 방식(스크린샷 + Gemini 분석)으로 진행")
+
+    # 기존 방식 경로는 markdown 을 원문으로 쓴다 — 직접 받기로 왔으면 여기서만 Firecrawl markdown (2026-12-14, 예전과 같은 호출 1번)
+    if not datasets["pc"]["md"]:
+        datasets["pc"]["md"] = md = markdown_for_full_ai(args.url, md)
+        if md:
+            (out / "pc.md").write_text(md, encoding="utf-8")
 
     # Step 2 — PC 단일 스크린샷 + 타일 (시간 단축 극대화)
     tiles = {}

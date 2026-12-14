@@ -101,12 +101,13 @@ def internal_headers() -> dict:
     return {"x-clia-internal": v} if v else {}
 
 
-def _server(url: str, kind: str, head_only: bool):
+def _server(url: str, kind: str, head_only: bool, firecrawl: bool = True):
     base = os.environ.get("CLIA_LG_FETCH")   # (LG_DIRECT=only 면 서버도 예전 방식으로 받는다 — lg-fetch.js)
     if not base:
         return None
     try:
-        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}", headers=internal_headers(), timeout=180)
+        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}{'' if firecrawl else '&fc=0'}",
+                         headers=internal_headers(), timeout=180)
         if r.status_code != 200:
             return None
         return r.content, int(r.headers.get("X-LG-Status") or 0), unquote(r.headers.get("X-LG-Url") or url)
@@ -114,9 +115,10 @@ def _server(url: str, kind: str, head_only: bool):
         return None
 
 
-def fetch_html(url: str, timeout: int = 60, head_only: bool = False):
-    """→ (html, status, final_url). 서버 Chrome → (따로 돌 때) Chrome 머리 직접 → Firecrawl"""
-    got = _server(url, "html", head_only)
+def fetch_html(url: str, timeout: int = 60, head_only: bool = False, firecrawl: bool = True):
+    """→ (html, status, final_url). 서버 Chrome → (따로 돌 때) Chrome 머리 직접 → Firecrawl
+    firecrawl=False: 마지막 Firecrawl 폴백을 하지 않는다 (서버 쪽도 — fc=0). PDP 직접 1순위가 Firecrawl 을 따로 마지막에 부를 때 (2026-12-14)"""
+    got = _server(url, "html", head_only, firecrawl)
     if got:
         body, status, final = got
         return body.decode("utf-8", "replace"), status, final
@@ -132,7 +134,7 @@ def fetch_html(url: str, timeout: int = 60, head_only: bool = False):
             last = (r.text, r.status_code, r.url)
         except Exception:
             pass
-    if _fc_on():
+    if firecrawl and _fc_on():
         try:
             d = _firecrawl(url, "rawHtml")
             md = d.get("metadata") or {}
