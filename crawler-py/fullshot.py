@@ -298,14 +298,15 @@ def check(url: str) -> dict:
             ctx = browser.new_context(viewport={"width": 1920, "height": 1080}, user_agent=UA, locale="en-US",
                                       extra_http_headers={k: v for k, v in HEADERS.items() if k.startswith("Sec-CH-UA") or k == "Accept-Language"})
             ctx.add_init_script(f"({STEALTH})()")
+            import lg_rate; lg_rate.guard_context_sync(ctx)   # lg.com 은 서버 하나의 속도 상한 안에서 (2026-12-14)
             page = ctx.new_page()
 
             def route(r):
                 if r.request.resource_type in ("image", "media", "font", "stylesheet") or any(k in r.request.url.lower() for k in BLOCKED_REQUESTS):
                     return r.abort()
                 if r.request.resource_type == "document" and r.request.frame == page.main_frame:
-                    return r.continue_(headers={**r.request.headers, **HEADERS})
-                return r.continue_()
+                    return r.fallback(headers={**r.request.headers, **HEADERS})
+                return r.fallback()   # → lg_rate 맥락 route (2026-12-14)
 
             page.route("**/*", route)
             resp = page.goto(url, wait_until="domcontentloaded", timeout=45000)
@@ -333,6 +334,7 @@ def capture_direct(url: str, out: Path, scale: float = 0.5, quality: int = 80) -
             ctx = browser.new_context(viewport={"width": 1920, "height": 1080}, device_scale_factor=scale, user_agent=UA, locale="en-US",
                                       extra_http_headers={k: v for k, v in HEADERS.items() if k.startswith("Sec-CH-UA") or k == "Accept-Language"})
             ctx.add_init_script(f"({STEALTH})()")
+            import lg_rate; lg_rate.guard_context_sync(ctx)   # lg.com 은 서버 하나의 속도 상한 안에서 (2026-12-14)
             page = ctx.new_page()
             css_bad = []
 
@@ -341,8 +343,8 @@ def capture_direct(url: str, out: Path, scale: float = 0.5, quality: int = 80) -
                 if any(k in u for k in BLOCKED_REQUESTS):
                     return r.abort()
                 if r.request.resource_type == "document" and r.request.frame == page.main_frame:
-                    return r.continue_(headers={**r.request.headers, **HEADERS})
-                return r.continue_()
+                    return r.fallback(headers={**r.request.headers, **HEADERS})
+                return r.fallback()   # → lg_rate 맥락 route (2026-12-14)
 
             page.route("**/*", route)
             # lg.com 디자인 파일(CSS)이 막히면 글자만 찍힌다 → 막힌 것으로 본다
