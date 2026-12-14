@@ -245,7 +245,7 @@ function currentFlags(j, it) {
   const src = readJson(path.join(dir, 'source.json'));
   if (!src || !fs.existsSync(path.join(dir, 'mirror.json'))) return normStored(it.flags);
   if (!(src.crawled_at > 0) || src.crawled_at * 1000 > j.finishedAt) return normStored(it.flags);
-  return flagsFor(j, it, { allImages: it.allImages, summaryErr: it.summaryErr });
+  return flagsFor(j, it, { allImages: it.allImages, summaryErr: it.summaryErr, audit: it.audit });
 }
 
 // 작업의 나라 (2026-11-23): 벌크는 나라별로 완전히 나눈다 — 태국 작업이 싱가포르 화면에 보이지 않게.
@@ -581,16 +581,16 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
     if (!urls.length) throw new Error('no images');
     const text = head + urls.join('\n') + tail;
     return { text, images: urls.length, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed, editedBy: edBy(ed),
-             tooLong: text.length > SHOPEE_DESC_MAX ? text.length : 0, urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+             tooLong: text.length > SHOPEE_DESC_MAX ? text.length : 0, urls, hash: sl.hash, audit: auditOf(g.audit), ...sliceEvidence(sl, opt.check) };
   }
   if (channel === 'tiktok') {   // 요약 <p> + PDP <img src> + 그 행 기존 설명의 인증 라벨 (opt.keep) — 30장 · 10,000자
     const d = require('./bulk-tiktok').description({ summary: sm && sm.text ? sm.text : '', urls: sl.urls || [], keep: opt.keep || [] });
     if (!d.used) throw new Error('no images');
     return { text: d.text, images: d.used, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed, editedBy: edBy(ed),
-             tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+             tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, audit: auditOf(g.audit), ...sliceEvidence(sl, opt.check) };
   }
   return { text: (sm && sm.html ? sm.html + '\n' : '') + sl.html, images: sl.count, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed, editedBy: edBy(ed),
-           urls: sl.urls || [], hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+           urls: sl.urls || [], hash: sl.hash, audit: auditOf(g.audit), ...sliceEvidence(sl, opt.check) };
 }
 
 // 슬라이스 차례를 기다리는 동안 그 PDP 의 lg.com 이미지를 사본(image-cache.js)으로 미리 받는다 (2026-12-01).
@@ -642,6 +642,9 @@ async function sliceContent(html, sliceOpts, check, slug, hooks = {}) {
     return await sliceSlot(() => post('/api/v1/slice-html', { ...body, ...(earlyId ? { earlyId } : {}) }, 12 * 60 * 1000), hooks.prio);
   } finally { if (onEarly) require('./slice-preview').events.off('early', onEarly); }
 }
+// 마지막 그림 검사 (crawler-py/content_gen/image_audit.py, 2026-12-14) — Review 표시에 쓸 것만 작게
+const auditOf = (a) => (a && a.stats ? { removed: a.stats.removed || 0, similar: (a.flags || []).filter((f) => f.code === 'similar').length,
+  adjacent: (a.flags || []).filter((f) => f.code === 'adjacent').length, small: (a.flags || []).filter((f) => f.code === 'small').length, tabs: (a.flags || []).filter((f) => f.code === 'tabs').length } : null);
 const sliceEvidence = (sl, check) => ({
   loaded: sl.images_loaded, broken: sl.broken || null,
   ...(check ? { unified: true, sections: sl.sections, specTables: sl.specTables } : {}),
@@ -651,7 +654,7 @@ const sliceEvidence = (sl, check) => ({
 // 같은 렌더러(ebay_builder.py)로 그리고, 단품과 같은 슬라이스 이미지로 만든다. 묶음 결과는 media-cache/bulk/bundles/<키>/ (제품 목록엔 안 나옴)
 const PY_DIR = path.join(__dirname, 'crawler-py');
 const python = () => process.env.CRAWLER_PYTHON || (fs.existsSync(path.join(PY_DIR, '.venv', 'bin', 'python')) ? path.join(PY_DIR, '.venv', 'bin', 'python') : 'python3');
-const runPy = (args, timeoutMs) => require('./proc-slot').run('bundle', () => new Promise((resolve, reject) => require('child_process').execFile(python(), args, { cwd: PY_DIR, timeout: timeoutMs },
+const runPy = (args, timeoutMs) => require('./proc-slot').run('bundle', () => new Promise((resolve, reject) => require('child_process').execFile(python(), args, { cwd: PY_DIR, timeout: timeoutMs, env: { ...process.env, CLIA_IMAGE_CACHE: LOCAL() + '/api/v1/img-cache?url=' } },   // 그림 검사도 서버 사본으로
   (err, out, stderr) => (err ? reject(new Error(String(stderr || err.message).trim().split('\n').pop().slice(0, 300))) : resolve(String(out))))), 1);   // 서버 전체 줄 (proc-slot.js)
 const bundleKey = (it) => crypto.createHash('sha1').update(it.bundle.map((x) => x.slug).join('+')).digest('hex').slice(0, 16);
 // 제작 기록에 같이 남기기 (1b, production/hooks.js — PRODUCTION_RECORD=1 일 때만, 읽는 화면 없음 · 결과 변화 없음)
@@ -660,13 +663,14 @@ async function contentForBundle(channel, it, title, opt = {}) {
   const dir = opt.check ? fs.mkdtempSync(path.join(os.tmpdir(), 'clia-check-bundle-')) : path.join(DIR, 'bundles', bundleKey(it));
   const spec = { title: title || it.model, components: it.bundle.map((x) => ({ model: x.model || '', url: x.url, slug: x.slug })) };
   const outputName = opt.check ? 'check-content.html' : 'content.html';
-  let html;
+  let html, audit = null;
   try {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'spec.json'), JSON.stringify(spec));
     await runPy(['bundle_pto.py', 'combine', dir, path.join(dir, 'spec.json')], 60 * 1000);
     await runPy(['ebay_builder.py', dir, '--fragment', '--medium', 'shopee_lazada', '-o', outputName, ...(opt.check ? ['--map-sections'] : [])], 3 * 60 * 1000);
     html = fs.readFileSync(path.join(dir, outputName), 'utf8');
+    try { audit = auditOf(JSON.parse(fs.readFileSync(path.join(dir, outputName.replace(/\.html$/, '.audit.json')), 'utf8'))); } catch (_) {}
   } finally {
     if (opt.check) fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -678,14 +682,14 @@ async function contentForBundle(channel, it, title, opt = {}) {
     const urls = (sl.urls || []).slice(0, SHOPEE_MAX_IMAGES);
     if (opt.check) while (urls.length > 1 && urls.join('\n').length > SHOPEE_DESC_MAX) urls.pop();
     if (!urls.length) throw new Error('no images');
-    return { tooLong: opt.check && urls.join('\n').length > SHOPEE_DESC_MAX, text: urls.join('\n'), images: urls.length, allImages: sl.count, summaryErr: '', urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+    return { tooLong: opt.check && urls.join('\n').length > SHOPEE_DESC_MAX, text: urls.join('\n'), images: urls.length, allImages: sl.count, summaryErr: '', urls, hash: sl.hash, audit, ...sliceEvidence(sl, opt.check) };
   }
   if (channel === 'tiktok') {
     const d = require('./bulk-tiktok').description({ urls: sl.urls || [], keep: opt.keep || [] });
     if (!d.used) throw new Error('no images');
-    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: '', tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: '', tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, audit, ...sliceEvidence(sl, opt.check) };
   }
-  return { text: sl.html, images: sl.count, allImages: sl.count, summaryErr: '', urls: sl.urls || [], hash: sl.hash, ...sliceEvidence(sl, opt.check) };   // 묶음은 PDP 요약 없이 (요약은 제품 하나 기준)
+  return { text: sl.html, images: sl.count, allImages: sl.count, summaryErr: '', urls: sl.urls || [], hash: sl.hash, audit, ...sliceEvidence(sl, opt.check) };   // 묶음은 PDP 요약 없이 (요약은 제품 하나 기준)
 }
 
 // 크롤 검사 기록(qa_report)으로 센 원문 누락 — 확인 필요(flagsFor) · 벌크 Check 의 AI 체크(aiChecks)가 같이 쓴다
@@ -1212,7 +1216,7 @@ function commitRender(j, items, c, ai, opt = {}) {
       // Fix 저장 뒤 다시 준비 (2026-12-08): 수정 요청 상태 · 주석은 그대로 + 고친 시각 — Review 에서 다시 본다
       if (opt.fixed && !out) { staged.check = 'changes'; staged.change = { ...(staged.change || {}), fixedAt: opt.fixed.at, fixedBy: opt.fixed.by || '', ...(opt.fixed.org ? { fixedOrg: opt.fixed.org } : {}) }; delete staged.fixErr; }
       Object.assign(staged, { status: 'ok', error: '', images: c.images, allImages: c.allImages,
-        chars: c.text.length, summaryErr: c.summaryErr || '', imgs: c.urls || [], unified: c.unified === true,
+        chars: c.text.length, summaryErr: c.summaryErr || '', audit: c.audit || null, imgs: c.urls || [], unified: c.unified === true,
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
       staged.flags = flagsFor(j, staged, c);
     },
@@ -1566,6 +1570,13 @@ function flagsFor(j, it, c) {
   if (j.channel === 'tiktok' && it.labelNeed !== false && !it.labels) f.push({ code: 'label', sev: 'warn' });   // 인증 라벨(TIS) 칸이 비어 있음 — TikTok 필수, 빠지면 비활성화될 수 있다
   if (c && c.summaryErr) f.push({ code: 'summary', sev: 'sys' });   // 요약을 못 만든 것은 서버 쪽 — '확인 필요'에 세지 않는다 (2026-12-07)
   if (c && c.tooLong) f.push({ code: 'long', sev: 'warn', n: c.tooLong });   // 상품 설명 정보까지 합쳐 Shopee 3,000자 넘음 — 문구를 줄여야
+  // 마지막 그림 검사 (2026-12-14): 같은 캐러셀의 비슷한 그림 · 같은 그림 연속(다른 feature) · 혼자 남은 작은 그림 · 정리 못 한 탭 글 — 사람이 보고 정한다
+  const au = c && c.audit;
+  if (au && au.similar) f.push({ code: 'similar', sev: 'warn', n: au.similar });
+  if (au && au.adjacent) f.push({ code: 'adjacent', sev: 'warn', n: au.adjacent });   // 다른 feature 가 같은 그림으로 이어짐
+  if (au && au.small) f.push({ code: 'small', sev: 'warn', n: au.small });
+  if (au && au.tabs) f.push({ code: 'tabs', sev: 'warn', n: au.tabs });
+  if (au && au.removed) f.push({ code: 'dedup', sev: 'info', n: au.removed });   // 같은 그림 · 빈 검은 그림 · 아이콘 칸을 자동으로 뺐다 (안내만)
   if (it.fuzzy) f.push({ code: 'fuzzy', sev: 'warn' });
   if (it.alts) f.push({ code: 'alts', sev: 'info', n: it.alts });
   return f;
@@ -1652,7 +1663,7 @@ async function run(j) {
           await saveTexts(j, texts, false);
           require('./slice-preview').ensure(it.imgs).catch(() => {});
         }
-        Object.assign(it, { status: 'ok', error: '', images: c.images, allImages: c.allImages, chars: c.text.length, summaryErr: '' });
+        Object.assign(it, { status: 'ok', error: '', images: c.images, allImages: c.allImages, chars: c.text.length, summaryErr: '', audit: c.audit || null });
         it.flags = flagsFor(j, it, c);
         it.videos = 0;
         persist(j);
@@ -1704,7 +1715,7 @@ async function run(j) {
       if (c.text.length > CELL_MAX) throw Object.assign(new Error(`too long for one Excel cell (${c.text.length} chars)`), { stage: 'content' });
       texts.set(it.row, c.text);
       if (j.check) await saveTexts(j, texts, false);
-      Object.assign(it, { status: 'ok', error: '', images: c.images, allImages: c.allImages, chars: c.text.length, summaryErr: c.summaryErr, edited: !!c.edited, editedBy: c.editedBy || null });
+      Object.assign(it, { status: 'ok', error: '', images: c.images, allImages: c.allImages, chars: c.text.length, summaryErr: c.summaryErr, audit: c.audit || null, edited: !!c.edited, editedBy: c.editedBy || null });
       delete it.early;
       it.flags = flagsFor(j, it, c);
       it.videos = productVideos(readJson(path.join(OUT_DIR(), it.slug, 'mirror.json'))).length;   // 동영상 장면 바꾸기 버튼 (shared/clia-frame-picker.js)

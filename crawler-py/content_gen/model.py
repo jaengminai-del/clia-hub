@@ -148,7 +148,8 @@ def _merge_card_rows(sections: list, max_cols: int, use_group_heading: bool = Fa
                         cards.append({"img": best_image_url(mm), "text": nx.get("text", ""),
                                       **({"text_roles": nx["text_roles"]} if nx.get("text_roles") is not None else {}),
                                       **({"disclaimers": nx["disclaimers"]} if nx.get("disclaimers") else {}),
-                                      **({"crop": mm["crop"]} if mm.get("crop") else {})})
+                                      **({"crop": mm["crop"]} if mm.get("crop") else {}),
+                                      **({"alt": mm["alt"]} if mm.get("alt") else {})})   # 그림 설명 — 마지막 그림 검사(아이콘 판단)가 쓴다
                 elif nx.get("text", "").strip().startswith("##") and not heading_text:
                     heading_text = nx["text"]      # ## 대제목 → 카드 행 헤딩
                 j += 1

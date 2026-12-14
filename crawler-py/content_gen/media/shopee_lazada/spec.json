@@ -127,6 +127,8 @@
     "_gallery_fallback_note": "이미지가 2장 미만인 페이지는 제품 갤러리 사진(최대 8장)으로 채운다 — 이 매체만",
     "image_prefer": "pc",
     "_image_prefer_note": "Shopee·Lazada 는 PC 우선 (TH 배치 Live 결과와 같게 — 모바일 우선으로 바꾸려면 mobile)",
+    "image_audit": true,
+    "_image_audit_note": "마지막 그림 검사 (content_gen/image_audit.py) — 같은 그림 하나만 · 빈 검은 그림 · 아이콘만 남은 칸 빼기, 같은 캐러셀의 비슷한 그림은 Review 표시. 서버 생성(CLIA_IMAGE_CACHE)에서만 돈다",
     "text_v2": true,
     "_text_v2_note": "true 면 v2 크롤 결과(_gen 2)에 텍스트 v2 규칙 (content_gen/text_v2.py). 예전 결과는 영향 없음"
   },

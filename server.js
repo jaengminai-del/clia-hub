@@ -2118,11 +2118,15 @@ app.post('/api/ebay-generate', async (req, res) => {
             args.push('--listing', lf);
           }
           // 비동기 실행 필수: 렌더러가 같은 서버의 /api/proxy-image 로 이미지를 받는다 (동기 실행이면 서버가 멈춰 응답 못 함)
-          await require('./proc-slot').run('build', () => new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000 },
+          // 마지막 그림 검사(content_gen/image_audit.py)가 그림을 이 서버의 사본으로 받는다 — 슬라이스 그리기와 같은 사본 (2026-12-14)
+          const env = { ...process.env, CLIA_IMAGE_CACHE: `http://127.0.0.1:${PORT}/api/v1/img-cache?url=` };
+          await require('./proc-slot').run('build', () => new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000, env },
             (err, _o, stderr) => (err ? reject(new Error(String(stderr || err.message))) : resolve()))), prio);
           const html = fs.readFileSync(path.join(slugDir, outName), 'utf8');
+          let audit = null;   // 그림 검사 보고 (뺀 그림 · Review 표시) — 검사하지 않은 매체는 없음
+          try { audit = JSON.parse(fs.readFileSync(path.join(slugDir, outName.replace(/\.html$/, '.audit.json')), 'utf8')); } catch (_) {}
           console.log(`[ebay-generate] CCG 빌더 렌더 완료 (${medium}, ${html.length} chars)`);
-          return res.json({ success: true, html, charCount: html.length, engine: 'ccg', medium, listingVersion: listing ? listing.v : null });
+          return res.json({ success: true, html, charCount: html.length, engine: 'ccg', medium, listingVersion: listing ? listing.v : null, ...(audit ? { audit } : {}) });
         }
         noCrawl = 'crawl has no page sections';   // 예전 방식 크롤 — 다시 크롤하면 된다
       }
