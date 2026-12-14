@@ -1,4 +1,5 @@
 require('dotenv').config({ override: true });
+require('./lg-rate').install(); // lg.com 으로 가는 fetch 는 모두 초당 상한 · CLIA-Bot UA 로 (2026-12-14, lg-rate.js)
 const express = require('express');
 // 아마존 A+ 텍스트 규정(® ™ * 등 특수부호 제거) — 아마존 산출 경로에서만 사용
 const cors = require('cors');
@@ -61,6 +62,7 @@ app.post('/api/analyze', async (req, res) => {
     // Full HD 1920×1080 — PC 데스크톱 레이아웃 강제 (모바일 이미지 회피, 고해상도 srcset 선택)
     await page.setViewport({ width: 1920, height: 1080, deviceScaleFactor: 1 });
     await page.setExtraHTTPHeaders({ 'Accept-Language': 'en-US,en;q=0.9' });
+    await require('./lg-rate').guardPage(page);   // lg.com 요청은 초당 상한 · CLIA-Bot UA (2026-12-14)
 
     // ① 페이지 로드 (networkidle2 시도, 타임아웃 시 이미 로드된 콘텐츠로 계속)
     try {
@@ -1543,6 +1545,7 @@ app.post('/api/ebay-analyze', async (req, res) => {
     await page.setViewport({ width: 1440, height: 900 });
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36');
 
+    await require('./lg-rate').guardPage(page);   // lg.com 요청은 초당 상한 · CLIA-Bot UA (2026-12-14)
     console.log(`[ebay-analyze] Navigating: ${url}`);
     try {
       await page.goto(url, { waitUntil: 'networkidle2', timeout: 60000 });
@@ -2396,6 +2399,26 @@ app.get('/api/v1/lg-fetch', async (req, res) => {
     res.status(200).send(r.buf || Buffer.from(r.html || '', 'utf8'));
   } catch (e) { res.status(502).send(String(e.message || e)); }
 });
+// lg.com 속도 상한 (2026-12-14, lg-rate.js): 이 서버가 띄운 파이썬이 lg.com 에 보내기 전에 줄을 선다 — 숫자는 이 프로세스 하나가 센다
+//   POST /api/v1/lg-slot → { id } (자리를 받을 때까지 기다린다) · POST /api/v1/lg-slot/done { id, status, retryAfter } · 90초 안에 안 돌려주면 저절로 돌려받음
+const lgSlots = new Map(); let lgSlotSeq = 0;
+const localOnly = (req) => /^(::ffff:)?127\.0\.0\.1$|^::1$/.test(String(req.socket.remoteAddress || '')) && !req.headers['x-forwarded-for'];
+app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => {
+  if (!localOnly(req)) return res.status(403).end();
+  const release = await require('./lg-rate').acquire();
+  const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
+  if (t.unref) t.unref();
+  lgSlots.set(id, (status, ra) => { clearTimeout(t); release(status, ra); });
+  if (req.socket.destroyed) { lgSlots.get(id)(); lgSlots.delete(id); return; }   // 기다리다 끊긴 요청: 자리를 바로 돌려준다
+  res.json({ id });
+});
+app.post('/api/v1/lg-slot/done', express.json({ limit: '4kb' }), (req, res) => {
+  if (!localOnly(req)) return res.status(403).end();
+  const b = req.body || {}, f = lgSlots.get(String(b.id || ''));
+  if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter)); }
+  res.json({ ok: !!f });
+});
+app.get('/api/v1/lg-slot/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./lg-rate').stats()); });
 app.get('/api/proxy-image', async (req, res) => {
   const imageUrl = req.query.url;
   if (!imageUrl) return res.status(400).send('Missing url param');
@@ -2530,6 +2553,7 @@ app.get('/api/pcg-vision/progress', (req, res) => {
 const PORT = process.env.PORT || 3001;
 // 파이썬 크롤러가 lg.com 요청을 이 서버의 Chrome 페이지(lg-fetch.js)로 보내게 (crawler-py/lg_fetch.py) — 띄우는 자식 프로세스가 물려받는다
 process.env.CLIA_LG_FETCH = process.env.CLIA_LG_FETCH || `http://127.0.0.1:${PORT}/api/v1/lg-fetch`;
+process.env.CLIA_LG_SLOT = process.env.CLIA_LG_SLOT || `http://127.0.0.1:${PORT}/api/v1/lg-slot`;   // 파이썬의 lg.com 줄 (lg-rate.js · crawler-py/lg_rate.py)
 
 /* ──────────────────────────────────────────
    슬라이스 이미지 (Shopee / Lazada 상품 상세는 HTML 이 아닌 이미지로 올린다)
@@ -2782,6 +2806,8 @@ const sliceDocDeps = () => {
   };
 };
 app.use(require('./slice-doc-backfill').router(sliceDocDeps));
+// 화이트리스트 확인 시험 (2026-12-14, lg-probe.js) — 관리자만. 읽기만: lg.com 에 소량 직접 GET(초당 상한 안), 결과는 메모리에만
+app.use(require('./lg-probe').router());
 app.get('/media/slices/:hash/doc.json', async (req, res) => {
   const path = require('path'), fs = require('fs');
   const { hash } = req.params;

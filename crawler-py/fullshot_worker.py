@@ -21,6 +21,7 @@ import time
 from pathlib import Path
 
 import fullshot as F
+import lg_rate
 
 CONC = max(1, min(16, int(os.getenv("FULLSHOT_WORKER_CONC", "6") or 6)))
 JOB_TIMEOUT = 170        # 초 — 서버는 180초에 포기한다
@@ -44,14 +45,15 @@ async def check(browser, url: str) -> dict:
     ctx = await browser.new_context(viewport={"width": 1920, "height": 1080}, user_agent=F.UA, locale="en-US", extra_http_headers=_ctx_headers())
     try:
         await ctx.add_init_script(f"({F.STEALTH})()")
+        await lg_rate.guard_context(ctx)
         page = await ctx.new_page()
 
         async def route(r):
             if r.request.resource_type in ("image", "media", "font", "stylesheet") or any(k in r.request.url.lower() for k in F.BLOCKED_REQUESTS):
                 return await r.abort()
             if r.request.resource_type == "document" and r.request.frame == page.main_frame:
-                return await r.continue_(headers={**r.request.headers, **F.HEADERS})
-            return await r.continue_()
+                return await r.fallback(headers={**r.request.headers, **F.HEADERS})
+            return await r.fallback()   # → lg_rate 의 맥락 route (lg.com 이면 줄을 서서 · CLIA-Bot UA) (2026-12-14)
 
         await page.route("**/*", route)
         resp = await page.goto(url, wait_until="domcontentloaded", timeout=45000)
@@ -73,6 +75,7 @@ async def capture_direct(browser, url: str, out: Path, scale: float = 0.5, quali
                                     extra_http_headers=_ctx_headers())
     try:
         await ctx.add_init_script(f"({F.STEALTH})()")
+        await lg_rate.guard_context(ctx)
         page = await ctx.new_page()
         css_bad = []
 
@@ -80,8 +83,8 @@ async def capture_direct(browser, url: str, out: Path, scale: float = 0.5, quali
             if any(k in r.request.url.lower() for k in F.BLOCKED_REQUESTS):
                 return await r.abort()
             if r.request.resource_type == "document" and r.request.frame == page.main_frame:
-                return await r.continue_(headers={**r.request.headers, **F.HEADERS})
-            return await r.continue_()
+                return await r.fallback(headers={**r.request.headers, **F.HEADERS})
+            return await r.fallback()   # → lg_rate 의 맥락 route (lg.com 이면 줄을 서서 · CLIA-Bot UA) (2026-12-14)
 
         await page.route("**/*", route)
         page.on("requestfailed", lambda q: css_bad.append(q.url) if q.resource_type == "stylesheet" and "lg.com" in q.url else None)

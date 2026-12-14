@@ -18,6 +18,9 @@ from urllib.parse import quote, unquote
 
 import requests
 
+import lg_rate   # 직접 lg.com 에 갈 때도 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14)
+lg_rate.install()
+
 CHROME_MAJOR = 131
 UA = (f"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
       f"Chrome/{CHROME_MAJOR}.0.0.0 Safari/537.36")
