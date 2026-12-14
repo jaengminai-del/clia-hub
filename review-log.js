@@ -44,6 +44,10 @@ function cleanAnnotations(a) {
     // block (2026-12-10): HTML 로 띄운 PDP 에서 고른 블록 — 경로(#slice-root 아래 자식 번호) · 태그 · 글자 · 그림 파일 · 같은 모양 중 몇 번째. 빌더 Fix 가 이걸로 그 블록을 고른다
     const b = x.block && typeof x.block === 'object' && /^\d{1,4}(\/\d{1,4}){0,40}$/.test(String(x.block.path || '')) && /^[a-z][a-z0-9]{0,11}$/.test(String(x.block.tag || ''))
       ? { path: String(x.block.path), tag: String(x.block.tag), text: str(x.block.text, 160), src: str(x.block.src, 120), k: Number.isInteger(x.block.k) && x.block.k >= 0 && x.block.k < 1000 ? x.block.k : 0 } : null;
+    // text (2026-12-14): 카드 위 설명 글(엑셀 칸의 글 부분)의 한 줄 · 문단 — 몇 번째(i) · 그 글 앞부분(q). 자리(x · y)는 쓰지 않는다
+    const t = x.text && typeof x.text === 'object' && Number.isInteger(x.text.i) && x.text.i >= 0 && x.text.i < 2000
+      ? { i: x.text.i, q: str(x.text.q, 160) } : null;
+    if (t) return { n: k + 1, x: 0, y: 0, w: 0, h: 0, slice: null, sy: 0, slice2: null, sy2: 0, comment: str(x.comment, 500).trim(), text: t };
     return { n: k + 1, x: X, y: Y, w: Math.min(f(x.w), 1 - X), h: Math.min(f(x.h), 1 - Y), slice: i(x.slice), sy: f(x.sy), slice2: i(x.slice2), sy2: f(x.sy2), comment: str(x.comment, 500).trim(), ...(b ? { block: b } : {}) };
   });
 }

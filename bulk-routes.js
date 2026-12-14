@@ -661,6 +661,13 @@ router.use(require('./archive').router);   // Archive: 업로드 때 설명 칸 
 
 //   GET /api/v1/bulk/jobs/:job/cell?row= → { row, text }   (끝난 작업 · 진행 중인 Check 작업의 끝난 행, 그 작업이 채운 행만)
 const cellCache = new Map();   // job id → Map(row → text) — 결과 엑셀을 한 번만 읽는다 (최근 3개 작업)
+// Review 카드의 설명 글 (2026-12-14): 행마다 이미지 앞 · 뒤 글 { rows: { 행: { h, t, html, d } } } — 엑셀 칸 그대로, 승인 전 행도 (보기만 · bulk-jobs.js reviewTexts)
+router.get('/api/v1/bulk/jobs/:job/texts', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  res.set('Cache-Control', 'no-store');
+  res.json({ channel: j.channel, rows: await bulkJobs.reviewTexts(j) });
+});
 router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   const row = parseInt(req.query.row, 10);

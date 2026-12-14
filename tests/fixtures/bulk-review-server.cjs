@@ -102,7 +102,14 @@ async function main() {
     const slug = process.env.FIXTURE_FIX === '1' || process.env.FIXTURE_AUTH === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
     fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: [], product_title: `LG ${model}` }));
-    const row = i + 2, text = model + ' PDP';
+    // FIXTURE_TEXT=1 (2026-12-14): 엑셀 칸처럼 — 위 글(제목 · 소개 · จุดเด่นสินค้า · ข้อมูลสินค้า) + 이미지 주소 한 줄씩 + 아래 글 (Lazada · TikTok 은 HTML)
+    const ch0 = ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee';
+    const urls = Array.from({ length: 3 }, (_, k) => `https://clia.example.test/media/slices/${'a'.repeat(19)}${i % 10}/slice_${String(k + 1).padStart(2, '0')}.jpg`);
+    const head = [`LG ${model} ทีวี 4K UHD Smart TV ขนาด 55 นิ้ว`, `สัมผัสภาพคมชัดระดับ 4K ด้วยโปรเซสเซอร์ α7 AI รุ่นที่ 6 พร้อมเสียงรอบทิศทาง`, '', 'จุดเด่นสินค้า', '- ภาพคมชัด 4K UHD', '- webOS พร้อม ThinQ AI', '- ประหยัดพลังงาน', '', 'ข้อมูลสินค้า', `รุ่น: ${model}`];
+    const text = process.env.FIXTURE_TEXT !== '1' ? model + ' PDP'
+      : ch0 === 'shopee' ? [...head, ...urls, 'การรับประกัน 1 ปี'].join('\n')
+        : `<p>${head[0]}</p>\n<p>${head[1]}</p>\n<h3>${head[3]}</h3>\n<ul><li>${head[4].slice(2)}</li><li>${head[5].slice(2)}</li><li>${head[6].slice(2)}</li></ul>\n` + urls.map((u) => `<img src="${u}">`).join('\n');
+    const row = i + 2;
     const lgUrl = `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`;
     fs.writeFileSync(path.join(OUT, slug, 'source.json'), JSON.stringify({ url: lgUrl, crawled_at: 1764600000 }));
     // LG.com 과 비교 (2026-12-02): 앞 두 제품만 비교 준비가 된 것처럼 (합성 lg.com 캡처 · USP 이름 · 카피 차이). 나머지는 캡처 없음 → LG.com 페이지로

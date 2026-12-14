@@ -502,10 +502,11 @@
     function fill(t, u, wait) {
       // 준비 중이면 그리는 중인 맨 위 장(early) · 예전 PDP 첫 장(prev) — 없으면 모델명 + 작은 로딩 표시 (Check 그리드와 같은 자리)
       const it = u[0], pre = wait ? (u.find((x) => (x.early || []).length) || {}).early || [u.find((x) => x.prev)?.prev].filter(Boolean) : [];
-      const imgs = it.status === 'failed' ? [] : wait ? pre.slice(0, 1) : k.pdpImgs(it), ck = JSON.stringify([wait, imgs.slice(0, 3)]);
+      // 설명 글 (2026-12-14): 엑셀 칸의 글 → 그 아래 그림 (Shopee 상세처럼). 준비 중에는 글 없이
+      const imgs = it.status === 'failed' ? [] : wait ? pre.slice(0, 1) : k.pdpImgs(it), tx = wait ? '' : k.txParts(it, e)[0], ck = JSON.stringify([wait, imgs.slice(0, 3), tx]);
       if (t._c === ck) return; t._c = ck;
-      t.querySelector('.gd-mv').innerHTML = imgs.slice(0, 3).map((src) => `<span class="gd-si"><img src="${e(/\/media\/slices\//.test(src) ? k.tiny(src) : src)}" alt="" decoding="async" loading="lazy"></span>`).join('');
-      t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length && !wait);
+      t.querySelector('.gd-mv').innerHTML = tx + imgs.slice(0, 3).map((src) => `<span class="gd-si"><img src="${e(/\/media\/slices\//.test(src) ? k.tiny(src) : src)}" alt="" decoding="async" loading="lazy"></span>`).join('');
+      t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length && !wait && !tx);
     }
     // 진행 (AI 확인 중): 'AI 확인 중 n / N' + 막대 · 신규 등록이 있으면 % · 남은 시간 (Check 그리드와 같은 말)
     function prog() {
@@ -605,6 +606,8 @@
       const f = byId('rvFix'); if (f) f.onclick = () => openFix(core, chg[0][0][0].row);
       const td = byId('rvTodo'); if (td) td.onclick = () => setF({ f: filterOf().f === 'todo' ? null : 'todo' });
     }
+    const onTx = () => { if (!R.alive) { removeEventListener('clia-texts', onTx); return; } paint(); };   // 설명 글이 오면 칸을 다시 (2026-12-14)
+    addEventListener('clia-texts', onTx);
     const onEdClosed = async () => { if (!R.alive) { removeEventListener('clia-edit-closed', onEdClosed); return; } await k.refresh(core); if (R.alive) { paint(); follow(); } };
     addEventListener('clia-edit-closed', onEdClosed);
     // ── 왼쪽 BU · 제품군 목록 (2026-12-08) ──

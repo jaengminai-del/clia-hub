@@ -195,6 +195,8 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   assert.deepEqual(await gp.locator('.dk-bar .dk-act:visible').allTextContents(), ['Send request', 'Cancel']);
   assert.ok(await gp.locator('[data-n="send"]').isDisabled(), 'no request without a note');
   const sc = await gp.locator('#dk .dk-cc.dk-on .dk-sc').boundingBox();
+  // 설명 글(2026-12-14)이 그림 위에 있다 — 그림 위에 그리게 그 높이만큼 내린다
+  sc.y += await gp.evaluate(() => { const t = document.querySelector('#dk .dk-cc.dk-on .cm-body > .ck-txt'); return t ? t.getBoundingClientRect().height : 0; });
   const focusEd = () => gp.waitForFunction(() => document.activeElement && document.activeElement.closest('.an-ed'));
   await gp.mouse.move(sc.x + 60, sc.y + 140); await gp.mouse.down(); await gp.mouse.move(sc.x + 220, sc.y + 230, { steps: 6 }); await gp.mouse.up();
   await focusEd(); await gp.keyboard.type('Price badge is outdated'); await gp.keyboard.press('Enter');
