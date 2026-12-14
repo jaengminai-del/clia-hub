@@ -9,6 +9,7 @@ build_blocks 가 만든 블록(화면 순서)의 그림을 받아:
        PC · 모바일 관계로 보이면 매체 설정(image_prefer)을 따른다
      · 같은 캐러셀(같은 섹션 · 같은 컴포넌트가 이어진 섹션 · 같은 카드 줄)에서 설명이 다른 두 장 → 남기고 「비슷한 그림」 표시
      · 다른 feature 에서 설명이 다른 두 장이 이어짐 → 남기고 「같은 그림 연속」 표시
+     · 수상 배지끼리(분야만 다른 같은 배지) → 그대로 · 표시 없음 (배지 ↔ 일반 그림은 위 규칙 그대로)
      · 떨어져 있는 같은 그림 · 다른 feature 에서 다시 쓴 그림 · 요약 목록 ↔ 상세 → 그대로 (LG 의도일 수 있다)
   ② 거의 검은 그림 — 빈 검은 상자가 그림의 BLACK_BOX 이상 → 뺀다 (영상 자리만 남은 그림)
   ③ 작은 그림 — 원본 폭 < SMALL_PX 인 그림만 있고 글이 없는 섹션: 아이콘·설명서 이름이면 뺀다, 아니면 「작은 그림」 표시
@@ -24,7 +25,7 @@ from urllib.parse import quote
 import numpy as np
 from PIL import Image
 
-from .model import best_image_url, usable_media
+from .model import _is_award_media, _is_award_url, best_image_url, usable_media
 
 # 기준값 근거 (운영 미러 50개 제품 · 그림 쌍 17,393 — PR #231): 16×16 dHash 거리
 #   같은 그림 0~19 (F2515RTGV WD-TopGun2-07-D ↔ Big-Capacity-D = 19) · 어두운 화면의 다른 그림 23~28 · 나머지 대부분 80 이상
@@ -145,7 +146,8 @@ def slots(blocks: list) -> list:
                     has = bool((c.get("text") or "").strip())
                     # 카드 글은 그림 아래 — 다음 그림과 사이에 글이 낀다
                     out.append({"b": bi, "i": i, "card": True, "url": c["img"], "alt": (_alt(c) or t), "title": t,
-                                "text": has, "before": False, "after": has, "group": group})
+                                "text": has, "before": False, "after": has, "group": group,
+                                "award": bool(b.get("award") or (c.get("crop") or {}).get("kind") == "badge" or _is_award_url(c["img"]))})
         elif b.get("kind") == "section":
             s = b.get("section") or {}
             ov = (s.get("text_overlay") or {}).get("pc") in ("left", "right")
@@ -165,7 +167,8 @@ def slots(blocks: list) -> list:
                 if u:
                     # 섹션 글은 그림 위 — 앞 블록 그림과 이 섹션 첫 그림 사이에 글이 낀다
                     out.append({"b": bi, "i": i, "card": False, "url": u, "alt": _alt(m), "title": heads[i] if per else t,
-                                "text": has, "before": has, "after": False, "group": group, "media": m})
+                                "text": has, "before": has, "after": False, "group": group, "media": m,
+                                "award": bool(b.get("award") or _is_award_media(m))})
     return out
 
 
@@ -260,6 +263,8 @@ def audit(blocks: list, fetch=None, budget_s: float = FETCH_BUDGET_S) -> tuple:
         last = x
         if A is None or not adjacent(blocks, A, x):
             continue
+        if A["award"] and x["award"]:
+            continue                      # 수상 배지끼리 — 분야가 달라 LG 가 일부러 나란히 둔 것 (지우지도 표시하지도 않음)
         same, ev = same_picture(pics[A["url"]], pics[x["url"]])
         if not same:
             continue

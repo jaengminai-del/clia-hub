@@ -160,13 +160,28 @@ class Audit(unittest.TestCase):
         self.assertEqual([f["code"] for f in rep["flags"]], ["similar"])
 
     def test_same_card_row_flagged_not_removed(self):
-        a, b = U + "award-1.png", U + "award-2.png"
+        a, b = U + "slide-1.jpg", U + "slide-2.jpg"
         out, rep = run([cards("AW", [a, b], texts=["CES 2025 Innovation", "Red Dot 2025"])], {a: photo(13), b: photo(13)})
         self.assertEqual(len(out[0]["cards"]), 2)
         self.assertEqual(rep["flags"][0]["code"], "similar")
 
+    def test_award_badges_left_alone(self):
+        # 75QNED90BSA CES 배지 intelligence / cybersecurity — dHash 0 이지만 분야가 다르다 → 제거 0 · 표시 0
+        a, b = U + "feature-01-award-ces-honoree-intelligence-d.jpg", U + "feature-01-award-ces-honoree-cybersecurity-d.jpg"
+        out, rep = run([cards("AW", [a, b], texts=["CES 2026", "CES 2026"])], {a: photo(13), b: photo(13)})
+        self.assertEqual((len(out[0]["cards"]), rep["stats"]["removed"], rep["flags"]), (2, 0, []))
+        row = cards("AW2", [U + "swing-00-1.png", U + "swing-00-2.png"], texts=["", ""])
+        row["award"] = True
+        out, rep = run([row], {U + "swing-00-1.png": photo(14), U + "swing-00-2.png": photo(14)})
+        self.assertEqual((len(out[0]["cards"]), rep["flags"]), (2, []))
+
+    def test_badge_next_to_photo_still_checked(self):
+        a, b = U + "award-ces-d.jpg", U + "photo-d.jpg"
+        out, rep = run([sec(1, [a, b], cid="A")], {a: photo(15), b: photo(15)})
+        self.assertEqual(rep["stats"]["removed"], 1)
+
     def test_same_card_same_text_removed(self):
-        a, b = U + "award-1.png", U + "award-2.png"
+        a, b = U + "slide-1.jpg", U + "slide-2.jpg"
         out, rep = run([cards("AW", [a, b], texts=["CES 2025", ""])], {a: photo(13), b: photo(13)})
         self.assertEqual([c["img"] for c in out[0]["cards"]], [a])
 
