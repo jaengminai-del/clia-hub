@@ -23,6 +23,20 @@
   #slice-root img { max-width: 100%; }
 </style></head><body><div id="slice-root">${String(d.html).replace(LG, (u) => `${location.origin}/api/v1/img-cache?url=${encodeURIComponent(u.replace(/&amp;/g, '&'))}`)}</div></body></html>`;
 
+  // 작은 그림은 원래 크기까지만 — slices.py _JS_SMALL_IMAGES 와 같은 규칙 · 같은 기준(SMALL_IMAGE_PX 480, 2026-12-14).
+  //   슬라이스를 찍을 때 그렇게 그렸으니 여기서도 같게 해야 자른 자리 · 블록 자리가 맞는다
+  const SMALL_IMAGE_PX = 480;
+  function smallImages(D) {
+    const root = D.getElementById('slice-root'); if (!root) return;
+    for (const im of root.querySelectorAll('img')) {
+      const nw = im.naturalWidth;
+      if (!(im.complete && nw > 0 && nw < SMALL_IMAGE_PX)) continue;
+      const cs = D.defaultView.getComputedStyle(im);
+      if (cs.maxWidth === 'none' || cs.position === 'absolute' || im.getBoundingClientRect().width <= nw + 0.5) continue;
+      im.style.maxWidth = nw + 'px';
+      if (cs.display === 'block') { im.style.marginLeft = 'auto'; im.style.marginRight = 'auto'; }
+    }
+  }
   function fit(card) {
     const f = card._html; if (!f || !f.ifr.isConnected) return;
     const box = f.ifr.parentElement, s = box.clientWidth / f.doc.content_width;
@@ -50,6 +64,7 @@
     // 그림 · 글꼴이 다 온 뒤 바꾼다 (반쯤 그려진 문서가 보이지 않게) — 오래 걸리면 슬라이스 그대로 두고 뒤에서 바꿈
     await Promise.race([Promise.all([D.fonts ? D.fonts.ready : 0, ...[...D.images].map((im) => (im.complete ? 0 : new Promise((r) => { im.addEventListener('load', r, { once: true }); im.addEventListener('error', r, { once: true }); })))]), new Promise((r) => setTimeout(r, 20000))]);
     if (!ifr.isConnected || (card._html && card._html.ifr) !== ifr) return false;
+    smallImages(D);
     fit(card); box.classList.add('ck-html');
     if (!card._htmlRo) { card._htmlRo = new ResizeObserver(() => fit(card)); card._htmlRo.observe(box); }
     return true;

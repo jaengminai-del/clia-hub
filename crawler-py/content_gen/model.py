@@ -27,6 +27,7 @@ model.py — [A] 공통 컨텐츠 모델 (1차 컨텐츠 생성)
 import re
 
 from make_mirror import _section_signature
+import pdp_clean
 from text_filters import spec_tab_label_only
 
 try:
@@ -227,6 +228,8 @@ def build_blocks(mirror: dict, rules: dict) -> list:
     # 표 없는 규격 영역(치수 도면만)에 남은 탭 이름('สรุป' 등)은 그리지 않는다 — 이미 크롤한 결과에도 적용
     sections = [dict(s, text="", text_roles=[]) if spec_tab_label_only(s) else s for s in sections]
     sections = _drop_gallery_media(sections, bool(rules.get("legacy_gallery_path_filter")))
+    # PC · 모바일 짝(이름) · LG 구독 홍보 빼기 · 앞 섹션의 그림 다시 붙이지 않기 — 이미 크롤한 미러에도 (2026-12-14, pdp_clean)
+    sections, _ = pdp_clean.clean_sections(sections)
     sections = _dedupe(sections)
     sections = _merge_card_rows(sections, int(rules.get("max_card_columns") or 4),
                                 bool(rules.get("use_group_heading")))

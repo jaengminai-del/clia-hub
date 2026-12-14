@@ -4,6 +4,8 @@ const express = require('express');
 // 아마존 A+ 텍스트 규정(® ™ * 등 특수부호 제거) — 아마존 산출 경로에서만 사용
 const cors = require('cors');
 const puppeteer = require('puppeteer');
+// PC · 모바일 짝 규칙 (shared/media-pair.js) — 크롤 페이지 안에서 쓰려고 원문 그대로 (2026-12-14)
+const MEDIA_PAIR_SRC = require('fs').readFileSync(require('path').join(__dirname, 'shared', 'media-pair.js'), 'utf8');
 
 const app = express();
 // file:// 포함 모든 origin 허용 (CORS)
@@ -255,6 +257,8 @@ app.post('/api/analyze', async (req, res) => {
     }
 
     // ⑥ DOM 분석
+    // PC · 모바일 짝 규칙 한 곳 (shared/media-pair.js, 2026-12-14) — 페이지 안에서 window.CliaMediaPair 로 (CDP 평가라 페이지 CSP 와 무관)
+    await page.evaluate(MEDIA_PAIR_SRC).catch(() => {});
     const features = await page.evaluate(() => {
 
       // ── 헬퍼 함수 ──────────────────────────────────────
@@ -395,8 +399,10 @@ app.post('/api/analyze', async (req, res) => {
       //   - -M.jpg / _M.png / -m.webp 등 단일 문자 토큰
       //   - -mobile- / _mobile- / /mobile/ 등 명시적 키워드
       //   - -sp.jpg (일본식: smartphone)
+      const MP = window.CliaMediaPair;
       function isMobileUrlPattern(u) {
         if (!u) return false;
+        if (MP) return MP.deviceOf(u) === 'mobile';   // 기기 토큰이 이름 앞 · 중간 · 끝 어디에 있든 (Mv2 · M2 · _M-V · Mobile-3 …)
         return /[-_]M\.(jpe?g|png|webp|gif)(\?|$)/i.test(u)
             || /[-_]mobile([-_./])/i.test(u)
             || /\/mobile\//i.test(u)
@@ -405,8 +411,12 @@ app.post('/api/analyze', async (req, res) => {
 
       // 모바일 URL → 데스크톱 변형 추정 URL
       //   -M.jpg → -D.jpg, -mobile- → -desktop-, -sp.jpg → -pc.jpg
-      function guessDesktopUrl(u) {
+      function guessDesktopUrl(u, scope) {
         if (!u) return u;
+        if (MP) {   // 후보 여럿 중 같은 범위 DOM 에 실제로 있는 것 (없으면 첫 후보 — 부르는 쪽이 existsInDom 으로 다시 본다)
+          const c = MP.desktopGuesses(u);
+          return c.find((x) => existsInDom(x, scope)) || c[0] || u;
+        }
         return u
           .replace(/([-_])M(\.(jpe?g|png|webp|gif)(\?|$))/i, (m, sep, ext) => sep + 'D' + ext)
           .replace(/([-_])mobile([-_./])/gi, '$1desktop$2')
@@ -468,8 +478,8 @@ app.post('/api/analyze', async (req, res) => {
         if (fromSrcset) {
           // 모바일 패턴이면 데스크톱 변형이 같은 picture/parent 안에 존재하는지 확인 후 교체
           if (isMobileUrlPattern(fromSrcset)) {
-            const desk = guessDesktopUrl(fromSrcset);
             const scope = picture || img.closest('section, article, .component, .c-list__item, .c-floating-contents, .c-media-contents') || img.parentElement;
+            const desk = guessDesktopUrl(fromSrcset, scope);
             if (desk !== fromSrcset && existsInDom(desk, scope)) return desk;
           }
           return fromSrcset;
@@ -480,8 +490,8 @@ app.post('/api/analyze', async (req, res) => {
                         img.getAttribute('data-original') || img.getAttribute('data-lazy') || '';
         if (lazySrc && isSrcPlaceholder(img)) {
           if (isMobileUrlPattern(lazySrc)) {
-            const desk = guessDesktopUrl(lazySrc);
             const scope = picture || img.closest('section, article, .component') || img.parentElement;
+            const desk = guessDesktopUrl(lazySrc, scope);
             if (desk !== lazySrc && existsInDom(desk, scope)) return desk;
           }
           return abs(lazySrc);
@@ -491,8 +501,8 @@ app.post('/api/analyze', async (req, res) => {
         if (img.currentSrc && !isSrcPlaceholder(img)) {
           const cs = abs(img.currentSrc);
           if (isMobileUrlPattern(cs)) {
-            const desk = guessDesktopUrl(cs);
             const scope = picture || img.closest('section, article, .component') || img.parentElement;
+            const desk = guessDesktopUrl(cs, scope);
             if (desk !== cs && existsInDom(desk, scope)) return desk;
           }
           return cs;
@@ -503,8 +513,8 @@ app.post('/api/analyze', async (req, res) => {
         if (src && !isSrcPlaceholder(img)) {
           const sa = abs(src);
           if (isMobileUrlPattern(sa)) {
-            const desk = guessDesktopUrl(sa);
             const scope = picture || img.closest('section, article, .component') || img.parentElement;
+            const desk = guessDesktopUrl(sa, scope);
             if (desk !== sa && existsInDom(desk, scope)) return desk;
           }
           return sa;
