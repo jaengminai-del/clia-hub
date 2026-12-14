@@ -31,6 +31,8 @@ from typing import List, Optional
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
+import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14)
+lg_rate.install()
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from PIL import Image
@@ -170,6 +172,10 @@ def capture_screenshot(url: str, out_png: Path, mobile: bool):
                             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
             )
         ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+        try:
+            import lg_rate; lg_rate.guard_context_sync(ctx)   # lg.com 요청은 모두 초당 상한 · CLIA-Bot UA (2026-12-14)
+        except Exception:
+            pass
         page = ctx.new_page()
         try:
             page.goto(url, wait_until="networkidle", timeout=60000)
@@ -1302,7 +1308,8 @@ def _clean_media(mirror: dict) -> None:
         for k in ("pc_url", "mobile_url", "unified_url"):
             if m.get(k): m[k] = enc(m[k])
     urls = sorted({m.get(k) for m in items for k in ("pc_url", "mobile_url") if m.get(k) and m.get("type") != "video"})
-    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"}
+    import lg_rate
+    ua = {"User-Agent": lg_rate.UA}
     proxy = os.environ.get("CLIA_IMAGE_PROXY", "")
     def dead_via_copy(u):
         # 2026-12-01: 서버 이미지 사본(로컬 · 버킷 → 서버 Chrome → Firecrawl)으로 — 받힌 이미지는 슬라이스 그릴 때 다시 쓴다. 404 = 없어진 이미지
@@ -1320,11 +1327,14 @@ def _clean_media(mirror: dict) -> None:
         # curl: LG 봇 차단은 파이썬 requests/urllib 에 403 을 주지만 curl 에는 실제 상태를 준다. 403 등은 '불확실'로 둔다
         import subprocess
         try:
-            r = subprocess.run(["curl", "-s", "-L", "-m", "30", "-A", ua["User-Agent"], "-H", "Referer: https://www.lg.com/",
-                                "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code} %{size_download}", u],
-                               capture_output=True, text=True, timeout=40)
-            code, size = (r.stdout.split() + ["0", "0"])[:2]
-            code, size = int(code or 0), int(float(size or 0))
+            # lg.com 초당 상한 안에서 (2026-12-14, lg_rate) — 받은 상태로 슬롯을 돌려줘 429 · 503 이면 다 같이 쉰다
+            with lg_rate.slot(u) as done:
+                r = subprocess.run(["curl", "-s", "-L", "-m", "30", "-A", ua["User-Agent"], "-H", "Referer: https://www.lg.com/",
+                                    "-r", "0-1023", "-o", "/dev/null", "-w", "%{http_code} %{size_download}", u],
+                                   capture_output=True, text=True, timeout=40)
+                code, size = (r.stdout.split() + ["0", "0"])[:2]
+                code, size = int(code or 0), int(float(size or 0))
+                done(code)
             if code in (404, 410): return u, f"HTTP {code}"
             if code in (200, 206) and size < 300: return u, f"placeholder ({size} bytes)"
         except Exception:

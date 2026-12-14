@@ -92,6 +92,7 @@ const ROUTES = [
   // ── 계정 관리 ──
   ['*', '/api/v1/accounts', 'accounts'], ['*', '/api/v1/accounts/*', 'accounts'],
   ['*', '/api/v1/admin', 'accounts'], ['*', '/api/v1/admin/*', 'accounts'],   // 어드민 API (2026-12-03)
+  ['*', '/api/v1/lg-slot', 'accounts'], ['*', '/api/v1/lg-slot/*', 'accounts'],   // lg.com 속도 상한 줄 — 서버가 띄운 파이썬만(127.0.0.1 + 내부 머리 = system). 사람에게는 관리자 (2026-12-14, lg-rate.js)
   // ── 벌크 ──
   ['GET', '/api/v1/bulk/config', 'user'],
   ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],

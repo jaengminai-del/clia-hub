@@ -19,7 +19,6 @@ const store = require('./crawl-store');
 
 const DIR = path.join(__dirname, 'media-cache', 'img');
 const CONC = Math.max(1, Math.min(16, parseInt(process.env.IMG_FETCH_CONC, 10) || 6));
-const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const MAX_BYTES = 25 * 1024 * 1024;
 
 // lg.com 의 https 주소만 (아무 주소나 받아 주는 중계가 되지 않게)
@@ -56,14 +55,22 @@ function limiter(n) {
 const slot = limiter(CONC);
 
 // lg.com 에서 한 번 받기 — /api/proxy-image 와 같은 방식(Node https). 이미지가 아니면(막힘 안내 페이지 등) 실패
-function fetchOnce(u, hops = 0) {
+//   (2026-12-14) lg-rate.js 의 줄을 선 뒤에 보낸다 · UA 는 CLIA-Bot
+async function fetchOnce(u, hops = 0) {
+  const release = await require('./lg-rate').acquire();
+  let status = null;
+  let r;
+  try { r = await rawOnce(u, hops, (s) => { status = s; }); } finally { release(status); }
+  return r && r.redirect ? fetchOnce(r.redirect, hops + 1) : r;   // 옮겨 가기: 자리를 돌려준 뒤 새로 줄을 선다 (자리를 쥔 채 기다리지 않게)
+}
+function rawOnce(u, hops, onStatus) {
   return new Promise((resolve, reject) => {
-    const req = https.get(u.href, { headers: { 'User-Agent': UA, Referer: 'https://www.lg.com/', Accept: 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' } }, (res) => {
-      const status = res.statusCode;
+    const req = https.get(u.href, { headers: { 'User-Agent': require('./lg-rate').UA, Referer: 'https://www.lg.com/', Accept: 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' } }, (res) => {
+      const status = res.statusCode; onStatus(status);
       if (status >= 300 && status < 400 && res.headers.location && hops < 3) {
         res.resume();
         const to = lgUrl(new URL(res.headers.location, u).href);
-        return to ? fetchOnce(to, hops + 1).then(resolve, reject) : reject(Object.assign(new Error(`redirect off lg.com (${status})`), { status }));
+        return to ? resolve({ redirect: to }) : reject(Object.assign(new Error(`redirect off lg.com (${status})`), { status }));
       }
       const parts = []; let size = 0;
       res.on('data', (d) => { size += d.length; if (size > MAX_BYTES) { req.destroy(new Error('image too large')); return; } parts.push(d); });

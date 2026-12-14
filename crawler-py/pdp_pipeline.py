@@ -27,6 +27,8 @@ from typing import List, Optional
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
+import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14)
+lg_rate.install()
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from PIL import Image
@@ -144,6 +146,10 @@ def capture_screenshot(url: str, out_png: Path, mobile: bool):
                             "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"),
             )
         ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")
+        try:
+            import lg_rate; lg_rate.guard_context_sync(ctx)   # lg.com 요청은 모두 초당 상한 · CLIA-Bot UA (2026-12-14)
+        except Exception:
+            pass
         page = ctx.new_page()
         try:
             page.goto(url, wait_until="networkidle", timeout=60000)

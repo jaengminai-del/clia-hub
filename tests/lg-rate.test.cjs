@@ -1,0 +1,137 @@
+// lg.com 속도 상한 (2026-12-14, lg-rate.js) — 화이트리스트 조건: 초당 10회를 넘지 않는다 (상한 8, 설정값)
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const fresh = () => { delete require.cache[require.resolve('../lg-rate')]; return require('../lg-rate'); };
+// 시작 시각 목록에서 어떤 1초 창의 최대 개수
+const maxIn1s = (ts) => { let m = 0, j = 0; ts.sort((a, b) => a - b); for (let i = 0; i < ts.length; i++) { while (ts[i] - ts[j] >= 1000) j++; m = Math.max(m, i - j + 1); } return m; };
+
+test('lg hosts: lg.com and every *.lg.com, extra asset hosts by setting; others are free', () => {
+  const r = fresh();
+  for (const u of ['https://www.lg.com/th/tvs/x/', 'https://lg.com/', 'https://gscs-b2c.lge.com.lg.com/a.jpg', 'https://media.us.lg.com/x.png']) assert.ok(r.isLgHost(u), u);
+  for (const u of ['https://clia.lge-d2c.com/', 'https://notlg.com/', 'https://api.firecrawl.dev/v2/scrape', 'nonsense']) assert.ok(!r.isLgHost(u), u);
+  process.env.LG_RATE_HOSTS = 'lge.com';
+  assert.ok(r.isLgHost('https://gscs-b2c.lge.com/x.jpg'));
+  delete process.env.LG_RATE_HOSTS;
+  assert.equal(r.UA, 'Mozilla/5.0 (compatible; CLIA-Bot/1.0; +https://clia.lge-d2c.com)');
+});
+
+test('200 requests at once: no 1-second window has more than 8 starts, never more than 6 in flight', async () => {
+  const r = fresh(); r._reset();
+  const ts = []; let inFlight = 0, maxFlight = 0;
+  await Promise.all(Array.from({ length: 60 }, async () => {
+    const release = await r.acquire();
+    ts.push(Date.now()); inFlight++; maxFlight = Math.max(maxFlight, inFlight);
+    await new Promise((res) => setTimeout(res, 20 + Math.random() * 60));
+    inFlight--; release(200);
+  }));
+  assert.ok(maxIn1s(ts) <= 8, `max ${maxIn1s(ts)} in 1s`);
+  assert.ok(maxIn1s(ts) <= 10);
+  assert.ok(maxFlight <= 6, `in flight ${maxFlight}`);
+  assert.equal(r.stats().maxInWindow <= 8, true);
+});
+
+test('LG_RATE is a setting, capped at 10', async () => {
+  const r = fresh(); r._reset();
+  process.env.LG_RATE = '50';
+  assert.equal(r._cfg().rate, 10, 'never above 10');
+  process.env.LG_RATE = '3';
+  const ts = [];
+  await Promise.all(Array.from({ length: 9 }, async () => { const rel = await r.acquire(); ts.push(Date.now()); rel(200); }));
+  assert.ok(maxIn1s(ts) <= 3, `max ${maxIn1s(ts)}`);
+  delete process.env.LG_RATE;
+});
+
+test('429 / 503 pause everyone (Retry-After first); a success resets the backoff', async () => {
+  const r = fresh(); r._reset();
+  (await r.acquire())(429, '1');
+  const t0 = Date.now(); (await r.acquire())(200);
+  assert.ok(Date.now() - t0 >= 950, 'waited for Retry-After 1s');
+  (await r.acquire())(503);   // 첫 쉬기 5초
+  assert.ok(r.stats().restingMs > 4000);
+  r._reset();
+});
+
+test('patched fetch: every lg.com fetch queues and carries the CLIA-Bot UA; other hosts untouched', async (t) => {
+  const seen = [];
+  const srv = http.createServer((req, res) => { seen.push({ t: Date.now(), ua: req.headers['user-agent'], host: req.headers.host }); setTimeout(() => res.end('ok'), 30); });
+  await new Promise((res) => srv.listen(0, '127.0.0.1', res));
+  t.after(() => srv.close());
+  const port = srv.address().port;
+  // lg.com 이름을 이 시험 서버로 (네트워크로 나가지 않는다): fetch 를 감싸기 전에 주소를 바꾸는 층
+  const f0 = globalThis.fetch;
+  globalThis.fetch = (input, init) => f0(String(input).replace(/^https:\/\/www\.lg\.com/, `http://127.0.0.1:${port}`).replace(/^https:\/\/other\.test/, `http://127.0.0.1:${port}`), init);
+  const r = fresh(); r._reset();
+  t.after(() => { globalThis.fetch = f0; });
+  r.install();
+  await Promise.all(Array.from({ length: 30 }, (_, i) => fetch(`https://www.lg.com/th/x${i}`, { headers: { 'User-Agent': 'Chrome-ish' } }).then((x) => x.text())));
+  const lg = seen.map((x) => x.t);
+  assert.equal(seen.length, 30);
+  assert.ok(seen.every((x) => x.ua === r.UA), 'CLIA-Bot UA on every lg.com request');
+  assert.ok(maxIn1s(lg) <= 8, `max ${maxIn1s(lg)} in 1s`);
+  seen.length = 0;
+  const t0 = Date.now();
+  await Promise.all(Array.from({ length: 20 }, () => fetch('https://other.test/').then((x) => x.text())));
+  assert.ok(Date.now() - t0 < 900, 'other hosts are not queued');
+  assert.ok(seen.every((x) => x.ua !== r.UA));
+});
+
+test('server code that calls http(s).get / request and talks to LG hosts queues through lg-rate acquire()', () => {
+  // http(s).get 은 fetch 처럼 자동으로 줄을 세울 수 없다 — LG 호스트를 다루는 파일이 쓰면 acquire() 로 직접 감싸야 한다
+  const root = path.join(__dirname, '..'), bad = [], seen = [];
+  for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.js'))) {
+    const s = fs.readFileSync(path.join(root, f), 'utf8');
+    if (!/\b(https?|lib)\.(get|request)\(/.test(s) || !/lge?\.com/.test(s)) continue;
+    seen.push(f);
+    if (!/require\('\.\/lg-rate'\)/.test(s) || !/acquire\(\)/.test(s)) bad.push(f);
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(seen.includes('image-cache.js') && seen.includes('video-frames.js'), seen.join(','));
+});
+
+test('lg-probe: reads a PDP (product, spec block, images, assets) and spots challenge pages; spreads picks over product groups', () => {
+  const p = require('../lg-probe');
+  const html = `<html><head><title>OLED TV | LG Thailand</title><link rel="stylesheet" href="/etc.clientlibs/a.css"><script src="https://www.lg.com/_next/static/x.js"></script>
+    <script type="application/ld+json">{"@type":"Product"}</script></head><body><div class="c-specs"><dl><dt>Size</dt><dd>65</dd><dt>Panel</dt><dd>OLED</dd></dl></div>
+    <img src="/content/dam/channel/wcms/th/a.jpg"><img src="https://www.lg.com/content/dam/channel/wcms/th/b.webp"><img src="/content/dam/channel/wcms/th/a.jpg"></body></html>`;
+  const f = p.pageFacts(html);
+  assert.equal(f.product, true); assert.equal(f.spec, true); assert.equal(f.specRows, 2); assert.equal(f.images, 2); assert.equal(f.challenge, null);
+  assert.deepEqual(p.assetsOf(html), ['https://www.lg.com/etc.clientlibs/a.css', 'https://www.lg.com/_next/static/x.js']);
+  assert.equal(p.challengeOf('<title>Access Denied</title>'), 'access-denied');
+  assert.equal(p.challengeOf('<p>Pardon Our Interruption</p>'), 'pardon-interruption');
+  const items = ['tv', 'tv', 'tv', 'wm', 'ref', 'ref'].map((g, i) => ({ g, i }));
+  assert.deepEqual(p.pickSpread(items, 4, (x) => x.g).map((x) => x.g), ['tv', 'wm', 'ref', 'tv']);
+});
+
+test('only the probe may skip the queue with the held-slot header', () => {
+  const root = path.join(__dirname, '..'), users = [];
+  for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.js'))) if (/\bHELD\b|x-clia-lg-slot-held/.test(fs.readFileSync(path.join(root, f), 'utf8'))) users.push(f);
+  assert.deepEqual(users.sort(), ['lg-probe.js', 'lg-rate.js']);
+});
+
+test('python side (crawler-py/lg_rate.py) on its own: 40 slots at once never exceed 8 in any 1 s', { timeout: 30000 }, (t) => {
+  const { spawnSync } = require('child_process');
+  const code = `
+import threading, time, lg_rate
+ts=[]; L=threading.Lock()
+def w():
+    with lg_rate.slot("https://www.lg.com/th/x") as d:
+        with L: ts.append(time.monotonic())
+        d(200)
+th=[threading.Thread(target=w) for _ in range(40)]
+[x.start() for x in th]; [x.join() for x in th]
+ts.sort(); m=0; j=0
+for i in range(len(ts)):
+    while ts[i]-ts[j]>=1.0: j+=1
+    m=max(m,i-j+1)
+print(m, len(ts))`;
+  const env = { ...process.env }; delete env.CLIA_LG_SLOT; delete env.LG_RATE;
+  const r = spawnSync('python3', ['-c', code], { cwd: path.join(__dirname, '..', 'crawler-py'), env, encoding: 'utf8' });
+  if (r.error) return t.skip('no python3');
+  const [m, n] = String(r.stdout).trim().split(/\s+/).map(Number);
+  assert.equal(n, 40, r.stderr);
+  assert.ok(m <= 8, `max ${m} in 1s`);
+});

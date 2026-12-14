@@ -1,0 +1,151 @@
+/**
+ * lg-rate.js — lg.com 으로 나가는 요청 전체의 속도 상한 (2026-12-14, 강재영 선임 메일 — CLIA-Bot 화이트리스트 조건 「초당 10회를 넘지 말 것」)
+ *
+ * 이 서버(Node)와 서버가 띄운 파이썬(크롤 · 슬라이스 · 일꾼)이 lg.com · LG 이미지 호스트에 보내는 요청은 모두 여기서 순서를 받는다.
+ *   - 속도: 어떤 1초 창에서도 시작이 LG_RATE(기본 8, 1~10) 개를 넘지 않는다 (미끄러지는 창) + 시작 사이 최소 1000/LG_RATE ms (고르게)
+ *   - 동시: 끝나지 않은 요청이 LG_RATE_CONC(기본 6) 개를 넘지 않는다
+ *   - 429 · 503 (· 403 막힘): 모두 잠깐 쉰다 — Retry-After 가 있으면 그만큼, 없으면 5 → 10 → 20 → 40 → 60초. 성공하면 다시 처음부터
+ *   - 다른 프로세스(파이썬): 같은 서버의 /api/v1/lg-slot (127.0.0.1 · 내부 머리만) 으로 줄을 선다 — lg_rate.py
+ *     → 숫자는 이 한 프로세스가 센다. 운영 clia-hub 는 복제본 1 (Railway multiRegionConfig numReplicas 1, 2026-12-14 확인).
+ *       복제본을 늘리면 각자 따로 세니 LG_RATE 를 복제본 수로 나눠야 한다 (예: 2개면 LG_RATE=4).
+ *
+ *   acquire(url)          → release(status?, retryAfter?)  — 줄을 서고, 끝나면 반드시 release
+ *   run(url, fn)          → fn() 을 줄 안에서 (결과의 status · headers 를 보고 쉬기)
+ *   isLgHost(url)         → lg.com · *.lg.com · LG 이미지 호스트
+ *   UA                    → 화이트리스트에 등록된 User-Agent (모든 경로가 이것을 쓴다)
+ *   stats()               → 시작 수 · 기다린 시간 · 쉰 시간 · 최근 1초 최대
+ */
+const UA = 'Mozilla/5.0 (compatible; CLIA-Bot/1.0; +https://clia.lge-d2c.com)';
+const clampInt = (v, d, a, b) => Math.max(a, Math.min(b, parseInt(v, 10) || d));
+const cfg = () => ({ rate: clampInt(process.env.LG_RATE, 8, 1, 10), conc: clampInt(process.env.LG_RATE_CONC, 6, 1, 16) });
+// 1초 창에 여유 100ms: 네트워크 지연이 요청마다 달라도 lg.com 이 받는 쪽에서 어떤 1초에도 LG_RATE 개를 넘지 않게
+const WIN = 1000 + 100;
+// 되돌리기 스위치: LG_UA=chrome 이면 UA 는 그대로 둔다(속도 상한은 그대로) — 화이트리스트 IP 밖에서 돌 때 등
+const botUa = () => !/^(chrome|browser|keep)$/i.test(String(process.env.LG_UA || 'bot').trim());
+// LG 의 페이지 · 이미지 · 에셋 호스트. lg.com · lge.com 하위는 모두. 그 밖의 LG 에셋 호스트는 LG_RATE_HOSTS(쉼표)로 더한다
+const EXTRA = () => String(process.env.LG_RATE_HOSTS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+function isLgHost(u) {
+  let h; try { h = new URL(String(u)).hostname.toLowerCase(); } catch (_) { return false; }
+  if (h === 'lg.com' || h.endsWith('.lg.com') || h === 'lge.com' || h.endsWith('.lge.com')) return true;   // lge.com = LG 동영상 · 에셋 호스트도 같이 센다
+  return EXTRA().some((x) => h === x || h.endsWith('.' + x));
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const starts = [];   // 최근 1초 안의 시작 시각 (오름차순)
+let active = 0, restUntil = 0, strikes = 0;
+const q = [];
+const st = { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, since: Date.now() };
+let timer = null;
+const now = () => Date.now();
+function prune(t) { while (starts.length && t - starts[0] >= WIN) starts.shift(); }
+function pump() {
+  timer = null;
+  const { rate, conc } = cfg();
+  for (;;) {
+    if (!q.length) return;
+    const t = now();
+    if (t < restUntil) { schedule(restUntil - t); return; }
+    prune(t);
+    if (starts.length >= rate) { schedule(WIN - (t - starts[0]) + 1); return; }
+    // 고르게: 시작 사이 최소 1000/rate ms — 창 경계에서 몰아 보내면 lg.com 이 받는 시각(네트워크 지연이 다르다)으로는 1초에 더 많이 보일 수 있다
+    const gap = Math.ceil(WIN / rate), last = starts.length ? starts[starts.length - 1] : -Infinity;
+    if (t - last < gap) { schedule(gap - (t - last)); return; }
+    if (active >= conc) return;   // release 가 다시 부른다
+    const w = q.shift();
+    starts.push(t); active++; st.started++;
+    st.maxInWindow = Math.max(st.maxInWindow, starts.length);
+    st.waitedMs += t - w.at;
+    w.go();
+  }
+}
+function schedule(ms) { if (timer) return; timer = setTimeout(pump, Math.max(1, ms)); }   // 기다리는 요청이 있는 동안은 살아 있게 (unref 하지 않는다)
+
+function rest(ms) {
+  restUntil = Math.max(restUntil, now() + ms);
+  st.rests++; st.restMs += ms;
+}
+// 상태를 보고 쉬기: 429 · 503 · 막힌 403 → 모두 쉰다 (Retry-After 우선, 최대 120초)
+function note(status, retryAfter) {
+  const s = Number(status) || 0;
+  if (s === 429 || s === 503 || s === 403) {
+    strikes = Math.min(strikes + 1, 5);
+    let ms = [5, 10, 20, 40, 60][strikes - 1] * 1000;
+    const ra = retryAfter == null ? NaN : /^\d+$/.test(String(retryAfter).trim()) ? +retryAfter * 1000 : Date.parse(retryAfter) - now();
+    if (Number.isFinite(ra) && ra > 0) ms = Math.min(120000, Math.max(ra, 1000));
+    rest(ms);
+  } else if (s >= 200 && s < 400) strikes = 0;
+}
+
+/** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만) */
+function acquire() {
+  return new Promise((resolve) => {
+    q.push({ at: now(), go: () => {
+      let done = false;
+      resolve((status, retryAfter) => {
+        if (done) return; done = true;
+        active--; if (status != null) note(status, retryAfter);
+        pump();
+      });
+    } });
+    pump();
+  });
+}
+async function run(fn) {
+  const release = await acquire();
+  try {
+    const r = await fn();
+    const ra = r && r.headers && (typeof r.headers.get === 'function' ? r.headers.get('retry-after') : r.headers['retry-after']);
+    release(r && (r.status || r.statusCode), ra);
+    return r;
+  } catch (e) { release(); throw e; }
+}
+function stats() { prune(now()); const { rate, conc } = cfg(); return { ...st, rate, conc, active, queued: q.length, inWindow: starts.length, restingMs: Math.max(0, restUntil - now()) }; }
+function _reset() { starts.length = 0; q.length = 0; active = 0; restUntil = 0; strikes = 0; Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, since: now() }); }
+
+// ── 이 프로세스의 모든 fetch 가 lg.com 으로 갈 때 자동으로 줄을 선다 (부르는 곳을 하나하나 고치지 않아도 빠지지 않게) ──
+let installed = false;
+const HELD = 'x-clia-lg-slot-held';
+function install() {
+  if (installed) return; installed = true;
+  const f0 = globalThis.fetch;
+  if (typeof f0 === 'function') {
+    globalThis.fetch = async function lgRateFetch(input, init) {
+      const url = typeof input === 'string' ? input : input && (input.url || input.href) || '';
+      if (!isLgHost(url)) return f0.call(this, input, init);
+      const h = new Headers((init && init.headers) || (input && input.headers) || undefined);
+      const held = h.get(HELD) === '1'; h.delete(HELD);   // 부른 쪽이 이미 acquire() 로 자리를 잡았다 (응답 시간만 재려고 — lg-probe.js)
+      if (botUa()) { h.set('User-Agent', UA); for (const k of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform']) h.delete(k); }
+      if (held) return f0.call(this, input, { ...(init || {}), headers: h });
+      const release = await acquire();
+      try { const r = await f0.call(this, input, { ...(init || {}), headers: h }); release(r.status, r.headers.get('retry-after')); return r; }
+      catch (e) { release(); throw e; }
+    };
+  }
+}
+// http(s).get · request 를 lg.com 에 직접 쓰는 곳은 없게 한다 (동기 API 라 줄을 세울 수 없다) — tests/lg-rate.test.cjs 가 코드를 훑어 막는다
+
+// ── Puppeteer 페이지: 그 페이지가 lg.com 에 보내는 요청 전부(문서 · 이미지 · CSS · JS · 페이지 안 fetch) ──
+//   page.goto 전에 부른다. skip(req) 가 참이면 막는다(abort — lg.com 에 가지 않으니 세지 않는다)
+async function guardPage(page, { skip } = {}) {
+  await page.setRequestInterception(true);
+  const open = new Map();   // 요청 → release
+  const end = (req, status, ra) => { const r = open.get(req); if (r) { open.delete(req); r(status, ra); } };
+  page.on('request', async (req) => {
+    try {
+      if (skip && skip(req)) return req.abort();
+      if (!isLgHost(req.url())) return req.continue();
+      const release = await acquire();
+      open.set(req, release);
+      const h = { ...req.headers() };
+      if (botUa()) { for (const k of Object.keys(h)) if (/^(user-agent|sec-ch-ua(-mobile|-platform)?)$/i.test(k)) delete h[k]; h['user-agent'] = UA; }
+      await req.continue({ headers: h });
+    } catch (_) { end(req); }
+  });
+  page.on('response', (res) => { try { end(res.request(), res.status(), res.headers()['retry-after']); } catch (_) {} });
+  page.on('requestfailed', (req) => end(req));
+  page.on('requestfinished', (req) => end(req));
+  page.on('close', () => { for (const [, r] of open) r(); open.clear(); });
+  return page;
+}
+
+module.exports = { UA, HELD, botUa, isLgHost, acquire, run, note, stats, install, guardPage, _reset, _cfg: cfg };

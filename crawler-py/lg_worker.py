@@ -40,6 +40,10 @@ COOKIE_TTL = 4 * 3600          # 저장한 브라우저 쿠키를 다시 쓰는 
 GAP = (0.15, 0.6)              # 세션마다 요청 사이 무작위 간격 (초)
 
 
+import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 안에서 · CLIA-Bot UA (2026-12-14)
+lg_rate.install()
+
+
 def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
@@ -89,6 +93,7 @@ def browser_cookies(cc: str) -> dict:
                                                  if os.environ.get("LG_FETCH_PROXY") else {}))
                     own = True
                 try:
+                    lg_rate.guard_context_sync(ctx)
                     page = ctx.new_page()
                     page.goto(f"https://www.lg.com/{cc}/", wait_until="domcontentloaded", timeout=45000)
                     page.wait_for_timeout(3500)          # Akamai 센서가 쿠키(_abck · bm_sz)를 채우는 시간

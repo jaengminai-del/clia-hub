@@ -43,10 +43,14 @@ const allowed = (url) => { try { const u = new URL(url); return /^https?:$/.test
 const run = (cmd, args) => new Promise((resolve, reject) =>
   execFile(cmd, args, { timeout: 120 * 1000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).slice(-300))) : resolve(String(stdout)))));
 
-function download(url, dest, redirects = 0) {
+async function download(url, dest, redirects = 0) {
+  // lg.com · lge.com 에 가는 한 번마다 서버 하나의 초당 상한 안에서 (2026-12-14, lg-rate.js). 응답 머리를 받으면 자리를 돌려준다
+  const lr = require('./lg-rate');
+  const release = lr.isLgHost(url) ? await lr.acquire() : () => {};
   return new Promise((resolve, reject) => {
     const lib = url.startsWith('https:') ? require('https') : require('http');
     const req = lib.get(url, { headers: { ...require('./lg-fetch').headersFor('video'), 'sec-fetch-dest': 'video', Accept: '*/*' }, timeout: 60000 }, (res) => {   // Chrome 과 같은 머리 (2026-12-01)
+      release(res.statusCode, res.headers['retry-after']);
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) {
         res.resume();
         return resolve(download(new URL(res.headers.location, url).href, dest, redirects + 1));
@@ -62,7 +66,7 @@ function download(url, dest, redirects = 0) {
       req.on('error', (e) => { out.destroy(); fs.rmSync(tmp, { force: true }); reject(e); });
     });
     req.on('timeout', () => req.destroy(new Error('video download timeout')));
-    req.on('error', reject);
+    req.on('error', (e) => { release(); reject(e); });
   });
 }
 
