@@ -32,7 +32,7 @@ const CHROME_MAJOR = 131;
 const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME_MAJOR}.0.0.0 Safari/537.36`;
 const CH = `"Google Chrome";v="${CHROME_MAJOR}", "Chromium";v="${CHROME_MAJOR}", "Not_A Brand";v="24"`;
 const headersFor = (kind) => ({
-  'User-Agent': UA,
+  'User-Agent': require('./lg-rate').botUa() ? require('./lg-rate').UA : UA,   // 화이트리스트 UA (2026-12-14) — LG_UA=chrome 이면 예전 Chrome UA
   Accept: kind === 'image' ? 'image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8'
     : 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7',
   'Accept-Language': 'en-US,en;q=0.9',
@@ -90,8 +90,8 @@ async function chromePage(forUrl) {
         fullVersion: `${major}.0.0.0`, platform: 'Windows', platformVersion: '10.0.0', architecture: 'x86', model: '', mobile: false });
       await page.setExtraHTTPHeaders({ 'Accept-Language': 'en-US,en;q=0.9' });
       await page.evaluateOnNewDocument(() => { Object.defineProperty(navigator, 'webdriver', { get: () => undefined }); });
-      await page.setRequestInterception(true);
-      page.on('request', (r) => (['image', 'media', 'font', 'stylesheet'].includes(r.resourceType()) && r.isNavigationRequest() === false ? r.abort() : r.continue()));
+      // lg.com 요청은 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14, lg-rate.js)
+      await require('./lg-rate').guardPage(page, { skip: (r) => ['image', 'media', 'font', 'stylesheet'].includes(r.resourceType()) && r.isNavigationRequest() === false });
       session.page = page;
     }
     // 첫 화면 한 번 (Akamai 쿠키) — 나라 첫 화면, 실패해도 그대로 진행 (fetch 가 막히면 다시)

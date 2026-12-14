@@ -407,6 +407,7 @@ async function collectGeometry(url) {
     const page = await browser.newPage();
     await page.setViewport({ width: 1920, height: 1080 });
     await page.setUserAgent('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36');
+    await require('../lg-rate').guardPage(page);   // lg.com 요청은 초당 상한 · CLIA-Bot UA (2026-12-14)
     try { await page.goto(url, { waitUntil: 'networkidle2', timeout: 60000 }); } catch (_) {}
     await new Promise(r => setTimeout(r, 4000));
     // 전체 스크롤 → lazy-load 트리거
