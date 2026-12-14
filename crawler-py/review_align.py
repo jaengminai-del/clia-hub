@@ -194,9 +194,9 @@ import re as _re
 
 
 def stem(u: str) -> str:
-    """이미지 주소 → 비교용 이름 (파일 이름, 소문자, ?뒤 · 기기 꼬리표 -d/-m/-pc/-mo 뺌)."""
-    f = str(u or "").split("?")[0].split("#")[0].rstrip("/").rsplit("/", 1)[-1].lower()
-    return _re.sub(r"[-_](d|m|pc|mo|mob|mobile|desktop)(?=\.[a-z0-9]+$)", "", f)
+    """이미지 주소 → 비교용 이름 — PC · 모바일 짝 규칙 한 곳 (media_pair.stem, 2026-12-14: 기기 토큰이 이름 어디에 있든)."""
+    import media_pair
+    return media_pair.stem(u)
 
 
 def box_index(boxes_path):

@@ -10,6 +10,7 @@
 <!-- 2026-12-10: build 권한이 없는 계정이 빌더를 바로 열면 「Crawl failed」 대신 권한 안내(/auth/?denied=)로 — 서버가 실제로 막을 때(AUTH_MODE=on)만. 계정 꺼짐 · 비로그인은 그대로 Fix 모드(?fix= · /bulk/f/)는 건드리지 않는다 -->
 <script>if(!document.documentElement.classList.contains('clia-fix'))fetch('/api/v1/auth/me',{credentials:'same-origin'}).then(function(r){return r.ok?r.json():null;}).then(function(d){var u=d&&d.accounts!==false&&d.user;if(!u||u.status!=='active'||u.mustChange)return;var c=u.caps||[];if(d.mode==='on'&&c.indexOf('build')<0){location.replace('/auth/?denied=forbidden&from='+encodeURIComponent(location.pathname));return;}if(c.indexOf('bulk.run')<0)document.documentElement.classList.add('no-run');}).catch(function(){});</script>
 <script src="../shared/clia-flags.js"></script><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
+<script src="../shared/media-pair.js"></script><!-- PC · 모바일 짝 · LG 구독 빼기 · 반복 그림 (2026-12-14, 서버 pdp_clean 과 같은 규칙) -->
 <style>.clia-direct .intro-view{display:none!important}.clia-fix .intro-view,.clia-fix #mainHeader{display:none!important}</style><!-- Fix 모드: 빌더 첫 화면 · 머리줄을 처음부터 숨김 (fix-mode.js 가 오기 전에 잠깐 보였다, 2026-12-09) -->
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -438,7 +439,9 @@ function mirrorToEbayFeatures(mirror) {
   const bestUrl = m => (IMAGE_PREFER === 'pc' || (m.crop && !m.use_mobile)) ? (m.pc_url || m.unified_url || m.mobile_url || '') : (m.mobile_url || m.pc_url || m.unified_url || '');
 
   // 1) 섹션 정규화 (텍스트 분리 + 유효 미디어 + 가로 그룹 정보)
-  const norm = (mirror.sections || []).map(s => {
+  // PC · 모바일 짝 · LG 구독 홍보 빼기 · 앞 섹션 그림 다시 붙이지 않기 (2026-12-14 — 서버 content_gen/model.build_blocks 의 pdp_clean 과 같게)
+  const cleaned = window.CliaMediaPair ? window.CliaMediaPair.cleanSections(mirror.sections || []).sections : (mirror.sections || []);
+  const norm = cleaned.map(s => {
     const isDisc = String(s.order).includes('disclaimer') || /^\s*[*※]/.test(s.text || '');
     const lines = splitCopy(s.text);
     let eyebrow = '', headline = lines[0] || '', body = lines.slice(1).join('\n');

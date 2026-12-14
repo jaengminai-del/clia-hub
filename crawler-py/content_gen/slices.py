@@ -53,6 +53,30 @@ _JS_WAIT_ASSETS = """async (perImgMs) => {
   return { total: imgs.length, loaded: results.filter(Boolean).length };
 }"""
 
+# 작은 그림은 원래 크기 이상 늘리지 않는다 (2026-12-14, 재영 선임 피드백 — 건조기 RV10VHP4B 의 360px 설명서 아이콘이 폭 100% 로
+# 화면 폭만큼 커졌다). 기준 SMALL_IMAGE_PX: 운영 미러 컨텐츠 이미지 578장 실측 원본 폭 — 20% 가 360px 이하(아이콘 · 배지 ·
+# 픽토그램 · 모바일 카드), 30% 부터는 720px 이상(사진), 500~699px 은 1.9% 뿐 → 그 틈의 480px. 이보다 좁은 그림은 CSS 폭을
+# 원본 폭까지만 (가운데). 잘라 보이는 틀(max-width: none · position: absolute)은 건드리지 않는다. 화면 배율과 무관하게
+# 원본 px = CSS px 로 정해 두 번 그리는 경로(배율 1 · 출력 배율)의 레이아웃이 같다.
+SMALL_IMAGE_PX = 480
+_JS_SMALL_IMAGES = """(limit) => {
+  const root = document.getElementById('slice-root');
+  if (!root) return 0;
+  let n = 0;
+  for (const im of root.querySelectorAll('img')) {
+    const nw = im.naturalWidth;
+    if (!(im.complete && nw > 0 && nw < limit)) continue;
+    const cs = getComputedStyle(im);
+    if (cs.maxWidth === 'none' || cs.position === 'absolute') continue;
+    if (im.getBoundingClientRect().width <= nw + 0.5) continue;
+    im.style.maxWidth = nw + 'px';
+    if (cs.display === 'block') { im.style.marginLeft = 'auto'; im.style.marginRight = 'auto'; }
+    im.dataset.cliaSmall = String(nw);
+    n++;
+  }
+  return n;
+}"""
+
 # 못 불러온 이미지의 자리 (slice-root 위에서부터 CSS px) — 벌크 Check 가 PDP 안에서 어디가 비었는지 표시 (2026-11-27)
 # 접힌 이미지도 삽입점과 원래 주소를 남긴다.
 _JS_BROKEN = """() => {
@@ -436,6 +460,7 @@ def _open_page(browser, vw: int, scale: float, doc: str, early_file: str = ""):
     # 이미지 하나를 기다리는 시간: 서버 사본(CLIA_IMAGE_CACHE)으로 받을 때는 90초 (2026-11-28) — 제품을 한꺼번에 그리면 사본 받기가
     # 줄을 서서 25초로는 모자랐다 (운영 140개 Check: 4개가 '빠진 이미지', 그 이미지들은 나중에 다 열렸음)
     stat = page.evaluate(_JS_WAIT_ASSETS, 90000 if os.environ.get("CLIA_IMAGE_CACHE") else 25000)
+    stat["small"] = page.evaluate(_JS_SMALL_IMAGES, SMALL_IMAGE_PX)   # 작은 그림은 원래 크기까지만 (2026-12-14)
     time.sleep(0.4)
     return ctx, page, stat
 

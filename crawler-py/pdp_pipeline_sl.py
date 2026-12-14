@@ -49,6 +49,25 @@ _component_parser.KEEP_LINE_BREAKS = True   # LG 원문 줄바꿈(<br>) 유지�
 _component_parser.SRCSET_FIX = True         # 쉼표·공백 든 이미지 주소를 자르지 않는 수정도 이 파이프라인에서만
 _component_parser.GEN2 = True               # 텍스트 v2 (글 역할·디스클레이머·소개 제목) — 새 크롤만. 결과에 _gen: 2 (2026-11-17)
 aem_model.GEN2 = True          # 페이지 모델 경로(예전 형식 PDP)도 같은 텍스트 v2
+import media_pair as _media_pair
+
+
+def _thumb_bytes(u: str) -> bytes:
+    """짝 확인용 작은 그림 (2026-12-14) — 서버 이미지 사본이 있으면 그쪽, 없으면 lg.com (?w=320, lg_rate 상한 안)."""
+    from urllib.parse import quote as _q
+    proxy = os.environ.get("CLIA_IMAGE_PROXY", "")
+    if proxy:
+        r = requests.get(proxy + _q(u, safe=""), timeout=60,
+                         headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {})
+    else:
+        r = requests.get(u + ("&" if "?" in u else "?") + "w=320", timeout=30,
+                         headers={"User-Agent": lg_rate.UA, "Referer": "https://www.lg.com/"})
+    r.raise_for_status()
+    return r.content
+
+
+# 이름으로 짝을 못 찾은 PC · 모바일 그림은 그림으로 확인 (media_pair — 한 섹션에 PC 만 · 모바일 전용이 같이 남은 때만 받는다)
+aem_model.SAME_PICTURE = lambda pc, mo: _media_pair.picture_distance(pc, mo, _thumb_bytes)
 import make_mirror as _make_mirror
 _make_mirror.SRCSET_FIX = True
 
