@@ -48,7 +48,7 @@ function compose(orig, urls, o = {}) {
   const p = split(orig), all = (urls || []).filter(Boolean), use = all.slice(0, max);
   const join = () => p.before + use.join('\n') + p.after;
   while (use.length > 1 && join().length > cellMax) use.pop();
-  const chars = p.text.trim().length;
+  const chars = p.text.replace(/\n+$/, '').length;   // 줄 끝 빈 줄만 빼고 센다 (앞의 보이지 않는 문자도 글자)
   return { text: join(), used: use.length, all: all.length, chars, tooLong: chars > textMax ? chars : 0, cut: use.length < all.length };
 }
 

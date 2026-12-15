@@ -124,17 +124,23 @@ test('SG card: original text above the images, folded with More, not a change-re
   await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
   await pg.waitForSelector('#rv .rv-it .gd-mv > .ck-txt', { state: 'attached' });
   await pg.locator('.rv-it', { hasText: 'OLED65C4PSA' }).locator('.gd-pdp').click();
-  const box = pg.locator('.dk-card .ck-txt.ck-ro').first();
+  const box = pg.locator('#dk .dk-cc.dk-on .cm-body > .ck-txt.ck-ro').first();
   await box.waitFor();
   const st = await box.evaluate((b) => ({ fold: b.classList.contains('ck-fold'), tp: b.querySelectorAll('.ck-tp').length, h: b.getBoundingClientRect().height, full: b.scrollHeight, text: [...b.children].map((x) => x.textContent).join('\n') }));
   assert.equal(st.fold, true); assert.equal(st.tp, 0, 'no line can be picked for a change request');
   assert.ok(st.h < st.full / 2, 'folded: first lines only');
   assert.ok(st.text.includes('15-Day Return Policy') && st.text.includes('α9 AI Processor Gen7®'));
-  const more = pg.locator('.dk-card .ck-more').first();
+  const more = pg.locator('#dk .dk-cc.dk-on .cm-body > .ck-more').first();
   assert.equal(await more.textContent(), 'More');
   await more.click();
   assert.equal(await more.textContent(), 'Less');
   const open = await box.evaluate((b) => b.getBoundingClientRect().height >= b.scrollHeight - 1);
   assert.ok(open, 'More shows the whole text');
+  // 수정 요청 모드에서도 글 줄은 고를 수 없다 — 이미지만
+  await pg.click('.dk-bar [data-a="changes"]');
+  await pg.waitForSelector('#dk .dk-cc.dk-on .an-layer.an-edit');
+  await box.locator('.ck-tl').nth(2).click();
+  await pg.waitForTimeout(300);
+  assert.equal(await pg.locator('#dk .dk-cc.dk-on .an-txa').count(), 0, 'no text mark');
   assert.deepEqual(errors, []);
 });
