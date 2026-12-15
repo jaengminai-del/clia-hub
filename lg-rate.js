@@ -9,7 +9,9 @@
  *     → 숫자는 이 한 프로세스가 센다. 운영 clia-hub 는 복제본 1 (Railway multiRegionConfig numReplicas 1, 2026-12-14 확인).
  *       복제본을 늘리면 각자 따로 세니 LG_RATE 를 복제본 수로 나눠야 한다 (예: 2개면 LG_RATE=4).
  *
- *   acquire(url)          → release(status?, retryAfter?)  — 줄을 서고, 끝나면 반드시 release
+ *   acquire(opts?)        → release(status?, retryAfter?)  — 줄을 서고, 끝나면 반드시 release
+ *                           opts.low: 낮은 우선순위 (2026-12-15, 디자이너 앱 카탈로그 — catalog.js). 보통 줄이 비었을 때만 시작하고,
+ *                           동시에 LG_RATE_LOW_CONC(기본 2) 개까지만. 상한(초당 · 동시)은 같은 숫자를 함께 센다 → 크롤 · 벌크가 밀리지 않는다
  *   run(url, fn)          → fn() 을 줄 안에서 (결과의 status · headers 를 보고 쉬기)
  *   isLgHost(url)         → lg.com · *.lg.com · LG 이미지 호스트
  *   UA                    → 화이트리스트에 등록된 User-Agent (모든 경로가 이것을 쓴다)
@@ -33,8 +35,11 @@ function isLgHost(u) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starts = [];   // 최근 1초 안의 시작 시각 (오름차순)
 let active = 0, restUntil = 0, strikes = 0;
-const q = [];
-const st = { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, since: Date.now() };
+const q = [];    // 보통 (크롤 · 벌크 · 슬라이스 …)
+const ql = [];   // 낮음 (디자이너 앱 카탈로그) — q 가 비었을 때만
+let lowActive = 0;
+const lowConc = () => clampInt(process.env.LG_RATE_LOW_CONC, 2, 1, 16);
+const st = { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, since: Date.now() };
 let timer = null;
 const now = () => Date.now();
 function prune(t) { while (starts.length && t - starts[0] >= WIN) starts.shift(); }
@@ -42,7 +47,8 @@ function pump() {
   timer = null;
   const { rate, conc } = cfg();
   for (;;) {
-    if (!q.length) return;
+    const lowTurn = !q.length && ql.length && lowActive < lowConc();
+    if (!q.length && !lowTurn) return;
     const t = now();
     if (t < restUntil) { schedule(restUntil - t); return; }
     prune(t);
@@ -51,8 +57,9 @@ function pump() {
     const gap = Math.ceil(WIN / rate), last = starts.length ? starts[starts.length - 1] : -Infinity;
     if (t - last < gap) { schedule(gap - (t - last)); return; }
     if (active >= conc) return;   // release 가 다시 부른다
-    const w = q.shift();
+    const w = q.length ? q.shift() : ql.shift();
     starts.push(t); active++; st.started++;
+    if (w.low) { lowActive++; st.lowStarted++; st.lowWaitedMs += t - w.at; }
     st.maxInWindow = Math.max(st.maxInWindow, starts.length);
     st.waitedMs += t - w.at;
     w.go();
@@ -76,22 +83,24 @@ function note(status, retryAfter) {
   } else if (s >= 200 && s < 400) strikes = 0;
 }
 
-/** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만) */
-function acquire() {
+/** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만). opts.low: 낮은 우선순위 줄 */
+function acquire(opts) {
+  const low = !!(opts && typeof opts === 'object' && opts.low);
   return new Promise((resolve) => {
-    q.push({ at: now(), go: () => {
+    (low ? ql : q).push({ at: now(), low, go: () => {
       let done = false;
       resolve((status, retryAfter) => {
         if (done) return; done = true;
-        active--; if (status != null) note(status, retryAfter);
+        active--; if (low) lowActive--;
+        if (status != null) note(status, retryAfter);
         pump();
       });
     } });
     pump();
   });
 }
-async function run(fn) {
-  const release = await acquire();
+async function run(fn, opts) {
+  const release = await acquire(opts);
   try {
     const r = await fn();
     const ra = r && r.headers && (typeof r.headers.get === 'function' ? r.headers.get('retry-after') : r.headers['retry-after']);
@@ -99,12 +108,13 @@ async function run(fn) {
     return r;
   } catch (e) { release(); throw e; }
 }
-function stats() { prune(now()); const { rate, conc } = cfg(); return { ...st, rate, conc, active, queued: q.length, inWindow: starts.length, restingMs: Math.max(0, restUntil - now()) }; }
-function _reset() { starts.length = 0; q.length = 0; active = 0; restUntil = 0; strikes = 0; Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, since: now() }); }
+function stats() { prune(now()); const { rate, conc } = cfg(); return { ...st, rate, conc, lowConc: lowConc(), active, lowActive, queued: q.length, lowQueued: ql.length, inWindow: starts.length, restingMs: Math.max(0, restUntil - now()) }; }
+function _reset() { starts.length = 0; q.length = 0; ql.length = 0; lowActive = 0; active = 0; restUntil = 0; strikes = 0; Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, since: now() }); }
 
 // ── 이 프로세스의 모든 fetch 가 lg.com 으로 갈 때 자동으로 줄을 선다 (부르는 곳을 하나하나 고치지 않아도 빠지지 않게) ──
 let installed = false;
 const HELD = 'x-clia-lg-slot-held';
+const LOW = 'x-clia-lg-low';   // 부른 쪽이 낮은 우선순위로 (catalog.js) — lg.com 으로는 보내지 않는다
 function install() {
   if (installed) return; installed = true;
   const f0 = globalThis.fetch;
@@ -114,9 +124,10 @@ function install() {
       if (!isLgHost(url)) return f0.call(this, input, init);
       const h = new Headers((init && init.headers) || (input && input.headers) || undefined);
       const held = h.get(HELD) === '1'; h.delete(HELD);   // 부른 쪽이 이미 acquire() 로 자리를 잡았다 (응답 시간만 재려고 — lg-probe.js)
+      const low = h.get(LOW) === '1'; h.delete(LOW);
       if (botUa()) { h.set('User-Agent', UA); for (const k of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform']) h.delete(k); }
       if (held) return f0.call(this, input, { ...(init || {}), headers: h });
-      const release = await acquire();
+      const release = await acquire({ low });
       try { const r = await f0.call(this, input, { ...(init || {}), headers: h }); release(r.status, r.headers.get('retry-after')); return r; }
       catch (e) { release(); throw e; }
     };
@@ -148,4 +159,4 @@ async function guardPage(page, { skip } = {}) {
   return page;
 }
 
-module.exports = { UA, HELD, botUa, isLgHost, acquire, run, note, stats, install, guardPage, _reset, _cfg: cfg };
+module.exports = { UA, HELD, LOW, botUa, isLgHost, acquire, run, note, stats, install, guardPage, _reset, _cfg: cfg };

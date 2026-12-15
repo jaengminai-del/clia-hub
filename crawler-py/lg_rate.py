@@ -6,6 +6,7 @@
   slot(url)          with lg_rate.slot(url) as s: ...; s.status = 200   (lg.com 이 아니면 아무것도 안 한다)
   async_slot(url)    async with 버전
   is_lg(url)         lg.com · *.lg.com (+ LG_RATE_HOSTS)
+  LOW                ContextVar — 참이면 이 맥락의 요청은 서버의 낮은 우선순위 줄로 (2026-12-15, 디자이너 앱 카탈로그 · lg_worker.py)
   UA                 화이트리스트에 등록된 User-Agent
   install()          requests · curl_cffi 의 lg.com 요청이 저절로 줄을 서고 UA 를 바꾼다
   guard_context(ctx) / guard_context_sync(ctx)   Playwright · Patchright 브라우저의 lg.com 요청(페이지 · 이미지 · CSS · JS 전부)
@@ -13,6 +14,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import os
 import re
@@ -23,6 +25,8 @@ from contextlib import asynccontextmanager, contextmanager
 from urllib.parse import urlparse
 
 UA = "Mozilla/5.0 (compatible; CLIA-Bot/1.0; +https://clia.lge-d2c.com)"
+# 낮은 우선순위 (서버 lg-rate.js 의 low 줄 — 보통 줄이 비었을 때만). asyncio.to_thread 도 맥락을 그대로 넘긴다
+LOW: contextvars.ContextVar[bool] = contextvars.ContextVar("clia_lg_low", default=False)
 WIN = 1.1   # 1초 창 + 여유 100ms (lg-rate.js 와 같다)
 
 
@@ -119,7 +123,7 @@ def take() -> str | None:
     if base:
         for _ in range(3):
             try:
-                return str(_post(base, {}, 300).get("id") or "")
+                return str(_post(base, {"low": True} if LOW.get() else {}, 300).get("id") or "")
             except Exception:
                 time.sleep(1)
         # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게
