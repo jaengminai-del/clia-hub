@@ -1,7 +1,8 @@
 """lg_worker.py — lg.com 요청 전담 일꾼 (2026-12-01, 장혁 결정: 'Chrome 처럼' 직접 접속, Firecrawl 은 마지막 폴백)
 
 Node(lg-fetch.js)가 한 번 띄워 두고 줄 단위 JSON 으로 맡긴다 (slice-preview 의 Pillow 일꾼과 같은 방식).
-  stdin  {"id", "url", "kind": "html"|"image", "head": bool, "low": bool}   low: lg.com 자리를 낮은 우선순위로 (lg_rate.LOW)
+  stdin  {"id", "url", "kind": "html"|"image", "head": bool, "low": bool, "held": bool}
+         low: lg.com 자리를 낮은 우선순위로 (lg_rate.LOW) · held: 서버가 자리를 이미 받아 둠 — 첫 요청은 줄을 서지 않는다 (lg_rate.HELD)
   stdout {"id", "status", "url" (최종), "ctype", "text" | "b64", "session", "ms", "blocked": bool, "error"?}
          {"event": "cookies", "file": ...}  (브라우저로 쿠키를 새로 받아 저장했을 때 — Node 가 버킷에 올린다)
 
@@ -335,8 +336,10 @@ async def main():
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
 
     async def handle(job):
-        if job.get("low"):   # 디자이너 앱 카탈로그 (catalog.js) — 서버의 낮은 우선순위 줄로. 이 작업(task)의 맥락에만
+        if job.get("low"):   # 디자이너 앱 (lg-proxy.js) — 서버의 낮은 우선순위 줄로. 이 작업(task)의 맥락에만
             lg_rate.LOW.set(True)
+        if job.get("held"):  # 서버가 이미 자리를 받아 둠 — 첫 lg.com 요청은 줄을 다시 서지 않는다 (lg_rate.HELD)
+            lg_rate.HELD.set([True])
         try:
             out = await pool.get(job["url"], job.get("kind") or "html", bool(job.get("head")))
         except Exception as e:  # noqa: BLE001

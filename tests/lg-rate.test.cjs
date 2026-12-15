@@ -109,7 +109,10 @@ test('lg-probe: reads a PDP (product, spec block, images, assets) and spots chal
 test('only the probe may skip the queue with the held-slot header', () => {
   const root = path.join(__dirname, '..'), users = [];
   for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.js'))) if (/\bHELD\b|x-clia-lg-slot-held/.test(fs.readFileSync(path.join(root, f), 'utf8'))) users.push(f);
-  assert.deepEqual(users.sort(), ['lg-probe.js', 'lg-rate.js']);
+  // lg-fetch.js 는 부른 쪽이 자리를 이미 받아 둔 때(held)만 넘긴다 — 그렇게 부르는 곳은 lg-proxy.js 하나 (자리를 먼저 받고 release 한다, 2026-12-15)
+  assert.deepEqual(users.sort(), ['lg-fetch.js', 'lg-probe.js', 'lg-rate.js']);
+  const holders = fs.readdirSync(root).filter((x) => x.endsWith('.js') && x !== 'lg-fetch.js' && /\bheld:\s*(true|!!)/.test(fs.readFileSync(path.join(root, x), 'utf8')));
+  assert.deepEqual(holders, ['lg-proxy.js']);
 });
 
 test('python side (crawler-py/lg_rate.py) on its own: 40 slots at once never exceed 8 in any 1 s', { timeout: 30000 }, (t) => {

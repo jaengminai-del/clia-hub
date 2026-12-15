@@ -26,3 +26,21 @@ def test_low_context_reaches_the_slot_request(monkeypatch):
     asyncio.run(main())
     takes = [b for b in sent if "id" not in b]
     assert sorted(bool(b.get("low")) for b in takes) == [False, False, True]
+
+
+def test_held_slot_skips_the_line_once(monkeypatch):
+    """서버(lg-proxy.js)가 자리를 받아 둔 작업: 첫 lg.com 요청은 줄을 다시 서지 않고, 그 뒤(다시 하기)는 낮은 줄로"""
+    sent = []
+    monkeypatch.setenv("CLIA_LG_SLOT", "http://127.0.0.1:1/api/v1/lg-slot")
+    monkeypatch.setattr(lg_rate, "_post", lambda url, body, timeout: sent.append(body) or {"id": "1"})
+
+    async def job():
+        lg_rate.LOW.set(True)
+        lg_rate.HELD.set([True])
+        for _ in range(2):
+            async with lg_rate.async_slot("https://www.lg.com/uk/sitemap.xml"):
+                pass
+
+    asyncio.run(job())
+    takes = [b for b in sent if "id" not in b]
+    assert takes == [{"low": True}]   # 두 번째 요청만 줄을 섰다
