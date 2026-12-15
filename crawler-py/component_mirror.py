@@ -32,6 +32,25 @@ except Exception:                                     # 폴백 (필터 부재 �
     def is_image_description(t): return False
 
 
+# 화면에 보이는 슬롯 글 (2026-12-15 장혁님 「이런 오류는 있으면 안돼」 — OLED83C6PSA 본문 6줄 누락).
+#   component_parser 가 주는 글은 c-text-contents__eyebrow/headline/bodycopy 같은 화면 슬롯의 글이지 이미지 alt 가 아니다.
+#   그런데 alt 판정(is_image_description)의 문장 규칙이 마케팅 카피에도 걸렸다 — "while preserving", "while making",
+#   "in a bright room", "is shown", "The ... display ..." 등. lg.com TH · SG 표본 141쪽에서 이 판정이 지운 슬롯 글은 모두 보이는 본문이었다.
+#   → 슬롯 글에서는 마크다운 이미지(![alt](url))만 걷고 문장 판정은 하지 않는다. 예전 규칙은 CRAWLER_PARSER_LEGACY=1.
+_MD_IMG_ONLY = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+
+
+def _slot_text(raw: str) -> str:
+    """슬롯 글 → 남길 글 ('' 이면 버림). 각주 · UI 라벨 규칙은 부르는 쪽에서 그대로."""
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    if LEGACY:
+        txt = strip_descriptions(raw).strip()
+        return "" if (not txt or is_image_description(txt)) else txt
+    return re.sub(r"[ \t]{2,}", " ", _MD_IMG_ONLY.sub("", raw)).strip()
+
+
 # ── 노이즈 컴포넌트: 페이지 크롬/추천/지원 영역 (콘텐츠 아님) ──────────────
 NOISE_PREFIX = ("CM", "GN", "AL", "PN", "CS")
 NOISE_IDS = {
@@ -68,9 +87,8 @@ def _ordered_roles(text_list: list, exclude: set = None) -> list:
     (역할별로 모으면 '제목 N개 → 본문 N개' 로 순서가 섞인다 — 글 목록형 블록)"""
     out, seen = [], set()
     for t in (text_list or []):
-        raw = (t.get("text") or "").strip()
-        txt = strip_descriptions(raw).strip() if raw else ""
-        if not txt or is_image_description(txt) or _UI_NOISE_TEXT.match(txt):
+        txt = _slot_text(t.get("text"))
+        if not txt or _UI_NOISE_TEXT.match(txt):
             continue
         key = re.sub(r"\s+", " ", txt.lower())[:120]
         if key in seen or (exclude and key in exclude):
@@ -104,11 +122,8 @@ def _pick_texts_list(text_list: list) -> dict:
     out = {"eyebrow": [], "headline": [], "body": [], "disclaimer": []}
     seen = set()
     for t in (text_list or []):
-        raw = (t.get("text") or "").strip()
-        if not raw:
-            continue
-        txt = strip_descriptions(raw).strip()
-        if not txt or is_image_description(txt):
+        txt = _slot_text(t.get("text"))
+        if not txt:
             continue
         key = re.sub(r"\s+", " ", txt.lower())[:120]
         if key in seen:
