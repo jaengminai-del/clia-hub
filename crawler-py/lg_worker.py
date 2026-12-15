@@ -1,7 +1,7 @@
 """lg_worker.py — lg.com 요청 전담 일꾼 (2026-12-01, 장혁 결정: 'Chrome 처럼' 직접 접속, Firecrawl 은 마지막 폴백)
 
 Node(lg-fetch.js)가 한 번 띄워 두고 줄 단위 JSON 으로 맡긴다 (slice-preview 의 Pillow 일꾼과 같은 방식).
-  stdin  {"id", "url", "kind": "html"|"image", "head": bool}
+  stdin  {"id", "url", "kind": "html"|"image", "head": bool, "low": bool}   low: lg.com 자리를 낮은 우선순위로 (lg_rate.LOW)
   stdout {"id", "status", "url" (최종), "ctype", "text" | "b64", "session", "ms", "blocked": bool, "error"?}
          {"event": "cookies", "file": ...}  (브라우저로 쿠키를 새로 받아 저장했을 때 — Node 가 버킷에 올린다)
 
@@ -206,6 +206,7 @@ class Pool:
         if self.failed_at and time.time() - self.failed_at < COOKIE_RETRY:
             return None
         async def go():
+            lg_rate.LOW.set(False)   # 쿠키 받기는 모두가 기다린다 — 디자이너 요청(low)이 시작했어도 보통 줄로
             try:
                 self.jar = await asyncio.to_thread(browser_cookies, cc)
                 save(self.jar)
@@ -334,6 +335,8 @@ async def main():
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)
 
     async def handle(job):
+        if job.get("low"):   # 디자이너 앱 카탈로그 (catalog.js) — 서버의 낮은 우선순위 줄로. 이 작업(task)의 맥락에만
+            lg_rate.LOW.set(True)
         try:
             out = await pool.get(job["url"], job.get("kind") or "html", bool(job.get("head")))
         except Exception as e:  # noqa: BLE001
