@@ -144,3 +144,37 @@ test('SG card: original text above the images, folded with More, not a change-re
   assert.equal(await pg.locator('#dk .dk-cc.dk-on .an-txa').count(), 0, 'no text mark');
   assert.deepEqual(errors, []);
 });
+
+// 카드 틀 문구 (2026-12-15 장혁님 운영 확인): 작업 나라 기준 — SG = 영어, TH = 태국어 그대로, 나라 없음(옛 작업) = 태국어
+test('market frame text follows the job country', () => {
+  const M = require('../bulk/bulk-market.js');
+  const sg = M.page('shopee', { body: 'x', country: 'sg' }), th = M.page('shopee', { body: 'x', country: 'th' }), old = M.page('shopee', { body: 'x' });
+  assert.ok(sg.includes('Search in Shopee Mall') && sg.includes('>Product Description</h2>') && sg.includes('lang="en"'));
+  assert.ok(!/[฀-๿]/.test(sg), 'no Thai in the SG frame');
+  for (const h of [th, old]) assert.ok(h.includes('ค้นหาใน Shopee Mall') && h.includes('>รายละเอียดสินค้า</h2>') && h.includes('lang="th"'));
+  assert.ok(M.page('lazada', { country: 'SG' }).includes('Search in Lazada'));
+  assert.ok(M.page('tiktok', { country: 'th' }).includes('ค้นหาใน TikTok Shop'));
+});
+
+test('cards: SG frame in English, TH frame in Thai (share link, one-by-one)', { skip: !pw && 'playwright not installed', timeout: 240000 }, async (t) => {
+  let browser;
+  try { browser = await pw.chromium.launch(); } catch (_) { browser = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); }
+  t.after(() => browser.close());
+  for (const [env, search, head] of [[{ FIXTURE_SG: '1' }, 'Search in Shopee Mall', 'Product Description'], [{}, 'ค้นหาใน Shopee Mall', 'รายละเอียดสินค้า']]) {
+    const info = await startServer(t, env);
+    const base = `http://127.0.0.1:${info.port}`;
+    const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const { s } = await cookieOf(base, 'reviewer'); await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+    const pg = await c.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+    await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
+    await pg.waitForSelector('#rv .rv-it .gd-pdp');
+    await pg.locator('.rv-it .gd-pdp').first().click();
+    await pg.waitForSelector('#dk .dk-cc .cm');
+    // 하나씩 보기의 모든 카드 (그리드 칸은 틀 없이 글 · 이미지만)
+    const cards = await pg.$$eval('#dk .cm', (xs) => xs.map((x) => [x.querySelector('.cm-search span').textContent, x.querySelector('.cm-bh').textContent]));
+    assert.ok(cards.length > 0);
+    for (const g of cards) assert.deepEqual(g, [search, head]);
+    assert.deepEqual(errors, []);
+    await c.close();
+  }
+});

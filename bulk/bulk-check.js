@@ -375,7 +375,7 @@
     const el = document.createElement('div'); el.className = 'dk-card';
     const [tx1, tx2] = txParts(it, e);   // 설명 글: 그림 위 · 아래 (엑셀 칸 순서 그대로, 2026-12-14)
     const detail = `${tx1}<div class="ck-imgs">${slices}</div>${tx2}`;
-    const body = (images.length || tx1 || tx2) && window.CliaMarket ? CliaMarket.page(C.job.channel, { body: detail }) : detail;
+    const body = (images.length || tx1 || tx2) && window.CliaMarket ? CliaMarket.page(C.job.channel, { body: detail, country: C.job.country }) : detail;
     el._issues = issues;
     el._content = ckey(it);
     el.innerHTML = `<div class="dk-ph"><div class="dk-sc">${body}</div></div><div class="dk-mo">${e(it.model || '')}</div><div class="dk-st"></div>`;
