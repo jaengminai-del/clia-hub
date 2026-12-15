@@ -38,6 +38,15 @@ IMPERSONATE = os.environ.get("LG_IMPERSONATE") or "chrome"
 SESSION_FILE = Path(os.environ.get("LG_SESSION_FILE") or Path(__file__).resolve().parent.parent / "media-cache" / "lg-sessions.json")
 COOKIE_TTL = 4 * 3600          # 저장한 브라우저 쿠키를 다시 쓰는 시간
 GAP = (0.15, 0.6)              # 세션마다 요청 사이 무작위 간격 (초)
+# 쿠키 받기가 이미지 받기를 붙잡지 않게 (2026-12-15) — 운영 TEST-173(12-14): 브라우저 쿠키 받기가 매번 45초 시간 초과로 끝나는 동안
+#   이미지 요청이 그 45초를 통째로 기다렸다(40~50초 멈춤, 14:47:35 · 14:52:07 · 14:53:39 …). 이제:
+#   COOKIE_WAIT  쿠키를 기다리는 최대 초 — 넘으면 쿠키 없이 먼저 받는다 (받기는 뒤에서 계속, 끝나면 새 세션부터 쓴다)
+#   COOKIE_RETRY 쿠키 받기가 실패하면 이 초 동안은 다시 시도하지 않는다 (실패할 때마다 또 45초를 쓰지 않게)
+COOKIE_WAIT = max(0.0, min(60.0, float(os.environ.get("LG_COOKIE_WAIT") or 8)))
+COOKIE_RETRY = max(0.0, float(os.environ.get("LG_COOKIE_RETRY") or 600))
+# 쿠키 받기 첫 화면에서 lg.com 에 보내지 않을 것 (2026-12-15) — 첫 화면의 그림 · 글꼴까지 lg-rate 줄(초당 8)을 서면
+#   domcontentloaded 가 45초 안에 오지 않았다. Akamai 쿠키(_abck · bm_sz)는 문서와 스크립트로 채워진다. 빈 값이면 아무것도 막지 않음
+WARM_ABORT = {t.strip() for t in (os.environ.get("LG_WARM_ABORT", "image,media,font")).split(",") if t.strip()}
 
 
 import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 안에서 · CLIA-Bot UA (2026-12-14)
@@ -94,6 +103,8 @@ def browser_cookies(cc: str) -> dict:
                     own = True
                 try:
                     lg_rate.guard_context_sync(ctx)
+                    if WARM_ABORT:   # 나중에 건 route 가 먼저 — 그림 · 글꼴은 lg.com 에 보내지 않고 끊고, 나머지는 guard 로 넘긴다
+                        ctx.route("**/*", lambda route, req: route.abort() if req.resource_type in WARM_ABORT else route.fallback())
                     page = ctx.new_page()
                     page.goto(f"https://www.lg.com/{cc}/", wait_until="domcontentloaded", timeout=45000)
                     page.wait_for_timeout(3500)          # Akamai 센서가 쿠키(_abck · bm_sz)를 채우는 시간
@@ -177,7 +188,8 @@ class Pool:
         self.rest_until = 0.0
         self.strikes = 0
         self.refreshing = None
-        self.stats = {"ok": 0, "blocked": 0, "retired": 0, "refresh": 0}
+        self.failed_at = 0.0           # 마지막 쿠키 받기 실패 시각 (COOKIE_RETRY 동안 다시 하지 않음)
+        self.stats = {"ok": 0, "blocked": 0, "retired": 0, "refresh": 0, "refresh_failed": 0, "cookie_skip": 0}
 
     def pick(self) -> Sess:
         live = [s for s in self.sessions if not s.retired]
@@ -185,32 +197,48 @@ class Pool:
             s = Sess(self.jar); self.sessions.append(s); live.append(s)
         return min(live, key=lambda s: s.last)
 
-    async def refresh(self, cc: str):
-        """막혔을 때: 브라우저로 쿠키를 새로 (동시에 여러 번 하지 않게)"""
+    def _start_refresh(self, cc: str):
+        """쿠키 받기를 뒤에서 시작 (동시에 여러 번 하지 않게 · 실패한 뒤 COOKIE_RETRY 동안은 하지 않음) → 그 일 또는 None"""
         if self.mode != "browser":
-            return
+            return None
         if self.refreshing:
-            return await self.refreshing
+            return self.refreshing
+        if self.failed_at and time.time() - self.failed_at < COOKIE_RETRY:
+            return None
         async def go():
             try:
                 self.jar = await asyncio.to_thread(browser_cookies, cc)
                 save(self.jar)
+                self.failed_at = 0.0
                 self.stats["refresh"] += 1
+                for s in self.sessions:   # 새 쿠키는 새 세션부터 — 쿠키 없이 쓰던 세션은 은퇴
+                    if not (s.ua or s.ch):
+                        s.retired = True
             except Exception as e:
-                log(f"[lg-worker] 브라우저 쿠키 실패 {str(e)[:160]}")
+                self.failed_at = time.time()
+                self.stats["refresh_failed"] += 1
+                log(f"[lg-worker] 브라우저 쿠키 실패 {str(e)[:160]} — {int(COOKIE_RETRY)}초 동안 쿠키 없이")
+            finally:
+                self.refreshing = None
         self.refreshing = asyncio.ensure_future(go())
+        return self.refreshing
+
+    async def refresh(self, cc: str, wait: float | None = None):
+        """막혔을 때 · 쿠키가 없을 때: 브라우저로 쿠키를 새로. 최대 wait 초만 기다린다 (None = COOKIE_WAIT). 받기는 뒤에서 계속"""
+        job = self._start_refresh(cc)
+        if job is None:
+            if self.mode == "browser":
+                self.stats["cookie_skip"] += 1
+            return
         try:
-            await self.refreshing
-        finally:
-            self.refreshing = None
+            await asyncio.wait_for(asyncio.shield(job), COOKIE_WAIT if wait is None else wait)
+        except asyncio.TimeoutError:
+            self.stats["cookie_skip"] += 1
 
     async def get(self, url: str, kind: str, head: bool) -> dict:
         cc = country_of(url)
         if self.mode == "browser" and not self.jar.get("cookies"):
-            await self.refresh(cc)
-            for s in self.sessions:
-                if not s.uses:
-                    s.retired = True
+            await self.refresh(cc)   # 최대 COOKIE_WAIT 초 — 못 받으면 쿠키 없이 (예전: 끝날 때까지, 실패하면 요청마다 또 45초)
         last = None
         for attempt in range(ATTEMPTS):
             async with self.sem:
