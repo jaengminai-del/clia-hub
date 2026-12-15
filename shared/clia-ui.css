@@ -956,9 +956,14 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .clia-admin .ba th.em { z-index: 3; }
 .clia-admin .ba .clia-input { height: 34px; padding: 0 8px; font-size: 13px; border-radius: 8px; }
 .clia-admin .ba .pwbox .clia-input { padding-right: 36px; width: 150px; }
-.clia-admin .ba .clia-input.bad, .clia-admin .ba .flags.bad { border-color: var(--clia-brand); box-shadow: 0 0 0 1px var(--clia-brand); }
-.clia-admin .ba .flags { display: inline-flex; gap: 8px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; }
-.clia-admin .ba .flags label { display: inline-flex; gap: 4px; align-items: center; }
+.clia-admin .ba .clia-input.bad { border-color: var(--clia-brand); box-shadow: 0 0 0 1px var(--clia-brand); }
+/* 볼 수 있는 법인 드롭다운 (2026-12-15): 칸에는 버튼 하나 · 목록은 body 에 떠서 표 밖으로 */
+.clia-admin .ba .ba-dd { width: 150px; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clia-admin .ba .ba-dd:disabled { cursor: default; color: var(--clia-gray-500); background-color: var(--clia-gray-50); }
+.ba-ddpop { position: fixed; z-index: 1000; min-width: 200px; padding: 6px; background: #fff; border: 1px solid var(--clia-gray-200); border-radius: 10px; box-shadow: 0 8px 24px rgba(38, 38, 38, .16); font: 400 13px var(--clia-font); color: var(--clia-gray-900); }
+.ba-ddpop label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.ba-ddpop label:hover { background: var(--clia-gray-50); }
+.ba-ddpop hr { border: 0; border-top: 1px solid var(--clia-gray-100); margin: 4px 0; }
 .clia-admin .ba tr.gh td { background: var(--clia-gray-50); border-top: 1px solid var(--clia-gray-200); }
 .clia-admin .ba tr.gh td.em b { display: block; padding: 8px 2px 0; }
 .clia-admin .ba tr.done td { background: var(--clia-gray-50); color: var(--clia-gray-500); }
