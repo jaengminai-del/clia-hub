@@ -937,7 +937,7 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 
 /* 계정 여러 개 한 번에 만들기 · 비밀번호 직접 정하기 (2026-12-15) — admin/accounts/ (모양은 여기만 — admin.css 는 배치만) */
 .clia-admin .clia-modal-box [hidden] { display: none !important; }
-.clia-admin .clia-modal-box.wide { width: min(1480px, 100%); }
+.clia-admin .clia-modal-box.wide { width: 100%; max-height: calc(100vh - 32px); }   /* 2단계 표: 창 폭 최대 */
 .clia-admin .pwbox { position: relative; display: flex; align-items: center; }
 .clia-admin .pwbox .clia-input { padding-right: 40px; }
 .clia-admin .pwbox .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--clia-gray-500); cursor: pointer; border-radius: 6px; }
@@ -980,3 +980,13 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .clia-admin .ba [data-f="first"], .clia-admin .ba [data-f="last"] { width: 110px; }
 .clia-admin .ba [data-f="team"] { width: 130px; }
 .clia-admin .ba [data-pwdone] { width: 150px; }
+/* 여러 계정 2단계 (2026-12-15): 단계 표시 「1 Emails · 2 Accounts」 — 지금 단계만 진하게 */
+.clia-admin .ba-steps { display: flex; gap: 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--clia-gray-500); }
+.clia-admin .ba-steps li { display: inline-flex; align-items: center; gap: 6px; }
+.clia-admin .ba-steps b { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--clia-gray-200); color: var(--clia-gray-700); font-size: 12px; font-weight: 700; }
+.clia-admin .ba-steps li.on { color: var(--clia-gray-900); font-weight: 600; }
+.clia-admin .ba-steps li.on b { background: var(--clia-brand); color: #fff; }
+.clia-admin textarea.ba-paste { min-height: 300px; }
+.clia-admin .clia-modal-box.wide .ba-wrap { max-height: calc(100vh - 330px); }
+.clia-admin #mW > div { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
+.clia-admin #mW > div[hidden] { display: none; }
