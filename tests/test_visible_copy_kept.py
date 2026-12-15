@@ -85,3 +85,54 @@ class VisibleCopyKept(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def production_path():
+    """운영 빠른 경로와 같은 순서 (pdp_pipeline_sl.main): 컴포넌트 → mirror → 갤러리 → 최종 정리(_polish_mirror) → 누락 점검."""
+    import contextlib
+    import io
+    import aem_model
+    old, old_am = cp.GEN2, getattr(aem_model, "GEN2", False)
+    try:
+        import pdp_pipeline_sl as PL
+        cp.GEN2 = aem_model.GEN2 = True         # 운영 파이프라인이 켜는 것과 같게 — 끝나면 되돌린다
+        html = FIX.read_text(encoding="utf-8")
+        url = "https://www.lg.com/sg/tvs-soundbars/oled-evo/oled83c6psa/"
+        with contextlib.redirect_stdout(io.StringIO()):
+            m = PL.build_from_components(PL.parse_html_components(html), PL._html_product_title(html, url), "https://www.lg.com")
+            PL._attach_gallery(m, html, "https://www.lg.com")
+            PL._polish_mirror(m, html)
+            PL._clean_media(m)
+            qa = PL.content_checks(m, html)
+        return dict(m, _gen=PL.MIRROR_GEN), qa["coverage"]
+    finally:
+        cp.GEN2, aem_model.GEN2 = old, old_am
+
+
+class ProductionPathKeepsCopy(unittest.TestCase):
+    """#241 뒤 운영 재크롤(2026-12-15T14:16Z)에서 남은 것: 최종 정리(make_mirror.sanitize_texts)가 같은 alt 판정으로
+    섹션 text 를 다시 지웠다 → ① 그 줄뿐인 섹션(ST0003:18 부제)이 통째로 사라짐 ② 미리보기(text_roles)엔 있는데
+    누락 점검(text)은 6개 모두 '빠짐' — 리뷰 화면 경고 · 셀 내보내기 409."""
+
+    def test_coverage_counts_nothing_missing(self):
+        _, cov = production_path()
+        self.assertEqual(cov["texts_missing"], 0, [x["text"][:60] for x in cov["missing_texts"]])
+
+    def test_preview_has_all_six_and_the_subtitle_section(self):
+        m, _ = production_path()
+        out = H.unescape(generate(m, medium="shopee_lazada", fragment=True))
+        for s in SIX:
+            self.assertEqual(out.count(s), 1, s)
+        sub = [s for s in m["sections"] if SIX[2] in json.dumps(s.get("text_roles"), ensure_ascii=False)]
+        self.assertEqual(len(sub), 1, "ST0003 subtitle keeps its own section")
+        self.assertIn(SIX[2], sub[0]["text"], "text (what coverage reads) matches text_roles (what the preview draws)")
+
+    def test_sanitize_still_strips_old_path_alt_text(self):
+        import make_mirror as M
+        mm = {"sections": [
+            {"text": "## Title\n![A man sits on a sofa](u.jpg)\nKeeps crisp while reducing wrinkles", "text_roles": [], "media": []},
+            {"text": "A family sits together on a sofa in a bright living room, holding a remote while watching TV.", "media": [{"pc_url": "x"}]},
+            {"text": "![only an image](y.jpg)", "text_roles": [], "media": []},
+        ]}
+        M.sanitize_texts(mm)
+        self.assertEqual([s["text"] for s in mm["sections"]], ["## Title\nKeeps crisp while reducing wrinkles", ""])

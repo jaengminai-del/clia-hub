@@ -938,6 +938,9 @@ def pair_title_image(mirror: dict) -> int:
     return paired
 
 
+_MD_IMG_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+
+
 def sanitize_texts(mirror: dict) -> int:
     """최종 방어 패스 — 모든 섹션 text에서 이미지 alt 묘사문·마크다운 이미지를 제거.
 
@@ -945,12 +948,28 @@ def sanitize_texts(mirror: dict) -> int:
     캡션 섹션 신설 등)로 뒤늦게 유입된 묘사문까지 일괄 제거한다. 모든 섹션 조립·병합·
     재귀속이 끝난 뒤(파이프라인 최후반) 1회 호출한다. 텍스트·미디어 모두 빈 섹션은 제거.
     """
+    try:
+        from component_parser import LEGACY
+    except Exception:
+        LEGACY = False
     changed = 0
     for s in mirror.get("sections", []):
         t = s.get("text", "") or ""
         if not t:
             continue
-        c = strip_descriptions(t)
+        # 화면 슬롯에서 읽은 섹션(text_roles 가 있음 — 컴포넌트 · 페이지 모델 경로)은 마크다운 이미지만 걷는다.
+        #   글은 lg.com 화면에 보이는 카피라 alt 문장 판정을 하지 않는다 (component_mirror._slot_text 와 같은 규칙, 2026-12-15).
+        #   예전에는 여기서 "while making …" 같은 카피가 지워져 미리보기(text_roles)와 누락 점검(text)이 어긋나고,
+        #   그 줄뿐인 섹션(OLED83C6PSA ST0003:18 부제)은 통째로 사라졌다.
+        if s.get("text_roles") is not None and not LEGACY:
+            lines = []
+            for x in t.split("\n"):
+                y = _MD_IMG_RE.sub("", x).rstrip()
+                if y.strip() or not x.strip():      # 마크다운 이미지만 있던 줄은 뺀다 · 원래 빈 줄은 둔다
+                    lines.append(y)
+            c = "\n".join(lines)
+        else:
+            c = strip_descriptions(t)
         if c != t:
             s["text"] = c
             changed += 1
