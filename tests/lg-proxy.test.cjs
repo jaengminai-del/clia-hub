@@ -114,39 +114,81 @@ test('redirect off lg.com, too large, timeout, busy', async (t) => {
   const slow = [post({ url: 'https://www.lg.com/uk/slow/1' }), post({ url: 'https://www.lg.com/uk/slow/2' })];
   await new Promise((res) => setTimeout(res, 100));
   r = await post({ url: 'https://www.lg.com/uk/ok/' });
-  assert.equal(r.status, 429); assert.equal(r.headers.get('retry-after'), '2');
+  assert.equal(r.status, 429); assert.equal((await r.json()).error, 'busy'); assert.ok(+r.headers.get('retry-after') >= 2);
   const [a] = await Promise.all(slow);
   assert.equal(a.status, 504); assert.equal((await a.json()).error, 'timeout');
   await new Promise((res) => setTimeout(res, 600));   // 늦은 lg.com 응답이 끝나야 자리가 빈다
   assert.equal((await post({ url: 'https://www.lg.com/uk/ok/' })).status, 200);
 });
 
-test('lg-rate: low priority starts only when the normal line is empty, and at most LG_RATE_LOW_CONC at once', async () => {
+const maxIn1s = (ts) => { let m = 0, j = 0; ts = ts.slice().sort((a, b) => a - b); for (let i = 0; i < ts.length; i++) { while (ts[i] - ts[j] >= 1000) j++; m = Math.max(m, i - j + 1); } return m; };
+
+test('lg-rate: the low line never starves — a share per 1-second window even while the normal line stays full; cap of 10/s holds', async () => {
   delete require.cache[require.resolve('../lg-rate')];
   const r = require('../lg-rate'); r._reset();
-  process.env.LG_RATE = '10';
-  const order = [];
-  let lowNow = 0, lowMax = 0;
+  const ts = [], lowTs = [], normTs = [];
+  let lowNow = 0, lowMax = 0, stop = false;
+  // 크롤: 보통 줄을 늘 30개 이상으로 채운다 (운영 12-15: queued 38)
+  const crawl = async () => { while (!stop) { const rel = await r.acquire(); const t = Date.now(); ts.push(t); normTs.push(t); await new Promise((x) => setTimeout(x, 40)); rel(200); } };
+  const crawlers = Array.from({ length: 34 }, crawl);
+  await new Promise((x) => setTimeout(x, 200));
+  const t0 = Date.now();
   const lows = Array.from({ length: 6 }, (_, i) => r.acquire({ low: true }).then(async (rel) => {
-    order.push(`L${i}`); lowNow++; lowMax = Math.max(lowMax, lowNow);
-    await new Promise((x) => setTimeout(x, 150)); lowNow--; rel(200);
+    const t = Date.now(); ts.push(t); lowTs.push(t - t0); lowNow++; lowMax = Math.max(lowMax, lowNow);
+    await new Promise((x) => setTimeout(x, 300)); lowNow--; rel(200);
   }));
-  const normals = Array.from({ length: 6 }, (_, i) => r.acquire().then(async (rel) => { order.push(`N${i}`); await new Promise((x) => setTimeout(x, 30)); rel(200); }));
-  await Promise.all([...lows, ...normals]);
-  // 줄을 선 순간에 보통 줄이 비어 있었으면 낮은 요청이 하나 먼저 시작할 수 있다 (L0). 그 뒤로는 보통이 모두 먼저
-  const firstNormalsDone = order.indexOf('N5');
-  const lowsBefore = order.slice(0, firstNormalsDone).filter((x) => x.startsWith('L')).length;
-  assert.ok(lowsBefore <= 1, `order ${order.join(' ')}`);
-  assert.ok(lowMax <= 2, `low in flight ${lowMax}`);
+  await Promise.all(lows);
+  stop = true; await Promise.all(crawlers);
+  assert.ok(r.stats().queued >= 0);
   assert.equal(r.stats().lowStarted, 6);
-  delete process.env.LG_RATE;
+  assert.ok(lowTs[0] < 1500, `first low started after ${lowTs[0]}ms`);
+  assert.ok(lowTs[5] < 9000, `6 lows took ${lowTs[5]}ms`);
+  assert.ok(lowMax <= 2, `low in flight ${lowMax}`);
+  assert.ok(maxIn1s(ts) <= 8, `max ${maxIn1s(ts)} in 1s`);
+  // 크롤 몫: 낮은 줄이 가져간 것은 6개뿐 — 같은 시간 동안 보통 줄은 계속 돌았다
+  const during = normTs.filter((t) => t >= t0 && t <= t0 + lowTs[5]).length;
+  assert.ok(during >= Math.floor((lowTs[5] / 1100) * 8) - 6 - 2, `crawl kept ${during} starts`);
   r._reset();
 });
 
-test('end to end through lg-fetch (plain): CLIA-Bot UA, waits in the low line, crawl traffic goes first', async (t) => {
+test('lg-rate: a request that waits too long leaves the line and never reaches lg.com', async () => {
+  delete require.cache[require.resolve('../lg-rate')];
+  const r = require('../lg-rate'); r._reset();
+  process.env.LG_RATE_LOW_CONC = '1';
+  const hold = await r.acquire({ low: true });                    // 낮은 자리 하나를 쥐고 있는 동안
+  const normals = Array.from({ length: 3 }, () => r.acquire().then((rel) => rel(200)));
+  await assert.rejects(r.acquire({ low: true, maxWaitMs: 300 }), (e) => e.queueTimeout === true);
+  assert.equal(r.stats().lowQueued, 0, 'left the line');
+  assert.equal(r.stats().lowExpired, 1);
+  hold(200); await Promise.all(normals);
+  assert.equal(r.stats().lowStarted, 1, 'the expired one never started');
+  delete process.env.LG_RATE_LOW_CONC;
+  r._reset();
+});
+
+test('proxy: long queue → 429 queue_busy with Retry-After instead of waiting 45s; X-Queue-Ms and X-LG-Ms split the time', async (t) => {
+  process.env.LG_PROXY_TOKEN = TOKEN; process.env.LG_PROXY_QUEUE_MS = '600';
+  t.after(() => { delete process.env.LG_PROXY_QUEUE_MS; });
+  const px = fresh();
+  let open = true;
+  px.acquire = (ms) => (open ? Promise.resolve(() => {}) : new Promise((_, no) => setTimeout(() => no(Object.assign(new Error('q'), { queueTimeout: true })), ms)));
+  px.fetch = async (url) => { await new Promise((x) => setTimeout(x, 120)); return { statusCode: 200, url, html: 'ok' }; };
+  const post = await serve(t, px.router);
+  let r = await post({ url: 'https://www.lg.com/uk/sitemap.xml' });
+  assert.equal(r.status, 200);
+  assert.ok(+r.headers.get('x-lg-ms') >= 100 && +r.headers.get('x-queue-ms') < 100, `${r.headers.get('x-queue-ms')} / ${r.headers.get('x-lg-ms')}`);
+  open = false;
+  const t0 = Date.now();
+  r = await post({ url: 'https://www.lg.com/th/sitemap.xml' });
+  assert.equal(r.status, 429); assert.equal((await r.json()).error, 'queue_busy');
+  assert.ok(Date.now() - t0 < 2000, 'answered quickly');
+  assert.ok(+r.headers.get('retry-after') >= 2);
+});
+
+test('end to end through lg-fetch (plain): one slot per request (held), CLIA-Bot UA, designer starts while crawl keeps the line full', async (t) => {
   const seen = [];
   const lg = http.createServer((req, res) => {
-    seen.push({ path: req.url, ua: req.headers['user-agent'], low: req.headers['x-clia-lg-low'] });
+    seen.push({ path: req.url, ua: req.headers['user-agent'], low: req.headers['x-clia-lg-low'], held: req.headers['x-clia-lg-slot-held'], t: Date.now() });
     setTimeout(() => { if (/\.jpg$/.test(req.url)) { res.setHeader('Content-Type', 'image/jpeg'); res.end(JPG); } else { res.setHeader('Content-Type', 'text/html'); res.end('<html>pdp</html>'); } }, 20);
   });
   await new Promise((r) => lg.listen(0, '127.0.0.1', r));
@@ -163,17 +205,28 @@ test('end to end through lg-fetch (plain): CLIA-Bot UA, waits in the low line, c
   const rate = require('../lg-rate'); rate._reset(); rate.install();
   t.after(() => { globalThis.fetch = f0; delete process.env.LG_VIA; delete process.env.LG_FIRECRAWL_FALLBACK; rate._reset(); });
   const post = await serve(t, px.router);
-  // 크롤 · 벌크가 lg.com 요청 12개를 줄 세운 상태에서 디자이너 요청 2개
-  const crawl = Array.from({ length: 12 }, (_, i) => fetch(`https://www.lg.com/th/crawl/${i}/`).then((x) => x.text()));
-  const d1 = post({ url: 'https://www.lg.com/uk/tvs/oled83b65la/' });
-  const d2 = post({ url: 'https://www.lg.com/content/dam/channel/wcms/th/a.jpg' });
-  const [r1, r2] = await Promise.all([d1, d2]); await Promise.all(crawl);
+  // 크롤 · 벌크가 lg.com 요청 40개를 줄 세운 상태에서 디자이너 요청 2개
+  const crawl = Array.from({ length: 40 }, (_, i) => fetch(`https://www.lg.com/th/crawl/${i}/`).then((x) => x.text()));
+  await new Promise((x) => setTimeout(x, 50));
+  const t0 = Date.now();
+  const [r1, r2] = await Promise.all([post({ url: 'https://www.lg.com/uk/sitemap.xml' }), post({ url: 'https://www.lg.com/content/dam/channel/wcms/th/a.jpg' })]);
+  const designerMs = Date.now() - t0;
+  await Promise.all(crawl);
   assert.equal(r1.status, 200); assert.equal(await r1.text(), '<html>pdp</html>');
   assert.equal(r2.status, 200); assert.ok(Buffer.from(await r2.arrayBuffer()).equals(JPG));
+  assert.ok(designerMs < 3000, `designer done in ${designerMs}ms while 40 crawl requests were queued`);
+  assert.ok(rate.stats().queued === 0);
+  assert.equal(seen.length, 42, 'one lg.com request per proxy call');
+  assert.equal(rate.stats().started, 42, 'each counted once (held slot, not twice)');
   assert.ok(seen.every((x) => x.ua === rate.UA), 'CLIA-Bot UA');
-  assert.ok(seen.every((x) => x.low === undefined), 'the low marker never leaves the server');
-  const lastCrawl = Math.max(...seen.map((x, i) => (/\/crawl\//.test(x.path) ? i : -1)));
-  const firstDesigner = seen.findIndex((x) => !/\/crawl\//.test(x.path));
-  assert.ok(firstDesigner > lastCrawl - 1, `designer requests after crawl: ${seen.map((x) => x.path).join(' ')}`);
-  assert.equal(rate.stats().lowStarted, 2);
+  assert.ok(seen.every((x) => x.low === undefined && x.held === undefined), 'internal markers never leave the server');
+  assert.ok(maxIn1s(seen.map((x) => x.t)) <= 8);
+  // stats: 낮은 줄 시작 수 · 평균 대기 · 최근 1분
+  const base = (await post({ url: 'https://example.com/' })).url.replace(/\/api\/v1\/lg-proxy$/, '');
+  const st = await (await fetch(`${base}/api/v1/lg-proxy/stats`, { headers: { 'x-lg-proxy-token': TOKEN } })).json();
+  assert.equal(st.lgRate.lowStarted, 2);
+  assert.equal(st.lastMinute.done, 2);
+  for (const k of ['avgQueueMs', 'avgLgMs', 'queueTimeouts']) assert.equal(typeof st[k], 'number', k);
+  for (const k of ['lowAvgWaitMs', 'lowMaxWaitMs', 'lowOldestWaitMs', 'lowExpired']) assert.equal(typeof st.lgRate[k], 'number', k);
+  assert.deepEqual(Object.keys(st.lgRate.lastMinute).sort(), ['low', 'normal']);
 });

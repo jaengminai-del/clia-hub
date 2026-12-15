@@ -27,6 +27,9 @@ from urllib.parse import urlparse
 UA = "Mozilla/5.0 (compatible; CLIA-Bot/1.0; +https://clia.lge-d2c.com)"
 # 낮은 우선순위 (서버 lg-rate.js 의 low 줄 — 보통 줄이 비었을 때만). asyncio.to_thread 도 맥락을 그대로 넘긴다
 LOW: contextvars.ContextVar[bool] = contextvars.ContextVar("clia_lg_low", default=False)
+# 부른 쪽(서버 lg-proxy.js)이 이미 서버 줄에서 자리를 받아 둠 — 이 맥락의 첫 lg.com 요청 한 번만 줄을 서지 않는다 (그 뒤 다시 하기는 줄을 선다).
+#   값은 [True] 같은 한 칸 목록: 첫 take() 가 False 로 바꾼다 (2026-12-15)
+HELD: contextvars.ContextVar = contextvars.ContextVar("clia_lg_held", default=None)
 WIN = 1.1   # 1초 창 + 여유 100ms (lg-rate.js 와 같다)
 
 
@@ -119,6 +122,10 @@ def _post(url: str, body: dict, timeout: float):
 
 def take() -> str | None:
     """자리 하나 (기다린다) → 돌려줄 id. 서버가 없으면 이 프로세스의 줄"""
+    h = HELD.get()
+    if h and h[0]:
+        h[0] = False
+        return None
     base = os.environ.get("CLIA_LG_SLOT")
     if base:
         for _ in range(3):

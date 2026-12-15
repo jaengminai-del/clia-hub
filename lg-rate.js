@@ -10,8 +10,11 @@
  *       복제본을 늘리면 각자 따로 세니 LG_RATE 를 복제본 수로 나눠야 한다 (예: 2개면 LG_RATE=4).
  *
  *   acquire(opts?)        → release(status?, retryAfter?)  — 줄을 서고, 끝나면 반드시 release
- *                           opts.low: 낮은 우선순위 (2026-12-15, 디자이너 앱 카탈로그 — catalog.js). 보통 줄이 비었을 때만 시작하고,
- *                           동시에 LG_RATE_LOW_CONC(기본 2) 개까지만. 상한(초당 · 동시)은 같은 숫자를 함께 센다 → 크롤 · 벌크가 밀리지 않는다
+ *                           opts.low: 낮은 우선순위 (디자이너 앱 — lg-proxy.js). 상한(초당 · 동시)은 보통 줄과 같은 숫자를 함께 센다.
+ *                             보통 줄이 비었으면 바로. 보통 줄이 차 있어도 굶지 않게 (2026-12-15 운영: 크롤 · 캡처가 줄을 늘 채워 lowStarted 0):
+ *                             1초 창마다 LG_RATE_LOW_SHARE(기본 1)개는 낮은 줄이 먼저 — 오래 기다린 요청(LG_RATE_LOW_AGE_MS, 기본 8초)은 +1개까지.
+ *                             동시에는 LG_RATE_LOW_CONC(기본 2)개까지 → 바쁠 때 크롤 · 벌크 몫은 초당 8 중 약 7
+ *                           opts.maxWaitMs: 그 안에 자리를 못 받으면 줄에서 빠지고 queueTimeout 오류 (빠진 요청은 lg.com 에 가지 않는다)
  *   run(url, fn)          → fn() 을 줄 안에서 (결과의 status · headers 를 보고 쉬기)
  *   isLgHost(url)         → lg.com · *.lg.com · LG 이미지 호스트
  *   UA                    → 화이트리스트에 등록된 User-Agent (모든 경로가 이것을 쓴다)
@@ -36,19 +39,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starts = [];   // 최근 1초 안의 시작 시각 (오름차순)
 let active = 0, restUntil = 0, strikes = 0;
 const q = [];    // 보통 (크롤 · 벌크 · 슬라이스 …)
-const ql = [];   // 낮음 (디자이너 앱 카탈로그) — q 가 비었을 때만
+const ql = [];   // 낮음 (디자이너 앱 — lg-proxy.js)
 let lowActive = 0;
 const lowConc = () => clampInt(process.env.LG_RATE_LOW_CONC, 2, 1, 16);
-const st = { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, since: Date.now() };
+const lowShare = () => clampInt(process.env.LG_RATE_LOW_SHARE, 1, 1, 5);          // 1초 창마다 낮은 줄이 먼저 가는 수 (보통 줄이 차 있어도)
+const lowAgeMs = () => clampInt(process.env.LG_RATE_LOW_AGE_MS, 8000, 100, 600000); // 이만큼 기다린 낮은 요청은 창마다 +1 (lg-proxy 줄 대기 상한 10초 전에 — 바쁠 때 크롤 몫을 지키려고 늦게)
+const lowStarts = [];   // 최근 1초 창 안의 낮은 줄 시작 시각
+const recent = { normal: [], low: [] };   // 최근 1분 시작 시각 (stats)
+const st = { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, lowMaxWaitMs: 0, lowExpired: 0, since: Date.now() };
 let timer = null;
 const now = () => Date.now();
-function prune(t) { while (starts.length && t - starts[0] >= WIN) starts.shift(); }
+function prune(t) {
+  while (starts.length && t - starts[0] >= WIN) starts.shift();
+  while (lowStarts.length && t - lowStarts[0] >= WIN) lowStarts.shift();
+  for (const a of [recent.normal, recent.low]) while (a.length && t - a[0] >= 60000) a.shift();
+}
+// 다음은 낮은 줄인가: 보통 줄이 비었으면 · 이번 창의 낮은 몫이 남았으면 (오래 기다렸으면 +1)
+function lowNext(t) {
+  if (!ql.length || lowActive >= lowConc()) return false;
+  if (!q.length) return true;
+  const share = lowShare() + (t - ql[0].at >= lowAgeMs() ? 1 : 0);
+  return lowStarts.length < share;
+}
 function pump() {
   timer = null;
   const { rate, conc } = cfg();
   for (;;) {
-    const lowTurn = !q.length && ql.length && lowActive < lowConc();
-    if (!q.length && !lowTurn) return;
+    if (!q.length && !(ql.length && lowActive < lowConc())) return;
     const t = now();
     if (t < restUntil) { schedule(restUntil - t); return; }
     prune(t);
@@ -57,9 +74,12 @@ function pump() {
     const gap = Math.ceil(WIN / rate), last = starts.length ? starts[starts.length - 1] : -Infinity;
     if (t - last < gap) { schedule(gap - (t - last)); return; }
     if (active >= conc) return;   // release 가 다시 부른다
-    const w = q.length ? q.shift() : ql.shift();
+    const w = lowNext(t) ? ql.shift() : q.shift();
+    if (!w) return;
+    if (w.timer) clearTimeout(w.timer);
     starts.push(t); active++; st.started++;
-    if (w.low) { lowActive++; st.lowStarted++; st.lowWaitedMs += t - w.at; }
+    if (w.low) { lowActive++; lowStarts.push(t); recent.low.push(t); st.lowStarted++; st.lowWaitedMs += t - w.at; st.lowMaxWaitMs = Math.max(st.lowMaxWaitMs, t - w.at); }
+    else recent.normal.push(t);
     st.maxInWindow = Math.max(st.maxInWindow, starts.length);
     st.waitedMs += t - w.at;
     w.go();
@@ -83,11 +103,13 @@ function note(status, retryAfter) {
   } else if (s >= 200 && s < 400) strikes = 0;
 }
 
-/** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만). opts.low: 낮은 우선순위 줄 */
+/** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만). opts.low: 낮은 우선순위 줄 · opts.maxWaitMs: 기다림 상한 */
 function acquire(opts) {
-  const low = !!(opts && typeof opts === 'object' && opts.low);
-  return new Promise((resolve) => {
-    (low ? ql : q).push({ at: now(), low, go: () => {
+  const o = opts && typeof opts === 'object' ? opts : {};
+  const low = !!o.low, maxWait = Number(o.maxWaitMs) || 0;
+  return new Promise((resolve, reject) => {
+    const line = low ? ql : q;
+    const w = { at: now(), low, go: () => {
       let done = false;
       resolve((status, retryAfter) => {
         if (done) return; done = true;
@@ -95,7 +117,18 @@ function acquire(opts) {
         if (status != null) note(status, retryAfter);
         pump();
       });
-    } });
+    } };
+    if (maxWait > 0) {
+      w.timer = setTimeout(() => {   // 아직 줄에 있으면 빠진다 — lg.com 에 가지 않는다
+        const i = line.indexOf(w);
+        if (i < 0) return;
+        line.splice(i, 1);
+        if (low) st.lowExpired++;
+        reject(Object.assign(new Error(`lg.com queue wait over ${maxWait}ms`), { queueTimeout: true, waitedMs: now() - w.at }));
+        pump();
+      }, maxWait);
+    }
+    line.push(w);
     pump();
   });
 }
@@ -108,8 +141,17 @@ async function run(fn, opts) {
     return r;
   } catch (e) { release(); throw e; }
 }
-function stats() { prune(now()); const { rate, conc } = cfg(); return { ...st, rate, conc, lowConc: lowConc(), active, lowActive, queued: q.length, lowQueued: ql.length, inWindow: starts.length, restingMs: Math.max(0, restUntil - now()) }; }
-function _reset() { starts.length = 0; q.length = 0; ql.length = 0; lowActive = 0; active = 0; restUntil = 0; strikes = 0; Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, since: now() }); }
+function stats() {
+  const t = now(); prune(t); const { rate, conc } = cfg();
+  return { ...st, rate, conc, lowConc: lowConc(), lowShare: lowShare(), lowAgeMs: lowAgeMs(), active, lowActive, queued: q.length, lowQueued: ql.length,
+    lowAvgWaitMs: st.lowStarted ? Math.round(st.lowWaitedMs / st.lowStarted) : 0, lowOldestWaitMs: ql.length ? t - ql[0].at : 0,
+    lastMinute: { normal: recent.normal.length, low: recent.low.length }, inWindow: starts.length, restingMs: Math.max(0, restUntil - t) };
+}
+function _reset() {
+  for (const w of [...q, ...ql]) if (w.timer) clearTimeout(w.timer);
+  starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; ql.length = 0; lowActive = 0; active = 0; restUntil = 0; strikes = 0;
+  Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, lowMaxWaitMs: 0, lowExpired: 0, since: now() });
+}
 
 // ── 이 프로세스의 모든 fetch 가 lg.com 으로 갈 때 자동으로 줄을 선다 (부르는 곳을 하나하나 고치지 않아도 빠지지 않게) ──
 let installed = false;
