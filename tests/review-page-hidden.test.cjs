@@ -36,7 +36,7 @@ test('every Review entry reads the flag; bulk screens do not', () => {
   assert.match(hub, /function openReview\(\)\{\n\s*if\(!REVIEW_PAGE_ON\(\)/, 'openReview is a no-op while off');
   assert.match(hub, /railReview'\);r\.style\.display=REVIEW_PAGE_ON\(\)&&/);
   for (const m of auth.matchAll(/review\.read'\)[^;]*/g)) assert.match(m[0], /REVIEW_PAGE_ON\(\)/, m[0]);
-  assert.match(builder, /st === 'pending' && url && reviewPageOn\(url\) \? reviewUrl\(url\)/);
+  assert.match(builder, /st === 'pending' && url && reviewPageOn\(\) \? reviewUrl\(url\)/);
   for (const f of fs.readdirSync(path.join(ROOT, 'bulk'))) {
     if (/\.(js|html)$/.test(f)) assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'bulk', f), 'utf8'), /CLIA_FLAGS|clia-flags/, `bulk/${f}`);
   }

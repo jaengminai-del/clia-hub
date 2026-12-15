@@ -452,27 +452,27 @@ function pollList(){clearTimeout(listTimer);const pend=DATA.flatMap(p=>CHS.map(c
 async function load(quiet){
   try{await loadList(quiet);}finally{if(window.CliaGate)CliaGate.ready('review');}   // 첫 목록 전엔 빈 표 · 「0」 탭을 안 보인다 (shared/clia-gate.js) — 실패 문구는 보인다
 }
-// 나라별로 잠시 숨김 (2026-12-15 장혁님: 싱가포르) — shared/clia-flags.js reviewHide 한 곳. 화면 대신 짧은 안내만, 데이터 · 기록은 그대로
+// 법인 단독 목록 화면만 잠시 숨김 (2026-12-15 장혁님: 싱가포르) — shared/clia-flags.js reviewHide 한 곳. 목록 대신 짧은 안내만.
+//   상품 하나를 바로 여는 것(벌크 Compare with LG.com · 공유 링크 · 빌더 배지 ?url=)은 TH 와 똑같이 연다. 데이터 · 기록은 그대로
+let DEEP=!!qs.get('url');   // 상품 하나로 바로 들어온 것 — 닫으면 목록 대신 안내
 const hiddenFor=c=>!!(c&&window.CLIA_REVIEW_HIDDEN&&window.CLIA_REVIEW_HIDDEN(c));
-const urlCountry=u=>((/lg\.com\/([a-z]{2})(?:_[a-z]{2})?\//i.exec(u||'')||[])[1]||'').toLowerCase();
 function showHidden(){C=null;G=null;clearTimeout(itemTimer);clearTimeout(listTimer);document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='vHide'));$('hideTx').textContent=t('notAvail');$('countryTag').textContent=(S.country||'').toUpperCase();if(window.CliaGate)CliaGate.ready('review');}
 async function loadList(quiet){
-  if(hiddenFor(S.country))return showHidden();
+  if(hiddenFor(S.country)&&!DEEP)return showHidden();
   if(!S.country){$('rows').innerHTML=`<tr><td colspan="6" class="empty">${esc(t('noCountry'))} <a href="/clia/">CLIA Hub ↗</a></td></tr>`;return;}
   $('countryTag').textContent=S.country.toUpperCase();
   try{const j=await api('/api/v1/review/list?country='+encodeURIComponent(S.country));
     S.gate=!!j.gate;DATA=j.products||[];S.hidden=j.hidden||0;
-    applyStatic();if(!C)renderList();pollList();
+    applyStatic();if(!C&&!(hiddenFor(S.country)&&DEEP))renderList();pollList();
     if(!quiet&&qs.get('url')){const u=qs.get('url').replace(/\/+$/,'').toLowerCase(),p=DATA.find(x=>x.url.replace(/\/+$/,'').toLowerCase()===u);if(p)openCmp(p.slug);}
   }catch(e){if(!quiet){$('rows').innerHTML=`<tr><td colspan="8" class="empty">${esc(t('loadErr',e.message))}</td></tr>`;}}
 }
 
 // ── 비교 화면 ──
 let G=null,itemTimer=null;
-function closeCmp(){C=null;G=null;clearTimeout(itemTimer);$('vList').classList.add('on');$('vCmp').classList.remove('on');try{const u=new URL(location.href);u.searchParams.delete('url');history.replaceState(null,'',u);}catch(_){}load(true);renderList();}
+function closeCmp(){if(hiddenFor(S.country)){DEEP=false;return showHidden();}C=null;G=null;clearTimeout(itemTimer);$('vList').classList.add('on');$('vCmp').classList.remove('on');try{const u=new URL(location.href);u.searchParams.delete('url');history.replaceState(null,'',u);}catch(_){}load(true);renderList();}
 async function openCmp(slug){
   const p=DATA.find(x=>x.slug===slug);if(!p)return;
-  if(hiddenFor(urlCountry(p.url)||S.country))return showHidden();
   C={p,ch:'shopee',d:{},st:{},err:{},seen:new Set(),flags:new Set()};
   try{const x=JSON.parse(ls.get(progKey(slug))||'null');if(x&&x.seen)C.seen=new Set(x.seen);}catch(_){}
   const c=$('cmt');c.value='';c.classList.remove('err');
@@ -506,7 +506,6 @@ async function fetchItems(start){
     }catch(e){if(C)C.err[ch]=e.message;}
   }));
   if(!C||C.p.slug!==slug)return;
-  if(hiddenFor(urlCountry(C.p.url)||(CMPO?'':S.country)))return showHidden();   // 비교 전용(벌크에서 연 것) · 주소로 연 것도 그 상품 나라로
   // 바뀐 게 없으면(준비 중 다른 채널을 다시 읽은 것뿐) 오른쪽 이미지를 다시 그리지 않는다 — 깜빡임·다시 받기 없이
   const key=CHS.map(ch=>(C.d[ch]?C.d[ch].prepared_at+'/'+(C.d[ch].shot?C.d[ch].shot.top+'-'+C.d[ch].shot.bottom:''):'')+':'+(C.st[ch]&&C.st[ch].state)+':'+(C.err[ch]||'')).join('|');
   if(C.key===key&&G){renderPrep();renderBar();renderCk();}
