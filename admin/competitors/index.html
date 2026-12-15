@@ -27,7 +27,7 @@
  <section class="clia-card cp-iss" id="iss" hidden></section>
  <div class="clia-card clia-card-flush cp-card" data-await="competitors">
   <div class="wtabs" id="tabs" role="tablist"></div>
-  <div class="cp-fbar" id="fbar"><input class="sbox cp-q" id="q" type="search" autocomplete="off"><span class="cp-sels" id="sels"></span><button class="clia-btn cp-reset" id="reset" type="button"></button></div>
+  <div class="cp-fbar" id="fbar"><input class="sbox cp-q" id="q" type="search" autocomplete="off"><span class="cp-sels" id="sels"></span><button class="clia-btn cp-reset" id="reset" type="button"></button><div class="cp-whys" id="whys"></div></div>
   <div class="cp-stats" id="stats"></div>
   <div class="cp-sec" id="insS"><div class="cp-sec-hd"><h3 id="insH"></h3><span class="cp-ins-f" id="insF"></span></div><div class="cp-ins" id="ins"></div></div>
   <div class="wtabs cp-atabs" id="atabs" role="tablist"></div>
@@ -122,7 +122,9 @@ const TX5={en:{wVol:'Vol. {n}',wUpd:'Updated {t}',wUse:'Our move',wHow:'How this
   wRole:{marketing:'Marketing-Aufgabe',content:'Content-Aufgabe'},wConf:{strong:'Bei vielen Marken gesehen',medium:'Bei einigen gesehen',weak:'Zu wenige Fälle'},wVerd:{adopt:'Empfohlen',adapt:'Anpassen',avoid:'Nicht empfohlen',watch:'Beobachten'},wMth:{cycle:'Rhythmus',countries:'Länder',criteria:'Kriterien',limits:'Grenzen'}},
   ar:{wVol:'العدد {n}',wUpd:'تحديث {t}',wUse:'ما نطبّقه',wHow:'كيف أُعدّ هذا التقرير',wAdS:'{n} من {m} منافسين',wAdL:'LG ‏{n} من {m}',wDue:'قبل {d}',
   wRole:{marketing:'مهمة التسويق',content:'مهمة إنتاج المحتوى'},wConf:{strong:'شوهد لدى عدة علامات',medium:'شوهد لدى بعضها',weak:'حالات غير كافية'},wVerd:{adopt:'موصى به',adapt:'تكييف',avoid:'غير موصى به',watch:'مراقبة'},wMth:{cycle:'الدورة',countries:'الدول',criteria:'المعايير',limits:'الحدود'}}};
-Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l],TX5[l]));
+// 고른 이유 배지 · 필터 (2026-12-15 장혁님) — pick.why: 베스트셀러 · 프로모션 · 신제품 · 후기 많음 · LG 비교, watch = 원래 분류 + 재캡처
+const TX6={en:{why:{bestseller:'Best seller',promo:'Promotion',new:'New',reviews:'Most reviewed',lg_pair:'LG compare'},recap:'Recapture',today:'Today'},ko:{why:{bestseller:'베스트셀러',promo:'프로모션',new:'신제품',reviews:'후기 많음',lg_pair:'LG 비교'},recap:'재캡처',today:'오늘 수집'},th:{why:{bestseller:'ขายดี',promo:'โปรโมชัน',new:'สินค้าใหม่',reviews:'รีวิวเยอะ',lg_pair:'เทียบ LG'},recap:'เก็บซ้ำ',today:'เก็บวันนี้'},de:{why:{bestseller:'Bestseller',promo:'Aktion',new:'Neu',reviews:'Viele Bewertungen',lg_pair:'LG-Vergleich'},recap:'Erneut erfasst',today:'Heute'},ar:{why:{bestseller:'الأكثر مبيعًا',promo:'عرض ترويجي',new:'جديد',reviews:'الأكثر تقييمًا',lg_pair:'مقارنة LG'},recap:'إعادة الالتقاط',today:'اليوم'}};
+Object.keys(TX3).forEach(l=>Object.assign(TX2[l],TX3[l],TX4[l],TX5[l],TX6[l]));
 Object.keys(TX2).forEach(l=>Object.assign(TX[l],TX2[l]));
 const LANGS=['en','ko','th','de','ar'];
 const qs=new URLSearchParams(location.search);
@@ -136,7 +138,7 @@ const FAM={promo_price:'sell',gift_bundle:'sell',delivery_install:'sell',warrant
 const tt=t=>FAM[t]?t:'other',tl=t=>TT.t[tt(t)],tc=t=>'cp-c-'+tt(t);
 const BUS0=['ALL','MS','IT','HS','ES'],AREAS=['g','d','s'];
 let DB={items:[],insights:{},patterns:[]},items=[],byId={},PS=[];
-const S={bu:BUS0.includes(qs.get('bu'))?qs.get('bu'):'ALL',q:'',mk:'',brand:'',date:'',area:AREAS.includes(qs.get('area'))?qs.get('area'):'g',type:'',level:'image',scope:'',wt:'',sb:'',vmode:'f',sync:true,icc:'',ibr:''};const OPEN=new Set();
+const S={bu:BUS0.includes(qs.get('bu'))?qs.get('bu'):'ALL',q:'',mk:'',brand:'',date:'',area:AREAS.includes(qs.get('area'))?qs.get('area'):'g',type:'',level:'image',scope:'',wt:'',sb:'',vmode:'f',sync:true,icc:'',ibr:'',why:''};const OPEN=new Set();
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fill=(s,o)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>o[k]??m);
 const nf=new Intl.NumberFormat(L==='ar'?'ar-u-nu-latn':L),N=n=>nf.format(n);
@@ -152,7 +154,12 @@ const hay=i=>[i.brand,i.model,i.title,...i.g,...i.d,...i.s,...i.f].map(x=>x&&typ
 const okT=x=>!S.type||tt(x.t)===S.type;
 // BU 탭 → 필터 → 보이는 PDP · 스토어 (스토어는 BU 가 없어서 BU 탭에 상관없이 브랜드로 걸러진다)
 const inBu=()=>items.filter(i=>S.bu==='ALL'||i.bu===S.bu||(isStore(i)&&!i.bu&&items.some(p=>!isStore(p)&&p.bu===S.bu&&p.brand===i.brand)));
-const base=()=>{const q=S.q.trim().toLowerCase();return inBu().filter(i=>(!S.mk||i.mk===S.mk)&&(!S.brand||i.brand===S.brand)&&(!S.date||i.at===S.date)&&(!q||i._h.includes(q)))};
+const base=(noWhy,noDate)=>{const q=S.q.trim().toLowerCase();return inBu().filter(i=>(!S.mk||i.mk===S.mk)&&(!S.brand||i.brand===S.brand)&&(noDate||!S.date||i.at===S.date)&&(noWhy||!S.why||whyOf(i)===S.why)&&(!q||i._h.includes(q)))};
+// 고른 이유: 서버가 정리한 pk { w, rc, bs } — 없으면 배지 · 필터 대상 아님
+const WHYS=['bestseller','promo','new','reviews','lg_pair'],whyOf=i=>i.pk&&WHYS.includes(i.pk.w)?i.pk.w:'';
+const whyB=i=>{const w=whyOf(i);return w?'<span class="clia-st cp-why cp-why-'+w+'"'+(i.pk.bs?' title="'+esc(i.pk.bs)+'"':'')+'>'+esc(TT.why[w])+(i.pk.rc?'<small>'+esc(TT.recap)+'</small>':'')+'</span>':''};
+// 오늘 = 브라우저 날짜 (YYYY-MM-DD) — captured_at 앞 10자와 맞춘다
+const today=()=>new Date().toLocaleDateString('en-CA');
 const ord={chinese:0,direct:1,lg:2};
 const sortI=(a,c)=>(a.bg==='lg')-(c.bg==='lg')||(ord[a.bg]??1)-(ord[c.bg]??1)||a.brand.localeCompare(c.brand)||a.mk.localeCompare(c.mk)||String(a.model).localeCompare(String(c.model));
 // 썸네일 칸: 서버가 준 가로 · 세로로 모양을 정한다 — 늘리거나 자르지 않는다. 세로로 아주 긴 것만 위쪽부터
@@ -272,7 +279,17 @@ function render(){
  const sel=(k,ph,a)=>'<select class="cp-sel'+(S[k]?' on':'')+'" data-k="'+k+'" aria-label="'+esc(ph)+'"><option value="">'+esc(ph)+'</option>'+a.map(([v,n])=>'<option value="'+esc(v)+'"'+(S[k]===v?' selected':'')+'>'+esc(v)+' · '+N(n)+'</option>').join('')+'</select>';
  $('sels').innerHTML=sel('mk',TT.mkAll,cnt(b0,i=>i.mk))+sel('brand',TT.brAll,cnt(b0.filter(i=>!S.mk||i.mk===S.mk),i=>i.brand))+sel('date',TT.dtAll,cnt(b0,i=>i.at).sort((x,y)=>y[0].localeCompare(x[0])));
  $('sels').querySelectorAll('select').forEach(e=>e.onchange=()=>{S[e.dataset.k]=e.value;if(e.dataset.k==='brand')S.ibr='';render()});
- $('reset').hidden=!(S.q||S.mk||S.brand||S.date||S.type||S.scope||S.icc||S.ibr);
+ // 고른 이유 칩 (다른 필터와 같이) + 오늘 수집 — 이유가 하나도 없으면 이유 칩은 숨긴다
+ const bW=base(true),wN=Object.fromEntries(cnt(bW,whyOf)),td=today(),tdN=base(false,true).filter(i=>i.at===td).length;
+ if(S.why&&!wN[S.why])S.why='';
+ const chip=(k,v,lab,n,on)=>'<button type="button" class="cp-chip'+(on?' on':'')+'" data-'+k+'="'+v+'" aria-pressed="'+on+'">'+esc(lab)+'<i>'+N(n)+'</i></button>';
+ const anyW=WHYS.some(w=>wN[w]);
+ $('whys').innerHTML=(anyW?chip('why','',TT.all,bW.length,!S.why)+WHYS.filter(w=>wN[w]).map(w=>chip('why',w,TT.why[w],wN[w],S.why===w)).join(''):'')
+  +(tdN?(anyW?'<span class="cp-whys-sep"></span>':'')+chip('today',td,TT.today,tdN,S.date===td):'');
+ $('whys').hidden=!$('whys').innerHTML;
+ $('whys').querySelectorAll('[data-why]').forEach(e=>e.onclick=()=>{S.why=e.dataset.why;render()});
+ $('whys').querySelectorAll('[data-today]').forEach(e=>e.onclick=()=>{S.date=S.date===td?'':td;render()});
+ $('reset').hidden=!(S.q||S.mk||S.brand||S.date||S.type||S.scope||S.icc||S.ibr||S.why);
  const B=base(),P=B.filter(i=>!isStore(i)),ST=B.filter(isStore);
  // 3 캡처 현황
  const nImg=B.reduce((n,i)=>n+i.g.length+i.d.length+i.s.length,0),dates=[...new Set(B.map(i=>i.at).filter(Boolean))].sort();
@@ -380,7 +397,7 @@ function render(){
  const row=(lab,a,w,i)=>'<div class="cp-row"><span>'+esc(lab)+' '+N(a.length)+'</span><div class="cp-strip'+(w==='s'||w==='f'?' wide':'')+'">'+a.map((x,k)=>th(i,w,k,x)).join('')+'</div></div>';
  $('list').innerHTML=!LI.length?'<div class="empty cp-empty">'+esc(TT.none)+'</div>':LI.map(i=>{
   const meta=[i.price,i.reviews!=null?TT.reviews+' '+N(i.reviews):'',i.sold,i.at].filter(Boolean).map(esc).join(' · ');
-  const hd='<div class="cp-pdp-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b>'+(i.bu?'<span class="clia-st clia-st-off">'+esc(i.bu)+(i.grp?' · '+esc(i.grp):'')+'</span>':'')+'<span class="clia-st clia-st-pend"><bdi>'+esc(i.mk)+'</bdi></span>'+(i.bg==='lg'?'<span class="clia-st clia-st-warn">LG</span>':'<span class="clia-st clia-st-pend">'+esc(TT.bg[i.bg]||i.bg||'')+'</span>')+(i.campaign?'<span class="clia-st clia-st-warn">'+esc(i.campaign)+'</span>':'')
+  const hd='<div class="cp-pdp-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b>'+whyB(i)+(i.bu?'<span class="clia-st clia-st-off">'+esc(i.bu)+(i.grp?' · '+esc(i.grp):'')+'</span>':'')+'<span class="clia-st clia-st-pend"><bdi>'+esc(i.mk)+'</bdi></span>'+(i.bg==='lg'?'<span class="clia-st clia-st-warn">LG</span>':'<span class="clia-st clia-st-pend">'+esc(TT.bg[i.bg]||i.bg||'')+'</span>')+(i.campaign?'<span class="clia-st clia-st-warn">'+esc(i.campaign)+'</span>':'')
    +'<span class="sp"></span><span class="num"><bdi>'+meta+'</bdi></span>'+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+' ↗</a>':'')+'</div>';
   const body=isStore(i)?'<div class="cp-vprev'+(OPEN.has(i.id)?' open':'')+'"><div class="cp-vs">'+stack(i,S.vmode==='f'&&i.f.length?'f':'s',commonOf(i.brand,aIds).m)+'</div></div><button type="button" class="clia-btn cp-more" data-more="'+esc(i.id)+'">'+esc(OPEN.has(i.id)?TT.collapse:TT.expand)+'</button>'
    :(i.title?'<div class="cp-ttl">'+esc(i.title)+'</div>':'')+row(TT.gal,i.g,'g',i)+(i.d.length?row(TT.desc,i.d,'d',i):'<div class="cp-row"><span>'+esc(TT.desc)+' 0</span><div class="cp-foot cp-foot-in">'+esc(i.df.chars?fill(TT.text,{n:N(i.df.chars)}):TT.empty)+'</div></div>');
@@ -391,7 +408,7 @@ function render(){
 }
 // 목록의 그 PDP · 스토어로 — 영역이 다르면 영역부터 바꾼다
 function go(id){const it=byId[id];if(!it)return;const a=isStore(it)?'s':(S.area==='s'?'g':S.area);
- if(S.area!==a||S.type||!base().includes(it)){S.area=a;S.type='';if(!base().includes(it)){S.q=S.mk=S.brand=S.date='';$('q').value='';}if(S.bu!=='ALL'&&!inBu().includes(it))S.bu='ALL';render()}
+ if(S.area!==a||S.type||!base().includes(it)){S.area=a;S.type='';if(!base().includes(it)){S.q=S.mk=S.brand=S.date=S.why='';$('q').value='';}if(S.bu!=='ALL'&&!inBu().includes(it))S.bu='ALL';render()}
  const e=$('c-'+id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'});}
 // 모달: 늘 원본(full) — 실패하면 썸네일
 const bigImg=x=>'<img class="cp-lb-img" src="'+esc(x.f||x.th)+'" data-th="'+esc(x.th||'')+'" alt="'+esc(x.l||'')+'">';
@@ -409,7 +426,7 @@ const vidBlock=x=>'<video class="cp-lb-vid" controls preload="metadata" playsinl
 function openIm(r){const [id,w,k]=String(r).split('|'),i=byId[id];if(!i)return;const x=arr(i,w)[+k];if(!x)return;
  $('lbB').innerHTML='<div class="cp-lb-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b><span class="sp"></span><button type="button" class="clia-btn cp-x">'+esc(TT.close)+'</button></div>'+(x.v&&x.v.u?vidBlock(x):bigImg(x))
   +'<div class="cp-lb-meta"><span class="clia-st clia-st-off">'+esc(wLab(w))+' '+esc(posTxt(x.p))+'</span>'+(x.v&&x.v.dur?'<span class="clia-st clia-st-pend">▶ '+dur(x.v.dur)+'</span>':'')+'<span class="clia-st cp-tint-'+FAM[tt(x.t)]+'">'+esc(tl(x.t))+'</span><span class="cp-lb-l">'+esc(x.l)+'</span><span class="cp-foot cp-foot-0"><bdi>'+esc(i.mk)+'</bdi> · '+esc(i.at)+'</span></div>'
-  +'<div class="cp-lb-acts">'+links(i,x)+'<a class="clia-btn" href="#c-'+esc(i.id)+'" data-go="'+esc(i.id)+'">'+esc(TT.inList)+'</a></div>';
+  +(whyOf(i)?'<div class="cp-lb-why">'+whyB(i)+(i.pk.bs?'<span dir="auto">'+esc(i.pk.bs)+'</span>':'')+'</div>':'')+'<div class="cp-lb-acts">'+links(i,x)+'<a class="clia-btn" href="#c-'+esc(i.id)+'" data-go="'+esc(i.id)+'">'+esc(TT.inList)+'</a></div>';
  wire();}
 function openPat(p){if(!p)return;
  $('lbB').innerHTML='<div class="cp-lb-hd"><b>'+esc(p.l)+'</b><span class="clia-st cp-tint-'+FAM[tt(p.t)]+'">'+esc(tl(p.t))+'</span><span class="sp"></span><button type="button" class="clia-btn cp-x">'+esc(TT.close)+'</button></div>'
@@ -421,7 +438,7 @@ document.addEventListener('keydown',e=>{const mo=!$('drwBg').hidden&&$('lb').hid
  if(mo&&(e.key==='ArrowLeft'||e.key==='ArrowRight')&&!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)){e.preventDefault();const rtl=document.documentElement.dir==='rtl';stepIns((e.key==='ArrowRight')!==rtl?1:-1);return}
  if(e.key!=='Escape')return;if(!$('lb').hidden)closeLb();else if(!$('drwBg').hidden)closeIns()});
 let qT=0;$('q').oninput=()=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=$('q').value;render()},150)};
-$('reset').onclick=()=>{S.q=S.mk=S.brand=S.date=S.type=S.scope=S.wt=S.icc=S.ibr='';$('q').value='';render()};
+$('reset').onclick=()=>{S.q=S.mk=S.brand=S.date=S.type=S.scope=S.wt=S.icc=S.ibr=S.why='';$('q').value='';render()};
 const getJ=async u=>{const r=await fetch(u,{credentials:'same-origin',headers:{Accept:'application/json'}});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail'});return j;};
 (async()=>{CliaAdmin.mount({sec:'competitors',lang:L,langs:LANGS});
  document.documentElement.lang=L;if(L==='ar')document.documentElement.dir='rtl';
