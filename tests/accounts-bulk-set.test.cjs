@@ -103,12 +103,12 @@ test('Set it myself + "Ask to change at first login": mustChange; nothing works 
   noPlain(ctx, PW, r, lg); noPlain(ctx, PW2, ch);
 });
 
-test('password rules (store.pwProblem) and required fields: refused, nothing created; only admins; staging sends it to CLIA Admin', async (t) => {
+test('admin-set password: only a blank one is refused (length rules are for people setting their own); required fields refused, nothing created; only admins; staging sends it to CLIA Admin', async (t) => {
   await fresh(t);
   const ctx = await app(t);
   const n = (await store.list()).length;
   for (const [body, code] of [
-    [{ password: 'short1' }, 'password_short'], [{ password: 'x'.repeat(201) }, 'password_long'], [{ password: 'NARA@lge.com' }, 'password_is_email'], [{ password: '' }, 'password_short'],
+    [{ password: '' }, 'password_required'], [{ password: '   ' }, 'password_required'], [{ password: undefined }, 'password_required'],
     [{ lastName: '' }, 'last_name_required'], [{ firstName: '' }, 'first_name_required'], [{ corporation: '' }, 'corp_required'], [{ corps: [] }, 'corp_required'], [{ role: '' }, 'bad_role'], [{ email: 'nope' }, 'bad_email'],
   ]) {
     const r = await ctx.call('POST', '/api/v1/accounts', { sid: ctx.admin, body: one(body) });
@@ -139,8 +139,8 @@ test('Manage → Set password: new password works, old one and their sessions en
   const ctx = await app(t);
   const ed = store.byEmail('ed@lge.com');
   assert.equal((await ctx.call('GET', '/api/v1/auth/me', { sid: ctx.editor })).json.user.email, 'ed@lge.com');
-  let r = await ctx.call('POST', `/api/v1/accounts/${ed.id}/set-password`, { sid: ctx.admin, body: { password: 'ed@lge.com' } });
-  assert.deepEqual([r.status, r.json.code], [400, 'password_is_email']);
+  let r = await ctx.call('POST', `/api/v1/accounts/${ed.id}/set-password`, { sid: ctx.admin, body: { password: '  ' } });
+  assert.deepEqual([r.status, r.json.code], [400, 'password_required']);
   assert.equal((await ctx.call('GET', '/api/v1/auth/me', { sid: ctx.editor })).json.user.email, 'ed@lge.com', 'refused: nothing changed');
   r = await ctx.call('POST', `/api/v1/accounts/${ed.id}/set-password`, { sid: ctx.admin, body: { password: PW, send: true } });
   assert.equal(r.status, 200); assert.deepEqual(r.json, { ok: true, sent: true });
@@ -178,17 +178,18 @@ test('pasted emails → rows: the 10 examples (blank lines = groups 5 / 5), name
   assert.equal(paste.parse('\n\n  \n').groups.length, 0);
   // 비밀번호 규칙은 서버와 같다
   for (const [pw, em] of [['short', 'a@b.cc'], ['x'.repeat(201), 'a@b.cc'], [' A@B.cc ', 'a@b.cc'], ['long enough 1', 'a@b.cc'], ['', 'a@b.cc']]) assert.equal(paste.pwProblem(pw, em), store.pwProblem(pw, em), pw);
+  for (const pw of ['', '  ', '12345', 'x', 'a@b.cc', 'x'.repeat(300)]) assert.equal(paste.adminPwProblem(pw), store.adminPwProblem(pw), pw);
 });
 
-test('table rows, one request each (mode set): ready rows are created, a taken email and a password-rule row fail with their reason and can be fixed and sent again', async (t) => {
+test('table rows, one request each (mode set): ready rows are created, a taken email and a blank-password row fail with their reason and can be fixed and sent again', async (t) => {
   await fresh(t);
   const ctx = await app(t);
   await ctx.call('POST', '/api/v1/accounts', { sid: ctx.admin, body: one({ email: 'saerom.im@lge.com', firstName: 'Saerom', lastName: 'Im' }) });   // 이미 있는 계정
   const rows = paste.parse('mike.kim@lge.com\nchangha.lee@lge.com\nsaerom.im@lge.com\n\nxavier1.chang@lge.com\nkirae').groups.flat();
   const reqOf = (r, o) => ({ mode: 'set', email: r.email, firstName: r.first, lastName: r.last, team: '', corporation: 'sg', role: 'viewer', corps: ['sg'], org: 'corp', password: 'Group pass 1234', mustChange: false, send: false, lang: 'en', ...o });
   const res = [];
-  for (const [i, r] of rows.entries()) res.push(await ctx.call('POST', '/api/v1/accounts', { sid: ctx.admin, body: reqOf(r, i === 3 ? { password: 'abc' } : {}) }));
-  assert.deepEqual(res.map((r) => r.json.code || 'ok'), ['ok', 'ok', 'email_taken', 'password_short', 'bad_email']);
+  for (const [i, r] of rows.entries()) res.push(await ctx.call('POST', '/api/v1/accounts', { sid: ctx.admin, body: reqOf(r, i === 3 ? { password: ' ' } : {}) }));
+  assert.deepEqual(res.map((r) => r.json.code || 'ok'), ['ok', 'ok', 'email_taken', 'password_required', 'bad_email']);
   assert.deepEqual(res.map((r) => r.status), [200, 200, 409, 400, 400]);
   assert.equal(res[0].json.account.team, '', 'team is optional'); assert.equal(res[0].json.account.org, 'corp'); assert.deepEqual(res[0].json.account.corps, ['sg']);
   assert.equal(res[0].json.account.corporation, 'sg'); assert.equal(res[0].json.account.name, 'Mike Kim');
