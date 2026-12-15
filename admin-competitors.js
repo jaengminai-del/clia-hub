@@ -339,6 +339,19 @@ function shot(id, x, k, dims) {
   }
   return o;
 }
+// 고른 이유 (2026-12-15 장혁님: 베스트셀러 · 프로모션 · 신제품 · 후기 많음 · LG 비교를 구분) — item.pick { why, orig_why, label_ko, basis }
+//   watch(다시 캡처)는 원래 분류(orig_why) + rc. why 가 없거나 unknown · 목록 밖이면 null (배지 없음)
+const WHYS = ['bestseller', 'promo', 'new', 'reviews', 'lg_pair'];
+function pickOf(it) {
+  const p = it && it.pick;
+  if (!isObj(p)) return null;
+  let w = String(p.why || '').toLowerCase().trim(), rc = false;
+  if (w === 'watch') { rc = true; w = String(p.orig_why || '').toLowerCase().trim(); }
+  if (!WHYS.includes(w)) return null;
+  const bs = String(p.basis || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  const lk = String(p.label_ko || '').trim().slice(0, 30);
+  return { w, ...(rc ? { rc: true } : {}), ...(bs ? { bs } : {}), ...(lk ? { lk } : {}) };
+}
 function view(it, dims) {
   const d = it.description || {}, store = it.page_type === 'store';
   const sc = (it.screens && it.screens.full) || [];
@@ -349,6 +362,7 @@ function view(it, dims) {
     price: it.price == null ? '' : String(it.price), po: it.price_original == null ? '' : String(it.price_original), rating: it.rating ?? null, reviews: it.reviews ?? null,
     sold: it.sold == null ? '' : String(it.sold), campaign: it.campaign || '', video: !!it.gallery_video, notes: it.notes || '',
     at: String(it.captured_at || '').slice(0, 10), src: it.source || '',
+    pk: pickOf(it),
     g: (it.gallery || []).map((x, k) => shot(it.id, x, k, dims)),
     d: ((d.images) || []).map((x, k) => shot(it.id, x, k, dims)),
     s: store ? (it.modules || []).map((x, k) => shot(it.id, x, k, dims)) : [],
@@ -595,4 +609,4 @@ router.use(P, (err, req, res, next) => {
 });
 
 const _reset = () => { index = null; syncing = null; dimsCache.clear(); dimsLock.clear(); };
-module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, LEADS, KINDS, kindOf, vidName, VIDEO_MAX, jpegSize, sniff, _reset });
+module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, pickOf, WHYS, normalize, normInsights, normPatterns, LEADS, KINDS, kindOf, vidName, VIDEO_MAX, jpegSize, sniff, _reset });

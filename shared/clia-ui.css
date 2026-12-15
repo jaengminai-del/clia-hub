@@ -855,6 +855,18 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .cp-pdp-hd .sp { flex: 1; }
 .cp-pdp-hd .num { font-size: 12px; color: var(--clia-gray-500); font-variant-numeric: tabular-nums; }
 .cp-pdp-hd a.clia-btn { height: 30px; padding: 0 12px; font-size: 12px; text-decoration: none; }
+/* 고른 이유 배지 · 칩 (2026-12-15): 베스트셀러 · 프로모션 · 신제품 · 후기 많음 · LG 비교, 재캡처는 작은 꼬리표 */
+.cp-why { gap: 6px; }
+.cp-why small { font-size: 10px; font-weight: 600; padding: 0 5px; border-radius: 999px; background: rgba(255,255,255,.75); }
+.cp-why-bestseller { background: #fff1d6; color: #8a5300; }
+.cp-why-promo { background: #ffe3e3; color: #b42318; }
+.cp-why-new { background: #dff6e7; color: #1a7a3e; }
+.cp-why-reviews { background: #e3eeff; color: #1f4fb3; }
+.cp-why-lg_pair { background: #f6e1ea; color: #a50034; }
+.cp-whys { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; }
+.cp-whys[hidden] { display: none; }
+.cp-whys-sep { width: 1px; height: 20px; background: var(--clia-gray-200); margin: 0 4px; }
+.cp-lb-why { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--clia-gray-700); }
 .cp-ttl { font-size: 12px; color: var(--clia-gray-500); margin: 6px 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cp-row { display: flex; align-items: flex-start; gap: 12px; margin-top: 10px; min-width: 0; }
 .cp-row > span { flex: none; width: 64px; font-size: 11px; font-weight: 600; color: var(--clia-gray-400); padding-top: 4px; }
