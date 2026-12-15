@@ -306,7 +306,7 @@
   }
   // ── 설명 글 (2026-12-14 장혁님): 엑셀 설명 칸의 글 부분 그대로 — 그림 위(h) · 아래(t). 승인 전에도 보이게 출력 칸 API 와 따로 읽는다 (/texts, 읽기만).
   //    글의 줄 · 문단 하나하나(.ck-tp)가 수정 요청으로 고를 단위. Shopee 는 평문(줄바꿈 그대로), 그 밖은 HTML 을 허용 태그만 남겨서
-  document.addEventListener('click', (ev) => {   // 「더 보기」 · 「접기」 — 카드의 다른 동작(주석 · 열기)으로 가지 않게
+  if (document.addEventListener) document.addEventListener('click', (ev) => {   // 「더 보기」 · 「접기」 — 카드의 다른 동작(주석 · 열기)으로 가지 않게
     const b = ev.target.closest && ev.target.closest('.ck-more'); if (!b || !C) return;
     ev.preventDefault(); ev.stopPropagation();
     const box = b.previousElementSibling, open = !box.classList.contains('ck-unclip');
