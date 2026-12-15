@@ -223,4 +223,13 @@ test('admin page: Set it myself option, password field with an eye (no generate 
   assert.match(html, /<ol class="ba-steps" id="mSteps"><li data-s="1"><b>1<\/b>\$\{esc\(T\.mStep1\)\}<\/li><li data-s="2"><b>2<\/b>\$\{esc\(T\.mStep2\)\}<\/li><\/ol>/);
   assert.match(html, /mStep1:'Emails',mStep2:'Accounts'/);
   assert.match(html, /<div id="mS2" hidden>/, 'starts on step 1 (no table)');
+  // 볼 수 있는 법인 = 드롭다운 하나 (2026-12-15): 국기 줄 없음 · 요약 All / 「TH, SG」 / — · 목록은 body 에 (표 밖) · All 은 전체 켜기/끄기 · 바깥 클릭 · Esc 로 닫힘
+  assert.doesNotMatch(html, /class="flags"/, 'no flag row in the table');
+  assert.match(html, /<td>\$\{flags\(r\.corps,r\.role,dn,'data-f="corps"'\)\}<\/td>/); assert.match(html, /<td>\$\{flags\(g\.corps,g\.role,!open,'data-h="corps"'\)\}<\/td>/);
+  assert.match(html, /aria-haspopup="listbox"/); assert.match(html, /document\.body\.appendChild\(p\)/);
+  assert.match(html, /t\.corps=e\.target\.checked\?Object\.keys\(CORPS\):\[\]/);
+  assert.match(html, /e\.key==='Escape'&&DD/); assert.match(html, /addEventListener\('mousedown'/);
+  const ctx = { CORPS: { uk: 1, de: 1, th: 1, sg: 1, sa: 1 }, ALL_CORPS_ROLES: ['admin'], T: { mAllCorps: 'All' } };
+  const ddSum = new Function(...Object.keys(ctx), 'return ' + html.match(/const ddSum=([^;]+);/)[1])(...Object.values(ctx));
+  assert.deepEqual([ddSum([], 'editor'), ddSum(['sg', 'th'], 'editor'), ddSum(['uk', 'de', 'th', 'sg', 'sa'], 'viewer'), ddSum([], 'admin')], ['—', 'TH, SG', 'All', 'All']);
 });
