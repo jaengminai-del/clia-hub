@@ -263,8 +263,9 @@ function onSeeded(fn) { seededFn = fn; if (A) flushSeeded(); }
 // 임시 비밀번호: 헷갈리는 글자(0 O 1 l I) 없이 4-4-4 — 관리자 화면에 한 번만 보이고, 첫 로그인 때 바로 바꾸게 한다
 const TEMP_CH = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
 const tempPw = () => Array.from({ length: 3 }, () => Array.from({ length: 4 }, () => TEMP_CH[crypto.randomInt(TEMP_CH.length)]).join('')).join('-');
-/** 관리자가 직접 만든 계정: 활성. mode 'temp' = 임시 비밀번호(한 번 보여 줌 · 첫 로그인 때 바꾸기) · 'link' = 비밀번호 정하기 링크(72시간) */
-async function invite(actor, { email, name, firstName, lastName, role, corps, org: orgType, team, corporation, company, mode, lang }) {
+/** 관리자가 직접 만든 계정: 활성. mode 'temp' = 임시 비밀번호(한 번 보여 줌 · 첫 로그인 때 바꾸기) · 'link' = 비밀번호 정하기 링크(72시간)
+ *  · 'set' = 관리자가 비밀번호를 직접 정한다 (2026-12-15 장혁님 — 이름 First · Last 필요 · mustChange 는 고른 때만). 평문은 저장 · 기록 · 응답하지 않는다 */
+async function invite(actor, { email, name, firstName, lastName, role, corps, org: orgType, team, corporation, company, mode, lang, password, mustChange }) {
   await load();
   if (role === 'channel' && orgType == null) orgType = 'publisher';   // 예전 이름 (게시 담당) — 에디터 · 소속 게시
   role = roles.roleOf(role) || role;
@@ -273,8 +274,14 @@ async function invite(actor, { email, name, firstName, lastName, role, corps, or
   const e = normEmail(email), n = (fn || ln ? `${fn} ${ln}` : String(name || '')).trim().slice(0, 80);
   if (!EMAIL_RE.test(e)) return { error: 'bad_email' };
   if (!n) return { error: 'name_required' };
+  const set = mode === 'set';
+  if (set && !fn) return { error: 'first_name_required' };
+  if (set && !ln) return { error: 'last_name_required' };
   if (!roles.ROLES[role]) return { error: 'bad_role' };
   const c = cleanCorps(corps); if (!roles.allCorps(role) && !c.length) return { error: 'corp_required' };
+  if (set && !roles.ORGS.includes(String(corporation || '').toLowerCase())) return { error: 'corp_required' };   // 소속 법인 (표의 Corporation 칸)
+  if (set && String(corporation).toLowerCase() === 'other' && !String(company || '').trim()) return { error: 'company_required' };
+  if (set) { const pp = pwProblem(password, e); if (pp) return { error: pp }; }
   if (byEmail(e)) return { error: 'email_taken' };
   let org = roles.ORGS.includes(String(corporation || '').toLowerCase()) ? String(corporation).toLowerCase() : (c[0] || '');
   if (org === 'other') { const known = orgOf(company); if (known) org = known; else company = canon('companies', company); }
@@ -282,11 +289,11 @@ async function invite(actor, { email, name, firstName, lastName, role, corps, or
   const temp = mode === 'temp' ? tempPw() : null;
   const a = { id: 'u_' + crypto.randomBytes(6).toString('hex'), email: e, name: n, firstName: fn, lastName: ln, team: String(team || '').trim().slice(0, 80), corporation: org, ...(org === 'other' && company ? { company } : {}),
     role, corps: roles.allCorps(role) ? [] : c, ...(roles.orgOf(orgType) ? { org: roles.orgOf(orgType) } : {}), status: 'active', requestedCorp: c[0] || '', lang: ['en', 'ko', 'th', 'de', 'ar'].includes(lang) ? lang : 'en',
-    pw: temp ? await hashPw(temp) : null, ...(temp ? { mustChange: true } : {}), createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: actor, failed: 0, lockUntil: 0 };
+    pw: temp ? await hashPw(temp) : set ? await hashPw(password) : null, ...(temp || (set && mustChange) ? { mustChange: true } : {}), createdAt: now(), updatedAt: now(), approvedAt: now(), approvedBy: actor, failed: 0, lockUntil: 0 };
   if (byEmail(e)) return { error: 'email_taken' };
   A.accounts.push(a); saveA();
-  logEvent(temp ? 'create_temp' : 'invite', actor, a.id, { email: e, role, corps: a.corps });
-  return temp ? { account: a, temp } : { account: a, link: makeToken(a.id, 'invite', actor) };
+  logEvent(temp ? 'create_temp' : set ? 'create_set' : 'invite', actor, a.id, { email: e, role, corps: a.corps, ...(set && mustChange ? { mustChange: true } : {}) });
+  return temp ? { account: a, temp } : set ? { account: a } : { account: a, link: makeToken(a.id, 'invite', actor) };
 }
 /** 초대 (2026-12-02 피드백): 관리자는 메일 · 역할 · 담당 법인만 정한다. 받는 사람이 링크(72시간 · 한 번)에서
  *  이름 · 팀 · 소속과 비밀번호를 직접 적으면 그 역할로 바로 쓴다 (승인을 다시 거치지 않는다 — 관리자가 보낸 초대이므로).
@@ -314,6 +321,20 @@ async function tempPassword(actor, id) {
   endSessions(a.id);
   logEvent('temp_password', actor, a.id, {});
   return { account: a, temp };
+}
+/** 관리자가 비밀번호를 직접 정한다 (기존 계정, 2026-12-15) — 규칙은 pwProblem · 그 계정의 세션은 끝 · 기록에는 종류만 (set_password) */
+async function setPassword(actor, id, password, { mustChange } = {}) {
+  await load();
+  const a = byId(id); if (!a) return { error: 'not_found', status: 404 };
+  if (a.status === 'rejected') return { error: 'not_active', status: 409 };
+  if (a.profileOpen) return { error: 'invite_open', status: 409 };
+  const pp = pwProblem(password, a.email); if (pp) return { error: pp };
+  a.pw = await hashPw(password); a.failed = 0; a.lockUntil = 0; a.updatedAt = now();
+  if (mustChange) a.mustChange = true; else delete a.mustChange;
+  saveA();
+  endSessions(a.id);
+  logEvent('set_password', actor, a.id, {});
+  return { account: a };
 }
 
 const FIXED_COMPANY = { hsadth: 'HSAD TH', hsad: 'HSAD' };   // 회사가 정해진 소속
@@ -657,6 +678,6 @@ async function getAvatar(id) {
 }
 
 const listsView = async () => { await load(); return { teams: orderTeams(listOf('teams', ['active'])), companies: listOf('companies', ['active']) }; };
-module.exports = { createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, setPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = J = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); signupIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };

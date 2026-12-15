@@ -529,7 +529,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   assert.equal((await call('POST', '/api/v1/auth/login', { body: { email: 'new@lge.com', password: r.json.temp } })).json.user.mustChange, true);
   // 미리 보기: 관리자만 · 모든 종류 · 다섯 언어
   r = await call('GET', '/api/v1/accounts/mail-preview', { sid: adminSid });
-  assert.equal(r.json.kinds.length, 15);
+  assert.equal(r.json.kinds.length, 16);   // + created_set (2026-12-15)
   for (const kind of r.json.kinds) for (const lang of ['en', 'ko', 'th', 'de', 'ar']) {
     const p = await call('GET', `/api/v1/accounts/mail-preview?kind=${kind}&lang=${lang}`, { sid: adminSid });
     assert.equal(p.status, 200, kind + lang); assert.match(p.text, /<meta name="clia-subject" content="[^"]+">/); assert.ok(!p.text.includes('cid:'), 'logo as a file in previews');

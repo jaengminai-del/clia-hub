@@ -24,6 +24,9 @@
  *   POST /api/v1/accounts  { mode: 'open', emails[], role, corps, send, lang } → 초대 (2026-12-02): 메일 여러 개 · 받는 사람이 이름 · 팀 · 소속 · 비밀번호를 직접 적는다
  *        → { results: [{ email, ok, error, url, expiresAt, sent, account }] }
  *   POST /api/v1/accounts/:id/{approve|reject|update|suspend|activate}  { role, corps, name }
+ *   POST /api/v1/accounts  { mode: 'set', email, firstName, lastName, team, corporation, role, corps, org, password, mustChange, send, lang } → { account, sent }
+ *        (2026-12-15: 비밀번호를 관리자가 직접 정한다 — 응답 · 메일 · 기록에 비밀번호 없음. 「Create many accounts」 표도 줄마다 이것 하나)
+ *   POST /api/v1/accounts/:id/set-password { password, mustChange, send } → { ok, sent } (그 계정의 세션은 끝 · 기록은 set_password 종류만)
  *   POST /api/v1/accounts/:id/reset-link { send, lang } → { url, expiresAt } (관리자는 비밀번호를 볼 수 없다 — 링크만)
  *   GET  /api/v1/accounts/:id/events           → 계정 기록
  *   GET  /api/v1/accounts/join-links           → { links } 가입 초대 링크 (만든 사람 · 소속 · 역할 · 만료 · 가입 수 · 상태 on|off|expired)
@@ -56,7 +59,7 @@ router.use(['/api/v1/auth', '/api/v1/accounts'], (req, res, next) => {
 const userOf = (req) => (req.user && req.user.kind === 'user' ? store.byId(req.user.id) : null);
 // ── 계정 원본은 하나 (2026-12-04, auth/peer.js) ──
 // staging (AUTH_PEER_URL): 계정을 바꾸는 것은 운영 어드민에서 — 가입 · 비밀번호 · 초대 · 만들기 · 승인 · 중지는 409 peer_managed (역할 · 법인 update 만 staging 에 남는다)
-const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/join-links(\/|$)/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password)$/];
+const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/join-links(\/|$)/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password|set-password)$/];
 router.use((req, res, next) => {
   if (!peer.client() || req.method === 'GET' || !PEER_MANAGED.some((r) => r.test(req.path))) return next();
   res.status(409).json({ error: 'peer_managed', code: 'peer_managed', manage: peer.base() + '/admin/accounts/' });
@@ -313,8 +316,12 @@ router.post('/api/v1/accounts', admin, json, async (req, res) => {
     }
     return res.json({ results });
   }
-  const r = await store.invite(req.admin.id, { email: b.email, name: b.name, firstName: b.firstName, lastName: b.lastName, role: b.role, corps: b.corps, org: b.org, team: b.team, corporation: b.corporation, company: b.company, mode: b.mode, lang: b.lang });
+  const r = await store.invite(req.admin.id, { email: b.email, name: b.name, firstName: b.firstName, lastName: b.lastName, role: b.role, corps: b.corps, org: b.org, team: b.team, corporation: b.corporation, company: b.company, mode: b.mode, lang: b.lang,
+    ...(b.mode === 'set' ? { password: b.password, mustChange: b.mustChange === true } : {}) });
   if (r.error) return err(res, { ...r, status: r.error === 'email_taken' ? 409 : 400 });
+  // 비밀번호를 관리자가 직접 정함 (2026-12-15): 응답 · 메일 어디에도 비밀번호 없음 — 메일은 「계정이 만들어졌어요」 알림만
+  //   (표에서 여러 개를 만들 때도 줄 하나 = 이 요청 하나)
+  if (b.mode === 'set') { const sent = b.send ? await sendAcc(r.account.mustChange ? 'created' : 'created_set', r.account, req, { by: req.admin.name, lang: b.lang }) : false; return res.json({ account: store.view(r.account), sent }); }
   // 임시 비밀번호: 화면에 한 번만 (메일에는 넣지 않는다 — 계정이 생겼다는 알림만) · 링크: 비밀번호 정하기 메일
   if (r.temp) { const sent = b.send ? await sendAcc('created', r.account, req, { by: req.admin.name, lang: b.lang }) : false; return res.json({ account: store.view(r.account), temp: r.temp, sent }); }
   let sent = false;
@@ -366,8 +373,17 @@ router.post('/api/v1/accounts/:id/temp-password', admin, json, async (req, res) 
   const sent = b.send ? await sendAcc('temp_password', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
   res.json({ temp: r.temp, sent });
 });
+// 비밀번호 직접 정하기 (기존 계정, 2026-12-15): { password, mustChange, send } → { ok, sent } — 비밀번호는 돌려주지 않는다 · 그 계정의 세션은 끝.
+//   알림 메일(send)에도 비밀번호 없음: 첫 로그인 때 바꾸기면 「관리자가 초기화」 · 아니면 「비밀번호가 바뀌었어요」
+router.post('/api/v1/accounts/:id/set-password', admin, json, async (req, res) => {
+  const b = req.body || {};
+  const r = await store.setPassword(req.admin.id, req.params.id, b.password, { mustChange: b.mustChange === true });
+  if (r.error) return err(res, r);
+  const sent = b.send ? await sendAcc(r.account.mustChange ? 'temp_password' : 'password_changed', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
+  res.json({ ok: true, sent });
+});
 // 메일 미리 보기 (관리자): 어떤 메일이 언제 가는지 — 견본 값으로. 로고는 메일의 첨부(cid) 대신 같은 그림 파일
-const PREVIEW_KINDS = ['code', 'join', 'code_password', 'signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'access_changed', 'created', 'temp_password', 'invite', 'reset', 'password_changed'];
+const PREVIEW_KINDS = ['code', 'join', 'code_password', 'signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'access_changed', 'created', 'created_set', 'temp_password', 'invite', 'reset', 'password_changed'];
 router.get('/api/v1/accounts/mail-preview', admin, (req, res) => {
   const kind = String(req.query.kind || ''), lang = String(req.query.lang || 'en'), mail = require('../bulk-mail');
   if (!PREVIEW_KINDS.includes(kind)) return res.json({ kinds: PREVIEW_KINDS });
