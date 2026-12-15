@@ -108,7 +108,7 @@ async function main() {
     const head = [`LG ${model} ทีวี 4K UHD Smart TV ขนาด 55 นิ้ว`, `สัมผัสภาพคมชัดระดับ 4K ด้วยโปรเซสเซอร์ α7 AI รุ่นที่ 6 พร้อมเสียงรอบทิศทาง`, '', 'จุดเด่นสินค้า', '- ภาพคมชัด 4K UHD', '- webOS พร้อม ThinQ AI', '- ประหยัดพลังงาน', '', 'ข้อมูลสินค้า', `รุ่น: ${model}`];
     // FIXTURE_SG=1 (2026-12-15): Shopee SG — 원래 글(tests/fixtures/shopee-sg-rows.cjs 모양) 그대로 + CLIA 이미지 주소
     const SG = process.env.FIXTURE_SG === '1' && require('./shopee-sg-rows.cjs');
-    const text = SG ? require('../../bulk-shopee').compose([SG.A, SG.B, SG.C][i % 3], urls).text
+    const text = SG ? require('../../bulk-shopee').compose([SG.A, SG.B, SG.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, model), urls).text
       : process.env.FIXTURE_TEXT !== '1' ? model + ' PDP'
       : ch0 === 'shopee' ? [...head, ...urls, 'การรับประกัน 1 ปี'].join('\n')
         : `<p>${head[0]}</p>\n<p>${head[1]}</p>\n<h3>${head[3]}</h3>\n<ul><li>${head[4].slice(2)}</li><li>${head[5].slice(2)}</li><li>${head[6].slice(2)}</li></ul>\n` + urls.map((u) => `<img src="${u}">`).join('\n');
@@ -152,6 +152,7 @@ async function main() {
     const store = require('../../auth/store');
     const mk = async (k, email, firstName, lastName, corporation, role, corps) => {
       const r = await store.signup({ email, firstName, lastName, password: 'Fixture-pass-2026!', corporation, team: 'D2C Contents', lang: 'en' });
+      if (process.env.FIXTURE_SG === '1') corps = corps.map((c) => (c === 'th' ? 'sg' : c));   // SG 작업: 태국 담당자 → 싱가포르 담당자
       Object.assign(r.account, { status: 'active', role, corps });
       ACC[k] = r.account;
     };

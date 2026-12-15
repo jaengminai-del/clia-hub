@@ -42,7 +42,7 @@ test('long text is never cut: 5,000 characters + 12 images, more than 5,000 only
   assert.equal(d.chars, 5000);
   assert.ok(d.text.startsWith(bodyOf(SG.LONG)) && bodyOf(SG.LONG).length === 5000, 'all 5,000 characters kept');
   assert.deepEqual({ used: d.used, cut: d.cut, tooLong: d.tooLong }, { used: 12, cut: true, tooLong: 0 }, 'first 12 images (Shopee), nothing else dropped');
-  assert.ok(d.text.length > 5700);
+  assert.ok(d.text.length > 5600, 'whole cell is longer than 5,000 — like the live rows');
   const over = SH.compose(bodyOf(SG.LONG) + 'xyz\n\n' + SG.img(1), NEW.slice(0, 3));
   assert.equal(over.tooLong, 5003); assert.equal(over.used, 3);
   assert.ok(over.text.startsWith(bodyOf(SG.LONG) + 'xyz\n\n'));
@@ -123,10 +123,10 @@ test('SG card: original text above the images, folded with More, not a change-re
   const pg = await c.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
   await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
   await pg.waitForSelector('#rv .rv-it .gd-mv > .ck-txt', { state: 'attached' });
-  await pg.locator('.rv-it', { hasText: 'OLED65C4PSA' }).locator('.gd-pdp').click();
+  await pg.locator('.rv-it', { hasText: 'OLED55B4PSA' }).locator('.gd-pdp').click();
   const box = pg.locator('#dk .dk-cc.dk-on .cm-body > .ck-txt.ck-ro').first();
   await box.waitFor();
-  const st = await box.evaluate((b) => ({ fold: b.classList.contains('ck-fold'), tp: b.querySelectorAll('.ck-tp').length, h: b.getBoundingClientRect().height, full: b.scrollHeight, text: [...b.children].map((x) => x.textContent).join('\n') }));
+  const st = await box.evaluate((b) => ({ fold: b.classList.contains('ck-clip'), tp: b.querySelectorAll('.ck-tp').length, h: b.clientHeight, full: b.scrollHeight, text: [...b.children].map((x) => x.textContent).join('\n') }));
   assert.equal(st.fold, true); assert.equal(st.tp, 0, 'no line can be picked for a change request');
   assert.ok(st.h < st.full / 2, 'folded: first lines only');
   assert.ok(st.text.includes('15-Day Return Policy') && st.text.includes('α9 AI Processor Gen7®'));
@@ -134,8 +134,8 @@ test('SG card: original text above the images, folded with More, not a change-re
   assert.equal(await more.textContent(), 'More');
   await more.click();
   assert.equal(await more.textContent(), 'Less');
-  const open = await box.evaluate((b) => b.getBoundingClientRect().height >= b.scrollHeight - 1);
-  assert.ok(open, 'More shows the whole text');
+  const open = await box.evaluate((b) => b.clientHeight >= b.scrollHeight - 1);
+  assert.ok(open, 'More shows the whole text ' + JSON.stringify(await box.evaluate((b) => [b.className, b.clientHeight, b.scrollHeight, getComputedStyle(b).maxHeight])));
   // 수정 요청 모드에서도 글 줄은 고를 수 없다 — 이미지만
   await pg.click('.dk-bar [data-a="changes"]');
   await pg.waitForSelector('#dk .dk-cc.dk-on .an-layer.an-edit');

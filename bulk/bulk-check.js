@@ -309,8 +309,8 @@
   document.addEventListener('click', (ev) => {   // 「더 보기」 · 「접기」 — 카드의 다른 동작(주석 · 열기)으로 가지 않게
     const b = ev.target.closest && ev.target.closest('.ck-more'); if (!b || !C) return;
     ev.preventDefault(); ev.stopPropagation();
-    const box = b.previousElementSibling, open = !box.classList.contains('ck-open');
-    box.classList.toggle('ck-open', open); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? C.T.txLess : C.T.txMore;
+    const box = b.previousElementSibling, open = !box.classList.contains('ck-unclip');
+    box.classList.toggle('ck-unclip', open); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? C.T.txLess : C.T.txMore;
   }, true);
   function txLoad() {
     if (!C || !C.api || !C.job || C.starting) return;   // 공유 링크의 작업에는 id 가 없다 (C.api 가 토큰 주소)
@@ -357,7 +357,7 @@
     if (!s) return '';
     const L = String(s).split('\n'), long = L.length > TX_FOLD || s.length > 360;
     const body = L.map((l) => (l.trim() ? `<div class="ck-tl">${esc(l)}</div>` : '<div class="ck-tb"></div>')).join('');
-    return `<div class="${cls} ck-ro${long ? ' ck-fold' : ''}">${body}</div>` + (long ? `<button type="button" class="ck-more" aria-expanded="false">${esc(C.T.txMore)}</button>` : '');
+    return `<div class="${cls} ck-ro${long ? ' ck-clip' : ''}">${body}</div>` + (long ? `<button type="button" class="ck-more" aria-expanded="false">${esc(C.T.txMore)}</button>` : '');
   }
   function txParts(it, esc) {   // → [위 글, 아래 글] (.ck-txt)
     const x = txOf(it); if (!x) return ['', ''];
