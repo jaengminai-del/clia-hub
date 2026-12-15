@@ -473,6 +473,10 @@ async function openCmp(slug){
 }
 // 두 채널을 읽고, 준비 안 된 채널은 준비를 시작한다. 준비 중이면 2초마다 다시 읽는다
 let NOPREP=false;
+// 마켓 머리글은 그 상품 · 작업의 나라 기준 (2026-12-15 장혁님, 벌크 카드 틀 #238 과 같은 규칙): TH · 모름 = 태국어 그대로, 그 밖(SG 등) = 영어
+function mkCountry(){const u=(C&&C.p&&C.p.url)||'',m=/lg\.com\/([a-z]{2})(?:_[a-z]{2})?\//i.exec(u);return ((m&&m[1])||S.country||'').toLowerCase();}
+function mkLang(){const c=mkCountry();return c&&c!=='th'?'en':'th';}
+function mkHead(shp){return (shp?'Shopee':'Lazada')+' · '+(mkLang()==='en'?(shp?'Product Description':'Product Details'):'รายละเอียดสินค้า');}
 async function fetchItems(start){
   await ROLE_P;if(!C)return;const slug=C.p.slug;clearTimeout(itemTimer);
   await Promise.all(CHS.map(async ch=>{
@@ -548,7 +552,7 @@ function renderCmp(fresh,keepS){
   renderLeft();
   const n=shp?d.shopeeN:d.slices.length,hasSum=shp?d.sumText:d.sum;
   const sum=!hasSum?`<div class="nosum" data-a="sum">${esc(d.summaryErr?t('noSumErr'):t('noSum'))}</div>`:shp?`<pre class="stxt" data-a="sum" lang="th">${esc(d.sumText)}</pre>`:`<div class="lsum" data-a="sum" lang="th">${safeHtml(d.sum)}</div>`;
-  $('mvR').innerHTML=`<div class="mk"><div class="h">${shp?'Shopee':'Lazada'} · รายละเอียดสินค้า<small>${shp?t('mkShopee',n,d.slices.length):t('mkLazada',d.slices.length)}</small></div>${sum}`+
+  $('mvR').innerHTML=`<div class="mk"><div class="h" lang="${mkLang()}">${esc(mkHead(shp))}<small>${shp?t('mkShopee',n,d.slices.length):t('mkLazada',d.slices.length)}</small></div>${sum}`+
     d.slices.map((s,i)=>`${shp&&i===n?`<div class="cutnote" data-a="cut">${t('cutNote',d.slices.length-n)}</div>`:''}<img class="sl ${shp&&i>=n?'cut':''}" data-a="s${i}" data-src="${esc(s.src)}" width="${s.w}" height="${s.h}" alt="">`).join('')+'<div data-a="end" style="height:1px"></div></div>';
   renderCk();
   requestAnimationFrame(()=>{if(!C||!C.d[C.ch])return;layout();const sc=$('sc');sc.scrollTop=fresh?0:Math.min(keepS||0,G.sMax);update();});
