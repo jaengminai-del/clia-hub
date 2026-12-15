@@ -409,6 +409,7 @@ const ACC_TX = {
     suspended: { s: 'Your CLIA account is suspended', p: (o) => `Hi ${o.name}, you can no longer sign in to CLIA. Contact your CLIA admin if you need access.` },
     activated: { s: 'Your CLIA account is active again', p: (o) => `Hi ${o.name}, you can sign in to CLIA again.` },
     access_changed: { s: 'Your CLIA access changed', p: (o) => `Hi ${o.name}, ${o.by || 'an admin'} changed your access in CLIA. It applies from your next sign-in.` },
+    created_set: { s: 'A CLIA account was created for you', p: (o) => `Hi ${o.name}, ${o.by || 'an admin'} created your CLIA account. They will tell you your password.` },
     created: { s: 'A CLIA account was created for you', p: (o) => `Hi ${o.name}, ${o.by || 'an admin'} created your CLIA account. They will give you a temporary password. You will set your own password when you first sign in.` },
     temp_password: { s: 'Your CLIA password was reset by an admin', p: (o) => `Hi ${o.name}, ${o.by || 'an admin'} gave you a temporary password. You will set a new password when you sign in.` },
     password_changed: { s: 'Your CLIA password was changed', p: (o) => `Hi ${o.name}, the password for your CLIA account was just changed. If this was not you, reset your password now and tell your CLIA admin.` } },
@@ -420,6 +421,7 @@ const ACC_TX = {
     suspended: { s: 'CLIA 계정이 중지됐어요', p: (o) => `${o.name}님, 이제 CLIA에 로그인할 수 없어요. 필요하면 CLIA 관리자에게 문의해 주세요.` },
     activated: { s: 'CLIA 계정을 다시 쓸 수 있어요', p: (o) => `${o.name}님, 다시 CLIA에 로그인할 수 있어요.` },
     access_changed: { s: 'CLIA 권한이 바뀌었어요', p: (o) => `${o.name}님, ${o.by ? o.by + '님이' : '관리자가'} CLIA 권한을 바꿨어요. 다음 로그인부터 적용돼요.` },
+    created_set: { s: 'CLIA 계정이 만들어졌어요', p: (o) => `${o.name}님, ${o.by || '관리자'}님이 CLIA 계정을 만들었어요. 비밀번호는 관리자가 직접 알려 드려요.` },
     created: { s: 'CLIA 계정이 만들어졌어요', p: (o) => `${o.name}님, ${o.by || '관리자'}님이 CLIA 계정을 만들었어요. 임시 비밀번호는 관리자가 직접 알려 드려요. 처음 로그인할 때 비밀번호를 새로 정해요.` },
     temp_password: { s: '관리자가 CLIA 비밀번호를 초기화했어요', p: (o) => `${o.name}님, ${o.by || '관리자'}님이 임시 비밀번호를 만들었어요. 로그인하면 새 비밀번호를 정해요.` },
     password_changed: { s: 'CLIA 비밀번호가 바뀌었어요', p: (o) => `${o.name}님, CLIA 계정의 비밀번호가 방금 바뀌었어요. 직접 바꾼 게 아니라면 바로 비밀번호를 재설정하고 CLIA 관리자에게 알려 주세요.` } },
@@ -431,6 +433,7 @@ const ACC_TX = {
     suspended: { s: 'บัญชี CLIA ของคุณถูกระงับ', p: (o) => `สวัสดี ${o.name} คุณไม่สามารถเข้าสู่ระบบ CLIA ได้แล้ว โปรดติดต่อผู้ดูแล CLIA หากต้องการเข้าถึง` },
     activated: { s: 'บัญชี CLIA ของคุณใช้งานได้อีกครั้ง', p: (o) => `สวัสดี ${o.name} คุณเข้าสู่ระบบ CLIA ได้อีกครั้งแล้ว` },
     access_changed: { s: 'สิทธิ์ CLIA ของคุณเปลี่ยนแล้ว', p: (o) => `สวัสดี ${o.name} ${o.by || 'ผู้ดูแล'} เปลี่ยนสิทธิ์ของคุณใน CLIA มีผลตั้งแต่การเข้าสู่ระบบครั้งถัดไป` },
+    created_set: { s: 'สร้างบัญชี CLIA ให้คุณแล้ว', p: (o) => `สวัสดี ${o.name} ${o.by || 'ผู้ดูแล'} สร้างบัญชี CLIA ให้คุณ ผู้ดูแลจะแจ้งรหัสผ่านให้คุณทราบ` },
     created: { s: 'สร้างบัญชี CLIA ให้คุณแล้ว', p: (o) => `สวัสดี ${o.name} ${o.by || 'ผู้ดูแล'} สร้างบัญชี CLIA ให้คุณ ผู้ดูแลจะแจ้งรหัสผ่านชั่วคราว คุณจะตั้งรหัสผ่านของตัวเองเมื่อเข้าสู่ระบบครั้งแรก` },
     temp_password: { s: 'ผู้ดูแลรีเซ็ตรหัสผ่าน CLIA ของคุณ', p: (o) => `สวัสดี ${o.name} ${o.by || 'ผู้ดูแล'} ตั้งรหัสผ่านชั่วคราวให้ คุณจะตั้งรหัสผ่านใหม่เมื่อเข้าสู่ระบบ` },
     password_changed: { s: 'รหัสผ่าน CLIA ของคุณถูกเปลี่ยน', p: (o) => `สวัสดี ${o.name} รหัสผ่านบัญชี CLIA เพิ่งถูกเปลี่ยน หากไม่ใช่คุณ โปรดรีเซ็ตรหัสผ่านทันทีและแจ้งผู้ดูแล CLIA` } },
@@ -442,6 +445,7 @@ const ACC_TX = {
     suspended: { s: 'Ihr CLIA-Konto ist gesperrt', p: (o) => `Hallo ${o.name}, Sie können sich nicht mehr bei CLIA anmelden. Wenden Sie sich bei Bedarf an Ihren CLIA-Admin.` },
     activated: { s: 'Ihr CLIA-Konto ist wieder aktiv', p: (o) => `Hallo ${o.name}, Sie können sich wieder bei CLIA anmelden.` },
     access_changed: { s: 'Ihr CLIA-Zugriff wurde geändert', p: (o) => `Hallo ${o.name}, ${o.by || 'ein Admin'} hat Ihren Zugriff in CLIA geändert. Das gilt ab Ihrer nächsten Anmeldung.` },
+    created_set: { s: 'Für Sie wurde ein CLIA-Konto erstellt', p: (o) => `Hallo ${o.name}, ${o.by || 'ein Admin'} hat Ihr CLIA-Konto erstellt und teilt Ihnen Ihr Passwort mit.` },
     created: { s: 'Für Sie wurde ein CLIA-Konto erstellt', p: (o) => `Hallo ${o.name}, ${o.by || 'ein Admin'} hat Ihr CLIA-Konto erstellt und gibt Ihnen ein vorläufiges Passwort. Bei der ersten Anmeldung legen Sie Ihr eigenes fest.` },
     temp_password: { s: 'Ein Admin hat Ihr CLIA-Passwort zurückgesetzt', p: (o) => `Hallo ${o.name}, ${o.by || 'ein Admin'} hat Ihnen ein vorläufiges Passwort gegeben. Bei der Anmeldung legen Sie ein neues fest.` },
     password_changed: { s: 'Ihr CLIA-Passwort wurde geändert', p: (o) => `Hallo ${o.name}, das Passwort Ihres CLIA-Kontos wurde gerade geändert. Falls Sie das nicht waren, setzen Sie es sofort zurück und informieren Sie Ihren CLIA-Admin.` } },
@@ -453,11 +457,12 @@ const ACC_TX = {
     suspended: { s: 'تم إيقاف حسابك في CLIA', p: (o) => `مرحبًا ${o.name}، لم يعد بإمكانك تسجيل الدخول إلى CLIA. تواصل مع مسؤول CLIA عند الحاجة.` },
     activated: { s: 'حسابك في CLIA نشط مجددًا', p: (o) => `مرحبًا ${o.name}، يمكنك تسجيل الدخول إلى CLIA مجددًا.` },
     access_changed: { s: 'تغيّرت صلاحيتك في CLIA', p: (o) => `مرحبًا ${o.name}، غيّر ${o.by || 'المسؤول'} صلاحيتك في CLIA. يسري ذلك من تسجيل الدخول التالي.` },
+    created_set: { s: 'تم إنشاء حساب CLIA لك', p: (o) => `مرحبًا ${o.name}، أنشأ ${o.by || 'المسؤول'} حسابك في CLIA وسيخبرك بكلمة المرور.` },
     created: { s: 'تم إنشاء حساب CLIA لك', p: (o) => `مرحبًا ${o.name}، أنشأ ${o.by || 'المسؤول'} حسابك في CLIA وسيعطيك كلمة مرور مؤقتة. ستعيّن كلمة مرورك عند أول تسجيل دخول.` },
     temp_password: { s: 'أعاد المسؤول تعيين كلمة مرور CLIA', p: (o) => `مرحبًا ${o.name}، أعطاك ${o.by || 'المسؤول'} كلمة مرور مؤقتة. ستعيّن كلمة مرور جديدة عند تسجيل الدخول.` },
     password_changed: { s: 'تم تغيير كلمة مرور CLIA', p: (o) => `مرحبًا ${o.name}، تم تغيير كلمة مرور حسابك في CLIA للتو. إذا لم تكن أنت فأعد تعيينها الآن وأبلغ مسؤول CLIA.` } },
 };
-const ACC_KINDS = ['signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'access_changed', 'created', 'temp_password', 'password_changed'];
+const ACC_KINDS = ['signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'access_changed', 'created', 'created_set', 'temp_password', 'password_changed'];
 /** 계정 메일 하나 — o: { name, email, corporation(표시 글), team, role(「권한 · 역할」 표시 글), access(표시 글), by, base } */
 function buildAccountMail(kind, o = {}, lang) {
   const L = ACC_TX[lang] ? lang : 'en', t = ACC_TX[L], k = t[kind];
@@ -468,11 +473,11 @@ function buildAccountMail(kind, o = {}, lang) {
   if (kind === 'signup_admin') rows.push([t.name, o.name], [t.email, o.email], [t.corp, o.corporation], [t.team, o.team]);
   else if (kind === 'signup_received') rows.push([t.email, o.email], [t.corp, o.corporation], [t.team, o.team]);
   else if (kind === 'approved') rows.push([t.email, o.email], [t.corp, o.corporation], [t.role, o.role], [t.access, o.access]);   // 승인: 가입 때 적은 소속도 (LGE HQ · LGETH …)
-  else if (kind === 'created' || kind === 'access_changed') rows.push([t.email, o.email], [t.role, o.role], [t.access, o.access]);   // 역할 칸은 「권한 · 역할」 (Member · Manager)
+  else if (kind === 'created' || kind === 'created_set' || kind === 'access_changed') rows.push([t.email, o.email], [t.role, o.role], [t.access, o.access]);   // 역할 칸은 「권한 · 역할」 (Member · Manager)
   else rows.push([t.email, o.email]);
   const live = rows.filter(([, v]) => v);
   const btn = kind === 'signup_admin' ? [t.review, `${base}/admin/accounts/?st=pending`] : kind === 'password_changed' ? [t.reset, `${base}/auth/?view=forgot&lang=${L}`]
-    : ['approved', 'activated', 'access_changed', 'created', 'temp_password'].includes(kind) ? [t.signIn, `${base}/clia/`] : null;
+    : ['approved', 'activated', 'access_changed', 'created', 'created_set', 'temp_password'].includes(kind) ? [t.signIn, `${base}/clia/`] : null;
   const content = `${heading(subject)}${paragraph(para)}${live.length ? panel(live.map(([a, b], i) => dataRow(a, String(b), T.fg, false, i === 0)).join('')) : ''}${btn ? button(btn[0], btn[1]) : ''}`;
   return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
     text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), ...(btn ? ['', `${btn[0]}: ${btn[1]}`] : [])].join('\n') };

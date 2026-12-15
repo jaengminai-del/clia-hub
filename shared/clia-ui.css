@@ -934,3 +934,49 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .cp-frames { display: flex; gap: 8px; overflow-x: auto; }
 .cp-frames img { display: block; height: 96px; width: auto; border-radius: 6px; border: 1px solid var(--clia-gray-200); background: var(--clia-gray-100); }
 .cp-lb-sum { margin: 0; font-size: 13px; line-height: 1.6; color: var(--clia-gray-700); white-space: pre-line; }
+
+/* 계정 여러 개 한 번에 만들기 · 비밀번호 직접 정하기 (2026-12-15) — admin/accounts/ (모양은 여기만 — admin.css 는 배치만) */
+.clia-admin .clia-modal-box [hidden] { display: none !important; }
+.clia-admin .clia-modal-box.wide { width: min(1480px, 100%); }
+.clia-admin .pwbox { position: relative; display: flex; align-items: center; }
+.clia-admin .pwbox .clia-input { padding-right: 40px; }
+.clia-admin .pwbox .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none; color: var(--clia-gray-500); cursor: pointer; border-radius: 6px; }
+.clia-admin .pwbox .eye:hover, .clia-admin .pwbox .eye[aria-pressed="true"] { color: var(--clia-gray-900); }
+.clia-admin .pwbox .eye svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.clia-admin .pw-msg { font-size: 12px; color: var(--clia-brand); min-height: 0; margin-top: 4px; }
+.clia-admin .pw-msg:empty { display: none; }
+.clia-admin .ba-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.clia-admin .ba-top .sp { flex: 1; }
+.clia-admin textarea.clia-input { height: auto; min-height: 96px; padding: 10px 14px; resize: vertical; line-height: 1.5; }
+.clia-admin .ba-wrap { overflow: auto; max-height: 62vh; border: 1px solid var(--clia-gray-200); border-radius: 10px; }
+.clia-admin .ba { border-collapse: separate; border-spacing: 0; font-size: 13px; min-width: 100%; }
+.clia-admin .ba th, .clia-admin .ba td { padding: 6px; border-bottom: 1px solid var(--clia-gray-100); vertical-align: top; white-space: nowrap; background: #fff; text-align: left; }
+.clia-admin .ba th { position: sticky; top: 0; z-index: 2; font-weight: 600; color: var(--clia-gray-700); background: var(--clia-gray-50); }
+.clia-admin .ba .em { position: sticky; left: 0; z-index: 1; min-width: 220px; box-shadow: 1px 0 0 var(--clia-gray-200); }
+.clia-admin .ba th.em { z-index: 3; }
+.clia-admin .ba .clia-input { height: 34px; padding: 0 8px; font-size: 13px; border-radius: 8px; }
+.clia-admin .ba .pwbox .clia-input { padding-right: 36px; width: 150px; }
+.clia-admin .ba .clia-input.bad, .clia-admin .ba .flags.bad { border-color: var(--clia-brand); box-shadow: 0 0 0 1px var(--clia-brand); }
+.clia-admin .ba .flags { display: inline-flex; gap: 8px; padding: 7px 8px; border: 1px solid transparent; border-radius: 8px; }
+.clia-admin .ba .flags label { display: inline-flex; gap: 4px; align-items: center; }
+.clia-admin .ba tr.gh td { background: var(--clia-gray-50); border-top: 1px solid var(--clia-gray-200); }
+.clia-admin .ba tr.gh td.em b { display: block; padding: 8px 2px 0; }
+.clia-admin .ba tr.done td { background: var(--clia-gray-50); color: var(--clia-gray-500); }
+.clia-admin .ba tr.done .clia-input { color: var(--clia-gray-500); background: var(--clia-gray-50); }
+.clia-admin .ba .why { color: var(--clia-brand); font-size: 12px; margin-top: 4px; }
+.clia-admin .ba .x { border: 0; background: none; color: var(--clia-gray-500); cursor: pointer; font-size: 18px; line-height: 1; padding: 6px 8px; border-radius: 6px; }
+.clia-admin .ba .x:hover { color: var(--clia-gray-900); background: var(--clia-gray-100); }
+.clia-admin .ba .clia-btn { height: 34px; padding: 0 14px; font-size: 13px; }
+.clia-admin .ba td.mc { text-align: center; }
+.clia-admin .ba td.mc .clia-check { margin-top: 9px; }
+.clia-admin .ba select.clia-input { padding-right: 30px; background-position: right 8px center; }
+.clia-admin .ba [data-f="corp"], .clia-admin .ba [data-h="corp"] { width: 130px; }
+.clia-admin .ba [data-f="role"], .clia-admin .ba [data-h="role"] { width: 120px; }
+.clia-admin .ba [data-f="org"], .clia-admin .ba [data-h="org"] { width: 175px; }
+.clia-admin .ba-top + .clia-field { margin-top: 4px; }
+.clia-admin .clia-modal-box [data-gap] { margin-top: 10px; }
+.clia-admin .clia-modal-box [data-push] { margin-left: auto; }
+.clia-admin .ba [data-f="email"] { width: 210px; }
+.clia-admin .ba [data-f="first"], .clia-admin .ba [data-f="last"] { width: 110px; }
+.clia-admin .ba [data-f="team"] { width: 130px; }
+.clia-admin .ba [data-pwdone] { width: 150px; }
