@@ -575,6 +575,7 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   if (opt.onSlices) { try { opt.onSlices(sl.urls || []); } catch (_) {} }   // PDP 장이 나오면 바로 (요약 · 확인을 기다리지 않고 — 화면이 그리드 칸 그림을 미리 받게)
   const sm = await summaryP;
   console.log(`[bulk-timing] ${slug}${opt.fresh ? ' (again)' : ''}: build ${T.build} · images ${pre.size}장 ${T.images ?? '-'} · slice ${T.slice} · sort ${T.sort} · summary ${T.summary ?? '-'} · total ${Date.now() - t0} ms (start 기준 누적) · broken ${Array.isArray(sl && sl.broken) ? sl.broken.length : 0}`);
+  if (channel === 'shopee' && typeof opt.base === 'string') return shopeeKeep(opt.base, sl, { edited: !!ed, editedBy: edBy(ed), audit: auditOf(g.audit) }, opt.check);
   if (channel === 'shopee') {
     // Shopee 설명은 HTML 을 받지 않는다 → Promotion(상품 설명 정보) · 요약(태국)은 태그 없는 글로 위, 그 아래 이미지 주소 (한 줄에 하나, 앞 12장),
     // 맨 아래 상품 설명 정보의 나머지 (2026-11-25 — 태국은 Product details 가 요약 자리)
@@ -599,6 +600,23 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
            urls: sl.urls || [], hash: sl.hash, audit: auditOf(g.audit), ...sliceEvidence(sl, opt.check) };
 }
 
+// Shopee SG (2026-12-15 장혁님): 그 행의 원래 설명 글은 그대로 두고 이미지 주소만 CLIA 것으로 (bulk-shopee.js — 글은 자르지 않는다)
+function shopeeKeep(base, sl, more, check) {
+  const d = require('./bulk-shopee').compose(base, sl.urls || []);
+  if (!d.used) throw new Error('no images');
+  return { text: d.text, images: d.used, allImages: sl.count, summaryErr: '', ...more, keepText: true, chars: d.chars,
+           tooLong: d.tooLong, longMax: require('./bulk-shopee').TEXT_MAX, cut: d.cut, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, ...sliceEvidence(sl, check) };
+}
+// 원래 글을 두는 작업인지 — Shopee 싱가포르만 (TH 등은 예전대로)
+const keepsText = (j) => j.channel === 'shopee' && countryOf(j) === 'sg';
+// 그 행의 원래 설명 칸 (올린 source.xlsx — As is description 과 같은 것). 원래 글을 두지 않는 작업은 undefined.
+//   원래 파일을 못 읽으면 만들지 않는다 (글이 통째로 지워진 칸이 나가지 않게)
+async function baseOf(j, it) {
+  if (!keepsText(j)) return undefined;
+  const r = await asisOf(j, it.row);
+  if (r.error) throw Object.assign(new Error('original description unavailable: ' + r.error), { stage: 'content' });
+  return r.text;
+}
 // 슬라이스 차례를 기다리는 동안 그 PDP 의 lg.com 이미지를 사본(image-cache.js)으로 미리 받는다 (2026-12-01).
 //   운영 SG Check(94행, 처음 그리는 제품들): 슬라이스가 그릴 때 이미지를 하나씩 받느라 한 장 그리기가 20초 넘게 걸렸다.
 //   이미 받은 · 받는 중인 이미지는 사본이 한 번만 받는다. 실패는 무시 (그릴 때 다시 묻고, lg.com 이 막는 동안은 바로 빈칸)
@@ -699,6 +717,7 @@ async function contentForBundle(channel, it, title, opt = {}) {
   // 묶음도 단품과 같은 규칙 (H5, 2026-12-07): 그리기 전에 이미지 사본 받기를 기다리고, 그린 뒤 빈칸을 나눈다
   const sl = await sliceContent(html, sliceOpts, opt.check, null, { ready: prefetchImages(html).done });
   await sortBroken(sl);
+  if (channel === 'shopee' && typeof opt.base === 'string') return shopeeKeep(opt.base, sl, { audit }, opt.check);
   if (channel === 'shopee') {
     const urls = (sl.urls || []).slice(0, SHOPEE_MAX_IMAGES);
     if (opt.check) while (urls.length > 1 && urls.join('\n').length > SHOPEE_DESC_MAX) urls.pop();
@@ -979,7 +998,8 @@ function splitText(channel, text) {
 }
 async function reviewTexts(j) {
   const texts = await loadTexts(j), out = {};
-  for (const it of j.items || []) if (texts.has(it.row)) out[it.row] = { ...splitText(j.channel, texts.get(it.row)), d: it.contentDigest || '' };
+  const ro = keepsText(j);   // Shopee SG: 원래 글 그대로 — 보기만 (수정 요청 · 편집 대상 아님, 2026-12-15)
+  for (const it of j.items || []) if (texts.has(it.row)) out[it.row] = { ...splitText(j.channel, texts.get(it.row)), d: it.contentDigest || '', ...(ro ? { ro: true } : {}) };
   return out;
 }
 // 이미 나간 내용 (2026-12-10 장혁님 — 「우리가 승인해 나간 것은 절대 덮어쓰지 않게」): 받은 파일에 승인된 내용으로 들어간 행은, 그 뒤의 어떤 파일
@@ -1282,7 +1302,8 @@ async function retryLater(j, it, same) {
           catalog.invalidate();
         }
         if (doDraw) await transact(j, () => { const tries = (it.tries || 0) + 1; for (const x of all) x.tries = tries; });
-        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, bg: 2 })));
+        const base = await baseOf(j, it);
+        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, bg: 2, base })));
         if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
         const ai = aiChecks(j, it, c);
         if (!retryable({ ...it, status: 'ok' }, ai)) await settleImg(ai);   // 마지막이면 lg.com 원본도 확인
@@ -1322,7 +1343,8 @@ async function refetch(j, it, all) {
   if (failed.length) { console.warn('[bulk] lg.com image fetch retry', j.id, it.slug, `${k + 1}/${FETCH_GAP.length}`, `${failed.length}/${log.n}`, log.err); return; }
   await retrySlot(async () => {
     try {
-      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2 })));
+      const base = await baseOf(j, it);
+      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, base })));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       await commitRender(j, all, c, aiChecks(j, it, c));
       for (const x of all) require('./slice-preview').ensure(x.imgs).catch(() => {});
@@ -1356,7 +1378,8 @@ async function redo(j, it, same = []) {
     if (recrawl) for (const url of new Set(targets)) await crawlSlot(() => cr.crawl(url, { force: true, base: j.base, prio: 1 }));
     catalog.invalidate();
     // 사람이 누른 다시 준비도 같은 줄에 (서버 전체 동시 실행 상한 — 띄우다 실패하지 않게)
-    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0 })));
+    const base = await baseOf(j, it);
+    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, base })));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = aiChecks(j, it, c);
     await commitRender(j, [it, ...same], c, ai);
@@ -1445,7 +1468,8 @@ function fixSave(j, row, html, by, org) {
 async function fixRedo(j, u, by, org) {
   const it = u[0];
   try {
-    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true }));
+    const base = await baseOf(j, it);
+    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true, base }));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = aiChecks(j, it, c);
     await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by, org } });
@@ -1590,7 +1614,7 @@ function flagsFor(j, it, c) {
   if (c && j.channel === 'tiktok' && c.cut) f.push({ code: 'over30', sev: 'info', used: c.images, all: c.allImages });   // TikTok 30장 · 10,000자 — 뒤 이미지부터 뺌 (안내만)
   if (j.channel === 'tiktok' && it.labelNeed !== false && !it.labels) f.push({ code: 'label', sev: 'warn' });   // 인증 라벨(TIS) 칸이 비어 있음 — TikTok 필수, 빠지면 비활성화될 수 있다
   if (c && c.summaryErr) f.push({ code: 'summary', sev: 'sys' });   // 요약을 못 만든 것은 서버 쪽 — '확인 필요'에 세지 않는다 (2026-12-07)
-  if (c && c.tooLong) f.push({ code: 'long', sev: 'warn', n: c.tooLong });   // 상품 설명 정보까지 합쳐 Shopee 3,000자 넘음 — 문구를 줄여야
+  if (c && c.tooLong) f.push({ code: 'long', sev: 'warn', n: c.tooLong, ...(c.longMax ? { max: c.longMax } : {}) });   // Shopee 한도(3,000자 · SG 원래 글은 5,000자 — bulk-shopee.js) 넘음 — 문구를 줄여야
   // 마지막 그림 검사 (2026-12-14): 같은 캐러셀의 비슷한 그림 · 같은 그림 연속(다른 feature) · 혼자 남은 작은 그림 · 정리 못 한 탭 글 — 사람이 보고 정한다
   const au = c && c.audit;
   if (au && au.similar) f.push({ code: 'similar', sev: 'warn', n: au.similar });
@@ -1666,9 +1690,10 @@ async function run(j) {
         if (!j.items.some((x) => (x.register || x.force) && !x.crawled && x.status !== 'failed')) j.phase = 'content';
         it.status = 'working'; persist(j);
         const key = 'bundle:' + (j.check ? it.row : bundleKey(it));
+        const base = await baseOf(j, it);
         const c = await sysRetry(it, () => {
           if (!contentBy.has(key)) {
-            const p = contentSlot(() => { stop(); return contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep }); });
+            const p = contentSlot(() => { stop(); return contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, base }); });
             p.catch(() => { if (contentBy.get(key) === p) contentBy.delete(key); });
             contentBy.set(key, p);
           }
@@ -1713,10 +1738,12 @@ async function run(j) {
       const onEarly = j.check ? (url) => { for (const x of sameSlug()) if (!(x.early || []).length) x.early = [url]; persist(j); } : null;
       const prio = j.items.indexOf(it);
       // TikTok: 행마다 기존 설명의 인증 라벨이 다를 수 있다 → 제품 + 라벨 묶음마다 한 번 (그리기 · 요약은 캐시라 같은 제품이면 바로)
-      const ckey = j.channel === 'tiktok' && (it.keep || []).length ? it.slug + '|' + it.keep.join('|') : it.slug;
+      // Shopee SG: 행마다 원래 글이 다르다 → 제품 + 원래 글마다 한 번
+      const base = await baseOf(j, it);
+      const ckey = j.channel === 'tiktok' && (it.keep || []).length ? it.slug + '|' + it.keep.join('|') : base !== undefined ? it.slug + '|' + digest(base) : it.slug;
       let c = await sysRetry(it, () => {
         if (!contentBy.has(ckey)) {
-          const p = contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio, keep: it.keep }); });
+          const p = contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio, keep: it.keep, base }); });
           p.catch(() => { if (contentBy.get(ckey) === p) contentBy.delete(ckey); });
           contentBy.set(ckey, p);
         }
@@ -1944,5 +1971,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

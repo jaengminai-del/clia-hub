@@ -355,6 +355,11 @@ body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !impor
 .ck-txt { position: relative; padding: 4px 12px 12px; font-size: 14px; line-height: 1.5; color: rgba(0,0,0,.87); white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
 .ck-txt.ck-th { white-space: normal; } .ck-txt.ck-tt { padding-top: 12px; }
 .ck-tb { height: 1.5em; }
+/* Shopee SG 원래 글 (2026-12-15): 보기만 · 길면 처음 몇 줄만 — 「더 보기」로 펼침. 그리드 칸은 접은 채로 (버튼 없음) */
+.ck-ro.ck-fold { max-height: 9em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.ck-ro.ck-fold.ck-open { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.ck-more { display: block; margin: -4px 12px 12px; padding: 0; border: 0; background: none; color: var(--clia-brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.gd-mv .ck-more { display: none; }
 .ck-th :is(p, ul, ol, h1, h2, h3, h4, h5, h6, table) { margin: 0 0 .5em; } .ck-th :is(h1, h2, h3, h4, h5, h6) { font-size: 1.07em; } .ck-th :is(ul, ol) { padding-inline-start: 1.4em; }
 .gd-mv { container-type: inline-size; } .gd-mv > .ck-txt { font-size: 3.3cqw; padding: .9cqw 2.8cqw 2.8cqw; }
 .an-tedit .ck-tp { cursor: pointer; border-radius: 4px; } .an-tedit .ck-tp:hover { box-shadow: 0 0 0 2px var(--clia-brand); }
