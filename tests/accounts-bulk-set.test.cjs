@@ -213,7 +213,14 @@ test('admin page: Set it myself option, password field with an eye (no generate 
   assert.match(html, /const strip=\(\{pw,st,err,\.\.\.x\}\)=>x;/);
   assert.match(html, /groups:MANY\.groups\.filter\(g=>gs\.has\(g\.id\)\)\.map\(strip\),rows:keep\.map\(strip\)/);
   for (const m of html.matchAll(/localStorage\.setItem\(([^)]*)\)/g)) assert.doesNotMatch(m[1], /\bpw\b|password/i);
-  // 버튼은 표 위 (Add to table · Create all ready)
-  const top = html.indexOf('id="mAdd"'), tbl = html.indexOf('id="mT"');
-  assert.ok(top > 0 && top < tbl && html.indexOf('id="mAll"') < tbl);
+  // 2단계 (2026-12-15): 1 메일(Next 만) · 2 표(Back · Create all ready · 메일 알림) — 버튼은 위, 단계 표시는 라벨만
+  const s1 = html.indexOf('id="mS1"'), s2 = html.indexOf('id="mS2"');
+  assert.ok(s1 > 0 && s1 < s2);
+  const one1 = html.slice(s1, s2), two = html.slice(s2, html.indexOf('`;', s2));
+  assert.match(one1, /id="mNext" disabled/); assert.match(one1, /id="mTx"/); assert.doesNotMatch(one1, /id="mT"|id="mAll"/);
+  assert.match(two, /id="mBack"/); assert.match(two, /id="mAll"/); assert.match(two, /id="mMail"/); assert.doesNotMatch(two, /id="mTx"/);
+  assert.ok(two.indexOf('id="mAll"') < two.indexOf('id="mT"'), 'buttons above the table');
+  assert.match(html, /<ol class="ba-steps" id="mSteps"><li data-s="1"><b>1<\/b>\$\{esc\(T\.mStep1\)\}<\/li><li data-s="2"><b>2<\/b>\$\{esc\(T\.mStep2\)\}<\/li><\/ol>/);
+  assert.match(html, /mStep1:'Emails',mStep2:'Accounts'/);
+  assert.match(html, /<div id="mS2" hidden>/, 'starts on step 1 (no table)');
 });
