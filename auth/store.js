@@ -77,6 +77,9 @@ function pwProblem(pw, email) {
   if (normEmail(s) === normEmail(email)) return 'password_is_email';
   return null;
 }
+// 관리자가 정하는 비밀번호 (2026-12-15 장혁님 — 계정 하나 Set it myself · Manage Set password · 여러 계정 표): 빈칸(공백만)만 막는다.
+//   길이 · 메일과 같음 규칙(pwProblem)은 사용자가 직접 정할 때만 — 가입 · 초대 링크 · 재설정 · 첫 로그인 때 바꾸기 · 비밀번호 변경
+function adminPwProblem(pw) { return String(pw ?? '').trim() ? null : 'password_required'; }
 function hashPw(pw) {
   const salt = crypto.randomBytes(16);
   return new Promise((ok, no) => crypto.scrypt(String(pw), salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p, maxmem: 128 * SCRYPT.N * SCRYPT.r * 2 }, (e, k) => (e ? no(e)
@@ -281,7 +284,7 @@ async function invite(actor, { email, name, firstName, lastName, role, corps, or
   const c = cleanCorps(corps); if (!roles.allCorps(role) && !c.length) return { error: 'corp_required' };
   if (set && !roles.ORGS.includes(String(corporation || '').toLowerCase())) return { error: 'corp_required' };   // 소속 법인 (표의 Corporation 칸)
   if (set && String(corporation).toLowerCase() === 'other' && !String(company || '').trim()) return { error: 'company_required' };
-  if (set) { const pp = pwProblem(password, e); if (pp) return { error: pp }; }
+  if (set) { const pp = adminPwProblem(password); if (pp) return { error: pp }; }
   if (byEmail(e)) return { error: 'email_taken' };
   let org = roles.ORGS.includes(String(corporation || '').toLowerCase()) ? String(corporation).toLowerCase() : (c[0] || '');
   if (org === 'other') { const known = orgOf(company); if (known) org = known; else company = canon('companies', company); }
@@ -322,13 +325,13 @@ async function tempPassword(actor, id) {
   logEvent('temp_password', actor, a.id, {});
   return { account: a, temp };
 }
-/** 관리자가 비밀번호를 직접 정한다 (기존 계정, 2026-12-15) — 규칙은 pwProblem · 그 계정의 세션은 끝 · 기록에는 종류만 (set_password) */
+/** 관리자가 비밀번호를 직접 정한다 (기존 계정, 2026-12-15) — 빈칸만 막는다 (adminPwProblem) · 그 계정의 세션은 끝 · 기록에는 종류만 (set_password) */
 async function setPassword(actor, id, password, { mustChange } = {}) {
   await load();
   const a = byId(id); if (!a) return { error: 'not_found', status: 404 };
   if (a.status === 'rejected') return { error: 'not_active', status: 409 };
   if (a.profileOpen) return { error: 'invite_open', status: 409 };
-  const pp = pwProblem(password, a.email); if (pp) return { error: pp };
+  const pp = adminPwProblem(password); if (pp) return { error: pp };
   a.pw = await hashPw(password); a.failed = 0; a.lockUntil = 0; a.updatedAt = now();
   if (mustChange) a.mustChange = true; else delete a.mustChange;
   saveA();
@@ -679,5 +682,5 @@ async function getAvatar(id) {
 
 const listsView = async () => { await load(); return { teams: orderTeams(listOf('teams', ['active'])), companies: listOf('companies', ['active']) }; };
 module.exports = { createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, setPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
-  peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, PW_MIN, normEmail,
+  peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, adminPwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = J = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); signupIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
