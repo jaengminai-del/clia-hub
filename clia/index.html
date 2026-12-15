@@ -1431,7 +1431,7 @@ const CORP_NAMES={uk:{en:'United Kingdom',de:'Vereinigtes Königreich',th:'ส�
 function corpLabel(c){const n=CORP_NAMES[c];return n?(CORPS[c].flag+' '+(n[_txLang()]||n.en)):String(c||'').toUpperCase();}
 // Shopee/Lazada 를 쓰는 법인 — 벌크 엑셀 버튼 (crawler-py CRAWLER_SL_COUNTRIES 와 같은 목록)
 const SL_CORPS=['th','sg'];
-const REVIEW_PAGE_ON=()=>!!(window.CLIA_FLAGS&&window.CLIA_FLAGS.reviewPage);   // 검토·승인(/review/) 입구 — shared/clia-flags.js (2026-12-09 잠시 숨김)
+const REVIEW_PAGE_ON=()=>!!(window.CLIA_FLAGS&&window.CLIA_FLAGS.reviewPage)&&!(window.CLIA_REVIEW_HIDDEN&&window.CLIA_REVIEW_HIDDEN(CORP));   // reviewHide: 그 법인(SG)이면 입구도 숨김 (2026-12-15)   // 검토·승인(/review/) 입구 — shared/clia-flags.js (2026-12-09 잠시 숨김)
 // 나라마다 쓰는 3P 마켓플레이스 (2026-11-24): 아시아는 Shopee · Lazada, 영국 · 독일은 Amazon · eBay.
 //   상품 상세의 채널 버튼은 이 목록만 보인다. 목록에 없는 법인(사우디)은 네 개 모두
 const CORP_MARKETS={th:['shopee','lazada','tiktok'],sg:['shopee','lazada'],uk:['amazon','ebay'],de:['amazon','ebay']};   // 법인별 매체 — TikTok Shop(2026-12-07)은 우선 TH: 다른 법인은 여기에 'tiktok' 만 넣으면 된다

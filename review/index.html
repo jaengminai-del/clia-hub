@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CLIA · Review</title>
+<script src="/shared/clia-flags.js"></script><!-- reviewHide: 나라별로 이 화면 잠시 숨김 (2026-12-15) -->
 <script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 목록 · 탭 숫자는 데이터가 온 뒤에 -->
 <link rel="icon" href="/shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="/css/fonts.css">
@@ -38,6 +39,7 @@ button{font:inherit;cursor:pointer}button:disabled{cursor:not-allowed}
 .btn.sm{padding:3px 10px;font-size:12px}.btn:disabled{opacity:.45}
 .sel{border:1px solid var(--g300);border-radius:999px;padding:5px 10px;font:inherit;font-size:12px;background:#fff}
 .view{position:fixed;top:56px;left:0;right:0;bottom:0;display:none;flex-direction:column}.view.on{display:flex}
+#vHide{align-items:center;justify-content:center}#vHide .hnote{margin:0;padding:18px 24px;font-size:15px;color:#555;background:#fff;border:1px solid #e5e5e5;border-radius:12px}
 /* 목록 */
 .lhd{display:flex;align-items:center;gap:10px;padding:18px 24px 8px}.lhd h2{margin:0;font-size:22px}.lhd .sp{flex:1}.cnt{font-size:13px;color:var(--g500)}.cnt b{color:var(--g900)}
 .note{padding:0 24px 8px;font-size:12px;color:var(--g500)}
@@ -109,9 +111,10 @@ td .m,.cb .m{font-weight:700}td .s{font-size:12px;color:var(--g500);max-width:42
 .mk .h{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;font-size:13px;font-weight:700;border-bottom:1px solid #eee}
 .mk .h small{font-weight:400;color:#999;font-size:11px}
 .mk .stxt{white-space:pre-wrap;margin:0;padding:12px;font:14px/1.55 Roboto,'Helvetica Neue',Arial,'LINESeedSansTH',sans-serif;color:#222}
-.mk .lsum{padding:0 0 4px}.mk .lsum .lg-pdp-summary{padding:14px 12px!important}
+.mk .lsum{padding:0 0 4px}.mk .tsum{padding:12px 12px 4px}.mk .tsum p{margin:0 0 10px;font-size:14px;line-height:1.55}.mk .lsum .lg-pdp-summary{padding:14px 12px!important}
 .mk .lsum h2{font-size:18px!important;line-height:1.35!important}.mk .lsum h3{font-size:15px!important}.mk .lsum p,.mk .lsum li{font-size:14px!important}
 .mk img.sl{width:100%;height:auto;display:block;background:#f4f4f4}.mk img.sl.cut{opacity:.3}
+.lblslot{margin:10px 12px 12px;padding:14px 12px;font-size:12px;color:#757575;background:#fafafa;border:1px dashed #ccc;border-radius:6px;text-align:center}
 .cutnote{padding:10px 12px;font-size:12px;color:#757575;background:#fafafa;border-top:1px dashed #ddd;border-bottom:1px dashed #ddd}
 .mk .nosum{padding:12px;font-size:12px;color:#999;background:#fafafa}
 .segbox{position:absolute;pointer-events:none;border:3px solid var(--red);border-radius:6px;box-shadow:0 0 0 9999px rgba(31,29,26,.06) inset}
@@ -183,6 +186,7 @@ body.no-decide #rows input[type=checkbox],body.no-decide .cck,body.no-decide .se
  <div class="gal" id="galBox" hidden data-await="review"><div class="cards" id="cards"></div><div class="more" id="moreG"></div></div>
 </main>
 
+<main class="view" id="vHide" aria-live="polite"><p class="hnote" id="hideTx"></p></main>
 <main class="view" id="vCmp">
  <div class="chd"><button class="btn" id="cmpBack" onclick="closeCmp()">←</button><div class="id"><div class="m" id="cModel"></div><a class="s" id="cTitle" lang="th" target="_blank" rel="noopener"></a></div>
   <span id="cSt"></span><span class="sp"></span>
@@ -197,7 +201,7 @@ body.no-decide #rows input[type=checkbox],body.no-decide .cck,body.no-decide .se
       <span data-t="cropBottom" style="margin-left:8px"></span><button class="btn sm" onclick="nudge('bottom',-100)">−100</button><button class="btn sm" onclick="nudge('bottom',-10)">−10</button><input id="cBot" type="number" onchange="cropInput()"><button class="btn sm" onclick="nudge('bottom',10)">+10</button><button class="btn sm" onclick="nudge('bottom',100)">+100</button>
       <span class="sp" style="flex:1"></span><button class="btn sm" onclick="cropAuto()" data-t="cropAuto"></button><button class="btn sm" onclick="recapture()" data-t="recapture"></button><button class="btn sm pri" onclick="cropSave()" data-t="cropSave"></button></div>
      <div class="vp" id="vpL"><div class="mv" id="mvL"></div><div class="segbox" id="segL" hidden></div></div></section>
-    <section class="pane"><div class="ph"><div class="seg big ttl" id="chSeg"><button data-c="shopee" onclick="setCh('shopee')">Shopee</button><button data-c="lazada" onclick="setCh('lazada')">Lazada</button></div><span class="r"><span class="badge b-warn" id="imgWarn" hidden></span></span></div><div class="vp" id="vpR"><div class="mv" id="mvR"></div><div class="segbox" id="segR" hidden></div></div></section>
+    <section class="pane"><div class="ph"><div class="seg big ttl" id="chSeg"><button data-c="shopee" onclick="setCh('shopee')">Shopee</button><button data-c="lazada" onclick="setCh('lazada')">Lazada</button><button data-c="tiktok" onclick="setCh('tiktok')">TikTok</button></div><span class="r"><span class="badge b-warn" id="imgWarn" hidden></span></span></div><div class="vp" id="vpR"><div class="mv" id="mvR"></div><div class="segbox" id="segR" hidden></div></div></section>
    </div>
    <div id="spacer"></div><div id="snaps"></div>
    <div class="prep" id="prep"><div class="box" id="prepBox"></div></div>
@@ -222,9 +226,9 @@ const TX={
   cmtPh:'코멘트 (반려할 때 필요)',reject:'반려',approve:'승인',unapprove:'승인 취소',lgHead:'LG.COM 원본',lgSub:'PDP 첫 섹션 ~ 스펙 끝 · 전체 화면 캡처',waitL:'LG.com 끝 · 기다리는 중',waitR:'결과 끝 · 기다리는 중',openLg:'LG.com 열기 ↗',
   rTitle:c=>`${c} 상세 설명`,rSub:'모바일 390 (폭 추정)',srcEdit:'빌더 편집본',srcCrawl:'크롤 결과로 만든 것',ck:'체크리스트',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'다름',flagOn:'다름 ✕',flagNote:'다름',
   uspHead:'이 이미지의 lg.com USP',est:(a,b)=>`추정 ${a}~${b}장`,estT:'이미지 글에서 이 USP 이름을 찾지 못해 앞뒤 USP 사이로 추정',more:n=>`… ${n}개 더`,
-  whyDone:'이미 승인됨',whyFlag:n=>`다름 ${n}건 — 반려하세요`,whyProg:(n,a)=>`체크리스트 ${n}/${a} — 두 채널 끝까지 보기`,whyPrep:'두 채널 준비가 끝나야 승인할 수 있어요',whyStale:'내용이 바뀌었어요 — 다시 준비',
+  whyDone:'이미 승인됨',whyFlag:n=>`다름 ${n}건 — 반려하세요`,whyProg:(n,a)=>`체크리스트 ${n}/${a} — 세 채널 끝까지 보기`,whyPrep:'세 채널 준비가 끝나야 승인할 수 있어요',whyStale:'내용이 바뀌었어요 — 다시 준비',
   bLock:'빌더 🔒 승인 전',bLockOff:'빌더: 승인 전 (잠금 꺼짐)',bLockT:'승인 전에는 빌더 다운로드·복사 잠김',bOpen:'빌더 다운로드 열림',okToast:'승인했어요',rejPh:'반려 사유를 입력하세요',rejToast:'반려했어요',undoToast:'승인을 취소했어요',
-  mkShopee:(n,a)=>`이미지 ${n}/${a}장 · 글은 태그 없음`,mkLazada:a=>`이미지 ${a}장 · HTML`,noSum:'PDP 요약 없음',noSumErr:'서버에서 PDP 요약을 만들지 못했어요',cutNote:k=>`아래 ${k}장은 Shopee 설명에 넣지 않음 (앞 12장·3,000자)`,
+  mkShopee:(n,a)=>`이미지 ${n}/${a}장 · 글은 태그 없음`,mkLazada:a=>`이미지 ${a}장 · HTML`,mkTiktok:(n,a)=>`이미지 ${n}/${a}장 · HTML`,sumTitleTk:'PDP 요약 (문단)',cutTitleTk:(a,b)=>`TikTok에 안 들어가는 이미지 ${a}~${b}`,cutSubTk:'앞 30장 · 설명 10,000자 규칙',cutNoteTk:k=>`아래 ${k}장은 TikTok 설명에 넣지 않음 (앞 30장 · 10,000자)`,tkLabel:'인증 라벨 (TIS) 자리 — TikTok 엑셀의 라벨 칸에서',notAvail:'싱가포르는 아직 이 화면을 쓸 수 없어요',noSum:'PDP 요약 없음',noSumErr:'서버에서 PDP 요약을 만들지 못했어요',cutNote:k=>`아래 ${k}장은 Shopee 설명에 넣지 않음 (앞 12장·3,000자)`,
   sumTitle:s=>s?'PDP 요약 (태그 없는 글)':'PDP 요약 (HTML)',lkBreak:'줄바꿈·글머리표(•)가 깨지지 않았는지',lkAi:'lg.com에 없는 내용·과장이 없는지 (AI가 쓴 글)',lkNum:'숫자·스펙 값이 lg.com과 같은지',
   cutTitle:(a,b)=>`Shopee에 안 들어가는 이미지 ${a}~${b}`,cutSub:'앞 12장 · 설명 3,000자 규칙',cutLk1:c=>`Shopee는 앞 12장·설명 3,000자까지만 (요약 포함 ${c}자)`,cutLk2:'빠지는 USP·스펙·주의 문구 중 꼭 필요한 것이 없는지',
   sub:i=>`상세 이미지 ${i}`,leadTag:' · 이미지 첫 글',plus:(t,n)=>`${t} 외 ${n}`,spec:'스펙 표',cont:' (계속)',intro:'도입 이미지 (대표 배너)',imgOnly:'이미지만 있는 부분',
@@ -246,9 +250,9 @@ const TX={
   cmtPh:'Comment (required to reject)',reject:'Reject',approve:'Approve',unapprove:'Undo approval',lgHead:'LG.COM ORIGINAL',lgSub:'First PDP section to end of specs · full-page capture',waitL:'End of LG.com · waiting',waitR:'End of result · waiting',openLg:'Open LG.com ↗',
   rTitle:c=>`${c} DESCRIPTION`,rSub:'Mobile 390 (estimated width)',srcEdit:'Builder edit',srcCrawl:'Made from the crawl',ck:'Checklist',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'Different',flagOn:'Different ✕',flagNote:'different',
   uspHead:'lg.com USPs in this image',est:(a,b)=>`est. image ${a}–${b}`,estT:'This USP name was not found in the image text, so it is placed between the USPs before and after it',more:n=>`… ${n} more`,
-  whyDone:'Already approved',whyFlag:n=>`${n} marked different — reject`,whyProg:(n,a)=>`Checklist ${n}/${a} — scroll both channels to the end`,whyPrep:'Both channels must be prepared before approval',whyStale:'The content changed — prepare again',
+  whyDone:'Already approved',whyFlag:n=>`${n} marked different — reject`,whyProg:(n,a)=>`Checklist ${n}/${a} — scroll all three channels to the end`,whyPrep:'All three channels must be prepared before approval',whyStale:'The content changed — prepare again',
   bLock:'Builder 🔒 not approved',bLockOff:'Builder: not approved (lock off)',bLockT:'Builder downloads and copies are locked until approval',bOpen:'Builder downloads open',okToast:'Approved',rejPh:'Enter a reason to reject',rejToast:'Rejected',undoToast:'Approval undone',
-  mkShopee:(n,a)=>`${n}/${a} images · text without tags`,mkLazada:a=>`${a} images · HTML`,noSum:'No PDP summary',noSumErr:'Couldn’t make the PDP summary on the server',cutNote:k=>`The ${k} images below are not added to the Shopee description (first 12 · 3,000 characters)`,
+  mkShopee:(n,a)=>`${n}/${a} images · text without tags`,mkLazada:a=>`${a} images · HTML`,mkTiktok:(n,a)=>`${n}/${a} images · HTML`,sumTitleTk:'PDP summary (paragraphs)',cutTitleTk:(a,b)=>`Images ${a}–${b} not sent to TikTok`,cutSubTk:'Rule: first 30 · 10,000-character description',cutNoteTk:k=>`The ${k} images below are not added to the TikTok description (first 30 · 10,000 characters)`,tkLabel:'Certification label (TIS) goes here — from the label column of the TikTok file',notAvail:'Not available for Singapore yet',noSum:'No PDP summary',noSumErr:'Couldn’t make the PDP summary on the server',cutNote:k=>`The ${k} images below are not added to the Shopee description (first 12 · 3,000 characters)`,
   sumTitle:s=>s?'PDP summary (plain text)':'PDP summary (HTML)',lkBreak:'Line breaks and bullets (•) are intact',lkAi:'Nothing that is not on lg.com, no exaggeration (written by AI)',lkNum:'Numbers and spec values match lg.com',
   cutTitle:(a,b)=>`Images ${a}–${b} not sent to Shopee`,cutSub:'Rule: first 12 · 3,000-character description',cutLk1:c=>`Shopee takes the first 12 images and 3,000 characters (${c} with the summary)`,cutLk2:'No essential USP, spec or caution text is left out',
   sub:i=>`Detail image ${i}`,leadTag:' · first text in the image',plus:(t,n)=>`${t} +${n}`,spec:'Spec table',cont:' (cont.)',intro:'Intro image (main banner)',imgOnly:'Image-only part',
@@ -270,9 +274,9 @@ const TX={
   cmtPh:'ความคิดเห็น (จำเป็นเมื่อปฏิเสธ)',reject:'ปฏิเสธ',approve:'อนุมัติ',unapprove:'ยกเลิกการอนุมัติ',lgHead:'ต้นฉบับ LG.COM',lgSub:'ตั้งแต่ส่วนแรกของ PDP ถึงท้ายสเปค · ภาพหน้าจอทั้งหน้า',waitL:'สุดหน้า LG.com · รออยู่',waitR:'สุดผลลัพธ์ · รออยู่',openLg:'เปิด LG.com ↗',
   rTitle:c=>`รายละเอียดสินค้า ${c}`,rSub:'มือถือ 390 (ความกว้างโดยประมาณ)',srcEdit:'ฉบับแก้ไขในตัวสร้าง',srcCrawl:'สร้างจากข้อมูลที่ครอว์ล',ck:'เช็กลิสต์',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'ไม่ตรง',flagOn:'ไม่ตรง ✕',flagNote:'ไม่ตรง',
   uspHead:'USP ของ lg.com ในภาพนี้',est:(a,b)=>`ประมาณภาพที่ ${a}–${b}`,estT:'ไม่พบชื่อ USP นี้ในข้อความของภาพ จึงประมาณว่าอยู่ระหว่าง USP ก่อนและหลัง',more:n=>`… อีก ${n} รายการ`,
-  whyDone:'อนุมัติแล้ว',whyFlag:n=>`ไม่ตรง ${n} รายการ — กรุณาปฏิเสธ`,whyProg:(n,a)=>`เช็กลิสต์ ${n}/${a} — เลื่อนดูทั้ง 2 ช่องทางจนจบ`,whyPrep:'ต้องเตรียมทั้ง 2 ช่องทางให้เสร็จก่อนอนุมัติ',whyStale:'เนื้อหาเปลี่ยน — เตรียมใหม่',
+  whyDone:'อนุมัติแล้ว',whyFlag:n=>`ไม่ตรง ${n} รายการ — กรุณาปฏิเสธ`,whyProg:(n,a)=>`เช็กลิสต์ ${n}/${a} — เลื่อนดูทั้ง 3 ช่องทางจนจบ`,whyPrep:'ต้องเตรียมทั้ง 3 ช่องทางให้เสร็จก่อนอนุมัติ',whyStale:'เนื้อหาเปลี่ยน — เตรียมใหม่',
   bLock:'ตัวสร้าง 🔒 ยังไม่อนุมัติ',bLockOff:'ตัวสร้าง: ยังไม่อนุมัติ (ปิดล็อก)',bLockT:'ล็อกการดาวน์โหลดและคัดลอกในตัวสร้างจนกว่าจะอนุมัติ',bOpen:'เปิดการดาวน์โหลดในตัวสร้างแล้ว',okToast:'อนุมัติแล้ว',rejPh:'กรุณาใส่เหตุผลที่ปฏิเสธ',rejToast:'ปฏิเสธแล้ว',undoToast:'ยกเลิกการอนุมัติแล้ว',
-  mkShopee:(n,a)=>`${n}/${a} ภาพ · ข้อความไม่มีแท็ก`,mkLazada:a=>`${a} ภาพ · HTML`,noSum:'ไม่มีสรุป PDP',noSumErr:'เซิร์ฟเวอร์สร้างสรุป PDP ไม่สำเร็จ',cutNote:k=>`${k} ภาพด้านล่างจะไม่ใส่ในคำอธิบาย Shopee (12 ภาพแรก · 3,000 ตัวอักษร)`,
+  mkShopee:(n,a)=>`${n}/${a} ภาพ · ข้อความไม่มีแท็ก`,mkLazada:a=>`${a} ภาพ · HTML`,mkTiktok:(n,a)=>`${n}/${a} ภาพ · HTML`,sumTitleTk:'สรุป PDP (ย่อหน้า)',cutTitleTk:(a,b)=>`ภาพ ${a}–${b} ที่ไม่ใส่ใน TikTok`,cutSubTk:'กฎ: 30 ภาพแรก · คำอธิบาย 10,000 ตัวอักษร',cutNoteTk:k=>`${k} ภาพด้านล่างจะไม่ใส่ในคำอธิบาย TikTok (30 ภาพแรก · 10,000 ตัวอักษร)`,tkLabel:'ตำแหน่งฉลากรับรอง (TIS) — จากคอลัมน์ฉลากในไฟล์ TikTok',notAvail:'ยังไม่เปิดใช้สำหรับสิงคโปร์',noSum:'ไม่มีสรุป PDP',noSumErr:'เซิร์ฟเวอร์สร้างสรุป PDP ไม่สำเร็จ',cutNote:k=>`${k} ภาพด้านล่างจะไม่ใส่ในคำอธิบาย Shopee (12 ภาพแรก · 3,000 ตัวอักษร)`,
   sumTitle:s=>s?'สรุป PDP (ข้อความไม่มีแท็ก)':'สรุป PDP (HTML)',lkBreak:'การขึ้นบรรทัดและสัญลักษณ์ (•) ไม่เพี้ยน',lkAi:'ไม่มีเนื้อหาที่ไม่มีใน lg.com หรือเกินจริง (เขียนโดย AI)',lkNum:'ตัวเลขและค่าสเปคตรงกับ lg.com',
   cutTitle:(a,b)=>`ภาพ ${a}–${b} ที่ไม่ใส่ใน Shopee`,cutSub:'กฎ: 12 ภาพแรก · คำอธิบาย 3,000 ตัวอักษร',cutLk1:c=>`Shopee รับได้ 12 ภาพแรกและ 3,000 ตัวอักษร (รวมสรุป ${c} ตัวอักษร)`,cutLk2:'ไม่มี USP สเปค หรือข้อความคำเตือนที่จำเป็นถูกตัดออก',
   sub:i=>`ภาพรายละเอียด ${i}`,leadTag:' · ข้อความแรกในภาพ',plus:(t,n)=>`${t} +${n}`,spec:'ตารางสเปค',cont:' (ต่อ)',intro:'ภาพแนะนำ (แบนเนอร์หลัก)',imgOnly:'ส่วนที่มีแต่ภาพ',
@@ -314,7 +318,7 @@ const GRP={ko:{TV:'TV',Audio:'오디오',Monitor:'모니터',Laptop:'노트북',
  th:{TV:'ทีวี',Audio:'เครื่องเสียง',Monitor:'จอมอนิเตอร์',Laptop:'แล็ปท็อป',Projector:'โปรเจกเตอร์',Fridge:'ตู้เย็น',Washer:'เครื่องซักผ้า',Dryer:'เครื่องอบผ้า',Vacuum:'เครื่องดูดฝุ่น',Dishwasher:'เครื่องล้างจาน',Cooking:'เครื่องครัว',Styler:'สไตเลอร์',AC:'เครื่องปรับอากาศ',Purifier:'เครื่องฟอกอากาศ',Dehumidifier:'เครื่องลดความชื้น',Other:'อื่น ๆ'}};
 const GRP_ORDER={MS:['TV','Audio','Other'],IT:['Monitor','Laptop','Projector'],HS:['Fridge','Washer','Dryer','Vacuum','Dishwasher','Cooking','Styler','Other'],ES:['AC','Purifier','Dehumidifier']};
 const STEPS=['queued','html','slices','summary','fullshot-check','fullshot','analyze'];
-const CHS=['shopee','lazada'];
+const CHS=['shopee','lazada','tiktok'];   // TikTok Shop (2026-12-15 장혁님) — 벌크 TikTok 과 같은 내용 (요약 <p> + PDP 이미지)
 const PAGE=120;   // 목록은 120개씩 그린다 (제품이 많아도 가볍게)
 
 const qs=new URLSearchParams(location.search);
@@ -383,7 +387,7 @@ function ckCell(p){const me=stOf(p)==='ok'&&p.approval.self?`<span class="badge 
   if(stOf(p)==='ok'&&p.approval.via==='bulk')return me+`<span class="badge b-warn">${t('bulkTag')}</span>`;
   const x=savedProg(p);if(!x)return me||'<span style="color:var(--g400)">—</span>';
   return me+`<span class="prog"><i style="width:${x.all?x.n/x.all*100:0}%"></i></span>${x.n}/${x.all}${x.flags?` <span class="badge b-bad">${t('diffN',x.flags)}</span>`:''}`;}
-const thumbOf=p=>p.prep.shopee.first||p.prep.lazada.first||p.thumb||'';
+const thumbOf=p=>p.prep.shopee.first||p.prep.lazada.first||(p.prep.tiktok||{}).first||p.thumb||'';
 
 // ── 목록 (리스트 · 갤러리) ──
 const TABS=[['all','tabAll',p=>1],['unrev','tabUnrev',p=>['unrev','stale'].includes(stOf(p))],['ok','tabOk',p=>stOf(p)==='ok'],['rej','tabRej',p=>stOf(p)==='rej']];
@@ -431,7 +435,7 @@ async function bulkApprove(){
   if(needWho())return;
   const ps=DATA.filter(p=>S.sel.has(p.slug)&&stOf(p)!=='ok');if(!ps.length){S.sel.clear();renderList();return;}
   if(!confirm(t('bulkAsk',ps.length)))return;
-  const hashes={};ps.forEach(p=>{hashes[p.slug]={shopee:p.prep.shopee.hash,lazada:p.prep.lazada.hash};});
+  const hashes={};ps.forEach(p=>{hashes[p.slug]=Object.fromEntries(CHS.map(ch=>[ch,(p.prep[ch]||{}).hash||'']));});
   try{const j=await api('/api/v1/approvals',{slugs:ps.map(p=>p.slug),state:'approved',via:'bulk',by:S.who,hashes});
     ps.forEach(p=>{if(j.items[p.slug])p.approval={...p.approval,...j.items[p.slug]};});S.sel.clear();renderList();toast(t('bulkToast',Object.keys(j.items).length));}
   catch(e){toast(e.code==='self_approval'?e.message:t('saveErr',e.message));}
@@ -448,7 +452,12 @@ function pollList(){clearTimeout(listTimer);const pend=DATA.flatMap(p=>CHS.map(c
 async function load(quiet){
   try{await loadList(quiet);}finally{if(window.CliaGate)CliaGate.ready('review');}   // 첫 목록 전엔 빈 표 · 「0」 탭을 안 보인다 (shared/clia-gate.js) — 실패 문구는 보인다
 }
+// 나라별로 잠시 숨김 (2026-12-15 장혁님: 싱가포르) — shared/clia-flags.js reviewHide 한 곳. 화면 대신 짧은 안내만, 데이터 · 기록은 그대로
+const hiddenFor=c=>!!(c&&window.CLIA_REVIEW_HIDDEN&&window.CLIA_REVIEW_HIDDEN(c));
+const urlCountry=u=>((/lg\.com\/([a-z]{2})(?:_[a-z]{2})?\//i.exec(u||'')||[])[1]||'').toLowerCase();
+function showHidden(){C=null;G=null;clearTimeout(itemTimer);clearTimeout(listTimer);document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='vHide'));$('hideTx').textContent=t('notAvail');$('countryTag').textContent=(S.country||'').toUpperCase();if(window.CliaGate)CliaGate.ready('review');}
 async function loadList(quiet){
+  if(hiddenFor(S.country))return showHidden();
   if(!S.country){$('rows').innerHTML=`<tr><td colspan="6" class="empty">${esc(t('noCountry'))} <a href="/clia/">CLIA Hub ↗</a></td></tr>`;return;}
   $('countryTag').textContent=S.country.toUpperCase();
   try{const j=await api('/api/v1/review/list?country='+encodeURIComponent(S.country));
@@ -463,6 +472,7 @@ let G=null,itemTimer=null;
 function closeCmp(){C=null;G=null;clearTimeout(itemTimer);$('vList').classList.add('on');$('vCmp').classList.remove('on');try{const u=new URL(location.href);u.searchParams.delete('url');history.replaceState(null,'',u);}catch(_){}load(true);renderList();}
 async function openCmp(slug){
   const p=DATA.find(x=>x.slug===slug);if(!p)return;
+  if(hiddenFor(urlCountry(p.url)||S.country))return showHidden();
   C={p,ch:'shopee',d:{},st:{},err:{},seen:new Set(),flags:new Set()};
   try{const x=JSON.parse(ls.get(progKey(slug))||'null');if(x&&x.seen)C.seen=new Set(x.seen);}catch(_){}
   const c=$('cmt');c.value='';c.classList.remove('err');
@@ -471,12 +481,15 @@ async function openCmp(slug){
   $('mvL').innerHTML='';$('mvR').innerHTML='';$('ckl').innerHTML='';
   await fetchItems(true);
 }
-// 두 채널을 읽고, 준비 안 된 채널은 준비를 시작한다. 준비 중이면 2초마다 다시 읽는다
+// 세 채널(Shopee · Lazada · TikTok)을 읽고, 준비 안 된 채널은 준비를 시작한다. 준비 중이면 2초마다 다시 읽는다
 let NOPREP=false;
 // 마켓 머리글은 그 상품 · 작업의 나라 기준 (2026-12-15 장혁님, 벌크 카드 틀 #238 과 같은 규칙): TH · 모름 = 태국어 그대로, 그 밖(SG 등) = 영어
 function mkCountry(){const u=(C&&C.p&&C.p.url)||'',m=/lg\.com\/([a-z]{2})(?:_[a-z]{2})?\//i.exec(u);return ((m&&m[1])||S.country||'').toLowerCase();}
 function mkLang(){const c=mkCountry();return c&&c!=='th'?'en':'th';}
-function mkHead(shp){return (shp?'Shopee':'Lazada')+' · '+(mkLang()==='en'?(shp?'Product Description':'Product Details'):'รายละเอียดสินค้า');}
+const MK_NAME={shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},MK_EN={shopee:'Product Description',lazada:'Product Details',tiktok:'Product Description'};
+function mkHead(ch){ch=ch===true?'shopee':ch===false?'lazada':ch;return MK_NAME[ch]+' · '+(mkLang()==='en'?MK_EN[ch]:'รายละเอียดสินค้า');}
+const chLim=(ch,d)=>ch==='shopee'?d.shopeeN:ch==='tiktok'?(d.tiktokN||d.slices.length):d.slices.length;   // 그 채널 설명에 들어가는 이미지 수 (Shopee 12장 · TikTok 30장)
+const tkParas=s=>String(s||'').trim().split(/\n\s*\n/).map(x=>x.trim()).filter(Boolean).map(x=>'<p>'+esc(x).split(/\n/).join('<br>')+'</p>').join('');   // bulk-tiktok.js 와 같은 <p>
 async function fetchItems(start){
   await ROLE_P;if(!C)return;const slug=C.p.slug;clearTimeout(itemTimer);
   await Promise.all(CHS.map(async ch=>{
@@ -493,6 +506,7 @@ async function fetchItems(start){
     }catch(e){if(C)C.err[ch]=e.message;}
   }));
   if(!C||C.p.slug!==slug)return;
+  if(hiddenFor(urlCountry(C.p.url)||(CMPO?'':S.country)))return showHidden();   // 비교 전용(벌크에서 연 것) · 주소로 연 것도 그 상품 나라로
   // 바뀐 게 없으면(준비 중 다른 채널을 다시 읽은 것뿐) 오른쪽 이미지를 다시 그리지 않는다 — 깜빡임·다시 받기 없이
   const key=CHS.map(ch=>(C.d[ch]?C.d[ch].prepared_at+'/'+(C.d[ch].shot?C.d[ch].shot.top+'-'+C.d[ch].shot.bottom:''):'')+':'+(C.st[ch]&&C.st[ch].state)+':'+(C.err[ch]||'')).join('|');
   if(C.key===key&&G){renderPrep();renderBar();renderCk();}
@@ -508,13 +522,13 @@ async function prepareCur(recap){
 }
 function setCh(c){if(!C)return;const keep=G?G.s:0;C.ch=c;CROP=null;$('cropEd').hidden=true;renderCmp(false,keep);}
 const ready=ch=>C&&C.st[ch]&&C.st[ch].state==='ready'&&C.d[ch];
-// 체크리스트 항목 (채널별). 상세 이미지 id 는 이미지 묶음 해시 + 번호 → 두 채널이 같은 이미지면 한 번 보면 둘 다 봄
+// 체크리스트 항목 (채널별). 상세 이미지 id 는 이미지 묶음 해시 + 번호 → 채널끼리 같은 이미지면 한 번 보면 모두 봄
 function items(ch){
-  const d=C.d[ch];if(!d)return [];const shp=ch==='shopee',n=shp?d.shopeeN:d.slices.length,out=[];
-  if(shp?d.sumText:d.sum)out.push({id:'sum@'+ch,anchor:'sum',title:t('sumTitle',shp),look:[...(shp?[t('lkBreak')]:[]),t('lkAi'),t('lkNum')]});
-  d.slices.forEach((s,i)=>{if(shp&&i>=n)return;out.push(sliceItem(d,i));});
-  if(shp&&n<d.slices.length)out.push({id:d.hash+':cut',anchor:'cut',title:t('cutTitle',n+1,d.slices.length),sub:t('cutSub'),
-    usps:(d.sliceUsps||[]).slice(n).flat(),look:[t('cutLk1',d.shopeeChars.toLocaleString()),t('cutLk2')]});
+  const d=C.d[ch];if(!d)return [];const shp=ch==='shopee',tk=ch==='tiktok',n=chLim(ch,d),out=[];
+  if(shp||tk?d.sumText:d.sum)out.push({id:'sum@'+ch,anchor:'sum',title:tk?t('sumTitleTk'):t('sumTitle',shp),look:[...(shp?[t('lkBreak')]:[]),t('lkAi'),t('lkNum')]});
+  d.slices.forEach((s,i)=>{if(i>=n)return;out.push(sliceItem(d,i));});
+  if(n<d.slices.length)out.push({id:d.hash+':cut'+(tk?'@tk':''),anchor:'cut',title:tk?t('cutTitleTk',n+1,d.slices.length):t('cutTitle',n+1,d.slices.length),sub:tk?t('cutSubTk'):t('cutSub'),
+    usps:(d.sliceUsps||[]).slice(n).flat(),look:tk?[t('cutLk2')]:[t('cutLk1',d.shopeeChars.toLocaleString()),t('cutLk2')]});
   return out;
 }
 function sliceItem(d,i){const us=(d.sliceUsps||[])[i]||[],sec=(d.secs||[])[i]||[],kind=(d.kind||[])[i]||'',lead=(d.lead||[])[i]||'';
@@ -523,7 +537,7 @@ function sliceItem(d,i){const us=(d.sliceUsps||[])[i]||[],sec=(d.secs||[])[i]||[
   return {id:d.hash+':s'+i,anchor:'s'+i,title,sub:t('sub',i+1)+(!us.length&&!kind&&lead?t('leadTag'):''),usps:us,look};}
 const allItems=()=>{const m=new Map();CHS.forEach(ch=>items(ch).forEach(it=>m.set(it.id,it)));return [...m.values()];};
 function progress(){const a=allItems();return {n:a.filter(it=>C.seen.has(it.id)).length,all:a.length,flags:C.flags.size};}
-function saveProg(){if(!C)return;const pr=progress();ls.set(progKey(C.p.slug),JSON.stringify({seen:[...C.seen],n:pr.n,all:pr.all,flags:pr.flags,h:{shopee:C.d.shopee?C.d.shopee.hash:'',lazada:C.d.lazada?C.d.lazada.hash:''}}));}
+function saveProg(){if(!C)return;const pr=progress();ls.set(progKey(C.p.slug),JSON.stringify({seen:[...C.seen],n:pr.n,all:pr.all,flags:pr.flags,h:Object.fromEntries(CHS.map(ch=>[ch,C.d[ch]?C.d[ch].hash:'']))}));}
 
 function renderPrep(){
   const ch=C.ch,st=C.st[ch],box=$('prepBox'),err=C.err[ch]||(st&&st.state==='error'&&st.job&&st.job.error);
@@ -541,7 +555,7 @@ function renderPrep(){
 function imgOf(d){const g=d.img;if(!g){const m=/^(\d+)\/(\d+)$/.exec(d.images_loaded||'');return m&&m[1]!==m[2]?{k:'sys'}:null;}
   if(g.miss)return{k:'miss',n:g.miss};if(g.sys)return{k:g.gaveUp?'gaveUp':'sys'};return null;}
 function renderCmp(fresh,keepS){
-  if(!C)return;const p=C.p,ch=C.ch,shp=ch==='shopee',d=C.d[ch];
+  if(!C)return;const p=C.p,ch=C.ch,shp=ch==='shopee',tk=ch==='tiktok',d=C.d[ch];
   $('cModel').textContent=p.model;$('cTitle').textContent=p.title;$('cTitle').href=p.url;
   document.querySelectorAll('#chSeg button').forEach(b=>b.classList.toggle('on',b.dataset.c===ch));
   renderPrep();
@@ -550,16 +564,17 @@ function renderCmp(fresh,keepS){
   if(!d){$('mvL').innerHTML='';$('mvR').innerHTML='';$('ckl').innerHTML='';$('ckP').textContent='';G=null;$('spacer').style.height='0px';$('snaps').innerHTML='';return;}
   {const w=$('imgWarn'),g=imgOf(d);w.hidden=!g;w.className='badge '+(g&&g.k==='sys'?'b-q':'b-warn');w.textContent=!g?'':g.k==='sys'?t('imgSys'):g.k==='gaveUp'?'⚠ '+t('imgGaveUp'):'⚠ '+t('imgFail',g.n);}
   renderLeft();
-  const n=shp?d.shopeeN:d.slices.length,hasSum=shp?d.sumText:d.sum;
-  const sum=!hasSum?`<div class="nosum" data-a="sum">${esc(d.summaryErr?t('noSumErr'):t('noSum'))}</div>`:shp?`<pre class="stxt" data-a="sum" lang="th">${esc(d.sumText)}</pre>`:`<div class="lsum" data-a="sum" lang="th">${safeHtml(d.sum)}</div>`;
-  $('mvR').innerHTML=`<div class="mk"><div class="h" lang="${mkLang()}">${esc(mkHead(shp))}<small>${shp?t('mkShopee',n,d.slices.length):t('mkLazada',d.slices.length)}</small></div>${sum}`+
-    d.slices.map((s,i)=>`${shp&&i===n?`<div class="cutnote" data-a="cut">${t('cutNote',d.slices.length-n)}</div>`:''}<img class="sl ${shp&&i>=n?'cut':''}" data-a="s${i}" data-src="${esc(s.src)}" width="${s.w}" height="${s.h}" alt="">`).join('')+'<div data-a="end" style="height:1px"></div></div>';
+  const n=chLim(ch,d),hasSum=shp||tk?d.sumText:d.sum;
+  const sum=!hasSum?`<div class="nosum" data-a="sum">${esc(d.summaryErr?t('noSumErr'):t('noSum'))}</div>`:shp?`<pre class="stxt" data-a="sum" lang="th">${esc(d.sumText)}</pre>`:tk?`<div class="lsum tsum" data-a="sum" lang="th">${tkParas(d.sumText)}</div>`:`<div class="lsum" data-a="sum" lang="th">${safeHtml(d.sum)}</div>`;
+  $('mvR').innerHTML=`<div class="mk"><div class="h" lang="${mkLang()}">${esc(mkHead(ch))}<small>${shp?t('mkShopee',n,d.slices.length):tk?t('mkTiktok',n,d.slices.length):t('mkLazada',d.slices.length)}</small></div>${sum}`+
+    d.slices.map((s,i)=>`${i===n?`<div class="cutnote" data-a="cut">${tk?t('cutNoteTk',d.slices.length-n):t('cutNote',d.slices.length-n)}</div>`:''}<img class="sl ${i>=n?'cut':''}" data-a="s${i}" data-src="${esc(s.src)}" width="${s.w}" height="${s.h}" alt="">`).join('')+
+    (tk?`<div class="lblslot" data-a="label">${esc(t('tkLabel'))}</div>`:'')+'<div data-a="end" style="height:1px"></div></div>';
   renderCk();
   requestAnimationFrame(()=>{if(!C||!C.d[C.ch])return;layout();const sc=$('sc');sc.scrollTop=fresh?0:Math.min(keepS||0,G.sMax);update();});
 }
 // 왼쪽 lg.com: 전체 화면 캡처를 PDP 범위(top~bottom)만 보이게 자른다 — CSS 로만 (비율 그대로)
 let CROP=null;   // 범위 맞추는 중: { top, bottom }
-function shotOf(){const d=C.d[C.ch]||C.d.shopee||C.d.lazada;return d&&d.shot?d.shot:null;}
+function shotOf(){const d=C.d[C.ch]||C.d.shopee||C.d.lazada||C.d.tiktok;return d&&d.shot?d.shot:null;}
 function renderLeft(){
   const f=shotOf(),d=C.d[C.ch];
   $('cropBtn').hidden=!f&&!d;
@@ -725,7 +740,7 @@ function renderBar(){
 async function decide(state,via){
   const c=$('cmt');
   const j=await api(`/api/v1/approvals/${encodeURIComponent(C.p.slug)}`,{state,via,by:S.who,comment:c.value.trim(),
-    hashes:{shopee:C.d.shopee?C.d.shopee.hash:'',lazada:C.d.lazada?C.d.lazada.hash:''}});
+    hashes:Object.fromEntries(CHS.map(ch=>[ch,C.d[ch]?C.d[ch].hash:'']))});
   const it=j.items[C.p.slug];if(it)C.p.approval={...it};renderBar();
 }
 async function approve(){if($('bOk').disabled||needWho())return;try{await decide('approved','checklist');toast(t('okToast'));}catch(e){toast(e.code==='self_approval'?e.message:t('saveErr',e.message));}}
@@ -742,7 +757,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&qs.get('embed')==='1'&&!C)pa
 if(qs.get('embed')==='1')$('closeBtn').hidden=false;
 async function openCmpOnly(slug,ch){
   $('cliaUi').media='all';document.body.classList.add('cmp-only');document.title='CLIA · LG.com';
-  C={p:{slug,model:'',title:'',url:'',approval:{status:'pending'},prep:{shopee:{},lazada:{}}},ch:CHS.includes(ch)?ch:'shopee',d:{},st:{},err:{},seen:new Set(),flags:new Set()};
+  C={p:{slug,model:'',title:'',url:'',approval:{status:'pending'},prep:{shopee:{},lazada:{},tiktok:{}}},ch:CHS.includes(ch)?ch:'shopee',d:{},st:{},err:{},seen:new Set(),flags:new Set()};
   $('vList').classList.remove('on');$('vCmp').classList.add('on');$('cTitle').rel='noopener noreferrer';
   const b=$('cmpBack');if(BACK){b.textContent='← '+t('backRv');b.onclick=()=>{location.href=BACK;};}else b.hidden=true;   // 벌크 Review 의 같은 자리로 (필터 · 제품 · 체크 · 승인 그대로)
   await fetchItems(false);
