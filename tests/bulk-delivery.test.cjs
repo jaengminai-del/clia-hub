@@ -256,9 +256,12 @@ test('two manual retries serialize the texts and workbook while blocking same-ro
   const wb = await xlsx.load(bytes);
   for (const it of j.items) {
     const actual = wb.sheets[0].rows.get(it.row).get(1);
-    assert.equal(actual, 'https://example.test/fixture/' + it.slug + '.jpg');
+    // lg.com/sg 주소라 SG — 엑셀 원래 글을 그대로 두고 이미지 주소만 붙인다 (bulk-shopee.compose)
+    const base = await jobs._baseOf(j, it);
+    assert.equal(base, it.slug === 'alpha' ? 'Alpha input' : 'Beta input');
+    assert.equal(actual, require('../bulk-shopee').compose(base, ['https://example.test/fixture/' + it.slug + '.jpg']).text);
     assert.equal(it.checkedContentDigest, hash(actual));
-    assert.equal(approvals.status(it.slug).hashes.shopee, render(actual).hash);
+    assert.equal(approvals.status(it.slug).hashes.shopee, render('https://example.test/fixture/' + it.slug + '.jpg').hash);   // 승인은 이미지 묶음 기준
   }
 });
 

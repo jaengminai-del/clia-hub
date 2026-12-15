@@ -92,7 +92,7 @@ function detect(sheet) {
 //   머리글에 다른 마켓 이름만 적힌 것(1 — 매핑 목록의 "Shopee ID" 칸 같은 것) · 설명 본문 이미지 주소(5: Shopee susercontent · cf.shopee /
 //   Lazada slatic.net · lzd-article · lazcdn — 데이터 행의 과반). 높은 쪽, 같으면 '' (모름)
 const MARKET_SIG = {
-  shopee: { name: /shopee/, key: /et_title|mass_update|ps_product/, word: /shopee/, host: /susercontent\.com|(?:^|[/.])cf\.shopee\.|shopee\.(?:co\.th|sg|com\.my|ph|vn|co\.id|tw)\// },
+  shopee: { name: /shopee/, key: /et_title|mass_update|ps_product/, word: /shopee/, host: require('./bulk-shopee').HOST },
   lazada: { name: /lazada/, key: /sellersku|lorikeet|catid|lzd[_-]?article/, word: /lazada/, host: /slatic\.net|lzd-article|lazcdn\.com|lazada\.(?:co\.th|sg|com\.my|com\.ph|vn|co\.id)\// },
   // TikTok Shop Seller Center 일괄수정 (2026-12-07): 1행 내부 키(main_image · product_property/<숫자>) · 2행 "V4 | All_Information | metric" · 설명 이미지 TikTok CDN
   tiktok: { name: /tiktok/, key: /^main_image$|^product_property\/\d+$|all_information/, word: /tiktok/, host: /ibyteimg\.com|tiktokcdn\.com/ },
