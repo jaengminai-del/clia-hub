@@ -50,7 +50,9 @@
     if (s.trim().toLowerCase() === String(email || '').trim().toLowerCase()) return 'password_is_email';
     return null;
   }
-  const api = { parse, nameOf, pwProblem, EMAIL_RE, PW_MIN, MAX_ROWS };
+  // 관리자가 정하는 비밀번호는 빈칸만 막는다 (auth/store.js adminPwProblem, 2026-12-15)
+  const adminPwProblem = (pw) => (String(pw == null ? '' : pw).trim() ? null : 'password_required');
+  const api = { parse, nameOf, pwProblem, adminPwProblem, EMAIL_RE, PW_MIN, MAX_ROWS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.CliaAccPaste = api;
 })(typeof window !== 'undefined' ? window : globalThis);
