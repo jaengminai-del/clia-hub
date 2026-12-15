@@ -88,13 +88,18 @@ const PRODUCTS = ROWS_N ? Array.from({ length: ROWS_N }, (_, i) => [MANY[i % MAN
   ['MS2336GIB', 'microwaves/solo'], ['A9K-ULTRA', 'vacuum-cleaners/cordless'],
 ];
 
+// 올린 엑셀의 설명 칸 (As is description 이 읽는 것). FIXTURE_SG=1 (2026-12-15): 실제 SG 행 모양 그대로 — 원래 글 + cf.shopee.sg 이미지 주소
+const SG_ROWS = process.env.FIXTURE_SG === '1' ? require('./shopee-sg-rows.cjs') : null;
+const asisCell = (m, i) => (SG_ROWS ? [SG_ROWS.A, SG_ROWS.B, SG_ROWS.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, m) : m + ' input');
+const xmlEsc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '&#10;');
+
 async function main() {
   const id = crypto.randomBytes(8).toString('hex');
   const zip = new JSZip();
   zip.file('xl/workbook.xml', '<workbook><sheets><sheet name="Test" r:id="rId1"/></sheets></workbook>');
   zip.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
   zip.file(sheet, '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Product Name</t></is></c></row>' +
-    PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
+    PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(asisCell(m, i))}</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
   const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: process.env.FIXTURE_SG === '1' ? 'sg' : 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, at: 1765000000000, base: 'http://127.0.0.1' };

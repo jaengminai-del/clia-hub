@@ -118,7 +118,7 @@ test('Review page: select · comment only with review.approve, no prepare call w
   for (const role of ['admin', null]) { const { vis, noprep } = await page(role); all(vis, [...DECIDE, ...PREP, '.who'], true, role || 'accounts off'); assert.equal(noprep, false); }
 
   // 준비 권한이 없는 계정이 준비 안 된 제품을 열어도 /prepare 를 부르지 않고 「Not prepared」
-  for (const [role, want] of [['manager', 0], ['editor', 2]]) {
+  for (const [role, want] of [['manager', 0], ['editor', 3]]) {   // 채널마다 한 번 — Shopee · Lazada · TikTok (2026-12-15)
     let n = 0;
     const routes = [
       [/\/api\/v1\/review\/item\/[^/]+\/prepare$/, (r) => { n++; r.fulfill({ status: role === 'manager' ? 403 : 200, json: role === 'manager' ? { error: 'forbidden', code: 'forbidden' } : { ok: true } }); }],

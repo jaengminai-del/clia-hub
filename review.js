@@ -22,7 +22,7 @@ const store = require('./crawl-store');
 const approvals = require('./approvals');
 
 const router = express.Router();
-const CHANNELS = new Set(['shopee', 'lazada']);
+const CHANNELS = new Set(['shopee', 'lazada', 'tiktok']);   // TikTok Shop (2026-12-15 장혁님): 벌크 TikTok 과 같은 내용 — 요약 <p> + PDP 이미지 (bulk-tiktok.js)
 // 준비 결과 판: 2 = 같은 영역 기준점(align) 추가 (2026-11-24) — 낮은 판은 「내용 바뀜」으로 보고 다시 준비
 //   3 = 기준점을 섹션 첫 이미지 윗변으로 · lg.com 같은 줄 카드도 짝지음 (2026-11-25) — 캡처 · 요약 · 조각은 그대로 다시 쓰고 맞추기만 새로
 //   4 = 영역 상자(Lt · Rt) · 찍기 전에 적은 위치 기록의 어긋남을 캡처에서 다시 찾아 고침 (2026-11-25)
@@ -297,7 +297,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   // 1) 설명 HTML — 벌크 엑셀과 같은 순서 (편집본 → 크롤 데이터로 새로)
   step('html');
   const ed = require('./edits').getEdit(slug, ch);
-  const html = ed ? ed.html : (await LANES.render(() => post('/api/ebay-generate', { url: sum.url, medium: 'shopee_lazada', listing: ch === 'lazada', ...(bg ? { bg: 2 } : {}) }, 5 * 60 * 1000), !bg)).html;
+  const html = ed ? ed.html : (await LANES.render(() => post('/api/ebay-generate', { url: sum.url, medium: 'shopee_lazada', listing: ch !== 'shopee', ...(bg ? { bg: 2 } : {}) }, 5 * 60 * 1000), !bg)).html;   // bulk-jobs pdpHtml 과 같은 규칙 (Shopee 만 listing 아님)
   if (!html) throw new Error('generate returned no HTML');
   // 2) 슬라이스 이미지 (빌더 이미지 ZIP·이미지형 HTML·벌크 엑셀과 같은 해시)
   step('slices');
@@ -327,6 +327,8 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     while (urls.length > 1 && (top + urls.join('\n')).length > SHOPEE_DESC_MAX) urls.pop();
     shopeeN = urls.length; shopeeChars = (top + urls.join('\n')).length;
   }
+  let tiktokN = 0;
+  if (ch === 'tiktok') tiktokN = require('./bulk-tiktok').description({ summary: sm && sm.text ? sm.text : '', urls: sl.urls || slices.map((x) => x.src) }).used;   // 30장 · 10,000자 (벌크와 같은 자르기)
   // 지문의 요약 시각은 요약을 만든 뒤에 — 처음 만드는 요약 때문에 준비하자마자 「내용 바뀜」이 되지 않게 (2026-11-24 ISC10E)
   sig.sum_at = sigOf(slug, ch).sum_at;
   // 4) lg.com 전체 화면 캡처 → 5) PDP 시작·끝 · 이미지마다 USP 이름 · 같은 영역
@@ -344,8 +346,9 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     const shotPath = st && st.status === 'ready' ? path.join(FULLSHOT_DIR, `${st.key}.jpg`) : null;
     step('analyze');
     // 다른 채널을 이미 같은 이미지 묶음 · 같은 캡처로 준비했으면 분석(USP · 같은 영역)을 그대로 쓴다 — 오래 걸리는 다시 그리기를 건너뜀
-    const other = readJson(fileOf(slug, ch === 'shopee' ? 'lazada' : 'shopee'));
-    if (allowReuse && shotPath && fs.existsSync(shotPath) && reusable(other, sl.hash, st.key, fs.statSync(shotPath).size)) {
+    const size = shotPath && fs.existsSync(shotPath) ? fs.statSync(shotPath).size : 0;
+    const other = [...CHANNELS].filter((c) => c !== ch).map((c) => readJson(fileOf(slug, c))).find((r) => size && reusable(r, sl.hash, st.key, size));
+    if (allowReuse && other) {
       const { top, bottom, topHow, bottomHow, auto, w, h } = other.shot;
       return { shotPath, a: { usps: other.usps, sliceUsps: other.sliceUsps, secs: other.secs, kind: other.kind, lead: other.lead,
         align: other.align, alignErr: other.alignErr, shot: { w, h, top, bottom, topHow, bottomHow, auto } } };
@@ -418,10 +421,10 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     slices: slices.map(({ src, w, h }) => ({ src, w, h })), images_loaded: man.images_loaded || sl.images_loaded || '',
     img: imgTries(imgSort(man, man.images_loaded || sl.images_loaded), readJson(fileOf(slug, ch)), slug, ch),
     usps: a.usps, sliceUsps: a.sliceUsps, secs: a.secs, kind: a.kind, lead: a.lead, align: a.align || null, alignErr: a.alignErr || '',
-    sum: ch === 'lazada' && sm && sm.html ? sm.html : '', sumText: ch === 'shopee' && sm && sm.text ? sm.text.trim() : '', summaryErr,
+    sum: ch === 'lazada' && sm && sm.html ? sm.html : '', sumText: ch !== 'lazada' && sm && sm.text ? sm.text.trim() : '', summaryErr,   // Shopee · TikTok 은 글 (TikTok 은 화면이 <p> 로)
     // 미리 준비에서 빈 것 — 화면이 제품을 열 때 채운다
     missing: [...(isTh(sum.url) && !sm && !summaryErr ? ['summary'] : []), ...(!a.shot ? ['fullshot'] : [])],
-    shopeeN, shopeeChars,
+    shopeeN, shopeeChars, ...(ch === 'tiktok' ? { tiktokN } : {}),
     shot: a.shot ? { key: st.key, src: `/media/fullshot/${st.key}.jpg`, bytes: fs.statSync(shotPath).size, ...a.shot } : null, shotErr: a.shot ? '' : (fsErr || 'no capture'),
   };
   const fp = fileOf(slug, ch);
@@ -699,8 +702,7 @@ router.get('/api/v1/review/item/:slug', (req, res) => {
 function lgFacts(slug0, ch) {
   const slug = cleanSlug(slug0);
   const p = require('./bulk-catalog').productIndex().products[slug] || cr.productSummary(slug);
-  const other = ch === 'lazada' ? 'shopee' : 'lazada';
-  const rec = readPrep(slug, CHANNELS.has(ch) ? ch : 'shopee') || readPrep(slug, other);
+  const rec = readPrep(slug, CHANNELS.has(ch) ? ch : 'shopee') || [...CHANNELS].map((c) => readPrep(slug, c)).find(Boolean);
   const usps = rec && Array.isArray(rec.usps) ? rec.usps.map((u) => (typeof u === 'string' ? u : u && u.t)).filter(Boolean).map((u) => String(u).slice(0, 120)).slice(0, 30) : [];
   const withCopy = ((rec && rec.align && rec.align.anchors) || []).filter((a) => a && a.copy);
   const copyDiff = withCopy.length ? withCopy.reduce((n, a) => n + (a.copy.nMissing || 0) + (a.copy.nExtra || 0), 0) : null;
