@@ -416,6 +416,25 @@ async function change(actor, id, op, { role, corps, org, name, team, corporation
   return { error: 'bad_op' };
 }
 
+/** 계정 지우기 (2026-12-16 장혁님 — 테스트 계정 정리). 관리자만 · 중지 또는 거절된 계정만 · 본인 · 마지막 관리자는 안 된다.
+ *  confirm 에 그 계정 메일을 그대로 적어야 지운다 (화면 확인창과 같은 검사).
+ *  세션 · 일회용 링크 · 프로필 사진을 같이 지우고, 기록(events.jsonl)에는 메일 · 이름 · 역할을 남긴다 — 계정이 없어도 누가 언제 지웠는지 보인다.
+ *  지운 뒤에는 같은 메일로 다시 가입하거나 초대할 수 있다 (byEmail 이 더는 찾지 못한다). */
+async function removeAccount(actor, id, { confirm } = {}) {
+  await load();
+  const a = byId(id); if (!a) return { error: 'not_found', status: 404 };
+  if (a.id === actor) return { error: 'self', status: 409 };
+  if (a.role === 'admin' && a.status === 'active' && activeAdmins().length <= 1) return { error: 'last_admin', status: 409 };
+  if (a.status !== 'suspended' && a.status !== 'rejected') return { error: 'not_suspended', status: 409 };
+  if (normEmail(confirm) !== a.email) return { error: 'confirm_mismatch', status: 400 };
+  if (a.avatar) await dropAvatarFile(a.id, a.avatar.type);
+  endSessions(a.id);
+  let t = 0; for (const [h, x] of Object.entries(T || {})) if (x.uid === a.id) { delete T[h]; t++; } if (t) saveT();
+  A.accounts = A.accounts.filter((x) => x.id !== a.id); saveA();
+  logEvent('delete', actor, a.id, { email: a.email, name: a.name || '', role: a.role || null, status: a.status });
+  return { ok: true, id: a.id, email: a.email };
+}
+
 // ── 일회용 링크 (비밀번호 재설정 · 초대) ──
 function makeToken(uid, kind, by) {
   const raw = crypto.randomBytes(32).toString('base64url');
@@ -681,6 +700,6 @@ async function getAvatar(id) {
 }
 
 const listsView = async () => { await load(); return { teams: orderTeams(listOf('teams', ['active'])), companies: listOf('companies', ['active']) }; };
-module.exports = { createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, setPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { removeAccount, createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, setPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, adminPwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = J = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); signupIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };
