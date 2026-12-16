@@ -201,10 +201,22 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.doesNotMatch(html, /window\.open\(/, 'no new tab for OBS');
   assert.match(html, /\/obs\/__clia_boot\.html/);
   assert.doesNotMatch(html, /retail-obs-content-builder/, 'OBS address lives on the server (OBS_UPSTREAM)');
+  // 2026-12-16 장혁님 개선 요청: 이름이 보이는 메뉴 · 지금 할 일 한 줄 · 여는 중 표시 · ⋯ 메뉴 · 수정 요청 뒤 이어 가기 · 제품 URL 채우기
+  assert.match(html, /<nav class="clia-rail labeled">/);
+  assert.match(html, /Sent to producer \(\$\{p\}\)\. Nothing to do now\./);
+  assert.match(html, /id="obsLoad"/);
+  assert.match(html, /data-more aria-haspopup="menu"/);
+  assert.match(html, /lg-retail-obs-drafts/);
+  assert.match(html, /data-fillurls/);
+  assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
+  const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
+  assert.match(auth, /id="railCampaigns"/, 'Campaigns in the hub menu');
+  assert.match(auth, /if \(rail && ck\)/, 'only requester / producer / admin (not viewer)');
 });
 
 test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no OBS cookies in, top bar hidden', async (t) => {
   const { call } = await setup(t);
+  require('../obs-proxy')._cache.clear();
   const seen = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
@@ -227,6 +239,7 @@ test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no O
   const txt = await raw.text();
   assert.equal(raw.status, 200);
   assert.match(txt, /<style id="clia-embed">header\.h-16\.border-b\{position:fixed/);
+  assert.match(txt, /div\.shrink-0\.w-16\[class~="group\/rail"\]\{display:none!important\}/, 'OBS left menu hidden inside CLIA');
   assert.equal(raw.headers.get('set-cookie'), null);
   assert.equal(raw.headers.get('x-frame-options'), null);
   assert.equal(seen[0].url, 'https://obs.example.test/?from=clia');
@@ -234,6 +247,11 @@ test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no O
   // 파일 · API: 경로만 붙인다
   await fetch(call.base + '/obs/assets/index.js', { headers: { Cookie: call.cookie('u_eth') } });
   assert.equal(seen[1].url, 'https://obs.example.test/assets/index.js');
+  // 빌드 파일은 한 번만 받아 둔다 (다음부터 바로) · 브라우저도 오래 갖고 있게
+  r = await fetch(call.base + '/obs/assets/index.js', { headers: { Cookie: call.cookie('u_eth') } });
+  assert.equal(r.status, 200); assert.equal(await r.text(), 'console.log(1)');
+  assert.match(r.headers.get('cache-control'), /immutable/);
+  assert.equal(seen.length, 2, 'cached asset is not relayed again');
   await fetch(call.base + '/obs/api/crawl-page', { method: 'POST', headers: { Cookie: call.cookie('u_eth'), 'Content-Type': 'application/json' }, body: JSON.stringify({ url: 'https://www.lg.com/th/example/x' }) });
   assert.deepEqual([seen[2].method, seen[2].url, JSON.parse(seen[2].body).url], ['POST', 'https://obs.example.test/api/crawl-page', 'https://www.lg.com/th/example/x']);
   // 다른 호스트로는 못 간다

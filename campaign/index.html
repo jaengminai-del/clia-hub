@@ -14,7 +14,11 @@
   어드민은 요청자 · 제작자 화면을 오갈 수 있다 (토글). 뷰어는 보기만.
   모양은 clia-ui.css 토큰 · 클래스만. 아래 style 은 배치 + bulk-review.css 칩 · 핀 값 복사 (공통 파일은 안 바꿈).
   주소: /campaign/#campaigns | #new | #review/CMP-1 | #work/CMP-1 | #b/banner/CMP-1   ·   OBS 주소는 서버 OBS_UPSTREAM (obs-proxy.js)
-  메일 알림은 아직 없음 (다음 단계).
+  메일 알림은 아직 없음 (다음 단계) — 알림 자리는 메뉴 숫자(허브 Campaigns · 이 화면 Home / My work).
+  2026-12-16 장혁님 개선 (스테이징 직접 써 보고): 허브 메뉴에 Campaigns · 첫 화면 = 지금 할 일 (요청자 Home / 제작자 My work) · 메뉴 이름 늘 보이게 ·
+    「지금 할 일」 한 줄 (등록 뒤 "Sent to producer (HSAD). Nothing to do now.") · 새 캠페인 New 표시 · 검수 보낸 콘텐츠 먼저 ·
+    빌더 URL 칸에 캠페인 제품 URL 채우기 · 여는 중 표시 + 미리 받기 · OBS 왼쪽 메뉴 숨김(홈으로 가면 이 빌더로) · 위 바 ⋯ 메뉴 ·
+    내려받을 때 Saved Work 에 「CMP-n · 빌더」 저장 → 수정 요청 뒤 그 작업에서 이어 감 · 수정 요청 핀 번호를 그림 위에 · 샘플 URL 은 고른 법인 주소.
 -->
 <style>
 .rv-chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
@@ -75,6 +79,7 @@ body.mk-obs .clia-rail{display:none}
 .mk-bbar .clia-btn.on{border-color:var(--clia-gray-900);color:var(--clia-gray-900)}
 @media (max-width:1600px){.mk-bbar .mk-mkt{display:none}}
 #obsHost{position:fixed;top:116px;left:0;right:0;bottom:0;z-index:150;background:#fff}
+#obsHost iframe{position:absolute;inset:0}
 #obsHost iframe{width:100%;height:100%;border:0;display:block;background:#fff}
 .mk-drawer{position:fixed;top:116px;right:0;bottom:0;width:340px;z-index:170;background:#fff;border-left:1px solid var(--clia-gray-200);box-shadow:-12px 0 32px rgba(38,38,38,.12);transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility .2s;overflow:auto}
 .mk-drawer.open{transform:none;visibility:visible}
@@ -84,16 +89,42 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 .mk-obsact{display:flex;gap:8px;align-items:center;flex:none}
 .mk-obsact:empty{display:none}
 .mk-vsep{width:1px;height:24px;background:var(--clia-gray-200);flex:none}
-@media (prefers-reduced-motion:reduce){.mk-drawer{transition:none}}
+@media (prefers-reduced-motion:reduce){.mk-drawer{transition:none}.mk-spin{animation:none}}
+/* 지금 할 일 한 줄 (2026-12-16 3번) */
+.mk-next{display:flex;align-items:center;gap:14px;padding:16px 20px;margin-bottom:16px;border:1px solid var(--clia-gray-200);border-radius:var(--clia-radius);background:#fff}
+.mk-next i{width:10px;height:10px;border-radius:50%;background:var(--clia-gray-300);flex:none}
+.mk-next.act{border-color:var(--clia-brand);box-shadow:0 0 0 3px var(--clia-brand-soft)}.mk-next.act i{background:var(--clia-brand)}
+.mk-next.ok i{background:#22a05a}
+.mk-col .mk-next{margin-bottom:0}
+.mk-dot{width:10px;height:10px;border-radius:50%;background:var(--clia-gray-300);flex:none}.mk-dot.act{background:var(--clia-brand)}.mk-dot.ok{background:#22a05a}
+.mk-next .tx{flex:1;min-width:0}.mk-next .tx b{font-size:15px}.mk-next .tx span{display:block;color:var(--clia-gray-500);font-size:13px;margin-top:2px}
+.mk-new{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
+.mk-hrow{display:flex;align-items:center;gap:16px;padding:14px 20px;border-top:1px solid var(--clia-gray-100)}
+.mk-hrow:first-child{border-top:0}.mk-hrow .nm{width:280px;flex:none;min-width:0}.mk-hrow .tx{flex:1;min-width:0;font-size:14px}.mk-hrow .tx span{display:block;color:var(--clia-gray-500);font-size:12.5px;margin-top:2px}
+/* ⋯ 메뉴 (7번) */
+.mk-more{position:relative;flex:none}
+.mk-menu{position:absolute;right:0;top:calc(100% + 6px);width:300px;background:#fff;border:1px solid var(--clia-gray-200);border-radius:12px;box-shadow:0 12px 32px rgba(38,38,38,.16);padding:6px;z-index:300;display:flex;flex-direction:column}
+.mk-menu .inf{padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--clia-gray-100);margin-bottom:4px}
+.mk-menu .inf .k{color:var(--clia-gray-500)}
+.mk-menu button{border:0;background:none;text-align:left;padding:10px 12px;border-radius:8px;font:500 14px var(--clia-font);color:var(--clia-gray-900);cursor:pointer}
+.mk-menu button:hover{background:var(--clia-gray-50)}
+/* 빌더 여는 중 (5번) */
+.mk-load{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--clia-page,#f8f7f5);font-size:14px;color:var(--clia-gray-700)}
+.mk-load b{font-size:17px;color:var(--clia-gray-900)}
+.mk-load .bar{width:280px;height:6px;border-radius:999px;background:var(--clia-gray-200);overflow:hidden}.mk-load .bar i{display:block;height:100%;background:var(--clia-brand);transition:width .3s}
+.mk-spin{width:28px;height:28px;border-radius:50%;border:3px solid var(--clia-gray-200);border-top-color:var(--clia-brand);animation:mkspin .8s linear infinite}
+@keyframes mkspin{to{transform:rotate(360deg)}}
+.mk-fiximg{position:relative;display:block;width:100%}.mk-fiximg img{display:block;width:100%;height:auto;border-radius:8px;border:1px solid var(--clia-gray-200)}
+.mk-fiximg .an-m{width:22px;height:22px;font-size:12px}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body class="clia-hub">
 <div class="topbar">
-  <a class="tb-home" href="/clia/" style="display:flex;align-items:center;text-decoration:none;color:inherit"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
+  <a class="tb-home" href="/clia/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
   <div class="tb-right"><span class="mk-role" id="roleT" role="group" aria-label="View as" hidden></span><div class="tb-avatar" id="av" title=""></div></div>
 </div>
-<nav class="clia-rail"><div class="clia-rail-in" id="rail"></div></nav>
+<nav class="clia-rail labeled"><div class="clia-rail-in" id="rail"></div></nav>
 <main class="clia-page-body" id="app"><div class="mk-empty">Loading…</div></main>
 <div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true"><div class="clia-modal-box" id="dlgBox"></div></div>
 <div id="obsHost" hidden></div>
@@ -168,12 +199,47 @@ const ICON = {
 function chrome(route) {
   const r = role();
   const items = r === 'requester'
-    ? [['home', 'Home', '/clia/'], ['campaigns', 'Campaigns', '#campaigns'], ['review', 'Review', '#review', count(['in_review'])]]
-    : [['home', 'Home', '/clia/'], ['work', 'My work', '#work', count(['changes', 'not_started'])], ['gallery', 'Gallery Builder', '#b/gallery'], ['shopinshop', 'Shop-in-shop Builder', '#b/shopinshop'], ['banner', 'Banner Builder', '#b/banner'], ['pdp', 'PDP · CLIA PDP', '#b/pdp']];
+    ? [['home', 'Home', '#home', count(['in_review'])], ['campaigns', 'Campaigns', '#campaigns'], ['review', 'Review', '#review']]
+    : [['work', 'My work', '#work', count(['changes', 'not_started'])], ['gallery', 'Gallery', '#b/gallery'], ['shopinshop', 'Shop-in-shop', '#b/shopinshop'], ['banner', 'Banner', '#b/banner'], ['pdp', 'PDP', '#b/pdp']];   // 숫자 = 지금 할 일 (알림 자리 — 메일은 다음 단계)
   const cur = route[0] === 'b' ? '#b/' + route[1] : route[0] === 'new' ? '#campaigns' : '#' + route[0];
   $('rail').innerHTML = items.map(([k, l, h, b]) => `<a class="clia-rail-item${h === cur ? ' act' : ''}" href="${h}" title="${l}"${h === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${ICON[k]}</svg><span>${l}</span>${b ? `<b class="clia-rail-badge">${b}</b><i class="clia-rail-dot"></i>` : ''}</a>`).join('');
   const t = $('roleT'); t.hidden = !ME.both;
   if (ME.both) t.innerHTML = `<a href="#" data-role="requester" class="${r === 'requester' ? 'on' : ''}">Requester</a><a href="#" data-role="producer" class="${r === 'producer' ? 'on' : ''}">Producer</a>`;
+}
+
+/* ── 지금 할 일 한 줄 (2026-12-16 장혁님 3번: 화면이 다음 행동을 하나로 말해 준다) ── */
+function nextReq(c) {   // 요청자
+  const ks = Object.keys(c.contents), st = ks.map(k => c.contents[k].status), p = esc(c.producer || 'producer');
+  const rev = ks.filter(k => c.contents[k].status === 'in_review');
+  if (st.every(x => x === 'approved')) return { tone: 'ok', t: 'Approved. Nothing to do.' };
+  if (rev.length) return { tone: 'act', t: `${rev.length} ready for your review`, sub: rev.map(k => KINDS[k].label).join(' · '), btn: ['Review', '#review/' + c.id] };
+  if (st.includes('changes')) return { t: `Changes sent to ${p}. Nothing to do now.`, sub: 'Next: you review again when they resend.' };
+  return { t: `Sent to producer (${p}). Nothing to do now.`, sub: 'Next: you review here when they send it.' };
+}
+function nextWork(c) {   // 제작자
+  const ks = Object.keys(c.contents), ct = k => c.contents[k], who = esc(c.requester ? c.requester.displayName : 'the requester');
+  const open = k => !['in_review', 'approved'].includes(ct(k).status);
+  const fix = ks.find(k => ct(k).status === 'changes' && !ct(k).draft.length);
+  if (fix) { const n = latest(ct(fix)).comments.length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}`, btn: ['Open ' + KINDS[fix].label, `#b/${fix}/${c.id}`] }; }
+  const ready = ks.filter(k => open(k) && ct(k).draft.length), todo = ks.filter(k => open(k) && !ct(k).draft.length);
+  if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}`, btn: ['Open ' + KINDS[todo[0]].label, `#b/${todo[0]}/${c.id}`] };
+  if (ready.length) return { tone: 'act', t: `${ready.length} ready to send`, sub: ready.map(k => KINDS[k].label).join(' · '), btn: ['Send for review', 'sendall'] };
+  if (ks.every(k => ct(k).status === 'approved')) return { tone: 'ok', t: 'Approved. Nothing to do.' };
+  return { t: 'Sent for review. Nothing to do now.', sub: `Next: ${who} reviews it.` };
+}
+const isNew = c => Object.values(c.contents).every(x => x.status === 'not_started');
+function nextBar(n) {
+  const b = n.btn ? (n.btn[1] === 'sendall' ? `<button class="clia-btn primary" type="button" data-sendall>${n.btn[0]}</button>` : `<a class="clia-btn primary" href="${n.btn[1]}">${n.btn[0]}</a>`) : '';
+  return `<div class="mk-next${n.tone ? ' ' + n.tone : ''}" role="status"><i></i><div class="tx"><b>${n.t}</b>${n.sub ? `<span>${n.sub}</span>` : ''}</div>${b}</div>`;
+}
+/* ── 요청자: 홈 = 지금 할 일 (1번) ── */
+function vHome() {
+  const rows = LIST.map(c => ({ c, n: nextReq(c) })).sort((a, b) => (b.n.tone === 'act') - (a.n.tone === 'act') || (a.n.tone === 'ok') - (b.n.tone === 'ok'));
+  const act = rows.filter(r => r.n.tone === 'act').length;
+  const row = ({ c, n }) => `<div class="mk-hrow"><div class="nm"><b>${esc(c.name)}</b><div class="mk-note">${esc(corpCode(c.corp))} · ${md(c.start)} – ${md(c.end)}</div></div><i class="mk-dot ${n.tone || ''}"></i><div class="tx">${n.t}${n.sub ? `<span>${n.sub}</span>` : ''}</div>${n.btn ? `<a class="clia-btn sm primary" href="${n.btn[1]}">${n.btn[0]}</a>` : `<a class="clia-btn sm" href="#review/${c.id}">View</a>`}</div>`;
+  return `<div class="clia-page-hd"><h2>Home</h2><span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New campaign</a>' : ''}</div>
+${LIST.length ? `${act ? '' : nextBar({ tone: 'ok', t: 'Nothing to review now.', sub: 'New campaign? Start with the button above.' })}<section class="clia-card clia-card-flush">${rows.map(row).join('')}</section>`
+  : nextBar({ tone: 'act', t: 'Start your first campaign', sub: 'Name, period, LG.com product URLs — the producer gets it right away.', btn: ['New campaign', '#new'] })}`;
 }
 
 /* ── 요청자: 캠페인 목록 ── */
@@ -217,8 +283,9 @@ ${d.products.length ? `<table class="lt"><thead><tr><th>Model</th><th>Category</
 function vReview(id) {
   const c = camp(id) || LIST.find(x => Object.values(x.contents).some(ct => ct.status === 'in_review')) || LIST[0];
   if (!c) return `<div class="clia-page-hd"><h2>Review</h2></div><div class="clia-card mk-empty">No campaigns yet</div>`;
-  if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; }
-  const kinds = Object.keys(c.contents); if (!kinds.includes(UI.kind)) UI.kind = kinds.find(k => c.contents[k].status === 'in_review') || kinds[0];
+  if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; UI.kindPick = false; }
+  // 검수 보낸 콘텐츠를 먼저 연다 (3번) — 내가 타일을 누르기 전까지
+  const kinds = Object.keys(c.contents); if (!UI.kindPick || !kinds.includes(UI.kind)) { const k0 = kinds.find(k => c.contents[k].status === 'in_review') || kinds.find(k => c.contents[k].versions.length) || kinds[0]; if (k0 !== UI.kind) { UI.kind = k0; UI.ver = null; } }
   const [t, k, ok, n] = cstat(c);
   const can = ME.canRequest;
   const inRev = kinds.filter(x => c.contents[x].status === 'in_review');
@@ -238,16 +305,16 @@ ${v.comments.map((m, mi) => m.f === fi || (m.f == null && fi === 0) ? `<span cla
   const why = !inRev.length ? 'Nothing to review' : block.length ? `${block.map(x => KINDS[x].label).join(', ')} not in review` : '';
   return `<div class="clia-page-hd"><h2>${esc(c.name)}</h2><span class="rv-chip ${k}">${t} · ${ok} / ${n} approved</span><span class="sp"></span>
 <select class="clia-input clia-select" data-camp style="width:240px;height:36px" aria-label="Campaign">${LIST.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
-${can ? `<button class="clia-btn" type="button" data-creq ${inRev.length ? '' : 'disabled'}>Request changes</button>
-<button class="clia-btn primary" type="button" data-capprove ${campOk ? '' : 'disabled'} title="${esc(why)}">Approve campaign${inRev.length ? ` · ${inRev.length}` : ''}</button>` : ''}</div>
-${can && why && inRev.length ? `<p class="mk-note" style="margin:-8px 0 12px;text-align:right">Approve campaign: ${esc(why)}</p>` : ''}
+${can && inRev.length ? `<button class="clia-btn" type="button" data-creq>Request changes</button>
+<button class="clia-btn primary" type="button" data-capprove ${campOk ? '' : 'disabled'} title="${esc(why)}">Approve campaign · ${inRev.length}</button>` : ''}</div>
+${nextBar({ ...nextReq(c), btn: null, sub: can && why && inRev.length ? `Approve campaign: ${esc(why)} — approve each content below` : nextReq(c).sub })}
 <section class="clia-card mk-pad" style="margin-bottom:16px"><dl class="mk-kvrow"><div><dt>Period</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div><div><dt>Corporation</dt><dd>${esc(corpCode(c.corp))}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Producer</dt><dd>${esc(c.producer)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')}</dd></div><div><dt>Review by</dt><dd>${md(c.reviewBy)}</dd></div><div><dt>Products</dt><dd>${c.products.length}</dd></div></dl></section>
 <div class="mk-grid4" style="margin-bottom:16px">${tiles}</div>
 <div class="mk-two">
 <section class="clia-card clia-card-flush"><div class="mk-pad" style="display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--clia-gray-200);padding-top:14px;padding-bottom:14px;flex-wrap:wrap">
 <b style="font-size:16px">${KINDS[UI.kind].label}</b>${chip(ct.status)}
 ${vs.length ? `<select class="clia-input clia-select" data-ver style="width:140px;height:36px" aria-label="Version">${vs.map(x => `<option value="${x.n}" ${x === v ? 'selected' : ''}>v${x.n}${x === latest(ct) ? ' (latest)' : ''}</option>`).join('')}</select>` : ''}
-<span style="flex:1"></span>${can ? `<button class="clia-btn" type="button" data-req ${canAct ? '' : 'disabled'}>Request changes</button><button class="clia-btn primary" type="button" data-approve ${canAct ? '' : 'disabled'}>Approve ${KINDS[UI.kind].label.toLowerCase()}</button>` : ''}</div>
+<span style="flex:1"></span>${canAct ? `<button class="clia-btn" type="button" data-req>Request changes</button><button class="clia-btn primary" type="button" data-approve>Approve ${KINDS[UI.kind].label.toLowerCase()}</button>` : ''}</div>
 <div class="mk-pad" style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start"><div style="display:${many ? 'grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))' : 'flex;flex-direction:column'};gap:16px;min-width:0">${shots}</div>
 <div style="display:flex;flex-direction:column;gap:8px"><span class="mk-label" style="margin:0">Comments${v ? ` · v${v.n}` : ''}</span>${cm || '<span class="mk-note">None</span>'}${pinBox}${canAct && !UI.pin ? '<span class="mk-note">Click the image to comment</span>' : ''}</div></div></section>
 <aside class="clia-card clia-card-flush"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Activity</b><span style="flex:1"></span>${can ? `<button class="clia-btn sm" type="button" data-undo ${c.canUndo ? '' : 'disabled'}>Undo</button>` : ''}</div><div class="mk-pad mk-log">${log || '<span class="mk-note">No activity</span>'}</div></aside></div>`;
@@ -255,18 +322,20 @@ ${vs.length ? `<select class="clia-input clia-select" data-ver style="width:140p
 
 /* ── 제작자: 내 작업 ── */
 function vWork(id) {
-  const c = camp(id) || camp(UI.cid) || LIST[0];
+  const busy = x => Object.values(x.contents).some(ct => ct.status === 'changes' && !ct.draft.length);   // 처음엔 할 일이 있는 캠페인부터
+  const c = camp(id) || camp(UI.cid) || LIST.find(busy) || LIST.find(isNew) || LIST[0];
   if (!c) return `<div class="clia-page-hd"><h2>My work</h2></div><div class="clia-card mk-empty">No campaigns yet · a manager registers campaigns</div>`;
   UI.cid = c.id;
   const list = LIST.map(x => { const cnt = {}; Object.values(x.contents).forEach(ct => cnt[ct.status] = (cnt[ct.status] || 0) + 1);
-    return `<a class="clia-card mk-tile${x.id === c.id ? ' mk-sel' : ''}" href="#work/${x.id}" style="text-decoration:none;color:inherit"><b>${esc(x.name)}</b><span class="mk-muted">${esc(corpCode(x.corp))} · review by ${md(x.reviewBy)}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(cnt).map(([s, nn]) => `<span class="rv-chip ${ST[s][1]}" title="${ST[s][0]}">${nn} ${ST[s][0].toLowerCase()}</span>`).join('')}</span></a>`; }).join('');
+    return `<a class="clia-card mk-tile${x.id === c.id ? ' mk-sel' : ''}" href="#work/${x.id}" style="text-decoration:none;color:inherit"><span style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>${esc(x.name)}</b>${isNew(x) ? '<span class="mk-new">New</span>' : ''}</span><span class="mk-muted">${esc(corpCode(x.corp))} · review by ${md(x.reviewBy)}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(cnt).map(([s, nn]) => `<span class="rv-chip ${ST[s][1]}" title="${ST[s][0]}">${nn} ${ST[s][0].toLowerCase()}</span>`).join('')}</span></a>`; }).join('');
   const ready = Object.keys(c.contents).filter(x => c.contents[x].draft.length);
   const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.length : 0;
     return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${BUILDERS[x].obs ? 'Retail OBS · ' + BUILDERS[x].obsName.split(' · ')[0] : 'CLIA PDP'}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${chip(ct.status)}</td>
-<td style="text-align:right;white-space:nowrap"><a class="clia-btn sm${ct.status === 'not_started' || ct.status === 'changes' ? ' primary' : ''}" href="#b/${x}/${c.id}">Open</a></td></tr>`; }).join('');
-  return `<div class="clia-page-hd"><h2>My work</h2><span class="sp"></span>${ME.canProduce ? `<button class="clia-btn primary" type="button" data-sendall ${ready.length ? '' : 'disabled'}>Send for review${ready.length ? ` · ${ready.length} ready` : ''}</button>` : ''}</div>
+<td style="text-align:right;white-space:nowrap"><a class="clia-btn sm" href="#b/${x}/${c.id}">Open</a></td></tr>`; }).join('');
+  const nx = nextWork(c);
+  return `<div class="clia-page-hd"><h2>My work</h2><span class="sp"></span>${ME.canProduce && ready.length && !(nx.btn && nx.btn[1] === 'sendall') ? `<button class="clia-btn" type="button" data-sendall>Send for review · ${ready.length} ready</button>` : ''}</div>
 <div style="display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start"><aside style="display:flex;flex-direction:column;gap:8px">${list}</aside>
-<div class="mk-col"><section class="clia-card mk-pad"><dl class="mk-kvrow"><div><dt>Campaign</dt><dd>${esc(c.name)}</dd></div><div><dt>Period</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')} · ${esc(corpCode(c.corp))}</dd></div><div><dt>Review by</dt><dd>${md(c.reviewBy)}</dd></div></dl>
+<div class="mk-col">${ME.canProduce ? nextBar(isNew(c) ? { ...nx, t: `New campaign · ${nx.t}` } : nx) : ''}<section class="clia-card mk-pad"><dl class="mk-kvrow"><div><dt>Campaign</dt><dd>${esc(c.name)}</dd></div><div><dt>Period</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')} · ${esc(corpCode(c.corp))}</dd></div><div><dt>Review by</dt><dd>${md(c.reviewBy)}</dd></div></dl>
 <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;align-items:center"><span class="mk-muted" style="margin-right:4px">Products · read only</span>${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('')}</div></section>
 <section class="clia-card clia-card-flush"><table class="lt"><thead><tr><th>Content</th><th>Made with</th><th>Version</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>${rows}</tbody></table></section></div></div>`;
 }
@@ -300,7 +369,9 @@ function vBuilder(kind, id) {
     return `<div class="mk-file${f && !okk ? ' warn' : ''}">${f ? `<img src="${esc(f.url)}" alt="">` : '<span class="mk-slot0"></span>'}<span class="nm"><b>${esc(s ? s.label : f.name)}</b>${s && s.note ? ` <span class="mk-note">${esc(s.note)}</span>` : ''}<br><span class="mk-note">${f ? `${esc(f.name)}${f.w ? ` · ${f.w}×${f.h}` : ''}` : s.size ? `${s.size[0]}×${s.size[1]}` : 'PNG'}</span></span>
 ${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK' : 'Size?'}</span>${locked ? '' : `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove">×</button>`}` : locked ? '' : `<label class="det-btn" style="display:inline-flex;align-items:center;cursor:pointer">Add<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${s.id}"></label>`}</div>`; };
   const rows = slots.map(s => fileRow(s, d.find(x => x.slot === s.id))).join('') + extra.map(f => fileRow(null, f)).join('');
-  const fix = ct.status === 'changes' && v ? v.comments.map((m, i) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${i + 1}</span><span>${esc(m.text)}</span></div>`).join('') : '';
+  // 수정 요청: 요청자가 찍은 자리를 번호로 그림 위에 (8번)
+  const fix = ct.status === 'changes' && v ? v.files.map((f, fi) => { const pins = v.comments.map((m, mi) => m.f === fi || (m.f == null && fi === 0) ? `<span class="an-m" style="left:${m.x}%;top:${m.y}%">${mi + 1}</span>` : '').join(''); return pins ? `<span class="mk-fiximg"><img src="${esc(f.url)}" alt="${esc(f.name)}">${pins}</span>` : ''; }).join('')
+    + v.comments.map((m, i) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${i + 1}</span><span>${esc(m.text)}</span></div>`).join('') + (v.review && v.review.note ? `<div class="mk-file" style="justify-content:flex-start"><span class="mk-note">Note</span><span>${esc(v.review.note)}</span></div>` : '') : '';
   const prods = c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('');
   const sendB = ME.canProduce ? `<button class="clia-btn ${B.obs ? 'sm ' : ''}primary" type="button" data-send ${ready ? '' : 'disabled'}>Send for review · v${(v ? v.n : 0) + 1}</button>` : '';
   const outBody = `${fix ? `<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
@@ -309,12 +380,16 @@ ${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0
   const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   if (B.obs) {   // CLIA 안에 OBS (iframe 은 #obsHost 에 두고 다시 그려도 그대로 — 빌더 안 작업이 날아가지 않게)
     const I = (k, val) => `<span><span class="k">${k}</span> <b>${val}</b></span>`;
-    UI.obsWant = { key: kind + '|' + c.id, src: obsUrl(), title: B.obsName, nav: B.nav };
-    return `<div class="mk-bbar"><a class="clia-btn sm" href="#work/${c.id}">← Campaign</a><b class="ttl">${B.title}</b>${chip(ct.status)}
-<span class="info"><select class="clia-input clia-select" data-bcamp style="width:200px;height:32px;font-size:13px" aria-label="Campaign">${opts}</select>${I('Period', `${md(c.start)} – ${md(c.end)}`)}<span class="mk-mkt">${I('Market', esc(c.market))}</span><span class="mk-mkt">${I('Size', esc(KINDS[kind].hint))}</span>${I('Products', c.products.length)}<button class="det-btn" type="button" data-copyurls title="${esc(c.products.map(p => p.model).join(', '))}">Copy URLs</button></span>
+    UI.obsWant = { key: kind + '|' + c.id, src: obsUrl(), title: B.obsName, nav: B.nav, label: B.title };
+    if (UI.drawerKey !== UI.obsWant.key) { UI.drawerKey = UI.obsWant.key; UI.drawer = ct.status === 'changes'; }   // 수정 요청이면 「To fix」를 열어 둔다
+    // 위 바는 꼭 필요한 것만 (7번): 캠페인 · OBS 버튼 · 결과물 · 보내기. 나머지(기간 · 제품 · URL 복사 · 전체 화면)는 ⋯ 안에
+    const menu = UI.more ? `<div class="mk-menu" role="menu"><div class="inf">${I('Period', `${md(c.start)} – ${md(c.end)}`)}${I('Market', esc(c.market))}${I('Size', esc(KINDS[kind].hint))}<span><span class="k">Products</span> ${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join(' ')}</span></div>
+<button type="button" role="menuitem" data-fillurls>Fill product URLs in the builder</button><button type="button" role="menuitem" data-copyurls>Copy product URLs</button><button type="button" role="menuitem" data-full>${UI.full ? 'Exit full screen' : 'Full screen'}</button></div>` : '';
+    return `<div class="mk-bbar"><a class="clia-btn sm" href="#work/${c.id}">← My work</a><b class="ttl">${B.title}</b>${chip(ct.status)}
+<select class="clia-input clia-select" data-bcamp style="width:220px;height:32px;font-size:13px;flex:none" aria-label="Campaign">${opts}</select>
 <span style="flex:1"></span><span class="mk-obsact" id="obsAct"></span>
-<button class="clia-btn sm${UI.drawer ? ' on' : ''}" type="button" data-drawer aria-expanded="${UI.drawer}">Output ${filled} / ${slots.length}${bad ? ' · !' : ''}</button>
-<button class="clia-btn sm" type="button" data-full title="${UI.full ? 'Esc' : 'Full screen (Esc to exit)'}">${UI.full ? 'Exit full screen' : 'Full screen'}</button>${sendB}</div>
+<button class="clia-btn sm${UI.drawer ? ' on' : ''}" type="button" data-drawer aria-expanded="${UI.drawer}">Output ${filled} / ${slots.length}${bad ? ' · !' : ''}${fix ? ' · To fix' : ''}</button>
+<span class="mk-more"><button class="clia-btn sm${UI.more ? ' on' : ''}" type="button" data-more aria-haspopup="menu" aria-expanded="${!!UI.more}" aria-label="More" title="Period · products · full screen" style="font-size:18px;letter-spacing:1px">⋯</button>${menu}</span>${sendB}</div>
 <aside class="mk-drawer${UI.drawer ? ' open' : ''}" id="outCard" aria-hidden="${!UI.drawer}"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}<button class="mk-x" data-drawer aria-label="Close">×</button></div>${outBody}</aside>`;
   }
   return `<div class="clia-page-hd"><a class="clia-btn" href="#work/${c.id}">← Campaign</a><h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${sendB}</div>
@@ -371,34 +446,61 @@ function route() { return (location.hash || '').slice(1).split('/').filter(Boole
 function render() {
   if (!ME) return;
   let r = route();
-  const allowed = role() === 'requester' ? ['campaigns', 'new', 'review'] : ['work', 'b'];
+  const allowed = role() === 'requester' ? ['home', 'campaigns', 'new', 'review'] : ['work', 'b'];
   if (!allowed.includes(r[0]) || (r[0] === 'b' && !BUILDERS[r[1]])) { r = [allowed[0]]; history.replaceState(null, '', '#' + r[0]); }
   if (r[0] !== 'b') UI.bkind = null;
   chrome(r);
   UI.obsWant = null;
-  $('app').innerHTML = r[0] === 'campaigns' ? vCampaigns() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : r[0] === 'work' ? vWork(r[1]) : vBuilder(r[1], r[2]);
+  $('app').innerHTML = r[0] === 'home' ? vHome() : r[0] === 'campaigns' ? vCampaigns() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : r[0] === 'work' ? vWork(r[1]) : vBuilder(r[1], r[2]);
   obsFrame(UI.obsWant);
   paintObsAct();
+  if (role() === 'producer') warmObs();
 }
 // OBS iframe: 같은 빌더 · 같은 캠페인이면 그대로 둔다. 다른 화면으로 가도 숨기기만 (돌아오면 하던 그대로)
 function obsFrame(want) {
   const host = $('obsHost');
   document.body.classList.toggle('mk-obs', !!want);
   if (!want) { host.hidden = true; if (UI.full) setFull(false); return; }
-  if (UI.obsKey !== want.key) { host.innerHTML = `<iframe src="${esc(want.src)}" title="${esc(want.title)}" allow="clipboard-read; clipboard-write; fullscreen"></iframe>`; UI.obsKey = want.key; UI.obsNav = want.nav;
-    host.querySelector('iframe').addEventListener('load', e => wireObs(e.target));
+  if (UI.obsKey !== want.key) {
+    // 처음 여는 동안 흰 화면 대신 진행 표시 (5번)
+    host.innerHTML = `<div class="mk-load" id="obsLoad" role="status" aria-live="polite"><span class="mk-spin"></span><b>Opening ${esc(want.label)}…</b><span id="obsLoadT">Starting the builder</span><span class="bar"><i id="obsLoadBar" style="width:8%"></i></span></div><iframe src="${esc(want.src)}" title="${esc(want.title)}" allow="clipboard-read; clipboard-write; fullscreen"></iframe>`;
+    UI.obsKey = want.key; UI.obsNav = want.nav; UI.obsNavFix = want.nav; UI.obsReady = false; UI.resumed = false;
+    const f = host.querySelector('iframe'); f.addEventListener('load', e => wireObs(e.target));
+    loadTick(f, Date.now());
     const [k, id] = want.key.split('|'), c = camp(id);
     if (c && c.contents[k] && c.contents[k].status === 'not_started' && ME.canProduce) api(`/api/v1/campaigns/${id}/contents/${k}/start`, { method: 'POST', body: {} }).then(j => { put(j.campaign); render(); }).catch(() => {}); }
   host.hidden = false;
 }
+function loadStep(pct, text) { const b = $('obsLoadBar'), t = $('obsLoadT'); if (b) b.style.width = pct + '%'; if (t && text) t.textContent = text; }
+function loadDone() { UI.obsReady = true; loadStep(100, 'Ready'); const el = $('obsLoad'); if (el) setTimeout(() => el.remove(), 250); }
+function loadTick(f, t0) {   // 빌더 파일을 몇 개 받았는지 보여 준다 (화면이 멈춘 게 아니라는 표시)
+  if (UI.obsReady || !f.isConnected) return;
+  let n = 0, boot = true; try { const w = f.contentWindow; boot = /__clia_boot/.test(w.location.pathname); n = w.performance.getEntriesByType('resource').length; } catch (_) {}
+  const s = (Date.now() - t0) / 1000;
+  if (!boot) loadStep(Math.min(85, 25 + n * 2), `Loading builder files · ${n}`);
+  else loadStep(Math.min(22, 8 + s * 4), 'Starting the builder');
+  if (s > 40) { const t = $('obsLoadT'); if (t) t.innerHTML = 'Taking longer than usual · <a href="#" data-obsreload>Reload</a>'; return; }
+  setTimeout(() => loadTick(f, t0), 300);
+}
+// 다음에 빌더를 빨리 열도록 미리 받아 둔다 (5번): 서비스 워커 켜기 + OBS 첫 화면 · 빌드 파일 (서버 obs-proxy.js 가 담아 둔다)
+function warmObs() {
+  if (warmObs.done || !ME || !ME.canProduce) return; warmObs.done = true;
+  const go = async () => {
+    try { if ('serviceWorker' in navigator) await navigator.serviceWorker.register('/obs/__clia_sw.js', { scope: '/obs/' }); } catch (_) {}
+    try { const h = await (await fetch('/obs/?from=clia', { credentials: 'same-origin' })).text();
+      [...new Set([...h.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map(m => m[1]))].slice(0, 12).forEach(u => fetch('/obs' + u, { credentials: 'same-origin' }).catch(() => {})); } catch (_) {}
+  };
+  (window.requestIdleCallback || (fn => setTimeout(fn, 800)))(go);
+}
 // CLIA 안의 OBS (2026-12-16 장혁님: OBS repo 는 그대로, CLIA 에서 볼 때만): /obs/ 는 CLIA 서버가 중계해서 같은 주소 → 여기서 OBS 화면을 직접 만진다.
-//  - OBS 위쪽 바(header)는 obs-proxy.js 가 넣은 style 로 화면 밖. 그 바의 버튼(Back · Save for Later · Download …)은 이 정보 바에 다시 그리고, 누르면 OBS 의 그 버튼을 누른다.
-//  - OBS 내려받기(showSaveFilePicker · <a download>)는 결과물 칸으로 받는다.
-//  - 처음 열 때 OBS 왼쪽 메뉴에서 이 빌더를 눌러 준다 (?builder= 없이).
+//  - OBS 위쪽 바(header) · 왼쪽 메뉴(NavRail)는 obs-proxy.js 가 넣은 style 로 숨김. 위쪽 바의 버튼(Back · Save for Later · Download …)은 이 정보 바에 다시 그리고, 누르면 OBS 의 그 버튼을 누른다.
+//  - OBS 내려받기(showSaveFilePicker · <a download>)는 결과물 칸으로 받고, 같은 때 Saved Work 에 「CMP-n · 빌더」 이름으로 저장 → 수정 요청 뒤 다시 열면 그 작업에서 이어 간다 (8번).
+//  - 처음 열 때 이 빌더로 바로 (OBS 홈으로 돌아가면 다시 이 빌더로 — 다른 빌더로 새지 않게, 6번). 캠페인 제품 URL 은 빌더 URL 칸에 채운다 (4번).
 function obsDoc() { const f = $('obsHost').querySelector('iframe'); try { return f && f.contentDocument; } catch (_) { return null; } }
+const obsRail = d => d && d.querySelector('div.w-16[class~="group/rail"]');
 function obsButtons() {
   const d = obsDoc(), h = d && d.querySelector('header.h-16.border-b'); if (!h) return [];
-  return [...h.querySelectorAll('button')].filter(b => (b.textContent || '').trim() && !b.querySelector('.lucide-globe'));   // 언어 고르기는 뺀다
+  return [...h.querySelectorAll('button')].filter(b => (b.textContent || '').trim() && !b.querySelector('.lucide-globe'));   // 언어 고르기는 뺀다 (빌더 첫 화면의 Back 으로 OBS 홈에 가면 아래 guard 가 이 빌더로 되돌린다)
 }
 function paintObsAct() {
   const el = $('obsAct'); if (!el) return;
@@ -407,24 +509,84 @@ function paintObsAct() {
     return `<button class="clia-btn sm${/bg-\[#FD312E\]/.test(b.className) ? ' on' : ''}" type="button" data-obsact="${i}" ${b.disabled ? 'disabled' : ''}${/download/i.test(l) ? ' title="Goes to Output"' : back ? ' title="Back in the builder"' : ''}>${back ? '‹ Back' : esc(l.slice(0, 40))}</button>`; }).join('') + '<span class="mk-vsep"></span>' : '';
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }   // 바뀐 때만 (OBS 화면은 자주 바뀐다)
 }
+const draftName = () => { const c = camp(UI.cid); return c && UI.bkind ? `${c.id} · ${KINDS[UI.bkind].label}` : ''; };
+const wait = (fn, ms = 4000) => new Promise(r => { const t0 = Date.now(); const go = () => { const v = fn(); if (v || Date.now() - t0 > ms) r(v); else setTimeout(go, 120); }; go(); });
+function setVal(el, v) { const w = el.ownerDocument.defaultView; Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new w.Event('input', { bubbles: true })); }
+const btnText = (root, re) => [...root.querySelectorAll('button')].find(b => re.test((b.textContent || '').trim()));
+// OBS 「Save for Later」를 대신 눌러 Saved Work 에 저장 (같은 이름이면 덮어쓰기)
+async function autoSave() {
+  const name = draftName(), d = obsDoc(); if (!name || !d) return false;
+  const b = obsButtons().find(x => /save for later/i.test(x.textContent)); if (!b || b.disabled) return false;
+  b.click();
+  const inp = await wait(() => d.querySelector('input[maxlength="60"]')); if (!inp) return false;
+  setVal(inp, name); await new Promise(r => setTimeout(r, 60));
+  const sv = btnText(inp.closest('div.bg-white') || d, /^save$/i); if (sv) sv.click();
+  const ow = await wait(() => btnText(d, /^overwrite$/i), 900); if (ow) ow.click();
+  return true;
+}
+// Saved Work 에 이 캠페인 · 빌더 이름으로 저장한 작업이 있나 (OBS 와 같은 주소라 같은 IndexedDB — 없는 DB 는 만들지 않는다)
+async function savedDraft(name) {
+  try {
+    if (!indexedDB.databases || !(await indexedDB.databases()).some(x => x.name === 'lg-retail-obs-drafts')) return null;
+    const db = await new Promise((res, rej) => { const q = indexedDB.open('lg-retail-obs-drafts'); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    if (!db.objectStoreNames.contains('meta')) { db.close(); return null; }
+    const all = await new Promise((res, rej) => { const q = db.transaction('meta').objectStore('meta').getAll(); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
+    db.close(); return all.filter(x => x.title === name).sort((a, b) => b.updatedAt - a.updatedAt)[0] || null;
+  } catch (_) { return null; }
+}
+// 빌더 URL 칸 채우기 (4번): 배너 = 제품 1~5 「LG.com product URL」 + Import · 갤러리 = 1. Upload URLs 줄. 사람이 손댄 칸은 건드리지 않는다
+const FILLED = new WeakSet();
+function fillUrls(d, force) {
+  const c = camp(UI.cid); if (!d || !c || !ME.canProduce) return 0;
+  const ct = c.contents[UI.bkind]; if (!ct || ['in_review', 'approved'].includes(ct.status)) return 0;
+  const urls = c.products.map(p => p.url).filter(Boolean); if (!urls.length) return 0;
+  const ban = [...d.querySelectorAll('input[type=text]')].filter(i => /product url/i.test(i.placeholder || ''));
+  const gal = [...d.querySelectorAll('input[type=url]')].filter(i => /^https:\/\/www\.lg\.com/.test(i.placeholder || ''));
+  const set = ban.length ? ban.slice(0, 5) : gal; if (!set.length) return 0;
+  if (!force && (UI.resumed || set.some(i => FILLED.has(i) || i.value))) return 0;   // 이어 연 작업은 건드리지 않는다
+  set.forEach(i => FILLED.add(i));
+  const have = new Set(set.map(i => i.value).filter(Boolean)), want = urls.filter(u => !have.has(u));
+  const empty = set.filter(i => !i.value); let n = 0;
+  empty.forEach((i, k) => { if (!want[k]) return; setVal(i, want[k]); n++;
+    if (ban.length) setTimeout(() => { const b = i.nextElementSibling; if (b && b.tagName === 'BUTTON' && !b.disabled) b.click(); }, 200 + k * 500); });   // 배너는 바로 Import (제품 그림을 가져온다)
+  if (gal.length && want.length > empty.length) { const add = btnText(d, /^add .*urls$/i); if (add) { add.click(); setTimeout(() => fillUrls(d, true), 300); } }
+  if (n) toast(`${n} product URL${n > 1 ? 's' : ''} from the campaign filled in`);
+  return n;
+}
 async function obsFile(blob, name) {
   const buf = await blob.arrayBuffer();   // OBS 쪽 Blob → 이 창 Blob
   const type = /\.zip$/i.test(name || '') ? 'application/zip' : blob.type || 'image/png';
   await addFiles([new File([buf], name || 'output.png', { type })]);
+  autoSave().catch(() => {});   // 같은 작업을 Saved Work 에 — 수정 요청이 오면 여기서 이어 간다
 }
 function wireObs(f) {
   let w, d; try { w = f.contentWindow; d = f.contentDocument; } catch (_) { return; }
-  if (!w || !d || !/^\/obs\/(?!__clia_boot)/.test(w.location.pathname)) return;
+  if (!w || !d || !/^\/obs\/(?!__clia_boot)/.test(w.location.pathname)) { loadStep(25, 'Loading builder files'); return; }
+  loadStep(88, 'Opening the builder');
   // 내려받기 → 결과물 칸 (OBS 는 저장 창 → 없으면 <a download> 로 저장한다)
   w.showSaveFilePicker = async (o) => ({ createWritable: async () => { const parts = []; return { write: async x => { parts.push(x && x.data !== undefined ? x.data : x); }, close: async () => { await obsFile(new w.Blob(parts), o && o.suggestedName); } }; } });
   const click = w.HTMLAnchorElement.prototype.click;
   w.HTMLAnchorElement.prototype.click = function () { if (this.download && /^blob:/.test(this.href)) { w.fetch(this.href).then(r => r.blob()).then(b => obsFile(b, this.download)); return; } return click.call(this); };
-  // 위쪽 바 버튼 → 정보 바
-  let t = 0; new w.MutationObserver(() => { if (!t) t = setTimeout(() => { t = 0; paintObsAct(); }, 80); }).observe(d.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  const navBtn = nav => [...d.querySelectorAll('button')].find(x => (x.textContent || '').trim().startsWith(nav));
+  // OBS 홈으로 돌아가면 이 빌더로 (6번 — 다른 빌더로 새지 않게)
+  const guard = () => { if (!UI.obsReady || !UI.obsNavFix) return; const r = obsRail(d); if (!r) return;
+    const on = [...r.querySelectorAll('button')].find(b => /text-\[#FD312E\]/.test(b.className)); if (on && /^home$/i.test(on.textContent.trim())) { const b = navBtn(UI.obsNavFix); if (b) b.click(); } };
+  let t = 0; new w.MutationObserver(() => { if (!t) t = setTimeout(() => { t = 0; paintObsAct(); guard(); fillUrls(d); }, 80); }).observe(d.body, { subtree: true, childList: true, attributes: true, characterData: true });
   paintObsAct();
-  // 이 빌더로 바로 가기 (처음 한 번)
-  const nav = UI.obsNav; UI.obsNav = null;
-  if (nav) { let n = 0; const go = () => { const b = [...d.querySelectorAll('nav button, button')].find(x => (x.textContent || '').trim().startsWith(nav)); if (b) b.click(); else if (++n < 50) setTimeout(go, 200); }; go(); }
+  // 처음 한 번: 수정 요청이면 저장해 둔 작업에서 이어 가고, 아니면 이 빌더 첫 화면으로
+  const nav = UI.obsNav; UI.obsNav = null; if (!nav) return;
+  (async () => {
+    const b = await wait(() => navBtn(nav), 10000);
+    const c = camp(UI.cid), ct = c && c.contents[UI.bkind];
+    const sd = ct && ['changes', 'in_progress'].includes(ct.status) ? await savedDraft(draftName()) : null;
+    if (sd) {
+      const sw = btnText(d, /saved work/i); if (sw) sw.click();
+      const row = await wait(() => [...d.querySelectorAll('button p')].find(p => p.textContent.trim() === sd.title), 4000);
+      if (row) { UI.resumed = true; row.closest('button').click(); loadDone(); toast(ct.status === 'changes' ? `Opened your last work (v${latest(ct).n}) · fix the pins in To fix` : 'Opened your saved work'); return; }
+    }
+    if (b) b.click();
+    setTimeout(loadDone, 400);
+  })();
 }
 // 전체 화면: 브라우저 전체 화면 (포커스가 OBS 안에 있어도 Esc 가 먹는다). 막히면 화면 안 전체 화면만
 function setFull(on) {
@@ -432,6 +594,7 @@ function setFull(on) {
   if (on) { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); toast('Full screen · Esc to exit'); }
   else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
 }
+window.addEventListener('blur', () => { if (UI.more) setTimeout(() => { UI.more = false; render(); }); });   // OBS 칸을 누르면 ⋯ 메뉴 닫기 (iframe 클릭은 이 창 click 이 안 온다)
 document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && UI.full) setFull(false); });
 const dlg = $('dlg'), dlgBox = $('dlgBox');
 function modal(html, onOk, okText) {
@@ -447,12 +610,13 @@ async function act(path, body, msg) {
 }
 const app = $('app');
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-paste],[data-rm],[data-register],[data-fill]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-paste],[data-rm],[data-register],[data-fill]');
+  if (UI.more && !e.target.closest('.mk-more')) { UI.more = false; render(); }
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
   const base = c ? `/api/v1/campaigns/${c.id}` : '';
-  if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); location.hash = t.dataset.role === 'requester' ? 'campaigns' : 'work'; render(); }
+  if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); location.hash = t.dataset.role === 'requester' ? 'home' : 'work'; render(); }
   else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
-  else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.ver = null; UI.pin = null; render(); }
+  else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; render(); }
   else if ('approve' in t.dataset) act(`${base}/contents/${UI.kind}/review`, { state: 'approved' }, 'Approved').catch(() => {});
   else if ('req' in t.dataset) { const v = latest(c.contents[UI.kind]); const open = v.comments.filter(m => !m.sent).length;
     modal(`<h3>Request changes · ${KINDS[UI.kind].label} v${v.n}</h3><p class="mk-muted" style="margin:0">${open} comment${open === 1 ? '' : 's'} on the image</p><textarea maxlength="2000" placeholder="Note to producer (optional if you left comments)"></textarea>`,
@@ -476,15 +640,19 @@ document.addEventListener('click', async e => {
   else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => c.contents[x].draft.length) }, 'Sent for review').catch(() => {});
   else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
   else if ('drawer' in t.dataset) { UI.drawer = !UI.drawer; render(); }
-  else if ('full' in t.dataset) setFull(!UI.full);
+  else if ('full' in t.dataset) { UI.more = false; setFull(!UI.full); render(); }
+  else if ('more' in t.dataset) { UI.more = !UI.more; render(); }
+  else if ('fillurls' in t.dataset) { UI.more = false; render(); if (!fillUrls(obsDoc(), true)) toast('Open a builder screen with URL fields first'); }
+  else if ('obsreload' in t.dataset) { e.preventDefault(); UI.obsKey = ''; render(); }
   else if (t.dataset.obsact) { const b = obsButtons()[+t.dataset.obsact]; if (b && !b.disabled) b.click(); }
-  else if ('copyurls' in t.dataset) { const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
+  else if ('copyurls' in t.dataset) { UI.more = false; render(); const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('paste' in t.dataset) modal(`<h3>Paste LG.com URLs</h3><p class="mk-muted" style="margin:0">One product page per line. Only https://www.lg.com/… pages.</p><textarea placeholder="https://www.lg.com/th/…"></textarea>`,
     b => { const add = parseUrls(b.querySelector('textarea').value); if (!add.length) { b.querySelector('.clia-err').textContent = 'No LG.com product URLs found.'; return false; }
       const seen = new Set(UI.draft.products.map(p => p.model)); add.forEach(p => { if (!seen.has(p.model)) { seen.add(p.model); UI.draft.products.push(p); } }); render(); }, 'Add');
   else if (t.dataset.rm) { UI.draft.products.splice(+t.dataset.rm, 1); render(); }
   else if ('fill' in t.dataset) { const d0 = new Date(Date.now() + 10 * 864e5), iso = x => new Date(d0.getTime() + x * 864e5).toISOString().slice(0, 10);
-    UI.draft = { ...newDraft(), name: 'Payday Deals (sample)', start: iso(0), end: iso(7), reviewBy: iso(-4), products: parseUrls('https://www.lg.com/th/example/tv-qned75-b https://www.lg.com/th/example/rf-ins60-d https://www.lg.com/th/example/ac-dual12-e') }; render(); }
+    const corp = (UI.draft && UI.draft.corp) || newDraft().corp;   // 고른 법인 그대로 — 제품 URL 도 그 법인 주소로 (10번)
+    UI.draft = { ...newDraft(), corp, name: 'Payday Deals (sample)', start: iso(0), end: iso(7), reviewBy: iso(-4), products: parseUrls(['tv-qned75-b', 'rf-ins60-d', 'ac-dual12-e'].map(x => `https://www.lg.com/${encodeURIComponent(corp || 'th')}/example/${x}`).join(' ')) }; render(); }
   else if ('register' in t.dataset) { const d = UI.draft; t.disabled = true;
     try { const j = await api('/api/v1/campaigns', { method: 'POST', body: { ...d, kinds: Object.keys(d.kinds).filter(k => d.kinds[k]) } }); put(j.campaign); UI.draft = null; location.hash = 'review/' + j.campaign.id; toast(`${j.campaign.id} registered`); }
     catch (err) { $('newErr').textContent = errText(err); t.disabled = false; } }
@@ -503,7 +671,7 @@ app.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]
 app.addEventListener('drop', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.remove('over'); addFiles([...e.dataTransfer.files]); } });
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!dlg.hidden) dlg.hidden = true; else if (UI.full) setFull(false); } });
-window.addEventListener('hashchange', async () => { UI.pin = null; render(); try { await refresh(); render(); } catch (_) {} });   // 화면을 옮길 때마다 최신으로
+window.addEventListener('hashchange', async () => { UI.pin = null; UI.kindPick = false; UI.more = false; render(); try { await refresh(); render(); } catch (_) {} });   // 화면을 옮길 때마다 최신으로
 // 다른 사람이 바꾼 것 — 탭으로 돌아오면 다시 읽기
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && ME && !UI.pin && dlg.hidden) { try { await refresh(); render(); } catch (_) {} } });
 
