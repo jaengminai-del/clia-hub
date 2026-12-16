@@ -1,4 +1,4 @@
-// 관리자 메일 시험 (POST /api/v1/admin/mail-test, 2026-12-16): 관리자만 · 받는 주소는 본인 메일 + MAIL_TEST_ALLOW 만 · 응답은 방식 · 성공 · 실패 종류만
+// 관리자 메일 시험 (POST /api/v1/admin/mail-test, 2026-12-16): 관리자만 · 받는 주소는 본인 메일만 · 응답은 방식 · 성공 · 실패 종류만
 //   전송은 가짜 (mail-send.js _setTransport · fetch 가짜) — 실제 메일 없음
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ const express = require('express');
 process.env.ACCOUNTS = 'on';
 process.env.AUTH_MODE = 'on';
 process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-mailtest-auth-'));
-const MAIL_KEYS = ['MAIL_TEST_ALLOW', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'RESEND_API_KEY', 'CLIA_MAIL_FROM'];
+const MAIL_KEYS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'RESEND_API_KEY', 'CLIA_MAIL_FROM'];
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k) || MAIL_KEYS.includes(k)) delete process.env[k];
 const store = require('../auth/store');
 const guard = require('../auth/guard');
@@ -44,7 +44,7 @@ async function setup(t) {
   return { post, boss, other };
 }
 
-test('admin mail test: admins only, to their own address or MAIL_TEST_ALLOW only (default: first allowed, else self), answers transport + ok/kind only', async (t) => {
+test('admin mail test: admins only, only to their own address (the default when no to), answers transport + ok/kind only', async (t) => {
   const { post, boss, other } = await setup(t);
   Object.assign(process.env, { SMTP_HOST: 'smtp.example.test', SMTP_USER: 'box@example.test', SMTP_PASS: 'test-placeholder' });
   const sent = [];
@@ -56,7 +56,7 @@ test('admin mail test: admins only, to their own address or MAIL_TEST_ALLOW only
   assert.equal((await post({ to: 'other@lge.com' }, store.newSession(other.id))).status, 403, 'not an admin');
   const sid = store.newSession(boss.id);
   let r = await post({ to: 'someone-else@lge.com' }, sid);
-  assert.equal(r.status, 403); assert.equal(r.json.code, 'not_allowed');
+  assert.equal(r.status, 403); assert.equal(r.json.code, 'not_self');
   assert.equal(sent.length, 0);
 
   r = await post({ to: 'Boss@LGE.com' }, sid);
@@ -73,24 +73,12 @@ test('admin mail test: admins only, to their own address or MAIL_TEST_ALLOW only
   assert.doesNotMatch(JSON.stringify(r.json), /box@|535|placeholder/);
   fail = null;
 
-  // to 를 안 주면: MAIL_TEST_ALLOW 가 비어 있으면 관리자 본인
+  // to 를 안 주면 로그인한 관리자 본인에게
   let at = 22000;
   const tick = () => { at += 11000; Date.now.mock.mockImplementation(() => t0 + at); };
   tick(); r = await post({}, sid);
   assert.deepEqual(r.json, { transport: 'smtp', ok: true, to: 'bos***@lge.com' }); assert.deepEqual(sent.at(-1).to, ['boss@lge.com']);
-  // MAIL_TEST_ALLOW: 첫 번째가 기본값 · 적힌 주소는 모두 허용 · 그 외는 거절
-  process.env.MAIL_TEST_ALLOW = ' tester@partner.example , second@partner.example';
-  tick(); r = await post({}, sid);
-  assert.deepEqual(r.json, { transport: 'smtp', ok: true, to: 'tes***@partner.example' }); assert.deepEqual(sent.at(-1).to, ['tester@partner.example']);
-  tick(); r = await post({ to: 'Second@Partner.example' }, sid);
-  assert.equal(r.json.ok, true); assert.deepEqual(sent.at(-1).to, ['Second@Partner.example']);
-  tick(); r = await post({ to: 'boss@lge.com' }, sid);
-  assert.equal(r.json.ok, true, 'own address stays allowed');
-  const before = sent.length;
-  tick(); r = await post({ to: 'third@partner.example' }, sid);
-  assert.equal(r.status, 403); assert.equal(r.json.code, 'not_allowed'); assert.equal(sent.length, before);
   assert.deepEqual(sent.at(-1).from, { name: 'CLIA Content Hub', address: 'box@example.test' }, 'sender never changes');
-  delete process.env.MAIL_TEST_ALLOW;
 
   // SMTP 가 없으면 Resend 키가 있어도 안 나간다 — 503 no_smtp (다른 길로 대신 보내지 않음)
   for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']) delete process.env[k];
