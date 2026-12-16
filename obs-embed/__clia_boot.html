@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Retail OBS</title>
+<style>html,body{margin:0;height:100%;display:flex;align-items:center;justify-content:center;font:14px sans-serif;color:#767676;background:#f8f7f5}</style></head>
+<body><span id="m">Loading Retail OBS…</span>
+<script>
+// CLIA 안의 Retail OBS: 서비스 워커(/obs/__clia_sw.js)를 켠 뒤 OBS 로 간다 (obs-proxy.js)
+(async () => {
+  const to = new URLSearchParams(location.search).get('to') || '/obs/';
+  const go = () => location.replace(to.startsWith('/obs/') ? to : '/obs/');
+  try {
+    if (!('serviceWorker' in navigator)) throw new Error('no sw');
+    await navigator.serviceWorker.register('/obs/__clia_sw.js', { scope: '/obs/' });
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 3000); });
+    go();
+  } catch (e) { document.getElementById('m').textContent = 'Retail OBS could not start here. Try another browser.'; }
+})();
+</script></body></html>

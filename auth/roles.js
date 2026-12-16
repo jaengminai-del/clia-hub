@@ -79,6 +79,7 @@ const ROUTES = [
   ['*', '/api/v1/requests', 'user'], ['*', '/api/v1/requests/*', 'user'],
   // ── 캠페인 (2026-12-16, campaigns-routes.js 가 역할 · 담당 법인을 따로 본다 — Manager = 요청자 · Editor = 제작자) ──
   ['*', '/api/v1/campaigns', 'user'], ['*', '/api/v1/campaigns/*', 'user'],
+  ['*', '/obs', 'user'], ['*', '/obs/*', 'user'],   // CLIA 안의 Retail OBS 중계 (obs-proxy.js) — 캠페인 빌더 페이지가 쓴다
   // ── 벌크 ──
   ['GET', '/api/v1/bulk/config', 'user'],
   ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],

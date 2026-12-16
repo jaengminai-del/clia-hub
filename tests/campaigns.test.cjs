@@ -39,7 +39,7 @@ async function setup(t, { accounts = 'on' } = {}) {
   t.mock.method(cstore, 'putBuffer', async (k) => { puts.push(k); }); t.mock.method(cstore, 'getBuffer', async () => null);
   await store.load();
   const sids = Object.fromEntries(ACC.map((a) => [a.id, store.newSession(a.id)]));
-  const a = express(); a.use(express.json()); a.use(guard.middleware); a.use(require('../campaigns-routes').router);
+  const a = express(); a.use(express.json()); a.use(guard.middleware); a.use(require('../campaigns-routes').router); a.use(require('../obs-proxy').router);
   a.use('/campaign', express.static(path.join(ROOT, 'campaign')));
   const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((r) => server.close(r)));
@@ -49,6 +49,7 @@ async function setup(t, { accounts = 'on' } = {}) {
     const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch (_) {}
     return { status: r.status, json, text, location: r.headers.get('location'), type: r.headers.get('content-type') };
   };
+  call.base = base; call.cookie = (as) => `${guard.COOKIE}=${sids[as]}`;
   return { call, puts };
 }
 
@@ -192,12 +193,55 @@ test('campaign request changes needs picked contents + a note', async (t) => {
   assert.equal(c.contents.banner.versions[0].comments.at(-1).text, 'Use the new key visual');
 });
 
-test('page: one file, CLIA css, no external script, OBS inside CLIA (iframe) with from=clia, message only from the OBS origin', () => {
+test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs/ (no new tab, no OBS repo change)', () => {
   const html = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
   assert.match(html, /\/shared\/clia-ui\.css/);
   assert.doesNotMatch(html, /<script[^>]+src="https?:/, 'no CDN scripts');
   assert.match(html, /<iframe src=/, 'OBS shows inside CLIA');
   assert.doesNotMatch(html, /window\.open\(/, 'no new tab for OBS');
-  assert.match(html, /from=clia&origin=/);
-  assert.match(html, /e\.origin !== obsOrigin/);
+  assert.match(html, /\/obs\/__clia_boot\.html/);
+  assert.doesNotMatch(html, /retail-obs-content-builder/, 'OBS address lives on the server (OBS_UPSTREAM)');
+});
+
+test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no OBS cookies in, top bar hidden', async (t) => {
+  const { call } = await setup(t);
+  const seen = [];
+  const realFetch = global.fetch;
+  t.after(() => { global.fetch = realFetch; });
+  global.fetch = async (url, o = {}) => {
+    if (!String(url).startsWith('https://obs.example.test')) return realFetch(url, o);
+    seen.push({ url: String(url), headers: o.headers || {}, method: o.method, body: o.body ? Buffer.from(o.body).toString() : '' });
+    const html = String(url).endsWith('/') || /\/\?/.test(String(url));
+    return new Response(html ? '<html><head><title>OBS</title></head><body><header class="h-16 border-b"></header></body></html>' : 'console.log(1)',
+      { status: 200, headers: { 'content-type': html ? 'text/html' : 'text/javascript', 'set-cookie': 'obs=1', 'x-frame-options': 'DENY' } });
+  };
+  const keep = process.env.OBS_UPSTREAM; process.env.OBS_UPSTREAM = 'https://obs.example.test';
+  t.after(() => { if (keep === undefined) delete process.env.OBS_UPSTREAM; else process.env.OBS_UPSTREAM = keep; });
+
+  // 로그인 안 하면 막힘
+  let r = await call('GET', '/obs/');
+  assert.equal(r.status, 302);
+  assert.equal(seen.length, 0);
+  // 화면: 위쪽 바 숨김 style 이 들어간다 · OBS 쿠키 · 프레임 막기 머리는 안 넘어온다
+  const raw = await fetch(call.base + '/obs/?from=clia', { headers: { Cookie: call.cookie('u_eth') } });
+  const txt = await raw.text();
+  assert.equal(raw.status, 200);
+  assert.match(txt, /<style id="clia-embed">header\.h-16\.border-b\{position:fixed/);
+  assert.equal(raw.headers.get('set-cookie'), null);
+  assert.equal(raw.headers.get('x-frame-options'), null);
+  assert.equal(seen[0].url, 'https://obs.example.test/?from=clia');
+  assert.ok(!Object.keys(seen[0].headers).some((h) => /cookie|authorization/i.test(h)), 'CLIA cookie never sent to OBS');
+  // 파일 · API: 경로만 붙인다
+  await fetch(call.base + '/obs/assets/index.js', { headers: { Cookie: call.cookie('u_eth') } });
+  assert.equal(seen[1].url, 'https://obs.example.test/assets/index.js');
+  await fetch(call.base + '/obs/api/crawl-page', { method: 'POST', headers: { Cookie: call.cookie('u_eth'), 'Content-Type': 'application/json' }, body: JSON.stringify({ url: 'https://www.lg.com/th/example/x' }) });
+  assert.deepEqual([seen[2].method, seen[2].url, JSON.parse(seen[2].body).url], ['POST', 'https://obs.example.test/api/crawl-page', 'https://www.lg.com/th/example/x']);
+  // 다른 호스트로는 못 간다
+  r = await fetch(call.base + '/obs//evil.example/x', { headers: { Cookie: call.cookie('u_eth') } });
+  assert.equal(r.status, 400);
+  // 서비스 워커 · 시작 페이지는 CLIA 것
+  r = await fetch(call.base + '/obs/__clia_sw.js', { headers: { Cookie: call.cookie('u_eth') } });
+  assert.equal(r.headers.get('service-worker-allowed'), '/obs/');
+  assert.match(await r.text(), /'\/obs' \+ u\.pathname/);
+  assert.equal(seen.length, 3, 'sw / boot are not relayed');
 });

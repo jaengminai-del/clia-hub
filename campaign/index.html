@@ -8,14 +8,12 @@
 <!--
   캠페인 (2026-12-16, 스테이징 1차 — 계정이 켜져 있을 때만. API: campaigns-routes.js · 저장: campaigns-store.js)
   요청자(매니저): 캠페인 등록 (기간 · 제품 LG.com URL · 만들 콘텐츠) → 검수 (콘텐츠별 승인 · 그림에 핀 코멘트 · 수정 요청 · 캠페인 승인 · 되돌리기)
-  제작자(에디터): 내 작업 → 빌더 페이지 4개 (Gallery · Shop-in-shop · Banner = Retail OBS 새 탭 / PDP = CLIA PDP) → 결과물 칸 채우기 → 검수 요청
+  제작자(에디터): 내 작업 → 빌더 페이지 4개 (Gallery · Shop-in-shop · Banner = CLIA 안의 Retail OBS / PDP = CLIA PDP) → 결과물 칸 채우기 → 검수 요청
   OBS 는 CLIA 안에 (2026-12-16 장혁님 — 새 탭 X): 빌더 페이지 = 위 정보 바 + OBS 칸(최대) + 결과물 서랍 + 전체 화면. iframe 은 다시 그려도 그대로.
-  OBS 위쪽 바는 없앤다 (OBS 쪽 제안: from=clia 이고 프레임 안이면 안 그림) — 그 바의 Back · Download 등은 obs.header / clia.obs 로 이 정보 바에.
-  ?builder=…&from=clia&origin=… 는 OBS 쪽 제안 — 받아 주면 OBS 에서 내려받은 파일이 postMessage(parent) 로 서랍 칸에 들어온다.
-  받아 주기 전에는 OBS 가 홈에서 열리고, 내려받은 PNG / ZIP 을 서랍에 끌어다 놓는다.
+  OBS repo 는 그대로 — CLIA 서버가 /obs/ 로 중계(obs-proxy.js)해서 같은 주소로 띄우고, CLIA 에서 볼 때만: OBS 위쪽 바 숨김 · 그 바 버튼은 이 정보 바로 · 내려받기는 결과물 칸으로 · 처음에 이 빌더로 바로.
   어드민은 요청자 · 제작자 화면을 오갈 수 있다 (토글). 뷰어는 보기만.
   모양은 clia-ui.css 토큰 · 클래스만. 아래 style 은 배치 + bulk-review.css 칩 · 핀 값 복사 (공통 파일은 안 바꿈).
-  주소: /campaign/#campaigns | #new | #review/CMP-1 | #work/CMP-1 | #b/banner/CMP-1   ·   ?obs=<OBS 주소> 로 OBS 주소 바꾸기 (테스트용)
+  주소: /campaign/#campaigns | #new | #review/CMP-1 | #work/CMP-1 | #b/banner/CMP-1   ·   OBS 주소는 서버 OBS_UPSTREAM (obs-proxy.js)
   메일 알림은 아직 없음 (다음 단계).
 -->
 <style>
@@ -104,8 +102,6 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 <script>
 {
 const $ = id => document.getElementById(id);
-const OBS = new URLSearchParams(location.search).get('obs') || 'https://retail-obs-content-builder.lge-d2c.com';
-let obsOrigin = ''; try { obsOrigin = new URL(OBS).origin; } catch (_) {}
 const KINDS = {
   shopinshop: { label: 'Shop-in-shop', hint: 'Section PNGs or ZIP' },
   gallery: { label: 'Gallery', hint: '1200×1200 per product' },
@@ -113,9 +109,9 @@ const KINDS = {
   pdp: { label: 'PDP', hint: 'PDP images per product' },
 };
 const BUILDERS = {
-  gallery: { title: 'Gallery Builder', obs: 'thumbnail', obsName: 'Thumbnail Builder · Product Card / Bulk' },
-  shopinshop: { title: 'Shop-in-shop Builder', obs: 'shop-in-shop', obsName: 'Store front page Builder · 5 sections' },
-  banner: { title: 'Banner Builder', obs: 'id-banner', obsName: 'ID Banner Builder · PC / MO' },
+  gallery: { title: 'Gallery Builder', obs: 'thumbnail', nav: 'Thumbnail Builder', obsName: 'Thumbnail Builder · Product Card / Bulk' },
+  shopinshop: { title: 'Shop-in-shop Builder', obs: 'shop-in-shop', nav: 'Store front page Builder', obsName: 'Store front page Builder · 5 sections' },
+  banner: { title: 'Banner Builder', obs: 'id-banner', nav: 'ID Banner Builder', obsName: 'ID Banner Builder · PC / MO' },
   pdp: { title: 'PDP · CLIA PDP', obs: '', obsName: '' },
 };
 const ST = { not_started: ['Not started', 'rv-c-removed'], in_progress: ['In progress', 'rv-c-prog'], in_review: ['In review', 'rv-c-pending'], approved: ['Approved', 'rv-c-approved'], changes: ['Changes requested', 'rv-c-changes'] };
@@ -275,7 +271,7 @@ function vWork(id) {
 <section class="clia-card clia-card-flush"><table class="lt"><thead><tr><th>Content</th><th>Made with</th><th>Version</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>${rows}</tbody></table></section></div></div>`;
 }
 
-/* ── 제작자: 빌더 페이지 (OBS 는 새 탭) ── */
+/* ── 제작자: 빌더 페이지 (OBS 는 CLIA 안) ── */
 const SECTIONS = [['brand-trust', 'Brand Trust', 'BT01–04'], ['membership', 'Membership', ''], ['big-promotion', 'Big Promotion', '5 banners'], ['other-promotions', 'Other Promotions', '1200×628'], ['must-have', 'Must Have LG', 'up to 6 cards']];
 function slotsFor(kind, c) {
   if (kind === 'gallery') return c.products.map(p => ({ id: p.model.toLowerCase(), label: p.model, size: [1200, 1200], match: p.model.toLowerCase() }));
@@ -288,7 +284,7 @@ function pickSlot(kind, c, f, used) {
   const sl = slotsFor(kind, c).filter(s => !used.includes(s.id)), n = f.name.toLowerCase();
   return (sl.find(s => n.includes(s.match)) || sl.find(s => s.size && f.w && s.size[0] === f.w && s.size[1] === f.h) || sl[0] || {}).id;
 }
-function obsUrl(kind) { return `${OBS}${OBS.includes('?') ? '&' : '?'}builder=${BUILDERS[kind].obs}&from=clia&origin=${encodeURIComponent(location.origin)}`; }
+function obsUrl() { return '/obs/__clia_boot.html?to=' + encodeURIComponent('/obs/?from=clia'); }   // CLIA 서버가 중계하는 OBS (obs-proxy.js)
 function vBuilder(kind, id) {
   const B = BUILDERS[kind];
   const has = LIST.filter(x => x.contents[kind]);
@@ -313,7 +309,7 @@ ${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0
   const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   if (B.obs) {   // CLIA 안에 OBS (iframe 은 #obsHost 에 두고 다시 그려도 그대로 — 빌더 안 작업이 날아가지 않게)
     const I = (k, val) => `<span><span class="k">${k}</span> <b>${val}</b></span>`;
-    UI.obsWant = { key: kind + '|' + c.id, src: obsUrl(kind), title: B.obsName };
+    UI.obsWant = { key: kind + '|' + c.id, src: obsUrl(), title: B.obsName, nav: B.nav };
     return `<div class="mk-bbar"><a class="clia-btn sm" href="#work/${c.id}">← Campaign</a><b class="ttl">${B.title}</b>${chip(ct.status)}
 <span class="info"><select class="clia-input clia-select" data-bcamp style="width:200px;height:32px;font-size:13px" aria-label="Campaign">${opts}</select>${I('Period', `${md(c.start)} – ${md(c.end)}`)}<span class="mk-mkt">${I('Market', esc(c.market))}</span><span class="mk-mkt">${I('Size', esc(KINDS[kind].hint))}</span>${I('Products', c.products.length)}<button class="det-btn" type="button" data-copyurls title="${esc(c.products.map(p => p.model).join(', '))}">Copy URLs</button></span>
 <span style="flex:1"></span><span class="mk-obsact" id="obsAct"></span>
@@ -370,15 +366,6 @@ async function addFiles(list, slot) {
   render();
   toast(lastErr ? `${okN} added · ${errText(lastErr)}` : `${okN} file${okN > 1 ? 's' : ''} added to ${KINDS[kind].label}`);
 }
-// CLIA 안 OBS 에서 내려받기 → 파일이 여기로 (OBS 쪽 제안 변경이 들어간 뒤: 프레임 안이면 parent 로 postMessage)
-window.addEventListener('message', e => {
-  if (obsOrigin && e.origin === obsOrigin && e.data && e.data.type === 'obs.header' && e.source === obsWin()) { UI.obsHdr = { canBack: !!e.data.canBack, actions: Array.isArray(e.data.actions) ? e.data.actions.slice(0, 8).map(a => ({ i: +a.i || 0, label: String(a.label || '').slice(0, 40), disabled: !!a.disabled, primary: !!a.primary })) : [] }; paintObsAct(); return; }
-  if (!obsOrigin || e.origin !== obsOrigin || !e.data || e.data.type !== 'obs.output' || !(e.data.blob instanceof Blob)) return;
-  const k = Object.keys(BUILDERS).find(x => BUILDERS[x].obs === e.data.builder);
-  if (k && k !== UI.bkind && UI.bkind) { toast(`File from ${BUILDERS[k].title} — open that builder page to add it`); return; }
-  addFiles([new File([e.data.blob], e.data.fileName || 'output.png', { type: e.data.blob.type })]);
-});
-
 /* ── 그리기 ── */
 function route() { return (location.hash || '').slice(1).split('/').filter(Boolean); }
 function render() {
@@ -398,20 +385,47 @@ function obsFrame(want) {
   const host = $('obsHost');
   document.body.classList.toggle('mk-obs', !!want);
   if (!want) { host.hidden = true; if (UI.full) setFull(false); return; }
-  if (UI.obsKey !== want.key) { UI.obsHdr = null; host.innerHTML = `<iframe src="${esc(want.src)}" title="${esc(want.title)}" allow="clipboard-read; clipboard-write; fullscreen"></iframe>`; UI.obsKey = want.key;
+  if (UI.obsKey !== want.key) { host.innerHTML = `<iframe src="${esc(want.src)}" title="${esc(want.title)}" allow="clipboard-read; clipboard-write; fullscreen"></iframe>`; UI.obsKey = want.key; UI.obsNav = want.nav;
+    host.querySelector('iframe').addEventListener('load', e => wireObs(e.target));
     const [k, id] = want.key.split('|'), c = camp(id);
     if (c && c.contents[k] && c.contents[k].status === 'not_started' && ME.canProduce) api(`/api/v1/campaigns/${id}/contents/${k}/start`, { method: 'POST', body: {} }).then(j => { put(j.campaign); render(); }).catch(() => {}); }
   host.hidden = false;
 }
-// OBS 위쪽 바는 CLIA 안에서 안 그린다 (OBS 쪽 제안). 그 바의 Back · Download 같은 버튼은 OBS 가 obs.header 로 보내 주고, 여기 정보 바에 그린다.
-// 누르면 clia.obs 로 OBS 에 돌려보내 OBS 가 같은 버튼을 누른다. OBS 쪽 변경 전에는 아무것도 안 온다 (OBS 바가 그대로 보임).
-function obsWin() { const f = $('obsHost').querySelector('iframe'); return f && f.contentWindow; }
+// CLIA 안의 OBS (2026-12-16 장혁님: OBS repo 는 그대로, CLIA 에서 볼 때만): /obs/ 는 CLIA 서버가 중계해서 같은 주소 → 여기서 OBS 화면을 직접 만진다.
+//  - OBS 위쪽 바(header)는 obs-proxy.js 가 넣은 style 로 화면 밖. 그 바의 버튼(Back · Save for Later · Download …)은 이 정보 바에 다시 그리고, 누르면 OBS 의 그 버튼을 누른다.
+//  - OBS 내려받기(showSaveFilePicker · <a download>)는 결과물 칸으로 받는다.
+//  - 처음 열 때 OBS 왼쪽 메뉴에서 이 빌더를 눌러 준다 (?builder= 없이).
+function obsDoc() { const f = $('obsHost').querySelector('iframe'); try { return f && f.contentDocument; } catch (_) { return null; } }
+function obsButtons() {
+  const d = obsDoc(), h = d && d.querySelector('header.h-16.border-b'); if (!h) return [];
+  return [...h.querySelectorAll('button')].filter(b => (b.textContent || '').trim() && !b.querySelector('.lucide-globe'));   // 언어 고르기는 뺀다
+}
 function paintObsAct() {
   const el = $('obsAct'); if (!el) return;
-  const h = UI.obsHdr; if (!h || (!h.canBack && !(h.actions || []).length)) { el.innerHTML = ''; return; }
-  el.innerHTML = `${h.canBack ? '<button class="clia-btn sm" type="button" data-obsback title="Back in the builder">‹ Back</button>' : ''}${(h.actions || []).map(a => `<button class="clia-btn sm${a.primary ? ' on' : ''}" type="button" data-obsact="${a.i}" ${a.disabled ? 'disabled' : ''}${/download/i.test(a.label) ? ' title="Goes to Output"' : ''}>${esc(a.label)}</button>`).join('')}<span class="mk-vsep"></span>`;
+  const bs = obsButtons();
+  const html = bs.length ? bs.map((b, i) => { const l = b.textContent.trim(), back = /^back$/i.test(l);
+    return `<button class="clia-btn sm${/bg-\[#FD312E\]/.test(b.className) ? ' on' : ''}" type="button" data-obsact="${i}" ${b.disabled ? 'disabled' : ''}${/download/i.test(l) ? ' title="Goes to Output"' : back ? ' title="Back in the builder"' : ''}>${back ? '‹ Back' : esc(l.slice(0, 40))}</button>`; }).join('') + '<span class="mk-vsep"></span>' : '';
+  if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }   // 바뀐 때만 (OBS 화면은 자주 바뀐다)
 }
-function toObs(msg) { const w = obsWin(); if (w && obsOrigin) w.postMessage({ type: 'clia.obs', ...msg }, obsOrigin); }
+async function obsFile(blob, name) {
+  const buf = await blob.arrayBuffer();   // OBS 쪽 Blob → 이 창 Blob
+  const type = /\.zip$/i.test(name || '') ? 'application/zip' : blob.type || 'image/png';
+  await addFiles([new File([buf], name || 'output.png', { type })]);
+}
+function wireObs(f) {
+  let w, d; try { w = f.contentWindow; d = f.contentDocument; } catch (_) { return; }
+  if (!w || !d || !/^\/obs\/(?!__clia_boot)/.test(w.location.pathname)) return;
+  // 내려받기 → 결과물 칸 (OBS 는 저장 창 → 없으면 <a download> 로 저장한다)
+  w.showSaveFilePicker = async (o) => ({ createWritable: async () => { const parts = []; return { write: async x => { parts.push(x && x.data !== undefined ? x.data : x); }, close: async () => { await obsFile(new w.Blob(parts), o && o.suggestedName); } }; } });
+  const click = w.HTMLAnchorElement.prototype.click;
+  w.HTMLAnchorElement.prototype.click = function () { if (this.download && /^blob:/.test(this.href)) { w.fetch(this.href).then(r => r.blob()).then(b => obsFile(b, this.download)); return; } return click.call(this); };
+  // 위쪽 바 버튼 → 정보 바
+  let t = 0; new w.MutationObserver(() => { if (!t) t = setTimeout(() => { t = 0; paintObsAct(); }, 80); }).observe(d.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  paintObsAct();
+  // 이 빌더로 바로 가기 (처음 한 번)
+  const nav = UI.obsNav; UI.obsNav = null;
+  if (nav) { let n = 0; const go = () => { const b = [...d.querySelectorAll('nav button, button')].find(x => (x.textContent || '').trim().startsWith(nav)); if (b) b.click(); else if (++n < 50) setTimeout(go, 200); }; go(); }
+}
 // 전체 화면: 브라우저 전체 화면 (포커스가 OBS 안에 있어도 Esc 가 먹는다). 막히면 화면 안 전체 화면만
 function setFull(on) {
   UI.full = on; document.body.classList.toggle('mk-full', on); if (UI.obsWant || document.querySelector('.mk-bbar')) { const b = document.querySelector('.mk-bbar [data-full]'); if (b) b.textContent = on ? 'Exit full screen' : 'Full screen'; }
@@ -433,7 +447,7 @@ async function act(path, body, msg) {
 }
 const app = $('app');
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-obsback],[data-copyurls],[data-paste],[data-rm],[data-register],[data-fill]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-paste],[data-rm],[data-register],[data-fill]');
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
   const base = c ? `/api/v1/campaigns/${c.id}` : '';
   if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); location.hash = t.dataset.role === 'requester' ? 'campaigns' : 'work'; render(); }
@@ -463,8 +477,7 @@ document.addEventListener('click', async e => {
   else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
   else if ('drawer' in t.dataset) { UI.drawer = !UI.drawer; render(); }
   else if ('full' in t.dataset) setFull(!UI.full);
-  else if (t.dataset.obsact) toObs({ act: 'click', i: +t.dataset.obsact });
-  else if ('obsback' in t.dataset) toObs({ act: 'back' });
+  else if (t.dataset.obsact) { const b = obsButtons()[+t.dataset.obsact]; if (b && !b.disabled) b.click(); }
   else if ('copyurls' in t.dataset) { const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('paste' in t.dataset) modal(`<h3>Paste LG.com URLs</h3><p class="mk-muted" style="margin:0">One product page per line. Only https://www.lg.com/… pages.</p><textarea placeholder="https://www.lg.com/th/…"></textarea>`,
     b => { const add = parseUrls(b.querySelector('textarea').value); if (!add.length) { b.querySelector('.clia-err').textContent = 'No LG.com product URLs found.'; return false; }
