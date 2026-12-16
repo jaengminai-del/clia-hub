@@ -57,6 +57,30 @@ test('a real forced crawl whose pipeline fails leaves the product as it was', as
   assert.equal(fs.existsSync(path.join(out, '.prev')), false);
 });
 
+test('a forced crawl that runs past the time limit is stopped, restores the last result and is not "completed" by a re-pulled old mirror', async (t) => {
+  // 운영 2026-12-16 SG OLED83C6PSA: 3단계에서 몇 시간 멈춤 · drain 뒤 버킷 다시 받기가 옛 mirror.json 을 내려놓자 옛 결과로 '완료'
+  const url = `https://www.lg.com/sg/clia-test/stuck-${process.pid}-${Date.now()}/`;
+  const out = path.join(cr.OUT_DIR, cr.slugify(url));
+  const fake = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'fake-py-')), 'python');
+  fs.writeFileSync(fake, '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });   // 멈춘 파이프라인
+  const old = { py: process.env.CRAWLER_PYTHON, max: process.env.CRAWL_MAX_SECONDS };
+  process.env.CRAWLER_PYTHON = fake;
+  process.env.CRAWL_MAX_SECONDS = '1.5';
+  t.after(() => {
+    for (const [k, v] of [['CRAWLER_PYTHON', old.py], ['CRAWL_MAX_SECONDS', old.max]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    fs.rmSync(out, { recursive: true, force: true }); fs.rmSync(path.dirname(fake), { recursive: true, force: true });
+  });
+  write(out, 'good');
+  fs.writeFileSync(path.join(out, 'source.json'), JSON.stringify({ url, crawled_at: 1 }));
+  const t0 = Date.now();
+  const p = cr.crawl(url, { force: true });
+  setTimeout(() => fs.writeFileSync(path.join(out, 'mirror.json'), 'repulled-old'), 500);   // 크롤 중에 버킷 다시 받기
+  await assert.rejects(p, (e) => e.code === 'stopped');
+  assert.ok(Date.now() - t0 < 10000);
+  assert.deepEqual(read(out), { 'mirror.json': 'good:mirror.json', 'pc.html': 'good:pc.html', 'qa_report.json': 'good:qa_report.json' });
+  assert.equal(cr.crawlingNow(cr.slugify(url)), false);   // 같은 제품을 다시 크롤하면 새로 시작한다
+});
+
 test('bulk upload and build wait for the bucket copy, and say so if it takes too long', async (t) => {
   const express = require('express');
   const app = express(); app.use(require('../bulk-routes').router);

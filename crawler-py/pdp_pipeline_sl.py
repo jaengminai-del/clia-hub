@@ -28,7 +28,6 @@ import sys
 import time
 from pathlib import Path
 from typing import List, Optional
-from concurrent.futures import ThreadPoolExecutor
 
 import requests
 import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14)
@@ -1175,6 +1174,8 @@ def _polish_mirror(mirror: dict, html: str):
     up = upgrade_media_resolution(mirror, html)
     if up:
         print(f"   ✓ 이미지 해상도 업그레이드: {up}건 (썸네일→원본)")
+    import image_crop
+    image_crop.set_budget(_image_budget())   # 그림 받기 시간 상한 — 넘으면 남은 그림의 자르기 표시만 빠진다 (2026-12-16)
     try:                                    # 수상 배너 → 배지 영역 (배지 카드용, 픽셀 규칙·AI 없음)
         from image_crop import annotate_badge_crops
         bc = annotate_badge_crops(mirror)
@@ -1186,6 +1187,10 @@ def _polish_mirror(mirror: dict, html: str):
             print(f"   ✓ 텍스트 자리 빈 배경 자르기: {oc}건")
     except Exception as e:
         print(f"   ⚠️ 배지 영역 계산 건너뜀: {str(e)[:100]}")
+    finally:
+        if image_crop.skipped:
+            print(f"   ⚠️ 그림 받기 시간 상한 {_image_budget():.0f}초 — {image_crop.skipped}장은 자르기 표시 없이 둠")
+        image_crop.set_budget(None)
 
 
 def content_checks(mirror: dict, html: str = "") -> dict:
@@ -1352,6 +1357,45 @@ def _fix_dup_dam(u: str) -> str:
     return _DUP_DAM.sub("/content/dam/channel/wcms", u) if u else u
 
 
+def _image_budget() -> float:
+    """크롤 3단계 그림 받기 · 검사 시간 상한(초) — 단계마다. 평소 15~20초 (2026-12-16)"""
+    try:
+        return max(1.0, float(os.environ.get("CRAWL_IMAGE_BUDGET_S") or 120))
+    except ValueError:
+        return 120.0
+
+
+def _bounded_map(fn, items, workers: int, budget: float):
+    """items 를 workers 개 스레드로 fn 에 넣되 budget 초까지만 → (끝난 결과 목록, 못 끝낸 개수).
+    스레드는 daemon — 시간 안에 못 끝낸 요청이 프로세스가 끝나는 것을 막지 않는다 (ThreadPoolExecutor 는 끝날 때 기다린다)."""
+    import queue
+    import threading
+    items = list(items)
+    q: "queue.Queue" = queue.Queue()
+    for x in items:
+        q.put(x)
+    out, lock = [], threading.Lock()
+    end = time.monotonic() + budget
+
+    def work():
+        while time.monotonic() < end:
+            try:
+                x = q.get_nowait()
+            except queue.Empty:
+                return
+            r = fn(x)
+            with lock:
+                out.append(r)
+
+    ts = [threading.Thread(target=work, daemon=True) for _ in range(min(workers, len(items)))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(max(0.0, end - time.monotonic()))
+    with lock:
+        return list(out), len(items) - len(out)
+
+
 def _clean_media(mirror: dict) -> None:
     """미러의 모든 이미지 주소를 URL 인코딩(공백·괄호 등)하고, LG 가 실제로 내주지 않는 이미지
     (404/410, 또는 300바이트 미만 자리표시 그림)는 뺀다. 네트워크 오류 등 확실하지 않으면 그대로 둔다.
@@ -1410,8 +1454,10 @@ def _clean_media(mirror: dict) -> None:
         except Exception:
             pass
         return u, None
-    with ThreadPoolExecutor(8) as ex:
-        bad = {u: why for u, why in ex.map(dead, urls) if why}
+    done, left = _bounded_map(dead, urls, 8, _image_budget())
+    if left:
+        print(f"   ⚠️ 그림 검사 시간 상한 {_image_budget():.0f}초 — {left}장은 검사하지 않고 그대로 둠")
+    bad = {u: why for u, why in done if why}
     if not bad:
         return
     for s in mirror.get("sections") or []:

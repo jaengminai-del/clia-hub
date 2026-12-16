@@ -78,7 +78,7 @@ function failureOf(job) {
     } catch {}
   }
   const d = detail;
-  const code = job.signal ? 'stopped'   // 프로세스가 강제로 끝남 (메모리 부족 · 재시작 등)
+  const code = job.signal || job.timedOut ? 'stopped'   // 프로세스가 강제로 끝남 (메모리 부족 · 재시작 · 시간 상한 등)
     : /different page|canonical|errors\/404|not a product|no product|404/i.test(d) ? 'not_product'
     : /GEMINI_API_KEY|ANTHROPIC_API_KEY|FIRECRAWL_API_KEY|api key|402|payment required|credits/i.test(d) ? 'setup'   // 키 · 크레딧: 다시 해도 안 됨 → 관리자
     : /429|RESOURCE_EXHAUSTED|quota|overloaded|529|rate.?limit|EAGAIN|ENOMEM|can't start new thread|Resource temporarily unavailable|Chromium/i.test(d) ? 'busy'   // 서버 자원 부족도 '바쁨' (2026-12-07)
@@ -86,7 +86,7 @@ function failureOf(job) {
     : /declined|refusal/i.test(d) ? 'declined'
     : /firecrawl|402|payment required|timeout|timed out|net::|ERR_|403|502|503|connection/i.test(d) ? 'unreachable'
     : 'unknown';
-  return { code, message: CRAWL_FAIL[code], detail: (job.signal ? `killed by ${job.signal}. ` : '') + d };
+  return { code, message: CRAWL_FAIL[code], detail: (job.timedOut ? `over ${job.timedOut}s. ` : '') + (job.signal ? `killed by ${job.signal}. ` : '') + d };
 }
 const refOf = (jobId) => String(jobId || '').replace(/^job_/, '').slice(0, 6).toUpperCase();
 
@@ -181,6 +181,18 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
   Object.assign(job, { slug, out, proc, exited: false });
   proc.on('exit', done);
   proc.on('error', done);
+  // 크롤 전체 시간 상한 (2026-12-16): 넘으면 끝내고 실패로 — 지난 결과는 settlePrev 가 되돌리고, 같은 제품 다시 크롤도 새로 시작된다.
+  //   운영 SG OLED83C6PSA: 3단계(이미지 받기)에서 몇 시간 멈춰 상품이 목록에서 빠진 채로 · 다시 크롤은 멈춘 작업에 합류만 했다
+  const maxS = Number(process.env.CRAWL_MAX_SECONDS) || 900;
+  const limit = setTimeout(() => {
+    job.timedOut = maxS;
+    console.error(`[crawl] ${slug}: ${maxS}초 안에 끝나지 않아 멈춤`);
+    try { proc.kill('SIGTERM'); } catch (_) {}
+    const k = setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) {} }, 10000);
+    if (k.unref) k.unref();
+  }, maxS * 1000);
+  if (limit.unref) limit.unref();
+  proc.on('exit', () => clearTimeout(limit));
   proc.on('exit', (code, signal) => {
     const ok = code === 0 && fs.existsSync(path.join(out, 'mirror.json'));
     if (!ok) job.failedRun = true;
@@ -262,7 +274,9 @@ function snapshot(jobId) {
       log_message: '동영상 대표 장면 확인 중...', step: 'video', updated_at: Date.now() / 1000 };
   }
   // 다시 크롤이 실패해 지난 결과로 되돌린 경우(job.failedRun)는 완료가 아니라 실패
-  if (!job.failedRun && fs.existsSync(mirrorFp) && fs.statSync(mirrorFp).mtimeMs / 1000 >= job.startedAt - 1) {
+  // 완료는 파이프라인이 끝난 뒤에만 (2026-12-16): 크롤 중에 버킷 다시 받기(drain.gate)가 옛 mirror.json 을 새로 내려놓으면
+  //   수정 시각이 시작보다 늦어 옛 결과로 '완료'가 됐다 (운영 job_8ce51550f238)
+  if (job.exited && !job.failedRun && fs.existsSync(mirrorFp) && fs.statSync(mirrorFp).mtimeMs / 1000 >= job.startedAt - 1) {
     return {
       job_id: jobId, status: 'completed', progress_percent: 100,
       completed_at: fs.statSync(mirrorFp).mtimeMs / 1000,
