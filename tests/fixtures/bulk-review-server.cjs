@@ -12,14 +12,14 @@ for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKE
 process.env.APPROVAL_GATE = '0';
 process.env.REVIEW_PREWARM = '0'; process.env.REVIEW_UPGRADE_CONC = '0';   // 검토·승인 비교 화면(review.js)은 읽기만 — 미리 준비 · 캡처 없음
 delete process.env.PUBLIC_BASE_URL;   // 메일 링크는 이 테스트 서버 주소로
-// 메일: 가짜 Resend (실제 발송 없음) — 보낸 것은 GET /__test/mails 로 본다
-process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test';
+// 메일: 가짜 SMTP (실제 발송 없음 — CLIA 메일은 SMTP 만, mail-send.js) — 보낸 것은 GET /__test/mails 로 본다 (예전 모양: to · subject · text · attachments[].content_id)
+Object.assign(process.env, { SMTP_HOST: 'smtp.example.test', SMTP_USER: 'clia@example.test', SMTP_PASS: 'test-placeholder' });
 const SENT = [];
-const realFetch = global.fetch;
-global.fetch = async (url, opt) => {
-  if (String(url) === 'https://api.resend.com/emails') { SENT.push(JSON.parse(opt.body)); return new Response('{"id":"fake"}', { status: 200 }); }
-  return realFetch(url, opt);
-};
+require('../../mail-send')._setTransport(() => ({ sendMail: async (m) => {
+  SENT.push({ from: `${m.from.name} <${m.from.address}>`, to: m.to, subject: m.subject, html: m.html, text: m.text,
+    attachments: (m.attachments || []).map((a) => ({ filename: a.filename, ...(a.contentType ? { content_type: a.contentType } : {}), ...(a.cid ? { content_id: a.cid } : {}) })) });
+  return { messageId: '<fake@example.test>' };
+} }));
 // FIXTURE_AUTH=1 (2026-12-10, 로그인 = 리뷰어): 계정 기능을 켠다 (AUTH_MODE=soft — 막지는 않고 누가 했는지만 읽는다).
 //   합성 계정: 만든 사람 Mina Park (HSAD TH, 에디터) · 리뷰어 Somchai Jaidee (LGE TH, 매니저) · 승인 대기 Niran Wong
 //     + 역할별 화면 · 공유 링크 권한 테스트 (2026-12-10): viewer Ploy Siri (LGE TH, 뷰어) · uk Oliver Reed (LGE UK, 매니저 — 다른 법인) · admin Hana Kim (HSAD, 관리자)

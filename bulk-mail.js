@@ -1,7 +1,7 @@
 /**
  * bulk-mail.js — 벌크 엑셀 완료 · 실패 알림 메일 (2026-11-19)
  *
- * 내보내기 팝업에서 "완료되면 메일로 알려 주세요" 를 고른 사람에게 보낸다 (lge-d2c.com Resend — bulk-jobs.js 가 보냄).
+ * 내보내기 팝업에서 "완료되면 메일로 알려 주세요" 를 고른 사람에게 보낸다 (LG 메일 SMTP clia@lge.com — bulk-jobs.js → mail-send.js 가 보냄).
  *   build(job, { base, attached, lang }) → { subject, html, text }
  *
  * 디자인: D2C Creative Hub 메일 디자인 시스템(contentfactoryhsad-blip/d2c-creativehub lib/studio/emailTheme.ts)을
@@ -9,7 +9,7 @@
  * (LG 로고 | CLIA Content Hub). 로고는 메일 프로그램이 SVG 를 못 그려서 PNG(shared/assets/lg-logo-mail.png, 3배).
  * 메일 프로그램 제약도 같다: 표로만 배치, 인라인 스타일 + bgcolor, 웹 글꼴 없음, 숨은 미리보기 줄.
  * 2026-12-02 (장혁님 받은 메일 — 로고 깨짐 · 다크 모드에서 표가 투명):
- *   로고는 메일에 붙인 그림(Resend attachments content_id, src="cid:clia-lg-logo") — 외부 그림을 막는 메일 프로그램에서도 보인다.
+ *   로고는 메일에 붙인 그림(attachments content_id → SMTP cid, src="cid:clia-lg-logo") — 외부 그림을 막는 메일 프로그램에서도 보인다.
  *   그림이 아예 안 뜨면 alt 'LG' 가 LG 빨강 굵은 글자로. 링크 · 주소는 늘 운영 절대 https (PUBLIC_BASE_URL, 아니면 https://clia.lge-d2c.com).
  *   보내는 쪽은 build*() 가 주는 attachments 를 같이 보낸다.
  * 2026-12-03 (Outlook 다크 테마에서 제목 · 소개 글이 흰 바탕 흰 글자): <style> 의 색 규칙을 모두 빼고, 글자는 늘 바탕 · 글자색을 함께 가진 칸 안에.

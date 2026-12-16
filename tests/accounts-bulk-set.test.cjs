@@ -1,6 +1,7 @@
 // 관리자가 비밀번호를 직접 정한다 · 여러 계정을 표로 한 번에 (2026-12-15 장혁님) — 합성 계정 · 임시 폴더 · 가짜 Resend 만
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fakeSmtp = require('./helpers/fake-smtp.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -29,7 +30,7 @@ async function app(t) {
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS'], prev = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com';
   const sent = [], realFetch = global.fetch;
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   // 서버 로그도 모은다 — 비밀번호가 찍히면 안 된다
   const logs = [];
   for (const m of ['log', 'warn', 'error', 'info']) t.mock.method(console, m, (...a) => { logs.push(a.map(String).join(' ')); });

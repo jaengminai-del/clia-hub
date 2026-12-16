@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fakeSmtp = require('./helpers/fake-smtp.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -74,13 +75,10 @@ test('mixed, legacy and reviewed workbooks share the email and API guard, root s
   const api = base + '/api/v1/bulk/jobs/' + j.id;
   const fileName = 'result-' + j.id + '.xlsx';
   const staticUrl = base + '/media-cache/bulk/' + j.id + '/' + fileName;
-  const mail = t.mock.method(global, 'fetch', async (url) => {
-    assert.equal(url, 'https://api.resend.com/emails');
-    return new Response(null, { status: 202 });
-  });
+  const sentMails = fakeSmtp(t);   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const send = async () => {
-    await jobs._sendMail(j, 'test@example.test', 'test-placeholder', 'test@example.test');
-    return JSON.parse(mail.mock.calls.at(-1).arguments[1].body);
+    await jobs._sendMail(j, 'test@example.test');
+    return sentMails.at(-1);
   };
   assert.ok(fs.existsSync(path.join(root, fileName)));
   assert.equal((await request(staticUrl)).status, 404);
@@ -343,13 +341,10 @@ test('component rejection revokes an otherwise confirmed bundle for API and mail
   const base = await serve(t, j);
   const endpoint = base + '/jobs/' + j.id + '/file';
   const request = global.fetch;
-  const mail = t.mock.method(global, 'fetch', async url => {
-    assert.equal(url, 'https://api.resend.com/emails');
-    return new Response(null, { status: 202 });
-  });
+  const sentMails = fakeSmtp(t);   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const send = async () => {
-    await jobs._sendMail(j, 'test@example.test', 'test-placeholder', 'test@example.test');
-    return JSON.parse(mail.mock.calls.at(-1).arguments[1].body);
+    await jobs._sendMail(j, 'test@example.test');
+    return sentMails.at(-1);
   };
   assert.equal((await request(endpoint)).status, 200);
   assert.equal(xlsxOf(await send()).length, 1);

@@ -1,6 +1,7 @@
 // 계정 · 역할 · 법인 (2026-12-02, auth/) — 합성 계정 · 임시 폴더만. 실제 메일 없음 (가짜 Resend)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fakeSmtp = require('./helpers/fake-smtp.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -285,7 +286,7 @@ test('sign-up, login, pending, lockout, sessions, password change, reset links (
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_SIGNUP_CODE'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'Boss@LGE.com'; process.env.AUTH_SIGNUP_CODE = '1';   // 가입 코드를 켠 때 (2026-12-11 부터 기본 꺼짐)
@@ -445,7 +446,7 @@ test('seeded admin, temporary password with forced change, account emails for ea
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'root@lge.com'; process.env.AUTH_EMAIL_VERIFY = '0';
@@ -541,7 +542,7 @@ test('admin invites by email: they fill in name, team, corporation and password 
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY;
@@ -733,14 +734,14 @@ test('LG family characters for My account: 8 characters × 6 expressions (WebP, 
   assert.ok(colors.includes('#FD312E') && !colors.map((c) => c.toUpperCase()).includes('#FFFFFF'));
 });
 
-test('account mails: each address is logged (masked) with the Resend id or the failure; the account history shows sent / not sent', async (t) => {
+test('account mails: each address is logged (masked) with the mail id or the failure kind; the account history shows sent / not sent', async (t) => {
   await fresh(t);
   const realFetch = global.fetch; t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => {
-    if (String(u) !== 'https://api.resend.com/emails') return realFetch(u, o);
-    const to = JSON.parse(o.body).to[0];
-    return /^broken/.test(to) ? new Response('{"message":"bad"}', { status: 422 }) : new Response(JSON.stringify({ id: 'msg-' + to.split('@')[0] }));
-  };
+  fakeSmtp(t, { onSend: (m) => {
+    const to = m.to[0];
+    if (/^broken/.test(to)) throw Object.assign(new Error('rejected'), { code: 'EENVELOPE', response: '550 5.1.1 Recipient address rejected' });
+    return { messageId: 'msg-' + to.split('@')[0] };
+  } });
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com'; process.env.AUTH_EMAIL_VERIFY = '0';
@@ -756,7 +757,7 @@ test('account mails: each address is logged (masked) with the Resend id or the f
   const all = logs.concat(warns).join('\n');
   assert.match(all, /\[auth\] mail sent signup_received to=new\*\*\*@lge\.com id=msg-newbie/);
   assert.match(all, /\[auth\] mail sent signup_admin to=bos\*\*\*@lge\.com id=msg-boss/);
-  assert.match(all, /\[auth\] mail failed signup_admin to=bro\*\*\*@lge\.com http_422/);
+  assert.match(all, /\[auth\] mail failed signup_admin to=bro\*\*\*@lge\.com recipient_rejected/);
   assert.ok(!/newbie@lge\.com|boss@lge\.com|broken\.admin@lge\.com/.test(all), 'full addresses are not in the logs');
   // 계정 기록 (관리자 화면)
   const sid = store.newSession(boss.id), nb = store.byEmail('newbie@lge.com');
@@ -768,7 +769,7 @@ test('account mails: each address is logged (masked) with the Resend id or the f
   const inv = (await call('POST', '/api/v1/accounts', { sid, body: { mode: 'open', emails: 'broken.invitee@lge.com', role: 'viewer', corps: ['th'], send: true } })).json.results[0];
   assert.deepEqual([inv.ok, inv.sent], [true, false]);
   const ie = (await call('GET', `/api/v1/accounts/${store.byEmail('broken.invitee@lge.com').id}/events`, { sid })).json.events.find((e) => e.type === 'mail');
-  assert.deepEqual([ie.kind, ie.ok, ie.error], ['join', false, 'http_422']);
+  assert.deepEqual([ie.kind, ie.ok, ie.error], ['join', false, 'recipient_rejected']);
 });
 
 test('viewers from before 2026-12-03 (all corporations, no list): they see nothing and the accounts page shows "Needs corporation" until an admin picks one', async (t) => {
@@ -927,7 +928,7 @@ test('production today (5 admins + 1 pending sign-up, old roles file): nothing c
 test('admins manage each other: demote to Editor and back, suspend and reactivate; last active admin and self-suspend are refused; history keeps actor and before/after; the person gets an email', async (t) => {
   const sent = [], realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test';
@@ -990,7 +991,7 @@ test('sign-up lists show only active accounts\' teams and companies (rejected ·
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_ADMIN_EMAILS; process.env.AUTH_EMAIL_VERIFY = '0';
@@ -1052,7 +1053,7 @@ test('HSAD TH (HSAD Thailand, 2026-12-10): sign-up choice after HSAD, group Mark
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_ADMIN_EMAILS; process.env.AUTH_EMAIL_VERIFY = '0';
@@ -1091,7 +1092,7 @@ test('admins set an account\'s corporation in Manage (2026-12-10): seeded admins
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_ADMIN_EMAILS', 'AUTH_EMAIL_VERIFY'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.AUTH_EMAIL_VERIFY = '0';
@@ -1211,7 +1212,7 @@ test('join links (2026-12-10): admin makes a shared link (corporation + role + e
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_EMAIL_VERIFY', 'AUTH_SIGNUP_CODE'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY; process.env.AUTH_SIGNUP_CODE = '1';   // 가입 코드를 켠 때
@@ -1296,7 +1297,7 @@ test('sign-up without the email code (2026-12-11, default): join link → active
   const sent = [];
   const realFetch = global.fetch;
   t.after(() => { global.fetch = realFetch; });
-  global.fetch = async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { sent.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(u, o); };
+  fakeSmtp(t, { onSend: (m) => { sent.push(m); } });   // CLIA 메일은 SMTP 만 (mail-send.js) — 가짜 전송
   const envs = ['RESEND_API_KEY', 'CLIA_MAIL_FROM', 'AUTH_EMAIL_VERIFY', 'AUTH_SIGNUP_CODE'], old = Object.fromEntries(envs.map((k) => [k, process.env[k]]));
   t.after(() => { for (const k of envs) { if (old[k] === undefined) delete process.env[k]; else process.env[k] = old[k]; } });
   process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; delete process.env.AUTH_EMAIL_VERIFY; delete process.env.AUTH_SIGNUP_CODE;

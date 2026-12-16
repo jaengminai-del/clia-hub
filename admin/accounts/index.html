@@ -73,7 +73,7 @@ function setQ(k,v){if(v)qs.set(k,v);else qs.delete(k);history.replaceState(null,
 async function api(p,body){const r=await fetch(p,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.code||'fail'),{code:j.code||'fail',status:r.status});return j;}
 const errText=c=>T.e[c]||T.e.fail;
 // 기록 한 줄: 메일은 「Email sent · 제목 (보낸 수/전체)」
-const evText=e=>e.type==='corp_change'?`${T.ev.corp_change} · ${orgText(e.after||{})}`:e.type==='mail'?`${e.ok?T.ev.mail_ok:T.ev.mail_no}${e.subject?' · '+e.subject:''}${e.of>1?` (${e.sent}/${e.of})`:''}`:e.type==='signup'&&e.noCode?(e.via==='join'?T.ev.signup_join_nocode:T.ev.signup_nocode)+(e.role?' · '+roleText(e.role):''):(T.ev[e.type]||T.ev.other)+(e.after&&e.after.role?' · '+roleText(e.after.role):e.type==='role_migrated'&&e.to?' · '+roleText(e.to):'');
+const evText=e=>e.type==='corp_change'?`${T.ev.corp_change} · ${orgText(e.after||{})}`:e.type==='mail'?`${e.ok?T.ev.mail_ok:T.ev.mail_no}${e.subject?' · '+e.subject:''}${e.of>1?` (${e.sent}/${e.of})`:''}${!e.ok&&e.error?` [${e.error}]`:''}`:e.type==='signup'&&e.noCode?(e.via==='join'?T.ev.signup_join_nocode:T.ev.signup_nocode)+(e.role?' · '+roleText(e.role):''):(T.ev[e.type]||T.ev.other)+(e.after&&e.after.role?' · '+roleText(e.after.role):e.type==='role_migrated'&&e.to?' · '+roleText(e.to):'');
 const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE)
 const ORG_NAME={...CORP_CODE,hq:'LGE HQ',hsad:'HSAD',hsadth:'HSAD TH'};   // 소속 표시 (auth/roles.js ORG_NAME)
 const orgText=a=>a.corporation==='other'?(a.company||T.other):ORG_NAME[a.corporation]||'—';

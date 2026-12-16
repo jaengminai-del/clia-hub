@@ -15,7 +15,7 @@
  *   POST   /api/v1/bulk/jobs/:job/share            { by? }  → { url: '/bulk/s/<token>', id, expiresAt }   (소유자 — 작업 id 를 아는 화면)
  *   DELETE /api/v1/bulk/jobs/:job/share                     → { ok, off: n }                              ([링크 끄기])
  *   POST   /api/v1/bulk/jobs/:job/share/mail  { to: [메일…], by, lang } → 새 링크를 만들어(이전 링크는 꺼짐) 받는 사람마다 한 통씩
- *          → { sent, failed: [메일], url, id, expiresAt, replaced }   (Resend — bulk-jobs.js postMail. 내용 bulk-mail.js buildShare)
+ *          → { sent, failed: [메일], url, id, expiresAt, replaced }   (SMTP clia@lge.com — bulk-jobs.js postMail → mail-send.js. 내용 bulk-mail.js buildShare)
  *          남용 방지: 받는 사람 최대 10명 · 형식 검사 · BULK_SHARE_MAIL_DOMAINS(쉼표, 비면 모두) ·
  *          작업당 한 시간에 BULK_SHARE_MAIL_PER_HOUR(기본 10)번 · 받는 사람 합계 BULK_SHARE_MAIL_RCPT_PER_HOUR(기본 30). 발송은 결정 기록에 (share_mail)
  *   GET    /bulk/s/:token                                   → 벌크 화면 (공유 모드, Referrer-Policy: no-referrer · no-store)
