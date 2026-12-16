@@ -82,14 +82,15 @@ router.post('/api/v1/auth/peer/account', json, async (req, res) => {
   if (!a) return err(res, { error: 'not_found', status: 404 });
   res.json({ account: peer.view(a) });
 });
-// 계정 메일 보내기 + 기록 (2026-12-02): 받는 주소마다 성공 · 실패를 서버 로그에 남긴다 (주소는 앞 3글자 + 도메인 · Resend 메일 id).
+// 계정 메일 보내기 + 기록 (2026-12-02): 받는 주소마다 성공 · 실패를 서버 로그에 남긴다 (주소는 앞 3글자 + 도메인 · 메일 id · 보낸 방식).
 //   계정이 정해진 메일은 그 계정의 기록(관리자 화면 → 기록)에도 남긴다: 「Email sent · 제목」 / 「Email not sent · 제목」.
-//   Resend 가 받았다는 뜻이지 받은 편지함에 들어갔다는 뜻은 아니다 (반송 · 스팸은 Resend 화면에서 id 로 확인)
-const maskMail = (e) => { const [u, d] = String(e || '').split('@'); return `${(u || '').slice(0, 3)}***@${d || ''}`; };
+//   보내는 곳은 mail-send.js 한 군데 (Resend 또는 SMTP). 받았다는 뜻이지 받은 편지함에 들어갔다는 뜻은 아니다 (반송 · 스팸은 Resend 화면 / 메일함에서 확인)
+const mailer = require('../mail-send');
+const maskMail = mailer.maskMail;
 async function deliver(kind, to, mail, target) {
   try {
-    const r = await require('../bulk-jobs').postMail({ to: [to], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
-    console.log(`[auth] mail sent ${kind} to=${maskMail(to)}${r && r.id ? ' id=' + String(r.id).slice(0, 64) : ''}`);
+    const r = await mailer.sendMail({ to: [to], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
+    console.log(`[auth] mail sent ${kind} to=${maskMail(to)}${r && r.id ? ' id=' + String(r.id).slice(0, 64) : ''} via=${r.transport}`);
     if (target) store.logEvent('mail', 'system', target, { kind, ok: true, subject: mail.subject });
     return r;
   } catch (e) {
@@ -387,6 +388,27 @@ router.post('/api/v1/accounts/:id/set-password', admin, json, async (req, res) =
   if (r.error) return err(res, r);
   const sent = b.send ? await sendAcc(r.account.mustChange ? 'temp_password' : 'password_changed', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
   res.json({ ok: true, sent });
+});
+// 메일 시험 보내기 (관리자, 2026-12-16): 지금 설정된 방식(resend|smtp)으로 한 통 — 받는 주소는 로그인한 관리자 본인 메일만.
+//   응답은 방식 · 성공 여부 · 실패 종류(mail-send.js classify)만. 계정 · 서버 응답 원문은 내주지 않는다
+const mailTestAt = new Map();   // 관리자 id → 마지막 시각 (10초에 한 번)
+router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
+  const to = String((req.body || {}).to || '').trim();
+  if (!to || to.toLowerCase() !== String(req.admin.email || '').toLowerCase()) return err(res, { error: 'not_self', status: 403 });
+  const transport = mailer.transport();
+  if (!mailer.ready()) return res.status(503).json({ transport, ok: false, error: 'no_mail' });
+  const last = mailTestAt.get(req.admin.id) || 0;
+  if (Date.now() - last < 10000) return res.status(429).json({ transport, ok: false, error: 'too_soon' });
+  mailTestAt.set(req.admin.id, Date.now());
+  try {
+    await mailer.sendMail({ to: [to], subject: 'CLIA mail test', text: `CLIA mail test via ${transport}.`, html: `<p>CLIA mail test via ${transport}.</p>` });
+    console.log(`[auth] mail test sent via=${transport} to=${maskMail(to)}`);
+    res.json({ transport, ok: true });
+  } catch (e) {
+    const kind = String(e.code || 'failed').slice(0, 40);
+    console.warn(`[auth] mail test failed via=${transport} ${kind} to=${maskMail(to)}`);
+    res.json({ transport, ok: false, error: kind });
+  }
 });
 // 메일 미리 보기 (관리자): 어떤 메일이 언제 가는지 — 견본 값으로. 로고는 메일의 첨부(cid) 대신 같은 그림 파일
 const PREVIEW_KINDS = ['code', 'join', 'code_password', 'signup_received', 'signup_admin', 'approved', 'rejected', 'suspended', 'activated', 'access_changed', 'created', 'created_set', 'temp_password', 'invite', 'reset', 'password_changed'];
