@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA · Campaigns</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<!--
+  캠페인 (2026-12-16, 스테이징 1차 — 계정이 켜져 있을 때만. API: campaigns-routes.js · 저장: campaigns-store.js)
+  요청자(매니저): 캠페인 등록 (기간 · 제품 LG.com URL · 만들 콘텐츠) → 검수 (콘텐츠별 승인 · 그림에 핀 코멘트 · 수정 요청 · 캠페인 승인 · 되돌리기)
+  제작자(에디터): 내 작업 → 빌더 페이지 4개 (Gallery · Shop-in-shop · Banner = Retail OBS 새 탭 / PDP = CLIA PDP) → 결과물 칸 채우기 → 검수 요청
+  OBS 는 단독 새 탭 (원래 크기 그대로). ?builder=…&from=clia&origin=… 는 OBS 쪽 제안 — 받아 주면 OBS 에서 내려받은 파일이 postMessage 로 여기 결과물 칸에 들어온다.
+  받아 주기 전에는 OBS 가 홈에서 열리고, 내려받은 PNG / ZIP 을 끌어다 놓는다.
+  어드민은 요청자 · 제작자 화면을 오갈 수 있다 (토글). 뷰어는 보기만.
+  모양은 clia-ui.css 토큰 · 클래스만. 아래 style 은 배치 + bulk-review.css 칩 · 핀 값 복사 (공통 파일은 안 바꿈).
+  주소: /campaign/#campaigns | #new | #review/CMP-1 | #work/CMP-1 | #b/banner/CMP-1   ·   ?obs=<OBS 주소> 로 OBS 주소 바꾸기 (테스트용)
+  메일 알림은 아직 없음 (다음 단계).
+-->
+<style>
+.rv-chip{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.rv-c-pending{background:var(--clia-gray-100);color:var(--clia-gray-700)}
+.rv-c-approved{background:#E3F4EA;color:#1E7F4F}
+.rv-c-changes{background:#FBE9EE;color:var(--clia-heritage)}
+.rv-c-removed{background:var(--clia-gray-200);color:var(--clia-gray-700)}
+.rv-c-prog{background:#EEF0F6;color:#3B4A6B}
+.an-m{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--clia-brand);color:#fff;font:700 13px/1 var(--clia-font);box-shadow:0 0 0 2px #fff,0 2px 6px rgba(38,38,38,.25);pointer-events:none}
+.an-m.in{position:static;transform:none;flex:none;width:22px;height:22px;font-size:12px}
+.clia-btn.sm{height:32px;padding:0 14px;font-size:12px}
+.mk-pad{padding:20px}
+.mk-label{margin:0 0 12px;font-size:12px;font-weight:600;color:var(--clia-gray-500);letter-spacing:.06em;text-transform:uppercase}
+.mk-muted{color:var(--clia-gray-500);font-size:13px}
+.mk-note{font-size:12px;color:var(--clia-gray-500)}
+.mk-pick{display:flex;gap:10px;align-items:flex-start;padding:14px;border:1px solid var(--clia-gray-200);border-radius:var(--clia-radius);background:#fff;font-size:14px;cursor:pointer}
+.mk-pick.on,.mk-sel{border-color:var(--clia-brand);box-shadow:0 0 0 3px var(--clia-brand-soft)}
+.mk-tile{display:flex;flex-direction:column;gap:8px;padding:16px;cursor:pointer}
+.mk-grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.mk-kvrow{display:flex;flex-wrap:wrap;gap:32px;align-items:center;margin:0}
+.mk-kvrow dt{font-size:12px;color:var(--clia-gray-500);margin:0 0 4px}.mk-kvrow dd{margin:0;font-size:14px;font-weight:700}
+.mk-ptag{display:inline-flex;background:var(--clia-gray-100);color:var(--clia-gray-600);border-radius:999px;padding:3px 10px;font-size:11px}
+.mk-log{display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.45;max-height:520px;overflow:auto}
+.mk-log .t{color:var(--clia-gray-500);font-size:12px}
+.rv-ha{font-weight:700}.rv-a-approve{color:#1E7F4F}.rv-a-request_changes{color:var(--clia-heritage)}
+.mk-drop{display:block;border:1.5px dashed var(--clia-gray-300);border-radius:var(--clia-radius);padding:14px;text-align:center;font-size:13px;color:var(--clia-gray-700);background:var(--clia-gray-50);cursor:pointer}
+.mk-drop.over{border-color:var(--clia-brand);background:var(--clia-brand-soft)}
+.mk-file{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--clia-gray-200);border-radius:10px;font-size:13px}
+.mk-file.warn{border-color:var(--clia-warn-line);background:var(--clia-warn-soft)}
+.mk-file img{width:44px;height:44px;object-fit:contain;border-radius:6px;background:var(--clia-gray-100);flex:none}
+.mk-file .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mk-slot0{width:44px;height:44px;flex:none;border-radius:6px;border:1.5px dashed var(--clia-gray-300)}
+.mk-x{border:0;background:none;color:var(--clia-gray-500);cursor:pointer;font-size:16px;padding:4px}
+.mk-shot{position:relative;display:inline-block;max-width:100%;cursor:crosshair}
+.mk-shot.ro{cursor:default}
+.mk-art-img{display:block;max-width:100%;height:auto;border-radius:10px;border:1px solid var(--clia-gray-200);background:#fff}
+.mk-empty{padding:40px;text-align:center;color:var(--clia-gray-500);font-size:14px}
+.mk-cin{display:flex;gap:8px;align-items:center}
+.mk-toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:400;background:var(--clia-gray-900);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;box-shadow:0 8px 24px rgba(38,38,38,.25)}
+.mk-bgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr);gap:16px;align-items:start}
+.mk-two{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+.mk-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.mk-obsopen{display:flex;align-items:center;gap:16px;justify-content:space-between;padding:16px;border:1px solid var(--clia-gray-200);border-radius:12px;background:var(--clia-page)}
+.mk-obsopen .clia-btn{flex:none}
+.mk-live{display:flex;align-items:center;gap:8px;font-size:13px;color:#1d7a46}.mk-live i{width:8px;height:8px;border-radius:50%;background:#22a05a}
+.mk-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:14px}
+.mk-role{display:inline-flex;gap:2px;padding:2px;border-radius:999px;background:var(--clia-gray-100)}
+.mk-role a{font-size:12px;font-weight:600;line-height:1;padding:8px 12px;border-radius:999px;color:var(--clia-gray-500);text-decoration:none}
+.mk-role a.on{background:#fff;color:var(--clia-gray-900);box-shadow:0 1px 2px rgba(38,38,38,.15)}
+.clia-modal textarea{width:100%;min-height:90px;padding:10px 14px;border:1px solid var(--clia-gray-300);border-radius:10px;font:14px var(--clia-font);box-sizing:border-box}
+.mk-busy{opacity:.6;pointer-events:none}
+@media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body class="clia-hub">
+<div class="topbar">
+  <a class="tb-home" href="/clia/" style="display:flex;align-items:center;text-decoration:none;color:inherit"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
+  <div class="tb-right"><span class="mk-role" id="roleT" role="group" aria-label="View as" hidden></span><div class="tb-avatar" id="av" title=""></div></div>
+</div>
+<nav class="clia-rail"><div class="clia-rail-in" id="rail"></div></nav>
+<main class="clia-page-body" id="app"><div class="mk-empty">Loading…</div></main>
+<div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true"><div class="clia-modal-box" id="dlgBox"></div></div>
+<div class="mk-toast" id="toast" hidden role="status"></div>
+<script src="/shared/clia-account.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const OBS = new URLSearchParams(location.search).get('obs') || 'https://retail-obs-content-builder.lge-d2c.com';
+let obsOrigin = ''; try { obsOrigin = new URL(OBS).origin; } catch (_) {}
+const KINDS = {
+  shopinshop: { label: 'Shop-in-shop', hint: 'Section PNGs or ZIP' },
+  gallery: { label: 'Gallery', hint: '1200×1200 per product' },
+  banner: { label: 'Banner', hint: 'PC 1200×300 · MO 702×320' },
+  pdp: { label: 'PDP', hint: 'PDP images per product' },
+};
+const BUILDERS = {
+  gallery: { title: 'Gallery Builder', obs: 'thumbnail', obsName: 'Thumbnail Builder · Product Card / Bulk' },
+  shopinshop: { title: 'Shop-in-shop Builder', obs: 'shop-in-shop', obsName: 'Store front page Builder · 5 sections' },
+  banner: { title: 'Banner Builder', obs: 'id-banner', obsName: 'ID Banner Builder · PC / MO' },
+  pdp: { title: 'PDP · CLIA PDP', obs: '', obsName: '' },
+};
+const ST = { not_started: ['Not started', 'rv-c-removed'], in_progress: ['In progress', 'rv-c-prog'], in_review: ['In review', 'rv-c-pending'], approved: ['Approved', 'rv-c-approved'], changes: ['Changes requested', 'rv-c-changes'] };
+const ERR = { name_required: 'Enter a campaign name.', period_invalid: 'Check the start and end dates.', review_by_invalid: 'Check the review date.', products_required: 'Add at least one LG.com product URL.',
+  contents_required: 'Pick at least one content.', corp_forbidden: 'You do not have access to this corporation.', requester_only: 'Only managers can do this.', producer_only: 'Only editors can do this.',
+  content_locked: 'This content is in review or approved.', image_only: 'Only PNG, JPEG or WebP images.', nothing_to_send: 'Add files first.', comment_required: 'Add a comment on the image or a note.',
+  note_required: 'Write a note to the producer.', kinds_required: 'Pick contents.', contents_not_ready: 'Some contents are not in review yet.', nothing_in_review: 'Nothing to review.', nothing_to_undo: 'Nothing to undo.',
+  campaign_not_found: 'This campaign is not available.', login_required: 'Sign in again.', accounts_off: 'Campaigns are not available.' };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const md = s => { if (!s) return '—'; const [, m, d] = String(s).split('-'); return `${+m}/${+d}`; };
+const latest = ct => ct.versions[ct.versions.length - 1];
+const chip = s => `<span class="rv-chip ${ST[s][1]}">${ST[s][0]}</span>`;
+function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
+
+async function api(path, { method = 'GET', body, raw, type } = {}) {
+  const r = await fetch(path, { method, credentials: 'same-origin', headers: raw ? { 'Content-Type': type || 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {}, body: raw || (body ? JSON.stringify(body) : undefined) });
+  let j = null; try { j = await r.json(); } catch (_) {}
+  if (!r.ok) { const e = new Error((j && j.code) || 'fail'); e.code = (j && j.code) || 'fail'; e.data = j; throw e; }
+  return j;
+}
+const errText = e => ERR[e.code] || 'Something went wrong. Try again.';
+
+/* ── 상태 ── */
+let ME = null, CORPS = [], LIST = [];
+const UI = { view: null, kind: null, ver: null, pin: null, obsWin: {}, draft: null };
+const camp = id => LIST.find(c => c.id === id);
+const corpCode = id => (CORPS.find(c => c.id === id) || {}).code || String(id).toUpperCase();
+function put(c) { const i = LIST.findIndex(x => x.id === c.id); if (i < 0) LIST.unshift(c); else LIST[i] = c; }
+async function refresh() { const j = await api('/api/v1/campaigns'); LIST = j.campaigns; ME = j.me; CORPS = j.corps; }
+function role() {
+  if (ME.both) return localStorage.getItem('clia-campaign-view') === 'producer' ? 'producer' : 'requester';
+  return ME.view;
+}
+function cstat(c) {
+  const v = Object.values(c.contents).map(x => x.status), n = v.length, ok = v.filter(s => s === 'approved').length;
+  if (ok === n) return ['Approved', 'rv-c-approved', ok, n];
+  if (v.includes('changes')) return ['Changes requested', 'rv-c-changes', ok, n];
+  if (v.some(s => s === 'not_started' || s === 'in_progress')) return ['In production', 'rv-c-prog', ok, n];
+  return ['In review', 'rv-c-pending', ok, n];
+}
+function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forEach(x => { if (st.includes(x.status)) n++; })); return n; }
+
+/* ── 틀 ── */
+const ICON = {
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', campaigns: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  review: '<path d="M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="m9 13.5 2 2 4-4"/>',
+  work: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
+  gallery: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
+  shopinshop: '<path d="M4 9h16l-1-5H5zM5 9v11h14V9M9 20v-6h6v6"/>',
+  banner: '<rect x="2" y="7" width="20" height="10" rx="1.5"/><path d="M6 12h7"/>',
+  pdp: '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4"/>',
+};
+function chrome(route) {
+  const r = role();
+  const items = r === 'requester'
+    ? [['home', 'Home', '/clia/'], ['campaigns', 'Campaigns', '#campaigns'], ['review', 'Review', '#review', count(['in_review'])]]
+    : [['home', 'Home', '/clia/'], ['work', 'My work', '#work', count(['changes', 'not_started'])], ['gallery', 'Gallery Builder', '#b/gallery'], ['shopinshop', 'Shop-in-shop Builder', '#b/shopinshop'], ['banner', 'Banner Builder', '#b/banner'], ['pdp', 'PDP · CLIA PDP', '#b/pdp']];
+  const cur = route[0] === 'b' ? '#b/' + route[1] : route[0] === 'new' ? '#campaigns' : '#' + route[0];
+  $('rail').innerHTML = items.map(([k, l, h, b]) => `<a class="clia-rail-item${h === cur ? ' act' : ''}" href="${h}" title="${l}"${h === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${ICON[k]}</svg><span>${l}</span>${b ? `<b class="clia-rail-badge">${b}</b><i class="clia-rail-dot"></i>` : ''}</a>`).join('');
+  const t = $('roleT'); t.hidden = !ME.both;
+  if (ME.both) t.innerHTML = `<a href="#" data-role="requester" class="${r === 'requester' ? 'on' : ''}">Requester</a><a href="#" data-role="producer" class="${r === 'producer' ? 'on' : ''}">Producer</a>`;
+}
+
+/* ── 요청자: 캠페인 목록 ── */
+function vCampaigns() {
+  const rows = LIST.map(c => { const [t, k, ok, n] = cstat(c); return `<tr data-open="${c.id}" style="cursor:pointer"><td><b>${esc(c.name)}</b><div class="mk-note">${esc(c.id)} · ${esc(corpCode(c.corp))} · ${esc(c.market)}</div></td><td>${md(c.start)} – ${md(c.end)}</td><td>${c.products.length}</td><td>${ok} / ${n}</td><td><span class="rv-chip ${k}">${t}</span></td><td>${md(c.reviewBy)}</td></tr>`; }).join('');
+  return `<div class="clia-page-hd"><h2>Campaigns</h2><span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New campaign</a>' : ''}</div>
+<section class="clia-card clia-card-flush">${LIST.length ? `<table class="lt"><thead><tr><th>Campaign</th><th>Period</th><th>Products</th><th>Approved</th><th>Status</th><th>Review by</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="mk-empty">No campaigns yet${ME.canRequest ? ' · <a href="#new">New campaign</a>' : ''}</div>`}</section>`;
+}
+
+/* ── 요청자: 새 캠페인 ── */
+function newDraft() { return { name: '', corp: (ME.corps || [])[0] || '', market: 'Shopee + Lazada', producer: 'HSAD', start: '', end: '', reviewBy: '', products: [], kinds: { shopinshop: true, gallery: true, banner: true, pdp: true } }; }
+function guessCat(s) { s = s.toLowerCase(); return /tv|oled|qned/.test(s) ? 'TV' : /wash|wm/.test(s) ? 'Washer' : /refri|rf|fridge/.test(s) ? 'Refrigerator' : /air|ac/.test(s) ? 'Air conditioner' : ''; }
+function parseUrls(txt) {
+  return txt.split(/\s+/).filter(u => /^https:\/\/(www\.)?lg\.com\//i.test(u)).map(u => { const seg = u.replace(/[?#].*$/, '').split('/').filter(Boolean).pop() || 'MODEL'; return { model: seg.toUpperCase(), cat: guessCat(seg), url: u, price: '' }; });
+}
+const draftOk = d => d.name.trim() && d.start && d.end && d.products.length && Object.values(d.kinds).some(Boolean);
+function vNew() {
+  if (!ME.canRequest) return `<div class="clia-page-hd"><h2>New campaign</h2></div><div class="clia-card mk-empty">Only managers can register campaigns.</div>`;
+  const d = UI.draft = UI.draft || newDraft();
+  const days = d.start && d.end ? Math.round((new Date(d.end) - new Date(d.start)) / 864e5) + 1 : 0;
+  const pr = d.products.map((p, i) => `<tr><td><b>${esc(p.model)}</b></td><td>${esc(p.cat)}</td><td style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.url)}</td><td><input class="clia-input" style="height:34px;width:120px" data-price="${i}" value="${esc(p.price)}" placeholder="Price"></td><td style="text-align:right"><button class="det-btn" type="button" data-rm="${i}" aria-label="Remove">×</button></td></tr>`).join('');
+  const kn = Object.keys(KINDS).map(k => `<label class="mk-pick${d.kinds[k] ? ' on' : ''}"><span class="clia-check"><input type="checkbox" data-kind="${k}" ${d.kinds[k] ? 'checked' : ''}><span class="cb"></span></span><span><b>${KINDS[k].label}</b><br><span class="mk-muted">${KINDS[k].hint}</span></span></label>`).join('');
+  const f = (id, l, v, ph, type) => `<div class="clia-field"><label for="f-${id}">${l}</label><input class="clia-input" id="f-${id}" data-f="${id}" ${type ? `type="${type}"` : ''} value="${esc(v)}" placeholder="${ph || ''}"></div>`;
+  return `<div class="clia-page-hd"><h2>New campaign</h2><span class="sp"></span><a class="clia-btn" href="#campaigns">Cancel</a><button class="clia-btn" type="button" data-fill>Fill sample</button><button class="clia-btn primary" type="button" data-register ${draftOk(d) ? '' : 'disabled'}>Register &amp; send to producer</button></div>
+<p class="clia-err" id="newErr" role="alert" style="text-align:right;margin:-8px 0 12px"></p>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start"><div class="mk-col">
+<section class="clia-card mk-pad"><p class="mk-label">1 · Campaign</p><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
+<div style="grid-column:span 2">${f('name', 'Campaign name', d.name, 'e.g. Year-End Mega Sale')}</div>${f('start', 'Start', d.start, '', 'date')}${f('end', 'End', d.end, '', 'date')}
+<div class="clia-field"><label for="f-corp">Corporation</label><select class="clia-input clia-select" id="f-corp" data-f="corp">${CORPS.map(c => `<option value="${c.id}" ${c.id === d.corp ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}</select></div>
+<div class="clia-field"><label for="f-market">Market</label><select class="clia-input clia-select" id="f-market" data-f="market">${['Shopee + Lazada', 'Shopee', 'Lazada'].map(m => `<option ${m === d.market ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+${f('producer', 'Producer', d.producer, 'e.g. HSAD')}${f('reviewBy', 'Review by', d.reviewBy, '', 'date')}</div></section>
+<section class="clia-card clia-card-flush"><div class="mk-pad" style="display:flex;align-items:center;gap:8px;padding-bottom:12px"><p class="mk-label" style="margin:0">2 · Products <span style="color:var(--clia-gray-900)">${d.products.length}</span></p><span style="flex:1"></span><button class="clia-btn sm" type="button" data-paste>Paste LG.com URLs</button></div>
+${d.products.length ? `<table class="lt"><thead><tr><th>Model</th><th>Category</th><th>LG.com page</th><th>Promo price</th><th></th></tr></thead><tbody>${pr}</tbody></table>` : '<div class="mk-empty" style="padding-top:8px">No products yet · paste LG.com product URLs</div>'}</section>
+<section class="clia-card mk-pad"><p class="mk-label">3 · Contents to make</p><div class="mk-grid4">${kn}</div></section></div>
+<aside class="clia-card"><div class="clia-card-hd"><b>Summary</b></div><dl class="clia-kv mk-pad" style="padding-top:6px;padding-bottom:6px">
+<div><dt>Period</dt><dd>${d.start && d.end ? `${md(d.start)} – ${md(d.end)} · ${days} days` : '—'}</dd></div><div><dt>Products</dt><dd>${d.products.length}</dd></div>
+<div><dt>Contents</dt><dd>${Object.values(d.kinds).filter(Boolean).length}</dd></div><div><dt>Producer</dt><dd>${esc(d.producer || '—')}</dd></div><div><dt>Review by</dt><dd>${d.reviewBy ? md(d.reviewBy) : d.start ? md(d.start) + ' (start)' : '—'}</dd></div></dl></aside></div>`;
+}
+
+/* ── 요청자: 검수 ── */
+function vReview(id) {
+  const c = camp(id) || LIST.find(x => Object.values(x.contents).some(ct => ct.status === 'in_review')) || LIST[0];
+  if (!c) return `<div class="clia-page-hd"><h2>Review</h2></div><div class="clia-card mk-empty">No campaigns yet</div>`;
+  if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; }
+  const kinds = Object.keys(c.contents); if (!kinds.includes(UI.kind)) UI.kind = kinds.find(k => c.contents[k].status === 'in_review') || kinds[0];
+  const [t, k, ok, n] = cstat(c);
+  const can = ME.canRequest;
+  const inRev = kinds.filter(x => c.contents[x].status === 'in_review');
+  const block = kinds.filter(x => ['not_started', 'in_progress', 'changes'].includes(c.contents[x].status));
+  const campOk = can && inRev.length && !block.length;
+  const tiles = kinds.map(x => { const ct = c.contents[x], v = latest(ct); return `<div class="clia-card mk-tile${x === UI.kind ? ' mk-sel' : ''}" data-kind-sel="${x}" role="button" tabindex="0"><span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px">${KINDS[x].label}</b>${chip(ct.status)}</span><span class="mk-muted">${v ? `v${v.n} · ${v.files.length} file${v.files.length > 1 ? 's' : ''} · ${fmt(v.at)}` : 'Not sent yet'}</span></div>`; }).join('');
+  const ct = c.contents[UI.kind], vs = ct.versions;
+  const vi = UI.ver != null && vs[UI.ver - 1] ? UI.ver : (vs.length || null); const v = vi ? vs[vi - 1] : null;
+  const canAct = can && ct.status === 'in_review' && v === latest(ct);
+  const many = v && v.files.length > 2;
+  const shots = v ? v.files.map((f, fi) => `<figure style="margin:0;display:flex;flex-direction:column;gap:6px"><span class="mk-label" style="margin:0;text-transform:none;letter-spacing:0">${esc(f.name)}${f.w ? ` · ${f.w}×${f.h}` : ''}</span>
+<div class="mk-shot${canAct ? '' : ' ro'}" data-shot="${fi}"><img class="mk-art-img" src="${esc(f.url)}" alt="${esc(f.name)}" style="width:${many ? 220 : Math.min(Math.round((f.w || 1200) / 2), 720)}px">
+${v.comments.map((m, mi) => m.f === fi || (m.f == null && fi === 0) ? `<span class="an-m" style="left:${m.x}%;top:${m.y}%">${mi + 1}</span>` : '').join('')}${UI.pin && UI.pin.f === fi && canAct ? `<span class="an-m" style="left:${UI.pin.x}%;top:${UI.pin.y}%">${v.comments.length + 1}</span>` : ''}</div></figure>`).join('') : '<div class="mk-empty">Producer has not sent this content yet</div>';
+  const cm = v ? v.comments.map((m, mi) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${mi + 1}</span><span style="flex:1"><b>${esc(m.by)}</b> · ${esc(m.text)}${m.sent ? '' : ' <span class="mk-note">(not sent)</span>'}</span>${canAct && m.mine && !m.sent ? `<button class="mk-x" data-delc="${m.id}" aria-label="Delete">×</button>` : ''}</div>`).join('') : '';
+  const pinBox = UI.pin && canAct ? `<div class="mk-cin"><span class="an-m in">${v.comments.length + 1}</span><input class="clia-input" id="pinText" style="height:36px" placeholder="Comment at this spot" maxlength="1000"><button class="clia-btn sm primary" data-pinsave type="button">Add</button><button class="clia-btn sm" data-pincancel type="button">Cancel</button></div>` : '';
+  const log = c.log.slice().reverse().map(l => `<div><b>${esc(l.who)}</b> <span class="rv-ha ${l.act === 'approved' ? 'rv-a-approve' : l.act.startsWith('requested') ? 'rv-a-request_changes' : ''}" style="${/approved|requested/.test(l.act) ? '' : 'font-weight:400'}">${esc(l.act)}</span> ${esc(String(l.what).replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))}<div class="t">${fmt(l.at)}</div></div>`).join('');
+  const why = !inRev.length ? 'Nothing to review' : block.length ? `${block.map(x => KINDS[x].label).join(', ')} not in review` : '';
+  return `<div class="clia-page-hd"><h2>${esc(c.name)}</h2><span class="rv-chip ${k}">${t} · ${ok} / ${n} approved</span><span class="sp"></span>
+<select class="clia-input clia-select" data-camp style="width:240px;height:36px" aria-label="Campaign">${LIST.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+${can ? `<button class="clia-btn" type="button" data-creq ${inRev.length ? '' : 'disabled'}>Request changes</button>
+<button class="clia-btn primary" type="button" data-capprove ${campOk ? '' : 'disabled'} title="${esc(why)}">Approve campaign${inRev.length ? ` · ${inRev.length}` : ''}</button>` : ''}</div>
+${can && why && inRev.length ? `<p class="mk-note" style="margin:-8px 0 12px;text-align:right">Approve campaign: ${esc(why)}</p>` : ''}
+<section class="clia-card mk-pad" style="margin-bottom:16px"><dl class="mk-kvrow"><div><dt>Period</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div><div><dt>Corporation</dt><dd>${esc(corpCode(c.corp))}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Producer</dt><dd>${esc(c.producer)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')}</dd></div><div><dt>Review by</dt><dd>${md(c.reviewBy)}</dd></div><div><dt>Products</dt><dd>${c.products.length}</dd></div></dl></section>
+<div class="mk-grid4" style="margin-bottom:16px">${tiles}</div>
+<div class="mk-two">
+<section class="clia-card clia-card-flush"><div class="mk-pad" style="display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--clia-gray-200);padding-top:14px;padding-bottom:14px;flex-wrap:wrap">
+<b style="font-size:16px">${KINDS[UI.kind].label}</b>${chip(ct.status)}
+${vs.length ? `<select class="clia-input clia-select" data-ver style="width:140px;height:36px" aria-label="Version">${vs.map(x => `<option value="${x.n}" ${x === v ? 'selected' : ''}>v${x.n}${x === latest(ct) ? ' (latest)' : ''}</option>`).join('')}</select>` : ''}
+<span style="flex:1"></span>${can ? `<button class="clia-btn" type="button" data-req ${canAct ? '' : 'disabled'}>Request changes</button><button class="clia-btn primary" type="button" data-approve ${canAct ? '' : 'disabled'}>Approve ${KINDS[UI.kind].label.toLowerCase()}</button>` : ''}</div>
+<div class="mk-pad" style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start"><div style="display:${many ? 'grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))' : 'flex;flex-direction:column'};gap:16px;min-width:0">${shots}</div>
+<div style="display:flex;flex-direction:column;gap:8px"><span class="mk-label" style="margin:0">Comments${v ? ` · v${v.n}` : ''}</span>${cm || '<span class="mk-note">None</span>'}${pinBox}${canAct && !UI.pin ? '<span class="mk-note">Click the image to comment</span>' : ''}</div></div></section>
+<aside class="clia-card clia-card-flush"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Activity</b><span style="flex:1"></span>${can ? `<button class="clia-btn sm" type="button" data-undo ${c.canUndo ? '' : 'disabled'}>Undo</button>` : ''}</div><div class="mk-pad mk-log">${log || '<span class="mk-note">No activity</span>'}</div></aside></div>`;
+}
+
+/* ── 제작자: 내 작업 ── */
+function vWork(id) {
+  const c = camp(id) || camp(UI.cid) || LIST[0];
+  if (!c) return `<div class="clia-page-hd"><h2>My work</h2></div><div class="clia-card mk-empty">No campaigns yet · a manager registers campaigns</div>`;
+  UI.cid = c.id;
+  const list = LIST.map(x => { const cnt = {}; Object.values(x.contents).forEach(ct => cnt[ct.status] = (cnt[ct.status] || 0) + 1);
+    return `<a class="clia-card mk-tile${x.id === c.id ? ' mk-sel' : ''}" href="#work/${x.id}" style="text-decoration:none;color:inherit"><b>${esc(x.name)}</b><span class="mk-muted">${esc(corpCode(x.corp))} · review by ${md(x.reviewBy)}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(cnt).map(([s, nn]) => `<span class="rv-chip ${ST[s][1]}" title="${ST[s][0]}">${nn} ${ST[s][0].toLowerCase()}</span>`).join('')}</span></a>`; }).join('');
+  const ready = Object.keys(c.contents).filter(x => c.contents[x].draft.length);
+  const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.length : 0;
+    return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${BUILDERS[x].obs ? 'Retail OBS · ' + BUILDERS[x].obsName.split(' · ')[0] : 'CLIA PDP'}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${chip(ct.status)}</td>
+<td style="text-align:right;white-space:nowrap"><a class="clia-btn sm${ct.status === 'not_started' || ct.status === 'changes' ? ' primary' : ''}" href="#b/${x}/${c.id}">Open</a></td></tr>`; }).join('');
+  return `<div class="clia-page-hd"><h2>My work</h2><span class="sp"></span>${ME.canProduce ? `<button class="clia-btn primary" type="button" data-sendall ${ready.length ? '' : 'disabled'}>Send for review${ready.length ? ` · ${ready.length} ready` : ''}</button>` : ''}</div>
+<div style="display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start"><aside style="display:flex;flex-direction:column;gap:8px">${list}</aside>
+<div class="mk-col"><section class="clia-card mk-pad"><dl class="mk-kvrow"><div><dt>Campaign</dt><dd>${esc(c.name)}</dd></div><div><dt>Period</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')} · ${esc(corpCode(c.corp))}</dd></div><div><dt>Review by</dt><dd>${md(c.reviewBy)}</dd></div></dl>
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;align-items:center"><span class="mk-muted" style="margin-right:4px">Products · read only</span>${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('')}</div></section>
+<section class="clia-card clia-card-flush"><table class="lt"><thead><tr><th>Content</th><th>Made with</th><th>Version</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>${rows}</tbody></table></section></div></div>`;
+}
+
+/* ── 제작자: 빌더 페이지 (OBS 는 새 탭) ── */
+const SECTIONS = [['brand-trust', 'Brand Trust', 'BT01–04'], ['membership', 'Membership', ''], ['big-promotion', 'Big Promotion', '5 banners'], ['other-promotions', 'Other Promotions', '1200×628'], ['must-have', 'Must Have LG', 'up to 6 cards']];
+function slotsFor(kind, c) {
+  if (kind === 'gallery') return c.products.map(p => ({ id: p.model.toLowerCase(), label: p.model, size: [1200, 1200], match: p.model.toLowerCase() }));
+  if (kind === 'shopinshop') return SECTIONS.map(([id, label, note]) => ({ id, label, note, size: id === 'other-promotions' ? [1200, 628] : null, match: id.split('-')[0] }));
+  if (kind === 'banner') return [{ id: 'pc', label: 'PC', size: [1200, 300], match: 'pc' }, { id: 'mo', label: 'MO', size: [702, 320], match: 'mo' }];
+  return c.products.map(p => ({ id: p.model.toLowerCase(), label: p.model, size: null, match: p.model.toLowerCase() }));
+}
+const sizeOk = (s, f) => !s || !s.size || !f.w || (f.w === s.size[0] && f.h === s.size[1]);
+function pickSlot(kind, c, f, used) {
+  const sl = slotsFor(kind, c).filter(s => !used.includes(s.id)), n = f.name.toLowerCase();
+  return (sl.find(s => n.includes(s.match)) || sl.find(s => s.size && f.w && s.size[0] === f.w && s.size[1] === f.h) || sl[0] || {}).id;
+}
+function obsUrl(kind) { return `${OBS}${OBS.includes('?') ? '&' : '?'}builder=${BUILDERS[kind].obs}&from=clia&origin=${encodeURIComponent(location.origin)}`; }
+function vBuilder(kind, id) {
+  const B = BUILDERS[kind];
+  const has = LIST.filter(x => x.contents[kind]);
+  const c = (camp(id) && camp(id).contents[kind]) ? camp(id) : (camp(UI.cid) && camp(UI.cid).contents[kind]) ? camp(UI.cid) : has[0];
+  if (!c) return `<div class="clia-page-hd"><a class="clia-btn" href="#work">← Campaign</a><h2>${B.title}</h2></div><div class="clia-card mk-empty">No campaign asks for ${KINDS[kind].label}</div>`;
+  UI.cid = c.id; UI.bkind = kind;
+  const ct = c.contents[kind], v = latest(ct), d = ct.draft, slots = slotsFor(kind, c);
+  const locked = ['in_review', 'approved'].includes(ct.status) || !ME.canProduce;
+  const filled = slots.filter(s => d.some(f => f.slot === s.id)).length, bad = d.filter(f => !sizeOk(slots.find(s => s.id === f.slot), f)).length;
+  const extra = d.filter(f => !slots.some(s => s.id === f.slot));
+  const ready = d.length && !bad && !locked;
+  const fileRow = (s, f) => { const okk = f && sizeOk(s, f);
+    return `<div class="mk-file${f && !okk ? ' warn' : ''}">${f ? `<img src="${esc(f.url)}" alt="">` : '<span class="mk-slot0"></span>'}<span class="nm"><b>${esc(s ? s.label : f.name)}</b>${s && s.note ? ` <span class="mk-note">${esc(s.note)}</span>` : ''}<br><span class="mk-note">${f ? `${esc(f.name)}${f.w ? ` · ${f.w}×${f.h}` : ''}` : s.size ? `${s.size[0]}×${s.size[1]}` : 'PNG'}</span></span>
+${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK' : 'Size?'}</span>${locked ? '' : `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove">×</button>`}` : locked ? '' : `<label class="det-btn" style="display:inline-flex;align-items:center;cursor:pointer">Add<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${s.id}"></label>`}</div>`; };
+  const rows = slots.map(s => fileRow(s, d.find(x => x.slot === s.id))).join('') + extra.map(f => fileRow(null, f)).join('');
+  const fix = ct.status === 'changes' && v ? v.comments.map((m, i) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${i + 1}</span><span>${esc(m.text)}</span></div>`).join('') : '';
+  const w = UI.obsWin[kind], open = w && !w.closed;
+  const prods = c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('');
+  const make = B.obs ? `<div class="clia-card"><div class="clia-card-hd"><b>Make in Retail OBS</b></div><div class="mk-pad" style="display:flex;flex-direction:column;gap:14px">
+<div class="mk-obsopen"><div><b style="font-size:16px">${esc(B.obsName)}</b><br><span class="mk-note">Opens the standalone OBS in a new tab. Same size as using OBS on its own.</span></div>
+<button class="clia-btn primary" type="button" data-obsopen="${kind}">${open ? 'Go to OBS tab ↗' : 'Open OBS ↗'}</button></div>
+${open ? `<div class="mk-live"><i></i>OBS is open in another tab · files you Download there land in Output here</div>` : ''}
+<ol class="mk-steps"><li><b>Open OBS</b> — new tab</li><li><b>Paste product URLs</b> — <button class="det-btn" type="button" data-copyurls>Copy URLs</button> ${c.products.length} products</li><li><b>Download in OBS</b> — the file comes back to Output, or drop the PNG / ZIP there</li><li><b>Send for review</b></li></ol></div></div>`
+    : `<div class="clia-card"><div class="clia-card-hd"><b>Make in CLIA PDP</b></div><div class="mk-pad"><div class="mk-obsopen"><div><b style="font-size:16px">CLIA PDP (bulk)</b><br><span class="mk-note">PDP stays in CLIA PDP. Export there, then add the files to Output.</span></div><a class="clia-btn primary" href="/bulk/" target="_blank" rel="noopener">Open CLIA PDP ↗</a></div></div></div>`;
+  return `<div class="clia-page-hd"><a class="clia-btn" href="#work/${c.id}">← Campaign</a><h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${ME.canProduce ? `<button class="clia-btn primary" type="button" data-send ${ready ? '' : 'disabled'}>Send for review · v${(v ? v.n : 0) + 1}</button>` : ''}</div>
+<div class="mk-bgrid"><div class="mk-col">
+<div class="clia-card"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Campaign</b><select class="clia-input clia-select" data-bcamp style="width:260px;height:32px;font-size:13px;margin-left:auto" aria-label="Campaign">${has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+<div class="mk-pad"><dl class="mk-kvrow"><div><dt>Period</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Size</dt><dd>${esc(KINDS[kind].hint)}</dd></div><div><dt>Review by</dt><dd>${md(c.reviewBy)}</dd></div></dl></div>
+<div class="mk-pad" style="padding-top:0"><span class="mk-label">Products · ${c.products.length}</span><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${prods}</div></div></div>
+${make}</div>
+<div class="clia-card" id="outCard"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}</div>
+${fix ? `<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
+${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0">${ct.status === 'approved' ? 'Approved — nothing to change.' : 'In review — wait for the requester.'}</div>` : ''}
+<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px">${locked ? '' : `<label class="mk-drop" data-drop>Drop PNG / ZIP<br><span class="mk-note">${B.obs ? 'or Download in the OBS tab — it lands here' : 'exported from CLIA PDP'}</span><input type="file" accept="image/png,image/jpeg,image/webp,.zip" multiple hidden data-up></label>`}${rows}</div></div></div>`;
+}
+
+/* ── ZIP 풀기 (브라우저 DecompressionStream · 외부 스크립트 없음) ── */
+async function unzip(file) {
+  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), out = [];
+  let eocd = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) return out;
+  let p = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
+  for (let i = 0; i < n && dv.getUint32(p, true) === 0x02014b50; i++) {
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (name.endsWith('/') || /__MACOSX|(^|\/)\./.test(name) || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
+    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = buf.subarray(start, start + csize);
+    let blob;
+    if (method === 0) blob = new Blob([data]);
+    else if (method === 8 && 'DecompressionStream' in window) blob = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
+    else continue;
+    const type = /png$/i.test(name) ? 'image/png' : /webp$/i.test(name) ? 'image/webp' : 'image/jpeg';
+    out.push(new File([blob], name.split('/').pop(), { type }));
+  }
+  return out;
+}
+const dims = file => new Promise(r => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { r([im.naturalWidth, im.naturalHeight]); URL.revokeObjectURL(u); }; im.onerror = () => { r([0, 0]); URL.revokeObjectURL(u); }; im.src = u; });
+async function addFiles(list, slot) {
+  const kind = UI.bkind, c = camp(UI.cid); if (!kind || !c || !c.contents[kind]) return;
+  const flat = [];
+  for (const f of list) { if (/\.zip$/i.test(f.name) || f.type === 'application/zip') flat.push(...await unzip(f)); else flat.push(f); }
+  if (!flat.length) { toast('No images found'); return; }
+  const used = c.contents[kind].draft.map(x => x.slot); let okN = 0, lastErr = null;
+  $('app').classList.add('mk-busy');
+  try {
+    for (const file of flat) {
+      const [w, h] = await dims(file);
+      const s = slot && flat.length === 1 ? slot : pickSlot(kind, c, { name: file.name, w, h }, used); if (s) used.push(s);
+      try { const j = await api(`/api/v1/campaigns/${c.id}/contents/${kind}/draft?name=${encodeURIComponent(file.name)}&slot=${encodeURIComponent(s || '')}`, { method: 'POST', raw: file, type: file.type || 'application/octet-stream' }); put(j.campaign); okN++; }
+      catch (e) { lastErr = e; }
+    }
+  } finally { $('app').classList.remove('mk-busy'); }
+  render();
+  toast(lastErr ? `${okN} added · ${errText(lastErr)}` : `${okN} file${okN > 1 ? 's' : ''} added to ${KINDS[kind].label}`);
+}
+// OBS 탭에서 내려받기 → 파일이 여기로 (OBS 쪽 제안 변경이 들어간 뒤)
+window.addEventListener('message', e => {
+  if (!obsOrigin || e.origin !== obsOrigin || !e.data || e.data.type !== 'obs.output' || !(e.data.blob instanceof Blob)) return;
+  const k = Object.keys(BUILDERS).find(x => BUILDERS[x].obs === e.data.builder);
+  if (k && k !== UI.bkind && UI.bkind) { toast(`File from ${BUILDERS[k].title} — open that builder page to add it`); return; }
+  addFiles([new File([e.data.blob], e.data.fileName || 'output.png', { type: e.data.blob.type })]);
+  try { window.focus(); } catch (_) {}
+});
+
+/* ── 그리기 ── */
+function route() { return (location.hash || '').slice(1).split('/').filter(Boolean); }
+function render() {
+  if (!ME) return;
+  let r = route();
+  const allowed = role() === 'requester' ? ['campaigns', 'new', 'review'] : ['work', 'b'];
+  if (!allowed.includes(r[0]) || (r[0] === 'b' && !BUILDERS[r[1]])) { r = [allowed[0]]; history.replaceState(null, '', '#' + r[0]); }
+  if (r[0] !== 'b') UI.bkind = null;
+  chrome(r);
+  $('app').innerHTML = r[0] === 'campaigns' ? vCampaigns() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : r[0] === 'work' ? vWork(r[1]) : vBuilder(r[1], r[2]);
+}
+const dlg = $('dlg'), dlgBox = $('dlgBox');
+function modal(html, onOk, okText) {
+  dlgBox.innerHTML = html + `<div class="clia-err" role="alert"></div><div class="clia-modal-acts"><button class="clia-btn" type="button" data-dx>Cancel</button><button class="clia-btn primary" type="button" data-dok>${okText || 'OK'}</button></div>`;
+  dlg.hidden = false; const ta = dlgBox.querySelector('textarea,input'); if (ta) ta.focus();
+  dlgBox.querySelector('[data-dok]').onclick = async () => { const b = dlgBox.querySelector('[data-dok]'); b.disabled = true;
+    try { if (await onOk(dlgBox) !== false) dlg.hidden = true; } catch (e) { dlgBox.querySelector('.clia-err').textContent = errText(e); } finally { b.disabled = false; } };
+  dlgBox.querySelector('[data-dx]').onclick = () => dlg.hidden = true;
+}
+async function act(path, body, msg) {
+  try { const j = await api(path, { method: 'POST', body: body || {} }); put(j.campaign); render(); if (msg) toast(msg); return j; }
+  catch (e) { toast(errText(e)); throw e; }
+}
+const app = $('app');
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-obsopen],[data-copyurls],[data-paste],[data-rm],[data-register],[data-fill]');
+  if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
+  const base = c ? `/api/v1/campaigns/${c.id}` : '';
+  if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); location.hash = t.dataset.role === 'requester' ? 'campaigns' : 'work'; render(); }
+  else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
+  else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.ver = null; UI.pin = null; render(); }
+  else if ('approve' in t.dataset) act(`${base}/contents/${UI.kind}/review`, { state: 'approved' }, 'Approved').catch(() => {});
+  else if ('req' in t.dataset) { const v = latest(c.contents[UI.kind]); const open = v.comments.filter(m => !m.sent).length;
+    modal(`<h3>Request changes · ${KINDS[UI.kind].label} v${v.n}</h3><p class="mk-muted" style="margin:0">${open} comment${open === 1 ? '' : 's'} on the image</p><textarea maxlength="2000" placeholder="Note to producer (optional if you left comments)"></textarea>`,
+      async b => { const note = b.querySelector('textarea').value.trim(); if (!note && !open) { b.querySelector('.clia-err').textContent = ERR.comment_required; return false; }
+        const j = await api(`${base}/contents/${UI.kind}/review`, { method: 'POST', body: { state: 'changes', note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
+  else if ('capprove' in t.dataset) { const ks = Object.keys(c.contents).filter(x => c.contents[x].status === 'in_review');
+    modal(`<h3>Approve campaign</h3><p class="mk-muted" style="margin:0">Approves ${ks.map(x => `${KINDS[x].label} v${latest(c.contents[x]).n}`).join(', ')}.</p>`,
+      async () => { const j = await api(`${base}/review`, { method: 'POST', body: { state: 'approved' } }); put(j.campaign); render(); toast('Campaign approved'); }, 'Approve'); }
+  else if ('creq' in t.dataset) { const ks = Object.keys(c.contents).filter(x => c.contents[x].status === 'in_review');
+    modal(`<h3>Request changes · campaign</h3><div class="clia-checks">${ks.map(x => `<label><span class="clia-check"><input type="checkbox" value="${x}" checked><span class="cb"></span></span>${KINDS[x].label}</label>`).join('')}</div><textarea maxlength="2000" placeholder="Note to producer"></textarea>`,
+      async b => { const kinds = [...b.querySelectorAll('input:checked')].map(i => i.value), note = b.querySelector('textarea').value.trim(); if (!kinds.length || !note) { b.querySelector('.clia-err').textContent = 'Pick contents and write a note.'; return false; }
+        const j = await api(`${base}/review`, { method: 'POST', body: { state: 'changes', kinds, note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
+  else if ('undo' in t.dataset) act(`${base}/undo`, {}, 'Undone').catch(() => {});
+  else if ('pinsave' in t.dataset) { const txt = $('pinText').value.trim(); if (!txt) return; const p = UI.pin; UI.pin = null; act(`${base}/contents/${UI.kind}/comments`, { ...p, text: txt }).catch(() => {}); }
+  else if ('pincancel' in t.dataset) { UI.pin = null; render(); }
+  else if (t.dataset.delc) { try { const j = await api(`${base}/contents/${UI.kind}/comments/${t.dataset.delc}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
+  else if (t.dataset.shot) { const ct = c.contents[UI.kind]; const v = latest(ct); if (!ME.canRequest || ct.status !== 'in_review' || (UI.ver && UI.ver !== v.n)) return; const img = t.querySelector('img'); if (!img) return;
+    const r = img.getBoundingClientRect(); UI.pin = { x: Math.round((e.clientX - r.left) / r.width * 100), y: Math.round((e.clientY - r.top) / r.height * 100), f: +t.dataset.shot };
+    render(); setTimeout(() => $('pinText') && $('pinText').focus()); }
+  else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); location.hash = 'work/' + c.id; } catch (_) {} }
+  else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => c.contents[x].draft.length) }, 'Sent for review').catch(() => {});
+  else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
+  else if (t.dataset.obsopen) { const k = t.dataset.obsopen, w = UI.obsWin[k]; if (w && !w.closed) w.focus(); else UI.obsWin[k] = window.open(obsUrl(k), 'clia-obs-' + k);
+    if (c && c.contents[k] && c.contents[k].status === 'not_started' && ME.canProduce) act(`${base}/contents/${k}/start`).catch(() => {}); else render(); }
+  else if ('copyurls' in t.dataset) { const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
+  else if ('paste' in t.dataset) modal(`<h3>Paste LG.com URLs</h3><p class="mk-muted" style="margin:0">One product page per line. Only https://www.lg.com/… pages.</p><textarea placeholder="https://www.lg.com/th/…"></textarea>`,
+    b => { const add = parseUrls(b.querySelector('textarea').value); if (!add.length) { b.querySelector('.clia-err').textContent = 'No LG.com product URLs found.'; return false; }
+      const seen = new Set(UI.draft.products.map(p => p.model)); add.forEach(p => { if (!seen.has(p.model)) { seen.add(p.model); UI.draft.products.push(p); } }); render(); }, 'Add');
+  else if (t.dataset.rm) { UI.draft.products.splice(+t.dataset.rm, 1); render(); }
+  else if ('fill' in t.dataset) { const d0 = new Date(Date.now() + 10 * 864e5), iso = x => new Date(d0.getTime() + x * 864e5).toISOString().slice(0, 10);
+    UI.draft = { ...newDraft(), name: 'Payday Deals (sample)', start: iso(0), end: iso(7), reviewBy: iso(-4), products: parseUrls('https://www.lg.com/th/example/tv-qned75-b https://www.lg.com/th/example/rf-ins60-d https://www.lg.com/th/example/ac-dual12-e') }; render(); }
+  else if ('register' in t.dataset) { const d = UI.draft; t.disabled = true;
+    try { const j = await api('/api/v1/campaigns', { method: 'POST', body: { ...d, kinds: Object.keys(d.kinds).filter(k => d.kinds[k]) } }); put(j.campaign); UI.draft = null; location.hash = 'review/' + j.campaign.id; toast(`${j.campaign.id} registered`); }
+    catch (err) { $('newErr').textContent = errText(err); t.disabled = false; } }
+});
+app.addEventListener('input', e => { const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); } if (t.dataset.price) UI.draft.products[+t.dataset.price].price = t.value; });
+app.addEventListener('change', e => { const t = e.target;
+  if (t.dataset.f && (t.type === 'date' || t.tagName === 'SELECT')) { UI.draft[t.dataset.f] = t.value; render(); }
+  else if (t.dataset.kind) { UI.draft.kinds[t.dataset.kind] = t.checked; render(); }
+  else if ('camp' in t.dataset) location.hash = 'review/' + t.value;
+  else if ('ver' in t.dataset) { UI.ver = +t.value; UI.pin = null; render(); }
+  else if ('bcamp' in t.dataset) location.hash = `b/${UI.bkind}/${t.value}`;
+  else if ('up' in t.dataset && t.files.length) addFiles([...t.files], t.dataset.slot); });
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pinText') app.querySelector('[data-pinsave]').click(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
+app.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
+app.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
+app.addEventListener('drop', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.remove('over'); addFiles([...e.dataTransfer.files]); } });
+dlg.addEventListener('click', e => { if (e.target === dlg) dlg.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.hidden) dlg.hidden = true; });
+window.addEventListener('hashchange', async () => { UI.pin = null; render(); try { await refresh(); render(); } catch (_) {} });   // 화면을 옮길 때마다 최신으로
+// OBS 탭을 닫으면 표시를 지운다
+setInterval(() => { const ks = Object.keys(UI.obsWin).filter(k => UI.obsWin[k] && UI.obsWin[k].closed); if (ks.length) { ks.forEach(k => delete UI.obsWin[k]); if (UI.bkind) render(); } }, 1500);
+// 다른 사람이 바꾼 것 — 탭으로 돌아오면 다시 읽기
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && ME && !UI.pin && dlg.hidden) { try { await refresh(); render(); } catch (_) {} } });
+
+(async () => {
+  try { const m = await api('/api/v1/auth/me'); if (m.user && window.CliaAccount) { const oc = u => { m.user = { ...m.user, ...u }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); } } catch (_) {}
+  try { await refresh(); } catch (e) { $('app').innerHTML = `<div class="clia-card mk-empty">${esc(errText(e))}</div>`; return; }
+  render();
+})();
+}
+</script>
+</body></html>

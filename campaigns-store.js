@@ -1,0 +1,183 @@
+/**
+ * campaigns-store.js — 캠페인 · 콘텐츠 4종 · 버전 · 검수 저장 (2026-12-16, staging 먼저)
+ *
+ * 저장: CAMPAIGNS_DIR (기본 $TMPDIR/clia-campaigns)/campaigns.json + files/<캠페인 id>/<파일 id> · 버킷 campaigns/… (crawl-store — 재배포 뒤에도 남는다).
+ *   requests-store.js 와 같은 방식 · 서버 한 대 기준. ACCOUNTS off 면 campaigns-routes.js 가 아예 부르지 않는다.
+ * 모양:
+ *   { id:'CMP-3', name, corp:'th', market, start, end, reviewBy, producer, products:[{ model, cat, url, price }], at, updated,
+ *     requester: { accountId, displayName },
+ *     contents: { shopinshop|gallery|banner|pdp: { status, versions:[{ n, at, by, files:[파일], review:{ state, by, at, note }|null, comments:[{ id, x, y, f, text, by, byId, at, sent }] }], draft:[파일] } },
+ *     log:[{ at, who, act, what }], undo:[{ byId, at, logLen, snap:[{ kind, status, review, comments }] }] }
+ *   파일: { id, name, w, h, size, type, slot } — 그림은 files/<캠페인>/<id>
+ *   상태: not_started · in_progress · in_review · changes · approved (화면 말은 campaign/index.html)
+ */
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const crypto = require('crypto');
+
+const DIR = () => process.env.CAMPAIGNS_DIR || path.join(os.tmpdir(), 'clia-campaigns');
+const fp = (...n) => path.join(DIR(), ...n);
+const bucket = () => require('./crawl-store');
+
+const KINDS = ['shopinshop', 'gallery', 'banner', 'pdp'];
+const STATUSES = ['not_started', 'in_progress', 'in_review', 'changes', 'approved'];
+const BLOCKING = ['not_started', 'in_progress', 'changes'];   // 캠페인 전체 승인을 막는 상태
+
+let D = null;          // { next, campaigns: [] }
+let loading = null;
+async function pull(key, abs) {   // 로컬에 없으면(재배포 직후) 버킷에서
+  if (fs.existsSync(abs)) return;
+  const buf = await bucket().getBuffer(key).catch(() => null);
+  if (buf && !fs.existsSync(abs)) { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); }
+}
+function load() {
+  if (!loading) loading = (async () => {
+    await pull('campaigns/campaigns.json', fp('campaigns.json')).catch(() => {});
+    try { D = JSON.parse(fs.readFileSync(fp('campaigns.json'), 'utf8')); } catch (_) { D = null; }
+    if (!D || !Array.isArray(D.campaigns)) D = { next: 1, campaigns: [] };
+    D.next = Math.max(D.next || 1, ...D.campaigns.map((c) => +String(c.id).split('-').pop() + 1 || 1));
+  })();
+  return loading;
+}
+function save() {
+  fs.mkdirSync(DIR(), { recursive: true });
+  const body = JSON.stringify(D, null, 1);
+  fs.writeFileSync(fp('campaigns.json.tmp'), body); fs.renameSync(fp('campaigns.json.tmp'), fp('campaigns.json'));
+  bucket().putBuffer('campaigns/campaigns.json', Buffer.from(body), 'application/json').catch((e) => console.warn('[campaigns] 버킷 저장 실패', e.message));
+}
+
+const person = (a) => (a ? { accountId: a.id, displayName: a.name || a.email } : null);
+const nameOf = (a) => (a && (a.name || a.email)) || 'Someone';
+const latest = (ct) => ct.versions[ct.versions.length - 1] || null;
+const get = (id) => D.campaigns.find((c) => c.id === String(id || '').toUpperCase()) || null;
+const all = () => D.campaigns.slice();
+function log(c, actor, act, what) { c.log.push({ at: Date.now(), who: nameOf(actor), act, what }); c.updated = Date.now(); }
+
+/** 새 캠페인 — 값 검사는 campaigns-routes.js 가 끝낸 뒤 */
+function create(actor, f) {
+  const n = D.next++;
+  const contents = {};
+  for (const k of KINDS) if (f.kinds.includes(k)) contents[k] = { status: 'not_started', versions: [], draft: [] };
+  const c = { id: `CMP-${n}`, name: f.name, corp: f.corp, market: f.market, start: f.start, end: f.end, reviewBy: f.reviewBy, producer: f.producer,
+    products: f.products, at: Date.now(), updated: Date.now(), requester: person(actor), contents, log: [], undo: [] };
+  log(c, actor, 'registered', `the campaign · ${f.products.length} product${f.products.length === 1 ? '' : 's'}`);
+  D.campaigns.push(c);
+  save();
+  return c;
+}
+
+// ── 그림 크기 (PNG · JPEG 머리만 읽는다) ──
+function imageSize(buf) {
+  if (buf.length > 24 && buf.readUInt32BE(0) === 0x89504e47) return { type: 'image/png', w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+  if (buf.length > 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < buf.length) {
+      if (buf[i] !== 0xff) { i++; continue; }
+      const m = buf[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return { type: 'image/jpeg', w: buf.readUInt16BE(i + 7), h: buf.readUInt16BE(i + 5) };
+      i += 2 + buf.readUInt16BE(i + 2);
+    }
+    return { type: 'image/jpeg', w: 0, h: 0 };
+  }
+  if (buf.length > 30 && buf.toString('ascii', 0, 4) === 'RIFF' && buf.toString('ascii', 8, 12) === 'WEBP') return { type: 'image/webp', w: 0, h: 0 };
+  return null;
+}
+const safeName = (s) => String(s || 'file.png').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '').slice(-120) || 'file.png';
+
+/** 제작자가 올린 그림 → 그 콘텐츠의 draft (같은 칸은 바꾼다). 그림이 아니면 null */
+function addDraft(c, kind, actor, { name, slot, buf }) {
+  const info = imageSize(buf);
+  if (!info) return null;
+  const ct = c.contents[kind];
+  const f = { id: crypto.randomBytes(10).toString('hex'), name: safeName(name), w: info.w, h: info.h, size: buf.length, type: info.type, slot: String(slot || '').slice(0, 60) || null, by: nameOf(actor), at: Date.now() };
+  fs.mkdirSync(fp('files', c.id), { recursive: true });
+  fs.writeFileSync(fp('files', c.id, f.id), buf);
+  bucket().putBuffer(`campaigns/files/${c.id}/${f.id}`, buf, info.type).catch((e) => console.warn('[campaigns] 파일 버킷 저장 실패', e.message));
+  ct.draft = (ct.draft || []).filter((x) => !f.slot || x.slot !== f.slot);
+  ct.draft.push(f);
+  if (ct.status === 'not_started') ct.status = 'in_progress';
+  c.updated = Date.now();
+  save();
+  return f;
+}
+function removeDraft(c, kind, fileId) {
+  const ct = c.contents[kind], before = (ct.draft || []).length;
+  ct.draft = (ct.draft || []).filter((x) => x.id !== fileId);
+  if (ct.draft.length !== before) { c.updated = Date.now(); save(); return true; }
+  return false;
+}
+function start(c, kind) {
+  const ct = c.contents[kind];
+  if (ct.status !== 'not_started') return false;
+  ct.status = 'in_progress'; c.updated = Date.now(); save();
+  return true;
+}
+/** draft → 새 버전 (검수 요청). 보낸 콘텐츠 목록 */
+function send(c, kinds, actor) {
+  const sent = [];
+  for (const k of kinds) {
+    const ct = c.contents[k];
+    if (!ct || !(ct.draft || []).length || ct.status === 'approved' || ct.status === 'in_review') continue;
+    const n = (latest(ct) ? latest(ct).n : 0) + 1;
+    ct.versions.push({ n, at: Date.now(), by: nameOf(actor), files: ct.draft, review: null, comments: [] });
+    ct.draft = []; ct.status = 'in_review';
+    sent.push(`${k} v${n}`);
+  }
+  if (sent.length) { log(c, actor, 'sent', sent.join(' · ')); save(); }
+  return sent;
+}
+function addComment(c, kind, actor, { x, y, f, text }) {
+  const v = latest(c.contents[kind]);
+  const m = { id: crypto.randomBytes(6).toString('hex'), x, y, f, text, by: nameOf(actor), byId: actor.id, at: Date.now(), sent: false };
+  v.comments.push(m); c.updated = Date.now(); save();
+  return m;
+}
+function removeComment(c, kind, actor, id) {
+  const v = latest(c.contents[kind]);
+  const i = v.comments.findIndex((m) => m.id === id && m.byId === actor.id && !m.sent);
+  if (i < 0) return false;
+  v.comments.splice(i, 1); c.updated = Date.now(); save();
+  return true;
+}
+/** 검수 (콘텐츠 하나 또는 여러 개 — 캠페인 전체). state: approved | changes */
+function review(c, kinds, actor, state, note) {
+  const snap = kinds.map((k) => { const ct = c.contents[k], v = latest(ct); return { kind: k, status: ct.status, review: v.review, comments: v.comments.length }; });
+  for (const k of kinds) {
+    const ct = c.contents[k], v = latest(ct);
+    ct.status = state;
+    v.review = { state, by: nameOf(actor), at: Date.now(), note: note || '' };
+    v.comments.forEach((m) => { m.sent = true; });
+    if (note) v.comments.push({ id: crypto.randomBytes(6).toString('hex'), x: 50, y: 50, f: -1, text: note, by: nameOf(actor), byId: actor.id, at: Date.now(), sent: true });
+  }
+  c.undo.push({ byId: actor.id, at: Date.now(), logLen: c.log.length, snap });
+  if (c.undo.length > 20) c.undo.shift();
+  log(c, actor, state === 'approved' ? 'approved' : 'requested changes', kinds.map((k) => `${k} v${latest(c.contents[k]).n}`).join(' · '));
+  save();
+}
+/** 내 마지막 검수 되돌리기 (그 뒤에 제작자가 새 버전을 보냈으면 못 한다) */
+function undo(c, actor) {
+  for (let i = c.undo.length - 1; i >= 0; i--) {
+    const u = c.undo[i];
+    if (u.byId !== actor.id) continue;
+    const ok = u.snap.every((s) => { const ct = c.contents[s.kind], v = latest(ct); return v && v.review && ['approved', 'changes'].includes(ct.status); });
+    if (!ok) return false;
+    for (const s of u.snap) { const ct = c.contents[s.kind], v = latest(ct); ct.status = s.status; v.review = s.review; v.comments = v.comments.slice(0, s.comments); }
+    c.undo.splice(i, 1);
+    log(c, actor, 'undid', 'the last review');
+    save();
+    return true;
+  }
+  return false;
+}
+async function file(c, fileId) {
+  if (!/^[a-f0-9]{20}$/.test(String(fileId || ''))) return null;
+  let meta = null;
+  for (const ct of Object.values(c.contents)) for (const f of [...(ct.draft || []), ...ct.versions.flatMap((v) => v.files)]) if (f.id === fileId) meta = f;
+  if (!meta) return null;
+  await pull(`campaigns/files/${c.id}/${fileId}`, fp('files', c.id, fileId)).catch(() => {});
+  try { return { meta, buf: fs.readFileSync(fp('files', c.id, fileId)) }; } catch (_) { return null; }
+}
+
+module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, get, all, latest, addDraft, removeDraft, start, send, addComment, removeComment, review, undo, file, imageSize, person,
+  _reset: () => { D = null; loading = null; } };

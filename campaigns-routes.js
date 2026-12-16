@@ -1,0 +1,209 @@
+/**
+ * campaigns-routes.js — 캠페인 API (2026-12-16, staging 먼저). 화면은 /campaign/ (campaign/index.html), 저장은 campaigns-store.js.
+ *
+ * 계정이 켜져 있을 때만 (ACCOUNTS=on): 꺼져 있으면 auth/guard.js 가 /campaign/ 화면을 허브로 보내고 이 API 는 404 accounts_off — 여기서도 한 번 더 막는다.
+ * 로그인한 활성 계정만. 법인은 계정의 담당 법인만 (관리자 = 모든 법인).
+ * 역할 (auth/roles.js): Manager = 요청자 (캠페인 등록 · 검수 · 승인) / Editor = 제작자 (결과물 올리기 · 검수 요청) / Admin = 둘 다 / Viewer = 보기
+ *   GET    /api/v1/campaigns                                   목록 (담당 법인 것만, 새것부터) + 나 (역할 · 할 수 있는 것)
+ *   POST   /api/v1/campaigns                                   등록 (Manager · Admin) { name, corp, market, start, end, reviewBy, producer, products[], kinds[] }
+ *   GET    /api/v1/campaigns/:id                               하나
+ *   POST   /api/v1/campaigns/:id/contents/:kind/start          제작 시작 (Not started → In progress)
+ *   POST   /api/v1/campaigns/:id/contents/:kind/draft?name=&slot=   그림 하나 올리기 (PNG · JPEG 본문, Editor · Admin)
+ *   DELETE /api/v1/campaigns/:id/contents/:kind/draft/:file    올린 그림 빼기
+ *   POST   /api/v1/campaigns/:id/send { kinds[] }              검수 요청 (draft → 새 버전)
+ *   POST   /api/v1/campaigns/:id/contents/:kind/comments { x, y, f, text }   그림 위 코멘트 (검수 중인 최신 버전, Manager · Admin)
+ *   DELETE /api/v1/campaigns/:id/contents/:kind/comments/:cid  아직 안 보낸 내 코멘트 지우기
+ *   POST   /api/v1/campaigns/:id/contents/:kind/review { state: approved|changes, note }   콘텐츠 하나 검수
+ *   POST   /api/v1/campaigns/:id/review { state, kinds[], note }   캠페인 전체 — approved 는 검수 중인 것 모두 (막는 상태가 없을 때만), changes 는 고른 것 + 메모
+ *   POST   /api/v1/campaigns/:id/undo                          내 마지막 검수 되돌리기
+ *   GET    /api/v1/campaigns/:id/files/:file                   그림
+ * 메일 알림은 아직 없다 (다음 단계 — staging 은 staging.js 가 메일을 막는다).
+ */
+const express = require('express');
+const guard = require('./auth/guard');
+const auth = require('./auth/store');
+const roles = require('./auth/roles');
+const cs = require('./campaigns-store');
+const { kindOf } = require('./requests-flow');
+
+const router = express.Router();
+const MAX_MB = 30, MAX_PRODUCTS = 300;
+const err = (res, status, code, extra = {}) => res.status(status).json({ error: code, code, ...extra });
+
+const isAdmin = (who) => !!who.all || kindOf(who.role) === 'admin';
+const myCorps = (who) => (isAdmin(who) ? roles.CORPS.slice() : roles.CORPS.filter((c) => (who.corps || []).includes(c)));
+const canRequest = (who) => ['admin', 'manager'].includes(kindOf(who.role));
+const canProduce = (who) => ['admin', 'editor'].includes(kindOf(who.role));
+const actorOf = (who) => { const a = auth.byId(who.id); return { id: who.id, name: (a && a.name) || who.name || who.email, email: (a && a.email) || who.email }; };
+
+router.use('/api/v1/campaigns', async (req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!guard.accounts()) return err(res, 404, 'accounts_off');
+  const who = req.user;
+  if (!who || who.kind !== 'user') return err(res, 401, 'login_required');
+  if (who.status !== 'active' || !kindOf(who.role)) return err(res, 403, 'forbidden');
+  try { await Promise.all([cs.load(), auth.load()]); } catch (_) {}
+  next();
+});
+
+/** 화면에 보낼 모양: 파일 주소 · 내가 되돌릴 수 있는지 · 코멘트 주인 표시 (계정 id 는 빼고) */
+function view(c, who) {
+  const fileOut = (f) => ({ ...f, url: `/api/v1/campaigns/${c.id}/files/${f.id}` });
+  const contents = {};
+  for (const [k, ct] of Object.entries(c.contents)) {
+    contents[k] = { status: ct.status, draft: (ct.draft || []).map(fileOut),
+      versions: ct.versions.map((v) => ({ ...v, files: v.files.map(fileOut), comments: v.comments.map(({ byId, ...m }) => ({ ...m, mine: byId === who.id })) })) };
+  }
+  const { undo, ...rest } = c;
+  return { ...rest, contents, canUndo: (undo || []).some((u) => u.byId === who.id) };
+}
+function me(who) {
+  const k = kindOf(who.role);
+  return { name: actorOf(who).name, kind: k, corps: myCorps(who), canRequest: canRequest(who), canProduce: canProduce(who), view: k === 'editor' ? 'producer' : 'requester', both: k === 'admin' };
+}
+/** :id 캠페인 — 담당 법인이 아니면 없는 것으로 */
+function load(req, res) {
+  const c = cs.get(req.params.id);
+  if (!c || !myCorps(req.user).includes(c.corp)) { err(res, 404, 'campaign_not_found'); return null; }
+  return c;
+}
+function content(req, res) {
+  const c = load(req, res); if (!c) return null;
+  const k = req.params.kind;
+  if (!c.contents[k]) { err(res, 404, 'content_not_found'); return null; }
+  return { c, k, ct: c.contents[k] };
+}
+
+router.get('/api/v1/campaigns', (req, res) => {
+  const who = req.user, corps = myCorps(who);
+  const list = cs.all().filter((c) => corps.includes(c.corp)).sort((a, b) => b.at - a.at).map((c) => view(c, who));
+  res.json({ campaigns: list, me: me(who), kinds: cs.KINDS, corps: corps.map((c) => ({ id: c, code: roles.CORP_CODE[c] || c.toUpperCase() })) });
+});
+
+// ── 등록 ──
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const clean = (s, n) => String(s == null ? '' : s).replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, n);
+function products(list) {
+  const out = [], seen = new Set();
+  for (const p of Array.isArray(list) ? list : []) {
+    const model = clean(p && p.model, 60).toUpperCase(), url = clean(p && p.url, 500);
+    if (!model || seen.has(model)) continue;
+    if (url && !/^https:\/\/(www\.)?lg\.com\//i.test(url)) continue;
+    seen.add(model);
+    out.push({ model, cat: clean(p.cat, 40), url, price: clean(p.price, 40) });
+    if (out.length >= MAX_PRODUCTS) break;
+  }
+  return out;
+}
+router.post('/api/v1/campaigns', (req, res) => {
+  const who = req.user;
+  if (!canRequest(who)) return err(res, 403, 'requester_only');
+  const b = req.body || {};
+  const f = { name: clean(b.name, 120), corp: clean(b.corp, 4).toLowerCase(), market: clean(b.market, 60) || 'Shopee + Lazada', start: clean(b.start, 10), end: clean(b.end, 10),
+    reviewBy: clean(b.reviewBy, 10), producer: clean(b.producer, 60) || 'HSAD', products: products(b.products), kinds: cs.KINDS.filter((k) => (b.kinds || []).includes(k)) };
+  if (!f.name) return err(res, 400, 'name_required');
+  if (!myCorps(who).includes(f.corp)) return err(res, 403, 'corp_forbidden');
+  if (!DATE.test(f.start) || !DATE.test(f.end) || f.end < f.start) return err(res, 400, 'period_invalid');
+  if (f.reviewBy && !DATE.test(f.reviewBy)) return err(res, 400, 'review_by_invalid');
+  if (!f.reviewBy) f.reviewBy = f.start;
+  if (!f.products.length) return err(res, 400, 'products_required');
+  if (!f.kinds.length) return err(res, 400, 'contents_required');
+  const c = cs.create(actorOf(who), f);
+  res.status(201).json({ campaign: view(c, who) });
+});
+
+router.get('/api/v1/campaigns/:id', (req, res) => {
+  const c = load(req, res); if (!c) return;
+  res.json({ campaign: view(c, req.user), me: me(req.user) });
+});
+
+// ── 제작자 ──
+const producerOnly = (req, res) => { if (canProduce(req.user)) return true; err(res, 403, 'producer_only'); return false; };
+router.post('/api/v1/campaigns/:id/contents/:kind/start', (req, res) => {
+  if (!producerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  cs.start(x.c, x.k);
+  res.json({ campaign: view(x.c, req.user) });
+});
+router.post('/api/v1/campaigns/:id/contents/:kind/draft', express.raw({ type: () => true, limit: MAX_MB + 'mb' }), (req, res) => {
+  if (!producerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  if (['in_review', 'approved'].includes(x.ct.status)) return err(res, 409, 'content_locked', { status: x.ct.status });
+  const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+  if (!buf.length) return err(res, 400, 'file_required');
+  const f = cs.addDraft(x.c, x.k, actorOf(req.user), { name: req.query.name, slot: req.query.slot, buf });
+  if (!f) return err(res, 415, 'image_only');
+  res.status(201).json({ file: f, campaign: view(x.c, req.user) });
+});
+router.delete('/api/v1/campaigns/:id/contents/:kind/draft/:file', (req, res) => {
+  if (!producerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  if (!cs.removeDraft(x.c, x.k, req.params.file)) return err(res, 404, 'file_not_found');
+  res.json({ campaign: view(x.c, req.user) });
+});
+router.post('/api/v1/campaigns/:id/send', (req, res) => {
+  if (!producerOnly(req, res)) return; const c = load(req, res); if (!c) return;
+  const kinds = (Array.isArray((req.body || {}).kinds) ? req.body.kinds : []).filter((k) => c.contents[k]);
+  if (!kinds.length) return err(res, 400, 'kinds_required');
+  const sent = cs.send(c, kinds, actorOf(req.user));
+  if (!sent.length) return err(res, 409, 'nothing_to_send');
+  res.json({ sent, campaign: view(c, req.user) });
+});
+
+// ── 요청자 (검수) ──
+const reviewerOnly = (req, res) => { if (canRequest(req.user)) return true; err(res, 403, 'requester_only'); return false; };
+const reviewable = (ct) => ct.status === 'in_review' && cs.latest(ct);
+router.post('/api/v1/campaigns/:id/contents/:kind/comments', (req, res) => {
+  if (!reviewerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  if (!reviewable(x.ct)) return err(res, 409, 'not_in_review');
+  const b = req.body || {}, text = clean(b.text, 1000);
+  if (!text) return err(res, 400, 'text_required');
+  const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+  const files = cs.latest(x.ct).files.length;
+  const m = cs.addComment(x.c, x.k, actorOf(req.user), { x: num(b.x, 0, 100), y: num(b.y, 0, 100), f: num(b.f, -1, Math.max(0, files - 1)), text });
+  res.status(201).json({ comment: m.id, campaign: view(x.c, req.user) });
+});
+router.delete('/api/v1/campaigns/:id/contents/:kind/comments/:cid', (req, res) => {
+  if (!reviewerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  if (!reviewable(x.ct) || !cs.removeComment(x.c, x.k, actorOf(req.user), req.params.cid)) return err(res, 404, 'comment_not_found');
+  res.json({ campaign: view(x.c, req.user) });
+});
+router.post('/api/v1/campaigns/:id/contents/:kind/review', (req, res) => {
+  if (!reviewerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  if (!reviewable(x.ct)) return err(res, 409, 'not_in_review');
+  const state = (req.body || {}).state, note = clean((req.body || {}).note, 2000);
+  if (!['approved', 'changes'].includes(state)) return err(res, 400, 'state_invalid');
+  if (state === 'changes' && !note && !cs.latest(x.ct).comments.some((m) => !m.sent)) return err(res, 400, 'comment_required');
+  cs.review(x.c, [x.k], actorOf(req.user), state, note);
+  res.json({ campaign: view(x.c, req.user) });
+});
+router.post('/api/v1/campaigns/:id/review', (req, res) => {
+  if (!reviewerOnly(req, res)) return; const c = load(req, res); if (!c) return;
+  const b = req.body || {}, state = b.state, note = clean(b.note, 2000);
+  const inRev = Object.keys(c.contents).filter((k) => reviewable(c.contents[k]));
+  if (!inRev.length) return err(res, 409, 'nothing_in_review');
+  if (state === 'approved') {
+    const block = Object.keys(c.contents).filter((k) => cs.BLOCKING.includes(c.contents[k].status));
+    if (block.length) return err(res, 409, 'contents_not_ready', { kinds: block });
+    cs.review(c, inRev, actorOf(req.user), 'approved', note);
+  } else if (state === 'changes') {
+    const kinds = (Array.isArray(b.kinds) ? b.kinds : []).filter((k) => inRev.includes(k));
+    if (!kinds.length) return err(res, 400, 'kinds_required');
+    if (!note) return err(res, 400, 'note_required');
+    cs.review(c, kinds, actorOf(req.user), 'changes', note);
+  } else return err(res, 400, 'state_invalid');
+  res.json({ campaign: view(c, req.user) });
+});
+router.post('/api/v1/campaigns/:id/undo', (req, res) => {
+  if (!reviewerOnly(req, res)) return; const c = load(req, res); if (!c) return;
+  if (!cs.undo(c, actorOf(req.user))) return err(res, 409, 'nothing_to_undo');
+  res.json({ campaign: view(c, req.user) });
+});
+
+// ── 그림 ──
+router.get('/api/v1/campaigns/:id/files/:file', async (req, res) => {
+  const c = load(req, res); if (!c) return;
+  const r = await cs.file(c, req.params.file);
+  if (!r) return err(res, 404, 'file_not_found');
+  res.set('Cache-Control', 'private, max-age=86400');
+  res.type(r.meta.type || 'application/octet-stream').send(r.buf);
+});
+
+module.exports = { router, myCorps, canRequest, canProduce };

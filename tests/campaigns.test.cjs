@@ -1,0 +1,203 @@
+// 캠페인 (2026-12-16, campaigns-routes.js · campaigns-store.js · campaign/index.html) — 합성 계정 · 임시 폴더 · 가짜 그림만. 버킷 · 메일 변수 없음.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const zlib = require('node:zlib');
+const { once } = require('node:events');
+const express = require('express');
+
+for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$|RESEND_|CLIA_MAIL_FROM$|AUTH_ADMIN_EMAILS$)/.test(k)) delete process.env[k];
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-cmp-'));
+process.env.AUTH_DIR = path.join(TMP, 'auth');
+process.env.CAMPAIGNS_DIR = path.join(TMP, 'campaigns');
+const store = require('../auth/store');
+const guard = require('../auth/guard');
+const cs = require('../campaigns-store');
+const cstore = require('../crawl-store');
+const ROOT = path.join(__dirname, '..');
+
+const ACC = [
+  { id: 'u_admin', email: 'admin@hsad.co.kr', name: 'Ada Admin', role: 'admin', corps: [] },
+  { id: 'u_mth', email: 'manager.th@example.com', name: 'Mana TH', role: 'manager', corps: ['th'] },
+  { id: 'u_mth2', email: 'manager2.th@example.com', name: 'Mina TH', role: 'manager', corps: ['th'] },
+  { id: 'u_eth', email: 'editor.th@hsad.co.kr', name: 'Eddy TH', role: 'editor', corps: ['th'] },
+  { id: 'u_esg', email: 'editor.sg@hsad.co.kr', name: 'Esme SG', role: 'editor', corps: ['sg'] },
+  { id: 'u_vth', email: 'viewer.th@example.com', name: 'Vic TH', role: 'viewer', corps: ['th'] },
+];
+
+async function setup(t, { accounts = 'on' } = {}) {
+  const keep = {}; for (const k of ['ACCOUNTS', 'AUTH_MODE']) keep[k] = process.env[k];
+  t.after(() => { for (const k of Object.keys(keep)) { if (keep[k] === undefined) delete process.env[k]; else process.env[k] = keep[k]; } });
+  process.env.ACCOUNTS = accounts; process.env.AUTH_MODE = 'on';
+  for (const d of [process.env.AUTH_DIR, process.env.CAMPAIGNS_DIR]) { fs.rmSync(d, { recursive: true, force: true }); fs.mkdirSync(d, { recursive: true }); }
+  const now = Date.now();
+  fs.writeFileSync(path.join(process.env.AUTH_DIR, 'accounts.json'), JSON.stringify({ accounts: ACC.map((a) => ({ status: 'active', createdAt: now, updatedAt: now, pw: { alg: 'none' }, ...a, ...(a.role === 'editor' ? { duties: ['produce'] } : {}) })) }));
+  store._reset(); cs._reset();
+  const puts = [];
+  t.mock.method(cstore, 'putBuffer', async (k) => { puts.push(k); }); t.mock.method(cstore, 'getBuffer', async () => null);
+  await store.load();
+  const sids = Object.fromEntries(ACC.map((a) => [a.id, store.newSession(a.id)]));
+  const a = express(); a.use(express.json()); a.use(guard.middleware); a.use(require('../campaigns-routes').router);
+  a.use('/campaign', express.static(path.join(ROOT, 'campaign')));
+  const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(() => new Promise((r) => server.close(r)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const call = async (method, p, { body, as, raw } = {}) => {
+    const r = await fetch(base + p, { method, redirect: 'manual', headers: { ...(raw ? { 'Content-Type': 'image/png' } : body ? { 'Content-Type': 'application/json' } : {}), ...(as ? { Cookie: `${guard.COOKIE}=${sids[as]}` } : {}) }, body: raw || (body ? JSON.stringify(body) : undefined) });
+    const text = await r.text(); let json = null; try { json = JSON.parse(text); } catch (_) {}
+    return { status: r.status, json, text, location: r.headers.get('location'), type: r.headers.get('content-type') };
+  };
+  return { call, puts };
+}
+
+// 가짜 PNG (단색) — 크기만 맞으면 된다
+function png(w, h) {
+  const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; crcT[n] = c >>> 0; }
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const l = Buffer.alloc(4); l.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ih = Buffer.alloc(13); ih.writeUInt32BE(w, 0); ih.writeUInt32BE(h, 4); ih[8] = 8; ih[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h, 200); for (let y = 0; y < h; y++) raw[y * (w * 3 + 1)] = 0;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ih), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
+const NEW = { name: 'Year-End Mega Sale (sample)', corp: 'th', market: 'Shopee + Lazada', start: '2026-12-26', end: '2027-01-05', reviewBy: '2026-12-22', producer: 'HSAD TH',
+  products: [{ model: 'tv-oled65-a', url: 'https://www.lg.com/th/example/tv-oled65-a' }, { model: 'WM-FL12-C', url: 'https://www.lg.com/th/example/wm-fl12-c' }, { model: 'TV-OLED65-A' }],
+  kinds: ['banner', 'pdp', 'nope'] };
+
+test('ACCOUNTS off: /campaign/ goes to the hub, the API is closed, nothing written', async (t) => {
+  const { call, puts } = await setup(t, { accounts: '' });
+  let r = await call('GET', '/campaign/');
+  assert.deepEqual([r.status, r.location], [302, '/clia/']);
+  for (const [m, p] of [['GET', '/api/v1/campaigns'], ['POST', '/api/v1/campaigns'], ['GET', '/api/v1/campaigns/CMP-1']]) {
+    r = await call(m, p, { body: m === 'POST' ? NEW : undefined });
+    assert.deepEqual([r.status, r.json && r.json.code], [404, 'accounts_off'], `${m} ${p}`);
+  }
+  assert.equal(fs.readdirSync(process.env.CAMPAIGNS_DIR).length, 0);
+  assert.deepEqual(puts.filter((k) => k.startsWith('campaigns/')), []);
+});
+
+test('signed out → 401; the page needs a signed-in account', async (t) => {
+  const { call } = await setup(t);
+  assert.equal((await call('GET', '/api/v1/campaigns')).status, 401);
+  const r = await call('GET', '/campaign/');
+  assert.equal(r.status, 302); assert.match(r.location, /^\/clia\/\?next=/);
+  assert.equal((await call('GET', '/campaign/', { as: 'u_vth' })).status, 200);
+});
+
+test('roles: manager = requester view, editor = producer view, admin = both; only managers register', async (t) => {
+  const { call } = await setup(t);
+  const me = async (as) => (await call('GET', '/api/v1/campaigns', { as })).json.me;
+  assert.deepEqual(await me('u_mth'), { name: 'Mana TH', kind: 'manager', corps: ['th'], canRequest: true, canProduce: false, view: 'requester', both: false });
+  assert.deepEqual((await me('u_eth')).view, 'producer');
+  assert.equal((await me('u_eth')).canRequest, false);
+  assert.deepEqual([(await me('u_admin')).both, (await me('u_admin')).canProduce, (await me('u_admin')).corps.length], [true, true, 5]);
+  for (const as of ['u_eth', 'u_vth']) assert.equal((await call('POST', '/api/v1/campaigns', { as, body: NEW })).json.code, 'requester_only', as);
+  assert.equal((await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, corp: 'sg' } })).json.code, 'corp_forbidden');
+  assert.equal((await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, end: '2026-12-01' } })).json.code, 'period_invalid');
+  assert.equal((await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, products: [] } })).json.code, 'products_required');
+  assert.equal((await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, kinds: [] } })).json.code, 'contents_required');
+  assert.equal((await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, products: [{ model: 'X1', url: 'https://evil.example/x' }] } })).json.code, 'products_required');
+});
+
+test('full loop: register → produce → send → comment + request changes → fix → approve one → approve campaign; undo', async (t) => {
+  const { call, puts } = await setup(t);
+  let r = await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: NEW });
+  assert.equal(r.status, 201);
+  let c = r.json.campaign;
+  assert.equal(c.id, 'CMP-1');
+  assert.deepEqual(Object.keys(c.contents), ['banner', 'pdp'], 'unknown kinds dropped, order kept');
+  assert.deepEqual(c.products.map((p) => p.model), ['TV-OLED65-A', 'WM-FL12-C'], 'models upper-cased, duplicates dropped');
+  assert.deepEqual([c.requester.displayName, c.contents.banner.status, c.log[0].act], ['Mana TH', 'not_started', 'registered']);
+  assert.ok(puts.includes('campaigns/campaigns.json'));
+
+  // 다른 법인 · 남의 법인 제작자는 못 본다
+  assert.equal((await call('GET', '/api/v1/campaigns', { as: 'u_esg' })).json.campaigns.length, 0);
+  assert.equal((await call('GET', '/api/v1/campaigns/CMP-1', { as: 'u_esg' })).status, 404);
+
+  // 제작자: 매니저는 못 올린다 · 그림만 · 칸 · 같은 칸은 바꾼다
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=pc.png&slot=pc', { as: 'u_mth', raw: png(1200, 300) })).json.code, 'producer_only');
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=a.txt', { as: 'u_eth', raw: Buffer.from('hello world, not an image at all') })).json.code, 'image_only');
+  r = await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=pc-old.png&slot=pc', { as: 'u_eth', raw: png(1000, 300) });
+  assert.equal(r.status, 201);
+  r = await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=ID-banner-PC.png&slot=pc', { as: 'u_eth', raw: png(1200, 300) });
+  r = await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=ID-banner-MO.png&slot=mo', { as: 'u_eth', raw: png(702, 320) });
+  c = r.json.campaign;
+  assert.deepEqual(c.contents.banner.draft.map((f) => [f.slot, f.w, f.h]), [['pc', 1200, 300], ['mo', 702, 320]]);
+  assert.equal(c.contents.banner.status, 'in_progress');
+  const img = await call('GET', c.contents.banner.draft[0].url, { as: 'u_mth' });
+  assert.deepEqual([img.status, img.type], [200, 'image/png']);
+  assert.equal((await call('GET', c.contents.banner.draft[0].url, { as: 'u_esg' })).status, 404, 'other corporation cannot read the file');
+
+  // 검수 요청
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/send', { as: 'u_eth', body: { kinds: ['pdp'] } })).json.code, 'nothing_to_send');
+  r = await call('POST', '/api/v1/campaigns/CMP-1/send', { as: 'u_eth', body: { kinds: ['banner'] } });
+  assert.deepEqual(r.json.sent, ['banner v1']);
+  c = r.json.campaign;
+  assert.deepEqual([c.contents.banner.status, c.contents.banner.versions.length, c.contents.banner.draft.length], ['in_review', 1, 0]);
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?slot=pc', { as: 'u_eth', raw: png(1200, 300) })).json.code, 'content_locked');
+
+  // 요청자: 캠페인 승인은 PDP 가 아직이라 막힌다
+  r = await call('POST', '/api/v1/campaigns/CMP-1/review', { as: 'u_mth', body: { state: 'approved' } });
+  assert.deepEqual([r.status, r.json.code, r.json.kinds], [409, 'contents_not_ready', ['pdp']]);
+  // 코멘트 없이 수정 요청은 안 된다 · 코멘트 → 수정 요청
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/review', { as: 'u_mth', body: { state: 'changes' } })).json.code, 'comment_required');
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/comments', { as: 'u_eth', body: { x: 1, y: 1, text: 'x' } })).json.code, 'requester_only');
+  r = await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/comments', { as: 'u_mth', body: { x: 30, y: 140, f: 1, text: 'MO: make the logo bigger' } });
+  const cm = r.json.campaign.contents.banner.versions[0].comments[0];
+  assert.deepEqual([cm.x, cm.y, cm.f, cm.mine, cm.sent, 'byId' in cm], [30, 100, 1, true, false, false]);
+  assert.equal((await call('DELETE', `/api/v1/campaigns/CMP-1/contents/banner/comments/${cm.id}`, { as: 'u_mth2' })).status, 404, 'only the author deletes');
+  r = await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/review', { as: 'u_mth', body: { state: 'changes' } });
+  c = r.json.campaign;
+  assert.deepEqual([c.contents.banner.status, c.contents.banner.versions[0].review.state, c.contents.banner.versions[0].comments[0].sent, c.canUndo], ['changes', 'changes', true, true]);
+  // 되돌리기 (나만) → 다시 수정 요청
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/undo', { as: 'u_mth2' })).json.code, 'nothing_to_undo');
+  r = await call('POST', '/api/v1/campaigns/CMP-1/undo', { as: 'u_mth' });
+  assert.deepEqual([r.json.campaign.contents.banner.status, r.json.campaign.contents.banner.versions[0].review], ['in_review', null]);
+  await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/review', { as: 'u_mth', body: { state: 'changes', note: 'See pin 1' } });
+
+  // 제작자: 고쳐서 v2 · PDP 도 v1
+  await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=pc.png&slot=pc', { as: 'u_eth', raw: png(1200, 300) });
+  await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=mo.png&slot=mo', { as: 'u_eth', raw: png(702, 320) });
+  for (const m of ['tv-oled65-a', 'wm-fl12-c']) await call('POST', `/api/v1/campaigns/CMP-1/contents/pdp/draft?name=pdp-${m}.png&slot=${m}`, { as: 'u_eth', raw: png(860, 1100) });
+  r = await call('POST', '/api/v1/campaigns/CMP-1/send', { as: 'u_eth', body: { kinds: ['banner', 'pdp'] } });
+  assert.deepEqual(r.json.sent, ['banner v2', 'pdp v1']);
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/undo', { as: 'u_mth' })).json.code, 'nothing_to_undo', 'cannot undo once a new version arrived');
+
+  // 배너 하나 승인 → 캠페인 승인 (남은 PDP)
+  r = await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/review', { as: 'u_mth', body: { state: 'approved' } });
+  assert.equal(r.json.campaign.contents.banner.status, 'approved');
+  r = await call('POST', '/api/v1/campaigns/CMP-1/review', { as: 'u_mth', body: { state: 'approved' } });
+  c = r.json.campaign;
+  assert.deepEqual(Object.values(c.contents).map((x) => x.status), ['approved', 'approved']);
+  assert.deepEqual(c.log.map((l) => l.act), ['registered', 'sent', 'requested changes', 'undid', 'requested changes', 'sent', 'approved', 'approved']);
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/review', { as: 'u_mth', body: { state: 'approved' } })).json.code, 'nothing_in_review');
+
+  // 재시작 뒤에도 남는다 (파일에서 다시 읽기)
+  cs._reset();
+  r = await call('GET', '/api/v1/campaigns/CMP-1', { as: 'u_vth' });
+  assert.deepEqual([r.status, r.json.campaign.contents.pdp.versions[0].files.length, r.json.me.canRequest], [200, 2, false]);
+});
+
+test('campaign request changes needs picked contents + a note', async (t) => {
+  const { call } = await setup(t);
+  await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, kinds: ['gallery', 'banner'] } });
+  for (const k of ['gallery', 'banner']) { await call('POST', `/api/v1/campaigns/CMP-1/contents/${k}/draft?slot=a`, { as: 'u_eth', raw: png(10, 10) }); }
+  await call('POST', '/api/v1/campaigns/CMP-1/send', { as: 'u_eth', body: { kinds: ['gallery', 'banner'] } });
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/review', { as: 'u_mth', body: { state: 'changes', kinds: ['banner'] } })).json.code, 'note_required');
+  assert.equal((await call('POST', '/api/v1/campaigns/CMP-1/review', { as: 'u_mth', body: { state: 'changes', note: 'x', kinds: [] } })).json.code, 'kinds_required');
+  const r = await call('POST', '/api/v1/campaigns/CMP-1/review', { as: 'u_mth', body: { state: 'changes', note: 'Use the new key visual', kinds: ['banner', 'gallery'] } });
+  const c = r.json.campaign;
+  assert.deepEqual([c.contents.gallery.status, c.contents.banner.status], ['changes', 'changes']);
+  assert.equal(c.contents.banner.versions[0].comments.at(-1).text, 'Use the new key visual');
+});
+
+test('page: one file, CLIA css, no external script, OBS opened in a new tab with from=clia, message only from the OBS origin', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
+  assert.match(html, /\/shared\/clia-ui\.css/);
+  assert.doesNotMatch(html, /<script[^>]+src="https?:/, 'no CDN scripts');
+  assert.match(html, /window\.open\(/);
+  assert.match(html, /from=clia&origin=/);
+  assert.match(html, /e\.origin !== obsOrigin/);
+  assert.doesNotMatch(html, /<iframe/i, 'OBS is not embedded');
+});
