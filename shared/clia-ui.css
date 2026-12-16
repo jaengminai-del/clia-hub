@@ -930,3 +930,11 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .cp-frames { display: flex; gap: 8px; overflow-x: auto; }
 .cp-frames img { display: block; height: 96px; width: auto; border-radius: 6px; border: 1px solid var(--clia-gray-200); background: var(--clia-gray-100); }
 .cp-lb-sum { margin: 0; font-size: 13px; line-height: 1.6; color: var(--clia-gray-700); white-space: pre-line; }
+
+/* 이름이 늘 보이는 레일 (2026-12-16 장혁님 2번 — 캠페인 화면). 펼치지 않아도 글이 보인다 */
+.clia-rail.labeled, .clia-rail.labeled .clia-rail-in, .clia-rail.labeled:hover .clia-rail-in { width: 200px; box-shadow: none; }
+.clia-rail.labeled .clia-rail-item { text-decoration: none; }
+.clia-rail.labeled .clia-rail-item span { opacity: 1; }
+.clia-rail.labeled .clia-rail-dot { display: none; }
+.clia-rail.labeled ~ .clia-page-body { margin-left: 200px; }
+[dir="rtl"] .clia-rail.labeled ~ .clia-page-body { margin: 64px 200px 0 0; }
