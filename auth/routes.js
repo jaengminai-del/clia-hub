@@ -59,7 +59,7 @@ router.use(['/api/v1/auth', '/api/v1/accounts'], (req, res, next) => {
 const userOf = (req) => (req.user && req.user.kind === 'user' ? store.byId(req.user.id) : null);
 // ── 계정 원본은 하나 (2026-12-04, auth/peer.js) ──
 // staging (AUTH_PEER_URL): 계정을 바꾸는 것은 운영 어드민에서 — 가입 · 비밀번호 · 초대 · 만들기 · 승인 · 중지는 409 peer_managed (역할 · 법인 update 만 staging 에 남는다)
-const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/join-links(\/|$)/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password|set-password)$/];
+const PEER_MANAGED = [/^\/api\/v1\/auth\/(signup|signup\/code|forgot|reset|password|password\/code)$/, /^\/api\/v1\/accounts$/, /^\/api\/v1\/accounts\/join-links(\/|$)/, /^\/api\/v1\/accounts\/[^/]+\/(approve|reject|suspend|activate|reset-link|temp-password|set-password|delete)$/];
 router.use((req, res, next) => {
   if (!peer.client() || req.method === 'GET' || !PEER_MANAGED.some((r) => r.test(req.path))) return next();
   res.status(409).json({ error: 'peer_managed', code: 'peer_managed', manage: peer.base() + '/admin/accounts/' });
@@ -356,6 +356,12 @@ for (const op of ['approve', 'reject', 'update', 'suspend', 'activate']) {
     res.json({ account: store.view(r.account), pending: store.pendingCount() });
   });
 }
+// 계정 지우기 (2026-12-16) — 중지 · 거절된 계정만, body.confirm = 그 계정 메일. 메일은 보내지 않는다
+router.post('/api/v1/accounts/:id/delete', admin, json, async (req, res) => {
+  const r = await store.removeAccount(req.admin.id, req.params.id, { confirm: (req.body || {}).confirm });
+  if (r.error) return err(res, r);
+  res.json({ ok: true, id: r.id, pending: store.pendingCount() });
+});
 router.post('/api/v1/accounts/:id/reset-link', admin, json, async (req, res) => {
   const b = req.body || {};
   const r = await store.adminResetLink(req.admin.id, req.params.id);
