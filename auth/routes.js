@@ -390,13 +390,17 @@ router.post('/api/v1/accounts/:id/set-password', admin, json, async (req, res) =
   const sent = b.send ? await sendAcc(r.account.mustChange ? 'temp_password' : 'password_changed', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
   res.json({ ok: true, sent });
 });
-// 메일 시험 보내기 (관리자, 2026-12-16): SMTP(clia@lge.com)로 한 통 — 받는 주소는 로그인한 관리자 본인 메일만.
+// 메일 시험 보내기 (관리자, 2026-12-16): SMTP(clia@lge.com)로 한 통.
+//   받는 주소는 로그인한 관리자 본인 메일 + MAIL_TEST_ALLOW(쉼표로 여러 개, 기본 비어 있음)에 적힌 주소만 — 그 외는 403 not_allowed.
+//   to 를 안 주면 MAIL_TEST_ALLOW 의 첫 번째 주소, 그것도 없으면 관리자 본인 주소. 주소는 코드에 적지 않는다.
 //   응답은 방식 · 성공 여부 · 실패 종류(mail-send.js classify — 예: auth_rejected, smtp_disabled, basic_auth_blocked, aadsts, timeout)만.
 //   비밀번호 · 서버 응답 원문은 내주지 않는다
 const mailTestAt = new Map();   // 관리자 id → 마지막 시각 (10초에 한 번)
 router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
-  const to = String((req.body || {}).to || '').trim();
-  if (!to || to.toLowerCase() !== String(req.admin.email || '').toLowerCase()) return err(res, { error: 'not_self', status: 403 });
+  const self = String(req.admin.email || '').trim().toLowerCase();
+  const allow = String(process.env.MAIL_TEST_ALLOW || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const to = String((req.body || {}).to || '').trim() || allow[0] || self;
+  if (!to || ![self, ...allow].includes(to.toLowerCase())) return err(res, { error: 'not_allowed', status: 403 });
   const transport = mailer.transport();
   if (!mailer.ready()) return res.status(503).json({ transport, ok: false, error: 'no_smtp' });
   const last = mailTestAt.get(req.admin.id) || 0;
@@ -405,11 +409,11 @@ router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
   try {
     await mailer.sendMail({ to: [to], subject: 'CLIA mail test', text: `CLIA mail test via ${transport}.`, html: `<p>CLIA mail test via ${transport}.</p>` });
     console.log(`[auth] mail test sent via=${transport} to=${maskMail(to)}`);
-    res.json({ transport, ok: true });
+    res.json({ transport, ok: true, to: maskMail(to) });
   } catch (e) {
     const kind = String(e.code || 'failed').slice(0, 40);
     console.warn(`[auth] mail test failed via=${transport} ${kind} to=${maskMail(to)}`);
-    res.json({ transport, ok: false, error: kind });
+    res.json({ transport, ok: false, error: kind, to: maskMail(to) });
   }
 });
 // 메일 미리 보기 (관리자): 어떤 메일이 언제 가는지 — 견본 값으로. 로고는 메일의 첨부(cid) 대신 같은 그림 파일
