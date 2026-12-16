@@ -7,14 +7,14 @@
  *   확인 필요(flags): 크롤·생성 실패, 원문 누락, 동영상 장면 자동 선택, Shopee 12장 초과, Lazada 요약 실패, 주소 추정, TikTok 인증 라벨 없음
  *   TikTok Shop (2026-12-07): Lazada 와 같은 내용을 <p> · <img src> 로 (bulk-tiktok.js) — 행마다 기존 설명의 인증 라벨을 맨 아래에
  *   보관: 작업·올린 파일·결과를 로컬 + 버킷(bulk/…)에 7일 — 재배포·재시작 뒤 진행 중이던 작업을 이어서 한다
- *   알림: 끝나면 메일 (mail-send.js — SMTP_* 가 있으면 LG 메일 SMTP, 아니면 RESEND_API_KEY + CLIA_MAIL_FROM) · 화면은 브라우저 알림
+ *   알림: 끝나면 메일 (mail-send.js — LG 메일 SMTP, clia@lge.com 에서만. 설정이 없으면 안 나감) · 화면은 브라우저 알림
  */
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const xlsx = require('./bulk-xlsx');
-const mailer = require('./mail-send');   // 메일 보내는 한 곳 (Resend · SMTP, 2026-12-16)
+const mailer = require('./mail-send');   // 메일 보내는 한 곳 (SMTP clia@lge.com, 2026-12-16)
 const store = require('./crawl-store');
 const catalog = require('./bulk-catalog');
 const { productVideos } = require('./video-frames');   // 동영상 장면: 빌더와 같은 목록·저장 (video-frames.js)
@@ -1903,7 +1903,7 @@ async function resumeAll() {
   }
 }
 
-// ── 끝났을 때 메일 (Resend 또는 SMTP — mail-send.js) — 내용은 bulk-mail.js ──
+// ── 끝났을 때 메일 (LG 메일 SMTP clia@lge.com — mail-send.js) — 내용은 bulk-mail.js ──
 function notify(j) {
   return transact(j, async () => {
     const to = j.notify && j.notify.email;
@@ -1911,8 +1911,7 @@ function notify(j) {
     await sendMail(j, to);
   });
 }
-// key · from 은 예전 호출(테스트)용 — 주면 그 Resend 키 · 보내는 주소로. 없으면 mail-send.js 가 고른 방식
-async function sendMail(j, to, key, from) {
+async function sendMail(j, to) {
   const base = (process.env.PUBLIC_BASE_URL || j.base || '').replace(/\/$/, '');
   // 완성된 엑셀을 메일에 첨부 (너무 크면 받기 링크만)
   let attachments;
@@ -1925,7 +1924,7 @@ async function sendMail(j, to, key, from) {
   }
   const m = require('./bulk-mail').build(j, { base, attached: !!attachments, reviewRequired: !!(j.check && !buf) });
   // 엑셀 먼저, 그다음 로고(붙인 그림 cid — bulk-mail.js)
-  await mailer.sendMail({ ...(from ? { from } : {}), to: [to], subject: m.subject, html: m.html, text: m.text, attachments: [...(attachments || []), ...(m.attachments || [])] }, { ms: 60000, key });
+  await mailer.sendMail({ to: [to], subject: m.subject, html: m.html, text: m.text, attachments: [...(attachments || []), ...(m.attachments || [])] });
   j.notify.sent = true;
 }
 // 작업이 실패하면 담당자(BULK_ADMIN_EMAIL, 쉼표로 여러 명 — 첫 번째 To, 나머지 CC)에게 자동으로 — 사용자가 메일을 신청했든 안 했든
@@ -1936,10 +1935,10 @@ async function alertAdmin(j) {
   j.adminSent = true;
   const m = mail.buildAdmin(j, { base: (process.env.PUBLIC_BASE_URL || j.base || '').replace(/\/$/, '') });
   // 첫 번째 담당자는 받는 사람(To), 나머지는 참조(CC)
-  try { await mailer.sendMail({ to: [to[0]], ...(to.length > 1 ? { cc: to.slice(1) } : {}), subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}), ...(j.notify && j.notify.email ? { reply_to: j.notify.email } : {}) }, { ms: 30000 }); }
+  try { await mailer.sendMail({ to: [to[0]], ...(to.length > 1 ? { cc: to.slice(1) } : {}), subject: m.subject, html: m.html, text: m.text, ...(m.attachments && m.attachments.length ? { attachments: m.attachments } : {}), ...(j.notify && j.notify.email ? { reply_to: j.notify.email } : {}) }); }
   catch (e) { j.adminSent = false; throw e; }
 }
-const MAIL_ATTACH_MAX = 15 * 1024 * 1024;   // Resend 한도(40MB) · M365 SMTP 한도(기본 35MB, base64 로 약 1.37배)보다 넉넉히 작게
+const MAIL_ATTACH_MAX = 15 * 1024 * 1024;   // M365 SMTP 한도(기본 35MB, base64 로 약 1.37배)보다 넉넉히 작게
 // 내보내기 시작 뒤 팝업에서 받은 메일 주소 — 이미 끝났으면 바로 보낸다
 async function setNotify(j, email, lang) {
   await transact(j, async () => {
@@ -1950,8 +1949,8 @@ async function setNotify(j, email, lang) {
   return j;
 }
 // 한 통 (공유 링크 bulk-share.js · 계정 메일 auth/routes.js · 제품 등록 admin-imports.js 가 쓴다) — 보내는 곳은 mail-send.js 한 군데
-async function postMail(payload, ms = 30000) { return mailer.sendMail(payload, { ms }); }   // { id, transport }
-const mailReady = () => mailer.ready();
+async function postMail(payload) { return mailer.sendMail(payload); }   // { id, transport: 'smtp' } — 안 나가면 code(실패 종류) 가 붙은 Error
+const mailReady = () => mailer.ready();   // SMTP(SMTP_HOST · SMTP_USER · SMTP_PASS) 기준 — Resend 로 대신 보내지 않는다
 function emailOk(e) {
   if (!/^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[a-z]{2,}$/i.test(String(e || ''))) return false;
   const allow = String(process.env.BULK_NOTIFY_DOMAINS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);

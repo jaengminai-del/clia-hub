@@ -11,7 +11,7 @@ const express = require('express');
 process.env.ACCOUNTS = 'on';
 process.env.AUTH_MODE = 'on';
 process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-mailtest-auth-'));
-const MAIL_KEYS = ['MAIL_TRANSPORT', 'SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'RESEND_API_KEY', 'CLIA_MAIL_FROM'];
+const MAIL_KEYS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'RESEND_API_KEY', 'CLIA_MAIL_FROM'];
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k) || MAIL_KEYS.includes(k)) delete process.env[k];
 const store = require('../auth/store');
 const guard = require('../auth/guard');
@@ -62,7 +62,7 @@ test('admin mail test: admins only, only to their own address, answers transport
   r = await post({ to: 'Boss@LGE.com' }, sid);
   assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'smtp', ok: true });
   assert.equal(sent.length, 1);
-  assert.deepEqual(sent[0].to, ['Boss@LGE.com']); assert.equal(sent[0].subject, 'CLIA mail test'); assert.equal(sent[0].from, 'box@example.test');
+  assert.deepEqual(sent[0].to, ['Boss@LGE.com']); assert.equal(sent[0].subject, 'CLIA mail test'); assert.deepEqual(sent[0].from, { name: 'CLIA Content Hub', address: 'box@example.test' });
 
   assert.equal((await post({ to: 'boss@lge.com' }, sid)).status, 429, 'one test per 10 seconds');
   const t0 = Date.now();
@@ -72,20 +72,13 @@ test('admin mail test: admins only, only to their own address, answers transport
   assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'basic_auth_blocked' });
   assert.doesNotMatch(JSON.stringify(r.json), /box@|535|placeholder/);
 
-  // SMTP 를 지우면 Resend 로 (되돌리기)
+  // SMTP 가 없으면 Resend 키가 있어도 안 나간다 — 503 no_smtp (다른 길로 대신 보내지 않음)
   for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']) delete process.env[k];
   Object.assign(process.env, { RESEND_API_KEY: 'test-placeholder', CLIA_MAIL_FROM: 'clia@example.test' });
   const resend = [];
-  const realFetch = global.fetch;
-  t.mock.method(global, 'fetch', async (u, o) => { if (String(u) === 'https://api.resend.com/emails') { resend.push(JSON.parse(o.body)); return new Response('{"id":"r"}'); } return realFetch(u, o); });
+  t.mock.method(global, 'fetch', async (u) => { resend.push(String(u)); return new Response('{}'); });
   Date.now.mock.mockImplementation(() => t0 + 22000);
   r = await post({ to: 'boss@lge.com' }, sid);
-  assert.deepEqual(r.json, { transport: 'resend', ok: true });
-  assert.equal(resend.length, 1); assert.equal(resend[0].from, 'clia@example.test');
-
-  // 아무 설정도 없으면 503 no_mail
-  for (const k of ['RESEND_API_KEY', 'CLIA_MAIL_FROM']) delete process.env[k];
-  Date.now.mock.mockImplementation(() => t0 + 33000);
-  r = await post({ to: 'boss@lge.com' }, sid);
-  assert.equal(r.status, 503); assert.equal(r.json.error, 'no_mail');
+  assert.equal(r.status, 503); assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'no_smtp' });
+  assert.equal(resend.length, 0);
 });

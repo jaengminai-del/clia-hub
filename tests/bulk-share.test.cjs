@@ -1,6 +1,7 @@
 // 벌크 Review 공유 링크 · 수정 요청 · 결정 기록 (2026-12-01) — 합성 작업만 (운영 데이터 없음)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fakeSmtp = require('./helpers/fake-smtp.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -286,16 +287,16 @@ test('email share: new link per send, one mail per recipient, limits, domains, d
   for (const k of env) delete process.env[k];
   // 메일 설정이 없으면 503
   assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['a@lge.com'] })).json.code, 'no_mail');
-  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'clia@example.test'; process.env.PUBLIC_BASE_URL = 'https://clia.example.test';
-  const real = global.fetch, mails = [];
+  // Resend 만 있으면 여전히 503 — CLIA 메일은 SMTP 만 (Resend 로 대신 보내지 않는다)
+  process.env.RESEND_API_KEY = 'test-placeholder'; process.env.CLIA_MAIL_FROM = 'other@example.test';
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['a@lge.com'] })).json.code, 'no_mail');
+  process.env.PUBLIC_BASE_URL = 'https://clia.example.test';
+  const mails = [];
   let failFor = '';
-  t.mock.method(global, 'fetch', async (url, opt) => {
-    if (String(url) !== 'https://api.resend.com/emails') return real(url, opt);
-    const body = JSON.parse(opt.body);
-    if (body.to[0] === failFor) return new Response('{}', { status: 500 });
-    mails.push(body);
-    return new Response('{"id":"x"}', { status: 200 });
-  });
+  fakeSmtp(t, { onSend: (m) => {
+    if (m.to[0] === failFor) throw Object.assign(new Error('x'), { code: 'EENVELOPE', response: '550 5.1.1 rejected' });
+    mails.push(m);
+  } });
   // 형식 · 개수
   assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: [] })).json.code, 'no_recipients');
   let r = await call('POST', `/api/v1/bulk/jobs/${j.id}/share/mail`, { to: ['ok@lge.com', 'not-an-email', 'x@y'] });
@@ -317,7 +318,7 @@ test('email share: new link per send, one mail per recipient, limits, domains, d
   assert.equal(mails[0].attachments.length, 1);   // 로고 — 붙인 그림 (cid)
   assert.equal(mails[0].attachments[0].content_id, 'clia-lg-logo');
   assert.match(mails[0].html, /src="cid:clia-lg-logo"/);
-  assert.equal(mails[0].from, 'clia@example.test');
+  assert.equal(mails[0].from, 'CLIA Content Hub <clia@example.test>');   // 항상 로그인한 메일함 (SMTP_USER) · 표시 이름 고정
   assert.ok(mails[0].text.includes(`https://clia.example.test/bulk/s/${token}?lang=ko`));
   assert.match(mails[0].text, /제품 수: 3/); assert.match(mails[0].text, /보낸 사람: Owner/); assert.match(mails[0].text, /fixture\.xlsx/);
   assert.ok(!mails[0].text.includes(j.id) && !mails[0].html.includes(j.id), 'mail never carries the job id');

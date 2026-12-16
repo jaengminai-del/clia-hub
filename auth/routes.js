@@ -84,7 +84,8 @@ router.post('/api/v1/auth/peer/account', json, async (req, res) => {
 });
 // 계정 메일 보내기 + 기록 (2026-12-02): 받는 주소마다 성공 · 실패를 서버 로그에 남긴다 (주소는 앞 3글자 + 도메인 · 메일 id · 보낸 방식).
 //   계정이 정해진 메일은 그 계정의 기록(관리자 화면 → 기록)에도 남긴다: 「Email sent · 제목」 / 「Email not sent · 제목」.
-//   보내는 곳은 mail-send.js 한 군데 (Resend 또는 SMTP). 받았다는 뜻이지 받은 편지함에 들어갔다는 뜻은 아니다 (반송 · 스팸은 Resend 화면 / 메일함에서 확인)
+//   보내는 곳은 mail-send.js 한 군데 (LG 메일 SMTP, clia@lge.com 에서만). SMTP 가 없거나 실패하면 안 나가고 실패 종류(code)를 기록에 남긴다.
+//   서버가 받았다는 뜻이지 받은 편지함에 들어갔다는 뜻은 아니다 (반송은 clia@lge.com 메일함에서 확인)
 const mailer = require('../mail-send');
 const maskMail = mailer.maskMail;
 async function deliver(kind, to, mail, target) {
@@ -121,9 +122,9 @@ async function sendAcc(kind, a, req, { to, by, lang } = {}) {
     const m = require('../bulk-mail').buildAccountMail(kind, { ...mailFacts(a, L, by), base: base(req) }, L);
     if (!to) { await deliver(kind, a.email, m, a.id); return true; }
     // 여러 관리자에게 (새 가입 알림): 한 사람이 실패해도 나머지에게는 보낸다 · 계정 기록에는 한 줄 (보낸 수 / 전체)
-    let sent = 0;
-    for (const r of to) { try { await deliver(kind, r, m, null); sent++; } catch (_) {} }
-    if (to.length) store.logEvent('mail', 'system', a.id, { kind, ok: sent > 0, subject: m.subject, sent, of: to.length });
+    let sent = 0, error = '';
+    for (const r of to) { try { await deliver(kind, r, m, null); sent++; } catch (e) { error = String(e.code || 'failed').slice(0, 40); } }
+    if (to.length) store.logEvent('mail', 'system', a.id, { kind, ok: sent > 0, subject: m.subject, sent, of: to.length, ...(sent ? {} : { error }) });
     return sent > 0;
   } catch (e) { if (!e.logged) console.warn('[auth] 메일 실패', kind, e.message); return false; }
 }
@@ -389,14 +390,15 @@ router.post('/api/v1/accounts/:id/set-password', admin, json, async (req, res) =
   const sent = b.send ? await sendAcc(r.account.mustChange ? 'temp_password' : 'password_changed', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
   res.json({ ok: true, sent });
 });
-// 메일 시험 보내기 (관리자, 2026-12-16): 지금 설정된 방식(resend|smtp)으로 한 통 — 받는 주소는 로그인한 관리자 본인 메일만.
-//   응답은 방식 · 성공 여부 · 실패 종류(mail-send.js classify)만. 계정 · 서버 응답 원문은 내주지 않는다
+// 메일 시험 보내기 (관리자, 2026-12-16): SMTP(clia@lge.com)로 한 통 — 받는 주소는 로그인한 관리자 본인 메일만.
+//   응답은 방식 · 성공 여부 · 실패 종류(mail-send.js classify — 예: auth_rejected, smtp_disabled, basic_auth_blocked, aadsts, timeout)만.
+//   비밀번호 · 서버 응답 원문은 내주지 않는다
 const mailTestAt = new Map();   // 관리자 id → 마지막 시각 (10초에 한 번)
 router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
   const to = String((req.body || {}).to || '').trim();
   if (!to || to.toLowerCase() !== String(req.admin.email || '').toLowerCase()) return err(res, { error: 'not_self', status: 403 });
   const transport = mailer.transport();
-  if (!mailer.ready()) return res.status(503).json({ transport, ok: false, error: 'no_mail' });
+  if (!mailer.ready()) return res.status(503).json({ transport, ok: false, error: 'no_smtp' });
   const last = mailTestAt.get(req.admin.id) || 0;
   if (Date.now() - last < 10000) return res.status(429).json({ transport, ok: false, error: 'too_soon' });
   mailTestAt.set(req.admin.id, Date.now());
