@@ -8,6 +8,8 @@ image_crop.py — 이미지 안의 실제 피사체 영역 찾기 (AI 호출 없
   find_badge_crop(image) → {"x","y","w","h"} (0~1 비율) + {"iw","ih"} 또는 None
 """
 import os
+import threading
+import time
 from io import BytesIO
 from typing import Optional
 from urllib.parse import quote
@@ -51,11 +53,42 @@ def fetch_bytes(url: str, timeout: int = 20) -> bytes:
         return r.content
 
 
-def fetch_image(url: str, timeout: int = 20) -> Optional[Image.Image]:
+def _fetch_image(url: str, timeout: int) -> Optional[Image.Image]:
     try:
         return Image.open(BytesIO(fetch_bytes(url, timeout))).convert("RGB")
     except Exception:
         return None
+
+
+# 크롤 3단계 그림 받기 예산 (2026-12-16): 크롤러가 set_budget 으로 켜면 그 시간이 지난 뒤의 그림은 받지 않는다(None — 받기 실패와 같다).
+#   운영 SG OLED83C6PSA: lg.com 줄이 꽉 찬 동안 그림 45장을 차례로 받느라 3단계에서 몇 시간 멈췄다. 한 장이 오래 걸려도 남은 시간까지만 기다린다
+#   (받던 스레드는 daemon 이라 프로세스가 끝나는 것을 막지 않는다). 켜지 않은 곳(A+ · 슬라이스 등)은 예전 그대로
+_deadline: Optional[float] = None
+skipped = 0
+
+
+def set_budget(seconds: Optional[float]) -> None:
+    global _deadline, skipped
+    _deadline = time.monotonic() + seconds if seconds else None
+    skipped = 0
+
+
+def fetch_image(url: str, timeout: int = 20) -> Optional[Image.Image]:
+    global skipped
+    if _deadline is None:
+        return _fetch_image(url, timeout)
+    left = _deadline - time.monotonic()
+    if left <= 0:
+        skipped += 1
+        return None
+    box: dict = {}
+    t = threading.Thread(target=lambda: box.update(im=_fetch_image(url, timeout)), daemon=True)
+    t.start()
+    t.join(left)
+    if t.is_alive():
+        skipped += 1
+        return None
+    return box.get("im")
 
 
 def find_badge_crop(im: Image.Image, min_extent: float = 0.55, min_density: float = 0.6,
