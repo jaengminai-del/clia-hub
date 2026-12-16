@@ -65,16 +65,22 @@ function classify(e) {
 const realMake = (opts) => require('nodemailer').createTransport(opts);
 let makeTransport = realMake;
 let cached = null, cachedKey = '';
-function smtpTransport() {
-  const port = Number(env('SMTP_PORT')) || 587;
-  const key = `${env('SMTP_HOST')}|${port}|${env('SMTP_USER')}|${process.env.SMTP_PASS}`;
-  if (cached && cachedKey === key) return cached;
-  cached = makeTransport({
-    host: env('SMTP_HOST'), port, secure: port === 465, requireTLS: port !== 465,
+const TEST_PORTS = [25, 465, 587, 2525];   // 관리자 mail-test 에서 한 번만 바꿔 볼 수 있는 포트
+// 465 는 처음부터 TLS(secure) · 그 밖은 STARTTLS 필수(requireTLS). plain(25 만, 관리자 mail-test 에서만): STARTTLS 가 있으면 쓰고 없으면 그냥
+function transportOptions(port, plain) {
+  return {
+    host: env('SMTP_HOST'), port, secure: port === 465, requireTLS: port !== 465 && !plain,
     auth: { user: env('SMTP_USER'), pass: process.env.SMTP_PASS },
     connectionTimeout: SMTP_CONNECT_MS, greetingTimeout: SMTP_CONNECT_MS, socketTimeout: SMTP_TOTAL_MS,
     tls: { minVersion: 'TLSv1.2' },
-  });
+  };
+}
+const defaultPort = () => Number(env('SMTP_PORT')) || 587;
+function smtpTransport() {
+  const port = defaultPort();
+  const key = `${env('SMTP_HOST')}|${port}|${env('SMTP_USER')}|${process.env.SMTP_PASS}`;
+  if (cached && cachedKey === key) return cached;
+  cached = makeTransport(transportOptions(port, false));
   cachedKey = key;
   return cached;
 }
@@ -86,8 +92,11 @@ function fail(kind, to) {
   return Object.assign(new Error(`mail not sent: ${kind}`), { code: kind, transport: 'smtp' });
 }
 
-/** 한 통 보내기 (SMTP 만). 안 나가면 { code: 실패 종류, transport: 'smtp' } 가 붙은 Error. */
-async function sendMail(msg) {
+/** 한 통 보내기 (SMTP 만). 안 나가면 { code: 실패 종류, transport: 'smtp' } 가 붙은 Error.
+ *  opts.port · opts.plain 은 관리자 mail-test 전용 (그 한 번만 새 연결 — 운영 발송은 늘 SMTP_PORT · STARTTLS 필수). */
+async function sendMail(msg, opts = {}) {
+  const once = opts.port != null || opts.plain;
+  if (once && (!TEST_PORTS.includes(opts.port) || (opts.plain && opts.port !== 25))) throw Object.assign(new Error('bad port'), { code: 'bad_port', transport: 'smtp' });
   if (!ready()) throw fail('no_smtp', msg.to);
   const mail = {
     from: fromAddr(), to: list(msg.to), cc: list(msg.cc), replyTo: msg.reply_to || msg.replyTo || undefined,
@@ -100,17 +109,17 @@ async function sendMail(msg) {
   let timer;
   try {
     const r = await Promise.race([
-      smtpTransport().sendMail(mail),
+      (once ? makeTransport(transportOptions(opts.port, !!opts.plain)) : smtpTransport()).sendMail(mail),
       new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), SMTP_TOTAL_MS); }),
     ]);
     lastFailure = null;
     return { transport: 'smtp', id: r && r.messageId ? String(r.messageId).slice(0, 200) : undefined };
   } catch (e) {
     const kind = classify(e);
-    if (kind === 'timeout' || kind === 'connect_failed') cached = null;   // 다음 번엔 새 연결
+    if (!once && (kind === 'timeout' || kind === 'connect_failed')) cached = null;   // 다음 번엔 새 연결
     throw fail(kind, msg.to);
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { sendMail, transport, ready, status, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
+module.exports = { sendMail, transport, ready, status, defaultPort, TEST_PORTS, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
   _setTransport: (fn) => { makeTransport = fn || realMake; cached = null; cachedKey = ''; lastFailure = null; } };
