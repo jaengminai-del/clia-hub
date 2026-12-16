@@ -60,7 +60,7 @@ test('admin mail test: admins only, only to their own address (the default when 
   assert.equal(sent.length, 0);
 
   r = await post({ to: 'Boss@LGE.com' }, sid);
-  assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'smtp', ok: true, to: 'Bos***@LGE.com' });
+  assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'smtp', ok: true, port: 587, to: 'Bos***@LGE.com' });
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].to, ['Boss@LGE.com']); assert.equal(sent[0].subject, 'CLIA mail test'); assert.deepEqual(sent[0].from, { name: 'CLIA Content Hub', address: 'box@example.test' });
 
@@ -69,7 +69,7 @@ test('admin mail test: admins only, only to their own address (the default when 
   t.mock.method(Date, 'now', () => t0 + 11000);
   fail = Object.assign(new Error('Invalid login box@example.test'), { code: 'EAUTH', response: '535 5.7.139 Authentication unsuccessful, basic authentication is disabled' });
   r = await post({ to: 'boss@lge.com' }, sid);
-  assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'basic_auth_blocked', to: 'bos***@lge.com' });
+  assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'basic_auth_blocked', port: 587, to: 'bos***@lge.com' });
   assert.doesNotMatch(JSON.stringify(r.json), /box@|535|placeholder/);
   fail = null;
 
@@ -77,7 +77,7 @@ test('admin mail test: admins only, only to their own address (the default when 
   let at = 22000;
   const tick = () => { at += 11000; Date.now.mock.mockImplementation(() => t0 + at); };
   tick(); r = await post({}, sid);
-  assert.deepEqual(r.json, { transport: 'smtp', ok: true, to: 'bos***@lge.com' }); assert.deepEqual(sent.at(-1).to, ['boss@lge.com']);
+  assert.deepEqual(r.json, { transport: 'smtp', ok: true, port: 587, to: 'bos***@lge.com' }); assert.deepEqual(sent.at(-1).to, ['boss@lge.com']);
   assert.deepEqual(sent.at(-1).from, { name: 'CLIA Content Hub', address: 'box@example.test' }, 'sender never changes');
 
   // SMTP 가 없으면 Resend 키가 있어도 안 나간다 — 503 no_smtp (다른 길로 대신 보내지 않음)
@@ -87,6 +87,71 @@ test('admin mail test: admins only, only to their own address (the default when 
   t.mock.method(global, 'fetch', async (u) => { resend.push(String(u)); return new Response('{}'); });
   tick();
   r = await post({ to: 'boss@lge.com' }, sid);
-  assert.equal(r.status, 503); assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'no_smtp' });
+  assert.equal(r.status, 503); assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'no_smtp', port: 587 });
   assert.equal(resend.length, 0);
+});
+
+test('admin mail test port: 25 / 465 / 587 / 2525 once only, 465 is TLS from the start, mode=plain only on 25; failures keep their kinds', async (t) => {
+  const { post, boss } = await setup(t);
+  Object.assign(process.env, { SMTP_HOST: 'mail.example.test', SMTP_USER: 'box@example.test', SMTP_PASS: 'test-placeholder' });
+  const opts = [], sent = [];
+  let fail = null;
+  mailer._setTransport((o) => { opts.push(o); return { sendMail: async (m) => { if (fail) throw fail; sent.push(m); return { messageId: '<id@example.test>' }; } }; });
+  const logs = [];
+  t.mock.method(console, 'warn', (...a) => logs.push(a.join(' '))); t.mock.method(console, 'log', (...a) => logs.push(a.join(' ')));
+  const sid = store.newSession(boss.id);
+  const t0 = Date.now();
+  let at = 0;
+  t.mock.method(Date, 'now', () => t0 + at);
+  const send = async (body) => { at += 11000; return post(body, sid); };
+
+  // 허용 값만 (그 밖은 400 — 보내지 않는다)
+  for (const port of [24, 443, '587x', 0, 99999]) {
+    const r = await send({ port });
+    assert.equal(r.status, 400, String(port)); assert.equal(r.json.code, 'bad_port');
+  }
+  for (const body of [{ mode: 'plain' }, { port: 587, mode: 'plain' }, { port: 465, mode: 'plain' }, { port: 25, mode: 'tls' }]) {
+    const r = await send(body);
+    assert.equal(r.status, 400, JSON.stringify(body)); assert.equal(r.json.code, 'bad_mode');
+  }
+  assert.equal(sent.length, 0); assert.equal(opts.length, 0);
+
+  // 포트별 접속 방식 (그 한 번만 새 연결)
+  const cases = [[25, { secure: false, requireTLS: true }], [465, { secure: true, requireTLS: false }], [587, { secure: false, requireTLS: true }], [2525, { secure: false, requireTLS: true }]];
+  for (const [port, want] of cases) {
+    const r = await send({ port: String(port) });
+    assert.deepEqual(r.json, { transport: 'smtp', ok: true, port, to: 'bos***@lge.com' });
+    const o = opts.at(-1);
+    assert.equal(o.port, port); assert.equal(o.host, 'mail.example.test'); assert.equal(o.secure, want.secure, String(port)); assert.equal(o.requireTLS, want.requireTLS, String(port));
+    assert.equal(o.connectionTimeout, 15000);
+  }
+  // 25 + mode=plain: STARTTLS 를 강제하지 않는다 (있으면 nodemailer 가 쓴다)
+  let r = await send({ port: 25, mode: 'plain' });
+  assert.deepEqual(r.json, { transport: 'smtp', ok: true, port: 25, to: 'bos***@lge.com' });
+  assert.equal(opts.at(-1).secure, false); assert.equal(opts.at(-1).requireTLS, false); assert.notEqual(opts.at(-1).ignoreTLS, true);
+  assert.deepEqual(sent.at(-1).from, { name: 'CLIA Content Hub', address: 'box@example.test' }, 'sender never changes');
+
+  // 운영 발송은 그대로: SMTP_PORT(기본 587) · STARTTLS 필수 — 시험 포트가 남지 않는다
+  const n = opts.length;
+  await mailer.sendMail({ to: ['x@example.test'], subject: 'S', text: 't' });
+  await mailer.sendMail({ to: ['x@example.test'], subject: 'S', text: 't' });
+  assert.equal(opts.length, n + 1, 'production transport is created once and reused');
+  assert.equal(opts.at(-1).port, 587); assert.equal(opts.at(-1).requireTLS, true);
+  // plain 은 25 에서만 · 허용 밖 포트는 mail-send 에서도 거절
+  for (const o of [{ port: 587, plain: true }, { port: 443 }]) await assert.rejects(mailer.sendMail({ to: ['x@example.test'], subject: 'S', text: 't' }, o), (e) => e.code === 'bad_port');
+
+  // 실패 종류: 연결 실패 · 시간 초과 · 로그인 거부가 구분된다 (port 도 함께)
+  for (const [err, kind] of [
+    [Object.assign(new Error('connect ECONNREFUSED 10.0.0.1:2525'), { code: 'ESOCKET' }), 'connect_failed'],
+    [Object.assign(new Error('Connection timeout'), { code: 'ETIMEDOUT' }), 'timeout'],
+    [Object.assign(new Error('Invalid login: 535 Authentication failed'), { code: 'EAUTH', responseCode: 535, response: '535 Authentication failed' }), 'auth_rejected'],
+  ]) {
+    fail = err;
+    r = await send({ port: 2525 });
+    assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: kind, port: 2525, to: 'bos***@lge.com' });
+  }
+  fail = null;
+  const all = logs.join('\n');
+  assert.match(all, /mail test failed via=smtp port=2525 auth_rejected/);
+  assert.doesNotMatch(all, /test-placeholder|box@example\.test|boss@lge\.com/, 'no password, no full addresses in logs');
 });
