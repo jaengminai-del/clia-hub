@@ -192,12 +192,12 @@ test('campaign request changes needs picked contents + a note', async (t) => {
   assert.equal(c.contents.banner.versions[0].comments.at(-1).text, 'Use the new key visual');
 });
 
-test('page: one file, CLIA css, no external script, OBS opened in a new tab with from=clia, message only from the OBS origin', () => {
+test('page: one file, CLIA css, no external script, OBS inside CLIA (iframe) with from=clia, message only from the OBS origin', () => {
   const html = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
   assert.match(html, /\/shared\/clia-ui\.css/);
   assert.doesNotMatch(html, /<script[^>]+src="https?:/, 'no CDN scripts');
-  assert.match(html, /window\.open\(/);
+  assert.match(html, /<iframe src=/, 'OBS shows inside CLIA');
+  assert.doesNotMatch(html, /window\.open\(/, 'no new tab for OBS');
   assert.match(html, /from=clia&origin=/);
   assert.match(html, /e\.origin !== obsOrigin/);
-  assert.doesNotMatch(html, /<iframe/i, 'OBS is not embedded');
 });

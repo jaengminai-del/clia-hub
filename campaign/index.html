@@ -9,8 +9,9 @@
   캠페인 (2026-12-16, 스테이징 1차 — 계정이 켜져 있을 때만. API: campaigns-routes.js · 저장: campaigns-store.js)
   요청자(매니저): 캠페인 등록 (기간 · 제품 LG.com URL · 만들 콘텐츠) → 검수 (콘텐츠별 승인 · 그림에 핀 코멘트 · 수정 요청 · 캠페인 승인 · 되돌리기)
   제작자(에디터): 내 작업 → 빌더 페이지 4개 (Gallery · Shop-in-shop · Banner = Retail OBS 새 탭 / PDP = CLIA PDP) → 결과물 칸 채우기 → 검수 요청
-  OBS 는 단독 새 탭 (원래 크기 그대로). ?builder=…&from=clia&origin=… 는 OBS 쪽 제안 — 받아 주면 OBS 에서 내려받은 파일이 postMessage 로 여기 결과물 칸에 들어온다.
-  받아 주기 전에는 OBS 가 홈에서 열리고, 내려받은 PNG / ZIP 을 끌어다 놓는다.
+  OBS 는 CLIA 안에 (2026-12-16 장혁님 — 새 탭 X): 빌더 페이지 = 위 정보 바 + OBS 칸(최대) + 결과물 서랍 + 전체 화면. iframe 은 다시 그려도 그대로.
+  ?builder=…&from=clia&origin=… 는 OBS 쪽 제안 — 받아 주면 OBS 에서 내려받은 파일이 postMessage(parent) 로 서랍 칸에 들어온다.
+  받아 주기 전에는 OBS 가 홈에서 열리고, 내려받은 PNG / ZIP 을 서랍에 끌어다 놓는다.
   어드민은 요청자 · 제작자 화면을 오갈 수 있다 (토글). 뷰어는 보기만.
   모양은 clia-ui.css 토큰 · 클래스만. 아래 style 은 배치 + bulk-review.css 칩 · 핀 값 복사 (공통 파일은 안 바꿈).
   주소: /campaign/#campaigns | #new | #review/CMP-1 | #work/CMP-1 | #b/banner/CMP-1   ·   ?obs=<OBS 주소> 로 OBS 주소 바꾸기 (테스트용)
@@ -66,6 +67,23 @@
 .mk-role a.on{background:#fff;color:var(--clia-gray-900);box-shadow:0 1px 2px rgba(38,38,38,.15)}
 .clia-modal textarea{width:100%;min-height:90px;padding:10px 14px;border:1px solid var(--clia-gray-300);border-radius:10px;font:14px var(--clia-font);box-sizing:border-box}
 .mk-busy{opacity:.6;pointer-events:none}
+/* OBS 빌더 페이지 (2026-12-16 장혁님: CLIA 안에 OBS) — OBS 칸 최대 · 결과물은 서랍 · 레일 숨김 · 전체 화면 */
+body.mk-obs .clia-rail{display:none}
+.mk-bbar{position:fixed;top:64px;left:0;right:0;z-index:160;display:flex;align-items:center;gap:10px;height:52px;padding:0 12px;background:#fff;border-bottom:1px solid var(--clia-gray-200);min-width:0;box-sizing:border-box}
+.mk-bbar .ttl{font-size:16px;white-space:nowrap}
+.mk-bbar .info{display:flex;gap:16px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;font-size:13px;margin-left:6px}
+.mk-bbar .info .k{color:var(--clia-gray-500)}
+.mk-bbar .clia-btn.on{border-color:var(--clia-gray-900);color:var(--clia-gray-900)}
+@media (max-width:1600px){.mk-bbar .mk-mkt{display:none}}
+#obsHost{position:fixed;top:116px;left:0;right:0;bottom:0;z-index:150;background:#fff}
+#obsHost iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+.mk-drawer{position:fixed;top:116px;right:0;bottom:0;width:340px;z-index:170;background:#fff;border-left:1px solid var(--clia-gray-200);box-shadow:-12px 0 32px rgba(38,38,38,.12);transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility .2s;overflow:auto}
+.mk-drawer.open{transform:none;visibility:visible}
+.mk-exit{display:none}
+body.mk-full .topbar,body.mk-full .mk-bbar,body.mk-full .mk-drawer{display:none}
+body.mk-full #obsHost{top:0;z-index:260}
+body.mk-full .mk-exit{display:inline-flex;position:fixed;top:12px;right:16px;z-index:270;box-shadow:0 4px 16px rgba(38,38,38,.18)}
+@media (prefers-reduced-motion:reduce){.mk-drawer{transition:none}}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
@@ -77,6 +95,7 @@
 <nav class="clia-rail"><div class="clia-rail-in" id="rail"></div></nav>
 <main class="clia-page-body" id="app"><div class="mk-empty">Loading…</div></main>
 <div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true"><div class="clia-modal-box" id="dlgBox"></div></div>
+<div id="obsHost" hidden></div>
 <div class="mk-toast" id="toast" hidden role="status"></div>
 <script src="/shared/clia-account.js"></script>
 <script>
@@ -119,7 +138,7 @@ const errText = e => ERR[e.code] || 'Something went wrong. Try again.';
 
 /* ── 상태 ── */
 let ME = null, CORPS = [], LIST = [];
-const UI = { view: null, kind: null, ver: null, pin: null, obsWin: {}, draft: null };
+const UI = { view: null, kind: null, ver: null, pin: null, draft: null, drawer: false, full: false, obsKey: '' };
 const camp = id => LIST.find(c => c.id === id);
 const corpCode = id => (CORPS.find(c => c.id === id) || {}).code || String(id).toUpperCase();
 function put(c) { const i = LIST.findIndex(x => x.id === c.id); if (i < 0) LIST.unshift(c); else LIST[i] = c; }
@@ -283,24 +302,30 @@ function vBuilder(kind, id) {
 ${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK' : 'Size?'}</span>${locked ? '' : `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove">×</button>`}` : locked ? '' : `<label class="det-btn" style="display:inline-flex;align-items:center;cursor:pointer">Add<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${s.id}"></label>`}</div>`; };
   const rows = slots.map(s => fileRow(s, d.find(x => x.slot === s.id))).join('') + extra.map(f => fileRow(null, f)).join('');
   const fix = ct.status === 'changes' && v ? v.comments.map((m, i) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${i + 1}</span><span>${esc(m.text)}</span></div>`).join('') : '';
-  const w = UI.obsWin[kind], open = w && !w.closed;
   const prods = c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('');
-  const make = B.obs ? `<div class="clia-card"><div class="clia-card-hd"><b>Make in Retail OBS</b></div><div class="mk-pad" style="display:flex;flex-direction:column;gap:14px">
-<div class="mk-obsopen"><div><b style="font-size:16px">${esc(B.obsName)}</b><br><span class="mk-note">Opens the standalone OBS in a new tab. Same size as using OBS on its own.</span></div>
-<button class="clia-btn primary" type="button" data-obsopen="${kind}">${open ? 'Go to OBS tab ↗' : 'Open OBS ↗'}</button></div>
-${open ? `<div class="mk-live"><i></i>OBS is open in another tab · files you Download there land in Output here</div>` : ''}
-<ol class="mk-steps"><li><b>Open OBS</b> — new tab</li><li><b>Paste product URLs</b> — <button class="det-btn" type="button" data-copyurls>Copy URLs</button> ${c.products.length} products</li><li><b>Download in OBS</b> — the file comes back to Output, or drop the PNG / ZIP there</li><li><b>Send for review</b></li></ol></div></div>`
-    : `<div class="clia-card"><div class="clia-card-hd"><b>Make in CLIA PDP</b></div><div class="mk-pad"><div class="mk-obsopen"><div><b style="font-size:16px">CLIA PDP (bulk)</b><br><span class="mk-note">PDP stays in CLIA PDP. Export there, then add the files to Output.</span></div><a class="clia-btn primary" href="/bulk/" target="_blank" rel="noopener">Open CLIA PDP ↗</a></div></div></div>`;
-  return `<div class="clia-page-hd"><a class="clia-btn" href="#work/${c.id}">← Campaign</a><h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${ME.canProduce ? `<button class="clia-btn primary" type="button" data-send ${ready ? '' : 'disabled'}>Send for review · v${(v ? v.n : 0) + 1}</button>` : ''}</div>
+  const sendB = ME.canProduce ? `<button class="clia-btn ${B.obs ? 'sm ' : ''}primary" type="button" data-send ${ready ? '' : 'disabled'}>Send for review · v${(v ? v.n : 0) + 1}</button>` : '';
+  const outBody = `${fix ? `<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
+${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0">${ct.status === 'approved' ? 'Approved — nothing to change.' : 'In review — wait for the requester.'}</div>` : ''}
+<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px">${locked ? '' : `<label class="mk-drop" data-drop>Drop PNG / ZIP<br><span class="mk-note">${B.obs ? 'or Download in the builder — it lands here' : 'exported from CLIA PDP'}</span><input type="file" accept="image/png,image/jpeg,image/webp,.zip" multiple hidden data-up></label>`}${rows}</div>`;
+  const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+  if (B.obs) {   // CLIA 안에 OBS (iframe 은 #obsHost 에 두고 다시 그려도 그대로 — 빌더 안 작업이 날아가지 않게)
+    const I = (k, val) => `<span><span class="k">${k}</span> <b>${val}</b></span>`;
+    UI.obsWant = { key: kind + '|' + c.id, src: obsUrl(kind), title: B.obsName };
+    return `<div class="mk-bbar"><a class="clia-btn sm" href="#work/${c.id}">← Campaign</a><b class="ttl">${B.title}</b>${chip(ct.status)}
+<span class="info"><select class="clia-input clia-select" data-bcamp style="width:200px;height:32px;font-size:13px" aria-label="Campaign">${opts}</select>${I('Period', `${md(c.start)} – ${md(c.end)}`)}<span class="mk-mkt">${I('Market', esc(c.market))}</span>${I('Size', esc(KINDS[kind].hint))}${I('Products', c.products.length)}<button class="det-btn" type="button" data-copyurls title="${esc(c.products.map(p => p.model).join(', '))}">Copy URLs</button></span>
+<span style="flex:1"></span>
+<button class="clia-btn sm${UI.drawer ? ' on' : ''}" type="button" data-drawer aria-expanded="${UI.drawer}">Output ${filled} / ${slots.length}${bad ? ' · !' : ''}</button>
+<button class="clia-btn sm" type="button" data-full title="Full screen (Esc to exit)">Full screen</button>${sendB}</div>
+<aside class="mk-drawer${UI.drawer ? ' open' : ''}" id="outCard" aria-hidden="${!UI.drawer}"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}<button class="mk-x" data-drawer aria-label="Close">×</button></div>${outBody}</aside>
+<button class="clia-btn mk-exit" type="button" data-full>Exit full screen · Esc</button>`;
+  }
+  return `<div class="clia-page-hd"><a class="clia-btn" href="#work/${c.id}">← Campaign</a><h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${sendB}</div>
 <div class="mk-bgrid"><div class="mk-col">
-<div class="clia-card"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Campaign</b><select class="clia-input clia-select" data-bcamp style="width:260px;height:32px;font-size:13px;margin-left:auto" aria-label="Campaign">${has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
+<div class="clia-card"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Campaign</b><select class="clia-input clia-select" data-bcamp style="width:260px;height:32px;font-size:13px;margin-left:auto" aria-label="Campaign">${opts}</select></div>
 <div class="mk-pad"><dl class="mk-kvrow"><div><dt>Period</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Size</dt><dd>${esc(KINDS[kind].hint)}</dd></div><div><dt>Review by</dt><dd>${md(c.reviewBy)}</dd></div></dl></div>
 <div class="mk-pad" style="padding-top:0"><span class="mk-label">Products · ${c.products.length}</span><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${prods}</div></div></div>
-${make}</div>
-<div class="clia-card" id="outCard"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}</div>
-${fix ? `<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
-${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0">${ct.status === 'approved' ? 'Approved — nothing to change.' : 'In review — wait for the requester.'}</div>` : ''}
-<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px">${locked ? '' : `<label class="mk-drop" data-drop>Drop PNG / ZIP<br><span class="mk-note">${B.obs ? 'or Download in the OBS tab — it lands here' : 'exported from CLIA PDP'}</span><input type="file" accept="image/png,image/jpeg,image/webp,.zip" multiple hidden data-up></label>`}${rows}</div></div></div>`;
+<div class="clia-card"><div class="clia-card-hd"><b>Make in CLIA PDP</b></div><div class="mk-pad"><div class="mk-obsopen"><div><b style="font-size:16px">CLIA PDP (bulk)</b><br><span class="mk-note">PDP stays in CLIA PDP. Export there, then add the files to Output.</span></div><a class="clia-btn primary" href="/bulk/" target="_blank" rel="noopener">Open CLIA PDP ↗</a></div></div></div></div>
+<div class="clia-card" id="outCard"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}</div>${outBody}</div></div>`;
 }
 
 /* ── ZIP 풀기 (브라우저 DecompressionStream · 외부 스크립트 없음) ── */
@@ -339,16 +364,16 @@ async function addFiles(list, slot) {
       catch (e) { lastErr = e; }
     }
   } finally { $('app').classList.remove('mk-busy'); }
+  if (okN) UI.drawer = true;
   render();
   toast(lastErr ? `${okN} added · ${errText(lastErr)}` : `${okN} file${okN > 1 ? 's' : ''} added to ${KINDS[kind].label}`);
 }
-// OBS 탭에서 내려받기 → 파일이 여기로 (OBS 쪽 제안 변경이 들어간 뒤)
+// CLIA 안 OBS 에서 내려받기 → 파일이 여기로 (OBS 쪽 제안 변경이 들어간 뒤: 프레임 안이면 parent 로 postMessage)
 window.addEventListener('message', e => {
   if (!obsOrigin || e.origin !== obsOrigin || !e.data || e.data.type !== 'obs.output' || !(e.data.blob instanceof Blob)) return;
   const k = Object.keys(BUILDERS).find(x => BUILDERS[x].obs === e.data.builder);
   if (k && k !== UI.bkind && UI.bkind) { toast(`File from ${BUILDERS[k].title} — open that builder page to add it`); return; }
   addFiles([new File([e.data.blob], e.data.fileName || 'output.png', { type: e.data.blob.type })]);
-  try { window.focus(); } catch (_) {}
 });
 
 /* ── 그리기 ── */
@@ -360,8 +385,27 @@ function render() {
   if (!allowed.includes(r[0]) || (r[0] === 'b' && !BUILDERS[r[1]])) { r = [allowed[0]]; history.replaceState(null, '', '#' + r[0]); }
   if (r[0] !== 'b') UI.bkind = null;
   chrome(r);
+  UI.obsWant = null;
   $('app').innerHTML = r[0] === 'campaigns' ? vCampaigns() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : r[0] === 'work' ? vWork(r[1]) : vBuilder(r[1], r[2]);
+  obsFrame(UI.obsWant);
 }
+// OBS iframe: 같은 빌더 · 같은 캠페인이면 그대로 둔다. 다른 화면으로 가도 숨기기만 (돌아오면 하던 그대로)
+function obsFrame(want) {
+  const host = $('obsHost');
+  document.body.classList.toggle('mk-obs', !!want);
+  if (!want) { host.hidden = true; if (UI.full) setFull(false); return; }
+  if (UI.obsKey !== want.key) { host.innerHTML = `<iframe src="${esc(want.src)}" title="${esc(want.title)}" allow="clipboard-read; clipboard-write; fullscreen"></iframe>`; UI.obsKey = want.key;
+    const [k, id] = want.key.split('|'), c = camp(id);
+    if (c && c.contents[k] && c.contents[k].status === 'not_started' && ME.canProduce) api(`/api/v1/campaigns/${id}/contents/${k}/start`, { method: 'POST', body: {} }).then(j => { put(j.campaign); render(); }).catch(() => {}); }
+  host.hidden = false;
+}
+// 전체 화면: 브라우저 전체 화면 (포커스가 OBS 안에 있어도 Esc 가 먹는다). 막히면 화면 안 전체 화면만
+function setFull(on) {
+  UI.full = on; document.body.classList.toggle('mk-full', on);
+  if (on) { const p = document.documentElement.requestFullscreen && document.documentElement.requestFullscreen(); if (p) p.catch(() => {}); toast('Full screen · Esc to exit'); }
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && UI.full) setFull(false); });
 const dlg = $('dlg'), dlgBox = $('dlgBox');
 function modal(html, onOk, okText) {
   dlgBox.innerHTML = html + `<div class="clia-err" role="alert"></div><div class="clia-modal-acts"><button class="clia-btn" type="button" data-dx>Cancel</button><button class="clia-btn primary" type="button" data-dok>${okText || 'OK'}</button></div>`;
@@ -376,7 +420,7 @@ async function act(path, body, msg) {
 }
 const app = $('app');
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-obsopen],[data-copyurls],[data-paste],[data-rm],[data-register],[data-fill]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-copyurls],[data-paste],[data-rm],[data-register],[data-fill]');
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
   const base = c ? `/api/v1/campaigns/${c.id}` : '';
   if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); location.hash = t.dataset.role === 'requester' ? 'campaigns' : 'work'; render(); }
@@ -404,8 +448,8 @@ document.addEventListener('click', async e => {
   else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); location.hash = 'work/' + c.id; } catch (_) {} }
   else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => c.contents[x].draft.length) }, 'Sent for review').catch(() => {});
   else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
-  else if (t.dataset.obsopen) { const k = t.dataset.obsopen, w = UI.obsWin[k]; if (w && !w.closed) w.focus(); else UI.obsWin[k] = window.open(obsUrl(k), 'clia-obs-' + k);
-    if (c && c.contents[k] && c.contents[k].status === 'not_started' && ME.canProduce) act(`${base}/contents/${k}/start`).catch(() => {}); else render(); }
+  else if ('drawer' in t.dataset) { UI.drawer = !UI.drawer; render(); }
+  else if ('full' in t.dataset) setFull(!UI.full);
   else if ('copyurls' in t.dataset) { const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('paste' in t.dataset) modal(`<h3>Paste LG.com URLs</h3><p class="mk-muted" style="margin:0">One product page per line. Only https://www.lg.com/… pages.</p><textarea placeholder="https://www.lg.com/th/…"></textarea>`,
     b => { const add = parseUrls(b.querySelector('textarea').value); if (!add.length) { b.querySelector('.clia-err').textContent = 'No LG.com product URLs found.'; return false; }
@@ -430,10 +474,8 @@ app.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'
 app.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
 app.addEventListener('drop', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.remove('over'); addFiles([...e.dataTransfer.files]); } });
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.hidden = true; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !dlg.hidden) dlg.hidden = true; });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!dlg.hidden) dlg.hidden = true; else if (UI.full) setFull(false); } });
 window.addEventListener('hashchange', async () => { UI.pin = null; render(); try { await refresh(); render(); } catch (_) {} });   // 화면을 옮길 때마다 최신으로
-// OBS 탭을 닫으면 표시를 지운다
-setInterval(() => { const ks = Object.keys(UI.obsWin).filter(k => UI.obsWin[k] && UI.obsWin[k].closed); if (ks.length) { ks.forEach(k => delete UI.obsWin[k]); if (UI.bkind) render(); } }, 1500);
 // 다른 사람이 바꾼 것 — 탭으로 돌아오면 다시 읽기
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && ME && !UI.pin && dlg.hidden) { try { await refresh(); render(); } catch (_) {} } });
 
