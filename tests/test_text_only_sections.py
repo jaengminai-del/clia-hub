@@ -83,7 +83,8 @@ class PlaceholderAndEmpty(unittest.TestCase):
             {"order": 1, "text": "## Widened Touch Pad\nlorem ipsum dolor sit amet, consectetuer", "media": [],
              "text_roles": [{"role": "headline", "text": "Widened Touch Pad"},
                             {"role": "body", "text": "Lorem ipsum dolor sit amet, consectetuer adipiscing elit"}]},
-            {"order": 2, "layout_type": "card_row", "media": [], "cards": [
+            {"order": 2, "layout_type": "card_row", "media": [], "item_group": True,
+             "group_heading": "lorem ipsum dolor sit amet, consectetuer", "cards": [
                 {"img": "https://x/a.jpg", "text": "## Expanded Keycaps\nLorem ipsum dolor sit amet"}]},
         ]}
         blocks = build_blocks(m, self.RULES)
@@ -92,6 +93,7 @@ class PlaceholderAndEmpty(unittest.TestCase):
         self.assertEqual([r["text"] for r in sec["text_roles"]], ["Widened Touch Pad"])
         card = next(b for b in blocks if b["kind"] == "card_row")["cards"][0]
         self.assertEqual(card["text"], "## Expanded Keycaps")
+        self.assertEqual(next(b for b in blocks if b["kind"] == "card_row")["heading"], "", "묶음 제목 (TH XBOOM Go PL7)")
 
     def test_section_with_nothing_left_is_not_drawn(self):
         m = {"sections": [

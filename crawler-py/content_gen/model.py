@@ -228,12 +228,14 @@ PLACEHOLDER_RE = re.compile(r"lorem\s+ipsum", re.I)
 
 
 def _strip_placeholder(item: dict) -> dict:
-    """섹션·카드의 text · text_roles 에서 자리표시 줄만 뺀다 (나머지 글·이미지는 그대로)."""
+    """섹션·카드의 text · text_roles · 묶음 제목(group_heading · heading)에서 자리표시 줄만 뺀다 (나머지 글·이미지는 그대로)."""
     text = item.get("text") or ""
     roles = item.get("text_roles")
-    if not PLACEHOLDER_RE.search(text) and not any(PLACEHOLDER_RE.search(r.get("text") or "") for r in roles or []):
+    heads = [k for k in ("group_heading", "heading") if PLACEHOLDER_RE.search(item.get(k) or "")]
+    if not heads and not PLACEHOLDER_RE.search(text) and not any(PLACEHOLDER_RE.search(r.get("text") or "") for r in roles or []):
         return item
-    out = dict(item, text="\n".join(l for l in text.split("\n") if not PLACEHOLDER_RE.search(l)).strip())
+    out = dict(item, text="\n".join(l for l in text.split("\n") if not PLACEHOLDER_RE.search(l)).strip(),
+               **{k: "" for k in heads})
     if roles is not None:
         out["text_roles"] = [r for r in roles if not PLACEHOLDER_RE.search(r.get("text") or "")]
     return out
