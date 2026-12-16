@@ -117,7 +117,8 @@
       "product_gallery"
     ],
     "skip_disclaimer": true,
-    "drop_text_only_sections": true,
+    "drop_text_only_sections": false,
+    "_drop_text_only_note": "false = 이미지 없이 글만 있는 섹션도 그린다 (2026-12-16 장혁님 (b) — SG 옛 아코디언형 40uf670t 등: lg.com 기능 소개가 글뿐이라 coverage 는 들어감인데 미리보기·셀 내보내기에서 빠졌음). true 로 되돌리면 예전처럼 뺀다",
     "max_card_columns": 4,
     "text_alignment": "center",
     "legacy_gallery_path_filter": false,

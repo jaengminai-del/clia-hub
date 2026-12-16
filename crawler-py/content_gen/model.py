@@ -222,12 +222,33 @@ def _carry_section_titles(sections: list) -> list:
     return out
 
 
+# lg.com 작성 중 자리표시 글 — 페이지에 보이지 않는다 (aem_model_sl 도 같은 블록을 뺀다). 글만 있는 섹션을 그리면서
+# (Shopee·Lazada drop_text_only_sections=false, 2026-12-16) 그 섹션·카드에 섞인 자리표시 줄이 그대로 나오지 않게 — 이미 크롤한 미러에도
+PLACEHOLDER_RE = re.compile(r"lorem\s+ipsum", re.I)
+
+
+def _strip_placeholder(item: dict) -> dict:
+    """섹션·카드의 text · text_roles · 묶음 제목(group_heading · heading)에서 자리표시 줄만 뺀다 (나머지 글·이미지는 그대로)."""
+    text = item.get("text") or ""
+    roles = item.get("text_roles")
+    heads = [k for k in ("group_heading", "heading") if PLACEHOLDER_RE.search(item.get(k) or "")]
+    if not heads and not PLACEHOLDER_RE.search(text) and not any(PLACEHOLDER_RE.search(r.get("text") or "") for r in roles or []):
+        return item
+    out = dict(item, text="\n".join(l for l in text.split("\n") if not PLACEHOLDER_RE.search(l)).strip(),
+               **{k: "" for k in heads})
+    if roles is not None:
+        out["text_roles"] = [r for r in roles if not PLACEHOLDER_RE.search(r.get("text") or "")]
+    return out
+
+
 def build_blocks(mirror: dict, rules: dict) -> list:
     """mirror → 블록 목록 (화면 순서)."""
     skip_layouts = set(rules.get("skip_layouts") or [])
     sections = [s for s in mirror.get("sections", []) if s.get("layout_type") not in skip_layouts]
     # 표 없는 규격 영역(치수 도면만)에 남은 탭 이름('สรุป' 등)은 그리지 않는다 — 이미 크롤한 결과에도 적용
     sections = [dict(s, text="", text_roles=[]) if spec_tab_label_only(s) else s for s in sections]
+    sections = [dict(_strip_placeholder(s), cards=[_strip_placeholder(c) for c in s["cards"]]) if s.get("cards")
+                else _strip_placeholder(s) for s in sections]
     sections = _drop_gallery_media(sections, bool(rules.get("legacy_gallery_path_filter")))
     # PC · 모바일 짝(이름) · LG 구독 홍보 빼기 · 앞 섹션의 그림 다시 붙이지 않기 — 이미 크롤한 미러에도 (2026-12-14, pdp_clean)
     sections, _ = pdp_clean.clean_sections(sections)
@@ -263,6 +284,8 @@ def build_blocks(mirror: dict, rules: dict) -> list:
         has_media = bool(usable_media(s))
         if rules.get("drop_text_only_sections", True) and not has_media and not (rules.get("v2") and s.get("intro")):
             continue
+        if not has_media and not (s.get("text") or "").strip() and not any(r.get("text") for r in s.get("text_roles") or []):
+            continue                     # 글도 이미지도 없는 섹션 (자리표시만 있던 것 등) — 빈 칸을 그리지 않는다
         # KV: 문서 최상단의 첫 히어로(이미지 보유)
         kv = False
         if not kv_seen and has_media and s.get("layout_type") in ("hero_full_width", "text_over_image"):
