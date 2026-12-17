@@ -169,7 +169,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 async function settle(srcs, waitMs = 120000) {
   const until = Date.now() + waitMs;
-  const left = new Set([...new Set(srcs || [])].filter((s) => lgUrl(s)));
+  const left = new Set([...new Set(srcs || [])].filter((s) => { const u = lgUrl(s); return u && !isVideo(u); }));   // 동영상은 받지 않는다 (2026-12-17)
   const out = { got: [], gone: [], fail: [] };
   for (let round = 0; left.size; round++) {
     const res = await Promise.all([...left].map((s) => module.exports.get(s).then(() => [s, null], (e) => [s, e])));
@@ -186,9 +186,19 @@ async function settle(srcs, waitMs = 120000) {
   return out;
 }
 /** HTML 안의 lg.com 이미지 주소 (src · data-src) */
+// 동영상 파일 (2026-12-17) — 이미지 사본으로 받지 않는다
+const VIDEO_RE = /\.(mp4|webm|mov|m4v|m3u8)$/i;
+const isVideo = (u) => VIDEO_RE.test(u.pathname);
+// 그림 안의 lg.com 이미지 주소 (src · data-src 속성만).
+//   (2026-12-17) 예전 식은 앞 글자를 보지 않아 동영상 섹션 포스터의 data-video-src="….mp4" 까지 이미지로 잡았다 →
+//   미리 받기가 mp4 를 받느라 매번 120초 상한까지 기다렸다 (운영 12-15: SG 벌크 여러 행 'images … 12xxxx', TEST-173b 85QNED70BSA 134초).
+//   mp4 는 그림에 쓰이지 않고(포스터 이미지가 그려진다) 이미지로 저장도 안 돼 다음에도 또 받으러 갔다.
 function lgSrcs(html) {
   const urls = new Set();
-  for (const m of String(html || '').matchAll(/(?:src|data-src)="(https:\/\/[^"]+)"/g)) { const u = lgUrl(m[1].replace(/&amp;/g, '&')); if (u) urls.add(u.href); }
+  for (const m of String(html || '').matchAll(/(?:^|[\s"'<])(?:src|data-src)\s*=\s*"(https:\/\/[^"]+)"/g)) {
+    const u = lgUrl(m[1].replace(/&amp;/g, '&'));
+    if (u && !isVideo(u)) urls.add(u.href);
+  }
   return [...urls];
 }
 /**
