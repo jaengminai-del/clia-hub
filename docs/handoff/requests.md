@@ -22,6 +22,7 @@
   - 제작자 send → 요청자에게.
   - 검토 결과 → 보낸 제작자에게.
   - 스테이징은 허용 도메인 밖으로는 메일을 보내지 않음.
+- **Home** (`#home`): 지금 내가 검토할 요청만 보여 줌 (마감 이른 순). 아래 숫자 버튼(In production / Overdue / Done / See all)을 누르면 그 필터가 걸린 Requests로 감. 범위는 Requests 기본과 같음: Manager는 내 것만, Admin과 Viewer는 전체. 메뉴 숫자도 이 목록과 같음. Viewer는 "View only" 한 줄과 In review 숫자만.
 - **Requests 페이지** (`#requests`, 예전 `#mine`도 여기로 옴): 요청마다 카드 하나.
   - 카드 내용: 다음 할 일 한 줄 · 진행 막대 · 컨텐츠별 상태/마감/버전 · 마지막 활동.
   - 필터 칩: All / Waiting for you / In production / Overdue / Done.
@@ -34,7 +35,8 @@
 ## 아직 안 한 것 / 확인 못 한 것
 - 스테이징에서 실제 계정으로 로그인해 써보기.
 - 실제 lg.com 제품 가져오기, 실제 메일 받기.
-- 다음 후보 (사용자가 정할 것): Home과 Requests의 "Waiting for you"가 겹치는 부분 정리.
+- Home/Requests 정리는 draft PR로 올림 (staging 머지 전).
+- 다음 후보: 사용자가 정할 것.
 
 ## 지켜야 할 규칙
 - 가짜 데이터만. 경쟁사 실데이터, 실제 계정, 비밀번호는 쓰지 않음.
