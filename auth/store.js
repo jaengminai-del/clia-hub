@@ -700,6 +700,6 @@ async function getAvatar(id) {
 }
 
 const listsView = async () => { await load(); return { teams: orderTeams(listOf('teams', ['active'])), companies: listOf('companies', ['active']) }; };
-module.exports = { removeAccount, createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, setPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
+module.exports = { EMAIL_RE, removeAccount, createJoin, offJoin, listJoins, peekJoin, JOIN_ORGS, JOIN_ROLES, JOIN_MAX_DAYS, peerUpsert, peerGone, peerRole, saveAccounts: () => saveA(), skipAvatar, setAvatar, removeAvatar, getAvatar, onSeeded, load, listsView, normKey, makeCode, useCode, signupTry, signup, invite, tempPassword, setPassword, activeAdmins, change, login, sessionUser, newSession, endSession, endSessions, changePassword, forgot, adminResetLink,
   peekToken, useToken, list, view, byId, byEmail, events, logEvent, pendingCount, pwProblem, adminPwProblem, PW_MIN, normEmail,
   _reset: () => { A = S = T = J = null; loading = null; seeded.length = 0; ipFails.clear(); forgotHits.clear(); codeIp.clear(); signupIp.clear(); }, _hashPw: hashPw, _checkPw: checkPw };

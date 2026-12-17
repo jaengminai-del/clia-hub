@@ -390,16 +390,20 @@ router.post('/api/v1/accounts/:id/set-password', admin, json, async (req, res) =
   const sent = b.send ? await sendAcc(r.account.mustChange ? 'temp_password' : 'password_changed', r.account, req, { by: req.admin.name, lang: r.account.lang || b.lang }) : false;
   res.json({ ok: true, sent });
 });
-// 메일 시험 보내기 (관리자, 2026-12-16): SMTP(clia@lge.com)로 한 통 — 받는 주소는 로그인한 관리자 본인 메일만 (to 를 안 주면 본인, 다른 주소는 403 not_self).
+// 메일 시험 보내기 (관리자, 2026-12-16): SMTP(clia@lge.com)로 한 통 — to 를 안 주면 로그인한 관리자 본인에게.
+//   2026-12-17: 사내 릴레이가 막히는 게 받는 도메인 때문인지 보려고, 관리자는 다른 주소 한 곳(메일 형식 1개, 254자까지)에도 보낼 수 있다.
+//   형식이 틀리거나 여러 개(쉼표 · 공백 · 배열)면 400 bad_to. 제목 · 본문은 고정 「CLIA mail test」, 로그 · 응답의 주소는 maskMail 로 가린다.
 //   응답은 방식 · 성공 여부 · 실패 종류(mail-send.js classify — 예: auth_rejected, smtp_disabled, basic_auth_blocked, aadsts, timeout)만.
 //   비밀번호 · 서버 응답 원문은 내주지 않는다.
 //   선택 port (25 · 465 · 587 · 2525 만, 그 밖은 400 bad_port): 그 한 번만 그 포트로 접속 — 안 주면 SMTP_PORT(기본 587).
 //     465 는 처음부터 TLS, 그 밖은 STARTTLS 필수. mode=plain(port 25 만, 그 밖은 400 bad_mode): STARTTLS 가 있으면 쓰고 없으면 그냥 — 이 시험에서만, 운영 발송에는 안 쓴다
 const mailTestAt = new Map();   // 관리자 id → 마지막 시각 (10초에 한 번)
 router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
-  const self = String(req.admin.email || '').trim();
-  const to = String((req.body || {}).to || '').trim() || self;
-  if (!to || to.toLowerCase() !== self.toLowerCase()) return err(res, { error: 'not_self', status: 403 });
+  const self = String(req.admin.email || '').trim(), given0 = (req.body || {}).to;
+  if (given0 != null && typeof given0 !== 'string') return err(res, { error: 'bad_to', status: 400 });
+  const to = String(given0 || '').trim() || self;
+  if (!to) return err(res, { error: 'bad_to', status: 400 });
+  if (to !== self && (to.length > 254 || !store.EMAIL_RE.test(to))) return err(res, { error: 'bad_to', status: 400 });
   const b = req.body || {}, given = b.port != null && b.port !== '';
   const port = given ? Number(b.port) : mailer.defaultPort();
   if (given && !mailer.TEST_PORTS.includes(port)) return err(res, { error: 'bad_port', status: 400 });
