@@ -298,7 +298,10 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-addcol>\+ Column</, 'users add product columns');
   assert.match(html, />Send to \$\{esc\(d\.producer/, 'send button names the agency');
   assert.match(html, /<title>CLIA · Requests<\/title>/);
-  assert.match(html, /\['mine', 'My requests', '#mine'\]/, 'My requests page in the menu');
+  assert.match(html, /\['campaigns', 'Requests', '#requests'\]/, 'one Requests page in the menu');
+  assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
+  assert.match(html, /data-scope="\$\{k\}"/, 'Mine / Everyone toggle');
+  assert.match(html, /View only/, 'viewers only look');
   assert.match(html, /data-minef=/);
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
