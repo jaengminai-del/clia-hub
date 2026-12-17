@@ -45,7 +45,7 @@ const actorOf = (who) => { const a = auth.byId(who.id); return { id: who.id, nam
 const KIND_LABEL = { shopinshop: 'Shop-in-shop', gallery: 'Gallery', banner: 'Banner', pdp: 'PDP' };
 const mdDate = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
 /** 계정의 회사 이름 (가입 때 고른 소속): HSAD · 외부 제작사 이름 · LG 법인 코드 */
-const orgName = (a) => (a.corporation === 'hsad' ? 'HSAD' : a.corporation === 'other' ? clean(a.company, 80) || 'Other' : roles.CORP_CODE[a.corporation] || '');
+const orgName = (a) => (a.corporation === 'hsad' ? 'HSAD' : a.corporation === 'other' ? roles.corpText(clean(a.company, 80)) || 'Other' : roles.CORP_CODE[a.corporation] || '');
 const editorsOf = async (corp) => (await auth.list()).filter((a) => a.status === 'active' && kindOf(a.role) === 'editor' && (a.corps || []).includes(corp));
 /** 그 법인 제작사 (회사 이름 · 사람 수) — 등록 화면 「Send to」 */
 async function agencies(corps) {

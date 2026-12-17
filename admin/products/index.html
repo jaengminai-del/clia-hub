@@ -54,7 +54,7 @@ const TX={
   reason:{bad_url:'웹 주소가 아님',not_lg:'www.lg.com 주소가 아님',no_country:'URL 에 나라 경로가 없음',not_clia_corp:'CLIA 법인이 아닌 나라',not_product:'LG.com 제품 주소가 아님',dup:'위 행과 같은 URL',no_url:'URL 이 비어 있음',model_mismatch:'Model 이 URL 과 다름',exists:'이미 CLIA 에 있음'},
   e:{no_file:'엑셀 파일을 골라 주세요.',not_xlsx:'.xlsx 파일이 아니에요.',empty:'행이 없어요. 양식을 써 주세요.',too_many:'행이 너무 많아요: {rows}행. 한 번에 {max}행까지.',preview_expired:'확인 시간이 지났어요. 파일을 다시 확인해 주세요.',fail:'문제가 생겼어요. 다시 해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.'}},
 };
-const CORPS={uk:'LGEUK · United Kingdom',de:'LGEDE · Germany',th:'LGETH · Thailand',sg:'LGESG · Singapore',sa:'LGESJ · Saudi Arabia'};
+const CORPS={uk:'LGEUK · United Kingdom',de:'LGEDE · Germany',th:'LGETH · Thailand',sg:'LG Electronics Singapore (LGESL)',sa:'LGESJ · Saudi Arabia'};
 const qs=new URLSearchParams(location.search);
 const L=TX[qs.get('lang')]?qs.get('lang'):'en',T=TX[L];
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

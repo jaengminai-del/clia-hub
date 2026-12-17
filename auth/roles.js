@@ -60,7 +60,12 @@ const CORPS = ['uk', 'de', 'th', 'sg', 'sa'];   // clia/index.html CORPS 와 같
 // 가입 때 고르는 소속 법인 (Corporation): LG전자 법인 + HSAD + 외부 제작사(이름을 적는다). 볼 수 있는 범위는 관리자가 승인하면서 정한다
 const ORGS = [...CORPS, 'hsad', 'other'];
 // 소속 법인 이름 (2026-12-02 피드백 — 가입 · 계정 화면 · 메일): LG전자 법인 코드. 담당 법인(권한) 목록은 나라 이름 그대로
-const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ' };
+const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESL', sa: 'LGESJ' };   // 싱가포르 LGESG → LGESL (2026-12-17 장혁님)
+// 표시 이름 (법인 이름까지 쓰는 곳)
+const CORP_LABEL = { sg: 'LG Electronics Singapore (LGESL)' };
+// 예전 법인 코드 호환 — 저장된 값은 옮기지 않고, 읽어서 보여 줄 때만 새 코드로 본다 (이 한 곳)
+const OLD_CORP_CODE = { LGESG: 'LGESL' };
+const corpText = (v) => String(v ?? '').replace(/\bLGESG\b/gi, OLD_CORP_CODE.LGESG);
 
 // 벌크 Check · Review 버튼: 승인은 review.approve (매니저 · 관리자), 수정 요청은 review.changes, 빼기 · 되돌리기 · 다시 준비는 bulk.run (에디터도)
 const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
@@ -179,4 +184,4 @@ function can(role, cap) {
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CORP_CODE, CAPS, ROLES, ACCESS, MEMBER_ROLES, ACCESS_LABEL, ROLE_LABEL, accessOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, CORP_LABEL, OLD_CORP_CODE, corpText, CAPS, ROLES, ACCESS, MEMBER_ROLES, ACCESS_LABEL, ROLE_LABEL, accessOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

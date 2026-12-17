@@ -70,7 +70,7 @@ const ROLE={en:{admin:'Admin',member:'Member',manager:'Manager',editor:'Editor',
  ar:{admin:'مسؤول',member:'عضو',manager:'مدير',editor:'محرر',viewer:'مشاهد'}};   // 「권한 · 역할」 — auth/roles.js ACCESS_LABEL · ROLE_LABEL 과 같은 말
 const roleText=r=>!r?'':r==='admin'?ROLE[L].admin:ROLE[L][r]?ROLE[L].member+' · '+ROLE[L][r]:r;
 const CORPS={uk:['🇬🇧','United Kingdom'],de:['🇩🇪','Germany'],th:['🇹🇭','Thailand'],sg:['🇸🇬','Singapore'],sa:['🇸🇦','Saudi Arabia']};
-const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESG',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE 와 같은 값)
+const CORP_CODE={uk:'LGEUK',de:'LGEDE',th:'LGETH',sg:'LGESL',sa:'LGESJ'};   // 소속 법인 이름 (auth/roles.js CORP_CODE 와 같은 값)
 const qs=new URLSearchParams(location.search),hs=new URLSearchParams(location.hash.slice(1));
 const L=(()=>{const q=(qs.get('lang')||'').slice(0,2);if(TX[q])return q;try{const s=localStorage.getItem('clia-auth-lang');if(TX[s])return s;}catch(_){}return 'en';})();   // 기본 영어 (2026-12-03) — 브라우저 언어로 바꾸지 않는다
 const T=TX[L];document.documentElement.lang=L;document.documentElement.dir=L==='ar'?'rtl':'ltr';
