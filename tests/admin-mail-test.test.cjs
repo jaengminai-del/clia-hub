@@ -44,7 +44,7 @@ async function setup(t) {
   return { post, boss, other };
 }
 
-test('admin mail test: admins only, only to their own address (the default when no to), answers transport + ok/kind only', async (t) => {
+test('admin mail test: admins only, to themselves by default or one other valid address, answers transport + ok/kind only', async (t) => {
   const { post, boss, other } = await setup(t);
   Object.assign(process.env, { SMTP_HOST: 'smtp.example.test', SMTP_USER: 'box@example.test', SMTP_PASS: 'test-placeholder' });
   const sent = [];
@@ -55,8 +55,12 @@ test('admin mail test: admins only, only to their own address (the default when 
   assert.equal((await post({ to: 'boss@lge.com' })).status, 401, 'not logged in');
   assert.equal((await post({ to: 'other@lge.com' }, store.newSession(other.id))).status, 403, 'not an admin');
   const sid = store.newSession(boss.id);
-  let r = await post({ to: 'someone-else@lge.com' }, sid);
-  assert.equal(r.status, 403); assert.equal(r.json.code, 'not_self');
+  // 2026-12-17: 다른 주소는 한 곳, 메일 형식일 때만 — 아니면 400 bad_to (보내지 않고, 10초 제한도 안 쓴다)
+  let r;
+  for (const to of ['not-an-address', 'a@example.test, b@example.test', 'a@example.test b@example.test', ['a@example.test'], 'a@example.test\r\nBcc: c@example.test', 'x'.repeat(250) + '@example.test']) {
+    r = await post({ to }, sid);
+    assert.equal(r.status, 400, JSON.stringify(to).slice(0, 40)); assert.equal(r.json.code, 'bad_to');
+  }
   assert.equal(sent.length, 0);
 
   r = await post({ to: 'Boss@LGE.com' }, sid);
@@ -79,6 +83,17 @@ test('admin mail test: admins only, only to their own address (the default when 
   tick(); r = await post({}, sid);
   assert.deepEqual(r.json, { transport: 'smtp', ok: true, port: 587, to: 'bos***@lge.com' }); assert.deepEqual(sent.at(-1).to, ['boss@lge.com']);
   assert.deepEqual(sent.at(-1).from, { name: 'CLIA Content Hub', address: 'box@example.test' }, 'sender never changes');
+
+  // 다른 주소 한 곳 (받는 도메인 시험) — 그 한 곳에만, 제목 · 본문 고정, 로그 · 응답은 가린 주소
+  const logs = [];
+  console.log.mock.mockImplementation((...a) => logs.push(a.join(' ')));
+  tick(); r = await post({ to: 'tester@agency.example.test' }, sid);
+  assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'smtp', ok: true, port: 587, to: 'tes***@agency.example.test' });
+  assert.deepEqual(sent.at(-1).to, ['tester@agency.example.test']);
+  assert.equal(sent.at(-1).subject, 'CLIA mail test'); assert.match(sent.at(-1).text, /^CLIA mail test via smtp\.$/);
+  assert.ok(logs.some((l) => /mail test sent .*to=tes\*\*\*@agency\.example\.test/.test(l)));
+  assert.ok(!logs.some((l) => l.includes('tester@')), 'full address never logged');
+  assert.equal((await post({ to: 'tester@agency.example.test' }, sid)).status, 429, 'same 10-second limit');
 
   // SMTP 가 없으면 Resend 키가 있어도 안 나간다 — 503 no_smtp (다른 길로 대신 보내지 않음)
   for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS']) delete process.env[k];
