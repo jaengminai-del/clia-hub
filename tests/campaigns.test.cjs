@@ -193,6 +193,64 @@ test('campaign request changes needs picked contents + a note', async (t) => {
   assert.equal(c.contents.banner.versions[0].comments.at(-1).text, 'Use the new key visual');
 });
 
+test('brief + due per content + notifications both ways (inbox + mail stub, no real mail)', async (t) => {
+  const { call } = await setup(t);
+  const routes = require('../campaigns-routes');
+  const mails = []; routes.setMailer(async (p) => { mails.push(p); }); t.after(() => routes.setMailer(null));
+  const body = { ...NEW, kinds: ['banner', 'pdp'], brief: 'Year-end sale.\nHeadline: Up to 40% off.\x07', refs: ['https://example.com/guide', 'http://no.example.com', 'https://example.com/guide'], dues: { pdp: '2026-12-20' } };
+  assert.equal((await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...body, dues: { pdp: '20/12' } } })).json.code, 'due_invalid');
+  let r = await call('POST', '/api/v1/campaigns', { as: 'u_mth', body });
+  assert.equal(r.status, 201);
+  let c = r.json.campaign;
+  assert.equal(c.brief, 'Year-end sale.\nHeadline: Up to 40% off.', 'line breaks kept, control chars dropped');
+  assert.deepEqual(c.refs, ['https://example.com/guide'], 'https only, no duplicates');
+  assert.deepEqual([c.contents.banner.due, c.contents.pdp.due, c.reviewBy], ['2026-12-22', '2026-12-20', '2026-12-20'], 'due = Contents due unless set per content; reviewBy = first due');
+
+  // 등록 → 그 법인 에디터에게 (다른 법인 · 요청자 본인은 아님)
+  const inbox = async (as) => (await call('GET', '/api/v1/campaigns', { as })).json.inbox;
+  let ib = await inbox('u_eth');
+  assert.deepEqual([ib.unread, ib.items[0].ev, ib.items[0].cmp, ib.items[0].by], [1, 'registered', 'CMP-1', 'Mana TH']);
+  assert.equal((await inbox('u_esg')).unread, 0);
+  assert.equal((await inbox('u_mth')).unread, 0);
+  assert.deepEqual(mails.map((m) => m.to[0]), ['editor.th@hsad.co.kr']);
+  assert.match(mails[0].subject, /New campaign · CMP-1/);
+  assert.match(mails[0].text, /\/campaign\/#work\/CMP-1/);
+
+  // 검수 요청 → 요청자에게
+  await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/draft?name=pc.png&slot=pc', { as: 'u_eth', raw: png(1200, 300) });
+  await call('POST', '/api/v1/campaigns/CMP-1/send', { as: 'u_eth', body: { kinds: ['banner'] } });
+  ib = await inbox('u_mth');
+  assert.deepEqual([ib.unread, ib.items[0].ev, ib.items[0].kinds], [1, 'sent', ['banner']]);
+  assert.match(mails[1].text, /\/campaign\/#review\/CMP-1/);
+  c = (await call('GET', '/api/v1/campaigns/CMP-1', { as: 'u_mth' })).json.campaign;
+  assert.equal(c.contents.banner.versions[0].byId, undefined, 'account ids stay on the server');
+
+  // 수정 요청 → 보낸 제작자에게
+  await call('POST', '/api/v1/campaigns/CMP-1/contents/banner/review', { as: 'u_mth', body: { state: 'changes', note: 'Bigger price' } });
+  ib = await inbox('u_eth');
+  assert.deepEqual([ib.unread, ib.items[0].ev], [2, 'changes']);
+
+  // 읽음
+  r = await call('POST', '/api/v1/campaigns/inbox/read', { as: 'u_eth', body: { ids: [ib.items[0].id] } });
+  assert.equal(r.json.inbox.unread, 1);
+  r = await call('POST', '/api/v1/campaigns/inbox/read', { as: 'u_eth', body: {} });
+  assert.equal(r.json.inbox.unread, 0);
+
+  // 브리프 · 마감 고치기 — 요청자만 · 제작자에게 알림
+  assert.equal((await call('PATCH', '/api/v1/campaigns/CMP-1', { as: 'u_eth', body: { brief: 'x' } })).json.code, 'requester_only');
+  assert.equal((await call('PATCH', '/api/v1/campaigns/CMP-1', { as: 'u_mth', body: { dues: { pdp: 'soon' } } })).json.code, 'due_invalid');
+  r = await call('PATCH', '/api/v1/campaigns/CMP-1', { as: 'u_mth', body: { brief: 'New brief', dues: { pdp: '2026-12-19', gallery: '2026-12-01' } } });
+  assert.deepEqual(r.json.changed, ['brief', 'pdp due 2026-12-19'], 'kinds not in the campaign are ignored');
+  assert.deepEqual([r.json.campaign.brief, r.json.campaign.reviewBy, r.json.campaign.log.at(-1).act], ['New brief', '2026-12-19', 'updated']);
+  ib = await inbox('u_eth');
+  assert.deepEqual([ib.unread, ib.items[0].ev, ib.items[0].kinds], [1, 'updated', ['pdp']]);
+  r = await call('PATCH', '/api/v1/campaigns/CMP-1', { as: 'u_mth', body: { brief: 'New brief' } });
+  assert.deepEqual(r.json.changed, []);
+  assert.equal((await inbox('u_eth')).unread, 1, 'no change → no notification');
+  assert.equal(mails.length, 4);
+  assert.ok(mails.every((m) => /CMP-1/.test(m.subject) && m.html && m.text));
+});
+
 test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs/ (no new tab, no OBS repo change)', () => {
   const html = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
   assert.match(html, /\/shared\/clia-ui\.css/);
@@ -208,6 +266,9 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-more aria-haspopup="menu"/);
   assert.match(html, /lg-retail-obs-drafts/);
   assert.match(html, /data-fillurls/);
+  assert.match(html, /data-bell aria-haspopup="menu"/, 'notification bell');
+  assert.match(html, /4 · Contents &amp; due dates/);
+  assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
   assert.match(auth, /id="railCampaigns"/, 'Campaigns in the hub menu');

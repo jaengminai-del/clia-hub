@@ -94,6 +94,7 @@
       if (!cb.dataset.n) { cb.dataset.n = '1'; fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {
         if (!j) return; const want = ck === 'editor' ? ['not_started', 'changes'] : ['in_review']; let n = 0;
         (j.campaigns || []).forEach((c) => Object.values(c.contents || {}).forEach((x) => { if (want.includes(x.status)) n++; }));
+        if (j.inbox && j.inbox.unread) n = j.inbox.unread;   // 새 알림이 있으면 그 수 (2026-12-17)
         const b = $('railCampaignsN'); b.hidden = !n; b.textContent = n; $('railCampaignsDot').hidden = !n; cb.setAttribute('aria-label', cl + (n ? ` (${n})` : ''));
       }).catch(() => {}); }
     }

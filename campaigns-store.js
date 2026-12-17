@@ -10,6 +10,9 @@
  *     log:[{ at, who, act, what }], undo:[{ byId, at, logLen, snap:[{ kind, status, review, comments }] }] }
  *   파일: { id, name, w, h, size, type, slot } — 그림은 files/<캠페인>/<id>
  *   상태: not_started · in_progress · in_review · changes · approved (화면 말은 campaign/index.html)
+ * 2026-12-17 장혁님: 브리프 (brief 글 + refs 참고 링크) · 콘텐츠별 마감일 (contents[k].due, reviewBy = 가장 이른 마감) ·
+ *   알림 (D.inbox — 등록 → 제작자 / 검수 요청 → 요청자 / 수정 요청 · 승인 → 보낸 제작자 / 브리프 · 마감 변경 → 제작자). 메일은 campaigns-routes.js
+ *   inbox: [{ id, to(계정 id), at, cmp, ev, kinds, by, read }] — 계정마다 최근 200개
  */
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +27,7 @@ const KINDS = ['shopinshop', 'gallery', 'banner', 'pdp'];
 const STATUSES = ['not_started', 'in_progress', 'in_review', 'changes', 'approved'];
 const BLOCKING = ['not_started', 'in_progress', 'changes'];   // 캠페인 전체 승인을 막는 상태
 
-let D = null;          // { next, campaigns: [] }
+let D = null;          // { next, campaigns: [], inbox: [] }
 let loading = null;
 async function pull(key, abs) {   // 로컬에 없으면(재배포 직후) 버킷에서
   if (fs.existsSync(abs)) return;
@@ -36,6 +39,7 @@ function load() {
     await pull('campaigns/campaigns.json', fp('campaigns.json')).catch(() => {});
     try { D = JSON.parse(fs.readFileSync(fp('campaigns.json'), 'utf8')); } catch (_) { D = null; }
     if (!D || !Array.isArray(D.campaigns)) D = { next: 1, campaigns: [] };
+    if (!Array.isArray(D.inbox)) D.inbox = [];
     D.next = Math.max(D.next || 1, ...D.campaigns.map((c) => +String(c.id).split('-').pop() + 1 || 1));
   })();
   return loading;
@@ -58,13 +62,47 @@ function log(c, actor, act, what) { c.log.push({ at: Date.now(), who: nameOf(act
 function create(actor, f) {
   const n = D.next++;
   const contents = {};
-  for (const k of KINDS) if (f.kinds.includes(k)) contents[k] = { status: 'not_started', versions: [], draft: [] };
+  for (const k of KINDS) if (f.kinds.includes(k)) contents[k] = { status: 'not_started', due: (f.dues || {})[k] || f.reviewBy, versions: [], draft: [] };
   const c = { id: `CMP-${n}`, name: f.name, corp: f.corp, market: f.market, start: f.start, end: f.end, reviewBy: f.reviewBy, producer: f.producer,
-    products: f.products, at: Date.now(), updated: Date.now(), requester: person(actor), contents, log: [], undo: [] };
+    brief: f.brief || '', refs: f.refs || [], products: f.products, at: Date.now(), updated: Date.now(), requester: person(actor), contents, log: [], undo: [] };
+  c.reviewBy = firstDue(c);
   log(c, actor, 'registered', `the campaign · ${f.products.length} product${f.products.length === 1 ? '' : 's'}`);
   D.campaigns.push(c);
   save();
   return c;
+}
+
+const firstDue = (c) => Object.values(c.contents).map((x) => x.due).filter(Boolean).sort()[0] || c.reviewBy;
+/** 브리프 · 참고 링크 · 마감일 고치기 (요청자). 바뀐 것 이름 목록 */
+function update(c, actor, f) {
+  const changed = [];
+  if (f.brief != null && f.brief !== (c.brief || '')) { c.brief = f.brief; changed.push('brief'); }
+  if (f.refs && JSON.stringify(f.refs) !== JSON.stringify(c.refs || [])) { c.refs = f.refs; changed.push('links'); }
+  for (const [k, d] of Object.entries(f.dues || {})) if (c.contents[k] && d && c.contents[k].due !== d) { c.contents[k].due = d; changed.push(`${k} due ${d}`); }
+  if (!changed.length) return changed;
+  c.reviewBy = firstDue(c);
+  log(c, actor, 'updated', changed.join(' · '));
+  save();
+  return changed;
+}
+
+// ── 알림함 ──
+const INBOX_MAX = 200;
+function notifyIn(c, ev, toIds, actor, kinds = []) {
+  const ids = [...new Set(toIds.filter((x) => x && (!actor || x !== actor.id)))];
+  if (!ids.length) return [];
+  for (const to of ids) D.inbox.push({ id: crypto.randomBytes(6).toString('hex'), to, at: Date.now(), cmp: c.id, ev, kinds, by: nameOf(actor), read: false });
+  const per = {};
+  for (let i = D.inbox.length - 1; i >= 0; i--) { const m = D.inbox[i]; per[m.to] = (per[m.to] || 0) + 1; if (per[m.to] > INBOX_MAX) D.inbox.splice(i, 1); }
+  save();
+  return ids;
+}
+const inbox = (uid) => D.inbox.filter((m) => m.to === uid).sort((a, b) => b.at - a.at);
+function markRead(uid, ids) {
+  let n = 0;
+  for (const m of D.inbox) if (m.to === uid && !m.read && (!ids || ids.includes(m.id))) { m.read = true; n++; }
+  if (n) save();
+  return n;
 }
 
 // ── 그림 크기 (PNG · JPEG 머리만 읽는다) ──
@@ -120,7 +158,7 @@ function send(c, kinds, actor) {
     const ct = c.contents[k];
     if (!ct || !(ct.draft || []).length || ct.status === 'approved' || ct.status === 'in_review') continue;
     const n = (latest(ct) ? latest(ct).n : 0) + 1;
-    ct.versions.push({ n, at: Date.now(), by: nameOf(actor), files: ct.draft, review: null, comments: [] });
+    ct.versions.push({ n, at: Date.now(), by: nameOf(actor), byId: actor && actor.id, files: ct.draft, review: null, comments: [] });
     ct.draft = []; ct.status = 'in_review';
     sent.push(`${k} v${n}`);
   }
@@ -179,5 +217,5 @@ async function file(c, fileId) {
   try { return { meta, buf: fs.readFileSync(fp('files', c.id, fileId)) }; } catch (_) { return null; }
 }
 
-module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, get, all, latest, addDraft, removeDraft, start, send, addComment, removeComment, review, undo, file, imageSize, person,
+module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, removeComment, review, undo, file, imageSize, person,
   _reset: () => { D = null; loading = null; } };
