@@ -1949,8 +1949,8 @@ async function setNotify(j, email, lang) {
   return j;
 }
 // 한 통 (공유 링크 bulk-share.js · 계정 메일 auth/routes.js · 제품 등록 admin-imports.js 가 쓴다) — 보내는 곳은 mail-send.js 한 군데
-async function postMail(payload) { return mailer.sendMail(payload); }   // { id, transport: 'smtp' } — 안 나가면 code(실패 종류) 가 붙은 Error
-const mailReady = () => mailer.ready();   // SMTP(SMTP_HOST · SMTP_USER · SMTP_PASS) 기준 — Resend 로 대신 보내지 않는다
+async function postMail(payload) { return mailer.sendMail(payload); }   // { id, transport: 'smtp' | 'mx', recipients?(mx: 받는 사람별 ok · code) } — 안 나가면 code(실패 종류) 가 붙은 Error
+const mailReady = () => mailer.ready();   // SMTP(SMTP_HOST · SMTP_USER · SMTP_PASS) 또는 MX 직접 발송(MAIL_MX_HOST) 기준 — Resend 로 대신 보내지 않는다
 function emailOk(e) {
   if (!/^[^\s@<>"]{1,64}@[^\s@<>"]{1,190}\.[a-z]{2,}$/i.test(String(e || ''))) return false;
   const allow = String(process.env.BULK_NOTIFY_DOMAINS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
