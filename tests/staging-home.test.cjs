@@ -76,7 +76,15 @@ test('Contents types are sub items under Contents in the left menu (open only on
     [['Gallery', '/contents/#b/gallery'], ['Shop-in-shop', '/contents/#b/shopinshop'], ['PDP', '/clia/'], ['Banner', '/contents/#b/banner']]);
   const open = NAV.items({ cur: 'contents', sub: 'banner' }).find((x) => x.k === 'contents');
   assert.deepEqual(open.subs.map((x) => x.l), ['Gallery', 'Shop-in-shop', 'PDP', 'Banner']);   // PDP builder 없음 (2026-12-17)
-  for (const cur of ['home', 'clinic', 'admin']) assert.equal(NAV.items({ cur, show: { clinic: 1, admin: 1 } }).find((x) => x.k === 'contents').subs, undefined, cur + ': folded');
+  for (const cur of ['home', 'clinic', 'admin']) assert.equal(NAV.items({ cur, show: { clinic: 1, admin: 1 } }).find((x) => x.k === 'contents').open, false, cur + ': folded by default');
+  assert.equal(open.open, true, 'open on Contents');
+  // 열고 닫기 (2026-12-17): 어느 화면에서나 ▾ 로. 사용자가 고른 상태가 기본값보다 앞
+  assert.equal(NAV.items({ cur: 'home', open: { contents: true } }).find((x) => x.k === 'contents').open, true);
+  assert.equal(NAV.items({ cur: 'contents', open: { contents: false } }).find((x) => x.k === 'contents').open, false);
+  const shut = NAV.html({ cur: 'contents', sub: 'banner', open: { contents: false } });
+  assert.match(shut, /data-tog="contents" aria-expanded="false" aria-controls="clia-nav-sub-contents"/);
+  assert.match(shut, /id="clia-nav-sub-contents" role="group" aria-label="Contents" hidden>/);
+  assert.match(shut, /class="clia-rail-item act" data-nav="contents"[^>]*aria-current="page"/, 'closed: Contents itself lit');
   const h = NAV.html({ cur: 'contents', sub: 'banner' });
   assert.match(h, /class="clia-rail-sub act" href="\/contents\/#b\/banner"[^>]*aria-current="page">Banner</);
   assert.equal((h.match(/clia-rail-sub act/g) || []).length, 1);
