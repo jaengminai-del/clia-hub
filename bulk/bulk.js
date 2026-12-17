@@ -454,6 +454,7 @@
     $('selN').textContent = `${vk}/${vis.length}`;
     $('selAll').setAttribute('aria-pressed', String(vis.length > 0 && vk === vis.length));
     $('selAll').disabled = S.busy || !vis.length;
+    paintHuman();
     document.querySelectorAll('#list .item').forEach((el) => {
       if (el.dataset.nm) { const r = nmBy.get(+el.dataset.nm); el.classList.toggle('hidden', !r || !hitNm(r) || !(S.tab === 'all' || S.tab === 'skip')); return; }
       const cb = el.querySelector('input[data-row]'), row = +cb.dataset.row;
@@ -538,6 +539,55 @@
   };
   $('dvPop').addEventListener('click', pickDv);
   $('ctl2').addEventListener('click', pickDv);
+  // ── SG PDP 상단 「Human written」 (2026-12-17 장혁님 2번): 고른 제품 모두에 같은 글 한 번 쓰기 (pdp-top.js).
+  //    AI generated 는 제품마다 자동(내보낼 때 /api/v1/pdp-summary). 엑셀은 설명 칸 그대로 — 사람 글 → AI 글 → PDP 이미지
+  const HT = { en: { btn: 'Human written', title: (n) => `Human written · ${n} products`, ph: 'Text for the top of the PDP', apply: (n) => `Apply to ${n}`, clear: 'Remove', cancel: 'Cancel',
+                     done: (n) => `Saved to ${n} products`, cleared: (n) => `Removed from ${n} products`, skip: (n) => `${n} not in CLIA yet — skipped`, ai: 'AI generated', hu: 'Human written' },
+               ko: { btn: 'Human written', title: (n) => `Human written · 제품 ${n}개`, ph: 'PDP 위에 붙일 글', apply: (n) => `${n}개에 넣기`, clear: '지우기', cancel: '취소',
+                     done: (n) => `제품 ${n}개에 저장했어요`, cleared: (n) => `제품 ${n}개에서 지웠어요`, skip: (n) => `${n}개는 아직 CLIA 에 없어 뺐어요`, ai: 'AI generated', hu: 'Human written' } };
+  const ht = (k, ...a) => { const v = (HT[L] || HT.en)[k] ?? HT.en[k]; return typeof v === 'function' ? v(...a) : v; };
+  const HUMAN_MAX = 1500;   // pdp-top.js MAX_TEXT
+  const humanUrls = () => act().filter((r) => S.sel.has(r.row) && r.kind !== 'bundle' && r.p && r.p.url && /lg\.com\/sg\//i.test(r.p.url)).map((r) => r.p.url);
+  function paintHuman() {
+    const b = $('humanBtn'); if (!b) return;
+    const on = home === 'sg' && ['shopee', 'lazada'].includes(S.channel) && !SHARE;
+    const n = on ? humanUrls().length : 0;
+    b.classList.toggle('hidden', !on);
+    b.disabled = S.busy || !n;
+    $('humanL').textContent = ht('btn'); $('humanN').textContent = n ? String(n) : '';
+  }
+  async function humanDlg() {
+    const urls = humanUrls(); if (!urls.length || S.busy) return;
+    let pre = '';
+    try { const r = await fetch('/api/v1/pdp-top?url=' + encodeURIComponent(urls[0])).then((x) => (x.ok ? x.json() : null)); pre = (r && r.human && r.human.text) || ''; } catch (_) {}
+    const box = document.createElement('div');
+    box.className = 'clia-modal'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `<div class="clia-modal-box" style="max-width:560px;width:calc(100% - 32px)"><h3 style="margin:0 0 12px">${esc(ht('title', urls.length))}</h3>` +
+      `<textarea class="clia-input" id="humanTx" rows="8" maxlength="${HUMAN_MAX}" placeholder="${esc(ht('ph'))}" style="width:100%;height:auto;padding:12px;resize:vertical;box-sizing:border-box">${esc(pre)}</textarea>` +
+      `<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span id="humanCt" style="color:var(--clia-gray-500);font-size:12.5px"></span><span style="flex:1"></span>` +
+      `<button class="clia-btn" type="button" data-h="cancel">${esc(ht('cancel'))}</button><button class="clia-btn" type="button" data-h="clear">${esc(ht('clear'))}</button>` +
+      `<button class="clia-btn primary" type="button" data-h="apply">${esc(ht('apply', urls.length))}</button></div></div>`;
+    document.body.appendChild(box);
+    const tx = box.querySelector('#humanTx'), ct = () => { box.querySelector('#humanCt').textContent = `${tx.value.length}/${HUMAN_MAX}`; box.querySelector('[data-h="apply"]').disabled = !tx.value.trim(); };
+    tx.oninput = ct; ct(); tx.focus();
+    const close = () => box.remove();
+    box.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+    box.onclick = async (e) => {
+      if (e.target === box) return close();
+      const a = e.target.closest('[data-h]'); if (!a) return;
+      if (a.dataset.h === 'cancel') return close();
+      box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+      try {
+        const text = a.dataset.h === 'clear' ? '' : tx.value;
+        const j = await api('/api/v1/pdp-top/human', { country: 'sg', urls, text });
+        Object.keys(PV).forEach((k) => delete PV[k]);   // 미리보기는 새 글로
+        close();
+        alert([text ? ht('done', j.saved) : ht('cleared', j.cleared)].concat(j.skipped && j.skipped.length ? [ht('skip', j.skipped.length)] : []).join('\n'));
+        if (DW.row != null) fillDetail();
+      } catch (err) { alert(err.message); box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); ct(); }
+    };
+  }
+  if ($('humanBtn')) $('humanBtn').onclick = humanDlg;
   $('selAll').onclick = () => {
     if (S.busy) return;
     const vis = [...document.querySelectorAll('#list .item:not(.hidden) input[data-row]')].map((x) => +x.dataset.row);
@@ -706,7 +756,7 @@
     const ch = S.channel || 'shopee', key = ch + ':' + url, v = PV[key];
     if (!v) {
       PV[key] = { busy: true };
-      const th = /lg\.com\/th\//i.test(url);
+      const th = /lg\.com\/(th|sg)\//i.test(url);   // PDP 위 글: 태국 요약 · 싱가포르 Human written + AI generated (2026-12-17)
       const edP = fetch(`/api/v1/edits?url=${encodeURIComponent(url)}&channel=${ch}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
       const smP = th ? api('/api/v1/pdp-summary', { url, cachedOnly: true }).catch(() => null) : Promise.resolve(null);
       edP.then((ed) => (ed && ed.html ? { html: ed.html, edited: true } : api('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: ch !== 'shopee' })))
@@ -717,7 +767,8 @@
     if (v.busy) return `<div class="dw-empty">${esc(t('dwPvLoading'))}</div>`;
     if (v.err || !v.html) return `<div class="dw-empty">${esc(t('dwOutNot'))}</div>`;
     const sum = v.sum ? (ch === 'shopee' ? `<div class="dw-sum">${esc(v.sum.text || '')}</div>` : v.sum.html || '') : '';
-    const notes = [t('dwPvNote')].concat(v.edited ? [t('dwEdited')] : [], v.th && !v.sum ? [t('dwPvNoSum')] : [], ch === 'shopee' ? [t('dwPvShopee')] : []);
+    const kinds = v.sum && v.sum.top ? [].concat(v.sum.top.human ? [ht('hu')] : [], v.sum.top.ai ? [ht('ai')] : []) : v.sum && /lg\.com\/sg\//i.test(url) ? [ht('ai')] : [];   // SG 상단 글 종류
+    const notes = [t('dwPvNote')].concat(v.edited ? [t('dwEdited')] : [], kinds, v.th && !v.sum ? [t('dwPvNoSum')] : [], ch === 'shopee' ? [t('dwPvShopee')] : []);
     return `<div class="dw-meta">${notes.map(esc).join(' · ')}</div>` +
       (ch === 'shopee' ? `<div class="dw-page">${sum}${frameHtml(v.html)}</div>` : frameHtml(sum + v.html));
   }

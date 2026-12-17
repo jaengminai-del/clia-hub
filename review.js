@@ -41,6 +41,7 @@ const dirOf = (slug) => path.join(cr.OUT_DIR, cleanSlug(slug));
 const fileOf = (slug, ch) => path.join(dirOf(slug), `review-${ch}.json`);
 const cropFile = (slug) => path.join(dirOf(slug), 'review-crop.json');
 const isTh = (url) => /lg\.com\/th\//i.test(url || '');
+const hasTop = (url) => /lg\.com\/(th|sg)\//i.test(url || '');   // PDP 위 글이 붙는 나라 — 태국(요약) · 싱가포르(Human written + AI generated, 2026-12-17)
 
 /** 지금 내용의 지문 — 준비한 뒤 크롤·편집본·요약이 바뀌었는지 */
 function sigOf(slug, ch, sum = cr.productSummary(cleanSlug(slug))) {   // sum: { url, crawled_at } (목록은 제품 색인 값 — mirror.json 을 다시 읽지 않게)
@@ -48,7 +49,7 @@ function sigOf(slug, ch, sum = cr.productSummary(cleanSlug(slug))) {   // sum: {
   const e = readJson(path.join(d, `edit-${ch}.json`));
   const sumAt = summaryHash(path.join(d, 'summary.json'));
   return { crawled_at: sum ? Number(sum.crawled_at) || 0 : 0, edit_at: e && fs.existsSync(path.join(d, `edit-${ch}.html`)) ? Number(e.at) || 0 : 0,
-           sum_at: sum && isTh(sum.url) ? sumAt : 0 };
+           sum_at: sum && isTh(sum.url) ? sumAt : sum && hasTop(sum.url) ? sumAt + (fs.existsSync(path.join(d, 'top-human.json')) ? ':' + summaryHash(path.join(d, 'top-human.json')) : '') : 0 };
 }
 // 요약 지문 = summary.json 내용의 해시 (2026-11-24). 예전에는 파일 시각이었는데, 재배포 뒤 버킷에서 다시 받으면 시각이 바뀌어
 //   준비한 것이 모두 「내용 바뀜」이 됐다. 시각·크기가 같으면 다시 읽지 않는다. 요약이 없으면 0.
@@ -303,14 +304,15 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   const man = await sliceManifest(sl.hash);
   if (!man || !(man.images || []).length) throw new Error('slice manifest missing');
   const slices = man.images.map((im) => ({ src: `/media/slices/${sl.hash}/${im.file}`, w: im.width, h: im.height, text: im.text || '' }));
-  // 3) PDP 요약 (태국 제품만 — 벌크와 같다)
+  // 3) PDP 요약 (태국 · 싱가포르 — 벌크와 같다)
   let sm = null, summaryErr = '';
-  if (isTh(sum.url)) {
+  if (hasTop(sum.url)) {
     step('summary');
     sm = await LANES.summary(() => post('/api/v1/pdp-summary', { url: sum.url, cachedOnly: existingOnly, ...(bg ? { bg: 2 } : {}) }, 7 * 60 * 1000), !bg).catch((e) => {
       if (!(existingOnly && /no summary yet/.test(e.message))) summaryErr = String(e.message).slice(0, 200);
       return null;
     });
+    if (sm && sm.ai_error && !summaryErr) summaryErr = String(sm.ai_error).slice(0, 200);   // SG: 사람 글만 붙고 AI 는 실패
   }
   let shopeeN = slices.length, shopeeChars = 0;
   if (ch === 'shopee') {   // bulk-jobs.contentFor 와 같은 자르기: 앞 12장, 요약 + 주소가 3,000자를 넘으면 뒤에서부터 뺀다

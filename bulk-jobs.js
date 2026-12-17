@@ -548,7 +548,8 @@ async function post(p, body, timeoutMs) {
 async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
   const listing = channel !== 'shopee' && !opt.check;   // Lazada · TikTok: 리스팅 문구 카드 포함
   // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
-  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
+  // SG (2026-12-17): 상단 글 = Human written + AI generated(영어) — pdp-top.js · /api/v1/pdp-summary 가 합친다
+  const summaryP = /lg\.com\/(th|sg)\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })) : null;
   // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
   const slug = require('./crawler-routes').slugify(url);
   const ed = require('./edits').getEdit(slug, channel);
@@ -571,16 +572,16 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
     while (urls.length > 1 && (head + urls.join('\n') + tail).length > SHOPEE_DESC_MAX) urls.pop();
     if (!urls.length) throw new Error('no images');
     const text = head + urls.join('\n') + tail;
-    return { text, images: urls.length, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
+    return { text, images: urls.length, allImages: sl.count, summaryErr: sm && (sm.error || sm.ai_error) ? (sm.error || sm.ai_error).slice(0, 200) : '', edited: !!ed,
              tooLong: text.length > SHOPEE_DESC_MAX ? text.length : 0, urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
   }
   if (channel === 'tiktok') {   // 요약 <p> + PDP <img src> + 그 행 기존 설명의 인증 라벨 (opt.keep) — 30장 · 10,000자
     const d = require('./bulk-tiktok').description({ summary: sm && sm.text ? sm.text : '', urls: sl.urls || [], keep: opt.keep || [] });
     if (!d.used) throw new Error('no images');
-    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
+    return { text: d.text, images: d.used, allImages: sl.count, summaryErr: sm && (sm.error || sm.ai_error) ? (sm.error || sm.ai_error).slice(0, 200) : '', edited: !!ed,
              tooLong: d.tooLong, cut: d.cut, keep: d.keep, urls: (sl.urls || []).slice(0, d.used), hash: sl.hash, ...sliceEvidence(sl, opt.check) };
   }
-  return { text: (sm && sm.html ? sm.html + '\n' : '') + sl.html, images: sl.count, allImages: sl.count, summaryErr: sm && sm.error ? sm.error.slice(0, 200) : '', edited: !!ed,
+  return { text: (sm && sm.html ? sm.html + '\n' : '') + sl.html, images: sl.count, allImages: sl.count, summaryErr: sm && (sm.error || sm.ai_error) ? (sm.error || sm.ai_error).slice(0, 200) : '', edited: !!ed,
            urls: sl.urls || [], hash: sl.hash, ...sliceEvidence(sl, opt.check) };
 }
 

@@ -1259,7 +1259,8 @@ function copyListingText() {
 
 // 전체 HTML 맨 위의 PDP 요약(태국어) — 제품 URL 마다 한 번만 받아 둔다 (2026-11-11)
 // 태국 제품만 (2026-11-23): 싱가포르 등은 요약 없이 이미지만
-const summaryFor = (u) => (/lg\.com\/th\//i.test(u || '') ? u : '');
+// 싱가포르 (2026-12-17): Human written + AI generated(영어) — 서버 /api/v1/pdp-summary 가 합쳐 준다
+const summaryFor = (u) => (/lg\.com\/(th|sg)\//i.test(u || '') ? u : '');
 const _summaryCache = {};
 function pdpSummaryHtml() {
   const u = summaryFor((document.getElementById('pdpUrl').value || '').trim());
