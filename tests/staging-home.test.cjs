@@ -51,7 +51,7 @@ function railFn({ me = null, caps = [], demo = false, view = 'requester', list =
   const src = camp();
   const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
   const code = pick('function railItems()', '// Contents 서브 항목 키');
-  const helpers = pick('const homeScope =', 'function vHome()') + pick('function mineBucket(c)', 'function vRequests(');
+  const helpers = pick('const homeScope =', 'function vHome()') + pick('function mineBucket(c)', '/* ── 요청자: 새 캠페인');
   return new Function('ME', 'CAPS', 'DEMO', 'LIST', 'role', 'count', helpers + code + '\nreturn railItems;')(me, caps, demo, list, () => view, () => 2);
 }
 const navOf = (o, cur = 'home', sub = null) => NAV.items({ cur, sub, ...railFn(o)() });
@@ -97,15 +97,17 @@ test('Contents types are sub items under Contents in the left menu (open only on
   assert.match(src, /CliaNav\.mount\(\$\('rail'\), \{ cur: CONTENTS \? 'contents' : 'home', sub: CONTENTS \? navSub\(route\) : null/);
 });
 
-test('Home = Waiting for you on top, then every request (Mine/Everyone · filter chips); New request · Review on Home; old Requests addresses move to Home', () => {
+test('Home = one simple list (tabs, one row per request, one button when there is something to do); New request · Review on Home; old Requests addresses move to Home', () => {
   const src = camp();
   const vh = src.slice(src.indexOf('function vHome()'), src.indexOf('/* ── 요청자: 내 요청'));
-  assert.match(vh, /<p class="mk-label">Waiting for you<\/p>/);
-  assert.match(vh, /return vRequests\(\{ title: 'Home', top \}\);/, 'the full list below');
-  assert.doesNotMatch(vh, /See all|data-goreq|href="#requests"/, 'no duplicate move buttons');
-  for (const c of ["chipF('all', 'All')", "chipF('you', ME.canRequest ? 'Waiting for you' : 'In review')", "chipF('prod', 'In production')", "chipF('late', 'Overdue')", "chipF('done', 'Done')"]) assert.ok(src.includes(c), c);
-  assert.match(src, /data-scope="\$\{k\}"/, 'Mine / Everyone');
+  // 단순한 Home (2026-12-17 장혁님): 탭 한 줄 · 요청 한 줄씩 · 할 일이 있을 때만 버튼 하나 · 큰 카드 · 표 · 진행 막대 없음
+  assert.match(vh, /\[\['you', ME\.canRequest \? 'To review' : 'In review'\], \['prod', 'In progress'\], \['done', 'Done'\], \['all', 'All'\]\]/, 'requester tabs');
+  assert.match(vh, /\[\['todo', 'To do'\], \['review', 'In review'\], \['done', 'Done'\], \['all', 'All'\]\]/, 'producer tabs');
+  assert.match(vh, /UI\.mineF = n\(first\) \? first : 'all';/, 'opens on what waits for you');
+  assert.doesNotMatch(vh, /See all|data-goreq|href="#requests"|<table|clia-card mk-pad|Last:/, 'no duplicate buttons, tables, big cards');
+  assert.match(src, /data-scopesel aria-label="Show"/, 'Mine / Everyone');
   assert.match(src, /r\[0\] === 'new' \? vNew\(\) : r\[0\] === 'review' \? vReview\(r\[1\]\) : vHome\(\)/, 'New request · Review inside Home');
+  assert.match(src, /r\[0\] === 'work' && r\[1\] \? vWork\(r\[1\]\)/, 'producer: a row opens the request');
   assert.match(src, /if \(r\[0\] === 'review' && !r\[1\]\) \{ UI\.mineF = 'you';/, 'old Review tab = Waiting for you filter');
   assert.match(src, /if \(MODE === 'requests'\) location\.replace\('\/home\/' \+ location\.hash\);/, '/campaign/#… → /home/#…');
   assert.match(src, /if \(r\[0\] === 'b' && !CONTENTS\) \{ location\.replace\('\/contents\/' \+ location\.hash\)/, '#b/… → /contents/#b/…');

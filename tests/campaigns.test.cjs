@@ -298,13 +298,13 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-addcol>\+ Column</, 'users add product columns');
   assert.match(html, />Send to \$\{esc\(d\.producer/, 'send button names the agency');
   assert.match(html, /<title>CLIA · Requests<\/title>/);
-  assert.match(html, /return vRequests\(\{ title: 'Home', top \}\);/, 'one list, on Home (2026-12-17 Requests merged into Home)');
+  assert.match(html, /function vHome\(\) \{/, 'one list, on Home (2026-12-17 Requests merged into Home)');
   assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
-  assert.match(html, /data-scope="\$\{k\}"/, 'Mine / Everyone toggle');
+  assert.match(html, /data-scopesel aria-label="Show"><option value="mine"/, 'Mine / Everyone');
   assert.match(html, /View only/, 'viewers only look');
   assert.match(html, /data-minef=/);
-  // 2026-12-17: Home 맨 위 = 지금 검토할 요청만, 그 아래 전체 목록 (Requests 를 Home 에 합침)
-  assert.match(html, /filter\(r => r\.n\.tone === 'act'\)/, 'Home lists only requests waiting for you');
+  // 2026-12-17: Home = 탭 한 줄 (할 일 먼저) + 요청 한 줄씩
+  assert.match(html, /UI\.mineF = n\(first\) \? first : 'all';/, 'Home opens on what waits for you');
   assert.doesNotMatch(html, /data-goreq|See all/, 'Home = the list itself — no links to another list (2026-12-17)');
   assert.match(html, /homeList\(\)\.filter\(c => mineBucket\(c\) === 'you'\)/, 'Home badge = same requests as Home');
   assert.match(html, /data-editbrief/);

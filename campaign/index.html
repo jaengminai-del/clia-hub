@@ -143,6 +143,24 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 .mk-inbox a span{display:block;color:var(--clia-gray-500);font-weight:400;font-size:12px;margin-top:2px}
 .mk-inbox .none{padding:24px 14px;text-align:center;color:var(--clia-gray-500);font-size:13px}
 .mk-bellw{position:relative;display:inline-flex}
+.hm-bar{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--clia-gray-200);margin:4px 0 0}
+.hm-tabs{display:flex;gap:4px}
+.hm-tabs button{display:flex;align-items:center;gap:6px;padding:10px 12px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:600 14px var(--clia-font);color:var(--clia-gray-500);cursor:pointer}
+.hm-tabs button i{font-style:normal;font-size:12px;font-weight:600;min-width:20px;padding:0 6px;border-radius:999px;background:var(--clia-gray-100);color:var(--clia-gray-500);line-height:20px;text-align:center}
+.hm-tabs button.on{color:var(--clia-gray-900);border-bottom-color:var(--clia-brand)}
+.hm-tabs button.on i{background:var(--clia-brand);color:#fff}
+.hm-tabs button:focus-visible,.hm-sel:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
+.hm-sel{height:32px;border:1px solid var(--clia-gray-300);border-radius:999px;padding:0 10px;background:#fff;font:500 13px var(--clia-font);color:var(--clia-gray-700)}
+.hm-list{display:flex;flex-direction:column}
+.hm-row{display:flex;align-items:center;gap:16px;padding:14px 4px;border-bottom:1px solid var(--clia-gray-100)}
+.hm-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-decoration:none;color:inherit}
+.hm-main b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-main span{font-size:13px;color:var(--clia-gray-500)}
+.hm-main em{font-style:normal;color:var(--clia-heritage,#A50034);font-weight:600}
+.hm-main:hover b{text-decoration:underline}
+.hm-st{font-size:13px;color:var(--clia-gray-500);white-space:nowrap}
+.hm-bar .sp{flex:1}
+.hm-none{padding:40px 0;text-align:center;color:var(--clia-gray-500);font-size:14px}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
@@ -319,13 +337,48 @@ function nextBar(n) {
 const homeScope = () => ME.canRequest && ME.kind === 'manager' ? 'mine' : 'all';
 const homeList = () => LIST.filter(c => homeScope() === 'all' || c.mine);
 const scopeNow = () => ME.canRequest ? (UI.scope || homeScope()) : 'all';
-function vHome() {   // 맨 위 Waiting for you (지금 내가 검토할 것, 마감 이른 순) → 그 아래 전체 목록 (vRequests). 같은 화면이라 숫자 링크 · 목록으로 가는 버튼 없음
-  const S = scopeNow(), CF = UI.corpF || '', list = LIST.filter(c => (S === 'all' || c.mine) && (!CF || c.corp === CF));
-  const rows = list.map(c => ({ c, n: nextFor(c) })).filter(r => r.n.tone === 'act').sort((a, b) => String(a.c.reviewBy).localeCompare(String(b.c.reviewBy)));
-  const row = ({ c, n }) => `<div class="mk-hrow"><div class="nm"><b>${esc(c.name)}</b><div class="mk-note">${esc(corpCode(c.corp))} · ${c.producer ? esc(c.producer) + ' · ' : ''}due ${md(c.reviewBy)}</div></div><i class="mk-dot act"></i><div class="tx">${n.t}${n.sub ? `<span>${n.sub}</span>` : ''}</div>${n.btn ? `<a class="clia-btn sm primary" href="${n.btn[1]}">${n.btn[0]}</a>` : ''}</div>`;
-  const top = !list.length ? '' : `<p class="mk-label">Waiting for you</p>${rows.length ? `<section class="clia-card clia-card-flush">${rows.map(row).join('')}</section>`
-    : nextBar(ME.canRequest ? { tone: 'ok', t: 'Nothing to review now.', sub: 'Need something made? Start with New request above.' } : { t: 'View only. Nothing for you to do.' })}<p class="mk-label" style="margin-top:28px">Requests</p>`;
-  return vRequests({ title: 'Home', top });
+/* ── Home (2026-12-17 장혁님: 단순하게 — 어디서 시작할지 바로 보이게) ──
+   제목 + 버튼 하나 → 탭 한 줄 (할 일이 먼저) → 요청 한 줄씩 (이름 · 짧은 상태 · 할 일이 있을 때만 버튼 하나). 상세는 줄을 누르면.
+   요청자 탭: To review · In progress · Done · All / 제작자 탭: To do · In review · Done · All */
+function workBucket(c) {   // 제작자
+  const st = Object.values(c.contents).map(x => x.status);
+  if (st.every(x => x === 'approved')) return 'done';
+  if (st.some(x => ['not_started', 'in_progress', 'changes'].includes(x))) return 'todo';
+  return 'review';
+}
+function vHome() {
+  const req = role() === 'requester', S = req ? scopeNow() : 'all', CF = UI.corpF || '';
+  const list = LIST.filter(c => (S === 'all' || c.mine) && (!CF || c.corp === CF));
+  const bucket = req ? mineBucket : workBucket, first = req ? 'you' : 'todo';
+  const TABS = req ? [['you', ME.canRequest ? 'To review' : 'In review'], ['prod', 'In progress'], ['done', 'Done'], ['all', 'All']] : [['todo', 'To do'], ['review', 'In review'], ['done', 'Done'], ['all', 'All']];
+  const n = k => k === 'all' ? list.length : list.filter(c => bucket(c) === k).length;
+  if (!TABS.some(t => t[0] === UI.mineF)) UI.mineF = n(first) ? first : 'all';   // 할 일이 있으면 그 탭부터
+  const F = UI.mineF;
+  const pick = list.filter(c => F === 'all' || bucket(c) === F)
+    .sort((a, b) => (bucket(a) === first ? 0 : 1) - (bucket(b) === first ? 0 : 1) || String(a.reviewBy).localeCompare(String(b.reviewBy)));
+  const dueOf1 = c => Object.values(c.contents).filter(x => x.status !== 'approved').map(x => x.due).filter(Boolean).sort()[0] || c.reviewBy;
+  const row = c => {
+    const ks = Object.keys(c.contents), b = bucket(c), late = lateOf(c), d = dueOf1(c), lbl = k => KINDS[k].label;
+    const by = st => ks.filter(k => st.includes(c.contents[k].status)).map(lbl).join(', ');
+    let st, btn = '';
+    if (req) {
+      st = b === 'you' ? `Ready to review: ${by(['in_review'])}` : b === 'done' ? 'Done' : `Being made by ${esc(c.producer || 'the agency')}`;
+      if (b === 'you') { btn = `<a class="clia-btn sm primary" href="#review/${c.id}">${ME.canRequest ? 'Review' : 'View'} ${by(['in_review'])}</a>`; st = ''; }   // 버튼이 곧 할 일 — 같은 말 두 번 안 씀
+    } else {
+      const nx = nextWork(c);
+      st = b === 'todo' ? nx.t : b === 'done' ? 'Done' : 'Waiting for review';
+      if (b === 'todo' && nx.btn) { btn = `<a class="clia-btn sm primary" href="${nx.btn[1] === 'sendall' ? '#work/' + c.id : nx.btn[1]}">${nx.btn[1] === 'sendall' ? 'Send for review' : nx.t}</a>`; st = ''; }
+    }
+    const meta = req ? `${S === 'all' ? esc(corpCode(c.corp)) + ' · ' : ''}${esc(c.producer || '')}` : `${esc(corpCode(c.corp))} · ${esc((c.requester || {}).displayName || '')}`;
+    return `<div class="hm-row"><a class="hm-main" href="${req ? '#review/' : '#work/'}${c.id}"><b>${esc(c.name)}</b><span>${meta}${d ? ` · ${late ? `<em>Overdue · ${md(d)}</em>` : `due ${md(d)}`}` : ''}</span></a>${st ? `<span class="hm-st">${st}</span>` : ''}${btn}</div>`;
+  };
+  const scope = req && ME.canRequest ? `<select class="hm-sel" data-scopesel aria-label="Show"><option value="mine"${S === 'mine' ? ' selected' : ''}>Mine</option><option value="all"${S === 'all' ? ' selected' : ''}>Everyone</option></select>` : '';
+  const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="hm-sel" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
+  const hd = `<div class="clia-page-hd"><h2>Home</h2>${req && !ME.canRequest ? '<span class="mk-note">View only</span>' : ''}<span class="sp"></span>${req && ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>`;
+  if (!LIST.length) return hd + (req && ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'Tell the agency what to make. They get it right away.', btn: ['New request', '#new'] }) : `<div class="clia-card mk-empty">${req ? 'No requests yet' : 'No requests yet · a manager sends them'}</div>`);
+  const tabs = `<div class="hm-bar"><div class="hm-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" class="${F === k ? 'on' : ''}" aria-selected="${F === k}" data-minef="${k}">${l}<i>${n(k)}</i></button>`).join('')}</div><span class="sp"></span>${scope}${corp}</div>`;
+  const none = { you: 'Nothing to review. You are all caught up.', todo: 'Nothing to make right now.' }[F] || 'Nothing here';
+  return hd + tabs + `<div class="hm-list">${pick.length ? pick.map(row).join('') : `<div class="hm-none">${none}</div>`}</div>`;
 }
 
 /* ── 요청자: 내 요청 (2026-12-17 장혁님 — 내가 보낸 요청이 잘 되고 있는지) ──
@@ -339,40 +392,6 @@ function mineBucket(c) {
   if (st.includes('in_review')) return 'you';
   return 'prod';
 }
-function vRequests(o = {}) {
-  // 보는 범위: 매니저 = Mine 기본 · Everyone 토글 / 관리자 = Everyone 기본 · 법인 고르기 / 뷰어 = 담당 법인 전체, 보기만
-  const S = scopeNow(), CF = UI.corpF || '';
-  const mine = LIST.filter(c => (S === 'all' || c.mine) && (!CF || c.corp === CF));
-  const F = UI.mineF || 'all';
-  const n = { all: mine.length, you: mine.filter(c => mineBucket(c) === 'you').length, prod: mine.filter(c => mineBucket(c) === 'prod').length, late: mine.filter(c => lateOf(c)).length, done: mine.filter(c => mineBucket(c) === 'done').length };
-  const pick = mine.filter(c => F === 'all' || (F === 'late' ? lateOf(c) : mineBucket(c) === F))
-    .sort((a, b) => (mineBucket(a) === 'done') - (mineBucket(b) === 'done') || (mineBucket(b) === 'you') - (mineBucket(a) === 'you') || String(a.reviewBy).localeCompare(String(b.reviewBy)));
-  const chipF = (k, l) => `<button class="clia-btn sm${F === k ? ' primary' : ''}" type="button" data-minef="${k}" aria-pressed="${F === k}">${l} · ${n[k]}</button>`;
-  const card = c => {
-    const ks = Object.keys(c.contents), nx = nextFor(c), ok = ks.filter(k => c.contents[k].status === 'approved').length, late = lateOf(c), last = c.log[c.log.length - 1];
-    if (late && nx.tone !== 'act') nx.sub = `Overdue — check with ${esc(c.producer)}.`;
-    const bar = `<div style="display:flex;gap:3px;height:8px;border-radius:999px;overflow:hidden;background:var(--clia-gray-100)">${ks.map(k => `<i title="${KINDS[k].label} · ${ST[c.contents[k].status][0]}" style="flex:1;background:${SEG[c.contents[k].status]}"></i>`).join('')}</div>`;
-    const rows = ks.map(k => { const ct = c.contents[k], v = latest(ct);
-      return `<tr><td><b>${KINDS[k].label}</b></td><td>${chip(ct.status)}</td><td>${due(ct)}</td><td class="mk-note">${v ? `v${v.n} · sent ${fmt(v.at)}${v.review ? ` · ${v.review.state === 'approved' ? 'approved' : 'changes asked'} ${fmt(v.review.at)}` : ''}` : ct.status === 'in_progress' ? 'Being made' : 'Not started'}</td></tr>`; }).join('');
-    return `<section class="clia-card mk-pad" style="display:flex;flex-direction:column;gap:12px">
-<div style="display:flex;align-items:flex-start;gap:12px"><div style="flex:1;min-width:0"><b style="font-size:16px">${esc(c.name)}</b>${late ? ` <span class="mk-due late">${late} overdue</span>` : ''}
-<div class="mk-note" style="margin-top:2px">${esc(c.id)} · ${S === 'all' ? `${esc(corpCode(c.corp))} · by ${c.mine ? 'you' : esc((c.requester || {}).displayName || '—')} · ` : ''}to ${esc(c.producer)} · sent ${fmt(c.at)} · ${c.products.length} product${c.products.length === 1 ? '' : 's'}${c.start ? ` · campaign ${md(c.start)} – ${md(c.end)}` : ''}</div></div>
-${nx.btn ? `<a class="clia-btn sm primary" href="${nx.btn[1]}">${nx.btn[0]}</a>` : `<a class="clia-btn sm" href="#review/${c.id}">Open</a>`}</div>
-<div style="display:flex;align-items:center;gap:12px"><i class="mk-dot ${nx.tone || ''}"></i><span style="flex:1;font-size:14px">${nx.t}${nx.sub ? ` <span class="mk-note">${nx.sub}</span>` : ''}</span><span class="mk-note" style="white-space:nowrap">${ok} / ${ks.length} approved</span></div>
-${bar}
-<table class="lt" style="margin:0 -4px;table-layout:fixed"><colgroup><col style="width:160px"><col style="width:190px"><col style="width:190px"><col></colgroup><tbody>${rows}</tbody></table>
-${last ? `<div class="mk-note">Last: <b>${esc(last.who)}</b> ${esc(last.act)} ${esc(String(last.what).replace(/^the campaign\b/, 'the request').replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))} · ${fmt(last.at)}</div>` : ''}</section>`;
-  };
-  const scope = ME.canRequest ? `<div class="mk-seg" role="group" aria-label="Show">${[['mine', 'Mine'], ['all', 'Everyone']].map(([k, l]) => `<button class="clia-btn sm${S === k ? ' primary' : ''}" type="button" data-scope="${k}" aria-pressed="${S === k}">${l}</button>`).join('')}</div>` : '<span class="mk-note">View only</span>';
-  const corpSel = CORPS.length > 1 ? `<select class="clia-input" data-corpf aria-label="Corporation" style="width:auto;height:32px;padding:0 28px 0 12px;font-size:13px;margin-left:8px"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
-  const empty = S === 'mine' && !LIST.some(c => c.mine)
-    ? nextBar({ tone: 'act', t: 'You have not sent a request yet', sub: 'What to make, products, due date — the agency gets it right away.', btn: ['New request', '#new'] })
-    : '<div class="clia-card mk-empty">No requests yet</div>';
-  return `<div class="clia-page-hd"><h2>${o.title || 'Requests'}</h2>${scope}${corpSel}<span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
-${o.top || ''}${mine.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">${chipF('all', 'All')}${chipF('you', ME.canRequest ? 'Waiting for you' : 'In review')}${chipF('prod', 'In production')}${chipF('late', 'Overdue')}${chipF('done', 'Done')}</div>
-<div class="mk-col">${pick.length ? pick.map(card).join('') : '<div class="clia-card mk-empty">Nothing here</div>'}</div>` : empty}`;
-}
-
 /* ── 요청자: 새 캠페인 ── */
 function newDraft() { return { name: '', corp: (ME.corps || [])[0] || '', market: 'Shopee + Lazada', producer: '', start: '', end: '', reviewBy: '', dues: {}, perDue: false, brief: '', refsTxt: '', cols: [], products: [], kinds: { shopinshop: true, gallery: true, banner: true, pdp: true } }; }
 const refsOf = t => [...new Set(String(t || '').split(/\s+/).filter(u => /^https:\/\/\S+$/i.test(u)))].slice(0, 10);
@@ -612,8 +631,9 @@ function render() {
   if (role() === 'requester') {
     if (r[0] === 'review' && !r[1]) { UI.mineF = 'you'; r = []; history.replaceState(null, '', location.pathname); }   // 예전 Review 탭 = 목록의 Waiting for you
     if (r[0] === 'work') { r = []; history.replaceState(null, '', location.pathname); }
+    if (r[0] === 'requests') r = [];
     $('app').innerHTML = r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vHome();
-  } else $('app').innerHTML = vWork(r[0] === 'work' ? r[1] : null).replace('<h2>My work</h2>', '<h2>Home</h2>');
+  } else $('app').innerHTML = r[0] === 'work' && r[1] ? vWork(r[1]).replace('<h2>My work</h2>', '<a class="clia-btn" href="/home/">← Home</a>') : vHome();
   pageLinks($('app'));
   obsFrame(UI.obsWant);
   paintObsAct();
@@ -872,6 +892,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
 app.addEventListener('input', e => { const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); if ($('needLine')) $('needLine').textContent = needText(UI.draft); if ($('sumBrief')) $('sumBrief').textContent = UI.draft.brief.trim() ? 'Written' : '—'; } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
 app.addEventListener('change', e => { const t = e.target;
   if ('corpf' in t.dataset) { UI.corpF = t.value; render(); return; }
+  if ('scopesel' in t.dataset) { UI.scope = t.value; UI.corpF = ''; UI.mineF = null; render(); return; }
   if (t.dataset.f && (t.type === 'date' || t.tagName === 'SELECT')) { UI.draft[t.dataset.f] = t.value; render(); }
   else if (t.dataset.kind) { UI.draft.kinds[t.dataset.kind] = t.checked; render(); }
   else if (t.dataset.due) { if (t.value && t.value !== UI.draft.reviewBy) UI.draft.dues[t.dataset.due] = t.value; else delete UI.draft.dues[t.dataset.due]; render(); }
