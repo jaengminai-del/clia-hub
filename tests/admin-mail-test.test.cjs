@@ -186,7 +186,7 @@ test('admin mail test over MX: transport mx, LG address goes out from clia@lge.c
   const send = async (body) => { at += 11000; return post(body, sid); };
 
   let r = await send({});
-  assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'mx', ok: true, port: 25, to: 'bos***@lge.com' });
+  assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'mx', route: 'mx', ok: true, port: 25, to: 'bos***@lge.com' });
   assert.equal(opts.at(-1).host, 'lgesmtp.lge.com'); assert.equal(opts.at(-1).auth, undefined);
   assert.deepEqual(sent.at(-1).from, { name: 'CLIA Content Hub', address: 'clia@lge.com' });
   assert.equal(sent.at(-1).subject, 'CLIA mail test'); assert.match(sent.at(-1).text, /^CLIA mail test via mx\.$/);
@@ -194,11 +194,47 @@ test('admin mail test over MX: transport mx, LG address goes out from clia@lge.c
 
   const n = sent.length;
   r = await send({ to: 'tester@agency.example.test' });
-  assert.deepEqual(r.json, { transport: 'mx', ok: false, error: 'external_recipient', port: 25, to: 'tes***@agency.example.test' });
+  assert.deepEqual(r.json, { transport: 'mx', route: 'none', ok: false, error: 'external_recipient', port: 25, to: 'tes***@agency.example.test' });
   assert.equal(sent.length, n, 'outside address never sent');
 
   // port 를 주면 SMTP 시험 — SMTP 설정이 없으니 503 no_smtp
   r = await send({ port: 587 });
   assert.equal(r.status, 503); assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'no_smtp', port: 587 });
   assert.ok(!logs.join('\n').includes('tester@'), 'full address never logged');
+});
+
+// 투 트랙 (2026-12-17): MX 가 켜져 있고 RESEND_API_KEY · CLIA_MAIL_FROM 이 있으면 외부 주소 시험은 route resend (LG 주소는 그대로 mx)
+test('admin mail test two-track: outside address goes via resend with route shown, LG address stays on mx, failures keep short kinds', async (t) => {
+  const { post, boss } = await setup(t);
+  Object.assign(process.env, { MAIL_MX_HOST: 'on', RESEND_API_KEY: 'test-placeholder', CLIA_MAIL_FROM: 'Sender <sender@d2c.example.test>' });
+  const sent = [];
+  mailer._setTransport(() => ({ sendMail: async (m) => { sent.push(m); return { messageId: '<id@example.test>', rejected: [] }; } }));
+  const calls = [];
+  let status = 200;
+  t.mock.method(global, 'fetch', async (url, o) => { if (!String(url).startsWith('https://api.resend.com/')) throw new Error('unexpected fetch'); calls.push(JSON.parse(o.body)); return new Response(status === 200 ? '{"id":"r1"}' : '{"message":"no"}', { status }); });
+  const logs = [];
+  t.mock.method(console, 'warn', (...a) => logs.push(a.join(' '))); t.mock.method(console, 'log', (...a) => logs.push(a.join(' ')));
+  const sid = store.newSession(boss.id);
+  const t0 = Date.now();
+  let at = 0;
+  t.mock.method(Date, 'now', () => t0 + at);
+  // post() 는 진짜 fetch 를 쓴다 (setup 이 잡아 둔 realFetch)
+  const send = async (body) => { at += 11000; return post(body, sid); };
+
+  let r = await send({ to: 'tester@agency.example.test' });
+  assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'resend', route: 'resend', ok: true, to: 'tes***@agency.example.test' });
+  assert.equal(calls.length, 1); assert.deepEqual(calls[0].to, ['tester@agency.example.test']);
+  assert.equal(calls[0].from, 'CLIA Content Hub <sender@d2c.example.test>'); assert.equal(calls[0].subject, 'CLIA mail test');
+  assert.equal(sent.length, 0, 'outside address never goes to MX');
+  assert.equal((await post({ to: 'tester@agency.example.test' }, sid)).status, 429, 'same 10-second limit');
+
+  r = await send({});
+  assert.deepEqual(r.json, { transport: 'mx', route: 'mx', ok: true, port: 25, to: 'bos***@lge.com' });
+  assert.equal(calls.length, 1, 'LG address never goes to Resend'); assert.equal(sent.length, 1);
+
+  status = 422;
+  r = await send({ to: 'tester@agency.example.test' });
+  assert.deepEqual(r.json, { transport: 'resend', route: 'resend', ok: false, error: 'resend_rejected', to: 'tes***@agency.example.test' });
+  const all = logs.join('\n');
+  assert.doesNotMatch(all, /tester@|test-placeholder|sender@/, 'no full address, no key in logs');
 });

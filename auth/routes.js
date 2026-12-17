@@ -399,6 +399,7 @@ router.post('/api/v1/accounts/:id/set-password', admin, json, async (req, res) =
 //     465 는 처음부터 TLS, 그 밖은 STARTTLS 필수. mode=plain(port 25 만, 그 밖은 400 bad_mode): STARTTLS 가 있으면 쓰고 없으면 그냥 — 이 시험에서만, 운영 발송에는 안 쓴다
 //   2026-12-17: MAIL_MX_HOST 가 있으면 (port · mode 를 안 줄 때) 운영과 같은 MX 직접 발송 길로 — 응답 transport 가 'mx' · port 는 MX 포트.
 //     LG 도메인(lge.com · lgepartner.com) 이 아닌 주소는 보내지 않고 error: external_recipient. port · mode 를 주면 MX 가 켜져 있어도 SMTP 시험.
+//     투 트랙(RESEND_API_KEY · CLIA_MAIL_FROM 도 있음)이면 외부 주소는 Resend 로 — 응답 { transport: 'resend', route: 'resend' } (port 없음). MX 길 응답엔 route 가 붙는다.
 const mailTestAt = new Map();   // 관리자 id → 마지막 시각 (10초에 한 번)
 router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
   const self = String(req.admin.email || '').trim(), given0 = (req.body || {}).to;
@@ -412,20 +413,23 @@ router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
   const mode = String(b.mode || '').trim();
   if (mode && (mode !== 'plain' || port !== 25)) return err(res, { error: 'bad_mode', status: 400 });
   // 길 (2026-12-17): MAIL_MX_HOST 가 있고 port · mode 를 안 주면 MX 직접 발송(LG 받는 사람만 — 외부 주소는 external_recipient 로 안 나감), 그 밖은 SMTP
-  const transport = given || mode ? 'smtp' : mailer.transport();
+  // 투 트랙 (2026-12-17): MX 길에서 받는 주소가 외부이고 Resend 가 켜져 있으면 route resend (port 없음) · 응답에 route 를 보여 준다
+  const route = given || mode || !mailer.mxOn() ? null : mailer.routeFor(to);
+  const transport = route === 'resend' ? 'resend' : given || mode ? 'smtp' : mailer.transport();
   if (transport === 'mx') port = mailer.mxPort();
+  const where = (o) => (route ? { transport, route, ...(route === 'resend' ? {} : { port }), ...o } : { transport, ...o, port });
   if (transport === 'smtp' && !mailer.smtpReady()) return res.status(503).json({ transport, ok: false, error: 'no_smtp', port });
   const last = mailTestAt.get(req.admin.id) || 0;
   if (Date.now() - last < 10000) return res.status(429).json({ transport, ok: false, error: 'too_soon', port });
   mailTestAt.set(req.admin.id, Date.now());
   try {
     await mailer.sendMail({ to: [to], subject: 'CLIA mail test', text: `CLIA mail test via ${transport}.`, html: `<p>CLIA mail test via ${transport}.</p>` }, given || mode ? { port, plain: mode === 'plain' } : {});
-    console.log(`[auth] mail test sent via=${transport} port=${port}${mode ? ' mode=' + mode : ''} to=${maskMail(to)}`);
-    res.json({ transport, ok: true, port, to: maskMail(to) });
+    console.log(`[auth] mail test sent via=${transport}${route === 'resend' ? '' : ' port=' + port}${mode ? ' mode=' + mode : ''} to=${maskMail(to)}`);
+    res.json(where({ ok: true, to: maskMail(to) }));
   } catch (e) {
     const kind = String(e.code || 'failed').slice(0, 40);
-    console.warn(`[auth] mail test failed via=${transport} port=${port}${mode ? ' mode=' + mode : ''} ${kind} to=${maskMail(to)}`);
-    res.json({ transport, ok: false, error: kind, port, to: maskMail(to) });
+    console.warn(`[auth] mail test failed via=${transport}${route === 'resend' ? '' : ' port=' + port}${mode ? ' mode=' + mode : ''} ${kind} to=${maskMail(to)}`);
+    res.json(where({ ok: false, error: kind, to: maskMail(to) }));
   }
 });
 // 메일 미리 보기 (관리자): 어떤 메일이 언제 가는지 — 견본 값으로. 로고는 메일의 첨부(cid) 대신 같은 그림 파일
