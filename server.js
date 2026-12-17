@@ -3335,7 +3335,7 @@ app.listen(PORT, () => {
   console.log(`\n✅ A+ Content Generator Server`);
   console.log(`   http://localhost:${PORT}`);
   console.log(`   API Key: ${process.env.ANTHROPIC_API_KEY ? '✓ loaded' : '✗ missing'}\n`);
-  require('./mail-send').checkConfig();   // CLIA 메일은 SMTP(clia@lge.com)만 — 설정이 없으면 「메일 안 나감」 경고 (2026-12-16)
+  require('./mail-send').checkConfig();   // CLIA 메일은 clia@lge.com 에서만 — SMTP 설정이 없으면 「메일 안 나감」 경고 (2026-12-16) · MAIL_MX_HOST 가 있으면 MX 직접 발송(LG 받는 사람만) 안내 (2026-12-17)
   // 버킷에 보관된 크롤 결과를 로컬 폴더로 내려받는다 (서버는 바로 응답, 제품 목록은 받는 대로 채워짐)
   const store = require('./crawl-store');
   if (store.enabled()) {

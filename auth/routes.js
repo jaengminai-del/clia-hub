@@ -397,6 +397,8 @@ router.post('/api/v1/accounts/:id/set-password', admin, json, async (req, res) =
 //   비밀번호 · 서버 응답 원문은 내주지 않는다.
 //   선택 port (25 · 465 · 587 · 2525 만, 그 밖은 400 bad_port): 그 한 번만 그 포트로 접속 — 안 주면 SMTP_PORT(기본 587).
 //     465 는 처음부터 TLS, 그 밖은 STARTTLS 필수. mode=plain(port 25 만, 그 밖은 400 bad_mode): STARTTLS 가 있으면 쓰고 없으면 그냥 — 이 시험에서만, 운영 발송에는 안 쓴다
+//   2026-12-17: MAIL_MX_HOST 가 있으면 (port · mode 를 안 줄 때) 운영과 같은 MX 직접 발송 길로 — 응답 transport 가 'mx' · port 는 MX 포트.
+//     LG 도메인(lge.com · lgepartner.com) 이 아닌 주소는 보내지 않고 error: external_recipient. port · mode 를 주면 MX 가 켜져 있어도 SMTP 시험.
 const mailTestAt = new Map();   // 관리자 id → 마지막 시각 (10초에 한 번)
 router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
   const self = String(req.admin.email || '').trim(), given0 = (req.body || {}).to;
@@ -405,12 +407,14 @@ router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
   if (!to) return err(res, { error: 'bad_to', status: 400 });
   if (to !== self && (to.length > 254 || !store.EMAIL_RE.test(to))) return err(res, { error: 'bad_to', status: 400 });
   const b = req.body || {}, given = b.port != null && b.port !== '';
-  const port = given ? Number(b.port) : mailer.defaultPort();
+  let port = given ? Number(b.port) : mailer.defaultPort();
   if (given && !mailer.TEST_PORTS.includes(port)) return err(res, { error: 'bad_port', status: 400 });
   const mode = String(b.mode || '').trim();
   if (mode && (mode !== 'plain' || port !== 25)) return err(res, { error: 'bad_mode', status: 400 });
-  const transport = mailer.transport();
-  if (!mailer.ready()) return res.status(503).json({ transport, ok: false, error: 'no_smtp', port });
+  // 길 (2026-12-17): MAIL_MX_HOST 가 있고 port · mode 를 안 주면 MX 직접 발송(LG 받는 사람만 — 외부 주소는 external_recipient 로 안 나감), 그 밖은 SMTP
+  const transport = given || mode ? 'smtp' : mailer.transport();
+  if (transport === 'mx') port = mailer.mxPort();
+  if (transport === 'smtp' && !mailer.smtpReady()) return res.status(503).json({ transport, ok: false, error: 'no_smtp', port });
   const last = mailTestAt.get(req.admin.id) || 0;
   if (Date.now() - last < 10000) return res.status(429).json({ transport, ok: false, error: 'too_soon', port });
   mailTestAt.set(req.admin.id, Date.now());

@@ -11,7 +11,7 @@ const express = require('express');
 process.env.ACCOUNTS = 'on';
 process.env.AUTH_MODE = 'on';
 process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-mailtest-auth-'));
-const MAIL_KEYS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'RESEND_API_KEY', 'CLIA_MAIL_FROM'];
+const MAIL_KEYS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM', 'RESEND_API_KEY', 'CLIA_MAIL_FROM', 'MAIL_MX_HOST', 'MAIL_MX_PORT'];
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$)/.test(k) || MAIL_KEYS.includes(k)) delete process.env[k];
 const store = require('../auth/store');
 const guard = require('../auth/guard');
@@ -169,4 +169,36 @@ test('admin mail test port: 25 / 465 / 587 / 2525 once only, 465 is TLS from the
   const all = logs.join('\n');
   assert.match(all, /mail test failed via=smtp port=2525 auth_rejected/);
   assert.doesNotMatch(all, /test-placeholder|box@example\.test|boss@lge\.com/, 'no password, no full addresses in logs');
+});
+
+// 2026-12-17: MAIL_MX_HOST 가 있으면 시험도 MX 직접 발송 길로 — 응답 transport 'mx' · MX 포트. 외부 주소는 안 나감(external_recipient). port 를 주면 SMTP 시험
+test('admin mail test over MX: transport mx, LG address goes out from clia@lge.com, outside address is not sent, port forces SMTP', async (t) => {
+  const { post, boss } = await setup(t);
+  Object.assign(process.env, { MAIL_MX_HOST: 'on' });   // SMTP 설정 없음 — MX 길은 로그인이 필요 없다
+  const opts = [], sent = [];
+  mailer._setTransport((o) => { opts.push(o); return { sendMail: async (m) => { sent.push(m); return { messageId: '<id@example.test>', rejected: [] }; } }; });
+  const logs = [];
+  t.mock.method(console, 'warn', (...a) => logs.push(a.join(' '))); t.mock.method(console, 'log', (...a) => logs.push(a.join(' ')));
+  const sid = store.newSession(boss.id);
+  const t0 = Date.now();
+  let at = 0;
+  t.mock.method(Date, 'now', () => t0 + at);
+  const send = async (body) => { at += 11000; return post(body, sid); };
+
+  let r = await send({});
+  assert.equal(r.status, 200); assert.deepEqual(r.json, { transport: 'mx', ok: true, port: 25, to: 'bos***@lge.com' });
+  assert.equal(opts.at(-1).host, 'lgesmtp.lge.com'); assert.equal(opts.at(-1).auth, undefined);
+  assert.deepEqual(sent.at(-1).from, { name: 'CLIA Content Hub', address: 'clia@lge.com' });
+  assert.equal(sent.at(-1).subject, 'CLIA mail test'); assert.match(sent.at(-1).text, /^CLIA mail test via mx\.$/);
+  assert.equal((await post({}, sid)).status, 429, 'same 10-second limit');
+
+  const n = sent.length;
+  r = await send({ to: 'tester@agency.example.test' });
+  assert.deepEqual(r.json, { transport: 'mx', ok: false, error: 'external_recipient', port: 25, to: 'tes***@agency.example.test' });
+  assert.equal(sent.length, n, 'outside address never sent');
+
+  // port 를 주면 SMTP 시험 — SMTP 설정이 없으니 503 no_smtp
+  r = await send({ port: 587 });
+  assert.equal(r.status, 503); assert.deepEqual(r.json, { transport: 'smtp', ok: false, error: 'no_smtp', port: 587 });
+  assert.ok(!logs.join('\n').includes('tester@'), 'full address never logged');
 });

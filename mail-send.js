@@ -2,40 +2,75 @@
  * mail-send.js — CLIA 메일을 보내는 한 곳 (2026-12-16, 장혁님: CLIA 메일은 clia@lge.com 으로만)
  *
  * 모든 메일(벌크 완료 · 담당자 알림 · 공유 링크 · 계정 안내 · 어드민 제품 등록)은 sendMail() 하나를 거친다.
- *   sendMail({ to, cc?, subject, html, text, attachments?, reply_to? }) → { transport: 'smtp', id? }
+ *   sendMail({ to, cc?, subject, html, text, attachments?, reply_to? }) → { transport: 'smtp' | 'mx', id?, recipients? }
  *   attachments 는 지금까지의 모양 그대로: { filename, content(base64), content_type?, content_id? }
- *     — content_id 가 있으면 본문의 src="cid:…" 로 보이는 붙인 그림(로고). SMTP 에서도 cid 로 붙인다.
+ *     — content_id 가 있으면 본문의 src="cid:…" 로 보이는 붙인 그림(로고). 어느 길이든 cid 로 붙인다.
  *
- * 보내는 방식은 SMTP 하나 (LG 메일 Microsoft 365: SMTP_HOST=smtp.office365.com · 587 STARTTLS 필수 · 아이디 · 비밀번호 로그인).
- *   SMTP_HOST · SMTP_USER · SMTP_PASS 가 없거나 SMTP 가 실패하면 메일은 「안 나감」 — 다른 길(Resend 등)로 대신 보내지 않는다.
- *   실패는 code(짧은 종류)가 붙은 Error 로 돌려주고 로그에도 그 종류만 남긴다.
+ * 보내는 길은 두 가지 — 다른 길(Resend 등)로 대신 보내는 일은 없다. 안 나가면 code(짧은 종류)가 붙은 Error.
  *
- * 보내는 주소는 항상 로그인한 메일함 주소(SMTP_USER = clia@lge.com), 표시 이름 「CLIA Content Hub」.
- *   M365 는 보내는 주소가 로그인한 메일함과 다르면 거절한다(554 5.2.252 SendAsDenied). 그래서 SMTP_FROM 은 받지 않는다
- *   (있으면 무시 — 다르면 시작할 때 경고). 호출하는 쪽이 from 을 줘도 무시한다.
+ * 1) SMTP (기본 — MAIL_MX_HOST 가 없을 때. LG 메일 Microsoft 365: SMTP_HOST · 587 STARTTLS 필수 · 아이디 · 비밀번호 로그인)
+ *    SMTP_HOST · SMTP_USER · SMTP_PASS 가 없거나 SMTP 가 실패하면 메일은 「안 나감」.
+ *    보내는 주소는 항상 로그인한 메일함 주소(SMTP_USER = clia@lge.com), 표시 이름 「CLIA Content Hub」.
+ *    M365 는 보내는 주소가 로그인한 메일함과 다르면 거절한다(554 5.2.252 SendAsDenied). 그래서 SMTP_FROM 은 받지 않는다
+ *    (있으면 무시 — 다르면 시작할 때 경고). 호출하는 쪽이 from 을 줘도 무시한다.
  *
- * 제한 시간: 연결 15초 · 전체 30초 — 요청이 매달리지 않게.
+ * 2) MX 직접 발송 (2026-12-17, opt-in: MAIL_MX_HOST 가 있을 때만. 사내 릴레이는 Railway 에서 닿지 않아서)
+ *    LG 메일 수신 서버(MX)에 바로 넘긴다: MAIL_MX_HOST(on · 1 · true · default 면 기본 호스트 lgesmtp.lge.com) · MAIL_MX_PORT(기본 25).
+ *    로그인 없음. STARTTLS 는 서버가 주면 쓰고 없으면 평문 — 인증서 검증은 켠 채로 (검증 실패면 tls_failed 로 안 나감).
+ *    받는 사람은 LG 도메인(lge.com · lgepartner.com)만 — MX 가 다른 도메인은 받지 않는다(554 5.1.2 User unknown).
+ *      LG 가 아닌 받는 사람은 이 길로 보내지 않고, SMTP 로도 대신 보내지 않는다: 그 사람만 「안 나감」(external_recipient).
+ *      섞여 있으면 LG 받는 사람에게는 나가고, 결과 recipients: [{ address, ok, code? }] 로 누가 못 받았는지 돌려준다.
+ *      아무에게도 안 나가면 Error (code · recipients 가 붙음). 외부(대행사) 받는 사람 길은 아직 없다 — 따로 정한다.
+ *    보내는 주소는 SMTP 와 같게 항상 clia@lge.com · 「CLIA Content Hub」 (SMTP_USER · SMTP_FROM · 호출하는 쪽 from 은 쓰지 않는다).
+ *    4xx(일시 오류)는 잠깐 쉬고 한 번만 다시 시도한다 (전체 제한 시간 안에서).
+ *
+ * 제한 시간: 연결 15초 · 전체 30초 — 요청이 매달리지 않게 (두 길 같음).
  * 안전: 아이디 · 비밀번호는 환경 변수에서만 읽는다. 로그 · 오류에는 실패 종류만 — 서버 응답 원문이나 비밀번호는 적지 않는다.
- *   받는 주소는 앞 3글자 + 도메인.
+ *   받는 주소는 앞 3글자 + 도메인(maskMail).
  */
 const SMTP_CONNECT_MS = 15000;
 const SMTP_TOTAL_MS = 30000;
 const FROM_NAME = 'CLIA Content Hub';
 const EXPECTED_USER = 'clia@lge.com';
 
+const MX_DEFAULT_HOST = 'lgesmtp.lge.com';
+const MX_DEFAULT_PORT = 25;
+const LG_DOMAINS = ['lge.com', 'lgepartner.com'];   // MX 가 받는 도메인 (이 밖은 554 5.1.2 User unknown)
+let mxRetryMs = 2000;                                // 4xx 뒤 다시 시도하기 전 쉬는 시간 (한 번만)
+
 const env = (k) => String(process.env[k] || '').trim();
-const ready = () => !!(env('SMTP_HOST') && env('SMTP_USER') && process.env.SMTP_PASS);
-const transport = () => 'smtp';
+const smtpReady = () => !!(env('SMTP_HOST') && env('SMTP_USER') && process.env.SMTP_PASS);
+// MAIL_MX_HOST: 없으면 MX 길을 안 쓴다 · on/1/true/default 면 기본 호스트 · 호스트 이름 모양이 아니면 안 쓴다(시작할 때 경고)
+function mxHost() {
+  const v = env('MAIL_MX_HOST');
+  if (!v) return '';
+  if (/^(on|1|true|default)$/i.test(v)) return MX_DEFAULT_HOST;
+  return /^[a-z0-9](?:[a-z0-9-]{0,62}\.)+[a-z0-9-]{1,63}$/i.test(v) && v.length <= 253 ? v.toLowerCase() : '';
+}
+const mxPort = () => { const n = Number(env('MAIL_MX_PORT')); return Number.isInteger(n) && n > 0 && n < 65536 ? n : MX_DEFAULT_PORT; };
+const mxOn = () => !!mxHost();
+const ready = () => mxOn() || smtpReady();
+const transport = () => (mxOn() ? 'mx' : 'smtp');
 const fromAddr = () => ({ name: FROM_NAME, address: env('SMTP_USER') });
+const mxFrom = () => ({ name: FROM_NAME, address: EXPECTED_USER });
 const maskMail = (e) => { const [u, d] = String(e || '').split('@'); return `${(u || '').slice(0, 3)}***@${d || ''}`; };
+const bareAddr = (a) => { const s = String(a || '').trim(), m = s.match(/<([^<>]+)>\s*$/); return (m ? m[1] : s).trim(); };
+const domainOf = (a) => { const s = bareAddr(a), i = s.lastIndexOf('@'); return i < 0 ? '' : s.slice(i + 1).toLowerCase(); };
+const isLg = (a) => LG_DOMAINS.includes(domainOf(a));
 
 // 마지막 실패 (관리자 mail-test 응답에 보여 준다 — 종류 · 시각만)
 let lastFailure = null;
-const status = () => ({ transport: 'smtp', ready: ready(), ...(lastFailure ? { lastError: lastFailure.kind, lastErrorAt: lastFailure.at } : {}) });
+const status = () => ({ transport: transport(), ready: ready(), ...(mxOn() ? { mxPort: mxPort() } : {}), ...(lastFailure ? { lastError: lastFailure.kind, lastErrorAt: lastFailure.at } : {}) });
 
 // 시작할 때 한 번: 설정이 빠졌거나 보내는 주소가 다르면 경고 (값은 적지 않는다 — 주소는 가린 모양)
 function checkConfig(log = console.warn) {
   const warns = [];
+  if (env('MAIL_MX_HOST') && !mxOn()) warns.push('[mail] MAIL_MX_HOST is not a host name — MX direct sending is OFF');
+  if (mxOn()) {
+    warns.push(`[mail] MX direct sending is ON (port ${mxPort()}) — only ${LG_DOMAINS.join(' · ')} recipients get mail; others are NOT sent (external_recipient)`);
+    for (const w of warns) log(w);
+    return warns;
+  }
   if (!ready()) warns.push('[mail] SMTP is not set up (SMTP_HOST · SMTP_USER · SMTP_PASS) — CLIA mail will NOT be sent');
   const user = env('SMTP_USER').toLowerCase();
   if (user && user !== EXPECTED_USER) warns.push(`[mail] SMTP_USER is ${maskMail(user)}, expected ${maskMail(EXPECTED_USER)} — mail goes out from the login mailbox`);
@@ -44,16 +79,23 @@ function checkConfig(log = console.warn) {
   return warns;
 }
 
-// SMTP 실패를 짧은 종류로 (응답 원문은 남기지 않는다)
+// SMTP · MX 실패를 짧은 종류로 (응답 원문은 남기지 않는다)
+//   MX (2026-12-17): recipient_unknown (5.1.x User unknown) · temp_failure (4xx 일시 오류 — 한 번 다시 시도) · spam_blocked (스팸 · 평판 차단 5xx)
+//     · tls_failed (STARTTLS 인증서 검증 실패) · external_recipient (LG 도메인이 아니라 보내지 않음 — sendMail 이 붙인다)
 function classify(e) {
-  if (e && e.code === 'no_smtp') return 'no_smtp';
+  if (e && (e.code === 'no_smtp' || e.code === 'external_recipient')) return e.code;
   const s = `${(e && e.code) || ''} ${(e && e.responseCode) || ''} ${(e && e.response) || ''} ${(e && e.message) || ''}`;
+  const rc = Number((e && e.responseCode) || (String((e && e.response) || '').match(/^\s*([2-5]\d\d)\b/) || [])[1]) || 0;
   if (/AADSTS\d+/.test(s)) return 'aadsts';                                    // 2단계 인증 · 접속 위치(조건부 액세스) 등 Entra 로그인 거부
   if (/SmtpClientAuthentication is disabled/i.test(s)) return 'smtp_disabled';   // 메일함 · 테넌트의 SMTP AUTH 꺼짐 (코드가 5.7.139 여도)
   if (/\b5\.7\.(30|139)\b/.test(s) || /basic auth(entication)? is (disabled|not supported)/i.test(s)) return 'basic_auth_blocked';   // 기본 인증 막힘
   // 5.7.3: M365 는 SMTP AUTH 꺼짐에 주로 쓰지만 비밀번호가 틀려도 같은 코드를 줄 때가 있다 — 이 종류로 보고, 비밀번호도 함께 확인
   if (/\b5\.7\.3\b/.test(s)) return 'smtp_disabled';
   if (/\b5\.2\.252\b|SendAsDenied/i.test(s)) return 'from_rejected';          // 보내는 주소가 로그인 메일함과 다름
+  if (rc >= 400 && rc < 500) return 'temp_failure';                                 // 4xx: 일시 오류 (그레이리스트 · 바쁨 · 한도) — MX 길은 한 번 다시 시도
+  if (/CERT_|certificate|self[- ]signed|UNABLE_TO_VERIFY|ERR_TLS|Hostname\/IP does not match/i.test(s)) return 'tls_failed';   // STARTTLS 인증서 검증 실패
+  if (rc >= 500 && /user unknown|unknown user|no such user|mailbox unavailable|does not exist/i.test(s)) return 'recipient_unknown';   // 554 5.1.x User unknown
+  if (rc >= 500 && /spam|blacklist|blocklist|block list|blocked|reputation|\bRBL\b|\bDNSBL\b|content rejected|polic(y|ies)/i.test(s)) return 'spam_blocked';   // 스팸 · 평판 · 정책 차단
   if (/timeout|timed out|ETIMEDOUT|ETIME\b/i.test(s)) return 'timeout';
   if ((e && e.code) === 'EAUTH' || /\b535\b/.test(s)) return 'auth_rejected';   // 아이디 · 비밀번호 거부
   if (/\b5\.1\.\d\b|recipient.*rejected|EENVELOPE/i.test(s)) return 'recipient_rejected';
@@ -86,26 +128,94 @@ function smtpTransport() {
 }
 
 const list = (v) => (v == null ? undefined : [].concat(v).filter(Boolean));
-function fail(kind, to) {
+function fail(kind, to, via = 'smtp', extra = {}) {
   lastFailure = { kind, at: Date.now() };
-  console.warn(`[mail] not sent ${kind} to=${(list(to) || []).map(maskMail).join(',')}`);
-  return Object.assign(new Error(`mail not sent: ${kind}`), { code: kind, transport: 'smtp' });
+  console.warn(`[mail] not sent ${kind}${via === 'mx' ? ' via=mx' : ''} to=${(list(to) || []).map(maskMail).join(',')}`);
+  return Object.assign(new Error(`mail not sent: ${kind}`), { code: kind, transport: via, ...extra });
 }
-
-/** 한 통 보내기 (SMTP 만). 안 나가면 { code: 실패 종류, transport: 'smtp' } 가 붙은 Error.
- *  opts.port · opts.plain 은 관리자 mail-test 전용 (그 한 번만 새 연결 — 운영 발송은 늘 SMTP_PORT · STARTTLS 필수). */
-async function sendMail(msg, opts = {}) {
-  const once = opts.port != null || opts.plain;
-  if (once && (!TEST_PORTS.includes(opts.port) || (opts.plain && opts.port !== 25))) throw Object.assign(new Error('bad port'), { code: 'bad_port', transport: 'smtp' });
-  if (!ready()) throw fail('no_smtp', msg.to);
-  const mail = {
-    from: fromAddr(), to: list(msg.to), cc: list(msg.cc), replyTo: msg.reply_to || msg.replyTo || undefined,
+function buildMail(msg, from, to, cc) {
+  return {
+    from, to, cc: cc && cc.length ? cc : undefined, replyTo: msg.reply_to || msg.replyTo || undefined,
     subject: msg.subject, html: msg.html, text: msg.text,
     attachments: (msg.attachments || []).map((a) => ({
       filename: a.filename, content: Buffer.isBuffer(a.content) ? a.content : Buffer.from(String(a.content || ''), 'base64'),
       ...(a.content_type ? { contentType: a.content_type } : {}), ...(a.content_id ? { cid: a.content_id } : {}),
     })),
   };
+}
+
+// ── MX 직접 발송 (MAIL_MX_HOST 가 있을 때만) ──
+// 로그인 없음 · STARTTLS 는 서버가 주면 쓰고(requireTLS 아님, ignoreTLS 아님) 없으면 평문 · 인증서 검증은 기본(켬)
+function mxOptions() {
+  const host = mxHost();
+  return {
+    host, port: mxPort(), secure: false, requireTLS: false, ignoreTLS: false,
+    connectionTimeout: SMTP_CONNECT_MS, greetingTimeout: SMTP_CONNECT_MS, socketTimeout: SMTP_TOTAL_MS,
+    tls: { minVersion: 'TLSv1.2', servername: host },
+  };
+}
+let mxCached = null, mxKey = '';
+function mxTransport() {
+  const key = `${mxHost()}|${mxPort()}`;
+  if (mxCached && mxKey === key) return mxCached;
+  mxCached = makeTransport(mxOptions());
+  mxKey = key;
+  return mxCached;
+}
+const lower = (a) => bareAddr(a).toLowerCase();
+async function sendMx(msg) {
+  const to = list(msg.to) || [], cc = list(msg.cc) || [];
+  const outside = [...to, ...cc].filter((a) => !isLg(a));
+  let lgTo = to.filter(isLg), lgCc = cc.filter(isLg);
+  if (!lgTo.length) { lgTo = lgCc; lgCc = []; }   // 받는 사람(To) 이 전부 외부면 LG 참조(CC) 를 To 로
+  const recipients = outside.map((a) => ({ address: a, ok: false, code: 'external_recipient' }));
+  if (!lgTo.length) throw fail('external_recipient', outside, 'mx', { recipients });
+  if (outside.length) { lastFailure = { kind: 'external_recipient', at: Date.now() }; console.warn(`[mail] not sent external_recipient via=mx to=${outside.map(maskMail).join(',')}`); }
+  const lg = [...lgTo, ...lgCc];
+  const mail = buildMail(msg, mxFrom(), lgTo, lgCc);
+  const deadline = Date.now() + SMTP_TOTAL_MS;
+  let info;
+  for (let attempt = 0; ; attempt++) {
+    let timer;
+    try {
+      const left = Math.max(1, deadline - Date.now());
+      info = await Promise.race([
+        mxTransport().sendMail(mail),
+        new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), left); }),
+      ]);
+      break;
+    } catch (e) {
+      const kind = classify(e);
+      if (kind === 'timeout' || kind === 'connect_failed') mxCached = null;
+      if (attempt === 0 && kind === 'temp_failure' && deadline - Date.now() > mxRetryMs) {
+        console.warn(`[mail] mx temp_failure — retry once to=${lg.map(maskMail).join(',')}`);
+        await new Promise((r) => setTimeout(r, mxRetryMs));
+        continue;
+      }
+      throw fail(kind, lg, 'mx', { recipients: [...lg.map((a) => ({ address: a, ok: false, code: kind })), ...recipients] });
+    } finally { clearTimeout(timer); }
+  }
+  // 일부만 거절된 경우 (nodemailer: info.rejected · info.rejectedErrors)
+  const rejected = new Map();
+  for (const a of (info && info.rejected) || []) rejected.set(lower(a), 'recipient_rejected');
+  for (const e of (info && info.rejectedErrors) || []) if (e && e.recipient) rejected.set(lower(e.recipient), classify(e));
+  const lgRes = lg.map((a) => (rejected.has(lower(a)) ? { address: a, ok: false, code: rejected.get(lower(a)) } : { address: a, ok: true }));
+  const bad = lgRes.filter((r) => !r.ok);
+  if (bad.length) { lastFailure = { kind: bad[0].code, at: Date.now() }; for (const r of bad) console.warn(`[mail] not sent ${r.code} via=mx to=${maskMail(r.address)}`); }
+  else if (!outside.length) lastFailure = null;
+  if (bad.length === lg.length) throw Object.assign(new Error(`mail not sent: ${bad[0].code}`), { code: bad[0].code, transport: 'mx', recipients: [...lgRes, ...recipients] });   // 아무에게도 안 나감
+  return { transport: 'mx', id: info && info.messageId ? String(info.messageId).slice(0, 200) : undefined, recipients: [...lgRes, ...recipients] };
+}
+
+/** 한 통 보내기. MAIL_MX_HOST 가 있으면 MX 직접 발송(LG 받는 사람만 — sendMx), 없으면 SMTP.
+ *  안 나가면 { code: 실패 종류, transport: 'smtp' | 'mx', recipients?(mx) } 가 붙은 Error.
+ *  opts.port · opts.plain 은 관리자 mail-test 전용: 그 한 번만 SMTP 로 새 연결 (MX 가 켜져 있어도 SMTP 시험 — 운영 발송은 늘 SMTP_PORT · STARTTLS 필수). */
+async function sendMail(msg, opts = {}) {
+  const once = opts.port != null || opts.plain;
+  if (once && (!TEST_PORTS.includes(opts.port) || (opts.plain && opts.port !== 25))) throw Object.assign(new Error('bad port'), { code: 'bad_port', transport: 'smtp' });
+  if (!once && mxOn()) return sendMx(msg);
+  if (!smtpReady()) throw fail('no_smtp', msg.to);
+  const mail = buildMail(msg, fromAddr(), list(msg.to), list(msg.cc));
   let timer;
   try {
     const r = await Promise.race([
@@ -121,5 +231,6 @@ async function sendMail(msg, opts = {}) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { sendMail, transport, ready, status, defaultPort, TEST_PORTS, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
-  _setTransport: (fn) => { makeTransport = fn || realMake; cached = null; cachedKey = ''; lastFailure = null; } };
+module.exports = { sendMail, transport, ready, smtpReady, mxOn, mxPort, isLg, LG_DOMAINS, status, defaultPort, TEST_PORTS, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
+  _setTransport: (fn) => { makeTransport = fn || realMake; cached = null; cachedKey = ''; mxCached = null; mxKey = ''; lastFailure = null; },
+  _setMxRetryMs: (ms) => { mxRetryMs = ms == null ? 2000 : ms; } };
