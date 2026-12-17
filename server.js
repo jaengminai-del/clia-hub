@@ -3273,9 +3273,12 @@ app.listen(PORT, () => {
       .catch((e) => console.error('[crawl-store] 동기화 실패:', e.message))
       // 재배포 전에 진행 중이던 벌크 엑셀 작업을 이어서 (제품 목록을 다 받은 뒤 — 크롤이 끝난 제품은 다시 크롤하지 않는다).
       // 이전 서버가 아직 마무리 중이면 끝난 뒤에 (drain.js — 같은 행을 두 서버가 동시에 하지 않게)
-      .finally(() => require('./drain').gate().then(() => require('./bulk-jobs').resumeAll()).catch((e) => console.warn('[bulk] resume', e.message)));
+      .finally(() => require('./drain').gate().then(() => require('./bulk-jobs').resumeAll()).catch((e) => console.warn('[bulk] resume', e.message))
+        // 끝나지 않은 벌크 업로드 매칭 (Check, 2026-12-17) — 화면이 조회하지 않아도 끝까지
+        .then(() => require('./bulk-routes').resumeUploads()).catch((e) => console.warn('[bulk] upload resume', e.message)));
   } else {
     require('./bulk-jobs').resumeAll().catch((e) => console.warn('[bulk] resume', e.message));
+    require('./bulk-routes').resumeUploads().catch((e) => console.warn('[bulk] upload resume', e.message));
   }
   // 어드민 제품 등록하기 이어 하기 (2026-12-03, admin-imports.js) — ACCOUNTS on 일 때만 · 제품 목록 동기화와 이전 서버 마무리를 기다린 뒤
   require('./admin-imports').resumeAll().catch((e) => console.warn('[import] resume', e.message));

@@ -286,6 +286,12 @@ const matchLog = (s) => s ? ` · 매칭 ${(s.ms / 1000).toFixed(1)}초 (사이�
 //     받자마자 원본 · meta 를 저장하고(saveUpload), 진행 상태도 task.json 으로 남긴다(bulk-jobs saveTask — 로컬 + 버킷).
 //     재시작 뒤 조회가 오면: 끝난 결과가 있으면 그대로, 진행 중이었으면 저장한 원본으로 매칭을 처음부터 다시 시작한다(resume).
 //     원본도 상태도 없을 때만 404 upload_lost → 화면이 들고 있는 파일로 한 번 다시 올린다 (bulk.js)
+//   보강 (2026-12-17 장혁님 — 배포 · 재시작과 상관없이 끝까지):
+//     서버가 켜질 때 끝나지 않은 매칭을 찾아 스스로 다시 시작한다(resumeUploads — 화면이 조회하지 않아도, 브라우저를 닫았어도).
+//     재배포 SIGTERM 때는 drain.js 가 돌고 있는 매칭을 마칠 때까지 기다린다(이전 서버가 끝내면 새 서버는 그 결과를 쓴다).
+//     같은 업로드를 두 번 시작하지 않게: 이 서버 안에서는 uploadTasks · resuming, 서버 사이에서는 drain.gate() 뒤에 버킷의 상태를 다시 읽는다.
+//     매칭은 같은 원본이면 같은 결과를 같은 자리(bulk/<id>/…)에 쓴다 — 두 번 돌아도 덮어쓸 뿐.
+//     끝난 매칭은 지난 업로드에 「확인 끝」으로 보인다(작업을 만들기 전) → 누르면 ?upload=<id> 로 결과를 다시 열어 이어 한다.
 const uploadTasks = new Map();   // id → { at, progress, status, body }
 const resuming = new Map();      // id → Promise (같은 업로드를 두 번 다시 시작하지 않게)
 function sweepTasks() { for (const [k, x] of uploadTasks) if (Date.now() - x.at > 30 * 60 * 1000) uploadTasks.delete(k); }
@@ -323,44 +329,72 @@ function makeRun({ id, buf, a, fileName, country, check, archiveOff, t0 }) {
   };
 }
 // 진행 상태를 메모리 + 디스크/버킷에. 시작 · 끝에만 남긴다 (진행 % 는 메모리만 — 다시 시작하면 0 부터)
-function startTask(id, run, { waiting, country, resumed = 0 } = {}) {
+//   info: { country, channel, file, by } — 목록(지난 업로드 · 서버 시작 때 이어 하기)에 함께 남긴다. task 를 넘기면 그 객체를 이어 쓴다 (재시작 자리표시)
+function startTask(id, run, { waiting, resumed = 0, info = {}, task: into } = {}) {
   const store = require('./crawl-store');
-  const task = { at: Date.now(), progress: { phase: waiting ? 'warming' : 'country', pct: 0 }, status: 0, body: null, ...(resumed ? { resumed } : {}) };
+  const task = Object.assign(into || {}, { at: Date.now(), progress: { phase: waiting ? 'warming' : 'country', pct: 0 }, status: 0, body: null, ...(resumed ? { resumed } : {}) });
   uploadTasks.set(id, task);
-  bulkJobs.saveTask(id, { status: 0, at: task.at, country, resumed }).catch(() => {});
-  (async () => {
+  const head = { ...info, ...(resumed ? { resumed } : {}) };
+  bulkJobs.saveTask(id, { status: 0, at: task.at, started: task.at, ...head }).catch(() => {});
+  task.done = (async () => {
     if (!(await store.whenPulled(3 * 60 * 1000))) return { status: 503, body: { error: 'The server is still loading product data. Try again in a minute.', code: 'warming_up' } };
     if (waiting) require('./bulk-catalog').invalidate();   // 받기 전에 만든 제품 목록(60초 캐시)을 쓰지 않게
     return run((p) => { task.progress = p; });
   })().then(async (r) => {
     task.status = r.status; task.body = r.body; task.at = Date.now();
-    if (r.status !== 503) await bulkJobs.saveTask(id, { status: r.status, body: r.body, at: task.at, country, resumed }).catch(() => {});   // 503(데이터 받는 중)은 남기지 않는다 — 다음 조회가 다시 시작
+    // 503(데이터 받는 중)은 끝으로 남기지 않는다 — 진행 중(0)으로 남아 다음 조회 · 다음 서버 시작이 다시 한다
+    if (r.status !== 503) await bulkJobs.saveTask(id, { status: r.status, body: r.body, at: task.at, ...head }).catch(() => {});
   });
   return task;
 }
+const running = () => [...uploadTasks.values()].filter((x) => !x.status).length;
 // 재시작 뒤: 메모리에 없는 업로드 → 저장한 상태로 답하거나, 진행 중이었으면 저장한 원본으로 다시 시작. 못 하면 null
+//   진행 중이던 것은 바로 자리표시(진행 중)를 두고 답한 뒤, 이전 서버의 마무리(drain.gate)를 기다려 버킷의 상태를 다시 본다 —
+//   이전 서버가 끝냈으면 그 결과, 아니면 여기서 다시 매칭 (두 서버가 같은 매칭을 동시에 하지 않게)
+const restoreGate = { wait: () => require('./drain').gate() };
 async function restoreTask(id) {
   if (!/^[0-9a-f]{16}$/.test(id)) return null;
+  if (uploadTasks.has(id)) return uploadTasks.get(id);
   if (resuming.has(id)) return resuming.get(id);
   const p = (async () => {
     const saved = await bulkJobs.readTask(id);
     if (!saved || Date.now() - (saved.at || 0) > TASK_KEEP_MS) return null;
-    if (saved.status) { const t = { at: Date.now(), progress: { phase: 'done', pct: 100 }, status: saved.status, body: saved.body }; uploadTasks.set(id, t); return t; }
+    const finished = (sv) => { const t = { at: Date.now(), progress: { phase: 'done', pct: 100 }, status: sv.status, body: sv.body }; uploadTasks.set(id, t); return t; };
+    if (saved.status) return finished(saved);
     if ((saved.resumed || 0) >= 2) return null;   // 다시 하다가 또 끊기기를 되풀이하지 않게 (화면이 새로 올린다)
     const up = await bulkJobs.readUpload(id);
     if (!up) return null;
-    let a;
-    try { a = analyze(await xlsx.load(up.buf), up.meta.fileName); } catch (_) { return null; }
-    if (!a.cols.desc) return null;
-    const country = String(saved.country || (up.meta.check && up.meta.check.country) || '');
-    const run = makeRun({ id, buf: up.buf, a, fileName: up.meta.fileName, country, check: true, archiveOff: up.meta.archive === false, t0: Date.now() });
-    const waiting = !(await require('./crawl-store').whenPulled(0));
-    console.log(`[bulk] upload ${up.meta.fileName}: 재시작 뒤 매칭을 다시 시작 (${id})`);
-    return startTask(id, run, { waiting, country, resumed: (saved.resumed || 0) + 1 });
+    const hold = { at: Date.now(), progress: { phase: 'warming', pct: 0 }, status: 0, body: null, resumed: (saved.resumed || 0) + 1 };
+    uploadTasks.set(id, hold);
+    hold.done = (async () => {
+      await restoreGate.wait().catch(() => {});
+      const now = await bulkJobs.readTask(id, { remote: true });
+      if (now && now.status) { Object.assign(hold, finished(now)); uploadTasks.set(id, hold); return; }   // 이전 서버가 끝냈다
+      let a;
+      try { a = analyze(await xlsx.load(up.buf), up.meta.fileName); } catch (_) { a = null; }
+      if (!a || !a.cols.desc) { uploadTasks.delete(id); return; }
+      const country = String(saved.country || (up.meta.check && up.meta.check.country) || '');
+      const run = makeRun({ id, buf: up.buf, a, fileName: up.meta.fileName, country, check: true, archiveOff: up.meta.archive === false, t0: Date.now() });
+      const waiting = !(await require('./crawl-store').whenPulled(0));
+      console.log(`[bulk] upload ${up.meta.fileName}: 재시작 뒤 매칭을 다시 시작 (${id}, ${hold.resumed}번째)`);
+      const info = { country, channel: saved.channel || a.channel || '', file: saved.file || up.meta.fileName, by: saved.by || '' };
+      await startTask(id, run, { waiting, resumed: hold.resumed, info, task: hold }).done;
+    })();
+    return hold;
   })().finally(() => resuming.delete(id));
   resuming.set(id, p);
   return p;
 }
+// 서버가 켜질 때 (server.js — 제품 데이터를 받고 이전 서버 마무리를 기다린 뒤): 끝나지 않은 매칭을 모두 다시 시작
+async function resumeUploads() {
+  const list = await bulkJobs.listTasks().catch(() => []);
+  const open = list.filter((x) => !x.status && Date.now() - (x.at || 0) < TASK_KEEP_MS && !uploadTasks.has(x.id));
+  for (const x of open) await restoreTask(x.id).catch((e) => console.warn('[bulk] upload resume', x.id, e.message));
+  if (open.length) console.log(`[bulk] 끝나지 않은 업로드 매칭 ${open.length}개 — 다시 시작`);
+  return open.length;
+}
+// 재배포 (drain.js): 돌고 있는 매칭을 마칠 때까지 이 서버를 끄지 않는다. 시간이 넘으면 진행 중(task.json status 0)으로 남아 새 서버가 다시 한다
+require('./drain').register({ name: 'upload', pause: () => {}, busy: running });
 
 router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   // Check 화면(async=1)은 데이터 받는 동안에도 바로 답하고 '서버가 제품 데이터를 불러오는 중' 단계로 보여 준다 (2026-11-30)
@@ -396,7 +430,7 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   // 받자마자 원본 · meta 저장 (2026-12-17) — 매칭 중에 서버가 다시 시작돼도 이 파일로 다시 한다 (끝나면 같은 자리에 다시 저장)
   await bulkJobs.saveUpload(id, buf, { fileName, at: t0, ...(archiveOff ? { archive: false } : {}), check: { country } });
   const waiting = !(await require('./crawl-store').whenPulled(0));   // 지금 버킷에서 받는 중일 때만 '불러오는 중' 단계
-  const task = startTask(id, run, { waiting, country });
+  const task = startTask(id, run, { waiting, info: { country, channel: a.channel || '', file: fileName, by: require('./auth/guard').actorOf(req).by || '' } });
   res.status(202).json({ id, pending: true, progress: task.progress });
 });
 
@@ -535,6 +569,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   // 내보낸 엑셀의 상품 ID 를 그 나라 히스토리에 (다음 업로드 확인용)
   bulkCountry.remember(country, sheetOut, analyze, (buf) => xlsx.load(buf)).catch((e) => console.warn('[bulk-country]', e.message));
   if (tk.ticket) require('./requests-flow').link(tk.ticket, j, req.user);
+  bulkJobs.noteTask(b.id, { job: j.id });   // 지난 업로드: 이 업로드는 이제 작업으로 보인다 (「확인 끝」 줄은 숨김)
   console.log(`[bulk] build ${j.outName}: ${items.length} rows, register ${items.filter((x) => x.register).length}${tk.ticket ? ' · ' + tk.ticket.key : ''}`);
   res.json(bulkJobs.jobView(j));
 });
@@ -587,7 +622,11 @@ router.get('/api/v1/bulk/jobs', async (req, res) => {
   if (!country || !channel) return res.status(400).json({ error: 'country and channel required' });
   res.set('Cache-Control', 'no-store');
   const list = await bulkJobs.listJobs({ country, channel });
-  res.json({ jobs: list.slice(0, 200).map(({ country: _c, channel: _h, ...x }) => x), total: list.length });
+  // 작업을 만들기 전의 업로드 (2026-12-17): 확인 중 · 확인 끝 — 브라우저를 닫았어도 여기서 다시 연다 (?upload=)
+  const ups = (await bulkJobs.listTasks().catch(() => [])).filter((x) => !x.job && x.country === country && (!x.channel || x.channel === channel) && (!x.status || x.status === 200))
+    .map((x) => ({ id: x.id, upload: true, file: x.file || '', by: x.by || '', at: x.started || x.at || 0, rows: x.rows || 0, state: x.status ? 'checked' : 'checking' }));
+  const all = [...ups, ...list].sort((p, q) => q.at - p.at);
+  res.json({ jobs: all.slice(0, 200).map(({ country: _c, channel: _h, ...x }) => x), total: all.length });
 });
 router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   let j = await bulkJobs.getJob(req.params.job);
@@ -745,4 +784,4 @@ router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);
 });
 
-module.exports = { _uploadTasks: uploadTasks, _restoreTask: restoreTask, router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };
+module.exports = { _uploadTasks: uploadTasks, _restoreTask: restoreTask, _restoreGate: restoreGate, resumeUploads, _running: running, router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };

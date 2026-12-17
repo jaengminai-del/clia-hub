@@ -88,20 +88,47 @@ async function saveUpload(id, buf, meta) {
   await store.putBuffer(`bulk/${id}/source.xlsx`, buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').catch(() => {});
   await store.putBuffer(`bulk/${id}/meta.json`, Buffer.from(JSON.stringify(meta)), 'application/json').catch(() => {});
 }
-// 업로드 매칭 진행 상태 (2026-12-17): 재시작 · 재배포 뒤에도 남게 — { status(0=진행 중), body, at, country } (로컬 + 버킷)
+// 업로드 매칭 진행 상태 (2026-12-17): 재시작 · 재배포 뒤에도 남게 — { status(0=진행 중), body, at, country, channel, file, by, resumed } (로컬 + 버킷)
+//   + 목록 한 파일(upload-tasks.json): 서버가 켜질 때 끝나지 않은 매칭을 찾고(bulk-routes resumeUploads), 지난 업로드에 「확인 끝 — 이어 하기」를 보인다.
+//   본문(행 목록)은 task.json 에만 — 목록에는 id · 상태 · 이름만
+const TASKS_KEY = 'bulk/upload-tasks.json';
+const TASKS_FILE = () => path.join(DIR, 'upload-tasks.json');
+const TASKS_MAX = 300, TASKS_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
+let tasksQ = Promise.resolve();   // 목록 읽기-고치기-쓰기를 한 줄로 (같은 서버 안에서 겹쳐 쓰지 않게)
+async function readTaskList() {
+  let l = readJson(TASKS_FILE());
+  if (!Array.isArray(l)) { const b = await store.getBuffer(TASKS_KEY).catch(() => null); try { l = b && JSON.parse(String(b)); } catch (_) { l = null; } }
+  return Array.isArray(l) ? l : [];
+}
+function noteTask(id, patch) {
+  tasksQ = tasksQ.then(async () => {
+    const l = await readTaskList();
+    const i = l.findIndex((x) => x.id === id);
+    const e = { ...(i >= 0 ? l[i] : { id }), ...patch };
+    if (i >= 0) l[i] = e; else l.push(e);
+    const keep = l.filter((x) => Date.now() - (x.at || 0) < TASKS_KEEP_MS).sort((a, b) => b.at - a.at).slice(0, TASKS_MAX);
+    const b = Buffer.from(JSON.stringify(keep));
+    try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(TASKS_FILE(), b); } catch (_) {}
+    await store.putBuffer(TASKS_KEY, b, 'application/json').catch(() => {});
+  }).catch(() => {});
+  return tasksQ;
+}
 async function saveTask(id, t) {
   if (!idOk(id)) return;
   const b = Buffer.from(JSON.stringify(t));
   try { fs.mkdirSync(path.join(DIR, id), { recursive: true }); fs.writeFileSync(path.join(DIR, id, 'task.json'), b); } catch (_) {}
   await store.putBuffer(`bulk/${id}/task.json`, b, 'application/json').catch(() => {});
+  const { body: _b, ...head } = t;
+  await noteTask(id, { ...head, rows: t.body && Array.isArray(t.body.rows) ? t.body.rows.length : head.rows });
 }
-async function readTask(id) {
+// remote: 버킷을 먼저 (재배포 때 이전 서버가 끝낸 결과는 버킷에만 있다)
+async function readTask(id, { remote = false } = {}) {
   if (!idOk(id)) return null;
   const fp = path.join(DIR, id, 'task.json');
-  let t = readJson(fp);
-  if (!t) { const b = await store.getBuffer(`bulk/${id}/task.json`).catch(() => null); if (b) { try { t = JSON.parse(String(b)); } catch (_) {} } }
-  return t;
+  const fromBucket = async () => { const b = await store.getBuffer(`bulk/${id}/task.json`).catch(() => null); try { return b ? JSON.parse(String(b)) : null; } catch (_) { return null; } };
+  return remote ? ((await fromBucket()) || readJson(fp)) : (readJson(fp) || (await fromBucket()));
 }
+async function listTasks() { await tasksQ; return readTaskList(); }
 async function readUpload(id) {
   if (!idOk(id)) return null;
   const d = path.join(DIR, id);
@@ -1729,5 +1756,5 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { saveTask, readTask, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _flagsFor: flagsFor, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP };
+module.exports = { saveTask, readTask, listTasks, noteTask, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; }, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _flagsFor: flagsFor, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
