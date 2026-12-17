@@ -31,7 +31,7 @@ test('(a) LG recipients only: MX host/port 25, no login, STARTTLS if offered wit
   assert.equal(mailer.transport(), 'mx'); assert.equal(mailer.ready(), true);
   const r = await mailer.sendMail({ from: 'x@example.test', to: ['aa.bb@lge.com'], cc: ['cc.dd@LGEPartner.com'], subject: 'S', html: '<img src="cid:clia-lg-logo">', text: 't', reply_to: 'r@example.test', attachments: [logo] });
   assert.equal(r.transport, 'mx');
-  assert.deepEqual(r.recipients, [{ address: 'aa.bb@lge.com', ok: true }, { address: 'cc.dd@LGEPartner.com', ok: true }]);
+  assert.deepEqual(r.recipients, [{ address: 'aa.bb@lge.com', route: 'mx', ok: true }, { address: 'cc.dd@LGEPartner.com', route: 'mx', ok: true }]);
   const o = opts[0];
   assert.equal(o.host, 'lgesmtp.lge.com'); assert.equal(o.port, 25);
   assert.equal(o.auth, undefined, 'no login');
@@ -55,18 +55,18 @@ test('(a) LG recipients only: MX host/port 25, no login, STARTTLS if offered wit
 });
 
 test('(b) external recipients only: nothing is sent (no SMTP, no Resend), external_recipient per address, masked log', async (t) => {
-  withEnv(t, { ...SMTP, MAIL_MX_HOST: 'on', RESEND_API_KEY: 'test-placeholder', CLIA_MAIL_FROM: 'clia@example.test' });
+  withEnv(t, { ...SMTP, MAIL_MX_HOST: 'on', RESEND_API_KEY: 'test-placeholder' });   // 투 트랙은 RESEND_API_KEY · CLIA_MAIL_FROM 둘 다 있을 때만 (2026-12-17)
   const { sent, opts } = fake(t);
   const fetches = noFetch(t);
   const logs = quiet(t);
   await assert.rejects(mailer.sendMail({ to: ['person@agency.example.test'], cc: ['x@lge.com.example.test'], subject: 'S', text: 't' }), (e) => {
     assert.equal(e.code, 'external_recipient'); assert.equal(e.transport, 'mx');
-    assert.deepEqual(e.recipients, [{ address: 'person@agency.example.test', ok: false, code: 'external_recipient' }, { address: 'x@lge.com.example.test', ok: false, code: 'external_recipient' }]);
+    assert.deepEqual(e.recipients, [{ address: 'person@agency.example.test', route: 'none', ok: false, code: 'external_recipient' }, { address: 'x@lge.com.example.test', route: 'none', ok: false, code: 'external_recipient' }]);
     return true;
   });
   assert.equal(sent.length, 0); assert.equal(opts.length, 0, 'no SMTP connection either'); assert.equal(fetches.length, 0);
   assert.equal(mailer.status().lastError, 'external_recipient');
-  assert.match(logs.join('\n'), /not sent external_recipient via=mx to=per\*\*\*@agency\.example\.test,x\*\*\*@lge\.com\.example\.test/);
+  assert.match(logs.join('\n'), /not sent external_recipient via=mx to=per\*\*\*@agency\.example\.test[\s\S]*not sent external_recipient via=mx to=x\*\*\*@lge\.com\.example\.test/);
   assert.doesNotMatch(logs.join('\n'), /person@/);
 });
 
@@ -78,10 +78,10 @@ test('(c) mixed: LG recipients get it, the rest come back as not sent; MX partia
   assert.equal(sent.length, 1);
   assert.deepEqual(sent[0].to, ['aa.bb@lge.com']); assert.deepEqual(sent[0].cc, ['cc.dd@lge.com'], 'external addresses never reach MX');
   assert.deepEqual(r.recipients, [
-    { address: 'aa.bb@lge.com', ok: true }, { address: 'cc.dd@lge.com', ok: true },
-    { address: 'ext@agency.example.test', ok: false, code: 'external_recipient' }, { address: 'other@agency.example.test', ok: false, code: 'external_recipient' },
+    { address: 'aa.bb@lge.com', route: 'mx', ok: true }, { address: 'cc.dd@lge.com', route: 'mx', ok: true },
+    { address: 'ext@agency.example.test', route: 'none', ok: false, code: 'external_recipient' }, { address: 'other@agency.example.test', route: 'none', ok: false, code: 'external_recipient' },
   ]);
-  assert.ok(logs.some((l) => /not sent external_recipient via=mx to=ext\*\*\*@agency\.example\.test,oth\*\*\*@agency\.example\.test/.test(l)));
+  assert.ok(logs.some((l) => /not sent external_recipient via=mx to=oth\*\*\*@agency\.example\.test/.test(l)));
   // To 가 전부 외부면 LG 참조가 To 로
   await mailer.sendMail({ to: ['ext@agency.example.test'], cc: ['cc.dd@lge.com'], subject: 'S', text: 't' });
   assert.deepEqual(sent.at(-1).to, ['cc.dd@lge.com']); assert.equal(sent.at(-1).cc, undefined);
@@ -90,7 +90,7 @@ test('(c) mixed: LG recipients get it, the rest come back as not sent; MX partia
   mailer._setTransport(() => ({ sendMail: async (m) => ({ messageId: '<y@example.test>', accepted: ['aa.bb@lge.com'], rejected: ['nobody.zz@lge.com'],
     rejectedErrors: [Object.assign(new Error('Recipient command failed'), { code: 'EENVELOPE', responseCode: 554, response: '554 5.1.1 <nobody.zz@lge.com>: Recipient address rejected: User unknown', recipient: 'nobody.zz@lge.com' })] }) }));
   const r2 = await mailer.sendMail({ to: ['aa.bb@lge.com', 'nobody.zz@lge.com'], subject: 'S', text: 't' });
-  assert.deepEqual(r2.recipients, [{ address: 'aa.bb@lge.com', ok: true }, { address: 'nobody.zz@lge.com', ok: false, code: 'recipient_unknown' }]);
+  assert.deepEqual(r2.recipients, [{ address: 'aa.bb@lge.com', route: 'mx', ok: true }, { address: 'nobody.zz@lge.com', route: 'mx', ok: false, code: 'recipient_unknown' }]);
   assert.ok(logs.some((l) => /not sent recipient_unknown via=mx to=nob\*\*\*@lge\.com/.test(l)));
   assert.ok(!logs.some((l) => /nobody\.zz@|554|User unknown/.test(l)), 'no full address, no server text in logs');
   // 전부 거절이면 「안 나감」 Error (recipients 함께)
@@ -105,7 +105,7 @@ test('(d) 4xx is retried once after a short pause; a second 4xx or a 5xx is not 
   let n = 0;
   fake(t, () => { n++; if (n === 1) throw temp(); return { messageId: '<z@example.test>', rejected: [] }; });
   const r = await mailer.sendMail({ to: ['aa.bb@lge.com'], subject: 'S', text: 't' });
-  assert.equal(n, 2); assert.equal(r.transport, 'mx'); assert.deepEqual(r.recipients, [{ address: 'aa.bb@lge.com', ok: true }]);
+  assert.equal(n, 2); assert.equal(r.transport, 'mx'); assert.deepEqual(r.recipients, [{ address: 'aa.bb@lge.com', route: 'mx', ok: true }]);
 
   n = 0;
   fake(t, () => { n++; throw temp(); });

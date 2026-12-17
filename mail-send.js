@@ -6,7 +6,7 @@
  *   attachments 는 지금까지의 모양 그대로: { filename, content(base64), content_type?, content_id? }
  *     — content_id 가 있으면 본문의 src="cid:…" 로 보이는 붙인 그림(로고). 어느 길이든 cid 로 붙인다.
  *
- * 보내는 길은 두 가지 — 다른 길(Resend 등)로 대신 보내는 일은 없다. 안 나가면 code(짧은 종류)가 붙은 Error.
+ * 보내는 길은 SMTP · MX · (외부 받는 사람만) Resend — 실패한 메일을 다른 길로 대신 보내는 일은 없다. 안 나가면 code(짧은 종류)가 붙은 Error.
  *
  * 1) SMTP (기본 — MAIL_MX_HOST 가 없을 때. LG 메일 Microsoft 365: SMTP_HOST · 587 STARTTLS 필수 · 아이디 · 비밀번호 로그인)
  *    SMTP_HOST · SMTP_USER · SMTP_PASS 가 없거나 SMTP 가 실패하면 메일은 「안 나감」.
@@ -24,6 +24,17 @@
  *    보내는 주소는 SMTP 와 같게 항상 clia@lge.com · 「CLIA Content Hub」 (SMTP_USER · SMTP_FROM · 호출하는 쪽 from 은 쓰지 않는다).
  *    4xx(일시 오류)는 잠깐 쉬고 한 번만 다시 시도한다 (전체 제한 시간 안에서).
  *
+ * 3) 투 트랙 — 외부 받는 사람만 Resend (2026-12-17, 장혁님 승인. mail-resend.js)
+ *    예외: 12/16 의 「CLIA 메일은 clia@lge.com 으로만」 규칙은 외부(LG 가 아닌) 받는 사람에 한해 예외로 한다.
+ *      이유: 사내 SMTP 는 아직 Railway 에서 닿지 않고, MX 는 LG 도메인만 받는다. lge.com 도메인 인증(SPF · DKIM)을 우리가 할 수 없어서
+ *      Resend 로 clia@lge.com 을 보내는 주소로 쓸 수 없다 — 그래서 외부는 우리가 인증한 도메인 주소(CLIA_MAIL_FROM)로 보낸다.
+ *    켜지는 조건: MAIL_MX_HOST 가 켜져 있고 RESEND_API_KEY · CLIA_MAIL_FROM 이 둘 다 있을 때만. 아니면 외부는 「안 나감」(external_recipient) 그대로.
+ *    보내는 주소는 CLIA_MAIL_FROM 의 주소, 표시 이름은 「CLIA Content Hub」 (값은 코드 · 로그에 적지 않는다).
+ *    섞인 메일은 LG 쪽은 MX, 외부 쪽은 Resend 로 따로 보내고, 한쪽이 실패해도 다른 쪽은 나간다.
+ *      결과 recipients: [{ address, route: 'mx' | 'resend' | 'none', ok, code? }] · transport: 'mx' | 'resend' | 'mx+resend'.
+ *    LG 받는 사람은 MX 가 실패해도 Resend 로 넘기지 않는다 (조용한 대체 발송 금지 — 테스트로 확인).
+ *    걷어내기: 사내 SMTP 가 열리면 `const EXTERNAL = require('./mail-resend');` 한 줄을 `const EXTERNAL = null;` 로 (또는 RESEND_API_KEY 를 지움).
+ *
  * 제한 시간: 연결 15초 · 전체 30초 — 요청이 매달리지 않게 (두 길 같음).
  * 안전: 아이디 · 비밀번호는 환경 변수에서만 읽는다. 로그 · 오류에는 실패 종류만 — 서버 응답 원문이나 비밀번호는 적지 않는다.
  *   받는 주소는 앞 3글자 + 도메인(maskMail).
@@ -37,6 +48,9 @@ const MX_DEFAULT_HOST = 'lgesmtp.lge.com';
 const MX_DEFAULT_PORT = 25;
 const LG_DOMAINS = ['lge.com', 'lgepartner.com'];   // MX 가 받는 도메인 (이 밖은 554 5.1.2 User unknown)
 let mxRetryMs = 2000;                                // 4xx 뒤 다시 시도하기 전 쉬는 시간 (한 번만)
+
+// 투 트랙 (2026-12-17): 외부 받는 사람만 Resend 로 (mail-resend.js). 사내 SMTP 가 열리면 아래 한 줄을 `const EXTERNAL = null;` 로 — 외부는 다시 「안 나감」(external_recipient)
+const EXTERNAL = require('./mail-resend');
 
 const env = (k) => String(process.env[k] || '').trim();
 const smtpReady = () => !!(env('SMTP_HOST') && env('SMTP_USER') && process.env.SMTP_PASS);
@@ -67,7 +81,9 @@ function checkConfig(log = console.warn) {
   const warns = [];
   if (env('MAIL_MX_HOST') && !mxOn()) warns.push('[mail] MAIL_MX_HOST is not a host name — MX direct sending is OFF');
   if (mxOn()) {
-    warns.push(`[mail] MX direct sending is ON (port ${mxPort()}) — only ${LG_DOMAINS.join(' · ')} recipients get mail; others are NOT sent (external_recipient)`);
+    warns.push(EXTERNAL && EXTERNAL.ready()
+      ? `[mail] MX direct sending is ON (port ${mxPort()}) for ${LG_DOMAINS.join(' · ')} recipients; other recipients go via Resend (two-track)`
+      : `[mail] MX direct sending is ON (port ${mxPort()}) — only ${LG_DOMAINS.join(' · ')} recipients get mail; others are NOT sent (external_recipient)`);
     for (const w of warns) log(w);
     return warns;
   }
@@ -163,14 +179,10 @@ function mxTransport() {
   return mxCached;
 }
 const lower = (a) => bareAddr(a).toLowerCase();
-async function sendMx(msg) {
-  const to = list(msg.to) || [], cc = list(msg.cc) || [];
-  const outside = [...to, ...cc].filter((a) => !isLg(a));
-  let lgTo = to.filter(isLg), lgCc = cc.filter(isLg);
-  if (!lgTo.length) { lgTo = lgCc; lgCc = []; }   // 받는 사람(To) 이 전부 외부면 LG 참조(CC) 를 To 로
-  const recipients = outside.map((a) => ({ address: a, ok: false, code: 'external_recipient' }));
-  if (!lgTo.length) throw fail('external_recipient', outside, 'mx', { recipients });
-  if (outside.length) { lastFailure = { kind: 'external_recipient', at: Date.now() }; console.warn(`[mail] not sent external_recipient via=mx to=${outside.map(maskMail).join(',')}`); }
+// 받는 주소 하나의 길: 'smtp'(MX 꺼짐) · 'mx'(LG) · 'resend'(외부 + 투 트랙) · 'none'(외부, 투 트랙 꺼짐 — 안 나감)
+const routeFor = (addr) => (!mxOn() ? 'smtp' : isLg(addr) ? 'mx' : EXTERNAL && EXTERNAL.ready() ? 'resend' : 'none');
+// LG 받는 사람 → MX (실패해도 Resend 로 넘기지 않는다). → { id?, recipients: [{ address, route: 'mx', ok, code? }] } — 던지지 않는다
+async function mxPart(msg, lgTo, lgCc) {
   const lg = [...lgTo, ...lgCc];
   const mail = buildMail(msg, mxFrom(), lgTo, lgCc);
   const deadline = Date.now() + SMTP_TOTAL_MS;
@@ -192,23 +204,52 @@ async function sendMx(msg) {
         await new Promise((r) => setTimeout(r, mxRetryMs));
         continue;
       }
-      throw fail(kind, lg, 'mx', { recipients: [...lg.map((a) => ({ address: a, ok: false, code: kind })), ...recipients] });
+      return { recipients: lg.map((a) => ({ address: a, route: 'mx', ok: false, code: kind })) };
     } finally { clearTimeout(timer); }
   }
   // 일부만 거절된 경우 (nodemailer: info.rejected · info.rejectedErrors)
   const rejected = new Map();
   for (const a of (info && info.rejected) || []) rejected.set(lower(a), 'recipient_rejected');
   for (const e of (info && info.rejectedErrors) || []) if (e && e.recipient) rejected.set(lower(e.recipient), classify(e));
-  const lgRes = lg.map((a) => (rejected.has(lower(a)) ? { address: a, ok: false, code: rejected.get(lower(a)) } : { address: a, ok: true }));
-  const bad = lgRes.filter((r) => !r.ok);
-  if (bad.length) { lastFailure = { kind: bad[0].code, at: Date.now() }; for (const r of bad) console.warn(`[mail] not sent ${r.code} via=mx to=${maskMail(r.address)}`); }
-  else if (!outside.length) lastFailure = null;
-  if (bad.length === lg.length) throw Object.assign(new Error(`mail not sent: ${bad[0].code}`), { code: bad[0].code, transport: 'mx', recipients: [...lgRes, ...recipients] });   // 아무에게도 안 나감
-  return { transport: 'mx', id: info && info.messageId ? String(info.messageId).slice(0, 200) : undefined, recipients: [...lgRes, ...recipients] };
+  return {
+    id: info && info.messageId ? String(info.messageId).slice(0, 200) : undefined,
+    recipients: lg.map((a) => (rejected.has(lower(a)) ? { address: a, route: 'mx', ok: false, code: rejected.get(lower(a)) } : { address: a, route: 'mx', ok: true })),
+  };
+}
+// 외부 받는 사람 → Resend (투 트랙이 켜져 있을 때만). → { id?, recipients: [{ address, route: 'resend', ok, code? }] } — 던지지 않는다
+async function resendPart(msg, exTo, exCc) {
+  const all = [...exTo, ...exCc];
+  try {
+    const r = await EXTERNAL.send({ to: exTo, cc: exCc, reply_to: msg.reply_to || msg.replyTo || undefined, subject: msg.subject, html: msg.html, text: msg.text, attachments: msg.attachments });
+    return { id: r.id, recipients: all.map((a) => ({ address: a, route: 'resend', ok: true })) };
+  } catch (e) {
+    const kind = (e && e.code) || EXTERNAL.classify(e);
+    return { recipients: all.map((a) => ({ address: a, route: 'resend', ok: false, code: kind })) };
+  }
+}
+// LG 는 MX, 외부는 (투 트랙이면) Resend — 둘을 따로 보내고 한쪽이 실패해도 다른 쪽은 나간다
+async function sendMx(msg) {
+  const to = list(msg.to) || [], cc = list(msg.cc) || [];
+  const split = (a, b) => { if (!a.length) return [b, []]; return [a, b]; };   // To 가 비면 참조(CC) 를 To 로
+  const [lgTo, lgCc] = split(to.filter(isLg), cc.filter(isLg));
+  const [exTo, exCc] = split(to.filter((a) => !isLg(a)), cc.filter((a) => !isLg(a)));
+  const twoTrack = !!(EXTERNAL && EXTERNAL.ready());
+  const [mx, ex] = await Promise.all([
+    lgTo.length ? mxPart(msg, lgTo, lgCc) : null,
+    exTo.length ? (twoTrack ? resendPart(msg, exTo, exCc) : { recipients: [...exTo, ...exCc].map((a) => ({ address: a, route: 'none', ok: false, code: 'external_recipient' })) }) : null,
+  ]);
+  const recipients = [...((mx && mx.recipients) || []), ...((ex && ex.recipients) || [])];
+  const bad = recipients.filter((r) => !r.ok);
+  for (const r of bad) console.warn(`[mail] not sent ${r.code} via=${r.route === 'none' ? 'mx' : r.route} to=${maskMail(r.address)}`);
+  if (bad.length) lastFailure = { kind: bad[0].code, at: Date.now() }; else lastFailure = null;
+  const via = [mx && 'mx', ex && twoTrack && 'resend'].filter(Boolean).join('+') || 'mx';
+  if (bad.length === recipients.length) throw Object.assign(new Error(`mail not sent: ${bad[0].code}`), { code: bad[0].code, transport: via, recipients });   // 아무에게도 안 나감
+  const id = (mx && mx.id) || (ex && ex.id);
+  return { transport: via, id, ...(mx && ex && ex.id ? { ids: { mx: mx.id, resend: ex.id } } : {}), recipients };
 }
 
-/** 한 통 보내기. MAIL_MX_HOST 가 있으면 MX 직접 발송(LG 받는 사람만 — sendMx), 없으면 SMTP.
- *  안 나가면 { code: 실패 종류, transport: 'smtp' | 'mx', recipients?(mx) } 가 붙은 Error.
+/** 한 통 보내기. MAIL_MX_HOST 가 있으면 LG 는 MX 직접 발송 · 외부는 투 트랙이면 Resend, 아니면 안 나감 (sendMx). 없으면 SMTP.
+ *  아무에게도 안 나가면 { code: 실패 종류, transport: 'smtp' | 'mx' | 'resend' | 'mx+resend', recipients?(mx) } 가 붙은 Error.
  *  opts.port · opts.plain 은 관리자 mail-test 전용: 그 한 번만 SMTP 로 새 연결 (MX 가 켜져 있어도 SMTP 시험 — 운영 발송은 늘 SMTP_PORT · STARTTLS 필수). */
 async function sendMail(msg, opts = {}) {
   const once = opts.port != null || opts.plain;
@@ -231,6 +272,6 @@ async function sendMail(msg, opts = {}) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { sendMail, transport, ready, smtpReady, mxOn, mxPort, isLg, LG_DOMAINS, status, defaultPort, TEST_PORTS, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
+module.exports = { sendMail, transport, ready, smtpReady, mxOn, mxPort, isLg, routeFor, LG_DOMAINS, status, defaultPort, TEST_PORTS, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
   _setTransport: (fn) => { makeTransport = fn || realMake; cached = null; cachedKey = ''; mxCached = null; mxKey = ''; lastFailure = null; },
   _setMxRetryMs: (ms) => { mxRetryMs = ms == null ? 2000 : ms; } };
