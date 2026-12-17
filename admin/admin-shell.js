@@ -31,8 +31,6 @@
   const NAV = [['accounts', '/admin/accounts/'], ['mails', '/admin/accounts/mails.html'], ['imports', '/admin/products/'], ['production', '/admin/production/'], ['competitors', '/admin/competitors/']];   // 제품 등록하기 (admin-imports.js) · 제작 기록 (admin-production.js, 1c) · 경쟁사 콘텐츠 (admin-competitors.js)
   const LANGS = { en: 'EN', ko: '한국어' };   // 어드민 화면은 영어 · 한국어만 (2026-12-03). 받는 사람에게 가는 메일은 다섯 언어 그대로
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
-  const item = (id, href, t, act) => `<button class="clia-rail-item${act ? ' act' : ''}" type="button" data-adm="${id}" data-href="${esc(href)}" title="${esc(t[id])}"${act ? ' aria-current="page"' : ''}>${svg(id)}<span>${esc(t[id])}</span><b class="clia-rail-badge" hidden></b><i class="clia-rail-dot" hidden></i></button>`;
   function mount({ sec = '', lang = 'en', langs = null } = {}) {
     const list = Array.isArray(langs) && langs.length ? langs.filter((k) => TX[k] || TX_MORE[k]) : Object.keys(LANGS);
     const L = list.includes(lang) ? lang : 'en', t = TX[L] || TX_MORE[L], q = '?lang=' + encodeURIComponent(L);
@@ -41,17 +39,20 @@
     const host = document.getElementById('admShell');
     host.outerHTML = `<div class="topbar"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span>
       <div class="tb-right"><button class="tb-corp has-lang" id="lang" type="button" aria-label="${esc(t.lang)}"><span>${esc(t.lang)}</span><span class="tb-lang">${Object.entries(names).map(([k, n]) => `<b${k === L ? ' class="on"' : ''} lang="${k}">${esc(n)}</b>`).join('')}</span></button><div class="tb-avatar" id="av" title=""></div></div></div>
-      <nav class="clia-rail" aria-label="${esc(t.menu)}"><div class="clia-rail-in">${NAV.map(([id, href]) => item(id, href + q, t, id === sec)).join('')}
-        <div class="clia-rail-bottom">${item('hub', '/home/', t, false)}</div></div></nav>`;
-    document.querySelectorAll('.clia-rail [data-href]').forEach((b) => { b.onclick = () => { location.href = b.dataset.href; }; });
+      <nav class="clia-rail labeled clia-nav" aria-label="${esc(t.menu)}"><div class="clia-rail-in" id="rail"></div></nav>`;
+    // 왼쪽 메뉴 = shared/clia-nav.js (2026-12-17 장혁님: 모든 화면 같은 메뉴) — 어드민 메뉴는 Admin 아래 서브 항목
+    ST.sec = sec; ST.t = t; ST.q = q; paint();
+    fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((m) => { if (m && window.CliaNav) { ST.show = window.CliaNav.fromMe(m).show; ST.show.admin = true; paint(); } }).catch(() => {});
     // 언어: 영어 ↔ 한국어 — 주소의 ?lang= 을 바꿔 다시 연다
     // 다섯 언어 화면은 다음 언어로 차례로
     document.getElementById('lang').onclick = () => { const u = new URLSearchParams(location.search); u.set('lang', list[(list.indexOf(L) + 1) % list.length]); location.search = u.toString(); };
   }
-  function badge(id, n) {
-    const b = document.querySelector(`[data-adm="${id}"] .clia-rail-badge`), d = document.querySelector(`[data-adm="${id}"] .clia-rail-dot`);
-    if (b) { b.hidden = !n; b.textContent = n || ''; }
-    if (d) d.hidden = !n;
+  const ST = { show: { admin: true }, badges: {} };
+  function paint() {
+    if (!window.CliaNav || !document.getElementById('rail')) return;
+    window.CliaNav.mount(document.getElementById('rail'), { cur: 'admin', sub: ST.sec, show: ST.show, badges: { admin: ST.badges.accounts || 0 },
+      adminSub: NAV.map(([id, href]) => [id, ST.t[id], href + ST.q, ST.badges[id] || 0]) });
   }
+  function badge(id, n) { ST.badges[id] = n || 0; paint(); }
   window.CliaAdmin = { mount, badge, NAV, TX, TX_MORE };
 })();

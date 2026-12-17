@@ -237,7 +237,7 @@ test('old ticket page is gone (2026-12-17): /requests/ moves to the new Requests
   const hub = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
   assert.doesNotMatch(hub, /insertAdjacentHTML\([^)]*id="railRequests"/, 'old Requests menu not added');
   assert.match(hub, /en: 'Requests', ko: '요청'/, 'new menu is named Requests');
-  const i = hub.indexOf('if (!active()) return;'), j = hub.indexOf('id="railCampaigns"');
+  const i = hub.indexOf('if (!active()) { paint(); return; }'), j = hub.indexOf('N.show.requests = !!ck');
   assert.ok(i > 0 && j > i, 'menu only after the signed-in check (and after the ACCOUNTS off return)');
   assert.ok(hub.indexOf('if (off()) return;') < i);
   assert.ok(roles.APP_DIRS.includes('requests') && roles.PAGES.requests === 'user');

@@ -310,8 +310,7 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
-  assert.match(auth, /id="railCampaigns"/, 'Campaigns in the hub menu');
-  assert.match(auth, /if \(rail && ck\)/, 'only requester / producer / admin (not viewer)');
+  assert.match(auth, /N\.show\.requests = !!ck;/, 'Requests in the hub menu — only requester / producer / admin (not viewer)');
 });
 
 test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no OBS cookies in, top bar hidden', async (t) => {

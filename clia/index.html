@@ -972,6 +972,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 <link rel="stylesheet" href="../css/fonts.css">
 <link rel="stylesheet" href="../shared/clia-ui.css">
 <style>
+.clia-hub .wrap{margin-left:200px}   /* 왼쪽 메뉴 폭 (shared/clia-nav.js, 2026-12-17) */
 /* 태국어 글꼴(LINE Seed Sans TH) — 허브 화면 글자의 보조 글꼴. LG 글꼴 뒤에 두므로 LG 글꼴에 없는 글자(태국어)에만 쓰인다.
    공용 shared/clia-ui.css 는 그대로 두고 이 화면에서만 지정한다. 허브가 만드는 eBay·Amazon 결과물(HTML)에는 넣지 않는다. */
 :root{ --clia-font: 'LGEIHeadline', 'LG EI Headline', 'LGEIText', 'LINESeedSansTH', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif; }
@@ -1091,7 +1092,8 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 .aplus-generate-btn:hover:not(:disabled),.ap-prev-dl:hover,.apa-run-btn:hover:not(:disabled),.crwl-btn-primary:hover:not(:disabled){background:var(--clia-brand-hover) !important;box-shadow:none;transform:none;}
 .aplus-generate-btn:disabled,.crwl-btn-primary:disabled{background:var(--clia-gray-300) !important;color:var(--clia-gray-600);}
 </style>
-<script src="../shared/clia-flags.js"></script><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
+<script src="../shared/clia-flags.js"></script>
+<script src="/shared/clia-nav.js"></script><!-- 왼쪽 메뉴 (2026-12-17) --><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
 <script src="../shared/clia-card-edit.js"></script>
 <script src="../shared/clia-zoom-bar.js"></script>
 <script src="../shared/clia-image-html.js"></script>
@@ -1120,18 +1122,8 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 <a class="tb-home" href="/home/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><div class="tb-logo"><img src="../shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
 <div class="tb-right"><button class="tb-corp" id="tbCorp" type="button" onclick="toggleUiLang()" data-no-i18n><span id="tbCorpName"></span><span class="tb-lang" id="tbLang"><b id="tbLangNative"></b><b id="tbLangEn">EN</b></span></button><div class="tb-avatar" id="tbAvatar" title="">JJ</div></div>
 </div>
-<nav class="clia-rail"><div class="clia-rail-in">
-  <!-- 왼쪽 탭 (2026-12-17 장혁님 정정): Home · Contents · Requests · PDP Clinic · Admin — /home/ · /contents/ · /campaign/ 과 같은 줄.
-       이 화면(예전 Products = PDP)은 Contents 의 PDP 탭 → Contents 가 켜진 채. Contents 를 누르면 PDP 목록으로 (예전 Products 버튼 그대로) -->
-  <a class="clia-rail-item" id="railHome" href="/home/"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span>Home</span></a>
-  <button class="clia-rail-item act" onclick="cliaGoHome()"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg><span id="railProducts">Contents</span></button>
-  <button class="clia-rail-item" id="railReview" onclick="openReview()" style="display:none"><svg viewBox="0 0 24 24"><path d="M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="m9 13.5 2 2 4-4"/></svg><span>Review</span></button>
-  <button class="clia-rail-item" id="railArchive" onclick="openArchive()" style="display:none"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4"/></svg><span id="railArchiveL">PDP Clinic</span></button>
-  <div class="clia-rail-bottom">
-    <button class="clia-rail-item" onclick="openContentGuide()"><svg viewBox="0 0 24 24"><path d="M2 4h7a3 3 0 0 1 3 3v14a2 2 0 0 0-2-2H2zM22 4h-7a3 3 0 0 0-3 3v14a2 2 0 0 1 2-2h8z"/></svg><span id="railGuide">Content Guide</span></button>
-    <button class="clia-rail-item" onclick="cliaLogout()"><svg viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg><span id="tbLogout">Log out</span></button>
-  </div>
-</div></nav>
+<!-- 왼쪽 메뉴 (2026-12-17 장혁님): shared/clia-nav.js 가 그린다 — Home · Contents(서브 항목) · Requests · PDP Clinic · Admin. 이 화면 = Contents › PDP (paintRail) -->
+<nav class="clia-rail labeled clia-nav"><div class="clia-rail-in" id="rail"></div></nav>
 <div class="wrap">
 <div class="left">
 <div class="lh"><h2 id="listTitle"></h2><div class="lh-meta"><span id="countLabel"></span><span id="listSubtitle"></span><span id="tkMeta" role="status"></span></div></div>
@@ -1187,6 +1179,17 @@ const EMBED_APLUS_B64="PCFET0NUWVBFIGh0bWw+CjxodG1sIGxhbmc9ImtvIj4KPGhlYWQ+CjxtZ
 function _embedBlobUrl(b64){if(!b64)return "about:blank";try{const bin=atob(b64);const arr=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)arr[i]=bin.charCodeAt(i);return URL.createObjectURL(new Blob([arr],{type:"text/html;charset=utf-8"}));}catch(e){console.error("embed decode failed",e);return "about:blank";}}
 // 콘텐츠 이미지 가이드: 같은 탭에서 연다 (기본 영어). 가이드의 'Back to CLIA' 가 이 화면으로 돌아온다
 function openContentGuide(){location.href="/guide/";}
+// 왼쪽 메뉴 (shared/clia-nav.js) — 보이는 항목은 clia-auth.js 가 CLIA_NAV 에 채운다 (계정 꺼짐 = 시연: Requests · Admin 없음)
+window.CLIA_NAV=window.CLIA_NAV||{show:{},badges:{},labels:{}};
+function paintRail(){
+  if(!window.CliaNav||!document.getElementById('rail'))return;
+  const N=window.CLIA_NAV,sl=SL_CORPS.includes(CORP),lang=encodeURIComponent(document.documentElement.lang||'en');
+  CliaNav.mount(document.getElementById('rail'),{cur:'contents',sub:'pdp',labels:N.labels,badges:N.badges,
+    show:{requests:!!N.show.requests,clinic:sl&&N.show.clinic!==false,admin:!!N.show.admin},href:{admin:'/admin/accounts/?lang='+lang},
+    extra:REVIEW_PAGE_ON()&&sl&&N.show.review!==false?[{k:'review',l:'Review',title:t('review.tip'),after:'requests'}]:[],
+    bottom:[{k:'guide',l:t('rail.guide')},{k:'logout',l:t('tb.logout')}],
+    on:{'contents:pdp':()=>cliaGoHome(),clinic:()=>openArchive(),review:()=>openReview(),guide:()=>openContentGuide(),logout:()=>window.cliaLogout()}});
+}
 function openAplusBuilderFullscreen(pid){const w=window.open(getAplusBuilderUrl(),"_blank");if(pid&&w){w._aplusPid=pid;}}
 function getAplusBuilderUrl(){return _embedBlobUrl(EMBED_APLUS_B64);}
 const CDN='https://www.lg.com/content/dam/channel/wcms/sa_en';
@@ -1463,9 +1466,6 @@ function applyCorpUI(){
   document.getElementById('tbLangEn').classList.toggle('on',UI_EN);
   tb.setAttribute('aria-pressed',String(UI_EN));
   tb.title=hasEn?t('tb.langTip',{lang:(LANG_NAMES[cl]||{})[uiLang()]||cl}):'';
-  document.getElementById('tbLogout').textContent=t('tb.logout');
-  document.getElementById('railProducts').textContent=t('rail.products');
-  document.getElementById('railGuide').textContent=t('rail.guide');
   document.getElementById('tbAvatar').title=sessionStorage.getItem('clia_user')||'';
   document.getElementById('listTitle').textContent=t('list.title',{c:corpLabel(CORP).replace(/^\S+\s/,'')});
   document.getElementById('listSubtitle').textContent='LG.com/'+CORP_SITE[CORP];
@@ -1473,8 +1473,7 @@ function applyCorpUI(){
   [['bulkShopee','shopee','Shopee'],['bulkLazada','lazada','Lazada'],['bulkTiktok','tiktok','TikTok Shop']].forEach(([id,k,ch])=>{const b=document.getElementById(id);b.textContent=t('bulk.'+k);b.title=t('bulk.tip',{ch});});
   document.getElementById('bulkTiktok').style.display=marketsOf(CORP).includes('tiktok')?'':'none';   // TikTok 벌크는 CORP_MARKETS 에 tiktok 이 있는 법인만
   document.getElementById('bulkRow').style.display=SL_CORPS.includes(CORP)&&!TK_KEY?'':'none';   // 벌크 업로드는 Shopee/Lazada 법인 전용
-  {const r=document.getElementById('railReview');r.style.display=REVIEW_PAGE_ON()&&SL_CORPS.includes(CORP)?'':'none';r.title=t('review.tip');}
-  {const r=document.getElementById('railArchive');r.style.display=SL_CORPS.includes(CORP)?'':'none';document.getElementById('railArchiveL').textContent=r.title=t('rail.archive');}   // Archive(/archive/): 벌크 엑셀 설명 칸의 시점별 기록 — Shopee/Lazada 법인 전용   // 검토·승인(/review/)도 Shopee/Lazada 법인 전용 — 사이드바 아이콘
+  paintRail();
   const u=sessionStorage.getItem('clia_user')||'';
   document.getElementById('tbAvatar').textContent=(u.replace(/[^\p{L}\p{N}]/gu,'').slice(0,2)||'JJ').toUpperCase();
   if(typeof tkDraw==='function')tkDraw();   // 요청 티켓 줄도 새 언어로
