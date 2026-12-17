@@ -298,7 +298,7 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-addcol>\+ Column</, 'users add product columns');
   assert.match(html, />Send to \$\{esc\(d\.producer/, 'send button names the agency');
   assert.match(html, /<title>CLIA · Requests<\/title>/);
-  assert.match(html, /\['campaigns', 'Requests', '#requests'\]/, 'one Requests page in the menu');
+  assert.match(html, /\['requests', 'Requests', '#requests'\]/, 'one Requests list tab');   // 2026-12-17: 왼쪽 탭은 큰 페이지 · Requests 안은 탭 줄
   assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
   assert.match(html, /data-scope="\$\{k\}"/, 'Mine / Everyone toggle');
   assert.match(html, /View only/, 'viewers only look');

@@ -136,9 +136,10 @@ const ROUTES = [
 ];
 
 // 앱 폴더 (화면) — HTML 은 아래 권한, 나머지 파일(JS · CSS · 그림 · 글꼴)은 누구나
-const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'admin', 'requests', 'campaign', 'home'];   // accounts/ → admin/accounts/ (2026-12-03)
+const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'admin', 'requests', 'campaign', 'home', 'contents'];   // accounts/ → admin/accounts/ (2026-12-03)
 const PAGES = {
-  home: 'public',      // Home (2026-12-17) — 카드 틀만. 로그인 안 했으면 /clia/ 로그인으로. 카드는 /me 역할대로, 막는 것은 각 화면 · API
+  home: 'public',      // Home (2026-12-17) — 화면은 campaign/index.html Home 모드 (server.js). 로그인 안 했으면 /clia/ 로그인으로. 할 일은 /api/v1/campaigns 권한대로
+  contents: 'public',  // Contents (2026-12-17) — 같은 화면 Contents 모드. 빌더 · 요청은 /api/v1/campaigns 권한대로
   clia: 'public',      // 허브 틀 — 로그인 화면이 여기 있다. 제품 목록 등 내용은 API 가 막는다
   review: 'public',    // 검토 · 승인 화면 틀 — 공유 링크의 「LG.com과 비교」 새 탭이 쓴다 (내용은 API 가 막는다)
   auth: 'public',      // 로그인 · 가입 · 비밀번호 재설정 · 권한 없음

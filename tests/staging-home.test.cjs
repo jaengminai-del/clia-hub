@@ -31,52 +31,78 @@ test('start page is Home; old addresses still work (/clia/, /requests/, /campaig
   assert.deepEqual(await go('/?corp=th'), [302, '/home/?corp=th']);
   assert.deepEqual(await go('/pdp'), [302, '/clia/']);
   assert.deepEqual(await go('/pdp/?corp=sg&ticket=CLIA-1'), [302, '/clia/?corp=sg&ticket=CLIA-1']);
-  const home = await fetch(base + '/home/');   // 틀은 로그인 없이 (카드는 /me 로, 로그인 안 했으면 /clia/ 로그인)
-  assert.equal(home.status, 200);
-  assert.match(await home.text(), /<title>CLIA · Home<\/title>/);
+  assert.deepEqual(await go('/home'), [302, '/home/']);
+  assert.deepEqual(await go('/contents?x=1'), [302, '/contents/?x=1']);
+  // /home/ · /contents/ = 같은 화면 코드 (campaign/index.html) — 화면이 주소로 모드를 고른다. 로그인 없이 틀은 열림 (로그인 안 했으면 화면이 /clia/ 로그인으로)
+  for (const p of ['/home/', '/contents/']) {
+    const r = await fetch(base + p, { redirect: 'manual' });
+    assert.equal(r.status, 200, p);
+    assert.match(await r.text(), /const MODE = /, p);
+  }
   assert.equal((await go('/clia/'))[0], 200);   // 예전 주소 = PDP
   const old = await go('/requests/');
   assert.ok([200, 302].includes(old[0]), String(old));
 });
 
-// Home 의 카드 목록 (역할별) — 화면 코드의 sections() 를 그대로 돌린다
-function sectionsFn(flags) {
-  const src = read('home/index.html');
-  const fn = src.slice(src.indexOf('function sections(x)'), src.indexOf('const card ='));
-  return new Function('window', fn + '\nreturn sections;')({ CLIA_FLAGS: flags });
+// 화면 코드에서 왼쪽 탭 · Contents 탭을 떼어 돌린다
+const camp = () => read('campaign/index.html');
+function railFn({ me = null, caps = [], demo = false, view = 'requester', list = [] } = {}) {
+  const src = camp();
+  const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
+  const code = pick('function railItems()', 'const RAIL_CUR');
+  const helpers = pick('const homeScope =', 'function vHome()') + pick('function mineBucket(c)', 'function vRequests()');
+  return new Function('ME', 'CAPS', 'DEMO', 'LIST', 'role', 'count', helpers + code + '\nreturn railItems;')(me, caps, demo, list, () => view, () => 2);
 }
-const hrefs = (secs) => secs.flatMap(([, cards]) => cards.map((c) => c[2]));
-const CAPS = { admin: ['read', 'archive.read', 'review.read', 'accounts'], manager: ['read', 'archive.read', 'review.read'], editor: ['read', 'archive.read', 'review.read'], viewer: ['read', 'archive.read'] };
+const labels = (items) => items.map((x) => x[1]);
 
-test('Home cards: PDP · Clinic · Requests tabs · Admin open directly, by role', () => {
-  const sections = sectionsFn({ reviewPage: false });
-  const admin = hrefs(sections({ demo: false, caps: CAPS.admin, kind: 'admin' }));
-  for (const h of ['/clia/', '/archive/', '/campaign/?view=requester#requests', '/campaign/?view=requester#home', '/campaign/?view=requester#new', '/campaign/?view=producer#work', '/campaign/?view=producer#b/banner', '/campaign/?view=producer#b/gallery', '/campaign/?view=producer#b/shopinshop', '/campaign/?view=producer#b/pdp', '/admin/accounts/', '/admin/products/', '/admin/production/', '/admin/competitors/', '/guide/']) assert.ok(admin.includes(h), h);
-  assert.ok(!admin.includes('/review/'));   // Review 페이지 입구는 스위치가 꺼져 있으면 안 보임 (shared/clia-flags.js)
-  const mgr = hrefs(sections({ demo: false, caps: CAPS.manager, kind: 'manager' }));
-  assert.ok(mgr.includes('/campaign/#home') && mgr.includes('/campaign/#new') && mgr.includes('/campaign/#requests'));
-  assert.ok(!mgr.some((h) => /#work|#b\/|\/admin\//.test(h)));
-  const ed = hrefs(sections({ demo: false, caps: CAPS.editor, kind: 'editor' }));
-  assert.ok(ed.includes('/campaign/#work') && ed.includes('/campaign/#b/banner'));
-  assert.ok(!ed.some((h) => /#new|#home|\/admin\//.test(h)));
-  const viewer = hrefs(sections({ demo: false, caps: CAPS.viewer, kind: '' }));
-  assert.deepEqual(viewer, ['/clia/', '/archive/', '/guide/']);
-  const demo = hrefs(sections({ demo: true, caps: [], kind: '' }));
-  assert.deepEqual(demo, ['/clia/', '/archive/', '/guide/']);
-  assert.ok(hrefs(sectionsFn({ reviewPage: true })({ demo: false, caps: CAPS.manager, kind: 'manager' })).includes('/review/'));
+test('left tabs are the big pages only: Home · Contents · Requests · PDP Clinic · Admin (same on Home · Contents · Requests)', () => {
+  const me = { canRequest: true, kind: 'manager' };
+  assert.deepEqual(labels(railFn({ me: { ...me, kind: 'admin' }, caps: ['read', 'archive.read', 'accounts'] })()), ['Home', 'Contents', 'Requests', 'PDP Clinic', 'Admin']);
+  assert.deepEqual(labels(railFn({ me, caps: ['read', 'archive.read'] })()), ['Home', 'Contents', 'Requests', 'PDP Clinic']);
+  assert.deepEqual(labels(railFn({ demo: true })()), ['Home', 'Contents', 'PDP Clinic']);   // 계정 꺼짐 — 요청 없음
+  assert.deepEqual(railFn({ me, caps: ['read'] })().map((x) => x[2]), ['/home/', '/contents/', '/campaign/']);
+  // Home 숫자 = 내가 검토할 요청 (예전 Requests Home 과 같은 계산)
+  const list = [{ mine: true, contents: { banner: { status: 'in_review' } } }, { mine: true, contents: { banner: { status: 'approved' } } }];
+  assert.equal(railFn({ me, caps: ['read'], list })()[0][3], 1);
+  const src = camp();
+  assert.match(src, /RAIL_CUR = \{ home: '\/home\/', contents: '\/contents\/', requests: '\/campaign\/' \}/);
+  assert.doesNotMatch(src, /hm-card|data-card=/, 'no shortcut cards on Home');
 });
 
-test('PDP naming and links back to Home (hub rail, admin, Requests)', () => {
+test('Home = the old Requests Home; Requests has no Home of its own; builders live in Contents; old addresses move', () => {
+  const src = camp();
+  assert.match(src, /role\(\) === 'requester' \? vHome\(\) : vWork\(\)/, 'Home shows what waits for you (requester) / what to make (producer)');
+  assert.match(src, /const allowed = role\(\) === 'requester' \? \['requests', 'new', 'review'\] : \['work'\];/, 'Requests = request flow only');
+  assert.match(src, /if \(!CONTENTS && r\[0\] === 'home'\) \{ location\.replace\('\/home\/'\)/, '#home → /home/');
+  assert.match(src, /if \(!CONTENTS && r\[0\] === 'b'\) \{ location\.replace\('\/contents\/' \+ location\.hash\)/, '#b/… → /contents/#b/…');
+  const ctabs = /const CTABS = (\[.*\]);/.exec(src)[1];
+  assert.deepEqual(JSON.parse(ctabs.replace(/'/g, '"')).map((x) => [x[1], x[2]]),
+    [['Gallery', '#b/gallery'], ['Shop-in-shop', '#b/shopinshop'], ['PDP', '/clia/'], ['Banner', '#b/banner'], ['PDP builder', '#b/pdp']]);
+  // 화면 안 링크는 맡은 페이지로: #b/ = Contents, 나머지 = Requests
+  const pl = src.slice(src.indexOf('function pageLinks(root)'), src.indexOf('// 페이지 안 탭 줄'));
+  const run = (mode, h) => { const a = { h, getAttribute: () => a.h, setAttribute: (_, v) => { a.h = v; } }; new Function('MODE', pl + '\nreturn pageLinks;')(mode)({ querySelectorAll: () => [a] }); return a.h; };
+  assert.equal(run('home', '#review/CMP-1'), '/campaign/#review/CMP-1');
+  assert.equal(run('home', '#b/banner/CMP-1'), '/contents/#b/banner/CMP-1');
+  assert.equal(run('requests', '#b/pdp/CMP-2'), '/contents/#b/pdp/CMP-2');
+  assert.equal(run('requests', '#requests'), '#requests');
+  assert.equal(run('contents', '#work/CMP-1'), '/campaign/#work/CMP-1');
+  assert.equal(run('contents', '#b/gallery'), '#b/gallery');
+});
+
+test('PDP (old Products) page: same left tabs, Contents lit; links back to Home', () => {
   const hub = read('clia/index.html');
   assert.match(hub, /id="railHome" href="\/home\/"/);
-  assert.match(hub, /<span id="railProducts">PDP<\/span>/);
-  assert.equal((hub.match(/'rail\.products':'PDP'/g) || []).length, 4);
+  assert.match(hub, /<span id="railProducts">Contents<\/span>/);
+  assert.equal((hub.match(/'rail\.products':'Contents'/g) || []).length, 4);
+  assert.match(hub, /'list\.title':'PDP — \{c\}'/);
   assert.match(hub, /class="tb-home" href="\/home\/"/);
+  const auth = read('clia/clia-auth.js');
+  assert.match(auth, /\(\$\('railReview'\) \|\| rail\)\.insertAdjacentHTML/, 'Requests right after Contents');
+  assert.match(auth, /textContent = 'Admin'/);
   assert.match(read('admin/admin-shell.js'), /item\('hub', '\/home\/'/);
-  const camp = read('campaign/index.html');
-  assert.match(camp, /class="tb-home" href="\/home\/"/);
-  assert.match(camp, /get\('view'\)/);   // Home 카드의 ?view= 로 어드민 화면 고르기
+  assert.match(camp(), /class="tb-home" href="\/home\/"/);
   const roles = require('../auth/roles');
-  assert.ok(roles.APP_DIRS.includes('home'));
+  assert.ok(roles.APP_DIRS.includes('home') && roles.APP_DIRS.includes('contents'));
   assert.equal(roles.pageCap('/home/'), 'public');
+  assert.equal(roles.pageCap('/contents/'), 'public');
 });

@@ -77,7 +77,7 @@
     }
     if (acc) {
       acc.hidden = !admin;
-      $('railAccountsL').textContent = t('accounts'); acc.title = t('accounts');
+      $('railAccountsL').textContent = 'Admin'; acc.title = 'Admin';   // 왼쪽 탭 이름 = Admin (2026-12-17 — 하위 탭은 Admin 안에서)
       const n = ME.pending || 0, b = $('railAccountsN');
       b.hidden = !n; b.textContent = n; $('railAccountsDot').hidden = !n;
       acc.setAttribute('aria-label', t('accounts') + (n ? ` (${n})` : ''));
@@ -88,7 +88,8 @@
     // 캠페인 (2026-12-16 장혁님 1번, /campaign/): 요청자(매니저) · 제작자(에디터) · 관리자만. 숫자 = 지금 내가 할 일 (요청자: 검수 대기 · 제작자: 새 캠페인 + 수정 요청)
     const KIND = { admin: 'admin', manager: 'manager', approver: 'manager', editor: 'editor', operator: 'editor' }, ck = KIND[ME.user.role];   // requests-flow.js KIND 와 같은 뜻
     if (rail && ck) {
-      if (!$('railCampaigns')) rail.insertAdjacentHTML('beforebegin', '<button class="clia-rail-item" id="railCampaigns" type="button"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="railCampaignsL"></span><b class="clia-rail-badge" id="railCampaignsN" hidden></b><i class="clia-rail-dot" id="railCampaignsDot" hidden></i></button>');
+      // 왼쪽 탭 순서 (2026-12-17 장혁님): Home · Contents · Requests · PDP Clinic · Admin — Requests 는 Contents 바로 뒤
+      if (!$('railCampaigns')) ($('railReview') || rail).insertAdjacentHTML('beforebegin', '<button class="clia-rail-item" id="railCampaigns" type="button"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="railCampaignsL"></span><b class="clia-rail-badge" id="railCampaignsN" hidden></b><i class="clia-rail-dot" id="railCampaignsDot" hidden></i></button>');
       const cb = $('railCampaigns'), cl = ({ en: 'Requests', ko: '요청', th: 'คำขอ', de: 'Anfragen', ar: 'الطلبات' })[L()] || 'Requests';   // 2026-12-17 이름 캠페인 → 요청
       $('railCampaignsL').textContent = cl; cb.title = cl; cb.onclick = () => { location.href = '/campaign/'; };
       if (!cb.dataset.n) { cb.dataset.n = '1'; fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {

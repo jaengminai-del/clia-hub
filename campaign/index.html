@@ -35,6 +35,11 @@
 .an-m.in{position:static;transform:none;flex:none;width:22px;height:22px;font-size:12px}
 .clia-btn.sm{height:32px;padding:0 14px;font-size:12px}
 .mk-pad{padding:20px}
+.mk-tabs{display:flex;gap:2px;border-bottom:1px solid var(--clia-gray-200);margin:0 0 16px;overflow-x:auto}
+.mk-tabs a{padding:10px 14px;font-size:14px;font-weight:600;color:var(--clia-gray-500);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
+.mk-tabs a.on{color:var(--clia-gray-900,#111);border-bottom-color:var(--clia-brand)}
+.mk-bbar .mk-tabs{border:0;margin:0;flex:none}
+.mk-bbar .mk-tabs a{padding:6px 10px;font-size:13px}
 .mk-label{margin:0 0 12px;font-size:12px;font-weight:600;color:var(--clia-gray-500);letter-spacing:.06em;text-transform:uppercase}
 .mk-muted{color:var(--clia-gray-500);font-size:13px}
 .mk-note{font-size:12px;color:var(--clia-gray-500)}
@@ -76,7 +81,9 @@
 .clia-modal textarea{width:100%;min-height:90px;padding:10px 14px;border:1px solid var(--clia-gray-300);border-radius:10px;font:14px var(--clia-font);box-sizing:border-box}
 .mk-busy{opacity:.6;pointer-events:none}
 /* OBS 빌더 페이지 (2026-12-16 장혁님: CLIA 안에 OBS) — OBS 칸 최대 · 결과물은 서랍 · 레일 숨김 · 전체 화면 */
-body.mk-obs .clia-rail{display:none}
+body.mk-obs:not(.mk-contents) .clia-rail{display:none}
+/* Contents (2026-12-17): 빌더를 열어도 왼쪽 탭은 그대로 — 위 바 · OBS 칸은 탭 오른쪽부터 */
+body.mk-contents .mk-bbar,body.mk-contents #obsHost{left:200px}
 .mk-bbar{position:fixed;top:64px;left:0;right:0;z-index:160;display:flex;align-items:center;gap:10px;height:52px;padding:0 12px;background:#fff;border-bottom:1px solid var(--clia-gray-200);min-width:0;box-sizing:border-box}
 .mk-bbar .ttl{font-size:16px;white-space:nowrap}
 .mk-bbar .info{display:flex;gap:16px;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;font-size:13px;margin-left:6px}
@@ -193,6 +200,17 @@ const errText = e => ERR[e.code] || 'Something went wrong. Try again.';
 
 /* ── 상태 ── */
 let ME = null, CORPS = [], LIST = [], INBOX = { unread: 0, items: [] }, AGENCIES = {};
+/* 페이지 셋 (2026-12-17 장혁님 정정): 같은 화면 코드를 server.js 가 세 주소로 연다 — 왼쪽 탭은 셋 다 Home · Contents · Requests · PDP Clinic · Admin.
+   /home/     Home = 예전 Requests 안의 Home(지금 할 일 · Waiting for you) 그대로. 요청자 vHome · 제작자 vWork. 바로가기 카드 없음
+   /contents/ Contents = 콘텐츠 만드는 탭: Gallery · Shop-in-shop · PDP(/clia/, 예전 Products) · Banner · PDP builder (예전 Requests 아래 빌더 #b/…)
+   /campaign/ Requests = 요청 흐름만: Requests(+ New request) · Review · My work. 자체 Home 없음 — #home → /home/, #b/… → /contents/#b/…
+   화면 안 #… 링크는 그 주소를 맡은 페이지로 바꾼다 (pageLinks) */
+const MODE = /^\/home(\/|\/index\.html)?$/.test(location.pathname) ? 'home' : /^\/contents(\/|\/index\.html)?$/.test(location.pathname) ? 'contents' : 'requests';
+const HOME = MODE === 'home', CONTENTS = MODE === 'contents';
+let CAPS = [], DEMO = false;   // /api/v1/auth/me — 왼쪽 탭 (Clinic archive.read · Admin accounts). DEMO = 계정 꺼짐
+if (HOME) document.title = 'CLIA · Home'; else if (CONTENTS) document.title = 'CLIA · Contents';
+if (CONTENTS) document.body.classList.add('mk-contents');
+const CTABS = [['gallery', 'Gallery', '#b/gallery'], ['shopinshop', 'Shop-in-shop', '#b/shopinshop'], ['pdpPage', 'PDP', '/clia/'], ['banner', 'Banner', '#b/banner'], ['pdp', 'PDP builder', '#b/pdp']];
 const UI = { view: null, kind: null, ver: null, pin: null, draft: null, drawer: false, full: false, obsKey: '' };
 const camp = id => LIST.find(c => c.id === id);
 const corpCode = id => (CORPS.find(c => c.id === id) || {}).code || String(id).toUpperCase();
@@ -228,6 +246,7 @@ function paintBell() {
 ${items.length ? items.map(m => { const c = camp(m.cmp), ks = (m.kinds || []).map(k => (KINDS[k] || {}).label || k).join(' · ');
     return `<a href="${bellLink(m)}" data-note="${m.id}" class="${m.read ? '' : 'un'}"><i></i><div>${esc((EV[m.ev] || (() => m.ev))(m, esc(ks)))}<span>${esc(m.cmp)}${c ? ' · ' + esc(c.name) : ''} · ${fmt(m.at)}</span></div></a>`; }).join('') : '<div class="none">No notifications</div>'}</div>` : '';
   w.innerHTML = `<button class="mk-bell" type="button" data-bell aria-haspopup="menu" aria-expanded="${!!UI.bell}" aria-label="Notifications${n ? ` (${n} new)` : ''}" title="Notifications"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>${n ? `<b>${n > 99 ? '99+' : n}</b>` : ''}</button>${list}`;
+  pageLinks(w);
 }
 { const v = new URLSearchParams(location.search).get('view'); if (v === 'requester' || v === 'producer') { try { localStorage.setItem('clia-campaign-view', v); } catch (_) {} history.replaceState(null, '', location.pathname + location.hash); } }   // Home 카드 (2026-12-17): 어드민이 고른 화면으로
 function role() {
@@ -252,16 +271,36 @@ const ICON = {
   shopinshop: '<path d="M4 9h16l-1-5H5zM5 9v11h14V9M9 20v-6h6v6"/>',
   banner: '<rect x="2" y="7" width="20" height="10" rx="1.5"/><path d="M6 12h7"/>',
   pdp: '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5M10 12.5h4"/>',
+  page: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/>',
+  clinic: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M8.5 11h5M11 8.5v5"/>',
+  admin: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/>',
 };
+const railHtml = (items, cur) => items.map(([k, l, h, b]) => `<a class="clia-rail-item${h === cur ? ' act' : ''}" href="${h}" title="${l}"${h === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${ICON[k]}</svg><span>${l}</span>${b ? `<b class="clia-rail-badge">${b}</b><i class="clia-rail-dot"></i>` : ''}</a>`).join('');
+// 왼쪽 탭 (세 페이지 같음): 큰 페이지만. Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
+function railItems() {
+  const can = c => DEMO || CAPS.includes(c);
+  const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().filter(c => mineBucket(c) === 'you').length : 0) : count(['changes', 'not_started']);
+  return [['home', 'Home', '/home/', n], ['page', 'Contents', '/contents/'], ME && ['campaigns', 'Requests', '/campaign/'],
+    can('archive.read') && ['clinic', 'PDP Clinic', '/archive/'], !DEMO && CAPS.includes('accounts') && ['admin', 'Admin', '/admin/accounts/']].filter(Boolean);
+}
+const RAIL_CUR = { home: '/home/', contents: '/contents/', requests: '/campaign/' };
+// 화면 안 #… 링크를 그 주소를 맡은 페이지로: #b/… = Contents · 그 밖 = Requests (새 탭으로 열어도 같게 주소 자체를 바꾼다)
+function pageLinks(root) {
+  if (!root) return;
+  root.querySelectorAll('a[href^="#"]').forEach(a => { const h = a.getAttribute('href'), own = h.startsWith('#b/') ? 'contents' : 'requests';
+    if (own !== MODE && h !== '#') a.setAttribute('href', (own === 'contents' ? '/contents/' : '/campaign/') + h); });
+}
+// 페이지 안 탭 줄 (Contents · Requests)
+const tabBar = (tabs, cur) => `<nav class="mk-tabs" aria-label="Tabs">${tabs.map(([k, l, h]) => `<a href="${h}" class="${k === cur ? 'on' : ''}"${k === cur ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
+function reqTabs(cur) {
+  return tabBar(role() === 'requester' ? [['requests', 'Requests', '#requests'], ['review', 'Review', '#review']] : [['work', 'My work', '#work']], cur);
+}
 function chrome(route) {
+  $('rail').innerHTML = railHtml(railItems(), RAIL_CUR[MODE]);
+  if (!ME) return;
   const r = role();
-  const items = r === 'requester'
-    ? [['home', 'Home', '#home', ME.canRequest ? homeList().filter(c => mineBucket(c) === 'you').length : 0], ['campaigns', 'Requests', '#requests'], ['review', 'Review', '#review']]
-    : [['work', 'My work', '#work', count(['changes', 'not_started'])], ['gallery', 'Gallery', '#b/gallery'], ['shopinshop', 'Shop-in-shop', '#b/shopinshop'], ['banner', 'Banner', '#b/banner'], ['pdp', 'PDP', '#b/pdp']];   // 숫자 = 지금 할 일 (알림 자리 — 메일은 다음 단계)
-  const cur = route[0] === 'b' ? '#b/' + route[1] : route[0] === 'new' ? '#requests' : '#' + route[0];
-  $('rail').innerHTML = items.map(([k, l, h, b]) => `<a class="clia-rail-item${h === cur ? ' act' : ''}" href="${h}" title="${l}"${h === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${ICON[k]}</svg><span>${l}</span>${b ? `<b class="clia-rail-badge">${b}</b><i class="clia-rail-dot"></i>` : ''}</a>`).join('');
   paintBell();
-  const t = $('roleT'); t.hidden = !ME.both;
+  const t = $('roleT'); t.hidden = !ME.both || CONTENTS;   // 빌더(Contents)는 제작자 화면 하나
   if (ME.both) t.innerHTML = `<a href="#" data-role="requester" class="${r === 'requester' ? 'on' : ''}">Requester</a><a href="#" data-role="producer" class="${r === 'producer' ? 'on' : ''}">Producer</a>`;
 }
 
@@ -491,7 +530,7 @@ function vBuilder(kind, id) {
   const B = BUILDERS[kind];
   const has = LIST.filter(x => x.contents[kind]);
   const c = (camp(id) && camp(id).contents[kind]) ? camp(id) : (camp(UI.cid) && camp(UI.cid).contents[kind]) ? camp(UI.cid) : has[0];
-  if (!c) return `<div class="clia-page-hd"><a class="clia-btn" href="#work">← Request</a><h2>${B.title}</h2></div><div class="clia-card mk-empty">No request asks for ${KINDS[kind].label}</div>`;
+  if (!c) return `<div class="clia-page-hd"><h2>${CONTENTS ? 'Contents' : B.title}</h2></div>${CONTENTS ? UI.cTabs : ''}<div class="clia-card mk-empty">No request asks for ${KINDS[kind].label}</div>`;
   UI.cid = c.id; UI.bkind = kind;
   const ct = c.contents[kind], v = latest(ct), d = ct.draft, slots = slotsFor(kind, c);
   const locked = ['in_review', 'approved'].includes(ct.status) || !ME.canProduce;
@@ -518,14 +557,14 @@ ${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0
     // 위 바는 꼭 필요한 것만 (7번): 캠페인 · OBS 버튼 · 결과물 · 보내기. 나머지(기간 · 제품 · URL 복사 · 전체 화면)는 ⋯ 안에
     const menu = UI.more ? `<div class="mk-menu" role="menu" style="width:340px"><div class="inf">${c.brief ? `<span><span class="k">Brief</span><p class="mk-brief" style="font-size:13px;max-height:180px;overflow:auto;margin-top:4px">${esc(c.brief)}</p></span>` : ''}${(c.refs || []).length ? `<span class="mk-refs" style="margin:0">${c.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('')}</span>` : ''}${I('Due', md(ct.due))}${c.start ? I('Campaign', `${md(c.start)} – ${md(c.end)}`) : ''}${I('Market', esc(c.market))}${I('Size', esc(KINDS[kind].hint))}<span><span class="k">Products</span> ${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join(' ')}</span></div>
 <button type="button" role="menuitem" data-fillurls>Fill product URLs in the builder</button><button type="button" role="menuitem" data-copyurls>Copy product URLs</button><button type="button" role="menuitem" data-full>${UI.full ? 'Exit full screen' : 'Full screen'}</button></div>` : '';
-    return `<div class="mk-bbar"><a class="clia-btn sm" href="#work/${c.id}">← My work</a><b class="ttl">${B.title}</b>${chip(ct.status)}${due(ct)}
+    return `<div class="mk-bbar">${CONTENTS ? UI.cTabs : `<a class="clia-btn sm" href="#work/${c.id}">← My work</a><b class="ttl">${B.title}</b>`}${chip(ct.status)}${due(ct)}
 <select class="clia-input clia-select" data-bcamp style="width:220px;height:32px;font-size:13px;flex:none" aria-label="Request">${opts}</select>
 <span style="flex:1"></span><span class="mk-obsact" id="obsAct"></span>
 <button class="clia-btn sm${UI.drawer ? ' on' : ''}" type="button" data-drawer aria-expanded="${UI.drawer}">Output ${filled} / ${slots.length}${bad ? ' · !' : ''}${fix ? ' · To fix' : ''}</button>
 <span class="mk-more"><button class="clia-btn sm${UI.more ? ' on' : ''}" type="button" data-more aria-haspopup="menu" aria-expanded="${!!UI.more}" aria-label="More" title="Brief · due · products · full screen" style="font-size:18px;letter-spacing:1px">⋯</button>${menu}</span>${sendB}</div>
 <aside class="mk-drawer${UI.drawer ? ' open' : ''}" id="outCard" aria-hidden="${!UI.drawer}"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}<button class="mk-x" data-drawer aria-label="Close">×</button></div>${outBody}</aside>`;
   }
-  return `<div class="clia-page-hd"><a class="clia-btn" href="#work/${c.id}">← Request</a><h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${sendB}</div>
+  return `${CONTENTS ? UI.cTabs : ''}<div class="clia-page-hd">${CONTENTS ? '' : `<a class="clia-btn" href="#work/${c.id}">← Request</a>`}<h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${sendB}</div>
 <div class="mk-bgrid"><div class="mk-col">
 <div class="clia-card"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Request</b><select class="clia-input clia-select" data-bcamp style="width:260px;height:32px;font-size:13px;margin-left:auto" aria-label="Request">${opts}</select></div>
 <div class="mk-pad"><dl class="mk-kvrow">${c.start ? `<div><dt>Campaign</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div>` : ''}<div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Size</dt><dd>${esc(KINDS[kind].hint)}</dd></div><div><dt>Due</dt><dd>${due(ct)}</dd></div></dl>
@@ -578,17 +617,41 @@ async function addFiles(list, slot) {
 /* ── 그리기 ── */
 function route() { return (location.hash || '').slice(1).split('/').filter(Boolean); }
 function render() {
-  if (!ME) return;
+  if (HOME) {   // CLIA 전체 Home — 요청자: 지금 검토할 것 · 제작자: 지금 만들 것 (예전 Requests 첫 화면 그대로)
+    chrome(['home']);
+    $('app').innerHTML = !ME ? `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`
+      : role() === 'requester' ? vHome() : vWork().replace('<h2>My work</h2>', '<h2>Home</h2>');
+    pageLinks($('app'));
+    obsFrame(null);
+    return;
+  }
   let r = route(); if (r[0] === 'campaigns' || r[0] === 'mine') r[0] = 'requests';   // 예전 주소 (#mine = 12/17 잠깐 있던 My requests)
-  const allowed = role() === 'requester' ? ['home', 'requests', 'new', 'review'] : ['work', 'b'];
-  if (!allowed.includes(r[0]) || (r[0] === 'b' && !BUILDERS[r[1]])) { r = [allowed[0]]; history.replaceState(null, '', '#' + r[0]); }
-  if (r[0] !== 'b') UI.bkind = null;
+  // 예전 주소 → 새 자리 (2026-12-17): Requests 안의 Home → /home/ · Requests 아래 빌더 → /contents/
+  if (!CONTENTS && r[0] === 'home') { location.replace('/home/'); return; }
+  if (!CONTENTS && r[0] === 'b') { location.replace('/contents/' + location.hash); return; }
+  if (CONTENTS) {   // Contents — 빌더 탭 (요청에 묶인 결과물 칸 + OBS). PDP 탭 = /clia/
+    if (r[0] !== 'b' || !BUILDERS[r[1]]) { r = ['b', 'gallery']; history.replaceState(null, '', '#b/gallery'); }
+    chrome(r);
+    UI.obsWant = null;
+    UI.cTabs = tabBar(CTABS, r[1]);
+    $('app').innerHTML = !ME ? `<div class="clia-page-hd"><h2>Contents</h2></div>${tabBar(CTABS.filter(x => x[0] === 'pdpPage'), '')}` : vBuilder(r[1], r[2]);
+    pageLinks($('app'));
+    obsFrame(UI.obsWant);
+    paintObsAct();
+    if (ME && ME.canProduce) warmObs();
+    return;
+  }
+  if (!ME) return;
+  const allowed = role() === 'requester' ? ['requests', 'new', 'review'] : ['work'];
+  if (!allowed.includes(r[0])) { r = [allowed[0]]; history.replaceState(null, '', '#' + r[0]); }
+  UI.bkind = null;
   chrome(r);
   UI.obsWant = null;
-  $('app').innerHTML = r[0] === 'home' ? vHome() : r[0] === 'requests' ? vRequests() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : r[0] === 'work' ? vWork(r[1]) : vBuilder(r[1], r[2]);
+  $('app').innerHTML = r[0] === 'requests' ? vRequests() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vWork(r[1]);
+  if (r[0] !== 'new') $('app').insertAdjacentHTML('afterbegin', reqTabs(r[0]));
+  pageLinks($('app'));
   obsFrame(UI.obsWant);
   paintObsAct();
-  if (role() === 'producer') warmObs();
 }
 // OBS iframe: 같은 빌더 · 같은 캠페인이면 그대로 둔다. 다른 화면으로 가도 숨기기만 (돌아오면 하던 그대로)
 function obsFrame(want) {
@@ -785,7 +848,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
       if (on) { const a = dlgBox.querySelector('#ebAll').value; if (a) pv.querySelectorAll('input:not([disabled])').forEach(i => { i.value = a; }); }
       dlgBox.querySelector('#ebToggle').textContent = on ? 'Use one date for all' : 'Different date for some'; };
     return; }
-  if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); location.hash = t.dataset.role === 'requester' ? 'home' : 'work'; render(); }
+  if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); if (MODE === 'requests') location.hash = t.dataset.role === 'requester' ? 'requests' : 'work'; render(); }
   else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
   else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; render(); }
   else if ('approve' in t.dataset) act(`${base}/contents/${UI.kind}/review`, { state: 'approved' }, 'Approved').catch(() => {});
@@ -819,7 +882,8 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
   else if ('copyurls' in t.dataset) { UI.more = false; render(); const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('addurls' in t.dataset) addUrls();
   else if ('rmall' in t.dataset) { UI.draft.products = []; render(); }
-  else if (t.dataset.minef) { UI.mineF = t.dataset.minef; if ('goreq' in t.dataset) UI.scope = homeScope(); else render(); }   // Home 숫자 링크 → Requests (주소가 바뀌면 다시 그림)
+  else if (t.dataset.minef) { if (HOME) { try { sessionStorage.setItem('clia-req-f', JSON.stringify({ f: t.dataset.minef, scope: homeScope() })); } catch (_) {} return; }   // Home 숫자 링크 → Requests 화면에서 그 필터로
+    UI.mineF = t.dataset.minef; if ('goreq' in t.dataset) UI.scope = homeScope(); else render(); }   // Home 숫자 링크 → Requests (주소가 바뀌면 다시 그림)
   else if (t.dataset.scope) { UI.scope = t.dataset.scope; UI.mineF = 'all'; render(); }
   else if (t.dataset.rmcol) { const n = UI.draft.cols.splice(+t.dataset.rmcol, 1)[0]; UI.draft.products.forEach(p => { if (p.x) delete p.x[n]; }); render(); }
   else if ('addcol' in t.dataset) { const sug = ['Regular price', 'Sale price', 'Discount', 'Benefit', 'Note'].filter(x => !UI.draft.cols.some(c => c.toLowerCase() === x.toLowerCase()));
@@ -865,8 +929,11 @@ setInterval(async () => { if (!ME || document.visibilityState !== 'visible') ret
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && ME && !UI.pin && dlg.hidden) { try { await refresh(); render(); } catch (_) {} } });
 
 (async () => {
-  try { const m = await api('/api/v1/auth/me'); if (m.user && window.CliaAccount) { const oc = u => { m.user = { ...m.user, ...u }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); } } catch (_) {}
-  try { await refresh(); } catch (e) { $('app').innerHTML = `<div class="clia-card mk-empty">${esc(errText(e))}</div>`; return; }
+  try { const f = JSON.parse(sessionStorage.getItem('clia-req-f') || 'null'); sessionStorage.removeItem('clia-req-f'); if (f && !HOME) { UI.mineF = f.f; UI.scope = f.scope; } } catch (_) {}   // Home 숫자 링크에서 옴
+  try { const m = await api('/api/v1/auth/me'); CAPS = (m.user && m.user.caps) || []; DEMO = m.accounts === false || (m.mode === 'off' && !m.user);
+    if (HOME && !DEMO && (!m.user || m.user.status !== 'active' || m.user.mustChange)) { location.replace('/clia/?next=' + encodeURIComponent('/home/')); return; }   // 로그인 안 함 → 로그인 뒤 Home
+    if (m.user && window.CliaAccount) { const oc = u => { m.user = { ...m.user, ...u }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); } } catch (_) {}
+  try { await refresh(); } catch (e) { if (HOME) { render(); return; } $('app').innerHTML = `<div class="clia-card mk-empty">${esc(errText(e))}</div>`; return; }   // Home: 요청을 못 쓰는 계정 · 계정 꺼짐 → 큰 페이지 메뉴만
   render();
 })();
 }
