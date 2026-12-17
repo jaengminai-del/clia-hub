@@ -127,6 +127,7 @@ const ROUTES = [
     '/api/analyze', '/api/ebay-analyze', '/api/ebay-clone', '/api/ebay-generate', '/api/pcg', '/api/pcg-vision',
   ].map((p) => ['POST', p, 'build', 'url']),
   ['PUT', '/api/v1/edits', 'build', 'url'], ['DELETE', '/api/v1/edits', 'build', 'url'],
+  ['GET', '/api/v1/pdp-top', 'read', 'url'], ['POST', '/api/v1/pdp-top/human', 'build', 'body'],   // SG PDP 상단 Human written (pdp-top.js, body.country = sg)
 ];
 
 // 앱 폴더 (화면) — HTML 은 아래 권한, 나머지 파일(JS · CSS · 그림 · 글꼴)은 누구나

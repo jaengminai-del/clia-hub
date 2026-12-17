@@ -218,9 +218,12 @@ test('Excel membership, locations and approval use one retained PDP, also for sa
     const classic = await jobs._contentFor('lazada', url);
     assert.equal(classic.hash, 'classic');
     assert.equal(classic.text.includes('/classic/'), true);
-    assert.equal(calls[0].body.listing, true);
-    assert.equal(calls[0].body.reviewMap, undefined);
-    assert.equal(calls[1].body.review, undefined);
+    // SG 도 PDP 위 글(/api/v1/pdp-summary)을 먼저 부른다 (2026-12-17) — 차례가 아니라 주소로 찾는다
+    const gen = calls.find((c) => c.route === '/api/ebay-generate'), sl = calls.find((c) => c.route === '/api/v1/slice-html');
+    assert.ok(calls.some((c) => c.route === '/api/v1/pdp-summary'));
+    assert.equal(gen.body.listing, true);
+    assert.equal(gen.body.reviewMap, undefined);
+    assert.equal(sl.body.review, undefined);
   } finally {
     await new Promise(resolve => server.close(resolve));
     approvals.write = originalWrite;

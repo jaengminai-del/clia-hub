@@ -22,6 +22,12 @@ from typing import List
 from pydantic import BaseModel, Field
 
 PROMPT_FILE = Path(__file__).parent / "prompts" / "pdp_summary_th.md"
+# 싱가포르 (2026-12-17 장혁님 2번 — SG PDP 상단 「AI generated」): 같은 규칙 · 영어 지시문. 언어는 제품 URL 의 나라로 정한다
+PROMPT_FILES = {"th": PROMPT_FILE, "en": Path(__file__).parent / "prompts" / "pdp_summary_en.md"}
+
+
+def lang_of(url: str) -> str:
+    return "en" if re.search(r"lg\.com/sg/", url or "", re.I) else "th"
 MIN_CHARS = 600          # 지시문: 600자 초과
 import os as _os
 MAX_CHARS = int(_os.getenv("SUMMARY_MAX_CHARS", "2000"))   # 사용자 결정(2026-11-10): 복사용 글 전체 2,000자 이내 (Shopee 설명 3,000자 제한보다 여유)
@@ -46,6 +52,23 @@ class PdpSummary(BaseModel):
     highlights: List[str] = Field(description="3. จุดเด่นสินค้า: แต่ละข้อเชื่อมฟีเจอร์กับประโยชน์ที่ได้รับ")
     product_info: List[InfoRow] = Field(description="4. ข้อมูลสินค้า: เฉพาะข้อมูลที่ตรวจสอบได้")
     conflicts: List[str] = Field(description="ข้อขัดแย้งของข้อมูลที่พบ (อยู่นอกเนื้อหาพร้อมคัดลอก) — ไม่มีให้เป็นรายการว่าง")
+
+
+class InfoRowEn(BaseModel):
+    label: str = Field(description="Product information label, e.g. model, type, capacity, colour, size, weight")
+    value: str = Field(description="Value confirmed on the LG.com Singapore page")
+
+
+class PdpSummaryEn(BaseModel):
+    product_name: str = Field(description="1. Product name: LG + product type + model + capacity or size + main selling point")
+    intro: str = Field(description="2. Introduction: why the product is interesting and how it helps")
+    highlights: List[str] = Field(description="3. Key features: each links a feature to its benefit")
+    product_info: List[InfoRowEn] = Field(description="4. Product information: only verifiable facts")
+    conflicts: List[str] = Field(description="Conflicts found in the information (outside the copy-ready text) — empty list if none")
+
+
+SCHEMA = {"th": PdpSummary, "en": PdpSummaryEn}
+HEAD = {"th": ("จุดเด่นสินค้า", "ข้อมูลสินค้า"), "en": ("Key features", "Product information")}
 
 
 def model_code(url: str) -> str:
@@ -166,15 +189,25 @@ def key_features(slug_dir: Path) -> list:
     return []
 
 
-def kf_prompt(kf: list) -> str:
+def kf_prompt(kf: list, lang: str = "th") -> str:
     rows = "\n".join(f"{i}. {t}" for i, t in enumerate(kf, 1))
+    if lang == "en":
+        return (f"\n\nLG.com lists {len(kf)} key features for this product:\n{rows}\n\n"
+                f"Key features rule: highlights must have exactly {len(kf)} items — one per key feature, in the order above. "
+                "Start each with the feature name, then a short benefit using the product page. Do not add other features.")
     return (f"\n\nคุณลักษณะที่สำคัญ (Key features) ที่ LG.com กำหนดไว้สำหรับสินค้านี้มี {len(kf)} ข้อ:\n{rows}\n\n"
             f"ข้อกำหนดจุดเด่นสินค้า: highlights ต้องมี {len(kf)} ข้อพอดี — 1 ข้อต่อ 1 คุณลักษณะที่สำคัญ เรียงตามลำดับเลขด้านบน "
             "แต่ละข้อขึ้นต้นด้วยชื่อคุณลักษณะนั้น แล้วอธิบายประโยชน์สั้นๆ โดยใช้ข้อมูลจากหน้าสินค้า ไม่ต้องใส่ฟีเจอร์อื่นนอกรายการ")
 
 
-def usp_prompt(usps: list) -> str:
+def usp_prompt(usps: list, lang: str = "th") -> str:
     rows = "\n".join(f"{i}. {u['title']}" + (f" — {u['desc'][:400]}" if u["desc"] else "") for i, u in enumerate(usps, 1))
+    if lang == "en":
+        return (f"\n\nThis product page has {len(usps)} selling points (USPs):\n{rows}\n\n"
+                f"Key features rule: highlights must have exactly {len(usps)} items — one per USP, in the order above. "
+                "Do not cut, merge or add items. Start each with the USP name, then the shortest possible description "
+                "(shorten only the description, never drop a USP). If space is short, keep just the USP name and a short benefit, "
+                "and keep the introduction and product information brief.")
     return (f"\n\nจุดขาย (USP) ทั้งหมดบนหน้าสินค้านี้มี {len(usps)} ข้อ ตามรายการด้านล่าง:\n{rows}\n\n"
             f"ข้อกำหนดจุดเด่นสินค้า: highlights ต้องมี {len(usps)} ข้อพอดี — 1 ข้อต่อ 1 USP เรียงตามลำดับเลขด้านบน "
             "ห้ามตัด ห้ามรวม ห้ามเพิ่มข้ออื่น แต่ละข้อขึ้นต้นด้วยชื่อ USP นั้น แล้วตามด้วยคำอธิบายที่ย่อให้สั้นที่สุด "
@@ -262,6 +295,18 @@ def checked_date(mirror_path: Path) -> str:
 
 
 def build_prompt(url: str, src: str, checked: str, max_chars: int = MAX_CHARS) -> str:
+    if lang_of(url) == "en":
+        base = PROMPT_FILES["en"].read_text(encoding="utf-8").replace("[MODEL]", model_code(url))
+        return (base.rstrip() + "\n\n"
+                f"The latest LG.com Singapore information for this model (taken directly from the product page on {checked}) is between the tags below. "
+                "Use it as the only source, including footnotes (*) and the spec table:\n"
+                f"<lg_product_page url=\"{url}\">\n{src}\n</lg_product_page>\n\n"
+                "Return the given structure: product_name, intro, highlights, product_info, conflicts "
+                "(conflicts are reported outside the copy-ready text; empty list if none). "
+                "Do not put reference links or dates in the content — the system places them outside.\n\n"
+                f"Length rule: the whole copy-ready text (product name, introduction, key features and product information, with headings) "
+                f"must be more than {MIN_CHARS} and at most {max_chars:,} characters, and the product name at most {NAME_MAX} characters. "
+                "Choose only the most important selling points and facts.")
     base = PROMPT_FILE.read_text(encoding="utf-8").replace("[ใส่ชื่อรุ่น]", model_code(url))
     return (base.rstrip() + "\n\n"
             f"ข้อมูลล่าสุดจาก LG.com Thailand ของรุ่นนี้ (ดึงจากหน้าสินค้าโดยตรงเมื่อ {checked}) อยู่ระหว่างแท็กด้านล่าง "
@@ -299,7 +344,7 @@ def _fix(d: dict, url: str) -> dict:
 GEMINI_SUMMARY_MODEL = "gemini-2.5-pro"   # 요약은 길이·USP 수 조건이 까다로워 Pro 기본 (SUMMARY_GEMINI_MODEL 로 바꿈)
 
 
-def _ask_gemini(ask: str, model: str, key: str) -> dict:
+def _ask_gemini(ask: str, model: str, key: str, schema=PdpSummary) -> dict:
     """Gemini 로 요약 (geo_gen.py 와 같은 호출 방식: JSON 응답 + 스키마). 일시 오류는 3번까지 다시 시도."""
     import time
     from google import genai
@@ -309,9 +354,9 @@ def _ask_gemini(ask: str, model: str, key: str) -> dict:
         try:
             resp = client.models.generate_content(
                 model=model, contents=ask,
-                config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=PdpSummary,
+                config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema,
                                                    temperature=0.2))
-            return PdpSummary.model_validate(json.loads(resp.text)).model_dump()
+            return schema.model_validate(json.loads(resp.text)).model_dump()
         except Exception:
             if attempt == 3:
                 raise
@@ -321,21 +366,23 @@ def _ask_gemini(ask: str, model: str, key: str) -> dict:
 def generate(slug_dir: Path, url: str, model: str = "") -> dict:
     import os
     import llm_claude
+    lang = lang_of(url)
+    schema = SCHEMA[lang]
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if gemini_key:      # Gemini 키가 있으면 Gemini (통합 서버). Claude 모델 이름(SUMMARY_MODEL 등)이 넘어오면 무시한다
         asked = model or os.getenv("SUMMARY_GEMINI_MODEL", "").strip()
         model = asked if asked.startswith("gemini") else GEMINI_SUMMARY_MODEL
-        ask_llm = lambda ask, attempt: _ask_gemini(ask, model, gemini_key)
+        ask_llm = lambda ask, attempt: _ask_gemini(ask, model, gemini_key, schema)
     else:
         model = model or os.getenv("SUMMARY_MODEL", "").strip() or llm_claude.CLAUDE_MODEL
-        ask_llm = lambda ask, attempt: llm_claude.vision_json([ask], PdpSummary, label=f"pdp-summary-{attempt}",
+        ask_llm = lambda ask, attempt: llm_claude.vision_json([ask], schema, label=f"pdp-summary-{attempt}",
                                                               max_tokens=32000, model=model)
     mp = slug_dir / "mirror.json"
     mirror = json.loads(mp.read_text(encoding="utf-8"))
     checked = checked_date(mp)
     usps = usp_list(mirror)
     limit = MAX_CHARS
-    bundle = bundle_info(mirror.get("product_title") or "", slug_dir)
+    bundle = bundle_info(mirror.get("product_title") or "", slug_dir) if lang == "th" else None   # 번들 이름 규칙은 태국어 (ฟรี · และ)
     src = source_text(mirror, url, slug_dir)
     kf = key_features(slug_dir)
     # 시도 계획: [(근거, 지시문, 장점 수, 시도 횟수, 앞 제품 장점 수(반반))]
@@ -357,9 +404,9 @@ def generate(slug_dir: Path, url: str, model: str = "") -> dict:
         #   USP 가 KF_DIRECT_USPS 개를 넘으면 처음부터 Key features (어차피 안 들어감 — 유료 호출을 아낀다), 아니면 USP 다 넣기 2번 → Key features 2번
         plans = []
         if usps and not (kf and len(usps) > KF_DIRECT_USPS):
-            plans.append(("usps", base + usp_prompt(usps), len(usps), 2 if kf else 4, 0))
+            plans.append(("usps", base + usp_prompt(usps, lang), len(usps), 2 if kf else 4, 0))
         if kf:
-            plans.append(("key_features", base + kf_prompt(kf), len(kf), 4 if not plans else 2, 0))
+            plans.append(("key_features", base + kf_prompt(kf, lang), len(kf), 4 if not plans else 2, 0))
         if not plans:
             plans.append(("usps", base, 0, 4, 0))
         usp_titles = None
@@ -369,7 +416,7 @@ def generate(slug_dir: Path, url: str, model: str = "") -> dict:
         share = (lambda d, k1=k1: sum(len(h) for h in d["highlights"][:k1]) / max(1, sum(len(h) for h in d["highlights"]))) if split else (lambda d: 0.5)
         ask = prompt
         for attempt in range(tries):        # 조건: 600 초과 · 2,000 이하 · 상품명 120 이하 · 장점 수 맞음 (반반: 35~65%) — 벗어나면 다시 쓰게
-            r = _fix(ask_llm(ask, attempt), url)
+            r = dict(_fix(ask_llm(ask, attempt), url), lang=lang)
             n, nn, nh = len(plain_text(r)), len(r["product_name"]), len(r["highlights"])
             core = MIN_CHARS < n <= limit and nn <= NAME_MAX and (not need_h or nh == need_h)
             sh = share(r)
@@ -381,7 +428,11 @@ def generate(slug_dir: Path, url: str, model: str = "") -> dict:
             if n > limit and nn <= NAME_MAX and (not need_h or nh == need_h) and (over is None or n < over[2]):
                 over = (r, basis, n)     # 길이만 넘은 결과 (장점 수 · 상품명은 맞음) — 끝까지 안 되면 정보 행을 줄여 쓴다
             last = f"{basis}: {n} chars, name {nn}, highlights {nh}/{need_h}"
-            ask = (prompt + f"\n\nผลครั้งก่อน: เนื้อหาพร้อมคัดลอกยาว {n:,} ตัวอักษร ชื่อสินค้ายาว {nn} ตัวอักษร จุดเด่นสินค้า {nh} ข้อ "
+            ask = (prompt + f"\n\nPrevious result: copy-ready text {n:,} characters, product name {nn} characters, {nh} key features "
+                   f"— it must be more than {MIN_CHARS} and at most {limit - TARGET_MARGIN:,} characters, product name at most {NAME_MAX} characters"
+                   + (f", and exactly {need_h} key features" if need_h else "")
+                   + ". Rewrite to meet the rules, shortening only descriptions and using only confirmed information.") if lang == "en" else \
+                  (prompt + f"\n\nผลครั้งก่อน: เนื้อหาพร้อมคัดลอกยาว {n:,} ตัวอักษร ชื่อสินค้ายาว {nn} ตัวอักษร จุดเด่นสินค้า {nh} ข้อ "
                    f"— ต้องยาวมากกว่า {MIN_CHARS} และไม่เกิน {limit - TARGET_MARGIN:,} ตัวอักษร ชื่อสินค้าไม่เกิน {NAME_MAX} ตัวอักษร "
                    + (f"และจุดเด่นสินค้าต้องมี {need_h} ข้อพอดี " if need_h else "")
                    + (f"และจุดเด่นของสินค้าหลักยาว {round(sh * 100)}% ของจุดเด่นทั้งหมด — ต้องแบ่งความยาวให้สองสินค้าใกล้เคียงกัน (ประมาณครึ่งต่อครึ่ง) " if split else "")
@@ -402,17 +453,18 @@ def generate(slug_dir: Path, url: str, model: str = "") -> dict:
         raise RuntimeError(f"rule not met after retries: {last}" + (f" (bundle {bundle['kind']})" if bundle else ""))
     if usp_titles is None:
         usp_titles = [u["title"] for u in usps] if basis == "usps" else kf
-    d = _fix(d, url)
+    d = dict(_fix(d, url), lang=lang)
     meta_b = {**{k: v for k, v in bundle.items() if k != "gift_dir"}, **({"main_share": round(share(d), 2)} if split else {})} if bundle else None
     return {**d, "chars": len(plain_text(d)), "max_chars": limit, "usps": usp_titles, "basis": basis, "ref_url": url, "checked_at": checked,
-            "model": model, "prompt_file": PROMPT_FILE.name, **({"bundle": meta_b} if meta_b else {})}
+            "model": model, "prompt_file": PROMPT_FILES[lang].name, **({"bundle": meta_b} if meta_b else {})}
 
 
 def plain_text(d: dict) -> str:
     """복사용 글 (Airtable 등) — 형식 4부분."""
-    out = [d["product_name"], "", d["intro"], "", "จุดเด่นสินค้า"]
+    hk, hi = HEAD.get(d.get("lang") or "th", HEAD["th"])
+    out = [d["product_name"], "", d["intro"], "", hk]
     out += [f"• {h}" for h in d["highlights"]]
-    out += ["", "ข้อมูลสินค้า"] + [f"• {r['label']}: {r['value']}" for r in d["product_info"]]
+    out += ["", hi] + [f"• {r['label']}: {r['value']}" for r in d["product_info"]]
     return "\n".join(out)
 
 
@@ -423,9 +475,10 @@ def to_html(d: dict) -> str:
                              f'line-height:1.4;color:#111111;margin:{mt}px 0 8px 0;">{e(t)}</h{2 if size > 20 else 3}>')
     p = lambda t: f'<p style="font-family:{FONT_B};font-size:16px;line-height:1.6;color:#333333;margin:0 0 8px 0;">{e(t)}</p>'
     li = lambda t: f'<li style="font-family:{FONT_B};font-size:16px;line-height:1.6;color:#333333;margin:0 0 6px 0;">{t}</li>'
-    parts = [h(d["product_name"], 24, 0), p(d["intro"]), h("จุดเด่นสินค้า", 18, 16),
+    hk, hi = HEAD.get(d.get("lang") or "th", HEAD["th"])
+    parts = [h(d["product_name"], 24, 0), p(d["intro"]), h(hk, 18, 16),
              '<ul style="margin:0;padding:0 0 0 22px;">' + "".join(li(e(x)) for x in d["highlights"]) + "</ul>",
-             h("ข้อมูลสินค้า", 18, 16),
+             h(hi, 18, 16),
              '<ul style="margin:0;padding:0 0 0 22px;">'
              + "".join(li(f"{e(r['label'])}: {e(r['value'])}") for r in d["product_info"]) + "</ul>"]
     return ('<div class="lg-pdp-summary" style="max-width:1000px;margin:0 auto;padding:24px 20px;box-sizing:border-box;">'

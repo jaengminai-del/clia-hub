@@ -24,6 +24,7 @@ app.use(require('./review-log').router); // 검토 결정 기록 (append-only) G
 app.use(require('./image-cache').router); // lg.com 이미지 사본 — 슬라이스 그리기가 lg.com 을 직접 부르지 않게 (/api/v1/img-cache)
 app.use(require('./img-thumb').router); // 허브 Feature 탭의 작은 썸네일 (/api/v1/img-thumb — 원본 사본을 줄인 WebP)
 app.use(require('./slice-preview').router); // 상세 이미지 작은 미리보기 /media/slices-p/ (400 JPEG) · /media/slices-t/ (그리드 칸 320 WebP) — 원본은 그대로
+app.use(require('./pdp-top').router); // SG PDP 상단 글 — Human written (여러 제품에 한 번에, 2026-12-17)
 app.use(require('./edits').router); // 빌더 편집본 저장 — 벌크 엑셀이 편집본으로 채운다
 app.use(require('./approvals').router); // 검토·승인 상태 — 빌더 「승인 전」 배지, APPROVAL_GATE=1 이면 다운로드 잠금
 app.use(require('./review').router); // 검토·승인 화면 /review/ — 빌더·벌크와 같은 이미지를 lg.com 캡처와 나란히
@@ -2853,6 +2854,9 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
   const slug = url.replace(/https?:\/\//, '').replace(/[^\w]+/g, '-').replace(/-+$/, '');
   const slugDir = path.join(__dirname, 'crawler-py', 'out', slug);
   if (!fs.existsSync(path.join(slugDir, 'mirror.json'))) return res.status(404).json({ error: 'no crawl for this URL — crawl it first' });
+  // SG (2026-12-17 장혁님 2번): AI generated(아래 생성, 영어) 앞에 Human written(pdp-top.js) — 합치기는 여기 한 곳. aiOnly 면 AI 만
+  const TOP = require('./pdp-top'), human = (req.body || {}).aiOnly ? null : TOP.humanFor(url);
+  const humanOnly = (aiErr) => res.json({ ...TOP.merge(url, null, human), source: 'human', ...(aiErr ? { ai_error: String(aiErr).slice(0, 300) } : {}) });
   // 태국: 사용자가 상품 설명 정보의 Product details 를 저장했으면 그 글이 요약 대신 (2026-11-25) — 빌더 · 벌크 · 검토 화면 모두 이 주소를 쓴다
   if (!refresh && !(req.body || {}).aiOnly) {
     const LR = require('./listing-routes');
@@ -2862,7 +2866,7 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
       if (det) return res.json({ text: det, html: LR.detailsHtml(det), chars: det.length, model: 'listing', source: 'listing', listing_v: L.v });
     }
   }
-  if (cachedOnly && (refresh || !fs.existsSync(path.join(slugDir, 'summary.json')))) return res.status(404).json({ error: 'no summary yet', code: 'none' });
+  if (cachedOnly && (refresh || !fs.existsSync(path.join(slugDir, 'summary.json')))) return human ? humanOnly('') : res.status(404).json({ error: 'no summary yet', code: 'none' });
   const key = slug + (refresh ? '|refresh' : '') + (model ? '|' + model : '');
   // 실패 기억 (2026-11-24): 같은 크롤 내용으로 실패한 요약은 다시 만들지 않는다 — 번들 제품(USP 23~57개)은 2,000자 안에
   //   USP 를 다 넣을 수 없어 매번 Gemini 4번(약 3분)을 쓰고 실패했고, 두 채널·벌크가 또 같은 일을 했다.
@@ -2873,7 +2877,7 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
     let f = null;
     try { f = JSON.parse(fs.readFileSync(failFp, 'utf8')); } catch (_) {}
     if (f && f.v === SUMMARY_RULE_V && f.mirror === mirrorSig() && Date.now() - f.at < (f.rule ? 24 * 3600 * 1000 : 30 * 60 * 1000)) {
-      return res.status(500).json({ error: f.error, cached: true, failed_at: f.at });
+      return human ? humanOnly(f.error) : res.status(500).json({ error: f.error, cached: true, failed_at: f.at });
     }
   }
   let job = summaryJobs.get(key);
@@ -2911,9 +2915,10 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
   try {
     const d = await job;
     console.log(`[pdp-summary] ${slug}: ${d.chars} chars (${d.model})${(d.conflicts || []).length ? ' · conflicts ' + d.conflicts.length : ''}`);
-    res.json(d);
+    res.json(TOP.merge(url, d, human));
   } catch (e) {
     console.error('[pdp-summary] failed', slug, e.message);
+    if (human) return humanOnly(e.message);   // AI 가 실패해도 사람 글은 붙는다 (ai_error 로 알림)
     res.status(500).json({ error: e.message });
   }
 });
