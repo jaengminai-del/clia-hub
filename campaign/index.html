@@ -305,7 +305,7 @@ function vCampaigns() {
 }
 
 /* ── 요청자: 새 캠페인 ── */
-function newDraft() { return { name: '', corp: (ME.corps || [])[0] || '', market: 'Shopee + Lazada', producer: 'HSAD', start: '', end: '', reviewBy: '', dues: {}, brief: '', refsTxt: '', products: [], kinds: { shopinshop: true, gallery: true, banner: true, pdp: true } }; }
+function newDraft() { return { name: '', corp: (ME.corps || [])[0] || '', market: 'Shopee + Lazada', producer: 'HSAD', start: '', end: '', reviewBy: '', dues: {}, perDue: false, brief: '', refsTxt: '', products: [], kinds: { shopinshop: true, gallery: true, banner: true, pdp: true } }; }
 const refsOf = t => [...new Set(String(t || '').split(/\s+/).filter(u => /^https:\/\/\S+$/i.test(u)))].slice(0, 10);
 const dueOf = (d, k) => d.dues[k] || d.reviewBy;   // 콘텐츠 마감 — 따로 안 고르면 「Contents due」
 function guessCat(s) { s = s.toLowerCase(); return /tv|oled|qned/.test(s) ? 'TV' : /wash|wm/.test(s) ? 'Washer' : /refri|rf|fridge/.test(s) ? 'Refrigerator' : /air|ac/.test(s) ? 'Air conditioner' : ''; }
@@ -320,8 +320,10 @@ function vNew() {
   const days = d.start && d.end ? Math.round((new Date(d.end) - new Date(d.start)) / 864e5) + 1 : 0;
   const pr = d.products.map((p, i) => `<tr><td><b>${esc(p.model)}</b></td><td>${esc(p.cat)}</td><td style="max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.url)}</td><td><input class="clia-input" style="height:34px;width:120px" data-price="${i}" value="${esc(p.price)}" placeholder="Price"></td><td style="text-align:right"><button class="det-btn" type="button" data-rm="${i}" aria-label="Remove">×</button></td></tr>`).join('');
   const kn = Object.keys(KINDS).map(k => `<div class="mk-pickd"><label class="mk-pick${d.kinds[k] ? ' on' : ''}"><span class="clia-check"><input type="checkbox" data-kind="${k}" ${d.kinds[k] ? 'checked' : ''}><span class="cb"></span></span><span><b>${KINDS[k].label}</b><br><span class="mk-muted">${KINDS[k].hint}</span></span></label>
-${d.kinds[k] ? `<label class="mk-muted" style="display:flex;align-items:center;gap:8px">Due<input class="clia-input" type="date" data-due="${k}" value="${esc(dueOf(d, k))}" aria-label="${KINDS[k].label} due"></label>` : ''}</div>`).join('');
+${d.kinds[k] && d.perDue ? `<label class="mk-muted" style="display:flex;align-items:center;gap:8px">Due<input class="clia-input" type="date" data-due="${k}" value="${esc(dueOf(d, k))}" aria-label="${KINDS[k].label} due"></label>` : ''}</div>`).join('');
   const dueList = Object.keys(d.kinds).filter(k => d.kinds[k]).map(k => dueOf(d, k)).filter(Boolean).sort();
+  const dueLine = `<div style="display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13.5px"><span class="mk-muted">${d.perDue ? 'Each content has its own due date.' : `All contents due ${d.reviewBy ? '<b style="color:var(--clia-gray-900)">' + md(d.reviewBy) + '</b>' : '(set the due date above)'}`}</span>
+<button class="clia-btn sm" type="button" data-perdue>${d.perDue ? 'Use one date for all' : 'Different date for some'}</button></div>`;
   const f = (id, l, v, ph, type) => `<div class="clia-field"><label for="f-${id}">${l}</label><input class="clia-input" id="f-${id}" data-f="${id}" ${type ? `type="${type}"` : ''} value="${esc(v)}" placeholder="${ph || ''}"></div>`;
   return `<div class="clia-page-hd"><h2>New campaign</h2><span class="sp"></span><a class="clia-btn" href="#campaigns">Cancel</a><button class="clia-btn" type="button" data-fill>Fill sample</button><button class="clia-btn primary" type="button" data-register ${draftOk(d) ? '' : 'disabled'}>Register &amp; send to producer</button></div>
 <p class="clia-err" id="newErr" role="alert" style="text-align:right;margin:-8px 0 12px"></p>
@@ -330,12 +332,13 @@ ${d.kinds[k] ? `<label class="mk-muted" style="display:flex;align-items:center;g
 <div style="grid-column:span 2">${f('name', 'Campaign name', d.name, 'e.g. Year-End Mega Sale')}</div>${f('start', 'Start', d.start, '', 'date')}${f('end', 'End', d.end, '', 'date')}
 <div class="clia-field"><label for="f-corp">Corporation</label><select class="clia-input clia-select" id="f-corp" data-f="corp">${CORPS.map(c => `<option value="${c.id}" ${c.id === d.corp ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}</select></div>
 <div class="clia-field"><label for="f-market">Market</label><select class="clia-input clia-select" id="f-market" data-f="market">${['Shopee + Lazada', 'Shopee', 'Lazada'].map(m => `<option ${m === d.market ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
-${f('producer', 'Producer', d.producer, 'e.g. HSAD')}${f('reviewBy', 'Contents due', d.reviewBy, '', 'date')}</div></section>
+${f('producer', 'Producer', d.producer, 'e.g. HSAD')}${f('reviewBy', 'Due date', d.reviewBy, '', 'date')}</div></section>
 <section class="clia-card mk-pad"><p class="mk-label">2 · Brief</p><div class="clia-field"><label for="f-brief">What to make · key message · must-haves</label><textarea class="clia-input" id="f-brief" data-f="brief" rows="5" maxlength="4000" style="height:auto;padding:10px 12px;resize:vertical" placeholder="e.g. Year-end sale. Headline: Up to 40% off. Show the promo price. Use the red sale badge. No competitor names.">${esc(d.brief)}</textarea></div>
 <div class="clia-field" style="margin-top:12px"><label for="f-refsTxt">Reference links <span class="mk-muted">(optional · one per line)</span></label><textarea class="clia-input" id="f-refsTxt" data-f="refsTxt" rows="2" style="height:auto;padding:10px 12px;resize:vertical" placeholder="https://…">${esc(d.refsTxt)}</textarea></div></section>
-<section class="clia-card clia-card-flush"><div class="mk-pad" style="display:flex;align-items:center;gap:8px;padding-bottom:12px"><p class="mk-label" style="margin:0">3 · Products <span style="color:var(--clia-gray-900)">${d.products.length}</span></p><span style="flex:1"></span><button class="clia-btn sm" type="button" data-paste>Paste LG.com URLs</button></div>
-${d.products.length ? `<table class="lt"><thead><tr><th>Model</th><th>Category</th><th>LG.com page</th><th>Promo price</th><th></th></tr></thead><tbody>${pr}</tbody></table>` : '<div class="mk-empty" style="padding-top:8px">No products yet · paste LG.com product URLs</div>'}</section>
-<section class="clia-card mk-pad"><p class="mk-label">4 · Contents &amp; due dates</p><div class="mk-grid4">${kn}</div></section></div>
+<section class="clia-card clia-card-flush"><div class="mk-pad" style="display:flex;align-items:center;gap:8px;padding-bottom:12px"><p class="mk-label" style="margin:0">3 · Products <span style="color:var(--clia-gray-900)">${d.products.length}</span></p><span style="flex:1"></span>${d.products.length > 1 ? '<button class="clia-btn sm" type="button" data-rmall>Remove all</button>' : ''}</div>
+<div class="mk-pad" style="display:flex;gap:8px;align-items:flex-start;padding-top:0;padding-bottom:14px"><textarea class="clia-input" id="addUrls" rows="1" style="flex:1;height:auto;min-height:40px;padding:9px 12px;resize:vertical" placeholder="Paste LG.com product URLs — one or many, then Add"></textarea><button class="clia-btn primary" type="button" data-addurls>Add</button></div>
+${d.products.length ? `<div style="max-height:440px;overflow:auto;border-top:1px solid var(--clia-gray-100)"><table class="lt"><thead><tr><th>Model</th><th>Category</th><th>LG.com page</th><th>Promo price</th><th></th></tr></thead><tbody>${pr}</tbody></table></div>` : '<div class="mk-empty" style="padding-top:0">No products yet · add as many as you need</div>'}</section>
+<section class="clia-card mk-pad"><p class="mk-label">4 · Contents to make</p><div class="mk-grid4">${kn}</div>${dueLine}</section></div>
 <aside class="clia-card"><div class="clia-card-hd"><b>Summary</b></div><dl class="clia-kv mk-pad" style="padding-top:6px;padding-bottom:6px">
 <div><dt>Period</dt><dd>${d.start && d.end ? `${md(d.start)} – ${md(d.end)} · ${days} days` : '—'}</dd></div><div><dt>Products</dt><dd>${d.products.length}</dd></div>
 <div><dt>Contents</dt><dd>${Object.values(d.kinds).filter(Boolean).length}</dd></div><div><dt>Producer</dt><dd>${esc(d.producer || '—')}</dd></div><div><dt>Due</dt><dd>${dueList.length ? md(dueList[0]) + (dueList[dueList.length - 1] !== dueList[0] ? ' – ' + md(dueList[dueList.length - 1]) : '') : '—'}</dd></div><div><dt>Brief</dt><dd>${d.brief.trim() ? 'Written' : '—'}</dd></div></dl>
@@ -675,8 +678,19 @@ async function act(path, body, msg) {
   catch (e) { toast(errText(e)); throw e; }
 }
 const app = $('app');
+/* 제품 추가 (2026-12-17 장혁님: 제품은 보통 3개보다 많다 — 한 번에 여러 줄 붙여 넣기 · 몇 번이든) */
+function addUrls() {
+  const ta = $('addUrls'); if (!ta || !UI.draft) return;
+  const words = ta.value.split(/\s+/).filter(Boolean), add = parseUrls(ta.value);
+  const seen = new Set(UI.draft.products.map(p => p.model)); let n = 0;
+  add.forEach(p => { if (!seen.has(p.model)) { seen.add(p.model); UI.draft.products.push(p); n++; } });
+  const skip = words.length - add.length, dup = add.length - n;
+  if (!words.length) { ta.focus(); return; }
+  render(); toast(`${n} added${dup ? ` · ${dup} already in the list` : ''}${skip ? ` · ${skip} not an LG.com URL` : ''}`);
+  setTimeout(() => $('addUrls') && $('addUrls').focus());
+}
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-paste],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
   if (UI.bell && !e.target.closest('.mk-bellw')) { UI.bell = false; paintBell(); }
   if (UI.more && !e.target.closest('.mk-more')) { UI.more = false; render(); }
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
@@ -687,10 +701,17 @@ document.addEventListener('click', async e => {
   if ('editbrief' in t.dataset) { const ks = Object.keys(c.contents);
     modal(`<h3>Brief &amp; due · ${esc(c.id)}</h3><textarea id="ebBrief" maxlength="4000" style="min-height:140px" placeholder="What to make · key message · must-haves">${esc(c.brief || '')}</textarea>
 <textarea id="ebRefs" style="min-height:56px" placeholder="Reference links · one per line">${esc((c.refs || []).join('\n'))}</textarea>
-<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${ks.map(k => `<label class="mk-muted" style="display:flex;flex-direction:column;gap:4px">${KINDS[k].label} due<input class="clia-input" type="date" data-ebdue="${k}" value="${esc(c.contents[k].due || '')}" ${['approved'].includes(c.contents[k].status) ? 'disabled' : ''}></label>`).join('')}</div>
+${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = ds.length > 1; return `<div id="ebOne" ${UI.ebPer ? 'hidden' : ''}><label class="mk-muted" style="display:flex;flex-direction:column;gap:4px">Due date (all contents)<input class="clia-input" type="date" id="ebAll" value="${esc(ds[0] || '')}"></label></div>
+<button class="clia-btn sm" type="button" id="ebToggle" style="align-self:flex-start">${UI.ebPer ? 'Use one date for all' : 'Different date for some'}</button>`; })()}
+<div id="ebPer" style="display:${UI.ebPer ? 'grid' : 'none'};grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${ks.map(k => `<label class="mk-muted" style="display:flex;flex-direction:column;gap:4px">${KINDS[k].label} due<input class="clia-input" type="date" data-ebdue="${k}" value="${esc(c.contents[k].due || '')}" ${['approved'].includes(c.contents[k].status) ? 'disabled' : ''}></label>`).join('')}</div>
 <p class="mk-note" style="margin:0">The producer gets a notification.</p>`,
-      async b => { const dues = {}; b.querySelectorAll('[data-ebdue]').forEach(i => { if (i.value && !i.disabled) dues[i.dataset.ebdue] = i.value; });
-        const j = await api(base, { method: 'PATCH', body: { brief: b.querySelector('#ebBrief').value, refs: refsOf(b.querySelector('#ebRefs').value), dues } }); put(j.campaign); render(); toast(j.changed.length ? 'Saved · producer notified' : 'No changes'); }, 'Save'); return; }
+      async b => { const dues = {}, per = b.querySelector('#ebPer').style.display !== 'none', all = b.querySelector('#ebAll').value;
+        b.querySelectorAll('[data-ebdue]').forEach(i => { const v = per ? i.value : all; if (v && !i.disabled) dues[i.dataset.ebdue] = v; });
+        const j = await api(base, { method: 'PATCH', body: { brief: b.querySelector('#ebBrief').value, refs: refsOf(b.querySelector('#ebRefs').value), dues } }); put(j.campaign); render(); toast(j.changed.length ? 'Saved · producer notified' : 'No changes'); }, 'Save');
+    dlgBox.querySelector('#ebToggle').onclick = () => { const pv = dlgBox.querySelector('#ebPer'), on = pv.style.display === 'none'; pv.style.display = on ? 'grid' : 'none'; dlgBox.querySelector('#ebOne').hidden = on;
+      if (on) { const a = dlgBox.querySelector('#ebAll').value; if (a) pv.querySelectorAll('input:not([disabled])').forEach(i => { i.value = a; }); }
+      dlgBox.querySelector('#ebToggle').textContent = on ? 'Use one date for all' : 'Different date for some'; };
+    return; }
   if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); location.hash = t.dataset.role === 'requester' ? 'home' : 'work'; render(); }
   else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
   else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; render(); }
@@ -723,13 +744,13 @@ document.addEventListener('click', async e => {
   else if ('obsreload' in t.dataset) { e.preventDefault(); UI.obsKey = ''; render(); }
   else if (t.dataset.obsact) { const b = obsButtons()[+t.dataset.obsact]; if (b && !b.disabled) b.click(); }
   else if ('copyurls' in t.dataset) { UI.more = false; render(); const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
-  else if ('paste' in t.dataset) modal(`<h3>Paste LG.com URLs</h3><p class="mk-muted" style="margin:0">One product page per line. Only https://www.lg.com/… pages.</p><textarea placeholder="https://www.lg.com/th/…"></textarea>`,
-    b => { const add = parseUrls(b.querySelector('textarea').value); if (!add.length) { b.querySelector('.clia-err').textContent = 'No LG.com product URLs found.'; return false; }
-      const seen = new Set(UI.draft.products.map(p => p.model)); add.forEach(p => { if (!seen.has(p.model)) { seen.add(p.model); UI.draft.products.push(p); } }); render(); }, 'Add');
+  else if ('addurls' in t.dataset) addUrls();
+  else if ('rmall' in t.dataset) { UI.draft.products = []; render(); }
+  else if ('perdue' in t.dataset) { UI.draft.perDue = !UI.draft.perDue; if (!UI.draft.perDue) UI.draft.dues = {}; render(); }
   else if (t.dataset.rm) { UI.draft.products.splice(+t.dataset.rm, 1); render(); }
   else if ('fill' in t.dataset) { const d0 = new Date(Date.now() + 10 * 864e5), iso = x => new Date(d0.getTime() + x * 864e5).toISOString().slice(0, 10);
     const corp = (UI.draft && UI.draft.corp) || newDraft().corp;   // 고른 법인 그대로 — 제품 URL 도 그 법인 주소로 (10번)
-    UI.draft = { ...newDraft(), corp, name: 'Payday Deals (sample)', start: iso(0), end: iso(7), reviewBy: iso(-4), dues: { pdp: iso(-6) },
+    UI.draft = { ...newDraft(), corp, name: 'Payday Deals (sample)', start: iso(0), end: iso(7), reviewBy: iso(-4),
       brief: 'Payday sale, 3 days. Headline: Payday Deals — up to 30% off.\nShow the promo price on every product. Use the red sale badge.\nNo competitor names. Sample only.', products: parseUrls(['tv-qned75-b', 'rf-ins60-d', 'ac-dual12-e'].map(x => `https://www.lg.com/${encodeURIComponent(corp || 'th')}/example/${x}`).join(' ')) }; render(); }
   else if ('register' in t.dataset) { const d = UI.draft; t.disabled = true;
     const ks = Object.keys(d.kinds).filter(k => d.kinds[k]);
@@ -745,7 +766,7 @@ app.addEventListener('change', e => { const t = e.target;
   else if ('ver' in t.dataset) { UI.ver = +t.value; UI.pin = null; render(); }
   else if ('bcamp' in t.dataset) location.hash = `b/${UI.bkind}/${t.value}`;
   else if ('up' in t.dataset && t.files.length) addFiles([...t.files], t.dataset.slot); });
-app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pinText') app.querySelector('[data-pinsave]').click(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'addUrls') { e.preventDefault(); addUrls(); return; } if (e.key === 'Enter' && e.target.id === 'pinText') app.querySelector('[data-pinsave]').click(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
 app.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
 app.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
 app.addEventListener('drop', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.remove('over'); addFiles([...e.dataTransfer.files]); } });

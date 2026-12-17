@@ -267,7 +267,8 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /lg-retail-obs-drafts/);
   assert.match(html, /data-fillurls/);
   assert.match(html, /data-bell aria-haspopup="menu"/, 'notification bell');
-  assert.match(html, /4 · Contents &amp; due dates/);
+  assert.match(html, /data-perdue/, 'one due date for all, per content only when picked');
+  assert.match(html, /data-addurls/, 'add many products inline');
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
