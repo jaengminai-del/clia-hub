@@ -68,7 +68,7 @@ function create(actor, f) {
   const c = { id: `REQ-${n}`, name: f.name, corp: f.corp, market: f.market, start: f.start, end: f.end, reviewBy: f.reviewBy, producer: f.producer,
     brief: f.brief || '', refs: f.refs || [], cols: f.cols || [], products: f.products, at: Date.now(), updated: Date.now(), requester: person(actor), contents, log: [], undo: [] };
   c.reviewBy = firstDue(c);
-  log(c, actor, 'registered', `the campaign · ${f.products.length} product${f.products.length === 1 ? '' : 's'}`);
+  log(c, actor, 'registered', `the request · ${f.products.length} product${f.products.length === 1 ? '' : 's'}`);
   D.campaigns.push(c);
   save();
   return c;

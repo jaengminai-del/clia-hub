@@ -243,7 +243,7 @@ function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forE
 
 /* ── 틀 ── */
 const ICON = {
-  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', campaigns: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>', campaigns: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>', mine: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/>',
   review: '<path d="M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="m9 13.5 2 2 4-4"/>',
   work: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
   gallery: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/>',
@@ -254,7 +254,7 @@ const ICON = {
 function chrome(route) {
   const r = role();
   const items = r === 'requester'
-    ? [['home', 'Home', '#home', count(['in_review'])], ['campaigns', 'Requests', '#requests'], ['review', 'Review', '#review']]
+    ? [['home', 'Home', '#home', count(['in_review'])], ['mine', 'My requests', '#mine'], ['campaigns', 'All requests', '#requests'], ['review', 'Review', '#review']]
     : [['work', 'My work', '#work', count(['changes', 'not_started'])], ['gallery', 'Gallery', '#b/gallery'], ['shopinshop', 'Shop-in-shop', '#b/shopinshop'], ['banner', 'Banner', '#b/banner'], ['pdp', 'PDP', '#b/pdp']];   // 숫자 = 지금 할 일 (알림 자리 — 메일은 다음 단계)
   const cur = route[0] === 'b' ? '#b/' + route[1] : route[0] === 'new' ? '#requests' : '#' + route[0];
   $('rail').innerHTML = items.map(([k, l, h, b]) => `<a class="clia-rail-item${h === cur ? ' act' : ''}" href="${h}" title="${l}"${h === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${ICON[k]}</svg><span>${l}</span>${b ? `<b class="clia-rail-badge">${b}</b><i class="clia-rail-dot"></i>` : ''}</a>`).join('');
@@ -302,8 +302,47 @@ ${LIST.length ? `${act ? '' : nextBar({ tone: 'ok', t: 'Nothing to review now.',
 /* ── 요청자: 캠페인 목록 ── */
 function vCampaigns() {
   const rows = LIST.map(c => { const [t, k, ok, n] = cstat(c); return `<tr data-open="${c.id}" style="cursor:pointer"><td><b>${esc(c.name)}</b><div class="mk-note">${esc(c.id)} · ${esc(corpCode(c.corp))} · ${esc(c.market)}</div></td><td>${c.start ? `${md(c.start)} – ${md(c.end)}` : '—'}</td><td>${c.products.length}</td><td>${ok} / ${n}</td><td><span class="rv-chip ${k}">${t}</span></td><td>${md(c.reviewBy)}</td></tr>`; }).join('');   // reviewBy = 가장 이른 콘텐츠 마감
-  return `<div class="clia-page-hd"><h2>Requests</h2><span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
+  return `<div class="clia-page-hd"><h2>All requests</h2><span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
 <section class="clia-card clia-card-flush">${LIST.length ? `<table class="lt"><thead><tr><th>Request</th><th>Campaign</th><th>Products</th><th>Approved</th><th>Status</th><th>First due</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="mk-empty">No requests yet${ME.canRequest ? ' · <a href="#new">New request</a>' : ''}</div>`}</section>`;
+}
+
+/* ── 요청자: 내 요청 (2026-12-17 장혁님 — 내가 보낸 요청이 잘 되고 있는지) ──
+   위: 숫자 칩 = 거르기 (All · Waiting for you · In production · Overdue · Done). 카드 하나 = 요청 하나:
+   지금 상태 한 줄(nextReq) · 진행 막대(콘텐츠별 색) · 콘텐츠마다 상태 · 마감 · 최근 버전 · 마지막 활동 */
+const SEG = { approved: '#22a05a', in_review: 'var(--clia-brand)', changes: '#E8A13A', in_progress: 'var(--clia-gray-500)', not_started: 'var(--clia-gray-200)' };
+const lateOf = c => Object.values(c.contents).filter(ct => ct.due && !['approved', 'in_review'].includes(ct.status) && daysTo(ct.due) < 0).length;
+function mineBucket(c) {
+  const st = Object.values(c.contents).map(x => x.status);
+  if (st.every(x => x === 'approved')) return 'done';
+  if (st.includes('in_review')) return 'you';
+  return 'prod';
+}
+function vMine() {
+  const mine = LIST.filter(c => c.mine);
+  const F = UI.mineF || 'all';
+  const n = { all: mine.length, you: mine.filter(c => mineBucket(c) === 'you').length, prod: mine.filter(c => mineBucket(c) === 'prod').length, late: mine.filter(c => lateOf(c)).length, done: mine.filter(c => mineBucket(c) === 'done').length };
+  const pick = mine.filter(c => F === 'all' || (F === 'late' ? lateOf(c) : mineBucket(c) === F))
+    .sort((a, b) => (mineBucket(a) === 'done') - (mineBucket(b) === 'done') || (mineBucket(b) === 'you') - (mineBucket(a) === 'you') || String(a.reviewBy).localeCompare(String(b.reviewBy)));
+  const chipF = (k, l) => `<button class="clia-btn sm${F === k ? ' primary' : ''}" type="button" data-minef="${k}" aria-pressed="${F === k}">${l} · ${n[k]}</button>`;
+  const card = c => {
+    const ks = Object.keys(c.contents), nx = { ...nextReq(c) }, ok = ks.filter(k => c.contents[k].status === 'approved').length, late = lateOf(c), last = c.log[c.log.length - 1];
+    if (late && nx.tone !== 'act') nx.sub = `Overdue — check with ${esc(c.producer)}.`;
+    const bar = `<div style="display:flex;gap:3px;height:8px;border-radius:999px;overflow:hidden;background:var(--clia-gray-100)">${ks.map(k => `<i title="${KINDS[k].label} · ${ST[c.contents[k].status][0]}" style="flex:1;background:${SEG[c.contents[k].status]}"></i>`).join('')}</div>`;
+    const rows = ks.map(k => { const ct = c.contents[k], v = latest(ct);
+      return `<tr><td><b>${KINDS[k].label}</b></td><td>${chip(ct.status)}</td><td>${due(ct)}</td><td class="mk-note">${v ? `v${v.n} · sent ${fmt(v.at)}${v.review ? ` · ${v.review.state === 'approved' ? 'approved' : 'changes asked'} ${fmt(v.review.at)}` : ''}` : ct.status === 'in_progress' ? 'Being made' : 'Not started'}</td></tr>`; }).join('');
+    return `<section class="clia-card mk-pad" style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:flex-start;gap:12px"><div style="flex:1;min-width:0"><b style="font-size:16px">${esc(c.name)}</b>${late ? ` <span class="mk-due late">${late} overdue</span>` : ''}
+<div class="mk-note" style="margin-top:2px">${esc(c.id)} · to ${esc(c.producer)} · sent ${fmt(c.at)} · ${c.products.length} product${c.products.length === 1 ? '' : 's'}${c.start ? ` · campaign ${md(c.start)} – ${md(c.end)}` : ''}</div></div>
+${nx.btn ? `<a class="clia-btn sm primary" href="${nx.btn[1]}">${nx.btn[0]}</a>` : `<a class="clia-btn sm" href="#review/${c.id}">Open</a>`}</div>
+<div style="display:flex;align-items:center;gap:12px"><i class="mk-dot ${nx.tone || ''}"></i><span style="flex:1;font-size:14px">${nx.t}${nx.sub ? ` <span class="mk-note">${nx.sub}</span>` : ''}</span><span class="mk-note" style="white-space:nowrap">${ok} / ${ks.length} approved</span></div>
+${bar}
+<table class="lt" style="margin:0 -4px;table-layout:fixed"><colgroup><col style="width:160px"><col style="width:190px"><col style="width:190px"><col></colgroup><tbody>${rows}</tbody></table>
+${last ? `<div class="mk-note">Last: <b>${esc(last.who)}</b> ${esc(last.act)} ${esc(String(last.what).replace(/^the campaign\b/, 'the request').replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))} · ${fmt(last.at)}</div>` : ''}</section>`;
+  };
+  return `<div class="clia-page-hd"><h2>My requests</h2><span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
+${mine.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">${chipF('all', 'All')}${chipF('you', 'Waiting for you')}${chipF('prod', 'In production')}${chipF('late', 'Overdue')}${chipF('done', 'Done')}</div>
+<div class="mk-col">${pick.length ? pick.map(card).join('') : '<div class="clia-card mk-empty">Nothing here</div>'}</div>`
+  : nextBar({ tone: 'act', t: 'You have not sent a request yet', sub: 'What to make, products, due date — the agency gets it right away.', btn: ['New request', '#new'] })}`;
 }
 
 /* ── 요청자: 새 캠페인 ── */
@@ -525,12 +564,12 @@ function route() { return (location.hash || '').slice(1).split('/').filter(Boole
 function render() {
   if (!ME) return;
   let r = route(); if (r[0] === 'campaigns') r[0] = 'requests';   // 예전 주소
-  const allowed = role() === 'requester' ? ['home', 'requests', 'new', 'review'] : ['work', 'b'];
+  const allowed = role() === 'requester' ? ['home', 'mine', 'requests', 'new', 'review'] : ['work', 'b'];
   if (!allowed.includes(r[0]) || (r[0] === 'b' && !BUILDERS[r[1]])) { r = [allowed[0]]; history.replaceState(null, '', '#' + r[0]); }
   if (r[0] !== 'b') UI.bkind = null;
   chrome(r);
   UI.obsWant = null;
-  $('app').innerHTML = r[0] === 'home' ? vHome() : r[0] === 'requests' ? vCampaigns() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : r[0] === 'work' ? vWork(r[1]) : vBuilder(r[1], r[2]);
+  $('app').innerHTML = r[0] === 'home' ? vHome() : r[0] === 'mine' ? vMine() : r[0] === 'requests' ? vCampaigns() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : r[0] === 'work' ? vWork(r[1]) : vBuilder(r[1], r[2]);
   obsFrame(UI.obsWant);
   paintObsAct();
   if (role() === 'producer') warmObs();
@@ -708,7 +747,7 @@ function addUrls() {
   setTimeout(() => $('addUrls') && $('addUrls').focus());
 }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-minef],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
   if (UI.bell && !e.target.closest('.mk-bellw')) { UI.bell = false; paintBell(); }
   if (UI.more && !e.target.closest('.mk-more')) { UI.more = false; render(); }
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
@@ -764,6 +803,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
   else if ('copyurls' in t.dataset) { UI.more = false; render(); const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('addurls' in t.dataset) addUrls();
   else if ('rmall' in t.dataset) { UI.draft.products = []; render(); }
+  else if (t.dataset.minef) { UI.mineF = t.dataset.minef; render(); }
   else if (t.dataset.rmcol) { const n = UI.draft.cols.splice(+t.dataset.rmcol, 1)[0]; UI.draft.products.forEach(p => { if (p.x) delete p.x[n]; }); render(); }
   else if ('addcol' in t.dataset) { const sug = ['Regular price', 'Sale price', 'Discount', 'Benefit', 'Note'].filter(x => !UI.draft.cols.some(c => c.toLowerCase() === x.toLowerCase()));
     modal(`<h3>Add a column</h3><input class="clia-input" id="colName" maxlength="40" placeholder="e.g. Sale price"><div style="display:flex;gap:6px;flex-wrap:wrap">${sug.map(x => `<button class="clia-btn sm" type="button" data-colsug="${esc(x)}">${esc(x)}</button>`).join('')}</div>`,
@@ -781,7 +821,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
       brief: 'Payday sale, 3 days. Headline: Payday Deals — up to 30% off.\nShow the promo price on every product. Use the red sale badge.\nNo competitor names. Sample only.', products: parseUrls(['tv-qned75-b', 'rf-ins60-d', 'ac-dual12-e'].map(x => `https://www.lg.com/${encodeURIComponent(corp || 'th')}/example/${x}`).join(' ')).map((p, i) => ({ ...p, x: { 'Regular price': ['32,990', '45,900', '18,500'][i], 'Sale price': ['27,990', '39,900', '15,900'][i] } })) }; render(); }   // 가짜 값
   else if ('register' in t.dataset) { const d = UI.draft; t.disabled = true;
     const ks = Object.keys(d.kinds).filter(k => d.kinds[k]);
-    try { const j = await api('/api/v1/campaigns', { method: 'POST', body: { ...d, kinds: ks, dues: Object.fromEntries(ks.map(k => [k, dueOf(d, k)])), refs: refsOf(d.refsTxt) } }); put(j.campaign); UI.draft = null; location.hash = 'review/' + j.campaign.id; toast(`${j.campaign.id} sent to ${j.campaign.producer}`); }
+    try { const j = await api('/api/v1/campaigns', { method: 'POST', body: { ...d, kinds: ks, dues: Object.fromEntries(ks.map(k => [k, dueOf(d, k)])), refs: refsOf(d.refsTxt) } }); put(j.campaign); UI.draft = null; location.hash = 'mine'; toast(`${j.campaign.id} sent to ${j.campaign.producer}`); }
     catch (err) { $('newErr').textContent = errText(err); t.disabled = false; } }
 });
 app.addEventListener('input', e => { const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); if ($('needLine')) $('needLine').textContent = needText(UI.draft); if ($('sumBrief')) $('sumBrief').textContent = UI.draft.brief.trim() ? 'Written' : '—'; } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
