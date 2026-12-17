@@ -146,7 +146,7 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 </head>
 <body class="clia-hub">
 <div class="topbar">
-  <a class="tb-home" href="/clia/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
+  <a class="tb-home" href="/home/" style="display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
   <div class="tb-right"><span class="mk-role" id="roleT" role="group" aria-label="View as" hidden></span><span class="mk-bellw" id="bellW"></span><div class="tb-avatar" id="av" title=""></div></div>
 </div>
 <nav class="clia-rail labeled"><div class="clia-rail-in" id="rail"></div></nav>
@@ -229,6 +229,7 @@ ${items.length ? items.map(m => { const c = camp(m.cmp), ks = (m.kinds || []).ma
     return `<a href="${bellLink(m)}" data-note="${m.id}" class="${m.read ? '' : 'un'}"><i></i><div>${esc((EV[m.ev] || (() => m.ev))(m, esc(ks)))}<span>${esc(m.cmp)}${c ? ' · ' + esc(c.name) : ''} · ${fmt(m.at)}</span></div></a>`; }).join('') : '<div class="none">No notifications</div>'}</div>` : '';
   w.innerHTML = `<button class="mk-bell" type="button" data-bell aria-haspopup="menu" aria-expanded="${!!UI.bell}" aria-label="Notifications${n ? ` (${n} new)` : ''}" title="Notifications"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>${n ? `<b>${n > 99 ? '99+' : n}</b>` : ''}</button>${list}`;
 }
+{ const v = new URLSearchParams(location.search).get('view'); if (v === 'requester' || v === 'producer') { try { localStorage.setItem('clia-campaign-view', v); } catch (_) {} history.replaceState(null, '', location.pathname + location.hash); } }   // Home 카드 (2026-12-17): 어드민이 고른 화면으로
 function role() {
   if (ME.both) return localStorage.getItem('clia-campaign-view') === 'producer' ? 'producer' : 'requester';
   return ME.view;

@@ -67,7 +67,7 @@ const checkCap = (req) => { const a = String((req.body || {}).action || ''); ret
 
 const ROUTES = [
   // ── 로그인 없이 ──
-  ['GET', '/', 'public'], ['GET', '/favicon.ico', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'],
+  ['GET', '/', 'public'], ['GET', '/pdp', 'public'], ['GET', '/pdp/', 'public'], ['GET', '/favicon.ico', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'],
   ['*', '/api/v1/auth/*', 'public'],                // 로그인 · 가입 · 비밀번호 (안에서 따로 막는다)
   ['GET', '/bulk/s/:token', 'public'], ['*', '/api/v1/share/*', 'public'],   // 공유 링크: 토큰이 그 작업의 Review 만 연다 (bulk-share.js)
   ['GET', '/bulk/f/:token', 'public'], ['*', '/api/v1/fix/*', 'public'],     // 수정용 링크 (Fix = Build): 토큰이 그 작업의 Fix 빌더만 연다
@@ -130,8 +130,9 @@ const ROUTES = [
 ];
 
 // 앱 폴더 (화면) — HTML 은 아래 권한, 나머지 파일(JS · CSS · 그림 · 글꼴)은 누구나
-const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'admin', 'requests', 'campaign'];   // accounts/ → admin/accounts/ (2026-12-03)
+const APP_DIRS = ['amazon-aplus', 'archive', 'bulk', 'clia', 'css', 'ebay-listing', 'fonts', 'guide', 'review', 'shared', 'shopee-lazada-pdp', 'auth', 'admin', 'requests', 'campaign', 'home'];   // accounts/ → admin/accounts/ (2026-12-03)
 const PAGES = {
+  home: 'public',      // Home (2026-12-17) — 카드 틀만. 로그인 안 했으면 /clia/ 로그인으로. 카드는 /me 역할대로, 막는 것은 각 화면 · API
   clia: 'public',      // 허브 틀 — 로그인 화면이 여기 있다. 제품 목록 등 내용은 API 가 막는다
   review: 'public',    // 검토 · 승인 화면 틀 — 공유 링크의 「LG.com과 비교」 새 탭이 쓴다 (내용은 API 가 막는다)
   auth: 'public',      // 로그인 · 가입 · 비밀번호 재설정 · 권한 없음

@@ -9,8 +9,8 @@
    언어: 영어(기본) · 한국어만 — 다른 lang 값은 영어로. 머리의 언어 알약(허브와 같은 .tb-corp.has-lang)을 누르면 바뀐다. */
 (function () {
   const TX = {
-    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Register products', production: 'Production records', competitors: 'Competitor content', hub: 'Back to CLIA', menu: 'Admin menu', lang: 'Language' },
-    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 등록하기', production: '제작 기록', competitors: '경쟁사 콘텐츠', hub: 'CLIA로 돌아가기', menu: '어드민 메뉴', lang: '언어' },
+    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Register products', production: 'Production records', competitors: 'Competitor content', hub: 'Home', menu: 'Admin menu', lang: 'Language' },
+    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 등록하기', production: '제작 기록', competitors: '경쟁사 콘텐츠', hub: '홈', menu: '어드민 메뉴', lang: '언어' },
   };
   // 다섯 언어를 쓰는 화면만 (2026-12-10 장혁님: 경쟁사 콘텐츠 — mount({ langs: ['en','ko','th','de','ar'] })). 다른 어드민 화면은 영어 · 한국어 그대로
   const TX_MORE = {
@@ -42,7 +42,7 @@
     host.outerHTML = `<div class="topbar"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span>
       <div class="tb-right"><button class="tb-corp has-lang" id="lang" type="button" aria-label="${esc(t.lang)}"><span>${esc(t.lang)}</span><span class="tb-lang">${Object.entries(names).map(([k, n]) => `<b${k === L ? ' class="on"' : ''} lang="${k}">${esc(n)}</b>`).join('')}</span></button><div class="tb-avatar" id="av" title=""></div></div></div>
       <nav class="clia-rail" aria-label="${esc(t.menu)}"><div class="clia-rail-in">${NAV.map(([id, href]) => item(id, href + q, t, id === sec)).join('')}
-        <div class="clia-rail-bottom">${item('hub', '/clia/', t, false)}</div></div></nav>`;
+        <div class="clia-rail-bottom">${item('hub', '/home/', t, false)}</div></div></nav>`;
     document.querySelectorAll('.clia-rail [data-href]').forEach((b) => { b.onclick = () => { location.href = b.dataset.href; }; });
     // 언어: 영어 ↔ 한국어 — 주소의 ?lang= 을 바꿔 다시 연다
     // 다섯 언어 화면은 다음 언어로 차례로
