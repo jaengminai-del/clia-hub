@@ -112,8 +112,12 @@
       return d;
     };
     // Check: 서버가 파일을 받자마자 답하고(async=1), 매칭 진행은 따로 조회한다 (2026-11-30) — 예전처럼 한 요청으로 몇 분 기다리지 않는다
-    const req = fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
+    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
       .then(take);
+    const req = send();
+    // 서버가 다시 시작돼 업로드를 잃으면(upload_lost, 2026-12-17) 들고 있는 파일로 한 번만 다시 올린다 — 두 번째도 끊기면 오류
+    let reUp = 0;
+    $('pnote').hidden = true;
     try {
       await Promise.race([sleep(900), req.catch(() => {})]);
       await sleep(Math.max(0, 900 - (Date.now() - t0)));
@@ -124,7 +128,13 @@
         progress(d.progress);
         await sleep(1000);
         try { d = await fetch(`/api/v1/bulk/upload/${encodeURIComponent(d.id)}`).then(take); miss = 0; }
-        catch (e) { if ((e.status >= 400 && e.status < 500) || ++miss >= 30) throw e; }   // 잠깐 끊긴 것(네트워크 · 5xx)은 다시 묻는다 (30초까지)
+        catch (e) {
+          if (e.code === 'upload_lost' && !reUp) {
+            reUp = 1; $('pnote').textContent = t('reUp'); $('pnote').hidden = false;
+            d = await send(); continue;
+          }
+          if ((e.status >= 400 && e.status < 500) || ++miss >= 30) throw e;   // 잠깐 끊긴 것(네트워크 · 5xx)은 다시 묻는다 (30초까지)
+        }
       }
       if (pctMax > 0) { progress({ phase: 'done', pct: 100 }); await sleep(500); }   // 매칭 끝 — 100% 를 잠깐
       progress(null);

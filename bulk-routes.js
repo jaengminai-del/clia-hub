@@ -282,9 +282,14 @@ const matchLog = (s) => s ? ` · 매칭 ${(s.ms / 1000).toFixed(1)}초 (사이�
 // ── 업로드 매칭 진행 (Check, ?async=1 — 2026-11-30) ──
 //   예전에는 업로드 요청 하나가 매칭이 끝날 때까지(운영 SG 1,158행 282.7초) 응답하지 않아 화면은 스피너만 돌았다.
 //   이제 파일을 받으면 바로 { id, pending } 으로 답하고, 화면이 GET /api/v1/bulk/upload/:id 로 단계 · 숫자를 본다.
-//   서버를 다시 시작하면 진행 중이던 것은 사라진다 → 404 (화면: 다시 올려 주세요)
+//   재시작 · 재배포 (2026-12-17 장혁님): 진행 상태가 메모리에만 있어 배포 때 끊겼다(404 upload_lost) →
+//     받자마자 원본 · meta 를 저장하고(saveUpload), 진행 상태도 task.json 으로 남긴다(bulk-jobs saveTask — 로컬 + 버킷).
+//     재시작 뒤 조회가 오면: 끝난 결과가 있으면 그대로, 진행 중이었으면 저장한 원본으로 매칭을 처음부터 다시 시작한다(resume).
+//     원본도 상태도 없을 때만 404 upload_lost → 화면이 들고 있는 파일로 한 번 다시 올린다 (bulk.js)
 const uploadTasks = new Map();   // id → { at, progress, status, body }
+const resuming = new Map();      // id → Promise (같은 업로드를 두 번 다시 시작하지 않게)
 function sweepTasks() { for (const [k, x] of uploadTasks) if (Date.now() - x.at > 30 * 60 * 1000) uploadTasks.delete(k); }
+const TASK_KEEP_MS = 6 * 60 * 60 * 1000;   // 끝난 상태 · 진행 중 기록을 다시 쓰는 시간 (재시작이 늦어도)
 
 // 재배포 · 재시작 직후 버킷에서 제품 데이터를 받는 동안(운영 약 2분)은 매칭 · 준비를 시작하지 않는다 (2026-11-28).
 //   받기 전에 시작하면 이미 크롤된 제품도 '크롤 데이터 없음'으로 실패하고 다시 크롤이 몰린다 — 운영 140개 Check 에서 127개가 그렇게 실패
@@ -293,6 +298,70 @@ async function warm(res) {
   res.status(503).json({ error: 'The server is still loading product data. Try again in a minute.', code: 'warming_up' });
   return false;
 }
+// 나라 확인 → 매칭 → 저장. 끝나면 { status, body } (같은 요청으로 답할 때와 진행 조회로 답할 때 모두 같은 본문). 처음 업로드와 재시작 뒤 다시 하기가 같이 쓴다
+function makeRun({ id, buf, a, fileName, country, check, archiveOff, t0 }) {
+  const archive = require('./archive');
+  // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
+  const eta = require('./bulk-eta');
+  let pctMax = 0;
+  const withPct = (p) => { pctMax = Math.max(pctMax, eta.uploadPct(p).pct); return { ...p, pct: +pctMax.toFixed(1) }; };
+  return async (onProgress = () => {}) => {
+    try {
+      onProgress(withPct({ phase: 'country' }));
+      const bad = await wrongCountry(a, country);
+      if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return { status: 400, body: bad }; }
+      const out = await (check ? addCheckMatches(a, country, (p) => onProgress(withPct(p))) : addLgUrls(a, country));
+      const at = Date.now();
+      await bulkJobs.saveUpload(id, buf, { fileName, at, ...(archiveOff ? { archive: false } : {}) });
+      if (!archiveOff && a.channel !== 'tiktok') archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
+      const st = out.selected && out.selected.stats;
+      if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
+      if (out.selected) saveCheck(id, out.sheet, country, out.selected);
+      console.log(`[bulk] upload ${fileName}: ${out.rows.length} rows, matched ${out.rows.filter((r) => r.candidates.length).length}, LG.com found ${out.rows.filter((r) => r.lg).length} · ${((Date.now() - t0) / 1000).toFixed(1)}초${matchLog(out.selected?.stats)}`);
+      return { status: 200, body: { id, ...out } };
+    } catch (e) { return { status: 400, body: { error: e.message } }; }
+  };
+}
+// 진행 상태를 메모리 + 디스크/버킷에. 시작 · 끝에만 남긴다 (진행 % 는 메모리만 — 다시 시작하면 0 부터)
+function startTask(id, run, { waiting, country, resumed = 0 } = {}) {
+  const store = require('./crawl-store');
+  const task = { at: Date.now(), progress: { phase: waiting ? 'warming' : 'country', pct: 0 }, status: 0, body: null, ...(resumed ? { resumed } : {}) };
+  uploadTasks.set(id, task);
+  bulkJobs.saveTask(id, { status: 0, at: task.at, country, resumed }).catch(() => {});
+  (async () => {
+    if (!(await store.whenPulled(3 * 60 * 1000))) return { status: 503, body: { error: 'The server is still loading product data. Try again in a minute.', code: 'warming_up' } };
+    if (waiting) require('./bulk-catalog').invalidate();   // 받기 전에 만든 제품 목록(60초 캐시)을 쓰지 않게
+    return run((p) => { task.progress = p; });
+  })().then(async (r) => {
+    task.status = r.status; task.body = r.body; task.at = Date.now();
+    if (r.status !== 503) await bulkJobs.saveTask(id, { status: r.status, body: r.body, at: task.at, country, resumed }).catch(() => {});   // 503(데이터 받는 중)은 남기지 않는다 — 다음 조회가 다시 시작
+  });
+  return task;
+}
+// 재시작 뒤: 메모리에 없는 업로드 → 저장한 상태로 답하거나, 진행 중이었으면 저장한 원본으로 다시 시작. 못 하면 null
+async function restoreTask(id) {
+  if (!/^[0-9a-f]{16}$/.test(id)) return null;
+  if (resuming.has(id)) return resuming.get(id);
+  const p = (async () => {
+    const saved = await bulkJobs.readTask(id);
+    if (!saved || Date.now() - (saved.at || 0) > TASK_KEEP_MS) return null;
+    if (saved.status) { const t = { at: Date.now(), progress: { phase: 'done', pct: 100 }, status: saved.status, body: saved.body }; uploadTasks.set(id, t); return t; }
+    if ((saved.resumed || 0) >= 2) return null;   // 다시 하다가 또 끊기기를 되풀이하지 않게 (화면이 새로 올린다)
+    const up = await bulkJobs.readUpload(id);
+    if (!up) return null;
+    let a;
+    try { a = analyze(await xlsx.load(up.buf), up.meta.fileName); } catch (_) { return null; }
+    if (!a.cols.desc) return null;
+    const country = String(saved.country || (up.meta.check && up.meta.check.country) || '');
+    const run = makeRun({ id, buf: up.buf, a, fileName: up.meta.fileName, country, check: true, archiveOff: up.meta.archive === false, t0: Date.now() });
+    const waiting = !(await require('./crawl-store').whenPulled(0));
+    console.log(`[bulk] upload ${up.meta.fileName}: 재시작 뒤 매칭을 다시 시작 (${id})`);
+    return startTask(id, run, { waiting, country, resumed: (saved.resumed || 0) + 1 });
+  })().finally(() => resuming.delete(id));
+  resuming.set(id, p);
+  return p;
+}
+
 router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   // Check 화면(async=1)은 데이터 받는 동안에도 바로 답하고 '서버가 제품 데이터를 불러오는 중' 단계로 보여 준다 (2026-11-30)
   const wantAsync = req.query.check === '1' && req.query.async === '1';
@@ -308,64 +377,41 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   const check = req.query.check === '1' && !!a.cols.desc;
   const id = crypto.randomBytes(8).toString('hex');
   const t0 = Date.now();
+  const country = String(req.query.country || '');
   // Archive (archive.js): 업로드만으로 — 상품 ID 가 있는 모든 행의 설명 칸을 지금 상태로. 응답 · 나라 확인 · 매칭과 따로 바로 뒤에서
   //   (LG.com 조회 없음). 행 목록 · 모델은 매칭이 행을 고치기 전에 지금 떠 둔다. 마켓 · 국가를 못 정하면 pending (목록에 안 섞임)
   //   성능 · 합성 테스트는 ?archive=0 (또는 헤더 X-Archive: off) — Archive 에 남기지 않는다 (업로드 meta 에도 남겨 작업 · 받기 때도 기록 안 함)
   const archive = require('./archive');
   const archiveOff = req.query.archive === '0' || /^(0|off|no|false)$/i.test(String(req.get('x-archive') || ''));
   // TikTok 파일은 Archive(PDP Clinic)에 남기지 않는다 (2026-12-07 — TikTok 진단은 다음 단계)
-  if (!archiveOff && a.channel !== 'tiktok') archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: String(req.query.country || '').toLowerCase(), fileName, uploadAt: t0 })
+  if (!archiveOff && a.channel !== 'tiktok') archive.recordAll({ upload: id, buf, wb, analysis: a, rows: archive.rowsOf(a), selected: country.toLowerCase(), fileName, uploadAt: t0 })
     .then((r) => { if (r.status !== 'recorded') console.log(`[archive] upload ${fileName}: ${r.status} (${r.reason})`); })
     .catch((e) => console.warn('[archive] upload', id, e.message));
-  // 매칭 진행 % (bulk-eta.uploadPct): 엑셀 확인 → 상품 목록 → 페이지 확인만으로 0→100, 단계가 바뀌어도 뒤로 가지 않음
-  const eta = require('./bulk-eta');
-  let pctMax = 0;
-  const withPct = (p) => { pctMax = Math.max(pctMax, eta.uploadPct(p).pct); return { ...p, pct: +pctMax.toFixed(1) }; };
-  // 나라 확인 → 매칭 → 저장. 끝나면 { status, body } (같은 요청으로 답할 때와 진행 조회로 답할 때 모두 같은 본문)
-  const run = async (onProgress = () => {}) => {
-    try {
-      onProgress(withPct({ phase: 'country' }));
-      const bad = await wrongCountry(a, req.query.country);
-      if (bad) { console.log(`[bulk] upload ${fileName}: 나라가 다름 (${bad.selected} 화면 → ${bad.detected}, ${bad.by} ${bad.n}/${bad.all})`); return { status: 400, body: bad }; }
-      const out = await (check ? addCheckMatches(a, req.query.country, (p) => onProgress(withPct(p))) : addLgUrls(a, req.query.country));
-      const at = Date.now();
-      await bulkJobs.saveUpload(id, buf, { fileName, at, ...(archiveOff ? { archive: false } : {}) });
-      if (!archiveOff && a.channel !== 'tiktok') archive.refreshModels(id, out).catch((e) => console.warn('[archive] models', id, e.message));   // 매칭된 모델이 SKU 로 짐작한 것보다 우선
-      const st = out.selected && out.selected.stats;
-      if (st && st.pages >= 50 && st.ms / st.pages >= 50) eta.record('page', st.ms / 1000 / st.pages);   // 페이지당 시간 (캐시로 거의 바로 끝난 것은 빼고)
-      if (out.selected) saveCheck(id, out.sheet, req.query.country, out.selected);
-      console.log(`[bulk] upload ${fileName}: ${out.rows.length} rows, matched ${out.rows.filter((r) => r.candidates.length).length}, LG.com found ${out.rows.filter((r) => r.lg).length} · ${((Date.now() - t0) / 1000).toFixed(1)}초${matchLog(out.selected?.stats)}`);
-      return { status: 200, body: { id, ...out } };
-    } catch (e) { return { status: 400, body: { error: e.message } }; }
-  };
+  const run = makeRun({ id, buf, a, fileName, country, check, archiveOff, t0 });
   if (!(check && wantAsync)) {
     if (wantAsync && !(await warm(res))) return;   // 설명 칸이 없는 파일 — 예전 흐름
     const r = await run(); return res.status(r.status).json(r.body);
   }
   sweepTasks();
-  const store = require('./crawl-store');
-  const waiting = !(await store.whenPulled(0));   // 지금 버킷에서 받는 중일 때만 '불러오는 중' 단계
-  const task = { at: Date.now(), progress: { phase: waiting ? 'warming' : 'country', pct: 0 }, status: 0, body: null };
-  uploadTasks.set(id, task);
-  (async () => {
-    if (!(await store.whenPulled(3 * 60 * 1000))) return { status: 503, body: { error: 'The server is still loading product data. Try again in a minute.', code: 'warming_up' } };
-    if (waiting) require('./bulk-catalog').invalidate();   // 받기 전에 만든 제품 목록(60초 캐시)을 쓰지 않게
-    return run((p) => { task.progress = p; });
-  })().then((r) => { task.status = r.status; task.body = r.body; task.at = Date.now(); });
+  // 받자마자 원본 · meta 저장 (2026-12-17) — 매칭 중에 서버가 다시 시작돼도 이 파일로 다시 한다 (끝나면 같은 자리에 다시 저장)
+  await bulkJobs.saveUpload(id, buf, { fileName, at: t0, ...(archiveOff ? { archive: false } : {}), check: { country } });
+  const waiting = !(await require('./crawl-store').whenPulled(0));   // 지금 버킷에서 받는 중일 때만 '불러오는 중' 단계
+  const task = startTask(id, run, { waiting, country });
   res.status(202).json({ id, pending: true, progress: task.progress });
 });
 
-router.get('/api/v1/bulk/upload/:id', (req, res) => {
-  const task = uploadTasks.get(String(req.params.id || ''));
-  if (!task) return res.status(404).json({ error: 'upload not found — upload again', code: 'upload_lost' });
-  if (!task.status) return res.json({ id: req.params.id, pending: true, progress: task.progress });
+router.get('/api/v1/bulk/upload/:id', async (req, res) => {
+  const id = String(req.params.id || '');
+  const task = uploadTasks.get(id) || await restoreTask(id);
+  if (!task) return res.status(404).json({ error: 'The server restarted and this upload was lost. Upload the file again.', code: 'upload_lost' });
+  if (!task.status) return res.json({ id, pending: true, progress: task.progress, ...(task.resumed ? { resumed: task.resumed } : {}) });
   res.status(task.status).json(task.body);
 });
 
 router.post('/api/v1/bulk/analyze', async (req, res) => {
   const b = req.body || {};
   const up = await bulkJobs.readUpload(b.id);
-  if (!up) return res.status(404).json({ error: 'upload not found — upload again' });
+  if (!up) return res.status(404).json({ error: 'This upload is no longer on the server. Upload the file again.', code: 'upload_lost' });
   try {
     const wb = await xlsx.load(up.buf);
     const a = analyze(wb, up.meta.fileName, { sheet: b.sheet, cols: b.cols });
@@ -389,7 +435,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   if (!(await warm(res))) return;
   const b = req.body || {};
   const up = await bulkJobs.readUpload(b.id);
-  if (!up) return res.status(404).json({ error: 'upload not found — upload again' });
+  if (!up) return res.status(404).json({ error: 'This upload is no longer on the server. Upload the file again.', code: 'upload_lost' });
   if (!MARKETS.includes(b.channel)) return res.status(400).json({ error: 'channel must be shopee, lazada or tiktok' });
   const descCol = parseInt(b.descCol, 10);
   if (!(descCol >= 1 && descCol <= 16384)) return res.status(400).json({ error: 'description column required' });
@@ -699,4 +745,4 @@ router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => {
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(result.bytes);
 });
 
-module.exports = { router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };
+module.exports = { _uploadTasks: uploadTasks, _restoreTask: restoreTask, router, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };
