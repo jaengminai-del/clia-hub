@@ -1,10 +1,10 @@
 /* bulk-i18n.js — 벌크 엑셀 화면 문구 (en · th · ko · de · ar). 화면 언어는 법인 언어(?lang=), 확인용 ?lang=ko */
 window.BULK_TX = {
   en: {
-    past: 'Past uploads', pastMore: 'More', pastNone: 'No uploads yet', pastRows: (n) => `${n} row${n === 1 ? '' : 's'}`, ps_prep: (n, t) => `Preparing ${n} / ${t}`, ps_review: (n, t) => `Review ${n} / ${t}`, ps_ready: 'Ready to download', ps_got: 'Downloaded', ps_stop: 'Stopped', ps_fail: 'Failed',
+    past: 'Past uploads', pastMore: 'More', pastNone: 'No uploads yet', pastRows: (n) => `${n} row${n === 1 ? '' : 's'}`, ps_prep: (n, t) => `Preparing ${n} / ${t}`, ps_review: (n, t) => `Review ${n} / ${t}`, ps_ready: 'Ready to download', ps_checking: 'Checking', ps_checked: 'Checked · open to continue', ps_got: 'Downloaded', ps_stop: 'Stopped', ps_fail: 'Failed',
     apPend: (n) => `${n} products awaiting approval — you can download the Excel once all are approved`, apPendOff: (n) => `${n} products awaiting approval (download lock off)`,
     title: 'Bulk Excel', drop: 'Attach the Shopee / Lazada bulk Excel', dropSub: 'Drop an .xlsx file here, or click to browse',
-    reading: 'Reading the Excel file', matching: 'Matching products', pWarm: 'Server is loading product data', e_warming_up: ['The server is still loading product data', 'It was just updated or restarted. Try attaching the file again in a minute.'], pCountry: 'Checking the file', pSitemap: 'Loading the LG.com product list', pVerify: 'Checking products on LG.com', pChecked: (d, n) => `${d.toLocaleString()} of ${n.toLocaleString()} SKUs checked`, pMatched: (m) => `${m.toLocaleString()} matched on LG.com`, again: 'Attach another file',
+    reading: 'Reading the Excel file', reUp: 'The server was updated, so we uploaded your file again', waitSrv: 'The server is restarting. Your file is still being checked', e_upload_lost: ['The upload was interrupted', 'The server restarted while checking your file. Upload it again.'], matching: 'Matching products', pWarm: 'Server is loading product data', e_warming_up: ['The server is still loading product data', 'It was just updated or restarted. Try attaching the file again in a minute.'], pCountry: 'Checking the file', pSitemap: 'Loading the LG.com product list', pVerify: 'Checking products on LG.com', pChecked: (d, n) => `${d.toLocaleString()} of ${n.toLocaleString()} SKUs checked`, pMatched: (m) => `${m.toLocaleString()} matched on LG.com`, again: 'Attach another file',
 
     selAll: 'Select all', selNone: 'Deselect all', viewList: 'List', viewGrid: 'Gallery',
     search: 'Search by model or product name', qRes: (n) => `${n} ${n === 1 ? 'result' : 'results'}`, qSel: 'Select results', qDesel: 'Deselect results', shift: 'Tip: Shift-click to select a range',
@@ -123,10 +123,10 @@ window.BULK_TX = {
     upFail: 'อ่านไฟล์ไม่ได้: ', expFail: 'ส่งออกไม่สำเร็จ: ', leave: 'ยังส่งออก Excel ไม่เสร็จ ปิดเลยไหม?',
   },
   ko: {
-    past: '지난 업로드', pastMore: '더 보기', pastNone: '아직 업로드가 없어요', pastRows: (n) => `${n}행`, ps_prep: (n, t) => `준비 중 ${n} / ${t}`, ps_review: (n, t) => `리뷰 ${n} / ${t}`, ps_ready: '다운로드 준비됨', ps_got: '받음', ps_stop: '중단됨', ps_fail: '실패',
+    past: '지난 업로드', pastMore: '더 보기', pastNone: '아직 업로드가 없어요', pastRows: (n) => `${n}행`, ps_prep: (n, t) => `준비 중 ${n} / ${t}`, ps_review: (n, t) => `리뷰 ${n} / ${t}`, ps_ready: '다운로드 준비됨', ps_checking: '확인 중', ps_checked: '확인 끝 · 눌러서 이어 하기', ps_got: '받음', ps_stop: '중단됨', ps_fail: '실패',
     apPend: (n) => `승인 전 상품 ${n}개 — 모두 승인되면 엑셀을 받을 수 있어요`, apPendOff: (n) => `승인 전 상품 ${n}개 (다운로드 잠금 꺼짐)`,
     title: '벌크 엑셀', drop: 'Shopee / Lazada 벌크 엑셀을 첨부해 주세요', dropSub: '.xlsx 파일을 여기에 끌어다 놓거나 클릭해서 골라 주세요',
-    reading: '엑셀을 읽고 있어요', matching: '제품을 매칭하고 있어요', pWarm: '서버가 제품 데이터를 불러오고 있어요', e_warming_up: ['서버가 아직 제품 데이터를 불러오고 있어요', '방금 업데이트됐거나 다시 시작됐어요. 1분쯤 뒤에 파일을 다시 첨부해 주세요.'], pCountry: '엑셀을 확인하고 있어요', pSitemap: 'LG.com 상품 목록을 받고 있어요', pVerify: 'LG.com에서 상품을 확인하고 있어요', pChecked: (d, n) => `SKU ${n.toLocaleString()}개 중 ${d.toLocaleString()}개 확인했어요`, pMatched: (m) => `LG.com에서 ${m.toLocaleString()}개 매칭했어요`, again: '다른 파일 첨부',
+    reading: '엑셀을 읽고 있어요', reUp: '서버가 업데이트돼서 파일을 다시 올렸어요', waitSrv: '서버가 다시 시작하는 중이에요. 파일 확인은 이어서 돼요', e_upload_lost: ['업로드가 끊겼어요', '파일을 확인하는 동안 서버가 다시 시작됐어요. 파일을 다시 올려 주세요.'], matching: '제품을 매칭하고 있어요', pWarm: '서버가 제품 데이터를 불러오고 있어요', e_warming_up: ['서버가 아직 제품 데이터를 불러오고 있어요', '방금 업데이트됐거나 다시 시작됐어요. 1분쯤 뒤에 파일을 다시 첨부해 주세요.'], pCountry: '엑셀을 확인하고 있어요', pSitemap: 'LG.com 상품 목록을 받고 있어요', pVerify: 'LG.com에서 상품을 확인하고 있어요', pChecked: (d, n) => `SKU ${n.toLocaleString()}개 중 ${d.toLocaleString()}개 확인했어요`, pMatched: (m) => `LG.com에서 ${m.toLocaleString()}개 매칭했어요`, again: '다른 파일 첨부',
 
     selAll: '전체 선택', selNone: '전체 해제', viewList: '목록', viewGrid: '갤러리',
     search: '모델명·상품명 검색', qRes: (n) => `검색 결과 ${n}개`, qSel: '검색 결과 선택', qDesel: '검색 결과 해제', shift: '팁: Shift + 클릭으로 범위를 선택할 수 있어요',

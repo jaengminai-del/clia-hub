@@ -99,6 +99,48 @@
     $('ef').textContent = fileName || '';
     $('ecard').classList.remove('hidden');
   }
+  const take = async (r) => {
+    const d = await r.json().catch(() => ({ code: r.status === 413 ? 'too_big' : 'other' }));
+    if (!r.ok) throw Object.assign(new Error(d.error || 'HTTP ' + r.status), { code: d.code || 'other', maxMb: d.maxMb, info: d, status: r.status });
+    return d;
+  };
+  // 매칭 진행 조회 (2026-12-17 장혁님 — 배포 · 재시작과 상관없이 끝까지): 서버가 저장한 원본으로 스스로 이어 하므로
+  //   404 · 5xx · 네트워크 끊김은 바로 오류로 보지 않고 2분까지 다시 묻는다(한 줄 안내). 그래도 못 찾으면(upload_lost)
+  //   들고 있는 파일로 한 번만 다시 올린다(send — ?upload= 로 다시 연 화면은 파일이 없어 없음). 두 번째도 끊기면 오류
+  const POLL_GRACE = 120 * 1000;
+  async function poll(d, send) {
+    let lostAt = 0, reUp = 0;
+    const note = (k) => { $('pnote').textContent = k ? t(k) : ''; $('pnote').hidden = !k; };
+    note('');
+    while (d && d.pending) {
+      progress(d.progress);
+      await sleep(lostAt ? 3000 : 1000);
+      try { d = await fetch(`/api/v1/bulk/upload/${encodeURIComponent(d.id)}`).then(take); if (lostAt) { lostAt = 0; note(reUp ? 'reUp' : ''); } }
+      catch (e) {
+        if (e.status && e.status !== 404 && e.status < 500) throw e;   // 매칭이 낸 답(나라가 다름 등)
+        if (!lostAt) { lostAt = Date.now(); note('waitSrv'); }
+        if (Date.now() - lostAt < POLL_GRACE) continue;
+        if (e.code === 'upload_lost' && send && !reUp) { reUp = 1; lostAt = 0; note('reUp'); d = await send(); continue; }
+        throw e;
+      }
+    }
+    return d;
+  }
+  // 매칭이 끝난 결과로 다음 화면 (올린 직후 · ?upload= 로 다시 연 때 같이)
+  async function opened(d, fileName, t0) {
+    if (pctMax > 0) { progress({ phase: 'done', pct: 100 }); await sleep(500); }   // 매칭 끝 — 100% 를 잠깐
+    progress(null);
+    await sleep(Math.max(0, 2000 - (Date.now() - t0)));
+    if (!d.looksLikeMarket) return fail('notMarket', { fileName });
+    if (!d.rows.length) return fail('noRows', { fileName });
+    S.mis = CH0 && d.channel && d.channel !== CH0 ? d.channel : '';
+    S.channel = S.mis ? '' : (CH0 || d.channel || '');
+    chTag();
+    Object.assign(S, { job: null, checkOff: false, q: '', last: null, regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, force: new Set(), redo: new Set(), ack: new Set() });
+    $('q').value = '';
+    setData(d, true);
+    if (!CHECK) askRegister();
+  }
   async function attach(f) {
     if (S.busy) return;
     $('ecard').classList.add('hidden'); $('resume').classList.add('hidden');
@@ -106,41 +148,35 @@
     show('s2');
     const t0 = Date.now();
     progress(null);
-    const take = async (r) => {
-      const d = await r.json().catch(() => ({ code: r.status === 413 ? 'too_big' : 'other' }));
-      if (!r.ok) throw Object.assign(new Error(d.error || 'HTTP ' + r.status), { code: d.code || 'other', maxMb: d.maxMb, info: d, status: r.status });
-      return d;
-    };
     // Check: 서버가 파일을 받자마자 답하고(async=1), 매칭 진행은 따로 조회한다 (2026-11-30) — 예전처럼 한 요청으로 몇 분 기다리지 않는다
-    const req = fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
+    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
       .then(take);
+    const req = send();
+    $('pnote').hidden = true;
     try {
       await Promise.race([sleep(900), req.catch(() => {})]);
       await sleep(Math.max(0, 900 - (Date.now() - t0)));
       $('pmsg').textContent = t('matching');
-      let d = await req;
-      let miss = 0;
-      while (d && d.pending) {
-        progress(d.progress);
-        await sleep(1000);
-        try { d = await fetch(`/api/v1/bulk/upload/${encodeURIComponent(d.id)}`).then(take); miss = 0; }
-        catch (e) { if ((e.status >= 400 && e.status < 500) || ++miss >= 30) throw e; }   // 잠깐 끊긴 것(네트워크 · 5xx)은 다시 묻는다 (30초까지)
-      }
-      if (pctMax > 0) { progress({ phase: 'done', pct: 100 }); await sleep(500); }   // 매칭 끝 — 100% 를 잠깐
-      progress(null);
-      await sleep(Math.max(0, 2000 - (Date.now() - t0)));
-      if (!d.looksLikeMarket) return fail('notMarket', { fileName: f.name });
-      if (!d.rows.length) return fail('noRows', { fileName: f.name });
-      S.mis = CH0 && d.channel && d.channel !== CH0 ? d.channel : '';
-      S.channel = S.mis ? '' : (CH0 || d.channel || '');
-      chTag();
-      Object.assign(S, { job: null, checkOff: false, q: '', last: null, regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, force: new Set(), redo: new Set(), ack: new Set() });
-      $('q').value = '';
-      setData(d, true);
-      if (!CHECK) askRegister();
+      const d = await poll(await req, send);
+      await opened(d, f.name, t0);
     } catch (e) {
       if (e.code === 'wrong_country') return wrongCountry(e.info || {}, f.name);
       fail(e.code || 'other', { maxMb: e.maxMb, error: e.message, fileName: f.name });
+    }
+  }
+  // 지난 업로드의 「확인 중 · 확인 끝」 (?upload=<id>, 2026-12-17): 브라우저를 닫았다 다시 와도 서버가 끝낸(또는 하고 있는) 매칭을 이어 본다
+  async function reopen(id) {
+    show('s2');
+    const t0 = Date.now();
+    $('pfile').textContent = ''; $('pmsg').textContent = t('matching');
+    progress(null);
+    try {
+      const d = await poll({ id, pending: true, progress: null }, null);
+      $('pfile').textContent = d.fileName || '';
+      await opened(d, d.fileName || '', t0);
+    } catch (e) {
+      if (e.code === 'wrong_country') return wrongCountry(e.info || {}, '');
+      fail(e.code || 'other', { maxMb: e.maxMb, error: e.message });
     }
   }
 
@@ -1015,6 +1051,7 @@
       } catch (e) { fail('other', { error: e.message }); }
     })();
   } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) { resume(qs.get('job')); if (TICKET && window.BulkTicket) BulkTicket.boot(core()); }
+  else if (/^[0-9a-f]{16}$/.test(qs.get('upload') || '')) reopen(qs.get('upload'));
   else if (TICKET && window.BulkTicket) {   // 티켓: 붙은 작업이 있으면 이어 보기 · 없으면 티켓에 첨부된 마켓 엑셀을 바로 첨부 · 둘 다 없으면 지금처럼 올리기
     BulkTicket.boot(core()).then(async (tk) => {
       if (!tk) return;
@@ -1041,7 +1078,7 @@
     if (!list.length || !$('s1') || $('s1').classList.contains('hidden')) return;
     const fmt = new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const st = (x) => x.state === 'prep' ? t('ps_prep', x.n, x.N) : x.state === 'review' ? t('ps_review', x.n, x.N) : t('ps_' + x.state);
-    const row = (x) => `<button class="pu-it" type="button" data-id="${esc(x.id)}"><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>`;
+    const row = (x) => `<button class="pu-it" type="button" data-id="${esc(x.id)}"${x.upload ? ' data-up="1"' : ''}><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' || x.state === 'checked' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>`;
     const FIRST = 10;
     $('pastT').textContent = t('past');
     $('pastN').textContent = String(r.total || list.length);
@@ -1049,7 +1086,7 @@
     $('pastMw').classList.toggle('hidden', list.length <= FIRST);
     $('pastM').textContent = t('pastMore');
     $('pastM').onclick = () => { $('pastL').insertAdjacentHTML('beforeend', list.slice(FIRST).map(row).join('')); $('pastMw').classList.add('hidden'); };
-    $('pastL').onclick = (e) => { const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); location.assign(u.toString()); };   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+    $('pastL').onclick = (e) => { const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set(b.dataset.up ? 'upload' : 'job', b.dataset.id); location.assign(u.toString()); };   // 작업을 만들기 전의 업로드는 ?upload=   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
     $('past').classList.remove('hidden');
     $('s1').classList.add('has-past');
   }
