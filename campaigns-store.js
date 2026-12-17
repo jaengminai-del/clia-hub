@@ -10,6 +10,8 @@
  *     log:[{ at, who, act, what }], undo:[{ byId, at, logLen, snap:[{ kind, status, review, comments }] }] }
  *   파일: { id, name, w, h, size, type, slot } — 그림은 files/<캠페인>/<id>
  *   상태: not_started · in_progress · in_review · changes · approved (화면 말은 campaign/index.html)
+ * 2026-12-17 장혁님 (2): 이름 캠페인 → 요청 (Requests · 새 번호 REQ-n, 예전 CMP-n 그대로) · 제품 표에 사용자 열 (cols · products[].x) · 기간은 선택 ·
+ *   producer = 받는 제작사 이름 (가입 때 회사, 알림은 그 회사 에디터)
  * 2026-12-17 장혁님: 브리프 (brief 글 + refs 참고 링크) · 콘텐츠별 마감일 (contents[k].due, reviewBy = 가장 이른 마감) ·
  *   알림 (D.inbox — 등록 → 제작자 / 검수 요청 → 요청자 / 수정 요청 · 승인 → 보낸 제작자 / 브리프 · 마감 변경 → 제작자). 메일은 campaigns-routes.js
  *   inbox: [{ id, to(계정 id), at, cmp, ev, kinds, by, read }] — 계정마다 최근 200개
@@ -63,8 +65,8 @@ function create(actor, f) {
   const n = D.next++;
   const contents = {};
   for (const k of KINDS) if (f.kinds.includes(k)) contents[k] = { status: 'not_started', due: (f.dues || {})[k] || f.reviewBy, versions: [], draft: [] };
-  const c = { id: `CMP-${n}`, name: f.name, corp: f.corp, market: f.market, start: f.start, end: f.end, reviewBy: f.reviewBy, producer: f.producer,
-    brief: f.brief || '', refs: f.refs || [], products: f.products, at: Date.now(), updated: Date.now(), requester: person(actor), contents, log: [], undo: [] };
+  const c = { id: `REQ-${n}`, name: f.name, corp: f.corp, market: f.market, start: f.start, end: f.end, reviewBy: f.reviewBy, producer: f.producer,
+    brief: f.brief || '', refs: f.refs || [], cols: f.cols || [], products: f.products, at: Date.now(), updated: Date.now(), requester: person(actor), contents, log: [], undo: [] };
   c.reviewBy = firstDue(c);
   log(c, actor, 'registered', `the campaign · ${f.products.length} product${f.products.length === 1 ? '' : 's'}`);
   D.campaigns.push(c);

@@ -229,19 +229,16 @@ test('LG.com sitemap slow → preview says pending instead of waiting forever', 
   assert.ok(Date.now() - t0 < 6000);
 });
 
-test('screens: 5 languages, Jira field names, menu only for signed-in accounts, wiring', () => {
+test('old ticket page is gone (2026-12-17): /requests/ moves to the new Requests (/campaign/), old menu removed, API kept', () => {
   const html = fs.readFileSync(path.join(ROOT, 'requests', 'index.html'), 'utf8');
-  const tx = html.slice(html.indexOf('const TX={'), html.indexOf('const CORPS='));
-  for (const l of ['en', 'ko', 'th', 'de', 'ar']) assert.match(tx, new RegExp(`\\n ${l}:\\{title:`), l);
-  for (const k of ['summary_required', 'models_required', 'approver_required', 'corp_forbidden', 'due_past', 'not_xlsx']) assert.equal((tx.match(new RegExp(k + ":'", 'g')) || []).length, 5, k);
-  assert.match(tx, /tabs:\{all:'All',reported:'Reported by me',assigned:'Assigned to me',approve:'To approve'\}/);
-  assert.match(tx, /status:\{todo:'To Do',in_progress:'In Progress',in_review:'In Review',changes_requested:'Changes Requested',done:'Done'\}/);
-  assert.match(html, /dir=L==='ar'\?'rtl':'ltr'/);
-  assert.doesNotMatch(html.replace(/<style>[\s\S]*?<\/style>/, ''), /#[0-9a-f]{6}\b/i, 'no raw colors outside tokens');
-  assert.doesNotMatch(html.match(/<style>[\s\S]*?<\/style>/)[0], /#(?!fff\b)[0-9a-f]{3,6}\b/i, 'page styles use clia-ui tokens (white as in clia-ui.css)');
+  assert.match(html, /location\.replace\('\/campaign\/'\)/);
+  assert.match(html, /http-equiv="refresh" content="0;url=\/campaign\/"/);
+  assert.doesNotMatch(html, /const TX=\{/, 'no old screen code');
   const hub = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
-  const i = hub.indexOf('if (!active()) return;'), j = hub.indexOf("id=\"railRequests\"");
-  assert.ok(i > 0 && j > i, 'Requests menu only after the signed-in check (and after the ACCOUNTS off return)');
+  assert.doesNotMatch(hub, /insertAdjacentHTML\([^)]*id="railRequests"/, 'old Requests menu not added');
+  assert.match(hub, /en: 'Requests', ko: '요청'/, 'new menu is named Requests');
+  const i = hub.indexOf('if (!active()) return;'), j = hub.indexOf('id="railCampaigns"');
+  assert.ok(i > 0 && j > i, 'menu only after the signed-in check (and after the ACCOUNTS off return)');
   assert.ok(hub.indexOf('if (off()) return;') < i);
   assert.ok(roles.APP_DIRS.includes('requests') && roles.PAGES.requests === 'user');
   assert.equal(roles.match('POST', '/api/v1/requests').cap, 'user');
@@ -401,12 +398,7 @@ test('request mails: 5 languages, link to the ticket, no raw HTML from the summa
   }
 });
 
-test('screens: ticket detail and bulk ticket bar use hub pieces only', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'requests', 'index.html'), 'utf8');
-  const dx = html.slice(html.indexOf('const DX={'), html.indexOf('for(const k in DX)'));
-  for (const l of ['en', 'ko', 'th', 'de', 'ar']) assert.match(dx, new RegExp(`\\n ${l}:\\{approved:`), l);
-  for (const k of ['start:', 'submit:', 'review:', 'download:', 'done:', 'not_allowed:', 'same_person:']) assert.equal((dx.match(new RegExp('[{,]' + k, 'g')) || []).length >= 5, true, k);
-  assert.doesNotMatch(html.match(/<style>[\s\S]*?<\/style>/)[0], /\.rq-(detail|bar|tl|timeline)\b/, 'no new detail styles');
+test('screens: bulk ticket bar uses hub pieces only', () => {
   const bar = fs.readFileSync(path.join(ROOT, 'bulk', 'bulk-ticket.js'), 'utf8');
   assert.doesNotMatch(bar, /style=|#[0-9a-f]{3,6}\b|className|classList\.add\('(?!hidden)/i, 'bulk ticket: existing .ch / .pill only');
   const bi = fs.readFileSync(path.join(ROOT, 'bulk', 'index.html'), 'utf8');
@@ -499,11 +491,7 @@ test('auto crawl: LG.com sitemap slow when the request is created → found late
   assert.deepEqual(crawled, ['https://www.lg.com/th/washing-machines/wt1410nhww/']);
 });
 
-test('screens: ticket shows crawl progress per model in 5 languages, hub pills only', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'requests', 'index.html'), 'utf8');
-  for (const k of ['crawling', 'crawlFail', 'crawlProg', 'crawlLog', 'crawledLog']) assert.equal((html.match(new RegExp(`\\b${k}:`, 'g')) || []).length, 5, k);
-  assert.match(html, /m\.crawl==='running'\?`<span class="clia-st clia-st-pend">/);
-  assert.match(html, /id="mmV"/);
+test('screens: bulk keeps the ticket in the address', () => {
   // 벌크가 주소를 다시 쓸 때 (Review 단계 · 필터) ticket= 을 남긴다 — 새로 고쳐도 티켓 줄이 그대로
   assert.match(fs.readFileSync(path.join(ROOT, 'bulk', 'bulk-review.js'), 'utf8'), /const KEEP = \[[^\]]*'ticket'/);
 });
@@ -580,12 +568,7 @@ test('start: no mode sent → bulk upload as before; a ticket already linked to 
   assert.deepEqual([r.json.issue.mode, r.json.issue.production.mode], ['bulk', undefined]);
 });
 
-test('screens: start asks bulk upload or one by one (5 languages); CLIA opens the ticket products with hub pieces; Review filters by ticket', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'requests', 'index.html'), 'utf8');
-  for (const k of ['modes', 'modeQ', 'modeLog']) assert.equal((html.match(new RegExp(`\\b${k}:`, 'g')) || []).length, 5, k);
-  assert.match(html, /if\(I\.mode\)return go\(\);/, 'chosen once → straight to that screen');
-  assert.match(html, /id="bS">\$\{esc\(D\.modes\.single\)\}<\/button><button class="clia-btn primary" type="button" id="bB">/);
-  assert.match(html, /I\.mode==='single'\?withLang\(`\/review\/\?country=\$\{I\.corporation\}&ticket=/);
+test('screens: CLIA opens the ticket products with hub pieces; Review filters by ticket', () => {
   const clia = fs.readFileSync(path.join(ROOT, 'clia', 'index.html'), 'utf8');
   for (const L of ['en', 'de', 'th', 'ar']) assert.match(clia, new RegExp(`Object\\.assign\\(I18N\\.${L},\\{'tk\\.view':`), L);
   assert.match(clia, /<div class="bulk-row" id="tkRow" style="display:none"><button class="clia-btn" type="button" id="tkView"><\/button><button class="clia-btn primary" type="button" id="tkSubmit"><\/button><\/div>/);

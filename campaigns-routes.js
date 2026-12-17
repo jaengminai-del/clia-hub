@@ -44,9 +44,23 @@ const actorOf = (who) => { const a = auth.byId(who.id); return { id: who.id, nam
 
 const KIND_LABEL = { shopinshop: 'Shop-in-shop', gallery: 'Gallery', banner: 'Banner', pdp: 'PDP' };
 const mdDate = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
-/** 그 법인 에디터 (제작자) 계정 id */
+/** 계정의 회사 이름 (가입 때 고른 소속): HSAD · 외부 제작사 이름 · LG 법인 코드 */
+const orgName = (a) => (a.corporation === 'hsad' ? 'HSAD' : a.corporation === 'other' ? clean(a.company, 80) || 'Other' : roles.CORP_CODE[a.corporation] || '');
+const editorsOf = async (corp) => (await auth.list()).filter((a) => a.status === 'active' && kindOf(a.role) === 'editor' && (a.corps || []).includes(corp));
+/** 그 법인 제작사 (회사 이름 · 사람 수) — 등록 화면 「Send to」 */
+async function agencies(corps) {
+  const out = {};
+  for (const corp of corps) {
+    const m = new Map();
+    for (const a of await editorsOf(corp)) { const n = orgName(a); if (n) m.set(n, (m.get(n) || 0) + 1); }
+    out[corp] = [...m].map(([name, n]) => ({ name, n })).sort((x, y) => (y.name === 'HSAD') - (x.name === 'HSAD') || y.n - x.n || x.name.localeCompare(y.name));
+  }
+  return out;
+}
+/** 받는 제작자 계정 id — 고른 회사 사람만 (그 회사 사람이 없으면 그 법인 에디터 모두) */
 async function producersOf(c) {
-  return (await auth.list()).filter((a) => a.status === 'active' && kindOf(a.role) === 'editor' && (a.corps || []).includes(c.corp)).map((a) => a.id);
+  const all = await editorsOf(c.corp), mine = all.filter((a) => orgName(a) === c.producer);
+  return (mine.length ? mine : all).map((a) => a.id);
 }
 /** 알림함 + 메일. ev: registered | sent | changes | approved | updated */
 function notify(c, ev, toIds, actor, kinds = []) {
@@ -114,10 +128,10 @@ function content(req, res) {
   return { c, k, ct: c.contents[k] };
 }
 
-router.get('/api/v1/campaigns', (req, res) => {
+router.get('/api/v1/campaigns', async (req, res) => {
   const who = req.user, corps = myCorps(who);
   const list = cs.all().filter((c) => corps.includes(c.corp)).sort((a, b) => b.at - a.at).map((c) => view(c, who));
-  res.json({ campaigns: list, me: me(who), kinds: cs.KINDS, corps: corps.map((c) => ({ id: c, code: roles.CORP_CODE[c] || c.toUpperCase() })), inbox: inboxOut(who) });
+  res.json({ campaigns: list, me: me(who), kinds: cs.KINDS, corps: corps.map((c) => ({ id: c, code: roles.CORP_CODE[c] || c.toUpperCase() })), inbox: inboxOut(who), agencies: canRequest(who) ? await agencies(corps) : {} });
 });
 router.post('/api/v1/campaigns/inbox/read', (req, res) => {
   const ids = Array.isArray((req.body || {}).ids) ? req.body.ids.map(String) : null;
@@ -142,14 +156,21 @@ function dues(obj, kinds) {
   }
   return out;
 }
-function products(list) {
+/** 표에 사용자가 더한 열 이름 (정가 · 세일가 · 혜택 …) — 8개까지 */
+function cols(list) {
+  const out = [];
+  for (const c of Array.isArray(list) ? list : []) { const n = clean(c, 40); if (n && !out.some((x) => x.toLowerCase() === n.toLowerCase()) && !/^(model|lg\.com page)$/i.test(n)) out.push(n); if (out.length >= 8) break; }
+  return out;
+}
+function products(list, cl = []) {
   const out = [], seen = new Set();
   for (const p of Array.isArray(list) ? list : []) {
     const model = clean(p && p.model, 60).toUpperCase(), url = clean(p && p.url, 500);
     if (!model || seen.has(model)) continue;
     if (url && !/^https:\/\/(www\.)?lg\.com\//i.test(url)) continue;
     seen.add(model);
-    out.push({ model, cat: clean(p.cat, 40), url, price: clean(p.price, 40) });
+    const x = {}; for (const c of cl) { const v = clean(p.x && p.x[c], 200); if (v) x[c] = v; }
+    out.push({ model, cat: clean(p.cat, 40), url, price: clean(p.price, 40), x });
     if (out.length >= MAX_PRODUCTS) break;
   }
   return out;
@@ -159,15 +180,19 @@ router.post('/api/v1/campaigns', async (req, res) => {
   if (!canRequest(who)) return err(res, 403, 'requester_only');
   const b = req.body || {};
   const f = { name: clean(b.name, 120), corp: clean(b.corp, 4).toLowerCase(), market: clean(b.market, 60) || 'Shopee + Lazada', start: clean(b.start, 10), end: clean(b.end, 10),
-    reviewBy: clean(b.reviewBy, 10), producer: clean(b.producer, 60) || 'HSAD', products: products(b.products), kinds: cs.KINDS.filter((k) => (b.kinds || []).includes(k)),
+    reviewBy: clean(b.reviewBy, 10), producer: clean(b.producer, 80) || 'HSAD', cols: cols(b.cols), kinds: cs.KINDS.filter((k) => (b.kinds || []).includes(k)),
     brief: text(b.brief, 4000), refs: refs(b.refs) };
+  f.products = products(b.products, f.cols);
   f.dues = dues(b.dues, f.kinds);
   if (!f.dues) return err(res, 400, 'due_invalid');
   if (!f.name) return err(res, 400, 'name_required');
   if (!myCorps(who).includes(f.corp)) return err(res, 403, 'corp_forbidden');
-  if (!DATE.test(f.start) || !DATE.test(f.end) || f.end < f.start) return err(res, 400, 'period_invalid');
+  // 기간은 캠페인일 때만 (2026-12-17 — PDP 몇 개 같은 요청은 기간 없이). 하나만 쓰면 하루짜리
+  if (f.start && !f.end) f.end = f.start; if (f.end && !f.start) f.start = f.end;
+  if ((f.start && !DATE.test(f.start)) || (f.end && !DATE.test(f.end)) || f.end < f.start) return err(res, 400, 'period_invalid');
   if (f.reviewBy && !DATE.test(f.reviewBy)) return err(res, 400, 'review_by_invalid');
   if (!f.reviewBy) f.reviewBy = f.start;
+  if (!f.reviewBy && !Object.keys(f.dues || {}).length) return err(res, 400, 'due_required');
   if (!f.products.length) return err(res, 400, 'products_required');
   if (!f.kinds.length) return err(res, 400, 'contents_required');
   const a = actorOf(who), c = cs.create(a, f);

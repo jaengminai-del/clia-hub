@@ -83,13 +83,13 @@
       acc.setAttribute('aria-label', t('accounts') + (n ? ` (${n})` : ''));
     }
     if (!active()) return;   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
-    // 요청 티켓 (2026-12-03, /requests/ — requests/index.html): 계정으로 로그인했고 Shopee · Lazada 법인(th · sg)을 볼 수 있을 때만. ACCOUNTS off 면 위 off() 에서 이미 돌아갔다
-    if (rail && (ME.user.all || (ME.user.corps || []).some((c) => c === 'th' || c === 'sg'))) { if (!$('railRequests')) rail.insertAdjacentHTML('beforebegin', '<button class="clia-rail-item" id="railRequests" type="button"><svg viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M9 3.5V6h6V3.5M8.5 11h7M8.5 15h4.5"/></svg><span id="railRequestsL"></span></button>'); const rq = $('railRequests'), lb = ({ en: 'Requests', ko: '요청', th: 'คำขอ', de: 'Anfragen', ar: 'الطلبات' })[L()]; $('railRequestsL').textContent = lb; rq.title = lb; rq.onclick = () => { location.href = '/requests/' + (L() === 'en' ? '' : '?lang=' + L()); }; }
+    // 요청 티켓 (2026-12-03 /requests/) 메뉴는 2026-12-17 장혁님이 내림 — 「Requests」 = 아래 새 화면 (/campaign/). 예전 /requests/ 주소는 그리로 옮겨 간다 (requests/index.html)
+    { const old = $('railRequests'); if (old) old.remove(); }
     // 캠페인 (2026-12-16 장혁님 1번, /campaign/): 요청자(매니저) · 제작자(에디터) · 관리자만. 숫자 = 지금 내가 할 일 (요청자: 검수 대기 · 제작자: 새 캠페인 + 수정 요청)
     const KIND = { admin: 'admin', manager: 'manager', approver: 'manager', editor: 'editor', operator: 'editor' }, ck = KIND[ME.user.role];   // requests-flow.js KIND 와 같은 뜻
     if (rail && ck) {
       if (!$('railCampaigns')) rail.insertAdjacentHTML('beforebegin', '<button class="clia-rail-item" id="railCampaigns" type="button"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="railCampaignsL"></span><b class="clia-rail-badge" id="railCampaignsN" hidden></b><i class="clia-rail-dot" id="railCampaignsDot" hidden></i></button>');
-      const cb = $('railCampaigns'), cl = ({ en: 'Campaigns', ko: '캠페인', th: 'แคมเปญ', de: 'Kampagnen', ar: 'الحملات' })[L()] || 'Campaigns';
+      const cb = $('railCampaigns'), cl = ({ en: 'Requests', ko: '요청', th: 'คำขอ', de: 'Anfragen', ar: 'الطلبات' })[L()] || 'Requests';   // 2026-12-17 이름 캠페인 → 요청
       $('railCampaignsL').textContent = cl; cb.title = cl; cb.onclick = () => { location.href = '/campaign/'; };
       if (!cb.dataset.n) { cb.dataset.n = '1'; fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {
         if (!j) return; const want = ck === 'editor' ? ['not_started', 'changes'] : ['in_review']; let n = 0;
