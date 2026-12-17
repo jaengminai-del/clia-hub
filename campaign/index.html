@@ -15,7 +15,7 @@
   모양은 clia-ui.css 토큰 · 클래스만. 아래 style 은 배치 + bulk-review.css 칩 · 핀 값 복사 (공통 파일은 안 바꿈).
   2026-12-17 장혁님 (2): 이름 = Requests (캠페인이 아닌 「PDP 몇 개」도) · 예전 /requests/ 화면은 내리고 여기로 · 기간은 선택 ·
     제품 표 = 모델 + LG.com 주소 기본, 열은 사용자가 더한다 (정가 · 세일가 · 혜택 …, 시트 줄째 붙여 넣기) · 「Send to 회사명」 (가입 때 회사 — 그 회사 에디터에게 알림)
-  주소: /campaign/#requests | #new | #review/CMP-1 | #work/CMP-1 | #b/banner/CMP-1   ·   OBS 주소는 서버 OBS_UPSTREAM (obs-proxy.js)
+  주소: /home/ | #new | #review/CMP-1 | #work/CMP-1 (Home) · /contents/#b/banner/CMP-1 (Contents) · 예전 /campaign/#… → /home/#… (2026-12-17 Requests 를 Home 에 합침)   ·   OBS 주소는 서버 OBS_UPSTREAM (obs-proxy.js)
   메일 알림은 아직 없음 (다음 단계) — 알림 자리는 메뉴 숫자(허브 Campaigns · 이 화면 Home / My work).
   2026-12-16 장혁님 개선 (스테이징 직접 써 보고): 허브 메뉴에 Campaigns · 첫 화면 = 지금 할 일 (요청자 Home / 제작자 My work) · 메뉴 이름 늘 보이게 ·
     「지금 할 일」 한 줄 (등록 뒤 "Sent to producer (HSAD). Nothing to do now.") · 새 캠페인 New 표시 · 검수 보낸 콘텐츠 먼저 ·
@@ -35,9 +35,6 @@
 .an-m.in{position:static;transform:none;flex:none;width:22px;height:22px;font-size:12px}
 .clia-btn.sm{height:32px;padding:0 14px;font-size:12px}
 .mk-pad{padding:20px}
-.mk-tabs{display:flex;gap:2px;border-bottom:1px solid var(--clia-gray-200);margin:0 0 16px;overflow-x:auto}
-.mk-tabs a{padding:10px 14px;font-size:14px;font-weight:600;color:var(--clia-gray-500);text-decoration:none;border-bottom:2px solid transparent;white-space:nowrap}
-.mk-tabs a.on{color:var(--clia-gray-900,#111);border-bottom-color:var(--clia-brand)}
 .mk-label{margin:0 0 12px;font-size:12px;font-weight:600;color:var(--clia-gray-500);letter-spacing:.06em;text-transform:uppercase}
 .mk-muted{color:var(--clia-gray-500);font-size:13px}
 .mk-note{font-size:12px;color:var(--clia-gray-500)}
@@ -199,13 +196,13 @@ const errText = e => ERR[e.code] || 'Something went wrong. Try again.';
 
 /* ── 상태 ── */
 let ME = null, CORPS = [], LIST = [], INBOX = { unread: 0, items: [] }, AGENCIES = {};
-/* 페이지 셋 (2026-12-17 장혁님 정정): 같은 화면 코드를 server.js 가 세 주소로 연다 — 왼쪽 탭은 셋 다 Home · Contents · Requests · PDP Clinic · Admin.
-   /home/     Home = 예전 Requests 안의 Home(지금 할 일 · Waiting for you) 그대로. 요청자 vHome · 제작자 vWork. 바로가기 카드 없음
-   /contents/ Contents = 콘텐츠 만드는 탭: Gallery · Shop-in-shop · PDP(/clia/, 예전 Products) · Banner · PDP builder (예전 Requests 아래 빌더 #b/…)
-   /campaign/ Requests = 요청 흐름만: Requests(+ New request) · Review · My work. 자체 Home 없음 — #home → /home/, #b/… → /contents/#b/…
-   화면 안 #… 링크는 그 주소를 맡은 페이지로 바꾼다 (pageLinks) */
+/* 페이지 (2026-12-17 장혁님): 같은 화면 코드를 server.js 가 두 주소로 연다 — 왼쪽 메뉴(shared/clia-nav.js) = Home · Contents(서브 항목) · PDP Clinic · Admin.
+   /home/     Home = 예전 Requests 를 합침: 맨 위 Waiting for you → 전체 요청 목록(Mine/Everyone · 필터 칩) · New request(#new) · 검수(#review/<id>) · 제작자 = My work(#work/<id>)
+   /contents/ Contents = 빌더 #b/<종류>[/<id>] — 종류는 왼쪽 메뉴 서브 항목 (Gallery · Shop-in-shop · PDP(/clia/) · Banner · PDP builder)
+   /campaign/ 예전 Requests → /home/ + 같은 #… 로 넘김. 화면 안 #… 링크는 그 주소를 맡은 페이지로 바꾼다 (pageLinks) */
 const MODE = /^\/home(\/|\/index\.html)?$/.test(location.pathname) ? 'home' : /^\/contents(\/|\/index\.html)?$/.test(location.pathname) ? 'contents' : 'requests';
-const HOME = MODE === 'home', CONTENTS = MODE === 'contents';
+if (MODE === 'requests') location.replace('/home/' + location.hash);   // Requests 는 Home 에 합침 (2026-12-17) — /campaign/ · #review/… · #new · #work/… 그대로 Home 에서
+const HOME = MODE !== 'contents', CONTENTS = MODE === 'contents';
 let CAPS = [], DEMO = false;   // /api/v1/auth/me — 왼쪽 탭 (Clinic archive.read · Admin accounts). DEMO = 계정 꺼짐
 if (HOME) document.title = 'CLIA · Home'; else if (CONTENTS) document.title = 'CLIA · Contents';
 if (CONTENTS) document.body.classList.add('mk-contents');
@@ -264,23 +261,18 @@ function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forE
 // 왼쪽 메뉴 = shared/clia-nav.js (모든 화면 같음). Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
 function railItems() {
   const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().filter(c => mineBucket(c) === 'you').length : 0) : count(['changes', 'not_started']);
-  return { show: { requests: !!ME, clinic: DEMO || CAPS.includes('archive.read'), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
+  return { show: { clinic: DEMO || CAPS.includes('archive.read'), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
 }
 // Contents 서브 항목 키: #b/pdp = PDP builder (pdpb) — PDP(/clia/) 와 구분
 const navSub = r => r[0] === 'b' ? (r[1] === 'pdp' ? 'pdpb' : r[1]) : null;
 // 화면 안 #… 링크를 그 주소를 맡은 페이지로: #b/… = Contents · 그 밖 = Requests (새 탭으로 열어도 같게 주소 자체를 바꾼다)
 function pageLinks(root) {
   if (!root) return;
-  root.querySelectorAll('a[href^="#"]').forEach(a => { const h = a.getAttribute('href'), own = h.startsWith('#b/') ? 'contents' : 'requests';
-    if (own !== MODE && h !== '#') a.setAttribute('href', (own === 'contents' ? '/contents/' : '/campaign/') + h); });
-}
-// 페이지 안 탭 줄 (Requests 만 — Contents 종류는 왼쪽 메뉴 서브 항목)
-const tabBar = (tabs, cur) => `<nav class="mk-tabs" aria-label="Tabs">${tabs.map(([k, l, h]) => `<a href="${h}" class="${k === cur ? 'on' : ''}"${k === cur ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav>`;
-function reqTabs(cur) {
-  return tabBar(role() === 'requester' ? [['requests', 'Requests', '#requests'], ['review', 'Review', '#review']] : [['work', 'My work', '#work']], cur);
+  root.querySelectorAll('a[href^="#"]').forEach(a => { const h = a.getAttribute('href'), own = h.startsWith('#b/') ? 'contents' : 'home';
+    if (own !== MODE && h !== '#') a.setAttribute('href', (own === 'contents' ? '/contents/' : '/home/') + h); });
 }
 function chrome(route) {
-  CliaNav.mount($('rail'), { cur: MODE, sub: CONTENTS ? navSub(route) : null, ...railItems() });
+  CliaNav.mount($('rail'), { cur: CONTENTS ? 'contents' : 'home', sub: CONTENTS ? navSub(route) : null, ...railItems() });
   if (!ME) return;
   const r = role();
   paintBell();
@@ -325,18 +317,14 @@ function nextBar(n) {
    Home = 지금 내가 검토할 요청만. 나머지는 숫자 링크 → Requests 필터. 범위는 Requests 기본과 같음 (매니저 = 내 것 · 관리자/뷰어 = 전체) */
 const homeScope = () => ME.canRequest && ME.kind === 'manager' ? 'mine' : 'all';
 const homeList = () => LIST.filter(c => homeScope() === 'all' || c.mine);
-function vHome() {
-  const list = homeList(), rows = list.map(c => ({ c, n: nextFor(c) })).filter(r => r.n.tone === 'act');
-  rows.sort((a, b) => String(a.c.reviewBy).localeCompare(String(b.c.reviewBy)));   // 마감 이른 것부터
+const scopeNow = () => ME.canRequest ? (UI.scope || homeScope()) : 'all';
+function vHome() {   // 맨 위 Waiting for you (지금 내가 검토할 것, 마감 이른 순) → 그 아래 전체 목록 (vRequests). 같은 화면이라 숫자 링크 · 목록으로 가는 버튼 없음
+  const S = scopeNow(), CF = UI.corpF || '', list = LIST.filter(c => (S === 'all' || c.mine) && (!CF || c.corp === CF));
+  const rows = list.map(c => ({ c, n: nextFor(c) })).filter(r => r.n.tone === 'act').sort((a, b) => String(a.c.reviewBy).localeCompare(String(b.c.reviewBy)));
   const row = ({ c, n }) => `<div class="mk-hrow"><div class="nm"><b>${esc(c.name)}</b><div class="mk-note">${esc(corpCode(c.corp))} · ${c.producer ? esc(c.producer) + ' · ' : ''}due ${md(c.reviewBy)}</div></div><i class="mk-dot act"></i><div class="tx">${n.t}${n.sub ? `<span>${n.sub}</span>` : ''}</div>${n.btn ? `<a class="clia-btn sm primary" href="${n.btn[1]}">${n.btn[0]}</a>` : ''}</div>`;
-  const n = { you: list.filter(c => mineBucket(c) === 'you').length, prod: list.filter(c => mineBucket(c) === 'prod').length, late: list.filter(c => lateOf(c)).length, done: list.filter(c => mineBucket(c) === 'done').length };
-  const lk = (k, l) => `<a class="clia-btn sm" href="#requests" data-minef="${k}" data-goreq>${l} · ${n[k]}</a>`;
-  const more = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${ME.canRequest ? '' : lk('you', 'In review')}${lk('prod', 'In production')}${lk('late', 'Overdue')}${lk('done', 'Done')}<a class="clia-btn sm" href="#requests" data-minef="all" data-goreq>See all →</a></div>`;
-  const top = rows.length ? `<section class="clia-card clia-card-flush">${rows.map(row).join('')}</section>`
-    : nextBar(ME.canRequest ? { tone: 'ok', t: 'Nothing to review now.', sub: 'Need something made? Start with New request above.' } : { t: 'View only. Nothing for you to do.' });
-  return `<div class="clia-page-hd"><h2>Home</h2><span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
-${list.length ? top + more
-  : ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'What to make, products, due date — the agency gets it right away.', btn: ['New request', '#new'] }) : '<div class="clia-card mk-empty">No requests yet</div>'}`;
+  const top = !list.length ? '' : `<p class="mk-label">Waiting for you</p>${rows.length ? `<section class="clia-card clia-card-flush">${rows.map(row).join('')}</section>`
+    : nextBar(ME.canRequest ? { tone: 'ok', t: 'Nothing to review now.', sub: 'Need something made? Start with New request above.' } : { t: 'View only. Nothing for you to do.' })}<p class="mk-label" style="margin-top:28px">Requests</p>`;
+  return vRequests({ title: 'Home', top });
 }
 
 /* ── 요청자: 내 요청 (2026-12-17 장혁님 — 내가 보낸 요청이 잘 되고 있는지) ──
@@ -350,9 +338,9 @@ function mineBucket(c) {
   if (st.includes('in_review')) return 'you';
   return 'prod';
 }
-function vRequests() {
+function vRequests(o = {}) {
   // 보는 범위: 매니저 = Mine 기본 · Everyone 토글 / 관리자 = Everyone 기본 · 법인 고르기 / 뷰어 = 담당 법인 전체, 보기만
-  const S = ME.canRequest ? (UI.scope || (ME.kind === 'manager' ? 'mine' : 'all')) : 'all', CF = UI.corpF || '';
+  const S = scopeNow(), CF = UI.corpF || '';
   const mine = LIST.filter(c => (S === 'all' || c.mine) && (!CF || c.corp === CF));
   const F = UI.mineF || 'all';
   const n = { all: mine.length, you: mine.filter(c => mineBucket(c) === 'you').length, prod: mine.filter(c => mineBucket(c) === 'prod').length, late: mine.filter(c => lateOf(c)).length, done: mine.filter(c => mineBucket(c) === 'done').length };
@@ -379,8 +367,8 @@ ${last ? `<div class="mk-note">Last: <b>${esc(last.who)}</b> ${esc(last.act)} ${
   const empty = S === 'mine' && !LIST.some(c => c.mine)
     ? nextBar({ tone: 'act', t: 'You have not sent a request yet', sub: 'What to make, products, due date — the agency gets it right away.', btn: ['New request', '#new'] })
     : '<div class="clia-card mk-empty">No requests yet</div>';
-  return `<div class="clia-page-hd"><h2>Requests</h2>${scope}${corpSel}<span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
-${mine.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">${chipF('all', 'All')}${chipF('you', ME.canRequest ? 'Waiting for you' : 'In review')}${chipF('prod', 'In production')}${chipF('late', 'Overdue')}${chipF('done', 'Done')}</div>
+  return `<div class="clia-page-hd"><h2>${o.title || 'Requests'}</h2>${scope}${corpSel}<span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
+${o.top || ''}${mine.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px">${chipF('all', 'All')}${chipF('you', ME.canRequest ? 'Waiting for you' : 'In review')}${chipF('prod', 'In production')}${chipF('late', 'Overdue')}${chipF('done', 'Done')}</div>
 <div class="mk-col">${pick.length ? pick.map(card).join('') : '<div class="clia-card mk-empty">Nothing here</div>'}</div>` : empty}`;
 }
 
@@ -601,19 +589,9 @@ async function addFiles(list, slot) {
 /* ── 그리기 ── */
 function route() { return (location.hash || '').slice(1).split('/').filter(Boolean); }
 function render() {
-  if (HOME) {   // CLIA 전체 Home — 요청자: 지금 검토할 것 · 제작자: 지금 만들 것 (예전 Requests 첫 화면 그대로)
-    chrome(['home']);
-    $('app').innerHTML = !ME ? `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`
-      : role() === 'requester' ? vHome() : vWork().replace('<h2>My work</h2>', '<h2>Home</h2>');
-    pageLinks($('app'));
-    obsFrame(null);
-    return;
-  }
   let r = route(); if (r[0] === 'campaigns' || r[0] === 'mine') r[0] = 'requests';   // 예전 주소 (#mine = 12/17 잠깐 있던 My requests)
-  // 예전 주소 → 새 자리 (2026-12-17): Requests 안의 Home → /home/ · Requests 아래 빌더 → /contents/
-  if (!CONTENTS && r[0] === 'home') { location.replace('/home/'); return; }
-  if (!CONTENTS && r[0] === 'b') { location.replace('/contents/' + location.hash); return; }
-  if (CONTENTS) {   // Contents — 빌더 탭 (요청에 묶인 결과물 칸 + OBS). PDP 탭 = /clia/
+  if (r[0] === 'b' && !CONTENTS) { location.replace('/contents/' + location.hash); return; }   // 빌더 → Contents
+  if (CONTENTS) {   // Contents — 빌더 (요청에 묶인 결과물 칸 + OBS). 종류는 왼쪽 메뉴 서브 항목, PDP = /clia/
     if (r[0] !== 'b' || !BUILDERS[r[1]]) { r = ['b', 'gallery']; history.replaceState(null, '', '#b/gallery'); }
     chrome(r);
     UI.obsWant = null;
@@ -624,14 +602,16 @@ function render() {
     if (ME && ME.canProduce) warmObs();
     return;
   }
-  if (!ME) return;
-  const allowed = role() === 'requester' ? ['requests', 'new', 'review'] : ['work'];
-  if (!allowed.includes(r[0])) { r = [allowed[0]]; history.replaceState(null, '', '#' + r[0]); }
-  UI.bkind = null;
+  // Home = 예전 Requests 를 합친 화면 (2026-12-17 장혁님): 맨 위 Waiting for you → 전체 요청 목록. 새 요청 · 검수 · 제작자 화면도 Home 안 주소
+  if (r[0] === 'home') r = [];
   chrome(r);
-  UI.obsWant = null;
-  $('app').innerHTML = r[0] === 'requests' ? vRequests() : r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vWork(r[1]);
-  if (r[0] !== 'new') $('app').insertAdjacentHTML('afterbegin', reqTabs(r[0]));
+  UI.obsWant = null; UI.bkind = null;
+  if (!ME) { $('app').innerHTML = `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`; obsFrame(null); return; }
+  if (role() === 'requester') {
+    if (r[0] === 'review' && !r[1]) { UI.mineF = 'you'; r = []; history.replaceState(null, '', location.pathname); }   // 예전 Review 탭 = 목록의 Waiting for you
+    if (r[0] === 'work') { r = []; history.replaceState(null, '', location.pathname); }
+    $('app').innerHTML = r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vHome();
+  } else $('app').innerHTML = vWork(r[0] === 'work' ? r[1] : null).replace('<h2>My work</h2>', '<h2>Home</h2>');
   pageLinks($('app'));
   obsFrame(UI.obsWant);
   paintObsAct();
@@ -831,7 +811,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
       if (on) { const a = dlgBox.querySelector('#ebAll').value; if (a) pv.querySelectorAll('input:not([disabled])').forEach(i => { i.value = a; }); }
       dlgBox.querySelector('#ebToggle').textContent = on ? 'Use one date for all' : 'Different date for some'; };
     return; }
-  if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); if (MODE === 'requests') location.hash = t.dataset.role === 'requester' ? 'requests' : 'work'; render(); }
+  if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); if (location.hash) history.replaceState(null, '', location.pathname); render(); }
   else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
   else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; render(); }
   else if ('approve' in t.dataset) act(`${base}/contents/${UI.kind}/review`, { state: 'approved' }, 'Approved').catch(() => {});
@@ -853,7 +833,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
   else if (t.dataset.shot) { const ct = c.contents[UI.kind]; const v = latest(ct); if (!ME.canRequest || ct.status !== 'in_review' || (UI.ver && UI.ver !== v.n)) return; const img = t.querySelector('img'); if (!img) return;
     const r = img.getBoundingClientRect(); UI.pin = { x: Math.round((e.clientX - r.left) / r.width * 100), y: Math.round((e.clientY - r.top) / r.height * 100), f: +t.dataset.shot };
     render(); setTimeout(() => $('pinText') && $('pinText').focus()); }
-  else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); location.hash = 'work/' + c.id; } catch (_) {} }
+  else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); if (CONTENTS) location.href = '/home/#work/' + c.id; else location.hash = 'work/' + c.id; } catch (_) {} }
   else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => c.contents[x].draft.length) }, 'Sent for review').catch(() => {});
   else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
   else if ('drawer' in t.dataset) { UI.drawer = !UI.drawer; render(); }
@@ -865,8 +845,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
   else if ('copyurls' in t.dataset) { UI.more = false; render(); const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('addurls' in t.dataset) addUrls();
   else if ('rmall' in t.dataset) { UI.draft.products = []; render(); }
-  else if (t.dataset.minef) { if (HOME) { try { sessionStorage.setItem('clia-req-f', JSON.stringify({ f: t.dataset.minef, scope: homeScope() })); } catch (_) {} return; }   // Home 숫자 링크 → Requests 화면에서 그 필터로
-    UI.mineF = t.dataset.minef; if ('goreq' in t.dataset) UI.scope = homeScope(); else render(); }   // Home 숫자 링크 → Requests (주소가 바뀌면 다시 그림)
+  else if (t.dataset.minef) { UI.mineF = t.dataset.minef; render(); }
   else if (t.dataset.scope) { UI.scope = t.dataset.scope; UI.mineF = 'all'; render(); }
   else if (t.dataset.rmcol) { const n = UI.draft.cols.splice(+t.dataset.rmcol, 1)[0]; UI.draft.products.forEach(p => { if (p.x) delete p.x[n]; }); render(); }
   else if ('addcol' in t.dataset) { const sug = ['Regular price', 'Sale price', 'Discount', 'Benefit', 'Note'].filter(x => !UI.draft.cols.some(c => c.toLowerCase() === x.toLowerCase()));
@@ -912,7 +891,6 @@ setInterval(async () => { if (!ME || document.visibilityState !== 'visible') ret
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && ME && !UI.pin && dlg.hidden) { try { await refresh(); render(); } catch (_) {} } });
 
 (async () => {
-  try { const f = JSON.parse(sessionStorage.getItem('clia-req-f') || 'null'); sessionStorage.removeItem('clia-req-f'); if (f && !HOME) { UI.mineF = f.f; UI.scope = f.scope; } } catch (_) {}   // Home 숫자 링크에서 옴
   try { const m = await api('/api/v1/auth/me'); CAPS = (m.user && m.user.caps) || []; DEMO = m.accounts === false || (m.mode === 'off' && !m.user);
     if (HOME && !DEMO && (!m.user || m.user.status !== 'active' || m.user.mustChange)) { location.replace('/clia/?next=' + encodeURIComponent('/home/')); return; }   // 로그인 안 함 → 로그인 뒤 Home
     if (m.user && window.CliaAccount) { const oc = u => { m.user = { ...m.user, ...u }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); } } catch (_) {}

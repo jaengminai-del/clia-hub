@@ -74,16 +74,15 @@
     N.show.admin = admin; N.badges.admin = admin ? (ME.pending || 0) : 0;
     const paint = () => { if (typeof window.paintRail === 'function') window.paintRail(); };
     if (!active()) { paint(); return; }   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
-    // Requests (/campaign/): 요청자(매니저) · 제작자(에디터) · 관리자만. 숫자 = 지금 내가 할 일 (요청자: 검수 대기 · 제작자: 새 요청 + 수정 요청) · 새 알림이 있으면 그 수
+    // Home 숫자 (요청은 2026-12-17 Home 에 합침): 요청자(매니저) · 제작자(에디터) · 관리자만. 지금 내가 할 일 (요청자: 검수 대기 · 제작자: 새 요청 + 수정 요청) · 새 알림이 있으면 그 수
     const KIND = { admin: 'admin', manager: 'manager', approver: 'manager', editor: 'editor', operator: 'editor' }, ck = KIND[ME.user.role];   // requests-flow.js KIND 와 같은 뜻
-    N.show.requests = !!ck; N.labels.requests = ({ en: 'Requests', ko: '요청', th: 'คำขอ', de: 'Anfragen', ar: 'الطلبات' })[L()] || 'Requests';
     N.show.review = can('review.read') && REVIEW_PAGE_ON(); N.show.clinic = can('archive.read');
     paint();
     if (ck && !N.asked) { N.asked = true; fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {
       if (!j) return; const want = ck === 'editor' ? ['not_started', 'changes'] : ['in_review']; let n = 0;
       (j.campaigns || []).forEach((c) => Object.values(c.contents || {}).forEach((x) => { if (want.includes(x.status)) n++; }));
       if (j.inbox && j.inbox.unread) n = j.inbox.unread;
-      N.badges.requests = n; paint();
+      N.badges.home = n; paint();
     }).catch(() => {}); }
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
     show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP) && !TK_KEY);   // 요청 티켓에서 열면 티켓 줄이 대신 (clia/index.html TK_KEY)

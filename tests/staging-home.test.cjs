@@ -51,21 +51,21 @@ function railFn({ me = null, caps = [], demo = false, view = 'requester', list =
   const src = camp();
   const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
   const code = pick('function railItems()', '// Contents 서브 항목 키');
-  const helpers = pick('const homeScope =', 'function vHome()') + pick('function mineBucket(c)', 'function vRequests()');
+  const helpers = pick('const homeScope =', 'function vHome()') + pick('function mineBucket(c)', 'function vRequests(');
   return new Function('ME', 'CAPS', 'DEMO', 'LIST', 'role', 'count', helpers + code + '\nreturn railItems;')(me, caps, demo, list, () => view, () => 2);
 }
 const navOf = (o, cur = 'home', sub = null) => NAV.items({ cur, sub, ...railFn(o)() });
 const labels = (items) => items.map((x) => x.l);
 
-test('left menu is the big pages only: Home · Contents · Requests · PDP Clinic · Admin — one shared file', () => {
+test('left menu is the big pages only: Home · Contents · PDP Clinic · Admin (no Requests — merged into Home) — one shared file', () => {
   const me = { canRequest: true, kind: 'manager' };
-  assert.deepEqual(labels(navOf({ me: { ...me, kind: 'admin' }, caps: ['read', 'archive.read', 'accounts'] })), ['Home', 'Contents', 'Requests', 'PDP Clinic', 'Admin']);
-  assert.deepEqual(labels(navOf({ me, caps: ['read', 'archive.read'] })), ['Home', 'Contents', 'Requests', 'PDP Clinic']);
-  assert.deepEqual(labels(navOf({ demo: true })), ['Home', 'Contents', 'PDP Clinic']);   // 계정 꺼짐 — 요청 없음
-  assert.deepEqual(navOf({ me, caps: ['read'] }).map((x) => x.h), ['/home/', '/contents/', '/campaign/']);
+  assert.deepEqual(labels(navOf({ me: { ...me, kind: 'admin' }, caps: ['read', 'archive.read', 'accounts'] })), ['Home', 'Contents', 'PDP Clinic', 'Admin']);
+  assert.deepEqual(labels(navOf({ me, caps: ['read', 'archive.read'] })), ['Home', 'Contents', 'PDP Clinic']);
+  assert.deepEqual(labels(navOf({ demo: true })), ['Home', 'Contents', 'PDP Clinic']);
+  assert.deepEqual(navOf({ me, caps: ['read'] }).map((x) => x.h), ['/home/', '/contents/']);
   const list = [{ mine: true, contents: { banner: { status: 'in_review' } } }, { mine: true, contents: { banner: { status: 'approved' } } }];
   assert.equal(navOf({ me, caps: ['read'], list })[0].b, 1);   // Home 숫자 = 내가 검토할 요청
-  // 모든 화면이 같은 파일로 그린다 (복사 금지)
+  assert.doesNotMatch(read('shared/clia-nav.js'), /'\/campaign\/'/, 'no Requests item');
   for (const f of ['campaign/index.html', 'clia/index.html', 'archive/index.html', 'admin/accounts/index.html']) assert.match(read(f), /<script src="\/shared\/clia-nav\.js"><\/script>/, f);
   for (const f of ['campaign/index.html', 'clia/index.html', 'clia/clia-auth.js', 'admin/admin-shell.js', 'archive/index.html']) assert.doesNotMatch(read(f), /class="clia-rail-item/, f + ': no menu markup of its own');
   assert.doesNotMatch(camp(), /hm-card|data-card=/, 'no shortcut cards on Home');
@@ -76,29 +76,33 @@ test('Contents types are sub items under Contents in the left menu (open only on
     [['Gallery', '/contents/#b/gallery'], ['Shop-in-shop', '/contents/#b/shopinshop'], ['PDP', '/clia/'], ['Banner', '/contents/#b/banner'], ['PDP builder', '/contents/#b/pdp']]);
   const open = NAV.items({ cur: 'contents', sub: 'banner' }).find((x) => x.k === 'contents');
   assert.deepEqual(open.subs.map((x) => x.l), ['Gallery', 'Shop-in-shop', 'PDP', 'Banner', 'PDP builder']);
-  for (const cur of ['home', 'requests', 'clinic', 'admin']) assert.equal(NAV.items({ cur, show: { requests: 1, clinic: 1, admin: 1 } }).find((x) => x.k === 'contents').subs, undefined, cur + ': folded');
+  for (const cur of ['home', 'clinic', 'admin']) assert.equal(NAV.items({ cur, show: { clinic: 1, admin: 1 } }).find((x) => x.k === 'contents').subs, undefined, cur + ': folded');
   const h = NAV.html({ cur: 'contents', sub: 'banner' });
   assert.match(h, /class="clia-rail-sub act" href="\/contents\/#b\/banner"[^>]*aria-current="page">Banner</);
   assert.equal((h.match(/clia-rail-sub act/g) || []).length, 1);
   const src = camp();
-  assert.doesNotMatch(src, /CTABS|cTabs/, 'no Contents tab row');
+  assert.doesNotMatch(src, /CTABS|cTabs|mk-tabs|tabBar/, 'no tab rows');
   assert.match(src, /const navSub = r => r\[0\] === 'b' \? \(r\[1\] === 'pdp' \? 'pdpb' : r\[1\]\) : null;/);
-  assert.match(src, /CliaNav\.mount\(\$\('rail'\), \{ cur: MODE, sub: CONTENTS \? navSub\(route\) : null/);
+  assert.match(src, /CliaNav\.mount\(\$\('rail'\), \{ cur: CONTENTS \? 'contents' : 'home', sub: CONTENTS \? navSub\(route\) : null/);
 });
 
-test('Home = the old Requests Home; Requests has no Home of its own; builders live in Contents; old addresses move', () => {
+test('Home = Waiting for you on top, then every request (Mine/Everyone · filter chips); New request · Review on Home; old Requests addresses move to Home', () => {
   const src = camp();
-  assert.match(src, /role\(\) === 'requester' \? vHome\(\) : vWork\(\)/, 'Home shows what waits for you (requester) / what to make (producer)');
-  assert.match(src, /const allowed = role\(\) === 'requester' \? \['requests', 'new', 'review'\] : \['work'\];/, 'Requests = request flow only');
-  assert.match(src, /if \(!CONTENTS && r\[0\] === 'home'\) \{ location\.replace\('\/home\/'\)/, '#home → /home/');
-  assert.match(src, /if \(!CONTENTS && r\[0\] === 'b'\) \{ location\.replace\('\/contents\/' \+ location\.hash\)/, '#b/… → /contents/#b/…');
-  const pl = src.slice(src.indexOf('function pageLinks(root)'), src.indexOf('// 페이지 안 탭 줄'));
+  const vh = src.slice(src.indexOf('function vHome()'), src.indexOf('/* ── 요청자: 내 요청'));
+  assert.match(vh, /<p class="mk-label">Waiting for you<\/p>/);
+  assert.match(vh, /return vRequests\(\{ title: 'Home', top \}\);/, 'the full list below');
+  assert.doesNotMatch(vh, /See all|data-goreq|href="#requests"/, 'no duplicate move buttons');
+  for (const c of ["chipF('all', 'All')", "chipF('you', ME.canRequest ? 'Waiting for you' : 'In review')", "chipF('prod', 'In production')", "chipF('late', 'Overdue')", "chipF('done', 'Done')"]) assert.ok(src.includes(c), c);
+  assert.match(src, /data-scope="\$\{k\}"/, 'Mine / Everyone');
+  assert.match(src, /r\[0\] === 'new' \? vNew\(\) : r\[0\] === 'review' \? vReview\(r\[1\]\) : vHome\(\)/, 'New request · Review inside Home');
+  assert.match(src, /if \(r\[0\] === 'review' && !r\[1\]\) \{ UI\.mineF = 'you';/, 'old Review tab = Waiting for you filter');
+  assert.match(src, /if \(MODE === 'requests'\) location\.replace\('\/home\/' \+ location\.hash\);/, '/campaign/#… → /home/#…');
+  assert.match(src, /if \(r\[0\] === 'b' && !CONTENTS\) \{ location\.replace\('\/contents\/' \+ location\.hash\)/, '#b/… → /contents/#b/…');
+  const pl = src.slice(src.indexOf('function pageLinks(root)'), src.indexOf('function chrome(route)'));
   const run = (mode, h) => { const a = { h, getAttribute: () => a.h, setAttribute: (_, v) => { a.h = v; } }; new Function('MODE', pl + '\nreturn pageLinks;')(mode)({ querySelectorAll: () => [a] }); return a.h; };
-  assert.equal(run('home', '#review/CMP-1'), '/campaign/#review/CMP-1');
+  assert.equal(run('home', '#review/CMP-1'), '#review/CMP-1');
   assert.equal(run('home', '#b/banner/CMP-1'), '/contents/#b/banner/CMP-1');
-  assert.equal(run('requests', '#b/pdp/CMP-2'), '/contents/#b/pdp/CMP-2');
-  assert.equal(run('requests', '#requests'), '#requests');
-  assert.equal(run('contents', '#work/CMP-1'), '/campaign/#work/CMP-1');
+  assert.equal(run('contents', '#work/CMP-1'), '/home/#work/CMP-1');
   assert.equal(run('contents', '#b/gallery'), '#b/gallery');
 });
 
@@ -111,7 +115,7 @@ test('PDP (/clia/) · Admin · PDP Clinic pages: the same left menu', () => {
   assert.match(read('admin/admin-shell.js'), /cur: 'admin', sub: ST\.sec/);
   assert.match(read('archive/index.html'), /cur: 'clinic'/);
   assert.equal(NAV.items({ cur: 'admin', show: { admin: 1 }, adminSub: [['accounts', 'Accounts', '/admin/accounts/']] }).find((x) => x.k === 'admin').subs[0].l, 'Accounts');
-  assert.deepEqual(NAV.fromMe({ accounts: false }).show, { requests: false, clinic: true, admin: false });
+  assert.deepEqual(NAV.fromMe({ accounts: false }).show, { clinic: true, admin: false });
   assert.match(camp(), /class="tb-home" href="\/home\/"/);
   const roles = require('../auth/roles');
   assert.ok(roles.APP_DIRS.includes('home') && roles.APP_DIRS.includes('contents'));

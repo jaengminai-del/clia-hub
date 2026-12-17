@@ -1185,8 +1185,8 @@ function paintRail(){
   if(!window.CliaNav||!document.getElementById('rail'))return;
   const N=window.CLIA_NAV,sl=SL_CORPS.includes(CORP),lang=encodeURIComponent(document.documentElement.lang||'en');
   CliaNav.mount(document.getElementById('rail'),{cur:'contents',sub:'pdp',labels:N.labels,badges:N.badges,
-    show:{requests:!!N.show.requests,clinic:sl&&N.show.clinic!==false,admin:!!N.show.admin},href:{admin:'/admin/accounts/?lang='+lang},
-    extra:REVIEW_PAGE_ON()&&sl&&N.show.review!==false?[{k:'review',l:'Review',title:t('review.tip'),after:'requests'}]:[],
+    show:{clinic:sl&&N.show.clinic!==false,admin:!!N.show.admin},href:{admin:'/admin/accounts/?lang='+lang},
+    extra:REVIEW_PAGE_ON()&&sl&&N.show.review!==false?[{k:'review',l:'Review',title:t('review.tip'),after:'contents'}]:[],
     bottom:[{k:'guide',l:t('rail.guide')},{k:'logout',l:t('tb.logout')}],
     on:{'contents:pdp':()=>cliaGoHome(),clinic:()=>openArchive(),review:()=>openReview(),guide:()=>openContentGuide(),logout:()=>window.cliaLogout()}});
 }

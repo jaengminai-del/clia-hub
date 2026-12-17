@@ -1,16 +1,15 @@
 /* clia-nav.js — CLIA 왼쪽 메뉴 (2026-12-17 장혁님: 모든 화면이 이 한 파일로 그린다 — 페이지마다 복사 금지)
-   큰 항목: Home · Contents · Requests · PDP Clinic · Admin
+   큰 항목: Home · Contents · PDP Clinic · Admin (Requests 는 2026-12-17 Home 에 합침 — 예전 /campaign/ 은 /home/ 으로)
    Contents 아래 서브 항목: Gallery · Shop-in-shop · PDP(/clia/) · Banner · PDP builder — Contents 화면(+ PDP 화면)에서만 펼침, 고른 것 강조.
    Admin 아래 서브 항목: 어드민 화면이 넘긴 목록 (admin-shell.js NAV) — Admin 화면에서만 펼침.
    쓰는 법: <nav class="clia-rail labeled clia-nav"><div class="clia-rail-in" id="rail"></div></nav> 다음
-     CliaNav.mount(document.getElementById('rail'), { cur: 'home'|'contents'|'requests'|'clinic'|'admin', sub: 'gallery'|…,
-       show: { requests, clinic, admin }, badges: { home, requests, admin }, labels, href, on: { clinic: fn, 'contents:pdp': fn }, extra: [...], bottom: [...], adminSub: [[k, label, href, icon]] })
+     CliaNav.mount(document.getElementById('rail'), { cur: 'home'|'contents'|'clinic'|'admin', sub: 'gallery'|…,
+       show: { clinic, admin }, badges: { home, admin }, labels, href, on: { clinic: fn, 'contents:pdp': fn }, extra: [...], bottom: [...], adminSub: [[k, label, href, icon]] })
    보이는 조건은 화면이 정한다 (CliaNav.fromMe(/api/v1/auth/me 응답) 가 기본값). 막는 것은 서버. */
 (function (root) {
   const ICON = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
     contents: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/>',
-    requests: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
     clinic: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2M8.5 11h5M11 8.5v5"/>',
     admin: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/>',
     review: '<path d="M9 4H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="m9 13.5 2 2 4-4"/>',
@@ -19,15 +18,14 @@
   };
   // Contents 서브 항목 [키, 이름, 주소] — 예전 Contents 탭 줄과 같은 순서 · 같은 주소
   const CONTENTS_SUB = [['gallery', 'Gallery', '/contents/#b/gallery'], ['shopinshop', 'Shop-in-shop', '/contents/#b/shopinshop'], ['pdp', 'PDP', '/clia/'], ['banner', 'Banner', '/contents/#b/banner'], ['pdpb', 'PDP builder', '/contents/#b/pdp']];
-  const BIG = [['home', 'Home', '/home/'], ['contents', 'Contents', '/contents/'], ['requests', 'Requests', '/campaign/'], ['clinic', 'PDP Clinic', '/archive/'], ['admin', 'Admin', '/admin/accounts/']];
+  const BIG = [['home', 'Home', '/home/'], ['contents', 'Contents', '/contents/'], ['clinic', 'PDP Clinic', '/archive/'], ['admin', 'Admin', '/admin/accounts/']];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const KIND = { admin: 'admin', manager: 'manager', approver: 'manager', editor: 'editor', operator: 'editor' };   // requests-flow.js KIND 와 같은 뜻
 
   // /api/v1/auth/me → 보이는 항목 기본값. DEMO = 계정 꺼짐
   function fromMe(m) {
     m = m || {};
     const demo = m.accounts === false || (m.mode === 'off' && !m.user), caps = (m.user && m.user.caps) || [];
-    return { demo, caps, show: { requests: !demo && !!(m.user && KIND[m.user.role]), clinic: demo || caps.includes('archive.read'), admin: !demo && caps.includes('accounts') } };
+    return { demo, caps, show: { clinic: demo || caps.includes('archive.read'), admin: !demo && caps.includes('accounts') } };
   }
   // 그릴 항목 목록 (테스트도 이것을 본다): [{ k, l, h, b, subs }]
   function items(o) {
@@ -86,7 +84,7 @@
     const on = (o && o.on) || {};
     el.querySelectorAll('[data-nav]').forEach((a) => { const f = on[a.dataset.nav]; if (f) a.onclick = (e) => { e.preventDefault(); f(e); }; });
   }
-  const api = { ICON, BIG, CONTENTS_SUB, KIND, fromMe, items, html, mount, CSS };
+  const api = { ICON, BIG, CONTENTS_SUB, fromMe, items, html, mount, CSS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.CliaNav = api;
 })(typeof window !== 'undefined' ? window : null);

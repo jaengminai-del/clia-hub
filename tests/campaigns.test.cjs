@@ -298,19 +298,19 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-addcol>\+ Column</, 'users add product columns');
   assert.match(html, />Send to \$\{esc\(d\.producer/, 'send button names the agency');
   assert.match(html, /<title>CLIA · Requests<\/title>/);
-  assert.match(html, /\['requests', 'Requests', '#requests'\]/, 'one Requests list tab');   // 2026-12-17: 왼쪽 탭은 큰 페이지 · Requests 안은 탭 줄
+  assert.match(html, /return vRequests\(\{ title: 'Home', top \}\);/, 'one list, on Home (2026-12-17 Requests merged into Home)');
   assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
   assert.match(html, /data-scope="\$\{k\}"/, 'Mine / Everyone toggle');
   assert.match(html, /View only/, 'viewers only look');
   assert.match(html, /data-minef=/);
-  // 2026-12-17: Home = 지금 검토할 요청만, 나머지는 Requests 필터로 (같은 목록 두 번 안 보임)
+  // 2026-12-17: Home 맨 위 = 지금 검토할 요청만, 그 아래 전체 목록 (Requests 를 Home 에 합침)
   assert.match(html, /filter\(r => r\.n\.tone === 'act'\)/, 'Home lists only requests waiting for you');
-  assert.match(html, /data-minef="\$\{k\}" data-goreq/, 'Home counts link to Requests filters');
+  assert.doesNotMatch(html, /data-goreq|See all/, 'Home = the list itself — no links to another list (2026-12-17)');
   assert.match(html, /homeList\(\)\.filter\(c => mineBucket\(c\) === 'you'\)/, 'Home badge = same requests as Home');
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
-  assert.match(auth, /N\.show\.requests = !!ck;/, 'Requests in the hub menu — only requester / producer / admin (not viewer)');
+  assert.match(auth, /if \(ck && !N\.asked\)/, 'Home count in the hub menu — only requester / producer / admin (not viewer)');
 });
 
 test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no OBS cookies in, top bar hidden', async (t) => {
