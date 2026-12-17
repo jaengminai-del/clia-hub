@@ -109,7 +109,7 @@ function view(c, who) {
       versions: ct.versions.map(({ byId, ...v }) => ({ ...v, files: v.files.map(fileOut), comments: v.comments.map(({ byId, ...m }) => ({ ...m, mine: byId === who.id })) })) };
   }
   const { undo, ...rest } = c;
-  return { ...rest, contents, canUndo: (undo || []).some((u) => u.byId === who.id) };
+  return { ...rest, contents, canUndo: (undo || []).some((u) => u.byId === who.id), mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
 }
 function me(who) {
   const k = kindOf(who.role);

@@ -266,6 +266,8 @@ test('request (12/17): send to the agency picked by company, custom product colu
   assert.equal(r.status, 201, JSON.stringify(r.json));
   const c = r.json.campaign;
   assert.deepEqual([c.id, c.start, c.end, c.producer], ['REQ-1', '', '', 'Sample Studio'], 'no campaign period needed');
+  assert.equal(c.mine, true, 'my request');
+  assert.equal((await call('GET', '/api/v1/campaigns', { as: 'u_mth2' })).json.campaigns[0].mine, false, 'same corp, other manager: not mine');
   assert.deepEqual(c.cols, ['Sale price', 'Benefit'], 'no duplicates, no built-in names');
   assert.deepEqual(c.products[0].x, { 'Sale price': '49,990', Benefit: 'Free wall mount' }, 'only known columns kept');
   assert.equal((await call('GET', '/api/v1/campaigns', { as: 'u_eth2' })).json.inbox.unread, 1, 'the picked agency gets it');
@@ -296,6 +298,11 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-addcol>\+ Column</, 'users add product columns');
   assert.match(html, />Send to \$\{esc\(d\.producer/, 'send button names the agency');
   assert.match(html, /<title>CLIA · Requests<\/title>/);
+  assert.match(html, /\['campaigns', 'Requests', '#requests'\]/, 'one Requests page in the menu');
+  assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
+  assert.match(html, /data-scope="\$\{k\}"/, 'Mine / Everyone toggle');
+  assert.match(html, /View only/, 'viewers only look');
+  assert.match(html, /data-minef=/);
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
