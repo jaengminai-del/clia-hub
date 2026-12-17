@@ -73,16 +73,19 @@ test('left menu is the big pages only: Home · Contents · PDP Clinic · Admin (
 
 test('Contents types are sub items under Contents in the left menu (open only on Contents · PDP); no type tab row on the page', () => {
   assert.deepEqual(NAV.CONTENTS_SUB.map((x) => [x[1], x[2]]),
-    [['Gallery', '/contents/#b/gallery'], ['Shop-in-shop', '/contents/#b/shopinshop'], ['PDP', '/clia/'], ['Banner', '/contents/#b/banner'], ['PDP builder', '/contents/#b/pdp']]);
+    [['Gallery', '/contents/#b/gallery'], ['Shop-in-shop', '/contents/#b/shopinshop'], ['PDP', '/clia/'], ['Banner', '/contents/#b/banner']]);
   const open = NAV.items({ cur: 'contents', sub: 'banner' }).find((x) => x.k === 'contents');
-  assert.deepEqual(open.subs.map((x) => x.l), ['Gallery', 'Shop-in-shop', 'PDP', 'Banner', 'PDP builder']);
+  assert.deepEqual(open.subs.map((x) => x.l), ['Gallery', 'Shop-in-shop', 'PDP', 'Banner']);   // PDP builder 없음 (2026-12-17)
   for (const cur of ['home', 'clinic', 'admin']) assert.equal(NAV.items({ cur, show: { clinic: 1, admin: 1 } }).find((x) => x.k === 'contents').subs, undefined, cur + ': folded');
   const h = NAV.html({ cur: 'contents', sub: 'banner' });
   assert.match(h, /class="clia-rail-sub act" href="\/contents\/#b\/banner"[^>]*aria-current="page">Banner</);
   assert.equal((h.match(/clia-rail-sub act/g) || []).length, 1);
   const src = camp();
   assert.doesNotMatch(src, /CTABS|cTabs|mk-tabs|tabBar/, 'no tab rows');
-  assert.match(src, /const navSub = r => r\[0\] === 'b' \? \(r\[1\] === 'pdp' \? 'pdpb' : r\[1\]\) : null;/);
+  assert.match(src, /const navSub = r => r\[0\] === 'b' \? r\[1\] : null;/);
+  assert.match(src, /const bHref = \(k, id\) => k === 'pdp' \? '\/clia\/' : /, 'PDP opens /clia/ (no PDP builder)');
+  assert.match(src, /if \(r\[0\] === 'b' && r\[1\] === 'pdp'\) \{ location\.replace\('\/clia\/'\)/, 'old #b/pdp → /clia/');
+  assert.doesNotMatch(read('shared/clia-nav.js'), /PDP builder'/);
   assert.match(src, /CliaNav\.mount\(\$\('rail'\), \{ cur: CONTENTS \? 'contents' : 'home', sub: CONTENTS \? navSub\(route\) : null/);
 });
 

@@ -1,8 +1,7 @@
 # Requests (요청) — 작업 이어하기 노트
 
-> **2026-12-17 (PR #264)**: Requests 는 **Home 에 합침** (`/home/`). 왼쪽 메뉴 = `shared/clia-nav.js` 한 곳 — Home · Contents(서브: Gallery · Shop-in-shop · PDP · Banner · PDP builder) · PDP Clinic · Admin(서브: 어드민 메뉴).
+> **2026-12-17 (PR #264)**: Requests 는 **Home 에 합침** (`/home/`). 왼쪽 메뉴 = `shared/clia-nav.js` 한 곳 — Home · Contents(서브: Gallery · Shop-in-shop · PDP · Banner — PDP builder 없앰, #b/pdp → /clia/) · PDP Clinic · Admin(서브: 어드민 메뉴).
 > `/campaign/#…` → `/home/#…` (화면 코드가 넘김). Home = Waiting for you → 전체 목록. 예전 Review 탭 = Waiting for you 필터. 확인: 356 pass.
-> 남은 결정: PDP builder 이름 · 자리 (장혁님).
 
 마지막 갱신: 2026-12-17 · staging 반영: #251, #252, #253 (e8ef41d)
 

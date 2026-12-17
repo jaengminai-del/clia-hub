@@ -1,6 +1,6 @@
 /* clia-nav.js — CLIA 왼쪽 메뉴 (2026-12-17 장혁님: 모든 화면이 이 한 파일로 그린다 — 페이지마다 복사 금지)
    큰 항목: Home · Contents · PDP Clinic · Admin (Requests 는 2026-12-17 Home 에 합침 — 예전 /campaign/ 은 /home/ 으로)
-   Contents 아래 서브 항목: Gallery · Shop-in-shop · PDP(/clia/) · Banner · PDP builder — Contents 화면(+ PDP 화면)에서만 펼침, 고른 것 강조.
+   Contents 아래 서브 항목: Gallery · Shop-in-shop · PDP(/clia/) · Banner (PDP builder 는 2026-12-17 장혁님 지시로 없앰 — PDP 하나만) — Contents 화면(+ PDP 화면)에서만 펼침, 고른 것 강조.
    Admin 아래 서브 항목: 어드민 화면이 넘긴 목록 (admin-shell.js NAV) — Admin 화면에서만 펼침.
    쓰는 법: <nav class="clia-rail labeled clia-nav"><div class="clia-rail-in" id="rail"></div></nav> 다음
      CliaNav.mount(document.getElementById('rail'), { cur: 'home'|'contents'|'clinic'|'admin', sub: 'gallery'|…,
@@ -17,7 +17,7 @@
     logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
   };
   // Contents 서브 항목 [키, 이름, 주소] — 예전 Contents 탭 줄과 같은 순서 · 같은 주소
-  const CONTENTS_SUB = [['gallery', 'Gallery', '/contents/#b/gallery'], ['shopinshop', 'Shop-in-shop', '/contents/#b/shopinshop'], ['pdp', 'PDP', '/clia/'], ['banner', 'Banner', '/contents/#b/banner'], ['pdpb', 'PDP builder', '/contents/#b/pdp']];
+  const CONTENTS_SUB = [['gallery', 'Gallery', '/contents/#b/gallery'], ['shopinshop', 'Shop-in-shop', '/contents/#b/shopinshop'], ['pdp', 'PDP', '/clia/'], ['banner', 'Banner', '/contents/#b/banner']];
   const BIG = [['home', 'Home', '/home/'], ['contents', 'Contents', '/contents/'], ['clinic', 'PDP Clinic', '/archive/'], ['admin', 'Admin', '/admin/accounts/']];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

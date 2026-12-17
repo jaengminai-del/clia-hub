@@ -198,7 +198,7 @@ const errText = e => ERR[e.code] || 'Something went wrong. Try again.';
 let ME = null, CORPS = [], LIST = [], INBOX = { unread: 0, items: [] }, AGENCIES = {};
 /* 페이지 (2026-12-17 장혁님): 같은 화면 코드를 server.js 가 두 주소로 연다 — 왼쪽 메뉴(shared/clia-nav.js) = Home · Contents(서브 항목) · PDP Clinic · Admin.
    /home/     Home = 예전 Requests 를 합침: 맨 위 Waiting for you → 전체 요청 목록(Mine/Everyone · 필터 칩) · New request(#new) · 검수(#review/<id>) · 제작자 = My work(#work/<id>)
-   /contents/ Contents = 빌더 #b/<종류>[/<id>] — 종류는 왼쪽 메뉴 서브 항목 (Gallery · Shop-in-shop · PDP(/clia/) · Banner · PDP builder)
+   /contents/ Contents = 빌더 #b/<종류>[/<id>] — 종류는 왼쪽 메뉴 서브 항목 (Gallery · Shop-in-shop · PDP(/clia/) · Banner). 예전 #b/pdp → /clia/
    /campaign/ 예전 Requests → /home/ + 같은 #… 로 넘김. 화면 안 #… 링크는 그 주소를 맡은 페이지로 바꾼다 (pageLinks) */
 const MODE = /^\/home(\/|\/index\.html)?$/.test(location.pathname) ? 'home' : /^\/contents(\/|\/index\.html)?$/.test(location.pathname) ? 'contents' : 'requests';
 if (MODE === 'requests') location.replace('/home/' + location.hash);   // Requests 는 Home 에 합침 (2026-12-17) — /campaign/ · #review/… · #new · #work/… 그대로 Home 에서
@@ -232,7 +232,7 @@ ${(c.refs || []).length ? `<div class="mk-refs">${c.refs.map(u => `<a href="${es
 const EV = { registered: (m, ks) => `New request from ${m.by}`, sent: (m, ks) => `${m.by} sent ${ks} for review`, changes: (m, ks) => `${m.by} requested changes · ${ks}`, approved: (m, ks) => `${m.by} approved ${ks}`, updated: (m, ks) => `${m.by} changed the brief${ks ? ' or due · ' + ks : ''}` };
 function bellLink(m) {
   if (role() === 'requester') return '#review/' + m.cmp;
-  return m.ev === 'changes' && m.kinds.length === 1 ? `#b/${m.kinds[0]}/${m.cmp}` : '#work/' + m.cmp;
+  return m.ev === 'changes' && m.kinds.length === 1 ? bHref(m.kinds[0], m.cmp) : '#work/' + m.cmp;
 }
 function paintBell() {
   const w = $('bellW'); if (!w || !ME) return;
@@ -263,8 +263,9 @@ function railItems() {
   const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().filter(c => mineBucket(c) === 'you').length : 0) : count(['changes', 'not_started']);
   return { show: { clinic: DEMO || CAPS.includes('archive.read'), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
 }
-// Contents 서브 항목 키: #b/pdp = PDP builder (pdpb) — PDP(/clia/) 와 구분
-const navSub = r => r[0] === 'b' ? (r[1] === 'pdp' ? 'pdpb' : r[1]) : null;
+// Contents 서브 항목 키 = 빌더 종류. PDP 는 빌더 칸 없이 /clia/ 하나 (2026-12-17 장혁님: PDP builder 없앰)
+const navSub = r => r[0] === 'b' ? r[1] : null;
+const bHref = (k, id) => k === 'pdp' ? '/clia/' : `#b/${k}/${id}`;
 // 화면 안 #… 링크를 그 주소를 맡은 페이지로: #b/… = Contents · 그 밖 = Requests (새 탭으로 열어도 같게 주소 자체를 바꾼다)
 function pageLinks(root) {
   if (!root) return;
@@ -300,10 +301,10 @@ function nextWork(c) {   // 제작자
   const ks = Object.keys(c.contents), ct = k => c.contents[k], who = esc(c.requester ? c.requester.displayName : 'the requester');
   const open = k => !['in_review', 'approved'].includes(ct(k).status);
   const fix = ks.find(k => ct(k).status === 'changes' && !ct(k).draft.length);
-  if (fix) { const n = latest(ct(fix)).comments.length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}`, btn: ['Open ' + KINDS[fix].label, `#b/${fix}/${c.id}`] }; }
+  if (fix) { const n = latest(ct(fix)).comments.length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}`, btn: ['Open ' + KINDS[fix].label, bHref(fix, c.id)] }; }
   const ready = ks.filter(k => open(k) && ct(k).draft.length), todo = ks.filter(k => open(k) && !ct(k).draft.length);
   todo.sort((a, b) => String(ct(a).due || '9').localeCompare(String(ct(b).due || '9')));   // 마감 이른 것부터
-  if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}`, btn: ['Open ' + KINDS[todo[0]].label, `#b/${todo[0]}/${c.id}`] };
+  if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}`, btn: ['Open ' + KINDS[todo[0]].label, bHref(todo[0], c.id)] };
   if (ready.length) return { tone: 'act', t: `${ready.length} ready to send`, sub: ready.map(k => KINDS[k].label).join(' · '), btn: ['Send for review', 'sendall'] };
   if (ks.every(k => ct(k).status === 'approved')) return { tone: 'ok', t: 'Approved. Nothing to do.' };
   return { t: 'Sent for review. Nothing to do now.', sub: `Next: ${who} reviews it.` };
@@ -473,7 +474,7 @@ function vWork(id) {
   const ready = Object.keys(c.contents).filter(x => c.contents[x].draft.length);
   const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.length : 0;
     return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${BUILDERS[x].obs ? 'Retail OBS · ' + BUILDERS[x].obsName.split(' · ')[0] : 'CLIA PDP'}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td>
-<td style="text-align:right;white-space:nowrap"><a class="clia-btn sm" href="#b/${x}/${c.id}">Open</a></td></tr>`; }).join('');
+<td style="text-align:right;white-space:nowrap"><a class="clia-btn sm" href="${bHref(x, c.id)}">Open</a></td></tr>`; }).join('');
   const nx = nextWork(c);
   return `<div class="clia-page-hd"><h2>My work</h2><span class="sp"></span>${ME.canProduce && ready.length && !(nx.btn && nx.btn[1] === 'sendall') ? `<button class="clia-btn" type="button" data-sendall>Send for review · ${ready.length} ready</button>` : ''}</div>
 <div style="display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start"><aside style="display:flex;flex-direction:column;gap:8px">${list}</aside>
@@ -592,6 +593,7 @@ function render() {
   let r = route(); if (r[0] === 'campaigns' || r[0] === 'mine') r[0] = 'requests';   // 예전 주소 (#mine = 12/17 잠깐 있던 My requests)
   if (r[0] === 'b' && !CONTENTS) { location.replace('/contents/' + location.hash); return; }   // 빌더 → Contents
   if (CONTENTS) {   // Contents — 빌더 (요청에 묶인 결과물 칸 + OBS). 종류는 왼쪽 메뉴 서브 항목, PDP = /clia/
+    if (r[0] === 'b' && r[1] === 'pdp') { location.replace('/clia/'); return; }   // 예전 PDP builder 주소 → PDP
     if (r[0] !== 'b' || !BUILDERS[r[1]]) { r = ['b', 'gallery']; history.replaceState(null, '', '#b/gallery'); }
     chrome(r);
     UI.obsWant = null;
