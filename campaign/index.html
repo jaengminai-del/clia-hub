@@ -255,7 +255,7 @@ const ICON = {
 function chrome(route) {
   const r = role();
   const items = r === 'requester'
-    ? [['home', 'Home', '#home', ME.canRequest ? count(['in_review']) : 0], ['campaigns', 'Requests', '#requests'], ['review', 'Review', '#review']]
+    ? [['home', 'Home', '#home', ME.canRequest ? homeList().filter(c => mineBucket(c) === 'you').length : 0], ['campaigns', 'Requests', '#requests'], ['review', 'Review', '#review']]
     : [['work', 'My work', '#work', count(['changes', 'not_started'])], ['gallery', 'Gallery', '#b/gallery'], ['shopinshop', 'Shop-in-shop', '#b/shopinshop'], ['banner', 'Banner', '#b/banner'], ['pdp', 'PDP', '#b/pdp']];   // 숫자 = 지금 할 일 (알림 자리 — 메일은 다음 단계)
   const cur = route[0] === 'b' ? '#b/' + route[1] : route[0] === 'new' ? '#requests' : '#' + route[0];
   $('rail').innerHTML = items.map(([k, l, h, b]) => `<a class="clia-rail-item${h === cur ? ' act' : ''}" href="${h}" title="${l}"${h === cur ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24">${ICON[k]}</svg><span>${l}</span>${b ? `<b class="clia-rail-badge">${b}</b><i class="clia-rail-dot"></i>` : ''}</a>`).join('');
@@ -297,14 +297,22 @@ function nextBar(n) {
   const b = n.btn ? (n.btn[1] === 'sendall' ? `<button class="clia-btn primary" type="button" data-sendall>${n.btn[0]}</button>` : `<a class="clia-btn primary" href="${n.btn[1]}">${n.btn[0]}</a>`) : '';
   return `<div class="mk-next${n.tone ? ' ' + n.tone : ''}" role="status"><i></i><div class="tx"><b>${n.t}</b>${n.sub ? `<span>${n.sub}</span>` : ''}</div>${b}</div>`;
 }
-/* ── 요청자: 홈 = 지금 할 일 (1번) ── */
+/* ── 요청자: 홈 = 지금 할 일만 (1번 · 2026-12-17 장혁님: Requests 목록과 겹치지 않게) ──
+   Home = 지금 내가 검토할 요청만. 나머지는 숫자 링크 → Requests 필터. 범위는 Requests 기본과 같음 (매니저 = 내 것 · 관리자/뷰어 = 전체) */
+const homeScope = () => ME.canRequest && ME.kind === 'manager' ? 'mine' : 'all';
+const homeList = () => LIST.filter(c => homeScope() === 'all' || c.mine);
 function vHome() {
-  const rows = LIST.map(c => ({ c, n: nextFor(c) })).sort((a, b) => (b.n.tone === 'act') - (a.n.tone === 'act') || (a.n.tone === 'ok') - (b.n.tone === 'ok'));
-  const act = rows.filter(r => r.n.tone === 'act').length;
-  const row = ({ c, n }) => `<div class="mk-hrow"><div class="nm"><b>${esc(c.name)}</b><div class="mk-note">${esc(corpCode(c.corp))} · ${c.producer ? esc(c.producer) + ' · ' : ''}due ${md(c.reviewBy)}</div></div><i class="mk-dot ${n.tone || ''}"></i><div class="tx">${n.t}${n.sub ? `<span>${n.sub}</span>` : ''}</div>${n.btn ? `<a class="clia-btn sm primary" href="${n.btn[1]}">${n.btn[0]}</a>` : `<a class="clia-btn sm" href="#review/${c.id}">View</a>`}</div>`;
+  const list = homeList(), rows = list.map(c => ({ c, n: nextFor(c) })).filter(r => r.n.tone === 'act');
+  rows.sort((a, b) => String(a.c.reviewBy).localeCompare(String(b.c.reviewBy)));   // 마감 이른 것부터
+  const row = ({ c, n }) => `<div class="mk-hrow"><div class="nm"><b>${esc(c.name)}</b><div class="mk-note">${esc(corpCode(c.corp))} · ${c.producer ? esc(c.producer) + ' · ' : ''}due ${md(c.reviewBy)}</div></div><i class="mk-dot act"></i><div class="tx">${n.t}${n.sub ? `<span>${n.sub}</span>` : ''}</div>${n.btn ? `<a class="clia-btn sm primary" href="${n.btn[1]}">${n.btn[0]}</a>` : ''}</div>`;
+  const n = { you: list.filter(c => mineBucket(c) === 'you').length, prod: list.filter(c => mineBucket(c) === 'prod').length, late: list.filter(c => lateOf(c)).length, done: list.filter(c => mineBucket(c) === 'done').length };
+  const lk = (k, l) => `<a class="clia-btn sm" href="#requests" data-minef="${k}" data-goreq>${l} · ${n[k]}</a>`;
+  const more = `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">${ME.canRequest ? '' : lk('you', 'In review')}${lk('prod', 'In production')}${lk('late', 'Overdue')}${lk('done', 'Done')}<a class="clia-btn sm" href="#requests" data-minef="all" data-goreq>See all →</a></div>`;
+  const top = rows.length ? `<section class="clia-card clia-card-flush">${rows.map(row).join('')}</section>`
+    : nextBar(ME.canRequest ? { tone: 'ok', t: 'Nothing to review now.', sub: 'Need something made? Start with New request above.' } : { t: 'View only. Nothing for you to do.' });
   return `<div class="clia-page-hd"><h2>Home</h2><span class="sp"></span>${ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>
-${LIST.length ? `${act ? '' : nextBar({ tone: 'ok', t: 'Nothing to review now.', sub: 'Need something made? Start with New request above.' })}<section class="clia-card clia-card-flush">${rows.map(row).join('')}</section>`
-  : nextBar({ tone: 'act', t: 'Send your first request', sub: 'What to make, products, due date — the agency gets it right away.', btn: ['New request', '#new'] })}`;
+${list.length ? top + more
+  : ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'What to make, products, due date — the agency gets it right away.', btn: ['New request', '#new'] }) : '<div class="clia-card mk-empty">No requests yet</div>'}`;
 }
 
 /* ── 요청자: 내 요청 (2026-12-17 장혁님 — 내가 보낸 요청이 잘 되고 있는지) ──
@@ -810,7 +818,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
   else if ('copyurls' in t.dataset) { UI.more = false; render(); const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('addurls' in t.dataset) addUrls();
   else if ('rmall' in t.dataset) { UI.draft.products = []; render(); }
-  else if (t.dataset.minef) { UI.mineF = t.dataset.minef; render(); }
+  else if (t.dataset.minef) { UI.mineF = t.dataset.minef; if ('goreq' in t.dataset) UI.scope = homeScope(); else render(); }   // Home 숫자 링크 → Requests (주소가 바뀌면 다시 그림)
   else if (t.dataset.scope) { UI.scope = t.dataset.scope; UI.mineF = 'all'; render(); }
   else if (t.dataset.rmcol) { const n = UI.draft.cols.splice(+t.dataset.rmcol, 1)[0]; UI.draft.products.forEach(p => { if (p.x) delete p.x[n]; }); render(); }
   else if ('addcol' in t.dataset) { const sug = ['Regular price', 'Sale price', 'Discount', 'Benefit', 'Note'].filter(x => !UI.draft.cols.some(c => c.toLowerCase() === x.toLowerCase()));

@@ -303,6 +303,10 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-scope="\$\{k\}"/, 'Mine / Everyone toggle');
   assert.match(html, /View only/, 'viewers only look');
   assert.match(html, /data-minef=/);
+  // 2026-12-17: Home = 지금 검토할 요청만, 나머지는 Requests 필터로 (같은 목록 두 번 안 보임)
+  assert.match(html, /filter\(r => r\.n\.tone === 'act'\)/, 'Home lists only requests waiting for you');
+  assert.match(html, /data-minef="\$\{k\}" data-goreq/, 'Home counts link to Requests filters');
+  assert.match(html, /homeList\(\)\.filter\(c => mineBucket\(c\) === 'you'\)/, 'Home badge = same requests as Home');
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
