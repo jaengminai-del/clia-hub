@@ -547,3 +547,50 @@ module.exports = { expiry, CORP_TZ, buildAccountMail, ACC_KINDS, ACC_TX, build, 
 module.exports.buildImportDone = buildImportDone;   // 제품 등록하기 끝 (admin-imports.js)
 module.exports.buildRequestMail = buildRequestMail;   // 요청 티켓 (requests-flow.js)
 module.exports.REQ_TX = REQ_TX; module.exports.REQ_KINDS = REQ_KINDS;
+
+// ── 요청 (예전 이름 캠페인, 2026-12-17, campaigns-routes.js) — o: { id, name, corp, kinds(표시 글), due, by, view('review'|'work'), base } ──
+const CMP_TX = {
+  en: { cmp: 'Request', kinds: 'Contents', corp: 'Corporation', due: 'Due', open: 'Open request',
+    registered: { s: (o) => `New request · ${o.id}`, p: (o) => `${o.by || 'A manager'} sent you a request. Read the brief and start production.` },
+    sent: { s: (o) => `Ready for your review · ${o.id}`, p: (o) => `${o.by || 'The producer'} sent contents for your review.` },
+    changes: { s: (o) => `Changes requested · ${o.id}`, p: (o) => `${o.by || 'The requester'} asked for changes. Open it to see the pins and the note.` },
+    approved: { s: (o) => `Approved · ${o.id}`, p: (o) => `${o.by || 'The requester'} approved your contents.` },
+    updated: { s: (o) => `Brief or due date changed · ${o.id}`, p: (o) => `${o.by || 'The requester'} changed the brief or a due date. Check it before you continue.` } },
+  ko: { cmp: '요청', kinds: '콘텐츠', corp: '법인', due: '마감', open: '요청 열기',
+    registered: { s: (o) => `새 요청 · ${o.id}`, p: (o) => `${o.by || '매니저'}님이 요청을 보냈어요. 브리프를 읽고 제작을 시작하세요.` },
+    sent: { s: (o) => `검수 요청 · ${o.id}`, p: (o) => `${o.by || '제작자'}님이 콘텐츠를 보냈어요. 검수해 주세요.` },
+    changes: { s: (o) => `수정 요청 · ${o.id}`, p: (o) => `${o.by || '요청자'}님이 수정을 요청했어요. 열어서 핀과 메모를 확인하세요.` },
+    approved: { s: (o) => `승인 · ${o.id}`, p: (o) => `${o.by || '요청자'}님이 콘텐츠를 승인했어요.` },
+    updated: { s: (o) => `브리프 · 마감 변경 · ${o.id}`, p: (o) => `${o.by || '요청자'}님이 브리프나 마감일을 바꿨어요. 이어서 하기 전에 확인하세요.` } },
+  th: { cmp: 'คำขอ', kinds: 'คอนเทนต์', corp: 'บริษัท', due: 'กำหนดส่ง', open: 'เปิดคำขอ',
+    registered: { s: (o) => `คำขอใหม่ · ${o.id}`, p: (o) => `${o.by || 'ผู้จัดการ'} ส่งคำขอถึงคุณ อ่านบรีฟแล้วเริ่มผลิต` },
+    sent: { s: (o) => `พร้อมให้ตรวจ · ${o.id}`, p: (o) => `${o.by || 'ผู้ผลิต'} ส่งคอนเทนต์มาให้คุณตรวจ` },
+    changes: { s: (o) => `ขอให้แก้ไข · ${o.id}`, p: (o) => `${o.by || 'ผู้ขอ'} ขอให้แก้ไข เปิดเพื่อดูหมุดและบันทึก` },
+    approved: { s: (o) => `อนุมัติแล้ว · ${o.id}`, p: (o) => `${o.by || 'ผู้ขอ'} อนุมัติคอนเทนต์ของคุณแล้ว` },
+    updated: { s: (o) => `บรีฟหรือกำหนดส่งเปลี่ยน · ${o.id}`, p: (o) => `${o.by || 'ผู้ขอ'} เปลี่ยนบรีฟหรือกำหนดส่ง โปรดตรวจสอบก่อนทำต่อ` } },
+  de: { cmp: 'Anfrage', kinds: 'Inhalte', corp: 'Gesellschaft', due: 'Fällig', open: 'Anfrage öffnen',
+    registered: { s: (o) => `Neue Anfrage · ${o.id}`, p: (o) => `${o.by || 'Ein Manager'} hat Ihnen eine Anfrage gesendet. Lesen Sie das Briefing und starten Sie die Produktion.` },
+    sent: { s: (o) => `Bereit zur Prüfung · ${o.id}`, p: (o) => `${o.by || 'Die Produktion'} hat Inhalte zur Prüfung gesendet.` },
+    changes: { s: (o) => `Änderungen angefragt · ${o.id}`, p: (o) => `${o.by || 'Die anfragende Person'} bittet um Änderungen. Öffnen Sie sie für Pins und Notiz.` },
+    approved: { s: (o) => `Freigegeben · ${o.id}`, p: (o) => `${o.by || 'Die anfragende Person'} hat Ihre Inhalte freigegeben.` },
+    updated: { s: (o) => `Briefing oder Termin geändert · ${o.id}`, p: (o) => `${o.by || 'Die anfragende Person'} hat das Briefing oder einen Termin geändert. Bitte prüfen.` } },
+  ar: { cmp: 'الطلب', kinds: 'المحتوى', corp: 'الشركة', due: 'الموعد', open: 'فتح الطلب',
+    registered: { s: (o) => `طلب جديد · ${o.id}`, p: (o) => `أرسل ${o.by || 'المدير'} طلبًا إليك. اقرأ الملخص وابدأ الإنتاج.` },
+    sent: { s: (o) => `جاهز للمراجعة · ${o.id}`, p: (o) => `أرسل ${o.by || 'المنتج'} محتوى لمراجعتك.` },
+    changes: { s: (o) => `مطلوب تعديلات · ${o.id}`, p: (o) => `طلب ${o.by || 'مقدم الطلب'} تعديلات. افتحها لرؤية الدبابيس والملاحظة.` },
+    approved: { s: (o) => `تمت الموافقة · ${o.id}`, p: (o) => `وافق ${o.by || 'مقدم الطلب'} على المحتوى.` },
+    updated: { s: (o) => `تغيّر الملخص أو الموعد · ${o.id}`, p: (o) => `غيّر ${o.by || 'مقدم الطلب'} الملخص أو موعدًا. راجعه قبل المتابعة.` } },
+};
+const CMP_EVENTS = ['registered', 'sent', 'changes', 'approved', 'updated'];
+function buildCampaignMail(ev, o = {}, lang) {
+  const L = CMP_TX[lang] ? lang : 'en', t = CMP_TX[L], k = t[ev];
+  if (!k) throw new Error('unknown campaign mail ' + ev);
+  const base = publicBase(o.base), lg = logoFor(o.base);
+  const subject = k.s(o), para = k.p(o);
+  const live = [[t.cmp, [o.id, o.name].filter(Boolean).join(' · ')], [t.corp, String(o.corp || '').toUpperCase()], [t.kinds, o.kinds], [t.due, o.due]].filter(([, v]) => v);
+  const href = `${base}/campaign/#${o.view === 'review' ? 'review' : 'work'}/${encodeURIComponent(o.id || '')}`;
+  const content = `${heading(subject)}${paragraph(para)}${panel(live.map(([a, b], i) => dataRow(a, String(b), T.fg, false, i === 0)).join(''))}${button(t.open, href)}`;
+  return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
+    text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), '', `${t.open}: ${href}`].join('\n') };
+}
+module.exports.buildCampaignMail = buildCampaignMail; module.exports.CMP_TX = CMP_TX; module.exports.CMP_EVENTS = CMP_EVENTS;

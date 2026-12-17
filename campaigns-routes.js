@@ -17,7 +17,10 @@
  *   POST   /api/v1/campaigns/:id/review { state, kinds[], note }   캠페인 전체 — approved 는 검수 중인 것 모두 (막는 상태가 없을 때만), changes 는 고른 것 + 메모
  *   POST   /api/v1/campaigns/:id/undo                          내 마지막 검수 되돌리기
  *   GET    /api/v1/campaigns/:id/files/:file                   그림
- * 메일 알림은 아직 없다 (다음 단계 — staging 은 staging.js 가 메일을 막는다).
+ *   PATCH  /api/v1/campaigns/:id { brief, refs[], dues{kind:date} }   브리프 · 참고 링크 · 마감 고치기 (요청자)
+ *   POST   /api/v1/campaigns/inbox/read { ids[] | 없음=모두 }   내 알림 읽음
+ * 알림 (2026-12-17 장혁님 — 서로서로): 화면 안 알림함 (목록 응답의 inbox) + 메일 (requests-flow.js 와 같은 Resend 길 · staging 은 staging.js 가 허용 도메인 말고는 막는다)
+ *   등록 → 그 법인 에디터 / 검수 요청 → 등록한 요청자 / 수정 요청 · 승인 → 그 버전을 보낸 제작자 (없으면 법인 에디터) / 브리프 · 마감 변경 → 법인 에디터
  */
 const express = require('express');
 const guard = require('./auth/guard');
@@ -27,6 +30,9 @@ const cs = require('./campaigns-store');
 const { kindOf } = require('./requests-flow');
 
 const router = express.Router();
+// 메일: 테스트가 바꿔 낀다 (실제 메일 없이)
+let sender = null;
+const setMailer = (fn) => { sender = fn; };
 const MAX_MB = 30, MAX_PRODUCTS = 300;
 const err = (res, status, code, extra = {}) => res.status(status).json({ error: code, code, ...extra });
 
@@ -35,6 +41,54 @@ const myCorps = (who) => (isAdmin(who) ? roles.CORPS.slice() : roles.CORPS.filte
 const canRequest = (who) => ['admin', 'manager'].includes(kindOf(who.role));
 const canProduce = (who) => ['admin', 'editor'].includes(kindOf(who.role));
 const actorOf = (who) => { const a = auth.byId(who.id); return { id: who.id, name: (a && a.name) || who.name || who.email, email: (a && a.email) || who.email }; };
+
+const KIND_LABEL = { shopinshop: 'Shop-in-shop', gallery: 'Gallery', banner: 'Banner', pdp: 'PDP' };
+const mdDate = (d) => (d ? `${+d.slice(5, 7)}/${+d.slice(8, 10)}` : '');
+/** 계정의 회사 이름 (가입 때 고른 소속): HSAD · 외부 제작사 이름 · LG 법인 코드 */
+const orgName = (a) => (a.corporation === 'hsad' ? 'HSAD' : a.corporation === 'other' ? clean(a.company, 80) || 'Other' : roles.CORP_CODE[a.corporation] || '');
+const editorsOf = async (corp) => (await auth.list()).filter((a) => a.status === 'active' && kindOf(a.role) === 'editor' && (a.corps || []).includes(corp));
+/** 그 법인 제작사 (회사 이름 · 사람 수) — 등록 화면 「Send to」 */
+async function agencies(corps) {
+  const out = {};
+  for (const corp of corps) {
+    const m = new Map();
+    for (const a of await editorsOf(corp)) { const n = orgName(a); if (n) m.set(n, (m.get(n) || 0) + 1); }
+    out[corp] = [...m].map(([name, n]) => ({ name, n })).sort((x, y) => (y.name === 'HSAD') - (x.name === 'HSAD') || y.n - x.n || x.name.localeCompare(y.name));
+  }
+  return out;
+}
+/** 받는 제작자 계정 id — 고른 회사 사람만 (그 회사 사람이 없으면 그 법인 에디터 모두) */
+async function producersOf(c) {
+  const all = await editorsOf(c.corp), mine = all.filter((a) => orgName(a) === c.producer);
+  return (mine.length ? mine : all).map((a) => a.id);
+}
+/** 알림함 + 메일. ev: registered | sent | changes | approved | updated */
+function notify(c, ev, toIds, actor, kinds = []) {
+  const ids = cs.notifyIn(c, ev, toIds, actor, kinds);
+  const bj = require('./bulk-jobs');
+  const send = sender || (bj.mailReady() ? (p) => bj.postMail(p) : null);
+  if (!send) return ids;
+  const dues = kinds.map((k) => c.contents[k] && c.contents[k].due).filter(Boolean).sort();
+  for (const id of ids) {
+    const a = auth.byId(id);
+    if (!a || a.status !== 'active' || !a.email) continue;
+    let m;
+    try {
+      m = require('./bulk-mail').buildCampaignMail(ev, { id: c.id, name: c.name, corp: c.corp, kinds: kinds.map((k) => KIND_LABEL[k] || k).join(' · '), due: mdDate(dues[0] || ''),
+        by: actor ? actor.name : '', view: ['sent'].includes(ev) ? 'review' : 'work', base: process.env.PUBLIC_BASE_URL || '' }, a.lang);
+    } catch (e) { console.warn('[campaigns] mail build', c.id, ev, e.message); continue; }
+    Promise.resolve(send({ to: [a.email], subject: m.subject, html: m.html, text: m.text, attachments: m.attachments }))
+      .then(() => console.log(`[campaigns] mail ${ev} ${c.id}`))
+      .catch((e) => console.warn('[campaigns] mail', c.id, ev, e.code || e.message));
+  }
+  return ids;
+}
+/** 수정 요청 · 승인을 받을 제작자: 그 버전을 보낸 사람 (없으면 법인 에디터) */
+async function sendersOf(c, kinds) {
+  const ids = kinds.map((k) => { const v = cs.latest(c.contents[k]); return v && v.byId; }).filter(Boolean);
+  return ids.length ? ids : producersOf(c);
+}
+const inboxOut = (who) => { const all = cs.inbox(who.id); return { unread: all.filter((m) => !m.read).length, items: all.slice(0, 30) }; };
 
 router.use('/api/v1/campaigns', async (req, res, next) => {
   res.set('Cache-Control', 'no-store');
@@ -51,8 +105,8 @@ function view(c, who) {
   const fileOut = (f) => ({ ...f, url: `/api/v1/campaigns/${c.id}/files/${f.id}` });
   const contents = {};
   for (const [k, ct] of Object.entries(c.contents)) {
-    contents[k] = { status: ct.status, draft: (ct.draft || []).map(fileOut),
-      versions: ct.versions.map((v) => ({ ...v, files: v.files.map(fileOut), comments: v.comments.map(({ byId, ...m }) => ({ ...m, mine: byId === who.id })) })) };
+    contents[k] = { status: ct.status, due: ct.due || c.reviewBy, draft: (ct.draft || []).map(fileOut),
+      versions: ct.versions.map(({ byId, ...v }) => ({ ...v, files: v.files.map(fileOut), comments: v.comments.map(({ byId, ...m }) => ({ ...m, mine: byId === who.id })) })) };
   }
   const { undo, ...rest } = c;
   return { ...rest, contents, canUndo: (undo || []).some((u) => u.byId === who.id) };
@@ -74,42 +128,86 @@ function content(req, res) {
   return { c, k, ct: c.contents[k] };
 }
 
-router.get('/api/v1/campaigns', (req, res) => {
+router.get('/api/v1/campaigns', async (req, res) => {
   const who = req.user, corps = myCorps(who);
   const list = cs.all().filter((c) => corps.includes(c.corp)).sort((a, b) => b.at - a.at).map((c) => view(c, who));
-  res.json({ campaigns: list, me: me(who), kinds: cs.KINDS, corps: corps.map((c) => ({ id: c, code: roles.CORP_CODE[c] || c.toUpperCase() })) });
+  res.json({ campaigns: list, me: me(who), kinds: cs.KINDS, corps: corps.map((c) => ({ id: c, code: roles.CORP_CODE[c] || c.toUpperCase() })), inbox: inboxOut(who), agencies: canRequest(who) ? await agencies(corps) : {} });
+});
+router.post('/api/v1/campaigns/inbox/read', (req, res) => {
+  const ids = Array.isArray((req.body || {}).ids) ? req.body.ids.map(String) : null;
+  cs.markRead(req.user.id, ids);
+  res.json({ inbox: inboxOut(req.user) });
 });
 
 // ── 등록 ──
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\x00-\x1f]+/g, ' ').trim().slice(0, n);
-function products(list) {
+const text = (s, n) => String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/[\x00-\x09\x0b-\x1f]+/g, ' ').trim().slice(0, n);   // 줄바꿈은 둔다
+function refs(list) {   // 참고 링크 — https 만, 10개까지
+  return [...new Set((Array.isArray(list) ? list : []).map((u) => clean(u, 500)).filter((u) => /^https:\/\/[^\s]+$/i.test(u)))].slice(0, 10);
+}
+/** dues { kind: 'YYYY-MM-DD' } — 틀린 날짜면 null */
+function dues(obj, kinds) {
+  const out = {};
+  for (const [k, d] of Object.entries(obj && typeof obj === 'object' ? obj : {})) {
+    if (!kinds.includes(k) || d == null || d === '') continue;
+    if (!DATE.test(String(d))) return null;
+    out[k] = String(d);
+  }
+  return out;
+}
+/** 표에 사용자가 더한 열 이름 (정가 · 세일가 · 혜택 …) — 8개까지 */
+function cols(list) {
+  const out = [];
+  for (const c of Array.isArray(list) ? list : []) { const n = clean(c, 40); if (n && !out.some((x) => x.toLowerCase() === n.toLowerCase()) && !/^(model|lg\.com page)$/i.test(n)) out.push(n); if (out.length >= 8) break; }
+  return out;
+}
+function products(list, cl = []) {
   const out = [], seen = new Set();
   for (const p of Array.isArray(list) ? list : []) {
     const model = clean(p && p.model, 60).toUpperCase(), url = clean(p && p.url, 500);
     if (!model || seen.has(model)) continue;
     if (url && !/^https:\/\/(www\.)?lg\.com\//i.test(url)) continue;
     seen.add(model);
-    out.push({ model, cat: clean(p.cat, 40), url, price: clean(p.price, 40) });
+    const x = {}; for (const c of cl) { const v = clean(p.x && p.x[c], 200); if (v) x[c] = v; }
+    out.push({ model, cat: clean(p.cat, 40), url, price: clean(p.price, 40), x });
     if (out.length >= MAX_PRODUCTS) break;
   }
   return out;
 }
-router.post('/api/v1/campaigns', (req, res) => {
+router.post('/api/v1/campaigns', async (req, res) => {
   const who = req.user;
   if (!canRequest(who)) return err(res, 403, 'requester_only');
   const b = req.body || {};
   const f = { name: clean(b.name, 120), corp: clean(b.corp, 4).toLowerCase(), market: clean(b.market, 60) || 'Shopee + Lazada', start: clean(b.start, 10), end: clean(b.end, 10),
-    reviewBy: clean(b.reviewBy, 10), producer: clean(b.producer, 60) || 'HSAD', products: products(b.products), kinds: cs.KINDS.filter((k) => (b.kinds || []).includes(k)) };
+    reviewBy: clean(b.reviewBy, 10), producer: clean(b.producer, 80) || 'HSAD', cols: cols(b.cols), kinds: cs.KINDS.filter((k) => (b.kinds || []).includes(k)),
+    brief: text(b.brief, 4000), refs: refs(b.refs) };
+  f.products = products(b.products, f.cols);
+  f.dues = dues(b.dues, f.kinds);
+  if (!f.dues) return err(res, 400, 'due_invalid');
   if (!f.name) return err(res, 400, 'name_required');
   if (!myCorps(who).includes(f.corp)) return err(res, 403, 'corp_forbidden');
-  if (!DATE.test(f.start) || !DATE.test(f.end) || f.end < f.start) return err(res, 400, 'period_invalid');
+  // 기간은 캠페인일 때만 (2026-12-17 — PDP 몇 개 같은 요청은 기간 없이). 하나만 쓰면 하루짜리
+  if (f.start && !f.end) f.end = f.start; if (f.end && !f.start) f.start = f.end;
+  if ((f.start && !DATE.test(f.start)) || (f.end && !DATE.test(f.end)) || f.end < f.start) return err(res, 400, 'period_invalid');
   if (f.reviewBy && !DATE.test(f.reviewBy)) return err(res, 400, 'review_by_invalid');
   if (!f.reviewBy) f.reviewBy = f.start;
+  if (!f.reviewBy && !Object.keys(f.dues || {}).length) return err(res, 400, 'due_required');
   if (!f.products.length) return err(res, 400, 'products_required');
   if (!f.kinds.length) return err(res, 400, 'contents_required');
-  const c = cs.create(actorOf(who), f);
+  const a = actorOf(who), c = cs.create(a, f);
+  notify(c, 'registered', await producersOf(c), a, Object.keys(c.contents));
   res.status(201).json({ campaign: view(c, who) });
+});
+router.patch('/api/v1/campaigns/:id', async (req, res) => {
+  if (!canRequest(req.user)) return err(res, 403, 'requester_only');
+  const c = load(req, res); if (!c) return;
+  const b = req.body || {}, d = dues(b.dues, Object.keys(c.contents));
+  if (!d) return err(res, 400, 'due_invalid');
+  const a = actorOf(req.user);
+  const changed = cs.update(c, a, { brief: b.brief == null ? null : text(b.brief, 4000), refs: b.refs == null ? null : refs(b.refs), dues: d });
+  if (changed.length) notify(c, 'updated', await producersOf(c), a, Object.keys(d).filter((k) => changed.some((x) => x.startsWith(k + ' '))));
+  res.json({ changed, campaign: view(c, req.user) });
 });
 
 router.get('/api/v1/campaigns/:id', (req, res) => {
@@ -142,8 +240,9 @@ router.post('/api/v1/campaigns/:id/send', (req, res) => {
   if (!producerOnly(req, res)) return; const c = load(req, res); if (!c) return;
   const kinds = (Array.isArray((req.body || {}).kinds) ? req.body.kinds : []).filter((k) => c.contents[k]);
   if (!kinds.length) return err(res, 400, 'kinds_required');
-  const sent = cs.send(c, kinds, actorOf(req.user));
+  const a = actorOf(req.user), sent = cs.send(c, kinds, a);
   if (!sent.length) return err(res, 409, 'nothing_to_send');
+  notify(c, 'sent', [c.requester && c.requester.accountId], a, sent.map((x) => x.split(' ')[0]));
   res.json({ sent, campaign: view(c, req.user) });
 });
 
@@ -165,16 +264,18 @@ router.delete('/api/v1/campaigns/:id/contents/:kind/comments/:cid', (req, res) =
   if (!reviewable(x.ct) || !cs.removeComment(x.c, x.k, actorOf(req.user), req.params.cid)) return err(res, 404, 'comment_not_found');
   res.json({ campaign: view(x.c, req.user) });
 });
-router.post('/api/v1/campaigns/:id/contents/:kind/review', (req, res) => {
+router.post('/api/v1/campaigns/:id/contents/:kind/review', async (req, res) => {
   if (!reviewerOnly(req, res)) return; const x = content(req, res); if (!x) return;
   if (!reviewable(x.ct)) return err(res, 409, 'not_in_review');
   const state = (req.body || {}).state, note = clean((req.body || {}).note, 2000);
   if (!['approved', 'changes'].includes(state)) return err(res, 400, 'state_invalid');
   if (state === 'changes' && !note && !cs.latest(x.ct).comments.some((m) => !m.sent)) return err(res, 400, 'comment_required');
-  cs.review(x.c, [x.k], actorOf(req.user), state, note);
+  const a = actorOf(req.user);
+  cs.review(x.c, [x.k], a, state, note);
+  notify(x.c, state, await sendersOf(x.c, [x.k]), a, [x.k]);
   res.json({ campaign: view(x.c, req.user) });
 });
-router.post('/api/v1/campaigns/:id/review', (req, res) => {
+router.post('/api/v1/campaigns/:id/review', async (req, res) => {
   if (!reviewerOnly(req, res)) return; const c = load(req, res); if (!c) return;
   const b = req.body || {}, state = b.state, note = clean(b.note, 2000);
   const inRev = Object.keys(c.contents).filter((k) => reviewable(c.contents[k]));
@@ -183,11 +284,13 @@ router.post('/api/v1/campaigns/:id/review', (req, res) => {
     const block = Object.keys(c.contents).filter((k) => cs.BLOCKING.includes(c.contents[k].status));
     if (block.length) return err(res, 409, 'contents_not_ready', { kinds: block });
     cs.review(c, inRev, actorOf(req.user), 'approved', note);
+    notify(c, 'approved', await sendersOf(c, inRev), actorOf(req.user), inRev);
   } else if (state === 'changes') {
     const kinds = (Array.isArray(b.kinds) ? b.kinds : []).filter((k) => inRev.includes(k));
     if (!kinds.length) return err(res, 400, 'kinds_required');
     if (!note) return err(res, 400, 'note_required');
     cs.review(c, kinds, actorOf(req.user), 'changes', note);
+    notify(c, 'changes', await sendersOf(c, kinds), actorOf(req.user), kinds);
   } else return err(res, 400, 'state_invalid');
   res.json({ campaign: view(c, req.user) });
 });
@@ -206,4 +309,4 @@ router.get('/api/v1/campaigns/:id/files/:file', async (req, res) => {
   res.type(r.meta.type || 'application/octet-stream').send(r.buf);
 });
 
-module.exports = { router, myCorps, canRequest, canProduce };
+module.exports = { router, myCorps, canRequest, canProduce, setMailer };
