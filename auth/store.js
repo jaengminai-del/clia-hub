@@ -97,7 +97,7 @@ const byEmail = (email) => A.accounts.find((a) => a.email === normEmail(email)) 
 const byId = (id) => A.accounts.find((a) => a.id === id) || null;
 const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => String(x || '').toLowerCase()).filter((x) => roles.CORPS.includes(x)))];
 /** 화면에 내보내는 모양 — 비밀번호 · 잠금 내부 값은 빼고 */
-const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
+const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: roles.corpText(a.company || ''), role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
   createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange, invited: !a.pw && !!a.profileOpen,
   avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null, avatarPick: (a.avatar && a.avatar.pick) || null,
   askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked,   // 처음 로그인 때 프로필 사진 고르기 (한 번)
@@ -177,7 +177,7 @@ function canon(kind, raw) {
   return label;
 }
 // 직접 적은 회사가 HSAD · LG전자 법인이면 그 선택지로
-const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgesg', 'lgesl'], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
+const ORG_NAMES = { hsad: ['hsad', 'hsadinc', 'hsadkorea'], uk: ['unitedkingdom', 'lgeuk'], de: ['germany', 'deutschland', 'lgede', 'lgedg'], th: ['thailand', 'lgeth', 'lgethailand'], sg: ['singapore', 'lgelectronicssingapore', 'lgesl', 'lgesg' /* 예전 코드 */], sa: ['saudiarabia', 'lgesa', 'lgesr', 'lgesj'] };
 const orgOf = (raw) => { const k = normKey(raw); for (const [code, names] of Object.entries(ORG_NAMES)) if (names.some((n) => n === k || (k.length >= 6 && lev(n, k) <= 1))) return code; return null; };
 // 권한 · 역할로 옮기기 (2026-12-03 장혁님 결정). 한 번만 (A.rolesV) — 그 뒤의 editor 는 새 뜻(에디터)이다.
 //   approver · 승인자 담당 → manager / operator · 제작자 담당 → editor / channel · viewer → viewer

@@ -119,7 +119,7 @@ test('preview: counts each kind of row; start: crawls new rows one by one, skips
   // 메일: 시작한 관리자에게 한 통, 그 사람 말(ko)로
   assert.equal(s.mails.length, 1);
   assert.deepEqual(s.mails[0].to, ['boss@lge.com']);
-  assert.equal(s.mails[0].subject, '제품 등록하기 끝 · LGETH · LGESG');
+  assert.equal(s.mails[0].subject, '제품 등록하기 끝 · LGETH · LGESL');
   assert.equal(done.mailed.to, 'boss@lge.com');
   // 목록 · 결과 엑셀
   const list = (await s.call('GET', '/api/v1/admin/imports')).json;
@@ -130,7 +130,7 @@ test('preview: counts each kind of row; start: crawls new rows one by one, skips
   assert.match(r.headers.get('content-disposition'), /clia-register-products-th-sg-/);
   const res = (await xlsx.load(r.buf)).sheets[0].rows;
   assert.deepEqual([1, 2, 3, 4, 5].map((c) => res.get(1).get(c)), ['Row', 'Corporation', 'Model', 'LG.com URL', 'Result']);
-  assert.deepEqual([2, 3, 4, 5, 6, 9].map((n) => res.get(n).get(2) || ''), ['LGETH', 'LGETH', 'LGETH', 'LGESG', '', '']);
+  assert.deepEqual([2, 3, 4, 5, 6, 9].map((n) => res.get(n).get(2) || ''), ['LGETH', 'LGETH', 'LGETH', 'LGESL', '', '']);
   assert.deepEqual([2, 3, 4, 5].map((n) => res.get(n).get(5)), ['Added', 'Skipped (already in CLIA)', 'Not run', 'Added']);
   assert.equal(res.get(4).get(6), 'Same URL as an earlier row');
   assert.equal(res.get(9).get(6), 'Country not in CLIA');
