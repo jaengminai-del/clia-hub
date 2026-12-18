@@ -12,6 +12,10 @@
     await navigator.serviceWorker.ready;
     if (!navigator.serviceWorker.controller) await new Promise((r) => { navigator.serviceWorker.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 3000); });
     go();
-  } catch (e) { document.getElementById('m').textContent = 'Retail OBS could not start here. Try another browser.'; }
+  } catch (e) {
+    // 서비스 워커를 막는 브라우저(Claude 앱 옆 패널 등): 바로 실패 표시 — CLIA 화면(campaign/index.html loadTick)이 이걸 보고 40초 기다리지 않고 안내한다 (2026-12-18)
+    document.documentElement.dataset.cliaBoot = 'fail';
+    document.getElementById('m').textContent = 'Retail OBS could not start here. Try another browser.';
+  }
 })();
 </script></body></html>

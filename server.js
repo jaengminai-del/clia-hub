@@ -14,6 +14,7 @@ app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호
 app.use(require('./requests-routes').router); // 요청 티켓 (Jira 형식, 2026-12-03) — 계정이 켜져 있을 때만 (ACCOUNTS=on). 화면 /requests/
 app.use(require('./campaigns-routes').router); // 캠페인 · 콘텐츠 4종 · 검수 (2026-12-16) — 계정이 켜져 있을 때만. 화면 /campaign/
 app.use(require('./obs-proxy').router); // CLIA 안의 Retail OBS (/obs/… → OBS 중계, 2026-12-16) — 로그인한 계정만. OBS repo 는 그대로
+require('./obs-proxy').autoWarm(); // 빌더 첫 열기를 빠르게: 서버가 뜨면 OBS 파일을 메모리에 미리 (2026-12-18)
 app.use(require('./admin-routes').router); // 어드민 /admin/ (2026-12-03) — 계정 관리 화면이 여기로 · 예전 /accounts/ 는 새 주소로
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
