@@ -143,22 +143,20 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 .mk-inbox a span{display:block;color:var(--clia-gray-500);font-weight:400;font-size:12px;margin-top:2px}
 .mk-inbox .none{padding:24px 14px;text-align:center;color:var(--clia-gray-500);font-size:13px}
 .mk-bellw{position:relative;display:inline-flex}
-.hm-g{display:flex;flex-direction:column;gap:var(--clia-space-5)}
-.hm-bar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--clia-space-2)}
-.hm-bar h3{margin:0;font:600 var(--clia-text-lg) var(--clia-font);color:var(--clia-gray-900)}.hm-bar h3 span{color:var(--clia-gray-500);font-weight:500}
+.hm-g{display:flex;flex-direction:column;gap:var(--clia-space-6)}
+.hm-hd{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--clia-space-4)}
+.hm-hd h2{margin:0;font:var(--clia-type-display);color:var(--clia-color-text-primary)}
+.hm-hd p{margin:var(--clia-space-1) 0 0;font:var(--clia-type-body-m);color:var(--clia-color-text-secondary)}
+.hm-bar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--clia-space-3)}
+.hm-bar h3{margin:0;font:var(--clia-type-title);color:var(--clia-color-text-primary)}.hm-bar h3 span{font:var(--clia-type-body-m);color:var(--clia-color-text-secondary)}
 .hm-bar .sp{flex:1}
-.hm-sel{height:34px;border:1px solid var(--clia-gray-300);border-radius:999px;padding:0 10px;background:#fff;font:500 var(--clia-text-sm) var(--clia-font);color:var(--clia-gray-700)}
-.hm-late{height:34px;padding:0 var(--clia-space-3);border-radius:999px;border:1px solid #F3B9B5;background:#fff;color:var(--clia-tone-red-fg);font:600 var(--clia-text-sm) var(--clia-font);cursor:pointer}
-.hm-late[aria-pressed="true"]{background:var(--clia-tone-red-fg);border-color:var(--clia-tone-red-fg);color:#fff}
-.hm-clear{height:34px;padding:0 var(--clia-space-1);border:0;background:none;font:600 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:underline;cursor:pointer}
-.hm-sel:focus-visible,.hm-late:focus-visible,.hm-clear:focus-visible,.hm-req:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
+.hm-clear{height:44px;padding:0 var(--clia-space-1);border:0;background:none;font:var(--clia-type-body-m);color:var(--clia-color-text-primary);text-decoration:underline;cursor:pointer}
+.hm-clear:focus-visible,.hm-req:focus-visible{outline:2px solid var(--clia-color-text-primary);outline-offset:2px}
 .hm-table{min-width:960px}
-.hm-table tbody tr.you > *{background:#FFFCFB}
-.hm-req{font:600 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:none}.hm-req:hover{text-decoration:underline}
-.hm-table .hm-overdue{color:var(--clia-tone-red-fg);font-weight:700}
-.hm-wait{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
-.hm-table .clia-btn.sm{height:32px;padding:0 var(--clia-space-4);font:600 var(--clia-text-sm) var(--clia-font)}
-.hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-gray-500);font:400 var(--clia-text-md) var(--clia-font)}
+.hm-req{color:var(--clia-color-text-primary);text-decoration:none}.hm-req:hover{text-decoration:underline}
+.hm-table .hm-overdue{color:var(--clia-color-status-error);font-family:var(--clia-font-headline);font-weight:700}
+.hm-wait{font:var(--clia-type-body-s);color:var(--clia-color-text-secondary)}
+.hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-color-text-secondary)}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
@@ -382,26 +380,27 @@ function homeRows() {
 }
 function vHome() {
   const req = role() === 'requester', S = req ? scopeNow() : 'all', CF = UI.corpF || '', mine = myTurn();
-  const hd = `<div class="clia-page-hd"><h2>Home</h2>${req && !ME.canRequest ? '<span class="mk-note">View only</span>' : ''}<span class="sp"></span>${req && ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>`;
-  if (!LIST.length) return hd + (req && ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'Tell the agency what to make. They get it right away.', btn: ['New request', '#new'] }) : `<div class="clia-card mk-empty">${req ? 'No requests yet' : 'No requests yet · a manager sends them'}</div>`);
+  const sub = req ? (ME.canRequest ? 'Every content in your requests, by status.' : 'View only · every content in requests, by status.') : 'Every content you make, by status.';
+  const hd = `<div class="hm-hd"><div><h2>Home</h2><p>${sub}</p></div>${req && ME.canRequest ? '<a class="clia-ds-btn primary" href="#new">New request</a>' : ''}</div>`;
+  if (!LIST.length) return `<div class="hm-g">${hd}` + (req && ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'Tell the agency what to make. They get it right away.', btn: ['New request', '#new'] }) : `<div class="clia-card mk-empty">${req ? 'No requests yet' : 'No requests yet · a manager sends them'}</div>`) + '</div>';
   const all = homeRows(), F = UI.stF || null, L = !!UI.lateOnly;
   const rows = all.filter(r => (!F || r.ct.status === F) && (!L || r.late))
     .sort((a, b) => a.rank - b.rank || String(a.ct.due || '9').localeCompare(String(b.ct.due || '9')) || a.c.id.localeCompare(b.c.id));
   const stats = CliaStatus.ORDER.map(s => { const d = CliaStatus.S[s], n = all.filter(r => r.ct.status === s).length, on = F === s;
-    return `<button type="button" class="clia-stat clia-tone-${d.tone}" data-stf="${s}" aria-pressed="${on}"><span class="top"><i></i>${mine.includes(s) && n ? '<span class="you">Needs you</span>' : ''}</span><span class="n">${n}</span><span class="l">${d.label}</span><span class="h">${d.hint[req ? 'requester' : 'producer']}</span></button>`; }).join('');
+    return `<button type="button" class="clia-stat clia-tone-${d.tone}" data-stf="${s}" aria-pressed="${on}"><span class="l"><i></i>${d.label}</span><span class="n">${n}</span><span class="h">${mine.includes(s) && n ? '<span class="clia-chip clia-tone-error">Needs you</span>' : d.hint[req ? 'requester' : 'producer']}</span></button>`; }).join('');
   const lateN = all.filter(r => r.late).length;
-  const scope = req && ME.canRequest ? `<select class="hm-sel" data-scopesel aria-label="Show"><option value="mine"${S === 'mine' ? ' selected' : ''}>Mine</option><option value="all"${S === 'all' ? ' selected' : ''}>Everyone</option></select>` : '';
-  const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="hm-sel" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
+  const scope = req && ME.canRequest ? `<span class="clia-ds-seg" role="group" aria-label="Show"><button type="button" data-scope="mine" aria-pressed="${S === 'mine'}">My requests</button><button type="button" data-scope="all" aria-pressed="${S === 'all'}">Everyone</button></span>` : '';
+  const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="clia-ds-select" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
   const title = F ? CliaStatus.S[F].label : req ? (S === 'mine' ? 'All content in my requests' : 'All content') : 'All my content';
-  const bar = `<div class="hm-bar"><h3>${esc(title)} <span>· ${rows.length}</span></h3><span class="sp"></span>${scope}${corp}<button type="button" class="hm-late" data-late aria-pressed="${L}">Overdue only · ${lateN}</button>${F || L ? '<button type="button" class="hm-clear" data-clearf>Show all</button>' : ''}</div>`;
-  const tr = r => `<tr class="${r.act ? 'you' : ''}"><th scope="row" title="${esc(r.c.id)} · ${esc(r.c.name)}"><a class="hm-req" href="${r.open}">${esc(r.c.name)}</a></th><td>${KINDS[r.k].label}</td>
+  const bar = `<div class="hm-bar"><h3>${esc(title)} <span>· ${rows.length}</span></h3><span class="sp"></span>${scope}${corp}<button type="button" class="clia-ds-btn" data-late aria-pressed="${L}">Overdue only · ${lateN}</button>${F || L ? '<button type="button" class="hm-clear" data-clearf>Show all</button>' : ''}</div>`;
+  const tr = r => `<tr><th scope="row" title="${esc(r.c.id)} · ${esc(r.c.name)}"><a class="hm-req" href="${r.open}">${esc(r.c.name)}</a></th><td>${KINDS[r.k].label}</td>
 <td><span class="clia-chip clia-tone-${r.st.tone}"><i></i>${esc(CliaStatus.label(r.ct))}</span></td><td>${esc(r.who)}</td>
 <td>${esc(r.upd)}${r.at ? ` <span class="muted">· ${ago(r.at)}</span>` : ''}</td><td class="${r.late ? 'hm-overdue' : ''}">${mdy(r.ct.due)}</td>
-<td class="r">${r.act ? `<a class="clia-btn sm primary" href="${r.href}">${r.act}</a>` : `<span class="hm-wait">${esc(r.wait)}</span>`}</td></tr>`;
+<td class="r">${r.act ? `<a class="clia-ds-btn sm primary" href="${r.href}">${r.act}</a>` : `<span class="hm-wait">${esc(r.wait)}</span>`}</td></tr>`;
   const table = `<div class="clia-table-wrap"><table class="clia-table hm-table"><colgroup><col style="width:20%"><col style="width:11%"><col style="width:18%"><col style="width:12%"><col style="width:18%"><col style="width:9%"><col style="width:12%"></colgroup>
 <thead><tr><th scope="col">Request</th><th scope="col">Content</th><th scope="col">Status</th><th scope="col">${req ? 'Agency' : 'Requester'}</th><th scope="col">Last update</th><th scope="col">Due</th><th scope="col" class="r">Next step</th></tr></thead>
 <tbody>${rows.length ? rows.map(tr).join('') : `<tr><td colspan="7" class="hm-none">${F === 'in_review' && req ? 'Nothing to review. You are all caught up.' : 'Nothing here'}</td></tr>`}</tbody></table></div>`;
-  return hd + `<div class="hm-g"><div class="clia-stats" role="group" aria-label="Filter by status">${stats}</div>${bar}${table}</div>`;
+  return `<div class="hm-g">${hd}<div class="clia-stats" role="group" aria-label="Filter by status">${stats}</div>${bar}${table}</div>`;
 }
 
 /* ── 요청자: 내 요청 (2026-12-17 장혁님 — 내가 보낸 요청이 잘 되고 있는지) ──
@@ -886,7 +885,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
   else if (t.dataset.stf) { UI.stF = UI.stF === t.dataset.stf ? null : t.dataset.stf; render(); }   // 상태 칸: 다시 누르면 해제
   else if ('late' in t.dataset) { UI.lateOnly = !UI.lateOnly; render(); }
   else if ('clearf' in t.dataset) { UI.stF = null; UI.lateOnly = false; render(); }
-  else if (t.dataset.scope) { UI.scope = t.dataset.scope; UI.stF = null; render(); }
+  else if (t.dataset.scope) { UI.scope = t.dataset.scope; UI.corpF = ''; UI.stF = null; render(); }
   else if (t.dataset.rmcol) { const n = UI.draft.cols.splice(+t.dataset.rmcol, 1)[0]; UI.draft.products.forEach(p => { if (p.x) delete p.x[n]; }); render(); }
   else if ('addcol' in t.dataset) { const sug = ['Regular price', 'Sale price', 'Discount', 'Benefit', 'Note'].filter(x => !UI.draft.cols.some(c => c.toLowerCase() === x.toLowerCase()));
     modal(`<h3>Add a column</h3><input class="clia-input" id="colName" maxlength="40" placeholder="e.g. Sale price"><div style="display:flex;gap:6px;flex-wrap:wrap">${sug.map(x => `<button class="clia-btn sm" type="button" data-colsug="${esc(x)}">${esc(x)}</button>`).join('')}</div>`,
@@ -910,7 +909,6 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
 app.addEventListener('input', e => { const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); if ($('needLine')) $('needLine').textContent = needText(UI.draft); if ($('sumBrief')) $('sumBrief').textContent = UI.draft.brief.trim() ? 'Written' : '—'; } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
 app.addEventListener('change', e => { const t = e.target;
   if ('corpf' in t.dataset) { UI.corpF = t.value; render(); return; }
-  if ('scopesel' in t.dataset) { UI.scope = t.value; UI.corpF = ''; UI.stF = null; render(); return; }
   if (t.dataset.f && (t.type === 'date' || t.tagName === 'SELECT')) { UI.draft[t.dataset.f] = t.value; render(); }
   else if (t.dataset.kind) { UI.draft.kinds[t.dataset.kind] = t.checked; render(); }
   else if (t.dataset.due) { if (t.value && t.value !== UI.draft.reviewBy) UI.draft.dues[t.dataset.due] = t.value; else delete UI.draft.dues[t.dataset.due]; render(); }

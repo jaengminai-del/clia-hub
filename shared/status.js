@@ -3,7 +3,7 @@
  * 서버(campaigns-store.js · require)와 화면(campaign/index.html · <script> → window.CliaStatus)이 같이 쓴다.
  * 상태는 요청이 아니라 콘텐츠마다 있다 (shopinshop · gallery · banner · pdp).
  *   label  = 화면 말 (칩 · 상태 칸)
- *   tone   = 칩 색 (clia-ui.css .clia-tone-*) — gray · blue · yellow · red · green
+ *   tone   = 칩 색 (clia-ui.css .clia-tone-*, Design System status 토큰) — neutral · info · warning · error · success
  *   turn   = 지금 누구 차례 (requester · producer · null = 끝)
  *   hint   = 상태 칸 아래 한 줄 (보는 사람별)
  *   act    = 차례인 사람의 버튼 말
@@ -11,15 +11,15 @@
 (function (root) {
   const ORDER = ['not_started', 'in_progress', 'in_review', 'changes', 'approved'];
   const S = {
-    not_started: { label: 'Not started', tone: 'gray', turn: 'producer', act: 'Start',
+    not_started: { label: 'Not started', tone: 'neutral', turn: 'producer', act: 'Start',
       hint: { requester: 'Agency has not opened it', producer: 'New, start it' } },
-    in_progress: { label: 'In progress', tone: 'blue', turn: 'producer', act: 'Continue',
+    in_progress: { label: 'In progress', tone: 'info', turn: 'producer', act: 'Continue',
       hint: { requester: 'Agency is making it', producer: 'You are making it' } },
-    in_review: { label: 'In review', tone: 'yellow', turn: 'requester', act: 'Review',
+    in_review: { label: 'In review', tone: 'warning', turn: 'requester', act: 'Review',
       hint: { requester: 'Sent to you to check', producer: 'Requester is checking' } },
-    changes: { label: 'Changes requested', tone: 'red', turn: 'producer', act: 'Fix',
+    changes: { label: 'Changes requested', tone: 'error', turn: 'producer', act: 'Fix',
       hint: { requester: 'Agency is fixing it', producer: 'Fix and resend' } },
-    approved: { label: 'Approved', tone: 'green', turn: null, act: '',
+    approved: { label: 'Approved', tone: 'success', turn: null, act: '',
       hint: { requester: 'Finished', producer: 'Finished' } },
   };
   /** 그 사람 차례인 상태들 */

@@ -52,6 +52,14 @@
 4. 테스트 갱신 (`tests/staging-home.test.cjs` 에 줄 만들기 · 상태 파일 직접 돌리는 테스트). 스크린샷 `docs/screens/home-{requester,producer,requester-filter}-1218g.png` (가짜 데이터, API 를 Playwright 로 가로챔).
 - 전체 테스트: 357 중 실패 2 — `requests.test.cjs` auto crawl 은 이 변경 전에도 실패(이 환경 네트워크), `archive-backfill` 은 동시 실행 때만 실패(혼자 돌리면 통과).
 
+## 2026-12-18 (2) LG Builder Hub Design System 적용
+- Figma 「[Update] LG Builder Hub Design System」 (fileKey 5XdUg3OFN8xNfVgdDeqI0w): 02 Foundations 색 `40:10` · 05 Page Templates 「Table & Dashboard Page」 적용본 `124:3419` 기준.
+- `clia-ui.css` 토큰을 Figma 변수 이름으로: `--clia-color-*` (bg/text/border/brand/status) · `--clia-type-display|title|label|body-m|body-s` · `--clia-space-1,2,3,4,6,8,16` (= 4px×n) · `--clia-radius-control 10 | surface 12 | full`.
+  앞 커밋의 `--clia-text-*` · `--clia-tone-gray…` 는 없앴다 (Home 말고 쓰는 곳 없었음). 예전 `--clia-gray-*` 는 다른 화면이 써서 그대로.
+- 부품: `.clia-chip` + `.clia-tone-neutral|info|warning|error|success` · `.clia-ds-btn` (44 · radius 10, `.sm` 32) · `.clia-ds-select` · `.clia-ds-seg` (My requests / Everyone) · `.clia-table` (머리줄 40 대문자 라벨 · 줄 48) · `.clia-stat`.
+- 스크린샷 `docs/screens/home-*-1218ds.png`.
+- **아직 안 한 것**: 셸(위 헤더 + 왼쪽 메뉴). DS 템플릿은 「Global Header 64 + 가로 Navigation 48」이고 지금은 왼쪽 메뉴 — 모든 화면이 같이 바뀌므로 사용자 결정 필요.
+
 ## 다음에 할 일
 - 사용자 화면 확인 → 피드백 반영.
 - 단계 더 나누기(예: "Changes sent, 아직 안 열어봄", "Approved, 게시 대기")는 사용자가 원하면 `shared/status.js` 에 추가.
