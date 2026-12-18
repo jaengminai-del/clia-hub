@@ -396,9 +396,10 @@ test('OBS embed (12/18 option C): work saved per request · content · SKU on th
   assert.equal((await call('GET', '/api/v1/campaigns/REQ-1/obs-products', { as: 'u_mth' })).json.code, 'producer_only');
 });
 
-test('OBS embed page: gallery opens with ?embed=clia and talks by message (same origin, this iframe only); others keep page scripting', () => {
+test('OBS embed page: gallery and banner open with ?embed=clia and talks by message (same origin, this iframe only); others keep page scripting', () => {
   const html = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
-  assert.match(html, /const EMBED_KINDS = \['gallery'\];/);
+  assert.match(html, /const EMBED_KINDS = \['gallery', 'banner'\];/);
+  assert.match(html, /banner: \['id-banner-default', 'id-banner-promotion'\]/, 'banner resumes either version');
   assert.match(html, /'\/obs\/\?embed=clia' : '\/obs\/\?from=clia'/);
   assert.match(html, /e\.source !== w \|\| e\.origin !== location\.origin/, 'only the open builder, only same origin');
   assert.match(html, /postMessage\(\{ source: 'clia', v: 1, \.\.\.m \}, location\.origin\)/, 'target origin is fixed');

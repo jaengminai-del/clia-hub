@@ -585,8 +585,8 @@ function pickSlot(kind, c, f, used) {
   const sl = slotsFor(kind, c).filter(s => !used.includes(s.id)), n = f.name.toLowerCase();
   return (sl.find(s => n.includes(s.match)) || sl.find(s => s.size && f.w && s.size[0] === f.w && s.size[1] === f.h) || sl[0] || {}).id;
 }
-// CLIA 서버가 중계하는 OBS (obs-proxy.js). 갤러리는 OBS embed 모드 (?embed=clia, 2026-12-18 옵션 C — 아래 obsEmbed*), 배너 · 샵인샵은 아직 화면 직접 만지기 (wireObs)
-const EMBED_KINDS = ['gallery'];
+// CLIA 서버가 중계하는 OBS (obs-proxy.js). 갤러리 · 배너는 OBS embed 모드 (?embed=clia, 2026-12-18 옵션 C — 아래 obsEmbed*), 샵인샵은 아직 화면 직접 만지기 (wireObs)
+const EMBED_KINDS = ['gallery', 'banner'];
 function obsUrl(kind) { return '/obs/__clia_boot.html?to=' + encodeURIComponent(EMBED_KINDS.includes(kind) ? '/obs/?embed=clia' : '/obs/?from=clia'); }
 function vBuilder(kind, id, slot) {
   const B = BUILDERS[kind];
@@ -902,27 +902,30 @@ function wireObs(f, legacy) {
 //  OBS → { source:'obs', v:1, type: ready | file{name, blob} | draft{draft} | error{message} }
 //  CLIA → { source:'clia', v:1, type:'open', builder, title, slotId, urls, products, draft? } · { type:'save' }
 //  같은 주소(/obs/ 중계)의 지금 띄운 iframe 에서 온 것만 받는다. 작업 저장본은 서버 (obs-work), 제품 데이터는 이미 크롤한 것 (obs-products)
-const OBS_BUILDER = { gallery: 'thumbnail-bulk' };
+//  갤러리 = SKU 마다 작업 하나 (템플릿 Default) · 배너 = 요청 하나에 작업 하나 (OBS 가 Default ver. / Promotion ver. 를 먼저 묻는다, 제품 URL 은 OBS 칸에 미리 채움)
+const OBS_BUILDER = { gallery: 'thumbnail-bulk', banner: 'id-banner' };
+const OBS_RESUME = { gallery: ['thumbnail-bulk'], banner: ['id-banner-default', 'id-banner-promotion'] };   // 이어 열 수 있는 저장본 종류
+const obsWorkSlot = kind => kind === 'gallery' && UI.solo ? UI.bslot : null;
 function obsWin() { const f = $('obsHost').querySelector('iframe'); return f && f.contentWindow; }
 const obsPost = m => { const w = obsWin(); if (w) w.postMessage({ source: 'clia', v: 1, ...m }, location.origin); };
 function obsQs(cid, kind, slot) { return `/api/v1/campaigns/${cid}/contents/${kind}/obs-work?slot=${encodeURIComponent(slot || '')}`; }
 async function obsEmbedOpen() {
-  const c = camp(UI.cid), kind = UI.bkind, slot = UI.solo ? UI.bslot : null, ct = c && c.contents[kind];
+  const c = camp(UI.cid), kind = UI.bkind, slot = obsWorkSlot(kind), ct = c && c.contents[kind];
   if (!c || !ct || !OBS_BUILDER[kind] || UI.obsOpened) return; UI.obsOpened = true;
-  const one = kind === 'gallery' && slot ? c.products.filter(p => p.model.toLowerCase() === slot) : c.products;
+  const one = slot ? c.products.filter(p => p.model.toLowerCase() === slot) : c.products;
   const [prods, saved] = await Promise.all([
     api(`/api/v1/campaigns/${c.id}/obs-products?models=${encodeURIComponent(one.map(p => p.model).join(','))}`).then(j => j.products, () => ({})),
-    ct.works && ct.works[slot || '_'] ? api(obsQs(c.id, kind, slot)).then(j => j.work, () => null) : null]);
-  const draft = saved && saved.builder === OBS_BUILDER[kind] ? { schemaVersion: saved.schemaVersion, payload: saved.payload } : null;
-  // 템플릿은 Default 하나 (2026-12-18 장혁님 「Keep Default only」 — embed 에는 템플릿 고르기 화면 없음. 예전 방식으로 돌아간 때만 OBS 가 고르기를 보여 준다)
-  obsPost({ type: 'open', builder: OBS_BUILDER[kind], title: draftName(), slotId: 'default', urls: one.map(p => p.url).filter(Boolean), products: prods, ...(draft ? { draft } : {}) });
+    ct.works && Object.keys(ct.works).length ? api(obsQs(c.id, kind, slot)).then(j => j.work, () => null) : null]);
+  const draft = saved && OBS_RESUME[kind].includes(saved.builder) ? { schemaVersion: saved.schemaVersion, payload: saved.payload } : null;
+  // 갤러리 템플릿은 Default 하나 (2026-12-18 장혁님 「Keep Default only」 — embed 에는 템플릿 고르기 화면 없음. 예전 방식으로 돌아간 때만 OBS 가 고르기를 보여 준다)
+  obsPost({ type: 'open', builder: draft ? saved.builder : OBS_BUILDER[kind], title: draftName(), ...(kind === 'gallery' ? { slotId: 'default' } : {}), urls: one.map(p => p.url).filter(Boolean), products: prods, ...(draft ? { draft } : {}) });
   UI.resumed = !!draft; loadDone();
   if (draft) toast(ct.status === 'changes' ? `Opened your last work (v${latest(ct).n}) · fix the pins in To fix` : 'Opened your saved work');
 }
 async function obsEmbedMsg(e) {
   const m = e.data, w = obsWin();
   if (!w || e.source !== w || e.origin !== location.origin || !m || m.source !== 'obs' || m.v !== 1) return;
-  const c = camp(UI.cid), kind = UI.bkind, slot = UI.solo ? UI.bslot : null;
+  const c = camp(UI.cid), kind = UI.bkind, slot = obsWorkSlot(kind);
   if (m.type === 'ready') { UI.obsEmbed = true; await obsEmbedOpen(); return; }
   if (m.type === 'error') { toast(String(m.message || 'Builder error').slice(0, 200)); return; }
   if (!c || !kind || !ME || !ME.canProduce) return;
