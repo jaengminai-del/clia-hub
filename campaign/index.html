@@ -663,6 +663,7 @@ function render() {
   // Home = 예전 Requests 를 합친 화면 (2026-12-17 장혁님): 맨 위 Waiting for you → 전체 요청 목록. 새 요청 · 검수 · 제작자 화면도 Home 안 주소
   if (r[0] === 'home') r = [];
   chrome(r);
+  if (ME && ME.canProduce) warmObs();   // Home 에서 미리 — 대부분 Home 을 거쳐 빌더로 간다 (2026-12-18 빌더 첫 열기 빠르게)
   UI.obsWant = null; UI.bkind = null;
   if (!ME) { $('app').innerHTML = `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`; obsFrame(null); return; }
   if (role() === 'requester') {
