@@ -143,24 +143,22 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 .mk-inbox a span{display:block;color:var(--clia-gray-500);font-weight:400;font-size:12px;margin-top:2px}
 .mk-inbox .none{padding:24px 14px;text-align:center;color:var(--clia-gray-500);font-size:13px}
 .mk-bellw{position:relative;display:inline-flex}
-.hm-bar{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--clia-gray-200);margin:4px 0 0}
-.hm-tabs{display:flex;gap:4px}
-.hm-tabs button{display:flex;align-items:center;gap:6px;padding:10px 12px;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:600 14px var(--clia-font);color:var(--clia-gray-500);cursor:pointer}
-.hm-tabs button i{font-style:normal;font-size:12px;font-weight:600;min-width:20px;padding:0 6px;border-radius:999px;background:var(--clia-gray-100);color:var(--clia-gray-500);line-height:20px;text-align:center}
-.hm-tabs button.on{color:var(--clia-gray-900);border-bottom-color:var(--clia-brand)}
-.hm-tabs button.on i{background:var(--clia-brand);color:#fff}
-.hm-tabs button:focus-visible,.hm-sel:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
-.hm-sel{height:32px;border:1px solid var(--clia-gray-300);border-radius:999px;padding:0 10px;background:#fff;font:500 13px var(--clia-font);color:var(--clia-gray-700)}
-.hm-list{display:flex;flex-direction:column}
-.hm-row{display:flex;align-items:center;gap:16px;padding:14px 4px;border-bottom:1px solid var(--clia-gray-100)}
-.hm-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-decoration:none;color:inherit}
-.hm-main b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hm-main span{font-size:13px;color:var(--clia-gray-500)}
-.hm-main em{font-style:normal;color:var(--clia-heritage,#A50034);font-weight:600}
-.hm-main:hover b{text-decoration:underline}
-.hm-st{font-size:13px;color:var(--clia-gray-500);white-space:nowrap}
+.hm-g{display:flex;flex-direction:column;gap:var(--clia-space-5)}
+.hm-bar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--clia-space-2)}
+.hm-bar h3{margin:0;font:600 var(--clia-text-lg) var(--clia-font);color:var(--clia-gray-900)}.hm-bar h3 span{color:var(--clia-gray-500);font-weight:500}
 .hm-bar .sp{flex:1}
-.hm-none{padding:40px 0;text-align:center;color:var(--clia-gray-500);font-size:14px}
+.hm-sel{height:34px;border:1px solid var(--clia-gray-300);border-radius:999px;padding:0 10px;background:#fff;font:500 var(--clia-text-sm) var(--clia-font);color:var(--clia-gray-700)}
+.hm-late{height:34px;padding:0 var(--clia-space-3);border-radius:999px;border:1px solid #F3B9B5;background:#fff;color:var(--clia-tone-red-fg);font:600 var(--clia-text-sm) var(--clia-font);cursor:pointer}
+.hm-late[aria-pressed="true"]{background:var(--clia-tone-red-fg);border-color:var(--clia-tone-red-fg);color:#fff}
+.hm-clear{height:34px;padding:0 var(--clia-space-1);border:0;background:none;font:600 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:underline;cursor:pointer}
+.hm-sel:focus-visible,.hm-late:focus-visible,.hm-clear:focus-visible,.hm-req:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
+.hm-table{min-width:960px}
+.hm-table tbody tr.you > *{background:#FFFCFB}
+.hm-req{font:600 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:none}.hm-req:hover{text-decoration:underline}
+.hm-table .hm-overdue{color:var(--clia-tone-red-fg);font-weight:700}
+.hm-wait{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
+.hm-table .clia-btn.sm{height:32px;padding:0 var(--clia-space-4);font:600 var(--clia-text-sm) var(--clia-font)}
+.hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-gray-500);font:400 var(--clia-text-md) var(--clia-font)}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
@@ -176,6 +174,7 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 <div class="mk-toast" id="toast" hidden role="status"></div>
 <script src="/shared/clia-account.js"></script>
 <script src="/shared/clia-nav.js"></script>
+<script src="/shared/status.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -191,7 +190,7 @@ const BUILDERS = {
   banner: { title: 'Banner Builder', obs: 'id-banner', nav: 'ID Banner Builder', obsName: 'ID Banner Builder · PC / MO' },
   pdp: { title: 'PDP · CLIA PDP', obs: '', obsName: '' },
 };
-const ST = { not_started: ['Not started', 'rv-c-removed'], in_progress: ['In progress', 'rv-c-prog'], in_review: ['In review', 'rv-c-pending'], approved: ['Approved', 'rv-c-approved'], changes: ['Changes requested', 'rv-c-changes'] };
+const ST = Object.fromEntries(Object.entries({ not_started: 'rv-c-removed', in_progress: 'rv-c-prog', in_review: 'rv-c-pending', approved: 'rv-c-approved', changes: 'rv-c-changes' }).map(([k, cls]) => [k, [CliaStatus.S[k].label, cls]]));   // 이름 = shared/status.js
 const ERR = { name_required: 'Enter a title.', period_invalid: 'Check the start and end dates.', review_by_invalid: 'Check the review date.', products_required: 'Add at least one LG.com product URL.',
   contents_required: 'Pick at least one content.', corp_forbidden: 'You do not have access to this corporation.', requester_only: 'Only managers can do this.', producer_only: 'Only editors can do this.',
   content_locked: 'This content is in review or approved.', image_only: 'Only PNG, JPEG or WebP images.', nothing_to_send: 'Add files first.', comment_required: 'Add a comment on the image or a note.',
@@ -278,7 +277,7 @@ function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forE
 /* ── 틀 ── */
 // 왼쪽 메뉴 = shared/clia-nav.js (모든 화면 같음). Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
 function railItems() {
-  const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().filter(c => mineBucket(c) === 'you').length : 0) : count(['changes', 'not_started']);
+  const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().reduce((a, c) => a + Object.values(c.contents).filter(x => x.status === 'in_review').length, 0) : 0) : count(CliaStatus.mine('producer'));   // = Home 의 Needs you 칸 (콘텐츠 수)
   return { show: { clinic: DEMO || CAPS.includes('archive.read'), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
 }
 // Contents 서브 항목 키 = 빌더 종류. PDP 는 빌더 칸 없이 /clia/ 하나 (2026-12-17 장혁님: PDP builder 없앰)
@@ -337,61 +336,78 @@ function nextBar(n) {
 const homeScope = () => ME.canRequest && ME.kind === 'manager' ? 'mine' : 'all';
 const homeList = () => LIST.filter(c => homeScope() === 'all' || c.mine);
 const scopeNow = () => ME.canRequest ? (UI.scope || homeScope()) : 'all';
-/* ── Home (2026-12-17 장혁님: 단순하게 — 어디서 시작할지 바로 보이게) ──
-   제목 + 버튼 하나 → 탭 한 줄 (할 일이 먼저) → 요청 한 줄씩 (이름 · 짧은 상태 · 할 일이 있을 때만 버튼 하나). 상세는 줄을 누르면.
-   요청자 탭: To review · In progress · Done · All / 제작자 탭: To do · In review · Done · All */
-function workBucket(c) {   // 제작자
-  const st = Object.values(c.contents).map(x => x.status);
-  if (st.every(x => x === 'approved')) return 'done';
-  if (st.some(x => ['not_started', 'in_progress', 'changes'].includes(x))) return 'todo';
-  return 'review';
+/* ── Home = G 안 「Detailed table」 (2026-12-18 장혁님 — 캔버스 A–G 중 G) ──
+   위: 상태 칸 5개 (누르면 그 상태만 · 다시 누르면 해제 · 내 차례 칸에 Needs you) → 표: 한 줄 = 콘텐츠 하나 (상태가 콘텐츠마다 있어서).
+   칸: Request · Content · Status(색 칩) · Agency|Requester · Last update · Due · Next step (내 차례면 버튼, 아니면 누구 차례인지).
+   정렬: 내 할 일 → 진행 중 → 완료, 같은 무리 안에서는 마감 빠른 순. 마감 지남 = 빨간 굵은 글씨 · Overdue only 토글.
+   상태 이름 · 색 · 차례 · 버튼 말 = shared/status.js (서버와 같은 파일). 모양 = clia-ui.css .clia-stat · .clia-table · .clia-chip */
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const mdy = s => { if (!s) return '—'; const [, m, d] = String(s).split('-'); return `${MON[+m - 1]} ${+d}`; };
+function ago(t) {   // Last update 의 「언제」
+  if (!t) return '';
+  const d = new Date(t), m = Math.round((Date.now() - t) / 6e4), day = s => new Date(s).toDateString();
+  if (m < 1) return 'Just now'; if (m < 60) return `${m}m ago`;
+  if (day(t) === day(Date.now())) return `${Math.floor(m / 60)}h ago`;
+  if (day(t) === day(Date.now() - 864e5)) return 'Yesterday';
+  return `${MON[d.getMonth()]} ${d.getDate()}`;
+}
+function lastUpd(c, ct) {   // [무엇, 언제]
+  const v = latest(ct), last = a => a.reduce((x, f) => Math.max(x, f.at || 0), 0);
+  if (ct.status === 'approved') return ['Approved', v && v.review ? v.review.at : c.updated];
+  if (ct.status === 'changes') { const n = v ? v.comments.length : 0; return [n ? `${n} change${n === 1 ? '' : 's'} asked` : 'Changes asked', v && v.review ? v.review.at : c.updated]; }
+  if (ct.status === 'in_review') return [`v${v ? v.n : 1} sent`, v ? v.at : c.updated];
+  if (ct.status === 'in_progress') return ct.draft.length ? ['Draft saved', last(ct.draft) || c.updated] : [v ? `Reworking v${v.n}` : 'Started', c.updated];
+  return ['Requested', c.at];
+}
+const isLate = ct => !!ct.due && !['approved', 'in_review'].includes(ct.status) && daysTo(ct.due) < 0;
+/* 지금 보는 사람의 범위 (요청자: Mine/Everyone · 법인) */
+function homeReqs() {
+  const req = role() === 'requester', S = req ? scopeNow() : 'all', CF = UI.corpF || '';
+  return LIST.filter(c => (S === 'all' || c.mine) && (!CF || c.corp === CF));
+}
+/* 내 차례 상태 — 뷰어(요청자 화면 · 검수 못 함)는 없음 */
+const myTurn = () => role() === 'requester' ? (ME.canRequest ? CliaStatus.mine('requester') : []) : CliaStatus.mine('producer');
+function homeRows() {
+  const req = role() === 'requester', mine = myTurn(), rows = [];
+  for (const c of homeReqs()) for (const k of Object.keys(c.contents)) {
+    const ct = c.contents[k], st = CliaStatus.S[ct.status] || CliaStatus.S.not_started, nx = CliaStatus.next(ct.status, req ? 'requester' : 'producer');
+    let act = mine.includes(ct.status) ? nx.act : '', wait = act ? '' : (nx.wait || (req ? "Agency's turn" : ''));
+    if (req && !ME.canRequest && ct.status === 'in_review') wait = 'In review';   // 뷰어: 보기만
+    const href = req ? '#review/' + c.id : act ? bHref(k, c.id) : '#work/' + c.id;
+    const [upd, at] = lastUpd(c, ct);
+    rows.push({ c, k, ct, st, act, wait, href, open: (req ? '#review/' : '#work/') + c.id, upd, at, late: isLate(ct),
+      who: req ? (c.producer || '—') : ((c.requester || {}).displayName || '—'), rank: act ? 0 : ct.status === 'approved' ? 2 : 1 });
+  }
+  return rows;
 }
 function vHome() {
-  const req = role() === 'requester', S = req ? scopeNow() : 'all', CF = UI.corpF || '';
-  const list = LIST.filter(c => (S === 'all' || c.mine) && (!CF || c.corp === CF));
-  const bucket = req ? mineBucket : workBucket, first = req ? 'you' : 'todo';
-  const TABS = req ? [['you', ME.canRequest ? 'To review' : 'In review'], ['prod', 'In progress'], ['done', 'Done'], ['all', 'All']] : [['todo', 'To do'], ['review', 'In review'], ['done', 'Done'], ['all', 'All']];
-  const n = k => k === 'all' ? list.length : list.filter(c => bucket(c) === k).length;
-  if (!TABS.some(t => t[0] === UI.mineF)) UI.mineF = n(first) ? first : 'all';   // 할 일이 있으면 그 탭부터
-  const F = UI.mineF;
-  const pick = list.filter(c => F === 'all' || bucket(c) === F)
-    .sort((a, b) => (bucket(a) === first ? 0 : 1) - (bucket(b) === first ? 0 : 1) || String(a.reviewBy).localeCompare(String(b.reviewBy)));
-  const dueOf1 = c => Object.values(c.contents).filter(x => x.status !== 'approved').map(x => x.due).filter(Boolean).sort()[0] || c.reviewBy;
-  const row = c => {
-    const ks = Object.keys(c.contents), b = bucket(c), late = lateOf(c), d = dueOf1(c), lbl = k => KINDS[k].label;
-    const by = st => ks.filter(k => st.includes(c.contents[k].status)).map(lbl).join(', ');
-    let st, btn = '';
-    if (req) {
-      st = b === 'you' ? `Ready to review: ${by(['in_review'])}` : b === 'done' ? 'Done' : `Being made by ${esc(c.producer || 'the agency')}`;
-      if (b === 'you') { btn = `<a class="clia-btn sm primary" href="#review/${c.id}">${ME.canRequest ? 'Review' : 'View'} ${by(['in_review'])}</a>`; st = ''; }   // 버튼이 곧 할 일 — 같은 말 두 번 안 씀
-    } else {
-      const nx = nextWork(c);
-      st = b === 'todo' ? nx.t : b === 'done' ? 'Done' : 'Waiting for review';
-      if (b === 'todo' && nx.btn) { btn = `<a class="clia-btn sm primary" href="${nx.btn[1] === 'sendall' ? '#work/' + c.id : nx.btn[1]}">${nx.btn[1] === 'sendall' ? 'Send for review' : nx.t}</a>`; st = ''; }
-    }
-    const meta = req ? `${S === 'all' ? esc(corpCode(c.corp)) + ' · ' : ''}${esc(c.producer || '')}` : `${esc(corpCode(c.corp))} · ${esc((c.requester || {}).displayName || '')}`;
-    return `<div class="hm-row"><a class="hm-main" href="${req ? '#review/' : '#work/'}${c.id}"><b>${esc(c.name)}</b><span>${meta}${d ? ` · ${late ? `<em>Overdue · ${md(d)}</em>` : `due ${md(d)}`}` : ''}</span></a>${st ? `<span class="hm-st">${st}</span>` : ''}${btn}</div>`;
-  };
-  const scope = req && ME.canRequest ? `<select class="hm-sel" data-scopesel aria-label="Show"><option value="mine"${S === 'mine' ? ' selected' : ''}>Mine</option><option value="all"${S === 'all' ? ' selected' : ''}>Everyone</option></select>` : '';
-  const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="hm-sel" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
+  const req = role() === 'requester', S = req ? scopeNow() : 'all', CF = UI.corpF || '', mine = myTurn();
   const hd = `<div class="clia-page-hd"><h2>Home</h2>${req && !ME.canRequest ? '<span class="mk-note">View only</span>' : ''}<span class="sp"></span>${req && ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>`;
   if (!LIST.length) return hd + (req && ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'Tell the agency what to make. They get it right away.', btn: ['New request', '#new'] }) : `<div class="clia-card mk-empty">${req ? 'No requests yet' : 'No requests yet · a manager sends them'}</div>`);
-  const tabs = `<div class="hm-bar"><div class="hm-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" class="${F === k ? 'on' : ''}" aria-selected="${F === k}" data-minef="${k}">${l}<i>${n(k)}</i></button>`).join('')}</div><span class="sp"></span>${scope}${corp}</div>`;
-  const none = { you: 'Nothing to review. You are all caught up.', todo: 'Nothing to make right now.' }[F] || 'Nothing here';
-  return hd + tabs + `<div class="hm-list">${pick.length ? pick.map(row).join('') : `<div class="hm-none">${none}</div>`}</div>`;
+  const all = homeRows(), F = UI.stF || null, L = !!UI.lateOnly;
+  const rows = all.filter(r => (!F || r.ct.status === F) && (!L || r.late))
+    .sort((a, b) => a.rank - b.rank || String(a.ct.due || '9').localeCompare(String(b.ct.due || '9')) || a.c.id.localeCompare(b.c.id));
+  const stats = CliaStatus.ORDER.map(s => { const d = CliaStatus.S[s], n = all.filter(r => r.ct.status === s).length, on = F === s;
+    return `<button type="button" class="clia-stat clia-tone-${d.tone}" data-stf="${s}" aria-pressed="${on}"><span class="top"><i></i>${mine.includes(s) && n ? '<span class="you">Needs you</span>' : ''}</span><span class="n">${n}</span><span class="l">${d.label}</span><span class="h">${d.hint[req ? 'requester' : 'producer']}</span></button>`; }).join('');
+  const lateN = all.filter(r => r.late).length;
+  const scope = req && ME.canRequest ? `<select class="hm-sel" data-scopesel aria-label="Show"><option value="mine"${S === 'mine' ? ' selected' : ''}>Mine</option><option value="all"${S === 'all' ? ' selected' : ''}>Everyone</option></select>` : '';
+  const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="hm-sel" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
+  const title = F ? CliaStatus.S[F].label : req ? (S === 'mine' ? 'All content in my requests' : 'All content') : 'All my content';
+  const bar = `<div class="hm-bar"><h3>${esc(title)} <span>· ${rows.length}</span></h3><span class="sp"></span>${scope}${corp}<button type="button" class="hm-late" data-late aria-pressed="${L}">Overdue only · ${lateN}</button>${F || L ? '<button type="button" class="hm-clear" data-clearf>Show all</button>' : ''}</div>`;
+  const tr = r => `<tr class="${r.act ? 'you' : ''}"><th scope="row" title="${esc(r.c.id)} · ${esc(r.c.name)}"><a class="hm-req" href="${r.open}">${esc(r.c.name)}</a></th><td>${KINDS[r.k].label}</td>
+<td><span class="clia-chip clia-tone-${r.st.tone}"><i></i>${esc(CliaStatus.label(r.ct))}</span></td><td>${esc(r.who)}</td>
+<td>${esc(r.upd)}${r.at ? ` <span class="muted">· ${ago(r.at)}</span>` : ''}</td><td class="${r.late ? 'hm-overdue' : ''}">${mdy(r.ct.due)}</td>
+<td class="r">${r.act ? `<a class="clia-btn sm primary" href="${r.href}">${r.act}</a>` : `<span class="hm-wait">${esc(r.wait)}</span>`}</td></tr>`;
+  const table = `<div class="clia-table-wrap"><table class="clia-table hm-table"><colgroup><col style="width:20%"><col style="width:11%"><col style="width:18%"><col style="width:12%"><col style="width:18%"><col style="width:9%"><col style="width:12%"></colgroup>
+<thead><tr><th scope="col">Request</th><th scope="col">Content</th><th scope="col">Status</th><th scope="col">${req ? 'Agency' : 'Requester'}</th><th scope="col">Last update</th><th scope="col">Due</th><th scope="col" class="r">Next step</th></tr></thead>
+<tbody>${rows.length ? rows.map(tr).join('') : `<tr><td colspan="7" class="hm-none">${F === 'in_review' && req ? 'Nothing to review. You are all caught up.' : 'Nothing here'}</td></tr>`}</tbody></table></div>`;
+  return hd + `<div class="hm-g"><div class="clia-stats" role="group" aria-label="Filter by status">${stats}</div>${bar}${table}</div>`;
 }
 
 /* ── 요청자: 내 요청 (2026-12-17 장혁님 — 내가 보낸 요청이 잘 되고 있는지) ──
    위: 숫자 칩 = 거르기 (All · Waiting for you · In production · Overdue · Done). 카드 하나 = 요청 하나:
    지금 상태 한 줄(nextReq) · 진행 막대(콘텐츠별 색) · 콘텐츠마다 상태 · 마감 · 최근 버전 · 마지막 활동 */
 const SEG = { approved: '#22a05a', in_review: 'var(--clia-brand)', changes: '#E8A13A', in_progress: 'var(--clia-gray-500)', not_started: 'var(--clia-gray-200)' };
-const lateOf = c => Object.values(c.contents).filter(ct => ct.due && !['approved', 'in_review'].includes(ct.status) && daysTo(ct.due) < 0).length;
-function mineBucket(c) {
-  const st = Object.values(c.contents).map(x => x.status);
-  if (st.every(x => x === 'approved')) return 'done';
-  if (st.includes('in_review')) return 'you';
-  return 'prod';
-}
 /* ── 요청자: 새 캠페인 ── */
 function newDraft() { return { name: '', corp: (ME.corps || [])[0] || '', market: 'Shopee + Lazada', producer: '', start: '', end: '', reviewBy: '', dues: {}, perDue: false, brief: '', refsTxt: '', cols: [], products: [], kinds: { shopinshop: true, gallery: true, banner: true, pdp: true } }; }
 const refsOf = t => [...new Set(String(t || '').split(/\s+/).filter(u => /^https:\/\/\S+$/i.test(u)))].slice(0, 10);
@@ -629,7 +645,7 @@ function render() {
   UI.obsWant = null; UI.bkind = null;
   if (!ME) { $('app').innerHTML = `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`; obsFrame(null); return; }
   if (role() === 'requester') {
-    if (r[0] === 'review' && !r[1]) { UI.mineF = 'you'; r = []; history.replaceState(null, '', location.pathname); }   // 예전 Review 탭 = 목록의 Waiting for you
+    if (r[0] === 'review' && !r[1]) { UI.stF = 'in_review'; r = []; history.replaceState(null, '', location.pathname); }   // 예전 Review 탭 = Home 의 In review 칸
     if (r[0] === 'work') { r = []; history.replaceState(null, '', location.pathname); }
     if (r[0] === 'requests') r = [];
     $('app').innerHTML = r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vHome();
@@ -811,7 +827,7 @@ function addUrls() {
   setTimeout(() => $('addUrls') && $('addUrls').focus());
 }
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-minef],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
   if (UI.bell && !e.target.closest('.mk-bellw')) { UI.bell = false; paintBell(); }
   if (UI.more && !e.target.closest('.mk-more')) { UI.more = false; render(); }
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
@@ -867,8 +883,10 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
   else if ('copyurls' in t.dataset) { UI.more = false; render(); const urls = c.products.map(p => p.url || p.model).join('\n'); (navigator.clipboard ? navigator.clipboard.writeText(urls) : Promise.reject()).then(() => toast('Product URLs copied · paste into the builder'), () => toast('Copy blocked by the browser')); }
   else if ('addurls' in t.dataset) addUrls();
   else if ('rmall' in t.dataset) { UI.draft.products = []; render(); }
-  else if (t.dataset.minef) { UI.mineF = t.dataset.minef; render(); }
-  else if (t.dataset.scope) { UI.scope = t.dataset.scope; UI.mineF = 'all'; render(); }
+  else if (t.dataset.stf) { UI.stF = UI.stF === t.dataset.stf ? null : t.dataset.stf; render(); }   // 상태 칸: 다시 누르면 해제
+  else if ('late' in t.dataset) { UI.lateOnly = !UI.lateOnly; render(); }
+  else if ('clearf' in t.dataset) { UI.stF = null; UI.lateOnly = false; render(); }
+  else if (t.dataset.scope) { UI.scope = t.dataset.scope; UI.stF = null; render(); }
   else if (t.dataset.rmcol) { const n = UI.draft.cols.splice(+t.dataset.rmcol, 1)[0]; UI.draft.products.forEach(p => { if (p.x) delete p.x[n]; }); render(); }
   else if ('addcol' in t.dataset) { const sug = ['Regular price', 'Sale price', 'Discount', 'Benefit', 'Note'].filter(x => !UI.draft.cols.some(c => c.toLowerCase() === x.toLowerCase()));
     modal(`<h3>Add a column</h3><input class="clia-input" id="colName" maxlength="40" placeholder="e.g. Sale price"><div style="display:flex;gap:6px;flex-wrap:wrap">${sug.map(x => `<button class="clia-btn sm" type="button" data-colsug="${esc(x)}">${esc(x)}</button>`).join('')}</div>`,
@@ -892,7 +910,7 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
 app.addEventListener('input', e => { const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); if ($('needLine')) $('needLine').textContent = needText(UI.draft); if ($('sumBrief')) $('sumBrief').textContent = UI.draft.brief.trim() ? 'Written' : '—'; } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
 app.addEventListener('change', e => { const t = e.target;
   if ('corpf' in t.dataset) { UI.corpF = t.value; render(); return; }
-  if ('scopesel' in t.dataset) { UI.scope = t.value; UI.corpF = ''; UI.mineF = null; render(); return; }
+  if ('scopesel' in t.dataset) { UI.scope = t.value; UI.corpF = ''; UI.stF = null; render(); return; }
   if (t.dataset.f && (t.type === 'date' || t.tagName === 'SELECT')) { UI.draft[t.dataset.f] = t.value; render(); }
   else if (t.dataset.kind) { UI.draft.kinds[t.dataset.kind] = t.checked; render(); }
   else if (t.dataset.due) { if (t.value && t.value !== UI.draft.reviewBy) UI.draft.dues[t.dataset.due] = t.value; else delete UI.draft.dues[t.dataset.due]; render(); }

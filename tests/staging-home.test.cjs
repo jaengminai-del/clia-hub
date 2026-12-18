@@ -47,12 +47,13 @@ test('start page is Home; old addresses still work (/clia/, /requests/, /campaig
 // 화면 코드에서 왼쪽 탭을 떼어 돌린다 — 그리는 것은 공용 shared/clia-nav.js (2026-12-17 장혁님: 모든 화면 한 곳)
 const camp = () => read('campaign/index.html');
 const NAV = require('../shared/clia-nav.js');
+const STATUS = require('../shared/status.js');
 function railFn({ me = null, caps = [], demo = false, view = 'requester', list = [] } = {}) {
   const src = camp();
   const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
   const code = pick('function railItems()', '// Contents 서브 항목 키');
-  const helpers = pick('const homeScope =', 'function vHome()') + pick('function mineBucket(c)', '/* ── 요청자: 새 캠페인');
-  return new Function('ME', 'CAPS', 'DEMO', 'LIST', 'role', 'count', helpers + code + '\nreturn railItems;')(me, caps, demo, list, () => view, () => 2);
+  const helpers = pick('const homeScope =', 'function vHome()');
+  return new Function('ME', 'CAPS', 'DEMO', 'LIST', 'role', 'count', 'CliaStatus', helpers + code + '\nreturn railItems;')(me, caps, demo, list, () => view, () => 2, STATUS);
 }
 const navOf = (o, cur = 'home', sub = null) => NAV.items({ cur, sub, ...railFn(o)() });
 const labels = (items) => items.map((x) => x.l);
@@ -64,7 +65,7 @@ test('left menu is the big pages only: Home · Contents · PDP Clinic · Admin (
   assert.deepEqual(labels(navOf({ demo: true })), ['Home', 'Contents', 'PDP Clinic']);
   assert.deepEqual(navOf({ me, caps: ['read'] }).map((x) => x.h), ['/home/', '/contents/']);
   const list = [{ mine: true, contents: { banner: { status: 'in_review' } } }, { mine: true, contents: { banner: { status: 'approved' } } }];
-  assert.equal(navOf({ me, caps: ['read'], list })[0].b, 1);   // Home 숫자 = 내가 검토할 요청
+  assert.equal(navOf({ me, caps: ['read'], list })[0].b, 1);   // Home 숫자 = 내가 검토할 콘텐츠 (= Needs you)
   assert.doesNotMatch(read('shared/clia-nav.js'), /'\/campaign\/'/, 'no Requests item');
   for (const f of ['campaign/index.html', 'clia/index.html', 'archive/index.html', 'admin/accounts/index.html']) assert.match(read(f), /<script src="\/shared\/clia-nav\.js"><\/script>/, f);
   for (const f of ['campaign/index.html', 'clia/index.html', 'clia/clia-auth.js', 'admin/admin-shell.js', 'archive/index.html']) assert.doesNotMatch(read(f), /class="clia-rail-item/, f + ': no menu markup of its own');
@@ -97,18 +98,46 @@ test('Contents types are sub items under Contents in the left menu (open only on
   assert.match(src, /CliaNav\.mount\(\$\('rail'\), \{ cur: CONTENTS \? 'contents' : 'home', sub: CONTENTS \? navSub\(route\) : null/);
 });
 
-test('Home = one simple list (tabs, one row per request, one button when there is something to do); New request · Review on Home; old Requests addresses move to Home', () => {
+test('Home = G detailed table: 5 status boxes (filter, Needs you) + one row per content; colors, turn and next step from shared/status.js', () => {
   const src = camp();
   const vh = src.slice(src.indexOf('function vHome()'), src.indexOf('/* ── 요청자: 내 요청'));
-  // 단순한 Home (2026-12-17 장혁님): 탭 한 줄 · 요청 한 줄씩 · 할 일이 있을 때만 버튼 하나 · 큰 카드 · 표 · 진행 막대 없음
-  assert.match(vh, /\[\['you', ME\.canRequest \? 'To review' : 'In review'\], \['prod', 'In progress'\], \['done', 'Done'\], \['all', 'All'\]\]/, 'requester tabs');
-  assert.match(vh, /\[\['todo', 'To do'\], \['review', 'In review'\], \['done', 'Done'\], \['all', 'All'\]\]/, 'producer tabs');
-  assert.match(vh, /UI\.mineF = n\(first\) \? first : 'all';/, 'opens on what waits for you');
-  assert.doesNotMatch(vh, /See all|data-goreq|href="#requests"|<table|clia-card mk-pad|Last:/, 'no duplicate buttons, tables, big cards');
-  assert.match(src, /data-scopesel aria-label="Show"/, 'Mine / Everyone');
+  assert.match(vh, /class="clia-stat clia-tone-\$\{d\.tone\}" data-stf="\$\{s\}" aria-pressed="\$\{on\}"/, 'status boxes = filter buttons');
+  assert.match(vh, /<span class="you">Needs you<\/span>/);
+  assert.match(vh, /<th scope="col">Request<\/th><th scope="col">Content<\/th><th scope="col">Status<\/th><th scope="col">\$\{req \? 'Agency' : 'Requester'\}<\/th><th scope="col">Last update<\/th><th scope="col">Due<\/th><th scope="col" class="r">Next step<\/th>/, 'columns');
+  assert.match(vh, /data-late aria-pressed="\$\{L\}">Overdue only · \$\{lateN\}/, 'Overdue only toggle');
+  assert.doesNotMatch(vh, /data-minef|hm-tabs|Late</, 'no old tabs, no Late chip');
+  assert.match(src, /else if \(t\.dataset\.stf\) \{ UI\.stF = UI\.stF === t\.dataset\.stf \? null : t\.dataset\.stf;/, 'press again = off');
   assert.match(src, /r\[0\] === 'new' \? vNew\(\) : r\[0\] === 'review' \? vReview\(r\[1\]\) : vHome\(\)/, 'New request · Review inside Home');
   assert.match(src, /r\[0\] === 'work' && r\[1\] \? vWork\(r\[1\]\)/, 'producer: a row opens the request');
-  assert.match(src, /if \(r\[0\] === 'review' && !r\[1\]\) \{ UI\.mineF = 'you';/, 'old Review tab = Waiting for you filter');
+  assert.match(src, /if \(r\[0\] === 'review' && !r\[1\]\) \{ UI\.stF = 'in_review';/, 'old Review tab = In review box');
+  // 줄 만들기를 떼어 돌린다 (가짜 데이터)
+  const rowsOf = (view, me, list) => new Function('ME', 'LIST', 'UI', 'CliaStatus', 'role', 'scopeNow', 'latest', 'daysTo', 'bHref', 'KINDS',
+    src.slice(src.indexOf('const MON = '), src.indexOf('function vHome()')) + '\nreturn { rows: homeRows(), mdy, ago };')(
+    me, list, {}, STATUS, () => view, () => 'all', (ct) => ct.versions[ct.versions.length - 1], (s) => (s < '2026-12-18' ? -1 : 1),
+    (k, id) => (k === 'pdp' ? '/clia/' : `#b/${k}/${id}`), { banner: { label: 'Banner' }, gallery: { label: 'Gallery' }, pdp: { label: 'PDP' } });
+  const t = Date.now(), v = (n, extra = {}) => ({ n, at: t, comments: [], review: null, ...extra });
+  const LIST = [{ id: 'REQ-1', name: 'Fake promo', producer: 'Studio A', requester: { displayName: 'Tester' }, at: t, updated: t, mine: true, contents: {
+    banner: { status: 'in_review', due: '2026-12-20', draft: [], versions: [v(2)] },
+    gallery: { status: 'in_progress', due: '2026-12-22', draft: [{ at: t }], versions: [] },
+    pdp: { status: 'changes', due: '2026-12-16', draft: [], versions: [v(1, { comments: [{}, {}, {}], review: { at: t } })] } } }];
+  const req = rowsOf('requester', { canRequest: true }, LIST).rows;
+  assert.deepEqual(req.map((r) => [r.k, r.act, r.wait]), [['banner', 'Review', ''], ['gallery', '', "Agency's turn"], ['pdp', '', "Agency's turn"]]);
+  assert.equal(req[0].href, '#review/REQ-1');
+  assert.equal(req[2].upd, '3 changes asked'); assert.equal(req[2].late, true, 'overdue: changes past due');
+  assert.equal(req[0].late, false, 'in review is not late');
+  const prod = rowsOf('producer', { canProduce: true }, LIST).rows;
+  assert.deepEqual(prod.map((r) => [r.k, r.act, r.href]), [['banner', '', '#work/REQ-1'], ['gallery', 'Continue', '#b/gallery/REQ-1'], ['pdp', 'Fix', '/clia/']]);
+  assert.equal(prod[0].wait, "Requester's turn"); assert.equal(prod[0].who, 'Tester');
+  const viewer = rowsOf('requester', { canRequest: false }, LIST).rows;
+  assert.equal(viewer[0].act, '', 'viewer: no Review button'); assert.equal(viewer[0].wait, 'In review');
+  assert.equal(rowsOf('requester', {}, []).mdy('2026-12-19'), 'Dec 19');
+  // 칩 말 · 차례
+  assert.equal(STATUS.label(LIST[0].contents.banner), 'In review · v2');
+  assert.equal(STATUS.label(LIST[0].contents.gallery), 'Draft saved');
+  assert.deepEqual(STATUS.ORDER.map((s) => STATUS.S[s].tone), ['gray', 'blue', 'yellow', 'red', 'green']);
+  assert.deepEqual(STATUS.mine('requester'), ['in_review']);
+  assert.deepEqual(STATUS.BLOCKING, require('../campaigns-store.js').BLOCKING, 'server uses the same file');
+  assert.deepEqual(STATUS.next('approved', 'producer'), { wait: 'Done' });
   assert.match(src, /if \(MODE === 'requests'\) location\.replace\('\/home\/' \+ location\.hash\);/, '/campaign/#… → /home/#…');
   assert.match(src, /if \(r\[0\] === 'b' && !CONTENTS\) \{ location\.replace\('\/contents\/' \+ location\.hash\)/, '#b/… → /contents/#b/…');
   const pl = src.slice(src.indexOf('function pageLinks(root)'), src.indexOf('function chrome(route)'));

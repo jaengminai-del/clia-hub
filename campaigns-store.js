@@ -26,8 +26,9 @@ const fp = (...n) => path.join(DIR(), ...n);
 const bucket = () => require('./crawl-store');
 
 const KINDS = ['shopinshop', 'gallery', 'banner', 'pdp'];
-const STATUSES = ['not_started', 'in_progress', 'in_review', 'changes', 'approved'];
-const BLOCKING = ['not_started', 'in_progress', 'changes'];   // 캠페인 전체 승인을 막는 상태
+const STATUS = require('./shared/status.js');   // 상태 이름 · 차례 = 화면과 같은 파일 (2026-12-18)
+const STATUSES = STATUS.ORDER;
+const BLOCKING = STATUS.BLOCKING;   // 캠페인 전체 승인을 막는 상태 = 제작자 차례 (not_started · in_progress · changes)
 
 let D = null;          // { next, campaigns: [], inbox: [] }
 let loading = null;

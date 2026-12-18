@@ -1,6 +1,6 @@
 # Home 레이아웃 — 작업 이어하기 노트
 
-마지막 갱신: 2026-12-18 · PR #264 (브랜치 `claude/home-from-requests-1217`, base `staging`, Draft, **머지 금지**)
+마지막 갱신: 2026-12-18 (G 구현) · PR #264 (브랜치 `claude/home-from-requests-1217`, base `staging`, Draft, **머지 금지**)
 
 ## 새 세션 시작 전에 (꼭)
 - **클라우드 환경: `Janghyuk's Cloud`** 로 세션을 열 것. `Default` 환경에서는 하지 말 것.
@@ -43,15 +43,19 @@
 - `campaigns-store.js`: 콘텐츠 `status` = `not_started` · `in_progress` · `in_review` · `changes` · `approved`. Draft saved = `in_progress` + `draft.length > 0`. 버전 = `versions[].n`, 수정 요청 수 = 최신 버전 `comments.length`.
 - 상태 문자열이 `campaigns-store.js`, `campaign/index.html`(`cstat()`, `workBucket` 등)에 흩어져 있음. TypeScript 아님(JS).
 
-## 다음에 할 일 (사용자 답 기다리는 중)
-사용자에게 물어본 것: "규칙을 `clia-ui.css` 에 먼저 넣고, 그 규칙으로 G 를 Home 에 만들까요?"
-1. **글자·간격 규칙을 `shared/clia-ui.css` 에 추가** (지금은 색·둥글기·그림자·글꼴만 있고 크기/줄 간격/여백 규칙 없음. 화면마다 font-size 13가지 섞여 있음):
-   - `--clia-text-xs` 12/16 · `--clia-text-sm` 13/20 · `--clia-text-md` 14/20 · `--clia-text-lg` 16/24 · `--clia-text-xl` 28/32
-   - `--clia-space-*` 4 · 8 · 12 · 16 · 24 · 32
-   - 표: 줄 52px, 머리줄 40px, 한 줄 + `vertical-align: middle` + 넘치면 `…`
-2. **상태 표 한 곳으로**: `shared/status.js` (이름 · 색 · 누구 차례 · 다음 단계)를 만들고 서버와 화면이 같이 쓰기.
-3. **G 를 `campaign/index.html` 의 `vHome()` 에 구현** (지금 75d477c 의 단순 목록을 대체). 테스트(`tests/staging-home.test.cjs`, `tests/campaigns.test.cjs`) 갱신, 스크린샷 `docs/screens/` + PR 본문.
-- 단계 더 나누기(예: "Changes sent, 아직 안 열어봄", "Approved, 게시 대기")는 사용자가 원하면.
+## 2026-12-18 한 것 (G 를 Home 에)
+1. **글자·간격 규칙** `shared/clia-ui.css` `:root`: `--clia-text-xs` 12/16 · `-sm` 13/20 · `-md` 14/20 · `-lg` 16/24 · `-xl` 28/32 (`font: 600 var(--clia-text-sm) var(--clia-font)` 처럼 씀) · `--clia-space-1…6` = 4·8·12·16·24·32 · 상태 색 `--clia-tone-{gray,blue,yellow,red,green}-{bg,fg,dot}`.
+   공용 클래스: `.clia-chip` + `.clia-tone-*` (상태 칩) · `.clia-table` (머리줄 40 · 줄 52 · 한 줄 · 세로 가운데 · …) · `.clia-stats` / `.clia-stat` (상태 칸).
+2. **상태 한 곳** `shared/status.js` (이름 · 색 · 차례 · 힌트 · 버튼 말 · `label()` · `next()` · `mine()`). 서버 `campaigns-store.js` 의 STATUSES · BLOCKING 도 여기서. 화면 `ST` 이름도 여기서.
+3. **Home = G** (`campaign/index.html` `homeRows()` · `vHome()`): 상태 칸 5개(`data-stf`, 다시 누르면 해제, Needs you) · 콘텐츠 한 줄 표 · Overdue only · Show all · Mine/Everyone · 법인. 메뉴 Home 숫자 = Needs you 콘텐츠 수.
+   예전 `#review`(id 없음) → In review 칸. 탭(`mineF`) · `mineBucket` · `workBucket` 지움.
+4. 테스트 갱신 (`tests/staging-home.test.cjs` 에 줄 만들기 · 상태 파일 직접 돌리는 테스트). 스크린샷 `docs/screens/home-{requester,producer,requester-filter}-1218g.png` (가짜 데이터, API 를 Playwright 로 가로챔).
+- 전체 테스트: 357 중 실패 2 — `requests.test.cjs` auto crawl 은 이 변경 전에도 실패(이 환경 네트워크), `archive-backfill` 은 동시 실행 때만 실패(혼자 돌리면 통과).
+
+## 다음에 할 일
+- 사용자 화면 확인 → 피드백 반영.
+- 단계 더 나누기(예: "Changes sent, 아직 안 열어봄", "Approved, 게시 대기")는 사용자가 원하면 `shared/status.js` 에 추가.
+- 다른 화면(`vReview` · `vWork` 의 `rv-chip`)도 `.clia-chip` · 글자 토큰으로 옮길지는 사용자에게 물어볼 것.
 
 ## 검토 결과 메모
 - WeaveMind 의 언어 = **Weft** (Weave 아님). AI 작업 흐름용, Rust 바이너리로 컴파일, Docker 필요, "early, breaking changes still possible", 라이선스 O'Saasy(조건 미확인). → 상태 5–6개짜리 검토 흐름에는 과함. 비추천, 대신 `shared/status.js` 한 곳에 모으기를 제안함.

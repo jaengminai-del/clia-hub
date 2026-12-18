@@ -302,11 +302,11 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
   assert.match(html, /data-scopesel aria-label="Show"><option value="mine"/, 'Mine / Everyone');
   assert.match(html, /View only/, 'viewers only look');
-  assert.match(html, /data-minef=/);
-  // 2026-12-17: Home = 탭 한 줄 (할 일 먼저) + 요청 한 줄씩
-  assert.match(html, /UI\.mineF = n\(first\) \? first : 'all';/, 'Home opens on what waits for you');
+  // 2026-12-18: Home = G 안 — 상태 칸 5개 (거르기) + 콘텐츠 한 줄씩 표
+  assert.match(html, /data-stf="\$\{s\}"/, 'status boxes filter the table');
+  assert.match(html, /<script src="\/shared\/status\.js"><\/script>/, 'status names from the shared file');
   assert.doesNotMatch(html, /data-goreq|See all/, 'Home = the list itself — no links to another list (2026-12-17)');
-  assert.match(html, /homeList\(\)\.filter\(c => mineBucket\(c\) === 'you'\)/, 'Home badge = same requests as Home');
+  assert.match(html, /homeList\(\)\.reduce\(\(a, c\) => a \+ Object\.values\(c\.contents\)\.filter\(x => x\.status === 'in_review'\)\.length, 0\)/, 'Home badge = contents that wait for the requester (= Needs you)');
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
