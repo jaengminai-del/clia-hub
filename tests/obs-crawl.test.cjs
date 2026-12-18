@@ -1,0 +1,117 @@
+// 한 곳에서 크롤해서 나눠 주기 (2026-12-18): 요청 등록 → CLIA 공용 크롤 (campaigns-crawl.js) · CLIA 안의 OBS 빌더 → 같은 결과 (obs-crawl.js)
+// 진짜 크롤 · 진짜 OBS 없이 — 공용 크롤 입구(crawler-routes)와 OBS 서버를 가짜로.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const express = require('express');
+
+const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'obs-crawl-'));
+const slugify = (u) => u.replace(/^https?:\/\//, '').replace(/[^a-z0-9]+/gi, '-').replace(/-+$/, '').toLowerCase();
+const MIRROR = {
+  product_title: 'LG OLED evo C5 65 inch',
+  _gallery: [{ pc_url: 'https://www.lg.com/content/dam/a/gallery-1.jpg', role: 'content' }, { pc_url: 'https://www.lg.com/content/dam/a/gallery-2.jpg?x=1', role: 'content' }],
+  sections: [
+    { text: '## Perfect black\nSelf-lit pixels.', media: [{ pc_url: 'https://www.lg.com/content/dam/a/feature-1.jpg', role: 'content' }, { pc_url: 'https://www.lg.com/icons/a.svg', role: 'icon' }] },
+    { text: '## Specs\n- Size: 65', specs: [{ label: 'Size', value: '65' }], media: [{ pc_url: 'https://www.lg.com/content/dam/a/spec.jpg', role: 'content' }] },
+    { text: '## Gaming\nG-Sync.', media: [{ pc_url: 'https://www.lg.com/content/dam/a/gallery-1.jpg', role: 'content' }] },
+  ],
+  _feature_cards: [{ text: '## Sound', media: [{ pc_url: 'https://www.lg.com/content/dam/a/card.jpg', role: 'content' }] }],
+};
+const URL_READY = 'https://www.lg.com/th/tvs/oled65c5psa/';
+const URL_NEW = 'https://www.lg.com/th/tvs/oled55c5psa/';
+fs.mkdirSync(path.join(OUT, slugify(URL_READY)), { recursive: true });
+fs.writeFileSync(path.join(OUT, slugify(URL_READY), 'mirror.json'), JSON.stringify(MIRROR));
+
+const calls = [];
+let crawling = new Set(), crawlResult = null;
+const fakeCr = {
+  OUT_DIR: OUT, slugify, cleanUrl: (u) => String(u).trim(),
+  crawlingNow: (s) => crawling.has(s),
+  crawl: (url, o) => { calls.push({ url, o }); return crawlResult ? Promise.resolve(crawlResult) : new Promise(() => {}); },
+};
+const oc = require('../obs-crawl');
+oc._deps.cr = () => fakeCr;
+
+test('CLIA crawl result → OBS /api/crawl-page shape', () => {
+  const out = oc.toObs(MIRROR, URL_READY);
+  assert.equal(out.productName, 'LG OLED evo C5 65 inch');
+  assert.equal(out.modelName, 'OLED65C5PSA');
+  assert.deepEqual(out.images.slice(0, 2).map((i) => [i.context, i.fromGallery]), [['Gallery', true], ['Gallery', true]]);
+  assert.deepEqual(out.images.slice(2).map((i) => [i.url.split('/').pop(), i.context, i.body]),
+    [['feature-1.jpg', 'Perfect black', 'Self-lit pixels.'], ['card.jpg', 'Sound', undefined]], 'icons · spec tables · repeats are left out');
+  assert.deepEqual(out.features, ['Perfect black', 'Gaming', 'Sound'], 'headlines of image sections · no spec tables');
+});
+
+test('already crawled → answered from CLIA, no new crawl', async () => {
+  calls.length = 0;
+  const out = await oc.answer(URL_READY);
+  assert.equal(out.images.length, 4);
+  assert.equal(calls.length, 0);
+});
+
+test('not crawled yet → starts the shared crawl and lets OBS answer this time', async () => {
+  calls.length = 0; crawling = new Set(); crawlResult = null;
+  assert.equal(await oc.answer(URL_NEW), null);
+  assert.deepEqual(calls.map((c) => c.url), [URL_NEW]);
+});
+
+test('crawl already running (from the request) → waits for it', async () => {
+  calls.length = 0; crawling = new Set([slugify(URL_NEW)]); crawlResult = MIRROR;
+  const out = await oc.answer(URL_NEW);
+  assert.equal(out.modelName, 'OLED55C5PSA');
+  assert.equal(out.images.length, 4);
+  crawling = new Set(); crawlResult = null;
+});
+
+test('not LG.com · switched off → OBS answers', async () => {
+  calls.length = 0;
+  assert.equal(await oc.answer('https://example.com/x'), null);
+  process.env.OBS_SHARED_CRAWL = 'off';
+  try { assert.equal(await oc.answer(URL_READY), null); } finally { delete process.env.OBS_SHARED_CRAWL; }
+  assert.equal(calls.length, 0);
+});
+
+test('builder inside CLIA: /obs/api/crawl-page answered from CLIA, others relayed to OBS', async (t) => {
+  const seen = [];
+  const up = http.createServer((req, res) => { let b = ''; req.on('data', (d) => { b += d; }); req.on('end', () => { seen.push({ url: req.url, body: b }); res.setHeader('content-type', 'application/json'); res.end('{"images":[],"from":"obs"}'); }); });
+  await new Promise((r) => up.listen(0, '127.0.0.1', r));
+  process.env.OBS_UPSTREAM = `http://127.0.0.1:${up.address().port}`;
+  const app = express(); app.use(require('../obs-proxy').rootFallback); app.use(require('../obs-proxy').router);
+  const srv = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
+  t.after(() => { up.close(); srv.close(); delete process.env.OBS_UPSTREAM; });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const post = (p, url, ref) => fetch(base + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(ref ? { Referer: base + ref } : {}) }, body: JSON.stringify({ url }) }).then((r) => r.json());
+  const a = await post('/obs/api/crawl-page', URL_READY);
+  assert.equal(a.source, 'clia'); assert.equal(a.images.length, 4);
+  const b = await post('/api/crawl-page', URL_READY, '/obs/?from=clia');   // 서비스 워커 없는 옆 패널 — / 로 부른 것도
+  assert.equal(b.source, 'clia');
+  assert.equal(seen.length, 0, 'OBS was not asked');
+  const c = await post('/obs/api/crawl-page', 'https://example.com/x');
+  assert.equal(c.from, 'obs');
+  assert.deepEqual([seen[0].url, JSON.parse(seen[0].body).url], ['/api/crawl-page', 'https://example.com/x'], 'relayed with the same body');
+});
+
+test('request registered → products go to the shared crawl once', async () => {
+  const cc = require('../campaigns-crawl');
+  const started = [], saved = [];
+  cc._deps.cr = () => fakeCr;
+  cc._deps.cs = () => ({ save: () => saved.push(1) });
+  cc._deps.imports = () => ({ startFor: async (o) => { started.push(o); return { id: 'imp_x', rows: o.rows }; } });
+  cc._deps.match = async (corp, models) => ({ results: models.map((m) => (m === 'OLED77G5' ? { model: m, where: 'lg', url: 'https://www.lg.com/th/tvs/oled77g5psa/' } : { model: m, where: null })) });
+  const c = { id: 'REQ-9', corp: 'th', products: [{ model: 'OLED65C5PSA', url: URL_READY }, { model: 'OLED55C5PSA', url: URL_NEW }, { model: 'OLED77G5', url: '' }, { model: 'NOPE1', url: '' }] };
+  await cc.start(c, { id: 'u1' }, 'http://x');
+  assert.equal(started.length, 1);
+  assert.deepEqual(started[0].rows.map((r) => r.model), ['OLED55C5PSA', 'OLED77G5'], 'already crawled one is skipped · URL found for the model-only one');
+  assert.deepEqual(started[0].source, { campaign: 'REQ-9' });
+  assert.equal(c.crawl, 'imp_x');
+  assert.deepEqual(c.products.map((p) => cc.state(c, p)), ['ready', 'crawling', 'crawling', null]);
+  cc.done({ source: { campaign: 'REQ-9' }, rows: [{ state: 'failed', url: URL_NEW }] });
+  assert.equal(cc.state(c, c.products[1]), 'failed');
+  assert.equal(await cc.start(c, null, ''), null, 'only once per request');
+  process.env.CAMPAIGNS_AUTOCRAWL = 'off';
+  try { assert.equal(await cc.start({ id: 'REQ-10', corp: 'th', products: [{ model: 'A1', url: URL_NEW }] }), null); } finally { delete process.env.CAMPAIGNS_AUTOCRAWL; }
+  assert.equal(started.length, 1);
+});

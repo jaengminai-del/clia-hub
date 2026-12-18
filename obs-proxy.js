@@ -47,6 +47,9 @@ router.get(['/obs/__clia_sw.js', '/obs/__clia_boot.html'], (req, res) => {
   res.sendFile(path.join(EMBED, path.basename(req.path)));
 });
 
+// OBS 빌더가 제품을 부를 때 (POST /api/crawl-page) CLIA 공용 크롤 결과로 답한다 — 못 하면 아래 중계로 (obs-crawl.js, 2026-12-18)
+router.post('/obs/api/crawl-page', express.json({ limit: '64kb' }), (req, res, next) => require('./obs-crawl').route(req, res, next));
+
 router.all(/^\/obs(\/.*)?$/, express.raw({ type: () => true, limit: '20mb' }), async (req, res) => {
   const rest = req.url.replace(/^\/obs/, '') || '/';   // req.url — rootFallback 이 돌린 주소도 (originalUrl 은 처음 주소)
   if (!rest.startsWith('/') || rest.startsWith('//')) return res.sendStatus(400);

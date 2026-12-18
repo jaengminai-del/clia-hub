@@ -109,7 +109,8 @@ function view(c, who) {
       versions: ct.versions.map(({ byId, ...v }) => ({ ...v, files: v.files.map(fileOut), comments: v.comments.map(({ byId, ...m }) => ({ ...m, mine: byId === who.id })) })) };
   }
   const { undo, ...rest } = c;
-  return { ...rest, contents, canUndo: (undo || []).some((u) => u.byId === who.id), mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
+  const crawl = require('./campaigns-crawl');
+  return { ...rest, products: (c.products || []).map((p) => ({ ...p, crawl: crawl.state(c, p) })), contents, canUndo: (undo || []).some((u) => u.byId === who.id), mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
 }
 function me(who) {
   const k = kindOf(who.role);
@@ -198,6 +199,9 @@ router.post('/api/v1/campaigns', async (req, res) => {
   const a = actorOf(who), c = cs.create(a, f);
   notify(c, 'registered', await producersOf(c), a, Object.keys(c.contents));
   res.status(201).json({ campaign: view(c, who) });
+  // 제품을 CLIA 공용 크롤로 한 번 — 허브 · PDP · CLIA 안의 OBS 빌더가 같은 결과를 쓴다 (campaigns-crawl.js, 2026-12-18)
+  require('./campaigns-crawl').start(c, { id: who.id, name: who.name, email: who.email, lang: who.lang },
+    (process.env.PUBLIC_BASE_URL || `${req.protocol}://${req.get('host')}`).replace(/\/$/, '')).catch((e) => console.warn('[campaigns] auto crawl', c.id, e.message));
 });
 router.patch('/api/v1/campaigns/:id', async (req, res) => {
   if (!canRequest(req.user)) return err(res, 403, 'requester_only');
