@@ -914,6 +914,7 @@ async function obsEmbedOpen() {
     api(`/api/v1/campaigns/${c.id}/obs-products?models=${encodeURIComponent(one.map(p => p.model).join(','))}`).then(j => j.products, () => ({})),
     ct.works && ct.works[slot || '_'] ? api(obsQs(c.id, kind, slot)).then(j => j.work, () => null) : null]);
   const draft = saved && saved.builder === OBS_BUILDER[kind] ? { schemaVersion: saved.schemaVersion, payload: saved.payload } : null;
+  // 템플릿은 Default 하나 (2026-12-18 장혁님 「Keep Default only」 — embed 에는 템플릿 고르기 화면 없음. 예전 방식으로 돌아간 때만 OBS 가 고르기를 보여 준다)
   obsPost({ type: 'open', builder: OBS_BUILDER[kind], title: draftName(), slotId: 'default', urls: one.map(p => p.url).filter(Boolean), products: prods, ...(draft ? { draft } : {}) });
   UI.resumed = !!draft; loadDone();
   if (draft) toast(ct.status === 'changes' ? `Opened your last work (v${latest(ct).n}) · fix the pins in To fix` : 'Opened your saved work');
