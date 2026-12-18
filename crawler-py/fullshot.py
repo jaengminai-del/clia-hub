@@ -51,7 +51,10 @@ STEALTH = """() => {
   const q = window.navigator.permissions.query;
   window.navigator.permissions.query = (p) => p.name === 'notifications' ? Promise.resolve({ state: 'denied' }) : q(p);
 }"""
-BLOCKED_REQUESTS = ["genesys", "liveperson", "salesforceliveagent", "adobe-privacy", "chatbot", "proactive-chat"]
+# 채팅 · 추적. 추적은 화면에 아무것도 그리지 않는데 페이지마다 lg.com 요청 20개쯤을 써서 자리(초당 8)를 먹었다 (2026-12-18 실측):
+#   sst.lg.com/g/collect (서버 쪽 GA) · /p8qqb33/ · /tz2tlz5/ (lg.com 안의 GTM · 광고 전환 프록시)
+BLOCKED_REQUESTS = ["genesys", "liveperson", "salesforceliveagent", "adobe-privacy", "chatbot", "proactive-chat",
+                    "sst.lg.com/", "lg.com/p8qqb33/", "lg.com/tz2tlz5/", "googletagmanager.com", "google-analytics.com", "doubleclick.net"]
 BROWSER_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--disable-background-networking",
                 "--disable-sync", "--disable-translate", "--disable-default-apps", "--disable-blink-features=AutomationControlled"]
 
