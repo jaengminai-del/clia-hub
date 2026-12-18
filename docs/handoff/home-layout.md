@@ -1,0 +1,58 @@
+# Home 레이아웃 — 작업 이어하기 노트
+
+마지막 갱신: 2026-12-18 · PR #264 (브랜치 `claude/home-from-requests-1217`, base `staging`, Draft, **머지 금지**)
+
+## 새 세션 시작 전에 (꼭)
+- **클라우드 환경: `Janghyuk's Cloud`** 로 세션을 열 것. `Default` 환경에서는 하지 말 것.
+- 같은 브랜치 `claude/home-from-requests-1217` 에서 이어서 커밋. PR #264 에 커밋으로 추가, 머지는 사용자가 말할 때만.
+- 먼저 읽기: 이 파일 → `docs/handoff/requests.md` → PR #264 본문의 분류 표.
+- 규칙 (requests.md 와 같음): 가짜 데이터만, 실제 계정·비밀번호·ID·메일 주소를 코드/테스트/PR 에 넣지 말 것. main·production 건드리지 말 것. OBS 저장소(lg-retail-obs-content-builder) 수정 금지. UI 문구는 영어.
+- 테스트: `node --test --test-concurrency=3 tests/*.test.cjs` (동시 실행 기본값이면 메모리 부족으로 죽음). 마지막 결과 356 pass.
+
+## PR #264 에 들어간 것 (커밋 순서)
+1. `e61a211` 왼쪽 메뉴를 `shared/clia-nav.js` 한 곳으로 (Home · Contents ▸ · PDP Clinic · Admin ▸). 모든 페이지가 같은 코드 사용.
+2. `cd38ddf` Requests 를 Home 에 합침. `/campaign/#…` → `/home/#…` 로 넘김.
+3. `3584e77` requests.md 메모.
+4. `54e4946` PDP builder 없앰. `/contents/#b/pdp` 와 요청 안의 PDP Open → `/clia/`.
+5. `b275019` 왼쪽 메뉴 하위 항목 열고 닫기 (localStorage `clia-nav-open`).
+6. `75d477c` "단순한 Home" (탭 한 줄 + 요청 한 줄). **사용자가 마음에 안 든다고 함** → 아래 G 안으로 바꿀 예정.
+
+## 지금 하던 것: Home 레이아웃 고르기
+디자인 캔버스 (사용자 계정의 비공개 아티팩트): https://claude.ai/artifact/BryJQD96fVEq75Zn2HAaiM
+- 윗줄 = 요청자 Home, 아랫줄 = 제작자 Home. 안 A–G. 데이터는 전부 가짜.
+  - A Start here (큰 카드 1개) · B Board (칸 3개) · C Inbox (목록 + 오른쪽 상세) · D 숫자 칸 + 표 · E 마감일별 · F D + 보기 전환(Table / Board / By due date)
+  - **G Detailed table ← 사용자가 가장 마음에 들어 한 방향.** 지금 다듬는 중.
+- 캔버스 파일은 아티팩트 안 `project/*.dc.html` (예: `project/Detail.dc.html`). 새 세션에서 `read_file` 로 읽을 수 있음. 만들 때 쓴 스크립트는 이전 세션 임시 폴더에 있어서 사라짐.
+
+### G 안 내용 (Home 에 만들 것)
+- **맨 위 상태 칸 5개** (누르면 그 상태만 보기, 다시 누르면 해제): Not started · In progress · In review · Changes requested · Approved. 내 차례인 칸에 「Needs you」 표시.
+  - 요청자 차례: In review. 제작자 차례: Not started · In progress · Changes requested.
+- **표: 한 줄 = 콘텐츠 하나** (상태가 요청이 아니라 콘텐츠마다 있으므로). 칸: Request · Content · Status · Agency(제작자 화면은 Requester) · Last update · Due · Next step.
+- **상태 칩 색**: Not started 회색 · In progress/Draft saved 파랑 · In review · vN 노랑 · Changes requested 빨강 · Approved · vN 초록.
+- Next step: 할 일이 있으면 버튼(Review · Fix · Continue · Start), 없으면 "Agency's turn" / "Requester's turn" / "Done".
+- 정렬: 내 할 일 → 진행 중 → 완료, 같은 그룹 안에서는 마감 빠른 순. 마감 지난 날짜는 빨간 굵은 글씨. 「Overdue only」 토글.
+- Requester / Producer 전환, New request 버튼(요청자만)은 그대로.
+
+### 사용자 피드백 (12/17–18, 반영 완료된 것 포함)
+- 단순한 목록(75d477c)은 별로. 표 형식이 좋음, 더 자세하게.
+- 상태를 더 구체적으로, 색 칩으로. "With requester" 같은 애매한 말 싫음.
+- 단계가 3개뿐이면 부족 (초안, 수정 요청 등).
+- **텍스트 정렬이 안 맞음 → 모든 칸 한 줄, 세로 가운데 정렬.** (G 에 반영. 마지막 수정—Late 칩 제거, Next step 문구—은 화면 확인 안 함)
+
+### 실제 상태 값 (서버)
+- `campaigns-store.js`: 콘텐츠 `status` = `not_started` · `in_progress` · `in_review` · `changes` · `approved`. Draft saved = `in_progress` + `draft.length > 0`. 버전 = `versions[].n`, 수정 요청 수 = 최신 버전 `comments.length`.
+- 상태 문자열이 `campaigns-store.js`, `campaign/index.html`(`cstat()`, `workBucket` 등)에 흩어져 있음. TypeScript 아님(JS).
+
+## 다음에 할 일 (사용자 답 기다리는 중)
+사용자에게 물어본 것: "규칙을 `clia-ui.css` 에 먼저 넣고, 그 규칙으로 G 를 Home 에 만들까요?"
+1. **글자·간격 규칙을 `shared/clia-ui.css` 에 추가** (지금은 색·둥글기·그림자·글꼴만 있고 크기/줄 간격/여백 규칙 없음. 화면마다 font-size 13가지 섞여 있음):
+   - `--clia-text-xs` 12/16 · `--clia-text-sm` 13/20 · `--clia-text-md` 14/20 · `--clia-text-lg` 16/24 · `--clia-text-xl` 28/32
+   - `--clia-space-*` 4 · 8 · 12 · 16 · 24 · 32
+   - 표: 줄 52px, 머리줄 40px, 한 줄 + `vertical-align: middle` + 넘치면 `…`
+2. **상태 표 한 곳으로**: `shared/status.js` (이름 · 색 · 누구 차례 · 다음 단계)를 만들고 서버와 화면이 같이 쓰기.
+3. **G 를 `campaign/index.html` 의 `vHome()` 에 구현** (지금 75d477c 의 단순 목록을 대체). 테스트(`tests/staging-home.test.cjs`, `tests/campaigns.test.cjs`) 갱신, 스크린샷 `docs/screens/` + PR 본문.
+- 단계 더 나누기(예: "Changes sent, 아직 안 열어봄", "Approved, 게시 대기")는 사용자가 원하면.
+
+## 검토 결과 메모
+- WeaveMind 의 언어 = **Weft** (Weave 아님). AI 작업 흐름용, Rust 바이너리로 컴파일, Docker 필요, "early, breaking changes still possible", 라이선스 O'Saasy(조건 미확인). → 상태 5–6개짜리 검토 흐름에는 과함. 비추천, 대신 `shared/status.js` 한 곳에 모으기를 제안함.
+- 스테이징 실화면은 이 환경에서 접속이 막혀 못 봄. 캡처는 로컬 서버 + 가짜 계정으로.
