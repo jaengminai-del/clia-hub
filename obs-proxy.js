@@ -146,7 +146,11 @@ function fromObs(req) {
 function rootFallback(req, res, next) {
   const p = req.path;
   if (p === '/obs' || p.startsWith('/obs/')) return next();
-  if (p.startsWith('/assets/') || fromObs(req)) req.url = '/obs' + req.url;
+  // 같은 주소가 어느 화면에서 불렀냐에 따라 CLIA 것 · OBS 것이 될 수 있다 → 캐시가 섞이지 않게 Vary: Referer (2026-12-18 보안 리뷰).
+  //   /assets 는 늘 OBS 라 필요 없다. OBS 로 돌린 요청과, OBS 와 겹치는 CLIA 경로(/fonts · /api) 응답 모두에 붙인다
+  if (p.startsWith('/assets/')) req.url = '/obs' + req.url;
+  else if (fromObs(req)) { res.vary('Referer'); req.url = '/obs' + req.url; }
+  else if (p.startsWith('/fonts/') || p.startsWith('/api/')) res.vary('Referer');
   next();
 }
 

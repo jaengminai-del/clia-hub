@@ -94,7 +94,8 @@ test('warm(): template images whose names are built at runtime (St=i=>`/thumbnai
 test('browser without service workers (Claude app side panel): boot page goes on, server sends OBS root requests to /obs/', () => {
   const boot = fs.readFileSync(path.join(ROOT, 'obs-embed', '__clia_boot.html'), 'utf8');
   assert.match(boot, /dataset\.cliaBoot = 'nosw';\s*go\(\);/);
-  const run = (url, referer) => { const req = { url, path: url.split('?')[0], headers: { host: 'clia.test', ...(referer ? { referer } : {}) } }; let called = false; obs().rootFallback(req, {}, () => { called = true; }); assert.ok(called); return req.url; };
+  const vary = [];
+  const run = (url, referer) => { const req = { url, path: url.split('?')[0], headers: { host: 'clia.test', ...(referer ? { referer } : {}) } }; let called = false; obs().rootFallback(req, { vary: (h) => vary.push(url + ' ' + h) }, () => { called = true; }); assert.ok(called); return req.url; };
   assert.equal(run('/assets/index-abc.js'), '/obs/assets/index-abc.js', '/assets is never CLIA');
   assert.equal(run('/api/templates?x=1', 'https://clia.test/obs/?from=clia'), '/obs/api/templates?x=1', 'OBS screen calls its API');
   assert.equal(run('/fonts/LG.woff2', 'https://clia.test/assets/index-abc.css'), '/obs/fonts/LG.woff2', 'font from OBS stylesheet');
@@ -104,6 +105,9 @@ test('browser without service workers (Claude app side panel): boot page goes on
   assert.equal(run('/api/v1/me'), '/api/v1/me', 'no referer: untouched');
   assert.equal(run('/api/x', 'https://evil.test/obs/'), '/api/x', 'other host: untouched');
   assert.equal(run('/obs/assets/a.js', 'https://clia.test/obs/'), '/obs/assets/a.js', 'already /obs');
+  // 같은 주소가 출처에 따라 다른 파일 → 캐시가 섞이지 않게 (보안 리뷰 2026-12-18)
+  assert.ok(vary.includes('/fonts/LG.woff2 Referer') && vary.includes('/fonts/clia.woff2 Referer') && vary.includes('/api/v1/campaigns Referer'), vary.join(' | '));
+  assert.ok(!vary.some((v) => v.startsWith('/assets/')), '/assets is always OBS');
   const page = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
   assert.match(page, /chrome\(r\);\n  if \(ME && ME\.canProduce\) warmObs\(\);/, 'Home warms the builder too');
   assert.match(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), /rootFallback\);[^\n]*\napp\.use\(require\('\.\/auth\/guard'\)/, 'before the guard');
