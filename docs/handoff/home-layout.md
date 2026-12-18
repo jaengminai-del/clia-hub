@@ -86,3 +86,12 @@
 - 메뉴는 왼쪽 그대로 (장혁님 결정 — DS 가로 메뉴 안 씀).
 - Home 오른쪽 버튼 · 필터를 한 크기로: New request · Mine/Everyone · Overdue only · Show all · 표의 Review/Fix/Continue/Start
   = 높이 36 · 14/20 · 굵기 500 · 좌우 16 · 알약 (전엔 36/34/32 · 500/600/400 · 18/16/12 로 제각각). 규칙 한 줄 `campaign/index.html` `.hm-hd .clia-btn, …`.
+
+## 2026-12-18 (5) Contents 에 같은 규칙
+
+- `campaign/index.html` 의 `body.mk-contents …` 한 묶음 — Contents 화면에만 걸린다(Home · 검수 화면은 그대로).
+- 빌더 위 바: 높이 56 · 좌우 24, 버튼 · 요청 선택 · ⋯ = 36 / 14·20 / 500 / 좌우 16 / 알약, 제목 16/24.
+- 상태 칩 = Home 칩(`tchip` → `.clia-chip clia-tone-*`), 마감 칩 12/16 보통 굵기.
+- Output 서랍: 폭 360, 안쪽 24, 제목 16/24, 파일 줄 14/20 · 여백 12/16, 보조 글 12/16, 줄 사이 12.
+- 전체 화면(`mk-full`)일 때 위 바 0 · 빌더/서랍 56 부터.
+- 스크린샷 `docs/screens/contents-1218.png`.

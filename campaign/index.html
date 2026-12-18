@@ -96,6 +96,24 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 .mk-obsact{display:flex;gap:8px;align-items:center;flex:none}
 .mk-obsact:empty{display:none}
 .mk-vsep{width:1px;height:24px;background:var(--clia-gray-200);flex:none}
+/* Contents = Home 규칙 (장혁님 2026-12-18 「Apply to Contents」): 버튼 · 선택 36 / 14·20 / 500 / 좌우 16 / 알약, 칩 = Home 칩(.clia-chip), 글자 = Figma 크기 */
+body.mk-contents .mk-bbar{height:56px;padding:0 var(--clia-space-5);gap:var(--clia-space-3)}
+body.mk-contents .mk-bbar .ttl{font:700 var(--clia-text-lg) var(--clia-font)}
+body.mk-contents #obsHost,body.mk-contents .mk-drawer{top:120px}
+body.mk-contents.mk-full #obsHost,body.mk-contents.mk-full .mk-drawer{top:56px}
+body.mk-contents .mk-bbar .clia-btn,body.mk-contents .mk-bbar .clia-select,body.mk-contents .mk-drawer .det-btn{box-sizing:border-box;height:36px!important;padding:0 var(--clia-space-4);border-radius:999px;font:500 var(--clia-text-md) var(--clia-font)!important}
+body.mk-contents .mk-bbar .clia-btn[data-more]{width:36px;padding:0;justify-content:center;font-size:18px!important}
+body.mk-contents .mk-due{height:auto;padding:var(--clia-space-1) var(--clia-space-2);font:400 var(--clia-text-xs) var(--clia-font)}
+body.mk-contents .mk-drawer{width:360px}
+body.mk-contents .mk-drawer .clia-card-hd{padding:var(--clia-space-4) var(--clia-space-5)}
+body.mk-contents .mk-drawer .clia-card-hd b{font:700 var(--clia-text-lg) var(--clia-font)}
+body.mk-contents .mk-drawer .mk-pad{padding:var(--clia-space-5)}
+body.mk-contents .mk-drawer .mk-outlist{gap:var(--clia-space-3)!important}
+body.mk-contents .mk-drawer .mk-label{font:600 var(--clia-text-xs) var(--clia-font);letter-spacing:var(--clia-label-spacing)}
+body.mk-contents .mk-drawer .mk-file{padding:var(--clia-space-3) var(--clia-space-4);gap:var(--clia-space-3);font:400 var(--clia-text-md) var(--clia-font)}
+body.mk-contents .mk-drawer .mk-file b{font-weight:500}
+body.mk-contents .mk-drawer .mk-note{font:400 var(--clia-text-xs) var(--clia-font)}
+body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--clia-text-md) var(--clia-font)}
 @media (prefers-reduced-motion:reduce){.mk-drawer{transition:none}.mk-spin{animation:none}}
 /* 지금 할 일 한 줄 (2026-12-16 3번) */
 .mk-next{display:flex;align-items:center;gap:14px;padding:16px 20px;margin-bottom:16px;border:1px solid var(--clia-gray-200);border-radius:var(--clia-radius);background:#fff}
@@ -203,6 +221,7 @@ const fmt = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDat
 const md = s => { if (!s) return '—'; const [, m, d] = String(s).split('-'); return `${+m}/${+d}`; };
 const latest = ct => ct.versions[ct.versions.length - 1];
 const chip = s => `<span class="rv-chip ${ST[s][1]}">${ST[s][0]}</span>`;
+const tchip = s => `<span class="clia-chip clia-tone-${CliaStatus.S[s].tone}"><i></i>${ST[s][0]}</span>`;   // Home 과 같은 칩 (Contents 빌더 바)
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
 
 async function api(path, { method = 'GET', body, raw, type } = {}) {
@@ -556,9 +575,9 @@ ${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK'
     + v.comments.map((m, i) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${i + 1}</span><span>${esc(m.text)}</span></div>`).join('') + (v.review && v.review.note ? `<div class="mk-file" style="justify-content:flex-start"><span class="mk-note">Note</span><span>${esc(v.review.note)}</span></div>` : '') : '';
   const prods = c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('');
   const sendB = ME.canProduce ? `<button class="clia-btn ${B.obs ? 'sm ' : ''}primary" type="button" data-send ${ready ? '' : 'disabled'}>Send for review · v${(v ? v.n : 0) + 1}</button>` : '';
-  const outBody = `${fix ? `<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
+  const outBody = `${fix ? `<div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
 ${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0">${ct.status === 'approved' ? 'Approved — nothing to change.' : 'In review — wait for the requester.'}</div>` : ''}
-<div class="mk-pad" style="display:flex;flex-direction:column;gap:8px">${locked ? '' : `<label class="mk-drop" data-drop>Drop PNG / ZIP<br><span class="mk-note">${B.obs ? 'or Download in the builder — it lands here' : 'exported from CLIA PDP'}</span><input type="file" accept="image/png,image/jpeg,image/webp,.zip" multiple hidden data-up></label>`}${rows}</div>`;
+<div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${locked ? '' : `<label class="mk-drop" data-drop>Drop PNG / ZIP<br><span class="mk-note">${B.obs ? 'or Download in the builder — it lands here' : 'exported from CLIA PDP'}</span><input type="file" accept="image/png,image/jpeg,image/webp,.zip" multiple hidden data-up></label>`}${rows}</div>`;
   const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
   if (B.obs) {   // CLIA 안에 OBS (iframe 은 #obsHost 에 두고 다시 그려도 그대로 — 빌더 안 작업이 날아가지 않게)
     const I = (k, val) => `<span><span class="k">${k}</span> <b>${val}</b></span>`;
@@ -567,7 +586,7 @@ ${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0
     // 위 바는 꼭 필요한 것만 (7번): 캠페인 · OBS 버튼 · 결과물 · 보내기. 나머지(기간 · 제품 · URL 복사 · 전체 화면)는 ⋯ 안에
     const menu = UI.more ? `<div class="mk-menu" role="menu" style="width:340px"><div class="inf">${c.brief ? `<span><span class="k">Brief</span><p class="mk-brief" style="font-size:13px;max-height:180px;overflow:auto;margin-top:4px">${esc(c.brief)}</p></span>` : ''}${(c.refs || []).length ? `<span class="mk-refs" style="margin:0">${c.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('')}</span>` : ''}${I('Due', md(ct.due))}${c.start ? I('Campaign', `${md(c.start)} – ${md(c.end)}`) : ''}${I('Market', esc(c.market))}${I('Size', esc(KINDS[kind].hint))}<span><span class="k">Products</span> ${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join(' ')}</span></div>
 <button type="button" role="menuitem" data-fillurls>Fill product URLs in the builder</button><button type="button" role="menuitem" data-copyurls>Copy product URLs</button><button type="button" role="menuitem" data-full>${UI.full ? 'Exit full screen' : 'Full screen'}</button></div>` : '';
-    return `<div class="mk-bbar">${CONTENTS ? '' : `<a class="clia-btn sm" href="#work/${c.id}">← My work</a>`}<b class="ttl">${B.title}</b>${chip(ct.status)}${due(ct)}
+    return `<div class="mk-bbar">${CONTENTS ? '' : `<a class="clia-btn sm" href="#work/${c.id}">← My work</a>`}<b class="ttl">${B.title}</b>${tchip(ct.status)}${due(ct)}
 <select class="clia-input clia-select" data-bcamp style="width:220px;height:32px;font-size:13px;flex:none" aria-label="Request">${opts}</select>
 <span style="flex:1"></span><span class="mk-obsact" id="obsAct"></span>
 <button class="clia-btn sm${UI.drawer ? ' on' : ''}" type="button" data-drawer aria-expanded="${UI.drawer}">Output ${filled} / ${slots.length}${bad ? ' · !' : ''}${fix ? ' · To fix' : ''}</button>
