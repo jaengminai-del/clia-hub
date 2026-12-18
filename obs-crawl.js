@@ -8,19 +8,19 @@
  *   OBS 응답 모양 (OBS 화면 코드에서 읽음): { images:[{ url, context, body?, fromGallery? }], modelName?, productName?, features?:[문구] }
  *     - images: OBS 이미지 고르기는 첫 장 + context 가 있는 것만 보이고, 'Gallery only' 는 fromGallery 만 본다
  *     - features: OBS 는 앞 3개를 '• 문구' 줄로 쓴다
- * 크롤 결과가 아직 없으면
- *   - 이미 크롤 중이면 WAIT_MS 까지 기다렸다 답한다
- *   - 아니면 OBS 서버로 넘긴다 (빌더가 멈추지 않게). 그 주소가 이 사람이 볼 수 있는 요청의 제품이면(campaigns-crawl.js requested)
- *     공용 크롤도 뒤에서 시작한다 — 아무 주소나 크롤하지 않는다 (요청 크롤 줄을 막지 않고, 다른 법인 제품이 허브에 들어가지 않게, 리뷰 2026-12-18)
- *   - 결과에 그림이 하나도 없어도 OBS 서버로 넘긴다
- * 크롤 결과가 MAX_AGE_DAYS(기본 30일)보다 오래되면 쓰지 않고 OBS 서버로 넘긴다 (LG.com 이 바뀌었을 수 있다) — 요청 제품이면 다시 크롤한다.
+ * 요청 제품 (이 사람이 볼 수 있는 요청 · campaigns-crawl.js requested) 또는 이미 크롤 중인 주소 — OBS 서버로 넘기지 않는다 (2026-12-18 장혁님):
+ *   LG.com 화이트리스트는 CLIA 크롤뿐이라 OBS 서버 크롤은 403 이 난다. 요청 등록 때 CLIA 가 이미 크롤하므로 OBS 가 다시 크롤할 이유가 없다.
+ *   - 결과가 없거나 MAX_AGE_DAYS(기본 30일)보다 오래됐으면 공용 크롤(합류 · 오래됐으면 다시)을 WAIT_MS(기본 120초)까지 기다린다
+ *   - 다시 크롤이 안 되면 예전 결과라도 준다. 아무것도 없으면 { error } 로 답한다 (503 아직 크롤 중 · 502 못 받음) — OBS 화면이 그 문구를 보여 준다
+ * 요청에 없는 주소 — 크롤하지 않고 예전처럼 OBS 서버로 넘긴다 (화이트리스트 크롤을 아무 주소에나 쓰지 않게, 리뷰 2026-12-18).
+ * 결과에 그림이 하나도 없으면 요청 제품은 502, 그 밖은 OBS 서버로.
  * OBS_SHARED_CRAWL=off 로 끈다 (그러면 예전처럼 늘 OBS 서버로).
  */
 const fs = require('fs');
 const path = require('path');
 
 const on = () => !/^(0|off|no|false)$/i.test(String(process.env.OBS_SHARED_CRAWL || '').trim());
-const WAIT_MS = () => Math.max(0, parseInt(process.env.OBS_SHARED_CRAWL_WAIT_MS, 10) || 30 * 1000);
+const WAIT_MS = () => Math.max(0, parseInt(process.env.OBS_SHARED_CRAWL_WAIT_MS, 10) || 120 * 1000);   // 요청 제품 크롤을 기다리는 최대 시간
 const MAX_AGE_MS = () => Math.max(1, parseFloat(process.env.OBS_SHARED_CRAWL_MAX_AGE_DAYS) || 30) * 864e5;
 const LG = /^https:\/\/(www\.)?lg\.com\/[a-z]{2}(_[a-z]{2})?\//i;
 const deps = {
@@ -73,7 +73,11 @@ function crawledAt(slug) {
   try { return fs.statSync(path.join(dir, 'mirror.json')).mtimeMs; } catch (_) { return 0; }
 }
 
-/** 공용 크롤 결과로 답할 수 있으면 응답 본문, 아니면 null (→ OBS 서버로). who = 로그인한 계정 (새 크롤을 시작해도 되는지) */
+/** 공용 크롤 결과로 답할 수 있으면 응답 본문, 아니면 null (→ OBS 서버로), 요청 제품인데 못 받았으면 { error, status }.
+ *  who = 로그인한 계정 (새 크롤을 시작해도 되는지)
+ *  요청 제품은 OBS 서버로 넘기지 않는다 (2026-12-18 장혁님): LG.com 화이트리스트는 CLIA 크롤뿐이라 OBS 서버 크롤은 403 —
+ *  등록 때 CLIA 가 이미 크롤하니 그 결과를 기다리고, 못 받으면 그렇다고 말한다. 요청에 없는 주소는 예전처럼 OBS 서버가 답한다 */
+const TIMEOUT = Symbol('timeout');
 async function answer(rawUrl, who) {
   if (!on()) return null;
   const cr = deps.cr();
@@ -81,25 +85,21 @@ async function answer(rawUrl, who) {
   if (!LG.test(url)) return null;
   const slug = cr.slugify(url);
   let mirror = readMirror(slug);
-  if (mirror && Date.now() - crawledAt(slug) > MAX_AGE_MS()) {   // 오래된 결과 — 이번엔 OBS 가 새로, 요청 제품이면 공용 크롤도 새로
-    if (!cr.crawlingNow(slug) && deps.requested(url, who)) cr.crawl(url, { force: true }).catch((e) => console.warn('[obs] shared recrawl', url, e.message));
-    return null;
-  }
-  if (!mirror) {
-    const already = cr.crawlingNow(slug);   // 요청 등록 때 시작한 크롤 등 — 끝나기를 잠깐 기다린다
-    if (!already && !deps.requested(url, who)) return null;   // 요청에 없는 주소는 크롤하지 않는다 — OBS 서버가 답한다
-    const job = cr.crawl(url);   // 공용 입구 — 크롤 중이면 그 작업에 합류, 아니면 새로 (결과는 허브 · PDP 도 같이 쓴다)
-    job.catch((e) => console.warn('[obs] shared crawl', url, e.message));
-    if (already && WAIT_MS() > 0) {
-      let tm;
-      mirror = await Promise.race([job.catch(() => null), new Promise((r) => { tm = setTimeout(() => r(null), WAIT_MS()); })]);
-      clearTimeout(tm);
-    }
-    if (!mirror) mirror = readMirror(slug);
-    if (!mirror) return null;
-  }
-  const out = toObs(mirror, url);
-  return out.images.length ? out : null;
+  const stale = !!mirror && Date.now() - crawledAt(slug) > MAX_AGE_MS();
+  if (mirror && !stale) { const out = toObs(mirror, url); return out.images.length ? out : null; }
+  const running = cr.crawlingNow(slug);   // 요청 등록 때 시작한 크롤 등
+  if (!running && !deps.requested(url, who)) return null;   // 요청에 없는 주소는 크롤하지 않는다 — OBS 서버가 답한다
+  // 공용 입구 — 크롤 중이면 그 작업에 합류, 아니면 새로 (오래된 결과면 다시). 결과는 허브 · PDP 도 같이 쓴다
+  const job = cr.crawl(url, stale && !running ? { force: true } : undefined);
+  let tm;
+  const got = await Promise.race([job.then((m) => m || readMirror(slug), (e) => { console.warn('[obs] shared crawl', url, e.message); return null; }),
+    new Promise((r) => { tm = setTimeout(() => r(TIMEOUT), WAIT_MS()); })]);
+  clearTimeout(tm);
+  const fresh = got && got !== TIMEOUT ? got : null;
+  const use = fresh || mirror;   // 다시 크롤이 안 되면 예전 결과라도 (OBS 서버로 넘기면 403)
+  if (use) { const out = toObs(use, url); if (out.images.length) { if (!fresh) console.warn('[obs] serving an old CLIA crawl', url); return out; } }
+  if (got === TIMEOUT) return { status: 503, error: 'CLIA is still getting this product from LG.com. Try again in a minute.' };
+  return { status: 502, error: use ? 'CLIA found no product images on this LG.com page.' : "CLIA couldn't get this product from LG.com." };
 }
 
 /** obs-proxy 라우터에 건다: POST /obs/api/crawl-page — 답하면 끝, 못 하면 next() (OBS 서버로 중계) */
@@ -107,6 +107,7 @@ async function route(req, res, next) {
   try {
     const out = await answer(req.body && req.body.url, req.user);
     if (!out) return next();
+    if (out.error) { console.warn(`[obs] crawl-page from CLIA failed: ${out.error} · ${req.body.url}`); return res.status(out.status).set('Cache-Control', 'no-store').json({ error: out.error }); }
     console.log(`[obs] crawl-page from CLIA: ${out.images.length} images · ${req.body.url}`);
     res.set('Cache-Control', 'no-store').json(out);
   } catch (e) {
