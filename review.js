@@ -153,13 +153,13 @@ async function sliceManifest(hash) {
 }
 
 /** lg.com 전체 화면 캡처 — 있으면 그것, 없으면(또는 recapture) 캡처하고 기다린다 (최대 4분) */
-async function fullshot(url, recapture, step, existingOnly = false, via = '') {   // via: 'direct' (직접만) · 'firecrawl' · '' (직접 → 막히면 Firecrawl)
+async function fullshot(url, recapture, step, existingOnly = false, via = '', bg = false) {   // via: 'direct' (직접만) · 'firecrawl' · '' (직접 → 막히면 Firecrawl)
   const q = '/api/v1/fullshot?url=' + encodeURIComponent(url);
   let st = await getJ(q);
   // 기록 없는 예전 캡처 → 주소만 확인 (4초) — 없어진 제품 페이지(홈으로 넘어감)를 찍은 것이면 gone (2026-11-24)
   if (st.status === 'ready' && st.verified === false && !recapture) {
     step('fullshot-verify');
-    st = await post('/api/v1/fullshot', { url, verify: true }, 30000);
+    st = await post('/api/v1/fullshot', { url, verify: true, ...(bg ? { bg: 2 } : {}) }, 30000);
     for (let i = 0; i < 60 && st.status === 'pending'; i++) { await sleep(2000); st = await getJ(q); }
   }
   if ((st.status === 'ready' || st.status === 'gone') && !recapture) return st;   // gone: lg.com 에 제품 페이지 없음 — 다시 찍지 않는다
@@ -167,7 +167,7 @@ async function fullshot(url, recapture, step, existingOnly = false, via = '') { 
   if (st.status !== 'pending') {
     step('fullshot');
     // recapture: 있는 캡처도 다시 찍는다 (지연 로드가 덜 찍힌 캡처 — 새 캡처가 성공해야 바뀐다)
-    st = await post('/api/v1/fullshot', { url, retry: true, force: !!recapture, ...(via ? { via } : {}) }, 30000);
+    st = await post('/api/v1/fullshot', { url, retry: true, force: !!recapture, ...(via ? { via } : {}), ...(bg ? { bg: 2 } : {}) }, 30000);
   }
   for (let i = 0; i < 120 && st.status === 'pending'; i++) { await sleep(2000); st = await getJ(q); }
   return st;
@@ -386,13 +386,13 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     const stp = (x) => { if (x === 'fullshot') tried = true; step(x); };
     const viaNow = fc ? 'firecrawl' : bg ? 'direct' : '';
     // 막힌 동안 「다시 찍기」(위치 기록 · 덜 찍힘)는 하지 않는다 — 직접 찍은 캡처를 위치 기록 없는 Firecrawl 캡처로 바꾸지 않게
-    try { st = await LANES.capture(() => fullshot(sum.url, re && !skipped && !fc, stp, (existingOnly && !re) || skipped, viaNow), !bg); fsErr = ''; } catch (e) { fsErr = String(e.message).slice(0, 200); tried = true; }
+    try { st = await LANES.capture(() => fullshot(sum.url, re && !skipped && !fc, stp, (existingOnly && !re) || skipped, viaNow, bg), !bg); fsErr = ''; } catch (e) { fsErr = String(e.message).slice(0, 200); tried = true; }
     // 직접 캡처가 막혔으면 바로 Firecrawl 로 한 번 더 (차단기 기록은 직접 캡처 결과로)
     const directBlocked = !upgrade && viaNow === 'direct' && FIRECRAWL_FALLBACK && st && st.status === 'error' && isBlockErr(st.error);
     if (directBlocked) {
       if (gate) captureResult(gate, st.error);
       const blockedErr = st.error;
-      try { st = await LANES.capture(() => fullshot(sum.url, false, stp, false, 'firecrawl'), !bg); } catch (e) { fsErr = String(e.message).slice(0, 200); }
+      try { st = await LANES.capture(() => fullshot(sum.url, false, stp, false, 'firecrawl', bg), !bg); } catch (e) { fsErr = String(e.message).slice(0, 200); }
       if (st && st.status === 'ready') console.log(`[review] ${slug}: lg.com 이 직접 캡처를 막음 → Firecrawl 로 찍음`);
       else if (st && st.status === 'error') st = { ...st, error: `${blockedErr} · Firecrawl: ${st.error}` };
     }
@@ -597,7 +597,7 @@ async function verifyPump() {
         const q = '/api/v1/fullshot?url=' + encodeURIComponent(url);
         let st = await getJ(q);
         if (st.status === 'ready' && st.verified === false) {
-          st = await post('/api/v1/fullshot', { url, verify: true }, 30000);
+          st = await post('/api/v1/fullshot', { url, verify: true, bg: 2 }, 30000);   // 뒤에서 하는 확인 (lg-rate 보통 줄)
           for (let i = 0; i < 60 && st.status === 'pending'; i++) { await sleep(2000); st = await getJ(q); }
         }
         if (st.status === 'gone') {

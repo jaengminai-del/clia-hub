@@ -122,8 +122,9 @@ def _post(url: str, body: dict, timeout: float):
         return json.loads(r.read() or b"{}")
 
 
-def take() -> str | None:
-    """자리 하나 (기다린다) → 돌려줄 id. 서버가 없으면 이 프로세스의 줄"""
+def take(high: bool | None = None) -> str | None:
+    """자리 하나 (기다린다) → 돌려줄 id. 서버가 없으면 이 프로세스의 줄.
+    high: 맥락(HIGH) 대신 직접 준 우선순위 — Playwright route 처리기는 부른 쪽의 맥락을 받지 못한다 (2026-12-18)"""
     h = HELD.get()
     if h and h[0]:
         h[0] = False
@@ -132,7 +133,8 @@ def take() -> str | None:
     if base:
         for _ in range(3):
             try:
-                return str(_post(base, {"low": True} if LOW.get() else {"high": True} if HIGH.get() else {}, 300).get("id") or "")
+                hi = HIGH.get() if high is None else high
+                return str(_post(base, {"low": True} if LOW.get() else {"high": True} if hi else {}, 300).get("id") or "")
             except Exception:
                 time.sleep(1)
         # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게
@@ -174,11 +176,11 @@ def slot(url: str = "https://www.lg.com/"):
 
 
 @asynccontextmanager
-async def async_slot(url: str = "https://www.lg.com/"):
+async def async_slot(url: str = "https://www.lg.com/", high: bool | None = None):
     if not is_lg(url):
         yield _Slot()
         return
-    sid = await asyncio.to_thread(take)
+    sid = await asyncio.to_thread(take, high)
     s = _Slot()
     try:
         yield s
@@ -264,14 +266,122 @@ def _hdrs(req):
     return h
 
 
-async def guard_context(ctx):
+class AssetCache:
+    """lg.com 정적 파일(JS · CSS · 글꼴 · 그림) 을 캡처끼리 나눠 쓴다 (2026-12-18).
+    맥락(context)마다 브라우저 캐시가 비어 있어서, 제품 페이지 하나를 찍을 때마다 같은 JS · 글꼴 · 공용 그림을 lg.com 에서 다시 받았다
+    (페이지당 lg.com 요청 190~230개 중 80개쯤이 다른 페이지와 같은 주소 — 2026-12-18 실측). 한 번 받은 것은 여기서 내준다(fulfill) →
+    lg.com 에 가지 않으니 자리(초당 8)를 쓰지 않는다. 오래된 것부터 버린다(크기 상한 · 유효 시간)."""
+    TYPES = ("script", "stylesheet", "font", "image")
+
+    def __init__(self, max_bytes: int, ttl: float = 1800.0, max_item: int = 8 * 1024 * 1024):   # site.js 하나가 4MB 넘는다
+        from collections import OrderedDict
+        self.max_bytes, self.ttl, self.max_item = max_bytes, ttl, max_item
+        self.items: "OrderedDict[str, tuple[float, int, dict, bytes]]" = OrderedDict()
+        self.size = 0
+        self.hits = self.misses = 0
+        self.inflight: dict[str, asyncio.Future] = {}   # 받는 중인 주소 — 동시에 뜬 캡처 여럿이 같은 파일을 따로 받지 않게
+
+    def wants(self, request) -> bool:
+        return self.max_bytes > 0 and request.method == "GET" and request.resource_type in self.TYPES
+
+    def get(self, url: str):
+        it = self.items.get(url)
+        if not it:
+            return None
+        if time.monotonic() - it[0] > self.ttl:
+            self._drop(url)
+            return None
+        self.items.move_to_end(url)
+        return it
+
+    def put(self, url: str, status: int, headers: dict, body: bytes):
+        if status != 200 or not body or len(body) > self.max_item:
+            return
+        # lg.com 은 JS · 그림까지 전부 「private」 로 준다 — 이 캐시는 봇 한 몸의 것(브라우저 캐시와 같다)이라 담는다. no-store 만 뺀다
+        cc = (headers.get("cache-control") or "").lower()
+        if "no-store" in cc or "no-cache" in cc:
+            return
+        self._drop(url)
+        self.items[url] = (time.monotonic(), status, headers, body)
+        self.size += len(body)
+        while self.size > self.max_bytes and self.items:
+            self._drop(next(iter(self.items)))
+
+    @staticmethod
+    def clean(headers: dict) -> dict:
+        """fulfill 로 내줄 때 본문은 이미 풀린 것이다 — 압축 · 길이 머리는 뺀다"""
+        return {k: v for k, v in headers.items() if k.lower() not in ("content-encoding", "content-length", "transfer-encoding", "set-cookie")}
+
+    def _drop(self, url: str):
+        it = self.items.pop(url, None)
+        if it:
+            self.size -= len(it[3])
+
+
+async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None = None):
+    """high: 사람이 기다리는 캡처 (서버 줄의 high). cache: 정적 파일을 캡처끼리 나눠 쓴다 (AssetCache)"""
     async def handle(route, request):
-        async with async_slot(request.url):
+        if cache is not None and cache.wants(request):
+            hit = cache.get(request.url)
+            if hit:
+                cache.hits += 1
+                try:
+                    await route.fulfill(status=hit[1], headers=hit[2], body=hit[3])
+                except Exception:
+                    pass
+                return
+            wait = cache.inflight.get(request.url)
+            if wait is not None:   # 다른 캡처가 지금 받는 중 — 그것을 기다렸다가 같이 쓴다
+                try:
+                    await asyncio.wait_for(asyncio.shield(wait), 60)
+                except Exception:
+                    pass
+                hit = cache.get(request.url)
+                if hit:
+                    cache.hits += 1
+                    try:
+                        await route.fulfill(status=hit[1], headers=hit[2], body=hit[3])
+                    except Exception:
+                        pass
+                    return
+            cache.misses += 1
+            mine = cache.inflight.get(request.url) is None
+            if mine:
+                cache.inflight[request.url] = asyncio.get_running_loop().create_future()
+            try:
+                await _fetch_store(route, request, cache, high)
+            finally:
+                if mine:
+                    f = cache.inflight.pop(request.url, None)
+                    if f is not None and not f.done():
+                        f.set_result(None)
+            return
+        async with async_slot(request.url, high):
             try:
                 await route.continue_(headers=_hdrs(request))
             except Exception:
                 pass
     await ctx.route(LG_URL_RE, handle)
+
+
+async def _fetch_store(route, request, cache: AssetCache, high):
+    """lg.com 에서 받아(자리를 받고) 캐시에 담고 내준다"""
+    async with async_slot(request.url, high):
+        try:
+            resp = await route.fetch(headers=_hdrs(request))
+            body = await resp.body()
+        except Exception:
+            try:
+                await route.continue_(headers=_hdrs(request))   # 받아 오지 못하면 평소처럼 (이미 자리를 받았다)
+            except Exception:
+                pass
+            return
+    h = cache.clean(resp.headers)
+    cache.put(request.url, resp.status, h, body)
+    try:
+        await route.fulfill(status=resp.status, headers=h, body=body)
+    except Exception:
+        pass
 
 
 def guard_context_sync(ctx):

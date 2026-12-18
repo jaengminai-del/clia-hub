@@ -3194,14 +3194,14 @@ function fsRun(job, timeoutMs = 180 * 1000) {
 process.on('exit', () => { try { fsWorker && fsWorker.kill('SIGTERM'); } catch (_) {} });
 
 // 찍지 않고 주소만 확인 (예전 캡처) — 제품 페이지면 기록만 남기고, 홈으로 넘어가면 gone
-function verifyFullshot(url, key) {
+function verifyFullshot(url, key, high = false) {   // high: 사람이 기다림 → lg-rate high 줄 (2026-12-18)
   const fs = require('fs'), path = require('path');
   const crawlerDir = path.join(__dirname, 'crawler-py');
   const venvPy = path.join(crawlerDir, '.venv', 'bin', 'python');
   const py = process.env.CRAWLER_PYTHON || (fs.existsSync(venvPy) ? venvPy : 'python3');
   fullshotJobs.set(key, { status: 'pending', verify: true });
   void py; void crawlerDir;
-  fsRun({ op: 'check', url: url.trim() }, 90 * 1000).then(({ meta: d }) => {
+  fsRun({ op: 'check', url: url.trim(), ...(high ? { high: true } : {}) }, 90 * 1000).then(({ meta: d }) => {
     const err = d.error ? { message: d.error } : null;
     if (d.final) {
       putFullshotMeta(key, d.gone ? { url, final: d.final, at: Date.now(), gone: true, error: `lg.com 에 이 제품 페이지가 없음 → ${d.final} 로 넘어감`, via: 'check' }
@@ -3212,7 +3212,7 @@ function verifyFullshot(url, key) {
   });
 }
 
-function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음)
+function startFullshot(url, key, via = '', high = false) {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음) · high: 사람이 기다림 (2026-12-18)
   const fs = require('fs'), path = require('path');
   const { spawn } = require('child_process');
   const crawlerDir = path.join(__dirname, 'crawler-py');
@@ -3222,7 +3222,7 @@ function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만
   fs.mkdirSync(FULLSHOT_DIR, { recursive: true });
   fullshotJobs.set(key, { status: 'pending' });
   void spawn; void py; void crawlerDir;
-  fsRun({ op: 'capture', url: url.trim(), out: tmp, via: via === 'direct' || via === 'firecrawl' ? via : '' }, 3 * 60 * 1000).then(async ({ code, meta }) => {
+  fsRun({ op: 'capture', url: url.trim(), out: tmp, via: via === 'direct' || via === 'firecrawl' ? via : '', ...(high ? { high: true } : {}) }, 3 * 60 * 1000).then(async ({ code, meta }) => {
     const tmpBoxes = `${tmp}.boxes.json`;   // 이미지 위치 기록 (fullshot.py _save_boxes)
     if (code !== 0 || meta.error || !fs.existsSync(tmp)) {
       fs.rmSync(tmp, { force: true });
@@ -3272,13 +3272,15 @@ async function fullshotStatus(url) {
 
 app.post('/api/v1/fullshot', async (req, res) => {
   // force: 있는 캡처도 다시 찍는다 (검토·승인 화면 「다시 캡처」 — 지연 로드가 덜 찍힌 캡처. 새 캡처가 성공해야 바뀐다)
-  const { url, retry = false, force = false, via = '', verify = false } = req.body || {};
+  // bg: 미리 준비 · 크롤 단계 캡처 (아무도 기다리지 않음). 없으면 사람이 연 것 → lg.com 요청이 미리 준비 캡처보다 먼저 (lg-rate high 줄, 2026-12-18)
+  const { url, retry = false, force = false, via = '', verify = false, bg = false } = req.body || {};
+  const high = !bg;
   if (!isLgUrl(url)) return res.status(400).json({ error: 'lg.com url required' });
   const st = await fullshotStatus(url);
   // verify: 기록 없는 예전 캡처의 주소만 확인 (찍지 않음)
-  if (verify && st.status === 'ready' && !st.verified) { verifyFullshot(url, st.key); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : ''); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : ''); return res.json({ status: 'pending', key: st.key }); }
+  if (verify && st.status === 'ready' && !st.verified) { verifyFullshot(url, st.key, high); return res.json({ status: 'pending', key: st.key }); }
+  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high); return res.json({ status: 'pending', key: st.key }); }
+  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high); return res.json({ status: 'pending', key: st.key }); }
   res.json(st);
 });
 
