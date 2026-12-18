@@ -624,17 +624,19 @@ ${c.brief ? `<p class="mk-brief" style="margin-top:12px">${esc(c.brief)}</p>` : 
 const UNIT = { gallery: ['SKU', 'SKUs'], shopinshop: ['section', 'sections'], banner: ['size', 'sizes'] };
 const stepHref = (kind, c, s) => `#b/${kind}/${c.id}${s ? '/' + encodeURIComponent(s.id) : ''}`;
 const prodOf = (kind, c, s) => kind === 'gallery' ? c.products.find(p => p.model.toLowerCase() === s.id) : null;
-const CRAWL_T = { crawling: 'Getting product info…', failed: 'Product info failed — the builder fetches it' };
+const CRAWL_T = { crawling: 'Getting product info…', failed: "Couldn't get product info from LG.com" };
 function vCards(kind, c, o) {
   const { has, ct, v, d, slots, locked, filled, bad, extra, fix, sendB } = o, U = UNIT[kind];
   UI.solo = false;
   const fileOf = s => d.find(x => x.slot === s.id), next = locked ? null : slots.find(s => !fileOf(s)), left = slots.length - filled;
   const card = (s, f) => {
     const p = s && prodOf(kind, c, s), okk = f && sizeOk(s, f);
+    // 제품 정보를 CLIA 가 아직 크롤 중이면 만들기를 막는다 (OBS 가 따로 크롤하지 않는다 — LG.com 화이트리스트는 CLIA 크롤뿐, 2026-12-18). 배너는 제품 전부를 쓴다
+    const wait = s && (kind === 'banner' ? c.products.some(x => x.crawl === 'crawling') : p && p.crawl === 'crawling');
     const sub = [...new Set([p ? p.cat : s ? s.note : f.name, f && f.w ? `${f.w}×${f.h}` : s && s.size ? `${s.size[0]}×${s.size[1]}` : ''].filter(Boolean))].map(esc).join(' · ');
     const st = f ? `<span class="clia-chip clia-tone-${okk ? 'green' : 'yellow'}"><i></i>${okk ? 'Made' : 'Size?'}</span>` : `<span class="clia-chip clia-tone-gray"><i></i>Not made yet</span>`;
-    const cr = p && CRAWL_T[p.crawl] ? `<span class="n">${CRAWL_T[p.crawl]}</span>` : '';
-    const acts = locked || !ME.canProduce ? '' : `<span class="st-acts">${f ? `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove" title="Remove">×</button>` : ''}${s ? `<label class="st-up" title="Add a file you made elsewhere">Upload<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${esc(s.id)}"></label><a class="clia-btn${s === next ? ' primary' : ''}" href="${stepHref(kind, c, s)}">${f ? 'Edit' : 'Make'}</a>` : ''}</span>`;
+    const cr = p && CRAWL_T[p.crawl] ? `<span class="n">${CRAWL_T[p.crawl]}</span>` : wait ? `<span class="n">${CRAWL_T.crawling}</span>` : '';
+    const acts = locked || !ME.canProduce ? '' : `<span class="st-acts">${f ? `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove" title="Remove">×</button>` : ''}${s ? `<label class="st-up" title="Add a file you made elsewhere">Upload<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${esc(s.id)}"></label>${wait ? `<button class="clia-btn" type="button" disabled title="CLIA is getting the product info from LG.com">${f ? 'Edit' : 'Make'}</button>` : `<a class="clia-btn${s === next ? ' primary' : ''}" href="${stepHref(kind, c, s)}">${f ? 'Edit' : 'Make'}</a>`}` : ''}</span>`;
     return `<div class="st-card${s && s === next ? ' next' : ''}"><div class="ph${f ? '' : ' e'}">${f ? `<img src="${esc(f.url)}" alt="${esc(f.name)}">` : '<span>Not made yet</span>'}</div>
 <div class="bd"><span class="m">${esc(s ? s.label : 'Other file')}</span><span class="n">${sub}</span>${cr}<div class="row">${st}${acts}</div></div></div>`;
   };
@@ -721,6 +723,9 @@ function render() {
     UI.obsWant = null; UI.solo = false; UI.bslot = null;
     $('app').innerHTML = !ME ? `<div class="clia-page-hd"><h2>Contents</h2></div><div class="clia-card mk-empty">Pick a type on the left</div>` : vBuilder(r[1], r[2], r[3] && decodeURIComponent(r[3]));
     document.body.classList.toggle('mk-solo', !!UI.solo);   // 2단계: 위 바 · 왼쪽 메뉴 숨기고 빌더만
+    // 카드 화면에서 제품을 크롤 중이면 15초마다 다시 읽어 끝나면 Make 를 연다
+    clearTimeout(UI.crawlPoll);
+    if (ME && !UI.solo && LIST.some(c => (c.products || []).some(p => p.crawl === 'crawling'))) UI.crawlPoll = setTimeout(async () => { try { await refresh(); render(); } catch (_) {} }, 15000);
     pageLinks($('app'));
     obsFrame(UI.obsWant);
     paintObsAct();

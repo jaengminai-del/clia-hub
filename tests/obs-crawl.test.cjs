@@ -60,11 +60,23 @@ test('already crawled → answered from CLIA, no new crawl', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('not crawled yet, product of a request → starts the shared crawl and lets OBS answer this time', async () => {
-  calls.length = 0; crawling = new Set(); crawlResult = null; requested = new Set([URL_NEW]);
-  assert.equal(await oc.answer(URL_NEW, WHO), null);
+test('not crawled yet, product of a request → waits for the CLIA crawl, never asks OBS (OBS is not whitelisted at LG.com)', async () => {
+  calls.length = 0; crawling = new Set(); crawlResult = MIRROR; requested = new Set([URL_NEW]);
+  const out = await oc.answer(URL_NEW, WHO);
+  assert.equal(out.source, 'clia'); assert.equal(out.modelName, 'OLED55C5PSA');
   assert.deepEqual(calls.map((c) => [c.url, c.o]), [[URL_NEW, undefined]], 'normal priority — does not jump the queue');
-  requested = new Set();
+  crawlResult = null; requested = new Set();
+});
+
+test('product of a request, crawl too slow or failed → an error for OBS to show, not a relay', async () => {
+  requested = new Set([URL_NEW]); process.env.OBS_SHARED_CRAWL_WAIT_MS = '30';
+  try {
+    crawlResult = null;   // never finishes
+    assert.deepEqual(await oc.answer(URL_NEW, WHO), { status: 503, error: 'CLIA is still getting this product from LG.com. Try again in a minute.' });
+    const failCr = { ...fakeCr, crawl: () => Promise.reject(new Error('blocked')) };
+    oc._deps.cr = () => failCr;
+    assert.deepEqual(await oc.answer(URL_NEW, WHO), { status: 502, error: "CLIA couldn't get this product from LG.com." });
+  } finally { oc._deps.cr = () => fakeCr; delete process.env.OBS_SHARED_CRAWL_WAIT_MS; requested = new Set(); }
 });
 
 test('not crawled yet, not in any of my requests → no crawl, OBS answers', async () => {
@@ -74,14 +86,16 @@ test('not crawled yet, not in any of my requests → no crawl, OBS answers', asy
   assert.equal(calls.length, 0);
 });
 
-test('crawled long ago → OBS answers; re-crawled only for request products', async () => {
+test('crawled long ago → OBS answers for other URLs; request products are re-crawled, the old result kept if that fails', async () => {
   calls.length = 0;
   assert.equal(await oc.answer(URL_OLD, WHO), null);
   assert.equal(calls.length, 0);
-  requested = new Set([URL_OLD]);
-  assert.equal(await oc.answer(URL_OLD, WHO), null);
-  assert.deepEqual(calls.map((c) => [c.url, c.o]), [[URL_OLD, { force: true }]]);
-  requested = new Set();
+  requested = new Set([URL_OLD]); process.env.OBS_SHARED_CRAWL_WAIT_MS = '30';
+  try {
+    const out = await oc.answer(URL_OLD, WHO);   // re-crawl never finishes → the old result
+    assert.equal(out.images.length, 4);
+    assert.deepEqual(calls.map((c) => [c.url, c.o]), [[URL_OLD, { force: true }]]);
+  } finally { delete process.env.OBS_SHARED_CRAWL_WAIT_MS; requested = new Set(); }
 });
 
 test('crawl already running (from the request) → waits for it', async () => {
@@ -115,6 +129,11 @@ test('builder inside CLIA: /obs/api/crawl-page answered from CLIA, others relaye
   const b = await post('/api/crawl-page', URL_READY, '/obs/?from=clia');   // 서비스 워커 없는 옆 패널 — / 로 부른 것도
   assert.equal(b.source, 'clia');
   assert.equal(seen.length, 0, 'OBS was not asked');
+  crawling = new Set([slugify(URL_NEW)]); crawlResult = null; process.env.OBS_SHARED_CRAWL_WAIT_MS = '30';   // 요청 등록 크롤이 아직 도는 중
+  const e = await fetch(base + '/obs/api/crawl-page', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: URL_NEW }) });
+  delete process.env.OBS_SHARED_CRAWL_WAIT_MS; crawling = new Set();
+  assert.equal(e.status, 503); assert.match((await e.json()).error, /still getting/);
+  assert.equal(seen.length, 0, 'still crawling in CLIA → OBS is not asked');
   const c = await post('/obs/api/crawl-page', 'https://example.com/x');
   assert.equal(c.from, 'obs');
   assert.deepEqual([seen[0].url, JSON.parse(seen[0].body).url], ['/api/crawl-page', 'https://example.com/x'], 'relayed with the same body');
