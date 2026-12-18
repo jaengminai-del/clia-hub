@@ -12,6 +12,7 @@ for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKE
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-cmp-'));
 process.env.AUTH_DIR = path.join(TMP, 'auth');
 process.env.CAMPAIGNS_DIR = path.join(TMP, 'campaigns');
+process.env.CAMPAIGNS_AUTOCRAWL = 'off'; process.env.OBS_SHARED_CRAWL = 'off';   // 진짜 크롤을 띄우지 않는다 (공용 크롤 붙이기는 obs-crawl.test.cjs)
 const store = require('../auth/store');
 const guard = require('../auth/guard');
 const cs = require('../campaigns-store');
