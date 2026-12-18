@@ -695,15 +695,8 @@ function loadStep(pct, text) { const b = $('obsLoadBar'), t = $('obsLoadT'); if 
 function loadDone() { UI.obsReady = true; loadStep(100, 'Ready'); const el = $('obsLoad'); if (el) setTimeout(() => el.remove(), 250); }
 function loadTick(f, t0) {   // 빌더 파일을 몇 개 받았는지 보여 준다 (화면이 멈춘 게 아니라는 표시)
   if (UI.obsReady || !f.isConnected) return;
-  let n = 0, boot = true, fail = false; try { const w = f.contentWindow; boot = /__clia_boot/.test(w.location.pathname); fail = boot && w.document.documentElement.dataset.cliaBoot === 'fail'; n = w.performance.getEntriesByType('resource').length; } catch (_) {}
+  let n = 0, boot = true; try { const w = f.contentWindow; boot = /__clia_boot/.test(w.location.pathname); n = w.performance.getEntriesByType('resource').length; } catch (_) {}
   const s = (Date.now() - t0) / 1000;
-  if (fail) {   // 서비스 워커를 못 쓰는 브라우저 (Claude 앱 옆 패널 등) — 빌더가 시작될 수 없으니 기다리게 하지 않는다 (2026-12-18)
-    const t = $('obsLoadT'), sp = document.querySelector('#obsLoad .mk-spin'), bar = $('obsLoadBar');
-    const hd = document.querySelector('#obsLoad b'); if (hd) hd.textContent = hd.textContent.replace(/^Opening (.*)…$/, "Can't open $1 in this browser");
-    if (sp) sp.remove(); if (bar) bar.parentNode.remove();
-    if (t) t.innerHTML = `This browser can't run the builder. Open CLIA in Chrome or Edge. · <a href="${esc(location.href)}" target="_blank" rel="noopener">Open in a new tab</a>`;
-    return;
-  }
   if (!boot) loadStep(Math.min(85, 25 + n * 2), `Loading builder files · ${n}`);
   else loadStep(Math.min(22, 8 + s * 4), 'Starting the builder');
   if (s > 40) { const t = $('obsLoadT'); if (t) t.innerHTML = 'Taking longer than usual · <a href="#" data-obsreload>Reload</a>'; return; }

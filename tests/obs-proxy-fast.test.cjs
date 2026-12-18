@@ -1,5 +1,5 @@
 // 빌더(Retail OBS) 첫 열기 빠르게 (2026-12-18, obs-proxy.js): 템플릿 그림 · 폰트 · OBS 첫 화면도 서버 메모리에 담고, 서버가 뜰 때 미리 받는다.
-// 서비스 워커를 막는 브라우저(Claude 앱 옆 패널 등)에서는 40초 기다리지 않고 바로 안내한다 (__clia_boot.html · campaign/index.html).
+// 서비스 워커를 막는 브라우저(Claude 앱 옆 패널 등)에서도 빌더가 뜬다: 서버가 OBS 화면의 / 요청을 /obs/… 로 돌린다 (obs-proxy.js rootFallback).
 // 진짜 OBS 대신 로컬 가짜 서버(OBS_UPSTREAM)로 — 네트워크 없음.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -91,11 +91,20 @@ test('warm(): template images whose names are built at runtime (St=i=>`/thumbnai
   assert.deepEqual(obs()._templated('const St=i=>`/thumbnail/${i}.webp?v=${zz}`;St("a")'), [], 'unknown version: skip rather than guess');
 });
 
-test('browser without service workers: boot page marks failure, Contents shows the message instead of a 40 s spinner', () => {
+test('browser without service workers (Claude app side panel): boot page goes on, server sends OBS root requests to /obs/', () => {
   const boot = fs.readFileSync(path.join(ROOT, 'obs-embed', '__clia_boot.html'), 'utf8');
-  assert.match(boot, /dataset\.cliaBoot = 'fail'/);
+  assert.match(boot, /dataset\.cliaBoot = 'nosw';\s*go\(\);/);
+  const run = (url, referer) => { const req = { url, path: url.split('?')[0], headers: { host: 'clia.test', ...(referer ? { referer } : {}) } }; let called = false; obs().rootFallback(req, {}, () => { called = true; }); assert.ok(called); return req.url; };
+  assert.equal(run('/assets/index-abc.js'), '/obs/assets/index-abc.js', '/assets is never CLIA');
+  assert.equal(run('/api/templates?x=1', 'https://clia.test/obs/?from=clia'), '/obs/api/templates?x=1', 'OBS screen calls its API');
+  assert.equal(run('/fonts/LG.woff2', 'https://clia.test/assets/index-abc.css'), '/obs/fonts/LG.woff2', 'font from OBS stylesheet');
+  assert.equal(run('/thumbnail/default.webp?v=3', 'https://clia.test/obs/?from=clia'), '/obs/thumbnail/default.webp?v=3');
+  assert.equal(run('/api/v1/campaigns', 'https://clia.test/contents/'), '/api/v1/campaigns', 'CLIA screens untouched');
+  assert.equal(run('/fonts/clia.woff2', 'https://clia.test/home/'), '/fonts/clia.woff2', 'CLIA fonts untouched');
+  assert.equal(run('/api/v1/me'), '/api/v1/me', 'no referer: untouched');
+  assert.equal(run('/api/x', 'https://evil.test/obs/'), '/api/x', 'other host: untouched');
+  assert.equal(run('/obs/assets/a.js', 'https://clia.test/obs/'), '/obs/assets/a.js', 'already /obs');
   const page = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
-  assert.match(page, /dataset\.cliaBoot === 'fail'/);
-  assert.match(page, /This browser can't run the builder/);
   assert.match(page, /chrome\(r\);\n  if \(ME && ME\.canProduce\) warmObs\(\);/, 'Home warms the builder too');
+  assert.match(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), /rootFallback\);[^\n]*\napp\.use\(require\('\.\/auth\/guard'\)/, 'before the guard');
 });

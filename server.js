@@ -9,6 +9,7 @@ const app = express();
 app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: false }));
 app.use(express.json({ limit: '50mb' }));
 app.use(require('./staging').robots); // APP_ENV=staging: 모든 응답 X-Robots-Tag noindex · robots.txt Disallow (2026-12-03)
+app.use(require('./obs-proxy').rootFallback); // 서비스 워커 없는 브라우저에서도 빌더가 뜨게 OBS 요청을 /obs/… 로 (2026-12-18) — guard 앞
 app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js). ACCOUNTS=on 이 아니면 계정 기능 전체가 꺼진다 (2026-12-03)
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
 app.use(require('./requests-routes').router); // 요청 티켓 (Jira 형식, 2026-12-03) — 계정이 켜져 있을 때만 (ACCOUNTS=on). 화면 /requests/

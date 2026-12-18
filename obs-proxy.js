@@ -48,7 +48,7 @@ router.get(['/obs/__clia_sw.js', '/obs/__clia_boot.html'], (req, res) => {
 });
 
 router.all(/^\/obs(\/.*)?$/, express.raw({ type: () => true, limit: '20mb' }), async (req, res) => {
-  const rest = req.originalUrl.replace(/^\/obs/, '') || '/';
+  const rest = req.url.replace(/^\/obs/, '') || '/';   // req.url — rootFallback 이 돌린 주소도 (originalUrl 은 처음 주소)
   if (!rest.startsWith('/') || rest.startsWith('//')) return res.sendStatus(400);
   const url = UP() + rest;
   const hit = req.method === 'GET' && (cacheable(rest) || htmlPage(rest)) && fresh(rest);
@@ -135,4 +135,19 @@ function autoWarm() {
   setInterval(() => warm(), STATIC_TTL - 5 * 60 * 1000).unref();   // 메모리 기간이 끝나기 전에 다시 채운다
 }
 
-module.exports = { router, UP, warm, autoWarm, _cache: CACHE, _cacheable: cacheable, _templated: templated };
+// 서비스 워커가 없는 브라우저 (Claude 앱 옆 패널 등, 2026-12-18 장혁님 "빌더 안 켜져"): OBS 화면이 / 를 붙여 부르는 요청을 서버가 /obs/… 로 돌린다.
+//   OBS 화면(/obs/…)이나 OBS 스타일 파일(/assets/….css 안의 폰트)에서 온 요청만 — CLIA 자체 요청(/api/v1 · /fonts 등)은 출처가 CLIA 화면이라 그대로.
+//   /assets/… 는 CLIA 에 없는 경로라 출처와 상관없이 OBS 로. 주소는 바꾸지 않고 서버 안에서만 돌린다 (JS 모듈 주소가 그대로여야 React 가 한 벌).
+//   auth/guard 보다 앞에 건다 — guard 는 /obs/* 규칙(로그인한 계정)으로 검사한다.
+function fromObs(req) {
+  const r = req.headers.referer || req.headers.referrer; if (!r) return false;
+  try { const u = new URL(r); return u.host === req.headers.host && (u.pathname.startsWith('/obs/') || u.pathname === '/obs' || u.pathname.startsWith('/assets/')); } catch (_) { return false; }
+}
+function rootFallback(req, res, next) {
+  const p = req.path;
+  if (p === '/obs' || p.startsWith('/obs/')) return next();
+  if (p.startsWith('/assets/') || fromObs(req)) req.url = '/obs' + req.url;
+  next();
+}
+
+module.exports = { router, rootFallback, UP, warm, autoWarm, _cache: CACHE, _cacheable: cacheable, _templated: templated };
