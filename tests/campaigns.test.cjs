@@ -396,9 +396,14 @@ test('OBS embed (12/18 option C): work saved per request · content · SKU on th
   assert.equal((await call('GET', '/api/v1/campaigns/REQ-1/obs-products', { as: 'u_mth' })).json.code, 'producer_only');
 });
 
-test('OBS embed page: gallery and banner open with ?embed=clia and talks by message (same origin, this iframe only); others keep page scripting', () => {
+test('OBS embed page: gallery, banner and shop-in-shop open with ?embed=clia and talks by message (same origin, this iframe only); others keep page scripting', () => {
   const html = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
-  assert.match(html, /const EMBED_KINDS = \['gallery', 'banner'\];/);
+  assert.match(html, /const EMBED_KINDS = \['gallery', 'banner', 'shopinshop'\];/);
+  assert.match(html, /shopinshop: \['sis-store-modules'\]/, 'shop-in-shop resumes its one page');
+  // 샵인샵 = 요청 하나에 페이지 하나 (12/18): 섹션 칸 5개 대신 page-01 … · 다시 만들면 페이지 전체를 바꾼다
+  assert.doesNotMatch(html, /const SECTIONS =/);
+  assert.match(html, /const PAGE_RE = \/\^page-\\d\{2,3\}\$\/;/);
+  assert.match(html, /if \(kind === 'shopinshop'\) \{ await clearPage\(cid\); cur = null; \}/);
   assert.match(html, /banner: \['id-banner-default', 'id-banner-promotion'\]/, 'banner resumes either version');
   assert.match(html, /'\/obs\/\?embed=clia' : '\/obs\/\?from=clia'/);
   assert.match(html, /e\.source !== w \|\| e\.origin !== location\.origin/, 'only the open builder, only same origin');
