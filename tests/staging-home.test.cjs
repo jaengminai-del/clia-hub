@@ -98,11 +98,11 @@ test('Contents types are sub items under Contents in the left menu (open only on
   assert.match(src, /CliaNav\.mount\(\$\('rail'\), \{ cur: CONTENTS \? 'contents' : 'home', sub: CONTENTS \? navSub\(route\) : null/);
 });
 
-test('Home = G detailed table (LG Builder Hub Design System): 5 status boxes (filter, Needs you) + one row per content; colors, turn and next step from shared/status.js', () => {
+test('Home = G detailed table: 5 status boxes (filter, Needs you) + one row per content; colors, turn and next step from shared/status.js', () => {
   const src = camp();
   const vh = src.slice(src.indexOf('function vHome()'), src.indexOf('/* ── 요청자: 내 요청'));
   assert.match(vh, /class="clia-stat clia-tone-\$\{d\.tone\}" data-stf="\$\{s\}" aria-pressed="\$\{on\}"/, 'status boxes = filter buttons');
-  assert.match(vh, /<span class="clia-chip clia-tone-error">Needs you<\/span>/);
+  assert.match(vh, /<span class="you">Needs you<\/span>/);
   assert.match(vh, /<th scope="col">Request<\/th><th scope="col">Content<\/th><th scope="col">Status<\/th><th scope="col">\$\{req \? 'Agency' : 'Requester'\}<\/th><th scope="col">Last update<\/th><th scope="col">Due<\/th><th scope="col" class="r">Next step<\/th>/, 'columns');
   assert.match(vh, /data-late aria-pressed="\$\{L\}">Overdue only · \$\{lateN\}/, 'Overdue only toggle');
   assert.doesNotMatch(vh, /data-minef|hm-tabs|Late</, 'no old tabs, no Late chip');
@@ -134,7 +134,7 @@ test('Home = G detailed table (LG Builder Hub Design System): 5 status boxes (fi
   // 칩 말 · 차례
   assert.equal(STATUS.label(LIST[0].contents.banner), 'In review · v2');
   assert.equal(STATUS.label(LIST[0].contents.gallery), 'Draft saved');
-  assert.deepEqual(STATUS.ORDER.map((s) => STATUS.S[s].tone), ['neutral', 'info', 'warning', 'error', 'success']);
+  assert.deepEqual(STATUS.ORDER.map((s) => STATUS.S[s].tone), ['gray', 'blue', 'yellow', 'red', 'green']);
   assert.deepEqual(STATUS.mine('requester'), ['in_review']);
   assert.deepEqual(STATUS.BLOCKING, require('../campaigns-store.js').BLOCKING, 'server uses the same file');
   assert.deepEqual(STATUS.next('approved', 'producer'), { wait: 'Done' });

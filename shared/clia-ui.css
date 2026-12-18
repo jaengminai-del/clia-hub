@@ -36,46 +36,26 @@
   --clia-warn: #B4371F;
   --clia-warn-soft: #FFF4F0;
   --clia-warn-line: #FFD9CF;
-  /* ── LG Builder Hub Design System (Figma 「[Update] LG Builder Hub Design System」, 2026-12-18) ──
-     이름은 Figma 변수 그대로 (color/text/primary → --clia-color-text-primary). 새 화면 · 새 부품은 이것만 쓴다.
-     예전 --clia-gray-* · --clia-page 는 다른 화면이 쓰므로 그대로 둔다 (값이 조금 다르다 — 옮길 때 바꾼다). */
-  --clia-color-bg-page: #FAF8F5;       /* gray/50 */
-  --clia-color-bg-surface: #FFFFFF;    /* gray/0 */
-  --clia-color-bg-muted: #F0ECE4;      /* gray/100 */
-  --clia-color-bg-inverse: #262626;    /* gray/900 */
-  --clia-color-text-primary: #262626;
-  --clia-color-text-secondary: #4A4946;
-  --clia-color-text-disabled: #CBC8C2;
-  --clia-color-text-brand: #FD312E;
-  --clia-color-text-inverse: #FFFFFF;
-  --clia-color-border-default: #CBC8C2;
-  --clia-color-border-brand: #FD312E;
-  --clia-color-brand-default: #FD312E;
-  --clia-color-brand-hover: #E22825;
-  --clia-color-status-success: #1F7A4C;  --clia-color-status-success-bg: #E6F4EC;
-  --clia-color-status-warning: #C07800;  --clia-color-status-warning-bg: #FFF4E0;
-  --clia-color-status-info: #2563A8;     --clia-color-status-info-bg: #EAF2FB;
-  --clia-color-status-error: #A11A1A;    --clia-color-status-error-bg: #FDE7E7;
-  /* 글자 (Figma 텍스트 스타일): font: var(--clia-type-body-m) */
-  --clia-font-text: 'LGEIText', 'LG EI Text', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
-  --clia-font-headline: 'LGEIHeadline', 'LG EI Headline', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple SD Gothic Neo', sans-serif;
-  --clia-type-display: 700 32px/40px var(--clia-font-headline);   /* 페이지 제목 · 큰 숫자 */
-  --clia-type-title: 700 16px/24px var(--clia-font-headline);     /* 소제목 */
-  --clia-type-label: 700 12px/16px var(--clia-font-headline);     /* 표 머리 (대문자 + letter-spacing .04em) */
-  --clia-type-body-m: 400 14px/20px var(--clia-font-text);        /* 본문 · 표 칸 · 버튼 */
-  --clia-type-body-s: 400 12px/16px var(--clia-font-text);        /* 칩 · 보조 글 */
-  /* 간격 (space/n = 4px × n) */
+  /* 글자 · 간격 규칙 (2026-12-18 — 화면마다 font-size 가 13가지 섞여 있어서). 새 화면은 이것만 쓴다.
+     값 = Figma 「LG Builder Hub Design System」 텍스트 스타일 · 간격 (색 · 모양은 이 파일 그대로, 장혁님 2026-12-18 「G with Figma spacing」).
+     글자 = 크기/줄 높이 한 묶음: font: 400 var(--clia-text-md) var(--clia-font) */
+  --clia-text-xs: 12px/16px;   /* Body/S · Label — 표 머리 · 칩 · 보조 글 */
+  --clia-text-md: 14px/20px;   /* Body/M — 본문 · 표 칸 · 버튼 */
+  --clia-text-lg: 16px/24px;   /* Title — 소제목 */
+  --clia-text-xl: 32px/40px;   /* Display — 페이지 제목 · 큰 숫자 */
+  --clia-label-spacing: .04em; /* Label 자간 (대문자) */
   --clia-space-1: 4px;
   --clia-space-2: 8px;
   --clia-space-3: 12px;
   --clia-space-4: 16px;
-  --clia-space-6: 24px;
-  --clia-space-8: 32px;
-  --clia-space-16: 64px;
-  /* 둥글기 */
-  --clia-radius-control: 10px;   /* 버튼 · 입력 · 고르기 */
-  --clia-radius-surface: 12px;   /* 카드 · 표 */
-  --clia-radius-full: 999px;     /* 칩 · 배지 */
+  --clia-space-5: 24px;
+  --clia-space-6: 32px;
+  /* 상태 색 5가지 (shared/status.js 의 tone). 배경 · 글자 · 점 */
+  --clia-tone-gray-bg: #F1F0ED;   --clia-tone-gray-fg: #4A4946;   --clia-tone-gray-dot: #A19E99;
+  --clia-tone-blue-bg: #E8F0FE;   --clia-tone-blue-fg: #1E4FB8;   --clia-tone-blue-dot: #3B73E0;
+  --clia-tone-yellow-bg: #FFF4D6; --clia-tone-yellow-fg: #7A5200; --clia-tone-yellow-dot: #E0A100;
+  --clia-tone-red-bg: #FDE8E7;    --clia-tone-red-fg: #B3261E;    --clia-tone-red-dot: #E5483F;
+  --clia-tone-green-bg: #E4F4EA;  --clia-tone-green-fg: #1E6B3A;  --clia-tone-green-dot: #2E9E5B;
 }
 
 /* ── 공통 컴포넌트 ─────────────────────────────────────────────────────── */
@@ -113,49 +93,37 @@
 .clia-kv > .on dt, .clia-kv > .on dd { color: var(--clia-gray-900); font-weight: 700; }
 .clia-kv > .warn dt, .clia-kv > .warn dd { color: var(--clia-warn); }
 
-/* ── Design System 부품 (2026-12-18 · Figma 03 Components / 05 Table & Dashboard Page) ── */
-/* 상태 칩 (Badge · Status): <span class="clia-chip clia-tone-info"><i></i>In progress</span>. tone = shared/status.js */
-.clia-tone-neutral { --tb: var(--clia-color-bg-muted); --tf: var(--clia-color-text-primary); --td: var(--clia-color-text-secondary); }
-.clia-tone-info { --tb: var(--clia-color-status-info-bg); --tf: var(--clia-color-status-info); --td: var(--clia-color-status-info); }
-.clia-tone-warning { --tb: var(--clia-color-status-warning-bg); --tf: var(--clia-color-status-warning); --td: var(--clia-color-status-warning); }
-.clia-tone-error { --tb: var(--clia-color-status-error-bg); --tf: var(--clia-color-status-error); --td: var(--clia-color-status-error); }
-.clia-tone-success { --tb: var(--clia-color-status-success-bg); --tf: var(--clia-color-status-success); --td: var(--clia-color-status-success); }
-.clia-chip { display: inline-flex; align-items: center; gap: var(--clia-space-1); max-width: 100%; box-sizing: border-box; padding: var(--clia-space-1) var(--clia-space-2); border-radius: var(--clia-radius-full); background: var(--tb, var(--clia-color-bg-muted)); color: var(--tf, var(--clia-color-text-primary)); font: var(--clia-type-body-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
-.clia-chip > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--td, var(--clia-color-text-secondary)); }
-/* 버튼 (Button): 높이 44 · radius 10. .sm = 표 안 32 */
-.clia-ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--clia-space-1); min-width: 96px; height: 44px; padding: 0 var(--clia-space-4); box-sizing: border-box; border-radius: var(--clia-radius-control); border: 1px solid var(--clia-color-border-default); background: var(--clia-color-bg-surface); color: var(--clia-color-text-primary); font: var(--clia-type-body-m); text-decoration: none; white-space: nowrap; cursor: pointer; }
-.clia-ds-btn:hover { border-color: var(--clia-color-text-secondary); }
-.clia-ds-btn.primary { background: var(--clia-color-brand-default); border-color: var(--clia-color-brand-default); color: var(--clia-color-text-inverse); }
-.clia-ds-btn.primary:hover { background: var(--clia-color-brand-hover); border-color: var(--clia-color-brand-hover); }
-.clia-ds-btn.sm { min-width: 0; height: 32px; padding: 0 var(--clia-space-3); }
-.clia-ds-btn[aria-pressed="true"] { border-color: var(--clia-color-border-brand); color: var(--clia-color-text-brand); }
-.clia-ds-btn:focus-visible, .clia-ds-select:focus-visible, .clia-ds-seg button:focus-visible { outline: 2px solid var(--clia-color-text-primary); outline-offset: 2px; }
-/* 고르기 (Select) · 나눔 버튼 (Segmented Control) */
-.clia-ds-select { height: 44px; padding: 0 var(--clia-space-4); box-sizing: border-box; border: 1px solid var(--clia-color-border-default); border-radius: var(--clia-radius-control); background: var(--clia-color-bg-surface); color: var(--clia-color-text-primary); font: var(--clia-type-body-m); }
-.clia-ds-seg { display: inline-flex; gap: var(--clia-space-1); padding: var(--clia-space-1); box-sizing: border-box; border: 1px solid var(--clia-color-border-default); border-radius: var(--clia-radius-control); background: var(--clia-color-bg-surface); }
-.clia-ds-seg button { height: 34px; padding: 0 var(--clia-space-4); border: 0; border-radius: 8px; background: none; color: var(--clia-color-text-secondary); font: var(--clia-type-body-m); cursor: pointer; }
-.clia-ds-seg button[aria-pressed="true"] { background: var(--clia-color-bg-inverse); color: var(--clia-color-text-inverse); }
-/* 표 (Data Table): 머리줄 40 · 줄 48 · 모든 칸 한 줄 + 세로 가운데 + 넘치면 … */
-.clia-table-wrap { overflow-x: auto; border: 1px solid var(--clia-color-border-default); border-radius: var(--clia-radius-surface); background: var(--clia-color-bg-surface); }
-.clia-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; color: var(--clia-color-text-primary); font: var(--clia-type-body-m); }
-.clia-table th, .clia-table td { height: 48px; padding: 0 var(--clia-space-2); vertical-align: middle; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--clia-color-border-default); box-sizing: border-box; }
+/* 상태 칩 (2026-12-18): <span class="clia-chip clia-tone-blue"><i></i>In progress</span> — 한 줄, 넘치면 … */
+.clia-tone-gray { --tb: var(--clia-tone-gray-bg); --tf: var(--clia-tone-gray-fg); --td: var(--clia-tone-gray-dot); }
+.clia-tone-blue { --tb: var(--clia-tone-blue-bg); --tf: var(--clia-tone-blue-fg); --td: var(--clia-tone-blue-dot); }
+.clia-tone-yellow { --tb: var(--clia-tone-yellow-bg); --tf: var(--clia-tone-yellow-fg); --td: var(--clia-tone-yellow-dot); }
+.clia-tone-red { --tb: var(--clia-tone-red-bg); --tf: var(--clia-tone-red-fg); --td: var(--clia-tone-red-dot); }
+.clia-tone-green { --tb: var(--clia-tone-green-bg); --tf: var(--clia-tone-green-fg); --td: var(--clia-tone-green-dot); }
+.clia-chip { display: inline-flex; align-items: center; gap: var(--clia-space-1); max-width: 100%; box-sizing: border-box; padding: var(--clia-space-1) var(--clia-space-2); border-radius: 999px; background: var(--tb, var(--clia-gray-100)); color: var(--tf, var(--clia-gray-700)); font: 400 var(--clia-text-xs) var(--clia-font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.clia-chip > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--td, var(--clia-gray-400)); }
+/* 표 (2026-12-18): 머리줄 40px · 줄 48px · 모든 칸 한 줄 + 세로 가운데 + 넘치면 … */
+.clia-table-wrap { overflow-x: auto; border: 1px solid var(--clia-gray-200); border-radius: var(--clia-radius); background: #fff; }
+.clia-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; color: var(--clia-gray-900); font: 400 var(--clia-text-md) var(--clia-font); }
+.clia-table th, .clia-table td { height: 48px; padding: 0 var(--clia-space-2); vertical-align: middle; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-bottom: 1px solid var(--clia-gray-100); box-sizing: border-box; }
+.clia-table thead th { height: 40px; background: var(--clia-gray-50); border-bottom-color: var(--clia-gray-200); color: var(--clia-gray-500); font: 600 var(--clia-text-xs) var(--clia-font); letter-spacing: var(--clia-label-spacing); text-transform: uppercase; }
 .clia-table tr > :first-child { padding-left: var(--clia-space-4); }
 .clia-table tr > :last-child { padding-right: var(--clia-space-4); }
-.clia-table thead th { height: 40px; color: var(--clia-color-text-secondary); font: var(--clia-type-label); letter-spacing: .04em; text-transform: uppercase; }
 .clia-table tbody th { font-weight: 400; }
 .clia-table tbody tr:last-child > * { border-bottom: 0; }
 .clia-table .r { text-align: right; }
-.clia-table .muted { color: var(--clia-color-text-secondary); }
-/* 숫자 칸 (Stat Card) — 눌러서 거르기 */
+.clia-table .muted { color: var(--clia-gray-500); }
+/* 상태 칸 (숫자 + 이름 + 한 줄 설명, 눌러서 거르기) */
 .clia-stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--clia-space-4); }
-.clia-stat { all: unset; box-sizing: border-box; display: flex; flex-direction: column; align-items: flex-start; gap: var(--clia-space-2); min-width: 0; padding: var(--clia-space-6); border: 1px solid var(--clia-color-border-default); border-radius: var(--clia-radius-surface); background: var(--clia-color-bg-surface); cursor: pointer; }
-.clia-stat:hover { border-color: var(--clia-color-text-secondary); }
-.clia-stat:focus-visible { outline: 2px solid var(--clia-color-text-primary); outline-offset: 2px; }
-.clia-stat[aria-pressed="true"] { border-color: var(--clia-color-border-brand); box-shadow: inset 0 0 0 1px var(--clia-color-border-brand); }
-.clia-stat .l { display: flex; align-items: center; gap: var(--clia-space-2); max-width: 100%; color: var(--clia-color-text-secondary); font: var(--clia-type-body-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.clia-stat .l > i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--td); }
-.clia-stat .n { color: var(--clia-color-text-primary); font: var(--clia-type-display); }
-.clia-stat .h { max-width: 100%; color: var(--clia-color-text-secondary); font: var(--clia-type-body-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 24px; display: flex; align-items: center; }
+.clia-stat { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--clia-space-2); min-width: 0; padding: var(--clia-space-5); border: 1px solid var(--clia-gray-200); border-radius: var(--clia-radius); background: #fff; cursor: pointer; font-family: var(--clia-font); }
+.clia-stat:hover { border-color: var(--clia-gray-400); }
+.clia-stat:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.clia-stat[aria-pressed="true"] { background: var(--tb); border: 2px solid var(--td); padding: calc(var(--clia-space-5) - 1px); }
+.clia-stat .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 16px; }
+.clia-stat .top > i { width: 10px; height: 10px; border-radius: 50%; background: var(--td); }
+.clia-stat .you { padding: 0 var(--clia-space-2); border-radius: 999px; background: var(--clia-tone-red-bg); color: var(--clia-tone-red-fg); font: 700 var(--clia-text-xs) var(--clia-font); }
+.clia-stat .n { font: 700 var(--clia-text-xl) var(--clia-font); color: var(--clia-gray-900); }
+.clia-stat .l { font: 600 var(--clia-text-xs) var(--clia-font); color: var(--clia-gray-900); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clia-stat .h { font: 400 var(--clia-text-xs) var(--clia-font); color: var(--clia-gray-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 900px) { .clia-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ═══════════════════════════════════ CLIA 허브 ═══════════════════════════ */

@@ -300,7 +300,7 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /<title>CLIA · Requests<\/title>/);
   assert.match(html, /function vHome\(\) \{/, 'one list, on Home (2026-12-17 Requests merged into Home)');
   assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
-  assert.match(html, /class="clia-ds-seg" role="group" aria-label="Show"><button type="button" data-scope="mine"/, 'Mine / Everyone (Design System segmented control)');
+  assert.match(html, /data-scopesel aria-label="Show"><option value="mine"/, 'Mine / Everyone');
   assert.match(html, /View only/, 'viewers only look');
   // 2026-12-18: Home = G 안 — 상태 칸 5개 (거르기) + 콘텐츠 한 줄씩 표
   assert.match(html, /data-stf="\$\{s\}"/, 'status boxes filter the table');

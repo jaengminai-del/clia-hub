@@ -68,3 +68,15 @@
 ## 검토 결과 메모
 - WeaveMind 의 언어 = **Weft** (Weave 아님). AI 작업 흐름용, Rust 바이너리로 컴파일, Docker 필요, "early, breaking changes still possible", 라이선스 O'Saasy(조건 미확인). → 상태 5–6개짜리 검토 흐름에는 과함. 비추천, 대신 `shared/status.js` 한 곳에 모으기를 제안함.
 - 스테이징 실화면은 이 환경에서 접속이 막혀 못 봄. 캡처는 로컬 서버 + 가짜 계정으로.
+
+## 2026-12-18 (3) 결정: 「G with Figma spacing」
+
+장혁님이 비교 이미지를 보고 고름 — G 의 색 · 모양 · 글꼴 그대로, **글자 크기 · 줄 높이 · 여백만** Figma 「LG Builder Hub Design System」 값.
+(2) 의 DS 전체 적용(`f473547`: 토큰 이름 바꿈 · 상태 색 · 나눔 버튼)은 되돌렸다.
+
+- `shared/clia-ui.css`: `--clia-text-xl` 28/32 → 32/40(Display), `--clia-text-sm`(13/20) 삭제 — 표 칸은 `--clia-text-md` 14/20, `--clia-label-spacing` .04em 추가.
+  표 줄 52 → 48px, 칸 여백 8 · 양끝 16, 머리줄 대문자 + 자간. 칩 4/8 여백 · 보통 굵기 · 점 6px.
+  숫자 칸 여백 24 · 칸 사이 16 · 안 간격 8, 상태 이름 12/16.
+- `campaign/index.html`: Home 제목만 `hm-hd`(32/40, 아래 24) — `.clia-page-hd` 는 다른 화면도 써서 그대로. 요청 이름 보통 굵기, 버튼·필터 14/20.
+- 스크린샷 `docs/screens/home-*-1218gs.png` (1218ds 는 지움). 모든 줄 48px 확인.
+- 남은 질문: 메뉴를 DS 처럼 위쪽 가로 메뉴로 바꿀지(모든 화면에 영향) — 답 없음.
