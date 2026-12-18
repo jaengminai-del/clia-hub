@@ -2421,7 +2421,7 @@ const lgSlots = new Map(); let lgSlotSeq = 0;
 const localOnly = (req) => /^(::ffff:)?127\.0\.0\.1$|^::1$/.test(String(req.socket.remoteAddress || '')) && !req.headers['x-forwarded-for'];
 app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => {
   if (!localOnly(req)) return res.status(403).end();
-  const release = await require('./lg-rate').acquire({ low: !!(req.body && req.body.low) });   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py)
+  const release = await require('./lg-rate').acquire({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high) });   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py) · high: 벌크 Check (2026-12-18)
   const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
   if (t.unref) t.unref();
   lgSlots.set(id, (status, ra) => { clearTimeout(t); release(status, ra); });

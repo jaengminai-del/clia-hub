@@ -42,7 +42,7 @@ function pump() {
 async function verifyPage(u) {
   if (process.env.BULK_CHECK_VIA === 'node' || process.env.LG_DIRECT === 'only') return verifyNode(u);   // 예전 방식 (LG_DIRECT=only 롤백 · 비교 측정)
   let r;
-  try { r = await require('./lg-fetch').page(u.href, { headOnly: true }); } catch (_) { return null; }
+  try { r = await require('./lg-fetch').page(u.href, { headOnly: true, high: true }); } catch (_) { return null; }   // high: 업로드 화면에서 사람이 기다린다 (2026-12-18)
   if (!r) return null;
   if (r.via === 'firecrawl') return firecrawlVerdict(r, u);
   if (r.statusCode === 404 || r.statusCode === 410 || (r.statusCode === 200 && hidden(r.robots))) return false;

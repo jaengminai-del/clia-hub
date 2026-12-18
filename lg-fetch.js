@@ -158,7 +158,7 @@ function spawnWorker() {
   p.stdin.on('error', () => {});
   return p;
 }
-async function viaCffi(url, kind, headOnly, low, held) {
+async function viaCffi(url, kind, headOnly, low, held, high) {
   counts.cffi++;
   if (!worker.restored) worker.restored = restoreCookies().catch(() => {});
   await worker.restored;
@@ -166,7 +166,7 @@ async function viaCffi(url, kind, headOnly, low, held) {
   const id = ++worker.seq;
   const m = await new Promise((resolve) => {
     worker.wait.set(id, resolve);
-    worker.p.stdin.write(JSON.stringify({ id, url, kind: kind === 'image' ? 'image' : 'html', head: !!headOnly, ...(low ? { low: true } : {}), ...(held ? { held: true } : {}) }) + '\n');
+    worker.p.stdin.write(JSON.stringify({ id, url, kind: kind === 'image' ? 'image' : 'html', head: !!headOnly, ...(low ? { low: true } : {}), ...(high ? { high: true } : {}), ...(held ? { held: true } : {}) }) + '\n');
     setTimeout(() => { if (worker.wait.delete(id)) resolve({ status: 0, error: 'lg worker timeout' }); }, 3 * 60 * 1000);
   });
   if (m.error && !m.status) throw new Error(m.error);
@@ -180,10 +180,10 @@ const workerStats = () => new Promise((resolve) => {
   setTimeout(() => { if (worker.wait.delete(id)) resolve(null); }, 5000);
 });
 
-const rateHdr = (low, held) => ({ ...(low ? { [require('./lg-rate').LOW]: '1' } : {}), ...(held ? { [require('./lg-rate').HELD]: '1' } : {}) });
-async function viaPlain(url, kind, headOnly, low, held) {
+const rateHdr = (low, held, high) => ({ ...(low ? { [require('./lg-rate').LOW]: '1' } : {}), ...(high ? { [require('./lg-rate').HIGH]: '1' } : {}), ...(held ? { [require('./lg-rate').HELD]: '1' } : {}) });
+async function viaPlain(url, kind, headOnly, low, held, high) {
   counts.plain++;
-  const res = await fetch(url, { headers: { ...headersFor(kind), ...rateHdr(low, held) }, redirect: 'follow', signal: AbortSignal.timeout(30000) });
+  const res = await fetch(url, { headers: { ...headersFor(kind), ...rateHdr(low, held, high) }, redirect: 'follow', signal: AbortSignal.timeout(30000) });
   const out = { statusCode: res.status, url: res.url || url, contentType: res.headers.get('content-type') || '', robots: res.headers.get('x-robots-tag') || '', via: 'plain' };
   if (kind === 'image') out.buf = Buffer.from(await res.arrayBuffer());
   else if (headOnly && res.body) {
@@ -214,9 +214,9 @@ const api = {
 
 // low (2026-12-15, lg-proxy.js — 디자이너 앱): lg.com 자리를 낮은 우선순위로 (lg-rate.js). chrome 경로(비교용)는 보통 줄 그대로
 // held: 부른 쪽이 lg-rate 자리를 이미 받아 둠 — 첫 요청은 다시 줄을 서지 않는다 (다시 하기는 줄을 선다). 부른 쪽이 release 한다
-async function get(url, kind, headOnly, fallback = true, low = false, held = false) {
+async function get(url, kind, headOnly, fallback = true, low = false, held = false, high = false) {
   if (legacy()) {
-    const res = await fetch(url, { headers: { 'User-Agent': LEGACY_UA, Accept: kind === 'image' ? 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' : 'application/xml,text/xml;q=0.9,text/html;q=0.9,*/*;q=0.8', ...rateHdr(low, held) }, signal: AbortSignal.timeout(60000) });
+    const res = await fetch(url, { headers: { 'User-Agent': LEGACY_UA, Accept: kind === 'image' ? 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' : 'application/xml,text/xml;q=0.9,text/html;q=0.9,*/*;q=0.8', ...rateHdr(low, held, high) }, signal: AbortSignal.timeout(60000) });
     const r = { statusCode: res.status, url: res.url || url, contentType: res.headers.get('content-type') || '', robots: res.headers.get('x-robots-tag') || '', via: 'legacy' };
     if (kind === 'image') r.buf = Buffer.from(await res.arrayBuffer()); else r.html = await res.text();
     if (kind !== 'image' && !headOnly && fallback && fcOn() && isBlocked(r.statusCode, r.html)) { try { return await api.firecrawl(url, kind); } catch (_) {} }
@@ -225,7 +225,7 @@ async function get(url, kind, headOnly, fallback = true, low = false, held = fal
   if (via() === 'firecrawl') return api.firecrawl(url, kind);
   let last = null;
   if (via() === 'cffi') {   // 일꾼이 세션 풀 · 쉬기 · 쿠키 새로 받기 · 다시 하기를 한다
-    try { const r = await api.cffi(url, kind, headOnly, low, held); if (!r.blocked && !isBlocked(r.statusCode, r.html)) return r; last = r; counts.blocked++; }
+    try { const r = await api.cffi(url, kind, headOnly, low, held, high); if (!r.blocked && !isBlocked(r.statusCode, r.html)) return r; last = r; counts.blocked++; }
     catch (e) { last = { error: e }; counts.failed++; }
     if (fallback && fcOn()) { try { return await api.firecrawl(url, kind); } catch (e) { counts.failed++; } }
     if (last && last.error) throw last.error;
@@ -234,7 +234,7 @@ async function get(url, kind, headOnly, fallback = true, low = false, held = fal
   for (let attempt = 0; attempt < 3; attempt++) {
     await turn();
     try {
-      const r = via() === 'plain' ? await api.plain(url, kind, headOnly, low, held && attempt === 0) : await api.chrome(url, kind, headOnly);
+      const r = via() === 'plain' ? await api.plain(url, kind, headOnly, low, held && attempt === 0, high) : await api.chrome(url, kind, headOnly);
       if (!isBlocked(r.statusCode, r.html)) { strikes = 0; return r; }
       last = r; blockedNow();
     } catch (e) {
@@ -250,7 +250,8 @@ async function get(url, kind, headOnly, fallback = true, low = false, held = fal
 }
 
 /** 페이지 (headOnly: </head> 까지만) */
-const page = (url, { headOnly = false, fallback = true, low = false, held = false } = {}) => get(url, 'html', headOnly, fallback, low, held);
+// high (2026-12-18): 사람이 화면에서 기다리는 요청(벌크 Check) — lg-rate 의 높은 줄로
+const page = (url, { headOnly = false, fallback = true, low = false, held = false, high = false } = {}) => get(url, 'html', headOnly, fallback, low, held, high);
 /** 이미지 · 파일 (opts: { fallback, low, held } — 예전 부르는 곳은 그대로 binary(url)) */
 const binary = (url, { fallback = true, low = false, held = false } = {}) => get(url, 'image', false, fallback, low, held);
 const close = async () => { if (session.browser) await session.browser.close().catch(() => {}); session.browser = null; session.page = null; if (worker.p) { worker.p.kill(); worker.p = null; } };

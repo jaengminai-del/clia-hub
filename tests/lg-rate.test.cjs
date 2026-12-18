@@ -34,6 +34,34 @@ test('200 requests at once: no 1-second window has more than 8 starts, never mor
   assert.equal(r.stats().maxInWindow <= 8, true);
 });
 
+test('high lane (bulk Check, 2026-12-18): a waiting user request starts before a full normal queue, under the same caps', async () => {
+  const r = fresh(); r._reset();
+  const order = [], ts = []; let inFlight = 0, maxFlight = 0;
+  const job = async (name, opts) => {
+    const release = await r.acquire(opts);
+    order.push(name); ts.push(Date.now()); inFlight++; maxFlight = Math.max(maxFlight, inFlight);
+    await new Promise((res) => setTimeout(res, 30));
+    inFlight--; release(200);
+  };
+  const bg = Array.from({ length: 40 }, (_, i) => job('bg' + i));   // background captures fill the normal queue first
+  await new Promise((res) => setTimeout(res, 20));
+  const hi = Array.from({ length: 3 }, (_, i) => job('hi' + i, { high: true }));
+  await Promise.all([...bg, ...hi]);
+  const firstHi = order.indexOf('hi0'), lastHi = Math.max(...['hi0', 'hi1', 'hi2'].map((x) => order.indexOf(x)));
+  assert.ok(lastHi < 12, `high requests start right after the ones already running, got positions ${firstHi}..${lastHi} of ${order.length}`);
+  assert.ok(maxIn1s(ts) <= 8, 'still at most 8 starts in any 1 s');
+  assert.ok(maxFlight <= 6, 'still at most 6 in flight');
+  assert.equal(r.stats().highQueued, 0);
+});
+
+test('high lane does not take the low lane its share: designer requests still start while high and normal are full', async () => {
+  const r = fresh(); r._reset();
+  const order = [];
+  const job = async (name, opts) => { const release = await r.acquire(opts); order.push(name); await new Promise((res) => setTimeout(res, 20)); release(200); };
+  await Promise.all([...Array.from({ length: 24 }, (_, i) => job('hi' + i, { high: true })), job('low', { low: true })]);
+  assert.ok(order.indexOf('low') < 16, `low got a slot within ~2 s windows (position ${order.indexOf('low')})`);
+});
+
 test('LG_RATE is a setting, capped at 10', async () => {
   const r = fresh(); r._reset();
   process.env.LG_RATE = '50';
