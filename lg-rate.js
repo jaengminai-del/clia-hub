@@ -14,6 +14,9 @@
  *                             보통 줄이 비었으면 바로. 보통 줄이 차 있어도 굶지 않게 (2026-12-15 운영: 크롤 · 캡처가 줄을 늘 채워 lowStarted 0):
  *                             1초 창마다 LG_RATE_LOW_SHARE(기본 1)개는 낮은 줄이 먼저 — 오래 기다린 요청(LG_RATE_LOW_AGE_MS, 기본 8초)은 +1개까지.
  *                             동시에는 LG_RATE_LOW_CONC(기본 2)개까지 → 바쁠 때 크롤 · 벌크 몫은 초당 8 중 약 7
+ *                           opts.high: 사람이 화면에서 기다리는 요청 (벌크 Check 업로드의 사이트맵 · 페이지 확인 — 2026-12-18).
+ *                             보통 줄보다 먼저 (속도 · 동시 상한은 그대로 함께 센다). 운영 2026-12-18: PDP Clinic 미리 준비 캡처가
+ *                             페이지마다 lg.com 하위 요청 수백 개로 보통 줄을 늘 채워, 업로드 60행의 페이지 확인이 25분 넘게 걸렸다
  *                           opts.maxWaitMs: 그 안에 자리를 못 받으면 줄에서 빠지고 queueTimeout 오류 (빠진 요청은 lg.com 에 가지 않는다)
  *   run(url, fn)          → fn() 을 줄 안에서 (결과의 status · headers 를 보고 쉬기)
  *   isLgHost(url)         → lg.com · *.lg.com · LG 이미지 호스트
@@ -40,6 +43,7 @@ const starts = [];   // 최근 1초 안의 시작 시각 (오름차순)
 let active = 0, restUntil = 0, strikes = 0;
 const q = [];    // 보통 (크롤 · 벌크 · 슬라이스 …)
 const ql = [];   // 낮음 (디자이너 앱 — lg-proxy.js)
+const qh = [];   // 높음 (사람이 기다리는 요청 — 벌크 Check, 2026-12-18)
 let lowActive = 0;
 const lowConc = () => clampInt(process.env.LG_RATE_LOW_CONC, 2, 1, 16);
 const lowShare = () => clampInt(process.env.LG_RATE_LOW_SHARE, 1, 1, 5);          // 1초 창마다 낮은 줄이 먼저 가는 수 (보통 줄이 차 있어도)
@@ -57,7 +61,7 @@ function prune(t) {
 // 다음은 낮은 줄인가: 보통 줄이 비었으면 · 이번 창의 낮은 몫이 남았으면 (오래 기다렸으면 +1)
 function lowNext(t) {
   if (!ql.length || lowActive >= lowConc()) return false;
-  if (!q.length) return true;
+  if (!q.length && !qh.length) return true;
   const share = lowShare() + (t - ql[0].at >= lowAgeMs() ? 1 : 0);
   return lowStarts.length < share;
 }
@@ -65,7 +69,7 @@ function pump() {
   timer = null;
   const { rate, conc } = cfg();
   for (;;) {
-    if (!q.length && !(ql.length && lowActive < lowConc())) return;
+    if (!q.length && !qh.length && !(ql.length && lowActive < lowConc())) return;
     const t = now();
     if (t < restUntil) { schedule(restUntil - t); return; }
     prune(t);
@@ -74,7 +78,7 @@ function pump() {
     const gap = Math.ceil(WIN / rate), last = starts.length ? starts[starts.length - 1] : -Infinity;
     if (t - last < gap) { schedule(gap - (t - last)); return; }
     if (active >= conc) return;   // release 가 다시 부른다
-    const w = lowNext(t) ? ql.shift() : q.shift();
+    const w = lowNext(t) ? ql.shift() : (qh.shift() || q.shift());
     if (!w) return;
     if (w.timer) clearTimeout(w.timer);
     starts.push(t); active++; st.started++;
@@ -106,9 +110,9 @@ function note(status, retryAfter) {
 /** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만). opts.low: 낮은 우선순위 줄 · opts.maxWaitMs: 기다림 상한 */
 function acquire(opts) {
   const o = opts && typeof opts === 'object' ? opts : {};
-  const low = !!o.low, maxWait = Number(o.maxWaitMs) || 0;
+  const low = !!o.low, high = !low && !!o.high, maxWait = Number(o.maxWaitMs) || 0;
   return new Promise((resolve, reject) => {
-    const line = low ? ql : q;
+    const line = low ? ql : high ? qh : q;
     const w = { at: now(), low, go: () => {
       let done = false;
       resolve((status, retryAfter) => {
@@ -143,13 +147,13 @@ async function run(fn, opts) {
 }
 function stats() {
   const t = now(); prune(t); const { rate, conc } = cfg();
-  return { ...st, rate, conc, lowConc: lowConc(), lowShare: lowShare(), lowAgeMs: lowAgeMs(), active, lowActive, queued: q.length, lowQueued: ql.length,
+  return { ...st, rate, conc, lowConc: lowConc(), lowShare: lowShare(), lowAgeMs: lowAgeMs(), active, lowActive, queued: q.length, highQueued: qh.length, lowQueued: ql.length,
     lowAvgWaitMs: st.lowStarted ? Math.round(st.lowWaitedMs / st.lowStarted) : 0, lowOldestWaitMs: ql.length ? t - ql[0].at : 0,
     lastMinute: { normal: recent.normal.length, low: recent.low.length }, inWindow: starts.length, restingMs: Math.max(0, restUntil - t) };
 }
 function _reset() {
   for (const w of [...q, ...ql]) if (w.timer) clearTimeout(w.timer);
-  starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; ql.length = 0; lowActive = 0; active = 0; restUntil = 0; strikes = 0;
+  starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; qh.length = 0; ql.length = 0; lowActive = 0; active = 0; restUntil = 0; strikes = 0;
   Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, lowMaxWaitMs: 0, lowExpired: 0, since: now() });
 }
 
@@ -157,6 +161,7 @@ function _reset() {
 let installed = false;
 const HELD = 'x-clia-lg-slot-held';
 const LOW = 'x-clia-lg-low';   // 부른 쪽이 낮은 우선순위로 (catalog.js) — lg.com 으로는 보내지 않는다
+const HIGH = 'x-clia-lg-high';   // 부른 쪽이 높은 우선순위로 (벌크 Check — lg-fetch.js plain) — lg.com 으로는 보내지 않는다
 function install() {
   if (installed) return; installed = true;
   const f0 = globalThis.fetch;
@@ -167,9 +172,10 @@ function install() {
       const h = new Headers((init && init.headers) || (input && input.headers) || undefined);
       const held = h.get(HELD) === '1'; h.delete(HELD);   // 부른 쪽이 이미 acquire() 로 자리를 잡았다 (응답 시간만 재려고 — lg-probe.js)
       const low = h.get(LOW) === '1'; h.delete(LOW);
+      const high = h.get(HIGH) === '1'; h.delete(HIGH);
       if (botUa()) { h.set('User-Agent', UA); for (const k of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform']) h.delete(k); }
       if (held) return f0.call(this, input, { ...(init || {}), headers: h });
-      const release = await acquire({ low });
+      const release = await acquire({ low, high });
       try { const r = await f0.call(this, input, { ...(init || {}), headers: h }); release(r.status, r.headers.get('retry-after')); return r; }
       catch (e) { release(); throw e; }
     };
@@ -201,4 +207,4 @@ async function guardPage(page, { skip } = {}) {
   return page;
 }
 
-module.exports = { UA, HELD, LOW, botUa, isLgHost, acquire, run, note, stats, install, guardPage, _reset, _cfg: cfg };
+module.exports = { UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, run, note, stats, install, guardPage, _reset, _cfg: cfg };

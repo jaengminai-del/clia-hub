@@ -338,6 +338,8 @@ async def main():
     async def handle(job):
         if job.get("low"):   # 디자이너 앱 (lg-proxy.js) — 서버의 낮은 우선순위 줄로. 이 작업(task)의 맥락에만
             lg_rate.LOW.set(True)
+        if job.get("high"):  # 벌크 Check (사람이 기다림) — 서버의 높은 우선순위 줄로 (2026-12-18)
+            lg_rate.HIGH.set(True)
         if job.get("held"):  # 서버가 이미 자리를 받아 둠 — 첫 lg.com 요청은 줄을 다시 서지 않는다 (lg_rate.HELD)
             lg_rate.HELD.set([True])
         try:
