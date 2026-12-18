@@ -229,14 +229,14 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 {
 const $ = id => document.getElementById(id);
 const KINDS = {
-  shopinshop: { label: 'Shop-in-shop', hint: 'Section PNGs or ZIP' },
+  shopinshop: { label: 'Shop-in-shop', hint: 'Page PNGs or ZIP' },
   gallery: { label: 'Gallery', hint: '1200×1200 per product' },
   banner: { label: 'Banner', hint: 'PC 1200×300 · MO 702×320' },
   pdp: { label: 'PDP', hint: 'PDP images per product' },
 };
 const BUILDERS = {
   gallery: { title: 'Gallery Builder', obs: 'thumbnail', nav: 'Thumbnail Builder', obsName: 'Thumbnail Builder · Product Card / Bulk' },
-  shopinshop: { title: 'Shop-in-shop Builder', obs: 'shop-in-shop', nav: 'Store front page Builder', obsName: 'Store front page Builder · 5 sections' },
+  shopinshop: { title: 'Shop-in-shop Builder', obs: 'shop-in-shop', nav: 'Store front page Builder', obsName: 'Store front page Builder · one page' },
   banner: { title: 'Banner Builder', obs: 'id-banner', nav: 'ID Banner Builder', obsName: 'ID Banner Builder · PC / MO' },
   pdp: { title: 'PDP · CLIA PDP', obs: '', obsName: '' },
 };
@@ -245,7 +245,8 @@ const ERR = { name_required: 'Enter a title.', period_invalid: 'Check the start 
   contents_required: 'Pick at least one content.', corp_forbidden: 'You do not have access to this corporation.', requester_only: 'Only managers can do this.', producer_only: 'Only editors can do this.',
   content_locked: 'This content is in review or approved.', image_only: 'Only PNG, JPEG or WebP images.', nothing_to_send: 'Add files first.', comment_required: 'Add a comment on the image or a note.',
   note_required: 'Write a note to the producer.', kinds_required: 'Pick contents.', contents_not_ready: 'Some contents are not in review yet.', nothing_in_review: 'Nothing to review.', nothing_to_undo: 'Nothing to undo.',
-  campaign_not_found: 'This request is not available.', due_invalid: 'Check the due dates.', login_required: 'Sign in again.', accounts_off: 'Requests are not available.' };
+  campaign_not_found: 'This request is not available.', due_invalid: 'Check the due dates.', login_required: 'Sign in again.', accounts_off: 'Requests are not available.',
+  work_too_large: 'This work is too big to save (25 MB).', work_invalid: 'This work could not be saved.' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const md = s => { if (!s) return '—'; const [, m, d] = String(s).split('-'); return `${+m}/${+d}`; };
@@ -572,10 +573,16 @@ ${briefCard(c, false)}
 }
 
 /* ── 제작자: 빌더 페이지 (OBS 는 CLIA 안) ── */
-const SECTIONS = [['brand-trust', 'Brand Trust', 'BT01–04'], ['membership', 'Membership', ''], ['big-promotion', 'Big Promotion', '5 banners'], ['other-promotions', 'Other Promotions', '1200×628'], ['must-have', 'Must Have LG', 'up to 6 cards']];
+// 샵인샵 = 요청 하나에 페이지 하나 (2026-12-18 장혁님 「몇 개 제품이든 한 페이지로」 · 「Yes, one Page」 — 예전 섹션 칸 5개 대신).
+//  페이지 그림은 page-01, page-02 … 칸 (OBS 페이지 순서). 아직 없으면 「Page」 칸 하나. 다시 만들면 페이지 전체를 바꾼다 (obsFile)
+const PAGE_RE = /^page-\d{2,3}$/;
+const pageId = n => 'page-' + String(n).padStart(2, '0');
 function slotsFor(kind, c) {
   if (kind === 'gallery') return c.products.map(p => ({ id: p.model.toLowerCase(), label: p.model, size: [1200, 1200], match: p.model.toLowerCase() }));
-  if (kind === 'shopinshop') return SECTIONS.map(([id, label, note]) => ({ id, label, note, size: id === 'other-promotions' ? [1200, 628] : null, match: id.split('-')[0] }));
+  if (kind === 'shopinshop') {
+    const ids = ((c.contents.shopinshop || {}).draft || []).map(f => f.slot).filter(x => x && PAGE_RE.test(x)).sort();
+    return ids.length ? ids.map((id, i) => ({ id, label: `Page · ${i + 1}`, note: '', size: null, match: id })) : [{ id: pageId(1), label: 'Page', note: 'Store front page', size: null, match: 'page' }];
+  }
   if (kind === 'banner') return [{ id: 'pc', label: 'PC', size: [1200, 300], match: 'pc' }, { id: 'mo', label: 'MO', size: [702, 320], match: 'mo' }];
   return c.products.map(p => ({ id: p.model.toLowerCase(), label: p.model, size: null, match: p.model.toLowerCase() }));
 }
@@ -584,7 +591,9 @@ function pickSlot(kind, c, f, used) {
   const sl = slotsFor(kind, c).filter(s => !used.includes(s.id)), n = f.name.toLowerCase();
   return (sl.find(s => n.includes(s.match)) || sl.find(s => s.size && f.w && s.size[0] === f.w && s.size[1] === f.h) || sl[0] || {}).id;
 }
-function obsUrl() { return '/obs/__clia_boot.html?to=' + encodeURIComponent('/obs/?from=clia'); }   // CLIA 서버가 중계하는 OBS (obs-proxy.js)
+// CLIA 서버가 중계하는 OBS (obs-proxy.js). 갤러리 · 배너 · 샵인샵 모두 OBS embed 모드 (?embed=clia, 2026-12-18 옵션 C — 아래 obsEmbed*). OBS 에 embed 가 없으면 예전 화면 직접 만지기 (wireObs)
+const EMBED_KINDS = ['gallery', 'banner', 'shopinshop'];
+function obsUrl(kind) { return '/obs/__clia_boot.html?to=' + encodeURIComponent(EMBED_KINDS.includes(kind) ? '/obs/?embed=clia' : '/obs/?from=clia'); }
 function vBuilder(kind, id, slot) {
   const B = BUILDERS[kind];
   const has = LIST.filter(x => x.contents[kind]);
@@ -621,7 +630,7 @@ ${c.brief ? `<p class="mk-brief" style="margin-top:12px">${esc(c.brief)}</p>` : 
 }
 
 // CLIA 로 들어온 빌더 = 단계별 (2026-12-18 장혁님 「Step by step」): 1) 만들 것 카드 → 2) 하나만 띄운 전체 화면 빌더. OBS 를 따로 열 때는 그대로
-const UNIT = { gallery: ['SKU', 'SKUs'], shopinshop: ['section', 'sections'], banner: ['size', 'sizes'] };
+const UNIT = { gallery: ['SKU', 'SKUs'], shopinshop: ['page image', 'page images'], banner: ['size', 'sizes'] };
 const stepHref = (kind, c, s) => `#b/${kind}/${c.id}${s ? '/' + encodeURIComponent(s.id) : ''}`;
 const prodOf = (kind, c, s) => kind === 'gallery' ? c.products.find(p => p.model.toLowerCase() === s.id) : null;
 const CRAWL_T = { crawling: 'Getting product info…', failed: "Couldn't get product info from LG.com" };
@@ -655,7 +664,7 @@ function vStep(kind, c, slot, o) {
   const { B, ct, v, d, slots, locked, filled, fix, sendB } = o, U = UNIT[kind], i = slots.findIndex(s => s.id === slot), s = slots[i], p = prodOf(kind, c, s);
   UI.solo = true; UI.bslot = slot;
   // 갤러리 = SKU 마다 따로 연 빌더 (각자 Saved Work) · 배너 · 샵인샵 = 요청 하나에 빌더 하나 (칸만 바뀐다)
-  UI.obsWant = { key: kind === 'gallery' ? `${kind}|${c.id}|${slot}` : `${kind}|${c.id}`, src: obsUrl(), title: B.obsName, nav: B.nav, label: `${B.title} · ${s.label}` };
+  UI.obsWant = { key: kind === 'gallery' ? `${kind}|${c.id}|${slot}` : `${kind}|${c.id}`, src: obsUrl(kind), title: B.obsName, nav: B.nav, label: `${B.title} · ${s.label}` };
   if (UI.drawerKey !== UI.obsWant.key) { UI.drawerKey = UI.obsWant.key; UI.drawer = !!fix; }
   const seg = slots.map((x, k) => `<a href="${stepHref(kind, c, x)}" class="${k === i ? 'cur' : d.some(f => f.slot === x.id) ? 'on' : ''}" title="${esc(x.label)}"></a>`).join('');
   const menu = UI.more ? `<div class="mk-menu" role="menu" style="width:340px"><div class="inf">${c.brief ? `<span><span class="k">Brief</span><p class="mk-brief" style="font-size:13px;max-height:180px;overflow:auto;margin-top:4px">${esc(c.brief)}</p></span>` : ''}<span><span class="k">Size</span> <b>${esc(KINDS[kind].hint)}</b></span></div>
@@ -702,7 +711,9 @@ async function addFiles(list, slot) {
     for (const file of flat) {
       const [w, h] = await dims(file);
       const so = slot && slotsFor(kind, c).find(x => x.id === slot);
-      const s = so && flat.length === 1 && (kind !== 'banner' || sizeOk(so, { w, h })) ? slot : pickSlot(kind, c, { name: file.name, w, h }, used); if (s) used.push(s);
+      // 샵인샵: 그림마다 다음 페이지 칸 (같은 칸을 고른 한 장은 그 칸을 바꾼다)
+      const s = kind === 'shopinshop' ? (so && flat.length === 1 ? slot : pageId(Math.max(0, ...used.filter(x => x && PAGE_RE.test(x)).map(x => +x.slice(5))) + 1))
+        : so && flat.length === 1 && (kind !== 'banner' || sizeOk(so, { w, h })) ? slot : pickSlot(kind, c, { name: file.name, w, h }, used); if (s) used.push(s);
       try { const j = await api(`/api/v1/campaigns/${c.id}/contents/${kind}/draft?name=${encodeURIComponent(file.name)}&slot=${encodeURIComponent(s || '')}`, { method: 'POST', raw: file, type: file.type || 'application/octet-stream' }); put(j.campaign); okN++; }
       catch (e) { lastErr = e; }
     }
@@ -756,7 +767,7 @@ function obsFrame(want) {
   if (UI.obsKey !== want.key) {
     // 처음 여는 동안 흰 화면 대신 진행 표시 (5번)
     host.innerHTML = `<div class="mk-load" id="obsLoad" role="status" aria-live="polite"><span class="mk-spin"></span><b>Opening ${esc(want.label)}…</b><span id="obsLoadT">Starting the builder</span><span class="bar"><i id="obsLoadBar" style="width:8%"></i></span></div><iframe src="${esc(want.src)}" title="${esc(want.title)}" allow="clipboard-read; clipboard-write; fullscreen"></iframe>`;
-    UI.obsKey = want.key; UI.obsNav = want.nav; UI.obsNavFix = want.nav; UI.obsReady = false; UI.resumed = false;
+    UI.obsKey = want.key; UI.obsNav = want.nav; UI.obsNavFix = want.nav; UI.obsReady = false; UI.resumed = false; UI.obsEmbed = false; UI.obsOpened = false;
     const f = host.querySelector('iframe'); f.addEventListener('load', e => wireObs(e.target));
     loadTick(f, Date.now());
     const [k, id] = want.key.split('|'), c = camp(id);
@@ -807,6 +818,7 @@ function setVal(el, v) { const w = el.ownerDocument.defaultView; Object.getOwnPr
 const btnText = (root, re) => [...root.querySelectorAll('button')].find(b => re.test((b.textContent || '').trim()));
 // OBS 「Save for Later」를 대신 눌러 Saved Work 에 저장 (같은 이름이면 덮어쓰기)
 async function autoSave() {
+  if (UI.obsEmbed) return false;   // embed: OBS 가 내려받기 전에 작업을 보낸다 (obsEmbedMsg draft)
   const name = draftName(), d = obsDoc(); if (!name || !d) return false;
   const b = obsButtons().find(x => /save for later/i.test(x.textContent)); if (!b || b.disabled) return false;
   b.click();
@@ -846,11 +858,21 @@ function fillUrls(d, force) {
   if (n) toast(`${n} product URL${n > 1 ? 's' : ''} from the request filled in`);
   return n;
 }
+async function clearPage(cid) {
+  const c = camp(cid); if (!c || !c.contents.shopinshop) return;
+  for (const f of c.contents.shopinshop.draft.filter(x => PAGE_RE.test(x.slot || ''))) {
+    try { const j = await api(`/api/v1/campaigns/${cid}/contents/shopinshop/draft/${f.id}`, { method: 'DELETE' }); put(j.campaign); } catch (_) {}
+  }
+}
 async function obsFile(blob, name) {
   const buf = await blob.arrayBuffer();   // OBS 쪽 Blob → 이 창 Blob
   const type = /\.zip$/i.test(name || '') ? 'application/zip' : blob.type || 'image/png';
-  const kind = UI.bkind, cid = UI.cid, cur = UI.solo ? UI.bslot : null;
+  const kind = UI.bkind, cid = UI.cid;
+  let cur = UI.solo ? UI.bslot : null;
+  // 샵인샵: OBS 가 내려 준 것이 페이지 전체 — 예전 페이지 그림을 빼고 새 순서로 (page-01 …)
+  if (kind === 'shopinshop') { await clearPage(cid); cur = null; }
   await addFiles([new File([buf], name || 'output.png', { type })], cur);
+  if (kind === 'shopinshop') { const c0 = camp(cid); if (c0 && UI.solo && route()[1] === kind) location.hash = `b/${kind}/${cid}`; toast(`Page saved · ${(c0 && c0.contents[kind].draft.filter(f => PAGE_RE.test(f.slot || '')).length) || 0} images · send for review`); await autoSave().catch(() => {}); return; }
   await autoSave().catch(() => {});   // 같은 작업을 Saved Work 에 — 수정 요청이 오면 여기서 이어 간다
   // 단계별: 저장한 칸 → 다음 안 만든 칸, 다 만들었으면 카드 화면 (그 사이 다른 칸으로 옮겼으면 그대로)
   const c = camp(cid); if (!cur || !c || !c.contents[kind] || decodeURIComponent(route()[3] || '') !== cur) return;
@@ -859,9 +881,15 @@ async function obsFile(blob, name) {
   location.hash = nx ? `b/${kind}/${cid}/${encodeURIComponent(nx.id)}` : `b/${kind}/${cid}`;
   toast(nx ? `Saved · next: ${nx.label}` : `All ${UNIT[kind][1]} made · send for review`);
 }
-function wireObs(f) {
+function wireObs(f, legacy) {
   let w, d; try { w = f.contentWindow; d = f.contentDocument; } catch (_) { return; }
   if (!w || !d || !/^\/obs\/(?!__clia_boot)/.test(w.location.pathname)) { loadStep(25, 'Loading builder files'); return; }
+  // embed 모드: OBS 가 ready 를 보내면 메시지로만 (obsEmbedMsg). 운영 OBS 에 아직 embed 가 없으면 (8초 안에 ready 없음) 예전 방식으로
+  if (!legacy && /[?&]embed=clia\b/.test(w.location.search)) {
+    loadStep(88, 'Opening the builder');
+    setTimeout(() => { if (!UI.obsEmbed && f.isConnected && f.contentWindow === w) { console.warn('[obs] no embed ready — falling back to page scripting'); wireObs(f, true); } }, 8000);
+    return;
+  }
   loadStep(88, 'Opening the builder');
   // 내려받기 → 결과물 칸 (OBS 는 저장 창 → 없으면 <a download> 로 저장한다)
   w.showSaveFilePicker = async (o) => ({ createWritable: async () => { const parts = []; return { write: async x => { parts.push(x && x.data !== undefined ? x.data : x); }, close: async () => { await obsFile(new w.Blob(parts), o && o.suggestedName); } }; } });
@@ -888,6 +916,45 @@ function wireObs(f) {
     setTimeout(loadDone, 400);
   })();
 }
+// ── OBS embed (?embed=clia, 2026-12-18 옵션 C): 화면을 만지지 않고 메시지로 — OBS src/app/embed/cliaEmbed.ts 와 짝 ──
+//  OBS → { source:'obs', v:1, type: ready | file{name, blob} | draft{draft} | error{message} }
+//  CLIA → { source:'clia', v:1, type:'open', builder, title, slotId, urls, products, draft? } · { type:'save' }
+//  같은 주소(/obs/ 중계)의 지금 띄운 iframe 에서 온 것만 받는다. 작업 저장본은 서버 (obs-work), 제품 데이터는 이미 크롤한 것 (obs-products)
+//  샵인샵 = 요청 하나에 페이지 하나 (OBS Store front page 모듈 빌더로 바로) · 갤러리 = SKU 마다 작업 하나 (템플릿 Default) · 배너 = 요청 하나에 작업 하나 (OBS 가 Default ver. / Promotion ver. 를 먼저 묻는다, 제품 URL 은 OBS 칸에 미리 채움)
+const OBS_BUILDER = { gallery: 'thumbnail-bulk', banner: 'id-banner', shopinshop: 'sis-store-modules' };
+const OBS_RESUME = { gallery: ['thumbnail-bulk'], banner: ['id-banner-default', 'id-banner-promotion'], shopinshop: ['sis-store-modules'] };   // 이어 열 수 있는 저장본 종류
+const obsWorkSlot = kind => kind === 'gallery' && UI.solo ? UI.bslot : null;
+function obsWin() { const f = $('obsHost').querySelector('iframe'); return f && f.contentWindow; }
+const obsPost = m => { const w = obsWin(); if (w) w.postMessage({ source: 'clia', v: 1, ...m }, location.origin); };
+function obsQs(cid, kind, slot) { return `/api/v1/campaigns/${cid}/contents/${kind}/obs-work?slot=${encodeURIComponent(slot || '')}`; }
+async function obsEmbedOpen() {
+  const c = camp(UI.cid), kind = UI.bkind, slot = obsWorkSlot(kind), ct = c && c.contents[kind];
+  if (!c || !ct || !OBS_BUILDER[kind] || UI.obsOpened) return; UI.obsOpened = true;
+  const one = slot ? c.products.filter(p => p.model.toLowerCase() === slot) : c.products;
+  const [prods, saved] = await Promise.all([
+    api(`/api/v1/campaigns/${c.id}/obs-products?models=${encodeURIComponent(one.map(p => p.model).join(','))}`).then(j => j.products, () => ({})),
+    ct.works && Object.keys(ct.works).length ? api(obsQs(c.id, kind, slot)).then(j => j.work, () => null) : null]);
+  const draft = saved && OBS_RESUME[kind].includes(saved.builder) ? { schemaVersion: saved.schemaVersion, payload: saved.payload } : null;
+  // 갤러리 템플릿은 Default 하나 (2026-12-18 장혁님 「Keep Default only」 — embed 에는 템플릿 고르기 화면 없음. 예전 방식으로 돌아간 때만 OBS 가 고르기를 보여 준다)
+  obsPost({ type: 'open', builder: draft ? saved.builder : OBS_BUILDER[kind], title: draftName(), ...(kind === 'gallery' ? { slotId: 'default' } : {}), urls: one.map(p => p.url).filter(Boolean), products: prods, ...(draft ? { draft } : {}) });
+  UI.resumed = !!draft; loadDone();
+  if (draft) toast(ct.status === 'changes' ? `Opened your last work (v${latest(ct).n}) · fix the pins in To fix` : 'Opened your saved work');
+}
+async function obsEmbedMsg(e) {
+  const m = e.data, w = obsWin();
+  if (!w || e.source !== w || e.origin !== location.origin || !m || m.source !== 'obs' || m.v !== 1) return;
+  const c = camp(UI.cid), kind = UI.bkind, slot = obsWorkSlot(kind);
+  if (m.type === 'ready') { UI.obsEmbed = true; await obsEmbedOpen(); return; }
+  if (m.type === 'error') { toast(String(m.message || 'Builder error').slice(0, 200)); return; }
+  if (!c || !kind || !ME || !ME.canProduce) return;
+  if (m.type === 'draft' && m.draft) {
+    try { const j = await api(obsQs(c.id, kind, slot), { method: 'PUT', body: m.draft }); put(j.campaign); }
+    catch (er) { toast(`Couldn't save your work · ${errText(er)}`); }
+    return;
+  }
+  if (m.type === 'file' && m.blob) await obsFile(m.blob, m.name);
+}
+window.addEventListener('message', e => { obsEmbedMsg(e).catch(er => console.warn('[obs] embed message', er)); });
 // 전체 화면: 브라우저 전체 화면 (포커스가 OBS 안에 있어도 Esc 가 먹는다). 막히면 화면 안 전체 화면만
 function setFull(on) {
   UI.full = on; document.body.classList.toggle('mk-full', on); if (UI.obsWant || document.querySelector('.mk-bbar')) { const b = document.querySelector('.mk-bbar [data-full]'); if (b) b.textContent = on ? 'Exit full screen' : 'Full screen'; }

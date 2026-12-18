@@ -102,6 +102,19 @@ async function answer(rawUrl, who) {
   return { status: 502, error: use ? 'CLIA found no product images on this LG.com page.' : "CLIA couldn't get this product from LG.com." };
 }
 
+/** 이미 받아 둔 크롤만 OBS 모양으로 (기다리지 않는다 · 새로 크롤하지 않는다) — CLIA 가 OBS embed 를 열 때 제품 데이터로 같이 보낸다.
+ *  없거나 그림이 없으면 null (그 제품은 OBS 가 /obs/api/crawl-page 로 부르고, 위 answer 가 기다려 준다) */
+function cached(rawUrl) {
+  if (!on()) return null;
+  const cr = deps.cr();
+  const url = cr.cleanUrl(String(rawUrl || ''));
+  if (!LG.test(url)) return null;
+  const mirror = readMirror(cr.slugify(url));
+  if (!mirror) return null;
+  const out = toObs(mirror, url);
+  return out.images.length ? out : null;
+}
+
 /** obs-proxy 라우터에 건다: POST /obs/api/crawl-page — 답하면 끝, 못 하면 next() (OBS 서버로 중계) */
 async function route(req, res, next) {
   try {
@@ -116,4 +129,4 @@ async function route(req, res, next) {
   }
 }
 
-module.exports = { route, answer, toObs, textOf, modelOf, _deps: deps };
+module.exports = { route, answer, cached, toObs, textOf, modelOf, _deps: deps };

@@ -9,6 +9,7 @@
  *     contents: { shopinshop|gallery|banner|pdp: { status, versions:[{ n, at, by, files:[파일], review:{ state, by, at, note }|null, comments:[{ id, x, y, f, text, by, byId, at, sent }] }], draft:[파일] } },
  *     log:[{ at, who, act, what }], undo:[{ byId, at, logLen, snap:[{ kind, status, review, comments }] }] }
  *   파일: { id, name, w, h, size, type, slot } — 그림은 files/<캠페인>/<id>
+ *   contents[k].works: { <칸>: { at, by, size, builder, title } } — OBS 빌더 작업 저장본 요약 (본문 files/<캠페인>/work-<kind>-<칸>.json, putWork · getWork)
  *   상태: not_started · in_progress · in_review · changes · approved (화면 말은 campaign/index.html)
  * 2026-12-17 장혁님 (2): 이름 캠페인 → 요청 (Requests · 새 번호 REQ-n, 예전 CMP-n 그대로) · 제품 표에 사용자 열 (cols · products[].x) · 기간은 선택 ·
  *   producer = 받는 제작사 이름 (가입 때 회사, 알림은 그 회사 에디터)
@@ -211,6 +212,36 @@ function undo(c, actor) {
   }
   return false;
 }
+// ── OBS 빌더 작업 저장본 (CLIA 안의 OBS embed, 2026-12-18 옵션 C) ──
+// OBS 「Save for Later」 · 내려받기 때 OBS 가 보낸 작업(JSON)을 요청 · 콘텐츠 · 칸(갤러리 = SKU)마다 하나 둔다 — 같은 칸이면 덮어쓴다.
+// 수정 요청 뒤 다시 열면 이걸로 이어 간다 (예전: 브라우저 IndexedDB · 기기마다 따로 · 20개 넘으면 지워짐).
+// 본문은 files/<캠페인>/work-<kind>-<칸> · 버킷 campaigns/files/… , 요약은 contents[k].works[칸] = { at, by, size, builder, title }
+const MAX_WORK_BYTES = 25 * 1024 * 1024;
+const workSlot = (slot) => String(slot || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '_').slice(0, 60) || '_';
+const workName = (kind, slot) => `work-${kind}-${workSlot(slot)}.json`;
+function putWork(c, kind, slot, actor, work) {
+  if (!work || typeof work !== 'object' || typeof work.builder !== 'string' || !Number.isInteger(work.schemaVersion) || work.payload === undefined) return null;
+  const body = Buffer.from(JSON.stringify({ builder: work.builder.slice(0, 40), title: String(work.title || '').slice(0, 200), lang: String(work.lang || '').slice(0, 10), schemaVersion: work.schemaVersion, payload: work.payload }));
+  if (body.length > MAX_WORK_BYTES) return 'too_large';
+  const ct = c.contents[kind], name = workName(kind, slot);
+  fs.mkdirSync(fp('files', c.id), { recursive: true });
+  fs.writeFileSync(fp('files', c.id, name), body);
+  bucket().putBuffer(`campaigns/files/${c.id}/${name}`, body, 'application/json').catch((e) => console.warn('[campaigns] 작업 저장본 버킷 저장 실패', e.message));
+  const meta = { at: Date.now(), by: nameOf(actor), size: body.length, builder: work.builder.slice(0, 40), title: String(work.title || '').slice(0, 200) };
+  ct.works = { ...(ct.works || {}), [workSlot(slot)]: meta };
+  if (ct.status === 'not_started') ct.status = 'in_progress';
+  c.updated = Date.now();
+  save();
+  return meta;
+}
+async function getWork(c, kind, slot) {
+  const ct = c.contents[kind];
+  if (!ct || !(ct.works || {})[workSlot(slot)]) return null;
+  const name = workName(kind, slot);
+  await pull(`campaigns/files/${c.id}/${name}`, fp('files', c.id, name)).catch(() => {});
+  try { return JSON.parse(fs.readFileSync(fp('files', c.id, name), 'utf8')); } catch (_) { return null; }
+}
+
 async function file(c, fileId) {
   if (!/^[a-f0-9]{20}$/.test(String(fileId || ''))) return null;
   let meta = null;
@@ -220,5 +251,5 @@ async function file(c, fileId) {
   try { return { meta, buf: fs.readFileSync(fp('files', c.id, fileId)) }; } catch (_) { return null; }
 }
 
-module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, removeComment, review, undo, file, imageSize, person,
+module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, removeComment, review, undo, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
   _reset: () => { D = null; loading = null; } };
