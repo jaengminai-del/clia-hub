@@ -90,6 +90,36 @@ body.mk-contents .mk-bbar,body.mk-contents #obsHost{left:200px}
 #obsHost iframe{width:100%;height:100%;border:0;display:block;background:#fff}
 .mk-drawer{position:fixed;top:116px;right:0;bottom:0;width:340px;z-index:170;background:#fff;border-left:1px solid var(--clia-gray-200);box-shadow:-12px 0 32px rgba(38,38,38,.12);transform:translateX(100%);visibility:hidden;transition:transform .2s,visibility .2s;overflow:auto}
 .mk-drawer.open{transform:none;visibility:visible}
+/* 단계별 빌더 (2026-12-18): 1) 카드 2) 하나만 띄운 전체 화면 */
+.st-hd{display:flex;align-items:flex-start;gap:var(--clia-space-4);margin-bottom:var(--clia-space-5)}
+.st-hd h2{margin:0;font:700 32px/40px var(--clia-font)}
+.st-meta{display:flex;flex-wrap:wrap;gap:var(--clia-space-4);align-items:center;margin-top:var(--clia-space-2);font:400 14px/20px var(--clia-font);color:var(--clia-gray-500)}
+.st-meta b{font-weight:500;color:var(--clia-gray-900)}
+.st-act{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:var(--clia-space-2);flex:none}
+.st-act span{font:400 12px/16px var(--clia-font);color:var(--clia-gray-500)}
+.st-hd .clia-btn,.st-card .clia-btn,.st-bar .clia-btn,.st-meta .clia-select{box-sizing:border-box;height:36px!important;padding:0 var(--clia-space-4);border-radius:999px;font:500 14px/20px var(--clia-font)}
+.st-brief{padding:var(--clia-space-4) var(--clia-space-5);margin-bottom:var(--clia-space-5);border:1px solid var(--clia-gray-200);border-radius:12px;background:#fff;font:400 14px/20px var(--clia-font);color:var(--clia-gray-700);white-space:pre-wrap}
+.st-brief b{font:600 12px/16px var(--clia-font);letter-spacing:.04em;text-transform:uppercase;color:var(--clia-gray-500);margin-right:var(--clia-space-3)}
+.st-prog{display:flex;align-items:center;gap:var(--clia-space-3);margin-bottom:var(--clia-space-4);font:500 16px/24px var(--clia-font)}
+.st-prog .bar{display:flex;gap:4px;width:160px}.st-prog .bar i{flex:1;height:6px;border-radius:3px;background:var(--clia-gray-200)}.st-prog .bar i.on{background:#22a05a}
+.st-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:var(--clia-space-4)}
+.st-card{border:1px solid var(--clia-gray-200);border-radius:12px;background:#fff;overflow:hidden;display:flex;flex-direction:column}
+.st-card .ph{aspect-ratio:4/3;background:var(--clia-gray-50);display:grid;place-items:center;border-bottom:1px solid var(--clia-gray-200)}
+.st-card .ph img{max-width:86%;max-height:80%;object-fit:contain;box-shadow:0 2px 10px rgba(0,0,0,.06)}
+.st-card .ph.e span{font:400 14px/20px var(--clia-font);color:var(--clia-gray-500)}
+.st-card .bd{padding:var(--clia-space-4);display:flex;flex-direction:column;gap:var(--clia-space-1);flex:1}
+.st-card .m{font:600 16px/24px var(--clia-font)}.st-card .n{font:400 12px/16px var(--clia-font);color:var(--clia-gray-500)}
+.st-card .row{display:flex;align-items:center;justify-content:space-between;gap:var(--clia-space-2);margin-top:auto;padding-top:var(--clia-space-2)}
+.st-acts{display:flex;align-items:center;gap:var(--clia-space-2)}
+.st-up{font:500 12px/16px var(--clia-font);color:var(--clia-gray-500);cursor:pointer;text-decoration:underline}
+.st-card.next{border-color:var(--clia-brand);box-shadow:0 0 0 3px var(--clia-brand-soft)}
+body.mk-solo .topbar,body.mk-solo .clia-rail{display:none}
+body.mk-solo.mk-contents .mk-bbar{top:0;left:0}
+body.mk-solo.mk-contents #obsHost{top:56px;left:0}
+body.mk-solo.mk-contents .mk-drawer{top:56px}
+.st-bar .st-it{font:400 12px/16px var(--clia-font);color:var(--clia-gray-500);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.st-bar .st-it b{font:600 14px/20px var(--clia-font);color:var(--clia-gray-900)}
+.st-seg{display:flex;gap:3px;width:120px;flex:none}.st-seg a{flex:1;height:6px;border-radius:3px;background:var(--clia-gray-200)}.st-seg a.on{background:#22a05a}.st-seg a.cur{background:var(--clia-brand)}
 body.mk-full .topbar{display:none}
 body.mk-full .mk-bbar{top:0}
 body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
@@ -555,7 +585,7 @@ function pickSlot(kind, c, f, used) {
   return (sl.find(s => n.includes(s.match)) || sl.find(s => s.size && f.w && s.size[0] === f.w && s.size[1] === f.h) || sl[0] || {}).id;
 }
 function obsUrl() { return '/obs/__clia_boot.html?to=' + encodeURIComponent('/obs/?from=clia'); }   // CLIA 서버가 중계하는 OBS (obs-proxy.js)
-function vBuilder(kind, id) {
+function vBuilder(kind, id, slot) {
   const B = BUILDERS[kind];
   const has = LIST.filter(x => x.contents[kind]);
   const c = (camp(id) && camp(id).contents[kind]) ? camp(id) : (camp(UI.cid) && camp(UI.cid).contents[kind]) ? camp(UI.cid) : has[0];
@@ -565,7 +595,7 @@ function vBuilder(kind, id) {
   const locked = ['in_review', 'approved'].includes(ct.status) || !ME.canProduce;
   const filled = slots.filter(s => d.some(f => f.slot === s.id)).length, bad = d.filter(f => !sizeOk(slots.find(s => s.id === f.slot), f)).length;
   const extra = d.filter(f => !slots.some(s => s.id === f.slot));
-  const ready = d.length && !bad && !locked;
+  const ready = d.length && !bad && !locked && (!B.obs || filled === slots.length);   // 단계별 빌더: 칸을 다 채워야 보낸다 (2026-12-18)
   const fileRow = (s, f) => { const okk = f && sizeOk(s, f);
     return `<div class="mk-file${f && !okk ? ' warn' : ''}">${f ? `<img src="${esc(f.url)}" alt="">` : '<span class="mk-slot0"></span>'}<span class="nm"><b>${esc(s ? s.label : f.name)}</b>${s && s.note ? ` <span class="mk-note">${esc(s.note)}</span>` : ''}<br><span class="mk-note">${f ? `${esc(f.name)}${f.w ? ` · ${f.w}×${f.h}` : ''}` : s.size ? `${s.size[0]}×${s.size[1]}` : 'PNG'}</span></span>
 ${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK' : 'Size?'}</span>${locked ? '' : `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove">×</button>`}` : locked ? '' : `<label class="det-btn" style="display:inline-flex;align-items:center;cursor:pointer">Add<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${s.id}"></label>`}</div>`; };
@@ -579,20 +609,7 @@ ${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK'
 ${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0">${ct.status === 'approved' ? 'Approved — nothing to change.' : 'In review — wait for the requester.'}</div>` : ''}
 <div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${locked ? '' : `<label class="mk-drop" data-drop>Drop PNG / ZIP<br><span class="mk-note">${B.obs ? 'or Download in the builder — it lands here' : 'exported from CLIA PDP'}</span><input type="file" accept="image/png,image/jpeg,image/webp,.zip" multiple hidden data-up></label>`}${rows}</div>`;
   const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
-  if (B.obs) {   // CLIA 안에 OBS (iframe 은 #obsHost 에 두고 다시 그려도 그대로 — 빌더 안 작업이 날아가지 않게)
-    const I = (k, val) => `<span><span class="k">${k}</span> <b>${val}</b></span>`;
-    UI.obsWant = { key: kind + '|' + c.id, src: obsUrl(), title: B.obsName, nav: B.nav, label: B.title };
-    if (UI.drawerKey !== UI.obsWant.key) { UI.drawerKey = UI.obsWant.key; UI.drawer = ct.status === 'changes'; }   // 수정 요청이면 「To fix」를 열어 둔다
-    // 위 바는 꼭 필요한 것만 (7번): 캠페인 · OBS 버튼 · 결과물 · 보내기. 나머지(기간 · 제품 · URL 복사 · 전체 화면)는 ⋯ 안에
-    const menu = UI.more ? `<div class="mk-menu" role="menu" style="width:340px"><div class="inf">${c.brief ? `<span><span class="k">Brief</span><p class="mk-brief" style="font-size:13px;max-height:180px;overflow:auto;margin-top:4px">${esc(c.brief)}</p></span>` : ''}${(c.refs || []).length ? `<span class="mk-refs" style="margin:0">${c.refs.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`).join('')}</span>` : ''}${I('Due', md(ct.due))}${c.start ? I('Campaign', `${md(c.start)} – ${md(c.end)}`) : ''}${I('Market', esc(c.market))}${I('Size', esc(KINDS[kind].hint))}<span><span class="k">Products</span> ${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join(' ')}</span></div>
-<button type="button" role="menuitem" data-fillurls>Fill product URLs in the builder</button><button type="button" role="menuitem" data-copyurls>Copy product URLs</button><button type="button" role="menuitem" data-full>${UI.full ? 'Exit full screen' : 'Full screen'}</button></div>` : '';
-    return `<div class="mk-bbar">${CONTENTS ? '' : `<a class="clia-btn sm" href="#work/${c.id}">← My work</a>`}<b class="ttl">${B.title}</b>${tchip(ct.status)}${due(ct)}
-<select class="clia-input clia-select" data-bcamp style="width:220px;height:32px;font-size:13px;flex:none" aria-label="Request">${opts}</select>
-<span style="flex:1"></span><span class="mk-obsact" id="obsAct"></span>
-<button class="clia-btn sm${UI.drawer ? ' on' : ''}" type="button" data-drawer aria-expanded="${UI.drawer}">Output ${filled} / ${slots.length}${bad ? ' · !' : ''}${fix ? ' · To fix' : ''}</button>
-<span class="mk-more"><button class="clia-btn sm${UI.more ? ' on' : ''}" type="button" data-more aria-haspopup="menu" aria-expanded="${!!UI.more}" aria-label="More" title="Brief · due · products · full screen" style="font-size:18px;letter-spacing:1px">⋯</button>${menu}</span>${sendB}</div>
-<aside class="mk-drawer${UI.drawer ? ' open' : ''}" id="outCard" aria-hidden="${!UI.drawer}"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}<button class="mk-x" data-drawer aria-label="Close">×</button></div>${outBody}</aside>`;
-  }
+  if (B.obs) return slot && slots.some(s => s.id === slot) ? vStep(kind, c, slot, { B, ct, v, d, slots, locked, filled, bad, fix, sendB }) : vCards(kind, c, { has, ct, v, d, slots, locked, filled, bad, extra, fix, sendB });
   return `<div class="clia-page-hd">${CONTENTS ? '' : `<a class="clia-btn" href="#work/${c.id}">← Request</a>`}<h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${sendB}</div>
 <div class="mk-bgrid"><div class="mk-col">
 <div class="clia-card"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Request</b><select class="clia-input clia-select" data-bcamp style="width:260px;height:32px;font-size:13px;margin-left:auto" aria-label="Request">${opts}</select></div>
@@ -601,6 +618,54 @@ ${c.brief ? `<p class="mk-brief" style="margin-top:12px">${esc(c.brief)}</p>` : 
 <div class="mk-pad" style="padding-top:0"><span class="mk-label">Products · ${c.products.length}</span><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${prods}</div></div></div>
 <div class="clia-card"><div class="clia-card-hd"><b>Make in CLIA PDP</b></div><div class="mk-pad"><div class="mk-obsopen"><div><b style="font-size:16px">CLIA PDP (bulk)</b><br><span class="mk-note">PDP stays in CLIA PDP. Export there, then add the files to Output.</span></div><a class="clia-btn primary" href="/bulk/" target="_blank" rel="noopener">Open CLIA PDP ↗</a></div></div></div></div>
 <div class="clia-card" id="outCard"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Output · ${filled} / ${slots.length}</b><span style="flex:1"></span>${bad ? `<span class="clia-st clia-st-warn">${bad} size</span>` : ''}</div>${outBody}</div></div>`;
+}
+
+// CLIA 로 들어온 빌더 = 단계별 (2026-12-18 장혁님 「Step by step」): 1) 만들 것 카드 → 2) 하나만 띄운 전체 화면 빌더. OBS 를 따로 열 때는 그대로
+const UNIT = { gallery: ['SKU', 'SKUs'], shopinshop: ['section', 'sections'], banner: ['size', 'sizes'] };
+const stepHref = (kind, c, s) => `#b/${kind}/${c.id}${s ? '/' + encodeURIComponent(s.id) : ''}`;
+const prodOf = (kind, c, s) => kind === 'gallery' ? c.products.find(p => p.model.toLowerCase() === s.id) : null;
+const CRAWL_T = { crawling: 'Getting product info…', failed: 'Product info failed — the builder fetches it' };
+function vCards(kind, c, o) {
+  const { has, ct, v, d, slots, locked, filled, bad, extra, fix, sendB } = o, U = UNIT[kind];
+  UI.solo = false;
+  const fileOf = s => d.find(x => x.slot === s.id), next = locked ? null : slots.find(s => !fileOf(s)), left = slots.length - filled;
+  const card = (s, f) => {
+    const p = s && prodOf(kind, c, s), okk = f && sizeOk(s, f);
+    const sub = [...new Set([p ? p.cat : s ? s.note : f.name, f && f.w ? `${f.w}×${f.h}` : s && s.size ? `${s.size[0]}×${s.size[1]}` : ''].filter(Boolean))].map(esc).join(' · ');
+    const st = f ? `<span class="clia-chip clia-tone-${okk ? 'green' : 'yellow'}"><i></i>${okk ? 'Made' : 'Size?'}</span>` : `<span class="clia-chip clia-tone-gray"><i></i>Not made yet</span>`;
+    const cr = p && CRAWL_T[p.crawl] ? `<span class="n">${CRAWL_T[p.crawl]}</span>` : '';
+    const acts = locked || !ME.canProduce ? '' : `<span class="st-acts">${f ? `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove" title="Remove">×</button>` : ''}${s ? `<label class="st-up" title="Add a file you made elsewhere">Upload<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${esc(s.id)}"></label><a class="clia-btn${s === next ? ' primary' : ''}" href="${stepHref(kind, c, s)}">${f ? 'Edit' : 'Make'}</a>` : ''}</span>`;
+    return `<div class="st-card${s && s === next ? ' next' : ''}"><div class="ph${f ? '' : ' e'}">${f ? `<img src="${esc(f.url)}" alt="${esc(f.name)}">` : '<span>Not made yet</span>'}</div>
+<div class="bd"><span class="m">${esc(s ? s.label : 'Other file')}</span><span class="n">${sub}</span>${cr}<div class="row">${st}${acts}</div></div></div>`;
+  };
+  const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+  const hint = locked ? (ct.status === 'approved' ? 'Approved — nothing to change' : ct.status === 'in_review' ? 'In review — wait for the requester' : '') : left ? `Make all ${slots.length} first · ${left} left` : bad ? `${bad} file${bad > 1 ? 's' : ''} with the wrong size` : 'All made — ready to send';
+  const bar = slots.map(s => `<i class="${fileOf(s) ? 'on' : ''}"></i>`).join('');
+  return `<div class="st-hd"><div style="min-width:0"><h2>${esc(c.name)} · ${KINDS[kind].label}</h2>
+<div class="st-meta">${tchip(ct.status)}${due(ct)}<span>Size <b>${esc(KINDS[kind].hint)}</b></span>${c.requester ? `<span>From <b>${esc(c.requester.displayName || '')}</b></span>` : ''}<select class="clia-input clia-select" data-bcamp style="width:220px;flex:none" aria-label="Request">${opts}</select></div></div>
+<div class="st-act">${sendB}<span>${hint}</span></div></div>
+${c.brief ? `<div class="st-brief"><b>Brief</b>${esc(c.brief)}</div>` : ''}
+${fix ? `<div class="clia-card" style="margin-bottom:24px"><div class="clia-card-hd"><b>To fix · v${v.n}</b></div><div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${fix}</div></div>` : ''}
+<div class="st-prog">${filled} of ${slots.length} ${U[1]} made<span class="bar">${bar}</span></div>
+<div class="st-grid">${slots.map(s => card(s, fileOf(s))).join('')}${extra.map(f => card(null, f)).join('')}</div>`;
+}
+function vStep(kind, c, slot, o) {
+  const { B, ct, v, d, slots, locked, filled, fix, sendB } = o, U = UNIT[kind], i = slots.findIndex(s => s.id === slot), s = slots[i], p = prodOf(kind, c, s);
+  UI.solo = true; UI.bslot = slot;
+  // 갤러리 = SKU 마다 따로 연 빌더 (각자 Saved Work) · 배너 · 샵인샵 = 요청 하나에 빌더 하나 (칸만 바뀐다)
+  UI.obsWant = { key: kind === 'gallery' ? `${kind}|${c.id}|${slot}` : `${kind}|${c.id}`, src: obsUrl(), title: B.obsName, nav: B.nav, label: `${B.title} · ${s.label}` };
+  if (UI.drawerKey !== UI.obsWant.key) { UI.drawerKey = UI.obsWant.key; UI.drawer = !!fix; }
+  const seg = slots.map((x, k) => `<a href="${stepHref(kind, c, x)}" class="${k === i ? 'cur' : d.some(f => f.slot === x.id) ? 'on' : ''}" title="${esc(x.label)}"></a>`).join('');
+  const menu = UI.more ? `<div class="mk-menu" role="menu" style="width:340px"><div class="inf">${c.brief ? `<span><span class="k">Brief</span><p class="mk-brief" style="font-size:13px;max-height:180px;overflow:auto;margin-top:4px">${esc(c.brief)}</p></span>` : ''}<span><span class="k">Size</span> <b>${esc(KINDS[kind].hint)}</b></span></div>
+<button type="button" role="menuitem" data-fillurls>Fill product URLs in the builder</button><button type="button" role="menuitem" data-copyurls>Copy product URLs</button></div>` : '';
+  const sub = p ? p.cat : s.note || (s.size ? `${s.size[0]}×${s.size[1]}` : '');
+  return `<div class="mk-bbar st-bar"><a class="clia-btn" href="${stepHref(kind, c)}">← All ${U[1]}</a>
+<span class="st-it"><b>${esc(s.label)}</b>${sub ? ` <span>${esc(sub)}</span>` : ''}<br><span>${esc(c.name)} · ${c.id}</span></span>${due(ct)}
+<span class="st-seg">${seg}</span><span class="mk-note" style="white-space:nowrap">${i + 1} of ${slots.length} · ${filled} made</span>
+<span style="flex:1"></span><span class="mk-obsact" id="obsAct"></span>
+${fix ? `<button class="clia-btn${UI.drawer ? ' on' : ''}" type="button" data-drawer aria-expanded="${UI.drawer}">To fix</button>` : ''}
+<span class="mk-more"><button class="clia-btn${UI.more ? ' on' : ''}" type="button" data-more aria-haspopup="menu" aria-expanded="${!!UI.more}" aria-label="More" title="Brief · product URLs">⋯</button>${menu}</span>${locked ? '' : sendB}</div>
+${fix ? `<aside class="mk-drawer${UI.drawer ? ' open' : ''}" id="outCard" aria-hidden="${!UI.drawer}"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>To fix · v${v.n}</b><span style="flex:1"></span><button class="mk-x" data-drawer aria-label="Close">×</button></div><div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${fix}</div></aside>` : ''}`;
 }
 
 /* ── ZIP 풀기 (브라우저 DecompressionStream · 외부 스크립트 없음) ── */
@@ -634,12 +699,13 @@ async function addFiles(list, slot) {
   try {
     for (const file of flat) {
       const [w, h] = await dims(file);
-      const s = slot && flat.length === 1 ? slot : pickSlot(kind, c, { name: file.name, w, h }, used); if (s) used.push(s);
+      const so = slot && slotsFor(kind, c).find(x => x.id === slot);
+      const s = so && flat.length === 1 && (kind !== 'banner' || sizeOk(so, { w, h })) ? slot : pickSlot(kind, c, { name: file.name, w, h }, used); if (s) used.push(s);
       try { const j = await api(`/api/v1/campaigns/${c.id}/contents/${kind}/draft?name=${encodeURIComponent(file.name)}&slot=${encodeURIComponent(s || '')}`, { method: 'POST', raw: file, type: file.type || 'application/octet-stream' }); put(j.campaign); okN++; }
       catch (e) { lastErr = e; }
     }
   } finally { $('app').classList.remove('mk-busy'); }
-  if (okN) UI.drawer = true;
+  if (okN && !UI.solo) UI.drawer = true;
   render();
   toast(lastErr ? `${okN} added · ${errText(lastErr)}` : `${okN} file${okN > 1 ? 's' : ''} added to ${KINDS[kind].label}`);
 }
@@ -652,8 +718,9 @@ function render() {
     if (r[0] === 'b' && r[1] === 'pdp') { location.replace('/clia/'); return; }   // 예전 PDP builder 주소 → PDP
     if (r[0] !== 'b' || !BUILDERS[r[1]]) { r = ['b', 'gallery']; history.replaceState(null, '', '#b/gallery'); }
     chrome(r);
-    UI.obsWant = null;
-    $('app').innerHTML = !ME ? `<div class="clia-page-hd"><h2>Contents</h2></div><div class="clia-card mk-empty">Pick a type on the left</div>` : vBuilder(r[1], r[2]);
+    UI.obsWant = null; UI.solo = false; UI.bslot = null;
+    $('app').innerHTML = !ME ? `<div class="clia-page-hd"><h2>Contents</h2></div><div class="clia-card mk-empty">Pick a type on the left</div>` : vBuilder(r[1], r[2], r[3] && decodeURIComponent(r[3]));
+    document.body.classList.toggle('mk-solo', !!UI.solo);   // 2단계: 위 바 · 왼쪽 메뉴 숨기고 빌더만
     pageLinks($('app'));
     obsFrame(UI.obsWant);
     paintObsAct();
@@ -726,10 +793,10 @@ function paintObsAct() {
   const el = $('obsAct'); if (!el) return;
   const bs = obsButtons();
   const html = bs.length ? bs.map((b, i) => { const l = b.textContent.trim(), back = /^back$/i.test(l);
-    return `<button class="clia-btn sm${/bg-\[#FD312E\]/.test(b.className) ? ' on' : ''}" type="button" data-obsact="${i}" ${b.disabled ? 'disabled' : ''}${/download/i.test(l) ? ' title="Goes to Output"' : back ? ' title="Back in the builder"' : ''}>${back ? '‹ Back' : esc(l.slice(0, 40))}</button>`; }).join('') + '<span class="mk-vsep"></span>' : '';
+    return `<button class="clia-btn sm${/bg-\[#FD312E\]/.test(b.className) ? ' on' : ''}" type="button" data-obsact="${i}" ${b.disabled ? 'disabled' : ''}${/download/i.test(l) ? ` title="${UI.solo ? 'Saves to this card' : 'Goes to Output'}"` : back ? ' title="Back in the builder"' : ''}>${back ? '‹ Back' : esc(l.slice(0, 40))}</button>`; }).join('') + '<span class="mk-vsep"></span>' : '';
   if (el.dataset.sig !== html) { el.dataset.sig = html; el.innerHTML = html; }   // 바뀐 때만 (OBS 화면은 자주 바뀐다)
 }
-const draftName = () => { const c = camp(UI.cid); return c && UI.bkind ? `${c.id} · ${KINDS[UI.bkind].label}` : ''; };
+const draftName = () => { const c = camp(UI.cid); return c && UI.bkind ? `${c.id} · ${KINDS[UI.bkind].label}${UI.bkind === 'gallery' && UI.bslot ? ' · ' + UI.bslot.toUpperCase() : ''}` : ''; };   // 갤러리 = SKU 마다 따로
 const wait = (fn, ms = 4000) => new Promise(r => { const t0 = Date.now(); const go = () => { const v = fn(); if (v || Date.now() - t0 > ms) r(v); else setTimeout(go, 120); }; go(); });
 function setVal(el, v) { const w = el.ownerDocument.defaultView; Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new w.Event('input', { bubbles: true })); }
 const btnText = (root, re) => [...root.querySelectorAll('button')].find(b => re.test((b.textContent || '').trim()));
@@ -759,7 +826,8 @@ const FILLED = new WeakSet();
 function fillUrls(d, force) {
   const c = camp(UI.cid); if (!d || !c || !ME.canProduce) return 0;
   const ct = c.contents[UI.bkind]; if (!ct || ['in_review', 'approved'].includes(ct.status)) return 0;
-  const urls = c.products.map(p => p.url).filter(Boolean); if (!urls.length) return 0;
+  const one = UI.bkind === 'gallery' && UI.bslot ? c.products.filter(p => p.model.toLowerCase() === UI.bslot) : c.products;   // 단계별 갤러리 = 지금 SKU 만
+  const urls = one.map(p => p.url).filter(Boolean); if (!urls.length) return 0;
   const ban = [...d.querySelectorAll('input[type=text]')].filter(i => /product url/i.test(i.placeholder || ''));
   const gal = [...d.querySelectorAll('input[type=url]')].filter(i => /^https:\/\/www\.lg\.com/.test(i.placeholder || ''));
   const set = ban.length ? ban.slice(0, 5) : gal; if (!set.length) return 0;
@@ -776,8 +844,15 @@ function fillUrls(d, force) {
 async function obsFile(blob, name) {
   const buf = await blob.arrayBuffer();   // OBS 쪽 Blob → 이 창 Blob
   const type = /\.zip$/i.test(name || '') ? 'application/zip' : blob.type || 'image/png';
-  await addFiles([new File([buf], name || 'output.png', { type })]);
-  autoSave().catch(() => {});   // 같은 작업을 Saved Work 에 — 수정 요청이 오면 여기서 이어 간다
+  const kind = UI.bkind, cid = UI.cid, cur = UI.solo ? UI.bslot : null;
+  await addFiles([new File([buf], name || 'output.png', { type })], cur);
+  await autoSave().catch(() => {});   // 같은 작업을 Saved Work 에 — 수정 요청이 오면 여기서 이어 간다
+  // 단계별: 저장한 칸 → 다음 안 만든 칸, 다 만들었으면 카드 화면 (그 사이 다른 칸으로 옮겼으면 그대로)
+  const c = camp(cid); if (!cur || !c || !c.contents[kind] || decodeURIComponent(route()[3] || '') !== cur) return;
+  const d = c.contents[kind].draft; if (!d.some(f => f.slot === cur)) return;
+  const nx = slotsFor(kind, c).find(s => !d.some(f => f.slot === s.id));
+  location.hash = nx ? `b/${kind}/${cid}/${encodeURIComponent(nx.id)}` : `b/${kind}/${cid}`;
+  toast(nx ? `Saved · next: ${nx.label}` : `All ${UNIT[kind][1]} made · send for review`);
 }
 function wireObs(f) {
   let w, d; try { w = f.contentWindow; d = f.contentDocument; } catch (_) { return; }

@@ -95,3 +95,12 @@
 - Output 서랍: 폭 360, 안쪽 24, 제목 16/24, 파일 줄 14/20 · 여백 12/16, 보조 글 12/16, 줄 사이 12.
 - 전체 화면(`mk-full`)일 때 위 바 0 · 빌더/서랍 56 부터.
 - 스크린샷 `docs/screens/contents-1218.png`.
+
+## 2026-12-18 (5) Contents = 단계별 빌더
+
+- CLIA 로 들어온 빌더(Gallery · Shop-in-shop · Banner)는 두 단계. OBS 를 따로 열 때는 그대로.
+  1. `#b/<kind>/<id>` — 만들 것 카드 (Gallery = SKU, Shop-in-shop = 섹션 5, Banner = PC/MO). 다음 할 카드는 빨간 테두리. Brief · To fix · 진행 막대.
+  2. `#b/<kind>/<id>/<slot>` — 위 바 · 왼쪽 메뉴를 숨기고(`body.mk-solo`) 그 칸 하나만 빌더. Download → 그 카드 → 다음 안 만든 칸 (다 만들면 1단계).
+- Gallery 는 SKU 마다 iframe · Saved Work 이름(`REQ-n · Gallery · <SKU>`) · URL 칸(그 SKU 하나)이 따로. Banner · Shop-in-shop 은 요청 하나에 빌더 하나.
+- Send for review = 칸을 다 채워야 켜진다 (예전: 파일 하나라도 있으면).
+- 화면: `docs/screens/contents-step*-1218.png` (가짜 데이터).
