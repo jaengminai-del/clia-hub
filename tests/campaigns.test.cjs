@@ -298,20 +298,19 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.match(html, /data-addcol>\+ Column</, 'users add product columns');
   assert.match(html, />Send to \$\{esc\(d\.producer/, 'send button names the agency');
   assert.match(html, /<title>CLIA · Requests<\/title>/);
-  assert.match(html, /\['campaigns', 'Requests', '#requests'\]/, 'one Requests page in the menu');
+  assert.match(html, /function vHome\(\) \{/, 'one list, on Home (2026-12-17 Requests merged into Home)');
   assert.doesNotMatch(html, /All requests|'My requests'/, 'no duplicate list pages');
-  assert.match(html, /data-scope="\$\{k\}"/, 'Mine / Everyone toggle');
+  assert.match(html, /data-scopesel aria-label="Show"><option value="mine"/, 'Mine / Everyone');
   assert.match(html, /View only/, 'viewers only look');
-  assert.match(html, /data-minef=/);
-  // 2026-12-17: Home = 지금 검토할 요청만, 나머지는 Requests 필터로 (같은 목록 두 번 안 보임)
-  assert.match(html, /filter\(r => r\.n\.tone === 'act'\)/, 'Home lists only requests waiting for you');
-  assert.match(html, /data-minef="\$\{k\}" data-goreq/, 'Home counts link to Requests filters');
-  assert.match(html, /homeList\(\)\.filter\(c => mineBucket\(c\) === 'you'\)/, 'Home badge = same requests as Home');
+  // 2026-12-18: Home = G 안 — 상태 칸 5개 (거르기) + 콘텐츠 한 줄씩 표
+  assert.match(html, /data-stf="\$\{s\}"/, 'status boxes filter the table');
+  assert.match(html, /<script src="\/shared\/status\.js"><\/script>/, 'status names from the shared file');
+  assert.doesNotMatch(html, /data-goreq|See all/, 'Home = the list itself — no links to another list (2026-12-17)');
+  assert.match(html, /homeList\(\)\.reduce\(\(a, c\) => a \+ Object\.values\(c\.contents\)\.filter\(x => x\.status === 'in_review'\)\.length, 0\)/, 'Home badge = contents that wait for the requester (= Needs you)');
   assert.match(html, /data-editbrief/);
   assert.match(html, /style="display:flex;align-items:center;gap:14px;/, 'LG logo and title do not touch');
   const auth = fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8');
-  assert.match(auth, /id="railCampaigns"/, 'Campaigns in the hub menu');
-  assert.match(auth, /if \(rail && ck\)/, 'only requester / producer / admin (not viewer)');
+  assert.match(auth, /if \(ck && !N\.asked\)/, 'Home count in the hub menu — only requester / producer / admin (not viewer)');
 });
 
 test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no OBS cookies in, top bar hidden', async (t) => {

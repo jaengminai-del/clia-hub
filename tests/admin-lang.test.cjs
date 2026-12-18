@@ -52,7 +52,7 @@ test('emails stay in the person\'s language: five mail languages to pick from', 
 // 어드민 전용 색 · 모양은 없다: admin/admin.css 는 배치 몇 줄(좁은 화면의 표 넘김)만.
 test('admin frame: the hub\'s own top bar and icon rail, no admin-only look', () => {
   const src = read('admin/admin-shell.js');
-  for (const c of ['class="topbar"', 'class="tb-logo"', 'class="tb-title">CLIA Content Hub', 'class="tb-corp has-lang"', 'class="clia-rail"', 'class="clia-rail-in"', 'clia-rail-item', 'class="clia-rail-bottom"']) assert.ok(src.includes(c), c);
+  for (const c of ['class="topbar"', 'class="tb-logo"', 'class="tb-title">CLIA Content Hub', 'class="tb-corp has-lang"', 'class="clia-rail labeled clia-nav"', 'class="clia-rail-in" id="rail"', 'CliaNav.mount(', "cur: 'admin'", 'adminSub:']) assert.ok(src.includes(c), c);
   assert.doesNotMatch(src, /adm-(top|side|nav|badge|title|lang|sec|foot)/);
   const css = read('admin/admin.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /color|background|border|shadow|font|#[0-9a-f]{3}|rgba?\(|var\(--/i, 'admin.css: layout only');
@@ -61,6 +61,7 @@ test('admin frame: the hub\'s own top bar and icon rail, no admin-only look', ()
     const html = read(p);
     assert.match(html, /<body class="clia-hub clia-admin">/, p);
     assert.match(html, /href="\/shared\/clia-ui\.css"/, p);
+    assert.match(html, /<script src="\/shared\/clia-nav\.js"><\/script><script src="\/admin\/admin-shell\.js">/, p);   // 왼쪽 메뉴 = 공용 (2026-12-17)
     assert.doesNotMatch(html, /class="[^"]*\badm-/, p);
     assert.doesNotMatch(html, /<style/, p);   // 화면 안에 새 모양을 만들지 않는다
   }

@@ -34,7 +34,7 @@ test('every Review entry reads the flag; bulk screens do not', () => {
   assert.match(hub, /<script src="\.\.\/shared\/clia-flags\.js"><\/script>/);
   assert.match(builder, /<script src="\.\.\/shared\/clia-flags\.js"><\/script>/);
   assert.match(hub, /function openReview\(\)\{\n\s*if\(!REVIEW_PAGE_ON\(\)/, 'openReview is a no-op while off');
-  assert.match(hub, /railReview'\);r\.style\.display=REVIEW_PAGE_ON\(\)&&/);
+  assert.match(hub, /extra:REVIEW_PAGE_ON\(\)&&sl&&/);
   for (const m of auth.matchAll(/review\.read'\)[^;]*/g)) assert.match(m[0], /REVIEW_PAGE_ON\(\)/, m[0]);
   assert.match(builder, /st === 'pending' && url && reviewPageOn\(\) \? reviewUrl\(url\)/);
   for (const f of fs.readdirSync(path.join(ROOT, 'bulk'))) {
@@ -66,15 +66,15 @@ test('hub sidebar and builder badge: Review hidden while off, back with the flag
     await ctx.addInitScript((f) => { sessionStorage.setItem('clia_corp', 'th'); sessionStorage.setItem('clia_user', 'Review Hidden Test'); if (f) window.CLIA_FLAGS = f; }, flags);
     const p = await ctx.newPage();
     await p.goto(base + '/clia/', { waitUntil: 'domcontentloaded' });
-    await p.waitForFunction(() => typeof applyCorpUI === 'function' && document.getElementById('railArchive').style.display !== 'none', null, { timeout: 30000 });
+    await p.waitForFunction(() => typeof applyCorpUI === 'function' && !!document.querySelector('#rail [data-nav="clinic"]'), null, { timeout: 30000 });
     return { ctx, p };
   };
 
   { // 꺼짐(기본): 사이드바 Review 없음 · openReview() 아무것도 안 함 · Archive(PDP Clinic) · 벌크 버튼은 그대로
     const { ctx, p } = await hub(null);
     assert.equal(await p.evaluate(() => REVIEW_PAGE_ON()), false);
-    assert.equal(await p.locator('#railReview').isVisible(), false, 'sidebar Review hidden');
-    assert.equal(await p.locator('#railArchive').isVisible(), true, 'PDP Clinic still there');
+    assert.equal(await p.locator('#rail [data-nav="review"]').count(), 0, 'sidebar Review hidden');
+    assert.equal(await p.locator('#rail [data-nav="clinic"]').isVisible(), true, 'PDP Clinic still there');
     assert.notEqual(await p.evaluate(() => document.getElementById('bulkRow').style.display), 'none', 'bulk upload still there');
     await p.evaluate(() => openReview());
     assert.equal(await p.evaluate(() => document.getElementById('bulkFrame').getAttribute('src')), null, 'openReview() does nothing');
@@ -82,7 +82,7 @@ test('hub sidebar and builder badge: Review hidden while off, back with the flag
   }
   { // 켜짐: 예전처럼 보인다 (되돌리기 = 플래그 true)
     const { ctx, p } = await hub({ reviewPage: true });
-    assert.equal(await p.locator('#railReview').isVisible(), true, 'sidebar Review back');
+    assert.equal(await p.locator('#rail [data-nav="review"]').isVisible(), true, 'sidebar Review back');
     await p.evaluate(() => openReview());
     assert.match(await p.evaluate(() => document.getElementById('bulkFrame').getAttribute('src')), /\/review\/\?/);
     await ctx.close();

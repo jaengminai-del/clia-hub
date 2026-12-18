@@ -239,6 +239,7 @@ button,select,input{font:inherit;color:inherit}
 <div class="drop" id="dropV" hidden><div id="dropT"></div></div>
 
 <script src="/bulk/bulk-market.js"></script>
+<script src="/shared/clia-nav.js"></script>
 <script>
 (function () {
   // 문구 (5개 언어, 짧게). 이름 'PDP Clinic' · 'CLIA' 는 그대로
@@ -323,6 +324,14 @@ button,select,input{font:inherit;color:inherit}
   const WHY = ['local', 'obs', 'other'];
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
+  // 왼쪽 메뉴 (2026-12-17 장혁님: 모든 화면 같은 메뉴, shared/clia-nav.js) — 따로 열었을 때만. 허브 위에 띄우면(embed) 없음
+  if (!EMBED && window.CliaNav) {
+    document.body.insertAdjacentHTML('afterbegin', '<nav class="clia-rail labeled clia-nav no-top"><div class="clia-rail-in" id="cliaNav"></div></nav>');
+    document.body.style.paddingInlineStart = '200px';
+    const nav = (show) => window.CliaNav.mount(document.getElementById('cliaNav'), { cur: 'clinic', show: { ...show, clinic: true } });
+    nav({});
+    fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((m) => { if (m) nav(window.CliaNav.fromMe(m).show); }).catch(() => {});
+  }
   const CHECK_POLL = 2000;   // 이미지를 뒤에서 재는 동안 확인 간격
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

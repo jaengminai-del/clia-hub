@@ -68,39 +68,23 @@
   // 역할별 메뉴 (applyCorpUI 뒤에)
   function menus() {
     if (off()) return;
-    const rail = document.querySelector('.clia-rail-bottom');
-    let acc = $('railAccounts');
+    // 왼쪽 메뉴 (2026-12-17): shared/clia-nav.js 가 그린다 — 여기서는 보이는 항목 · 숫자만 CLIA_NAV 에 넣고 paintRail()
+    const N = window.CLIA_NAV || (window.CLIA_NAV = { show: {}, badges: {}, labels: {} });
     const admin = can('accounts');
-    if (admin && !acc && rail) {
-      rail.insertAdjacentHTML('beforebegin', `<button class="clia-rail-item" id="railAccounts" type="button" onclick="location.href='/admin/accounts/?lang='+encodeURIComponent(document.documentElement.lang||'en')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span id="railAccountsL"></span><b class="clia-rail-badge" id="railAccountsN" hidden></b><i class="clia-rail-dot" id="railAccountsDot" hidden></i></button>`);
-      acc = $('railAccounts');
-    }
-    if (acc) {
-      acc.hidden = !admin;
-      $('railAccountsL').textContent = t('accounts'); acc.title = t('accounts');
-      const n = ME.pending || 0, b = $('railAccountsN');
-      b.hidden = !n; b.textContent = n; $('railAccountsDot').hidden = !n;
-      acc.setAttribute('aria-label', t('accounts') + (n ? ` (${n})` : ''));
-    }
-    if (!active()) return;   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
-    // 요청 티켓 (2026-12-03 /requests/) 메뉴는 2026-12-17 장혁님이 내림 — 「Requests」 = 아래 새 화면 (/campaign/). 예전 /requests/ 주소는 그리로 옮겨 간다 (requests/index.html)
-    { const old = $('railRequests'); if (old) old.remove(); }
-    // 캠페인 (2026-12-16 장혁님 1번, /campaign/): 요청자(매니저) · 제작자(에디터) · 관리자만. 숫자 = 지금 내가 할 일 (요청자: 검수 대기 · 제작자: 새 캠페인 + 수정 요청)
+    N.show.admin = admin; N.badges.admin = admin ? (ME.pending || 0) : 0;
+    const paint = () => { if (typeof window.paintRail === 'function') window.paintRail(); };
+    if (!active()) { paint(); return; }   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
+    // Home 숫자 (요청은 2026-12-17 Home 에 합침): 요청자(매니저) · 제작자(에디터) · 관리자만. 지금 내가 할 일 (요청자: 검수 대기 · 제작자: 새 요청 + 수정 요청) · 새 알림이 있으면 그 수
     const KIND = { admin: 'admin', manager: 'manager', approver: 'manager', editor: 'editor', operator: 'editor' }, ck = KIND[ME.user.role];   // requests-flow.js KIND 와 같은 뜻
-    if (rail && ck) {
-      if (!$('railCampaigns')) rail.insertAdjacentHTML('beforebegin', '<button class="clia-rail-item" id="railCampaigns" type="button"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><span id="railCampaignsL"></span><b class="clia-rail-badge" id="railCampaignsN" hidden></b><i class="clia-rail-dot" id="railCampaignsDot" hidden></i></button>');
-      const cb = $('railCampaigns'), cl = ({ en: 'Requests', ko: '요청', th: 'คำขอ', de: 'Anfragen', ar: 'الطلبات' })[L()] || 'Requests';   // 2026-12-17 이름 캠페인 → 요청
-      $('railCampaignsL').textContent = cl; cb.title = cl; cb.onclick = () => { location.href = '/campaign/'; };
-      if (!cb.dataset.n) { cb.dataset.n = '1'; fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {
-        if (!j) return; const want = ck === 'editor' ? ['not_started', 'changes'] : ['in_review']; let n = 0;
-        (j.campaigns || []).forEach((c) => Object.values(c.contents || {}).forEach((x) => { if (want.includes(x.status)) n++; }));
-        if (j.inbox && j.inbox.unread) n = j.inbox.unread;   // 새 알림이 있으면 그 수 (2026-12-17)
-        const b = $('railCampaignsN'); b.hidden = !n; b.textContent = n; $('railCampaignsDot').hidden = !n; cb.setAttribute('aria-label', cl + (n ? ` (${n})` : ''));
-      }).catch(() => {}); }
-    }
+    N.show.review = can('review.read') && REVIEW_PAGE_ON(); N.show.clinic = can('archive.read');
+    paint();
+    if (ck && !N.asked) { N.asked = true; fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => {
+      if (!j) return; const want = ck === 'editor' ? ['not_started', 'changes'] : ['in_review']; let n = 0;
+      (j.campaigns || []).forEach((c) => Object.values(c.contents || {}).forEach((x) => { if (want.includes(x.status)) n++; }));
+      if (j.inbox && j.inbox.unread) n = j.inbox.unread;
+      N.badges.home = n; paint();
+    }).catch(() => {}); }
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
-    show($('railReview'), can('review.read') && REVIEW_PAGE_ON() && SL_CORPS.includes(CORP));   // REVIEW_PAGE_ON: shared/clia-flags.js
-    show($('railArchive'), can('archive.read') && SL_CORPS.includes(CORP));
     show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP) && !TK_KEY);   // 요청 티켓에서 열면 티켓 줄이 대신 (clia/index.html TK_KEY)
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
     const left = document.querySelector('.wrap > .left'); show(left, can('read'));
@@ -147,7 +131,7 @@
   }
   window.cliaLogin = function () { return off() ? demoLogin() : real() ? realLogin() : offLogin(); };
   window.cliaLogout = async function () {
-    if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; const a = $('railAccounts'); if (a) a.hidden = true; if (window.CliaAccount) window.CliaAccount.unmount($('tbAvatar')); }
+    if (ME.user) { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} ME.user = null; if (window.CLIA_NAV) { window.CLIA_NAV.show = {}; window.CLIA_NAV.badges = {}; } if (typeof window.paintRail === 'function') window.paintRail(); if (window.CliaAccount) window.CliaAccount.unmount($('tbAvatar')); }
     demoLogout();
     if (real()) realCard();
   };

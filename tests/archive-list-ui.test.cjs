@@ -216,7 +216,7 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
     if (lang === 'ar') {   // RTL: 첫 숫자 칸이 오른쪽(시작) · 왼쪽 패널은 오른쪽에
       const [a, b] = await pg.$$eval('#tiles .st', (s) => s.slice(0, 2).map((x) => x.getBoundingClientRect().left));
       assert.ok(a > b, 'first tile on the right in RTL');
-      assert.ok(await pg.$eval('#side', (x) => x.getBoundingClientRect().left) > 1000, 'panel on the right in RTL');
+      assert.ok(await pg.$eval('#side', (x) => x.getBoundingClientRect().left) > 720, 'panel on the right in RTL (left menu 200px on the far right)');
     }
     assert.deepEqual(errors, [], lang);
   }
@@ -282,10 +282,10 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
     ['true', 'rgb(251, 239, 243)', '700', '3px', 'rgb(165, 0, 52)']);
   await pg.click('#secs [data-p="short"]');
   await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 6);
-  // 카드 격자: 패널 오른쪽 전체 · 1440 에서 한 줄 6개 · 세로 3:4
+  // 카드 격자: 패널 오른쪽 전체 · 1440 에서 한 줄 5개 (2026-12-17 왼쪽 메뉴 200px 가 생김 — 예전 6개) · 세로 3:4
   const tops = await pg.$$eval('.cd', (cs) => cs.map((c) => Math.round(c.getBoundingClientRect().top)));
-  assert.equal(tops.filter((x) => x === tops[0]).length, 6);
-  assert.equal(await pg.$eval('.gal', (g) => getComputedStyle(g).gridTemplateColumns.split(' ').length), 6);
+  assert.equal(tops.filter((x) => x === tops[0]).length, 5);
+  assert.equal(await pg.$eval('.gal', (g) => getComputedStyle(g).gridTemplateColumns.split(' ').length), 5);
   assert.ok(await pg.$eval('.cd', (c) => c.getBoundingClientRect().left) > 300);
   const cv = await pg.$eval('.cv', (c) => c.getBoundingClientRect());
   assert.ok(Math.abs(cv.height / cv.width - 4 / 3) < 0.02, JSON.stringify(cv));
