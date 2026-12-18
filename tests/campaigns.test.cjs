@@ -363,3 +363,45 @@ test('OBS relay /obs/: signed-in only, fixed upstream, no CLIA cookies out, no O
   assert.match(await r.text(), /'\/obs' \+ u\.pathname/);
   assert.equal(seen.length, 3, 'sw / boot are not relayed');
 });
+
+test('OBS embed (12/18 option C): work saved per request · content · SKU on the server, CLIA crawl as product data', async (t) => {
+  const { call, puts } = await setup(t);
+  let r = await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, kinds: ['gallery', 'banner'] } });
+  assert.equal(r.status, 201);
+  const W = (slot) => `/api/v1/campaigns/REQ-1/contents/gallery/obs-work?slot=${slot}`;
+  const work = { builder: 'thumbnail-bulk', title: 'REQ-1 · Gallery · TV-OLED65-A', lang: 'en', schemaVersion: 1, payload: { slotId: 'default', phase: 'list', items: [{ id: 'a' }] } };
+  // 제작자만 · 모양이 맞아야
+  assert.equal((await call('PUT', W('tv-oled65-a'), { as: 'u_mth', body: work })).json.code, 'producer_only');
+  assert.equal((await call('GET', W('tv-oled65-a'), { as: 'u_esg' })).status, 404, 'other corporation');
+  assert.equal((await call('PUT', W('tv-oled65-a'), { as: 'u_eth', body: { builder: 'x' } })).json.code, 'work_invalid');
+  assert.equal((await call('GET', W('tv-oled65-a'), { as: 'u_eth' })).json.work, null, 'nothing saved yet');
+  // 저장 → 같은 SKU 는 덮어쓰기 · 다른 SKU 는 따로
+  r = await call('PUT', W('tv-oled65-a'), { as: 'u_eth', body: work });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.json.campaign.contents.gallery.status, Object.keys(r.json.campaign.contents.gallery.works)], ['in_progress', ['tv-oled65-a']]);
+  assert.ok(puts.includes('campaigns/files/REQ-1/work-gallery-tv-oled65-a.json'), 'kept in the bucket too');
+  await call('PUT', W('tv-oled65-a'), { as: 'u_eth', body: { ...work, payload: { phase: 'generate' } } });
+  await call('PUT', W('wm-fl12-c'), { as: 'u_eth', body: work });
+  r = await call('GET', W('tv-oled65-a'), { as: 'u_eth' });
+  assert.deepEqual([r.json.work.builder, r.json.work.payload.phase], ['thumbnail-bulk', 'generate']);
+  assert.equal((await call('GET', W('wm-fl12-c'), { as: 'u_eth' })).json.work.payload.phase, 'list');
+  assert.equal((await call('GET', W('../../campaigns'), { as: 'u_eth' })).json.work, null, 'slot cannot leave the folder');
+  // 검수 중이면 못 고친다
+  await call('POST', '/api/v1/campaigns/REQ-1/contents/gallery/draft?name=a.png&slot=tv-oled65-a', { as: 'u_eth', raw: png(1200, 1200) });
+  await call('POST', '/api/v1/campaigns/REQ-1/send', { as: 'u_eth', body: { kinds: ['gallery'] } });
+  assert.equal((await call('PUT', W('tv-oled65-a'), { as: 'u_eth', body: work })).json.code, 'content_locked');
+  // 제품 데이터: 크롤 결과가 없으면 비어 있다 (OBS 가 /obs/api/crawl-page 로 부른다)
+  r = await call('GET', '/api/v1/campaigns/REQ-1/obs-products?models=TV-OLED65-A', { as: 'u_eth' });
+  assert.deepEqual(r.json, { products: {} });
+  assert.equal((await call('GET', '/api/v1/campaigns/REQ-1/obs-products', { as: 'u_mth' })).json.code, 'producer_only');
+});
+
+test('OBS embed page: gallery opens with ?embed=clia and talks by message (same origin, this iframe only); others keep page scripting', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'campaign', 'index.html'), 'utf8');
+  assert.match(html, /const EMBED_KINDS = \['gallery'\];/);
+  assert.match(html, /'\/obs\/\?embed=clia' : '\/obs\/\?from=clia'/);
+  assert.match(html, /e\.source !== w \|\| e\.origin !== location\.origin/, 'only the open builder, only same origin');
+  assert.match(html, /postMessage\(\{ source: 'clia', v: 1, \.\.\.m \}, location\.origin\)/, 'target origin is fixed');
+  assert.match(html, /falling back to page scripting/, 'OBS without embed still works');
+  assert.match(html, /if \(UI\.obsEmbed\) return false;/, 'no Save for Later clicking in embed');
+});

@@ -17,6 +17,8 @@
  *   POST   /api/v1/campaigns/:id/review { state, kinds[], note }   캠페인 전체 — approved 는 검수 중인 것 모두 (막는 상태가 없을 때만), changes 는 고른 것 + 메모
  *   POST   /api/v1/campaigns/:id/undo                          내 마지막 검수 되돌리기
  *   GET    /api/v1/campaigns/:id/files/:file                   그림
+ *   GET|PUT /api/v1/campaigns/:id/contents/:kind/obs-work?slot=   OBS 빌더 작업 저장본 (CLIA 안의 OBS embed — 갤러리는 SKU 마다, Editor · Admin)
+ *   GET    /api/v1/campaigns/:id/obs-products?models=          OBS embed 에 보낼 제품 데이터 (이미 크롤한 것만, Editor · Admin)
  *   PATCH  /api/v1/campaigns/:id { brief, refs[], dues{kind:date} }   브리프 · 참고 링크 · 마감 고치기 (요청자)
  *   POST   /api/v1/campaigns/inbox/read { ids[] | 없음=모두 }   내 알림 읽음
  * 알림 (2026-12-17 장혁님 — 서로서로): 화면 안 알림함 (목록 응답의 inbox) + 메일 (requests-flow.js 와 같은 Resend 길 · staging 은 staging.js 가 허용 도메인 말고는 막는다)
@@ -105,7 +107,7 @@ function view(c, who) {
   const fileOut = (f) => ({ ...f, url: `/api/v1/campaigns/${c.id}/files/${f.id}` });
   const contents = {};
   for (const [k, ct] of Object.entries(c.contents)) {
-    contents[k] = { status: ct.status, due: ct.due || c.reviewBy, draft: (ct.draft || []).map(fileOut),
+    contents[k] = { status: ct.status, due: ct.due || c.reviewBy, draft: (ct.draft || []).map(fileOut), works: ct.works || {},
       versions: ct.versions.map(({ byId, ...v }) => ({ ...v, files: v.files.map(fileOut), comments: v.comments.map(({ byId, ...m }) => ({ ...m, mine: byId === who.id })) })) };
   }
   const { undo, ...rest } = c;
@@ -240,6 +242,30 @@ router.delete('/api/v1/campaigns/:id/contents/:kind/draft/:file', (req, res) => 
   if (!producerOnly(req, res)) return; const x = content(req, res); if (!x) return;
   if (!cs.removeDraft(x.c, x.k, req.params.file)) return err(res, 404, 'file_not_found');
   res.json({ campaign: view(x.c, req.user) });
+});
+// OBS 빌더 작업 저장본 (CLIA 안의 OBS embed, 2026-12-18): 칸 = 갤러리 SKU · 배너/샵인샵은 비워 둔다
+router.get('/api/v1/campaigns/:id/contents/:kind/obs-work', async (req, res) => {
+  if (!producerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  res.json({ work: await cs.getWork(x.c, x.k, req.query.slot) });
+});
+router.put('/api/v1/campaigns/:id/contents/:kind/obs-work', express.json({ limit: Math.ceil(cs.MAX_WORK_BYTES / 1048576) + 1 + 'mb' }), (req, res) => {
+  if (!producerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  if (['in_review', 'approved'].includes(x.ct.status)) return err(res, 409, 'content_locked', { status: x.ct.status });
+  const meta = cs.putWork(x.c, x.k, req.query.slot, actorOf(req.user), req.body);
+  if (meta === 'too_large') return err(res, 413, 'work_too_large');
+  if (!meta) return err(res, 400, 'work_invalid');
+  res.json({ work: meta, campaign: view(x.c, req.user) });
+});
+// OBS embed 를 열 때 같이 보낼 제품 데이터: 이 요청 제품 중 CLIA 가 이미 크롤한 것 (OBS /api/crawl-page 모양 · 기다리지 않음)
+router.get('/api/v1/campaigns/:id/obs-products', (req, res) => {
+  if (!producerOnly(req, res)) return; const c = load(req, res); if (!c) return;
+  const want = String(req.query.models || '').toLowerCase().split(',').filter(Boolean);
+  const products = {};
+  for (const p of c.products || []) {
+    if (!p.url || (want.length && !want.includes(String(p.model || '').toLowerCase()))) continue;
+    const out = require('./obs-crawl').cached(p.url); if (out) products[p.url] = out;
+  }
+  res.json({ products });
 });
 router.post('/api/v1/campaigns/:id/send', (req, res) => {
   if (!producerOnly(req, res)) return; const c = load(req, res); if (!c) return;
