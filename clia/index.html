@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>CLIA Content Hub</title>
+<!-- 첫 그림 전 가리기 (2026-12-18): 이 파일이 2MB 라 다 읽기 전에 메뉴 · 제목 · 아바타가 빈 뼈대로 ~1초 보였다(PDP 클릭 때 「다른 화면」).
+     applyCorpUI 가 처음 돌면 cl-boot 를 뗀다. 스크립트가 멈춰도 6초 뒤에는 보이게 한다 -->
+<style>.cl-boot .topbar .tb-right,.cl-boot .clia-rail,.cl-boot .wrap{visibility:hidden}</style>
+<script>document.documentElement.classList.add('cl-boot');setTimeout(function(){document.documentElement.classList.remove('cl-boot')},6000);</script>
 <meta name="description" content="Content Library Integration Agent — LG.com product pages to eBay, Amazon A+, Shopee and Lazada content.">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#F6F3EB">
@@ -1478,6 +1482,7 @@ function applyCorpUI(){
   document.getElementById('tbAvatar').textContent=(u.replace(/[^\p{L}\p{N}]/gu,'').slice(0,2)||'JJ').toUpperCase();
   if(typeof tkDraw==='function')tkDraw();   // 요청 티켓 줄도 새 언어로
   startI18n();
+  document.documentElement.classList.remove('cl-boot');   // 첫 그림 끝 — 위 <head> 의 가리기를 뗀다
 }
 // ── 로그인 (시연용: 어떤 이메일/비밀번호든 통과) ──
 function renderLoginCorps(){
