@@ -6,7 +6,9 @@
  *     URL 하나에 결과 한 벌(crawler-py/out/<slug>/mirror.json) · 이미 있으면 건너뜀 · 크롤 중이면 합류 · 버킷 공유.
  *   - 그 결과를 허브 · PDP 빌더 · 벌크가 쓰고, CLIA 안의 OBS 빌더도 obs-crawl.js 로 같은 결과를 받는다.
  *   - 주소가 없는 제품(모델만)은 PDP 요청과 같은 규칙(requests-routes.js matchModels)으로 LG.com 주소를 찾는다.
- * 저장: c.crawl = 크롤 작업 id. 제품마다 상태는 화면에 줄 때 계산한다 (state): ready(결과 있음) · crawling · failed · null(주소 없음).
+ * 저장: c.crawl = 크롤 작업 id · 작업이 끝나면 c.crawlDone · c.crawlFailed(실패한 slug) — 재시작해도 남는다.
+ *   제품마다 상태는 화면에 줄 때 계산한다 (state): ready(결과 있음) · crawling · failed · null(주소 없음).
+ * requested(url, who): 이 사람이 볼 수 있는 요청의 제품 주소인가 — OBS 빌더가 새 크롤을 시작해도 되는지 (obs-crawl.js).
  * CAMPAIGNS_AUTOCRAWL=off 로 끈다.
  */
 const fs = require('fs');
@@ -18,8 +20,8 @@ const deps = {
   cr: () => require('./crawler-routes'),
   imports: () => require('./admin-imports'),
   match: (corp, models) => require('./requests-routes').matchModels(corp, models),
+  myCorps: (who) => require('./campaigns-routes').myCorps(who),
 };
-const failed = new Map();   // 캠페인 id → 크롤 실패한 slug 들 (작업이 끝날 때 채운다)
 
 function slugOf(url) { const cr = deps.cr(); return cr.slugify(cr.cleanUrl(url)); }
 function hasMirror(slug) { try { return fs.existsSync(path.join(deps.cr().OUT_DIR, slug, 'mirror.json')); } catch (_) { return false; } }
@@ -30,7 +32,7 @@ function state(c, p) {
   const slug = slugOf(p.url);
   if (hasMirror(slug)) return 'ready';
   if (deps.cr().crawlingNow(slug)) return 'crawling';
-  if ((failed.get(c.id) || new Set()).has(slug)) return 'failed';
+  if ((c.crawlFailed || []).includes(slug) || c.crawlDone) return 'failed';   // 작업은 끝났는데 결과가 없다
   return c.crawl ? 'crawling' : null;   // 작업이 줄에서 기다리는 중
 }
 
@@ -49,17 +51,27 @@ async function start(c, by, base) {
   if (!rows.length) { if (miss.length) deps.cs().save(); return null; }
   const j = await deps.imports().startFor({ rows, by: by || null, base: base || '', file: c.id, source: { campaign: c.id } });
   c.crawl = j.id;
+  if (j.status === 'done') done(j);   // 줄에 설 것이 없으면 startFor 안에서 이미 끝났다 (그때는 c.crawl 이 아직 없었다)
   deps.cs().save();
   console.log(`[campaigns] ${c.id} auto crawl ${j.id}: ${rows.length}`);
   return j;
 }
 
-/** 크롤 작업이 끝나면 실패한 제품을 기억한다 (admin-imports onFinish) */
+/** 크롤 작업이 끝나면 요청에 적어 둔다 (admin-imports onFinish) — 실패한 제품이 'crawling' 으로 남지 않게 */
 function done(j) {
   const id = j && j.source && j.source.campaign; if (!id) return;
-  const bad = new Set((j.rows || []).filter((r) => r.state === 'failed' || r.state === 'invalid').map((r) => (r.slug || (r.url ? slugOf(r.url) : ''))).filter(Boolean));
-  failed.set(id, bad);
+  const c = deps.cs().get(id); if (!c || c.crawl !== j.id) return;
+  c.crawlFailed = [...new Set((j.rows || []).filter((r) => r.state === 'failed' || r.state === 'invalid').map((r) => (r.slug || (r.url ? slugOf(r.url) : ''))).filter(Boolean))];
+  c.crawlDone = Date.now();
+  deps.cs().save();
 }
 try { deps.imports().onFinish(done); } catch (_) {}
 
-module.exports = { start, state, done, _deps: deps, _failed: failed };
+/** 이 주소가 이 사람이 볼 수 있는 요청(담당 법인)의 제품인가 */
+function requested(url, who) {
+  if (!who || !url) return false;
+  const slug = slugOf(url), corps = deps.myCorps(who);
+  return deps.cs().all().some((c) => corps.includes(c.corp) && (c.products || []).some((p) => p.url && slugOf(p.url) === slug));
+}
+
+module.exports = { start, state, done, requested, _deps: deps };

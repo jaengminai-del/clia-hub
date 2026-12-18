@@ -176,6 +176,7 @@ function products(list, cl = []) {
   }
   return out;
 }
+require('./campaigns-crawl');   // 서버가 뜰 때 크롤 작업 끝 알림을 건다 (재시작 뒤 끝나는 작업도 요청에 적히게)
 router.post('/api/v1/campaigns', async (req, res) => {
   const who = req.user;
   if (!canRequest(who)) return err(res, 403, 'requester_only');

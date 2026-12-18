@@ -24,6 +24,11 @@ const URL_READY = 'https://www.lg.com/th/tvs/oled65c5psa/';
 const URL_NEW = 'https://www.lg.com/th/tvs/oled55c5psa/';
 fs.mkdirSync(path.join(OUT, slugify(URL_READY)), { recursive: true });
 fs.writeFileSync(path.join(OUT, slugify(URL_READY), 'mirror.json'), JSON.stringify(MIRROR));
+fs.writeFileSync(path.join(OUT, slugify(URL_READY), 'source.json'), JSON.stringify({ url: URL_READY, crawled_at: Date.now() / 1000 }));
+const URL_OLD = 'https://www.lg.com/th/tvs/oled48c5psa/';   // 40일 전에 크롤한 것
+fs.mkdirSync(path.join(OUT, slugify(URL_OLD)), { recursive: true });
+fs.writeFileSync(path.join(OUT, slugify(URL_OLD), 'mirror.json'), JSON.stringify(MIRROR));
+fs.writeFileSync(path.join(OUT, slugify(URL_OLD), 'source.json'), JSON.stringify({ url: URL_OLD, crawled_at: Date.now() / 1000 - 40 * 86400 }));
 
 const calls = [];
 let crawling = new Set(), crawlResult = null;
@@ -34,6 +39,9 @@ const fakeCr = {
 };
 const oc = require('../obs-crawl');
 oc._deps.cr = () => fakeCr;
+let requested = new Set();   // 이 사람이 볼 수 있는 요청의 제품 주소
+oc._deps.requested = (url, who) => !!who && requested.has(url);
+const WHO = { id: 'u1' };
 
 test('CLIA crawl result → OBS /api/crawl-page shape', () => {
   const out = oc.toObs(MIRROR, URL_READY);
@@ -52,15 +60,33 @@ test('already crawled → answered from CLIA, no new crawl', async () => {
   assert.equal(calls.length, 0);
 });
 
-test('not crawled yet → starts the shared crawl and lets OBS answer this time', async () => {
-  calls.length = 0; crawling = new Set(); crawlResult = null;
-  assert.equal(await oc.answer(URL_NEW), null);
-  assert.deepEqual(calls.map((c) => c.url), [URL_NEW]);
+test('not crawled yet, product of a request → starts the shared crawl and lets OBS answer this time', async () => {
+  calls.length = 0; crawling = new Set(); crawlResult = null; requested = new Set([URL_NEW]);
+  assert.equal(await oc.answer(URL_NEW, WHO), null);
+  assert.deepEqual(calls.map((c) => [c.url, c.o]), [[URL_NEW, undefined]], 'normal priority — does not jump the queue');
+  requested = new Set();
+});
+
+test('not crawled yet, not in any of my requests → no crawl, OBS answers', async () => {
+  calls.length = 0; crawling = new Set();
+  assert.equal(await oc.answer(URL_NEW, WHO), null);
+  assert.equal(await oc.answer(URL_NEW, null), null);
+  assert.equal(calls.length, 0);
+});
+
+test('crawled long ago → OBS answers; re-crawled only for request products', async () => {
+  calls.length = 0;
+  assert.equal(await oc.answer(URL_OLD, WHO), null);
+  assert.equal(calls.length, 0);
+  requested = new Set([URL_OLD]);
+  assert.equal(await oc.answer(URL_OLD, WHO), null);
+  assert.deepEqual(calls.map((c) => [c.url, c.o]), [[URL_OLD, { force: true }]]);
+  requested = new Set();
 });
 
 test('crawl already running (from the request) → waits for it', async () => {
   calls.length = 0; crawling = new Set([slugify(URL_NEW)]); crawlResult = MIRROR;
-  const out = await oc.answer(URL_NEW);
+  const out = await oc.answer(URL_NEW, null);
   assert.equal(out.modelName, 'OLED55C5PSA');
   assert.equal(out.images.length, 4);
   crawling = new Set(); crawlResult = null;
@@ -68,7 +94,7 @@ test('crawl already running (from the request) → waits for it', async () => {
 
 test('not LG.com · switched off → OBS answers', async () => {
   calls.length = 0;
-  assert.equal(await oc.answer('https://example.com/x'), null);
+  assert.equal(await oc.answer('https://example.com/x', WHO), null);
   process.env.OBS_SHARED_CRAWL = 'off';
   try { assert.equal(await oc.answer(URL_READY), null); } finally { delete process.env.OBS_SHARED_CRAWL; }
   assert.equal(calls.length, 0);
@@ -96,20 +122,30 @@ test('builder inside CLIA: /obs/api/crawl-page answered from CLIA, others relaye
 
 test('request registered → products go to the shared crawl once', async () => {
   const cc = require('../campaigns-crawl');
-  const started = [], saved = [];
+  const started = [], saved = [], store = [];
   cc._deps.cr = () => fakeCr;
-  cc._deps.cs = () => ({ save: () => saved.push(1) });
+  cc._deps.cs = () => ({ save: () => saved.push(1), get: (id) => store.find((x) => x.id === id) || null, all: () => store });
+  cc._deps.myCorps = (who) => who.corps;
   cc._deps.imports = () => ({ startFor: async (o) => { started.push(o); return { id: 'imp_x', rows: o.rows }; } });
   cc._deps.match = async (corp, models) => ({ results: models.map((m) => (m === 'OLED77G5' ? { model: m, where: 'lg', url: 'https://www.lg.com/th/tvs/oled77g5psa/' } : { model: m, where: null })) });
   const c = { id: 'REQ-9', corp: 'th', products: [{ model: 'OLED65C5PSA', url: URL_READY }, { model: 'OLED55C5PSA', url: URL_NEW }, { model: 'OLED77G5', url: '' }, { model: 'NOPE1', url: '' }] };
+  store.push(c);
   await cc.start(c, { id: 'u1' }, 'http://x');
   assert.equal(started.length, 1);
   assert.deepEqual(started[0].rows.map((r) => r.model), ['OLED55C5PSA', 'OLED77G5'], 'already crawled one is skipped · URL found for the model-only one');
   assert.deepEqual(started[0].source, { campaign: 'REQ-9' });
   assert.equal(c.crawl, 'imp_x');
   assert.deepEqual(c.products.map((p) => cc.state(c, p)), ['ready', 'crawling', 'crawling', null]);
-  cc.done({ source: { campaign: 'REQ-9' }, rows: [{ state: 'failed', url: URL_NEW }] });
-  assert.equal(cc.state(c, c.products[1]), 'failed');
+  cc.done({ id: 'imp_other', source: { campaign: 'REQ-9' }, rows: [{ state: 'failed', url: URL_NEW }] });
+  assert.equal(cc.state(c, c.products[1]), 'crawling', 'another job is ignored');
+  cc.done({ id: 'imp_x', source: { campaign: 'REQ-9' }, rows: [{ state: 'failed', url: URL_NEW }] });
+  assert.deepEqual(c.crawlFailed, [slugify(URL_NEW)], 'kept on the request — survives a restart');
+  assert.ok(c.crawlDone);
+  assert.deepEqual(c.products.map((p) => cc.state(c, p)), ['ready', 'failed', 'failed', null], 'job over and no result = failed, not crawling forever');
+  assert.equal(cc.requested(URL_NEW, { corps: ['th'] }), true);
+  assert.equal(cc.requested(URL_NEW, { corps: ['sg'] }), false, 'other corp');
+  assert.equal(cc.requested('https://www.lg.com/th/tvs/other/', { corps: ['th'] }), false, 'not in a request');
+  assert.equal(cc.requested(URL_NEW, null), false);
   assert.equal(await cc.start(c, null, ''), null, 'only once per request');
   process.env.CAMPAIGNS_AUTOCRAWL = 'off';
   try { assert.equal(await cc.start({ id: 'REQ-10', corp: 'th', products: [{ model: 'A1', url: URL_NEW }] }), null); } finally { delete process.env.CAMPAIGNS_AUTOCRAWL; }
