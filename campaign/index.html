@@ -144,21 +144,22 @@ body.mk-full #obsHost,body.mk-full .mk-drawer{top:52px}
 .mk-inbox .none{padding:24px 14px;text-align:center;color:var(--clia-gray-500);font-size:13px}
 .mk-bellw{position:relative;display:inline-flex}
 .hm-g{display:flex;flex-direction:column;gap:var(--clia-space-5)}
+/* Home 오른쪽 버튼 · 필터 = 한 크기 (장혁님 2026-12-18 「버튼 크기 통일」): 높이 36 · 14/20 · 500 · 좌우 16 · 알약 */
+.hm-hd .clia-btn,.hm-sel,.hm-late,.hm-clear,.hm-table .clia-btn.sm{box-sizing:border-box;height:36px;padding:0 var(--clia-space-4);border-radius:999px;font:500 var(--clia-text-md) var(--clia-font)}
 .hm-hd{margin-bottom:var(--clia-space-5)}.hm-hd h2{font:700 var(--clia-text-xl) var(--clia-font);letter-spacing:0}
 .hm-bar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--clia-space-3)}
 .hm-bar h3{margin:0;font:600 var(--clia-text-lg) var(--clia-font);color:var(--clia-gray-900)}.hm-bar h3 span{color:var(--clia-gray-500);font:500 var(--clia-text-md) var(--clia-font)}
 .hm-bar .sp{flex:1}
-.hm-sel{height:34px;border:1px solid var(--clia-gray-300);border-radius:999px;padding:0 var(--clia-space-4);background:#fff;font:500 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-700)}
-.hm-late{height:34px;padding:0 var(--clia-space-4);border-radius:999px;border:1px solid #F3B9B5;background:#fff;color:var(--clia-tone-red-fg);font:600 var(--clia-text-md) var(--clia-font);cursor:pointer}
+.hm-sel{border:1px solid var(--clia-gray-300);background:#fff;color:var(--clia-gray-700)}
+.hm-late{border:1px solid #F3B9B5;background:#fff;color:var(--clia-tone-red-fg);cursor:pointer}
 .hm-late[aria-pressed="true"]{background:var(--clia-tone-red-fg);border-color:var(--clia-tone-red-fg);color:#fff}
-.hm-clear{height:34px;padding:0 var(--clia-space-1);border:0;background:none;font:600 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:underline;cursor:pointer}
+.hm-clear{border:0;background:none;color:var(--clia-gray-900);text-decoration:underline;cursor:pointer}
 .hm-sel:focus-visible,.hm-late:focus-visible,.hm-clear:focus-visible,.hm-req:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
 .hm-table{min-width:960px}
 .hm-table tbody tr.you > *{background:#FFFCFB}
 .hm-req{font:400 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:none}.hm-req:hover{text-decoration:underline}
 .hm-table .hm-overdue{color:var(--clia-tone-red-fg);font-weight:700}
 .hm-wait{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
-.hm-table .clia-btn.sm{height:32px;padding:0 var(--clia-space-3);font:400 var(--clia-text-md) var(--clia-font)}
 .hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-gray-500);font:400 var(--clia-text-md) var(--clia-font)}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>

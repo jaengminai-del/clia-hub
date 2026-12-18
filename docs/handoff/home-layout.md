@@ -80,3 +80,9 @@
 - `campaign/index.html`: Home 제목만 `hm-hd`(32/40, 아래 24) — `.clia-page-hd` 는 다른 화면도 써서 그대로. 요청 이름 보통 굵기, 버튼·필터 14/20.
 - 스크린샷 `docs/screens/home-*-1218gs.png` (1218ds 는 지움). 모든 줄 48px 확인.
 - 남은 질문: 메뉴를 DS 처럼 위쪽 가로 메뉴로 바꿀지(모든 화면에 영향) — 답 없음.
+
+## 2026-12-18 (4) 메뉴 · 버튼 크기
+
+- 메뉴는 왼쪽 그대로 (장혁님 결정 — DS 가로 메뉴 안 씀).
+- Home 오른쪽 버튼 · 필터를 한 크기로: New request · Mine/Everyone · Overdue only · Show all · 표의 Review/Fix/Continue/Start
+  = 높이 36 · 14/20 · 굵기 500 · 좌우 16 · 알약 (전엔 36/34/32 · 500/600/400 · 18/16/12 로 제각각). 규칙 한 줄 `campaign/index.html` `.hm-hd .clia-btn, …`.
