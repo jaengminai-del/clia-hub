@@ -50,7 +50,9 @@ function middleware(req, res, next) {
 register({ name: 'requests', pause: () => {}, busy: () => inflight });
 const busy = () => hooks.reduce((n, h) => n + (Number(h.busy()) || 0), 0);
 const busyText = () => hooks.map((h) => `${h.name} ${h.busy()}`).join(' · ');
-const putLease = (at) => store.putBuffer(KEY, Buffer.from(JSON.stringify({ at, pid: process.pid, deployment: process.env.RAILWAY_DEPLOYMENT_ID || '' })), 'application/json').catch(() => {});
+// gate: 이 서버가 lg.com 요청을 새 서버의 줄에 맡기고 있는지 (lg-rate.js) — 그러면 새 서버는 상한을 나누지 않는다
+const gateNow = () => { try { return require('./lg-rate').gateState() === 'remote'; } catch (_) { return false; } };
+const putLease = (at) => store.putBuffer(KEY, Buffer.from(JSON.stringify({ at, pid: process.pid, deployment: process.env.RAILWAY_DEPLOYMENT_ID || '', gate: at ? gateNow() : false })), 'application/json').catch(() => {});
 
 async function drainAndExit(sig) {
   if (draining) return;
@@ -76,12 +78,12 @@ async function drainAndExit(sig) {
 }
 
 /** 이전 서버가 아직 마무리 중인지 (draining.json 이 90초 안에 새로 쓰였으면) — 5초 캐시 */
-let peerAt = 0, peerVal = false, peerP = null;
+let peerAt = 0, peerVal = false, peerGate = false, peerP = null;
 function peerDraining() {
   if (!store.enabled() || draining) return Promise.resolve(false);
   if (Date.now() - peerAt < 5000) return Promise.resolve(peerVal);
   if (!peerP) {
-    peerP = store.getBuffer(KEY).then((b) => { const j = b ? JSON.parse(b.toString('utf8')) : null; return !!(j && j.at && Date.now() - j.at < FRESH_MS); })
+    peerP = store.getBuffer(KEY).then((b) => { const j = b ? JSON.parse(b.toString('utf8')) : null; const v = !!(j && j.at && Date.now() - j.at < FRESH_MS); peerGate = v && !!j.gate; return v; })
       .catch(() => false)
       .then((v) => { peerVal = v; peerAt = Date.now(); peerP = null; return v; });
   }
@@ -98,10 +100,11 @@ function watchPeer() {
   if (!store.enabled() || peerSettled) return;
   const tick = async () => {
     const fresh = await peerDraining().catch(() => false);
-    if (fresh && !peerSeenFresh) { peerSeenFresh = true; console.log('[drain] 이전 서버가 마무리 중 — lg.com 속도 상한을 나눠 씀'); }
-    if (!fresh && Date.now() - BOOT > 60 * 1000) {
+    if (fresh && !peerSeenFresh) { peerSeenFresh = true; console.log(`[drain] 이전 서버가 마무리 중 — ${peerGate ? '이 서버의 lg.com 줄을 같이 씀' : 'lg.com 속도 상한을 나눠 씀'}`); }
+    // 이전 서버가 없거나, 있어도 이 서버의 줄에 서고 있으면(gate) 숫자는 이 서버 하나가 센다 → 상한을 모두 쓴다
+    if ((!fresh || peerGate) && Date.now() - BOOT > 60 * 1000) {
       peerSettled = true;
-      console.log(`[drain] 이전 서버 없음 — lg.com 속도 상한을 모두 씀 (켜진 뒤 ${Math.round((Date.now() - BOOT) / 1000)}초)`);
+      console.log(`[drain] ${fresh ? '이전 서버도 이 서버의 줄을 씀' : '이전 서버 없음'} — lg.com 속도 상한을 모두 씀 (켜진 뒤 ${Math.round((Date.now() - BOOT) / 1000)}초)`);
       return;
     }
     setTimeout(tick, 5000).unref();
