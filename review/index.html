@@ -238,7 +238,7 @@ const TX={
   steps:{queued:'차례 기다리는 중',html:'설명 HTML (편집본 또는 크롤 결과)',slices:'상세 이미지 만들기',summary:'PDP 요약',['fullshot-check']:'lg.com 캡처 찾기',fullshot:'lg.com 캡처하기',analyze:'PDP 범위 · USP 이름 찾기'},
   staleTx:'준비한 뒤 크롤·편집본·요약 또는 lg.com 캡처가 바뀌었어요. 보이는 것은 예전 내용입니다.',reprep:'다시 준비',imgFail:n=>`빠진 이미지 ${n}장`,imgSys:'lg.com에서 이미지를 받는 중 · 자동으로 다시 시도',imgGaveUp:'lg.com에서 이미지를 못 받아왔어요',
   cropBtn:'범위 맞추기',cropTop:'시작(px)',cropBottom:'끝(px)',cropAuto:'자동으로',cropSave:'저장',recapture:'다시 캡처',cropSaved:'lg.com 범위를 저장했어요',cropAutoT:'자동 범위로 돌렸어요',
-  cropWarnTop:'시작 자동 감지 못 함',cropWarnBot:'끝 자동 감지 못 함',cropManual:'사람이 맞춘 범위',noShot:'아직 lg.com 캡처가 없어요. 「다시 캡처」를 눌러 주세요.',recapToast:'lg.com을 다시 캡처하고 있어요 (1~2분)'},
+  cropWarnTop:'시작 자동 감지 못 함',cropWarnBot:'끝 자동 감지 못 함',cropManual:'사람이 맞춘 범위',noShot:'아직 lg.com 캡처가 없어요. 「다시 캡처」를 눌러 주세요.',goneShot:d=>`lg.com에 이 제품 페이지가 없어요 (홈 등으로 넘어감) · 마지막 확인 ${d}`,goneOld:'확인한 지 2주가 넘었어요. 페이지가 다시 생겼을 수 있어요.',goneCheck:'오늘 다시 확인',recapToast:'lg.com을 다시 캡처하고 있어요 (1~2분)'},
  en:{lgNoPdp:'No feature section (PDP) on lg.com — comparing the specs only, as on lg.com',hiddenN:n=>`${n} being recaptured from lg.com — they appear as they are ready`,copyN:n=>`copy differs ${n}`,copyHead:n=>`Copy differs in ${n} places in this area (vs the lg.com component)`,copyLg:'LG.com only',copyClia:'CLIA only',appTag:'Review / Approve',noCountry:'Log in to the CLIA hub and choose your subsidiary, then open this page.',shotThin:'Little detail on the lg.com page (click to capture again)',readyCnt:(n,a)=>`Prepared <b>${n}</b>/${a}`,waitShort:'waiting',segSum:'PDP summary',segIntro:'Intro (main image)',segN:n=>`Section ${n}`,segNoneL:'not on LG.com · waiting',segNoneR:'not here · waiting',segHint:'Same number and color = same area',who:'Reviewer',whoPh:'Name (saved with approvals)',whoNeed:'Enter the reviewer name first',h:'Review',
   gateOn:'Products that are not approved cannot be downloaded from the builder (image ZIP, HTML copy) or bulk Excel.',gateOff:'The download lock is off on this server, so builder and bulk downloads still work before approval (the builder only shows a “Not approved” badge). Product groups follow the same rules as Bulk Excel and the hub list.',
   tabAll:'All',tabUnrev:'To review',tabOk:'Approved',tabRej:'Rejected',stUnrev:'To review',stStale:'Check again',stOk:'Approved',stRej:'Rejected',
@@ -262,7 +262,7 @@ const TX={
   steps:{queued:'Waiting in line',html:'Description HTML (builder edit or crawl)',slices:'Making the detail images',summary:'PDP summary',['fullshot-check']:'Finding the lg.com capture',fullshot:'Capturing lg.com',analyze:'Finding the PDP range and USP names'},
   staleTx:'The crawl, builder edit, summary or lg.com capture changed after this was prepared. You are looking at the old content.',reprep:'Prepare again',imgFail:n=>`${n} missing image${n===1?'':'s'}`,imgSys:'Getting images from lg.com · retrying automatically',imgGaveUp:'Couldn’t get images from lg.com',
   cropBtn:'Adjust range',cropTop:'Start (px)',cropBottom:'End (px)',cropAuto:'Automatic',cropSave:'Save',recapture:'Capture again',cropSaved:'lg.com range saved',cropAutoT:'Back to the automatic range',
-  cropWarnTop:'Start not detected',cropWarnBot:'End not detected',cropManual:'Range set by a person',noShot:'No lg.com capture yet. Press “Capture again”.',recapToast:'Capturing lg.com again (1–2 minutes)'},
+  cropWarnTop:'Start not detected',cropWarnBot:'End not detected',cropManual:'Range set by a person',noShot:'No lg.com capture yet. Press “Capture again”.',goneShot:d=>`This product page is not on lg.com (it goes to the home page or elsewhere) · last checked ${d}`,goneOld:'Checked more than 2 weeks ago. The page may be back.',goneCheck:'Check again today',recapToast:'Capturing lg.com again (1–2 minutes)'},
  th:{lgNoPdp:'lg.com ไม่มีส่วนฟีเจอร์ (PDP) — เทียบเฉพาะสเปกเหมือน lg.com',hiddenN:n=>`กำลังถ่าย lg.com ใหม่ ${n} รายการ — จะแสดงเมื่อพร้อม`,copyN:n=>`ข้อความต่าง ${n}`,copyHead:n=>`ข้อความในส่วนนี้ต่างกัน ${n} จุด (เทียบกับคอมโพเนนต์ lg.com)`,copyLg:'มีเฉพาะ LG.com',copyClia:'มีเฉพาะ CLIA',appTag:'ตรวจสอบ / อนุมัติ',noCountry:'กรุณาเข้าสู่ระบบ CLIA Hub และเลือกบริษัทในเครือก่อนเปิดหน้านี้',shotThin:'หน้า lg.com แทบไม่มีรายละเอียด (คลิกเพื่อถ่ายใหม่)',readyCnt:(n,a)=>`เตรียมแล้ว <b>${n}</b>/${a}`,waitShort:'รออยู่',segSum:'สรุป PDP',segIntro:'ส่วนแนะนำ (ภาพหลัก)',segN:n=>`ส่วนที่ ${n}`,segNoneL:'ไม่มีใน LG.com · รออยู่',segNoneR:'ไม่มีในส่วนนี้ · รออยู่',segHint:'หมายเลขและสีเดียวกัน = ส่วนเดียวกัน',who:'ผู้ตรวจ',whoPh:'ชื่อ (บันทึกพร้อมการอนุมัติ)',whoNeed:'กรุณาใส่ชื่อผู้ตรวจก่อน',h:'ตรวจสอบ',
   gateOn:'สินค้าที่ยังไม่อนุมัติจะดาวน์โหลด ZIP รูปภาพ คัดลอก HTML ในตัวสร้าง และ Bulk Excel ไม่ได้',gateOff:'เซิร์ฟเวอร์นี้ปิดการล็อกดาวน์โหลดอยู่ จึงยังดาวน์โหลดจากตัวสร้างและ Bulk ได้ก่อนอนุมัติ (ตัวสร้างแสดงแค่ป้าย “ยังไม่อนุมัติ”) กลุ่มสินค้าใช้กฎเดียวกับ Bulk Excel และรายการในฮับ',
   tabAll:'ทั้งหมด',tabUnrev:'รอตรวจ',tabOk:'อนุมัติแล้ว',tabRej:'ปฏิเสธ',stUnrev:'รอตรวจ',stStale:'ตรวจอีกครั้ง',stOk:'อนุมัติแล้ว',stRej:'ปฏิเสธ',
@@ -286,7 +286,7 @@ const TX={
   steps:{queued:'รอคิว',html:'HTML คำอธิบาย (ฉบับแก้ไขหรือข้อมูลครอว์ล)',slices:'สร้างภาพรายละเอียด',summary:'สรุป PDP',['fullshot-check']:'หาภาพหน้าจอ lg.com',fullshot:'ถ่ายภาพหน้าจอ lg.com',analyze:'หาช่วง PDP และชื่อ USP'},
   staleTx:'ข้อมูลครอว์ล ฉบับแก้ไข สรุป หรือภาพหน้าจอ lg.com เปลี่ยนหลังจากเตรียมแล้ว สิ่งที่เห็นเป็นเนื้อหาเก่า',reprep:'เตรียมใหม่',imgFail:n=>`รูปหายไป ${n} รูป`,imgSys:'กำลังดึงรูปจาก lg.com · ลองใหม่อัตโนมัติ',imgGaveUp:'ดึงรูปจาก lg.com ไม่สำเร็จ',
   cropBtn:'ปรับช่วง',cropTop:'เริ่ม (px)',cropBottom:'สิ้นสุด (px)',cropAuto:'อัตโนมัติ',cropSave:'บันทึก',recapture:'ถ่ายใหม่',cropSaved:'บันทึกช่วง lg.com แล้ว',cropAutoT:'กลับไปใช้ช่วงอัตโนมัติแล้ว',
-  cropWarnTop:'หาจุดเริ่มอัตโนมัติไม่ได้',cropWarnBot:'หาจุดสิ้นสุดอัตโนมัติไม่ได้',cropManual:'ช่วงที่คนปรับ',noShot:'ยังไม่มีภาพหน้าจอ lg.com กรุณากด “ถ่ายใหม่”',recapToast:'กำลังถ่ายภาพหน้าจอ lg.com ใหม่ (1–2 นาที)'}};
+  cropWarnTop:'หาจุดเริ่มอัตโนมัติไม่ได้',cropWarnBot:'หาจุดสิ้นสุดอัตโนมัติไม่ได้',cropManual:'ช่วงที่คนปรับ',noShot:'ยังไม่มีภาพหน้าจอ lg.com กรุณากด “ถ่ายใหม่”',goneShot:d=>`ไม่มีหน้าสินค้านี้บน lg.com (ถูกพาไปหน้าแรกหรือหน้าอื่น) · ตรวจล่าสุด ${d}`,goneOld:'ตรวจไว้นานกว่า 2 สัปดาห์แล้ว หน้าอาจกลับมาแล้ว',goneCheck:'ตรวจอีกครั้งวันนี้',recapToast:'กำลังถ่ายภาพหน้าจอ lg.com ใหม่ (1–2 นาที)'}};
 // 비교 전용 화면 (벌크 Review [LG.com과 비교], 2026-12-02): 캡처가 없을 때 · 독일어 · 아랍어 (이 화면에 보이는 말만 — 나머지는 영어)
 TX.ko.cmpNone='아직 LG.com 캡처가 없어요';TX.en.cmpNone='No LG.com capture yet';TX.th.cmpNone='ยังไม่มีภาพหน้าจอ LG.com';
 TX.ko.backRv='Review로 돌아가기';TX.en.backRv='Back to Review';TX.th.backRv='กลับไปที่ Review';
@@ -506,7 +506,7 @@ async function fetchItems(start){
       if(!start&&!NOPREP&&!CMPO&&j.state==='none'&&C&&C.p.slug===slug&&C.st[ch]&&C.st[ch].state==='pending'){
         await api(`/api/v1/review/item/${encodeURIComponent(slug)}/prepare`,{channel:ch});j={...j,state:'pending',job:{step:'queued'}};}
       if(!C||C.p.slug!==slug)return;
-      C.st[ch]=j;C.err[ch]='';if(j.data)C.d[ch]=j.data;C.p.approval=j.approval;S.gate=!!j.gate;C.lgNo=j.lgNoFeature||null;
+      C.st[ch]=j;C.err[ch]='';if(j.data)C.d[ch]=j.data;C.p.approval=j.approval;S.gate=!!j.gate;C.lgNo=j.lgNoFeature||null;C.gone=j.lgGone||null;
       C.p.prep[ch]={...C.p.prep[ch],state:j.state,hash:j.data?j.data.hash:'',n:j.data?j.data.slices.length:0,shopeeN:j.data?j.data.shopeeN:0,first:j.data&&j.data.slices[0]?j.data.slices[0].src:''};
     }catch(e){if(C)C.err[ch]=e.message;}
   }));
@@ -582,6 +582,9 @@ function shotOf(){const d=C.d[C.ch]||C.d.shopee||C.d.lazada||C.d.tiktok;return d
 function renderLeft(){
   const f=shotOf(),d=C.d[C.ch];
   $('cropBtn').hidden=!f&&!d;
+  // lg.com 에 제품 페이지 없음 — 마지막 판정 날짜. 2주 지나면 「오늘 다시 확인」 (누를 때만 lg.com 을 본다, 2026-12-19)
+  if(!f&&C.gone){const at=C.gone.at,old=!at||Date.now()-at>14*864e5,day=at?new Date(at).toISOString().slice(0,10):'?';
+    $('mvL').innerHTML=`<div class="noshot">${esc(t('goneShot',day))}${old?`<br>${esc(t('goneOld'))} <button class="btn sm" onclick="recapture()">${t('goneCheck')}</button>`:''}</div>`;$('cropWarn').hidden=true;return;}
   if(!f){$('mvL').innerHTML=`<div class="noshot">${esc(t('noShot'))} <button class="btn sm" onclick="recapture()">${t('recapture')}</button></div>`;$('cropWarn').hidden=true;return;}
   const top=CROP?CROP.top:f.top,bottom=CROP?CROP.bottom:f.bottom;
   $('mvL').innerHTML=`<div class="lg"><div class="crop" style="aspect-ratio:${f.w}/${Math.max(1,bottom-top)}"><img src="${esc(f.src)}" width="${f.w}" height="${f.h}" style="margin-top:-${(top/f.w*100).toFixed(4)}%" alt="lg.com"></div></div>`;
