@@ -182,4 +182,3 @@ print(m, len(ts))`;
   assert.equal(n, 40, r.stderr);
   assert.ok(m <= 8, `max ${m} in 1s`);
 });
-
