@@ -581,7 +581,7 @@ function prewarm() {
         && (FIRECRAWL_FALLBACK || !captureBlocked()) && refills < 40
         && Date.now() - (rec.prepared_at || 0) > (transient || imgRetry ? 5 : 60) * 60 * 1000;
       if (state === 'none' || state === 'stale' || state === 'error' || refill) {
-        // 크롤에 섹션이 하나도 없는 제품(lg.com 이 기능 섹션을 보여 주지 않아 lg-visibility 가 모두 숨김 · 스펙도 없음)은 미리 준비하지 않는다 (2026-12-19).
+        // 페이지를 만들 수 없는 크롤(lg.com 이 기능 섹션을 안 보여 줘 모두 숨김 · 예전 방식 크롤)은 미리 준비하지 않는다 (2026-12-19).
         //   준비해도 늘 「crawl has no page sections」 로 실패한다 — 재배포마다 15개가 실패 로그를 남기며 다시 돌았다. 다시 크롤하면 crawled_at 이 바뀌어 그때 다시 본다
         if (state !== 'stale' && !refill && emptyCrawl(p.slug)) continue;
         enqueue(p.slug, ch, { existingOnly: PREWARM_EXISTING_ONLY }, true); n++;
@@ -742,9 +742,13 @@ function goneOf(url) {
   if (!(m && m.gone) || (m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return null;
   return { at: Number(m.at) || 0, final: m.final || '' };
 }
-function emptyCrawl(slug) {   // 섹션 0 개이고 lg.com 이 기능 섹션을 안 보여 줘 숨긴 크롤 — 만들 내용이 없다
+// 페이지를 만들 수 없는 크롤 — server.js /api/ebay-generate 의 hasCcg 와 같은 규칙 (아니면 늘 「crawl has no page sections」).
+//   lg.com 이 기능 섹션을 안 보여 줘 모두 숨긴 크롤, 예전 방식 크롤(컴포넌트 정보 없음 — 지금은 lg.com 에서 404 라 다시 크롤도 안 되는 TH 3개, 2026-12-19)
+function emptyCrawl(slug) {
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));
-  return !!(m && m._lg_hidden && Array.isArray(m.sections) && !m.sections.length);
+  if (!m) return false;   // 크롤 없음은 다른 문제 — 그대로 보인다
+  const hasCcg = (m.sections || []).some((s) => s.component_id) || (m._no_feature_area && (m._gallery || []).length > 0);
+  return !hasCcg;
 }
 function lgNoFeatureOf(slug) {   // lg.com 화면에 기능 섹션이 없어 숨긴 제품 (lg-visibility.js)
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));

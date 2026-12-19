@@ -72,7 +72,7 @@ test('lg.com feature-section check runs right after a capture, from the image bo
   assert.match(server, /require\('\.\/review'\)\.lgVisibilityFromShot\(url, boxesAbs\)/);
 });
 
-test('prewarm skips a crawl with no sections left (lg.com shows no features) — it can only fail (2026-12-19)', (t) => {
+test('prewarm skips a crawl the page builder can not use — it can only fail (2026-12-19)', (t) => {
   const { _emptyCrawl: emptyCrawl } = require('../review');
   const slug = 'zz-test-empty-crawl';
   const dir = path.join(__dirname, '..', 'crawler-py', 'out', slug);
@@ -83,8 +83,14 @@ test('prewarm skips a crawl with no sections left (lg.com shows no features) —
   assert.equal(emptyCrawl(slug), true);
   put({ sections: [{ component_id: 'PD0008' }], _lg_hidden: { sections: [{}] } });
   assert.equal(emptyCrawl(slug), false, 'specs left — still prepared');
-  put({ sections: [] });
-  assert.equal(emptyCrawl(slug), false, 'an empty crawl that was not hidden is a crawl problem — keep showing it');
+  put({ sections: [{ text: 'old crawl without component ids' }] });
+  assert.equal(emptyCrawl(slug), true, 'an old-format crawl (no component ids) can not be built either — same rule as server hasCcg');
+  put({ sections: [], _no_feature_area: true, _gallery: ['a.jpg'] });
+  assert.equal(emptyCrawl(slug), false, 'a page with no feature area is built from its gallery');
+  fs.rmSync(path.join(dir, 'mirror.json'));
+  assert.equal(emptyCrawl(slug), false, 'no crawl at all is another problem — keep showing it');
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /const hasCcg = \(mir\.sections \|\| \[\]\)\.some\(s => s\.component_id\)\n\s+\|\| \(mir\._no_feature_area && \(mir\._gallery \|\| \[\]\)\.length > 0\);/, 'server rule unchanged');
   const src = fs.readFileSync(path.join(__dirname, '..', 'review.js'), 'utf8');
   assert.match(src, /if \(state !== 'stale' && !refill && emptyCrawl\(p\.slug\)\) continue;/);
 });
