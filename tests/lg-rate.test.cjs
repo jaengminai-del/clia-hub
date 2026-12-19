@@ -248,3 +248,15 @@ test('LG_ASSET_CACHE_MB=0 turns the shared cache off', async () => {
     assert.equal(r.assetStats().items, 0);
   } finally { delete process.env.LG_ASSET_CACHE_MB; }
 });
+
+test('a minute line says how many lg.com requests went out, the busiest second and the blocks (2026-12-19)', async () => {
+  const r = fresh(); r._reset();
+  assert.equal(r._minuteLine(), null);                                  // 조용한 분은 쓰지 않는다
+  const rel = await Promise.all(Array.from({ length: 3 }, () => r.acquire()));
+  rel.forEach((f) => f(200));
+  r.note(403); r.note(403);
+  const line = r._minuteLine();
+  assert.match(line, /lg\.com 요청 3 · 가장 바쁜 1초 3\/8 · 403 2/);
+  assert.equal(r._minuteLine(), null);                                  // 쓰고 나면 0 부터
+  r._reset();
+});

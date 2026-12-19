@@ -18,6 +18,7 @@ import contextvars
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.request
@@ -73,13 +74,32 @@ _rest_until = 0.0
 _strikes = 0
 
 
-def _local_wait():
+# 서버의 줄에 닿지 못했을 때의 이 프로세스 상한 (2026-12-19). 예전엔 LG_RATE(8) 그대로라 파이썬 프로세스 여럿(크롤 · 그림 일 · 캡처 일꾼 ·
+#   lg_worker)이 한꺼번에 줄을 잃으면 합쳐서 초당 10(lg.com 화이트리스트 상한)을 넘을 수 있었다 → 1. LG_RATE_FALLBACK 으로 바꾼다
+_fallback_said = [False]
+
+
+def _fallback_rate() -> int:
+    try:
+        return max(1, min(_rate(), int(os.environ.get("LG_RATE_FALLBACK") or 1)))
+    except ValueError:
+        return 1
+
+
+def _fallback_wait():
+    if not _fallback_said[0]:
+        _fallback_said[0] = True
+        print(f"[lg-rate] 서버 줄에 닿지 못함 — 이 프로세스는 초당 {_fallback_rate()}개로 (pid {os.getpid()})", file=sys.stderr, flush=True)
+    _local_wait(_fallback_rate())
+
+
+def _local_wait(rate: int | None = None):
     while True:
         with _lock:
             t = time.monotonic()
             while _starts and t - _starts[0] >= WIN:
                 _starts.pop(0)
-            rate = _rate()
+            rate = rate or _rate()
             wait = 0.0
             if t < _rest_until:
                 wait = _rest_until - t
@@ -138,7 +158,9 @@ def take(high: bool | None = None) -> str | None:
                 return str(_post(base, _slot_body(high), 300).get("id") or "")
             except Exception:
                 time.sleep(1)
-        # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게
+        # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게 (초당 1개, 위)
+        _fallback_wait()
+        return None
     _local_wait()
     return None
 
@@ -249,8 +271,8 @@ async def _take_async(high: bool | None, cancel_on: "asyncio.Event | None"):
             return t.result()
         except Exception:
             await asyncio.sleep(1)
-    # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로
-    await asyncio.get_running_loop().run_in_executor(_TAKE_POOL, _local_wait)
+    # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 (초당 1개 — _fallback_wait)
+    await asyncio.get_running_loop().run_in_executor(_TAKE_POOL, _fallback_wait)
     return None
 
 
