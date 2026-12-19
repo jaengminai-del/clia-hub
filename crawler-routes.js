@@ -222,7 +222,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
         require('./bulk-eta').record('crawl', tAll);   // 벌크 예상 시간 (bulk-eta.js) — 운영의 최근 실제 크롤 시간
         console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) && (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') ? ' · 검토 캡처 · 준비는 뒤에서' : ''}${job.low ? ' (미리 크롤)' : ''}`);
         // 크롤 결과를 버킷에 보관 (재배포해도 유지)
-        store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`));
+        require('./drain').track(store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`)).catch((e) => console.warn('[crawl-store] 업로드 실패', slug, e.message)));   // 재배포 마무리가 업로드까지 기다린다
       });
   });
   proc.on('error', (e) => { job.failedRun = true; try { settlePrev(out, false); } catch (_) {} job.exited = true; job.spawnError = e.message; console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — 시작 못 함 · ${e.message}`); });
@@ -264,6 +264,8 @@ function stripNonContent() {
 }
 
 function snapshot(jobId) {
+  const rid = realId(jobId);
+  if (rid !== jobId) { const s = snapshot(rid); return s && { ...s, job_id: jobId }; }
   const job = jobs.get(jobId);
   if (!job) return null;
   const mirrorFp = path.join(job.out, 'mirror.json');
@@ -372,7 +374,7 @@ function settlePrev(out, ok) {
 
 // 크롤 작업 등록 → { jobId, cached }. 캐시(mirror.json)가 있으면 파이프라인 없이 즉시 완료.
 // low: 뒤에서 미리 크롤 (precrawl.js, 2026-12-19) — lg.com 은 낮은 우선순위 줄로 · 끝난 뒤 lg.com 캡처 · 검토 준비는 하지 않는다 (CLIA_PRECRAWL_CAPTURE=1 이면 함)
-function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0, low = false } = {}) {
+function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0, low = false, since = 0 } = {}) {
   url = cleanUrl(url);
   const slug = slugify(url);
   const out = path.join(OUT_DIR, slug);
@@ -386,6 +388,10 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
     }
   }
   if (html) force = true;
+  // since (2026-12-19): 재배포로 작업을 잃은 화면이 다시 보낸 '다시 크롤' — 그 사이(since 뒤) 이전 서버가 마친 결과가 있으면 그것을 쓴다 (같은 크롤을 두 번 하지 않게)
+  else if (force && since > 0) {
+    try { if (fs.statSync(path.join(out, 'mirror.json')).mtimeMs / 1000 >= since) force = false; } catch (_) {}
+  }
   if (fs.existsSync(path.join(out, 'mirror.json')) && !force) {
     const jobId = 'cached_' + crypto.randomBytes(6).toString('hex');
     jobs.set(jobId, { url, slug, out, startedAt: 0, proc: null, exited: true });
@@ -414,8 +420,26 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   return { jobId, cached: false };
 }
 
+// 재배포 직후 (2026-12-19 장혁님 「서버 머지와 상관없이 캡쳐 멈추거나 오류 나지 않게」): 이전 서버가 아직 크롤을 마무리 중이면
+//   끝난 뒤(그 결과를 버킷에서 다시 받은 뒤)에, 시작할 때 버킷을 받는 중이고 이 제품이 아직 없으면 받은 뒤에 시작한다 —
+//   같은 제품을 두 서버가 크롤하지 않고, 이미 크롤된 제품을 다시 크롤하지 않는다. 평소에는 바로 (버킷 표시 5초 캐시)
+async function settled(url) {
+  await require('./drain').waitPeer().catch(() => {});
+  if (!fs.existsSync(path.join(OUT_DIR, slugify(cleanUrl(url)), 'mirror.json'))) await store.whenPulled(3 * 60 * 1000);
+}
+async function needsSettle(url) {
+  if (!(await store.whenPulled(0)) && !fs.existsSync(path.join(OUT_DIR, slugify(cleanUrl(url)), 'mirror.json'))) return true;
+  return require('./drain').peerDraining().catch(() => false);
+}
+// 화면이 받은 작업 번호 → 실제 작업 (재배포 직후 기다렸다가 시작한 작업은 자리표시 번호가 실제 작업을 가리킨다)
+function realId(id) {
+  for (let i = 0, j = jobs.get(id); j && j.alias && i < 4; i++) { id = j.alias; j = jobs.get(id); }
+  return id;
+}
+
 // 크롤 후 완료까지 대기해 mirror(+_qa) 반환 — /api/pcg-vision 등 서버 내부용
 async function crawl(url, opts = {}) {
+  await settled(url);
   const { jobId } = startCrawl(url, opts);
   let deadline = Date.now() + 20 * 60 * 1000;
   while (Date.now() < deadline) {
@@ -657,8 +681,8 @@ router.post('/api/v1/products/:slug/geo', auth, async (req, res) => {
   catch (e) { console.error('[geo]', slug, e.message); res.status(e.status || 500).json({ detail: e.message.slice(0, 300) }); }
 });
 
-router.post('/api/v1/crawl', auth, (req, res) => {
-  const { url, force_refresh = false, use_pro_model = false, full_ai = false, html = null } = req.body || {};
+router.post('/api/v1/crawl', auth, async (req, res) => {
+  const { url, force_refresh = false, use_pro_model = false, full_ai = false, html = null, since = 0 } = req.body || {};
   if (typeof url !== 'string' || !url.startsWith('http')) {
     return res.status(400).json({ detail: 'valid url required' });
   }
@@ -668,11 +692,28 @@ router.post('/api/v1/crawl', auth, (req, res) => {
     if (!tok || req.get('x-export-token') !== tok) return res.status(401).json({ detail: 'html requires x-export-token' });
     if (typeof html !== 'string' || html.length < 5000) return res.status(400).json({ detail: 'html too short' });
   }
-  const { jobId, cached } = startCrawl(cleanUrl(url), {
+  const opts = {
     force: !!force_refresh, pro: !!use_pro_model, fullAi: !!full_ai, geminiKey: req.get('x-gemini-api-key') || null,
-    html: html || null,
+    html: html || null, since: Number(since) > 0 ? Number(since) : 0,
     base: `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`,   // 자동 장면 이미지 주소 (PUBLIC_BASE_URL 우선)
-  });
+  };
+  // 재배포 직후 (settled): 바로 답하고(대기) 뒤에서 기다렸다가 시작한다 — 화면은 같은 번호로 진행을 조회한다
+  if (await needsSettle(url)) {
+    const u = cleanUrl(url), slug = slugify(u);
+    const joined = [...jobs.entries()].find(([, j]) => j.slug === slug && j.waiting);
+    if (joined) return res.status(202).json({ job_id: joined[0], status: 'queued', url: u, estimated_duration_seconds: 45 });
+    const holdId = 'job_' + crypto.randomBytes(6).toString('hex');
+    const hold = { url: u, slug, out: path.join(OUT_DIR, slug), startedAt: Date.now() / 1000, queued: true, waiting: true };
+    jobs.set(holdId, hold);
+    console.log(`[crawl] ${slug}: 재배포 직후 — 이전 서버 마무리 · 버킷 받기를 기다렸다가 시작 (${holdId})`);
+    settled(u).catch(() => {}).then(() => {
+      Object.assign(hold, { queued: false, waiting: false });   // 자기 자신에 합류하지 않게 먼저 푼다
+      try { hold.alias = startCrawl(u, opts).jobId; }
+      catch (e) { Object.assign(hold, { exited: true, failedRun: true, spawnError: e.message }); }
+    });
+    return res.status(202).json({ job_id: holdId, status: 'queued', url: u, estimated_duration_seconds: 45 });
+  }
+  const { jobId, cached } = startCrawl(cleanUrl(url), opts);
   if (cached) {
     return res.status(202).json({ job_id: jobId, status: 'completed', cached: true, url: cleanUrl(url),
       message: '기분석 캐시 존재 — /api/v1/jobs/{job_id} 로 결과 조회', estimated_duration_seconds: 0 });
@@ -694,7 +735,7 @@ router.get('/api/v1/jobs/:id/ebay-html', auth, async (req, res) => {
   if (snap.status !== 'completed') {
     return res.status(409).json({ detail: `job status=${snap.status} — 완료 후 호출하세요` });
   }
-  const job = jobs.get(req.params.id);
+  const job = jobs.get(realId(req.params.id));
   try { res.type('html').send(await renderEbayHtml(job.out, 'ebay', req.query.listing === '0' ? null : job.url)); }
   catch (e) { res.status(e.status || 500).json({ detail: e.message }); }
 });
@@ -781,6 +822,7 @@ router.get('/api/v1/jobs/:id/stream', (req, res) => {
   let last = -1, ticks = 0;
   const timer = setInterval(() => {
     const snap = snapshot(req.params.id);
+    if (!snap) { send('error', { error: 'job not found' }); return stop(); }   // 작업이 지워짐 (제품 삭제 · 다시 크롤) — 예전엔 여기서 서버 전체가 죽었다
     if (snap.status === 'completed') {
       send('complete', { redirect_url: `/api/v1/jobs/${req.params.id}` }); return stop();
     }
@@ -796,7 +838,8 @@ router.get('/api/v1/jobs/:id/stream', (req, res) => {
 });
 
 // 재배포 마무리 (drain.js): 돌고 있는 크롤(파이프라인 · 동영상 장면 고르기)이 끝날 때까지 이전 서버가 기다린다
-require('./drain').register({ name: 'crawl', pause: () => {}, busy: () => [...jobs.values()].filter((j) => (j.proc && !j.exited) || j.post).length });
+//   줄에서 차례를 기다리는 크롤도 센다 (2026-12-19) — 예전엔 빠져서, 다른 일 뒤에서 기다리던 크롤이 서버와 함께 사라졌다
+require('./drain').register({ name: 'crawl', pause: () => {}, busy: () => [...jobs.values()].filter((j) => (j.proc && !j.exited) || j.post || j.queued).length });
 
 module.exports = router;
 module.exports.crawl = crawl;
