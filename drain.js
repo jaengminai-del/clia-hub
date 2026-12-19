@@ -9,6 +9,12 @@
  *             버킷을 다시 받아(이전 서버가 마친 결과) 이어서 시작한다 → 벌크 엑셀 이어 하기 · 미리 준비가 같은 일을 두 번 하지 않는다.
  *
  * 각 모듈은 register({ name, pause(), busy() }) 로 붙는다 — pause: 새 작업을 시작하지 않음, busy: 돌고 있는 작업 수.
+ *
+ * 2026-12-19 (장혁님 「서버 머지와 상관없이 캡쳐 혹은 파일 첨부 멈추거나 오류 나지 않게」):
+ *   - middleware: 받고 있는 요청(GET 아닌 것 — 파일 첨부 · 캡처 시작 · 빌더 요청)도 마칠 때까지 기다린다. 예전엔 등록된 작업만 셌다 →
+ *     업로드 · 렌더 중에 busy 0 이면 바로 끝나 요청이 끊겼다
+ *   - track(promise): 끝난 작업의 버킷 업로드(크롤 결과 · 캡처)도 기다린다 — 예전엔 3초만 주고 끝냈다
+ *   - peerDraining(): 새 서버가 이전 서버가 아직 마무리 중인지 (버킷 표시, 5초 캐시) — 크롤 · 캡처를 두 번 하지 않고 그 결과를 이어 받게
  */
 const store = require('./crawl-store');
 
@@ -21,6 +27,27 @@ let draining = false;
 
 const register = (h) => { hooks.push(h); };
 const isDraining = () => draining;
+// 끝까지 기다릴 일 (버킷 업로드 등) — 받은 promise 를 그대로 돌려준다
+const pending = new Set();
+function track(p) {
+  if (!p || typeof p.then !== 'function') return p;
+  pending.add(p);
+  const done = () => pending.delete(p);
+  p.then(done, done);
+  return p;
+}
+register({ name: 'upload-to-bucket', pause: () => {}, busy: () => pending.size });
+// 받고 있는 요청 (GET · HEAD 빼고) — 파일 첨부 · 캡처 시작 · 빌더 요청이 응답 전에 끊기지 않게
+let inflight = 0;
+function middleware(req, res, next) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+  inflight++;
+  let open = true;
+  const end = () => { if (open) { open = false; inflight--; } };
+  res.on('finish', end); res.on('close', end);
+  next();
+}
+register({ name: 'requests', pause: () => {}, busy: () => inflight });
 const busy = () => hooks.reduce((n, h) => n + (Number(h.busy()) || 0), 0);
 const busyText = () => hooks.map((h) => `${h.name} ${h.busy()}`).join(' · ');
 const putLease = (at) => store.putBuffer(KEY, Buffer.from(JSON.stringify({ at, pid: process.pid, deployment: process.env.RAILWAY_DEPLOYMENT_ID || '' })), 'application/json').catch(() => {});
@@ -40,11 +67,29 @@ async function drainAndExit(sig) {
       if (Date.now() - last > 60 * 1000) { last = Date.now(); console.log(`[drain] 마무리 중 ${Math.round((Date.now() - t0) / 1000)}초 — ${busyText()}`); }
     }
     clearInterval(t);
-    await sleep(3000);   // 끝난 작업의 버킷 업로드가 나갈 틈
+    await sleep(3000);   // 끝난 작업의 버킷 업로드가 나갈 틈 (track 하지 않은 것)
+    if (pending.size) await Promise.race([Promise.allSettled([...pending]), sleep(60 * 1000)]);
   }
   await putLease(0);
   console.log(`[drain] 끝 (${Math.round((Date.now() - t0) / 1000)}초, 남은 작업 ${busy()})`);
   process.exit(0);
+}
+
+/** 이전 서버가 아직 마무리 중인지 (draining.json 이 90초 안에 새로 쓰였으면) — 5초 캐시 */
+let peerAt = 0, peerVal = false, peerP = null;
+function peerDraining() {
+  if (!store.enabled() || draining) return Promise.resolve(false);
+  if (Date.now() - peerAt < 5000) return Promise.resolve(peerVal);
+  if (!peerP) {
+    peerP = store.getBuffer(KEY).then((b) => { const j = b ? JSON.parse(b.toString('utf8')) : null; return !!(j && j.at && Date.now() - j.at < FRESH_MS); })
+      .catch(() => false)
+      .then((v) => { peerVal = v; peerAt = Date.now(); peerP = null; return v; });
+  }
+  return peerP;
+}
+/** 이전 서버가 마무리 중이면 끝날 때까지(그 결과를 버킷에서 다시 받을 때까지) 기다린다. 아니면 바로 */
+async function waitPeer() {
+  if (await peerDraining()) await gate();
 }
 
 /** 새 서버: 이전 서버의 마무리를 기다린다 (시작 뒤 1분 동안은 SIGTERM 이 늦게 올 수 있어 지켜본다). 기다렸으면 버킷을 다시 받는다. */
@@ -70,10 +115,12 @@ function gate() {
       console.log('[drain] 이전 서버 마무리 끝 → 버킷 다시 받기 (그 서버가 마친 결과)');
       await store.pullAll().then((s) => s && console.log(`[drain] 다시 받기: 다운로드 ${s.downloaded}, 같음 ${s.unchanged}`)).catch((e) => console.warn('[drain] 다시 받기 실패', e.message));
       try { require('./bulk-catalog').invalidate(); } catch (_) {}
+      try { require('./bulk-jobs').forgetStale(); } catch (_) {}   // 기다리는 동안 읽어 둔 벌크 작업은 이전 서버가 마치기 전 것 — 다시 읽게
     }
+    peerVal = false; peerAt = Date.now();
     return waited;
   })();
   return gateP;
 }
 
-module.exports = { register, isDraining, drainAndExit, gate, busy };
+module.exports = { register, isDraining, drainAndExit, gate, busy, track, middleware, peerDraining, waitPeer };

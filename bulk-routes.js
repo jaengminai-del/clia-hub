@@ -473,9 +473,18 @@ function logBuild(req, j, b, email, fileName) {
   const ev = { by: who.by || email || '', org: who.org, actor: who.actor, via: 'direct', channel: b.channel, comment: fileName || '' };
   return require('./review-log').append([{ ...ev, job: j.id, action: prev ? 'reattach' : 'upload' }, ...(prev ? [{ ...ev, job: prev, action: 'reattach' }] : [])]);
 }
+// 같은 /build 를 다시 보냄 (2026-12-19): 배포 중 응답이 끊겨 화면(clia-net.js)이 같은 요청을 다시 보내면 작업을 두 번 만들지 않고
+//   처음 만든 작업을 돌려준다 (같은 내용 · 10분 안)
+const recentBuilds = new Map();
 router.post('/api/v1/bulk/build', async (req, res) => {
   if (!(await warm(res))) return;
   const b = req.body || {};
+  const bkey = require('crypto').createHash('sha1').update(JSON.stringify(b)).digest('hex');
+  const again = recentBuilds.get(bkey);
+  if (again && Date.now() - again.at < 10 * 60 * 1000) {
+    const j0 = await bulkJobs.getJob(again.id);
+    if (j0) { console.log(`[bulk] build ${again.id}: 같은 요청을 다시 받음 → 처음 작업을 돌려줌`); return res.json(bulkJobs.jobView(j0)); }
+  }
   const up = await bulkJobs.readUpload(b.id);
   if (!up) return res.status(404).json({ error: 'This upload is no longer on the server. Upload the file again.', code: 'upload_lost' });
   if (!MARKETS.includes(b.channel)) return res.status(400).json({ error: 'channel must be shopee, lazada or tiktok' });
@@ -577,6 +586,8 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   // 내보낸 엑셀의 상품 ID 를 그 나라 히스토리에 (다음 업로드 확인용)
   bulkCountry.remember(country, sheetOut, analyze, (buf) => xlsx.load(buf)).catch((e) => console.warn('[bulk-country]', e.message));
   bulkJobs.noteTask(b.id, { job: j.id });   // 이 업로드는 이제 작업이 됐다 — 서버가 다시 켜져도 이어 하지 않음
+  for (const [k, v] of recentBuilds) if (Date.now() - v.at > 10 * 60 * 1000) recentBuilds.delete(k);
+  recentBuilds.set(bkey, { id: j.id, at: Date.now() });
   console.log(`[bulk] build ${j.outName}: ${items.length} rows, register ${items.filter((x) => x.register).length}`);
   res.json(bulkJobs.jobView(j));
 });
