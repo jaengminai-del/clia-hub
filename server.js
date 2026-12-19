@@ -3116,10 +3116,11 @@ async function fullshotReady(key) {
 }
 
 // 캡처 기록 (2026-11-24): media-cache/fullshot/<key>.json (버킷 media-fullshot/<key>.json) { url, final, at, via, gone?, error? }
-//   gone: 제품 페이지가 없어 lg.com 이 홈 등으로 보냄(단종 · 번들) → 7일 동안 다시 찍지 않고 「없음」으로 답한다 (force 면 다시).
+//   gone: 제품 페이지가 없어 lg.com 이 홈 등으로 보냄(단종 · 번들) → 다시 찍지 않고 「없음」으로 답한다 (force 면 다시).
+//   기한 없음 (2026-12-19 사용자 결정): 예전에는 7일 뒤 판정을 버렸다. 이제는 검토 화면이 마지막 판정 날짜를 보여 주고,
+//   2주가 지나면 「오늘 다시 확인」을 안내한다 — 사람이 누를 때만 lg.com 을 다시 본다 (뒤에서 저절로 부르지 않음).
 //   기록이 없는 예전 캡처는 verify(찍지 않고 주소만 확인, 4초)로 홈 화면을 찍은 것인지 본다.
 const fullshotMetaCache = new Map();   // key → { m: 기록|null, t }
-const GONE_MS = 7 * 24 * 3600 * 1000;
 async function fullshotMeta(key) {
   const fs = require('fs'), path = require('path');
   const fp = path.join(FULLSHOT_DIR, `${key}.json`);
@@ -3142,7 +3143,7 @@ function putFullshotMeta(key, m) {
 // 카테고리만 옮긴 제품(주소 마지막 부분 = 모델이 같음)은 없어진 것이 아니다 — 예전 판단 기록도 이렇게 다시 본다
 const lastSeg = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase().split('/').pop();
 const movedOnly = (m) => !!(m && m.final && m.url && lastSeg(m.final) === lastSeg(m.url) && (String(m.final).match(/\//g) || []).length >= 5);
-const isGone = (m) => !!(m && m.gone && !movedOnly(m) && Date.now() - (m.at || 0) < GONE_MS);
+const isGone = (m) => !!(m && m.gone && !movedOnly(m));
 // 캡처 작업자 (2026-11-24): crawler-py/fullshot_worker.py 를 한 번 띄워 두고 Chrome 하나 + 탭으로 캡처한다.
 //   예전에는 캡처마다 python + Chrome 을 새로 띄워, 동시에 여럿이면 프로세스 · 스레드가 모자랐다 (can't start new thread · Target crashed).
 //   작업자가 죽으면 기다리던 캡처는 실패로 돌려주고(미리 준비가 5분 뒤 다시) 다음 캡처 때 새로 띄운다.

@@ -661,8 +661,7 @@ const lastSeg = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, ''
 function shotChanged(rec) {
   if (!rec.shot || !rec.shot.bytes) return false;
   const m = readJson(path.join(FULLSHOT_DIR, `${rec.shot.key}.json`));
-  // 서버(server.js isGone)와 같은 7일 기한 — 기한이 지나면 서버가 예전 캡처를 「있음」으로 돌려줘, 여기서만 「바뀜」이면 준비 → 낡음이 끝없이 돈다 (2026-12-19)
-  if (m && m.gone && !(m.final && m.url && lastSeg(m.final) === lastSeg(m.url)) && Date.now() - (m.at || 0) < 7 * 24 * 3600 * 1000) return true;   // 확인해 보니 홈 화면을 찍은 것 (제품 페이지 없음) → 다시 준비해 캡처를 뺀다
+  if (m && m.gone && !(m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return true;   // 서버 isGone 과 같은 판정 (기한 없음 — 2026-12-19)   // 확인해 보니 홈 화면을 찍은 것 (제품 페이지 없음) → 다시 준비해 캡처를 뺀다
   try { return fs.statSync(path.join(FULLSHOT_DIR, `${rec.shot.key}.jpg`)).size !== rec.shot.bytes; } catch (_) { return false; }
 }
 function prepState(slug, ch, sum) {
@@ -702,7 +701,7 @@ function itemView(slug0, ch0) {
   const { state, job } = prepState(slug, ch);
   return { product: { slug, url: p.url, model: p.model || '', title: p.title, dv: p.dv || '', grp: p.grp || '' }, channel: ch,
     approval: approvals.status(slug), gate: approvals.gateOn(), state, job, data: state === 'ready' || state === 'stale' ? readPrep(slug, ch) : null,
-    lgNoFeature: lgNoFeatureOf(slug) };
+    lgNoFeature: lgNoFeatureOf(slug), lgGone: goneOf(p.url) };
 }
 router.get('/api/v1/review/item/:slug', (req, res) => {
   const v = itemView(req.params.slug, req.query.channel);
@@ -718,6 +717,14 @@ function lgFacts(slug0, ch) {
   const withCopy = ((rec && rec.align && rec.align.anchors) || []).filter((a) => a && a.copy);
   const copyDiff = withCopy.length ? withCopy.reduce((n, a) => n + (a.copy.nMissing || 0) + (a.copy.nExtra || 0), 0) : null;
   return { slug, url: (p && p.url) || '', compare: !!(rec && rec.shot), usps, copyDiff };
+}
+// lg.com 에 제품 페이지가 없다는 판정 (server.js 캡처 기록 gone) — 화면이 마지막 판정 날짜를 보여 주고, 2주 지나면 「오늘 다시 확인」 (2026-12-19)
+function goneOf(url) {
+  if (!url) return null;
+  const key = require('crypto').createHash('sha1').update(String(url).trim().replace(/\/+$/, '').toLowerCase()).digest('hex').slice(0, 20);
+  const m = readJson(path.join(FULLSHOT_DIR, `${key}.json`));
+  if (!(m && m.gone) || (m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return null;
+  return { at: Number(m.at) || 0, final: m.final || '' };
 }
 function lgNoFeatureOf(slug) {   // lg.com 화면에 기능 섹션이 없어 숨긴 제품 (lg-visibility.js)
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));
@@ -804,4 +811,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged };
+module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf };
