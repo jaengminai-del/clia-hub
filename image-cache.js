@@ -145,8 +145,24 @@ function saveLocal(file, buf) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.tmp`, buf); fs.renameSync(`${file}.tmp`, file); } catch (e) { console.warn('[img-cache] 저장 실패', e.message); }
 }
 
+// 사본에 이미 있는지만 (로컬 → 버킷 — lg.com 에는 가지 않는다, 2026-12-18). 크롤의 그림 확인(_clean_media)이 먼저 묻는다:
+//   썸네일 · 슬라이스 · 검토가 이미 받아 둔 그림은 lg.com 에 다시 묻지 않는다 → 처음 크롤하는 제품도 lg.com 요청이 준다
+async function peek(value) {
+  const u = lgUrl(value);
+  if (!u) return null;
+  const k = keyOf(u), file = path.join(api.DIR, k);
+  try { const st = fs.statSync(file); if (st.size) return { bytes: st.size, from: 'local' }; } catch (_) {}
+  const kept = await store.getBuffer(`media-img/${k}`).catch(() => null);
+  if (kept && sniff(kept)) { saveLocal(file, kept); return { bytes: kept.length, from: 'bucket' }; }
+  return null;
+}
+
 let blockedLogged = false;   // 막힌 동안 이미지마다 로그를 남기지 않게 (처음 한 번)
 const router = express.Router();
+router.get('/api/v1/img-cache/has', async (req, res) => {
+  const got = await peek(req.query.url).catch(() => null);
+  res.json(got ? { have: true, ...got } : { have: false });
+});
 router.get('/api/v1/img-cache', async (req, res) => {
   try {
     const { buf, type } = await get(req.query.url);

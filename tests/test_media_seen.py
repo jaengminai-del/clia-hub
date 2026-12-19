@@ -54,3 +54,44 @@ def test_off_switch(tmp_path, monkeypatch):
     monkeypatch.setenv("CLIA_MEDIA_SEEN", "0")
     m.ok("https://www.lg.com/a.jpg")
     assert m.get("https://www.lg.com/a.jpg") is None
+
+
+def test_first_crawl_asks_the_server_copy_before_lg_com(tmp_path, monkeypatch):
+    """처음 크롤하는 제품도 서버 이미지 사본에 있는 그림은 lg.com 에 묻지 않는다 (2026-12-18)"""
+    import subprocess
+    import pdp_pipeline_sl as PL
+    load(tmp_path, monkeypatch)
+    monkeypatch.delenv("CLIA_IMAGE_PROXY", raising=False)
+    monkeypatch.setenv("CLIA_IMAGE_CACHE", "http://127.0.0.1:1/api/v1/img-cache?url=")
+    asked, curled = [], []
+
+    class R:
+        status_code = 200
+
+        def __init__(self, j):
+            self.j = j
+
+        def json(self):
+            return self.j
+
+    def get(url, **kw):
+        asked.append(url)
+        assert "/api/v1/img-cache/has?url=" in url
+        if "copied" in url:
+            return R({"have": True, "bytes": 5000, "from": "local"})
+        if "tiny" in url:
+            return R({"have": True, "bytes": 40, "from": "local"})   # 자리표시 크기 — 사본만 믿지 않고 lg.com 에 묻는다
+        return R({"have": False})
+
+    def run(cmd, **kw):
+        curled.append(cmd[-1])
+        return subprocess.CompletedProcess(cmd, 0, stdout="404 0" if "gone" in cmd[-1] else "206 1024")
+
+    monkeypatch.setattr(PL.requests, "get", get)
+    monkeypatch.setattr(subprocess, "run", run)
+    names = ("copied", "tiny", "fresh", "gone")
+    m = {"sections": [{"media": [{"type": "image", "pc_url": f"https://www.lg.com/{n}.jpg"} for n in names]}]}
+    PL._clean_media(m)
+    assert len(asked) == 4
+    assert sorted(u.rsplit("/", 1)[-1] for u in curled) == ["fresh.jpg", "gone.jpg", "tiny.jpg"]
+    assert [x["pc_url"].rsplit("/", 1)[-1] for x in m["sections"][0]["media"]] == ["copied.jpg", "tiny.jpg", "fresh.jpg"]

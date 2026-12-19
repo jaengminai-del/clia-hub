@@ -1441,10 +1441,29 @@ def _clean_media(mirror: dict) -> None:
         return u, None
     import media_seen   # 크롤끼리 나눠 쓰는 「있음 / 없음」 기록 (2026-12-18) — 다시 크롤하면 lg.com 에 묻지 않는다
 
+    has_url = (os.environ.get("CLIA_IMAGE_CACHE") or "").replace("/api/v1/img-cache?url=", "/api/v1/img-cache/has?url=")
+
+    def in_copy(u):
+        """서버 이미지 사본(로컬 · 버킷)에 이미 있는가 — lg.com 에는 묻지 않는다 (2026-12-18).
+        썸네일 · 슬라이스 · 검토가 받아 둔 그림이면 처음 크롤하는 제품도 lg.com 요청 없이 「있음」"""
+        if "/img-cache/has?url=" not in has_url:
+            return False
+        from urllib.parse import quote as _q
+        try:
+            r = requests.get(has_url + _q(u, safe=""), timeout=20,
+                             headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {})
+            j = r.json() if r.status_code == 200 else {}
+            return bool(j.get("have")) and int(j.get("bytes") or 0) >= 300
+        except Exception:
+            return False
+
     def dead(u):
         seen = media_seen.get(u)
         if seen is not None:
             return u, (seen or None)
+        if in_copy(u):
+            media_seen.ok(u)
+            return u, None
         u_, why = _dead(u)
         if why:
             media_seen.bad(u, why)
