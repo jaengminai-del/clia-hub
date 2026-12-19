@@ -166,3 +166,69 @@ print(m, len(ts))`;
   assert.equal(n, 40, r.stderr);
   assert.ok(m <= 8, `max ${m} in 1s`);
 });
+
+// Puppeteer 페이지의 lg.com 정적 파일은 페이지끼리 나눠 쓴다 (2026-12-18) — 가짜 페이지 · 가짜 요청으로 guardPage 의 흐름만 본다
+function fakePage() {
+  const h = {};
+  const page = {
+    setRequestInterception: async () => {},
+    on: (ev, f) => { (h[ev] = h[ev] || []).push(f); },
+    emit: async (ev, x) => { for (const f of h[ev] || []) await f(x); },
+  };
+  return page;
+}
+function fakeReq(url, type = 'script') {
+  const req = { done: null, url: () => url, method: () => 'GET', resourceType: () => type, headers: () => ({ 'user-agent': 'x' }),
+    isInterceptResolutionHandled: () => !!req.done,
+    continue: async (o) => { req.done = ['continue', o]; }, abort: async () => { req.done = ['abort']; },
+    respond: async (o) => { req.done = ['respond', o]; } };
+  return req;
+}
+const fakeRes = (req, headers = { 'content-type': 'text/javascript', 'cache-control': 'private, max-age=600', 'server-timing': 'a\nb', 'content-encoding': 'gzip' }) =>
+  ({ request: () => req, status: () => 200, headers: () => headers, buffer: async () => Buffer.from('console.log(1)') });
+
+test('guardPage: a second page gets an lg.com script from the shared cache without a slot; tracking is blocked', async () => {
+  const r = fresh(); r._reset();
+  const JS = 'https://www.lg.com/_ncms/asia/packages/site.js';
+  const a = fakePage(), b = fakePage();
+  await r.guardPage(a); await r.guardPage(b);
+  const q1 = fakeReq(JS);
+  await a.emit('request', q1);
+  assert.equal(q1.done[0], 'continue');
+  await a.emit('response', fakeRes(q1));
+  const started = r.stats().started;
+  const q2 = fakeReq(JS);
+  await b.emit('request', q2);
+  assert.equal(q2.done[0], 'respond');
+  assert.equal(r.stats().started, started);   // lg.com 에 가지 않았다
+  assert.equal(q2.done[1].body.toString(), 'console.log(1)');
+  assert.deepEqual(Object.keys(q2.done[1].headers).sort(), ['cache-control', 'content-type']);   // 여러 줄 · 압축 머리는 뺀다
+  for (const u of ['https://eu.sst.lg.com/g/collect?v=2', 'https://www.lg.com/p8qqb33/as/x', 'https://www.googletagmanager.com/gtm.js']) {
+    const t = fakeReq(u, 'fetch'); await a.emit('request', t); assert.equal(t.done[0], 'abort', u);
+  }
+  const doc = fakeReq('https://www.lg.com/th/p/', 'document'); await a.emit('request', doc);
+  assert.equal(doc.done[0], 'continue');   // 문서는 담지 않는다
+});
+
+test('guardPage: a page that closes before its file arrives does not leave other pages waiting', async () => {
+  const r = fresh(); r._reset();
+  const IMG = 'https://www.lg.com/content/dam/a.jpg';
+  const a = fakePage(), b = fakePage();
+  await r.guardPage(a); await r.guardPage(b);
+  await a.emit('request', fakeReq(IMG, 'image'));   // a 가 받기 시작
+  await a.emit('close');                            // 응답 전에 닫힘
+  const q = fakeReq(IMG, 'image'), t0 = Date.now();
+  await b.emit('request', q);
+  assert.equal(q.done[0], 'continue');
+  assert.ok(Date.now() - t0 < 2000);
+});
+
+test('LG_ASSET_CACHE_MB=0 turns the shared cache off', async () => {
+  process.env.LG_ASSET_CACHE_MB = '0';
+  try {
+    const r = fresh(); r._reset();
+    const p = fakePage(); await r.guardPage(p);
+    const q = fakeReq('https://www.lg.com/x.js'); await p.emit('request', q); await p.emit('response', fakeRes(q));
+    assert.equal(r.assetStats().items, 0);
+  } finally { delete process.env.LG_ASSET_CACHE_MB; }
+});

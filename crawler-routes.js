@@ -168,7 +168,9 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
   }
   if (usePro) args.push('--pro');
   if (fullAi) args.push('--full-ai'); // 기존 방식(스크린샷 + Gemini 분석·시각 QA) 강제
-  const env = { ...process.env, PYTHONIOENCODING: 'utf-8' };
+  // 그림은 서버 이미지 사본으로 (2026-12-18) — 자르기 · 짝 확인에 받은 그림이 로컬 · 버킷에 남아 다시 크롤 · 썸네일(img-thumb) · 렌더가 lg.com 에 다시 가지 않는다.
+  //   예전엔 크롤만 이 값이 없어 같은 그림을 크롤 안에서 한 번, 썸네일에서 또 한 번 lg.com 에서 받았다 (bundle · review · 슬라이스는 이미 쓰고 있었다)
+  const env = { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${process.env.PORT || 3001}/api/v1/img-cache?url=` };
   if (geminiKey) env.GEMINI_API_KEY = geminiKey; // BYOK
   // 검토 화면 법인(th · sg)은 크롤이 끝나면 뒤에서 lg.com 을 직접 캡처(컴포넌트 기록 포함)하므로, 크롤의 Firecrawl 요청에서는 캡처를 받지 않는다
   //   → 빌더에 필요한 HTML 만 빨리 받고(스크롤 23번 · 전체 화면 캡처 생략) 바로 빌더로 (2026-11-25 사용자 결정)

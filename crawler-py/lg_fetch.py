@@ -144,7 +144,35 @@ def fetch_html(url: str, timeout: int = 60, head_only: bool = False, firecrawl: 
     return last
 
 
+# 이 프로세스(크롤 하나) 안에서 받은 그림 — 배지 자르기 · 오버레이 자르기 · 짝 확인이 같은 그림을 lg.com 에서 또 받지 않게 (2026-12-18)
+_BYTES: dict = {}
+_BYTES_MAX = 96 * 1024 * 1024
+_bytes_size = [0]
+_bytes_lock = __import__("threading").Lock()
+
+
 def fetch_bytes(url: str, timeout: int = 60) -> bytes:
+    """이미지 · 파일 — 이 크롤에서 받은 것 → 서버 이미지 사본 → 직접 → Firecrawl. 받으면 「있음」, 404 면 「없음」을 media_seen 에 적는다"""
+    with _bytes_lock:
+        b = _BYTES.get(url)
+    if b is not None:
+        return b
+    import media_seen
+    try:
+        b = _fetch_bytes(url, timeout)
+    except FileNotFoundError:
+        media_seen.bad(url, "HTTP 404")
+        raise
+    if len(b) >= 300:
+        media_seen.ok(url)
+    with _bytes_lock:
+        if _bytes_size[0] + len(b) <= _BYTES_MAX:
+            _BYTES[url] = b
+            _bytes_size[0] += len(b)
+    return b
+
+
+def _fetch_bytes(url: str, timeout: int = 60) -> bytes:
     """이미지 · 파일 — 서버 이미지 사본(로컬 · 버킷 → 서버 Chrome → Firecrawl) 먼저, 없으면 직접(Chrome 머리) → Firecrawl"""
     cache = os.environ.get("CLIA_IMAGE_CACHE") or (os.environ.get("CLIA_IMAGE_PROXY") or "")
     if cache:

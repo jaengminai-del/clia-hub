@@ -62,6 +62,8 @@ def _thumb_bytes(u: str) -> bytes:
         r = requests.get(u + ("&" if "?" in u else "?") + "w=320", timeout=30,
                          headers={"User-Agent": lg_rate.UA, "Referer": "https://www.lg.com/"})
     r.raise_for_status()
+    import media_seen
+    media_seen.ok(u)   # 작은 그림이 왔으면 원본도 있다 — 그림 확인(_clean_media)이 다시 묻지 않게
     return r.content
 
 
@@ -1432,10 +1434,22 @@ def _clean_media(mirror: dict) -> None:
             r = requests.get(proxy + _q(u, safe=""), headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {}, timeout=120)
             if r.status_code == 404: return u, "HTTP 404"
             if r.status_code == 200 and len(r.content) < 300: return u, f"placeholder ({len(r.content)} bytes)"
+            if r.status_code == 200: media_seen.ok(u)
         except Exception:
             pass
         return u, None
+    import media_seen   # 크롤끼리 나눠 쓰는 「있음 / 없음」 기록 (2026-12-18) — 다시 크롤하면 lg.com 에 묻지 않는다
+
     def dead(u):
+        seen = media_seen.get(u)
+        if seen is not None:
+            return u, (seen or None)
+        u_, why = _dead(u)
+        if why:
+            media_seen.bad(u, why)
+        return u_, why
+
+    def _dead(u):
         if proxy:
             return dead_via_copy(u)
         # curl: LG 봇 차단은 파이썬 requests/urllib 에 403 을 주지만 curl 에는 실제 상태를 준다. 403 등은 '불확실'로 둔다
@@ -1451,10 +1465,12 @@ def _clean_media(mirror: dict) -> None:
                 done(code)
             if code in (404, 410): return u, f"HTTP {code}"
             if code in (200, 206) and size < 300: return u, f"placeholder ({size} bytes)"
+            if code in (200, 206): media_seen.ok(u)
         except Exception:
             pass
         return u, None
     done, left = _bounded_map(dead, urls, 8, _image_budget())
+    media_seen.save()
     if left:
         print(f"   ⚠️ 그림 검사 시간 상한 {_image_budget():.0f}초 — {left}장은 검사하지 않고 그대로 둠")
     bad = {u: why for u, why in done if why}
