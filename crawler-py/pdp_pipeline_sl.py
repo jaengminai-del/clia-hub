@@ -1304,7 +1304,7 @@ def fetch_product_html(url: str):
     """요청한 제품 페이지 HTML 을 확실히 받는다 → (md, html, raw).
     받을 때마다 aem_model.page_check 로 제품 페이지인지 확인한다 (차단 화면 · LG 홈/프로모션 페이지가 올 수 있다 — TH 배치).
     순서는 pdp_fetch_order():
-      direct(기본, 2026-12-14) = 직접 받기(lg_fetch — Firecrawl 폴백은 끔) → 그래도 안 되면 Firecrawl (마지막 대체)
+      direct(기본, 2026-12-14) = 직접 받기(lg_fetch — Firecrawl 폴백은 끔). Firecrawl 마지막 대체는 PDP_FIRECRAWL_FALLBACK=1 일 때만 (2026-12-19)
       firecrawl(예전)          = Firecrawl 3번 → 직접 받기 (lg_fetch 안의 Firecrawl 폴백도 예전처럼)
     끝내 아니면 실패로 끝낸다 (엉뚱한 페이지를 그 제품의 미러로 저장하지 않는다)."""
     reasons = []
@@ -1313,7 +1313,9 @@ def fetch_product_html(url: str):
         got = _fetch_via_firecrawl(url, reasons) or _fetch_via_direct(url, reasons)
     else:
         got = _fetch_via_direct(url, reasons, firecrawl=False)
-        if got is None:
+        # Firecrawl 마지막 대체는 끔 (2026-12-19 사용자 「Firecrawl 안 쓰기로 했잖아」) — 운영에서 직접 받기가 막혔을 때
+        #   Firecrawl 3번(쉬기 5 · 10 · 15초)을 기다리느라 실패가 약 100초 뒤에야 보였다. 다시 켜려면 PDP_FIRECRAWL_FALLBACK=1
+        if got is None and os.getenv("PDP_FIRECRAWL_FALLBACK") == "1":
             if FIRECRAWL_KEY:
                 print("   → 직접 받기 실패 — 마지막 대체로 Firecrawl")
                 got = _fetch_via_firecrawl(url, reasons)
@@ -1353,7 +1355,8 @@ def _fetch_via_direct(url: str, reasons: list, firecrawl: bool = True):
             print("   ✓ 직접 받기로 제품 페이지 확보")
             LAST_VIA["via"] = "direct"
             return "", html, html
-        reasons.append(f"direct: {why}")
+        import lg_fetch
+        reasons.append(f"direct: {why}" + (f" [{lg_fetch.LAST['why']}]" if lg_fetch.LAST.get("why") else ""))
     except Exception as e:
         reasons.append(f"direct: {str(e)[:120]}")
     print(f"   ! {reasons[-1]}")
