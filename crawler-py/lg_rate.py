@@ -26,7 +26,8 @@ from urllib.parse import urlparse
 
 UA = "Mozilla/5.0 (compatible; CLIA-Bot/1.0; +https://clia.lge-d2c.com)"
 # 낮은 우선순위 (서버 lg-rate.js 의 low 줄 — 보통 줄이 비었을 때만). asyncio.to_thread 도 맥락을 그대로 넘긴다
-LOW: contextvars.ContextVar[bool] = contextvars.ContextVar("clia_lg_low", default=False)
+# CLIA_LG_LOW=1: 프로세스 전체가 낮은 줄 (미리 크롤 — precrawl.js, 2026-12-19). 기본값이라 스레드 · 작업 어디서 와도 같다
+LOW: contextvars.ContextVar[bool] = contextvars.ContextVar("clia_lg_low", default=os.environ.get("CLIA_LG_LOW") == "1")
 # 높은 우선순위 (서버 lg-rate.js 의 high 줄 — 보통 줄보다 먼저). 사람이 화면에서 기다리는 벌크 Check 페이지 확인 (2026-12-18, lg_worker.py)
 HIGH: contextvars.ContextVar[bool] = contextvars.ContextVar("clia_lg_high", default=False)
 # 부른 쪽(서버 lg-proxy.js)이 이미 서버 줄에서 자리를 받아 둠 — 이 맥락의 첫 lg.com 요청 한 번만 줄을 서지 않는다 (그 뒤 다시 하기는 줄을 선다).
@@ -134,7 +135,7 @@ def take(high: bool | None = None) -> str | None:
         for _ in range(3):
             try:
                 hi = HIGH.get() if high is None else high
-                return str(_post(base, {"low": True} if (LOW.get() or os.environ.get("CLIA_LG_LOW") == "1") else {"high": True} if hi else {}, 300).get("id") or "")
+                return str(_post(base, {"low": True} if LOW.get() else {"high": True} if hi else {}, 300).get("id") or "")
             except Exception:
                 time.sleep(1)
         # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게

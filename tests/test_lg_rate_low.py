@@ -52,15 +52,19 @@ def test_precrawl_process_takes_every_slot_in_the_low_lane(monkeypatch):
     sent = []
     monkeypatch.setenv("CLIA_LG_SLOT", "http://127.0.0.1:1/api/v1/lg-slot")
     monkeypatch.setenv("CLIA_LG_LOW", "1")
-    monkeypatch.setattr(lg_rate, "_post", lambda url, body, timeout: sent.append(body) or {"id": "1"})
+    import importlib
+    low = importlib.reload(lg_rate)   # 크롤 프로세스는 처음부터 이 값으로 뜬다
+    monkeypatch.setattr(low, "_post", lambda url, body, timeout: sent.append(body) or {"id": "1"})
 
     def get():
-        with lg_rate.slot("https://www.lg.com/th/a.jpg"):
+        with low.slot("https://www.lg.com/th/a.jpg"):
             pass
 
     t = threading.Thread(target=get)
     t.start()
     t.join()
     get()
+    monkeypatch.delenv("CLIA_LG_LOW")
+    importlib.reload(lg_rate)   # 다른 시험은 보통 줄로
     takes = [b for b in sent if "id" not in b]
     assert takes == [{"low": True}, {"low": True}]
