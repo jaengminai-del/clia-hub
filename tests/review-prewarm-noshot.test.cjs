@@ -50,3 +50,24 @@ test('background prepare skips the lg.com capture and the analysis; the screen f
   const page = fs.readFileSync(path.join(__dirname, '..', 'review', 'index.html'), 'utf8');
   assert.match(page, /\(j\.data\.missing\|\|\[\]\)\.length\)\{await api\(`\/api\/v1\/review\/item\/\$\{encodeURIComponent\(slug\)\}\/prepare`,\{channel:ch,force:true\}\)/);
 });
+
+test('lg.com feature-section check runs right after a capture, from the image boxes alone', (t) => {
+  const { lgVisibilityFromShot } = require('../review');
+  const cr = require('../crawler-routes');
+  const url = 'https://www.lg.com/th/zz-test/vis-model-x1/';
+  const dir = path.join(cr.OUT_DIR, cr.slugify(url.trim()));
+  const bx = path.join(DIR, 'zz-test-vis.boxes.json');
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(bx, { force: true }); });
+  fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(DIR, { recursive: true });
+  const media = Array.from({ length: 8 }, (_, i) => ({ pc_url: `https://www.lg.com/content/dam/x/feat-${i}.jpg` }));
+  const mirror = { sections: [{ component_id: 'AEM:feature', order: 1, media }, { component_id: 'spec', order: 2, media: [] }] };
+  fs.writeFileSync(path.join(dir, 'mirror.json'), JSON.stringify(mirror));
+  fs.writeFileSync(bx, JSON.stringify({ items: [{ vis: true, srcs: 'https://www.lg.com/content/dam/x/other.jpg' }] }));
+  assert.equal(lgVisibilityFromShot('https://www.lg.com/us/zz-test/vis-model-x1/', bx), false, 'only review subsidiaries (th, sg)');
+  assert.equal(lgVisibilityFromShot(url, bx), true);
+  const m = JSON.parse(fs.readFileSync(path.join(dir, 'mirror.json'), 'utf8'));
+  assert.ok(m._lg_hidden);
+  assert.deepEqual(m.sections.map((s) => s.component_id), ['spec']);
+  const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /require\('\.\/review'\)\.lgVisibilityFromShot\(url, boxesAbs\)/);
+});

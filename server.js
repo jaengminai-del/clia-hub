@@ -3261,6 +3261,8 @@ function startFullshot(url, key, via = '', high = false) {   // via 'direct': �
       require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.boxes.json`, fs.readFileSync(boxesAbs), 'application/json').catch((e) => console.warn('[fullshot] 위치 기록 버킷 업로드 실패', e.message)));
     } else fs.rmSync(boxesAbs, { force: true });   // 새 캡처(Firecrawl 등)에 맞지 않는 예전 위치 기록은 지운다
     putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs) });
+    // lg.com 화면에 기능 섹션이 없는 제품 — 캡처가 끝나면 바로 위치 기록으로 판단 (lg-visibility.js, 검토 준비 · 분석을 기다리지 않음 — 2026-12-19)
+    if (fs.existsSync(boxesAbs)) { try { require('./review').lgVisibilityFromShot(url, boxesAbs); } catch (e) { console.warn('[fullshot] 기능 섹션 확인 실패', e.message); } }
     fullshotJobs.set(key, { status: 'ready' });
     console.log(`[fullshot] ${url} → ${meta.width}x${meta.height} ${Math.round(meta.bytes / 1024)}KB ${meta.seconds}s`);
     require('./production/hooks').shot(url, { key, w: meta.width, h: meta.height, via: meta.via || '' });   // 제작 기록 (1b — 있는 채널 기록에만)

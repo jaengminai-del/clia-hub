@@ -239,6 +239,19 @@ async function lgVisibilityCheck(slug, rec) {
   if (!rec || !rec.shot) return false;
   const boxes = await lgBoxes(rec);
   if (!boxes) return false;
+  return applyVisibility(slug, boxes);
+}
+// 캡처가 끝나는 즉시 (server.js startFullshot — 크롤 단계 캡처 · 사람이 누른 캡처, 2026-12-19): 이미지 위치 기록만 보고 판단한다.
+//   예전에는 미리 준비가 캡처 → 분석(45초) 뒤에야 돌았다. 판단 자체는 집합 비교라 1ms 도 안 걸리고 lg.com 을 부르지 않는다
+function lgVisibilityFromShot(url, boxesFp) {
+  const m = /lg\.com\/([a-z]{2})\//i.exec(url || '');
+  if (!m || !PREWARM_COUNTRIES.has(m[1].toLowerCase())) return false;   // 검토 대상 법인만 (예전과 같은 범위)
+  const slug = cleanSlug(cr.slugify(String(url).trim()));
+  if (!fs.existsSync(path.join(dirOf(slug), 'mirror.json'))) return false;
+  const boxes = readJson(boxesFp);
+  return boxes ? applyVisibility(slug, boxes) : false;
+}
+function applyVisibility(slug, boxes) {
   const r = lgVis.applyTo(dirOf(slug), boxes);
   if (!r) return false;
   console.log(`[review] ${slug}: lg.com 화면에 기능 섹션이 없음 (페이지 데이터 이미지 ${r.visible}/${r.media} 보임) → 기능 섹션 ${r.aem}개 숨김 · 스펙 등 ${r.kept}개 남김 → 다시 준비`);
@@ -811,4 +824,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf };
+module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, lgVisibilityFromShot };
