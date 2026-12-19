@@ -1,9 +1,12 @@
-"""다시 크롤인데 lg.com 페이지가 그대로면 지난 결과를 그대로 쓴다 (2026-12-19).
+"""다시 크롤인데 제품 내용이 그대로면 지난 결과를 그대로 쓴다 (2026-12-19).
 
-크롤 시간의 대부분은 페이지를 받은 뒤다: 컴포넌트 읽기 · 배지 자르기 · 그림 확인. 페이지(HTML)와 크롤러 코드가
-지난번과 같으면 결과도 같으므로, 그 일을 다시 하지 않는다 → 다시 크롤 = lg.com 페이지 한 번 받기.
+페이지를 받고 읽은 뒤의 일 — 배지 · 오버레이 자르기, 그림 확인, 화질 올리기, 내용 점검 — 이 크롤 시간의 대부분이다.
+읽은 결과가 지난번과 같으면 그 일의 결과도 같으므로 다시 하지 않는다.
 
-열쇠 = 페이지 HTML(요청마다 바뀌는 Akamai boomerang 스크립트만 뺌) + 크롤러 코드(crawler-py/*.py) + MIRROR_GEN + URL.
+열쇠 = 크롤러 코드(crawler-py/*.py) + MIRROR_GEN + URL + 다듬기 전 미러(페이지에서 읽은 섹션 · 글 · 그림 · 갤러리)
+       + 페이지의 lg.com 그림 주소 묶음(/content/dam/… — 다듬기가 페이지에서 더 큰 그림 · UI 그림을 찾는다).
+⚠️ 페이지 HTML 통째로는 열쇠가 못 된다: 요청마다 · 몇 분마다 바뀌는 부분이 있다(Akamai mPulse 세션 값 · 시각 ·
+   돌아가는 인기 검색어 · Next.js 데이터 조각 — 2026-12-19 TH SCQ13A 실측). 읽은 결과는 그대로였다.
 결과(mirror.json)에 `_src` 로 남기고, 다음 크롤이 같은 열쇠를 만들면 그 결과를 쓴다.
 다시 크롤(force)은 지난 결과를 `.prev/` 로 옮겨 두므로(crawler-routes.js stashPrev) 그쪽도 본다.
 7일이 지난 결과는 쓰지 않는다(그림 확인 기록 media_seen 과 같은 기한). CLIA_CRAWL_REUSE=0 이면 끔.
@@ -11,6 +14,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import time
 from pathlib import Path
@@ -35,27 +39,15 @@ def _code() -> bytes:
     return _CODE
 
 
-def _strip_volatile(html: str) -> str:
-    """요청마다 바뀌는 부분만 뺀다 — Akamai mPulse(boomerang) 인라인 스크립트(세션 값이 들어 있다)"""
-    out, i = [], 0
-    while True:
-        j = html.find("go-mpulse.net/boomerang", i)
-        if j < 0:
-            break
-        a = html.rfind("<script", i, j)
-        b = html.find("</script>", j)
-        if a < 0 or b < 0:
-            break
-        out.append(html[i:a])
-        i = b + len("</script>")
-    out.append(html[i:])
-    return "".join(out)
+_DAM = re.compile(r'/content/dam/[^"\'\s)\\<>,]+')
 
 
-def key(html: str, url: str, gen) -> str:
+def key(mirror: dict, html: str, url: str, gen) -> str:
+    """다듬기(_polish_mirror) 전에 부른다 — 다듬기가 mirror 를 바꾼다"""
     h = hashlib.sha1(_code())
     h.update(f"|{gen}|{url}|".encode())
-    h.update(_strip_volatile(html or "").encode("utf-8", "replace"))
+    h.update(json.dumps(mirror, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8", "replace"))
+    h.update("\n".join(sorted(set(_DAM.findall(html or "")))).encode("utf-8", "replace"))
     return h.hexdigest()
 
 
