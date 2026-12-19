@@ -26,7 +26,15 @@
  */
 const UA = 'Mozilla/5.0 (compatible; CLIA-Bot/1.0; +https://clia.lge-d2c.com)';
 const clampInt = (v, d, a, b) => Math.max(a, Math.min(b, parseInt(v, 10) || d));
-const cfg = () => ({ rate: clampInt(process.env.LG_RATE, 8, 1, 10), conc: clampInt(process.env.LG_RATE_CONC, 6, 1, 16) });
+// 재배포 겹침 (2026-12-19): Railway 는 새 서버를 켠 뒤에 이전 서버를 끄고, 이전 서버는 하던 일을 마칠 때까지(drain.js) 더 돈다.
+//   두 서버가 각자 LG_RATE 를 세면 그 사이 lg.com 이 받는 수가 최대 2배(16/s)가 된다. 그래서 새 서버는 이전 서버가 있을 수 있는 동안
+//   (켜진 뒤 1분 · 이전 서버의 마무리 표시가 살아 있는 동안 — drain.sharing()) 10 − LG_RATE 개(기본 2)만 쓴다 → 합쳐도 초당 10 이하
+const WHITELIST_MAX = 10;
+const cfg = () => {
+  let rate = clampInt(process.env.LG_RATE, 8, 1, 10);
+  try { if (require('./drain').sharing()) rate = Math.max(1, Math.min(rate, WHITELIST_MAX - rate)); } catch (_) {}
+  return { rate, conc: clampInt(process.env.LG_RATE_CONC, 6, 1, 16) };
+};
 // 1초 창에 여유 100ms: 네트워크 지연이 요청마다 달라도 lg.com 이 받는 쪽에서 어떤 1초에도 LG_RATE 개를 넘지 않게
 const WIN = 1000 + 100;
 // 되돌리기 스위치: LG_UA=chrome 이면 UA 는 그대로 둔다(속도 상한은 그대로) — 화이트리스트 IP 밖에서 돌 때 등

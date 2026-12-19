@@ -87,6 +87,28 @@ function peerDraining() {
   }
   return peerP;
 }
+/** lg.com 속도 상한을 이전 서버와 나눠 써야 하는지 (lg-rate.js) — 동기, 자주 불린다.
+ *  새 서버: 켜진 뒤 1분(이전 서버가 아직 SIGTERM 을 받기 전일 수 있다) + 이전 서버의 마무리 표시가 살아 있는 동안 참. watchPeer() 가 정한다.
+ *  버킷이 없으면(로컬 · 시험) 이전 서버도 없다 → 거짓 */
+const BOOT = Date.now();
+let peerSeenFresh = false, peerSettled = false;
+const sharing = () => store.enabled() && !draining && !peerSettled;
+/** 새 서버가 켜질 때 (server.js listen): 이전 서버의 마무리 표시를 5초마다 보다가, 켜진 뒤 1분이 지나고 표시가 없어지면 끝 */
+function watchPeer() {
+  if (!store.enabled() || peerSettled) return;
+  const tick = async () => {
+    const fresh = await peerDraining().catch(() => false);
+    if (fresh && !peerSeenFresh) { peerSeenFresh = true; console.log('[drain] 이전 서버가 마무리 중 — lg.com 속도 상한을 나눠 씀'); }
+    if (!fresh && Date.now() - BOOT > 60 * 1000) {
+      peerSettled = true;
+      console.log(`[drain] 이전 서버 없음 — lg.com 속도 상한을 모두 씀 (켜진 뒤 ${Math.round((Date.now() - BOOT) / 1000)}초)`);
+      return;
+    }
+    setTimeout(tick, 5000).unref();
+  };
+  tick();
+}
+
 /** 이전 서버가 마무리 중이면 끝날 때까지(그 결과를 버킷에서 다시 받을 때까지) 기다린다. 아니면 바로 */
 async function waitPeer() {
   if (await peerDraining()) await gate();
@@ -123,4 +145,4 @@ function gate() {
   return gateP;
 }
 
-module.exports = { register, isDraining, drainAndExit, gate, busy, track, middleware, peerDraining, waitPeer };
+module.exports = { register, isDraining, drainAndExit, gate, busy, track, middleware, peerDraining, waitPeer, sharing, watchPeer, _settlePeer: () => { peerSettled = true; } };
