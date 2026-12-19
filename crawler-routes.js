@@ -150,6 +150,23 @@ function crawlCapture(url, slug) {
     .catch((e) => console.warn('[crawl] lg.com 캡처 시작 실패', slug, e.message));
 }
 
+// 2단계 크롤의 그림 일 (crawler-py/crawl_images.py) — 실패하면 표시만 지운다(그림은 자르기 · 확인 없이 그대로, 예전의 시간 상한 넘김과 같다)
+function finishImages(out) {
+  return new Promise((resolve) => {
+    const env = { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${process.env.PORT || 3001}/api/v1/img-cache?url=` };
+    delete env.CRAWL_DEFER_IMAGES;
+    require('child_process').execFile(resolvePython(), [path.join(CRAWLER_DIR, 'crawl_images.py'), out], { cwd: CRAWLER_DIR, env, timeout: 10 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      let r = {};
+      try { r = JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch (_) {}
+      if (err || !r.ok) {
+        try { const fp = path.join(out, 'mirror.json'), m = readJson(fp); if (m && m._images_pending) { delete m._images_pending; fs.writeFileSync(fp, JSON.stringify(m, null, 2)); } } catch (_) {}
+        return resolve({ ok: false, error: String(r.error || (err && err.message) || 'failed').slice(0, 200) });
+      }
+      resolve(r);
+    });
+  });
+}
+
 function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base = '', done = () => {}) {   // done: 프로세스가 끝나면 (서버 전체 줄 자리 돌려주기)
   const slug = slugify(url);
   const out = path.join(OUT_DIR, slug);
@@ -176,6 +193,10 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
   // 검토 화면 법인(th · sg)은 크롤이 끝나면 뒤에서 lg.com 을 직접 캡처(컴포넌트 기록 포함)하므로, 크롤의 Firecrawl 요청에서는 캡처를 받지 않는다
   //   → 빌더에 필요한 HTML 만 빨리 받고(스크롤 23번 · 전체 화면 캡처 생략) 바로 빌더로 (2026-11-25 사용자 결정)
   if (willCrawlCapture(url) && process.env.CRAWL_FIRECRAWL_SHOT !== '1') env.CRAWL_FIRECRAWL_SHOT = '0';
+  // 2단계 크롤 (2026-12-19 사용자 결정 「크롤 10배 빠르게」): 사람이 연 크롤(prio 0)은 그림 일(자르기 · 404 확인 — lg.com 그림 수십 장,
+  //   초당 상한 때문에 첫 크롤의 대부분)을 빼고 mirror.json 을 먼저 쓴다 → 빌더가 바로 열리고 그림 일은 뒤에서 (finishImages).
+  //   벌크(prio 1) · 미리 크롤(prio 2)은 예전처럼 한 번에 — 기다리는 사람이 없고, 결과를 바로 엑셀에 쓴다. CRAWL_DEFER_IMAGES=0 이면 끔
+  { const jj = jobs.get(jobId) || {}; if (!jj.low && !jj.prio && process.env.CRAWL_DEFER_IMAGES !== '0') env.CRAWL_DEFER_IMAGES = '1'; else delete env.CRAWL_DEFER_IMAGES; }
 
   const logFd = fs.openSync(path.join(out, 'pipeline.log'), 'w');
   const proc = spawn(resolvePython(), args, { cwd: CRAWLER_DIR, env, stdio: ['ignore', logFd, logFd] });
@@ -206,9 +227,14 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
       console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — ${f.code} · exit ${code}${signal ? ' ' + signal : ''} · ${f.detail}`);
     }
     // 텍스트 v2 크롤 결과: 검은·없는 동영상 포스터에 자동 장면 (video-frames.js) — 끝날 때까지 작업은 '처리 중'
-    if (ok) job.post = true;
+    //   2단계 크롤(그림 일이 남음)이면 기다리지 않는다 — 빌더를 바로 열고, 그림 일 → 동영상 장면 → 올리기를 뒤에서 차례로 (한 번에 하나만 mirror.json 을 쓴다)
+    const pending = ok && !!(readJson(path.join(out, 'mirror.json')) || {})._images_pending;
+    if (ok && !pending) job.post = true;
+    if (pending) job.images = 'pending';
     job.exited = true;
     if (!ok) return;
+    if (pending) console.log(`[crawl] 빌더 열림 ${slug} — 크롤 ${(Date.now() / 1000 - job.startedAt).toFixed(1)}초 · 그림 일은 뒤에서`);
+    const rest = () => {
     publishPageShot(url, out);
     if (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') crawlCapture(url, slug);   // 검토용 캡처 · 검토 준비는 뒤에서 (빌더를 기다리게 하지 않음) — 미리 크롤은 기본으로 안 함 (lg.com 요청을 아낀다)
     require('./img-thumb').ensureMirror(path.join(out, 'mirror.json'))   // 허브 Feature 탭 썸네일을 미리 (처음 여는 사람도 바로)
@@ -218,12 +244,20 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
       .catch((e) => console.warn('[auto-frame]', slug, e.message))
       .finally(() => {
         job.post = false;
+        if (job.images === 'pending') job.images = job.imagesResult || 'done';
         const tAll = Date.now() / 1000 - job.startedAt;
         require('./bulk-eta').record('crawl', tAll);   // 벌크 예상 시간 (bulk-eta.js) — 운영의 최근 실제 크롤 시간
         console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) && (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') ? ' · 검토 캡처 · 준비는 뒤에서' : ''}${job.low ? ' (미리 크롤)' : ''}`);
         // 크롤 결과를 버킷에 보관 (재배포해도 유지)
         require('./drain').track(store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`)).catch((e) => console.warn('[crawl-store] 업로드 실패', slug, e.message)));   // 재배포 마무리가 업로드까지 기다린다
       });
+    };
+    if (!pending) return rest();
+    const t1 = Date.now();
+    finishImages(out).then((r) => {
+      job.imagesResult = r.ok ? 'done' : 'failed';   // 'done' 은 동영상 장면까지 끝난 뒤에 (rest — 둘 다 mirror.json 을 쓴다)
+      console.log(`[crawl] 그림 일 ${r.ok ? '끝' : '실패'} ${slug} — ${((Date.now() - t1) / 1000).toFixed(1)}초${r.error ? ' · ' + r.error : ''}`);
+    }).finally(rest);
   });
   proc.on('error', (e) => { job.failedRun = true; try { settlePrev(out, false); } catch (_) {} job.exited = true; job.spawnError = e.message; console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — 시작 못 함 · ${e.message}`); });
 }
@@ -285,6 +319,7 @@ function snapshot(jobId) {
     return {
       job_id: jobId, status: 'completed', progress_percent: 100,
       completed_at: fs.statSync(mirrorFp).mtimeMs / 1000,
+      ...(job.images ? { images: job.images } : {}),   // 2단계 크롤: 'pending' 이면 그림 일(자르기 · 404 확인)이 뒤에서 도는 중 — 끝나면 'done'
       result: { ...(readJson(mirrorFp) || {}), _qa: readJson(path.join(job.out, 'qa_report.json')) },
     };
   }
@@ -574,7 +609,7 @@ async function bucketMeta(e) {
   trashMetaCache.set(k, meta);
   return meta;
 }
-const crawlingNow = (slug) => [...jobs.values()].some((j) => j.slug === slug && (j.proc || j.queued) && !j.exited);
+const crawlingNow = (slug) => [...jobs.values()].some((j) => j.slug === slug && (((j.proc || j.queued) && !j.exited) || j.images === 'pending'));   // 2단계 그림 일도 — 페이지 생성은 끝난 미러로
 
 router.get('/api/v1/products-trash', auth, async (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
@@ -839,7 +874,7 @@ router.get('/api/v1/jobs/:id/stream', (req, res) => {
 
 // 재배포 마무리 (drain.js): 돌고 있는 크롤(파이프라인 · 동영상 장면 고르기)이 끝날 때까지 이전 서버가 기다린다
 //   줄에서 차례를 기다리는 크롤도 센다 (2026-12-19) — 예전엔 빠져서, 다른 일 뒤에서 기다리던 크롤이 서버와 함께 사라졌다
-require('./drain').register({ name: 'crawl', pause: () => {}, busy: () => [...jobs.values()].filter((j) => (j.proc && !j.exited) || j.post || j.queued).length });
+require('./drain').register({ name: 'crawl', pause: () => {}, busy: () => [...jobs.values()].filter((j) => (j.proc && !j.exited) || j.post || j.queued || j.images === 'pending').length });
 
 module.exports = router;
 module.exports.crawl = crawl;
@@ -848,7 +883,7 @@ module.exports.cleanUrl = cleanUrl;
 module.exports.slugify = slugify;
 module.exports.crawlingNow = crawlingNow;
 // 미리 크롤(precrawl.js)이 사람의 크롤을 앞지르지 않게 — 사람이 띄운 크롤(대기 · 실행 · 마무리) 수 · 작업 상태
-module.exports.peopleCrawling = () => [...jobs.values()].filter((j) => !j.low && (j.queued || (j.proc && !j.exited) || j.post)).length;
+module.exports.peopleCrawling = () => [...jobs.values()].filter((j) => !j.low && (j.queued || (j.proc && !j.exited) || j.post || j.images === 'pending')).length;
 module.exports.jobOf = (id) => jobs.get(id);
 module.exports.startCrawl = startCrawl;   // 다시 크롤 중이면 페이지 생성이 기다린다 (server.js /api/ebay-generate, H7)
 module.exports.stripNonContent = stripNonContent;

@@ -1176,6 +1176,18 @@ def _polish_mirror(mirror: dict, html: str):
     up = upgrade_media_resolution(mirror, html)
     if up:
         print(f"   ✓ 이미지 해상도 업그레이드: {up}건 (썸네일→원본)")
+    if not DEFER_IMAGES:
+        _crop_images(mirror)
+
+
+# 2단계 크롤 (2026-12-19 사용자 결정 「10배 빠르게」): 배지 · 텍스트 자리 자르기와 그림 확인(404)은 lg.com 그림을 받아야 해서
+#   초당 상한(8개) 때문에 첫 크롤 시간의 대부분(약 13초 · 그림 66장)이다. CRAWL_DEFER_IMAGES=1 이면 이 일을 빼고 mirror.json 을
+#   먼저 쓴다(_images_pending) → 빌더가 바로 열리고, 서버가 crawl_images.py 로 이어서 한다 (finish_images).
+DEFER_IMAGES = os.getenv("CRAWL_DEFER_IMAGES", "") == "1"
+
+
+def _crop_images(mirror: dict):
+    """배지 · 텍스트 자리 자르기 (lg.com 그림을 받는다)"""
     import image_crop
     image_crop.set_budget(_image_budget())   # 그림 받기 시간 상한 — 넘으면 남은 그림의 자르기 표시만 빠진다 (2026-12-16)
     try:                                    # 수상 배너 → 배지 영역 (배지 카드용, 픽셀 규칙·AI 없음)
@@ -1424,6 +1436,20 @@ def _clean_media(mirror: dict) -> None:
     for m in items:
         for k in ("pc_url", "mobile_url", "unified_url"):
             if m.get(k): m[k] = enc(m[k])
+    if not DEFER_IMAGES:
+        _drop_dead_media(mirror, items)
+
+
+def _media_items(mirror: dict) -> list:
+    items = [m for s in mirror.get("sections") or [] for m in s.get("media") or []]
+    items += list(mirror.get("_gallery") or [])
+    items += [side for s in mirror.get("sections") or [] for side in (s.get("compare") or {}).values() if isinstance(side, dict)]
+    return items
+
+
+def _drop_dead_media(mirror: dict, items: Optional[list] = None) -> None:
+    """LG 가 실제로 내주지 않는 이미지(404/410 · 자리표시)를 뺀다 — lg.com 에 묻는다 (2단계 크롤에서는 뒤에서)"""
+    items = _media_items(mirror) if items is None else items
     urls = sorted({m.get(k) for m in items for k in ("pc_url", "mobile_url") if m.get(k) and m.get("type") != "video"})
     import lg_rate
     ua = {"User-Agent": lg_rate.UA}
@@ -1652,7 +1678,7 @@ def main():
             _clean_media(mirror)
             (out / "qa_report.json").write_text(
                 json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key), ensure_ascii=False, indent=2), encoding="utf-8")
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key, **({"_images_pending": True} if DEFER_IMAGES else {})), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (페이지 컴포넌트 모델 경로). 산출물: {out}/mirror.json")
             return
@@ -1683,7 +1709,7 @@ def main():
             _clean_media(mirror)
             (out / "qa_report.json").write_text(
                 json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key), ensure_ascii=False, indent=2), encoding="utf-8")
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key, **({"_images_pending": True} if DEFER_IMAGES else {})), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (빠른 컴포넌트 경로). 산출물: {out}/mirror.json")
             return

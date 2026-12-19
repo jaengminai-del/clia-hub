@@ -60,7 +60,8 @@ def reuse(out: Path, k: str) -> bool:
         try:
             if time.time() - fp.stat().st_mtime > MAX_AGE_S:
                 continue
-            if json.loads(fp.read_text(encoding="utf-8")).get("_src") != k:
+            prev = json.loads(fp.read_text(encoding="utf-8"))
+            if prev.get("_src") != k or prev.get("_images_pending"):   # 그림 일(2단계)을 못 마친 결과는 쓰지 않는다 (2026-12-19)
                 continue
         except (OSError, ValueError):
             continue
