@@ -44,6 +44,7 @@ class FetchOrderTest(unittest.TestCase):
         self.env = mock.patch.dict(os.environ, {}, clear=False)
         self.env.start()
         os.environ.pop("PDP_FETCH_ORDER", None)
+        os.environ["PDP_FIRECRAWL_FALLBACK"] = "1"   # 아래 대체 순서 시험용 — 기본은 꺼짐 (test_default_has_no_firecrawl_fallback)
         self.patches = [mock.patch.object(P.aem_model, "page_check", page_check),
                         mock.patch.object(P.time, "sleep", lambda s: None),
                         mock.patch.object(P, "FIRECRAWL_KEY", "fc-test")]
@@ -71,6 +72,17 @@ class FetchOrderTest(unittest.TestCase):
         self.assertEqual(c.log, [("direct", False)])                  # lg_fetch 안의 Firecrawl 폴백도 끈 채로
         self.assertEqual((md, html, raw), ("", PAGE, PAGE))
         self.assertEqual(P.LAST_VIA["via"], "direct")
+
+    def test_default_has_no_firecrawl_fallback(self):
+        """2026-12-19: Firecrawl 마지막 대체는 기본 끔 — 직접 받기가 안 되면 바로 실패하고, 사유에 lg_fetch 가 본 것을 붙인다"""
+        os.environ.pop("PDP_FIRECRAWL_FALLBACK")
+        c = Calls(direct_ok=False)
+        import lg_fetch
+        with mock.patch.dict(lg_fetch.LAST, {"why": "server via cffi lg 403 · 0 bytes"}):
+            with self.assertRaises(RuntimeError) as e:
+                self.run_fetch(c)
+        self.assertEqual(c.log, [("direct", False)])
+        self.assertIn("lg 403", str(e.exception)); self.assertNotIn("firecrawl", str(e.exception))
 
     def test_direct_blocked_then_firecrawl_last(self):
         c = Calls(direct_ok=False)
@@ -216,3 +228,28 @@ class FullAiMarkdownTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LgFetchWhyTest(unittest.TestCase):
+    """lg_fetch.LAST — 페이지가 비면 무엇이 왔는지 (2026-12-19, 운영 「HTML too short (0 chars)」 원인 추적용)"""
+
+    def test_server_answer_is_noted(self):
+        import lg_fetch
+        r = mock.Mock(status_code=200, content=b"", headers={"X-LG-Status": "403", "X-LG-Via": "cffi", "X-LG-Url": URL})
+        with mock.patch.dict(os.environ, {"CLIA_LG_FETCH": "http://127.0.0.1:1/api/v1/lg-fetch"}), \
+                mock.patch.object(lg_fetch.requests, "get", return_value=r):
+            html, status, _ = lg_fetch.fetch_html(URL, firecrawl=False)
+        self.assertEqual((html, status), ("", 403))
+        self.assertEqual(lg_fetch.LAST["why"], "server via cffi lg 403 · 0 bytes")
+
+    def test_server_error_then_direct_errors_are_noted(self):
+        import lg_fetch
+        bad = mock.Mock(status_code=502, text="lg worker exited")
+        sess = mock.Mock(); sess.get.side_effect = ConnectionError("reset")
+        with mock.patch.dict(os.environ, {"CLIA_LG_FETCH": "http://127.0.0.1:1/api/v1/lg-fetch"}), \
+                mock.patch.object(lg_fetch.requests, "get", return_value=bad), \
+                mock.patch.object(lg_fetch, "_sess", return_value=sess), mock.patch.object(lg_fetch.time, "sleep", lambda s: None):
+            html, status, _ = lg_fetch.fetch_html(URL, firecrawl=False)
+        self.assertEqual((html, status), ("", 0))
+        self.assertIn("server 502: lg worker exited", lg_fetch.LAST["why"])
+        self.assertIn("direct: ConnectionError reset", lg_fetch.LAST["why"])

@@ -2413,9 +2413,16 @@ app.get('/api/v1/lg-fetch', async (req, res) => {
     // fc=0: Firecrawl 마지막 폴백 없이 (PDP 직접 1순위 — 파이프라인이 Firecrawl 을 따로 마지막에 부른다, 2026-12-14)
     const low = req.query.low === '1';   // 미리 크롤 (CLIA_LG_LOW, 2026-12-19) — 낮은 우선순위 줄로
     const r = req.query.kind === 'image' ? await lf.binary(url, { low }) : await lf.page(url, { headOnly: req.query.head === '1', fallback: req.query.fc !== '0', low });
+    // 페이지가 비거나 막히면 로그에 남긴다 (2026-12-19) — 운영 크롤이 「HTML too short (0 chars)」 로만 실패해 원인을 몰랐다
+    if (req.query.kind !== 'image' && req.query.head !== '1' && (r.statusCode !== 200 || !(r.html || '').length)) {
+      console.warn(`[lg-fetch] 페이지 못 받음 ${url} — lg ${r.statusCode || 0} · via ${r.via || '?'} · ${(r.html || '').length} chars${r.blocked ? ' · blocked' : ''}${r.session != null ? ' · session ' + r.session : ''}`);
+    }
     res.set({ 'X-LG-Status': String(r.statusCode || 0), 'X-LG-Url': encodeURI(r.url || url), 'X-LG-Via': r.via || '', 'Content-Type': r.contentType || 'application/octet-stream' });
     res.status(200).send(r.buf || Buffer.from(r.html || '', 'utf8'));
-  } catch (e) { res.status(502).send(String(e.message || e)); }
+  } catch (e) {
+    console.warn(`[lg-fetch] 오류 ${url} (${req.query.kind || 'html'}) — ${String(e.message || e).slice(0, 200)}`);
+    res.status(502).send(String(e.message || e));
+  }
 });
 // lg.com 속도 상한 (2026-12-14, lg-rate.js): 이 서버가 띄운 파이썬이 lg.com 에 보내기 전에 줄을 선다 — 숫자는 이 프로세스 하나가 센다
 //   POST /api/v1/lg-slot → { id } (자리를 받을 때까지 기다린다) · POST /api/v1/lg-slot/done { id, status, retryAfter } · 90초 안에 안 돌려주면 저절로 돌려받음
