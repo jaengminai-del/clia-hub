@@ -581,6 +581,9 @@ function prewarm() {
         && (FIRECRAWL_FALLBACK || !captureBlocked()) && refills < 40
         && Date.now() - (rec.prepared_at || 0) > (transient || imgRetry ? 5 : 60) * 60 * 1000;
       if (state === 'none' || state === 'stale' || state === 'error' || refill) {
+        // 크롤에 섹션이 하나도 없는 제품(lg.com 이 기능 섹션을 보여 주지 않아 lg-visibility 가 모두 숨김 · 스펙도 없음)은 미리 준비하지 않는다 (2026-12-19).
+        //   준비해도 늘 「crawl has no page sections」 로 실패한다 — 재배포마다 15개가 실패 로그를 남기며 다시 돌았다. 다시 크롤하면 crawled_at 이 바뀌어 그때 다시 본다
+        if (state !== 'stale' && !refill && emptyCrawl(p.slug)) continue;
         enqueue(p.slug, ch, { existingOnly: PREWARM_EXISTING_ONLY }, true); n++;
         if (refill) refills++;
         continue;
@@ -739,6 +742,10 @@ function goneOf(url) {
   if (!(m && m.gone) || (m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return null;
   return { at: Number(m.at) || 0, final: m.final || '' };
 }
+function emptyCrawl(slug) {   // 섹션 0 개이고 lg.com 이 기능 섹션을 안 보여 줘 숨긴 크롤 — 만들 내용이 없다
+  const m = readJson(path.join(dirOf(slug), 'mirror.json'));
+  return !!(m && m._lg_hidden && Array.isArray(m.sections) && !m.sections.length);
+}
 function lgNoFeatureOf(slug) {   // lg.com 화면에 기능 섹션이 없어 숨긴 제품 (lg-visibility.js)
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));
   return m && m._lg_hidden ? { visible: m._lg_hidden.visible, at: m._lg_hidden.at, hidden: (m._lg_hidden.sections || []).length } : null;
@@ -824,4 +831,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, lgVisibilityFromShot };
+module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
