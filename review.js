@@ -105,6 +105,10 @@ const CONC = Math.max(2, BG_CONC + 1);
 const PREWARM_EXISTING_ONLY = process.env.REVIEW_PREWARM_MODE === 'existing';
 // 벌크 Check 묶음도 미리 그리기 (2026-12-15) — CHECK_PREWARM=1 이면 켬. 미리 준비 한 번에 그리기가 하나 더 (AI 호출 없음)
 const CHECK_PREWARM = process.env.CHECK_PREWARM === '1';
+// 미리 준비는 lg.com 캡처 · 분석(같은 영역)을 하지 않는다 (2026-12-19 사용자 결정): html · 이미지 · 요약만 미리 —
+//   캡처와 분석은 사람이 비교 화면을 열 때 (missing: fullshot → 화면이 다시 준비). 뒤에서 lg.com 을 부르는 일
+//   (캡처 · 캡처 주소 확인 · 위치 기록 다시 찍기)도 함께 멈춘다. REVIEW_PREWARM_SHOT=1 이면 예전처럼 미리 캡처
+const PREWARM_SHOT = process.env.REVIEW_PREWARM_SHOT === '1';
 
 async function post(p, body, timeoutMs) {
   const r = await fetch(LOCAL() + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });   // 서버 자기 호출 = system (auth/guard.js)
@@ -373,8 +377,10 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
       return res;
     } finally { fs.rmSync(htmlTmp, { force: true }); }
   };
-  step('fullshot-check');
-  let fsErr = '', st = null, skipped = false;
+  // 미리 준비: 캡처 · 분석은 건너뛰고 빈 채로 기록 (shotLater) — 사람이 열면 화면이 다시 준비해 채운다
+  const later = bg && !upgrade && !PREWARM_SHOT;
+  step(later ? '' : 'fullshot-check');
+  let fsErr = later ? 'lg.com capture is made when the comparison is opened' : '', st = null, skipped = false;
   const shoot = async (re) => {
     // upgrade (위치 기록 다시 찍기, 천천히): 차단기와 상관없이 직접 캡처 한 번 — 실패해도 예전 캡처는 그대로, 차단기 · Firecrawl 에 손대지 않음
     const gate = upgrade ? true : bg && !existingOnly ? captureGate() : true;   // 미리 준비: lg.com 이 막는 중이면 직접 캡처는 하지 않는다
@@ -405,12 +411,12 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
       else if (gate === 'probe') breaker.probing = false;   // 시험할 기회를 다음 건에 넘긴다
     }
   };
-  await shoot(recapture);
-  let { shotPath, a } = await analyze(st, true);
+  if (!later) await shoot(recapture);
+  let { shotPath, a } = later ? { shotPath: null, a: { usps: [], sliceUsps: [], secs: [], kind: '', lead: null, align: null, alignErr: '', shot: null } } : await analyze(st, true);
   // 미리 준비는 최근(24시간 안) 찍은 캡처를 다시 찍지 않는다 — lg.com 페이지가 원래 짧은 제품(TH 일부, 기능 섹션 없음)을
   // 두 채널이 번갈아 계속 다시 찍던 것 (2026-11-24 운영: T2312VSPB · T2313VSPB · T2314VS2B · ISC10E)
   const shotAge = shotPath && fs.existsSync(shotPath) ? Date.now() - fs.statSync(shotPath).mtimeMs : Infinity;
-  if (thin(a) && !recapture && !existingOnly && !(bg && (shotAge < 24 * 3600 * 1000 || captureBlocked()))) {   // 덜 찍혔으면 한 번 다시 캡처하고 다시 본다
+  if (!later && thin(a) && !recapture && !existingOnly && !(bg && (shotAge < 24 * 3600 * 1000 || captureBlocked()))) {   // 덜 찍혔으면 한 번 다시 캡처하고 다시 본다
     console.log(`[review] ${slug}: lg.com 캡처가 덜 찍힘 (PDP ${a.shot.bottom - a.shot.top}px / 상세 이미지 ${sliceTotal}px) → 다시 캡처`);
     await shoot(true);
     ({ shotPath, a } = await analyze(st, false));
@@ -424,7 +430,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     sum: ch === 'lazada' && sm && sm.html ? sm.html : '', sumText: ch !== 'lazada' && sm && sm.text ? sm.text.trim() : '', summaryErr,   // Shopee · TikTok 은 글 (TikTok 은 화면이 <p> 로)
     // 미리 준비에서 빈 것 — 화면이 제품을 열 때 채운다
     missing: [...(isTh(sum.url) && !sm && !summaryErr ? ['summary'] : []), ...(!a.shot ? ['fullshot'] : [])],
-    shopeeN, shopeeChars, ...(ch === 'tiktok' ? { tiktokN } : {}),
+    shopeeN, shopeeChars, ...(ch === 'tiktok' ? { tiktokN } : {}), ...(later ? { shotLater: true } : {}),
     shot: a.shot ? { key: st.key, src: `/media/fullshot/${st.key}.jpg`, bytes: fs.statSync(shotPath).size, ...a.shot } : null, shotErr: a.shot ? '' : (fsErr || 'no capture'),
   };
   const fp = fileOf(slug, ch);
@@ -500,7 +506,7 @@ function reviewVisible(p) {
     const { state, rec } = prepState(p.slug, ch, p);
     if (state !== 'ready' || !rec) return false;
     // 한 화면씩 찍어 붙인 캡처만 (2026-11-25 — 전체 화면 캡처는 찍는 동안 배치가 바뀌어 위치와 어긋날 수 있음: SG 27G550B-B)
-    if (!(rec.align && rec.align.mode === 'component' && rec.align.stitched) && !isGoneRec(rec)) return false;
+    if (!(rec.align && rec.align.mode === 'component' && rec.align.stitched) && !isGoneRec(rec) && !rec.shotLater) return false;
   }
   return true;
 }
@@ -519,7 +525,7 @@ function upgradeCandidates() {
     .sort((a, b) => rank(a) - rank(b)).map((x) => x.p);
 }
 function upgradeTick() {
-  if (!PREWARM || paused || PREWARM_EXISTING_ONLY || !UPGRADE_CONC) return;   // REVIEW_UPGRADE_CONC=0 이면 다시 찍기 멈춤
+  if (!PREWARM || !PREWARM_SHOT || paused || PREWARM_EXISTING_ONLY || !UPGRADE_CONC) return;   // REVIEW_UPGRADE_CONC=0 이면 다시 찍기 멈춤
   for (const k of [...upgradeKeys]) { const j = jobs.get(k); if (!(j && j.state === 'pending')) upgradeKeys.delete(k); }
   if (queue.length || running > upgradeKeys.size) return;   // 다른 준비가 먼저
   try {
@@ -557,7 +563,8 @@ function prewarm() {
       const sumRetry = rec && /rule not met/.test(rec.summaryErr || '');
       // 서버가 lg.com 이미지를 못 받은 채 그린 것 — 5분 뒤 다시 준비 (slice-html 이 받아 두고 다시 그린다). 예전 기록은 images_loaded 로
       const imgRetry = rec && (rec.img ? rec.img.sys > 0 && !rec.img.gaveUp : imgSort(null, rec.images_loaded).sys > 0);
-      const refill = state === 'ready' && !PREWARM_EXISTING_ONLY && rec && (transient || sumRetry || imgRetry || (!rec.shot && (isBlockErr(rec.shotErr) || movedBack(rec) || /Firecrawl 캡처 실패/.test(rec.shotErr || ''))))
+      const shotRefill = PREWARM_SHOT && (transient || (!rec.shot && (isBlockErr(rec.shotErr) || movedBack(rec) || /Firecrawl 캡처 실패/.test(rec.shotErr || ''))));   // 캡처 다시 채우기 — 미리 캡처할 때만
+      const refill = state === 'ready' && !PREWARM_EXISTING_ONLY && rec && (sumRetry || imgRetry || shotRefill)
         && (FIRECRAWL_FALLBACK || !captureBlocked()) && refills < 40
         && Date.now() - (rec.prepared_at || 0) > (transient || imgRetry ? 5 : 60) * 60 * 1000;
       if (state === 'none' || state === 'stale' || state === 'error' || refill) {
@@ -566,7 +573,7 @@ function prewarm() {
         continue;
       }
     }
-    verifySweep(ps);
+    if (PREWARM_SHOT) verifySweep(ps);
   } catch (e) { console.warn('[review] 미리 준비 목록 실패', e.message); }
   if (n) console.log(`[review] 미리 준비 ${n}개 차례에 넣음 (대기 ${queue.length} · 동시 ${BG_CONC}${refills ? ` · 캡처 채우기 ${refills}` : ''})`);
   return n;
@@ -654,7 +661,8 @@ const lastSeg = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, ''
 function shotChanged(rec) {
   if (!rec.shot || !rec.shot.bytes) return false;
   const m = readJson(path.join(FULLSHOT_DIR, `${rec.shot.key}.json`));
-  if (m && m.gone && !(m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return true;   // 확인해 보니 홈 화면을 찍은 것 (제품 페이지 없음) → 다시 준비해 캡처를 뺀다
+  // 서버(server.js isGone)와 같은 7일 기한 — 기한이 지나면 서버가 예전 캡처를 「있음」으로 돌려줘, 여기서만 「바뀜」이면 준비 → 낡음이 끝없이 돈다 (2026-12-19)
+  if (m && m.gone && !(m.final && m.url && lastSeg(m.final) === lastSeg(m.url)) && Date.now() - (m.at || 0) < 7 * 24 * 3600 * 1000) return true;   // 확인해 보니 홈 화면을 찍은 것 (제품 페이지 없음) → 다시 준비해 캡처를 뺀다
   try { return fs.statSync(path.join(FULLSHOT_DIR, `${rec.shot.key}.jpg`)).size !== rec.shot.bytes; } catch (_) { return false; }
 }
 function prepState(slug, ch, sum) {
@@ -796,4 +804,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries };
+module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged };
