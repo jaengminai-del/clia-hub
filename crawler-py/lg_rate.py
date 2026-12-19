@@ -21,6 +21,7 @@ import re
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
 from urllib.parse import urlparse
 
@@ -175,17 +176,27 @@ def slot(url: str = "https://www.lg.com/"):
         give(sid, s.status, s.retry_after)
 
 
+# 자리 받기(take)와 돌려주기(give)는 따로 된 스레드 묶음에서 (2026-12-18).
+#   예전엔 둘 다 asyncio.to_thread(기본 묶음, 스레드 min(32, CPU+4) 개) 였다. 캡처 탭 6개가 lg.com 요청 수백 개를 한꺼번에 줄 세우면
+#   기본 묶음의 스레드가 전부 take()(서버 줄에서 기다림)에 막히고, 자리를 돌려줄 give() 가 돌 스레드가 없다 →
+#   서버의 자리 6개가 90초 뒤 저절로 돌려받을 때까지 묶여 lg.com 요청이 90초에 6개꼴로만 나갔다.
+#   운영의 PDP Clinic 캡처가 CPU 는 놀면서 전부 시간 초과로 끝난 까닭 (2026-12-18 재현: 0.05초짜리 요청 60개가 40초).
+_TAKE_POOL = ThreadPoolExecutor(max_workers=max(8, int(os.environ.get("LG_RATE_TAKE_THREADS") or 256)), thread_name_prefix="lg-take")
+_GIVE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="lg-give")
+
+
 @asynccontextmanager
 async def async_slot(url: str = "https://www.lg.com/", high: bool | None = None):
     if not is_lg(url):
         yield _Slot()
         return
-    sid = await asyncio.to_thread(take, high)
+    loop = asyncio.get_running_loop()
+    sid = await loop.run_in_executor(_TAKE_POOL, contextvars.copy_context().run, take, high)   # 맥락(LOW · HIGH · HELD)을 그대로
     s = _Slot()
     try:
         yield s
     finally:
-        await asyncio.to_thread(give, sid, s.status, s.retry_after)
+        await loop.run_in_executor(_GIVE_POOL, give, sid, s.status, s.retry_after)
 
 
 # ── requests · curl_cffi: lg.com 요청이면 줄을 서고 UA 를 바꾼다 ──
