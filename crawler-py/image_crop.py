@@ -136,6 +136,45 @@ def find_badge_crop(im: Image.Image, min_extent: float = 0.55, min_density: floa
             "w": round((x1 - x0 + 1) / sw, 4), "h": round((y1 - y0 + 1) / sh, 4), "iw": iw, "ih": ih}
 
 
+def prefetch(mirror: dict, workers: int = 6) -> int:
+    """배지 · 오버레이 자르기에 쓸 그림을 미리 한꺼번에 받는다 (2026-12-18).
+    자르기는 그림을 한 장씩 차례로 받아(장당 0.3초쯤 · 제품당 10장 남짓) 그동안 lg.com 줄의 남는 자리를 쓰지 못했다.
+    여기서 동시에 받아 두면 lg_fetch 가 이 크롤 동안 들고 있다가 자르기에 그대로 준다 — 요청 수는 같고(자르기가 받을 그림만) 기다림만 준다.
+    lg.com 상한(초당 8 · 동시 6)은 받는 쪽(lg_rate)이 그대로 지킨다."""
+    import re
+    from concurrent.futures import ThreadPoolExecutor
+    try:
+        from component_parser import LEGACY
+    except Exception:
+        LEGACY = False
+    if LEGACY:
+        return 0
+    name_re = re.compile(r"award|badge|winner|honoree", re.I)
+    urls: list = []
+    for s in mirror.get("sections", []) + mirror.get("_feature_cards", []):
+        for m in s.get("media", []):
+            u = m.get("pc_url") or m.get("unified_url") or ""
+            if u and not m.get("crop") and name_re.search(u.split("?")[0].rsplit("/", 1)[-1]):
+                urls.append(u)
+    for s in mirror.get("sections", []):   # annotate_overlay_crops 가 받을 그림과 같은 규칙 (더 받지 않게)
+        ov = s.get("text_overlay")
+        if not ov:
+            continue
+        for m in s.get("media", []):
+            if m.get("type") != "image" or (m.get("crop") or {}).get("kind") == "badge" or m.get("mobile_crop"):
+                continue
+            mob, pc = m.get("mobile_url"), m.get("pc_url")
+            if mob and mob != pc and ov.get("mobile") in ("top", "bottom"):
+                urls.append(mob)
+            elif not mob and pc and ov.get("pc") in ("left", "right"):
+                urls.append(pc)
+    urls = list(dict.fromkeys(urls))
+    if len(urls) > 1:
+        with ThreadPoolExecutor(max_workers=min(workers, len(urls))) as ex:
+            list(ex.map(fetch_image, urls))
+    return len(urls)
+
+
 def annotate_badge_crops(mirror: dict, min_aspect: float = 2.5) -> int:
     """수상 배너(가로로 긴 이미지 안에 배지 + 문구가 새겨진 것)에서 배지 영역을 찾아 media["crop"]에 기록한다.
     1차 컨텐츠 생성이 배지 카드에서 이 영역만 보여준다. 대상: 파일명에 award/badge 등이 들어간 이미지 중

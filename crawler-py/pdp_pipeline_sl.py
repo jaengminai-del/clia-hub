@@ -1179,6 +1179,7 @@ def _polish_mirror(mirror: dict, html: str):
     import image_crop
     image_crop.set_budget(_image_budget())   # 그림 받기 시간 상한 — 넘으면 남은 그림의 자르기 표시만 빠진다 (2026-12-16)
     try:                                    # 수상 배너 → 배지 영역 (배지 카드용, 픽셀 규칙·AI 없음)
+        image_crop.prefetch(mirror)         # 자르기에 쓸 그림을 동시에 미리 받는다 (2026-12-18 — 예전엔 한 장씩)
         from image_crop import annotate_badge_crops
         bc = annotate_badge_crops(mirror)
         if bc:
