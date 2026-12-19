@@ -100,11 +100,24 @@ function pump() {
     if (w.low) { lowActive++; lowStarts.push(t); recent.low.push(t); st.lowStarted++; st.lowWaitedMs += t - w.at; st.lowMaxWaitMs = Math.max(st.lowMaxWaitMs, t - w.at); }
     else recent.normal.push(t);
     st.maxInWindow = Math.max(st.maxInWindow, starts.length);
+    minute.started++; minute.maxInWindow = Math.max(minute.maxInWindow, starts.length);
     st.waitedMs += t - w.at;
     w.go();
   }
 }
 function schedule(ms) { if (timer) return; timer = setTimeout(pump, Math.max(1, ms)); }   // 기다리는 요청이 있는 동안은 살아 있게 (unref 하지 않는다)
+
+// 1분마다 lg.com 요청 수 · 가장 바쁜 1초 · 막힘을 로그에 (2026-12-19) — 화이트리스트 상한(고정 IP 3개 합쳐 초당 10)을 넘었는지
+//   로그로 확인할 수 있게. 예전엔 숫자가 메모리(/api/v1/lg-slot/stats)에만 있어 운영 403 때 속도 탓인지 알 수 없었다. 요청이 없던 분은 쓰지 않는다
+const minute = { started: 0, maxInWindow: 0 };
+function minuteLine() {
+  if (!minute.started && !minute[403] && !minute[429] && !minute[503]) return null;
+  const line = `[lg-rate] 1분: lg.com 요청 ${minute.started} · 가장 바쁜 1초 ${minute.maxInWindow}/${cfg().rate}` +
+    ['403', '429', '503'].map((k) => (minute[k] ? ` · ${k} ${minute[k]}` : '')).join('');
+  for (const k of Object.keys(minute)) minute[k] = 0;
+  return line;
+}
+if (process.env.NODE_ENV !== 'test') { const t = setInterval(() => { const l = minuteLine(); if (l) console.log(l); }, 60000); if (t.unref) t.unref(); }
 
 function rest(ms) {
   restUntil = Math.max(restUntil, now() + ms);
@@ -114,7 +127,9 @@ function rest(ms) {
 function note(status, retryAfter) {
   const s = Number(status) || 0;
   if (s === 429 || s === 503 || s === 403) {
+    minute[s] = (minute[s] || 0) + 1;
     strikes = Math.min(strikes + 1, 5);
+    if (strikes === 3) console.warn(`[lg-rate] lg.com ${s} 이 연달아 3번 — 쉬는 시간을 늘린다 (최대 60초). 403 이 이어지면 lg.com 이 이 서버의 IP 를 막은 것`);
     let ms = [5, 10, 20, 40, 60][strikes - 1] * 1000;
     const ra = retryAfter == null ? NaN : /^\d+$/.test(String(retryAfter).trim()) ? +retryAfter * 1000 : Date.parse(retryAfter) - now();
     if (Number.isFinite(ra) && ra > 0) ms = Math.min(120000, Math.max(ra, 1000));
@@ -245,6 +260,7 @@ function stats() {
     lastMinute: { normal: recent.normal.length, low: recent.low.length }, inWindow: starts.length, restingMs: Math.max(0, restUntil - t) };
 }
 function _reset() {
+  for (const k of Object.keys(minute)) minute[k] = 0;
   for (const w of [...q, ...ql]) if (w.timer) clearTimeout(w.timer);
   starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; qh.length = 0; ql.length = 0; lowActive = 0; active = 0; restUntil = 0; strikes = 0;
   Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, lowMaxWaitMs: 0, lowExpired: 0, since: now() });
@@ -364,4 +380,4 @@ function gateAllowed(req) {
   if (!tok || !got || tok.length !== got.length) return false;
   return require('crypto').timingSafeEqual(Buffer.from(tok), Buffer.from(got));
 }
-module.exports = { UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };
+module.exports = { _minuteLine: minuteLine, UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };
