@@ -214,7 +214,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
     require('./img-thumb').ensureMirror(path.join(out, 'mirror.json'))   // 허브 Feature 탭 썸네일을 미리 (처음 여는 사람도 바로)
       .catch((e) => console.warn('[img-thumb] 미리 만들기 실패', slug, e.message));
     const tCrawl = Date.now() / 1000 - job.startedAt;
-    autoFrame(out, { base })
+    autoFrame(out, { base, high: !job.low && !job.prio })   // 사람이 연 크롤(prio 0)이면 빌더가 기다린다 → lg.com 높은 줄
       .catch((e) => console.warn('[auto-frame]', slug, e.message))
       .finally(() => {
         job.post = false;
@@ -403,7 +403,7 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   // 서버 전체 줄 (proc-slot.js, H18 — 2026-12-07): 크롤도 띄우기 전에 자리를 잡는다. 기다리는 동안은 '대기' —
   //   지난 결과는 띄우는 순간에 .prev 로 옮긴다 (줄에서 기다리는 동안 허브 목록 · 빌더에서 사라지지 않게)
   const jobId = 'job_' + crypto.randomBytes(6).toString('hex');
-  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true, ...(low ? { low: true } : {}) });
+  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true, prio: Number.isInteger(prio) ? prio : 0, ...(low ? { low: true } : {}) });
   require('./proc-slot').run('crawl', () => new Promise((done) => {
     const job = jobs.get(jobId);
     job.queued = false;
