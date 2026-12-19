@@ -70,6 +70,7 @@ function productIndex() {
     const model = (segs[segs.length - 1] || '').replace(/\.html?$/i, '');
     const p = {
       slug: s.slug, url: s.url, country: s.country, title: s.title, thumb: s.thumb, crawled_at: s.crawled_at,
+      ...(s.gone ? { gone: s.gone } : {}),   // lg.com 에서 사라진 제품 (lg-gone.js) — 검토 목록 · 미리 준비가 뺀다. 벌크 SKU 연결은 그대로 (지난 결과로)
       model: model.toUpperCase(),
       cat: (CAT.find(([r]) => r.test(s.url)) || [0, titleCase(segs[1])])[1],
       sub: titleCase(segs[segs.length - 2] || segs[1]),

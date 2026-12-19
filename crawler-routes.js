@@ -26,6 +26,7 @@ const path = require('path');
 const { spawn, execFile } = require('child_process');
 const crypto = require('crypto');
 const store = require('./crawl-store'); // 버킷 동기화 (설정 없으면 no-op)
+const lgGone = require('./lg-gone');   // lg.com 에서 사라진 제품 (404 · 410) — 목록에서 빼고 자동으로 다시 시도하지 않음
 const { autoFrame } = require('./video-frames'); // 크롤 직후 동영상 자동 장면 (검은·없는 포스터만)
 
 const CRAWLER_DIR = path.join(__dirname, 'crawler-py');
@@ -225,7 +226,9 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
       job.signal = signal || null;
       const f = failureOf(job);
       console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — ${f.code} · exit ${code}${signal ? ' ' + signal : ''} · ${f.detail}`);
-    }
+      // lg.com 이 404 · 410 — 사라진 제품 (lg-gone.js): 지난 결과는 두고 목록에서 빼고, 자동으로 다시 시도하지 않는다
+      if (f.code === 'not_product' && lgGone.goneDetail(f.detail)) { try { lgGone.mark(slug, { src: 'crawl', why: f.detail }); } catch (e) { console.warn('[lg-gone]', slug, e.message); } }
+    } else { try { lgGone.clear(slug); } catch (_) {} }
     // 텍스트 v2 크롤 결과: 검은·없는 동영상 포스터에 자동 장면 (video-frames.js) — 끝날 때까지 작업은 '처리 중'
     //   2단계 크롤(그림 일이 남음)이면 기다리지 않는다 — 빌더를 바로 열고, 그림 일 → 동영상 장면 → 올리기를 뒤에서 차례로 (한 번에 하나만 mirror.json 을 쓴다)
     const pending = ok && !!(readJson(path.join(out, 'mirror.json')) || {})._images_pending;
@@ -427,6 +430,11 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   else if (force && since > 0) {
     try { if (fs.statSync(path.join(out, 'mirror.json')).mtimeMs / 1000 >= since) force = false; } catch (_) {}
   }
+  // lg.com 에서 사라진 제품 (lg-gone.js): 자동 다시 크롤(벌크 재시도 prio 1 · 미리 크롤 prio 2)은 lg.com 에 가지 않고 지난 결과로 — 사람이 누른 다시 크롤(prio 0)만 다시 본다
+  if (force && !html && (prio > 0 || low) && lgGone.read(slug) && fs.existsSync(path.join(out, 'mirror.json'))) {
+    console.log(`[crawl] ${slug}: lg.com 에서 사라진 제품 — 자동 다시 크롤 안 함 (지난 결과)`);
+    force = false;
+  }
   if (fs.existsSync(path.join(out, 'mirror.json')) && !force) {
     const jobId = 'cached_' + crypto.randomBytes(6).toString('hex');
     jobs.set(jobId, { url, slug, out, startedAt: 0, proc: null, exited: true });
@@ -517,18 +525,26 @@ function productSummary(slug) {
     crawled_at: src.crawled_at || fs.statSync(mirrorFp).mtimeMs / 1000,
     sections: (mirror.sections || []).length,
     gallery: (mirror._gallery || []).length,
+    ...goneField(slug),
   };
+}
+// lg.com 에서 사라진 제품 표시 (lg-gone.js) — { gone: { at, src } } 또는 없음
+function goneField(slug) {
+  const g = lgGone.read(slug);
+  return g ? { gone: { at: g.at, src: g.src } } : {};
 }
 
 router.get('/api/v1/products', auth, (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
   let dirs = [];
   try { dirs = fs.readdirSync(OUT_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch {}
-  const list = dirs.map((d) => productSummary(d.name)).filter(Boolean)
+  const all = dirs.map((d) => productSummary(d.name)).filter(Boolean)
     .filter((p) => !country || p.country === country)
     .filter((p) => !req.authCorps || req.authCorps.includes(p.country))   // 담당 법인만 (auth/guard.js — 전체 법인 계정 · AUTH_MODE off 면 null)
     .sort((a, b) => b.crawled_at - a.crawled_at);
-  res.json({ count: list.length, products: list });
+  // lg.com 에서 사라진 제품은 목록에서 빼고 따로 (화면이 안내로 보여 준다 — lg-gone.js)
+  const list = all.filter((p) => !p.gone), gone = all.filter((p) => p.gone).sort((a, b) => b.gone.at - a.gone.at);
+  res.json({ count: list.length, products: list, gone });
 });
 
 // 크롤 제품 삭제 → 다시 크롤할 수 있게 (허브 목록의 삭제 버튼, 2026-11-05)

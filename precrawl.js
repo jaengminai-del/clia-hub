@@ -42,7 +42,8 @@ function known(outDir) {
     try {
       if (!fs.existsSync(path.join(outDir, slug, 'mirror.json'))) continue;
       const src = JSON.parse(fs.readFileSync(path.join(outDir, slug, 'source.json'), 'utf8'));
-      if (src && src.url) m.set(slug, { url: src.url, at: (Number(src.crawled_at) || 0) * 1000 });
+      // gone: lg.com 에서 사라진 제품 (lg-gone.js) — 있는 제품으로 세되(새로 크롤하지 않게) 다시 크롤하지 않는다
+      if (src && src.url) m.set(slug, { url: src.url, at: (Number(src.crawled_at) || 0) * 1000, ...(fs.existsSync(path.join(outDir, slug, 'lg_gone.json')) ? { gone: true } : {}) });
     } catch (_) {}
   }
   return m;
@@ -68,7 +69,7 @@ function pick({ have, fresh, now, refreshMs, slugify, failed, turnNo }) {
   };
   const staleOne = () => {
     let best = null;
-    for (const [slug, p] of have) if (now - p.at > refreshMs && ok(slug) && (!best || p.at < best.at)) best = { slug, ...p };
+    for (const [slug, p] of have) if (!p.gone && now - p.at > refreshMs && ok(slug) && (!best || p.at < best.at)) best = { slug, ...p };
     return best && { url: best.url, force: true, kind: 'refresh' };
   };
   return turnNo % 2 ? (staleOne() || newOne()) : (newOne() || staleOne());
