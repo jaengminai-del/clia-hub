@@ -39,3 +39,18 @@ def test_fast_paths_skip_the_image_work_only_when_deferring():
     routes = (Path(__file__).resolve().parents[1] / "crawler-routes.js").read_text(encoding="utf-8")
     assert "if (!jj.low && !jj.prio && process.env.CRAWL_DEFER_IMAGES !== '0') env.CRAWL_DEFER_IMAGES = '1'" in routes
     assert "j.images === 'pending'));" in routes   # 페이지 생성은 그림 일이 끝난 미러로 (crawlingNow)
+
+
+def test_the_first_phase_leaves_the_check_report_to_the_image_work(tmp_path, monkeypatch):
+    """1단계는 점검(HTML 한 번 더 통째 파싱)을 하지 않고 지난 점검도 지운다 — 2단계가 최종 mirror 로 같은 함수를 돌린다"""
+    import pdp_pipeline_sl as P
+    monkeypatch.setattr(P, "content_checks", lambda m, h="": {"checks": {"sections": len(m.get("sections", []))}})
+    (tmp_path / "qa_report.json").write_text('{"old": true}')
+    monkeypatch.setattr(P, "DEFER_IMAGES", True)
+    P._write_qa(tmp_path, {"sections": []}, "<html></html>")
+    assert not (tmp_path / "qa_report.json").exists()
+    monkeypatch.setattr(P, "DEFER_IMAGES", False)
+    P._write_qa(tmp_path, {"sections": [1]}, "<html></html>")
+    assert json.loads((tmp_path / "qa_report.json").read_text()) == {"checks": {"sections": 1}}
+    src = (Path(__file__).resolve().parents[1] / "crawler-py" / "pdp_pipeline_sl.py").read_text(encoding="utf-8")
+    assert src.count("_write_qa(out, mirror, html)") == 2

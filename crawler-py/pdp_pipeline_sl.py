@@ -1208,6 +1208,17 @@ def _crop_images(mirror: dict):
         image_crop.set_budget(None)
 
 
+def _write_qa(out: Path, mirror: dict, html: str):
+    """qa_report.json — 그림 일을 뒤로 미룬 크롤(DEFER_IMAGES)이면 여기서 쓰지 않고 지운다 (2026-12-19).
+    점검은 HTML 을 한 번 더 통째로 파싱해 1단계 시간의 약 1/3 을 쓴다. 2단계(crawl_images.py)가 자르기 · 404 빼기를 마친
+    최종 mirror 로 같은 함수를 돌려 쓰므로 결과는 예전과 같다 — 1단계 점검은 어차피 다듬기 전 mirror 라 곧 덮였다."""
+    fp = out / "qa_report.json"
+    if DEFER_IMAGES:
+        fp.unlink(missing_ok=True)   # 지난 실행의 점검이 남아 이번 결과로 보이지 않게
+        return
+    fp.write_text(json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def content_checks(mirror: dict, html: str = "") -> dict:
     """빠른 경로의 qa_report — AI 시각 QA 대신 결과 데이터를 코드로 점검한 수치.
     match_score 는 없음(null). 빌더는 checks 를 표시한다.
@@ -1676,8 +1687,7 @@ def main():
             for f in ("final.json", "verify_report.json", "mirror_qa_report.json", "components.json"):
                 (out / f).unlink(missing_ok=True)
             _clean_media(mirror)
-            (out / "qa_report.json").write_text(
-                json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
+            _write_qa(out, mirror, html)
             (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key, **({"_images_pending": True} if DEFER_IMAGES else {})), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (페이지 컴포넌트 모델 경로). 산출물: {out}/mirror.json")
@@ -1707,8 +1717,7 @@ def main():
             for f in ("final.json", "verify_report.json", "mirror_qa_report.json"):
                 (out / f).unlink(missing_ok=True)
             _clean_media(mirror)
-            (out / "qa_report.json").write_text(
-                json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
+            _write_qa(out, mirror, html)
             (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key, **({"_images_pending": True} if DEFER_IMAGES else {})), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (빠른 컴포넌트 경로). 산출물: {out}/mirror.json")
