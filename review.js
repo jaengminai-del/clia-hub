@@ -267,7 +267,7 @@ async function lgVisibilitySweep() {   // 이미 준비한 제품 (시작할 때
   let n = 0;
   try {
     const idx = require('./bulk-catalog').productIndex();
-    for (const p of Object.values(idx.products).filter((x) => PREWARM_COUNTRIES.has(x.country))) {
+    for (const p of Object.values(idx.products).filter((x) => PREWARM_COUNTRIES.has(x.country) && !x.gone)) {
       const rec = readJson(fileOf(p.slug, 'shopee'));
       if (rec && rec.shot && rec.source === 'crawl' && await lgVisibilityCheck(p.slug, rec).catch(() => false)) n++;
     }
@@ -531,7 +531,7 @@ function upgradeCandidates() {
   const lgNoFeature = (x) => !!lgNoFeatureOf(x.p.slug) || !!(x.rec.align && (x.rec.align.images || 0) >= 3 && (x.rec.align.matched || 0) / x.rec.align.images < 0.1);
   //   정상 제품 중 오늘 컴포넌트 기록으로 다시 찍었지만 전체 화면 캡처(full_page)로 찍은 것은 정상 제품 다음 — 한 화면씩 찍어 붙여 다시
   const rank = (x) => (!x.rec.shot ? 0 : lgNoFeature(x) ? 3 : x.rec.align && x.rec.align.mode === 'component' ? 2 : 1);
-  return Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country)).sort((a, b) => b.crawled_at - a.crawled_at)
+  return Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country) && !p.gone).sort((a, b) => b.crawled_at - a.crawled_at)
     .map((p) => ({ p, ...prepState(p.slug, 'shopee', p) }))
     // 컴포넌트 기록이 없는 캡처(2026-11-25 이전) · 캡처를 못 한 것 (lg.com 에 페이지가 없는 것은 빼고)
     .filter(({ state, rec }) => state === 'ready' && rec && !isGoneRec(rec) && !(rec.shot && rec.align && rec.align.mode === 'component' && rec.align.stitched))
@@ -561,7 +561,8 @@ function prewarm() {
   let n = 0, refills = 0;
   try {
     const idx = require('./bulk-catalog').productIndex();
-    const ps = Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country)).sort((a, b) => b.crawled_at - a.crawled_at);
+    // lg.com 에서 사라진 제품 (lg-gone.js)은 준비 · 캡처 확인을 다시 하지 않는다. 예전 캡처 판정(제품 페이지 없음)만 있는 제품은 여기서 표시를 남긴다
+    const ps = Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country) && !p.gone && !markCaptureGone(p)).sort((a, b) => b.crawled_at - a.crawled_at);
     for (const p of ps) for (const ch of CHANNELS) {
       const j = jobs.get(`${p.slug}|${ch}`);
       // 실패한 준비는 6시간 뒤 다시 — 단, 일시 오류(프로세스 · 스레드 부족, 브라우저 충돌, 연결)는 5분 뒤 (2026-11-24 운영: EAGAIN · KeyboardInterrupt)
@@ -692,8 +693,10 @@ router.get('/api/v1/review/list', (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
   const all = Object.values(idx.products);
   const countries = {};
-  for (const p of all) countries[p.country] = (countries[p.country] || 0) + 1;
-  const inCountry = all.filter((p) => !country || p.country === country);
+  for (const p of all) if (!p.gone) countries[p.country] = (countries[p.country] || 0) + 1;
+  // lg.com 에서 사라진 제품은 목록에서 빼고 수만 (화면 안내 — lg-gone.js, 2026-12-19)
+  const inCountryAll = all.filter((p) => !country || p.country === country);
+  const inCountry = inCountryAll.filter((p) => !p.gone), gone = inCountryAll.length - inCountry.length;
   const shown = req.query.all ? inCountry : inCountry.filter(reviewVisible);
   const products = shown.map((p) => {
     const prep = {};
@@ -706,7 +709,7 @@ router.get('/api/v1/review/list', (req, res) => {
     return { slug: p.slug, url: p.url, country: p.country, model: p.model, title: p.title, thumb: p.thumb, dv: p.dv, grp: p.grp, crawled_at: p.crawled_at,
       approval: { status: a.status, via: a.via || '', by: a.by || '', at: a.at || 0, comment: a.comment || '', ...(a.self ? { self: true } : {}) }, prep };
   }).sort((a, b) => b.crawled_at - a.crawled_at);
-  res.json({ gate: approvals.gateOn(), countries, products, hidden: inCountry.length - shown.length, queue: queueStats() });
+  res.json({ gate: approvals.gateOn(), countries, products, hidden: inCountry.length - shown.length, gone, queue: queueStats() });
 });
 
 /** 비교 화면 한 제품 (읽기만 — 준비를 시작하지 않는다). 벌크 공유 링크의 비교 전용 화면도 같은 것 (bulk-share.js) */
@@ -745,6 +748,13 @@ function goneOf(url) {
 function emptyCrawl(slug) {   // 섹션 0 개이고 lg.com 이 기능 섹션을 안 보여 줘 숨긴 크롤 — 만들 내용이 없다
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));
   return !!(m && m._lg_hidden && Array.isArray(m.sections) && !m.sections.length);
+}
+// 캡처 판정이 「lg.com 에 제품 페이지 없음」인 제품 → 사라진 제품 표시 (lg-gone.js) 를 남긴다. 반환: 남겼나 (그 제품은 이번 훑기에서 뺀다)
+function markCaptureGone(p) {
+  const g = goneOf(p.url);
+  if (!g) return false;
+  try { require('./lg-gone').mark(p.slug, { src: 'capture', why: 'lg.com capture: no product page', final: g.final }); } catch (_) { return false; }
+  return true;
 }
 function lgNoFeatureOf(slug) {   // lg.com 화면에 기능 섹션이 없어 숨긴 제품 (lg-visibility.js)
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));

@@ -3146,6 +3146,14 @@ function putFullshotMeta(key, m) {
   fs.writeFileSync(path.join(FULLSHOT_DIR, `${key}.json`), JSON.stringify(m));
   fullshotMetaCache.delete(key);
   require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.json`, Buffer.from(JSON.stringify(m)), 'application/json').catch((e) => console.warn('[fullshot] 기록 버킷 업로드 실패', e.message)));
+  // lg.com 에서 사라진 제품 표시 (lg-gone.js, 2026-12-19): 캡처가 「제품 페이지 없음」이면 남기고, 제품 페이지를 찍으면 캡처가 남긴 표시를 지운다
+  try {
+    if (m && m.url) {
+      const cr = require('./crawler-routes'), slug = cr.slugify(cr.cleanUrl(m.url));
+      if (isGone(m)) require('./lg-gone').mark(slug, { src: 'capture', why: m.error || 'lg.com capture: no product page', final: m.final || '' });
+      else if (!m.gone && !m.error) require('./lg-gone').clear(slug, 'capture');
+    }
+  } catch (e) { console.warn('[lg-gone] 캡처 기록', e.message); }
 }
 // 카테고리만 옮긴 제품(주소 마지막 부분 = 모델이 같음)은 없어진 것이 아니다 — 예전 판단 기록도 이렇게 다시 본다
 const lastSeg = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase().split('/').pop();
