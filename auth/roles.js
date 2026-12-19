@@ -85,6 +85,9 @@ const ROUTES = [
   // ── 캠페인 (2026-12-16, campaigns-routes.js 가 역할 · 담당 법인을 따로 본다 — Manager = 요청자 · Editor = 제작자) ──
   ['*', '/api/v1/campaigns', 'user'], ['*', '/api/v1/campaigns/*', 'user'],
   ['*', '/obs', 'user'], ['*', '/obs/*', 'user'],   // CLIA 안의 Retail OBS 중계 (obs-proxy.js) — 캠페인 빌더 페이지가 쓴다
+  // 줄 서기 · 돌려주기는 주소 안에서 막는다 (127.0.0.1 파이썬 · 또는 LG_GATE_TOKEN 이 맞는 다른 CLIA 프로세스, 2026-12-19). 로그인 쿠키가 없다
+  ['POST', '/api/v1/lg-slot', 'public'], ['POST', '/api/v1/lg-slot/done', 'public'],
+  ['*', '/api/v1/lg-slot', 'accounts'], ['*', '/api/v1/lg-slot/*', 'accounts'],   // lg.com 속도 상한 줄 — 사람에게는 관리자 (2026-12-14, lg-rate.js)
   // ── 벌크 ──
   ['GET', '/api/v1/bulk/config', 'user'],
   ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],

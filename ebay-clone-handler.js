@@ -28,6 +28,7 @@ app.post('/api/ebay-clone', async (req, res) => {
       }
     });
 
+    await require('./lg-rate').guardPage(page);   // lg.com 요청은 초당 상한 · CLIA-Bot UA (2026-12-14)
     console.log(`[ebay-clone] Navigating: ${url}`);
     try {
       await page.goto(url, { waitUntil: 'networkidle2', timeout: 60000 });

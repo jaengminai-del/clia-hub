@@ -363,6 +363,15 @@ def _document(html: str, vw: int, fonts_css: str) -> str:
 _LG = re.compile(r"^https://(?:[a-z0-9-]+\.)*lg\.com(?:/|$)", re.I)
 
 
+def _lg_guard(ctx):
+    try:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        import lg_rate
+        lg_rate.guard_context_sync(ctx)
+    except Exception:
+        pass
+
+
 def _route_images(ctx):
     cache = os.environ.get("CLIA_IMAGE_CACHE")
     if not cache:
@@ -372,7 +381,7 @@ def _route_images(ctx):
     def via_cache(route):
         req = route.request
         if req.resource_type != "image":
-            return route.continue_()
+            return route.fallback()   # lg.com 의 그림 밖 요청(글꼴 · CSS · 동영상)은 lg_rate 의 줄로 (2026-12-14)
         try:
             # 이 서버의 API 라 내부 머리를 붙인다 (없으면 AUTH_MODE=on 에서 401 → 빈칸, 2026-12-07)
             res = route.fetch(url=cache + quote(req.url, safe=""), headers={**req.headers, **_internal}, timeout=60000)
@@ -418,6 +427,7 @@ def _open_page(browser, vw: int, scale: float, doc: str, early_file: str = ""):
     ctx = browser.new_context(viewport={"width": vw, "height": 1400}, device_scale_factor=scale,
                               user_agent=UA, extra_http_headers={"Referer": "https://www.lg.com/"})
     ctx.add_init_script("Object.defineProperty(navigator, 'webdriver', {get: () => undefined})")   # 크롤과 같게 (2026-12-01)
+    _lg_guard(ctx)       # lg.com 으로 가는 것은 모두 서버 하나의 속도 상한 안에서 (2026-12-14) — 먼저 걸어 가장 낮은 순위
     _route_images(ctx)
     page = ctx.new_page()
     page.set_content(doc, wait_until="domcontentloaded", timeout=60000)
