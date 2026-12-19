@@ -71,3 +71,20 @@ test('lg.com feature-section check runs right after a capture, from the image bo
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.match(server, /require\('\.\/review'\)\.lgVisibilityFromShot\(url, boxesAbs\)/);
 });
+
+test('prewarm skips a crawl with no sections left (lg.com shows no features) — it can only fail (2026-12-19)', (t) => {
+  const { _emptyCrawl: emptyCrawl } = require('../review');
+  const slug = 'zz-test-empty-crawl';
+  const dir = path.join(__dirname, '..', 'crawler-py', 'out', slug);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(dir, { recursive: true });
+  const put = (m) => fs.writeFileSync(path.join(dir, 'mirror.json'), JSON.stringify(m));
+  put({ sections: [], _lg_hidden: { sections: [{}] } });
+  assert.equal(emptyCrawl(slug), true);
+  put({ sections: [{ component_id: 'PD0008' }], _lg_hidden: { sections: [{}] } });
+  assert.equal(emptyCrawl(slug), false, 'specs left — still prepared');
+  put({ sections: [] });
+  assert.equal(emptyCrawl(slug), false, 'an empty crawl that was not hidden is a crawl problem — keep showing it');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'review.js'), 'utf8');
+  assert.match(src, /if \(state !== 'stale' && !refill && emptyCrawl\(p\.slug\)\) continue;/);
+});
