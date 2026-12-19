@@ -1623,6 +1623,13 @@ def main():
     #   제품명만 쓰였다. 컴포넌트 근거가 충분하면 스크린샷·Gemini 분석·시각 QA(기존 10분+)를 건너뛰고
     #   HTML 컴포넌트만으로 바로 완성한다. 품질이 떨어지면 --full-ai / CRAWLER_FULL_AI=1 로 기존 방식 복귀.
     if not full_ai and not args.skip_ai:
+        # 페이지 · 크롤러 코드가 지난번과 같으면 지난 결과 그대로 (2026-12-19, crawl_reuse) — 다시 크롤 = lg.com 페이지 한 번
+        import crawl_reuse
+        src_key = crawl_reuse.key(raw or html, args.url, MIRROR_GEN)
+        if crawl_reuse.reuse(out, src_key):
+            write_progress(100, "분석 완료! (페이지가 지난번과 같음)", "done")
+            print(f"\n✓ 완료 (페이지가 지난번과 같아 지난 결과 사용). 산출물: {out}/mirror.json")
+            return
         write_progress(60, "2단계: CCG 컴포넌트 ID 및 레이아웃 구조 파싱 중...", "parse")
         component_data = parse_html_components(html)
         _cf = build_from_components(component_data, _html_product_title(raw or html, args.url), _cf_origin)
@@ -1646,7 +1653,7 @@ def main():
             _clean_media(mirror)
             (out / "qa_report.json").write_text(
                 json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN), ensure_ascii=False, indent=2), encoding="utf-8")
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (페이지 컴포넌트 모델 경로). 산출물: {out}/mirror.json")
             return
@@ -1672,7 +1679,7 @@ def main():
             _clean_media(mirror)
             (out / "qa_report.json").write_text(
                 json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN), ensure_ascii=False, indent=2), encoding="utf-8")
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (빠른 컴포넌트 경로). 산출물: {out}/mirror.json")
             return
