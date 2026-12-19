@@ -7283,7 +7283,7 @@ async function crawlerRun(url, { force = false, onProgress } = {}) {
     //   오류 대신 같은 크롤을 다시 맡긴다 — 서버가 이전 서버의 마무리를 기다렸다가 그 결과를 주거나 이어서 크롤한다 (세 번까지)
     if (sr.status === 404 && lost < 3) { lost++; console.info('[crawl] 서버가 새로 배포됨 — 같은 크롤을 다시 맡김', url); job = { ...(await post(t0)), cached: job.cached }; continue; }
     if (!sr.ok) throw crawlErr('stopped');
-    if (snap.status === 'completed') return { jobId: job.job_id, result: snap.result, cached: !!job.cached };
+    if (snap.status === 'completed') return { jobId: job.job_id, result: snap.result, cached: !!job.cached, images: snap.images || '' };
     if (snap.status === 'failed') throw crawlErr(snap.code || 'unknown', snap.ref);
     if (onProgress) onProgress(snap.progress_percent || 0, snap.log_message || '', snap.step || '');
     await new Promise(res => setTimeout(res, 3000));
@@ -7387,6 +7387,20 @@ async function loadCrawledProducts(){
   if(window.CliaGate)CliaGate.ready('products');   // 첫 목록이 오기 전엔 「0」 · 빈 목록을 안 보인다 (shared/clia-gate.js, 2026-12-10) — 실패해도 연다
 }
 // 크롤 제품 상세(mirror) 로드 → 허브 제품 형식으로 채움
+// 2단계 크롤 (2026-12-19): 빌더는 그림 일(자르기 · 404 확인) 전에 열린다 — 뒤에서 끝나면 그 제품을 다시 읽어
+//   보고 있는 중이면 다시 그린다 (자른 히어로 · 빠진 깨진 그림). 최대 5분 기다림
+async function crawlImagesLater(jobId,p){
+  const until=Date.now()+5*60*1000;
+  while(Date.now()<until){
+    await new Promise(r=>setTimeout(r,2000));
+    const j=await fetch(CRAWLER_API+'/api/v1/jobs/'+jobId,{cliaGrace:0}).then(r=>r.ok?r.json():null).catch(()=>null);
+    if(!j||j.status!=='completed')return;
+    if(j.images==='pending')continue;
+    p._lazy=true;
+    if(selId===p.id)sel(p.id);
+    return;
+  }
+}
 async function hydrateCrawled(p){
   const r=await fetch(CRAWLER_API+'/api/v1/products/'+encodeURIComponent(p._slug));
   const d=await r.json().catch(()=>({}));
@@ -7445,7 +7459,7 @@ async function crawlNewUrl(){
   if(uc&&uc!==CORP&&!confirm(t('crawl.otherCorp',{c:uc.toUpperCase()})))return;
   btn.disabled=true;showCoffee();
   try{
-    await crawlerRun(url,{onProgress:updateCoffee});
+    const run=await crawlerRun(url,{onProgress:updateCoffee});
     updateCoffee(100,t('crawl.done'));
     await loadCrawledProducts();
     await geoAfterCrawl(url);
@@ -7454,6 +7468,7 @@ async function crawlNewUrl(){
     const np=P.find(x=>x._slug&&norm(x.url)===norm(url));
     hideCoffee();
     if(np&&productCorp(np)===CORP)sel(np.id);
+    if(np&&run.images==='pending')crawlImagesLater(run.jobId,np);
   }catch(e){hideCoffee();showCrawlError(e,url);}
   finally{btn.disabled=false;}
 }
