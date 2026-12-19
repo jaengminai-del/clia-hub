@@ -130,7 +130,7 @@ test('server code that calls http(s).get / request and talks to LG hosts queues 
     const s = fs.readFileSync(path.join(root, f), 'utf8');
     if (!/\b(https?|lib)\.(get|request)\(/.test(s) || !/lge?\.com/.test(s)) continue;
     seen.push(f);
-    if (!/require\('\.\/lg-rate'\)/.test(s) || !/acquire\(\)/.test(s)) bad.push(f);
+    if (!/require\('\.\/lg-rate'\)/.test(s) || !/\.acquire\((\)|\{)/.test(s)) bad.push(f);   // acquire() · acquire({ high }) (video-frames.js, 2026-12-19)
   }
   assert.deepEqual(bad, []);
   assert.ok(seen.includes('image-cache.js') && seen.includes('video-frames.js'), seen.join(','));
