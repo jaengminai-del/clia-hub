@@ -42,7 +42,9 @@ async def _launch(p):
         return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS)
 
 
-async def check(browser, url: str, high: bool = False) -> dict:
+async def check(browser, url: str, high: bool = False, settle_ms: int = 0) -> dict:
+    """settle_ms: 그만큼 더 기다리며 주소가 바뀌는지 본다 — 없어진 제품은 앱이 뜬 뒤(수 초) 스크립트로 홈에 보낸다 (2026-12-19 TH XLGR-A24 · 75UR9050PSK:
+    문서는 200, 몇 초 뒤 https://www.lg.com/th/ — 손대지 않은 Chromium 도 같다). 2.5초 만에 보면 아직 제자리라 「없어진 페이지」를 놓쳤다"""
     t0 = time.time()
     ctx = await browser.new_context(viewport={"width": 1920, "height": 1080}, user_agent=F.UA, locale="en-US", extra_http_headers=_ctx_headers())
     try:
@@ -65,6 +67,11 @@ async def check(browser, url: str, high: bool = False) -> dict:
         if (resp and resp.status == 403) or "access denied" in ((await page.title()) or "").lower():
             raise F.Blocked("access denied")
         await page.wait_for_timeout(2500)
+        if settle_ms and F.same_page(page.url, url):
+            try:
+                await page.wait_for_url(lambda u: not F.same_page(u, url), timeout=settle_ms)
+            except Exception:   # noqa: BLE001 — 끝까지 제자리 = 있는 페이지
+                pass
         final = page.url
     finally:
         await ctx.close()
@@ -163,7 +170,7 @@ async def capture_or_gone(browser, url: str, out: Path, high: bool = False) -> d
     except Exception as e:   # noqa: BLE001
         if "context was destroyed" in str(e) or "navigation" in str(e).lower():
             try:
-                c = await check(browser, url, high)
+                c = await check(browser, url, high, settle_ms=12000)   # 넘어가는 것을 이미 봤다 — 홈에 닿을 때까지 기다린다
             except Exception:
                 raise e
             if c.get("gone"):
