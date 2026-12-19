@@ -62,6 +62,8 @@ def _thumb_bytes(u: str) -> bytes:
         r = requests.get(u + ("&" if "?" in u else "?") + "w=320", timeout=30,
                          headers={"User-Agent": lg_rate.UA, "Referer": "https://www.lg.com/"})
     r.raise_for_status()
+    import media_seen
+    media_seen.ok(u)   # 작은 그림이 왔으면 원본도 있다 — 그림 확인(_clean_media)이 다시 묻지 않게
     return r.content
 
 
@@ -1177,6 +1179,7 @@ def _polish_mirror(mirror: dict, html: str):
     import image_crop
     image_crop.set_budget(_image_budget())   # 그림 받기 시간 상한 — 넘으면 남은 그림의 자르기 표시만 빠진다 (2026-12-16)
     try:                                    # 수상 배너 → 배지 영역 (배지 카드용, 픽셀 규칙·AI 없음)
+        image_crop.prefetch(mirror)         # 자르기에 쓸 그림을 동시에 미리 받는다 (2026-12-18 — 예전엔 한 장씩)
         from image_crop import annotate_badge_crops
         bc = annotate_badge_crops(mirror)
         if bc:
@@ -1432,10 +1435,41 @@ def _clean_media(mirror: dict) -> None:
             r = requests.get(proxy + _q(u, safe=""), headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {}, timeout=120)
             if r.status_code == 404: return u, "HTTP 404"
             if r.status_code == 200 and len(r.content) < 300: return u, f"placeholder ({len(r.content)} bytes)"
+            if r.status_code == 200: media_seen.ok(u)
         except Exception:
             pass
         return u, None
+    import media_seen   # 크롤끼리 나눠 쓰는 「있음 / 없음」 기록 (2026-12-18) — 다시 크롤하면 lg.com 에 묻지 않는다
+
+    has_url = (os.environ.get("CLIA_IMAGE_CACHE") or "").replace("/api/v1/img-cache?url=", "/api/v1/img-cache/has?url=")
+
+    def in_copy(u):
+        """서버 이미지 사본(로컬 · 버킷)에 이미 있는가 — lg.com 에는 묻지 않는다 (2026-12-18).
+        썸네일 · 슬라이스 · 검토가 받아 둔 그림이면 처음 크롤하는 제품도 lg.com 요청 없이 「있음」"""
+        if "/img-cache/has?url=" not in has_url:
+            return False
+        from urllib.parse import quote as _q
+        try:
+            r = requests.get(has_url + _q(u, safe=""), timeout=20,
+                             headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {})
+            j = r.json() if r.status_code == 200 else {}
+            return bool(j.get("have")) and int(j.get("bytes") or 0) >= 300
+        except Exception:
+            return False
+
     def dead(u):
+        seen = media_seen.get(u)
+        if seen is not None:
+            return u, (seen or None)
+        if in_copy(u):
+            media_seen.ok(u)
+            return u, None
+        u_, why = _dead(u)
+        if why:
+            media_seen.bad(u, why)
+        return u_, why
+
+    def _dead(u):
         if proxy:
             return dead_via_copy(u)
         # curl: LG 봇 차단은 파이썬 requests/urllib 에 403 을 주지만 curl 에는 실제 상태를 준다. 403 등은 '불확실'로 둔다
@@ -1451,10 +1485,12 @@ def _clean_media(mirror: dict) -> None:
                 done(code)
             if code in (404, 410): return u, f"HTTP {code}"
             if code in (200, 206) and size < 300: return u, f"placeholder ({size} bytes)"
+            if code in (200, 206): media_seen.ok(u)
         except Exception:
             pass
         return u, None
     done, left = _bounded_map(dead, urls, 8, _image_budget())
+    media_seen.save()
     if left:
         print(f"   ⚠️ 그림 검사 시간 상한 {_image_budget():.0f}초 — {left}장은 검사하지 않고 그대로 둠")
     bad = {u: why for u, why in done if why}
@@ -1587,6 +1623,7 @@ def main():
     #   제품명만 쓰였다. 컴포넌트 근거가 충분하면 스크린샷·Gemini 분석·시각 QA(기존 10분+)를 건너뛰고
     #   HTML 컴포넌트만으로 바로 완성한다. 품질이 떨어지면 --full-ai / CRAWLER_FULL_AI=1 로 기존 방식 복귀.
     if not full_ai and not args.skip_ai:
+        import crawl_reuse   # 읽은 결과가 지난번과 같으면 지난 결과 그대로 (2026-12-19) — 다듬기 · 자르기 · 그림 확인 · 점검을 건너뛴다
         write_progress(60, "2단계: CCG 컴포넌트 ID 및 레이아웃 구조 파싱 중...", "parse")
         component_data = parse_html_components(html)
         _cf = build_from_components(component_data, _html_product_title(raw or html, args.url), _cf_origin)
@@ -1604,13 +1641,18 @@ def main():
                 mirror["sections"].append(s)
             mirror["product_title"] = aem_model.product_title(raw or html, args.url) or _html_product_title(html, args.url)
             _attach_gallery(mirror, html, _cf_origin)
+            src_key = crawl_reuse.key(mirror, html, args.url, MIRROR_GEN)   # 다듬기 전에 (다듬기가 mirror 를 바꾼다)
+            if crawl_reuse.reuse(out, src_key):
+                write_progress(100, "분석 완료! (내용이 지난번과 같음)", "done")
+                print(f"\n✓ 완료 (내용이 지난번과 같아 지난 결과 사용). 산출물: {out}/mirror.json")
+                return
             _polish_mirror(mirror, html)
             for f in ("final.json", "verify_report.json", "mirror_qa_report.json", "components.json"):
                 (out / f).unlink(missing_ok=True)
             _clean_media(mirror)
             (out / "qa_report.json").write_text(
                 json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN), ensure_ascii=False, indent=2), encoding="utf-8")
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (페이지 컴포넌트 모델 경로). 산출물: {out}/mirror.json")
             return
@@ -1629,6 +1671,11 @@ def main():
             write_progress(90, "3단계: 리테일용 컨텐츠 데이터 생성 중...", "build")
             mirror = _cf
             _attach_gallery(mirror, html, _cf_origin)
+            src_key = crawl_reuse.key(mirror, html, args.url, MIRROR_GEN)   # 다듬기 전에 (다듬기가 mirror 를 바꾼다)
+            if crawl_reuse.reuse(out, src_key):
+                write_progress(100, "분석 완료! (내용이 지난번과 같음)", "done")
+                print(f"\n✓ 완료 (내용이 지난번과 같아 지난 결과 사용). 산출물: {out}/mirror.json")
+                return
             _polish_mirror(mirror, html)
             # 예전 실행의 Gemini 산출물은 이번 결과와 무관하므로 정리
             for f in ("final.json", "verify_report.json", "mirror_qa_report.json"):
@@ -1636,7 +1683,7 @@ def main():
             _clean_media(mirror)
             (out / "qa_report.json").write_text(
                 json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN), ensure_ascii=False, indent=2), encoding="utf-8")
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (빠른 컴포넌트 경로). 산출물: {out}/mirror.json")
             return

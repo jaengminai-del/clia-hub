@@ -199,26 +199,82 @@ function install() {
 
 // ── Puppeteer 페이지: 그 페이지가 lg.com 에 보내는 요청 전부(문서 · 이미지 · CSS · JS · 페이지 안 fetch) ──
 //   page.goto 전에 부른다. skip(req) 가 참이면 막는다(abort — lg.com 에 가지 않으니 세지 않는다)
+// lg.com 정적 파일(JS · CSS · 글꼴 · 그림)을 페이지끼리 나눠 쓴다 (2026-12-18, crawler-py/lg_rate.py AssetCache 와 같은 규칙).
+//   Puppeteer 페이지마다 브라우저 캐시가 비어 있어 lg.com 제품 페이지 하나에 JS · 글꼴 · 공용 그림을 다시 받았다 (페이지당 190~230 요청 중 80개쯤이 같은 주소).
+//   한 번 받은 것은 여기서 내준다(req.respond) → lg.com 에 가지 않으니 자리를 쓰지 않는다. 같은 파일을 여러 페이지가 동시에 찾으면 한 번만 받는다.
+//   lg.com 은 JS · 그림도 「private」 로 준다 — 이 캐시는 봇 한 몸의 것이라 담는다. no-store · no-cache 만 뺀다. LG_ASSET_CACHE_MB=0 이면 끔
+const ASSET_TYPES = new Set(['script', 'stylesheet', 'font', 'image']);
+const assets = { map: new Map(), bytes: 0, hits: 0, misses: 0, pending: new Map() };
+const assetMax = () => (String(process.env.LG_ASSET_CACHE_MB).trim() === '0' ? 0 : clampInt(process.env.LG_ASSET_CACHE_MB, 100, 1, 2048)) * 1024 * 1024;
+const ASSET_TTL = 30 * 60 * 1000, ASSET_ITEM_MAX = 8 * 1024 * 1024;
+const ASSET_HEADERS = new Set(['content-type', 'cache-control', 'last-modified', 'etag', 'access-control-allow-origin', 'access-control-allow-credentials', 'timing-allow-origin']);
+function assetGet(url) {
+  const it = assets.map.get(url);
+  if (!it) return null;
+  if (now() - it.at > ASSET_TTL) { assets.map.delete(url); assets.bytes -= it.body.length; return null; }
+  assets.map.delete(url); assets.map.set(url, it);   // 방금 쓴 것은 뒤로 (오래된 것부터 버린다)
+  return it;
+}
+function assetPut(url, status, headers, body) {
+  const cc = String(headers['cache-control'] || '').toLowerCase();
+  if (status !== 200 || !body || !body.length || body.length > ASSET_ITEM_MAX || /no-store|no-cache/.test(cc) || !assetMax()) return;
+  // 내줄 때 쓸 머리만 (CDP fulfillRequest 는 여러 줄 값 — server-timing 등 — 을 받지 않는다. 본문은 이미 풀렸으니 압축 · 길이 머리도 뺀다)
+  const h = {};
+  for (const [k, v] of Object.entries(headers)) if (ASSET_HEADERS.has(k.toLowerCase()) && !/[\r\n]/.test(String(v))) h[k] = String(v);
+  const old = assets.map.get(url); if (old) { assets.map.delete(url); assets.bytes -= old.body.length; }
+  assets.map.set(url, { at: now(), status, headers: h, body });
+  assets.bytes += body.length;
+  for (const [k, v] of assets.map) { if (assets.bytes <= assetMax()) break; assets.map.delete(k); assets.bytes -= v.body.length; }
+}
+function assetSettle(url) { const p = assets.pending.get(url); if (p) { assets.pending.delete(url); p.done(); } }   // 받기가 끝남(담았든 못 담았든) — 기다리던 페이지가 캐시를 다시 본다
+// 추적은 화면에 아무것도 그리지 않는데 페이지마다 lg.com 요청 20개쯤을 썼다 (서버 쪽 GA · lg.com 안의 GTM · 광고 전환 프록시) — 막는다
+const TRACKING = /(^|\.)sst\.lg\.com\/|lg\.com\/(p8qqb33|tz2tlz5)\/|googletagmanager\.com|google-analytics\.com|doubleclick\.net/i;
+
 async function guardPage(page, { skip } = {}) {
   await page.setRequestInterception(true);
   const open = new Map();   // 요청 → release
   const end = (req, status, ra) => { const r = open.get(req); if (r) { open.delete(req); r(status, ra); } };
+  const cacheable = (req) => assetMax() > 0 && req.method() === 'GET' && ASSET_TYPES.has(req.resourceType()) && isLgHost(req.url());
+  const serve = (req, it) => req.respond({ status: it.status, headers: it.headers, body: it.body });
+  const mine = new Set();   // 이 페이지가 받기로 한 주소 — 페이지가 닫히면 기다리던 다른 페이지를 풀어 준다
   page.on('request', async (req) => {
     try {
       if (skip && skip(req)) return req.abort();
+      if (TRACKING.test(req.url())) return req.abort();
       if (!isLgHost(req.url())) return req.continue();
+      if (cacheable(req)) {
+        const url = req.url();
+        let it = assetGet(url);
+        if (!it && assets.pending.has(url)) {   // 다른 페이지가 지금 받는 중 — 기다렸다가 같이 쓴다
+          await Promise.race([assets.pending.get(url).p, sleep(30000)]);
+          it = assetGet(url);
+        }
+        if (it) { assets.hits++; await serve(req, it); return; }
+        assets.misses++;
+        if (!assets.pending.has(url)) { let done; const p = new Promise((r) => { done = r; }); assets.pending.set(url, { p, done }); mine.add(url); }
+      }
       const release = await acquire();
       open.set(req, release);
       const h = { ...req.headers() };
       if (botUa()) { for (const k of Object.keys(h)) if (/^(user-agent|sec-ch-ua(-mobile|-platform)?)$/i.test(k)) delete h[k]; h['user-agent'] = UA; }
       await req.continue({ headers: h });
-    } catch (_) { end(req); }
+    } catch (_) {
+      end(req); assetSettle(req.url());
+      try { if (!(req.isInterceptResolutionHandled && req.isInterceptResolutionHandled())) await req.continue(); } catch (_) {}   // 어떤 요청도 멈춘 채 두지 않는다
+    }
   });
-  page.on('response', (res) => { try { end(res.request(), res.status(), res.headers()['retry-after']); } catch (_) {} });
-  page.on('requestfailed', (req) => end(req));
+  page.on('response', async (res) => {
+    const req = res.request();
+    try { end(req, res.status(), res.headers()['retry-after']); } catch (_) {}
+    if (!assets.pending.has(req.url())) return;
+    try { if (cacheable(req) && res.status() === 200) assetPut(req.url(), 200, res.headers(), await res.buffer()); } catch (_) {}
+    assetSettle(req.url());
+  });
+  page.on('requestfailed', (req) => { end(req); assetSettle(req.url()); });
   page.on('requestfinished', (req) => end(req));
-  page.on('close', () => { for (const [, r] of open) r(); open.clear(); });
+  page.on('close', () => { for (const [, r] of open) r(); open.clear(); for (const u of mine) assetSettle(u); mine.clear(); });
   return page;
 }
+const assetStats = () => ({ items: assets.map.size, mb: Math.round(assets.bytes / 1048576), hits: assets.hits, misses: assets.misses, pending: assets.pending.size });
 
-module.exports = { UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, run, note, stats, install, guardPage, _reset, _cfg: cfg };
+module.exports = { UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg };

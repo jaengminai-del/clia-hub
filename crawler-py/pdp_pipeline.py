@@ -1179,6 +1179,7 @@ def main():
     #   제품명만 쓰였다. 컴포넌트 근거가 충분하면 스크린샷·Gemini 분석·시각 QA(기존 10분+)를 건너뛰고
     #   HTML 컴포넌트만으로 바로 완성한다. 품질이 떨어지면 --full-ai / CRAWLER_FULL_AI=1 로 기존 방식 복귀.
     if not full_ai and not args.skip_ai:
+        import crawl_reuse   # 읽은 결과가 지난번과 같으면 지난 결과 그대로 (2026-12-19) — 다듬기 · 자르기 · 그림 확인 · 점검을 건너뛴다
         write_progress(60, "2단계: CCG 컴포넌트 ID 및 레이아웃 구조 파싱 중...", "parse")
         component_data = parse_html_components(html)
         _cf = build_from_components(component_data, _html_product_title(html), _cf_origin)
@@ -1213,13 +1214,18 @@ def main():
             write_progress(90, "3단계: 리테일용 컨텐츠 데이터 생성 중...", "build")
             mirror = _cf
             _attach_gallery(mirror, html, _cf_origin)
+            src_key = crawl_reuse.key(mirror, html, args.url, "pdp")   # 다듬기 전에 (다듬기가 mirror 를 바꾼다)
+            if crawl_reuse.reuse(out, src_key):
+                write_progress(100, "분석 완료! (내용이 지난번과 같음)", "done")
+                print(f"\n✓ 완료 (내용이 지난번과 같아 지난 결과 사용). 산출물: {out}/mirror.json")
+                return
             _polish_mirror(mirror, html)
             # 예전 실행의 Gemini 산출물은 이번 결과와 무관하므로 정리
             for f in ("final.json", "verify_report.json", "mirror_qa_report.json"):
                 (out / f).unlink(missing_ok=True)
             (out / "qa_report.json").write_text(
                 json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(mirror, ensure_ascii=False, indent=2), encoding="utf-8")
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _src=src_key), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (빠른 컴포넌트 경로). 산출물: {out}/mirror.json")
             return
