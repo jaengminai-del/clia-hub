@@ -618,7 +618,10 @@ function verifySweep(ps) {
   }
   if (verifyQ.length) { console.log(`[review] 예전 lg.com 캡처 주소 확인 ${verifyQ.length}개 차례에 넣음`); verifyPump(); }
 }
-require('./drain').register({ name: 'review', pause: () => { paused = true; }, busy: () => running + (verifying ? 1 : 0) });
+// 재배포 마무리는 사람이 연 준비만 기다린다 (2026-12-18). 미리 준비(bg) · 예전 캡처 확인은 아무도 기다리지 않고, 새 서버가 다시 차례에 넣는다 —
+//   예전엔 미리 준비 하나가 이전 서버를 최대 840초 붙잡아 새 서버의 미리 준비 · 벌크 이어 하기가 그동안 멈췄다
+//   (운영 2026-12-18 23:49 배포: 「review 1」 로 14분 마무리, 그 사이 두 서버가 lg.com 자리를 따로 셌다)
+require('./drain').register({ name: 'review', pause: () => { paused = true; }, busy: () => running - runningBg });
 function queueStats() {
   return { queued: queue.length, queuedBg: queue.filter((q) => q.bg).length, running, runningBg, prewarm: PREWARM ? [...PREWARM_COUNTRIES] : [],
     mode: PREWARM_EXISTING_ONLY ? 'existing' : 'full', conc: BG_CONC,

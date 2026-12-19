@@ -21,6 +21,7 @@ import re
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
 from urllib.parse import urlparse
 
@@ -133,8 +134,7 @@ def take(high: bool | None = None) -> str | None:
     if base:
         for _ in range(3):
             try:
-                hi = HIGH.get() if high is None else high
-                return str(_post(base, {"low": True} if LOW.get() else {"high": True} if hi else {}, 300).get("id") or "")
+                return str(_post(base, _slot_body(high), 300).get("id") or "")
             except Exception:
                 time.sleep(1)
         # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게
@@ -175,17 +175,97 @@ def slot(url: str = "https://www.lg.com/"):
         give(sid, s.status, s.retry_after)
 
 
+# 자리 받기(take)와 돌려주기(give)는 따로 된 스레드 묶음에서 (2026-12-18).
+#   예전엔 둘 다 asyncio.to_thread(기본 묶음, 스레드 min(32, CPU+4) 개) 였다. 캡처 탭 6개가 lg.com 요청 수백 개를 한꺼번에 줄 세우면
+#   기본 묶음의 스레드가 전부 take()(서버 줄에서 기다림)에 막히고, 자리를 돌려줄 give() 가 돌 스레드가 없다 →
+#   서버의 자리 6개가 90초 뒤 저절로 돌려받을 때까지 묶여 lg.com 요청이 90초에 6개꼴로만 나갔다.
+#   운영의 PDP Clinic 캡처가 CPU 는 놀면서 전부 시간 초과로 끝난 까닭 (2026-12-18 재현: 0.05초짜리 요청 60개가 40초).
+_TAKE_POOL = ThreadPoolExecutor(max_workers=max(8, int(os.environ.get("LG_RATE_TAKE_THREADS") or 256)), thread_name_prefix="lg-take")
+_GIVE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="lg-give")
+
+
+class Closed(Exception):
+    """자리를 기다리던 맥락(캡처)이 닫혔다 — lg.com 에 보내지 않는다"""
+
+
+async def _apost(url: str, body: dict, timeout: float = 300) -> dict:
+    """POST (asyncio 연결) — 취소되면 연결을 끊는다 → 서버(lg-slot)는 끊긴 대기를 줄에서 바로 뺀다 (2026-12-18)."""
+    from urllib.parse import urlparse as _u
+    base = _u(url)
+    data = json.dumps(body).encode()
+    hdr = {"Host": base.netloc, "Content-Type": "application/json", "Content-Length": str(len(data)), "Connection": "close"}
+    if os.environ.get("CLIA_INTERNAL"):
+        hdr["x-clia-internal"] = os.environ["CLIA_INTERNAL"]
+    reader, writer = await asyncio.open_connection(base.hostname, base.port or 80)
+    try:
+        writer.write((f"POST {base.path or '/'} HTTP/1.1\r\n" + "".join(f"{k}: {v}\r\n" for k, v in hdr.items()) + "\r\n").encode() + data)
+        await writer.drain()
+        raw = await asyncio.wait_for(reader.read(), timeout)
+    finally:
+        writer.close()
+    head, _, payload = raw.partition(b"\r\n\r\n")
+    if not head[:12] in (b"HTTP/1.1 200", b"HTTP/1.0 200"):
+        raise RuntimeError(head[:60].decode("latin-1", "replace"))
+    return json.loads(payload or b"{}")
+
+
+def _slot_body(high: bool | None) -> dict:
+    hi = HIGH.get() if high is None else high
+    return {"low": True} if LOW.get() else {"high": True} if hi else {}
+
+
+async def _atake(high: bool | None):
+    """서버 줄에서 자리 하나 — asyncio 로 기다린다(취소할 수 있다).
+    예전엔 스레드에서 urllib 로 기다려 취소할 수 없었다 — 닫힌 캡처가 줄에 남긴 요청 수백 개가 차례가 오면 초당 상한의 자리를 하나씩 헛되이 썼다."""
+    return str((await _apost(os.environ["CLIA_LG_SLOT"], _slot_body(high))).get("id") or "")
+
+
+async def _take_async(high: bool | None, cancel_on: "asyncio.Event | None"):
+    h = HELD.get()
+    if h and h[0]:
+        h[0] = False
+        return None
+    if not os.environ.get("CLIA_LG_SLOT"):   # 서버 없이 돌 때: 이 프로세스의 줄
+        await asyncio.get_running_loop().run_in_executor(_TAKE_POOL, _local_wait)
+        return None
+    for _ in range(3):
+        t = asyncio.ensure_future(_atake(high))
+        if cancel_on is None:
+            try:
+                return await t
+            except Exception:
+                await asyncio.sleep(1)
+                continue
+        c = asyncio.ensure_future(cancel_on.wait())
+        try:
+            await asyncio.wait({t, c}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            c.cancel()
+        if not t.done():   # 맥락이 먼저 닫혔다 → 연결을 끊어 줄에서 빠진다
+            t.cancel()
+            raise Closed()
+        try:
+            return t.result()
+        except Exception:
+            await asyncio.sleep(1)
+    # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로
+    await asyncio.get_running_loop().run_in_executor(_TAKE_POOL, _local_wait)
+    return None
+
+
 @asynccontextmanager
-async def async_slot(url: str = "https://www.lg.com/", high: bool | None = None):
+async def async_slot(url: str = "https://www.lg.com/", high: bool | None = None, cancel_on: "asyncio.Event | None" = None):
+    """cancel_on: 이 일이 켜지면(캡처 맥락이 닫힘) 자리를 기다리다 그만두고 Closed"""
     if not is_lg(url):
         yield _Slot()
         return
-    sid = await asyncio.to_thread(take, high)
+    loop = asyncio.get_running_loop()
+    sid = await _take_async(high, cancel_on)
     s = _Slot()
     try:
         yield s
     finally:
-        await asyncio.to_thread(give, sid, s.status, s.retry_after)
+        await loop.run_in_executor(_GIVE_POOL, give, sid, s.status, s.retry_after)
 
 
 # ── requests · curl_cffi: lg.com 요청이면 줄을 서고 UA 를 바꾼다 ──
@@ -319,8 +399,18 @@ class AssetCache:
 
 
 async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None = None):
-    """high: 사람이 기다리는 캡처 (서버 줄의 high). cache: 정적 파일을 캡처끼리 나눠 쓴다 (AssetCache)"""
+    """high: 사람이 기다리는 캡처 (서버 줄의 high). cache: 정적 파일을 캡처끼리 나눠 쓴다 (AssetCache).
+    맥락이 닫히면(캡처가 끝남 · 시간 초과) 자리를 기다리던 요청은 줄에서 빠진다 — 닫힌 캡처의 요청이 초당 상한을 쓰지 않게"""
+    closed = asyncio.Event()
+    ctx.on("close", lambda *_: closed.set())
+
     async def handle(route, request):
+        try:
+            await _handle(route, request)
+        except Closed:
+            pass
+
+    async def _handle(route, request):
         if cache is not None and cache.wants(request):
             hit = cache.get(request.url)
             if hit:
@@ -349,14 +439,14 @@ async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None 
             if mine:
                 cache.inflight[request.url] = asyncio.get_running_loop().create_future()
             try:
-                await _fetch_store(route, request, cache, high)
+                await _fetch_store(route, request, cache, high, closed)
             finally:
                 if mine:
                     f = cache.inflight.pop(request.url, None)
                     if f is not None and not f.done():
                         f.set_result(None)
             return
-        async with async_slot(request.url, high):
+        async with async_slot(request.url, high, closed):
             try:
                 await route.continue_(headers=_hdrs(request))
             except Exception:
@@ -364,9 +454,9 @@ async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None 
     await ctx.route(LG_URL_RE, handle)
 
 
-async def _fetch_store(route, request, cache: AssetCache, high):
+async def _fetch_store(route, request, cache: AssetCache, high, closed=None):
     """lg.com 에서 받아(자리를 받고) 캐시에 담고 내준다"""
-    async with async_slot(request.url, high):
+    async with async_slot(request.url, high, closed):
         try:
             resp = await route.fetch(headers=_hdrs(request))
             body = await resp.body()
