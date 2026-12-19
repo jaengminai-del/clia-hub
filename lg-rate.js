@@ -9,6 +9,12 @@
  *     → 숫자는 이 한 프로세스가 센다. 운영 clia-hub 는 복제본 1 (Railway multiRegionConfig numReplicas 1, 2026-12-14 확인).
  *       복제본을 늘리면 각자 따로 세니 LG_RATE 를 복제본 수로 나눠야 한다 (예: 2개면 LG_RATE=4).
  *
+ *   - 한 화이트리스트 = 한 줄 (2026-12-19 장혁님 「ip는 정해져있고 각자 하면 누적 되니 총 호출 개수를 통합해야해」):
+ *     lg.com 은 고정 IP 3개를 합쳐 초당 10회로 본다. 그래서 숫자는 운영 서버 하나만 센다 — 다른 CLIA 프로세스는 운영 서버의 줄에 선다(gate).
+ *       · 스테이징 등: LG_GATE_URL=https://clia.lge-d2c.com + LG_GATE_TOKEN → 언제나 운영 줄. 운영에 닿지 못하면 lg.com 에 보내지 않는다(오류)
+ *       · 재배포 중 이전 서버: SIGTERM 뒤 PUBLIC_BASE_URL(= 새 서버) 의 줄에 선다 (LG_GATE_TOKEN 이 있을 때). 닿지 못하면 예전처럼 제 줄
+ *         (그때는 새 서버가 10 − LG_RATE 만 쓴다 — drain.sharing)
+ *       운영 서버는 /api/v1/lg-slot 을 x-clia-gate-token 이 맞는 요청에게도 연다
  *   acquire(opts?)        → release(status?, retryAfter?)  — 줄을 서고, 끝나면 반드시 release
  *                           opts.low: 낮은 우선순위 (디자이너 앱 — lg-proxy.js). 상한(초당 · 동시)은 보통 줄과 같은 숫자를 함께 센다.
  *                             보통 줄이 비었으면 바로. 보통 줄이 차 있어도 굶지 않게 (2026-12-15 운영: 크롤 · 캡처가 줄을 늘 채워 lowStarted 0):
@@ -116,9 +122,74 @@ function note(status, retryAfter) {
   } else if (s >= 200 && s < 400) strikes = 0;
 }
 
+// ── 한 줄 (gate) ──
+const gateToken = () => String(process.env.LG_GATE_TOKEN || '').trim();
+let gateLast = '';   // 'remote' | 'local' — 재배포 중 이전 서버가 새 서버의 줄을 쓰고 있는지 (drain.js 가 마무리 표시에 적는다)
+/** 이 프로세스가 설 줄: { url, strict } — 없으면 제 줄 */
+function gateOf() {
+  const own = String(process.env.LG_GATE_URL || '').trim().replace(/\/+$/, '');
+  if (own && gateToken()) return { url: own, strict: true };
+  const pub = String(process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  let draining = false; try { draining = require('./drain').isDraining(); } catch (_) {}
+  if (draining && pub && gateToken()) return { url: pub, strict: false };
+  return null;
+}
+// 운영 줄에 JSON POST — 자리를 받을 때까지 몇 분 기다릴 수 있어 시간 제한 없는 http(s) 로 (fetch 는 머리 5분 제한)
+function gatePost(url, body, signal) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url), mod = u.protocol === 'https:' ? require('https') : require('http');
+    const data = Buffer.from(JSON.stringify(body));
+    const req = mod.request(u, { method: 'POST', headers: { 'content-type': 'application/json', 'content-length': data.length, 'x-clia-gate-token': gateToken() } }, (res) => {
+      const bufs = []; res.on('data', (b) => bufs.push(b));
+      res.on('end', () => {
+        if (res.statusCode !== 200) return reject(Object.assign(new Error(`lg.com gate HTTP ${res.statusCode}`), { gate: true }));
+        try { resolve(JSON.parse(Buffer.concat(bufs).toString('utf8') || '{}')); } catch (e) { reject(Object.assign(e, { gate: true })); }
+      });
+    });
+    req.on('error', (e) => reject(Object.assign(e, { gate: true })));
+    if (signal) {
+      const stop = () => { req.destroy(); reject(Object.assign(new Error('lg.com queue wait aborted'), { aborted: true })); };
+      if (signal.aborted) return stop();
+      signal.addEventListener('abort', stop, { once: true });
+      req.on('close', () => signal.removeEventListener('abort', stop));
+    }
+    req.end(data);
+  });
+}
+async function acquireGate(g, o) {
+  const signals = [o.signal, Number(o.maxWaitMs) > 0 ? AbortSignal.timeout(Number(o.maxWaitMs)) : null].filter(Boolean);
+  const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
+  let r;
+  try { r = await gatePost(g.url + '/api/v1/lg-slot', { low: !!o.low, high: !o.low && !!o.high }, signal); }
+  catch (e) {
+    if (e.aborted && o.signal && o.signal.aborted) throw e;
+    if (e.aborted) throw Object.assign(new Error(`lg.com queue wait over ${o.maxWaitMs}ms`), { queueTimeout: true });
+    throw e;
+  }
+  gateLast = 'remote'; st.gateStarted = (st.gateStarted || 0) + 1;
+  let done = false;
+  return (status, retryAfter) => {
+    if (done) return; done = true;
+    gatePost(g.url + '/api/v1/lg-slot/done', { id: r.id, status: status == null ? null : status, retryAfter: retryAfter == null ? null : String(retryAfter) })
+      .catch(() => {});   // 못 돌려주면 운영 줄이 90초 뒤 저절로 돌려받는다
+  };
+}
+
 /** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만). opts.low: 낮은 우선순위 줄 · opts.maxWaitMs: 기다림 상한 */
-function acquire(opts) {
+async function acquire(opts) {
   const o = opts && typeof opts === 'object' ? opts : {};
+  const g = gateOf();
+  if (g) {
+    try { return await acquireGate(g, o); }
+    catch (e) {
+      if (!e.gate || g.strict) throw e;   // 스테이징: 운영 줄에 닿지 못하면 lg.com 에 보내지 않는다
+      if (gateLast !== 'local') console.warn('[lg-rate] 새 서버의 줄에 닿지 못함 — 이 서버의 줄로', e.message);
+      gateLast = 'local';
+    }
+  }
+  return acquireLocal(o);
+}
+function acquireLocal(o) {
   const low = !!o.low, high = !low && !!o.high, maxWait = Number(o.maxWaitMs) || 0;
   return new Promise((resolve, reject) => {
     const line = low ? ql : high ? qh : q;
@@ -285,4 +356,12 @@ async function guardPage(page, { skip } = {}) {
 }
 const assetStats = () => ({ items: assets.map.size, mb: Math.round(assets.bytes / 1048576), hits: assets.hits, misses: assets.misses, pending: assets.pending.size });
 
-module.exports = { UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg };
+// 재배포 중 이전 서버가 새 서버의 줄을 쓰는지 (마무리 표시에 적는다 — 새 서버는 그때 상한을 나누지 않는다)
+const gateState = () => (gateOf() && gateLast !== 'local' ? 'remote' : 'local');
+/** 운영 서버: 다른 CLIA 프로세스(스테이징 · 재배포 중 이전 서버)의 줄 요청인지 — 토큰이 맞으면 */
+function gateAllowed(req) {
+  const tok = gateToken(), got = String(req.get ? req.get('x-clia-gate-token') || '' : '');
+  if (!tok || !got || tok.length !== got.length) return false;
+  return require('crypto').timingSafeEqual(Buffer.from(tok), Buffer.from(got));
+}
+module.exports = { UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };
