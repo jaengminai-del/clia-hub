@@ -34,6 +34,50 @@ test('200 requests at once: no 1-second window has more than 8 starts, never mor
   assert.equal(r.stats().maxInWindow <= 8, true);
 });
 
+test('high lane (bulk Check, 2026-12-18): a waiting user request starts before a full normal queue, under the same caps', async () => {
+  const r = fresh(); r._reset();
+  const order = [], ts = []; let inFlight = 0, maxFlight = 0;
+  const job = async (name, opts) => {
+    const release = await r.acquire(opts);
+    order.push(name); ts.push(Date.now()); inFlight++; maxFlight = Math.max(maxFlight, inFlight);
+    await new Promise((res) => setTimeout(res, 30));
+    inFlight--; release(200);
+  };
+  const bg = Array.from({ length: 40 }, (_, i) => job('bg' + i));   // background captures fill the normal queue first
+  await new Promise((res) => setTimeout(res, 20));
+  const hi = Array.from({ length: 3 }, (_, i) => job('hi' + i, { high: true }));
+  await Promise.all([...bg, ...hi]);
+  const firstHi = order.indexOf('hi0'), lastHi = Math.max(...['hi0', 'hi1', 'hi2'].map((x) => order.indexOf(x)));
+  assert.ok(lastHi < 12, `high requests start right after the ones already running, got positions ${firstHi}..${lastHi} of ${order.length}`);
+  assert.ok(maxIn1s(ts) <= 8, 'still at most 8 starts in any 1 s');
+  assert.ok(maxFlight <= 6, 'still at most 6 in flight');
+  assert.equal(r.stats().highQueued, 0);
+});
+
+test('high lane does not take the low lane its share: designer requests still start while high and normal are full', async () => {
+  const r = fresh(); r._reset();
+  const order = [];
+  const job = async (name, opts) => { const release = await r.acquire(opts); order.push(name); await new Promise((res) => setTimeout(res, 20)); release(200); };
+  await Promise.all([...Array.from({ length: 24 }, (_, i) => job('hi' + i, { high: true })), job('low', { low: true })]);
+  assert.ok(order.indexOf('low') < 16, `low got a slot within ~2 s windows (position ${order.indexOf('low')})`);
+});
+
+test('a waiter whose caller hung up leaves the line and uses no start (lg-slot: closed Python capture, 2026-12-18)', async () => {
+  const r = fresh(); r._reset();
+  const held = await Promise.all(Array.from({ length: 6 }, () => r.acquire()));   // 6 자리 모두 사용 중
+  const ac = new AbortController();
+  const gone = Array.from({ length: 20 }, () => r.acquire({ signal: ac.signal }).then(() => 'got', (e) => (e.aborted ? 'aborted' : 'err')));
+  const live = r.acquire();
+  ac.abort();
+  assert.deepEqual([...new Set(await Promise.all(gone))], ['aborted']);
+  const before = r.stats().started;
+  held[0](200);
+  (await live)(200);
+  assert.equal(r.stats().started, before + 1);   // 끊긴 20개는 자리를 쓰지 않고 다음 산 요청이 바로
+  for (const h of held.slice(1)) h(200);
+  assert.ok(r.stats().dropped >= 20);
+});
+
 test('LG_RATE is a setting, capped at 10', async () => {
   const r = fresh(); r._reset();
   process.env.LG_RATE = '50';
@@ -86,7 +130,7 @@ test('server code that calls http(s).get / request and talks to LG hosts queues 
     const s = fs.readFileSync(path.join(root, f), 'utf8');
     if (!/\b(https?|lib)\.(get|request)\(/.test(s) || !/lge?\.com/.test(s)) continue;
     seen.push(f);
-    if (!/require\('\.\/lg-rate'\)/.test(s) || !/acquire\(\)/.test(s)) bad.push(f);
+    if (!/require\('\.\/lg-rate'\)/.test(s) || !/\.acquire\((\)|\{)/.test(s)) bad.push(f);   // acquire() · acquire({ high }) (video-frames.js, 2026-12-19)
   }
   assert.deepEqual(bad, []);
   assert.ok(seen.includes('image-cache.js') && seen.includes('video-frames.js'), seen.join(','));
@@ -109,6 +153,7 @@ test('lg-probe: reads a PDP (product, spec block, images, assets) and spots chal
 test('only the probe may skip the queue with the held-slot header', () => {
   const root = path.join(__dirname, '..'), users = [];
   for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.js'))) if (/\bHELD\b|x-clia-lg-slot-held/.test(fs.readFileSync(path.join(root, f), 'utf8'))) users.push(f);
+  // staging: lg-fetch.js 는 아직 held 를 넘기지 않고 lg-proxy.js 도 없다 — 줄을 건너뛰는 것은 lg-probe.js 하나뿐
   assert.deepEqual(users.sort(), ['lg-probe.js', 'lg-rate.js']);
 });
 
@@ -134,4 +179,70 @@ print(m, len(ts))`;
   const [m, n] = String(r.stdout).trim().split(/\s+/).map(Number);
   assert.equal(n, 40, r.stderr);
   assert.ok(m <= 8, `max ${m} in 1s`);
+});
+
+// Puppeteer 페이지의 lg.com 정적 파일은 페이지끼리 나눠 쓴다 (2026-12-18) — 가짜 페이지 · 가짜 요청으로 guardPage 의 흐름만 본다
+function fakePage() {
+  const h = {};
+  const page = {
+    setRequestInterception: async () => {},
+    on: (ev, f) => { (h[ev] = h[ev] || []).push(f); },
+    emit: async (ev, x) => { for (const f of h[ev] || []) await f(x); },
+  };
+  return page;
+}
+function fakeReq(url, type = 'script') {
+  const req = { done: null, url: () => url, method: () => 'GET', resourceType: () => type, headers: () => ({ 'user-agent': 'x' }),
+    isInterceptResolutionHandled: () => !!req.done,
+    continue: async (o) => { req.done = ['continue', o]; }, abort: async () => { req.done = ['abort']; },
+    respond: async (o) => { req.done = ['respond', o]; } };
+  return req;
+}
+const fakeRes = (req, headers = { 'content-type': 'text/javascript', 'cache-control': 'private, max-age=600', 'server-timing': 'a\nb', 'content-encoding': 'gzip' }) =>
+  ({ request: () => req, status: () => 200, headers: () => headers, buffer: async () => Buffer.from('console.log(1)') });
+
+test('guardPage: a second page gets an lg.com script from the shared cache without a slot; tracking is blocked', async () => {
+  const r = fresh(); r._reset();
+  const JS = 'https://www.lg.com/_ncms/asia/packages/site.js';
+  const a = fakePage(), b = fakePage();
+  await r.guardPage(a); await r.guardPage(b);
+  const q1 = fakeReq(JS);
+  await a.emit('request', q1);
+  assert.equal(q1.done[0], 'continue');
+  await a.emit('response', fakeRes(q1));
+  const started = r.stats().started;
+  const q2 = fakeReq(JS);
+  await b.emit('request', q2);
+  assert.equal(q2.done[0], 'respond');
+  assert.equal(r.stats().started, started);   // lg.com 에 가지 않았다
+  assert.equal(q2.done[1].body.toString(), 'console.log(1)');
+  assert.deepEqual(Object.keys(q2.done[1].headers).sort(), ['cache-control', 'content-type']);   // 여러 줄 · 압축 머리는 뺀다
+  for (const u of ['https://eu.sst.lg.com/g/collect?v=2', 'https://www.lg.com/p8qqb33/as/x', 'https://www.googletagmanager.com/gtm.js']) {
+    const t = fakeReq(u, 'fetch'); await a.emit('request', t); assert.equal(t.done[0], 'abort', u);
+  }
+  const doc = fakeReq('https://www.lg.com/th/p/', 'document'); await a.emit('request', doc);
+  assert.equal(doc.done[0], 'continue');   // 문서는 담지 않는다
+});
+
+test('guardPage: a page that closes before its file arrives does not leave other pages waiting', async () => {
+  const r = fresh(); r._reset();
+  const IMG = 'https://www.lg.com/content/dam/a.jpg';
+  const a = fakePage(), b = fakePage();
+  await r.guardPage(a); await r.guardPage(b);
+  await a.emit('request', fakeReq(IMG, 'image'));   // a 가 받기 시작
+  await a.emit('close');                            // 응답 전에 닫힘
+  const q = fakeReq(IMG, 'image'), t0 = Date.now();
+  await b.emit('request', q);
+  assert.equal(q.done[0], 'continue');
+  assert.ok(Date.now() - t0 < 2000);
+});
+
+test('LG_ASSET_CACHE_MB=0 turns the shared cache off', async () => {
+  process.env.LG_ASSET_CACHE_MB = '0';
+  try {
+    const r = fresh(); r._reset();
+    const p = fakePage(); await r.guardPage(p);
+    const q = fakeReq('https://www.lg.com/x.js'); await p.emit('request', q); await p.emit('response', fakeRes(q));
+    assert.equal(r.assetStats().items, 0);
+  } finally { delete process.env.LG_ASSET_CACHE_MB; }
 });

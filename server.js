@@ -2422,9 +2422,18 @@ app.get('/api/v1/lg-fetch', async (req, res) => {
 //   POST /api/v1/lg-slot → { id } (자리를 받을 때까지 기다린다) · POST /api/v1/lg-slot/done { id, status, retryAfter } · 90초 안에 안 돌려주면 저절로 돌려받음
 const lgSlots = new Map(); let lgSlotSeq = 0;
 const localOnly = (req) => /^(::ffff:)?127\.0\.0\.1$|^::1$/.test(String(req.socket.remoteAddress || '')) && !req.headers['x-forwarded-for'];
+//   다른 CLIA 프로세스(스테이징 · 재배포 중 이전 서버)도 토큰(LG_GATE_TOKEN)이 맞으면 이 줄에 선다 — lg.com 화이트리스트(고정 IP 3개 합쳐 초당 10회)를 한 줄로 센다 (2026-12-19)
+const gateReq = (req) => !localOnly(req) && require('./lg-rate').gateAllowed(req);
 app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => {
-  if (!localOnly(req)) return res.status(403).end();
-  const release = await require('./lg-rate').acquire();
+  const remote = gateReq(req);
+  if (!localOnly(req) && !remote) return res.status(403).end();
+  // 기다리다 연결이 끊기면(파이썬 쪽 캡처가 닫힘 · 프로세스가 끝남) 줄에서 바로 뺀다 — 예전엔 끊긴 요청도 차례가 오면 초당 상한의 자리를 하나씩 썼다 (2026-12-18)
+  const ac = new AbortController();
+  res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+  let release;
+  const lr = require('./lg-rate'), take = remote ? lr.acquireHere : lr.acquire;   // 다른 프로세스가 맡긴 것은 이 서버의 줄에서 (다시 넘기지 않는다)
+  try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal }); }
+  catch (e) { if (e.aborted) return; throw e; }   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py) · high: 벌크 Check (2026-12-18)
   const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
   if (t.unref) t.unref();
   lgSlots.set(id, (status, ra) => { clearTimeout(t); release(status, ra); });
@@ -2432,7 +2441,7 @@ app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => 
   res.json({ id });
 });
 app.post('/api/v1/lg-slot/done', express.json({ limit: '4kb' }), (req, res) => {
-  if (!localOnly(req)) return res.status(403).end();
+  if (!localOnly(req) && !gateReq(req)) return res.status(403).end();
   const b = req.body || {}, f = lgSlots.get(String(b.id || ''));
   if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter)); }
   res.json({ ok: !!f });
