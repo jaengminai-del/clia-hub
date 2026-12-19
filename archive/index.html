@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/shared/clia-net.js"></script><!-- 배포 중 끊김 · 502 · 503 은 2분까지 다시 보냄 — 캡처 · 첨부가 멈추지 않게 (2026-12-19) -->
 <title>PDP Clinic</title>
 <script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 숫자 칸 · 카드는 데이터가 온 뒤에 -->
 <link rel="icon" href="/shared/assets/clia-icon.svg">
@@ -545,17 +546,32 @@ body.no-run #fix,body.no-run .cd .ck,body.no-run #xup,body.no-run #ups button[da
       return;
     }
   }
-  function send(f) {
+  function sendOnce(f) {
     return new Promise((ok) => {
       const x = new XMLHttpRequest();
       x.open('POST', `/api/v1/archive/upload?name=${encodeURIComponent(f.name)}&country=${S.country}&market=${S.market}`);
       x.setRequestHeader('Content-Type', 'application/octet-stream');
       x.upload.onprogress = (e) => { if (e.lengthComputable) prog(f.name, e.loaded / e.total); };
       x.upload.onload = () => prog(f.name, null);   // 다 보냄 — 서버가 기록 · 진단하는 동안
-      x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (_) {} ok(d); };
-      x.onerror = () => ok({ status: 'skip', code: 'network' });
+      x.onload = () => {
+        let d = {}; try { d = JSON.parse(x.responseText); } catch (_) {}
+        const N = window.CliaNet;   // 배포 중 Railway 502 · 503 · 504 (또는 warming_up) — 앱의 답이 아니다
+        ok(N && N.isRestart(x.status, x.getResponseHeader('content-type'), d.code) ? { status: 'skip', code: 'network', restart: true } : d);
+      };
+      x.onerror = () => ok({ status: 'skip', code: 'network', restart: true });
       x.send(f);
     });
+  }
+  // 서버를 새로 배포하는 동안 끊겨도 (2026-12-19 장혁님 「서버 머지와 상관없이 파일 첨부 멈추거나 오류 나지 않게」) 2분까지 다시 올린다.
+  //   이미 기록된 뒤에 끊겼으면 다시 올린 답이 same_file — 그것은 성공으로 본다 (uploadFile)
+  async function send(f) {
+    const t0 = Date.now(), grace = (window.CliaNet && CliaNet.GRACE_MS) || 120000;
+    for (let tries = 0, wait = 1000; ; tries++, wait = Math.min(wait * 2, 8000)) {
+      const d = await sendOnce(f);
+      if (!d.restart || Date.now() - t0 > grace) return { ...d, retried: tries > 0 };
+      prog(f.name, null);
+      await new Promise((r) => setTimeout(r, wait));
+    }
   }
   async function uploadFile(f) {
     if (RO || !f) return;
@@ -565,6 +581,8 @@ body.no-run #fix,body.no-run .cd .ck,body.no-run #xup,body.no-run #ups button[da
     const d = await send(f);
     $('up').textContent = T.up; $('up').disabled = false;
     const name = `<bdi>${esc(d.fileName || f.name)}</bdi>`;
+    // 끊겨서 다시 올렸더니 「같은 파일」 = 첫 번째가 이미 기록됨 → 성공
+    if (d.retried && d.code === 'same_file') { reset(); await load().catch(() => {}); showRes('ok', `✓ ${name}`); return; }
     if (d.status === 'recorded' || d.status === 'status-list') {
       if (d.market && d.market !== S.market) S.market = d.market;
       reset(); await load();

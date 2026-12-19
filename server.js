@@ -10,6 +10,7 @@ const MEDIA_PAIR_SRC = require('fs').readFileSync(require('path').join(__dirname
 const app = express();
 // file:// 포함 모든 origin 허용 (CORS)
 app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: false }));
+app.use(require('./drain').middleware); // 재배포 (2026-12-19): 받고 있는 요청(파일 첨부 · 캡처 시작 등)을 마친 뒤에 서버가 끝난다
 app.use(express.json({ limit: '50mb' }));
 app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검사 (2026-12-02, AUTH_MODE=off|soft|on — 기본 off 는 지금과 같다. 표는 auth/roles.js). ACCOUNTS=on 이 아니면 계정 기능 전체가 꺼진다 (2026-12-03)
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
@@ -3092,6 +3093,8 @@ app.get('/media/bundles/:id/:file', async (req, res) => {
 ────────────────────────────────────────── */
 const FULLSHOT_DIR = require('path').join(__dirname, 'media-cache', 'fullshot');
 const fullshotJobs = new Map();   // key → { status, error }
+// 재배포 (2026-12-19): 찍고 있는 캡처는 이전 서버가 마치고(버킷에 올리고) 끝낸다 — 예전엔 기다리지 않아 캡처가 사라지고 새 서버에서 처음부터 다시 찍었다
+require('./drain').register({ name: 'fullshot', pause: () => {}, busy: () => [...fullshotJobs.values()].filter((j) => j.status === 'pending').length });
 const fullshotKey = (url) => require('crypto').createHash('sha1').update(String(url).trim().replace(/\/+$/, '').toLowerCase()).digest('hex').slice(0, 20);
 const isLgUrl = (u) => typeof u === 'string' && /^https:\/\/(www\.)?lg\.com\//i.test(u.trim());
 
@@ -3130,7 +3133,7 @@ function putFullshotMeta(key, m) {
   fs.mkdirSync(FULLSHOT_DIR, { recursive: true });
   fs.writeFileSync(path.join(FULLSHOT_DIR, `${key}.json`), JSON.stringify(m));
   fullshotMetaCache.delete(key);
-  sliceStore.putBuffer(`media-fullshot/${key}.json`, Buffer.from(JSON.stringify(m)), 'application/json').catch((e) => console.warn('[fullshot] 기록 버킷 업로드 실패', e.message));
+  require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.json`, Buffer.from(JSON.stringify(m)), 'application/json').catch((e) => console.warn('[fullshot] 기록 버킷 업로드 실패', e.message)));
 }
 // 카테고리만 옮긴 제품(주소 마지막 부분 = 모델이 같음)은 없어진 것이 아니다 — 예전 판단 기록도 이렇게 다시 본다
 const lastSeg = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase().split('/').pop();
@@ -3250,13 +3253,13 @@ function startFullshot(url, key, via = '', high = false) {   // via 'direct': �
         fs.writeFileSync(boxesAbs, JSON.stringify({ ...bx, jpg_bytes: fs.statSync(abs).size }));
         fs.rmSync(tmpBoxes, { force: true });
       } catch (_) { fs.renameSync(tmpBoxes, boxesAbs); }
-      sliceStore.putBuffer(`media-fullshot/${key}.boxes.json`, fs.readFileSync(boxesAbs), 'application/json').catch((e) => console.warn('[fullshot] 위치 기록 버킷 업로드 실패', e.message));
+      require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.boxes.json`, fs.readFileSync(boxesAbs), 'application/json').catch((e) => console.warn('[fullshot] 위치 기록 버킷 업로드 실패', e.message)));
     } else fs.rmSync(boxesAbs, { force: true });   // 새 캡처(Firecrawl 등)에 맞지 않는 예전 위치 기록은 지운다
     putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs) });
     fullshotJobs.set(key, { status: 'ready' });
     console.log(`[fullshot] ${url} → ${meta.width}x${meta.height} ${Math.round(meta.bytes / 1024)}KB ${meta.seconds}s`);
     require('./production/hooks').shot(url, { key, w: meta.width, h: meta.height, via: meta.via || '' });   // 제작 기록 (1b — 있는 채널 기록에만)
-    await sliceStore.putBuffer(`media-fullshot/${key}.jpg`, fs.readFileSync(abs), 'image/jpeg').catch((e) => console.warn('[fullshot] 버킷 업로드 실패', e.message));
+    await require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.jpg`, fs.readFileSync(abs), 'image/jpeg').catch((e) => console.warn('[fullshot] 버킷 업로드 실패', e.message)));
   });
 }
 

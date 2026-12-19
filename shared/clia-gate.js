@@ -18,7 +18,7 @@
   var seen = ''; try { seen = sessionStorage.getItem(KEY) || ''; } catch (_) {}
   var mePromise = null, decided = false;
   function me(fresh) {
-    if (!mePromise || fresh) mePromise = fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+    if (!mePromise || fresh) mePromise = fetch('/api/v1/auth/me', { credentials: 'same-origin', cliaGrace: 0 }).then(function (r) { return r.json(); });
     return mePromise;
   }
   function open() { root.classList.remove('cg-auth', 'cg-cold'); }

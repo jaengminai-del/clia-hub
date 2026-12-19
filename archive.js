@@ -381,6 +381,8 @@ function checkLater(market, cc, pids) {
     .finally(() => { const n = (checkingMc.get(mc) || 1) - 1; if (n > 0) checkingMc.set(mc, n); else checkingMc.delete(mc); });
   checks.add(p); p.finally(() => checks.delete(p));
 }
+// 재배포 (drain.js, 2026-12-19): 올린 엑셀의 이미지 확인을 이전 서버가 마치고 끝낸다 — 예전엔 기다리지 않아 확인이 중간에 사라졌다
+require('./drain').register({ name: 'archive-check', pause: () => {}, busy: () => checks.size });
 /** 테스트 · 화면: 뒤에서 하던 이미지 확인이 끝날 때까지 */
 const checksSettled = async () => { while (checks.size) await Promise.all([...checks]); };
 
@@ -1395,7 +1397,8 @@ async function summary(o) {
   return { total: kept.length, groups, rail, secs, status: s.status, statuses: s.statuses, dataAt: s.dataAt, base, combos, pct: percents(combos, kept.length),
     ...(await uploadHistory(o.market, o.country)),
     width: CLINIC.WIDTH[o.market] || 873, textRule: ruleOf(o.country).text, railKeys: Object.values(RAIL).flat().filter((k) => keys.includes(k) || (k === 'small' && keys.includes('smallish')) || (k === 'blurry' && keys.includes('softish'))),
-    notInLatest, checking: checkingOf(o.market, o.country) };
+    // 재배포 중 (2026-12-19): 이전 서버가 아직 이미지를 재고 있을 수 있다 — 끝날 때까지 「확인 중」 (화면이 숫자를 너무 일찍 굳히지 않게)
+    notInLatest, checking: checkingOf(o.market, o.country) || await require('./drain').peerDraining().catch(() => false) };
 }
 function percents(counts, total) {
   const pct = Object.fromEntries(Object.keys(counts).map((k) => [k, total ? Math.round((counts[k] * 100) / total) : 0]));

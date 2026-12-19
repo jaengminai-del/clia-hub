@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="/shared/clia-net.js"></script><!-- 배포 중 끊김 · 502 · 503 은 2분까지 다시 보냄 — 캡처 · 첨부가 멈추지 않게 (2026-12-19) -->
 <title>CLIA · Review</title>
 <script src="/shared/clia-flags.js"></script><!-- reviewHide: 나라별로 이 화면 잠시 숨김 (2026-12-15) -->
 <script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 목록 · 탭 숫자는 데이터가 온 뒤에 -->
@@ -499,6 +500,10 @@ async function fetchItems(start){
       if(NOPREP)start=false;   // 준비 권한(review.prepare)이 없으면 시작하지 않는다 — 403 을 만들지 않게 (2026-12-10)
       if(start&&j.state==='ready'&&j.data&&(j.data.missing||[]).length){await api(`/api/v1/review/item/${encodeURIComponent(slug)}/prepare`,{channel:ch,force:true});j={...j,state:'pending',job:{step:'queued'}};}
       if(start&&(j.state==='none'||(j.state==='pending'&&j.job&&j.job.bg))){   // 미리 준비 차례를 기다리던 것은 사람 차례(맨 앞)로
+        await api(`/api/v1/review/item/${encodeURIComponent(slug)}/prepare`,{channel:ch});j={...j,state:'pending',job:{step:'queued'}};}
+      // 재배포로 서버가 기다리던 준비를 잃음 (2026-12-19 장혁님 「서버 머지와 상관없이 캡쳐 멈추지 않게」): 「준비 중」이던 것이 「없음」이 되면
+      //   다시 맡긴다 — 예전엔 조회를 멈추고 화면이 「대기」에서 그대로 섰다
+      if(!start&&!NOPREP&&!CMPO&&j.state==='none'&&C&&C.p.slug===slug&&C.st[ch]&&C.st[ch].state==='pending'){
         await api(`/api/v1/review/item/${encodeURIComponent(slug)}/prepare`,{channel:ch});j={...j,state:'pending',job:{step:'queued'}};}
       if(!C||C.p.slug!==slug)return;
       C.st[ch]=j;C.err[ch]='';if(j.data)C.d[ch]=j.data;C.p.approval=j.approval;S.gate=!!j.gate;C.lgNo=j.lgNoFeature||null;
