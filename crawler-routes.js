@@ -172,6 +172,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
   //   예전엔 크롤만 이 값이 없어 같은 그림을 크롤 안에서 한 번, 썸네일에서 또 한 번 lg.com 에서 받았다 (bundle · review · 슬라이스는 이미 쓰고 있었다)
   const env = { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${process.env.PORT || 3001}/api/v1/img-cache?url=` };
   if (geminiKey) env.GEMINI_API_KEY = geminiKey; // BYOK
+  if ((jobs.get(jobId) || {}).low) env.CLIA_LG_LOW = '1';   // 미리 크롤 — lg.com 은 낮은 우선순위 줄로 (사람이 기다리는 요청 먼저)
   // 검토 화면 법인(th · sg)은 크롤이 끝나면 뒤에서 lg.com 을 직접 캡처(컴포넌트 기록 포함)하므로, 크롤의 Firecrawl 요청에서는 캡처를 받지 않는다
   //   → 빌더에 필요한 HTML 만 빨리 받고(스크롤 23번 · 전체 화면 캡처 생략) 바로 빌더로 (2026-11-25 사용자 결정)
   if (willCrawlCapture(url) && process.env.CRAWL_FIRECRAWL_SHOT !== '1') env.CRAWL_FIRECRAWL_SHOT = '0';
@@ -209,7 +210,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
     job.exited = true;
     if (!ok) return;
     publishPageShot(url, out);
-    crawlCapture(url, slug);   // 검토용 캡처 · 검토 준비는 뒤에서 (빌더를 기다리게 하지 않음)
+    if (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') crawlCapture(url, slug);   // 검토용 캡처 · 검토 준비는 뒤에서 (빌더를 기다리게 하지 않음) — 미리 크롤은 기본으로 안 함 (lg.com 요청을 아낀다)
     require('./img-thumb').ensureMirror(path.join(out, 'mirror.json'))   // 허브 Feature 탭 썸네일을 미리 (처음 여는 사람도 바로)
       .catch((e) => console.warn('[img-thumb] 미리 만들기 실패', slug, e.message));
     const tCrawl = Date.now() / 1000 - job.startedAt;
@@ -219,7 +220,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
         job.post = false;
         const tAll = Date.now() / 1000 - job.startedAt;
         require('./bulk-eta').record('crawl', tAll);   // 벌크 예상 시간 (bulk-eta.js) — 운영의 최근 실제 크롤 시간
-        console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) ? ' · 검토 캡처 · 준비는 뒤에서' : ''}`);
+        console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) && (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') ? ' · 검토 캡처 · 준비는 뒤에서' : ''}${job.low ? ' (미리 크롤)' : ''}`);
         // 크롤 결과를 버킷에 보관 (재배포해도 유지)
         store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`));
       });
@@ -370,7 +371,8 @@ function settlePrev(out, ok) {
 }
 
 // 크롤 작업 등록 → { jobId, cached }. 캐시(mirror.json)가 있으면 파이프라인 없이 즉시 완료.
-function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0 } = {}) {
+// low: 뒤에서 미리 크롤 (precrawl.js, 2026-12-19) — lg.com 은 낮은 우선순위 줄로 · 끝난 뒤 lg.com 캡처 · 검토 준비는 하지 않는다 (CLIA_PRECRAWL_CAPTURE=1 이면 함)
+function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0, low = false } = {}) {
   url = cleanUrl(url);
   const slug = slugify(url);
   const out = path.join(OUT_DIR, slug);
@@ -395,7 +397,7 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   // 서버 전체 줄 (proc-slot.js, H18 — 2026-12-07): 크롤도 띄우기 전에 자리를 잡는다. 기다리는 동안은 '대기' —
   //   지난 결과는 띄우는 순간에 .prev 로 옮긴다 (줄에서 기다리는 동안 허브 목록 · 빌더에서 사라지지 않게)
   const jobId = 'job_' + crypto.randomBytes(6).toString('hex');
-  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true });
+  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true, ...(low ? { low: true } : {}) });
   require('./proc-slot').run('crawl', () => new Promise((done) => {
     const job = jobs.get(jobId);
     job.queued = false;
@@ -801,7 +803,11 @@ module.exports.crawl = crawl;
 module.exports._prev = { stashPrev, settlePrev, PREV };
 module.exports.cleanUrl = cleanUrl;
 module.exports.slugify = slugify;
-module.exports.crawlingNow = crawlingNow;   // 다시 크롤 중이면 페이지 생성이 기다린다 (server.js /api/ebay-generate, H7)
+module.exports.crawlingNow = crawlingNow;
+// 미리 크롤(precrawl.js)이 사람의 크롤을 앞지르지 않게 — 사람이 띄운 크롤(대기 · 실행 · 마무리) 수 · 작업 상태
+module.exports.peopleCrawling = () => [...jobs.values()].filter((j) => !j.low && (j.queued || (j.proc && !j.exited) || j.post)).length;
+module.exports.jobOf = (id) => jobs.get(id);
+module.exports.startCrawl = startCrawl;   // 다시 크롤 중이면 페이지 생성이 기다린다 (server.js /api/ebay-generate, H7)
 module.exports.stripNonContent = stripNonContent;
 module.exports.productSummary = productSummary;
 module.exports.countryOf = countryOf;   // 제품 등록하기: 행마다 URL 로 법인 (admin-imports.js)   // 벌크 엑셀 SKU 연결 (bulk-routes.js)

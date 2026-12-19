@@ -2410,7 +2410,8 @@ app.get('/api/v1/lg-fetch', async (req, res) => {
   if (!lf.isLg(url) || !/^https:\/\//.test(url)) return res.status(400).send('lg.com https only');
   try {
     // fc=0: Firecrawl 마지막 폴백 없이 (PDP 직접 1순위 — 파이프라인이 Firecrawl 을 따로 마지막에 부른다, 2026-12-14)
-    const r = req.query.kind === 'image' ? await lf.binary(url) : await lf.page(url, { headOnly: req.query.head === '1', fallback: req.query.fc !== '0' });
+    const low = req.query.low === '1';   // 미리 크롤 (CLIA_LG_LOW, 2026-12-19) — 낮은 우선순위 줄로
+    const r = req.query.kind === 'image' ? await lf.binary(url, { low }) : await lf.page(url, { headOnly: req.query.head === '1', fallback: req.query.fc !== '0', low });
     res.set({ 'X-LG-Status': String(r.statusCode || 0), 'X-LG-Url': encodeURI(r.url || url), 'X-LG-Via': r.via || '', 'Content-Type': r.contentType || 'application/octet-stream' });
     res.status(200).send(r.buf || Buffer.from(r.html || '', 'utf8'));
   } catch (e) { res.status(502).send(String(e.message || e)); }
@@ -2435,6 +2436,7 @@ app.post('/api/v1/lg-slot/done', express.json({ limit: '4kb' }), (req, res) => {
   res.json({ ok: !!f });
 });
 app.get('/api/v1/lg-slot/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./lg-rate').stats()); });
+app.get('/api/v1/precrawl/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./precrawl').stats()); });   // 뒤에서 미리 크롤 (CLIA_PRECRAWL=1)
 app.get('/api/proxy-image', async (req, res) => {
   const imageUrl = req.query.url;
   if (!imageUrl) return res.status(400).send('Missing url param');
@@ -3349,10 +3351,12 @@ app.listen(PORT, () => {
       // 이전 서버가 아직 마무리 중이면 끝난 뒤에 (drain.js — 같은 행을 두 서버가 동시에 하지 않게)
       .finally(() => require('./drain').gate().then(() => require('./bulk-jobs').resumeAll()).catch((e) => console.warn('[bulk] resume', e.message))
         // 끝나지 않은 벌크 업로드 매칭 (Check, 2026-12-17) — 화면이 조회하지 않아도 끝까지
-        .then(() => require('./bulk-routes').resumeUploads()).catch((e) => console.warn('[bulk] upload resume', e.message)));
+        .then(() => require('./bulk-routes').resumeUploads()).catch((e) => console.warn('[bulk] upload resume', e.message))
+        .finally(() => require('./precrawl').start()));   // 뒤에서 미리 크롤 — CLIA_PRECRAWL=1 일 때만 (제품 목록을 다 받은 뒤 · 이전 서버 마무리 뒤)
   } else {
     require('./bulk-jobs').resumeAll().catch((e) => console.warn('[bulk] resume', e.message));
     require('./bulk-routes').resumeUploads().catch((e) => console.warn('[bulk] upload resume', e.message));
+    require('./precrawl').start();
   }
   // 어드민 제품 등록하기 이어 하기 (2026-12-03, admin-imports.js) — ACCOUNTS on 일 때만 · 제품 목록 동기화와 이전 서버 마무리를 기다린 뒤
   require('./admin-imports').resumeAll().catch((e) => console.warn('[import] resume', e.message));

@@ -44,3 +44,23 @@ def test_held_slot_skips_the_line_once(monkeypatch):
     asyncio.run(job())
     takes = [b for b in sent if "id" not in b]
     assert takes == [{"low": True}]   # 두 번째 요청만 줄을 섰다
+
+
+def test_precrawl_process_takes_every_slot_in_the_low_lane(monkeypatch):
+    """미리 크롤(precrawl.js)이 띄운 크롤은 CLIA_LG_LOW=1 — 스레드에서 온 요청도 낮은 줄로 (2026-12-19)"""
+    import threading
+    sent = []
+    monkeypatch.setenv("CLIA_LG_SLOT", "http://127.0.0.1:1/api/v1/lg-slot")
+    monkeypatch.setenv("CLIA_LG_LOW", "1")
+    monkeypatch.setattr(lg_rate, "_post", lambda url, body, timeout: sent.append(body) or {"id": "1"})
+
+    def get():
+        with lg_rate.slot("https://www.lg.com/th/a.jpg"):
+            pass
+
+    t = threading.Thread(target=get)
+    t.start()
+    t.join()
+    get()
+    takes = [b for b in sent if "id" not in b]
+    assert takes == [{"low": True}, {"low": True}]

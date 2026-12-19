@@ -106,7 +106,7 @@ def _server(url: str, kind: str, head_only: bool, firecrawl: bool = True):
     if not base:
         return None
     try:
-        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}{'' if firecrawl else '&fc=0'}",
+        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}{'' if firecrawl else '&fc=0'}{'&low=1' if os.environ.get('CLIA_LG_LOW') == '1' else ''}",
                          headers=internal_headers(), timeout=180)
         if r.status_code != 200:
             return None

@@ -134,7 +134,7 @@ def take(high: bool | None = None) -> str | None:
         for _ in range(3):
             try:
                 hi = HIGH.get() if high is None else high
-                return str(_post(base, {"low": True} if LOW.get() else {"high": True} if hi else {}, 300).get("id") or "")
+                return str(_post(base, {"low": True} if (LOW.get() or os.environ.get("CLIA_LG_LOW") == "1") else {"high": True} if hi else {}, 300).get("id") or "")
             except Exception:
                 time.sleep(1)
         # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게
