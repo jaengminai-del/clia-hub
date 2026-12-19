@@ -43,6 +43,9 @@ class Route:
 
 
 class Ctx:
+    def on(self, event, fn):   # 맥락이 닫히면 (guard_context 가 기다리던 요청을 줄에서 뺀다)
+        self.closed = fn
+
     async def route(self, pattern, handler):
         self.handler = handler
 
@@ -51,6 +54,11 @@ def setup(monkeypatch):
     sent = []
     monkeypatch.setenv("CLIA_LG_SLOT", "http://127.0.0.1:1/api/v1/lg-slot")
     monkeypatch.setattr(lg_rate, "_post", lambda url, body, timeout: sent.append(body) or {"id": "1"})
+
+    async def apost(url, body, timeout=300):   # 비동기 자리 받기 (2026-12-18 — asyncio 연결)
+        sent.append(body)
+        return {"id": "1"}
+    monkeypatch.setattr(lg_rate, "_apost", apost)
     Route.fetches = 0
     return sent
 

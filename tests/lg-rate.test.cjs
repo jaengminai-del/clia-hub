@@ -166,3 +166,19 @@ print(m, len(ts))`;
   assert.equal(n, 40, r.stderr);
   assert.ok(m <= 8, `max ${m} in 1s`);
 });
+
+test('a waiter whose caller hung up leaves the line and uses no start (lg-slot: closed Python capture, 2026-12-18)', async () => {
+  const r = fresh(); r._reset();
+  const held = await Promise.all(Array.from({ length: 6 }, () => r.acquire()));   // 6 자리 모두 사용 중
+  const ac = new AbortController();
+  const gone = Array.from({ length: 20 }, () => r.acquire({ signal: ac.signal }).then(() => 'got', (e) => (e.aborted ? 'aborted' : 'err')));
+  const live = r.acquire();
+  ac.abort();
+  assert.deepEqual([...new Set(await Promise.all(gone))], ['aborted']);
+  const before = r.stats().started;
+  held[0](200);
+  (await live)(200);
+  assert.equal(r.stats().started, before + 1);   // 끊긴 20개는 자리를 쓰지 않고 다음 산 요청이 바로
+  for (const h of held.slice(1)) h(200);
+  assert.ok(r.stats().dropped >= 20);
+});

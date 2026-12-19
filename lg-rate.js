@@ -17,6 +17,7 @@
  *                           opts.high: 사람이 화면에서 기다리는 요청 (벌크 Check 업로드의 사이트맵 · 페이지 확인 — 2026-12-18).
  *                             보통 줄보다 먼저 (속도 · 동시 상한은 그대로 함께 센다). 운영 2026-12-18: PDP Clinic 미리 준비 캡처가
  *                             페이지마다 lg.com 하위 요청 수백 개로 보통 줄을 늘 채워, 업로드 60행의 페이지 확인이 25분 넘게 걸렸다
+ *                           opts.signal: AbortSignal — 자리를 받기 전에 abort 되면 줄에서 빠진다 (자리를 쓰지 않는다)
  *                           opts.maxWaitMs: 그 안에 자리를 못 받으면 줄에서 빠지고 queueTimeout 오류 (빠진 요청은 lg.com 에 가지 않는다)
  *   run(url, fn)          → fn() 을 줄 안에서 (결과의 status · headers 를 보고 쉬기)
  *   isLgHost(url)         → lg.com · *.lg.com · LG 이미지 호스트
@@ -131,6 +132,19 @@ function acquire(opts) {
         reject(Object.assign(new Error(`lg.com queue wait over ${maxWait}ms`), { queueTimeout: true, waitedMs: now() - w.at }));
         pump();
       }, maxWait);
+    }
+    if (o.signal) {   // 부른 쪽이 그만 기다림(예: 파이썬 캡처가 닫혀 연결을 끊음) — 줄에서 빠진다. 자리(초당 상한)를 쓰지 않는다 (2026-12-18)
+      const drop = () => {
+        const i = line.indexOf(w);
+        if (i < 0) return;
+        line.splice(i, 1);
+        if (w.timer) clearTimeout(w.timer);
+        st.dropped = (st.dropped || 0) + 1;
+        reject(Object.assign(new Error('lg.com queue wait aborted'), { aborted: true }));
+        pump();
+      };
+      if (o.signal.aborted) { drop(); return; }
+      o.signal.addEventListener('abort', drop, { once: true });
     }
     line.push(w);
     pump();
