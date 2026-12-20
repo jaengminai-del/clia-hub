@@ -1,7 +1,7 @@
 // 메일 다크 모드 (2026-12-03): Outlook 다크 테마에서 제목 · 소개 글이 흰 바탕 흰 글자로 깨진 건.
 //   (a) <style> 에 태그 선택자 · 색을 박는 !important 가 없다
 //   (b) Outlook 다크 모의(인라인 색 뒤집기 + body→div) 뒤에도 글자 · 바탕 대비 4.5:1 이상 — 메일 종류 · 언어마다
-//   (c) 로고 그림에 흰 둥근 바탕 · (d) 만료 시각은 받는 사람 법인 시간대 (모르면 남은 시간)
+//   (c) 로고 그림은 투명 — 흰 바탕 없음 (2026-12-10 장혁님) · (d) 만료 시각은 받는 사람 법인 시간대 (모르면 남은 시간)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const zlib = require('zlib');
@@ -98,11 +98,25 @@ function pngPixels(buf) {
   return { w, h, at: (x, y) => [...out.subarray(y * stride + x * bpp, y * stride + x * bpp + 4)] };
 }
 
-test('(c) the logo has a white rounded background baked in, shown at 66×32 from the CID attachment', () => {
+test('(c) the logo has no white background (2026-12-10 장혁님): transparent around the mark, the LG symbol and grey wordmark stay visible in light and in Outlook dark; shown at 66×32 from the CID attachment', () => {
   const png = pngPixels(fs.readFileSync(path.join(__dirname, '..', 'shared', 'assets', 'lg-logo-mail.png')));
-  assert.deepEqual([png.w, png.h], [198, 96]);
-  assert.equal(png.at(0, 0)[3], 0, 'rounded corner stays transparent');
-  for (const [x, y] of [[6, 48], [99, 4], [99, 91], [191, 48]]) assert.deepEqual(png.at(x, y), [255, 255, 255, 255], `white edge at ${x},${y}`);
+  assert.deepEqual([png.w, png.h], [198, 96], 'same size, so the header does not move');
+  // 마크 밖(가장자리 · 글자 사이)은 투명 — 흰 판 없음
+  for (const [x, y] of [[0, 0], [6, 48], [99, 4], [99, 91], [191, 48], [197, 95], [150, 20]]) assert.equal(png.at(x, y)[3], 0, `transparent at ${x},${y}`);
+  let white = 0, grey = null, red = 0;
+  for (let y = 0; y < png.h; y++) for (let x = 0; x < png.w; x++) {
+    const [r, g, b, a] = png.at(x, y);
+    if (a < 250) continue;
+    if (r === 165 && g === 0 && b === 52) red++;
+    if (r > 245 && g > 245 && b > 245) { white++; assert.ok(x < 16 + 72, `white only inside the LG symbol (the face), not at ${x},${y}`); }
+    if (x > 100 && r === g && g === b && r < 200) grey = '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join('');
+  }
+  assert.ok(red > 2000, 'red LG symbol'); assert.ok(white > 0 && white < 600, 'white face inside the symbol only');
+  assert.equal(grey, '#6b6b6b', 'grey wordmark (LG brand grey)');
+  // 글자색이 아니라 그림이라 3:1 (WCAG 1.4.11). 밝은 머리 = 흰 바탕, Outlook 다크 = 모의가 머리 칸을 바꾸는 색
+  const lightBg = '#ffffff', darkBg = sim.darkBg(lightBg);
+  assert.ok(sim.contrast(grey, lightBg) >= 3 && sim.contrast(grey, darkBg) >= 3, `wordmark ${sim.contrast(grey, lightBg).toFixed(2)} / ${sim.contrast(grey, darkBg).toFixed(2)}`);
+  assert.ok(sim.contrast('#a50034', darkBg) >= 1.5, 'red symbol (with its white face) reads on dark');
   const m = mail.build(job, { attached: true });
   assert.match(m.html, /<img src="cid:clia-lg-logo" width="66" height="32" alt="LG"/);
   assert.equal(m.attachments[0].content_id, mail.LOGO_CID);
