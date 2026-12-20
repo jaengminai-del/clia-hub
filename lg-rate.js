@@ -124,12 +124,27 @@ function rest(ms) {
   st.rests++; st.restMs += ms;
 }
 // 상태를 보고 쉬기: 429 · 503 · 막힌 403 → 모두 쉰다 (Retry-After 우선, 최대 120초)
+// 출구 IP (2026-12-20): 운영 컨테이너마다 lg.com 403 이 갈렸다 (같은 코드 · 같은 속도인데 새 컨테이너 3개 중 2개가 모든 요청 403).
+//   LG 에 보낸 고정 IP 3개와 대조하려고 이 컨테이너가 나가는 IP 를 로그에 — 시작할 때 한 번 · 403 이 연달아 올 때 (10분에 한 번까지).
+//   LG_EGRESS_IPS (쉼표 — LG 에 보낸 IP) 가 있으면 맞는지도 적는다. 확인은 api.ipify.org (lg.com 아님)
+let egressAt = 0;
+async function logEgress(why) {
+  if (process.env.NODE_ENV === 'test' || Date.now() - egressAt < 10 * 60 * 1000) return null;
+  egressAt = Date.now();
+  const ip = await require('./lg-probe').egressIp().catch(() => null);
+  const want = String(process.env.LG_EGRESS_IPS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const tag = !ip ? '모름 (ipify 실패)' : !want.length ? 'LG_EGRESS_IPS 없음 — 대조 못 함' : want.includes(ip) ? 'LG 허용 IP 맞음' : '⚠ LG 허용 IP 아님';
+  (ip && want.length && !want.includes(ip) ? console.warn : console.log)(`[egress] ${why}: 출구 IP ${ip || '?'} — ${tag}`);
+  return ip;
+}
+if (process.env.NODE_ENV !== 'test') { const t = setTimeout(() => { egressAt = 0; logEgress('시작'); }, 5000); if (t.unref) t.unref(); }
+
 function note(status, retryAfter) {
   const s = Number(status) || 0;
   if (s === 429 || s === 503 || s === 403) {
     minute[s] = (minute[s] || 0) + 1;
     strikes = Math.min(strikes + 1, 5);
-    if (strikes === 3) console.warn(`[lg-rate] lg.com ${s} 이 연달아 3번 — 쉬는 시간을 늘린다 (최대 60초). 403 이 이어지면 lg.com 이 이 서버의 IP 를 막은 것`);
+    if (strikes === 3) { console.warn(`[lg-rate] lg.com ${s} 이 연달아 3번 — 쉬는 시간을 늘린다 (최대 60초). 403 이 이어지면 lg.com 이 이 서버의 IP 를 막은 것`); logEgress(`lg.com ${s} 연달아`); }
     let ms = [5, 10, 20, 40, 60][strikes - 1] * 1000;
     const ra = retryAfter == null ? NaN : /^\d+$/.test(String(retryAfter).trim()) ? +retryAfter * 1000 : Date.parse(retryAfter) - now();
     if (Number.isFinite(ra) && ra > 0) ms = Math.min(120000, Math.max(ra, 1000));
@@ -380,4 +395,4 @@ function gateAllowed(req) {
   if (!tok || !got || tok.length !== got.length) return false;
   return require('crypto').timingSafeEqual(Buffer.from(tok), Buffer.from(got));
 }
-module.exports = { _minuteLine: minuteLine, UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };
+module.exports = { _minuteLine: minuteLine, _logEgress: logEgress, UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };

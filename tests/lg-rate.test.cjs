@@ -260,3 +260,10 @@ test('a minute line says how many lg.com requests went out, the busiest second a
   assert.equal(r._minuteLine(), null);                                  // 쓰고 나면 0 부터
   r._reset();
 });
+
+test('egress IP is logged at start and on a 403 streak (compared with LG_EGRESS_IPS)', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'lg-rate.js'), 'utf8');
+  assert.match(src, /if \(strikes === 3\) \{ console\.warn\([^]*?logEgress\(`lg\.com \$\{s\} 연달아`\); \}/);
+  assert.match(src, /setTimeout\(\(\) => \{ egressAt = 0; logEgress\('시작'\); \}, 5000\)/);
+  assert.match(src, /want\.includes\(ip\) \? 'LG 허용 IP 맞음' : '⚠ LG 허용 IP 아님'/);
+});
