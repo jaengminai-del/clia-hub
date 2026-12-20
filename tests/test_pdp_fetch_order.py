@@ -73,16 +73,45 @@ class FetchOrderTest(unittest.TestCase):
         self.assertEqual((md, html, raw), ("", PAGE, PAGE))
         self.assertEqual(P.LAST_VIA["via"], "direct")
 
-    def test_default_has_no_firecrawl_fallback(self):
-        """2026-12-19: Firecrawl 마지막 대체는 기본 끔 — 직접 받기가 안 되면 바로 실패하고, 사유에 lg_fetch 가 본 것을 붙인다"""
-        os.environ.pop("PDP_FIRECRAWL_FALLBACK")
+    def _default(self, why, fb=None):
+        os.environ.pop("PDP_FIRECRAWL_FALLBACK", None)
+        if fb is not None:
+            os.environ["PDP_FIRECRAWL_FALLBACK"] = fb
         c = Calls(direct_ok=False)
         import lg_fetch
-        with mock.patch.dict(lg_fetch.LAST, {"why": "server via cffi lg 403 · 0 bytes"}):
-            with self.assertRaises(RuntimeError) as e:
-                self.run_fetch(c)
+        with mock.patch.dict(lg_fetch.LAST, {"why": why}), mock.patch.object(lg_fetch, "fetch_html", lambda *a, **k: ("", 0, None)):
+            try:
+                return c, self.run_fetch(c), None
+            except RuntimeError as e:
+                return c, None, e
+
+    def test_default_firecrawl_only_when_lg_blocks(self):
+        """2026-12-20: lg.com 이 이 서버를 막으면(403 · 429) 기본으로 Firecrawl v2 — 404 · 그 밖의 실패에는 부르지 않는다 (유료)"""
+        c, got, _ = self._default("server via cffi lg 403 · 0 bytes")
+        self.assertEqual(c.log, [("direct", False), ("firecrawl", True)])
+        self.assertEqual(P.LAST_VIA["via"], "firecrawl")
+        c, _, e = self._default("server via cffi lg 404 · 749780 bytes")
         self.assertEqual(c.log, [("direct", False)])
-        self.assertIn("lg 403", str(e.exception)); self.assertNotIn("firecrawl", str(e.exception))
+        self.assertIn("lg 404", str(e)); self.assertNotIn("firecrawl", str(e))
+        c, _, e = self._default("server 500: worker died")
+        self.assertEqual(c.log, [("direct", False)])
+
+    def test_fallback_off_switch(self):
+        c, _, e = self._default("server via cffi lg 403 · 0 bytes · blocked", fb="0")
+        self.assertEqual(c.log, [("direct", False)])
+        self.assertIn("lg 403", str(e))
+
+    def test_firecrawl_sees_lg_404_and_stops(self):
+        """Firecrawl 이 받은 lg.com 상태가 404 면 다시 하지 않고 「lg 404」 — 크롤 실패 not_product · lg-gone.js 가 사라진 제품으로"""
+        c = Calls(direct_ok=False)
+        def fc(url, mobile=False, screenshot=False):
+            c.log.append(("firecrawl", screenshot))
+            return {"html": "<title>404</title>", "rawHtml": "<title>404</title>", "metadata": {"statusCode": 404}}
+        with mock.patch.object(P, "direct_fetch", c.direct), mock.patch.object(P, "firecrawl_scrape", fc):
+            with self.assertRaises(RuntimeError) as e:
+                P.fetch_product_html(URL)
+        self.assertEqual(c.log, [("direct", False), ("firecrawl", True)])
+        self.assertIn("firecrawl: lg 404 · page gone", str(e.exception))
 
     def test_direct_blocked_then_firecrawl_last(self):
         c = Calls(direct_ok=False)
@@ -253,3 +282,23 @@ class LgFetchWhyTest(unittest.TestCase):
         self.assertEqual((html, status), ("", 0))
         self.assertIn("server 502: lg worker exited", lg_fetch.LAST["why"])
         self.assertIn("direct: ConnectionError reset", lg_fetch.LAST["why"])
+
+
+class FirecrawlV2BodyTest(unittest.TestCase):
+    """v2 본문 (2026-12-20 — /v1/scrape 는 ENDPOINT_REMOVED)"""
+    def test_body(self):
+        import firecrawl_v2 as F
+        b = F.body("https://www.lg.com/th/x/y/", ["markdown", "rawHtml", "screenshot@fullPage"], mobile=False,
+                   actions=[{"type": "wait", "milliseconds": 1}] * 60, wait_for=3000)
+        self.assertEqual(b["formats"], ["markdown", "rawHtml", {"type": "screenshot", "fullPage": True}])
+        self.assertEqual(b["maxAge"], 0)
+        self.assertEqual(b["proxy"], "auto")
+        self.assertEqual(len(b["actions"]), 50)
+        self.assertNotIn("mobile", b)
+        self.assertEqual(F.status_of({"metadata": {"statusCode": 404}}), 404)
+        self.assertEqual(F.status_of({}), 0)
+
+    def test_no_v1_left_in_crawl_paths(self):
+        root = os.path.join(os.path.dirname(__file__), "..", "crawler-py")
+        for f in ("pdp_pipeline_sl.py", "aem_model.py", "fullshot.py"):
+            self.assertNotIn("api.firecrawl.dev/v1/scrape", open(os.path.join(root, f), encoding="utf-8").read(), f)
