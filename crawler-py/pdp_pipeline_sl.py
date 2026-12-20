@@ -135,25 +135,14 @@ def firecrawl_scrape(url: str, mobile: bool, screenshot: bool = False) -> dict:
     if len(actions) > 50:
         actions = actions[:48] + actions[-2:]
 
-    body = {
-        "url": url,
-        # rawHtml: 페이지 컴포넌트 모델(스크립트) 포함 — aem_model 용
-        "formats": ["markdown", "html", "rawHtml"] + (["screenshot@fullPage"] if screenshot else []),
-        "onlyMainContent": False,
-        "waitFor": 3000,                              # 대기 시간 최적화 (8000ms -> 3000ms)
-        "timeout": 120000,
-        "mobile": mobile,                             # 모바일 뷰포트/UA 에뮬레이션
-        "actions": actions,
-    }
-    r = requests.post(
-        "https://api.firecrawl.dev/v1/scrape",
-        headers={"Authorization": f"Bearer {FIRECRAWL_KEY}"},
-        json=body, timeout=180,
-    )
-    j = r.json()
-    if not (r.ok and j.get("success")):
-        raise RuntimeError(f"Firecrawl {device} 실패: {str(j)[:300]}")
-    return j["data"]
+    # v2 (2026-12-20 — /v1/scrape 는 없어짐). rawHtml: 페이지 컴포넌트 모델(스크립트) 포함 — aem_model 용
+    import firecrawl_v2
+    try:
+        return firecrawl_v2.scrape(url, ["markdown", "html", "rawHtml"] + (["screenshot@fullPage"] if screenshot else []),
+                                   key=FIRECRAWL_KEY, mobile=mobile, actions=actions,
+                                   wait_for=3000, timeout_ms=120000)   # 대기 3초 · 모바일 뷰포트/UA 에뮬레이션
+    except RuntimeError as e:
+        raise RuntimeError(f"Firecrawl {device} 실패: {e}")
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -1304,7 +1293,8 @@ def fetch_product_html(url: str):
     """요청한 제품 페이지 HTML 을 확실히 받는다 → (md, html, raw).
     받을 때마다 aem_model.page_check 로 제품 페이지인지 확인한다 (차단 화면 · LG 홈/프로모션 페이지가 올 수 있다 — TH 배치).
     순서는 pdp_fetch_order():
-      direct(기본, 2026-12-14) = 직접 받기(lg_fetch — Firecrawl 폴백은 끔). Firecrawl 마지막 대체는 PDP_FIRECRAWL_FALLBACK=1 일 때만 (2026-12-19)
+      direct(기본, 2026-12-14) = 직접 받기(lg_fetch — Firecrawl 폴백은 끔). lg.com 이 이 서버를 막았을 때(403 · 429)만 Firecrawl v2 로 (2026-12-20).
+                                PDP_FIRECRAWL_FALLBACK=0 이면 끔 · =1 이면 막힘이 아닌 실패에도 (예전)
       firecrawl(예전)          = Firecrawl 3번 → 직접 받기 (lg_fetch 안의 Firecrawl 폴백도 예전처럼)
     끝내 아니면 실패로 끝낸다 (엉뚱한 페이지를 그 제품의 미러로 저장하지 않는다)."""
     reasons = []
@@ -1313,11 +1303,13 @@ def fetch_product_html(url: str):
         got = _fetch_via_firecrawl(url, reasons) or _fetch_via_direct(url, reasons)
     else:
         got = _fetch_via_direct(url, reasons, firecrawl=False)
-        # Firecrawl 마지막 대체는 끔 (2026-12-19 사용자 「Firecrawl 안 쓰기로 했잖아」) — 운영에서 직접 받기가 막혔을 때
-        #   Firecrawl 3번(쉬기 5 · 10 · 15초)을 기다리느라 실패가 약 100초 뒤에야 보였다. 다시 켜려면 PDP_FIRECRAWL_FALLBACK=1
-        if got is None and os.getenv("PDP_FIRECRAWL_FALLBACK") == "1":
+        # Firecrawl 마지막 대체 (2026-12-20 장혁님): lg.com 이 이 서버 IP 를 막을 때(403 · 429)만 — 404 · 시간 초과 · 일꾼 오류에는 부르지 않는다 (유료).
+        #   2026-12-19 에는 끄기만 했다(「Firecrawl 안 쓰기로 했잖아」) — 그 뒤 운영 IP 가 막혀(새 컨테이너마다 403) 크롤이 모두 실패.
+        #   끄기: PDP_FIRECRAWL_FALLBACK=0 · 막힘이 아닌 실패에도: =1
+        fb = (os.getenv("PDP_FIRECRAWL_FALLBACK") or "").strip()
+        if got is None and fb != "0" and (fb == "1" or _direct_blocked()):
             if FIRECRAWL_KEY:
-                print("   → 직접 받기 실패 — 마지막 대체로 Firecrawl")
+                print("   → lg.com 이 이 서버를 막음 — 대체로 Firecrawl v2")
                 got = _fetch_via_firecrawl(url, reasons)
             else:
                 reasons.append("firecrawl: FIRECRAWL_API_KEY 없음")
@@ -1326,12 +1318,28 @@ def fetch_product_html(url: str):
     raise RuntimeError("제품 페이지를 받지 못함 — " + " | ".join(reasons))
 
 
+def _direct_blocked() -> bool:
+    """마지막 직접 받기가 lg.com 의 막힘(403 · 429 · Access Denied)이었나 — lg_fetch.LAST 의 사유로 본다 (404 는 막힘이 아님)"""
+    try:
+        import lg_fetch
+        why = lg_fetch.LAST.get("why") or ""
+    except Exception:
+        return False
+    return bool(re.search(r"\blg 4(03|29)\b|\bblocked\b", why))
+
+
 def _fetch_via_firecrawl(url: str, reasons: list):
-    """Firecrawl 3번 (받을 때마다 제품 페이지 확인) → (md, html, raw) | None"""
+    """Firecrawl 3번 (받을 때마다 제품 페이지 확인) → (md, html, raw) | None.
+    lg.com 이 404 · 410 이면(사라진 제품) 다시 하지 않고 「lg 404」 로 남긴다 → 크롤 실패 사유 not_product · lg-gone.js 표시"""
     for attempt in range(3):
         try:
             # 검토 화면 법인은 크롤 뒤에 서버가 lg.com 을 직접 캡처한다(컴포넌트 기록 포함) → 여기서는 HTML 만 (빠르게)
             d = firecrawl_scrape(url, mobile=False, screenshot=os.getenv("CRAWL_FIRECRAWL_SHOT", "1") != "0")
+            import firecrawl_v2
+            st = firecrawl_v2.status_of(d)
+            if st in (404, 410):
+                reasons.append(f"firecrawl: lg {st} · page gone")
+                return None
             md, html, raw = d.get("markdown", ""), d.get("html", ""), d.get("rawHtml", "")
             ok, why = aem_model.page_check(raw or html, url)
             if ok:
