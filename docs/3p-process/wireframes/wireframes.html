@@ -1,0 +1,92 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;font:13px/1.35 -apple-system,"Segoe UI",Roboto,"Noto Sans KR",sans-serif;color:#222;background:#e9e9e9}
+.s{width:1200px;background:#fff;margin:0 0 24px;border:1px solid #bbb}
+.top{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid #ccc;background:#f6f6f6}
+.top .t{font-weight:700;font-size:15px;margin-right:auto}
+.b{border:1px solid #888;border-radius:6px;padding:6px 12px;background:#fff;font-size:12px}
+.b.p{background:#333;color:#fff;border-color:#333}.b.g{color:#999;border-color:#ccc}
+.wtag{font:600 11px monospace;background:#ffeb99;padding:2px 6px;border-radius:3px}
+.body{padding:14px 16px}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #ddd;padding:7px 8px;text-align:left;font-size:12px;vertical-align:middle}th{background:#f2f2f2;font-weight:600}
+.chip{display:inline-block;border:1px solid #999;border-radius:10px;padding:1px 8px;font-size:11px;background:#fafafa}
+.chip.d{background:#333;color:#fff}.chip.w{border-style:dashed}.chip.n{border-color:#c33;color:#c33}.chip.ok{border-color:#393;color:#393}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}.tab{padding:4px 10px;border:1px solid #bbb;border-radius:14px;font-size:12px}.tab.on{background:#333;color:#fff}
+.tab .new{font:600 9px monospace;color:#b70;margin-left:4px}.tab.on .new{color:#fd6}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 14px;margin-bottom:14px}
+.f label{display:block;font-size:11px;color:#666;margin-bottom:3px}.f .i{border:1px solid #bbb;border-radius:4px;height:28px;padding:5px 8px;color:#999;font-size:12px}
+.f.req label:after{content:" *";color:#c33}
+.i.sm{height:24px;padding:3px 6px}
+.step{display:flex;gap:0;margin-bottom:14px}.step div{flex:1;text-align:center;padding:6px 2px;border:1px solid #ccc;font-size:11px;background:#fafafa}.step .on{background:#333;color:#fff}.step .done{background:#ddd}
+.split{display:grid;grid-template-columns:1fr 300px;gap:14px}.side{border-left:1px solid #ddd;padding-left:14px;font-size:12px;color:#555}
+.side .c{border:1px solid #ddd;border-radius:6px;padding:6px 8px;margin-bottom:6px}
+.bar{height:8px;background:#ddd;border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:#555}
+.kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}.kpi div{border:1px solid #ccc;border-radius:8px;padding:12px}.kpi b{display:block;font-size:26px}.kpi span{font-size:11px;color:#666}
+.tbar{display:flex;gap:10px;align-items:center;background:#333;color:#fff;padding:6px 16px;font-size:12px}.tbar .b{background:transparent;color:#fff;border-color:#aaa;padding:3px 10px}
+.mono{font-family:monospace;font-size:11px}
+</style></head><body>
+
+<!-- W1 -->
+<div class="s" id="w1"><div class="top"><span class="t">Requests</span><span class="b">Report</span><span class="b">HQ correction</span><span class="b p">New request</span><span class="wtag">W1</span></div>
+<div class="body">
+<div class="tabs"><span class="tab on">My work 7</span><span class="tab">All</span><span class="tab">To Do</span><span class="tab">Needs info<span class="new">NEW</span></span><span class="tab">In Progress</span><span class="tab">In Review</span><span class="tab">Changes Requested</span><span class="tab">Approved</span><span class="tab">Waiting for listing<span class="new">NEW</span></span><span class="tab">Live QA<span class="new">NEW</span></span><span class="tab">QA failed<span class="new">NEW</span></span><span class="tab">Done</span></div>
+<table><tr><th>Key</th><th>Type</th><th>Country · Market</th><th>Summary</th><th>Rows</th><th>Status</th><th>Assignee</th><th>Due</th></tr>
+<tr><td>CLIA-42</td><td>New listing</td><td>TH · Shopee</td><td>OLED C5 2026 launch</td><td>6 · PDP 4 · Both 2</td><td><span class="chip">In Review · BU</span></td><td>TH Editor</td><td>12-15</td></tr>
+<tr><td>CLIA-41</td><td>Update</td><td>TH · Lazada</td><td>Spec fix — washer</td><td>12</td><td><span class="chip n">QA failed</span></td><td>TH Editor</td><td>12-11</td></tr>
+<tr><td>CLIA-40</td><td>Update · Clinic</td><td>SG · Shopee</td><td>PDP Clinic fix 9</td><td>9</td><td><span class="chip w">Needs info</span></td><td>—</td><td>12-20</td></tr>
+<tr><td>CLIA-38</td><td>Update · HQ ↑CLIA-35</td><td>TH · Shopee</td><td>Energy label 2027</td><td>31</td><td><span class="chip">Live QA</span></td><td>TH Editor</td><td>01-05</td></tr>
+<tr><td>CLIA-36</td><td>New listing</td><td>TH · TikTok Shop</td><td>Monitor 4 models</td><td>4</td><td><span class="chip w">Waiting for listing</span></td><td>Publisher</td><td>12-12</td></tr>
+</table></div></div>
+
+<!-- W2 -->
+<div class="s" id="w2"><div class="top"><span class="t">New request</span><span class="b">Paste rows from Excel</span><span class="b">Cancel</span><span class="b p">Create</span><span class="wtag">W2</span></div>
+<div class="body">
+<div class="grid">
+<div class="f req"><label>Country</label><div class="i">TH ▾</div></div><div class="f req"><label>Marketplace</label><div class="i">Shopee ▾</div></div>
+<div class="f req"><label>Request type</label><div class="i">New listing ▾</div></div><div class="f"><label>Shop</label><div class="i">—</div></div>
+<div class="f req" style="grid-column:span 2"><label>Summary / Reason</label><div class="i">OLED C5 2026 launch</div></div><div class="f req"><label>Due date</label><div class="i">2026-12-15</div></div><div class="f"><label>BU Review</label><div class="i">Off ◯</div></div>
+<div class="f req" style="grid-column:span 2"><label>Scope</label><div class="i">PDP + thumbnails, 6 models</div></div><div class="f"><label>Assignee</label><div class="i">TH Editor ▾</div></div><div class="f req"><label>Approver</label><div class="i">OBS Manager ▾</div></div>
+</div>
+<table><tr><th>BU / Category</th><th>Sales model + Suffix</th><th>Item ID / Seller SKU</th><th>LG.com PDP URL</th><th>Content scope</th><th>Change / Keep <span class="mono">(Update)</span></th><th>BU</th><th>Note</th></tr>
+<tr><td><div class="i sm f">HE · TV</div></td><td>OLED65C5PSA .ATM</td><td class="mono">— (at publish)</td><td>auto ✓ lg.com/th/…</td><td><span class="chip">PDP</span></td><td>—</td><td>·</td><td>—</td></tr>
+<tr><td>HE · TV</td><td>OLED55C5PSA .ATM</td><td class="mono">—</td><td>auto ✓</td><td><span class="chip d">Both</span></td><td>—</td><td>·</td><td>—</td></tr>
+<tr><td>HE · TV</td><td>OLED77C5PSA</td><td class="mono">—</td><td><span class="chip n">URL needed</span></td><td><span class="chip">Gallery</span></td><td>—</td><td>On</td><td>KV attached</td></tr>
+<tr><td colspan="8" style="color:#999">+ row</td></tr></table></div></div>
+
+<!-- W3 -->
+<div class="s" id="w3"><div class="top"><span class="t">CLIA-42 · OLED C5 2026 launch</span><span class="b">Ask for info</span><span class="b">Open in OBS Builder</span><span class="b">Review</span><span class="b p">Mark as published</span><span class="wtag">W3</span></div>
+<div class="body">
+<div class="step"><div class="done">To Do</div><div class="done">In Progress</div><div class="done">In Review · BU</div><div class="done">In Review</div><div class="on">Approved</div><div>Live QA</div><div>Done</div></div>
+<div class="split"><div>
+<table><tr><th>Model</th><th>Scope</th><th>Item ID</th><th>PDP</th><th>Gallery</th><th>Live QA text</th><th>Live QA image</th></tr>
+<tr><td>OLED65C5PSA</td><td>PDP</td><td><div class="i sm f">enter at publish</div></td><td><span class="chip ok">Approved</span></td><td>—</td><td><span class="chip">pending</span></td><td><span class="chip">☐</span></td></tr>
+<tr><td>OLED55C5PSA</td><td>Both</td><td><div class="i sm f">…</div></td><td><span class="chip ok">Approved</span></td><td><span class="chip ok">Delivered · 3 files</span></td><td><span class="chip">pending</span></td><td><span class="chip">☐</span></td></tr>
+<tr><td>OLED77C5PSA</td><td>Gallery</td><td><div class="i sm f">…</div></td><td>—</td><td><span class="chip w">Opened</span> <span class="b g" style="padding:1px 6px">Mark delivered</span></td><td><span class="chip">n/a</span></td><td><span class="chip">☐</span></td></tr>
+</table>
+</div><div class="side"><b>Activity</b><div class="c">BU Manager · approved 6/6</div><div class="c">OBS Manager · approved</div><div class="c">Retail OBS Builder · delivered r2 (3 files)</div><div class="c">TH Editor · Request approval</div></div></div>
+</div></div>
+
+<!-- W4 -->
+<div class="s" id="w4"><div class="top"><span class="t">CLIA-35 · HQ correction · Energy label 2027</span><span class="b">Find affected listings</span><span class="b">Create sub-tickets</span><span class="b p">Close</span><span class="chip">예시</span><span class="wtag">W4</span></div>
+<div class="body">
+<div class="grid"><div class="f"><label>Directive (HQ BU)</label><div class="i">New energy label image</div></div><div class="f"><label>Effective date</label><div class="i">2027-01-01</div></div><div class="f"><label>Approval</label><div class="i">HQ ▾</div></div><div class="f"><label>Models</label><div class="i">0 models</div></div></div>
+<table><tr><th>Sub-ticket</th><th>Country · Market</th><th>Approval</th><th>Local confirm</th><th>Status</th><th>Rows</th><th style="width:260px">Reflection (Live QA ok / target)</th></tr>
+<tr><td>CLIA-38</td><td>TH · Shopee</td><td>HQ</td><td>✓</td><td><span class="chip">Live QA</span></td><td>0</td><td><div class="bar"><i style="width:0"></i></div> 0 / 0</td></tr>
+<tr><td>CLIA-39</td><td>TH · Lazada</td><td>HQ</td><td>✓</td><td><span class="chip">In Progress</span></td><td>0</td><td><div class="bar"><i style="width:0"></i></div> 0 / 0</td></tr>
+<tr><td>CLIA-43</td><td>SG · Shopee</td><td>Corp</td><td>—</td><td><span class="chip w">Needs info</span></td><td>0</td><td><div class="bar"><i style="width:0"></i></div> 0 / 0</td></tr>
+<tr><th colspan="5">Total</th><th>0</th><th>0 / 0 · 0%</th></tr></table></div></div>
+
+<!-- W5 -->
+<div class="s" id="w5"><div class="top"><span class="t">Report</span><span class="b">2026-12 ▾</span><span class="b">All countries ▾</span><span class="b">Download CSV</span><span class="chip">예시</span><span class="wtag">W5</span></div>
+<div class="body">
+<div class="kpi"><div><span>Coverage · diagnosed / managed</span><b>0%</b><span>0 / 0 SKU</span></div><div><span>Quality · good / diagnosed</span><b>0%</b><span>0 / 0 SKU</span></div><div><span>Progress · Live QA done / target</span><b>0%</b><span>0 / 0 SKU</span></div></div>
+<table><tr><th>Country · Market</th><th>Managed</th><th>Diagnosed</th><th>Good</th><th>Target</th><th>Live QA done</th><th>Open tickets</th></tr>
+<tr><td>TH · Shopee</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>TH · Lazada</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>SG · Shopee</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td><td>0</td></tr></table></div></div>
+
+<!-- W6 -->
+<div class="s" id="w6"><div class="tbar"><b>CLIA-42</b><span>TH · Shopee · 2 rows</span><span style="margin-left:auto"></span><span class="b">Back to ticket</span><span class="wtag" style="color:#222">W6 · Retail OBS Content Builder</span></div>
+<div class="top"><span class="t">Thumbnail Builder · Bulk</span><span class="b">Back</span><span class="b p">Next</span></div>
+<div class="body"><div class="f"><label>LG.com product URLs</label>
+<div class="i" style="height:90px;color:#333;line-height:1.7">https://www.lg.com/th/tvs/oled-tvs/oled55c5psa/  <span class="chip">CLIA r2</span><br>https://www.lg.com/th/tvs/oled-tvs/oled77c5psa/  <span class="chip">CLIA r3</span></div></div></div></div>
+</body></html>
