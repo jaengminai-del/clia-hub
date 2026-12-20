@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLIA Home — layout variants</title>
+<!-- 2026-12-16 Home 레이아웃 시안 v1~v4 (v0 = index.html). 정적 · 가짜 데이터 · 운영 코드와 연결 없음.
+     주소: variants.html#v1/reviewer — 시안(v1~v4) / 역할(viewer · reviewer · admin). 위 줄의 두 토글로도 바꾼다.
+     색은 shared/clia-ui.css 의 LG Design System v3 값을 옮겨 적었다 (파일을 불러오지 않는다). -->
+<style>
+:root{--f:'LG EI Headline',-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;--g100:#F6F3EB;--g200:#E6E1D6;--g300:#CBC8C2;--g400:#A19E99;--g500:#716F6A;--g700:#4A4946;--g900:#262626;--page:#F8F7F5;--brand:#FD312E;--soft:rgba(253,49,46,.08);--ok:#23784A;--warn:#B4371F;--sh:0 1px 2px rgba(38,38,38,.04),0 4px 16px rgba(38,38,38,.04)}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--f);background:var(--page);color:var(--g900);font-size:14px}
+a{color:inherit;text-decoration:none}
+.top{height:64px;background:#fff;border-bottom:1px solid var(--g200);display:flex;align-items:center;gap:12px;padding:0 20px}
+.logo{width:30px;height:30px;border-radius:50%;background:#A50034;color:#fff;font-weight:800;font-size:12px;display:grid;place-items:center}
+.sp{flex:1}
+.mock{font-size:11px;color:var(--g500);border:1px dashed var(--g300);border-radius:999px;padding:3px 10px}
+.seg{display:flex;background:var(--g100);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--g500);padding:7px 14px;border-radius:999px;cursor:pointer}
+.seg button.on{background:#fff;color:var(--g900);box-shadow:var(--sh)}
+.corp{font-size:13px;font-weight:600;border:1px solid var(--g200);border-radius:999px;padding:6px 12px}
+.rail{position:fixed;top:64px;bottom:0;left:0;width:64px;background:#fff;border-right:1px solid var(--g200);display:flex;flex-direction:column;align-items:center;padding-top:10px;gap:4px}
+.rail a{width:52px;padding:8px 0;border-radius:10px;text-align:center;font-size:10px;color:var(--g500)}
+.rail a i{display:block;font-style:normal;font-size:18px}
+.rail a.on{background:var(--soft);color:var(--brand);font-weight:700}
+main{margin-left:64px;padding:28px 36px 40px}
+.vname{font-size:12px;color:var(--g500);margin-bottom:14px}.vname b{color:var(--g900)}
+.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 22px;border-radius:999px;font-weight:700;font-size:14px;border:1.5px solid var(--g300);background:#fff;white-space:nowrap}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.s{height:34px;padding:0 14px;font-size:13px}
+.n-hot{color:var(--brand)}.n-warn{color:var(--warn)}.n-ok{color:var(--ok)}
+.ext{border-style:dashed!important;color:var(--g500)}
+.pill{font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:var(--g100);color:var(--g700)}
+.pill.me{background:var(--g900);color:#fff}
+.card{background:#fff;border:1px solid var(--g200);border-radius:16px;box-shadow:var(--sh)}
+
+/* v1 — 큰 「다음 할 일」 하나 + 얇은 단계 바 */
+.v1-hero{display:flex;align-items:center;gap:28px;padding:36px 40px;border-radius:24px}
+.v1-hero .big{font-size:64px;font-weight:800;line-height:1}
+.v1-hero h1{font-size:26px}.v1-hero .sub{color:var(--g500);margin-top:6px}
+.v1-also{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.v1-also a{display:flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--g200);border-radius:999px;padding:8px 16px;font-weight:600;font-size:13px}
+.v1-bar{display:flex;margin-top:28px;border-radius:12px;overflow:hidden;border:1px solid var(--g200);background:#fff}
+.v1-bar a{flex:1;padding:14px 16px;border-right:1px solid var(--g200);display:flex;gap:10px;align-items:center;font-size:13px;color:var(--g500);font-weight:600}
+.v1-bar a:last-child{border-right:0}
+.v1-bar a.me{background:var(--soft);color:var(--g900)}
+.v1-bar a .k{width:22px;height:22px;border-radius:50%;background:var(--g100);display:grid;place-items:center;font-size:11px;font-weight:800}
+.v1-bar a.me .k{background:var(--brand);color:#fff}
+.v1-bar a .c{margin-left:auto;font-weight:800}
+.v1-bar a.obs{flex:.7;border-left:1px dashed var(--g300)}
+
+/* v2 — 왼쪽 단계 세로 흐름 + 오른쪽 내 할 일 */
+.v2{display:grid;grid-template-columns:360px 1fr;gap:24px;align-items:start}
+.v2-flow{padding:20px 22px}
+.v2-flow h4,.v2-todo h4{font-size:12px;color:var(--g500);text-transform:uppercase;letter-spacing:.04em;margin-bottom:12px}
+.v2-st{display:grid;grid-template-columns:28px 1fr;gap:12px;padding-bottom:18px;position:relative}
+.v2-st:not(:last-child)::before{content:'';position:absolute;left:13px;top:30px;bottom:0;border-left:2px solid var(--g200)}
+.v2-st .k{width:28px;height:28px;border-radius:50%;background:var(--g100);display:grid;place-items:center;font-weight:800;font-size:12px}
+.v2-st.me .k{background:var(--brand);color:#fff}
+.v2-st b{display:block;font-size:15px;margin:4px 0 6px}
+.v2-st:not(.me) b{color:var(--g500)}
+.v2-st .ln{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.v2-st .ln a{font-size:12px;font-weight:600;border:1px solid var(--g200);border-radius:8px;padding:5px 10px}
+.v2-todo{padding:22px 24px}
+.v2-head{display:flex;align-items:center;gap:12px;margin-bottom:16px}.v2-head h1{font-size:22px}
+.v2-row{display:flex;align-items:center;gap:16px;padding:16px 0;border-top:1px solid var(--g200)}
+.v2-row .c{font-size:28px;font-weight:800;width:56px}.v2-row span{font-weight:600}
+
+/* v3 — 카드 없이 체크리스트 */
+.v3{max-width:880px}
+.v3-head{display:flex;align-items:center;gap:12px;padding-bottom:18px;border-bottom:2px solid var(--g900)}.v3-head h1{font-size:24px}
+.v3-g{font-size:11px;font-weight:800;color:var(--g500);letter-spacing:.06em;text-transform:uppercase;padding:18px 0 4px;display:flex;gap:8px;align-items:center}
+.v3-g.me{color:var(--brand)}
+.v3-r{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--g200)}
+.v3-r .box{width:20px;height:20px;border-radius:6px;border:2px solid var(--g300)}
+.v3-r .box.hot{border-color:var(--brand);background:var(--soft)}
+.v3-r .box.done{border-color:var(--ok);background:var(--ok);position:relative}
+.v3-r .box.done::after{content:'✓';color:#fff;font-size:12px;position:absolute;left:3px;top:-1px}
+.v3-r .c{font-weight:800;width:36px;text-align:right}
+.v3-r .t{font-weight:600}.v3-r.dim .t,.v3-r.dim .c{color:var(--g400)}
+
+/* v4 — 단계 지도 중심 (숫자는 칸 안에, 내 칸이 넓다) */
+.v4-head{display:flex;align-items:center;gap:12px;margin-bottom:18px}.v4-head h1{font-size:22px}
+.v4{display:grid;gap:14px;align-items:stretch}
+.v4-t{padding:20px;display:flex;flex-direction:column;gap:12px;min-height:320px}
+.v4-t.me{border:2px solid var(--brand)}
+.v4-t:not(.me){background:#FBFAF8;box-shadow:none}
+.v4-t .hd{display:flex;align-items:center;gap:8px}.v4-t .hd b{font-size:16px}
+.v4-t .k{width:26px;height:26px;border-radius:50%;background:var(--g100);display:grid;place-items:center;font-weight:800;font-size:12px}
+.v4-t.me .k{background:var(--brand);color:#fff}
+.v4-nums{display:flex;gap:18px;flex-wrap:wrap}
+.v4-nums div b{display:block;font-size:30px;font-weight:800}.v4-nums div span{font-size:12px;color:var(--g500);font-weight:600}
+.v4-t.me .v4-nums div b{font-size:44px}
+.v4-t .ln{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.v4-t .ln a{font-size:13px;font-weight:600;border:1px solid var(--g200);border-radius:10px;padding:8px 12px;background:#fff}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">LG</div><b style="font-size:16px">CLIA Content Hub</b><span class="mock">Mockup · fake data</span>
+  <span class="sp"></span>
+  <div class="seg" id="vs"><button data-v="v1">v1</button><button data-v="v2">v2</button><button data-v="v3">v3</button><button data-v="v4">v4</button></div>
+  <div class="seg" id="rs"><button data-r="viewer">Viewer</button><button data-r="reviewer">Reviewer</button><button data-r="admin">Admin</button></div>
+  <span class="corp">🇹🇭 Thailand</span>
+</header>
+<nav class="rail"><a class="on" href="#"><i>⌂</i>Home</a><a href="/clia/"><i>▦</i>Products</a><a href="/archive/"><i>▤</i>PDP Clinic</a><a href="/guide/"><i>▢</i>Guide</a></nav>
+<main><div class="vname" id="vname"></div><div id="out"></div></main>
+<script>
+// ── 가짜 데이터 ──
+const OBS = ['Banners · Retail OBS ↗', 'https://lg-retail-obs.ax4squad.dev'];
+const STEPS = [
+  { t: 'Prepare', who: ['Admin', 'Editor'], links: [['Register products', '/admin/products/'], ['Crawl URL', '/clia/']] },
+  { t: 'Create', who: ['Editor'], links: [['Bulk upload', '/bulk/'], ['Builders', '/clia/']], obs: 1 },
+  { t: 'Review', who: ['Reviewer'], links: [['Waiting jobs', '/bulk/'], ['Compare with LG.com', '/review/']] },
+  { t: 'Deliver', who: ['Editor', 'Everyone'], links: [['Download Excel', '/bulk/'], ['PDP Clinic', '/archive/']] },
+];
+// 단계 칸 안 숫자 (모두 같은 가짜 값)
+const NUMS = [[['126', 'products', ''], ['3', 'new', '']], [['2', 'in progress', ''], ['2', 'to fix', 'warn']], [['5', 'waiting', 'hot']], [['1', 'ready', 'ok'], ['18', 'done this week', '']]];
+const ROLES = {
+  viewer: { label: 'Viewer', tag: 'Everyone', me: [3], next: { n: '3', t: 'Jobs in review', sub: 'You can follow progress here.', b: ['See status', '/bulk/'] },
+    todo: [['3', 'In review', '', 'See'], ['2', 'Sent back for fix', 'warn', 'See'], ['18', 'Done this week', 'ok', 'See']] },
+  reviewer: { label: 'Reviewer', tag: 'Reviewer', me: [2], next: { n: '5', t: 'Jobs wait for your review', sub: 'Oldest: 2 days ago', b: ['Review now', '/bulk/'] },
+    todo: [['5', 'Waiting for my review', 'hot', 'Review'], ['2', 'Sent back for fix', 'warn', 'See'], ['7', 'Approved today', 'ok', 'See']] },
+  admin: { label: 'Admin', tag: 'Admin', me: [0, 1, 2, 3], next: { n: '2', t: 'Sign-ups to approve', sub: 'New: LGE TH, HSAD TH', b: ['Approve sign-ups', '/admin/accounts/'] },
+    todo: [['2', 'Sign-ups to approve', 'hot', 'Approve'], ['1', 'Job stuck', 'warn', 'Open'], ['5', 'Waiting for review', '', 'See'], ['3', 'New products to crawl', '', 'Crawl']] },
+};
+const INFO = {
+  v1: ['Next up', '큰 「다음 할 일」 하나 + 아래 얇은 단계 바', '다른 할 일이 작은 알약으로 밀려 덜 보인다'],
+  v2: ['Flow + my list', '왼쪽 단계 세로 흐름 + 오른쪽 내 할 일 목록', '두 칸이 시선을 나눠 가진다 · 좁은 화면에서 접어야 한다'],
+  v3: ['Checklist', '카드 없이 단계별로 한 줄씩 — 할 일 = 체크 줄', '밋밋하다 · 할 일이 많아지면 길어진다'],
+  v4: ['Map', '단계 지도가 중심 · 숫자는 칸 안 · 내 칸이 넓다', '관리자는 모든 칸이 내 칸이라 강조가 사라진다'],
+};
+const $ = (id) => document.getElementById(id);
+const tone = (c) => (c ? ' n-' + c : '');
+const a = ([t, h], cls = '') => `<a class="${cls}" href="${h}"${/^http/.test(h) ? ' target="_blank" rel="noopener"' : ''}>${t}</a>`;
+const btn = ([t, h], p) => `<a class="btn${p ? ' p' : ''}" href="${h}">${t}</a>`;
+const who = (s, R) => s.who.map((w) => `<span class="pill${w === R.tag ? ' me' : ''}">${w}</span>`).join(' ');
+const startTxt = (R) => (R.me.length === 4 ? 'You see every step' : 'New here? Start at step ' + (R.me[0] + 1));
+
+const V = {
+  v1: (R) => `<section class="card v1-hero"><div class="big${tone(R.todo[0][2])}">${R.next.n}</div><div><h1>${R.next.t}</h1><div class="sub">${R.next.sub}</div></div><span class="sp"></span>${btn(R.next.b, 1)}</section>
+    <div class="v1-also">${R.todo.slice(1).map(([n, t, c]) => `<a href="#"><b class="${tone(c)}">${n}</b>${t}</a>`).join('')}</div>
+    <nav class="v1-bar">${STEPS.map((s, i) => `<a class="${R.me.includes(i) ? 'me' : ''}" href="${s.links[0][1]}"><span class="k">${i + 1}</span>${s.t}<span class="c${tone(NUMS[i][0][2])}">${NUMS[i][0][0]}</span></a>`).join('')}<a class="obs" href="${OBS[1]}" target="_blank" rel="noopener">${OBS[0]}</a></nav>
+    <div class="vname" style="margin-top:10px">${startTxt(R)}</div>`,
+  v2: (R) => `<div class="v2"><aside class="card v2-flow"><h4>${startTxt(R)}</h4>${STEPS.map((s, i) => `<div class="v2-st${R.me.includes(i) ? ' me' : ''}"><span class="k">${i + 1}</span><div><b>${s.t}</b>${who(s, R)}
+      ${R.me.includes(i) ? `<div class="ln">${s.links.map((l) => a(l)).join('')}${s.obs ? a(OBS, 'ext') : ''}</div>` : s.obs ? `<div class="ln">${a(OBS, 'ext')}</div>` : ''}</div></div>`).join('')}</aside>
+    <section class="card v2-todo"><div class="v2-head"><h1>My to-do</h1><span class="sp"></span>${btn(R.next.b, 1)}</div>
+      ${R.todo.map(([n, t, c, b]) => `<div class="v2-row"><span class="c${tone(c)}">${n}</span><span>${t}</span><span class="sp"></span><a class="btn s" href="#">${b}</a></div>`).join('')}</section></div>`,
+  v3: (R) => `<div class="v3"><div class="v3-head"><h1>${R.next.n} ${R.next.t}</h1><span class="sp"></span>${btn(R.next.b, 1)}</div>
+    ${STEPS.map((s, i) => { const me = R.me.includes(i);
+      const rows = me ? R.todo.filter((_, k) => (R.me.length === 4 ? k % 4 === i : true)) : [];
+      return `<div class="v3-g${me ? ' me' : ''}">${i + 1} · ${s.t} ${who(s, R)}${me && R.me.length < 4 ? ' · you' : ''}</div>`
+        + (rows.length ? rows.map(([n, t, c, b]) => `<div class="v3-r"><span class="box ${c === 'ok' ? 'done' : c === 'hot' ? 'hot' : ''}"></span><span class="c${tone(c)}">${n}</span><span class="t">${t}</span><span class="sp"></span><a class="btn s" href="#">${b}</a></div>`).join('')
+          : `<div class="v3-r dim"><span class="box"></span><span class="c">${NUMS[i][0][0]}</span><span class="t">${NUMS[i][0][1]}</span><span class="sp"></span>${s.obs ? a(OBS, 'btn s ext') : ''}</div>`);
+    }).join('')}</div>`,
+  v4: (R) => { const cols = STEPS.map((_, i) => (R.me.includes(i) && R.me.length < 4 ? '1.8fr' : '1fr')).join(' ');
+    return `<div class="v4-head"><h1>${startTxt(R)}</h1><span class="sp"></span>${btn(R.next.b, 1)}</div>
+    <div class="v4" style="grid-template-columns:${cols}">${STEPS.map((s, i) => `<div class="card v4-t${R.me.includes(i) ? ' me' : ''}"><div class="hd"><span class="k">${i + 1}</span><b>${s.t}</b></div><div>${who(s, R)}</div>
+      <div class="v4-nums">${NUMS[i].map(([n, t, c]) => `<div><b class="${tone(c)}">${n}</b><span>${t}</span></div>`).join('')}</div>
+      <div class="ln">${s.links.map((l) => a(l)).join('')}${s.obs ? a(OBS, 'ext') : ''}</div></div>`).join('')}</div>`; },
+};
+function show() {
+  const [v0, r0] = location.hash.slice(1).split('/'); const v = V[v0] ? v0 : 'v1', r = ROLES[r0] ? r0 : 'reviewer';
+  document.querySelectorAll('#vs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  document.querySelectorAll('#rs button').forEach((b) => b.classList.toggle('on', b.dataset.r === r));
+  $('vname').innerHTML = `<b>${v} · ${INFO[v][0]}</b> — ${INFO[v][1]}`;
+  $('out').innerHTML = V[v](ROLES[r]);
+}
+const cur = () => location.hash.slice(1).split('/');
+$('vs').onclick = (e) => { const b = e.target.closest('button'); if (b) location.hash = b.dataset.v + '/' + (cur()[1] || 'reviewer'); };
+$('rs').onclick = (e) => { const b = e.target.closest('button'); if (b) location.hash = (cur()[0] || 'v1') + '/' + b.dataset.r; };
+addEventListener('hashchange', show); show();
+</script>
+</body>
+</html>
