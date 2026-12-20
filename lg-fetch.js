@@ -43,8 +43,34 @@ const headersFor = (kind) => ({
   Referer: 'https://www.lg.com/', Connection: 'keep-alive',
 });
 
-const counts = { cffi: 0, chrome: 0, plain: 0, firecrawl: 0, blocked: 0, failed: 0, restWaitMs: 0, warm: 0, since: Date.now() };
-const usage = () => ({ ...counts, via: via(), conc: CONC, firecrawlFallback: fcOn() });
+const counts = { cffi: 0, chrome: 0, plain: 0, firecrawl: 0, blocked: 0, failed: 0, skipped: 0, restWaitMs: 0, warm: 0, since: Date.now() };
+
+// 막힘 모드 (2026-12-20 장혁님 「추후에도 막히면 아예 끝나지 않게 firecrawl 작동되게만 하자」):
+//   lg.com 이 이 서버를 연달아 BLOCK_AFTER 번 막으면(403 · 429 · Access Denied) 직접 받기는 PROBE_MS 에 한 번만 시험하고
+//   나머지는 lg.com 에 보내지 않고 바로 Firecrawl 로 — 막힌 IP 로 계속 두드리지 않고, 쉬기(최대 60초씩) · 다시 하기를 기다리지 않는다.
+//   시험이 통과하면(막히지 않은 응답 — 404 도) 바로 직접 받기로 돌아간다. fc=0(파이프라인이 Firecrawl 을 따로 부름)이면 막힘(403)으로 바로 답한다
+const BLOCK_AFTER = 3;
+const PROBE_MS = Math.max(10000, parseInt(process.env.LG_BLOCKED_PROBE_MS, 10) || 2 * 60 * 1000);
+const blk = { n: 0, on: 0, probeAt: 0 };
+function sawBlocked() {
+  blk.n++;
+  if (blk.n >= BLOCK_AFTER && !blk.on) {
+    blk.on = blk.probeAt = Date.now();
+    console.warn(`[lg-fetch] 막힘 모드 — lg.com 이 이 서버를 ${blk.n}번 연달아 막음. 직접 받기는 ${Math.round(PROBE_MS / 1000)}초에 한 번만 시험하고 나머지는 Firecrawl${fcOn() ? '' : ' (Firecrawl 꺼짐 — 막힘으로 답함)'}`);
+  }
+}
+function sawOk() {
+  if (blk.on) console.log(`[lg-fetch] 막힘 풀림 — 직접 받기로 돌아감 (막힘 모드 ${Math.round((Date.now() - blk.on) / 1000)}초)`);
+  blk.n = 0; blk.on = 0;
+}
+// 지금 lg.com 에 보내지 않고 건너뛸 차례인가 (막힘 모드에서 시험 차례가 아니면). 시험 차례면 다음 시험 시각을 잡는다 (동시 요청 중 하나만 시험)
+function skipDirect() {
+  if (!blk.on) return false;
+  if (Date.now() - blk.probeAt < PROBE_MS) return true;
+  blk.probeAt = Date.now();
+  return false;
+}
+const usage = () => ({ ...counts, via: via(), conc: CONC, firecrawlFallback: fcOn(), blockedMode: blk.on ? { since: blk.on, probeAt: blk.probeAt } : null });
 
 // ── 속도 조절: 동시 수 + 무작위 간격 + 막히면 모두 쉼 ──
 let active = 0, lastStart = 0, restUntil = 0, strikes = 0;
@@ -225,7 +251,12 @@ async function get(url, kind, headOnly, fallback = true, low = false, held = fal
   if (via() === 'firecrawl') return api.firecrawl(url, kind);
   let last = null;
   if (via() === 'cffi') {   // 일꾼이 세션 풀 · 쉬기 · 쿠키 새로 받기 · 다시 하기를 한다
-    try { const r = await api.cffi(url, kind, headOnly, low, held, high); if (!r.blocked && !isBlocked(r.statusCode, r.html)) return r; last = r; counts.blocked++; }
+    if (skipDirect()) {   // 막힘 모드 — lg.com 에 보내지 않는다
+      counts.skipped++;
+      if (fallback && fcOn()) { try { return await api.firecrawl(url, kind); } catch (e) { counts.failed++; } }
+      return { statusCode: 403, url, contentType: '', html: '', ...(kind === 'image' ? { buf: Buffer.alloc(0) } : {}), via: 'skip', blocked: true };
+    }
+    try { const r = await api.cffi(url, kind, headOnly, low, held, high); if (!r.blocked && !isBlocked(r.statusCode, r.html)) { sawOk(); return r; } last = r; counts.blocked++; sawBlocked(); }
     catch (e) { last = { error: e }; counts.failed++; }
     if (fallback && fcOn()) { try { return await api.firecrawl(url, kind); } catch (e) { counts.failed++; } }
     if (last && last.error) throw last.error;
@@ -256,4 +287,4 @@ const page = (url, { headOnly = false, fallback = true, low = false, held = fals
 const binary = (url, { fallback = true, low = false, held = false } = {}) => get(url, 'image', false, fallback, low, held);
 const close = async () => { if (session.browser) await session.browser.close().catch(() => {}); session.browser = null; session.page = null; if (worker.p) { worker.p.kill(); worker.p = null; } };
 
-module.exports = Object.assign(api, { legacy, page, binary, usage, workerStats, isLg, headersFor, close, UA, _counts: counts, _reset: () => { restUntil = 0; strikes = 0; session.stale = true; } });
+module.exports = Object.assign(api, { legacy, page, binary, usage, workerStats, isLg, headersFor, close, UA, _counts: counts, _reset: () => { restUntil = 0; strikes = 0; session.stale = true; blk.n = 0; blk.on = 0; blk.probeAt = 0; }, _blk: blk });
