@@ -1731,6 +1731,7 @@
       return BulkReview.list(core);
     }
     if (running() || C.job.status !== 'ready') return grid(core);
+    if (st.step === 'pdptext' && window.BulkPdpText && BulkPdpText.on()) return BulkPdpText.open(core);   // Add PDP Text (Shopee SG, 2026-12-21)
     if (st.step === 'review' && window.BulkReview) {
       if (st.view === 'one' && st.set === 'needs') return viewer(core, 'review', at(needs()), 'grid');
       if (st.view === 'one') { const pick = BulkReview.visible(core); return viewer(core, 'all', at(pick), 'review', pick); }

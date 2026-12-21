@@ -191,3 +191,51 @@ test('Review list: select cards → Edit SG text → pick a section, type, apply
   if (process.env.REVIEW_SHOT_DIR) await pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, 'bulk-sg-section.png') });
   assert.deepEqual(errors, []);
 });
+
+test('API: sgsections lists every ready product with its people\'s sections (view role)', { timeout: 60000 }, async (t) => {
+  const info = await startServer(t, { SG_TEXT_SECTIONS: '1' });
+  const base = `http://127.0.0.1:${info.port}`, J = `${base}/api/v1/bulk/jobs/${info.job}`, ad = await cookieOf(base, 'admin');
+  await fetch(`${J}/sgsection`, { method: 'POST', headers: { Cookie: ad.h, 'Content-Type': 'application/json' }, body: JSON.stringify({ rows: [2], section: 'note', text: 'Mon–Fri only' }) });
+  const r = await (await fetch(`${J}/sgsections`, { headers: { Cookie: ad.h } })).json();
+  assert.equal(r.ok, true); assert.equal(r.auto, true);
+  const p2 = r.products.find((p) => p.row === 2);
+  assert.equal(p2.sections.note, 'Mon–Fri only');
+  assert.deepEqual(Object.keys(p2.sections), ['preorder', 'promotion', 'redemption', 'note']);
+  assert.ok(!r.products.some((p) => p.model === 'A9K-ULTRA'), 'removed product left out');
+  assert.equal(require('../auth/roles').match('GET', '/api/v1/bulk/jobs/x/sgsections').cap, 'bulk.view');
+});
+
+test('Add PDP Text: same product list as Final Review, tick cards, write once, apply — then Final Review is one click', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
+  const info = await startServer(t, { SG_TEXT_SECTIONS: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await pw.chromium.launch(); } catch (_) { try { browser = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); } catch (e) { t.skip('chromium not available: ' + e.message); return; } }
+  t.after(() => browser.close());
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await c.route('https://**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  const { s, h } = await cookieOf(base, 'admin'); await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  const pg = await c.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.click('.pt-sub [data-w="text"]');
+  await pg.waitForSelector('#ptX');
+  assert.match(pg.url(), /step=pdptext/);
+  await pg.waitForSelector('.rv-it .rv-ck input');
+  assert.equal(await pg.locator('#rvSelBar').isVisible(), false);
+  for (const m of ['OLED65C4PSA', 'OLED55B4PSA', '75QNED86TSA']) await pg.locator(`.rv-ck input[aria-label="${m}"]`).check();
+  assert.equal(await pg.locator('#rvSelBar').isVisible(), false, 'review buttons stay hidden here');
+  assert.match(await pg.locator('#ptAp').textContent(), /Apply to 3/);
+  assert.match(await pg.locator('#ptNow').textContent(), /OLED65C4PSA/);
+  await pg.fill('#ptX', '🎁 FREE LG Air Purifier (worth $299) with every purchase!');
+  await pg.click('#ptAp');
+  await pg.waitForSelector('#rvToast:not([hidden])');
+  assert.match(await pg.locator('#rvToast').textContent(), /Text changed on 3 products/);
+  await pg.waitForSelector('.pt-used button');
+  assert.match(await pg.locator('#ptSide [data-k="promotion"]').textContent(), /3 set/);
+  const rows = (await (await fetch(`${base}/api/v1/bulk/jobs/${info.job}/texts`, { headers: { Cookie: h } })).json()).rows;
+  assert.equal(Object.values(rows).filter((x) => x.h.includes('Promotion Details:\n🎁 FREE LG Air Purifier')).length, 3);
+  await pg.click('#ptNext');
+  await pg.waitForSelector('.rv-it');
+  assert.match(pg.url(), /step=review/);
+  assert.equal(await pg.locator('.pt-sub [data-w="review"]').getAttribute('aria-selected'), 'true');
+  assert.deepEqual(errors, []);
+});

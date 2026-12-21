@@ -461,15 +461,16 @@
 
   // ── Review 목록 ──
   let L = null;   // 지금 목록 (정리용)
-  function list(core) {
+  // opt.mode 'text' (2026-12-21): Add PDP Text — the same product list, with the SG text panel on the right instead of the review buttons (bulk-pdptext.js)
+  function list(core, opt) {
     const k = K(), C = k.ctx(), T = Object.assign({}, C.T, tr(core.L)), e = core.esc;
     k.stop();
     // 2026-12-01: Check 가 끝나면 이 화면이 기본 (그리드 · [Review] 버튼 없음). AI 확인 중이면 위에 진행 표시줄 · 단계는 Check
     const live = k.running();
     const el = k.frame(core, live ? 2 : 3, true);
     const F = filterOf(), sel = new Set();
-    k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
-    const share = !!C.share;
+    const share = !!C.share, textM = !!(opt && opt.mode === 'text') && !live && !share && !!window.BulkPdpText;
+    k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : textM ? 'pdptext' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
     // Edit SG text (2026-12-21): 고른 제품들의 한 섹션(Pre-order · Promotion · Redemption · Note)을 같은 글로 — Shopee SG · 편집 권한 · 공유 링크 아님
     const sgOn = !share && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg' && !document.body.classList.contains('no-build');
     const SG = ({ ko: { btn: 'SG 문구 편집', title: (n) => `SG 문구 편집 · 제품 ${n}개`, sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' },
@@ -489,10 +490,11 @@
           <label class="sbox rv-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rvQ" autocomplete="off" aria-label="Search" value="${e(F.q)}"></label>
         </div></div>
       <div class="rv-body"><nav class="clia-card rv-nav" id="rvNav" aria-label="${e(T.navL)}"></nav>
-      <div class="gd-list" id="rvList"><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div>
+      <div class="gd-list" id="rvList"><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div>${textM ? '<aside class="clia-card pt-side" id="ptSide"></aside>' : ''}</div>
       <div class="rv-selbar" id="rvSelBar" role="toolbar" aria-label="${e(T.selAll)}" hidden><b class="rv-n" id="rvN"></b>
         <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button><button class="dk-act" data-b="undo" type="button" hidden>${e(T.undo)}</button>${sgOn ? `<button class="dk-act" id="rvSgB" type="button">${e(SG.btn)}</button>` : ''}</span>
         <button class="rv-selx" id="rvSelX" type="button" aria-label="${e(T.cancel || 'Cancel')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div><div id="ckGo"></div>`;
+    if (sgOn && !live && window.BulkPdpText) BulkPdpText.bar(core, textM ? 'text' : 'review', el);   // Add PDP Text › Final Review (2026-12-21)
     const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
     const R = L = { alive: true, tiles: new Map(), polling: false };
     C.off = () => { R.alive = false; };
@@ -533,6 +535,13 @@
       const stage = starting ? C2.T.stItems(N) : [writeN ? C2.T.stWrite(writeN) : '', redoN ? C2.T.stRedo(redoN) : ''].filter(Boolean).join(' · ');
       const note = byId('rvNote'); note.textContent = [regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '', stage].filter(Boolean).join(' · ');
       note.parentElement.classList.toggle('two', !!note.textContent);
+    }
+    // Add PDP Text: ticked products that can take text (not 'none' / still preparing)
+    const picked0 = () => [...sel].map((x) => unitOf.get(x)).filter((u) => u && !['none', 'wait'].includes(stateOf(u))).map((u) => u[0].row);
+    if (textM) {
+      byId('rvGo').innerHTML = `<button class="dk-act pri" id="ptNext" type="button">${e(BulkPdpText.nextL(core))}</button>`;
+      byId('ptNext').onclick = () => { C.push = true; list(core); };
+      R.side = BulkPdpText.panel(core, byId('ptSide'), { applied: async () => { sel.clear(); await k.refresh(core); paint(); }, toast: (m) => toast(core, m) });
     }
     function paint() {
       if (!R.alive) return;
@@ -575,7 +584,8 @@
       const nSel = sel.size, all = visKeys.length && visKeys.every((x) => sel.has(x));
       const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !visKeys.length;
       byId('rvN').textContent = nSel ? T.selN(nSel) : '';
-      byId('rvSelBar').hidden = !nSel; byId('rv').classList.toggle('rv-has-sel', !!nSel);   // 일괄 버튼은 고른 것이 있을 때만, 아래 막대에 (2026-12-09 — 필터 줄에 있어 필터처럼 보였다)
+      byId('rvSelBar').hidden = textM || !nSel; byId('rv').classList.toggle('rv-has-sel', !textM && !!nSel);
+      if (textM && R.side) R.side.sel(picked0());   // 일괄 버튼은 고른 것이 있을 때만, 아래 막대에 (2026-12-09 — 필터 줄에 있어 필터처럼 보였다)
       const picked = [...sel].map((x) => unitOf.get(x)).filter(Boolean);
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove), undo: picked.filter(canUndo) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; if (b.dataset.b === 'undo') b.hidden = !elig.undo.length; });   // Undo: 고른 것에 정한 제품이 있을 때만
@@ -585,7 +595,7 @@
       const noN = C2.units.filter((u) => stateOf(u) === 'none' && !k.sysHold(u)).length;
       const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : '', noN ? C2.T.noneN(noN) : ''].filter(Boolean).join(' · ');
       if (sl.textContent !== st) sl.textContent = st;
-      const go = byId('rvGo'); if (go) paintGo(C2, go, prepN, role, counts.todo, F2.f === 'todo');
+      const go = byId('rvGo'); if (go && !textM) paintGo(C2, go, prepN, role, counts.todo, F2.f === 'todo');
       prog();
       return elig;
     }
@@ -1072,5 +1082,5 @@
     el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
   }
 
-  window.BulkReview = { actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+  window.BulkReview = { toast, actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
 })();

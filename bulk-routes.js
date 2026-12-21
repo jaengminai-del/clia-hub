@@ -788,6 +788,15 @@ router.post('/api/v1/bulk/jobs/:job/sgsection', async (req, res) => {
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(r);
 });
+// Add PDP Text (2026-12-21): people's sections of every product (bulk-jobs.js sgSections)
+router.get('/api/v1/bulk/jobs/:job/sgsections', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  res.set('Cache-Control', 'no-store');
+  const r = await bulkJobs.sgSections(j).catch((e) => ({ status: 503, error: 'could not read the original file now', code: 'sys', detail: e.message }));
+  if (r.error) { if (r.detail) console.warn('[bulk] sgsections', j.id, r.detail); return res.status(r.status || 400).json({ error: r.error, code: r.code }); }
+  res.json(r);
+});
 router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   const row = parseInt(req.query.row, 10);

@@ -204,6 +204,17 @@ const COPY_HEAD = /^(?:product description|key features|design|energy efficiency
 const anyHead = (l) => { const t = norm(l).trim(); return !!headOf(l) || COPY_HEAD.test(t) || (t.length <= 60 && /^[A-Za-z][^●•*]*:$/.test(t) && !/^\d/.test(t)) || PEOPLE.some(([, , r]) => r.test(t)); };
 const peopleOf = (l) => { const t = norm(l).trim(); const h = PEOPLE.find(([, , r]) => r.test(t)); return h ? h[0] : ''; };
 
+/** text → the body of one people's section (heading left out), '' when it is not there. Same bounds as setSection. */
+function getSection(text, key) {
+  if (!SECTION_KEYS.includes(key)) throw new Error('unknown section ' + key);
+  const L = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  const at = L.findIndex((l) => peopleOf(l) === key);
+  if (at < 0) return '';
+  let end = at + 1;
+  while (end < L.length && L[end].trim() && !anyHead(L[end])) end++;
+  return L.slice(at + 1, end).join('\n').replace(/\s+$/, '');
+}
+
 /**
  * text → the same text with one people's section set to `body` (CLIA's sections, image lines and every other line untouched).
  *   body empty → the section is taken out. A section that is not there is added: Pre-order · Promotion · Redemption go
@@ -246,4 +257,4 @@ function setSection(text, key, body) {
 // Off until the SG team signs off the templates (2026-12-21) — set SG_TEXT_SECTIONS=1 to turn it on
 const on = () => process.env.SG_TEXT_SECTIONS === '1';
 
-module.exports = { setSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
+module.exports = { setSection, getSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
