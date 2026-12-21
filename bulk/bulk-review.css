@@ -357,6 +357,19 @@ body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !impor
 .ck-tb { height: 1.5em; }
 /* Shopee SG 원래 글 (2026-12-15): 보기만 · 길면 처음 몇 줄만 — 「더 보기」로 펼침. 그리드 칸은 접은 채로 (버튼 없음) */
 .ck-ro { flex: none; }
+/* Shopee SG — CLIA 가 쓴 부분 · Edit text (2026-12-21) */
+.ck-tl.ck-a, .ck-ed .ck-a { background: #E8F6EC; box-shadow: inset 3px 0 0 #2E9E55; }
+.ck-tl.ck-a { padding-left: 6px; }
+.ck-edw { margin: 8px 12px 12px; }
+.ck-edbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 0; background: #fff; flex-wrap: wrap; }
+.ck-edbar .clia-btn { height: 28px; font-size: 12px; padding: 0 12px; }
+.ck-edsp { flex: 1; }
+.ck-edn { font-size: 12px; font-weight: 600; color: #B45309; }
+.ck-edc { font-size: 12px; color: #6b7280; font-variant-numeric: tabular-nums; }
+.ck-edc.ck-over { color: #C62828; font-weight: 700; }
+.ck-edl { font-size: 11px; color: #6b7280; margin: 0 0 6px; }
+.ck-ed { white-space: pre-wrap; word-break: break-word; font-size: 13px; line-height: 1.5; padding: 10px; border: 1.5px solid var(--clia-brand, #A50034); border-radius: 8px; outline: none; min-height: 12em; max-height: 60vh; overflow: auto; background: #fff; }
+.ck-ede { margin-top: 6px; font-size: 12px; color: #C62828; }
 .ck-ro.ck-clip { max-height: 9em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
 .ck-ro.ck-clip.ck-unclip { max-height: none; -webkit-mask-image: none; mask-image: none; }
 .ck-more { display: block; margin: -4px 12px 12px; padding: 0; border: 0; background: none; color: var(--clia-brand); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }

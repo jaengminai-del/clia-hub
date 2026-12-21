@@ -655,11 +655,59 @@ function shopeeKeep(base, sl, more, check) {
 const keepsText = (j) => j.channel === 'shopee' && countryOf(j) === 'sg';
 // 그 행의 원래 설명 칸 (올린 source.xlsx — As is description 과 같은 것). 원래 글을 두지 않는 작업은 undefined.
 //   원래 파일을 못 읽으면 만들지 않는다 (글이 통째로 지워진 칸이 나가지 않게)
+//   SG sections (2026-12-21, sg-text.js — off until SG_TEXT_SECTIONS=1): CLIA rewrites the fixed sections (delivery · After Care · return T&C ·
+//   disclaimer) from the templates, people's sections stay as they are. Text a person saved in Review (Edit text) wins over both.
 async function baseOf(j, it) {
   if (!keepsText(j)) return undefined;
+  if (it.textEdit && typeof it.textEdit.words === 'string') return it.textEdit.words;
   const r = await asisOf(j, it.row);
   if (r.error) throw Object.assign(new Error('original description unavailable: ' + r.error), { stage: 'content' });
-  return r.text;
+  return require('./sg-text').on() ? require('./sg-text').build(r.text, sgCtx(it)).text : r.text;
+}
+const sgCtx = (it) => ({ name: it.title || '', model: it.model || '', url: it.url || '', parts: (it.bundle || []).map((x) => ({ model: x.model || '', url: x.url || '' })) });
+// Review 「Edit text」 기준 글 (2026-12-21): CLIA 가 만들 글(이미지 주소 빼고) — Reset to CLIA text · 초록 표시
+async function sgTextOf(j, row) {
+  const it = (j.items || []).find((x) => x.row === row);
+  if (!keepsText(j) || !it) return { status: 404, error: 'row not found' };
+  const r = await asisOf(j, row);
+  if (r.error) return { status: r.status || 503, error: r.error, code: r.code };
+  const sg = require('./sg-text');
+  if (!sg.on()) return { row, clia: require('./bulk-shopee').split(r.text).text.replace(/\n+$/, ''), marks: [], info: null, on: false };
+  const b = sg.build(r.text, sgCtx(it));
+  return { row, clia: b.text, marks: b.marks, info: b.info, on: true };
+}
+// Review 「Edit text」 저장 (2026-12-21): 그 제품의 글만 바꾼다 — 이미지 주소 줄은 그대로(사람이 쓴 주소 줄은 버린다), 승인은 다시 받아야 한다.
+//   다시 보는 것은 글자 수 한도(5,000 · 엑셀 칸) 하나 — 이미지 검사 결과는 그대로. 다시 준비해도 저장한 글이 남는다 (baseOf)
+function textSave(j, row, words, by, org) {
+  return transact(j, async () => {
+    if (!keepsText(j) || !j.check) return { status: 404, error: 'not a Shopee SG review job' };
+    if (j.status !== 'ready') return { status: 409, error: 'job is not ready' };
+    const u = units(j.items || []).find((v) => v.some((x) => x.row === row)), it = u && u[0];
+    if (!it || it.status !== 'ok') return { status: 404, error: 'row not found' };
+    if (u.some((x) => reviewWrites.has(x) || x.status === 'working' || x.retrying || x.fixing)) return { status: 409, error: 'already preparing', code: 'busy' };
+    const S = require('./bulk-shopee');
+    const w = String(words == null ? '' : words).replace(/\r\n?/g, '\n').split('\n').filter((l) => !S.isImgLine(l)).join('\n').replace(/\s+$/, '');
+    if (!w.trim()) return { status: 400, error: 'text is empty', code: 'empty' };
+    const texts = await loadTexts(j), cur = texts.get(it.row);
+    if (typeof cur !== 'string') return { status: 404, error: 'row not ready' };
+    const urls = cur.split('\n').filter(S.isImgLine).map((l) => l.trim());
+    const d = S.compose(w, urls);
+    if (d.text.length > CELL_MAX) return { status: 400, error: `too long for one Excel cell (${d.text.length} chars)`, code: 'cell' };
+    const cl = await sgTextOf(j, it.row).catch(() => null);
+    const edit = cl && !cl.error && cl.clia === w ? null : { words: w, by: String(by || '').slice(0, 120), org: String(org || '').slice(0, 60), at: Date.now() };   // CLIA 글과 같으면 편집 아님
+    const c = { text: d.text, images: it.images, allImages: it.allImages, urls: it.imgs || [], hash: it.hash, audit: it.audit, tooLong: d.tooLong, longMax: S.TEXT_MAX };
+    await commitRows(j, u.map((x) => ({ it: x, text: d.text, apply: (staged) => {
+      const out = staged.check === 'removed';
+      clearConfirmation(staged);
+      if (out) staged.check = 'removed';
+      if (edit) staged.textEdit = edit; else delete staged.textEdit;
+      Object.assign(staged, { chars: d.text.length, contentDigest: digest(d.text) });
+      staged.flags = flagsFor(j, staged, c);
+    } })));
+    require('./review-log').append([{ job: j.id, rows: u.map((x) => x.row), slug: it.slug || '', model: it.model || it.title || '', channel: j.channel, action: 'edit', by: edit ? edit.by : String(by || ''), org, via: 'review' }])
+      .catch((e) => console.warn('[bulk] review log', j.id, e.message));
+    return { ok: true, chars: d.chars, tooLong: d.tooLong, edited: !!edit };
+  });
 }
 // 슬라이스 차례를 기다리는 동안 그 PDP 의 lg.com 이미지를 사본(image-cache.js)으로 미리 받는다 (2026-12-01).
 //   운영 SG Check(94행, 처음 그리는 제품들): 슬라이스가 그릴 때 이미지를 하나씩 받느라 한 장 그리기가 20초 넘게 걸렸다.
@@ -1043,7 +1091,14 @@ function splitText(channel, text) {
 async function reviewTexts(j) {
   const texts = await loadTexts(j), out = {};
   const ro = keepsText(j);   // Shopee SG: 원래 글 그대로 — 보기만 (수정 요청 · 편집 대상 아님, 2026-12-15)
-  for (const it of j.items || []) if (texts.has(it.row)) out[it.row] = { ...splitText(j.channel, texts.get(it.row)), d: it.contentDigest || '', ...(ro ? { ro: true } : {}) };
+  const sg = ro && require('./sg-text').on() ? require('./sg-text') : null;   // SG sections on: CLIA 가 쓴 부분 (h 안의 [시작, 끝)) — 화면이 초록으로
+  for (const it of j.items || []) {
+    if (!texts.has(it.row)) continue;
+    const x = { ...splitText(j.channel, texts.get(it.row)), d: it.contentDigest || '', ...(ro ? { ro: true } : {}) };
+    if (sg) x.m = sg.marksIn(x.h);
+    if (ro && it.textEdit) x.ed = { by: it.textEdit.by || '', at: it.textEdit.at || 0 };
+    out[it.row] = x;
+  }
   return out;
 }
 // 이미 나간 내용 (2026-12-10 장혁님 — 「우리가 승인해 나간 것은 절대 덮어쓰지 않게」): 받은 파일에 승인된 내용으로 들어간 행은, 그 뒤의 어떤 파일
@@ -2000,7 +2055,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { textSave, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
