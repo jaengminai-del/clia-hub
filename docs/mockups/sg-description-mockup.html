@@ -77,17 +77,17 @@ textarea{width:100%;font:13px/19px var(--f);border:1px solid var(--clia-gray-300
 .hide{display:none}
 </style></head><body>
 <div class="views" id="views">
-  <button data-v="v1" class="on">① 새 단계 · Text</button>
-  <button data-v="v2">② Review 한 건 화면</button>
+    <button data-v="v5" class="on">① Review · Text 보기</button>
+  <button data-v="v2">② Review 한 건 · Edit</button>
   <button data-v="v3">③ Apply to selected</button>
   <button data-v="v4">④ Text templates (admin)</button>
-  <button data-v="v5">⑤ 대안 · Review 안에서</button>
+  <button data-v="v0">⓪ 흐름 (확정안)</button>
 </div>
 
 <header class="hd"><h1>Bulk Excel</h1><span class="tag">Shopee</span><span class="tag lt">SG</span><span class="sp"></span><span class="ic">◷</span><span class="ic">⤴</span><span class="ic">✕</span></header>
 
 <!-- ═════════ ① TEXT STEP ═════════ -->
-<section id="v1">
+<section id="v1" class="hide">
 <nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st new o">Text</span><span class="ck-sep">›</span><span class="ck-st">Check</span><span class="ck-sep">›</span><span class="ck-st">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
 <div class="wrap">
   <div class="ann"><b>바뀌는 점 ①</b> SG 작업(Shopee·Lazada)에만 <b>Prepare 와 Check 사이에 「Text」 단계</b>가 생긴다. 지금은 Prepare 다음 바로 Check — SG 는 원문 글을 그대로 두고 이미지 주소만 바꾼다(<code>keepsText</code>).<br>
@@ -168,9 +168,19 @@ textarea{width:100%;font:13px/19px var(--f);border:1px solid var(--clia-gray-300
 </div>
 </section>
 
+<section id="v0" class="hide"><nav class="ck-steps"><span class="ck-st">Attach</span><span class="ck-sep">›</span><span class="ck-st">Prepare</span><span class="ck-sep">›</span><span class="ck-st">Check</span><span class="ck-sep">›</span><span class="ck-st">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<div class="wrap" style="max-width:1100px"><div class="card"><table class="tbl">
+<tr><th>Step</th><th>지금 (SG)</th><th>바뀐 뒤 (SG)</th></tr>
+<tr><td><b>Attach</b></td><td>엑셀 올림</td><td>같음</td></tr>
+<tr><td><b>Prepare</b></td><td>크롤 · PDP 이미지 만들기. 글은 원문 그대로</td><td>+ 원문을 섹션으로 나눔 · 수동 칸 미리 채움 · 제품 연결(묶음 포함) · <b>자동 섹션 전부 완성</b></td></tr>
+<tr><td><b>Check</b></td><td>AI 검사 (원문 글 + 이미지)</td><td>AI 검사 (<b>완성된 글</b> + 이미지)</td></tr>
+<tr><td><b>Review</b></td><td>카드 · 한 건 승인</td><td>+ <b>Text 보기</b>(수동 칸 일괄 입력 · 반품 15/30) · 한 건 화면 <b>Edit</b> · Text input 필터. 고친 행만 재검사</td></tr>
+<tr><td><b>Fix · Download</b></td><td>같음</td><td>결과 엑셀 = 섹션 조립 글 + CLIA 이미지 주소</td></tr>
+</table></div>
+<div class="ann">사람이 손대는 곳 = <b>Review 한 곳</b>(Text 보기 · 한 건 Edit). 관리자는 + 템플릿. TH 작업은 그대로.</div></div></section>
 <!-- ═════════ ② REVIEW ONE ITEM ═════════ -->
 <section id="v2" class="hide">
-<nav class="ck-steps"><span class="back">← Back</span><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Text</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<nav class="ck-steps"><span class="back">← Back</span><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
 <div class="wrap">
   <div class="row" style="justify-content:center;flex-direction:column;gap:10px"><b>4 / 98</b>
     <div class="row"><span class="pill red" style="width:160px;justify-content:center">Approve</span><span class="pill" style="width:160px;justify-content:center">Request changes</span><span class="pill" style="width:160px;justify-content:center">Remove</span></div></div>
@@ -242,7 +252,7 @@ LG Singapore Terms &amp; Conditions for 15-day return policy:
 
 <!-- ═════════ ③ APPLY ═════════ -->
 <section id="v3" class="hide">
-<nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st o">Text</span><span class="ck-sep">›</span><span class="ck-st">Check</span><span class="ck-sep">›</span><span class="ck-st">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
 <div class="wrap"><div class="scrim"><div class="modal">
   <h3>Apply to 3 listings</h3><div class="muted">Washer · T2175NBTM + DD14GMWE0 · FX1410S3GA + TD-… · F2515SNTG</div>
   <div class="kv">
@@ -252,7 +262,7 @@ LG Singapore Terms &amp; Conditions for 15-day return policy:
     <label><input type="checkbox"> Note</label><div class="muted">Not changed</div>
     <label><input type="checkbox" checked> Return</label><div><select><option>15 days</option><option selected>30 days</option></select></div>
   </div>
-  <div class="ann" style="margin-top:16px">적용 뒤 길이: 1개가 5,000자를 넘는다(FX1410S3GA + TD-… 5,388). 적용은 되고 Text 목록·Review 에서 빨갛게 보인다. 값은 <b>이 작업(Shopee)에만</b> — Lazada 작업은 따로.</div>
+  <div class="ann" style="margin-top:16px">적용 뒤 길이: 1개가 5,000자를 넘는다(FX1410S3GA + TD-… 5,388). 적용은 되고 Review 에서 빨갛게 보인다. 값은 <b>이 작업(Shopee)에만</b> · 고친 행만 Check 를 다시 돈다 — Lazada 작업은 따로.</div>
   <div class="row" style="justify-content:flex-end;margin-top:6px"><span class="pill">Cancel</span><span class="pill red">Apply to 3</span></div>
 </div></div></div>
 </section>
@@ -261,7 +271,7 @@ LG Singapore Terms &amp; Conditions for 15-day return policy:
 <section id="v4" class="hide">
 <nav class="ck-steps"><span class="back">← Back</span><span class="ck-st o">Text templates · SG</span></nav>
 <div class="wrap" style="max-width:1100px">
-  <div class="ann"><b>바뀌는 점 ④</b> Text 단계의 <b>Templates</b> 버튼(관리자만). 고정 문구를 한 곳에서 고친다 — 고친 뒤 만드는 결과물부터 적용, 버전이 남는다. 처음 값 = 두 export 엑셀에서 가장 많이 쓰인 문구.</div>
+  <div class="ann"><b>바뀌는 점 ④</b> Review 의 <b>Templates</b> 버튼(관리자만). 고정 문구를 한 곳에서 고친다 — 고친 뒤 만드는 결과물부터 적용, 버전이 남는다. 처음 값 = 두 export 엑셀에서 가장 많이 쓰인 문구.</div>
   <div class="card"><table class="tbl">
     <tr><th>Template</th><th>Used when</th><th>From</th><th>Ver.</th><th></th></tr>
     <tr><td><b>After Care</b></td><td>every listing</td><td>Shopee 200 / 222 rows</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
@@ -277,14 +287,14 @@ LG Singapore Terms &amp; Conditions for 15-day return policy:
 </div>
 </section>
 <!-- ═════════ ⑤ ALTERNATIVE: INSIDE REVIEW ═════════ -->
-<section id="v5" class="hide">
+<section id="v5">
 <nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
 <div class="wrap">
-  <div class="ann"><b>대안 ⑤</b> 단계를 늘리지 않는다. 지금 Review 화면(카드 그리드)에 <b>「Text」 보기 전환</b>과 <b>Text input 필터</b>만 더한다. 같은 표(①)가 Review 안에서 열린다.<br>
-  장점: 단계·흐름이 지금과 같다. 단점: Check(AI 검사)는 <b>원문 글</b>로 먼저 돌고, 여기서 글을 바꾸면 그 행은 <b>다시 검사</b>가 돈다(바뀐 행만). 승인 전에 글을 다 넣어야 한다.</div>
+  <div class="ann"><b>확정안 ①</b> 단계는 지금 그대로(Attach › Prepare › Check › Review › Fix › Download). <b>Prepare 에서 자동 섹션을 전부 완성</b>한다 — 제품 설명(제품마다) · 배송(+에어컨 · 세탁기 · 83"+ TV) · After Care · 반품 문구 · 면책. 수동 칸은 올린 엑셀 원문에서 미리 채운다.<br>
+  그래서 Check(AI 검사)는 처음부터 <b>완성된 글</b>로 돈다. Review 에 <b>「Text」 보기</b>와 <b>Text input 필터</b>(사람 확인이 필요한 행)를 더한다. 여기서 고친 행만 다시 검사한다.</div>
   <div class="row">
     <span class="pill on">All<b>98</b></span><span class="pill">Pending<b>98</b></span><span class="pill">Approved<b>0</b></span><span class="pill">Changes requested<b>0</b></span><span class="pill">Removed<b>0</b></span><span class="pill">AI check needed<b>1</b></span><span class="pill" style="border-color:var(--clia-brand);color:var(--clia-brand)">Text input<b>12</b></span>
-    <span class="sp"></span><span class="pill" style="padding:0 4px"><span class="pill sm" style="border:0">Cards</span><span class="pill sm on">Text</span></span><span class="muted">98 left</span><span class="pill">Download Excel</span>
+    <span class="sp"></span><span class="pill" style="padding:0 4px"><span class="pill sm" style="border:0">Cards</span><span class="pill sm on">Text</span></span><span class="muted">98 left</span><span class="pill">Templates</span><span class="pill">Download Excel</span>
   </div>
   <div class="row" style="margin-top:14px"><label class="row" style="gap:8px"><input type="checkbox"> Select all</label></div>
   <div class="lay">
@@ -311,6 +321,6 @@ LG Singapore Terms &amp; Conditions for 15-day return policy:
 <script>
 document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 document.querySelectorAll('#views button').forEach(x=>x.classList.toggle('on',x===b));
-['v1','v2','v3','v4','v5'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
+['v0','v1','v2','v3','v4','v5'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
 </script>
 </body></html>
