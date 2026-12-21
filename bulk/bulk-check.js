@@ -312,10 +312,10 @@
     const box = b.previousElementSibling, open = !box.classList.contains('ck-unclip');
     box.classList.toggle('ck-unclip', open); b.setAttribute('aria-expanded', String(open)); b.textContent = open ? C.T.txLess : C.T.txMore;
   }, true);
-  function txLoad() {
+  function txLoad(force) {   // force: 방금 글을 저장했다 (Edit text) — 4초 간격을 기다리지 않는다
     if (!C || !C.api || !C.job || C.starting) return;   // 공유 링크의 작업에는 id 가 없다 (C.api 가 토큰 주소)
     const api = C.api;
-    if (C.tx && C.tx.api === api && (C.tx.p || performance.now() - C.tx.at < 4000)) return;
+    if (C.tx && C.tx.api === api && (C.tx.p || (!force && performance.now() - C.tx.at < 4000))) return;
     const tx = C.tx = { api, rows: (C.tx && C.tx.api === api && C.tx.rows) || {}, at: performance.now(), p: null };
     tx.p = C.core.api(api + '/texts').then((d) => { tx.rows = (d && d.rows) || {}; }).catch(() => {}).then(() => {
       tx.p = null; tx.at = performance.now();
@@ -353,15 +353,18 @@
   }
   // Shopee SG (2026-12-15): 원래 글 그대로 — 보기만. 줄을 고르는 단위(.ck-tp)가 없어 수정 요청 대상이 아니다. 길면 접어 두고 「더 보기」
   const TX_FOLD = 6;
-  function txRo(s, esc, cls) {
+  // m: CLIA 가 쓴 부분 [시작, 끝) (2026-12-21 sg-text.js) — 그 줄을 초록으로
+  function txRo(s, esc, cls, m) {
     if (!s) return '';
     const L = String(s).split('\n'), long = L.length > TX_FOLD || s.length > 360;
-    const body = L.map((l) => (l.trim() ? `<div class="ck-tl">${esc(l)}</div>` : '<div class="ck-tb"></div>')).join('');
+    let at = 0;
+    const body = L.map((l) => { const a = at; at += l.length + 1; const g = m && m.some(([x, y]) => a >= x && a < y);
+      return l.trim() ? `<div class="ck-tl${g ? ' ck-a' : ''}">${esc(l)}</div>` : '<div class="ck-tb"></div>'; }).join('');
     return `<div class="${cls} ck-ro${long ? ' ck-clip' : ''}">${body}</div>` + (long ? `<button type="button" class="ck-more" aria-expanded="false">${esc(C.T.txMore)}</button>` : '');
   }
   function txParts(it, esc) {   // → [위 글, 아래 글] (.ck-txt)
     const x = txOf(it); if (!x) return ['', ''];
-    if (x.ro) return [txRo(x.h, esc, 'ck-txt'), txRo(x.t, esc, 'ck-txt ck-tt')];
+    if (x.ro) return [txRo(x.h, esc, 'ck-txt', x.m), txRo(x.t, esc, 'ck-txt ck-tt')];
     const A = txHtml(x.h, x.html, esc, 0), B = txHtml(x.t, x.html, esc, A.n), cls = `ck-txt${x.html ? ' ck-th' : ''}`;
     return [A.html ? `<div class="${cls}">${A.html}</div>` : '', B.html ? `<div class="${cls} ck-tt">${B.html}</div>` : ''];
   }
@@ -1053,8 +1056,54 @@
       if (!pop || busy(u) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
       const lb = toolEl.querySelector('#dkLgB'), ab = toolEl.querySelector('#dkAsB');
       if (!lb.textContent) { lb.textContent = PT.lgB; ab.textContent = PT.asisB; toolEl.querySelectorAll('[data-pop]').forEach((b) => { b.onclick = () => pop.toggle(b.dataset.pop, list[i][0], el); }); }
+      // Edit text: Shopee SG 글(ro)만 · 편집 권한(build) · 공유 링크 아님 — 그 밖의 작업에는 버튼을 만들지 않는다
+      const tx = txOf(u[0]), canEd = !C.share && !!tx && !!tx.ro && !document.body.classList.contains('no-build') && !!el && !!el.querySelector('.ck-txt');
+      let eb = toolEl.querySelector('#dkEdB');
+      if (canEd && !eb) { eb = document.createElement('button'); eb.className = 'clia-btn dk-tb'; eb.type = 'button'; eb.id = 'dkEdB'; eb.textContent = ED.btn; toolEl.appendChild(eb); }
+      if (eb) { eb.hidden = !canEd; eb.onclick = () => editText(list[i], el); }
       toolEl.hidden = false;
       pop.follow(u[0], el);
+    }
+    // ── Edit text (Shopee SG, 2026-12-21): 이 카드의 글을 그 자리에서 고친다 — 새 화면 없음. 이미지 주소는 고칠 수 없다(서버가 그대로 둔다).
+    //   [Reset to CLIA text] CLIA 가 만들 글로 · [Cancel] · [Save] 이 제품만 저장 → 승인은 다시. 초록 = CLIA 가 쓴 부분
+    const ED = ({ ko: { btn: '글 편집', reset: 'CLIA 글로 되돌리기', cancel: '취소', save: '저장', unsaved: '저장 안 됨', legend: '초록 = CLIA 가 쓴 부분 · 이미지 주소는 그대로', fail: '저장하지 못했어요', limit: 'Shopee 한도 5,000자를 넘어요 — 줄여 주세요' },
+      th: { btn: 'แก้ไขข้อความ', reset: 'กลับเป็นข้อความ CLIA', cancel: 'ยกเลิก', save: 'บันทึก', unsaved: 'ยังไม่บันทึก', legend: 'สีเขียว = ส่วนที่ CLIA เขียน · URL รูปภาพคงเดิม', fail: 'บันทึกไม่สำเร็จ', limit: 'เกินขีดจำกัด 5,000 ตัวอักษรของ Shopee' } })[core.L]
+      || { btn: 'Edit text', reset: 'Reset to CLIA text', cancel: 'Cancel', save: 'Save', unsaved: 'Unsaved', legend: 'Green = written by CLIA · image URLs stay as they are', fail: 'Could not save', limit: 'Over the Shopee limit of 5,000 characters — please shorten' };
+    const LIMIT = 5000;
+    function edHtml(s, m) {   // 글 → 초록 구간을 <span class="ck-a"> 로
+      let out = '', at = 0;
+      for (const [x, y] of (m || []).filter(([x, y]) => x >= 0 && y <= s.length && x < y)) { if (x < at) continue; out += e(s.slice(at, x)) + `<span class="ck-a">${e(s.slice(x, y))}</span>`; at = y; }
+      return out + e(s.slice(at));
+    }
+    async function editText(u, card) {
+      if (!card || card._ed || busy(u)) return;
+      const it = u[0], x = txOf(it), box = card.querySelector('.ck-txt'); if (!x || !box) return;
+      const start = [x.h, x.t].filter(Boolean).join('\n\n');
+      const hide = [...card.querySelectorAll('.ck-txt, .ck-more')];
+      const wrap = document.createElement('div'); wrap.className = 'ck-edw';
+      wrap.innerHTML = `<div class="ck-edbar"><span class="ck-edn" hidden>${e(ED.unsaved)}</span><span class="ck-edc"></span><span class="ck-edsp"></span>`
+        + `<button type="button" class="clia-btn ck-edr">${e(ED.reset)}</button><button type="button" class="clia-btn ck-edx">${e(ED.cancel)}</button><button type="button" class="clia-btn primary ck-eds">${e(ED.save)}</button></div>`
+        + `<div class="ck-edl">${e(ED.legend)}</div><div class="ck-ed" spellcheck="true" role="textbox" aria-multiline="true"></div><div class="ck-ede" hidden></div>`;
+      const ed = wrap.querySelector('.ck-ed'), cnt = wrap.querySelector('.ck-edc'), dirty = wrap.querySelector('.ck-edn'), err = wrap.querySelector('.ck-ede'), saveB = wrap.querySelector('.ck-eds');
+      try { ed.contentEditable = 'plaintext-only'; } catch (_) { ed.contentEditable = 'true'; }
+      if (ed.contentEditable !== 'plaintext-only') ed.contentEditable = 'true';
+      ed.innerHTML = edHtml(start, x.t ? [] : x.m);
+      const val = () => ed.innerText.replace(/\u00a0/g, ' ').replace(/\n+$/, '');
+      const count = () => { const n = val().length; cnt.textContent = `${n.toLocaleString()} / ${LIMIT.toLocaleString()}`; cnt.classList.toggle('ck-over', n > LIMIT); dirty.hidden = val() === start; };
+      ed.addEventListener('input', count);
+      card._ed = true; hide.forEach((h) => { h.hidden = true; }); box.before(wrap); count(); ed.focus();
+      const close = () => { card._ed = false; wrap.remove(); hide.forEach((h) => { h.hidden = false; }); sync(); };
+      wrap.querySelector('.ck-edx').onclick = close;
+      wrap.querySelector('.ck-edr').onclick = async () => {
+        try { const r = await core.api(`${C.api}/sgtext?row=${it.row}`); ed.innerHTML = edHtml(r.clia, r.marks); count(); err.hidden = true; }
+        catch (x2) { err.textContent = `${ED.fail}: ${x2.message}`; err.hidden = false; }
+      };
+      saveB.onclick = async () => {
+        if (val().length > LIMIT && !confirm(ED.limit)) return;
+        saveB.disabled = true; err.hidden = true;
+        try { await core.api(`${C.api}/text`, { row: it.row, text: val() }); card._ed = false; wrap.remove(); hide.forEach((h) => { h.hidden = false; }); await refresh(core); txLoad(true); if (alive) sync(); }
+        catch (x2) { err.textContent = `${ED.fail}: ${x2.message}`; err.hidden = false; saveB.disabled = false; }
+      };
     }
     // 남은 주석 (수정 요청) · 승인 뒤 '해결됨' — 번호 마커를 PDP 위에 (누를 것 없음)
     function showAnns(c, u) {
@@ -1195,6 +1244,7 @@
           rise(c.querySelector('.dk-okl'), 6);
           continue;
         }
+        if (c._ed) { cardState(c, list[k]); continue; }   // 글 편집 중 (Edit text) — 저장 · 취소 전까지 카드를 바꾸지 않는다
         if (c._content === ckey(it)) {
           cardState(c, list[k]);
           showAnns(c, list[k]);
@@ -1230,7 +1280,7 @@
         })();
       }
     }
-    function go(d) { const j = i + d; if (annot || j < 0 || j >= list.length) return false; i = j; layout(true, Math.sign(d)); return true; }
+    function go(d) { const j = i + d; if (annot || (el && el._ed) || j < 0 || j >= list.length) return false; i = j; layout(true, Math.sign(d)); return true; }
     function posNow() {
       const sc = el && el.querySelector('.dk-sc'); if (!sc) return null;
       const sis = [...el.querySelectorAll('.dk-si')]; if (!sis.length) return null;
@@ -1313,7 +1363,7 @@
     function key(ev) {
       if (annot) return;   // 주석 모드: 키는 주석 쪽(bulk-annotate.js — Esc 취소)
       // 오른쪽 칸의 근거 목록(스크롤 영역) 안에서만 키를 그 목록에 맡긴다 — 칸 밑 '다음' 버튼을 누른 뒤에도 N · ← → 는 그대로
-      if (ev.target && (ev.target.closest?.('.dk-cmp-b') || /input|textarea|select/i.test(ev.target.tagName))) return;
+      if (ev.target && (ev.target.closest?.('.dk-cmp-b') || ev.target.isContentEditable || /input|textarea|select/i.test(ev.target.tagName))) return;
       if (ev.target === viewport && ['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(ev.key)) return;
       const k = ev.key;
       if (k === 'ArrowDown' || k === 'ArrowUp') { ev.preventDefault(); scrollBy(0, k === 'ArrowDown' ? 160 : -160); return; }

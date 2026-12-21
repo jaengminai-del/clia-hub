@@ -84,7 +84,7 @@ test('SG one by one: As is opens like TH — owner, next to the LG.com popup, an
   const calls = []; pg.on('request', (r) => { if (/\/asis\?row=/.test(r.url())) calls.push(new URL(r.url()).pathname); });
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=2`);
   await pg.waitForSelector('#dkTools:not([hidden])');
-  assert.deepEqual(await pg.locator('#dkTools .clia-btn').allTextContents(), ['Compare with LG.com', 'As is description']);
+  assert.deepEqual(await pg.locator('#dkTools .clia-btn').allTextContents(), ['Compare with LG.com', 'As is description', 'Edit text']);   // SG: + Edit text (2026-12-21)
   // LG.com 비교 팝업 → 같은 자리에서 As is 로
   await pg.click('#dkLgB'); await pg.waitForSelector('#dkPop[data-kind="lg"] .dk-pop-crop img');
   await pg.click('#dkAsB'); await pg.waitForSelector('#dkPop[data-kind="asis"] .dk-pop-txt');
@@ -93,7 +93,7 @@ test('SG one by one: As is opens like TH — owner, next to the LG.com popup, an
   const body = await pg.locator('#dkPop .dk-pop-txt').textContent();
   for (const x of ['15-Day Return Policy', 'α9 AI Processor Gen7®', 'Warranty']) assert.ok(body.includes(x), x);
   assert.equal(await pg.locator('#dkPop .dk-pop-txt img').count(), 8, 'the 8 original Shopee images in the cell show as pictures');
-  assert.deepEqual(await pg.locator('#dkTools .clia-btn').evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-pressed'))), ['false', 'true']);
+  assert.deepEqual(await pg.locator('#dkTools [data-pop]').evaluateAll((xs) => xs.map((x) => x.getAttribute('aria-pressed'))), ['false', 'true']);
   if (SHOT) await pg.screenshot({ path: path.join(SHOT, 'bulk-sg-asis.png') });
   // 다음 제품 (이미지 뒤에 글이 있는 행) — 열린 As is 가 그 행으로
   await pg.keyboard.press('ArrowRight');

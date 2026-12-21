@@ -760,6 +760,34 @@ router.get('/api/v1/bulk/jobs/:job/texts', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({ channel: j.channel, rows: await bulkJobs.reviewTexts(j) });
 });
+// Shopee SG Review 「Edit text」 (2026-12-21): CLIA 글(Reset 용 · 초록 표시) · 그 제품 글 저장 (bulk-jobs.js sgTextOf · textSave)
+router.get('/api/v1/bulk/jobs/:job/sgtext', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  res.set('Cache-Control', 'no-store');
+  const r = await bulkJobs.sgTextOf(j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not read the original file now', code: 'sys', detail: e.message }));
+  if (r.error) { if (r.detail) console.warn('[bulk] sgtext', j.id, r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
+  res.json(r);
+});
+router.post('/api/v1/bulk/jobs/:job/text', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  const b = req.body || {}, who = require('./auth/guard').actorOf(req);
+  if (typeof b.text !== 'string' || b.text.length > 40000) return res.status(400).json({ error: 'text required' });
+  const r = await bulkJobs.textSave(j, parseInt(b.row, 10), b.text, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  res.json(r);
+});
+// Review 「Edit SG text」 (2026-12-21): 고른 제품들의 한 섹션을 같은 글로 (bulk-jobs.js sectionSave)
+router.post('/api/v1/bulk/jobs/:job/sgsection', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  const b = req.body || {}, who = require('./auth/guard').actorOf(req);
+  if (!Array.isArray(b.rows) || typeof b.section !== 'string' || typeof b.text !== 'string' || b.text.length > 20000) return res.status(400).json({ error: 'rows, section and text required' });
+  const r = await bulkJobs.sectionSave(j, b.rows, b.section, b.text, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  res.json(r);
+});
 router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   const row = parseInt(req.query.row, 10);

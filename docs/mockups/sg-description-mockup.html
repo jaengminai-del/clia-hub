@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CLIA · Bulk Excel · SG text (simple mockup)</title>
+<link rel="stylesheet" href="../../css/fonts.css">
+<link rel="stylesheet" href="../../shared/clia-ui.css">
+<style>
+:root{--line:var(--clia-gray-200,#E6E1D6);--f:var(--clia-font,'LGEIHeadline',-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif)}
+*{box-sizing:border-box}
+body{margin:0;font:14px/20px var(--f);background:var(--clia-page,#F8F7F5);color:var(--clia-gray-900,#262626)}
+.views{display:flex;gap:6px;justify-content:center;padding:12px;background:#262626}
+.views button{border:0;background:#3a3a3a;color:#ddd;border-radius:999px;padding:6px 14px;font:600 12.5px -apple-system,'Apple SD Gothic Neo',sans-serif;cursor:pointer}.views button.on{background:#fff;color:#111}
+.hd{height:60px;display:flex;align-items:center;gap:10px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
+.hd h1{font-size:18px;margin:0;font-weight:700}.tag{background:var(--clia-gray-900);color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}.tag.lt{background:var(--clia-gray-100);color:var(--clia-gray-700)}
+.ic{width:36px;height:36px;border-radius:50%;border:1px solid var(--clia-gray-300);display:inline-grid;place-items:center;color:var(--clia-gray-700);font-size:15px;background:#fff}
+.sp{flex:1}
+.ck-steps{display:flex;gap:10px;align-items:center;justify-content:center;height:44px;background:#fff;border-bottom:1px solid var(--line);font-size:13px;position:relative}
+.ck-st{color:var(--clia-gray-500);font-weight:500}.ck-st.d{color:var(--clia-gray-600)}.ck-st.o{color:var(--clia-gray-900);font-weight:700}.ck-sep{color:var(--clia-gray-300)}
+.back{position:absolute;left:20px;height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;font:500 13px var(--f);display:flex;align-items:center}
+.pill{height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;color:var(--clia-gray-700);font:600 13px var(--f);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.pill.red{background:var(--clia-brand);border-color:var(--clia-brand);color:#fff}.pill.dk{background:var(--clia-gray-900);border-color:var(--clia-gray-900);color:#fff}.pill.sm{height:30px;padding:0 12px;font-size:12px}
+.wrap{padding:24px;max-width:1440px;margin:0 auto}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--clia-gray-500);font-size:13px}
+.ann{background:#FFFBEA;border:1px dashed #E3C35A;border-radius:10px;padding:10px 14px;font-size:12.5px;line-height:19px;color:#5A4500;margin:0 0 14px;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif}
+.ann b{color:#2E2300}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.gy{background:var(--clia-tone-gray-bg,#F1F0ED);color:var(--clia-gray-700)}.bl{background:var(--clia-tone-blue-bg,#E8F0FE);color:var(--clia-tone-blue-fg,#1E4FB8)}.ok{background:var(--clia-ok-soft,#EAF6EF);color:var(--clia-ok,#23784A)}
+.rv{display:grid;grid-template-columns:260px 460px 260px;gap:16px;justify-content:center;margin-top:8px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h4{margin:0 0 10px;font-size:14px}
+.chk div{margin-bottom:12px;font-size:13px;line-height:18px}.chk b{display:block;font-size:13px}
+.ob{width:100%;height:36px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;font:500 13px var(--f);margin-top:8px;color:var(--clia-gray-900)}
+.ob.new{border-color:var(--clia-gray-900);font-weight:700;position:relative}.ob.new:after{content:'NEW';position:absolute;right:12px;top:10px;font-size:9px;background:var(--clia-brand);color:#fff;border-radius:4px;padding:0 4px;line-height:14px}
+.shp{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
+.shp .top{background:#D0011B;color:#fff;display:flex;align-items:center;gap:10px;padding:12px 14px;font-weight:700}
+.shp .top .s{background:#fff;color:#999;border-radius:3px;flex:1;padding:5px 8px;font-weight:400;font-size:12px}
+.shp .pd{margin:12px;background:#F5F5F5;padding:10px 12px;font-size:15px}
+.shp .tx{padding:4px 14px 14px;font-size:13.5px;line-height:21px;white-space:pre-line;max-height:640px;overflow:auto}
+.a{background:#E8F5EC;border-radius:3px}.u{color:#1E4FB8;font-size:12px}
+.leg{font-size:12.5px;line-height:20px}.leg .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+textarea{width:100%;font:13px/20px var(--f);border:1px solid var(--clia-gray-300);border-radius:10px;padding:12px;resize:vertical}
+.scrim{background:rgba(38,38,38,.32);border-radius:12px;padding:32px;display:grid;place-items:center}
+.modal{width:760px;background:#fff;border-radius:20px;padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.modal h3{margin:0 0 4px;font-size:18px}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--clia-gray-500);padding:8px;border-bottom:1px solid var(--line)}.tbl td{padding:10px 8px;border-bottom:1px solid var(--clia-gray-100);vertical-align:top}
+.hide{display:none}
+.edbar{display:flex;align-items:center;gap:8px;padding:8px 12px;background:#262626;color:#fff;font-size:12.5px;font-weight:600}
+.edbar .pill{height:28px}
+.caret{color:#D0011B;font-weight:700;animation:bl 1s steps(1) infinite}@keyframes bl{50%{opacity:0}}
+</style></head><body>
+<div class="views" id="views">
+  <button data-v="v0" class="on">⓪ 무엇이 바뀌나</button>
+  <button data-v="v1">① Review 한 건</button>
+  <button data-v="v2">② Edit text (같은 화면)</button>
+</div>
+<header class="hd"><h1>Bulk Excel</h1><span class="tag">Shopee</span><span class="tag lt">SG</span><span class="sp"></span><span class="ic">◷</span><span class="ic">⤴</span><span class="ic">✕</span></header>
+
+<!-- ⓪ -->
+<section id="v0">
+<nav class="ck-steps"><span class="ck-st">Attach</span><span class="ck-sep">›</span><span class="ck-st">Prepare</span><span class="ck-sep">›</span><span class="ck-st">Check</span><span class="ck-sep">›</span><span class="ck-st">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<div class="wrap" style="max-width:1100px">
+  <div class="ann"><b>간단안</b> — 새 화면 없음. 단계도 그대로. 사람이 쓰는 글(프로모션 · Redemption · Pre-order · Note · 반품 기간)은 <b>SG 가 엑셀에 쓴 그대로</b> 둔다. CLIA 는 자동으로 만들 수 있는 섹션만 채운다. 화면에 더하는 것은 Review 의 <b>「Edit text」 버튼 하나</b>와 미리보기의 <b>초록 표시</b>뿐.</div>
+  <div class="card"><table class="tbl">
+    <tr><th>Section</th><th>Who</th><th>What CLIA does</th></tr>
+    <tr><td>Pre-order · Promotion · Redemption · Note</td><td>SG (in their Excel)</td><td>Keeps the uploaded text as is</td></tr>
+    <tr><td>Product copy (one block per product)</td><td><span class="chip ok">CLIA</span></td><td>Writes from the lg.com/sg page</td></tr>
+    <tr><td>Delivery &amp; Installation</td><td><span class="chip ok">CLIA</span></td><td>Standard text + aircon / washer / 83"+ TV lines</td></tr>
+    <tr><td>After Care · Disclaimer</td><td><span class="chip ok">CLIA</span></td><td>Fixed text</td></tr>
+    <tr><td>Return policy</td><td>SG picks 15 or 30 (in their Excel)</td><td>Keeps the period from the upload, writes the standard text for it</td></tr>
+    <tr><td>Images</td><td><span class="chip ok">CLIA</span></td><td>CLIA PDP image URLs (same as today)</td></tr>
+  </table></div>
+  <div class="card" style="margin-top:14px"><table class="tbl">
+    <tr><th>Step</th><th>Today (SG)</th><th>Simple plan (SG)</th></tr>
+    <tr><td><b>Prepare</b></td><td>Crawl, PDP images. Text kept as uploaded</td><td>+ fills the CLIA sections into the uploaded text, in the standard order</td></tr>
+    <tr><td><b>Check</b></td><td>AI check on uploaded text</td><td>AI check on the finished text</td></tr>
+    <tr><td><b>Review</b></td><td>Approve one by one</td><td>Same + <b>Edit text</b> button · CLIA parts shown in green</td></tr>
+    <tr><td><b>Download</b></td><td>Uploaded text + CLIA images</td><td>Finished text + CLIA images</td></tr>
+  </table></div>
+</div>
+</section>
+
+<!-- ① -->
+<section id="v1" class="hide">
+<nav class="ck-steps"><span class="back">← Back</span><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<div class="wrap">
+  <div class="row" style="justify-content:center;flex-direction:column;gap:10px"><b>4 / 98</b>
+    <div class="row"><span class="pill red" style="width:160px">Approve</span><span class="pill" style="width:160px">Request changes</span><span class="pill" style="width:160px">Remove</span></div></div>
+  <div class="row" style="justify-content:center;gap:8px;margin:18px 0 6px"><b style="font-size:17px">T2175NBTM + DD14GMWE0</b><span class="muted">Washer</span><span class="chip gy">Pending</span></div>
+  <div class="rv">
+    <div>
+      <div class="card chk"><h4>Approval checklist</h4>
+        <div><b>Legal</b>Legal copy, disclaimers and certification marks are correct</div>
+        <div><b>Typos</b>No typos or wrong translations</div>
+        <div><b>Key features</b>Key features (USPs) match LG.com</div>
+        <div><b>Model</b>This is the right product and model name</div></div>
+      <button class="ob">Compare with LG.com</button><button class="ob">As is description</button><button class="ob new">Edit text</button>
+    </div>
+    <div class="shp"><div class="top">🛍 Shopee | Mall <span class="s">Search in Shopee Mall</span></div>
+      <div class="pd">Product Description</div>
+      <div class="tx">Promotion Details:
+● Free Delivery
+● Free Installation + Free Disposal for T2175NBTM 7.5kg Top Load Washing Machine only.
+
+<span class="a">T2175NBTM 7.5kg Top Load Washing Machine Product Features:
+● Turbo Drum
+● Tempered Glass Lid
+● Soft Closing Door
+● Load Sense · Tub Clean · Child Lock
+
+DD14GMWE0 26L PuriCare™ Product Description:
+● UVnano Dual Inverter Dehumidifier
+● 26L at 30℃/RH80% · 14L at 26.7℃/RH60%</span>
+
+Note:
+● HEPA filter is not included and not available for sale in Singapore.
+● Accessories included are T-hose and Y-hose …
+
+<span class="a">Delivery &amp; Installation Notice:
+● Upon purchase of item, our logistics team will contact you within 3 – 5 working days …
+● Tap adapter is not included … ● Hose length is about 1m …
+
+LG Singapore After Care Service Information:
+● Address: New Tech Park, 151 Lorong Chuan, Lobby H, #02-08/09, Singapore 556741
+● Contact: 6512 0555
+
+LG Singapore Terms &amp; Conditions for 15-day return policy:
+1. Only purchases that follow our valid return reasons …
+
+*Video and images in this listing are for explanation purposes only and may differ from actual ones.</span>
+
+<span class="u">[ 12 CLIA PDP images ]</span></div></div>
+    <div>
+      <div class="card leg"><h4>In this text</h4>
+        <div><span class="sw" style="background:#fff;border:1px solid #ccc"></span>From your Excel</div>
+        <div><span class="sw" style="background:#E8F5EC"></span>Written by CLIA</div>
+        <div class="muted" style="margin-top:8px">3,687 / 5,000 characters</div></div>
+      <div class="ann" style="margin-top:12px">지금 화면과 같다. 더한 것은 왼쪽 <b>Edit text</b> 버튼과 이 작은 범례뿐. 흰 부분 = SG 엑셀 원문, 초록 = CLIA 가 쓴 부분.</div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ② -->
+<section id="v2" class="hide">
+<nav class="ck-steps"><span class="back">← Back</span><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<div class="wrap">
+  <div class="row" style="justify-content:center;flex-direction:column;gap:10px"><b>4 / 98</b>
+    <div class="row"><span class="pill red" style="width:160px">Approve</span><span class="pill" style="width:160px">Request changes</span><span class="pill" style="width:160px">Remove</span></div></div>
+  <div class="row" style="justify-content:center;gap:8px;margin:18px 0 6px"><b style="font-size:17px">T2175NBTM + DD14GMWE0</b><span class="muted">Washer</span><span class="chip gy">Pending</span></div>
+  <div class="rv">
+    <div>
+      <div class="card chk"><h4>Approval checklist</h4>
+        <div><b>Legal</b>Legal copy, disclaimers and certification marks are correct</div>
+        <div><b>Typos</b>No typos or wrong translations</div>
+        <div><b>Key features</b>Key features (USPs) match LG.com</div>
+        <div><b>Model</b>This is the right product and model name</div></div>
+      <button class="ob">Compare with LG.com</button><button class="ob">As is description</button><button class="ob new" style="background:#262626;color:#fff">Editing…</button>
+    </div>
+    <div class="shp"><div class="top">🛍 Shopee | Mall <span class="s">Search in Shopee Mall</span></div>
+      <div class="pd">Product Description</div>
+      <div class="edbar"><span>Editing · this listing only</span><span class="sp"></span><span class="pill sm">Reset to CLIA text</span><span class="pill sm">Cancel</span><span class="pill sm red">Save</span></div><div class="tx" contenteditable="true" style="outline:2px solid #262626;outline-offset:-2px;border-radius:0 0 12px 12px">Promotion Details:
+● Free Delivery
+● Free Installation + Free Disposal for T2175NBTM 7.5kg Top Load Washing Machine only.
+
+<span class="a">T2175NBTM 7.5kg Top Load Washing Machine Product Features:
+● Turbo Drum
+● Tempered Glass Lid
+● Soft Closing Door
+● Load Sense · Tub Clean · Child Lock
+
+DD14GMWE0 26L PuriCare™ Product Description:
+● UVnano Dual Inverter Dehumidifier
+● 26L at 30℃/RH80% · 14L at 26.7℃/RH60%</span>
+
+Note:
+● HEPA filter is not included and not available for sale in Singapore.<span class="caret">|</span>
+● Accessories included are T-hose and Y-hose …
+
+<span class="a">Delivery &amp; Installation Notice:
+● Upon purchase of item, our logistics team will contact you within 3 – 5 working days …
+● Tap adapter is not included … ● Hose length is about 1m …
+
+LG Singapore After Care Service Information:
+● Address: New Tech Park, 151 Lorong Chuan, Lobby H, #02-08/09, Singapore 556741
+● Contact: 6512 0555
+
+LG Singapore Terms &amp; Conditions for 15-day return policy:
+1. Only purchases that follow our valid return reasons …
+
+*Video and images in this listing are for explanation purposes only and may differ from actual ones.</span>
+
+<span class="u">[ 12 CLIA PDP images ]</span></div></div>
+    <div>
+      <div class="card leg"><h4>In this text</h4>
+        <div><span class="sw" style="background:#fff;border:1px solid #ccc"></span>From your Excel</div>
+        <div><span class="sw" style="background:#E8F5EC"></span>Written by CLIA</div>
+        <div class="muted" style="margin-top:8px">3,702 / 5,000 characters · <b style="color:#262626">unsaved</b></div></div>
+      <div class="ann" style="margin-top:12px"><b>Edit text</b> 를 누르면 새 창 없이 <b>가운데 미리보기 글이 그 자리에서 편집 상태</b>가 된다. 위에 Save · Cancel 줄이 붙는다. 초록 표시는 그대로 — CLIA 부분을 고치면 그 부분은 흰색(사람이 쓴 글)으로 바뀐다.<br>저장하면 이 리스팅만 Check 를 다시 돈다. 이미지 칸은 편집 대상이 아니다.</div>
+    </div>
+  </div>
+</div>
+</section>
+
+<script>
+document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+document.querySelectorAll('#views button').forEach(x=>x.classList.toggle('on',x===b));
+['v0','v1','v2'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
+</script>
+</body></html>
