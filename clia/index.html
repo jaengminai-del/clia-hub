@@ -1085,6 +1085,12 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 /* 사진을 못 불러왔을 때: 제품군 이모지 대신 같은 선 아이콘 하나 */
 .clia-hub .lt .thumb-ph,.clia-hub .dp-ph{font-size:0;color:transparent;background:var(--clia-gray-100) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23716F6A' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Ccircle cx='9' cy='10' r='1.8'/%3E%3Cpath d='M21 16l-5-5-9 9'/%3E%3C/svg%3E") center/20px no-repeat;}
 .clia-hub .dp-ph{height:100%;background-size:44px;border-radius:12px;}
+.no-prod #rp > .empty{visibility:hidden;}
+#corpPop{inset-inline-start:auto;inset-inline-end:0;}
+.lt tr.le,.lt tr.le:hover{cursor:default;background:none;}.lt tr.le td{border:0;}
+.le-box{display:flex;flex-direction:column;align-items:center;gap:8px;padding:48px 16px;text-align:center;font:400 14px/20px var(--clia-font);color:var(--clia-gray-500);}
+.le-box b{font-size:16px;font-weight:600;color:var(--clia-gray-900);}.le-box .le-h{margin-top:16px;}
+.le-box .clia-btn{margin-top:4px;}.le-go{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;}
 .clia-hub .empty .ico{display:none;}   /* 빈 화면: 아이콘 없이 글만 (제목 위 아이콘 타일은 쓰지 않는다) */
 .clia-hub .clia-login-sub{text-wrap:balance;}
 /* Amazon A+ · 예전 크롤러 팝업: 허브와 같은 흰 머리 · 같은 빨강 버튼 (주황 · 하늘 · 초록 그라데이션 없음) */
@@ -2636,7 +2642,7 @@ const LIVE_READY=Promise.all(Object.entries(LIVE_LISTS).map(([corp,f])=>fetch(f,
   if(typeof loadCrawledProducts==='function'&&loadCrawledProducts._names)loadCrawledProducts();   // 3초 넘겨 늦게 왔으면 이름을 다시
   else if(typeof CORP!=='undefined'&&CORP===corp&&document.getElementById('pl'))renderList();
 }).catch(()=>{})));
-const liveShown=p=>{const L=LIVE[CORP];if(!L)return true;const u=liveKey(p.crawler_url||p.url);return L.live.has(u)||!L.catalog.has(u);};
+const liveShown=(p,corp=CORP)=>{const L=LIVE[corp];if(!L)return true;const u=liveKey(p.crawler_url||p.url);return L.live.has(u)||!L.catalog.has(u);};
 function fltCorpRows(){return P.filter(p=>productCorp(p)===CORP&&liveShown(p));}
 function fltViewRows(){if(curView==='ticket')return tkRows();const r=fltCorpRows();return curView==='md-only'?r.filter(p=>p.md):r;}
 // 지금 탭에 있는 본부·제품군만 [[본부,[제품군…]]] — 순서는 벌크 엑셀과 같다
@@ -2689,6 +2695,24 @@ function fltPick(e){
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closePops();});
   $('viewTabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;curView=b.dataset.tab;renderList();};
 })();
+// Empty list: say why and what to do next, instead of a blank list next to "Select a product" (2026-12-21)
+Object.assign(I18N.en,{'le.load':'Loading products…','le.none':'No products for {c} yet','le.noneSub':'Products show here after CLIA gets them from LG.com.','le.other':'Corporations with products','le.miss':'No products match','le.missSub':'Clear the search or the filters.','le.clear':'Clear search','le.fail':'Products could not be loaded','le.retry':'Try again'});
+Object.assign(I18N.de,{'le.load':'Produkte werden geladen…','le.none':'Noch keine Produkte für {c}','le.noneSub':'Produkte erscheinen hier, sobald CLIA sie von LG.com geholt hat.','le.other':'Gesellschaften mit Produkten','le.miss':'Keine passenden Produkte','le.missSub':'Suche oder Filter zurücksetzen.','le.clear':'Suche löschen','le.fail':'Produkte konnten nicht geladen werden','le.retry':'Erneut versuchen'});
+Object.assign(I18N.th,{'le.load':'กำลังโหลดสินค้า…','le.none':'ยังไม่มีสินค้าของ {c}','le.noneSub':'สินค้าจะแสดงที่นี่หลังจาก CLIA ดึงข้อมูลจาก LG.com','le.other':'บริษัทที่มีสินค้า','le.miss':'ไม่พบสินค้าที่ตรงกัน','le.missSub':'ล้างการค้นหาหรือตัวกรอง','le.clear':'ล้างการค้นหา','le.fail':'โหลดสินค้าไม่สำเร็จ','le.retry':'ลองอีกครั้ง'});
+Object.assign(I18N.ar,{'le.load':'جارٍ تحميل المنتجات…','le.none':'لا توجد منتجات لـ {c} بعد','le.noneSub':'تظهر المنتجات هنا بعد أن يجلبها CLIA من LG.com.','le.other':'شركات لديها منتجات','le.miss':'لا توجد منتجات مطابقة','le.missSub':'امسح البحث أو عوامل التصفية.','le.clear':'مسح البحث','le.fail':'تعذّر تحميل المنتجات','le.retry':'إعادة المحاولة'});
+var listState='load';   // load · ok · fail (loadCrawledProducts)
+function goCorp(c){if(!CORPS[c])return;CORP=c;try{sessionStorage.setItem('clia_corp',c);}catch(_){}applyCorpUI();cliaGoHome();loadCrawledProducts();}
+function clearSearch(){curSearch='';const i=document.getElementById('prodSearch');if(i){i.value='';i.focus();}renderList();}
+function listEmpty(){
+  const box=(h,sub,more)=>`<tr class="le"><td colspan="4"><div class="le-box" role="status"><b>${h}</b>${sub?`<span>${sub}</span>`:''}${more||''}</div></td></tr>`;
+  const btn=(f,l)=>`<button type="button" class="clia-btn" onclick="${f}">${l}</button>`;
+  if(fltViewRows().length)return box(t('le.miss'),t('le.missSub'),curSearch?btn('clearSearch()',t('le.clear')):'');
+  if(listState==='load')return box(t('le.load'));
+  if(listState==='fail')return box(t('le.fail'),'',btn('loadCrawledProducts()',t('le.retry')));
+  const al=window.CliaAuth&&CliaAuth.allowed().length?CliaAuth.allowed():[];
+  const o=al.map(c=>[c,P.filter(p=>productCorp(p)===c&&liveShown(p,c)).length]).filter(([c,n])=>c!==CORP&&n);
+  return box(t('le.none',{c:corpLabel(CORP).replace(/^\S+\s/,'')}),t('le.noneSub'),o.length?`<span class="le-h">${t('le.other')}</span><span class="le-go">${o.map(([c,n])=>btn(`goCorp('${c}')`,`${corpLabel(c)} · ${n}`)).join('')}</span>`:'');
+}
 function renderList(){
   const tb=document.getElementById('pl');
   renderFilters();
@@ -2699,6 +2723,8 @@ function renderList(){
     return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s);
   });
   tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td>${(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  if(!fp.length)tb.innerHTML=listEmpty();
+  document.documentElement.classList.toggle('no-prod',!fp.length&&!selId);   // nothing to pick → hide "Select a product"
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
   const pc=document.getElementById('prodCount');if(pc)pc.textContent=fltCorpRows().length;   // 상단 배지 = 법인 전체 제품 수 (태국은 라이브 제품 기준)
 }
@@ -7404,9 +7430,11 @@ async function loadCrawledProducts(){
       try{const np=crawledToP(s);np._crawledEntry=true;P.push(np);}catch(e){console.warn('[crawled] skip',s.slug,e);}
     });
     if(warn)warn.style.display='none';
+    listState='ok';
     if(!loadCrawledProducts._trash){loadCrawledProducts._trash=true;loadTrash();}   // 최근 삭제 목록은 처음 한 번 (지우고 되돌릴 때는 따로 갱신)
   }catch(e){
     console.warn('[crawled] load failed:',e.message);
+    listState='fail';
     if(warn){warn.textContent=t('list.serverDown');warn.style.display='block';}
   }
   renderList();
