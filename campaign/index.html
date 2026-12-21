@@ -277,11 +277,14 @@ let ME = null, CORPS = [], LIST = [], INBOX = { unread: 0, items: [] }, AGENCIES
 const MODE = /^\/home(\/|\/index\.html)?$/.test(location.pathname) ? 'home' : /^\/contents(\/|\/index\.html)?$/.test(location.pathname) ? 'contents' : 'requests';
 if (MODE === 'requests') location.replace('/home/' + location.hash);   // Requests 는 Home 에 합침 (2026-12-17) — /campaign/ · #review/… · #new · #work/… 그대로 Home 에서
 const HOME = MODE !== 'contents', CONTENTS = MODE === 'contents';
-let CAPS = [], DEMO = false;   // /api/v1/auth/me — 왼쪽 탭 (Clinic archive.read · Admin accounts). DEMO = 계정 꺼짐
+let CAPS = [], DEMO = false, NOCORP = false;   // /api/v1/auth/me — 왼쪽 탭 (Clinic archive.read · Admin accounts). DEMO = 계정 꺼짐
 if (HOME) document.title = 'CLIA · Home'; else if (CONTENTS) document.title = 'CLIA · Contents';
 if (CONTENTS) document.body.classList.add('mk-contents');
 const UI = { view: null, kind: null, ver: null, pin: null, draft: null, drawer: false, full: false, obsKey: '' };
 const camp = id => LIST.find(c => c.id === id);
+const noList = (t, d) => `<div class="clia-page-hd"><h2>${t}</h2></div><div class="clia-card mk-empty">${NOCORP ? 'Your account has no corporation yet. Ask an admin to assign one.' : d}</div>`;
+// A link to a request this account cannot open: say so, never show another request instead (2026-12-21)
+const noReq = id => `<div class="clia-page-hd"><h2>Request not available</h2></div><div class="clia-card mk-empty"><p style="margin:0 0 16px">You cannot open ${esc(id)}. It may belong to another corporation, or it was removed.</p><a class="clia-btn" href="#">Go to Home</a></div>`;
 // Two requests can share a name: corporation and campaign dates tell them apart, the id when those match too (2026-12-21)
 const reqSub = c => { const f = x => `${corpCode(x.corp)}${x.start ? ` · ${md(x.start)} – ${md(x.end)}` : ''}`, a = f(c); return LIST.some(x => x !== c && x.name === c.name && f(x) === a) ? `${a} · ${c.id}` : a; };
 const reqOpt = c => `${c.name} · ${reqSub(c)}`;
@@ -338,7 +341,7 @@ function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forE
 // 왼쪽 메뉴 = shared/clia-nav.js (모든 화면 같음). Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
 function railItems() {
   const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().reduce((a, c) => a + Object.values(c.contents).filter(x => x.status === 'in_review').length, 0) : 0) : count(CliaStatus.mine('producer'));   // = Home 의 Needs you 칸 (콘텐츠 수)
-  return { show: { clinic: DEMO || CAPS.includes('archive.read'), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
+  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
 }
 // Contents 서브 항목 키 = 빌더 종류. PDP 는 빌더 칸 없이 /clia/ 하나 (2026-12-17 장혁님: PDP builder 없앰)
 const navSub = r => r[0] === 'b' ? r[1] : null;
@@ -443,12 +446,12 @@ function homeRows() {
 function vHome() {
   const req = role() === 'requester', S = req ? scopeNow() : 'all', CF = UI.corpF || '', mine = myTurn();
   const hd = `<div class="clia-page-hd hm-hd"><h2>Home</h2>${req && !ME.canRequest ? '<span class="mk-note">View only</span>' : ''}<span class="sp"></span>${req && ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>`;
-  if (!LIST.length) return hd + (req && ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'Tell the agency what to make. They get it right away.', btn: ['New request', '#new'] }) : `<div class="clia-card mk-empty">${req ? 'No requests yet' : 'No requests yet · a manager sends them'}</div>`);
+  if (!LIST.length) return hd + (req && ME.canRequest ? nextBar({ tone: 'act', t: 'Send your first request', sub: 'Tell the agency what to make. They get it right away.', btn: ['New request', '#new'] }) : `<div class="clia-card mk-empty">${NOCORP ? 'Your account has no corporation yet. Ask an admin to assign one.' : req ? 'No requests yet' : 'No requests yet · a manager sends them'}</div>`);
   const all = homeRows(), F = UI.stF || null, L = !!UI.lateOnly;
   const rows = all.filter(r => (!F || r.ct.status === F) && (!L || r.late))
     .sort((a, b) => a.rank - b.rank || String(a.ct.due || '9').localeCompare(String(b.ct.due || '9')) || a.c.id.localeCompare(b.c.id));
   const stats = CliaStatus.ORDER.map(s => { const d = CliaStatus.S[s], n = all.filter(r => r.ct.status === s).length, on = F === s;
-    return `<button type="button" class="clia-stat clia-tone-${d.tone}" data-stf="${s}" aria-pressed="${on}"><span class="top"><i></i>${mine.includes(s) && n ? '<span class="you">Needs you</span>' : ''}</span><span class="n">${n}</span><span class="l">${d.label}</span><span class="h">${d.hint[req ? 'requester' : 'producer']}</span></button>`; }).join('');
+    return `<button type="button" class="clia-stat clia-tone-${d.tone}" data-stf="${s}" aria-pressed="${on}"><span class="top"><i></i>${mine.includes(s) && n ? '<span class="you">Needs you</span>' : ''}</span><span class="n">${n}</span><span class="l">${d.label}</span><span class="h">${d.hint[req && (ME.canRequest || s !== 'in_review') ? 'requester' : 'producer']}</span></button>`; }).join('');
   const lateN = all.filter(r => r.late).length;
   const scope = req && ME.canRequest ? `<select class="hm-sel" data-scopesel aria-label="Show"><option value="mine"${S === 'mine' ? ' selected' : ''}>Mine</option><option value="all"${S === 'all' ? ' selected' : ''}>Everyone</option></select>` : '';
   const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="hm-sel" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
@@ -518,8 +521,9 @@ ${d.products.length ? `<div style="max-height:440px;overflow:auto;border-top:1px
 
 /* ── 요청자: 검수 ── */
 function vReview(id) {
+  if (id && !camp(id)) return noReq(id);
   const c = camp(id) || LIST.find(x => Object.values(x.contents).some(ct => ct.status === 'in_review')) || LIST[0];
-  if (!c) return `<div class="clia-page-hd"><h2>Review</h2></div><div class="clia-card mk-empty">No requests yet</div>`;
+  if (!c) return noList('Review', 'No requests yet');
   if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; UI.kindPick = false; }
   // 검수 보낸 콘텐츠를 먼저 연다 (3번) — 내가 타일을 누르기 전까지
   const kinds = Object.keys(c.contents); if (!UI.kindPick || !kinds.includes(UI.kind)) { const k0 = kinds.find(k => c.contents[k].status === 'in_review') || kinds.find(k => c.contents[k].versions.length) || kinds[0]; if (k0 !== UI.kind) { UI.kind = k0; UI.ver = null; } }
@@ -544,7 +548,7 @@ ${v.comments.map((m, mi) => m.f === fi || (m.f == null && fi === 0) ? `<span cla
 <select class="clia-input clia-select" data-camp style="width:320px;max-width:100%;height:36px" aria-label="Request">${LIST.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('')}</select>
 ${can && inRev.length ? `<button class="clia-btn" type="button" data-creq>Request changes</button>
 <button class="clia-btn primary" type="button" data-capprove ${campOk ? '' : 'disabled'} title="${esc(why)}">Approve all · ${inRev.length}</button>` : ''}</div>
-${nextBar({ ...nextReq(c), btn: null, sub: can && why && inRev.length ? `Approve all: ${esc(why)} — approve each content below` : nextReq(c).sub })}
+${nextBar({ ...nextFor(c), btn: null, sub: can && why && inRev.length ? `Approve all: ${esc(why)} — approve each content below` : nextFor(c).sub })}
 <section class="clia-card mk-pad" style="margin-bottom:16px"><dl class="mk-kvrow">${c.start ? `<div><dt>Campaign</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div>` : ''}<div><dt>Send to</dt><dd>${esc(c.producer)}</dd></div><div><dt>Corporation</dt><dd>${esc(corpCode(c.corp))}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')}</dd></div><div><dt>Products</dt><dd>${c.products.length}</dd></div></dl></section>
 <div style="margin-bottom:16px">${briefCard(c, can)}</div>
 <div class="mk-grid4" style="margin-bottom:16px">${tiles}</div>
@@ -560,6 +564,7 @@ ${vs.length ? `<select class="clia-input clia-select" data-ver style="width:140p
 
 /* ── 제작자: 내 작업 ── */
 function vWork(id) {
+  if (id && !camp(id)) return noReq(id);
   const busy = x => Object.values(x.contents).some(ct => ct.status === 'changes' && !ct.draft.length);   // 처음엔 할 일이 있는 캠페인부터
   const c = camp(id) || camp(UI.cid) || LIST.find(busy) || LIST.find(isNew) || LIST[0];
   if (!c) return `<div class="clia-page-hd"><h2>My work</h2></div><div class="clia-card mk-empty">No requests yet · a manager sends them</div>`;
@@ -604,9 +609,11 @@ const EMBED_KINDS = ['gallery', 'banner', 'shopinshop'];
 function obsUrl(kind) { return '/obs/__clia_boot.html?to=' + encodeURIComponent(EMBED_KINDS.includes(kind) ? '/obs/?embed=clia' : '/obs/?from=clia'); }
 function vBuilder(kind, id, slot) {
   const B = BUILDERS[kind];
+  if (id && !camp(id)) return noReq(id);
+  if (!ME.canProduce) slot = null;   // view only: the cards, never the builder itself
   const has = LIST.filter(x => x.contents[kind]);
   const c = (camp(id) && camp(id).contents[kind]) ? camp(id) : (camp(UI.cid) && camp(UI.cid).contents[kind]) ? camp(UI.cid) : has[0];
-  if (!c) return `<div class="clia-page-hd"><h2>${B.title}</h2></div><div class="clia-card mk-empty">No request asks for ${KINDS[kind].label}</div>`;
+  if (!c) return noList(B.title, `No request asks for ${KINDS[kind].label}`);
   UI.cid = c.id; UI.bkind = kind;
   const ct = c.contents[kind], v = latest(ct), d = filesOf(ct), slots = slotsFor(kind, c);
   const locked = ['in_review', 'approved'].includes(ct.status) || !ME.canProduce;
@@ -658,11 +665,11 @@ function vCards(kind, c, o) {
 <div class="bd"><span class="m">${esc(s ? s.label : 'Other file')}</span><span class="n">${sub}</span>${cr}<div class="row">${st}${acts}</div></div></div>`;
   };
   const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('');
-  const hint = locked ? (ct.status === 'approved' ? 'Approved — nothing to change' : ct.status === 'in_review' ? 'In review — wait for the requester' : '') : left ? `Make all ${slots.length} first · ${left} left` : bad ? `${bad} file${bad > 1 ? 's' : ''} with the wrong size` : 'All made — ready to send';
+  const hint = locked ? (ct.status === 'approved' ? 'Approved — nothing to change' : ct.status !== 'in_review' ? '' : !ME.canRequest ? (ME.canProduce ? 'In review — wait for the requester' : 'In review') : 'In review') : left ? `Make all ${slots.length} first · ${left} left` : bad ? `${bad} file${bad > 1 ? 's' : ''} with the wrong size` : 'All made — ready to send';
   const bar = slots.map(s => `<i class="${fileOf(s) ? 'on' : ''}"></i>`).join('');
   return `<div class="st-hd"><div style="min-width:0"><h2>${esc(c.name)} · ${KINDS[kind].label}</h2>
 <div class="st-meta">${tchip(ct.status)}${due(ct)}<span>Size <b>${esc(KINDS[kind].hint)}</b></span>${c.requester ? `<span>From <b>${esc(c.requester.displayName || '')}</b></span>` : ''}<select class="clia-input clia-select" data-bcamp style="width:320px;max-width:100%;flex:none" aria-label="Request">${opts}</select></div></div>
-<div class="st-act">${sendB}<span>${hint}</span></div></div>
+<div class="st-act">${ct.status === 'in_review' && ME.canRequest ? `<a class="clia-btn primary" href="#review/${c.id}">Review</a>` : sendB}<span>${hint}</span></div></div>
 ${c.brief ? `<div class="st-brief"><b>Brief</b>${esc(c.brief)}</div>` : ''}
 ${fix ? `<div class="clia-card" style="margin-bottom:24px"><div class="clia-card-hd"><b>To fix · v${v.n}</b></div><div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${fix}</div></div>` : ''}
 <div class="st-prog">${filled} of ${slots.length} ${U[1]} made<span class="bar">${bar}</span></div>
@@ -759,10 +766,11 @@ function render() {
   if (!ME) { $('app').innerHTML = `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`; obsFrame(null); return; }
   if (role() === 'requester') {
     if (r[0] === 'review' && !r[1]) { UI.stF = 'in_review'; r = []; history.replaceState(null, '', location.pathname); }   // 예전 Review 탭 = Home 의 In review 칸
-    if (r[0] === 'work') { r = []; history.replaceState(null, '', location.pathname); }
+    if (r[0] === 'work') { r = r[1] ? ['review', r[1]] : []; history.replaceState(null, '', location.pathname + (r[1] ? '#review/' + r[1] : '')); }   // an agency link opens the same request on this side
     if (r[0] === 'requests') r = [];
     $('app').innerHTML = r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vHome();
-  } else $('app').innerHTML = r[0] === 'work' && r[1] ? vWork(r[1]).replace('<h2>My work</h2>', '<a class="clia-btn" href="/home/">← Home</a>') : vHome();
+  } else { if (r[0] === 'review' && r[1]) { r = ['work', r[1]]; history.replaceState(null, '', location.pathname + '#work/' + r[1]); }
+    $('app').innerHTML = r[0] === 'work' && r[1] ? vWork(r[1]).replace('<h2>My work</h2>', '<a class="clia-btn" href="/home/">← Home</a>') : vHome(); }
   pageLinks($('app'));
   obsFrame(UI.obsWant);
   paintObsAct();
@@ -1114,8 +1122,8 @@ setInterval(async () => { if (!ME || document.visibilityState !== 'visible') ret
 document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && ME && !UI.pin && dlg.hidden) { try { await refresh(); render(); } catch (_) {} } });
 
 (async () => {
-  try { const m = await api('/api/v1/auth/me'); CAPS = (m.user && m.user.caps) || []; DEMO = m.accounts === false || (m.mode === 'off' && !m.user);
-    if (HOME && !DEMO && (!m.user || m.user.status !== 'active' || m.user.mustChange)) { location.replace('/clia/?next=' + encodeURIComponent('/home/')); return; }   // 로그인 안 함 → 로그인 뒤 Home
+  try { const m = await api('/api/v1/auth/me'); CAPS = (m.user && m.user.caps) || []; DEMO = m.accounts === false || (m.mode === 'off' && !m.user); NOCORP = CliaNav.fromMe(m).noCorp;
+    if ((HOME || CONTENTS) && !DEMO && (!m.user || m.user.status !== 'active' || m.user.mustChange)) { location.replace('/clia/?next=' + encodeURIComponent((CONTENTS ? '/contents/' : '/home/') + location.hash)); return; }   // 로그인 안 함 → 로그인 뒤 원래 화면 (요청 링크 그대로)
     if (m.user && window.CliaAccount) { const oc = u => { m.user = { ...m.user, ...u }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); }; CliaAccount.mount($('av'), m, { lang: 'en', onChange: oc }); } } catch (_) {}
   try { await refresh(); } catch (e) { if (HOME) { render(); return; } $('app').innerHTML = `<div class="clia-card mk-empty">${esc(errText(e))}</div>`; return; }   // Home: 요청을 못 쓰는 계정 · 계정 꺼짐 → 큰 페이지 메뉴만
   render();

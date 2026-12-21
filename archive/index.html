@@ -188,6 +188,7 @@ button,select,input{font:inherit;color:inherit}
 .drop{position:fixed;inset:0;background:rgba(38,38,38,.35);display:flex;align-items:center;justify-content:center;z-index:50;pointer-events:none}
 .drop div{background:#fff;border-radius:14px;padding:22px 30px;font-size:15px;font-weight:600;border:2px dashed var(--g700)}
 
+body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-run #skUp,body.no-run .cd .ck,body.no-run .vbar,body.no-run [data-inc],body.no-run [data-pin],body.no-run select[data-x]{display:none!important}
 </style>
 </head><body>
 <div class="top">
@@ -324,13 +325,14 @@ button,select,input{font:inherit;color:inherit}
   const WHY = ['local', 'obs', 'other'];
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
+  const ME_READY = fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).catch(() => null);
   // 왼쪽 메뉴 (2026-12-17 장혁님: 모든 화면 같은 메뉴, shared/clia-nav.js) — 따로 열었을 때만. 허브 위에 띄우면(embed) 없음
   if (!EMBED && window.CliaNav) {
     document.body.insertAdjacentHTML('afterbegin', '<nav class="clia-rail labeled clia-nav no-top"><div class="clia-rail-in" id="cliaNav"></div></nav>');
     document.body.style.paddingInlineStart = '200px';
-    const nav = (show) => window.CliaNav.mount(document.getElementById('cliaNav'), { cur: 'clinic', show: { ...show, clinic: true } });
-    nav({});
-    fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((m) => { if (m) nav(window.CliaNav.fromMe(m).show); }).catch(() => {});
+    let show = {}, home = 0; const draw = () => window.CliaNav.mount(document.getElementById('cliaNav'), { cur: 'clinic', show: { ...show, clinic: true }, badges: { home } });
+    draw();
+    ME_READY.then((m) => { if (!m) return; show = window.CliaNav.fromMe(m).show; draw(); if (m.user) window.CliaNav.loadTodo().then((n) => { home = n; draw(); }); });
   }
   const CHECK_POLL = 2000;   // 이미지를 뒤에서 재는 동안 확인 간격
   const $ = (id) => document.getElementById(id);
@@ -556,7 +558,9 @@ button,select,input{font:inherit;color:inherit}
       x.send(f);
     });
   }
+  let RUN = true;   // may upload · fix · set verdicts (bulk.run)
   async function uploadFile(f) {
+    if (!RUN) return;
     if (!f) return;
     closeXl();   // 결과 줄 · 새 진단이 보이게 Excel 관리 화면을 닫는다 (다시 열면 새 기록이 맨 위)
     $('up').textContent = T.uploading; $('up').disabled = true;
@@ -660,7 +664,7 @@ button,select,input{font:inherit;color:inherit}
   $('up').onclick = () => $('file').click();
   $('file').onchange = () => { uploadFile($('file').files[0]); $('file').value = ''; };
   let dragN = 0;
-  addEventListener('dragenter', (e) => { if ([...(e.dataTransfer.types || [])].includes('Files')) { dragN++; $('dropV').hidden = false; } });
+  addEventListener('dragenter', (e) => { if (RUN && [...(e.dataTransfer.types || [])].includes('Files')) { dragN++; $('dropV').hidden = false; } });
   addEventListener('dragleave', () => { if (--dragN <= 0) { dragN = 0; $('dropV').hidden = true; } });
   addEventListener('dragover', (e) => e.preventDefault());
   addEventListener('drop', (e) => { e.preventDefault(); dragN = 0; $('dropV').hidden = true; const f = e.dataTransfer.files[0]; if (f) uploadFile(f); });
@@ -781,6 +785,7 @@ button,select,input{font:inherit;color:inherit}
   }
   // 제외 · 포함 (2026-12-09) — 숫자 · 묶음은 닫을 때 다시 (V.changed)
   async function skipOne(why) {
+    if (!RUN) return;
     if (V.busy) return;
     const x = cur(); V.busy = true;
     try { await api('/api/v1/archive/exclude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ market: S.market, country: S.country, pids: [x.pid], why }) }); }
@@ -820,6 +825,7 @@ button,select,input{font:inherit;color:inherit}
   }
   // 판정: 저장 → 그 장에 표시 → 다음 장 (마지막 장 뒤엔 목록으로). 같은 판정을 다시 누르면 그냥 다음 장
   async function decide(v) {
+    if (!RUN) return;
     if (V.busy) return;
     const x = cur(), N = Math.max(S.total || 0, S.items.length);
     if (v && x.vd === v) { if (!go(1)) closeVw(); return; }
@@ -873,7 +879,18 @@ button,select,input{font:inherit;color:inherit}
     if (!$('xl').hidden) { if (e.key === 'Escape') { e.preventDefault(); closeXl(); } return; }
     if (e.key === 'Escape' && EMBED) parent.postMessage('clia-archive-close', '*');
   });
-  load();
+  // Only what this account may use (2026-12-21): its corporations in the country list, and no upload, fix or verdict controls without bulk.run. The server checks again
+  ME_READY.then((m) => {
+    const u = m && m.user;
+    if (u) {
+      const mine = u.all ? CORPS : CORPS.filter((c) => (u.corps || []).includes(c));
+      if (!mine.length) { if (!EMBED) location.replace('/auth/?denied=corp_forbidden'); return; }
+      if (!mine.includes(S.country)) { S.country = mine[0]; S.batch = null; }
+      $('cc').innerHTML = mine.map((c) => `<option value="${c}">${c.toUpperCase()}</option>`).join(''); $('cc').value = S.country;
+      RUN = (u.caps || []).includes('bulk.run'); document.body.classList.toggle('no-run', !RUN);
+    }
+    load();
+  });
 })();
 </script>
 </body></html>

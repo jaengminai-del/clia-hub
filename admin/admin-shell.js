@@ -42,7 +42,7 @@
       <nav class="clia-rail labeled clia-nav" aria-label="${esc(t.menu)}"><div class="clia-rail-in" id="rail"></div></nav>`;
     // 왼쪽 메뉴 = shared/clia-nav.js (2026-12-17 장혁님: 모든 화면 같은 메뉴) — 어드민 메뉴는 Admin 아래 서브 항목
     ST.sec = sec; ST.t = t; ST.q = q; paint();
-    fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((m) => { if (m && window.CliaNav) { ST.show = window.CliaNav.fromMe(m).show; ST.show.admin = true; paint(); } }).catch(() => {});
+    fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((m) => { if (m && window.CliaNav) { ST.show = window.CliaNav.fromMe(m).show; ST.show.admin = true; paint(); window.CliaNav.loadTodo().then((n) => { ST.home = n; paint(); }); } }).catch(() => {});
     // 언어: 영어 ↔ 한국어 — 주소의 ?lang= 을 바꿔 다시 연다
     // 다섯 언어 화면은 다음 언어로 차례로
     document.getElementById('lang').onclick = () => { const u = new URLSearchParams(location.search); u.set('lang', list[(list.indexOf(L) + 1) % list.length]); location.search = u.toString(); };
@@ -50,7 +50,7 @@
   const ST = { show: { admin: true }, badges: {} };
   function paint() {
     if (!window.CliaNav || !document.getElementById('rail')) return;
-    window.CliaNav.mount(document.getElementById('rail'), { cur: 'admin', sub: ST.sec, show: ST.show, badges: { admin: ST.badges.accounts || 0 },
+    window.CliaNav.mount(document.getElementById('rail'), { cur: 'admin', sub: ST.sec, show: ST.show, badges: { home: ST.home || 0, admin: ST.badges.accounts || 0 },
       adminSub: NAV.map(([id, href]) => [id, ST.t[id], href + ST.q, ST.badges[id] || 0]) });
   }
   function badge(id, n) { ST.badges[id] = n || 0; paint(); }
