@@ -81,6 +81,7 @@ textarea{width:100%;font:13px/19px var(--f);border:1px solid var(--clia-gray-300
   <button data-v="v2">② Review 한 건 화면</button>
   <button data-v="v3">③ Apply to selected</button>
   <button data-v="v4">④ Text templates (admin)</button>
+  <button data-v="v5">⑤ 대안 · Review 안에서</button>
 </div>
 
 <header class="hd"><h1>Bulk Excel</h1><span class="tag">Shopee</span><span class="tag lt">SG</span><span class="sp"></span><span class="ic">◷</span><span class="ic">⤴</span><span class="ic">✕</span></header>
@@ -275,9 +276,41 @@ LG Singapore Terms &amp; Conditions for 15-day return policy:
   </table></div>
 </div>
 </section>
+<!-- ═════════ ⑤ ALTERNATIVE: INSIDE REVIEW ═════════ -->
+<section id="v5" class="hide">
+<nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<div class="wrap">
+  <div class="ann"><b>대안 ⑤</b> 단계를 늘리지 않는다. 지금 Review 화면(카드 그리드)에 <b>「Text」 보기 전환</b>과 <b>Text input 필터</b>만 더한다. 같은 표(①)가 Review 안에서 열린다.<br>
+  장점: 단계·흐름이 지금과 같다. 단점: Check(AI 검사)는 <b>원문 글</b>로 먼저 돌고, 여기서 글을 바꾸면 그 행은 <b>다시 검사</b>가 돈다(바뀐 행만). 승인 전에 글을 다 넣어야 한다.</div>
+  <div class="row">
+    <span class="pill on">All<b>98</b></span><span class="pill">Pending<b>98</b></span><span class="pill">Approved<b>0</b></span><span class="pill">Changes requested<b>0</b></span><span class="pill">Removed<b>0</b></span><span class="pill">AI check needed<b>1</b></span><span class="pill" style="border-color:var(--clia-brand);color:var(--clia-brand)">Text input<b>12</b></span>
+    <span class="sp"></span><span class="pill" style="padding:0 4px"><span class="pill sm" style="border:0">Cards</span><span class="pill sm on">Text</span></span><span class="muted">98 left</span><span class="pill">Download Excel</span>
+  </div>
+  <div class="row" style="margin-top:14px"><label class="row" style="gap:8px"><input type="checkbox"> Select all</label></div>
+  <div class="lay">
+    <aside class="side"><div class="muted">Reviewed</div><div class="big">0 / 98</div><div class="bar"><i style="width:2%"></i></div><div class="muted" style="margin-top:6px">98 left · 12 need text</div>
+      <div class="grp"><div class="h">All</div></div>
+      <div class="grp"><div class="h"><input type="checkbox"> MS<span class="c">21 left</span></div><div class="sub"><input type="checkbox"> TV<span class="c">19 left</span></div></div>
+      <div class="grp"><div class="h"><input type="checkbox" checked> HS<span class="c">57 left</span></div><div class="sub"><input type="checkbox" checked> Washer<span class="c">21 left</span></div></div></aside>
+    <div>
+      <div class="lst">
+        <div class="lr h"><span></span><span></span><span>Listing · LG.com</span><span>Promotion</span><span>Redemption</span><span>Pre-order · Note</span><span>Return</span><span>Status</span></div>
+        <div class="lr sel"><input type="checkbox" checked><div class="th">PDP</div><div><div class="mdl">T2175NBTM + DD14GMWE0</div><div class="cat">Washer · Bundle of 2</div><div class="lnk"><span class="chip ok">✓ t2175nbtm</span><span class="chip ok">✓ dd14gmwe0</span></div></div>
+          <div class="fld pre">● Free Delivery
+● Free Installation + Free Disposal …</div><div class="fld empty">—</div><div><div class="fld pre">Note: HEPA filter …</div></div>
+          <select><option selected>15 days</option><option>30 days</option></select><div><span class="chip gy">Pending</span><div class="chip wr" style="margin-top:4px">Re-check after edit</div></div></div>
+        <div class="lr sel"><input type="checkbox" checked><div class="th">PDP</div><div><div class="mdl">FX1410S3GA + TD-…</div><div class="cat">Washer · Bundle of 2</div><div class="lnk"><span class="chip ok">✓ fx1410s3ga</span><span class="chip ok">✓ td-…</span></div></div>
+          <div class="fld pre">● Free Delivery + Free Installation + Free Disposal</div><div class="fld pre">● For purchases made from 01 - 31 Oct 2026 …</div><div><div class="fld empty">—</div></div>
+          <select><option>15 days</option><option selected>30 days</option></select><div><span class="chip gy">Pending</span></div></div>
+      </div>
+      <div class="sticky"><span>2 selected</span><span class="sp"></span><span class="pill sm">Paste from Excel</span><span class="pill sm red">Apply to selected…</span><span class="pill sm">Approve</span></div>
+    </div>
+  </div>
+</div>
+</section>
 <script>
 document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 document.querySelectorAll('#views button').forEach(x=>x.classList.toggle('on',x===b));
-['v1','v2','v3','v4'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
+['v1','v2','v3','v4','v5'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
 </script>
 </body></html>
