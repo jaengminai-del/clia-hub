@@ -26,8 +26,18 @@
   function fromMe(m) {
     m = m || {};
     const demo = m.accounts === false || (m.mode === 'off' && !m.user), caps = (m.user && m.user.caps) || [];
-    return { demo, caps, show: { clinic: demo || caps.includes('archive.read'), admin: !demo && caps.includes('accounts') } };
+    const noCorp = !!m.user && !m.user.all && !(m.user.corps || []).length;   // no corporation yet: PDP Clinic has nothing to show (2026-12-21)
+    return { demo, caps, noCorp, show: { clinic: demo || (caps.includes('archive.read') && !noCorp), admin: !demo && caps.includes('accounts') } };
   }
+  // Home number = contents that need you, the same on every screen (2026-12-21). j = GET /api/v1/campaigns
+  //   agency: to make or fix · requester: my requests in review (admin: all) · viewer: 0
+  function todo(j) {
+    const me = (j && j.me) || {}, list = (j && j.campaigns) || [];
+    let view = me.view; if (me.both) { view = 'requester'; try { if (localStorage.getItem('clia-campaign-view') === 'producer') view = 'producer'; } catch (_) {} }
+    const want = view === 'producer' ? ['not_started', 'in_progress', 'changes'] : me.canRequest ? ['in_review'] : [];
+    return list.filter((c) => view === 'producer' || me.kind !== 'manager' || c.mine).reduce((n, c) => n + Object.values(c.contents || {}).filter((x) => want.includes(x.status)).length, 0);
+  }
+  const loadTodo = () => fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => j ? todo(j) : 0).catch(() => 0);
   // 그릴 항목 목록 (테스트도 이것을 본다): [{ k, l, h, b, subs }]
   function items(o) {
     o = o || {};
@@ -106,7 +116,7 @@
     el.querySelectorAll('[data-tog]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); const k = b.dataset.tog, v = loadOpen(); v[k] = b.getAttribute('aria-expanded') !== 'true'; saveOpen(v); mount(el, o);
       const nb = el.querySelector(`[data-tog="${k}"]`); if (nb) nb.focus(); }; });
   }
-  const api = { ICON, BIG, CONTENTS_SUB, fromMe, items, html, mount, CSS };
+  const api = { ICON, BIG, CONTENTS_SUB, fromMe, todo, loadTodo, items, html, mount, CSS };
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.CliaNav = api;
 })(typeof window !== 'undefined' ? window : null);

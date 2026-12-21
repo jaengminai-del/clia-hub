@@ -53,7 +53,7 @@ function railFn({ me = null, caps = [], demo = false, view = 'requester', list =
   const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
   const code = pick('function railItems()', '// Contents 서브 항목 키');
   const helpers = pick('const homeScope =', 'function vHome()');
-  return new Function('ME', 'CAPS', 'DEMO', 'LIST', 'role', 'count', 'CliaStatus', helpers + code + '\nreturn railItems;')(me, caps, demo, list, () => view, () => 2, STATUS);
+  return new Function('ME', 'CAPS', 'DEMO', 'NOCORP', 'LIST', 'role', 'count', 'CliaStatus', helpers + code + '\nreturn railItems;')(me, caps, demo, false, list, () => view, () => 2, STATUS);
 }
 const navOf = (o, cur = 'home', sub = null) => NAV.items({ cur, sub, ...railFn(o)() });
 const labels = (items) => items.map((x) => x.l);

@@ -762,6 +762,7 @@ body.no-decide [data-a="ok"],body.no-decide [data-b="ok"]{display:none!important
 body.no-changes [data-a="changes"],body.no-changes [data-b="changes"]{display:none!important}
 body.no-run [data-a="remove"],body.no-run [data-b="remove"],body.no-run [data-a="retry"],body.no-run #rvShare,body.no-run #rvOff{display:none!important}
 body.no-build [data-a="edit"]{display:none!important}
+.view-only{display:none;padding:32px 16px;text-align:center;color:var(--clia-gray-500)}body.no-run .view-only{display:block}body.no-run #drop{display:none!important}
 /* 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 (최근 10개 + More) — 그 나라 · 채널의 모든 벌크 작업 (서버 목록, 누가 어느 브라우저에서 올렸든). 0개면 숨김 */
 #s1.has-past .drop { padding: 32px 24px; }
 .past { margin-top: 24px; }
@@ -784,6 +785,7 @@ body.no-build [data-a="edit"]{display:none!important}
 <div class="body"><div class="wrap">
 
   <section id="s1">
+    <div class="view-only" data-i="viewOnly"></div>
     <div class="drop" id="drop">
       <input type="file" id="file" accept=".xlsx" hidden>
       <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v5h5"/><path d="M12 18v-7M9 14l3-3 3 3"/></svg>
