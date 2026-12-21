@@ -205,7 +205,7 @@ test('API: sgsections lists every ready product with its people\'s sections (vie
   assert.equal(require('../auth/roles').match('GET', '/api/v1/bulk/jobs/x/sgsections').cap, 'bulk.view');
 });
 
-test('Add PDP Text: tick a category, write once, apply — then Final Review is one click', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
+test('Add PDP Text: same product list as Final Review, tick cards, write once, apply — then Final Review is one click', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
   const info = await startServer(t, { SG_TEXT_SECTIONS: '1' });
   const base = `http://127.0.0.1:${info.port}`;
   let browser;
@@ -219,14 +219,18 @@ test('Add PDP Text: tick a category, write once, apply — then Final Review is 
   await pg.click('.pt-sub [data-w="text"]');
   await pg.waitForSelector('#ptX');
   assert.match(pg.url(), /step=pdptext/);
-  await pg.locator('.pt-gh', { hasText: 'TV' }).locator('input').check();
+  await pg.waitForSelector('.rv-it .rv-ck input');
+  assert.equal(await pg.locator('#rvSelBar').isVisible(), false);
+  for (const m of ['OLED65C4PSA', 'OLED55B4PSA', '75QNED86TSA']) await pg.locator(`.rv-ck input[aria-label="${m}"]`).check();
+  assert.equal(await pg.locator('#rvSelBar').isVisible(), false, 'review buttons stay hidden here');
   assert.match(await pg.locator('#ptAp').textContent(), /Apply to 3/);
+  assert.match(await pg.locator('#ptNow').textContent(), /OLED65C4PSA/);
   await pg.fill('#ptX', '🎁 FREE LG Air Purifier (worth $299) with every purchase!');
   await pg.click('#ptAp');
   await pg.waitForSelector('#rvToast:not([hidden])');
   assert.match(await pg.locator('#rvToast').textContent(), /Text changed on 3 products/);
   await pg.waitForSelector('.pt-used button');
-  assert.match(await pg.locator('#ptNav [data-k="promotion"]').textContent(), /3 set/);
+  assert.match(await pg.locator('#ptSide [data-k="promotion"]').textContent(), /3 set/);
   const rows = (await (await fetch(`${base}/api/v1/bulk/jobs/${info.job}/texts`, { headers: { Cookie: h } })).json()).rows;
   assert.equal(Object.values(rows).filter((x) => x.h.includes('Promotion Details:\n🎁 FREE LG Air Purifier')).length, 3);
   await pg.click('#ptNext');
