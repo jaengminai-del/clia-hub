@@ -205,6 +205,8 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .hm-sel:focus-visible,.hm-late:focus-visible,.hm-clear:focus-visible,.hm-req:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
 .hm-table{min-width:960px}
 .hm-table tbody tr.you > *{background:#FFFCFB}
+.hm-table tbody tr.go{cursor:pointer}.hm-table tbody tr.go > *{padding-top:10px;padding-bottom:10px}.hm-table tbody tr.go:hover > *{background:var(--clia-gray-50,#FAF9F7)}
+.hm-sub{display:block;margin-top:2px;font:400 var(--clia-text-xs)/16px var(--clia-font);color:var(--clia-gray-500)}
 .hm-req{font:400 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:none}.hm-req:hover{text-decoration:underline}
 .hm-table .hm-overdue{color:var(--clia-tone-red-fg);font-weight:700}
 .hm-wait{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
@@ -251,6 +253,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const fmt = t => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const md = s => { if (!s) return '—'; const [, m, d] = String(s).split('-'); return `${+m}/${+d}`; };
 const latest = ct => ct.versions[ct.versions.length - 1];
+// Files to show for a content: the draft, or the sent version while it is in review or approved (sending empties the draft, 2026-12-21).
+//   Someone who only views also sees the last version when changes are asked and nothing new is made yet
+const filesOf = ct => { const v = latest(ct), d = ct.draft || []; return v && !d.length && (['in_review', 'approved'].includes(ct.status) || !ME.canProduce) ? v.files : d; };
 const chip = s => `<span class="rv-chip ${ST[s][1]}">${ST[s][0]}</span>`;
 const tchip = s => `<span class="clia-chip clia-tone-${CliaStatus.S[s].tone}"><i></i>${ST[s][0]}</span>`;   // Home 과 같은 칩 (Contents 빌더 바)
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
@@ -277,6 +282,9 @@ if (HOME) document.title = 'CLIA · Home'; else if (CONTENTS) document.title = '
 if (CONTENTS) document.body.classList.add('mk-contents');
 const UI = { view: null, kind: null, ver: null, pin: null, draft: null, drawer: false, full: false, obsKey: '' };
 const camp = id => LIST.find(c => c.id === id);
+// Two requests can share a name: corporation and campaign dates tell them apart, the id when those match too (2026-12-21)
+const reqSub = c => { const f = x => `${corpCode(x.corp)}${x.start ? ` · ${md(x.start)} – ${md(x.end)}` : ''}`, a = f(c); return LIST.some(x => x !== c && x.name === c.name && f(x) === a) ? `${a} · ${c.id}` : a; };
+const reqOpt = c => `${c.name} · ${reqSub(c)}`;
 const corpCode = id => (CORPS.find(c => c.id === id) || {}).code || String(id).toUpperCase();
 function put(c) { const i = LIST.findIndex(x => x.id === c.id); if (i < 0) LIST.unshift(c); else LIST[i] = c; }
 async function refresh() { const j = await api('/api/v1/campaigns'); LIST = j.campaigns; ME = j.me; CORPS = j.corps; INBOX = j.inbox || INBOX; AGENCIES = j.agencies || {}; }
@@ -446,7 +454,7 @@ function vHome() {
   const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="hm-sel" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
   const title = F ? CliaStatus.S[F].label : req ? (S === 'mine' ? 'All content in my requests' : 'All content') : 'All my content';
   const bar = `<div class="hm-bar"><h3>${esc(title)} <span>· ${rows.length}</span></h3><span class="sp"></span>${scope}${corp}<button type="button" class="hm-late" data-late aria-pressed="${L}">Overdue only · ${lateN}</button>${F || L ? '<button type="button" class="hm-clear" data-clearf>Show all</button>' : ''}</div>`;
-  const tr = r => `<tr class="${r.act ? 'you' : ''}"><th scope="row" title="${esc(r.c.id)} · ${esc(r.c.name)}"><a class="hm-req" href="${r.open}">${esc(r.c.name)}</a></th><td>${KINDS[r.k].label}</td>
+  const tr = r => `<tr class="go${r.act ? ' you' : ''}" data-row="${r.open}"><th scope="row" title="${esc(r.c.id)} · ${esc(r.c.name)}"><a class="hm-req" href="${r.open}">${esc(r.c.name)}</a><span class="hm-sub">${esc(reqSub(r.c))}</span></th><td>${KINDS[r.k].label}</td>
 <td><span class="clia-chip clia-tone-${r.st.tone}"><i></i>${esc(CliaStatus.label(r.ct))}</span></td><td>${esc(r.who)}</td>
 <td>${esc(r.upd)}${r.at ? ` <span class="muted">· ${ago(r.at)}</span>` : ''}</td><td class="${r.late ? 'hm-overdue' : ''}">${mdy(r.ct.due)}</td>
 <td class="r">${r.act ? `<a class="clia-btn sm primary" href="${r.href}">${r.act}</a>` : `<span class="hm-wait">${esc(r.wait)}</span>`}</td></tr>`;
@@ -533,7 +541,7 @@ ${v.comments.map((m, mi) => m.f === fi || (m.f == null && fi === 0) ? `<span cla
   const log = c.log.slice().reverse().map(l => `<div><b>${esc(l.who)}</b> <span class="rv-ha ${l.act === 'approved' ? 'rv-a-approve' : l.act.startsWith('requested') ? 'rv-a-request_changes' : ''}" style="${/approved|requested/.test(l.act) ? '' : 'font-weight:400'}">${esc(l.act)}</span> ${esc(String(l.what).replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))}<div class="t">${fmt(l.at)}</div></div>`).join('');
   const why = !inRev.length ? 'Nothing to review' : block.length ? `${block.map(x => KINDS[x].label).join(', ')} not in review` : '';
   return `<div class="clia-page-hd"><h2>${esc(c.name)}</h2><span class="rv-chip ${k}">${t} · ${ok} / ${n} approved</span><span class="sp"></span>
-<select class="clia-input clia-select" data-camp style="width:240px;height:36px" aria-label="Request">${LIST.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select>
+<select class="clia-input clia-select" data-camp style="width:320px;max-width:100%;height:36px" aria-label="Request">${LIST.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('')}</select>
 ${can && inRev.length ? `<button class="clia-btn" type="button" data-creq>Request changes</button>
 <button class="clia-btn primary" type="button" data-capprove ${campOk ? '' : 'disabled'} title="${esc(why)}">Approve all · ${inRev.length}</button>` : ''}</div>
 ${nextBar({ ...nextReq(c), btn: null, sub: can && why && inRev.length ? `Approve all: ${esc(why)} — approve each content below` : nextReq(c).sub })}
@@ -580,7 +588,7 @@ const pageId = n => 'page-' + String(n).padStart(2, '0');
 function slotsFor(kind, c) {
   if (kind === 'gallery') return c.products.map(p => ({ id: p.model.toLowerCase(), label: p.model, size: [1200, 1200], match: p.model.toLowerCase() }));
   if (kind === 'shopinshop') {
-    const ids = ((c.contents.shopinshop || {}).draft || []).map(f => f.slot).filter(x => x && PAGE_RE.test(x)).sort();
+    const ids = (c.contents.shopinshop ? filesOf(c.contents.shopinshop) : []).map(f => f.slot).filter(x => x && PAGE_RE.test(x)).sort();
     return ids.length ? ids.map((id, i) => ({ id, label: `Page · ${i + 1}`, note: '', size: null, match: id })) : [{ id: pageId(1), label: 'Page', note: 'Store front page', size: null, match: 'page' }];
   }
   if (kind === 'banner') return [{ id: 'pc', label: 'PC', size: [1200, 300], match: 'pc' }, { id: 'mo', label: 'MO', size: [702, 320], match: 'mo' }];
@@ -600,7 +608,7 @@ function vBuilder(kind, id, slot) {
   const c = (camp(id) && camp(id).contents[kind]) ? camp(id) : (camp(UI.cid) && camp(UI.cid).contents[kind]) ? camp(UI.cid) : has[0];
   if (!c) return `<div class="clia-page-hd"><h2>${B.title}</h2></div><div class="clia-card mk-empty">No request asks for ${KINDS[kind].label}</div>`;
   UI.cid = c.id; UI.bkind = kind;
-  const ct = c.contents[kind], v = latest(ct), d = ct.draft, slots = slotsFor(kind, c);
+  const ct = c.contents[kind], v = latest(ct), d = filesOf(ct), slots = slotsFor(kind, c);
   const locked = ['in_review', 'approved'].includes(ct.status) || !ME.canProduce;
   const filled = slots.filter(s => d.some(f => f.slot === s.id)).length, bad = d.filter(f => !sizeOk(slots.find(s => s.id === f.slot), f)).length;
   const extra = d.filter(f => !slots.some(s => s.id === f.slot));
@@ -617,11 +625,11 @@ ${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK'
   const outBody = `${fix ? `<div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
 ${locked && ME.canProduce ? `<div class="mk-pad mk-note" style="padding-bottom:0">${ct.status === 'approved' ? 'Approved — nothing to change.' : 'In review — wait for the requester.'}</div>` : ''}
 <div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${locked ? '' : `<label class="mk-drop" data-drop>Drop PNG / ZIP<br><span class="mk-note">${B.obs ? 'or Download in the builder — it lands here' : 'exported from CLIA PDP'}</span><input type="file" accept="image/png,image/jpeg,image/webp,.zip" multiple hidden data-up></label>`}${rows}</div>`;
-  const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+  const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('');
   if (B.obs) return slot && slots.some(s => s.id === slot) ? vStep(kind, c, slot, { B, ct, v, d, slots, locked, filled, bad, fix, sendB }) : vCards(kind, c, { has, ct, v, d, slots, locked, filled, bad, extra, fix, sendB });
   return `<div class="clia-page-hd">${CONTENTS ? '' : `<a class="clia-btn" href="#work/${c.id}">← Request</a>`}<h2>${B.title}</h2>${chip(ct.status)}<span class="sp"></span>${sendB}</div>
 <div class="mk-bgrid"><div class="mk-col">
-<div class="clia-card"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Request</b><select class="clia-input clia-select" data-bcamp style="width:260px;height:32px;font-size:13px;margin-left:auto" aria-label="Request">${opts}</select></div>
+<div class="clia-card"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Request</b><select class="clia-input clia-select" data-bcamp style="width:320px;max-width:100%;height:32px;font-size:13px;margin-left:auto" aria-label="Request">${opts}</select></div>
 <div class="mk-pad"><dl class="mk-kvrow">${c.start ? `<div><dt>Campaign</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div>` : ''}<div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Size</dt><dd>${esc(KINDS[kind].hint)}</dd></div><div><dt>Due</dt><dd>${due(ct)}</dd></div></dl>
 ${c.brief ? `<p class="mk-brief" style="margin-top:12px">${esc(c.brief)}</p>` : ''}</div>
 <div class="mk-pad" style="padding-top:0"><span class="mk-label">Products · ${c.products.length}</span><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${prods}</div></div></div>
@@ -649,11 +657,11 @@ function vCards(kind, c, o) {
     return `<div class="st-card${s && s === next ? ' next' : ''}"><div class="ph${f ? '' : ' e'}">${f ? `<img src="${esc(f.url)}" alt="${esc(f.name)}">` : '<span>Not made yet</span>'}</div>
 <div class="bd"><span class="m">${esc(s ? s.label : 'Other file')}</span><span class="n">${sub}</span>${cr}<div class="row">${st}${acts}</div></div></div>`;
   };
-  const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+  const opts = has.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('');
   const hint = locked ? (ct.status === 'approved' ? 'Approved — nothing to change' : ct.status === 'in_review' ? 'In review — wait for the requester' : '') : left ? `Make all ${slots.length} first · ${left} left` : bad ? `${bad} file${bad > 1 ? 's' : ''} with the wrong size` : 'All made — ready to send';
   const bar = slots.map(s => `<i class="${fileOf(s) ? 'on' : ''}"></i>`).join('');
   return `<div class="st-hd"><div style="min-width:0"><h2>${esc(c.name)} · ${KINDS[kind].label}</h2>
-<div class="st-meta">${tchip(ct.status)}${due(ct)}<span>Size <b>${esc(KINDS[kind].hint)}</b></span>${c.requester ? `<span>From <b>${esc(c.requester.displayName || '')}</b></span>` : ''}<select class="clia-input clia-select" data-bcamp style="width:220px;flex:none" aria-label="Request">${opts}</select></div></div>
+<div class="st-meta">${tchip(ct.status)}${due(ct)}<span>Size <b>${esc(KINDS[kind].hint)}</b></span>${c.requester ? `<span>From <b>${esc(c.requester.displayName || '')}</b></span>` : ''}<select class="clia-input clia-select" data-bcamp style="width:320px;max-width:100%;flex:none" aria-label="Request">${opts}</select></div></div>
 <div class="st-act">${sendB}<span>${hint}</span></div></div>
 ${c.brief ? `<div class="st-brief"><b>Brief</b>${esc(c.brief)}</div>` : ''}
 ${fix ? `<div class="clia-card" style="margin-bottom:24px"><div class="clia-card-hd"><b>To fix · v${v.n}</b></div><div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${fix}</div></div>` : ''}
@@ -995,6 +1003,11 @@ function addUrls() {
   render(); toast(`${n} added${dup ? ` · ${dup} already in the list` : ''}${skip ? ` · ${skip} not an LG.com URL` : ''}`);
   setTimeout(() => $('addUrls') && $('addUrls').focus());
 }
+// Home: the whole row opens the request (the name stays a link for the keyboard). Links, buttons and text selection keep working
+document.addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-row]'); if (!tr || e.target.closest('a,button') || String(getSelection())) return;
+  const a = tr.querySelector('a.hm-req'); if (a) a.click();
+});
 document.addEventListener('click', async e => {
   const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
   if (UI.bell && !e.target.closest('.mk-bellw')) { UI.bell = false; paintBell(); }
