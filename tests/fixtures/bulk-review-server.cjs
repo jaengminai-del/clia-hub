@@ -133,7 +133,7 @@ async function main() {
     }
     texts.set(row, text);
     const n = 6 + (i % 4);
-    const imgs = sliceSets[i] || Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
+    const imgs = (sliceSets[i] && sliceSets[i].slice(0, Number(process.env.FIXTURE_IMG_CAP) || undefined)) || Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
     const it = { row, slug, model, url: `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`, status: 'ok', unified: true, hash: sha(text).slice(0, 20), contentDigest: sha(text), imgs, ai: [] };
     // AI 가 걸린 것 몇 개 (막지는 않는 것: 빠진 문구 — 사람이 승인할 수 있다)
     if (i === 1 || i === 6 || i === 10) it.ai = [{ k: 'txt', ok: false, n: 2, issues: [{ lines: ['Energy saving up to 30%', 'Wi-Fi ThinQ app'], regions: [{ slice: 2, y: 0.42, h: 0.18 }] }] }];

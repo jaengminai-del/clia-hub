@@ -174,3 +174,49 @@ test('one-by-one shows the same HTML; changes pick HTML blocks; editor sees them
   await vw.context().close();
   assert.deepEqual(errors, []);
 });
+
+// Shopee keeps only the first 12 slices (SG PDPs are long, so nearly always — 2026-12-21). The first N of a bundle still get
+//   the HTML, cut at the bottom of slice N; a set that is not slice-01, 02 … in order keeps the slices.
+test('SG Shopee: first slices of a longer bundle still get the HTML, cut at the last slice used', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_AUTH: '1', FIXTURE_SG: '1', FIXTURE_TEXT: '1', FIXTURE_IMG_CAP: '2' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const errors = [];
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const s = await (await fetch(`${base}/__test/session?who=reviewer`)).json(); await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  const pg = await c.newPage(); pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/s/${info.token}?lang=en`);
+  await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
+  await pg.locator('.rv-it', { hasText: 'OLED55B4PSA' }).locator('.gd-pdp').click();
+  await pg.waitForSelector('#dk .dk-cc.dk-on .dk-si img');
+  await pg.click('.dk-bar [data-a="changes"]');
+  await pg.waitForSelector('#dk .dk-cc.dk-on .ck-html', { timeout: 30000 });
+  const v = await pg.evaluate(() => {
+    const card = document.querySelector('#dk .dk-cc.dk-on'), f = card.querySelector('iframe.dk-html'), box = card.querySelector('.ck-imgs');
+    return { slices: box.querySelectorAll('.dk-si').length, cuts: card._html.doc.cuts, bottom: card._html.bottom, h: parseFloat(f.style.height),
+      fh: f.getBoundingClientRect().height, boxH: box.getBoundingClientRect().height };
+  });
+  assert.equal(v.slices, 2, 'the job keeps 2 of 3 slices');
+  assert.equal(v.cuts.length, 4);
+  assert.equal(v.bottom, v.cuts[2]); assert.equal(v.h, v.cuts[2], 'document shown down to the bottom of slice 2');
+  assert.ok(Math.abs(v.fh - v.boxH) < 3, `HTML as tall as the 2 slices (${v.fh} vs ${v.boxH})`);
+  // a block in the shown part can be picked
+  const p = await pg.evaluate(() => {
+    const f = document.querySelector('#dk .dk-cc.dk-on iframe.dk-html'), z = f.getBoundingClientRect().width / 1600, el = f.contentDocument.querySelector('#slice-root h2');
+    el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(), fr = f.getBoundingClientRect();
+    return { x: fr.left + (r.left + 20) * z, y: fr.top + (r.top + r.height / 2) * z };
+  });
+  await pg.mouse.click(p.x, p.y);
+  await pg.waitForFunction(() => document.activeElement && document.activeElement.closest('.an-ed'));
+  assert.equal(await pg.locator('#dk .dk-cc.dk-on .an-a.an-blk').count(), 1, 'block picked on an SG card');
+  // not slice-01, 02 … in order → no prefix match
+  const unordered = await pg.evaluate(async () => {
+    const card = document.createElement('div'); card.innerHTML = '<div class="ck-imgs"></div>'; document.body.appendChild(card);
+    const h = document.querySelector('#dk .dk-cc.dk-on')._html.hash;
+    const ok = await BulkPdpHtml.attach(card, [`/media/slices/${h}/slice-02.jpg`]); card.remove(); return ok;
+  });
+  assert.equal(unordered, false, 'a set that does not start at slice-01 keeps the slices');
+  assert.deepEqual(errors, []);
+});
