@@ -190,7 +190,60 @@ function marksIn(text) {
   return out.sort((a, b) => a[0] - b[0]);
 }
 
+// ── people's sections, many products at once (Review 「Edit SG text」, 2026-12-21) ──
+// Pre-order · Promotion · Redemption · Note: a heading line, then its lines up to the next heading (any heading, people's or CLIA's).
+const PEOPLE = [
+  ['preorder', 'Pre-order:', /^pre[\s-]?order(?: details)?\s*:/i],
+  ['promotion', 'Promotion Details:', /^promotion details\s*:/i],
+  ['redemption', 'Redemption Details:', /^redemption details\s*:/i],
+  ['note', 'Note:', /^notes?\s*:/i],
+];
+const SECTION_KEYS = PEOPLE.map((x) => x[0]);
+// any heading: a short line that ends with ':' and is not a bullet or a numbered line, or one of CLIA's fixed headings
+const COPY_HEAD = /^(?:product description|key features|design|energy efficiency|specifications?|warranty|what'?s in the box|in the box)\s*:?$/i;
+const anyHead = (l) => { const t = norm(l).trim(); return !!headOf(l) || COPY_HEAD.test(t) || (t.length <= 60 && /^[A-Za-z][^●•*]*:$/.test(t) && !/^\d/.test(t)) || PEOPLE.some(([, , r]) => r.test(t)); };
+const peopleOf = (l) => { const t = norm(l).trim(); const h = PEOPLE.find(([, , r]) => r.test(t)); return h ? h[0] : ''; };
+
+/**
+ * text → the same text with one people's section set to `body` (CLIA's sections, image lines and every other line untouched).
+ *   body empty → the section is taken out. A section that is not there is added: Pre-order · Promotion · Redemption go
+ *   before the first later section of the four (or before the product copy), Note goes just before CLIA's first fixed section.
+ */
+function setSection(text, key, body) {
+  const P = PEOPLE.find((x) => x[0] === key); if (!P) throw new Error('unknown section ' + key);
+  const L = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+  const b = String(body || '').replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/\s+$/, ''));
+  // a section is one block with no blank line inside — a blank line ends it, so own lines after it are never eaten
+  for (let i = b.length - 1; i >= 0; i--) if (!b[i].trim()) b.splice(i, 1);
+  const block = b.length ? [P[1], ...b] : [];
+  // where the section is now: from its heading to the next heading or blank line
+  const at = L.findIndex((l) => peopleOf(l) === key);
+  if (at >= 0) {
+    let end = at + 1;
+    while (end < L.length && L[end].trim() && !anyHead(L[end])) end++;
+    let cut = end; while (cut > at + 1 && !L[cut - 1].trim()) cut--;
+    const out = [...L.slice(0, at), ...block, ...L.slice(cut)];
+    if (!block.length) { let i = at; while (i < out.length && !out[i].trim() && (i === 0 || !out[i - 1].trim())) out.splice(i, 1); }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
+  }
+  if (!block.length) return L.join('\n');
+  let pos;
+  const order = SECTION_KEYS.indexOf(key);
+  if (key === 'note') pos = L.findIndex((l) => !!headOf(l));
+  else {
+    // standard order: Pre-order → Promotion → Redemption → product copy — after the earlier ones that are there, else at the top
+    const prev = L.reduce((m, l, i) => { const k = peopleOf(l); return k && SECTION_KEYS.indexOf(k) < order ? i : m; }, -1);
+    if (prev >= 0) { let e = prev + 1; while (e < L.length && L[e].trim() && !anyHead(L[e])) e++; while (e > prev + 1 && !L[e - 1].trim()) e--; pos = e; }
+    else pos = 0;
+  }
+  if (pos < 0) pos = L.length;
+  const before = L.slice(0, pos), after = L.slice(pos);
+  while (before.length && !before[before.length - 1].trim()) before.pop();
+  while (after.length && !after[0].trim()) after.shift();
+  return [...before, ...(before.length ? [''] : []), ...block, ...(after.length ? ['', ...after] : [])].join('\n');
+}
+
 // Off until the SG team signs off the templates (2026-12-21) — set SG_TEXT_SECTIONS=1 to turn it on
 const on = () => process.env.SG_TEXT_SECTIONS === '1';
 
-module.exports = { build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
+module.exports = { setSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };

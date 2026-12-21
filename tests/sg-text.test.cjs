@@ -123,3 +123,25 @@ test('switch: off unless SG_TEXT_SECTIONS=1', () => {
   process.env.SG_TEXT_SECTIONS = '1'; assert.equal(sg.on(), true);
   if (was === undefined) delete process.env.SG_TEXT_SECTIONS; else process.env.SG_TEXT_SECTIONS = was;
 });
+
+test('setSection: replace, remove, add in the standard order; other lines untouched', () => {
+  const t = 'Promotion Details:\n● A\n● B\n\nRedemption Details:\n● R1\n\nProduct Description:\n● X\n\n' + sg.AFTER_CARE;
+  assert.equal(sg.setSection(t, 'promotion', '● NEW'), t.replace('● A\n● B', '● NEW'));
+  assert.equal(sg.setSection(t, 'redemption', '  \n'), t.replace('Redemption Details:\n● R1\n\n', ''));
+  assert.ok(sg.setSection(t, 'preorder', 'Ships 5 Jan').startsWith('Pre-order:\nShips 5 Jan\n\nPromotion Details:'));
+  const n = sg.setSection(t, 'note', 'Mon–Fri only');
+  assert.ok(n.includes('● X\n\nNote:\nMon–Fri only\n\n' + sg.AFTER_CARE), 'note goes just before the first CLIA section');
+  // missing promotion with a redemption there → before it; headings without a colon still end a section
+  assert.equal(sg.setSection('Redemption Details:\n● R\n\nProduct Description\n● X', 'promotion', '● P'), 'Promotion Details:\n● P\n\nRedemption Details:\n● R\n\nProduct Description\n● X');
+  assert.equal(sg.setSection('Promotion Details:\n● P\nKey Features\n● X', 'promotion', ''), 'Key Features\n● X');
+  assert.equal(sg.setSection(t, 'note', ''), t, 'removing a section that is not there changes nothing');
+  assert.throws(() => sg.setSection(t, 'delivery', 'x'));
+});
+
+test('setSection: a blank line ends a section, so own lines after it survive replace and remove', () => {
+  const { setSection } = require('../sg-text');
+  const a = setSection('MY LINE\nProduct Description\nfoo', 'promotion', '● y\n\n● z');
+  assert.equal(a, 'Promotion Details:\n● y\n● z\n\nMY LINE\nProduct Description\nfoo');
+  assert.equal(setSection(a, 'promotion', '● w'), 'Promotion Details:\n● w\n\nMY LINE\nProduct Description\nfoo');
+  assert.equal(setSection(a, 'promotion', ''), 'MY LINE\nProduct Description\nfoo');
+});

@@ -778,6 +778,16 @@ router.post('/api/v1/bulk/jobs/:job/text', async (req, res) => {
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(r);
 });
+// Review 「Edit SG text」 (2026-12-21): 고른 제품들의 한 섹션을 같은 글로 (bulk-jobs.js sectionSave)
+router.post('/api/v1/bulk/jobs/:job/sgsection', async (req, res) => {
+  const j = await bulkJobs.getJob(req.params.job);
+  if (!j) return res.status(404).json({ error: 'job not found' });
+  const b = req.body || {}, who = require('./auth/guard').actorOf(req);
+  if (!Array.isArray(b.rows) || typeof b.section !== 'string' || typeof b.text !== 'string' || b.text.length > 20000) return res.status(400).json({ error: 'rows, section and text required' });
+  const r = await bulkJobs.sectionSave(j, b.rows, b.section, b.text, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
+  res.json(r);
+});
 router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   const row = parseInt(req.query.row, 10);

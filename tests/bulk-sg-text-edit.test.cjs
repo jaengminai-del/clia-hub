@@ -135,3 +135,59 @@ test('Review one by one: Edit text works in place — Reset, Cancel, Save; arrow
   if (process.env.REVIEW_SHOT_DIR) await pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, 'bulk-sg-edit-text.png') });
   assert.deepEqual(errors, []);
 });
+
+test('API: Edit SG text sets one section on many products (own words kept, approval cleared, unknown rows skipped)', { timeout: 60000 }, async (t) => {
+  const info = await startServer(t, { SG_TEXT_SECTIONS: '1' });
+  const base = `http://127.0.0.1:${info.port}`, J = `${base}/api/v1/bulk/jobs/${info.job}`, ad = await cookieOf(base, 'admin');
+  const post = (p, b) => fetch(J + p, { method: 'POST', headers: { Cookie: ad.h, 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  const rowsOf = async () => (await (await fetch(`${J}/texts`, { headers: { Cookie: ad.h } })).json()).rows;
+  // row 2 has its own saved words first — the section edit must keep them
+  const c2 = await (await fetch(`${J}/sgtext?row=2`, { headers: { Cookie: ad.h } })).json();
+  await post('/text', { row: 2, text: 'MY OWN LINE\n' + c2.clia });
+  const r = await (await post('/sgsection', { rows: [2, 3, 999], section: 'promotion', text: '● Free Grocery Voucher worth $100.' })).json();
+  assert.equal(r.ok, true); assert.equal(r.changed, 2);
+  assert.deepEqual(r.skipped.map((x) => x.row), [999]);
+  const rows = await rowsOf();
+  for (const row of ['2', '3']) assert.ok(rows[row].h.includes('Promotion Details:\n● Free Grocery Voucher worth $100.'), row);
+  assert.ok(rows['2'].h.includes('MY OWN LINE'), 'earlier edit kept');
+  assert.ok(rows['2'].h.includes(require('../sg-text').AFTER_CARE), 'CLIA sections kept');
+  const it = (await (await fetch(J, { headers: { Cookie: ad.h } })).json()).items.find((x) => x.row === 3);
+  assert.ok(!it.check, 'approval must be given again');
+  // same text again → nothing changes · empty text removes the section · bad section refused
+  assert.equal((await (await post('/sgsection', { rows: [2, 3], section: 'promotion', text: '● Free Grocery Voucher worth $100.' })).json()).changed, 0);
+  await post('/sgsection', { rows: [3], section: 'promotion', text: '' });
+  assert.ok(!(await rowsOf())['3'].h.includes('Promotion Details:'));
+  assert.equal((await post('/sgsection', { rows: [2], section: 'delivery', text: 'x' })).status, 400);
+  assert.equal(require('../auth/roles').match('POST', '/api/v1/bulk/jobs/x/sgsection').cap, 'build');
+});
+
+test('Review list: select cards → Edit SG text → pick a section, type, apply', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
+  const info = await startServer(t, { SG_TEXT_SECTIONS: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await pw.chromium.launch(); } catch (_) { try { browser = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); } catch (e) { t.skip('chromium not available: ' + e.message); return; } }
+  t.after(() => browser.close());
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await c.route('https://**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  const { s, h } = await cookieOf(base, 'admin'); await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  const pg = await c.newPage(); const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.waitForSelector('.rv-it .rv-ck input');
+  const boxes = pg.locator('.rv-it:not(.rv-wait) .rv-ck input');
+  await boxes.nth(0).check(); await boxes.nth(1).check();
+  await pg.waitForSelector('#rvSgB:visible');
+  await pg.click('#rvSgB');
+  await pg.waitForSelector('#rvSgP');
+  assert.match(await pg.locator('.rv-sgt').textContent(), /2 products/);
+  await pg.click('#rvSgP [data-k="note"]');
+  assert.equal(await pg.locator('#rvSgP [data-k="note"]').getAttribute('aria-checked'), 'true');
+  await pg.fill('.rv-sgx', 'Installation Mon–Fri only');
+  await pg.click('.rv-sga');
+  await pg.waitForSelector('#rvSgP', { state: 'detached' });
+  await pg.waitForSelector('#rvToast:not([hidden])');
+  assert.match(await pg.locator('#rvToast').textContent(), /Text changed on 2 products/);
+  const rows = (await (await fetch(`${base}/api/v1/bulk/jobs/${info.job}/texts`, { headers: { Cookie: h } })).json()).rows;
+  assert.equal(Object.values(rows).filter((x) => x.h.includes('Note:\nInstallation Mon–Fri only')).length, 2);
+  if (process.env.REVIEW_SHOT_DIR) await pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, 'bulk-sg-section.png') });
+  assert.deepEqual(errors, []);
+});

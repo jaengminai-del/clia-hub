@@ -41,6 +41,15 @@
 .rv-selx svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .rv-selx:hover { background: rgba(255, 255, 255, .12); }
 .rv-selbar .dk-act:focus-visible, .rv-selx:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.rv-sgp { position: fixed; z-index: 31; left: 50%; bottom: 84px; transform: translateX(-50%); width: min(520px, calc(100vw - 32px)); padding: 20px 22px; border: 1px solid var(--clia-gray-200, #E6E1D6); border-radius: 20px; background: #fff; box-shadow: 0 12px 40px rgba(0, 0, 0, .18); box-sizing: border-box; color: var(--clia-gray-900); }   /* Edit SG text (2026-12-21) */
+.rv-sgt { display: block; font-size: 16px; margin-bottom: 12px; }
+.rv-sgs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rv-sgs button { height: 32px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 999px; background: #fff; font: inherit; font-size: 13px; color: var(--clia-gray-700); cursor: pointer; }
+.rv-sgs button[aria-checked="true"] { background: var(--clia-gray-900); border-color: var(--clia-gray-900); color: #fff; }
+.rv-sgx { width: 100%; box-sizing: border-box; min-height: 96px; padding: 12px; border: 1px solid var(--clia-gray-300); border-radius: 12px; font: inherit; font-size: 13px; line-height: 20px; resize: vertical; }
+.rv-sgh { margin: 8px 0 14px; font-size: 12.5px; color: var(--clia-gray-500); }
+.rv-sge { margin: 0 0 10px; font-size: 13px; color: var(--clia-error, #B3261E); }
+.rv-sgf { display: flex; gap: 8px; justify-content: flex-end; }
 .rv-has-sel .rv-grid { padding-bottom: 96px; }   /* 막대가 마지막 줄을 가리지 않게 */
 .rv-fam { height: 36px; max-width: 220px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 999px; background: #fff; font: inherit; font-size: 14px; color: var(--clia-gray-900); }
 .rv-q { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border: 1px solid var(--clia-gray-300); border-radius: 999px; width: 240px; max-width: 100%; background: #fff; box-sizing: border-box; }

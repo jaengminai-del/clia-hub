@@ -470,6 +470,14 @@
     const F = filterOf(), sel = new Set();
     k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
     const share = !!C.share;
+    // Edit SG text (2026-12-21): 고른 제품들의 한 섹션(Pre-order · Promotion · Redemption · Note)을 같은 글로 — Shopee SG · 편집 권한 · 공유 링크 아님
+    const sgOn = !share && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg' && !document.body.classList.contains('no-build');
+    const SG = ({ ko: { btn: 'SG 문구 편집', title: (n) => `SG 문구 편집 · 제품 ${n}개`, sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' },
+        hint: (s, n) => `제품 ${n}개의 ${s} 섹션을 이 글로 바꿉니다. 비우면 섹션이 빠집니다. 승인된 제품은 승인 대기로 돌아갑니다.`, apply: (n) => `${n}개에 적용`, cancel: '취소',
+        done: (n) => `제품 ${n}개 글을 바꿨어요`, same: (n) => `${n}개는 이미 같은 글`, skip: (n) => `${n}개는 건너뜀`, long: (n) => `${n}개는 5,000자 넘음`, fail: '적용하지 못했어요' } })[core.L]
+      || { btn: 'Edit SG text', title: (n) => `Edit SG text · ${n} products`, sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' },
+        hint: (s, n) => `Replaces ${s} on the ${n} products. Empty = section removed. Approved products go back to Pending.`, apply: (n) => `Apply to ${n}`, cancel: 'Cancel',
+        done: (n) => `Text changed on ${n} products`, same: (n) => `${n} already had this text`, skip: (n) => `${n} skipped`, long: (n) => `${n} over 5,000 characters`, fail: 'Could not apply' };
     const btn = (id, label, pri, extra = '') => `<button class="dk-act${pri ? ' pri' : ''}" id="${id}" type="button"${extra}>${e(label)}</button>`;
     el.innerHTML = `<div class="gd gd-pg rv${live ? ' rv-live' : ''}" id="rv">${live ? `<div class="gd-top"><div class="gd-nums" id="rvNums" aria-live="polite"></div>
         <div class="gd-sub"><div class="gd-pct" id="rvPct" aria-live="polite"></div><div class="gd-prog"><i id="rvProg"></i></div><div class="gd-note" id="rvNote" aria-live="polite"></div></div></div>` : ''}
@@ -483,7 +491,7 @@
       <div class="rv-body"><nav class="clia-card rv-nav" id="rvNav" aria-label="${e(T.navL)}"></nav>
       <div class="gd-list" id="rvList"><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div>
       <div class="rv-selbar" id="rvSelBar" role="toolbar" aria-label="${e(T.selAll)}" hidden><b class="rv-n" id="rvN"></b>
-        <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button><button class="dk-act" data-b="undo" type="button" hidden>${e(T.undo)}</button></span>
+        <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button><button class="dk-act" data-b="undo" type="button" hidden>${e(T.undo)}</button>${sgOn ? `<button class="dk-act" id="rvSgB" type="button">${e(SG.btn)}</button>` : ''}</span>
         <button class="rv-selx" id="rvSelX" type="button" aria-label="${e(T.cancel || 'Cancel')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div><div id="ckGo"></div>`;
     const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
     const R = L = { alive: true, tiles: new Map(), polling: false };
@@ -743,6 +751,31 @@
       }
       paint();
     }; });
+    const sgB = byId('rvSgB');
+    if (sgB) sgB.onclick = () => {
+      const us = [...sel].map((x) => unitOf.get(x)).filter(Boolean), rows = us.map((u) => u[0].row);
+      if (!rows.length || byId('rvSgP')) return;
+      let key = 'promotion';
+      const p = document.createElement('div'); p.className = 'rv-sgp'; p.id = 'rvSgP'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', SG.title(rows.length));
+      p.innerHTML = `<b class="rv-sgt">${e(SG.title(rows.length))}</b><div class="rv-sgs" role="radiogroup">${Object.entries(SG.sec).map(([k2, l]) => `<button type="button" role="radio" data-k="${k2}" aria-checked="${k2 === key}">${e(l)}</button>`).join('')}</div>
+        <textarea class="rv-sgx" rows="5" spellcheck="true"></textarea><p class="rv-sgh"></p><p class="rv-sge" hidden></p>
+        <div class="rv-sgf"><button type="button" class="clia-btn rv-sgc">${e(SG.cancel)}</button><button type="button" class="clia-btn primary rv-sga">${e(SG.apply(rows.length))}</button></div>`;
+      const hint = () => { p.querySelector('.rv-sgh').textContent = SG.hint(SG.sec[key], rows.length); p.querySelectorAll('[data-k]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.k === key))); };
+      p.querySelectorAll('[data-k]').forEach((b) => { b.onclick = () => { key = b.dataset.k; hint(); }; });
+      const close = () => { p.remove(); document.removeEventListener('keydown', esc); sgB.focus(); };
+      const esc = (ev) => { if (ev.key === 'Escape') close(); };
+      document.addEventListener('keydown', esc);
+      p.querySelector('.rv-sgc').onclick = close;
+      p.querySelector('.rv-sga').onclick = async (ev) => {
+        const go = ev.currentTarget, err = p.querySelector('.rv-sge'); go.disabled = true; err.hidden = true;
+        try {
+          const r = await core.api(`${C.api}/sgsection`, { rows, section: key, text: p.querySelector('.rv-sgx').value });
+          close(); sel.clear(); await k.refresh(core); paint();
+          toast(core, [SG.done(r.changed), r.same ? SG.same(r.same) : '', r.skipped && r.skipped.length ? SG.skip(r.skipped.length) : '', r.tooLong ? SG.long(r.tooLong) : ''].filter(Boolean).join(' · '));
+        } catch (x) { err.textContent = `${SG.fail}: ${x.message}`; err.hidden = false; go.disabled = false; }
+      };
+      byId('rvSelBar').before(p); hint(); p.querySelector('.rv-sgx').focus();
+    };
     // 다시 준비 중(자동 재시도 · Fix 저장 뒤)인 것이 있으면 2.5초마다
     async function follow() {
       if (R.polling) return; R.polling = true;
