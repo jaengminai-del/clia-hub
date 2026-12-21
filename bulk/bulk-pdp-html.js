@@ -41,7 +41,7 @@
     const f = card._html; if (!f || !f.ifr.isConnected) return;
     const box = f.ifr.parentElement, s = box.clientWidth / f.doc.content_width;
     const d = f.doc, right = Math.max(0, d.vw - d.content_left - d.content_width);   // 슬라이스는 콘텐츠 폭만 찍었다 — 양옆 여백은 잘라 낸다
-    Object.assign(f.ifr.style, { width: d.vw + 'px', height: d.height + 'px', transform: `scale(${s}) translateX(${-d.content_left}px)`, clipPath: `inset(0 ${right}px 0 ${d.content_left}px)` });
+    Object.assign(f.ifr.style, { width: d.vw + 'px', height: (f.bottom || d.height) + 'px', transform: `scale(${s}) translateX(${-d.content_left}px)`, clipPath: `inset(0 ${right}px 0 ${d.content_left}px)` });
     f.s = s;
   }
   async function attach(card, imgs) {
@@ -51,11 +51,13 @@
     if (!hash || !box) return false;
     const d = await load(hash);
     // 그 묶음의 문서여야 한다: 장 수 = 자른 자리 수 - 1 (다르면 다른 판 — 슬라이스 그대로)
-    if (!d || !d.html || !Array.isArray(d.cuts) || d.cuts.length !== imgs.length + 1 || !card.isConnected) return false;
+    //   Shopee 는 앞 12장만 쓴다 (SG 는 PDP 가 길어 거의 늘 — 2026-12-21): 이름이 slice-01 · 02 … 차례인 앞 N장이면 문서도 N장째 아래 끝까지만
+    const n = imgs.length, lead = imgs.every((s, i) => Number((/\/slice-(\d+)\.(?:jpg|png)(?:[?#]|$)/.exec(s) || [])[1]) === i + 1);
+    if (!d || !d.html || !Array.isArray(d.cuts) || !(d.cuts.length === n + 1 || (lead && d.cuts.length > n + 1)) || !card.isConnected) return false;
     const ifr = document.createElement('iframe');
     ifr.className = 'dk-html'; ifr.setAttribute('sandbox', 'allow-same-origin'); ifr.setAttribute('aria-hidden', 'true'); ifr.tabIndex = -1;
     ifr.setAttribute('scrolling', 'no'); ifr.loading = 'eager';
-    card._html = { ifr, doc: d, hash, s: 1 };
+    card._html = { ifr, doc: d, hash, s: 1, bottom: d.cuts[n] };   // 보이는 문서 높이 = 마지막으로 쓴 장의 아래 끝
     box.prepend(ifr); fit(card);
     await new Promise((ok) => { ifr.addEventListener('load', ok, { once: true }); setTimeout(ok, 20000); ifr.srcdoc = docHtml(d); });   // 지워진 문서는 load 가 안 온다
     if ((card._html && card._html.ifr) !== ifr) return false;
