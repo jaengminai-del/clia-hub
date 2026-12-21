@@ -493,6 +493,7 @@
       <div class="rv-selbar" id="rvSelBar" role="toolbar" aria-label="${e(T.selAll)}" hidden><b class="rv-n" id="rvN"></b>
         <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button><button class="dk-act" data-b="undo" type="button" hidden>${e(T.undo)}</button>${sgOn ? `<button class="dk-act" id="rvSgB" type="button">${e(SG.btn)}</button>` : ''}</span>
         <button class="rv-selx" id="rvSelX" type="button" aria-label="${e(T.cancel || 'Cancel')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div><div id="ckGo"></div>`;
+    if (sgOn && !live && window.BulkPdpText) BulkPdpText.bar(core, 'review', el);   // Add PDP Text › Final Review (2026-12-21)
     const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
     const R = L = { alive: true, tiles: new Map(), polling: false };
     C.off = () => { R.alive = false; };
@@ -1072,5 +1073,5 @@
     el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
   }
 
-  window.BulkReview = { actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+  window.BulkReview = { toast, actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
 })();

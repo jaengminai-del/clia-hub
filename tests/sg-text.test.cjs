@@ -145,3 +145,12 @@ test('setSection: a blank line ends a section, so own lines after it survive rep
   assert.equal(setSection(a, 'promotion', '● w'), 'Promotion Details:\n● w\n\nMY LINE\nProduct Description\nfoo');
   assert.equal(setSection(a, 'promotion', ''), 'MY LINE\nProduct Description\nfoo');
 });
+
+test('getSection: reads a people\'s section body; empty when missing; same bounds as setSection', () => {
+  const { setSection, getSection } = require('../sg-text');
+  const t = setSection(setSection('MY LINE\nProduct Description\nfoo', 'promotion', '● a\n● b'), 'note', 'Mon–Fri only');
+  assert.equal(getSection(t, 'promotion'), '● a\n● b');
+  assert.equal(getSection(t, 'preorder'), '');
+  assert.equal(getSection(setSection(t, 'promotion', ''), 'promotion'), '');
+  assert.throws(() => getSection(t, 'delivery'));
+});

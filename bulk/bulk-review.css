@@ -387,3 +387,37 @@ body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !impor
 .gd-mv { container-type: inline-size; } .gd-mv > .ck-txt { font-size: 3.3cqw; padding: .9cqw 2.8cqw 2.8cqw; }
 .an-tedit .ck-tp { cursor: pointer; border-radius: 4px; } .an-tedit .ck-tp:hover { box-shadow: 0 0 0 2px var(--clia-brand); }
 .an-tl .an-ed { pointer-events: auto; }
+/* Add PDP Text (Shopee SG, 2026-12-21, bulk-pdptext.js) — 하위 단계 줄 · 섹션 | 글 | 제품 세 칸 */
+.pt-sub { display: flex; justify-content: center; gap: 8px; padding: 10px 16px; margin: -8px 0 16px; border-bottom: 1px solid var(--clia-gray-200, #E6E1D6); }
+.pt-sub button { height: 32px; padding: 0 14px; border: 1px solid var(--clia-gray-200, #E6E1D6); border-radius: 999px; background: #fff; color: var(--clia-gray-600, #6B6B6B); font: inherit; font-size: 13px; cursor: pointer; }
+.pt-sub button.on { background: var(--clia-gray-900, #111); border-color: var(--clia-gray-900, #111); color: #fff; font-weight: 600; cursor: default; }
+.pt-sub em { font-style: normal; font-size: 10px; font-weight: 700; background: #E9473D; color: #fff; border-radius: 4px; padding: 1px 4px; margin-left: 4px; }
+.pt { padding: 0 24px 40px; color: var(--clia-gray-900, #111); }
+.pt-top { display: flex; align-items: center; margin-bottom: 16px; } .pt-top .sp { flex: 1; }
+.pt-body { display: grid; grid-template-columns: 230px minmax(0, 1fr) minmax(300px, 380px); gap: 16px; align-items: start; }
+.pt-nav { display: flex; flex-direction: column; gap: 6px; }
+.pt-nav button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; border: 1px solid var(--clia-gray-200, #E6E1D6); border-radius: 12px; background: #fff; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.pt-nav button small { color: var(--clia-gray-600, #6B6B6B); font-size: 12px; }
+.pt-nav button.on { background: var(--clia-gray-900, #111); border-color: var(--clia-gray-900, #111); color: #fff; } .pt-nav button.on small { color: #ccc; }
+.pt-nav .pt-au { flex-direction: row; justify-content: space-between; width: 100%; background: #F1FAF4; border-color: #CFEBD9; color: #18794E; }
+.pt-ed, .pt-pr { padding: 18px 20px; box-sizing: border-box; }
+.pt-h { margin: 0 0 10px; font-size: 16px; } .pt-h span { color: var(--clia-gray-600, #6B6B6B); font-weight: 400; font-size: 13px; }
+.pt-lead { margin: 0 0 8px; color: var(--clia-gray-600, #6B6B6B); }
+.pt-aul { margin: 8px 0 0; padding: 12px 16px; list-style: none; background: #F1FAF4; border: 1px solid #CFEBD9; border-radius: 10px; color: #2F5A40; line-height: 1.8; }
+.pt-x { width: 100%; box-sizing: border-box; min-height: 150px; padding: 12px; border: 1px solid var(--clia-gray-300, #ccc); border-radius: 12px; font: inherit; font-size: 14px; line-height: 1.55; resize: vertical; }
+.pt-go { display: flex; align-items: center; gap: 12px; margin-top: 12px; } .pt-rep { flex: 1; color: var(--clia-gray-600, #6B6B6B); font-size: 13px; } .pt-rep b { color: var(--clia-gray-900, #111); }
+.pt-err { color: #C62828; font-size: 13px; margin: 8px 0 0; }
+.pt-used { margin-top: 16px; padding: 12px 14px; background: #FAFAF8; border: 1px solid var(--clia-gray-200, #E6E1D6); border-radius: 10px; font-size: 13px; }
+.pt-used > span { color: var(--clia-gray-600, #6B6B6B); }
+.pt-used button { display: block; width: 100%; margin-top: 6px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; font: inherit; text-align: left; cursor: pointer; color: inherit; }
+.pt-used button:hover { background: #fff; } .pt-used small { color: var(--clia-gray-600, #6B6B6B); }
+.pt-prh { display: flex; justify-content: space-between; margin-bottom: 6px; } .pt-prh span { color: var(--clia-gray-600, #6B6B6B); font-size: 13px; }
+.pt-g { border-top: 1px solid var(--clia-gray-200, #E6E1D6); padding: 8px 0; }
+.pt-gh, .pt-p { display: flex; align-items: center; gap: 8px; padding: 4px 0; cursor: pointer; }
+.pt-gh small { margin-left: auto; color: var(--clia-gray-600, #6B6B6B); }
+.pt-p { padding-left: 22px; font-size: 13px; } .pt-m { flex: none; }
+.pt-v { margin-left: auto; min-width: 0; max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--clia-gray-600, #6B6B6B); font-size: 12px; }
+.pt-v.pt-no { color: #A15C00; font-weight: 600; }
+.pt-hint { margin: 8px 0 0; color: var(--clia-gray-600, #6B6B6B); font-size: 12px; }
+@media (max-width: 1100px) { .pt-body { grid-template-columns: 1fr; } .pt-nav { flex-direction: row; flex-wrap: wrap; } }
+.pt-go .clia-btn:disabled { opacity: .4; cursor: default; }
