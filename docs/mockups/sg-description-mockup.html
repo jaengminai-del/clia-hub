@@ -1,193 +1,88 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>CLIA · Bulk Excel · SG text sections (mockup)</title>
+<title>CLIA · Bulk Excel · SG text (simple mockup)</title>
 <link rel="stylesheet" href="../../css/fonts.css">
 <link rel="stylesheet" href="../../shared/clia-ui.css">
 <style>
 :root{--line:var(--clia-gray-200,#E6E1D6);--f:var(--clia-font,'LGEIHeadline',-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif)}
 *{box-sizing:border-box}
 body{margin:0;font:14px/20px var(--f);background:var(--clia-page,#F8F7F5);color:var(--clia-gray-900,#262626)}
-/* existing bulk shell */
+.views{display:flex;gap:6px;justify-content:center;padding:12px;background:#262626}
+.views button{border:0;background:#3a3a3a;color:#ddd;border-radius:999px;padding:6px 14px;font:600 12.5px -apple-system,'Apple SD Gothic Neo',sans-serif;cursor:pointer}.views button.on{background:#fff;color:#111}
 .hd{height:60px;display:flex;align-items:center;gap:10px;padding:0 20px;background:#fff;border-bottom:1px solid var(--line)}
-.hd h1{font-size:18px;margin:0;font-weight:700}.tag{background:var(--clia-gray-900);color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
-.tag.lt{background:var(--clia-gray-100);color:var(--clia-gray-700)}
+.hd h1{font-size:18px;margin:0;font-weight:700}.tag{background:var(--clia-gray-900);color:#fff;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}.tag.lt{background:var(--clia-gray-100);color:var(--clia-gray-700)}
 .ic{width:36px;height:36px;border-radius:50%;border:1px solid var(--clia-gray-300);display:inline-grid;place-items:center;color:var(--clia-gray-700);font-size:15px;background:#fff}
 .sp{flex:1}
 .ck-steps{display:flex;gap:10px;align-items:center;justify-content:center;height:44px;background:#fff;border-bottom:1px solid var(--line);font-size:13px;position:relative}
 .ck-st{color:var(--clia-gray-500);font-weight:500}.ck-st.d{color:var(--clia-gray-600)}.ck-st.o{color:var(--clia-gray-900);font-weight:700}.ck-sep{color:var(--clia-gray-300)}
-.ck-st.new{color:var(--clia-brand);font-weight:700;position:relative}.ck-st.new:after{content:'NEW';position:absolute;top:-9px;right:-22px;font-size:9px;background:var(--clia-brand);color:#fff;border-radius:4px;padding:0 4px;line-height:14px}
 .back{position:absolute;left:20px;height:30px;padding:0 12px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;font:500 13px var(--f);display:flex;align-items:center}
-.pill{height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;color:var(--clia-gray-700);font:600 13px var(--f);display:inline-flex;align-items:center;cursor:pointer;white-space:nowrap}
-.pill.on{background:var(--clia-gray-900);border-color:var(--clia-gray-900);color:#fff}.pill b{opacity:.6;margin-left:6px}
-.pill.red{background:var(--clia-brand);border-color:var(--clia-brand);color:#fff}.pill.sm{height:30px;padding:0 12px;font-size:12px}
+.pill{height:36px;padding:0 16px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;color:var(--clia-gray-700);font:600 13px var(--f);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
+.pill.red{background:var(--clia-brand);border-color:var(--clia-brand);color:#fff}.pill.dk{background:var(--clia-gray-900);border-color:var(--clia-gray-900);color:#fff}.pill.sm{height:30px;padding:0 12px;font-size:12px}
 .wrap{padding:24px;max-width:1440px;margin:0 auto}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.lay{display:grid;grid-template-columns:320px 1fr;gap:24px;margin-top:16px}
-.side{background:#fff;border:1px solid var(--line);border-radius:12px;padding:20px;align-self:start}
-.side .big{font-size:28px;font-weight:700;margin:4px 0 10px}.bar{height:4px;background:var(--clia-gray-100);border-radius:4px}.bar i{display:block;height:100%;background:var(--clia-brand);border-radius:4px}
-.grp{border-top:1px solid var(--line);margin-top:16px;padding-top:8px}
-.grp div{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:14px}.grp .h{font-weight:700}.grp .c{margin-left:auto;color:var(--clia-gray-600);font-size:13px}
-.grp .sub{padding-left:26px;color:var(--clia-gray-700)}
 .muted{color:var(--clia-gray-500);font-size:13px}
 .ann{background:#FFFBEA;border:1px dashed #E3C35A;border-radius:10px;padding:10px 14px;font-size:12.5px;line-height:19px;color:#5A4500;margin:0 0 14px;font-family:-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo',sans-serif}
 .ann b{color:#2E2300}
-/* text step list */
-.lst{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.lr{display:grid;grid-template-columns:28px 76px 1.25fr 1fr 1fr .8fr 92px 108px;gap:12px;padding:14px 16px;border-bottom:1px solid var(--clia-gray-100);align-items:start}
-.lr.h{background:var(--clia-gray-50);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--clia-gray-500);font-weight:700;padding:10px 16px;align-items:center}
-.lr.sel{background:rgba(253,49,46,.035)}
-.th{width:76px;height:96px;border-radius:8px;background:linear-gradient(180deg,#fff 0,#f3f1ec 100%);border:1px solid var(--line);display:grid;place-items:center;font-size:10px;color:var(--clia-gray-400)}
-.mdl{font-weight:700;font-size:14px}.cat{color:var(--clia-gray-500);font-size:12px}
-.lnk{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
 .chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font-size:11.5px;font-weight:600;white-space:nowrap}
-.ok{background:var(--clia-ok-soft,#EAF6EF);color:var(--clia-ok,#23784A)}.wr{background:#FFF3D6;color:#7A5A00}.bd{background:var(--clia-brand-soft);color:#C21F1B}.bl{background:var(--clia-tone-blue-bg,#E8F0FE);color:var(--clia-tone-blue-fg,#1E4FB8)}.gy{background:var(--clia-tone-gray-bg,#F1F0ED);color:var(--clia-gray-700)}
-.fld{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px;line-height:18px;color:var(--clia-gray-700);white-space:pre-line;min-height:34px;max-height:76px;overflow:hidden;background:#fff}
-.fld.pre{border-color:#C9D9F6;background:#F8FAFF}.fld.empty{color:var(--clia-gray-400)}
-.lbl{font-size:11px;color:var(--clia-gray-500);margin-bottom:3px;font-weight:600}
-select{font:600 12.5px var(--f);border:1px solid var(--clia-gray-300);border-radius:999px;padding:5px 10px;background:#fff;color:var(--clia-gray-900)}
-.sticky{position:sticky;bottom:16px;margin-top:14px;background:var(--clia-gray-900);color:#fff;border-radius:999px;padding:8px 8px 8px 20px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
-.sticky .pill{height:32px}
-/* review single view (existing) */
-.rv{display:grid;grid-template-columns:260px 440px 1fr;gap:16px;justify-content:center;margin-top:8px}
+.gy{background:var(--clia-tone-gray-bg,#F1F0ED);color:var(--clia-gray-700)}.bl{background:var(--clia-tone-blue-bg,#E8F0FE);color:var(--clia-tone-blue-fg,#1E4FB8)}.ok{background:var(--clia-ok-soft,#EAF6EF);color:var(--clia-ok,#23784A)}
+.rv{display:grid;grid-template-columns:260px 460px 260px;gap:16px;justify-content:center;margin-top:8px}
 .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .card h4{margin:0 0 10px;font-size:14px}
 .chk div{margin-bottom:12px;font-size:13px;line-height:18px}.chk b{display:block;font-size:13px}
-.ob{width:100%;height:36px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;font:500 13px var(--f);margin-top:8px}
-.secl{margin-top:12px}.sec{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--clia-gray-100);font-size:12.5px}
-.sec .n{flex:1}.sec a{font-size:12px;color:var(--clia-gray-900)}
+.ob{width:100%;height:36px;border-radius:999px;border:1px solid var(--clia-gray-300);background:#fff;font:500 13px var(--f);margin-top:8px;color:var(--clia-gray-900)}
+.ob.new{border-color:var(--clia-gray-900);font-weight:700;position:relative}.ob.new:after{content:'NEW';position:absolute;right:12px;top:10px;font-size:9px;background:var(--clia-brand);color:#fff;border-radius:4px;padding:0 4px;line-height:14px}
 .shp{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff}
 .shp .top{background:#D0011B;color:#fff;display:flex;align-items:center;gap:10px;padding:12px 14px;font-weight:700}
 .shp .top .s{background:#fff;color:#999;border-radius:3px;flex:1;padding:5px 8px;font-weight:400;font-size:12px}
 .shp .pd{margin:12px;background:#F5F5F5;padding:10px 12px;font-size:15px}
-.shp .tx{padding:4px 14px 14px;font-size:13.5px;line-height:21px;white-space:pre-line;max-height:600px;overflow:auto}
-.m{background:rgba(253,49,46,.09);border-radius:3px}.a{background:#E8F5EC;border-radius:3px}
-.u{color:#1E4FB8;font-size:12px}
-.edit{border:1px solid var(--line);border-radius:12px;background:#fff;padding:16px}
-.edit h4{margin:0 0 4px;font-size:14px}
-textarea{width:100%;font:13px/19px var(--f);border:1px solid var(--clia-gray-300);border-radius:8px;padding:8px 10px;min-height:66px;resize:vertical}
-.ef{margin-top:12px}.ef .lbl{display:flex;gap:6px;align-items:center}
-/* modal */
-.scrim{background:rgba(38,38,38,.32);border-radius:12px;padding:40px;display:grid;place-items:center}
-.modal{width:560px;background:#fff;border-radius:20px;padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.shp .tx{padding:4px 14px 14px;font-size:13.5px;line-height:21px;white-space:pre-line;max-height:640px;overflow:auto}
+.a{background:#E8F5EC;border-radius:3px}.u{color:#1E4FB8;font-size:12px}
+.leg{font-size:12.5px;line-height:20px}.leg .sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:6px}
+textarea{width:100%;font:13px/20px var(--f);border:1px solid var(--clia-gray-300);border-radius:10px;padding:12px;resize:vertical}
+.scrim{background:rgba(38,38,38,.32);border-radius:12px;padding:32px;display:grid;place-items:center}
+.modal{width:760px;background:#fff;border-radius:20px;padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.18)}
 .modal h3{margin:0 0 4px;font-size:18px}
-.kv{display:grid;grid-template-columns:130px 1fr;gap:10px 12px;margin-top:16px;align-items:start;font-size:13px}
-.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--clia-gray-500);padding:8px;border-bottom:1px solid var(--line)}.tbl td{padding:10px 8px;border-bottom:1px solid var(--clia-gray-100)}
-.views{display:flex;gap:6px;justify-content:center;padding:12px;background:#262626}
-.views button{border:0;background:#3a3a3a;color:#ddd;border-radius:999px;padding:6px 14px;font:600 12.5px -apple-system,'Apple SD Gothic Neo',sans-serif;cursor:pointer}.views button.on{background:#fff;color:#111}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}.tbl th{text-align:left;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--clia-gray-500);padding:8px;border-bottom:1px solid var(--line)}.tbl td{padding:10px 8px;border-bottom:1px solid var(--clia-gray-100);vertical-align:top}
 .hide{display:none}
 </style></head><body>
 <div class="views" id="views">
-    <button data-v="v5" class="on">① Review · Text 보기</button>
-  <button data-v="v2">② Review 한 건 · Edit</button>
-  <button data-v="v3">③ Apply to selected</button>
-  <button data-v="v4">④ Text templates (admin)</button>
-  <button data-v="v0">⓪ 흐름 (확정안)</button>
+  <button data-v="v0" class="on">⓪ 무엇이 바뀌나</button>
+  <button data-v="v1">① Review 한 건</button>
+  <button data-v="v2">② Edit text</button>
 </div>
-
 <header class="hd"><h1>Bulk Excel</h1><span class="tag">Shopee</span><span class="tag lt">SG</span><span class="sp"></span><span class="ic">◷</span><span class="ic">⤴</span><span class="ic">✕</span></header>
 
-<!-- ═════════ ① TEXT STEP ═════════ -->
-<section id="v1" class="hide">
-<nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st new o">Text</span><span class="ck-sep">›</span><span class="ck-st">Check</span><span class="ck-sep">›</span><span class="ck-st">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
-<div class="wrap">
-  <div class="ann"><b>바뀌는 점 ①</b> SG 작업(Shopee·Lazada)에만 <b>Prepare 와 Check 사이에 「Text」 단계</b>가 생긴다. 지금은 Prepare 다음 바로 Check — SG 는 원문 글을 그대로 두고 이미지 주소만 바꾼다(<code>keepsText</code>).<br>
-  Text 에서 사람이 넣을 칸만 채우고 Continue 를 누르면 Check(AI 검사)가 <b>최종 글</b>로 돈다. TH 작업은 단계가 그대로다.<br>
-  한 줄 = 엑셀 한 행(리스팅). 파란 칸 = 올린 엑셀 원문에서 미리 채운 값. 자동 섹션(제품 설명·배송·After Care·반품 문구·면책)은 여기서 안 보이고 Review 에서 본다.</div>
-  <div class="row">
-    <span class="pill on">All<b>98</b></span><span class="pill">Needs input<b>12</b></span><span class="pill">Bundles<b>6</b></span><span class="pill">Link LG.com<b>3</b></span><span class="pill">Over 5,000<b>9</b></span>
-    <span class="sp"></span><span class="muted">12 need input</span><span class="pill">Templates</span><span class="pill">Download sheet</span><span class="pill">Upload sheet</span><span class="pill red">Continue to Check</span>
-  </div>
-  <div class="row" style="margin-top:14px"><label class="row" style="gap:8px"><input type="checkbox"> Select all</label></div>
-  <div class="lay">
-    <aside class="side">
-      <div class="muted">Text ready</div><div class="big">86 / 98</div><div class="bar"><i style="width:88%"></i></div><div class="muted" style="margin-top:6px">12 need input</div>
-      <div class="grp">
-        <div class="h"><input type="checkbox"> MS<span class="c">21</span></div><div class="sub"><input type="checkbox"> TV<span class="c">19</span></div><div class="sub"><input type="checkbox"> Audio<span class="c">2</span></div>
-      </div>
-      <div class="grp"><div class="h"><input type="checkbox"> IT<span class="c">10</span></div><div class="sub"><input type="checkbox"> Monitor<span class="c">7</span></div><div class="sub"><input type="checkbox"> Laptop<span class="c">3</span></div></div>
-      <div class="grp"><div class="h"><input type="checkbox" checked> HS<span class="c">57</span></div><div class="sub"><input type="checkbox"> Fridge<span class="c">15</span></div><div class="sub"><input type="checkbox" checked> Washer<span class="c">21</span></div><div class="sub"><input type="checkbox"> Dryer<span class="c">6</span></div><div class="sub"><input type="checkbox"> Dishwasher<span class="c">5</span></div></div>
-      <div class="ann" style="margin:14px 0 0">기존 Review 왼쪽과 같은 제품군 묶음. 묶음을 체크하면 그 행들이 선택돼 <b>Apply to selected</b> 로 한 번에 넣는다(캠페인 단위).</div>
-    </aside>
-    <div>
-      <div class="lst">
-        <div class="lr h"><span></span><span></span><span>Listing · LG.com</span><span>Promotion</span><span>Redemption</span><span>Pre-order · Note</span><span>Return</span><span>Length</span></div>
-
-        <div class="lr sel"><input type="checkbox" checked><div class="th">PDP</div>
-          <div><div class="mdl">T2175NBTM + DD14GMWE0</div><div class="cat">Washer · Bundle of 2</div>
-            <div class="lnk"><span class="chip ok">✓ t2175nbtm</span><span class="chip ok">✓ dd14gmwe0</span></div></div>
-          <div class="fld pre">● Free Delivery
-● Free Installation + Free Disposal for T2175NBTM … only.</div>
-          <div class="fld empty">—</div>
-          <div><div class="fld empty">Pre-order —</div><div class="fld pre" style="margin-top:6px">Note: HEPA filter is not included …</div></div>
-          <select><option selected>15 days</option><option>30 days</option></select>
-          <span class="chip ok">3,687</span></div>
-
-        <div class="lr sel"><input type="checkbox" checked><div class="th">PDP</div>
-          <div><div class="mdl">FX1410S3GA + TD-…</div><div class="cat">Washer · Bundle of 2</div>
-            <div class="lnk"><span class="chip ok">✓ fx1410s3ga</span><span class="chip ok">✓ td-…</span></div></div>
-          <div class="fld pre">● Free Delivery + Free Installation + Free Disposal</div>
-          <div class="fld pre">● For purchases made from 01 - 31 Oct 2026, gift redemption is strictly till 31 Dec 2026 only.</div>
-          <div><div class="fld empty">Pre-order —</div><div class="fld empty" style="margin-top:6px">Note —</div></div>
-          <select><option>15 days</option><option selected>30 days</option></select>
-          <span class="chip bd">5,204 / 5,000</span></div>
-
-        <div class="lr sel"><input type="checkbox" checked><div class="th">PDP</div>
-          <div><div class="mdl">F2515SNTG</div><div class="cat">Washer</div>
-            <div class="lnk"><span class="chip ok">✓ f2515sntg</span></div></div>
-          <div class="fld pre">● Free Delivery + Free Installation + Free Disposal</div>
-          <div class="fld empty">—</div>
-          <div><div class="fld empty">Pre-order —</div><div class="fld empty" style="margin-top:6px">Note —</div></div>
-          <select><option>15 days</option><option selected>30 days</option></select>
-          <span class="chip ok">4,102</span></div>
-
-        <div class="lr"><input type="checkbox"><div class="th">PDP</div>
-          <div><div class="mdl">65QNED86ASA + …</div><div class="cat">TV · Bundle of 2</div>
-            <div class="lnk"><span class="chip ok">✓ 65qned86asa</span><span class="chip wr">? 2nd product — paste LG.com URL</span></div></div>
-          <div class="fld pre">● Free Delivery + Free Wall Mount Installation worth $200 + Free Disposal</div>
-          <div class="fld pre">● For purchases made from 25 - 30 Nov 2026, delivered by 15 Dec 2026 …</div>
-          <div><div class="fld empty">Pre-order —</div><div class="fld empty" style="margin-top:6px">Note —</div></div>
-          <select><option selected>15 days</option><option>30 days</option></select>
-          <span class="chip bd">5,616 / 5,000</span></div>
-
-        <div class="lr"><input type="checkbox"><div class="th">PDP</div>
-          <div><div class="mdl">CI7Z2438BA</div><div class="cat">Cooking</div>
-            <div class="lnk"><span class="chip ok">✓ ci7z2438ba</span></div></div>
-          <div class="fld pre">● Free Delivery
-● Installation NOT included. Please arrange with your own installer.</div>
-          <div class="fld empty">—</div>
-          <div><div class="fld empty">Pre-order —</div><div class="fld empty" style="margin-top:6px">Note —</div></div>
-          <select><option selected>15 days</option><option>30 days</option></select>
-          <span class="chip ok">3,410</span></div>
-      </div>
-      <div class="sticky"><span>3 selected</span><span class="sp"></span><span class="pill sm">Clear</span><span class="pill sm">Paste from Excel</span><span class="pill sm red">Apply to selected…</span></div>
-      <div class="ann" style="margin-top:14px">• 칸을 누르면 그 자리에서 고친다(엑셀처럼). <b>Download sheet</b> → 같은 표를 엑셀로 받아 채우고 <b>Upload sheet</b> 로 다시 올려도 된다(열: Product ID · Promotion · Redemption · Pre-order · Note · Return).<br>
-      • <b>Length</b> = 자동 섹션까지 합친 최종 글 길이(이미지 주소 줄 제외). 넘어도 자르지 않는다 — 지금 Review 의 tooLong 알림과 같은 규칙.<br>
-      • 묶음 상품 = 제품명에서 모델 코드를 여럿 찾은 행. 못 찾은 제품은 노란 칩 → URL 을 넣기 전까지 그 제품의 설명 블록은 원문 그대로 둔다.</div>
-    </div>
-  </div>
+<!-- ⓪ -->
+<section id="v0">
+<nav class="ck-steps"><span class="ck-st">Attach</span><span class="ck-sep">›</span><span class="ck-st">Prepare</span><span class="ck-sep">›</span><span class="ck-st">Check</span><span class="ck-sep">›</span><span class="ck-st">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<div class="wrap" style="max-width:1100px">
+  <div class="ann"><b>간단안</b> — 새 화면 없음. 단계도 그대로. 사람이 쓰는 글(프로모션 · Redemption · Pre-order · Note · 반품 기간)은 <b>SG 가 엑셀에 쓴 그대로</b> 둔다. CLIA 는 자동으로 만들 수 있는 섹션만 채운다. 화면에 더하는 것은 Review 의 <b>「Edit text」 버튼 하나</b>와 미리보기의 <b>초록 표시</b>뿐.</div>
+  <div class="card"><table class="tbl">
+    <tr><th>Section</th><th>Who</th><th>What CLIA does</th></tr>
+    <tr><td>Pre-order · Promotion · Redemption · Note</td><td>SG (in their Excel)</td><td>Keeps the uploaded text as is</td></tr>
+    <tr><td>Product copy (one block per product)</td><td><span class="chip ok">CLIA</span></td><td>Writes from the lg.com/sg page</td></tr>
+    <tr><td>Delivery &amp; Installation</td><td><span class="chip ok">CLIA</span></td><td>Standard text + aircon / washer / 83"+ TV lines</td></tr>
+    <tr><td>After Care · Disclaimer</td><td><span class="chip ok">CLIA</span></td><td>Fixed text</td></tr>
+    <tr><td>Return policy</td><td>SG picks 15 or 30 (in their Excel)</td><td>Keeps the period from the upload, writes the standard text for it</td></tr>
+    <tr><td>Images</td><td><span class="chip ok">CLIA</span></td><td>CLIA PDP image URLs (same as today)</td></tr>
+  </table></div>
+  <div class="card" style="margin-top:14px"><table class="tbl">
+    <tr><th>Step</th><th>Today (SG)</th><th>Simple plan (SG)</th></tr>
+    <tr><td><b>Prepare</b></td><td>Crawl, PDP images. Text kept as uploaded</td><td>+ fills the CLIA sections into the uploaded text, in the standard order</td></tr>
+    <tr><td><b>Check</b></td><td>AI check on uploaded text</td><td>AI check on the finished text</td></tr>
+    <tr><td><b>Review</b></td><td>Approve one by one</td><td>Same + <b>Edit text</b> button · CLIA parts shown in green</td></tr>
+    <tr><td><b>Download</b></td><td>Uploaded text + CLIA images</td><td>Finished text + CLIA images</td></tr>
+  </table></div>
 </div>
 </section>
 
-<section id="v0" class="hide"><nav class="ck-steps"><span class="ck-st">Attach</span><span class="ck-sep">›</span><span class="ck-st">Prepare</span><span class="ck-sep">›</span><span class="ck-st">Check</span><span class="ck-sep">›</span><span class="ck-st">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
-<div class="wrap" style="max-width:1100px"><div class="card"><table class="tbl">
-<tr><th>Step</th><th>지금 (SG)</th><th>바뀐 뒤 (SG)</th></tr>
-<tr><td><b>Attach</b></td><td>엑셀 올림</td><td>같음</td></tr>
-<tr><td><b>Prepare</b></td><td>크롤 · PDP 이미지 만들기. 글은 원문 그대로</td><td>+ 원문을 섹션으로 나눔 · 수동 칸 미리 채움 · 제품 연결(묶음 포함) · <b>자동 섹션 전부 완성</b></td></tr>
-<tr><td><b>Check</b></td><td>AI 검사 (원문 글 + 이미지)</td><td>AI 검사 (<b>완성된 글</b> + 이미지)</td></tr>
-<tr><td><b>Review</b></td><td>카드 · 한 건 승인</td><td>+ <b>Text 보기</b>(수동 칸 일괄 입력 · 반품 15/30) · 한 건 화면 <b>Edit</b> · Text input 필터. 고친 행만 재검사</td></tr>
-<tr><td><b>Fix · Download</b></td><td>같음</td><td>결과 엑셀 = 섹션 조립 글 + CLIA 이미지 주소</td></tr>
-</table></div>
-<div class="ann">사람이 손대는 곳 = <b>Review 한 곳</b>(Text 보기 · 한 건 Edit). 관리자는 + 템플릿. TH 작업은 그대로.</div></div></section>
-<!-- ═════════ ② REVIEW ONE ITEM ═════════ -->
-<section id="v2" class="hide">
+<!-- ① -->
+<section id="v1" class="hide">
 <nav class="ck-steps"><span class="back">← Back</span><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
 <div class="wrap">
   <div class="row" style="justify-content:center;flex-direction:column;gap:10px"><b>4 / 98</b>
-    <div class="row"><span class="pill red" style="width:160px;justify-content:center">Approve</span><span class="pill" style="width:160px;justify-content:center">Request changes</span><span class="pill" style="width:160px;justify-content:center">Remove</span></div></div>
-  <div class="ann" style="max-width:1000px;margin:16px auto">
-  <b>바뀌는 점 ②</b> 지금 화면 그대로(Approval checklist · Compare with LG.com · As is description · Shopee Mall 미리보기). 두 가지만 더한다.<br>
-  ① 왼쪽에 <b>「Text sections」</b> 카드 — 섹션마다 Auto / Manual / Fixed 표시, Manual 은 <b>Edit</b> 로 바로 고침(오른쪽 패널). ② 미리보기 글이 조립된 최종 글 — 사람이 넣은 부분 분홍, CLIA 가 만든 부분 초록.</div>
-  <div class="row" style="justify-content:center;gap:8px;margin-bottom:6px"><b style="font-size:17px">T2175NBTM + DD14GMWE0</b><span class="muted">Washer</span><span class="chip gy">Pending</span><span class="chip bl">Bundle · 2</span></div>
+    <div class="row"><span class="pill red" style="width:160px">Approve</span><span class="pill" style="width:160px">Request changes</span><span class="pill" style="width:160px">Remove</span></div></div>
+  <div class="row" style="justify-content:center;gap:8px;margin:18px 0 6px"><b style="font-size:17px">T2175NBTM + DD14GMWE0</b><span class="muted">Washer</span><span class="chip gy">Pending</span></div>
   <div class="rv">
     <div>
       <div class="card chk"><h4>Approval checklist</h4>
@@ -195,23 +90,13 @@ textarea{width:100%;font:13px/19px var(--f);border:1px solid var(--clia-gray-300
         <div><b>Typos</b>No typos or wrong translations</div>
         <div><b>Key features</b>Key features (USPs) match LG.com</div>
         <div><b>Model</b>This is the right product and model name</div></div>
-      <button class="ob">Compare with LG.com</button><button class="ob">As is description</button>
-      <div class="card secl" style="margin-top:12px"><h4>Text sections <span class="chip ok" style="margin-left:4px">NEW</span></h4>
-        <div class="sec"><span class="chip bd">Manual</span><span class="n">Promotion</span><a href="#">Edit</a></div>
-        <div class="sec"><span class="chip ok">Auto</span><span class="n">T2175NBTM features</span><a href="#">Edit</a></div>
-        <div class="sec"><span class="chip ok">Auto</span><span class="n">DD14GMWE0 description</span><a href="#">Edit</a></div>
-        <div class="sec"><span class="chip bd">Manual</span><span class="n">Note</span><a href="#">Edit</a></div>
-        <div class="sec"><span class="chip ok">Auto</span><span class="n">Delivery + washer add-on</span></div>
-        <div class="sec"><span class="chip bl">Fixed</span><span class="n">After Care</span></div>
-        <div class="sec"><span class="chip bd">Choose</span><span class="n">Return</span><select style="padding:2px 6px"><option>15</option><option>30</option></select></div>
-        <div class="sec" style="border:0"><span class="chip bl">Fixed</span><span class="n">Disclaimer</span></div>
-        <div class="muted" style="margin-top:8px">3,687 / 5,000 · 12 images</div></div>
+      <button class="ob">Compare with LG.com</button><button class="ob">As is description</button><button class="ob new">Edit text</button>
     </div>
     <div class="shp"><div class="top">🛍 Shopee | Mall <span class="s">Search in Shopee Mall</span></div>
       <div class="pd">Product Description</div>
-      <div class="tx"><span class="m">Promotion Details:
+      <div class="tx">Promotion Details:
 ● Free Delivery
-● Free Installation + Free Disposal for T2175NBTM 7.5kg Top Load Washing Machine only.</span>
+● Free Installation + Free Disposal for T2175NBTM 7.5kg Top Load Washing Machine only.
 
 <span class="a">T2175NBTM 7.5kg Top Load Washing Machine Product Features:
 ● Turbo Drum
@@ -223,9 +108,9 @@ DD14GMWE0 26L PuriCare™ Product Description:
 ● UVnano Dual Inverter Dehumidifier
 ● 26L at 30℃/RH80% · 14L at 26.7℃/RH60%</span>
 
-<span class="m">Note:
+Note:
 ● HEPA filter is not included and not available for sale in Singapore.
-● Accessories included are T-hose and Y-hose …</span>
+● Accessories included are T-hose and Y-hose …
 
 <span class="a">Delivery &amp; Installation Notice:
 ● Upon purchase of item, our logistics team will contact you within 3 – 5 working days …
@@ -241,86 +126,51 @@ LG Singapore Terms &amp; Conditions for 15-day return policy:
 *Video and images in this listing are for explanation purposes only and may differ from actual ones.</span>
 
 <span class="u">[ 12 CLIA PDP images ]</span></div></div>
-    <div class="edit"><h4>Edit · Note</h4><div class="muted">Manual · this listing · Shopee</div>
-      <div class="ef"><textarea style="min-height:120px">● HEPA filter is not included and not available for sale in Singapore.
-● Accessories included are T-hose and Y-hose. Continuous Drain Hose is NOT included in the package …</textarea></div>
-      <div class="row" style="margin-top:10px"><span class="pill sm">Use As is</span><span class="sp"></span><span class="pill sm">Cancel</span><span class="pill sm red">Save</span></div>
-      <div class="ann" style="margin-top:14px">Auto 섹션의 Edit = 그 리스팅에만 덮어쓰기(다음 lg.com 요약이 와도 유지). <b>Use As is</b> = 올린 엑셀 원문의 그 섹션으로 되돌림.<br>Request changes(기존)는 그대로 — 고칠 사람에게 넘길 때.</div></div>
-  </div>
-</div>
-</section>
-
-<!-- ═════════ ③ APPLY ═════════ -->
-<section id="v3" class="hide">
-<nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
-<div class="wrap"><div class="scrim"><div class="modal">
-  <h3>Apply to 3 listings</h3><div class="muted">Washer · T2175NBTM + DD14GMWE0 · FX1410S3GA + TD-… · F2515SNTG</div>
-  <div class="kv">
-    <label><input type="checkbox" checked> Promotion</label><div><textarea>● Free Delivery + Free Installation + Free Disposal</textarea><div class="muted"><label><input type="radio" name="m" checked> Replace</label> &nbsp; <label><input type="radio" name="m"> Add below</label></div></div>
-    <label><input type="checkbox" checked> Redemption</label><div><textarea>● For purchases made from 01 - 31 Jan 2027, gift redemption is strictly till 28 Feb 2027 only.</textarea></div>
-    <label><input type="checkbox"> Pre-order</label><div class="muted">Not changed</div>
-    <label><input type="checkbox"> Note</label><div class="muted">Not changed</div>
-    <label><input type="checkbox" checked> Return</label><div><select><option>15 days</option><option selected>30 days</option></select></div>
-  </div>
-  <div class="ann" style="margin-top:16px">적용 뒤 길이: 1개가 5,000자를 넘는다(FX1410S3GA + TD-… 5,388). 적용은 되고 Review 에서 빨갛게 보인다. 값은 <b>이 작업(Shopee)에만</b> · 고친 행만 Check 를 다시 돈다 — Lazada 작업은 따로.</div>
-  <div class="row" style="justify-content:flex-end;margin-top:6px"><span class="pill">Cancel</span><span class="pill red">Apply to 3</span></div>
-</div></div></div>
-</section>
-
-<!-- ═════════ ④ TEMPLATES ═════════ -->
-<section id="v4" class="hide">
-<nav class="ck-steps"><span class="back">← Back</span><span class="ck-st o">Text templates · SG</span></nav>
-<div class="wrap" style="max-width:1100px">
-  <div class="ann"><b>바뀌는 점 ④</b> Review 의 <b>Templates</b> 버튼(관리자만). 고정 문구를 한 곳에서 고친다 — 고친 뒤 만드는 결과물부터 적용, 버전이 남는다. 처음 값 = 두 export 엑셀에서 가장 많이 쓰인 문구.</div>
-  <div class="card"><table class="tbl">
-    <tr><th>Template</th><th>Used when</th><th>From</th><th>Ver.</th><th></th></tr>
-    <tr><td><b>After Care</b></td><td>every listing</td><td>Shopee 200 / 222 rows</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td><b>Disclaimer</b></td><td>every listing</td><td>Shopee 272 / 272</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td><b>Delivery</b></td><td>no installation</td><td>Shopee 97 / 131</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td><b>Delivery &amp; Installation</b></td><td>installed products</td><td>Shopee 51 / 82</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td><b>Delivery · Aircon</b></td><td>listing has an aircon (replaces the above)</td><td>Corrinne · Teams 12-17</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td>+ TV 83" and larger</td><td>listing has a TV ≥ 83"</td><td>Corrinne · Teams 12-17</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td>+ Washing machine</td><td>listing has a washer</td><td>Corrinne · Teams 12-17</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td><b>Return · 15-day</b></td><td>listing set to 15</td><td>Shopee 84 / 194</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-    <tr><td><b>Return · 30-day</b></td><td>listing set to 30</td><td>Lazada 204 / 485</td><td>v1</td><td><span class="pill sm">Edit</span></td></tr>
-  </table></div>
-</div>
-</section>
-<!-- ═════════ ⑤ ALTERNATIVE: INSIDE REVIEW ═════════ -->
-<section id="v5">
-<nav class="ck-steps"><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
-<div class="wrap">
-  <div class="ann"><b>확정안 ①</b> 단계는 지금 그대로(Attach › Prepare › Check › Review › Fix › Download). <b>Prepare 에서 자동 섹션을 전부 완성</b>한다 — 제품 설명(제품마다) · 배송(+에어컨 · 세탁기 · 83"+ TV) · After Care · 반품 문구 · 면책. 수동 칸은 올린 엑셀 원문에서 미리 채운다.<br>
-  그래서 Check(AI 검사)는 처음부터 <b>완성된 글</b>로 돈다. Review 에 <b>「Text」 보기</b>와 <b>Text input 필터</b>(사람 확인이 필요한 행)를 더한다. 여기서 고친 행만 다시 검사한다.</div>
-  <div class="row">
-    <span class="pill on">All<b>98</b></span><span class="pill">Pending<b>98</b></span><span class="pill">Approved<b>0</b></span><span class="pill">Changes requested<b>0</b></span><span class="pill">Removed<b>0</b></span><span class="pill">AI check needed<b>1</b></span><span class="pill" style="border-color:var(--clia-brand);color:var(--clia-brand)">Text input<b>12</b></span>
-    <span class="sp"></span><span class="pill" style="padding:0 4px"><span class="pill sm" style="border:0">Cards</span><span class="pill sm on">Text</span></span><span class="muted">98 left</span><span class="pill">Templates</span><span class="pill">Download Excel</span>
-  </div>
-  <div class="row" style="margin-top:14px"><label class="row" style="gap:8px"><input type="checkbox"> Select all</label></div>
-  <div class="lay">
-    <aside class="side"><div class="muted">Reviewed</div><div class="big">0 / 98</div><div class="bar"><i style="width:2%"></i></div><div class="muted" style="margin-top:6px">98 left · 12 need text</div>
-      <div class="grp"><div class="h">All</div></div>
-      <div class="grp"><div class="h"><input type="checkbox"> MS<span class="c">21 left</span></div><div class="sub"><input type="checkbox"> TV<span class="c">19 left</span></div></div>
-      <div class="grp"><div class="h"><input type="checkbox" checked> HS<span class="c">57 left</span></div><div class="sub"><input type="checkbox" checked> Washer<span class="c">21 left</span></div></div></aside>
     <div>
-      <div class="lst">
-        <div class="lr h"><span></span><span></span><span>Listing · LG.com</span><span>Promotion</span><span>Redemption</span><span>Pre-order · Note</span><span>Return</span><span>Status</span></div>
-        <div class="lr sel"><input type="checkbox" checked><div class="th">PDP</div><div><div class="mdl">T2175NBTM + DD14GMWE0</div><div class="cat">Washer · Bundle of 2</div><div class="lnk"><span class="chip ok">✓ t2175nbtm</span><span class="chip ok">✓ dd14gmwe0</span></div></div>
-          <div class="fld pre">● Free Delivery
-● Free Installation + Free Disposal …</div><div class="fld empty">—</div><div><div class="fld pre">Note: HEPA filter …</div></div>
-          <select><option selected>15 days</option><option>30 days</option></select><div><span class="chip gy">Pending</span><div class="chip wr" style="margin-top:4px">Re-check after edit</div></div></div>
-        <div class="lr sel"><input type="checkbox" checked><div class="th">PDP</div><div><div class="mdl">FX1410S3GA + TD-…</div><div class="cat">Washer · Bundle of 2</div><div class="lnk"><span class="chip ok">✓ fx1410s3ga</span><span class="chip ok">✓ td-…</span></div></div>
-          <div class="fld pre">● Free Delivery + Free Installation + Free Disposal</div><div class="fld pre">● For purchases made from 01 - 31 Oct 2026 …</div><div><div class="fld empty">—</div></div>
-          <select><option>15 days</option><option selected>30 days</option></select><div><span class="chip gy">Pending</span></div></div>
-      </div>
-      <div class="sticky"><span>2 selected</span><span class="sp"></span><span class="pill sm">Paste from Excel</span><span class="pill sm red">Apply to selected…</span><span class="pill sm">Approve</span></div>
+      <div class="card leg"><h4>In this text</h4>
+        <div><span class="sw" style="background:#fff;border:1px solid #ccc"></span>From your Excel</div>
+        <div><span class="sw" style="background:#E8F5EC"></span>Written by CLIA</div>
+        <div class="muted" style="margin-top:8px">3,687 / 5,000 characters</div></div>
+      <div class="ann" style="margin-top:12px">지금 화면과 같다. 더한 것은 왼쪽 <b>Edit text</b> 버튼과 이 작은 범례뿐. 흰 부분 = SG 엑셀 원문, 초록 = CLIA 가 쓴 부분.</div>
     </div>
   </div>
 </div>
 </section>
+
+<!-- ② -->
+<section id="v2" class="hide">
+<nav class="ck-steps"><span class="back">← Back</span><span class="ck-st d">Attach</span><span class="ck-sep">›</span><span class="ck-st d">Prepare</span><span class="ck-sep">›</span><span class="ck-st d">Check</span><span class="ck-sep">›</span><span class="ck-st o">Review</span><span class="ck-sep">›</span><span class="ck-st">Fix</span><span class="ck-sep">›</span><span class="ck-st">Download</span></nav>
+<div class="wrap"><div class="scrim"><div class="modal">
+  <h3>Edit text</h3><div class="muted">T2175NBTM + DD14GMWE0 · Shopee · this listing only</div>
+  <textarea style="min-height:420px;margin-top:14px">Promotion Details:
+● Free Delivery
+● Free Installation + Free Disposal for T2175NBTM 7.5kg Top Load Washing Machine only.
+
+T2175NBTM 7.5kg Top Load Washing Machine Product Features:
+● Turbo Drum
+● Tempered Glass Lid
+● Soft Closing Door
+● Load Sense · Tub Clean · Child Lock
+
+DD14GMWE0 26L PuriCare™ Product Description:
+● UVnano Dual Inverter Dehumidifier
+● 26L at 30℃/RH80% · 14L at 26.7℃/RH60%
+
+Note:
+● HEPA filter is not included and not available for sale in Singapore.
+
+Delivery &amp; Installation Notice:
+● Upon purchase of item, our logistics team will contact you within 3 – 5 working days …
+
+LG Singapore After Care Service Information:
+…</textarea>
+  <div class="row" style="margin-top:12px"><span class="muted">3,687 / 5,000</span><span class="sp"></span><span class="pill sm">Reset to CLIA text</span><span class="pill sm">Cancel</span><span class="pill sm dk">Save</span></div>
+  <div class="ann" style="margin:14px 0 0">한 칸에 최종 글 전체. 저장하면 이 리스팅만 바뀌고 Check 를 다시 돈다. 이미지 주소는 여기 안 보인다(따로 붙는다).</div>
+</div></div></div>
+</section>
 <script>
 document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
 document.querySelectorAll('#views button').forEach(x=>x.classList.toggle('on',x===b));
-['v0','v1','v2','v3','v4','v5'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
+['v0','v1','v2'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
 </script>
 </body></html>
