@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CLIA · SG description mockup</title>
+<style>
+:root{--f:-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;--red:#FD312E;--redb:#FFECEB;--ok:#1E7F4F;--okb:#E3F4EA;--warn:#7A5A00;--warnb:#FFF3C4;--blue:#1F5FBF;--blueb:#E8F0FC;--g50:#FAF9F6;--g100:#F4F2EE;--g200:#ECE8E0;--g400:#A8A39A;--g500:#7D786F;--g700:#45413B;--g900:#1A1816}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 var(--f);background:var(--g50);color:var(--g900)}
+.note{background:#FFFBEA;border:1px dashed #E6C760;border-radius:8px;padding:8px 12px;font-size:12.5px;color:#5A4500;margin:10px 0}
+.note b{color:#3D2E00}
+header.top{display:flex;align-items:center;gap:14px;padding:12px 24px;background:#fff;border-bottom:1px solid var(--g200)}
+.logo{font-weight:800;color:var(--red);letter-spacing:.5px}.crumb{color:var(--g500);font-size:13px}
+.views{display:flex;gap:6px;padding:14px 24px 0}
+.views button{border:1px solid var(--g200);background:#fff;border-radius:999px;padding:7px 14px;font:600 13px var(--f);cursor:pointer;color:var(--g700)}
+.views button.on{background:var(--g900);color:#fff;border-color:var(--g900)}
+main{padding:12px 24px 40px;max-width:1400px}
+.card{background:#fff;border:1px solid var(--g200);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 4px}h3{font-size:15px;margin:0 0 8px}.sub{color:var(--g500);font-size:13px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--g200);margin:14px 0 0}
+.tabs span{padding:9px 14px;font-weight:600;font-size:13.5px;color:var(--g500);border-bottom:2px solid transparent}
+.tabs span.on{color:var(--g900);border-color:var(--red)}.tabs b{font-weight:600;background:var(--g100);border-radius:999px;padding:1px 7px;margin-left:5px;font-size:12px}
+.tabs .new{color:var(--red)}.tabs .new i{font-style:normal;font-size:10px;background:var(--red);color:#fff;border-radius:4px;padding:1px 5px;margin-left:5px;vertical-align:2px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 0}
+.btn{border:1px solid var(--g200);background:#fff;border-radius:8px;padding:7px 12px;font:600 13px var(--f);color:var(--g900);cursor:pointer}
+.btn.pri{background:var(--g900);color:#fff;border-color:var(--g900)}.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.seg{display:inline-flex;border:1px solid var(--g200);border-radius:8px;overflow:hidden}.seg span{padding:6px 12px;font-weight:600;font-size:13px;color:var(--g500)}.seg span.on{background:var(--g900);color:#fff}
+.sp{flex:1}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--g500);font-weight:700;padding:8px;border-bottom:1px solid var(--g200);background:var(--g50);position:sticky;top:0}
+td{padding:9px 8px;border-bottom:1px solid var(--g100);vertical-align:top}
+tr.sel td{background:#FFF7F6}
+.cell{border:1px solid var(--g200);border-radius:6px;padding:5px 7px;min-height:30px;background:#fff;font-size:12.5px;white-space:pre-line;color:var(--g700);max-height:64px;overflow:hidden}
+.cell.empty{color:var(--g400);font-style:italic}.cell.from{border-color:#cfe0f7;background:#F7FAFF}
+.chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:2px 8px;font-size:11.5px;font-weight:600;margin:2px 3px 0 0;white-space:nowrap}
+.c-ok{background:var(--okb);color:var(--ok)}.c-warn{background:var(--warnb);color:var(--warn)}.c-bad{background:var(--redb);color:#B21F1B}.c-blue{background:var(--blueb);color:var(--blue)}.c-g{background:var(--g100);color:var(--g700)}
+.nm{font-weight:600;min-width:240px;max-width:300px}.id{font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--g500)}
+select{font:600 12.5px var(--f);border:1px solid var(--g200);border-radius:6px;padding:4px 6px;background:#fff}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;color:var(--g700)}
+.grid2{display:grid;grid-template-columns:1.05fr .95fr;gap:14px}
+.sec{border:1px solid var(--g200);border-radius:10px;margin-bottom:10px;overflow:hidden}
+.sec .hd{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--g50);border-bottom:1px solid var(--g200)}
+.sec .hd .t{font-weight:700;font-size:13.5px}.sec .hd .src{margin-left:auto;font-size:12px;color:var(--g500)}
+.sec .bd{padding:10px 12px;font-size:13px;white-space:pre-line;color:var(--g700)}
+.sec.man .hd{background:#FFF8F7}.sec.man .bd{background:#fff}
+textarea{width:100%;font:13px/1.45 var(--f);border:1px solid var(--g200);border-radius:6px;padding:7px;min-height:64px;resize:vertical}
+.pb{background:var(--g50);border:1px solid var(--g200);border-radius:10px;padding:12px;font:12.5px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;max-height:640px;overflow:auto}
+.pb .m{background:#FFEDEC}.pb .a{background:#EAF5EE}.pb .u{color:var(--blue)}
+.meter{height:6px;background:var(--g100);border-radius:6px;overflow:hidden;margin:6px 0 2px}.meter i{display:block;height:100%;background:var(--ok)}
+.drawer-h{display:flex;align-items:flex-start;gap:10px}.x{margin-left:auto;font-size:20px;color:var(--g400)}
+.modal{max-width:560px;border:1px solid var(--g200);border-radius:12px;background:#fff;box-shadow:0 12px 40px rgba(0,0,0,.12);padding:18px}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;font-size:13px;align-items:start}
+.hide{display:none}
+.flow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.flow .st{border:1px solid var(--g200);border-radius:8px;padding:8px 12px;background:#fff}.flow .st.on{border-color:var(--red);background:#FFF7F6;font-weight:700}
+.flow .ar{color:var(--g400)}
+</style></head><body>
+<header class="top"><span class="logo">CLIA</span><span class="crumb">Bulk · Shopee · Singapore · mass_update_basic_info_258397439_20261216153805.xlsx</span><span class="sp"></span><span class="chip c-warn">MOCKUP — 실제 화면 아님</span></header>
+<div class="views" id="views">
+  <button data-v="v0" class="on">0. 흐름</button>
+  <button data-v="v1">1. 리뷰 화면 · Description 탭</button>
+  <button data-v="v2">2. 리스팅 상세 (묶음 상품)</button>
+  <button data-v="v3">3. 일괄 적용 창</button>
+  <button data-v="v4">4. 고정 문구 템플릿 (관리자)</button>
+</div>
+<main>
+
+<!-- ───────── 0. FLOW ───────── -->
+<section id="v0">
+  <div class="card">
+    <h2>무엇이 달라지나</h2>
+    <div class="sub">지금: SG Shopee 벌크는 원래 설명 글을 그대로 두고 이미지 주소만 CLIA 것으로 바꾼다. 글은 손댈 수 없다.<br>바뀐 뒤: 설명 칸을 섹션으로 나눠, 자동 섹션은 CLIA 가 만들고 수동 섹션은 리뷰 화면에서 리스팅 단위로 한 번에 넣는다.</div>
+    <div class="flow" style="margin-top:14px">
+      <span class="st">① 엑셀 업로드<br><span class="sub">Shopee · Lazada export</span></span><span class="ar">→</span>
+      <span class="st on">② 원문을 섹션으로 나눔<br><span class="sub">수동 칸 미리 채움 · 제품 연결</span></span><span class="ar">→</span>
+      <span class="st on">③ 리뷰 화면 Description 탭<br><span class="sub">수동 칸 일괄 입력 · 반품 15/30</span></span><span class="ar">→</span>
+      <span class="st">④ 이미지 · 승인 (기존)</span><span class="ar">→</span>
+      <span class="st">⑤ 결과 엑셀<br><span class="sub">섹션 조립 + 이미지 주소</span></span>
+    </div>
+    <div class="note"><b>단위 = 리스팅(엑셀 한 행)</b>. 한 리스팅에 제품이 여럿일 수 있다(Shopee 18행 · Lazada 139행이 묶음). 제품 하나에 붙는 「Product info」 창(태국용)은 그대로 두고 쓰지 않는다.</div>
+  </div>
+  <div class="card">
+    <h3>섹션 순서와 종류</h3>
+    <table>
+      <tr><th>#</th><th>섹션</th><th>종류</th><th>어디서 오나</th></tr>
+      <tr><td>1</td><td>Pre-order</td><td><span class="chip c-bad">수동</span></td><td>리스팅마다 · 업로드 원문에서 미리 채움</td></tr>
+      <tr><td>2</td><td>Promotion Details</td><td><span class="chip c-bad">수동 · 일괄</span></td><td>캠페인 단위로 여러 리스팅에 한 번에</td></tr>
+      <tr><td>3</td><td>Redemption Details</td><td><span class="chip c-bad">수동 · 일괄</span></td><td>캠페인 단위</td></tr>
+      <tr><td>4</td><td>제품 설명 (제품마다 한 블록)</td><td><span class="chip c-ok">자동</span> <span class="chip c-g">사람이 바꿀 수 있음</span></td><td>연결된 lg.com/sg 제품의 영어 요약</td></tr>
+      <tr><td>5</td><td>Note</td><td><span class="chip c-bad">수동</span></td><td>리스팅마다 (예: HEPA 필터 미포함)</td></tr>
+      <tr><td>6</td><td>Delivery &amp; Installation</td><td><span class="chip c-ok">자동</span></td><td>템플릿 + 제품 규칙 합침 (에어컨 · 세탁기 · 83"+ TV)</td></tr>
+      <tr><td>7</td><td>After Care</td><td><span class="chip c-blue">고정</span></td><td>템플릿</td></tr>
+      <tr><td>8</td><td>Return policy</td><td><span class="chip c-blue">고정 문구</span> + <span class="chip c-bad">15/30 선택</span></td><td>문구는 템플릿, 기간은 리스팅마다 사람이</td></tr>
+      <tr><td>9</td><td>면책 문구</td><td><span class="chip c-blue">고정</span></td><td>템플릿</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ───────── 1. REVIEW · DESCRIPTION TAB ───────── -->
+<section id="v1" class="hide">
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:10px"><h2 style="margin:0">Review</h2><span class="chip c-g">273 listings</span><span class="chip c-warn">Description: 41 need input</span></div>
+    <div class="tabs"><span>All<b>273</b></span><span>Images<b>273</b></span><span class="on new">Description<b>273</b><i>NEW</i></span><span>Problems<b>12</b></span><span>Approved<b>0</b></span></div>
+    <div class="note">새 탭. 표 한 줄 = 리스팅 한 개. <b>빨간 칸 = 사람이 넣는 칸</b>(파란 테두리 = 업로드한 원문에서 미리 채운 값). 자동 섹션은 오른쪽 「Auto」 열에 상태만 보이고, 줄을 누르면 상세(2번 화면)가 열린다.</div>
+    <div class="bar">
+      <span class="seg"><span class="on">Shopee</span><span>Lazada</span></span>
+      <select><option>All listings</option><option>Needs input (41)</option><option>Not linked to LG.com (27)</option><option>Bundles (18)</option><option>Over 5,000 chars (18)</option></select>
+      <span class="sp"></span>
+      <span class="sub">3 selected</span>
+      <button class="btn red">Apply to selected…</button>
+      <button class="btn">Paste from Excel</button>
+      <button class="btn">Download sheet</button><button class="btn">Upload sheet</button>
+    </div>
+    <div style="overflow:auto">
+    <table>
+      <tr><th style="width:24px"><input type="checkbox"></th><th>Listing</th><th>LG.com products</th><th>Pre-order</th><th>Promotion</th><th>Redemption</th><th>Note</th><th>Return</th><th>Auto</th><th>Length</th></tr>
+      <tr class="sel"><td><input type="checkbox" checked></td>
+        <td><div class="nm">LG QNED evo AI QNED86B 4K miniLED TV | α8 AI Processor Gen3 | webOS 26</div><div class="id">Shopee 2938471102</div></td>
+        <td><span class="chip c-ok">✓ 65QNED86B…</span></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell from">● Free Delivery + Free Wall Mount Installation worth $200 + Free Disposal</div></td>
+        <td><div class="cell from">● For purchases made from 25 - 30 Nov 2026, delivered by 15 Dec 2026, gift redemption is strictly till 31 Dec 2026 only.</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><select><option selected>15 days</option><option>30 days</option></select></td>
+        <td><span class="chip c-ok">Copy ✓</span><span class="chip c-ok">Delivery ✓</span></td>
+        <td><span class="chip c-bad">5,616 / 5,000</span></td></tr>
+      <tr class="sel"><td><input type="checkbox" checked></td>
+        <td><div class="nm">[Online Exclusive] LG QNED AI QNED70B 4K miniLED TV | α7 AI Processor Gen9</div><div class="id">Shopee 2938471311</div></td>
+        <td><span class="chip c-ok">✓ 55QNED70B…</span></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell from">● Free Delivery + Free Wall Mount Installation worth $200 + Free Disposal</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><select><option selected>15 days</option><option>30 days</option></select></td>
+        <td><span class="chip c-ok">Copy ✓</span><span class="chip c-ok">Delivery ✓</span></td>
+        <td><span class="chip c-ok">4,791</span></td></tr>
+      <tr class="sel"><td><input type="checkbox" checked></td>
+        <td><div class="nm">[Online Exclusive] LG NANO 4K UHD AI NU80 Smart TV (2026) | Magic Remote</div><div class="id">Shopee 2938469920</div></td>
+        <td><span class="chip c-ok">✓ 43NU80…</span><span class="chip c-ok">+3 sizes</span></td>
+        <td><div class="cell from">43"(2026): Pre-Order; fulfillment from 28 Dec 2026 onwards.
+50"/55"/65"(2026): Ready Stock</div></td>
+        <td><div class="cell from">● Free Delivery + Free Table Top Setup + Free Disposal.
+Additional cost for wall mounting: …</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><select><option selected>15 days</option><option>30 days</option></select></td>
+        <td><span class="chip c-ok">Copy ✓</span><span class="chip c-ok">Delivery ✓</span></td>
+        <td><span class="chip c-bad">5,103 / 5,000</span></td></tr>
+      <tr><td><input type="checkbox"></td>
+        <td><div class="nm">LG T2175NBTM 7.5kg Top Load Washing Machine + LG DD14GMWE0 26L PuriCare™ Dehumidifier [Bundle Deal]</div><div class="id">Shopee 2938470055 · <span class="chip c-blue">Bundle · 2</span></div></td>
+        <td><span class="chip c-ok">✓ T2175NBTM</span><span class="chip c-ok">✓ DD14GMWE0</span></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell from">● Free Delivery
+● Free Installation + Free Disposal for T2175NBTM … only.</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell from">● HEPA filter is not included …
+● Accessories included are T-hose and Y-hose …</div></td>
+        <td><select><option selected>15 days</option><option>30 days</option></select></td>
+        <td><span class="chip c-ok">Copy ✓ ×2</span><span class="chip c-ok">Delivery + Washer</span></td>
+        <td><span class="chip c-ok">3,687</span></td></tr>
+      <tr><td><input type="checkbox"></td>
+        <td><div class="nm">[Online Exclusive] LG AeroMini Air Purifier | PM1.0 Sensor | 360° HEPA H13 [Bundle of 2]</div><div class="id">Shopee 2938468801 · <span class="chip c-blue">Bundle · 2</span></div></td>
+        <td><span class="chip c-warn">? AS30GGW10 — pick URL</span><span class="chip c-warn">? AS30GGG10 — pick URL</span></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell from">● Free Delivery</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><select><option>15 days</option><option selected>30 days</option></select></td>
+        <td><span class="chip c-warn">Copy: link products</span></td>
+        <td><span class="chip c-ok">3,273</span></td></tr>
+      <tr><td><input type="checkbox"></td>
+        <td><div class="nm">LG Filter Replacement Pack for PuriCare 360°</div><div class="id">Shopee 2938466120</div></td>
+        <td><span class="chip c-bad">No model in name — paste LG.com URL</span></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><div class="cell empty">—</div></td>
+        <td><select><option>15 days</option><option selected>30 days</option></select></td>
+        <td><span class="chip c-g">Copy: kept from file</span></td>
+        <td><span class="chip c-ok">1,940</span></td></tr>
+    </table></div>
+    <div class="note">• <b>Length</b>: Shopee 5,000자(이미지 주소 줄은 안 셈). 넘어도 자르지 않고 빨갛게 알린다. Lazada 탭에서는 3,000.<br>
+      • <b>LG.com products</b>: 제품명의 모델 코드로 자동 연결. 못 찾으면 노랑/빨강 → 사람이 URL을 넣는다. 연결이 없으면 제품 설명은 원문 그대로 둔다.<br>
+      • 같은 표를 <b>Download sheet</b>로 엑셀로 받아 채운 뒤 <b>Upload sheet</b>로 다시 올릴 수 있다(열 = Listing ID · Pre-order · Promotion · Redemption · Note · Return).</div>
+  </div>
+</section>
+
+<!-- ───────── 2. LISTING DETAIL ───────── -->
+<section id="v2" class="hide">
+  <div class="card">
+    <div class="drawer-h">
+      <div><h2>LG T2175NBTM 7.5kg Top Load Washing Machine + LG DD14GMWE0 26L PuriCare™ Dehumidifier [Bundle Deal]</h2>
+      <div class="sub">Shopee 2938470055 · <span class="chip c-blue">Bundle · 2</span> <span class="chip c-ok">✓ lg.com/sg/…/t2175nbtm</span><span class="chip c-ok">✓ lg.com/sg/…/dd14gmwe0</span> <a href="#" style="font-size:12px">+ link product</a></div></div>
+      <span class="x">×</span>
+    </div>
+    <div class="bar"><span class="seg"><span class="on">Shopee</span><span>Lazada</span></span><button class="btn">Copy from Lazada</button><span class="sp"></span><button class="btn">Show original cell</button><button class="btn pri">Save</button></div>
+    <div class="grid2">
+      <div>
+        <div class="sec man"><div class="hd"><span class="chip c-bad">Manual</span><span class="t">Pre-order</span><span class="src">empty → left out</span></div><div class="bd"><textarea placeholder="e.g. This is a Pre-Order item and will be fulfilled from 11 Jan 2027 onwards."></textarea></div></div>
+        <div class="sec man"><div class="hd"><span class="chip c-bad">Manual</span><span class="t">Promotion Details</span><span class="src">from uploaded cell</span></div><div class="bd"><textarea>● Free Delivery
+● Free Installation + Free Disposal for T2175NBTM 7.5kg Top Load Washing Machine only.</textarea></div></div>
+        <div class="sec man"><div class="hd"><span class="chip c-bad">Manual</span><span class="t">Redemption Details</span><span class="src">empty → left out</span></div><div class="bd"><textarea></textarea></div></div>
+        <div class="sec"><div class="hd"><span class="chip c-ok">Auto</span><span class="t">T2175NBTM · Product Features</span><span class="src">lg.com/sg summary · <a href="#">Edit</a></span></div><div class="bd">● Turbo Drum
+● Tempered Glass Lid
+● Soft Closing Door
+● Load Sense · Tub Clean · Child Lock · LED Display</div></div>
+        <div class="sec"><div class="hd"><span class="chip c-ok">Auto</span><span class="t">DD14GMWE0 · Product Description / Key Features</span><span class="src">lg.com/sg summary · <a href="#">Edit</a></span></div><div class="bd">● UVnano Dual Inverter Dehumidifier
+● Dimension (W x H): 410 x 210 x 640
+● 26L at 30℃/RH80% · 14L at 26.7℃/RH60%
+● UVnano Fan Sterilization · Smart+ Mode · RGB Bucket Lighting</div></div>
+        <div class="sec man"><div class="hd"><span class="chip c-bad">Manual</span><span class="t">Note</span><span class="src">from uploaded cell</span></div><div class="bd"><textarea>● HEPA filter is not included and not available for sale in Singapore.
+● Accessories included are T-hose and Y-hose. Continuous Drain Hose is NOT included …</textarea></div></div>
+        <div class="sec"><div class="hd"><span class="chip c-ok">Auto</span><span class="t">Delivery &amp; Installation Notice</span><span class="src">template: base + <b>Washer add-on</b> (T2175NBTM)</span></div><div class="bd">● Upon purchase of item, our logistics team will contact you within 3 – 5 working days …
+● All orders are to be fulfilled within 30 days …
+● Delivery surcharges apply for delivery to Jurong Island and Changi Airport.
+● Installation … FOC on lift-landing floors only.
+<span style="background:#EAF5EE">● Tap adapter is not included … ● Hose length is about 1m …</span></div></div>
+        <div class="sec"><div class="hd"><span class="chip c-blue">Fixed</span><span class="t">LG Singapore After Care Service Information</span><span class="src">template</span></div><div class="bd">● Address: New Tech Park, 151 Lorong Chuan, Lobby H, #02-08/09, Singapore 556741
+● Contact: 6512 0555</div></div>
+        <div class="sec man"><div class="hd"><span class="chip c-bad">Choose</span><span class="t">Return policy</span><span class="src"><select><option selected>15-day</option><option>30-day</option></select> · text from template</span></div><div class="bd">LG Singapore Terms &amp; Conditions for 15-day return policy: 1. Only purchases that follow our valid return reasons … (fixed text)</div></div>
+        <div class="sec"><div class="hd"><span class="chip c-blue">Fixed</span><span class="t">Disclaimer</span><span class="src">template</span></div><div class="bd">*Video and images in this listing are for explanation purposes only and may differ from actual ones.</div></div>
+      </div>
+      <div>
+        <h3>Shopee description preview</h3>
+        <div class="sub">3,687 / 5,000 characters (image URLs not counted)</div>
+        <div class="meter"><i style="width:73.7%"></i></div>
+        <div class="pb"><span class="m">Promotion Details:
+● Free Delivery
+● Free Installation + Free Disposal for T2175NBTM 7.5kg Top Load Washing Machine only.</span>
+
+<span class="a">T2175NBTM 7.5kg Top Load Washing Machine Product Features:
+● Turbo Drum
+● Tempered Glass Lid
+…
+
+DD14GMWE0 26L PuriCare™ Product Description:
+● UVnano Dual Inverter Dehumidifier
+…</span>
+
+<span class="m">Note:
+● HEPA filter is not included and not available for sale in Singapore.
+…</span>
+
+<span class="a">Delivery &amp; Installation Notice:
+● Upon purchase of item, our logistics team will contact you …
+…</span>
+
+<span class="a">LG Singapore After Care Service Information:
+● Address: New Tech Park, 151 Lorong Chuan …</span>
+
+<span class="a">LG Singapore Terms &amp; Conditions for 15-day return policy:
+1. Only purchases that follow our valid return reasons …</span>
+
+<span class="a">*Video and images in this listing are for explanation purposes only and may differ from actual ones.</span>
+
+<span class="u">https://clia.lge-d2c.com/media/slices/…/slice-01.jpg
+https://clia.lge-d2c.com/media/slices/…/slice-02.jpg
+… (12 lines)</span></div>
+        <div class="legend" style="margin-top:8px"><span><span class="chip c-bad">■</span>사람이 넣은 글</span><span><span class="chip c-ok">■</span>CLIA 가 만든 글</span><span><span class="chip c-blue">■</span>이미지 주소</span></div>
+        <div class="note">묶음 상품이라 제품 설명이 <b>제품마다 한 블록씩</b>. 배송 문구는 두 제품의 규칙을 합쳐 <b>세탁기 추가 줄</b>이 붙었다. 에어컨이 섞이면 에어컨 전용 문구로 바뀐다.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 3. APPLY TO SELECTED ───────── -->
+<section id="v3" class="hide">
+  <div class="card" style="background:rgba(26,24,22,.04)">
+    <div class="modal">
+      <h3>Apply to 3 selected listings</h3>
+      <div class="sub" style="margin-bottom:12px">Shopee · QNED86B · QNED70B · NU80</div>
+      <div class="kv">
+        <label><input type="checkbox" checked> Promotion</label>
+        <div><textarea>● Free Delivery + Free Wall Mount Installation worth $200 + Free Disposal</textarea>
+          <div class="sub"><label><input type="radio" name="m" checked> Replace</label> &nbsp; <label><input type="radio" name="m"> Add below</label></div></div>
+        <label><input type="checkbox" checked> Redemption</label>
+        <div><textarea>● For purchases made from 01 - 31 Jan 2027, gift redemption is strictly till 28 Feb 2027 only.</textarea></div>
+        <label><input type="checkbox"> Pre-order</label><div class="sub">not changed</div>
+        <label><input type="checkbox"> Note</label><div class="sub">not changed</div>
+        <label><input type="checkbox" checked> Return</label><div><select><option>15 days</option><option selected>30 days</option></select></div>
+        <label><input type="checkbox"> Also Lazada</label><div class="sub">same listings on Lazada (matched by model) — off by default, values are per channel</div>
+      </div>
+      <div class="note">미리보기: 3개 중 <b>2개가 5,000자를 넘게 됨</b> (QNED86B 5,742 · NU80 5,201). 적용은 되고 리뷰에서 빨갛게 보인다.</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn">Cancel</button><button class="btn red">Apply to 3</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────── 4. TEMPLATES ───────── -->
+<section id="v4" class="hide">
+  <div class="card">
+    <h2>SG description templates</h2>
+    <div class="sub">관리자만. 고친 뒤에 만드는 결과물부터 적용. 버전이 남는다. 처음 값 = 두 export 파일에서 가장 많이 쓰인 문구.</div>
+    <table style="margin-top:12px">
+      <tr><th>Template</th><th>Used when</th><th>Seeded from</th><th>Version</th><th></th></tr>
+      <tr><td><b>After Care</b></td><td>every listing</td><td>Shopee 200 / 222 rows identical</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td><b>Disclaimer</b></td><td>every listing</td><td>Shopee 272 / 272</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td><b>Delivery · base</b></td><td>no installation</td><td>Shopee 97 / 131</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td><b>Delivery &amp; Installation · base</b></td><td>installed products</td><td>Shopee 51 / 82</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td><b>Delivery · Aircon</b></td><td>listing has an air conditioner (replaces base)</td><td>Corrinne, Teams 12-17</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td>Add-on · TV 83" and larger</td><td>listing has a TV ≥ 83"</td><td>Corrinne, Teams 12-17</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td>Add-on · Washing machine</td><td>listing has a washer</td><td>Corrinne, Teams 12-17</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td><b>Return policy · 15-day</b></td><td>listing set to 15</td><td>Shopee 84 / 194</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+      <tr><td><b>Return policy · 30-day</b></td><td>listing set to 30</td><td>Lazada 204 / 485</td><td>v1</td><td><button class="btn">Edit</button></td></tr>
+    </table>
+    <div class="note">카테고리 규칙(어떤 제품이 「설치」 · 「에어컨」 · 「세탁기」인가)은 lg.com/sg 주소의 카테고리로 정한다. TV 크기는 모델 코드 앞 숫자(예: OLED<b>83</b>…).</div>
+  </div>
+</section>
+</main>
+<script>
+document.getElementById('views').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+document.querySelectorAll('#views button').forEach(x=>x.classList.toggle('on',x===b));
+['v0','v1','v2','v3','v4'].forEach(id=>document.getElementById(id).classList.toggle('hide',id!==b.dataset.v));});
+</script>
+</body></html>
