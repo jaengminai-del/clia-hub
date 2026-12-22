@@ -27,3 +27,10 @@ test('/review/ without a corporation: signed-in accounts open or pick their own,
   assert.match(s, /if\(cs\.length===1\)S\.country=cs\[0\];/);
   for (const k of ['noCorp', 'pickCorp']) assert.equal((s.match(new RegExp(k + ":'", 'g')) || []).length, 3, k + ' in ko, en, th');
 });
+
+test('producer request detail: no builder names or Open buttons; Home keeps the Start link', () => {
+  const s = read('campaign/index.html'), work = s.slice(s.indexOf('function vWork('), s.indexOf('const PAGE_RE'));
+  assert.doesNotMatch(work, /Made with|bHref\(|BUILDERS\[|>Open</);
+  assert.doesNotMatch(s.slice(s.indexOf('function nextWork('), s.indexOf('const isNew')), /bHref\(/);
+  assert.match(s, /act \? bHref\(k, c\.id\) : '#work\/'/);
+});

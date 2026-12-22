@@ -394,10 +394,10 @@ function nextWork(c) {   // 제작자
   const ks = Object.keys(c.contents), ct = k => c.contents[k], who = esc(c.requester ? c.requester.displayName : 'the requester');
   const open = k => !['in_review', 'approved'].includes(ct(k).status);
   const fix = ks.find(k => ct(k).status === 'changes' && !ct(k).draft.length);
-  if (fix) { const n = latest(ct(fix)).comments.length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}`, btn: ['Open ' + KINDS[fix].label, bHref(fix, c.id)] }; }
+  if (fix) { const n = latest(ct(fix)).comments.length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}` }; }
   const ready = ks.filter(k => open(k) && ct(k).draft.length), todo = ks.filter(k => open(k) && !ct(k).draft.length);
   todo.sort((a, b) => String(ct(a).due || '9').localeCompare(String(ct(b).due || '9')));   // 마감 이른 것부터
-  if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}`, btn: ['Open ' + KINDS[todo[0]].label, bHref(todo[0], c.id)] };
+  if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}` };
   if (ready.length) return { tone: 'act', t: `${ready.length} ready to send`, sub: ready.map(k => KINDS[k].label).join(' · '), btn: ['Send for review', 'sendall'] };
   if (ks.every(k => ct(k).status === 'approved')) return { tone: 'ok', t: 'Approved. Nothing to do.' };
   return { t: 'Sent for review. Nothing to do now.', sub: `Next: ${who} reviews it.` };
@@ -576,6 +576,7 @@ ${vs.length ? `<select class="clia-input clia-select" data-ver style="width:140p
 }
 
 /* ── 제작자: 내 작업 ── */
+// No builder names or Open buttons here (2026-12-22): making starts from Start on Home or from the Contents menu
 function vWork(id) {
   if (id && !camp(id)) return noReq(id);
   const busy = x => Object.values(x.contents).some(ct => ct.status === 'changes' && !ct.draft.length);   // 처음엔 할 일이 있는 캠페인부터
@@ -586,8 +587,7 @@ function vWork(id) {
     return `<a class="clia-card mk-tile${x.id === c.id ? ' mk-sel' : ''}" href="#work/${x.id}" style="text-decoration:none;color:inherit"><span style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>${esc(x.name)}</b>${isNew(x) ? '<span class="mk-new">New</span>' : ''}</span><span class="mk-muted">${esc(corpCode(x.corp))} · first due ${md(x.reviewBy)}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(cnt).map(([s, nn]) => `<span class="rv-chip ${ST[s][1]}" title="${ST[s][0]}">${nn} ${ST[s][0].toLowerCase()}</span>`).join('')}</span></a>`; }).join('');
   const ready = Object.keys(c.contents).filter(x => c.contents[x].draft.length);
   const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.length : 0;
-    return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${BUILDERS[x].obs ? 'Retail OBS · ' + BUILDERS[x].obsName.split(' · ')[0] : 'CLIA PDP'}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td>
-<td style="text-align:right;white-space:nowrap"><a class="clia-btn sm" href="${bHref(x, c.id)}">Open</a></td></tr>`; }).join('');
+    return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td></tr>`; }).join('');
   const nx = nextWork(c);
   return `<div class="clia-page-hd"><h2>My work</h2><span class="sp"></span>${ME.canProduce && ready.length && !(nx.btn && nx.btn[1] === 'sendall') ? `<button class="clia-btn" type="button" data-sendall>Send for review · ${ready.length} ready</button>` : ''}</div>
 <div style="display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start"><aside style="display:flex;flex-direction:column;gap:8px">${list}</aside>
@@ -595,7 +595,7 @@ function vWork(id) {
 ${(c.cols || []).length ? `<div style="margin-top:14px"><span class="mk-muted">Products · ${c.products.length}</span><div style="max-height:320px;overflow:auto;margin-top:6px;border:1px solid var(--clia-gray-100);border-radius:8px"><table class="lt"><thead><tr><th>Model</th>${c.cols.map(x => `<th>${esc(x)}</th>`).join('')}<th>LG.com page</th></tr></thead><tbody>${c.products.map(p => `<tr><td><b>${esc(p.model)}</b></td>${c.cols.map(x => `<td>${esc((p.x || {})[x] || '—')}</td>`).join('')}<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--clia-brand);text-decoration:none">${esc(p.url)}</a>` : '—'}</td></tr>`).join('')}</tbody></table></div></div>`
   : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;align-items:center"><span class="mk-muted" style="margin-right:4px">Products · ${c.products.length}</span>${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('')}</div>`}</section>
 ${briefCard(c, false)}
-<section class="clia-card clia-card-flush"><table class="lt"><thead><tr><th>Content</th><th>Made with</th><th>Version</th><th>Due</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>${rows}</tbody></table></section></div></div>`;
+<section class="clia-card clia-card-flush"><table class="lt"><thead><tr><th>Content</th><th>Version</th><th>Due</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></section></div></div>`;
 }
 
 /* ── 제작자: 빌더 페이지 (OBS 는 CLIA 안) ── */
