@@ -214,19 +214,18 @@ test('Write PDP info: one product (red number, Next), many products (tick, apply
   await pg.click('#ptGo'); await pg.waitForFunction(() => document.getElementById('ptT').textContent === 'GN-B392PLGB');
   assert.equal(await text(2), tv.replace('α9 AI', 'α9 Gen AI').replace('1441 x 878 x 230', '1441 x 880 x 230'), 'nothing else moved');
   // typing, then leaving without Next → saved; blank lines stay where they were
-  const f = await text(8), first = pg.locator('.pt-t').first();
-  assert.match(await T('.pt-need'), /Warranty period/); await shot('pt-need.png');
-  await first.evaluate((d) => { const r = document.createRange(); r.selectNodeContents(d); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); d.focus(); });
-  await pg.keyboard.type('10 years warranty'); await pg.keyboard.press('Enter');
+  const f = await text(8);
+  assert.deepEqual(await pg.locator('.pt-todo').evaluateAll((x) => x.map((y) => y.dataset.k)), ['warranty', 'returns']); await shot('pt-need.png');
+  await pg.click('[data-k=warranty] .pt-v'); await pg.keyboard.type('10 years warranty');
   await pg.click('[data-o="2"]').catch(() => {}); await pg.locator('.pt-g button').nth(1).click(); await idle();
   await pg.locator('.pt-i button').last().click(); await idle();
   await pg.waitForFunction(() => document.getElementById('ptT').textContent !== 'GN-B392PLGB');
-  assert.equal(await text(8), '10 years warranty\n' + f);
+  assert.equal(await text(8), f.replace('\n\nDelivery & Installation', '\n\nWarranty Period:\n● 10 years warranty\n\nDelivery & Installation'));
   assert.ok((await products()).find((x) => x.row === 8).notes, 'not marked as checked without Next');
   // many
   const before = await products();
-  await pg.fill('#ptQ', 'psa'); await pg.locator('.pt-g input').last().check(); await pg.fill('#ptQ', '');
-  await pg.waitForSelector('#ptX'); assert.match(await T('#ptT'), /write on \d products/i); assert.equal(await pg.locator('#ptGo').isDisabled(), true);
+  await pg.click('[data-m="1"]'); await pg.fill('#ptQ', 'psa'); await pg.locator('.pt-g input').last().check(); await pg.fill('#ptQ', '');
+  await pg.waitForSelector('#ptX'); assert.match(await T('#ptT'), /\d products selected/); assert.equal(await pg.locator('#ptGo').isDisabled(), true);
   await pg.fill('#ptX', '● FREE Soundbar'); assert.match(await T('#ptP'), /FREE Soundbar/);
   assert.deepEqual(await pg.locator('#ptGo').boundingBox(), at, 'same place, same size'); assert.equal(await pg.locator('#ptW .clia-btn').count(), 1);
   await shot('pt-many.png');
@@ -238,7 +237,7 @@ test('Write PDP info: one product (red number, Next), many products (tick, apply
   await pg.click('#rvToast button'); await pg.waitForFunction(() => /put back/.test(document.getElementById('rvToast').textContent));
   now = await products(); for (const r of rows) assert.equal(now.find((x) => x.row === r).text, before.find((x) => x.row === r).text);
   // a failed save stays here with the reason and the words
-  await pg.locator('.pt-i button').first().click(); await idle();
+  await pg.click('[data-m="0"]'); await pg.locator('.pt-i button').first().click(); await idle();
   await pg.route('**/text', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"try later"}' }));
   await pg.locator('.pt-t').first().focus(); await pg.keyboard.type('X'); await pg.click('.pt-sub [data-w="review"]');
   await pg.waitForSelector('#ptS.pt-bad'); assert.match(await T('#ptS'), /Could not save/); assert.match(pg.url(), /step=pdptext/);

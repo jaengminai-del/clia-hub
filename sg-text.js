@@ -279,4 +279,7 @@ function addToSection(text, key, body) {
   return add.length ? setSection(text, key, [now, ...add].filter(Boolean).join('\n')) : text;
 }
 
-module.exports = { fixedRanges, addToSection, headOf, setSection, getSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
+/** the return text of both periods — Write PDP info puts one in when a person picks the days */
+const returnTexts = () => ({ 15: returnText(15), 30: returnText(30) });
+
+module.exports = { returnTexts, fixedRanges, addToSection, headOf, setSection, getSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
