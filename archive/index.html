@@ -331,6 +331,7 @@ body.no-run #fix,body.no-run .cd .ck,body.no-run #xup,body.no-run #ups button[da
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
   const EMBED = qs.get('embed') === '1';
   const CHECK_POLL = 2000;   // 이미지를 뒤에서 재는 동안 확인 간격
+  const CHECK_POLL_MAX = 30000, CHECK_FAILS = 10, CHECK_TOTAL = 30 * 60000;   // 실패하면 간격을 두 배씩 (30초까지) · 연달아 10번 실패 · 전체 30분이면 그만 (2026-12-22)
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const bdi = (x) => `<bdi>${esc(x)}</bdi>`;
@@ -338,7 +339,7 @@ body.no-run #fix,body.no-run .cd .ck,body.no-run #xup,body.no-run #ups button[da
   const S = { country: CORPS.includes(qs.get('country')) ? qs.get('country') : 'th', market: qs.get('market') === 'lazada' ? 'lazada' : 'shopee',
     batch: /^[0-9a-f]{16}$/.test(qs.get('batch') || '') ? qs.get('batch') : null, group: 'fix', p: '', again: false, seq: 0, next: null, loading: false,
     sel: null, selKey: '', width: 873, items: [], dp: null, dseq: 0 };
-  const api = async (u, o) => { const r = await fetch(u, o); const d = await r.json().catch(() => ({})); if (r.status === 403) d.error = T.denied; if (!r.ok) throw Object.assign(new Error(d.error || r.status), { d }); return d; };
+  const api = async (u, o) => { const r = await fetch(u, o); const d = await r.json().catch(() => ({})); if (r.status === 403) d.error = T.denied; if (!r.ok) throw Object.assign(new Error(d.error || r.status), { d, status: r.status }); return d; };
   // 보기만 (2026-12-10): 로그인한 계정에 bulk.run 이 없으면 — 계정 기능이 꺼져 있거나 로그인 전이면 지금 그대로
   let RO = false;
   (window.CliaGate ? CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => { if (d && d.accounts !== false && d.user && !(d.user.caps || []).includes('bulk.run')) { RO = true; document.body.classList.add('no-run'); } }).catch(() => {});
@@ -532,12 +533,21 @@ body.no-run #fix,body.no-run .cd .ck,body.no-run #xup,body.no-run #ups button[da
   $('resX').onclick = () => { $('res').hidden = true; S.resSeq = (S.resSeq || 0) + 1; };
   // 이미지를 뒤에서 재는 동안: 결과 줄 아래 막대만 (글 없음) → 끝나면 결과 줄의 Needs fix 숫자와 숫자 칸을 다시
   async function afterCheck(market, country) {
-    const my = S.resSeq;
+    const my = S.resSeq, t0 = Date.now();
     $('resBar').className = 'bar ind';
-    for (;;) {
-      await new Promise((r) => setTimeout(r, CHECK_POLL));
+    const stop = () => { $('resBar').className = 'bar'; };
+    for (let wait = CHECK_POLL, fails = 0; ;) {
+      await new Promise((r) => setTimeout(r, wait));
       if (my !== S.resSeq) return;
-      let d; try { d = await api('/api/v1/archive/summary?' + new URLSearchParams({ market, country, status: 'live' })); } catch (_) { continue; }
+      if (Date.now() - t0 > CHECK_TOTAL) return stop();
+      let d;
+      try { d = await api('/api/v1/archive/summary?' + new URLSearchParams({ market, country, status: 'live' })); fails = 0; wait = CHECK_POLL; }
+      catch (e) {
+        if (my !== S.resSeq) return;
+        if (e.status === 401 || e.status === 403 || ++fails >= CHECK_FAILS) return stop();   // 로그인이 풀렸거나 권한이 없으면 다시 물어도 같다
+        wait = Math.min(wait * 2, CHECK_POLL_MAX);
+        continue;
+      }
       if (my !== S.resSeq) return;
       if (d.checking) continue;
       $('resBar').className = 'bar';
