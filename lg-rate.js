@@ -141,6 +141,33 @@ function note(status, retryAfter) {
   } else if (s >= 200 && s < 400) strikes = 0;
 }
 
+// ── 막힘 기록: 이 서버가 나가는 IP (2026-12-22) ──
+//   운영에서 같은 코드 · 같은 속도인데 새 컨테이너마다 갈렸다 (12-19~22: 12대 중 5대가 켜져 있는 동안 모든 요청 403, 나머지는 403 0건).
+//   LG 에 보낸 고정 IP 3개로 나가는지 보려고 출구 IP 를 로그에 — 시작할 때 한 번, 이 서버의 요청이 연달아 BLOCK_SAY 번 막히면 주소 · UA 와 함께
+//   (IP 를 새로 확인한다: 출구 IP 가 여럿이면 바뀔 수 있다. 10분에 한 번까지). LG_EGRESS_IPS(쉼표 — LG 에 보낸 IP)가 있으면 맞는지도 적는다.
+//   확인은 api.ipify.org (lg.com 아님). 로그만 — 속도 · 쉬기는 바꾸지 않는다
+const BLOCK_SAY = 3, SAY_EVERY = 10 * 60 * 1000;
+const blockLog = { n: 0, urls: [], saidAt: 0 };
+const egress = { ip: () => require('./lg-probe').egressIp() };   // 시험에서 바꿔 끼운다
+const plainUrl = (u) => { try { const x = new URL(String(u)); return (x.origin + x.pathname).slice(0, 200); } catch (_) { return '?'; } };   // 물음표 뒤는 적지 않는다
+async function egressLine(why) {
+  const ip = await Promise.resolve().then(egress.ip).catch(() => null), want = String(process.env.LG_EGRESS_IPS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const bad = !!ip && want.length > 0 && !want.includes(ip);
+  const line = `[egress] ${why}: 출구 IP ${ip || '모름 (ipify 실패)'}${!ip ? '' : !want.length ? ' — LG_EGRESS_IPS 없음, 대조 못 함' : bad ? ' — ⚠ LG 허용 IP 아님' : ' — LG 허용 IP 맞음'}`;
+  (bad ? console.warn : console.log)(line);
+  return line;
+}
+/** 이 서버가 보낸 요청의 결과 (다른 서버가 맡긴 자리는 부르지 않는다 — 출구 IP 가 다르다) */
+function sawStatus(status, url) {
+  const s = Number(status) || 0;
+  if (s !== 403 && s !== 429) { if (s >= 200 && s < 500) { blockLog.n = 0; blockLog.urls.length = 0; } return null; }   // 404 도 lg.com 에 닿은 것 — 막힘이 아니다
+  blockLog.n++;
+  blockLog.urls.push(`${s} ${url ? plainUrl(url) : '(주소 모름)'}`); if (blockLog.urls.length > BLOCK_SAY) blockLog.urls.shift();
+  if (blockLog.n < BLOCK_SAY || now() - blockLog.saidAt < SAY_EVERY) return null;
+  blockLog.saidAt = now();
+  return egressLine(`lg.com 이 연달아 ${blockLog.n}번 막음 · UA ${botUa() ? UA : '브라우저 (LG_UA=chrome)'} · ${blockLog.urls.join(' · ')}`);
+}
+
 // ── 한 줄 (gate) ──
 const gateToken = () => String(process.env.LG_GATE_TOKEN || '').trim();
 let gateLast = '';   // 'remote' | 'local' — 재배포 중 이전 서버가 새 서버의 줄을 쓰고 있는지 (drain.js 가 마무리 표시에 적는다)
@@ -187,14 +214,15 @@ async function acquireGate(g, o) {
   }
   gateLast = 'remote'; st.gateStarted = (st.gateStarted || 0) + 1;
   let done = false;
-  return (status, retryAfter) => {
+  return (status, retryAfter, url) => {
     if (done) return; done = true;
+    sawStatus(status, url);
     gatePost(g.url + '/api/v1/lg-slot/done', { id: r.id, status: status == null ? null : status, retryAfter: retryAfter == null ? null : String(retryAfter) })
       .catch(() => {});   // 못 돌려주면 운영 줄이 90초 뒤 저절로 돌려받는다
   };
 }
 
-/** 줄을 선다 → release(status?, retryAfter?) 를 꼭 부른다 (두 번 불러도 한 번만). opts.low: 낮은 우선순위 줄 · opts.maxWaitMs: 기다림 상한 */
+/** 줄을 선다 → release(status?, retryAfter?, url?) 를 꼭 부른다 (두 번 불러도 한 번만). opts.low: 낮은 우선순위 줄 · opts.maxWaitMs: 기다림 상한 */
 async function acquire(opts) {
   const o = opts && typeof opts === 'object' ? opts : {};
   const g = gateOf();
@@ -214,10 +242,11 @@ function acquireLocal(o) {
     const line = other ? qo : low ? ql : high ? qh : q;
     const w = { at: now(), low, other, go: () => {
       let done = false;
-      resolve((status, retryAfter) => {
+      resolve((status, retryAfter, url) => {
         if (done) return; done = true;
         active--; if (low) lowActive--; if (other) otherActive--;
         if (status != null) note(status, retryAfter);
+        if (!o.remote) sawStatus(status, url);
         pump();
       });
     } };
@@ -264,6 +293,7 @@ function stats() {
     lastMinute: { normal: recent.normal.length, low: recent.low.length }, inWindow: starts.length, restingMs: Math.max(0, restUntil - t) };
 }
 function _reset() {
+  Object.assign(blockLog, { n: 0, urls: [], saidAt: 0 });
   for (const k of Object.keys(minute)) minute[k] = 0;
   for (const w of [...q, ...ql, ...qo]) if (w.timer) clearTimeout(w.timer);
   starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; qh.length = 0; ql.length = 0; qo.length = 0; lowActive = 0; otherActive = 0; active = 0; restUntil = 0; strikes = 0;
@@ -277,6 +307,7 @@ const LOW = 'x-clia-lg-low';   // 부른 쪽이 낮은 우선순위로 (catalog.
 const HIGH = 'x-clia-lg-high';   // 부른 쪽이 높은 우선순위로 (벌크 Check — lg-fetch.js plain) — lg.com 으로는 보내지 않는다
 function install() {
   if (installed) return; installed = true;
+  if (process.env.NODE_ENV !== 'test' && !process.env.NODE_TEST_CONTEXT && process.env.RAILWAY_ENVIRONMENT_ID) { const t = setTimeout(() => egressLine('시작'), 5000); if (t.unref) t.unref(); }   // 배포된 서버만
   const f0 = globalThis.fetch;
   if (typeof f0 === 'function') {
     globalThis.fetch = async function lgRateFetch(input, init) {
@@ -289,7 +320,7 @@ function install() {
       if (botUa()) { h.set('User-Agent', UA); for (const k of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform']) h.delete(k); }
       if (held) return f0.call(this, input, { ...(init || {}), headers: h });
       const release = await acquire({ low, high });
-      try { const r = await f0.call(this, input, { ...(init || {}), headers: h }); release(r.status, r.headers.get('retry-after')); return r; }
+      try { const r = await f0.call(this, input, { ...(init || {}), headers: h }); release(r.status, r.headers.get('retry-after'), url); return r; }
       catch (e) { release(); throw e; }
     };
   }
@@ -332,7 +363,7 @@ const TRACKING = /(^|\.)sst\.lg\.com\/|lg\.com\/(p8qqb33|tz2tlz5)\/|googletagman
 async function guardPage(page, { skip } = {}) {
   await page.setRequestInterception(true);
   const open = new Map();   // 요청 → release
-  const end = (req, status, ra) => { const r = open.get(req); if (r) { open.delete(req); r(status, ra); } };
+  const end = (req, status, ra) => { const r = open.get(req); if (r) { open.delete(req); r(status, ra, req.url()); } };
   const cacheable = (req) => assetMax() > 0 && req.method() === 'GET' && ASSET_TYPES.has(req.resourceType()) && isLgHost(req.url());
   const serve = (req, it) => req.respond({ status: it.status, headers: it.headers, body: it.body });
   const mine = new Set();   // 이 페이지가 받기로 한 주소 — 페이지가 닫히면 기다리던 다른 페이지를 풀어 준다
@@ -384,4 +415,4 @@ function gateAllowed(req) {
   if (!tok || !got || tok.length !== got.length) return false;
   return require('crypto').timingSafeEqual(Buffer.from(tok), Buffer.from(got));
 }
-module.exports = { _minuteLine: minuteLine, UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };
+module.exports = { _minuteLine: minuteLine, _egress: egress, _sawStatus: sawStatus, _egressLine: egressLine, UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };
