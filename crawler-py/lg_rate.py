@@ -476,10 +476,15 @@ async def _fetch_store(route, request, cache: AssetCache, high, closed=None):
 
 
 def guard_context_sync(ctx):
+    """자리는 받자마자 돌려주고 보낸다 (2026-12-22).
+    동기 Playwright 의 continue_() 는 답을 기다리는 동안 다른 route 처리기를 같은 스레드에서 돌린다. 예전엔 자리를 쥔 채 continue_() 를 불러
+    처리기 6개가 자리를 하나씩 쥐고 7번째 take() 가 스레드를 막으면 아무도 돌려주지 못했다 → 서버의 자리 6개가 90초(저절로 돌려받을 때)까지 묶여
+    이 페이지는 시간 초과, 다른 크롤 · 캡처의 lg.com 요청도 그동안 멈췄다. 예전에도 응답까지 쥐지는 않았으니 초당 상한은 그대로다."""
     def handle(route, request):
         with slot(request.url):
-            try:
-                route.continue_(headers=_hdrs(request))
-            except Exception:
-                pass
+            pass
+        try:
+            route.continue_(headers=_hdrs(request))
+        except Exception:
+            pass
     ctx.route(LG_URL_RE, handle)
