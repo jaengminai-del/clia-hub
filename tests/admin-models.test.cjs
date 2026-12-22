@@ -182,9 +182,9 @@ test('marketplace files: the marketplace is read from the file and each product 
   assert.equal((await put('tiktok.xlsx', TIKTOK, [['20001', 'TV', 'Live(1)', '', '', '901', 'OLED1.ATH'], ['20001', 'TV', 'Live(1)', '', '', '902', 'OLED2.ATH']])).channel, 'tiktok');
   assert.equal((await put('lazada.xlsx', LAZADA, [['OLED2.ATH', '30001', '7', 'TV', 'inactive', '']])).channel, 'lazada');
   assert.deepEqual(await got(), { 10001: 'MATCHED:SAME_SKU', 10002: 'REVIEW:MISSING_SKU', 10003: 'REVIEW:OTHER_SKU', 10004: 'REVIEW:SEVERAL', 10005: 'UNMATCHED:NOT_FOUND',
-    '20001/901': 'MATCHED:SAME_SKU', '20001/902': 'MATCHED:SAME_SKU', 30001: 'REVIEW:MANUAL_SKU' });
+    '20001/901': 'MATCHED:SAME_SKU', '20001/902': 'MATCHED:SAME_SKU', 30001: 'MATCHED:SAME_SKU' });
   const on = Object.fromEntries((await call('/rows?site=TH')).json.rows.map((r) => [r.id, r.on]));
-  assert.deepEqual([on.MDOLED1, on.MDOLED2, on.MDD1], [['shopee', 'tiktok'], ['tiktok'], []]);
+  assert.deepEqual([on.MDOLED1, on.MDOLED2, on.MDD1], [['shopee', 'tiktok'], ['lazada', 'tiktok'], []]);
   assert.deepEqual((await call('')).json.uploads.map((u) => u.kind), ['lazada', 'tiktok', 'shopee', 'pim']);
 });
 

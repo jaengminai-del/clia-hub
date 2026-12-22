@@ -5,8 +5,8 @@
  *   MATCHED 마켓 SKU 가 LG SKU 하나와 똑같음 (또는 사람이 확인함) · REVIEW 후보는 있지만 사람이 봐야 함 (이유) · UNMATCHED 후보 없음
  * 엑셀 읽기 · 마켓 알아보기는 벌크 화면과 같은 것(bulk-routes.analyze)을 쓴다. 설명 칸 채우기는 여기서 하지 않는다 (/bulk/).
  *
- * 규칙 (CLIA v3 명세의 mapping): SKU 똑같음 → 하나면 MATCHED, 여럿이면 REVIEW. Lazada 는 내보낸 파일에 SKU 가 없어 사람이 넣은 칸이라
- *   하나여도 REVIEW. 다음 후보: 판매 모델+접미 코드 · PIM SKU · 판매 모델 — 모두 REVIEW. 비슷하다고 저절로 잇지 않는다.
+ * 규칙 (CLIA v3 명세의 mapping): SKU 똑같음 → 하나면 MATCHED, 여럿이면 REVIEW. Lazada SKU 는 사람이 넣은 칸이라 명세는
+ *   하나여도 REVIEW 지만, 똑같으면 잇기로 했다 (2026-12-22 결정). 다음 후보: 판매 모델+접미 코드 · PIM SKU · 판매 모델 — 모두 REVIEW. 비슷하다고 저절로 잇지 않는다.
  *   사람이 확인한 연결은 그 상품의 SKU 가 바뀌거나 LG 제품이 목록에서 사라지면 풀린다.
  * 올리기: 한 마켓 파일이 여러 개로 나뉘거나 일부만 내려받은 것일 수 있다 → 상품마다 덮어쓰고, 파일에 없는 상품은 지우지 않는다. 예전 날짜는 받지 않는다.
  *   한 나라의 한 마켓에는 상점이 하나라고 본다 (파일에 상점 정보가 없다).
@@ -47,13 +47,13 @@ function indexOf(list, skuOf) {
   return { ...ix, rows: list ? list.rows : {} };
 }
 /** 마켓 상품 하나 → { status, why, ids } */
-function match(m, channel, ix, skuOf) {
+function match(m, ix, skuOf) {
   const v = skuOf(m.sku), l = m.link;
   if (l && l.sku === v && Object.hasOwn(ix.rows, l.id)) return { status: 'MATCHED', why: 'CONFIRMED', ids: [l.id] };
   if (!v) return { status: 'REVIEW', why: 'MISSING_SKU', ids: [] };
   const ids = (a) => a.map((r) => r.id), same = ix.sku.get(v) || [];
   if (same.length > 1) return { status: 'REVIEW', why: 'SEVERAL', ids: ids(same) };
-  if (same.length) return same[0].repl && same[0].repl.length ? { status: 'REVIEW', why: 'REPLACED', ids: ids(same) } : channel === 'lazada' ? { status: 'REVIEW', why: 'MANUAL_SKU', ids: ids(same) } : { status: 'MATCHED', why: 'SAME_SKU', ids: ids(same) };
+  if (same.length) return same[0].repl && same[0].repl.length ? { status: 'REVIEW', why: 'REPLACED', ids: ids(same) } : { status: 'MATCHED', why: 'SAME_SKU', ids: ids(same) };
   for (const c of [ix.code.get(v), ix.pim.get(v), ix.model.get(v.split('.')[0])]) if (c) return { status: 'REVIEW', why: c.length > 1 ? 'SEVERAL' : 'OTHER_SKU', ids: ids(c) };
   return { status: 'UNMATCHED', why: 'NOT_FOUND', ids: [] };
 }

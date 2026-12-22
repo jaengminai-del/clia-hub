@@ -308,7 +308,7 @@ async function marketRows(site, list) {
   const ix = mk.indexOf(list, skuOf), out = [];
   for (const channel of mk.CHANNELS) {
     const l = await getMarket(site, channel);
-    if (l) for (const [key, m] of Object.entries(l.rows)) out.push({ channel, key, m, ...mk.match(m, channel, ix, skuOf) });
+    if (l) for (const [key, m] of Object.entries(l.rows)) out.push({ channel, key, m, ...mk.match(m, ix, skuOf) });
   }
   return out;
 }
@@ -329,7 +329,7 @@ router.post('/api/v1/admin/models/market/preview', admin, raw, wrap(async (req, 
   let p;
   try { p = await mk.parse(buf, file); } catch (e) { if (!e.code) console.warn('[models] market', e.message); return bad(res, e.code || 'not_market'); }
   const sha = crypto.createHash('sha256').update(buf).digest('hex'), old = await getMarket(site, p.channel), block = mk.blockOf(old, date, sha), prev = old ? old.rows : {};
-  const count = (l) => { const ix = mk.indexOf(l, skuOf); return p.rows.map((r) => mk.match({ ...r, link: (prev[r.key] || {}).link }, p.channel, ix, skuOf)); };
+  const count = (l) => { const ix = mk.indexOf(l, skuOf); return p.rows.map((r) => mk.match({ ...r, link: (prev[r.key] || {}).link }, ix, skuOf)); };
   // 다른 나라 파일을 고른 것 같으면 알린다: SKU 가 똑같은 상품이 다른 나라 목록에 더 많다
   const same = (l) => { const ix = mk.indexOf(l, skuOf); return p.rows.filter((r) => ix.sku.has(skuOf(r.sku))).length; };
   let other = '', best = same(list);
