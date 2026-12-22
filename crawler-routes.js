@@ -386,7 +386,8 @@ router.get('/healthz', (req, res) => res.json({
   firecrawl: !!process.env.FIRECRAWL_API_KEY,
 }));
 
-const PREV_FILES = ['mirror.json', 'final.json', 'pc.md', 'pc.html', 'pc_raw.html', 'pc.raw.html', 'product.json', 'pc_full.png', 'lgcom_full.jpg', 'progress.json', 'qa_report.json', 'components.json'];
+// source.json (2026-12-22): 다시 크롤이 실패하면 크롤 시각도 되돌린다 — 그대로 두면 옛 내용이 새로 크롤한 것으로 보였다
+const PREV_FILES = ['source.json', 'mirror.json', 'final.json', 'pc.md', 'pc.html', 'pc_raw.html', 'pc.raw.html', 'product.json', 'pc_full.png', 'lgcom_full.jpg', 'progress.json', 'qa_report.json', 'components.json'];
 const PREV = '.prev';   // 다시 크롤하는 동안 지난 결과를 두는 곳 (버킷에는 올리지 않음 — crawl-store EXCLUDE)
 function stashPrev(out) {
   const dir = path.join(out, PREV);

@@ -299,17 +299,26 @@ router.post('/api/v1/admin/imports', admin, json, async (req, res) => {
     if (r.status === 'exists') return existing === 'recrawl' ? { ...o, state: 'queued', force: true } : { ...o, state: 'skipped', code: 'exists' };
     return { ...o, state: 'invalid', code: r.reason || r.status, reason: REASON[r.reason] || '' };
   });
+  previews.delete(String(b.token));
+  res.json(view(await create({ req, file: p.file, existing, notify: b.notify !== false, rows })));
+});
+/** 작업을 만들고 바로 돌린다 */
+async function create({ req, file, existing, notify, rows }) {
   const id = 'imp_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
   const by = { id: req.admin.id, name: req.admin.name, email: req.admin.email, lang: req.admin.lang };
-  const j = { id, corps: corpsIn(rows.filter((r) => r.state !== 'invalid')), file: p.file, by, existing, notify: b.notify !== false, base: base(req), createdAt: Date.now(), startedAt: Date.now(), status: 'running', rows };
-  previews.delete(String(b.token));
+  const j = { id, corps: corpsIn(rows.filter((r) => r.state !== 'invalid')), file, by, existing, notify, base: base(req), createdAt: Date.now(), startedAt: Date.now(), status: 'running', rows };
   jobs.set(id, j);
   await save(j);
   await writeIndex([id, ...(await readIndex()).filter((x) => x !== id)]);
   if (!rows.some((r) => r.state === 'queued')) { j.status = 'done'; j.finishedAt = Date.now(); await save(j); }
   else run(j).catch((e) => console.warn('[import] run', id, e.message));
-  res.json(view(j));
-});
+  return j;
+}
+/** LG 제품 목록(admin-models.js)에서 고른 제품으로 시작: rows = [{ row, model, url, force }] (주소 확인은 부르는 쪽) */
+const start = ({ rows, ...o }) => create({ ...o, rows: rows.map((r) => {
+  const url = cr().cleanUrl(r.url);
+  return { row: r.row, corp: corpOf(url), model: r.model, url, slug: slugOf(url), warn: '', state: 'queued', ...(r.force ? { force: true } : {}) };
+}) });
 router.get('/api/v1/admin/imports', admin, async (req, res) => {
   const out = [];
   for (const id of (await readIndex()).slice(0, 30)) { const j = await load(id); if (j) out.push(view(j, false)); }
@@ -353,4 +362,4 @@ router.get('/api/v1/admin/imports/:id/result.xlsx', admin, async (req, res) => {
   res.set({ 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="clia-register-products-${corpsOfJob(j).join('-') || 'none'}-${j.id.slice(4)}.xlsx"` }).send(buf);
 });
 
-module.exports = { router, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
+module.exports = { router, start, etaSec, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
