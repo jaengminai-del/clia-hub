@@ -33,7 +33,37 @@
 .rv-c-prog{background:#EEF0F6;color:#3B4A6B}
 .an-m{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--clia-brand);color:#fff;font:700 13px/1 var(--clia-font);box-shadow:0 0 0 2px #fff,0 2px 6px rgba(38,38,38,.25);pointer-events:none}
 .an-m.in{position:static;transform:none;flex:none;width:22px;height:22px;font-size:12px}
+.an-m.fx{background:var(--clia-ok)}.an-m.on{background:var(--clia-gray-900)}
+.an-svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;fill:none;stroke:var(--clia-brand);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.an-svg *{vector-effect:non-scaling-stroke}.an-svg .fx{stroke:var(--clia-ok)}.an-svg .on{stroke:var(--clia-gray-900)}
 .clia-btn.sm{height:32px;padding:0 14px;font-size:12px}
+/* Review workspace (requester): image files | the image with markup | comments */
+body.mk-review .clia-page-body{max-width:none}
+.rw-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.rw-tabs button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 16px;border:1px solid var(--clia-gray-200);border-radius:999px;background:#fff;font:600 14px var(--clia-font);color:var(--clia-gray-900);cursor:pointer}
+.rw-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--clia-gray-200)}
+.rw{display:grid;grid-template-columns:112px minmax(0,1fr) 288px;height:max(480px,calc(100vh - 330px))}
+.rw-th{padding:12px;border-right:1px solid var(--clia-gray-200);overflow:auto;display:flex;flex-direction:column;gap:8px}
+.rw-th button{flex:none;display:block;width:100%;padding:6px;border:1px solid var(--clia-gray-200);border-radius:10px;background:#fff;text-align:left;font:500 12px/1.35 var(--clia-font);color:var(--clia-gray-700);cursor:pointer;overflow-wrap:anywhere}
+.rw-th img{display:block;width:100%;height:56px;object-fit:contain;background:var(--clia-gray-50);border-radius:6px;margin-bottom:4px}
+.rw-cv{background:var(--clia-gray-100);overflow:auto;display:flex;flex-direction:column;min-width:0}
+.rw-tools{position:sticky;top:0;left:0;z-index:2;display:flex;justify-content:center;padding:12px;pointer-events:none}
+.rw-tools>div{pointer-events:auto;display:flex;gap:4px;padding:4px;background:#fff;border:1px solid var(--clia-gray-200);border-radius:999px;box-shadow:var(--clia-shadow)}
+.rw-tools button{height:32px;padding:0 14px;border:0;border-radius:999px;background:none;font:600 13px var(--clia-font);color:var(--clia-gray-700);cursor:pointer}
+.rw-tools button[aria-pressed="true"]{background:var(--clia-gray-900);color:#fff}
+.rw-pics{margin:auto;padding:12px 16px 16px;width:100%;box-sizing:border-box;display:flex;gap:20px;justify-content:center;align-items:flex-start}.rw-pics.col{flex-direction:column;align-items:center}
+.rw-pics figure{margin:0;min-width:0}.rw-pics .mk-shot{display:block;max-width:none}.rw-pics .mk-shot.draw{touch-action:none}
+.rw-pics .mk-art-img{width:100%;border-radius:0;user-select:none}
+.rw-cm{border-left:1px solid var(--clia-gray-200);display:flex;flex-direction:column;min-height:0}
+.rw-cm .ls{flex:1;overflow:auto;padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
+.rw-cm .hd{padding:16px 16px 10px;margin:0}
+.rw-cm .mk-file{justify-content:flex-start;align-items:flex-start;flex:none}.rw-cm .mk-file[data-cm]{cursor:pointer}.rw-cm .mk-file.on{border-color:var(--clia-gray-900)}
+.rw-new{padding:12px 16px;border-top:1px solid var(--clia-gray-200);display:flex;flex-direction:column;gap:8px}
+.rw-new textarea{height:76px;padding:10px 12px;resize:vertical;line-height:1.45}
+.rw-new div{display:flex;gap:8px}
+.rw-more{margin-top:16px}.rw-more summary{padding:16px 20px;font:600 14px var(--clia-font);cursor:pointer}.rw-more[open] summary{border-bottom:1px solid var(--clia-gray-200)}
+.rw :focus-visible,.rw-tabs :focus-visible,.rw-more summary:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
+@media (max-width:1100px){.rw{grid-template-columns:minmax(0,1fr);height:auto}.rw-th{flex-direction:row;border-right:0;border-bottom:1px solid var(--clia-gray-200)}.rw-th button{width:104px}.rw-cv{min-height:260px}.rw-cm{border-left:0;border-top:1px solid var(--clia-gray-200)}.rw-pics{padding:12px}}
 .mk-pad{padding:20px}
 .mk-label{margin:0 0 12px;font-size:12px;font-weight:600;color:var(--clia-gray-500);letter-spacing:.06em;text-transform:uppercase}
 .mk-muted{color:var(--clia-gray-500);font-size:13px}
@@ -381,7 +411,7 @@ function nextWork(c) {   // 제작자
   const ks = Object.keys(c.contents), ct = k => c.contents[k], who = esc(c.requester ? c.requester.displayName : 'the requester');
   const open = k => !['in_review', 'approved'].includes(ct(k).status);
   const fix = ks.find(k => ct(k).status === 'changes' && !ct(k).draft.length);
-  if (fix) { const n = latest(ct(fix)).comments.length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}`, btn: ['Open ' + KINDS[fix].label, bHref(fix, c.id)] }; }
+  if (fix) { const n = latest(ct(fix)).comments.filter(m => !m.fixed).length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}`, btn: ['Open ' + KINDS[fix].label, bHref(fix, c.id)] }; }
   const ready = ks.filter(k => open(k) && ct(k).draft.length), todo = ks.filter(k => open(k) && !ct(k).draft.length);
   todo.sort((a, b) => String(ct(a).due || '9').localeCompare(String(ct(b).due || '9')));   // 마감 이른 것부터
   if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}`, btn: ['Open ' + KINDS[todo[0]].label, bHref(todo[0], c.id)] };
@@ -520,46 +550,59 @@ ${d.products.length ? `<div style="max-height:440px;overflow:auto;border-top:1px
 }
 
 /* ── 요청자: 검수 ── */
+/* Markup on an image: pins, boxes and pen lines, in % of the image. Used by the review page and by the producer's To fix list */
+const onFile = (m, fi) => m.f === fi || (m.f == null && fi === 0);
+function markShape(m, cls) {
+  const s = m.shape; if (!s) return '';
+  return s.t === 'box' ? `<rect class="${cls}" x="${+m.x}" y="${+m.y}" width="${+s.w}" height="${+s.h}"/>` : s.t === 'pen' ? `<polyline class="${cls}" points="${s.p.map(q => `${+q[0]},${+q[1]}`).join(' ')}"/>` : '';
+}
+function marks(comments, fi, draft) {
+  const list = comments.map((m, mi) => ({ m, n: mi + 1 })).filter(z => onFile(z.m, fi)); if (draft) list.push({ m: draft, n: comments.length + 1 });
+  const cls = m => (m.fixed ? 'fx' : '') + (m.id && UI.cm === m.id ? ' on' : '');
+  return `<svg class="an-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${list.map(z => markShape(z.m, cls(z.m))).join('')}</svg>` + list.map(z => `<span class="an-m ${cls(z.m)}" style="left:${+z.m.x}%;top:${+z.m.y}%">${z.n}</span>`).join('');
+}
+/* ── Review workspace: only what the producer sent, large, with markup, comments and versions side by side ── */
 function vReview(id) {
   if (id && !camp(id)) return noReq(id);
   const c = camp(id) || LIST.find(x => Object.values(x.contents).some(ct => ct.status === 'in_review')) || LIST[0];
   if (!c) return noList('Review', 'No requests yet');
-  if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; UI.kindPick = false; }
+  if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; UI.kindPick = false; UI.file = 0; UI.cmp = false; }
   // 검수 보낸 콘텐츠를 먼저 연다 (3번) — 내가 타일을 누르기 전까지
-  const kinds = Object.keys(c.contents); if (!UI.kindPick || !kinds.includes(UI.kind)) { const k0 = kinds.find(k => c.contents[k].status === 'in_review') || kinds.find(k => c.contents[k].versions.length) || kinds[0]; if (k0 !== UI.kind) { UI.kind = k0; UI.ver = null; } }
+  const kinds = Object.keys(c.contents); if (!UI.kindPick || !kinds.includes(UI.kind)) { const k0 = kinds.find(k => c.contents[k].status === 'in_review') || (kinds.includes(UI.kind) && UI.kind) || kinds.find(k => c.contents[k].versions.length) || kinds[0]; if (k0 !== UI.kind) { UI.kind = k0; UI.ver = null; UI.file = 0; UI.cmp = false; } }
   const [t, k, ok, n] = cstat(c);
   const can = ME.canRequest;
   const inRev = kinds.filter(x => c.contents[x].status === 'in_review');
   const block = kinds.filter(x => ['not_started', 'in_progress', 'changes'].includes(c.contents[x].status));
-  const campOk = can && inRev.length && !block.length;
-  const tiles = kinds.map(x => { const ct = c.contents[x], v = latest(ct); return `<div class="clia-card mk-tile${x === UI.kind ? ' mk-sel' : ''}" data-kind-sel="${x}" role="button" tabindex="0"><span style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px">${KINDS[x].label}</b>${chip(ct.status)}</span><span class="mk-muted">${v ? `v${v.n} · ${v.files.length} file${v.files.length > 1 ? 's' : ''} · ${fmt(v.at)}` : 'Not sent yet'}</span><span>${due(ct)}</span></div>`; }).join('');
+  const tabs = kinds.map(x => `<button type="button" class="${x === UI.kind ? 'mk-sel' : ''}" data-kind-sel="${x}" aria-pressed="${x === UI.kind}">${KINDS[x].label}${chip(c.contents[x].status)}</button>`).join('');
   const ct = c.contents[UI.kind], vs = ct.versions;
-  const vi = UI.ver != null && vs[UI.ver - 1] ? UI.ver : (vs.length || null); const v = vi ? vs[vi - 1] : null;
+  const vi = UI.ver != null && vs[UI.ver - 1] ? UI.ver : (vs.length || null); const v = vi ? vs[vi - 1] : null, prev = vi > 1 ? vs[vi - 2] : null;
   const canAct = can && ct.status === 'in_review' && v === latest(ct);
-  const many = v && v.files.length > 2;
-  const shots = v ? v.files.map((f, fi) => `<figure style="margin:0;display:flex;flex-direction:column;gap:6px"><span class="mk-label" style="margin:0;text-transform:none;letter-spacing:0">${esc(f.name)}${f.w ? ` · ${f.w}×${f.h}` : ''}</span>
-<div class="mk-shot${canAct ? '' : ' ro'}" data-shot="${fi}"><img class="mk-art-img" src="${esc(f.url)}" alt="${esc(f.name)}" style="width:${many ? 220 : Math.min(Math.round((f.w || 1200) / 2), 720)}px">
-${v.comments.map((m, mi) => m.f === fi || (m.f == null && fi === 0) ? `<span class="an-m" style="left:${m.x}%;top:${m.y}%">${mi + 1}</span>` : '').join('')}${UI.pin && UI.pin.f === fi && canAct ? `<span class="an-m" style="left:${UI.pin.x}%;top:${UI.pin.y}%">${v.comments.length + 1}</span>` : ''}</div></figure>`).join('') : '<div class="mk-empty">Producer has not sent this content yet</div>';
-  const cm = v ? v.comments.map((m, mi) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${mi + 1}</span><span style="flex:1"><b>${esc(m.by)}</b> · ${esc(m.text)}${m.sent ? '' : ' <span class="mk-note">(not sent)</span>'}</span>${canAct && m.mine && !m.sent ? `<button class="mk-x" data-delc="${m.id}" aria-label="Delete">×</button>` : ''}</div>`).join('') : '';
-  const pinBox = UI.pin && canAct ? `<div class="mk-cin"><span class="an-m in">${v.comments.length + 1}</span><input class="clia-input" id="pinText" style="height:36px" placeholder="Comment at this spot" maxlength="1000"><button class="clia-btn sm primary" data-pinsave type="button">Add</button><button class="clia-btn sm" data-pincancel type="button">Cancel</button></div>` : '';
+  const fi = v ? Math.min(UI.file || 0, v.files.length - 1) : 0, file = v && v.files[fi];
+  const old = prev && file ? prev.files.findIndex(f => file.slot ? f.slot === file.slot : f.name === file.name) : -1;   // the same image in the version before
+  const cmp = UI.cmp && old >= 0, wide = file && file.w > file.h * 1.6;
+  const size = f => { const w = f.w || 1200, h = f.h || 800; return `width:min(100%,${w}px${h > w * 1.5 ? ',900px' : `,calc(${cmp && wide ? 32 : 62}vh * ${(w / h).toFixed(3)})`})`; };   // whole image on screen; long pages scroll
+  const pic = (ver, i, act) => { const f = ver.files[i]; return `<figure style="${size(f)}"><figcaption class="mk-note" style="margin-bottom:6px">v${ver.n} · ${esc(f.name)}${f.w ? ` · ${f.w}×${f.h}` : ''}</figcaption><div class="mk-shot${act ? (UI.tool && UI.tool !== 'pin' ? ' draw' : '') : ' ro'}" ${act ? `data-shot="${i}"` : ''}><img class="mk-art-img" src="${esc(f.url)}" alt="${esc(f.name)}" draggable="false">${marks(ver.comments, i, act && UI.pin && UI.pin.f === i ? UI.pin : null)}</div></figure>`; };
+  const row = (ver, m, mi) => `<div class="mk-file${UI.cm === m.id ? ' on' : ''}" ${ver === v ? `data-cm="${m.id}" role="button" tabindex="0"` : ''}><span class="an-m in${m.fixed ? ' fx' : ''}">${mi + 1}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(m.by)}</b>${ver.files.length > 1 && ver.files[m.f] ? ` <span class="mk-note">${esc(ver.files[m.f].name)}</span>` : ''}<br>${esc(m.text)}${m.sent ? '' : ' <span class="mk-note">(not sent)</span>'}${m.fixed ? '<br><span class="clia-st clia-st-ok">Fixed</span>' : ''}</span>${canAct && ver === v && m.mine && !m.sent ? `<button class="mk-x" data-delc="${m.id}" aria-label="Delete">×</button>` : ''}</div>`;
+  const cm = v ? v.comments.map((m, mi) => row(v, m, mi)).join('') : '', cmOld = prev ? prev.comments.map((m, mi) => row(prev, m, mi)).join('') : '';
+  const tools = canAct ? `<div class="rw-tools"><div role="group" aria-label="Markup">${[['pin', 'Pin'], ['box', 'Box'], ['pen', 'Pen']].map(([x, l]) => `<button type="button" data-tool="${x}" aria-pressed="${(UI.tool || 'pin') === x}">${l}</button>`).join('')}</div></div>` : '';
+  const pinBox = UI.pin && canAct ? `<div class="rw-new"><label class="mk-label" style="margin:0" for="pinText">Comment ${v.comments.length + 1}</label><textarea class="clia-input" id="pinText" placeholder="What should change here?" maxlength="1000">${esc(UI.pin.text || '')}</textarea><div><button class="clia-btn sm primary" data-pinsave type="button">Add</button><button class="clia-btn sm" data-pincancel type="button">Cancel</button></div></div>` : '';
   const log = c.log.slice().reverse().map(l => `<div><b>${esc(l.who)}</b> <span class="rv-ha ${l.act === 'approved' ? 'rv-a-approve' : l.act.startsWith('requested') ? 'rv-a-request_changes' : ''}" style="${/approved|requested/.test(l.act) ? '' : 'font-weight:400'}">${esc(l.act)}</span> ${esc(String(l.what).replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))}<div class="t">${fmt(l.at)}</div></div>`).join('');
-  const why = !inRev.length ? 'Nothing to review' : block.length ? `${block.map(x => KINDS[x].label).join(', ')} not in review` : '';
+  const more = can && !inRev.length ? LIST.find(x => x !== c && x.mine && Object.values(x.contents).some(z => z.status === 'in_review')) : null;   // nothing left here: the next request of mine
   return `<div class="clia-page-hd"><h2>${esc(c.name)}</h2><span class="rv-chip ${k}">${t} · ${ok} / ${n} approved</span><span class="sp"></span>
 <select class="clia-input clia-select" data-camp style="width:320px;max-width:100%;height:36px" aria-label="Request">${LIST.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('')}</select>
-${can && inRev.length ? `<button class="clia-btn" type="button" data-creq>Request changes</button>
-<button class="clia-btn primary" type="button" data-capprove ${campOk ? '' : 'disabled'} title="${esc(why)}">Approve all · ${inRev.length}</button>` : ''}</div>
-${nextBar({ ...nextFor(c), btn: null, sub: can && why && inRev.length ? `Approve all: ${esc(why)} — approve each content below` : nextFor(c).sub })}
-<section class="clia-card mk-pad" style="margin-bottom:16px"><dl class="mk-kvrow">${c.start ? `<div><dt>Campaign</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div>` : ''}<div><dt>Send to</dt><dd>${esc(c.producer)}</dd></div><div><dt>Corporation</dt><dd>${esc(corpCode(c.corp))}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')}</dd></div><div><dt>Products</dt><dd>${c.products.length}</dd></div></dl></section>
-<div style="margin-bottom:16px">${briefCard(c, can)}</div>
-<div class="mk-grid4" style="margin-bottom:16px">${tiles}</div>
-<div class="mk-two">
-<section class="clia-card clia-card-flush"><div class="mk-pad" style="display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--clia-gray-200);padding-top:14px;padding-bottom:14px;flex-wrap:wrap">
-<b style="font-size:16px">${KINDS[UI.kind].label}</b>${chip(ct.status)}
+${can && inRev.length > 1 ? `<button class="clia-btn" type="button" data-creq>Request changes to all · ${inRev.length}</button>${block.length ? '' : `<button class="clia-btn primary" type="button" data-capprove>Approve all · ${inRev.length}</button>`}` : ''}</div>
+${canAct ? '' : `<div style="margin-bottom:16px">${nextBar(more ? { t: nextFor(c).t, sub: `Next to review: ${esc(more.name)}`, btn: ['Review next', '#review/' + more.id] } : { ...nextFor(c), btn: null })}</div>`}
+<div class="rw-tabs">${tabs}</div>
+<section class="clia-card clia-card-flush"><div class="rw-bar">
+<b style="font-size:16px">${KINDS[UI.kind].label}</b>${due(ct)}
 ${vs.length ? `<select class="clia-input clia-select" data-ver style="width:140px;height:36px" aria-label="Version">${vs.map(x => `<option value="${x.n}" ${x === v ? 'selected' : ''}>v${x.n}${x === latest(ct) ? ' (latest)' : ''}</option>`).join('')}</select>` : ''}
-<span style="flex:1"></span>${canAct ? `<button class="clia-btn" type="button" data-req>Request changes</button><button class="clia-btn primary" type="button" data-approve>Approve ${KINDS[UI.kind].label.toLowerCase()}</button>` : ''}</div>
-<div class="mk-pad" style="display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:20px;align-items:start"><div style="display:${many ? 'grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))' : 'flex;flex-direction:column'};gap:16px;min-width:0">${shots}</div>
-<div style="display:flex;flex-direction:column;gap:8px"><span class="mk-label" style="margin:0">Comments${v ? ` · v${v.n}` : ''}</span>${cm || '<span class="mk-note">None</span>'}${pinBox}${canAct && !UI.pin ? '<span class="mk-note">Click the image to comment</span>' : ''}</div></div></section>
-<aside class="clia-card clia-card-flush"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>Activity</b><span style="flex:1"></span>${can ? `<button class="clia-btn sm" type="button" data-undo ${c.canUndo ? '' : 'disabled'}>Undo</button>` : ''}</div><div class="mk-pad mk-log">${log || '<span class="mk-note">No activity</span>'}</div></aside></div>`;
+${old >= 0 ? `<button class="clia-btn" type="button" data-cmp aria-pressed="${cmp}">${cmp ? 'Close compare' : `Compare with v${prev.n}`}</button>` : ''}
+<span style="flex:1"></span>${canAct ? `<button class="clia-btn" type="button" data-req>Request changes${v.comments.length ? ` · ${v.comments.length}` : ''}</button><button class="clia-btn primary" type="button" data-approve>Approve ${KINDS[UI.kind].label.toLowerCase()}</button>` : ''}</div>
+${v ? `<div class="rw"><div class="rw-th">${v.files.map((f, i) => { const q = v.comments.filter(m => onFile(m, i)).length; return `<button type="button" class="${i === fi ? 'mk-sel' : ''}" data-file="${i}" aria-pressed="${i === fi}"><img src="${esc(f.url)}" alt="" loading="lazy">${esc(f.name)}${q ? ` · ${q}` : ''}</button>`; }).join('')}</div>
+<div class="rw-cv">${tools}<div class="rw-pics${wide ? ' col' : ''}">${cmp ? pic(prev, old, false) : ''}${file ? pic(v, fi, canAct) : ''}</div></div>
+<aside class="rw-cm"><p class="mk-label hd">Comments · v${v.n}</p><div class="ls">${cm || `<span class="mk-note">${canAct ? 'Click or draw on the image to comment' : 'None'}</span>`}${cmOld ? `<span class="mk-label" style="margin:12px 0 0">Asked on v${prev.n}</span>${cmOld}` : ''}</div>${pinBox}</aside></div>` : '<div class="mk-empty">Producer has not sent this content yet</div>'}</section>
+<details class="clia-card clia-card-flush rw-more" data-det="brief" ${UI.det && UI.det.brief ? 'open' : ''}><summary>Brief and request details</summary><div class="mk-pad"><dl class="mk-kvrow">${c.start ? `<div><dt>Campaign</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div>` : ''}<div><dt>Send to</dt><dd>${esc(c.producer)}</dd></div><div><dt>Corporation</dt><dd>${esc(corpCode(c.corp))}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')}</dd></div><div><dt>Products</dt><dd>${c.products.length}</dd></div></dl></div>${briefCard(c, can).replace('class="clia-card mk-pad"', 'class="mk-pad" style="padding-top:0"')}</details>
+<details class="clia-card clia-card-flush rw-more" data-det="log" ${UI.det && UI.det.log ? 'open' : ''}><summary>Activity</summary><div class="mk-pad">${can ? `<button class="clia-btn sm" type="button" data-undo style="margin-bottom:12px" ${c.canUndo ? '' : 'disabled'}>Undo my last review</button>` : ''}<div class="mk-log">${log || '<span class="mk-note">No activity</span>'}</div></div></details>`;
 }
 
 /* ── 제작자: 내 작업 ── */
@@ -572,7 +615,7 @@ function vWork(id) {
   const list = LIST.map(x => { const cnt = {}; Object.values(x.contents).forEach(ct => cnt[ct.status] = (cnt[ct.status] || 0) + 1);
     return `<a class="clia-card mk-tile${x.id === c.id ? ' mk-sel' : ''}" href="#work/${x.id}" style="text-decoration:none;color:inherit"><span style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>${esc(x.name)}</b>${isNew(x) ? '<span class="mk-new">New</span>' : ''}</span><span class="mk-muted">${esc(corpCode(x.corp))} · first due ${md(x.reviewBy)}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(cnt).map(([s, nn]) => `<span class="rv-chip ${ST[s][1]}" title="${ST[s][0]}">${nn} ${ST[s][0].toLowerCase()}</span>`).join('')}</span></a>`; }).join('');
   const ready = Object.keys(c.contents).filter(x => c.contents[x].draft.length);
-  const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.length : 0;
+  const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.filter(m => !m.fixed).length : 0;
     return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${BUILDERS[x].obs ? 'Retail OBS · ' + BUILDERS[x].obsName.split(' · ')[0] : 'CLIA PDP'}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td>
 <td style="text-align:right;white-space:nowrap"><a class="clia-btn sm" href="${bHref(x, c.id)}">Open</a></td></tr>`; }).join('');
   const nx = nextWork(c);
@@ -625,8 +668,8 @@ function vBuilder(kind, id, slot) {
 ${f ? `<span class="clia-st ${okk ? 'clia-st-ok' : 'clia-st-warn'}">${okk ? 'OK' : 'Size?'}</span>${locked ? '' : `<button class="mk-x" data-rmfile="${f.id}" aria-label="Remove">×</button>`}` : locked ? '' : `<label class="det-btn" style="display:inline-flex;align-items:center;cursor:pointer">Add<input type="file" accept="image/png,image/jpeg,image/webp,.zip" hidden data-up data-slot="${s.id}"></label>`}</div>`; };
   const rows = slots.map(s => fileRow(s, d.find(x => x.slot === s.id))).join('') + extra.map(f => fileRow(null, f)).join('');
   // 수정 요청: 요청자가 찍은 자리를 번호로 그림 위에 (8번)
-  const fix = ct.status === 'changes' && v ? v.files.map((f, fi) => { const pins = v.comments.map((m, mi) => m.f === fi || (m.f == null && fi === 0) ? `<span class="an-m" style="left:${m.x}%;top:${m.y}%">${mi + 1}</span>` : '').join(''); return pins ? `<span class="mk-fiximg"><img src="${esc(f.url)}" alt="${esc(f.name)}">${pins}</span>` : ''; }).join('')
-    + v.comments.map((m, i) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in">${i + 1}</span><span>${esc(m.text)}</span></div>`).join('') + (v.review && v.review.note ? `<div class="mk-file" style="justify-content:flex-start"><span class="mk-note">Note</span><span>${esc(v.review.note)}</span></div>` : '') : '';
+  const fix = ct.status === 'changes' && v ? v.files.map((f, fi) => v.comments.some(m => onFile(m, fi)) ? `<span class="mk-fiximg" style="max-width:${Math.min(f.w || 720, 720)}px"><img src="${esc(f.url)}" alt="${esc(f.name)}">${marks(v.comments, fi)}</span>` : '').join('')
+    + v.comments.map((m, i) => `<div class="mk-file" style="justify-content:flex-start"><span class="an-m in${m.fixed ? ' fx' : ''}">${i + 1}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(m.text)}</span>${ME.canProduce ? `<button class="clia-btn sm" type="button" data-fixed="${m.id}" aria-pressed="${!!m.fixed}">${m.fixed ? 'Fixed ✓' : 'Mark fixed'}</button>` : m.fixed ? '<span class="clia-st clia-st-ok">Fixed</span>' : ''}</div>`).join('') + (v.review && v.review.note ? `<div class="mk-file" style="justify-content:flex-start"><span class="mk-note">Note</span><span>${esc(v.review.note)}</span></div>` : '') : '';
   const prods = c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('');
   const sendB = ME.canProduce ? `<button class="clia-btn ${B.obs ? 'sm ' : ''}primary" type="button" data-send ${ready ? '' : 'disabled'}>Send for review · v${(v ? v.n : 0) + 1}</button>` : '';
   const outBody = `${fix ? `<div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px;padding-bottom:0"><span class="mk-label" style="margin:0">To fix · v${v.n}</span>${fix}</div>` : ''}
@@ -763,11 +806,13 @@ function render() {
   chrome(r);
   if (ME && ME.canProduce) warmObs();   // Home 에서 미리 — 대부분 Home 을 거쳐 빌더로 간다 (2026-12-18 빌더 첫 열기 빠르게)
   UI.obsWant = null; UI.bkind = null;
+  document.body.classList.remove('mk-review');
   if (!ME) { $('app').innerHTML = `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`; obsFrame(null); return; }
   if (role() === 'requester') {
     if (r[0] === 'review' && !r[1]) { UI.stF = 'in_review'; r = []; history.replaceState(null, '', location.pathname); }   // 예전 Review 탭 = Home 의 In review 칸
     if (r[0] === 'work') { r = r[1] ? ['review', r[1]] : []; history.replaceState(null, '', location.pathname + (r[1] ? '#review/' + r[1] : '')); }   // an agency link opens the same request on this side
     if (r[0] === 'requests') r = [];
+    document.body.classList.toggle('mk-review', r[0] === 'review');
     $('app').innerHTML = r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vHome();
   } else { if (r[0] === 'review' && r[1]) { r = ['work', r[1]]; history.replaceState(null, '', location.pathname + '#work/' + r[1]); }
     $('app').innerHTML = r[0] === 'work' && r[1] ? vWork(r[1]).replace('<h2>My work</h2>', '<a class="clia-btn" href="/home/">← Home</a>') : vHome(); }
@@ -1017,7 +1062,7 @@ document.addEventListener('click', e => {
   const a = tr.querySelector('a.hm-req'); if (a) a.click();
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-shot],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-tool],[data-file],[data-cmp],[data-cm],[data-fixed],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
   if (UI.bell && !e.target.closest('.mk-bellw')) { UI.bell = false; paintBell(); }
   if (UI.more && !e.target.closest('.mk-more')) { UI.more = false; render(); }
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
@@ -1041,12 +1086,14 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
     return; }
   if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); if (location.hash) history.replaceState(null, '', location.pathname); render(); }
   else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
-  else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; render(); }
-  else if ('approve' in t.dataset) act(`${base}/contents/${UI.kind}/review`, { state: 'approved' }, 'Approved').catch(() => {});
+  else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; UI.file = 0; UI.cmp = false; render(); }
+  else if ('approve' in t.dataset) { const k = UI.kind, open = latest(c.contents[k]).comments.length, path = `${base}/contents/${k}/review`;
+    if (!open) { UI.kindPick = false; act(path, { state: 'approved' }, 'Approved').catch(() => {}); }
+    else modal(`<h3>Approve ${KINDS[k].label} with ${open} comment${open === 1 ? '' : 's'}?</h3><p class="mk-muted" style="margin:0">The producer will not be asked to fix ${open === 1 ? 'it' : 'them'}.</p>`, async () => { const j = await api(path, { method: 'POST', body: { state: 'approved' } }); put(j.campaign); UI.kindPick = false; render(); toast('Approved'); }, 'Approve'); }
   else if ('req' in t.dataset) { const v = latest(c.contents[UI.kind]); const open = v.comments.filter(m => !m.sent).length;
     modal(`<h3>Request changes · ${KINDS[UI.kind].label} v${v.n}</h3><p class="mk-muted" style="margin:0">${open} comment${open === 1 ? '' : 's'} on the image</p><textarea maxlength="2000" placeholder="Note to producer (optional if you left comments)"></textarea>`,
       async b => { const note = b.querySelector('textarea').value.trim(); if (!note && !open) { b.querySelector('.clia-err').textContent = ERR.comment_required; return false; }
-        const j = await api(`${base}/contents/${UI.kind}/review`, { method: 'POST', body: { state: 'changes', note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
+        const j = await api(`${base}/contents/${UI.kind}/review`, { method: 'POST', body: { state: 'changes', note } }); put(j.campaign); UI.kindPick = false; render(); toast('Changes requested'); }, 'Request changes'); }
   else if ('capprove' in t.dataset) { const ks = Object.keys(c.contents).filter(x => c.contents[x].status === 'in_review');
     modal(`<h3>Approve all</h3><p class="mk-muted" style="margin:0">Approves ${ks.map(x => `${KINDS[x].label} v${latest(c.contents[x]).n}`).join(', ')}.</p>`,
       async () => { const j = await api(`${base}/review`, { method: 'POST', body: { state: 'approved' } }); put(j.campaign); render(); toast('All approved'); }, 'Approve'); }
@@ -1055,12 +1102,15 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
       async b => { const kinds = [...b.querySelectorAll('input:checked')].map(i => i.value), note = b.querySelector('textarea').value.trim(); if (!kinds.length || !note) { b.querySelector('.clia-err').textContent = 'Pick contents and write a note.'; return false; }
         const j = await api(`${base}/review`, { method: 'POST', body: { state: 'changes', kinds, note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
   else if ('undo' in t.dataset) act(`${base}/undo`, {}, 'Undone').catch(() => {});
-  else if ('pinsave' in t.dataset) { const txt = $('pinText').value.trim(); if (!txt) return; const p = UI.pin; UI.pin = null; act(`${base}/contents/${UI.kind}/comments`, { ...p, text: txt }).catch(() => {}); }
+  else if ('pinsave' in t.dataset) { const p = UI.pin, txt = $('pinText').value.trim(); if (!p || !txt) return; t.disabled = true;
+    try { const j = await api(`${base}/contents/${UI.kind}/comments`, { method: 'POST', body: { x: p.x, y: p.y, f: p.f, shape: p.shape, text: txt } }); UI.pin = null; put(j.campaign); render(); } catch (err) { t.disabled = false; toast(errText(err)); } }
   else if ('pincancel' in t.dataset) { UI.pin = null; render(); }
   else if (t.dataset.delc) { try { const j = await api(`${base}/contents/${UI.kind}/comments/${t.dataset.delc}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
-  else if (t.dataset.shot) { const ct = c.contents[UI.kind]; const v = latest(ct); if (!ME.canRequest || ct.status !== 'in_review' || (UI.ver && UI.ver !== v.n)) return; const img = t.querySelector('img'); if (!img) return;
-    const r = img.getBoundingClientRect(); UI.pin = { x: Math.round((e.clientX - r.left) / r.width * 100), y: Math.round((e.clientY - r.top) / r.height * 100), f: +t.dataset.shot };
-    render(); setTimeout(() => $('pinText') && $('pinText').focus()); }
+  else if (t.dataset.tool) { UI.tool = t.dataset.tool; render(); }
+  else if (t.dataset.file) { UI.file = +t.dataset.file; UI.pin = null; render(); }
+  else if ('cmp' in t.dataset) { UI.cmp = !UI.cmp; render(); }
+  else if (t.dataset.cm) { const v = c.contents[UI.kind].versions[(UI.ver || latest(c.contents[UI.kind]).n) - 1], m = v.comments.find(z => z.id === t.dataset.cm); if (!m) return; UI.cm = UI.cm === m.id ? null : m.id; if (v.files[m.f]) { if (UI.pin && UI.file !== m.f) UI.pin = null; UI.file = m.f; } render(); }
+  else if (t.dataset.fixed) { try { const j = await api(`${base}/contents/${UI.bkind}/comments/${t.dataset.fixed}/fixed`, { method: 'POST', body: { fixed: t.getAttribute('aria-pressed') !== 'true' } }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
   else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); if (CONTENTS) location.href = '/home/#work/' + c.id; else location.hash = 'work/' + c.id; } catch (_) {} }
   else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => c.contents[x].draft.length) }, 'Sent for review').catch(() => {});
   else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
@@ -1097,7 +1147,22 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
     try { const j = await api('/api/v1/campaigns', { method: 'POST', body: { ...d, kinds: ks, dues: Object.fromEntries(ks.map(k => [k, dueOf(d, k)])), refs: refsOf(d.refsTxt) } }); put(j.campaign); UI.draft = null; UI.scope = 'mine'; location.hash = 'requests'; toast(`${j.campaign.id} sent to ${j.campaign.producer}`); }
     catch (err) { $('newErr').textContent = errText(err); t.disabled = false; } }
 });
-app.addEventListener('input', e => { const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); if ($('needLine')) $('needLine').textContent = needText(UI.draft); if ($('sumBrief')) $('sumBrief').textContent = UI.draft.brief.trim() ? 'Written' : '—'; } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
+/* Draw on the image: pin = click, box = drag, pen = draw. Only the open review has data-shot; the server checks the rights again */
+{ let d = null;
+  const at = (e, r) => [[e.clientX - r.left, r.width], [e.clientY - r.top, r.height]].map(([p, l]) => Math.round(Math.max(0, Math.min(100, p / l * 100)) * 10) / 10);
+  const pinOf = () => { const [x0, y0] = d.p[0], [x1, y1] = d.p[d.p.length - 1], b = { f: d.f, x: Math.round(x0), y: Math.round(y0) };
+    if (d.t === 'box' && Math.abs(x1 - x0) > 1 && Math.abs(y1 - y0) > 1) { b.x = Math.round(Math.min(x0, x1)); b.y = Math.round(Math.min(y0, y1)); b.shape = { t: 'box', w: +(Math.max(x0, x1) - b.x).toFixed(1), h: +(Math.max(y0, y1) - b.y).toFixed(1) }; }
+    else if (d.t === 'pen' && d.p.length > 2) b.shape = { t: 'pen', p: d.p.filter((_, i) => i % Math.ceil(d.p.length / 200) === 0) };
+    return b; };
+  app.addEventListener('pointerdown', e => { const el = e.target.closest('[data-shot]'); if (!el || e.button) return; e.preventDefault();
+    const r = el.querySelector('img').getBoundingClientRect(); d = { el, r, f: +el.dataset.shot, t: UI.tool || 'pin', p: [at(e, r)] }; });
+  document.addEventListener('pointermove', e => { if (!d || d.t === 'pin') return; d.p.push(at(e, d.el.querySelector('img').getBoundingClientRect()));
+    let g = d.el.querySelector('.an-new'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'an-new'); d.el.querySelector('.an-svg').append(g); } g.innerHTML = markShape(pinOf(), ''); });
+  document.addEventListener('pointerup', () => { if (!d) return; const text = UI.pin && UI.pin.text; UI.pin = { ...pinOf(), text }; d = null; render(); const b = $('pinText'); if (b) b.focus({ preventScroll: true }); });
+  document.addEventListener('pointercancel', () => { if (d) { d = null; render(); } });
+}
+app.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.det; if (k) UI.det = { ...UI.det, [k]: e.target.open }; }, true);
+app.addEventListener('input', e => { if (e.target.id === 'pinText') { if (UI.pin) UI.pin.text = e.target.value; return; } const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); if ($('needLine')) $('needLine').textContent = needText(UI.draft); if ($('sumBrief')) $('sumBrief').textContent = UI.draft.brief.trim() ? 'Written' : '—'; } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
 app.addEventListener('change', e => { const t = e.target;
   if ('corpf' in t.dataset) { UI.corpF = t.value; render(); return; }
   if ('scopesel' in t.dataset) { UI.scope = t.value; UI.corpF = ''; UI.stF = null; render(); return; }
@@ -1105,11 +1170,11 @@ app.addEventListener('change', e => { const t = e.target;
   else if (t.dataset.kind) { UI.draft.kinds[t.dataset.kind] = t.checked; render(); }
   else if (t.dataset.due) { if (t.value && t.value !== UI.draft.reviewBy) UI.draft.dues[t.dataset.due] = t.value; else delete UI.draft.dues[t.dataset.due]; render(); }
   else if ('camp' in t.dataset) location.hash = 'review/' + t.value;
-  else if ('ver' in t.dataset) { UI.ver = +t.value; UI.pin = null; render(); }
+  else if ('ver' in t.dataset) { UI.ver = +t.value; UI.pin = null; UI.file = 0; UI.cmp = false; render(); }
   else if ('bcamp' in t.dataset) location.hash = `b/${UI.bkind}/${t.value}`;
   else if ('up' in t.dataset && t.files.length) addFiles([...t.files], t.dataset.slot); });
 dlgBox.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'colName') { e.preventDefault(); dlgBox.querySelector('[data-dok]').click(); } });
-app.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'addUrls') { e.preventDefault(); addUrls(); return; } if (e.key === 'Enter' && e.target.id === 'pinText') app.querySelector('[data-pinsave]').click(); if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
+app.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.id === 'addUrls') { e.preventDefault(); addUrls(); return; } if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'pinText') { e.preventDefault(); app.querySelector('[data-pinsave]').click(); return; } if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); } });
 app.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.add('over'); } });
 app.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d) d.classList.remove('over'); });
 app.addEventListener('drop', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.remove('over'); addFiles([...e.dataTransfer.files]); } });

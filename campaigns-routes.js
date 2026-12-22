@@ -12,6 +12,7 @@
  *   DELETE /api/v1/campaigns/:id/contents/:kind/draft/:file    올린 그림 빼기
  *   POST   /api/v1/campaigns/:id/send { kinds[] }              검수 요청 (draft → 새 버전)
  *   POST   /api/v1/campaigns/:id/contents/:kind/comments { x, y, f, text }   그림 위 코멘트 (검수 중인 최신 버전, Manager · Admin)
+ *   POST   /api/v1/campaigns/:id/contents/:kind/comments/:cid/fixed { fixed }   고침 표시 (수정 요청 중, 제작자)
  *   DELETE /api/v1/campaigns/:id/contents/:kind/comments/:cid  아직 안 보낸 내 코멘트 지우기
  *   POST   /api/v1/campaigns/:id/contents/:kind/review { state: approved|changes, note }   콘텐츠 하나 검수
  *   POST   /api/v1/campaigns/:id/review { state, kinds[], note }   캠페인 전체 — approved 는 검수 중인 것 모두 (막는 상태가 없을 때만), changes 는 고른 것 + 메모
@@ -280,6 +281,13 @@ router.post('/api/v1/campaigns/:id/send', (req, res) => {
 // ── 요청자 (검수) ──
 const reviewerOnly = (req, res) => { if (canRequest(req.user)) return true; err(res, 403, 'requester_only'); return false; };
 const reviewable = (ct) => ct.status === 'in_review' && cs.latest(ct);
+/** Box or pen drawn with a comment, in % of the image. Anything else is dropped (the comment stays a pin) */
+function shapeOf(b, x, y) {
+  const s = b && typeof b === 'object' ? b : {}, n1 = (v, hi) => Math.round(Math.max(0, Math.min(hi, Number(v) || 0)) * 10) / 10;
+  if (s.t === 'box') { const w = n1(s.w, 100 - x), h = n1(s.h, 100 - y); return w && h ? { t: 'box', w, h } : null; }
+  if (s.t === 'pen' && Array.isArray(s.p)) { const p = s.p.slice(0, 200).filter((q) => Array.isArray(q) && q.length === 2).map((q) => [n1(q[0], 100), n1(q[1], 100)]); return p.length > 1 ? { t: 'pen', p } : null; }
+  return null;
+}
 router.post('/api/v1/campaigns/:id/contents/:kind/comments', (req, res) => {
   if (!reviewerOnly(req, res)) return; const x = content(req, res); if (!x) return;
   if (!reviewable(x.ct)) return err(res, 409, 'not_in_review');
@@ -287,8 +295,15 @@ router.post('/api/v1/campaigns/:id/contents/:kind/comments', (req, res) => {
   if (!text) return err(res, 400, 'text_required');
   const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
   const files = cs.latest(x.ct).files.length;
-  const m = cs.addComment(x.c, x.k, actorOf(req.user), { x: num(b.x, 0, 100), y: num(b.y, 0, 100), f: num(b.f, -1, Math.max(0, files - 1)), text });
+  const px = num(b.x, 0, 100), py = num(b.y, 0, 100);
+  const m = cs.addComment(x.c, x.k, actorOf(req.user), { x: px, y: py, shape: shapeOf(b.shape, px, py), f: num(b.f, -1, Math.max(0, files - 1)), text });
   res.status(201).json({ comment: m.id, campaign: view(x.c, req.user) });
+});
+router.post('/api/v1/campaigns/:id/contents/:kind/comments/:cid/fixed', (req, res) => {
+  if (!producerOnly(req, res)) return; const x = content(req, res); if (!x) return;
+  if (x.ct.status !== 'changes' || !cs.latest(x.ct)) return err(res, 409, 'not_in_changes');
+  if (!cs.setFixed(x.c, x.k, req.params.cid, (req.body || {}).fixed !== false)) return err(res, 404, 'comment_not_found');
+  res.json({ campaign: view(x.c, req.user) });
 });
 router.delete('/api/v1/campaigns/:id/contents/:kind/comments/:cid', (req, res) => {
   if (!reviewerOnly(req, res)) return; const x = content(req, res); if (!x) return;
