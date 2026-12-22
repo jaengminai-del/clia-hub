@@ -15,11 +15,22 @@ const vis = require('./lg-visibility');
 
 const keepDays = () => { const n = parseFloat(process.env.CRAWL_CAPTURE_KEEP_DAYS); return Number.isFinite(n) && n >= 0 ? n : 7; };
 
-/** 크롤 내용의 지문. 크롤이 끝난 직후의 mirror 로 (기능 섹션을 숨기거나 동영상 장면을 넣기 전) — 늘 같은 때라야 비교가 맞다 */
+/** 크롤 내용의 지문. 크롤이 끝난 직후의 mirror 로 (기능 섹션을 숨기거나 동영상 장면을 넣기 전) — 늘 같은 때라야 비교가 맞다.
+ *  부분마다 따로 (PARTS 순서) — 다르면 무엇이 바뀌었는지 로그에 나온다.
+ *  source_keys 는 뺀다: 컴포넌트 HTML 전체의 해시라 (component_parser.py) lg.com 이 그릴 때마다 붙이는 id 만 달라도 바뀐다. 글 · 이미지 · 순서는 그대로 비교한다 */
+const PARTS = ['title', 'text', 'pictures', 'gallery'];
+const VER = 'v2';
 function markOf(mirror) {
   if (!mirror || !Array.isArray(mirror.sections) || !mirror.sections.length) return '';
-  const { product_title, sections, _gallery } = mirror;
-  return crypto.createHash('sha1').update(JSON.stringify([product_title, sections, _gallery || []])).digest('hex');
+  const h = (v) => crypto.createHash('sha1').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+  const text = mirror.sections.map((s) => { const { source_keys, media, ...rest } = s || {}; return rest; });
+  return [VER, h(mirror.product_title || ''), h(text), h(mirror.sections.map((s) => (s && s.media) || [])), h(mirror._gallery || [])].join(':');
+}
+/** 두 지문에서 다른 부분의 이름. 예전 모양의 지문이면 null (비교할 수 없음) */
+function changedParts(a, b) {
+  const x = String(a).split(':'), y = String(b).split(':');
+  if ([x, y].some((m) => m[0] !== VER || m.length !== PARTS.length + 1)) return null;
+  return PARTS.filter((_, i) => x[i + 1] !== y[i + 1]);
 }
 
 /** 있는 캡처를 그대로 둘까 → { keep, why }. meta = 캡처 기록, boxes = 이미지 위치 기록, bytes = 캡처 파일 크기 */
@@ -28,7 +39,9 @@ function decide({ mark, meta, boxes, bytes, mirror, now = Date.now() }) {
   const days = keepDays();
   if (!days) return no('off');
   if (!mark || !meta || !meta.mark) return no('no record');
-  if (meta.mark !== mark) return no('page changed');
+  const diff = changedParts(meta.mark, mark);
+  if (!diff) return no('no record');
+  if (diff.length) return no(`page changed: ${diff.join(', ')}`);
   if (meta.via !== 'direct') return no('not a direct capture');
   if (!(now - meta.at < days * 24 * 3600 * 1000)) return no('old');
   if (!boxes || !Array.isArray(boxes.items) || !bytes || boxes.jpg_bytes !== bytes) return no('no matching positions');
