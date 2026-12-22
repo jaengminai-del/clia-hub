@@ -18,6 +18,7 @@ function fakeProduct(u, summary) {
   const d = path.join(OUT, slugOf(u));
   fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(d, 'mirror.json'), JSON.stringify({ product_title: 'LG OLED test', sections: [] }));
+  fs.writeFileSync(path.join(d, 'source.json'), JSON.stringify({ url: u }));
   if (summary) fs.writeFileSync(path.join(d, 'summary.json'), JSON.stringify(summary));
   return d;
 }
@@ -43,7 +44,7 @@ test('API: one text to many SG products; skips not-crawled and non-SG; pdp-summa
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-top-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const port = await freePort();
-  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test' };   // 계정 꺼짐 (시연) — 권한은 tests/auth.test.cjs
+  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', LISTING_TEXTS_DIR: path.join(tmp, 'listing') };   // 계정 꺼짐 (시연) — 권한은 tests/auth.test.cjs
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   t.after(() => { child.kill('SIGKILL'); });
@@ -73,6 +74,11 @@ test('API: one text to many SG products; skips not-crawled and non-SG; pdp-summa
   assert.match(sm.text, /Key features\n• Self-lit pixels/);
   assert.match(sm.text, /Product information\n• Model: ZZ-TEST-OLED1/);
   assert.deepEqual([sm.top.human, sm.top.ai], [true, true]);
+  // saved PDP info (sg-listing.js) is the whole text: nothing is put on top of it — and it comes back after Undo
+  const sv = await post('/api/v1/sg-text', { country: 'sg', slug: slugOf(U1), text: 'Own words' }); assert.equal(sv[0], 200, JSON.stringify(sv[1]));
+  const wh = (await post('/api/v1/pdp-summary', { url: U1, cachedOnly: true }))[1]; assert.deepEqual([wh.whole, wh.text, wh.html], [true, '', '']);
+  const shp = await (await fetch(base + '/api/v1/listing/shopee?url=' + encodeURIComponent(U1))).json(); assert.equal(shp.top, 'Own words');
+  assert.ok((await post('/api/v1/pdp-summary', { url: U2, cachedOnly: true }))[1].text.startsWith('12.12 sale'), 'other products unchanged');
   // U2: AI 요약이 아직 없음 → 사람 글만
   const [s3, sm2] = await post('/api/v1/pdp-summary', { url: U2, cachedOnly: true });
   assert.equal(s3, 200);

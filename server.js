@@ -19,6 +19,7 @@ app.use(require('./obs-proxy').router); // CLIA 안의 Retail OBS (/obs/… → 
 require('./obs-proxy').autoWarm(); // 빌더 첫 열기를 빠르게: 서버가 뜨면 OBS 파일을 메모리에 미리 (2026-12-18)
 app.use(require('./admin-routes').router); // 어드민 /admin/ (2026-12-03) — 계정 관리 화면이 여기로 · 예전 /accounts/ 는 새 주소로
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
+app.use(require('./sg-listing').router);   // Singapore: whole product text, one or many products (2026-12-22)
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
 app.use(require('./video-frames').router); // 동영상 카드 장면 고르기 (빌더 카드 목록 팝업 → ffmpeg 장면 추출)
 app.use(require('./bulk-routes').router); // Shopee/Lazada 벌크 엑셀 설명 칸 채우기 (/bulk/ 화면)
@@ -2908,6 +2909,8 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
   // 태국: 사용자가 상품 설명 정보의 Product details 를 저장했으면 그 글이 요약 대신 (2026-11-25) — 빌더 · 벌크 · 검토 화면 모두 이 주소를 쓴다
   if (!refresh && !(req.body || {}).aiOnly) {
     const LR = require('./listing-routes');
+    // SG with saved PDP info (sg-listing.js): that text is the whole text — no Human written / AI text on top of it
+    if (TOP.isSg(url) && typeof ((await LR.currentFor(url).catch(() => null)) || {}).sg === 'string') return res.json({ text: '', html: '', chars: 0, model: 'listing', source: 'listing', whole: true });
     if (LR.isTh(url)) {
       const L = await LR.currentFor(url).catch(() => null);
       const det = L && (L.fields.details || '').trim();

@@ -567,13 +567,13 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
     const LR = require('./listing-routes');
     const parts = opt.check ? {} : LR.shopeeParts(await LR.currentFor(url).catch(() => null), url);
     const head = (parts.top ? parts.top + '\n\n' : '') + (sm && sm.text ? sm.text.trim() + '\n\n' : '');
-    const tail = parts.bottom ? '\n\n' + parts.bottom : '';
+    const tail = parts.bottom ? '\n\n' + parts.bottom : '', max = parts.max || SHOPEE_DESC_MAX;
     const urls = (sl.urls || []).slice(0, SHOPEE_MAX_IMAGES);
-    while (urls.length > 1 && (head + urls.join('\n') + tail).length > SHOPEE_DESC_MAX) urls.pop();
+    while (urls.length > 1 && (head + urls.join('\n') + tail).length > max) urls.pop();
     if (!urls.length) throw new Error('no images');
     const text = head + urls.join('\n') + tail;
     return { text, images: urls.length, allImages: sl.count, summaryErr: sm && (sm.error || sm.ai_error) ? (sm.error || sm.ai_error).slice(0, 200) : '', edited: !!ed,
-             tooLong: text.length > SHOPEE_DESC_MAX ? text.length : 0, urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
+             tooLong: text.length > max ? text.length : 0, urls, hash: sl.hash, ...sliceEvidence(sl, opt.check) };
   }
   if (channel === 'tiktok') {   // 요약 <p> + PDP <img src> + 그 행 기존 설명의 인증 라벨 (opt.keep) — 30장 · 10,000자
     const d = require('./bulk-tiktok').description({ summary: sm && sm.text ? sm.text : '', urls: sl.urls || [], keep: opt.keep || [] });
