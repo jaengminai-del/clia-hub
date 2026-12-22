@@ -386,7 +386,8 @@ router.get('/healthz', (req, res) => res.json({
   firecrawl: !!process.env.FIRECRAWL_API_KEY,
 }));
 
-const PREV_FILES = ['mirror.json', 'final.json', 'pc.md', 'pc.html', 'pc_raw.html', 'pc_full.png', 'lgcom_full.jpg', 'progress.json', 'qa_report.json', 'components.json'];
+// source.json (2026-12-22): 다시 크롤이 실패하면 크롤 시각도 되돌린다 — 그대로 두면 옛 내용이 새로 크롤한 것으로 보였다
+const PREV_FILES = ['source.json', 'mirror.json', 'final.json', 'pc.md', 'pc.html', 'pc_raw.html', 'pc.raw.html', 'product.json', 'pc_full.png', 'lgcom_full.jpg', 'progress.json', 'qa_report.json', 'components.json'];
 const PREV = '.prev';   // 다시 크롤하는 동안 지난 결과를 두는 곳 (버킷에는 올리지 않음 — crawl-store EXCLUDE)
 function stashPrev(out) {
   const dir = path.join(out, PREV);
@@ -525,8 +526,16 @@ function productSummary(slug) {
     crawled_at: src.crawled_at || fs.statSync(mirrorFp).mtimeMs / 1000,
     sections: (mirror.sections || []).length,
     gallery: (mirror._gallery || []).length,
+    ...productFields(slug),
     ...goneField(slug),
   };
+}
+// 제품 정보 요약 (crawler-py/product_info.py 의 product.json) — 예전 크롤이라 파일이 없으면 빈 값 (다시 크롤하면 생긴다)
+function productFields(slug) {
+  const p = readJson(path.join(OUT_DIR, slug, 'product.json'));
+  if (!p) return {};
+  const o = { sku: p.sku, status: p.status, year: p.year, category: p.category, ean: p.ean, barcode_conflict: p.barcode_conflict || undefined };
+  return { info: Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) };
 }
 // lg.com 에서 사라진 제품 표시 (lg-gone.js) — { gone: { at, src } } 또는 없음
 function goneField(slug) {
@@ -696,7 +705,7 @@ router.get('/api/v1/products/:slug', auth, (req, res) => {
   const sum = productSummary(slug);
   if (!sum) return res.status(404).json({ detail: 'product not found' });
   const mirror = readJson(path.join(OUT_DIR, slug, 'mirror.json')) || {};
-  res.json({ ...sum, geo: readJson(path.join(OUT_DIR, slug, 'geo.json')),
+  res.json({ ...sum, geo: readJson(path.join(OUT_DIR, slug, 'geo.json')), product: readJson(path.join(OUT_DIR, slug, 'product.json')),
     mirror: { ...mirror, _qa: readJson(path.join(OUT_DIR, slug, 'qa_report.json')) } });
 });
 

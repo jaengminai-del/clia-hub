@@ -91,24 +91,10 @@ def firecrawl_scrape(url: str, mobile: bool) -> dict:
     actions.append({"type": "executeJavascript", "script": "window.scrollTo(0,0);"})
     actions.append({"type": "wait", "milliseconds": 1000})
 
-    body = {
-        "url": url,
-        "formats": ["markdown", "html"],
-        "onlyMainContent": False,
-        "waitFor": 3000,                              # 대기 시간 최적화 (8000ms -> 3000ms)
-        "timeout": 120000,
-        "mobile": mobile,                             # 모바일 뷰포트/UA 에뮬레이션
-        "actions": actions,
-    }
-    r = requests.post(
-        "https://api.firecrawl.dev/v1/scrape",
-        headers={"Authorization": f"Bearer {FIRECRAWL_KEY}"},
-        json=body, timeout=180,
-    )
-    j = r.json()
-    if not (r.ok and j.get("success")):
-        raise RuntimeError(f"Firecrawl {device} 실패: {str(j)[:300]}")
-    return j["data"]
+    # v2 (2026-12-22 — /v1/scrape 는 없어짐, firecrawl_v2.py). rawHtml: 제품 정보(product_info) · 구형 PDP(aem_model)용 원본, 같은 요청
+    import firecrawl_v2
+    return firecrawl_v2.scrape(url, ["markdown", "html", "rawHtml"], key=FIRECRAWL_KEY, mobile=mobile,   # 모바일 뷰포트/UA 에뮬레이션
+                               actions=actions, wait_for=3000, timeout_ms=120000, http_timeout=180)
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -1158,12 +1144,18 @@ def main():
         md, html = d.get("markdown", ""), d.get("html", "")
         (out / "pc.md").write_text(md, encoding="utf-8")
         (out / "pc.html").write_text(html, encoding="utf-8")
+        raw_html = d.get("rawHtml") or ""
+        (out / "pc.raw.html").write_text(raw_html, encoding="utf-8")
         write_progress(35, "1단계 완료: 원본 웹페이지 마크다운 수집 성공", "fetched")
     else:
         print("✓ [Step1] PC 크롤 캐시 사용")
         write_progress(35, "1단계 (캐시): 웹 텍스트 수집 완료", "fetched")
         md, html = md_cached, html_cached
-        
+        raw_html = cached("pc.raw.html")
+
+    import product_info
+    product_info.save(raw_html or html, args.url, out)   # SKU · 분류 · 바코드 · 상태 · 가격 → product.json
+
     datasets["pc"] = {"md": md, "html": html}
     _cf_origin = "https://" + (args.url.split("//", 1)[-1].split("/", 1)[0] or "www.lg.com")
 

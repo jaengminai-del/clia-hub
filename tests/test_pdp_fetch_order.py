@@ -300,5 +300,5 @@ class FirecrawlV2BodyTest(unittest.TestCase):
 
     def test_no_v1_left_in_crawl_paths(self):
         root = os.path.join(os.path.dirname(__file__), "..", "crawler-py")
-        for f in ("pdp_pipeline_sl.py", "aem_model.py", "fullshot.py"):
+        for f in ("pdp_pipeline.py", "pdp_pipeline_sl.py", "aem_model.py", "fullshot.py"):
             self.assertNotIn("api.firecrawl.dev/v1/scrape", open(os.path.join(root, f), encoding="utf-8").read(), f)

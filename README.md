@@ -46,8 +46,8 @@ node server.js                # http://localhost:3001/clia/
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/api/v1/products?country=uk` | 크롤링된 제품 목록 |
-| GET | `/api/v1/products/:slug` | 제품 1건 (원본 URL + mirror + geo) |
+| GET | `/api/v1/products?country=uk` | 크롤링된 제품 목록 (`info`: SKU·상태·모델 연도·분류·바코드 — 2026-12-22 이후 크롤한 제품) |
+| GET | `/api/v1/products/:slug` | 제품 1건 (원본 URL + mirror + geo + product: SKU·분류·상태·바코드·가격 등 페이지 소스의 제품 정보, `crawler-py/product_info.py`) |
 | POST | `/api/v1/products/:slug/geo` | GEO Q&A·키워드 생성 — Gemini (`geo.json` 캐시) |
 | POST | `/api/v1/crawl` → GET `/api/v1/jobs/:id` | URL 크롤링 작업 등록 / 상태 조회 |
 | GET | `/api/v1/ebay-html?url=` | eBay HTML (CCG 스타일) |

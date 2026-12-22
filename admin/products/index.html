@@ -13,16 +13,25 @@
   엑셀(LG.com URL, Model 은 비어도 됨)을 올리면 → 미리 보기(행 수 · 법인별 행 수 · 이미 CLIA 에 있음 · 중복 · 실행 안 함 · 예상 시간)
   법인은 고르지 않는다 — 행마다 URL 의 나라 경로(/th/ · /sa_en/ …)로. 한 파일에 여러 법인이 섞여도 된다.
   → 시작하면 서버가 뒤에서 차례로 크롤(벌크와 같은 크롤 줄) → 진행 · 행별 결과 · 멈추기 · 이어하기 · 실패만 다시 · 결과 엑셀.
-  문구는 영어(기본) · 한국어만. 주소: /admin/products/?lang=en|ko&id=<등록 작업>
+  화면 넷 (2026-12-22): 제품 목록(기본) · 마켓 연결(view=market) · 등록 기록(view=runs) · 파일 올리기(view=files).
+  제품 목록 = LG Model Management 엑셀을 올려 사이트마다 NEW · UPDATE · 등록 중 · HOLD(이유) · NO CHANGE 로 보고, 골라서 등록 (API 는 admin-models.js).
+  마켓 연결 = Shopee · Lazada · TikTok Shop 벌크 엑셀의 상품을 LG 제품과 이은 결과 (admin-markets.js). 파일 올리기 = PIM 데이터와 마켓 엑셀을 올리는 곳 · 올린 기록.
+  문구는 영어(기본) · 한국어만. 주소: /admin/products/?lang=en|ko&view=&site=TH&stage=NEW&id=<등록 작업>
 -->
 </head>
 <body class="clia-hub clia-admin">
 <div id="admShell"></div><script src="/admin/admin-shell.js"></script>
 <main class="clia-page-body">
-  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><a class="clia-btn" id="tpl" href="/api/v1/admin/imports/template.xlsx" download></a><button class="clia-btn primary" id="new" type="button"></button></div>
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><button class="clia-btn primary" id="up" type="button" hidden></button><button class="clia-btn primary" id="upM" type="button" hidden></button><a class="clia-btn" id="tpl" hidden href="/api/v1/admin/imports/template.xlsx" download></a><button class="clia-btn primary" id="new" type="button" hidden></button></div>
+  <div class="clia-card clia-card-flush">
+  <div class="wtabs" id="views" role="tablist"></div>
+  <div id="models" hidden></div>
+  <div id="market" hidden></div>
+  <div id="files" hidden></div>
   <div id="detail"></div>
-  <div class="clia-card clia-card-flush" id="listCard" data-await="imports">
+  <div id="listCard" data-await="imports" hidden>
     <table class="lt"><thead><tr><th id="cW"></th><th id="cC"></th><th id="cF"></th><th id="cS"></th><th id="cP"></th><th id="cB"></th><th></th></tr></thead><tbody id="rows"></tbody></table>
+  </div>
   </div>
 </main>
 <div class="clia-modal" id="dlg" hidden role="dialog" aria-modal="true" aria-labelledby="dT"><div class="clia-modal-box" id="dB"></div></div>
@@ -34,6 +43,17 @@ const TX={
   newT:'Register products',xlsx:'Excel file (.xlsx, up to {max} rows)',check:'Check the file',choose:'Choose file',noFile:'No file chosen',cancel:'Close',start:'Start registration',checking:'Checking…',
   rows:'Rows',newR:'New',exists:'Already in CLIA',dup:'Duplicate',bad:'Not run',warn:'Model warning',
   existQ:'Products already in CLIA',skip:'Skip them',recrawl:'Crawl them again',eta:'Estimated time',etaP:'About {t}',all:'All',leftT:'about {t} left',notify:'Email me when it’s done',
+  views:{models:'Product list',market:'Marketplaces',runs:'Registrations',files:'Upload files'},
+  m:{up:'Upload PIM data',cM:'Marketplaces',stage:{'':'All',NEW:'NEW',UPDATE:'UPDATE',RUN:'Registering',HOLD:'HOLD',SAME:'NO CHANGE'},noLists:'No product list yet. Upload the PIM data (Model Management Excel).',none:'No products here',asOf:'List date {d}',search:'SKU, model, name or EAN',why:'All reasons',
+   cP:'Product',cS:'Stage',cA:'Published on LG.com',cC:'Crawled by CLIA',noCorp:'CLIA can’t crawl this country yet',badUrl:'No usable product URL',gone:'Not in the latest file',chg:'Changed: {x}',chgK:{sku:'SKU',url:'URL',ean:'EAN'},failed:'Last registration failed: {r}',
+   reg:'Register selected ({n})',regAll:'Register all {n}',regT:'Register products',regN:'Products to crawl',regMax:'{max} at a time. {left} will be left for the next run.',go:'Start registration',page:'{p} / {n}',found:'{n} products',prev:'Previous',next:'Next',all:'Select this page',
+   file:'PIM data: Model Management Excel (.xlsx)',date:'Date of the list',check:'Check the file',apply:'Update the list',rows:'{n} rows',block:{same:'Same file already uploaded',stale:'A newer list is in use ({d})',revision:'A different file with this date is in use'},
+   open:'Open on LG.com',confirm:'This is a separate product. Release it.',replT:'Possibly replaces',reasonsT:'Why it is on hold',id:'Model ID',model:'Sales model',cat:'Category',ean:'EAN',when:'Uploaded',by:'By',
+   why_:{SKU_MISSING:'No SKU',SKU_AMBIGUOUS:'SKU used by more than one product',NOT_ACTIVE:'Not active',SPEC_NOT_ASSIGNED:'Specs not assigned',AEM_NOT_PUBLISHED:'Not published on LG.com',PIM_SPEC_NOT_READY:'PIM specs not ready',AQ_INVALID:'Publish date missing or in the future',SOURCE_REPLACEMENT_REVIEW:'May replace another Model ID',AQ_REGRESSION:'Publish date went backwards'}},
+  k:{up:'Upload marketplace Excel',upBtn:'Upload',hist:'Uploaded files',none:'No file yet',ch:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},pim:'PIM data (Model Management)',pimS:'PIM data',sitesN:'{n} sites',filesN:'{n} files',cT:'Data',cL:'Latest',allCh:'All marketplaces',st:{'':'All',MATCHED:'Linked',REVIEW:'Check',UNMATCHED:'Not linked'},
+   cI:'Marketplace product',cS:'Link',cG:'LG product',cD:'File date',file:'Bulk Excel files from Seller Center (.xlsx, several at once)',site:'Country',date:'Date downloaded',apply:'Save',rowsN:'{n} products',off:'Not live',search:'SKU, name or product ID',files:'{n} files chosen',
+   block:{same:'Same file already uploaded',stale:'A newer file is in use ({d})'},other:'This looks like a {s} file',noneY:'No marketplace products yet. Upload a bulk Excel.',confirm:'Confirm link',undo:'Undo confirmation',by:'Confirmed by',pid:'Product ID',vid:'Variation ID',sku:'Marketplace SKU',pick:'LG product to link',
+   why:{MISSING_SKU:'No SKU in the file',SEVERAL:'More than one LG product fits',REPLACED:'LG product may have been replaced',OTHER_SKU:'Same model, different SKU',NOT_FOUND:'No LG product with this SKU',CONFIRMED:'Confirmed by a person'}},
   probT:'Rows to check',runs:'still runs',more:'+{n} more',nothing:'Nothing to crawl',
   stop:'Stop',resume:'Resume',retry:'Retry failed',result:'Download result',back:'← All registrations',
   added:'Added',recrawled:'Crawled again',skipped:'Skipped',failed:'Failed',invalid:'Not run',queued:'Waiting',runningR:'Crawling',left:'Left',
@@ -41,12 +61,23 @@ const TX={
   fail:{not_product:'Not an LG.com product page',unreachable:'LG.com didn’t respond',busy:'Server busy',incomplete:'Page too long',declined:'Page can’t be crawled',stopped:'Crawl stopped',setup:'Crawling isn’t set up',unknown:'Something went wrong'},
   cRow:'Row',cModel:'Model',cUrl:'LG.com URL',cRes:'Result',cWhy:'Reason',
   reason:{bad_url:'Not a web address',not_lg:'Not a www.lg.com address',no_country:'No country in the URL',not_clia_corp:'Country not in CLIA',not_product:'Not an LG.com product address',dup:'Same URL as an earlier row',no_url:'URL is empty',model_mismatch:'Model doesn’t match the URL',exists:'Already in CLIA'},
-  e:{no_file:'Choose an Excel file.',not_xlsx:'This isn’t an .xlsx file.',empty:'No rows found. Use the template.',too_many:'Too many rows: {rows}. Up to {max} at a time.',preview_expired:'The check expired. Check the file again.',fail:'Something went wrong. Try again.',forbidden:'Admins only.',login_required:'Sign in as an admin.'}},
+  e:{no_file:'Choose an Excel file.',not_xlsx:'This isn’t an .xlsx file.',empty:'No rows found. Use the template.',too_many:'Too many rows: {rows}. Up to {max} at a time.',preview_expired:'The check expired. Check the file again.',fail:'Something went wrong. Try again.',forbidden:'Admins only.',login_required:'Sign in as an admin.',too_big:'The file is too big.',bad_date:'Check the date of the list.',no_sheet:'This isn’t a Model Management file. Missing columns: {missing}',bad_key:'Row {row} has no country or Model ID.',dup_key:'Row {row} repeats {site} · {id}.',not_market:'This isn’t a Shopee, Lazada or TikTok Shop bulk Excel.',no_list:'Upload the PIM data for this country first.',link_changed:'The link has changed. Reload the page.',warming_up:'The server is still starting. Try again in a minute.',nothing_to_apply:'Nothing to update.',nothing_to_run:'Nothing to register. The stage may have changed.',not_clia_corp:'CLIA can’t crawl this country yet.'}},
  ko:{title:'제품 등록하기',tpl:'양식 받기',new:'새로 등록하기',when:'시작',corp:'법인',file:'파일',status:'상태',progress:'진행',by:'시작한 사람',open:'열기',none:'아직 등록한 게 없어요',
   st:{running:'진행 중',paused:'일시 정지',stopped:'멈춤',done:'끝'},
   newT:'제품 등록하기',xlsx:'엑셀 파일 (.xlsx, 최대 {max}행)',check:'파일 확인',choose:'파일 고르기',noFile:'고른 파일 없음',cancel:'닫기',start:'등록 시작',checking:'확인 중…',
   rows:'행',newR:'새 제품',exists:'이미 CLIA 에 있음',dup:'중복',bad:'실행 안 함',warn:'모델 경고',
   existQ:'이미 CLIA 에 있는 제품',skip:'건너뛰기',recrawl:'다시 크롤',eta:'예상 시간',etaP:'약 {t}',all:'전체',leftT:'약 {t} 남음',notify:'끝나면 메일로 알려 주기',
+  views:{models:'제품 목록',market:'마켓 연결',runs:'등록 기록',files:'파일 올리기'},
+  m:{up:'PIM 데이터 올리기',cM:'마켓',stage:{'':'전체',NEW:'NEW',UPDATE:'UPDATE',RUN:'등록 중',HOLD:'HOLD',SAME:'NO CHANGE'},noLists:'아직 제품 목록이 없어요. PIM 데이터(Model Management 엑셀)를 올려 주세요.',none:'제품이 없어요',asOf:'목록 기준일 {d}',search:'SKU, 모델, 이름, EAN',why:'모든 이유',
+   cP:'제품',cS:'단계',cA:'LG.com 발행',cC:'CLIA 크롤',noCorp:'아직 CLIA 에서 크롤할 수 없는 나라',badUrl:'쓸 수 있는 제품 주소가 없음',gone:'최신 파일에 없음',chg:'바뀜: {x}',chgK:{sku:'SKU',url:'URL',ean:'EAN'},failed:'지난 등록 실패: {r}',
+   reg:'고른 제품 등록 ({n})',regAll:'{n}개 모두 등록',regT:'제품 등록하기',regN:'크롤할 제품',regMax:'한 번에 {max}개까지. {left}개는 다음에 등록해 주세요.',go:'등록 시작',page:'{p} / {n}',found:'제품 {n}개',prev:'이전',next:'다음',all:'이 쪽 모두 고르기',
+   file:'PIM 데이터: Model Management 엑셀 (.xlsx)',date:'목록 기준일',check:'파일 확인',apply:'목록 바꾸기',rows:'{n}행',block:{same:'이미 올린 파일',stale:'더 새로운 목록이 있음 ({d})',revision:'같은 날짜의 다른 파일이 이미 있음'},
+   open:'LG.com 에서 열기',confirm:'다른 제품이 맞아요. 보류 풀기',replT:'교체했을 수 있는 제품',reasonsT:'보류 이유',id:'Model ID',model:'판매 모델',cat:'카테고리',ean:'EAN',when:'올린 시각',by:'올린 사람',
+   why_:{SKU_MISSING:'SKU 없음',SKU_AMBIGUOUS:'여러 제품이 같은 SKU 를 씀',NOT_ACTIVE:'판매 중(Active)이 아님',SPEC_NOT_ASSIGNED:'스펙이 배정되지 않음',AEM_NOT_PUBLISHED:'LG.com 에 발행되지 않음',PIM_SPEC_NOT_READY:'PIM 스펙이 준비되지 않음',AQ_INVALID:'발행 시각이 없거나 미래임',SOURCE_REPLACEMENT_REVIEW:'다른 Model ID 를 교체한 것일 수 있음',AQ_REGRESSION:'발행 시각이 전보다 뒤로 감'}},
+  k:{up:'마켓 엑셀 올리기',upBtn:'올리기',hist:'올린 기록',none:'올린 파일 없음',ch:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},pim:'PIM 데이터 (Model Management)',pimS:'PIM 데이터',sitesN:'{n}개 사이트',filesN:'파일 {n}개',cT:'자료',allCh:'모든 마켓',st:{'':'전체',MATCHED:'연결됨',REVIEW:'확인 필요',UNMATCHED:'연결 안 됨'},
+   cI:'마켓 상품',cS:'연결',cG:'LG 제품',cD:'파일 날짜',file:'셀러센터 벌크 엑셀 (.xlsx, 여러 개 가능)',site:'나라',date:'내려받은 날짜',apply:'저장하기',rowsN:'상품 {n}개',off:'판매 중 아님',search:'SKU, 이름, 상품 ID',files:'파일 {n}개',
+   block:{same:'이미 올린 파일',stale:'더 새로운 파일이 있음 ({d})'},other:'{s} 파일로 보여요',noneY:'아직 마켓 상품이 없어요. 벌크 엑셀을 올려 주세요.',confirm:'연결 확인',undo:'확인 취소',by:'확인한 사람',pid:'상품 ID',vid:'옵션 ID',sku:'마켓 SKU',pick:'이을 LG 제품',
+   why:{MISSING_SKU:'파일에 SKU 가 없음',SEVERAL:'맞는 LG 제품이 여럿',REPLACED:'LG 제품이 교체됐을 수 있음',OTHER_SKU:'모델은 같고 SKU 가 다름',NOT_FOUND:'이 SKU 의 LG 제품이 없음',CONFIRMED:'사람이 확인함'}},
   probT:'확인할 행',runs:'그래도 크롤함',more:'외 {n}행',nothing:'크롤할 행 없음',
   stop:'멈추기',resume:'이어하기',retry:'실패만 다시',result:'결과 엑셀',back:'← 전체 목록',
   added:'추가',recrawled:'다시 크롤',skipped:'건너뜀',failed:'실패',invalid:'실행 안 함',queued:'대기',runningR:'크롤 중',left:'남음',
@@ -54,7 +85,7 @@ const TX={
   fail:{not_product:'LG.com 제품 페이지가 아님',unreachable:'LG.com 응답 없음',busy:'서버가 바쁨',incomplete:'페이지가 너무 김',declined:'크롤할 수 없는 페이지',stopped:'크롤이 멈춤',setup:'크롤 설정이 안 됨',unknown:'문제가 생김'},
   cRow:'행',cModel:'Model',cUrl:'LG.com URL',cRes:'결과',cWhy:'이유',
   reason:{bad_url:'웹 주소가 아님',not_lg:'www.lg.com 주소가 아님',no_country:'URL 에 나라 경로가 없음',not_clia_corp:'CLIA 법인이 아닌 나라',not_product:'LG.com 제품 주소가 아님',dup:'위 행과 같은 URL',no_url:'URL 이 비어 있음',model_mismatch:'Model 이 URL 과 다름',exists:'이미 CLIA 에 있음'},
-  e:{no_file:'엑셀 파일을 골라 주세요.',not_xlsx:'.xlsx 파일이 아니에요.',empty:'행이 없어요. 양식을 써 주세요.',too_many:'행이 너무 많아요: {rows}행. 한 번에 {max}행까지.',preview_expired:'확인 시간이 지났어요. 파일을 다시 확인해 주세요.',fail:'문제가 생겼어요. 다시 해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.'}},
+  e:{no_file:'엑셀 파일을 골라 주세요.',not_xlsx:'.xlsx 파일이 아니에요.',empty:'행이 없어요. 양식을 써 주세요.',too_many:'행이 너무 많아요: {rows}행. 한 번에 {max}행까지.',preview_expired:'확인 시간이 지났어요. 파일을 다시 확인해 주세요.',fail:'문제가 생겼어요. 다시 해 주세요.',forbidden:'관리자만 쓸 수 있어요.',login_required:'관리자로 로그인해 주세요.',too_big:'파일이 너무 커요.',bad_date:'목록 기준일을 확인해 주세요.',no_sheet:'Model Management 파일이 아니에요. 없는 칸: {missing}',bad_key:'{row}행에 나라나 Model ID 가 없어요.',dup_key:'{row}행이 겹쳐요: {site} · {id}',not_market:'Shopee · Lazada · TikTok Shop 벌크 엑셀이 아니에요.',no_list:'이 나라의 PIM 데이터를 먼저 올려 주세요.',link_changed:'연결이 바뀌었어요. 화면을 새로 고쳐 주세요.',warming_up:'서버가 준비 중이에요. 잠시 뒤 다시 해 주세요.',nothing_to_apply:'바꿀 목록이 없어요.',nothing_to_run:'등록할 제품이 없어요. 단계가 바뀌었을 수 있어요.',not_clia_corp:'아직 CLIA 에서 크롤할 수 없는 나라예요.'}},
 };
 const CORPS={uk:'LGEUK · United Kingdom',de:'LGEDE · Germany',th:'LGETH · Thailand',sg:'LGESG · Singapore',sa:'LGESJ · Saudi Arabia'};
 const qs=new URLSearchParams(location.search);
@@ -88,7 +119,8 @@ async function list(){
 function show(id){qs.set('id',id);history.replaceState(null,'','?'+qs.toString());detail();}
 async function detail(){
   clearTimeout(POLL);const id=qs.get('id');
-  if(!id){$('detail').innerHTML='';$('listCard').hidden=false;list();return;}
+  if(!id){$('detail').innerHTML='';view();return;}
+  VIEW='runs';drawViews();$('models').hidden=$('market').hidden=$('files').hidden=true;
   let j;try{j=await api('/api/v1/admin/imports/'+encodeURIComponent(id));}catch(e){$('detail').innerHTML=`<p class="clia-err">${esc(errText(e))}</p>`;return;}
   $('listCard').hidden=true;
   const c=j.counts,left=c.queued+c.running,live=j.status==='running'||j.status==='paused';
@@ -99,17 +131,204 @@ async function detail(){
   if(!TABS.some(([k])=>k===TAB))TAB='all';
   const inTab=r=>TAB==='all'||(TAB==='queued'?r.state==='queued'||r.state==='running':r.state===TAB);
   const sub=[`${doneOf(c)} / ${c.total}`,live&&left?fill(T.leftT,{t:dur(j.etaSec)}):''].filter(Boolean).join(' · ');
-  $('detail').innerHTML=`<div class="clia-card clia-card-flush">
+  $('detail').innerHTML=`<div>
   <div class="clia-card-hd"><b>${esc(j.file||j.id)}</b><span>${esc([corpsOf(j),fmt.format(new Date(j.createdAt)),j.by?j.by.name||j.by.email:'',sub,note].filter(Boolean).join(' · '))}</span></div>
   <div class="wbar"><button class="clia-link" type="button" id="bBack">${esc(T.back)}</button><span class="clia-st ${PILL[j.status]||''}">${esc(T.st[j.status]||j.status)}</span><span class="clia-err" id="dErr" role="alert"></span><span class="sp"></span>${acts}</div>
   <div class="wtabs" role="tablist">${TABS.map(([k,v])=>`<button class="tab${TAB===k?' on':''}" type="button" role="tab" aria-selected="${TAB===k}" data-tab="${k}">${esc(k==='queued'?T.left:T[k])}<b>${v}</b></button>`).join('')}</div>
   <table class="lt"><thead><tr><th>${esc(T.cRow)}</th><th>${esc(T.corp)}</th><th>${esc(T.cModel)}</th><th>${esc(T.cRes)}</th><th>${esc(T.cWhy)}</th></tr></thead><tbody>
    ${j.rows.filter(inTab).map(r=>`<tr><td>${r.row}</td><td>${esc((r.corp||'').toUpperCase()||'—')}</td><td><b>${esc(r.model||'—')}</b><div class="lt-sub" title="${esc(r.url)}">${esc(shortUrl(r.url))}</div></td><td><span class="clia-st ${RPILL[r.state]||''}">${esc(r.state==='running'?T.runningR:T[r.state]||r.state)}</span></td><td>${esc(r.state==='failed'?T.fail[r.code]||r.reason||r.code:T.reason[r.code]||'')}${r.warn?`<div class="lt-sub">${esc(T.reason[r.warn]||r.warn)}</div>`:''}</td></tr>`).join('')}</tbody></table></div>`;
   $('detail').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;detail();});
-  $('bBack').onclick=()=>{qs.delete('id');history.replaceState(null,'','?'+qs.toString());detail();};
+  $('bBack').onclick=()=>{qs.delete('id');history.replaceState(null,'','?'+qs.toString());go('runs');};
   const op=async(o)=>{try{await post(`/api/v1/admin/imports/${encodeURIComponent(j.id)}/${o}`);detail();}catch(e){$('dErr').textContent=errText(e);}};
   if($('bStop'))$('bStop').onclick=()=>op('stop');if($('bRes'))$('bRes').onclick=()=>op('resume');if($('bRetry'))$('bRetry').onclick=()=>op('retry');
   if(live)POLL=setTimeout(detail,3000);
+}
+// ── 화면 넷: 제품 목록 · 마켓 연결 · 등록 기록 · 파일 올리기 ──
+let VIEW=['runs','files','market'].includes(qs.get('view'))||qs.get('id')?(qs.get('id')?'runs':qs.get('view')):'models';
+const setQs=o=>{for(const [k,v] of Object.entries(o))v?qs.set(k,v):qs.delete(k);history.replaceState(null,'','?'+qs.toString());};
+function drawViews(){
+  $('views').innerHTML=Object.entries(T.views).map(([k,v])=>`<button class="tab${VIEW===k?' on':''}" type="button" role="tab" aria-selected="${VIEW===k}" data-view="${k}">${esc(v)}</button>`).join('');
+  $('views').querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>go(b.dataset.view));
+  $('up').hidden=VIEW!=='models';$('upM').hidden=VIEW!=='market';$('new').hidden=$('tpl').hidden=VIEW!=='runs';
+}
+function go(v){clearTimeout(POLL);clearTimeout(MPOLL);VIEW=v;setQs({view:v==='models'?'':v,id:''});$('detail').innerHTML='';view();}
+function view(){drawViews();$('models').hidden=VIEW!=='models';$('market').hidden=VIEW!=='market';$('files').hidden=VIEW!=='files';$('listCard').hidden=VIEW!=='runs';return VIEW==='runs'?list():VIEW==='files'?files():VIEW==='market'?market():models();}
+// ── 제품 목록 (단계별) ──
+const M=T.m,K=T.k,SPILL={NEW:'clia-st-ok',UPDATE:'clia-st-warn',RUN:'clia-st-pend',HOLD:'clia-st-off',SAME:'clia-st-pend'};
+let MM=null,D=null,SEL=new Set(),MPOLL=0,PG=1,WHY='',SEQ=0;
+const dFmt=new Intl.DateTimeFormat(L,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}),d1=t=>t?dFmt.format(new Date(t)):'—',num=n=>Number(n||0).toLocaleString(L);
+const siteSel=(id,site)=>`<select class="clia-input clia-select" id="${id}" aria-label="${esc(T.corp)}">${MM.sites.map(s=>`<option value="${esc(s.site)}"${s.site===site?' selected':''}>${esc(s.corp&&CORPS[s.corp]?CORPS[s.corp]+(s.site.length>2?' ('+s.site+')':''):s.site)}</option>`).join('')}</select>`;
+const curSite=()=>{const site=MM.sites.some(s=>s.site===qs.get('site'))?qs.get('site'):MM.sites[0].site;if(site!==qs.get('site'))setQs({site});return site;};
+const toLogin=e=>{if(e.status===401)location.href='/auth/?view=login&next='+encodeURIComponent(location.pathname+location.search);};
+async function models(){
+  try{MM=await api('/api/v1/admin/models');}catch(e){$('models').innerHTML=`<p class="empty">${esc(errText(e))}</p>`;return toLogin(e);}
+  if(!MM.sites.length){$('models').innerHTML=`<table class="lt"><tbody><tr><td class="empty">${esc(M.noLists)}</td></tr></tbody></table>`;return;}
+  const site=curSite();
+  $('models').innerHTML=`<div class="wbar">${siteSel('mS',site)}
+    <label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="mQ" autocomplete="off" placeholder="${esc(M.search)}" aria-label="${esc(M.search)}"></label>
+    <select class="clia-input clia-select" id="mY" aria-label="${esc(M.reasonsT)}" hidden></select><span class="sp"></span><button class="clia-btn primary" type="button" id="mGo" hidden></button></div>
+   <div class="wtabs" id="mT" role="tablist"></div><div id="mR"></div>`;
+  const reset=()=>{SEL.clear();PG=1;rows();};
+  $('mS').onchange=()=>{setQs({site:$('mS').value});WHY='';reset();};
+  let t=0;$('mQ').oninput=()=>{clearTimeout(t);t=setTimeout(reset,250);};
+  $('mY').onchange=()=>{WHY=$('mY').value;reset();};
+  $('mGo').onclick=register;
+  return rows();
+}
+async function rows(){
+  clearTimeout(MPOLL);if(VIEW!=='models'||!$('mR'))return;
+  const seq=++SEQ,stage=M.stage[qs.get('stage')]?qs.get('stage'):'',p=new URLSearchParams({site:qs.get('site'),stage,q:$('mQ').value,page:PG});if(stage==='HOLD'&&WHY)p.set('reason',WHY);
+  let d;try{d=await api('/api/v1/admin/models/rows?'+p);}catch(e){if(seq===SEQ&&$('mR'))$('mR').innerHTML=`<p class="empty">${esc(errText(e))}</p>`;return toLogin(e);}
+  if(seq!==SEQ||VIEW!=='models')return;   // 늦게 온 예전 답
+  D=d;PG=d.page;
+  $('mT').innerHTML=Object.entries(M.stage).map(([k,v])=>`<button class="tab${stage===k?' on':''}" type="button" role="tab" aria-selected="${stage===k}" data-stage="${k}">${esc(v)}<b>${num(k?d.counts[k]:d.counts.total)}</b></button>`).join('');
+  $('mT').querySelectorAll('[data-stage]').forEach(b=>b.onclick=()=>{setQs({stage:b.dataset.stage});WHY='';SEL.clear();PG=1;rows();});
+  $('mY').hidden=stage!=='HOLD';
+  if(stage==='HOLD')$('mY').innerHTML=`<option value="">${esc(M.why)}</option>`+Object.entries(d.why).sort((a,b)=>b[1]-a[1]).map(([k,n])=>`<option value="${k}"${WHY===k?' selected':''}>${esc(M.why_[k]||k)} (${num(n)})</option>`).join('');
+  const can=d.rows.filter(r=>r.run);
+  $('mR').innerHTML=`<table class="lt lt-fit"><thead><tr><th>${can.length?box('mAll',can.every(r=>SEL.has(r.id)),M.all):''}</th><th>${esc(M.cP)}</th><th>${esc(M.cS)}</th><th>${esc(M.cA)}</th><th>${esc(M.cC)}</th><th>${esc(M.cM)}</th></tr></thead><tbody>${d.rows.length?d.rows.map(r=>`<tr data-id="${esc(r.id)}"${SEL.has(r.id)?' class="sel"':''}><td>${r.run?box('',SEL.has(r.id),r.sku||r.id):''}</td><td><b>${esc(r.sku||r.model||r.id)}</b><div class="lt-sub">${esc(r.name||r.cat)}</div></td>
+     <td><span class="clia-st ${SPILL[r.stage]}">${esc(M.stage[r.stage])}</span>${note(r).map(x=>`<div class="lt-sub">${esc(x)}</div>`).join('')}</td><td>${esc(d1(r.aq))}</td><td>${esc(d1(r.crawled))}</td><td>${esc(r.on.map(c=>K.ch[c]).join(' · ')||'—')}</td></tr>`).join(''):`<tr><td colspan="6" class="empty">${esc(M.none)}</td></tr>`}</tbody></table>
+   <div class="wbar"><span class="clia-st clia-st-pend">${esc([fill(M.found,{n:num(d.found)}),fill(M.asOf,{d:d.date})].join(' · '))}</span><span class="sp"></span>${d.pages>1?`<button class="clia-btn" type="button" id="mP"${d.page>1?'':' disabled'}>${esc(M.prev)}</button><span>${esc(fill(M.page,{p:num(d.page),n:num(d.pages)}))}</span><button class="clia-btn" type="button" id="mN"${d.page<d.pages?'':' disabled'}>${esc(M.next)}</button>`:''}</div>`;
+  $('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const r=d.rows.find(x=>x.id===tr.dataset.id),c=tr.querySelector('input');
+    tr.onclick=e=>{if(!e.target.closest('.clia-check'))product(r);};if(c)c.onchange=()=>{c.checked?SEL.add(r.id):SEL.delete(r.id);tr.classList.toggle('sel',c.checked);if($('mAll'))$('mAll').checked=can.every(x=>SEL.has(x.id));goBtn();};});
+  if($('mAll'))$('mAll').onchange=()=>{for(const r of can)$('mAll').checked?SEL.add(r.id):SEL.delete(r.id);
+    $('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const c=tr.querySelector('input');if(c){c.checked=SEL.has(tr.dataset.id);tr.classList.toggle('sel',c.checked);}});goBtn();};
+  if($('mP'))$('mP').onclick=()=>{PG--;rows();};if($('mN'))$('mN').onclick=()=>{PG++;rows();};
+  goBtn();
+  if(d.counts.RUN)MPOLL=setTimeout(rows,10000);   // 등록 중이면 단계가 저절로 바뀐다
+}
+const box=(id,on,label)=>`<span class="clia-check"><input type="checkbox"${id?` id="${id}"`:''}${on?' checked':''} aria-label="${esc(label)}"><span class="cb"></span></span>`;
+function note(r){
+  const n=[];
+  if(r.stage==='HOLD')n.push(M.why_[r.reasons[0]]||r.reasons[0]);
+  else if((r.stage==='NEW'||r.stage==='UPDATE')&&!r.run)n.push(D.corp?M.badUrl:M.noCorp);
+  if(r.work&&r.work.state==='failed')n.push(fill(M.failed,{r:T.fail[r.work.code]||T.fail.unknown}));
+  if(r.chg.length)n.push(fill(M.chg,{x:r.chg.map(k=>M.chgK[k]).join(' · ')}));
+  if(r.gone)n.push(M.gone);
+  return n;
+}
+const bulk=()=>['NEW','UPDATE'].includes(qs.get('stage'))?D.runnable:0;   // 고른 게 없으면 그 단계 모두 (검색 결과만)
+function goBtn(){const n=SEL.size||bulk();$('mGo').hidden=!n;$('mGo').textContent=fill(SEL.size?M.reg:M.regAll,{n:num(n)});}
+function register(){
+  const ids=SEL.size?[...SEL]:null,n=ids?ids.length:bulk(),run=Math.min(n,MM.max),q=$('mQ').value,site=D.site,stage=qs.get('stage');
+  open(`<h3 id="dT">${esc(M.regT)}</h3><dl class="clia-kv"><div><dt>${esc(T.corp)}</dt><dd>${esc(CORPS[D.corp]||site)}</dd></div><div><dt>${esc(M.regN)}</dt><dd>${num(run)}</dd></div><div class="on"><dt>${esc(T.eta)}</dt><dd>${esc(fill(T.etaP,{t:dur(run*MM.sec)}))}</dd></div></dl>
+   ${n>run?`<p>${esc(fill(M.regMax,{max:MM.max,left:num(n-run)}))}</p>`:''}<label class="clia-row"><span class="clia-check"><input type="checkbox" id="iN" checked><span class="cb"></span></span><span>${esc(T.notify)}</span></label>
+   <div class="clia-err" id="dE" role="alert"></div><div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn primary" type="button" id="bGo">${esc(M.go)}</button></div>`);
+  $('bX').onclick=close;
+  $('bGo').onclick=async()=>{$('bGo').disabled=true;try{const j=await post('/api/v1/admin/models/register',{site,...(ids?{ids}:{stage,q}),notify:$('iN').checked});SEL.clear();close();clearTimeout(MPOLL);show(j.id);}catch(e){$('dE').textContent=errText(e);$('bGo').disabled=false;}};
+}
+function product(r){
+  const kv=[[M.cS,M.stage[r.stage]],...r.reasons.map((x,i)=>[i?'':M.reasonsT,M.why_[x]||x]),...(r.repl.length?[[M.replT,r.repl.join(' · ')]]:[]),[M.id,r.id],[M.model,r.model],[M.cat,r.cat],[M.ean,r.ean],[M.cA,d1(r.aq)],[M.cC,d1(r.crawled)],[M.cM,r.on.map(c=>K.ch[c]).join(' · ')]].filter(([k,v])=>v);
+  open(`<h3 id="dT">${esc(r.sku||r.model||r.id)}</h3>${r.name?`<p>${esc(r.name)}</p>`:''}<dl class="clia-kv">${kv.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><div class="clia-err" id="dE" role="alert"></div>
+   <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button>${r.repl.length?`<button class="clia-btn" type="button" id="bC">${esc(M.confirm)}</button>`:''}${r.url?`<a class="clia-btn primary" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(M.open)}</a>`:''}</div>`);
+  $('bX').onclick=close;const site=D.site;
+  if($('bC'))$('bC').onclick=async()=>{$('bC').disabled=true;try{await post('/api/v1/admin/models/confirm',{site,id:r.id});close();rows();}catch(e){$('dE').textContent=errText(e);$('bC').disabled=false;}};
+}
+// ── 마켓 연결 ──
+let CH='',KS='',KP=1,KSEQ=0;
+const KPILL={MATCHED:'clia-st-ok',REVIEW:'clia-st-warn',UNMATCHED:'clia-st-off'};
+async function market(){
+  try{MM=await api('/api/v1/admin/models');}catch(e){$('market').innerHTML=`<p class="empty">${esc(errText(e))}</p>`;return toLogin(e);}
+  if(!MM.sites.length){$('market').innerHTML=`<table class="lt"><tbody><tr><td class="empty">${esc(M.noLists)}</td></tr></tbody></table>`;return;}
+  $('market').innerHTML=`<div class="wbar">${siteSel('kS',curSite())}<select class="clia-input clia-select" id="kC" aria-label="${esc(M.cM)}"><option value="">${esc(K.allCh)}</option>${Object.entries(K.ch).map(([k,v])=>`<option value="${k}"${CH===k?' selected':''}>${esc(v)}</option>`).join('')}</select>
+    <label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="kQ" autocomplete="off" placeholder="${esc(K.search)}" aria-label="${esc(K.search)}"></label></div>
+   <div class="wtabs" id="kT" role="tablist"></div><div id="kR"></div>`;
+  const reset=()=>{KP=1;links();};
+  $('kS').onchange=()=>{setQs({site:$('kS').value});reset();};$('kC').onchange=()=>{CH=$('kC').value;reset();};
+  let t=0;$('kQ').oninput=()=>{clearTimeout(t);t=setTimeout(reset,250);};
+  return links();
+}
+async function links(){
+  if(VIEW!=='market'||!$('kR'))return;
+  const seq=++KSEQ,p=new URLSearchParams({site:qs.get('site'),channel:CH,status:KS,q:$('kQ').value,page:KP});
+  let d;try{d=await api('/api/v1/admin/models/market/rows?'+p);}catch(e){if(seq===KSEQ&&$('kR'))$('kR').innerHTML=`<p class="empty">${esc(errText(e))}</p>`;return toLogin(e);}
+  if(seq!==KSEQ||VIEW!=='market')return;
+  KP=d.page;
+  $('kT').innerHTML=Object.entries(K.st).map(([k,v])=>`<button class="tab${KS===k?' on':''}" type="button" role="tab" aria-selected="${KS===k}" data-st="${k}">${esc(v)}<b>${num(k?d.counts[k]:d.counts.total)}</b></button>`).join('');
+  $('kT').querySelectorAll('[data-st]').forEach(b=>b.onclick=()=>{KS=b.dataset.st;KP=1;links();});
+  $('kR').innerHTML=`<table class="lt lt-mk"><thead><tr><th>${esc(K.cI)}</th><th>${esc(M.cM)}</th><th>${esc(K.cS)}</th><th>${esc(K.cG)}</th><th>${esc(K.cD)}</th></tr></thead><tbody>${d.rows.length?d.rows.map((r,i)=>`<tr data-i="${i}"><td><b>${esc(r.sku||r.pid)}</b><div class="lt-sub">${esc(r.name)}</div></td><td>${esc(K.ch[r.channel])}${r.live===false?`<div class="lt-sub">${esc(K.off)}</div>`:''}</td>
+     <td><span class="clia-st ${KPILL[r.status]}">${esc(K.st[r.status])}</span>${r.why==='SAME_SKU'?'':`<div class="lt-sub">${esc(K.why[r.why])}</div>`}</td><td>${esc(r.lg.slice(0,2).map(x=>x.sku||x.id).join(' · ')||'—')}${r.lg.length>2?`<div class="lt-sub">+${r.lg.length-2}</div>`:''}</td><td>${esc(r.date)}</td></tr>`).join(''):`<tr><td colspan="5" class="empty">${esc(d.counts.total?M.none:K.noneY)}</td></tr>`}</tbody></table>
+   <div class="wbar"><span class="clia-st clia-st-pend">${esc(fill(K.rowsN,{n:num(d.found)}))}</span><span class="sp"></span>${d.pages>1?`<button class="clia-btn" type="button" id="kP"${d.page>1?'':' disabled'}>${esc(M.prev)}</button><span>${esc(fill(M.page,{p:num(d.page),n:num(d.pages)}))}</span><button class="clia-btn" type="button" id="kN"${d.page<d.pages?'':' disabled'}>${esc(M.next)}</button>`:''}</div>`;
+  $('kR').querySelectorAll('tr[data-i]').forEach(tr=>{tr.onclick=()=>listing(d.rows[tr.dataset.i]);});
+  if($('kP'))$('kP').onclick=()=>{KP--;links();};if($('kN'))$('kN').onclick=()=>{KP++;links();};
+
+}
+function listing(r){
+  const kv=[[K.cS,K.st[r.status]+(r.why==='SAME_SKU'?'':' · '+K.why[r.why])],[K.by,r.by],[M.cM,K.ch[r.channel]],[K.sku,r.sku],[K.pid,r.pid],[K.vid,r.vid],[K.cD,r.date]].filter(([k,v])=>v),pick=r.status==='REVIEW'&&r.sku&&r.lg.length;
+  open(`<h3 id="dT">${esc(r.sku||r.pid)}</h3><p>${esc(r.name)}</p><dl class="clia-kv">${kv.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}${pick?'':r.lg.map(x=>`<div><dt>${esc(K.cG)}</dt><dd>${esc(x.sku||x.id)}</dd></div>`).join('')}</dl>
+   ${pick?`<div class="clia-field"><label for="kL">${esc(K.pick)}</label><select class="clia-input clia-select" id="kL">${r.lg.map(x=>`<option value="${esc(x.id)}">${esc([x.sku||x.id,x.name].filter(Boolean).join(' · '))}</option>`).join('')}</select></div>`:''}
+   <div class="clia-err" id="dE" role="alert"></div><div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button>${r.why==='CONFIRMED'?`<button class="clia-btn" type="button" id="bU">${esc(K.undo)}</button>`:''}${pick?`<button class="clia-btn primary" type="button" id="bL">${esc(K.confirm)}</button>`:''}</div>`);
+  $('bX').onclick=close;const site=qs.get('site');
+  const send=async(b,id)=>{b.disabled=true;try{await post('/api/v1/admin/models/market/link',{site,items:[{channel:r.channel,key:r.key,...(id?{id}:{})}]});close();links();}catch(e){$('dE').textContent=errText(e);b.disabled=false;}};
+  if($('bL'))$('bL').onclick=()=>send($('bL'),$('kL').value);if($('bU'))$('bU').onclick=()=>send($('bU'));
+}
+// ── 파일 올리기: PIM 데이터 · 마켓 벌크 엑셀 + 올린 기록 ──
+async function files(){
+  try{MM=await api('/api/v1/admin/models');}catch(e){$('files').innerHTML=`<p class="empty">${esc(errText(e))}</p>`;return toLogin(e);}
+  // 한 칸에 최신 날짜와 나라만 — 나라별 날짜 전체는 title 로
+  const latest=a=>{const by={};for(const [st,x] of a)(by[x.date]=by[x.date]||[]).push(st);const ds=Object.keys(by).sort().reverse();if(!ds.length)return [K.none,''];
+    const f=by[ds[0]];return [`${ds[0]} · ${f.length>2?fill(K.sitesN,{n:f.length}):f.join(', ')}${a.length>f.length?` +${a.length-f.length}`:''}`,ds.map(d=>`${d} (${by[d].join(', ')})`).join('\n')];};
+  const src=[['pim',K.pimS,latest(MM.sites.map(s=>[s.site,s]))],...Object.entries(K.ch).map(([c,n])=>[c,n,latest(Object.entries(MM.markets).filter(([s,m])=>m[c]).map(([s,m])=>[s,m[c]]))])];
+  // 올린 기록: 자료 · 기준일 · 법인이 같은 파일은 한 세트 (TikTok 이 나눠 내려준 Part01~03) — 누르면 파일이 펼쳐진다
+  const sets=[...MM.uploads.reduce((m,u)=>{const k=[u.kind,u.date,Object.keys(u.sites).sort()].join('|');return m.set(k,[...(m.get(k)||[]),u]);},new Map()).values()];
+  const rowsOf=us=>fill(M.rows,{n:num(us.reduce((a,u)=>a+Object.values(u.sites).reduce((b,x)=>b+x.rows,0),0))});
+  const upRow=(u,us,file,attr='')=>`<tr${attr}><td>${esc(fmt.format(new Date(u.at)))}</td><td>${esc(K.ch[u.kind]||K.pim)}</td><td>${file}<div class="lt-sub">${esc(rowsOf(us))}</div></td><td>${esc(u.date)}</td><td>${esc(Object.keys(u.sites).join(' · '))}</td><td>${esc([...new Set(us.map(x=>x.by).filter(Boolean))].join(', '))}</td></tr>`;
+  const name=u=>`<b>${esc(u.file||'—')}</b>`,byName=(a,b)=>String(a.file).localeCompare(String(b.file),undefined,{numeric:true});
+  const setRow=(us,i)=>us.length===1?upRow(us[0],us,name(us[0])):upRow(us[0],us,`<button class="set-b" type="button" data-set="${i}" aria-expanded="false"><b>${esc(fill(K.filesN,{n:us.length}))}</b></button>`,' class="set-r"')+[...us].sort(byName).map(u=>upRow(u,[u],name(u),` class="set-f" data-in="${i}" hidden`)).join('');
+  $('files').innerHTML=`<div class="upbar">${src.map(([k,n,[l,t]])=>`<div class="upc"><div class="upc-t" title="${esc(t)}"><b>${esc(n)}</b><span>${esc(l)}</span></div><button class="det-btn" type="button" data-up="${k}" aria-label="${esc(n)} ${esc(K.upBtn)}">${esc(K.upBtn)}</button></div>`).join('')}</div>
+   <div class="clia-card-hd"><b>${esc(K.hist)}</b></div>
+   <table class="lt"><thead><tr><th>${esc(M.when)}</th><th>${esc(K.cT)}</th><th>${esc(T.file)}</th><th>${esc(M.date)}</th><th>${esc(T.corp)}</th><th>${esc(M.by)}</th></tr></thead><tbody>${sets.length?sets.map(setRow).join(''):`<tr><td colspan="6" class="empty">${esc(K.none)}</td></tr>`}</tbody></table>`;
+  $('files').querySelectorAll('[data-set]').forEach(b=>{b.closest('tr').onclick=()=>{const on=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',on);$('files').querySelectorAll(`[data-in="${b.dataset.set}"]`).forEach(x=>{x.hidden=!on;});};});
+  $('files').querySelectorAll('[data-up]').forEach(b=>{b.onclick=b.dataset.up==='pim'?upPim:upMarket;});
+}
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
+const fileDate=n=>{const m=/(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?([0-2]\d|3[01])(?!\d)/.exec(n);return m?`${m[1]}-${m[2]}-${m[3]}`:'';};   // 파일 이름의 날짜
+// ── 마켓 벌크 엑셀 올리기: 나라 · 파일(여러 개) · 날짜 → 확인(마켓은 파일에서 알아봄) → 저장 ──
+async function upMarket(){
+  if(!MM)try{MM=await api('/api/v1/admin/models');}catch(e){return toLogin(e);}
+  open(`<h3 id="dT">${esc(K.up)}</h3>${MM.sites.length?`
+   <div class="clia-field"><label for="iS">${esc(K.site)}</label>${siteSel('iS',curSite())}</div>
+   <div class="clia-field"><label for="iFb">${esc(K.file)}</label><div class="clia-row"><button class="clia-btn" type="button" id="iFb">${esc(T.choose)}</button><span id="iFn">${esc(T.noFile)}</span></div><input id="iF" type="file" multiple hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+   <div class="clia-field"><label for="iD">${esc(K.date)}</label><input class="clia-input" type="date" id="iD" value="${today()}"></div>`:`<p>${esc(T.e.no_list)}</p>`}
+   <div id="pv"></div><div class="clia-err" id="dE" role="alert"></div>
+   <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn" type="button" id="bChk"${MM.sites.length?'':' hidden'}>${esc(M.check)}</button><button class="clia-btn primary" type="button" id="bGo" hidden>${esc(K.apply)}</button></div>`);
+  $('bX').onclick=close;if(!MM.sites.length)return;
+  let PV=[],own=false;const reset=()=>{PV=[];$('pv').innerHTML='';$('bGo').hidden=true;$('bChk').hidden=false;$('dE').textContent='';};
+  $('iFb').onclick=()=>$('iF').click();$('iS').onchange=reset;$('iD').onchange=()=>{own=true;reset();};   // 날짜는 파일마다 이름의 것 — 직접 바꾸면 모든 파일에 그 날짜
+  $('iF').onchange=()=>{own=false;const f=[...$('iF').files];$('iFn').textContent=f.length>1?fill(K.files,{n:f.length}):f.length?f[0].name:T.noFile;reset();const d=f.map(x=>fileDate(x.name)).filter(Boolean).sort().pop();if(d)$('iD').value=d;};
+  $('bChk').onclick=async()=>{const fs=[...$('iF').files];reset();
+    if(!fs.length||!$('iD').value){$('dE').textContent=fs.length?T.e.bad_date:T.e.no_file;return;}
+    const lock=on=>{if($('bChk')){$('bChk').disabled=$('iFb').disabled=$('iD').disabled=$('iS').disabled=on;$('bChk').textContent=on?T.checking:M.check;}},site=$('iS').value,out=[];
+    lock(true);
+    for(const f of fs){const date=!own&&fileDate(f.name)||$('iD').value;let r;try{r=await api(`/api/v1/admin/models/market/preview?file=${encodeURIComponent(f.name)}&site=${site}&date=${date}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});}catch(e){r={err:errText(e)};}
+      if(!$('pv'))return;out.push(r);
+      $('pv').insertAdjacentHTML('beforeend',`<dl class="clia-kv"><div class="on"><dt>${esc(f.name)}</dt><dd>${esc(r.err?'':K.ch[r.channel])}</dd></div>${r.err||r.block?`<div class="warn"><dt>${esc(r.err||fill(K.block[r.block],{d:r.was}))}</dt><dd></dd></div>`:`<div><dt>${esc(date)} · ${esc(fill(K.rowsN,{n:num(r.rows)}))}</dt><dd>${esc(['MATCHED','REVIEW','UNMATCHED'].filter(k=>r.counts[k]).map(k=>`${K.st[k]} ${num(r.counts[k])}`).join(' · '))}</dd></div>${r.other?`<div class="warn"><dt>${esc(fill(K.other,{s:r.other}))}</dt><dd></dd></div>`:''}`}</dl>`);}
+    lock(false);PV=out.filter(r=>r.token).map(r=>r.token);$('bChk').hidden=!!PV.length;$('bGo').hidden=!PV.length;};
+  $('bGo').onclick=async()=>{$('dE').textContent='';$('bGo').disabled=true;const site=$('iS').value;
+    try{await post('/api/v1/admin/models/market/apply',{tokens:PV});close();KP=1;KS='';CH='';setQs({site});go('market');}catch(e){$('dE').textContent=errText(e);$('bGo').disabled=false;}};
+}
+$('upM').onclick=upMarket;
+// ── LG 제품 목록 올리기: 파일 · 기준일 → 확인(나라별 단계 수) → 바꾸기 ──
+$('up').onclick=upPim;
+function upPim(){
+  open(`<h3 id="dT">${esc(M.up)}</h3>
+   <div class="clia-field"><label for="iFb">${esc(M.file)}</label><div class="clia-row"><button class="clia-btn" type="button" id="iFb">${esc(T.choose)}</button><span id="iFn">${esc(T.noFile)}</span></div><input id="iF" type="file" hidden accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></div>
+   <div class="clia-field"><label for="iD">${esc(M.date)}</label><input class="clia-input" type="date" id="iD"></div>
+   <div id="pv"></div><div class="clia-err" id="dE" role="alert"></div>
+   <div class="clia-modal-acts"><button class="clia-btn" type="button" id="bX">${esc(T.cancel)}</button><button class="clia-btn" type="button" id="bChk">${esc(M.check)}</button><button class="clia-btn primary" type="button" id="bGo" hidden>${esc(M.apply)}</button></div>`);
+  let PV=null;const reset=()=>{PV=null;$('pv').innerHTML='';$('bGo').hidden=true;$('bChk').hidden=false;$('dE').textContent='';};
+  $('bX').onclick=close;$('iFb').onclick=()=>$('iF').click();$('iD').onchange=reset;
+  $('iF').onchange=()=>{const f=$('iF').files[0];$('iFn').textContent=f?f.name:T.noFile;reset();const d=f&&fileDate(f.name);if(d)$('iD').value=d;};
+  $('bChk').onclick=async()=>{const f=$('iF').files[0];$('dE').textContent='';
+    if(!f||!$('iD').value){$('dE').textContent=f?T.e.bad_date:T.e.no_file;return;}
+    $('bChk').disabled=$('iFb').disabled=$('iD').disabled=true;$('bChk').textContent=T.checking;
+    try{PV=await api(`/api/v1/admin/models/preview?file=${encodeURIComponent(f.name)}&date=${$('iD').value}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f});if(!$('pv'))return;
+      $('pv').innerHTML=`<dl class="clia-kv">${PV.sites.map(s=>`<div${s.block?' class="warn"':''}><dt>${esc(s.site)} · ${esc(fill(M.rows,{n:num(s.rows)}))}</dt><dd>${s.block?esc(fill(M.block[s.block],{d:s.was})):esc(['NEW','UPDATE','HOLD','SAME'].filter(k=>s.counts[k]).map(k=>`${M.stage[k]} ${num(s.counts[k])}`).join(' · '))}</dd></div>`).join('')}</dl>`;
+      const ok=PV.sites.some(s=>!s.block);$('bChk').hidden=ok;$('bGo').hidden=!ok;}
+    catch(e){if($('dE'))$('dE').textContent=errText(e);}
+    finally{if($('bChk')){$('bChk').disabled=$('iFb').disabled=$('iD').disabled=false;$('bChk').textContent=M.check;}}};
+  $('bGo').onclick=async()=>{$('dE').textContent='';$('bGo').disabled=true;
+    try{await post('/api/v1/admin/models/apply',{token:PV.token});close();SEL.clear();PG=1;go('models');}catch(e){$('dE').textContent=errText(e);$('bGo').disabled=false;}};
 }
 // ── 새로 등록하기: 파일 → 확인(미리 보기) → 시작. 법인은 행마다 URL 로 ──
 let lastFocus=null;
@@ -148,11 +367,11 @@ $('new').onclick=()=>{
     catch(e){$('dE').textContent=errText(e);$('bGo').disabled=false;}};
 };
 (async()=>{CliaAdmin.mount({sec:'imports',lang:L});
-  document.title='CLIA · '+T.title;$('h').textContent=T.title;$('tpl').textContent=T.tpl;$('new').textContent=T.new;
+  document.title='CLIA · '+T.title;$('h').textContent=T.title;$('tpl').textContent=T.tpl;$('new').textContent=T.new;$('up').textContent=T.m.up;$('upM').textContent=T.k.up;
   [['cW','when'],['cC','corp'],['cF','file'],['cS','status'],['cP','progress'],['cB','by']].forEach(([id,k])=>$(id).textContent=T[k]);
-  const ls=list();   // 목록과 내 계정을 한꺼번에 (전엔 차례로)
+  const ls=Promise.resolve(qs.get('id')?(drawViews(),detail()):view()).finally(()=>CliaGate.ready('imports'));   // 목록과 내 계정을 한꺼번에 (전엔 차례로)
   try{const ME=await CliaGate.me();if(ME.user){const oc=u=>{ME.user={...ME.user,...u};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});};CliaAccount.mount($('av'),ME,{lang:L,onChange:oc});}}catch(_){}
-  await ls;if(qs.get('id'))detail();
+  await ls;
 })();
 </script>
 </body></html>
