@@ -1267,7 +1267,7 @@ function pdpSummaryHtml() {
   if (!u) return Promise.resolve('');
   return _summaryCache[u] || (_summaryCache[u] = fetch(API_BASE + '/api/v1/pdp-summary', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: u }),
-  }).then(async (x) => { const j = await x.json().catch(() => ({})); if (!x.ok || !j.html) throw new Error(j.error || 'HTTP ' + x.status); return j.html; })
+  }).then(async (x) => { const j = await x.json().catch(() => ({})); if (!x.ok || (!j.html && !j.whole)) throw new Error(j.error || 'HTTP ' + x.status); return j.html; })
     .catch((e) => { delete _summaryCache[u]; throw e; }));
 }
 async function copyHTML() {
@@ -1878,7 +1878,8 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !documen
 // 상품 설명 정보(Promotion · Product details · Delivery · After care · Returns): 허브의 같은 창을 허브에 열어 달라고 한다
 const inHub = () => window.parent !== window && !document.body.classList.contains('from-bulk');
 function openProductInfo() { try { window.parent.postMessage({ type: 'clia-open-listing', url: (document.getElementById('pdpUrl').value || '').trim() }, '*'); } catch (_) {} }
-(function () { const b = document.getElementById('btnInfo'); if (b && !inHub()) b.style.display = 'none'; if (inHub()) document.body.classList.add('in-hub'); })();
+// Singapore writes the product text on the hub product page, before this screen (2026-12-22) — no second entry here
+(function () { const b = document.getElementById('btnInfo'); if (b && (!inHub() || /lg\.com\/sg\//i.test(new URLSearchParams(location.search).get('url') || ''))) b.style.display = 'none'; if (inHub()) document.body.classList.add('in-hub'); })();
 // lg.com 원본 보기 — 크롤했던 lg.com 페이지 전체 캡처 (카드 목록 머리에 있던 버튼을 툴바로)
 function openFullPage() { const u = curUrl(); if (u && window.CLIACardList) CLIACardList.fullPopup(u, API_BASE); }
 function syncBulkBtn() {

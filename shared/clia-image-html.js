@@ -59,7 +59,7 @@
     // 요약 설명은 이미지와 동시에 요청 (처음 한 번은 AI 가 쓰는 시간이 걸리고, 이후엔 보관본)
     const summaryP = sUrl ? fetch((opts.apiBase || '') + '/api/v1/pdp-summary', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: sUrl }),
-    }).then(async (x) => { const j = await x.json().catch(() => ({})); if (!x.ok || !j.html) throw new Error(j.error || `HTTP ${x.status}`); return j; })
+    }).then(async (x) => { const j = await x.json().catch(() => ({})); if (!x.ok || (!j.html && !j.whole)) throw new Error(j.error || `HTTP ${x.status}`); return j; })
       : Promise.resolve(null);
     const slice = async () => {
       const r = await fetch((opts.apiBase || '') + '/api/v1/slice-html', {
@@ -91,7 +91,7 @@
       catch (e) { summaryErr = e.message; }
       const tail = lp.bottom ? '\n\n' + lp.bottom : '';
       const urls = (d.urls || []).slice(0, nUrls);
-      while (urls.length > 1 && (top + urls.join('\n') + tail).length > 3000) urls.pop();
+      while (urls.length > 1 && (top + urls.join('\n') + tail).length > (lp.max || 3000)) urls.pop();
       return { text: top + urls.join('\n') + tail, count: d.count, n: urls.length, kind: 'urls', summaryErr, ...set };
     }
     let text = d.html, summaryErr = '';

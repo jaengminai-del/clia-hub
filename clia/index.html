@@ -1052,6 +1052,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 .clia-hub .dt .dt-ext svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .clia-hub .dt .ch-section{border:0;margin:auto 0 0;padding:20px 0 0;}   /* 채널 버튼: 정보 아래, 아래 끝은 갤러리 줄과 같은 선 */
 .clia-hub .dt .ch-label{margin:0 0 8px;}
+.sgt-in{display:flex;align-items:center;gap:12px;}.sgt-in span{font-size:13px;font-weight:600;color:var(--clia-gray-600);}.sgt-in span.sgt-bad{color:var(--clia-warn,#B3261E);}.clia-hub .dt .sgt .ch-btn.ch-main{width:170px;flex:none;}.clia-hub .dt .sgt .ch-btn.ch-main::before{display:none;}
 .clia-hub .dt .ch-main-row{display:flex;flex-wrap:wrap;gap:10px;width:100%;margin:0;}.clia-hub .dt .ch-main-row .ch-btn.ch-main{width:170px;flex:none;}
 .dt-tabs{display:flex;gap:4px;border-bottom:1px solid var(--clia-gray-200,#E6E3DD);}
 .dt-tabs button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:6px;padding:10px 14px;margin-bottom:-1px;font-size:14px;font-weight:600;color:var(--clia-gray-600);border-bottom:2px solid transparent;}
@@ -1119,6 +1120,7 @@ body.no-build :is(#lxPin,.lx-ver-del,#ltNote,[onclick^="ltDraft("],[onclick^="lt
 .clia-hub .left.rq-on .lt td:nth-child(5),.clia-hub .left.rq-on .lt th:nth-child(5){width:152px;}
 .clia-hub .rq-on .lt .clia-btn{width:120px;padding:0;white-space:nowrap;opacity:1;}
 </style>
+<script src="clia-sgtext.js"></script><!-- Singapore product info text (2026-12-22) -->
 <script src="../shared/clia-flags.js"></script>
 <script src="/shared/unzip.js"></script>
 <script src="/shared/clia-nav.js"></script><!-- 왼쪽 메뉴 (2026-12-17) --><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
@@ -3092,6 +3094,7 @@ Object.assign(I18N.en,{
   'lt.top':'Top','lt.bottom':'Bottom','lt.editing':'Editing','lt.new':'New (unsaved)',
   'lt.saved':'Saved as v{v} — applied to eBay / Lazada content and Shopee text.','lt.tplSaved':'Template saved: {c} v{v}','lt.loadedTpl':'Template "{c}" loaded — save to apply to this product.',
   'lt.imported':'Imported from {s} — edit and save as a new version.','lt.drafted':'Product details drafted from LG.com — edit and save.','lt.pinned':'Now using v{v}.','lt.unpinned':'Now using the latest version.',
+  'lt.sgTitle':'PDP info','lt.sgOpen':'Write PDP info','lt.sgNeed':'{n} to write yourself','lt.sgDiff':'{n} different on lg.com','lt.sgSaved':'Saved','lt.sgNot':'Not saved yet',
   'lt.empty':'All fields are empty.','lt.fail':'Failed: ','lt.hint':'Lines starting with ● become bold headings, lines starting with - are indented. Empty fields are not added.','lt.dirty':'Unsaved changes','lt.discard':'Discard unsaved changes?',
 });
 Object.assign(I18N.de,{
@@ -3416,6 +3419,7 @@ function showDetail(p){
     <div class="dp-name" data-no-i18n>${p.nm}</div>
     <div class="dp-meta">${t('dp.model')}: <code>${p.id}</code><a class="dt-ext" href="${p.url}" target="_blank" rel="noopener">${t('dp.view').replace(/\s*[→←]\s*$/,'')}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></div>
     ${p.pr?`<div class="dp-price">${p.pr} ${p.op?'<del>'+p.op+'</del>':''}</div>`:''}
+    ${CliaSgText.row(p)}
     <div class="ch-section">
       <div class="ch-label">${t('dp.channel')}</div>
       <div class="ch-btns">
@@ -3454,6 +3458,7 @@ ${p.crawled?`<section class="dt-pane" id="sGeo" role="tabpanel">${geoHTML(p)}</s
   {const g=rp.querySelector('#sGeo .geo-num'),c=document.getElementById('sumGeo');if(c)c.textContent=g?g.textContent+' / 100':'—';const card=c&&c.closest('.sum-card');if(card&&g)card.classList.toggle('warn',+g.textContent<70);}
   geoForDetail(p);
   listingForDetail(p);
+  CliaSgText.detail(p);   // Singapore: the whole product text, before a marketplace (clia-sgtext.js)
 }
 let dtTabNow='sFeat';
 function dtTab(id){
