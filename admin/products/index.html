@@ -224,7 +224,7 @@ function note(r){
   return n;
 }
 const bulk=()=>{const s=qs.getAll('stage');return s.length&&s.every(x=>x==='NEW'||x==='UPDATE')?D.runnable:0;};   // 고른 게 없으면 걸러진 것 모두 (NEW · UPDATE 만 골랐을 때)
-function goBtn(){const n=SEL.size||bulk();$('mGo').hidden=!n;$('mGo').textContent=fill(SEL.size?M.reg:M.regAll,{n:num(n)});}
+function goBtn(){const n=SEL.size||bulk();$('mGo').hidden=!n;$('mN1').hidden=n===D.found&&n>0;$('mGo').textContent=fill(SEL.size?M.reg:M.regAll,{n:num(n)});}
 function register(){
   const ids=SEL.size?[...SEL]:null,n=ids?ids.length:bulk(),run=Math.min(n,MM.max),q=$('mQ').value,site=D.site,f=Object.fromEntries(MF.map(k=>[k,qs.getAll(k)]));
   open(`<h3 id="dT">${esc(M.regT)}</h3><dl class="clia-kv"><div><dt>${esc(T.corp)}</dt><dd>${esc(CORPS[D.corp]||site)}</dd></div><div><dt>${esc(M.regN)}</dt><dd>${num(run)}</dd></div><div class="on"><dt>${esc(T.eta)}</dt><dd>${esc(fill(T.etaP,{t:dur(run*MM.sec)}))}</dd></div></dl>
