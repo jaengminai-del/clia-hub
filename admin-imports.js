@@ -32,7 +32,6 @@ const MAX_ROWS = Math.max(1, +process.env.IMPORT_MAX_ROWS || 500);
 const MAX_MB = 5;
 const BLOCK_STREAK = 5;
 const PAUSE_MS = 30 * 60 * 1000;
-const SEC_PER_ROW = 29;   // 크롤 한 건 중앙값 (bulk-eta SEED) — 예상 시간
 const gapMs = () => (process.env.IMPORT_GAP_MS != null ? +process.env.IMPORT_GAP_MS : 3000 + Math.floor(Math.random() * 3000));
 const conc = () => require('./bulk-jobs').CRAWL_CONC || 2;
 
@@ -110,7 +109,9 @@ function check(rows) {
 /** 들어간 법인 (CLIA 법인 순서) */
 const corpsIn = (rows) => roles.CORPS.filter((c) => rows.some((r) => r.corp === c));
 const countBy = (rows, k) => rows.reduce((m, r) => { m[r[k]] = (m[r[k]] || 0) + 1; return m; }, {});
-const etaSec = (n) => Math.round((n * (SEC_PER_ROW + 4.5)) / conc());
+/** 제품 하나에 걸리는 초: (최근 크롤 중앙값 + 쉬는 시간 평균 4.5초) ÷ 동시 수 */
+const secPer = () => (require('./bulk-eta').recentCrawl() + 4.5) / conc();
+const etaSec = (n) => Math.round(n * secPer());
 
 // ── 작업 기록 ──
 const jobs = new Map();       // id → job (이 서버가 아는 것)
@@ -362,4 +363,4 @@ router.get('/api/v1/admin/imports/:id/result.xlsx', admin, async (req, res) => {
   res.set({ 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="clia-register-products-${corpsOfJob(j).join('-') || 'none'}-${j.id.slice(4)}.xlsx"` }).send(buf);
 });
 
-module.exports = { router, start, etaSec, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
+module.exports = { router, start, etaSec, secPer, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
