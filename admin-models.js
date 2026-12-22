@@ -244,7 +244,7 @@ router.get('/api/v1/admin/models', admin, wrap(async (req, res) => {
   if (!(await ready(res))) return;
   const idx = await getIndex();
   res.json({ sites: sortSites(Object.entries(idx.sites).map(([site, s]) => ({ site, corp: corpOf(site), date: s.date, at: s.at }))),
-    markets: idx.markets || {}, uploads: idx.uploads.slice(0, 30).map(({ sha, ...u }) => u), max: imports.MAX_ROWS, sec: imports.etaSec(1) });
+    markets: idx.markets || {}, uploads: idx.uploads.map(({ sha, ...u }) => u), max: imports.MAX_ROWS, sec: imports.etaSec(1) });
 }));
 
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9\u0E00-\u0E7F\uAC00-\uD7A3]/g, '');

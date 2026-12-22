@@ -560,6 +560,12 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .clia-admin .upc-t span { font-size: 12px; color: var(--clia-gray-500); }
 @media (max-width: 1100px) { .clia-admin .upbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .clia-admin .upc:nth-child(3) { border-left: 0; } .clia-admin .upc:nth-child(n+3) { border-top: 1px solid var(--clia-gray-100); } }
 @media (max-width: 640px) { .clia-admin .upbar { grid-template-columns: minmax(0, 1fr); } .clia-admin .upc { padding: 8px 14px; } .clia-admin .upc + .upc { border-left: 0; border-top: 1px solid var(--clia-gray-100); } }
+.clia-admin .set-r { cursor: pointer; }   /* 올린 기록: 같은 세트의 파일을 한 줄로 묶고, 누르면 펼친다 */
+.clia-admin .set-b { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.clia-admin .set-b::after { content: ''; width: 6px; height: 6px; margin-top: -3px; border: solid var(--clia-gray-500); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.clia-admin .set-b[aria-expanded=true]::after { margin-top: 3px; transform: rotate(225deg); }
+.clia-admin .set-f:not([hidden]) td { background: var(--clia-gray-50, #faf9f7); }
+.clia-admin .set-f td:nth-child(3) { padding-left: 28px; }
 .clia-admin .wbar .clia-select { width: auto; max-width: 100%; height: 36px; padding-block: 0; border-radius: 8px; font-size: 13px; }
 .ctlb { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 8px; background: #fff; color: var(--clia-gray-900); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .ctlb:hover:not(:disabled) { border-color: var(--clia-gray-600); }
