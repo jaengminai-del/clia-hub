@@ -3244,7 +3244,7 @@ function verifyFullshot(url, key, high = false) {   // high: 사람이 기다림
   });
 }
 
-function startFullshot(url, key, via = '', high = false) {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음) · high: 사람이 기다림 (2026-12-18)
+function startFullshot(url, key, via = '', high = false, mark = '') {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음) · high: 사람이 기다림 (2026-12-18)
   const fs = require('fs'), path = require('path');
   const { spawn } = require('child_process');
   const crawlerDir = path.join(__dirname, 'crawler-py');
@@ -3277,7 +3277,7 @@ function startFullshot(url, key, via = '', high = false) {   // via 'direct': �
       } catch (_) { fs.renameSync(tmpBoxes, boxesAbs); }
       require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.boxes.json`, fs.readFileSync(boxesAbs), 'application/json').catch((e) => console.warn('[fullshot] 위치 기록 버킷 업로드 실패', e.message)));
     } else fs.rmSync(boxesAbs, { force: true });   // 새 캡처(Firecrawl 등)에 맞지 않는 예전 위치 기록은 지운다
-    putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs) });
+    putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs), ...(mark ? { mark } : {}) });
     // lg.com 화면에 기능 섹션이 없는 제품 — 캡처가 끝나면 바로 위치 기록으로 판단 (lg-visibility.js, 검토 준비 · 분석을 기다리지 않음 — 2026-12-19)
     if (fs.existsSync(boxesAbs)) { try { require('./review').lgVisibilityFromShot(url, boxesAbs); } catch (e) { console.warn('[fullshot] 기능 섹션 확인 실패', e.message); } }
     fullshotJobs.set(key, { status: 'ready' });
@@ -3304,17 +3304,32 @@ async function fullshotStatus(url) {
   return { status: 'none', key };
 }
 
+// 크롤 단계 캡처: 페이지가 그대로면 있는 캡처를 둔다 (crawl-shot.js, 2026-12-22). 기록 · 파일을 못 읽으면 다시 찍는다
+async function sameShot(key, mark, slug) {
+  const fs = require('fs'), path = require('path');
+  try {
+    const fp = path.join(FULLSHOT_DIR, `${key}.boxes.json`);
+    const buf = fs.existsSync(fp) ? fs.readFileSync(fp) : await sliceStore.getBuffer(`media-fullshot/${key}.boxes.json`);
+    const mirror = JSON.parse(fs.readFileSync(path.join(__dirname, 'crawler-py', 'out', path.basename(String(slug)), 'mirror.json'), 'utf8'));
+    return require('./crawl-shot').decide({ mark, mirror, meta: await fullshotMeta(key), boxes: buf && JSON.parse(buf.toString('utf8')), bytes: fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size });
+  } catch (e) { return { keep: false, why: 'no record' }; }
+}
 app.post('/api/v1/fullshot', async (req, res) => {
   // force: 있는 캡처도 다시 찍는다 (검토·승인 화면 「다시 캡처」 — 지연 로드가 덜 찍힌 캡처. 새 캡처가 성공해야 바뀐다)
   // bg: 미리 준비 · 크롤 단계 캡처 (아무도 기다리지 않음). 없으면 사람이 연 것 → lg.com 요청이 미리 준비 캡처보다 먼저 (lg-rate high 줄, 2026-12-18)
-  const { url, retry = false, force = false, via = '', verify = false, bg = false } = req.body || {};
+  const { url, retry = false, force = false, via = '', verify = false, bg = false, mark = '', slug = '' } = req.body || {};
   const high = !bg;
   if (!isLgUrl(url)) return res.status(400).json({ error: 'lg.com url required' });
   const st = await fullshotStatus(url);
   // verify: 기록 없는 예전 캡처의 주소만 확인 (찍지 않음)
   if (verify && st.status === 'ready' && !st.verified) { verifyFullshot(url, st.key, high); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high); return res.json({ status: 'pending', key: st.key }); }
+  let why;
+  if (force && mark && st.status === 'ready') {
+    const d = await sameShot(st.key, String(mark), slug); why = d.why;
+    if (d.keep) return res.json({ ...st, kept: true });
+  }
+  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high, String(mark || '')); return res.json({ status: 'pending', key: st.key, ...(why ? { why } : {}) }); }
+  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high, String(mark || '')); return res.json({ status: 'pending', key: st.key, ...(why ? { why } : {}) }); }
   res.json(st);
 });
 
