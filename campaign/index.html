@@ -44,7 +44,7 @@
 .mk-grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .mk-kvrow{display:flex;flex-wrap:wrap;gap:32px;align-items:center;margin:0}
 .mk-kvrow dt{font-size:12px;color:var(--clia-gray-500);margin:0 0 4px}.mk-kvrow dd{margin:0;font-size:14px;font-weight:700}
-.mk-ptag{display:inline-flex;background:var(--clia-gray-100);color:var(--clia-gray-600);border-radius:999px;padding:3px 10px;font-size:11px}
+.mk-ptag{display:inline-flex;background:var(--clia-gray-100);color:var(--clia-gray-600);border-radius:999px;padding:3px 10px;font-size:12px}
 .mk-log{display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.45;max-height:520px;overflow:auto}
 .mk-log .t{color:var(--clia-gray-500);font-size:12px}
 .rv-ha{font-weight:700}.rv-a-approve{color:#1E7F4F}.rv-a-request_changes{color:var(--clia-heritage)}
@@ -153,7 +153,7 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .mk-col .mk-next{margin-bottom:0}
 .mk-dot{width:10px;height:10px;border-radius:50%;background:var(--clia-gray-300);flex:none}.mk-dot.act{background:var(--clia-brand)}.mk-dot.ok{background:#22a05a}
 .mk-next .tx{flex:1;min-width:0}.mk-next .tx b{font-size:15px}.mk-next .tx span{display:block;color:var(--clia-gray-500);font-size:13px;margin-top:2px}
-.mk-new{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
+.mk-new{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em}
 .mk-hrow{display:flex;align-items:center;gap:16px;padding:14px 20px;border-top:1px solid var(--clia-gray-100)}
 .mk-hrow:first-child{border-top:0}.mk-hrow .nm{width:280px;flex:none;min-width:0}.mk-hrow .tx{flex:1;min-width:0;font-size:14px}.mk-hrow .tx span{display:block;color:var(--clia-gray-500);font-size:12.5px;margin-top:2px}
 /* ⋯ 메뉴 (7번) */
@@ -180,7 +180,7 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .mk-pickd{display:flex;flex-direction:column;gap:6px}.mk-pickd .mk-pick{flex:1}.mk-role[hidden]{display:none!important}.mk-pickd .clia-input{height:34px;font-size:13px}
 .mk-bell{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--clia-gray-200);background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .mk-bell svg{width:18px;height:18px;fill:none;stroke:var(--clia-gray-700);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.mk-bell b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.mk-bell b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:12px;line-height:18px;text-align:center}
 .mk-inbox{position:absolute;right:0;top:calc(100% + 8px);width:360px;max-height:460px;overflow:auto;background:#fff;border:1px solid var(--clia-gray-200);border-radius:12px;box-shadow:0 12px 32px rgba(38,38,38,.16);z-index:400}
 .mk-inbox .hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--clia-gray-100);position:sticky;top:0;background:#fff}
 .mk-inbox .hd b{flex:1;font-size:14px}
@@ -212,6 +212,19 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .hm-wait{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
 .hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-gray-500);font:400 var(--clia-text-md) var(--clia-font)}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Phones (2026-12-22): the menu is a row under the header (shared/clia-nav.js), so everything here gets the full width */
+@media (max-width:760px){
+.st-hd,.clia-page-hd{flex-wrap:wrap}.st-hd h2{font:700 24px/32px var(--clia-font)}
+.st-act{margin-left:0;align-items:flex-start}
+#app>*{max-width:100%}#app [style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}
+.mk-next{flex-wrap:wrap}.mk-kvrow{gap:16px 24px}
+.mk-inbox{position:fixed;top:64px;left:12px;right:12px;width:auto}
+body.mk-contents:not(.mk-solo):not(.mk-full) .mk-bbar{left:0;top:112px;overflow-x:auto}
+body.mk-contents:not(.mk-solo):not(.mk-full) #obsHost{left:0;top:168px}
+body.mk-contents:not(.mk-solo):not(.mk-full) .mk-drawer{top:168px}
+body.mk-contents .mk-drawer{width:min(360px,100vw)}
+body.mk-full .clia-rail{display:none}
+}
 </style>
 </head>
 <body class="clia-hub">
@@ -341,7 +354,7 @@ function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forE
 // 왼쪽 메뉴 = shared/clia-nav.js (모든 화면 같음). Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
 function railItems() {
   const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().reduce((a, c) => a + Object.values(c.contents).filter(x => x.status === 'in_review').length, 0) : 0) : count(CliaStatus.mine('producer'));   // = Home 의 Needs you 칸 (콘텐츠 수)
-  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
+  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n }, user: !!ME && !DEMO };
 }
 // Contents 서브 항목 키 = 빌더 종류. PDP 는 빌더 칸 없이 /clia/ 하나 (2026-12-17 장혁님: PDP builder 없앰)
 const navSub = r => r[0] === 'b' ? r[1] : null;

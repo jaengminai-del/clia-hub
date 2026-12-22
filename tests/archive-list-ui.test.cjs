@@ -193,7 +193,10 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
     const errors = []; pg.on('pageerror', (e) => errors.push(e.message));
     await pg.route(/slatic\.net|shopee\.co\.th/, (r) => r.fulfill({ status: 404, body: '' }));
     await pg.goto(`${base}/archive/?lang=${lang}&country=th&market=lazada`);
-    await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 6 && /\d/.test(document.getElementById('fix').textContent));
+    await pg.waitForFunction(() => document.querySelectorAll('.cd').length === 6 && !document.getElementById('selAll').hidden);
+    assert.deepEqual([await pg.$$eval('.cd .ck:checked', (c) => c.length), await pg.isDisabled('#fix')], [0, true], 'nothing is selected at first');
+    await pg.click('#selAll');
+    await pg.waitForFunction(() => /\d/.test(document.getElementById('fix').textContent));
     t.after(() => pg.close());
     return { pg, errors };
   };
@@ -206,7 +209,7 @@ test('PDP Clinic page: Live only, left panel (tiles · section cards), cards, on
     assert.deepEqual(await pg.$$eval('#tiles .st', (s) => s.map((x) => [x.dataset.g, x.querySelector('b').textContent])), [['fix', '6'], ['review', '1'], ['good', '0']], lang);
     assert.equal(await pg.textContent('#tiles [data-g="fix"] span'), tile, lang);
     assert.ok(await pg.$$eval('#tiles .st span', (s) => s.every((x) => x.scrollWidth <= x.clientWidth)), lang + ': tile label cut off');   // 좁은 칸에서도 자르지 않음
-    assert.equal(await pg.textContent('#fix'), fixB, lang);                                           // Needs fix 는 전부 선택된 채로 시작
+    assert.equal(await pg.textContent('#fix'), fixB, lang);                                           // after Select all
     assert.equal(await pg.textContent('#secs [data-p="nodesc"] span'), rail, lang);
     const GOOD = { en: ['Good', 'Undo'], ko: ['양호', '되돌리기'], th: ['ดี', 'เลิกทำ'], de: ['Gut', 'Rückgängig'], ar: ['جيد', 'تراجع'] }[lang];
     assert.deepEqual([await pg.textContent('#vwFix'), await pg.textContent('#vwGood'), await pg.textContent('#vwUndo')], [tile, ...GOOD], lang);   // 한 장 보기 맨 위 버튼

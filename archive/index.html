@@ -54,7 +54,7 @@ button,select,input{font:inherit;color:inherit}
 .ups th{position:sticky;top:0;background:#fff;text-align:start;font-weight:500;color:var(--g500);padding:9px 10px 7px;border-bottom:1px solid var(--line);white-space:nowrap}
 .ups td{padding:7px 10px;border-bottom:1px solid var(--g100);white-space:nowrap;color:var(--g700)}.ups tr:last-child td{border-bottom:0}
 .ups th.n,.ups td.n{text-align:end;width:1%}.ups td.n b{font-weight:600;color:var(--g900)}.ups td.d{color:var(--g900)}.ups td.w{color:var(--g500)}
-.ups td.f{max-width:520px;overflow:hidden;text-overflow:ellipsis;color:var(--g900)}.ups td.f i{font-style:normal;color:var(--g500);font-size:11.5px;margin-inline-start:6px}
+.ups td.f{max-width:520px;overflow:hidden;text-overflow:ellipsis;color:var(--g900)}.ups td.f i{font-style:normal;color:var(--g500);font-size:12px;margin-inline-start:6px}
 .ups tr.main td{background:var(--g50)}   /* 기준 엑셀 줄 (2026-12-09 — 고른 것, 없으면 가장 최근) */
 .ups td.f i.mn{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--g900);color:#fff;font-weight:600}
 .ups td.dl .dlw{display:inline-flex;align-items:center;gap:12px}
@@ -93,13 +93,13 @@ button,select,input{font:inherit;color:inherit}
 .body{flex:1;min-height:0;display:flex}
 .side{flex:none;width:300px;background:#fff;border-inline-end:1px solid var(--line);overflow-y:auto;padding:14px 14px 28px;display:flex;flex-direction:column;gap:12px}
 .side .tg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.side .tg.n4{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
-.tg.n4 .st{padding:6px 7px}.tg.n4 .st b{font-size:18px}.tg.n4 .st span{font-size:11px}
+.tg.n4 .st{padding:6px 7px}.tg.n4 .st b{font-size:18px}.tg.n4 .st span{font-size:12px}
 .st{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;text-align:start}
 .st b{font-size:20px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}.st span{font-size:12px;line-height:1.25;color:var(--g500);max-width:100%;overflow-wrap:break-word;hyphens:auto}   /* 좁은 칸에서 긴 이름(de 'Korrektur nötig')은 두 줄로 — 자르지 않는다 */
 .st.fx b{color:var(--heritage)}.st:hover{border-color:var(--g400)}.st.on{border-color:var(--g900);box-shadow:inset 0 0 0 1px var(--g900)}
 #secs{display:flex;flex-direction:column;gap:12px}
 .sec{border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.sec h3{margin:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--g700);border-bottom:1px solid var(--line)}
+.sec h3{margin:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--g700);border-bottom:1px solid var(--line)}
 .sec h3 i{width:8px;height:8px;border-radius:50%;background:var(--heritage);flex:none}.sec.better h3 i{background:var(--g400)}
 .sec h3 b{margin-inline-start:auto;font-size:13px;letter-spacing:0;color:var(--g900);font-variant-numeric:tabular-nums}
 .sec .rw{position:relative;display:flex;align-items:center;gap:10px;width:100%;height:42px;padding:0 14px;border:0;border-top:1px solid var(--line);background:none;cursor:pointer;text-align:start;font-size:14.5px}
@@ -126,7 +126,7 @@ button,select,input{font:inherit;color:inherit}
 .cm2{padding:7px 9px 8px;display:flex;flex-direction:column;gap:2px;min-width:0;border-top:1px solid var(--line)}
 .cm2 b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cm2 span{font-size:12px;color:var(--heritage);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm2 span.ok{color:var(--g500)}
-.cm2 em,.vcap em{font-style:normal;font-size:11px;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm2 em::before,.vcap em::before{content:'✓ ';color:var(--g700)}
+.cm2 em,.vcap em{font-style:normal;font-size:12px;color:var(--g500);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cm2 em::before,.vcap em::before{content:'✓ ';color:var(--g700)}
 /* PDP 를 위에서부터 (카드 · 상세 같은 그림) — 폭은 마켓 설명 폭(--W px) 기준으로 줄여서 */
 .pg{background:#fff;font-family:Roboto,'Helvetica Neue',Arial,'LINESeedSansTH',sans-serif;color:#222}
 .pg .t{padding:calc(var(--k) * 12px) calc(var(--k) * 16px);font-size:max(5px,calc(var(--k) * 14px));line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
@@ -188,7 +188,7 @@ button,select,input{font:inherit;color:inherit}
 .drop{position:fixed;inset:0;background:rgba(38,38,38,.35);display:flex;align-items:center;justify-content:center;z-index:50;pointer-events:none}
 .drop div{background:#fff;border-radius:14px;padding:22px 30px;font-size:15px;font-weight:600;border:2px dashed var(--g700)}
 
-body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-run #skUp,body.no-run .cd .ck,body.no-run .vbar,body.no-run [data-inc],body.no-run [data-pin],body.no-run select[data-x]{display:none!important}
+body.no-run #fix,body.no-run #selAll,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-run #skUp,body.no-run .cd .ck,body.no-run .vbar,body.no-run [data-inc],body.no-run [data-pin],body.no-run select[data-x]{display:none!important}
 </style>
 </head><body>
 <div class="top">
@@ -201,6 +201,7 @@ body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-
   <button class="btn" id="xlBtn" type="button" aria-controls="xl"></button>
   <input type="file" id="file" accept=".xlsx" hidden>
   <span class="data" id="notin" hidden></span>
+  <button class="btn" id="selAll" type="button" hidden></button>
   <button class="btn pri" id="fix" type="button" disabled></button>
   <button class="x" id="close" type="button" hidden aria-label="Close">✕</button>
 </div>
@@ -321,6 +322,14 @@ body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-
     th: { ex: 'ยกเว้น', exAct: 'ยกเว้น', target: 'ต้องปรับปรุง', again: 'กลับมา Live', inc: 'รวม', exFile: 'ยกเว้นจาก Excel', why: { local: 'ผลิตเองในประเทศ', obs: 'OBS / ค้าปลีกเท่านั้น', other: 'อื่นๆ' } },
     de: { ex: 'Ausgeschlossen', exAct: 'Ausschließen', target: 'Zu verbessern', again: 'Wieder live', inc: 'Einbeziehen', exFile: 'Aus Excel ausschließen', why: { local: 'Lokal erstellt', obs: 'Nur OBS / Handel', other: 'Andere' } },
     ar: { ex: 'مستبعد', exAct: 'استبعاد', target: 'للتحسين', again: 'نشط مجددًا', inc: 'تضمين', exFile: 'استبعاد من Excel', why: { local: 'محلي الصنع', obs: 'OBS / للبيع بالتجزئة فقط', other: 'أخرى' } } };
+  // Selection starts empty (2026-12-22): one button selects everything in the open Needs fix list, or clears
+  const TX4 = {
+    en: { fix0: 'Fix with CLIA', selAll: (n) => `Select all ${n}`, selNone: 'Clear selection' },
+    ko: { fix0: 'CLIA로 고치기', selAll: (n) => `${n}개 전체 선택`, selNone: '선택 해제' },
+    th: { fix0: 'แก้ด้วย CLIA', selAll: (n) => `เลือกทั้งหมด ${n}`, selNone: 'ล้างการเลือก' },
+    de: { fix0: 'Mit CLIA beheben', selAll: (n) => `Alle ${n} auswählen`, selNone: 'Auswahl aufheben' },
+    ar: { fix0: 'أصلح بـ CLIA', selAll: (n) => `تحديد الكل ${n}`, selNone: 'إلغاء التحديد' } };
+  for (const k of Object.keys(TX)) Object.assign(TX[k], TX4[k]);
   for (const k of Object.keys(TX)) { Object.assign(TX[k], TX3[k]); TX[k].tiles.excluded = TX3[k].ex; }
   const WHY = ['local', 'obs', 'other'];
   const L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L];
@@ -329,10 +338,10 @@ body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-
   // 왼쪽 메뉴 (2026-12-17 장혁님: 모든 화면 같은 메뉴, shared/clia-nav.js) — 따로 열었을 때만. 허브 위에 띄우면(embed) 없음
   if (!EMBED && window.CliaNav) {
     document.body.insertAdjacentHTML('afterbegin', '<nav class="clia-rail labeled clia-nav no-top"><div class="clia-rail-in" id="cliaNav"></div></nav>');
-    document.body.style.paddingInlineStart = '200px';
-    let show = {}, home = 0; const draw = () => window.CliaNav.mount(document.getElementById('cliaNav'), { cur: 'clinic', show: { ...show, clinic: true }, badges: { home } });
+    document.body.classList.add('clia-nav-side');
+    let show = {}, home = 0, user = false; const draw = () => window.CliaNav.mount(document.getElementById('cliaNav'), { cur: 'clinic', show: { ...show, clinic: true }, badges: { home }, user });
     draw();
-    ME_READY.then((m) => { if (!m) return; show = window.CliaNav.fromMe(m).show; draw(); if (m.user) window.CliaNav.loadTodo().then((n) => { home = n; draw(); }); });
+    ME_READY.then((m) => { if (!m) return; show = window.CliaNav.fromMe(m).show; user = !!m.user; draw(); if (m.user) window.CliaNav.loadTodo().then((n) => { home = n; draw(); }); });
   }
   const CHECK_POLL = 2000;   // 이미지를 뒤에서 재는 동안 확인 간격
   const $ = (id) => document.getElementById(id);
@@ -373,6 +382,7 @@ body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-
     $('tiles').classList.toggle('n4', tk.length === 4);
     $('tiles').innerHTML = tk.map((k) => `<button type="button" class="st${k === 'fix' ? ' fx' : ''}${S.group === k && !S.again ? ' on' : ''}" data-g="${k}" aria-pressed="${S.group === k && !S.again}"><b>${g[k] || 0}</b><span>${esc(T.tiles[k])}</span></button>`).join('');
     const r = (d.rail || {})[S.group] || {};
+    S.fixAll = S.group === 'fix' && !S.again ? (S.p ? r[S.p] || 0 : g.fix || 0) : 0; if (S.sel) fixBtn();
     const shown = new Set(d.railKeys || Object.values(RAIL).flat());   // 그 나라에 해당 없는 문제는 숨김 (CLINIC_RULES)
     S.notInLatest = new Set(d.notInLatest || []); S.live = (d.statuses || {}).live || 0; S.allN = Object.values(d.statuses || {}).reduce((x, y) => x + y, 0);
     // 글이 필수인 나라(TH): 'No text' 는 Missing 묶음에 (선택인 나라는 숨김)
@@ -415,16 +425,26 @@ body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-
   };
   $('secs').onclick = (e) => { const b = e.target.closest('[data-p]'); if (b) { S.p = S.p === b.dataset.p ? '' : b.dataset.p; load(); } };
 
-  // ── 선택 (Needs fix 는 처음에 전부 선택) ──
+  // ── Selection: starts empty (2026-12-22) · #selAll = everything in the open Needs fix list ──
   async function initSel() {
     const key = `${S.market}-${S.country}-${S.batch || ''}`;
     if (S.sel && S.selKey === key) return;
-    const p = query(); p.set('group', 'fix'); p.set('ids', '1');
-    let d; try { d = await api('/api/v1/archive/list?' + p); } catch (_) { d = { ids: [] }; }
-    S.sel = new Set(d.ids); S.selKey = key; fixBtn();
+    S.sel = new Set(); S.selKey = key; fixBtn();
   }
+  $('selAll').onclick = async () => {
+    if (S.sel && S.sel.size) S.sel.clear();
+    else {
+      const my = S.seq, p = query(); p.set('group', 'fix'); p.set('ids', '1'); if (S.p) p.set('p', S.p);
+      let d; try { d = await api('/api/v1/archive/list?' + p); } catch (e) { alert(e.message); return; }
+      if (my !== S.seq) return;
+      S.sel = new Set(d.ids);
+    }
+    $('lst').querySelectorAll('.cd .ck').forEach((c) => { c.checked = S.sel.has(c.closest('.cd').dataset.pid); });
+    fixBtn();
+  };
   const fixBtn = () => {
-    const n = S.sel ? S.sel.size : 0; $('fix').textContent = T.fixN(n); $('fix').disabled = !n;
+    const n = S.sel ? S.sel.size : 0; $('fix').textContent = n ? T.fixN(n) : T.fix0; $('fix').disabled = !n;
+    $('selAll').hidden = !n && !S.fixAll; $('selAll').textContent = n ? T.selNone : T.selAll(S.fixAll || 0);
     const m = S.sel && S.notInLatest ? [...S.sel].filter((x) => S.notInLatest.has(x)).length : 0;   // 고른 것 중 가장 최근 파일에 없는 것 (넘길 수 없다)
     $('notin').hidden = !m; $('notin').textContent = m ? T.notin(m) : '';
   };
@@ -835,7 +855,7 @@ body.no-run #fix,body.no-run #notin,body.no-run #up,body.no-run #upHint,body.no-
     catch (e) { V.busy = false; head(); alert((e.d && e.d.error) || e.message); return; }
     V.busy = false; V.changed = true;
     Object.assign(x, { vd: r.verdict, vdBy: r.vdBy, vdMine: !!r.vdBy, vdName: r.vdName, vdAt: r.vdAt, group: r.group });
-    if (S.sel) { if (r.group === 'fix') S.sel.add(x.pid); else S.sel.delete(x.pid); }   // Needs fix = Fix with CLIA 대상
+    if (S.sel && r.group !== 'fix') S.sel.delete(x.pid);   // only Needs fix can be fixed with CLIA
     head();
     if (!v) return;   // Undo: 그 장에 머문다
     setTimeout(() => { if ($('vw').hidden) return; if (V.i >= N - 1 || !go(1)) closeVw(); }, reduced() ? 0 : 220);

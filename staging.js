@@ -2,7 +2,7 @@
  * staging.js — staging 서버 표시 · 메일 안전장치 (2026-12-03)
  *
  * APP_ENV=staging 일 때만 (그 밖의 값 · 없음 = 운영, 아무것도 바꾸지 않는다):
- *   - 모든 화면(앱 폴더의 폴더 주소 · .html) 위 가운데에 작은 「STAGING」 표시 (clia-ui.css 토큰 --clia-warn · --clia-warn-soft)
+ *   - 모든 화면(앱 폴더의 폴더 주소 · .html) 맨 위 가장자리 가운데에 (제목 · 버튼을 가리지 않게, 2026-12-22) 작은 「STAGING」 표시 (clia-ui.css 토큰 --clia-warn · --clia-warn-soft)
  *     + <meta name="robots" content="noindex,nofollow">. 모든 응답에 X-Robots-Tag: noindex, nofollow · /robots.txt 는 Disallow: /
  *   - 메일: 받는 사람(to · cc · bcc)을 허용 도메인(MAIL_ALLOW_DOMAINS, 쉼표로 여러 개, 기본 hsad.co.kr · 하위 도메인 포함)만 남긴다.
  *     나머지는 보내지 않고 서버 로그에만 「[staging] mail held …」 (주소는 앞 3글자 + 도메인). 남는 사람이 없으면 Resend 를 부르지 않는다.
@@ -39,8 +39,8 @@ function guardMail(body) {
 
 // ── 화면 표시 · noindex ──
 const META = '<meta name="robots" content="noindex,nofollow">';
-const TAG = '<div id="cliaStaging" role="status" aria-label="Staging server" style="position:fixed;top:21px;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;'
-  + 'padding:0 10px;border-radius:999px;font:700 11px/20px var(--clia-font,-apple-system,\'Segoe UI\',sans-serif);letter-spacing:.08em;'
+const TAG = '<div id="cliaStaging" role="status" aria-label="Staging server" style="position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:2147483647;pointer-events:none;'
+  + 'padding:0 10px;border-radius:0 0 8px 8px;border-top:0!important;font:700 12px/16px var(--clia-font,-apple-system,\'Segoe UI\',sans-serif);letter-spacing:.08em;'
   + 'background:var(--clia-warn-soft,#FFF4F0);color:var(--clia-warn,#B4371F);border:1px solid var(--clia-warn-line,#FFD9CF)">STAGING</div>';
 function inject(html) {
   let s = String(html);
