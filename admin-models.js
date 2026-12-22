@@ -281,10 +281,22 @@ const list1 = (v) => (Array.isArray(v) ? v : v ? [v] : []).slice(0, 50).map(Stri
 const asked = (keys, get) => Object.fromEntries(Object.keys(keys).map((k) => [k, list1(get(k))]));
 const query = (req) => { const p = new URL(req.url, 'http://x').searchParams; return (k) => p.getAll(k).filter(Boolean); };
 const fits = (keys, f, x, on, skip) => Object.keys(keys).every((k) => k === skip || !(f[k] || []).length || keys[k](x, on).some((v) => f[k].includes(v)));
-/** 필터마다 값별 수: 다른 필터와 검색을 적용한 뒤의 수 — 그 값을 고르면 몇 개가 나오는지 */
+/** 화면의 한 줄 = 판매 모델 하나 (사은품 · 묶음은 SKU 만 다르다). 모델이 없으면 그 제품 하나 */
+const modelKey = (x) => (x.stage !== 'LOST' && skuOf(x.r.model)) || '|' + x.r.id;
+/** 모델마다 [대표, 나머지…]. 대표: 등록할 수 있는 것 → CLIA 에 있는 것 → 마켓에 있는 것 → 앞에 온(최근 발행) 것 */
+function byModel(rows, site, on) {
+  const m = new Map(), rank = (x) => (canRun(x, site) || x.stage === 'RUN' ? 0 : x.stage === 'SAME' ? 1 : x.page ? 2 : on.has(x.r.id) ? 3 : 4);
+  for (const x of rows) { const k = modelKey(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
+  return [...m.values()].map((a) => a.sort((x, y) => rank(x) - rank(y)));
+}
+/** 필터마다 값별 모델 수: 다른 필터와 검색을 적용한 뒤의 수 — 그 값을 고르면 몇 줄이 나오는지 */
 function facets(keys, rows, f, on) {
   const out = {};
-  for (const k of Object.keys(keys)) { const n = {}; for (const x of rows) if (fits(keys, f, x, on, k)) for (const v of new Set(keys[k](x, on))) n[v] = (n[v] || 0) + 1; out[k] = n; }
+  for (const k of Object.keys(keys)) {
+    const n = {};
+    for (const x of rows) if (fits(keys, f, x, on, k)) for (const v of keys[k](x, on)) (n[v] = n[v] || new Set()).add(x.r ? modelKey(x) : x);
+    out[k] = Object.fromEntries(Object.entries(n).map(([v, a]) => [v, a.size]));
+  }
   return out;
 }
 function search(rows, q, on) {
@@ -302,10 +314,13 @@ router.get('/api/v1/admin/models/rows', uploader, wrap(async (req, res) => {
   const all = [...judged, ...lost.map((l) => ({ r: { id: l.channel + '|' + l.key, sku: l.sku || l.pid, name: l.name }, stage: 'LOST', reasons: [], url: '' }))];   // LOST: 맞는 LG 제품이 없는 마켓 상품
   const found = search(all, req.query.q, on), hit = found.filter((x) => fits(FILTERS, f, x, on));
   hit.sort((a, b) => (a.stage === 'LOST') - (b.stage === 'LOST') || timeOf(b.r.aq) - timeOf(a.r.aq) || String(a.r.sku).localeCompare(String(b.r.sku)));
-  const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
-  res.json({ site, corp: corpOf(site), date: list.date, lg: lg.progress(site), counts: countOf(judged), facets: facets(FILTERS, found, f, on), found: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
-    rows: hit.slice((page - 1) * PAGE, page * PAGE).map((x) => ({ id: x.r.id, sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
-      stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work, link: linkOf(x, on), lg: x.stage === 'LOST' ? null : { is: lgOf(x), ...(x.lg || {}) }, mk: on.get(x.r.id) || [] })) });
+  const groups = byModel(hit, site, on);
+  const pages = Math.max(1, Math.ceil(groups.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
+  const show = (x) => ({ id: x.r.id, sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
+    stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work,
+    link: linkOf(x, on), lg: x.stage === 'LOST' ? null : { is: lgOf(x), ...(x.lg || {}) }, mk: on.get(x.r.id) || [] });
+  res.json({ site, corp: corpOf(site), date: list.date, lg: lg.progress(site), counts: countOf(judged), facets: facets(FILTERS, found, f, on), found: groups.length, skus: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
+    rows: groups.slice((page - 1) * PAGE, page * PAGE).map(([x, ...more]) => ({ ...show(x), more: more.map(show) })) });
 }));
 router.post('/api/v1/admin/models/register', admin, json, wrap(async (req, res) => {
   if (!(await ready(res))) return;

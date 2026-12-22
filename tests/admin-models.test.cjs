@@ -30,6 +30,7 @@ async function book(rows, head = HEAD) {
   const all = [head, ...rows.map((r) => head.map((h) => r[h]))], z = new JSZip();
   z.file('xl/workbook.xml', '<x:workbook/>');
   z.file('xl/worksheets/sheet1.xml', `<x:worksheet><x:sheetData>${all.map((r, i) => `<x:row r="${i + 1}">${r.map((v, c) => `<x:c r="${String.fromCharCode(65 + c)}${i + 1}" t="inlineStr"><x:is><x:t>${esc(v)}</x:t></x:is></x:c>`).join('')}</x:row>`).join('')}</x:sheetData></x:worksheet>`);
+  for (const f of Object.values(z.files)) f.date = new Date('2026-01-01T00:00:00Z');   // 같은 내용이면 언제 만들어도 같은 파일
   return z.generateAsync({ type: 'nodebuffer' });
 }
 async function setup(t, products = {}) {
@@ -165,6 +166,7 @@ const mbook = (head, rows) => book(rows.map((r) => Object.fromEntries(head.map((
   z.file('xl/worksheets/sheet1.xml', x);
   z.file('xl/workbook.xml', '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>');
   z.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+  for (const f of Object.values(z.files)) f.date = new Date('2026-01-01T00:00:00Z');   // 같은 내용이면 언제 만들어도 같은 파일
   return z.generateAsync({ type: 'nodebuffer' });
 });
 const mk = (call) => {
@@ -282,6 +284,20 @@ test('link: PIM, LG.com and marketplaces of one product by SKU, and listings wit
   assert.deepEqual(d.rows.slice(-2).map((r) => [r.stage, r.run, r.mk[0].why]).sort(), [['LOST', false, 'MISSING_SKU'], ['LOST', false, 'NOT_FOUND']]);
   assert.deepEqual((await call('/rows?site=TH&link=ALL&on=shopee')).json.rows.map((r) => [r.model, r.lg.is, r.lg.st]), [['OLED2', 'OK', 'ACTIVE']]);
   assert.deepEqual((await call('/rows?site=TH&q=10003')).json.rows.map((r) => r.model), ['W1']);   // 마켓 상품 ID 로도 찾는다
+});
+
+test('one row per model: the main SKU first, other SKUs under it, counts by model', async (t) => {
+  const { upload, call } = await setup(t, { a: clia('OLED1', '2026-11-20') });
+  const sku = (id, model, o) => row(id, { salesModelCode: model, ...o });
+  await upload([sku('GIFT', 'OLED1', { modelStatus: 'x', aemPublishDate: '2026-11-22' }), sku('OLED1', 'oled1'), sku('N1', 'M2', { modelStatus: 'x' }), sku('N2', 'M2'), sku('N3', 'M2'), row('ONE')], '2026-11-23');
+  const get = async (q = '') => { const d = (await call('/rows?site=TH' + q)).json; return [d.found, d.skus, d.runnable, Object.fromEntries(d.rows.map((r) => [r.id, r.more.map((x) => x.id)])), d.facets.stage]; };
+  const [found, skus, runnable, rows, stage] = await get();
+  assert.deepEqual([found, skus, runnable], [3, 6, 3]);
+  assert.deepEqual(rows.MDOLED1, ['MDGIFT']);
+  assert.deepEqual([...Object.entries(rows).find(([k]) => /N[123]$/.test(k))].flat().sort(), ['MDN1', 'MDN2', 'MDN3']);
+  assert.ok(!rows.MDN1, 'a held SKU is not the main one');
+  assert.deepEqual(stage, { SAME: 1, HOLD: 2, NEW: 2 });
+  assert.deepEqual((await get('&stage=HOLD'))[3], { MDGIFT: [], MDN1: [] });   // 거른 SKU 만
 });
 
 test('LG.com info: a page that could not be parsed is not checked yet, and old bad records are read again', async (t) => {

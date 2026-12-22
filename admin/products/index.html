@@ -45,7 +45,7 @@ const TX={
   f:{all:'All',none:'None',reset:'Clear filters'},views:{models:'Product list',runs:'Registrations',files:'Upload files'},
   m:{up:'Upload PIM data',cM:'Marketplaces',stage:{'':'All',NEW:'NEW',UPDATE:'UPDATE',RUN:'Registering',HOLD:'HOLD',SAME:'NO CHANGE',LOST:'NO LG PRODUCT'},noLists:'No product list yet. Upload the PIM data in Upload files.',none:'No products here',asOf:'List date {d}',search:'SKU, model, name or EAN',
    cP:'Product',cS:'Stage',cA:'PIM (publish date)',cG:'LG.com',cC:'Last crawled',crawl:'Crawled {d}',lgRun:'Checking LG.com {a} / {b}',lgIs:{OK:'On LG.com',DIFF:'Different SKU',NOSKU:'No SKU on page',NONE:'No page',WAIT:'Not checked yet'},lgSt:{ACTIVE:'On sale',DISCONTINUED:'Discontinued',SUSPENDED:'Suspended',HIDDEN:'Hidden'},lgSku:'LG.com SKU',lgAt:'LG.com checked',price:'LG.com price',cL:'Match',ln:{ALL:'MATCHED',REVIEW:'UNMATCHED',NO_LG:'NO LG.COM',NO_MARKET:'NO MARKETPLACE',PIM_ONLY:'PIM ONLY',WAIT:'CHECKING'},noCorp:'CLIA can’t crawl this country yet',badUrl:'No usable product URL',gone:'Not in the latest file',chg:'Changed: {x}',chgK:{sku:'SKU',url:'URL',ean:'EAN'},failed:'Last registration failed: {r}',
-   reg0:'Register products',reg:'Register {n} products',regT:'Register products',regN:'Products to crawl',regMax:'{max} at a time. {left} will be left for the next run.',go:'Start registration',page:'{p} / {n}',found:'{n} products',prev:'Previous',next:'Next',all:'Select this page',
+   reg0:'Register products',reg:'Register {n} products',regT:'Register products',regN:'Products to crawl',regMax:'{max} at a time. {left} will be left for the next run.',go:'Start registration',page:'{p} / {n}',found:'{n} models',skusN:'{n} SKUs',prev:'Previous',next:'Next',all:'Select this page',
    file:'PIM data: Model Management Excel (.xlsx)',date:'Date of the list',check:'Check the file',apply:'Update the list',rows:'{n} rows',block:{same:'Same file already uploaded',stale:'A newer list is in use ({d})',revision:'A different file with this date is in use'},
    open:'Open on LG.com',confirm:'This is a separate product. Release it.',replT:'Possibly replaces',reasonsT:'Why it is on hold',id:'Model ID',model:'Sales model',cat:'Category',ean:'EAN',when:'Uploaded',by:'By',
    why_:{SKU_MISSING:'No SKU',SKU_AMBIGUOUS:'SKU used by more than one product',NOT_ACTIVE:'Not active',SPEC_NOT_ASSIGNED:'Specs not assigned',AEM_NOT_PUBLISHED:'Not published on LG.com',PIM_SPEC_NOT_READY:'PIM specs not ready',AQ_INVALID:'Publish date missing or in the future',SOURCE_REPLACEMENT_REVIEW:'May replace another Model ID',AQ_REGRESSION:'Publish date went backwards'}},
@@ -69,7 +69,7 @@ const TX={
   f:{all:'전체',none:'없음',reset:'필터 초기화'},views:{models:'제품 목록',runs:'등록 기록',files:'파일 올리기'},
   m:{up:'PIM 데이터 올리기',cM:'마켓',stage:{'':'전체',NEW:'NEW',UPDATE:'UPDATE',RUN:'등록 중',HOLD:'HOLD',SAME:'NO CHANGE',LOST:'NO LG PRODUCT'},noLists:'아직 제품 목록이 없어요. ‘파일 올리기’에서 PIM 데이터를 올려 주세요.',none:'제품이 없어요',asOf:'목록 기준일 {d}',search:'SKU, 모델, 이름, EAN',
    cP:'제품',cS:'단계',cA:'PIM (발행일)',cG:'LG.com',cC:'마지막 크롤',crawl:'크롤 {d}',lgRun:'LG.com 확인 중 {a} / {b}',lgIs:{OK:'페이지 있음',DIFF:'SKU 가 다름',NOSKU:'페이지에 SKU 없음',NONE:'페이지 없음',WAIT:'확인 전'},lgSt:{ACTIVE:'판매 중',DISCONTINUED:'단종',SUSPENDED:'판매 중지',HIDDEN:'숨김'},lgSku:'LG.com SKU',lgAt:'LG.com 확인일',price:'LG.com 가격',cL:'매칭',ln:{ALL:'MATCHED',REVIEW:'UNMATCHED',NO_LG:'NO LG.COM',NO_MARKET:'NO MARKETPLACE',PIM_ONLY:'PIM ONLY',WAIT:'CHECKING'},noCorp:'아직 CLIA 에서 크롤할 수 없는 나라',badUrl:'쓸 수 있는 제품 주소가 없음',gone:'최신 파일에 없음',chg:'바뀜: {x}',chgK:{sku:'SKU',url:'URL',ean:'EAN'},failed:'지난 등록 실패: {r}',
-   reg0:'제품 등록하기',reg:'제품 {n}개 등록하기',regT:'제품 등록하기',regN:'크롤할 제품',regMax:'한 번에 {max}개까지. {left}개는 다음에 등록해 주세요.',go:'등록 시작',page:'{p} / {n}',found:'제품 {n}개',prev:'이전',next:'다음',all:'이 쪽 모두 고르기',
+   reg0:'제품 등록하기',reg:'제품 {n}개 등록하기',regT:'제품 등록하기',regN:'크롤할 제품',regMax:'한 번에 {max}개까지. {left}개는 다음에 등록해 주세요.',go:'등록 시작',page:'{p} / {n}',found:'모델 {n}개',skusN:'SKU {n}개',prev:'이전',next:'다음',all:'이 쪽 모두 고르기',
    file:'PIM 데이터: Model Management 엑셀 (.xlsx)',date:'목록 기준일',check:'파일 확인',apply:'목록 바꾸기',rows:'{n}행',block:{same:'이미 올린 파일',stale:'더 새로운 목록이 있음 ({d})',revision:'같은 날짜의 다른 파일이 이미 있음'},
    open:'LG.com 에서 열기',confirm:'다른 제품이 맞아요. 보류 풀기',replT:'교체했을 수 있는 제품',reasonsT:'보류 이유',id:'Model ID',model:'판매 모델',cat:'카테고리',ean:'EAN',when:'올린 시각',by:'올린 사람',
    why_:{SKU_MISSING:'SKU 없음',SKU_AMBIGUOUS:'여러 제품이 같은 SKU 를 씀',NOT_ACTIVE:'판매 중(Active)이 아님',SPEC_NOT_ASSIGNED:'스펙이 배정되지 않음',AEM_NOT_PUBLISHED:'LG.com 에 발행되지 않음',PIM_SPEC_NOT_READY:'PIM 스펙이 준비되지 않음',AQ_INVALID:'발행 시각이 없거나 미래임',SOURCE_REPLACEMENT_REVIEW:'다른 Model ID 를 교체한 것일 수 있음',AQ_REGRESSION:'발행 시각이 전보다 뒤로 감'}},
@@ -154,7 +154,7 @@ function go(v){FOPEN='';clearTimeout(POLL);clearTimeout(MPOLL);const VIEW0=VIEW;
 function view(){drawViews();$('models').hidden=VIEW!=='models';$('files').hidden=VIEW!=='files';$('listCard').hidden=VIEW!=='runs';return VIEW==='runs'?list():VIEW==='files'?files():models();}
 // ── 제품 목록 (단계별) ──
 const M=T.m,K=T.k,SPILL={NEW:'clia-st-ok',UPDATE:'clia-st-warn',RUN:'clia-st-pend',HOLD:'clia-st-off',SAME:'clia-st-pend',LOST:'clia-st-warn'};
-let MM=null,D=null,SEL=new Set(),MPOLL=0,PG=1,SEQ=0;
+let MM=null,D=null,SEL=new Set(),OPEN=new Set(),MPOLL=0,PG=1,SEQ=0;
 const dFmt=new Intl.DateTimeFormat(L,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}),d1=t=>t?dFmt.format(new Date(t)):'—',num=n=>Number(n||0).toLocaleString(L);
 const siteSel=(id,site)=>`<select class="clia-input clia-select" id="${id}" aria-label="${esc(T.corp)}">${MM.sites.map(s=>`<option value="${esc(s.site)}"${s.site===site?' selected':''}>${esc(s.corp&&CORPS[s.corp]?CORPS[s.corp]+(s.site.length>2?' ('+s.site+')':''):s.site)}</option>`).join('')}</select>`;
 const curSite=()=>{const site=MM.sites.some(s=>s.site===qs.get('site'))?qs.get('site'):MM.sites[0].site;if(site!==qs.get('site'))setQs({site});return site;};
@@ -200,19 +200,25 @@ async function rows(){
   D=d;PG=d.page;
   $('mN1').textContent=fill(M.found,{n:num(d.found)});
   filters('mF',[['link',M.cL,Object.entries(M.ln)],['stage',M.cS,Object.entries(M.stage).filter(([k])=>k)],['reason',M.reasonsT,Object.entries(M.why_)],['cat',M.cat,Object.keys(d.facets.cat).sort((a,b)=>(a==='-')-(b==='-')||a.localeCompare(b)).map(v=>[v,v==='-'?T.f.none:v])],['on',M.cM,[...Object.entries(K.ch),['-',T.f.none]]]],d.facets,()=>{SEL.clear();PG=1;rows();});
-  const can=d.rows.filter(r=>r.run);
-  $('mR').innerHTML=`<table class="lt lt-fit"><thead><tr><th>${can.length?box('mAll',can.every(r=>SEL.has(r.id)),M.all):''}</th><th>${esc(M.cP)}</th><th>${esc(M.cA)}</th><th>${esc(M.cG)}</th><th>${esc(M.cM)}</th><th>${esc(M.cL)}</th><th>${esc(M.cS)}</th></tr></thead><tbody>${d.rows.length?d.rows.map(r=>`<tr data-id="${esc(r.id)}"${SEL.has(r.id)?' class="sel"':''}><td>${r.run?box('',SEL.has(r.id),r.sku||r.id):''}</td><td><b>${esc(r.sku||r.model||r.id)}</b><div class="lt-sub">${esc(r.name||r.cat)}</div></td>
-     <td>${esc(d1(r.aq))}</td><td>${lgCell(r)}</td><td>${markets(r)}</td><td><span class="clia-st ${LPILL[r.link]||'clia-st-off'}">${esc(M.ln[r.link])}</span></td><td><span class="clia-st ${SPILL[r.stage]}">${esc(M.stage[r.stage])}</span>${note(r).map(x=>`<div class="lt-sub">${esc(x)}</div>`).join('')}</td></tr>`).join(''):`<tr><td colspan="7" class="empty">${esc(M.none)}</td></tr>`}</tbody></table>
+  const all=d.rows.flatMap(r=>[r,...r.more]),can=all.filter(r=>r.run),grp=r=>[r,...(r.more||[])].filter(x=>x.run),picked=r=>grp(r).length>0&&grp(r).every(x=>SEL.has(x.id));
+  // 한 줄 = 모델 하나. SKU 가 여럿이면 'SKU n개'를 눌러 펼친다 (올린 기록의 세트와 같은 모양). 대표 줄의 체크는 그 모델에서 등록할 수 있는 것 모두
+  const line=(r,up)=>`<tr data-id="${esc(r.id)}"${up?` data-up="${esc(up.id)}"${OPEN.has(up.id)?'':' hidden'}`:''} class="${[up?'set-f':'',picked(r)?'sel':''].filter(Boolean).join(' ')}"><td>${r.run?box('',picked(r),r.sku||r.id):''}</td><td><div class="lt-m"><span>${skuName(r)}</span>${!up&&r.more.length?` <button class="set-b" type="button" data-more="${esc(r.id)}" aria-expanded="${OPEN.has(r.id)}">${esc(fill(M.skusN,{n:r.more.length+1}))}</button>`:''}</div><div class="lt-sub">${esc(r.name||r.cat)}</div></td>
+     <td>${esc(d1(r.aq))}</td><td>${lgCell(r)}</td><td>${markets(r)}</td><td><span class="clia-st ${LPILL[r.link]||'clia-st-off'}">${esc(M.ln[r.link])}</span></td><td><span class="clia-st ${SPILL[r.stage]}">${esc(M.stage[r.stage])}</span>${note(r).map(x=>`<div class="lt-sub">${esc(x)}</div>`).join('')}</td></tr>`;
+  $('mR').innerHTML=`<table class="lt lt-fit"><thead><tr><th>${can.length?box('mAll',can.every(r=>SEL.has(r.id)),M.all):''}</th><th>${esc(M.cP)}</th><th>${esc(M.cA)}</th><th>${esc(M.cG)}</th><th>${esc(M.cM)}</th><th>${esc(M.cL)}</th><th>${esc(M.cS)}</th></tr></thead><tbody>${d.rows.length?d.rows.map(r=>line(r)+r.more.map(x=>line(x,r)).join('')).join(''):`<tr><td colspan="7" class="empty">${esc(M.none)}</td></tr>`}</tbody></table>
    <div class="wbar"><span class="clia-st clia-st-pend">${esc(fill(M.asOf,{d:d.date}))}</span>${d.lg?`<span class="clia-st clia-st-pend" role="status">${esc(fill(M.lgRun,{a:num(d.lg.done),b:num(d.lg.total)}))}</span>`:''}<span class="sp"></span>${d.pages>1?`<button class="clia-btn" type="button" id="mP"${d.page>1?'':' disabled'}>${esc(M.prev)}</button><span>${esc(fill(M.page,{p:num(d.page),n:num(d.pages)}))}</span><button class="clia-btn" type="button" id="mN"${d.page<d.pages?'':' disabled'}>${esc(M.next)}</button>`:''}</div>`;
-  $('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const r=d.rows.find(x=>x.id===tr.dataset.id),c=tr.querySelector('input');
-    tr.onclick=e=>{if(!e.target.closest('.clia-check'))r.stage==='LOST'?listing(r.mk[0]):product(r);};if(c)c.onchange=()=>{c.checked?SEL.add(r.id):SEL.delete(r.id);tr.classList.toggle('sel',c.checked);if($('mAll'))$('mAll').checked=can.every(x=>SEL.has(x.id));goBtn();};});
-  if($('mAll'))$('mAll').onchange=()=>{for(const r of can)$('mAll').checked?SEL.add(r.id):SEL.delete(r.id);
-    $('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const c=tr.querySelector('input');if(c){c.checked=SEL.has(tr.dataset.id);tr.classList.toggle('sel',c.checked);}});goBtn();};
+  const paint=()=>{$('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const c=tr.querySelector('input');if(c){c.checked=picked(all.find(x=>x.id===tr.dataset.id));tr.classList.toggle('sel',c.checked);}});if($('mAll'))$('mAll').checked=can.every(x=>SEL.has(x.id));goBtn();};
+  const pickAll=(a,on)=>{for(const x of a)on?SEL.add(x.id):SEL.delete(x.id);paint();};
+  $('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const r=all.find(x=>x.id===tr.dataset.id),c=tr.querySelector('input');
+    tr.onclick=e=>{if(!e.target.closest('.clia-check,.set-b'))r.stage==='LOST'?listing(r.mk[0]):product(r);};if(c)c.onchange=()=>pickAll(grp(r),c.checked);});
+  $('mR').querySelectorAll('[data-more]').forEach(b=>b.onclick=()=>{const id=b.dataset.more,o=!OPEN.has(id);o?OPEN.add(id):OPEN.delete(id);b.setAttribute('aria-expanded',o);$('mR').querySelectorAll('tr[data-up]').forEach(t=>{if(t.dataset.up===id)t.hidden=!o;});});
+  if($('mAll'))$('mAll').onchange=()=>pickAll(can,$('mAll').checked);
   if($('mP'))$('mP').onclick=()=>{PG--;rows();};if($('mN'))$('mN').onclick=()=>{PG++;rows();};
   goBtn();
   if(d.counts.RUN||d.lg)MPOLL=setTimeout(rows,d.counts.RUN?10000:30000);   // 등록 중이면 단계가 저절로 바뀐다
 }
 const box=(id,on,label)=>`<span class="clia-check"><input type="checkbox"${id?` id="${id}"`:''}${on?' checked':''} aria-label="${esc(label)}"><span class="cb"></span></span>`;
+/** SKU 에서 모델 부분만 진하게: **OLED65G6PSA**.ATM.EATH.TH.C */
+const skuName=r=>{const s=r.sku||'',m=r.model||'';return m&&s.toUpperCase().startsWith(m.toUpperCase())?`<b>${esc(s.slice(0,m.length))}</b><span class="lt-sfx">${esc(s.slice(m.length))}</span>`:`<b>${esc(s||m||r.id)}</b>`;};
 /** LG.com 칸: 판매 상태 · 문제가 있으면 그 이유 */
 const lgCell=r=>!r.lg?'—':r.lg.is==='DIFF'||r.lg.is==='NOSKU'?`<span class="clia-st clia-st-warn">${esc(M.lgIs[r.lg.is])}</span><div class="lt-sub">${esc(r.lg.sku||'')}</div>`:esc(r.lg.is==='OK'?M.lgSt[r.lg.st]||r.lg.st||M.lgIs.OK:M.lgIs[r.lg.is]);
 /** 마켓 칸: 마켓마다 한 줄 — 확인이 필요한 것만 표시를 붙인다 */
@@ -230,7 +236,7 @@ function note(r){
 }
 const runStages=()=>{const s=qs.getAll('stage'),a=['NEW','UPDATE'];return s.length?a.filter(x=>s.includes(x)):a;};   // 등록은 NEW · UPDATE 만
 const bulk=()=>D.runnable;   // 고른 게 없으면 걸러진 것 중 등록할 수 있는 것 모두
-function goBtn(){const n=SEL.size||bulk();$('mGo').disabled=!n;$('mN1').hidden=n===D.found&&n>0;$('mGo').textContent=n?fill(M.reg,{n:num(n)}):M.reg0;}
+function goBtn(){const n=SEL.size||bulk();$('mGo').disabled=!n;$('mN1').hidden=n===D.found&&n===D.skus&&n>0;$('mGo').textContent=n?fill(M.reg,{n:num(n)}):M.reg0;}
 function register(){
   const ids=SEL.size?[...SEL]:null,n=ids?ids.length:bulk(),run=Math.min(n,MM.max),q=$('mQ').value,site=D.site,f={...Object.fromEntries(MF.map(k=>[k,qs.getAll(k)])),stage:runStages()};
   open(`<h3 id="dT">${esc(M.regT)}</h3><dl class="clia-kv"><div><dt>${esc(T.corp)}</dt><dd>${esc(CORPS[D.corp]||site)}</dd></div><div><dt>${esc(M.regN)}</dt><dd>${num(run)}</dd></div><div class="on"><dt>${esc(T.eta)}</dt><dd>${esc(fill(T.etaP,{t:dur(run*MM.sec)}))}</dd></div></dl>
