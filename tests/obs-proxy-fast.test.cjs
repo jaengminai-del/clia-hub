@@ -112,3 +112,18 @@ test('browser without service workers (Claude app side panel): boot page goes on
   assert.match(page, /chrome\(r\);\n  if \(ME && ME\.canProduce\) warmObs\(\);/, 'Home warms the builder too');
   assert.match(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), /rootFallback\);[^\n]*\napp\.use\(require\('\.\/auth\/guard'\)/, 'before the guard');
 });
+
+test('lg.com pictures in the builders come from CLIA copies, other hosts still go to OBS (2026-12-22)', async (t) => {
+  const cache = require('../image-cache'), asked = [];
+  let fail = null;
+  t.mock.method(cache, 'get', async (u) => { asked.push(u); if (fail) throw fail; return { buf: Buffer.from('PIC'), type: 'image/png' }; });
+  const ask = (u) => fetch(base + '/obs/api/proxy-image?v=2&url=' + encodeURIComponent(u));
+  const lg = 'https://www.lg.com/content/dam/a.png', n = hits.length;
+  let r = await ask(lg);
+  assert.equal(r.status, 200); assert.equal(r.headers.get('content-type'), 'image/png'); assert.equal(await r.text(), 'PIC');
+  assert.deepEqual(asked, [lg]); assert.equal(hits.length, n, 'OBS not asked');
+  fail = Object.assign(new Error('gone'), { gone: true }); r = await ask(lg); assert.equal(r.status, 404);
+  fail = new Error('x'); r = await ask(lg); assert.equal(r.status, 502);
+  assert.equal(hits.length, n, 'a failed lg.com picture is not sent to OBS, which cannot get it either');
+  await ask('https://example.com/a.png'); assert.equal(hits.length, n + 1); assert.equal(asked.length, 3);
+});
