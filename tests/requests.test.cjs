@@ -574,7 +574,7 @@ test('screens: CLIA opens the ticket products with hub pieces; Review filters by
   assert.match(clia, /<div class="bulk-row" id="tkRow" style="display:none"><button class="clia-btn" type="button" id="tkView"><\/button><button class="clia-btn primary" type="button" id="tkSubmit"><\/button><\/div>/);
   assert.match(clia, /if\(curView==='ticket'\)return tkRows\(\);/);
   assert.doesNotMatch(clia, /\.tk[A-Z][a-zA-Z]*\s*\{|#tk[A-Z][a-zA-Z]*\s*\{/, 'no new CSS for the ticket row');
-  assert.match(fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8'), /SL_CORPS\.includes\(CORP\) && !TK_KEY\)/);
+  assert.match(fs.readFileSync(path.join(ROOT, 'clia', 'clia-auth.js'), 'utf8'), /SL_CORPS\.includes\(CORP\) && !TK_KEY && !REQ_KEY\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'review', 'index.html'), 'utf8'), /filter\(p=>!ts\|\|ts\.has\(p\.slug\)\)/);
   assert.match(fs.readFileSync(path.join(ROOT, 'approvals.js'), 'utf8'), /require\('\.\/requests-flow'\)\.onApprovals\(/);
 });

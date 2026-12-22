@@ -423,3 +423,45 @@ test('OBS embed page: gallery, banner and shop-in-shop open with ?embed=clia and
   assert.match(html, /falling back to page scripting/, 'OBS without embed still works');
   assert.match(html, /if \(UI\.obsEmbed\) return false;/, 'no Save for Later clicking in embed');
 });
+
+test('PDP: one HTML per product → send needs all → comment on a text → only that product is made again, the others are carried', async (t) => {
+  const { call } = await setup(t);
+  await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: NEW });
+  const B = '/api/v1/campaigns/REQ-1', html = (s) => Buffer.from(`<meta charset="utf-8">\n<div style="max-width:800px"><h2>${s}</h2><script>alert(1)</script></div>`);
+  const up = (slot, buf, kind = 'pdp') => call('POST', `${B}/contents/${kind}/draft?name=${slot}.html&slot=${slot}`, { as: 'u_eth', raw: buf });
+  assert.equal((await up('pc', html('x'), 'banner')).json.code, 'image_only', 'HTML only for PDP');
+  assert.equal((await up('other-model', html('x'))).json.code, 'html_only', 'not a product of this request');
+  assert.equal((await up('wm-fl12-c', Buffer.from('just words'))).json.code, 'html_only');
+  assert.equal((await up('wm-fl12-c', Buffer.from('<div>\0</div>'))).json.code, 'html_only', 'binary');
+  let r = await up('WM-FL12-C', html('Washer'));
+  assert.equal(r.status, 201);
+  let p = r.json.campaign.contents.pdp;
+  assert.deepEqual([p.items.map((x) => [x.model, x.state]), p.ready], [[['TV-OLED65-A', 'todo'], ['WM-FL12-C', 'added']], false]);
+  assert.equal((await call('POST', B + '/send', { as: 'u_eth', body: { kinds: ['pdp'] } })).json.code, 'pdp_incomplete');
+  p = (await up('tv-oled65-a', html('TV'))).json.campaign.contents.pdp;
+  assert.equal(p.ready, true);
+  // the file: never runs scripts on its own address
+  const f = await fetch(call.base + p.draft[0].url, { headers: { Cookie: call.cookie('u_mth') } });
+  assert.match(f.headers.get('content-type'), /^text\/html/);
+  assert.match(f.headers.get('content-security-policy'), /^sandbox; default-src 'none'/); assert.doesNotMatch(f.headers.get('content-security-policy'), /allow-scripts|script-src/);
+  assert.equal(f.headers.get('x-content-type-options'), 'nosniff');
+  r = await call('POST', B + '/send', { as: 'u_eth', body: { kinds: ['pdp'] } });
+  assert.deepEqual(r.json.campaign.contents.pdp.versions[0].files.map((x) => x.slot), ['tv-oled65-a', 'wm-fl12-c'], 'order of the request');
+  // comment on what was selected; bad targets are dropped, the comment stays
+  const say = (b) => call('POST', B + '/contents/pdp/comments', { as: 'u_mth', body: { f: 1, x: 12.345, y: 3.456, text: 'Write it in capitals', ...b } });
+  assert.equal((await say({ el: { kind: 'text', path: [0, 0], label: 'Washer', html: '<b>' } })).status, 201);
+  r = await say({ el: { kind: 'text', path: ['0', -1], label: 'x' } });
+  p = r.json.campaign.contents.pdp;
+  assert.deepEqual(p.versions[0].comments.map((m) => [m.x, m.y, m.el || null]), [[12.35, 3.46, { path: [0, 0], kind: 'text', label: 'Washer' }], [12.35, 3.46, null]]);
+  r = await call('POST', B + '/contents/pdp/review', { as: 'u_mth', body: { state: 'changes' } });
+  p = r.json.campaign.contents.pdp;
+  assert.deepEqual([p.items.map((x) => [x.state, x.n]), p.ready], [[['same', 0], ['fix', 2]], false]);
+  await up('tv-oled65-a', html('TV again'));
+  assert.equal((await call('POST', B + '/send', { as: 'u_eth', body: { kinds: ['pdp'] } })).json.code, 'pdp_incomplete', 'the commented product is not fixed');
+  await call('DELETE', `${B}/contents/pdp/draft/${(await call('GET', B, { as: 'u_eth' })).json.campaign.contents.pdp.draft[0].id}`, { as: 'u_eth' });
+  p = (await up('wm-fl12-c', html('WASHER'))).json.campaign.contents.pdp;
+  assert.deepEqual([p.items.map((x) => x.state), p.ready], [['same', 'added'], true]);
+  p = (await call('POST', B + '/send', { as: 'u_eth', body: { kinds: ['pdp'] } })).json.campaign.contents.pdp;
+  assert.deepEqual(p.versions[1].files.map((x) => x.slot), ['tv-oled65-a', 'wm-fl12-c']);
+  assert.equal(p.versions[1].files[0].id, p.versions[0].files[0].id, 'the TV is the same file'); assert.notEqual(p.versions[1].files[1].id, p.versions[0].files[1].id);
+});

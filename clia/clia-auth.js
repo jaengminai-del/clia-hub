@@ -76,11 +76,11 @@
     if (!active()) { paint(); return; }   // 계정으로 로그인했을 때만 역할별 메뉴 · 법인 바꾸기 (off 여도)
     // Home 숫자 (요청은 2026-12-17 Home 에 합침): 요청자(매니저) · 제작자(에디터) · 관리자만. 지금 내가 할 일 = Home 의 Needs you (CliaNav.todo)
     const KIND = { admin: 'admin', manager: 'manager', approver: 'manager', editor: 'editor', operator: 'editor' }, ck = KIND[ME.user.role];   // requests-flow.js KIND 와 같은 뜻
-    N.show.review = can('review.read') && REVIEW_PAGE_ON(); N.show.clinic = can('archive.read');
+    N.show.review = can('review.read') && REVIEW_PAGE_ON(); N.show.clinic = can('archive.read'); N.show.reviewer = window.CliaNav.fromMe(ME).show.reviewer;
     paint();
     if (ck && !N.asked) { N.asked = true; window.CliaNav.loadTodo().then((n) => { N.badges.home = n; paint(); }); }   // same number as Home (2026-12-21)
     const show = (el, on) => { if (el) el.style.display = on ? '' : 'none'; };
-    show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP) && !TK_KEY);   // 요청 티켓에서 열면 티켓 줄이 대신 (clia/index.html TK_KEY)
+    show($('bulkRow'), can('bulk.run') && SL_CORPS.includes(CORP) && !TK_KEY && !REQ_KEY);   // 요청 티켓에서 열면 티켓 줄이 대신 (clia/index.html TK_KEY)
     const crawl = document.querySelector('.crawl-url-row'); show(crawl, can('crawl'));
     document.body.classList.toggle('no-crawl', !can('crawl')); document.body.classList.toggle('no-build', !can('build'));   // view only: no delete, restore or save buttons (2026-12-21)
     const left = document.querySelector('.wrap > .left'); show(left, can('read'));

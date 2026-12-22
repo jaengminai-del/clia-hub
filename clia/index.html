@@ -1109,8 +1109,18 @@ body.no-build :is(#lxPin,.lx-ver-del,#ltNote,[onclick^="ltDraft("],[onclick^="lt
 .aplus-generate-btn,.ap-prev-dl,.apa-run-btn,.crwl-btn-primary,#aplusAutoGenBtn,#crwlDlBtn{background:var(--clia-brand) !important;color:#fff;box-shadow:none;transform:none;}
 .aplus-generate-btn:hover:not(:disabled),.ap-prev-dl:hover,.apa-run-btn:hover:not(:disabled),.crwl-btn-primary:hover:not(:disabled){background:var(--clia-brand-hover) !important;box-shadow:none;transform:none;}
 .aplus-generate-btn:disabled,.crwl-btn-primary:disabled{background:var(--clia-gray-300) !important;color:var(--clia-gray-600);}
+/* 요청의 PDP 만들기 (?req=, 2026-12-22): 이 목록의 버튼 · 입력은 모두 높이 36 · 글자 14 (버튼 크기 통일) */
+.clia-hub .rq-on .sbox,.clia-hub .rq-on .crawl-url-btn,.clia-hub .rq-on .clia-btn{box-sizing:border-box;height:36px;font:500 14px/20px var(--clia-font);}
+.clia-hub .rq-on .sbox{font-weight:400;}
+.clia-hub .rq-on .crawl-url-btn{padding:0 16px;}
+.clia-hub .left.rq-on .lt td{padding-top:12px;padding-bottom:12px;}
+.clia-hub .left.rq-on .lt td:first-child{padding-left:24px;}.clia-hub .left.rq-on .lt td:last-child{padding-right:24px;}
+.clia-hub .left.rq-on .lt td:nth-child(4),.clia-hub .left.rq-on .lt th:nth-child(4){width:84px;}
+.clia-hub .left.rq-on .lt td:nth-child(5),.clia-hub .left.rq-on .lt th:nth-child(5){width:152px;}
+.clia-hub .rq-on .lt .clia-btn{width:120px;padding:0;white-space:nowrap;opacity:1;}
 </style>
 <script src="../shared/clia-flags.js"></script>
+<script src="/shared/unzip.js"></script>
 <script src="/shared/clia-nav.js"></script><!-- 왼쪽 메뉴 (2026-12-17) --><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
 <script src="../shared/clia-card-edit.js"></script>
 <script src="../shared/clia-zoom-bar.js"></script>
@@ -1202,8 +1212,8 @@ window.CLIA_NAV=window.CLIA_NAV||{show:{},badges:{},labels:{}};
 function paintRail(){
   if(!window.CliaNav||!document.getElementById('rail'))return;
   const N=window.CLIA_NAV,sl=SL_CORPS.includes(CORP),lang=encodeURIComponent(document.documentElement.lang||'en');
-  CliaNav.mount(document.getElementById('rail'),{cur:'contents',sub:'pdp',labels:N.labels,badges:N.badges,
-    show:{clinic:sl&&N.show.clinic!==false,admin:!!N.show.admin},href:{admin:'/admin/accounts/?lang='+lang},
+  CliaNav.mount(document.getElementById('rail'),{cur:N.show.reviewer?null:'contents',sub:N.show.reviewer?null:'pdp',labels:N.labels,badges:N.badges,
+    show:{clinic:sl&&N.show.clinic!==false,admin:!!N.show.admin,reviewer:!!N.show.reviewer},href:{admin:'/admin/accounts/?lang='+lang},
     extra:REVIEW_PAGE_ON()&&sl&&N.show.review!==false?[{k:'review',l:'Review',title:t('review.tip'),after:'contents'}]:[],
     bottom:[{k:'guide',l:t('rail.guide')},{k:'logout',l:t('tb.logout')}],
     on:{'contents:pdp':()=>cliaGoHome(),clinic:()=>openArchive(),review:()=>openReview(),guide:()=>openContentGuide(),logout:()=>window.cliaLogout()}});
@@ -1221,6 +1231,8 @@ const CORPS={
 };
 // 요청 티켓에서 열면 (2026-12-04, /clia/?corp=th&ticket=CLIA-12 · requests 「하나씩 제작」): 그 법인으로 열고 그 티켓 제품만 따로 보인다
 const CLIA_Q=new URLSearchParams(location.search),TK_KEY=(CLIA_Q.get('ticket')||'').trim().slice(0,40);
+// Home 의 요청에서 PDP 를 만들러 오면 (/clia/?corp=th&req=REQ-3, 2026-12-22): 그 요청 제품만 목록에 · 제품마다 HTML 올리기 · 검토 보내기
+const REQ_KEY=(CLIA_Q.get('req')||'').trim().slice(0,40);
 {const c=(CLIA_Q.get('corp')||'').toLowerCase();if(CORPS[c])try{sessionStorage.setItem('clia_corp',c);}catch(e){}}
 let CORP=CORPS[sessionStorage.getItem('clia_corp')]?sessionStorage.getItem('clia_corp'):'uk';
 // 화면 언어 (2026-11-19 · 기본 영어 2026-12-03): 기본은 영어, 상단 국가 버튼으로 영어 ↔ 법인 언어를 바꾼다.
@@ -1490,7 +1502,7 @@ function applyCorpUI(){
   document.getElementById('prodSearch').placeholder=t('list.search');
   [['bulkShopee','shopee','Shopee'],['bulkLazada','lazada','Lazada'],['bulkTiktok','tiktok','TikTok Shop']].forEach(([id,k,ch])=>{const b=document.getElementById(id);b.textContent=t('bulk.'+k);b.title=t('bulk.tip',{ch});});
   document.getElementById('bulkTiktok').style.display=marketsOf(CORP).includes('tiktok')?'':'none';   // TikTok 벌크는 CORP_MARKETS 에 tiktok 이 있는 법인만
-  document.getElementById('bulkRow').style.display=SL_CORPS.includes(CORP)&&!TK_KEY?'':'none';   // 벌크 업로드는 Shopee/Lazada 법인 전용
+  document.getElementById('bulkRow').style.display=SL_CORPS.includes(CORP)&&!TK_KEY&&!REQ_KEY?'':'none';   // 벌크 업로드는 Shopee/Lazada 법인 전용
   paintRail();
   const u=sessionStorage.getItem('clia_user')||'';
   document.getElementById('tbAvatar').textContent=(u.replace(/[^\p{L}\p{N}]/gu,'').slice(0,2)||'JJ').toUpperCase();
@@ -2664,7 +2676,7 @@ function renderFilters(){
   if(curView==='md-only'&&!mdN)curView='all';
   const trN=trashRows().length;if(curView==='trash'&&!trN&&!trashKeep)curView='all';
   if(curView==='ticket'&&!TK)curView='all';
-  const tabs=[...(TK?[['ticket',TK.key,tkRows().length]]:[]),['all',t('tab.all'),all.length],['md-only',t('tab.md'),mdN],['trash',t('tab.trash'),trN]].filter(([k,,n])=>k==='all'||k==='ticket'||n||(k==='trash'&&curView==='trash'));
+  const tabs=[...(TK?[['ticket',TK.req?TK.summary:TK.key,tkRows().length]]:[]),['all',t('tab.all'),all.length],['md-only',t('tab.md'),mdN],['trash',t('tab.trash'),trN]].filter(([k,,n])=>k==='all'||k==='ticket'||n||(k==='trash'&&curView==='trash'));
   document.getElementById('viewTabs').innerHTML=tabs.map(([k,l,n])=>`<button class="tab${curView===k?' on':''}" role="tab" aria-selected="${curView===k}" data-tab="${k}"${k==='ticket'?` title="${fltEsc(TK.summary)}"`:''}>${fltEsc(l)}<b>${n}</b></button>`).join('');
   const rows=fltViewRows(),tree=fltTree(rows);
   const chev='<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
@@ -2730,7 +2742,8 @@ function renderList(){
     const s=curSearch;
     return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s);
   });
-  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td>${(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  const rq=curView==='ticket'&&TK&&TK.req;document.querySelector('.wrap .left').classList.toggle('rq-on',!!rq);
+  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="${p._ph?'rqNoInfo()':`sel('${p.id}')`}"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td>${rq?rqChip(p):(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${rq?rqBtn(p):p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
   if(!fp.length)tb.innerHTML=listEmpty();
   document.documentElement.classList.toggle('no-prod',!fp.length&&!selId);   // nothing to pick → hide "Select a product"
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
@@ -2750,11 +2763,12 @@ Object.assign(I18N.ar,{'tk.view':'عرض الطلب','tk.submit':'طلب الم�
   'tk.st.todo':'للتنفيذ','tk.st.in_progress':'قيد التنفيذ','tk.st.in_review':'قيد المراجعة','tk.st.changes_requested':'مطلوب تعديلات','tk.st.approved':'تمت الموافقة','tk.st.done':'تم'});
 var TK=null,tkTimer=0,tkSig='';   // var: 이 블록보다 먼저 도는 renderList 에서도 읽힌다
 const tkSlugs=()=>new Set(((TK&&TK.modelMatch)||[]).filter(m=>m.where==='clia'&&m.slug).map(m=>m.slug));
-function tkRows(){if(!TK)return [];const s=tkSlugs();return P.filter(p=>p._slug&&s.has(p._slug));}   // 라이브 목록 필터(liveShown)와 상관없이 티켓 제품은 다 보인다
+function tkRows(){if(!TK)return [];if(TK.req)return rqRows();const s=tkSlugs();return P.filter(p=>p._slug&&s.has(p._slug));}   // 라이브 목록 필터(liveShown)와 상관없이 티켓 제품은 다 보인다
 function tkState(p){const it=TK&&TK.production&&(TK.production.items||[]).find(x=>x.slug===p._slug);return it&&it.state!=='pending'?it.state:null;}
 function tkDraw(){
   const row=document.getElementById('tkRow'),meta=document.getElementById('tkMeta');
   if(!TK){row.style.display='none';meta.textContent='';return;}
+  if(TK.req)return rqDraw(row,meta);
   const due=TK.duedate?new Intl.DateTimeFormat(uiLang(),{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(TK.duedate+'T00:00:00Z')):'';
   const c=TK.crawl&&TK.crawl.left?t('tk.crawl',{d:TK.crawl.done,n:TK.crawl.total}):'';
   meta.textContent=[TK.key+' · '+t('tk.st.'+TK.status),c,due&&t('tk.due',{d:due}),TK.approver&&t('tk.approver',{n:TK.approver.displayName})].filter(Boolean).join(' · ');
@@ -2788,6 +2802,90 @@ if(TK_KEY){
     catch(_){tkLoad();}
   };
   window.addEventListener('load',()=>tkLoad());   // CRAWLER_API 는 뒤 스크립트 블록에서 정의된다
+}
+// ── 요청의 PDP 만들기 (?req=REQ-n, 2026-12-22 장혁님 — 이 Products 화면 그대로, 목록에 만들 제품만) ──
+//   제품마다 HTML 하나 (빌더의 ZIP 을 그대로 올려도 된다 — 안의 전체 HTML 을 꺼낸다). 상태는 서버가 센다 (campaigns-store.js pdpItems):
+//   To make · Added · n to fix (다시 올려야 함) · Same as v1 (고칠 것 없음 — 그대로 다시 간다). 수정 요청 글은 Home 에 보인다.
+Object.assign(I18N.en,{'rq.view':'View request','rq.send':'Send for review · v{n}','rq.sent':'Sent for review.','rq.need':'Add every product first.','rq.todo':'To make','rq.added':'Added','rq.fix':'{n} to fix','rq.same':'Same as v{n}','rq.up':'Upload HTML','rq.re':'Replace HTML','rq.prog':'{d} of {n} added','rq.due':'Due {d}','rq.from':'From {n}','rq.in_review':'In review','rq.approved':'Approved','rq.noinfo':'CLIA has no product information yet. You can upload the HTML now.','rq.bad':'No PDP HTML in this file. Use the HTML, or the ZIP from the PDP builder.','rq.other':'This file is for {m}.','rq.fail':'The file could not be uploaded. Try again.','rq.ok':'{m} added','rq.gone':'This request is not available.'});
+Object.assign(I18N.de,{'rq.view':'Anfrage ansehen','rq.send':'Zur Prüfung senden · v{n}','rq.sent':'Zur Prüfung gesendet.','rq.need':'Zuerst alle Produkte hinzufügen.','rq.todo':'Zu erstellen','rq.added':'Hinzugefügt','rq.fix':'{n} zu ändern','rq.same':'Wie v{n}','rq.up':'HTML hochladen','rq.re':'HTML ersetzen','rq.prog':'{d} von {n} hinzugefügt','rq.due':'Fällig {d}','rq.from':'Von {n}','rq.in_review':'In Prüfung','rq.approved':'Freigegeben','rq.noinfo':'CLIA hat noch keine Produktdaten. Das HTML kann trotzdem hochgeladen werden.','rq.bad':'Kein PDP-HTML in dieser Datei. HTML oder ZIP aus dem PDP-Builder verwenden.','rq.other':'Diese Datei gehört zu {m}.','rq.fail':'Upload fehlgeschlagen. Bitte erneut versuchen.','rq.ok':'{m} hinzugefügt','rq.gone':'Diese Anfrage ist nicht verfügbar.'});
+Object.assign(I18N.th,{'rq.view':'ดูคำขอ','rq.send':'ส่งตรวจ · v{n}','rq.sent':'ส่งตรวจแล้ว','rq.need':'เพิ่มสินค้าให้ครบก่อน','rq.todo':'ต้องทำ','rq.added':'เพิ่มแล้ว','rq.fix':'ต้องแก้ {n}','rq.same':'เหมือน v{n}','rq.up':'อัปโหลด HTML','rq.re':'เปลี่ยน HTML','rq.prog':'เพิ่มแล้ว {d} จาก {n}','rq.due':'กำหนดส่ง {d}','rq.from':'จาก {n}','rq.in_review':'กำลังตรวจ','rq.approved':'อนุมัติแล้ว','rq.noinfo':'CLIA ยังไม่มีข้อมูลสินค้า แต่อัปโหลด HTML ได้เลย','rq.bad':'ไม่มี HTML ของ PDP ในไฟล์นี้ ใช้ไฟล์ HTML หรือ ZIP จาก PDP builder','rq.other':'ไฟล์นี้เป็นของ {m}','rq.fail':'อัปโหลดไม่สำเร็จ ลองอีกครั้ง','rq.ok':'เพิ่ม {m} แล้ว','rq.gone':'เปิดคำขอนี้ไม่ได้'});
+Object.assign(I18N.ar,{'rq.view':'عرض الطلب','rq.send':'إرسال للمراجعة · v{n}','rq.sent':'تم الإرسال للمراجعة.','rq.need':'أضف كل المنتجات أولاً.','rq.todo':'للتنفيذ','rq.added':'تمت الإضافة','rq.fix':'{n} للتعديل','rq.same':'مثل v{n}','rq.up':'رفع HTML','rq.re':'استبدال HTML','rq.prog':'أضيف {d} من {n}','rq.due':'الاستحقاق {d}','rq.from':'من {n}','rq.in_review':'قيد المراجعة','rq.approved':'تمت الموافقة','rq.noinfo':'لا توجد معلومات للمنتج في CLIA بعد. يمكنك رفع HTML الآن.','rq.bad':'لا يوجد HTML للصفحة في هذا الملف. استخدم HTML أو ZIP من أداة PDP.','rq.other':'هذا الملف يخص {m}.','rq.fail':'تعذّر رفع الملف. حاول مرة أخرى.','rq.ok':'تمت إضافة {m}','rq.gone':'هذا الطلب غير متاح.'});
+const rqPdp=()=>TK.req.contents.pdp,rqLocked=()=>['in_review','approved'].includes(rqPdp().status),rqVer=()=>rqPdp().versions.length;
+const rqUrl=u=>String(u||'').replace(/[?#].*$/,'').replace(/\/+$/,'').toLowerCase();
+/** 요청의 제품 순서대로. CLIA 에 아직 없는 제품도 한 줄 (_ph) — HTML 은 올릴 수 있다 */
+function rqRows(){
+  return TK.req.products.map(q=>{
+    const u=rqUrl(q.url),p=(u&&P.find(x=>rqUrl(x.crawler_url||x.url)===u))||P.find(x=>productCorp(x)===CORP&&x.id.toUpperCase()===q.model);
+    if(p){p._rq=q.model;return p;}
+    let ph={id:q.model,dv:'',cat:'',sub:q.cat||'',ico:'📦',nm:q.model,gal:[]};
+    try{if(q.url)ph={...crawledToP({url:q.url,slug:'',title:q.model,country:TK.req.corp}),id:q.model};}catch(_){}
+    return {...ph,_slug:null,_ph:true,_rq:q.model};
+  });
+}
+const rqItem=p=>(rqPdp().items||[]).find(x=>x.model===p._rq)||{state:'todo',n:0};
+function rqChip(p){
+  const x=rqItem(p),k={todo:['st-pend',t('rq.todo')],added:['st-ok',t('rq.added')],fix:['st-warn',t('rq.fix',{n:x.n})],same:['st-pend',t('rq.same',{n:rqVer()})]}[x.state];
+  return `<span class="clia-st clia-${k[0]}">${fltEsc(k[1])}</span>`;
+}
+function rqBtn(p){
+  if(!TK.can||rqLocked())return '';
+  const x=rqItem(p),next=(rqPdp().items||[]).find(i=>i.state==='todo'||i.state==='fix');
+  return `<button type="button" class="clia-btn${next&&next.model===p._rq?' primary':''}" onclick="event.stopPropagation();rqPick('${fltEsc(p._rq)}')">${t(x.state==='todo'?'rq.up':'rq.re')}</button>`;
+}
+function rqNoInfo(){undoToast(t('rq.noinfo'));}
+function rqDraw(row,meta){
+  const ct=rqPdp(),it=ct.items||[],n=it.filter(x=>x.state==='added'||x.state==='same').length;
+  const due=ct.due?new Intl.DateTimeFormat(uiLang(),{month:'short',day:'numeric',timeZone:'UTC'}).format(new Date(ct.due+'T00:00:00Z')):'';
+  meta.textContent=[rqLocked()?t('rq.'+ct.status):t('rq.prog',{d:n,n:it.length}),due&&t('rq.due',{d:due}),TK.req.requester&&t('rq.from',{n:TK.req.requester.displayName})].filter(Boolean).join(' · ');
+  const v=document.getElementById('tkView'),b=document.getElementById('tkSubmit');
+  v.textContent=t('rq.view');b.textContent=t('rq.send',{n:rqVer()+1});b.hidden=!TK.can||rqLocked();b.disabled=!ct.ready;b.title=ct.ready?'':t('rq.need');
+  row.style.display='';document.getElementById('bulkRow').style.display='none';
+}
+function rqSet(j){TK={req:j.campaign,summary:j.campaign.name,can:!!(j.me?j.me.canProduce:TK&&TK.can)};tkDraw();renderList();}
+async function rqLoad(){
+  clearTimeout(tkTimer);
+  try{
+    const r=await fetch('/api/v1/campaigns/'+encodeURIComponent(REQ_KEY)),j=await r.json().catch(()=>({}));
+    if(r.ok&&j.campaign.contents.pdp){
+      if(j.campaign.corp!==CORP){if((CLIA_Q.get('corp')||'').toLowerCase()!==j.campaign.corp)location.replace(`/clia/?corp=${j.campaign.corp}&req=${encodeURIComponent(REQ_KEY)}`);else if(TK){TK=null;tkDraw();renderList();}return;}
+      const first=!TK,s=JSON.stringify(j.campaign);if(first)curView='ticket';
+      if(s!==tkSig){if(!first&&j.campaign.products.some(q=>q.crawl==='ready'&&rqRows().some(p=>p._ph&&p._rq===q.model)))loadCrawledProducts();tkSig=s;rqSet(j);}
+    }else if(r.ok||r.status===404||r.status===403){TK=null;tkDraw();renderList();if(!rqLoad.told){rqLoad.told=true;undoToast(t('rq.gone'));}return;}
+  }catch(_){}
+  tkTimer=setTimeout(()=>{if(!document.hidden)rqLoad();else rqLoad.later=true;},15000);
+}
+/** 고른 파일에서 PDP HTML 하나: HTML 그대로, 또는 빌더 ZIP 안의 전체 HTML (…-image.html = 이미지형은 빼고) */
+async function rqHtml(f){
+  if(/\.html?$/i.test(f.name))return f;
+  if(!/\.zip$/i.test(f.name))return null;
+  const l=await CliaUnzip(f,/\.html?$/i);return l.find(x=>!/-image\.html?$/i.test(x.name))||null;
+}
+function rqPick(model){
+  const i=document.createElement('input');i.type='file';i.accept='.html,.htm,.zip';
+  i.onchange=()=>{if(i.files[0])rqUpload(model,i.files[0]);};i.click();
+}
+async function rqUpload(model,file){
+  const f=await rqHtml(file).catch(()=>null);if(!f){undoToast(t('rq.bad'));return;}
+  // 다른 제품 이름이 파일에 있으면 막는다 — 바뀐 HTML 이 검토로 가지 않게
+  const has=m=>new RegExp('(^|[^a-z0-9])'+m.replace(/[^a-z0-9-]/gi,'.')+'([^a-z0-9]|$)','i').test(f.name),wrong=!has(model)&&TK.req.products.find(q=>q.model!==model&&has(q.model));
+  if(wrong){undoToast(t('rq.other',{m:wrong.model}));return;}
+  try{
+    const r=await fetch(`/api/v1/campaigns/${encodeURIComponent(REQ_KEY)}/contents/pdp/draft?name=${encodeURIComponent(f.name)}&slot=${encodeURIComponent(model.toLowerCase())}`,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:f}),j=await r.json().catch(()=>({}));
+    if(!r.ok){undoToast(t(r.status===415?'rq.bad':'rq.fail'));if(r.status===409)rqLoad();return;}
+    tkSig='';rqSet(j);undoToast(t('rq.ok',{m:model}));
+  }catch(_){undoToast(t('rq.fail'));}
+}
+if(REQ_KEY&&!TK_KEY){
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&rqLoad.later){rqLoad.later=false;rqLoad();}});
+  document.getElementById('tkView').onclick=()=>{location.href='/home/#work/'+encodeURIComponent(REQ_KEY);};
+  document.getElementById('tkSubmit').onclick=async e=>{
+    const b=e.currentTarget;b.disabled=true;
+    try{const r=await fetch(`/api/v1/campaigns/${encodeURIComponent(REQ_KEY)}/send`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kinds:['pdp']})}),j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.code||r.status);
+      tkSig='';rqSet(j);undoToast(t('rq.sent'));}
+    catch(_){undoToast(t('rq.fail'));rqLoad();}
+  };
+  window.addEventListener('load',()=>rqLoad());
 }
 // ── 최근 삭제한 제품 · 되돌리기 (2026-11-26) ── 서버 /api/v1/products-trash (버킷 trash/ 기준 — 재배포돼도 남는다)
 //   휴지통으로 지운 직후 '삭제됨 · 되돌리기' 안내를 잠깐 띄우고, 목록 탭 「최근 삭제」 에서도 되돌린다.

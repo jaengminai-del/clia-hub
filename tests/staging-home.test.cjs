@@ -53,19 +53,22 @@ function railFn({ me = null, caps = [], demo = false, view = 'requester', list =
   const pick = (a, b) => src.slice(src.indexOf(a), src.indexOf(b));
   const code = pick('function railItems()', '// Contents 서브 항목 키');
   const helpers = pick('const homeScope =', 'function vHome()');
-  return new Function('ME', 'CAPS', 'DEMO', 'NOCORP', 'LIST', 'role', 'count', 'CliaStatus', helpers + code + '\nreturn railItems;')(me, caps, demo, false, list, () => view, () => 2, STATUS);
+  return new Function('ME', 'CAPS', 'DEMO', 'NOCORP', 'LIST', 'role', 'count', 'CliaStatus', 'reviewer', 'CliaNav', helpers + code + '\nreturn railItems;')(me, caps, demo, false, list, () => view, () => 2, STATUS, () => !!me && me.canRequest && view === 'requester', NAV);
 }
 const navOf = (o, cur = 'home', sub = null) => NAV.items({ cur, sub, ...railFn(o)() });
 const labels = (items) => items.map((x) => x.l);
 
 test('left menu is the big pages only: Home · Contents · PDP Clinic · Admin (no Requests — merged into Home) — one shared file', () => {
   const me = { canRequest: true, kind: 'manager' };
-  assert.deepEqual(labels(navOf({ me: { ...me, kind: 'admin' }, caps: ['read', 'archive.read', 'accounts'] })), ['Home', 'Contents', 'PDP Clinic', 'Admin']);
-  assert.deepEqual(labels(navOf({ me, caps: ['read', 'archive.read'] })), ['Home', 'Contents', 'PDP Clinic']);
+  assert.deepEqual(labels(navOf({ me: { ...me, kind: 'admin' }, caps: ['read', 'archive.read', 'accounts'] })), ['Home', 'Review', 'PDP Clinic', 'Admin']);   // requester: Contents = Review (2026-12-22)
+  assert.deepEqual(labels(navOf({ me, caps: ['read', 'archive.read'] })), ['Home', 'Review', 'PDP Clinic']);
+  assert.deepEqual(labels(navOf({ me: { canProduce: true, kind: 'editor' }, view: 'producer', caps: ['read', 'archive.read'] })), ['Home', 'Contents', 'PDP Clinic']);
   assert.deepEqual(labels(navOf({ demo: true })), ['Home', 'Contents', 'PDP Clinic']);
   assert.deepEqual(navOf({ me, caps: ['read'] }).map((x) => x.h), ['/home/', '/contents/']);
   const list = [{ mine: true, contents: { banner: { status: 'in_review' } } }, { mine: true, contents: { banner: { status: 'approved' } } }];
   assert.equal(navOf({ me, caps: ['read'], list })[0].b, 1);   // Home 숫자 = 내가 검토할 콘텐츠 (= Needs you)
+  const rv = navOf({ me, caps: ['read'], list: [...list, { mine: false, contents: { pdp: { status: 'in_review' } } }] }, 'contents', 'banner')[1];
+  assert.deepEqual(rv.subs.map((x) => [x.l, x.h, x.b]), [['Gallery', '/contents/#b/gallery', 0], ['Shop-in-shop', '/contents/#b/shopinshop', 0], ['PDP', '/contents/#b/pdp', 0], ['Banner', '/contents/#b/banner', 1]], 'Review: every kind on the review page, own requests counted');
   assert.doesNotMatch(read('shared/clia-nav.js'), /'\/campaign\/'/, 'no Requests item');
   for (const f of ['campaign/index.html', 'clia/index.html', 'archive/index.html', 'admin/accounts/index.html']) assert.match(read(f), /<script src="\/shared\/clia-nav\.js"><\/script>/, f);
   for (const f of ['campaign/index.html', 'clia/index.html', 'clia/clia-auth.js', 'admin/admin-shell.js', 'archive/index.html']) assert.doesNotMatch(read(f), /class="clia-rail-item/, f + ': no menu markup of its own');
@@ -92,8 +95,8 @@ test('Contents types are sub items under Contents in the left menu (open only on
   const src = camp();
   assert.doesNotMatch(src, /CTABS|cTabs|mk-tabs|tabBar/, 'no tab rows');
   assert.match(src, /const navSub = r => r\[0\] === 'b' \? r\[1\] : null;/);
-  assert.match(src, /const bHref = \(k, id\) => k === 'pdp' \? '\/clia\/' : /, 'PDP opens /clia/ (no PDP builder)');
-  assert.match(src, /if \(r\[0\] === 'b' && r\[1\] === 'pdp'\) \{ location\.replace\('\/clia\/'\)/, 'old #b/pdp → /clia/');
+  assert.match(src, /const bHref = \(k, id\) => k === 'pdp' \? pdpHref\(id\) : /, 'PDP opens /clia/ with the request (no PDP builder)');
+  assert.match(src, /if \(r\[0\] === 'b' && r\[1\] === 'pdp'\) \{ location\.replace\(ME && r\[2\] \? pdpHref\(r\[2\]\) : '\/clia\/'\)/, 'old #b/pdp → /clia/');
   assert.doesNotMatch(read('shared/clia-nav.js'), /PDP builder'/);
   assert.match(src, /CliaNav\.mount\(\$\('rail'\), \{ cur: CONTENTS \? 'contents' : 'home', sub: CONTENTS \? navSub\(route\) : null/);
 });
@@ -107,7 +110,7 @@ test('Home = G detailed table: 5 status boxes (filter, Needs you) + one row per 
   assert.match(vh, /data-late aria-pressed="\$\{L\}">Overdue only · \$\{lateN\}/, 'Overdue only toggle');
   assert.doesNotMatch(vh, /data-minef|hm-tabs|Late</, 'no old tabs, no Late chip');
   assert.match(src, /else if \(t\.dataset\.stf\) \{ UI\.stF = UI\.stF === t\.dataset\.stf \? null : t\.dataset\.stf;/, 'press again = off');
-  assert.match(src, /r\[0\] === 'new' \? vNew\(\) : r\[0\] === 'review' \? vReview\(r\[1\]\) : vHome\(\)/, 'New request · Review inside Home');
+  assert.match(src, /if \(r\[0\] === 'review'\) paintReview\(r\[1\]\); else \$\('app'\)\.innerHTML = r\[0\] === 'new' \? vNew\(\) : vHome\(\)/, 'New request inside Home');
   assert.match(src, /r\[0\] === 'work' && r\[1\] \? vWork\(r\[1\]\)/, 'producer: a row opens the request');
   assert.match(src, /if \(r\[0\] === 'review' && !r\[1\]\) \{ UI\.stF = 'in_review';/, 'old Review tab = In review box');
   // 줄 만들기를 떼어 돌린다 (가짜 데이터)
@@ -141,8 +144,9 @@ test('Home = G detailed table: 5 status boxes (filter, Needs you) + one row per 
   assert.match(src, /if \(MODE === 'requests'\) location\.replace\('\/home\/' \+ location\.hash\);/, '/campaign/#… → /home/#…');
   assert.match(src, /if \(r\[0\] === 'b' && !CONTENTS\) \{ location\.replace\('\/contents\/' \+ location\.hash\)/, '#b/… → /contents/#b/…');
   const pl = src.slice(src.indexOf('function pageLinks(root)'), src.indexOf('function chrome(route)'));
-  const run = (mode, h) => { const a = { h, getAttribute: () => a.h, setAttribute: (_, v) => { a.h = v; } }; new Function('MODE', pl + '\nreturn pageLinks;')(mode)({ querySelectorAll: () => [a] }); return a.h; };
+  const run = (mode, h, rev = false) => { const a = { h, getAttribute: () => a.h, setAttribute: (_, v) => { a.h = v; } }; new Function('MODE', 'reviewer', pl + '\nreturn pageLinks;')(mode, () => rev)({ querySelectorAll: () => [a] }); return a.h; };
   assert.equal(run('home', '#review/CMP-1'), '#review/CMP-1');
+  assert.equal(run('home', '#review/CMP-1', true), '/contents/#review/CMP-1', 'requester: review on the Review page');
   assert.equal(run('home', '#b/banner/CMP-1'), '/contents/#b/banner/CMP-1');
   assert.equal(run('contents', '#work/CMP-1'), '/home/#work/CMP-1');
   assert.equal(run('contents', '#b/gallery'), '#b/gallery');
@@ -150,14 +154,16 @@ test('Home = G detailed table: 5 status boxes (filter, Needs you) + one row per 
 
 test('PDP (/clia/) · Admin · PDP Clinic pages: the same left menu', () => {
   const hub = read('clia/index.html');
-  assert.match(hub, /CliaNav\.mount\(document\.getElementById\('rail'\),\{cur:'contents',sub:'pdp'/, 'PDP = Contents › PDP');
+  assert.match(hub, /CliaNav\.mount\(document\.getElementById\('rail'\),\{cur:N\.show\.reviewer\?null:'contents',sub:N\.show\.reviewer\?null:'pdp'/, 'PDP = Contents › PDP');
   assert.match(hub, /'list\.title':'PDP — \{c\}'/);
   assert.match(hub, /class="tb-home" href="\/home\/"/);
   assert.match(read('clia/clia-auth.js'), /N\.show\.admin = admin;/);
   assert.match(read('admin/admin-shell.js'), /cur: 'admin', sub: ST\.sec/);
   assert.match(read('archive/index.html'), /cur: 'clinic'/);
   assert.equal(NAV.items({ cur: 'admin', show: { admin: 1 }, adminSub: [['accounts', 'Accounts', '/admin/accounts/']] }).find((x) => x.k === 'admin').subs[0].l, 'Accounts');
-  assert.deepEqual(NAV.fromMe({ accounts: false }).show, { clinic: true, admin: false });
+  assert.deepEqual(NAV.fromMe({ accounts: false }).show, { clinic: true, admin: false, reviewer: false });
+  const u = (role, all) => ({ accounts: true, user: { all, corps: ['th'], caps: require('../auth/roles').capsOf(role) } });
+  assert.deepEqual(['manager', 'editor', 'viewer'].map((r) => NAV.fromMe(u(r, false)).show.reviewer), [true, false, false]);
   assert.match(camp(), /class="tb-home" href="\/home\/"/);
   const roles = require('../auth/roles');
   assert.ok(roles.APP_DIRS.includes('home') && roles.APP_DIRS.includes('contents'));

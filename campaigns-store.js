@@ -9,6 +9,7 @@
  *     contents: { shopinshop|gallery|banner|pdp: { status, versions:[{ n, at, by, files:[파일], review:{ state, by, at, note }|null, comments:[{ id, x, y, f, text, by, byId, at, sent, shape?:{ t:box,w,h | t:pen,p:[[x,y]] } (% of the image), fixed? }] }], draft:[파일] } },
  *     log:[{ at, who, act, what }], undo:[{ byId, at, logLen, snap:[{ kind, status, review, comments }] }] }
  *   파일: { id, name, w, h, size, type, slot } — 그림은 files/<캠페인>/<id>
+ *   PDP = 제품마다 HTML 하나 (type text/html · slot = 모델 소문자, 2026-12-22). 코멘트 el = { path, kind: text|picture|section, label } — HTML 에서 고른 곳
  *   contents[k].works: { <칸>: { at, by, size, builder, title } } — OBS 빌더 작업 저장본 요약 (본문 files/<캠페인>/work-<kind>-<칸>.json, putWork · getWork)
  *   상태: not_started · in_progress · in_review · changes · approved (화면 말은 campaign/index.html)
  * 2026-12-17 장혁님 (2): 이름 캠페인 → 요청 (Requests · 새 번호 REQ-n, 예전 CMP-n 그대로) · 제품 표에 사용자 열 (cols · products[].x) · 기간은 선택 ·
@@ -127,9 +128,32 @@ function imageSize(buf) {
 }
 const safeName = (s) => String(s || 'file.png').replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').replace(/^\.+/, '').slice(-120) || 'file.png';
 
-/** 제작자가 올린 그림 → 그 콘텐츠의 draft (같은 칸은 바꾼다). 그림이 아니면 null */
+// ── PDP HTML (2026-12-22): one HTML file per product. The page is shown to the reviewer in a sandboxed frame, scripts never run ──
+const HTML = 'text/html', MAX_HTML_BYTES = 8 * 1024 * 1024;
+function isHtml(buf) {
+  if (!buf.length || buf.includes(0)) return false;
+  return /^\uFEFF?\s*(<!--[\s\S]*?-->\s*)*<(!doctype html|html|head|meta|body|style|link|div|section|article|main|table|center|img|p|h[1-6])\b/i.test(buf.toString('utf8', 0, 4000));
+}
+const productSlots = (c) => (c.products || []).map((p) => String(p.model).toLowerCase());
+/** PDP, product by product: todo · added · fix (n comments, a new file is needed) · same (kept from the version before) */
+function pdpItems(c) {
+  const ct = c.contents.pdp, v = latest(ct), locked = ['in_review', 'approved'].includes(ct.status);
+  const find = (list, slot) => (list || []).find((f) => f.type === HTML && f.slot === slot);
+  return productSlots(c).map((slot, i) => {
+    const model = c.products[i].model, d = !locked && find(ct.draft, slot), old = v && find(v.files, slot);
+    const n = v && old && ct.status === 'changes' ? v.comments.filter((m) => m.f === v.files.indexOf(old)).length : 0;
+    if (d) return { model, state: 'added', file: d.id, n };
+    if (old) return { model, state: locked ? 'added' : n ? 'fix' : 'same', file: old.id, n };
+    return { model, state: 'todo', file: null, n: 0 };
+  });
+}
+const hasHtml = (ct) => (ct.draft || []).some((f) => f.type === HTML);
+const pdpReady = (c) => { const ct = c.contents.pdp; return !['in_review', 'approved'].includes(ct.status) && hasHtml(ct) && pdpItems(c).every((x) => x.state === 'added' || x.state === 'same'); };
+
+/** 제작자가 올린 그림 → 그 콘텐츠의 draft (같은 칸은 바꾼다). 그림이 아니면 null. PDP 는 제품 HTML 도 (제품을 모르면 null) */
 function addDraft(c, kind, actor, { name, slot, buf }) {
-  const info = imageSize(buf);
+  let info = imageSize(buf);
+  if (!info && kind === 'pdp' && buf.length <= MAX_HTML_BYTES && productSlots(c).includes(String(slot || '').toLowerCase()) && isHtml(buf)) { info = { type: HTML, w: 0, h: 0 }; slot = String(slot).toLowerCase(); }
   if (!info) return null;
   const ct = c.contents[kind];
   const f = { id: crypto.randomBytes(10).toString('hex'), name: safeName(name), w: info.w, h: info.h, size: buf.length, type: info.type, slot: String(slot || '').slice(0, 60) || null, by: nameOf(actor), at: Date.now() };
@@ -161,17 +185,23 @@ function send(c, kinds, actor) {
   for (const k of kinds) {
     const ct = c.contents[k];
     if (!ct || !(ct.draft || []).length || ct.status === 'approved' || ct.status === 'in_review') continue;
+    let files = ct.draft;
+    if (k === 'pdp' && hasHtml(ct)) {   // every product, in the order of the request: new files + the ones nobody commented on
+      if (!pdpReady(c)) continue;
+      const known = [...ct.draft, ...(latest(ct) ? latest(ct).files : [])];
+      files = pdpItems(c).map((x) => known.find((f) => f.id === x.file));
+    }
     const n = (latest(ct) ? latest(ct).n : 0) + 1;
-    ct.versions.push({ n, at: Date.now(), by: nameOf(actor), byId: actor && actor.id, files: ct.draft, review: null, comments: [] });
+    ct.versions.push({ n, at: Date.now(), by: nameOf(actor), byId: actor && actor.id, files, review: null, comments: [] });
     ct.draft = []; ct.status = 'in_review';
     sent.push(`${k} v${n}`);
   }
   if (sent.length) { log(c, actor, 'sent', sent.join(' · ')); save(); }
   return sent;
 }
-function addComment(c, kind, actor, { x, y, f, text, shape }) {
+function addComment(c, kind, actor, { x, y, f, text, shape, el }) {
   const v = latest(c.contents[kind]);
-  const m = { id: crypto.randomBytes(6).toString('hex'), x, y, f, text, by: nameOf(actor), byId: actor.id, at: Date.now(), sent: false, ...(shape ? { shape } : {}) };
+  const m = { id: crypto.randomBytes(6).toString('hex'), x, y, f, text, by: nameOf(actor), byId: actor.id, at: Date.now(), sent: false, ...(shape ? { shape } : {}), ...(el ? { el } : {}) };
   v.comments.push(m); c.updated = Date.now(); save();
   return m;
 }
@@ -266,5 +296,5 @@ async function file(c, fileId) {
   try { return { meta, buf: fs.readFileSync(fp('files', c.id, fileId)) }; } catch (_) { return null; }
 }
 
-module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, setFixed, removeComment, review, undo, undoable, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
+module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, HTML, pdpItems, pdpReady, removeDraft, start, send, addComment, setFixed, removeComment, review, undo, undoable, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
   _reset: () => { D = null; loading = null; } };
