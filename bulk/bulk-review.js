@@ -115,6 +115,10 @@
   const stateOf = (u) => { const k = K(); return k.running() && !k.settled(u) ? 'wait' : k.isRemoved(u) ? 'removed' : k.isChg(u) ? 'changes' : k.isOk(u) ? 'approved' : k.empty(u) ? 'none' : 'pending'; };
   const fixedU = (u) => u.every((x) => x.check === 'changes' && x.change && x.change.fixedAt);   // Fix 에서 고쳐 다시 준비됨 — 다시 보고 승인
   const aiBad = (u) => { const k = K(); return !k.busy(u) && !k.empty(u) && k.aiRows(u).some((x) => !x.ok && !x.sys); };   // 서버가 lg.com 이미지를 못 받은 것(sys)은 'AI 확인 필요'가 아니다 (2026-12-07)
+  // Shopee SG 글 확인 필요 (2026-12-22, sg-draft.js): 아직 승인 전이고 직접 쓸 항목 · lg.com 과 다른 숫자가 있는 제품
+  const isSG = () => { const C = K().ctx(); return !!C && !!C.job && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg'; };
+  //   전체 선택에서 뺀다 — 글을 못 읽어 모르는 제품도 (모르는 채로 한꺼번에 승인되지 않게). 하나씩은 고를 수 있다
+  const textHold = (u) => isSG() && ['pending', 'changes'].includes(stateOf(u)) && (!K().txOf(u[0]) || !!K().noteN(u[0]));
   const canApprove = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
   const canChange = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.empty(u); };
   const canRemove = (u) => { const k = K(); return !k.isRemoved(u) && !k.empty(u); };
@@ -461,16 +465,16 @@
 
   // ── Review 목록 ──
   let L = null;   // 지금 목록 (정리용)
-  // opt.mode 'text' (2026-12-21): Add PDP Text — the same product list, with the SG text panel on the right instead of the review buttons (bulk-pdptext.js)
-  function list(core, opt) {
+  function list(core) {
     const k = K(), C = k.ctx(), T = Object.assign({}, C.T, tr(core.L)), e = core.esc;
     k.stop();
     // 2026-12-01: Check 가 끝나면 이 화면이 기본 (그리드 · [Review] 버튼 없음). AI 확인 중이면 위에 진행 표시줄 · 단계는 Check
     const live = k.running();
     const el = k.frame(core, live ? 2 : 3, true);
     const F = filterOf(), sel = new Set();
-    const share = !!C.share, textM = !!(opt && opt.mode === 'text') && !live && !share && !!window.BulkPdpText;
-    k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : textM ? 'pdptext' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
+    const TXC = core.L === 'ko' ? { left: (n) => `글 확인이 필요한 ${n}개는 선택에서 뺐어요` } : { left: (n) => `${n} left out: text to check` };
+    const share = !!C.share;
+    k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
     // Edit SG text (2026-12-21): 고른 제품들의 한 섹션(Pre-order · Promotion · Redemption · Note)을 같은 글로 — Shopee SG · 편집 권한 · 공유 링크 아님
     const sgOn = !share && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg' && !document.body.classList.contains('no-build');
     const SG = ({ ko: { btn: 'SG 문구 편집', title: (n) => `SG 문구 편집 · 제품 ${n}개`, sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' },
@@ -490,11 +494,11 @@
           <label class="sbox rv-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rvQ" autocomplete="off" aria-label="Search" value="${e(F.q)}"></label>
         </div></div>
       <div class="rv-body"><nav class="clia-card rv-nav" id="rvNav" aria-label="${e(T.navL)}"></nav>
-      <div class="gd-list" id="rvList"><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div>${textM ? '<aside class="clia-card pt-side" id="ptSide"></aside>' : ''}</div>
+      <div class="gd-list" id="rvList"><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div>
       <div class="rv-selbar" id="rvSelBar" role="toolbar" aria-label="${e(T.selAll)}" hidden><b class="rv-n" id="rvN"></b>
         <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button><button class="dk-act" data-b="undo" type="button" hidden>${e(T.undo)}</button>${sgOn ? `<button class="dk-act" id="rvSgB" type="button">${e(SG.btn)}</button>` : ''}</span>
         <button class="rv-selx" id="rvSelX" type="button" aria-label="${e(T.cancel || 'Cancel')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div><div id="ckGo"></div>`;
-    if (sgOn && !live && window.BulkPdpText) BulkPdpText.bar(core, textM ? 'text' : 'review', el);   // Add PDP Text › Final Review (2026-12-21)
+    if (sgOn && !live && window.BulkPdpText) BulkPdpText.bar(core, 'review', el);   // Add PDP Text › Final Review (2026-12-21)
     const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
     const R = L = { alive: true, tiles: new Map(), polling: false };
     C.off = () => { R.alive = false; };
@@ -536,12 +540,11 @@
       const note = byId('rvNote'); note.textContent = [regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '', stage].filter(Boolean).join(' · ');
       note.parentElement.classList.toggle('two', !!note.textContent);
     }
-    // Add PDP Text: ticked products that can take text (not 'none' / still preparing)
-    const picked0 = () => [...sel].map((x) => unitOf.get(x)).filter((u) => u && !['none', 'wait'].includes(stateOf(u))).map((u) => u[0].row);
-    if (textM) {
-      byId('rvGo').innerHTML = `<button class="dk-act pri" id="ptNext" type="button">${e(BulkPdpText.nextL(core))}</button>`;
-      byId('ptNext').onclick = () => { C.push = true; list(core); };
-      R.side = BulkPdpText.panel(core, byId('ptSide'), { applied: async () => { sel.clear(); await k.refresh(core); paint(); }, toast: (m) => toast(core, m) });
+    // 전체 선택이 고를 수 있는 제품 (보이는 것). 글 확인 필요는 빼고 left 로 센다 (글은 Add PDP Text 에서 본다)
+    function selKeys() {
+      const vis = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
+      const keys = vis.filter((key) => !textHold(unitOf.get(key)));
+      return { keys, left: vis.length - keys.length };
     }
     function paint() {
       if (!R.alive) return;
@@ -564,7 +567,7 @@
         nb.hidden = !nA; if (nA) { nb.textContent = nA; nb.setAttribute('aria-label', T.annCount(nA)); nb.title = T.annCount(nA); }
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
-        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', bad ? T.aiFlag : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
+        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', bad ? T.aiFlag : '', ['pending', 'changes'].includes(s) ? k.noteN(u[0]) : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
       }
@@ -575,17 +578,15 @@
       // 필터 칩: 상태(개수) · AI 확인 필요
       const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ...(counts.fixed || F2.f === 'fixed' ? [['fixed', T.stFixed]] : []), ['removed', T.stRemoved]]
         .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.f === v ? ' on' : ''}" data-f="${v}" aria-pressed="${F2.f === v}">${e(l)}<b>${counts[v]}</b></button>`).join('')
-        + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`
-;
+        + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`;
       const box = byId('rvF'); if (box._h !== chips) { box._h = chips; box.innerHTML = chips; }
       paintNav(C2, F2);
       // 전체 선택 (보이는 것만) · 선택 수 · 일괄 버튼
-      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
+      const visKeys = selKeys().keys;
       const nSel = sel.size, all = visKeys.length && visKeys.every((x) => sel.has(x));
-      const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !visKeys.length;
+      const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !shown;
       byId('rvN').textContent = nSel ? T.selN(nSel) : '';
-      byId('rvSelBar').hidden = textM || !nSel; byId('rv').classList.toggle('rv-has-sel', !textM && !!nSel);
-      if (textM && R.side) R.side.sel(picked0());   // 일괄 버튼은 고른 것이 있을 때만, 아래 막대에 (2026-12-09 — 필터 줄에 있어 필터처럼 보였다)
+      byId('rvSelBar').hidden = !nSel; byId('rv').classList.toggle('rv-has-sel', !!nSel);   // 일괄 버튼은 고른 것이 있을 때만, 아래 막대에 (2026-12-09 — 필터 줄에 있어 필터처럼 보였다)
       const picked = [...sel].map((x) => unitOf.get(x)).filter(Boolean);
       const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove), undo: picked.filter(canUndo) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; if (b.dataset.b === 'undo') b.hidden = !elig.undo.length; });   // Undo: 고른 것에 정한 제품이 있을 때만
@@ -595,7 +596,7 @@
       const noN = C2.units.filter((u) => stateOf(u) === 'none' && !k.sysHold(u)).length;
       const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : '', noN ? C2.T.noneN(noN) : ''].filter(Boolean).join(' · ');
       if (sl.textContent !== st) sl.textContent = st;
-      const go = byId('rvGo'); if (go && !textM) paintGo(C2, go, prepN, role, counts.todo, F2.f === 'todo');
+      const go = byId('rvGo'); if (go) paintGo(C2, go, prepN, role, counts.todo, F2.f === 'todo');
       prog();
       return elig;
     }
@@ -719,11 +720,12 @@
       if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' });
     });
     let qT = 0; byId('rvQ').oninput = (ev) => { clearTimeout(qT); qT = setTimeout(() => setF({ q: ev.target.value.trim() || null }), 150); };
-    byId('rvSel').onclick = () => {
-      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
-      const all = visKeys.every((x) => sel.has(x));
+    byId('rvSel').onclick = async () => {
+      if (isSG()) { await k.txReady(); if (!R.alive) return; paint(); }
+      const { keys: visKeys, left } = selKeys(), all = visKeys.length && visKeys.every((x) => sel.has(x));
       for (const x of visKeys) { if (all) sel.delete(x); else sel.add(x); }
       paint();
+      if (!all && left) toast(core, TXC.left(left));
     };
     byId('rvSelX').onclick = () => { sel.clear(); paint(); };
     grid.addEventListener('change', (ev) => {

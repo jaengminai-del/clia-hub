@@ -767,14 +767,18 @@ router.get('/api/v1/bulk/jobs/:job/sgtext', async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const r = await bulkJobs.sgTextOf(j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not read the original file now', code: 'sys', detail: e.message }));
   if (r.error) { if (r.detail) console.warn('[bulk] sgtext', j.id, r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
-  res.json(r);
+  const { dr, ...pub } = r; res.json(pub);   // dr: the draft object, server use only
 });
 router.post('/api/v1/bulk/jobs/:job/text', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
   const b = req.body || {}, who = require('./auth/guard').actorOf(req);
+  if (Array.isArray(b.items)) {   // several products, each its own words (Add PDP Text: undo of an Apply)
+    const m = await bulkJobs.textsSave(j, b.items, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
+    return m.error ? res.status(m.status || 400).json({ error: m.error, code: m.code }) : res.json(m);
+  }
   if (typeof b.text !== 'string' || b.text.length > 40000) return res.status(400).json({ error: 'text required' });
-  const r = await bulkJobs.textSave(j, parseInt(b.row, 10), b.text, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
+  const r = await bulkJobs[b.done === true ? 'textDone' : 'textSave'](j, parseInt(b.row, 10), b.text, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(r);
 });
@@ -784,7 +788,7 @@ router.post('/api/v1/bulk/jobs/:job/sgsection', async (req, res) => {
   if (!j) return res.status(404).json({ error: 'job not found' });
   const b = req.body || {}, who = require('./auth/guard').actorOf(req);
   if (!Array.isArray(b.rows) || typeof b.section !== 'string' || typeof b.text !== 'string' || b.text.length > 20000) return res.status(400).json({ error: 'rows, section and text required' });
-  const r = await bulkJobs.sectionSave(j, b.rows, b.section, b.text, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
+  const r = await bulkJobs.sectionSave(j, b.rows, b.section, b.text, String(who.by || '').trim(), who.org, b.add === true).catch((e) => ({ status: 500, error: e.message }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(r);
 });
