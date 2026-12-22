@@ -588,7 +588,7 @@ function buildCampaignMail(ev, o = {}, lang) {
   const base = publicBase(o.base), lg = logoFor(o.base);
   const subject = k.s(o), para = k.p(o);
   const live = [[t.cmp, [o.id, o.name].filter(Boolean).join(' · ')], [t.corp, String(o.corp || '').toUpperCase()], [t.kinds, o.kinds], [t.due, o.due]].filter(([, v]) => v);
-  const href = `${base}/campaign/#${o.view === 'review' ? 'review' : 'work'}/${encodeURIComponent(o.id || '')}`;
+  const href = `${base}/home/#${o.view === 'review' ? 'review' : 'work'}/${encodeURIComponent(o.id || '')}`;
   const content = `${heading(subject)}${paragraph(para)}${panel(live.map(([a, b], i) => dataRow(a, String(b), T.fg, false, i === 0)).join(''))}${button(t.open, href)}`;
   return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
     text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), '', `${t.open}: ${href}`].join('\n') };

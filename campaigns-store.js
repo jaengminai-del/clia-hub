@@ -192,7 +192,7 @@ function setFixed(c, kind, id, fixed) {
 }
 /** 검수 (콘텐츠 하나 또는 여러 개 — 캠페인 전체). state: approved | changes */
 function review(c, kinds, actor, state, note) {
-  const snap = kinds.map((k) => { const ct = c.contents[k], v = latest(ct); return { kind: k, status: ct.status, review: v.review, comments: v.comments.length }; });
+  const snap = kinds.map((k) => { const ct = c.contents[k], v = latest(ct); return { kind: k, n: v.n, status: ct.status, review: v.review, comments: v.comments.length }; });
   for (const k of kinds) {
     const ct = c.contents[k], v = latest(ct);
     ct.status = state;
@@ -205,20 +205,27 @@ function review(c, kinds, actor, state, note) {
   log(c, actor, state === 'approved' ? 'approved' : 'requested changes', kinds.map((k) => `${k} v${latest(c.contents[k]).n}`).join(' · '));
   save();
 }
+/** Index of the review this person can take back, or -1: only their last one, and only while the reviewed version is still the newest.
+ *  Without the version check, undoing a v1 review would wipe someone else's review and comments on v2 (2026-12-22) */
+function undoable(c, id) {
+  const list = c.undo || [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const u = list[i];
+    if (u.byId !== id) continue;
+    return u.snap.every((s) => { const ct = c.contents[s.kind], v = latest(ct); return v && v.review && (s.n ? v.n === s.n : v.at <= u.at) && ['approved', 'changes'].includes(ct.status); }) ? i : -1;
+  }
+  return -1;
+}
 /** 내 마지막 검수 되돌리기 (그 뒤에 제작자가 새 버전을 보냈으면 못 한다) */
 function undo(c, actor) {
-  for (let i = c.undo.length - 1; i >= 0; i--) {
-    const u = c.undo[i];
-    if (u.byId !== actor.id) continue;
-    const ok = u.snap.every((s) => { const ct = c.contents[s.kind], v = latest(ct); return v && v.review && ['approved', 'changes'].includes(ct.status); });
-    if (!ok) return false;
-    for (const s of u.snap) { const ct = c.contents[s.kind], v = latest(ct); ct.status = s.status; v.review = s.review; v.comments = v.comments.slice(0, s.comments); }
-    c.undo.splice(i, 1);
-    log(c, actor, 'undid', 'the last review');
-    save();
-    return true;
-  }
-  return false;
+  const i = undoable(c, actor.id);
+  if (i < 0) return false;
+  const u = c.undo[i];
+  for (const s of u.snap) { const ct = c.contents[s.kind], v = latest(ct); ct.status = s.status; v.review = s.review; v.comments = v.comments.slice(0, s.comments); }
+  c.undo.splice(i, 1);
+  log(c, actor, 'undid', 'the last review');
+  save();
+  return true;
 }
 // ── OBS 빌더 작업 저장본 (CLIA 안의 OBS embed, 2026-12-18 옵션 C) ──
 // OBS 「Save for Later」 · 내려받기 때 OBS 가 보낸 작업(JSON)을 요청 · 콘텐츠 · 칸(갤러리 = SKU)마다 하나 둔다 — 같은 칸이면 덮어쓴다.
@@ -259,5 +266,5 @@ async function file(c, fileId) {
   try { return { meta, buf: fs.readFileSync(fp('files', c.id, fileId)) }; } catch (_) { return null; }
 }
 
-module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, setFixed, removeComment, review, undo, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
+module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, setFixed, removeComment, review, undo, undoable, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
   _reset: () => { D = null; loading = null; } };

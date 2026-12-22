@@ -113,7 +113,7 @@ function view(c, who) {
   }
   const { undo, ...rest } = c;
   const crawl = require('./campaigns-crawl');
-  return { ...rest, products: (c.products || []).map((p) => ({ ...p, crawl: crawl.state(c, p) })), contents, canUndo: (undo || []).some((u) => u.byId === who.id), mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
+  return { ...rest, products: (c.products || []).map((p) => ({ ...p, crawl: crawl.state(c, p) })), contents, canUndo: cs.undoable(c, who.id) >= 0, mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
 }
 function me(who) {
   const k = kindOf(who.role);
