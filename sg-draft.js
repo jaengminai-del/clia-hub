@@ -258,4 +258,7 @@ function forListing(orig, url, dir) {
   return draft({ url, title: f.title, specs: f.specs, features: f.features() });
 }
 
-module.exports = { specMap, keyFeatures, kindOf, draft, hasCopy, insert, marksIn, needIn, diff, triples, facts, forListing };
+/** one note → a stable key: 'need|warranty' · 'diff|size|…' (what a person has seen is remembered by these) */
+const noteKey = (x) => (typeof x === 'string' ? 'need|' + x : ['diff', x.k, x.text, x.lg].join('|'));
+
+module.exports = { noteKey, specMap, keyFeatures, kindOf, draft, hasCopy, insert, marksIn, needIn, diff, triples, facts, forListing };

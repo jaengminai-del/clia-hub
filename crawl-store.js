@@ -333,13 +333,17 @@ async function putBuffer(key, buf, contentType) {
   await client().send(new PutObjectCommand({ Bucket: config().bucket, Key: key, Body: buf, ContentType: contentType }));
   return true;
 }
-async function getBuffer(key) {
+/** strict: a failed read throws; null only when the key is really not there (2026-12-22) */
+async function getBuffer(key, strict) {
   if (!enabled()) return null;
   const { GetObjectCommand } = require('@aws-sdk/client-s3');
   try {
     const r = await client().send(new GetObjectCommand({ Bucket: config().bucket, Key: key }));
     return Buffer.from(await r.Body.transformToByteArray());
-  } catch (e) { return null; }
+  } catch (e) {
+    if (strict && e.name !== 'NoSuchKey' && !(e.$metadata && e.$metadata.httpStatusCode === 404)) throw e;
+    return null;
+  }
 }
 
 // 큰 파일(묶음 ZIP 등)용: 메모리에 올리지 않고 디스크 ↔ 버킷 스트림

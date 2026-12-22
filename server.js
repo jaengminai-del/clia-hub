@@ -16,6 +16,7 @@ app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검�
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
 app.use(require('./admin-routes').router); // 어드민 /admin/ (2026-12-03) — 계정 관리 화면이 여기로 · 예전 /accounts/ 는 새 주소로
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
+app.use(require('./sg-listing').router);   // Singapore: whole product text, one or many products (2026-12-22)
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
 app.use(require('./video-frames').router); // 동영상 카드 장면 고르기 (빌더 카드 목록 팝업 → ffmpeg 장면 추출)
 app.use(require('./bulk-routes').router); // Shopee/Lazada 벌크 엑셀 설명 칸 채우기 (/bulk/ 화면)

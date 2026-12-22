@@ -187,7 +187,7 @@ test('API: Next keeps what a person has seen (approval stays when the words did 
   assert.equal((await p(2)).notes.diff.length, 1); assert.ok(!(await check(2)), 'changed words need approval again');
 });
 
-test('Add PDP Text: one product (red number, Next), many products (tick, apply, undo), one button in one place', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
+test('Write PDP info: one product (red number, Next), many products (tick, apply, undo), one button in one place', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
   const info = await startServer(t, { SG_TEXT_SECTIONS: '1' }), base = `http://127.0.0.1:${info.port}`, J = `${base}/api/v1/bulk/jobs/${info.job}`;
   let browser;
   try { browser = await pw.chromium.launch(); } catch (_) { try { browser = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); } catch (e) { t.skip('chromium not available: ' + e.message); return; } }
