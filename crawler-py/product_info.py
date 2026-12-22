@@ -298,8 +298,32 @@ def backfill(root: Path) -> dict:
     return r
 
 
+def brief(html: str, url: str) -> dict:
+    """비교에 쓰는 값만 (admin-lg.js)"""
+    d = extract(html, url)
+    p = d.get("price") or {}
+    return {"sku": d.get("sku"), "id": d.get("model_id"), "model": d.get("model"), "name": d.get("name"), "st": d.get("status"),
+            "cat": d.get("category"), "ean": d.get("ean"), "price": p.get("price") or p.get("msrp"), "cur": p.get("currency")}
+
+
+def lines():
+    """표준 입력의 한 줄 {"html", "url"} 마다 brief() 한 줄. 한 페이지가 잘못돼도 계속한다"""
+    for line in sys.stdin:
+        try:
+            q = json.loads(line)
+            out = brief(q["html"], q["url"])
+        except Exception as e:
+            out = {"error": f"{type(e).__name__} {str(e)[:120]}"}
+        try:
+            print(json.dumps(out, ensure_ascii=False), flush=True)
+        except BrokenPipeError:   # 부른 서버가 꺼짐
+            return
+
+
 if __name__ == "__main__":
-    if len(sys.argv) in (2, 3) and sys.argv[1] == "--backfill":
+    if sys.argv[1:] == ["--lines"]:
+        lines()
+    elif len(sys.argv) in (2, 3) and sys.argv[1] == "--backfill":
         print(json.dumps(backfill(Path(sys.argv[2]) if len(sys.argv) == 3 else Path(__file__).resolve().parent / "out")))
     else:
         sys.exit("usage: product_info.py --backfill [out_dir]")

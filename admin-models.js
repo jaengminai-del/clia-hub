@@ -24,6 +24,7 @@ const store = require('./crawl-store');
 const roles = require('./auth/roles');
 const imports = require('./admin-imports');
 const mk = require('./admin-markets');
+const lg = require('./admin-lg');
 
 const DIR = process.env.MODELS_DIR || path.join(__dirname, 'media-cache', 'admin', 'models');
 const MAX_MB = 30, PAGE = 50;
@@ -245,6 +246,7 @@ router.post('/api/v1/admin/models/apply', uploader, json, wrap(async (req, res) 
     if (pending === p) pending = null;
     console.log(`[models] ${p.file} (${p.date}): ${ok.join(' · ')}`);
     res.json({ ok: true, sites: ok });
+    lg.kick();   // 새 제품의 LG.com 정보를 뒤에서 가져온다
   });
 }));
 
@@ -258,11 +260,19 @@ router.get('/api/v1/admin/models', uploader, wrap(async (req, res) => {
 
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9\u0E00-\u0E7F\uAC00-\uD7A3]/g, '');
 // 거르기: 같은 필터 안에서는 하나라도, 필터끼리는 모두 맞는 것. '-' 는 빈 값 (카테고리 없음 · 연결된 마켓 없음)
-/** PIM · LG.com(CLIA 에 크롤된 제품 페이지) · 마켓이 이어졌는지 — on = 제품 → 마켓 상품들 (linked) */
+/** 이 제품의 LG.com 페이지 (admin-lg.js): OK SKU 가 같음 · DIFF SKU 가 다름 · NOSKU 페이지에 SKU 가 없음 · NONE 페이지나 주소가 없음 · WAIT 아직 확인 전 */
+function lgOf(x) {
+  if (!x.url) return 'NONE';
+  if (!x.lg) return 'WAIT';
+  if (x.lg.none) return 'NONE';
+  return x.lg.empty ? 'NOSKU' : skuOf(x.lg.sku) === skuOf(x.r.sku) ? 'OK' : 'DIFF';
+}
+/** PIM · LG.com · 마켓이 SKU 로 이어졌는지 — on = 제품 → 마켓 상품들 (linked) */
 function linkOf(x, on) {
-  const a = on.get(x.r.id) || [];
-  if (a.some((l) => l.status !== 'MATCHED')) return 'REVIEW';
-  return a.length ? (x.page ? 'ALL' : 'NO_LG') : x.page ? 'NO_MARKET' : 'PIM_ONLY';
+  const a = on.get(x.r.id) || [], p = lgOf(x);
+  if (a.some((l) => l.status !== 'MATCHED') || p === 'DIFF' || p === 'NOSKU') return 'REVIEW';
+  if (p === 'WAIT') return 'WAIT';
+  return a.length ? (p === 'OK' ? 'ALL' : 'NO_LG') : p === 'OK' ? 'NO_MARKET' : 'PIM_ONLY';
 }
 const FILTERS = { stage: (x) => [x.stage], reason: (x) => (x.stage === 'HOLD' ? [x.reasons[0]] : []), cat: (x) => [x.r.c2 || '-'],
   on: (x, on) => { const a = on.get(x.r.id) || []; return a.length ? a.map((l) => l.channel) : ['-']; }, link: (x, on) => [linkOf(x, on)] };
@@ -287,14 +297,15 @@ router.get('/api/v1/admin/models/rows', uploader, wrap(async (req, res) => {
   if (!(await ready(res))) return;
   const site = siteOf(req.query.site), list = site && (await getList(site));
   if (!list) return bad(res, 'not_found', 404);
-  const { on, lost } = await linked(site, list), f = asked(FILTERS, query(req)), judged = judge(list);
+  const { on, lost } = await linked(site, list), f = asked(FILTERS, query(req)), state = await lg.getState(site);
+  const judged = withLg(judge(list), state);
   const all = [...judged, ...lost.map((l) => ({ r: { id: l.channel + '|' + l.key, sku: l.sku || l.pid, name: l.name }, stage: 'LOST', reasons: [], url: '' }))];   // LOST: 맞는 LG 제품이 없는 마켓 상품
   const found = search(all, req.query.q, on), hit = found.filter((x) => fits(FILTERS, f, x, on));
   hit.sort((a, b) => (a.stage === 'LOST') - (b.stage === 'LOST') || timeOf(b.r.aq) - timeOf(a.r.aq) || String(a.r.sku).localeCompare(String(b.r.sku)));
   const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
-  res.json({ site, corp: corpOf(site), date: list.date, counts: countOf(judged), facets: facets(FILTERS, found, f, on), found: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
+  res.json({ site, corp: corpOf(site), date: list.date, lg: lg.progress(site), counts: countOf(judged), facets: facets(FILTERS, found, f, on), found: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
     rows: hit.slice((page - 1) * PAGE, page * PAGE).map((x) => ({ id: x.r.id, sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
-      stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work, link: linkOf(x, on), mk: on.get(x.r.id) || [] })) });
+      stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work, link: linkOf(x, on), lg: x.stage === 'LOST' ? null : { is: lgOf(x), ...(x.lg || {}) }, mk: on.get(x.r.id) || [] })) });
 }));
 router.post('/api/v1/admin/models/register', admin, json, wrap(async (req, res) => {
   if (!(await ready(res))) return;
@@ -305,7 +316,7 @@ router.post('/api/v1/admin/models/register', admin, json, wrap(async (req, res) 
   const f = asked(FILTERS, (k) => b[k]), { on } = await linked(site, list);
   if (!ids && (!f.stage.length || f.stage.some((s) => s !== 'NEW' && s !== 'UPDATE'))) return bad(res, 'nothing_to_run');   // 모두 등록은 NEW · UPDATE 만 골랐을 때
   // 고른 뒤에 단계가 바뀌었을 수 있다 → 지금 단계로 다시 거른다
-  const seen = new Set(), ok = search(judge(list), ids ? '' : b.q, on).filter((x) => (ids ? ids.has(x.r.id) : fits(FILTERS, f, x, on)) && canRun(x, site) && !seen.has(pageKey(x.url)) && seen.add(pageKey(x.url)));
+  const seen = new Set(), ok = search(withLg(judge(list), await lg.getState(site)), ids ? '' : b.q, on).filter((x) => (ids ? ids.has(x.r.id) : fits(FILTERS, f, x, on)) && canRun(x, site) && !seen.has(pageKey(x.url)) && seen.add(pageKey(x.url)));
   if (!ok.length) return bad(res, 'nothing_to_run', 409);
   const rows = ok.slice(0, imports.MAX_ROWS);
   // 업데이트는 이미 CLIA 에 있는 주소로 다시 크롤한다 (카테고리 주소만 다른 같은 제품을 하나 더 만들지 않게)
@@ -343,6 +354,7 @@ async function marketRows(site, list) {
 }
 const listing = (x, list) => ({ channel: x.channel, key: x.key, pid: x.m.pid, vid: x.m.vid, sku: x.m.sku, name: x.m.name, live: x.m.st ? mk.LIVE.test(x.m.st) : null, date: x.m.seen,
   status: x.status, why: x.why, lg: x.ids.slice(0, 20).map((id) => ({ id, sku: list.rows[id].sku || '', name: list.rows[id].name || '' })), by: x.why === 'CONFIRMED' ? x.m.link.by : '' });
+const withLg = (rows, state) => rows.map((x) => ({ ...x, lg: (x.url && state.rows[pageKey(x.url)]) || null }));
 /** on: 제품(Model ID) → 그 제품의 마켓 상품들 (확인 필요한 것은 후보마다) · lost: 맞는 LG 제품이 없는 마켓 상품 */
 async function linked(site, list) {
   const on = new Map(), lost = [];
@@ -427,4 +439,5 @@ router.post('/api/v1/admin/models/market/link', admin, json, wrap(async (req, re
   });
 }));
 
-module.exports = { router, tokenOk, judge, merge, timeOf, urlOf, pageKey, countOf, HOLD, STAGES, _parser: parser, _reset: () => { index = null; lists.clear(); pending = null; waiting.clear(); } };
+lg.init({ read, write, getList, urlOf, pageKey, timeOf });
+module.exports = { router, tokenOk, judge, merge, timeOf, urlOf, pageKey, countOf, HOLD, STAGES, _parser: parser, _reset: () => { index = null; lists.clear(); pending = null; waiting.clear(); lg._reset(); } };

@@ -245,7 +245,7 @@ test('filters: several values, several filters together, counts per value, and r
   assert.equal((await get('&stage=NEW&stage=UPDATE'))[0], 'N1,OLED1,OLED2,W1');
   const [ids, n] = await get('&stage=NEW&cat=TV&cat=-');
   assert.equal(ids, 'N1,OLED1');
-  assert.deepEqual([n.stage, n.cat, n.on, n.link], [{ NEW: 2, UPDATE: 1, SAME: 1, HOLD: 1 }, { TV: 1, Appliance: 1, '-': 1 }, { shopee: 1, '-': 1 }, { REVIEW: 1, PIM_ONLY: 1 }]);   // 다른 필터만 적용한 수
+  assert.deepEqual([n.stage, n.cat, n.on, n.link], [{ NEW: 2, UPDATE: 1, SAME: 1, HOLD: 1 }, { TV: 1, Appliance: 1, '-': 1 }, { shopee: 1, '-': 1 }, { REVIEW: 1, WAIT: 1 }]);   // 다른 필터만 적용한 수
   assert.equal((await get('&on=shopee'))[0], 'OLED1');
   assert.equal((await get('&reason=NOT_ACTIVE&stage=NEW'))[0], '');
   const m = (await call('/market/rows?site=TH&status=REVIEW&channel=shopee&channel=lazada')).json;
@@ -257,14 +257,46 @@ test('filters: several values, several filters together, counts per value, and r
   assert.deepEqual(crawled.map((x) => x[0]), ['https://www.lg.com/th/other-category/oled2/']);
 });
 
-test('link: PIM, LG.com and marketplaces of one product together, and listings without an LG product are in the list too', async (t) => {
-  const { upload, call } = await setup(t, { b: clia('OLED2', '2026-11-20'), c: clia('OLED3', '2026-11-20') });
-  await upload([row('OLED1'), row('OLED2'), row('OLED3'), row('W1'), row('W2')], '2026-11-23');
+const LG = require('../admin-lg');
+/** LG.com 은 가짜: pages[주소 끝] = 정보 | 404 | 403 | 'moved' */
+function fakeLg(t, pages, mod = {}) {
+  const keep = { ...LG._deps }, asked = [];
+  t.after(() => Object.assign(LG._deps, keep));
+  Object.assign(LG._deps, { sitemap: async () => new Map(Object.entries(mod).map(([k, v]) => ['th/' + k, Date.parse(v)])),
+    parser: () => ({ parse: async (html) => (html[0] === '<' ? {} : JSON.parse(html)), close() {} }),
+    page: async (url) => { const k = url.split('/').filter(Boolean).pop(), p = pages[k]; asked.push(k); return typeof p === 'number' ? { statusCode: p } : p === 'moved' ? { statusCode: 200, url: 'https://www.lg.com/th/tvs/', html: '{}' } : { statusCode: 200, url, html: p && p.canonical ? p.canonical : JSON.stringify(p || {}) }; } });
+  return asked;
+}
+test('link: PIM, LG.com and marketplaces of one product by SKU, and listings without an LG product are in the list too', async (t) => {
+  const { upload, call } = await setup(t, { b: clia('OLED2', '2026-11-20') });
+  await upload([row('OLED1'), row('OLED2'), row('OLED3'), row('W1'), row('W2'), row('W3'), row('W4'), row('N1', { url: '' }), row('E1')], '2026-11-23');
   await mk(call).put('shopee.xlsx', SHOPEE, [['10001', 'OLED1.ATH', 'a', ''], ['10002', 'OLED2.ATH', 'b', ''], ['10003', 'W1.OTHER', 'c', ''], ['10004', '', 'blank', ''], ['10005', 'ZZZ9.ATH', 'unknown', '']]);
+  const link = async () => Object.fromEntries((await call('/rows?site=TH')).json.rows.map((r) => [r.model || r.sku, r.link]));
+  assert.deepEqual(await link(), { OLED1: 'WAIT', OLED2: 'WAIT', OLED3: 'WAIT', W1: 'REVIEW', W2: 'WAIT', W3: 'WAIT', W4: 'WAIT', N1: 'PIM_ONLY', E1: 'WAIT', 10004: 'REVIEW', 'ZZZ9.ATH': 'REVIEW' });
+  const asked = fakeLg(t, { oled1: 404, oled2: { sku: 'oled2.ath', st: 'ACTIVE' }, oled3: { sku: 'OLED3.ATH' }, w1: { sku: 'W1.ATH' }, w2: 'moved', w3: { sku: 'W3.NEW' }, w4: 403, e1: { canonical: '<link rel="canonical" href="https://www.lg.com/th/e1/">' } });
+  assert.deepEqual(await LG.run('TH'), { done: 7, total: 8, blocked: false });
+  assert.equal(asked.length, 8);
+  assert.deepEqual(await link(), { OLED1: 'NO_LG', OLED2: 'ALL', OLED3: 'NO_MARKET', W1: 'REVIEW', W2: 'PIM_ONLY', W3: 'REVIEW', W4: 'WAIT', N1: 'PIM_ONLY', E1: 'REVIEW', 10004: 'REVIEW', 'ZZZ9.ATH': 'REVIEW' });
   const d = (await call('/rows?site=TH')).json;
-  assert.deepEqual(Object.fromEntries(d.rows.map((r) => [r.model || r.sku, r.link])), { OLED1: 'NO_LG', OLED2: 'ALL', OLED3: 'NO_MARKET', W1: 'REVIEW', W2: 'PIM_ONLY', 10004: 'REVIEW', 'ZZZ9.ATH': 'REVIEW' });
-  assert.deepEqual([d.found, d.counts.total, d.facets.stage.LOST], [7, 5, 2]);
+  assert.deepEqual([d.found, d.counts.total, d.facets.stage.LOST, d.lg], [11, 9, 2, null]);
   assert.deepEqual(d.rows.slice(-2).map((r) => [r.stage, r.run, r.mk[0].why]).sort(), [['LOST', false, 'MISSING_SKU'], ['LOST', false, 'NOT_FOUND']]);
-  assert.deepEqual((await call('/rows?site=TH&link=ALL&on=shopee')).json.rows.map((r) => r.model), ['OLED2']);
+  assert.deepEqual((await call('/rows?site=TH&link=ALL&on=shopee')).json.rows.map((r) => [r.model, r.lg.is, r.lg.st]), [['OLED2', 'OK', 'ACTIVE']]);
   assert.deepEqual((await call('/rows?site=TH&q=10003')).json.rows.map((r) => r.model), ['W1']);   // 마켓 상품 ID 로도 찾는다
+});
+
+test('LG.com info: only new and changed pages are asked again, and it stops when LG.com blocks', async (t) => {
+  const { upload, bucket } = await setup(t);
+  const ids = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9'], ok = Object.fromEntries(ids.map((i) => [i.toLowerCase(), { sku: i + '.ATH' }]));
+  await upload(ids.map((i) => row(i)), '2026-11-23');
+  const blocked = Object.fromEntries(Object.keys(ok).map((k) => [k, 403]));
+  let asked = fakeLg(t, blocked);
+  assert.equal((await LG.run('TH')).blocked, true);
+  assert.ok(asked.length < ids.length, 'stops early: ' + asked.length);
+  asked = fakeLg(t, ok);
+  assert.deepEqual(await LG.run('TH'), { done: 9, total: 9, blocked: false });
+  assert.equal(JSON.parse(bucket.get('admin/models/lg-TH.json')).rows['th/a1'].sku, 'A1.ATH');
+  LG._reset(); asked = fakeLg(t, { ...ok, a2: 403 }, { a1: '2020-01-01', a2: '2099-01-01', a3: '2099-01-01' });   // 다시 켜져도 저장된 것에서
+  assert.deepEqual(await LG.run('TH'), { done: 1, total: 2, blocked: false });
+  assert.deepEqual(asked.sort(), ['a2', 'a3']);
+  assert.equal((await LG.getState('TH')).rows['th/a2'].sku, 'A2.ATH');   // 확인 못 했으면 예전 정보를 둔다
 });
