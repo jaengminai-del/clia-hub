@@ -1,4 +1,4 @@
-// Product info text on the product page, Singapore: draft, save, many products, undo, exports (2026-12-22, sg-listing.js · clia/clia-sgtext.js)
+// Write PDP info, Singapore: draft, save, many products, undo, exports (2026-12-22, sg-listing.js · clia/clia-sgtext.js)
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
@@ -84,10 +84,11 @@ test('screen: product page → window → one product, many products, undo, clos
   const shot = (n) => (process.env.REVIEW_SHOT_DIR ? pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, n) }) : null);
   await pg.goto(`${api.base}/clia/`); await pg.waitForFunction(() => typeof fltCorpRows === 'function' && fltCorpRows().length >= 3, null, { timeout: 20000 });
   await pg.evaluate(() => { document.getElementById('loginView').classList.add('hidden'); sel(fltCorpRows().find((x) => /AA100/i.test(x.id)).id); });
-  await pg.waitForSelector('#sgtSt:not(:empty)'); assert.equal(await pg.textContent('#sgtSt'), '2 to write yourself');
-  assert.ok(await pg.evaluate(() => document.querySelector('.sgt').getBoundingClientRect().bottom <= [...document.querySelectorAll('.dt .ch-section')].at(-1).getBoundingClientRect().top + 1), 'before the marketplaces');
+  // the button is over the product list, above the bulk uploads — not on the product's page
+  const look = await pg.evaluate(() => { const r = (x) => document.querySelector(x).getBoundingClientRect(), a = r('#sgtBtn'), b = r('#bulkShopee'), c = r('#bulkLazada'); return [document.querySelector('#sgtBtn').textContent, a.bottom < b.top, a.left === b.left, a.right === c.right, a.height === b.height, document.querySelectorAll('.dt .sgt').length]; });
+  assert.deepEqual(look, ['Write PDP info', true, true, true, true, 0]);
   await shot('sgl-page.png');
-  await pg.click('.sgt button'); await pg.waitForSelector('.pt-in .pt-i.on');
+  await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-in .pt-i.on');
   assert.equal(await pg.textContent('#ptT'), 'GT-AA100PY'); assert.equal(await pg.textContent('#ptGo'), 'Save'); assert.ok(await pg.locator('.ck-a').count() > 5); await shot('sgl-one.png');
   const at = async () => { const b = await pg.locator('#ptGo').boundingBox(); return [b.x, b.y, b.width].map(Math.round).join(); }, pos = await at();
   await pg.click('#ptGo'); await pg.waitForFunction(() => document.querySelector('#ptS').textContent === 'Saved'); assert.equal(await pg.isDisabled('#ptGo'), true);
@@ -104,7 +105,11 @@ test('screen: product page → window → one product, many products, undo, clos
   await pg.locator('.pt-t').first().click(); await pg.keyboard.type('Washer words'); await pg.keyboard.press('Escape'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
   assert.match((await api.list()).get(slugC).text, /^Washer words/);
   // a failed save keeps the window and the words
-  await pg.click('.sgt button'); await pg.waitForSelector('.pt-in .pt-i.on'); await cx.route('**/api/v1/sg-text', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"no"}' }));
+  await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-in .pt-i.on'); await cx.route('**/api/v1/sg-text', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"no"}' }));
   await pg.locator('.pt-t').first().click(); await pg.keyboard.type('X'); await pg.click('.pt-x'); await pg.waitForSelector('#ptS.pt-bad'); assert.equal(await pg.locator('.lx-ov').count(), 1);
+  await cx.unroute('**/api/v1/sg-text'); await pg.click('.pt-x'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
+  // no product chosen: opens on the first one · another country: no button
+  await pg.evaluate(() => { selId = null; }); await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-in .pt-i.on'); await pg.click('.pt-x'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
+  await pg.evaluate(() => { CORP = 'th'; applyCorpUI(); }); assert.equal(await pg.isVisible('#sgtBtn'), false);
   assert.deepEqual(errs, []);
 });
