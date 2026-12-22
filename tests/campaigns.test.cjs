@@ -465,3 +465,23 @@ test('PDP: one HTML per product → send needs all → comment on a text → onl
   assert.deepEqual(p.versions[1].files.map((x) => x.slot), ['tv-oled65-a', 'wm-fl12-c']);
   assert.equal(p.versions[1].files[0].id, p.versions[0].files[0].id, 'the TV is the same file'); assert.notEqual(p.versions[1].files[1].id, p.versions[0].files[1].id);
 });
+
+test('Real requests only (2026-12-22): product pages must be of the request corporation, no sample button, the sender or an admin can delete', async (t) => {
+  const { call } = await setup(t);
+  let r = await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, products: [{ model: 'A1', url: 'https://www.lg.com/uk/tvs/a1' }, { model: 'B1', url: 'https://www.lg.com/th/tvs/b1' }] } });
+  assert.deepEqual([r.status, r.json.code, r.json.models], [400, 'product_corp_mismatch', ['A1']]);
+  r = await call('POST', '/api/v1/campaigns', { as: 'u_admin', body: { ...NEW, corp: 'sa', products: [{ model: 'C1', url: 'https://www.lg.com/sa_en/tvs/c1' }] } });
+  assert.equal(r.status, 201);
+  r = await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: NEW });
+  const id = r.json.campaign.id, p = '/api/v1/campaigns/' + id;
+  assert.equal(r.json.campaign.canDelete, true);
+  for (const as of ['u_mth2', 'u_eth', 'u_vth']) assert.equal((await call('DELETE', p, { as })).status, 403, as);
+  assert.equal((await call('DELETE', p, { as: 'u_mth' })).status, 200);
+  assert.equal((await call('GET', p, { as: 'u_mth' })).status, 404);
+  const seen = (await call('GET', '/api/v1/campaigns', { as: 'u_eth' })).json;
+  assert.ok(!seen.campaigns.some((c) => c.id === id));
+  assert.equal(seen.inbox.items[0].ev, 'deleted');
+  cs._reset();   // still gone after a restart
+  assert.equal((await call('GET', p, { as: 'u_admin' })).status, 404);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'campaign/index.html'), 'utf8'), /Fill sample|\(sample\)|lg\.com\/[^\s'"`]*\/example\//);
+});

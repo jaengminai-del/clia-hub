@@ -21,6 +21,7 @@
  *   GET|PUT /api/v1/campaigns/:id/contents/:kind/obs-work?slot=   OBS 빌더 작업 저장본 (CLIA 안의 OBS embed — 갤러리는 SKU 마다, Editor · Admin)
  *   GET    /api/v1/campaigns/:id/obs-products?models=          OBS embed 에 보낼 제품 데이터 (이미 크롤한 것만, Editor · Admin)
  *   PATCH  /api/v1/campaigns/:id { brief, refs[], dues{kind:date} }   브리프 · 참고 링크 · 마감 고치기 (요청자)
+ *   DELETE /api/v1/campaigns/:id                               Delete a request (the person who sent it, or an admin)
  *   POST   /api/v1/campaigns/inbox/read { ids[] | 없음=모두 }   내 알림 읽음
  * 알림 (2026-12-17 장혁님 — 서로서로): 화면 안 알림함 (목록 응답의 inbox) + 메일 (requests-flow.js 와 같은 Resend 길 · staging 은 staging.js 가 허용 도메인 말고는 막는다)
  *   등록 → 그 법인 에디터 / 검수 요청 → 등록한 요청자 / 수정 요청 · 승인 → 그 버전을 보낸 제작자 (없으면 법인 에디터) / 브리프 · 마감 변경 → 법인 에디터
@@ -43,6 +44,7 @@ const isAdmin = (who) => !!who.all || kindOf(who.role) === 'admin';
 const myCorps = (who) => (isAdmin(who) ? roles.CORPS.slice() : roles.CORPS.filter((c) => (who.corps || []).includes(c)));
 const canRequest = (who) => ['admin', 'manager'].includes(kindOf(who.role));
 const canProduce = (who) => ['admin', 'editor'].includes(kindOf(who.role));
+const canDelete = (c, who) => canRequest(who) && (isAdmin(who) || !!(c.requester && c.requester.accountId === who.id));
 const actorOf = (who) => { const a = auth.byId(who.id); return { id: who.id, name: (a && a.name) || who.name || who.email, email: (a && a.email) || who.email }; };
 
 const KIND_LABEL = { shopinshop: 'Shop-in-shop', gallery: 'Gallery', banner: 'Banner', pdp: 'PDP' };
@@ -114,7 +116,7 @@ function view(c, who) {
   if (contents.pdp) { contents.pdp.items = cs.pdpItems(c); contents.pdp.ready = cs.pdpReady(c); }
   const { undo, ...rest } = c;
   const crawl = require('./campaigns-crawl');
-  return { ...rest, products: (c.products || []).map((p) => ({ ...p, crawl: crawl.state(c, p) })), contents, canUndo: cs.undoable(c, who.id) >= 0, mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
+  return { ...rest, products: (c.products || []).map((p) => ({ ...p, crawl: crawl.state(c, p) })), contents, canUndo: cs.undoable(c, who.id) >= 0, canDelete: canDelete(c, who), mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
 }
 function me(who) {
   const k = kindOf(who.role);
@@ -180,6 +182,8 @@ function products(list, cl = []) {
   }
   return out;
 }
+/** Models whose LG.com page is not of this corporation (/uk/ in an LGETH request, 2026-12-22): the crawl and the builders would use the wrong country */
+const wrongCorp = (list, corp) => list.filter((p) => p.url && (new URL(p.url).pathname.split('/')[1] || '').toLowerCase().split('_')[0] !== corp).map((p) => p.model);
 require('./campaigns-crawl');   // 서버가 뜰 때 크롤 작업 끝 알림을 건다 (재시작 뒤 끝나는 작업도 요청에 적히게)
 router.post('/api/v1/campaigns', async (req, res) => {
   const who = req.user;
@@ -201,6 +205,8 @@ router.post('/api/v1/campaigns', async (req, res) => {
   if (!f.reviewBy && !Object.keys(f.dues || {}).length) return err(res, 400, 'due_required');
   if (!f.products.length) return err(res, 400, 'products_required');
   if (!f.kinds.length) return err(res, 400, 'contents_required');
+  const wrong = wrongCorp(f.products, f.corp);
+  if (wrong.length) return err(res, 400, 'product_corp_mismatch', { models: wrong });
   const a = actorOf(who), c = cs.create(a, f);
   notify(c, 'registered', await producersOf(c), a, Object.keys(c.contents));
   res.status(201).json({ campaign: view(c, who) });
@@ -219,6 +225,15 @@ router.patch('/api/v1/campaigns/:id', async (req, res) => {
   res.json({ changed, campaign: view(c, req.user) });
 });
 
+router.delete('/api/v1/campaigns/:id', async (req, res) => {
+  if (!canRequest(req.user)) return err(res, 403, 'requester_only');
+  const c = load(req, res); if (!c) return;
+  if (!canDelete(c, req.user)) return err(res, 403, 'not_your_request');
+  const a = actorOf(req.user), to = await producersOf(c);
+  cs.remove(c, a);
+  cs.notifyIn(c, 'deleted', to, a, Object.keys(c.contents));   // in the app only, no mail
+  res.json({ id: c.id });
+});
 router.get('/api/v1/campaigns/:id', (req, res) => {
   const c = load(req, res); if (!c) return;
   res.json({ campaign: view(c, req.user), me: me(req.user) });
