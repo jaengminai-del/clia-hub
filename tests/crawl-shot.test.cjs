@@ -10,14 +10,21 @@ const ok = (over = {}) => { const m = over.mirror || mirror(); return { mirror: 
 test('the same page keeps its capture; any change of text, picture, title or gallery takes a new one', () => {
   assert.deepEqual(decide(ok()), { keep: true, why: 'same page' });
   const was = { mark: markOf(mirror()), via: 'direct', at: Date.now() };
-  const changes = [(m) => { m.sections[0].text = 'New'; }, (m) => { m.sections[1].media[0].pc_url = img('new'); }, (m) => { m.product_title = 'TV 2'; }, (m) => { m._gallery.push({ pc_url: img('g') }); }, (m) => { m.sections.pop(); }];
-  for (const f of changes) { const m = mirror(); f(m); assert.equal(decide(ok({ mirror: m, mark: markOf(m), meta: was })).why, 'page changed'); }
+  const changes = [[(m) => { m.sections[0].text = 'New'; }, 'text'], [(m) => { m.sections[1].media[0].pc_url = img('new'); }, 'pictures'], [(m) => { m.product_title = 'TV 2'; }, 'title'],
+    [(m) => { m._gallery.push({ pc_url: img('g') }); }, 'gallery'], [(m) => { m.sections.pop(); }, 'text, pictures'], [(m) => { m.sections.reverse(); }, 'text, pictures']];
+  for (const [f, part] of changes) { const m = mirror(); f(m); assert.equal(decide(ok({ mirror: m, mark: markOf(m), meta: was })).why, `page changed: ${part}`); }
+});
+test('source_keys (a hash of the raw HTML, with ids that lg.com makes anew) is not a page change', () => {
+  const keyed = (k) => { const m = mirror(); m.sections.forEach((s, i) => { s.source_keys = [`ST0001:${i}:${k}`]; }); return m; };
+  const m = keyed('bbbb');
+  assert.deepEqual(decide(ok({ mirror: m, mark: markOf(m), meta: { mark: markOf(keyed('aaaa')), via: 'direct', at: Date.now() } })), { keep: true, why: 'same page' });
 });
 test('anything unknown takes a new one', () => {
   const meta = ok().meta;
   assert.equal(decide(ok({ meta: null })).keep, false);
   assert.equal(decide(ok({ meta: { ...meta, mark: undefined } })).keep, false);
   assert.equal(decide(ok({ mark: '' })).keep, false);
+  assert.equal(decide(ok({ meta: { ...meta, mark: 'a'.repeat(40) } })).why, 'no record', 'a mark of the old kind');
   assert.equal(decide(ok({ meta: { ...meta, via: 'crawl' } })).keep, false, 'a Firecrawl picture has no positions');
   assert.equal(decide(ok({ boxes: null })).keep, false);
   assert.equal(decide(ok({ bytes: 901 })).keep, false, 'positions of another capture');
