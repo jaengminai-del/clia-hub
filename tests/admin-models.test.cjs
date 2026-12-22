@@ -183,7 +183,7 @@ test('marketplace files: the marketplace is read from the file and each product 
   assert.equal((await put('lazada.xlsx', LAZADA, [['OLED2.ATH', '30001', '7', 'TV', 'inactive', '']])).channel, 'lazada');
   assert.deepEqual(await got(), { 10001: 'MATCHED:SAME_SKU', 10002: 'REVIEW:MISSING_SKU', 10003: 'REVIEW:OTHER_SKU', 10004: 'REVIEW:SEVERAL', 10005: 'UNMATCHED:NOT_FOUND',
     '20001/901': 'MATCHED:SAME_SKU', '20001/902': 'MATCHED:SAME_SKU', 30001: 'MATCHED:SAME_SKU' });
-  const on = Object.fromEntries((await call('/rows?site=TH')).json.rows.map((r) => [r.id, r.on]));
+  const on = Object.fromEntries((await call('/rows?site=TH')).json.rows.map((r) => [r.id, r.mk.filter((l) => l.status === 'MATCHED').map((l) => l.channel)]));
   assert.deepEqual([on.MDOLED1, on.MDOLED2, on.MDD1], [['shopee', 'tiktok'], ['lazada', 'tiktok'], []]);
   assert.deepEqual((await call('')).json.uploads.map((u) => u.kind), ['lazada', 'tiktok', 'shopee', 'pim']);
 });
@@ -245,7 +245,7 @@ test('filters: several values, several filters together, counts per value, and r
   assert.equal((await get('&stage=NEW&stage=UPDATE'))[0], 'N1,OLED1,OLED2,W1');
   const [ids, n] = await get('&stage=NEW&cat=TV&cat=-');
   assert.equal(ids, 'N1,OLED1');
-  assert.deepEqual([n.stage, n.cat, n.on], [{ NEW: 2, UPDATE: 1, SAME: 1, HOLD: 1 }, { TV: 1, Appliance: 1, '-': 1 }, { shopee: 1, '-': 1 }]);   // 다른 필터만 적용한 수
+  assert.deepEqual([n.stage, n.cat, n.on, n.link], [{ NEW: 2, UPDATE: 1, SAME: 1, HOLD: 1 }, { TV: 1, Appliance: 1, '-': 1 }, { shopee: 1, '-': 1 }, { REVIEW: 1, PIM_ONLY: 1 }]);   // 다른 필터만 적용한 수
   assert.equal((await get('&on=shopee'))[0], 'OLED1');
   assert.equal((await get('&reason=NOT_ACTIVE&stage=NEW'))[0], '');
   const m = (await call('/market/rows?site=TH&status=REVIEW&channel=shopee&channel=lazada')).json;
@@ -255,4 +255,16 @@ test('filters: several values, several filters together, counts per value, and r
   assert.equal(j.rows, 1);
   await until(() => imp._jobs.get(j.id).status === 'done');
   assert.deepEqual(crawled.map((x) => x[0]), ['https://www.lg.com/th/other-category/oled2/']);
+});
+
+test('link: PIM, LG.com and marketplaces of one product together, and listings without an LG product are in the list too', async (t) => {
+  const { upload, call } = await setup(t, { b: clia('OLED2', '2026-11-20'), c: clia('OLED3', '2026-11-20') });
+  await upload([row('OLED1'), row('OLED2'), row('OLED3'), row('W1'), row('W2')], '2026-11-23');
+  await mk(call).put('shopee.xlsx', SHOPEE, [['10001', 'OLED1.ATH', 'a', ''], ['10002', 'OLED2.ATH', 'b', ''], ['10003', 'W1.OTHER', 'c', ''], ['10004', '', 'blank', ''], ['10005', 'ZZZ9.ATH', 'unknown', '']]);
+  const d = (await call('/rows?site=TH')).json;
+  assert.deepEqual(Object.fromEntries(d.rows.map((r) => [r.model || r.sku, r.link])), { OLED1: 'NO_LG', OLED2: 'ALL', OLED3: 'NO_MARKET', W1: 'REVIEW', W2: 'PIM_ONLY', 10004: 'REVIEW', 'ZZZ9.ATH': 'REVIEW' });
+  assert.deepEqual([d.found, d.counts.total, d.facets.stage.LOST], [7, 5, 2]);
+  assert.deepEqual(d.rows.slice(-2).map((r) => [r.stage, r.run, r.mk[0].why]).sort(), [['LOST', false, 'MISSING_SKU'], ['LOST', false, 'NOT_FOUND']]);
+  assert.deepEqual((await call('/rows?site=TH&link=ALL&on=shopee')).json.rows.map((r) => r.model), ['OLED2']);
+  assert.deepEqual((await call('/rows?site=TH&q=10003')).json.rows.map((r) => r.model), ['W1']);   // 마켓 상품 ID 로도 찾는다
 });

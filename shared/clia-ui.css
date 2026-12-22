@@ -550,10 +550,8 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .wbar .sp { flex: 1; }
 .clia-admin .clia-btn[hidden], .clia-admin .clia-select[hidden] { display: none; }   /* 어드민 제품 목록 (2026-12-22): 단계에 따라 버튼 · 이유 고르기를 숨긴다 */
 .clia-admin .lt-fit { table-layout: fixed; }   /* 긴 상품 이름이 다른 칸을 밀지 않게 — 이름은 말줄임 */
-.clia-admin .lt-fit th:nth-child(1) { width: 28px; } .clia-admin .lt-fit th:nth-child(n+3) { width: 14%; } .clia-admin .lt-fit th:nth-child(5) { width: 18%; } .clia-admin .lt-fit th:nth-child(6) { width: 11%; }
-.clia-admin .lt-mk { table-layout: fixed; }   /* 마켓 연결 목록 */
-.clia-admin .lt-mk th:nth-child(2) { width: 12%; } .clia-admin .lt-mk th:nth-child(3) { width: 16%; } .clia-admin .lt-mk th:nth-child(4) { width: 22%; } .clia-admin .lt-mk th:nth-child(5) { width: 11%; }
-@media (max-width: 860px) { .clia-admin .lt-fit, .clia-admin .lt-mk { min-width: 900px; } }
+.clia-admin .lt-fit th:nth-child(1) { width: 28px; } .clia-admin .lt-fit th:nth-child(n+3) { width: 12%; } .clia-admin .lt-fit th:nth-child(5) { width: 18%; } .clia-admin .lt-fit th:nth-child(6) { width: 11%; }
+@media (max-width: 860px) { .clia-admin .lt-fit { min-width: 900px; } }
 .clia-admin .upbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--clia-gray-100); }   /* 파일 올리기: 자료 4가지를 한 줄로 */
 .clia-admin .upc { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 20px; }
 .clia-admin .upc + .upc { border-left: 1px solid var(--clia-gray-100); }
@@ -562,7 +560,7 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .clia-admin .upc-t span { font-size: 12px; color: var(--clia-gray-500); }
 @media (max-width: 1100px) { .clia-admin .upbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .clia-admin .upc:nth-child(3) { border-left: 0; } .clia-admin .upc:nth-child(n+3) { border-top: 1px solid var(--clia-gray-100); } }
 @media (max-width: 640px) { .clia-admin .upbar { grid-template-columns: minmax(0, 1fr); } .clia-admin .upc { padding: 8px 14px; } .clia-admin .upc + .upc { border-left: 0; border-top: 1px solid var(--clia-gray-100); } }
-.clia-admin .flt { display: contents; }   /* 제품 목록 · 마켓 연결의 필터 (.ctlb · .ddpop 은 벌크 화면과 같다) */
+.clia-admin .flt { display: contents; }   /* 제품 목록의 필터 (.ctlb · .ddpop 은 벌크 화면과 같다) */
 .clia-admin .flt .ctlb.act { border-color: var(--clia-gray-900); }
 .clia-admin .flt .ddpop { display: block; }
 .clia-admin .flt .opt { box-sizing: border-box; }
