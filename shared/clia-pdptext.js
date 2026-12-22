@@ -15,7 +15,7 @@
       where: 'Where', how: 'How', add: 'Add below the current text', rep: 'Replace the current text', text: 'Text', pv: 'What changes', nP: (n) => (n === 1 ? '1 product' : `${n} products`), same: 'Same text', diff: 'Other text', eg: 'e.g.', none: (s) => `No ${s} text`, noTx: '(no text)',
       done: (n) => `Text changed on ${n} ${n === 1 ? 'product' : 'products'}`, sameN: (n) => `${n} already had this text`, skip: (n) => `${n} skipped`, long: (n) => `${n} over 5,000 characters`, back: (n) => `Text put back on ${n}`, backF: (n) => `${n} could not be put back`,
       save: 'Save', saved: 'Saved', unsaved: 'Not saved yet', undo: 'Undo', close: 'Close', over: (n, m) => `${n.toLocaleString()} of ${m.toLocaleString()} characters. Shorten the text`,
-      fail: 'Could not save', load: 'Could not read the texts', retry: 'Try again', noneQ: 'No products' },
+      fail: 'Could not save', load: 'Could not read the texts', retry: 'Try again', wait: 'Loading…', noneQ: 'No products' },
     ko: { sub: ['Write PDP info', '최종 리뷰'], sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' }, search: '모델명 검색',
       need: '글 확인 필요', other: '기타', nDiff: (n) => `lg.com과 다른 숫자 ${n}`, nNeed: (n) => `직접 입력 ${n}`, has: (s) => `${s} 문구 있음`, no: (s) => `${s} 문구 없음`, bad: '글을 읽지 못했어요',
       next: '다음', last: '최종 리뷰', apply: '적용', hLg: '빨간 숫자를 누르면 그 값으로 바뀝니다', hOk: '확인할 것 없음', hAp: '승인된 제품입니다. 고치면 승인 대기로 돌아갑니다', hNeed: (b) => `빠진 내용을 쓰거나, 그대로 두려면 [${b}] 버튼을 누르세요`,
@@ -24,7 +24,7 @@
       where: '넣을 곳', how: '넣는 방법', add: '기존 문구 아래에 추가', rep: '기존 문구 대신 넣기', text: '넣을 문구', pv: '이렇게 바뀝니다', nP: (n) => `${n}개`, same: '같은 문구', diff: '문구가 다름', eg: '예:', none: (s) => `${s} 문구 없음`, noTx: '(문구 없음)',
       done: (n) => `제품 ${n}개 글을 바꿨어요`, sameN: (n) => `${n}개는 이미 같은 글`, skip: (n) => `${n}개는 건너뜀`, long: (n) => `${n}개는 5,000자 넘음`, back: (n) => `${n}개 글을 되돌렸어요`, backF: (n) => `${n}개는 되돌리지 못했어요`,
       save: '저장', saved: '저장됨', unsaved: '아직 저장 안 함', undo: '되돌리기', close: '닫기', over: (n, m) => `${m.toLocaleString()}자 중 ${n.toLocaleString()}자입니다. 줄여 주세요`,
-      fail: '저장하지 못했어요', load: '글을 읽지 못했어요', retry: '다시 시도', noneQ: '제품 없음' },
+      fail: '저장하지 못했어요', load: '글을 읽지 못했어요', retry: '다시 시도', wait: '불러오는 중…', noneQ: '제품 없음' },
   };
   const T = (core) => TX[core.L] || TX.en;
   const CH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -56,6 +56,7 @@
     // ── 자료 ──
     async function load() {
       let r;
+      if (!S.by.size) box.innerHTML = `<p class="pt-wait">${e(t.wait)}</p>`;
       try { r = await o.load(); } catch (x) { if (!alive) return false; box.innerHTML = `<p class="pt-err">${e(t.load)}: ${e(x.message)}</p><button class="clia-btn" type="button">${e(t.retry)}</button>`; box.querySelector('button').onclick = start; return false; }
       if (!alive) return false;
       S.by = new Map(r.products.map((p) => [p.row, p])); S.auto = r.auto !== false;

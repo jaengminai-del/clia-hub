@@ -1052,7 +1052,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 .clia-hub .dt .dt-ext svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .clia-hub .dt .ch-section{border:0;margin:auto 0 0;padding:20px 0 0;}   /* 채널 버튼: 정보 아래, 아래 끝은 갤러리 줄과 같은 선 */
 .clia-hub .dt .ch-label{margin:0 0 8px;}
-#sgtRow .ch-btn{grid-column:1/-1;}#sgtRow .ch-btn::before{display:none;}body.no-build #sgtRow{display:none!important;}
+#sgtRow .ch-btn{grid-column:1/-1;}#sgtRow .ch-btn::before{display:none;}body.no-build #sgtRow{display:none!important;}.sgt-wait{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;font-size:14px;color:var(--clia-gray-600);}
 .clia-hub .dt .ch-main-row{display:flex;flex-wrap:wrap;gap:10px;width:100%;margin:0;}.clia-hub .dt .ch-main-row .ch-btn.ch-main{width:170px;flex:none;}
 .dt-tabs{display:flex;gap:4px;border-bottom:1px solid var(--clia-gray-200,#E6E3DD);}
 .dt-tabs button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:6px;padding:10px 14px;margin-bottom:-1px;font-size:14px;font-weight:600;color:var(--clia-gray-600);border-bottom:2px solid transparent;}
@@ -2747,7 +2747,7 @@ function renderList(){
     return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s);
   });
   const rq=curView==='ticket'&&TK&&TK.req;document.querySelector('.wrap .left').classList.toggle('rq-on',!!rq);
-  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="${p._ph?'rqNoInfo()':`sel('${p.id}')`}"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td>${rq?rqChip(p):(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${rq?rqBtn(p):p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="${p._ph?'rqNoInfo()':`sel('${p.id}')`}"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td>${rq?rqChip(p):(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${rq?rqBtn(p):p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
   if(!fp.length)tb.innerHTML=listEmpty();
   document.documentElement.classList.toggle('no-prod',!fp.length&&!selId);   // nothing to pick → hide "Select a product"
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
@@ -2918,7 +2918,7 @@ function renderTrash(tb){
     const th=x.thumb?I(x.thumb,80):'',k=fltEsc(x.slug),st=fltEsc(x.stamp),m=fltEsc(trashName(x));
     const btn=x.recrawled?`<button type="button" class="del-btn" disabled title="${fltEsc(t('trash.recrawledTip'))}" aria-label="${fltEsc(t('trash.restore'))}">${lxIc('undo',15)}</button>`
       :`<button type="button" class="del-btn" title="${fltEsc(t('trash.restore'))}" aria-label="${fltEsc(t('trash.restore'))}" onclick="event.stopPropagation();restoreDeleted('${k}','${st}',this)">${lxIc('undo',15)}</button>`;
-    return `<tr class="lt-trash"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${v.ico}</div>'">`:`<div class="thumb-ph">${v.ico}</div>`}</td><td>${v.dv?`<span class="dt dt-${String(v.dv).toLowerCase()}">${v.dv}</span>`:''}</td><td><b>${m}</b><div class="lt-sub"${x.recrawled?` title="${fltEsc(t('trash.recrawledTip'))}"`:''}>${fltEsc(t('trash.when',{d:trashWhen(x.deleted_at)}))}${x.recrawled?` · ${fltEsc(t('trash.recrawledTag'))}`:''}</div></td><td></td><td><div class="lt-act">${btn}</div></td></tr>`;
+    return `<tr class="lt-trash"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${v.ico}</div>'">`:`<div class="thumb-ph">${v.ico}</div>`}</td><td>${v.dv?`<span class="dt dt-${String(v.dv).toLowerCase()}">${v.dv}</span>`:''}</td><td><b>${m}</b><div class="lt-sub"${x.recrawled?` title="${fltEsc(t('trash.recrawledTip'))}"`:''}>${fltEsc(t('trash.when',{d:trashWhen(x.deleted_at)}))}${x.recrawled?` · ${fltEsc(t('trash.recrawledTag'))}`:''}</div></td><td></td><td><div class="lt-act">${btn}</div></td></tr>`;
   }).join(''):`<tr><td colspan="5" class="lt-empty">${fltEsc(t('trash.empty'))}</td></tr>`;
   document.getElementById('countLabel').textContent=t('trash.count',{n:rows.length});
 }
@@ -3096,7 +3096,7 @@ Object.assign(I18N.en,{
   'lt.top':'Top','lt.bottom':'Bottom','lt.editing':'Editing','lt.new':'New (unsaved)',
   'lt.saved':'Saved as v{v} — applied to eBay / Lazada content and Shopee text.','lt.tplSaved':'Template saved: {c} v{v}','lt.loadedTpl':'Template "{c}" loaded — save to apply to this product.',
   'lt.imported':'Imported from {s} — edit and save as a new version.','lt.drafted':'Product details drafted from LG.com — edit and save.','lt.pinned':'Now using v{v}.','lt.unpinned':'Now using the latest version.',
-  'lt.sgOpen':'Write PDP info',
+  'lt.sgOpen':'Write PDP info','lt.sgWait':'Loading…',
   'lt.empty':'All fields are empty.','lt.fail':'Failed: ','lt.hint':'Lines starting with ● become bold headings, lines starting with - are indented. Empty fields are not added.','lt.dirty':'Unsaved changes','lt.discard':'Discard unsaved changes?',
 });
 Object.assign(I18N.de,{
