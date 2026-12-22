@@ -22,6 +22,7 @@
  *   1) 서버가 자기 API 를 부를 때: 시작할 때 만든 메모리 전용 값 (x-clia-internal) → system (모든 권한 · 저장하지 않는다)
  *   2) Authorization: Bearer CLIA_API_TOKEN · x-export-token: EXPORT_TOKEN (th-batch 등 다른 서비스) → AUTH_API_TOKEN_ROLE (기본 operator) · 모든 법인
  *      Authorization: Bearer COMPETITORS_UPLOAD_TOKEN → /api/v1/admin/competitors… 에서만 관리자 (경쟁사 캡처 루틴, admin-competitors.js)
+ *      x-models-token (해시 = MODELS_UPLOAD_TOKEN_SHA256) → 어드민 「제품 등록하기」의 파일 올리기 · 보기에서만 관리자 (admin-models.js)
  *   3) 세션 쿠키 clia_sid (HttpOnly · Secure · SameSite=Lax) → 계정. 다른 사이트(Origin 이 다름)에서 온 쓰기 요청은 쿠키를 보지 않는다
  * 법인: 역할이 all 이 아니면 계정의 담당 법인(corps) 안의 것만. 법인을 알 수 없는 요청은 권한만 본다.
  */
@@ -53,6 +54,8 @@ const crossSite = (req) => {
 /** 요청한 사람 → { kind: system|token|user, id, name, role, corps, all, account? } | null */
 function identify(req) {
   if (safeEq(req.get('x-clia-internal') || '', INTERNAL)) return { kind: 'system', id: 'system', name: 'system', role: 'admin', corps: [], all: true };
+  // 제품 등록 파일 업로드 토큰 (2026-12-22, admin-models.js) — CLIA_API_TOKEN 과 같이 와도 이 경로에서는 이것을 먼저 본다
+  if (require('../admin-models').tokenOk(req)) return { kind: 'token', id: 'token:models', name: 'Models upload token', role: 'admin', corps: [], all: true };
   const api = (process.env.CLIA_API_TOKEN || '').trim(), exp = (process.env.EXPORT_TOKEN || '').trim();
   if ((api && safeEq(req.get('authorization') || '', `Bearer ${api}`)) || (exp && safeEq(req.get('x-export-token') || '', exp))) {
     const r = tokenRole(); return { kind: 'token', id: 'token:' + r, name: 'API token', role: r, corps: [], all: true };

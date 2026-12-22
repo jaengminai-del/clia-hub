@@ -14,7 +14,7 @@
  *
  * 저장 (로컬 + 버킷 admin/models/): index.json (사이트 기준일 · 올린 기록) · site-<SITE>.json (지금 목록) · files/<sha256>.xlsx (올린 원본 — 47칸 이력)
  * 마켓 벌크 엑셀(Shopee · Lazada · TikTok Shop)과 연결: admin-markets.js — API 는 아래 /models/market…
- * API (관리자만): GET /api/v1/admin/models · GET …/rows · POST …/preview (본문 = .xlsx) · POST …/apply · POST …/register · POST …/confirm
+ * API (관리자만. 올리기 · 보기는 업로드 토큰으로도 — tokenOk): GET /api/v1/admin/models · GET …/rows · POST …/preview (본문 = .xlsx) · POST …/apply · POST …/register · POST …/confirm
  */
 const fs = require('fs');
 const path = require('path');
@@ -181,6 +181,15 @@ function merge(old, site, rows, date, pages = cliaPages()) {
 
 // ── API ──
 const { admin } = require('./auth/routes');
+// 업로드 토큰 (x-models-token): 서버에는 해시(MODELS_UPLOAD_TOKEN_SHA256)만 둔다. 파일 올리기와 보기만 — 등록(크롤) · 확인 · 마켓 연결은 관리자 계정만
+const TOKEN_API = new Set(['POST /preview', 'POST /apply', 'POST /market/preview', 'POST /market/apply', 'GET ', 'GET /rows', 'GET /market/rows'].map((x) => x.replace(' ', ' /api/v1/admin/models')));
+/** 이 요청을 업로드 토큰으로 받아도 되는지 (auth/guard.js 도 쓴다) */
+function tokenOk(req) {
+  const want = String(process.env.MODELS_UPLOAD_TOKEN_SHA256 || '').trim().toLowerCase(), got = String(req.get('x-models-token') || '');
+  if (!/^[0-9a-f]{64}$/.test(want) || !got || !TOKEN_API.has(`${req.method} ${req.path}`)) return false;
+  return crypto.timingSafeEqual(crypto.createHash('sha256').update(got).digest(), Buffer.from(want, 'hex'));
+}
+const uploader = (req, res, next) => { if (!tokenOk(req)) return admin(req, res, next); req.admin = { id: 'token:models', name: 'Upload token' }; next(); };
 const router = express.Router();
 const json = express.json({ limit: '1mb' });
 const rawBody = express.raw({ type: () => true, limit: MAX_MB + 'mb' });
@@ -197,7 +206,7 @@ function blockOf(idx, site, date, sha) {
   const s = idx.sites[site];
   return !s ? '' : s.sha === sha ? 'same' : date < s.date ? 'stale' : date === s.date ? 'revision' : '';
 }
-router.post('/api/v1/admin/models/preview', admin, raw, wrap(async (req, res) => {
+router.post('/api/v1/admin/models/preview', uploader, raw, wrap(async (req, res) => {
   const buf = req.body, date = day(req.query.date);
   if (!Buffer.isBuffer(buf) || !buf.length) return bad(res, 'no_file');
   if (!date || Date.parse(date) > Date.now() + DAY) return bad(res, 'bad_date');
@@ -216,7 +225,7 @@ router.post('/api/v1/admin/models/preview', admin, raw, wrap(async (req, res) =>
   const mine = pending; setTimeout(() => { if (pending === mine) pending = null; }, 30 * 60 * 1000).unref();
   res.json({ token: pending.token, file: pending.file, date, total: p.rows.length, sites: sortSites(sites) });
 }));
-router.post('/api/v1/admin/models/apply', admin, json, wrap(async (req, res) => {
+router.post('/api/v1/admin/models/apply', uploader, json, wrap(async (req, res) => {
   const p = pending;
   if (!p || p.by !== req.admin.id || p.token !== String((req.body || {}).token || '')) return bad(res, 'preview_expired', 410);
   if (!(await ready(res))) return;
@@ -240,7 +249,7 @@ router.post('/api/v1/admin/models/apply', admin, json, wrap(async (req, res) => 
 }));
 
 const sortSites = (a) => a.sort((x, y) => (corpOf(y.site) ? 1 : 0) - (corpOf(x.site) ? 1 : 0) || (corpOf(x.site) ? roles.CORPS.indexOf(corpOf(x.site)) - roles.CORPS.indexOf(corpOf(y.site)) : 0) || x.site.localeCompare(y.site));
-router.get('/api/v1/admin/models', admin, wrap(async (req, res) => {
+router.get('/api/v1/admin/models', uploader, wrap(async (req, res) => {
   if (!(await ready(res))) return;
   const idx = await getIndex();
   res.json({ sites: sortSites(Object.entries(idx.sites).map(([site, s]) => ({ site, corp: corpOf(site), date: s.date, at: s.at }))),
@@ -254,7 +263,7 @@ function pick(rows, { stage, reason, q }) {
 }
 const siteOf = (v) => (/^[A-Z]{2}(_[A-Z]{2})?$/.test(String(v || '')) ? String(v) : '');
 const canRun = (x, site) => (x.stage === 'NEW' || x.stage === 'UPDATE') && !!corpOf(site) && !!x.url && !imports.urlProblem(x.url);
-router.get('/api/v1/admin/models/rows', admin, wrap(async (req, res) => {
+router.get('/api/v1/admin/models/rows', uploader, wrap(async (req, res) => {
   if (!(await ready(res))) return;
   const site = siteOf(req.query.site), list = site && (await getList(site));
   if (!list) return bad(res, 'not_found', 404);
@@ -319,7 +328,7 @@ async function linked(site, list) {
   return m;
 }
 const waiting = new Map();   // 확인만 한 마켓 파일: token → … (30분, 최대 20개)
-router.post('/api/v1/admin/models/market/preview', admin, raw, wrap(async (req, res) => {
+router.post('/api/v1/admin/models/market/preview', uploader, raw, wrap(async (req, res) => {
   const buf = req.body, date = day(req.query.date), site = siteOf(req.query.site), file = String(req.query.file || '').slice(0, 120);
   if (!Buffer.isBuffer(buf) || !buf.length) return bad(res, 'no_file');
   if (!date || Date.parse(date) > Date.now() + DAY) return bad(res, 'bad_date');
@@ -339,7 +348,7 @@ router.post('/api/v1/admin/models/market/preview', admin, raw, wrap(async (req, 
   if (!block) waiting.set(token, { by: req.admin.id, at: Date.now(), site, date, file, sha, p, buf });
   res.json({ token: block ? '' : token, file, site, channel: p.channel, rows: p.rows.length, dup: p.dup, block, was: old ? old.date : '', other, added: p.rows.filter((r) => !prev[r.key]).length, counts: mk.countOf(count(list)) });
 }));
-router.post('/api/v1/admin/models/market/apply', admin, json, wrap(async (req, res) => {
+router.post('/api/v1/admin/models/market/apply', uploader, json, wrap(async (req, res) => {
   const tokens = [...new Set(Array.isArray((req.body || {}).tokens) ? req.body.tokens.map(String) : [])], ws = tokens.map((t) => waiting.get(t));
   if (!ws.length || ws.some((w) => !w || w.by !== req.admin.id)) return bad(res, 'preview_expired', 410);
   if (!(await ready(res))) return;
@@ -361,7 +370,7 @@ router.post('/api/v1/admin/models/market/apply', admin, json, wrap(async (req, r
     res.json({ ok: true, files: ups.length });
   });
 }));
-router.get('/api/v1/admin/models/market/rows', admin, wrap(async (req, res) => {
+router.get('/api/v1/admin/models/market/rows', uploader, wrap(async (req, res) => {
   if (!(await ready(res))) return;
   const site = siteOf(req.query.site), list = site && (await getList(site));
   if (!list) return bad(res, 'not_found', 404);
@@ -395,4 +404,4 @@ router.post('/api/v1/admin/models/market/link', admin, json, wrap(async (req, re
   });
 }));
 
-module.exports = { router, judge, merge, timeOf, urlOf, pageKey, countOf, HOLD, STAGES, _parser: parser, _reset: () => { index = null; lists.clear(); pending = null; waiting.clear(); } };
+module.exports = { router, tokenOk, judge, merge, timeOf, urlOf, pageKey, countOf, HOLD, STAGES, _parser: parser, _reset: () => { index = null; lists.clear(); pending = null; waiting.clear(); } };

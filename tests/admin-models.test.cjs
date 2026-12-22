@@ -48,8 +48,8 @@ async function setup(t, products = {}) {
   const server = a.listen(0, '127.0.0.1'); await once(server, 'listening');
   t.after(() => new Promise((r) => server.close(r)));
   const sid = store.newSession(boss.id), base = `http://127.0.0.1:${server.address().port}/api/v1/admin/models`;
-  const call = async (p, { body, raw, anon } = {}) => {
-    const r = await fetch(base + p, { method: body || raw ? 'POST' : 'GET', headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', Accept: 'application/json', ...(anon ? {} : { Cookie: `${guard.COOKIE}=${sid}` }) }, body: raw || (body && JSON.stringify(body)) });
+  const call = async (p, { body, raw, anon, head } = {}) => {
+    const r = await fetch(base + p, { method: body || raw ? 'POST' : 'GET', headers: { 'Content-Type': raw ? 'application/octet-stream' : 'application/json', Accept: 'application/json', ...(anon ? {} : { Cookie: `${guard.COOKIE}=${sid}` }), ...head }, body: raw || (body && JSON.stringify(body)) });
     return { status: r.status, json: await r.json().catch(() => null) };
   };
   const crawled = [], d = imp._deps, keep = { ...d };
@@ -219,4 +219,20 @@ test('marketplace uploads: old, repeated, foreign and wrong files', async (t) =>
   assert.equal((await call('/market/apply', { body: { tokens: [a.json.token, b.json.token] } })).json.files, 1);
   assert.equal((await up()).json.block, 'same');
   assert.equal((await call('/market/apply', { body: { tokens: ['nope'] } })).status, 410);
+});
+
+test('upload token: files and lists only, also next to the general API token', async (t) => {
+  const { call } = await setup(t), T = 'models-token-for-test';
+  const env = { MODELS_UPLOAD_TOKEN_SHA256: require('node:crypto').createHash('sha256').update(T).digest('hex'), CLIA_API_TOKEN: 'general' };
+  t.after(() => { for (const k of Object.keys(env)) delete process.env[k]; });
+  const as = (p, o = {}, tok = T) => call(p, { ...o, anon: true, head: { 'x-models-token': tok, Authorization: 'Bearer general' } });
+  assert.equal((await as("")).status, 401);
+  Object.assign(process.env, env);
+  assert.equal((await as('', {}, 'wrong')).status, 403);
+  const p = await as('/preview?file=mm.xlsx&date=2026-11-23', { raw: await book([row('OLED1')]) });
+  assert.equal((await as('/apply', { body: { token: p.json.token } })).status, 200);
+  const m = await as('/market/preview?file=shopee.xlsx&site=TH&date=2026-12-01', { raw: await mbook(SHOPEE, [['10001', 'OLED1.ATH', 'TV', '']]) });
+  assert.equal((await as('/market/apply', { body: { tokens: [m.json.token] } })).status, 200);
+  assert.deepEqual([(await as('/market/rows?site=TH')).json.counts.MATCHED, (await as('')).json.uploads[0].by], [1, 'Upload token']);
+  for (const x of ['/register', '/confirm', '/market/link']) assert.equal((await as(x, { body: { site: 'TH', ids: ['MDOLED1'], id: 'MDOLED1', items: [] } })).status, 403, x);
 });

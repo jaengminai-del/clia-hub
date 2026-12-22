@@ -14,6 +14,7 @@ API 키는 **저장소에 넣지 않고** 클라우드 관리 화면의 환경 �
 | `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`, `ENDPOINT`, `REGION` | 권장 | 크롤링 결과를 보관할 S3 호환 버킷 (Railway Bucket 등). 아래 4장 참고 | 클라우드 버킷 화면 |
 | `S3_FORCE_PATH_STYLE` | 선택 | 버킷이 path-style URL을 쓰면 `1` | — |
 | `COMPETITORS_UPLOAD_TOKEN` | 선택 | 어드민 「경쟁사 콘텐츠」 업로드 루틴용 토큰 (`Authorization: Bearer …`, `/api/v1/admin/competitors…` 에서만 통함). 값은 직접 만들어 레일웨이에만 — 저장소에 넣지 않는다 | 직접 생성 |
+| `MODELS_UPLOAD_TOKEN_SHA256` | 선택 | 어드민 「제품 등록하기」 파일 업로드 토큰의 SHA-256 (16진수 64자). 토큰은 `x-models-token` 헤더로 보내고, 파일 올리기 · 보기에서만 통한다. 변수를 지우면 바로 꺼진다 | 직접 생성 |
 | `COMPETITORS_DIR` | 선택 | 경쟁사 콘텐츠 로컬 사본 폴더 (기본 `media-cache/competitors`). 원본은 버킷 `competitors/` | — |
 | `DATA_DIR` | 선택 | 버킷 대신 볼륨에 보관할 때 볼륨 경로 (예: `/data`) | — |
 | `PORT` | 자동 | 대부분의 클라우드가 자동 지정. 직접 지정 시 `3001` | — |
