@@ -90,7 +90,7 @@
 
   // ── 주소 ──
   const KEEP = ['embed', 'channel', 'lang', 'corp', 'check'];
-  const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'bu', 'grp', 'q'];
+  const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'tx', 'ck', 'bu', 'grp', 'q'];
   const isShare = () => /^\/bulk\/s\//.test(location.pathname);
   const BulkNav = {
     read() { const p = new URLSearchParams(location.search), o = {}; for (const k of KEYS) { const v = p.get(k); if (v != null && v !== '') o[k] = v; } return o; },
@@ -115,6 +115,11 @@
   const stateOf = (u) => { const k = K(); return k.running() && !k.settled(u) ? 'wait' : k.isRemoved(u) ? 'removed' : k.isChg(u) ? 'changes' : k.isOk(u) ? 'approved' : k.empty(u) ? 'none' : 'pending'; };
   const fixedU = (u) => u.every((x) => x.check === 'changes' && x.change && x.change.fixedAt);   // Fix 에서 고쳐 다시 준비됨 — 다시 보고 승인
   const aiBad = (u) => { const k = K(); return !k.busy(u) && !k.empty(u) && k.aiRows(u).some((x) => !x.ok && !x.sys); };   // 서버가 lg.com 이미지를 못 받은 것(sys)은 'AI 확인 필요'가 아니다 (2026-12-07)
+  // Shopee SG 글 확인 필요 (2026-12-22, sg-draft.js): 아직 승인 전이고 직접 쓸 항목 · lg.com 과 다른 숫자가 있는 제품
+  const isSG = () => { const C = K().ctx(); return !!C && !!C.job && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg'; };
+  const textBad = (u) => isSG() && ['pending', 'changes'].includes(stateOf(u)) && !!K().noteN(u[0]);
+  //   전체 선택에서 뺀다 — 글을 못 읽어 모르는 제품도 (모르는 채로 한꺼번에 승인되지 않게). 하나씩은 고를 수 있다
+  const textHold = (u) => isSG() && ['pending', 'changes'].includes(stateOf(u)) && (!K().txOf(u[0]) || !!K().noteN(u[0]));
   const canApprove = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
   const canChange = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.empty(u); };
   const canRemove = (u) => { const k = K(); return !k.isRemoved(u) && !k.empty(u); };
@@ -148,7 +153,7 @@
     const sel = new Set(units.filter((u) => bus.has(String(u[0].dv || '').toLowerCase()) || gs.has(gidOf(u))).map(gidOf));
     return sel.size ? sel : null;
   }
-  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '' }; };
+  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', tx: st.tx === '1', sel: selOf(st, K().ctx().units), q: st.q || '' }; };
   // 체크리스트 (review-checklist.js): Review complete 에서 한 번 (2026-12-08 장혁 — 제품별 체크 · 체크 기록 없음 표시는 없앴다)
   const CLX = () => window.ReviewChecklist;
   const ctx = (L) => (CLX() ? CLX().tx(L) : {});
@@ -156,6 +161,7 @@
     const k = K();
     if (F.f === 'todo' ? !isTodo(u, todoRole()) : F.f === 'fixed' ? !(stateOf(u) === 'changes' && fixedU(u)) : F.f !== 'all' && stateOf(u) !== F.f) return false;
     if (F.ai && !aiBad(u)) return false;
+    if (F.tx && !textBad(u)) return false;
     if (F.sel && !F.sel.has(gidOf(u))) return false;
     if (F.q) {
       const q = F.q.toLowerCase(), it = u[0];
@@ -469,6 +475,7 @@
     const live = k.running();
     const el = k.frame(core, live ? 2 : 3, true);
     const F = filterOf(), sel = new Set();
+    const TXC = core.L === 'ko' ? { chip: '글 확인 필요', left: (n) => `글 확인이 필요한 ${n}개는 선택에서 뺐어요` } : { chip: 'Text to check', left: (n) => `${n} left out: text to check` };
     const share = !!C.share, textM = !!(opt && opt.mode === 'text') && !live && !share && !!window.BulkPdpText;
     k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : textM ? 'pdptext' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
     // Edit SG text (2026-12-21): 고른 제품들의 한 섹션(Pre-order · Promotion · Redemption · Note)을 같은 글로 — Shopee SG · 편집 권한 · 공유 링크 아님
@@ -543,18 +550,24 @@
       byId('ptNext').onclick = () => { C.push = true; list(core); };
       R.side = BulkPdpText.panel(core, byId('ptSide'), { applied: async () => { sel.clear(); await k.refresh(core); paint(); }, toast: (m) => toast(core, m) });
     }
+    // 전체 선택이 고를 수 있는 제품 (보이는 것). 글 확인 필요는 빼고 left 로 센다 — 그 필터를 켰거나 Add PDP Text 에서는 다 고른다
+    function selKeys() {
+      const vis = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
+      const keys = textM || filterOf().tx ? vis : vis.filter((key) => !textHold(unitOf.get(key)));
+      return { keys, left: vis.length - keys.length };
+    }
     function paint() {
       if (!R.alive) return;
       const C2 = k.ctx(), F2 = filterOf();
       unitOf.clear(); for (const u of C2.units) { const key = k.ukey(u); unitOf.set(key, u); if (!R.tiles.has(key)) addTile(u); }
-      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, todo: 0 };
+      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, tx: 0, todo: 0 };
       const role = todoRole();
       let shown = 0;
       for (const [key, t] of R.tiles) {
         const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
         // All = 사람이 정하는 제품 (대기 · 승인 · 수정 요청 · 삭제의 합). lg.com 에 내용 없음 · 서버에서 준비하지 못함('none')은 칸으로는 보이지만 세지 않는다 (2026-12-10 — 숫자는 어디서나 같게)
-        if (!F2.sel || F2.sel.has(gidOf(u))) { if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (isTodo(u, role)) counts.todo++; }
+        if (!F2.sel || F2.sel.has(gidOf(u))) { if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (textBad(u)) counts.tx++; if (isTodo(u, role)) counts.todo++; }
         fill(t, u, s === 'wait');
         // 끝난 제품은 기다리는 칸들 앞으로 — 끝나는 순서대로 위에 쌓인다 (2026-12-09 장혁)
         if (t._w !== false && s !== 'wait') { const fw = grid.querySelector('.rv-it.rv-wait'); if (fw && fw !== t) grid.insertBefore(t, fw); }
@@ -576,13 +589,13 @@
       const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ...(counts.fixed || F2.f === 'fixed' ? [['fixed', T.stFixed]] : []), ['removed', T.stRemoved]]
         .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.f === v ? ' on' : ''}" data-f="${v}" aria-pressed="${F2.f === v}">${e(l)}<b>${counts[v]}</b></button>`).join('')
         + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`
-;
+        + (isSG() ? `<button type="button" class="rv-chip-b rv-aib${F2.tx ? ' on' : ''}" data-tx="1" aria-pressed="${F2.tx}"${counts.tx || F2.tx ? '' : ' disabled'}>${e(TXC.chip)}<b>${counts.tx}</b></button>` : '');
       const box = byId('rvF'); if (box._h !== chips) { box._h = chips; box.innerHTML = chips; }
       paintNav(C2, F2);
       // 전체 선택 (보이는 것만) · 선택 수 · 일괄 버튼
-      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
+      const visKeys = selKeys().keys;
       const nSel = sel.size, all = visKeys.length && visKeys.every((x) => sel.has(x));
-      const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !visKeys.length;
+      const sb = byId('rvSel'); sb.setAttribute('aria-checked', all ? 'true' : nSel ? 'mixed' : 'false'); sb.classList.toggle('on', !!all); sb.classList.toggle('part', !all && !!nSel); sb.disabled = !shown;
       byId('rvN').textContent = nSel ? T.selN(nSel) : '';
       byId('rvSelBar').hidden = textM || !nSel; byId('rv').classList.toggle('rv-has-sel', !textM && !!nSel);
       if (textM && R.side) R.side.sel(picked0());   // 일괄 버튼은 고른 것이 있을 때만, 아래 막대에 (2026-12-09 — 필터 줄에 있어 필터처럼 보였다)
@@ -716,14 +729,15 @@
     const setF = (patch) => { BulkNav.patch(patch, false); paint(); };
     byId('rvF').addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
-      if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' });
+      if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' }); else if (b.dataset.tx) setF({ tx: filterOf().tx ? null : '1' });
     });
     let qT = 0; byId('rvQ').oninput = (ev) => { clearTimeout(qT); qT = setTimeout(() => setF({ q: ev.target.value.trim() || null }), 150); };
-    byId('rvSel').onclick = () => {
-      const visKeys = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
-      const all = visKeys.every((x) => sel.has(x));
+    byId('rvSel').onclick = async () => {
+      if (isSG() && !textM) { await k.txReady(); if (!R.alive) return; paint(); }
+      const { keys: visKeys, left } = selKeys(), all = visKeys.length && visKeys.every((x) => sel.has(x));
       for (const x of visKeys) { if (all) sel.delete(x); else sel.add(x); }
       paint();
+      if (!all && left) toast(core, TXC.left(left));
     };
     byId('rvSelX').onclick = () => { sel.clear(); paint(); };
     grid.addEventListener('change', (ev) => {

@@ -107,7 +107,21 @@ test('Review: notes above the text, count on the list, nothing of it in the file
   const shot = (n) => (process.env.REVIEW_SHOT_DIR ? pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, n) }) : null);
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await pg.waitForFunction(() => [...document.querySelectorAll('.rv-it .gd-st')].some((x) => /Text \(2\)/.test(x.textContent)));
+  // filter: only the listings with a text note · Select all leaves them out · with the filter on it takes them
+  const chip = pg.locator('[data-tx]'), on = () => pg.locator('.rv-it.rv-on').count(), vis = () => pg.locator('.rv-it:not([hidden]) .gd-mo').allTextContents();
+  assert.match(await chip.textContent(), /^Text to check1$/);
+  const all = await vis();
+  await pg.click('#rvSel'); await pg.waitForSelector('#rvToast:not([hidden])');
+  assert.match(await pg.locator('#rvToast').textContent(), /1 left out: text to check/);
+  assert.equal(await on(), all.length - 1);
+  assert.equal(await pg.locator('.rv-it.rv-on', { hasText: 'GN-B392PLGB' }).count(), 0);
+  assert.equal(await pg.locator('#rvSel').getAttribute('aria-checked'), 'true');
   await shot('sg-draft-list.png');
+  await pg.click('#rvSel'); assert.equal(await on(), 0);
+  await chip.click();
+  assert.deepEqual(await vis(), ['GN-B392PLGB']); assert.equal(new URL(pg.url()).searchParams.get('tx'), '1');
+  await pg.click('#rvSel'); assert.equal(await on(), 1);
+  await shot('sg-draft-filter.png');
   for (const [row, re] of [[8, /Write these yourself.*Warranty period/], [2, /Different on lg\.com[\s\S]*1441 x 878 x 230[\s\S]*1441 x 880 x 230/]]) {
     await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=${row}`);
     await pg.waitForSelector('.dk-on .ck-nt');
@@ -118,4 +132,24 @@ test('Review: notes above the text, count on the list, nothing of it in the file
   const cell = (await (await fetch(`${base}/api/v1/bulk/jobs/${info.job}/texts`, { headers: { Cookie: `${s.cookie}=${s.value}` } })).json()).rows['8'];
   assert.ok(!/Write these|to check|NEEDS/i.test(cell.h + cell.t));
   assert.deepEqual(errors, []);
+});
+
+test('Review: Select all waits for the texts, and leaves out listings whose text could not be read', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { SG_TEXT_SECTIONS: '1' }), base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await pw.chromium.launch(); } catch (_) { try { browser = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); } catch (e) { t.skip('chromium not available: ' + e.message); return; } }
+  t.after(() => browser.close());
+  const { s } = await cookieOf(base);
+  for (const mode of ['slow', 'fail']) {
+    const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }); await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+    const pg = await c.newPage();
+    await pg.route('**/texts', async (r) => { if (mode === 'fail') return r.fulfill({ status: 500, body: '{}' }); await new Promise((f) => setTimeout(f, 1500)); return r.continue(); });
+    await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+    await pg.waitForSelector('.rv-it .rv-ck input'); await pg.click('#rvSel');
+    await pg.waitForSelector('#rvToast:not([hidden])');
+    assert.equal(await pg.locator('.rv-it.rv-on', { hasText: 'GN-B392PLGB' }).count(), 0, mode);
+    if (mode === 'slow') assert.ok(await pg.locator('.rv-it.rv-on').count() > 5);
+    else assert.equal(await pg.locator('.rv-it.rv-on .gd-st', { hasText: 'Pending' }).count(), 0);
+    await c.close();
+  }
 });

@@ -322,6 +322,11 @@
       if (C && C.tx === tx) window.dispatchEvent(new Event('clia-texts'));
     });
   }
+  // 글을 다 읽을 때까지 (Review 전체 선택 — 읽기 전에는 어느 제품이 글 확인 필요인지 모른다). 이미 있으면 바로
+  async function txReady() {
+    if (C.units.every((u) => u[0].status !== 'ok' || txOf(u[0]))) return;
+    txLoad(true); if (C.tx && C.tx.p) await C.tx.p;
+  }
   function txOf(it) {   // 이 행의 글 — 내용이 바뀐 행(다시 준비 · Fix 뒤)은 새로 읽는다
     if (!C) return null;
     const x = C.tx && C.tx.api === C.api && C.tx.rows[it.row];
@@ -1761,5 +1766,5 @@
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
   window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, noteN, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
+    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, txReady, noteN, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();
