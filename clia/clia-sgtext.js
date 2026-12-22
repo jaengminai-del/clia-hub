@@ -14,7 +14,7 @@
   }
 
   // ── the row on the product page ──
-  const row = (p) => (is(p) ? `<div class="ch-section sgt"><div class="ch-label">${t('lt.title')}</div><div class="sgt-in"><button type="button" class="clia-btn" onclick="CliaSgText.open('${esc(p.id)}')">${t('lt.open')}</button><span id="sgtSt" aria-live="polite"></span></div></div>` : '');
+  const row = (p) => (is(p) ? `<div class="ch-section sgt"><div class="ch-label">${t('lt.title')}</div><div class="sgt-in"><button type="button" class="ch-btn ch-main" onclick="CliaSgText.open('${esc(p.id)}')">${t('lt.sgOpen')}</button><span id="sgtSt" aria-live="polite"></span></div></div>` : '');
   function status(x) {
     const el = document.getElementById('sgtSt'); if (!el) return;
     const n = x && x.notes, bad = !!n;
