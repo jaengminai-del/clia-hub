@@ -74,7 +74,7 @@ body.mk-review .clia-page-body{max-width:none}
 .mk-grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .mk-kvrow{display:flex;flex-wrap:wrap;gap:32px;align-items:center;margin:0}
 .mk-kvrow dt{font-size:12px;color:var(--clia-gray-500);margin:0 0 4px}.mk-kvrow dd{margin:0;font-size:14px;font-weight:700}
-.mk-ptag{display:inline-flex;background:var(--clia-gray-100);color:var(--clia-gray-600);border-radius:999px;padding:3px 10px;font-size:11px}
+.mk-ptag{display:inline-flex;background:var(--clia-gray-100);color:var(--clia-gray-600);border-radius:999px;padding:3px 10px;font-size:12px}
 .mk-log{display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.45;max-height:520px;overflow:auto}
 .mk-log .t{color:var(--clia-gray-500);font-size:12px}
 .rv-ha{font-weight:700}.rv-a-approve{color:#1E7F4F}.rv-a-request_changes{color:var(--clia-heritage)}
@@ -183,7 +183,7 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .mk-col .mk-next{margin-bottom:0}
 .mk-dot{width:10px;height:10px;border-radius:50%;background:var(--clia-gray-300);flex:none}.mk-dot.act{background:var(--clia-brand)}.mk-dot.ok{background:#22a05a}
 .mk-next .tx{flex:1;min-width:0}.mk-next .tx b{font-size:15px}.mk-next .tx span{display:block;color:var(--clia-gray-500);font-size:13px;margin-top:2px}
-.mk-new{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
+.mk-new{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em}
 .mk-hrow{display:flex;align-items:center;gap:16px;padding:14px 20px;border-top:1px solid var(--clia-gray-100)}
 .mk-hrow:first-child{border-top:0}.mk-hrow .nm{width:280px;flex:none;min-width:0}.mk-hrow .tx{flex:1;min-width:0;font-size:14px}.mk-hrow .tx span{display:block;color:var(--clia-gray-500);font-size:12.5px;margin-top:2px}
 /* ⋯ 메뉴 (7번) */
@@ -210,7 +210,7 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .mk-pickd{display:flex;flex-direction:column;gap:6px}.mk-pickd .mk-pick{flex:1}.mk-role[hidden]{display:none!important}.mk-pickd .clia-input{height:34px;font-size:13px}
 .mk-bell{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--clia-gray-200);background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .mk-bell svg{width:18px;height:18px;fill:none;stroke:var(--clia-gray-700);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.mk-bell b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.mk-bell b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:12px;line-height:18px;text-align:center}
 .mk-inbox{position:absolute;right:0;top:calc(100% + 8px);width:360px;max-height:460px;overflow:auto;background:#fff;border:1px solid var(--clia-gray-200);border-radius:12px;box-shadow:0 12px 32px rgba(38,38,38,.16);z-index:400}
 .mk-inbox .hd{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--clia-gray-100);position:sticky;top:0;background:#fff}
 .mk-inbox .hd b{flex:1;font-size:14px}
@@ -242,6 +242,19 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .hm-wait{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
 .hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-gray-500);font:400 var(--clia-text-md) var(--clia-font)}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Phones (2026-12-22): the menu is a row under the header (shared/clia-nav.js), so everything here gets the full width */
+@media (max-width:760px){
+.st-hd,.clia-page-hd{flex-wrap:wrap}.st-hd h2{font:700 24px/32px var(--clia-font)}
+.st-act{margin-left:0;align-items:flex-start}
+#app>*{max-width:100%}#app [style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}
+.mk-next{flex-wrap:wrap}.mk-kvrow{gap:16px 24px}
+.mk-inbox{position:fixed;top:64px;left:12px;right:12px;width:auto}
+body.mk-contents:not(.mk-solo):not(.mk-full) .mk-bbar{left:0;top:112px;overflow-x:auto}
+body.mk-contents:not(.mk-solo):not(.mk-full) #obsHost{left:0;top:168px}
+body.mk-contents:not(.mk-solo):not(.mk-full) .mk-drawer{top:168px}
+body.mk-contents .mk-drawer{width:min(360px,100vw)}
+body.mk-full .clia-rail{display:none}
+}
 </style>
 </head>
 <body class="clia-hub">
@@ -371,7 +384,7 @@ function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forE
 // 왼쪽 메뉴 = shared/clia-nav.js (모든 화면 같음). Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
 function railItems() {
   const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().reduce((a, c) => a + Object.values(c.contents).filter(x => x.status === 'in_review').length, 0) : 0) : count(CliaStatus.mine('producer'));   // = Home 의 Needs you 칸 (콘텐츠 수)
-  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n } };
+  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n }, user: !!ME && !DEMO };
 }
 // Contents 서브 항목 키 = 빌더 종류. PDP 는 빌더 칸 없이 /clia/ 하나 (2026-12-17 장혁님: PDP builder 없앰)
 const navSub = r => r[0] === 'b' ? r[1] : null;
@@ -411,10 +424,10 @@ function nextWork(c) {   // 제작자
   const ks = Object.keys(c.contents), ct = k => c.contents[k], who = esc(c.requester ? c.requester.displayName : 'the requester');
   const open = k => !['in_review', 'approved'].includes(ct(k).status);
   const fix = ks.find(k => ct(k).status === 'changes' && !ct(k).draft.length);
-  if (fix) { const n = latest(ct(fix)).comments.filter(m => !m.fixed).length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}`, btn: ['Open ' + KINDS[fix].label, bHref(fix, c.id)] }; }
+  if (fix) { const n = latest(ct(fix)).comments.filter(m => !m.fixed).length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}` }; }
   const ready = ks.filter(k => open(k) && ct(k).draft.length), todo = ks.filter(k => open(k) && !ct(k).draft.length);
   todo.sort((a, b) => String(ct(a).due || '9').localeCompare(String(ct(b).due || '9')));   // 마감 이른 것부터
-  if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}`, btn: ['Open ' + KINDS[todo[0]].label, bHref(todo[0], c.id)] };
+  if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}` };
   if (ready.length) return { tone: 'act', t: `${ready.length} ready to send`, sub: ready.map(k => KINDS[k].label).join(' · '), btn: ['Send for review', 'sendall'] };
   if (ks.every(k => ct(k).status === 'approved')) return { tone: 'ok', t: 'Approved. Nothing to do.' };
   return { t: 'Sent for review. Nothing to do now.', sub: `Next: ${who} reviews it.` };
@@ -606,6 +619,7 @@ ${v ? `<div class="rw"><div class="rw-th">${v.files.map((f, i) => { const q = v.
 }
 
 /* ── 제작자: 내 작업 ── */
+// No builder names or Open buttons here (2026-12-22): making starts from Start on Home or from the Contents menu
 function vWork(id) {
   if (id && !camp(id)) return noReq(id);
   const busy = x => Object.values(x.contents).some(ct => ct.status === 'changes' && !ct.draft.length);   // 처음엔 할 일이 있는 캠페인부터
@@ -616,8 +630,7 @@ function vWork(id) {
     return `<a class="clia-card mk-tile${x.id === c.id ? ' mk-sel' : ''}" href="#work/${x.id}" style="text-decoration:none;color:inherit"><span style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>${esc(x.name)}</b>${isNew(x) ? '<span class="mk-new">New</span>' : ''}</span><span class="mk-muted">${esc(corpCode(x.corp))} · first due ${md(x.reviewBy)}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(cnt).map(([s, nn]) => `<span class="rv-chip ${ST[s][1]}" title="${ST[s][0]}">${nn} ${ST[s][0].toLowerCase()}</span>`).join('')}</span></a>`; }).join('');
   const ready = Object.keys(c.contents).filter(x => c.contents[x].draft.length);
   const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.filter(m => !m.fixed).length : 0;
-    return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${BUILDERS[x].obs ? 'Retail OBS · ' + BUILDERS[x].obsName.split(' · ')[0] : 'CLIA PDP'}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td>
-<td style="text-align:right;white-space:nowrap"><a class="clia-btn sm" href="${bHref(x, c.id)}">Open</a></td></tr>`; }).join('');
+    return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td></tr>`; }).join('');
   const nx = nextWork(c);
   return `<div class="clia-page-hd"><h2>My work</h2><span class="sp"></span>${ME.canProduce && ready.length && !(nx.btn && nx.btn[1] === 'sendall') ? `<button class="clia-btn" type="button" data-sendall>Send for review · ${ready.length} ready</button>` : ''}</div>
 <div style="display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start"><aside style="display:flex;flex-direction:column;gap:8px">${list}</aside>
@@ -625,7 +638,7 @@ function vWork(id) {
 ${(c.cols || []).length ? `<div style="margin-top:14px"><span class="mk-muted">Products · ${c.products.length}</span><div style="max-height:320px;overflow:auto;margin-top:6px;border:1px solid var(--clia-gray-100);border-radius:8px"><table class="lt"><thead><tr><th>Model</th>${c.cols.map(x => `<th>${esc(x)}</th>`).join('')}<th>LG.com page</th></tr></thead><tbody>${c.products.map(p => `<tr><td><b>${esc(p.model)}</b></td>${c.cols.map(x => `<td>${esc((p.x || {})[x] || '—')}</td>`).join('')}<td style="max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.url ? `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="color:var(--clia-brand);text-decoration:none">${esc(p.url)}</a>` : '—'}</td></tr>`).join('')}</tbody></table></div></div>`
   : `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:14px;align-items:center"><span class="mk-muted" style="margin-right:4px">Products · ${c.products.length}</span>${c.products.map(p => `<span class="mk-ptag">${esc(p.model)}</span>`).join('')}</div>`}</section>
 ${briefCard(c, false)}
-<section class="clia-card clia-card-flush"><table class="lt"><thead><tr><th>Content</th><th>Made with</th><th>Version</th><th>Due</th><th>Status</th><th style="text-align:right">Actions</th></tr></thead><tbody>${rows}</tbody></table></section></div></div>`;
+<section class="clia-card clia-card-flush"><table class="lt"><thead><tr><th>Content</th><th>Version</th><th>Due</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></section></div></div>`;
 }
 
 /* ── 제작자: 빌더 페이지 (OBS 는 CLIA 안) ── */

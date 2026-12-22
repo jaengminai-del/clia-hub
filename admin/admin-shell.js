@@ -50,7 +50,7 @@
   const ST = { show: { admin: true }, badges: {} };
   function paint() {
     if (!window.CliaNav || !document.getElementById('rail')) return;
-    window.CliaNav.mount(document.getElementById('rail'), { cur: 'admin', sub: ST.sec, show: ST.show, badges: { home: ST.home || 0, admin: ST.badges.accounts || 0 },
+    window.CliaNav.mount(document.getElementById('rail'), { cur: 'admin', sub: ST.sec, user: true, show: ST.show, badges: { home: ST.home || 0, admin: ST.badges.accounts || 0 },
       adminSub: NAV.map(([id, href]) => [id, ST.t[id], href + ST.q, ST.badges[id] || 0]) });
   }
   function badge(id, n) { ST.badges[id] = n || 0; paint(); }

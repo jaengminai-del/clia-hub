@@ -57,6 +57,9 @@
     const inner = `${svg(x.k, x.icon)}<span>${esc(x.l)}</span>${x.b ? `<b class="clia-rail-badge">${esc(x.b)}</b>` : ''}`;
     return on || !x.h ? `<button type="button" ${attr}>${inner}</button>` : `<a href="${esc(x.h)}" ${attr}>${inner}</a>`;
   }
+  // Same bottom items on every screen (2026-12-22): Content Guide, and Log out when someone is signed in. A page may pass its own list
+  const bottomOf = (o) => o.bottom || [{ k: 'guide', l: 'Content Guide', h: '/guide/' }, ...(o.user ? [{ k: 'logout', l: 'Log out' }] : [])];
+  async function logout() { try { await fetch('/api/v1/auth/logout', { method: 'POST' }); } catch (_) {} location.href = '/clia/'; }
   function html(o) {
     o = o || {};
     const on = o.on || {};
@@ -64,7 +67,7 @@
       `<a class="clia-rail-sub${s.k === o.sub ? ' act' : ''}" href="${esc(s.h)}" data-nav="${esc(x.k)}:${esc(s.k)}"${s.k === o.sub ? ' aria-current="page"' : ''}>${esc(s.l)}${s.b ? `<b class="clia-rail-badge">${esc(s.b)}</b>` : ''}</a>`).join('')}</div>`;
     const tog = (x) => `<button type="button" class="clia-rail-tog" data-tog="${esc(x.k)}" aria-expanded="${!!x.open}" aria-controls="clia-nav-sub-${esc(x.k)}" aria-label="${x.open ? 'Hide' : 'Show'} ${esc(x.l)} pages" title="${x.open ? 'Hide' : 'Show'} ${esc(x.l)} pages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>`;
     const top = items(o).map((x) => x.subs ? `<div class="clia-rail-grp">${one(x, x.k === o.cur, on[x.k])}${tog(x)}</div>${subs(x)}` : one(x, x.k === o.cur, on[x.k])).join('');
-    const bottom = (o.bottom || []).map((x) => one(x, false, on[x.k])).join('');
+    const bottom = bottomOf(o).map((x) => one(x, false, on[x.k])).join('');
     return top + (bottom ? `<div class="clia-rail-bottom">${bottom}</div>` : '');
   }
   const CSS = `.clia-nav.clia-rail{position:fixed;top:64px;left:0;bottom:0;width:200px;z-index:190}
@@ -78,7 +81,7 @@
 .clia-nav .clia-rail-item:hover{color:var(--clia-gray-900,#262626);background:var(--clia-gray-50,#FAF9F5)}
 .clia-nav .clia-rail-item.act{color:var(--clia-brand,#FD312E);background:var(--clia-brand-soft,#FFEDEC)}
 .clia-nav .clia-rail-item.act.open{background:none;color:var(--clia-gray-900,#262626);font-weight:600}
-.clia-nav .clia-rail-badge{margin-inline-start:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--clia-brand,#FD312E);color:#fff;font-size:11px;font-weight:700;line-height:20px;text-align:center;box-sizing:border-box}
+.clia-nav .clia-rail-badge{margin-inline-start:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--clia-brand,#FD312E);color:#fff;font-size:12px;font-weight:700;line-height:20px;text-align:center;box-sizing:border-box}
 .clia-nav .clia-rail-dot{display:none}
 .clia-nav .clia-rail-grp{position:relative}
 .clia-nav .clia-rail-grp .clia-rail-item{padding-inline-end:44px}
@@ -96,7 +99,28 @@
 .clia-nav .clia-rail-sub .clia-rail-badge{margin-inline-start:auto}
 .clia-nav .clia-rail-sub.act{color:var(--clia-brand,#FD312E);background:var(--clia-brand-soft,#FFEDEC);font-weight:600}
 .clia-nav .clia-rail-bottom{margin-top:auto;padding-top:8px;border-top:1px solid var(--clia-gray-100,#F6F3EB)}
-.clia-nav ~ .clia-page-body{margin-left:200px}`;
+.clia-nav ~ .clia-page-body{margin-left:200px}
+body.clia-nav-side{padding-inline-start:200px}
+/* Phones (2026-12-22): the menu is one row under the header, swipe sideways. --clia-nav-h = its height, for pages that place fixed parts below it */
+:root{--clia-nav-h:0px}
+@media (max-width:760px){
+:root{--clia-nav-h:48px}
+.clia-nav.clia-rail.labeled,[dir=rtl] .clia-nav.clia-rail.labeled{left:0;right:0;bottom:auto;width:auto;height:48px}
+.clia-nav.clia-rail.labeled .clia-rail-in,.clia-nav.clia-rail.labeled:hover .clia-rail-in,[dir=rtl] .clia-nav .clia-rail-in{inset:0;width:auto;flex-direction:row;align-items:center;gap:4px;padding:0 8px;overflow:auto hidden;border:0;border-bottom:1px solid var(--clia-gray-200,#E8E4DC);scrollbar-width:none}
+.clia-nav .clia-rail-in::-webkit-scrollbar{display:none}
+.clia-nav .clia-rail-in>*{flex:none}
+.clia-nav .clia-rail-item{width:auto;height:40px;padding:0 12px;gap:8px;font-size:14px;border-radius:8px}
+.clia-nav .clia-rail-grp .clia-rail-item{padding-inline-end:40px}
+.clia-nav .clia-rail-tog{top:4px;right:4px;width:32px;height:32px}
+.clia-nav .clia-rail-subs{flex-direction:row;align-items:center;padding:0}
+.clia-nav .clia-rail-sub{height:40px;margin:0;padding:0 12px}
+.clia-nav .clia-rail-bottom{display:flex;margin:0;padding:0;border:0}
+.clia-hub .clia-nav ~ .clia-page-body,[dir=rtl] .clia-nav ~ .clia-page-body{margin:112px 0 0;padding:20px 16px 32px}
+body.clia-nav-side{padding-inline-start:0;padding-top:48px}
+.topbar :is(.tb-title,.tb-div){display:none}
+body:has(#cliaStaging) .clia-nav.no-top{top:18px}
+body.clia-nav-side:has(#cliaStaging){padding-top:66px}
+}`;
   function css(doc) {
     if (!doc || doc.getElementById('clia-nav-css')) return;
     const s = doc.createElement('style'); s.id = 'clia-nav-css'; s.textContent = CSS; doc.head.appendChild(s);
@@ -111,7 +135,9 @@
     css(el.ownerDocument);
     const nav = el.closest && el.closest('nav'); if (nav) nav.classList.add('clia-rail', 'labeled', 'clia-nav');
     el.innerHTML = html({ ...o, open: { ...loadOpen(), ...(o.open || {}) } });
-    const on = o.on || {};
+    const on = { ...(o.bottom ? {} : { logout }), ...(o.on || {}) };
+    const act = el.querySelector('.clia-rail-sub.act') || el.querySelector('.clia-rail-item.act');   // phone row: bring the current item into view
+    if (act && el.scrollWidth > el.clientWidth) el.scrollLeft += act.getBoundingClientRect().left - el.getBoundingClientRect().left - 16;
     el.querySelectorAll('[data-nav]').forEach((a) => { const f = on[a.dataset.nav]; if (f) a.onclick = (e) => { e.preventDefault(); f(e); }; });
     el.querySelectorAll('[data-tog]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); const k = b.dataset.tog, v = loadOpen(); v[k] = b.getAttribute('aria-expanded') !== 'true'; saveOpen(v); mount(el, o);
       const nb = el.querySelector(`[data-tog="${k}"]`); if (nb) nb.focus(); }; });
