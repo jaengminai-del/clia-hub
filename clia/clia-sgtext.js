@@ -1,25 +1,25 @@
 /* clia-sgtext.js — 「Write PDP info」 for Singapore products (2026-12-22)
    Written before a marketplace is chosen: a button above the product list, and one window with the same screen as bulk (shared/clia-pdptext.js).
-   Data and saves: sg-listing.js. The window's code is fetched the first time it is opened. */
+   Data and saves: sg-listing.js. The window's code is fetched with the Singapore list, ahead of the product pictures, so the window opens at once. */
 (function () {
   const API = '/api/v1/sg-text', V = document.currentScript.src.split('?')[1] || '';
   const ORDER = ['TV', 'Audio', 'Monitor', 'Laptop', 'Projector', 'Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'AC', 'Purifier', 'Dehumidifier'];   // same as bulk (GORDER)
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   async function api(body) {
-    const r = await fetch(API + (body ? '' : '?country=sg'), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ country: 'sg', ...body }) } : undefined);
+    const r = await fetch(API + (body ? '' : '?country=sg'), body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ country: 'sg', ...body }) } : { priority: 'high' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'HTTP ' + r.status);
     return d;
   }
 
   // ── the button above the bulk uploads, in the product list (2026-12-22: it writes many products, so it is not on one product's page) ──
-  function side() { const b = document.getElementById('sgtBtn'); b.textContent = t('lt.sgOpen'); b.parentNode.style.display = CORP === 'sg' ? '' : 'none'; }
+  function side() { const b = document.getElementById('sgtBtn'); b.textContent = t('lt.sgOpen'); b.parentNode.style.display = CORP === 'sg' ? '' : 'none'; if (CORP === 'sg') load().catch(() => {}); }
 
   // ── the window ──
   let code = null;
   const load = () => code || (code = Promise.all([
     new Promise((ok, no) => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '../shared/clia-pdptext.css' + (V ? '?' + V : ''); l.onload = ok; l.onerror = no; document.head.appendChild(l); }),
-    new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../shared/clia-pdptext.js' + (V ? '?' + V : ''); s.onload = ok; s.onerror = no; document.head.appendChild(s); }),
+    new Promise((ok, no) => { const s = document.createElement('script'); s.src = '../shared/clia-pdptext.js' + (V ? '?' + V : ''); s.fetchPriority = 'high'; s.onload = ok; s.onerror = no; document.head.appendChild(s); }),
   ]).catch(() => { code = null; throw new Error('could not load'); }));
   let up = false;
   async function open() {
@@ -39,11 +39,14 @@
       if (ev.shiftKey ? document.activeElement === a : document.activeElement === z) { ev.preventDefault(); (ev.shiftKey ? z : a).focus(); } else if (!ov.contains(document.activeElement)) { ev.preventDefault(); a.focus(); }
     }
     try {
-      await load();
-      const T = window.CliaPdpText.T({ L: 'en' });
       ov = document.createElement('div'); ov.className = 'lx-ov show'; ov.setAttribute('data-no-i18n', '');
-      ov.innerHTML = `<div class="lx-modal pt-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('lt.sgOpen'))}"></div><div class="pt-toast" role="status" hidden></div>`;
+      ov.innerHTML = `<div class="lx-modal pt-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('lt.sgOpen'))}"><div class="sgt-wait"><span role="status">${esc(t('lt.sgWait'))}</span><button type="button" class="lx-x" aria-label="${esc(t('lt.close'))}">${lxIc('close', 18)}</button></div></div><div class="pt-toast" role="status" hidden></div>`;
+      ov.querySelector('.lx-x').onclick = close;
       document.body.appendChild(ov); document.addEventListener('keydown', key, true); addEventListener('beforeunload', leave);
+      ov.querySelector('.lx-x').focus({ preventScroll: true });
+      await load(); if (!ov.isConnected) return;   // closed while loading
+      const T = window.CliaPdpText.T({ L: 'en' });
+      ov.firstElementChild.textContent = '';
       const rows = new Map(), slugs = []; let cache = null;   // the screen works with numbers, the server with slugs
       const num = (x) => { if (!rows.has(x.slug)) { slugs.push(x.slug); rows.set(x.slug, slugs.length); } x.row = rows.get(x.slug); return x; };
       const put = (r) => { for (const x of r.products || []) cache.by.set(x.slug, num(x)); return r; };
@@ -62,7 +65,7 @@
         undo: async (list, was, r) => put(await api({ undo: r.undo })).skipped.length,
       });
       if (up && ov.isConnected) { panel = made; const f = ov.querySelector('.pt-i.on button'); if (f) f.focus({ preventScroll: true }); } else made.off();
-    } catch (e) { shut(); alert(t('lt.fail') + e.message); }
+    } catch (e) { if (ov && !ov.isConnected) return; shut(); alert(t('lt.fail') + e.message); }
   }
   window.CliaSgText = { side, open };
 })();
