@@ -10,7 +10,7 @@
  * 속도: lg-fetch 의 낮은 줄(low) — 서버 전체의 초당 상한을 같이 세고, 크롤 · 벌크가 먼저. Firecrawl(유료)은 쓰지 않는다.
  *       BLOCK_STREAK 번 연달아 확인하지 못하면 멈추고 PAUSE_MS 뒤 이어서 한다.
  * 환경 변수: LG_INFO_SITES = 켤 사이트 (기본 TH, 쉼표로 여러 개, off = 끔)
- * 저장: admin/models/lg-<SITE>.json { site, checkedAt, rows: { 주소 키: { at, url, none 또는 empty } | { at, url, sku, id, model, name, st, cat, ean, price, cur } } }
+ * 저장: admin/models/lg-<SITE>.json { site, checkedAt, rows: { 주소 키: { at, url, none 또는 nosku } | { at, url, sku, id, model, name, st, cat, ean, price, cur } } }
  */
 const { spawn } = require('child_process');
 
@@ -59,17 +59,19 @@ async function look(url, parse) {
   if (r.statusCode !== 200) return null;
   if (r.url && H.pageKey(r.url) !== H.pageKey(url)) return new URL(r.url).pathname.split('/')[1] === new URL(url).pathname.split('/')[1] ? { at, url, none: true } : null;   // 분류 화면 등으로 보냄 = 없어진 제품
   const d = await parse(r.html || '', url);
-  if (d && d.sku) return { at, url, ...d };
-  return /<link[^>]+rel="canonical"[^>]*lg\.com\//i.test(r.html || '') ? { at, url, empty: true } : null;   // 제대로 된 LG.com 페이지인데 제품 데이터가 없음 (봇 확인 화면은 아님)
+  if (!d || d.error) throw new Error('product_info.py: ' + (d && d.error));   // 읽지 못한 것은 'SKU 없음'이 아니다
+  if (d.sku) return { at, url, ...d };
+  return /<link[^>]+rel="canonical"[^>]*lg\.com\//i.test(r.html || '') ? { at, url, nosku: true } : null;   // 제대로 된 LG.com 페이지인데 제품 데이터가 없음 (봇 확인 화면은 아님)
 }
 
+const known = (o) => !!(o.sku || o.none || o.nosku);   // 예전 판이 남긴 { empty } 는 읽지 못한 것이라 다시 본다
 /** 이번에 볼 제품 [[키, 주소]] */
 function todo(list, state, mod) {
   const out = new Map();
   for (const r of Object.values(list.rows).sort((x, y) => H.timeOf(y.aq) - H.timeOf(x.aq))) {   // 최근에 발행한 제품부터
     const url = H.urlOf(r.url), k = url && H.pageKey(url), was = k && state.rows[k];
     if (!k || out.has(k)) continue;
-    if (!was || (mod && mod.get(k) > was.at) || ((was.none || was.empty) && Date.now() - was.at > RECHECK_DAYS * DAY)) out.set(k, url);
+    if (!was || !known(was) || (mod && mod.get(k) > was.at) || ((was.none || was.nosku) && Date.now() - was.at > RECHECK_DAYS * DAY)) out.set(k, url);
   }
   return [...out];
 }
@@ -134,4 +136,4 @@ function start() {
 }
 const progress = (site) => { const r = runs.get(site); return r && r.total ? { ...r } : null; };
 
-module.exports = { init: (h) => { H = h; }, start, kick, run, getState, progress, sites, todo, _deps: deps, _reset: () => { states.clear(); runs.clear(); pausedUntil.clear(); } };
+module.exports = { init: (h) => { H = h; }, start, kick, run, getState, progress, sites, todo, known, _deps: deps, _reset: () => { states.clear(); runs.clear(); pausedUntil.clear(); } };

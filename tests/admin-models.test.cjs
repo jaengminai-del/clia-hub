@@ -284,6 +284,20 @@ test('link: PIM, LG.com and marketplaces of one product by SKU, and listings wit
   assert.deepEqual((await call('/rows?site=TH&q=10003')).json.rows.map((r) => r.model), ['W1']);   // 마켓 상품 ID 로도 찾는다
 });
 
+test('LG.com info: a page that could not be parsed is not checked yet, and old bad records are read again', async (t) => {
+  const { upload, call } = await setup(t);
+  await upload([row('A1'), row('A2')], '2026-11-23');
+  (await LG.getState('TH')).rows['th/a1'] = { at: Date.now(), url: 'https://www.lg.com/th/tvs/oled/a1/', empty: true };
+  const link = async () => (await call('/rows?site=TH')).json.rows.map((r) => r.link);
+  assert.deepEqual(await link(), ['WAIT', 'WAIT']);
+  fakeLg(t, { a1: { error: 'FeatureNotFound' }, a2: { error: 'FeatureNotFound' } });
+  assert.deepEqual(await LG.run('TH'), { done: 0, total: 2, blocked: false });
+  assert.deepEqual(await link(), ['WAIT', 'WAIT']);
+  fakeLg(t, { a1: { sku: 'A1.ATH' }, a2: { sku: 'A2.ATH' } });
+  await LG.run('TH');
+  assert.deepEqual(await link(), ['NO_MARKET', 'NO_MARKET']);
+});
+
 test('LG.com info: only new and changed pages are asked again, and it stops when LG.com blocks', async (t) => {
   const { upload, bucket } = await setup(t);
   const ids = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9'], ok = Object.fromEntries(ids.map((i) => [i.toLowerCase(), { sku: i + '.ATH' }]));

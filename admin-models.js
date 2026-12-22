@@ -263,9 +263,9 @@ const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9\u0E00-\u0E7F
 /** 이 제품의 LG.com 페이지 (admin-lg.js): OK SKU 가 같음 · DIFF SKU 가 다름 · NOSKU 페이지에 SKU 가 없음 · NONE 페이지나 주소가 없음 · WAIT 아직 확인 전 */
 function lgOf(x) {
   if (!x.url) return 'NONE';
-  if (!x.lg) return 'WAIT';
+  if (!x.lg || !lg.known(x.lg)) return 'WAIT';
   if (x.lg.none) return 'NONE';
-  return x.lg.empty ? 'NOSKU' : skuOf(x.lg.sku) === skuOf(x.r.sku) ? 'OK' : 'DIFF';
+  return x.lg.nosku ? 'NOSKU' : skuOf(x.lg.sku) === skuOf(x.r.sku) ? 'OK' : 'DIFF';
 }
 /** PIM · LG.com · 마켓이 SKU 로 이어졌는지 — on = 제품 → 마켓 상품들 (linked) */
 function linkOf(x, on) {

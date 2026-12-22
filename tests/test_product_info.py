@@ -77,3 +77,15 @@ def test_backfill_uses_saved_html(tmp_path):
     assert P.backfill(tmp_path) == {"made": 1, "have": 0, "no_data": 0}
     assert json.loads((d / "product.json").read_text())["sku"] == REC["sku"]
     assert P.backfill(tmp_path)["have"] == 1
+
+
+def test_only_uses_packages_in_requirements():
+    """운영 이미지에는 requirements.txt 의 것만 있다 — lxml 이 없어도 읽어야 한다 (2026-12-22)"""
+    import json, subprocess, sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    root = root if (root / "product_info.py").exists() else root / "crawler-py"
+    page = '<html><head><title>T</title><script type="application/ld+json">{"@type":"Product","name":"N","sku":"A1.ATH","model":"A1"}</script></head></html>'
+    code = "import sys; sys.modules['lxml'] = None; import product_info; product_info.lines()"
+    r = subprocess.run([sys.executable, "-c", code], cwd=root, input=json.dumps({"html": page, "url": "https://www.lg.com/th/tvs/a1/"}) + "\n", capture_output=True, text=True)
+    assert "error" not in json.loads(r.stdout), r.stdout + r.stderr
