@@ -82,7 +82,7 @@ def _values(t: str, key: str, kind: str):
 
 def _ld(html: str) -> list:
     out = []
-    for s in BeautifulSoup(html, "lxml").find_all("script", type="application/ld+json"):
+    for s in BeautifulSoup(html, "html.parser").find_all("script", type="application/ld+json"):
         try:
             d = _DEC.decode((s.string or "").strip())
         except ValueError:
@@ -140,7 +140,7 @@ def _from_ld(ld: list, url: str) -> dict:
 
 
 def _seo(html: str) -> dict:
-    s = BeautifulSoup(html, "lxml")
+    s = BeautifulSoup(html, "html.parser")
     meta = lambda **a: (s.find("meta", attrs=a) or {}).get("content")
     canon = s.find("link", rel="canonical")
     return {"title": s.title.get_text(strip=True) if s.title else None, "description": meta(name="description"),
