@@ -110,6 +110,11 @@ test('screen: product page → window → one product, many products, undo, clos
   await cx.unroute('**/api/v1/sg-text'); await pg.click('.pt-x'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
   // no product chosen: opens on the first one · another country: no button
   await pg.evaluate(() => { selId = null; }); await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-in .pt-i.on'); await pg.click('.pt-x'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
+  // the window's code comes with the list; while the texts are on their way the window is already open, and can be closed and opened again
+  assert.equal(await pg.evaluate(() => performance.getEntriesByType('resource').filter((x) => /clia-pdptext\.js/.test(x.name)).length), 1, 'code fetched once');
+  let go; const held = new Promise((r) => { go = r; }); await cx.route('**/api/v1/sg-text?*', async (r) => { await held; await r.continue().catch(() => {}); });
+  await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-wait', { timeout: 2000 }); await pg.click('.pt-x'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
+  await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-wait'); go(); await pg.waitForSelector('.pt-in .pt-i.on'); assert.equal(await pg.locator('.lx-ov').count(), 1); await pg.click('.pt-x'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
   await pg.evaluate(() => { CORP = 'th'; applyCorpUI(); }); assert.equal(await pg.isVisible('#sgtBtn'), false);
   assert.deepEqual(errs, []);
 });
