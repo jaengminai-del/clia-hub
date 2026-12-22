@@ -77,7 +77,7 @@ test('stages: new, update, no change, and each hold reason in the documented ord
   assert.deepEqual(await stages(), { OLED1: 'NEW', OLED2: 'UPDATE', OLED3: 'SAME', H1: 'HOLD:SKU_MISSING', H2: 'HOLD:SKU_AMBIGUOUS', H3: 'HOLD:SKU_AMBIGUOUS', H4: 'HOLD:NOT_ACTIVE', H5: 'HOLD:SPEC_NOT_ASSIGNED',
     H6: 'HOLD:AEM_NOT_PUBLISHED', H7: 'HOLD:PIM_SPEC_NOT_READY', IT1: 'NEW', H8: 'HOLD:AQ_INVALID', H9: 'HOLD:AQ_INVALID', OK9: 'NEW' });
   const d = (await call('/rows?site=TH&stage=HOLD&reason=NOT_ACTIVE')).json;
-  assert.deepEqual([d.found, d.counts.HOLD, d.why.SKU_AMBIGUOUS], [1, 9, 2]);
+  assert.deepEqual([d.found, d.counts.HOLD, d.facets.reason.SKU_AMBIGUOUS], [1, 9, 2]);
   assert.deepEqual(d.rows[0].reasons, ['NOT_ACTIVE', 'SPEC_NOT_ASSIGNED']);
   assert.equal((await call('/rows?site=TH&q=oled1')).json.found, 1);
 });
@@ -235,4 +235,24 @@ test('upload token: files and lists only, also next to the general API token', a
   assert.equal((await as('/market/apply', { body: { tokens: [m.json.token] } })).status, 200);
   assert.deepEqual([(await as('/market/rows?site=TH')).json.counts.MATCHED, (await as('')).json.uploads[0].by], [1, 'Upload token']);
   for (const x of ['/register', '/confirm', '/market/link']) assert.equal((await as(x, { body: { site: 'TH', ids: ['MDOLED1'], id: 'MDOLED1', items: [] } })).status, 403, x);
+});
+
+test('filters: several values, several filters together, counts per value, and register all that is filtered', async (t) => {
+  const { upload, call, crawled } = await setup(t, { b: clia('OLED2', '2026-11-01'), c: clia('OLED3', '2026-11-12') });
+  await upload([row('OLED1'), row('OLED2'), row('OLED3'), row('W1', { pimcategory2: 'Appliance' }), row('N1', { pimcategory2: '' }), row('H1', { modelStatus: 'x' })], '2026-11-23');
+  await mk(call).put('shopee.xlsx', SHOPEE, [['10001', 'OLED1.ATH', 'TV', ''], ['10002', 'OLED1.OTHER', 'TV', '']]);
+  const get = async (q) => { const d = (await call('/rows?site=TH' + q)).json; return [d.rows.map((r) => r.model).sort().join(), d.facets]; };
+  assert.equal((await get('&stage=NEW&stage=UPDATE'))[0], 'N1,OLED1,OLED2,W1');
+  const [ids, n] = await get('&stage=NEW&cat=TV&cat=-');
+  assert.equal(ids, 'N1,OLED1');
+  assert.deepEqual([n.stage, n.cat, n.on], [{ NEW: 2, UPDATE: 1, SAME: 1, HOLD: 1 }, { TV: 1, Appliance: 1, '-': 1 }, { shopee: 1, '-': 1 }]);   // 다른 필터만 적용한 수
+  assert.equal((await get('&on=shopee'))[0], 'OLED1');
+  assert.equal((await get('&reason=NOT_ACTIVE&stage=NEW'))[0], '');
+  const m = (await call('/market/rows?site=TH&status=REVIEW&channel=shopee&channel=lazada')).json;
+  assert.deepEqual([m.found, m.facets], [1, { status: { MATCHED: 1, REVIEW: 1 }, channel: { shopee: 1 } }]);
+  for (const stage of [undefined, [], ['NEW', 'HOLD']]) assert.equal((await call('/register', { body: { site: 'TH', stage } })).json.code, 'nothing_to_run');
+  const j = (await call('/register', { body: { site: 'TH', stage: ['NEW', 'UPDATE'], cat: ['TV'], on: ['-'] } })).json;
+  assert.equal(j.rows, 1);
+  await until(() => imp._jobs.get(j.id).status === 'done');
+  assert.deepEqual(crawled.map((x) => x[0]), ['https://www.lg.com/th/other-category/oled2/']);
 });

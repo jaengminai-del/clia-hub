@@ -257,9 +257,22 @@ router.get('/api/v1/admin/models', uploader, wrap(async (req, res) => {
 }));
 
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9\u0E00-\u0E7F\uAC00-\uD7A3]/g, '');
-function pick(rows, { stage, reason, q }) {
+// 거르기: 같은 필터 안에서는 하나라도, 필터끼리는 모두 맞는 것. '-' 는 빈 값 (카테고리 없음 · 연결된 마켓 없음)
+const FILTERS = { stage: (x) => [x.stage], reason: (x) => (x.stage === 'HOLD' ? [x.reasons[0]] : []), cat: (x) => [x.r.c2 || '-'], on: (x, on) => { const a = on.get(x.r.id); return a && a.length ? a : ['-']; } };
+const LINKS = { status: (x) => [x.status], channel: (x) => [x.channel] };
+const list1 = (v) => (Array.isArray(v) ? v : v ? [v] : []).slice(0, 50).map(String);
+const asked = (keys, get) => Object.fromEntries(Object.keys(keys).map((k) => [k, list1(get(k))]));
+const query = (req) => { const p = new URL(req.url, 'http://x').searchParams; return (k) => p.getAll(k).filter(Boolean); };
+const fits = (keys, f, x, on, skip) => Object.keys(keys).every((k) => k === skip || !(f[k] || []).length || keys[k](x, on).some((v) => f[k].includes(v)));
+/** 필터마다 값별 수: 다른 필터와 검색을 적용한 뒤의 수 — 그 값을 고르면 몇 개가 나오는지 */
+function facets(keys, rows, f, on) {
+  const out = {};
+  for (const k of Object.keys(keys)) { const n = {}; for (const x of rows) if (fits(keys, f, x, on, k)) for (const v of keys[k](x, on)) n[v] = (n[v] || 0) + 1; out[k] = n; }
+  return out;
+}
+function search(rows, q) {
   const k = norm(q);
-  return rows.filter((x) => (!stage || x.stage === stage) && (!reason || x.reasons[0] === reason) && (!k || [x.r.id, x.r.sku, x.r.model, x.r.name, x.r.ean].some((v) => norm(v).includes(k))));
+  return rows.filter((x) => (!k || [x.r.id, x.r.sku, x.r.model, x.r.name, x.r.ean].some((v) => norm(v).includes(k))));
 }
 const siteOf = (v) => (/^[A-Z]{2}(_[A-Z]{2})?$/.test(String(v || '')) ? String(v) : '');
 const canRun = (x, site) => (x.stage === 'NEW' || x.stage === 'UPDATE') && !!corpOf(site) && !!x.url && !imports.urlProblem(x.url);
@@ -267,13 +280,11 @@ router.get('/api/v1/admin/models/rows', uploader, wrap(async (req, res) => {
   if (!(await ready(res))) return;
   const site = siteOf(req.query.site), list = site && (await getList(site));
   if (!list) return bad(res, 'not_found', 404);
-  const all = judge(list), stage = STAGES.includes(req.query.stage) ? req.query.stage : '', reason = HOLD.includes(req.query.reason) ? req.query.reason : '';
-  const why = {}; for (const x of all) if (x.stage === 'HOLD') why[x.reasons[0]] = (why[x.reasons[0]] || 0) + 1;   // 첫 이유로 센다
-  const hit = pick(all, { stage, reason, q: req.query.q });
+  const all = judge(list), on = await linked(site, list), f = asked(FILTERS, query(req));
+  const found = search(all, req.query.q), hit = found.filter((x) => fits(FILTERS, f, x, on));
   hit.sort((a, b) => timeOf(b.r.aq) - timeOf(a.r.aq) || String(a.r.sku).localeCompare(String(b.r.sku)));
-  const on = await linked(site, list);
   const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
-  res.json({ site, corp: corpOf(site), date: list.date, counts: countOf(all), why, found: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
+  res.json({ site, corp: corpOf(site), date: list.date, counts: countOf(all), facets: facets(FILTERS, found, f, on), found: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
     rows: hit.slice((page - 1) * PAGE, page * PAGE).map((x) => ({ id: x.r.id, sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
       stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work, on: on.get(x.r.id) || [] })) });
 }));
@@ -283,9 +294,10 @@ router.post('/api/v1/admin/models/register', admin, json, wrap(async (req, res) 
   if (!list) return bad(res, 'not_found', 404);
   if (!corpOf(site)) return bad(res, 'not_clia_corp');
   const ids = Array.isArray(b.ids) ? new Set(b.ids.map(String)) : null;
-  if (!ids && b.stage !== 'NEW' && b.stage !== 'UPDATE') return bad(res, 'nothing_to_run');
+  const f = asked(FILTERS, (k) => b[k]), on = await linked(site, list);
+  if (!ids && (!f.stage.length || f.stage.some((s) => s !== 'NEW' && s !== 'UPDATE'))) return bad(res, 'nothing_to_run');   // 모두 등록은 NEW · UPDATE 만 골랐을 때
   // 고른 뒤에 단계가 바뀌었을 수 있다 → 지금 단계로 다시 거른다
-  const seen = new Set(), ok = pick(judge(list), ids ? {} : { stage: b.stage, q: b.q }).filter((x) => (!ids || ids.has(x.r.id)) && canRun(x, site) && !seen.has(pageKey(x.url)) && seen.add(pageKey(x.url)));
+  const seen = new Set(), ok = search(judge(list), ids ? '' : b.q).filter((x) => (ids ? ids.has(x.r.id) : fits(FILTERS, f, x, on)) && canRun(x, site) && !seen.has(pageKey(x.url)) && seen.add(pageKey(x.url)));
   if (!ok.length) return bad(res, 'nothing_to_run', 409);
   const rows = ok.slice(0, imports.MAX_ROWS);
   // 업데이트는 이미 CLIA 에 있는 주소로 다시 크롤한다 (카테고리 주소만 다른 같은 제품을 하나 더 만들지 않게)
@@ -374,12 +386,11 @@ router.get('/api/v1/admin/models/market/rows', uploader, wrap(async (req, res) =
   if (!(await ready(res))) return;
   const site = siteOf(req.query.site), list = site && (await getList(site));
   if (!list) return bad(res, 'not_found', 404);
-  const ch = mk.CHANNELS.includes(req.query.channel) ? req.query.channel : '', status = mk.STATUS.includes(req.query.status) ? req.query.status : '', q = norm(req.query.q);
-  const all = (await marketRows(site, list)).filter((x) => !ch || x.channel === ch);
-  const hit = all.filter((x) => (!status || x.status === status) && (!q || [x.m.pid, x.m.sku, x.m.name].some((v) => norm(v).includes(q))));
+  const f = asked(LINKS, query(req)), q = norm(req.query.q), all = await marketRows(site, list);
+  const found = all.filter((x) => !q || [x.m.pid, x.m.sku, x.m.name].some((v) => norm(v).includes(q))), hit = found.filter((x) => fits(LINKS, f, x));
   const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
   const lg = (id) => { const r = list.rows[id]; return { id, sku: r.sku || '', name: r.name || '' }; };
-  res.json({ site, counts: mk.countOf(all), found: hit.length, page, pages,
+  res.json({ site, counts: mk.countOf(all), facets: facets(LINKS, found, f), found: hit.length, page, pages,
     rows: hit.slice((page - 1) * PAGE, page * PAGE).map((x) => ({ channel: x.channel, key: x.key, pid: x.m.pid, vid: x.m.vid, sku: x.m.sku, name: x.m.name, live: x.m.st ? mk.LIVE.test(x.m.st) : null, date: x.m.seen,
       status: x.status, why: x.why, lg: x.ids.slice(0, 20).map(lg), by: x.why === 'CONFIRMED' ? x.m.link.by : '' })) });
 }));
