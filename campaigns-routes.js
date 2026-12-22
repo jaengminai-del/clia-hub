@@ -8,10 +8,10 @@
  *   POST   /api/v1/campaigns                                   등록 (Manager · Admin) { name, corp, market, start, end, reviewBy, producer, products[], kinds[] }
  *   GET    /api/v1/campaigns/:id                               하나
  *   POST   /api/v1/campaigns/:id/contents/:kind/start          제작 시작 (Not started → In progress)
- *   POST   /api/v1/campaigns/:id/contents/:kind/draft?name=&slot=   그림 하나 올리기 (PNG · JPEG 본문, Editor · Admin)
+ *   POST   /api/v1/campaigns/:id/contents/:kind/draft?name=&slot=   그림 하나 올리기 (PNG · JPEG 본문, Editor · Admin). PDP = 제품 HTML (slot = 모델)
  *   DELETE /api/v1/campaigns/:id/contents/:kind/draft/:file    올린 그림 빼기
  *   POST   /api/v1/campaigns/:id/send { kinds[] }              검수 요청 (draft → 새 버전)
- *   POST   /api/v1/campaigns/:id/contents/:kind/comments { x, y, f, text }   그림 위 코멘트 (검수 중인 최신 버전, Manager · Admin)
+ *   POST   /api/v1/campaigns/:id/contents/:kind/comments { x, y, f, text, shape, el }   그림 · HTML 위 코멘트 (검수 중인 최신 버전, Manager · Admin)
  *   POST   /api/v1/campaigns/:id/contents/:kind/comments/:cid/fixed { fixed }   고침 표시 (수정 요청 중, 제작자)
  *   DELETE /api/v1/campaigns/:id/contents/:kind/comments/:cid  아직 안 보낸 내 코멘트 지우기
  *   POST   /api/v1/campaigns/:id/contents/:kind/review { state: approved|changes, note }   콘텐츠 하나 검수
@@ -111,6 +111,7 @@ function view(c, who) {
     contents[k] = { status: ct.status, due: ct.due || c.reviewBy, draft: (ct.draft || []).map(fileOut), works: ct.works || {},
       versions: ct.versions.map(({ byId, ...v }) => ({ ...v, files: v.files.map(fileOut), comments: v.comments.map(({ byId, ...m }) => ({ ...m, mine: byId === who.id })) })) };
   }
+  if (contents.pdp) { contents.pdp.items = cs.pdpItems(c); contents.pdp.ready = cs.pdpReady(c); }
   const { undo, ...rest } = c;
   const crawl = require('./campaigns-crawl');
   return { ...rest, products: (c.products || []).map((p) => ({ ...p, crawl: crawl.state(c, p) })), contents, canUndo: cs.undoable(c, who.id) >= 0, mine: !!(c.requester && c.requester.accountId === who.id) };   // mine: 내가 보낸 요청 (My requests, 2026-12-17)
@@ -236,7 +237,7 @@ router.post('/api/v1/campaigns/:id/contents/:kind/draft', express.raw({ type: ()
   const buf = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
   if (!buf.length) return err(res, 400, 'file_required');
   const f = cs.addDraft(x.c, x.k, actorOf(req.user), { name: req.query.name, slot: req.query.slot, buf });
-  if (!f) return err(res, 415, 'image_only');
+  if (!f) return err(res, 415, x.k === 'pdp' ? 'html_only' : 'image_only');
   res.status(201).json({ file: f, campaign: view(x.c, req.user) });
 });
 router.delete('/api/v1/campaigns/:id/contents/:kind/draft/:file', (req, res) => {
@@ -273,7 +274,7 @@ router.post('/api/v1/campaigns/:id/send', (req, res) => {
   const kinds = (Array.isArray((req.body || {}).kinds) ? req.body.kinds : []).filter((k) => c.contents[k]);
   if (!kinds.length) return err(res, 400, 'kinds_required');
   const a = actorOf(req.user), sent = cs.send(c, kinds, a);
-  if (!sent.length) return err(res, 409, 'nothing_to_send');
+  if (!sent.length) return err(res, 409, kinds.includes('pdp') && c.contents.pdp.draft.length && !cs.pdpReady(c) ? 'pdp_incomplete' : 'nothing_to_send');
   notify(c, 'sent', [c.requester && c.requester.accountId], a, sent.map((x) => x.split(' ')[0]));
   res.json({ sent, campaign: view(c, req.user) });
 });
@@ -282,11 +283,17 @@ router.post('/api/v1/campaigns/:id/send', (req, res) => {
 const reviewerOnly = (req, res) => { if (canRequest(req.user)) return true; err(res, 403, 'requester_only'); return false; };
 const reviewable = (ct) => ct.status === 'in_review' && cs.latest(ct);
 /** Box or pen drawn with a comment, in % of the image. Anything else is dropped (the comment stays a pin) */
-function shapeOf(b, x, y) {
-  const s = b && typeof b === 'object' ? b : {}, n1 = (v, hi) => Math.round(Math.max(0, Math.min(hi, Number(v) || 0)) * 10) / 10;
+function shapeOf(b, x, y, k = 10) {
+  const s = b && typeof b === 'object' ? b : {}, n1 = (v, hi) => Math.round(Math.max(0, Math.min(hi, Number(v) || 0)) * k) / k;
   if (s.t === 'box') { const w = n1(s.w, 100 - x), h = n1(s.h, 100 - y); return w && h ? { t: 'box', w, h } : null; }
   if (s.t === 'pen' && Array.isArray(s.p)) { const p = s.p.slice(0, 200).filter((q) => Array.isArray(q) && q.length === 2).map((q) => [n1(q[0], 100), n1(q[1], 100)]); return p.length > 1 ? { t: 'pen', p } : null; }
   return null;
+}
+/** What was selected in a PDP HTML: child indexes from <body>, its kind and a short label. Anything else is dropped */
+function elOf(b) {
+  if (!b || typeof b !== 'object' || !['text', 'picture', 'section'].includes(b.kind) || !Array.isArray(b.path) || !b.path.length || b.path.length > 60) return null;
+  if (!b.path.every((i) => Number.isInteger(i) && i >= 0 && i < 10000)) return null;
+  return { path: b.path, kind: b.kind, label: clean(b.label, 80) };
 }
 router.post('/api/v1/campaigns/:id/contents/:kind/comments', (req, res) => {
   if (!reviewerOnly(req, res)) return; const x = content(req, res); if (!x) return;
@@ -294,9 +301,11 @@ router.post('/api/v1/campaigns/:id/contents/:kind/comments', (req, res) => {
   const b = req.body || {}, text = clean(b.text, 1000);
   if (!text) return err(res, 400, 'text_required');
   const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
-  const files = cs.latest(x.ct).files.length;
-  const px = num(b.x, 0, 100), py = num(b.y, 0, 100);
-  const m = cs.addComment(x.c, x.k, actorOf(req.user), { x: px, y: py, shape: shapeOf(b.shape, px, py), f: num(b.f, -1, Math.max(0, files - 1)), text });
+  const files = cs.latest(x.ct).files, f = num(b.f, -1, Math.max(0, files.length - 1));
+  const html = !!files[f] && files[f].type === cs.HTML, k = html ? 100 : 1;   // a PDP page is thousands of pixels long: whole percents are too coarse
+  const pos = (v) => Math.max(0, Math.min(100, Math.round((Number(v) || 0) * k) / k));
+  const px = pos(b.x), py = pos(b.y);
+  const m = cs.addComment(x.c, x.k, actorOf(req.user), { x: px, y: py, shape: shapeOf(b.shape, px, py, html ? 100 : 10), el: html ? elOf(b.el) : null, f, text });
   res.status(201).json({ comment: m.id, campaign: view(x.c, req.user) });
 });
 router.post('/api/v1/campaigns/:id/contents/:kind/comments/:cid/fixed', (req, res) => {
@@ -351,7 +360,9 @@ router.get('/api/v1/campaigns/:id/files/:file', async (req, res) => {
   const c = load(req, res); if (!c) return;
   const r = await cs.file(c, req.params.file);
   if (!r) return err(res, 404, 'file_not_found');
-  res.set('Cache-Control', 'private, max-age=86400');
+  res.set({ 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  // Someone uploaded this HTML: opened on its own address it must not run scripts or act as CLIA
+  if (r.meta.type === cs.HTML) res.set({ 'Content-Security-Policy': "sandbox; default-src 'none'; img-src 'self' https: data:; media-src 'self' https:; style-src 'unsafe-inline' https:; font-src https: data:", 'Referrer-Policy': 'no-referrer' });
   res.type(r.meta.type || 'application/octet-stream').send(r.buf);
 });
 

@@ -39,6 +39,45 @@
 .clia-btn.sm{height:32px;padding:0 14px;font-size:12px}
 /* Review workspace (requester): image files | the image with markup | comments */
 body.mk-review .clia-page-body{max-width:none}
+/* Review a PDP (2026-12-22): one screen high, only the page scrolls. Every control 36 high, 14/20 text, gaps from the 4 · 8 · 12 · 16 · 24 scale */
+body.mk-pdp{overflow:hidden;margin:0}
+body.mk-pdp .clia-page-body{padding:0;height:calc(100vh - 64px)}
+.pv{display:flex;flex-direction:column;height:100%;background:#fff}
+.pv-bar{flex:none;display:flex;align-items:center;gap:var(--clia-space-2);padding:var(--clia-space-3) var(--clia-space-5);border-bottom:1px solid var(--clia-gray-200)}
+.pv-bar .sp{flex:1}
+.pv .clia-btn,.pv .clia-select{box-sizing:border-box;flex:none;height:36px;padding:0 var(--clia-space-4);font:500 var(--clia-text-md) var(--clia-font);white-space:nowrap}
+.pv .clia-select{width:260px;padding-right:var(--clia-space-6);font-weight:400;text-overflow:ellipsis}.pv .clia-select.sm{width:128px}
+.pv-seg{flex:none;display:inline-flex;box-sizing:border-box;height:36px;padding:3px;border:1px solid var(--clia-gray-300);border-radius:999px;background:#fff;align-self:flex-start}
+.pv-bar .pv-seg{align-self:auto}
+.pv-seg button{border:0;border-radius:999px;background:none;padding:0 var(--clia-space-3);font:500 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-700);cursor:pointer;white-space:nowrap}
+.pv-seg button[aria-pressed="true"]{background:var(--clia-gray-900);color:#fff}
+.pv-g{flex:1;min-height:0;display:grid;grid-template-columns:224px minmax(0,1fr) 288px}
+.pv-l{overflow:auto;padding:var(--clia-space-3);border-right:1px solid var(--clia-gray-200)}
+.pv-l button{display:flex;align-items:center;gap:var(--clia-space-2);width:100%;box-sizing:border-box;border:0;border-radius:var(--clia-radius-sm);background:none;text-align:left;font:400 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-700);cursor:pointer}
+.pv-l button:hover{background:var(--clia-gray-50)}
+.pv-p{padding:var(--clia-space-3)}.pv-p>span{flex:1;min-width:0;overflow-wrap:anywhere}.pv-p b:not(.clia-rail-badge){font-weight:600;color:var(--clia-gray-900)}.pv-p small{display:block;font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
+.pv-l .pv-p.on{background:var(--clia-gray-100)}
+.pv-secs{margin:var(--clia-space-1) 0 var(--clia-space-3) var(--clia-space-3);padding-left:var(--clia-space-2);border-left:1px solid var(--clia-gray-200)}
+.pv-secs button{padding:var(--clia-space-2)}.pv-secs span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pv-l .pv-secs button.on{background:var(--clia-brand-soft);color:var(--clia-brand)}
+.pv-c{overflow:auto;background:var(--clia-gray-100)}
+.pv-pg{position:relative;margin:var(--clia-space-5) auto;background:#fff;box-shadow:var(--clia-shadow)}
+.pv-pg iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff}
+.pv-ov{position:absolute;inset:0}.pv-ov[data-pt=select]{cursor:pointer}.pv-ov:is([data-pt=pin],[data-pt=box],[data-pt=pen]){cursor:crosshair}.pv-ov:is([data-pt=box],[data-pt=pen]){touch-action:none}
+.pv-el,.pv-hv{position:absolute;box-sizing:border-box;pointer-events:none;border:1px solid var(--clia-brand)}.pv-hv{background:var(--clia-brand-soft)}.pv-el.cur{border-width:2px}.pv-el.fx{border-color:var(--clia-ok)}.pv-el.on{border:2px solid var(--clia-gray-900)}
+.pv .rw-cm .ls{padding:var(--clia-space-4);gap:var(--clia-space-3)}
+.pv .rw-cm .mk-label{margin:0;font:600 var(--clia-text-xs) var(--clia-font);letter-spacing:var(--clia-label-spacing)}
+.pv .rw-cm .mk-file{padding:var(--clia-space-3);gap:var(--clia-space-3);font:400 var(--clia-text-md) var(--clia-font)}
+.pv .rw-cm .bd{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--clia-space-1);overflow-wrap:anywhere}
+.pv .rw-cm .wh{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
+.pv .rw-cm .mk-file:has(textarea) .bd{gap:var(--clia-space-2)}
+.pv .rw-cm textarea{height:88px;padding:var(--clia-space-2) var(--clia-space-3);resize:vertical;font:400 var(--clia-text-md) var(--clia-font)}
+.pv .rw-cm .acts{display:flex;gap:var(--clia-space-2)}.pv .rw-cm .pv-seg button{padding:0 var(--clia-space-2);font-size:12px}
+.pv-brief{left:0;right:auto;width:420px;max-height:70vh;overflow:auto;padding:0}.pv-brief .clia-card{border:0;box-shadow:none}.pv-brief .mk-pad{padding:var(--clia-space-4)}.pv-brief .mk-log{margin-top:var(--clia-space-2)}
+.pv-brief .clia-btn{border:1px solid var(--clia-gray-300);border-radius:999px}
+.pv :focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:1px}
+@media (max-width:1240px){.pv-bar{flex-wrap:wrap}.pv-bar .sp{display:none}.pv-g{grid-template-columns:176px minmax(0,1fr) 264px}}
+@media (max-width:760px){body.mk-pdp{overflow:auto}body.mk-pdp .clia-page-body{height:auto;padding:0}.pv-g{display:flex;flex-direction:column}.pv-c{height:70vh}.pv-l,.rw-cm{border:0}}
 .rw-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .rw-tabs button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 16px;border:1px solid var(--clia-gray-200);border-radius:999px;background:#fff;font:600 14px var(--clia-font);color:var(--clia-gray-900);cursor:pointer}
 .rw-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--clia-gray-200)}
@@ -240,6 +279,12 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .hm-req{font:400 var(--clia-text-md) var(--clia-font);color:var(--clia-gray-900);text-decoration:none}.hm-req:hover{text-decoration:underline}
 .hm-table .hm-overdue{color:var(--clia-tone-red-fg);font-weight:700}
 .hm-wait{font:400 var(--clia-text-xs) var(--clia-font);color:var(--clia-gray-500)}
+.hm-table tr.has-cms > *{border-bottom:0}
+.hm-table tr.hm-cms > td{height:auto;padding:0 var(--clia-space-4) var(--clia-space-4);white-space:normal}
+.hm-cms td>div{display:flex;flex-direction:column;align-items:flex-start;gap:var(--clia-space-2)}
+.hm-cms .mk-file{width:100%;box-sizing:border-box;padding:var(--clia-space-2) var(--clia-space-3);gap:var(--clia-space-3);font:400 var(--clia-text-md) var(--clia-font)}
+.hm-cms .wh{flex:0 0 30%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--clia-gray-500)}.hm-cms .wh b{color:var(--clia-gray-900);font-weight:600}
+.hm-cms .tx{flex:1;min-width:0;overflow-wrap:anywhere}.hm-cms .mk-file .clia-btn.sm{flex:none;min-width:112px}
 .hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-gray-500);font:400 var(--clia-text-md) var(--clia-font)}
 @media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Phones (2026-12-22): the menu is a row under the header (shared/clia-nav.js), so everything here gets the full width */
@@ -270,6 +315,8 @@ body.mk-full .clia-rail{display:none}
 <script src="/shared/clia-account.js"></script>
 <script src="/shared/clia-nav.js"></script>
 <script src="/shared/status.js"></script>
+<script src="/shared/unzip.js"></script>
+<script src="/shared/pdp-view.js"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -288,7 +335,7 @@ const BUILDERS = {
 const ST = Object.fromEntries(Object.entries({ not_started: 'rv-c-removed', in_progress: 'rv-c-prog', in_review: 'rv-c-pending', approved: 'rv-c-approved', changes: 'rv-c-changes' }).map(([k, cls]) => [k, [CliaStatus.S[k].label, cls]]));   // 이름 = shared/status.js
 const ERR = { name_required: 'Enter a title.', period_invalid: 'Check the start and end dates.', review_by_invalid: 'Check the review date.', products_required: 'Add at least one LG.com product URL.',
   contents_required: 'Pick at least one content.', corp_forbidden: 'You do not have access to this corporation.', requester_only: 'Only managers can do this.', producer_only: 'Only editors can do this.',
-  content_locked: 'This content is in review or approved.', image_only: 'Only PNG, JPEG or WebP images.', nothing_to_send: 'Nothing new to send.', not_in_review: 'Not in review any more. Showing the latest.', not_in_changes: 'Already sent again. Showing the latest.', comment_not_found: 'This comment is gone. Showing the latest.', file_not_found: 'This file is gone. Showing the latest.', comment_required: 'Add a comment on the image or a note.',
+  pdp_incomplete: 'Add every product first.', html_only: 'Only the PDP HTML file of a product in this request.', content_locked: 'This content is in review or approved.', image_only: 'Only PNG, JPEG or WebP images.', nothing_to_send: 'Nothing new to send.', not_in_review: 'Not in review any more. Showing the latest.', not_in_changes: 'Already sent again. Showing the latest.', comment_not_found: 'This comment is gone. Showing the latest.', file_not_found: 'This file is gone. Showing the latest.', comment_required: 'Add a comment on the image or a note.',
   note_required: 'Write a note to the producer.', kinds_required: 'Pick contents.', contents_not_ready: 'Some contents are not in review yet.', nothing_in_review: 'Nothing to review.', nothing_to_undo: 'Nothing to undo.',
   campaign_not_found: 'This request is not available.', due_invalid: 'Check the due dates.', login_required: 'Sign in again.', accounts_off: 'Requests are not available.',
   work_too_large: 'This work is too big to save (25 MB).', work_invalid: 'This work could not be saved.' };
@@ -301,6 +348,7 @@ const latest = ct => ct.versions[ct.versions.length - 1];
 const filesOf = ct => { const v = latest(ct), d = ct.draft || []; return v && (['in_review', 'approved'].includes(ct.status) || (!d.length && !ME.canProduce)) ? v.files : d; };
 const chip = s => `<span class="rv-chip ${ST[s][1]}">${ST[s][0]}</span>`;
 const tchip = s => `<span class="clia-chip clia-tone-${CliaStatus.S[s].tone}"><i></i>${ST[s][0]}</span>`;   // Home 과 같은 칩 (Contents 빌더 바)
+const isHtml = f => !!f && f.type === 'text/html';
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
 
 async function api(path, { method = 'GET', body, raw, type } = {}) {
@@ -374,6 +422,8 @@ function role() {
   if (ME.both) return localStorage.getItem('clia-campaign-view') === 'producer' ? 'producer' : 'requester';
   return ME.view;
 }
+// Requester who can review: Contents is the Review page for them (2026-12-22) — each kind on its own screen, from the menu
+const reviewer = () => !!ME && ME.canRequest && role() === 'requester';
 function cstat(c) {
   const v = Object.values(c.contents).map(x => x.status), n = v.length, ok = v.filter(s => s === 'approved').length;
   if (ok === n) return ['Approved', 'rv-c-approved', ok, n];
@@ -387,15 +437,17 @@ function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forE
 // 왼쪽 메뉴 = shared/clia-nav.js (모든 화면 같음). Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
 function railItems() {
   const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().reduce((a, c) => a + Object.values(c.contents).filter(x => x.status === 'in_review').length, 0) : 0) : count(CliaStatus.mine('producer'));   // = Home 의 Needs you 칸 (콘텐츠 수)
-  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts') }, badges: { home: n }, user: !!ME && !DEMO };
+  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts'), reviewer: reviewer() }, subBadges: ME ? CliaNav.toReview({ me: ME, campaigns: LIST }) : {}, badges: { home: n }, user: !!ME && !DEMO };
 }
 // Contents 서브 항목 키 = 빌더 종류. PDP 는 빌더 칸 없이 /clia/ 하나 (2026-12-17 장혁님: PDP builder 없앰)
 const navSub = r => r[0] === 'b' ? r[1] : null;
-const bHref = (k, id) => k === 'pdp' ? '/clia/' : `#b/${k}/${id}`;
+const bHref = (k, id) => k === 'pdp' ? pdpHref(id) : `#b/${k}/${id}`;
+// PDP 는 Products 화면 (/clia/) 에서 만든다: ?req= 면 그 요청 제품만 목록에 (2026-12-22)
+const pdpHref = id => { const c = camp(id); return c ? `/clia/?corp=${encodeURIComponent(c.corp)}&req=${encodeURIComponent(c.id)}` : '/clia/'; };
 // 화면 안 #… 링크를 그 주소를 맡은 페이지로: #b/… = Contents · 그 밖 = Requests (새 탭으로 열어도 같게 주소 자체를 바꾼다)
 function pageLinks(root) {
   if (!root) return;
-  root.querySelectorAll('a[href^="#"]').forEach(a => { const h = a.getAttribute('href'), own = h.startsWith('#b/') ? 'contents' : 'home';
+  root.querySelectorAll('a[href^="#"]').forEach(a => { const h = a.getAttribute('href'), own = h.startsWith('#b/') || (h.startsWith('#review/') && reviewer()) ? 'contents' : 'home';
     if (own !== MODE && h !== '#') a.setAttribute('href', (own === 'contents' ? '/contents/' : '/home/') + h); });
 }
 function chrome(route) {
@@ -403,7 +455,7 @@ function chrome(route) {
   if (!ME) return;
   const r = role();
   paintBell();
-  const t = $('roleT'); t.hidden = !ME.both || CONTENTS;   // 빌더(Contents)는 제작자 화면 하나
+  const t = $('roleT'); t.hidden = !ME.both;
   if (ME.both) t.innerHTML = `<a href="#" data-role="requester" class="${r === 'requester' ? 'on' : ''}">Requester</a><a href="#" data-role="producer" class="${r === 'producer' ? 'on' : ''}">Producer</a>`;
 }
 
@@ -426,6 +478,7 @@ function nextFor(c) {
 // Ready to send, by the same rule as the builder's Send button: every slot made and no wrong size
 function madeAll(c, k) {
   const ct = c.contents[k], d = ct.draft; if (!d.length || ['in_review', 'approved'].includes(ct.status)) return false;
+  if (k === 'pdp' && d.some(isHtml)) return !!ct.ready;   // the server checks it product by product (campaigns-store.js pdpReady)
   const sl = slotsFor(k, c);
   return d.every(f => sizeOk(sl.find(s => s.id === f.slot), f)) && (!BUILDERS[k].obs || sl.every(s => d.some(f => f.slot === s.id)));
 }
@@ -495,6 +548,10 @@ function homeRows() {
   }
   return rows;
 }
+/* Where a comment points: the product or picture, and what was selected on it */
+const EL = { text: 'Text', picture: 'Picture', section: 'Section' };
+const cmWhere = m => m.el ? `${EL[m.el.kind]}${m.el.label ? ` · ${m.el.kind === 'text' ? `“${m.el.label}”` : m.el.label}` : ''}` : m.f === -1 ? 'Note' : m.shape ? (m.shape.t === 'box' ? 'Box' : 'Drawing') : 'Pin';
+function cmFile(c, k, v, m) { const f = v.files[m.f]; if (!f) return KINDS[k].label; const s = f.slot && slotsFor(k, c).find(x => x.id === f.slot); return s ? s.label : f.name; }
 function vHome() {
   const req = role() === 'requester', S = req ? scopeNow() : 'all', CF = UI.corpF || '', mine = myTurn();
   const hd = `<div class="clia-page-hd hm-hd"><h2>Home</h2>${req && !ME.canRequest ? '<span class="mk-note">View only</span>' : ''}<span class="sp"></span>${req && ME.canRequest ? '<a class="clia-btn primary" href="#new">New request</a>' : ''}</div>`;
@@ -509,13 +566,17 @@ function vHome() {
   const corp = req && S === 'all' && CORPS.length > 1 ? `<select class="hm-sel" data-corpf aria-label="Corporation"><option value="">All corporations</option>${CORPS.map(x => `<option value="${esc(x.id)}"${CF === x.id ? ' selected' : ''}>${esc(x.code)}</option>`).join('')}</select>` : '';
   const title = F ? CliaStatus.S[F].label : req ? (S === 'mine' ? 'All content in my requests' : 'All content') : 'All my content';
   const bar = `<div class="hm-bar"><h3>${esc(title)} <span>· ${rows.length}</span></h3><span class="sp"></span>${scope}${corp}<button type="button" class="hm-late" data-late aria-pressed="${L}">Overdue only · ${lateN}</button>${F || L ? '<button type="button" class="hm-clear" data-clearf>Show all</button>' : ''}</div>`;
-  const tr = r => `<tr class="go${r.act ? ' you' : ''}" data-row="${r.open}"><th scope="row" title="${esc(r.c.id)} · ${esc(r.c.name)}"><a class="hm-req" href="${r.open}">${esc(r.c.name)}</a><span class="hm-sub">${esc(reqSub(r.c))}</span></th><td>${KINDS[r.k].label}</td>
+  const tr = r => `<tr class="go${r.act ? ' you' : ''}${!req && r.ct.status === 'changes' && latest(r.ct).comments.length ? ' has-cms' : ''}" data-row="${r.open}"><th scope="row" title="${esc(r.c.id)} · ${esc(r.c.name)}"><a class="hm-req" href="${r.open}">${esc(r.c.name)}</a><span class="hm-sub">${esc(reqSub(r.c))}</span></th><td>${KINDS[r.k].label}</td>
 <td><span class="clia-chip clia-tone-${r.st.tone}"><i></i>${esc(CliaStatus.label(r.ct))}</span></td><td>${esc(r.who)}</td>
 <td>${esc(r.upd)}${r.at ? ` <span class="muted">· ${ago(r.at)}</span>` : ''}</td><td class="${r.late ? 'hm-overdue' : ''}">${mdy(r.ct.due)}</td>
 <td class="r">${r.act ? `<a class="clia-btn sm primary" href="${r.href}">${r.act}</a>` : `<span class="hm-wait">${esc(r.wait)}</span>`}</td></tr>`;
+  // Changes asked: the producer reads them here, under the row (2026-12-22). Three at first, the rest on request
+  const cms = r => { const v = latest(r.ct); if (req || r.ct.status !== 'changes' || !v || !v.comments.length) return '';
+    const key = r.c.id + '|' + r.k, all = v.comments, few = UI.cmAll === key ? all : all.slice(0, 3);
+    return `<tr class="hm-cms"><td colspan="7"><div>${few.map((m, i) => `<div class="mk-file"><span class="an-m in${m.fixed ? ' fx' : ''}">${i + 1}</span><span class="wh"><b>${esc(cmFile(r.c, r.k, v, m))}</b> ${esc(cmWhere(m))}</span><span class="tx">${esc(m.text)}</span>${ME.canProduce ? `<button class="clia-btn sm" type="button" data-fixed="${m.id}" data-fc="${r.c.id}" data-fk="${r.k}" aria-pressed="${!!m.fixed}">${m.fixed ? 'Fixed ✓' : 'Mark fixed'}</button>` : ''}</div>`).join('')}${all.length > few.length ? `<button class="clia-btn sm" type="button" data-cmall="${key}">Show all · ${all.length}</button>` : ''}</div></td></tr>`; };
   const table = `<div class="clia-table-wrap"><table class="clia-table hm-table"><colgroup><col style="width:20%"><col style="width:11%"><col style="width:18%"><col style="width:12%"><col style="width:18%"><col style="width:9%"><col style="width:12%"></colgroup>
 <thead><tr><th scope="col">Request</th><th scope="col">Content</th><th scope="col">Status</th><th scope="col">${req ? 'Agency' : 'Requester'}</th><th scope="col">Last update</th><th scope="col">Due</th><th scope="col" class="r">Next step</th></tr></thead>
-<tbody>${rows.length ? rows.map(tr).join('') : `<tr><td colspan="7" class="hm-none">${F === 'in_review' && req ? 'Nothing to review. You are all caught up.' : 'Nothing here'}</td></tr>`}</tbody></table></div>`;
+<tbody>${rows.length ? rows.map(r => tr(r) + cms(r)).join('') : `<tr><td colspan="7" class="hm-none">${F === 'in_review' && req ? 'Nothing to review. You are all caught up.' : 'Nothing here'}</td></tr>`}</tbody></table></div>`;
   return hd + `<div class="hm-g"><div class="clia-stats" role="group" aria-label="Filter by status">${stats}</div>${bar}${table}</div>`;
 }
 
@@ -584,13 +645,17 @@ function marks(comments, fi, draft) {
   return `<svg class="an-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${list.map(z => markShape(z.m, cls(z.m))).join('')}</svg>` + list.map(z => `<span class="an-m ${cls(z.m)}" style="left:${+z.m.x}%;top:${+z.m.y}%">${z.n}</span>`).join('');
 }
 /* ── Review workspace: only what the producer sent, large, with markup, comments and versions side by side ── */
-function vReview(id) {
+function vReview(id, kind) {
   if (id && !camp(id)) return noReq(id);
   const c = camp(id) || LIST.find(x => Object.values(x.contents).some(ct => ct.status === 'in_review')) || LIST[0];
   if (!c) return noList('Review', 'No requests yet');
   if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; UI.kindPick = false; UI.file = 0; UI.cmp = false; }
+  if (kind && UI.kind !== kind) { UI.kind = kind; UI.ver = null; UI.pin = null; UI.file = 0; UI.cmp = false; }
+  if (kind) UI.kindPick = true;   // Review page: the menu picks the kind
   // 검수 보낸 콘텐츠를 먼저 연다 (3번) — 내가 타일을 누르기 전까지
   const kinds = Object.keys(c.contents); if (!UI.kindPick || !kinds.includes(UI.kind)) { const k0 = kinds.find(k => c.contents[k].status === 'in_review') || (kinds.includes(UI.kind) && UI.kind) || kinds.find(k => c.contents[k].versions.length) || kinds[0]; if (k0 !== UI.kind) { UI.kind = k0; UI.ver = null; UI.file = 0; UI.cmp = false; } }
+  if (UI.kind === 'pdp' && latest(c.contents.pdp) && latest(c.contents.pdp).files.some(isHtml)) return null;   // PDP HTML → paintPdp
+  if (UI.tool === 'select') UI.tool = 'pin';   // pictures have no Select
   const [t, k, ok, n] = cstat(c);
   const can = ME.canRequest;
   const inRev = kinds.filter(x => c.contents[x].status === 'in_review');
@@ -625,6 +690,132 @@ ${v ? `<div class="rw"><div class="rw-th">${v.files.map((f, i) => { const q = v.
 <aside class="rw-cm"><p class="mk-label hd">Comments · v${v.n}</p><div class="ls">${cm || `<span class="mk-note">${canAct ? 'Click or draw on the image to comment' : 'None'}</span>`}${cmOld ? `<span class="mk-label" style="margin:12px 0 0">Asked on v${prev.n}</span>${cmOld}` : ''}</div>${pinBox}</aside></div>` : '<div class="mk-empty">Producer has not sent this content yet</div>'}</section>
 <details class="clia-card clia-card-flush rw-more" data-det="brief" ${UI.det && UI.det.brief ? 'open' : ''}><summary>Brief and request details</summary><div class="mk-pad"><dl class="mk-kvrow">${c.start ? `<div><dt>Campaign</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div>` : ''}<div><dt>Send to</dt><dd>${esc(c.producer)}</dd></div><div><dt>Corporation</dt><dd>${esc(corpCode(c.corp))}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')}</dd></div><div><dt>Products</dt><dd>${c.products.length}</dd></div></dl></div>${briefCard(c, can).replace('class="clia-card mk-pad"', 'class="mk-pad" style="padding-top:0"')}</details>
 <details class="clia-card clia-card-flush rw-more" data-det="log" ${UI.det && UI.det.log ? 'open' : ''}><summary>Activity</summary><div class="mk-pad">${can ? `<button class="clia-btn sm" type="button" data-undo style="margin-bottom:12px" ${c.canUndo ? '' : 'disabled'}>Undo my last review</button>` : ''}<div class="mk-log">${log || '<span class="mk-note">No activity</span>'}</div></div></details>`;
+}
+
+/* ── Review a PDP (2026-12-22): the producer's HTML itself, one screen high — only the PDP scrolls.
+   Left: products and the sections of the open one · middle: the HTML · right: comments. The frame stays when the rest is drawn again (it would load again and jump to the top). */
+const PV = { id: null, w: 800, h: 0, secs: [], zoom: 0, goto: null };
+const pvDoc = () => { const f = $('pvFrame'); try { return f && f.contentDocument; } catch (_) { return null; } };
+function pvPct(el) { const b = el.getBoundingClientRect(); return { x: b.left / PV.w * 100, y: b.top / PV.h * 100, w: b.width / PV.w * 100, h: b.height / PV.h * 100 }; }
+const pvEl = m => m.el && PV.h ? CliaPdp.at(pvDoc(), m.el.path) : null;
+function paintPdp(c) {
+  const ct = c.contents.pdp, vs = ct.versions, v = (UI.ver && vs[UI.ver - 1]) || latest(ct), can = reviewer() && ct.status === 'in_review' && v === latest(ct);
+  const files = v.files.filter(isHtml); if (!isHtml(v.files[UI.file])) UI.file = Math.max(0, v.files.indexOf(files[0]));
+  const fi = UI.file, file = v.files[fi];
+  document.body.classList.add('mk-pdp');
+  if (!$('pvC')) { $('app').innerHTML = '<div class="pv"><div class="pv-bar" id="pvBar"></div><div class="pv-g"><aside class="pv-l" id="pvL"></aside><div class="pv-c" id="pvC"><div class="pv-pg" id="pvPg"></div></div><aside class="rw-cm" id="pvR"></aside></div></div>'; PV.id = null; }
+  Object.assign(PV, { c, v, can, fi });
+  if (!file) { $('pvPg').innerHTML = '<div class="mk-empty">Producer has not sent this content yet</div>'; }
+  else if (PV.id !== file.id) pvOpen(file);
+  pvBar(); pvLeft(); pvRight(); pvMarks();
+}
+async function pvOpen(file) {
+  PV.id = file.id; PV.h = 0; PV.secs = []; $('pvC').scrollTop = 0;
+  $('pvPg').removeAttribute('style'); $('pvPg').innerHTML = '<div class="mk-empty" role="status">Opening the PDP…</div>';
+  let html; try { const r = await fetch(file.url, { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status); html = await r.text(); }
+  catch (_) { if (PV.id === file.id) { PV.id = null; $('pvPg').innerHTML = '<div class="mk-empty">This PDP could not be opened. Reload the page to try again.</div>'; } return; }
+  if (PV.id !== file.id || !$('pvPg')) return;
+  const f = document.createElement('iframe'); f.id = 'pvFrame'; f.title = `PDP · ${(file.slot || '').toUpperCase()}`; f.setAttribute('sandbox', 'allow-same-origin'); f.setAttribute('scrolling', 'no'); f.tabIndex = -1;
+  f.style.cssText = 'width:1000px;height:900px;visibility:hidden';
+  f.onload = () => { const d = pvDoc(); if (!d || !d.body || PV.id !== file.id) return;
+    // a page made for 800 px is shown at 800 px, not with empty sides
+    PV.w = Math.max(320, Math.min(1000, Math.round(Math.max(0, ...[...d.body.children].map(x => x.getBoundingClientRect().width)) || 1000)));
+    f.style.width = PV.w + 'px'; pvSize(file.id); };
+  $('pvPg').innerHTML = `<div class="pv-ov" id="pvOv"></div>`; $('pvPg').prepend(f); f.srcdoc = CliaPdp.clean(html);
+}
+// Pictures come in after the page: follow the height, then the sections and marks sit in the right place
+function pvSize(id) {
+  const d = pvDoc(), f = $('pvFrame'); if (PV.id !== id || !d || !f) return;
+  const h = Math.ceil(d.body.getBoundingClientRect().height);
+  if (h && Math.abs(h - PV.h) > 1) { PV.h = h; f.style.height = h + 'px'; f.style.visibility = ''; PV.secs = CliaPdp.sections(d); pvZoom(); pvLeft(); pvMarks(); if (PV.goto) pvGo(PV.goto, true); }   // pictures still come in: stay on the comment until the reviewer scrolls
+  setTimeout(() => pvSize(id), 600);
+}
+const pvFit = () => Math.min(1, Math.floor(($('pvC').clientWidth - 48) / PV.w * 100) / 100);
+function pvZoom() {
+  if (!PV.h || !$('pvFrame')) return; const z = PV.z = PV.zoom || pvFit(), p = $('pvPg'), top = $('pvC').scrollTop / (p.offsetHeight || 1);
+  p.style.cssText = `width:${PV.w * z}px;height:${PV.h * z}px`; $('pvFrame').style.transform = `scale(${z})`; $('pvC').scrollTop = top * p.offsetHeight;
+  if ($('pvZ')) $('pvZ').textContent = Math.round(z * 100) + '%';
+}
+function pvGo(m, now) {   // to a comment, or to a section
+  const el = m.nodeType ? m : pvEl(m), y = el ? pvPct(el).y : +m.y; if (!PV.h) { PV.goto = m; return; }
+  $('pvC').scrollTo({ top: Math.max(0, y / 100 * PV.h * PV.z - (m.nodeType ? 0 : 96)), behavior: now ? 'instant' : 'smooth' });
+}
+function pvBar() {
+  const { c, v, can } = PV, ct = c.contents.pdp, vs = ct.versions, n = v.comments.length, tool = UI.tool || 'select';
+  const more = reviewer() && ct.status !== 'in_review' ? LIST.find(x => x !== c && (ME.kind !== 'manager' || x.mine) && x.contents.pdp && x.contents.pdp.status === 'in_review') : null;
+  const has = LIST.filter(x => x.contents.pdp), ks = Object.keys(c.contents);
+  const log = c.log.slice(-6).reverse().map(l => `<div><b>${esc(l.who)}</b> ${esc(l.act)} ${esc(String(l.what).replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))}<div class="t">${fmt(l.at)}</div></div>`).join('');
+  $('pvBar').innerHTML = `<select class="clia-input clia-select" data-camp aria-label="Request">${has.map(x => `<option value="${x.id}" ${x === c ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('')}</select>
+${HOME && ks.length > 1 ? `<select class="clia-input clia-select sm" data-kindpick aria-label="Content">${ks.map(k => `<option value="${k}" ${k === 'pdp' ? 'selected' : ''}>${KINDS[k].label}</option>`).join('')}</select>` : ''}
+<select class="clia-input clia-select sm" data-ver aria-label="Version">${vs.map(x => `<option value="${x.n}" ${x === v ? 'selected' : ''}>v${x.n}${x === latest(ct) ? ' (latest)' : ''}</option>`).join('')}</select>
+<span class="mk-more"><button class="clia-btn" type="button" data-more aria-haspopup="dialog" aria-expanded="${!!UI.more}">Brief</button>${UI.more ? `<div class="mk-menu pv-brief">${briefCard(c, reviewer())}<div class="mk-pad"><span class="mk-label">Activity</span><div class="mk-log">${log}</div></div></div>` : ''}</span>
+<span class="sp"></span>${can ? `<div class="pv-seg" role="group" aria-label="Comment on">${[['select', 'Select'], ['pin', 'Pin'], ['box', 'Box'], ['pen', 'Pen']].map(([x, l]) => `<button type="button" data-tool="${x}" aria-pressed="${tool === x}">${l}</button>`).join('')}</div>` : ''}
+<div class="pv-seg" role="group" aria-label="Zoom"><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="0" id="pvZ" title="Fit to the screen">${PV.z ? Math.round(PV.z * 100) + '%' : '100%'}</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button></div><span class="sp"></span>
+${can ? `<button class="clia-btn" type="button" data-req>Request changes${n ? ` · ${n}` : ''}</button><button class="clia-btn primary" type="button" data-approve>Approve PDP</button>` : `${tchip(ct.status)}${reviewer() && c.canUndo ? '<button class="clia-btn" type="button" data-undo>Undo my last review</button>' : ''}${more ? `<a class="clia-btn primary" href="#b/pdp/${more.id}">Review next</a>` : ''}`}`;
+}
+const pvNum = n => n ? `<b class="clia-rail-badge">${n}</b>` : '';
+function pvLeft() {
+  const { c, v, fi } = PV, on = m => m.f === fi;
+  // comments per section of the open product
+  const per = new Map(); if (PV.secs.length) v.comments.filter(on).forEach(m => { const el = pvEl(m); let s = el && CliaPdp.sectionAt(PV.secs, el); if (!s) s = PV.secs.filter(x => pvPct(x.el).y <= +m.y).pop() || PV.secs[0]; per.set(s, (per.get(s) || 0) + 1); });
+  $('pvL').innerHTML = c.products.map(p => { const i = v.files.findIndex(f => isHtml(f) && f.slot === p.model.toLowerCase()); if (i < 0) return '';
+    const cur = i === fi, n = v.comments.filter(m => m.f === i).length;
+    return `<button type="button" class="pv-p${cur ? ' on' : ''}" data-file="${i}" aria-pressed="${cur}"><span><b>${esc(p.model)}</b>${cur && PV.secs.length ? `<small>${PV.secs.length} section${PV.secs.length > 1 ? 's' : ''}</small>` : ''}</span>${pvNum(n)}</button>${cur && PV.secs.length ? `<div class="pv-secs">${PV.secs.map((s, k) => `<button type="button" data-sec="${k}" title="${esc(s.title)}"><span>${esc(s.title)}</span>${pvNum(per.get(s))}</button>`).join('')}</div>` : ''}`; }).join('');
+  pvSpy();
+}
+function pvSpy() {   // the section on screen now
+  if (!PV.secs.length || !$('pvC')) return; const y = ($('pvC').scrollTop + 120) / PV.z; let k = 0;
+  PV.secs.forEach((s, i) => { if (s.el.getBoundingClientRect().top <= y) k = i; });
+  $('pvL').querySelectorAll('[data-sec]').forEach((b, i) => b.classList.toggle('on', i === k));
+}
+function pvRight() {
+  const { c, v, can, fi } = PV, many = v.files.length > 1, prev = c.contents.pdp.versions[v.n - 2], p = UI.pin;
+  const mdl = (ver, m) => { const f = ver.files[m.f]; return f && many ? `${f.slot.toUpperCase()} · ` : ''; };
+  const row = (ver, m, i) => `<div class="mk-file${UI.cm === m.id ? ' on' : ''}" ${ver === v && m.f >= 0 ? `data-cm="${m.id}" role="button" tabindex="0"` : ''}><span class="an-m in${m.fixed ? ' fx' : ''}">${i + 1}</span><span class="bd"><span class="wh">${esc(mdl(ver, m) + cmWhere(m))}</span>${esc(m.text)}${m.sent ? '' : '<span class="wh">Not sent</span>'}${m.fixed ? '<span><span class="clia-st clia-st-ok">Fixed</span></span>' : ''}</span>${can && ver === v && m.mine && !m.sent ? `<button class="mk-x" data-delc="${m.id}" aria-label="Delete">×</button>` : ''}</div>`;
+  const pick = p && p.el ? `<div class="pv-seg" role="group" aria-label="Comment on">${[['part', p.part.kind === 'text' ? 'This text' : 'This picture'], ['section', 'Whole section']].map(([x, l]) => `<button type="button" data-pel="${x}" aria-pressed="${p.whole === (x === 'section')}">${l}</button>`).join('')}</div>` : '';
+  const form = p && can ? `<div class="mk-file on"><span class="an-m in">${v.comments.length + 1}</span><span class="bd"><span class="wh">${esc(cmWhere(p))}</span>${p.part && p.part.kind !== 'section' ? pick : ''}<textarea class="clia-input" id="pinText" placeholder="What should change here?" maxlength="1000" aria-label="Comment">${esc(p.text || '')}</textarea><span class="acts"><button class="clia-btn sm primary" data-pinsave type="button">Add</button><button class="clia-btn sm" data-pincancel type="button">Cancel</button></span></span></div>` : '';
+  const old = prev && prev.comments.length ? `<p class="mk-label">Asked on v${prev.n}</p>${prev.comments.map((m, i) => row(prev, m, i)).join('')}` : '';
+  $('pvR').innerHTML = `<div class="ls"><p class="mk-label">Comments · v${v.n}</p>${v.comments.map((m, i) => row(v, m, i)).join('')}${form}${!v.comments.length && !form ? `<span class="mk-note">${can ? 'Click a text or a picture in the PDP to comment' : 'None'}</span>` : ''}${old}</div>`;
+}
+function pvMarks() {
+  const ov = $('pvOv'); if (!ov || !PV.h) return; const { v, fi, can } = PV;
+  const list = v.comments.map((m, i) => ({ m, n: i + 1 })).filter(z => z.m.f === fi); if (UI.pin && can && UI.pin.f === fi) list.push({ m: UI.pin, n: v.comments.length + 1, cur: true });
+  const cls = z => `${z.m.fixed ? ' fx' : ''}${z.m.id && UI.cm === z.m.id ? ' on' : ''}${z.cur ? ' cur' : ''}`;
+  ov.dataset.pt = can ? (UI.tool || 'select') : '';
+  ov.innerHTML = `<div class="pv-hv" id="pvHv" hidden></div>` + list.map(z => { const el = pvEl(z.m); if (!el) return ''; const b = pvPct(el); return `<div class="pv-el${cls(z)}" style="left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%"></div>`; }).join('')
+    + `<svg class="an-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${list.map(z => markShape(z.m, cls(z))).join('')}</svg>`
+    + list.map(z => { const el = pvEl(z.m), b = el ? pvPct(el) : z.m; return `<span class="an-m${cls(z)}" style="left:max(14px,${+b.x}%);top:max(14px,${+b.y}%)">${z.n}</span>`; }).join('');
+}
+function pvTarget(whole) {   // what the open comment is about: the part that was clicked, or its whole section
+  const p = UI.pin, s = CliaPdp.sectionAt(PV.secs, p.node), el = whole && s ? s.el : p.node, kind = whole && s ? 'section' : p.part.kind, b = pvPct(el);
+  const r = x => Math.round(x * 100) / 100;
+  Object.assign(p, { whole: !!(whole && s), x: r(Math.max(0, b.x)), y: r(b.y), el: { path: CliaPdp.pathOf(el), kind, label: CliaPdp.label(el, kind, PV.secs) } });
+}
+{ // clicks and drawing on the PDP. The frame never gets them: links in the uploaded page stay dead
+  let d = null;
+  const pos = e => { const r = $('pvOv').getBoundingClientRect(); return [Math.max(0, Math.min(100, (e.clientX - r.left) / r.width * 100)), Math.max(0, Math.min(100, (e.clientY - r.top) / r.height * 100))]; };
+  const hit = e => { const [x, y] = pos(e); return CliaPdp.pick(pvDoc(), x / 100 * PV.w, y / 100 * PV.h); };
+  const r2 = x => Math.round(x * 100) / 100;
+  const shape = () => { const [x0, y0] = d.p[0], [x1, y1] = d.p[d.p.length - 1], o = { f: PV.fi, x: r2(x0), y: r2(y0) };
+    const px = Math.hypot((x1 - x0) * PV.w, (y1 - y0) * PV.h) / 100;
+    if (d.t === 'box' && px > 6) { o.x = r2(Math.min(x0, x1)); o.y = r2(Math.min(y0, y1)); o.shape = { t: 'box', w: r2(Math.abs(x1 - x0)), h: r2(Math.abs(y1 - y0)) }; }
+    else if (d.t === 'pen' && d.p.length > 2) o.shape = { t: 'pen', p: d.p.filter((_, i) => i % Math.ceil(d.p.length / 200) === 0).map(q => q.map(r2)) };
+    return o; };
+  const open = pin => { UI.pin = { ...pin, text: UI.pin && UI.pin.text }; UI.cm = null; if (pin.node) pvTarget(false); pvRight(); pvMarks(); const b = $('pinText'); if (b) { b.focus({ preventScroll: true }); b.closest('.mk-file').scrollIntoView({ block: 'nearest' }); } };
+  $('app').addEventListener('pointerdown', e => { if (!e.target.closest('#pvOv') || e.button || !PV.can || !PV.h) return; const t = UI.tool || 'select'; if (e.pointerType === 'touch' && t === 'select') { d = { t, tap: true, p: [pos(e)] }; return; }
+    e.preventDefault(); d = { t, p: [pos(e)] }; });
+  document.addEventListener('pointermove', e => {
+    if (!$('pvOv') || !PV.can || !PV.h) return;
+    if (d && (d.t === 'box' || d.t === 'pen')) { d.p.push(pos(e)); const svg = $('pvOv').querySelector('.an-svg'); let g = svg.querySelector('.an-new'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'an-new'); svg.append(g); } g.innerHTML = markShape(shape(), ''); return; }
+    const hv = $('pvHv'); if (!hv) return; const h = (UI.tool || 'select') === 'select' && e.target.closest && e.target.closest('#pvOv') ? hit(e) : null; hv.hidden = !h;
+    if (h) { const b = pvPct(h.el); hv.style.cssText = `left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%`; } });
+  document.addEventListener('pointerup', e => { if (!d) return; const was = d;
+    if (was.t === 'select') { d = null; const h = e.target.closest && e.target.closest('#pvOv') && hit(e); if (h) open({ f: PV.fi, node: h.el, part: { kind: h.kind } }); return; }
+    const pin = shape(); d = null; open(pin); });
+  document.addEventListener('pointercancel', () => { if (d) { d = null; pvMarks(); } });
+  for (const t of ['wheel', 'pointerdown', 'keydown']) $('app').addEventListener(t, () => { PV.goto = null; }, { passive: true, capture: true });
+  $('app').addEventListener('scroll', e => { if (e.target.id === 'pvC') pvSpy(); }, true);
+  window.addEventListener('resize', () => { if ($('pvC') && !PV.zoom) pvZoom(); });
 }
 
 /* ── 제작자: 내 작업 ── */
@@ -759,26 +950,8 @@ ${fix ? `<button class="clia-btn${UI.drawer ? ' on' : ''}" type="button" data-dr
 ${fix ? `<aside class="mk-drawer${UI.drawer ? ' open' : ''}" id="outCard" aria-hidden="${!UI.drawer}"><div class="clia-card-hd" style="flex-direction:row;align-items:center"><b>To fix · v${v.n}</b><span style="flex:1"></span><button class="mk-x" data-drawer aria-label="Close">×</button></div><div class="mk-pad mk-outlist" style="display:flex;flex-direction:column;gap:8px">${fix}</div></aside>` : ''}`;
 }
 
-/* ── ZIP 풀기 (브라우저 DecompressionStream · 외부 스크립트 없음) ── */
-async function unzip(file) {
-  const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), out = [];
-  let eocd = -1; for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-  if (eocd < 0) return out;
-  let p = dv.getUint32(eocd + 16, true); const n = dv.getUint16(eocd + 10, true);
-  for (let i = 0; i < n && dv.getUint32(p, true) === 0x02014b50; i++) {
-    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
-    const name = new TextDecoder().decode(buf.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
-    if (name.endsWith('/') || /__MACOSX|(^|\/)\./.test(name) || !/\.(png|jpe?g|webp)$/i.test(name)) continue;
-    const start = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), data = buf.subarray(start, start + csize);
-    let blob;
-    if (method === 0) blob = new Blob([data]);
-    else if (method === 8 && 'DecompressionStream' in window) blob = await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
-    else continue;
-    const type = /png$/i.test(name) ? 'image/png' : /webp$/i.test(name) ? 'image/webp' : 'image/jpeg';
-    out.push(new File([blob], name.split('/').pop(), { type }));
-  }
-  return out;
-}
+/* ── ZIP 풀기 = shared/unzip.js ── */
+const unzip = file => CliaUnzip(file, /\.(png|jpe?g|webp)$/i);
 const dims = file => new Promise(r => { const u = URL.createObjectURL(file), im = new Image(); im.onload = () => { r([im.naturalWidth, im.naturalHeight]); URL.revokeObjectURL(u); }; im.onerror = () => { r([0, 0]); URL.revokeObjectURL(u); }; im.src = u; });
 async function addFiles(list, slot) {
   const kind = UI.bkind, c = camp(UI.cid); if (!kind || !c || !c.contents[kind]) return;
@@ -805,11 +978,34 @@ async function addFiles(list, slot) {
 }
 /* ── 그리기 ── */
 function route() { return (location.hash || '').slice(1).split('/').filter(Boolean); }
+/* Review page = /contents/ for requesters: #b/<kind>[/<request>]. #review/<request> (Home, mail, bell) opens the kind that waits */
+function renderReview(r) {
+  const has = k => LIST.filter(c => c.contents[k]);
+  const firstKind = c => { const ks = Object.keys(c.contents); return ks.find(k => c.contents[k].status === 'in_review') || ks.find(k => c.contents[k].versions.length) || ks[0]; };
+  document.title = 'CLIA · Review';
+  document.body.classList.remove('mk-solo', 'mk-pdp'); document.body.classList.add('mk-review'); UI.obsWant = null; UI.solo = false; UI.bslot = null; obsFrame(null);
+  const want = r[0] === 'review' ? r[1] : r[2];
+  if (want && !camp(want)) { chrome(r); $('app').innerHTML = noReq(want); pageLinks($('app')); return; }
+  if (r[0] === 'review' || (want && !camp(want).contents[r[1]])) { const c = camp(want) || LIST.find(x => Object.values(x.contents).some(z => z.status === 'in_review')); r = c ? ['b', firstKind(c), c.id] : ['b', 'gallery']; history.replaceState(null, '', '#' + r.join('/')); }
+  if (r[0] !== 'b' || !KINDS[r[1]]) { r = ['b', 'gallery']; history.replaceState(null, '', '#b/gallery'); }
+  chrome(r);
+  const k = r[1], l = has(k), mine = c => ME.kind !== 'manager' || c.mine, wait = c => c.contents[k].status === 'in_review';
+  const c = camp(r[2]) || l.find(x => wait(x) && mine(x)) || (camp(UI.cid) && camp(UI.cid).contents[k] ? camp(UI.cid) : null) || l.find(x => latest(x.contents[k])) || l[0];
+  if (!c) { $('app').innerHTML = noList('Review', `No request asks for ${KINDS[k].label}`); return; }
+  paintReview(c.id, k);
+}
+function paintReview(id, kind) {
+  const h = vReview(id, kind);
+  if (h === null) paintPdp(camp(UI.cid)); else $('app').innerHTML = h;
+  pageLinks($('app'));
+}
 function render() {
   let r = route(); if (r[0] === 'campaigns' || r[0] === 'mine') r[0] = 'requests';   // 예전 주소 (#mine = 12/17 잠깐 있던 My requests)
   if (r[0] === 'b' && !CONTENTS) { location.replace('/contents/' + location.hash); return; }   // 빌더 → Contents
   if (CONTENTS) {   // Contents — 빌더 (요청에 묶인 결과물 칸 + OBS). 종류는 왼쪽 메뉴 서브 항목, PDP = /clia/
-    if (r[0] === 'b' && r[1] === 'pdp') { location.replace('/clia/'); return; }   // 예전 PDP builder 주소 → PDP
+    if (reviewer()) { renderReview(r); return; }   // 요청자: 만든 것을 검토하는 화면 (2026-12-22 장혁님)
+    if (r[0] === 'review') { location.replace('/home/' + location.hash); return; }
+    if (r[0] === 'b' && r[1] === 'pdp') { location.replace(ME && r[2] ? pdpHref(r[2]) : '/clia/'); return; }   // PDP → Products 화면
     if (r[0] !== 'b' || !BUILDERS[r[1]]) { r = ['b', 'gallery']; history.replaceState(null, '', '#b/gallery'); }
     chrome(r);
     UI.obsWant = null; UI.solo = false; UI.bslot = null;
@@ -829,14 +1025,15 @@ function render() {
   chrome(r);
   if (ME && ME.canProduce) warmObs();   // Home 에서 미리 — 대부분 Home 을 거쳐 빌더로 간다 (2026-12-18 빌더 첫 열기 빠르게)
   UI.obsWant = null; UI.bkind = null;
-  document.body.classList.remove('mk-review');
+  document.body.classList.remove('mk-review', 'mk-pdp');
   if (!ME) { $('app').innerHTML = `<div class="clia-page-hd"><h2>Home</h2></div><div class="clia-card mk-empty">Nothing waiting for you</div>`; obsFrame(null); return; }
   if (role() === 'requester') {
+    if (r[0] === 'review' && r[1] && reviewer()) { location.replace('/contents/' + location.hash); return; }
     if (r[0] === 'review' && !r[1]) { UI.stF = 'in_review'; r = []; history.replaceState(null, '', location.pathname); }   // 예전 Review 탭 = Home 의 In review 칸
     if (r[0] === 'work') { r = r[1] ? ['review', r[1]] : []; history.replaceState(null, '', location.pathname + (r[1] ? '#review/' + r[1] : '')); }   // an agency link opens the same request on this side
     if (r[0] === 'requests') r = [];
     document.body.classList.toggle('mk-review', r[0] === 'review');
-    $('app').innerHTML = r[0] === 'new' ? vNew() : r[0] === 'review' ? vReview(r[1]) : vHome();
+    if (r[0] === 'review') paintReview(r[1]); else $('app').innerHTML = r[0] === 'new' ? vNew() : vHome();
   } else { if (r[0] === 'review' && r[1]) { r = ['work', r[1]]; history.replaceState(null, '', location.pathname + '#work/' + r[1]); }
     $('app').innerHTML = r[0] === 'work' && r[1] ? vWork(r[1]).replace('<h2>My work</h2>', '<a class="clia-btn" href="/home/">← Home</a>') : vHome(); }
   pageLinks($('app'));
@@ -1085,8 +1282,14 @@ document.addEventListener('click', e => {
   const a = tr.querySelector('a.hm-req'); if (a) a.click();
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-tool],[data-file],[data-cmp],[data-cm],[data-fixed],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
+  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-tool],[data-file],[data-cmp],[data-cm],[data-fixed],[data-cmall],[data-sec],[data-zoom],[data-pel],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-fill],[data-bell],[data-readall],[data-note],[data-editbrief]');
   if (UI.bell && !e.target.closest('.mk-bellw')) { UI.bell = false; paintBell(); }
+  if (t && !dlg.contains(t) && $('pvC')) {   // PDP review: only the parts that change, the page itself stays
+    if (t.dataset.sec) { pvGo(PV.secs[+t.dataset.sec].el); return; }
+    if (t.dataset.zoom) { const z = +t.dataset.zoom; PV.zoom = z ? Math.max(.25, Math.min(2, Math.round((PV.z + z * .1) * 10) / 10)) : 0; pvZoom(); return; }
+    if (t.dataset.pel) { pvTarget(t.dataset.pel === 'section'); pvRight(); pvMarks(); $('pinText').focus(); return; }
+    if (t.dataset.cm) { const m = PV.v.comments.find(z => z.id === t.dataset.cm); if (!m) return; UI.cm = m.id; if (m.f !== PV.fi) { UI.file = m.f; UI.pin = null; PV.goto = m; render(); } else { pvRight(); pvMarks(); pvGo(m); } return; }
+  }
   if (UI.more && !e.target.closest('.mk-more')) { UI.more = false; render(); }
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
   const base = c ? `/api/v1/campaigns/${c.id}` : '';
@@ -1109,12 +1312,13 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
     return; }
   if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); if (location.hash) history.replaceState(null, '', location.pathname); render(); }
   else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
+  else if (t.dataset.kindSel && CONTENTS) location.hash = `b/${t.dataset.kindSel}/${c.id}`;
   else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; UI.file = 0; UI.cmp = false; render(); }
   else if ('approve' in t.dataset) { const k = UI.kind, open = latest(c.contents[k]).comments.length, path = `${base}/contents/${k}/review`;
     if (!open) { UI.kindPick = false; act(path, { state: 'approved' }, 'Approved').catch(() => {}); }
     else modal(`<h3>Approve ${KINDS[k].label} with ${open} comment${open === 1 ? '' : 's'}?</h3><p class="mk-muted" style="margin:0">The producer will not be asked to fix ${open === 1 ? 'it' : 'them'}.</p>`, async () => { const j = await api(path, { method: 'POST', body: { state: 'approved' } }); put(j.campaign); UI.kindPick = false; render(); toast('Approved'); }, 'Approve'); }
   else if ('req' in t.dataset) { const v = latest(c.contents[UI.kind]); const open = v.comments.filter(m => !m.sent).length;
-    modal(`<h3>Request changes · ${KINDS[UI.kind].label} v${v.n}</h3><p class="mk-muted" style="margin:0">${open} comment${open === 1 ? '' : 's'} on the image</p><textarea maxlength="2000" placeholder="Note to producer (optional if you left comments)"></textarea>`,
+    modal(`<h3>Request changes · ${KINDS[UI.kind].label} v${v.n}</h3><p class="mk-muted" style="margin:0">${open} comment${open === 1 ? '' : 's'} on the ${UI.kind === 'pdp' ? 'PDP' : 'image'}</p><textarea maxlength="2000" placeholder="Note to producer (optional if you left comments)"></textarea>`,
       async b => { const note = b.querySelector('textarea').value.trim(); if (!note && !open) { b.querySelector('.clia-err').textContent = ERR.comment_required; return false; }
         const j = await api(`${base}/contents/${UI.kind}/review`, { method: 'POST', body: { state: 'changes', note } }); put(j.campaign); UI.kindPick = false; render(); toast('Changes requested'); }, 'Request changes'); }
   else if ('capprove' in t.dataset) { const ks = Object.keys(c.contents).filter(x => c.contents[x].status === 'in_review');
@@ -1126,14 +1330,15 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
         const j = await api(`${base}/review`, { method: 'POST', body: { state: 'changes', kinds, note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
   else if ('undo' in t.dataset) act(`${base}/undo`, {}, 'Undone').catch(() => {});
   else if ('pinsave' in t.dataset) { const p = UI.pin, txt = $('pinText').value.trim(); if (!p || !txt) return; t.disabled = true;
-    try { const j = await api(`${base}/contents/${UI.kind}/comments`, { method: 'POST', body: { x: p.x, y: p.y, f: p.f, shape: p.shape, text: txt } }); UI.pin = null; put(j.campaign); render(); } catch (err) { t.disabled = false; await failed(err); } }
+    try { const j = await api(`${base}/contents/${UI.kind}/comments`, { method: 'POST', body: { x: p.x, y: p.y, f: p.f, shape: p.shape, el: p.el, text: txt } }); UI.pin = null; put(j.campaign); render(); } catch (err) { t.disabled = false; await failed(err); } }
   else if ('pincancel' in t.dataset) { UI.pin = null; render(); }
   else if (t.dataset.delc) { try { const j = await api(`${base}/contents/${UI.kind}/comments/${t.dataset.delc}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { await failed(err); } }
   else if (t.dataset.tool) { UI.tool = t.dataset.tool; render(); }
   else if (t.dataset.file) { UI.file = +t.dataset.file; UI.pin = null; render(); }
   else if ('cmp' in t.dataset) { UI.cmp = !UI.cmp; render(); }
   else if (t.dataset.cm) { const v = c.contents[UI.kind].versions[(UI.ver || latest(c.contents[UI.kind]).n) - 1], m = v.comments.find(z => z.id === t.dataset.cm); if (!m) return; UI.cm = UI.cm === m.id ? null : m.id; if (v.files[m.f]) { if (UI.pin && UI.file !== m.f) UI.pin = null; UI.file = m.f; } render(); }
-  else if (t.dataset.fixed) { try { const j = await api(`${base}/contents/${UI.bkind}/comments/${t.dataset.fixed}/fixed`, { method: 'POST', body: { fixed: t.getAttribute('aria-pressed') !== 'true' } }); put(j.campaign); render(); } catch (err) { await failed(err); } }
+  else if (t.dataset.cmall) { UI.cmAll = t.dataset.cmall; render(); }
+  else if (t.dataset.fixed) { try { const j = await api(`${t.dataset.fc ? `/api/v1/campaigns/${t.dataset.fc}` : base}/contents/${t.dataset.fk || UI.bkind}/comments/${t.dataset.fixed}/fixed`, { method: 'POST', body: { fixed: t.getAttribute('aria-pressed') !== 'true' } }); put(j.campaign); render(); } catch (err) { await failed(err); } }
   else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); if (CONTENTS) location.href = '/home/#work/' + c.id; else location.hash = 'work/' + c.id; } catch (_) {} }
   else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => madeAll(c, x)) }, 'Sent for review').catch(() => {});
   else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { await failed(err); } }
@@ -1192,7 +1397,8 @@ app.addEventListener('change', e => { const t = e.target;
   if (t.dataset.f && (t.type === 'date' || t.tagName === 'SELECT')) { UI.draft[t.dataset.f] = t.value; render(); }
   else if (t.dataset.kind) { UI.draft.kinds[t.dataset.kind] = t.checked; render(); }
   else if (t.dataset.due) { if (t.value && t.value !== UI.draft.reviewBy) UI.draft.dues[t.dataset.due] = t.value; else delete UI.draft.dues[t.dataset.due]; render(); }
-  else if ('camp' in t.dataset) location.hash = 'review/' + t.value;
+  else if ('camp' in t.dataset) location.hash = (CONTENTS ? `b/${UI.kind}/` : 'review/') + t.value;
+  else if ('kindpick' in t.dataset) { UI.kind = t.value; UI.kindPick = true; UI.ver = null; UI.pin = null; UI.file = 0; render(); }
   else if ('ver' in t.dataset) { UI.ver = +t.value; UI.pin = null; UI.file = 0; UI.cmp = false; render(); }
   else if ('bcamp' in t.dataset) location.hash = `b/${UI.bkind}/${t.value}`;
   else if ('up' in t.dataset && t.files.length) addFiles([...t.files], t.dataset.slot); });
