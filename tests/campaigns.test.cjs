@@ -200,6 +200,14 @@ test('campaign request changes needs picked contents + a note', async (t) => {
   await call('POST', '/api/v1/campaigns/REQ-1/send', { as: 'u_eth', body: { kinds: ['gallery', 'banner'] } });
   assert.equal((await call('POST', '/api/v1/campaigns/REQ-1/review', { as: 'u_mth', body: { state: 'changes', kinds: ['banner'] } })).json.code, 'note_required');
   assert.equal((await call('POST', '/api/v1/campaigns/REQ-1/review', { as: 'u_mth', body: { state: 'changes', note: 'x', kinds: [] } })).json.code, 'kinds_required');
+  // Review by campaign (2026-12-22): comments on every picked content are enough without a note
+  await call('POST', '/api/v1/campaigns/REQ-1/contents/banner/comments', { as: 'u_mth', body: { x: 1, y: 1, text: 'Smaller' } });
+  assert.equal((await call('POST', '/api/v1/campaigns/REQ-1/review', { as: 'u_mth', body: { state: 'changes', kinds: ['banner', 'gallery'] } })).json.code, 'note_required', 'gallery has no comment');
+  const part = (await call('POST', '/api/v1/campaigns/REQ-1/review', { as: 'u_mth', body: { state: 'changes', kinds: ['banner'] } })).json.campaign;
+  assert.deepEqual([part.contents.banner.status, part.contents.gallery.status, part.contents.banner.versions[0].comments[0].sent], ['changes', 'in_review', true]);
+  assert.equal((await call('POST', '/api/v1/campaigns/REQ-1/review', { as: 'u_mth', body: { state: 'approved', kinds: ['banner'] } })).json.code, 'kinds_required', 'not in review');
+  assert.deepEqual(Object.values((await call('POST', '/api/v1/campaigns/REQ-1/review', { as: 'u_mth', body: { state: 'approved', kinds: ['gallery'] } })).json.campaign.contents).map((x) => x.status).sort(), ['approved', 'changes'], 'picked contents only');
+  for (let i = 0; i < 2; i++) await call('POST', '/api/v1/campaigns/REQ-1/undo', { as: 'u_mth' });
   const r = await call('POST', '/api/v1/campaigns/REQ-1/review', { as: 'u_mth', body: { state: 'changes', note: 'Use the new key visual', kinds: ['banner', 'gallery'] } });
   const c = r.json.campaign;
   assert.deepEqual([c.contents.gallery.status, c.contents.banner.status], ['changes', 'changes']);
@@ -300,15 +308,14 @@ test('page: one file, CLIA css, no external script, OBS inside CLIA through /obs
   assert.doesNotMatch(html, /retail-obs-content-builder/, 'OBS address lives on the server (OBS_UPSTREAM)');
   // 2026-12-16 장혁님 개선 요청: 이름이 보이는 메뉴 · 지금 할 일 한 줄 · 여는 중 표시 · ⋯ 메뉴 · 수정 요청 뒤 이어 가기 · 제품 URL 채우기
   assert.match(html, /<nav class="clia-rail labeled">/);
-  assert.match(html, /Sent to producer \(\$\{p\}\)\. Nothing to do now\./);
   assert.match(html, /id="obsLoad"/);
   assert.match(html, /data-more aria-haspopup="menu"/);
   assert.match(html, /lg-retail-obs-drafts/);
   assert.match(html, /data-fillurls/);
   assert.match(html, /data-bell aria-haspopup="menu"/, 'notification bell');
-  assert.match(html, /data-perdue/, 'one due date for all, per content only when picked');
+  assert.match(html, /type="date" data-due="\$\{k\}"/, 'a due date on every content (2026-12-22)');
   assert.match(html, /data-addurls/, 'add many products inline');
-  assert.match(html, /data-addcol>\+ Column</, 'users add product columns');
+  assert.match(html, /data-addcol>\+ Add column</, 'users add product columns');
   assert.match(html, />Send to \$\{esc\(d\.producer/, 'send button names the agency');
   assert.match(html, /<title>CLIA · Requests<\/title>/);
   assert.match(html, /function vHome\(\) \{/, 'one list, on Home (2026-12-17 Requests merged into Home)');
@@ -464,4 +471,24 @@ test('PDP: one HTML per product → send needs all → comment on a text → onl
   p = (await call('POST', B + '/send', { as: 'u_eth', body: { kinds: ['pdp'] } })).json.campaign.contents.pdp;
   assert.deepEqual(p.versions[1].files.map((x) => x.slot), ['tv-oled65-a', 'wm-fl12-c']);
   assert.equal(p.versions[1].files[0].id, p.versions[0].files[0].id, 'the TV is the same file'); assert.notEqual(p.versions[1].files[1].id, p.versions[0].files[1].id);
+});
+
+test('Real requests only (2026-12-22): product pages must be of the request corporation, no sample button, the sender or an admin can delete', async (t) => {
+  const { call } = await setup(t);
+  let r = await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: { ...NEW, products: [{ model: 'A1', url: 'https://www.lg.com/uk/tvs/a1' }, { model: 'B1', url: 'https://www.lg.com/th/tvs/b1' }] } });
+  assert.deepEqual([r.status, r.json.code, r.json.models], [400, 'product_corp_mismatch', ['A1']]);
+  r = await call('POST', '/api/v1/campaigns', { as: 'u_admin', body: { ...NEW, corp: 'sa', products: [{ model: 'C1', url: 'https://www.lg.com/sa_en/tvs/c1' }] } });
+  assert.equal(r.status, 201);
+  r = await call('POST', '/api/v1/campaigns', { as: 'u_mth', body: NEW });
+  const id = r.json.campaign.id, p = '/api/v1/campaigns/' + id;
+  assert.equal(r.json.campaign.canDelete, true);
+  for (const as of ['u_mth2', 'u_eth', 'u_vth']) assert.equal((await call('DELETE', p, { as })).status, 403, as);
+  assert.equal((await call('DELETE', p, { as: 'u_mth' })).status, 200);
+  assert.equal((await call('GET', p, { as: 'u_mth' })).status, 404);
+  const seen = (await call('GET', '/api/v1/campaigns', { as: 'u_eth' })).json;
+  assert.ok(!seen.campaigns.some((c) => c.id === id));
+  assert.equal(seen.inbox.items[0].ev, 'deleted');
+  cs._reset();   // still gone after a restart
+  assert.equal((await call('GET', p, { as: 'u_admin' })).status, 404);
+  assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'campaign/index.html'), 'utf8'), /Fill sample|\(sample\)|lg\.com\/[^\s'"`]*\/example\//);
 });

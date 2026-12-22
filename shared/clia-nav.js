@@ -2,7 +2,7 @@
    큰 항목: Home · Contents · PDP Clinic · Admin (Requests 는 2026-12-17 Home 에 합침 — 예전 /campaign/ 은 /home/ 으로)
    서브 항목은 오른쪽 화살표(▾)로 열고 닫는다 — 어느 화면에서나, 상태는 localStorage 'clia-nav-open'.
    Contents 아래 서브 항목: Gallery · Shop-in-shop · PDP(/clia/) · Banner (PDP builder 는 2026-12-17 장혁님 지시로 없앰 — PDP 하나만) — Contents 화면(+ PDP 화면)에서만 펼침, 고른 것 강조.
-   요청자(매니저 · 요청자 화면의 관리자)는 Contents 자리에 Review (2026-12-22 장혁님): 같은 서브 항목 · 만든 것을 검토하는 화면, 옆 숫자 = 검토할 것. show.reviewer 로 켠다.
+   요청자(매니저 · 요청자 화면의 관리자)는 Contents 자리에 Review (2026-12-22 장혁님): 캠페인별 검토 화면, 서브 항목 없음, 옆 숫자 = 검토할 캠페인 수. show.reviewer 로 켠다.
    Admin 아래 서브 항목: 어드민 화면이 넘긴 목록 (admin-shell.js NAV) — Admin 화면에서만 펼침.
    쓰는 법: <nav class="clia-rail labeled clia-nav"><div class="clia-rail-in" id="rail"></div></nav> 다음
      CliaNav.mount(document.getElementById('rail'), { cur: 'home'|'contents'|'clinic'|'admin', sub: 'gallery'|…,
@@ -20,7 +20,6 @@
   };
   // Contents 서브 항목 [키, 이름, 주소] — 예전 Contents 탭 줄과 같은 순서 · 같은 주소
   const CONTENTS_SUB = [['gallery', 'Gallery', '/contents/#b/gallery'], ['shopinshop', 'Shop-in-shop', '/contents/#b/shopinshop'], ['pdp', 'PDP', '/clia/'], ['banner', 'Banner', '/contents/#b/banner']];
-  const REVIEW_SUB = CONTENTS_SUB.map(([k, l]) => [k, l, `/contents/#b/${k}`]);   // 요청자: PDP 도 검토 화면으로
   const BIG = [['home', 'Home', '/home/'], ['contents', 'Contents', '/contents/'], ['clinic', 'PDP Clinic', '/archive/'], ['admin', 'Admin', '/admin/accounts/']];
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -41,14 +40,13 @@
     const want = view === 'producer' ? ['not_started', 'in_progress', 'changes'] : me.canRequest ? ['in_review'] : [];
     return list.filter((c) => view === 'producer' || me.kind !== 'manager' || c.mine).reduce((n, c) => n + Object.values(c.contents || {}).filter((x) => want.includes(x.status)).length, 0);
   }
-  /** 검토할 것 — 종류마다 몇 개 (Review 서브 항목 숫자) */
+  /** Campaigns with something to review: the number on Review (2026-12-22) */
   function toReview(j) {
-    const me = (j && j.me) || {}, out = {};
-    if (me.canRequest) for (const c of (j.campaigns || [])) if (me.kind !== 'manager' || c.mine) for (const [k, x] of Object.entries(c.contents || {})) if (x.status === 'in_review') out[k] = (out[k] || 0) + 1;
-    return out;
+    const me = (j && j.me) || {};
+    return me.canRequest ? ((j && j.campaigns) || []).filter((c) => (me.kind !== 'manager' || c.mine) && Object.values(c.contents || {}).some((x) => x.status === 'in_review')).length : 0;
   }
-  let subN = {};   // loadTodo 가 읽은 것 — 그 뒤 mount 가 쓴다
-  const loadTodo = () => fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => { if (!j) return 0; subN = toReview(j); return todo(j); }).catch(() => 0);
+  let reviewN = 0;   // loadTodo 가 읽은 것 — 그 뒤 mount 가 쓴다
+  const loadTodo = () => fetch('/api/v1/campaigns', { credentials: 'same-origin' }).then((r) => r.ok ? r.json() : null).then((j) => { if (!j) return 0; reviewN = toReview(j); return todo(j); }).catch(() => 0);
   // 그릴 항목 목록 (테스트도 이것을 본다): [{ k, l, h, b, subs }]
   function items(o) {
     o = o || {};
@@ -57,7 +55,7 @@
     // 서브 항목은 어느 화면에서나 열었다 닫았다 (2026-12-17 장혁님). 기본: 그 페이지에 있으면 열림 · 아니면 닫힘. 사용자가 바꾸면 o.open[k] (mount 가 localStorage 에서)
     const sub = (k, list) => { const it = out.find((x) => x.k === k); if (!it) return; it.subs = list.map(([sk, sl, sh, sb]) => ({ k: sk, l: sl, h: sh, b: sb || 0 }));
       it.open = o.open && typeof o.open[k] === 'boolean' ? o.open[k] : o.cur === k; };
-    sub('contents', show.reviewer ? REVIEW_SUB.map(([k, l, h]) => [k, l, h, (o.subBadges || {})[k]]) : CONTENTS_SUB);
+    if (!show.reviewer) sub('contents', CONTENTS_SUB);   // Review is by campaign: no content types under it (2026-12-22)
     if (o.adminSub) sub('admin', o.adminSub);
     (o.extra || []).forEach((x) => { const i = out.findIndex((y) => y.k === x.after); out.splice(i < 0 ? out.length : i + 1, 0, x); });
     return out;
@@ -145,9 +143,8 @@ body.clia-nav-side:has(#cliaStaging){padding-top:66px}
     o = o || {};
     css(el.ownerDocument);
     const nav = el.closest && el.closest('nav'); if (nav) nav.classList.add('clia-rail', 'labeled', 'clia-nav');
-    el.innerHTML = html({ subBadges: subN, ...o, open: { ...loadOpen(), ...(o.open || {}) } });
+    el.innerHTML = html({ ...o, badges: { ...(o.show && o.show.reviewer ? { contents: reviewN } : {}), ...o.badges }, open: { ...loadOpen(), ...(o.open || {}) } });
     const on = { ...(o.bottom ? {} : { logout }), ...(o.on || {}) };
-    if (o.show && o.show.reviewer) delete on['contents:pdp'];   // Products 화면에서도 Review › PDP 는 검토 화면으로
     const act = el.querySelector('.clia-rail-sub.act') || el.querySelector('.clia-rail-item.act');   // phone row: bring the current item into view
     if (act && el.scrollWidth > el.clientWidth) el.scrollLeft += act.getBoundingClientRect().left - el.getBoundingClientRect().left - 16;
     el.querySelectorAll('[data-nav]').forEach((a) => { const f = on[a.dataset.nav]; if (f) a.onclick = (e) => { e.preventDefault(); f(e); }; });

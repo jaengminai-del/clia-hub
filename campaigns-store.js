@@ -59,8 +59,8 @@ function save() {
 const person = (a) => (a ? { accountId: a.id, displayName: a.name || a.email } : null);
 const nameOf = (a) => (a && (a.name || a.email)) || 'Someone';
 const latest = (ct) => ct.versions[ct.versions.length - 1] || null;
-const get = (id) => D.campaigns.find((c) => c.id === String(id || '').toUpperCase()) || null;
-const all = () => D.campaigns.slice();
+const get = (id) => D.campaigns.find((c) => !c.removed && c.id === String(id || '').toUpperCase()) || null;
+const all = () => D.campaigns.filter((c) => !c.removed);
 function log(c, actor, act, what) { c.log.push({ at: Date.now(), who: nameOf(actor), act, what }); c.updated = Date.now(); }
 
 /** 새 캠페인 — 값 검사는 campaigns-routes.js 가 끝낸 뒤 */
@@ -75,6 +75,13 @@ function create(actor, f) {
   D.campaigns.push(c);
   save();
   return c;
+}
+
+/** Delete a request (2026-12-22): it leaves every list. The record and its files stay in storage, so a mistake can be undone by hand */
+function remove(c, actor) {
+  c.removed = { at: Date.now(), by: actor.id };
+  log(c, actor, 'deleted', 'the request');
+  save();
 }
 
 const firstDue = (c) => Object.values(c.contents).map((x) => x.due).filter(Boolean).sort()[0] || c.reviewBy;
@@ -296,5 +303,5 @@ async function file(c, fileId) {
   try { return { meta, buf: fs.readFileSync(fp('files', c.id, fileId)) }; } catch (_) { return null; }
 }
 
-module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, HTML, pdpItems, pdpReady, removeDraft, start, send, addComment, setFixed, removeComment, review, undo, undoable, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
+module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, remove, notifyIn, inbox, markRead, get, all, latest, addDraft, HTML, pdpItems, pdpReady, removeDraft, start, send, addComment, setFixed, removeComment, review, undo, undoable, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
   _reset: () => { D = null; loading = null; } };
