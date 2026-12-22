@@ -33,6 +33,8 @@ function state(c, p) {
   if (hasMirror(slug)) return 'ready';
   if (deps.cr().crawlingNow(slug)) return 'crawling';
   if ((c.crawlFailed || []).includes(slug) || c.crawlDone) return 'failed';   // 작업은 끝났는데 결과가 없다
+  const j = c.crawl && (deps.imports()._jobs || new Map()).get(c.crawl);
+  if (j && j.status === 'stopped') return 'failed';   // an admin stopped the job: it never reports back, so do not keep Make locked
   return c.crawl ? 'crawling' : null;   // 작업이 줄에서 기다리는 중
 }
 

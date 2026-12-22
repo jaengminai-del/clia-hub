@@ -227,14 +227,14 @@ test('brief + due per content + notifications both ways (inbox + mail stub, no r
   assert.equal((await inbox('u_mth')).unread, 0);
   assert.deepEqual(mails.map((m) => m.to[0]), ['editor.th@hsad.co.kr']);
   assert.match(mails[0].subject, /New request · REQ-1/);
-  assert.match(mails[0].text, /\/campaign\/#work\/REQ-1/);
+  assert.match(mails[0].text, /\/home\/#work\/REQ-1/);
 
   // 검수 요청 → 요청자에게
   await call('POST', '/api/v1/campaigns/REQ-1/contents/banner/draft?name=pc.png&slot=pc', { as: 'u_eth', raw: png(1200, 300) });
   await call('POST', '/api/v1/campaigns/REQ-1/send', { as: 'u_eth', body: { kinds: ['banner'] } });
   ib = await inbox('u_mth');
   assert.deepEqual([ib.unread, ib.items[0].ev, ib.items[0].kinds], [1, 'sent', ['banner']]);
-  assert.match(mails[1].text, /\/campaign\/#review\/REQ-1/);
+  assert.match(mails[1].text, /\/home\/#review\/REQ-1/);
   c = (await call('GET', '/api/v1/campaigns/REQ-1', { as: 'u_mth' })).json.campaign;
   assert.equal(c.contents.banner.versions[0].byId, undefined, 'account ids stay on the server');
 

@@ -175,7 +175,7 @@ function password(first){
   wire(async()=>{mismatch();await api('/api/v1/auth/password',{current:$('cur').value,next:$('pw').value,...(code?{code:$('cd').value}:{})});if(first){location.href=next();return;}$('f').innerHTML=`<p class="clia-login-msg clia-ok" role="status">${esc(T.pwDone)}</p>`+linkRow(`<a class="clia-link" href="${hub()}">${esc(hubText())}</a>`);});
 }
 function denied(code){
-  card(T.deniedT,`<p class="clia-login-msg" role="alert">${esc(ME.user&&ME.user.needsCorp?T.noCorp:/^corp_/.test(code)?T.corpDenied:T.deniedP)}</p><a class="clia-btn primary clia-login-btn" href="${hub()}">${esc(hubText())}</a>`+(ME.user?`<button class="clia-btn" type="button" id="lo">${esc(T.logout)}</button>`:''));
+  card(T.deniedT,`<p class="clia-login-msg" role="alert">${esc(ME.user&&ME.user.needsCorp?T.noCorp:/^corp_/.test(code)?T.corpDenied:T.deniedP)}</p>`+(ME.user&&ME.user.needsCorp&&!ME.console?'':`<a class="clia-btn primary clia-login-btn" href="${hub()}">${esc(hubText())}</a>`)+(ME.user?`<button class="clia-btn" type="button" id="lo">${esc(T.logout)}</button>`:''));
   const lo=$('lo');if(lo)lo.onclick=logout;
 }
 async function logout(){try{await fetch('/api/v1/auth/logout',{method:'POST'});}catch(_){}location.href=location.pathname;}

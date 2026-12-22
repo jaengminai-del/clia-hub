@@ -288,7 +288,7 @@ const BUILDERS = {
 const ST = Object.fromEntries(Object.entries({ not_started: 'rv-c-removed', in_progress: 'rv-c-prog', in_review: 'rv-c-pending', approved: 'rv-c-approved', changes: 'rv-c-changes' }).map(([k, cls]) => [k, [CliaStatus.S[k].label, cls]]));   // 이름 = shared/status.js
 const ERR = { name_required: 'Enter a title.', period_invalid: 'Check the start and end dates.', review_by_invalid: 'Check the review date.', products_required: 'Add at least one LG.com product URL.',
   contents_required: 'Pick at least one content.', corp_forbidden: 'You do not have access to this corporation.', requester_only: 'Only managers can do this.', producer_only: 'Only editors can do this.',
-  content_locked: 'This content is in review or approved.', image_only: 'Only PNG, JPEG or WebP images.', nothing_to_send: 'Add files first.', comment_required: 'Add a comment on the image or a note.',
+  content_locked: 'This content is in review or approved.', image_only: 'Only PNG, JPEG or WebP images.', nothing_to_send: 'Nothing new to send.', not_in_review: 'Not in review any more. Showing the latest.', not_in_changes: 'Already sent again. Showing the latest.', comment_not_found: 'This comment is gone. Showing the latest.', file_not_found: 'This file is gone. Showing the latest.', comment_required: 'Add a comment on the image or a note.',
   note_required: 'Write a note to the producer.', kinds_required: 'Pick contents.', contents_not_ready: 'Some contents are not in review yet.', nothing_in_review: 'Nothing to review.', nothing_to_undo: 'Nothing to undo.',
   campaign_not_found: 'This request is not available.', due_invalid: 'Check the due dates.', login_required: 'Sign in again.', accounts_off: 'Requests are not available.',
   work_too_large: 'This work is too big to save (25 MB).', work_invalid: 'This work could not be saved.' };
@@ -298,7 +298,7 @@ const md = s => { if (!s) return '—'; const [, m, d] = String(s).split('-'); r
 const latest = ct => ct.versions[ct.versions.length - 1];
 // Files to show for a content: the draft, or the sent version while it is in review or approved (sending empties the draft, 2026-12-21).
 //   Someone who only views also sees the last version when changes are asked and nothing new is made yet
-const filesOf = ct => { const v = latest(ct), d = ct.draft || []; return v && !d.length && (['in_review', 'approved'].includes(ct.status) || !ME.canProduce) ? v.files : d; };
+const filesOf = ct => { const v = latest(ct), d = ct.draft || []; return v && (['in_review', 'approved'].includes(ct.status) || (!d.length && !ME.canProduce)) ? v.files : d; };
 const chip = s => `<span class="rv-chip ${ST[s][1]}">${ST[s][0]}</span>`;
 const tchip = s => `<span class="clia-chip clia-tone-${CliaStatus.S[s].tone}"><i></i>${ST[s][0]}</span>`;   // Home 과 같은 칩 (Contents 빌더 바)
 function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => el.hidden = true, 2400); }
@@ -306,10 +306,13 @@ function toast(t) { const el = $('toast'); el.textContent = t; el.hidden = false
 async function api(path, { method = 'GET', body, raw, type } = {}) {
   const r = await fetch(path, { method, credentials: 'same-origin', headers: raw ? { 'Content-Type': type || 'application/octet-stream' } : body ? { 'Content-Type': 'application/json' } : {}, body: raw || (body ? JSON.stringify(body) : undefined) });
   let j = null; try { j = await r.json(); } catch (_) {}
-  if (!r.ok) { const e = new Error((j && j.code) || 'fail'); e.code = (j && j.code) || 'fail'; e.data = j; throw e; }
+  if (!r.ok) { const e = new Error((j && j.code) || 'fail'); e.code = (j && j.code) || 'fail'; e.status = r.status; e.data = j; throw e; }
   return j;
 }
 const errText = e => ERR[e.code] || 'Something went wrong. Try again.';
+// Someone else changed it meanwhile (409, 404): the same button would fail forever on this old screen, so show the latest (2026-12-22)
+const isStale = e => e.status === 409 || e.status === 404;
+async function failed(e) { if (isStale(e)) { UI.pin = null; try { await refresh(); } catch (_) {} render(); } toast(errText(e)); }
 
 /* ── 상태 ── */
 let ME = null, CORPS = [], LIST = [], INBOX = { unread: 0, items: [] }, AGENCIES = {};
@@ -420,12 +423,18 @@ function nextFor(c) {
   else if (!c.mine) n.t = n.t.replace('ready for your review', 'ready for review');
   return n;
 }
+// Ready to send, by the same rule as the builder's Send button: every slot made and no wrong size
+function madeAll(c, k) {
+  const ct = c.contents[k], d = ct.draft; if (!d.length || ['in_review', 'approved'].includes(ct.status)) return false;
+  const sl = slotsFor(k, c);
+  return d.every(f => sizeOk(sl.find(s => s.id === f.slot), f)) && (!BUILDERS[k].obs || sl.every(s => d.some(f => f.slot === s.id)));
+}
 function nextWork(c) {   // 제작자
   const ks = Object.keys(c.contents), ct = k => c.contents[k], who = esc(c.requester ? c.requester.displayName : 'the requester');
   const open = k => !['in_review', 'approved'].includes(ct(k).status);
-  const fix = ks.find(k => ct(k).status === 'changes' && !ct(k).draft.length);
+  const fix = ks.find(k => ct(k).status === 'changes' && !madeAll(c, k));
   if (fix) { const n = latest(ct(fix)).comments.filter(m => !m.fixed).length; return { tone: 'act', t: `Fix ${KINDS[fix].label}`, sub: `${n ? `${n} comment${n === 1 ? '' : 's'} · ` : ''}changes requested by ${who}` }; }
-  const ready = ks.filter(k => open(k) && ct(k).draft.length), todo = ks.filter(k => open(k) && !ct(k).draft.length);
+  const ready = ks.filter(k => madeAll(c, k)), todo = ks.filter(k => open(k) && !madeAll(c, k));
   todo.sort((a, b) => String(ct(a).due || '9').localeCompare(String(ct(b).due || '9')));   // 마감 이른 것부터
   if (todo.length) return { tone: 'act', t: `Make ${KINDS[todo[0]].label}`, sub: `${ct(todo[0]).due ? `due ${md(ct(todo[0]).due)} · ` : ''}${todo.length} to make${ready.length ? ` · ${ready.length} ready to send` : ''}` };
   if (ready.length) return { tone: 'act', t: `${ready.length} ready to send`, sub: ready.map(k => KINDS[k].label).join(' · '), btn: ['Send for review', 'sendall'] };
@@ -628,9 +637,9 @@ function vWork(id) {
   UI.cid = c.id;
   const list = LIST.map(x => { const cnt = {}; Object.values(x.contents).forEach(ct => cnt[ct.status] = (cnt[ct.status] || 0) + 1);
     return `<a class="clia-card mk-tile${x.id === c.id ? ' mk-sel' : ''}" href="#work/${x.id}" style="text-decoration:none;color:inherit"><span style="display:flex;align-items:center;gap:8px;justify-content:space-between"><b>${esc(x.name)}</b>${isNew(x) ? '<span class="mk-new">New</span>' : ''}</span><span class="mk-muted">${esc(corpCode(x.corp))} · first due ${md(x.reviewBy)}</span><span style="display:flex;gap:4px;flex-wrap:wrap">${Object.entries(cnt).map(([s, nn]) => `<span class="rv-chip ${ST[s][1]}" title="${ST[s][0]}">${nn} ${ST[s][0].toLowerCase()}</span>`).join('')}</span></a>`; }).join('');
-  const ready = Object.keys(c.contents).filter(x => c.contents[x].draft.length);
-  const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.filter(m => !m.fixed).length : 0;
-    return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ready)</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td></tr>`; }).join('');
+  const ready = Object.keys(c.contents).filter(x => madeAll(c, x));
+  const rows = Object.keys(c.contents).map(x => { const ct = c.contents[x], v = latest(ct), d = ['in_review', 'approved'].includes(ct.status) ? 0 : ct.draft.length; const fix = ct.status === 'changes' && v ? v.comments.filter(m => !m.fixed).length : 0;
+    return `<tr><td><b>${KINDS[x].label}</b>${fix ? `<div style="color:var(--clia-heritage);font-size:12px;margin-top:2px">${fix} comment${fix > 1 ? 's' : ''} to fix</div>` : ''}</td><td>${v ? 'v' + v.n : '—'}${d ? ` → v${(v ? v.n : 0) + 1} <span class="mk-note">(${d} file${d > 1 ? 's' : ''} ${madeAll(c, x) ? 'ready' : 'saved'})</span>` : ''}</td><td>${due(ct)}</td><td>${chip(ct.status)}</td></tr>`; }).join('');
   const nx = nextWork(c);
   return `<div class="clia-page-hd"><h2>My work</h2><span class="sp"></span>${ME.canProduce && ready.length && !(nx.btn && nx.btn[1] === 'sendall') ? `<button class="clia-btn" type="button" data-sendall>Send for review · ${ready.length} ready</button>` : ''}</div>
 <div style="display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start"><aside style="display:flex;flex-direction:column;gap:8px">${list}</aside>
@@ -790,6 +799,7 @@ async function addFiles(list, slot) {
     }
   } finally { $('app').classList.remove('mk-busy'); }
   if (okN && !UI.solo) UI.drawer = true;
+  if (lastErr && isStale(lastErr)) { try { await refresh(); } catch (_) {} }
   render();
   toast(lastErr ? `${okN} added · ${errText(lastErr)}` : `${okN} file${okN > 1 ? 's' : ''} added to ${KINDS[kind].label}`);
 }
@@ -1042,12 +1052,12 @@ function modal(html, onOk, okText) {
   dlgBox.innerHTML = html + `<div class="clia-err" role="alert"></div><div class="clia-modal-acts"><button class="clia-btn" type="button" data-dx>Cancel</button><button class="clia-btn primary" type="button" data-dok>${okText || 'OK'}</button></div>`;
   dlg.hidden = false; const ta = dlgBox.querySelector('textarea,input'); if (ta) ta.focus();
   dlgBox.querySelector('[data-dok]').onclick = async () => { const b = dlgBox.querySelector('[data-dok]'); b.disabled = true;
-    try { if (await onOk(dlgBox) !== false) dlg.hidden = true; } catch (e) { dlgBox.querySelector('.clia-err').textContent = errText(e); } finally { b.disabled = false; } };
+    try { if (await onOk(dlgBox) !== false) dlg.hidden = true; } catch (e) { if (isStale(e)) { dlg.hidden = true; await failed(e); } else dlgBox.querySelector('.clia-err').textContent = errText(e); } finally { b.disabled = false; } };
   dlgBox.querySelector('[data-dx]').onclick = () => dlg.hidden = true;
 }
 async function act(path, body, msg) {
   try { const j = await api(path, { method: 'POST', body: body || {} }); put(j.campaign); render(); if (msg) toast(msg); return j; }
-  catch (e) { toast(errText(e)); throw e; }
+  catch (e) { await failed(e); throw e; }
 }
 const app = $('app');
 /* 제품 추가 (2026-12-17 장혁님: 제품은 보통 3개보다 많다 — 한 번에 여러 줄 붙여 넣기 · 몇 번이든) */
@@ -1116,17 +1126,17 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
         const j = await api(`${base}/review`, { method: 'POST', body: { state: 'changes', kinds, note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
   else if ('undo' in t.dataset) act(`${base}/undo`, {}, 'Undone').catch(() => {});
   else if ('pinsave' in t.dataset) { const p = UI.pin, txt = $('pinText').value.trim(); if (!p || !txt) return; t.disabled = true;
-    try { const j = await api(`${base}/contents/${UI.kind}/comments`, { method: 'POST', body: { x: p.x, y: p.y, f: p.f, shape: p.shape, text: txt } }); UI.pin = null; put(j.campaign); render(); } catch (err) { t.disabled = false; toast(errText(err)); } }
+    try { const j = await api(`${base}/contents/${UI.kind}/comments`, { method: 'POST', body: { x: p.x, y: p.y, f: p.f, shape: p.shape, text: txt } }); UI.pin = null; put(j.campaign); render(); } catch (err) { t.disabled = false; await failed(err); } }
   else if ('pincancel' in t.dataset) { UI.pin = null; render(); }
-  else if (t.dataset.delc) { try { const j = await api(`${base}/contents/${UI.kind}/comments/${t.dataset.delc}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
+  else if (t.dataset.delc) { try { const j = await api(`${base}/contents/${UI.kind}/comments/${t.dataset.delc}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { await failed(err); } }
   else if (t.dataset.tool) { UI.tool = t.dataset.tool; render(); }
   else if (t.dataset.file) { UI.file = +t.dataset.file; UI.pin = null; render(); }
   else if ('cmp' in t.dataset) { UI.cmp = !UI.cmp; render(); }
   else if (t.dataset.cm) { const v = c.contents[UI.kind].versions[(UI.ver || latest(c.contents[UI.kind]).n) - 1], m = v.comments.find(z => z.id === t.dataset.cm); if (!m) return; UI.cm = UI.cm === m.id ? null : m.id; if (v.files[m.f]) { if (UI.pin && UI.file !== m.f) UI.pin = null; UI.file = m.f; } render(); }
-  else if (t.dataset.fixed) { try { const j = await api(`${base}/contents/${UI.bkind}/comments/${t.dataset.fixed}/fixed`, { method: 'POST', body: { fixed: t.getAttribute('aria-pressed') !== 'true' } }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
+  else if (t.dataset.fixed) { try { const j = await api(`${base}/contents/${UI.bkind}/comments/${t.dataset.fixed}/fixed`, { method: 'POST', body: { fixed: t.getAttribute('aria-pressed') !== 'true' } }); put(j.campaign); render(); } catch (err) { await failed(err); } }
   else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); if (CONTENTS) location.href = '/home/#work/' + c.id; else location.hash = 'work/' + c.id; } catch (_) {} }
-  else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => c.contents[x].draft.length) }, 'Sent for review').catch(() => {});
-  else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { toast(errText(err)); } }
+  else if ('sendall' in t.dataset) act(`${base}/send`, { kinds: Object.keys(c.contents).filter(x => madeAll(c, x)) }, 'Sent for review').catch(() => {});
+  else if (t.dataset.rmfile) { try { const j = await api(`${base}/contents/${UI.bkind}/draft/${t.dataset.rmfile}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { await failed(err); } }
   else if ('drawer' in t.dataset) { UI.drawer = !UI.drawer; render(); }
   else if ('full' in t.dataset) { UI.more = false; setFull(!UI.full); render(); }
   else if ('more' in t.dataset) { UI.more = !UI.more; render(); }
