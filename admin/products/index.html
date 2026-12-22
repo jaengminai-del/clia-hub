@@ -50,7 +50,7 @@ const TX={
    file:'PIM data: Model Management Excel (.xlsx)',date:'Date of the list',check:'Check the file',apply:'Update the list',rows:'{n} rows',block:{same:'Same file already uploaded',stale:'A newer list is in use ({d})',revision:'A different file with this date is in use'},
    open:'Open on LG.com',confirm:'This is a separate product. Release it.',replT:'Possibly replaces',reasonsT:'Why it is on hold',id:'Model ID',model:'Sales model',cat:'Category',ean:'EAN',when:'Uploaded',by:'By',
    why_:{SKU_MISSING:'No SKU',SKU_AMBIGUOUS:'SKU used by more than one product',NOT_ACTIVE:'Not active',SPEC_NOT_ASSIGNED:'Specs not assigned',AEM_NOT_PUBLISHED:'Not published on LG.com',PIM_SPEC_NOT_READY:'PIM specs not ready',AQ_INVALID:'Publish date missing or in the future',SOURCE_REPLACEMENT_REVIEW:'May replace another Model ID',AQ_REGRESSION:'Publish date went backwards'}},
-  k:{up:'Upload marketplace Excel',upBtn:'Upload',hist:'Uploaded files',none:'No file yet',ch:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},pim:'PIM data (Model Management)',cT:'Data',cL:'Latest',allCh:'All marketplaces',st:{'':'All',MATCHED:'Linked',REVIEW:'Check',UNMATCHED:'Not linked'},
+  k:{up:'Upload marketplace Excel',upBtn:'Upload',hist:'Uploaded files',none:'No file yet',ch:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},pim:'PIM data (Model Management)',pimS:'PIM data',sitesN:'{n} sites',cT:'Data',cL:'Latest',allCh:'All marketplaces',st:{'':'All',MATCHED:'Linked',REVIEW:'Check',UNMATCHED:'Not linked'},
    cI:'Marketplace product',cS:'Link',cG:'LG product',cD:'File date',file:'Bulk Excel files from Seller Center (.xlsx, several at once)',site:'Country',date:'Date downloaded',apply:'Save',rowsN:'{n} products',off:'Not live',search:'SKU, name or product ID',files:'{n} files chosen',
    block:{same:'Same file already uploaded',stale:'A newer file is in use ({d})'},other:'This looks like a {s} file',noneY:'No marketplace products yet. Upload a bulk Excel.',go:'Confirm selected ({n})',confirm:'Confirm link',undo:'Undo confirmation',by:'Confirmed by',pid:'Product ID',vid:'Variation ID',sku:'Marketplace SKU',pick:'LG product to link',
    why:{MISSING_SKU:'No SKU in the file',SEVERAL:'More than one LG product fits',REPLACED:'LG product may have been replaced',MANUAL_SKU:'Same SKU, typed by hand',OTHER_SKU:'Same model, different SKU',NOT_FOUND:'No LG product with this SKU',CONFIRMED:'Confirmed by a person'}},
@@ -74,7 +74,7 @@ const TX={
    file:'PIM 데이터: Model Management 엑셀 (.xlsx)',date:'목록 기준일',check:'파일 확인',apply:'목록 바꾸기',rows:'{n}행',block:{same:'이미 올린 파일',stale:'더 새로운 목록이 있음 ({d})',revision:'같은 날짜의 다른 파일이 이미 있음'},
    open:'LG.com 에서 열기',confirm:'다른 제품이 맞아요. 보류 풀기',replT:'교체했을 수 있는 제품',reasonsT:'보류 이유',id:'Model ID',model:'판매 모델',cat:'카테고리',ean:'EAN',when:'올린 시각',by:'올린 사람',
    why_:{SKU_MISSING:'SKU 없음',SKU_AMBIGUOUS:'여러 제품이 같은 SKU 를 씀',NOT_ACTIVE:'판매 중(Active)이 아님',SPEC_NOT_ASSIGNED:'스펙이 배정되지 않음',AEM_NOT_PUBLISHED:'LG.com 에 발행되지 않음',PIM_SPEC_NOT_READY:'PIM 스펙이 준비되지 않음',AQ_INVALID:'발행 시각이 없거나 미래임',SOURCE_REPLACEMENT_REVIEW:'다른 Model ID 를 교체한 것일 수 있음',AQ_REGRESSION:'발행 시각이 전보다 뒤로 감'}},
-  k:{up:'마켓 엑셀 올리기',upBtn:'올리기',hist:'올린 기록',none:'올린 파일 없음',ch:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},pim:'PIM 데이터 (Model Management)',cT:'자료',cL:'최신 파일',allCh:'모든 마켓',st:{'':'전체',MATCHED:'연결됨',REVIEW:'확인 필요',UNMATCHED:'연결 안 됨'},
+  k:{up:'마켓 엑셀 올리기',upBtn:'올리기',hist:'올린 기록',none:'올린 파일 없음',ch:{shopee:'Shopee',lazada:'Lazada',tiktok:'TikTok Shop'},pim:'PIM 데이터 (Model Management)',pimS:'PIM 데이터',sitesN:'{n}개 사이트',cT:'자료',allCh:'모든 마켓',st:{'':'전체',MATCHED:'연결됨',REVIEW:'확인 필요',UNMATCHED:'연결 안 됨'},
    cI:'마켓 상품',cS:'연결',cG:'LG 제품',cD:'파일 날짜',file:'셀러센터 벌크 엑셀 (.xlsx, 여러 개 가능)',site:'나라',date:'내려받은 날짜',apply:'저장하기',rowsN:'상품 {n}개',off:'판매 중 아님',search:'SKU, 이름, 상품 ID',files:'파일 {n}개',
    block:{same:'이미 올린 파일',stale:'더 새로운 파일이 있음 ({d})'},other:'{s} 파일로 보여요',noneY:'아직 마켓 상품이 없어요. 벌크 엑셀을 올려 주세요.',go:'고른 연결 확인 ({n})',confirm:'연결 확인',undo:'확인 취소',by:'확인한 사람',pid:'상품 ID',vid:'옵션 ID',sku:'마켓 SKU',pick:'이을 LG 제품',
    why:{MISSING_SKU:'파일에 SKU 가 없음',SEVERAL:'맞는 LG 제품이 여럿',REPLACED:'LG 제품이 교체됐을 수 있음',MANUAL_SKU:'SKU 같음, 사람이 넣은 값',OTHER_SKU:'모델은 같고 SKU 가 다름',NOT_FOUND:'이 SKU 의 LG 제품이 없음',CONFIRMED:'사람이 확인함'}},
@@ -270,12 +270,14 @@ function listing(r){
 // ── 파일 올리기: PIM 데이터 · 마켓 벌크 엑셀 + 올린 기록 ──
 async function files(){
   try{MM=await api('/api/v1/admin/models');}catch(e){$('files').innerHTML=`<p class="empty">${esc(errText(e))}</p>`;return toLogin(e);}
-  const latest=a=>{const by={};for(const [s,x] of a)(by[x.date]=by[x.date]||[]).push(s);return Object.keys(by).sort().reverse().map(d=>`${d} (${by[d].join(', ')})`).join(' · ')||K.none;};
-  const src=[['pim',K.pim,latest(MM.sites.map(s=>[s.site,s]))],...Object.entries(K.ch).map(([c,n])=>[c,n,latest(Object.entries(MM.markets).filter(([s,m])=>m[c]).map(([s,m])=>[s,m[c]]))])];
-  $('files').innerHTML=`<table class="lt"><thead><tr><th>${esc(K.cT)}</th><th>${esc(K.cL)}</th><th></th></tr></thead><tbody>${src.map(([k,n,l])=>`<tr><td><b>${esc(n)}</b></td><td>${esc(l)}</td><td><button class="det-btn" type="button" data-up="${k}" aria-label="${esc(n)} ${esc(K.upBtn)}">${esc(K.upBtn)}</button></td></tr>`).join('')}</tbody></table>
+  // 한 칸에 최신 날짜와 나라만 — 나라별 날짜 전체는 title 로
+  const latest=a=>{const by={};for(const [st,x] of a)(by[x.date]=by[x.date]||[]).push(st);const ds=Object.keys(by).sort().reverse();if(!ds.length)return [K.none,''];
+    const f=by[ds[0]];return [`${ds[0]} · ${f.length>2?fill(K.sitesN,{n:f.length}):f.join(', ')}${a.length>f.length?` +${a.length-f.length}`:''}`,ds.map(d=>`${d} (${by[d].join(', ')})`).join('\n')];};
+  const src=[['pim',K.pimS,latest(MM.sites.map(s=>[s.site,s]))],...Object.entries(K.ch).map(([c,n])=>[c,n,latest(Object.entries(MM.markets).filter(([s,m])=>m[c]).map(([s,m])=>[s,m[c]]))])];
+  $('files').innerHTML=`<div class="upbar">${src.map(([k,n,[l,t]])=>`<div class="upc"><div class="upc-t" title="${esc(t)}"><b>${esc(n)}</b><span>${esc(l)}</span></div><button class="det-btn" type="button" data-up="${k}" aria-label="${esc(n)} ${esc(K.upBtn)}">${esc(K.upBtn)}</button></div>`).join('')}</div>
    <div class="clia-card-hd"><b>${esc(K.hist)}</b></div>
    <table class="lt"><thead><tr><th>${esc(M.when)}</th><th>${esc(K.cT)}</th><th>${esc(T.file)}</th><th>${esc(M.date)}</th><th>${esc(T.corp)}</th><th>${esc(M.by)}</th></tr></thead><tbody>${MM.uploads.length?MM.uploads.map(u=>`<tr><td>${esc(fmt.format(new Date(u.at)))}</td><td>${esc(K.ch[u.kind]||K.pim)}</td><td><b>${esc(u.file||'—')}</b><div class="lt-sub">${esc(fill(M.rows,{n:num(Object.values(u.sites).reduce((a,s)=>a+s.rows,0))}))}</div></td><td>${esc(u.date)}</td><td>${esc(Object.keys(u.sites).join(' · '))}</td><td>${esc(u.by||'')}</td></tr>`).join(''):`<tr><td colspan="6" class="empty">${esc(K.none)}</td></tr>`}</tbody></table>`;
-  $('files').querySelectorAll('tr').forEach(tr=>{const b=tr.querySelector('[data-up]');if(b)tr.onclick=b.dataset.up==='pim'?upPim:upMarket;});
+  $('files').querySelectorAll('[data-up]').forEach(b=>{b.onclick=b.dataset.up==='pim'?upPim:upMarket;});
 }
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);};
 const fileDate=n=>{const m=/(20\d\d)[-_.]?(0[1-9]|1[0-2])[-_.]?([0-2]\d|3[01])(?!\d)/.exec(n);return m?`${m[1]}-${m[2]}-${m[3]}`:'';};   // 파일 이름의 날짜
