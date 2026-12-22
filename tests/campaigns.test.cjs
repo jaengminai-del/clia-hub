@@ -149,6 +149,14 @@ test('full loop: register → produce → send → comment + request changes →
   const cm = r.json.campaign.contents.banner.versions[0].comments[0];
   assert.deepEqual([cm.x, cm.y, cm.f, cm.mine, cm.sent, 'byId' in cm], [30, 100, 1, true, false, false]);
   assert.equal((await call('DELETE', `/api/v1/campaigns/REQ-1/contents/banner/comments/${cm.id}`, { as: 'u_mth2' })).status, 404, 'only the author deletes');
+  // markup: a box stays inside the image, a broken shape becomes a pin; own unsent comments can be deleted
+  const drawn = [];
+  for (const shape of [{ t: 'box', w: 90, h: 20 }, { t: 'pen', p: [[1, 2], [3.14, 400]] }, { t: 'svg', p: '<b>' }]) {
+    const x = (await call('POST', '/api/v1/campaigns/REQ-1/contents/banner/comments', { as: 'u_mth', body: { x: 40, y: 10, f: 0, text: 'draw', shape } })).json; drawn.push(x.campaign.contents.banner.versions[0].comments.at(-1)); }
+  assert.deepEqual(drawn.map((m) => m.shape), [{ t: 'box', w: 60, h: 20 }, { t: 'pen', p: [[1, 2], [3.1, 100]] }, undefined]);
+  for (const m of drawn) assert.equal((await call('DELETE', `/api/v1/campaigns/REQ-1/contents/banner/comments/${m.id}`, { as: 'u_mth' })).status, 200);
+  const fixUrl = `/api/v1/campaigns/REQ-1/contents/banner/comments/${cm.id}/fixed`;
+  assert.equal((await call('POST', fixUrl, { as: 'u_eth', body: { fixed: true } })).json.code, 'not_in_changes');
   r = await call('POST', '/api/v1/campaigns/REQ-1/contents/banner/review', { as: 'u_mth', body: { state: 'changes' } });
   c = r.json.campaign;
   assert.deepEqual([c.contents.banner.status, c.contents.banner.versions[0].review.state, c.contents.banner.versions[0].comments[0].sent, c.canUndo], ['changes', 'changes', true, true]);
@@ -157,6 +165,10 @@ test('full loop: register → produce → send → comment + request changes →
   r = await call('POST', '/api/v1/campaigns/REQ-1/undo', { as: 'u_mth' });
   assert.deepEqual([r.json.campaign.contents.banner.status, r.json.campaign.contents.banner.versions[0].review], ['in_review', null]);
   await call('POST', '/api/v1/campaigns/REQ-1/contents/banner/review', { as: 'u_mth', body: { state: 'changes', note: 'See pin 1' } });
+  // the producer ticks comments off while fixing; the requester cannot
+  assert.equal((await call('POST', fixUrl, { as: 'u_mth', body: { fixed: true } })).json.code, 'producer_only');
+  assert.equal((await call('POST', fixUrl, { as: 'u_eth', body: { fixed: true } })).json.campaign.contents.banner.versions[0].comments[0].fixed, true);
+  assert.equal('fixed' in (await call('POST', fixUrl, { as: 'u_eth', body: { fixed: false } })).json.campaign.contents.banner.versions[0].comments[0], false);
 
   // 제작자: 고쳐서 v2 · PDP 도 v1
   await call('POST', '/api/v1/campaigns/REQ-1/contents/banner/draft?name=pc.png&slot=pc', { as: 'u_eth', raw: png(1200, 300) });

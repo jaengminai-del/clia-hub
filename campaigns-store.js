@@ -6,7 +6,7 @@
  * 모양:
  *   { id:'CMP-3', name, corp:'th', market, start, end, reviewBy, producer, products:[{ model, cat, url, price }], at, updated,
  *     requester: { accountId, displayName },
- *     contents: { shopinshop|gallery|banner|pdp: { status, versions:[{ n, at, by, files:[파일], review:{ state, by, at, note }|null, comments:[{ id, x, y, f, text, by, byId, at, sent }] }], draft:[파일] } },
+ *     contents: { shopinshop|gallery|banner|pdp: { status, versions:[{ n, at, by, files:[파일], review:{ state, by, at, note }|null, comments:[{ id, x, y, f, text, by, byId, at, sent, shape?:{ t:box,w,h | t:pen,p:[[x,y]] } (% of the image), fixed? }] }], draft:[파일] } },
  *     log:[{ at, who, act, what }], undo:[{ byId, at, logLen, snap:[{ kind, status, review, comments }] }] }
  *   파일: { id, name, w, h, size, type, slot } — 그림은 files/<캠페인>/<id>
  *   contents[k].works: { <칸>: { at, by, size, builder, title } } — OBS 빌더 작업 저장본 요약 (본문 files/<캠페인>/work-<kind>-<칸>.json, putWork · getWork)
@@ -169,9 +169,9 @@ function send(c, kinds, actor) {
   if (sent.length) { log(c, actor, 'sent', sent.join(' · ')); save(); }
   return sent;
 }
-function addComment(c, kind, actor, { x, y, f, text }) {
+function addComment(c, kind, actor, { x, y, f, text, shape }) {
   const v = latest(c.contents[kind]);
-  const m = { id: crypto.randomBytes(6).toString('hex'), x, y, f, text, by: nameOf(actor), byId: actor.id, at: Date.now(), sent: false };
+  const m = { id: crypto.randomBytes(6).toString('hex'), x, y, f, text, by: nameOf(actor), byId: actor.id, at: Date.now(), sent: false, ...(shape ? { shape } : {}) };
   v.comments.push(m); c.updated = Date.now(); save();
   return m;
 }
@@ -180,6 +180,14 @@ function removeComment(c, kind, actor, id) {
   const i = v.comments.findIndex((m) => m.id === id && m.byId === actor.id && !m.sent);
   if (i < 0) return false;
   v.comments.splice(i, 1); c.updated = Date.now(); save();
+  return true;
+}
+/** The producer ticks a comment off while fixing (only while changes are requested, newest version) */
+function setFixed(c, kind, id, fixed) {
+  const m = latest(c.contents[kind]).comments.find((z) => z.id === id);
+  if (!m) return false;
+  if (fixed) m.fixed = true; else delete m.fixed;
+  c.updated = Date.now(); save();
   return true;
 }
 /** 검수 (콘텐츠 하나 또는 여러 개 — 캠페인 전체). state: approved | changes */
@@ -251,5 +259,5 @@ async function file(c, fileId) {
   try { return { meta, buf: fs.readFileSync(fp('files', c.id, fileId)) }; } catch (_) { return null; }
 }
 
-module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, removeComment, review, undo, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
+module.exports = { KINDS, STATUSES, BLOCKING, load, save, create, update, notifyIn, inbox, markRead, get, all, latest, addDraft, removeDraft, start, send, addComment, setFixed, removeComment, review, undo, file, imageSize, person, putWork, getWork, MAX_WORK_BYTES,
   _reset: () => { D = null; loading = null; } };
