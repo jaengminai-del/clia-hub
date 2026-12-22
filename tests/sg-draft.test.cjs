@@ -47,7 +47,7 @@ test('insert: people\'s promotion first, then the draft, then fixed sections and
 
 test('diff: only numbers lg.com states differently', () => {
   const tv = D.specMap({ sections: X.TV });
-  assert.deepEqual(D.diff(X.TV_TEXT, tv), [{ k: 'size', text: '1441 x 878 x 230', lg: '1441 x 880 x 230' }]);
+  assert.deepEqual(D.diff(X.TV_TEXT, tv), [{ k: 'size', text: '1441 x 878 x 230', lg: '1441 x 880 x 230', raw: '● 1441 x 878 x 230', fix: [[9, 3, '880']] }]);
   assert.deepEqual(D.diff('Dimensions without Stand:\n● 1441 x 826 x 45.1 mm\nPackage: 9 x 9 x 9', tv), []);
   const f = D.specMap({ sections: X.FRIDGE }), own = fridge().text;
   assert.deepEqual(D.diff(own, f), [], 'the draft never disagrees with its own source');
@@ -56,6 +56,30 @@ test('diff: only numbers lg.com states differently', () => {
   const mon = new Map([['Resolution', '3840 x 2160'], ['Panel Type', 'IPS'], ['Refresh Rate (Max.) [Hz]', '240'], ['Contrast Ratio (Typ.)', '1500000:1'], ['Weight with Stand [kg]', '3.9kg']]);
   assert.deepEqual(D.diff('● Refresh Rate: UHD 240Hz - FHD 480Hz\n● Contrast Ratio: 1,500,000:1\n● 31.5" (3840 x 2160)', mon), []);
   assert.deepEqual(D.diff('Weight (kg):\n● With Stand: 4.2', mon).map((x) => x.lg), ['3.9kg']);
+});
+
+test('diff.fix: puts lg.com numbers into the line as written, only when it is certain which number is which', () => {
+  const use = (words, d) => D.diff(words, d).map((x) => (x.fix ? [...x.fix].reverse().reduce((v, [i, n, w]) => v.slice(0, i) + w + v.slice(i + n), x.raw) : null));
+  const f = new Map([['Product Dimension (WxHxD, mm)', '595 x 1860 x 707'], ['Storage Volume Total (L)', '461']]);
+  assert.deepEqual(use('● Dimension (W x H x D): 700 x 1850 x 700 mm', f), ['● Dimension (W x H x D): 595 x 1860 x 707 mm']);
+  assert.deepEqual(use('•  Dimension: 600mm (W) x 1850mm (H) x 700mm (D)', f), ['•  Dimension: 595mm (W) x 1860mm (H) x 707mm (D)'], 'units, bullets and spaces stay');
+  assert.deepEqual(use('● Dimension (W x D x H): 600 x 700 x 1850 mm', f), [null], 'another order');
+  assert.deepEqual(use('● Size: 600 x 700 x 1850 mm', f), [null], 'order not said and another order fits better');
+  assert.deepEqual(use('● Size: 600 x 1850/1900 x 700 mm', f), [null], 'two heights');
+  assert.deepEqual(use('● Net Capacity: 451L (Gross 493L)', f), ['● Net Capacity: 461L (Gross 493L)']);
+  const mon = new Map([['Panel Type', 'IPS'], ['Resolution', '2560 x 1440'], ['Contrast Ratio (Typ.)', '1500:1'], ['Weight without Stand [kg]', '3.0kg']]);
+  assert.deepEqual(use('● 27" (1920 x 1080) IPS\n● Contrast Ratio : 1000:1\nWeight (kg):\n● W/O Stand: 3.3', mon), ['● 27" (2560 x 1440) IPS', '● Contrast Ratio : 1500:1', '● W/O Stand: 3.0']);
+});
+
+test('fixed sections are found with the same bounds as parse(); add puts a line under the section once', () => {
+  const t = ['Promotion Details:', '● Gift', '', sg.deliveryText('base'), '', sg.AFTER_CARE, '', 'My own line', '', sg.DISCLAIMER].join('\n');
+  const r = sg.fixedRanges(t).map(([a, b]) => t.slice(a, b));
+  assert.deepEqual(r, [sg.deliveryText('base') + '\n\n' + sg.AFTER_CARE, sg.DISCLAIMER]);
+  assert.deepEqual(sg.fixedRanges('● only words'), []);
+  const one = sg.addToSection(t, 'promotion', '● Gift\n● Voucher');
+  assert.equal(sg.getSection(one, 'promotion'), '● Gift\n● Voucher');
+  assert.equal(sg.addToSection(one, 'promotion', '● Voucher'), one);
+  assert.equal(sg.getSection(sg.addToSection(t, 'note', 'Weekdays'), 'note'), 'Weekdays');
 });
 
 test('needIn: a note goes away once a person writes it', () => {
@@ -107,21 +131,15 @@ test('Review: notes above the text, count on the list, nothing of it in the file
   const shot = (n) => (process.env.REVIEW_SHOT_DIR ? pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, n) }) : null);
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await pg.waitForFunction(() => [...document.querySelectorAll('.rv-it .gd-st')].some((x) => /Text \(2\)/.test(x.textContent)));
-  // filter: only the listings with a text note · Select all leaves them out · with the filter on it takes them
-  const chip = pg.locator('[data-tx]'), on = () => pg.locator('.rv-it.rv-on').count(), vis = () => pg.locator('.rv-it:not([hidden]) .gd-mo').allTextContents();
-  assert.match(await chip.textContent(), /^Text to check1$/);
-  const all = await vis();
+  // Select all leaves the listings with a text note out and says so (no filter to press)
+  const on = () => pg.locator('.rv-it.rv-on').count(), all = await pg.locator('.rv-it:not([hidden]) .gd-mo').allTextContents();
+  assert.equal(await pg.locator('[data-tx]').count(), 0);
   await pg.click('#rvSel'); await pg.waitForSelector('#rvToast:not([hidden])');
   assert.match(await pg.locator('#rvToast').textContent(), /1 left out: text to check/);
   assert.equal(await on(), all.length - 1);
   assert.equal(await pg.locator('.rv-it.rv-on', { hasText: 'GN-B392PLGB' }).count(), 0);
   assert.equal(await pg.locator('#rvSel').getAttribute('aria-checked'), 'true');
-  await shot('sg-draft-list.png');
   await pg.click('#rvSel'); assert.equal(await on(), 0);
-  await chip.click();
-  assert.deepEqual(await vis(), ['GN-B392PLGB']); assert.equal(new URL(pg.url()).searchParams.get('tx'), '1');
-  await pg.click('#rvSel'); assert.equal(await on(), 1);
-  await shot('sg-draft-filter.png');
   for (const [row, re] of [[8, /Write these yourself.*Warranty period/], [2, /Different on lg\.com[\s\S]*1441 x 878 x 230[\s\S]*1441 x 880 x 230/]]) {
     await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=${row}`);
     await pg.waitForSelector('.dk-on .ck-nt');
@@ -152,4 +170,78 @@ test('Review: Select all waits for the texts, and leaves out listings whose text
     else assert.equal(await pg.locator('.rv-it.rv-on .gd-st', { hasText: 'Pending' }).count(), 0);
     await c.close();
   }
+});
+
+test('API: Next keeps what a person has seen (approval stays when the words did not change); a changed line asks again', { timeout: 60000 }, async (t) => {
+  const info = await startServer(t, { SG_TEXT_SECTIONS: '1' }), base = `http://127.0.0.1:${info.port}`, J = `${base}/api/v1/bulk/jobs/${info.job}`;
+  const { s } = await cookieOf(base), H = { Cookie: `${s.cookie}=${s.value}`, 'Content-Type': 'application/json' };
+  const p = async (row) => (await (await fetch(`${J}/sgsections`, { headers: H })).json()).products.find((x) => x.row === row);
+  const save = async (b) => { const r = await fetch(`${J}/text`, { method: 'POST', headers: H, body: JSON.stringify(b) }); assert.equal(r.status, 200); return r.json(); };
+  const check = async (row) => (await (await fetch(J, { headers: H })).json()).items.find((x) => x.row === row).check;
+  const a = await p(2), was = await check(2);
+  assert.equal(a.notes.diff.length, 1); assert.ok(a.fixed.length && a.text.includes('1441 x 878 x 230'));
+  assert.equal((await save({ row: 2, text: a.text, done: true })).changed, false);
+  assert.equal((await p(2)).notes, null); assert.equal(await check(2), was); assert.ok(was);
+  assert.equal((await (await fetch(`${J}/texts`, { headers: H })).json()).rows['2'].nt, undefined, 'Final Review does not hold it back either');
+  await save({ row: 2, text: a.text.replace('1441 x 878', '1441 x 877') });
+  assert.equal((await p(2)).notes.diff.length, 1); assert.ok(!(await check(2)), 'changed words need approval again');
+});
+
+test('Add PDP Text: one product (red number, Next), many products (tick, apply, undo), one button in one place', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
+  const info = await startServer(t, { SG_TEXT_SECTIONS: '1' }), base = `http://127.0.0.1:${info.port}`, J = `${base}/api/v1/bulk/jobs/${info.job}`;
+  let browser;
+  try { browser = await pw.chromium.launch(); } catch (_) { try { browser = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); } catch (e) { t.skip('chromium not available: ' + e.message); return; } }
+  t.after(() => browser.close());
+  const { s } = await cookieOf(base), H = { Cookie: `${s.cookie}=${s.value}`, 'Content-Type': 'application/json' };
+  const products = async () => (await (await fetch(`${J}/sgsections`, { headers: H })).json()).products, text = async (row) => (await products()).find((x) => x.row === row).text;
+  // the TV loses its approval → both listings with a note are waiting
+  const tv = await text(2); await fetch(`${J}/text`, { method: 'POST', headers: H, body: JSON.stringify({ row: 2, text: tv.replace('α9 AI', 'α9 Gen AI') }) });
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }); await c.addCookies([{ name: s.cookie, value: s.value, url: base }]);
+  await c.route('https://**', (r) => r.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64') }));
+  const pg = await c.newPage(), errors = []; pg.on('pageerror', (e) => errors.push(e.message));
+  const shot = (n) => (process.env.REVIEW_SHOT_DIR ? pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, n) }) : null), T = (q) => pg.locator(q).first().textContent();
+  const idle = () => pg.waitForFunction(() => !document.getElementById('ptB').inert);
+  await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
+  await pg.click('.pt-sub [data-w="text"]'); await pg.waitForSelector('.pt-i.on');
+  assert.match(pg.url(), /step=pdptext/);
+  // one: the first listing to check is open · one button · fixed sections folded · the red number changes only that number
+  assert.equal(await T('#ptT'), 'OLED65C4PSA'); assert.match(await T('#ptL .pt-g'), /Text to check2/);
+  assert.equal(await pg.locator('#ptW .clia-btn').count(), 1);
+  assert.equal(await pg.locator('.pt-fx').first().getAttribute('open'), null);
+  const at = await pg.locator('#ptGo').boundingBox();
+  await shot('pt-one.png');
+  await pg.click('button.pt-lg');
+  await pg.click('#ptGo'); await pg.waitForFunction(() => document.getElementById('ptT').textContent === 'GN-B392PLGB');
+  assert.equal(await text(2), tv.replace('α9 AI', 'α9 Gen AI').replace('1441 x 878 x 230', '1441 x 880 x 230'), 'nothing else moved');
+  // typing, then leaving without Next → saved; blank lines stay where they were
+  const f = await text(8), first = pg.locator('.pt-t').first();
+  assert.match(await T('.pt-need'), /Warranty period/); await shot('pt-need.png');
+  await first.evaluate((d) => { const r = document.createRange(); r.selectNodeContents(d); r.collapse(true); getSelection().removeAllRanges(); getSelection().addRange(r); d.focus(); });
+  await pg.keyboard.type('10 years warranty'); await pg.keyboard.press('Enter');
+  await pg.click('[data-o="2"]').catch(() => {}); await pg.locator('.pt-g button').nth(1).click(); await idle();
+  await pg.locator('.pt-i button').last().click(); await idle();
+  await pg.waitForFunction(() => document.getElementById('ptT').textContent !== 'GN-B392PLGB');
+  assert.equal(await text(8), '10 years warranty\n' + f);
+  assert.ok((await products()).find((x) => x.row === 8).notes, 'not marked as checked without Next');
+  // many
+  const before = await products();
+  await pg.fill('#ptQ', 'psa'); await pg.locator('.pt-g input').last().check(); await pg.fill('#ptQ', '');
+  await pg.waitForSelector('#ptX'); assert.match(await T('#ptT'), /write on \d products/i); assert.equal(await pg.locator('#ptGo').isDisabled(), true);
+  await pg.fill('#ptX', '● FREE Soundbar'); assert.match(await T('#ptP'), /FREE Soundbar/);
+  assert.deepEqual(await pg.locator('#ptGo').boundingBox(), at, 'same place, same size'); assert.equal(await pg.locator('#ptW .clia-btn').count(), 1);
+  await shot('pt-many.png');
+  const rows = await pg.locator('.pt-i input:checked').evaluateAll((x) => [...new Set(x.map((y) => +y.dataset.r))]); assert.ok(rows.length >= 2);
+  await pg.click('#ptGo'); await pg.waitForSelector('#rvToast:not([hidden]) button');
+  assert.match(await T('#rvToast'), new RegExp(`Text changed on ${rows.length} products`));
+  let now = await products();
+  for (const x of now) { const b = before.find((y) => y.row === x.row).sections.promotion; assert.equal(x.sections.promotion, rows.includes(x.row) ? [b, '● FREE Soundbar'].filter(Boolean).join('\n') : b); }
+  await pg.click('#rvToast button'); await pg.waitForFunction(() => /put back/.test(document.getElementById('rvToast').textContent));
+  now = await products(); for (const r of rows) assert.equal(now.find((x) => x.row === r).text, before.find((x) => x.row === r).text);
+  // a failed save stays here with the reason and the words
+  await pg.locator('.pt-i button').first().click(); await idle();
+  await pg.route('**/text', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"try later"}' }));
+  await pg.locator('.pt-t').first().focus(); await pg.keyboard.type('X'); await pg.click('.pt-sub [data-w="review"]');
+  await pg.waitForSelector('#ptS.pt-bad'); assert.match(await T('#ptS'), /Could not save/); assert.match(pg.url(), /step=pdptext/);
+  await pg.unroute('**/text'); await pg.click('.pt-sub [data-w="review"]'); await pg.waitForSelector('.rv-it'); assert.match(pg.url(), /step=review/);
+  assert.deepEqual(errors, []);
 });

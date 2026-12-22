@@ -1766,5 +1766,5 @@
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
   window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, txReady, noteN, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
+    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, txReady, txLoad, noteN, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();

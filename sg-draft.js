@@ -177,30 +177,52 @@ function triples(s) {   // "1842 x 1096/1144 x 297" → both heights; order (W H
   for (const m of String(s).matchAll(TRIPLE)) for (const a of m[1].split('/')) for (const b of m[2].split('/')) for (const c of m[3].split('/')) out.push([+a, +b, +c].sort((x, y) => x - y).join('x'));
   return out;
 }
-/** → [{ k, text, lg }] — k: size · capacity · energy · ticks · resolution · brightness · contrast · refresh · weight */
+// The edit that puts lg.com's numbers into the listing's own line: [[start, length, new], …] in `raw` (the line as written) — words, bullets
+// and symbols stay. Only when it is certain which number is which; otherwise undefined (the value is shown, a person types it).
+const TOK = /\d+(?:,\d{3})*(?:\.\d+)?/g;
+function edits(raw, l, at, news) {
+  const from = [...l.matchAll(TOK)].findIndex((m) => m.index >= at), toks = [...raw.matchAll(TOK)];
+  if (from < 0 || toks.length !== [...l.matchAll(TOK)].length || !toks[from + news.length - 1]) return undefined;
+  return news.map((v, i) => [toks[from + i].index, toks[from + i][0].length, v]).filter(([i, n, v]) => raw.slice(i, i + n) !== v);
+}
+/** three listing numbers ↔ three lg.com numbers in the same order (W x H x D on both) — undefined when another order would fit better */
+function sizeEdits(raw, l, lg, sec) {
+  const M = [...l.matchAll(TRIPLE)], b = lg.match(TOK) || [];
+  if (M.length !== 1 || b.length !== 3 || /\//.test(M[0][0])) return undefined;
+  const a = M[0].slice(1, 4).map(Number), v = b.map(Number), off = (p) => p.reduce((s, j, i) => s + Math.abs(a[i] - v[j]), 0);
+  const said = (sec + ' ' + l).match(/\bW(?:idth)?\s*[x×]\s*([HD])[a-z]*\s*[x×]\s*[HD]/i);   // the listing says its order
+  if (said ? said[1].toUpperCase() !== 'H' : [[0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].some((p) => off(p) <= off([0, 1, 2]))) return undefined;
+  return edits(raw, l, M[0].index, b);
+}
+/** → [{ k, text, lg, raw, fix }] — raw: the line as written · fix: see edits() · k: size · capacity · energy · ticks · resolution · brightness · contrast · refresh · weight */
 function diff(words, d) {
-  const out = [], add = (k, t, lg) => { if (!out.some((x) => x.k === k && x.text === t)) out.push({ k, text: t, lg }); };
+  const out = [], add = (k, t, lg, raw, fix) => { if (!out.some((x) => x.k === k && x.text === t)) out.push({ k, text: t, lg, raw, ...(fix && fix.length ? { fix } : {}) }); };
   if (!d || !d.size) return out;
   const sizeRows = [...d].filter(([k, v]) => /dimension/i.test(k) && triples(v).length), known = new Set(sizeRows.flatMap(([, v]) => triples(v)));
   // the lg.com row to show beside a listing's size: with stand / without stand / the product itself
   const rowFor = (t) => { const no = /w\/o|without/i.test(t), has = /with stand/i.test(t);
     const pick = sizeRows.filter(([k]) => !/pack|ship|carton/i.test(k)); return (pick.find(([k]) => (no ? /without/i.test(k) : has ? /with stand/i.test(k) : false)) || pick.find(([k]) => /product dimension|^dimension/i.test(k)) || pick[0] || [])[1]; };
   const has = (re) => get(d, re);
-  const one = (k, l, re, lg) => { if (!lg) return; const m = l.match(re); if (!m) return; const a = nums(m[1]), b = nums(lg); if (a.length && b.length && !a.some((x) => b.includes(x))) add(k, l, lg); };
+  let line0 = '';
+  const one = (k, l, re, lg) => { if (!lg) return; const m = l.match(re); if (!m) return; const a = nums(m[1]), b = nums(lg); if (a.length && b.length && !a.some((x) => b.includes(x))) {
+    const at = m.index + m[0].lastIndexOf(m[1]);
+    add(k, l, lg, line0, a.length === 1 && (b.length === 1 || k === 'contrast') ? edits(line0, l, at, [lg.match(TOK)[0]]) : undefined);
+  } };
   let sec = '';
   for (const raw of String(words || '').split('\n')) {
     const l = clean(raw).replace(/^[●•\-*]\s*/, ''); if (!l || isImgLine(l)) continue;
+    line0 = raw;
     if (!/^[●•\-*]/.test(clean(raw)) && l.length < 70) sec = l;
     if (known.size && !/\b(?:cm|inch(?:es)?|pack\w*|carton|shipping|box)\b/i.test(l + ' ' + sec)) {
       const t = triples(l), lg = rowFor(sec + ' ' + l);
-      if (t.length && lg && !t.some((x) => known.has(x))) add('size', l, dims(lg));
+      if (t.length && lg && !t.some((x) => known.has(x))) add('size', l, dims(lg), raw, sizeEdits(raw, l, dims(lg), sec));
     }
     one('capacity', l, /^net capacity\s*:?\s*(\d+(?:\.\d+)?)/i, has(/^Storage Volume Total/i));
     one('energy', l, /(\d+(?:\.\d+)?)\s*kwh/i, has(/^Energy Consumption \(kWh/i));
     one('ticks', l, /\b(\d)\s*ticks?\b/i, has(/^ENERGY CONSUMPTION GRADE$/i));
     if (has(/^Panel Type$/i)) {
       const res = l.match(/\b(\d{4})\s*[x×]\s*(\d{4})\b/), lr = has(/^Resolution$/i);
-      if (res && lr && nums(lr).slice(0, 2).join() !== [+res[1], +res[2]].join()) add('resolution', l, lr);
+      if (res && lr && nums(lr).slice(0, 2).join() !== [+res[1], +res[2]].join()) add('resolution', l, lr, raw, nums(lr).length === 2 ? edits(raw, l, res.index, lr.replace(/,/g, '').match(TOK)) : undefined);
       one('brightness', l, /^brightness\D*(\d+)/i, has(/^Brightness \(Typ/i));
       one('contrast', l, /^contrast ratio\D*([\d,]+)/i, has(/^Contrast Ratio \(Typ/i));
       one('refresh', l, /^refresh rate(.*)$/i, has(/^Refresh Rate/i));

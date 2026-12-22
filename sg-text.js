@@ -190,6 +190,21 @@ function marksIn(text) {
   return out.sort((a, b) => a[0] - b[0]);
 }
 
+/** [start, end) of the fixed sections (delivery · After Care · return T&C · disclaimer) in `text`, whoever wrote them — neighbours joined.
+ *   Same bounds as parse(). The Add PDP Text screen folds them (2026-12-22). */
+function fixedRanges(text) {
+  const out = []; let cur = '', at = 0;
+  for (const l of String(text || '').split('\n')) {
+    const s = at, e = at + l.length; at = e + 1;
+    const h = headOf(l), last = out[out.length - 1];
+    if (h) { cur = h; if (last && last.open) last.r[1] = e; else out.push({ r: [s, e], open: true }); continue; }
+    if (!cur) { if (last && !blank(l)) last.open = false; continue; }
+    if (blank(l)) continue;
+    if (BODY[cur](l)) last.r[1] = e; else { cur = ''; last.open = false; }
+  }
+  return out.map((x) => x.r);
+}
+
 // ── people's sections, many products at once (Review 「Edit SG text」, 2026-12-21) ──
 // Pre-order · Promotion · Redemption · Note: a heading line, then its lines up to the next heading (any heading, people's or CLIA's).
 const PEOPLE = [
@@ -257,4 +272,11 @@ function setSection(text, key, body) {
 // Off until the SG team signs off the templates (2026-12-21) — set SG_TEXT_SECTIONS=1 to turn it on
 const on = () => process.env.SG_TEXT_SECTIONS === '1';
 
-module.exports = { headOf, setSection, getSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
+/** one people's section with `body` put under what is there — lines already in it are not added twice */
+function addToSection(text, key, body) {
+  const now = getSection(text, key), have = new Set(now.split('\n').map((l) => norm(l).trim()));
+  const add = String(body || '').replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim() && !have.has(norm(l).trim()));
+  return add.length ? setSection(text, key, [now, ...add].filter(Boolean).join('\n')) : text;
+}
+
+module.exports = { fixedRanges, addToSection, headOf, setSection, getSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
