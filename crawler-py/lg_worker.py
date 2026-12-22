@@ -12,7 +12,7 @@ Node(lg-fetch.js)가 한 번 띄워 두고 줄 단위 JSON 으로 맡긴다 (sli
   · 쿠키: 실제 Chrome(Patchright → 없으면 Playwright, channel=chrome 우선)으로 lg.com 첫 화면을 한 번 열어 Akamai 챌린지를 통과한 쿠키와
     그 브라우저의 UA 를 받아 세션에 심는다. 막히면 브라우저로 다시 받는다. 쿠키는 파일(LG_SESSION_FILE)에 저장 → Node 가 버킷에도 (재배포 뒤 유지)
   · 원격 브라우저: LG_CDP_URL 이 있으면 띄우지 않고 그 Chrome 에 CDP 로 붙는다 (지금은 쓰지 않음 — 설정만)
-환경 변수: LG_FETCH_CONC(종류별 동시 6) · LG_SESSIONS(세션 3) · LG_COOKIES_HTML(기본 none) · LG_COOKIES_IMAGE(기본 browser) = browser | warm(첫 화면만 curl_cffi 로) | none · LG_COOKIES(둘 다)
+환경 변수: LG_FETCH_CONC(종류별 동시 6) · LG_SESSIONS(세션 3) · LG_COOKIES_HTML(기본 none) · LG_COOKIES_IMAGE(기본 none, 2026-12-22) = browser | warm(첫 화면만 curl_cffi 로) | none · LG_COOKIES(둘 다)
            LG_IMPERSONATE(기본 chrome) · LG_SESSION_FILE · LG_CDP_URL
 """
 from __future__ import annotations
@@ -32,8 +32,11 @@ NSESS = max(1, min(12, int(os.environ.get("LG_SESSIONS") or 3)))
 COOKIES = os.environ.get("LG_COOKIES") or "browser"
 # 요청 종류별 기본 (2026-12-01 Railway 측정 1회차, bench/lg): 페이지 = 쿠키 없이(C) — 실제 Chrome 쿠키를 얹으면 오히려 6.5% 막힘 ·
 #   이미지 = 브라우저 UA · Client Hints · 쿠키(D) — 막힘 0, 쿠키 없이는 10.8% 막힘. LG_COOKIES 를 주면 둘 다 그 값
+#   이미지도 쿠키 없이 (2026-12-22): 위 10.8% 는 화이트리스트(IP 3개 · CLIA-Bot) 전 값이다. 지금은 UA 가 CLIA-Bot 이라 Chrome 이 받은 쿠키와
+#   맞지도 않고, 쿠키 받기는 줄에 밀려 45초 시간 초과가 잦았다(12-14 ~ 12-18). 크롤의 그림 확인은 이미 쿠키 없이 가는데 막히지 않은
+#   서버에서 403 이 없었다. 막힘이 늘면 LG_COOKIES_IMAGE=browser 로 되돌린다 (코드 변경 없이)
 COOKIES_HTML = os.environ.get("LG_COOKIES_HTML") or os.environ.get("LG_COOKIES") or "none"
-COOKIES_IMAGE = os.environ.get("LG_COOKIES_IMAGE") or os.environ.get("LG_COOKIES") or "browser"
+COOKIES_IMAGE = os.environ.get("LG_COOKIES_IMAGE") or os.environ.get("LG_COOKIES") or "none"
 ATTEMPTS = max(1, min(5, int(os.environ.get("LG_ATTEMPTS") or 3)))   # 한 요청에 시도 수 (막히면 세션을 바꿔 다시)
 IMPERSONATE = os.environ.get("LG_IMPERSONATE") or "chrome"
 SESSION_FILE = Path(os.environ.get("LG_SESSION_FILE") or Path(__file__).resolve().parent.parent / "media-cache" / "lg-sessions.json")
@@ -83,6 +86,7 @@ def browser_cookies(cc: str) -> dict:
         except Exception as e:
             last = e
             continue
+        opened = False
         try:
             with mod.sync_playwright() as p:
                 cdp = os.environ.get("LG_CDP_URL")
@@ -107,6 +111,7 @@ def browser_cookies(cc: str) -> dict:
                     if WARM_ABORT:   # 나중에 건 route 가 먼저 — 그림 · 글꼴은 lg.com 에 보내지 않고 끊고, 나머지는 guard 로 넘긴다
                         ctx.route("**/*", lambda route, req: route.abort() if req.resource_type in WARM_ABORT else route.fallback())
                     page = ctx.new_page()
+                    opened = True
                     page.goto(f"https://www.lg.com/{cc}/", wait_until="domcontentloaded", timeout=45000)
                     page.wait_for_timeout(3500)          # Akamai 센서가 쿠키(_abck · bm_sz)를 채우는 시간
                     ua = page.evaluate("navigator.userAgent")
@@ -127,6 +132,8 @@ def browser_cookies(cc: str) -> dict:
         except Exception as e:
             last = e
             log(f"[lg-worker] {lib} 쿠키 실패: {str(e)[:160]}")
+            if opened:   # lg.com 이 늦거나 막은 것 — 다른 라이브러리로 또 45초를 쓰지 않는다 (2026-12-22). 브라우저가 안 뜬 때만 다음 것으로
+                break
     raise RuntimeError(f"no browser to fetch lg.com cookies: {last}")
 
 
