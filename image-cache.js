@@ -122,6 +122,18 @@ async function fromLg(u) {
   throw last;
 }
 
+// 이 서버가 lg.com 에서 직접 받은 시각 (2026-12-22) — 캡처는 FRESH_MS 안에 받은 것만 다시 쓴다 (fresh).
+//   로컬 · 버킷의 오래된 사본은 lg.com 이 같은 주소의 그림을 바꿨어도 옛 그림이라, lg.com 화면 그대로여야 하는 캡처에는 쓰지 않는다.
+//   메모리에만 둔다 — 서버가 다시 뜨면 「모름」 = 쓰지 않음
+const FRESH_MS = 24 * 3600 * 1000;
+const gotAt = new Map();
+function fresh(value) {
+  const u = lgUrl(value), k = u && keyOf(u), at = k && gotAt.get(k);
+  if (!at) return null;
+  if (Date.now() - at > FRESH_MS) { gotAt.delete(k); return null; }
+  try { const buf = fs.readFileSync(path.join(api.DIR, k)), type = sniff(buf); return type ? { buf, type } : null; } catch (_) { return null; }
+}
+
 const pending = new Map();
 // 사본: 로컬 → 버킷 → lg.com. 돌려주는 것 { buf, type, from }
 function get(value) {
@@ -134,7 +146,7 @@ function get(value) {
     const kept = await store.getBuffer(`media-img/${k}`).catch(() => null);
     if (kept && sniff(kept)) { saveLocal(file, kept); return { buf: kept, type: sniff(kept), from: 'bucket' }; }
     const buf = await fromLg(u), type = sniff(buf);
-    saveLocal(file, buf);
+    saveLocal(file, buf); gotAt.set(k, Date.now());
     store.putBuffer(`media-img/${k}`, buf, type).catch((e) => console.warn('[img-cache] 버킷 업로드 실패', e.message));
     return { buf, type, from: 'lg' };
   })().finally(() => pending.delete(k));
@@ -162,6 +174,12 @@ const router = express.Router();
 router.get('/api/v1/img-cache/has', async (req, res) => {
   const got = await peek(req.query.url).catch(() => null);
   res.json(got ? { have: true, ...got } : { have: false });
+});
+// 캡처 작업자(fullshot_worker.py)가 묻는다: 방금 받은 그림이면 그대로, 아니면 204 (lg.com 에는 가지 않는다)
+router.get('/api/v1/img-cache/fresh', (req, res) => {
+  const got = fresh(req.query.url);
+  if (!got) return res.status(204).end();
+  res.set('Content-Type', got.type).send(got.buf);
 });
 router.get('/api/v1/img-cache', async (req, res) => {
   try {
@@ -237,4 +255,4 @@ async function sortBroken(list, waitMs = 30000) {
   return list;
 }
 
-module.exports = Object.assign(api, { router, get, lgUrl, sniff, coolLeft, settle, lgSrcs, sortBroken });
+module.exports = Object.assign(api, { router, get, fresh, _gotAt: gotAt, lgUrl, sniff, coolLeft, settle, lgSrcs, sortBroken });
