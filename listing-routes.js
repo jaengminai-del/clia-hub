@@ -24,28 +24,30 @@ const path = require('path');
 const { execFile } = require('child_process');
 const store = require('./crawl-store');
 
-const DIR = path.join(__dirname, 'data', 'listing-texts');
+const DIR = process.env.LISTING_TEXTS_DIR || path.join(__dirname, 'data', 'listing-texts');
 const FIELDS = ['promotion', 'details', 'delivery', 'aftercare', 'returns'];
 const CRAWLER_DIR = path.join(__dirname, 'crawler-py');
 const slugify = (url) => String(url).trim().replace(/https?:\/\//, '').replace(/[^\p{L}\p{N}_]+/gu, '-').replace(/-+$/, '');
 const catKey = (c) => String(c || 'general').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'general';
 const corpOk = (c) => /^[a-z_]{2,8}$/.test(c || '');
 
-async function readJson(key) {
+async function readJson(key, strict) {
   const abs = path.join(DIR, key);
   try { return JSON.parse(fs.readFileSync(abs, 'utf8')); } catch (_) {}
-  const buf = await store.getBuffer(`listing-texts/${key}`);
+  const buf = await store.getBuffer(`listing-texts/${key}`, strict);
   if (!buf) return null;
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buf);
   try { return JSON.parse(buf.toString('utf8')); } catch (_) { return null; }
 }
-async function writeJson(key, obj) {
+// strict: the bucket first, and a failure is an error (the local copy alone is gone after a deploy)
+async function writeJson(key, obj, strict) {
   const abs = path.join(DIR, key);
   const buf = Buffer.from(JSON.stringify(obj, null, 1));
+  if (strict) await store.putBuffer(`listing-texts/${key}`, buf, 'application/json');
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buf);
-  await store.putBuffer(`listing-texts/${key}`, buf, 'application/json').catch((e) => console.warn('[listing] 버킷 저장 실패', key, e.message));
+  if (!strict) await store.putBuffer(`listing-texts/${key}`, buf, 'application/json').catch((e) => console.warn('[listing] 버킷 저장 실패', key, e.message));
 }
 
 const clean = (fields) => Object.fromEntries(FIELDS.map((k) => [k, String((fields || {})[k] || '').slice(0, 20000)]));
@@ -67,10 +69,71 @@ async function currentFor(url) {
   const rec = await readJson(`products/${slugify(url)}.json`);
   const cur = current(rec);
   if (!cur || !FIELDS.some((k) => (cur.fields[k] || '').trim())) return null;
-  return { fields: cur.fields, titles: cur.titles || {}, v: cur.v };
+  return { fields: cur.fields, titles: cur.titles || {}, v: cur.v, ...(typeof cur.sg === 'string' ? { sg: cur.sg } : {}) };
 }
 
+// ── Singapore: the whole text as one version (2026-12-22, sg-listing.js) ──
+let lock = Promise.resolve();   // one save at a time: record and index are read, changed and written back
+const locked = (fn) => { const r = lock.then(fn); lock = r.catch(() => {}); return r; };
+const indexKey = (corp) => `index-${corp || 'all'}.json`;
+/** the version in use, looked up through the index — most products have none, and asking the bucket for each of them would be slow */
+async function savedVersion(url) {
+  const slug = slugify(url), known = await indexRow(slug);
+  if (!known && !fs.existsSync(path.join(DIR, `products/${slug}.json`))) return null;
+  const rec = await readJson(`products/${slug}.json`, true);
+  if (!rec && known) throw new Error('saved text could not be read');   // never treat it as "nothing saved" and write over it
+  const cur = current(rec);
+  return cur && (typeof cur.sg === 'string' || FIELDS.some((k) => (cur.fields[k] || '').trim())) ? cur : null;
+}
+let idxAt = 0, idxNone = false;
+async function indexRow(slug) {
+  if (idxNone && Date.now() - idxAt < 60 * 1000) return null;   // no Singapore index yet: ask the bucket once a minute, not once per product
+  const idx = await readJson(indexKey('sg'), true); idxNone = !idx; idxAt = Date.now();
+  return (idx || {})[slug] || null;
+}
+async function eachOf(list, n, fn) {
+  const out = new Array(list.length); let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => { while (i < list.length) { const k = i++; try { out[k] = await fn(list[k]); } catch (e) { out[k] = { error: e.message }; } } }));
+  return out;
+}
+/** many products, one new version each → [{ v, pin }] · { error }. The index is written once. */
+const saveVersions = (list) => locked(async () => {
+  if (!list.length) return [];
+  const idx = (await readJson(indexKey('sg'), true)) || {};
+  const res = await eachOf(list, 8, async (b) => {
+    const slug = slugify(b.url), key = `products/${slug}.json`, was = await readJson(key, true);
+    if (!was && idx[slug]) throw new Error('saved text could not be read');
+    const rec = was || { kind: 'product', slug, url: b.url, versions: [], pinned: null }, pin = rec.pinned == null ? null : rec.pinned;
+    Object.assign(rec, { corp: 'sg', category: b.category || rec.category || '', title: b.title || rec.title || '' });
+    const v = addVersion(rec, b), last = rec.versions[rec.versions.length - 1];
+    Object.assign(last, { sg: b.sg, ok: b.ok || [] });
+    rec.pinned = null;   // what was just saved is what is used
+    await writeJson(key, rec, true);
+    idx[slug] = { url: rec.url, title: rec.title, category: rec.category, v, at: last.at };
+    return { v, pin };
+  });
+  await writeJson(indexKey('sg'), idx, true); idxNone = false;
+  return res;
+});
+/** undo: take back the version just saved — only while it is still the newest → [{ ok }] */
+const dropVersions = (list) => locked(async () => {
+  const idx = (await readJson(indexKey('sg'), true)) || {};
+  const res = await eachOf(list, 8, async ({ url, v, pin }) => {
+    const slug = slugify(url), key = `products/${slug}.json`, rec = await readJson(key, true), last = rec && rec.versions[rec.versions.length - 1];
+    if (!last || last.v !== v) return { ok: false };
+    rec.maxV = Math.max(rec.maxV || 0, v); rec.versions.pop();
+    rec.pinned = rec.versions.some((x) => x.v === pin) ? pin : null;
+    await writeJson(key, rec, true);
+    const now = rec.versions[rec.versions.length - 1];
+    if (now) idx[slug] = { url: rec.url, title: rec.title, category: rec.category, v: now.v, at: now.at }; else delete idx[slug];
+    return { ok: true };
+  });
+  await writeJson(indexKey('sg'), idx, true);
+  return res;
+});
+
 function plainText(listing) {
+  if (listing && typeof listing.sg === 'string') return listing.sg + '\n';
   const T = { promotion: 'Promotion Details', details: 'Product Details', delivery: 'Delivery & Installation Notice',
               aftercare: 'After Care Service Information', returns: 'Terms & Conditions for Return Policy' };
   const titles = { ...T, ...Object.fromEntries(Object.entries((listing && listing.titles) || {}).filter(([, v]) => v)) };
@@ -100,6 +163,8 @@ function detailsHtml(text) {
 // Shopee 설명 글: 위(Promotion) · 아래(나머지 — 태국은 Product details 제외). 가운데에 요약 · 이미지 주소가 들어간다
 function shopeeParts(listing, url) {
   if (!listing) return { top: '', bottom: '' };
+  // Singapore: the text as written, then the image URLs. Shopee does not count URL lines there, so no image is dropped for length (bulk-shopee.js)
+  if (typeof listing.sg === 'string') return { top: listing.sg, bottom: '', max: require('./bulk-shopee').CELL_MAX };
   const T = titlesOf(listing), f = listing.fields || {};
   const block = (k) => ((f[k] || '').trim() ? `${T[k]}:\n\n${f[k].trim()}` : '');
   const bottomKeys = (isTh(url) ? [] : ['details']).concat(['delivery', 'aftercare', 'returns']);
@@ -217,4 +282,4 @@ router.post('/api/v1/listing-template', async (req, res) => {
   res.json({ ok: true, v, record: rec, current: current(rec) });
 });
 
-module.exports = { router, currentFor, plainText, slugify, isTh, detailsHtml, shopeeParts, forRender };
+module.exports = { titlesOf, savedVersion, saveVersions, dropVersions, router, currentFor, plainText, slugify, isTh, detailsHtml, shopeeParts, forRender };

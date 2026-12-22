@@ -684,7 +684,7 @@ function sgNotes(it, dr, text, all) {
   const seen = new Set(all ? [] : it.textOk || []), left = { need: need.filter((k) => !seen.has(noteKey(k))), diff: diff.filter((x) => !seen.has(noteKey(x))) };
   return left.need.length || left.diff.length ? left : undefined;
 }
-const noteKey = (x) => (typeof x === 'string' ? 'need|' + x : ['diff', x.k, x.text, x.lg].join('|'));
+const noteKey = (x) => require('./sg-draft').noteKey(x);
 /** the listing's words now: saved in Review, or CLIA's text → { words, draft } · { error } */
 async function sgWords(j, it) {
   const cl = await sgTextOf(j, it.row).catch((e) => ({ error: e.message })), ed = it.textEdit && typeof it.textEdit.words === 'string';
