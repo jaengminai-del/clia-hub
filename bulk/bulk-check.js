@@ -329,7 +329,7 @@
     if (it.contentDigest || !C.tx) txLoad();
     return x && !it.contentDigest ? x : null;
   }
-  const ckey = (it) => { const x = txOf(it); return JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai, x ? x.d + (x.h ? 1 : 0) + (x.t ? 1 : 0) : '']); };
+  const ckey = (it) => { const x = txOf(it); return JSON.stringify([it.status === 'failed', pdpImgs(it), it.ai, x ? x.d + (x.h ? 1 : 0) + (x.t ? 1 : 0) + (x.nt ? JSON.stringify(x.nt) : '') : '']); };
   const TX_OK = /^(P|BR|B|STRONG|I|EM|U|S|SUB|SUP|SMALL|UL|OL|LI|H[1-6]|SPAN|DIV|SECTION|TABLE|THEAD|TBODY|TR|TD|TH|BLOCKQUOTE|PRE|HR)$/;
   const TX_UNIT = /^(P|LI|H[1-6]|TD|TH|BLOCKQUOTE|PRE)$/, TX_BLOCK = /^(P|LI|H[1-6]|UL|OL|DIV|SECTION|TABLE|THEAD|TBODY|TR|TD|TH|BLOCKQUOTE|PRE|HR)$/;
   function txHtml(s, html, esc, from) {   // → { html, n } — n: 다음 번호 (그림 아래 글은 위 글 다음 번호부터)
@@ -362,9 +362,23 @@
       return l.trim() ? `<div class="ck-tl${g ? ' ck-a' : ''}">${esc(l)}</div>` : '<div class="ck-tb"></div>'; }).join('');
     return `<div class="${cls} ck-ro${long ? ' ck-clip' : ''}">${body}</div>` + (long ? `<button type="button" class="ck-more" aria-expanded="false">${esc(C.T.txMore)}</button>` : '');
   }
+  // Shopee SG (2026-12-22, sg-draft.js): what a person still has to write · numbers lg.com states differently — above the text, never in the file
+  const NT = {
+    en: { need: 'Write these yourself', diff: 'Different on lg.com', here: 'Listing', n: (n) => `Text (${n})`,
+      k: { energy: 'Energy rating', warranty: 'Warranty period', features: 'Key features', returns: 'Return period (15 or 30 days)', fixed: 'Delivery, After Care and disclaimer' } },
+    ko: { need: '직접 입력해 주세요', diff: 'lg.com과 다른 값', here: '등록 글', n: (n) => `글 (${n})`,
+      k: { energy: '에너지 등급', warranty: '보증 기간', features: '주요 기능', returns: '반품 기간 (15일 또는 30일)', fixed: '배송, After Care, 고지문' } },
+  };
+  function noteHtml(nt, esc) {
+    if (!nt) return '';
+    const t = NT[C.core.L] || NT.en;
+    return `<div class="ck-nt" role="note">${nt.need.length ? `<p><b>${esc(t.need)}</b> ${esc(nt.need.map((k) => t.k[k] || k).join(' · '))}</p>` : ''}`
+      + (nt.diff.length ? `<p><b>${esc(t.diff)}</b></p><ul>${nt.diff.map((x) => `<li>${esc(t.here)}: ${esc(x.text)}<br>lg.com: <b>${esc(x.lg)}</b></li>`).join('')}</ul>` : '') + '</div>';
+  }
+  const noteN = (it) => { const x = txOf(it), nt = x && x.nt; return nt ? (NT[C.core.L] || NT.en).n(nt.need.length + nt.diff.length) : ''; };
   function txParts(it, esc) {   // → [위 글, 아래 글] (.ck-txt)
     const x = txOf(it); if (!x) return ['', ''];
-    if (x.ro) return [txRo(x.h, esc, 'ck-txt', x.m), txRo(x.t, esc, 'ck-txt ck-tt')];
+    if (x.ro) return [noteHtml(x.nt, esc) + txRo(x.h, esc, 'ck-txt', x.m), txRo(x.t, esc, 'ck-txt ck-tt')];
     const A = txHtml(x.h, x.html, esc, 0), B = txHtml(x.t, x.html, esc, A.n), cls = `ck-txt${x.html ? ' ck-th' : ''}`;
     return [A.html ? `<div class="${cls}">${A.html}</div>` : '', B.html ? `<div class="${cls} ck-tt">${B.html}</div>` : ''];
   }
@@ -1747,5 +1761,5 @@
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
   window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
+    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, noteN, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();

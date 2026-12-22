@@ -662,7 +662,25 @@ async function baseOf(j, it) {
   if (it.textEdit && typeof it.textEdit.words === 'string') return it.textEdit.words;
   const r = await asisOf(j, it.row);
   if (r.error) throw Object.assign(new Error('original description unavailable: ' + r.error), { stage: 'content' });
-  return require('./sg-text').on() ? require('./sg-text').build(r.text, sgCtx(it)).text : r.text;
+  return sgBase(it, r.text).text;
+}
+/** uploaded cell → { text (what the cell becomes, image URL lines still in when sections are off), draft }.
+ *   A cell with no product text gets a first draft from the crawl (2026-12-22, sg-draft.js: TV · fridge · monitor, not bundles). */
+function sgBase(it, orig) {
+  const sg = require('./sg-text'), D = require('./sg-draft');
+  let dr = null;
+  if (!it.bundle && it.slug) { try { dr = D.forListing(orig, it.url, path.join(OUT_DIR(), it.slug)); } catch (e) { console.warn('[bulk] sg draft', it.slug, e.message); } }
+  const words = dr ? D.insert(orig, dr) : orig;
+  if (!sg.on()) return { text: words, draft: dr, marks: [], info: null };
+  const b = sg.build(words, { ...sgCtx(it), ...(dr ? { delivery: true } : {}) });
+  return { text: b.text, draft: dr, marks: b.marks, info: b.info };
+}
+/** Review notes for one listing's current text: { need: [...], diff: [...] } — undefined when there is nothing to say */
+function sgNotes(it, dr, text) {
+  if (it.bundle || !it.slug) return undefined;
+  const D = require('./sg-draft'), f = D.facts(path.join(OUT_DIR(), it.slug));
+  const need = dr ? D.needIn(text, dr.need, require('./sg-text').on()) : [], diff = f ? D.diff(text, f.specs) : [];
+  return need.length || diff.length ? { need, diff } : undefined;
 }
 const sgCtx = (it) => ({ name: it.title || '', model: it.model || '', url: it.url || '', parts: (it.bundle || []).map((x) => ({ model: x.model || '', url: x.url || '' })) });
 // Review 「Edit text」 기준 글 (2026-12-21): CLIA 가 만들 글(이미지 주소 빼고) — Reset to CLIA text · 초록 표시
@@ -672,9 +690,9 @@ async function sgTextOf(j, row) {
   const r = await asisOf(j, row);
   if (r.error) return { status: r.status || 503, error: r.error, code: r.code };
   const sg = require('./sg-text');
-  if (!sg.on()) return { row, clia: require('./bulk-shopee').split(r.text).text.replace(/\n+$/, ''), marks: [], info: null, on: false };
-  const b = sg.build(r.text, sgCtx(it));
-  return { row, clia: b.text, marks: b.marks, info: b.info, on: true };
+  const b = sgBase(it, r.text), clia = sg.on() ? b.text : require('./bulk-shopee').split(b.text).text.replace(/\n+$/, '');
+  const marks = b.draft ? [...b.marks, ...require('./sg-draft').marksIn(clia, b.draft)].sort((x, y) => x[0] - y[0]) : b.marks;
+  return { row, clia, marks, info: b.info, on: sg.on(), ...(b.draft ? { draft: true } : {}) };
 }
 // Review 「Edit text」 저장 (2026-12-21): 그 제품의 글만 바꾼다 — 이미지 주소 줄은 그대로(사람이 쓴 주소 줄은 버린다), 승인은 다시 받아야 한다.
 //   다시 보는 것은 글자 수 한도(5,000 · 엑셀 칸) 하나 — 이미지 검사 결과는 그대로. 다시 준비해도 저장한 글이 남는다 (baseOf)
@@ -1139,6 +1157,11 @@ async function reviewTexts(j) {
     if (!texts.has(it.row)) continue;
     const x = { ...splitText(j.channel, texts.get(it.row)), d: it.contentDigest || '', ...(ro ? { ro: true } : {}) };
     if (sg) x.m = sg.marksIn(x.h);
+    if (ro) {   // 2026-12-22: lines CLIA drafted (green) · what a person still has to write · numbers lg.com states differently
+      const o = await asisOf(j, it.row).catch(() => null), dr = o && !o.error ? sgBase(it, o.text).draft : null;
+      if (dr) x.m = [...(x.m || []), ...require('./sg-draft').marksIn(x.h, dr)].sort((p, q) => p[0] - q[0]);
+      const n = sgNotes(it, dr, [x.h, x.t].filter(Boolean).join('\n')); if (n) x.nt = n;
+    }
     if (ro && it.textEdit) x.ed = { by: it.textEdit.by || '', at: it.textEdit.at || 0 };
     out[it.row] = x;
   }

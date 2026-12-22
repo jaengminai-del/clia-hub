@@ -369,6 +369,9 @@ body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !impor
 /* Shopee SG — CLIA 가 쓴 부분 · Edit text (2026-12-21) */
 .ck-tl.ck-a, .ck-ed .ck-a { background: #E8F6EC; box-shadow: inset 3px 0 0 #2E9E55; }
 .ck-tl.ck-a { padding-left: 6px; }
+.ck-nt { margin: 8px 12px; padding: 10px 12px; border: 1px solid var(--clia-warn-line); border-radius: 8px; background: var(--clia-warn-soft); font-size: 13px; line-height: 1.5; text-align: start; }
+.ck-nt p { margin: 0; } .ck-nt p + p { margin-top: 8px; } .ck-nt ul { margin: 4px 0 0; padding-inline-start: 18px; } .ck-nt li + li { margin-top: 6px; }
+.gd-mv .ck-nt { display: none; }
 .ck-edw { margin: 8px 12px 12px; }
 .ck-edbar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 6px 0; background: #fff; flex-wrap: wrap; }
 .ck-edbar .clia-btn { height: 28px; font-size: 12px; padding: 0 12px; }
