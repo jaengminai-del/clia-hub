@@ -138,11 +138,13 @@ function willCrawlCapture(url) {
 }
 function crawlCapture(url, slug) {
   if (!willCrawlCapture(url)) return;
+  let mark = '';   // 이 크롤 내용의 지문 — 있는 캡처를 찍을 때와 같으면 서버가 다시 찍지 않는다 (crawl-shot.js, 2026-12-22)
+  try { mark = require('./crawl-shot').markOf(readJson(path.join(OUT_DIR, slug, 'mirror.json'))); } catch (_) {}
   fetch(`http://127.0.0.1:${process.env.PORT || 3001}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() },
-    body: JSON.stringify({ url, force: true, via: 'direct', bg: 2 }) })   // bg: 아무도 기다리지 않는 캡처 (lg-rate 보통 줄)
+    body: JSON.stringify({ url, force: true, via: 'direct', bg: 2, ...(mark ? { mark, slug } : {}) }) })   // bg: 아무도 기다리지 않는 캡처 (lg-rate 보통 줄)
     .then((r) => r.json())
     .then((j) => {
-      console.log(`[crawl] lg.com 캡처 시작 (크롤 단계) ${slug} — ${j.status}`);
+      console.log(j.kept ? `[crawl] lg.com 캡처 그대로 — 페이지가 같음 ${slug}` : `[crawl] lg.com 캡처 시작 (크롤 단계) ${slug} — ${j.status}${j.why ? ` (${j.why})` : ''}`);
       try {   // 검토 준비 — 캡처가 끝나기를 기다렸다가 그 캡처로 (미리 준비 차례, 사람이 연 것보다 뒤)
         const review = require('./review');
         for (const ch of ['shopee', 'lazada']) review.enqueue(slug, ch, {}, true);
