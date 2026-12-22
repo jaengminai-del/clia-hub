@@ -58,7 +58,7 @@
         toastT = setTimeout(() => { el.hidden = true; }, undo ? 8000 : 3500);
       };
       const made = await window.CliaPdpText.panel({ core: { L: 'en', esc }, el: ov.firstElementChild, one: true, order: ORDER, max: 5000, start: p ? num({ slug: p._slug }).row : 0, close, toast,
-        load: async () => { if (!cache) { const r = await api(); cache = { auto: r.auto, by: new Map() }; put(r); } return { auto: cache.auto, products: [...cache.by.values()] }; },
+        load: async () => { if (!cache) { const r = await api(); cache = { auto: r.auto, ret: r.ret, by: new Map() }; put(r); } return { auto: cache.auto, ret: cache.ret, products: [...cache.by.values()] }; },
         name: (x) => ({ AC: 'Air conditioner', Purifier: 'Air purifier' }[x.grp] || x.grp),
         save: async (r, text) => put(await api({ slug: slug(r), text })),
         section: async (list, section, body, add) => { const r = put(await api({ slugs: list.map(slug), section, body, add })); r.skipped.forEach((x) => { x.row = rows.get(x.slug); }); return r; },

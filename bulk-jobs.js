@@ -816,9 +816,9 @@ async function sgSections(j) {
     const sections = {}; for (const k of sg.SECTION_KEYS) sections[k] = sg.getSection(words, k);
     out.push({ row: it.row, model: it.model || it.title || '', grp: it.grp || '', sections,
       // for the text on the right: the words, the fixed sections folded, lines CLIA drafted (green), what to check
-      text: words, fixed: sg.fixedRanges(words), marks: draft ? require('./sg-draft').marksIn(words, draft) : [], notes: sgNotes(it, draft, words) || null });
+      text: words, fixed: sg.fixedRanges(words), marks: draft ? require('./sg-draft').marksIn(words, draft) : [], notes: sgNotes(it, draft, words) || null, miss: (sgNotes(it, draft, words, true) || { need: [] }).need });
   }
-  return { ok: true, auto: sg.on(), products: out };
+  return { ok: true, auto: sg.on(), ret: sg.returnTexts(), products: out };
 }
 // 슬라이스 차례를 기다리는 동안 그 PDP 의 lg.com 이미지를 사본(image-cache.js)으로 미리 받는다 (2026-12-01).
 //   운영 SG Check(94행, 처음 그리는 제품들): 슬라이스가 그릴 때 이미지를 하나씩 받느라 한 장 그리기가 20초 넘게 걸렸다.
