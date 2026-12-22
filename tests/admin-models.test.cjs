@@ -38,7 +38,7 @@ async function setup(t, products = {}) {
   const bucket = new Map();
   t.mock.method(cstore, 'putBuffer', async (k, b) => { bucket.set(k, Buffer.from(b)); return true; });
   t.mock.method(cstore, 'getBuffer', async (k) => bucket.get(k) || null);
-  t.mock.method(cat, 'productIndex', () => ({ products }));
+  t.mock.method(cat, 'productIndex', () => ({ products, byModel: new Map() }));
   await store.load();
   const env = process.env.AUTH_ADMIN_EMAILS; process.env.AUTH_ADMIN_EMAILS = 'boss@lge.com';
   t.after(() => { if (env === undefined) delete process.env.AUTH_ADMIN_EMAILS; else process.env.AUTH_ADMIN_EMAILS = env; });
@@ -154,4 +154,69 @@ test('publish time and addresses', () => {
   for (const x of ['', '-', '0', '2026-02-31', 'soon']) assert.equal(M.timeOf(x), 0, x);
   assert.equal(M.urlOf('/th/tvs/oled/a1/'), 'https://www.lg.com/th/tvs/oled/a1/');
   for (const x of ['', '/', '//evil.com/th/a/b', 'http://www.lg.com/th/a/b', 'https://evil.com/th/a/b', 'javascript:alert(1)', '/th/a b/c']) assert.equal(M.urlOf(x), '', x);
+});
+
+// ── 마켓 벌크 엑셀 (admin-markets.js) — 지어낸 상품 ──
+const SHOPEE = ['et_title_product_id', 'et_title_parent_sku', 'et_title_product_name', 'et_title_product_description'];
+const TIKTOK = ['product_id', 'product_name', 'product_status', 'product_description', 'main_image', 'SKU ID', 'Seller SKU'];
+const LAZADA = ['SellerSku', 'Product ID', 'catId', 'Product Name', 'status', 'description'];
+const mbook = (head, rows) => book(rows.map((r) => Object.fromEntries(head.map((h, i) => [h, r[i]]))), head).then(async (b) => {   // 마켓 파일은 이름공간 없는 보통 엑셀
+  const z = await JSZip.loadAsync(b); const x = (await z.file('xl/worksheets/sheet1.xml').async('string')).replace(/(<\/?)x:/g, '$1');
+  z.file('xl/worksheets/sheet1.xml', x);
+  z.file('xl/workbook.xml', '<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  z.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
+  return z.generateAsync({ type: 'nodebuffer' });
+});
+const mk = (call) => {
+  const pre = async (name, head, rows, date = '2026-12-01', site = 'TH') => (await call(`/market/preview?file=${name}&site=${site}&date=${date}`, { raw: await mbook(head, rows) }));
+  return { pre, put: async (...a) => { const p = await pre(...a); const r = await call('/market/apply', { body: { tokens: [p.json.token] } }); return { ...p.json, applied: r.status }; },
+    got: async (q = '') => Object.fromEntries((await call('/market/rows?site=TH' + q)).json.rows.map((r) => [r.pid + (r.vid ? '/' + r.vid : ''), r.status + ':' + r.why])) };
+};
+
+test('marketplace files: the marketplace is read from the file and each product is linked by SKU', async (t) => {
+  const { upload, call } = await setup(t);
+  await upload([row('OLED1', { salesModelCode: 'OLED1' }), row('OLED2'), row('D1', { sku: 'DD' }), row('D2', { sku: 'DD' })], '2026-11-23');
+  const { put, got } = mk(call);
+  const a = await put('shopee_mass_update.xlsx', SHOPEE, [['10001', 'OLED1.ATH', 'TV one', ''], ['10002', '', 'no sku', ''], ['10003', 'OLED2.OTHER', 'other suffix', ''], ['10004', 'DD', 'two fit', ''], ['10005', 'ZZZ9.ATH', 'unknown', '']]);
+  assert.deepEqual([a.channel, a.applied, a.rows, a.counts], ['shopee', 200, 5, { total: 5, MATCHED: 1, REVIEW: 3, UNMATCHED: 1 }]);
+  assert.equal((await put('tiktok.xlsx', TIKTOK, [['20001', 'TV', 'Live(1)', '', '', '901', 'OLED1.ATH'], ['20001', 'TV', 'Live(1)', '', '', '902', 'OLED2.ATH']])).channel, 'tiktok');
+  assert.equal((await put('lazada.xlsx', LAZADA, [['OLED2.ATH', '30001', '7', 'TV', 'inactive', '']])).channel, 'lazada');
+  assert.deepEqual(await got(), { 10001: 'MATCHED:SAME_SKU', 10002: 'REVIEW:MISSING_SKU', 10003: 'REVIEW:OTHER_SKU', 10004: 'REVIEW:SEVERAL', 10005: 'UNMATCHED:NOT_FOUND',
+    '20001/901': 'MATCHED:SAME_SKU', '20001/902': 'MATCHED:SAME_SKU', 30001: 'REVIEW:MANUAL_SKU' });
+  const on = Object.fromEntries((await call('/rows?site=TH')).json.rows.map((r) => [r.id, r.on]));
+  assert.deepEqual([on.MDOLED1, on.MDOLED2, on.MDD1], [['shopee', 'tiktok'], ['tiktok'], []]);
+  assert.deepEqual((await call('')).json.uploads.map((u) => u.kind), ['lazada', 'tiktok', 'shopee', 'pim']);
+});
+
+test('a confirmed link holds until the SKU changes, and only a listed candidate can be confirmed', async (t) => {
+  const { upload, call } = await setup(t);
+  await upload([row('OLED1'), row('OLED2')], '2026-11-23');
+  const { put, got } = mk(call), link = (it) => call('/market/link', { body: { site: 'TH', items: [it] } });
+  await put('shopee_a.xlsx', SHOPEE, [['10001', 'OLED1.OLD', 'TV', ''], ['10002', 'OLED2.ATH', 'TV', '']]);
+  assert.equal((await link({ channel: 'shopee', key: '10001|', id: 'MDOLED2' })).status, 409);
+  assert.equal((await link({ channel: 'shopee', key: '10001|', id: 'MDOLED1' })).status, 200);
+  assert.equal((await got())[10001], 'MATCHED:CONFIRMED');
+  await put('shopee_b.xlsx', SHOPEE, [['10001', 'OLED1.OLD', 'TV renamed', '']], '2026-12-05');   // 일부만 든 새 파일: 확인은 남고 다른 상품도 남는다
+  assert.deepEqual(await got(), { 10001: 'MATCHED:CONFIRMED', 10002: 'MATCHED:SAME_SKU' });
+  await put('shopee_c.xlsx', SHOPEE, [['10001', 'OLED1.NEWER', 'TV', '']], '2026-12-06');
+  assert.equal((await got())[10001], 'REVIEW:OTHER_SKU');
+  await link({ channel: 'shopee', key: '10001|', id: 'MDOLED1' }); await link({ channel: 'shopee', key: '10001|' });
+  assert.equal((await got())[10001], 'REVIEW:OTHER_SKU');
+});
+
+test('marketplace uploads: old, repeated, foreign and wrong files', async (t) => {
+  const { upload, call } = await setup(t);
+  const { pre, put } = mk(call), one = [['10001', 'OLED1.ATH', 'TV', '']];
+  assert.equal((await pre('shopee.xlsx', SHOPEE, one)).json.code, 'no_list');
+  await upload([row('OLED1'), row('MY1', { 'Country Code': 'MY' })], '2026-11-23');
+  assert.equal((await put('shopee.xlsx', SHOPEE, one)).applied, 200);
+  assert.equal((await pre('shopee.xlsx', SHOPEE, [['10009', 'x', 'y', '']], '2026-11-30')).json.block, 'stale');
+  assert.equal((await pre('shopee_my.xlsx', SHOPEE, [['10009', 'MY1.ATH', 'y', '']])).json.other, 'MY');
+  assert.equal((await pre('list.xlsx', ['Name', 'Price'], [['a', '1']])).json.code, 'not_market');
+  const raw = await mbook(SHOPEE, [['10002', 'OLED1.ATH', 'TV', '']]);
+  const up = () => call('/market/preview?file=shopee2.xlsx&site=TH&date=2026-12-02', { raw });
+  const [a, b] = [await up(), await up()];   // 같은 파일을 두 번 골라도 한 번만
+  assert.equal((await call('/market/apply', { body: { tokens: [a.json.token, b.json.token] } })).json.files, 1);
+  assert.equal((await up()).json.block, 'same');
+  assert.equal((await call('/market/apply', { body: { tokens: ['nope'] } })).status, 410);
 });

@@ -11,7 +11,7 @@ const MAX_XML = 400 * 1024 * 1024, MAX_ROWS = 150000;
 // 머리글(소문자) → 짧은 이름. 앞의 9개는 판정에 꼭 필요하다
 const COLS = {
   'country code': 'site', modelid: 'id', sku: 'sku', url: 'url', modelstatus: 'st', specassignmentcode: 'spec', aempublishflag: 'aem', pimspecflag: 'pim', aempublishdate: 'aq',
-  salesmodelcode: 'model', salessuffixcode: 'suf', modeleancode: 'ean', userfriendlyproductname: 'name', modeltype: 'type', pimcategory1: 'c1', pimcategory2: 'c2', pimcategory3: 'c3',
+  salesmodelcode: 'model', salesmodelcode_salessuffixcode: 'code', pimsku: 'pimSku', salessuffixcode: 'suf', modeleancode: 'ean', userfriendlyproductname: 'name', modeltype: 'type', pimcategory1: 'c1', pimcategory2: 'c2', pimcategory3: 'c3',
 };
 const NEED = Object.keys(COLS).slice(0, 9);
 const fail = (code, extra) => Object.assign(new Error(code), { code, extra });

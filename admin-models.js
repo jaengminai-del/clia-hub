@@ -13,6 +13,7 @@
  *   파일에 없는 제품은 지우지 않는다. 빈 칸은 빈 값으로 덮어쓴다.
  *
  * 저장 (로컬 + 버킷 admin/models/): index.json (사이트 기준일 · 올린 기록) · site-<SITE>.json (지금 목록) · files/<sha256>.xlsx (올린 원본 — 47칸 이력)
+ * 마켓 벌크 엑셀(Shopee · Lazada · TikTok Shop)과 연결: admin-markets.js — API 는 아래 /models/market…
  * API (관리자만): GET /api/v1/admin/models · GET …/rows · POST …/preview (본문 = .xlsx) · POST …/apply · POST …/register · POST …/confirm
  */
 const fs = require('fs');
@@ -22,6 +23,7 @@ const express = require('express');
 const store = require('./crawl-store');
 const roles = require('./auth/roles');
 const imports = require('./admin-imports');
+const mk = require('./admin-markets');
 
 const DIR = process.env.MODELS_DIR || path.join(__dirname, 'media-cache', 'admin', 'models');
 const MAX_MB = 30, PAGE = 50;
@@ -222,14 +224,14 @@ router.post('/api/v1/admin/models/apply', admin, json, wrap(async (req, res) => 
     const idx = await getIndex(), ok = [...p.bySite.keys()].filter((s) => !blockOf(idx, s, p.date, p.sha));   // 확인한 뒤 다른 사람이 올렸을 수 있다
     if (!ok.length) return bad(res, 'nothing_to_apply', 409);
     await write(`files/${p.sha}.xlsx`, p.buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    const next = { sites: { ...idx.sites }, uploads: idx.uploads }, made = [], done = {};
+    const next = { ...idx, sites: { ...idx.sites } }, made = [], done = {};
     for (const site of ok) {
       const m = merge(await getList(site), site, p.bySite.get(site), p.date);
       made.push(m.next); done[site] = { rows: p.bySite.get(site).length, ...m.stat };
       next.sites[site] = { date: p.date, sha: p.sha, at: Date.now() };
     }
     for (const l of made) { await write(`site-${l.site}.json`, l); lists.set(l.site, l); }
-    next.uploads = [{ at: Date.now(), by: req.admin.name || req.admin.email, file: p.file, date: p.date, sha: p.sha, sites: done }, ...idx.uploads].slice(0, 200);
+    next.uploads = [{ kind: 'pim', at: Date.now(), by: req.admin.name || req.admin.email, file: p.file, date: p.date, sha: p.sha, sites: done }, ...idx.uploads].slice(0, 200);
     await write('index.json', next); index = next;
     if (pending === p) pending = null;
     console.log(`[models] ${p.file} (${p.date}): ${ok.join(' · ')}`);
@@ -242,7 +244,7 @@ router.get('/api/v1/admin/models', admin, wrap(async (req, res) => {
   if (!(await ready(res))) return;
   const idx = await getIndex();
   res.json({ sites: sortSites(Object.entries(idx.sites).map(([site, s]) => ({ site, corp: corpOf(site), date: s.date, at: s.at }))),
-    uploads: idx.uploads.slice(0, 20).map(({ sha, ...u }) => u), max: imports.MAX_ROWS, sec: imports.etaSec(1) });
+    markets: idx.markets || {}, uploads: idx.uploads.slice(0, 30).map(({ sha, ...u }) => u), max: imports.MAX_ROWS, sec: imports.etaSec(1) });
 }));
 
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9\u0E00-\u0E7F\uAC00-\uD7A3]/g, '');
@@ -260,10 +262,11 @@ router.get('/api/v1/admin/models/rows', admin, wrap(async (req, res) => {
   const why = {}; for (const x of all) if (x.stage === 'HOLD') why[x.reasons[0]] = (why[x.reasons[0]] || 0) + 1;   // 첫 이유로 센다
   const hit = pick(all, { stage, reason, q: req.query.q });
   hit.sort((a, b) => timeOf(b.r.aq) - timeOf(a.r.aq) || String(a.r.sku).localeCompare(String(b.r.sku)));
+  const on = await linked(site, list);
   const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
   res.json({ site, corp: corpOf(site), date: list.date, counts: countOf(all), why, found: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
     rows: hit.slice((page - 1) * PAGE, page * PAGE).map((x) => ({ id: x.r.id, sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
-      stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work })) });
+      stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work, on: on.get(x.r.id) || [] })) });
 }));
 router.post('/api/v1/admin/models/register', admin, json, wrap(async (req, res) => {
   if (!(await ready(res))) return;
@@ -293,4 +296,103 @@ router.post('/api/v1/admin/models/confirm', admin, json, wrap(async (req, res) =
   });
 }));
 
-module.exports = { router, judge, merge, timeOf, urlOf, pageKey, countOf, HOLD, STAGES, _parser: parser, _reset: () => { index = null; lists.clear(); pending = null; } };
+// ── 마켓 벌크 엑셀 (admin-markets.js) ──
+const marketName = (site, ch) => `market-${site}-${ch}.json`;
+async function getMarket(site, ch) {
+  const k = site + '|' + ch;
+  if (!lists.has(k)) { const l = await read(marketName(site, ch)); if (!l) return null; lists.set(k, l); }
+  return lists.get(k);
+}
+/** 한 나라의 마켓 상품 모두 [{ channel, key, m, status, why, ids }] */
+async function marketRows(site, list) {
+  const ix = mk.indexOf(list, skuOf), out = [];
+  for (const channel of mk.CHANNELS) {
+    const l = await getMarket(site, channel);
+    if (l) for (const [key, m] of Object.entries(l.rows)) out.push({ channel, key, m, ...mk.match(m, channel, ix, skuOf) });
+  }
+  return out;
+}
+/** 제품(Model ID) → 이어진 마켓 이름들 */
+async function linked(site, list) {
+  const m = new Map();
+  for (const x of await marketRows(site, list)) if (x.status === 'MATCHED') { const a = m.get(x.ids[0]) || []; if (!a.includes(x.channel)) m.set(x.ids[0], [...a, x.channel]); }
+  return m;
+}
+const waiting = new Map();   // 확인만 한 마켓 파일: token → … (30분, 최대 20개)
+router.post('/api/v1/admin/models/market/preview', admin, raw, wrap(async (req, res) => {
+  const buf = req.body, date = day(req.query.date), site = siteOf(req.query.site), file = String(req.query.file || '').slice(0, 120);
+  if (!Buffer.isBuffer(buf) || !buf.length) return bad(res, 'no_file');
+  if (!date || Date.parse(date) > Date.now() + DAY) return bad(res, 'bad_date');
+  if (!(await ready(res))) return;
+  const list = site && (await getList(site));
+  if (!list) return bad(res, 'no_list', 409);
+  let p;
+  try { p = await mk.parse(buf, file); } catch (e) { if (!e.code) console.warn('[models] market', e.message); return bad(res, e.code || 'not_market'); }
+  const sha = crypto.createHash('sha256').update(buf).digest('hex'), old = await getMarket(site, p.channel), block = mk.blockOf(old, date, sha), prev = old ? old.rows : {};
+  const count = (l) => { const ix = mk.indexOf(l, skuOf); return p.rows.map((r) => mk.match({ ...r, link: (prev[r.key] || {}).link }, p.channel, ix, skuOf)); };
+  // 다른 나라 파일을 고른 것 같으면 알린다: SKU 가 똑같은 상품이 다른 나라 목록에 더 많다
+  const same = (l) => { const ix = mk.indexOf(l, skuOf); return p.rows.filter((r) => ix.sku.has(skuOf(r.sku))).length; };
+  let other = '', best = same(list);
+  for (const s of Object.keys((await getIndex()).sites)) if (s !== site) { const n = same(await getList(s)); if (n > best) { best = n; other = s; } }
+  for (const [t, w] of waiting) if (Date.now() - w.at > 30 * 60 * 1000 || waiting.size >= 20) waiting.delete(t);
+  const token = crypto.randomBytes(12).toString('hex');
+  if (!block) waiting.set(token, { by: req.admin.id, at: Date.now(), site, date, file, sha, p, buf });
+  res.json({ token: block ? '' : token, file, site, channel: p.channel, rows: p.rows.length, dup: p.dup, block, was: old ? old.date : '', other, added: p.rows.filter((r) => !prev[r.key]).length, counts: mk.countOf(count(list)) });
+}));
+router.post('/api/v1/admin/models/market/apply', admin, json, wrap(async (req, res) => {
+  const tokens = [...new Set(Array.isArray((req.body || {}).tokens) ? req.body.tokens.map(String) : [])], ws = tokens.map((t) => waiting.get(t));
+  if (!ws.length || ws.some((w) => !w || w.by !== req.admin.id)) return bad(res, 'preview_expired', 410);
+  if (!(await ready(res))) return;
+  await serial(async () => {
+    const made = new Map(), ups = [];
+    for (const w of ws) {
+      const k = w.site + '|' + w.p.channel, old = made.get(k) || (await getMarket(w.site, w.p.channel));
+      if (mk.blockOf(old, w.date, w.sha)) continue;   // 확인한 뒤 다른 사람이 올렸거나, 같은 파일을 두 번 고름
+      await write(`files/${w.sha}.xlsx`, w.buf, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      made.set(k, mk.merge(old, w.site, w.p, w.date, w.file, w.sha));
+      ups.unshift({ kind: w.p.channel, at: Date.now(), by: req.admin.name || req.admin.email, file: w.file, date: w.date, sha: w.sha, sites: { [w.site]: { rows: w.p.rows.length } } });
+    }
+    if (!ups.length) return bad(res, 'nothing_to_apply', 409);
+    const idx = await getIndex(), markets = { ...(idx.markets || {}) };
+    for (const [k, l] of made) { await write(marketName(l.site, l.channel), l); lists.set(k, l); markets[l.site] = { ...(markets[l.site] || {}), [l.channel]: { date: l.date, rows: Object.keys(l.rows).length } }; }
+    const next = { ...idx, markets, uploads: [...ups, ...idx.uploads].slice(0, 200) };
+    await write('index.json', next); index = next;
+    for (const t of tokens) waiting.delete(t);
+    res.json({ ok: true, files: ups.length });
+  });
+}));
+router.get('/api/v1/admin/models/market/rows', admin, wrap(async (req, res) => {
+  if (!(await ready(res))) return;
+  const site = siteOf(req.query.site), list = site && (await getList(site));
+  if (!list) return bad(res, 'not_found', 404);
+  const ch = mk.CHANNELS.includes(req.query.channel) ? req.query.channel : '', status = mk.STATUS.includes(req.query.status) ? req.query.status : '', q = norm(req.query.q);
+  const all = (await marketRows(site, list)).filter((x) => !ch || x.channel === ch);
+  const hit = all.filter((x) => (!status || x.status === status) && (!q || [x.m.pid, x.m.sku, x.m.name].some((v) => norm(v).includes(q))));
+  const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
+  const lg = (id) => { const r = list.rows[id]; return { id, sku: r.sku || '', name: r.name || '' }; };
+  res.json({ site, counts: mk.countOf(all), found: hit.length, page, pages,
+    rows: hit.slice((page - 1) * PAGE, page * PAGE).map((x) => ({ channel: x.channel, key: x.key, pid: x.m.pid, vid: x.m.vid, sku: x.m.sku, name: x.m.name, live: x.m.st ? mk.LIVE.test(x.m.st) : null, date: x.m.seen,
+      status: x.status, why: x.why, lg: x.ids.slice(0, 20).map(lg), by: x.why === 'CONFIRMED' ? x.m.link.by : '' })) });
+}));
+/** 사람이 연결을 확인함: items [{ channel, key, id }] — id 가 없으면 확인을 취소. 지금 후보인 제품만 */
+router.post('/api/v1/admin/models/market/link', admin, json, wrap(async (req, res) => {
+  const b = req.body || {}, site = siteOf(b.site), items = Array.isArray(b.items) ? b.items.slice(0, 1000) : [];
+  await serial(async () => {
+    const list = site && (await getList(site));
+    if (!list || !items.length) return bad(res, 'not_found', 404);
+    const now = new Map((await marketRows(site, list)).map((x) => [x.channel + '|' + x.key, x])), touched = new Map(); let n = 0;
+    for (const it of items) {
+      const x = it && now.get(it.channel + '|' + it.key);
+      if (!x || (it.id ? !skuOf(x.m.sku) || !x.ids.includes(String(it.id)) : !x.m.link)) continue;
+      if (!touched.has(x.channel)) { const l = await getMarket(site, x.channel); touched.set(x.channel, { ...l, rows: { ...l.rows } }); }
+      const { link, ...m } = x.m;
+      touched.get(x.channel).rows[x.key] = it.id ? { ...m, link: { id: String(it.id), sku: skuOf(m.sku), by: req.admin.name || req.admin.email, at: Date.now() } } : m;
+      n++;
+    }
+    if (!n) return bad(res, 'link_changed', 409);
+    for (const [ch, l] of touched) { await write(marketName(site, ch), l); lists.set(site + '|' + ch, l); }
+    res.json({ ok: true, linked: n });
+  });
+}));
+
+module.exports = { router, judge, merge, timeOf, urlOf, pageKey, countOf, HOLD, STAGES, _parser: parser, _reset: () => { index = null; lists.clear(); pending = null; waiting.clear(); } };
