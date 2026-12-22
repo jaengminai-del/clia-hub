@@ -909,6 +909,8 @@ module.exports.slugify = slugify;
 module.exports.crawlingNow = crawlingNow;
 // 미리 크롤(precrawl.js)이 사람의 크롤을 앞지르지 않게 — 사람이 띄운 크롤(대기 · 실행 · 마무리) 수 · 작업 상태
 module.exports.peopleCrawling = () => [...jobs.values()].filter((j) => !j.low && (j.queued || (j.proc && !j.exited) || j.post || j.images === 'pending')).length;
+module.exports.resolvePython = resolvePython;   // LG.com 제품 정보만 가져오기 (admin-lg.js)
+module.exports.CRAWLER_DIR = CRAWLER_DIR;
 module.exports.jobOf = (id) => jobs.get(id);
 module.exports.startCrawl = startCrawl;   // 다시 크롤 중이면 페이지 생성이 기다린다 (server.js /api/ebay-generate, H7)
 module.exports.stripNonContent = stripNonContent;
