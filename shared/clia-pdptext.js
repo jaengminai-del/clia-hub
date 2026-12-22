@@ -1,7 +1,7 @@
 /* clia-pdptext.js — the product text screen for Shopee / Lazada Singapore, shared (2026-12-22)
      bulk 「Write PDP info」 (bulk/bulk-pdptext.js) and the hub's product info text (clia/clia-sgtext.js) give it the data and the saves.
    - 왼쪽 위 토글: One product(제품을 눌러 연다) · Multiple products(체크박스로 고른다). 목록은 제품군별 (벌크는 맨 위에 글 확인 필요)
-   - 오른쪽, 하나: 섹션마다 한 칸. 위 = 사람이 채울 칸(비면 빨강), 아래 초록 = CLIA 가 쓴 글. 엑셀에 이미 있던 글은 흰 칸.
+   - 오른쪽, 하나: 섹션마다 한 칸 (제품 설명은 소제목까지 한 칸). 위 = 사람이 채울 칸(비면 빨강), 아래 초록 = CLIA 가 쓴 글. 엑셀에 이미 있던 글은 흰 칸.
      lg.com 과 숫자가 다른 줄은 빨갛게(숫자를 누르면 그 값으로), 고정 문구는 접어 둔다. 칸은 보이는 자리만 옮긴 것 — 나갈 글의 순서는 그대로다 (안 고치면 한 글자도 안 바뀐다)
    - 오른쪽, 여럿: 섹션 하나(Pre-order · Promotion · Redemption · Note)에 한 번 써서 [Apply]. 새로 들어갈 줄은 굵게 + 표시
    버튼은 오른쪽 위 하나뿐. 쓰다가 다른 제품으로 가면 저장하고 간다. */
@@ -11,7 +11,7 @@
     en: { sub: ['Write PDP info', 'Final Review'], sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' }, search: 'Search model',
       need: 'Text to check', other: 'Other', nDiff: (n) => `${n} different on lg.com`, nNeed: (n) => `${n} ${n === 1 ? 'needs' : 'need'} input`, has: (s) => `${s}: yes`, no: (s) => `${s}: none`, bad: 'Could not read the text',
       next: 'Next', last: 'Final Review', apply: 'Apply', hLg: 'Click a red number to use it', hOk: 'Nothing to check', hAp: 'Approved. A change sends it back to Pending', hNeed: (n) => `${n} left to fill in`,
-      mode: ['One product', 'Multiple products'], gIn: 'Needs your input', gAuto: 'Written by CLIA Agent', gXl: 'From your Excel', gMine: 'Your text', edit: 'Click any text to change it', editLg: 'From LG.com. Click any text to change it', todo: 'Needs input', opt: 'Optional', left: 'Left empty', txt: 'Text',
+      mode: ['One product', 'Multiple products'], gIn: 'Needs your input', gAuto: 'Written by CLIA Agent', gXl: 'From your Excel', gMine: 'Your text', edit: 'Click any text to change it', editLg: 'From LG.com. Click any text to change it', todo: 'Needs input', opt: 'Optional', left: 'Left empty', txt: 'Other text',
       k: { copy: 'Product Description', energy: 'Energy Efficiency', warranty: 'Warranty', features: 'Key Features', returns: 'Return period', fixed: 'Delivery, After Care and disclaimer' }, ph: { energy: 'e.g. 3 ticks', warranty: 'e.g. 2 Years Warranty', features: 'e.g. Smart Inverter Compressor', promotion: 'e.g. FREE $50 voucher' }, retPick: 'Choose 15 or 30 days', days: (n) => `${n} days`, fxL: { d: 'Delivery', a: 'After Care', r: 'Return policy', x: 'Disclaimer' }, fxS: 'Standard text',
       many: (n) => (n ? `${n} ${n === 1 ? 'product' : 'products'} selected` : 'Multiple products'), hPick: 'Select products on the left', pick: 'Select products on the left to add the same text to all of them', gSame: 'Same text for all', applyN: (n) => `Apply to ${n}`, hMany: 'You can undo after applying', hMap: (n) => `${n} approved ${n === 1 ? 'product goes' : 'products go'} back to Pending`,
       where: 'Section', how: 'How', add: 'Add below the current text', rep: 'Replace the current text', text: 'Text', pv: 'Preview', nP: (n) => (n === 1 ? '1 product' : `${n} products`), same: 'Same text', diff: 'Other text', eg: 'e.g.', none: (s) => `No ${s} text`, noTx: '(no text)',
@@ -21,7 +21,7 @@
     ko: { sub: ['Write PDP info', '최종 리뷰'], sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' }, search: '모델명 검색',
       need: '글 확인 필요', other: '기타', nDiff: (n) => `lg.com과 다른 숫자 ${n}`, nNeed: (n) => `입력 필요 ${n}`, has: (s) => `${s} 문구 있음`, no: (s) => `${s} 문구 없음`, bad: '글을 읽지 못했어요',
       next: '다음', last: '최종 리뷰', apply: '적용', hLg: '빨간 숫자를 누르면 그 값으로 바뀝니다', hOk: '확인할 것 없음', hAp: '승인된 제품입니다. 고치면 승인 대기로 돌아갑니다', hNeed: (n) => `채울 칸 ${n}개 남음`,
-      mode: ['하나씩', '여러 제품'], gIn: '입력이 필요해요', gAuto: 'CLIA 에이전트가 썼어요', gXl: '엑셀에 있던 글', gMine: '직접 쓴 글', edit: '글을 눌러 고칠 수 있습니다', editLg: 'LG.com 내용입니다. 글을 눌러 고칠 수 있습니다', todo: '입력 필요', opt: '선택', left: '비워 둠', txt: '글',
+      mode: ['하나씩', '여러 제품'], gIn: '입력이 필요해요', gAuto: 'CLIA 에이전트가 썼어요', gXl: '엑셀에 있던 글', gMine: '직접 쓴 글', edit: '글을 눌러 고칠 수 있습니다', editLg: 'LG.com 내용입니다. 글을 눌러 고칠 수 있습니다', todo: '입력 필요', opt: '선택', left: '비워 둠', txt: '그 밖의 글',
       k: { copy: '제품 설명', energy: '에너지 등급', warranty: '보증 기간', features: '주요 기능', returns: '반품 기간', fixed: '배송, After Care, 고지문' }, ph: { energy: '예: 3 ticks', warranty: '예: 2 Years Warranty', features: '예: Smart Inverter Compressor', promotion: '예: FREE $50 voucher' }, retPick: '15일 또는 30일 선택', days: (n) => `${n}일`, fxL: { d: '배송', a: 'After Care', r: '반품 규정', x: '고지문' }, fxS: '정해진 문구',
       many: (n) => (n ? `제품 ${n}개 선택됨` : '여러 제품'), hPick: '왼쪽에서 제품을 고르세요', pick: '왼쪽에서 제품을 고르면 같은 글을 한꺼번에 넣을 수 있습니다', gSame: '모두에 넣을 글', applyN: (n) => `${n}개에 적용`, hMany: '적용한 뒤 되돌릴 수 있습니다', hMap: (n) => `승인된 ${n}개는 승인 대기로 돌아갑니다`,
       where: '섹션', how: '넣는 방법', add: '기존 문구 아래에 추가', rep: '기존 문구 대신 넣기', text: '넣을 문구', pv: '미리보기', nP: (n) => `${n}개`, same: '같은 문구', diff: '문구가 다름', eg: '예:', none: (s) => `${s} 문구 없음`, noTx: '(문구 없음)',
@@ -42,6 +42,9 @@
   // boxes for what is not in the text yet: the heading that goes with the words · its place among the boxes
   const HEADS = { copy: 'Product Description:', energy: 'Energy Efficiency:', features: 'Key Features:', warranty: 'Warranty Period:', promotion: 'Promotion Details:' };
   const RANK = ['copy', 'energy', 'features', 'warranty', 'returns', 'promotion'];
+  // Only these start a box of their own. Every other heading (Key Features · Design · Picture · Weight …) is part of the product description: one box, bold inside
+  const OWN = /^(?:pre[\s-]?order|promotion|redemption|notes?\b|free (?:services?|gifts?)|warranty)/i;
+  const subHead = (l) => isHead(l) || /^(?:product (?:description|details|features)|key features|design|energy efficiency|specifications?|warranty)$/i.test(flat(l));   // some rows have no ':'
   const keyOf = (h) => { const x = flat(h); return (Object.entries({ copy: /^product description/i, energy: /^energy (?:efficiency|rating)/i, features: /^key features/i, warranty: /^warranty/i, promotion: /^promotion details/i }).find(([, r]) => r.test(x)) || [''])[0]; };
 
   /**
@@ -167,7 +170,7 @@
     function editable(host, s, ph, name) {   // 글 조각 하나 (여러 줄)
       const d = document.createElement('div'); d.className = 'pt-t'; d.spellcheck = true; d.setAttribute('role', 'textbox'); d.setAttribute('aria-multiline', 'true'); d.setAttribute('aria-label', name);
       if (ph) d.dataset.ph = ph;
-      d.textContent = s;
+      d.innerHTML = s.split('\n').map((l) => (subHead(l) ? `<span class="pt-hd">${e(l)}</span>` : e(l))).join('\n');
       try { d.contentEditable = 'plaintext-only'; } catch (_) { d.contentEditable = 'true'; }
       d.addEventListener('input', () => { if (!d.innerText.trim()) d.textContent = ''; head(); });   // empty again → the example shows
       host.appendChild(d); return d;
@@ -178,11 +181,17 @@
       const nt = p.notes || { diff: [] }, mk = p.marks || [];
       for (const l of p.text.split('\n')) {
         const a = at, z = a + l.length; at = z + 1;
-        const fx = p.fixed.some(([x, y]) => a >= x && a < Math.max(y, x + 1)), fk = fx && fixOf(l), h = !fx && isHead(l);
-        if (!cur || cur.fx !== fx || fk || h) { cur = { fx, k: fx ? fk || 'x' : h ? keyOf(l) : '', head: h ? l : null, ls: [], auto: false }; out.push(cur); if (h) { cur.auto = mk.some(([x, y]) => x <= a && y >= z); continue; } }
+        const fx = p.fixed.some(([x, y]) => a >= x && a < Math.max(y, x + 1)), fk = fx && fixOf(l), h = !fx && subHead(l), own = h && OWN.test(flat(l));
+        if (!cur || cur.fx !== fx || fk || own || (h && cur.own)) {
+          const hd = own || (h && /^product description:?$/i.test(flat(l)));   // the box has this name already
+          cur = { fx, own, k: fx ? fk || 'x' : own ? keyOf(l) : 'copy', head: hd ? l : null, ls: [], auto: false }; out.push(cur); if (hd) { cur.auto = mk.some(([x, y]) => x <= a && y >= z); continue; }
+        }
         if (l && mk.some(([x, y]) => x <= a && y >= z)) cur.auto = true;
         cur.ls.push({ l, df: fx ? [] : nt.diff.filter((x) => x.raw === l) });
       }
+      // one box is the product description: the longest. A line before it (Pre-order notice …) or after the fixed text is other text
+      const len = (x) => x.ls.reduce((m, y) => m + y.l.trim().length, 0), cs = out.filter((x) => x.k === 'copy' && len(x)), main = cs.reduce((m, x) => (!m || len(x) > len(m) ? x : m), null);
+      for (const x of cs) if (x !== main && x.head == null) x.k = '';
       return out.map((x) => {
         let n = x.ls.length; while (n && !x.ls[n - 1].l.trim()) n--;
         const tail = x.ls.slice(n).map((y) => y.l), parts = [];
@@ -201,7 +210,7 @@
       if ((draft || o.one) && !list.some((x) => x.k === 'promotion')) add.push('promotion');
       const V = (k) => ({ virt: true, k, head: HEADS[k] || null, parts: [{ ls: [''], df: [] }], tail: null, need: need.has(k) });
       const first = () => { const i = list.findIndex((x) => x.fx); return i < 0 ? list.length : i; };
-      for (const k of ['copy', 'energy', 'features', 'warranty'].filter((x) => add.includes(x))) { const same = list.findIndex((x) => x.k === k); if (same < 0) list.splice(first(), 0, V(k)); else list[same].need = need.has(k); }   // the heading is there, the value is not
+      for (const k of ['copy', 'energy', 'features', 'warranty'].filter((x) => add.includes(x))) { const same = list.findIndex((x) => x.k === k || (k !== 'copy' && x.k === 'copy' && x.ls && x.ls.some((y) => subHead(y.l) && keyOf(y.l) === k))); if (same < 0) list.splice(first(), 0, V(k)); else list[same].need = need.has(k); }   // the heading is there, the value is not
       if (add.includes('promotion')) { const i = list.findIndex((x) => /^pre[\s-]?order/i.test(flat(x.head || ''))); list.splice(i + 1, 0, V('promotion')); }
       if (add.includes('fixed')) list.push(V('fixed'));
 
@@ -211,7 +220,7 @@
         const sec = { k: x.k, head: x.head, tail: x.tail, virt: x.virt, opt: empty, need: x.need, seg: [] }; secs.push(sec);
         if (blank(x)) continue;
         const g = x.fx ? (S.auto ? 'auto' : 'mine') : x.virt || (draft && (!x.auto || x.k === 'promotion')) ? 'in' : x.auto ? 'auto' : 'mine';
-        const name = x.fx ? t.fxL[x.k] : x.virt || (g === 'in' && t.k[x.k]) ? t.k[x.k] || t.sec[x.k] : x.k === 'promotion' ? t.sec.promotion : x.head != null ? flat(x.head).replace(/:$/, '') : t.txt;
+        const name = x.fx ? t.fxL[x.k] : x.virt || x.k === 'copy' || (g === 'in' && t.k[x.k]) ? t.k[x.k] || t.sec[x.k] : x.k === 'promotion' ? t.sec.promotion : x.head != null ? flat(x.head).replace(/:$/, '') : t.txt;
         const c = document.createElement(x.fx ? 'details' : 'div'); c.className = 'pt-f' + (g === 'auto' ? ' pt-au' : '') + (x.fx ? ' pt-fx' : ''); c.dataset.k = x.fx ? 'fx-' + x.k : x.k || 'text';
         c.innerHTML = x.fx ? `<summary><b>${e(name)}</b><span>${e(t.fxS)}</span>${CH}</summary><div class="pt-v"></div>` : `<div class="pt-n"><b>${e(name)}</b><small></small></div><div class="pt-v"></div>`;
         const v = c.querySelector('.pt-v'); sec.box = c; sec.sub = c.querySelector('.pt-n small');

@@ -38,6 +38,7 @@
 .pt-n { padding: 10px 14px; border-inline-end: 1px solid var(--clia-gray-200, #E6E1D6); overflow-wrap: anywhere; } .pt-n b, .pt-n small { display: block; } .pt-n small { font-size: 13px; line-height: 18px; color: var(--clia-gray-600, #6B6B6B); }
 .pt-n small:empty { display: none; } .pt-n small.pt-bad { color: var(--clia-warn); }
 .pt-v { padding: 10px 14px; cursor: text; } .pt-t { white-space: pre-wrap; overflow-wrap: anywhere; outline: 0; min-height: 22px; }
+.pt-t .pt-hd { font-weight: 700; }
 .pt-t:empty::before { content: attr(data-ph); color: #767069; pointer-events: none; }
 .pt-f:focus-within { border-color: var(--clia-gray-900); box-shadow: 0 0 0 1px var(--clia-gray-900); }
 .pt-todo { border-color: var(--clia-warn); } .pt-todo .pt-n small { color: var(--clia-warn); }
