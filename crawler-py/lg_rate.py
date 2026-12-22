@@ -381,7 +381,7 @@ class AssetCache:
         self.max_bytes, self.ttl, self.max_item = max_bytes, ttl, max_item
         self.items: "OrderedDict[str, tuple[float, int, dict, bytes]]" = OrderedDict()
         self.size = 0
-        self.hits = self.misses = 0
+        self.hits = self.misses = self.copies = 0   # copies: 서버가 방금 받아 둔 그림으로 (_server_copy)
         self.inflight: dict[str, asyncio.Future] = {}   # 받는 중인 주소 — 동시에 뜬 캡처 여럿이 같은 파일을 따로 받지 않게
 
     def wants(self, request) -> bool:
@@ -421,6 +421,36 @@ class AssetCache:
             self.size -= len(it[3])
 
 
+async def _server_copy(url: str):
+    """서버가 하루 안에 lg.com 에서 직접 받아 둔 그림 (image-cache.js fresh, 2026-12-22) → (종류, 본문) 또는 None.
+    크롤 · 썸네일 · 슬라이스가 방금 받은 그림을 캡처가 lg.com 에서 또 받지 않게. 서버에 닿지 못하면 None — 평소처럼 lg.com 에서"""
+    from urllib.parse import quote, urlparse as _u
+    base = os.environ.get("CLIA_IMAGE_FRESH")
+    if not base:
+        return None
+    u = _u(base)
+    hdr = f"Host: {u.netloc}\r\nConnection: close\r\n" + (f"x-clia-internal: {os.environ['CLIA_INTERNAL']}\r\n" if os.environ.get("CLIA_INTERNAL") else "")
+
+    async def ask():
+        reader, writer = await asyncio.open_connection(u.hostname, u.port or 80, limit=1 << 20)
+        try:
+            writer.write(f"GET {u.path}?{u.query}{quote(url, safe='')} HTTP/1.1\r\n{hdr}\r\n".encode())
+            await writer.drain()
+            return await reader.read()
+        finally:
+            writer.close()
+    try:
+        raw = await asyncio.wait_for(ask(), 5)
+        head, _, body = raw.partition(b"\r\n\r\n")
+        lines = head.decode("latin-1").split("\r\n")
+        h = {k.strip().lower(): v.strip() for k, _, v in (x.partition(":") for x in lines[1:])}
+        if " 200 " not in lines[0] + " " or not body or len(body) != int(h.get("content-length") or -1) or not h.get("content-type", "").startswith("image/"):
+            return None
+        return h["content-type"], body
+    except Exception:
+        return None
+
+
 async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None = None):
     """high: 사람이 기다리는 캡처 (서버 줄의 high). cache: 정적 파일을 캡처끼리 나눠 쓴다 (AssetCache).
     맥락이 닫히면(캡처가 끝남 · 시간 초과) 자리를 기다리던 요청은 줄에서 빠진다 — 닫힌 캡처의 요청이 초당 상한을 쓰지 않게"""
@@ -457,11 +487,21 @@ async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None 
                     except Exception:
                         pass
                     return
-            cache.misses += 1
             mine = cache.inflight.get(request.url) is None
             if mine:
                 cache.inflight[request.url] = asyncio.get_running_loop().create_future()
             try:
+                got = await _server_copy(request.url) if request.resource_type == "image" else None
+                if got:
+                    cache.copies += 1
+                    h = {"content-type": got[0]}
+                    cache.put(request.url, 200, h, got[1])
+                    try:
+                        await route.fulfill(status=200, headers=h, body=got[1])
+                    except Exception:
+                        pass
+                    return
+                cache.misses += 1
                 await _fetch_store(route, request, cache, high, closed)
             finally:
                 if mine:

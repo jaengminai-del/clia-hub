@@ -3176,7 +3176,7 @@ function fsPython() {
 function fsWorkerProc() {
   if (fsWorker) return fsWorker;
   const { crawlerDir, py } = fsPython();
-  const w = require('child_process').spawn(py, ['fullshot_worker.py'], { cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  const w = require('child_process').spawn(py, ['fullshot_worker.py'], { cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_FRESH: `http://127.0.0.1:${PORT}/api/v1/img-cache/fresh?url=` } });
   let buf = '';
   w.stdout.on('data', (d) => {
     buf += d;

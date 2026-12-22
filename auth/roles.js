@@ -134,7 +134,7 @@ const ROUTES = [
   ['GET', '/api/v1/jobs/:id', 'read'], ['GET', '/api/v1/jobs/:id/stream', 'read'], ['GET', '/api/v1/jobs/:id/ebay-html', 'read'],
   // ── 빌더: 읽기 ──
   ...['/api/v1/content-html', '/api/v1/ebay-html', '/api/v1/listing', '/api/v1/listing-template', '/api/v1/listing-templates', '/api/v1/listing/index', '/api/v1/listing/draft',
-    '/api/v1/listing/shopee', '/api/v1/listing/text', '/api/v1/amazon-features', '/api/v1/product-videos', '/api/v1/video', '/api/v1/video-frames', '/api/v1/img-cache', '/api/v1/img-cache/has',
+    '/api/v1/listing/shopee', '/api/v1/listing/text', '/api/v1/amazon-features', '/api/v1/product-videos', '/api/v1/video', '/api/v1/video-frames', '/api/v1/img-cache', '/api/v1/img-cache/has', '/api/v1/img-cache/fresh',
     '/api/v1/img-thumb', '/api/v1/image-crop', '/api/v1/edits', '/api/v1/edits/list', '/api/v1/bundle/:id', '/api/v1/fullshot', '/api/pcg-vision/progress', '/api/proxy-image', '/api/v1/lg-fetch',
   ].map((p) => ['GET', p, 'read', 'url']),
   ['GET', '/api/v1/sg-text', 'read', 'qreq'], ['POST', '/api/v1/sg-text', 'build', 'body'],   // Product info text, Singapore (sg-listing.js — country=sg only)
