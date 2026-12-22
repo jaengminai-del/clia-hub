@@ -4,6 +4,7 @@ slice-preview.js 가 한 번 띄워 두고 계속 쓴다 (요청마다 파이썬
 stdin 한 줄 = {"id", "src", "dst", "w"[, "q"]} → src 를 폭 w(기본 400)로 줄여 dst(JPEG)에 저장 → stdout 한 줄 {"id", "ok"[, "error"]}
 허브 Feature 썸네일(img-thumb.js, 2026-11-30): "h" 가 있으면 w×h 상자 안에 맞추고, "fmt": "webp" 면 WebP(투명 그대로)로 저장
 "q" (2026-12-02): 품질 (기본 WebP 78 · JPEG 80) — 하나씩 보기용 1000 WebP 는 80
+"loose": true (2026-12-22): 끝이 조금 잘린 그림도 받는다 (open_loose)
 "op": "tiles" (2026-12-09, 벌크 Compare with LG.com): 긴 캡처 src 를 위에서부터 높이 step 씩 잘라 dst-0.webp, dst-1.webp … 로 저장 → {"id", "ok", "n", "w", "h"}
 "op": "sharp" (2026-12-03, PDP Clinic · archive.js): src 를 원래 크기로 디코드해 {"id", "ok", "w", "h", "sharp", "n"} (img_sharpness.py) — 파일은 만들지 않는다
 """
@@ -11,7 +12,32 @@ import json
 import os
 import sys
 
-from PIL import Image
+from PIL import Image, ImageFile
+
+
+def open_loose(src):
+    """끝이 조금 잘린 그림 (판매처 원본이 원래 그런 경우 — 브라우저는 그대로 보여 준다)도 읽는다. "loose": true 인 일만 (경쟁사 콘텐츠 올리기).
+    아래쪽 10% 넘게 한 색으로만 채워졌으면 많이 잘린 것으로 보고 원래 오류를 낸다 — 반쪽 그림을 조용히 저장하지 않게."""
+    im = Image.open(src)
+    try:
+        im.load()
+        return im
+    except OSError as e:
+        if "truncated" not in str(e):
+            raise
+        im.close()
+        ImageFile.LOAD_TRUNCATED_IMAGES = True
+        try:
+            im = Image.open(src)
+            im.load()
+        finally:
+            ImageFile.LOAD_TRUNCATED_IMAGES = False
+        tail = im.convert("RGB").crop((0, im.height - max(1, im.height // 10), im.width, im.height))
+        if all(hi - lo <= 2 for lo, hi in tail.getextrema()):
+            im.close()
+            raise e
+        return im
+
 
 for line in sys.stdin:
     line = line.strip()
@@ -40,7 +66,7 @@ for line in sys.stdin:
         h = max(80, min(1000, int(job["h"]))) if job.get("h") else None
         webp = job.get("fmt") == "webp"
         q = max(40, min(95, int(job.get("q") or (78 if webp else 80))))
-        with Image.open(job["src"]) as im:
+        with (open_loose(job["src"]) if job.get("loose") else Image.open(job["src"])) as im:
             im.seek(0)   # 움직이는 GIF · WebP 는 첫 장
             alpha = im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info)
             if webp and alpha:

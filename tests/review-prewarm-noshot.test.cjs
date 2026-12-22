@@ -86,5 +86,5 @@ test('prewarm skips a crawl with no sections left (lg.com shows no features) —
   put({ sections: [] });
   assert.equal(emptyCrawl(slug), false, 'an empty crawl that was not hidden is a crawl problem — keep showing it');
   const src = fs.readFileSync(path.join(__dirname, '..', 'review.js'), 'utf8');
-  assert.match(src, /if \(state !== 'stale' && !refill && emptyCrawl\(p\.slug\)\) continue;/);
+  assert.match(src, /if \(!refill && emptyCrawl\(p\.slug\)\) continue;/, 'also when an older prepared record exists (stale)');
 });

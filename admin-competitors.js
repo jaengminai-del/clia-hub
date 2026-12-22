@@ -126,15 +126,19 @@ let syncing = null;
 const md5 = (buf) => crypto.createHash('md5').update(buf).digest('hex');
 async function pullItems() {
   if (!store.enabled()) return;
-  const remote = await store.listRemote(PREFIX + 'items/');
-  for (const [key, meta] of remote) {
-    const m = /^competitors\/items\/([^/]+)\.json$/.exec(key);
-    if (!m || !okId(m[1])) continue;
-    const abs = absOf(itemRel(m[1]));
-    if (fs.existsSync(abs) && (meta.etag.includes('-') || md5(fs.readFileSync(abs)) === meta.etag)) continue;
-    const b = await store.getBuffer(key).catch(() => null);
-    if (b && b.length) writeLocal(itemRel(m[1]), b);
-  }
+  const todo = [...await store.listRemote(PREFIX + 'items/')];
+  // 16개씩 함께 받는다 (2026-12-22): 한 개씩 차례로 받았다 — 재배포 뒤 첫 목록이 32초 걸린 주된 까닭으로 본다 (12-21 운영)
+  const next = async () => {
+    for (let e; (e = todo.shift());) {
+      const [key, meta] = e, m = /^competitors\/items\/([^/]+)\.json$/.exec(key);
+      if (!m || !okId(m[1])) continue;
+      const abs = absOf(itemRel(m[1]));
+      if (fs.existsSync(abs) && (meta.etag.includes('-') || md5(fs.readFileSync(abs)) === meta.etag)) continue;
+      const b = await store.getBuffer(key).catch(() => null);
+      if (b && b.length) writeLocal(itemRel(m[1]), b);
+    }
+  };
+  await Promise.all(Array.from({ length: 16 }, next));
 }
 function readLocalIndex() {
   const out = new Map(), dir = absOf('items');
@@ -420,7 +424,7 @@ async function putImage(id, name, buf, kindQ) {
     const src = path.join(tmp, `src.${fmt}`), full = path.join(tmp, 'full.jpg'), th = path.join(tmp, 'thumb.jpg');
     fs.writeFileSync(src, buf);
     // 가로 기준 · 비율 그대로 · 키우지 않음 (preview_worker.py: h 가 없으면 가로만 보고, 원본보다 크게 만들지 않는다)
-    await Promise.all([api.resize({ src, dst: full, w: K.full, q: Q_FULL }), api.resize({ src, dst: th, w: K.thumb, q: Q_THUMB })]);
+    await Promise.all([api.resize({ src, dst: full, w: K.full, q: Q_FULL, loose: true }), api.resize({ src, dst: th, w: K.thumb, q: Q_THUMB, loose: true })]);
     const fb = fs.readFileSync(full), tb = fs.readFileSync(th), fd = jpegSize(fb), td = jpegSize(tb);
     await save(imgRel(id, name, 'full'), fb, 'image/jpeg');
     await save(imgRel(id, name, 'thumb'), tb, 'image/jpeg');
@@ -534,7 +538,8 @@ router.put('/api/v1/admin/competitors/items/:id/images/:name', gate, withId, wit
     res.json({ ok: true, id: req.params.id, name: req.imgName, file: `images/${req.params.id}/${req.imgName}.jpg`, ...r });
   } catch (e) {
     console.warn('[competitors] 이미지 실패', clean(e));
-    bad(res, /preview|PIL|cannot identify/i.test(e.message) ? 'bad_image' : 'store_failed', /preview|PIL|cannot identify/i.test(e.message) ? 415 : 502);
+    const broken = /preview|PIL|cannot identify|truncated|broken/i.test(e.message);   // 그림이 깨졌으면 415 — 502 는 「저장소 문제」 뜻인데 깨진 그림도 502 로 답했다 (2026-12-22)
+    bad(res, broken ? 'bad_image' : 'store_failed', broken ? 415 : 502);
   }
 });
 router.get('/api/v1/admin/competitors/items/:id/images/:name', gate, withId, withName, async (req, res) => {
