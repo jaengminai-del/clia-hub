@@ -33,9 +33,11 @@ ENV NODE_ENV=production \
     PORT=3001 \
     CRAWLER_PYTHON=python3 \
     PYTHONIOENCODING=utf-8 \
-    GOOGLE_GENAI_API_VERSION=beta
+    GOOGLE_GENAI_API_VERSION=beta \
+    TINI_SUBREAPER=1
 EXPOSE 3001
 
 # tini 를 PID 1 로: node 는 PID 1 일 때 고아 자식(Chromium 등)을 거두지 않아 좀비가 쌓인다
+#   Railway 에서는 tini 가 PID 2 로 떠서 고아를 거두지 못했다 (시작 로그의 경고) → 위 TINI_SUBREAPER=1 로 거두게 한다
 ENTRYPOINT ["/usr/bin/tini", "--", "./docker-entrypoint.sh"]
 CMD ["node", "server.js"]

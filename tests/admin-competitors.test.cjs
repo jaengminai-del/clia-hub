@@ -145,6 +145,23 @@ test('list rebuilds from the bucket after a redeploy (local copy gone)', async (
   assert.equal(list.json.items[0].id, ID);
 });
 
+test('list after a redeploy: items come from the bucket several at a time, not one by one (2026-12-22)', async (t) => {
+  const { call, bucket } = await setup(t);
+  for (let i = 0; i < 40; i++) bucket.set(`competitors/items/${ID}-${i}.json`, Buffer.from(JSON.stringify({ ...ITEM, id: `${ID}-${i}` })));
+  let now = 0, most = 0;
+  cstore.getBuffer.mock.mockImplementation(async (k) => { if (/\/items\//.test(k)) { most = Math.max(most, ++now); await new Promise((r) => setTimeout(r, 5)); now--; } return bucket.get(k) || null; });
+  const list = await call('GET', '/api/v1/admin/competitors/items', { token: TOKEN });
+  assert.equal(list.json.count, 40);
+  assert.equal(most, 16);
+});
+
+test('image upload: a broken picture is 415 (do not send it again), not 502 (2026-12-22)', async (t) => {
+  const { call } = await setup(t);
+  t.mock.method(comp, 'resize', async () => { throw new Error('image file is truncated (9 bytes not processed)'); });
+  const r = await call('PUT', `/api/v1/admin/competitors/items/${ID}/images/g02`, { token: TOKEN, body: png(20, 20) });
+  assert.equal(r.status, 415);
+});
+
 test('image upload: width-based, aspect kept, never enlarged — PDP thumb 360 / full 1200, module 960 / 1600, full page 1080 / 1440; JPEG q ≥ 82', async (t) => {
   const { call, bucket, admin } = await setup(t);
   const P = `/api/v1/admin/competitors/items/${ID}/images`;

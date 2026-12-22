@@ -584,7 +584,7 @@ function prewarm() {
       if (state === 'none' || state === 'stale' || state === 'error' || refill) {
         // 크롤에 섹션이 하나도 없는 제품(lg.com 이 기능 섹션을 보여 주지 않아 lg-visibility 가 모두 숨김 · 스펙도 없음)은 미리 준비하지 않는다 (2026-12-19).
         //   준비해도 늘 「crawl has no page sections」 로 실패한다 — 재배포마다 15개가 실패 로그를 남기며 다시 돌았다. 다시 크롤하면 crawled_at 이 바뀌어 그때 다시 본다
-        if (state !== 'stale' && !refill && emptyCrawl(p.slug)) continue;
+        if (!refill && emptyCrawl(p.slug)) continue;   // 예전에 준비해 둔 기록이 있어도(stale) 같은 크롤로는 늘 실패한다 — 6시간마다 다시 돌던 TH 2개 (2026-12-22)
         enqueue(p.slug, ch, { existingOnly: PREWARM_EXISTING_ONLY }, true); n++;
         if (refill) refills++;
         continue;
