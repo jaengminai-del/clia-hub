@@ -78,39 +78,64 @@ body.mk-pdp .clia-page-body{padding:0;height:calc(100vh - 64px)}
 .pv :focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:1px}
 @media (max-width:1240px){.pv-bar{flex-wrap:wrap}.pv-bar .sp{display:none}.pv-g{grid-template-columns:176px minmax(0,1fr) 264px}}
 @media (max-width:760px){body.mk-pdp{overflow:auto}body.mk-pdp .clia-page-body{height:auto;padding:0}.pv-g{display:flex;flex-direction:column}.pv-c{height:70vh}.pv-l,.rw-cm{border:0}}
-.rw-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
-.rw-tabs button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 16px;border:1px solid var(--clia-gray-200);border-radius:999px;background:#fff;font:600 14px var(--clia-font);color:var(--clia-gray-900);cursor:pointer}
-.rw-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 20px;border-bottom:1px solid var(--clia-gray-200)}
-.rw{display:grid;grid-template-columns:112px minmax(0,1fr) 288px;height:max(480px,calc(100vh - 330px))}
-.rw-th{padding:12px;border-right:1px solid var(--clia-gray-200);overflow:auto;display:flex;flex-direction:column;gap:8px}
-.rw-th button{flex:none;display:block;width:100%;padding:6px;border:1px solid var(--clia-gray-200);border-radius:10px;background:#fff;text-align:left;font:500 12px/1.35 var(--clia-font);color:var(--clia-gray-700);cursor:pointer;overflow-wrap:anywhere}
-.rw-th img{display:block;width:100%;height:56px;object-fit:contain;background:var(--clia-gray-50);border-radius:6px;margin-bottom:4px}
-.rw-cv{background:var(--clia-gray-100);overflow:auto;display:flex;flex-direction:column;min-width:0}
-.rw-tools{position:sticky;top:0;left:0;z-index:2;display:flex;justify-content:center;padding:12px;pointer-events:none}
-.rw-tools>div{pointer-events:auto;display:flex;gap:4px;padding:4px;background:#fff;border:1px solid var(--clia-gray-200);border-radius:999px;box-shadow:var(--clia-shadow)}
-.rw-tools button{height:32px;padding:0 14px;border:0;border-radius:999px;background:none;font:600 13px var(--clia-font);color:var(--clia-gray-700);cursor:pointer}
-.rw-tools button[aria-pressed="true"]{background:var(--clia-gray-900);color:#fff}
-.rw-pics{margin:auto;padding:12px 16px 16px;width:100%;box-sizing:border-box;display:flex;gap:20px;justify-content:center;align-items:flex-start}.rw-pics.col{flex-direction:column;align-items:center}
-.rw-pics figure{margin:0;min-width:0}.rw-pics .mk-shot{display:block;max-width:none}.rw-pics .mk-shot.draw{touch-action:none}
-.rw-pics .mk-art-img{width:100%;border-radius:0;user-select:none}
 .rw-cm{border-left:1px solid var(--clia-gray-200);display:flex;flex-direction:column;min-height:0}
 .rw-cm .ls{flex:1;overflow:auto;padding:0 16px 16px;display:flex;flex-direction:column;gap:8px}
 .rw-cm .hd{padding:16px 16px 10px;margin:0}
 .rw-cm .mk-file{justify-content:flex-start;align-items:flex-start;flex:none}.rw-cm .mk-file[data-cm]{cursor:pointer}.rw-cm .mk-file.on{border-color:var(--clia-gray-900)}
-.rw-new{padding:12px 16px;border-top:1px solid var(--clia-gray-200);display:flex;flex-direction:column;gap:8px}
-.rw-new textarea{height:76px;padding:10px 12px;resize:vertical;line-height:1.45}
-.rw-new div{display:flex;gap:8px}
 .rw-more{margin-top:16px}.rw-more summary{padding:16px 20px;font:600 14px var(--clia-font);cursor:pointer}.rw-more[open] summary{border-bottom:1px solid var(--clia-gray-200)}
-.rw :focus-visible,.rw-tabs :focus-visible,.rw-more summary:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
-@media (max-width:1100px){.rw{grid-template-columns:minmax(0,1fr);height:auto}.rw-th{flex-direction:row;border-right:0;border-bottom:1px solid var(--clia-gray-200)}.rw-th button{width:104px}.rw-cv{min-height:260px}.rw-cm{border-left:0;border-top:1px solid var(--clia-gray-200)}.rw-pics{padding:12px}}
+.rw-more summary:focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
+/* New request (2026-12-22): one column, the section name on the left, its fields on the right. Send stays at the bottom of the screen */
+.nr{max-width:1080px}
+.nr-sec{display:grid;grid-template-columns:220px minmax(0,1fr);gap:40px;padding:32px 0;border-top:1px solid var(--clia-gray-200)}.nr-sec:first-of-type{border-top:0;padding-top:16px}
+.nr-sec h3,.cr h3{font:600 16px/24px var(--clia-font);margin:0}.nr-sec h3+p{margin:4px 0 0;font:400 14px/20px var(--clia-font);color:var(--clia-gray-500)}
+.nr-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 16px}.nr-g .w2{grid-column:span 2}.nr-per{display:flex;align-items:center;gap:8px}.nr-per .clia-input{flex:1;min-width:0}
+.nr-sec .clia-field label{font:600 14px/20px var(--clia-font);color:var(--clia-gray-900)}.nr-sec .clia-field .mk-muted{font-weight:400;font-size:14px}
+.nr-sec textarea.clia-input{height:auto;padding:12px 14px;resize:vertical;line-height:1.45}
+.mk-box{background:#fff;border:1px solid var(--clia-gray-200);border-radius:var(--clia-radius);overflow:hidden}
+.nr-ct{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:16px;align-items:center;min-height:60px;padding:8px 16px;border-top:1px solid var(--clia-gray-100);font-size:14px}.nr-ct:first-child{border-top:0}
+.nr-ct label{display:flex;align-items:center;gap:12px;cursor:pointer}.nr-ct small{display:block;font:400 12px/16px var(--clia-font);color:var(--clia-gray-500)}.nr-ct .clia-input{height:36px}.nr-ct.off{color:var(--clia-gray-500)}
+.nr-add{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}.nr-add textarea{flex:1;min-height:44px}.nr-add .clia-btn{height:44px}
+.nr-scroll{max-height:560px;overflow:auto}.nr-t{width:100%;border-collapse:collapse;font-size:14px}
+.nr-t th{position:sticky;top:0;z-index:1;padding:10px 8px;text-align:left;white-space:nowrap;font:600 12px/16px var(--clia-font);color:var(--clia-gray-500);background:var(--clia-gray-50)}
+.nr-t td{padding:8px;border-top:1px solid var(--clia-gray-100)}.nr-t :is(th,td):first-child{padding-left:16px}.nr-t .clia-input{height:36px;width:120px}
+.nr-p{display:flex;align-items:center;gap:12px;min-width:220px}.nr-p small{display:block;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 12px/16px var(--clia-font);color:var(--clia-gray-500)}
+.mk-pimg{flex:none;width:48px;height:48px;border-radius:6px;background:var(--clia-gray-50)}.mk-pimg.has{background:#fff}.mk-pimg img{display:block;width:100%;height:100%;object-fit:contain}
+.nr-t tr.bad .nr-p b{color:var(--clia-tone-red-fg)}
+.mk-foot{position:fixed;left:200px;right:0;bottom:0;z-index:150;display:flex;align-items:center;gap:12px;min-height:72px;box-sizing:border-box;padding:12px 40px;background:#fff;border-top:1px solid var(--clia-gray-200);font:400 14px/20px var(--clia-font);color:var(--clia-gray-500)}
+.mk-foot b{color:var(--clia-gray-900);font-weight:600}.mk-foot .tx{flex:1;min-width:0}.mk-foot .clia-btn{flex:none}.mk-foot .clia-err{margin:0}
+.mk-hasfoot{padding-bottom:96px}
+/* Review (2026-12-22): one row is one campaign; opened, all its contents are on one page */
+.nr .clia-page-hd h2,.cr-list .clia-page-hd h2{font:700 32px/40px var(--clia-font)}
+.cr-sub{margin:8px 0 0;font:400 14px/20px var(--clia-font);color:var(--clia-gray-500)}.cr-g{margin-top:32px}.cr-g>h3{margin-bottom:12px}
+.cr-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(400px,480px) 80px 96px;gap:24px;align-items:center;padding:20px 24px;border-top:1px solid var(--clia-gray-100);font-size:14px;color:inherit;text-decoration:none}.cr-row:first-child{border-top:0}.cr-row:hover{background:var(--clia-gray-50)}
+.cr-row small{display:block;font:400 12px/16px var(--clia-font);color:var(--clia-gray-500)}.cr-row>.nm{min-width:0;overflow-wrap:anywhere}.cr-row .nm b{font:600 16px/24px var(--clia-font)}.cr-row .nm small{font-size:14px;line-height:20px}
+.cr-ks{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.cr-ks .clia-chip{margin-top:4px}.cr-row>.go{text-align:right}
+.cr-hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.cr-hd h2{margin:0;overflow-wrap:anywhere;font:700 32px/40px var(--clia-font)}
+.cr-info{margin-top:12px}.cr-info summary{width:max-content;font:600 14px/20px var(--clia-font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.cr-info[open] summary{margin-bottom:12px}
+.cr-ps{display:flex;flex-wrap:wrap;gap:8px 24px;margin-top:16px;font-size:13px}.cr-ps a{color:inherit}
+.cr{display:grid;grid-template-columns:184px minmax(0,1fr) 288px;gap:24px;margin-top:24px;align-items:start}
+.cr-nav,.cr-cm{position:sticky;top:88px}
+.cr-nav button{display:block;width:100%;padding:12px;border:1px solid transparent;border-radius:10px;background:none;text-align:left;font:600 14px/20px var(--clia-font);color:var(--clia-gray-900);cursor:pointer}.cr-nav button:hover{background:#fff}.cr-nav button.on{background:#fff;border-color:var(--clia-gray-300)}
+.cr-nav button>span{color:var(--clia-gray-500);font-weight:400}.cr-nav .clia-chip{display:flex;width:max-content;margin-top:6px}
+.cr-s{scroll-margin-top:88px;margin-bottom:24px}.cr-s>header{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;min-height:68px;box-sizing:border-box;padding:12px 20px}.cr-s>header .ac{display:flex;align-items:center;gap:12px;margin-left:auto}.cr-s .clia-select{width:130px;height:36px}
+.cr-s .bd{padding:20px;border-top:1px solid var(--clia-gray-200);display:flex;flex-direction:column;gap:20px}.cr-s .bd.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.cr-s .bd.cmp{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.cr-s figure{margin:0;min-width:0}.cr-s figcaption{display:flex;gap:8px;margin-top:8px;font:400 12px/16px var(--clia-font);color:var(--clia-gray-500);overflow-wrap:anywhere}.cr-s figcaption a{margin-left:auto;flex:none;color:inherit}
+.cr-s .mk-shot{display:block;max-width:none}.cr-s .mk-shot.draw{touch-action:none}.cr-s .mk-art-img{box-sizing:border-box;width:100%;user-select:none}
+.cr-pdp{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--clia-gray-200);border-radius:10px;color:inherit;text-decoration:none;font-size:14px;min-width:0}.cr-pdp:hover{border-color:var(--clia-gray-900)}.cr-pdp b{display:block;overflow-wrap:anywhere}.cr-pdp .mk-pimg{width:64px;height:64px}.cr-pdp small{font:400 12px/16px var(--clia-font);color:var(--clia-gray-500)}
+.cr-cm{display:flex;flex-direction:column;max-height:calc(100vh - 184px);box-sizing:border-box}.cr-cm>.hd{display:flex;align-items:center;gap:8px;padding:12px 16px;flex-wrap:wrap}.cr-cm>.hd h3{flex:1;white-space:nowrap}
+.cr-cm .pv-seg{height:32px}.cr-cm .pv-seg button{padding:0 10px;font-size:12px}.cr-cm .ls{overflow:auto}
+.cr-c{display:flex;gap:10px;padding:12px 16px;border-top:1px solid var(--clia-gray-100);font:400 14px/20px var(--clia-font)}.cr-c[data-cm]{cursor:pointer}.cr-c.on{background:var(--clia-gray-50)}.cr-c>div{flex:1;min-width:0;overflow-wrap:anywhere}.cr-c b,.cr-c small{display:block}.cr-c small{font:400 12px/16px var(--clia-font);color:var(--clia-gray-500)}
+.cr-c textarea{width:100%;height:88px;box-sizing:border-box;margin:8px 0;padding:8px 12px;resize:vertical;line-height:1.45}.cr-cm .cr-old{margin:0;padding:12px 16px;border-top:1px solid var(--clia-gray-200)}
+:is(.cr,.cr-info,.cr-row):focus-visible,:is(.cr,.cr-info) :focus-visible{outline:2px solid var(--clia-gray-900);outline-offset:2px}
+@media (max-width:1180px){.cr{grid-template-columns:minmax(0,1fr) 272px}.cr-nav{position:static;grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}.cr-nav button{width:auto}.cr-row{grid-template-columns:minmax(0,1fr) 72px 88px}.cr-ks{grid-row:2;grid-column:1/-1}}
+@media (max-width:760px){.mk-foot{left:0;padding:12px 16px;flex-wrap:wrap}.mk-foot .tx{flex:1 0 100%}.mk-hasfoot{padding-bottom:140px}.nr-sec{grid-template-columns:minmax(0,1fr);gap:16px}.nr-g{grid-template-columns:minmax(0,1fr)}.nr-g .w2{grid-column:auto}.nr-ct{grid-template-columns:minmax(0,1fr) 150px}.cr{grid-template-columns:minmax(0,1fr)}.cr-cm{position:static;max-height:none}.cr-row{padding:16px}.cr-ks{grid-template-columns:repeat(2,minmax(0,1fr))}.cr-s{scroll-margin-top:128px}}
 .mk-pad{padding:20px}
 .mk-label{margin:0 0 12px;font-size:12px;font-weight:600;color:var(--clia-gray-500);letter-spacing:.06em;text-transform:uppercase}
 .mk-muted{color:var(--clia-gray-500);font-size:13px}
 .mk-note{font-size:12px;color:var(--clia-gray-500)}
-.mk-pick{display:flex;gap:10px;align-items:flex-start;padding:14px;border:1px solid var(--clia-gray-200);border-radius:var(--clia-radius);background:#fff;font-size:14px;cursor:pointer}
-.mk-pick.on,.mk-sel{border-color:var(--clia-brand);box-shadow:0 0 0 3px var(--clia-brand-soft)}
+.mk-sel{border-color:var(--clia-brand);box-shadow:0 0 0 3px var(--clia-brand-soft)}
 .mk-tile{display:flex;flex-direction:column;gap:8px;padding:16px;cursor:pointer}
-.mk-grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .mk-kvrow{display:flex;flex-wrap:wrap;gap:32px;align-items:center;margin:0}
 .mk-kvrow dt{font-size:12px;color:var(--clia-gray-500);margin:0 0 4px}.mk-kvrow dd{margin:0;font-size:14px;font-weight:700}
 .mk-ptag{display:inline-flex;background:var(--clia-gray-100);color:var(--clia-gray-600);border-radius:999px;padding:3px 10px;font-size:12px}
@@ -246,7 +271,7 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .mk-brief{white-space:pre-wrap;font-size:14px;line-height:1.55;color:var(--clia-gray-900);margin:0}
 .mk-brief-empty{color:var(--clia-gray-500);font-size:14px}
 .mk-refs{display:flex;flex-direction:column;gap:4px;margin-top:10px}.mk-refs a{font-size:13px;color:var(--clia-brand);word-break:break-all}
-.mk-pickd{display:flex;flex-direction:column;gap:6px}.mk-pickd .mk-pick{flex:1}.mk-role[hidden]{display:none!important}.mk-pickd .clia-input{height:34px;font-size:13px}
+.mk-role[hidden]{display:none!important}
 .mk-bell{position:relative;width:36px;height:36px;border-radius:50%;border:1px solid var(--clia-gray-200);background:#fff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .mk-bell svg{width:18px;height:18px;fill:none;stroke:var(--clia-gray-700);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mk-bell b{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--clia-brand);color:#fff;font-size:12px;line-height:18px;text-align:center}
@@ -286,7 +311,7 @@ body.mk-contents .mk-drawer .mk-drop{padding:var(--clia-space-4);font:400 var(--
 .hm-cms .wh{flex:0 0 30%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--clia-gray-500)}.hm-cms .wh b{color:var(--clia-gray-900);font-weight:600}
 .hm-cms .tx{flex:1;min-width:0;overflow-wrap:anywhere}.hm-cms .mk-file .clia-btn.sm{flex:none;min-width:112px}
 .hm-table td.hm-none{height:120px;text-align:center;color:var(--clia-gray-500);font:400 var(--clia-text-md) var(--clia-font)}
-@media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}.mk-grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){.mk-bgrid,.mk-two{grid-template-columns:1fr}}
 /* Phones (2026-12-22): the menu is a row under the header (shared/clia-nav.js), so everything here gets the full width */
 @media (max-width:760px){
 .st-hd,.clia-page-hd{flex-wrap:wrap}.st-hd h2{font:700 24px/32px var(--clia-font)}
@@ -321,10 +346,10 @@ body.mk-full .clia-rail{display:none}
 {
 const $ = id => document.getElementById(id);
 const KINDS = {
-  shopinshop: { label: 'Shop-in-shop', hint: 'Page PNGs or ZIP' },
-  gallery: { label: 'Gallery', hint: '1200×1200 per product' },
-  banner: { label: 'Banner', hint: 'PC 1200×300 · MO 702×320' },
-  pdp: { label: 'PDP', hint: 'PDP images per product' },
+  shopinshop: { label: 'Shop-in-shop', hint: 'Page PNGs or ZIP', ask: 'Store front page' },
+  gallery: { label: 'Gallery', hint: '1200×1200 per product', ask: '1200×1200 · one per product' },
+  banner: { label: 'Banner', hint: 'PC 1200×300 · MO 702×320', ask: 'PC 1200×300 · Mobile 702×320' },
+  pdp: { label: 'PDP', hint: 'PDP images per product', ask: 'Product detail page · one per product' },
 };
 const BUILDERS = {
   gallery: { title: 'Gallery Builder', obs: 'thumbnail', nav: 'Thumbnail Builder', obsName: 'Thumbnail Builder · Product Card / Bulk' },
@@ -424,20 +449,13 @@ function role() {
 }
 // Requester who can review: Contents is the Review page for them (2026-12-22) — each kind on its own screen, from the menu
 const reviewer = () => !!ME && ME.canRequest && role() === 'requester';
-function cstat(c) {
-  const v = Object.values(c.contents).map(x => x.status), n = v.length, ok = v.filter(s => s === 'approved').length;
-  if (ok === n) return ['Approved', 'rv-c-approved', ok, n];
-  if (v.includes('changes')) return ['Changes requested', 'rv-c-changes', ok, n];
-  if (v.some(s => s === 'not_started' || s === 'in_progress')) return ['In production', 'rv-c-prog', ok, n];
-  return ['In review', 'rv-c-pending', ok, n];
-}
 function count(st) { let n = 0; LIST.forEach(c => Object.values(c.contents).forEach(x => { if (st.includes(x.status)) n++; })); return n; }
 
 /* ── 틀 ── */
 // 왼쪽 메뉴 = shared/clia-nav.js (모든 화면 같음). Home 숫자 = 지금 할 일 (요청자: 내가 검토할 것 · 제작자: 만들 것 · 고칠 것)
 function railItems() {
   const n = !ME ? 0 : role() === 'requester' ? (ME.canRequest ? homeList().reduce((a, c) => a + Object.values(c.contents).filter(x => x.status === 'in_review').length, 0) : 0) : count(CliaStatus.mine('producer'));   // = Home 의 Needs you 칸 (콘텐츠 수)
-  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts'), reviewer: reviewer() }, subBadges: ME ? CliaNav.toReview({ me: ME, campaigns: LIST }) : {}, badges: { home: n }, user: !!ME && !DEMO };
+  return { show: { clinic: DEMO || (CAPS.includes('archive.read') && !NOCORP), admin: !DEMO && CAPS.includes('accounts'), reviewer: reviewer() }, badges: { home: n, contents: reviewer() ? CliaNav.toReview({ me: ME, campaigns: LIST }) : 0 }, user: !!ME && !DEMO };
 }
 // Contents 서브 항목 키 = 빌더 종류. PDP 는 빌더 칸 없이 /clia/ 하나 (2026-12-17 장혁님: PDP builder 없앰)
 const navSub = r => r[0] === 'b' ? r[1] : null;
@@ -460,21 +478,6 @@ function chrome(route) {
 }
 
 /* ── 지금 할 일 한 줄 (2026-12-16 장혁님 3번: 화면이 다음 행동을 하나로 말해 준다) ── */
-function nextReq(c) {   // 요청자
-  const ks = Object.keys(c.contents), st = ks.map(k => c.contents[k].status), p = esc(c.producer || 'producer');
-  const rev = ks.filter(k => c.contents[k].status === 'in_review');
-  if (st.every(x => x === 'approved')) return { tone: 'ok', t: 'Approved. Nothing to do.' };
-  if (rev.length) return { tone: 'act', t: `${rev.length} ready for your review`, sub: rev.map(k => KINDS[k].label).join(' · '), btn: ['Review', '#review/' + c.id] };
-  if (st.includes('changes')) return { t: `Changes sent to ${p}. Nothing to do now.`, sub: 'Next: you review again when they resend.' };
-  return { t: `Sent to producer (${p}). Nothing to do now.`, sub: 'Next: you review here when they send it.' };
-}
-/* 계정 권한에 따라 (2026-12-17 장혁님): 매니저 = 내 것은 "your review", 남의 것도 검토 가능 · 뷰어 = 보기만 (버튼 없음) */
-function nextFor(c) {
-  const n = { ...nextReq(c) };
-  if (!ME.canRequest) { n.t = n.t.replace('ready for your review', 'in review').replace(/ Nothing to do now\.$/, ''); n.tone = n.tone === 'act' ? '' : n.tone; delete n.btn; if (n.sub && n.sub.startsWith('Next: you')) delete n.sub; }
-  else if (!c.mine) n.t = n.t.replace('ready for your review', 'ready for review');
-  return n;
-}
 // Ready to send, by the same rule as the builder's Send button: every slot made and no wrong size
 function madeAll(c, k) {
   const ct = c.contents[k], d = ct.draft; if (!d.length || ['in_review', 'approved'].includes(ct.status)) return false;
@@ -585,7 +588,7 @@ function vHome() {
    지금 상태 한 줄(nextReq) · 진행 막대(콘텐츠별 색) · 콘텐츠마다 상태 · 마감 · 최근 버전 · 마지막 활동 */
 const SEG = { approved: '#22a05a', in_review: 'var(--clia-brand)', changes: '#E8A13A', in_progress: 'var(--clia-gray-500)', not_started: 'var(--clia-gray-200)' };
 /* ── 요청자: 새 캠페인 ── */
-function newDraft() { return { name: '', corp: (ME.corps || [])[0] || '', market: 'Shopee + Lazada', producer: '', start: '', end: '', reviewBy: '', dues: {}, perDue: false, brief: '', refsTxt: '', cols: [], products: [], kinds: { shopinshop: true, gallery: true, banner: true, pdp: true } }; }
+function newDraft() { return { name: '', corp: (ME.corps || [])[0] || '', market: 'Shopee + Lazada', producer: '', start: '', end: '', reviewBy: '', dues: {}, brief: '', refsTxt: '', cols: ['Regular price', 'Sale price'], products: [], kinds: { shopinshop: true, gallery: true, banner: true, pdp: true } }; }
 const refsOf = t => [...new Set(String(t || '').split(/\s+/).filter(u => /^https:\/\/\S+$/i.test(u)))].slice(0, 10);
 const dueOf = (d, k) => d.dues[k] || d.reviewBy;   // 콘텐츠 마감 — 따로 안 고르면 「Contents due」
 function guessCat(s) { s = s.toLowerCase(); return /tv|oled|qned/.test(s) ? 'TV' : /wash|wm/.test(s) ? 'Washer' : /refri|rf|fridge/.test(s) ? 'Refrigerator' : /air|ac/.test(s) ? 'Air conditioner' : ''; }
@@ -594,44 +597,47 @@ function parseUrls(txt) {
 }
 // Product pages of another corporation (the server refuses them too, 2026-12-22)
 const wrongCorp = d => d.products.filter(p => p.url && (new URL(p.url).pathname.split('/')[1] || '').toLowerCase().split('_')[0] !== d.corp).map(p => p.model);
-const needText = d => { const n = [!d.name.trim() && 'title', !d.producer.trim() && 'send to', !d.brief.trim() && 'brief', !d.products.length && 'products', !Object.values(d.kinds).some(Boolean) && 'contents', Object.keys(d.kinds).some(k => d.kinds[k] && !dueOf(d, k)) && 'due dates'].filter(Boolean); const w = wrongCorp(d); return [n.length ? 'Still needed: ' + n.join(', ') : '', w.length ? `Not an ${corpCode(d.corp)} page: ${w.map(esc).join(', ')}` : ''].filter(Boolean).join('<br>'); };
+const needText = d => { const n = [!d.name.trim() && 'title', !d.producer.trim() && 'send to', !d.brief.trim() && 'brief', !d.products.length && 'products', !Object.values(d.kinds).some(Boolean) && 'contents', Object.keys(d.kinds).some(k => d.kinds[k] && !dueOf(d, k)) && 'due dates'].filter(Boolean); const w = wrongCorp(d); return [n.length ? `Still needed: <b>${n.join(', ')}</b>` : '', w.length ? `Not an LG.com page of ${esc(corpCode(d.corp))}: <b>${w.map(esc).join(', ')}</b>` : ''].filter(Boolean).join('<br>'); };
 const draftOk = d => !wrongCorp(d).length && d.name.trim() && d.producer.trim() && d.products.length && Object.values(d.kinds).some(Boolean) && d.brief.trim() && Object.keys(d.kinds).every(k => !d.kinds[k] || dueOf(d, k));
+/* Product pictures and names the hub already has (GET /api/v1/products), by LG.com page. Filled in after the screen is drawn, so nothing typed is lost */
+const PRODS = {}, pageKey = u => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '');
+const pimg = p => `<span class="mk-pimg" data-pimg="${esc(pageKey(p && p.url))}"></span>`;
+async function paintProds(corp) {
+  if (!corp || !app.querySelector('[data-pimg]')) return;
+  const m = await (PRODS[corp] = PRODS[corp] || api('/api/v1/products?country=' + encodeURIComponent(corp)).then(j => new Map((j.products || []).map(p => [pageKey(p.url), p])), () => { delete PRODS[corp]; return new Map(); }));
+  app.querySelectorAll('[data-pimg]:not(.has)').forEach(el => { const p = m.get(el.dataset.pimg); if (!p) return; el.classList.add('has');
+    if (/^(https:\/\/|\/)/.test(p.thumb || '')) { const i = new Image(); i.alt = ''; i.referrerPolicy = 'no-referrer'; i.onerror = () => i.remove(); i.src = p.thumb; el.append(i); }
+    const t = el.parentElement.querySelector('[data-ptitle]'); if (t && p.title) t.textContent = t.title = p.title; });
+}
+const CUR = { th: 'THB', sg: 'SGD', uk: 'GBP', de: 'EUR', sa: 'SAR', my: 'MYR', vn: 'VND', id: 'IDR', ph: 'PHP', tw: 'TWD', au: 'AUD' };
+function footNew() { const d = UI.draft, b = app.querySelector('[data-register]'); if (b) b.disabled = !draftOk(d); if ($('needLine')) $('needLine').innerHTML = needText(d) || 'Ready to send'; }
 function vNew() {
   if (!ME.canRequest) return `<div class="clia-page-hd"><h2>New request</h2></div><div class="clia-card mk-empty">Only managers can send requests.</div>`;
   const d = UI.draft = UI.draft || newDraft();
-  const ags = AGENCIES[d.corp] || [];
+  const ags = AGENCIES[d.corp] || [], bad = wrongCorp(d);
   if (ags.length && !ags.some(a => a.name === d.producer)) d.producer = ags[0].name;   // 법인을 바꾸면 그 법인 제작사로
-  const days = d.start && d.end ? Math.round((new Date(d.end) - new Date(d.start)) / 864e5) + 1 : 0;
-  // 제품 표 (2026-12-17 장혁님): 기본은 모델 + LG.com 주소. 정가 · 세일가 · 혜택 같은 건 사용자가 열을 더한다
-  const head = `<th>Model</th><th>LG.com page</th>${d.cols.map((c, ci) => `<th style="white-space:nowrap">${esc(c)} <button class="mk-x" type="button" data-rmcol="${ci}" aria-label="Remove column ${esc(c)}" title="Remove column" style="width:20px;height:20px;font-size:13px">×</button></th>`).join('')}<th></th>`;
-  const pr = d.products.map((p, i) => `<tr><td><b>${esc(p.model)}</b></td><td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(p.url)}">${esc(p.url)}</td>${d.cols.map(c => `<td><input class="clia-input" style="height:34px;min-width:110px" data-cell="${i}" data-col="${esc(c)}" value="${esc((p.x || {})[c] || '')}" aria-label="${esc(c)} · ${esc(p.model)}"></td>`).join('')}<td style="text-align:right"><button class="det-btn" type="button" data-rm="${i}" aria-label="Remove">×</button></td></tr>`).join('');
-  const kn = Object.keys(KINDS).map(k => `<div class="mk-pickd"><label class="mk-pick${d.kinds[k] ? ' on' : ''}"><span class="clia-check"><input type="checkbox" data-kind="${k}" ${d.kinds[k] ? 'checked' : ''}><span class="cb"></span></span><span><b>${KINDS[k].label}</b><br><span class="mk-muted">${KINDS[k].hint}</span></span></label>
-${d.kinds[k] && d.perDue ? `<label class="mk-muted" style="display:flex;align-items:center;gap:8px">Due<input class="clia-input" type="date" data-due="${k}" value="${esc(dueOf(d, k))}" aria-label="${KINDS[k].label} due"></label>` : ''}</div>`).join('');
-  const dueList = Object.keys(d.kinds).filter(k => d.kinds[k]).map(k => dueOf(d, k)).filter(Boolean).sort();
-  const dueLine = `<div style="display:flex;align-items:center;gap:10px;margin-top:14px;font-size:13.5px"><span class="mk-muted">${d.perDue ? 'Each content has its own due date.' : `All due ${d.reviewBy ? '<b style="color:var(--clia-gray-900)">' + md(d.reviewBy) + '</b>' : '(set the due date above)'}`}</span>
-<button class="clia-btn sm" type="button" data-perdue>${d.perDue ? 'Use one date for all' : 'Different date for some'}</button></div>`;
-  const f = (id, l, v, ph, type) => `<div class="clia-field"><label for="f-${id}">${l}</label><input class="clia-input" id="f-${id}" data-f="${id}" ${type ? `type="${type}"` : ''} value="${esc(v)}" placeholder="${ph || ''}"></div>`;
-  const sendTo = ags.length ? `<div class="clia-field"><label for="f-producer">Send to</label><select class="clia-input clia-select" id="f-producer" data-f="producer">${ags.map(a => `<option value="${esc(a.name)}" ${a.name === d.producer ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>`
-    : f('producer', 'Send to', d.producer, 'Agency name');
-  return `<div class="clia-page-hd"><h2>New request</h2><span class="sp"></span><a class="clia-btn" href="#requests">Cancel</a><button class="clia-btn primary" type="button" data-register ${draftOk(d) ? '' : 'disabled'}>Send to ${esc(d.producer || 'producer')}</button></div>
-<p class="clia-err" id="newErr" role="alert" style="text-align:right;margin:-8px 0 12px"></p>
-<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start"><div class="mk-col">
-<section class="clia-card mk-pad"><p class="mk-label">1 · Request</p><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px">
-<div style="grid-column:span 2">${f('name', 'Title', d.name, 'e.g. Year-End Mega Sale · 5 PDPs for new OLED')}</div>
-<div class="clia-field"><label for="f-corp">Corporation</label><select class="clia-input clia-select" id="f-corp" data-f="corp">${CORPS.map(c => `<option value="${c.id}" ${c.id === d.corp ? 'selected' : ''}>${esc(c.code)}</option>`).join('')}</select></div>
-<div class="clia-field"><label for="f-market">Market</label><select class="clia-input clia-select" id="f-market" data-f="market">${['Shopee + Lazada', 'Shopee', 'Lazada'].map(m => `<option ${m === d.market ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
-${sendTo}${f('reviewBy', 'Due date', d.reviewBy, '', 'date')}${f('start', 'Campaign start <span class="mk-muted">(optional)</span>', d.start, '', 'date')}${f('end', 'Campaign end <span class="mk-muted">(optional)</span>', d.end, '', 'date')}</div></section>
-<section class="clia-card mk-pad"><p class="mk-label">2 · Contents to make</p><div class="mk-grid4">${kn}</div>${dueLine}</section>
-<section class="clia-card clia-card-flush"><div class="mk-pad" style="display:flex;align-items:center;gap:8px;padding-bottom:12px"><p class="mk-label" style="margin:0">3 · Products <span style="color:var(--clia-gray-900)">${d.products.length}</span></p><span style="flex:1"></span><button class="clia-btn sm" type="button" data-addcol>+ Column</button>${d.products.length > 1 ? '<button class="clia-btn sm" type="button" data-rmall>Remove all</button>' : ''}</div>
-<div class="mk-pad" style="display:flex;gap:8px;align-items:flex-start;padding-top:0;padding-bottom:14px"><textarea class="clia-input" id="addUrls" rows="1" style="flex:1;height:auto;min-height:40px;padding:9px 12px;resize:vertical" placeholder="Paste LG.com product URLs — one or many (rows from a sheet work too), then Add"></textarea><button class="clia-btn primary" type="button" data-addurls>Add</button></div>
-${d.products.length ? `<div style="max-height:440px;overflow:auto;border-top:1px solid var(--clia-gray-100)"><table class="lt"><thead><tr>${head}</tr></thead><tbody>${pr}</tbody></table></div>` : `<div class="mk-empty" style="padding-top:0">No products yet · add as many as you need${d.cols.length ? ` · columns: ${d.cols.map(esc).join(', ')}` : ''}</div>`}</section>
-<section class="clia-card mk-pad"><p class="mk-label">4 · Brief</p><div class="clia-field"><label for="f-brief">What to make · key message · must-haves</label><textarea class="clia-input" id="f-brief" data-f="brief" rows="5" maxlength="4000" style="height:auto;padding:10px 12px;resize:vertical" placeholder="e.g. Year-end sale. Headline: Up to 40% off. Show the sale price. Use the red sale badge. No competitor names.">${esc(d.brief)}</textarea></div>
-<div class="clia-field" style="margin-top:12px"><label for="f-refsTxt">Reference links <span class="mk-muted">(optional · one per line)</span></label><textarea class="clia-input" id="f-refsTxt" data-f="refsTxt" rows="2" style="height:auto;padding:10px 12px;resize:vertical" placeholder="https://…">${esc(d.refsTxt)}</textarea></div></section></div>
-<aside class="clia-card"><div class="clia-card-hd"><b>Summary</b></div><dl class="clia-kv mk-pad" style="padding-top:6px;padding-bottom:6px">
-<div><dt>Send to</dt><dd>${esc(d.producer || '—')}</dd></div><div><dt>Due</dt><dd>${dueList.length ? md(dueList[0]) + (dueList[dueList.length - 1] !== dueList[0] ? ' – ' + md(dueList[dueList.length - 1]) : '') : '—'}</dd></div>
-<div><dt>Contents</dt><dd>${Object.keys(d.kinds).filter(k => d.kinds[k]).map(k => KINDS[k].label).join(', ') || '—'}</dd></div><div><dt>Products</dt><dd>${d.products.length}</dd></div>
-<div><dt>Campaign</dt><dd>${d.start && d.end ? `${md(d.start)} – ${md(d.end)} · ${days} days` : '—'}</dd></div><div><dt>Brief</dt><dd id="sumBrief">${d.brief.trim() ? 'Written' : '—'}</dd></div></dl>
-<p class="mk-note mk-pad" id="needLine" style="padding-top:0;margin:0">${needText(d)}</p></aside></div>`;
+  const opt = '<span class="mk-muted">(optional)</span>';
+  const kn = Object.keys(KINDS).map(k => `<div class="nr-ct${d.kinds[k] ? '' : ' off'}"><label><span class="clia-check"><input type="checkbox" data-kind="${k}" ${d.kinds[k] ? 'checked' : ''}><span class="cb"></span></span><span><b>${KINDS[k].label}</b><small>${KINDS[k].ask}</small></span></label>
+${d.kinds[k] ? `<input class="clia-input" type="date" data-due="${k}" value="${esc(dueOf(d, k))}" aria-label="${KINDS[k].label} due date">` : '<small>Not needed</small>'}</div>`).join('');
+  // 제품 표: 제품 + 가격 두 칸 (2026-12-22). 그 밖의 열은 사용자가 더한다
+  const head = `<th>Product · ${d.products.length}</th>${d.cols.map((c, ci) => `<th>${esc(c)} <button class="mk-x" type="button" data-rmcol="${ci}" aria-label="Remove column ${esc(c)}" title="Remove column" style="padding:0 4px;font-size:13px">×</button></th>`).join('')}<th></th>`;
+  const pr = d.products.map((p, i) => `<tr class="${bad.includes(p.model) ? 'bad' : ''}"><td><div class="nr-p">${pimg(p)}<div><b>${esc(p.model)}</b><small data-ptitle title="${esc(p.url)}">${esc(p.url.replace(/^https:\/\/(www\.)?/, ''))}</small></div></div></td>${d.cols.map(c => `<td><input class="clia-input" data-cell="${i}" data-col="${esc(c)}" value="${esc((p.x || {})[c] || '')}" placeholder="${/price/i.test(c) ? CUR[d.corp] || '' : ''}" aria-label="${esc(c)} · ${esc(p.model)}"></td>`).join('')}<td style="text-align:right"><button class="mk-x" type="button" data-rm="${i}" aria-label="Remove ${esc(p.model)}">×</button></td></tr>`).join('');
+  const f = (id, l, v, ph) => `<div class="clia-field"><label for="f-${id}">${l}</label><input class="clia-input" id="f-${id}" data-f="${id}" value="${esc(v)}" placeholder="${ph || ''}"></div>`;
+  const sel = (id, l, opts) => `<div class="clia-field"><label for="f-${id}">${l}</label><select class="clia-input clia-select" id="f-${id}" data-f="${id}">${opts}</select></div>`;
+  const sec = (t, sub, body) => `<section class="nr-sec"><div><h3>${t}</h3><p>${sub}</p></div><div>${body}</div></section>`;
+  return `<div class="mk-hasfoot"><div class="nr"><div class="clia-page-hd"><h2>New request</h2></div>
+${sec('Campaign', 'What it is and who makes it', `<div class="nr-g"><div class="w2">${f('name', 'Title', d.name, 'e.g. Year-End Mega Sale')}</div>
+${sel('corp', 'Corporation', CORPS.map(c => `<option value="${c.id}" ${c.id === d.corp ? 'selected' : ''}>${esc(c.code)}</option>`).join(''))}
+${sel('market', 'Market', ['Shopee + Lazada', 'Shopee', 'Lazada'].map(m => `<option ${m === d.market ? 'selected' : ''}>${m}</option>`).join(''))}
+${ags.length ? sel('producer', 'Send to', ags.map(a => `<option value="${esc(a.name)}" ${a.name === d.producer ? 'selected' : ''}>${esc(a.name)}</option>`).join('')) : f('producer', 'Send to', d.producer, 'Agency name')}
+<div class="clia-field"><label for="f-start">Campaign period ${opt}</label><div class="nr-per"><input class="clia-input" type="date" id="f-start" data-f="start" value="${esc(d.start)}" aria-label="Campaign start"><span>–</span><input class="clia-input" type="date" data-f="end" value="${esc(d.end)}" aria-label="Campaign end"></div></div></div>`)}
+${sec('Contents and due dates', 'Tick what you need. The first date you pick fills the empty ones.', `<div class="mk-box">${kn}</div>`)}
+${sec('Products', 'Paste LG.com links or rows from a sheet', `<div class="nr-add"><textarea class="clia-input" id="addUrls" rows="1" placeholder="https://www.lg.com/${esc(d.corp)}/…" aria-label="LG.com product links"></textarea><button class="clia-btn" type="button" data-addurls>Add</button></div>
+${d.products.length ? `<div class="mk-box nr-scroll"><table class="nr-t"><thead><tr>${head}</tr></thead><tbody>${pr}</tbody></table></div>` : ''}
+<div style="display:flex;gap:8px;margin-top:12px"><button class="clia-btn sm" type="button" data-addcol>+ Add column</button>${d.products.length > 1 ? '<button class="clia-btn sm" type="button" data-rmall>Remove all products</button>' : ''}</div>`)}
+${sec('Brief', 'Key message and must-haves', `<textarea class="clia-input" id="f-brief" data-f="brief" rows="5" maxlength="4000" aria-label="Brief" placeholder="Headline, offer, badges to use, things to avoid">${esc(d.brief)}</textarea>
+<div class="clia-field" style="margin-top:20px"><label for="f-refsTxt">Reference links ${opt}</label><textarea class="clia-input" id="f-refsTxt" data-f="refsTxt" rows="1" placeholder="https://… one per line">${esc(d.refsTxt)}</textarea></div>`)}</div></div>
+<div class="mk-foot"><div class="tx"><span id="needLine">${needText(d) || 'Ready to send'}</span><p class="clia-err" id="newErr" role="alert"></p></div><a class="clia-btn" href="#requests">Cancel</a><button class="clia-btn primary" type="button" data-register ${draftOk(d) ? '' : 'disabled'}>Send to ${esc(d.producer || 'producer')}</button></div>`;
 }
 
 /* ── 요청자: 검수 ── */
@@ -641,58 +647,75 @@ function markShape(m, cls) {
   const s = m.shape; if (!s) return '';
   return s.t === 'box' ? `<rect class="${cls}" x="${+m.x}" y="${+m.y}" width="${+s.w}" height="${+s.h}"/>` : s.t === 'pen' ? `<polyline class="${cls}" points="${s.p.map(q => `${+q[0]},${+q[1]}`).join(' ')}"/>` : '';
 }
-function marks(comments, fi, draft) {
-  const list = comments.map((m, mi) => ({ m, n: mi + 1 })).filter(z => onFile(z.m, fi)); if (draft) list.push({ m: draft, n: comments.length + 1 });
+function marks(comments, fi, draft, off = 0) {   // off: the campaign page numbers all contents in one row
+  const list = comments.map((m, mi) => ({ m, n: off + mi + 1 })).filter(z => onFile(z.m, fi)); if (draft) list.push({ m: draft, n: draft.k ? '+' : comments.length + 1 });
   const cls = m => (m.fixed ? 'fx' : '') + (m.id && UI.cm === m.id ? ' on' : '');
   return `<svg class="an-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${list.map(z => markShape(z.m, cls(z.m))).join('')}</svg>` + list.map(z => `<span class="an-m ${cls(z.m)}" style="left:${+z.m.x}%;top:${+z.m.y}%">${z.n}</span>`).join('');
 }
-/* ── Review workspace: only what the producer sent, large, with markup, comments and versions side by side ── */
-function vReview(id, kind) {
-  if (id && !camp(id)) return noReq(id);
-  const c = camp(id) || LIST.find(x => Object.values(x.contents).some(ct => ct.status === 'in_review')) || LIST[0];
-  if (!c) return noList('Review', 'No requests yet');
-  if (UI.cid !== c.id) { UI.cid = c.id; UI.kind = null; UI.ver = null; UI.pin = null; UI.kindPick = false; UI.file = 0; UI.cmp = false; }
-  if (kind && UI.kind !== kind) { UI.kind = kind; UI.ver = null; UI.pin = null; UI.file = 0; UI.cmp = false; }
-  if (kind) UI.kindPick = true;   // Review page: the menu picks the kind
-  // 검수 보낸 콘텐츠를 먼저 연다 (3번) — 내가 타일을 누르기 전까지
-  const kinds = Object.keys(c.contents); if (!UI.kindPick || !kinds.includes(UI.kind)) { const k0 = kinds.find(k => c.contents[k].status === 'in_review') || (kinds.includes(UI.kind) && UI.kind) || kinds.find(k => c.contents[k].versions.length) || kinds[0]; if (k0 !== UI.kind) { UI.kind = k0; UI.ver = null; UI.file = 0; UI.cmp = false; } }
-  if (UI.kind === 'pdp' && latest(c.contents.pdp) && latest(c.contents.pdp).files.some(isHtml)) return null;   // PDP HTML → paintPdp
-  if (UI.tool === 'select') UI.tool = 'pin';   // pictures have no Select
-  const [t, k, ok, n] = cstat(c);
-  const can = ME.canRequest;
-  const inRev = kinds.filter(x => c.contents[x].status === 'in_review');
-  const block = kinds.filter(x => ['not_started', 'in_progress', 'changes'].includes(c.contents[x].status));
-  const tabs = kinds.map(x => `<button type="button" class="${x === UI.kind ? 'mk-sel' : ''}" data-kind-sel="${x}" aria-pressed="${x === UI.kind}">${KINDS[x].label}${chip(c.contents[x].status)}</button>`).join('');
-  const ct = c.contents[UI.kind], vs = ct.versions;
-  const vi = UI.ver != null && vs[UI.ver - 1] ? UI.ver : (vs.length || null); const v = vi ? vs[vi - 1] : null, prev = vi > 1 ? vs[vi - 2] : null;
-  const canAct = can && ct.status === 'in_review' && v === latest(ct);
-  const fi = v ? Math.min(UI.file || 0, v.files.length - 1) : 0, file = v && v.files[fi];
-  const old = prev && file ? prev.files.findIndex(f => file.slot ? f.slot === file.slot : f.name === file.name) : -1;   // the same image in the version before
-  const cmp = UI.cmp && old >= 0, wide = file && file.w > file.h * 1.6;
-  const size = f => { const w = f.w || 1200, h = f.h || 800; return `width:min(100%,${w}px${h > w * 1.5 ? ',900px' : `,calc(${cmp && wide ? 32 : 62}vh * ${(w / h).toFixed(3)})`})`; };   // whole image on screen; long pages scroll
-  const pic = (ver, i, act) => { const f = ver.files[i]; return `<figure style="${size(f)}"><figcaption class="mk-note" style="margin-bottom:6px">v${ver.n} · ${esc(f.name)}${f.w ? ` · ${f.w}×${f.h}` : ''}</figcaption><div class="mk-shot${act ? (UI.tool && UI.tool !== 'pin' ? ' draw' : '') : ' ro'}" ${act ? `data-shot="${i}"` : ''}><img class="mk-art-img" src="${esc(f.url)}" alt="${esc(f.name)}" draggable="false">${marks(ver.comments, i, act && UI.pin && UI.pin.f === i ? UI.pin : null)}</div></figure>`; };
-  const row = (ver, m, mi) => `<div class="mk-file${UI.cm === m.id ? ' on' : ''}" ${ver === v ? `data-cm="${m.id}" role="button" tabindex="0"` : ''}><span class="an-m in${m.fixed ? ' fx' : ''}">${mi + 1}</span><span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(m.by)}</b>${ver.files.length > 1 && ver.files[m.f] ? ` <span class="mk-note">${esc(ver.files[m.f].name)}</span>` : ''}<br>${esc(m.text)}${m.sent ? '' : ' <span class="mk-note">(not sent)</span>'}${m.fixed ? '<br><span class="clia-st clia-st-ok">Fixed</span>' : ''}</span>${canAct && ver === v && m.mine && !m.sent ? `<button class="mk-x" data-delc="${m.id}" aria-label="Delete">×</button>` : ''}</div>`;
-  const cm = v ? v.comments.map((m, mi) => row(v, m, mi)).join('') : '', cmOld = prev ? prev.comments.map((m, mi) => row(prev, m, mi)).join('') : '';
-  const tools = canAct ? `<div class="rw-tools"><div role="group" aria-label="Markup">${[['pin', 'Pin'], ['box', 'Box'], ['pen', 'Pen']].map(([x, l]) => `<button type="button" data-tool="${x}" aria-pressed="${(UI.tool || 'pin') === x}">${l}</button>`).join('')}</div></div>` : '';
-  const pinBox = UI.pin && canAct ? `<div class="rw-new"><label class="mk-label" style="margin:0" for="pinText">Comment ${v.comments.length + 1}</label><textarea class="clia-input" id="pinText" placeholder="What should change here?" maxlength="1000">${esc(UI.pin.text || '')}</textarea><div><button class="clia-btn sm primary" data-pinsave type="button">Add</button><button class="clia-btn sm" data-pincancel type="button">Cancel</button></div></div>` : '';
-  const log = c.log.slice().reverse().map(l => `<div><b>${esc(l.who)}</b> <span class="rv-ha ${l.act === 'approved' ? 'rv-a-approve' : l.act.startsWith('requested') ? 'rv-a-request_changes' : ''}" style="${/approved|requested/.test(l.act) ? '' : 'font-weight:400'}">${esc(l.act)}</span> ${esc(String(l.what).replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))}<div class="t">${fmt(l.at)}</div></div>`).join('');
-  const more = can && !inRev.length ? LIST.find(x => x !== c && x.mine && Object.values(x.contents).some(z => z.status === 'in_review')) : null;   // nothing left here: the next request of mine
-  return `<div class="clia-page-hd"><h2>${esc(c.name)}</h2><span class="rv-chip ${k}">${t} · ${ok} / ${n} approved</span><span class="sp"></span>
-<select class="clia-input clia-select" data-camp style="width:320px;max-width:100%;height:36px" aria-label="Request">${LIST.map(x => `<option value="${x.id}" ${x.id === c.id ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('')}</select>
-${can && inRev.length > 1 ? `<button class="clia-btn" type="button" data-creq>Request changes to all · ${inRev.length}</button>${block.length ? '' : `<button class="clia-btn primary" type="button" data-capprove>Approve all · ${inRev.length}</button>`}` : ''}</div>
-${canAct ? '' : `<div style="margin-bottom:16px">${nextBar(more ? { t: nextFor(c).t, sub: `Next to review: ${esc(more.name)}`, btn: ['Review next', '#review/' + more.id] } : { ...nextFor(c), btn: null })}</div>`}
-<div class="rw-tabs">${tabs}</div>
-<section class="clia-card clia-card-flush"><div class="rw-bar">
-<b style="font-size:16px">${KINDS[UI.kind].label}</b>${due(ct)}
-${vs.length ? `<select class="clia-input clia-select" data-ver style="width:140px;height:36px" aria-label="Version">${vs.map(x => `<option value="${x.n}" ${x === v ? 'selected' : ''}>v${x.n}${x === latest(ct) ? ' (latest)' : ''}</option>`).join('')}</select>` : ''}
-${old >= 0 ? `<button class="clia-btn" type="button" data-cmp aria-pressed="${cmp}">${cmp ? 'Close compare' : `Compare with v${prev.n}`}</button>` : ''}
-<span style="flex:1"></span>${canAct ? `<button class="clia-btn" type="button" data-req>Request changes${v.comments.length ? ` · ${v.comments.length}` : ''}</button><button class="clia-btn primary" type="button" data-approve>Approve ${KINDS[UI.kind].label.toLowerCase()}</button>` : ''}</div>
-${v ? `<div class="rw"><div class="rw-th">${v.files.map((f, i) => { const q = v.comments.filter(m => onFile(m, i)).length; return `<button type="button" class="${i === fi ? 'mk-sel' : ''}" data-file="${i}" aria-pressed="${i === fi}"><img src="${esc(f.url)}" alt="" loading="lazy">${esc(f.name)}${q ? ` · ${q}` : ''}</button>`; }).join('')}</div>
-<div class="rw-cv">${tools}<div class="rw-pics${wide ? ' col' : ''}">${cmp ? pic(prev, old, false) : ''}${file ? pic(v, fi, canAct) : ''}</div></div>
-<aside class="rw-cm"><p class="mk-label hd">Comments · v${v.n}</p><div class="ls">${cm || `<span class="mk-note">${canAct ? 'Click or draw on the image to comment' : 'None'}</span>`}${cmOld ? `<span class="mk-label" style="margin:12px 0 0">Asked on v${prev.n}</span>${cmOld}` : ''}</div>${pinBox}</aside></div>` : '<div class="mk-empty">Producer has not sent this content yet</div>'}</section>
-<details class="clia-card clia-card-flush rw-more" data-det="brief" ${UI.det && UI.det.brief ? 'open' : ''}><summary>Brief and request details</summary><div class="mk-pad">${c.canDelete ? '<button class="clia-btn sm" type="button" data-delreq style="float:right">Delete request</button>' : ''}<dl class="mk-kvrow">${c.start ? `<div><dt>Campaign</dt><dd>${md(c.start)} – ${md(c.end)}</dd></div>` : ''}<div><dt>Send to</dt><dd>${esc(c.producer)}</dd></div><div><dt>Corporation</dt><dd>${esc(corpCode(c.corp))}</dd></div><div><dt>Market</dt><dd>${esc(c.market)}</dd></div><div><dt>Requester</dt><dd>${esc(c.requester ? c.requester.displayName : '—')}</dd></div><div><dt>Products</dt><dd>${c.products.length}</dd></div></dl></div>${briefCard(c, can).replace('class="clia-card mk-pad"', 'class="mk-pad" style="padding-top:0"')}</details>
-<details class="clia-card clia-card-flush rw-more" data-det="log" ${UI.det && UI.det.log ? 'open' : ''}><summary>Activity</summary><div class="mk-pad">${can ? `<button class="clia-btn sm" type="button" data-undo style="margin-bottom:12px" ${c.canUndo ? '' : 'disabled'}>Undo my last review</button>` : ''}<div class="mk-log">${log || '<span class="mk-note">No activity</span>'}</div></div></details>`;
+/* ── Review by campaign (2026-12-22 장혁님: 콘텐츠별이 아니라 캠페인별로 묶어서 보고 리뷰) ──
+   #review = one row per campaign · #review/<id> = everything in it on one page · #review/<id>/pdp/<model> = one PDP page (paintPdp) */
+const RV_ORDER = ['banner', 'gallery', 'shopinshop', 'pdp'];
+const rvKinds = c => RV_ORDER.filter(k => c.contents[k]);
+const inReview = c => rvKinds(c).filter(k => c.contents[k].status === 'in_review');
+const openDue = c => { const d = Object.values(c.contents), o = d.filter(x => x.status !== 'approved'); return (o.length ? o : d).map(x => x.due).filter(Boolean).sort()[0] || ''; };
+function vReviews() {
+  const S = scopeNow(), all = LIST.filter(c => S === 'all' || c.mine), done = c => Object.values(c.contents).every(x => x.status === 'approved');
+  const hd = `<div class="clia-page-hd" style="margin-bottom:0"><h2>Review</h2><span class="sp"></span><select class="hm-sel" data-scopesel aria-label="Show"><option value="mine"${S === 'mine' ? ' selected' : ''}>Mine</option><option value="all"${S === 'all' ? ' selected' : ''}>Everyone</option></select></div><p class="cr-sub">One row is one campaign. Open it to review everything in it together.</p>`;
+  if (!all.length) return hd + `<div class="clia-card mk-empty" style="margin-top:24px">${NOCORP ? 'Your account has no corporation yet. Ask an admin to assign one.' : 'No requests yet'}</div>`;
+  const row = c => { const n = inReview(c).length, du = openDue(c), late = !done(c) && !n && du && daysTo(du) < 0;
+    return `<a class="cr-row" href="#review/${c.id}"><span class="nm"><b>${esc(c.name)}</b><small>${esc(reqSub(c))} · from ${esc(c.producer)}</small></span><span class="cr-ks">${Object.keys(KINDS).map(k => `<span><small>${KINDS[k].label}</small>${c.contents[k] ? tchip(c.contents[k].status) : '—'}</span>`).join('')}</span><span class="${late ? 'hm-overdue' : ''}"><small>Due</small>${mdy(du)}</span><span class="go"><span class="clia-btn${n ? ' primary' : ''}">${n ? 'Review' : 'Open'}</span></span></a>`; };
+  const g = (t, list, none) => list.length || none ? `<section class="cr-g"><h3>${t} · ${list.length}</h3><div class="mk-box">${list.length ? list.sort((a, b) => (openDue(a) || '9').localeCompare(openDue(b) || '9')).map(row).join('') : `<div class="mk-empty">${none}</div>`}</div></section>` : '';
+  return `<div class="cr-list">${hd}${g('Ready for you', all.filter(c => inReview(c).length), 'Nothing to review. You are all caught up.')}${g('With the agency', all.filter(c => !inReview(c).length && !done(c)))}${g('Approved', all.filter(done))}</div>`;
 }
+function vReview(id) {
+  if (id && !camp(id)) return noReq(id);
+  const c = camp(id), can = ME.canRequest, kinds = rvKinds(c), rev = inReview(c), V = {};
+  UI.vers = UI.vers || {}; UI.cmps = UI.cmps || {};
+  if (UI.tool === 'select') UI.tool = 'pin';   // pictures have no Select
+  let off = 0;
+  for (const k of kinds) { const ct = c.contents[k], vs = ct.versions, v = vs[(UI.vers[k] || vs.length) - 1] || null; V[k] = { ct, vs, v, prev: v && vs[v.n - 2], act: can && ct.status === 'in_review' && !!v && v === latest(ct), off }; off += v ? v.comments.length : 0; }
+  const old = (prev, file) => prev ? prev.files.findIndex(f => file.slot ? f.slot === file.slot : f.name === file.name) : -1;   // the same image in the version before
+  const pic = (k, ver, i, o) => { const f = ver.files[i], live = o.act && ver === o.v, w = Math.max(...ver.files.map(x => x.w || 0)), cmp = UI.cmps[k];
+    return `<figure${k !== 'gallery' && !cmp && f.w ? ` style="width:${(f.w / w * 100).toFixed(1)}%"` : ''}><div class="mk-shot${live ? (UI.tool && UI.tool !== 'pin' ? ' draw' : '') : ' ro'}" ${live ? `data-shot="${i}"` : ''}><img class="mk-art-img" src="${esc(f.url)}" alt="${esc(f.name)}" draggable="false"${f.w ? ` style="aspect-ratio:${f.w}/${f.h}"` : ''}>${marks(ver.comments, i, live && UI.pin && UI.pin.k === k && UI.pin.f === i ? UI.pin : null, ver === o.v ? o.off : 0)}</div><figcaption>${cmp ? `v${ver.n} · ` : ''}${esc(cmFile(c, k, ver, { f: i }))}${f.w ? ` · ${f.w}×${f.h}` : ''}<a href="${esc(f.url)}" target="_blank" rel="noopener">Full size</a></figcaption></figure>`; };
+  const body = k => { const o = V[k], { v, prev } = o;
+    if (!v) return '';
+    if (v.files.some(isHtml)) return `<div class="bd grid">${v.files.map((f, i) => { if (!isHtml(f)) return ''; const p = c.products.find(x => x.model.toLowerCase() === f.slot), n = v.comments.filter(m => m.f === i).length;
+      return `<a class="cr-pdp" href="#review/${c.id}/pdp/${encodeURIComponent(f.slot)}">${pimg(p)}<span><b>${esc(p ? p.model : f.name)}</b><small>${n ? `${n} comment${n > 1 ? 's' : ''} · ` : ''}Open the PDP</small></span></a>`; }).join('')}</div>`;
+    const cmp = UI.cmps[k] && prev;
+    return `<div class="bd${cmp ? ' cmp' : k === 'gallery' ? ' grid' : ''}">${v.files.map((f, i) => { const j = cmp ? old(prev, f) : -1; return (cmp ? (j >= 0 ? pic(k, prev, j, o) : '<span class="mk-note">Not in this version</span>') : '') + pic(k, v, i, o); }).join('')}</div>`; };
+  const wait = s => s === 'approved' ? '' : s === 'changes' ? 'Changes sent. The agency is fixing it' : s === 'in_review' ? '' : 'The agency is making it';
+  const secs = kinds.map(k => { const { ct, vs, v, prev, act } = V[k], html = v && v.files.some(isHtml);
+    return `<section class="mk-box cr-s" data-k="${k}" id="cr-${k}"><header><h3>${KINDS[k].label}</h3>${vs.length > 1 && !html ? `<select class="clia-input clia-select" data-ver aria-label="${KINDS[k].label} version">${vs.map(x => `<option value="${x.n}" ${x === v ? 'selected' : ''}>v${x.n}${x === latest(ct) ? ' (latest)' : ''}</option>`).join('')}</select>` : v ? `<span class="mk-muted">v${v.n}</span>` : ''}${due(ct)}
+${prev && !html ? `<button class="clia-btn sm" type="button" data-cmp aria-pressed="${!!UI.cmps[k]}">${UI.cmps[k] ? 'Close compare' : `Compare with v${prev.n}`}</button>` : ''}<span class="ac">${act ? `<button class="clia-btn" type="button" data-req>Request changes</button><button class="clia-btn primary" type="button" data-approve aria-label="Approve ${KINDS[k].label}">Approve</button>` : `<span class="mk-muted">${wait(ct.status)}</span>${ct.status === 'approved' ? tchip('approved') : ''}`}</span></header>${body(k)}</section>`; }).join('');
+  const where = (k, ver, m) => `${KINDS[k].label}${ver.files[m.f] ? ` · ${cmFile(c, k, ver, m)}` : ''}${ver.files[m.f] && !isHtml(ver.files[m.f]) ? '' : ` · ${cmWhere(m)}`}`;
+  const row = (k, ver, m, n) => { const o = V[k], cur = ver === o.v; return `<div class="cr-c${UI.cm === m.id ? ' on' : ''}" data-k="${k}" ${cur && ver.files[m.f] ? `data-cm="${m.id}" role="button" tabindex="0"` : ''}><span class="an-m in${m.fixed ? ' fx' : ''}">${n}</span><div><b>${esc(where(k, ver, m))}</b>${esc(m.text)}<small>${esc(m.by)}${m.sent ? '' : ' · not sent'}${m.fixed ? ' · Fixed' : ''}</small></div>${o.act && cur && m.mine && !m.sent ? `<button class="mk-x" type="button" data-delc="${m.id}" aria-label="Delete">×</button>` : ''}</div>`; };
+  const cms = kinds.map(k => V[k].v ? V[k].v.comments.map((m, i) => row(k, V[k].v, m, V[k].off + i + 1)).join('') : '').join('');
+  const cmsOld = kinds.map(k => { const p = V[k].prev; return p && p.comments.length ? `<p class="mk-label cr-old">Asked on v${p.n} · ${KINDS[k].label}</p>${p.comments.map((m, i) => row(k, p, m, i + 1)).join('')}` : ''; }).join('');
+  const P = UI.pin && UI.pin.k && V[UI.pin.k] && V[UI.pin.k].act ? UI.pin : null, anyAct = kinds.some(k => V[k].act && !V[k].v.files.some(isHtml));
+  const form = P ? `<div class="cr-c on" data-k="${P.k}"><span class="an-m in">+</span><div><b>${esc(where(P.k, V[P.k].v, P))}</b><textarea class="clia-input" id="pinText" placeholder="What should change here?" maxlength="1000" aria-label="Comment">${esc(P.text || '')}</textarea><button class="clia-btn sm primary" data-pinsave type="button">Add</button> <button class="clia-btn sm" data-pincancel type="button">Cancel</button></div></div>` : '';
+  const nav = kinds.map(k => { const ct = c.contents[k], v = V[k].v; return `<button type="button" data-jump="${k}">${KINDS[k].label}${v ? ` <span>${v.files.length}</span>` : ''}${tchip(ct.status)}</button>`; }).join('');
+  const log = c.log.slice().reverse().map(l => `<div><b>${esc(l.who)}</b> ${esc(l.act)} ${esc(String(l.what).replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))}<div class="t">${fmt(l.at)}</div></div>`).join('');
+  // Bottom bar: the comments that are not sent yet, and one button for the whole campaign
+  const un = rev.filter(k => latest(c.contents[k]).comments.some(m => !m.sent)), nUn = un.reduce((n, k) => n + latest(c.contents[k]).comments.filter(m => !m.sent).length, 0);
+  const more = can && !rev.length ? LIST.find(x => x !== c && x.mine && inReview(x).length) : null;
+  const foot = !can ? '' : rev.length ? `<div class="mk-foot"><div class="tx">${nUn ? `<b>${nUn} comment${nUn > 1 ? 's' : ''}</b> on ${un.map(k => KINDS[k].label).join(', ')} · not sent yet` : `<b>${rev.length} ready to review</b> · click an image to comment, or approve`}</div><button class="clia-btn${nUn ? '' : ' primary'}" type="button" data-capprove>Approve all · ${rev.length}</button>${nUn ? `<button class="clia-btn primary" type="button" data-csend>Send changes · ${un.length}</button>` : ''}</div>`
+    : more ? `<div class="mk-foot"><div class="tx">Nothing left to review here · next: <b>${esc(more.name)}</b></div><a class="clia-btn primary" href="#review/${more.id}">Review next</a></div>` : '';
+  const okN = kinds.filter(k => c.contents[k].status === 'approved').length;
+  const sum = rev.length ? ['yellow', `${rev.length} of ${kinds.length} ready to review`] : okN === kinds.length ? ['green', 'All approved'] : ['blue', `With the agency · ${okN} of ${kinds.length} approved`];
+  return `<div class="${foot ? 'mk-hasfoot' : ''}">${reviewer() ? '<a class="clia-btn" href="#review/">← All campaigns</a>' : '<a class="clia-btn" href="#">← Home</a>'}
+<div class="cr-hd"><h2>${esc(c.name)}</h2><span class="clia-chip clia-tone-${sum[0]}"><i></i>${sum[1]}</span></div><p class="cr-sub">${esc(reqSub(c))} · ${esc(c.market)} · from ${esc(c.producer)}</p>
+<details class="cr-info" data-det="brief" ${UI.det && UI.det.brief ? 'open' : ''}><summary>Brief and products</summary><div class="clia-card">${briefCard(c, can).replace('class="clia-card mk-pad"', 'class="mk-pad"')}
+<div class="mk-pad" style="padding-top:0"><span class="mk-label">Products · ${c.products.length}</span><div class="cr-ps">${c.products.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer">${esc(p.model)}</a>`).join('')}</div><p class="mk-muted">${esc(c.id)} · sent by ${esc(c.requester ? c.requester.displayName : '—')}</p>${c.canDelete ? '<button class="clia-btn sm" type="button" data-delreq>Delete request</button>' : ''}</div></div></details>
+<div class="cr"><nav class="cr-nav" aria-label="Contents">${nav}</nav><div>${secs}
+<details class="clia-card clia-card-flush rw-more" data-det="log" ${UI.det && UI.det.log ? 'open' : ''}><summary>Activity</summary><div class="mk-pad">${can ? `<button class="clia-btn sm" type="button" data-undo style="margin-bottom:12px" ${c.canUndo ? '' : 'disabled'}>Undo my last review</button>` : ''}<div class="mk-log">${log || '<span class="mk-note">No activity</span>'}</div></div></details></div>
+<aside class="mk-box cr-cm"><div class="hd"><h3>Comments · ${off}</h3>${anyAct ? `<div class="pv-seg" role="group" aria-label="Markup">${[['pin', 'Pin'], ['box', 'Box'], ['pen', 'Pen']].map(([x, l]) => `<button type="button" data-tool="${x}" aria-pressed="${(UI.tool || 'pin') === x}">${l}</button>`).join('')}</div>` : ''}</div><div class="ls">${form}${cms}${!form ? `<div class="cr-c mk-muted">${anyAct ? 'Click any image to add a comment' : off ? '' : 'No comments'}</div>` : ''}${cmsOld}</div></aside></div></div>${foot}`;
+}
+function crSpy() {   // the content on screen now
+  const ss = [...document.querySelectorAll('.cr-s')]; if (!ss.length) return; let k = ss[0].dataset.k;
+  ss.forEach(x => { if (x.getBoundingClientRect().top < innerHeight * .4) k = x.dataset.k; });
+  document.querySelectorAll('[data-jump]').forEach(b => b.classList.toggle('on', b.dataset.jump === k));
+}
+window.addEventListener('scroll', crSpy, { passive: true });
 
 /* ── Review a PDP (2026-12-22): the producer's HTML itself, one screen high — only the PDP scrolls.
    Left: products and the sections of the open one · middle: the HTML · right: comments. The frame stays when the rest is drawn again (it would load again and jump to the top). */
@@ -744,16 +767,13 @@ function pvGo(m, now) {   // to a comment, or to a section
 }
 function pvBar() {
   const { c, v, can } = PV, ct = c.contents.pdp, vs = ct.versions, n = v.comments.length, tool = UI.tool || 'select';
-  const more = reviewer() && ct.status !== 'in_review' ? LIST.find(x => x !== c && (ME.kind !== 'manager' || x.mine) && x.contents.pdp && x.contents.pdp.status === 'in_review') : null;
-  const has = LIST.filter(x => x.contents.pdp), ks = Object.keys(c.contents);
   const log = c.log.slice(-6).reverse().map(l => `<div><b>${esc(l.who)}</b> ${esc(l.act)} ${esc(String(l.what).replace(/\b(shopinshop|gallery|banner|pdp)\b/g, k => KINDS[k].label))}<div class="t">${fmt(l.at)}</div></div>`).join('');
-  $('pvBar').innerHTML = `<select class="clia-input clia-select" data-camp aria-label="Request">${has.map(x => `<option value="${x.id}" ${x === c ? 'selected' : ''}>${esc(reqOpt(x))}</option>`).join('')}</select>
-${HOME && ks.length > 1 ? `<select class="clia-input clia-select sm" data-kindpick aria-label="Content">${ks.map(k => `<option value="${k}" ${k === 'pdp' ? 'selected' : ''}>${KINDS[k].label}</option>`).join('')}</select>` : ''}
+  $('pvBar').innerHTML = `<a class="clia-btn" href="#review/${c.id}" title="Back to the campaign">← ${esc(c.name.length > 32 ? c.name.slice(0, 31) + '…' : c.name)}</a>
 <select class="clia-input clia-select sm" data-ver aria-label="Version">${vs.map(x => `<option value="${x.n}" ${x === v ? 'selected' : ''}>v${x.n}${x === latest(ct) ? ' (latest)' : ''}</option>`).join('')}</select>
 <span class="mk-more"><button class="clia-btn" type="button" data-more aria-haspopup="dialog" aria-expanded="${!!UI.more}">Brief</button>${UI.more ? `<div class="mk-menu pv-brief">${briefCard(c, reviewer())}<div class="mk-pad"><span class="mk-label">Activity</span><div class="mk-log">${log}</div></div></div>` : ''}</span>
 <span class="sp"></span>${can ? `<div class="pv-seg" role="group" aria-label="Comment on">${[['select', 'Select'], ['pin', 'Pin'], ['box', 'Box'], ['pen', 'Pen']].map(([x, l]) => `<button type="button" data-tool="${x}" aria-pressed="${tool === x}">${l}</button>`).join('')}</div>` : ''}
 <div class="pv-seg" role="group" aria-label="Zoom"><button type="button" data-zoom="-1" aria-label="Zoom out">−</button><button type="button" data-zoom="0" id="pvZ" title="Fit to the screen">${PV.z ? Math.round(PV.z * 100) + '%' : '100%'}</button><button type="button" data-zoom="1" aria-label="Zoom in">+</button></div><span class="sp"></span>
-${can ? `<button class="clia-btn" type="button" data-req>Request changes${n ? ` · ${n}` : ''}</button><button class="clia-btn primary" type="button" data-approve>Approve PDP</button>` : `${tchip(ct.status)}${reviewer() && c.canUndo ? '<button class="clia-btn" type="button" data-undo>Undo my last review</button>' : ''}${more ? `<a class="clia-btn primary" href="#b/pdp/${more.id}">Review next</a>` : ''}`}`;
+${can ? `<button class="clia-btn" type="button" data-req>Request changes${n ? ` · ${n}` : ''}</button><button class="clia-btn primary" type="button" data-approve>Approve PDP</button>` : `${tchip(ct.status)}${reviewer() && c.canUndo ? '<button class="clia-btn" type="button" data-undo>Undo my last review</button>' : ''}`}`;
 }
 const pvNum = n => n ? `<b class="clia-rail-badge">${n}</b>` : '';
 function pvLeft() {
@@ -980,26 +1000,26 @@ async function addFiles(list, slot) {
 }
 /* ── 그리기 ── */
 function route() { return (location.hash || '').slice(1).split('/').filter(Boolean); }
-/* Review page = /contents/ for requesters: #b/<kind>[/<request>]. #review/<request> (Home, mail, bell) opens the kind that waits */
+/* Review page = /contents/ for requesters. Old links #b/<kind>[/<request>] open the campaign at that content */
 function renderReview(r) {
-  const has = k => LIST.filter(c => c.contents[k]);
-  const firstKind = c => { const ks = Object.keys(c.contents); return ks.find(k => c.contents[k].status === 'in_review') || ks.find(k => c.contents[k].versions.length) || ks[0]; };
   document.title = 'CLIA · Review';
   document.body.classList.remove('mk-solo', 'mk-pdp'); document.body.classList.add('mk-review'); UI.obsWant = null; UI.solo = false; UI.bslot = null; obsFrame(null);
-  const want = r[0] === 'review' ? r[1] : r[2];
-  if (want && !camp(want)) { chrome(r); $('app').innerHTML = noReq(want); pageLinks($('app')); return; }
-  if (r[0] === 'review' || (want && !camp(want).contents[r[1]])) { const c = camp(want) || LIST.find(x => Object.values(x.contents).some(z => z.status === 'in_review')); r = c ? ['b', firstKind(c), c.id] : ['b', 'gallery']; history.replaceState(null, '', '#' + r.join('/')); }
-  if (r[0] !== 'b' || !KINDS[r[1]]) { r = ['b', 'gallery']; history.replaceState(null, '', '#b/gallery'); }
+  if (r[0] === 'b') { UI.jump = r[1]; r = r[2] ? ['review', r[2], ...(r[1] === 'pdp' ? ['pdp'] : [])] : ['review']; history.replaceState(null, '', '#' + r.join('/')); }
   chrome(r);
-  const k = r[1], l = has(k), mine = c => ME.kind !== 'manager' || c.mine, wait = c => c.contents[k].status === 'in_review';
-  const c = camp(r[2]) || l.find(x => wait(x) && mine(x)) || (camp(UI.cid) && camp(UI.cid).contents[k] ? camp(UI.cid) : null) || l.find(x => latest(x.contents[k])) || l[0];
-  if (!c) { $('app').innerHTML = noList('Review', `No request asks for ${KINDS[k].label}`); return; }
-  paintReview(c.id, k);
+  paintReview(r[0] === 'review' ? r[1] : '', r[2], r[3]);
 }
-function paintReview(id, kind) {
-  const h = vReview(id, kind);
-  if (h === null) paintPdp(camp(UI.cid)); else $('app').innerHTML = h;
-  pageLinks($('app'));
+function paintReview(id, kind, model) {
+  const c = camp(id), key = [id, kind, model].join('/'), moved = UI.rkey !== key, v = c && kind === 'pdp' && c.contents.pdp && latest(c.contents.pdp);
+  if (c && UI.cid !== c.id) { UI.cid = c.id; UI.vers = {}; UI.cmps = {}; UI.pin = null; UI.cm = null; }
+  if (moved) { UI.rkey = key; UI.ver = null; UI.file = 0; }
+  if (v && v.files.some(isHtml)) {
+    UI.kind = 'pdp'; if (moved && model) UI.file = Math.max(0, v.files.findIndex(f => f.slot === decodeURIComponent(model)));
+    paintPdp(c);
+  } else { UI.kind = null; document.body.classList.remove('mk-pdp'); const ls = app.querySelector('.cr-cm .ls'), top = !moved && ls ? ls.scrollTop : 0;
+    app.innerHTML = id ? vReview(id) : vReviews(); if (top && app.querySelector('.cr-cm .ls')) app.querySelector('.cr-cm .ls').scrollTop = top; }
+  pageLinks(app);
+  if (moved) { const j = UI.jump && $('cr-' + UI.jump); if (j) j.scrollIntoView(); else window.scrollTo(0, 0); UI.jump = null; }
+  crSpy(); if (c) paintProds(c.corp);
 }
 function render() {
   let r = route(); if (r[0] === 'campaigns' || r[0] === 'mine') r[0] = 'requests';   // 예전 주소 (#mine = 12/17 잠깐 있던 My requests)
@@ -1035,7 +1055,7 @@ function render() {
     if (r[0] === 'work') { r = r[1] ? ['review', r[1]] : []; history.replaceState(null, '', location.pathname + (r[1] ? '#review/' + r[1] : '')); }   // an agency link opens the same request on this side
     if (r[0] === 'requests') r = [];
     document.body.classList.toggle('mk-review', r[0] === 'review');
-    if (r[0] === 'review') paintReview(r[1]); else $('app').innerHTML = r[0] === 'new' ? vNew() : vHome();
+    if (r[0] === 'review') paintReview(r[1], r[2], r[3]); else { UI.rkey = null; $('app').innerHTML = r[0] === 'new' ? vNew() : vHome(); if (r[0] === 'new' && UI.draft) paintProds(UI.draft.corp); }
   } else { if (r[0] === 'review' && r[1]) { r = ['work', r[1]]; history.replaceState(null, '', location.pathname + '#work/' + r[1]); }
     $('app').innerHTML = r[0] === 'work' && r[1] ? vWork(r[1]).replace('<h2>My work</h2>', '<a class="clia-btn" href="/home/">← Home</a>') : vHome(); }
   pageLinks($('app'));
@@ -1284,7 +1304,7 @@ document.addEventListener('click', e => {
   const a = tr.querySelector('a.hm-req'); if (a) a.click();
 });
 document.addEventListener('click', async e => {
-  const t = e.target.closest('[data-role],[data-open],[data-kind-sel],[data-approve],[data-req],[data-capprove],[data-creq],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-tool],[data-file],[data-cmp],[data-cm],[data-fixed],[data-cmall],[data-sec],[data-zoom],[data-pel],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-perdue],[data-rm],[data-register],[data-delreq],[data-bell],[data-readall],[data-note],[data-editbrief]');
+  const t = e.target.closest('[data-role],[data-open],[data-jump],[data-approve],[data-req],[data-capprove],[data-csend],[data-undo],[data-pinsave],[data-pincancel],[data-delc],[data-tool],[data-file],[data-cmp],[data-cm],[data-fixed],[data-cmall],[data-sec],[data-zoom],[data-pel],[data-send],[data-sendall],[data-rmfile],[data-drawer],[data-full],[data-obsact],[data-copyurls],[data-fillurls],[data-more],[data-obsreload],[data-addurls],[data-rmall],[data-stf],[data-late],[data-clearf],[data-scope],[data-addcol],[data-rmcol],[data-rm],[data-register],[data-delreq],[data-bell],[data-readall],[data-note],[data-editbrief]');
   if (UI.bell && !e.target.closest('.mk-bellw')) { UI.bell = false; paintBell(); }
   if (t && !dlg.contains(t) && $('pvC')) {   // PDP review: only the parts that change, the page itself stays
     if (t.dataset.sec) { pvGo(PV.secs[+t.dataset.sec].el); return; }
@@ -1294,7 +1314,7 @@ document.addEventListener('click', async e => {
   }
   if (UI.more && !e.target.closest('.mk-more')) { UI.more = false; render(); }
   if (!t || dlg.contains(t)) return; const c = camp(UI.cid);
-  const base = c ? `/api/v1/campaigns/${c.id}` : '';
+  const base = c ? `/api/v1/campaigns/${c.id}` : '', K = (t.closest('[data-k]') || { dataset: {} }).dataset.k || UI.kind;   // K: the content this button belongs to
   if ('bell' in t.dataset) { UI.bell = !UI.bell; paintBell(); if (UI.bell) refresh().then(paintBell).catch(() => {}); return; }
   if ('readall' in t.dataset) { try { const j = await api('/api/v1/campaigns/inbox/read', { method: 'POST', body: {} }); INBOX = j.inbox; render(); } catch (_) {} return; }
   if (t.dataset.note) { UI.bell = false; api('/api/v1/campaigns/inbox/read', { method: 'POST', body: { ids: [t.dataset.note] } }).then(j => { INBOX = j.inbox; paintBell(); }).catch(() => {}); return; }   // 주소는 a 가 옮긴다
@@ -1314,31 +1334,30 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
     return; }
   if (t.dataset.role) { e.preventDefault(); localStorage.setItem('clia-campaign-view', t.dataset.role); if (location.hash) history.replaceState(null, '', location.pathname); render(); }
   else if (t.dataset.open) location.hash = 'review/' + t.dataset.open;
-  else if (t.dataset.kindSel && CONTENTS) location.hash = `b/${t.dataset.kindSel}/${c.id}`;
-  else if (t.dataset.kindSel) { UI.kind = t.dataset.kindSel; UI.kindPick = true; UI.ver = null; UI.pin = null; UI.file = 0; UI.cmp = false; render(); }
-  else if ('approve' in t.dataset) { const k = UI.kind, open = latest(c.contents[k]).comments.length, path = `${base}/contents/${k}/review`;
-    if (!open) { UI.kindPick = false; act(path, { state: 'approved' }, 'Approved').catch(() => {}); }
-    else modal(`<h3>Approve ${KINDS[k].label} with ${open} comment${open === 1 ? '' : 's'}?</h3><p class="mk-muted" style="margin:0">The producer will not be asked to fix ${open === 1 ? 'it' : 'them'}.</p>`, async () => { const j = await api(path, { method: 'POST', body: { state: 'approved' } }); put(j.campaign); UI.kindPick = false; render(); toast('Approved'); }, 'Approve'); }
-  else if ('req' in t.dataset) { const v = latest(c.contents[UI.kind]); const open = v.comments.filter(m => !m.sent).length;
-    modal(`<h3>Request changes · ${KINDS[UI.kind].label} v${v.n}</h3><p class="mk-muted" style="margin:0">${open} comment${open === 1 ? '' : 's'} on the ${UI.kind === 'pdp' ? 'PDP' : 'image'}</p><textarea maxlength="2000" placeholder="Note to producer (optional if you left comments)"></textarea>`,
+  else if (t.dataset.jump) $('cr-' + t.dataset.jump).scrollIntoView({ behavior: 'smooth' });
+  else if ('approve' in t.dataset) { const k = K, open = latest(c.contents[k]).comments.length, path = `${base}/contents/${k}/review`;
+    if (!open) { act(path, { state: 'approved' }, 'Approved').catch(() => {}); }
+    else modal(`<h3>Approve ${KINDS[k].label} with ${open} comment${open === 1 ? '' : 's'}?</h3><p class="mk-muted" style="margin:0">The producer will not be asked to fix ${open === 1 ? 'it' : 'them'}.</p>`, async () => { const j = await api(path, { method: 'POST', body: { state: 'approved' } }); put(j.campaign); render(); toast('Approved'); }, 'Approve'); }
+  else if ('req' in t.dataset) { const v = latest(c.contents[K]); const open = v.comments.filter(m => !m.sent).length;
+    modal(`<h3>Request changes · ${KINDS[K].label} v${v.n}</h3><p class="mk-muted" style="margin:0">${open} comment${open === 1 ? '' : 's'} on it</p><textarea maxlength="2000" placeholder="Note to producer (optional if you left comments)"></textarea>`,
       async b => { const note = b.querySelector('textarea').value.trim(); if (!note && !open) { b.querySelector('.clia-err').textContent = ERR.comment_required; return false; }
-        const j = await api(`${base}/contents/${UI.kind}/review`, { method: 'POST', body: { state: 'changes', note } }); put(j.campaign); UI.kindPick = false; render(); toast('Changes requested'); }, 'Request changes'); }
-  else if ('capprove' in t.dataset) { const ks = Object.keys(c.contents).filter(x => c.contents[x].status === 'in_review');
-    modal(`<h3>Approve all</h3><p class="mk-muted" style="margin:0">Approves ${ks.map(x => `${KINDS[x].label} v${latest(c.contents[x]).n}`).join(', ')}.</p>`,
-      async () => { const j = await api(`${base}/review`, { method: 'POST', body: { state: 'approved' } }); put(j.campaign); render(); toast('All approved'); }, 'Approve'); }
-  else if ('creq' in t.dataset) { const ks = Object.keys(c.contents).filter(x => c.contents[x].status === 'in_review');
-    modal(`<h3>Request changes</h3><div class="clia-checks">${ks.map(x => `<label><span class="clia-check"><input type="checkbox" value="${x}" checked><span class="cb"></span></span>${KINDS[x].label}</label>`).join('')}</div><textarea maxlength="2000" placeholder="Note to producer"></textarea>`,
-      async b => { const kinds = [...b.querySelectorAll('input:checked')].map(i => i.value), note = b.querySelector('textarea').value.trim(); if (!kinds.length || !note) { b.querySelector('.clia-err').textContent = 'Pick contents and write a note.'; return false; }
-        const j = await api(`${base}/review`, { method: 'POST', body: { state: 'changes', kinds, note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
+        const j = await api(`${base}/contents/${K}/review`, { method: 'POST', body: { state: 'changes', note } }); put(j.campaign); render(); toast('Changes requested'); }, 'Request changes'); }
+  else if ('capprove' in t.dataset) { const ks = inReview(c), n = ks.reduce((a, x) => a + latest(c.contents[x]).comments.length, 0), rest = rvKinds(c).filter(x => !ks.includes(x) && c.contents[x].status !== 'approved');
+    modal(`<h3>Approve all · ${ks.length}</h3><p class="mk-muted" style="margin:0">Approves ${ks.map(x => `${KINDS[x].label} v${latest(c.contents[x]).n}`).join(', ')}.${n ? ` The producer will not be asked to fix the ${n} comment${n > 1 ? 's' : ''}.` : ''}${rest.length ? ` ${rest.map(x => KINDS[x].label).join(', ')} still with the agency.` : ''}</p>`,
+      async () => { const j = await api(`${base}/review`, { method: 'POST', body: { state: 'approved', kinds: ks } }); put(j.campaign); render(); toast('Approved'); }, 'Approve'); }
+  else if ('csend' in t.dataset) { const ks = inReview(c).filter(x => latest(c.contents[x]).comments.some(m => !m.sent));
+    modal(`<h3>Send changes · ${ks.map(x => KINDS[x].label).join(', ')}</h3><p class="mk-muted" style="margin:0">${esc(c.producer)} gets all comments in one message.</p><textarea maxlength="2000" placeholder="Note to producer (optional)"></textarea>`,
+      async b => { const j = await api(`${base}/review`, { method: 'POST', body: { state: 'changes', kinds: ks, note: b.querySelector('textarea').value.trim() } }); put(j.campaign); render(); toast('Changes sent'); }, 'Send changes'); }
   else if ('undo' in t.dataset) act(`${base}/undo`, {}, 'Undone').catch(() => {});
   else if ('pinsave' in t.dataset) { const p = UI.pin, txt = $('pinText').value.trim(); if (!p || !txt) return; t.disabled = true;
-    try { const j = await api(`${base}/contents/${UI.kind}/comments`, { method: 'POST', body: { x: p.x, y: p.y, f: p.f, shape: p.shape, el: p.el, text: txt } }); UI.pin = null; put(j.campaign); render(); } catch (err) { t.disabled = false; await failed(err); } }
+    try { const j = await api(`${base}/contents/${K}/comments`, { method: 'POST', body: { x: p.x, y: p.y, f: p.f, shape: p.shape, el: p.el, text: txt } }); UI.pin = null; put(j.campaign); render(); } catch (err) { t.disabled = false; await failed(err); } }
   else if ('pincancel' in t.dataset) { UI.pin = null; render(); }
-  else if (t.dataset.delc) { try { const j = await api(`${base}/contents/${UI.kind}/comments/${t.dataset.delc}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { await failed(err); } }
+  else if (t.dataset.delc) { try { const j = await api(`${base}/contents/${K}/comments/${t.dataset.delc}`, { method: 'DELETE' }); put(j.campaign); render(); } catch (err) { await failed(err); } }
   else if (t.dataset.tool) { UI.tool = t.dataset.tool; render(); }
   else if (t.dataset.file) { UI.file = +t.dataset.file; UI.pin = null; render(); }
-  else if ('cmp' in t.dataset) { UI.cmp = !UI.cmp; render(); }
-  else if (t.dataset.cm) { const v = c.contents[UI.kind].versions[(UI.ver || latest(c.contents[UI.kind]).n) - 1], m = v.comments.find(z => z.id === t.dataset.cm); if (!m) return; UI.cm = UI.cm === m.id ? null : m.id; if (v.files[m.f]) { if (UI.pin && UI.file !== m.f) UI.pin = null; UI.file = m.f; } render(); }
+  else if ('cmp' in t.dataset) { UI.cmps[K] = !UI.cmps[K]; render(); }
+  else if (t.dataset.cm) { UI.cm = UI.cm === t.dataset.cm ? null : t.dataset.cm; render(); if (!UI.cm) return;   // show the image the comment is on
+    const vs = c.contents[K].versions, m = vs[(UI.vers[K] || vs.length) - 1].comments.find(z => z.id === UI.cm), at = m && (app.querySelector(`#cr-${K} .an-m.on`) || $('cr-' + K)); if (at) at.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
   else if (t.dataset.cmall) { UI.cmAll = t.dataset.cmall; render(); }
   else if (t.dataset.fixed) { try { const j = await api(`${t.dataset.fc ? `/api/v1/campaigns/${t.dataset.fc}` : base}/contents/${t.dataset.fk || UI.bkind}/comments/${t.dataset.fixed}/fixed`, { method: 'POST', body: { fixed: t.getAttribute('aria-pressed') !== 'true' } }); put(j.campaign); render(); } catch (err) { await failed(err); } }
   else if ('send' in t.dataset) { try { await act(`${base}/send`, { kinds: [UI.bkind] }, 'Sent for review'); if (CONTENTS) location.href = '/home/#work/' + c.id; else location.hash = 'work/' + c.id; } catch (_) {} }
@@ -1366,7 +1385,6 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
         if (d.cols.length >= 8) { b.querySelector('.clia-err').textContent = 'Up to 8 columns.'; return false; }
         d.cols.push(n); render(); }, 'Add column');
     dlgBox.querySelectorAll('[data-colsug]').forEach(x => { x.onclick = () => { dlgBox.querySelector('#colName').value = x.dataset.colsug; dlgBox.querySelector('[data-dok]').click(); }; }); }
-  else if ('perdue' in t.dataset) { UI.draft.perDue = !UI.draft.perDue; if (!UI.draft.perDue) UI.draft.dues = {}; render(); }
   else if (t.dataset.rm) { UI.draft.products.splice(+t.dataset.rm, 1); render(); }
   else if ('delreq' in t.dataset) modal(`<h3>Delete ${esc(c.name)}?</h3><p class="mk-muted" style="margin:0">${esc(c.id)} and everything made for it leave the list for everyone. You cannot undo this here.</p>`,
     async () => { await api(base, { method: 'DELETE' }); LIST = LIST.filter(x => x.id !== c.id); toast('Request deleted'); if (CONTENTS) location.href = '/home/'; else { location.hash = ''; render(); } }, 'Delete request');
@@ -1383,23 +1401,23 @@ ${(() => { const ds = [...new Set(ks.map(k => c.contents[k].due))]; UI.ebPer = d
     else if (d.t === 'pen' && d.p.length > 2) b.shape = { t: 'pen', p: d.p.filter((_, i) => i % Math.ceil(d.p.length / 200) === 0) };
     return b; };
   app.addEventListener('pointerdown', e => { const el = e.target.closest('[data-shot]'); if (!el || e.button) return; e.preventDefault();
-    const r = el.querySelector('img').getBoundingClientRect(); d = { el, r, f: +el.dataset.shot, t: UI.tool || 'pin', p: [at(e, r)] }; });
+    const r = el.querySelector('img').getBoundingClientRect(); d = { el, r, f: +el.dataset.shot, k: el.closest('[data-k]').dataset.k, t: UI.tool || 'pin', p: [at(e, r)] }; });
   document.addEventListener('pointermove', e => { if (!d || d.t === 'pin') return; d.p.push(at(e, d.el.querySelector('img').getBoundingClientRect()));
     let g = d.el.querySelector('.an-new'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'an-new'); d.el.querySelector('.an-svg').append(g); } g.innerHTML = markShape(pinOf(), ''); });
-  document.addEventListener('pointerup', () => { if (!d) return; const text = UI.pin && UI.pin.text; UI.pin = { ...pinOf(), text }; d = null; render(); const b = $('pinText'); if (b) b.focus({ preventScroll: true }); });
+  document.addEventListener('pointerup', () => { if (!d) return; const text = UI.pin && UI.pin.text; UI.pin = { ...pinOf(), k: d.k, text }; d = null; render(); const b = $('pinText'); if (b) b.focus({ preventScroll: true }); });
   document.addEventListener('pointercancel', () => { if (d) { d = null; render(); } });
 }
 app.addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.det; if (k) UI.det = { ...UI.det, [k]: e.target.open }; }, true);
-app.addEventListener('input', e => { if (e.target.id === 'pinText') { if (UI.pin) UI.pin.text = e.target.value; return; } const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; const btn = app.querySelector('[data-register]'); if (btn) btn.disabled = !draftOk(UI.draft); if ($('needLine')) $('needLine').innerHTML = needText(UI.draft); if ($('sumBrief')) $('sumBrief').textContent = UI.draft.brief.trim() ? 'Written' : '—'; } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
+app.addEventListener('input', e => { if (e.target.id === 'pinText') { if (UI.pin) UI.pin.text = e.target.value; return; } const t = e.target; if (t.dataset.f && UI.draft) { UI.draft[t.dataset.f] = t.value; footNew(); } if (t.dataset.cell) { const p = UI.draft.products[+t.dataset.cell]; p.x = p.x || {}; p.x[t.dataset.col] = t.value; } });
 app.addEventListener('change', e => { const t = e.target;
   if ('corpf' in t.dataset) { UI.corpF = t.value; render(); return; }
   if ('scopesel' in t.dataset) { UI.scope = t.value; UI.corpF = ''; UI.stF = null; render(); return; }
-  if (t.dataset.f && (t.type === 'date' || t.tagName === 'SELECT')) { UI.draft[t.dataset.f] = t.value; render(); }
+  if (t.dataset.f && t.tagName === 'SELECT') { UI.draft[t.dataset.f] = t.value; render(); }
   else if (t.dataset.kind) { UI.draft.kinds[t.dataset.kind] = t.checked; render(); }
-  else if (t.dataset.due) { if (t.value && t.value !== UI.draft.reviewBy) UI.draft.dues[t.dataset.due] = t.value; else delete UI.draft.dues[t.dataset.due]; render(); }
-  else if ('camp' in t.dataset) location.hash = (CONTENTS ? `b/${UI.kind}/` : 'review/') + t.value;
-  else if ('kindpick' in t.dataset) { UI.kind = t.value; UI.kindPick = true; UI.ver = null; UI.pin = null; UI.file = 0; render(); }
-  else if ('ver' in t.dataset) { UI.ver = +t.value; UI.pin = null; UI.file = 0; UI.cmp = false; render(); }
+  else if (t.dataset.due) { const d = UI.draft; d.dues[t.dataset.due] = t.value;
+    if (t.value >= today()) app.querySelectorAll('[data-due]').forEach(i => { if (!i.value) i.value = d.dues[i.dataset.due] = t.value; });   // the first date fills the empty ones
+    footNew(); }
+  else if ('ver' in t.dataset) { const k = (t.closest('[data-k]') || { dataset: {} }).dataset.k; UI.pin = null; if (k) { UI.vers[k] = +t.value; UI.cmps[k] = false; } else { UI.ver = +t.value; UI.file = 0; } render(); }
   else if ('bcamp' in t.dataset) location.hash = `b/${UI.bkind}/${t.value}`;
   else if ('up' in t.dataset && t.files.length) addFiles([...t.files], t.dataset.slot); });
 dlgBox.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'colName') { e.preventDefault(); dlgBox.querySelector('[data-dok]').click(); } });
@@ -1409,7 +1427,7 @@ app.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]
 app.addEventListener('drop', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); d.classList.remove('over'); addFiles([...e.dataTransfer.files]); } });
 dlg.addEventListener('click', e => { if (e.target === dlg) dlg.hidden = true; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { if (!dlg.hidden) dlg.hidden = true; else if (UI.full) setFull(false); } });
-window.addEventListener('hashchange', async () => { UI.pin = null; UI.kindPick = false; UI.more = false; render(); try { await refresh(); render(); } catch (_) {} });   // 화면을 옮길 때마다 최신으로
+window.addEventListener('hashchange', async () => { UI.pin = null; UI.more = false; render(); try { await refresh(); render(); } catch (_) {} });   // 화면을 옮길 때마다 최신으로
 // 다른 사람이 바꾼 것 — 탭으로 돌아오면 다시 읽기
 // 알림 — 1분마다 종만 새로 (화면은 그대로 · 쓰는 중인 글 안 날아가게)
 setInterval(async () => { if (!ME || document.visibilityState !== 'visible') return; try { const j = await api('/api/v1/campaigns'); INBOX = j.inbox || INBOX; if (!UI.bell) paintBell(); } catch (_) {} }, 60000);

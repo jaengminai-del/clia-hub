@@ -68,7 +68,7 @@ test('left menu is the big pages only: Home · Contents · PDP Clinic · Admin (
   const list = [{ mine: true, contents: { banner: { status: 'in_review' } } }, { mine: true, contents: { banner: { status: 'approved' } } }];
   assert.equal(navOf({ me, caps: ['read'], list })[0].b, 1);   // Home 숫자 = 내가 검토할 콘텐츠 (= Needs you)
   const rv = navOf({ me, caps: ['read'], list: [...list, { mine: false, contents: { pdp: { status: 'in_review' } } }] }, 'contents', 'banner')[1];
-  assert.deepEqual(rv.subs.map((x) => [x.l, x.h, x.b]), [['Gallery', '/contents/#b/gallery', 0], ['Shop-in-shop', '/contents/#b/shopinshop', 0], ['PDP', '/contents/#b/pdp', 0], ['Banner', '/contents/#b/banner', 1]], 'Review: every kind on the review page, own requests counted');
+  assert.deepEqual([rv.l, rv.h, rv.b, rv.subs], ['Review', '/contents/', 1, undefined], 'Review: by campaign, no content types under it, own campaigns counted (2026-12-22)');
   assert.doesNotMatch(read('shared/clia-nav.js'), /'\/campaign\/'/, 'no Requests item');
   for (const f of ['campaign/index.html', 'clia/index.html', 'archive/index.html', 'admin/accounts/index.html']) assert.match(read(f), /<script src="\/shared\/clia-nav\.js"><\/script>/, f);
   for (const f of ['campaign/index.html', 'clia/index.html', 'clia/clia-auth.js', 'admin/admin-shell.js', 'archive/index.html']) assert.doesNotMatch(read(f), /class="clia-rail-item/, f + ': no menu markup of its own');
@@ -110,7 +110,7 @@ test('Home = G detailed table: 5 status boxes (filter, Needs you) + one row per 
   assert.match(vh, /data-late aria-pressed="\$\{L\}">Overdue only · \$\{lateN\}/, 'Overdue only toggle');
   assert.doesNotMatch(vh, /data-minef|hm-tabs|Late</, 'no old tabs, no Late chip');
   assert.match(src, /else if \(t\.dataset\.stf\) \{ UI\.stF = UI\.stF === t\.dataset\.stf \? null : t\.dataset\.stf;/, 'press again = off');
-  assert.match(src, /if \(r\[0\] === 'review'\) paintReview\(r\[1\]\); else \$\('app'\)\.innerHTML = r\[0\] === 'new' \? vNew\(\) : vHome\(\)/, 'New request inside Home');
+  assert.match(src, /if \(r\[0\] === 'review'\) paintReview\(r\[1\], r\[2\], r\[3\]\); else \{ UI\.rkey = null; \$\('app'\)\.innerHTML = r\[0\] === 'new' \? vNew\(\) : vHome\(\)/, 'New request inside Home');
   assert.match(src, /r\[0\] === 'work' && r\[1\] \? vWork\(r\[1\]\)/, 'producer: a row opens the request');
   assert.match(src, /if \(r\[0\] === 'review' && !r\[1\]\) \{ UI\.stF = 'in_review';/, 'old Review tab = In review box');
   // 줄 만들기를 떼어 돌린다 (가짜 데이터)

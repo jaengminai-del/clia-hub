@@ -350,17 +350,21 @@ router.post('/api/v1/campaigns/:id/review', async (req, res) => {
   const b = req.body || {}, state = b.state, note = clean(b.note, 2000);
   const inRev = Object.keys(c.contents).filter((k) => reviewable(c.contents[k]));
   if (!inRev.length) return err(res, 409, 'nothing_in_review');
+  const picked = (Array.isArray(b.kinds) ? b.kinds : []).filter((k) => inRev.includes(k));
   if (state === 'approved') {
+    // kinds given = approve those now, the rest can still be in production (review by campaign, 2026-12-22)
     const block = Object.keys(c.contents).filter((k) => cs.BLOCKING.includes(c.contents[k].status));
-    if (block.length) return err(res, 409, 'contents_not_ready', { kinds: block });
-    cs.review(c, inRev, actorOf(req.user), 'approved', note);
-    notify(c, 'approved', await sendersOf(c, inRev), actorOf(req.user), inRev);
-  } else if (state === 'changes') {
-    const kinds = (Array.isArray(b.kinds) ? b.kinds : []).filter((k) => inRev.includes(k));
+    if (!Array.isArray(b.kinds) && block.length) return err(res, 409, 'contents_not_ready', { kinds: block });
+    const kinds = Array.isArray(b.kinds) ? picked : inRev;
     if (!kinds.length) return err(res, 400, 'kinds_required');
-    if (!note) return err(res, 400, 'note_required');
-    cs.review(c, kinds, actorOf(req.user), 'changes', note);
-    notify(c, 'changes', await sendersOf(c, kinds), actorOf(req.user), kinds);
+    cs.review(c, kinds, actorOf(req.user), 'approved', note);
+    notify(c, 'approved', await sendersOf(c, kinds), actorOf(req.user), kinds);
+  } else if (state === 'changes') {
+    if (!picked.length) return err(res, 400, 'kinds_required');
+    // Comments on every picked content say enough; without them a note is needed
+    if (!note && !picked.every((k) => cs.latest(c.contents[k]).comments.some((m) => !m.sent))) return err(res, 400, 'note_required');
+    cs.review(c, picked, actorOf(req.user), 'changes', note);
+    notify(c, 'changes', await sendersOf(c, picked), actorOf(req.user), picked);
   } else return err(res, 400, 'state_invalid');
   res.json({ campaign: view(c, req.user) });
 });

@@ -22,7 +22,7 @@ test('no corporation yet: PDP Clinic is not in the menu', () => {
 });
 
 test('a link to a request this account cannot open never shows another request', () => {
-  for (const f of ['vReview(id, kind)', 'vWork(id)']) assert.ok(camp.includes(`function ${f} {\n  if (id && !camp(id)) return noReq(id);`), f);
+  for (const f of ['vReview(id)', 'vWork(id)']) assert.ok(camp.includes(`function ${f} {\n  if (id && !camp(id)) return noReq(id);`), f);
   const b = camp.slice(camp.indexOf('function vBuilder('), camp.indexOf('function vBuilder(') + 400);
   assert.match(b, /if \(id && !camp\(id\)\) return noReq\(id\);/); assert.match(b, /if \(!ME\.canProduce\) slot = null;/);
 });
