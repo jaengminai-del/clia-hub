@@ -1,5 +1,5 @@
 /* clia-pdptext.js — the product text screen for Shopee / Lazada Singapore, shared (2026-12-22)
-     bulk 「Add PDP Text」 (bulk/bulk-pdptext.js) and the hub's product info text (clia/clia-sgtext.js) give it the data and the saves.
+     bulk 「Write PDP info」 (bulk/bulk-pdptext.js) and the hub's product info text (clia/clia-sgtext.js) give it the data and the saves.
    - 왼쪽: 제품군별 목록 (벌크는 맨 위에 글 확인 필요). 이름 = 그 제품 하나 · 체크 = 여러 제품
    - 오른쪽, 하나: 나갈 글 그대로. 초록 = CLIA 가 자동으로 넣은 글. lg.com 과 숫자가 다른 줄은 빨갛게(숫자를 누르면 그 값으로), 고정 문구는 접어 둔다
    - 오른쪽, 여럿: 섹션 하나(Pre-order · Promotion · Redemption · Note)에 한 번 써서 [Apply]. 새로 들어갈 줄은 굵게 + 표시
@@ -7,7 +7,7 @@
 (function () {
   const KEYS = ['promotion', 'preorder', 'redemption', 'note'];
   const TX = {
-    en: { sub: ['Add PDP Text', 'Final Review'], sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' }, search: 'Search model',
+    en: { sub: ['Write PDP info', 'Final Review'], sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' }, search: 'Search model',
       need: 'Text to check', other: 'Other', nDiff: (n) => `${n} different on lg.com`, nNeed: (n) => `${n} to write yourself`, has: (s) => `${s}: yes`, no: (s) => `${s}: none`, bad: 'Could not read the text',
       next: 'Next', last: 'Final Review', apply: 'Apply', hLg: 'Click a red number to use it', hOk: 'Nothing to check', hAp: 'Approved. A change sends it back to Pending', hNeed: (b) => `Write what is missing, or press ${b} to keep it`,
       write: 'Write yourself', k: { copy: 'Product description', energy: 'Energy rating', warranty: 'Warranty period', features: 'Key features', returns: 'Return period (15 or 30 days)', fixed: 'Delivery, After Care and disclaimer' }, fx: 'Fixed text', fxA: 'Auto', fxL: { d: 'Delivery', a: 'After Care', r: (n) => `${n}-day return`, x: 'Disclaimer' },
@@ -16,7 +16,7 @@
       done: (n) => `Text changed on ${n} ${n === 1 ? 'product' : 'products'}`, sameN: (n) => `${n} already had this text`, skip: (n) => `${n} skipped`, long: (n) => `${n} over 5,000 characters`, back: (n) => `Text put back on ${n}`, backF: (n) => `${n} could not be put back`,
       save: 'Save', saved: 'Saved', unsaved: 'Not saved yet', undo: 'Undo', close: 'Close', over: (n, m) => `${n.toLocaleString()} of ${m.toLocaleString()} characters. Shorten the text`,
       fail: 'Could not save', load: 'Could not read the texts', retry: 'Try again', noneQ: 'No products' },
-    ko: { sub: ['PDP 문구 추가', '최종 리뷰'], sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' }, search: '모델명 검색',
+    ko: { sub: ['Write PDP info', '최종 리뷰'], sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' }, search: '모델명 검색',
       need: '글 확인 필요', other: '기타', nDiff: (n) => `lg.com과 다른 숫자 ${n}`, nNeed: (n) => `직접 입력 ${n}`, has: (s) => `${s} 문구 있음`, no: (s) => `${s} 문구 없음`, bad: '글을 읽지 못했어요',
       next: '다음', last: '최종 리뷰', apply: '적용', hLg: '빨간 숫자를 누르면 그 값으로 바뀝니다', hOk: '확인할 것 없음', hAp: '승인된 제품입니다. 고치면 승인 대기로 돌아갑니다', hNeed: (b) => `빠진 내용을 쓰거나, 그대로 두려면 [${b}] 버튼을 누르세요`,
       write: '직접 입력', k: { copy: '제품 설명', energy: '에너지 등급', warranty: '보증 기간', features: '주요 기능', returns: '반품 기간 (15일 또는 30일)', fixed: '배송, After Care, 고지문' }, fx: '고정 문구', fxA: '자동', fxL: { d: '배송', a: 'After Care', r: (n) => `반품 ${n}일`, x: '고지문' },

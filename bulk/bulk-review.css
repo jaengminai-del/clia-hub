@@ -390,7 +390,7 @@ body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !impor
 .gd-mv { container-type: inline-size; } .gd-mv > .ck-txt { font-size: 3.3cqw; padding: .9cqw 2.8cqw 2.8cqw; }
 .an-tedit .ck-tp { cursor: pointer; border-radius: 4px; } .an-tedit .ck-tp:hover { box-shadow: 0 0 0 2px var(--clia-brand); }
 .an-tl .an-ed { pointer-events: auto; }
-/* Add PDP Text (Shopee SG, 2026-12-21, bulk-pdptext.js) — 하위 단계 줄 · 섹션 | 글 | 제품 세 칸 */
+/* Write PDP info (Shopee SG, 2026-12-21, bulk-pdptext.js) — 하위 단계 줄 · 섹션 | 글 | 제품 세 칸 */
 .pt-sub { display: flex; justify-content: center; gap: 8px; padding: 10px 16px; margin: -8px 0 16px; border-bottom: 1px solid var(--clia-gray-200, #E6E1D6); }
 .pt-sub button { height: 32px; padding: 0 14px; border: 1px solid var(--clia-gray-200, #E6E1D6); border-radius: 999px; background: #fff; color: var(--clia-gray-600, #6B6B6B); font: inherit; font-size: 13px; cursor: pointer; }
 .pt-sub button.on { background: var(--clia-gray-900, #111); border-color: var(--clia-gray-900, #111); color: #fff; font-weight: 600; cursor: default; }

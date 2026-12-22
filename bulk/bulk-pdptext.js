@@ -1,9 +1,9 @@
-/* bulk-pdptext.js — Add PDP Text (Shopee SG, 2026-12-21 · new screen 2026-12-22)
-   Review 안의 하위 단계: [Add PDP Text] › [Final Review(= Review 목록)]. Shopee SG · 편집 권한 · 공유 링크 아님. 글만 쓴다 — 이미지 · 승인은 Final Review.
+/* bulk-pdptext.js — Write PDP info (Shopee SG, 2026-12-21 · new screen 2026-12-22)
+   Review 안의 하위 단계: [Write PDP info] › [Final Review(= Review 목록)]. Shopee SG · 편집 권한 · 공유 링크 아님. 글만 쓴다 — 이미지 · 승인은 Final Review.
    화면은 shared/clia-pdptext.js (허브와 같은 것). 여기는 벌크 작업의 자료 · 저장 · 단계만. [Next] = 이대로 확인 · 저장 → 다음 제품 */
 (function () {
   const K = () => window.BulkCheck.kit, T = window.CliaPdpText.T;
-  /** 이 작업에서 Add PDP Text 를 쓸 수 있나 — Shopee SG · 공유 링크 아님 · 편집 권한 */
+  /** 이 작업에서 Write PDP info 를 쓸 수 있나 — Shopee SG · 공유 링크 아님 · 편집 권한 */
   function on() {
     const C = K().ctx();
     return !!C && !C.share && !!C.job && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg' && !document.body.classList.contains('no-build');

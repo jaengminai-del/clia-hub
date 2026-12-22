@@ -1,9 +1,9 @@
-/* clia-pdptext.css — product text screen, shared by bulk 「Add PDP Text」 and the hub's product info text (clia-pdptext.js, 2026-12-22) */
+/* clia-pdptext.css — product text screen, shared by bulk 「Write PDP info」 and the hub's product info text (clia-pdptext.js, 2026-12-22) */
 /* The LG font draws Greek letters as blanks ("α9 AI Processor" showed as "9 AI Processor") — take only those from a system font */
 @font-face { font-family: 'CLIA Greek'; src: local('Arial'), local('Helvetica'), local('Liberation Sans'), local('Roboto'), local('DejaVu Sans'); unicode-range: U+0370-03FF; }
 .pt-w, .ck-txt, .ck-ed, .ck-nt { font-family: 'CLIA Greek', var(--clia-font); }
 .clia-hub .pt-b textarea { font-family: 'CLIA Greek', var(--clia-font); }
-/* Add PDP Text (2026-12-22): products on the left, text on the right, one button — always top right of the text */
+/* Write PDP info (2026-12-22): products on the left, text on the right, one button — always top right of the text */
 .pt-w { width: 100%; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 24px; max-width: 1200px; margin: 0 auto; padding: 8px 24px 24px; box-sizing: border-box; }
 .pt-l, .pt-r { height: calc(100vh - 214px); min-height: 420px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .pt-w .pt-q { flex: none; display: flex; align-items: center; gap: 8px; height: 36px; margin: 16px; padding: 0 14px; border: 1px solid var(--clia-gray-300); border-radius: 999px; background: #fff; }

@@ -1,7 +1,7 @@
 /**
  * sg-listing.js — Shopee / Lazada Singapore: the whole product text of one product, written in the hub before a marketplace is chosen (2026-12-22).
  *
- * Same text rules as the bulk 「Add PDP Text」 screen (sg-text.js · sg-draft.js), for products made one by one:
+ * Same text rules as the bulk 「Write PDP info」 screen (sg-text.js · sg-draft.js), for products made one by one:
  *   GET  /api/v1/sg-text?country=sg[&slug=]  → { auto, products: [{ slug, model, grp, saved, text, fixed, marks, sections, notes }] }
  *   POST /api/v1/sg-text { country: 'sg', slug, text }                       → save one (what is left to check counts as seen)
  *   POST /api/v1/sg-text { country: 'sg', slugs, section, body, add }        → one people's section on many products

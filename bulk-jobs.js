@@ -680,7 +680,7 @@ function sgNotes(it, dr, text, all) {
   if (it.bundle || !it.slug) return undefined;
   const D = require('./sg-draft'), f = D.facts(path.join(OUT_DIR(), it.slug));
   const need = dr ? D.needIn(text, dr.need, require('./sg-text').on()) : [], diff = f ? D.diff(text, f.specs) : [];
-  // a person looked at it in Add PDP Text and kept it (textDone) → not shown again; another lg.com value or another line is a new note
+  // a person looked at it in Write PDP info and kept it (textDone) → not shown again; another lg.com value or another line is a new note
   const seen = new Set(all ? [] : it.textOk || []), left = { need: need.filter((k) => !seen.has(noteKey(k))), diff: diff.filter((x) => !seen.has(noteKey(x))) };
   return left.need.length || left.diff.length ? left : undefined;
 }
@@ -691,7 +691,7 @@ async function sgWords(j, it) {
   if (cl.error && !ed) return { error: cl.error };
   return { words: ed ? it.textEdit.words : cl.clia, draft: cl.dr || null };
 }
-// Add PDP Text 「Next」 (2026-12-22): save the words when they changed (approval must be given again), then remember that a person has seen what is
+// Write PDP info 「Next」 (2026-12-22): save the words when they changed (approval must be given again), then remember that a person has seen what is
 //   left to check. Words that did not change keep the approval.
 async function textDone(j, row, text, by, org) {
   if (!keepsText(j) || !j.check) return { status: 404, error: 'not a Shopee SG review job' };
@@ -803,8 +803,8 @@ async function sectionSave(j, rows, key, body, by, org, add) {   // add: put it 
     return { ok: true, changed: res.filter((x) => x.ok).length, same, tooLong: res.filter((x) => x.tooLong).length, skipped };
   });
 }
-// Add PDP Text (2026-12-21): every product's people's sections (Pre-order · Promotion · Redemption · Note), read from its saved
-//   words or CLIA's text — the Add PDP Text screen lists them by category. Removed products and products not ready are left out.
+// Write PDP info (2026-12-21): every product's people's sections (Pre-order · Promotion · Redemption · Note), read from its saved
+//   words or CLIA's text — the Write PDP info screen lists them by category. Removed products and products not ready are left out.
 async function sgSections(j) {
   const sg = require('./sg-text');
   if (!keepsText(j) || !j.check) return { status: 404, error: 'not a Shopee SG review job' };

@@ -773,7 +773,7 @@ router.post('/api/v1/bulk/jobs/:job/text', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
   const b = req.body || {}, who = require('./auth/guard').actorOf(req);
-  if (Array.isArray(b.items)) {   // several products, each its own words (Add PDP Text: undo of an Apply)
+  if (Array.isArray(b.items)) {   // several products, each its own words (Write PDP info: undo of an Apply)
     const m = await bulkJobs.textsSave(j, b.items, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
     return m.error ? res.status(m.status || 400).json({ error: m.error, code: m.code }) : res.json(m);
   }
@@ -792,7 +792,7 @@ router.post('/api/v1/bulk/jobs/:job/sgsection', async (req, res) => {
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(r);
 });
-// Add PDP Text (2026-12-21): people's sections of every product (bulk-jobs.js sgSections)
+// Write PDP info (2026-12-21): people's sections of every product (bulk-jobs.js sgSections)
 router.get('/api/v1/bulk/jobs/:job/sgsections', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });

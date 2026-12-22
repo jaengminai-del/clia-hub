@@ -14,7 +14,7 @@
   }
 
   // ── the row on the product page ──
-  const row = (p) => (is(p) ? `<div class="ch-section sgt"><div class="ch-label">${t('lt.title')}</div><div class="sgt-in"><button type="button" class="ch-btn ch-main" onclick="CliaSgText.open('${esc(p.id)}')">${t('lt.sgOpen')}</button><span id="sgtSt" aria-live="polite"></span></div></div>` : '');
+  const row = (p) => (is(p) ? `<div class="ch-section sgt"><div class="ch-label">${t('lt.sgTitle')}</div><div class="sgt-in"><button type="button" class="ch-btn ch-main" onclick="CliaSgText.open('${esc(p.id)}')">${t('lt.sgOpen')}</button><span id="sgtSt" aria-live="polite"></span></div></div>` : '');
   function status(x) {
     const el = document.getElementById('sgtSt'); if (!el) return;
     const n = x && x.notes, bad = !!n;
@@ -56,7 +56,7 @@
       await load();
       const T = window.CliaPdpText.T({ L: 'en' });
       ov = document.createElement('div'); ov.className = 'lx-ov show'; ov.setAttribute('data-no-i18n', '');
-      ov.innerHTML = `<div class="lx-modal pt-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('lt.title'))}"></div><div class="pt-toast" role="status" hidden></div>`;
+      ov.innerHTML = `<div class="lx-modal pt-dlg" role="dialog" aria-modal="true" aria-label="${esc(t('lt.sgOpen'))}"></div><div class="pt-toast" role="status" hidden></div>`;
       document.body.appendChild(ov); document.addEventListener('keydown', key, true); addEventListener('beforeunload', leave);
       const rows = new Map(), slugs = []; let cache = null;   // the screen works with numbers, the server with slugs
       const num = (x) => { if (!rows.has(x.slug)) { slugs.push(x.slug); rows.set(x.slug, slugs.length); } x.row = rows.get(x.slug); return x; };

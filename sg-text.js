@@ -191,7 +191,7 @@ function marksIn(text) {
 }
 
 /** [start, end) of the fixed sections (delivery · After Care · return T&C · disclaimer) in `text`, whoever wrote them — neighbours joined.
- *   Same bounds as parse(). The Add PDP Text screen folds them (2026-12-22). */
+ *   Same bounds as parse(). The Write PDP info screen folds them (2026-12-22). */
 function fixedRanges(text) {
   const out = []; let cur = '', at = 0;
   for (const l of String(text || '').split('\n')) {

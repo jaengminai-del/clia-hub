@@ -498,7 +498,7 @@
       <div class="rv-selbar" id="rvSelBar" role="toolbar" aria-label="${e(T.selAll)}" hidden><b class="rv-n" id="rvN"></b>
         <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button><button class="dk-act" data-b="undo" type="button" hidden>${e(T.undo)}</button>${sgOn ? `<button class="dk-act" id="rvSgB" type="button">${e(SG.btn)}</button>` : ''}</span>
         <button class="rv-selx" id="rvSelX" type="button" aria-label="${e(T.cancel || 'Cancel')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div><div id="ckGo"></div>`;
-    if (sgOn && !live && window.BulkPdpText) BulkPdpText.bar(core, 'review', el);   // Add PDP Text › Final Review (2026-12-21)
+    if (sgOn && !live && window.BulkPdpText) BulkPdpText.bar(core, 'review', el);   // Write PDP info › Final Review (2026-12-21)
     const byId = (id) => document.getElementById(id), grid = byId('rvGrid');
     const R = L = { alive: true, tiles: new Map(), polling: false };
     C.off = () => { R.alive = false; };
@@ -540,7 +540,7 @@
       const note = byId('rvNote'); note.textContent = [regOn ? C2.T.regEta(rg.done, rg.total, C2.job.eta ? k.fmtDur(C2.T, C2.job.eta, C2.job.eta.sure) : '') : '', stage].filter(Boolean).join(' · ');
       note.parentElement.classList.toggle('two', !!note.textContent);
     }
-    // 전체 선택이 고를 수 있는 제품 (보이는 것). 글 확인 필요는 빼고 left 로 센다 (글은 Add PDP Text 에서 본다)
+    // 전체 선택이 고를 수 있는 제품 (보이는 것). 글 확인 필요는 빼고 left 로 센다 (글은 Write PDP info 에서 본다)
     function selKeys() {
       const vis = [...R.tiles].filter(([key, t]) => !t.hidden && !['none', 'wait'].includes(stateOf(unitOf.get(key) || [{}]))).map(([key]) => key);
       const keys = vis.filter((key) => !textHold(unitOf.get(key)));
