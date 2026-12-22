@@ -54,7 +54,9 @@ router.post('/obs/api/crawl-page', express.json({ limit: '64kb' }), (req, res, n
 //   The OBS server gets 403 from lg.com, so every picture was broken in the builders (2026-12-22). Other hosts still go to OBS.
 router.get('/obs/api/proxy-image', async (req, res, next) => {
   const cache = require('./image-cache');
-  if (!cache.lgUrl(req.query.url)) return next();
+  const u = cache.lgUrl(req.query.url); if (!u) return next();
+  // The builders also ask for product videos here. They are not pictures: answer at once, or they hold the picture queue for minutes
+  if (/\.(mp4|webm|mov|m4v)$/i.test(u.pathname)) return res.status(415).json({ error: 'not_an_image' });
   try {
     const { buf, type } = await cache.get(req.query.url);
     res.set({ 'Content-Type': type, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox" }).send(buf);

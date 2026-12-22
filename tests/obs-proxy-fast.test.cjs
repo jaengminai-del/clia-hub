@@ -126,4 +126,5 @@ test('lg.com pictures in the builders come from CLIA copies, other hosts still g
   fail = new Error('x'); r = await ask(lg); assert.equal(r.status, 502);
   assert.equal(hits.length, n, 'a failed lg.com picture is not sent to OBS, which cannot get it either');
   await ask('https://example.com/a.png'); assert.equal(hits.length, n + 1); assert.equal(asked.length, 3);
+  r = await ask('https://www.lg.com/content/dam/a.MP4?x=1'); assert.equal(r.status, 415); assert.equal(asked.length, 3, 'a video does not take a place in the picture queue');
 });
