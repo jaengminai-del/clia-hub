@@ -2440,18 +2440,18 @@ app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => 
   let release;
   const lr = require('./lg-rate'), take = remote ? lr.acquireHere : lr.acquire;   // 다른 프로세스가 맡긴 것은 이 서버의 줄에서 (다시 넘기지 않는다)
   try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal,
-    other: remote && !(req.body && req.body.drain) }); }   // other: 스테이징 — 운영 요청이 먼저 (2026-12-22). drain: 재배포 중 이전 운영 서버는 운영과 같은 줄
+    remote, other: remote && !(req.body && req.body.drain) }); }   // other: 스테이징 — 운영 요청이 먼저 (2026-12-22). drain: 재배포 중 이전 운영 서버는 운영과 같은 줄
   catch (e) { if (e.aborted) return; throw e; }   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py) · high: 벌크 Check (2026-12-18)
   const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
   if (t.unref) t.unref();
-  lgSlots.set(id, (status, ra) => { clearTimeout(t); release(status, ra); });
+  lgSlots.set(id, (status, ra, url) => { clearTimeout(t); release(status, ra, url); });
   if (req.socket.destroyed) { lgSlots.get(id)(); lgSlots.delete(id); return; }   // 기다리다 끊긴 요청: 자리를 바로 돌려준다
   res.json({ id });
 });
 app.post('/api/v1/lg-slot/done', express.json({ limit: '4kb' }), (req, res) => {
   if (!localOnly(req) && !gateReq(req)) return res.status(403).end();
   const b = req.body || {}, f = lgSlots.get(String(b.id || ''));
-  if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter)); }
+  if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter), b.url ? String(b.url) : null); }
   res.json({ ok: !!f });
 });
 app.get('/api/v1/lg-slot/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./lg-rate').stats()); });

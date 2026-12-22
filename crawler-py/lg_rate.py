@@ -165,11 +165,11 @@ def take(high: bool | None = None) -> str | None:
     return None
 
 
-def give(sid: str | None, status=None, retry_after=None):
+def give(sid: str | None, status=None, retry_after=None, url: str | None = None):
     base = os.environ.get("CLIA_LG_SLOT")
     if sid and base:
         try:
-            _post(base + "/done", {"id": sid, "status": status, "retryAfter": retry_after}, 10)
+            _post(base + "/done", {"id": sid, "status": status, "retryAfter": retry_after, **({"url": url[:300]} if url and status in (403, 429) else {})}, 10)   # 주소는 막혔을 때만 (서버 로그용)
         except Exception:
             pass
         return
@@ -195,7 +195,7 @@ def slot(url: str = "https://www.lg.com/"):
     try:
         yield s
     finally:
-        give(sid, s.status, s.retry_after)
+        give(sid, s.status, s.retry_after, url)
 
 
 # 자리 받기(take)와 돌려주기(give)는 따로 된 스레드 묶음에서 (2026-12-18).
@@ -288,7 +288,7 @@ async def async_slot(url: str = "https://www.lg.com/", high: bool | None = None,
     try:
         yield s
     finally:
-        await loop.run_in_executor(_GIVE_POOL, give, sid, s.status, s.retry_after)
+        await loop.run_in_executor(_GIVE_POOL, give, sid, s.status, s.retry_after, url)
 
 
 # ── requests · curl_cffi: lg.com 요청이면 줄을 서고 UA 를 바꾼다 ──

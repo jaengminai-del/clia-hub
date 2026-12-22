@@ -60,7 +60,7 @@ async function fetchOnce(u, hops = 0) {
   const release = await require('./lg-rate').acquire();
   let status = null;
   let r;
-  try { r = await rawOnce(u, hops, (s) => { status = s; }); } finally { release(status); }
+  try { r = await rawOnce(u, hops, (s) => { status = s; }); } finally { release(status, null, u.href); }
   return r && r.redirect ? fetchOnce(r.redirect, hops + 1) : r;   // 옮겨 가기: 자리를 돌려준 뒤 새로 줄을 선다 (자리를 쥔 채 기다리지 않게)
 }
 function rawOnce(u, hops, onStatus) {
