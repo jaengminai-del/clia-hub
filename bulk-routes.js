@@ -35,8 +35,9 @@ const HEAD = {
   desc: /product[_\s-]*description|long[_\s-]*description|^\s*description\s*$|รายละเอียดสินค้า|deskripsi\s*produk|mô\s*tả\s*sản\s*phẩm|商品描述/i,
   descNot: /short|highlight|title|name|video|image|ชื่อ/i,
   parentSku: /parent[_\s-]*sku|sku\s*หลัก|sku\s*induk|sku\s*cha|主商品货号/i,
+  sellerSku: /seller[_\s-]*sku/i,
   sku: /seller[_\s-]*sku|sellersku|variation[_\s-]*sku|\bsku\b/i,
-  skuNot: /parent[_\s-]*sku|sku\s*หลัก|sku\s*induk|sku\s*cha|主商品货号|\bsku[_\s-]*id\b/i,   // TikTok 'SKU ID'(숫자 ID)는 판매자 SKU 가 아니다 (2026-12-07)
+  skuNot: /parent[_\s-]*sku|sku\s*หลัก|sku\s*induk|sku\s*cha|主商品货号|\bsku[_\s-]*(?:id|actions?)\b|\bsku\s+information\b/i,   // TikTok 'SKU ID'(숫자 ID · 2026-12-07) · 'SKU information actions'(값 'Update(1)' · 2026-12-22)는 판매자 SKU 가 아니다
   id: /product[_\s-]*id|item[_\s-]*id|รหัสสินค้า|\bspu[_\s-]*id/i,
   idNot: /categor|cat[_\s-]*id|shop|brand|variation|model[_\s-]*id/i,
   name: /product[_\s-]*name|item[_\s-]*name|ชื่อสินค้า|nama\s*produk|tên\s*sản\s*phẩm|商品名称/i,
@@ -82,7 +83,8 @@ function detect(sheet) {
     dataStart = rows.find(r => r > headEnd && /^\d{3,}$/.test(String(sheet.rows.get(r)?.get(id) || '').trim())) || null;
   }
   const found = { desc: pick(HEAD.desc, HEAD.descNot), parentSku: pick(HEAD.parentSku), id, name: pick(HEAD.name), status: pick(HEAD.status) };
-  found.sku = pick(HEAD.sku, HEAD.skuNot, [found.parentSku]);
+  // 'Seller SKU' 라고 적힌 칸이 먼저 — 앞쪽에 SKU 라는 말만 든 다른 칸이 있어도 (2026-12-22)
+  found.sku = pick(HEAD.sellerSku, HEAD.skuNot, [found.parentSku]) || pick(HEAD.sku, HEAD.skuNot, [found.parentSku]);
   if (dataStart) headEnd = dataStart - 1;
   return { cols, found, headEnd };
 }
@@ -183,14 +185,14 @@ const wrongCountry = (out, country) => bulkCountry.check(out, country, analyze, 
 //   → 빌더 번들(crawler-py/bundle_pto.py)과 같은 모양으로 채운다: [묶음 제목] → [구성품 구분 띠 + 내용] … (bulk-jobs.js)
 // 실측: 싱가포르 엑셀 묶음 행 182개 중 162개가 구성품을 모두 찾음 (나머지는 'Soundbar' 처럼 모델명이 없는 것)
 async function addBundleParts(rows, cc, site) {
-  const idx = productIndex();
+  const idx = productIndex(), { idx: pages } = await sitemap.index(site);
   for (const r of rows) {
     const parts = String(r.parentSku || r.sku || '').split(/\s*[+&]\s*/).map((s) => s.trim()).filter(Boolean);
     r.bundleParts = null;
     if (parts.length < 2 || parts.length > 6) continue;
     const res = [];
     for (const p of parts) {
-      const keys = skuKeys(p);
+      const keys = skuKeys(p, (k) => pages.has(k) || idx.byModel.has(k));
       const own = [...new Set(keys.flatMap((k) => idx.byModel.get(k) || []))].filter((s) => idx.products[s] && idx.products[s].country === cc);
       if (own.length === 1) { const x = idx.products[own[0]]; res.push({ slug: x.slug, url: x.url, model: x.model, dv: x.dv, grp: x.grp, thumb: x.thumb || '' }); continue; }
       const hit = keys.length ? await sitemap.lookup(site, keys) : null;
@@ -213,10 +215,11 @@ async function addLgUrls(out, country) {
   const todo = out.rows.filter((r) => !r.bundle && !r.candidates.some((s) => out.products[s] && out.products[s].country === cc));
   const bundles = out.rows.filter((r) => r.bundle);
   if (!todo.length && !bundles.length) return out;
-  try { await sitemap.index(site); } catch (e) { out.siteError = e.message; return out; }
+  let pages;
+  try { pages = (await sitemap.index(site)).idx; } catch (e) { out.siteError = e.message; return out; }
   await addBundleParts(bundles, cc, site);
   for (const r of todo) {
-    const keys = [...skuKeys(r.parentSku), ...skuKeys(r.sku)];
+    const keys = [...skuKeys(r.parentSku, (k) => pages.has(k)), ...skuKeys(r.sku, (k) => pages.has(k))];
     // SKU 가 없으면 상품명 안의 모델명처럼 생긴 낱말 (글자+숫자 5자 이상)
     if (!keys.length) for (const tok of String(r.name).toUpperCase().split(/[^A-Z0-9.\-]+/)) { const k = norm(tok.split('.')[0]); if (k.length >= 5 && /\d/.test(k) && /[A-Z]/.test(k)) keys.push(k); }
     const hit = keys.length ? await sitemap.lookup(site, [...new Set(keys)]) : null;
@@ -607,6 +610,15 @@ router.get('/api/v1/bulk/match-sku', async (req, res) => {
   const site = String(req.query.site || '');
   if (!sku || !country) return res.status(400).json({ error: 'sku and country required' });
   const idx = productIndex();
+  // 접미사 전용 페이지(사은품 · 묶음)가 사이트맵에 있으면 기본 모델 제품보다 먼저 (bulk-catalog skuKeys)
+  if (/\./.test(sku) && sitemap.siteOk(site) && site.slice(0, 2) === country) {
+    try {
+      const { idx: pages } = await sitemap.index(site);
+      const base = skuKeys(sku), own = skuKeys(sku, (k) => pages.has(k)).find((k) => !base.includes(k));
+      const hit = own ? await sitemap.lookup(site, [own]) : null;
+      if (hit && lgUrlOk(hit.url, country)) return res.json({ url: hit.url, model: (classifyUrl(hit.url) || {}).model });
+    } catch (_) {}   // 사이트맵을 못 받으면 아래 CLIA 제품으로
+  }
   const cands = matchRow({ sku }, idx).candidates.map((s) => idx.products[s]).filter((p) => p && p.country === country);
   if (cands.length === 1) return res.json({ url: cands[0].url, model: cands[0].model });
   // 같은 모델이 LG.com 카테고리 두 곳에 있는 경우 등 — 후보를 돌려주고 화면에서 고른다
