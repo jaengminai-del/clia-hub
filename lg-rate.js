@@ -59,7 +59,9 @@ let active = 0, restUntil = 0, strikes = 0;
 const q = [];    // 보통 (크롤 · 벌크 · 슬라이스 …)
 const ql = [];   // 낮음 (디자이너 앱 — lg-proxy.js)
 const qh = [];   // 높음 (사람이 기다리는 요청 — 벌크 Check, 2026-12-18)
-let lowActive = 0;
+const qo = [];   // 다른 서버 (스테이징) — 운영의 어떤 줄에도 기다리는 것이 없을 때만 (2026-12-22 사용자: 「같이 쓰지만 운영이 순서가 먼저야」)
+let lowActive = 0, otherActive = 0;
+const otherConc = () => clampInt(process.env.LG_RATE_OTHER_CONC, 2, 1, 16);   // 스테이징이 자리를 쥔 채 멈춰도 운영 몫(6 중 4)은 남게
 const lowConc = () => clampInt(process.env.LG_RATE_LOW_CONC, 2, 1, 16);
 const lowShare = () => clampInt(process.env.LG_RATE_LOW_SHARE, 1, 1, 5);          // 1초 창마다 낮은 줄이 먼저 가는 수 (보통 줄이 차 있어도)
 const lowAgeMs = () => clampInt(process.env.LG_RATE_LOW_AGE_MS, 8000, 100, 600000); // 이만큼 기다린 낮은 요청은 창마다 +1 (lg-proxy 줄 대기 상한 10초 전에 — 바쁠 때 크롤 몫을 지키려고 늦게)
@@ -84,7 +86,8 @@ function pump() {
   timer = null;
   const { rate, conc } = cfg();
   for (;;) {
-    if (!q.length && !qh.length && !(ql.length && lowActive < lowConc())) return;
+    const own = q.length || qh.length || (ql.length && lowActive < lowConc());
+    if (!own && !(qo.length && otherActive < otherConc())) return;
     const t = now();
     if (t < restUntil) { schedule(restUntil - t); return; }
     prune(t);
@@ -93,12 +96,13 @@ function pump() {
     const gap = Math.ceil(WIN / rate), last = starts.length ? starts[starts.length - 1] : -Infinity;
     if (t - last < gap) { schedule(gap - (t - last)); return; }
     if (active >= conc) return;   // release 가 다시 부른다
-    const w = lowNext(t) ? ql.shift() : (qh.shift() || q.shift());
+    const w = !own ? qo.shift() : lowNext(t) ? ql.shift() : (qh.shift() || q.shift());
     if (!w) return;
     if (w.timer) clearTimeout(w.timer);
     starts.push(t); active++; st.started++;
     if (w.low) { lowActive++; lowStarts.push(t); recent.low.push(t); st.lowStarted++; st.lowWaitedMs += t - w.at; st.lowMaxWaitMs = Math.max(st.lowMaxWaitMs, t - w.at); }
     else recent.normal.push(t);
+    if (w.other) { otherActive++; st.otherStarted = (st.otherStarted || 0) + 1; }
     st.maxInWindow = Math.max(st.maxInWindow, starts.length);
     minute.started++; minute.maxInWindow = Math.max(minute.maxInWindow, starts.length);
     st.waitedMs += t - w.at;
@@ -175,7 +179,7 @@ async function acquireGate(g, o) {
   const signals = [o.signal, Number(o.maxWaitMs) > 0 ? AbortSignal.timeout(Number(o.maxWaitMs)) : null].filter(Boolean);
   const signal = signals.length > 1 ? AbortSignal.any(signals) : signals[0];
   let r;
-  try { r = await gatePost(g.url + '/api/v1/lg-slot', { low: !!o.low, high: !o.low && !!o.high }, signal); }
+  try { r = await gatePost(g.url + '/api/v1/lg-slot', { low: !!o.low, high: !o.low && !!o.high, ...(g.strict ? {} : { drain: true }) }, signal); }
   catch (e) {
     if (e.aborted && o.signal && o.signal.aborted) throw e;
     if (e.aborted) throw Object.assign(new Error(`lg.com queue wait over ${o.maxWaitMs}ms`), { queueTimeout: true });
@@ -205,14 +209,14 @@ async function acquire(opts) {
   return acquireLocal(o);
 }
 function acquireLocal(o) {
-  const low = !!o.low, high = !low && !!o.high, maxWait = Number(o.maxWaitMs) || 0;
+  const other = !!o.other, low = !other && !!o.low, high = !other && !low && !!o.high, maxWait = Number(o.maxWaitMs) || 0;
   return new Promise((resolve, reject) => {
-    const line = low ? ql : high ? qh : q;
-    const w = { at: now(), low, go: () => {
+    const line = other ? qo : low ? ql : high ? qh : q;
+    const w = { at: now(), low, other, go: () => {
       let done = false;
       resolve((status, retryAfter) => {
         if (done) return; done = true;
-        active--; if (low) lowActive--;
+        active--; if (low) lowActive--; if (other) otherActive--;
         if (status != null) note(status, retryAfter);
         pump();
       });
@@ -255,14 +259,14 @@ async function run(fn, opts) {
 }
 function stats() {
   const t = now(); prune(t); const { rate, conc } = cfg();
-  return { ...st, rate, conc, lowConc: lowConc(), lowShare: lowShare(), lowAgeMs: lowAgeMs(), active, lowActive, queued: q.length, highQueued: qh.length, lowQueued: ql.length,
+  return { ...st, rate, conc, lowConc: lowConc(), lowShare: lowShare(), lowAgeMs: lowAgeMs(), active, lowActive, queued: q.length, highQueued: qh.length, lowQueued: ql.length, otherActive, otherQueued: qo.length,
     lowAvgWaitMs: st.lowStarted ? Math.round(st.lowWaitedMs / st.lowStarted) : 0, lowOldestWaitMs: ql.length ? t - ql[0].at : 0,
     lastMinute: { normal: recent.normal.length, low: recent.low.length }, inWindow: starts.length, restingMs: Math.max(0, restUntil - t) };
 }
 function _reset() {
   for (const k of Object.keys(minute)) minute[k] = 0;
-  for (const w of [...q, ...ql]) if (w.timer) clearTimeout(w.timer);
-  starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; qh.length = 0; ql.length = 0; lowActive = 0; active = 0; restUntil = 0; strikes = 0;
+  for (const w of [...q, ...ql, ...qo]) if (w.timer) clearTimeout(w.timer);
+  starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; qh.length = 0; ql.length = 0; qo.length = 0; lowActive = 0; otherActive = 0; active = 0; restUntil = 0; strikes = 0;
   Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, lowMaxWaitMs: 0, lowExpired: 0, since: now() });
 }
 

@@ -2438,7 +2438,8 @@ app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => 
   res.on('close', () => { if (!res.writableEnded) ac.abort(); });
   let release;
   const lr = require('./lg-rate'), take = remote ? lr.acquireHere : lr.acquire;   // 다른 프로세스가 맡긴 것은 이 서버의 줄에서 (다시 넘기지 않는다)
-  try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal }); }
+  try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal,
+    other: remote && !(req.body && req.body.drain) }); }   // other: 스테이징 — 운영 요청이 먼저 (2026-12-22). drain: 재배포 중 이전 운영 서버는 운영과 같은 줄
   catch (e) { if (e.aborted) return; throw e; }   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py) · high: 벌크 Check (2026-12-18)
   const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
   if (t.unref) t.unref();
