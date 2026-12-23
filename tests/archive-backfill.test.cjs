@@ -13,6 +13,7 @@ const { once } = require('node:events');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-archive-bf-'));
 const LOCAL = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-archive-bf-local-'));
 process.env.ARCHIVE_DIR = ROOT;
+process.env.BULK_HISTORY_FILE = path.join(ROOT, 'history.json'); fs.writeFileSync(process.env.BULK_HISTORY_FILE, '{}');   // 빈 히스토리로 시작 — 개발용 media-cache 의 기록을 읽거나 쓰지 않는다
 process.on('exit', () => { fs.rmSync(ROOT, { recursive: true, force: true }); fs.rmSync(LOCAL, { recursive: true, force: true }); });
 const store = require('../crawl-store');
 const crawler = require('../crawler-routes');
