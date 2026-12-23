@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { once } = require('node:events');
 const express = require('express');
@@ -83,6 +84,23 @@ test('a copy kept in the bucket is used after a redeploy without asking lg.com',
   const got = await cache.get(lg('kept'));
   assert.equal(got.from, 'bucket'); assert.equal(asked, 0);
   assert.equal((await cache.get(lg('kept'))).from, 'local');
+});
+
+test('img-cache/has answers from the local copy or the bucket and never asks lg.com', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'img-cache-'));
+  const old = { DIR: cache.DIR, fetchRemote: cache.fetchRemote };
+  t.mock.method(store, 'getBuffer', async (key) => (key === 'media-img/' + crypto.createHash('sha1').update(new URL(lg('kept')).href).digest('hex') ? JPEG : null));
+  let asked = 0;
+  Object.assign(cache, { DIR: dir, fetchRemote: async () => { asked++; return JPEG; } });
+  const app = express(); app.use(cache.router);
+  const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
+  t.after(async () => { Object.assign(cache, old); await new Promise((r) => server.close(r)); fs.rmSync(dir, { recursive: true, force: true }); });
+  const has = async (u) => (await fetch(`http://127.0.0.1:${server.address().port}/api/v1/img-cache/has?url=${encodeURIComponent(u)}`)).json();
+  assert.deepEqual(await has(lg('missing')), { have: false });
+  assert.deepEqual(await has(lg('kept')), { have: true, bytes: JPEG.length, from: 'bucket' });
+  assert.deepEqual(await has(lg('kept')), { have: true, bytes: JPEG.length, from: 'local' });   // 버킷 사본은 로컬에 남는다
+  assert.deepEqual(await has('https://evil.test/a.jpg'), { have: false });
+  assert.equal(asked, 0);
 });
 
 test('while lg.com is blocking, other images fail at once instead of waiting; after the cool-down they load', async (t) => {

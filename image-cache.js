@@ -60,7 +60,7 @@ async function fetchOnce(u, hops = 0) {
   const release = await require('./lg-rate').acquire();
   let status = null;
   let r;
-  try { r = await rawOnce(u, hops, (s) => { status = s; }); } finally { release(status); }
+  try { r = await rawOnce(u, hops, (s) => { status = s; }); } finally { release(status, null, u.href); }
   return r && r.redirect ? fetchOnce(r.redirect, hops + 1) : r;   // 옮겨 가기: 자리를 돌려준 뒤 새로 줄을 선다 (자리를 쥔 채 기다리지 않게)
 }
 function rawOnce(u, hops, onStatus) {
@@ -122,6 +122,18 @@ async function fromLg(u) {
   throw last;
 }
 
+// 이 서버가 lg.com 에서 직접 받은 시각 (2026-12-22) — 캡처는 FRESH_MS 안에 받은 것만 다시 쓴다 (fresh).
+//   로컬 · 버킷의 오래된 사본은 lg.com 이 같은 주소의 그림을 바꿨어도 옛 그림이라, lg.com 화면 그대로여야 하는 캡처에는 쓰지 않는다.
+//   메모리에만 둔다 — 서버가 다시 뜨면 「모름」 = 쓰지 않음
+const FRESH_MS = 24 * 3600 * 1000;
+const gotAt = new Map();
+function fresh(value) {
+  const u = lgUrl(value), k = u && keyOf(u), at = k && gotAt.get(k);
+  if (!at) return null;
+  if (Date.now() - at > FRESH_MS) { gotAt.delete(k); return null; }
+  try { const buf = fs.readFileSync(path.join(api.DIR, k)), type = sniff(buf); return type ? { buf, type } : null; } catch (_) { return null; }
+}
+
 const pending = new Map();
 // 사본: 로컬 → 버킷 → lg.com. 돌려주는 것 { buf, type, from }
 function get(value) {
@@ -134,7 +146,7 @@ function get(value) {
     const kept = await store.getBuffer(`media-img/${k}`).catch(() => null);
     if (kept && sniff(kept)) { saveLocal(file, kept); return { buf: kept, type: sniff(kept), from: 'bucket' }; }
     const buf = await fromLg(u), type = sniff(buf);
-    saveLocal(file, buf);
+    saveLocal(file, buf); gotAt.set(k, Date.now());
     store.putBuffer(`media-img/${k}`, buf, type).catch((e) => console.warn('[img-cache] 버킷 업로드 실패', e.message));
     return { buf, type, from: 'lg' };
   })().finally(() => pending.delete(k));
@@ -145,8 +157,30 @@ function saveLocal(file, buf) {
   try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.tmp`, buf); fs.renameSync(`${file}.tmp`, file); } catch (e) { console.warn('[img-cache] 저장 실패', e.message); }
 }
 
+// 사본에 이미 있는지만 (로컬 → 버킷 — lg.com 에는 가지 않는다, 2026-12-18). 크롤의 그림 확인(_clean_media)이 먼저 묻는다:
+//   썸네일 · 슬라이스 · 검토가 이미 받아 둔 그림은 lg.com 에 다시 묻지 않는다 → 처음 크롤하는 제품도 lg.com 요청이 준다
+async function peek(value) {
+  const u = lgUrl(value);
+  if (!u) return null;
+  const k = keyOf(u), file = path.join(api.DIR, k);
+  try { const st = fs.statSync(file); if (st.size) return { bytes: st.size, from: 'local' }; } catch (_) {}
+  const kept = await store.getBuffer(`media-img/${k}`).catch(() => null);
+  if (kept && sniff(kept)) { saveLocal(file, kept); return { bytes: kept.length, from: 'bucket' }; }
+  return null;
+}
+
 let blockedLogged = false;   // 막힌 동안 이미지마다 로그를 남기지 않게 (처음 한 번)
 const router = express.Router();
+router.get('/api/v1/img-cache/has', async (req, res) => {
+  const got = await peek(req.query.url).catch(() => null);
+  res.json(got ? { have: true, ...got } : { have: false });
+});
+// 캡처 작업자(fullshot_worker.py)가 묻는다: 방금 받은 그림이면 그대로, 아니면 204 (lg.com 에는 가지 않는다)
+router.get('/api/v1/img-cache/fresh', (req, res) => {
+  const got = fresh(req.query.url);
+  if (!got) return res.status(204).end();
+  res.set('Content-Type', got.type).send(got.buf);
+});
 router.get('/api/v1/img-cache', async (req, res) => {
   try {
     const { buf, type } = await get(req.query.url);
@@ -169,7 +203,7 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
  */
 async function settle(srcs, waitMs = 120000) {
   const until = Date.now() + waitMs;
-  const left = new Set([...new Set(srcs || [])].filter((s) => lgUrl(s)));
+  const left = new Set([...new Set(srcs || [])].filter((s) => { const u = lgUrl(s); return u && !isVideo(u); }));   // 동영상은 받지 않는다 (2026-12-17)
   const out = { got: [], gone: [], fail: [] };
   for (let round = 0; left.size; round++) {
     const res = await Promise.all([...left].map((s) => module.exports.get(s).then(() => [s, null], (e) => [s, e])));
@@ -186,9 +220,19 @@ async function settle(srcs, waitMs = 120000) {
   return out;
 }
 /** HTML 안의 lg.com 이미지 주소 (src · data-src) */
+// 동영상 파일 (2026-12-17) — 이미지 사본으로 받지 않는다
+const VIDEO_RE = /\.(mp4|webm|mov|m4v|m3u8)$/i;
+const isVideo = (u) => VIDEO_RE.test(u.pathname);
+// 그림 안의 lg.com 이미지 주소 (src · data-src 속성만).
+//   (2026-12-17) 예전 식은 앞 글자를 보지 않아 동영상 섹션 포스터의 data-video-src="….mp4" 까지 이미지로 잡았다 →
+//   미리 받기가 mp4 를 받느라 매번 120초 상한까지 기다렸다 (운영 12-15: SG 벌크 여러 행 'images … 12xxxx', TEST-173b 85QNED70BSA 134초).
+//   mp4 는 그림에 쓰이지 않고(포스터 이미지가 그려진다) 이미지로 저장도 안 돼 다음에도 또 받으러 갔다.
 function lgSrcs(html) {
   const urls = new Set();
-  for (const m of String(html || '').matchAll(/(?:src|data-src)="(https:\/\/[^"]+)"/g)) { const u = lgUrl(m[1].replace(/&amp;/g, '&')); if (u) urls.add(u.href); }
+  for (const m of String(html || '').matchAll(/(?:^|[\s"'<])(?:src|data-src)\s*=\s*"(https:\/\/[^"]+)"/g)) {
+    const u = lgUrl(m[1].replace(/&amp;/g, '&'));
+    if (u && !isVideo(u)) urls.add(u.href);
+  }
   return [...urls];
 }
 /**
@@ -211,4 +255,4 @@ async function sortBroken(list, waitMs = 30000) {
   return list;
 }
 
-module.exports = Object.assign(api, { router, get, lgUrl, sniff, coolLeft, settle, lgSrcs, sortBroken });
+module.exports = Object.assign(api, { router, get, fresh, _gotAt: gotAt, lgUrl, sniff, coolLeft, settle, lgSrcs, sortBroken });

@@ -15,8 +15,8 @@ const path = require('path');
 const MIN_MEDIA = 3;          // 이보다 이미지가 적으면 판단하지 않는다
 const VISIBLE_MAX = 0.1;      // 보이는 비율이 이보다 낮으면 「lg.com 에 없음」
 
-const stem = (u) => String(u || '').split('?')[0].split('#')[0].replace(/\/+$/, '').split('/').pop().toLowerCase()
-  .replace(/[-_](d|m|pc|mo|mob|mobile|desktop)(?=\.[a-z0-9]+$)/, '');
+// 이미지 이름 비교 — PC · 모바일 짝 규칙 한 곳 (shared/media-pair.js, 2026-12-14: 예전엔 이름 끝 -d/-m 만 떼서 AIDD-Dv2/Mv2 를 다른 그림으로 봤다)
+const { stem } = require('./shared/media-pair');
 const isAem = (s) => String((s && s.component_id) || '').startsWith('AEM:');
 const mediaOf = (s) => (s.media || []).map((m) => stem(m.pc_url || m.unified_url || m.mobile_url)).filter(Boolean);
 

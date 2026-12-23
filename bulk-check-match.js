@@ -42,7 +42,7 @@ function pump() {
 async function verifyPage(u) {
   if (process.env.BULK_CHECK_VIA === 'node' || process.env.LG_DIRECT === 'only') return verifyNode(u);   // 예전 방식 (LG_DIRECT=only 롤백 · 비교 측정)
   let r;
-  try { r = await require('./lg-fetch').page(u.href, { headOnly: true }); } catch (_) { return null; }
+  try { r = await require('./lg-fetch').page(u.href, { headOnly: true, high: true }); } catch (_) { return null; }   // high: 업로드 화면에서 사람이 기다린다 (2026-12-18)
   if (!r) return null;
   if (r.via === 'firecrawl') return firecrawlVerdict(r, u);
   if (r.statusCode === 404 || r.statusCode === 410 || (r.statusCode === 200 && hidden(r.robots))) return false;
@@ -97,9 +97,9 @@ function publicPage(value) {
   cache.set(k, entry); return entry.promise;
 }
 const tokenKeys = name => [...new Set(String(name || '').toUpperCase().split(/[^A-Z0-9.\-]+/).flatMap(s => skuKeys(s)).filter(k => /[A-Z]/.test(k) && /\d/.test(k)))];
-const rowKeys = (r) => r.bundle
-  ? String([r.parentSku, r.sku].find(x => /[+&]/.test(x)) || '').split(/[+&]/).map(s => skuKeys(s))
-  : [r.parentSku || r.sku ? skuKeys(r.parentSku || r.sku) : tokenKeys(r.name)];
+const rowKeys = (r, has) => r.bundle
+  ? String([r.parentSku, r.sku].find(x => /[+&]/.test(x)) || '').split(/[+&]/).map(s => skuKeys(s, has))
+  : [r.parentSku || r.sku ? skuKeys(r.parentSku || r.sku, has) : tokenKeys(r.name)];
 // onProgress(p) — 업로드 화면의 진행 표시 (2026-11-30): { phase: 'sitemap' } → { phase: 'verify', total, done, matched, pages, unsure }
 //   total · done · matched 는 모델(SKU) 단위 (같은 모델이 여러 행이면 한 번), pages 는 확인한 lg.com 페이지, unsure 는 그중 '확인 못 함'
 async function select(out, country, idx, probe = publicPage, onProgress = () => {}) {
@@ -152,7 +152,10 @@ async function select(out, country, idx, probe = publicPage, onProgress = () => 
     return unsure ? unsure.local || { ...classifyUrl(unsure.url), register: true } : null;
   };
   // 먼저 확인할 모델을 모두 모은다 (진행 표시의 '전체' 숫자) → 그다음 한꺼번에 확인
-  const todo = eligible.map(r => [r, rowKeys(r)]).filter(([r, keys]) => keys.length && keys.length <= 6 && !(r.bundle && keys.length < 2));
+  // 접미사 전용 페이지(사은품 · 묶음)가 사이트맵이나 같은 나라 CLIA 제품에 있으면 기본 모델 대신 그것 (bulk-catalog skuKeys)
+  const ownModels = new Set(own.map(p => norm(p.model)));
+  const has = key => ownModels.has(key) || indices.some(i => i?.idx.has(key));
+  const todo = eligible.map(r => [r, rowKeys(r, has)]).filter(([r, keys]) => keys.length && keys.length <= 6 && !(r.bundle && keys.length < 2));
   const pending = new Map();
   for (const [, keys] of todo) for (const k of keys) pending.set(JSON.stringify(k), k);
   stats.phase = 'verify'; stats.total = pending.size; report();

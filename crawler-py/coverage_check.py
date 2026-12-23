@@ -6,7 +6,8 @@ Gemini 시각 QA 대신, 크롤러가 받은 HTML(pc.html)의 컨텐츠 컴포�
 최종 컨텐츠(mirror.json)에 모두 들어갔는지 코드로 대조한다. 빠진 항목은 qa_report.json 에 목록으로 남긴다.
 
 제외: 페이지 크롬(CM·PN 등), 추천·리뷰·지원(PD0001/2/4/6/44/56), 갤러리(PD0012/PD0033 — 별도 _gallery),
-      디스클레이머(ST0010·*로 시작하는 주석), 버튼·탭 버튼·스크린리더 전용 문구, 아이콘 이미지.
+      디스클레이머(ST0010·*로 시작하는 주석), 버튼·탭 버튼·스크린리더 전용 문구, 아이콘 이미지,
+      상품 카드의 모델 코드 칸(sku), 작성 중 자리표시 글(lorem ipsum).
 
     python coverage_check.py <out/slug 디렉토리>      # 점검 결과 출력
 """
@@ -26,6 +27,11 @@ SKIP_IDS = {"PD0001", "PD0002", "PD0004", "PD0006", "PD0044", "PD0056", "PD0012"
             "PD0016", "PD0022"}   # PD0022 = 추천 상품·액세서리 제목(2026-11-26, 컨텐츠 아님) · PD0016 = 구매처(Where to buy: 매장 찾기·온라인 판매처) — 제품 썸네일이 들어 있지만 컨텐츠가 아님 (2026-11-23, TH FB1209D5M)
 _TEXT_TAGS = ("h1", "h2", "h3", "h4", "h5", "p", "li")
 _UI_RE = re.compile(r"(^|[-_\s])(button|cta|sr-only|blind|visually-hidden|tablist|pagination|indicator)", re.I)
+# 상품 카드의 모델 코드 칸 (c-product-item__model-display-name > c-text-contents__eyebrow.sku — "16MR70.ASDA3" · "WT1410NHB").
+# 컨텐츠 문구가 아니라 제품 식별자라 '빠진 글'로 세지 않는다 (2026-12-16, SG 14z95u85-16mr70 · wt1410nhb2-as35gg)
+_MODEL_CODE_RE = re.compile(r"(^|\s)sku(\s|$)", re.I)
+# lg.com 작성 중 자리표시 글 — 페이지에 보이지 않고 미리보기에서도 뺀다 (content_gen.model.PLACEHOLDER_RE 와 같은 규칙)
+_PLACEHOLDER_RE = re.compile(r"lorem\s+ipsum", re.I)
 _ICON_RE = re.compile(r"\.svg($|\?)|/icon|[-_]icon[-_.]|[-_](on|off)\.(png|jpe?g)", re.I)
 
 
@@ -78,6 +84,16 @@ def _is_ui(el) -> bool:
     return False
 
 
+def _is_model_code(el) -> bool:
+    for p in [el, *el.parents]:
+        cls = " ".join(p.get("class") or []) if hasattr(p, "get") else ""
+        if cls and _MODEL_CODE_RE.search(cls):
+            return True
+        if getattr(p, "name", None) == "body":
+            break
+    return False
+
+
 def html_inventory(html: str) -> list:
     """컨텐츠 컴포넌트별 문구·이미지 목록."""
     parser = ComponentParser(html)
@@ -96,9 +112,11 @@ def html_inventory(html: str) -> list:
             continue
         texts, seen = [], set()
         for el in w.find_all(_TEXT_TAGS):
-            if not owned_by(el, w) or el.find(_TEXT_TAGS) or el.find(class_=wrapper_class) or _is_ui(el):
+            if not owned_by(el, w) or el.find(_TEXT_TAGS) or el.find(class_=wrapper_class) or _is_ui(el) or _is_model_code(el):
                 continue
             t = re.sub(r"\s+", " ", el.get_text(" ", strip=True))
+            if _PLACEHOLDER_RE.search(t):
+                continue
             k = _norm(t)
             if len(k) < 4 or k in seen or t.lstrip().startswith(("*", "※")) or re.match(r"^\d+\)", t):
                 continue

@@ -18,6 +18,7 @@ import contextvars
 import json
 import os
 import re
+import sys
 import threading
 import time
 import urllib.request
@@ -73,13 +74,32 @@ _rest_until = 0.0
 _strikes = 0
 
 
-def _local_wait():
+# 서버의 줄에 닿지 못했을 때의 이 프로세스 상한 (2026-12-19). 예전엔 LG_RATE(8) 그대로라 파이썬 프로세스 여럿(크롤 · 그림 일 · 캡처 일꾼 ·
+#   lg_worker)이 한꺼번에 줄을 잃으면 합쳐서 초당 10(lg.com 화이트리스트 상한)을 넘을 수 있었다 → 1. LG_RATE_FALLBACK 으로 바꾼다
+_fallback_said = [False]
+
+
+def _fallback_rate() -> int:
+    try:
+        return max(1, min(_rate(), int(os.environ.get("LG_RATE_FALLBACK") or 1)))
+    except ValueError:
+        return 1
+
+
+def _fallback_wait():
+    if not _fallback_said[0]:
+        _fallback_said[0] = True
+        print(f"[lg-rate] 서버 줄에 닿지 못함 — 이 프로세스는 초당 {_fallback_rate()}개로 (pid {os.getpid()})", file=sys.stderr, flush=True)
+    _local_wait(_fallback_rate())
+
+
+def _local_wait(rate: int | None = None):
     while True:
         with _lock:
             t = time.monotonic()
             while _starts and t - _starts[0] >= WIN:
                 _starts.pop(0)
-            rate = _rate()
+            rate = rate or _rate()
             wait = 0.0
             if t < _rest_until:
                 wait = _rest_until - t
@@ -138,16 +158,18 @@ def take(high: bool | None = None) -> str | None:
                 return str(_post(base, _slot_body(high), 300).get("id") or "")
             except Exception:
                 time.sleep(1)
-        # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게
+        # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 — 보내지 않고 기다리기만 하지는 않게 (초당 1개, 위)
+        _fallback_wait()
+        return None
     _local_wait()
     return None
 
 
-def give(sid: str | None, status=None, retry_after=None):
+def give(sid: str | None, status=None, retry_after=None, url: str | None = None):
     base = os.environ.get("CLIA_LG_SLOT")
     if sid and base:
         try:
-            _post(base + "/done", {"id": sid, "status": status, "retryAfter": retry_after}, 10)
+            _post(base + "/done", {"id": sid, "status": status, "retryAfter": retry_after, **({"url": url[:300]} if url and status in (403, 429) else {})}, 10)   # 주소는 막혔을 때만 (서버 로그용)
         except Exception:
             pass
         return
@@ -173,7 +195,7 @@ def slot(url: str = "https://www.lg.com/"):
     try:
         yield s
     finally:
-        give(sid, s.status, s.retry_after)
+        give(sid, s.status, s.retry_after, url)
 
 
 # 자리 받기(take)와 돌려주기(give)는 따로 된 스레드 묶음에서 (2026-12-18).
@@ -249,8 +271,8 @@ async def _take_async(high: bool | None, cancel_on: "asyncio.Event | None"):
             return t.result()
         except Exception:
             await asyncio.sleep(1)
-    # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로
-    await asyncio.get_running_loop().run_in_executor(_TAKE_POOL, _local_wait)
+    # 서버의 줄에 닿지 못하면(서버가 막 다시 뜬 때 등) 이 프로세스의 줄로 (초당 1개 — _fallback_wait)
+    await asyncio.get_running_loop().run_in_executor(_TAKE_POOL, _fallback_wait)
     return None
 
 
@@ -266,7 +288,7 @@ async def async_slot(url: str = "https://www.lg.com/", high: bool | None = None,
     try:
         yield s
     finally:
-        await loop.run_in_executor(_GIVE_POOL, give, sid, s.status, s.retry_after)
+        await loop.run_in_executor(_GIVE_POOL, give, sid, s.status, s.retry_after, url)
 
 
 # ── requests · curl_cffi: lg.com 요청이면 줄을 서고 UA 를 바꾼다 ──
@@ -359,7 +381,7 @@ class AssetCache:
         self.max_bytes, self.ttl, self.max_item = max_bytes, ttl, max_item
         self.items: "OrderedDict[str, tuple[float, int, dict, bytes]]" = OrderedDict()
         self.size = 0
-        self.hits = self.misses = 0
+        self.hits = self.misses = self.copies = 0   # copies: 서버가 방금 받아 둔 그림으로 (_server_copy)
         self.inflight: dict[str, asyncio.Future] = {}   # 받는 중인 주소 — 동시에 뜬 캡처 여럿이 같은 파일을 따로 받지 않게
 
     def wants(self, request) -> bool:
@@ -399,6 +421,36 @@ class AssetCache:
             self.size -= len(it[3])
 
 
+async def _server_copy(url: str):
+    """서버가 하루 안에 lg.com 에서 직접 받아 둔 그림 (image-cache.js fresh, 2026-12-22) → (종류, 본문) 또는 None.
+    크롤 · 썸네일 · 슬라이스가 방금 받은 그림을 캡처가 lg.com 에서 또 받지 않게. 서버에 닿지 못하면 None — 평소처럼 lg.com 에서"""
+    from urllib.parse import quote, urlparse as _u
+    base = os.environ.get("CLIA_IMAGE_FRESH")
+    if not base:
+        return None
+    u = _u(base)
+    hdr = f"Host: {u.netloc}\r\nConnection: close\r\n" + (f"x-clia-internal: {os.environ['CLIA_INTERNAL']}\r\n" if os.environ.get("CLIA_INTERNAL") else "")
+
+    async def ask():
+        reader, writer = await asyncio.open_connection(u.hostname, u.port or 80, limit=1 << 20)
+        try:
+            writer.write(f"GET {u.path}?{u.query}{quote(url, safe='')} HTTP/1.1\r\n{hdr}\r\n".encode())
+            await writer.drain()
+            return await reader.read()
+        finally:
+            writer.close()
+    try:
+        raw = await asyncio.wait_for(ask(), 5)
+        head, _, body = raw.partition(b"\r\n\r\n")
+        lines = head.decode("latin-1").split("\r\n")
+        h = {k.strip().lower(): v.strip() for k, _, v in (x.partition(":") for x in lines[1:])}
+        if " 200 " not in lines[0] + " " or not body or len(body) != int(h.get("content-length") or -1) or not h.get("content-type", "").startswith("image/"):
+            return None
+        return h["content-type"], body
+    except Exception:
+        return None
+
+
 async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None = None):
     """high: 사람이 기다리는 캡처 (서버 줄의 high). cache: 정적 파일을 캡처끼리 나눠 쓴다 (AssetCache).
     맥락이 닫히면(캡처가 끝남 · 시간 초과) 자리를 기다리던 요청은 줄에서 빠진다 — 닫힌 캡처의 요청이 초당 상한을 쓰지 않게"""
@@ -435,11 +487,21 @@ async def guard_context(ctx, high: bool | None = None, cache: AssetCache | None 
                     except Exception:
                         pass
                     return
-            cache.misses += 1
             mine = cache.inflight.get(request.url) is None
             if mine:
                 cache.inflight[request.url] = asyncio.get_running_loop().create_future()
             try:
+                got = await _server_copy(request.url) if request.resource_type == "image" else None
+                if got:
+                    cache.copies += 1
+                    h = {"content-type": got[0]}
+                    cache.put(request.url, 200, h, got[1])
+                    try:
+                        await route.fulfill(status=200, headers=h, body=got[1])
+                    except Exception:
+                        pass
+                    return
+                cache.misses += 1
                 await _fetch_store(route, request, cache, high, closed)
             finally:
                 if mine:

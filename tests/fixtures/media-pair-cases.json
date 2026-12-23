@@ -1,0 +1,60 @@
+{
+  "_doc": "PC · 모바일 짝 사례 — crawler-py/media_pair.py 와 shared/media-pair.js 가 함께 시험한다 (2026-12-14). pair = 이름만으로 짝 (점수 ≥ 0.88), near = 그림으로 확인할 후보 (0.7), no = 짝 아님",
+  "pair": [
+    ["WD-TopGun2-01-2-AIDD-Dv2.jpg", "WD-TopGun2-01-2-AIDD-Mv2.jpg", "운영 F2515RTGV 섹션 1"],
+    ["WD-TopGun2-01-5-AIDD-Dv2.jpg", "WD-TopGun2-01-5-AIDD-Mv2.jpg", "운영 F2515RTGV 섹션 3"],
+    ["WD-TopGun2-02-0-AllinOne-D2.jpg", "WD-TopGun2-02-0-AllinOne-M2.jpg", "운영 F2515RTGV 섹션 4"],
+    ["Vivace-V500_Feature_09_SmartThinQ-D.jpg", "Vivace-V500_Feature_09_SmartThinQ_M-V.jpg", "운영 F2515RTGV 섹션 10"],
+    ["/th/x/Desktop-3.jpg", "/th/x/Mobile-3.jpg", "운영 F2515RTGV 섹션 11"],
+    ["/th/x/Desktop-1.jpg", "/th/x/Mobile-1.jpg", "운영 F2515RTGV 섹션 12"],
+    ["WD-TopGun2-01-1-AIDD-D.jpg", "WD-TopGun2-01-1-AIDD-M.jpg", "운영 F2515RTGV 섹션 0 (예전에도 됨)"],
+    ["D09-02_mnt-dualup-ergo-28mq780-07-2-2-creator-streamer-desktop.jpg", "M09-02_mnt-dualup-ergo-28mq780-07-2-2-creator-streamer-moblie.jpg", "앞 · 끝 기기 토큰 + 오타 moblie"],
+    ["Desktop_HA Feature Card_Cover-07.jpeg", "Mobile_HA Feature Card_Cover-07.jpeg", "앞 기기 토큰 · 띄어쓰기"],
+    ["av-xboom-xl7s-desktop-03-sound250w.jpg", "av-xboom-xl7s-mobile-03-sound250w.jpg", "가운데 기기 토큰"],
+    ["oled-c4-29-sustainability-d1.jpg", "oled-c4-29-sustainability-m1.jpg", "숫자 붙은 한 글자"],
+    ["TD-H90VBD_Dryers-06-2-Auto-Cleaning-Condenser-D1.jpg", "TD-H90VBD_Dryers-06-2-Auto-Cleaning-Condenser-M1.jpg", "대문자 + 숫자"],
+    ["rac-artcool-green-2022-04-1-1-fastcooling-desktop-VF.jpg", "rac-artcool-green-2022-04-1-1-fastcooling-mobile.jpg", "고친 판 꼬리 VF"],
+    ["Global_ARTCOOL_DUAL_Inverter_2017_Feature_06_Smart-ThinQ_D_V01.jpg", "Global_ARTCOOL_DUAL_Inverter_2017_Feature_06_Smart-ThinQ_M__V01.jpg", "버전 V01 · 겹친 _"],
+    ["HA-WM-Type-B-01-1-Key-Summary-desktopvv.jpg", "HA-WM-Type-B-01-1-Key-Summary-mobile_v.jpg", "desktopvv / mobile_v"],
+    ["tv-stanbyme-27art10-02-1-gallery_image-desktop1111.jpg", "tv-stanbyme-27art10-02-1-gallery_image-mobile2222.jpg", "긴 기기 낱말에 붙은 숫자 찌꺼기"],
+    ["XD-TrueSteam_D_new.jpg", "TrueSteam_M_new.jpg", "한쪽에만 접두어"],
+    ["dryer-vivace-refresh-white-pdp-07-2023-desktop(thumbnail).jpg", "dryer-vivace-refresh-white-pdp-07-2023-mobile(thumbnail).jpg", "썸네일 괄호"],
+    ["/content/dam/x/pc/product-feature-01-PC.png", "/content/dam/x/mo/product-feature-01-MO.png", "PC / MO"],
+    ["kv-dt-banner_01.jpg", "kv-mb-banner_01.jpg", "dt / mb 가운데"],
+    ["feature-web-01.jpg", "feature-app-01.jpg", "web / app"],
+    ["hero-pc.webp", "hero-sp.webp", "일본식 sp"],
+    ["Feature_DESKTOP_03_v2.JPG", "Feature_MOBILE_03_v3.JPG", "대문자 · 다른 버전"]
+  ],
+  "near": [
+    ["qned-qned85-27-magic-remote-d.jpg", "qned-qned85-27-magic-remote-m111.jpg", "한쪽에만 끝 번호"],
+    ["WM-Vplus-27-LCD-H950-18-04-Desktop.jpg", "WM-Vplus-27-LCD-H950-18-04-Mobile-01.jpg", "한쪽에만 끝 번호"],
+    ["qned-qned85-26-thinq-ai-d-4.jpg", "qned-qned85-26-thinq-ai-m-41.jpg", "끝 번호만 다름"]
+  ],
+  "no": [
+    ["WD-TopGun2-01-1-AIDD-D.jpg", "WD-TopGun2-01-2-AIDD-Mv2.jpg", "가운데 번호가 다름 (다른 그림)"],
+    ["/th/x/Desktop-3.jpg", "/th/x/Mobile-1.jpg", "다른 번호"],
+    ["gram-pro-17z90sp-b-02-3-5-gram-link-m.jpg", "gram-pro-17z90sp-b-13-3-1-gram-link-sharing-multi-device.jpg", "다른 그림"],
+    ["nanocell-nano80-13-cloud-gaming-d.jpg", "nanocell-nano80-15-cloud-gaming-m.jpg", "가운데 번호가 다름"],
+    ["oled-b4-27-webos24-d.jpg", "oled-cs4-26-webos24-m.jpg", "다른 모델 · 다른 번호"]
+  ],
+  "device": [
+    ["WD-TopGun2-01-2-AIDD-Dv2.jpg", "pc"], ["WD-TopGun2-01-2-AIDD-Mv2.jpg", "mobile"],
+    ["Mobile-3.jpg", "mobile"], ["Desktop_HA Feature Card_Cover-07.jpeg", "pc"],
+    ["M09-02_mnt-x-moblie.jpg", "mobile"], ["/content/dam/a/mobile/feature01.jpg", "mobile"],
+    ["/content/dam/a/desktop/feature01.jpg", "pc"], ["feature01.jpg", ""],
+    ["qned-qned92-2025-24-feature-free-subscription-d.jpg", "pc"]
+  ],
+  "subscribe": {
+    "yes": [
+      {"media": [{"pc_url": "https://www.lg.com/content/dam/channel/wcms/th/2025-hs-contents/common/subscribe-feature-card/th/feature/desktop/lg-subscribe-2025-feature-logo-d.png"}], "text": ""},
+      {"media": [{"pc_url": "https://www.lg.com/lge/th/subscribe/images/subscribe-washing/card_img01.jpg"}], "text": "## 01 วางแผนง่าย"},
+      {"media": [], "text": "## LG Subscribe คืออะไร ?\nทางเลือกใหม่"},
+      {"media": [], "text": "*ค่าบริการและระยะเวลา Subscribe แตกต่างกันไปตามประเภทสินค้า"}
+    ],
+    "no": [
+      {"media": [{"pc_url": "https://www.lg.com/content/dam/channel/wcms/th/image-update/tv/2025/qned/x/features/desktop/qned-qned92-2025-24-feature-free-subscription-d.jpg"}], "text": "## ไม่มีค่าใช้จ่าย ไม่มีสัญญา"},
+      {"media": [], "text": "## Kostenlos. Vertragsfrei. Kabellos. No subscription needed."},
+      {"media": [{"pc_url": "https://www.lg.com/content/dam/x/desktop/dryer-01-desktop.jpg"}], "text": "## ประหยัดพลังงาน"}
+    ]
+  }
+}

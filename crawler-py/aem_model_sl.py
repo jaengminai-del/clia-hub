@@ -20,6 +20,9 @@ import json
 import re
 from urllib.parse import urlparse
 
+import media_pair as P
+import pdp_clean
+
 BLOCK_RE = re.compile(r"Access Denied|You don't have permission to access|errors\.edgesuite\.net", re.I)
 
 # 컨테이너(안의 컴포넌트를 순서대로 펼침)
@@ -28,7 +31,10 @@ CONTAINER_TYPES = re.compile(r"/(parsys|container|responsivegrid|xfpage|experien
 SKIP_TYPES = re.compile(r"/(faq|joinmembers|socialshare|productcardbuttons|klarnapopup|breadcrumb|"
                         r"reviews?|buyingguide|countdown|cookie|productpage|wheretobuy|personalizationbanner)$")
 # 구독(LG Subscribe) 등 판매 안내 블록 — 제품 기능이 아님
-SKIP_PATH = re.compile(r"/subscribe/|/promotion/|/sample/", re.I)
+SKIP_PATH = re.compile(r"/subscribe/|subscribe-feature|lg-subscribe|/promotion/|/sample/", re.I)
+# 짝을 이름으로 못 찾은 PC · 모바일 그림을 비교하는 함수 (pc_url, mobile_url) → 그림 거리 | None. pdp_pipeline_sl 이 lg.com 속도 상한 안에서 받는
+# 함수로 채운다 (media_pair.picture_distance). None 이면 이름까지만.
+SAME_PICTURE = None
 # 텍스트 v2 (2026-11-17, pdp_pipeline_sl 이 켬): 글 역할(text_roles) · 디스클레이머 · 소개 제목을 남긴다.
 # 꺼져 있으면 예전과 똑같은 결과.
 GEN2 = False
@@ -334,23 +340,45 @@ _ONOFF = re.compile(r"[_-](on|off)(\.[a-z]+)$", re.I)
 
 
 def _fold(p: str) -> str:
-    """데스크톱/모바일/태블릿·크기 변형을 한 그림으로."""
-    n = p.rsplit("/", 1)[-1].lower()
-    n = re.sub(r"\.(jpe?g|png|webp|gif|mp4|webm|mov)$", "", n)
-    n = re.sub(r"\((thumbnail)\)", "", n)
-    return re.sub(r"([-_ ](desktop|mobile|tablet|pc|mo|d|m|t|v\d+|\d{3,4}(x\d{3,4})?))+$", "", n)
+    """데스크톱/모바일/태블릿·크기 변형을 한 그림으로 — 규칙은 media_pair.stem 한 곳 (2026-12-14)."""
+    return P.stem(p)
+
+
+# mediaTypeItems (AEM 이 화면에 그리는 미디어 종류) → 그 종류가 아닌 키는 화면에 안 나온다 (2026-12-14):
+#   건조기 RV10VHP4B imagetextfoldingfeature 는 'animation' 인데 imageRef 에 앞 섹션의 스웨터 사진이 남아 있어
+#   곰인형 · 콘덴서 섹션에 그 사진이 또 붙었다. LG 는 애니메이션(+썸네일)만 그린다.
+_MEDIA_KEYS = {"image": re.compile(r"^(imageref|imageaddr|zoomimage|desktopimageaddr|mobileimageaddr|iconblockimageref)", re.I),
+               "animation": re.compile(r"^animation", re.I),
+               "video": re.compile(r"^videothumbnail", re.I)}
+_ANY_MEDIA_KEY = re.compile(r"^(imageref|desktopimageaddr|mobileimageaddr|animation|videothumbnail)", re.I)
+
+
+def _shown_keys(o: dict):
+    """o 의 mediaTypeItems 로 화면에 나오는 DAM 키만 → set, 판단할 수 없으면 None (모두 씀)."""
+    kind = str(o.get("mediaTypeItems") or "").strip().lower()
+    want = _MEDIA_KEYS.get(kind)
+    if not want:
+        return None
+    dam = [k for k, v in o.items() if isinstance(v, str) and v.startswith("/content/dam")]
+    shown = {k for k in dam if want.match(k) or not _ANY_MEDIA_KEY.match(k)}
+    return shown if any(want.match(k) for k in shown) else None
 
 
 def _all_media(o, origin, out=None, seen=None, depth=0):
-    """컴포넌트 안의 모든 DAM 이미지·동영상 (키 이름과 무관). 아이콘·태블릿·탭 ON/OFF·샘플은 제외,
-    데스크톱/모바일은 한 장으로 묶는다 (모바일 주소는 mobile_url 로)."""
+    """컴포넌트 안의 DAM 이미지·동영상. 아이콘·태블릿·탭 ON/OFF·샘플은 제외,
+    데스크톱/모바일은 한 장으로 묶는다 (모바일 주소는 mobile_url 로).
+    짝 근거 (2026-12-14): ① 같은 객체의 PC 키 ↔ 모바일 키 (imageRef ↔ imageRefMobile …, 이름과 무관)
+    ② 이름 (media_pair.stem — 기기 토큰이 어디에 있든) ③ 남은 것은 섹션 단위로 pdp_clean 이 다시 (이름 유사도 · 그림)."""
     out = [] if out is None else out
     seen = {} if seen is None else seen
     if depth > 10: return out
     if isinstance(o, dict):
-        mobiles = {}
+        shown = _shown_keys(o)
+        cand = []
         for k, v in o.items():
             if not (isinstance(v, str) and v.startswith("/content/dam") and not SKIP_PATH.search(v)):
+                continue
+            if shown is not None and k not in shown:
                 continue
             kl = k.lower()
             # 아이콘 블록 그림(iconBlockImageRef: 테두리 없는 디자인·틸트 등 기능 픽토그램+설명)은 컨텐츠,
@@ -360,8 +388,25 @@ def _all_media(o, origin, out=None, seen=None, depth=0):
                 kl != "iconimageref" or any("officon" in str(x).lower() for x in o))
             if tab_icon or "tablet" in kl or _ONOFF.search(v):
                 continue
-            if "mob" in kl:
-                mobiles[_fold(v)] = v; continue
+            cand.append((k, v))
+        # ① 구조 짝: 같은 객체에서 기기만 다른 키 (imageRef/imageRefMobile · …FileRefDesk/…FileRefMob · desktop/mobileImageAddr)
+        mob_of = {}
+        bases = {}
+        for k, v in cand:
+            bases.setdefault(P.key_base(k), []).append((k, v))
+        for b, kvs in bases.items():
+            pcs = [v for k, v in kvs if P.key_device(k) == "pc"]
+            mos = [v for k, v in kvs if P.key_device(k) == "mobile"]
+            if pcs and mos:
+                for pv in pcs:
+                    mob_of.setdefault(pv, mos[0])
+        struct_mobiles = set(mob_of.values())
+        mobiles = {}
+        for k, v in cand:
+            if P.key_device(k) == "mobile":
+                if v not in struct_mobiles:
+                    mobiles[_fold(v)] = v
+                continue
             if _VID_EXT.search(v):
                 key = "vid:" + _fold(v)
                 if key not in seen:
@@ -371,10 +416,16 @@ def _all_media(o, origin, out=None, seen=None, depth=0):
             if not _IMG_EXT.search(v):
                 continue
             key = _fold(v)
-            if key in seen: continue
-            m = {"pc_url": _abs(origin, v), "mobile_url": "", "unified_url": "", "type": "image", "role": "content",
+            if key in seen:
+                if isinstance(seen[key], dict) and v in mob_of and not seen[key]["mobile_url"]:
+                    seen[key]["mobile_url"] = _abs(origin, mob_of[v])
+                continue
+            m = {"pc_url": _abs(origin, v), "mobile_url": _abs(origin, mob_of[v]) if v in mob_of and _IMG_EXT.search(mob_of[v]) else "",
+                 "unified_url": "", "type": "image", "role": "content",
                  "alt": _clean(o.get("imageAltText") or o.get("keyBenefitsFileRefAlt") or o.get("animationThumbnailAltText") or "")[:250]}
             seen[key] = m; out.append(m)
+            if m["mobile_url"]:
+                seen.setdefault(_fold(mob_of[v]), m)
         for fk, mv in mobiles.items():           # 모바일 짝 붙이기 (짝 없는 모바일 전용 이미지는 그 자체로)
             if fk in seen and isinstance(seen[fk], dict):
                 seen[fk]["mobile_url"] = seen[fk]["mobile_url"] or _abs(origin, mv)
@@ -429,6 +480,36 @@ def _layout(ty: str, media: list) -> str:
     return "hero_full_width"
 
 
+_DAM_RE = re.compile(r'/content/dam/[^"\\\s]+')
+
+
+def _subscribe_comps(comps: list) -> set:
+    """LG 구독 홍보 컴포넌트 index — 그림이 모두 구독 공용 그림(pdp_clean.SUBSCRIBE_URL)인 컴포넌트와,
+    그런 컴포넌트 사이에 낀 글만 있는 컴포넌트(「LG has Everything」 · 「ดูสิว่าเราดูแลคุณอย่างไร」 제목 textblock)."""
+    kind = []
+    for c in comps:
+        dam = _DAM_RE.findall(json.dumps(c, ensure_ascii=False))
+        if dam:
+            kind.append("sub" if all(pdp_clean.SUBSCRIBE_URL.search(u) for u in dam) else "prod")
+        else:
+            kind.append("text")
+    out = {i for i, k in enumerate(kind) if k == "sub"}
+    for i, k in enumerate(kind):
+        if k != "text":
+            continue
+        prev = next((kind[j] for j in range(i - 1, -1, -1) if kind[j] != "text"), None)
+        nxt = next((kind[j] for j in range(i + 1, len(kind)) if kind[j] != "text"), None)
+        if prev == "sub" and nxt == "sub":
+            out.add(i)
+    # 구독 블록 바로 뒤의 디스클레이머 (「*วิดีโอนี้จัดทำขึ้นเพื่อการสาธิตเท่านั้น…」 — 방문 케어 영상 안내)
+    for i, k in enumerate(kind):
+        if k == "text" and i - 1 in out:
+            t = "\n".join(_texts(comps[i])).lstrip("# ").strip()
+            if comps[i].get("blockType") == "disclaimer" or t.startswith(("*", "※")) or pdp_clean.SUBSCRIBE_TEXT.search(t):
+                out.add(i)
+    return out
+
+
 def extract(html: str, url: str):
     """→ mirror dict (product_title 은 호출 쪽에서 채움) 또는 None."""
     ov = _overview(html, url)
@@ -450,8 +531,11 @@ def extract(html: str, url: str):
             if "overview" in k.lower() or k.startswith("pdp-") or SKIP_TYPES.search(ty) or not ty.startswith("lge/"):
                 continue
             comps.extend(_flatten(c) if CONTAINER_TYPES.search(ty) else [c])
+    sub = _subscribe_comps(comps)
     sections, order = [], 0
     for idx, c in enumerate(comps):
+        if idx in sub:      # LG 구독 홍보 블록 (2026-12-14 장혁님 결정)
+            continue
         ty = c.get(":type") or ""
         name = ty.rsplit("/", 1)[-1]
         rp = (c.get("resourcePath") or "")
@@ -517,8 +601,10 @@ def extract(html: str, url: str):
                          "layout_type": _layout(ty, imgs), "columns": 1, "column_count": 1,
                          "_aem_path": rp.rsplit("/jcr:content/", 1)[-1][:120],
                          **(v2 if GEN2 else {})})
+    # 짝 다시 보기 (이름 유사도 · 그림) · LG 구독 홍보 빼기 · 앞 섹션의 그림 다시 붙이지 않기 (2026-12-14, pdp_clean)
+    sections, clean = pdp_clean.clean_sections(sections, same=SAME_PICTURE)
     if GEN2:
         sections = _v2_group(sections)
     feats = sum(len(s["media"]) for s in sections)
     return {"sections": sections, "note": "lg.com 원문 미러 (페이지 컴포넌트 모델) — 모든 텍스트/URL은 원본 그대로, AI 생성 서술 없음",
-            "_aem_stats": {"components": len(comps), "sections": len(sections), "media": feats}}
+            "_aem_stats": {"components": len(comps), "sections": len(sections), "media": feats, "clean": clean}}

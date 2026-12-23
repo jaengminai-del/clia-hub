@@ -153,8 +153,10 @@ test('lg-probe: reads a PDP (product, spec block, images, assets) and spots chal
 test('only the probe may skip the queue with the held-slot header', () => {
   const root = path.join(__dirname, '..'), users = [];
   for (const f of fs.readdirSync(root).filter((x) => x.endsWith('.js'))) if (/\bHELD\b|x-clia-lg-slot-held/.test(fs.readFileSync(path.join(root, f), 'utf8'))) users.push(f);
-  // staging: lg-fetch.js 는 아직 held 를 넘기지 않고 lg-proxy.js 도 없다 — 줄을 건너뛰는 것은 lg-probe.js 하나뿐
-  assert.deepEqual(users.sort(), ['lg-probe.js', 'lg-rate.js']);
+  // lg-fetch.js 는 부른 쪽이 자리를 이미 받아 둔 때(held)만 넘긴다 — 스테이징에는 그렇게 부르는 곳이 없다
+  assert.deepEqual(users.sort(), ['lg-fetch.js', 'lg-probe.js', 'lg-rate.js']);
+  const holders = fs.readdirSync(root).filter((x) => x.endsWith('.js') && x !== 'lg-fetch.js' && x !== 'bulk-jobs.js' && /\bheld:\s*(true|!!)/.test(fs.readFileSync(path.join(root, x), 'utf8')));
+  assert.deepEqual(holders, []);   // lg-proxy.js (banner designer) runs on production only · bulk-jobs.js held = 자리표시 응답, lg.com 과 무관
 });
 
 test('python side (crawler-py/lg_rate.py) on its own: 40 slots at once never exceed 8 in any 1 s', { timeout: 30000 }, (t) => {
@@ -245,4 +247,16 @@ test('LG_ASSET_CACHE_MB=0 turns the shared cache off', async () => {
     const q = fakeReq('https://www.lg.com/x.js'); await p.emit('request', q); await p.emit('response', fakeRes(q));
     assert.equal(r.assetStats().items, 0);
   } finally { delete process.env.LG_ASSET_CACHE_MB; }
+});
+
+test('a minute line says how many lg.com requests went out, the busiest second and the blocks (2026-12-19)', async () => {
+  const r = fresh(); r._reset();
+  assert.equal(r._minuteLine(), null);                                  // 조용한 분은 쓰지 않는다
+  const rel = await Promise.all(Array.from({ length: 3 }, () => r.acquire()));
+  rel.forEach((f) => f(200));
+  r.note(403); r.note(403);
+  const line = r._minuteLine();
+  assert.match(line, /lg\.com 요청 3 · 가장 바쁜 1초 3\/8 · 403 2/);
+  assert.equal(r._minuteLine(), null);                                  // 쓰고 나면 0 부터
+  r._reset();
 });

@@ -22,7 +22,7 @@ const store = require('./crawl-store');
 const approvals = require('./approvals');
 
 const router = express.Router();
-const CHANNELS = new Set(['shopee', 'lazada']);
+const CHANNELS = new Set(['shopee', 'lazada', 'tiktok']);   // TikTok Shop (2026-12-15 장혁님): 벌크 TikTok 과 같은 내용 — 요약 <p> + PDP 이미지 (bulk-tiktok.js)
 // 준비 결과 판: 2 = 같은 영역 기준점(align) 추가 (2026-11-24) — 낮은 판은 「내용 바뀜」으로 보고 다시 준비
 //   3 = 기준점을 섹션 첫 이미지 윗변으로 · lg.com 같은 줄 카드도 짝지음 (2026-11-25) — 캡처 · 요약 · 조각은 그대로 다시 쓰고 맞추기만 새로
 //   4 = 영역 상자(Lt · Rt) · 찍기 전에 적은 위치 기록의 어긋남을 캡처에서 다시 찾아 고침 (2026-11-25)
@@ -104,6 +104,12 @@ const CONC = Math.max(2, BG_CONC + 1);
 // 기본은 전부 준비 — lg.com 캡처 · 상세 이미지 · PDP 요약까지 (검토 화면에서 누르면 바로 보이게, 2026-11-24 사용자 결정).
 //   REVIEW_PREWARM_MODE=existing 이면 크롤 데이터와 이미 있는 요약·캡처만으로 (AI 요약 · Firecrawl 캡처를 새로 만들지 않음 — 빈 것은 사람이 열 때 채움)
 const PREWARM_EXISTING_ONLY = process.env.REVIEW_PREWARM_MODE === 'existing';
+// 벌크 Check 묶음도 미리 그리기 (2026-12-15) — CHECK_PREWARM=1 이면 켬. 미리 준비 한 번에 그리기가 하나 더 (AI 호출 없음)
+const CHECK_PREWARM = process.env.CHECK_PREWARM === '1';
+// 미리 준비는 lg.com 캡처 · 분석(같은 영역)을 하지 않는다 (2026-12-19 사용자 결정): html · 이미지 · 요약만 미리 —
+//   캡처와 분석은 사람이 비교 화면을 열 때 (missing: fullshot → 화면이 다시 준비). 뒤에서 lg.com 을 부르는 일
+//   (캡처 · 캡처 주소 확인 · 위치 기록 다시 찍기)도 함께 멈춘다. REVIEW_PREWARM_SHOT=1 이면 예전처럼 미리 캡처
+const PREWARM_SHOT = process.env.REVIEW_PREWARM_SHOT === '1';
 
 async function post(p, body, timeoutMs) {
   const r = await fetch(LOCAL() + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) });   // 서버 자기 호출 = system (auth/guard.js)
@@ -152,13 +158,13 @@ async function sliceManifest(hash) {
 }
 
 /** lg.com 전체 화면 캡처 — 있으면 그것, 없으면(또는 recapture) 캡처하고 기다린다 (최대 4분) */
-async function fullshot(url, recapture, step, existingOnly = false, via = '') {   // via: 'direct' (직접만) · 'firecrawl' · '' (직접 → 막히면 Firecrawl)
+async function fullshot(url, recapture, step, existingOnly = false, via = '', bg = false) {   // via: 'direct' (직접만) · 'firecrawl' · '' (직접 → 막히면 Firecrawl)
   const q = '/api/v1/fullshot?url=' + encodeURIComponent(url);
   let st = await getJ(q);
   // 기록 없는 예전 캡처 → 주소만 확인 (4초) — 없어진 제품 페이지(홈으로 넘어감)를 찍은 것이면 gone (2026-11-24)
   if (st.status === 'ready' && st.verified === false && !recapture) {
     step('fullshot-verify');
-    st = await post('/api/v1/fullshot', { url, verify: true }, 30000);
+    st = await post('/api/v1/fullshot', { url, verify: true, ...(bg ? { bg: 2 } : {}) }, 30000);
     for (let i = 0; i < 60 && st.status === 'pending'; i++) { await sleep(2000); st = await getJ(q); }
   }
   if ((st.status === 'ready' || st.status === 'gone') && !recapture) return st;   // gone: lg.com 에 제품 페이지 없음 — 다시 찍지 않는다
@@ -166,7 +172,7 @@ async function fullshot(url, recapture, step, existingOnly = false, via = '') { 
   if (st.status !== 'pending') {
     step('fullshot');
     // recapture: 있는 캡처도 다시 찍는다 (지연 로드가 덜 찍힌 캡처 — 새 캡처가 성공해야 바뀐다)
-    st = await post('/api/v1/fullshot', { url, retry: true, force: !!recapture, ...(via ? { via } : {}) }, 30000);
+    st = await post('/api/v1/fullshot', { url, retry: true, force: !!recapture, ...(via ? { via } : {}), ...(bg ? { bg: 2 } : {}) }, 30000);
   }
   for (let i = 0; i < 120 && st.status === 'pending'; i++) { await sleep(2000); st = await getJ(q); }
   return st;
@@ -234,6 +240,19 @@ async function lgVisibilityCheck(slug, rec) {
   if (!rec || !rec.shot) return false;
   const boxes = await lgBoxes(rec);
   if (!boxes) return false;
+  return applyVisibility(slug, boxes);
+}
+// 캡처가 끝나는 즉시 (server.js startFullshot — 크롤 단계 캡처 · 사람이 누른 캡처, 2026-12-19): 이미지 위치 기록만 보고 판단한다.
+//   예전에는 미리 준비가 캡처 → 분석(45초) 뒤에야 돌았다. 판단 자체는 집합 비교라 1ms 도 안 걸리고 lg.com 을 부르지 않는다
+function lgVisibilityFromShot(url, boxesFp) {
+  const m = /lg\.com\/([a-z]{2})\//i.exec(url || '');
+  if (!m || !PREWARM_COUNTRIES.has(m[1].toLowerCase())) return false;   // 검토 대상 법인만 (예전과 같은 범위)
+  const slug = cleanSlug(cr.slugify(String(url).trim()));
+  if (!fs.existsSync(path.join(dirOf(slug), 'mirror.json'))) return false;
+  const boxes = readJson(boxesFp);
+  return boxes ? applyVisibility(slug, boxes) : false;
+}
+function applyVisibility(slug, boxes) {
   const r = lgVis.applyTo(dirOf(slug), boxes);
   if (!r) return false;
   console.log(`[review] ${slug}: lg.com 화면에 기능 섹션이 없음 (페이지 데이터 이미지 ${r.visible}/${r.media} 보임) → 기능 섹션 ${r.aem}개 숨김 · 스펙 등 ${r.kept}개 남김 → 다시 준비`);
@@ -249,7 +268,7 @@ async function lgVisibilitySweep() {   // 이미 준비한 제품 (시작할 때
   let n = 0;
   try {
     const idx = require('./bulk-catalog').productIndex();
-    for (const p of Object.values(idx.products).filter((x) => PREWARM_COUNTRIES.has(x.country))) {
+    for (const p of Object.values(idx.products).filter((x) => PREWARM_COUNTRIES.has(x.country) && !x.gone)) {
       const rec = readJson(fileOf(p.slug, 'shopee'));
       if (rec && rec.shot && rec.source === 'crawl' && await lgVisibilityCheck(p.slug, rec).catch(() => false)) n++;
     }
@@ -296,7 +315,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   // 1) 설명 HTML — 벌크 엑셀과 같은 순서 (편집본 → 크롤 데이터로 새로)
   step('html');
   const ed = require('./edits').getEdit(slug, ch);
-  const html = ed ? ed.html : (await LANES.render(() => post('/api/ebay-generate', { url: sum.url, medium: 'shopee_lazada', listing: ch === 'lazada', ...(bg ? { bg: 2 } : {}) }, 5 * 60 * 1000), !bg)).html;
+  const html = ed ? ed.html : (await LANES.render(() => post('/api/ebay-generate', { url: sum.url, medium: 'shopee_lazada', listing: ch !== 'shopee', ...(bg ? { bg: 2 } : {}) }, 5 * 60 * 1000), !bg)).html;   // bulk-jobs pdpHtml 과 같은 규칙 (Shopee 만 listing 아님)
   if (!html) throw new Error('generate returned no HTML');
   // 2) 슬라이스 이미지 (빌더 이미지 ZIP·이미지형 HTML·벌크 엑셀과 같은 해시)
   step('slices');
@@ -321,6 +340,8 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     while (urls.length > 1 && (top + urls.join('\n')).length > SHOPEE_DESC_MAX) urls.pop();
     shopeeN = urls.length; shopeeChars = (top + urls.join('\n')).length;
   }
+  let tiktokN = 0;
+  if (ch === 'tiktok') tiktokN = require('./bulk-tiktok').description({ summary: sm && sm.text ? sm.text : '', urls: sl.urls || slices.map((x) => x.src) }).used;   // 30장 · 10,000자 (벌크와 같은 자르기)
   // 지문의 요약 시각은 요약을 만든 뒤에 — 처음 만드는 요약 때문에 준비하자마자 「내용 바뀜」이 되지 않게 (2026-11-24 ISC10E)
   sig.sum_at = sigOf(slug, ch).sum_at;
   // 4) lg.com 전체 화면 캡처 → 5) PDP 시작·끝 · 이미지마다 USP 이름 · 같은 영역
@@ -338,8 +359,9 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     const shotPath = st && st.status === 'ready' ? path.join(FULLSHOT_DIR, `${st.key}.jpg`) : null;
     step('analyze');
     // 다른 채널을 이미 같은 이미지 묶음 · 같은 캡처로 준비했으면 분석(USP · 같은 영역)을 그대로 쓴다 — 오래 걸리는 다시 그리기를 건너뜀
-    const other = readJson(fileOf(slug, ch === 'shopee' ? 'lazada' : 'shopee'));
-    if (allowReuse && shotPath && fs.existsSync(shotPath) && reusable(other, sl.hash, st.key, fs.statSync(shotPath).size)) {
+    const size = shotPath && fs.existsSync(shotPath) ? fs.statSync(shotPath).size : 0;
+    const other = [...CHANNELS].filter((c) => c !== ch).map((c) => readJson(fileOf(slug, c))).find((r) => size && reusable(r, sl.hash, st.key, size));
+    if (allowReuse && other) {
       const { top, bottom, topHow, bottomHow, auto, w, h } = other.shot;
       return { shotPath, a: { usps: other.usps, sliceUsps: other.sliceUsps, secs: other.secs, kind: other.kind, lead: other.lead,
         align: other.align, alignErr: other.alignErr, shot: { w, h, top, bottom, topHow, bottomHow, auto } } };
@@ -364,8 +386,10 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
       return res;
     } finally { fs.rmSync(htmlTmp, { force: true }); }
   };
-  step('fullshot-check');
-  let fsErr = '', st = null, skipped = false;
+  // 미리 준비: 캡처 · 분석은 건너뛰고 빈 채로 기록 (shotLater) — 사람이 열면 화면이 다시 준비해 채운다
+  const later = bg && !upgrade && !PREWARM_SHOT;
+  step(later ? '' : 'fullshot-check');
+  let fsErr = later ? 'lg.com capture is made when the comparison is opened' : '', st = null, skipped = false;
   const shoot = async (re) => {
     // upgrade (위치 기록 다시 찍기, 천천히): 차단기와 상관없이 직접 캡처 한 번 — 실패해도 예전 캡처는 그대로, 차단기 · Firecrawl 에 손대지 않음
     const gate = upgrade ? true : bg && !existingOnly ? captureGate() : true;   // 미리 준비: lg.com 이 막는 중이면 직접 캡처는 하지 않는다
@@ -377,13 +401,13 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     const stp = (x) => { if (x === 'fullshot') tried = true; step(x); };
     const viaNow = fc ? 'firecrawl' : bg ? 'direct' : '';
     // 막힌 동안 「다시 찍기」(위치 기록 · 덜 찍힘)는 하지 않는다 — 직접 찍은 캡처를 위치 기록 없는 Firecrawl 캡처로 바꾸지 않게
-    try { st = await LANES.capture(() => fullshot(sum.url, re && !skipped && !fc, stp, (existingOnly && !re) || skipped, viaNow), !bg); fsErr = ''; } catch (e) { fsErr = String(e.message).slice(0, 200); tried = true; }
+    try { st = await LANES.capture(() => fullshot(sum.url, re && !skipped && !fc, stp, (existingOnly && !re) || skipped, viaNow, bg), !bg); fsErr = ''; } catch (e) { fsErr = String(e.message).slice(0, 200); tried = true; }
     // 직접 캡처가 막혔으면 바로 Firecrawl 로 한 번 더 (차단기 기록은 직접 캡처 결과로)
     const directBlocked = !upgrade && viaNow === 'direct' && FIRECRAWL_FALLBACK && st && st.status === 'error' && isBlockErr(st.error);
     if (directBlocked) {
       if (gate) captureResult(gate, st.error);
       const blockedErr = st.error;
-      try { st = await LANES.capture(() => fullshot(sum.url, false, stp, false, 'firecrawl'), !bg); } catch (e) { fsErr = String(e.message).slice(0, 200); }
+      try { st = await LANES.capture(() => fullshot(sum.url, false, stp, false, 'firecrawl', bg), !bg); } catch (e) { fsErr = String(e.message).slice(0, 200); }
       if (st && st.status === 'ready') console.log(`[review] ${slug}: lg.com 이 직접 캡처를 막음 → Firecrawl 로 찍음`);
       else if (st && st.status === 'error') st = { ...st, error: `${blockedErr} · Firecrawl: ${st.error}` };
     }
@@ -396,12 +420,12 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
       else if (gate === 'probe') breaker.probing = false;   // 시험할 기회를 다음 건에 넘긴다
     }
   };
-  await shoot(recapture);
-  let { shotPath, a } = await analyze(st, true);
+  if (!later) await shoot(recapture);
+  let { shotPath, a } = later ? { shotPath: null, a: { usps: [], sliceUsps: [], secs: [], kind: '', lead: null, align: null, alignErr: '', shot: null } } : await analyze(st, true);
   // 미리 준비는 최근(24시간 안) 찍은 캡처를 다시 찍지 않는다 — lg.com 페이지가 원래 짧은 제품(TH 일부, 기능 섹션 없음)을
   // 두 채널이 번갈아 계속 다시 찍던 것 (2026-11-24 운영: T2312VSPB · T2313VSPB · T2314VS2B · ISC10E)
   const shotAge = shotPath && fs.existsSync(shotPath) ? Date.now() - fs.statSync(shotPath).mtimeMs : Infinity;
-  if (thin(a) && !recapture && !existingOnly && !(bg && (shotAge < 24 * 3600 * 1000 || captureBlocked()))) {   // 덜 찍혔으면 한 번 다시 캡처하고 다시 본다
+  if (!later && thin(a) && !recapture && !existingOnly && !(bg && (shotAge < 24 * 3600 * 1000 || captureBlocked()))) {   // 덜 찍혔으면 한 번 다시 캡처하고 다시 본다
     console.log(`[review] ${slug}: lg.com 캡처가 덜 찍힘 (PDP ${a.shot.bottom - a.shot.top}px / 상세 이미지 ${sliceTotal}px) → 다시 캡처`);
     await shoot(true);
     ({ shotPath, a } = await analyze(st, false));
@@ -412,10 +436,10 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     slices: slices.map(({ src, w, h }) => ({ src, w, h })), images_loaded: man.images_loaded || sl.images_loaded || '',
     img: imgTries(imgSort(man, man.images_loaded || sl.images_loaded), readJson(fileOf(slug, ch)), slug, ch),
     usps: a.usps, sliceUsps: a.sliceUsps, secs: a.secs, kind: a.kind, lead: a.lead, align: a.align || null, alignErr: a.alignErr || '',
-    sum: ch === 'lazada' && sm && sm.html ? sm.html : '', sumText: ch === 'shopee' && sm && sm.text ? sm.text.trim() : '', summaryErr,
+    sum: ch === 'lazada' && sm && sm.html ? sm.html : '', sumText: ch !== 'lazada' && sm && sm.text ? sm.text.trim() : '', summaryErr,   // Shopee · TikTok 은 글 (TikTok 은 화면이 <p> 로)
     // 미리 준비에서 빈 것 — 화면이 제품을 열 때 채운다
     missing: [...(isTh(sum.url) && !sm && !summaryErr ? ['summary'] : []), ...(!a.shot ? ['fullshot'] : [])],
-    shopeeN, shopeeChars,
+    shopeeN, shopeeChars, ...(ch === 'tiktok' ? { tiktokN } : {}), ...(later ? { shotLater: true } : {}),
     shot: a.shot ? { key: st.key, src: `/media/fullshot/${st.key}.jpg`, bytes: fs.statSync(shotPath).size, ...a.shot } : null, shotErr: a.shot ? '' : (fsErr || 'no capture'),
   };
   const fp = fileOf(slug, ch);
@@ -491,7 +515,7 @@ function reviewVisible(p) {
     const { state, rec } = prepState(p.slug, ch, p);
     if (state !== 'ready' || !rec) return false;
     // 한 화면씩 찍어 붙인 캡처만 (2026-11-25 — 전체 화면 캡처는 찍는 동안 배치가 바뀌어 위치와 어긋날 수 있음: SG 27G550B-B)
-    if (!(rec.align && rec.align.mode === 'component' && rec.align.stitched) && !isGoneRec(rec)) return false;
+    if (!(rec.align && rec.align.mode === 'component' && rec.align.stitched) && !isGoneRec(rec) && !rec.shotLater) return false;
   }
   return true;
 }
@@ -503,14 +527,14 @@ function upgradeCandidates() {
   const lgNoFeature = (x) => !!lgNoFeatureOf(x.p.slug) || !!(x.rec.align && (x.rec.align.images || 0) >= 3 && (x.rec.align.matched || 0) / x.rec.align.images < 0.1);
   //   정상 제품 중 오늘 컴포넌트 기록으로 다시 찍었지만 전체 화면 캡처(full_page)로 찍은 것은 정상 제품 다음 — 한 화면씩 찍어 붙여 다시
   const rank = (x) => (!x.rec.shot ? 0 : lgNoFeature(x) ? 3 : x.rec.align && x.rec.align.mode === 'component' ? 2 : 1);
-  return Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country)).sort((a, b) => b.crawled_at - a.crawled_at)
+  return Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country) && !p.gone).sort((a, b) => b.crawled_at - a.crawled_at)
     .map((p) => ({ p, ...prepState(p.slug, 'shopee', p) }))
     // 컴포넌트 기록이 없는 캡처(2026-11-25 이전) · 캡처를 못 한 것 (lg.com 에 페이지가 없는 것은 빼고)
     .filter(({ state, rec }) => state === 'ready' && rec && !isGoneRec(rec) && !(rec.shot && rec.align && rec.align.mode === 'component' && rec.align.stitched))
     .sort((a, b) => rank(a) - rank(b)).map((x) => x.p);
 }
 function upgradeTick() {
-  if (!PREWARM || paused || PREWARM_EXISTING_ONLY || !UPGRADE_CONC) return;   // REVIEW_UPGRADE_CONC=0 이면 다시 찍기 멈춤
+  if (!PREWARM || !PREWARM_SHOT || paused || PREWARM_EXISTING_ONLY || !UPGRADE_CONC) return;   // REVIEW_UPGRADE_CONC=0 이면 다시 찍기 멈춤
   for (const k of [...upgradeKeys]) { const j = jobs.get(k); if (!(j && j.state === 'pending')) upgradeKeys.delete(k); }
   if (queue.length || running > upgradeKeys.size) return;   // 다른 준비가 먼저
   try {
@@ -533,7 +557,8 @@ function prewarm() {
   let n = 0, refills = 0;
   try {
     const idx = require('./bulk-catalog').productIndex();
-    const ps = Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country)).sort((a, b) => b.crawled_at - a.crawled_at);
+    // lg.com 에서 사라진 제품 (lg-gone.js)은 준비 · 캡처 확인을 다시 하지 않는다. 예전 캡처 판정(제품 페이지 없음)만 있는 제품은 여기서 표시를 남긴다
+    const ps = Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country) && !p.gone && !markCaptureGone(p)).sort((a, b) => b.crawled_at - a.crawled_at);
     for (const p of ps) for (const ch of CHANNELS) {
       const j = jobs.get(`${p.slug}|${ch}`);
       // 실패한 준비는 6시간 뒤 다시 — 단, 일시 오류(프로세스 · 스레드 부족, 브라우저 충돌, 연결)는 5분 뒤 (2026-11-24 운영: EAGAIN · KeyboardInterrupt)
@@ -548,16 +573,20 @@ function prewarm() {
       const sumRetry = rec && /rule not met/.test(rec.summaryErr || '');
       // 서버가 lg.com 이미지를 못 받은 채 그린 것 — 5분 뒤 다시 준비 (slice-html 이 받아 두고 다시 그린다). 예전 기록은 images_loaded 로
       const imgRetry = rec && (rec.img ? rec.img.sys > 0 && !rec.img.gaveUp : imgSort(null, rec.images_loaded).sys > 0);
-      const refill = state === 'ready' && !PREWARM_EXISTING_ONLY && rec && (transient || sumRetry || imgRetry || (!rec.shot && (isBlockErr(rec.shotErr) || movedBack(rec) || /Firecrawl 캡처 실패/.test(rec.shotErr || ''))))
+      const shotRefill = PREWARM_SHOT && (transient || (!rec.shot && (isBlockErr(rec.shotErr) || movedBack(rec) || /Firecrawl 캡처 실패/.test(rec.shotErr || ''))));   // 캡처 다시 채우기 — 미리 캡처할 때만
+      const refill = state === 'ready' && !PREWARM_EXISTING_ONLY && rec && (sumRetry || imgRetry || shotRefill)
         && (FIRECRAWL_FALLBACK || !captureBlocked()) && refills < 40
         && Date.now() - (rec.prepared_at || 0) > (transient || imgRetry ? 5 : 60) * 60 * 1000;
       if (state === 'none' || state === 'stale' || state === 'error' || refill) {
+        // 크롤에 섹션이 하나도 없는 제품(lg.com 이 기능 섹션을 보여 주지 않아 lg-visibility 가 모두 숨김 · 스펙도 없음)은 미리 준비하지 않는다 (2026-12-19).
+        //   준비해도 늘 「crawl has no page sections」 로 실패한다 — 재배포마다 15개가 실패 로그를 남기며 다시 돌았다. 다시 크롤하면 crawled_at 이 바뀌어 그때 다시 본다
+        if (!refill && emptyCrawl(p.slug)) continue;   // 예전에 준비해 둔 기록이 있어도(stale) 같은 크롤로는 늘 실패한다 — 6시간마다 다시 돌던 TH 2개 (2026-12-22)
         enqueue(p.slug, ch, { existingOnly: PREWARM_EXISTING_ONLY }, true); n++;
         if (refill) refills++;
         continue;
       }
     }
-    verifySweep(ps);
+    if (PREWARM_SHOT) verifySweep(ps);
   } catch (e) { console.warn('[review] 미리 준비 목록 실패', e.message); }
   if (n) console.log(`[review] 미리 준비 ${n}개 차례에 넣음 (대기 ${queue.length} · 동시 ${BG_CONC}${refills ? ` · 캡처 채우기 ${refills}` : ''})`);
   return n;
@@ -588,7 +617,7 @@ async function verifyPump() {
         const q = '/api/v1/fullshot?url=' + encodeURIComponent(url);
         let st = await getJ(q);
         if (st.status === 'ready' && st.verified === false) {
-          st = await post('/api/v1/fullshot', { url, verify: true }, 30000);
+          st = await post('/api/v1/fullshot', { url, verify: true, bg: 2 }, 30000);   // 뒤에서 하는 확인 (lg-rate 보통 줄)
           for (let i = 0; i < 60 && st.status === 'pending'; i++) { await sleep(2000); st = await getJ(q); }
         }
         if (st.status === 'gone') {
@@ -609,7 +638,10 @@ function verifySweep(ps) {
   }
   if (verifyQ.length) { console.log(`[review] 예전 lg.com 캡처 주소 확인 ${verifyQ.length}개 차례에 넣음`); verifyPump(); }
 }
-require('./drain').register({ name: 'review', pause: () => { paused = true; }, busy: () => running + (verifying ? 1 : 0) });
+// 재배포 마무리는 사람이 연 준비만 기다린다 (2026-12-18). 미리 준비(bg) · 예전 캡처 확인은 아무도 기다리지 않고, 새 서버가 다시 차례에 넣는다 —
+//   예전엔 미리 준비 하나가 이전 서버를 최대 840초 붙잡아 새 서버의 미리 준비 · 벌크 이어 하기가 그동안 멈췄다
+//   (운영 2026-12-18 23:49 배포: 「review 1」 로 14분 마무리, 그 사이 두 서버가 lg.com 자리를 따로 셌다)
+require('./drain').register({ name: 'review', pause: () => { paused = true; }, busy: () => running - runningBg });
 function queueStats() {
   return { queued: queue.length, queuedBg: queue.filter((q) => q.bg).length, running, runningBg, prewarm: PREWARM ? [...PREWARM_COUNTRIES] : [],
     mode: PREWARM_EXISTING_ONLY ? 'existing' : 'full', conc: BG_CONC,
@@ -642,7 +674,7 @@ const lastSeg = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, ''
 function shotChanged(rec) {
   if (!rec.shot || !rec.shot.bytes) return false;
   const m = readJson(path.join(FULLSHOT_DIR, `${rec.shot.key}.json`));
-  if (m && m.gone && !(m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return true;   // 확인해 보니 홈 화면을 찍은 것 (제품 페이지 없음) → 다시 준비해 캡처를 뺀다
+  if (m && m.gone && !(m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return true;   // 서버 isGone 과 같은 판정 (기한 없음 — 2026-12-19)   // 확인해 보니 홈 화면을 찍은 것 (제품 페이지 없음) → 다시 준비해 캡처를 뺀다
   try { return fs.statSync(path.join(FULLSHOT_DIR, `${rec.shot.key}.jpg`)).size !== rec.shot.bytes; } catch (_) { return false; }
 }
 function prepState(slug, ch, sum) {
@@ -657,8 +689,10 @@ router.get('/api/v1/review/list', (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
   const all = Object.values(idx.products);
   const countries = {};
-  for (const p of all) countries[p.country] = (countries[p.country] || 0) + 1;
-  const inCountry = all.filter((p) => !country || p.country === country);
+  for (const p of all) if (!p.gone) countries[p.country] = (countries[p.country] || 0) + 1;
+  // lg.com 에서 사라진 제품은 목록에서 빼고 수만 (화면 안내 — lg-gone.js, 2026-12-19)
+  const inCountryAll = all.filter((p) => !country || p.country === country);
+  const inCountry = inCountryAll.filter((p) => !p.gone), gone = inCountryAll.length - inCountry.length;
   const shown = req.query.all ? inCountry : inCountry.filter(reviewVisible);
   const products = shown.map((p) => {
     const prep = {};
@@ -671,7 +705,7 @@ router.get('/api/v1/review/list', (req, res) => {
     return { slug: p.slug, url: p.url, country: p.country, model: p.model, title: p.title, thumb: p.thumb, dv: p.dv, grp: p.grp, crawled_at: p.crawled_at,
       approval: { status: a.status, via: a.via || '', by: a.by || '', at: a.at || 0, comment: a.comment || '', ...(a.self ? { self: true } : {}) }, prep };
   }).sort((a, b) => b.crawled_at - a.crawled_at);
-  res.json({ gate: approvals.gateOn(), countries, products, hidden: inCountry.length - shown.length, queue: queueStats() });
+  res.json({ gate: approvals.gateOn(), countries, products, hidden: inCountry.length - shown.length, gone, queue: queueStats() });
 });
 
 /** 비교 화면 한 제품 (읽기만 — 준비를 시작하지 않는다). 벌크 공유 링크의 비교 전용 화면도 같은 것 (bulk-share.js) */
@@ -682,7 +716,7 @@ function itemView(slug0, ch0) {
   const { state, job } = prepState(slug, ch);
   return { product: { slug, url: p.url, model: p.model || '', title: p.title, dv: p.dv || '', grp: p.grp || '' }, channel: ch,
     approval: approvals.status(slug), gate: approvals.gateOn(), state, job, data: state === 'ready' || state === 'stale' ? readPrep(slug, ch) : null,
-    lgNoFeature: lgNoFeatureOf(slug) };
+    lgNoFeature: lgNoFeatureOf(slug), lgGone: goneOf(p.url) };
 }
 router.get('/api/v1/review/item/:slug', (req, res) => {
   const v = itemView(req.params.slug, req.query.channel);
@@ -693,12 +727,30 @@ router.get('/api/v1/review/item/:slug', (req, res) => {
 function lgFacts(slug0, ch) {
   const slug = cleanSlug(slug0);
   const p = require('./bulk-catalog').productIndex().products[slug] || cr.productSummary(slug);
-  const other = ch === 'lazada' ? 'shopee' : 'lazada';
-  const rec = readPrep(slug, CHANNELS.has(ch) ? ch : 'shopee') || readPrep(slug, other);
+  const rec = readPrep(slug, CHANNELS.has(ch) ? ch : 'shopee') || [...CHANNELS].map((c) => readPrep(slug, c)).find(Boolean);
   const usps = rec && Array.isArray(rec.usps) ? rec.usps.map((u) => (typeof u === 'string' ? u : u && u.t)).filter(Boolean).map((u) => String(u).slice(0, 120)).slice(0, 30) : [];
   const withCopy = ((rec && rec.align && rec.align.anchors) || []).filter((a) => a && a.copy);
   const copyDiff = withCopy.length ? withCopy.reduce((n, a) => n + (a.copy.nMissing || 0) + (a.copy.nExtra || 0), 0) : null;
   return { slug, url: (p && p.url) || '', compare: !!(rec && rec.shot), usps, copyDiff };
+}
+// lg.com 에 제품 페이지가 없다는 판정 (server.js 캡처 기록 gone) — 화면이 마지막 판정 날짜를 보여 주고, 2주 지나면 「오늘 다시 확인」 (2026-12-19)
+function goneOf(url) {
+  if (!url) return null;
+  const key = require('crypto').createHash('sha1').update(String(url).trim().replace(/\/+$/, '').toLowerCase()).digest('hex').slice(0, 20);
+  const m = readJson(path.join(FULLSHOT_DIR, `${key}.json`));
+  if (!(m && m.gone) || (m.final && m.url && lastSeg(m.final) === lastSeg(m.url))) return null;
+  return { at: Number(m.at) || 0, final: m.final || '' };
+}
+function emptyCrawl(slug) {   // 섹션 0 개이고 lg.com 이 기능 섹션을 안 보여 줘 숨긴 크롤 — 만들 내용이 없다
+  const m = readJson(path.join(dirOf(slug), 'mirror.json'));
+  return !!(m && m._lg_hidden && Array.isArray(m.sections) && !m.sections.length);
+}
+// 캡처 판정이 「lg.com 에 제품 페이지 없음」인 제품 → 사라진 제품 표시 (lg-gone.js) 를 남긴다. 반환: 남겼나 (그 제품은 이번 훑기에서 뺀다)
+function markCaptureGone(p) {
+  const g = goneOf(p.url);
+  if (!g) return false;
+  try { require('./lg-gone').mark(p.slug, { src: 'capture', why: 'lg.com capture: no product page', final: g.final }); } catch (_) { return false; }
+  return true;
 }
 function lgNoFeatureOf(slug) {   // lg.com 화면에 기능 섹션이 없어 숨긴 제품 (lg-visibility.js)
   const m = readJson(path.join(dirOf(slug), 'mirror.json'));
@@ -785,4 +837,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries };
+module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
