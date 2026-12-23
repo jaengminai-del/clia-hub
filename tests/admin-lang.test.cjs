@@ -13,6 +13,8 @@ test('admin shell: English and Korean only, left to right', () => {
   vm.runInNewContext(read('admin/admin-shell.js'), { window: win });
   assert.deepEqual(Object.keys(win.CliaAdmin.TX), ['en', 'ko']);
   const src = read('admin/admin-shell.js');
+  // 하위 메뉴의 글은 모든 언어에 있다
+  for (const t of [...Object.values(win.CliaAdmin.TX), ...Object.values(win.CliaAdmin.TX_MORE)]) for (const k of ['system', 'sys_crawl', 'sys_services', 'sys_mail', 'sys_log']) assert.ok(t[k], k);
   assert.match(src, /const LANGS = \{ en: 'EN', ko: '한국어' \}/);
   assert.doesNotMatch(src + read('admin/admin.css'), /rtl/);
 });
@@ -57,7 +59,7 @@ test('admin frame: the hub\'s own top bar and icon rail, no admin-only look', ()
   const css = read('admin/admin.css').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.doesNotMatch(css, /color|background|border|shadow|font|#[0-9a-f]{3}|rgba?\(|var\(--/i, 'admin.css: layout only');
   assert.deepEqual([...new Set([...css.matchAll(/\.([a-z][\w-]*)/g)].map((m) => m[1]))].sort(), ['clia-admin', 'clia-card-flush', 'has-lang', 'lt', 'tb-corp', 'tb-lang']);
-  for (const p of ['admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html', 'admin/competitors/index.html']) {
+  for (const p of ['admin/accounts/index.html', 'admin/accounts/mails.html', 'admin/products/index.html', 'admin/competitors/index.html', 'admin/system/index.html']) {
     const html = read(p);
     assert.match(html, /<body class="clia-hub clia-admin">/, p);
     assert.match(html, /href="\/shared\/clia-ui\.css"/, p);

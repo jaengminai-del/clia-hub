@@ -37,13 +37,14 @@ function limiter(n) {
   const next = () => { if (active >= n || !q.length) return; active++; const { fn, ok, no } = q.shift(); new Promise((r) => r(fn())).then(ok, no).finally(() => { active--; next(); }); };   // fn 이 바로 throw 해도(중단) 자리를 돌려준다
   // prio (작을수록 먼저, 같으면 들어온 순서) — 슬라이스: 그리드 앞 칸(작업의 앞 행)부터 그리게 (2026-12-01)
   let seq = 0;
-  const slot = (fn, prio = Infinity) => new Promise((ok, no) => {
-    const job = { fn, ok, no, prio, seq: seq++ };
+  const slot = (fn, prio = Infinity, info = null) => new Promise((ok, no) => {
+    const job = { fn, ok, no, prio, seq: seq++, info };
     const i = q.findIndex((x) => x.prio > prio || (x.prio === prio && x.seq > job.seq));
     if (i < 0) q.push(job); else q.splice(i, 0, job);
     next();
   });
   slot.size = () => active + q.length;   // 돌고 있거나 기다리는 수 (예상 시간: 앞에 줄 선 크롤)
+  slot.waiting = () => q.map((x) => x.info).filter(Boolean);   // 기다리는 순서 (어드민 시스템 현황)
   return slot;
 }
 const crawlSlot = limiter(CRAWL_CONC);
@@ -508,6 +509,21 @@ function jobView(j) {
 }
 
 // 신규 등록(크롤)할 주소 · 끝난 주소 (실패 · 중단도 끝난 것으로)
+// 어드민 시스템 현황 (system-status.js): 어느 작업의 크롤인지 · 기다리는 순서 · 크롤이 남은 작업
+const upNameOf = (j) => String(j.outName || '').replace(/-clia-[a-z]+\.xlsx$/i, '.xlsx');
+const fromOf = (j) => ({ kind: 'bulk', id: j.id, name: upNameOf(j) });
+function crawlView() {
+  const waiting = crawlSlot.waiting().filter((x) => x.from || (x.j && x.j.status !== 'cancelled')).map((x) => ({ url: x.url, from: x.from || fromOf(x.j) }));
+  const list = [];
+  for (const j of jobs.values()) {
+    if (j.status !== 'running') continue;
+    const { all, done } = regProgress(j);
+    if (!all.size || all.size === done.size) continue;
+    const bad = new Set((j.items || []).filter((x) => x.status === 'failed' && !x.crawled && done.has(x.url)).map((x) => x.url));
+    list.push({ ...fromOf(j), site: String(countryOf(j) || '').toUpperCase(), startedAt: j.at || 0, total: all.size, done: done.size - bad.size, failed: bad.size });
+  }
+  return { waiting, jobs: list };
+}
 function regProgress(j) {
   const all = new Set(), done = new Set();
   const over = (it) => it.status === 'failed' || it.status === 'cancelled';
@@ -1512,7 +1528,7 @@ async function retryLater(j, it, same) {
           const targets = !crawlOther(it, it.ai) && it.ai.some(cmpOnly) ? cmpParts(it, it.ai).map((x) => x.url)   // 스펙 비교만: 승인된 제품은 뺌 (크롤 직전에 읽음)
             : it.bundle ? (it.ai.find(x => x.k === 'spec')?.crawlParts || []).map(part => it.bundle[part - 1]?.url).filter(Boolean) : [it.url];
           for (const url of new Set(targets)) {
-            await crawlSlot(() => cr.crawl(url, { force: true, base: j.base, prio: 1 })).catch((e) => console.warn('[bulk] check auto crawl', it.slug, e.message));
+            await crawlSlot(() => cr.crawl(url, { force: true, base: j.base, prio: 1, from: fromOf(j) }), undefined, { url, j }).catch((e) => console.warn('[bulk] check auto crawl', it.slug, e.message));
           }
           catalog.invalidate();
         }
@@ -1590,7 +1606,7 @@ async function redo(j, it, same = []) {
   const recrawl = !sysCode || !crawled || sysCode === 'crawl' || sysCode === 'no_crawl';
   try {
     const targets = it.bundle ? it.bundle.map(x => x.url).filter(Boolean) : [it.url];
-    if (recrawl) for (const url of new Set(targets)) await crawlSlot(() => cr.crawl(url, { force: true, base: j.base, prio: 1 }));
+    if (recrawl) for (const url of new Set(targets)) await crawlSlot(() => cr.crawl(url, { force: true, base: j.base, prio: 1, from: fromOf(j) }), undefined, { url, j });
     catalog.invalidate();
     // 사람이 누른 다시 준비도 같은 줄에 (서버 전체 동시 실행 상한 — 띄우다 실패하지 않게)
     const base = await baseOf(j, it);
@@ -1861,7 +1877,7 @@ async function run(j) {
   const crawlBy = new Map();
   const crawlOnce = (url, force, onStart) => {   // onStart: 차례가 와서 실제로 크롤을 시작할 때 ('등록 대기' → '가져오는 중')
     if (!crawlBy.has(url)) {
-      const p = crawlSlot(() => { stop(); if (!j.crawlAt) j.crawlAt = Date.now(); if (onStart) onStart(); return cr.crawl(url, { force: !!force, base: j.base, prio: 1 }); }).then(() => { catalog.invalidate(); });
+      const p = crawlSlot(() => { stop(); if (!j.crawlAt) j.crawlAt = Date.now(); if (onStart) onStart(); return cr.crawl(url, { force: !!force, base: j.base, prio: 1, from: fromOf(j) }); }, undefined, { url, j }).then(() => { catalog.invalidate(); });
       p.catch(() => { if (crawlBy.get(url) === p) crawlBy.delete(url); });   // 실패하면 다음 시도가 새로 크롤하게 (시스템 실패 다시 하기 — sysRetry)
       crawlBy.set(url, p);
     }
@@ -1875,6 +1891,7 @@ async function run(j) {
       try { const v = await fn(); if (it.sysWait) { delete it.sysWait; persist(j); } return v; } catch (e) {
         const fk = failKind(e);
         if (e.cancelled || e.paused || j.status === 'cancelled' || !fk.sys || k >= SYS_GAP.length) throw e;
+        if (it.url) require('./system-status').event('retry', { url: it.url, code: fk.code });
         console.warn('[bulk] 시스템 실패 → 잠시 뒤 다시', j.id, it.slug || it.url, fk.code, `${k + 1}/${SYS_GAP.length}`, String(e.message || e).slice(0, 160));
         Object.assign(it, { sysWait: fk.code, sysTries: k + 1 }); persist(j);
         await sleep(Math.round(SYS_GAP[k] * (0.75 + Math.random() * 0.5)));
@@ -1966,7 +1983,7 @@ async function run(j) {
       }, async (fk) => {   // 크롤 결과가 없으면(다른 크롤이 지웠거나 되살리기 전) 크롤부터 — 한 번만
         if (fk.code !== 'no_crawl' || it.sysCrawled) return;
         it.sysCrawled = 1;
-        await crawlSlot(() => cr.crawl(it.url, { force: true, base: j.base, prio: 1 })).catch((e) => console.warn('[bulk] 크롤 없음 → 다시 크롤 실패', it.slug, e.message));
+        await crawlSlot(() => cr.crawl(it.url, { force: true, base: j.base, prio: 1, from: fromOf(j) }), undefined, { url: it.url, j }).catch((e) => console.warn('[bulk] 크롤 없음 → 다시 크롤 실패', it.slug, e.message));
         catalog.invalidate();
       });
       stop();
@@ -2028,6 +2045,7 @@ function start(j) {
   live.add(j.id);
   jobs.set(j.id, j);
   j.status = 'running';
+  if (!j.resumed) require('./system-status').event('job_start', { from: 'bulk', name: upNameOf(j), n: j.items.length });
   activeList((ids) => [...new Set([...ids, j.id])]).catch(() => {});
   runningJobs++;
   run(j)
@@ -2047,6 +2065,7 @@ function start(j) {
       // 예상 시간 (bulk-eta.js): 크롤이 없던 작업의 행당 시간 — 처음부터 끝까지 돈 작업만 (재시작 · 이어 하기는 빼고)
       // CLIA 행의 행당 시간은 크롤이 있던 작업도 (2026-12-01) — CLIA 행이 다 끝난 시각 ÷ CLIA 행 수
       if (j.status === 'ready' && !j.resumed && j.ownDoneAt && j.ownN >= 10) require('./bulk-eta').record('own', (j.ownDoneAt - j.at) / 1000 / j.ownN);
+      if (j.status !== 'cancelled') require('./system-status').event('job_done', { from: 'bulk', name: upNameOf(j), n: j.items.length, failed: j.items.filter((x) => x.status === 'failed').length });
       console.log(`[bulk] ${j.status} ${j.outName}: ok ${j.items.filter((x) => x.status === 'ok').length}, failed ${j.items.filter((x) => x.status === 'failed').length}`);
       if (j.status !== 'cancelled') await notify(j).catch((e) => console.warn('[bulk] notify', e.message));   // 중단한 작업은 메일을 보내지 않는다
       if (j.status === 'failed') await alertAdmin(j).catch((e) => console.warn('[bulk] admin alert', e.message));
@@ -2174,4 +2193,5 @@ function emailOk(e) {
 module.exports = { textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
+module.exports.crawlView = crawlView;   // 어드민 시스템 현황
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

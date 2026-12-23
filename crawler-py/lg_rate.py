@@ -316,6 +316,15 @@ def install():
         orig = requests.Session.request
 
         def request(self, method, url, *a, **kw):
+            if "/v2/scrape" in str(url) and "firecrawl" in str(url):   # admin System status: how Firecrawl calls ended
+                import svc_note
+                try:
+                    r = orig(self, method, url, *a, **kw)
+                except Exception as e:
+                    svc_note.note("firecrawl", False, type(e).__name__)
+                    raise
+                svc_note.note("firecrawl", r.status_code < 400, r.status_code)
+                return r
             if not is_lg(url):
                 return orig(self, method, url, *a, **kw)
             _fix_headers(kw)

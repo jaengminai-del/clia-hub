@@ -2442,6 +2442,7 @@ app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => 
   try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal,
     remote, other: remote && !(req.body && req.body.drain) }); }   // other: 스테이징 — 운영 요청이 먼저 (2026-12-22). drain: 재배포 중 이전 운영 서버는 운영과 같은 줄
   catch (e) { if (e.aborted) return; throw e; }   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py) · high: 벌크 Check (2026-12-18)
+  if (remote && !(req.body && req.body.drain)) require('./system-status').note('staging', true);   // 스테이징이 이 줄을 쓰고 있다
   const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
   if (t.unref) t.unref();
   lgSlots.set(id, (status, ra, url) => { clearTimeout(t); release(status, ra, url); });
@@ -2453,6 +2454,13 @@ app.post('/api/v1/lg-slot/done', express.json({ limit: '4kb' }), (req, res) => {
   const b = req.body || {}, f = lgSlots.get(String(b.id || ''));
   if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter), b.url ? String(b.url) : null); }
   res.json({ ok: !!f });
+});
+// 파이썬이 쓴 Gemini · Firecrawl 의 결과 (시스템 현황, crawler-py/svc_note.py)
+app.post('/api/v1/svc-note', express.json({ limit: '1kb' }), (req, res) => {
+  if (!localOnly(req)) return res.status(403).end();
+  const b = req.body || {};
+  if (['gemini', 'firecrawl'].includes(b.svc)) require('./system-status').note(b.svc, b.ok === true, b.why);
+  res.json({ ok: true });
 });
 app.get('/api/v1/lg-slot/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./lg-rate').stats()); });
 app.get('/api/v1/precrawl/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./precrawl').stats()); });   // 뒤에서 미리 크롤 (CLIA_PRECRAWL=1)
@@ -2591,6 +2599,8 @@ const PORT = process.env.PORT || 3001;
 // 파이썬 크롤러가 lg.com 요청을 이 서버의 Chrome 페이지(lg-fetch.js)로 보내게 (crawler-py/lg_fetch.py) — 띄우는 자식 프로세스가 물려받는다
 process.env.CLIA_LG_FETCH = process.env.CLIA_LG_FETCH || `http://127.0.0.1:${PORT}/api/v1/lg-fetch`;
 process.env.CLIA_LG_SLOT = process.env.CLIA_LG_SLOT || `http://127.0.0.1:${PORT}/api/v1/lg-slot`;   // 파이썬의 lg.com 줄 (lg-rate.js · crawler-py/lg_rate.py)
+
+process.env.CLIA_SVC_NOTE = process.env.CLIA_SVC_NOTE || `http://127.0.0.1:${PORT}/api/v1/svc-note`;   // 파이썬이 쓴 외부 서비스의 결과 (system-status.js)
 
 /* ──────────────────────────────────────────
    슬라이스 이미지 (Shopee / Lazada 상품 상세는 HTML 이 아닌 이미지로 올린다)

@@ -88,9 +88,9 @@ router.post('/api/v1/auth/peer/account', json, async (req, res) => {
 //   서버가 받았다는 뜻이지 받은 편지함에 들어갔다는 뜻은 아니다 (반송은 clia@lge.com 메일함에서 확인)
 const mailer = require('../mail-send');
 const maskMail = mailer.maskMail;
-async function deliver(kind, to, mail, target) {
+async function deliver(kind, to, mail, target, by) {   // by: 보내게 한 관리자의 계정 id (어드민 보낸 메일 목록) — 없으면 자동
   try {
-    const r = await mailer.sendMail({ to: [to], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
+    const r = await mailer.sendMail({ to: [to], subject: mail.subject, label: mail.label, by, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
     console.log(`[auth] mail sent ${kind} to=${maskMail(to)}${r && r.id ? ' id=' + String(r.id).slice(0, 64) : ''} via=${r.transport}`);
     if (target) store.logEvent('mail', 'system', target, { kind, ok: true, subject: mail.subject });
     return r;
@@ -105,7 +105,7 @@ async function sendLink(a, link, kind, lang, req, { by } = {}) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en', join = kind === 'invite' && a.profileOpen;
   const mail = require('../bulk-mail').buildAuthLink({ kind: join ? 'join' : kind, name: a.name || a.email.split('@')[0], email: a.email, url: `${base(req)}/auth/#${kind === 'invite' ? 'invite' : 'reset'}=${link.token}`, expiresAt: link.exp, lang: L, base: base(req), corp: a.corporation,   // 만료 시각은 받는 사람 법인 시간대 (2026-12-03)
     ...(join ? { role: roles.roleText(a.role, L), by: by || '' } : {}) });
-  await deliver(join ? 'join' : kind, a.email, mail, a.id);
+  await deliver(join ? 'join' : kind, a.email, mail, a.id, req.admin && req.admin.id);
 }
 
 // 계정 메일 (bulk-mail.js buildAccountMail) — 보내기 실패는 흐름을 막지 않는다 (기록만)
@@ -120,7 +120,7 @@ async function sendAcc(kind, a, req, { to, by, lang } = {}) {
   const L = lang || a.lang || 'en';
   try {
     const m = require('../bulk-mail').buildAccountMail(kind, { ...mailFacts(a, L, by), base: base(req) }, L);
-    if (!to) { await deliver(kind, a.email, m, a.id); return true; }
+    if (!to) { await deliver(kind, a.email, m, a.id, req.admin && req.admin.id); return true; }
     // 여러 관리자에게 (새 가입 알림): 한 사람이 실패해도 나머지에게는 보낸다 · 계정 기록에는 한 줄 (보낸 수 / 전체)
     let sent = 0, error = '';
     for (const r of to) { try { await deliver(kind, r, m, null); sent++; } catch (e) { error = String(e.code || 'failed').slice(0, 40); } }
@@ -423,7 +423,7 @@ router.post('/api/v1/admin/mail-test', admin, json, async (req, res) => {
   if (Date.now() - last < 10000) return res.status(429).json({ transport, ok: false, error: 'too_soon', port });
   mailTestAt.set(req.admin.id, Date.now());
   try {
-    await mailer.sendMail({ to: [to], subject: 'CLIA mail test', text: `CLIA mail test via ${transport}.`, html: `<p>CLIA mail test via ${transport}.</p>` }, given || mode ? { port, plain: mode === 'plain' } : {});
+    await mailer.sendMail({ to: [to], subject: 'CLIA mail test', by: req.admin.id, text: `CLIA mail test via ${transport}.`, html: `<p>CLIA mail test via ${transport}.</p>` }, given || mode ? { port, plain: mode === 'plain' } : {});
     console.log(`[auth] mail test sent via=${transport}${route === 'resend' ? '' : ' port=' + port}${mode ? ' mode=' + mode : ''} to=${maskMail(to)}`);
     res.json(where({ ok: true, to: maskMail(to) }));
   } catch (e) {

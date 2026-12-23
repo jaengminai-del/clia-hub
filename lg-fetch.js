@@ -70,7 +70,7 @@ function skipDirect() {
   blk.probeAt = Date.now();
   return false;
 }
-const usage = () => ({ ...counts, via: via(), conc: CONC, firecrawlFallback: fcOn(), blockedMode: blk.on ? { since: blk.on, probeAt: blk.probeAt } : null });
+const usage = () => ({ ...counts, via: via(), conc: CONC, firecrawlFallback: fcOn(), blockedMode: blk.on ? { since: blk.on, probeAt: blk.probeAt, nextAt: blk.probeAt + PROBE_MS } : null });
 
 // ── 속도 조절: 동시 수 + 무작위 간격 + 막히면 모두 쉼 ──
 let active = 0, lastStart = 0, restUntil = 0, strikes = 0;
@@ -225,9 +225,11 @@ const api = {
   // Firecrawl (마지막 폴백) — 시험에서 바꿔 끼운다
   firecrawl: async (url, kind) => {
     counts.firecrawl++;
+    const seen = (ok, why) => require('./system-status').note('firecrawl', ok, why);   // 어드민 시스템 현황
     const r = await fetch(`${FC_BASE}/v2/scrape`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.FIRECRAWL_API_KEY}` },
-      body: JSON.stringify({ url, formats: [kind === 'image' ? 'rawBase64' : 'rawHtml'], onlyMainContent: false, proxy: 'auto', timeout: 60000 }), signal: AbortSignal.timeout(90000) });
+      body: JSON.stringify({ url, formats: [kind === 'image' ? 'rawBase64' : 'rawHtml'], onlyMainContent: false, proxy: 'auto', timeout: 60000 }), signal: AbortSignal.timeout(90000) }).catch((e) => { seen(false, e.name); throw e; });
     const j = await r.json().catch(() => ({}));
+    seen(r.ok && j.success !== false, r.status);
     if (!r.ok || j.success === false) throw Object.assign(new Error(`firecrawl ${r.status}`), { status: r.status });
     const d = j.data || {}, md = d.metadata || {};
     return { statusCode: md.statusCode || 0, url: md.url || url, contentType: md.contentType || '', html: d.rawHtml || '',

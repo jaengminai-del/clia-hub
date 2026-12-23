@@ -144,6 +144,7 @@ function crawlCapture(url, slug) {
     body: JSON.stringify({ url, force: true, via: 'direct', bg: 2, ...(mark ? { mark, slug } : {}) }) })   // bg: 아무도 기다리지 않는 캡처 (lg-rate 보통 줄)
     .then((r) => r.json())
     .then((j) => {
+      if (j.kept) require('./system-status').event('kept', { url });
       console.log(j.kept ? `[crawl] lg.com 캡처 그대로 — 페이지가 같음 ${slug}` : `[crawl] lg.com 캡처 시작 (크롤 단계) ${slug} — ${j.status}${j.why ? ` (${j.why})` : ''}`);
       try {   // 검토 준비 — 캡처가 끝나기를 기다렸다가 그 캡처로 (미리 준비 차례, 사람이 연 것보다 뒤)
         const review = require('./review');
@@ -227,6 +228,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
     if (!ok) {
       job.signal = signal || null;
       const f = failureOf(job);
+      require('./system-status').event('failed', { url, code: f.code, sec: Math.round(Date.now() / 1000 - job.startedAt) });
       console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — ${f.code} · exit ${code}${signal ? ' ' + signal : ''} · ${f.detail}`);
       // lg.com 이 404 · 410 — 사라진 제품 (lg-gone.js): 지난 결과는 두고 목록에서 빼고, 자동으로 다시 시도하지 않는다
       if (f.code === 'not_product' && lgGone.goneDetail(f.detail)) { try { lgGone.mark(slug, { src: 'crawl', why: f.detail }); } catch (e) { console.warn('[lg-gone]', slug, e.message); } }
@@ -252,6 +254,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
         if (job.images === 'pending') job.images = job.imagesResult || 'done';
         const tAll = Date.now() / 1000 - job.startedAt;
         require('./bulk-eta').record('crawl', tAll);   // 벌크 예상 시간 (bulk-eta.js) — 운영의 최근 실제 크롤 시간
+        require('./system-status').event('done', { url, sec: Math.round(tAll) });
         console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) && (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') ? ' · 검토 캡처 · 준비는 뒤에서' : ''}${job.low ? ' (미리 크롤)' : ''}`);
         // 크롤 결과를 버킷에 보관 (재배포해도 유지)
         require('./drain').track(store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`)).catch((e) => console.warn('[crawl-store] 업로드 실패', slug, e.message)));   // 재배포 마무리가 업로드까지 기다린다
@@ -264,7 +267,7 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
       console.log(`[crawl] 그림 일 ${r.ok ? '끝' : '실패'} ${slug} — ${((Date.now() - t1) / 1000).toFixed(1)}초${r.error ? ' · ' + r.error : ''}`);
     }).finally(rest);
   });
-  proc.on('error', (e) => { job.failedRun = true; try { settlePrev(out, false); } catch (_) {} job.exited = true; job.spawnError = e.message; console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — 시작 못 함 · ${e.message}`); });
+  proc.on('error', (e) => { require('./system-status').event('failed', { url, code: 'busy' }); job.failedRun = true; try { settlePrev(out, false); } catch (_) {} job.exited = true; job.spawnError = e.message; console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — 시작 못 함 · ${e.message}`); });
 }
 
 // 컨텐츠가 아닌 컴포넌트를 캐시된 mirror.json 에서도 뺀다 (crawler-py/component_mirror.py NON_CONTENT_COMPONENTS 와 같은 목록)
@@ -415,7 +418,7 @@ function settlePrev(out, ok) {
 
 // 크롤 작업 등록 → { jobId, cached }. 캐시(mirror.json)가 있으면 파이프라인 없이 즉시 완료.
 // low: 뒤에서 미리 크롤 (precrawl.js, 2026-12-19) — lg.com 은 낮은 우선순위 줄로 · 끝난 뒤 lg.com 캡처 · 검토 준비는 하지 않는다 (CLIA_PRECRAWL_CAPTURE=1 이면 함)
-function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0, low = false, since = 0 } = {}) {
+function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0, low = false, since = 0, from = null } = {}) {
   url = cleanUrl(url);
   const slug = slugify(url);
   const out = path.join(OUT_DIR, slug);
@@ -449,7 +452,7 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   // 서버 전체 줄 (proc-slot.js, H18 — 2026-12-07): 크롤도 띄우기 전에 자리를 잡는다. 기다리는 동안은 '대기' —
   //   지난 결과는 띄우는 순간에 .prev 로 옮긴다 (줄에서 기다리는 동안 허브 목록 · 빌더에서 사라지지 않게)
   const jobId = 'job_' + crypto.randomBytes(6).toString('hex');
-  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true, prio: Number.isInteger(prio) ? prio : 0, ...(low ? { low: true } : {}) });
+  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true, prio: Number.isInteger(prio) ? prio : 0, ...(low ? { low: true } : {}), from: from || { kind: low ? 'auto' : 'page' } });
   require('./proc-slot').run('crawl', () => new Promise((done) => {
     const job = jobs.get(jobId);
     job.queued = false;
@@ -459,6 +462,7 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
       launchPipeline(jobId, url, pro, geminiKey, fullAi, html, base, done);
     } catch (e) {
       Object.assign(job, { failedRun: true, exited: true, spawnError: e.message });
+      require('./system-status').event('failed', { url, code: 'busy' });
       console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — 시작 못 함 · ${e.message}`);
       done();
     }
@@ -911,6 +915,14 @@ module.exports.slugify = slugify;
 module.exports.crawlingNow = crawlingNow;
 // 미리 크롤(precrawl.js)이 사람의 크롤을 앞지르지 않게 — 사람이 띄운 크롤(대기 · 실행 · 마무리) 수 · 작업 상태
 module.exports.peopleCrawling = () => [...jobs.values()].filter((j) => !j.low && (j.queued || (j.proc && !j.exited) || j.post || j.images === 'pending')).length;
+// 어드민 시스템 현황 (system-status.js): 이 서버의 크롤 — 기다리는 것(먼저 할 것부터)과 도는 것
+module.exports.crawlView = () => [...jobs.values()]
+  .filter((j) => !j.alias && (j.queued || (j.proc && !j.exited) || j.post || j.images === 'pending'))
+  .sort((a, b) => (a.prio || 0) - (b.prio || 0) || a.startedAt - b.startedAt)
+  .map((j) => {
+    const p = j.queued ? {} : readJson(path.join(j.out, 'progress.json')) || {}, images = j.post || j.images === 'pending';
+    return { url: j.url, from: j.from || { kind: 'page' }, queued: !!j.queued, startedAt: Math.round(j.startedAt * 1000), step: images ? 'images' : p.step || '', percent: images ? 98 : p.percent || 0 };
+  });
 module.exports.resolvePython = resolvePython;   // LG.com 제품 정보만 가져오기 (admin-lg.js)
 module.exports.CRAWLER_DIR = CRAWLER_DIR;
 module.exports.jobOf = (id) => jobs.get(id);

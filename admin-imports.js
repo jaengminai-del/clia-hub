@@ -38,7 +38,7 @@ const conc = () => require('./bulk-jobs').CRAWL_CONC || 2;
 // 바꿔 끼울 수 있는 것 (테스트): 크롤 · 크롤 줄 · 메일
 const deps = {
   crawl: (url, o) => require('./crawler-routes').crawl(url, o),
-  lane: (fn) => require('./bulk-jobs').crawlSlot(fn),
+  lane: (fn, info) => require('./bulk-jobs').crawlSlot(fn, undefined, info),
   mail: (p) => require('./bulk-jobs').postMail(p),
   mailReady: () => require('./bulk-jobs').mailReady(),
   inClia: (url) => fs.existsSync(path.join(require('./crawler-routes').OUT_DIR, slugOf(url), 'mirror.json')),   // 이미 CLIA 제품 목록에 있나
@@ -162,6 +162,20 @@ function view(j, full = true) {
   return v;
 }
 
+// 어드민 시스템 현황 (system-status.js): 돌고 있거나 막혀 쉬는 작업 · 그 작업의 남은 제품 (지금 줄에 선 것은 bulk-jobs 의 크롤 줄이 센다)
+const fromOf = (j) => ({ kind: 'import', id: j.id, name: j.file });
+function crawlView() {
+  const waiting = [], list = [];
+  for (const j of jobs.values()) {
+    if (j.status !== 'running' && !(j.status === 'paused' && j.pause === 'blocked')) continue;
+    const c = counts(j), total = c.total - c.skipped - c.invalid;
+    if (!(c.queued + c.running)) continue;
+    list.push({ ...fromOf(j), site: corpsOfJob(j).map((x) => String(roles.CORP_CODE[x] || x).toUpperCase()).join(' · '), startedAt: j.startedAt || 0, total, done: c.added + c.recrawled, failed: c.failed, paused: j.status === 'paused', resumeAt: j.resumeAt || 0 });
+    for (const r of j.rows) if (r.state === 'queued') waiting.push({ url: r.url, from: fromOf(j) });
+  }
+  return { waiting, jobs: list };
+}
+
 // ── 돌리기 ──
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BLOCKED = new Set(['busy', 'unreachable']);
@@ -176,7 +190,7 @@ async function run(j) {
       r.state = 'running'; r.at = Date.now(); await save(j);
       const t0 = Date.now();
       try {
-        await deps.lane(() => (j.status === 'running' ? deps.crawl(r.url, { force: !!r.force, base: j.base }) : Promise.reject(Object.assign(new Error('stopped'), { code: 'stopped_by_admin' }))));
+        await deps.lane(() => (j.status === 'running' ? deps.crawl(r.url, { force: !!r.force, base: j.base, from: fromOf(j) }) : Promise.reject(Object.assign(new Error('stopped'), { code: 'stopped_by_admin' }))), { url: r.url, from: fromOf(j) });
         r.state = r.force ? 'recrawled' : 'added'; r.code = ''; r.reason = ''; streak = [];
         try { require('./bulk-catalog').invalidate(); } catch (_) {}
       } catch (e) {
@@ -189,6 +203,7 @@ async function run(j) {
         for (const x of streak) { x.state = 'queued'; x.code = ''; x.reason = ''; }
         j.status = 'paused'; j.pause = 'blocked'; j.resumeAt = Date.now() + PAUSE_MS;
         console.warn(`[import] ${j.id} paused: LG.com blocked ${BLOCK_STREAK} in a row`);
+        require('./system-status').event('job_paused', { from: 'import', name: j.file, until: j.resumeAt });
         schedule(j);
       }
       await save(j);
@@ -196,6 +211,7 @@ async function run(j) {
     }
     if (j.status === 'running' && !j.rows.some((x) => x.state === 'queued' || x.state === 'running')) {
       j.status = 'done'; j.finishedAt = Date.now(); j.pause = null;
+      require('./system-status').event('job_done', { from: 'import', name: j.file, n: j.rows.length, failed: counts(j).failed });
       await save(j);
       await mailDone(j);
     }
@@ -311,6 +327,7 @@ async function create({ req, file, existing, notify, rows }) {
   jobs.set(id, j);
   await save(j);
   await writeIndex([id, ...(await readIndex()).filter((x) => x !== id)]);
+  if (rows.some((r) => r.state === 'queued')) require('./system-status').event('job_start', { from: 'import', name: file, n: rows.filter((r) => r.state === 'queued').length });
   if (!rows.some((r) => r.state === 'queued')) { j.status = 'done'; j.finishedAt = Date.now(); await save(j); }
   else run(j).catch((e) => console.warn('[import] run', id, e.message));
   return j;
@@ -363,4 +380,4 @@ router.get('/api/v1/admin/imports/:id/result.xlsx', admin, async (req, res) => {
   res.set({ 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="clia-register-products-${corpsOfJob(j).join('-') || 'none'}-${j.id.slice(4)}.xlsx"` }).send(buf);
 });
 
-module.exports = { router, start, etaSec, secPer, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
+module.exports = { crawlView, router, start, etaSec, secPer, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };

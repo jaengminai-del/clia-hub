@@ -37,7 +37,7 @@
  *
  * 제한 시간: 연결 15초 · 전체 30초 — 요청이 매달리지 않게 (두 길 같음).
  * 안전: 아이디 · 비밀번호는 환경 변수에서만 읽는다. 로그 · 오류에는 실패 종류만 — 서버 응답 원문이나 비밀번호는 적지 않는다.
- *   받는 주소는 앞 3글자 + 도메인(maskMail).
+ *   받는 주소는 앞 3글자 + 도메인(maskMail). msg.label: 어드민 보낸 메일 목록에 남길 제목 (제목에 사람 이름이 있을 때 이름을 뺀 것) · msg.by: 보내게 한 사람의 계정 id.
  */
 const SMTP_CONNECT_MS = 15000;
 const SMTP_TOTAL_MS = 30000;
@@ -252,6 +252,16 @@ async function sendMx(msg) {
  *  아무에게도 안 나가면 { code: 실패 종류, transport: 'smtp' | 'mx' | 'resend' | 'mx+resend', recipients?(mx) } 가 붙은 Error.
  *  opts.port · opts.plain 은 관리자 mail-test 전용: 그 한 번만 SMTP 로 새 연결 (MX 가 켜져 있어도 SMTP 시험 — 운영 발송은 늘 SMTP_PORT · STARTTLS 필수). */
 async function sendMail(msg, opts = {}) {
+  const sys = require('./system-status');
+  try { const r = await deliver(msg, opts); sys.note('mail', true); sys.mail(msg, r.recipients); return r; }
+  catch (e) {
+    sys.mail(msg, e.recipients, e.code || 'failed');   // 보낸 메일 목록
+    // 받는 사람 주소 문제 · 설정 없음은 메일 연결 실패가 아니다
+    if (!['no_smtp', 'bad_port', 'external_recipient', 'recipient_unknown', 'recipient_rejected'].includes(e.code)) sys.note('mail', false, e.code);
+    throw e;
+  }
+}
+async function deliver(msg, opts) {
   const once = opts.port != null || opts.plain;
   if (once && (!TEST_PORTS.includes(opts.port) || (opts.plain && opts.port !== 25))) throw Object.assign(new Error('bad port'), { code: 'bad_port', transport: 'smtp' });
   if (!once && mxOn()) return sendMx(msg);

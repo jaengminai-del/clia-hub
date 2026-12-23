@@ -1057,3 +1057,57 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .clia-admin .clia-modal-box.wide .ba-wrap { max-height: calc(100vh - 330px); }
 .clia-admin #mW > div { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 .clia-admin #mW > div[hidden] { display: none; }
+
+/* ── 레일의 하위 메뉴 (2026-12-23, admin-shell.js SUB) ── 메뉴 바로 아래에, 레일이 펼쳐질 때만. 키보드로 들어와도 펼쳐진다 */
+.clia-rail-sub { height: 0; flex: none; overflow: hidden; box-sizing: border-box; }   /* 접혀도 없애지 않는다 — 키보드 초점이 끊기지 않게 */
+.clia-rail:hover .clia-rail-sub, .clia-rail:has(:focus-visible) .clia-rail-sub { height: auto; padding: 4px 0 8px; }
+.clia-rail:has(:focus-visible) .clia-rail-in { width: 240px; box-shadow: 0 12px 32px rgba(38, 38, 38, .12); }
+.clia-rail:has(:focus-visible) .clia-rail-item span { opacity: 1; }
+.clia-rail-sub a { display: flex; align-items: center; justify-content: space-between; height: 36px; padding-inline: 56px 22px; font-size: 14px; font-weight: 500; color: var(--clia-gray-500); text-decoration: none; white-space: nowrap; }
+.clia-rail-sub a:hover { color: var(--clia-gray-900); background: var(--clia-gray-50); }
+.clia-rail-sub a.act { color: var(--clia-brand); font-weight: 600; }
+.clia-rail-sub i { font-style: normal; font-size: 13px; color: var(--clia-gray-500); font-variant-numeric: tabular-nums; }
+.clia-rail-sub i.warn { color: var(--clia-warn); font-weight: 600; }
+
+/* ── 시스템 현황 (2026-12-23, /admin/system/) ── 크롤 · 연결 상태 · 보낸 메일 · 로그. 색은 위의 이름만 쓴다 */
+.sy-row small, .sy-jobs small { font-size: 13px; color: var(--clia-gray-500); }
+.sy-card { padding: 20px 24px; margin-bottom: 16px; }
+.sy-card h3, .sy-h { margin: 0; font-size: 15px; font-weight: 700; color: var(--clia-gray-900); }
+.sy-h { padding: 20px 24px 8px; }
+.sy-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 14px; color: var(--clia-gray-700); }
+.sy-top b { font-size: 36px; line-height: 1; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; }
+.sy-top small { margin-inline-start: 4px; font-size: 15px; font-weight: 600; }
+.sy-bar { height: 6px; border-radius: 999px; background: var(--clia-gray-200); overflow: hidden; }
+.sy-bar i { display: block; height: 100%; border-radius: 999px; background: var(--clia-gray-900); }
+.sy-top + .sy-bar { height: 8px; margin-top: 14px; }
+.sy-kv { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 12px; font-size: 13px; color: var(--clia-gray-500); }
+.sy-kv b { margin-inline-start: 4px; font-weight: 600; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; }
+.sy-kv b.bad { color: var(--clia-warn); }
+.sy-jobs { margin-top: 20px; border-top: 1px solid var(--clia-gray-200); }
+.sy-jobs > div { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 80px 116px; gap: 16px; align-items: center; padding: 12px 0; font-size: 14px; border-top: 1px solid var(--clia-gray-100); }
+.sy-jobs > div:first-child { border-top: 0; }
+.sy-jobs > div:last-child { padding-bottom: 0; }
+.sy-jobs b { display: block; font-weight: 600; color: var(--clia-gray-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sy-jobs .n { text-align: end; font-variant-numeric: tabular-nums; color: var(--clia-gray-900); }
+.sy-jobs .q { text-align: end; font-size: 13px; color: var(--clia-gray-500); }
+.sy-tb { overflow-x: auto; }
+.sy-tb .lt { width: 100%; }
+.sy-tb .lt td { height: 28px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sy-tb .lt th { white-space: nowrap; }
+.sy-tb .lt .sy-n { width: 56px; }
+.sy-tb .lt .sy-p { width: 220px; }
+.sy-tb .lt .sy-s { max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
+.sy-tb .lt small { display: block; font-size: 13px; color: var(--clia-gray-500); }
+.sy-tb .sy-bar { margin-top: 6px; }
+.sy-more { padding: 14px 24px; font-size: 13px; color: var(--clia-gray-500); }
+.sy-lh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.sy-lh .clia-select { width: auto; height: 36px; padding-block: 0; font-size: 13px; }
+.sy-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--clia-gray-200); font-size: 14px; line-height: 1.4; color: var(--clia-gray-900); }
+.sy-row:first-child { padding-top: 0; border-top: 0; }
+.sy-row:last-child { padding-bottom: 0; }
+.sy-row small { display: block; overflow-wrap: anywhere; }
+.sy-row > span:first-child { min-width: 0; }
+.sy-up { font-size: 13px; color: var(--clia-gray-500); }
+.sy-none { padding: 4px 0; font-size: 14px; color: var(--clia-gray-500); }
+@media (max-width: 600px) { .sy-jobs > div { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .sy-jobs .sy-bar { grid-column: 1 / -1; grid-row: 2; } .sy-jobs span:empty { display: none; } .sy-jobs .q { grid-column: 1 / -1; } }
+.sy-warn { margin-bottom: 16px; }

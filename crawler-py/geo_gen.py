@@ -85,6 +85,8 @@ def main():
 
     from google import genai
     from google.genai import types
+    import svc_note
+    svc_note.watch_gemini()   # admin System status
     client = genai.Client(api_key=key)
     model = GEMINI_MODEL
     for attempt in range(1, 4):
