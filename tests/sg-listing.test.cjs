@@ -89,21 +89,22 @@ test('screen: product page → window → one product, many products, undo, clos
   assert.deepEqual(look, ['Write PDP info', true, true, true, true, 0]);
   await shot('sgl-page.png');
   await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-in .pt-i.on');
-  assert.equal(await pg.textContent('#ptT'), 'GT-AA100PY'); assert.equal(await pg.textContent('#ptGo'), 'Save'); assert.ok(await pg.locator('.ck-a').count() > 5); await shot('sgl-one.png');
+  assert.equal(await pg.textContent('#ptT'), 'GT-AA100PY'); assert.equal(await pg.textContent('#ptGo'), 'Save'); assert.deepEqual(await pg.locator('.pt-f').evaluateAll((x) => x.map((y) => y.dataset.k)), ['warranty', 'returns', 'promotion', 'copy', 'fx-d', 'fx-a', 'fx-x'], 'the whole description is one box'); assert.match(await pg.textContent('[data-k=copy] .pt-hd >> nth=1'), /Key Features/); assert.equal(await pg.locator('.pt-l input[type=checkbox]').count(), 0, 'one product: no ticks'); assert.deepEqual(await pg.locator('.pt-todo').evaluateAll((x) => x.map((y) => y.dataset.k)), ['warranty', 'returns']); assert.match(await pg.textContent('#ptS'), /2 left/); await shot('sgl-one.png');
   const at = async () => { const b = await pg.locator('#ptGo').boundingBox(); return [b.x, b.y, b.width].map(Math.round).join(); }, pos = await at();
   await pg.click('#ptGo'); await pg.waitForFunction(() => document.querySelector('#ptS').textContent === 'Saved'); assert.equal(await pg.isDisabled('#ptGo'), true);
   // many: the added line is bold with "+", not green (green = CLIA's words)
+  await pg.click('[data-m="1"]'); assert.match(await pg.textContent('#ptB'), /Select products on the left/); assert.equal(await pg.isDisabled('#ptGo'), true);
   await pg.locator('.pt-g input').first().check(); await pg.fill('#ptX', '● FREE $50 voucher');
-  assert.equal(await at(), pos); assert.equal(await pg.textContent('#ptGo'), 'Apply');
+  assert.equal(await at(), pos); assert.equal(await pg.textContent('#ptGo'), 'Apply to 2');
   const css = await pg.evaluate(() => { const m = document.querySelector('.pt-pv mark'), s = getComputedStyle(m); return [s.backgroundColor, s.fontWeight, getComputedStyle(m, '::before').content]; });
   assert.equal(css[0], 'rgba(0, 0, 0, 0)'); assert.ok(+css[1] >= 700); assert.equal(css[2], '"+ "'); await shot('sgl-many.png');
   await pg.click('#ptGo'); await pg.waitForSelector('.pt-toast:not([hidden]) button'); assert.match(await pg.textContent('.pt-toast'), /Text changed on 2 products/);
   assert.match((await api.list()).get(slugB).sections.promotion, /voucher/);
   await pg.click('.pt-toast button'); await pg.waitForFunction(() => /put back on 2/.test(document.querySelector('.pt-toast').textContent)); assert.equal((await api.list()).get(slugB).saved, false);
   // a product with no draft: empty, nothing to save yet; closing keeps what was written
-  await pg.fill('#ptQ', 'cc300'); await pg.click('.pt-i button'); await pg.waitForFunction(() => document.querySelector('#ptT').textContent === 'FV-CC300W');
-  await pg.locator('.pt-t').first().click(); await pg.keyboard.type('Washer words'); await pg.keyboard.press('Escape'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
-  assert.match((await api.list()).get(slugC).text, /^Washer words/);
+  await pg.click('[data-m="0"]'); await pg.fill('#ptQ', 'cc300'); await pg.click('.pt-i button'); await pg.waitForFunction(() => document.querySelector('#ptT').textContent === 'FV-CC300W');
+  await pg.click('[data-k=copy] .pt-v'); await pg.keyboard.type('Washer words'); await pg.keyboard.press('Escape'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
+  assert.match((await api.list()).get(slugC).text, /^Product Description:\nWasher words/);
   // a failed save keeps the window and the words
   await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-in .pt-i.on'); await cx.route('**/api/v1/sg-text', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"no"}' }));
   await pg.locator('.pt-t').first().click(); await pg.keyboard.type('X'); await pg.click('.pt-x'); await pg.waitForSelector('#ptS.pt-bad'); assert.equal(await pg.locator('.lx-ov').count(), 1);
@@ -117,4 +118,40 @@ test('screen: product page → window → one product, many products, undo, clos
   await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-wait'); go(); await pg.waitForSelector('.pt-in .pt-i.on'); assert.equal(await pg.locator('.lx-ov').count(), 1); await pg.click('.pt-x'); await pg.waitForSelector('.lx-ov', { state: 'detached' });
   await pg.evaluate(() => { CORP = 'th'; applyCorpUI(); }); assert.equal(await pg.isVisible('#sgtBtn'), false);
   assert.deepEqual(errs, []);
+});
+
+test('boxes: a text nobody touched stays the same to the letter; a box fills its own place; a chosen period puts in the standard return text', { skip: !pw && 'playwright not installed', timeout: 60000 }, async (t) => {
+  let br; try { br = await pw.chromium.launch(); } catch (_) { try { br = await pw.chromium.launch({ executablePath: '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); } catch (e) { t.skip('no browser'); return; } }
+  t.after(() => br.close());
+  const sg = require('../sg-text'), D = require('../sg-draft'), X = require('./fixtures/sg-draft-data.cjs'), R = require('./fixtures/shopee-sg-rows.cjs');
+  const dr = D.draft({ url: 'https://www.lg.com/sg/refrigerators/x/', title: '', specs: D.specMap({ sections: X.FRIDGE }), features: D.keyFeatures(X.FRIDGE_HTML) });
+  const mk = (row, text, d) => { const need = d ? D.needIn(text, d.need, true) : []; return { row, model: 'P' + row, grp: 'Fridge', text, sections: { promotion: sg.getSection(text, 'promotion') }, fixed: sg.fixedRanges(text), marks: d ? D.marksIn(text, d) : [], miss: need, notes: need.length ? { need, diff: [] } : null }; };
+  const drafted = sg.build(D.insert('', dr), { delivery: true }).text;
+  const texts = [R.A, R.B, R.C, R.LONG, sg.build(R.A).text, '\n\nA:\n\n\n●\u00a0x  \nB:\nC: \n\n', 'Promotion Details:\n\nno heading', '', 'Lines\u200b only\n', D.insert('', dr)].map((x) => x.split('\n').filter((l) => !require('../bulk-shopee').isImgLine(l)).join('\n'));
+  texts.push('This is a Pre-Order item\n\nPromotion Details:\n● Gift\n\nProduct Details:\n● 461L Top Freezer in Black Glass\n\nKey Features\n● Fast');
+  const ps = [mk(1, drafted, dr), ...texts.map((x, i) => mk(i + 2, x)), mk(50, D.insert('', dr), dr)]; ps.push(ps.splice(texts.length, 1)[0]);
+  const pg = await br.newPage(); await pg.setContent('<div id="el"></div>');
+  await pg.addScriptTag({ path: require('node:path').join(__dirname, '..', 'shared', 'clia-pdptext.js') });
+  const run = (one) => pg.evaluate(async ({ ps, ret, one }) => {
+    const el = document.getElementById('el'); el.innerHTML = ''; const out = { dirty: [], saved: [] };
+    const P = await window.CliaPdpText.panel({ core: { L: 'en', esc: (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;') }, el, one, order: ['Fridge'], max: 5000, start: 1, name: () => 'Fridge', toast() {}, end() {}, load: async () => ({ auto: true, ret, products: ps }), save: async (r, x) => { out.saved.push([r, x]); } });
+    window.P = P; window.out = out;
+    const kinds = () => [...el.querySelectorAll('.pt-f')].map((x) => x.dataset.k);
+    const tick = () => new Promise((r) => setTimeout(r, 0));
+    const f = el.querySelector('[data-f="Fridge"]'); if (f.getAttribute('aria-expanded') === 'false') f.click();
+    for (const p of ps) { el.querySelector(`[data-o="${p.row}"]`).click(); await tick(); if (el.querySelector('#ptT').textContent !== p.model) throw new Error('not open ' + p.row); if (P.dirty()) out.dirty.push(p.row); }
+    const go = async (r) => { el.querySelector(`[data-o="${r}"]`).click(); await tick(); }, put = (k, v) => { const d = el.querySelector(`[data-k="${k}"] .pt-t`); d.textContent = v; d.dispatchEvent(new Event('input')); };
+    await go(ps[ps.length - 1].row); out.pre = kinds();
+    await go(1); put('warranty', '2 Years Warranty'); const s = el.querySelector('#ptD'); s.value = '15'; s.onchange(); out.left = el.querySelector('#ptS').textContent; out.red = el.querySelectorAll('.pt-todo').length; await P.keep();
+    await go(50); put('warranty', '3 years'); put('copy', 'Only this'); await P.keep();
+    return out;
+  }, { ps, ret: sg.returnTexts(), one });
+  for (const one of [true, false]) {
+    const o = await run(one); assert.deepEqual(o.dirty, [], 'untouched'); assert.deepEqual(o.pre, ['text', 'promotion', 'copy'], 'a pre-order line is not the description');
+    const [[, a], [, b]] = o.saved;
+    assert.equal(o.red, 0); assert.ok(!/left/.test(o.left));
+    assert.equal(a, sg.build(drafted.replace('\n\nDelivery & Installation', '\n\nWarranty Period:\n● 2 Years Warranty\n\n' + sg.returnText(15) + '\n\nDelivery & Installation'), { delivery: true }).text, 'the same as CLIA would build it');
+    assert.deepEqual(D.needIn(a, dr.need, true), []);
+    assert.ok(b.endsWith('\n\nWarranty Period:\n● 3 years')); assert.match(b, /\n\nProduct Description:\nOnly this\n\nWarranty Period:/);
+  }
 });

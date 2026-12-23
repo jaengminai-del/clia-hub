@@ -134,15 +134,11 @@ test('nothing saved, or restarted twice already: 404 upload_lost with a plain me
 const upload = async (base, codes) => (await fetch(base + '/upload?country=sg&name=sg-shopee.xlsx&check=1&async=1&archive=0', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: await workbook(codes) })).json();
 const until = async (fn, n = 300) => { for (let i = 0; i < n; i++) { const v = await fn(); if (v) return v; await nap(20); } return null; };
 
-test('server start resumes unfinished matches by itself (no page polling) and the finished upload shows in Past uploads', async (t) => {
+test('server start resumes unfinished matches by itself (no page polling); a finished upload is not run again', async (t) => {
   const { codes, ctl } = setup(t);
   const base = await serve(t);
   const { id } = await upload(base, codes);
   t.after(() => fs.rmSync(path.join(jobs.DIR, id), { recursive: true, force: true }));
-  // 진행 중일 때 지난 업로드에 「확인 중」
-  let list = await (await fetch(`${base}/jobs?country=sg&channel=shopee`)).json();
-  const row = list.jobs.find((x) => x.id === id);
-  assert.equal(row.upload, true); assert.equal(row.state, 'checking'); assert.equal(row.file, 'sg-shopee.xlsx');
   await until(() => ctl.contacted >= 1);
   restart();   // 서버가 꺼졌다 켜짐 — 브라우저는 닫힘 (조회 없음)
   assert.equal(await routes.resumeUploads(), 1);
@@ -152,19 +148,11 @@ test('server start resumes unfinished matches by itself (no page polling) and th
   assert.ok(saved, 'matching finished without any poll');
   assert.equal(saved.resumed, 1);
   assert.deepEqual(saved.body.rows.map((r) => r.row), [2, 3, 4]);
-  // 다른 재시작 뒤에도: 지난 업로드에 「확인 끝」 → ?upload= 로 열면 결과 그대로
+  // 다른 재시작 뒤에도: 끝난 것은 다시 하지 않고, ?upload= 로 열면 결과 그대로 (main 에는 지난 업로드 목록이 없다)
   restart();
-  assert.equal(await routes.resumeUploads(), 0);   // 끝난 것은 다시 하지 않음
-  list = await (await fetch(`${base}/jobs?country=sg&channel=shopee`)).json();
-  const done = list.jobs.find((x) => x.id === id);
-  assert.equal(done.state, 'checked'); assert.equal(done.rows, 3);
-  assert.equal((await fetch(`${base}/jobs?country=sg&channel=lazada`).then((r) => r.json())).jobs.some((x) => x.id === id), false);
+  assert.equal(await routes.resumeUploads(), 0);
   const d = await (await fetch(`${base}/upload/${id}`)).json();
   assert.deepEqual(d.rows.map((r) => r.row), [2, 3, 4]);
-  // 작업을 만들면 「확인 끝」 줄은 숨김 (작업으로 보인다)
-  await jobs.noteTask(id, { job: '0123456789abcdef' });
-  list = await (await fetch(`${base}/jobs?country=sg&channel=shopee`)).json();
-  assert.equal(list.jobs.some((x) => x.id === id && x.upload), false);
 });
 
 test('no double run: polls, server start and a second resume at once start one match; running it twice gives the same result', async (t) => {
@@ -265,16 +253,15 @@ test('page: still lost after 2 minutes → re-upload once with one line; lost ag
   assert.equal(wc.now() < 5000, true);
 });
 
-test('page wiring and wording: Past uploads opens ?upload=, plain ko/en lines, old wording is gone', () => {
+test('page wiring and wording: ?upload= reopens, plain ko/en lines, old wording is gone', () => {
   const js = fs.readFileSync(path.join(ROOT, 'bulk/bulk.js'), 'utf8');
   assert.match(js, /qs\.get\('upload'\) \|\| ''\)\) reopen\(qs\.get\('upload'\)\)/);
-  assert.match(js, /b\.dataset\.up \? 'upload' : 'job'/);
   global.window = {};
   require('../bulk/bulk-i18n.js');
   const TX = global.window.BULK_TX;
   assert.equal(TX.en.reUp, 'The server was updated, so we uploaded your file again');
   assert.equal(TX.ko.reUp, '서버가 업데이트돼서 파일을 다시 올렸어요');
-  assert.ok(TX.en.waitSrv && TX.ko.waitSrv && TX.en.ps_checked && TX.ko.ps_checking);
+  assert.ok(TX.en.waitSrv && TX.ko.waitSrv);
   assert.equal(TX.en.e_upload_lost.length, 2); assert.equal(TX.ko.e_upload_lost.length, 2);
   assert.match(fs.readFileSync(path.join(ROOT, 'bulk/index.html'), 'utf8'), /id="pnote" hidden/);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'bulk-routes.js'), 'utf8'), /upload not found — upload again/);

@@ -83,7 +83,7 @@
       + `<button class="clia-btn dk-pop-x" type="button" aria-label="${e(T.close)}" title="${e(T.close)}">✕</button></div><div class="dk-pop-b" id="dkPopB" tabindex="0"></div>`;
     doc.body.appendChild(el);
     const ttl = el.querySelector('#dkPopT'), sub = el.querySelector('.dk-pop-sub'), lnk = el.querySelector('.dk-pop-open'), body = el.querySelector('#dkPopB');
-    const ch = o.channel === 'lazada' ? 'lazada' : 'shopee';   // TikTok 은 Shopee 준비본 (비교 화면과 같은 규칙)
+    let ch = o.channel === 'lazada' ? 'lazada' : 'shopee';   // TikTok 은 Shopee 준비본 (비교 화면과 같은 규칙)
     let kind = null, row = null, card = null, data = null, seq = 0, unbind = () => {};
     const cache = new Map();
     const once = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch((x) => { cache.delete(k); throw x; })); return cache.get(k); };
@@ -98,11 +98,12 @@
     }
     function head(k, it) {
       ttl.textContent = k === 'lg' ? T.lg : T.asis;
-      sub.textContent = k === 'lg' ? (it.model || '') : T.row(it.row);
+      sub.textContent = k === 'lg' ? (it.model || '') : T.row(it.srcRow || it.row);   // 통합 업로드: 엑셀의 행 번호
       lnk.hidden = true;
     }
     const fail = (my, k, it) => { if (my !== seq) return; body.innerHTML = `<div class="dk-pop-none"><p>${e(T.err)}</p><button class="clia-btn" type="button">${e(T.retry)}</button></div>`; body.querySelector('button').onclick = () => show(k, it, card); };
     async function show(k, it, c) {
+      if (it.channel) ch = it.channel === 'lazada' ? 'lazada' : 'shopee';   // 통합 업로드: 보고 있는 마켓플레이스
       const my = ++seq; kind = k; row = it.row; card = c; data = null; unbind(); unbind = () => {};
       head(k, it); el.dataset.kind = k; el.hidden = false; doc.body.classList.add('dk-popped');
       doc.addEventListener('keydown', key, true);
@@ -122,7 +123,7 @@
         const f = await o.facts(it.row);
         if (my !== seq) return;
         if (f && f.url) { lnk.href = f.url; lnk.hidden = false; }
-        const v = f && f.slug && f.compare ? await once('l' + f.slug, () => o.api(o.share ? `${o.base}/compare/${encodeURIComponent(f.slug)}?channel=${ch}` : `/api/v1/review/item/${encodeURIComponent(f.slug)}?channel=${ch}`)) : null;
+        const v = f && f.slug && f.compare ? await once('l' + ch + f.slug, () => o.api(o.share ? `${o.base}/compare/${encodeURIComponent(f.slug)}?channel=${ch}` : `/api/v1/review/item/${encodeURIComponent(f.slug)}?channel=${ch}`)) : null;
         if (my !== seq) return;
         const d = v && v.data, s = d && d.shot;
         if (!s || !s.w) { body.innerHTML = `<div class="dk-pop-none"><p>${e(T.noShot)}</p>${f && f.url ? `<a href="${e(f.url)}" target="_blank" rel="noopener noreferrer">${e(T.open)}</a>` : ''}</div>`; return; }

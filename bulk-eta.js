@@ -70,6 +70,8 @@ function stats(kind) {
   if (a.length < MIN[kind]) return { p: SEED[kind], n: a.length, source: 'seed' };
   return { p: [q(a, 0.25), q(a, 0.5), q(a, 0.75)], n: a.length, source: 'live' };
 }
+/** 가장 최근 크롤 10건의 중앙값(초). 기록에 날짜가 없고 200건까지 남아서, 예전 속도(lg.com 화이트리스트 2026-12-14 전)가 섞이지 않게 최근 것만. 모자라면 SEED */
+const recentCrawl = () => (samples.crawl.length < MIN.crawl ? SEED.crawl[1] : q(samples.crawl.slice(-MIN.crawl), 0.5));
 /**
  * crawls: 이 작업이 새로 크롤할 제품 수 (같은 주소는 한 번) · rows: 이 작업이 채울 행 수
  * ahead: 이미 벌크 크롤 줄에 있는 다른 작업의 크롤 · conc: 벌크 크롤 동시 수 · crawlSec: 이 작업에서 실제로 잰 크롤 하나의 벽시계(있으면)
@@ -111,4 +113,4 @@ function prepPct(done, total) {
   return Math.min(99, 100 * Math.max(0, done) / total);
 }
 load();
-module.exports = { uploadPct, prepPct, record, stats, estimate, LONG, SEED, _reset: () => { samples = { crawl: [], row: [], own: [], page: [] }; dirty = false; clearTimeout(saveTimer); saveTimer = null; } };
+module.exports = { uploadPct, prepPct, record, stats, recentCrawl, estimate, LONG, SEED, _reset: () => { samples = { crawl: [], row: [], own: [], page: [] }; dirty = false; clearTimeout(saveTimer); saveTimer = null; } };

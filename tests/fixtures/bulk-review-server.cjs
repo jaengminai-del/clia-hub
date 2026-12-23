@@ -20,6 +20,15 @@ global.fetch = async (url, opt) => {
   if (String(url) === 'https://api.resend.com/emails') { SENT.push(JSON.parse(opt.body)); return new Response('{"id":"fake"}', { status: 200 }); }
   return realFetch(url, opt);
 };
+// FIXTURE_AUTH=1 (2026-12-10, 로그인 = 리뷰어): 계정 기능을 켠다 (AUTH_MODE=soft — 막지는 않고 누가 했는지만 읽는다).
+//   합성 계정: 만든 사람 Mina Park (HSAD TH, 에디터) · 리뷰어 Somchai Jaidee (LGE TH, 매니저) · 승인 대기 Niran Wong
+//     + 역할별 화면 · 공유 링크 권한 테스트 (2026-12-10): viewer Ploy Siri (LGE TH, 뷰어) · uk Oliver Reed (LGE UK, 매니저 — 다른 법인) · admin Hana Kim (HSAD, 관리자)
+//     · nocorp Kiet Tran (매니저, 담당 법인 없음) · temp Dao Lin (에디터, 임시 비밀번호 — 바꾸기 전).
+//   GET /__test/session?who=<위 이름> → 세션 쿠키 값 · GET /__test/creator?who=<이름> → 작업을 만든 사람을 그 계정으로 (자기 작업 승인 금지 테스트)
+if (process.env.FIXTURE_AUTH === '1') {
+  process.env.ACCOUNTS = 'on'; process.env.AUTH_MODE = 'soft'; process.env.AUTH_EMAIL_VERIFY = '0';
+  process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-auth-fx-'));
+}
 const ROOT = path.join(__dirname, '..', '..');
 const crawler = require('../../crawler-routes');
 const jobs = require('../../bulk-jobs');
@@ -71,12 +80,20 @@ const sheet = 'xl/worksheets/sheet1.xml';
 const MANY = [['TVX', 'tvs/oled-tvs', 15], ['MON', 'monitors/gaming', 4], ['AUD', 'speakers/soundbars', 6], ['WSH', 'washers/front-load', 34], ['DRY', 'dryers/heat-pump', 10],
   ['FRG', 'refrigerators/side-by-side', 28], ['DSH', 'dishwashers/built-in', 8], ['CKG', 'microwaves/solo', 6], ['VAC', 'vacuum-cleaners/cordless', 6], ['ACX', 'air-conditioners/inverter', 12], ['PUR', 'air-purifiers/puricare', 4]]
   .flatMap(([p, cat, n]) => Array.from({ length: n }, (_, i) => [`${p}-${String(2101 + i * 7).padStart(4, '0')}Q`, cat]));
-const PRODUCTS = process.env.FIXTURE_ROWS === 'many' ? MANY : [
+const ROWS_N = /^\d{2,4}$/.test(process.env.FIXTURE_ROWS || '') ? +process.env.FIXTURE_ROWS : 0;   // 숫자면 그 행 수 (속도 측정 — 운영 173행 작업 크기)
+const PRODUCTS = ROWS_N ? Array.from({ length: ROWS_N }, (_, i) => [MANY[i % MANY.length][0].replace(/Q$/, String.fromCharCode(65 + Math.floor(i / MANY.length))), MANY[i % MANY.length][1]]) : process.env.FIXTURE_ROWS === 'many' ? MANY : [
   ['OLED65C4PSA', 'tvs/oled-tvs'], ['OLED55B4PSA', 'tvs/oled-tvs'], ['75QNED86TSA', 'tvs/qned'], ['FV1450S2B', 'washers/front-load'],
   ['FV1411H3BA', 'washers/front-load'], ['WD-V12BK', 'washer-dryers'], ['GN-B392PLGB', 'refrigerators/top-freezer'], ['GC-X257CSES', 'refrigerators/side-by-side'],
   ['S90TY', 'speakers/soundbars'], ['XG8T', 'speakers/xboom'], ['27GR95QE', 'monitors/gaming'], ['AS10GDBY0', 'air-conditioners/inverter'],
   ['MS2336GIB', 'microwaves/solo'], ['A9K-ULTRA', 'vacuum-cleaners/cordless'],
 ];
+
+// 올린 엑셀의 설명 칸 (As is description 이 읽는 것). FIXTURE_SG=1 (2026-12-15): 실제 SG 행 모양 그대로 — 원래 글 + cf.shopee.sg 이미지 주소
+const SG_ROWS = process.env.FIXTURE_SG === '1' ? require('./shopee-sg-rows.cjs') : null;
+// FIXTURE_SG_DRAFT=1 (2026-12-22): row 8 (fridge) has an empty description cell and lg.com specs; row 2 (TV) states another size than lg.com
+const SG_DRAFT = process.env.FIXTURE_SG_DRAFT === '1' ? require('./sg-draft-data.cjs') : null;
+const asisCell = (m, i) => (SG_DRAFT && i === 6 ? '' : SG_DRAFT && i === 0 ? SG_DRAFT.TV_TEXT : SG_ROWS ? [SG_ROWS.A, SG_ROWS.B, SG_ROWS.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, m) : m + ' input');
+const xmlEsc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '&#10;');
 
 async function main() {
   const id = crypto.randomBytes(8).toString('hex');
@@ -84,15 +101,27 @@ async function main() {
   zip.file('xl/workbook.xml', '<workbook><sheets><sheet name="Test" r:id="rId1"/></sheets></workbook>');
   zip.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
   zip.file(sheet, '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Product Name</t></is></c></row>' +
-    PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t>${m} input</t></is></c></row>`).join('') + '</sheetData></worksheet>');
+    PRODUCTS.map(([m], i) => `<row r="${i + 2}"><c r="A${i + 2}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(asisCell(m, i))}</t></is></c></row>`).join('') + '</sheetData></worksheet>');
   await jobs.saveUpload(id, await zip.generateAsync({ type: 'nodebuffer' }), {});
   const texts = new Map();
-  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, at: 1765000000000, base: 'http://127.0.0.1' };
+  const j = { id, upload: id, status: 'ready', channel: ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee', country: process.env.FIXTURE_SG === '1' ? 'sg' : 'th', sheet, descCol: 1, check: { skipModels: 2, skipRows: 3 }, items: [], outName: 'shopee-mass-update.xlsx', fileName: 'shopee-mass-update.xlsx', notify: { lang: 'en' }, at: 1765000000000, base: 'http://127.0.0.1' };
   PRODUCTS.forEach(([model, cat], i) => {
-    const slug = process.env.FIXTURE_FIX === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
+    const slug = process.env.FIXTURE_FIX === '1' || process.env.FIXTURE_AUTH === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
-    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: [], product_title: `LG ${model}` }));
-    const row = i + 2, text = model + ' PDP';
+    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: SG_DRAFT && SG_DRAFT.SPECS[i] || [], product_title: `LG ${model}` }));
+    if (SG_DRAFT && i === 6) fs.writeFileSync(path.join(OUT, slug, 'pc.html'), SG_DRAFT.FRIDGE_HTML);
+    // FIXTURE_TEXT=1 (2026-12-14): 엑셀 칸처럼 — 위 글(제목 · 소개 · จุดเด่นสินค้า · ข้อมูลสินค้า) + 이미지 주소 한 줄씩 + 아래 글 (Lazada · TikTok 은 HTML)
+    const ch0 = ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee';
+    const urls = Array.from({ length: 3 }, (_, k) => `https://clia.example.test/media/slices/${'a'.repeat(19)}${i % 10}/slice_${String(k + 1).padStart(2, '0')}.jpg`);
+    const head = [`LG ${model} ทีวี 4K UHD Smart TV ขนาด 55 นิ้ว`, `สัมผัสภาพคมชัดระดับ 4K ด้วยโปรเซสเซอร์ α7 AI รุ่นที่ 6 พร้อมเสียงรอบทิศทาง`, '', 'จุดเด่นสินค้า', '- ภาพคมชัด 4K UHD', '- webOS พร้อม ThinQ AI', '- ประหยัดพลังงาน', '', 'ข้อมูลสินค้า', `รุ่น: ${model}`];
+    // FIXTURE_SG=1 (2026-12-15): Shopee SG — 원래 글(tests/fixtures/shopee-sg-rows.cjs 모양) 그대로 + CLIA 이미지 주소
+    const SG = process.env.FIXTURE_SG === '1' && require('./shopee-sg-rows.cjs');
+    const text = SG_DRAFT && (i === 0 || i === 6) ? require('../../bulk-shopee').compose(i ? SG_DRAFT.draftOf(path.join(OUT, slug), `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : SG_DRAFT.TV_TEXT, urls).text
+      : SG ? require('../../bulk-shopee').compose([SG.A, SG.B, SG.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, model), urls).text
+      : process.env.FIXTURE_TEXT !== '1' ? model + ' PDP'
+      : ch0 === 'shopee' ? [...head, ...urls, 'การรับประกัน 1 ปี'].join('\n')
+        : `<p>${head[0]}</p>\n<p>${head[1]}</p>\n<h3>${head[3]}</h3>\n<ul><li>${head[4].slice(2)}</li><li>${head[5].slice(2)}</li><li>${head[6].slice(2)}</li></ul>\n` + urls.map((u) => `<img src="${u}">`).join('\n');
+    const row = i + 2;
     const lgUrl = `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`;
     fs.writeFileSync(path.join(OUT, slug, 'source.json'), JSON.stringify({ url: lgUrl, crawled_at: 1764600000 }));
     // LG.com 과 비교 (2026-12-02): 앞 두 제품만 비교 준비가 된 것처럼 (합성 lg.com 캡처 · USP 이름 · 카피 차이). 나머지는 캡처 없음 → LG.com 페이지로
@@ -108,7 +137,7 @@ async function main() {
     }
     texts.set(row, text);
     const n = 6 + (i % 4);
-    const imgs = sliceSets[i] || Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
+    const imgs = (sliceSets[i] && sliceSets[i].slice(0, Number(process.env.FIXTURE_IMG_CAP) || undefined)) || Array.from({ length: n }, (_, k) => `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n}&h=${(i * 37) % 360}`);
     const it = { row, slug, model, url: `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`, status: 'ok', unified: true, hash: sha(text).slice(0, 20), contentDigest: sha(text), imgs, ai: [] };
     // AI 가 걸린 것 몇 개 (막지는 않는 것: 빠진 문구 — 사람이 승인할 수 있다)
     if (i === 1 || i === 6 || i === 10) it.ai = [{ k: 'txt', ok: false, n: 2, issues: [{ lines: ['Energy saving up to 30%', 'Wi-Fi ThinQ app'], regions: [{ slice: 2, y: 0.42, h: 0.18 }] }] }];
@@ -118,6 +147,8 @@ async function main() {
   await jobs._writeResult(j, texts);
   // FIXTURE_SYS=1 (2026-12-08): 서버에서 준비하지 못한 제품 하나 (건조기 — 이 제품군에는 이것뿐) · 자동 재시도도 끝남
   if (process.env.FIXTURE_SYS === '1') j.items.push({ row: j.items.length + 2, slug: 'www-lg-com-th-dry-sys1', model: 'DRY-SYS1', url: 'https://www.lg.com/th/dryers/heat-pump/dry-sys1/', status: 'failed', sys: 'busy', error: 'spawn EAGAIN', ai: [], imgs: [] });
+  // FIXTURE_EMPTY=1 (2026-12-10, 운영 T2310NBTB 와 같은 모양): lg.com 에 내용이 없는 제품 하나 (세탁기 — HS). 실패가 아니라 엑셀 행 그대로 · 사람이 정할 것 없음
+  if (process.env.FIXTURE_EMPTY === '1') j.items.push({ row: j.items.length + 2, slug: 'www-lg-com-th-wtl-empty1', model: 'WTL-EMPTY1', url: 'https://www.lg.com/th/washers/top-load/wtl-empty1/', status: 'failed', empty: true, error: 'No content on lg.com', flags: [{ code: 'empty', sev: 'info', msg: 'No content on lg.com' }], ai: [], imgs: [] });
   // AI 확인 중인 작업 (Review 레이아웃 + 진행 표시줄) — 반은 끝, 반은 기다림. GET /__test/finish 로 끝낸다
   const liveId = crypto.randomBytes(8).toString('hex');
   const live = { ...j, id: liveId, upload: id, status: 'running', check: { skipModels: 0, skipRows: 0 }, shares: [],
@@ -125,12 +156,46 @@ async function main() {
   // 등록 중에 연 작업 (2026-12-09): 처음엔 제품이 없다가 /__test/arrive 로 들어온다 (반은 끝, 반은 기다림)
   const live2Id = crypto.randomBytes(8).toString('hex');
   const live2 = { ...live, id: live2Id, items: [] };
+  const ACC = {};
+  if (process.env.FIXTURE_AUTH === '1') {
+    const store = require('../../auth/store');
+    const mk = async (k, email, firstName, lastName, corporation, role, corps) => {
+      const r = await store.signup({ email, firstName, lastName, password: 'Fixture-pass-2026!', corporation, team: 'D2C Contents', lang: 'en' });
+      if (process.env.FIXTURE_SG === '1') corps = corps.map((c) => (c === 'th' ? 'sg' : c));   // SG 작업: 태국 담당자 → 싱가포르 담당자
+      Object.assign(r.account, { status: 'active', role, corps });
+      ACC[k] = r.account;
+    };
+    await mk('maker', 'mina.fixture@example.test', 'Mina', 'Park', 'hsad', 'editor', ['th']);
+    await mk('reviewer', 'somchai.fixture@example.test', 'Somchai', 'Jaidee', 'th', 'manager', ['th']);
+    await mk('viewer', 'ploy.fixture@example.test', 'Ploy', 'Siri', 'th', 'viewer', ['th']);
+    await mk('uk', 'oliver.fixture@example.test', 'Oliver', 'Reed', 'uk', 'manager', ['uk']);
+    await mk('admin', 'hana.fixture@example.test', 'Hana', 'Kim', 'hsad', 'admin', []);
+    await mk('nocorp', 'kiet.fixture@example.test', 'Kiet', 'Tran', 'th', 'manager', []);
+    await mk('temp', 'dao.fixture@example.test', 'Dao', 'Lin', 'hsad', 'editor', ['th']); ACC.temp.mustChange = true;
+    ACC.pending = (await store.signup({ email: 'new.fixture@example.test', firstName: 'Niran', lastName: 'Wong', password: 'Fixture-pass-2026!', corporation: 'th', team: 'OBS', lang: 'en' })).account;   // 승인 대기
+    store.saveAccounts();
+    j.createdBy = { id: ACC.maker.id, name: ACC.maker.name, org: require('../../auth/roles').orgLabel(ACC.maker), at: 1765300000000 };
+    // 고친 제품 하나 (편집본을 저장한 사람 — 운영은 edits.js 기록에서 온다)
+    Object.assign(j.items[3], { edited: true, editedBy: { by: ACC.maker.name, org: j.createdBy.org, at: 1765310000000 } });
+    // 업로드 기록 (운영은 /api/v1/bulk/build 가 남긴다 — 같은 함수)
+    await require('../../bulk-routes')._logBuild({ user: { kind: 'user', id: ACC.maker.id, name: ACC.maker.name, account: ACC.maker } }, j, { channel: j.channel }, '', 'Shopee_TH_week50.xlsx');
+  }
   jobs.getJob = async (x) => (x === id ? j : x === liveId ? live : x === live2Id ? live2 : null);   // 라우트는 모듈 객체로 부른다
   jobs.persistNow = async () => {};
   // 지난 업로드 목록 (운영은 버킷의 작업 기록) — 이 서버의 작업 + 합성 지난 작업 둘 (다른 채널 하나)
   const past = [{ id: 'e1'.repeat(8), country: 'th', channel: 'shopee', outName: 'Shopee_TH_week48-clia-shopee.xlsx', at: 1764500000000, status: 'ready', downloadedAt: 1764510000000, by: 'Mina Lee', items: [{ row: 2, status: 'ok', check: 'ok' }] },
     { id: 'e2'.repeat(8), country: 'th', channel: 'lazada', outName: 'Lazada_TH-clia-lazada.xlsx', at: 1764900000000, status: 'ready', items: [{ row: 2, status: 'ok' }] }];
   jobs.listJobs = async ({ country, channel }) => [j, ...past].map(jobs._summarize).filter((x) => x.country === country && x.channel === channel).sort((a, b) => b.at - a.at);
+  // FIXTURE_LEGACY=1 (2026-12-10, 운영 공유 링크의 옛 기록 모양): 소속 없이 이메일만 적힌 기록 — 계정이 있는 메일(Mina) 이 1분 넘게 8개를 연달아 빼고,
+  //   계정에 없는 메일이 하나 승인. 시각은 하루 전 (파일에 직접 — 지금의 append 는 시각을 지금으로 적는다)
+  if (process.env.FIXTURE_LEGACY === '1') {
+    const fs2 = require('fs'), dir = path.join(__dirname, '..', '..', 'media-cache', 'bulk', 'events');
+    fs2.mkdirSync(dir, { recursive: true });
+    const t0 = Date.now() - 86400000, old = (i, it, action, by) => JSON.stringify({ v: 1, id: crypto.randomBytes(8).toString('hex'), at: t0 + i * 10000, job: j.id, rows: [it.row], slug: it.slug, slugs: [], model: it.model, channel: j.channel, action, by, actor: null, via: 'direct', share: null, comment: '', pos: null });
+    const lines = j.items.slice(4, 12).map((it, i) => old(i, it, 'remove', 'mina.fixture@example.test'));
+    lines.push(old(9, j.items[12], 'approve', 'carpe.fixture@example.test'));
+    fs2.writeFileSync(path.join(dir, `${j.id}.jsonl`), lines.join('\n') + '\n');
+  }
   // 처음 상태: 하나 승인 · 하나 수정 요청 · 하나 삭제 (이력이 보이게)
   const rv = (its) => Object.fromEntries(its.map((x) => [x.row, { hash: x.hash, contentDigest: x.contentDigest }]));
   await jobs.checkAction(j, [2], 'ok', 'Owner', true, rv(j.items), { via: 'direct' });
@@ -152,6 +217,13 @@ async function main() {
 
   const app = express();
   app.use(express.json());
+  if (process.env.FIXTURE_AUTH === '1') {
+    app.use(require('../../auth/guard').middleware);
+    app.use(require('../../auth/routes').router);
+    app.get('/__test/session', (req, res) => { const a = ACC[req.query.who]; if (!a) return res.status(404).end(); res.json({ cookie: require('../../auth/guard').COOKIE, value: require('../../auth/store').newSession(a.id) }); });
+    app.get('/__test/creator', (req, res) => { const a = ACC[req.query.who]; if (!a) return res.status(404).end(); j.createdBy = { id: a.id, name: a.name, org: require('../../auth/roles').orgLabel(a), at: 1765300000000 }; jobs._touch(j); res.json({ ok: true }); });
+  }
+  app.get('/__test/fixed', (req, res) => { const it = j.items.find((x) => x.row === +req.query.row); if (!it || !it.change) return res.status(404).end(); it.change.fixedAt = Date.now(); jobs._touch(j); res.json({ ok: true }); });   // Fix 에서 고쳐 다시 준비된 것처럼 (2026-12-10)
   app.get('/__test/arrive', (req, res) => { live2.items = live.items.map((it) => ({ ...it })); jobs._touch(live2); res.json({ ok: true }); });
   app.get('/__test/finish', (req, res) => {
     live.items = live.items.map((it, i) => (it.status === 'ok' ? it : { ...j.items[i], check: null }));
@@ -183,18 +255,28 @@ async function main() {
     const n0 = 6 + (+k[1] % 4), H = 300 + n0 * 1100 + 400, y = +m[1] * 1000; if (y >= H) return res.status(404).end();
     res.type('image/svg+xml').send(shotSvg(+k[1], y, Math.min(1000, H - y)));
   });
+  app.get('/media/slices/:h/doc.json', (req, res) => {   // 슬라이스를 찍은 문서 (운영은 server.js) — 없는 묶음은 404 → 화면은 슬라이스
+    const { h } = req.params, abs = SLICES && /^[0-9a-f]{20}$/.test(h) && path.join(SLICES, h, 'doc.json');
+    if (!abs || !fs.existsSync(abs)) return res.status(404).json({ miss: true });
+    res.type('application/json').sendFile(abs);
+  });
   app.get('/media/slices/:h/:f', (req, res) => {   // 원본 (운영은 server.js)
     const { h, f } = req.params;
     if (!SLICES || !/^[0-9a-f]{20}$/.test(h) || !/^[\w-]+\.jpg$/.test(f)) return res.status(404).end();
     res.set('Cache-Control', 'public, max-age=31536000, immutable').sendFile(path.join(SLICES, h, f));
   });
-  if (process.env.FIXTURE_FIX === '1') {   // Fix 저장 뒤 다시 준비 (서버 자기 호출): 합성 PDP 생성 · 슬라이스 — 크롤 · lg.com 없음
+  // 슬라이스 묶음에 찍은 문서(doc.json)가 있는 제품: 빌더(Fix)도 같은 내용을 다른 틀로 (경로가 달라도 블록을 모양으로 찾는지)
+  const docOf = (m) => { const i = PRODUCTS.findIndex(([x]) => x.toLowerCase() === m), h = i >= 0 && sliceSets[i] && /\/media\/slices\/([0-9a-f]{20})\//.exec(sliceSets[i][0]);
+    try { return h ? JSON.parse(fs.readFileSync(path.join(SLICES, h[1], 'doc.json'), 'utf8')).html : null; } catch (_) { return null; } };
+  if (process.env.FIXTURE_FIX === '1' || sliceSets.length) {   // Fix 저장 뒤 다시 준비 (서버 자기 호출): 합성 PDP 생성 · 슬라이스 — 크롤 · lg.com 없음
     let n = 0;
     app.post('/api/ebay-generate', (req, res) => {
-      const m = String(req.body.url || '').split('/').filter(Boolean).pop() || 'model';
+      const m = String(req.body.url || '').split('/').filter(Boolean).pop() || 'model', d = docOf(m);
+      if (d) return res.json({ success: true, html: `<div class="fx-wrap-test"><section class="lg-gallery"><img src="/fixture/pdp.svg?m=${encodeURIComponent(m)}&i=1&n=3"></section>${d}</div>` });
       res.json({ success: true, html: `<div class="lg-container"><section><h2>${m.toUpperCase()}</h2><p>Synthetic product copy.</p><img src="/fixture/pdp.svg?m=${encodeURIComponent(m)}&i=1&n=3"></section></div>` });
     });
-    app.post('/api/v1/slice-html', (req, res) => {
+    app.post('/api/v1/slice-html', async (req, res) => {
+      if (+process.env.FIXTURE_FIX_DELAY) await new Promise((r) => setTimeout(r, +process.env.FIXTURE_FIX_DELAY));   // 운영처럼 다시 준비에 시간이 걸린다 (로딩 표시 테스트)
       n++; const h = crypto.createHash('sha1').update(String(req.body.html || '') + n).digest('hex').slice(0, 20);
       const urls = [1, 2, 3, 4].map((i) => `/fixture/pdp.svg?m=FIXED-${n}&i=${i}&n=4&h=${(n * 53) % 360}`);
       res.json({ html: urls.join('\n'), hash: h, count: urls.length, urls, images_loaded: '0/0', sections: {}, specTables: [] });
@@ -205,10 +287,11 @@ async function main() {
   app.use(share.router);
   app.use(require('../../review-log').router);
   app.use(require('../../approvals').router);
+  if (process.env.FIXTURE_AUTH === '1') app.use(require('../../edits').router);   // 제품 수정 (빌더 저장) → Activity
   app.use(require('../../review').router);   // 비교 화면 /api/v1/review/item (읽기만)
   app.use(express.static(ROOT));
   const server = app.listen(+process.env.PORT || 0, '127.0.0.1', async () => {
-    if (process.env.FIXTURE_FIX === '1') process.env.BULK_API_BASE = `http://127.0.0.1:${server.address().port}`;
+    if (process.env.FIXTURE_FIX === '1' || sliceSets.length) process.env.BULK_API_BASE = `http://127.0.0.1:${server.address().port}`;
     // 테스트가 쓸 공유 링크 하나 (소유자 [공유하기] 와 같은 API)
     const r = await fetch(`http://127.0.0.1:${server.address().port}/api/v1/bulk/jobs/${id}/share`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).then((x) => x.json());
     process.stdout.write(JSON.stringify({ port: server.address().port, job: id, live: liveId, live2: live2Id, token: r.url.split('/').pop() }) + '\n');

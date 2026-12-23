@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const store = require('./crawl-store');
 
-const FILE = path.join(__dirname, 'media-cache', 'bulk', 'history.json');
+const FILE = process.env.BULK_HISTORY_FILE || path.join(__dirname, 'media-cache', 'bulk', 'history.json');   // 테스트는 임시 파일로
 const KEY = 'bulk/history.json';
 const THAI = /[฀-๿]/;
 // 모델 코드의 판매 법인 표시 (LG SKU 의 '.' 뒤 조각)

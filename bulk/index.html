@@ -2,14 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script src="/shared/clia-net.js"></script><!-- 배포 중 끊김 · 502 · 503 은 2분까지 다시 보냄 — 캡처 · 첨부가 멈추지 않게 (2026-12-19) -->
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
 <title>Bulk Excel — CLIA</title>
+<script src="/shared/clia-gate.js"></script><!-- 새로고침 깜빡임 막기 (2026-12-10): 공통 장치 — 로그인 확인(/me)을 같이 쓴다. 공유 · Fix 링크는 그대로 -->
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" type="image/svg+xml" href="../shared/assets/clia-icon.svg">
 <link rel="stylesheet" href="../css/fonts.css">
 <link rel="stylesheet" href="../shared/clia-ui.css">
 <link rel="stylesheet" href="bulk-market.css">
 <link rel="stylesheet" href="bulk-review.css">
+<link rel="stylesheet" href="../shared/clia-pdptext.css">
 <style>
 :root { --line: var(--clia-gray-200); --muted: var(--clia-gray-500); --ok: #1E7F4F; --warn: #A15C00; --bad: #C8241F; --red: var(--clia-brand); }
 * { box-sizing: border-box; }
@@ -39,7 +42,6 @@ button { font-family: inherit; }
 .ecard .eb, .empty .eb { margin-top: 4px; color: var(--clia-gray-700); line-height: 1.55; font-size: 13px; }
 .ecard .ef { margin-top: 6px; color: var(--muted); font-size: 12px; }
 .empty { background: #fff; border: 1px dashed var(--clia-gray-300); border-radius: 12px; padding: 28px 24px; text-align: center; margin-bottom: 12px; }
-.ask.mis { background: #FFF4E0; border-color: #F3D9A8; }
 .ask .f { color: var(--clia-gray-700); font-size: 13px; margin-top: 2px; }
 
 /* 2. 인식·매칭 */
@@ -764,9 +766,11 @@ a.dk-act { display: inline-flex; align-items: center; justify-content: center; t
 /* 승인 권한이 없는 역할(뷰어): 하나씩 보기 · 목록 일괄의 승인 버튼을 숨긴다 (bulk.js) */
 body.no-decide [data-a="ok"],body.no-decide [data-b="ok"]{display:none!important}
 body.no-changes [data-a="changes"],body.no-changes [data-b="changes"]{display:none!important}
-body.no-run [data-a="remove"],body.no-run [data-b="remove"],body.no-run [data-a="retry"],body.no-run #rvShare,body.no-run #rvOff{display:none!important}
+/* 스테이징 역할(auth/roles.js checkCapOf): 빼기 · 되돌리기는 bulk.run (에디터도) */
+body.no-run [data-a="remove"],body.no-run [data-b="remove"],body.no-run [data-a="undo"],body.no-run [data-b="undo"],body.no-run [data-a="retry"],body.no-run #rvShare,body.no-run #rvOff{display:none!important}
+body.no-decide.no-changes.no-run .rv-ck,body.no-decide.no-changes.no-run #rvSel{display:none!important}
 body.no-build [data-a="edit"]{display:none!important}
-.view-only{display:none;padding:32px 16px;text-align:center;color:var(--clia-gray-500)}body.no-run .view-only{display:block}body.no-run #drop{display:none!important}
+.view-only{display:none;padding:32px 16px;text-align:center;color:var(--clia-gray-500)}body.no-run .view-only{display:block}body.no-run #drop{display:none!important}body.no-run #uni{display:none!important}
 /* 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 (최근 10개 + More) — 그 나라 · 채널의 모든 벌크 작업 (서버 목록, 누가 어느 브라우저에서 올렸든). 0개면 숨김 */
 #s1.has-past .drop { padding: 32px 24px; }
 .past { margin-top: 24px; }
@@ -775,17 +779,46 @@ body.no-build [data-a="edit"]{display:none!important}
 .past-h span { font-size: 13px; color: var(--muted); }
 .past-l { background: #fff; border: 1px solid var(--line); border-radius: var(--clia-radius); overflow: hidden; }
 .pu-it { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; width: 100%; padding: 12px 18px; border: 0; border-bottom: 1px solid var(--clia-gray-100); background: none; text-align: left; font: inherit; cursor: pointer; }
-.pu-it:last-child { border-bottom: 0; }
+.pu-r { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--clia-gray-100); padding-right: 18px; } .pu-r:last-child { border-bottom: 0; } .pu-r .pu-it { border-bottom: 0; flex: 1; min-width: 0; }
+#pastH { margin-left: auto; } #pastH[aria-pressed="true"] { border-color: var(--clia-gray-900); }
 .pu-it:hover, .pu-it:focus-visible { background: var(--clia-gray-50); outline: none; }
 .pu-f { font-size: 14px; font-weight: 600; color: var(--clia-gray-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pu-m { grid-column: 1; font-size: 12px; color: var(--muted); }
 .pu-s { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 13px; color: var(--clia-gray-700); white-space: nowrap; }
 .pu-s.pu-ok { color: var(--ok); font-weight: 600; }
 .past-more { text-align: center; margin-top: 12px; }
+/* ── 통합 벌크 업로드 (2026-12-23, bulk-uni.js): 마켓플레이스 칸 셋 · 요약 · 마켓플레이스 표시 · 탭 · 적용할 곳 ── */
+.u-slots { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 16px; }
+.u-slots .drop { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 236px; padding: 32px 20px; font: inherit; color: inherit; }
+#s1.has-past .u-slots .drop { padding: 28px 20px; }
+.u-slots .drop:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.u-slots .drop.in { border-style: solid; border-color: var(--line); cursor: default; } .u-slots .drop.in:hover { background: #fff; } .u-slots .drop.over { transform: none; }
+.u-slots .drop .fn { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; margin-top: 8px; } .u-slots .drop .clia-btn { margin-top: auto; }
+.u-slots .drop .ck-bar { width: 100%; max-width: 220px; } .u-pct { font-size: 28px; font-weight: 700; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.u-err { margin-top: 10px; font-size: 13px; line-height: 1.5; color: var(--bad); text-align: start; }
+.u-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 32px; margin-top: 16px; padding: 20px 24px; } .u-sum > div { font-size: 13px; color: var(--clia-gray-600); }
+.u-sum b { display: block; font-size: 32px; line-height: 40px; font-weight: 700; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; } .u-sum .clia-btn { margin-inline-start: auto; }
+.u-sum .u-err { flex: 1 1 100%; margin: 0; }
+.u-uns { margin-top: 12px; padding: 4px 18px; } .u-un { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; font-size: 13px; border-top: 1px solid var(--clia-gray-100); } .u-un:first-child { border-top: 0; } .u-un > span { color: var(--clia-gray-600); } .u-un .ck-lnk { margin-inline-start: auto; } .u-un .ck-sl { flex: 1 1 100%; margin: 4px 0 8px; }
+.u-ms { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.u-mk { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--clia-gray-100); color: var(--clia-gray-700); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.u-mk.approved { background: #E3F4EA; color: var(--ok); } .u-mk.changes { background: #FBE9EE; color: var(--clia-heritage); } .u-mk.removed { text-decoration: line-through; } .u-mk.none, .u-mk.wait { opacity: .55; }
+.gd-tag { position: absolute; inset-inline: 0; bottom: 0; z-index: 3; padding: 6px 8px; background: var(--clia-heritage); color: #fff; font-size: 12px; font-weight: 600; text-align: center; } .gd-tag[hidden] { display: none; }
+.u-mkl { padding: 8px 0; border-bottom: 1px solid var(--clia-gray-100); } .u-mkh { display: block; padding: 4px 20px; font-size: 12px; color: var(--muted); } .u-add { margin: 2px 16px; } .u-mkl .rv-tr { padding-inline: 20px; } .u-mkl .rv-nm { grid-column: 1 / 4; }
+@media (min-width: 601px) { .dk-bar .dk-act { white-space: nowrap; } }
+.u-tabs { position: absolute; display: flex; gap: 6px; z-index: 6; } .u-tabs .rv-chip-b { flex: 1 1 0; justify-content: center; min-width: 0; white-space: nowrap; overflow: hidden; } .dk-annot .u-tabs { visibility: hidden; }
+.u-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clia-heritage); flex: none; margin-inline-start: 6px; }
+.u-ap { padding: 14px 16px; margin-bottom: 12px; background: #fff; } .u-ap[hidden] { display: none; } .u-ap > b { font-size: 14px; }
+.u-ap label { display: flex; align-items: center; gap: 10px; min-height: 38px; border-top: 1px solid var(--clia-gray-100); cursor: pointer; font-size: 14px; font-weight: 600; } .u-ap label:first-of-type { margin-top: 6px; }
+.u-ap input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--clia-gray-900); } .u-ap em { margin-inline-start: auto; font-style: normal; font-weight: 500; font-size: 12.5px; color: var(--clia-gray-500); text-align: end; } .u-ap em.u-s-approved { color: var(--ok); } .u-ap em.u-s-bad, .u-ap em.u-s-changes { color: var(--clia-heritage); }
+.u-same, .u-diff { margin: 0 0 10px; font-size: 13px; line-height: 1.45; font-weight: 600; color: var(--ok); } .u-diff { color: var(--clia-heritage); }
+.u-dlh { padding: 10px 12px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.u-files { max-width: 760px; margin: 0 auto; } .u-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px; border-top: 1px solid var(--clia-gray-100); } .u-row:first-child { border: 0; } .u-row > div { flex: 1 1 240px; min-width: 0; display: grid; gap: 2px; } .u-row .pu-m { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .u-slots { grid-template-columns: 1fr; } .u-tabs .rv-chip-b { padding-inline: 8px; } .u-tabs .rv-chip-b b, .dk-bar .u-to { display: none; } .u-slots .drop { min-height: 0; } .u-sum .clia-btn { margin: 8px 0 0; width: 100%; } }
 </style>
 </head>
 <body>
-<div class="hd"><span class="t" data-i="title"></span><span class="ch hidden" id="chTag"></span><span class="ch ch-clinic hidden" id="clinicTag"></span><span class="ch ch-clinic hidden" id="tkTag"></span><span class="sp"></span><span class="hidden" id="tkMeta" role="status"></span><button class="pill hidden" type="button" id="tkView"></button><button class="pill on hidden" type="button" id="tkSubmit"></button><button class="x rv-shi hidden" id="bkMin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h12"/></svg></button><button class="x" id="close" aria-label="Close">✕</button></div><!-- 요청 티켓 (?ticket=, bulk-ticket.js): 키 · 상태 태그 + 기한 · 승인자 + [View ticket] [Request approval] — 머리 줄은 Check 화면에서도 보인다 -->
+<div class="hd"><span class="t" data-i="title"></span><span class="ch hidden" id="chTag"></span><span class="ch ch-clinic hidden" id="clinicTag"></span><span class="ch ch-clinic hidden" id="tkTag"></span><span class="sp"></span><span class="hidden" id="tkMeta" role="status"></span><button class="pill hidden" type="button" id="tkView"></button><button class="pill on hidden" type="button" id="tkSubmit"></button><button class="x rv-shi hidden" id="bkMin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h12"/></svg></button><button class="x" id="close" aria-label="Close">✕</button></div>
 <div class="body"><div class="wrap">
 
   <section id="s1">
@@ -796,7 +829,8 @@ body.no-build [data-a="edit"]{display:none!important}
       <div class="big" data-i="drop"></div>
       <div class="small" data-i="dropSub"></div>
     </div>
-    <div class="past hidden" id="past"><div class="past-h"><h3 id="pastT"></h3><span id="pastN"></span></div><div class="past-l" id="pastL"></div><div class="past-more hidden" id="pastMw"><button class="clia-btn" type="button" id="pastM"></button></div></div>
+    <div class="hidden" id="uni"></div>
+    <div class="past hidden" id="past"><div class="past-h"><h3 id="pastT"></h3><span id="pastN"></span><button class="clia-btn hidden" type="button" id="pastH" aria-pressed="false"></button></div><div class="past-l" id="pastL"></div><div class="past-more hidden" id="pastMw"><button class="clia-btn" type="button" id="pastM"></button></div></div>
     <div class="resume hidden" id="resume"><span id="resumeT"></span><button class="pill on" id="resumeB"></button><button class="pill hidden" id="resumeS" type="button"></button></div>
     <div class="ecard hidden" id="ecard" role="alert"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div><div class="et" id="et"></div><div class="eb" id="eb"></div><div class="ef" id="ef"></div></div></div>
   </section>
@@ -807,7 +841,6 @@ body.no-build [data-a="edit"]{display:none!important}
   </section>
 
   <section id="s3" class="hidden">
-    <div class="ask mis hidden" id="askMis"><div style="flex:1 1 320px"><b id="misT"></b><div id="misB" class="f"></div></div><button class="pill on" id="misA"></button><button class="pill" id="misB2"></button></div>
     <div class="ask hidden" id="askCh"><span data-i="askCh"></span><button class="pill" data-ch="shopee">Shopee</button><button class="pill" data-ch="lazada">Lazada</button><button class="pill" data-ch="tiktok">TikTok Shop</button></div>
     <div class="ask hidden" id="askDesc"><span data-i="askDesc"></span><select id="descSel"></select></div>
     <!-- 작업 상황판: 파일 · 지금 상태 · 진행 · 내보내기 · 알림 · 일괄 등록 — 화면을 내려도 맨 위에 고정 -->
@@ -833,9 +866,9 @@ body.no-build [data-a="edit"]{display:none!important}
         <button class="ctlb selall" id="selAll" type="button"><span class="cb" id="selCb"></span><span id="selL"></span><b id="selN"></b></button>
         <div class="ddw"><button class="ctlb" id="dvBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="dvPop"></button><div class="ddpop hidden" id="dvPop" role="menu"></div></div>
         <div class="ddw"><button class="ctlb" id="grpBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="ctl2"></button><div class="ddpop wide hidden" id="ctl2" role="menu"></div></div>
-        <span class="sp"></span>
         <!-- SG PDP 상단 Human written (2026-12-17): 고른 제품 모두에 같은 글 (bulk.js humanDlg · pdp-top.js) -->
         <button class="ctlb hidden" id="humanBtn" type="button"><span id="humanL"></span><b id="humanN"></b></button>
+        <span class="sp"></span>
         <label class="sbox"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" autocomplete="off"></label>
         <span class="view" id="view" role="group"><button data-v="list" type="button"><svg viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg><span class="sr" id="vList"></span></button><button data-v="grid" type="button"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="sr" id="vGrid"></span></button></span>
       </div>
@@ -887,10 +920,15 @@ body.no-build [data-a="edit"]{display:none!important}
 <script src="bulk-market.js"></script>
 <script src="review-checklist.js"></script>
 <script src="review-pop.js"></script>
+<script src="bulk-uni.js"></script>
 <script src="bulk-check.js"></script>
 <script src="bulk-review.js"></script>
-<script src="bulk-annotate.js"></script>
+<script src="../shared/clia-pdptext.js"></script>
+<script src="bulk-pdptext.js"></script>
 <script src="bulk-ticket.js"></script>
+<script src="bulk-annotate.js"></script>
+<script src="../shared/pdp-block.js"></script>
+<script src="bulk-pdp-html.js"></script>
 <script src="bulk.js"></script>
 </body>
 </html>

@@ -195,6 +195,13 @@ function selfApproval(req, creators) {
   return u.role === 'admin' ? 'admin_override' : roles.can(u.role, 'review.approve') ? 'self' : 'self_approval';
 }
 /** 기록에 남길 사람: 로그인한 사람이면 계정 id · 계정 이름 */
-const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
+const actorOf = (req) => (req && req.user && req.user.kind === 'user' ? { actor: req.user.id, by: req.user.name, org: roles.orgLabel(req.user.account) } : req && req.user && req.user.kind === 'system' ? { actor: 'system' } : {});
 
-module.exports = { middleware, decide, identify, mode, accounts, adminConsole, internalHeaders, actorOf, selfApproval, COOKIE, corpsOf, lgCountry, _blocked: blocked };
+/** 승인된 행을 되돌리려는데(undo) 승인 권한이 없나 (2026-12-23). 계정이 꺼졌거나 로그인하지 않았으면 다른 검사에 맡긴다 */
+function undoDenied(req, j, rows, action) {
+  const u = req.user;
+  if (action !== 'undo' || !u || !u.role || roles.can(u.role, 'review.approve')) return false;
+  const pick = new Set(rows);
+  return (j.items || []).some((x) => pick.has(x.row) && x.check === 'ok');
+}
+module.exports = { undoDenied, middleware, decide, identify, mode, accounts, adminConsole, internalHeaders, actorOf, selfApproval, COOKIE, corpsOf, lgCountry, _blocked: blocked };

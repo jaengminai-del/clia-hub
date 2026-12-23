@@ -13,7 +13,7 @@
     ar: { open: 'فتح Bulk Excel', match: 'جارٍ فحص الملف', run: 'جارٍ التجهيز', ready: 'جاهز للمراجعة', stop: 'متوقف', idle: 'افتح للمتابعة', region: 'Bulk Excel المصغّر' },
   };
   const tx = (k) => (TX[_txLang()] || TX.en)[k];
-  const NAME = { shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' };
+  const NAME = { all: 'All marketplaces', shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' };
   const list = [];   // { ov, frame, ch, corp, q, st }
   const qOf = (q, k) => new URLSearchParams(q || '').get(k) || '';
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(list.filter((x) => qOf(x.q, 'job')).map(({ ch, corp, q, st }) => ({ ch, corp, q, st })))); } catch (_) {} };
