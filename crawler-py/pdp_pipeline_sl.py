@@ -1656,6 +1656,9 @@ def main():
         md, html = md_cached, html_cached
         raw = cached("pc_raw.html") or html
         
+    import product_info
+    product_info.save(raw or html, args.url, out)   # SKU · 분류 · 바코드 · 상태 · 가격 → product.json
+
     datasets["pc"] = {"md": md, "html": html}
     _cf_origin = "https://" + (args.url.split("//", 1)[-1].split("/", 1)[0] or "www.lg.com")
 

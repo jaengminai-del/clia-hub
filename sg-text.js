@@ -151,7 +151,7 @@ function returnDays(blocks) {
 
 /**
  * original + product → { text, marks, info }
- *   ctx: { name, model, url, parts: [{ model, url, name }] } — the listing's product (bundle: parts)
+ *   ctx: { name, model, url, parts: [{ model, url, name }], delivery } — the listing's product (bundle: parts); delivery: true = always add the notice
  *   info: { delivery: kind, returnDays, missing: ['return'] when the original has no return period }
  */
 function build(orig, ctx = {}) {
@@ -167,7 +167,7 @@ function build(orig, ctx = {}) {
     if (ls.length) human.push(ls.join('\n'));
   }
   // delivery only where the original has one or the product needs its own notice — accessories ship without one
-  const hasDeliv = blocks.some((b) => b.k === 'deliv') || ['aircon', 'washer', 'tv83'].includes(kind);
+  const hasDeliv = ctx.delivery === true || blocks.some((b) => b.k === 'deliv') || ['aircon', 'washer', 'tv83'].includes(kind);
   const auto = [...(hasDeliv ? [deliveryText(kind)] : []), AFTER_CARE];
   if (days) auto.push(returnText(days));
   auto.push(DISCLAIMER);
@@ -188,6 +188,21 @@ function marksIn(text) {
   const all = [...['base', 'details', 'washer', 'tv83', 'aircon'].map(deliveryText), AFTER_CARE, returnText(15), returnText(30), DISCLAIMER];
   for (const t of all) for (let i = s.indexOf(t); i >= 0; i = s.indexOf(t, i + t.length)) out.push([i, i + t.length]);
   return out.sort((a, b) => a[0] - b[0]);
+}
+
+/** [start, end) of the fixed sections (delivery · After Care · return T&C · disclaimer) in `text`, whoever wrote them — neighbours joined.
+ *   Same bounds as parse(). The Write PDP info screen folds them (2026-12-22). */
+function fixedRanges(text) {
+  const out = []; let cur = '', at = 0;
+  for (const l of String(text || '').split('\n')) {
+    const s = at, e = at + l.length; at = e + 1;
+    const h = headOf(l), last = out[out.length - 1];
+    if (h) { cur = h; if (last && last.open) last.r[1] = e; else out.push({ r: [s, e], open: true }); continue; }
+    if (!cur) { if (last && !blank(l)) last.open = false; continue; }
+    if (blank(l)) continue;
+    if (BODY[cur](l)) last.r[1] = e; else { cur = ''; last.open = false; }
+  }
+  return out.map((x) => x.r);
 }
 
 // ── people's sections, many products at once (Review 「Edit SG text」, 2026-12-21) ──
@@ -257,4 +272,14 @@ function setSection(text, key, body) {
 // Off until the SG team signs off the templates (2026-12-21) — set SG_TEXT_SECTIONS=1 to turn it on
 const on = () => process.env.SG_TEXT_SECTIONS === '1';
 
-module.exports = { setSection, getSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };
+/** one people's section with `body` put under what is there — lines already in it are not added twice */
+function addToSection(text, key, body) {
+  const now = getSection(text, key), have = new Set(now.split('\n').map((l) => norm(l).trim()));
+  const add = String(body || '').replace(/\r\n?/g, '\n').split('\n').filter((l) => l.trim() && !have.has(norm(l).trim()));
+  return add.length ? setSection(text, key, [now, ...add].filter(Boolean).join('\n')) : text;
+}
+
+/** the return text of both periods — Write PDP info puts one in when a person picks the days */
+const returnTexts = () => ({ 15: returnText(15), 30: returnText(30) });
+
+module.exports = { returnTexts, fixedRanges, addToSection, headOf, setSection, getSection, SECTION_KEYS, build, marksIn, parse, productKind, tvSize, returnDays, deliveryText, returnText, AFTER_CARE, DISCLAIMER, on };

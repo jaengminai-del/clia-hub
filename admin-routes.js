@@ -15,6 +15,7 @@ router.get(['/accounts', '/accounts/', '/accounts/index.html'], (req, res) => re
 router.get('/accounts/mails.html', (req, res) => res.redirect(301, '/admin/accounts/mails.html' + qs(req)));
 
 router.use(require('./admin-imports').router);   // 제품 등록하기 API (/api/v1/admin/imports…, 2026-12-03)
+router.use(require('./admin-models').router);   // LG 제품 목록 · 단계 (/api/v1/admin/models…, 2026-12-22)
 router.use(require('./admin-production').router);   // 제작 기록 읽기 API (/api/v1/admin/production/:slug, 1b 2026-12-08)
 
 router.use(require('./admin-competitors').router);   // 경쟁사 콘텐츠 저장 · 읽기 API (/api/v1/admin/competitors…, 2026-12-10)

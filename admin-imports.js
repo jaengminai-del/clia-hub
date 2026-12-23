@@ -32,7 +32,6 @@ const MAX_ROWS = Math.max(1, +process.env.IMPORT_MAX_ROWS || 500);
 const MAX_MB = 5;
 const BLOCK_STREAK = 5;
 const PAUSE_MS = 30 * 60 * 1000;
-const SEC_PER_ROW = 29;   // 크롤 한 건 중앙값 (bulk-eta SEED) — 예상 시간
 const gapMs = () => (process.env.IMPORT_GAP_MS != null ? +process.env.IMPORT_GAP_MS : 3000 + Math.floor(Math.random() * 3000));
 const conc = () => require('./bulk-jobs').CRAWL_CONC || 2;
 
@@ -110,7 +109,9 @@ function check(rows) {
 /** 들어간 법인 (CLIA 법인 순서) */
 const corpsIn = (rows) => roles.CORPS.filter((c) => rows.some((r) => r.corp === c));
 const countBy = (rows, k) => rows.reduce((m, r) => { m[r[k]] = (m[r[k]] || 0) + 1; return m; }, {});
-const etaSec = (n) => Math.round((n * (SEC_PER_ROW + 4.5)) / conc());
+/** 제품 하나에 걸리는 초: (최근 크롤 중앙값 + 쉬는 시간 평균 4.5초) ÷ 동시 수 */
+const secPer = () => (require('./bulk-eta').recentCrawl() + 4.5) / conc();
+const etaSec = (n) => Math.round(n * secPer());
 
 // ── 작업 기록 ──
 const jobs = new Map();       // id → job (이 서버가 아는 것)
@@ -299,17 +300,26 @@ router.post('/api/v1/admin/imports', admin, json, async (req, res) => {
     if (r.status === 'exists') return existing === 'recrawl' ? { ...o, state: 'queued', force: true } : { ...o, state: 'skipped', code: 'exists' };
     return { ...o, state: 'invalid', code: r.reason || r.status, reason: REASON[r.reason] || '' };
   });
+  previews.delete(String(b.token));
+  res.json(view(await create({ req, file: p.file, existing, notify: b.notify !== false, rows })));
+});
+/** 작업을 만들고 바로 돌린다 */
+async function create({ req, file, existing, notify, rows }) {
   const id = 'imp_' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
   const by = { id: req.admin.id, name: req.admin.name, email: req.admin.email, lang: req.admin.lang };
-  const j = { id, corps: corpsIn(rows.filter((r) => r.state !== 'invalid')), file: p.file, by, existing, notify: b.notify !== false, base: base(req), createdAt: Date.now(), startedAt: Date.now(), status: 'running', rows };
-  previews.delete(String(b.token));
+  const j = { id, corps: corpsIn(rows.filter((r) => r.state !== 'invalid')), file, by, existing, notify, base: base(req), createdAt: Date.now(), startedAt: Date.now(), status: 'running', rows };
   jobs.set(id, j);
   await save(j);
   await writeIndex([id, ...(await readIndex()).filter((x) => x !== id)]);
   if (!rows.some((r) => r.state === 'queued')) { j.status = 'done'; j.finishedAt = Date.now(); await save(j); }
   else run(j).catch((e) => console.warn('[import] run', id, e.message));
-  res.json(view(j));
-});
+  return j;
+}
+/** LG 제품 목록(admin-models.js)에서 고른 제품으로 시작: rows = [{ row, model, url, force }] (주소 확인은 부르는 쪽) */
+const start = ({ rows, ...o }) => create({ ...o, rows: rows.map((r) => {
+  const url = cr().cleanUrl(r.url);
+  return { row: r.row, corp: corpOf(url), model: r.model, url, slug: slugOf(url), warn: '', state: 'queued', ...(r.force ? { force: true } : {}) };
+}) });
 router.get('/api/v1/admin/imports', admin, async (req, res) => {
   const out = [];
   for (const id of (await readIndex()).slice(0, 30)) { const j = await load(id); if (j) out.push(view(j, false)); }
@@ -353,4 +363,4 @@ router.get('/api/v1/admin/imports/:id/result.xlsx', admin, async (req, res) => {
   res.set({ 'Content-Type': XLSX, 'Content-Disposition': `attachment; filename="clia-register-products-${corpsOfJob(j).join('-') || 'none'}-${j.id.slice(4)}.xlsx"` }).send(buf);
 });
 
-module.exports = { router, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };
+module.exports = { router, start, etaSec, secPer, resumeAll, readRows, check, urlProblem, corpOf, writeXlsx, view, counts, _deps: deps, _jobs: jobs, _running: running, MAX_ROWS, BLOCK_STREAK };

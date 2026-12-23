@@ -16,6 +16,7 @@ app.use(require('./auth/guard').middleware); // 계정 · 역할 · 법인 검�
 app.use(require('./auth/routes').router); // 로그인 · 가입 · 비밀번호 · 계정 관리 API
 app.use(require('./admin-routes').router); // 어드민 /admin/ (2026-12-03) — 계정 관리 화면이 여기로 · 예전 /accounts/ 는 새 주소로
 app.use(require('./crawler-routes')); // 내장 PDP 크롤러 (/api/v1/*) — 별도 FastAPI·터널 불필요
+app.use(require('./sg-listing').router);   // Singapore: whole product text, one or many products (2026-12-22)
 app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프로모션·제품 상세·배송·사후 케어·반품) 버전 저장
 app.use(require('./video-frames').router); // 동영상 카드 장면 고르기 (빌더 카드 목록 팝업 → ffmpeg 장면 추출)
 app.use(require('./bulk-routes').router); // Shopee/Lazada 벌크 엑셀 설명 칸 채우기 (/bulk/ 화면)
@@ -2438,18 +2439,19 @@ app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => 
   res.on('close', () => { if (!res.writableEnded) ac.abort(); });
   let release;
   const lr = require('./lg-rate'), take = remote ? lr.acquireHere : lr.acquire;   // 다른 프로세스가 맡긴 것은 이 서버의 줄에서 (다시 넘기지 않는다)
-  try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal }); }
+  try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal,
+    remote, other: remote && !(req.body && req.body.drain) }); }   // other: 스테이징 — 운영 요청이 먼저 (2026-12-22). drain: 재배포 중 이전 운영 서버는 운영과 같은 줄
   catch (e) { if (e.aborted) return; throw e; }   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py) · high: 벌크 Check (2026-12-18)
   const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
   if (t.unref) t.unref();
-  lgSlots.set(id, (status, ra) => { clearTimeout(t); release(status, ra); });
+  lgSlots.set(id, (status, ra, url) => { clearTimeout(t); release(status, ra, url); });
   if (req.socket.destroyed) { lgSlots.get(id)(); lgSlots.delete(id); return; }   // 기다리다 끊긴 요청: 자리를 바로 돌려준다
   res.json({ id });
 });
 app.post('/api/v1/lg-slot/done', express.json({ limit: '4kb' }), (req, res) => {
   if (!localOnly(req) && !gateReq(req)) return res.status(403).end();
   const b = req.body || {}, f = lgSlots.get(String(b.id || ''));
-  if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter)); }
+  if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter), b.url ? String(b.url) : null); }
   res.json({ ok: !!f });
 });
 app.get('/api/v1/lg-slot/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./lg-rate').stats()); });
@@ -3174,7 +3176,7 @@ function fsPython() {
 function fsWorkerProc() {
   if (fsWorker) return fsWorker;
   const { crawlerDir, py } = fsPython();
-  const w = require('child_process').spawn(py, ['fullshot_worker.py'], { cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  const w = require('child_process').spawn(py, ['fullshot_worker.py'], { cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_FRESH: `http://127.0.0.1:${PORT}/api/v1/img-cache/fresh?url=` } });
   let buf = '';
   w.stdout.on('data', (d) => {
     buf += d;
@@ -3242,7 +3244,7 @@ function verifyFullshot(url, key, high = false) {   // high: 사람이 기다림
   });
 }
 
-function startFullshot(url, key, via = '', high = false) {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음) · high: 사람이 기다림 (2026-12-18)
+function startFullshot(url, key, via = '', high = false, mark = '') {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음) · high: 사람이 기다림 (2026-12-18)
   const fs = require('fs'), path = require('path');
   const { spawn } = require('child_process');
   const crawlerDir = path.join(__dirname, 'crawler-py');
@@ -3275,7 +3277,7 @@ function startFullshot(url, key, via = '', high = false) {   // via 'direct': �
       } catch (_) { fs.renameSync(tmpBoxes, boxesAbs); }
       require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.boxes.json`, fs.readFileSync(boxesAbs), 'application/json').catch((e) => console.warn('[fullshot] 위치 기록 버킷 업로드 실패', e.message)));
     } else fs.rmSync(boxesAbs, { force: true });   // 새 캡처(Firecrawl 등)에 맞지 않는 예전 위치 기록은 지운다
-    putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs) });
+    putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs), ...(mark ? { mark } : {}) });
     // lg.com 화면에 기능 섹션이 없는 제품 — 캡처가 끝나면 바로 위치 기록으로 판단 (lg-visibility.js, 검토 준비 · 분석을 기다리지 않음 — 2026-12-19)
     if (fs.existsSync(boxesAbs)) { try { require('./review').lgVisibilityFromShot(url, boxesAbs); } catch (e) { console.warn('[fullshot] 기능 섹션 확인 실패', e.message); } }
     fullshotJobs.set(key, { status: 'ready' });
@@ -3302,17 +3304,32 @@ async function fullshotStatus(url) {
   return { status: 'none', key };
 }
 
+// 크롤 단계 캡처: 페이지가 그대로면 있는 캡처를 둔다 (crawl-shot.js, 2026-12-22). 기록 · 파일을 못 읽으면 다시 찍는다
+async function sameShot(key, mark, slug) {
+  const fs = require('fs'), path = require('path');
+  try {
+    const fp = path.join(FULLSHOT_DIR, `${key}.boxes.json`);
+    const buf = fs.existsSync(fp) ? fs.readFileSync(fp) : await sliceStore.getBuffer(`media-fullshot/${key}.boxes.json`);
+    const mirror = JSON.parse(fs.readFileSync(path.join(__dirname, 'crawler-py', 'out', path.basename(String(slug)), 'mirror.json'), 'utf8'));
+    return require('./crawl-shot').decide({ mark, mirror, meta: await fullshotMeta(key), boxes: buf && JSON.parse(buf.toString('utf8')), bytes: fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size });
+  } catch (e) { return { keep: false, why: 'no record' }; }
+}
 app.post('/api/v1/fullshot', async (req, res) => {
   // force: 있는 캡처도 다시 찍는다 (검토·승인 화면 「다시 캡처」 — 지연 로드가 덜 찍힌 캡처. 새 캡처가 성공해야 바뀐다)
   // bg: 미리 준비 · 크롤 단계 캡처 (아무도 기다리지 않음). 없으면 사람이 연 것 → lg.com 요청이 미리 준비 캡처보다 먼저 (lg-rate high 줄, 2026-12-18)
-  const { url, retry = false, force = false, via = '', verify = false, bg = false } = req.body || {};
+  const { url, retry = false, force = false, via = '', verify = false, bg = false, mark = '', slug = '' } = req.body || {};
   const high = !bg;
   if (!isLgUrl(url)) return res.status(400).json({ error: 'lg.com url required' });
   const st = await fullshotStatus(url);
   // verify: 기록 없는 예전 캡처의 주소만 확인 (찍지 않음)
   if (verify && st.status === 'ready' && !st.verified) { verifyFullshot(url, st.key, high); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high); return res.json({ status: 'pending', key: st.key }); }
+  let why;
+  if (force && mark && st.status === 'ready') {
+    const d = await sameShot(st.key, String(mark), slug); why = d.why;
+    if (d.keep) return res.json({ ...st, kept: true });
+  }
+  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high, String(mark || '')); return res.json({ status: 'pending', key: st.key, ...(why ? { why } : {}) }); }
+  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high, String(mark || '')); return res.json({ status: 'pending', key: st.key, ...(why ? { why } : {}) }); }
   res.json(st);
 });
 
@@ -3391,6 +3408,8 @@ app.listen(PORT, () => {
   }
   // 어드민 제품 등록하기 이어 하기 (2026-12-03, admin-imports.js) — ACCOUNTS on 일 때만 · 제품 목록 동기화와 이전 서버 마무리를 기다린 뒤
   require('./admin-imports').resumeAll().catch((e) => console.warn('[import] resume', e.message));
+  // LG.com 제품 정보만 가져오기 (2026-12-22, admin-lg.js) — PIM 목록이 있는 사이트만, 이전 서버 마무리 뒤에
+  require('./drain').gate().then(() => require('./admin-lg').start()).catch((e) => console.warn('[lg-info]', e.message));
   // 예전 벌크 업로드를 Archive 에 채우기 — ARCHIVE_BACKFILL=dry|apply 일 때만, 60초 뒤 뒤에서 (scripts/archive-backfill.js auto)
   require('./scripts/archive-backfill').auto();
 });

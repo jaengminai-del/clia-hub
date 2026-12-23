@@ -91,7 +91,7 @@
       catch (e) { summaryErr = e.message; }
       const tail = lp.bottom ? '\n\n' + lp.bottom : '';
       const urls = (d.urls || []).slice(0, nUrls);
-      while (urls.length > 1 && (top + urls.join('\n') + tail).length > 3000) urls.pop();
+      while (urls.length > 1 && (top + urls.join('\n') + tail).length > (lp.max || 3000)) urls.pop();
       return { text: top + urls.join('\n') + tail, count: d.count, n: urls.length, kind: 'urls', summaryErr, ...set };
     }
     let text = d.html, summaryErr = '';

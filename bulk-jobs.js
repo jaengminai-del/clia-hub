@@ -662,7 +662,51 @@ async function baseOf(j, it) {
   if (it.textEdit && typeof it.textEdit.words === 'string') return it.textEdit.words;
   const r = await asisOf(j, it.row);
   if (r.error) throw Object.assign(new Error('original description unavailable: ' + r.error), { stage: 'content' });
-  return require('./sg-text').on() ? require('./sg-text').build(r.text, sgCtx(it)).text : r.text;
+  return sgBase(it, r.text).text;
+}
+/** uploaded cell → { text (what the cell becomes, image URL lines still in when sections are off), draft }.
+ *   A cell with no product text gets a first draft from the crawl (2026-12-22, sg-draft.js: TV · fridge · monitor, not bundles). */
+function sgBase(it, orig) {
+  const sg = require('./sg-text'), D = require('./sg-draft');
+  let dr = null;
+  if (!it.bundle && it.slug) { try { dr = D.forListing(orig, it.url, path.join(OUT_DIR(), it.slug)); } catch (e) { console.warn('[bulk] sg draft', it.slug, e.message); } }
+  const words = dr ? D.insert(orig, dr) : orig;
+  if (!sg.on()) return { text: words, draft: dr, marks: [], info: null };
+  const b = sg.build(words, { ...sgCtx(it), ...(dr ? { delivery: true } : {}) });
+  return { text: b.text, draft: dr, marks: b.marks, info: b.info };
+}
+/** Review notes for one listing's current text: { need: [...], diff: [...] } — undefined when there is nothing to say */
+function sgNotes(it, dr, text, all) {
+  if (it.bundle || !it.slug) return undefined;
+  const D = require('./sg-draft'), f = D.facts(path.join(OUT_DIR(), it.slug));
+  const need = dr ? D.needIn(text, dr.need, require('./sg-text').on()) : [], diff = f ? D.diff(text, f.specs) : [];
+  // a person looked at it in Write PDP info and kept it (textDone) → not shown again; another lg.com value or another line is a new note
+  const seen = new Set(all ? [] : it.textOk || []), left = { need: need.filter((k) => !seen.has(noteKey(k))), diff: diff.filter((x) => !seen.has(noteKey(x))) };
+  return left.need.length || left.diff.length ? left : undefined;
+}
+const noteKey = (x) => require('./sg-draft').noteKey(x);
+/** the listing's words now: saved in Review, or CLIA's text → { words, draft } · { error } */
+async function sgWords(j, it) {
+  const cl = await sgTextOf(j, it.row).catch((e) => ({ error: e.message })), ed = it.textEdit && typeof it.textEdit.words === 'string';
+  if (cl.error && !ed) return { error: cl.error };
+  return { words: ed ? it.textEdit.words : cl.clia, draft: cl.dr || null };
+}
+// Write PDP info 「Next」 (2026-12-22): save the words when they changed (approval must be given again), then remember that a person has seen what is
+//   left to check. Words that did not change keep the approval.
+async function textDone(j, row, text, by, org) {
+  if (!keepsText(j) || !j.check) return { status: 404, error: 'not a Shopee SG review job' };
+  const u = units(j.items || []).find((v) => v.some((x) => x.row === row)), it = u && u[0];
+  if (!it || it.status !== 'ok') return { status: 404, error: 'row not found' };
+  const now = await sgWords(j, it); if (now.error) return { status: 503, error: now.error };
+  const tidy = (s) => String(s).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+  let r = { ok: true };
+  if (tidy(text) !== tidy(now.words)) { r = await textSave(j, it.row, text, by, org); if (r.error) return r; }
+  await transact(j, async () => {
+    const n = sgNotes(it, now.draft, tidy(text), true), was = u.map((x) => x.textOk);
+    for (const x of u) if (n) x.textOk = [...n.need, ...n.diff].map(noteKey); else delete x.textOk;
+    try { await persist(j, true); } catch (e) { u.forEach((x, i) => { if (was[i]) x.textOk = was[i]; else delete x.textOk; }); throw e; }
+  });
+  return { ...r, changed: tidy(text) !== tidy(now.words) };
 }
 const sgCtx = (it) => ({ name: it.title || '', model: it.model || '', url: it.url || '', parts: (it.bundle || []).map((x) => ({ model: x.model || '', url: x.url || '' })) });
 // Review 「Edit text」 기준 글 (2026-12-21): CLIA 가 만들 글(이미지 주소 빼고) — Reset to CLIA text · 초록 표시
@@ -672,23 +716,32 @@ async function sgTextOf(j, row) {
   const r = await asisOf(j, row);
   if (r.error) return { status: r.status || 503, error: r.error, code: r.code };
   const sg = require('./sg-text');
-  if (!sg.on()) return { row, clia: require('./bulk-shopee').split(r.text).text.replace(/\n+$/, ''), marks: [], info: null, on: false };
-  const b = sg.build(r.text, sgCtx(it));
-  return { row, clia: b.text, marks: b.marks, info: b.info, on: true };
+  const b = sgBase(it, r.text), clia = sg.on() ? b.text : require('./bulk-shopee').split(b.text).text.replace(/\n+$/, '');
+  const marks = b.draft ? [...b.marks, ...require('./sg-draft').marksIn(clia, b.draft)].sort((x, y) => x[0] - y[0]) : b.marks;
+  return { row, clia, marks, info: b.info, on: sg.on(), ...(b.draft ? { draft: true } : {}), dr: b.draft };
 }
 // Review 「Edit text」 저장 (2026-12-21): 그 제품의 글만 바꾼다 — 이미지 주소 줄은 그대로(사람이 쓴 주소 줄은 버린다), 승인은 다시 받아야 한다.
 //   다시 보는 것은 글자 수 한도(5,000 · 엑셀 칸) 하나 — 이미지 검사 결과는 그대로. 다시 준비해도 저장한 글이 남는다 (baseOf)
 function textSave(j, row, words, by, org) {
   return transact(j, async () => {
-    if (!keepsText(j) || !j.check) return { status: 404, error: 'not a Shopee SG review job' };
-    if (j.status !== 'ready') return { status: 409, error: 'job is not ready' };
-    const u = units(j.items || []).find((v) => v.some((x) => x.row === row)), it = u && u[0];
+    const [r] = await saveWords(j, [{ row, words }], by, org);
+    return r;
+  });
+}
+// Many products in one write (2026-12-22): the result workbook is written once, not once per product. Inside a transaction. → one result per item,
+//   in order: { ok, chars, tooLong, edited } or { status, error, code } — an item that cannot be saved does not stop the others
+async function saveWords(j, list, by, org) {
+  const no = !keepsText(j) || !j.check ? { status: 404, error: 'not a Shopee SG review job' } : j.status !== 'ready' ? { status: 409, error: 'job is not ready' } : null;
+  if (no) return list.map(() => no);
+  const texts = await loadTexts(j), all = units(j.items || []), updates = [], logs = [], out = [];
+  const one = async ({ row, words }) => {
+    const u = all.find((v) => v.some((x) => x.row === row)), it = u && u[0];
     if (!it || it.status !== 'ok') return { status: 404, error: 'row not found' };
     if (u.some((x) => reviewWrites.has(x) || x.status === 'working' || x.retrying || x.fixing)) return { status: 409, error: 'already preparing', code: 'busy' };
     const S = require('./bulk-shopee');
     const w = String(words == null ? '' : words).replace(/\r\n?/g, '\n').split('\n').filter((l) => !S.isImgLine(l)).join('\n').replace(/\s+$/, '');
     if (!w.trim()) return { status: 400, error: 'text is empty', code: 'empty' };
-    const texts = await loadTexts(j), cur = texts.get(it.row);
+    const cur = texts.get(it.row);
     if (typeof cur !== 'string') return { status: 404, error: 'row not ready' };
     const urls = cur.split('\n').filter(S.isImgLine).map((l) => l.trim());
     const d = S.compose(w, urls);
@@ -696,7 +749,7 @@ function textSave(j, row, words, by, org) {
     const cl = await sgTextOf(j, it.row).catch(() => null);
     const edit = cl && !cl.error && cl.clia === w ? null : { words: w, by: String(by || '').slice(0, 120), org: String(org || '').slice(0, 60), at: Date.now() };   // CLIA 글과 같으면 편집 아님
     const c = { text: d.text, images: it.images, allImages: it.allImages, urls: it.imgs || [], hash: it.hash, audit: it.audit, tooLong: d.tooLong, longMax: S.TEXT_MAX };
-    await commitRows(j, u.map((x) => ({ it: x, text: d.text, apply: (staged) => {
+    updates.push(...u.map((x) => ({ it: x, text: d.text, apply: (staged) => {
       const out = staged.check === 'removed';
       clearConfirmation(staged);
       if (out) staged.check = 'removed';
@@ -704,40 +757,54 @@ function textSave(j, row, words, by, org) {
       Object.assign(staged, { chars: d.text.length, contentDigest: digest(d.text) });
       staged.flags = flagsFor(j, staged, c);
     } })));
-    require('./review-log').append([{ job: j.id, rows: u.map((x) => x.row), slug: it.slug || '', model: it.model || it.title || '', channel: j.channel, action: 'edit', by: edit ? edit.by : String(by || ''), org, via: 'review' }])
-      .catch((e) => console.warn('[bulk] review log', j.id, e.message));
+    logs.push({ job: j.id, rows: u.map((x) => x.row), slug: it.slug || '', model: it.model || it.title || '', channel: j.channel, action: 'edit', by: edit ? edit.by : String(by || ''), org, via: 'review' });
     return { ok: true, chars: d.chars, tooLong: d.tooLong, edited: !!edit };
+  };
+  for (const x of list) out.push(await one(x).catch((e) => ({ status: 500, error: e.message })));
+  if (updates.length) {
+    await commitRows(j, updates);
+    require('./review-log').append(logs).catch((e) => console.warn('[bulk] review log', j.id, e.message));
+  }
+  return out;
+}
+/** many products, each with its own words (undo of an Apply) → { ok, changed, skipped } */
+function textsSave(j, list, by, org) {
+  const want = (Array.isArray(list) ? list : []).filter((x) => x && Number.isInteger(x.row) && typeof x.text === 'string' && x.text.length <= 40000);
+  if (!want.length || want.length > 2000 || new Set(want.map((x) => x.row)).size !== want.length) return Promise.resolve({ status: 400, error: 'items required', code: 'rows' });
+  return transact(j, async () => {
+    const r = await saveWords(j, want.map((x) => ({ row: x.row, words: x.text })), by, org);
+    return { ok: true, changed: r.filter((x) => x.ok).length, skipped: want.map((x, i) => ({ row: x.row, reason: r[i].error })).filter((x) => x.reason) };
   });
 }
 // Review 「Edit SG text」 (2026-12-21): one people's section (Pre-order · Promotion · Redemption · Note) set to the same text on many products.
 //   Each product starts from its own current words (a saved edit, or CLIA's text) and is saved like Edit text (textSave): image URLs kept,
 //   approval cleared. Products that cannot be saved now are skipped with the reason — the rest still go.
-async function sectionSave(j, rows, key, body, by, org) {
+async function sectionSave(j, rows, key, body, by, org, add) {   // add: put it under what is there (2026-12-22) — else it replaces the section
   const sg = require('./sg-text');
   if (!sg.SECTION_KEYS.includes(key)) return { status: 400, error: 'unknown section', code: 'section' };
   if (!keepsText(j) || !j.check) return { status: 404, error: 'not a Shopee SG review job' };
   const want = [...new Set((rows || []).map((r) => parseInt(r, 10)).filter((r) => r > 0))];
   if (!want.length || want.length > 2000) return { status: 400, error: 'rows required', code: 'rows' };
-  const done = [], skipped = [], seen = new Set();
-  let tooLong = 0;
-  for (const row of want) {
-    const u = units(j.items || []).find((v) => v.some((x) => x.row === row)), it = u && u[0];
-    if (!it) { skipped.push({ row, reason: 'row not found' }); continue; }
-    if (seen.has(it.row)) continue; seen.add(it.row);
-    let words = it.textEdit && typeof it.textEdit.words === 'string' ? it.textEdit.words : null;
-    if (words == null) { const cl = await sgTextOf(j, it.row).catch((e) => ({ error: e.message })); if (cl.error) { skipped.push({ row: it.row, reason: cl.error }); continue; } words = cl.clia; }
-    const tidy = (x) => String(x).replace(/\r\n?/g, '\n').replace(/\s+$/, '');   // textSave stores it this way
-    const next = tidy(sg.setSection(words, key, body));
-    if (next === tidy(words)) { done.push({ row: it.row, changed: false }); continue; }
-    const r = await textSave(j, it.row, next, by, org).catch((e) => ({ error: e.message }));
-    if (r.error) { skipped.push({ row: it.row, reason: r.error }); continue; }
-    if (r.tooLong) tooLong++;
-    done.push({ row: it.row, changed: true });
-  }
-  return { ok: true, changed: done.filter((x) => x.changed).length, same: done.filter((x) => !x.changed).length, tooLong, skipped };
+  return transact(j, async () => {
+    const skipped = [], seen = new Set(), put = [];
+    let same = 0;
+    for (const row of want) {
+      const u = units(j.items || []).find((v) => v.some((x) => x.row === row)), it = u && u[0];
+      if (!it) { skipped.push({ row, reason: 'row not found' }); continue; }
+      if (seen.has(it.row)) continue; seen.add(it.row);
+      const { words, error } = await sgWords(j, it); if (error) { skipped.push({ row: it.row, reason: error }); continue; }
+      const tidy = (x) => String(x).replace(/\r\n?/g, '\n').replace(/\s+$/, '');   // textSave stores it this way
+      const next = tidy(add ? sg.addToSection(words, key, body) : sg.setSection(words, key, body));
+      if (next === tidy(words)) { same++; continue; }
+      put.push({ row: it.row, words: next });
+    }
+    const res = await saveWords(j, put, by, org);
+    put.forEach((x, i) => { if (res[i].error) skipped.push({ row: x.row, reason: res[i].error }); });
+    return { ok: true, changed: res.filter((x) => x.ok).length, same, tooLong: res.filter((x) => x.tooLong).length, skipped };
+  });
 }
-// Add PDP Text (2026-12-21): every product's people's sections (Pre-order · Promotion · Redemption · Note), read from its saved
-//   words or CLIA's text — the Add PDP Text screen lists them by category. Removed products and products not ready are left out.
+// Write PDP info (2026-12-21): every product's people's sections (Pre-order · Promotion · Redemption · Note), read from its saved
+//   words or CLIA's text — the Write PDP info screen lists them by category. Removed products and products not ready are left out.
 async function sgSections(j) {
   const sg = require('./sg-text');
   if (!keepsText(j) || !j.check) return { status: 404, error: 'not a Shopee SG review job' };
@@ -745,12 +812,13 @@ async function sgSections(j) {
   for (const u of units(j.items || [])) {
     const it = u[0];
     if (it.status !== 'ok' || it.check === 'removed') continue;
-    let words = it.textEdit && typeof it.textEdit.words === 'string' ? it.textEdit.words : null;
-    if (words == null) { const cl = await sgTextOf(j, it.row).catch((e) => ({ error: e.message })); if (cl.error) { out.push({ row: it.row, model: it.model || '', grp: it.grp || '', error: cl.error }); continue; } words = cl.clia; }
+    const { words, draft, error } = await sgWords(j, it); if (error) { out.push({ row: it.row, model: it.model || it.title || '', grp: it.grp || '', error }); continue; }
     const sections = {}; for (const k of sg.SECTION_KEYS) sections[k] = sg.getSection(words, k);
-    out.push({ row: it.row, model: it.model || it.title || '', grp: it.grp || '', sections });
+    out.push({ row: it.row, model: it.model || it.title || '', grp: it.grp || '', sections,
+      // for the text on the right: the words, the fixed sections folded, lines CLIA drafted (green), what to check
+      text: words, fixed: sg.fixedRanges(words), marks: draft ? require('./sg-draft').marksIn(words, draft) : [], notes: sgNotes(it, draft, words) || null, miss: (sgNotes(it, draft, words, true) || { need: [] }).need });
   }
-  return { ok: true, auto: sg.on(), products: out };
+  return { ok: true, auto: sg.on(), ret: sg.returnTexts(), products: out };
 }
 // 슬라이스 차례를 기다리는 동안 그 PDP 의 lg.com 이미지를 사본(image-cache.js)으로 미리 받는다 (2026-12-01).
 //   운영 SG Check(94행, 처음 그리는 제품들): 슬라이스가 그릴 때 이미지를 하나씩 받느라 한 장 그리기가 20초 넘게 걸렸다.
@@ -1139,6 +1207,11 @@ async function reviewTexts(j) {
     if (!texts.has(it.row)) continue;
     const x = { ...splitText(j.channel, texts.get(it.row)), d: it.contentDigest || '', ...(ro ? { ro: true } : {}) };
     if (sg) x.m = sg.marksIn(x.h);
+    if (ro) {   // 2026-12-22: lines CLIA drafted (green) · what a person still has to write · numbers lg.com states differently
+      const o = await asisOf(j, it.row).catch(() => null), dr = o && !o.error ? sgBase(it, o.text).draft : null;
+      if (dr) x.m = [...(x.m || []), ...require('./sg-draft').marksIn(x.h, dr)].sort((p, q) => p[0] - q[0]);
+      const n = sgNotes(it, dr, [x.h, x.t].filter(Boolean).join('\n')); if (n) x.nt = { need: n.need, diff: n.diff.map(({ k, text, lg }) => ({ k, text, lg })) };
+    }
     if (ro && it.textEdit) x.ed = { by: it.textEdit.by || '', at: it.textEdit.at || 0 };
     out[it.row] = x;
   }
@@ -2098,7 +2171,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)

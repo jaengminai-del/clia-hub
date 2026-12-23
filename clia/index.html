@@ -1046,6 +1046,7 @@ body.no-build .ch-section,body.no-build .geo-gen,body.no-build #ebbBtnCopyImg,bo
 .clia-hub .dt .dt-ext svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
 .clia-hub .dt .ch-section{border:0;margin:auto 0 0;padding:20px 0 0;}   /* 채널 버튼: 정보 아래, 아래 끝은 갤러리 줄과 같은 선 */
 .clia-hub .dt .ch-label{margin:0 0 8px;}
+#sgtRow .ch-btn{grid-column:1/-1;}#sgtRow .ch-btn::before{display:none;}body.no-build #sgtRow{display:none!important;}.sgt-wait{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;font-size:14px;color:var(--clia-gray-600);}
 .clia-hub .dt .ch-main-row{display:flex;flex-wrap:wrap;gap:10px;width:100%;margin:0;}.clia-hub .dt .ch-main-row .ch-btn.ch-main{width:170px;flex:none;}
 .dt-tabs{display:flex;gap:4px;border-bottom:1px solid var(--clia-gray-200,#E6E3DD);}
 .dt-tabs button{all:unset;cursor:pointer;display:flex;align-items:baseline;gap:6px;padding:10px 14px;margin-bottom:-1px;font-size:14px;font-weight:600;color:var(--clia-gray-600);border-bottom:2px solid transparent;}
@@ -1096,6 +1097,7 @@ body.no-build .ch-section,body.no-build .geo-gen,body.no-build #ebbBtnCopyImg,bo
 .aplus-generate-btn:hover:not(:disabled),.ap-prev-dl:hover,.apa-run-btn:hover:not(:disabled),.crwl-btn-primary:hover:not(:disabled){background:var(--clia-brand-hover) !important;box-shadow:none;transform:none;}
 .aplus-generate-btn:disabled,.crwl-btn-primary:disabled{background:var(--clia-gray-300) !important;color:var(--clia-gray-600);}
 </style>
+<script src="clia-sgtext.js"></script><!-- Singapore product info text (2026-12-22) -->
 <script src="../shared/clia-flags.js"></script><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
 <script src="../shared/clia-card-edit.js"></script>
 <script src="../shared/clia-zoom-bar.js"></script>
@@ -1141,6 +1143,7 @@ body.no-build .ch-section,body.no-build .geo-gen,body.no-build #ebbBtnCopyImg,bo
 <div class="crawl-url-row"><input class="sbox" id="newCrawlUrl" placeholder="LG.com product URL" onkeydown="if(event.key==='Enter')crawlNewUrl()"><button class="crawl-url-btn" id="newCrawlBtn" onclick="crawlNewUrl()">Crawl</button></div>
 <!-- 벌크 엑셀 (2026-11-19): 빌더를 거치지 않고 여기서 바로 연다 — 채널을 정해서 /bulk/ 를 이 화면 위에 띄운다
      Shopee/Lazada 법인 전용 (2026-11-23): 태국 · 싱가포르(테스트)만 쓴다 — 다른 법인은 applyCorpUI 에서 숨긴다 -->
+<div class="bulk-row" id="sgtRow" style="display:none"><button class="ch-btn ch-main" id="sgtBtn" onclick="CliaSgText.open()"></button></div>
 <div class="bulk-row" id="bulkRow" style="display:none"><button class="ch-btn ch-main" style="--ch-color:#EE4D2D" id="bulkShopee" onclick="openBulkExcel('shopee')">Shopee bulk upload</button><button class="ch-btn ch-main" style="--ch-color:#0F146D" id="bulkLazada" onclick="openBulkExcel('lazada')">Lazada bulk upload</button><button class="ch-btn ch-main" style="--ch-color:#000000" id="bulkTiktok" onclick="openBulkExcel('tiktok')">TikTok Shop bulk upload</button></div>
 <div class="list-warn" id="listWarn"></div>
 </div>
@@ -1469,6 +1472,7 @@ function applyCorpUI(){
   document.getElementById('prodSearch').placeholder=t('list.search');
   [['bulkShopee','shopee','Shopee'],['bulkLazada','lazada','Lazada'],['bulkTiktok','tiktok','TikTok Shop']].forEach(([id,k,ch])=>{const b=document.getElementById(id);b.textContent=t('bulk.'+k);b.title=t('bulk.tip',{ch});});
   document.getElementById('bulkTiktok').style.display=marketsOf(CORP).includes('tiktok')?'':'none';   // TikTok 벌크는 CORP_MARKETS 에 tiktok 이 있는 법인만
+  CliaSgText.side();   // Write PDP info: Singapore only
   document.getElementById('bulkRow').style.display=SL_CORPS.includes(CORP)?'':'none';   // 벌크 업로드는 Shopee/Lazada 법인 전용
   {const r=document.getElementById('railReview');r.style.display=REVIEW_PAGE_ON()&&SL_CORPS.includes(CORP)?'':'none';r.title=t('review.tip');}
   {const r=document.getElementById('railArchive');r.style.display=SL_CORPS.includes(CORP)?'':'none';document.getElementById('railArchiveL').textContent=r.title=t('rail.archive');}   // Archive(/archive/): 벌크 엑셀 설명 칸의 시점별 기록 — Shopee/Lazada 법인 전용   // 검토·승인(/review/)도 Shopee/Lazada 법인 전용 — 사이드바 아이콘
@@ -2713,7 +2717,7 @@ function renderList(){
     const s=curSearch;
     return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s);
   });
-  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td><span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span></td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td><span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span></td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
   const pc=document.getElementById('prodCount');if(pc)pc.textContent=fltCorpRows().length;   // 상단 배지 = 법인 전체 제품 수 (태국은 라이브 제품 기준)
 }
@@ -2745,7 +2749,7 @@ function renderTrash(tb){
     const th=x.thumb?I(x.thumb,80):'',k=fltEsc(x.slug),st=fltEsc(x.stamp),m=fltEsc(trashName(x));
     const btn=x.recrawled?`<button type="button" class="del-btn" disabled title="${fltEsc(t('trash.recrawledTip'))}" aria-label="${fltEsc(t('trash.restore'))}">${lxIc('undo',15)}</button>`
       :`<button type="button" class="del-btn" title="${fltEsc(t('trash.restore'))}" aria-label="${fltEsc(t('trash.restore'))}" onclick="event.stopPropagation();restoreDeleted('${k}','${st}',this)">${lxIc('undo',15)}</button>`;
-    return `<tr class="lt-trash"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${v.ico}</div>'">`:`<div class="thumb-ph">${v.ico}</div>`}</td><td>${v.dv?`<span class="dt dt-${String(v.dv).toLowerCase()}">${v.dv}</span>`:''}</td><td><b>${m}</b><div class="lt-sub"${x.recrawled?` title="${fltEsc(t('trash.recrawledTip'))}"`:''}>${fltEsc(t('trash.when',{d:trashWhen(x.deleted_at)}))}${x.recrawled?` · ${fltEsc(t('trash.recrawledTag'))}`:''}</div></td><td></td><td><div class="lt-act">${btn}</div></td></tr>`;
+    return `<tr class="lt-trash"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${v.ico}</div>'">`:`<div class="thumb-ph">${v.ico}</div>`}</td><td>${v.dv?`<span class="dt dt-${String(v.dv).toLowerCase()}">${v.dv}</span>`:''}</td><td><b>${m}</b><div class="lt-sub"${x.recrawled?` title="${fltEsc(t('trash.recrawledTip'))}"`:''}>${fltEsc(t('trash.when',{d:trashWhen(x.deleted_at)}))}${x.recrawled?` · ${fltEsc(t('trash.recrawledTag'))}`:''}</div></td><td></td><td><div class="lt-act">${btn}</div></td></tr>`;
   }).join(''):`<tr><td colspan="5" class="lt-empty">${fltEsc(t('trash.empty'))}</td></tr>`;
   document.getElementById('countLabel').textContent=t('trash.count',{n:rows.length});
 }
@@ -2759,7 +2763,7 @@ function renderGone(tb){
   tb.innerHTML=`<tr class="lt-trash"><td colspan="5" class="lt-empty">${fltEsc(t('gone.hint'))}</td></tr>`+rows.map(x=>{
     let v;try{v=crawledToP(x);}catch(e){v={id:x.slug,dv:'',sub:'',ico:'📦'};}
     const th=x.thumb?I(x.thumb,80):'';
-    return `<tr class="lt-trash" title="${fltEsc(x.url)}"><td>${th?`<img class="thumb" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${v.ico}</div>'">`:`<div class="thumb-ph">${v.ico}</div>`}</td><td>${v.dv?`<span class="dt dt-${String(v.dv).toLowerCase()}">${v.dv}</span>`:''}</td><td><b>${fltEsc(v.id)}</b><div class="lt-sub">${fltEsc(t('gone.when',{d:trashWhen((x.gone&&x.gone.at||0)/1000)}))}</div></td><td></td><td></td></tr>`;
+    return `<tr class="lt-trash" title="${fltEsc(x.url)}"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${v.ico}</div>'">`:`<div class="thumb-ph">${v.ico}</div>`}</td><td>${v.dv?`<span class="dt dt-${String(v.dv).toLowerCase()}">${v.dv}</span>`:''}</td><td><b>${fltEsc(v.id)}</b><div class="lt-sub">${fltEsc(t('gone.when',{d:trashWhen((x.gone&&x.gone.at||0)/1000)}))}</div></td><td></td><td></td></tr>`;
   }).join('');
   document.getElementById('countLabel').textContent=t('gone.count',{n:rows.length});
 }
@@ -2938,6 +2942,7 @@ Object.assign(I18N.en,{
   'lt.top':'Top','lt.bottom':'Bottom','lt.editing':'Editing','lt.new':'New (unsaved)',
   'lt.saved':'Saved as v{v} — applied to eBay / Lazada content and Shopee text.','lt.tplSaved':'Template saved: {c} v{v}','lt.loadedTpl':'Template "{c}" loaded — save to apply to this product.',
   'lt.imported':'Imported from {s} — edit and save as a new version.','lt.drafted':'Product details drafted from LG.com — edit and save.','lt.pinned':'Now using v{v}.','lt.unpinned':'Now using the latest version.',
+  'lt.sgOpen':'Write PDP info','lt.sgWait':'Loading…',
   'lt.empty':'All fields are empty.','lt.fail':'Failed: ','lt.hint':'Lines starting with ● become bold headings, lines starting with - are indented. Empty fields are not added.','lt.dirty':'Unsaved changes','lt.discard':'Discard unsaved changes?',
 });
 Object.assign(I18N.de,{

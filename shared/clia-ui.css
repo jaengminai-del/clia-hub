@@ -548,6 +548,39 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .wtabs .tab.rv.on { border-bottom-color: #C8241F; }
 .wbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--clia-gray-100); }
 .wbar .sp { flex: 1; }
+.clia-admin .clia-btn[hidden], .clia-admin .clia-select[hidden] { display: none; }   /* 어드민 제품 목록 (2026-12-22): 단계에 따라 버튼 · 이유 고르기를 숨긴다 */
+.clia-admin .lt-fit { table-layout: fixed; }   /* 긴 상품 이름이 다른 칸을 밀지 않게 — 이름은 말줄임 */
+.clia-admin .lt-fit th:nth-child(1) { width: 28px; } .clia-admin .lt-fit th:nth-child(n+3) { width: 12%; } .clia-admin .lt-fit th:nth-child(5) { width: 18%; } .clia-admin .lt-fit th:nth-child(6) { width: 11%; }
+@media (max-width: 860px) { .clia-admin .lt-fit { min-width: 900px; } }
+.clia-admin .upbar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--clia-gray-100); }   /* 파일 올리기: 자료 4가지를 한 줄로 */
+.clia-admin .upc { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 20px; }
+.clia-admin .upc + .upc { border-left: 1px solid var(--clia-gray-100); }
+.clia-admin .upc-t { flex: 1; min-width: 0; font-size: 13px; line-height: 1.4; }
+.clia-admin .upc-t b, .clia-admin .upc-t span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clia-admin .upc-t span { font-size: 12px; color: var(--clia-gray-500); }
+@media (max-width: 1100px) { .clia-admin .upbar { grid-template-columns: repeat(2, minmax(0, 1fr)); } .clia-admin .upc:nth-child(3) { border-left: 0; } .clia-admin .upc:nth-child(n+3) { border-top: 1px solid var(--clia-gray-100); } }
+@media (max-width: 640px) { .clia-admin .upbar { grid-template-columns: minmax(0, 1fr); } .clia-admin .upc { padding: 8px 14px; } .clia-admin .upc + .upc { border-left: 0; border-top: 1px solid var(--clia-gray-100); } }
+.clia-admin .flt { display: contents; }   /* 제품 목록의 필터 (.ctlb · .ddpop 은 벌크 화면과 같다) */
+.clia-admin .flt .ctlb.act { border-color: var(--clia-gray-900); }
+.clia-admin .flt .ddpop { display: block; }
+.clia-admin .flt .opt { box-sizing: border-box; }
+.clia-admin .clia-card-flush:has(.flt .ddpop:not(.hidden)) { overflow-x: clip; overflow-y: visible; }
+.clia-admin .wbar:has(.flt) .sbox { flex: 1 1 160px; width: auto; min-width: 0; max-width: 280px; }
+@media (max-width: 640px) { .clia-admin .wbar:has(.flt) { position: relative; } .clia-admin .wbar:has(.flt) .sbox { flex-basis: 100%; max-width: none; } .clia-admin .flt .ddw { position: static; } .clia-admin .flt .ddpop { top: auto; margin-top: 6px; inset-inline: 12px; min-width: 0; } }
+.clia-admin .wbar .fn { font-size: 13px; }
+.clia-admin .wbar[hidden] { display: none; }
+.clia-admin .lt-sfx { color: var(--clia-gray-500); }
+.clia-admin .lt-m { display: flex; align-items: center; gap: 10px; min-width: 0; }   /* SKU 가 길면 SKU 를 줄이고 'SKU n개'는 늘 보이게 */
+.clia-admin .lt-m > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clia-admin .lt-fit .set-b { flex: none; white-space: nowrap; font-size: 12px; color: var(--clia-gray-600); }
+.clia-admin .lt-fit .set-f:not([hidden]) td:nth-child(2) { padding-left: 28px; }
+.clia-admin .set-r { cursor: pointer; }   /* 올린 기록: 같은 세트의 파일을 한 줄로 묶고, 누르면 펼친다 */
+.clia-admin .set-b { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.clia-admin .set-b::after { content: ''; width: 6px; height: 6px; margin-top: -3px; border: solid var(--clia-gray-500); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.clia-admin .set-b[aria-expanded=true]::after { margin-top: 3px; transform: rotate(225deg); }
+.clia-admin .set-f:not([hidden]) td { background: var(--clia-gray-50, #faf9f7); }
+.clia-admin .lt:not(.lt-fit) .set-f td:nth-child(3) { padding-left: 28px; }
+.clia-admin .wbar .clia-select { width: auto; max-width: 100%; height: 36px; padding-block: 0; border-radius: 8px; font-size: 13px; }
 .ctlb { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 8px; background: #fff; color: var(--clia-gray-900); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .ctlb:hover:not(:disabled) { border-color: var(--clia-gray-600); }
 .ctlb:disabled { opacity: .5; cursor: default; }

@@ -90,7 +90,9 @@ const PRODUCTS = ROWS_N ? Array.from({ length: ROWS_N }, (_, i) => [MANY[i % MAN
 
 // 올린 엑셀의 설명 칸 (As is description 이 읽는 것). FIXTURE_SG=1 (2026-12-15): 실제 SG 행 모양 그대로 — 원래 글 + cf.shopee.sg 이미지 주소
 const SG_ROWS = process.env.FIXTURE_SG === '1' ? require('./shopee-sg-rows.cjs') : null;
-const asisCell = (m, i) => (SG_ROWS ? [SG_ROWS.A, SG_ROWS.B, SG_ROWS.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, m) : m + ' input');
+// FIXTURE_SG_DRAFT=1 (2026-12-22): row 8 (fridge) has an empty description cell and lg.com specs; row 2 (TV) states another size than lg.com
+const SG_DRAFT = process.env.FIXTURE_SG_DRAFT === '1' ? require('./sg-draft-data.cjs') : null;
+const asisCell = (m, i) => (SG_DRAFT && i === 6 ? '' : SG_DRAFT && i === 0 ? SG_DRAFT.TV_TEXT : SG_ROWS ? [SG_ROWS.A, SG_ROWS.B, SG_ROWS.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, m) : m + ' input');
 const xmlEsc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '&#10;');
 
 async function main() {
@@ -106,14 +108,16 @@ async function main() {
   PRODUCTS.forEach(([model, cat], i) => {
     const slug = process.env.FIXTURE_FIX === '1' || process.env.FIXTURE_AUTH === '1' ? crawler.slugify(`https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : 'www-lg-com-th-' + model.toLowerCase();   // 운영과 같은 폴더 이름 (Fix 빌더 · 편집본이 주소로 찾는다)
     fs.mkdirSync(path.join(OUT, slug), { recursive: true });
-    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: [], product_title: `LG ${model}` }));
+    fs.writeFileSync(path.join(OUT, slug, 'mirror.json'), JSON.stringify({ sections: SG_DRAFT && SG_DRAFT.SPECS[i] || [], product_title: `LG ${model}` }));
+    if (SG_DRAFT && i === 6) fs.writeFileSync(path.join(OUT, slug, 'pc.html'), SG_DRAFT.FRIDGE_HTML);
     // FIXTURE_TEXT=1 (2026-12-14): 엑셀 칸처럼 — 위 글(제목 · 소개 · จุดเด่นสินค้า · ข้อมูลสินค้า) + 이미지 주소 한 줄씩 + 아래 글 (Lazada · TikTok 은 HTML)
     const ch0 = ['tiktok', 'lazada'].includes(process.env.FIXTURE_CHANNEL) ? process.env.FIXTURE_CHANNEL : 'shopee';
     const urls = Array.from({ length: 3 }, (_, k) => `https://clia.example.test/media/slices/${'a'.repeat(19)}${i % 10}/slice_${String(k + 1).padStart(2, '0')}.jpg`);
     const head = [`LG ${model} ทีวี 4K UHD Smart TV ขนาด 55 นิ้ว`, `สัมผัสภาพคมชัดระดับ 4K ด้วยโปรเซสเซอร์ α7 AI รุ่นที่ 6 พร้อมเสียงรอบทิศทาง`, '', 'จุดเด่นสินค้า', '- ภาพคมชัด 4K UHD', '- webOS พร้อม ThinQ AI', '- ประหยัดพลังงาน', '', 'ข้อมูลสินค้า', `รุ่น: ${model}`];
     // FIXTURE_SG=1 (2026-12-15): Shopee SG — 원래 글(tests/fixtures/shopee-sg-rows.cjs 모양) 그대로 + CLIA 이미지 주소
     const SG = process.env.FIXTURE_SG === '1' && require('./shopee-sg-rows.cjs');
-    const text = SG ? require('../../bulk-shopee').compose([SG.A, SG.B, SG.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, model), urls).text
+    const text = SG_DRAFT && (i === 0 || i === 6) ? require('../../bulk-shopee').compose(i ? SG_DRAFT.draftOf(path.join(OUT, slug), `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`) : SG_DRAFT.TV_TEXT, urls).text
+      : SG ? require('../../bulk-shopee').compose([SG.A, SG.B, SG.C][i % 3].replace(/OLED65C4PSA|OLED55B4PSA|75QNED86TSA/g, model), urls).text
       : process.env.FIXTURE_TEXT !== '1' ? model + ' PDP'
       : ch0 === 'shopee' ? [...head, ...urls, 'การรับประกัน 1 ปี'].join('\n')
         : `<p>${head[0]}</p>\n<p>${head[1]}</p>\n<h3>${head[3]}</h3>\n<ul><li>${head[4].slice(2)}</li><li>${head[5].slice(2)}</li><li>${head[6].slice(2)}</li></ul>\n` + urls.map((u) => `<img src="${u}">`).join('\n');

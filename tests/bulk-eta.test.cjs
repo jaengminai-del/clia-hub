@@ -217,3 +217,15 @@ test('while running, the time left follows this job\'s real speed once 5 CLIA ro
   const k = { ...j, id: 'f'.repeat(16), items: items.map((x, i) => ({ ...x, status: i < 4 ? 'ok' : 'working' })) };
   assert.equal(jobs.jobView(k).eta.mid, Math.round(90 * 4));
 });
+
+test('product registration time: median of the last 10 crawls, older slower crawls do not count', () => {
+  const imp = require('../admin-imports');
+  eta._reset();
+  for (let i = 0; i < 9; i++) eta.record('crawl', 100);
+  assert.equal(eta.recentCrawl(), eta.SEED.crawl[1]);   // 10건이 안 되면 기본값
+  for (let i = 0; i < 40; i++) eta.record('crawl', 100);
+  for (let i = 0; i < 10; i++) eta.record('crawl', 16);
+  assert.equal(eta.recentCrawl(), 16);
+  assert.equal(imp.etaSec(312), Math.round(312 * (16 + 4.5) / require('../bulk-jobs').CRAWL_CONC));
+  eta._reset();
+});
