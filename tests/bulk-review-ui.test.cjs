@@ -126,7 +126,7 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   const icon = pg.locator('.hd #rvShare');
   assert.equal(await icon.getAttribute('aria-label'), 'Share');
   assert.equal((await icon.textContent()).trim(), '');
-  assert.equal(await pg.evaluate(() => document.getElementById('rvShare').nextElementSibling.id), 'close');
+  assert.equal(await pg.evaluate(() => { let n = document.getElementById('rvShare').nextElementSibling; while (n && !n.offsetParent) n = n.nextElementSibling; return n.id; }), 'close', 'share sits before close (the minimize button between them is hidden outside the hub)');
   // 서버에 켜진 링크(테스트 서버가 만든 것)는 있지만 이 브라우저엔 주소가 없음 → 팝오버: 링크 만들기 + 만료일 · 링크 끄기
   await icon.click();
   await pg.waitForSelector('#rvPop');
