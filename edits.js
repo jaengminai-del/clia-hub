@@ -131,10 +131,11 @@ async function logBulkEdit(req, a, who) {
   let job = '';
   try { job = new URL(String(req.get('referer') || '')).searchParams.get('job') || ''; } catch (_) { return; }
   if (!/^[0-9a-f]{16}$/.test(job)) return;
-  const j = await require('./bulk-jobs').getJob(job);
+  let j = await require('./bulk-jobs').getJob(job);
+  if (j && j.isGroup) j = j.kids[a.channel] || null;   // 통합 업로드: 그 마켓플레이스의 작업에 남긴다
   const slug = path.basename(a.dir), its = j ? j.items.filter((x) => x.slug === slug || (x.bundle || []).some((y) => y.slug === slug)) : [];
   if (!its.length || (j.channel && j.channel !== a.channel)) return;
-  await require('./review-log').append([{ job, rows: its.map((x) => x.row), slug, model: its[0].model || '', channel: a.channel, action: 'edit', by: who.by || '', org: who.org, actor: who.actor, via: 'direct' }]);
+  await require('./review-log').append([{ job: j.id, rows: its.map((x) => x.row), slug, model: its[0].model || '', channel: a.channel, action: 'edit', by: who.by || '', org: who.org, actor: who.actor, via: 'direct' }]);
 }
 router.put('/api/v1/edits', async (req, res) => {
   const a = args(req);

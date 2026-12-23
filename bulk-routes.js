@@ -25,6 +25,7 @@ const xlsx = require('./bulk-xlsx');
 const { productIndex, matchRow, skuKeys, classifyUrl, norm } = require('./bulk-catalog');
 const sitemap = require('./bulk-sitemap');
 const bulkJobs = require('./bulk-jobs');
+const bulkGroup = require('./bulk-group');   // 통합 벌크 업로드 (2026-12-23)
 const checkMatch = require('./bulk-check-match');
 const tiktok = require('./bulk-tiktok');
 
@@ -651,10 +652,10 @@ const jobsAdmin = (req) => { const u = req.user; return u && u.kind === 'user' ?
 // 지난 업로드 (2026-12-09 장혁): 그 나라 · 채널의 모든 벌크 작업, 최신순 — 누가 어느 브라우저에서 올렸든 같은 목록
 router.get('/api/v1/bulk/jobs', async (req, res) => {
   const country = /^[a-z]{2}$/.test(req.query.country || '') ? req.query.country : '';
-  const channel = ['shopee', 'lazada', 'tiktok'].includes(req.query.channel) ? req.query.channel : '';
+  const channel = ['shopee', 'lazada', 'tiktok', 'all'].includes(req.query.channel) ? req.query.channel : '';   // all = 통합 업로드 묶음 (bulk-group.js)
   if (!country || !channel) return res.status(400).json({ error: 'country and channel required' });
   res.set('Cache-Control', 'no-store');
-  const all = await bulkJobs.listJobs({ country, channel });
+  const all = channel === 'all' ? await bulkGroup.listGroups({ country }) : await bulkJobs.listJobs({ country, channel });
   // 숨긴 작업 (2026-12-11 장혁님 — 테스트 작업 정리): 목록 · 개수에서만 뺀다. 데이터 · 리뷰 링크 · 기록은 그대로. ?hidden=1 = 숨긴 것만 (관리자만)
   const admin = jobsAdmin(req);
   if (req.query.hidden === '1' && !admin) return res.status(403).json({ error: 'forbidden' });
@@ -673,6 +674,23 @@ router.post('/api/v1/bulk/jobs/:job/hide', express.json(), async (req, res) => {
     await require('./review-log').append([{ job: j.id, action: on ? 'hide' : 'unhide', by: who.by || '', org: who.org, actor: who.actor, via: 'direct', channel: j.channel }]).catch((e) => console.warn('[bulk] activity', e.message));
   }
   res.json({ ok: true, hidden: on });
+});
+// 통합 벌크 업로드 (2026-12-23, bulk-group.js): 마켓플레이스별로 만든 작업들을 한 묶음으로 { country, jobs: { shopee, lazada, tiktok }, lang } → 묶음 보기.
+//   나중에 하나 더: POST /api/v1/bulk/jobs/:job/parts { channel, job }. 그 뒤는 묶음 id 로 작업 API 그대로
+router.post('/api/v1/bulk/groups', async (req, res) => {
+  const b = req.body || {}, who = require('./auth/guard').actorOf(req);
+  const r = await bulkGroup.create({ country: /^[a-z]{2}$/.test(b.country || '') ? b.country : '', jobs: b.jobs, lang: /^[a-z]{2}$/.test(b.lang || '') ? b.lang : 'en', by: who.by || '',
+    base: `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`,
+    createdBy: req.user && req.user.kind === 'user' ? { id: req.user.id, name: req.user.name, org: require('./auth/roles').orgLabel(req.user.account), at: Date.now() } : null });
+  if (r.error) return res.status(r.status).json({ error: r.error, code: r.code });
+  res.json(bulkJobs.jobView(r.g));
+});
+router.post('/api/v1/bulk/jobs/:job/parts', async (req, res) => {
+  const g = await bulkJobs.getJob(req.params.job), b = req.body || {};
+  if (!g || !g.isGroup) return res.status(404).json({ error: 'job not found' });
+  const r = await bulkGroup.add(g, String(b.job || ''), String(b.channel || ''));
+  if (r.error) return res.status(r.status).json({ error: r.error, code: r.code });
+  res.json(bulkJobs.jobView(r.g));
 });
 router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   let j = await bulkJobs.getJob(req.params.job);
@@ -698,15 +716,15 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   if (!j) return res.status(404).json({ error: 'job not found' });
   const b = req.body || {};
   // 승인 · 수정 요청 · 빼기 · 되돌리기는 Review 에서 한 번에 (몇백 행, 전체 선택) · 다시 준비는 한 제품씩
-  const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, b.action === 'retry' ? 50 : 5000);
+  const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, b.action === 'retry' ? 50 : 6000);
   const guard = require('./auth/guard'), who = guard.actorOf(req);   // 로그인한 사람이면 이름은 계정 이름 · actor 는 계정 id
   // 본인 승인: 만든 사람(createdBy)이 승인하면 기록에 self:true — 매니저도 된다, 관리자는 via admin_override. createdBy 없는 예전 작업은 해당 없음
-  const self = String(b.action || '') === 'ok' ? guard.selfApproval(req, [j.createdBy && j.createdBy.id]) : null;
+  const self = String(b.action || '') === 'ok' ? guard.selfApproval(req, bulkJobs.creatorsOf(j)) : null;
   if (self === 'self_approval') return res.status(403).json({ error: 'self_approval', code: 'self_approval' });
   const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), who.by || b.by, !!b.override, b.reviewed,
-    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations, checklist: b.checklist, checkMode: b.checkMode }).catch((e) => ({ error: e.message, status: 500 }));
-  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
-  res.json(bulkJobs.jobView(j));
+    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations, checklist: b.checklist, checkMode: b.checkMode, opened: b.opened }).catch((e) => ({ error: e.message, status: 500 }));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing, skipped: r.skipped });
+  res.json({ ...bulkJobs.jobView(j), ...(r.skipped ? { skipped: r.skipped } : {}), ...(r.partial ? { partial: r.partial } : {}) });
 });
 
 // Review complete 체크리스트 (2026-12-08): { checklist } — 네 항목 모두. 받기 전 한 번 (bulk-jobs.js finalCheck)
@@ -814,14 +832,13 @@ router.get('/api/v1/bulk/jobs/:job/sgsections', async (req, res) => {
   res.json(r);
 });
 router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
-  const j = await bulkJobs.getJob(req.params.job);
-  const row = parseInt(req.query.row, 10);
+  const n = parseInt(req.query.row, 10), { j, row } = bulkJobs.at(await bulkJobs.getJob(req.params.job), n);   // 통합 업로드면 그 행의 작업 · 엑셀 행
   // 진행 중인 Check 작업 (2026-12-01): 끝난 행은 그 행에 들어갈 내용을 바로 (작업이 행마다 저장해 둔 것) — 예전엔 끝날 때까지 404
   if (j && j.check && (j.status === 'running' || j.status === 'queued')) {
     const it = (j.items || []).find((x) => x.row === row);
     if (!it || it.status !== 'ok') return res.status(404).json({ error: 'row not ready yet', code: 'row_not_ready' });
     const texts = await bulkJobs.loadTexts(j);
-    return texts.has(row) ? res.json({ row, text: texts.get(row), running: true }) : res.status(404).json({ error: 'row not ready yet', code: 'row_not_ready' });
+    return texts.has(row) ? res.json({ row: n, text: texts.get(row), running: true }) : res.status(404).json({ error: 'row not ready yet', code: 'row_not_ready' });
   }
   if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
   // 일반 Bulk (Check 없음): 칸 내용도 승인 없이는 내주지 않는다 (받기와 같은 규칙 — bulk-jobs.js deliveryDenial review_required, 2026-12-10)
@@ -835,7 +852,7 @@ router.get('/api/v1/bulk/jobs/:job/cell', async (req, res) => {
     const wb = await xlsx.load(delivery ? delivery.bytes : fs.readFileSync(fp));
     const sheet = wb.sheets.find((s) => s.path === j.sheet);
     if (!sheet) return res.status(404).json({ error: 'sheet not found' });
-    if (j.check) return res.json({ row, text: String(sheet.rows.get(row)?.get(j.descCol) || '') });
+    if (j.check) return res.json({ row: n, text: String(sheet.rows.get(row)?.get(j.descCol) || '') });
     cells = new Map(j.items.filter((x) => x.status === 'ok').map((x) => [x.row, String((sheet.rows.get(x.row) || new Map()).get(j.descCol) || '')]));
     if (!j.check) cellCache.set(j.id, cells);
     while (cellCache.size > 3) cellCache.delete(cellCache.keys().next().value);
@@ -872,6 +889,10 @@ router.post('/api/v1/bulk/jobs/:job/fix/save', async (req, res) => {
 //   안 끝난 BU · 체크리스트 전이면 409, 파일 이름 끝에 _HS, Activity 한 줄에 BU · 제품 수 (엑셀 내용 · 열은 전체 받기와 같은 규칙 — 기록 열 없음).
 //   파일에는 그때 끝난 BU 가 모두 채워진다 — 이름 · Activity 는 고른 BU. 한 번 나간 내용은 어느 받기에서도 올린 원래 내용으로 되돌리지 않는다 (bulk-jobs.js loadSent)
 async function sendFile(req, res, j, via = {}) {
+  if (j && j.isGroup) {   // 통합 업로드: 파일은 마켓플레이스마다 하나 (?channel=shopee)
+    if (!bulkGroup.CHANNELS.includes(req.query.channel)) return res.status(400).json({ error: 'channel required', code: 'channel_required' });
+    j = j.kids[req.query.channel];
+  }
   if (!j || j.status !== 'ready') return res.status(404).json({ error: 'file not ready' });
   const bu = typeof req.query.bu === 'string' ? req.query.bu.trim().toUpperCase().slice(0, 20) : '', approved = !bu && req.query.approved === '1';
   // 승인된 것만 지금 받기 (Review 의 작은 링크, 2026-12-08) — 나머지 행은 원래 내용

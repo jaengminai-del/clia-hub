@@ -154,6 +154,7 @@ function dlDenial(req, j) {
 function shareView(j, rec, dl = false, fix = false) {
   const v = bulkJobs.jobView(j);
   for (const k of ['id', 'upload', 'file', 'fileName', 'notify', 'skus', 'share']) delete v[k];
+  if (v.parts) v.parts = Object.fromEntries(Object.entries(v.parts).map(([k, { job, fileName, outName, ...x }]) => [k, x]));   // 통합 업로드: 마켓플레이스별 작업 id · 파일명도 빼고
   if (v.createdBy) v.createdBy = { name: v.createdBy.name || '', org: v.createdBy.org || '', at: v.createdBy.at || 0 };   // 만든 사람은 이름 · 소속만 (계정 id 는 빼고)
   return { ...v, role: 'share', dl: !!dl, ...(fix ? { fixJob: j.id } : {}), shareInfo: { id: rec.id, expiresAt: rec.expiresAt } };
 }
@@ -275,15 +276,15 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   if (!SHARE_ACTIONS.has(action)) return res.status(403).json({ error: 'not allowed with a shared link', code: 'share_forbidden' });
   const guard = require('./auth/guard'), no = capDenial(req, j, require('./auth/roles').checkCapOf(action));   // 작업 화면과 같은 권한 (위 capDenial)
   if (no) return res.status(no.status).json(no);
-  const self = action === 'ok' ? guard.selfApproval(req, [j.createdBy && j.createdBy.id]) : null;   // 본인이 만든 작업은 다른 승인자가 — 관리자는 admin_override (bulk-routes.js 와 같다)
+  const self = action === 'ok' ? guard.selfApproval(req, bulkJobs.creatorsOf(j)) : null;   // 본인이 만든 작업은 다른 승인자가 — 관리자는 admin_override (bulk-routes.js 와 같다)
   if (self === 'self_approval') return res.status(403).json({ error: 'self_approval', code: 'self_approval' });
   const who = guard.actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);   // 로그인한 사람은 계정 이름 · 소속 (2026-12-10) — 적은 이름은 로그인 안 했을 때만
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
-  const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 5000);
-  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: self === 'admin_override' ? self : 'share', self: !!self, share: rec.id, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations })
+  const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 6000);
+  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: self === 'admin_override' ? self : 'share', self: !!self, share: rec.id, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations, opened: b.opened })
     .catch((e) => ({ error: e.message, status: 500 }));
-  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing });
-  res.json(viewFor(req, j));
+  if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing, skipped: r.skipped });
+  res.json({ ...viewFor(req, j), ...(r.skipped ? { skipped: r.skipped } : {}), ...(r.partial ? { partial: r.partial } : {}) });
 });
 router.post('/api/v1/share/:token/final-check', gate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
@@ -344,10 +345,10 @@ function slugOfRow(j, row) {
 }
 const jobSlugs = (j) => new Set(j.items.flatMap((it) => [it.slug, ...((it.bundle || []).map((x) => x.slug))]).filter(Boolean));
 function lgOf(j, req, res) {
-  const slug = slugOfRow(j, parseInt(req.query.row, 10));
+  const slug = slugOfRow(j, parseInt(req.query.row, 10)), part = bulkJobs.at(j, parseInt(req.query.row, 10)).j;
   if (slug == null) return res.status(404).json({ error: 'row not found' });
   if (!slug) return res.json({ slug: '', url: '', compare: false, usps: [], copyDiff: null });
-  res.json(require('./review').lgFacts(slug, j.channel));
+  res.json(require('./review').lgFacts(slug, (part || j).channel));
 }
 router.get('/api/v1/bulk/jobs/:job/lg', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
