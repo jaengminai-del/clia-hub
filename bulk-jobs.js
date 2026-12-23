@@ -1718,6 +1718,12 @@ async function sendMail(j, to, key, from) {
 async function resend(key, body, ms) {
   const g = require('./staging').guardMail(body);
   if (!g.body) return { ok: true, held: true, json: async () => ({ id: null, held: g.held.length }) };
+  // MAIL_MX_HOST 가 있으면 운영과 같은 투 트랙 (2026-12-23, mail-send.js): LG 는 MX 로 clia@lge.com · 외부는 Resend 로 CLIA_MAIL_FROM. 허용 도메인 검사를 지난 받는 사람에게만
+  const mailer = require('./mail-send');
+  if (mailer.mxOn()) {
+    try { const sent = await mailer.sendMail(g.body); return { ok: true, json: async () => sent }; }
+    catch (e) { return { ok: false, status: e.code || 'failed', code: e.code || 'failed' }; }
+  }
   return fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify(g.body), signal: AbortSignal.timeout(ms) });
 }
 // 작업이 실패하면 담당자(BULK_ADMIN_EMAIL, 쉼표로 여러 명 — 첫 번째 To, 나머지 CC)에게 자동으로 — 사용자가 메일을 신청했든 안 했든
@@ -1747,7 +1753,7 @@ async function postMail(payload, ms = 30000) {
   const key = process.env.RESEND_API_KEY, from = process.env.CLIA_MAIL_FROM;
   if (!key || !from) throw Object.assign(new Error('mail is not set up'), { code: 'no_mail' });
   const r = await resend(key, { from, ...payload }, ms);
-  if (!r.ok) throw Object.assign(new Error(`mail HTTP ${r.status}`), { code: `http_${r.status}` });
+  if (!r.ok) throw Object.assign(new Error(`mail HTTP ${r.status}`), { code: r.code || `http_${r.status}` });
   return r.json().catch(() => ({}));   // { id } — Resend 의 메일 id (기록용)
 }
 const mailReady = () => !!(process.env.RESEND_API_KEY && process.env.CLIA_MAIL_FROM);

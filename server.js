@@ -3367,6 +3367,7 @@ process.on('unhandledRejection', (e) => {
 process.on('SIGTERM', () => require('./drain').drainAndExit('SIGTERM'));
 
 app.listen(PORT, () => {
+  if (process.env.MAIL_MX_HOST) require('./mail-send').checkConfig();   // 메일 투 트랙이 켜졌는지 로그에 (2026-12-23)
   console.log(`\n✅ A+ Content Generator Server`);
   console.log(`   http://localhost:${PORT}`);
   console.log(`   API Key: ${process.env.ANTHROPIC_API_KEY ? '✓ loaded' : '✗ missing'}\n`);
