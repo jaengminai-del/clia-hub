@@ -26,6 +26,8 @@ import lg_rate
 CONC = max(1, min(16, int(os.getenv("FULLSHOT_WORKER_CONC", "6") or 6)))
 JOB_TIMEOUT = 170        # 초 — 서버는 180초에 포기한다
 RECYCLE_AFTER = 150      # 캡처 이만큼 하면 브라우저를 새로 (오래 쓰면 메모리가 는다)
+# 캡처끼리 나눠 쓰는 lg.com 정적 파일 (lg_rate.AssetCache, 2026-12-18). 0 이면 끔
+ASSETS = lg_rate.AssetCache(max(0, int(os.getenv("FULLSHOT_ASSET_CACHE_MB", "150") or 0)) * 1024 * 1024)
 
 
 def _ctx_headers():
@@ -40,12 +42,14 @@ async def _launch(p):
         return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS)
 
 
-async def check(browser, url: str) -> dict:
+async def check(browser, url: str, high: bool = False, settle_ms: int = 0) -> dict:
+    """settle_ms: 그만큼 더 기다리며 주소가 바뀌는지 본다 — 없어진 제품은 앱이 뜬 뒤(수 초) 스크립트로 홈에 보낸다 (2026-12-19 TH XLGR-A24 · 75UR9050PSK:
+    문서는 200, 몇 초 뒤 https://www.lg.com/th/ — 손대지 않은 Chromium 도 같다). 2.5초 만에 보면 아직 제자리라 「없어진 페이지」를 놓쳤다"""
     t0 = time.time()
     ctx = await browser.new_context(viewport={"width": 1920, "height": 1080}, user_agent=F.UA, locale="en-US", extra_http_headers=_ctx_headers())
     try:
         await ctx.add_init_script(f"({F.STEALTH})()")
-        await lg_rate.guard_context(ctx)
+        await lg_rate.guard_context(ctx, high, ASSETS)
         page = await ctx.new_page()
 
         async def route(r):
@@ -63,19 +67,24 @@ async def check(browser, url: str) -> dict:
         if (resp and resp.status == 403) or "access denied" in ((await page.title()) or "").lower():
             raise F.Blocked("access denied")
         await page.wait_for_timeout(2500)
+        if settle_ms and F.same_page(page.url, url):
+            try:
+                await page.wait_for_url(lambda u: not F.same_page(u, url), timeout=settle_ms)
+            except Exception:   # noqa: BLE001 — 끝까지 제자리 = 있는 페이지
+                pass
         final = page.url
     finally:
         await ctx.close()
     return {"final": final, "gone": not F.same_page(final, url), "seconds": round(time.time() - t0, 1)}
 
 
-async def capture_direct(browser, url: str, out: Path, scale: float = 0.5, quality: int = 80) -> dict:
+async def capture_direct(browser, url: str, out: Path, scale: float = 0.5, quality: int = 80, high: bool = False) -> dict:
     t0 = time.time()
     ctx = await browser.new_context(viewport={"width": 1920, "height": 1080}, device_scale_factor=scale, user_agent=F.UA, locale="en-US",
                                     extra_http_headers=_ctx_headers())
     try:
         await ctx.add_init_script(f"({F.STEALTH})()")
-        await lg_rate.guard_context(ctx)
+        await lg_rate.guard_context(ctx, high, ASSETS)
         page = await ctx.new_page()
         css_bad = []
 
@@ -151,17 +160,17 @@ async def capture_direct(browser, url: str, out: Path, scale: float = 0.5, quali
     return {"width": w, "height": h, "bytes": out.stat().st_size, "seconds": round(time.time() - t0, 1), "via": "direct", "final": final}
 
 
-async def capture_or_gone(browser, url: str, out: Path) -> dict:
+async def capture_or_gone(browser, url: str, out: Path, high: bool = False) -> dict:
     """찍는 도중 페이지가 스크립트로 홈에 넘어가면(없어진 제품) 「Execution context was destroyed」 같은 오류가 난다 —
     그때는 주소만 다시 보고, 다른 주소면 없어진 페이지로 (5분 뒤 다시 찍지 않게)."""
     try:
-        return await capture_direct(browser, url, out)
+        return await capture_direct(browser, url, out, high=high)
     except (F.Gone, F.Blocked):
         raise
     except Exception as e:   # noqa: BLE001
         if "context was destroyed" in str(e) or "navigation" in str(e).lower():
             try:
-                c = await check(browser, url)
+                c = await check(browser, url, high, settle_ms=12000)   # 넘어가는 것을 이미 봤다 — 홈에 닿을 때까지 기다린다
             except Exception:
                 raise e
             if c.get("gone"):
@@ -171,12 +180,13 @@ async def capture_or_gone(browser, url: str, out: Path) -> dict:
 
 async def run_job(get_browser, job: dict) -> dict:
     url = job["url"]
+    high = bool(job.get("high"))   # 사람이 기다리는 캡처 — 서버 줄의 high (미리 준비 · 크롤 단계 캡처는 아님)
     if job.get("op") == "check":
-        return await check(await get_browser(), url)
+        return await check(await get_browser(), url, high)
     out, via = Path(job["out"]), job.get("via") or ""
     if via != "firecrawl":
         try:
-            return await capture_or_gone(await get_browser(), url, out)
+            return await capture_or_gone(await get_browser(), url, out, high)
         except F.Blocked as e:
             if via == "direct":
                 raise RuntimeError(f"lg.com 이 막음 (직접 캡처만): {e}")

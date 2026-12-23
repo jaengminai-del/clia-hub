@@ -53,6 +53,30 @@ _JS_WAIT_ASSETS = """async (perImgMs) => {
   return { total: imgs.length, loaded: results.filter(Boolean).length };
 }"""
 
+# 작은 그림은 원래 크기 이상 늘리지 않는다 (2026-12-14, 재영 선임 피드백 — 건조기 RV10VHP4B 의 360px 설명서 아이콘이 폭 100% 로
+# 화면 폭만큼 커졌다). 기준 SMALL_IMAGE_PX: 운영 미러 컨텐츠 이미지 578장 실측 원본 폭 — 20% 가 360px 이하(아이콘 · 배지 ·
+# 픽토그램 · 모바일 카드), 30% 부터는 720px 이상(사진), 500~699px 은 1.9% 뿐 → 그 틈의 480px. 이보다 좁은 그림은 CSS 폭을
+# 원본 폭까지만 (가운데). 잘라 보이는 틀(max-width: none · position: absolute)은 건드리지 않는다. 화면 배율과 무관하게
+# 원본 px = CSS px 로 정해 두 번 그리는 경로(배율 1 · 출력 배율)의 레이아웃이 같다.
+SMALL_IMAGE_PX = 480
+_JS_SMALL_IMAGES = """(limit) => {
+  const root = document.getElementById('slice-root');
+  if (!root) return 0;
+  let n = 0;
+  for (const im of root.querySelectorAll('img')) {
+    const nw = im.naturalWidth;
+    if (!(im.complete && nw > 0 && nw < limit)) continue;
+    const cs = getComputedStyle(im);
+    if (cs.maxWidth === 'none' || cs.position === 'absolute') continue;
+    if (im.getBoundingClientRect().width <= nw + 0.5) continue;
+    im.style.maxWidth = nw + 'px';
+    if (cs.display === 'block') { im.style.marginLeft = 'auto'; im.style.marginRight = 'auto'; }
+    im.dataset.cliaSmall = String(nw);
+    n++;
+  }
+  return n;
+}"""
+
 # 못 불러온 이미지의 자리 (slice-root 위에서부터 CSS px) — 벌크 Check 가 PDP 안에서 어디가 비었는지 표시 (2026-11-27)
 # 접힌 이미지도 삽입점과 원래 주소를 남긴다.
 _JS_BROKEN = """() => {
@@ -436,6 +460,7 @@ def _open_page(browser, vw: int, scale: float, doc: str, early_file: str = ""):
     # 이미지 하나를 기다리는 시간: 서버 사본(CLIA_IMAGE_CACHE)으로 받을 때는 90초 (2026-11-28) — 제품을 한꺼번에 그리면 사본 받기가
     # 줄을 서서 25초로는 모자랐다 (운영 140개 Check: 4개가 '빠진 이미지', 그 이미지들은 나중에 다 열렸음)
     stat = page.evaluate(_JS_WAIT_ASSETS, 90000 if os.environ.get("CLIA_IMAGE_CACHE") else 25000)
+    stat["small"] = page.evaluate(_JS_SMALL_IMAGES, SMALL_IMAGE_PX)   # 작은 그림은 원래 크기까지만 (2026-12-14)
     time.sleep(0.4)
     return ctx, page, stat
 
@@ -512,6 +537,12 @@ def _review_html(html, gallery_keys):
     return styles + "".join(str(container) for container in containers if not container.find_parent(class_="lg-container"))
 
 
+def _doc_json(vw, html, layout, H, cuts) -> dict:
+    """doc.json 내용 — 그릴 때와 채우기(docOnly)가 같은 모양을 쓴다"""
+    return {"v": 1, "vw": vw, "html": html,
+            "content_left": layout["contentLeft"], "content_width": layout["contentWidth"], "height": H, "cuts": cuts}
+
+
 def render(req: dict, zip_path: Path) -> dict:
     """요청(html·slices·outputWidth·format·quality·name·viewportWidth·medium·fontsCss) → ZIP 파일. 메타 반환."""
     html = req.get("html")
@@ -559,6 +590,11 @@ def render(req: dict, zip_path: Path) -> dict:
                     and (not span or cuts[-1] - cuts[-3] <= span + 1):
                 del cuts[-2]
                 n -= 1
+            if req.get("docOnly") is True:      # 찍은 문서만 (doc.json 채우기, 2026-12-10) — 이미지는 만들지 않는다. 자르기는 위와 똑같이
+                kept = [i for i in range(n) if max(1, min(cuts[i + 1], H) - cuts[i]) > 1]
+                ctx.close()
+                return {"doc": _doc_json(vw, html, layout, H, [cuts[0]] + [min(cuts[i + 1], H) for i in kept]),
+                        "images_loaded": f'{stat["loaded"]}/{stat["total"]}'}
             blocks = page.evaluate(_JS_TEXTS)
             if scale != 1:
                 ctx.close()
@@ -636,6 +672,10 @@ def render(req: dict, zip_path: Path) -> dict:
         finally:
             browser.close()
 
+    if images_dir:      # 찍은 문서 그대로 (2026-12-10, 벌크 Review 하나씩 보기가 같은 HTML 로 띄운다 — 슬라이스와 같은 묶음 · 같은 해시)
+        #   html = _document 에 넣은 그대로 (review 필터 뒤) · vw · 콘텐츠 자리 · 자른 자리(CSS px). 글꼴은 화면이 같은 /css/fonts.css 로
+        (images_dir / "doc.json").write_text(json.dumps(
+            _doc_json(vw, html, layout, H, [cuts[0]] + [min(cuts[m["slice"]], H) for m in manifest]), ensure_ascii=False), encoding="utf-8")
     if images_dir:      # 슬라이스 목록 + 슬라이스별 글자 (이미지 alt 용)
         (images_dir / "manifest.json").write_text(json.dumps({
             "images_loaded": images_loaded,

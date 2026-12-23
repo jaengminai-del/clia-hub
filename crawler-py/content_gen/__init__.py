@@ -17,6 +17,7 @@ content_gen — 1차 컨텐츠 생성 엔진
 매체 추가: media/<매체>/ 에 spec.json + fragment.css + fragment.html + document.html 을 만든다.
 """
 import json
+import os
 import re
 from functools import lru_cache
 from html import escape
@@ -24,6 +25,17 @@ from pathlib import Path
 
 from .model import build_blocks, set_image_prefer
 from .render_html import Style, render_blocks
+
+# 마지막 그림 검사 보고 (image_audit) — 마지막 generate() 의 것. ebay_builder 가 <출력>.audit.json 으로 남긴다
+LAST_AUDIT = None
+
+
+def _audit_on(rules: dict) -> bool:
+    """매체가 켜 두었고(rules.image_audit) 그림을 받을 곳이 있을 때만 — 서버 생성(CLIA_IMAGE_CACHE) 또는 CLIA_IMAGE_AUDIT=1.
+    CLIA_IMAGE_AUDIT=0 이면 끈다. 테스트 · 로컬 미리보기에서 네트워크 없이 예전처럼 돈다."""
+    flag = os.environ.get("CLIA_IMAGE_AUDIT", "")
+    return bool(rules.get("image_audit")) and flag != "0" and (flag == "1" or bool(os.environ.get("CLIA_IMAGE_CACHE")))
+
 
 _HERE = Path(__file__).resolve().parent
 _CRAWLER = _HERE.parent
@@ -91,6 +103,12 @@ def generate(mirror: dict, medium: str = "ebay", fragment: bool = False, listing
         rules = dict(rules, v2=True)
     set_image_prefer(rules.get("image_prefer", "mobile"))   # 매체별 이미지 우선순위 (모바일 | PC)
     blocks = build_blocks(mirror, rules)
+    global LAST_AUDIT
+    LAST_AUDIT = None
+    if _audit_on(rules):
+        # 마지막 단계: 슬라이스에 들어갈 그림끼리 비교 — 같은 그림 · 빈 검은 그림 · 아이콘만 남은 칸 (2026-12-14)
+        from .image_audit import audit
+        blocks, LAST_AUDIT = audit(blocks)
     body_cards = render_blocks(st, blocks, rules.get("text_alignment", "center"),
                                map_sections=map_sections)
     if listing:

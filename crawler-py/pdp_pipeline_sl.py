@@ -28,7 +28,6 @@ import sys
 import time
 from pathlib import Path
 from typing import List, Optional
-from concurrent.futures import ThreadPoolExecutor
 
 import requests
 import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14)
@@ -49,6 +48,27 @@ _component_parser.KEEP_LINE_BREAKS = True   # LG 원문 줄바꿈(<br>) 유지�
 _component_parser.SRCSET_FIX = True         # 쉼표·공백 든 이미지 주소를 자르지 않는 수정도 이 파이프라인에서만
 _component_parser.GEN2 = True               # 텍스트 v2 (글 역할·디스클레이머·소개 제목) — 새 크롤만. 결과에 _gen: 2 (2026-11-17)
 aem_model.GEN2 = True          # 페이지 모델 경로(예전 형식 PDP)도 같은 텍스트 v2
+import media_pair as _media_pair
+
+
+def _thumb_bytes(u: str) -> bytes:
+    """짝 확인용 작은 그림 (2026-12-14) — 서버 이미지 사본이 있으면 그쪽, 없으면 lg.com (?w=320, lg_rate 상한 안)."""
+    from urllib.parse import quote as _q
+    proxy = os.environ.get("CLIA_IMAGE_PROXY", "")
+    if proxy:
+        r = requests.get(proxy + _q(u, safe=""), timeout=60,
+                         headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {})
+    else:
+        r = requests.get(u + ("&" if "?" in u else "?") + "w=320", timeout=30,
+                         headers={"User-Agent": lg_rate.UA, "Referer": "https://www.lg.com/"})
+    r.raise_for_status()
+    import media_seen
+    media_seen.ok(u)   # 작은 그림이 왔으면 원본도 있다 — 그림 확인(_clean_media)이 다시 묻지 않게
+    return r.content
+
+
+# 이름으로 짝을 못 찾은 PC · 모바일 그림은 그림으로 확인 (media_pair — 한 섹션에 PC 만 · 모바일 전용이 같이 남은 때만 받는다)
+aem_model.SAME_PICTURE = lambda pc, mo: _media_pair.picture_distance(pc, mo, _thumb_bytes)
 import make_mirror as _make_mirror
 _make_mirror.SRCSET_FIX = True
 
@@ -115,25 +135,14 @@ def firecrawl_scrape(url: str, mobile: bool, screenshot: bool = False) -> dict:
     if len(actions) > 50:
         actions = actions[:48] + actions[-2:]
 
-    body = {
-        "url": url,
-        # rawHtml: 페이지 컴포넌트 모델(스크립트) 포함 — aem_model 용
-        "formats": ["markdown", "html", "rawHtml"] + (["screenshot@fullPage"] if screenshot else []),
-        "onlyMainContent": False,
-        "waitFor": 3000,                              # 대기 시간 최적화 (8000ms -> 3000ms)
-        "timeout": 120000,
-        "mobile": mobile,                             # 모바일 뷰포트/UA 에뮬레이션
-        "actions": actions,
-    }
-    r = requests.post(
-        "https://api.firecrawl.dev/v1/scrape",
-        headers={"Authorization": f"Bearer {FIRECRAWL_KEY}"},
-        json=body, timeout=180,
-    )
-    j = r.json()
-    if not (r.ok and j.get("success")):
-        raise RuntimeError(f"Firecrawl {device} 실패: {str(j)[:300]}")
-    return j["data"]
+    # v2 (2026-12-20 — /v1/scrape 는 없어짐). rawHtml: 페이지 컴포넌트 모델(스크립트) 포함 — aem_model 용
+    import firecrawl_v2
+    try:
+        return firecrawl_v2.scrape(url, ["markdown", "html", "rawHtml"] + (["screenshot@fullPage"] if screenshot else []),
+                                   key=FIRECRAWL_KEY, mobile=mobile, actions=actions,
+                                   wait_for=3000, timeout_ms=120000)   # 대기 3초 · 모바일 뷰포트/UA 에뮬레이션
+    except RuntimeError as e:
+        raise RuntimeError(f"Firecrawl {device} 실패: {e}")
 
 
 # ═════════════════════════════════════════════════════════════════════
@@ -1156,7 +1165,22 @@ def _polish_mirror(mirror: dict, html: str):
     up = upgrade_media_resolution(mirror, html)
     if up:
         print(f"   ✓ 이미지 해상도 업그레이드: {up}건 (썸네일→원본)")
+    if not DEFER_IMAGES:
+        _crop_images(mirror)
+
+
+# 2단계 크롤 (2026-12-19 사용자 결정 「10배 빠르게」): 배지 · 텍스트 자리 자르기와 그림 확인(404)은 lg.com 그림을 받아야 해서
+#   초당 상한(8개) 때문에 첫 크롤 시간의 대부분(약 13초 · 그림 66장)이다. CRAWL_DEFER_IMAGES=1 이면 이 일을 빼고 mirror.json 을
+#   먼저 쓴다(_images_pending) → 빌더가 바로 열리고, 서버가 crawl_images.py 로 이어서 한다 (finish_images).
+DEFER_IMAGES = os.getenv("CRAWL_DEFER_IMAGES", "") == "1"
+
+
+def _crop_images(mirror: dict):
+    """배지 · 텍스트 자리 자르기 (lg.com 그림을 받는다)"""
+    import image_crop
+    image_crop.set_budget(_image_budget())   # 그림 받기 시간 상한 — 넘으면 남은 그림의 자르기 표시만 빠진다 (2026-12-16)
     try:                                    # 수상 배너 → 배지 영역 (배지 카드용, 픽셀 규칙·AI 없음)
+        image_crop.prefetch(mirror)         # 자르기에 쓸 그림을 동시에 미리 받는다 (2026-12-18 — 예전엔 한 장씩)
         from image_crop import annotate_badge_crops
         bc = annotate_badge_crops(mirror)
         if bc:
@@ -1167,6 +1191,21 @@ def _polish_mirror(mirror: dict, html: str):
             print(f"   ✓ 텍스트 자리 빈 배경 자르기: {oc}건")
     except Exception as e:
         print(f"   ⚠️ 배지 영역 계산 건너뜀: {str(e)[:100]}")
+    finally:
+        if image_crop.skipped:
+            print(f"   ⚠️ 그림 받기 시간 상한 {_image_budget():.0f}초 — {image_crop.skipped}장은 자르기 표시 없이 둠")
+        image_crop.set_budget(None)
+
+
+def _write_qa(out: Path, mirror: dict, html: str):
+    """qa_report.json — 그림 일을 뒤로 미룬 크롤(DEFER_IMAGES)이면 여기서 쓰지 않고 지운다 (2026-12-19).
+    점검은 HTML 을 한 번 더 통째로 파싱해 1단계 시간의 약 1/3 을 쓴다. 2단계(crawl_images.py)가 자르기 · 404 빼기를 마친
+    최종 mirror 로 같은 함수를 돌려 쓰므로 결과는 예전과 같다 — 1단계 점검은 어차피 다듬기 전 mirror 라 곧 덮였다."""
+    fp = out / "qa_report.json"
+    if DEFER_IMAGES:
+        fp.unlink(missing_ok=True)   # 지난 실행의 점검이 남아 이번 결과로 보이지 않게
+        return
+    fp.write_text(json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 def content_checks(mirror: dict, html: str = "") -> dict:
@@ -1209,15 +1248,24 @@ def content_checks(mirror: dict, html: str = "") -> dict:
     return report
 
 
-def direct_fetch(url: str) -> str:
+def direct_fetch(url: str, firecrawl: bool = True) -> str:
     """Firecrawl 대체: 일반 Chrome 처럼 직접 받기 (봇 차단되면 차단 화면이 와서 page_check 에서 걸러짐).
-    2026-12-01: lg_fetch — 서버의 Chrome 페이지(지문 · 쿠키) / Chrome 전체 머리 (한 곳)"""
+    2026-12-01: lg_fetch — 서버의 Chrome 페이지(지문 · 쿠키) / Chrome 전체 머리 (한 곳)
+    firecrawl=False: lg_fetch 안의 Firecrawl 마지막 폴백을 끈다 (직접 1순위일 때 — Firecrawl 은 아래 fetch_product_html 이 마지막에 한 번만)"""
     import lg_fetch
-    html, status, _ = lg_fetch.fetch_html(url, 60)
+    html, status, _ = lg_fetch.fetch_html(url, 60, firecrawl=firecrawl)
     return html if status == 200 else ""
 
 
+def pdp_fetch_order() -> str:
+    """PDP 받기 순서 (2026-12-14 장혁 결정 — #229 30개 비교에서 직접 받기와 Firecrawl 결과가 같았다).
+    direct(기본): lg.com 직접(CLIA-Bot UA · 초당 상한 · 막히면 세션 교체 · 쉬기 — lg_fetch) → 그래도 안 되면 Firecrawl (마지막)
+    firecrawl: 예전 순서 (Firecrawl 1순위 → 직접). 되돌리기는 환경 변수 PDP_FETCH_ORDER=firecrawl 하나 (코드 배포 없이)"""
+    return "firecrawl" if (os.getenv("PDP_FETCH_ORDER") or "").strip().lower() == "firecrawl" else "direct"
+
+
 LAST_SHOT = {"data": None}   # 마지막으로 받은 제품 페이지의 lg.com 전체 화면 캡처 (Firecrawl screenshot — 주소 또는 base64)
+LAST_VIA = {"via": ""}       # 마지막 제품 페이지를 어디서 받았나: direct | firecrawl ("" = 받은 HTML · 캐시)
 
 
 def save_page_shot(shot, out_jpg: Path, width: int = 960, quality: int = 80) -> bool:
@@ -1243,34 +1291,98 @@ def save_page_shot(shot, out_jpg: Path, width: int = 960, quality: int = 80) -> 
 
 def fetch_product_html(url: str):
     """요청한 제품 페이지 HTML 을 확실히 받는다 → (md, html, raw).
-    Firecrawl 이 차단 화면이나 LG 홈/프로모션 페이지를 돌려주는 경우가 있어(TH 배치), 받을 때마다
-    aem_model.page_check 로 확인하고 Firecrawl 재시도 → 직접 받기 순으로. 끝내 아니면 실패로 끝낸다
-    (엉뚱한 페이지를 그 제품의 미러로 저장하지 않는다)."""
+    받을 때마다 aem_model.page_check 로 제품 페이지인지 확인한다 (차단 화면 · LG 홈/프로모션 페이지가 올 수 있다 — TH 배치).
+    순서는 pdp_fetch_order():
+      direct(기본, 2026-12-14) = 직접 받기(lg_fetch — Firecrawl 폴백은 끔). lg.com 이 이 서버를 막았을 때(403 · 429)만 Firecrawl v2 로 (2026-12-20).
+                                PDP_FIRECRAWL_FALLBACK=0 이면 끔 · =1 이면 막힘이 아닌 실패에도 (예전)
+      firecrawl(예전)          = Firecrawl 3번 → 직접 받기 (lg_fetch 안의 Firecrawl 폴백도 예전처럼)
+    끝내 아니면 실패로 끝낸다 (엉뚱한 페이지를 그 제품의 미러로 저장하지 않는다)."""
     reasons = []
+    LAST_VIA["via"] = ""
+    if pdp_fetch_order() == "firecrawl":
+        got = _fetch_via_firecrawl(url, reasons) or _fetch_via_direct(url, reasons)
+    else:
+        got = _fetch_via_direct(url, reasons, firecrawl=False)
+        # Firecrawl 마지막 대체 (2026-12-20 장혁님): lg.com 이 이 서버 IP 를 막을 때(403 · 429)만 — 404 · 시간 초과 · 일꾼 오류에는 부르지 않는다 (유료).
+        #   2026-12-19 에는 끄기만 했다(「Firecrawl 안 쓰기로 했잖아」) — 그 뒤 운영 IP 가 막혀(새 컨테이너마다 403) 크롤이 모두 실패.
+        #   끄기: PDP_FIRECRAWL_FALLBACK=0 · 막힘이 아닌 실패에도: =1
+        fb = (os.getenv("PDP_FIRECRAWL_FALLBACK") or "").strip()
+        if got is None and fb != "0" and (fb == "1" or _direct_blocked()):
+            if FIRECRAWL_KEY:
+                print("   → lg.com 이 이 서버를 막음 — 대체로 Firecrawl v2")
+                got = _fetch_via_firecrawl(url, reasons)
+            else:
+                reasons.append("firecrawl: FIRECRAWL_API_KEY 없음")
+    if got is not None:
+        return got
+    raise RuntimeError("제품 페이지를 받지 못함 — " + " | ".join(reasons))
+
+
+def _direct_blocked() -> bool:
+    """마지막 직접 받기가 lg.com 의 막힘(403 · 429 · Access Denied)이었나 — lg_fetch.LAST 의 사유로 본다 (404 는 막힘이 아님)"""
+    try:
+        import lg_fetch
+        why = lg_fetch.LAST.get("why") or ""
+    except Exception:
+        return False
+    return bool(re.search(r"\blg 4(03|29)\b|\bblocked\b", why))
+
+
+def _fetch_via_firecrawl(url: str, reasons: list):
+    """Firecrawl 3번 (받을 때마다 제품 페이지 확인) → (md, html, raw) | None.
+    lg.com 이 404 · 410 이면(사라진 제품) 다시 하지 않고 「lg 404」 로 남긴다 → 크롤 실패 사유 not_product · lg-gone.js 표시"""
     for attempt in range(3):
         try:
             # 검토 화면 법인은 크롤 뒤에 서버가 lg.com 을 직접 캡처한다(컴포넌트 기록 포함) → 여기서는 HTML 만 (빠르게)
             d = firecrawl_scrape(url, mobile=False, screenshot=os.getenv("CRAWL_FIRECRAWL_SHOT", "1") != "0")
+            import firecrawl_v2
+            st = firecrawl_v2.status_of(d)
+            if st in (404, 410):
+                reasons.append(f"firecrawl: lg {st} · page gone")
+                return None
             md, html, raw = d.get("markdown", ""), d.get("html", ""), d.get("rawHtml", "")
             ok, why = aem_model.page_check(raw or html, url)
             if ok:
                 LAST_SHOT["data"] = d.get("screenshot")
+                LAST_VIA["via"] = "firecrawl"
                 return md, html or raw, raw
             reasons.append(f"firecrawl#{attempt + 1}: {why}")
         except Exception as e:
             reasons.append(f"firecrawl#{attempt + 1}: {str(e)[:120]}")
         print(f"   ! {reasons[-1]} — 다시 시도")
         time.sleep(5 * (attempt + 1))
+    return None
+
+
+def _fetch_via_direct(url: str, reasons: list, firecrawl: bool = True):
+    """직접 받기 (lg_fetch) → ("", html, html) | None. firecrawl=False 면 lg_fetch 안의 Firecrawl 폴백을 끈다"""
     try:
-        html = direct_fetch(url)
+        html = direct_fetch(url, firecrawl=firecrawl)
         ok, why = aem_model.page_check(html, url)
         if ok:
             print("   ✓ 직접 받기로 제품 페이지 확보")
+            LAST_VIA["via"] = "direct"
             return "", html, html
-        reasons.append(f"direct: {why}")
+        import lg_fetch
+        reasons.append(f"direct: {why}" + (f" [{lg_fetch.LAST['why']}]" if lg_fetch.LAST.get("why") else ""))
     except Exception as e:
         reasons.append(f"direct: {str(e)[:120]}")
-    raise RuntimeError("제품 페이지를 받지 못함 — " + " | ".join(reasons))
+    print(f"   ! {reasons[-1]}")
+    return None
+
+
+def markdown_for_full_ai(url: str, md: str) -> str:
+    """기존 방식(스크린샷 + Gemini) 경로는 Firecrawl markdown 을 원문으로 쓴다 (run_gemini · run_correction).
+    직접 받기로 왔으면 markdown 이 없다 → 이 경로에 들어갈 때만 Firecrawl 로 markdown 을 받는다 (예전과 같은 호출 1번).
+    키가 없거나 실패하면 빈 markdown 으로 계속 — 검증(verify)의 원문은 HTML 도 같이 쓰니 깨지지 않는다."""
+    if md or LAST_VIA["via"] != "direct" or not FIRECRAWL_KEY:
+        return md
+    try:
+        print("→ [Step1+] 기존 방식 경로 — 직접 받기에는 markdown 이 없어 Firecrawl markdown 만 받음")
+        return firecrawl_scrape(url, mobile=False, screenshot=False).get("markdown", "") or ""
+    except Exception as e:
+        print(f"   ! Firecrawl markdown 실패 → 빈 markdown 으로 계속: {str(e)[:120]}")
+        return ""
 
 
 # LG 페이지가 가끔 같은 경로를 두 번 붙여 내보낸다: …/wcms/content/dam/channel/wcms/my/… 는 404, 한 번만 쓰면 정상 이미지.
@@ -1280,6 +1392,45 @@ _DUP_DAM = re.compile(r"(?:/content/dam/channel/wcms){2,}")
 
 def _fix_dup_dam(u: str) -> str:
     return _DUP_DAM.sub("/content/dam/channel/wcms", u) if u else u
+
+
+def _image_budget() -> float:
+    """크롤 3단계 그림 받기 · 검사 시간 상한(초) — 단계마다. 평소 15~20초 (2026-12-16)"""
+    try:
+        return max(1.0, float(os.environ.get("CRAWL_IMAGE_BUDGET_S") or 120))
+    except ValueError:
+        return 120.0
+
+
+def _bounded_map(fn, items, workers: int, budget: float):
+    """items 를 workers 개 스레드로 fn 에 넣되 budget 초까지만 → (끝난 결과 목록, 못 끝낸 개수).
+    스레드는 daemon — 시간 안에 못 끝낸 요청이 프로세스가 끝나는 것을 막지 않는다 (ThreadPoolExecutor 는 끝날 때 기다린다)."""
+    import queue
+    import threading
+    items = list(items)
+    q: "queue.Queue" = queue.Queue()
+    for x in items:
+        q.put(x)
+    out, lock = [], threading.Lock()
+    end = time.monotonic() + budget
+
+    def work():
+        while time.monotonic() < end:
+            try:
+                x = q.get_nowait()
+            except queue.Empty:
+                return
+            r = fn(x)
+            with lock:
+                out.append(r)
+
+    ts = [threading.Thread(target=work, daemon=True) for _ in range(min(workers, len(items)))]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join(max(0.0, end - time.monotonic()))
+    with lock:
+        return list(out), len(items) - len(out)
 
 
 def _clean_media(mirror: dict) -> None:
@@ -1307,6 +1458,20 @@ def _clean_media(mirror: dict) -> None:
     for m in items:
         for k in ("pc_url", "mobile_url", "unified_url"):
             if m.get(k): m[k] = enc(m[k])
+    if not DEFER_IMAGES:
+        _drop_dead_media(mirror, items)
+
+
+def _media_items(mirror: dict) -> list:
+    items = [m for s in mirror.get("sections") or [] for m in s.get("media") or []]
+    items += list(mirror.get("_gallery") or [])
+    items += [side for s in mirror.get("sections") or [] for side in (s.get("compare") or {}).values() if isinstance(side, dict)]
+    return items
+
+
+def _drop_dead_media(mirror: dict, items: Optional[list] = None) -> None:
+    """LG 가 실제로 내주지 않는 이미지(404/410 · 자리표시)를 뺀다 — lg.com 에 묻는다 (2단계 크롤에서는 뒤에서)"""
+    items = _media_items(mirror) if items is None else items
     urls = sorted({m.get(k) for m in items for k in ("pc_url", "mobile_url") if m.get(k) and m.get("type") != "video"})
     import lg_rate
     ua = {"User-Agent": lg_rate.UA}
@@ -1318,10 +1483,41 @@ def _clean_media(mirror: dict) -> None:
             r = requests.get(proxy + _q(u, safe=""), headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {}, timeout=120)
             if r.status_code == 404: return u, "HTTP 404"
             if r.status_code == 200 and len(r.content) < 300: return u, f"placeholder ({len(r.content)} bytes)"
+            if r.status_code == 200: media_seen.ok(u)
         except Exception:
             pass
         return u, None
+    import media_seen   # 크롤끼리 나눠 쓰는 「있음 / 없음」 기록 (2026-12-18) — 다시 크롤하면 lg.com 에 묻지 않는다
+
+    has_url = (os.environ.get("CLIA_IMAGE_CACHE") or "").replace("/api/v1/img-cache?url=", "/api/v1/img-cache/has?url=")
+
+    def in_copy(u):
+        """서버 이미지 사본(로컬 · 버킷)에 이미 있는가 — lg.com 에는 묻지 않는다 (2026-12-18).
+        썸네일 · 슬라이스 · 검토가 받아 둔 그림이면 처음 크롤하는 제품도 lg.com 요청 없이 「있음」"""
+        if "/img-cache/has?url=" not in has_url:
+            return False
+        from urllib.parse import quote as _q
+        try:
+            r = requests.get(has_url + _q(u, safe=""), timeout=20,
+                             headers={"x-clia-internal": os.environ["CLIA_INTERNAL"]} if os.environ.get("CLIA_INTERNAL") else {})
+            j = r.json() if r.status_code == 200 else {}
+            return bool(j.get("have")) and int(j.get("bytes") or 0) >= 300
+        except Exception:
+            return False
+
     def dead(u):
+        seen = media_seen.get(u)
+        if seen is not None:
+            return u, (seen or None)
+        if in_copy(u):
+            media_seen.ok(u)
+            return u, None
+        u_, why = _dead(u)
+        if why:
+            media_seen.bad(u, why)
+        return u_, why
+
+    def _dead(u):
         if proxy:
             return dead_via_copy(u)
         # curl: LG 봇 차단은 파이썬 requests/urllib 에 403 을 주지만 curl 에는 실제 상태를 준다. 403 등은 '불확실'로 둔다
@@ -1337,11 +1533,15 @@ def _clean_media(mirror: dict) -> None:
                 done(code)
             if code in (404, 410): return u, f"HTTP {code}"
             if code in (200, 206) and size < 300: return u, f"placeholder ({size} bytes)"
+            if code in (200, 206): media_seen.ok(u)
         except Exception:
             pass
         return u, None
-    with ThreadPoolExecutor(8) as ex:
-        bad = {u: why for u, why in ex.map(dead, urls) if why}
+    done, left = _bounded_map(dead, urls, 8, _image_budget())
+    media_seen.save()
+    if left:
+        print(f"   ⚠️ 그림 검사 시간 상한 {_image_budget():.0f}초 — {left}장은 검사하지 않고 그대로 둠")
+    bad = {u: why for u, why in done if why}
     if not bad:
         return
     for s in mirror.get("sections") or []:
@@ -1403,7 +1603,7 @@ def main():
     args = ap.parse_args()
     full_ai = args.full_ai or os.getenv("CRAWLER_FULL_AI", "").strip() == "1"
 
-    if not FIRECRAWL_KEY and not args.html_file:
+    if not FIRECRAWL_KEY and not args.html_file and pdp_fetch_order() == "firecrawl":   # 직접 1순위(기본)는 키 없이도 받는다
         sys.exit("✗ FIRECRAWL_API_KEY 없음 (.env)")
     out = ROOT / "out" / slugify(args.url)
     out.mkdir(parents=True, exist_ok=True)
@@ -1436,9 +1636,12 @@ def main():
         print("✓ [Step1] 받은 HTML 사용 (제품 페이지 확인됨)")
         write_progress(35, "1단계: 받은 HTML 사용", "fetched")
     elif md_cached is None or html_cached is None:
-        write_progress(15, "1단계: Firecrawl 웹 스크래핑 및 HTML/DOM 트리 분석 중...", "fetch")
-        print("→ [Step1] PC 크롤링 시작 (모바일 스킵으로 극단적 최적화)...")
+        write_progress(15, ("1단계: lg.com 제품 페이지 받는 중..." if pdp_fetch_order() == "direct"
+                            else "1단계: Firecrawl 웹 스크래핑 및 HTML/DOM 트리 분석 중..."), "fetch")
+        print(f"→ [Step1] PC 크롤링 시작 (받기 순서: {pdp_fetch_order()})...")
+        _t0 = time.time()
         md, html, raw = fetch_product_html(args.url)
+        print(f"   ✓ [Step1] 받기 {LAST_VIA['via']} {time.time() - _t0:.1f}초")
         if raw:
             (out / "pc_raw.html").write_text(raw, encoding="utf-8")
         # 같은 요청에서 받은 lg.com 전체 화면 캡처 → out/lgcom_full.jpg (크롤이 끝나면 서버가 캡처 저장소에 올린다 — crawler-routes.js)
@@ -1453,6 +1656,9 @@ def main():
         md, html = md_cached, html_cached
         raw = cached("pc_raw.html") or html
         
+    import product_info
+    product_info.save(raw or html, args.url, out)   # SKU · 분류 · 바코드 · 상태 · 가격 → product.json
+
     datasets["pc"] = {"md": md, "html": html}
     _cf_origin = "https://" + (args.url.split("//", 1)[-1].split("/", 1)[0] or "www.lg.com")
 
@@ -1468,6 +1674,7 @@ def main():
     #   제품명만 쓰였다. 컴포넌트 근거가 충분하면 스크린샷·Gemini 분석·시각 QA(기존 10분+)를 건너뛰고
     #   HTML 컴포넌트만으로 바로 완성한다. 품질이 떨어지면 --full-ai / CRAWLER_FULL_AI=1 로 기존 방식 복귀.
     if not full_ai and not args.skip_ai:
+        import crawl_reuse   # 읽은 결과가 지난번과 같으면 지난 결과 그대로 (2026-12-19) — 다듬기 · 자르기 · 그림 확인 · 점검을 건너뛴다
         write_progress(60, "2단계: CCG 컴포넌트 ID 및 레이아웃 구조 파싱 중...", "parse")
         component_data = parse_html_components(html)
         _cf = build_from_components(component_data, _html_product_title(raw or html, args.url), _cf_origin)
@@ -1485,13 +1692,17 @@ def main():
                 mirror["sections"].append(s)
             mirror["product_title"] = aem_model.product_title(raw or html, args.url) or _html_product_title(html, args.url)
             _attach_gallery(mirror, html, _cf_origin)
+            src_key = crawl_reuse.key(mirror, html, args.url, MIRROR_GEN)   # 다듬기 전에 (다듬기가 mirror 를 바꾼다)
+            if crawl_reuse.reuse(out, src_key):
+                write_progress(100, "분석 완료! (내용이 지난번과 같음)", "done")
+                print(f"\n✓ 완료 (내용이 지난번과 같아 지난 결과 사용). 산출물: {out}/mirror.json")
+                return
             _polish_mirror(mirror, html)
             for f in ("final.json", "verify_report.json", "mirror_qa_report.json", "components.json"):
                 (out / f).unlink(missing_ok=True)
             _clean_media(mirror)
-            (out / "qa_report.json").write_text(
-                json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN), ensure_ascii=False, indent=2), encoding="utf-8")
+            _write_qa(out, mirror, html)
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key, **({"_images_pending": True} if DEFER_IMAGES else {})), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (페이지 컴포넌트 모델 경로). 산출물: {out}/mirror.json")
             return
@@ -1510,18 +1721,28 @@ def main():
             write_progress(90, "3단계: 리테일용 컨텐츠 데이터 생성 중...", "build")
             mirror = _cf
             _attach_gallery(mirror, html, _cf_origin)
+            src_key = crawl_reuse.key(mirror, html, args.url, MIRROR_GEN)   # 다듬기 전에 (다듬기가 mirror 를 바꾼다)
+            if crawl_reuse.reuse(out, src_key):
+                write_progress(100, "분석 완료! (내용이 지난번과 같음)", "done")
+                print(f"\n✓ 완료 (내용이 지난번과 같아 지난 결과 사용). 산출물: {out}/mirror.json")
+                return
             _polish_mirror(mirror, html)
             # 예전 실행의 Gemini 산출물은 이번 결과와 무관하므로 정리
             for f in ("final.json", "verify_report.json", "mirror_qa_report.json"):
                 (out / f).unlink(missing_ok=True)
             _clean_media(mirror)
-            (out / "qa_report.json").write_text(
-                json.dumps(content_checks(mirror, html), ensure_ascii=False, indent=2), encoding="utf-8")
-            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN), ensure_ascii=False, indent=2), encoding="utf-8")
+            _write_qa(out, mirror, html)
+            (out / "mirror.json").write_text(json.dumps(dict(mirror, _gen=MIRROR_GEN, _src=src_key, **({"_images_pending": True} if DEFER_IMAGES else {})), ensure_ascii=False, indent=2), encoding="utf-8")
             write_progress(100, "분석 완료!", "done")
             print(f"\n✓ 완료 (빠른 컴포넌트 경로). 산출물: {out}/mirror.json")
             return
         print(f"→ [Fast] 컴포넌트 근거 부족(노출 {_st.get('renderable', 0)}) → 기존 방식(스크린샷 + Gemini 분석)으로 진행")
+
+    # 기존 방식 경로는 markdown 을 원문으로 쓴다 — 직접 받기로 왔으면 여기서만 Firecrawl markdown (2026-12-14, 예전과 같은 호출 1번)
+    if not datasets["pc"]["md"]:
+        datasets["pc"]["md"] = md = markdown_for_full_ai(args.url, md)
+        if md:
+            (out / "pc.md").write_text(md, encoding="utf-8")
 
     # Step 2 — PC 단일 스크린샷 + 타일 (시간 단축 극대화)
     tiles = {}

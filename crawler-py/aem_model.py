@@ -38,12 +38,8 @@ def fetch_raw_html(url: str, firecrawl_key: str = "") -> str:
     if not firecrawl_key:
         return ""
     try:
-        r = requests.post("https://api.firecrawl.dev/v1/scrape",
-                          headers={"Authorization": f"Bearer {firecrawl_key}"},
-                          json={"url": url, "formats": ["rawHtml"], "onlyMainContent": False, "timeout": 90000},
-                          timeout=120)
-        j = r.json()
-        return (j.get("data") or {}).get("rawHtml", "") if j.get("success") else ""
+        import firecrawl_v2   # v2 (2026-12-20 — /v1/scrape 는 없어짐)
+        return firecrawl_v2.scrape(url, ["rawHtml"], key=firecrawl_key, timeout_ms=90000, http_timeout=120).get("rawHtml", "") or ""
     except Exception:
         return ""
 

@@ -101,22 +101,38 @@ def internal_headers() -> dict:
     return {"x-clia-internal": v} if v else {}
 
 
-def _server(url: str, kind: str, head_only: bool):
+# 마지막 페이지 받기에서 무슨 일이 있었나 (2026-12-19) — 받은 HTML 이 비면 크롤 실패 사유에 붙인다.
+#   예전엔 「HTML too short (0 chars)」 뿐이라 lg.com 이 막았는지(403) · 일꾼이 죽었는지 · 연결이 끊겼는지 알 수 없었다
+LAST = {"why": ""}
+
+
+def _note(*parts):
+    LAST["why"] = " → ".join(x for x in [LAST["why"], *parts] if x)[-400:]
+
+
+def _server(url: str, kind: str, head_only: bool, firecrawl: bool = True):
     base = os.environ.get("CLIA_LG_FETCH")   # (LG_DIRECT=only 면 서버도 예전 방식으로 받는다 — lg-fetch.js)
     if not base:
         return None
     try:
-        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}", headers=internal_headers(), timeout=180)
+        r = requests.get(f"{base}?url={quote(url, safe='')}&kind={kind}{'&head=1' if head_only else ''}{'' if firecrawl else '&fc=0'}{'&low=1' if os.environ.get('CLIA_LG_LOW') == '1' else ''}",
+                         headers=internal_headers(), timeout=180)
         if r.status_code != 200:
+            _note(f"server {r.status_code}: {r.text[:160]}")
             return None
+        _note(f"server via {r.headers.get('X-LG-Via') or '?'} lg {r.headers.get('X-LG-Status') or 0} · {len(r.content)} bytes")
         return r.content, int(r.headers.get("X-LG-Status") or 0), unquote(r.headers.get("X-LG-Url") or url)
-    except Exception:
+    except Exception as e:
+        _note(f"server: {type(e).__name__} {str(e)[:120]}")
         return None
 
 
-def fetch_html(url: str, timeout: int = 60, head_only: bool = False):
-    """→ (html, status, final_url). 서버 Chrome → (따로 돌 때) Chrome 머리 직접 → Firecrawl"""
-    got = _server(url, "html", head_only)
+def fetch_html(url: str, timeout: int = 60, head_only: bool = False, firecrawl: bool = True):
+    """→ (html, status, final_url). 서버 Chrome → (따로 돌 때) Chrome 머리 직접 → Firecrawl
+    firecrawl=False: 마지막 Firecrawl 폴백을 하지 않는다 (서버 쪽도 — fc=0). PDP 직접 1순위가 Firecrawl 을 따로 마지막에 부를 때 (2026-12-14)
+    LAST["why"]: 어디서 무엇을 받았나 (비면 실패 사유로)"""
+    LAST["why"] = ""
+    got = _server(url, "html", head_only, firecrawl)
     if got:
         body, status, final = got
         return body.decode("utf-8", "replace"), status, final
@@ -128,11 +144,13 @@ def fetch_html(url: str, timeout: int = 60, head_only: bool = False):
             ss = _sess(url)
             r = ss.get(url, headers=None if _cffi(ss) else headers("html"), timeout=timeout)
             if not _blocked(r.status_code, r.text):
+                _note(f"direct lg {r.status_code} · {len(r.text)} chars")
                 return r.text, r.status_code, r.url
+            _note(f"direct lg {r.status_code} blocked")
             last = (r.text, r.status_code, r.url)
-        except Exception:
-            pass
-    if _fc_on():
+        except Exception as e:
+            _note(f"direct: {type(e).__name__} {str(e)[:120]}")
+    if firecrawl and _fc_on():
         try:
             d = _firecrawl(url, "rawHtml")
             md = d.get("metadata") or {}
@@ -142,7 +160,35 @@ def fetch_html(url: str, timeout: int = 60, head_only: bool = False):
     return last
 
 
+# 이 프로세스(크롤 하나) 안에서 받은 그림 — 배지 자르기 · 오버레이 자르기 · 짝 확인이 같은 그림을 lg.com 에서 또 받지 않게 (2026-12-18)
+_BYTES: dict = {}
+_BYTES_MAX = 96 * 1024 * 1024
+_bytes_size = [0]
+_bytes_lock = __import__("threading").Lock()
+
+
 def fetch_bytes(url: str, timeout: int = 60) -> bytes:
+    """이미지 · 파일 — 이 크롤에서 받은 것 → 서버 이미지 사본 → 직접 → Firecrawl. 받으면 「있음」, 404 면 「없음」을 media_seen 에 적는다"""
+    with _bytes_lock:
+        b = _BYTES.get(url)
+    if b is not None:
+        return b
+    import media_seen
+    try:
+        b = _fetch_bytes(url, timeout)
+    except FileNotFoundError:
+        media_seen.bad(url, "HTTP 404")
+        raise
+    if len(b) >= 300:
+        media_seen.ok(url)
+    with _bytes_lock:
+        if _bytes_size[0] + len(b) <= _BYTES_MAX:
+            _BYTES[url] = b
+            _bytes_size[0] += len(b)
+    return b
+
+
+def _fetch_bytes(url: str, timeout: int = 60) -> bytes:
     """이미지 · 파일 — 서버 이미지 사본(로컬 · 버킷 → 서버 Chrome → Firecrawl) 먼저, 없으면 직접(Chrome 머리) → Firecrawl"""
     cache = os.environ.get("CLIA_IMAGE_CACHE") or (os.environ.get("CLIA_IMAGE_PROXY") or "")
     if cache:

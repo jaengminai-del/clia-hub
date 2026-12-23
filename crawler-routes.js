@@ -26,6 +26,7 @@ const path = require('path');
 const { spawn, execFile } = require('child_process');
 const crypto = require('crypto');
 const store = require('./crawl-store'); // 버킷 동기화 (설정 없으면 no-op)
+const lgGone = require('./lg-gone');   // lg.com 에서 사라진 제품 (404 · 410) — 목록에서 빼고 자동으로 다시 시도하지 않음
 const { autoFrame } = require('./video-frames'); // 크롤 직후 동영상 자동 장면 (검은·없는 포스터만)
 
 const CRAWLER_DIR = path.join(__dirname, 'crawler-py');
@@ -78,7 +79,7 @@ function failureOf(job) {
     } catch {}
   }
   const d = detail;
-  const code = job.signal ? 'stopped'   // 프로세스가 강제로 끝남 (메모리 부족 · 재시작 등)
+  const code = job.signal || job.timedOut ? 'stopped'   // 프로세스가 강제로 끝남 (메모리 부족 · 재시작 · 시간 상한 등)
     : /different page|canonical|errors\/404|not a product|no product|404/i.test(d) ? 'not_product'
     : /GEMINI_API_KEY|ANTHROPIC_API_KEY|FIRECRAWL_API_KEY|api key|402|payment required|credits/i.test(d) ? 'setup'   // 키 · 크레딧: 다시 해도 안 됨 → 관리자
     : /429|RESOURCE_EXHAUSTED|quota|overloaded|529|rate.?limit|EAGAIN|ENOMEM|can't start new thread|Resource temporarily unavailable|Chromium/i.test(d) ? 'busy'   // 서버 자원 부족도 '바쁨' (2026-12-07)
@@ -86,7 +87,7 @@ function failureOf(job) {
     : /declined|refusal/i.test(d) ? 'declined'
     : /firecrawl|402|payment required|timeout|timed out|net::|ERR_|403|502|503|connection/i.test(d) ? 'unreachable'
     : 'unknown';
-  return { code, message: CRAWL_FAIL[code], detail: (job.signal ? `killed by ${job.signal}. ` : '') + d };
+  return { code, message: CRAWL_FAIL[code], detail: (job.timedOut ? `over ${job.timedOut}s. ` : '') + (job.signal ? `killed by ${job.signal}. ` : '') + d };
 }
 const refOf = (jobId) => String(jobId || '').replace(/^job_/, '').slice(0, 6).toUpperCase();
 
@@ -137,17 +138,36 @@ function willCrawlCapture(url) {
 }
 function crawlCapture(url, slug) {
   if (!willCrawlCapture(url)) return;
+  let mark = '';   // 이 크롤 내용의 지문 — 있는 캡처를 찍을 때와 같으면 서버가 다시 찍지 않는다 (crawl-shot.js, 2026-12-22)
+  try { mark = require('./crawl-shot').markOf(readJson(path.join(OUT_DIR, slug, 'mirror.json'))); } catch (_) {}
   fetch(`http://127.0.0.1:${process.env.PORT || 3001}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...require('./auth/guard').internalHeaders() },
-    body: JSON.stringify({ url, force: true, via: 'direct' }) })
+    body: JSON.stringify({ url, force: true, via: 'direct', bg: 2, ...(mark ? { mark, slug } : {}) }) })   // bg: 아무도 기다리지 않는 캡처 (lg-rate 보통 줄)
     .then((r) => r.json())
     .then((j) => {
-      console.log(`[crawl] lg.com 캡처 시작 (크롤 단계) ${slug} — ${j.status}`);
+      console.log(j.kept ? `[crawl] lg.com 캡처 그대로 — 페이지가 같음 ${slug}` : `[crawl] lg.com 캡처 시작 (크롤 단계) ${slug} — ${j.status}${j.why ? ` (${j.why})` : ''}`);
       try {   // 검토 준비 — 캡처가 끝나기를 기다렸다가 그 캡처로 (미리 준비 차례, 사람이 연 것보다 뒤)
         const review = require('./review');
         for (const ch of ['shopee', 'lazada']) review.enqueue(slug, ch, {}, true);
       } catch (e) { console.warn('[crawl] 검토 준비 차례 넣기 실패', e.message); }
     })
     .catch((e) => console.warn('[crawl] lg.com 캡처 시작 실패', slug, e.message));
+}
+
+// 2단계 크롤의 그림 일 (crawler-py/crawl_images.py) — 실패하면 표시만 지운다(그림은 자르기 · 확인 없이 그대로, 예전의 시간 상한 넘김과 같다)
+function finishImages(out) {
+  return new Promise((resolve) => {
+    const env = { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${process.env.PORT || 3001}/api/v1/img-cache?url=` };
+    delete env.CRAWL_DEFER_IMAGES;
+    require('child_process').execFile(resolvePython(), [path.join(CRAWLER_DIR, 'crawl_images.py'), out], { cwd: CRAWLER_DIR, env, timeout: 10 * 60 * 1000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      let r = {};
+      try { r = JSON.parse(String(stdout || '').trim().split('\n').pop()); } catch (_) {}
+      if (err || !r.ok) {
+        try { const fp = path.join(out, 'mirror.json'), m = readJson(fp); if (m && m._images_pending) { delete m._images_pending; fs.writeFileSync(fp, JSON.stringify(m, null, 2)); } } catch (_) {}
+        return resolve({ ok: false, error: String(r.error || (err && err.message) || 'failed').slice(0, 200) });
+      }
+      resolve(r);
+    });
+  });
 }
 
 function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base = '', done = () => {}) {   // done: 프로세스가 끝나면 (서버 전체 줄 자리 돌려주기)
@@ -168,11 +188,18 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
   }
   if (usePro) args.push('--pro');
   if (fullAi) args.push('--full-ai'); // 기존 방식(스크린샷 + Gemini 분석·시각 QA) 강제
-  const env = { ...process.env, PYTHONIOENCODING: 'utf-8' };
+  // 그림은 서버 이미지 사본으로 (2026-12-18) — 자르기 · 짝 확인에 받은 그림이 로컬 · 버킷에 남아 다시 크롤 · 썸네일(img-thumb) · 렌더가 lg.com 에 다시 가지 않는다.
+  //   예전엔 크롤만 이 값이 없어 같은 그림을 크롤 안에서 한 번, 썸네일에서 또 한 번 lg.com 에서 받았다 (bundle · review · 슬라이스는 이미 쓰고 있었다)
+  const env = { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_CACHE: `http://127.0.0.1:${process.env.PORT || 3001}/api/v1/img-cache?url=` };
   if (geminiKey) env.GEMINI_API_KEY = geminiKey; // BYOK
+  if ((jobs.get(jobId) || {}).low) env.CLIA_LG_LOW = '1';   // 미리 크롤 — lg.com 은 낮은 우선순위 줄로 (사람이 기다리는 요청 먼저)
   // 검토 화면 법인(th · sg)은 크롤이 끝나면 뒤에서 lg.com 을 직접 캡처(컴포넌트 기록 포함)하므로, 크롤의 Firecrawl 요청에서는 캡처를 받지 않는다
   //   → 빌더에 필요한 HTML 만 빨리 받고(스크롤 23번 · 전체 화면 캡처 생략) 바로 빌더로 (2026-11-25 사용자 결정)
   if (willCrawlCapture(url) && process.env.CRAWL_FIRECRAWL_SHOT !== '1') env.CRAWL_FIRECRAWL_SHOT = '0';
+  // 2단계 크롤 (2026-12-19 사용자 결정 「크롤 10배 빠르게」): 사람이 연 크롤(prio 0)은 그림 일(자르기 · 404 확인 — lg.com 그림 수십 장,
+  //   초당 상한 때문에 첫 크롤의 대부분)을 빼고 mirror.json 을 먼저 쓴다 → 빌더가 바로 열리고 그림 일은 뒤에서 (finishImages).
+  //   벌크(prio 1) · 미리 크롤(prio 2)은 예전처럼 한 번에 — 기다리는 사람이 없고, 결과를 바로 엑셀에 쓴다. CRAWL_DEFER_IMAGES=0 이면 끔
+  { const jj = jobs.get(jobId) || {}; if (!jj.low && !jj.prio && process.env.CRAWL_DEFER_IMAGES !== '0') env.CRAWL_DEFER_IMAGES = '1'; else delete env.CRAWL_DEFER_IMAGES; }
 
   const logFd = fs.openSync(path.join(out, 'pipeline.log'), 'w');
   const proc = spawn(resolvePython(), args, { cwd: CRAWLER_DIR, env, stdio: ['ignore', logFd, logFd] });
@@ -181,6 +208,18 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
   Object.assign(job, { slug, out, proc, exited: false });
   proc.on('exit', done);
   proc.on('error', done);
+  // 크롤 전체 시간 상한 (2026-12-16): 넘으면 끝내고 실패로 — 지난 결과는 settlePrev 가 되돌리고, 같은 제품 다시 크롤도 새로 시작된다.
+  //   운영 SG OLED83C6PSA: 3단계(이미지 받기)에서 몇 시간 멈춰 상품이 목록에서 빠진 채로 · 다시 크롤은 멈춘 작업에 합류만 했다
+  const maxS = Number(process.env.CRAWL_MAX_SECONDS) || 900;
+  const limit = setTimeout(() => {
+    job.timedOut = maxS;
+    console.error(`[crawl] ${slug}: ${maxS}초 안에 끝나지 않아 멈춤`);
+    try { proc.kill('SIGTERM'); } catch (_) {}
+    const k = setTimeout(() => { try { proc.kill('SIGKILL'); } catch (_) {} }, 10000);
+    if (k.unref) k.unref();
+  }, maxS * 1000);
+  if (limit.unref) limit.unref();
+  proc.on('exit', () => clearTimeout(limit));
   proc.on('exit', (code, signal) => {
     const ok = code === 0 && fs.existsSync(path.join(out, 'mirror.json'));
     if (!ok) job.failedRun = true;
@@ -189,26 +228,41 @@ function launchPipeline(jobId, url, usePro, geminiKey, fullAi, html = null, base
       job.signal = signal || null;
       const f = failureOf(job);
       console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — ${f.code} · exit ${code}${signal ? ' ' + signal : ''} · ${f.detail}`);
-    }
+      // lg.com 이 404 · 410 — 사라진 제품 (lg-gone.js): 지난 결과는 두고 목록에서 빼고, 자동으로 다시 시도하지 않는다
+      if (f.code === 'not_product' && lgGone.goneDetail(f.detail)) { try { lgGone.mark(slug, { src: 'crawl', why: f.detail }); } catch (e) { console.warn('[lg-gone]', slug, e.message); } }
+    } else { try { lgGone.clear(slug); } catch (_) {} }
     // 텍스트 v2 크롤 결과: 검은·없는 동영상 포스터에 자동 장면 (video-frames.js) — 끝날 때까지 작업은 '처리 중'
-    if (ok) job.post = true;
+    //   2단계 크롤(그림 일이 남음)이면 기다리지 않는다 — 빌더를 바로 열고, 그림 일 → 동영상 장면 → 올리기를 뒤에서 차례로 (한 번에 하나만 mirror.json 을 쓴다)
+    const pending = ok && !!(readJson(path.join(out, 'mirror.json')) || {})._images_pending;
+    if (ok && !pending) job.post = true;
+    if (pending) job.images = 'pending';
     job.exited = true;
     if (!ok) return;
+    if (pending) console.log(`[crawl] 빌더 열림 ${slug} — 크롤 ${(Date.now() / 1000 - job.startedAt).toFixed(1)}초 · 그림 일은 뒤에서`);
+    const rest = () => {
     publishPageShot(url, out);
-    crawlCapture(url, slug);   // 검토용 캡처 · 검토 준비는 뒤에서 (빌더를 기다리게 하지 않음)
+    if (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') crawlCapture(url, slug);   // 검토용 캡처 · 검토 준비는 뒤에서 (빌더를 기다리게 하지 않음) — 미리 크롤은 기본으로 안 함 (lg.com 요청을 아낀다)
     require('./img-thumb').ensureMirror(path.join(out, 'mirror.json'))   // 허브 Feature 탭 썸네일을 미리 (처음 여는 사람도 바로)
       .catch((e) => console.warn('[img-thumb] 미리 만들기 실패', slug, e.message));
     const tCrawl = Date.now() / 1000 - job.startedAt;
-    autoFrame(out, { base })
+    autoFrame(out, { base, high: !job.low && !job.prio })   // 사람이 연 크롤(prio 0)이면 빌더가 기다린다 → lg.com 높은 줄
       .catch((e) => console.warn('[auto-frame]', slug, e.message))
       .finally(() => {
         job.post = false;
+        if (job.images === 'pending') job.images = job.imagesResult || 'done';
         const tAll = Date.now() / 1000 - job.startedAt;
         require('./bulk-eta').record('crawl', tAll);   // 벌크 예상 시간 (bulk-eta.js) — 운영의 최근 실제 크롤 시간
-        console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) ? ' · 검토 캡처 · 준비는 뒤에서' : ''}`);
+        console.log(`[crawl] 완료 ${slug} — 크롤 ${tCrawl.toFixed(1)}초 · 동영상 장면 ${(tAll - tCrawl).toFixed(1)}초 → 빌더 열림 (총 ${tAll.toFixed(1)}초)${willCrawlCapture(url) && (!job.low || process.env.CLIA_PRECRAWL_CAPTURE === '1') ? ' · 검토 캡처 · 준비는 뒤에서' : ''}${job.low ? ' (미리 크롤)' : ''}`);
         // 크롤 결과를 버킷에 보관 (재배포해도 유지)
-        store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`));
+        require('./drain').track(store.pushProduct(slug).then((n) => n && console.log(`[crawl-store] ${slug}: ${n}개 파일 업로드`)).catch((e) => console.warn('[crawl-store] 업로드 실패', slug, e.message)));   // 재배포 마무리가 업로드까지 기다린다
       });
+    };
+    if (!pending) return rest();
+    const t1 = Date.now();
+    finishImages(out).then((r) => {
+      job.imagesResult = r.ok ? 'done' : 'failed';   // 'done' 은 동영상 장면까지 끝난 뒤에 (rest — 둘 다 mirror.json 을 쓴다)
+      console.log(`[crawl] 그림 일 ${r.ok ? '끝' : '실패'} ${slug} — ${((Date.now() - t1) / 1000).toFixed(1)}초${r.error ? ' · ' + r.error : ''}`);
+    }).finally(rest);
   });
   proc.on('error', (e) => { job.failedRun = true; try { settlePrev(out, false); } catch (_) {} job.exited = true; job.spawnError = e.message; console.error(`[crawl] 실패 #${refOf(jobId)} ${url} — 시작 못 함 · ${e.message}`); });
 }
@@ -249,6 +303,8 @@ function stripNonContent() {
 }
 
 function snapshot(jobId) {
+  const rid = realId(jobId);
+  if (rid !== jobId) { const s = snapshot(rid); return s && { ...s, job_id: jobId }; }
   const job = jobs.get(jobId);
   if (!job) return null;
   const mirrorFp = path.join(job.out, 'mirror.json');
@@ -262,10 +318,13 @@ function snapshot(jobId) {
       log_message: '동영상 대표 장면 확인 중...', step: 'video', updated_at: Date.now() / 1000 };
   }
   // 다시 크롤이 실패해 지난 결과로 되돌린 경우(job.failedRun)는 완료가 아니라 실패
-  if (!job.failedRun && fs.existsSync(mirrorFp) && fs.statSync(mirrorFp).mtimeMs / 1000 >= job.startedAt - 1) {
+  // 완료는 파이프라인이 끝난 뒤에만 (2026-12-16): 크롤 중에 버킷 다시 받기(drain.gate)가 옛 mirror.json 을 새로 내려놓으면
+  //   수정 시각이 시작보다 늦어 옛 결과로 '완료'가 됐다 (운영 job_8ce51550f238)
+  if (job.exited && !job.failedRun && fs.existsSync(mirrorFp) && fs.statSync(mirrorFp).mtimeMs / 1000 >= job.startedAt - 1) {
     return {
       job_id: jobId, status: 'completed', progress_percent: 100,
       completed_at: fs.statSync(mirrorFp).mtimeMs / 1000,
+      ...(job.images ? { images: job.images } : {}),   // 2단계 크롤: 'pending' 이면 그림 일(자르기 · 404 확인)이 뒤에서 도는 중 — 끝나면 'done'
       result: { ...(readJson(mirrorFp) || {}), _qa: readJson(path.join(job.out, 'qa_report.json')) },
     };
   }
@@ -329,7 +388,8 @@ router.get('/healthz', (req, res) => res.json({
   firecrawl: !!process.env.FIRECRAWL_API_KEY,
 }));
 
-const PREV_FILES = ['mirror.json', 'final.json', 'pc.md', 'pc.html', 'pc_raw.html', 'pc_full.png', 'lgcom_full.jpg', 'progress.json', 'qa_report.json', 'components.json'];
+// source.json (2026-12-22): 다시 크롤이 실패하면 크롤 시각도 되돌린다 — 그대로 두면 옛 내용이 새로 크롤한 것으로 보였다
+const PREV_FILES = ['source.json', 'mirror.json', 'final.json', 'pc.md', 'pc.html', 'pc_raw.html', 'pc.raw.html', 'product.json', 'pc_full.png', 'lgcom_full.jpg', 'progress.json', 'qa_report.json', 'components.json'];
 const PREV = '.prev';   // 다시 크롤하는 동안 지난 결과를 두는 곳 (버킷에는 올리지 않음 — crawl-store EXCLUDE)
 function stashPrev(out) {
   const dir = path.join(out, PREV);
@@ -354,7 +414,8 @@ function settlePrev(out, ok) {
 }
 
 // 크롤 작업 등록 → { jobId, cached }. 캐시(mirror.json)가 있으면 파이프라인 없이 즉시 완료.
-function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0 } = {}) {
+// low: 뒤에서 미리 크롤 (precrawl.js, 2026-12-19) — lg.com 은 낮은 우선순위 줄로 · 끝난 뒤 lg.com 캡처 · 검토 준비는 하지 않는다 (CLIA_PRECRAWL_CAPTURE=1 이면 함)
+function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi = false, html = null, base = '', prio = 0, low = false, since = 0 } = {}) {
   url = cleanUrl(url);
   const slug = slugify(url);
   const out = path.join(OUT_DIR, slug);
@@ -368,6 +429,15 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
     }
   }
   if (html) force = true;
+  // since (2026-12-19): 재배포로 작업을 잃은 화면이 다시 보낸 '다시 크롤' — 그 사이(since 뒤) 이전 서버가 마친 결과가 있으면 그것을 쓴다 (같은 크롤을 두 번 하지 않게)
+  else if (force && since > 0) {
+    try { if (fs.statSync(path.join(out, 'mirror.json')).mtimeMs / 1000 >= since) force = false; } catch (_) {}
+  }
+  // lg.com 에서 사라진 제품 (lg-gone.js): 자동 다시 크롤(벌크 재시도 prio 1 · 미리 크롤 prio 2)은 lg.com 에 가지 않고 지난 결과로 — 사람이 누른 다시 크롤(prio 0)만 다시 본다
+  if (force && !html && (prio > 0 || low) && lgGone.read(slug) && fs.existsSync(path.join(out, 'mirror.json'))) {
+    console.log(`[crawl] ${slug}: lg.com 에서 사라진 제품 — 자동 다시 크롤 안 함 (지난 결과)`);
+    force = false;
+  }
   if (fs.existsSync(path.join(out, 'mirror.json')) && !force) {
     const jobId = 'cached_' + crypto.randomBytes(6).toString('hex');
     jobs.set(jobId, { url, slug, out, startedAt: 0, proc: null, exited: true });
@@ -379,7 +449,7 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   // 서버 전체 줄 (proc-slot.js, H18 — 2026-12-07): 크롤도 띄우기 전에 자리를 잡는다. 기다리는 동안은 '대기' —
   //   지난 결과는 띄우는 순간에 .prev 로 옮긴다 (줄에서 기다리는 동안 허브 목록 · 빌더에서 사라지지 않게)
   const jobId = 'job_' + crypto.randomBytes(6).toString('hex');
-  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true });
+  jobs.set(jobId, { url, slug, out, startedAt: Date.now() / 1000, queued: true, prio: Number.isInteger(prio) ? prio : 0, ...(low ? { low: true } : {}) });
   require('./proc-slot').run('crawl', () => new Promise((done) => {
     const job = jobs.get(jobId);
     job.queued = false;
@@ -396,8 +466,26 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
   return { jobId, cached: false };
 }
 
+// 재배포 직후 (2026-12-19 장혁님 「서버 머지와 상관없이 캡쳐 멈추거나 오류 나지 않게」): 이전 서버가 아직 크롤을 마무리 중이면
+//   끝난 뒤(그 결과를 버킷에서 다시 받은 뒤)에, 시작할 때 버킷을 받는 중이고 이 제품이 아직 없으면 받은 뒤에 시작한다 —
+//   같은 제품을 두 서버가 크롤하지 않고, 이미 크롤된 제품을 다시 크롤하지 않는다. 평소에는 바로 (버킷 표시 5초 캐시)
+async function settled(url) {
+  await require('./drain').waitPeer().catch(() => {});
+  if (!fs.existsSync(path.join(OUT_DIR, slugify(cleanUrl(url)), 'mirror.json'))) await store.whenPulled(3 * 60 * 1000);
+}
+async function needsSettle(url) {
+  if (!(await store.whenPulled(0)) && !fs.existsSync(path.join(OUT_DIR, slugify(cleanUrl(url)), 'mirror.json'))) return true;
+  return require('./drain').peerDraining().catch(() => false);
+}
+// 화면이 받은 작업 번호 → 실제 작업 (재배포 직후 기다렸다가 시작한 작업은 자리표시 번호가 실제 작업을 가리킨다)
+function realId(id) {
+  for (let i = 0, j = jobs.get(id); j && j.alias && i < 4; i++) { id = j.alias; j = jobs.get(id); }
+  return id;
+}
+
 // 크롤 후 완료까지 대기해 mirror(+_qa) 반환 — /api/pcg-vision 등 서버 내부용
 async function crawl(url, opts = {}) {
+  await settled(url);
   const { jobId } = startCrawl(url, opts);
   let deadline = Date.now() + 20 * 60 * 1000;
   while (Date.now() < deadline) {
@@ -440,18 +528,34 @@ function productSummary(slug) {
     crawled_at: src.crawled_at || fs.statSync(mirrorFp).mtimeMs / 1000,
     sections: (mirror.sections || []).length,
     gallery: (mirror._gallery || []).length,
+    ...productFields(slug),
+    ...goneField(slug),
   };
+}
+// 제품 정보 요약 (crawler-py/product_info.py 의 product.json) — 예전 크롤이라 파일이 없으면 빈 값 (다시 크롤하면 생긴다)
+function productFields(slug) {
+  const p = readJson(path.join(OUT_DIR, slug, 'product.json'));
+  if (!p) return {};
+  const o = { sku: p.sku, status: p.status, year: p.year, category: p.category, ean: p.ean, barcode_conflict: p.barcode_conflict || undefined };
+  return { info: Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) };
+}
+// lg.com 에서 사라진 제품 표시 (lg-gone.js) — { gone: { at, src } } 또는 없음
+function goneField(slug) {
+  const g = lgGone.read(slug);
+  return g ? { gone: { at: g.at, src: g.src } } : {};
 }
 
 router.get('/api/v1/products', auth, (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
   let dirs = [];
   try { dirs = fs.readdirSync(OUT_DIR, { withFileTypes: true }).filter((d) => d.isDirectory()); } catch {}
-  const list = dirs.map((d) => productSummary(d.name)).filter(Boolean)
+  const all = dirs.map((d) => productSummary(d.name)).filter(Boolean)
     .filter((p) => !country || p.country === country)
     .filter((p) => !req.authCorps || req.authCorps.includes(p.country))   // 담당 법인만 (auth/guard.js — 전체 법인 계정 · AUTH_MODE off 면 null)
     .sort((a, b) => b.crawled_at - a.crawled_at);
-  res.json({ count: list.length, products: list });
+  // lg.com 에서 사라진 제품은 목록에서 빼고 따로 (화면이 안내로 보여 준다 — lg-gone.js)
+  const list = all.filter((p) => !p.gone), gone = all.filter((p) => p.gone).sort((a, b) => b.gone.at - a.gone.at);
+  res.json({ count: list.length, products: list, gone });
 });
 
 // 크롤 제품 삭제 → 다시 크롤할 수 있게 (허브 목록의 삭제 버튼, 2026-11-05)
@@ -532,7 +636,7 @@ async function bucketMeta(e) {
   trashMetaCache.set(k, meta);
   return meta;
 }
-const crawlingNow = (slug) => [...jobs.values()].some((j) => j.slug === slug && (j.proc || j.queued) && !j.exited);
+const crawlingNow = (slug) => [...jobs.values()].some((j) => j.slug === slug && (((j.proc || j.queued) && !j.exited) || j.images === 'pending'));   // 2단계 그림 일도 — 페이지 생성은 끝난 미러로
 
 router.get('/api/v1/products-trash', auth, async (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
@@ -603,7 +707,7 @@ router.get('/api/v1/products/:slug', auth, (req, res) => {
   const sum = productSummary(slug);
   if (!sum) return res.status(404).json({ detail: 'product not found' });
   const mirror = readJson(path.join(OUT_DIR, slug, 'mirror.json')) || {};
-  res.json({ ...sum, geo: readJson(path.join(OUT_DIR, slug, 'geo.json')),
+  res.json({ ...sum, geo: readJson(path.join(OUT_DIR, slug, 'geo.json')), product: readJson(path.join(OUT_DIR, slug, 'product.json')),
     mirror: { ...mirror, _qa: readJson(path.join(OUT_DIR, slug, 'qa_report.json')) } });
 });
 
@@ -639,8 +743,8 @@ router.post('/api/v1/products/:slug/geo', auth, async (req, res) => {
   catch (e) { console.error('[geo]', slug, e.message); res.status(e.status || 500).json({ detail: e.message.slice(0, 300) }); }
 });
 
-router.post('/api/v1/crawl', auth, (req, res) => {
-  const { url, force_refresh = false, use_pro_model = false, full_ai = false, html = null } = req.body || {};
+router.post('/api/v1/crawl', auth, async (req, res) => {
+  const { url, force_refresh = false, use_pro_model = false, full_ai = false, html = null, since = 0 } = req.body || {};
   if (typeof url !== 'string' || !url.startsWith('http')) {
     return res.status(400).json({ detail: 'valid url required' });
   }
@@ -650,11 +754,28 @@ router.post('/api/v1/crawl', auth, (req, res) => {
     if (!tok || req.get('x-export-token') !== tok) return res.status(401).json({ detail: 'html requires x-export-token' });
     if (typeof html !== 'string' || html.length < 5000) return res.status(400).json({ detail: 'html too short' });
   }
-  const { jobId, cached } = startCrawl(cleanUrl(url), {
+  const opts = {
     force: !!force_refresh, pro: !!use_pro_model, fullAi: !!full_ai, geminiKey: req.get('x-gemini-api-key') || null,
-    html: html || null,
+    html: html || null, since: Number(since) > 0 ? Number(since) : 0,
     base: `${req.get('x-forwarded-proto') || req.protocol}://${req.get('host')}`,   // 자동 장면 이미지 주소 (PUBLIC_BASE_URL 우선)
-  });
+  };
+  // 재배포 직후 (settled): 바로 답하고(대기) 뒤에서 기다렸다가 시작한다 — 화면은 같은 번호로 진행을 조회한다
+  if (await needsSettle(url)) {
+    const u = cleanUrl(url), slug = slugify(u);
+    const joined = [...jobs.entries()].find(([, j]) => j.slug === slug && j.waiting);
+    if (joined) return res.status(202).json({ job_id: joined[0], status: 'queued', url: u, estimated_duration_seconds: 45 });
+    const holdId = 'job_' + crypto.randomBytes(6).toString('hex');
+    const hold = { url: u, slug, out: path.join(OUT_DIR, slug), startedAt: Date.now() / 1000, queued: true, waiting: true };
+    jobs.set(holdId, hold);
+    console.log(`[crawl] ${slug}: 재배포 직후 — 이전 서버 마무리 · 버킷 받기를 기다렸다가 시작 (${holdId})`);
+    settled(u).catch(() => {}).then(() => {
+      Object.assign(hold, { queued: false, waiting: false });   // 자기 자신에 합류하지 않게 먼저 푼다
+      try { hold.alias = startCrawl(u, opts).jobId; }
+      catch (e) { Object.assign(hold, { exited: true, failedRun: true, spawnError: e.message }); }
+    });
+    return res.status(202).json({ job_id: holdId, status: 'queued', url: u, estimated_duration_seconds: 45 });
+  }
+  const { jobId, cached } = startCrawl(cleanUrl(url), opts);
   if (cached) {
     return res.status(202).json({ job_id: jobId, status: 'completed', cached: true, url: cleanUrl(url),
       message: '기분석 캐시 존재 — /api/v1/jobs/{job_id} 로 결과 조회', estimated_duration_seconds: 0 });
@@ -676,7 +797,7 @@ router.get('/api/v1/jobs/:id/ebay-html', auth, async (req, res) => {
   if (snap.status !== 'completed') {
     return res.status(409).json({ detail: `job status=${snap.status} — 완료 후 호출하세요` });
   }
-  const job = jobs.get(req.params.id);
+  const job = jobs.get(realId(req.params.id));
   try { res.type('html').send(await renderEbayHtml(job.out, 'ebay', req.query.listing === '0' ? null : job.url)); }
   catch (e) { res.status(e.status || 500).json({ detail: e.message }); }
 });
@@ -763,6 +884,7 @@ router.get('/api/v1/jobs/:id/stream', (req, res) => {
   let last = -1, ticks = 0;
   const timer = setInterval(() => {
     const snap = snapshot(req.params.id);
+    if (!snap) { send('error', { error: 'job not found' }); return stop(); }   // 작업이 지워짐 (제품 삭제 · 다시 크롤) — 예전엔 여기서 서버 전체가 죽었다
     if (snap.status === 'completed') {
       send('complete', { redirect_url: `/api/v1/jobs/${req.params.id}` }); return stop();
     }
@@ -778,14 +900,21 @@ router.get('/api/v1/jobs/:id/stream', (req, res) => {
 });
 
 // 재배포 마무리 (drain.js): 돌고 있는 크롤(파이프라인 · 동영상 장면 고르기)이 끝날 때까지 이전 서버가 기다린다
-require('./drain').register({ name: 'crawl', pause: () => {}, busy: () => [...jobs.values()].filter((j) => (j.proc && !j.exited) || j.post).length });
+//   줄에서 차례를 기다리는 크롤도 센다 (2026-12-19) — 예전엔 빠져서, 다른 일 뒤에서 기다리던 크롤이 서버와 함께 사라졌다
+require('./drain').register({ name: 'crawl', pause: () => {}, busy: () => [...jobs.values()].filter((j) => (j.proc && !j.exited) || j.post || j.queued || j.images === 'pending').length });
 
 module.exports = router;
 module.exports.crawl = crawl;
 module.exports._prev = { stashPrev, settlePrev, PREV };
 module.exports.cleanUrl = cleanUrl;
 module.exports.slugify = slugify;
-module.exports.crawlingNow = crawlingNow;   // 다시 크롤 중이면 페이지 생성이 기다린다 (server.js /api/ebay-generate, H7)
+module.exports.crawlingNow = crawlingNow;
+// 미리 크롤(precrawl.js)이 사람의 크롤을 앞지르지 않게 — 사람이 띄운 크롤(대기 · 실행 · 마무리) 수 · 작업 상태
+module.exports.peopleCrawling = () => [...jobs.values()].filter((j) => !j.low && (j.queued || (j.proc && !j.exited) || j.post || j.images === 'pending')).length;
+module.exports.resolvePython = resolvePython;   // LG.com 제품 정보만 가져오기 (admin-lg.js)
+module.exports.CRAWLER_DIR = CRAWLER_DIR;
+module.exports.jobOf = (id) => jobs.get(id);
+module.exports.startCrawl = startCrawl;   // 다시 크롤 중이면 페이지 생성이 기다린다 (server.js /api/ebay-generate, H7)
 module.exports.stripNonContent = stripNonContent;
 module.exports.productSummary = productSummary;
 module.exports.countryOf = countryOf;   // 제품 등록하기: 행마다 URL 로 법인 (admin-imports.js)   // 벌크 엑셀 SKU 연결 (bulk-routes.js)

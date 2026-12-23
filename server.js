@@ -4,10 +4,13 @@ const express = require('express');
 // 아마존 A+ 텍스트 규정(® ™ * 등 특수부호 제거) — 아마존 산출 경로에서만 사용
 const cors = require('cors');
 const puppeteer = require('puppeteer');
+// PC · 모바일 짝 규칙 (shared/media-pair.js) — 크롤 페이지 안에서 쓰려고 원문 그대로 (2026-12-14)
+const MEDIA_PAIR_SRC = require('fs').readFileSync(require('path').join(__dirname, 'shared', 'media-pair.js'), 'utf8');
 
 const app = express();
 // file:// 포함 모든 origin 허용 (CORS)
 app.use(cors({ origin: (origin, cb) => cb(null, true), credentials: false }));
+app.use(require('./drain').middleware); // 재배포 (2026-12-19): 받고 있는 요청(파일 첨부 · 캡처 시작 등)을 마친 뒤에 서버가 끝난다
 app.use(express.json({ limit: '50mb' }));
 app.use(require('./staging').robots); // APP_ENV=staging: 모든 응답 X-Robots-Tag noindex · robots.txt Disallow (2026-12-03)
 app.use(require('./obs-proxy').rootFallback); // 서비스 워커 없는 브라우저에서도 빌더가 뜨게 OBS 요청을 /obs/… 로 (2026-12-18) — guard 앞
@@ -275,6 +278,8 @@ app.post('/api/analyze', async (req, res) => {
     }
 
     // ⑥ DOM 분석
+    // PC · 모바일 짝 규칙 한 곳 (shared/media-pair.js, 2026-12-14) — 페이지 안에서 window.CliaMediaPair 로 (CDP 평가라 페이지 CSP 와 무관)
+    await page.evaluate(MEDIA_PAIR_SRC).catch(() => {});
     const features = await page.evaluate(() => {
 
       // ── 헬퍼 함수 ──────────────────────────────────────
@@ -415,8 +420,10 @@ app.post('/api/analyze', async (req, res) => {
       //   - -M.jpg / _M.png / -m.webp 등 단일 문자 토큰
       //   - -mobile- / _mobile- / /mobile/ 등 명시적 키워드
       //   - -sp.jpg (일본식: smartphone)
+      const MP = window.CliaMediaPair;
       function isMobileUrlPattern(u) {
         if (!u) return false;
+        if (MP) return MP.deviceOf(u) === 'mobile';   // 기기 토큰이 이름 앞 · 중간 · 끝 어디에 있든 (Mv2 · M2 · _M-V · Mobile-3 …)
         return /[-_]M\.(jpe?g|png|webp|gif)(\?|$)/i.test(u)
             || /[-_]mobile([-_./])/i.test(u)
             || /\/mobile\//i.test(u)
@@ -425,8 +432,12 @@ app.post('/api/analyze', async (req, res) => {
 
       // 모바일 URL → 데스크톱 변형 추정 URL
       //   -M.jpg → -D.jpg, -mobile- → -desktop-, -sp.jpg → -pc.jpg
-      function guessDesktopUrl(u) {
+      function guessDesktopUrl(u, scope) {
         if (!u) return u;
+        if (MP) {   // 후보 여럿 중 같은 범위 DOM 에 실제로 있는 것 (없으면 첫 후보 — 부르는 쪽이 existsInDom 으로 다시 본다)
+          const c = MP.desktopGuesses(u);
+          return c.find((x) => existsInDom(x, scope)) || c[0] || u;
+        }
         return u
           .replace(/([-_])M(\.(jpe?g|png|webp|gif)(\?|$))/i, (m, sep, ext) => sep + 'D' + ext)
           .replace(/([-_])mobile([-_./])/gi, '$1desktop$2')
@@ -488,8 +499,8 @@ app.post('/api/analyze', async (req, res) => {
         if (fromSrcset) {
           // 모바일 패턴이면 데스크톱 변형이 같은 picture/parent 안에 존재하는지 확인 후 교체
           if (isMobileUrlPattern(fromSrcset)) {
-            const desk = guessDesktopUrl(fromSrcset);
             const scope = picture || img.closest('section, article, .component, .c-list__item, .c-floating-contents, .c-media-contents') || img.parentElement;
+            const desk = guessDesktopUrl(fromSrcset, scope);
             if (desk !== fromSrcset && existsInDom(desk, scope)) return desk;
           }
           return fromSrcset;
@@ -500,8 +511,8 @@ app.post('/api/analyze', async (req, res) => {
                         img.getAttribute('data-original') || img.getAttribute('data-lazy') || '';
         if (lazySrc && isSrcPlaceholder(img)) {
           if (isMobileUrlPattern(lazySrc)) {
-            const desk = guessDesktopUrl(lazySrc);
             const scope = picture || img.closest('section, article, .component') || img.parentElement;
+            const desk = guessDesktopUrl(lazySrc, scope);
             if (desk !== lazySrc && existsInDom(desk, scope)) return desk;
           }
           return abs(lazySrc);
@@ -511,8 +522,8 @@ app.post('/api/analyze', async (req, res) => {
         if (img.currentSrc && !isSrcPlaceholder(img)) {
           const cs = abs(img.currentSrc);
           if (isMobileUrlPattern(cs)) {
-            const desk = guessDesktopUrl(cs);
             const scope = picture || img.closest('section, article, .component') || img.parentElement;
+            const desk = guessDesktopUrl(cs, scope);
             if (desk !== cs && existsInDom(desk, scope)) return desk;
           }
           return cs;
@@ -523,8 +534,8 @@ app.post('/api/analyze', async (req, res) => {
         if (src && !isSrcPlaceholder(img)) {
           const sa = abs(src);
           if (isMobileUrlPattern(sa)) {
-            const desk = guessDesktopUrl(sa);
             const scope = picture || img.closest('section, article, .component') || img.parentElement;
+            const desk = guessDesktopUrl(sa, scope);
             if (desk !== sa && existsInDom(desk, scope)) return desk;
           }
           return sa;
@@ -2128,11 +2139,15 @@ app.post('/api/ebay-generate', async (req, res) => {
             args.push('--listing', lf);
           }
           // 비동기 실행 필수: 렌더러가 같은 서버의 /api/proxy-image 로 이미지를 받는다 (동기 실행이면 서버가 멈춰 응답 못 함)
-          await require('./proc-slot').run('build', () => new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000 },
+          // 마지막 그림 검사(content_gen/image_audit.py)가 그림을 이 서버의 사본으로 받는다 — 슬라이스 그리기와 같은 사본 (2026-12-14)
+          const env = { ...process.env, CLIA_IMAGE_CACHE: `http://127.0.0.1:${PORT}/api/v1/img-cache?url=` };
+          await require('./proc-slot').run('build', () => new Promise((resolve, reject) => require('child_process').execFile(py, args, { timeout: 120 * 1000, env },
             (err, _o, stderr) => (err ? reject(new Error(String(stderr || err.message))) : resolve()))), prio);
           const html = fs.readFileSync(path.join(slugDir, outName), 'utf8');
+          let audit = null;   // 그림 검사 보고 (뺀 그림 · Review 표시) — 검사하지 않은 매체는 없음
+          try { audit = JSON.parse(fs.readFileSync(path.join(slugDir, outName.replace(/\.html$/, '.audit.json')), 'utf8')); } catch (_) {}
           console.log(`[ebay-generate] CCG 빌더 렌더 완료 (${medium}, ${html.length} chars)`);
-          return res.json({ success: true, html, charCount: html.length, engine: 'ccg', medium, listingVersion: listing ? listing.v : null });
+          return res.json({ success: true, html, charCount: html.length, engine: 'ccg', medium, listingVersion: listing ? listing.v : null, ...(audit ? { audit } : {}) });
         }
         noCrawl = 'crawl has no page sections';   // 예전 방식 크롤 — 다시 크롤하면 된다
       }
@@ -2407,17 +2422,26 @@ ${sectionsHtml}
    이미지 프록시 (CORS 우회)
 ────────────────────────────────────────── */
 // 파이썬 크롤러(같은 서버)의 lg.com 요청 (2026-12-01): lg-fetch.js 의 Chrome 페이지로 — 이 서버 안에서만 (127.0.0.1)
-//   GET /api/v1/lg-fetch?url=&kind=html|image[&head=1] → 본문 그대로 + X-LG-Status · X-LG-Url · X-LG-Via
+//   GET /api/v1/lg-fetch?url=&kind=html|image[&head=1][&fc=0] → 본문 그대로 + X-LG-Status · X-LG-Url · X-LG-Via
 app.get('/api/v1/lg-fetch', async (req, res) => {
   const ip = String(req.socket.remoteAddress || '');
   if (!/^(::ffff:)?127\.0\.0\.1$|^::1$/.test(ip) || req.headers['x-forwarded-for']) return res.status(403).end();
   const lf = require('./lg-fetch'), url = String(req.query.url || '');
   if (!lf.isLg(url) || !/^https:\/\//.test(url)) return res.status(400).send('lg.com https only');
   try {
-    const r = req.query.kind === 'image' ? await lf.binary(url) : await lf.page(url, { headOnly: req.query.head === '1' });
+    // fc=0: Firecrawl 마지막 폴백 없이 (PDP 직접 1순위 — 파이프라인이 Firecrawl 을 따로 마지막에 부른다, 2026-12-14)
+    const low = req.query.low === '1';   // 미리 크롤 (CLIA_LG_LOW, 2026-12-19) — 낮은 우선순위 줄로
+    const r = req.query.kind === 'image' ? await lf.binary(url, { low }) : await lf.page(url, { headOnly: req.query.head === '1', fallback: req.query.fc !== '0', low });
+    // 페이지가 비거나 막히면 로그에 남긴다 (2026-12-19) — 운영 크롤이 「HTML too short (0 chars)」 로만 실패해 원인을 몰랐다
+    if (req.query.kind !== 'image' && req.query.head !== '1' && (r.statusCode !== 200 || !(r.html || '').length)) {
+      console.warn(`[lg-fetch] 페이지 못 받음 ${url} — lg ${r.statusCode || 0} · via ${r.via || '?'} · ${(r.html || '').length} chars${r.blocked ? ' · blocked' : ''}${r.session != null ? ' · session ' + r.session : ''}`);
+    }
     res.set({ 'X-LG-Status': String(r.statusCode || 0), 'X-LG-Url': encodeURI(r.url || url), 'X-LG-Via': r.via || '', 'Content-Type': r.contentType || 'application/octet-stream' });
     res.status(200).send(r.buf || Buffer.from(r.html || '', 'utf8'));
-  } catch (e) { res.status(502).send(String(e.message || e)); }
+  } catch (e) {
+    console.warn(`[lg-fetch] 오류 ${url} (${req.query.kind || 'html'}) — ${String(e.message || e).slice(0, 200)}`);
+    res.status(502).send(String(e.message || e));
+  }
 });
 // lg.com 속도 상한 (2026-12-14, lg-rate.js): 이 서버가 띄운 파이썬이 lg.com 에 보내기 전에 줄을 선다 — 숫자는 이 프로세스 하나가 센다
 //   POST /api/v1/lg-slot → { id } (자리를 받을 때까지 기다린다) · POST /api/v1/lg-slot/done { id, status, retryAfter } · 90초 안에 안 돌려주면 저절로 돌려받음
@@ -2433,18 +2457,19 @@ app.post('/api/v1/lg-slot', express.json({ limit: '4kb' }), async (req, res) => 
   res.on('close', () => { if (!res.writableEnded) ac.abort(); });
   let release;
   const lr = require('./lg-rate'), take = remote ? lr.acquireHere : lr.acquire;   // 다른 프로세스가 맡긴 것은 이 서버의 줄에서 (다시 넘기지 않는다)
-  try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal }); }
+  try { release = await take({ low: !!(req.body && req.body.low), high: !!(req.body && req.body.high), signal: ac.signal,
+    remote, other: remote && !(req.body && req.body.drain) }); }   // other: 스테이징 — 운영 요청이 먼저 (2026-12-22). drain: 재배포 중 이전 운영 서버는 운영과 같은 줄
   catch (e) { if (e.aborted) return; throw e; }   // low: 디자이너 앱 카탈로그가 시킨 요청 (catalog.js → lg_worker.py) · high: 벌크 Check (2026-12-18)
   const id = String(++lgSlotSeq), t = setTimeout(() => { if (lgSlots.delete(id)) release(); }, 90000);
   if (t.unref) t.unref();
-  lgSlots.set(id, (status, ra) => { clearTimeout(t); release(status, ra); });
+  lgSlots.set(id, (status, ra, url) => { clearTimeout(t); release(status, ra, url); });
   if (req.socket.destroyed) { lgSlots.get(id)(); lgSlots.delete(id); return; }   // 기다리다 끊긴 요청: 자리를 바로 돌려준다
   res.json({ id });
 });
 app.post('/api/v1/lg-slot/done', express.json({ limit: '4kb' }), (req, res) => {
   if (!localOnly(req) && !gateReq(req)) return res.status(403).end();
   const b = req.body || {}, f = lgSlots.get(String(b.id || ''));
-  if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter)); }
+  if (f) { lgSlots.delete(String(b.id)); f(b.status == null ? null : +b.status, b.retryAfter == null ? null : String(b.retryAfter), b.url ? String(b.url) : null); }
   res.json({ ok: !!f });
 });
 app.get('/api/v1/lg-slot/stats', (req, res) => { if (!localOnly(req)) return res.status(403).end(); res.json(require('./lg-rate').stats()); });
@@ -2623,6 +2648,7 @@ function renderSlicesPy(body) {
         fs.rmSync(zipPath, { force: true });
         return reject(new Error(meta.error || (err.trim().split('\n').pop() || `slices exited ${code}`)));
       }
+      if (body.docOnly === true) { fs.rmSync(zipPath, { force: true }); return resolve({ meta, buf: null }); }   // 찍은 문서만 (doc.json 채우기) — ZIP 없음
       try { resolve({ meta, buf: fs.readFileSync(zipPath) }); } catch (e) { reject(e); }
       finally { fs.rmSync(zipPath, { force: true }); }
     });
@@ -2659,15 +2685,8 @@ app.post('/api/v1/slice-html', async (req, res) => {
   if (typeof rawHtml !== 'string' || !rawHtml) return res.status(400).json({ error: 'html required' });
   // 편집 화면용 동영상 표시(data-video-src, 동영상 장면 고르기)는 그림에 영향이 없다 — 빼고 해시해야
   // 같은 컨텐츠가 표시 유무에 따라 다른 주소(새 슬라이스 묶음)로 갈라지지 않는다
-  const html = rawHtml.replace(/\s+data-video-src="[^"]*"/gi, '');
-  const med = /^[a-z_]+$/.test(medium) ? medium : 'shopee_lazada';
-  // rev: 같은 HTML 이라도 자르기 규칙이 바뀐 것만 새로 그리게 하는 선택 값 (없으면 기존 해시 그대로)
-  const rv = /^[\w.-]{1,20}$/.test(String(rev)) ? `|${rev}` : '';
-  // 해시 판(v): Shopee·Lazada 는 자르기 규칙이 바뀐 v2 → v3(11/28 글자 줄 보호), 그 밖의 매체는 원본과 같은 v1 (원본 서버가 만든 슬라이스 주소 그대로)
-  const ver = med === 'shopee_lazada' ? 'v3' : 'v1';   // v3 (2026-11-28): 글자 줄 가운데도 자르지 않음 · 이미지 위 끝 1px 남던 것 — slices.py
-  const gallery = review === true && Array.isArray(reviewGallery) ? [...new Set(reviewGallery.filter(x => typeof x === 'string'))].sort() : [];
-  const reviewKey = review === true ? '|pdp-authoritative-v4|' + JSON.stringify(gallery) : '';
-  const key = `${ver}|${med}|${html}${rv}${reviewKey}`;
+  // 해시 열쇠는 slice-pick.js sliceKey 한 곳 (doc.json 채우기 slice-doc-backfill.js 도 같은 열쇠로 묶음을 찾는다)
+  const { html, med, rv, ver, gallery, reviewKey, key } = require('./slice-pick').sliceKey({ html: rawHtml, medium, rev, review, reviewGallery });
   let hash = crypto.createHash('sha1').update(key).digest('hex').slice(0, 20);
   let dir = path.join(SLICE_CACHE, hash);
   // 그려 둔 묶음: 로컬 → 버킷 (재배포 뒤 로컬 캐시가 비어 있어도 버킷에 같은 묶음이 있으면 다시 그리지 않는다 — 이미지는 /media/slices 가 버킷에서 가져옴)
@@ -2734,6 +2753,7 @@ app.post('/api/v1/slice-html', async (req, res) => {
                   console.warn('[slice-html] 버킷 업로드 실패', im.file, e.message));
               }
             }));
+            if (fs.existsSync(path.join(target, 'doc.json'))) await sliceStore.putBuffer(`media-slices/${h}/doc.json`, fs.readFileSync(path.join(target, 'doc.json')), 'application/json').catch(() => {});   // 찍은 문서 (하나씩 보기 HTML)
             await sliceStore.putBuffer(`media-slices/${h}/manifest.json`, fs.readFileSync(path.join(target, 'manifest.json')), 'application/json').catch(() => {});
             return m;
           } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -3070,6 +3090,8 @@ app.get('/media/bundles/:id/:file', async (req, res) => {
 ────────────────────────────────────────── */
 const FULLSHOT_DIR = require('path').join(__dirname, 'media-cache', 'fullshot');
 const fullshotJobs = new Map();   // key → { status, error }
+// 재배포 (2026-12-19): 찍고 있는 캡처는 이전 서버가 마치고(버킷에 올리고) 끝낸다 — 예전엔 기다리지 않아 캡처가 사라지고 새 서버에서 처음부터 다시 찍었다
+require('./drain').register({ name: 'fullshot', pause: () => {}, busy: () => [...fullshotJobs.values()].filter((j) => j.status === 'pending').length });
 const fullshotKey = (url) => require('crypto').createHash('sha1').update(String(url).trim().replace(/\/+$/, '').toLowerCase()).digest('hex').slice(0, 20);
 const isLgUrl = (u) => typeof u === 'string' && /^https:\/\/(www\.)?lg\.com\//i.test(u.trim());
 
@@ -3087,10 +3109,11 @@ async function fullshotReady(key) {
 }
 
 // 캡처 기록 (2026-11-24): media-cache/fullshot/<key>.json (버킷 media-fullshot/<key>.json) { url, final, at, via, gone?, error? }
-//   gone: 제품 페이지가 없어 lg.com 이 홈 등으로 보냄(단종 · 번들) → 7일 동안 다시 찍지 않고 「없음」으로 답한다 (force 면 다시).
+//   gone: 제품 페이지가 없어 lg.com 이 홈 등으로 보냄(단종 · 번들) → 다시 찍지 않고 「없음」으로 답한다 (force 면 다시).
+//   기한 없음 (2026-12-19 사용자 결정): 예전에는 7일 뒤 판정을 버렸다. 이제는 검토 화면이 마지막 판정 날짜를 보여 주고,
+//   2주가 지나면 「오늘 다시 확인」을 안내한다 — 사람이 누를 때만 lg.com 을 다시 본다 (뒤에서 저절로 부르지 않음).
 //   기록이 없는 예전 캡처는 verify(찍지 않고 주소만 확인, 4초)로 홈 화면을 찍은 것인지 본다.
 const fullshotMetaCache = new Map();   // key → { m: 기록|null, t }
-const GONE_MS = 7 * 24 * 3600 * 1000;
 async function fullshotMeta(key) {
   const fs = require('fs'), path = require('path');
   const fp = path.join(FULLSHOT_DIR, `${key}.json`);
@@ -3108,12 +3131,20 @@ function putFullshotMeta(key, m) {
   fs.mkdirSync(FULLSHOT_DIR, { recursive: true });
   fs.writeFileSync(path.join(FULLSHOT_DIR, `${key}.json`), JSON.stringify(m));
   fullshotMetaCache.delete(key);
-  sliceStore.putBuffer(`media-fullshot/${key}.json`, Buffer.from(JSON.stringify(m)), 'application/json').catch((e) => console.warn('[fullshot] 기록 버킷 업로드 실패', e.message));
+  require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.json`, Buffer.from(JSON.stringify(m)), 'application/json').catch((e) => console.warn('[fullshot] 기록 버킷 업로드 실패', e.message)));
+  // lg.com 에서 사라진 제품 표시 (lg-gone.js, 2026-12-19): 캡처가 「제품 페이지 없음」이면 남기고, 제품 페이지를 찍으면 캡처가 남긴 표시를 지운다
+  try {
+    if (m && m.url) {
+      const cr = require('./crawler-routes'), slug = cr.slugify(cr.cleanUrl(m.url));
+      if (isGone(m)) require('./lg-gone').mark(slug, { src: 'capture', why: m.error || 'lg.com capture: no product page', final: m.final || '' });
+      else if (!m.gone && !m.error) require('./lg-gone').clear(slug, 'capture');
+    }
+  } catch (e) { console.warn('[lg-gone] 캡처 기록', e.message); }
 }
 // 카테고리만 옮긴 제품(주소 마지막 부분 = 모델이 같음)은 없어진 것이 아니다 — 예전 판단 기록도 이렇게 다시 본다
 const lastSeg = (u) => String(u || '').replace(/[?#].*$/, '').replace(/\/+$/, '').toLowerCase().split('/').pop();
 const movedOnly = (m) => !!(m && m.final && m.url && lastSeg(m.final) === lastSeg(m.url) && (String(m.final).match(/\//g) || []).length >= 5);
-const isGone = (m) => !!(m && m.gone && !movedOnly(m) && Date.now() - (m.at || 0) < GONE_MS);
+const isGone = (m) => !!(m && m.gone && !movedOnly(m));
 // 캡처 작업자 (2026-11-24): crawler-py/fullshot_worker.py 를 한 번 띄워 두고 Chrome 하나 + 탭으로 캡처한다.
 //   예전에는 캡처마다 python + Chrome 을 새로 띄워, 동시에 여럿이면 프로세스 · 스레드가 모자랐다 (can't start new thread · Target crashed).
 //   작업자가 죽으면 기다리던 캡처는 실패로 돌려주고(미리 준비가 5분 뒤 다시) 다음 캡처 때 새로 띄운다.
@@ -3129,7 +3160,7 @@ function fsPython() {
 function fsWorkerProc() {
   if (fsWorker) return fsWorker;
   const { crawlerDir, py } = fsPython();
-  const w = require('child_process').spawn(py, ['fullshot_worker.py'], { cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  const w = require('child_process').spawn(py, ['fullshot_worker.py'], { cwd: crawlerDir, env: { ...process.env, PYTHONIOENCODING: 'utf-8', CLIA_IMAGE_FRESH: `http://127.0.0.1:${PORT}/api/v1/img-cache/fresh?url=` } });
   let buf = '';
   w.stdout.on('data', (d) => {
     buf += d;
@@ -3179,14 +3210,14 @@ function fsRun(job, timeoutMs = 180 * 1000) {
 process.on('exit', () => { try { fsWorker && fsWorker.kill('SIGTERM'); } catch (_) {} });
 
 // 찍지 않고 주소만 확인 (예전 캡처) — 제품 페이지면 기록만 남기고, 홈으로 넘어가면 gone
-function verifyFullshot(url, key) {
+function verifyFullshot(url, key, high = false) {   // high: 사람이 기다림 → lg-rate high 줄 (2026-12-18)
   const fs = require('fs'), path = require('path');
   const crawlerDir = path.join(__dirname, 'crawler-py');
   const venvPy = path.join(crawlerDir, '.venv', 'bin', 'python');
   const py = process.env.CRAWLER_PYTHON || (fs.existsSync(venvPy) ? venvPy : 'python3');
   fullshotJobs.set(key, { status: 'pending', verify: true });
   void py; void crawlerDir;
-  fsRun({ op: 'check', url: url.trim() }, 90 * 1000).then(({ meta: d }) => {
+  fsRun({ op: 'check', url: url.trim(), ...(high ? { high: true } : {}) }, 90 * 1000).then(({ meta: d }) => {
     const err = d.error ? { message: d.error } : null;
     if (d.final) {
       putFullshotMeta(key, d.gone ? { url, final: d.final, at: Date.now(), gone: true, error: `lg.com 에 이 제품 페이지가 없음 → ${d.final} 로 넘어감`, via: 'check' }
@@ -3197,7 +3228,7 @@ function verifyFullshot(url, key) {
   });
 }
 
-function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음)
+function startFullshot(url, key, via = '', high = false, mark = '') {   // via 'direct': 직접 캡처만 (막히면 실패 — Firecrawl 유료 호출 없음) · high: 사람이 기다림 (2026-12-18)
   const fs = require('fs'), path = require('path');
   const { spawn } = require('child_process');
   const crawlerDir = path.join(__dirname, 'crawler-py');
@@ -3207,7 +3238,7 @@ function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만
   fs.mkdirSync(FULLSHOT_DIR, { recursive: true });
   fullshotJobs.set(key, { status: 'pending' });
   void spawn; void py; void crawlerDir;
-  fsRun({ op: 'capture', url: url.trim(), out: tmp, via: via === 'direct' || via === 'firecrawl' ? via : '' }, 3 * 60 * 1000).then(async ({ code, meta }) => {
+  fsRun({ op: 'capture', url: url.trim(), out: tmp, via: via === 'direct' || via === 'firecrawl' ? via : '', ...(high ? { high: true } : {}) }, 3 * 60 * 1000).then(async ({ code, meta }) => {
     const tmpBoxes = `${tmp}.boxes.json`;   // 이미지 위치 기록 (fullshot.py _save_boxes)
     if (code !== 0 || meta.error || !fs.existsSync(tmp)) {
       fs.rmSync(tmp, { force: true });
@@ -3228,13 +3259,15 @@ function startFullshot(url, key, via = '') {   // via 'direct': 직접 캡처만
         fs.writeFileSync(boxesAbs, JSON.stringify({ ...bx, jpg_bytes: fs.statSync(abs).size }));
         fs.rmSync(tmpBoxes, { force: true });
       } catch (_) { fs.renameSync(tmpBoxes, boxesAbs); }
-      sliceStore.putBuffer(`media-fullshot/${key}.boxes.json`, fs.readFileSync(boxesAbs), 'application/json').catch((e) => console.warn('[fullshot] 위치 기록 버킷 업로드 실패', e.message));
+      require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.boxes.json`, fs.readFileSync(boxesAbs), 'application/json').catch((e) => console.warn('[fullshot] 위치 기록 버킷 업로드 실패', e.message)));
     } else fs.rmSync(boxesAbs, { force: true });   // 새 캡처(Firecrawl 등)에 맞지 않는 예전 위치 기록은 지운다
-    putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs) });
+    putFullshotMeta(key, { url, final: meta.final || url, at: Date.now(), via: meta.via || '', boxes: fs.existsSync(boxesAbs), ...(mark ? { mark } : {}) });
+    // lg.com 화면에 기능 섹션이 없는 제품 — 캡처가 끝나면 바로 위치 기록으로 판단 (lg-visibility.js, 검토 준비 · 분석을 기다리지 않음 — 2026-12-19)
+    if (fs.existsSync(boxesAbs)) { try { require('./review').lgVisibilityFromShot(url, boxesAbs); } catch (e) { console.warn('[fullshot] 기능 섹션 확인 실패', e.message); } }
     fullshotJobs.set(key, { status: 'ready' });
     console.log(`[fullshot] ${url} → ${meta.width}x${meta.height} ${Math.round(meta.bytes / 1024)}KB ${meta.seconds}s`);
     require('./production/hooks').shot(url, { key, w: meta.width, h: meta.height, via: meta.via || '' });   // 제작 기록 (1b — 있는 채널 기록에만)
-    await sliceStore.putBuffer(`media-fullshot/${key}.jpg`, fs.readFileSync(abs), 'image/jpeg').catch((e) => console.warn('[fullshot] 버킷 업로드 실패', e.message));
+    await require('./drain').track(sliceStore.putBuffer(`media-fullshot/${key}.jpg`, fs.readFileSync(abs), 'image/jpeg').catch((e) => console.warn('[fullshot] 버킷 업로드 실패', e.message)));
   });
 }
 
@@ -3255,15 +3288,32 @@ async function fullshotStatus(url) {
   return { status: 'none', key };
 }
 
+// 크롤 단계 캡처: 페이지가 그대로면 있는 캡처를 둔다 (crawl-shot.js, 2026-12-22). 기록 · 파일을 못 읽으면 다시 찍는다
+async function sameShot(key, mark, slug) {
+  const fs = require('fs'), path = require('path');
+  try {
+    const fp = path.join(FULLSHOT_DIR, `${key}.boxes.json`);
+    const buf = fs.existsSync(fp) ? fs.readFileSync(fp) : await sliceStore.getBuffer(`media-fullshot/${key}.boxes.json`);
+    const mirror = JSON.parse(fs.readFileSync(path.join(__dirname, 'crawler-py', 'out', path.basename(String(slug)), 'mirror.json'), 'utf8'));
+    return require('./crawl-shot').decide({ mark, mirror, meta: await fullshotMeta(key), boxes: buf && JSON.parse(buf.toString('utf8')), bytes: fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size });
+  } catch (e) { return { keep: false, why: 'no record' }; }
+}
 app.post('/api/v1/fullshot', async (req, res) => {
   // force: 있는 캡처도 다시 찍는다 (검토·승인 화면 「다시 캡처」 — 지연 로드가 덜 찍힌 캡처. 새 캡처가 성공해야 바뀐다)
-  const { url, retry = false, force = false, via = '', verify = false } = req.body || {};
+  // bg: 미리 준비 · 크롤 단계 캡처 (아무도 기다리지 않음). 없으면 사람이 연 것 → lg.com 요청이 미리 준비 캡처보다 먼저 (lg-rate high 줄, 2026-12-18)
+  const { url, retry = false, force = false, via = '', verify = false, bg = false, mark = '', slug = '' } = req.body || {};
+  const high = !bg;
   if (!isLgUrl(url)) return res.status(400).json({ error: 'lg.com url required' });
   const st = await fullshotStatus(url);
   // verify: 기록 없는 예전 캡처의 주소만 확인 (찍지 않음)
-  if (verify && st.status === 'ready' && !st.verified) { verifyFullshot(url, st.key); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : ''); return res.json({ status: 'pending', key: st.key }); }
-  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : ''); return res.json({ status: 'pending', key: st.key }); }
+  if (verify && st.status === 'ready' && !st.verified) { verifyFullshot(url, st.key, high); return res.json({ status: 'pending', key: st.key }); }
+  let why;
+  if (force && mark && st.status === 'ready') {
+    const d = await sameShot(st.key, String(mark), slug); why = d.why;
+    if (d.keep) return res.json({ ...st, kept: true });
+  }
+  if (st.status === 'gone' && force) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high, String(mark || '')); return res.json({ status: 'pending', key: st.key, ...(why ? { why } : {}) }); }
+  if (st.status === 'none' || (st.status === 'error' && retry) || (force && st.status === 'ready')) { startFullshot(url, st.key, via === 'direct' || via === 'firecrawl' ? via : '', high, String(mark || '')); return res.json({ status: 'pending', key: st.key, ...(why ? { why } : {}) }); }
   res.json(st);
 });
 
@@ -3320,6 +3370,7 @@ app.listen(PORT, () => {
   console.log(`\n✅ A+ Content Generator Server`);
   console.log(`   http://localhost:${PORT}`);
   console.log(`   API Key: ${process.env.ANTHROPIC_API_KEY ? '✓ loaded' : '✗ missing'}\n`);
+  require('./drain').watchPeer();   // 재배포 겹침: 이전 서버가 있을 수 있는 동안 lg.com 속도 상한을 나눠 씀 (lg-rate.js)
   // 버킷에 보관된 크롤 결과를 로컬 폴더로 내려받는다 (서버는 바로 응답, 제품 목록은 받는 대로 채워짐)
   const store = require('./crawl-store');
   if (store.enabled()) {

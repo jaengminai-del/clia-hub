@@ -51,7 +51,10 @@ STEALTH = """() => {
   const q = window.navigator.permissions.query;
   window.navigator.permissions.query = (p) => p.name === 'notifications' ? Promise.resolve({ state: 'denied' }) : q(p);
 }"""
-BLOCKED_REQUESTS = ["genesys", "liveperson", "salesforceliveagent", "adobe-privacy", "chatbot", "proactive-chat"]
+# 채팅 · 추적. 추적은 화면에 아무것도 그리지 않는데 페이지마다 lg.com 요청 20개쯤을 써서 자리(초당 8)를 먹었다 (2026-12-18 실측):
+#   sst.lg.com/g/collect (서버 쪽 GA) · /p8qqb33/ · /tz2tlz5/ (lg.com 안의 GTM · 광고 전환 프록시)
+BLOCKED_REQUESTS = ["genesys", "liveperson", "salesforceliveagent", "adobe-privacy", "chatbot", "proactive-chat",
+                    "sst.lg.com/", "lg.com/p8qqb33/", "lg.com/tz2tlz5/", "googletagmanager.com", "google-analytics.com", "doubleclick.net"]
 BROWSER_ARGS = ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--disable-background-networking",
                 "--disable-sync", "--disable-translate", "--disable-default-apps", "--disable-blink-features=AutomationControlled"]
 
@@ -244,17 +247,20 @@ def capture_firecrawl(url: str, out: Path, width: int = 960, quality: int = 80) 
     for _ in range(23):
         actions += [{"type": "scroll", "direction": "down"}, {"type": "wait", "milliseconds": 350}]
     actions += [{"type": "executeJavascript", "script": "window.scrollTo(0,0);"}, {"type": "wait", "milliseconds": 1000}]
-    actions = actions[:48] + actions[-2:] if len(actions) > 50 else actions
-    r = requests.post("https://api.firecrawl.dev/v1/scrape", headers={"Authorization": f"Bearer {key}"}, timeout=180,
-                      json={"url": url, "formats": ["screenshot@fullPage"], "onlyMainContent": False,
-                            "waitFor": 3000, "timeout": 120000, "actions": actions})
-    j = r.json()
-    if not (r.ok and j.get("success") and (j.get("data") or {}).get("screenshot")):
-        raise RuntimeError(f"Firecrawl 캡처 실패: {str(j)[:200]}")
-    final = ((j["data"].get("metadata") or {}).get("url") or "")
+    import firecrawl_v2   # v2 (2026-12-20 — /v1/scrape 는 없어짐)
+    try:
+        data = firecrawl_v2.scrape(url, ["screenshot@fullPage"], key=key, wait_for=3000, timeout_ms=120000, actions=actions)
+    except RuntimeError as e:
+        raise RuntimeError(f"Firecrawl 캡처 실패: {e}")
+    st = firecrawl_v2.status_of(data)
+    if st in (404, 410):   # lg.com 에 이 제품 페이지가 없음 (사라진 제품 — lg-gone.js)
+        raise Gone(f"lg.com {st} — 이 제품 페이지가 없음")
+    if not data.get("screenshot"):
+        raise RuntimeError(f"Firecrawl 캡처 실패: 캡처 없음 (lg {st})")
+    final = ((data.get("metadata") or {}).get("url") or "")
     if final and not same_page(final, url):
         raise Gone(gone_message(final))
-    shot = j["data"]["screenshot"]
+    shot = data["screenshot"]
     data = requests.get(shot, timeout=60).content if shot.startswith("http") else \
         __import__("base64").b64decode(shot.split(",", 1)[-1])
     im = Image.open(io.BytesIO(data)).convert("RGB")

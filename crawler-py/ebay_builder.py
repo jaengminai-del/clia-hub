@@ -18,6 +18,7 @@ import json
 import webbrowser
 from pathlib import Path
 
+import content_gen
 from content_gen import generate, assert_no_active_content  # noqa: F401  (assert_* 는 하위 호환용 재노출)
 
 
@@ -51,6 +52,12 @@ def main():
     listing = json.loads(Path(args.listing).read_text(encoding="utf-8")) if args.listing else None
     output_file.write_text(build_ebay_html(mirror, fragment=args.fragment, medium=args.medium, listing=listing, map_sections=args.map_sections), encoding="utf-8")
     print(f"✓ eBay HTML 생성 완료: {output_file}")
+    # 마지막 그림 검사 보고 (content_gen.image_audit) — 서버가 읽어 벌크 Review 표시에 쓴다. 검사를 안 했으면 지난 보고를 지운다
+    audit_file = output_file.with_suffix(".audit.json")
+    if content_gen.LAST_AUDIT is not None:
+        audit_file.write_text(json.dumps(content_gen.LAST_AUDIT, ensure_ascii=False), encoding="utf-8")
+    elif audit_file.exists():
+        audit_file.unlink()
 
     component_summary = mirror.get("_component_summary", {})
     if component_summary:

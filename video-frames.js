@@ -43,17 +43,17 @@ const allowed = (url) => { try { const u = new URL(url); return /^https?:$/.test
 const run = (cmd, args) => new Promise((resolve, reject) =>
   execFile(cmd, args, { timeout: 120 * 1000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => (err ? reject(new Error(String(stderr || err.message).slice(-300))) : resolve(String(stdout)))));
 
-async function download(url, dest, redirects = 0) {
+async function download(url, dest, redirects = 0, high = false) {   // high: 사람이 빌더 열리기를 기다림 → lg-rate 높은 줄 (2026-12-19)
   // lg.com · lge.com 에 가는 한 번마다 서버 하나의 초당 상한 안에서 (2026-12-14, lg-rate.js). 응답 머리를 받으면 자리를 돌려준다
   const lr = require('./lg-rate');
-  const release = lr.isLgHost(url) ? await lr.acquire() : () => {};
+  const release = lr.isLgHost(url) ? await lr.acquire({ high }) : () => {};
   return new Promise((resolve, reject) => {
     const lib = url.startsWith('https:') ? require('https') : require('http');
     const req = lib.get(url, { headers: { ...require('./lg-fetch').headersFor('video'), 'sec-fetch-dest': 'video', Accept: '*/*' }, timeout: 60000 }, (res) => {   // Chrome 과 같은 머리 (2026-12-01)
       release(res.statusCode, res.headers['retry-after']);
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) {
         res.resume();
-        return resolve(download(new URL(res.headers.location, url).href, dest, redirects + 1));
+        return resolve(download(new URL(res.headers.location, url).href, dest, redirects + 1, high));
       }
       if (res.statusCode !== 200) { res.resume(); return reject(new Error(`video HTTP ${res.statusCode}`)); }
       const tmp = `${dest}.part-${process.pid}`;
@@ -72,14 +72,14 @@ async function download(url, dest, redirects = 0) {
 
 const pending = new Map();
 // 동영상 사본 (한 번 받으면 재사용, 같은 동영상 동시 요청은 하나로)
-function ensureVideo(url) {
+function ensureVideo(url, high = false) {
   const vh = vhash(url);
   const dest = path.join(VIDEO_DIR, `${vh}${path.extname(new URL(url).pathname).toLowerCase() || '.mp4'}`);
   if (fs.existsSync(dest)) return Promise.resolve({ vh, file: dest });
   if (!pending.has(vh)) {
     fs.mkdirSync(VIDEO_DIR, { recursive: true });
     // 직접(Chrome 머리)이 막히면 마지막으로 Firecrawl (lg-fetch.js 와 같은 규칙, LG_FIRECRAWL_FALLBACK=0 이면 끔)
-    pending.set(vh, download(url, dest).catch(async (e) => {
+    pending.set(vh, download(url, dest, 0, high).catch(async (e) => {
       const lf = require('./lg-fetch');
       if (process.env.LG_FIRECRAWL_FALLBACK === '0' || !process.env.FIRECRAWL_API_KEY) throw e;
       const r = await lf.firecrawl(url, 'image');
@@ -207,10 +207,10 @@ function sectionVideo(s) {
 }
 const posterOf = (s) => (s.media || []).find((m) => !isVideo(m) && m.role !== 'icon' && (m.pc_url || m.mobile_url || m.unified_url));
 
-async function isBlackPoster(url) {
+async function isBlackPoster(url, high = false) {
   if (!allowed(url)) return false;
   const dest = path.join(ROOT, 'posters', `${vhash(url)}${path.extname(new URL(url).pathname) || '.jpg'}`);
-  if (!fs.existsSync(dest)) { fs.mkdirSync(path.dirname(dest), { recursive: true }); await download(url, dest); }
+  if (!fs.existsSync(dest)) { fs.mkdirSync(path.dirname(dest), { recursive: true }); await download(url, dest, 0, high); }
   return (await pick('poster', dest)).black === true;
 }
 
@@ -288,7 +288,9 @@ async function chooseFrame(dir, video, src, t) {
  * outDir/mirror.json 의 동영상 섹션 중 포스터가 검은 화면이거나 없는 것에 자동 장면을 넣는다 → 바꾼 섹션 수.
  * base: 장면 이미지 공개 주소의 앞부분 (PUBLIC_BASE_URL 이 있으면 그것). 시간 예산(budgetMs)을 넘으면 남은 섹션은 그대로.
  */
-async function autoFrame(outDir, { base = '', budgetMs = 4 * 60 * 1000 } = {}) {
+const AUTO_FRAME_CONC = () => Math.max(1, Math.min(8, parseInt(process.env.AUTO_FRAME_CONC, 10) || 4));   // 함께 보는 섹션 수
+// high: 사람이 띄운 크롤 — 빌더가 이 단계를 기다린다 → lg.com 요청은 높은 줄 (2026-12-19, 운영에서 캡처 줄 뒤에서 364~637초)
+async function autoFrame(outDir, { base = '', budgetMs = 4 * 60 * 1000, high = false } = {}) {
   const fp = path.join(outDir, 'mirror.json');
   let mirror;
   try { mirror = JSON.parse(fs.readFileSync(fp, 'utf-8')); } catch (_) { return 0; }
@@ -296,24 +298,26 @@ async function autoFrame(outDir, { base = '', budgetMs = 4 * 60 * 1000 } = {}) {
   const root = (process.env.PUBLIC_BASE_URL || base || '').replace(/\/$/, '');
   if (!root) { console.warn('[auto-frame] 공개 주소를 몰라 건너뜀'); return 0; }
   const until = Date.now() + budgetMs;
-  let changed = 0;
-  for (const s of mirror.sections || []) {
-    if (Date.now() > until) { console.warn('[auto-frame] 시간 예산 초과 — 나머지 섹션은 그대로'); break; }
+  let changed = 0, over = false;
+  // 섹션 몇 개를 함께 (2026-12-19) — 하나씩이면 포스터 확인(그림 받기 + 파이썬) 17번이 줄지어 기다렸다 (운영 SG OLED83C6PSA: 364~637초).
+  //   lg.com 요청은 그대로 lg-rate 상한 안. 섹션마다 고치는 것은 그 섹션뿐이라 함께 돌려도 겹치지 않는다
+  const todo = (mirror.sections || []).filter((s) => { const v = sectionVideo(s); return v && allowed(v); });
+  let next = 0;
+  const one = async (s) => {
     const vid = sectionVideo(s);
-    if (!vid || !allowed(vid)) continue;
     const poster = posterOf(s);
     try {
       let reason = poster ? '' : 'missing';
       if (poster) {
         for (const u of new Set([poster.pc_url, poster.mobile_url, poster.unified_url].filter(Boolean))) {
-          if (await isBlackPoster(u)) { reason = 'black'; break; }
+          if (await isBlackPoster(u, high)) { reason = 'black'; break; }
         }
       }
-      if (!reason) continue;
-      const { vh, file } = await ensureVideo(vid);
+      if (!reason) return;
+      const { vh, file } = await ensureVideo(vid, high);
       const work = path.join(FRAME_DIR, vh, '_scan');
       const res = await pick('pick', file, work).finally(() => fs.rmSync(work, { recursive: true, force: true }));
-      if (!res.top || !res.top.length) continue;
+      if (!res.top || !res.top.length) return;
       const shots = [];
       for (const x of res.top) shots.push({ t: x.t, score: x.score, src: root + await frameAt(vh, file, x.t) });
       const auto = { reason, video: vid, t: shots[0].t, score: shots[0].score, alternatives: shots.slice(1) };
@@ -327,7 +331,13 @@ async function autoFrame(outDir, { base = '', budgetMs = 4 * 60 * 1000 } = {}) {
     } catch (e) {
       console.warn('[auto-frame]', path.basename(outDir), `#${s.order}`, e.message);
     }
-  }
+  };
+  await Promise.all(Array.from({ length: Math.min(AUTO_FRAME_CONC(), todo.length) }, async () => {
+    while (next < todo.length) {
+      if (Date.now() > until) { if (!over) console.warn('[auto-frame] 시간 예산 초과 — 나머지 섹션은 그대로'); over = true; return; }
+      await one(todo[next++]);
+    }
+  }));
   if (changed) {
     const tmp = `${fp}.auto-${process.pid}`;
     fs.writeFileSync(tmp, JSON.stringify(mirror, null, 2));
