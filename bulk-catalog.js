@@ -70,6 +70,7 @@ function productIndex() {
     const model = (segs[segs.length - 1] || '').replace(/\.html?$/i, '');
     const p = {
       slug: s.slug, url: s.url, country: s.country, title: s.title, thumb: s.thumb, crawled_at: s.crawled_at,
+      ...(s.gone ? { gone: s.gone } : {}),   // lg.com 에서 사라진 제품 (lg-gone.js) — 검토 목록 · 미리 준비가 뺀다. 벌크 SKU 연결은 그대로 (지난 결과로)
       model: model.toUpperCase(),
       cat: (CAT.find(([r]) => r.test(s.url)) || [0, titleCase(segs[1])])[1],
       sub: titleCase(segs[segs.length - 2] || segs[1]),
@@ -85,11 +86,15 @@ function productIndex() {
 }
 
 // SKU → 모델 키 후보: "OLED65G6PSA.ATM" → OLED65G6PSA, 묶음 "A+B" 는 각각
-function skuKeys(sku) {
+// has(key): 그 모델의 페이지 · 제품이 있는지 (2026-12-22). "OLED42C6PSA.GRAB" 처럼 사은품 · 묶음을 뜻하는 접미사에 전용 페이지
+//   (oled42c6psa-grab)가 있으면 그 키만 쓴다 — 예전에는 기본 모델(oled42c6psa)에 붙어 묶음 내용이 빠졌다. 전용 페이지가 없으면(.ATM 등) 예전 그대로
+function skuKeys(sku, has) {
   const out = [];
   for (const part of String(sku || '').split(/\s*[+&,|/]\s*|\s+and\s+/i)) {
     const p = part.trim().toUpperCase();
     if (!p) continue;
+    const seg = p.split('.'), own = has && seg[1] ? norm(seg[0] + seg[1]) : '';
+    if (own.length >= 4 && has(own)) { out.push(own); continue; }
     out.push(norm(p.split(/[.\s_]/)[0]), norm(p));
   }
   return [...new Set(out.filter((k) => k.length >= 4))];
@@ -101,7 +106,7 @@ function matchRow({ sku, parentSku, name }, idx) {
   const hit = new Set();
   let by = '';
   for (const s of parts) {
-    for (const k of skuKeys(s)) {
+    for (const k of skuKeys(s, (x) => idx.byModel.has(x))) {
       if (idx.byModel.has(k)) { idx.byModel.get(k).forEach((x) => hit.add(x)); by = 'sku'; continue; }
       // 끝에 붙은 suffix 를 점 없이 쓴 경우 (OLED65G6PSAATM): 가장 긴 모델명이 앞에 오는 것
       let best = '';

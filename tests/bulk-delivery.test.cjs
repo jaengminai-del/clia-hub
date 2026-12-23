@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fakeResend = require('./helpers/fake-resend.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -74,13 +75,10 @@ test('mixed, legacy and reviewed workbooks share the email and API guard, root s
   const api = base + '/api/v1/bulk/jobs/' + j.id;
   const fileName = 'result-' + j.id + '.xlsx';
   const staticUrl = base + '/media-cache/bulk/' + j.id + '/' + fileName;
-  const mail = t.mock.method(global, 'fetch', async (url) => {
-    assert.equal(url, 'https://api.resend.com/emails');
-    return new Response(null, { status: 202 });
-  });
+  const sentMails = fakeResend(t);   // 스테이징은 Resend (bulk-jobs.js resend) — 가짜 전송
   const send = async () => {
-    await jobs._sendMail(j, 'test@example.test', 'test-placeholder', 'test@example.test');
-    return JSON.parse(mail.mock.calls.at(-1).arguments[1].body);
+    await jobs._sendMail(j, 'test@example.test');
+    return sentMails.at(-1);
   };
   assert.ok(fs.existsSync(path.join(root, fileName)));
   assert.equal((await request(staticUrl)).status, 404);
@@ -256,9 +254,12 @@ test('two manual retries serialize the texts and workbook while blocking same-ro
   const wb = await xlsx.load(bytes);
   for (const it of j.items) {
     const actual = wb.sheets[0].rows.get(it.row).get(1);
-    assert.equal(actual, 'https://example.test/fixture/' + it.slug + '.jpg');
+    // lg.com/sg 주소라 SG — 엑셀 원래 글을 그대로 두고 이미지 주소만 붙인다 (bulk-shopee.compose)
+    const base = await jobs._baseOf(j, it);
+    assert.equal(base, it.slug === 'alpha' ? 'Alpha input' : 'Beta input');
+    assert.equal(actual, require('../bulk-shopee').compose(base, ['https://example.test/fixture/' + it.slug + '.jpg']).text);
     assert.equal(it.checkedContentDigest, hash(actual));
-    assert.equal(approvals.status(it.slug).hashes.shopee, render(actual).hash);
+    assert.equal(approvals.status(it.slug).hashes.shopee, render('https://example.test/fixture/' + it.slug + '.jpg').hash);   // 승인은 이미지 묶음 기준
   }
 });
 
@@ -340,13 +341,10 @@ test('component rejection revokes an otherwise confirmed bundle for API and mail
   const base = await serve(t, j);
   const endpoint = base + '/jobs/' + j.id + '/file';
   const request = global.fetch;
-  const mail = t.mock.method(global, 'fetch', async url => {
-    assert.equal(url, 'https://api.resend.com/emails');
-    return new Response(null, { status: 202 });
-  });
+  const sentMails = fakeResend(t);   // 스테이징은 Resend (bulk-jobs.js resend) — 가짜 전송
   const send = async () => {
-    await jobs._sendMail(j, 'test@example.test', 'test-placeholder', 'test@example.test');
-    return JSON.parse(mail.mock.calls.at(-1).arguments[1].body);
+    await jobs._sendMail(j, 'test@example.test');
+    return sentMails.at(-1);
   };
   assert.equal((await request(endpoint)).status, 200);
   assert.equal(xlsxOf(await send()).length, 1);
@@ -436,8 +434,87 @@ test('self-approval is recorded: a maker approving their own job writes self:tru
   assert.equal((await jobs.checkAction(j, [2], 'ok', 'Maker', false, reviewed(j.items), { via: 'direct', self: true, actor: 'u_maker' })).ok, true);
   assert.equal(approvals.status('alpha').self, true);
   assert.equal(j.items[0].checkedSelf, true);
-  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Maker', false, null, {})).status, 409, 'approved rows are not "removed"');
+  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Maker', false, null, {})).ok, true, 'an approval can be undone (2026-12-10)');
+  assert.equal(j.items[0].check, null);
+  assert.equal(approvals.status('alpha').status, 'pending');
   assert.equal((await jobs.checkAction(j, [3], 'ok', 'Other', false, reviewed(j.items), { via: 'direct', actor: 'u_other' })).ok, true);
   assert.equal(approvals.status('beta').self, undefined);
   assert.equal(j.items[1].checkedSelf, undefined);
+});
+
+test('undo (2026-12-10): approved · changes requested · removed all go back to Pending; the request is withdrawn; download locks again; pending rows have nothing to undo', async t => {
+  const { j, texts } = await fixture(t);
+  await jobs._writeResult(j, texts);
+  const approvals = require('../approvals'), log = require('../review-log');
+  assert.equal((await jobs.checkAction(j, [2, 3], 'ok', 'Lee', false, reviewed(j.items), { via: 'direct' })).ok, true);
+  assert.equal((await jobs.deliver(j)).error, undefined, 'all approved: downloads');
+  // 승인 되돌리기 → Pending · 승인 기록을 거둠 · 받기가 다시 잠김
+  assert.equal((await jobs.checkAction(j, [2], 'undo', 'Lee', false, null, { org: 'LGE TH' })).ok, true);
+  assert.equal(j.items[0].check, null);
+  assert.equal(j.items[0].checkedBy, undefined);
+  assert.equal(approvals.status('alpha').status, 'pending');
+  assert.equal(approvals.status('beta').status, 'approved', 'the other product keeps its approval');
+  assert.equal((await jobs.deliver(j)).status, 409, 'download locks again');
+  assert.equal(jobs.jobView(j).items.filter(x => x.check === 'ok').length, 1);
+  // 수정 요청 되돌리기 = 요청 철회: 행에서 요청 내용이 지워지고(에디터 할 일에서 빠짐) 결정 기록에는 남는다
+  assert.equal((await jobs.checkAction(j, [3], 'changes', 'Lee', false, null, { comment: 'Fix the title', via: 'direct' })).ok, true);
+  assert.equal(approvals.status('beta').status, 'changes_requested');
+  assert.equal((await jobs.checkAction(j, [3], 'undo', 'Lee', false, null, {})).ok, true);
+  assert.equal(j.items[1].check, null);
+  assert.equal(j.items[1].change, undefined);
+  assert.equal(approvals.status('beta').status, 'pending');
+  // 빼기 되돌리기
+  assert.equal((await jobs.checkAction(j, [3], 'remove', 'Lee', false, null, {})).ok, true);
+  assert.equal((await jobs.checkAction(j, [3], 'undo', 'Lee', false, null, {})).ok, true);
+  assert.equal(j.items[1].check, null);
+  // 정하지 않은 것은 되돌릴 것이 없다
+  const no = await jobs.checkAction(j, [2], 'undo', 'Lee', false, null, {});
+  assert.deepEqual([no.status, no.code], [409, 'not_decided']);
+  // History: 요청 내용과 「되돌림」 줄 (이름 · 소속)
+  await new Promise(r => setTimeout(r, 50));
+  const evs = (await log.forJob(j.id)).filter(x => x.action === 'restore' || x.action === 'request_changes');
+  assert.ok(evs.some(x => x.action === 'request_changes' && x.comment === 'Fix the title'));
+  assert.ok(evs.some(x => x.action === 'restore' && x.by === 'Lee' && x.org === 'LGE TH'));
+});
+
+test('plain Bulk (no Check) never gives a file or a cell, even when every product has an approval record; new jobs must use Check (2026-12-10 운영 0ac18fe69c317c7b)', async t => {
+  const { j } = await fixture(t, '0');
+  const plain = { ...j, check: null };
+  // 운영에서 뚫린 자리: 다른 작업에서 이미 승인된 제품 → 예전 규칙(제품 승인 기록만)은 그대로 통과했다
+  approvals.write('alpha', { state: 'approved' });
+  approvals.write('beta', { state: 'approved' });
+  let d = await jobs.deliver(plain);
+  assert.deepEqual([d.status, d.code], [409, 'review_required']);
+  const v = jobs.jobView(plain);
+  assert.deepEqual([v.file, v.dlLock], [null, 'review_required'], 'the screen gets a lock, not a link');
+  // 서버 경로: 받기 · 칸 · 새 작업
+  await jobs.persistNow(plain);
+  const express = require('express');
+  const app = express(); app.use(express.json()); app.use(require('../bulk-routes').router);
+  const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
+  t.after(() => new Promise(r => server.close(r)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file`);
+  assert.deepEqual([r.status, (await r.json()).code], [409, 'review_required'], 'file');
+  r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file?approved=1`);
+  assert.equal(r.status, 404, 'approved-only download is Check-only'); await r.arrayBuffer();
+  r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/file?bu=HS`);
+  assert.equal(r.status, 404, 'BU download is Check-only'); await r.arrayBuffer();
+  r = await fetch(`${base}/api/v1/bulk/jobs/${j.id}/cell?row=2`);
+  assert.deepEqual([r.status, (await r.json()).code], [409, 'review_required'], 'cell');
+  r = await fetch(`${base}/api/v1/bulk/build`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: j.upload, channel: 'shopee', sheet, descCol: 1, country: 'th', items: [{ row: 2 }] }) });
+  assert.deepEqual([r.status, (await r.json()).code], [400, 'check_required'], 'build without Check');
+  // Check 작업은 그대로 (승인이 끝나야 받는다 — 위 테스트들)
+  d = await jobs.deliver(j);
+  assert.equal(d.status, 409);
+});
+
+test('download buttons show a locked state in 5 languages when the server gives no file (Check, Review, plain Bulk); the "Download approved" link is gone', () => {
+  const src = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+  const ck = src('bulk/bulk-check.js'), bk = src('bulk/bulk.js'), i18n = src('bulk/bulk-i18n.js'), rv = src('bulk/bulk-review.js');
+  assert.match(ck, /C\.job\.file \? `<a class="dk-act pri" id="ckDl"[^`]*` *\n? *: `<button class="dk-act pri" id="ckDl" type="button" disabled/);
+  assert.equal((ck.match(/dlLock: '/g) || []).length, 5);
+  assert.equal((i18n.match(/dlLocked: '/g) || []).length, 5);
+  assert.match(bk, /setAttribute\('aria-disabled', 'true'\)/);
+  assert.doesNotMatch(rv, /file\?approved=1/);
 });

@@ -68,7 +68,19 @@ const OLD_CORP_CODE = { LGESG: 'LGESL' };
 const corpText = (v) => String(v ?? '').replace(/\bLGESG\b/gi, OLD_CORP_CODE.LGESG);
 
 // 벌크 Check · Review 버튼: 승인은 review.approve (매니저 · 관리자), 수정 요청은 review.changes, 빼기 · 되돌리기 · 다시 준비는 bulk.run (에디터도)
-const checkCap = (req) => { const a = String((req.body || {}).action || ''); return a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run'; };
+const checkCapOf = (a) => (a === 'ok' ? 'review.approve' : a === 'changes' ? 'review.changes' : 'bulk.run');   // 공유 링크(bulk-share.js)도 같은 표
+const checkCap = (req) => checkCapOf(String((req.body || {}).action || ''));
+// 기록 · 화면에 붙는 소속 한 줄 (2026-12-10, 「누가 만들고 누가 리뷰했나」): LGE 법인 → 「LGE TH」, HSAD → 「HSAD」, 외부 제작사 → 회사 이름. 모르면 ''
+function orgLabel(a) {
+  if (!a) return '';
+  const c = String(a.corporation || '').toLowerCase(), corps = Array.isArray(a.corps) ? a.corps : [];
+  if (CORP_CODE[c]) return 'LGE ' + CORP_CODE[c].slice(3);
+  if (c === 'hq') return 'LGE HQ';
+  if (c === 'hsadth') return 'HSAD TH';   // #209 의 새 소속 (HSAD 태국) — 먼저 들어와도 맞게
+  if (c === 'hsad') return 'HSAD' + (corps.length === 1 ? ' ' + String(corps[0]).toUpperCase() : '');
+  if (c === 'other') return String(a.company || '').slice(0, 60);
+  return '';
+}
 
 const ROUTES = [
   // ── 로그인 없이 ──
@@ -94,11 +106,12 @@ const ROUTES = [
   ['POST', '/api/v1/bulk/upload', 'bulk.run', 'body'], ['GET', '/api/v1/bulk/upload/:id', 'bulk.run'],
   ['POST', '/api/v1/bulk/analyze', 'bulk.run', 'body'], ['POST', '/api/v1/bulk/build', 'bulk.run', 'body'],
   ['GET', '/api/v1/bulk/jobs', 'bulk.view', 'q'],   // 지난 업로드 목록 (?country=&channel=)
-  ['GET', '/api/v1/bulk/jobs/:job', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/cell', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/lg', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/asis', 'bulk.view', 'job'],
-  ['GET', '/api/v1/bulk/jobs/:job/file', 'bulk.download', 'job'],
+  ['POST', '/api/v1/bulk/groups', 'bulk.run', 'body'], ['POST', '/api/v1/bulk/jobs/:job/parts', 'bulk.run', 'job'],   // 통합 벌크 업로드 (bulk-group.js, 2026-12-23)
+  ['GET', '/api/v1/bulk/jobs/:job', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/cell', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/texts', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/lg', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/asis', 'bulk.view', 'job'],
+  ['GET', '/api/v1/bulk/jobs/:job/file', 'bulk.download', 'job'], ['POST', '/api/v1/bulk/jobs/:job/hide', 'accounts', 'job'],   // 지난 업로드 숨기기 — 관리자만 (2026-12-11)
   ['POST', '/api/v1/bulk/jobs/:job/cancel', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/notify', 'bulk.run', 'job'],
   ['POST', '/api/v1/bulk/jobs/:job/check', checkCap, 'job'], ['POST', '/api/v1/bulk/jobs/:job/final-check', 'review.approve', 'job'],
-  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix/pdp', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/fix/save', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],
+  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix/pdp', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/fix/save', 'build', 'job'], ['GET', '/api/v1/bulk/jobs/:job/sgtext', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/sgsections', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/text', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/sgsection', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],   // sgtext · text: Shopee SG Edit text (2026-12-21) — Fix 와 같은 권한
   // ── 검토 · 승인 · 기록 ──
   ['GET', '/api/v1/review/list', 'review.read', 'qreq'],
   ['GET', '/api/v1/review/item/:slug', 'review.read', 'slug'], ['GET', '/api/v1/review/item/:slug/align-debug', 'review.read', 'slug'],
@@ -191,4 +204,4 @@ function can(role, cap) {
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
-module.exports = { CORP_CODE, CORP_LABEL, OLD_CORP_CODE, corpText, CAPS, ROLES, ACCESS, MEMBER_ROLES, ACCESS_LABEL, ROLE_LABEL, accessOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { orgLabel, checkCapOf, CORP_CODE, CORP_LABEL, OLD_CORP_CODE, corpText, CAPS, ROLES, ACCESS, MEMBER_ROLES, ACCESS_LABEL, ROLE_LABEL, accessOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };

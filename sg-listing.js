@@ -47,11 +47,11 @@ async function stateOf(p) {
   if (!dr && !D.hasCopy(text)) need = ['copy', ...need];
   if (p.grp === 'AC') need = need.filter((k) => k !== 'returns');   // aircon listings carry no return T&C
   const diff = f ? D.diff(text, f.specs) : [];
-  return { p, cur, text, dr, all: [...need, ...diff], need: need.filter((k) => !seen.has(D.noteKey(k))), diff: diff.filter((x) => !seen.has(D.noteKey(x))) };
+  return { p, cur, text, dr, miss: need, all: [...need, ...diff], need: need.filter((k) => !seen.has(D.noteKey(k))), diff: diff.filter((x) => !seen.has(D.noteKey(x))) };
 }
 function view(s) {
   const sections = {}; for (const k of sg.SECTION_KEYS) sections[k] = sg.getSection(s.text, k);
-  return { slug: s.p.slug, model: s.p.model, grp: s.p.grp, saved: !!(s.cur && typeof s.cur.sg === 'string'), text: s.text, sections, fixed: sg.fixedRanges(s.text),
+  return { slug: s.p.slug, model: s.p.model, grp: s.p.grp, saved: !!(s.cur && typeof s.cur.sg === 'string'), text: s.text, sections, miss: s.miss, fixed: sg.fixedRanges(s.text),
     marks: s.dr ? D.marksIn(s.text, s.dr) : [], notes: s.need.length || s.diff.length ? { need: s.need, diff: s.diff } : null };
 }
 const viewOf = async (p) => { try { return view(await stateOf(p)); } catch (e) { console.warn('[sg-text]', p.slug, e.message); return { slug: p.slug, model: p.model, grp: p.grp, error: e.message }; } };
@@ -124,8 +124,8 @@ const isSg = (x) => String(x || '').toLowerCase() === 'sg';
 router.get('/api/v1/sg-text', async (req, res) => {
   if (!isSg(req.query.country)) return res.status(400).json({ error: 'country=sg required' });
   try {
-    if (typeof req.query.slug === 'string') { const p = find(req.query.slug); return p ? res.json({ auto: sg.on(), products: await views([p]) }) : res.status(404).json({ error: 'product not found' }); }
-    res.json({ auto: sg.on(), max: TEXT_MAX, products: await views(crawled().sort((a, b) => a.model.localeCompare(b.model))) });
+    if (typeof req.query.slug === 'string') { const p = find(req.query.slug); return p ? res.json({ auto: sg.on(), ret: sg.returnTexts(), products: await views([p]) }) : res.status(404).json({ error: 'product not found' }); }
+    res.json({ auto: sg.on(), ret: sg.returnTexts(), max: TEXT_MAX, products: await views(crawled().sort((a, b) => a.model.localeCompare(b.model))) });
   } catch (e) { console.warn('[sg-text]', e.message); res.status(500).json({ error: 'could not read the texts' }); }
 });
 router.post('/api/v1/sg-text', async (req, res) => {

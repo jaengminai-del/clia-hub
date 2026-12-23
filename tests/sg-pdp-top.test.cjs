@@ -114,7 +114,7 @@ print('ok')
 });
 
 test('SG gets the top text everywhere the Thai summary went (bulk, review, builder, preview); Excel columns unchanged', () => {
-  assert.match(read('bulk-jobs.js'), /lg\\\.com\\\/\(th\|sg\)\\\/\/i\.test\(url\) \? post\('\/api\/v1\/pdp-summary'/);
+  assert.match(read('bulk-jobs.js'), /lg\\\.com\\\/\(th\|sg\)\\\/\/i\.test\(url\) && typeof opt\.base !== 'string' \? post\('\/api\/v1\/pdp-summary'/);
   assert.match(read('review.js'), /if \(hasTop\(sum\.url\)\) \{/);
   assert.match(read('shopee-lazada-pdp/index.html'), /const summaryFor = \(u\) => \(\/lg\\\.com\\\/\(th\|sg\)\\\//);
   assert.match(read('bulk/bulk.js'), /const th = \/lg\\\.com\\\/\(th\|sg\)\\\//);

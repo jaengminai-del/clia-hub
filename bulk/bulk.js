@@ -25,18 +25,38 @@
     return d;
   };
   const EMBED = qs.get('embed') === '1';
-  // 승인 권한(review.approve)이 없는 역할(뷰어)에게는 Check · Review 의 승인 버튼을 숨긴다 (2026-12-03, bulk/index.html .no-decide). 로그인 안 한 공유 링크는 그대로
-  //   담당 (2026-12-03): 수정 요청(review.changes — 요청자 · 승인자) · 빼기 · 다시 준비 · 공유 · 편집(bulk.run · build — 제작자 · 승인자)도 권한이 없으면 숨긴다
-  if (!SHARE) fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json()).then((d) => {
+  let pastHid = false;   // 지난 업로드: 관리자가 숨긴 작업만 보는 중 (pastUploads)
+  // 역할이 못 하는 버튼은 안 보인다 (bulk/index.html body.no-*, 서버 규칙은 auth/roles.js checkCapOf):
+  //   승인 · 빼기 · 되돌리기 = review.approve · 수정 요청 = review.changes · 다시 준비 · 공유 = bulk.run · 편집 = build.
+  //   공유 링크 화면도 같다 (2026-12-10 장혁님 — 그전에는 링크로 열면 에디터에게도 승인 · 수정 요청 · 빼기 버튼이 보였다). 계정 기능이 꺼진 서버(로그인 없음)는 그대로
+  (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => {   // shared/clia-gate.js 가 부른 것을 같이 쓴다
     if (!d || !d.user) return;
     const c = d.user.caps || [], cl = document.body.classList;
     if (!c.includes('review.approve')) cl.add('no-decide');
     if (!c.includes('review.changes')) cl.add('no-changes');
     if (!c.includes('bulk.run')) cl.add('no-run');
     if (!c.includes('build')) cl.add('no-build');
+    //   스테이징: 뷰어도 지난 업로드는 볼 수 있게 화면은 열고 올리기 칸 대신 안내만 (bulk/index.html .view-only, #301)
   }).catch(() => {});
   // 벌크 Check 단계 (2026-11-26, bulk-check.js): ?check=1 일 때만 — 라이브 제품만 준비하고 한 제품씩 확인. 없으면 예전 흐름 그대로
   const CHECK = qs.get('check') === '1' && !!window.BulkCheck;
+  // 주소에 check=1 이 없어도 늘 새 흐름(Check → Review)으로 (2026-12-10 운영 — 허브를 거치지 않고 /bulk/ 를 열면 옛 흐름이라 승인 없이 받았다. 서버도 막는다: check_required · review_required)
+  //   올리기 화면(작업 없음)은 나라도 허브처럼 (2026-12-10 운영 — /bulk/ 직접 진입이 나라 없이 열려 태국 파일이 0개 매칭으로 멈췄다):
+  //   주소에 없으면 로그인한 계정의 담당 법인(하나뿐일 때) → 그래도 모르면 허브로 (조용히 0개 매칭하지 않는다). 채널은 파일에서 읽는다
+  const BULK_CORPS = ['th', 'sg'];   // 허브 clia/index.html SL_CORPS 와 같다
+  const JOBQ = /^[0-9a-f]{16}$/.test(qs.get('job') || ''), CORP_OK = BULK_CORPS.includes(String(qs.get('corp') || '').toLowerCase());
+  if (!SHARE && window.BulkCheck && (!CHECK || (!JOBQ && !CORP_OK))) {
+    const u = new URL(location.href); u.searchParams.set('check', '1');
+    if (JOBQ || CORP_OK) { location.replace(u); return; }
+    const toHub = () => location.replace(`/clia/?lang=${encodeURIComponent(L)}`);
+    (window.CliaGate ? window.CliaGate.me() : fetch('/api/v1/auth/me', { credentials: 'same-origin' }).then((r) => r.json())).then((d) => {
+      const a = d && d.user, mine = a ? [...new Set([...(a.corps || []), a.corporation || ''].map((c) => String(c).toLowerCase()).filter((c) => BULK_CORPS.includes(c)))] : [];
+      if (mine.length !== 1) return toHub();
+      u.searchParams.set('corp', mine[0]); if (!qs.get('lang')) u.searchParams.set('lang', L);
+      location.replace(u);
+    }).catch(toHub);
+    return;
+  }
   // 요청 티켓에서 연 제작 (2026-12-03, bulk-ticket.js · requests-flow.js): ?ticket=CLIA-12 — 위에 티켓 줄 · 준비 시작이 티켓에 붙는다. 없으면 지금 그대로
   const TICKET = /^[A-Z0-9]{1,10}-\d{1,7}$/.test(qs.get('ticket') || '') ? qs.get('ticket') : '';
   const core = () => ({ S, d: S.data, L, home: () => home, api, esc, ticket: TICKET, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
@@ -46,8 +66,9 @@
   const GRPS = { MS: ['TV', 'Audio', 'Other'], IT: ['Monitor', 'Laptop', 'Projector'], HS: ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other'], ES: ['AC', 'Purifier', 'Dehumidifier'] };
   const grpName = (g) => (T.grp || TX.en.grp)[g] || g;
   const CH0 = ['shopee', 'lazada', 'tiktok'].includes(qs.get('channel')) ? qs.get('channel') : '';
-  const chName = (c) => (c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
-  const S = { tab: 'all', q: '', last: null, mis: '', data: null, channel: CH0, ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
+  const ALL = qs.get('channel') === 'all' && !!window.BulkUni;   // 통합 벌크 업로드 (2026-12-23, bulk-uni.js): 마켓플레이스 파일을 한 화면에
+  const chName = (c) => (c === 'multi' || c === 'all' ? window.BulkUni.tx(L).all : c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
+  const S = { tab: 'all', q: '', last: null, data: null, channel: CH0 || (ALL ? 'all' : ''), ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
   const act = () => S.ok.concat(S.reg.filter((r) => S.regOn || S.own[r.row]));
   // 매칭 불가 = CLIA 가 건드리지 않는 행: 제품을 못 정한 행 + (등록을 켜지 않았으면) CLIA 에 없는 행
   const noMatch = () => S.skip.concat(S.regOn ? [] : S.reg.filter((r) => !S.own[r.row]).map((r) => ({ ...r, why: 'rReg' })));
@@ -59,13 +80,17 @@
   chTag();
   if (SHARE) {   // 공유 링크: 첨부 · 이어 보기 · 허브 없이 Review 만
     $('close').classList.add('hidden');
+    // Fix (빌더) 도 작업 화면처럼 이 화면 위 틀에서 — Back to review 가 틀을 닫고 목록을 다시 받는다 (2026-12-10: 공유 링크는 탭을 통째로 바꿔 Back 이 듣지 않았다)
+    const edClose = () => { $('edov').classList.add('hidden'); $('edFrame').src = 'about:blank'; document.body.style.overflow = ''; dispatchEvent(new Event('clia-edit-closed')); };
+    window.BulkEditor = { open: (src) => { $('edFrame').src = src; $('edov').classList.remove('hidden'); document.body.style.overflow = 'hidden'; } };
+    window.addEventListener('message', (e) => { if (e.data && e.data.type === 'clia-edit-back' && e.source === $('edFrame').contentWindow) edClose(); });
     if (window.BulkReview) BulkReview.boot({ S, d: null, L, home: () => '', api, esc, remember: () => {}, chTag: (ch) => { S.channel = ch; chTag(); } }, SHARE);
     return;
   }
   api('/api/v1/bulk/config').then((c) => { S.cfg = c; if (S.data) refresh(); }).catch(() => {});
   $('close').onclick = () => {
-    if (TICKET && !EMBED) { location.href = `/requests/?key=${encodeURIComponent(TICKET)}${L === 'en' ? '' : '&lang=' + L}`; return; }   // 티켓으로 돌아간다
     if (EMBED && parent !== window) parent.postMessage('clia-bulk-close', '*');   // 작업은 서버에서 계속된다
+    else if (TICKET) location.href = `/requests/?key=${encodeURIComponent(TICKET)}${L === 'en' ? '' : '&lang=' + L}`;   // 티켓으로 돌아간다
     else if (history.length > 1) history.back(); else location.href = '/clia/';
   };
   // 최소화 (2026-12-23): 허브가 띄운 화면에서만(mini=1). 이 화면은 그대로 살아 있고 허브가 숨긴다 — 상태를 1초마다(바뀔 때만) 알려 막대에 보인다
@@ -91,12 +116,12 @@
 
   // ── 1. 첨부 ──
   const drop = $('drop'), file = $('file');
-  drop.onclick = () => file.click();
+  drop.onclick = () => { S.prevJob = ''; file.click(); };
   drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
   drop.ondragleave = () => drop.classList.remove('over');
-  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]); };
+  drop.ondrop = (e) => { e.preventDefault(); S.prevJob = ''; drop.classList.remove('over'); if (e.dataTransfer.files[0]) attach(e.dataTransfer.files[0]); };
   file.onchange = () => { if (file.files[0]) attach(file.files[0]); file.value = ''; };
-  $('again').onclick = () => { if (!S.busy) file.click(); };
+  $('again').onclick = () => { if (!S.busy) { S.prevJob = (S.job && S.job.id) || ''; file.click(); } };   // 엑셀 다시 첨부 — 새 작업 · 앞 작업 Activity 에 한 줄 (2026-12-10)
 
   function fail(code, extra) {
     const [title, body] = T['e_' + code] || TX.en['e_' + code] || T.e_other;
@@ -106,15 +131,31 @@
     $('ef').textContent = (extra && extra.fileName) || '';
     $('ecard').classList.remove('hidden');
   }
+  // 다른 마켓플레이스의 파일 (2026-12-23): 무엇을 올렸고 무엇을 올려야 하는지. 예전의 「그래도 이 방식으로 채우기」 는 없앴다
+  const wmText = (x, sel) => [t('wmT', chName(x.detected)), t('wmB', chName(x.selected || sel))];
+  function wrongMarket(x, fileName) {
+    const [title, body] = wmText(x, CH0);
+    show('s1'); $('et').textContent = title; $('eb').textContent = body; $('ef').textContent = fileName || ''; $('ecard').classList.remove('hidden');
+  }
+  // 통합 화면의 칸 안에 보일 한 줄 (2026-12-23)
+  function errText({ code, info, error, maxMb, channel }) {
+    if (code === 'wrong_country') return wcText(info || {}, chName(channel)).join(' — ');
+    if (code === 'wrong_market') return wmText(info || {}, channel).join(' — ');
+    const [title, body] = T['e_' + code] || TX.en['e_' + code] || T.e_other;
+    return [title.replace('{n}', maxMb || 40), body || error || ''].filter(Boolean).join(' — ');
+  }
   // 고른 나라와 다른 엑셀 (bulk-country.js): 왜 그렇게 봤는지 + 고른 나라의 템플릿을 올리라는 안내
-  function wrongCountry(d, fileName) {
-    const ch = S.channel ? chName(S.channel) : 'Shopee / Lazada';
+  function wcText(d, ch) {
     const det = d.detected === 'other' ? '' : cName(d.detected);
     const why = d.by === 'history' ? t('wcHist', d.n, d.all, det) : d.by === 'sku' ? t('wcSku', d.n, det, d.ex || '')
       : d.detected === 'other' ? t('wcNotThai', d.n, d.all) : t('wcThai', d.n, d.all);
+    return [det ? t('wcT', det) : t('wcNotThT'), why + ' ' + t('wcTail', cName(home), ch)];
+  }
+  function wrongCountry(d, fileName) {
+    const [title, body] = wcText(d, S.channel ? chName(S.channel) : 'Shopee / Lazada');
     show('s1');
-    $('et').textContent = det ? t('wcT', det) : t('wcNotThT');
-    $('eb').textContent = why + ' ' + t('wcTail', cName(home), ch);
+    $('et').textContent = title;
+    $('eb').textContent = body;
     $('ef').textContent = fileName || '';
     $('ecard').classList.remove('hidden');
   }
@@ -129,12 +170,13 @@
   const POLL_GRACE = 120 * 1000;
   // 이름은 pollUpload (2026-12-23): 아래 작업 진행 조회 poll(j) 와 같은 이름이라 뒤 선언이 이 함수를 덮어써,
   //   Check 업로드가 모두 "Cannot read properties of null (reading 'cols')" 로 끝났다
-  async function pollUpload(d, send) {
+  //   ui (2026-12-23): 통합 화면은 칸마다 따로 보인다 — { progress(p), note(k) }
+  async function pollUpload(d, send, ui) {
     let lostAt = 0, reUp = 0;
-    const note = (k) => { $('pnote').textContent = k ? t(k) : ''; $('pnote').hidden = !k; };
+    const note = ui ? ui.note : (k) => { $('pnote').textContent = k ? t(k) : ''; $('pnote').hidden = !k; };
     note('');
     while (d && d.pending) {
-      progress(d.progress);
+      (ui ? ui.progress : progress)(d.progress);
       await sleep(lostAt ? 3000 : 1000);
       try { d = await fetch(`/api/v1/bulk/upload/${encodeURIComponent(d.id)}`).then(take); if (lostAt) { lostAt = 0; note(reUp ? 'reUp' : ''); } }
       catch (e) {
@@ -154,8 +196,8 @@
     await sleep(Math.max(0, 2000 - (Date.now() - t0)));
     if (!d.looksLikeMarket) return fail('notMarket', { fileName });
     if (!d.rows.length) return fail('noRows', { fileName });
-    S.mis = CH0 && d.channel && d.channel !== CH0 ? d.channel : '';
-    S.channel = S.mis ? '' : (CH0 || d.channel || '');
+    if (CH0 && d.channel && d.channel !== CH0) return wrongMarket({ detected: d.channel }, fileName || d.fileName);
+    S.channel = CH0 || d.channel || '';
     chTag();
     Object.assign(S, { job: null, checkOff: false, q: '', last: null, regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, force: new Set(), redo: new Set(), ack: new Set() });
     $('q').value = '';
@@ -170,7 +212,7 @@
     const t0 = Date.now();
     progress(null);
     // Check: 서버가 파일을 받자마자 답하고(async=1), 매칭 진행은 따로 조회한다 (2026-11-30) — 예전처럼 한 요청으로 몇 분 기다리지 않는다
-    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
+    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}${CH0 ? '&channel=' + CH0 : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
       .then(take);
     const req = send();
     $('pnote').hidden = true;
@@ -182,6 +224,8 @@
       await opened(d, f.name, t0);
     } catch (e) {
       if (e.code === 'wrong_country') return wrongCountry(e.info || {}, f.name);
+      if (e.code === 'wrong_market') return wrongMarket(e.info || {}, f.name);
+      if (e.code === 'country_required') return location.replace(`/clia/?lang=${encodeURIComponent(L)}`);   // 나라를 모르면 허브에서 법인을 고르고 연다
       fail(e.code || 'other', { maxMb: e.maxMb, error: e.message, fileName: f.name });
     }
   }
@@ -263,20 +307,7 @@
       d.rows.forEach((r) => r.candidates.forEach((s) => { const c = d.products[s] && d.products[s].country; if (c) cnt[c] = (cnt[c] || 0) + 1; }));
       home = (Object.entries(cnt).sort((a, b) => b[1] - a[1])[0] || [''])[0];
     }
-    S.ok = []; S.reg = []; S.skip = [];
-    for (const r of d.rows) {
-      let c = r.candidates.map((s) => d.products[s]).filter(Boolean);
-      if (home) c = c.filter((p) => p.country === home);
-      const own = S.own[r.row];
-      if (r.bundle && r.bundleParts) (r.bundleParts.some((x) => x.register) ? S.reg : S.ok).push({ ...r, kind: 'bundle', p: bundleP(r) });
-      else if (r.bundle) S.skip.push({ ...r, why: 'rBundle' });
-      else if (c.length === 1) S.ok.push({ ...r, p: c[0], kind: 'clia' });
-      else if (c.length > 1) { const pk = c.find((p) => p.slug === S.pick[r.row]) || giftMain(r, c); if (pk) S.ok.push({ ...r, p: pk, kind: 'clia', gift: !S.pick[r.row] }); else S.skip.push({ ...r, why: 'rMulti' }); }
-      // 'SKU 번호가 비어 있음' 행을 여기서 주소로 해결했으면 SKU 번호도 넣어야 끝 (상품명으로 자동으로 찾은 행 · 예전 작업은 그대로)
-      else if (own && S.fixed[r.row] && !r.lg && !hasSku(r) && !S.skuIn[r.row]) S.skip.push({ ...r, why: 'rNone', half: own });
-      else if (own || r.lg) S.reg.push({ ...r, kind: 'new', p: newP(r, own || r.lg) });
-      else S.skip.push({ ...r, why: 'rNone' });
-    }
+    Object.assign(S, splitRows(d, S));
     if (fresh) S.sel = new Set(S.ok.map((r) => r.row).concat(S.reg.map((r) => r.row)));
     if (fresh && CHECK && !S.checkOff) {   // Check: 목록 대신 준비 › Check. 설명 칸을 못 찾은 파일이면 예전 흐름으로
       show('s2');
@@ -287,13 +318,30 @@
     show('s3');
     render(fresh);
   }
+  /** 행 나누기 → { ok, reg, skip }. st: 사람이 고친 것 (own · pick · fixed · skuIn) */
+  function splitRows(d, st) {
+    const out = { ok: [], reg: [], skip: [] };
+    for (const r of d.rows) {
+      let c = r.candidates.map((s) => d.products[s]).filter(Boolean);
+      if (home) c = c.filter((p) => p.country === home);
+      const own = st.own[r.row];
+      if (r.bundle && r.bundleParts) (r.bundleParts.some((x) => x.register) ? out.reg : out.ok).push({ ...r, kind: 'bundle', p: bundleP(r) });
+      else if (r.bundle) out.skip.push({ ...r, why: 'rBundle' });
+      else if (c.length === 1) out.ok.push({ ...r, p: c[0], kind: 'clia' });
+      else if (c.length > 1) { const pk = c.find((p) => p.slug === st.pick[r.row]) || giftMain(r, c); if (pk) out.ok.push({ ...r, p: pk, kind: 'clia', gift: !st.pick[r.row] }); else out.skip.push({ ...r, why: 'rMulti' }); }
+      // 'SKU 번호가 비어 있음' 행을 여기서 주소로 해결했으면 SKU 번호도 넣어야 끝 (상품명으로 자동으로 찾은 행 · 예전 작업은 그대로)
+      else if (own && st.fixed[r.row] && !r.lg && !hasSku(r) && !st.skuIn[r.row]) out.skip.push({ ...r, why: 'rNone', half: own });
+      else if (own || r.lg) out.reg.push({ ...r, kind: 'new', p: newP(r, own || r.lg) });
+      else out.skip.push({ ...r, why: 'rNone' });
+    }
+    return out;
+  }
 
   $('descSel').onchange = async () => {
     const v = +$('descSel').value;
     if (!v) return;
     try { setData(await api('/api/v1/bulk/analyze', { id: S.data.id, sheet: S.data.sheet, cols: { desc: v }, country: home }), false); } catch (e) { alert(e.message); }
   };
-  $('askMis').onclick = (e) => { const c = e.target.closest('button'); if (c && c.dataset.ch && !S.busy) { S.channel = c.dataset.ch; chTag(); render(); } };
   $('askCh').onclick = (e) => { const c = e.target.dataset && e.target.dataset.ch; if (c) { S.channel = c; chTag(); render(); } };
 
   // ── 확인 필요 ──
@@ -308,7 +356,7 @@
   const openFlags = (row) => flagsOf(row).filter((f) => f.sev !== 'info' && f.sev !== 'sys' && !S.ack.has(`${row}:${f.code}`));
   const sysFlag = (row) => flagsOf(row).find((f) => f.sev === 'sys');
   const flagText = (f) => ({ editChanged: () => t('f_editChanged'), bundle: () => t('f_bundle', f.n), crawl: () => t('f_crawl'), content: () => t('f_content'), qa: () => t('f_qa', f.images), qaTx: () => t('f_qaTx', f.texts), frame: () => t('f_frame', f.n),
-    over12: () => t('f_over12', f.all), over30: () => t('f_over30', f.used, f.all), label: () => t('f_label'), summary: () => t('f_summary'), long: () => t('f_long', f.n), fuzzy: () => t('f_fuzzy'), alts: () => t('f_alts', f.n) }[f.code] || (() => f.code))();
+    over12: () => t('f_over12', f.all), over30: () => t('f_over30', f.used, f.all), label: () => t('f_label'), summary: () => t('f_summary'), long: () => t('f_long', f.n, f.max || 3000), fuzzy: () => t('f_fuzzy'), alts: () => t('f_alts', f.n), similar: () => t('f_similar', f.n), adjacent: () => t('f_adjacent', f.n), small: () => t('f_small', f.n), tabs: () => t('f_tabs', f.n), dedup: () => t('f_dedup', f.n) }[f.code] || (() => f.code))();
   const builderUrl = (u) => `/shopee-lazada-pdp/index.html?url=${encodeURIComponent(u || '')}&channel=${S.channel || 'shopee'}&lang=${L}`;
   const reviewRows = () => act().filter((r) => openFlags(r.row).length);
   // 다시 돌리면 고쳐지는 것: LG.com 페이지 · 이미지 누락은 다시 가져오고, 설명 · 요약은 다시 만든다
@@ -349,13 +397,7 @@
   }
   function render(animate) {
     const d = S.data;
-    $('askCh').classList.toggle('hidden', !!S.channel || !!S.mis);
-    $('askMis').classList.toggle('hidden', !S.mis || !!S.channel);
-    if (S.mis) {
-      $('misT').textContent = t('misT', chName(S.mis), chName(CH0)); $('misB').textContent = t('misB');
-      $('misA').textContent = t('useAs', chName(S.mis)); $('misA').dataset.ch = S.mis;
-      $('misB2').textContent = t('useAs', chName(CH0)); $('misB2').dataset.ch = CH0;
-    }
+    $('askCh').classList.toggle('hidden', !!S.channel);
     const rows = act();
     // CLIA 에 없지만 같은 나라 LG.com 에 있는 상품 → 한 줄 + 버튼 하나 (켜면 등록하고 함께 채운다)
     const nReg = S.reg.filter((r) => !S.own[r.row]).length;
@@ -511,13 +553,15 @@
     // 알림 고르기: 오래 걸릴 작업(새로 등록 포함 또는 상품 40개 초과)에만
     // 버튼 하나: 끝났고 선택이 그대로면 '엑셀 받기', 아니면 '내보내기 / 다시 내보내기 (N)' — 늘 같은 자리
     // 검토·승인 (approvals.js): 잠금이 켜져 있고 승인 전 상품이 있으면 엑셀 받기를 잠근다
-    const apLock = !!(j && j.approval && j.approval.gate && j.approval.pending > 0);
-    const dlNow = !!(j && j.status === 'ready' && !S.busy && sameAsJob() && !apLock);
-    $('export').classList.toggle('hidden', dlNow || running);
+    // 승인이 다 끝나기 전엔 받기 잠김 (2026-12-09 — 일반 Bulk 도. 서버가 file 을 주지 않는다) — 버튼은 그 자리에 잠긴 모양으로
+    const apLock = !!(j && (j.dlLock || (j.approval && j.approval.gate && j.approval.pending > 0)));
+    const dlShow = !!(j && j.status === 'ready' && !S.busy && sameAsJob()), dlNow = dlShow && !apLock && !!j.file;
+    $('export').classList.toggle('hidden', dlShow || running);
     $('export').textContent = S.busy ? t('exporting') : (j && !running ? t('expAgain', c.length) : t('exp', c.length));
     $('export').disabled = S.busy || !c.length || !S.channel || !S.data.cols.desc;
-    $('dl').classList.toggle('hidden', !dlNow);
-    if (j && j.file) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); }
+    $('dl').classList.toggle('hidden', !dlShow);
+    if (dlNow) { $('dl').href = j.file; $('dl').setAttribute('download', j.fileName || 'clia-bulk.xlsx'); $('dl').removeAttribute('aria-disabled'); $('dl').dataset.i = 'dlAgain'; $('dl').textContent = t('dlAgain'); }
+    else if (dlShow) { $('dl').removeAttribute('href'); $('dl').removeAttribute('download'); $('dl').setAttribute('aria-disabled', 'true'); $('dl').dataset.i = 'dlLocked'; $('dl').textContent = t('dlLocked'); }
     $('again').disabled = S.busy;
     if (DW.row != null) fillDetail();
   }
@@ -560,55 +604,6 @@
   };
   $('dvPop').addEventListener('click', pickDv);
   $('ctl2').addEventListener('click', pickDv);
-  // ── SG PDP 상단 「Human written」 (2026-12-17 장혁님 2번): 고른 제품 모두에 같은 글 한 번 쓰기 (pdp-top.js).
-  //    AI generated 는 제품마다 자동(내보낼 때 /api/v1/pdp-summary). 엑셀은 설명 칸 그대로 — 사람 글 → AI 글 → PDP 이미지
-  const HT = { en: { btn: 'Human written', title: (n) => `Human written · ${n} products`, ph: 'Text for the top of the PDP', apply: (n) => `Apply to ${n}`, clear: 'Remove', cancel: 'Cancel',
-                     done: (n) => `Saved to ${n} products`, cleared: (n) => `Removed from ${n} products`, skip: (n) => `${n} not in CLIA yet — skipped`, ai: 'AI generated', hu: 'Human written' },
-               ko: { btn: 'Human written', title: (n) => `Human written · 제품 ${n}개`, ph: 'PDP 위에 붙일 글', apply: (n) => `${n}개에 넣기`, clear: '지우기', cancel: '취소',
-                     done: (n) => `제품 ${n}개에 저장했어요`, cleared: (n) => `제품 ${n}개에서 지웠어요`, skip: (n) => `${n}개는 아직 CLIA 에 없어 뺐어요`, ai: 'AI generated', hu: 'Human written' } };
-  const ht = (k, ...a) => { const v = (HT[L] || HT.en)[k] ?? HT.en[k]; return typeof v === 'function' ? v(...a) : v; };
-  const HUMAN_MAX = 1500;   // pdp-top.js MAX_TEXT
-  const humanUrls = () => act().filter((r) => S.sel.has(r.row) && r.kind !== 'bundle' && r.p && r.p.url && /lg\.com\/sg\//i.test(r.p.url)).map((r) => r.p.url);
-  function paintHuman() {
-    const b = $('humanBtn'); if (!b) return;
-    const on = home === 'sg' && ['shopee', 'lazada'].includes(S.channel) && !SHARE;
-    const n = on ? humanUrls().length : 0;
-    b.classList.toggle('hidden', !on);
-    b.disabled = S.busy || !n;
-    $('humanL').textContent = ht('btn'); $('humanN').textContent = n ? String(n) : '';
-  }
-  async function humanDlg() {
-    const urls = humanUrls(); if (!urls.length || S.busy) return;
-    let pre = '';
-    try { const r = await fetch('/api/v1/pdp-top?url=' + encodeURIComponent(urls[0])).then((x) => (x.ok ? x.json() : null)); pre = (r && r.human && r.human.text) || ''; } catch (_) {}
-    const box = document.createElement('div');
-    box.className = 'clia-modal'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
-    box.innerHTML = `<div class="clia-modal-box" style="max-width:560px;width:calc(100% - 32px)"><h3 style="margin:0 0 12px">${esc(ht('title', urls.length))}</h3>` +
-      `<textarea class="clia-input" id="humanTx" rows="8" maxlength="${HUMAN_MAX}" placeholder="${esc(ht('ph'))}" style="width:100%;height:auto;padding:12px;resize:vertical;box-sizing:border-box">${esc(pre)}</textarea>` +
-      `<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span id="humanCt" style="color:var(--clia-gray-500);font-size:12.5px"></span><span style="flex:1"></span>` +
-      `<button class="clia-btn" type="button" data-h="cancel">${esc(ht('cancel'))}</button><button class="clia-btn" type="button" data-h="clear">${esc(ht('clear'))}</button>` +
-      `<button class="clia-btn primary" type="button" data-h="apply">${esc(ht('apply', urls.length))}</button></div></div>`;
-    document.body.appendChild(box);
-    const tx = box.querySelector('#humanTx'), ct = () => { box.querySelector('#humanCt').textContent = `${tx.value.length}/${HUMAN_MAX}`; box.querySelector('[data-h="apply"]').disabled = !tx.value.trim(); };
-    tx.oninput = ct; ct(); tx.focus();
-    const close = () => box.remove();
-    box.onkeydown = (e) => { if (e.key === 'Escape') close(); };
-    box.onclick = async (e) => {
-      if (e.target === box) return close();
-      const a = e.target.closest('[data-h]'); if (!a) return;
-      if (a.dataset.h === 'cancel') return close();
-      box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
-      try {
-        const text = a.dataset.h === 'clear' ? '' : tx.value;
-        const j = await api('/api/v1/pdp-top/human', { country: 'sg', urls, text });
-        Object.keys(PV).forEach((k) => delete PV[k]);   // 미리보기는 새 글로
-        close();
-        alert([text ? ht('done', j.saved) : ht('cleared', j.cleared)].concat(j.skipped && j.skipped.length ? [ht('skip', j.skipped.length)] : []).join('\n'));
-        if (DW.row != null) fillDetail();
-      } catch (err) { alert(err.message); box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); ct(); }
-    };
-  }
-  if ($('humanBtn')) $('humanBtn').onclick = humanDlg;
   $('selAll').onclick = () => {
     if (S.busy) return;
     const vis = [...document.querySelectorAll('#list .item:not(.hidden) input[data-row]')].map((x) => +x.dataset.row);
@@ -772,6 +767,55 @@
   }
   // 내보내기 전 미리보기 (2026-11-24): 저장한 편집본이 있으면 그것, 없으면 빌더와 같은 렌더(/api/ebay-generate — 크롤 데이터로, AI 없음).
   //   태국 제품은 이미 만들어 둔 PDP 요약만 위에 (새로 만들지 않음 — 없으면 '내보낼 때 만들어짐')
+  // ── SG PDP 상단 「Human written」 (2026-12-17 장혁님 2번): 고른 제품 모두에 같은 글 한 번 쓰기 (pdp-top.js).
+  //    AI generated 는 제품마다 자동(내보낼 때 /api/v1/pdp-summary). 엑셀은 설명 칸 그대로 — 사람 글 → AI 글 → PDP 이미지
+  const HT = { en: { btn: 'Human written', title: (n) => `Human written · ${n} products`, ph: 'Text for the top of the PDP', apply: (n) => `Apply to ${n}`, clear: 'Remove', cancel: 'Cancel',
+                     done: (n) => `Saved to ${n} products`, cleared: (n) => `Removed from ${n} products`, skip: (n) => `${n} not in CLIA yet — skipped`, ai: 'AI generated', hu: 'Human written' },
+               ko: { btn: 'Human written', title: (n) => `Human written · 제품 ${n}개`, ph: 'PDP 위에 붙일 글', apply: (n) => `${n}개에 넣기`, clear: '지우기', cancel: '취소',
+                     done: (n) => `제품 ${n}개에 저장했어요`, cleared: (n) => `제품 ${n}개에서 지웠어요`, skip: (n) => `${n}개는 아직 CLIA 에 없어 뺐어요`, ai: 'AI generated', hu: 'Human written' } };
+  const ht = (k, ...a) => { const v = (HT[L] || HT.en)[k] ?? HT.en[k]; return typeof v === 'function' ? v(...a) : v; };
+  const HUMAN_MAX = 1500;   // pdp-top.js MAX_TEXT
+  const humanUrls = () => act().filter((r) => S.sel.has(r.row) && r.kind !== 'bundle' && r.p && r.p.url && /lg\.com\/sg\//i.test(r.p.url)).map((r) => r.p.url);
+  function paintHuman() {
+    const b = $('humanBtn'); if (!b) return;
+    const on = home === 'sg' && S.channel === 'lazada' && !SHARE;   // Shopee SG 는 엑셀 원래 글을 그대로 둔다 (운영과 같게, 2026-12-23)
+    const n = on ? humanUrls().length : 0;
+    b.classList.toggle('hidden', !on);
+    b.disabled = S.busy || !n;
+    $('humanL').textContent = ht('btn'); $('humanN').textContent = n ? String(n) : '';
+  }
+  async function humanDlg() {
+    const urls = humanUrls(); if (!urls.length || S.busy) return;
+    let pre = '';
+    try { const r = await fetch('/api/v1/pdp-top?url=' + encodeURIComponent(urls[0])).then((x) => (x.ok ? x.json() : null)); pre = (r && r.human && r.human.text) || ''; } catch (_) {}
+    const box = document.createElement('div');
+    box.className = 'clia-modal'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `<div class="clia-modal-box" style="max-width:560px;width:calc(100% - 32px)"><h3 style="margin:0 0 12px">${esc(ht('title', urls.length))}</h3>` +
+      `<textarea class="clia-input" id="humanTx" rows="8" maxlength="${HUMAN_MAX}" placeholder="${esc(ht('ph'))}" style="width:100%;height:auto;padding:12px;resize:vertical;box-sizing:border-box">${esc(pre)}</textarea>` +
+      `<div style="display:flex;align-items:center;gap:8px;margin-top:12px"><span id="humanCt" style="color:var(--clia-gray-500);font-size:12.5px"></span><span style="flex:1"></span>` +
+      `<button class="clia-btn" type="button" data-h="cancel">${esc(ht('cancel'))}</button><button class="clia-btn" type="button" data-h="clear">${esc(ht('clear'))}</button>` +
+      `<button class="clia-btn primary" type="button" data-h="apply">${esc(ht('apply', urls.length))}</button></div></div>`;
+    document.body.appendChild(box);
+    const tx = box.querySelector('#humanTx'), ct = () => { box.querySelector('#humanCt').textContent = `${tx.value.length}/${HUMAN_MAX}`; box.querySelector('[data-h="apply"]').disabled = !tx.value.trim(); };
+    tx.oninput = ct; ct(); tx.focus();
+    const close = () => box.remove();
+    box.onkeydown = (e) => { if (e.key === 'Escape') close(); };
+    box.onclick = async (e) => {
+      if (e.target === box) return close();
+      const a = e.target.closest('[data-h]'); if (!a) return;
+      if (a.dataset.h === 'cancel') return close();
+      box.querySelectorAll('button').forEach((x) => { x.disabled = true; });
+      try {
+        const text = a.dataset.h === 'clear' ? '' : tx.value;
+        const j = await api('/api/v1/pdp-top/human', { country: 'sg', urls, text });
+        Object.keys(PV).forEach((k) => delete PV[k]);   // 미리보기는 새 글로
+        close();
+        alert([text ? ht('done', j.saved) : ht('cleared', j.cleared)].concat(j.skipped && j.skipped.length ? [ht('skip', j.skipped.length)] : []).join('\n'));
+        if (DW.row != null) fillDetail();
+      } catch (err) { alert(err.message); box.querySelectorAll('button').forEach((x) => { x.disabled = false; }); ct(); }
+    };
+  }
+  if ($('humanBtn')) $('humanBtn').onclick = humanDlg;
   const PV = {};
   function previewHtml(url) {
     const ch = S.channel || 'shopee', key = ch + ':' + url, v = PV[key];
@@ -810,7 +854,7 @@
   }
   function openEditor(url, src) {
     edScroll = scroller().scrollTop;
-    $('edFrame').src = src || builderUrl(url) + '&from=bulk';
+    $('edFrame').src = src || builderUrl(url) + '&from=bulk' + (S.job && S.job.id ? '&job=' + encodeURIComponent(S.job.id) : '');   // job: 저장하면 이 작업 Activity 에 (edits.js)
     $('edov').classList.remove('hidden');
     document.body.style.overflow = 'hidden';
   }
@@ -1073,7 +1117,7 @@
     S.autoDl = !longJob;   // 오래 걸리는 작업은 자동 다운로드 대신 '다시 받기' 버튼 · 메일
     S.busy = true; refresh();
     try {
-      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()), ...(TICKET ? { ticket: TICKET } : {}) });
+      const j = await api('/api/v1/bulk/build', { id: S.data.id, channel: S.channel, sheet: S.data.sheet, descCol: S.data.cols.desc, country: home, lang: L, items, skus: Object.fromEntries(skuList()), prev: S.prevJob || '', ...(TICKET ? { ticket: TICKET } : {}) });
       if (TICKET && window.BulkTicket) BulkTicket.refresh();   // To Do → In Progress
       S.force = new Set(); S.redo = new Set(); S.ack = new Set();
       store.set(lastKey, { job: j.id, file: S.data.fileName, at: Date.now() });
@@ -1089,8 +1133,10 @@
     try {
       const j = await api(jobUrl(id));
       if (!home && j.country) home = j.country;   // 메일 링크(나라 없이 열림): 작업의 나라로 맞춘다
-      if (!S.channel) S.channel = j.channel;
+      if (!S.channel || j.group) S.channel = j.channel;
       chTag();
+      // Check 로 만든 작업을 check=1 없이 열었으면 (주소를 직접 고쳤거나 옛 링크) 같은 주소의 새 흐름으로 — 예전 화면은 이 작업의 승인 · 받기 규칙을 모른다 (2026-12-10)
+      if (j.check && !CHECK && window.BulkCheck) { const u = new URL(location.href); u.searchParams.set('check', '1'); location.replace(u); return; }
       if (CHECK && j.check) return BulkCheck.resume(core(), j);   // Check 작업: 준비 › Check › 받기 화면으로
       const d = await api('/api/v1/bulk/analyze', { id: j.upload, country: home });
       S.own = {};
@@ -1123,6 +1169,7 @@
       } catch (e) { fail('other', { error: e.message }); }
     })();
   } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) { resume(qs.get('job')); if (TICKET && window.BulkTicket) BulkTicket.boot(core()); }
+  else if (ALL) unified();
   else if (/^[0-9a-f]{16}$/.test(qs.get('upload') || '')) reopen(qs.get('upload'));
   else if (TICKET && window.BulkTicket) {   // 티켓: 붙은 작업이 있으면 이어 보기 · 없으면 티켓에 첨부된 마켓 엑셀을 바로 첨부 · 둘 다 없으면 지금처럼 올리기
     BulkTicket.boot(core()).then(async (tk) => {
@@ -1141,24 +1188,48 @@
   else {
     pastUploads();
   }
+  // 통합 벌크 업로드 (2026-12-23): 칸 셋 · ?add=<묶음 id> 면 그 묶음에 하나 더
+  async function unified() {
+    $('drop').classList.add('hidden');
+    let group = null; const add = qs.get('add') || '';
+    if (/^[0-9a-f]{16}$/.test(add)) { try { const j = await api(jobUrl(add)); if (j.group) group = j; } catch (_) {} }
+    BulkUni.start({ core: core(), home, L, t, esc, api, take, poll: pollUpload, split: (d) => splitRows({ ...d, rows: d.rows }, { own: {}, pick: {}, fixed: {}, skuIn: {} }), errText, group });
+    if (!group) pastUploads();
+  }
   // 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 — 그 나라 · 채널의 모든 벌크 작업 (서버 목록 — 브라우저마다 같다).
   //   최근 10개 + More, 누르면 그 작업 (?job=). 0개면 숨김. 공유 · Fix 링크엔 없다
+  // 숨기기 (2026-12-11 장혁님 — 테스트 작업 정리): 관리자에게만 줄마다 Hide · 「Hidden N」 토글(숨긴 것만 보기 → Show). 목록 · 개수에서만 빠지고 작업 · 링크 · 기록은 그대로
   async function pastUploads() {
-    if (!home || !CH0) return;
-    let r; try { r = await api(`/api/v1/bulk/jobs?country=${encodeURIComponent(home)}&channel=${CH0}`); } catch (_) { return; }
-    const list = (r && r.jobs) || [];
-    if (!list.length || !$('s1') || $('s1').classList.contains('hidden')) return;
+    if (!home || !(CH0 || ALL)) return;
+    let r; try { r = await api(`/api/v1/bulk/jobs?country=${encodeURIComponent(home)}&channel=${CH0 || 'all'}${pastHid ? '&hidden=1' : ''}`); } catch (_) { return; }
+    const list = (r && r.jobs) || [], admin = r && typeof r.hidden === 'number', hidN = admin ? r.hidden : 0;
+    if (!pastHid && !list.length && !hidN) { $('past').classList.add('hidden'); $('s1').classList.remove('has-past'); return; }
+    if (!$('s1') || $('s1').classList.contains('hidden')) return;
     const fmt = new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const st = (x) => x.state === 'prep' ? t('ps_prep', x.n, x.N) : x.state === 'review' ? t('ps_review', x.n, x.N) : t('ps_' + x.state);
-    const row = (x) => `<button class="pu-it" type="button" data-id="${esc(x.id)}"${x.upload ? ' data-up="1"' : ''}><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' || x.state === 'checked' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>`;
+    const row = (x) => `<div class="pu-r"><button class="pu-it" type="button" data-id="${esc(x.group || x.id)}"${x.group ? ' data-all="1"' : ''}${x.upload ? ' data-up="1"' : ''}><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' || x.state === 'checked' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>${admin && !x.upload ? `<button class="clia-btn pu-x" type="button" data-hide="${esc(x.id)}">${esc(t(pastHid ? 'pastShow' : 'pastHide'))}</button>` : ''}</div>`;
     const FIRST = 10;
     $('pastT').textContent = t('past');
-    $('pastN').textContent = String(r.total || list.length);
+    $('pastN').textContent = String(pastHid ? hidN : (r.total || list.length));
+    const hb = $('pastH');
+    hb.classList.toggle('hidden', !admin || (!hidN && !pastHid));
+    hb.textContent = t('pastHidden', hidN); hb.setAttribute('aria-pressed', pastHid ? 'true' : 'false');
+    hb.onclick = () => { pastHid = !pastHid; pastUploads(); };
     $('pastL').innerHTML = list.slice(0, FIRST).map(row).join('');
     $('pastMw').classList.toggle('hidden', list.length <= FIRST);
     $('pastM').textContent = t('pastMore');
     $('pastM').onclick = () => { $('pastL').insertAdjacentHTML('beforeend', list.slice(FIRST).map(row).join('')); $('pastMw').classList.add('hidden'); };
-    $('pastL').onclick = (e) => { const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set(b.dataset.up ? 'upload' : 'job', b.dataset.id); location.assign(u.toString()); };   // 작업을 만들기 전의 업로드는 ?upload=   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+    $('pastL').onclick = async (e) => {
+      const h = e.target.closest('[data-hide]');
+      if (h) {
+        h.disabled = true;
+        try { await api(`/api/v1/bulk/jobs/${h.dataset.hide}/hide`, { hidden: !pastHid }); }
+        catch (_) { h.disabled = false; return; }
+        if (pastHid && hidN <= 1) pastHid = false;
+        return pastUploads();
+      }
+      const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set(b.dataset.up ? 'upload' : 'job', b.dataset.id); /* 작업을 만들기 전의 업로드는 ?upload= */ if (b.dataset.all) u.searchParams.set('channel', 'all');   /* 통합 업로드에 들어 있는 작업은 그 묶음으로 */ location.assign(u.toString());   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+    };
     $('past').classList.remove('hidden');
     $('s1').classList.add('has-past');
   }

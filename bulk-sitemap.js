@@ -24,7 +24,7 @@ const cache = new Map();   // site → { at, idx: Map<key, [{url, lastmod}]>, co
 async function getText(url, directOnly) {
   const ok = (t) => (/<(urlset|sitemapindex)\b/.test(t || '') ? t : '');
   try {
-    const r = await require('./lg-fetch').page(url, { fallback: !directOnly });
+    const r = await require('./lg-fetch').page(url, { fallback: !directOnly, high: true });   // high: 업로드 화면에서 사람이 기다린다 (2026-12-18)
     return r && r.statusCode === 200 ? ok(r.html) : '';
   } catch (_) { return ''; }
 }
