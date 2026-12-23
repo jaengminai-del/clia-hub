@@ -390,7 +390,7 @@ body.clia-hub button, body.clia-hub input, body.clia-hub select, body.clia-hub t
 .clia-hub .lt { width: 100%; border-collapse: collapse; }
 .clia-hub .lt th { text-align: start; text-transform: uppercase; }
 .clia-hub .lt td { vertical-align: middle; }
-.clia-page-body { margin: 64px 0 0 64px; padding: 28px 32px 40px; max-width: 1280px; box-sizing: border-box; }
+.clia-page-body { margin: 64px 0 0 64px; padding: 28px 32px 40px; box-sizing: border-box; }
 .clia-page-hd { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
 .clia-page-hd h2 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -.2px; color: var(--clia-gray-900); }
 .clia-page-hd .sp { flex: 1; }
@@ -551,17 +551,16 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .clia-admin .clia-btn[hidden], .clia-admin .clia-select[hidden] { display: none; }   /* 어드민 제품 목록 (2026-12-22): 단계에 따라 버튼 · 이유 고르기를 숨긴다 */
 /* 제품 목록 (2026-12-23): 준비 상태 · LG.com · 판정 · 마켓을 한 줄로. 좁으면 옆으로 민다 */
 .clia-admin .lt-pim { table-layout: fixed; min-width: 1080px; }
+@media (min-width: 1400px) { .clia-admin .lt-pim col.k-sku { width: 226px; } }   /* 남는 너비를 SKU 칸만 갖지 않고 모든 칸이 나눠 갖게 */
 .clia-admin .clia-card-flush #mR { overflow-x: auto; }
 .clia-hub.clia-admin .lt-pim th, .clia-hub.clia-admin .lt-pim td { white-space: normal; }
 .clia-hub.clia-admin .lt-pim th { letter-spacing: 0; text-transform: none; }
-.clia-hub.clia-admin .lt-pim th.g { padding: 12px 8px 0; border-bottom: 0; color: var(--clia-gray-900); font-size: 12px; font-weight: 600; text-align: start; }
-.clia-hub.clia-admin .lt-pim th.g:last-child { text-align: center; }
+.clia-hub.clia-admin .lt-pim th.g { padding: 12px 8px 0; border-bottom: 0; color: var(--clia-gray-900); font-size: 12px; font-weight: 600; text-align: center; }
 .clia-hub.clia-admin .lt-pim th[rowspan] { vertical-align: bottom; }
-.clia-hub.clia-admin .lt-pim th.g, .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(1), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(5), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(8), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(9), .clia-hub.clia-admin .lt-pim td:nth-child(3), .clia-hub.clia-admin .lt-pim td:nth-child(7), .clia-hub.clia-admin .lt-pim td:nth-child(10), .clia-hub.clia-admin .lt-pim td:nth-child(11) { border-inline-start: 1px solid var(--clia-gray-200); padding-inline-start: 12px; }   /* 묶음(PIM · LG.com · CLIA · 3P 마켓) 사이 세로선 */
-.clia-hub.clia-admin .lt-pim .c, .clia-hub.clia-admin .lt-pim .k-mk { text-align: center; }
+.clia-hub.clia-admin .lt-pim th.g, .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(1), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(5), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(8), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(9), .clia-hub.clia-admin .lt-pim td:nth-child(3), .clia-hub.clia-admin .lt-pim td:nth-child(7), .clia-hub.clia-admin .lt-pim td:nth-child(10), .clia-hub.clia-admin .lt-pim td:nth-child(11) { border-inline-start: 1px solid var(--clia-gray-200); }   /* 묶음(PIM · LG.com · CLIA · 3P 마켓) 사이 세로선 */
+.clia-hub.clia-admin .lt-pim td:nth-child(n+3), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th { padding-inline: 4px; text-align: center; }   /* SKU 만 왼쪽, 나머지는 가운데 */
 .clia-admin .lt-pim col.k-box { width: 52px; } .clia-admin .lt-pim col.k-c1 { width: 72px; } .clia-admin .lt-pim col.k-st { width: 84px; } .clia-admin .lt-pim col.k-spec { width: 78px; } .clia-admin .lt-pim col.k-aem { width: 68px; } .clia-admin .lt-pim col.k-pim { width: 68px; } .clia-admin .lt-pim col.k-aq { width: 90px; } .clia-admin .lt-pim col.k-pdp { width: 78px; } .clia-admin .lt-pim col.k-res { width: 120px; } .clia-admin .lt-pim col.k-mk { width: 98px; }
 .clia-hub.clia-admin .lt-pim .lt-sub { white-space: normal; }
-.clia-hub.clia-admin .lt-pim td.c { padding-inline: 4px; }
 .clia-hub.clia-admin .lt-pim td.on { color: var(--clia-ok); font-weight: 600; }
 .clia-hub.clia-admin .lt-pim td.off, .clia-hub.clia-admin .lt-pim td.no { color: var(--clia-gray-500); }
 .clia-hub.clia-admin .lt-pim .warn, .clia-hub.clia-admin .lt-pim .warn b { color: var(--clia-warn); }
@@ -625,7 +624,7 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
    이미지 유형 19개 → 4색 묶음(판매 · 제품 · 기능 · 신뢰), 유형별 색 .cp-c-<type>, 묶음 옅은 바탕 .cp-tint-<sell|prod|feat|trust>.
    썸네일은 늘리거나 자르지 않는다: 높이 고정 + 가로 자동(contain). 세로로 아주 긴 것(.tall)만 위쪽부터 보이고 누르면 원본.
    샵인샵은 세로 페이지 — 위에서 아래로 이어 붙인 세로 스택(.cp-stk), 나라별 세로 열(.cp-cols), 390px 에서는 좌우로 넘긴다. */
-.clia-page-body.cp-page { max-width: calc(1920px + 96px); padding-inline: clamp(32px, 3vw, 48px); }
+.clia-page-body.cp-page { padding-inline: clamp(32px, 3vw, 48px); }
 .cp-page > .clia-card { min-width: 0; max-width: 100%; }
 .clia-card.clia-card-flush.cp-card { overflow: visible; }
 .cp-card > .wtabs:first-child { border-radius: var(--clia-radius) var(--clia-radius) 0 0; }
