@@ -160,7 +160,7 @@ test('Excel membership, locations and approval use one retained PDP, also for sa
           item.ai = jobs.aiChecks({ channel: 'shopee' }, item, c);
           const spec = item.ai.find(a => a.k === 'spec');
           assert.equal(spec.ok, scenario.ok);
-          assert.equal(item.ai.every(a => a.ok), scenario.ok);
+          assert.equal(item.ai.every(a => a.ok || a.k === 'n12'), scenario.ok);   // 12장 넘는 것은 확인 필요일 뿐 막지 않는다 (2026-12-23)
           assert.equal(jobs.exportBlocked(item), !scenario.ok);
           if (!scenario.ok) assert.deepEqual(spec.issues[0].regions, scenario.partial && !edit ? [region[0]] : []);
           const id = require('node:crypto').randomBytes(8).toString('hex');

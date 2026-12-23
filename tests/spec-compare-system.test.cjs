@@ -143,7 +143,7 @@ test('screens: compare line, Retry on server holds, "N preparing" blocks downloa
   // 한 장 보기: [다시 준비]는 시스템 보류에만 (공유 링크 아님), 승인 · 수정 요청은 그대로 막힘
   assert.match(ck, /data-a="retry" type="button" hidden/);
   assert.match(ck, /const sysH = !C\.share && sysHold\(u\)/);
-  assert.match(ck, /retry: !chk && sysH, remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty\(u\)/);
+  assert.match(ck, /retry: !chk && \(sysH \|\| isOld\(u\)\), remove: !chk, changes: !chk && s !== 'rm' && s !== 'busy' && !empty\(u\)/);
   // 받기: 준비 중이면 기다림 · 받기 단계 위 줄과 Review 위 줄에 'N not prepared on the server'
   assert.match(ck, /while \(prepping\(\)\) \{ alertLine\(core, T\.prepN\(prepping\(\)\)\)/);
   assert.match(ck, /const doneLine = [^\n]*\n[^\n]*sysHold[^\n]*\n[^\n]*sy \? T\.sysN\(sy\) : ''/);   // 받기 위 줄
@@ -189,7 +189,8 @@ test('approved product: no re-crawl for the spec baseline, one status line, appr
   assert.equal(spec.blocked, false);                                              // 승인 · 받기를 막지 않는다
   assert.equal(jobs._crawlsFor(it, ai), 0);
   assert.equal(jobs._retryable(it, ai), false);                                   // 자동 재시도 줄에 넣지 않음 ('준비 중' 없이 바로 한 줄)
-  assert.equal(jobs._crawlsFor(it, [...ai, { k: 'txt', ok: false, n: 2 }]), 3);  // 다른 이유(빠진 문구)의 다시 크롤은 그대로 — 이 PR 밖
+  assert.equal(jobs._crawlsFor(it, [...ai, { k: 'txt', ok: false, n: 6 }]), 3);  // 다른 이유(빠진 문구가 많음)의 다시 크롤은 그대로
+  assert.equal(jobs._crawlsFor(it, [...ai, { k: 'txt', ok: false, n: 2 }]), 0);  // 몇 줄만 빠진 승인 제품은 자동으로 다시 크롤하지 않는다 (2026-12-23)
   const warn = t.mock.method(console, 'warn', () => {});
   jobs._noteCmpSkip({ id: 'j1' }, it, ai); jobs._noteCmpSkip({ id: 'j1' }, it, ai);
   assert.equal(warn.mock.calls.filter((c) => c.arguments[0] === '[bulk] spec compare skipped (approved)').length, 1);
