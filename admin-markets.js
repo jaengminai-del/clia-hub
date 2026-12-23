@@ -39,6 +39,9 @@ async function parse(buf, fileName) {
   return { channel: a.channel, rows: [...rows.values()], dup };
 }
 
+/** 판매 중인지: true · false · null(모름). 상태 칸이 없으면 파일 이름으로 — Shopee 는 상태 칸이 없고, Active 만 골라 내려받은 파일 이름에 _Active_ 가 있다 */
+const liveOf = (m) => (m.st ? LIVE.test(m.st) : /(^|[_\s-])active([_\s.-]|$)/i.test(m.file || '') || null);
+
 /** LG 제품 목록에서 찾을 표 */
 function indexOf(list, skuOf) {
   const ix = { sku: new Map(), code: new Map(), pim: new Map(), model: new Map() };
@@ -66,4 +69,4 @@ function merge(old, site, p, date, file, sha) {
 const blockOf = (old, date, sha) => (!old ? '' : old.shas.includes(sha) ? 'same' : date < old.date ? 'stale' : '');
 const countOf = (a) => { const c = { total: a.length }; for (const s of STATUS) c[s] = 0; for (const x of a) c[x.status]++; return c; };
 
-module.exports = { CHANNELS, STATUS, LIVE, parse, indexOf, match, merge, blockOf, countOf };
+module.exports = { CHANNELS, STATUS, LIVE, liveOf, parse, indexOf, match, merge, blockOf, countOf };

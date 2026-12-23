@@ -316,7 +316,7 @@ router.get('/api/v1/admin/models/rows', uploader, wrap(async (req, res) => {
   hit.sort((a, b) => (a.stage === 'LOST') - (b.stage === 'LOST') || timeOf(b.r.aq) - timeOf(a.r.aq) || String(a.r.sku).localeCompare(String(b.r.sku)));
   const groups = byModel(hit, site, on);
   const pages = Math.max(1, Math.ceil(groups.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
-  const show = (x) => ({ id: x.r.id, sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
+  const show = (x) => ({ id: x.r.id, site, c1: x.r.c1 || '', st: x.r.st || '', spec: x.r.spec || '', aem: x.r.aem || '', pim: x.r.pim || '', sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
     stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work,
     link: linkOf(x, on), lg: x.stage === 'LOST' ? null : { is: lgOf(x), ...(x.lg || {}) }, mk: on.get(x.r.id) || [] });
   res.json({ site, corp: corpOf(site), date: list.date, lg: lg.progress(site), counts: countOf(judged), facets: facets(FILTERS, found, f, on), found: groups.length, skus: hit.length, runnable: hit.filter((x) => canRun(x, site)).length, page, pages,
@@ -367,7 +367,7 @@ async function marketRows(site, list) {
   }
   return out;
 }
-const listing = (x, list) => ({ channel: x.channel, key: x.key, pid: x.m.pid, vid: x.m.vid, sku: x.m.sku, name: x.m.name, live: x.m.st ? mk.LIVE.test(x.m.st) : null, date: x.m.seen,
+const listing = (x, list) => ({ channel: x.channel, key: x.key, pid: x.m.pid, vid: x.m.vid, sku: x.m.sku, name: x.m.name, live: mk.liveOf(x.m), date: x.m.seen,
   status: x.status, why: x.why, lg: x.ids.slice(0, 20).map((id) => ({ id, sku: list.rows[id].sku || '', name: list.rows[id].name || '' })), by: x.why === 'CONFIRMED' ? x.m.link.by : '' });
 const withLg = (rows, state) => rows.map((x) => ({ ...x, lg: (x.url && state.rows[pageKey(x.url)]) || null }));
 /** on: 제품(Model ID) → 그 제품의 마켓 상품들 (확인 필요한 것은 후보마다) · lost: 맞는 LG 제품이 없는 마켓 상품 */
