@@ -353,7 +353,8 @@ test('insights: new card fields are kept; leads only price/feature/lifestyle/ben
   assert.doesNotMatch(html, /data-ib=|data-ic=/, 'no brand / country chip rows');
   assert.match(html, /const brandsOf=x=>String\(x\.brand\|\|''\)\.split\(/);
   const css = fs.readFileSync(path.join(__dirname, '..', 'shared', 'clia-ui.css'), 'utf8');
-  assert.match(css, /\.clia-page-body\.cp-page \{ max-width: calc\(1920px \+ 96px\); padding-inline: clamp\(32px, 3vw, 48px\); \}/);
+  assert.match(css, /\.clia-page-body\.cp-page \{ padding-inline: clamp\(32px, 3vw, 48px\); \}/);
+  assert.doesNotMatch(css, /\.clia-page-body[^{]*\{[^}]*max-width/, 'admin pages use the full window width');
   assert.match(css, /\.cp-ins \{[^}]*minmax\(min\(360px, 100%\), 1fr\)/);
   for (const k of ['iPos', 'iLead', 'iStr', 'iTodo']) assert.equal((html.match(new RegExp(k + ":'", 'g')) || []).length, 5, k + ' in 5 languages');
 });
