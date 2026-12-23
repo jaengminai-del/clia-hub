@@ -108,7 +108,9 @@
   //   404 · 5xx · 네트워크 끊김은 바로 오류로 보지 않고 2분까지 다시 묻는다(한 줄 안내). 그래도 못 찾으면(upload_lost)
   //   들고 있는 파일로 한 번만 다시 올린다(send — ?upload= 로 다시 연 화면은 파일이 없어 없음). 두 번째도 끊기면 오류
   const POLL_GRACE = 120 * 1000;
-  async function poll(d, send) {
+  // 이름은 pollUpload (2026-12-23): 아래 작업 진행 조회 poll(j) 와 같은 이름이라 뒤 선언이 이 함수를 덮어써,
+  //   Check 업로드가 모두 "Cannot read properties of null (reading 'cols')" 로 끝났다
+  async function pollUpload(d, send) {
     let lostAt = 0, reUp = 0;
     const note = (k) => { $('pnote').textContent = k ? t(k) : ''; $('pnote').hidden = !k; };
     note('');
@@ -157,7 +159,7 @@
       await Promise.race([sleep(900), req.catch(() => {})]);
       await sleep(Math.max(0, 900 - (Date.now() - t0)));
       $('pmsg').textContent = t('matching');
-      const d = await poll(await req, send);
+      const d = await pollUpload(await req, send);
       await opened(d, f.name, t0);
     } catch (e) {
       if (e.code === 'wrong_country') return wrongCountry(e.info || {}, f.name);
@@ -171,7 +173,7 @@
     $('pfile').textContent = ''; $('pmsg').textContent = t('matching');
     progress(null);
     try {
-      const d = await poll({ id, pending: true, progress: null }, null);
+      const d = await pollUpload({ id, pending: true, progress: null }, null);
       $('pfile').textContent = d.fileName || '';
       await opened(d, d.fileName || '', t0);
     } catch (e) {
