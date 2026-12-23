@@ -991,3 +991,18 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .clia-rail.labeled .clia-rail-dot { display: none; }
 .clia-rail.labeled ~ .clia-page-body { margin-left: 200px; }
 [dir="rtl"] .clia-rail.labeled ~ .clia-page-body { margin: 64px 200px 0 0; }
+
+/* 최소화한 벌크 엑셀 막대 (2026-12-23, clia/bulk-min.js): 화면 아래 끝 쪽. 허브 위 창(400~)보다 아래 */
+.bmin { position: fixed; inset-inline-end: 24px; bottom: 24px; z-index: 300; display: flex; flex-direction: column; gap: 8px; width: 320px; max-width: calc(100vw - 48px); }
+.bmin:empty { display: none; }
+.bmin-it { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; border: 1px solid var(--clia-gray-300); border-radius: var(--clia-radius); background: #fff; box-shadow: 0 8px 24px rgba(38, 38, 38, .14); color: var(--clia-gray-900); font-family: var(--clia-font); text-align: start; cursor: pointer; overflow: hidden; }
+.bmin-it[hidden] { display: none; }
+.bmin-it:hover { border-color: var(--clia-gray-700); }
+.bmin-it:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.bmin-ch { flex: none; padding: 4px 10px; border-radius: 999px; background: var(--clia-gray-900); color: #fff; font-size: 12px; font-weight: 700; }
+.bmin-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 13px; }
+.bmin-tx b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.bmin-tx span { color: var(--clia-gray-600); font-size: 12px; font-variant-numeric: tabular-nums; }
+.bmin-ok .bmin-tx span { color: var(--clia-ok); font-weight: 600; }
+.bmin-bar { position: absolute; inset-inline: 0; bottom: 0; height: 3px; background: var(--clia-gray-200); }
+.bmin-bar i { display: block; height: 100%; background: var(--clia-brand); }

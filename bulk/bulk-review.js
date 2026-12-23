@@ -77,7 +77,7 @@
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
 
   // ── 주소 ──
-  const KEEP = ['embed', 'channel', 'lang', 'corp', 'check', 'ticket'];   // ticket: 요청 티켓에서 연 벌크 — 단계를 옮겨도 · 새로 고쳐도 티켓 줄이 남게
+  const KEEP = ['embed', 'channel', 'lang', 'corp', 'check', 'mini', 'ticket'];   // ticket: 요청 티켓에서 연 벌크 — 단계를 옮겨도 · 새로 고쳐도 티켓 줄이 남게
   const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'bu', 'grp', 'q'];
   const isShare = () => /^\/bulk\/s\//.test(location.pathname);
   const BulkNav = {
@@ -568,7 +568,7 @@
     if (!b) {
       b = document.createElement('button'); b.id = 'rvShare'; b.type = 'button'; b.className = 'x rv-shi'; b.innerHTML = SHARE_SVG;
       b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
-      document.getElementById('close').before(b);
+      (document.getElementById('bkMin') || document.getElementById('close')).before(b);
       b.onclick = () => (document.getElementById('rvPop') ? closePop() : openShare());
     }
     b.setAttribute('aria-label', T.share); b.title = T.share; b.hidden = false;

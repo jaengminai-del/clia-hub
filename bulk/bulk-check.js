@@ -1598,7 +1598,15 @@
   }
   let listening = false;
   function listen(core) { if (listening) return; listening = true; addEventListener('popstate', () => { if (C && C.job) route(core); }); }
-  window.BulkCheck = { begin, resume, route, _classify: classify, _units: units,
+  // 최소화 막대에 보일 상태 (2026-12-23, bulk.js → 허브 clia/bulk-min.js): 준비 중(%) · 검토 가능 · 멈춤. Check 가 시작 전이면 null
+  function mini() {
+    if (!C) return null;
+    const j = C.job, file = C.fileName || (j && (j.fileName || j.name)) || '';
+    if (!j) return { state: 'idle', file };
+    if (j.status === 'running') return { state: 'run', pct: typeof j.pct === 'number' ? j.pct : 100 * (j.done || 0) / Math.max(1, j.total || (j.items || []).length), file };
+    return { state: j.status === 'ready' ? 'ready' : 'stop', file };
+  }
+  window.BulkCheck = { begin, resume, route, mini, _classify: classify, _units: units,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
     kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK } };
 })();

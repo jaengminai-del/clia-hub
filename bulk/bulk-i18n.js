@@ -1,6 +1,7 @@
 /* bulk-i18n.js — 벌크 엑셀 화면 문구 (en · th · ko · de · ar). 화면 언어는 법인 언어(?lang=), 확인용 ?lang=ko */
 window.BULK_TX = {
   en: {
+    minTip: 'Minimize — preparation keeps running', closeRun: 'Close — preparation keeps running. Find it in Past uploads',
     past: 'Past uploads', pastMore: 'More', pastNone: 'No uploads yet', pastRows: (n) => `${n} row${n === 1 ? '' : 's'}`, ps_prep: (n, t) => `Preparing ${n} / ${t}`, ps_review: (n, t) => `Review ${n} / ${t}`, ps_ready: 'Ready to download', ps_checking: 'Checking', ps_checked: 'Checked · open to continue', ps_got: 'Downloaded', ps_stop: 'Stopped', ps_fail: 'Failed',
     apPend: (n) => `${n} products awaiting approval — you can download the Excel once all are approved`, apPendOff: (n) => `${n} products awaiting approval (download lock off)`,
     title: 'Bulk Excel', drop: 'Attach the Shopee / Lazada bulk Excel', dropSub: 'Drop an .xlsx file here, or click to browse', viewOnly: 'View only. Your account cannot upload an Excel file.',
@@ -62,6 +63,7 @@ window.BULK_TX = {
     upFail: 'Couldn’t read the file: ', expFail: 'Export failed: ', leave: 'The Excel is still exporting. Close anyway?',
   },
   th: {
+    minTip: 'ย่อหน้าต่าง — การเตรียมยังทำต่อ', closeRun: 'ปิด — การเตรียมยังทำต่อ ดูได้ใน “อัปโหลดก่อนหน้า”',
     past: 'อัปโหลดก่อนหน้า', pastMore: 'ดูเพิ่ม', pastNone: 'ยังไม่มีการอัปโหลด', pastRows: (n) => `${n} แถว`, ps_prep: (n, t) => `กำลังเตรียม ${n} / ${t}`, ps_review: (n, t) => `รีวิว ${n} / ${t}`, ps_ready: 'พร้อมดาวน์โหลด', ps_got: 'ดาวน์โหลดแล้ว', ps_stop: 'หยุดแล้ว', ps_fail: 'ไม่สำเร็จ',
     apPend: (n) => `รออนุมัติ ${n} รายการ — ดาวน์โหลด Excel ได้เมื่ออนุมัติครบ`, apPendOff: (n) => `รออนุมัติ ${n} รายการ (ปิดล็อกการดาวน์โหลดอยู่)`,
     title: 'Bulk Excel', drop: 'แนบไฟล์ Bulk Excel ของ Shopee / Lazada', dropSub: 'ลากไฟล์ .xlsx มาวางที่นี่ หรือคลิกเพื่อเลือกไฟล์', viewOnly: 'ดูได้อย่างเดียว บัญชีของคุณอัปโหลดไฟล์ Excel ไม่ได้',
@@ -123,6 +125,7 @@ window.BULK_TX = {
     upFail: 'อ่านไฟล์ไม่ได้: ', expFail: 'ส่งออกไม่สำเร็จ: ', leave: 'ยังส่งออก Excel ไม่เสร็จ ปิดเลยไหม?',
   },
   ko: {
+    minTip: '최소화 — 준비는 계속돼요', closeRun: '닫기 — 준비는 계속돼요. 지난 업로드에서 다시 볼 수 있어요',
     past: '지난 업로드', pastMore: '더 보기', pastNone: '아직 업로드가 없어요', pastRows: (n) => `${n}행`, ps_prep: (n, t) => `준비 중 ${n} / ${t}`, ps_review: (n, t) => `리뷰 ${n} / ${t}`, ps_ready: '다운로드 준비됨', ps_checking: '확인 중', ps_checked: '확인 끝 · 눌러서 이어 하기', ps_got: '받음', ps_stop: '중단됨', ps_fail: '실패',
     apPend: (n) => `승인 전 상품 ${n}개 — 모두 승인되면 엑셀을 받을 수 있어요`, apPendOff: (n) => `승인 전 상품 ${n}개 (다운로드 잠금 꺼짐)`,
     title: '벌크 엑셀', drop: 'Shopee / Lazada 벌크 엑셀을 첨부해 주세요', dropSub: '.xlsx 파일을 여기에 끌어다 놓거나 클릭해서 골라 주세요', viewOnly: '보기 전용이에요. 이 계정은 엑셀을 올릴 수 없어요.',
@@ -184,6 +187,7 @@ window.BULK_TX = {
     upFail: '파일을 읽지 못했어요: ', expFail: '내보내지 못했어요: ', leave: '엑셀을 내보내고 있어요. 그래도 닫을까요?',
   },
   de: {
+    minTip: 'Minimieren – Vorbereitung läuft weiter', closeRun: 'Schließen – Vorbereitung läuft weiter. Zu finden unter „Frühere Uploads“',
     past: 'Frühere Uploads', pastMore: 'Mehr', pastNone: 'Noch keine Uploads', pastRows: (n) => `${n} Zeile${n === 1 ? '' : 'n'}`, ps_prep: (n, t) => `Vorbereitung ${n} / ${t}`, ps_review: (n, t) => `Prüfung ${n} / ${t}`, ps_ready: 'Bereit zum Download', ps_got: 'Heruntergeladen', ps_stop: 'Gestoppt', ps_fail: 'Fehlgeschlagen',
     apPend: (n) => `${n === 1 ? '1 Produkt' : n + ' Produkte'} noch nicht freigegeben – Download erst möglich, wenn alle freigegeben sind`, apPendOff: (n) => `${n === 1 ? '1 Produkt' : n + ' Produkte'} noch nicht freigegeben (Download-Sperre aus)`,
     title: 'Bulk-Excel', drop: 'Shopee-/Lazada-Bulk-Excel anhängen', dropSub: '.xlsx-Datei hierher ziehen oder zum Auswählen klicken', viewOnly: 'Nur Ansicht. Mit diesem Konto kann keine Excel-Datei hochgeladen werden.',
@@ -245,6 +249,7 @@ window.BULK_TX = {
     upFail: 'Datei konnte nicht gelesen werden: ', expFail: 'Export fehlgeschlagen: ', leave: 'Der Export läuft noch. Trotzdem schließen?',
   },
   ar: {
+    minTip: 'تصغير — يستمر التجهيز', closeRun: 'إغلاق — يستمر التجهيز. ستجده في «التحميلات السابقة»',
     past: 'التحميلات السابقة', pastMore: 'المزيد', pastNone: 'لا توجد تحميلات بعد', pastRows: (n) => `${n} صفوف`, ps_prep: (n, t) => `قيد التحضير ${n} / ${t}`, ps_review: (n, t) => `مراجعة ${n} / ${t}`, ps_ready: 'جاهز للتنزيل', ps_got: 'تم التنزيل', ps_stop: 'متوقف', ps_fail: 'فشل',
     apPend: (n) => `منتجات بانتظار الاعتماد: ${n} — يُتاح ملف Excel بعد اعتماد كل المنتجات`, apPendOff: (n) => `منتجات بانتظار الاعتماد: ${n} (قفل التنزيل معطّل)`,
     title: 'Excel المجمّع', drop: 'أرفق ملف Excel المجمّع من Shopee / Lazada', dropSub: 'أفلت ملف ‎.xlsx هنا أو انقر لاختياره', viewOnly: 'للعرض فقط. لا يمكن لحسابك رفع ملف Excel.',
