@@ -75,7 +75,10 @@ function summaryIssues(text, dir, mirror, extra = '') {
   let html = ''; try { html = fs.readFileSync(path.join(dir, 'pc.html'), 'utf8'); } catch (_) {}
   if (!html) return [];
   const page = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&nbsp;/g, ' ');
-  const have = new Set(nums([mirror.product_title, extra, secText(mirror.sections), page].join(' ')));
+  // 요약글은 페이지 안 컴포넌트 데이터(각주 · 기능 글)도 근거로 쓴다 (pdp_summary.py page_footnotes) — 그 글 · 제목 값만 읽는다 (날짜 · id 의 숫자는 뺀다)
+  const data = [...html.replace(/&quot;/g, '"').matchAll(/"(?:xdm:text|text|dc:title|jcr:title|title|description)\\*"\s*:\s*\\*"([\s\S]*?)\\*"\s*[,}]/g)]
+    .map((m) => m[1].replace(/\\+u([0-9a-f]{4})/gi, (_, h) => String.fromCharCode(parseInt(h, 16))).replace(/<[^>]+>/g, ' ')).join(' ');
+  const have = new Set(nums([mirror.product_title, extra, secText(mirror.sections), page, data].join(' ')));
   return String(text).split('\n').map((l) => l.trim()).filter((l) => nums(l.replace(/^[•\-\s]*\d+[.)]\s+/, '')).some((n) => !have.has(n)));   // 앞의 목록 번호 '13.' 은 빼고
 }
 
