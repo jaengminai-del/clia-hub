@@ -91,6 +91,25 @@
     if (EMBED && parent !== window) parent.postMessage('clia-bulk-close', '*');   // 작업은 서버에서 계속된다
     else if (history.length > 1) history.back(); else location.href = '/clia/';
   };
+  // 최소화 (2026-12-23): 허브가 띄운 화면에서만(mini=1). 이 화면은 그대로 살아 있고 허브가 숨긴다 — 상태를 1초마다(바뀔 때만) 알려 막대에 보인다
+  if (EMBED && qs.get('mini') === '1' && parent !== window) {
+    const state = () => {
+      const file = $('pfile').textContent || '';
+      if (!$('s1').classList.contains('hidden')) return { state: 'idle', file: '' };
+      const m = window.BulkCheck && BulkCheck.mini();
+      if (m) return m;
+      return $('s2').classList.contains('hidden') ? { state: 'idle', file } : { state: 'match', pct: pctMax, file };
+    };
+    let last = '';
+    const tell = () => {
+      const st = state(), on = st.state === 'run' || st.state === 'match', k = JSON.stringify(st);
+      $('close').title = on ? t('closeRun') : '';
+      if (k !== last) { last = k; parent.postMessage({ type: 'clia-bulk-state', st }, '*'); }
+    };
+    $('bkMin').classList.remove('hidden'); $('bkMin').title = t('minTip'); $('bkMin').setAttribute('aria-label', t('minTip'));
+    $('bkMin').onclick = () => parent.postMessage({ type: 'clia-bulk-min', st: state() }, '*');
+    setInterval(tell, 1000);
+  }
   const show = (id) => ['s1', 's2', 's3'].forEach((x) => $(x).classList.toggle('hidden', x !== id));
 
   // ── 1. 첨부 ──

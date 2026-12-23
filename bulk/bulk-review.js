@@ -89,7 +89,7 @@
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
 
   // ── 주소 ──
-  const KEEP = ['embed', 'channel', 'lang', 'corp', 'check'];
+  const KEEP = ['embed', 'channel', 'lang', 'corp', 'check', 'mini'];
   const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'bu', 'grp', 'q'];
   const isShare = () => /^\/bulk\/s\//.test(location.pathname);
   const BulkNav = {
@@ -247,7 +247,7 @@
     if (!b) {
       b = document.createElement('button'); b.id = 'rvActB'; b.type = 'button'; b.className = 'x rv-shi'; b.innerHTML = ACT_SVG;
       b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
-      const at = document.getElementById('rvShare') || document.getElementById('close') || document.getElementById('rvWho');
+      const at = document.getElementById('rvShare') || document.getElementById('bkMin') || document.getElementById('close') || document.getElementById('rvWho');
       if (at) at.before(b); else hd.appendChild(b);
       b.onclick = () => (document.getElementById('rvActP') ? closeAct() : openAct());
     }
@@ -839,7 +839,7 @@
     if (!b) {
       b = document.createElement('button'); b.id = 'rvShare'; b.type = 'button'; b.className = 'x rv-shi'; b.innerHTML = SHARE_SVG;
       b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
-      document.getElementById('close').before(b);
+      (document.getElementById('bkMin') || document.getElementById('close')).before(b);
       b.onclick = () => (document.getElementById('rvPop') ? closePop() : openShare());
     }
     b.setAttribute('aria-label', T.share); b.title = T.share; b.hidden = false;

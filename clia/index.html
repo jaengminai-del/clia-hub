@@ -1494,7 +1494,7 @@ function cliaLogin(){
   if(!id||!pw){err.textContent=window.cliaAccountsOn?'Please enter your email and password.':'Please enter any email and password (demo mode).';return;}   // 계정 꺼짐(ACCOUNTS off, 2026-12-03)이면 예전 시연 문구
   if(!CORPS[corp]){err.textContent='Please select your corporation.';return;}
   err.textContent='';
-  CORP=corp;
+  CORP=corp;if(window.CliaBulkMin)CliaBulkMin.draw();
   sessionStorage.setItem('clia_corp',CORP);sessionStorage.setItem('clia_user',id);
   if(window.CliaGate)CliaGate.done('in');   // 다음 새로고침엔 앱 뼈대부터
   const lv=document.getElementById('loginView');
@@ -1547,6 +1547,7 @@ async function deleteCrawled(id,btn){
   }catch(e){undoToast(t('list.deleteFail')+e.message,null,6000);btn.disabled=false;}
 }
 function cliaLogout(){
+  if(window.CliaBulkMin)CliaBulkMin.clear();
   sessionStorage.removeItem('clia_corp');sessionStorage.removeItem('clia_user');sessionStorage.removeItem('clia_ui_en');UI_EN=true;
   if(window.CliaGate)CliaGate.done('out');
   ['ebbOverlay','chbOverlay'].forEach(id=>{const o=document.getElementById(id);if(o)o.classList.remove('show');});
@@ -2604,7 +2605,9 @@ Object.assign(I18N.ar,{'review.tip':'قارن صور Shopee/Lazada مع LG.com �
 // 벌크 엑셀: 이 화면 위에 /bulk/ 를 띄운다 (채널·법인·언어를 넘긴다). 닫으면 벌크가 새로 크롤한 제품까지 목록을 다시 불러온다
 function openBulkExcel(ch){
   if(!SL_CORPS.includes(CORP)||(ch==='tiktok'&&!marketsOf(CORP).includes('tiktok')))return;   // Shopee/Lazada 법인 전용 · TikTok 은 켠 법인만
-  const p=new URLSearchParams({embed:'1',channel:ch,lang:_txLang(),corp:CORP,check:'1'});
+  if(window.CliaBulkMin&&CliaBulkMin.reopen(ch))return;   // 최소화해 둔 같은 채널 화면이 있으면 그것을 다시 연다 (2026-12-23, bulk-min.js)
+  const p=new URLSearchParams({embed:'1',mini:'1',channel:ch,lang:_txLang(),corp:CORP,check:'1'});
+  document.getElementById('bulkFrame').dataset.ch=ch;
   try{sessionStorage.removeItem('clia-bulk-url');}catch(_){}
   document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/?'+p;
   document.getElementById('bulkOverlay').style.display='block';
@@ -8678,6 +8681,7 @@ function ebbReset() {
 </script>
 
 <script src="/shared/clia-account.js"></script><!-- 내 계정 창 (2026-12-02) -->
-<script src="clia-auth.js"></script><!-- 계정 로그인 · 역할별 메뉴 (2026-12-02, auth/) — AUTH_MODE=off 면 시연 로그인 그대로 -->
+<script src="clia-auth.js"></script>
+<script src="bulk-min.js"></script><!-- 계정 로그인 · 역할별 메뉴 (2026-12-02, auth/) — AUTH_MODE=off 면 시연 로그인 그대로 -->
 </body>
 </html>
