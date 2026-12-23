@@ -69,15 +69,15 @@
   };
   // 문제 문구 (2026-11-27 장혁 피드백 '단순하게'): 오른쪽 칸 맨 위 큰 한 문장 · 다섯 언어 같은 톤. w_* 는 그리드 칸 아래 짧은 글
   const TXP = {
-    en: { w_cut: (x) => `Cut to ${x.used} of ${x.all} images`, bSumv: 'Numbers not on lg.com in the summary', bHid: 'In the PDP but not visible on lg.com', w_old: (n) => `LG.com content is ${n} day${n === 1 ? '' : 's'} old`, bOld: 'LG.com content is old · prepare again to compare with today’s page', txMore: 'More', txLess: 'Less', bImg: 'Missing lg.com image', bFetch: 'Couldn’t get images from lg.com · automatic retries failed', bLines: 'Missing lg.com text', bSum: 'Couldn’t create the Thai summary', bSpec: 'Missing lg.com spec table', bFail: "Couldn’t create the PDP", noOrig: 'Original image unavailable', noLocation: 'Can’t show where this is in the PDP', bSpecUnknown: 'Couldn’t verify lg.com specs', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Part of the Excel PDP was cut to fit Shopee limits',
+    en: { cutHere: (n) => `Not in Excel from here · ${n} image${n === 1 ? '' : 's'}`, w_cut: (x) => `Cut to ${x.used} of ${x.all} images`, bSumv: 'Numbers not on lg.com in the summary', bHid: 'In the PDP but not visible on lg.com', w_old: (n) => `LG.com content is ${n} day${n === 1 ? '' : 's'} old`, bOld: 'LG.com content is old · prepare again to compare with today’s page', txMore: 'More', txLess: 'Less', bImg: 'Missing lg.com image', bFetch: 'Couldn’t get images from lg.com · automatic retries failed', bLines: 'Missing lg.com text', bSum: 'Couldn’t create the Thai summary', bSpec: 'Missing lg.com spec table', bFail: "Couldn’t create the PDP", noOrig: 'Original image unavailable', noLocation: 'Can’t show where this is in the PDP', bSpecUnknown: 'Couldn’t verify lg.com specs', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Part of the Excel PDP was cut to fit Shopee limits',
       w_img: (n) => `${n} missing image${n === 1 ? '' : 's'}`, w_fetch: 'Couldn’t get images from lg.com', w_txt: (n) => `${n} missing line${n === 1 ? '' : 's'}`, w_spec: 'Missing spec table', w_sum: 'No Thai summary', w_label: 'No TIS label', bLabel: 'No product label photo (TIS) — TikTok needs it', nextP: 'Next' },
-    th: { w_cut: (x) => `ใส่ได้ ${x.used} จาก ${x.all} รูป`, bSumv: 'ตัวเลขในสรุปไม่มีบน lg.com', bHid: 'อยู่ใน PDP แต่ไม่แสดงบน lg.com', w_old: (n) => `ข้อมูล LG.com เก่า ${n} วัน`, bOld: 'ข้อมูล LG.com เก่าแล้ว · เตรียมใหม่เพื่อเทียบกับหน้าวันนี้', txMore: 'ดูเพิ่มเติม', txLess: 'ย่อ', bImg: 'รูปจาก lg.com หายไป', bFetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ · ลองใหม่อัตโนมัติแล้วไม่สำเร็จ', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่สำเร็จ', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่สำเร็จ', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'เช็กสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'PDP ใน Excel ถูกตัดบางส่วนตามข้อจำกัดของ Shopee',
+    th: { cutHere: (n) => `จากตรงนี้ไม่ได้ใส่ใน Excel · ${n} รูป`, w_cut: (x) => `ใส่ได้ ${x.used} จาก ${x.all} รูป`, bSumv: 'ตัวเลขในสรุปไม่มีบน lg.com', bHid: 'อยู่ใน PDP แต่ไม่แสดงบน lg.com', w_old: (n) => `ข้อมูล LG.com เก่า ${n} วัน`, bOld: 'ข้อมูล LG.com เก่าแล้ว · เตรียมใหม่เพื่อเทียบกับหน้าวันนี้', txMore: 'ดูเพิ่มเติม', txLess: 'ย่อ', bImg: 'รูปจาก lg.com หายไป', bFetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ · ลองใหม่อัตโนมัติแล้วไม่สำเร็จ', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่สำเร็จ', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่สำเร็จ', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'เช็กสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'PDP ใน Excel ถูกตัดบางส่วนตามข้อจำกัดของ Shopee',
       w_img: (n) => `รูปหายไป ${n} รูป`, w_fetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ', w_txt: (n) => `ข้อความหายไป ${n} บรรทัด`, w_spec: 'ไม่มีตารางสเปก', w_sum: 'ไม่มีสรุปภาษาไทย', w_label: 'ไม่มีฉลาก มอก.', bLabel: 'ไม่มีรูปฉลากสินค้า (มอก.) — TikTok ต้องใช้', nextP: 'ถัดไป' },
-    ko: { w_cut: (x) => `이미지 ${x.all}장 중 ${x.used}장만 들어감`, bSumv: '요약글에 lg.com에 없는 숫자가 있어요', bHid: 'lg.com 화면에 안 보이는 문구가 PDP에 있어요', w_old: (n) => `${n}일 전 LG.com 내용`, bOld: 'LG.com 내용이 오래됐어요 · 오늘 화면과 비교하려면 다시 준비하세요', txMore: '더 보기', txLess: '접기', bImg: 'lg.com 원본 이미지가 빠졌어요', bFetch: 'lg.com에서 이미지를 못 받아왔어요 · 자동 재시도 실패', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 만들지 못했어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 찾을 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한 때문에 Excel에 PDP를 다 담지 못했어요',
+    ko: { cutHere: (n) => `여기부터 Excel에 안 들어감 · 이미지 ${n}장`, w_cut: (x) => `이미지 ${x.all}장 중 ${x.used}장만 들어감`, bSumv: '요약글에 lg.com에 없는 숫자가 있어요', bHid: 'lg.com 화면에 안 보이는 문구가 PDP에 있어요', w_old: (n) => `${n}일 전 LG.com 내용`, bOld: 'LG.com 내용이 오래됐어요 · 오늘 화면과 비교하려면 다시 준비하세요', txMore: '더 보기', txLess: '접기', bImg: 'lg.com 원본 이미지가 빠졌어요', bFetch: 'lg.com에서 이미지를 못 받아왔어요 · 자동 재시도 실패', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 만들지 못했어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 찾을 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한 때문에 Excel에 PDP를 다 담지 못했어요',
       w_img: (n) => `빠진 이미지 ${n}장`, w_fetch: 'lg.com에서 이미지를 못 받아왔어요', w_txt: (n) => `빠진 문구 ${n}줄`, w_spec: '빠진 스펙 표', w_sum: '태국어 요약 없음', w_label: 'TIS 라벨 없음', bLabel: '제품 라벨 사진(TIS)이 없어요 — TikTok 필수', nextP: '다음' },
-    de: { w_cut: (x) => `Nur ${x.used} von ${x.all} Bildern`, bSumv: 'Zahlen in der Zusammenfassung fehlen auf lg.com', bHid: 'In der PDP, aber auf lg.com nicht sichtbar', w_old: (n) => `LG.com-Inhalt ist ${n} ${n === 1 ? 'Tag' : 'Tage'} alt`, bOld: 'LG.com-Inhalt ist veraltet · neu vorbereiten, um mit heute zu vergleichen', txMore: 'Mehr', txLess: 'Weniger', bImg: 'Bild von lg.com fehlt', bFetch: 'Bilder von lg.com nicht geladen · automatische Versuche fehlgeschlagen', bLines: 'Text von lg.com fehlt', bSum: 'Thailändische Zusammenfassung nicht erstellt', bSpec: 'Technische Daten von lg.com fehlen', bFail: 'PDP konnte nicht erstellt werden', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'Technische Daten von lg.com nicht prüfbar', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Excel-PDP wegen Shopee-Limit gekürzt',
+    de: { cutHere: (n) => `Ab hier nicht in Excel · ${n} ${n === 1 ? 'Bild' : 'Bilder'}`, w_cut: (x) => `Nur ${x.used} von ${x.all} Bildern`, bSumv: 'Zahlen in der Zusammenfassung fehlen auf lg.com', bHid: 'In der PDP, aber auf lg.com nicht sichtbar', w_old: (n) => `LG.com-Inhalt ist ${n} ${n === 1 ? 'Tag' : 'Tage'} alt`, bOld: 'LG.com-Inhalt ist veraltet · neu vorbereiten, um mit heute zu vergleichen', txMore: 'Mehr', txLess: 'Weniger', bImg: 'Bild von lg.com fehlt', bFetch: 'Bilder von lg.com nicht geladen · automatische Versuche fehlgeschlagen', bLines: 'Text von lg.com fehlt', bSum: 'Thailändische Zusammenfassung nicht erstellt', bSpec: 'Technische Daten von lg.com fehlen', bFail: 'PDP konnte nicht erstellt werden', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'Technische Daten von lg.com nicht prüfbar', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Excel-PDP wegen Shopee-Limit gekürzt',
       w_img: (n) => (n === 1 ? `${n} Bild fehlt` : `${n} Bilder fehlen`), w_fetch: 'Bilder von lg.com nicht geladen', w_txt: (n) => (n === 1 ? `${n} Textzeile fehlt` : `${n} Textzeilen fehlen`), w_spec: 'Technische Daten fehlen', w_sum: 'Keine thailändische Zusammenfassung', w_label: 'Kein TIS-Etikett', bLabel: 'Kein Foto des Produktetiketts (TIS) — TikTok verlangt es', nextP: 'Weiter' },
-    ar: { w_cut: (x) => `${x.used} من ${x.all} صور فقط`, bSumv: 'أرقام في الملخص غير موجودة على lg.com', bHid: 'موجود في PDP وغير ظاهر على lg.com', w_old: (n) => `عمر محتوى LG.com بالأيام: ${n}`, bOld: 'محتوى LG.com قديم · أعد التجهيز للمقارنة بصفحة اليوم', txMore: 'المزيد', txLess: 'أقل', bImg: 'صورة lg.com مفقودة', bFetch: 'تعذّر جلب الصور من lg.com · فشلت إعادة المحاولة التلقائية', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص بالتايلاندية', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'موضعها في PDP غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يلزم إعادة تجهيز PDP لملف Excel', bLimit: 'حدود Shopee اقتطعت جزءًا من PDP في Excel',
+    ar: { cutHere: (n) => `من هنا غير موجود في Excel · عدد الصور: ${n}`, w_cut: (x) => `${x.used} من ${x.all} صور فقط`, bSumv: 'أرقام في الملخص غير موجودة على lg.com', bHid: 'موجود في PDP وغير ظاهر على lg.com', w_old: (n) => `عمر محتوى LG.com بالأيام: ${n}`, bOld: 'محتوى LG.com قديم · أعد التجهيز للمقارنة بصفحة اليوم', txMore: 'المزيد', txLess: 'أقل', bImg: 'صورة lg.com مفقودة', bFetch: 'تعذّر جلب الصور من lg.com · فشلت إعادة المحاولة التلقائية', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص بالتايلاندية', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'موضعها في PDP غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يلزم إعادة تجهيز PDP لملف Excel', bLimit: 'حدود Shopee اقتطعت جزءًا من PDP في Excel',
       w_img: (n) => ({ one: 'صورة مفقودة', two: 'صورتان مفقودتان', few: `${n} صور مفقودة` })[new Intl.PluralRules('ar').select(n)] || `${n} صورة مفقودة`, w_fetch: 'تعذّر جلب الصور من lg.com', w_txt: (n) => ({ one: 'سطر مفقود', two: 'سطران مفقودان', few: `${n} أسطر مفقودة`, many: `${n} سطرًا مفقودًا` })[new Intl.PluralRules('ar').select(n)] || `${n} سطر مفقود`, w_spec: 'جدول المواصفات مفقود', w_sum: 'لا يوجد ملخص بالتايلاندية', w_label: 'لا يوجد ملصق TIS', bLabel: 'لا توجد صورة ملصق المنتج (TIS) — مطلوبة في TikTok', nextP: 'التالي' },
   };
   // 신규 등록 · 예상 시간 (2026-11-30): 오래 걸리면 시작 전에 '모든 제품 준비까지 약 X' (신규 가져오기 + PDP 만들기, 사람의 Check 는 빼고)
@@ -282,6 +282,10 @@
       } else if (check.k === 'spec' && check.sys) {
         if (check.gaveUp) out.push({ kind: 'cmp' });   // 스펙 비교 못 함 (시스템 · 자동 재크롤 뒤) — 위치 표시 없음
       } else if (check.k === 'txt' || check.k === 'spec' || check.k === 'sum' || check.k === 'preview' || ['n12', 'label', 'sumv', 'hid', 'old'].includes(check.k)) {
+        if (check.k === 'n12' && check.all > check.used) {   // 잘리는 자리: 마지막으로 들어가는 장의 아래 끝에 굵은 선 (2026-12-23)
+          out.push({ kind: 'n12', lines: [C.T.w_cut(check)], regions: [{ slice: check.used, y: 0.999, h: 0.001, kind: 'gone' }] });
+          continue;
+        }
         const kind = check.k === 'txt' ? 'lines' : check.unknown && check.k === 'spec' ? 'specUnknown' : check.k;
         const issues = check.issues && check.issues.length ? check.issues : [{ lines: check.lines }];
         for (const issue of issues) out.push({ kind: check.k === 'spec' && issue.unknown ? 'specUnknown' : kind, ...issue });
@@ -291,6 +295,19 @@
   }
 
   const pdpImgs = it => it.imgs || [];
+  // Shopee 이미지 한도로 엑셀에 안 들어가는 장들 (2026-12-23 장혁님: 어디까지 잘리는지 표시가 없다) → 주소 목록
+  //   그려 둔 묶음에는 전부 남아 있다. 이름이 차례(slice-01 · 02 …)라 마지막으로 쓴 장 다음 번호부터. 차례가 다르면 그리지 않는다
+  function cutImgs(it) {
+    const x = (it.ai || []).find((a) => a.k === 'n12' && a.all > a.used), imgs = pdpImgs(it);
+    const m = x && imgs.length === x.used && /^(.*\/slice-)(\d+)(\.(?:jpg|png).*)$/.exec(imgs[imgs.length - 1] || '');
+    if (!m || Number(m[2]) !== x.used) return [];
+    return Array.from({ length: x.all - x.used }, (_, k) => m[1] + String(x.used + 1 + k).padStart(m[2].length, '0') + m[3]);
+  }
+  // 카드의 잘리는 부분: 안내 띠 + 흐린 그림. .ck-imgs 밖에 둔다 — 주석 · 문제 자리는 엑셀에 들어가는 장만 기준으로 잰다
+  function cutHtml(it, esc) {
+    const cut = cutImgs(it); if (!cut.length) return '';
+    return `<div class="ck-cut"><div class="ck-cut-h">${esc(C.T.cutHere(cut.length))}</div><div class="ck-cut-i">${cut.map((src) => `<img src="${esc(big(src))}" alt="" loading="lazy" decoding="async">`).join('')}</div></div>`;
+  }
   // 문제 자리 (issues[].regions — 몇 번째 장 slice · y · h · x · w, 장 안의 비율): 장마다 [{ i: 문제 번호, … }]. 검수 카드 · 그리드 칸이 같이 쓴다
   function regionsBySlice(issues, n) {
     const out = Array.from({ length: n }, () => []);
@@ -397,13 +414,14 @@
       `<span class="dk-si"><img src="${e(sharp ? big(src) : small(src))}" data-big="${e(big(src))}" data-src="${e(src)}" alt="" decoding="async">${marks[k].join('')}</span>`).join('');
     const el = document.createElement('div'); el.className = 'dk-card';
     const [tx1, tx2] = txParts(it, e);   // 설명 글: 그림 위 · 아래 (엑셀 칸 순서 그대로, 2026-12-14)
-    const detail = `${tx1}<div class="ck-imgs">${slices}</div>${tx2}`;
+    const detail = `${tx1}<div class="ck-imgs">${slices}</div>${images.length ? cutHtml(it, e) : ''}${tx2}`;
     const body = (images.length || tx1 || tx2) && window.CliaMarket ? CliaMarket.page(C.job.channel, { body: detail, country: C.job.country }) : detail;
     el._issues = issues;
     el._content = ckey(it);
     el.innerHTML = `<div class="dk-ph"><div class="dk-sc">${body}</div></div><div class="dk-mo">${e(it.model || '')}</div><div class="dk-st"></div>`;
     // 새로 준비된 묶음의 작은 · 큰 사본이 아직 없으면(다시 준비 직후) 빈 자리로 남지 않게 — 잠깐 뒤 원본 그림으로 한 번 더 (2026-12-10)
     for (const im of el.querySelectorAll('.dk-si img')) im.addEventListener('error', () => { if (im._again) return; im._again = 1; setTimeout(() => { im.src = im.dataset.src; }, 1200); });
+    for (const im of el.querySelectorAll('.ck-cut img')) im.addEventListener('error', () => im.remove());   // 그림을 못 받아도 안내 띠는 남는다
     C.dk.root.appendChild(el); cardState(el, u); return el;
   }
   function cardState(el, u) {
