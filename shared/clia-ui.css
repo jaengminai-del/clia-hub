@@ -1083,12 +1083,15 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .sy-jobs b { display: block; font-weight: 600; color: var(--clia-gray-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sy-jobs .n { text-align: end; font-variant-numeric: tabular-nums; color: var(--clia-gray-900); }
 .sy-jobs .q { text-align: end; font-size: 13px; color: var(--clia-gray-500); }
+.sy-grid .clia-card-flush { margin-bottom: 16px; }
 .sy-tb { overflow-x: auto; }
 .sy-tb .lt { width: 100%; }
 .sy-tb .lt td { height: 28px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sy-tb .lt th { white-space: nowrap; }
 .sy-tb .lt .sy-n { width: 56px; }
 .sy-tb .lt .sy-p { width: 220px; }
+.sy-tb .lt .sy-s { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.sy-tb .lt small { margin-inline-start: 6px; font-size: 13px; color: var(--clia-gray-500); }
 .sy-tb .sy-bar { margin-top: 6px; }
 .sy-more { padding: 14px 24px; font-size: 13px; color: var(--clia-gray-500); }
 .sy-lh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }

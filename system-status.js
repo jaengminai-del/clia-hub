@@ -5,6 +5,7 @@
  * 상태를 확인하려고 LG.com · Gemini · Firecrawl 에 요청하지 않는다 — 실제로 쓴 결과만 여기로 모은다.
  *   note(svc, ok, why)   외부 서비스를 한 번 쓴 결과. why 는 짧은 코드만 (주소 · 키 · 응답 원문은 받지 않는다)
  *   event(kind, data)    로그 한 줄: done · failed · retry · kept · block · unblock · job_start · job_done · job_paused
+ *   mail(msg, recipients, code)   보낸 메일 한 줄 (mail-send.js sendMail): 시각 · 제목 · 가린 주소 · 결과만. 본문 · 링크 · 인증 코드 · 첨부는 남기지 않는다
  *   view({ filter })     화면이 묻는 것 (GET /api/v1/admin/status)
  * 저장: 로컬 + 버킷 system/status.json (15초 모아서). 재배포 중에는 두 서버가 함께 쓰므로 덮지 않고 합친다 (merge).
  * 파이썬의 Gemini · Firecrawl 결과: POST /api/v1/svc-note (이 서버 안에서만 — crawler-py/svc_note.py)
@@ -17,14 +18,14 @@ const express = require('express');
 const TEST = process.env.NODE_ENV === 'test' || !!process.env.NODE_TEST_CONTEXT;
 const DIR = process.env.SYSTEM_STATUS_DIR || (TEST ? '' : path.join(__dirname, 'media-cache', 'system'));
 const KEY = 'system/status.json';
-const KEEP = 2000, SAVE_MS = 15 * 1000, SHOW = 50, QUEUE = 8;
+const KEEP = 2000, MAILS = 500, SAVE_MS = 15 * 1000, SHOW = 50, SHOW_MAILS = 20, QUEUE = 8;
 const SERVICES = ['lg', 'storage', 'gemini', 'firecrawl', 'mail', 'staging'];
 const BOOT = crypto.randomBytes(4).toString('hex');
 const LG_LIMIT = 10;   // LG 와 정한 초당 상한 (고정 IP 3개 합쳐)
 const DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' });   // 오늘 = 한국 날짜
 const dayOf = (ms) => DAY.format(ms);
 
-const empty = () => ({ svc: {}, events: [], uses: { day: '', by: {} } });   // uses: 오늘 센 수 — 서버(BOOT)마다 따로 세어 재배포 중 두 서버가 겹쳐도 더하기만 하면 맞다
+const empty = () => ({ svc: {}, events: [], mails: [], uses: { day: '', by: {} } });   // uses: 오늘 센 수 — 서버(BOOT)마다 따로 세어 재배포 중 두 서버가 겹쳐도 더하기만 하면 맞다
 let S = empty(), dirty = false, timer = null, loading = null, seq = 0, leaving = false;
 
 // ── 모으기 ──
@@ -53,6 +54,17 @@ function event(kind, data = {}) {
   if (S.events.length > KEEP) S.events.splice(0, S.events.length - KEEP);
   save();
 }
+/** 보낸 메일 한 통 — 받는 사람마다 한 줄. 여기서 난 오류가 메일 보내기를 막지 않는다 */
+function mail(msg, recipients, code) {
+  try {
+    const { maskMail } = require('./mail-send'), to = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+    const rows = recipients || [...to(msg.to), ...to(msg.cc)].map((address) => ({ address, ok: !code, code }));
+    const subject = String(msg.label || msg.subject || '').replace(/[^\s@<]+@[^\s@>]+/g, maskMail).slice(0, 200);
+    for (const r of rows) S.mails.push({ id: `${BOOT}-${++seq}`, at: Date.now(), to: maskMail(r.address), subject, ok: !!r.ok, ...(r.ok ? {} : { code: String(r.code || code || 'failed').slice(0, 40) }) });
+    if (S.mails.length > MAILS) S.mails.splice(0, S.mails.length - MAILS);
+    save();
+  } catch (e) { console.warn('[status] mail', e.message); }
+}
 /** LG.com 응답 하나 (lg-rate.js sawStatus) — n: 연달아 막힌 수 */
 let blockedAt = 0;
 const BLOCK_N = 3;
@@ -73,9 +85,9 @@ function merge(a, b) {
     const okAt = Math.max((x && x.okAt) || 0, (y && y.okAt) || 0), f = ((x && x.failAt) || 0) >= ((y && y.failAt) || 0) ? x : y;
     out.svc[k] = { ...(okAt ? { okAt } : {}), ...(f && f.failAt ? { failAt: f.failAt, why: f.why || '' } : {}) };
   }
-  const by = new Map();
-  for (const e of [...(a.events || []), ...(b.events || [])]) if (e && e.id) by.set(e.id, e);
-  out.events = [...by.values()].sort((x, y) => x.at - y.at).slice(-KEEP);
+  const join = (x, y, keep) => [...new Map([...(x || []), ...(y || [])].filter((e) => e && e.id).map((e) => [e.id, e])).values()].sort((p, q) => p.at - q.at).slice(-keep);
+  out.events = join(a.events, b.events, KEEP);
+  out.mails = join(a.mails, b.mails, MAILS);
   const ua = a.uses || { day: '', by: {} }, ub = b.uses || { day: '', by: {} };
   out.uses = ua.day === ub.day ? { day: ua.day, by: { ...ua.by } } : { ...(ua.day > ub.day ? ua : ub) };
   if (ua.day === ub.day) for (const [k, b] of Object.entries(ub.by || {})) { const c = out.uses.by[k] = { ...out.uses.by[k] }; for (const w of Object.keys(b)) c[w] = Math.max(c[w] || 0, b[w]); }
@@ -177,7 +189,7 @@ async function view({ filter = '' } = {}) {
   c.doneToday = today('done');
   c.failedToday = today('failed');
   const pick = FILTERS[filter] || (() => true);
-  return { at: Date.now(), services: svc, crawl: c, log: S.events.filter(pick).slice(-SHOW).reverse().map((e) => ({ ...e, ...(e.url ? product(e.url) : {}) })) };
+  return { at: Date.now(), services: svc, crawl: c, mails: S.mails.slice(-SHOW_MAILS).reverse(), log: S.events.filter(pick).slice(-SHOW).reverse().map((e) => ({ ...e, ...(e.url ? product(e.url) : {}) })) };
 }
 
 const router = express.Router();
@@ -187,4 +199,4 @@ router.get('/api/v1/admin/status', async (req, res) => {
   catch (e) { console.error('[status]', e.message); res.status(500).json({ code: 'status_failed' }); }
 });
 
-module.exports = { note, event, lgSeen, view, router, merge, _crawl: crawl, _services: services, _state: () => S, _reset: () => { S = empty(); blockedAt = 0; dirty = false; } };
+module.exports = { note, event, mail, lgSeen, view, router, merge, _crawl: crawl, _services: services, _state: () => S, _reset: () => { S = empty(); blockedAt = 0; dirty = false; } };

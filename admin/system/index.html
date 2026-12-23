@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/admin/admin.css">
 <!--
   시스템 현황 (2026-12-23, 어드민 — 관리자만. API 는 system-status.js) — 보기 전용
-  연결 상태 한 줄 · 남은 크롤과 작업별 진행 · 크롤 순서 · 로그. 화면이 보이는 동안만 5초마다 새로 읽는다.
+  연결 상태 한 줄 · 남은 크롤과 작업별 진행 · 크롤 순서 · 보낸 메일 · 로그. 화면이 보이는 동안만 5초마다 새로 읽는다.
   상태는 실제로 쓴 결과다 — 확인하려고 LG.com · Gemini · Firecrawl 에 요청하지 않는다.
   주소: /admin/system/?lang=en|ko
 -->
@@ -25,6 +25,7 @@
     <div>
       <section class="clia-card sy-card" id="crawl"></section>
       <section class="clia-card clia-card-flush" id="order" hidden><h3 class="sy-h" id="oh"></h3><div class="sy-tb"><table class="lt"><thead><tr id="oth"></tr></thead><tbody id="orows"></tbody></table></div><div class="sy-more" id="more" hidden></div></section>
+      <section class="clia-card clia-card-flush"><h3 class="sy-h" id="mh"></h3><div class="sy-tb" id="mtb"><table class="lt"><thead><tr id="mth"></tr></thead><tbody id="mrows"></tbody></table></div><div class="sy-more" id="mnone" hidden></div></section>
     </div>
     <section class="clia-card sy-card"><div class="sy-lh"><h3 id="lh"></h3><select class="clia-input clia-select" id="flt"></select></div><div class="sy-log" id="log"></div></section>
   </div>
@@ -47,6 +48,8 @@ const TX={
    job_start:e=>`${T.kind[e.from]} started · ${e.n} products`,job_done:e=>`${T.kind[e.from]} finished · ${e.n} products${e.failed?`, ${e.failed} failed`:''}`,job_paused:()=>'Register products paused, LG.com blocked'},
   bd:{done:'Done',failed:'Failed',retry:'Retry',kept:'Skipped',block:'Blocked',unblock:'OK',job_start:'Started',job_done:'Done',job_paused:'Paused'},
   fail:{not_product:'Not an LG.com product page',unreachable:'LG.com didn’t respond',busy:'Server busy',incomplete:'Page too long',declined:'Page can’t be crawled',stopped:'Crawl stopped',setup:'Crawling isn’t set up',unknown:'Something went wrong'},
+  mail:'Sent emails',mcols:['Time','Subject','To','Result'],mnone:'No emails sent yet',sent:'Sent',unsent:'Not sent',
+  mc:{external_recipient:'Not an LG address',recipient_unknown:'Address doesn’t exist',recipient_rejected:'Address refused',spam_blocked:'Blocked as spam',no_smtp:'Email isn’t set up',auth_rejected:'Sign-in refused',timeout:'No response',connect_failed:'Can’t connect',other:'Email server problem'},
   s:n=>`${n} s`,m:n=>`${n} min`,hm:(h,m)=>m?`${h} h ${m} min`:`${h} h`},
  ko:{title:'시스템 현황',up:t=>`${t} 업데이트`,lost:'서버에 연결할 수 없음. 다시 시도하는 중',
   svc:{lg:'LG.com',storage:'파일 저장소',gemini:'Gemini',firecrawl:'Firecrawl',mail:'메일',staging:'스테이징'},
@@ -62,6 +65,8 @@ const TX={
    job_start:e=>`${T.kind[e.from]} 시작 · 제품 ${e.n}개`,job_done:e=>`${T.kind[e.from]} 끝남 · 제품 ${e.n}개${e.failed?` 중 ${e.failed}개 실패`:''}`,job_paused:()=>'LG.com이 막아서 제품 등록하기 쉬는 중'},
   bd:{done:'완료',failed:'실패',retry:'다시 시도',kept:'건너뜀',block:'막힘',unblock:'정상',job_start:'시작',job_done:'완료',job_paused:'쉬는 중'},
   fail:{not_product:'LG.com 제품 페이지가 아님',unreachable:'LG.com 응답 없음',busy:'서버가 바쁨',incomplete:'페이지가 너무 김',declined:'크롤할 수 없는 페이지',stopped:'크롤이 멈춤',setup:'크롤 설정이 안 됨',unknown:'문제가 생김'},
+  mail:'보낸 메일',mcols:['시각','제목','받는 사람','결과'],mnone:'아직 보낸 메일 없음',sent:'보냄',unsent:'못 보냄',
+  mc:{external_recipient:'LG 주소가 아님',recipient_unknown:'없는 주소',recipient_rejected:'주소 거절됨',spam_blocked:'스팸으로 막힘',no_smtp:'메일 설정 없음',auth_rejected:'로그인 거절됨',timeout:'응답 없음',connect_failed:'연결 안 됨',other:'메일 서버 문제'},
   s:n=>`${n}초`,m:n=>`${n}분`,hm:(h,m)=>m?`${h}시간 ${m}분`:`${h}시간`}};
 const L=TX[new URLSearchParams(location.search).get('lang')]?new URLSearchParams(location.search).get('lang'):'en',T=TX[L];
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -72,6 +77,7 @@ const badge=(c,t)=>`<span class="clia-st clia-st-${c}">${esc(t)}</span>`,bar=p=>
 CliaAdmin.mount({sec:'system',lang:L});
 document.title='CLIA Admin · '+T.title;$('h').textContent=T.title;$('oh').textContent=T.order;$('lh').textContent=T.log;
 $('oth').innerHTML=T.cols.map((c,i)=>`<th${i?'':' class="sy-n"'}>${esc(c)}</th>`).join('');
+$('mh').textContent=T.mail;$('mnone').textContent=T.mnone;$('mth').innerHTML=T.mcols.map(c=>`<th>${esc(c)}</th>`).join('');
 $('flt').setAttribute('aria-label',T.log);$('flt').innerHTML=Object.entries(T.f).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
 const SC={ok:'ok',blocked:'warn',fail:'warn',none:'pend',off:'pend'};
 const place=f=>f.kind==='bulk'&&f.name?`${T.kind.bulk} · ${f.name}`:T.kind[f.kind]||T.kind.page;
@@ -87,6 +93,8 @@ function draw(d){
   $('order').hidden=!c.queue.length;let n=0;
   $('orows').innerHTML=c.queue.map(q=>`<tr><td class="sy-n">${q.now?esc(T.now):++n}</td><td><b>${esc(q.model)}</b>${q.site?` · ${esc(q.site)}`:''}</td><td>${esc(place(q.from))}</td><td class="sy-p">${q.now?`${esc(T.step[q.step]||T.step[''])} ${Math.round(q.percent)}%${bar(q.percent)}`:esc(T.wait)}</td></tr>`).join('');
   $('more').hidden=!c.more;$('more').textContent=T.more(c.more);
+  const ms=d.mails||[];$('mtb').hidden=!ms.length;$('mnone').hidden=!!ms.length;
+  $('mrows').innerHTML=ms.map(m=>`<tr><td>${esc(when(m.at))}</td><td class="sy-s" title="${esc(m.subject)}">${esc(m.subject)}</td><td>${esc(m.to)}</td><td>${badge(m.ok?'ok':'warn',m.ok?T.sent:T.unsent)}${m.ok?'':` <small>${esc(T.mc[m.code]||T.mc.other)}</small>`}</td></tr>`).join('');
   const LC={done:'ok',kept:'pend',unblock:'ok',job_done:'ok',failed:'warn',block:'warn',retry:'pend',job_start:'pend',job_paused:'warn'};
   $('log').innerHTML=d.log.filter(e=>T.ev[e.kind]).map(e=>`<div class="sy-row"><span>${esc(T.ev[e.kind](e))}<small>${[when(e.at),e.model,e.site,e.name].filter(Boolean).map(esc).join(' · ')}</small></span>${badge(LC[e.kind],T.bd[e.kind])}</div>`).join('')||`<div class="sy-none">${esc(T.empty)}</div>`;
 }

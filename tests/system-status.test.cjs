@@ -124,6 +124,24 @@ test('python: the note is sent to this server, and a dead server changes nothing
   assert.deepEqual(await run('http://127.0.0.1:9/n'), [0, 'fine']);
 });
 
+test('sent emails: subject, masked address and result only, one line per person', async (t) => {
+  await setup(t);
+  const ms = require('../mail-send'), old = { h: process.env.SMTP_HOST, u: process.env.SMTP_USER, p: process.env.SMTP_PASS };
+  Object.assign(process.env, { SMTP_HOST: 'smtp.test', SMTP_USER: 'clia@lge.com', SMTP_PASS: 'pw' });
+  t.after(() => { ms._setTransport(null); for (const [k, v] of [['SMTP_HOST', old.h], ['SMTP_USER', old.u], ['SMTP_PASS', old.p]]) if (v === undefined) delete process.env[k]; else process.env[k] = v; });
+  ms._setTransport(() => ({ sendMail: async () => ({ messageId: 'm1' }) }));
+  const m = require('../bulk-mail').buildAccountMail('signup_admin', { name: 'Jane Doe', email: 'jane.doe@lge.com', lang: 'en', base: 'https://x' });
+  assert.match(m.subject, /Jane Doe/);
+  await ms.sendMail({ to: ['person@lge.com'], subject: m.subject, label: m.label, html: '<p>code 123456</p>', text: 'code 123456' });
+  ms._setTransport(() => ({ sendMail: async () => { throw Object.assign(new Error('x'), { responseCode: 550, response: '550 5.1.1 User unknown' }); } }));
+  await assert.rejects(ms.sendMail({ to: ['gone@lge.com'], cc: ['two@lge.com'], subject: 'For gone@lge.com', text: 'b' }));
+  sys.mail({ subject: 'Part' }, [{ address: 'aaaa@lge.com', ok: true }, { address: 'bbbb@x.com', ok: false, code: 'external_recipient' }]);
+  const v = await sys.view(), text = JSON.stringify(v.mails);
+  assert.deepEqual(v.mails.map((x) => [x.subject, x.to, x.ok, x.code || '']), [['Part', 'bbb***@x.com', false, 'external_recipient'], ['Part', 'aaa***@lge.com', true, ''],
+    ['For gon***@lge.com', 'two***@lge.com', false, 'recipient_unknown'], ['For gon***@lge.com', 'gon***@lge.com', false, 'recipient_unknown'], ['New CLIA sign-up', 'per***@lge.com', true, '']]);
+  assert.doesNotMatch(text, /Jane|Doe|123456|person@|gone@/);
+});
+
 test('page: English and Korean, view only, asks only while it is visible', () => {
   const html = read('admin/system/index.html');
   assert.deepEqual([...html.matchAll(/^ (\w\w):\{/gm)].map((m) => m[1]), ['en', 'ko']);

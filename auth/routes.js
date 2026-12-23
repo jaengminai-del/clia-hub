@@ -90,7 +90,7 @@ const mailer = require('../mail-send');
 const maskMail = mailer.maskMail;
 async function deliver(kind, to, mail, target) {
   try {
-    const r = await mailer.sendMail({ to: [to], subject: mail.subject, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
+    const r = await mailer.sendMail({ to: [to], subject: mail.subject, label: mail.label, html: mail.html, text: mail.text, ...(mail.attachments && mail.attachments.length ? { attachments: mail.attachments } : {}) });
     console.log(`[auth] mail sent ${kind} to=${maskMail(to)}${r && r.id ? ' id=' + String(r.id).slice(0, 64) : ''} via=${r.transport}`);
     if (target) store.logEvent('mail', 'system', target, { kind, ok: true, subject: mail.subject });
     return r;

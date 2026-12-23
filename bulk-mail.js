@@ -479,7 +479,7 @@ function buildAccountMail(kind, o = {}, lang) {
   const btn = kind === 'signup_admin' ? [t.review, `${base}/admin/accounts/?st=pending`] : kind === 'password_changed' ? [t.reset, `${base}/auth/?view=forgot&lang=${L}`]
     : ['approved', 'activated', 'access_changed', 'created', 'created_set', 'temp_password'].includes(kind) ? [t.signIn, `${base}/clia/`] : null;
   const content = `${heading(subject)}${paragraph(para)}${live.length ? panel(live.map(([a, b], i) => dataRow(a, String(b), T.fg, false, i === 0)).join('')) : ''}${btn ? button(btn[0], btn[1]) : ''}`;
-  return { subject, html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
+  return { subject, ...(typeof k.s === 'function' ? { label: k.s({ ...o, name: '' }).replace(/[:\s]+$/, '') } : {}), html: shell({ lang: L, title: subject, logo: lg.src, preheader: para, content }), attachments: lg.attachments,
     text: [subject, '', para, '', ...live.map(([a, b]) => `${a}: ${b}`), ...(btn ? ['', `${btn[0]}: ${btn[1]}`] : [])].join('\n') };
 }
 
