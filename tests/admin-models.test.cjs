@@ -286,6 +286,15 @@ test('link: PIM, LG.com and marketplaces of one product by SKU, and listings wit
   assert.deepEqual((await call('/rows?site=TH&q=10003')).json.rows.map((r) => r.model), ['W1']);   // 마켓 상품 ID 로도 찾는다
 });
 
+test('list columns: readiness values as in PIM; Shopee status from the file name when the file has no status', async (t) => {
+  const { upload, call } = await setup(t);
+  await upload([row('A1', { specAssignmentCode: 'NO SPEC', pimSpecFlag: 'N' })], '2026-11-23');
+  const r = (await call('/rows?site=TH')).json.rows[0];
+  assert.deepEqual([r.site, r.id, r.st, r.spec, r.aem, r.pim], ['TH', 'MDA1', 'Active', 'NO SPEC', 'Y', 'N']);
+  const { liveOf } = require('../admin-markets');
+  assert.deepEqual([{ st: 'active' }, { st: 'Live(1)' }, { st: 'inactive', file: 'x_Active_.xlsx' }, { st: '', file: 'TH_Shopee_20261203_Active_NATIVE.xlsx' }, { st: '', file: 'TH_Shopee_Inactive.xlsx' }, { st: '' }].map(liveOf), [true, true, false, true, null, null]);
+});
+
 test('one row per model: the main SKU first, other SKUs under it, counts by model', async (t) => {
   const { upload, call } = await setup(t, { a: clia('OLED1', '2026-11-20') });
   const sku = (id, model, o) => row(id, { salesModelCode: model, ...o });
