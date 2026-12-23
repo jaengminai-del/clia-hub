@@ -157,7 +157,7 @@ test('sent emails: subject, masked address and result only, one line per person'
 test('page: English and Korean, view only, asks only while it is visible', () => {
   const html = read('admin/system/index.html');
   assert.deepEqual([...html.matchAll(/^ (\w\w):\{/gm)].map((m) => m[1]), ['en', 'ko']);
-  assert.match(html, /CliaAdmin\.mount\(\{sec:'system',lang:L,sub:Object\.entries\(T\.view\),onSub:/);
+  assert.match(html, /CliaAdmin\.mount\(\{sec:'system',lang:L,onSub:/);
   assert.match(html, /if\(!document\.hidden\)timer=setTimeout\(tick,5000\)/);
   assert.doesNotMatch(html, /<button|method:/);
 });

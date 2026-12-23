@@ -13,6 +13,8 @@ test('admin shell: English and Korean only, left to right', () => {
   vm.runInNewContext(read('admin/admin-shell.js'), { window: win });
   assert.deepEqual(Object.keys(win.CliaAdmin.TX), ['en', 'ko']);
   const src = read('admin/admin-shell.js');
+  // 하위 메뉴의 글은 모든 언어에 있다
+  for (const t of [...Object.values(win.CliaAdmin.TX), ...Object.values(win.CliaAdmin.TX_MORE)]) for (const k of ['system', 'sys_crawl', 'sys_services', 'sys_mail', 'sys_log']) assert.ok(t[k], k);
   assert.match(src, /const LANGS = \{ en: 'EN', ko: '한국어' \}/);
   assert.doesNotMatch(src + read('admin/admin.css'), /rtl/);
 });

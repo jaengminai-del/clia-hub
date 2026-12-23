@@ -1058,21 +1058,16 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .clia-admin #mW > div { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 .clia-admin #mW > div[hidden] { display: none; }
 
-/* ── 하위 패널 (2026-12-23, admin-shell.js mount({sub})) ── 레일 옆에서 한 화면을 영역으로 나눈다. 좁은 화면에서는 위쪽 한 줄 */
-.clia-sub { position: fixed; top: 64px; left: 64px; bottom: 0; width: 200px; padding: 28px 12px; box-sizing: border-box; background: #fff; border-right: 1px solid var(--clia-gray-200); z-index: 180; overflow-y: auto; }
-.clia-sub > b { display: block; padding: 0 12px 14px; font-size: 15px; font-weight: 700; color: var(--clia-gray-900); }
-.clia-sub-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 40px; padding: 0 12px; margin-bottom: 4px; border-radius: 8px; font-size: 14px; font-weight: 500; color: var(--clia-gray-700); text-decoration: none; white-space: nowrap; }
-.clia-sub-item:hover { background: var(--clia-gray-50); color: var(--clia-gray-900); }
-.clia-sub-item.act { background: var(--clia-brand-soft); color: var(--clia-brand); font-weight: 600; }
-.clia-sub-item i { font-style: normal; font-size: 13px; color: var(--clia-gray-500); font-variant-numeric: tabular-nums; }
-.clia-sub-item i.warn { color: var(--clia-warn); font-weight: 600; }
-.clia-sub ~ .clia-page-body { margin-left: 264px; }
-@media (max-width: 860px) {
-  .clia-sub { position: static; display: flex; gap: 4px; width: auto; margin: 64px 0 0 64px; padding: 8px 12px; border-right: 0; border-bottom: 1px solid var(--clia-gray-200); overflow-x: auto; }
-  .clia-sub > b { display: none; }
-  .clia-sub-item { flex: none; margin-bottom: 0; }
-  .clia-sub ~ .clia-page-body { margin: 0 0 0 64px; }
-}
+/* ── 레일의 하위 메뉴 (2026-12-23, admin-shell.js SUB) ── 메뉴 바로 아래에, 레일이 펼쳐질 때만. 키보드로 들어와도 펼쳐진다 */
+.clia-rail-sub { height: 0; flex: none; overflow: hidden; box-sizing: border-box; }   /* 접혀도 없애지 않는다 — 키보드 초점이 끊기지 않게 */
+.clia-rail:hover .clia-rail-sub, .clia-rail:has(:focus-visible) .clia-rail-sub { height: auto; padding: 4px 0 8px; }
+.clia-rail:has(:focus-visible) .clia-rail-in { width: 240px; box-shadow: 0 12px 32px rgba(38, 38, 38, .12); }
+.clia-rail:has(:focus-visible) .clia-rail-item span { opacity: 1; }
+.clia-rail-sub a { display: flex; align-items: center; justify-content: space-between; height: 36px; padding-inline: 56px 22px; font-size: 14px; font-weight: 500; color: var(--clia-gray-500); text-decoration: none; white-space: nowrap; }
+.clia-rail-sub a:hover { color: var(--clia-gray-900); background: var(--clia-gray-50); }
+.clia-rail-sub a.act { color: var(--clia-brand); font-weight: 600; }
+.clia-rail-sub i { font-style: normal; font-size: 13px; color: var(--clia-gray-500); font-variant-numeric: tabular-nums; }
+.clia-rail-sub i.warn { color: var(--clia-warn); font-weight: 600; }
 
 /* ── 시스템 현황 (2026-12-23, /admin/system/) ── 크롤 · 연결 상태 · 보낸 메일 · 로그. 색은 위의 이름만 쓴다 */
 .sy-row small, .sy-jobs small { font-size: 13px; color: var(--clia-gray-500); }

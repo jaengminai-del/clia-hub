@@ -9,14 +9,14 @@
    언어: 영어(기본) · 한국어만 — 다른 lang 값은 영어로. 머리의 언어 알약(허브와 같은 .tb-corp.has-lang)을 누르면 바뀐다. */
 (function () {
   const TX = {
-    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Register products', competitors: 'Competitor content', system: 'System status', hub: 'Back to CLIA', menu: 'Admin menu', lang: 'Language' },
-    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 등록하기', competitors: '경쟁사 콘텐츠', system: '시스템 현황', hub: 'CLIA로 돌아가기', menu: '어드민 메뉴', lang: '언어' },
+    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Register products', competitors: 'Competitor content', system: 'System status', sys_crawl: 'Crawl', sys_services: 'Connections', sys_mail: 'Sent emails', sys_log: 'Log', hub: 'Back to CLIA', menu: 'Admin menu', lang: 'Language' },
+    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 등록하기', competitors: '경쟁사 콘텐츠', system: '시스템 현황', sys_crawl: '크롤', sys_services: '연결 상태', sys_mail: '보낸 메일', sys_log: '로그', hub: 'CLIA로 돌아가기', menu: '어드민 메뉴', lang: '언어' },
   };
   // 다섯 언어를 쓰는 화면만 (2026-12-10 장혁님: 경쟁사 콘텐츠 — mount({ langs: ['en','ko','th','de','ar'] })). 다른 어드민 화면은 영어 · 한국어 그대로
   const TX_MORE = {
-    th: { accounts: 'บัญชี', mails: 'อีเมลบัญชี', imports: 'ลงทะเบียนสินค้า', competitors: 'คอนเทนต์คู่แข่ง', system: 'สถานะระบบ', hub: 'กลับไปที่ CLIA', menu: 'เมนูผู้ดูแล', lang: 'ภาษา' },
-    de: { accounts: 'Konten', mails: 'Konto-E-Mails', imports: 'Produkte registrieren', competitors: 'Wettbewerber-Content', system: 'Systemstatus', hub: 'Zurück zu CLIA', menu: 'Admin-Menü', lang: 'Sprache' },
-    ar: { accounts: 'الحسابات', mails: 'رسائل الحسابات', imports: 'تسجيل المنتجات', competitors: 'محتوى المنافسين', system: 'حالة النظام', hub: 'العودة إلى CLIA', menu: 'قائمة الإدارة', lang: 'اللغة' },
+    th: { accounts: 'บัญชี', mails: 'อีเมลบัญชี', imports: 'ลงทะเบียนสินค้า', competitors: 'คอนเทนต์คู่แข่ง', system: 'สถานะระบบ', sys_crawl: 'ครอว์ล', sys_services: 'การเชื่อมต่อ', sys_mail: 'อีเมลที่ส่ง', sys_log: 'บันทึก', hub: 'กลับไปที่ CLIA', menu: 'เมนูผู้ดูแล', lang: 'ภาษา' },
+    de: { accounts: 'Konten', mails: 'Konto-E-Mails', imports: 'Produkte registrieren', competitors: 'Wettbewerber-Content', system: 'Systemstatus', sys_crawl: 'Crawl', sys_services: 'Verbindungen', sys_mail: 'Gesendete E-Mails', sys_log: 'Protokoll', hub: 'Zurück zu CLIA', menu: 'Admin-Menü', lang: 'Sprache' },
+    ar: { accounts: 'الحسابات', mails: 'رسائل الحسابات', imports: 'تسجيل المنتجات', competitors: 'محتوى المنافسين', system: 'حالة النظام', sys_crawl: 'الزحف', sys_services: 'الاتصالات', sys_mail: 'الرسائل المرسلة', sys_log: 'السجل', hub: 'العودة إلى CLIA', menu: 'قائمة الإدارة', lang: 'اللغة' },
   };
   const LANG_NAMES = { en: 'EN', ko: '한국어', th: 'ไทย', de: 'DE', ar: 'العربية' };
   const ICON = {
@@ -29,12 +29,15 @@
   };
   // [id, 주소] — 레일 위쪽에 차례로. "CLIA로 돌아가기"는 레일 아래쪽
   const NAV = [['accounts', '/admin/accounts/'], ['mails', '/admin/accounts/mails.html'], ['imports', '/admin/products/'], ['competitors', '/admin/competitors/'], ['system', '/admin/system/']];   // 제품 등록하기 (admin-imports.js) · 경쟁사 콘텐츠 (admin-competitors.js) · 시스템 현황 (system-status.js)
+  // 하위 메뉴 (2026-12-23): 메뉴 바로 아래에 펼쳐진다 (레일이 펼쳐질 때만 보임). [영역 id, 글 이름] — 주소는 그 화면의 #id
+  const SUB = { system: [['crawl', 'sys_crawl'], ['services', 'sys_services'], ['mail', 'sys_mail'], ['log', 'sys_log']] };
   const LANGS = { en: 'EN', ko: '한국어' };   // 어드민 화면은 영어 · 한국어만 (2026-12-03). 받는 사람에게 가는 메일은 다섯 언어 그대로
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
   const item = (id, href, t, act) => `<button class="clia-rail-item${act ? ' act' : ''}" type="button" data-adm="${id}" data-href="${esc(href)}" title="${esc(t[id])}"${act ? ' aria-current="page"' : ''}>${svg(id)}<span>${esc(t[id])}</span><b class="clia-rail-badge" hidden></b><i class="clia-rail-dot" hidden></i></button>`;
-  // sub [[id, 글]…]: 레일 옆 하위 패널 — 한 화면을 영역으로 나눈다. 고른 영역은 주소의 #id, onSub(id) 로 알린다
-  function mount({ sec = '', lang = 'en', langs = null, sub = null, onSub = null } = {}) {
+  const subs = (id, base, t) => (SUB[id] ? `<div class="clia-rail-sub">${SUB[id].map(([k, tx]) => `<a href="${esc(base)}#${k}" data-sub="${k}"><span>${esc(t[tx])}</span><i hidden></i></a>`).join('')}</div>` : '');
+  // onSub(영역 id): 하위 메뉴가 있는 화면 — 처음 열 때와 영역을 바꿀 때 (주소의 #id)
+  function mount({ sec = '', lang = 'en', langs = null, onSub = null } = {}) {
     const list = Array.isArray(langs) && langs.length ? langs.filter((k) => TX[k] || TX_MORE[k]) : Object.keys(LANGS);
     const L = list.includes(lang) ? lang : 'en', t = TX[L] || TX_MORE[L], q = '?lang=' + encodeURIComponent(L);
     const names = Object.fromEntries(list.map((k) => [k, LANG_NAMES[k]]));
@@ -42,12 +45,13 @@
     const host = document.getElementById('admShell');
     host.outerHTML = `<div class="topbar"><a class="tb-home" href="/clia/#home" aria-label="Home"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
       <div class="tb-right"><button class="tb-corp has-lang" id="lang" type="button" aria-label="${esc(t.lang)}"><span>${esc(t.lang)}</span><span class="tb-lang">${Object.entries(names).map(([k, n]) => `<b${k === L ? ' class="on"' : ''} lang="${k}">${esc(n)}</b>`).join('')}</span></button><div class="tb-avatar" id="av" title=""></div></div></div>
-      <nav class="clia-rail" aria-label="${esc(t.menu)}"><div class="clia-rail-in">${NAV.map(([id, href]) => item(id, href + q, t, id === sec)).join('')}
-        <div class="clia-rail-bottom">${item('hub', '/clia/', t, false)}</div></div></nav>${sub ? `<nav class="clia-sub" aria-label="${esc(t[sec])}"><b>${esc(t[sec])}</b>${sub.map(([id, name]) => `<a class="clia-sub-item" href="#${esc(id)}" data-sub="${esc(id)}"><span>${esc(name)}</span><i hidden></i></a>`).join('')}</nav>` : ''}`;
+      <nav class="clia-rail" aria-label="${esc(t.menu)}"><div class="clia-rail-in">${NAV.map(([id, href]) => item(id, href + q, t, id === sec) + subs(id, id === sec ? '' : href + q, t)).join('')}
+        <div class="clia-rail-bottom">${item('hub', '/clia/', t, false)}</div></div></nav>`;
+    const sub = onSub && SUB[sec];
     if (sub) {
       const go = () => {
         const id = (sub.find(([k]) => '#' + k === location.hash) || sub[0])[0];
-        document.querySelectorAll('.clia-sub-item').forEach((a) => { const on = a.dataset.sub === id; a.classList.toggle('act', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+        document.querySelectorAll('.clia-rail-sub a').forEach((a) => { const on = a.dataset.sub === id; a.classList.toggle('act', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
         onSub(id);
       };
       window.addEventListener('hashchange', go); go();
@@ -62,10 +66,12 @@
     if (b) { b.hidden = !n; b.textContent = n || ''; }
     if (d) d.hidden = !n;
   }
-  /** 하위 패널의 수 (0 이면 숨김) · warn: 문제 수 */
+  /** 하위 메뉴의 수 (0 이면 숨김) · warn: 문제 수 — 레일이 접혀 있을 때는 아이콘에 점 */
   function subBadge(id, n, warn) {
     const i = document.querySelector(`[data-sub="${id}"] i`);
-    if (i) { i.hidden = !n; i.textContent = n || ''; i.classList.toggle('warn', !!warn); }
+    if (!i) return;
+    i.hidden = !n; i.textContent = n || ''; i.classList.toggle('warn', !!warn);
+    if (warn) i.closest('.clia-rail-sub').previousElementSibling.querySelector('.clia-rail-dot').hidden = !n;
   }
   window.CliaAdmin = { mount, badge, subBadge, NAV, TX, TX_MORE };
 })();

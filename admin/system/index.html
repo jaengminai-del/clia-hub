@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/admin/admin.css">
 <!--
   시스템 현황 (2026-12-23, 어드민 — 관리자만. API 는 system-status.js) — 보기 전용
-  왼쪽 하위 패널로 나눈 네 영역: 크롤 · 연결 상태 · 보낸 메일 · 로그 (#crawl · #services · #mail · #log). 화면이 보이는 동안만 5초마다 새로 읽는다.
+  왼쪽 메뉴의 하위 메뉴로 나눈 네 영역: 크롤 · 연결 상태 · 보낸 메일 · 로그 (#crawl · #services · #mail · #log). 화면이 보이는 동안만 5초마다 새로 읽는다.
   상태는 실제로 쓴 결과다 — 확인하려고 LG.com · Gemini · Firecrawl 에 요청하지 않는다.
   주소: /admin/system/?lang=en|ko
 -->
@@ -34,7 +34,7 @@
 <script>
 const TX={
  en:{title:'System status',up:t=>`Updated ${t}`,lost:'Can’t reach the server. Trying again.',
-  view:{crawl:'Crawl',services:'Connections',mail:'Sent emails',log:'Log'},scols:['Service','Status','Last worked','Last failed','Details'],never:'None',today:n=>`${n} times today`,resting:n=>`${n} requests waiting`,
+  scols:['Service','Status','Last worked','Last failed','Details'],never:'None',today:n=>`${n} times today`,resting:n=>`${n} requests waiting`,
   svc:{lg:'LG.com',storage:'File storage',gemini:'Gemini',firecrawl:'Firecrawl',mail:'Email',staging:'Staging'},
   st:{ok:'OK',blocked:'Blocked',fail:'Failed',none:'Not used yet',off:'Off'},
   rate:(n,m)=>`${n} per second (limit ${m})`,lastBad:t=>`Failed ${t}`,
@@ -52,7 +52,7 @@ const TX={
   mc:{external_recipient:'Not an LG address',recipient_unknown:'Address doesn’t exist',recipient_rejected:'Address refused',spam_blocked:'Blocked as spam',no_smtp:'Email isn’t set up',auth_rejected:'Sign-in refused',timeout:'No response',connect_failed:'Can’t connect',other:'Email server problem'},
   s:n=>`${n} s`,m:n=>`${n} min`,hm:(h,m)=>m?`${h} h ${m} min`:`${h} h`},
  ko:{title:'시스템 현황',up:t=>`${t} 업데이트`,lost:'서버에 연결할 수 없음. 다시 시도하는 중',
-  view:{crawl:'크롤',services:'연결 상태',mail:'보낸 메일',log:'로그'},scols:['서비스','상태','마지막 성공','마지막 실패','자세히'],never:'없음',today:n=>`오늘 ${n}회`,resting:n=>`요청 ${n}개 대기`,
+  scols:['서비스','상태','마지막 성공','마지막 실패','자세히'],never:'없음',today:n=>`오늘 ${n}회`,resting:n=>`요청 ${n}개 대기`,
   svc:{lg:'LG.com',storage:'파일 저장소',gemini:'Gemini',firecrawl:'Firecrawl',mail:'메일',staging:'스테이징'},
   st:{ok:'정상',blocked:'막힘',fail:'실패',none:'사용 기록 없음',off:'꺼짐'},
   rate:(n,m)=>`초당 ${n}회 (최대 ${m}회)`,lastBad:t=>`${t} 실패`,
@@ -75,7 +75,7 @@ const pad=n=>String(n).padStart(2,'0');
 function when(ms){const d=new Date(ms),n=new Date(),t=`${pad(d.getHours())}:${pad(d.getMinutes())}`;return d.toDateString()===n.toDateString()?t:`${d.getMonth()+1}/${d.getDate()} ${t}`;}
 function dur(s){s=Math.max(0,Math.round(s||0));if(s<60)return T.s(s);const m=Math.round(s/60);return m<60?T.m(m):T.hm(Math.floor(m/60),m%60);}
 const badge=(c,t)=>`<span class="clia-st clia-st-${c}">${esc(t)}</span>`,bar=p=>`<div class="sy-bar"><i style="width:${Math.max(0,Math.min(100,p))}%"></i></div>`;
-CliaAdmin.mount({sec:'system',lang:L,sub:Object.entries(T.view),onSub:v=>{$('h').textContent=T.view[v];document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=!e.dataset.view.split(' ').includes(v);});scrollTo(0,0);}});
+CliaAdmin.mount({sec:'system',lang:L,onSub:v=>{$('h').textContent=CliaAdmin.TX[L]['sys_'+v];document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=!e.dataset.view.split(' ').includes(v);});scrollTo(0,0);}});
 document.title='CLIA Admin · '+T.title;$('oh').textContent=T.order;$('sth').innerHTML=T.scols.map(c=>`<th>${esc(c)}</th>`).join('');
 $('oth').innerHTML=T.cols.map((c,i)=>`<th${i?'':' class="sy-n"'}>${esc(c)}</th>`).join('');
 $('mnone').textContent=T.mnone;$('mth').innerHTML=T.mcols.map(c=>`<th>${esc(c)}</th>`).join('');
