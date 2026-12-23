@@ -38,3 +38,32 @@ test('the server puts other machines last, but not the old production server dur
   const l = fs.readFileSync(path.join(__dirname, '..', 'lg-rate.js'), 'utf8');
   assert.match(l, /g\.strict \? \{\} : \{ drain: true \}/);
 });
+
+test('a 403 on staging rests staging only; production goes on (2026-12-23)', async () => {
+  (await lr.acquireHere({ other: true, remote: true }))(403);
+  assert.equal(lr.stats().restingMs, 0);
+  assert.ok(lr.stats().otherRestingMs > 4000);
+  let staging = false;
+  const waiting = new AbortController();
+  const w = lr.acquireHere({ other: true, remote: true, signal: waiting.signal }).then(() => { staging = true; }, () => {});
+  await sleep(300);
+  const t = Date.now(); (await lr.acquireHere({}))(200);   // 스테이징이 쉬며 기다리는 중에도 운영은 바로
+  assert.ok(Date.now() - t < 1000);
+  await sleep(300);
+  assert.equal(staging, false, 'staging is still resting, also after a production success');
+  waiting.abort(); await w;
+  assert.match(lr._minuteLine(), /스테이징 403 1/);
+});
+
+test('a 403 on production, or a 429 on either side, rests both', async () => {
+  (await lr.acquireHere({}))(403);
+  assert.ok(lr.stats().restingMs > 4000);
+  lr._reset();
+  (await lr.acquireHere({ other: true, remote: true }))(429);
+  assert.ok(lr.stats().restingMs > 4000);
+});
+
+test('a staging success does not clear the production strikes', () => {
+  lr.note(403); lr.note(200, null, true); lr.note(403);
+  assert.ok(lr.stats().restingMs > 9000, 'second strike: 10 s, not 5 s');
+});

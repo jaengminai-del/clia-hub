@@ -56,6 +56,7 @@ function isLgHost(u) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const starts = [];   // 최근 1초 안의 시작 시각 (오름차순)
 let active = 0, restUntil = 0, strikes = 0;
+let otherRestUntil = 0, otherStrikes = 0;   // 스테이징이 막힌 것(403)은 스테이징만 쉰다 (2026-12-23) — 나가는 IP 가 달라 운영이 막힌 것이 아니다
 const q = [];    // 보통 (크롤 · 벌크 · 슬라이스 …)
 const ql = [];   // 낮음 (디자이너 앱 — lg-proxy.js)
 const qh = [];   // 높음 (사람이 기다리는 요청 — 벌크 Check, 2026-12-18)
@@ -89,7 +90,8 @@ function pump() {
     const own = q.length || qh.length || (ql.length && lowActive < lowConc());
     if (!own && !(qo.length && otherActive < otherConc())) return;
     const t = now();
-    if (t < restUntil) { schedule(restUntil - t); return; }
+    const until = own ? restUntil : Math.max(restUntil, otherRestUntil);
+    if (t < until) { schedule(until - t); return; }
     prune(t);
     if (starts.length >= rate) { schedule(WIN - (t - starts[0]) + 1); return; }
     // 고르게: 시작 사이 최소 1000/rate ms — 창 경계에서 몰아 보내면 lg.com 이 받는 시각(네트워크 지연이 다르다)으로는 1초에 더 많이 보일 수 있다
@@ -115,9 +117,9 @@ function schedule(ms) { if (timer) return; timer = setTimeout(pump, Math.max(1, 
 //   로그로 확인할 수 있게. 예전엔 숫자가 메모리(/api/v1/lg-slot/stats)에만 있어 운영 403 때 속도 탓인지 알 수 없었다. 요청이 없던 분은 쓰지 않는다
 const minute = { started: 0, maxInWindow: 0 };
 function minuteLine() {
-  if (!minute.started && !minute[403] && !minute[429] && !minute[503]) return null;
+  if (!Object.values(minute).some(Boolean)) return null;
   const line = `[lg-rate] 1분: lg.com 요청 ${minute.started} · 가장 바쁜 1초 ${minute.maxInWindow}/${cfg().rate}` +
-    ['403', '429', '503'].map((k) => (minute[k] ? ` · ${k} ${minute[k]}` : '')).join('');
+    ['403', '429', '503', '스테이징 403', '스테이징 429', '스테이징 503'].map((k) => (minute[k] ? ` · ${k} ${minute[k]}` : '')).join('');
   for (const k of Object.keys(minute)) minute[k] = 0;
   return line;
 }
@@ -128,17 +130,19 @@ function rest(ms) {
   st.rests++; st.restMs += ms;
 }
 // 상태를 보고 쉬기: 429 · 503 · 막힌 403 → 모두 쉰다 (Retry-After 우선, 최대 120초)
-function note(status, retryAfter) {
+//   other(스테이징): 403 은 스테이징 줄만 쉰다. 429 · 503 은 속도 · lg.com 쪽 문제라 모두 쉰다. 막힘 횟수는 따로 센다 (스테이징의 성공이 운영의 횟수를 지우지 않게)
+function note(status, retryAfter, other = false) {
   const s = Number(status) || 0;
   if (s === 429 || s === 503 || s === 403) {
-    minute[s] = (minute[s] || 0) + 1;
-    strikes = Math.min(strikes + 1, 5);
-    if (strikes === 3) console.warn(`[lg-rate] lg.com ${s} 이 연달아 3번 — 쉬는 시간을 늘린다 (최대 60초). 403 이 이어지면 lg.com 이 이 서버의 IP 를 막은 것`);
-    let ms = [5, 10, 20, 40, 60][strikes - 1] * 1000;
+    const k = other ? `스테이징 ${s}` : s, n = Math.min((other ? otherStrikes : strikes) + 1, 5);
+    minute[k] = (minute[k] || 0) + 1;
+    if (other) otherStrikes = n; else strikes = n;
+    if (n === 3 && !other) console.warn(`[lg-rate] lg.com ${s} 이 연달아 3번 — 쉬는 시간을 늘린다 (최대 60초). 403 이 이어지면 lg.com 이 이 서버의 IP 를 막은 것`);
+    let ms = [5, 10, 20, 40, 60][n - 1] * 1000;
     const ra = retryAfter == null ? NaN : /^\d+$/.test(String(retryAfter).trim()) ? +retryAfter * 1000 : Date.parse(retryAfter) - now();
     if (Number.isFinite(ra) && ra > 0) ms = Math.min(120000, Math.max(ra, 1000));
-    rest(ms);
-  } else if (s >= 200 && s < 400) strikes = 0;
+    if (other && s === 403) otherRestUntil = Math.max(otherRestUntil, now() + ms); else rest(ms);
+  } else if (s >= 200 && s < 400) { if (other) otherStrikes = 0; else strikes = 0; }
 }
 
 // ── 막힘 기록: 이 서버가 나가는 IP (2026-12-22) ──
@@ -245,7 +249,7 @@ function acquireLocal(o) {
       resolve((status, retryAfter, url) => {
         if (done) return; done = true;
         active--; if (low) lowActive--; if (other) otherActive--;
-        if (status != null) note(status, retryAfter);
+        if (status != null) note(status, retryAfter, other);
         if (!o.remote) sawStatus(status, url);
         pump();
       });
@@ -290,13 +294,13 @@ function stats() {
   const t = now(); prune(t); const { rate, conc } = cfg();
   return { ...st, rate, conc, lowConc: lowConc(), lowShare: lowShare(), lowAgeMs: lowAgeMs(), active, lowActive, queued: q.length, highQueued: qh.length, lowQueued: ql.length, otherActive, otherQueued: qo.length,
     lowAvgWaitMs: st.lowStarted ? Math.round(st.lowWaitedMs / st.lowStarted) : 0, lowOldestWaitMs: ql.length ? t - ql[0].at : 0,
-    lastMinute: { normal: recent.normal.length, low: recent.low.length }, inWindow: starts.length, restingMs: Math.max(0, restUntil - t) };
+    lastMinute: { normal: recent.normal.length, low: recent.low.length }, inWindow: starts.length, restingMs: Math.max(0, restUntil - t), otherRestingMs: Math.max(0, otherRestUntil - t) };
 }
 function _reset() {
   Object.assign(blockLog, { n: 0, urls: [], saidAt: 0 });
   for (const k of Object.keys(minute)) minute[k] = 0;
   for (const w of [...q, ...ql, ...qo]) if (w.timer) clearTimeout(w.timer);
-  starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; qh.length = 0; ql.length = 0; qo.length = 0; lowActive = 0; otherActive = 0; active = 0; restUntil = 0; strikes = 0;
+  starts.length = 0; lowStarts.length = 0; recent.normal.length = 0; recent.low.length = 0; q.length = 0; qh.length = 0; ql.length = 0; qo.length = 0; lowActive = 0; otherActive = 0; active = 0; restUntil = 0; strikes = 0; otherRestUntil = 0; otherStrikes = 0;
   Object.assign(st, { started: 0, waitedMs: 0, restMs: 0, rests: 0, maxInWindow: 0, lowStarted: 0, lowWaitedMs: 0, lowMaxWaitMs: 0, lowExpired: 0, since: now() });
 }
 
