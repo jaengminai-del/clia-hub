@@ -75,6 +75,12 @@ test('summary numbers must be on lg.com; list numbers and thousands separators a
   assert.deepEqual(check(product({ html }), { summary: 'ซัก 12 กก.\nประหยัด 99%' }).sumv.issues[0].lines, ['ประหยัด 99%']);
 });
 
+test('numbers in the page component data count as lg.com text, dates there do not', () => {
+  const html = String.raw`<p>x</p><script>push("{\"text\":\"ขจัด \\u003cb\\u003e99.9%\",\"modified\":\"2026-11-30T00:56:39\"}")</script>`;
+  assert.equal(check(product({ html }), { summary: 'ขจัด 99.9%' }).sumv, undefined);
+  assert.equal(check(product({ html }), { summary: 'ซัก 39 นาที' }).sumv.n, 1);
+});
+
 test('content older than a day is flagged (Thailand only by default)', () => {
   const crawled = now() - 25.5 * 86400;
   assert.equal(check(product({ crawled })).old.n, 25);
