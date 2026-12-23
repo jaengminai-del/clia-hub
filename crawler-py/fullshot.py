@@ -123,6 +123,58 @@ _JS_COMPS = """() => {
   return out;
 }"""
 
+# 어떤 화면에서도 안 보이는 글 · 이미지 (2026-12-23) — 벌크 Check 가 누락에서 뺀다 (bulk-visible.js).
+#   숨김(display:none · visibility:hidden · 스크린 리더용 잘라내기)이면서, 탭 · 슬라이드 · 아코디언 · 더보기처럼 누르면 나오는 자리가 아닌 것만.
+#   같은 글 · 이미지가 다른 곳에 보이면 뺀다. PC 와 모바일 폭에서 각각 재서 둘 다 안 보이는 것만 남긴다 (never_of).
+_JS_NEVER = """() => {
+  const REVEAL = /tab|carousel|swiper|slick|slide|accordion|collaps|picker|all-?spec|compare-selling|more|toggle|expand|modal|layer|popup|dialog|tooltip|dropdown/i;
+  const file = (u) => (u || '').split(/[\\s,]+/)[0];
+  const state = (e) => {   // 'shown' | 'reveal' | 'never'
+    let hid = false;
+    for (let x = e; x && x !== document.documentElement; x = x.parentElement) {
+      const c = getComputedStyle(x);
+      if (c.display === 'none' || c.visibility === 'hidden' || /rect\\(0/.test(c.clip || '') || /inset\\(50%/.test(c.clipPath || '')) hid = true;
+    }
+    if (!hid) return 'shown';
+    for (let x = e; x && x !== document.body; x = x.parentElement) {
+      if (REVEAL.test(String(x.getAttribute('class') || '')) || /tabpanel|dialog/.test(x.getAttribute('role') || '') || x.tagName === 'DETAILS') return 'reveal';
+      if (x.id && document.querySelector('[aria-controls~="' + CSS.escape(x.id) + '"], [href="#' + CSS.escape(x.id) + '"]')) return 'reveal';
+    }
+    return 'never';
+  };
+  const T = new Map(), I = new Map();
+  const put = (m, k, s) => { if (k && m.get(k) !== 'keep') m.set(k, s === 'never' ? 'never' : 'keep'); };
+  for (const e of document.querySelectorAll('h1,h2,h3,h4,h5,p,li')) {
+    if (e.querySelector('h1,h2,h3,h4,h5,p,li')) continue;
+    const t = (e.textContent || '').replace(/\\s+/g, ' ').trim();
+    if (t.length >= 4) put(T, t.slice(0, 2000), state(e));
+  }
+  for (const e of document.querySelectorAll('img, picture source, video')) {
+    const s = state(e.tagName === 'SOURCE' ? e.parentElement : e);
+    for (const u of [e.currentSrc, e.getAttribute('src'), e.getAttribute('data-src'), e.getAttribute('srcset'), e.getAttribute('data-srcset')]) put(I, file(u), s);
+  }
+  const never = (m) => [...m].filter(([, s]) => s === 'never').map(([k]) => k);
+  return { texts: never(T), imgs: never(I).filter((u) => !u.startsWith('data:')) };
+}"""
+
+
+def both_never(pc, mobile):
+    """PC · 모바일 둘 다에서 안 보이는 것만."""
+    return {k: [x for x in pc[k] if x in set(mobile[k])] for k in ("texts", "imgs")}
+
+
+async def never_of(page):
+    """캡처 · 위치 기록이 끝난 뒤에 부른다 (화면 폭을 바꾼다). 모바일 폭에서는 이미지를 새로 받지 않는다 — 숨김 여부만 보면 된다."""
+    pc = await page.evaluate(_JS_NEVER)
+
+    async def no_media(r):
+        return await (r.abort() if r.request.resource_type in ("image", "media") else r.fallback())
+
+    await page.route("**/*", no_media)
+    await page.set_viewport_size({"width": 390, "height": 844})
+    await page.wait_for_timeout(800)
+    return both_never(pc, await page.evaluate(_JS_NEVER))
+
 # 화면 단위로 찍어 이어 붙이기 (2026-11-25): 전체 화면 캡처(full_page)는 찍는 동안 뷰포트를 페이지 높이로 늘려, 높이가 화면 높이(vh)를
 #   따르는 요소(맨 위 히어로 등)가 그 동안만 커진다 → 아래 내용이 밀리고(SG 27G550B-B 약 1,470px), 미리 잰 높이에서 잘린다.
 #   위치 기록은 평소 화면 배치라 캡처와 어긋났다. 뷰포트를 바꾸지 않고 한 화면씩 내려 찍어 붙이면 캡처와 위치가 늘 같은 배치.

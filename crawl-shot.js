@@ -45,6 +45,7 @@ function decide({ mark, meta, boxes, bytes, mirror, now = Date.now() }) {
   if (meta.via !== 'direct') return no('not a direct capture');
   if (!(now - meta.at < days * 24 * 3600 * 1000)) return no('old');
   if (!boxes || !Array.isArray(boxes.items) || !bytes || boxes.jpg_bytes !== bytes) return no('no matching positions');
+  if (!('never' in boxes)) return no('no visibility record');   // 화면에 안 보이는 것의 기록 전 캡처 (2026-12-23, bulk-visible.js) — 한 번 새로
   const c = vis.check(mirror, boxes);
   if (c && c.hide) return no('feature sections were not on lg.com');
   return { keep: true, why: 'same page' };
