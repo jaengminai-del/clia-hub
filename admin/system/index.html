@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="/admin/admin.css">
 <!--
   시스템 현황 (2026-12-23, 어드민 — 관리자만. API 는 system-status.js) — 보기 전용
-  연결 상태 한 줄 · 남은 크롤과 작업별 진행 · 크롤 순서 · 보낸 메일 · 로그. 화면이 보이는 동안만 5초마다 새로 읽는다.
+  왼쪽 하위 패널로 나눈 네 영역: 크롤 · 연결 상태 · 보낸 메일 · 로그 (#crawl · #services · #mail · #log). 화면이 보이는 동안만 5초마다 새로 읽는다.
   상태는 실제로 쓴 결과다 — 확인하려고 LG.com · Gemini · Firecrawl 에 요청하지 않는다.
   주소: /admin/system/?lang=en|ko
 -->
@@ -20,24 +20,24 @@
 <main class="clia-page-body">
   <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><span class="sy-up" id="up" role="status"></span></div>
   <div data-await="status">
-  <section class="clia-card sy-strip" id="svc"></section>
-  <div class="sy-grid">
-    <div>
-      <section class="clia-card sy-card" id="crawl"></section>
-      <section class="clia-card clia-card-flush" id="order" hidden><h3 class="sy-h" id="oh"></h3><div class="sy-tb"><table class="lt"><thead><tr id="oth"></tr></thead><tbody id="orows"></tbody></table></div><div class="sy-more" id="more" hidden></div></section>
-      <section class="clia-card clia-card-flush"><h3 class="sy-h" id="mh"></h3><div class="sy-tb" id="mtb"><table class="lt"><thead><tr id="mth"></tr></thead><tbody id="mrows"></tbody></table></div><div class="sy-more" id="mnone" hidden></div></section>
-    </div>
-    <section class="clia-card sy-card"><div class="sy-lh"><h3 id="lh"></h3><select class="clia-input clia-select" id="flt"></select></div><div class="sy-log" id="log"></div></section>
+  <div data-view="crawl services"><div class="clia-warn sy-warn" id="warn" hidden></div></div>
+  <div data-view="crawl">
+    <section class="clia-card sy-card" id="cbox"></section>
+    <section class="clia-card clia-card-flush" id="order" hidden><h3 class="sy-h" id="oh"></h3><div class="sy-tb"><table class="lt"><thead><tr id="oth"></tr></thead><tbody id="orows"></tbody></table></div><div class="sy-more" id="more" hidden></div></section>
   </div>
+  <section class="clia-card clia-card-flush" data-view="services" hidden><div class="sy-tb"><table class="lt"><thead><tr id="sth"></tr></thead><tbody id="srows"></tbody></table></div></section>
+  <section class="clia-card clia-card-flush" data-view="mail" hidden><div class="sy-tb" id="mtb"><table class="lt"><thead><tr id="mth"></tr></thead><tbody id="mrows"></tbody></table></div><div class="sy-more" id="mnone" hidden></div></section>
+  <section class="clia-card sy-card" data-view="log" hidden><div class="sy-lh"><select class="clia-input clia-select" id="flt"></select></div><div id="lbox"></div></section>
   </div>
 </main>
 <script src="/shared/clia-account.js"></script>
 <script>
 const TX={
  en:{title:'System status',up:t=>`Updated ${t}`,lost:'Can’t reach the server. Trying again.',
+  view:{crawl:'Crawl',services:'Connections',mail:'Sent emails',log:'Log'},scols:['Service','Status','Last worked','Last failed','Details'],never:'None',today:n=>`${n} times today`,resting:n=>`${n} requests waiting`,
   svc:{lg:'LG.com',storage:'File storage',gemini:'Gemini',firecrawl:'Firecrawl',mail:'Email',staging:'Staging'},
   st:{ok:'OK',blocked:'Blocked',fail:'Failed',none:'Not used yet',off:'Off'},
-  rate:(n,m)=>`${n} per second (limit ${m})`,last:t=>`Last used ${t}`,lastBad:t=>`Failed ${t}`,
+  rate:(n,m)=>`${n} per second (limit ${m})`,lastBad:t=>`Failed ${t}`,
   blocked:n=>n?`LG.com blocked requests ${n} times in a row.`:'LG.com is blocking requests.',next:t=>`Next try ${t}.`,fc:n=>`Firecrawl used ${n} times today.`,
   left:'left',none:'Nothing to crawl',about:t=>`About ${t} left`,waitLg:'Continues when LG.com opens again',paused:'Paused',pausedTo:t=>`Paused until ${t}`,
   kv:['Running','Waiting','Done today','Failed today'],started:t=>`Started ${t}`,kind:{bulk:'Bulk',import:'Register products',page:'Product page',auto:'Automatic'},leftN:n=>`${n} left`,
@@ -48,13 +48,14 @@ const TX={
    job_start:e=>`${T.kind[e.from]} started · ${e.n} products`,job_done:e=>`${T.kind[e.from]} finished · ${e.n} products${e.failed?`, ${e.failed} failed`:''}`,job_paused:()=>'Register products paused, LG.com blocked'},
   bd:{done:'Done',failed:'Failed',retry:'Retry',kept:'Skipped',block:'Blocked',unblock:'OK',job_start:'Started',job_done:'Done',job_paused:'Paused'},
   fail:{not_product:'Not an LG.com product page',unreachable:'LG.com didn’t respond',busy:'Server busy',incomplete:'Page too long',declined:'Page can’t be crawled',stopped:'Crawl stopped',setup:'Crawling isn’t set up',unknown:'Something went wrong'},
-  mail:'Sent emails',mcols:['Time','Subject','To','Result'],mnone:'No emails sent yet',sent:'Sent',unsent:'Not sent',
+  auto:'Automatic',gone:'Deleted account',mcols:['Time','Subject','From','To','Result'],mnone:'No emails sent yet',sent:'Sent',unsent:'Not sent',
   mc:{external_recipient:'Not an LG address',recipient_unknown:'Address doesn’t exist',recipient_rejected:'Address refused',spam_blocked:'Blocked as spam',no_smtp:'Email isn’t set up',auth_rejected:'Sign-in refused',timeout:'No response',connect_failed:'Can’t connect',other:'Email server problem'},
   s:n=>`${n} s`,m:n=>`${n} min`,hm:(h,m)=>m?`${h} h ${m} min`:`${h} h`},
  ko:{title:'시스템 현황',up:t=>`${t} 업데이트`,lost:'서버에 연결할 수 없음. 다시 시도하는 중',
+  view:{crawl:'크롤',services:'연결 상태',mail:'보낸 메일',log:'로그'},scols:['서비스','상태','마지막 성공','마지막 실패','자세히'],never:'없음',today:n=>`오늘 ${n}회`,resting:n=>`요청 ${n}개 대기`,
   svc:{lg:'LG.com',storage:'파일 저장소',gemini:'Gemini',firecrawl:'Firecrawl',mail:'메일',staging:'스테이징'},
   st:{ok:'정상',blocked:'막힘',fail:'실패',none:'사용 기록 없음',off:'꺼짐'},
-  rate:(n,m)=>`초당 ${n}회 (최대 ${m}회)`,last:t=>`마지막 사용 ${t}`,lastBad:t=>`${t} 실패`,
+  rate:(n,m)=>`초당 ${n}회 (최대 ${m}회)`,lastBad:t=>`${t} 실패`,
   blocked:n=>n?`LG.com이 ${n}번 연속 막음.`:'LG.com이 요청을 막는 중.',next:t=>`${t}에 다시 시도.`,fc:n=>`Firecrawl 오늘 ${n}회 사용.`,
   left:'개 남음',none:'크롤할 제품 없음',about:t=>`약 ${t} 남음`,waitLg:'LG.com이 풀리면 이어서 진행',paused:'쉬는 중',pausedTo:t=>`${t}까지 쉼`,
   kv:['진행 중','대기','오늘 완료','오늘 실패'],started:t=>`${t} 시작`,kind:{bulk:'벌크',import:'제품 등록하기',page:'제품 페이지',auto:'자동'},leftN:n=>`${n}개 남음`,
@@ -65,7 +66,7 @@ const TX={
    job_start:e=>`${T.kind[e.from]} 시작 · 제품 ${e.n}개`,job_done:e=>`${T.kind[e.from]} 끝남 · 제품 ${e.n}개${e.failed?` 중 ${e.failed}개 실패`:''}`,job_paused:()=>'LG.com이 막아서 제품 등록하기 쉬는 중'},
   bd:{done:'완료',failed:'실패',retry:'다시 시도',kept:'건너뜀',block:'막힘',unblock:'정상',job_start:'시작',job_done:'완료',job_paused:'쉬는 중'},
   fail:{not_product:'LG.com 제품 페이지가 아님',unreachable:'LG.com 응답 없음',busy:'서버가 바쁨',incomplete:'페이지가 너무 김',declined:'크롤할 수 없는 페이지',stopped:'크롤이 멈춤',setup:'크롤 설정이 안 됨',unknown:'문제가 생김'},
-  mail:'보낸 메일',mcols:['시각','제목','받는 사람','결과'],mnone:'아직 보낸 메일 없음',sent:'보냄',unsent:'못 보냄',
+  auto:'자동',gone:'삭제된 계정',mcols:['시각','제목','보낸 사람','받는 사람','결과'],mnone:'아직 보낸 메일 없음',sent:'보냄',unsent:'못 보냄',
   mc:{external_recipient:'LG 주소가 아님',recipient_unknown:'없는 주소',recipient_rejected:'주소 거절됨',spam_blocked:'스팸으로 막힘',no_smtp:'메일 설정 없음',auth_rejected:'로그인 거절됨',timeout:'응답 없음',connect_failed:'연결 안 됨',other:'메일 서버 문제'},
   s:n=>`${n}초`,m:n=>`${n}분`,hm:(h,m)=>m?`${h}시간 ${m}분`:`${h}시간`}};
 const L=TX[new URLSearchParams(location.search).get('lang')]?new URLSearchParams(location.search).get('lang'):'en',T=TX[L];
@@ -74,10 +75,10 @@ const pad=n=>String(n).padStart(2,'0');
 function when(ms){const d=new Date(ms),n=new Date(),t=`${pad(d.getHours())}:${pad(d.getMinutes())}`;return d.toDateString()===n.toDateString()?t:`${d.getMonth()+1}/${d.getDate()} ${t}`;}
 function dur(s){s=Math.max(0,Math.round(s||0));if(s<60)return T.s(s);const m=Math.round(s/60);return m<60?T.m(m):T.hm(Math.floor(m/60),m%60);}
 const badge=(c,t)=>`<span class="clia-st clia-st-${c}">${esc(t)}</span>`,bar=p=>`<div class="sy-bar"><i style="width:${Math.max(0,Math.min(100,p))}%"></i></div>`;
-CliaAdmin.mount({sec:'system',lang:L});
-document.title='CLIA Admin · '+T.title;$('h').textContent=T.title;$('oh').textContent=T.order;$('lh').textContent=T.log;
+CliaAdmin.mount({sec:'system',lang:L,sub:Object.entries(T.view),onSub:v=>{$('h').textContent=T.view[v];document.querySelectorAll('[data-view]').forEach(e=>{e.hidden=!e.dataset.view.split(' ').includes(v);});scrollTo(0,0);}});
+document.title='CLIA Admin · '+T.title;$('oh').textContent=T.order;$('sth').innerHTML=T.scols.map(c=>`<th>${esc(c)}</th>`).join('');
 $('oth').innerHTML=T.cols.map((c,i)=>`<th${i?'':' class="sy-n"'}>${esc(c)}</th>`).join('');
-$('mh').textContent=T.mail;$('mnone').textContent=T.mnone;$('mth').innerHTML=T.mcols.map(c=>`<th>${esc(c)}</th>`).join('');
+$('mnone').textContent=T.mnone;$('mth').innerHTML=T.mcols.map(c=>`<th>${esc(c)}</th>`).join('');
 $('flt').setAttribute('aria-label',T.log);$('flt').innerHTML=Object.entries(T.f).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join('');
 const SC={ok:'ok',blocked:'warn',fail:'warn',none:'pend',off:'pend'};
 const place=f=>f.kind==='bulk'&&f.name?`${T.kind.bulk} · ${f.name}`:T.kind[f.kind]||T.kind.page;
@@ -86,17 +87,19 @@ function draw(d){
   const why=d.services.filter(s=>s.state==='fail').map(s=>`${T.svc[s.id]}: ${T.lastBad(when(s.failAt))}${s.why?` (${s.why})`:''}.`);
   const fc=d.services.find(s=>s.id==='firecrawl');
   if(shut)why.unshift([T.blocked(lg.streak),lg.nextAt>d.at?T.next(when(lg.nextAt)):'',fc.today?T.fc(fc.today):''].filter(Boolean).join(' '));
-  $('svc').innerHTML=d.services.map(s=>`<span title="${esc(s.okAt?T.last(when(s.okAt)):'')}">${esc(T.svc[s.id])} ${badge(SC[s.state],T.st[s.state])}${s.id==='lg'&&!shut?`<small>${esc(T.rate(s.perSec,s.limit))}</small>`:''}</span>`).join('')+(why.length?`<div class="clia-warn">${why.map(esc).join('<br>')}</div>`:'');
+  $('warn').hidden=!why.length;$('warn').innerHTML=why.map(esc).join('<br>');
+  $('srows').innerHTML=d.services.map(s=>`<tr><td><b>${esc(T.svc[s.id])}</b></td><td>${badge(SC[s.state],T.st[s.state])}</td><td>${esc(s.okAt?when(s.okAt):T.never)}</td><td>${esc(s.failAt?when(s.failAt):T.never)}</td><td>${esc(s.id==='lg'?[T.rate(s.perSec,s.limit),s.waiting?T.resting(s.waiting):''].filter(Boolean).join(' · '):s.today?T.today(s.today):'')}</td></tr>`).join('');
+  CliaAdmin.subBadge('crawl',d.crawl.left);CliaAdmin.subBadge('services',d.services.filter(s=>s.state==='blocked'||s.state==='fail').length,true);
   const c=d.crawl,over=c.doneToday+c.failedToday;
-  $('crawl').innerHTML=`<div class="sy-top">${c.left?`<b>${c.left}<small>${esc(T.left)}</small></b><span>${esc(shut?T.waitLg:c.etaSec?T.about(dur(c.etaSec)):'')}</span>`:`<h3>${esc(T.none)}</h3>`}</div>${c.left?bar(over/(over+c.left)*100):''}
+  $('cbox').innerHTML=`<div class="sy-top">${c.left?`<b>${c.left}<small>${esc(T.left)}</small></b><span>${esc(shut?T.waitLg:c.etaSec?T.about(dur(c.etaSec)):'')}</span>`:`<h3>${esc(T.none)}</h3>`}</div>${c.left?bar(over/(over+c.left)*100):''}
     <div class="sy-kv">${[c.running,c.waiting,c.doneToday,c.failedToday].map((n,i)=>`<span>${esc(T.kv[i])}<b${i===3&&n?' class="bad"':''}>${n}</b></span>`).join('')}</div>${c.jobs.length?`<div class="sy-jobs">${c.jobs.map(job(shut)).join('')}</div>`:''}`;
   $('order').hidden=!c.queue.length;let n=0;
   $('orows').innerHTML=c.queue.map(q=>`<tr><td class="sy-n">${q.now?esc(T.now):++n}</td><td><b>${esc(q.model)}</b>${q.site?` · ${esc(q.site)}`:''}</td><td>${esc(place(q.from))}</td><td class="sy-p">${q.now?`${esc(T.step[q.step]||T.step[''])} ${Math.round(q.percent)}%${bar(q.percent)}`:esc(T.wait)}</td></tr>`).join('');
   $('more').hidden=!c.more;$('more').textContent=T.more(c.more);
   const ms=d.mails||[];$('mtb').hidden=!ms.length;$('mnone').hidden=!!ms.length;
-  $('mrows').innerHTML=ms.map(m=>`<tr><td>${esc(when(m.at))}</td><td class="sy-s" title="${esc(m.subject)}">${esc(m.subject)}</td><td>${esc(m.to)}</td><td>${badge(m.ok?'ok':'warn',m.ok?T.sent:T.unsent)}${m.ok?'':` <small>${esc(T.mc[m.code]||T.mc.other)}</small>`}</td></tr>`).join('');
+  $('mrows').innerHTML=ms.map(m=>`<tr><td>${esc(when(m.at))}</td><td class="sy-s" title="${esc(m.subject)}">${esc(m.subject)}</td><td>${m.auto?`CLIA<small>${esc(T.auto)}</small>`:esc(m.byName||T.gone)}</td><td>${m.toName?`${esc(m.toName)}<small>${esc(m.to)}</small>`:esc(m.to)}</td><td>${badge(m.ok?'ok':'warn',m.ok?T.sent:T.unsent)}${m.ok?'':` <small>${esc(T.mc[m.code]||T.mc.other)}</small>`}</td></tr>`).join('');
   const LC={done:'ok',kept:'pend',unblock:'ok',job_done:'ok',failed:'warn',block:'warn',retry:'pend',job_start:'pend',job_paused:'warn'};
-  $('log').innerHTML=d.log.filter(e=>T.ev[e.kind]).map(e=>`<div class="sy-row"><span>${esc(T.ev[e.kind](e))}<small>${[when(e.at),e.model,e.site,e.name].filter(Boolean).map(esc).join(' · ')}</small></span>${badge(LC[e.kind],T.bd[e.kind])}</div>`).join('')||`<div class="sy-none">${esc(T.empty)}</div>`;
+  $('lbox').innerHTML=d.log.filter(e=>T.ev[e.kind]).map(e=>`<div class="sy-row"><span>${esc(T.ev[e.kind](e))}<small>${[when(e.at),e.model,e.site,e.name].filter(Boolean).map(esc).join(' · ')}</small></span>${badge(LC[e.kind],T.bd[e.kind])}</div>`).join('')||`<div class="sy-none">${esc(T.empty)}</div>`;
 }
 const job=shut=>j=>{const file=j.name&&j.kind!=='page',sub=[file?T.kind[j.kind]:'',j.site,j.startedAt?T.started(when(j.startedAt)):''].filter(Boolean).join(' · '),over=j.done+j.failed;
   const eta=j.paused?(j.resumeAt?T.pausedTo(when(j.resumeAt)):T.paused):shut?T.paused:j.etaSec?T.about(dur(j.etaSec)):'';

@@ -33,7 +33,8 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;
   const item = (id, href, t, act) => `<button class="clia-rail-item${act ? ' act' : ''}" type="button" data-adm="${id}" data-href="${esc(href)}" title="${esc(t[id])}"${act ? ' aria-current="page"' : ''}>${svg(id)}<span>${esc(t[id])}</span><b class="clia-rail-badge" hidden></b><i class="clia-rail-dot" hidden></i></button>`;
-  function mount({ sec = '', lang = 'en', langs = null } = {}) {
+  // sub [[id, 글]…]: 레일 옆 하위 패널 — 한 화면을 영역으로 나눈다. 고른 영역은 주소의 #id, onSub(id) 로 알린다
+  function mount({ sec = '', lang = 'en', langs = null, sub = null, onSub = null } = {}) {
     const list = Array.isArray(langs) && langs.length ? langs.filter((k) => TX[k] || TX_MORE[k]) : Object.keys(LANGS);
     const L = list.includes(lang) ? lang : 'en', t = TX[L] || TX_MORE[L], q = '?lang=' + encodeURIComponent(L);
     const names = Object.fromEntries(list.map((k) => [k, LANG_NAMES[k]]));
@@ -42,7 +43,15 @@
     host.outerHTML = `<div class="topbar"><a class="tb-home" href="/clia/#home" aria-label="Home"><div class="tb-logo"><img src="/shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
       <div class="tb-right"><button class="tb-corp has-lang" id="lang" type="button" aria-label="${esc(t.lang)}"><span>${esc(t.lang)}</span><span class="tb-lang">${Object.entries(names).map(([k, n]) => `<b${k === L ? ' class="on"' : ''} lang="${k}">${esc(n)}</b>`).join('')}</span></button><div class="tb-avatar" id="av" title=""></div></div></div>
       <nav class="clia-rail" aria-label="${esc(t.menu)}"><div class="clia-rail-in">${NAV.map(([id, href]) => item(id, href + q, t, id === sec)).join('')}
-        <div class="clia-rail-bottom">${item('hub', '/clia/', t, false)}</div></div></nav>`;
+        <div class="clia-rail-bottom">${item('hub', '/clia/', t, false)}</div></div></nav>${sub ? `<nav class="clia-sub" aria-label="${esc(t[sec])}"><b>${esc(t[sec])}</b>${sub.map(([id, name]) => `<a class="clia-sub-item" href="#${esc(id)}" data-sub="${esc(id)}"><span>${esc(name)}</span><i hidden></i></a>`).join('')}</nav>` : ''}`;
+    if (sub) {
+      const go = () => {
+        const id = (sub.find(([k]) => '#' + k === location.hash) || sub[0])[0];
+        document.querySelectorAll('.clia-sub-item').forEach((a) => { const on = a.dataset.sub === id; a.classList.toggle('act', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+        onSub(id);
+      };
+      window.addEventListener('hashchange', go); go();
+    }
     document.querySelectorAll('.clia-rail [data-href]').forEach((b) => { b.onclick = () => { location.href = b.dataset.href; }; });
     // 언어: 영어 ↔ 한국어 — 주소의 ?lang= 을 바꿔 다시 연다
     // 다섯 언어 화면은 다음 언어로 차례로
@@ -53,5 +62,10 @@
     if (b) { b.hidden = !n; b.textContent = n || ''; }
     if (d) d.hidden = !n;
   }
-  window.CliaAdmin = { mount, badge, NAV, TX, TX_MORE };
+  /** 하위 패널의 수 (0 이면 숨김) · warn: 문제 수 */
+  function subBadge(id, n, warn) {
+    const i = document.querySelector(`[data-sub="${id}"] i`);
+    if (i) { i.hidden = !n; i.textContent = n || ''; i.classList.toggle('warn', !!warn); }
+  }
+  window.CliaAdmin = { mount, badge, subBadge, NAV, TX, TX_MORE };
 })();

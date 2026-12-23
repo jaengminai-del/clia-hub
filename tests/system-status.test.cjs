@@ -140,12 +140,24 @@ test('sent emails: subject, masked address and result only, one line per person'
   assert.deepEqual(v.mails.map((x) => [x.subject, x.to, x.ok, x.code || '']), [['Part', 'bbb***@x.com', false, 'external_recipient'], ['Part', 'aaa***@lge.com', true, ''],
     ['For gon***@lge.com', 'two***@lge.com', false, 'recipient_unknown'], ['For gon***@lge.com', 'gon***@lge.com', false, 'recipient_unknown'], ['New CLIA sign-up', 'per***@lge.com', true, '']]);
   assert.doesNotMatch(text, /Jane|Doe|123456|person@|gone@/);
+  assert.ok(v.mails.every((x) => x.auto && !x.toName));
+  // 받는 사람 · 시킨 사람: 계정 이름으로 보이고, 저장되는 것은 계정 id 와 가린 주소뿐
+  const boss = store.byEmail('boss@lge.com');
+  sys.mail({ to: ['other@lge.com'], subject: 'Hi', by: boss.id });
+  const last = (await sys.view()).mails[0];
+  assert.deepEqual([last.auto, last.byName, last.toName, last.to], [false, boss.name, store.byEmail('other@lge.com').name, 'oth***@lge.com']);
+  assert.ok(boss.name && !JSON.stringify(sys._state().mails).includes(boss.name));
+  assert.ok(!('by' in last) && !('toId' in last));
+  // 계정을 아직 읽지 않았어도 (서버가 막 켜짐 · 계정 기능 꺼짐) 목록에서 빠지지 않는다
+  store._reset();
+  sys.mail({ to: ['early@lge.com'], subject: 'Early', by: 'x' });
+  assert.deepEqual([(await sys.view()).mails[0].to, (await sys.view()).mails[0].byName], ['ear***@lge.com', '']);
 });
 
 test('page: English and Korean, view only, asks only while it is visible', () => {
   const html = read('admin/system/index.html');
   assert.deepEqual([...html.matchAll(/^ (\w\w):\{/gm)].map((m) => m[1]), ['en', 'ko']);
-  assert.match(html, /CliaAdmin\.mount\(\{sec:'system',lang:L\}\)/);
+  assert.match(html, /CliaAdmin\.mount\(\{sec:'system',lang:L,sub:Object\.entries\(T\.view\),onSub:/);
   assert.match(html, /if\(!document\.hidden\)timer=setTimeout\(tick,5000\)/);
   assert.doesNotMatch(html, /<button|method:/);
 });

@@ -5,7 +5,7 @@
  * 상태를 확인하려고 LG.com · Gemini · Firecrawl 에 요청하지 않는다 — 실제로 쓴 결과만 여기로 모은다.
  *   note(svc, ok, why)   외부 서비스를 한 번 쓴 결과. why 는 짧은 코드만 (주소 · 키 · 응답 원문은 받지 않는다)
  *   event(kind, data)    로그 한 줄: done · failed · retry · kept · block · unblock · job_start · job_done · job_paused
- *   mail(msg, recipients, code)   보낸 메일 한 줄 (mail-send.js sendMail): 시각 · 제목 · 가린 주소 · 결과만. 본문 · 링크 · 인증 코드 · 첨부는 남기지 않는다
+ *   mail(msg, recipients, code)   보낸 메일 한 줄 (mail-send.js sendMail): 시각 · 제목 · 가린 주소 · 계정 id(받는 사람 · 시킨 사람 msg.by) · 결과만. 이름은 볼 때 계정에서 찾는다. 본문 · 링크 · 인증 코드 · 첨부는 남기지 않는다
  *   view({ filter })     화면이 묻는 것 (GET /api/v1/admin/status)
  * 저장: 로컬 + 버킷 system/status.json (15초 모아서). 재배포 중에는 두 서버가 함께 쓰므로 덮지 않고 합친다 (merge).
  * 파이썬의 Gemini · Firecrawl 결과: POST /api/v1/svc-note (이 서버 안에서만 — crawler-py/svc_note.py)
@@ -18,7 +18,7 @@ const express = require('express');
 const TEST = process.env.NODE_ENV === 'test' || !!process.env.NODE_TEST_CONTEXT;
 const DIR = process.env.SYSTEM_STATUS_DIR || (TEST ? '' : path.join(__dirname, 'media-cache', 'system'));
 const KEY = 'system/status.json';
-const KEEP = 2000, MAILS = 500, SAVE_MS = 15 * 1000, SHOW = 50, SHOW_MAILS = 20, QUEUE = 8;
+const KEEP = 2000, MAILS = 500, SAVE_MS = 15 * 1000, SHOW = 100, SHOW_MAILS = 100, QUEUE = 8;
 const SERVICES = ['lg', 'storage', 'gemini', 'firecrawl', 'mail', 'staging'];
 const BOOT = crypto.randomBytes(4).toString('hex');
 const LG_LIMIT = 10;   // LG 와 정한 초당 상한 (고정 IP 3개 합쳐)
@@ -54,13 +54,15 @@ function event(kind, data = {}) {
   if (S.events.length > KEEP) S.events.splice(0, S.events.length - KEEP);
   save();
 }
+// 계정 찾기 — 계정 기능이 꺼져 있거나 아직 읽는 중이면 못 찾은 것으로 (이름 없이 가린 주소만)
+const account = (how, v) => { try { return (v && require('./auth/store')[how](v)) || null; } catch (_) { return null; } };
 /** 보낸 메일 한 통 — 받는 사람마다 한 줄. 여기서 난 오류가 메일 보내기를 막지 않는다 */
 function mail(msg, recipients, code) {
   try {
     const { maskMail } = require('./mail-send'), to = (v) => (Array.isArray(v) ? v : v ? [v] : []);
     const rows = recipients || [...to(msg.to), ...to(msg.cc)].map((address) => ({ address, ok: !code, code }));
     const subject = String(msg.label || msg.subject || '').replace(/[^\s@<]+@[^\s@>]+/g, maskMail).slice(0, 200);
-    for (const r of rows) S.mails.push({ id: `${BOOT}-${++seq}`, at: Date.now(), to: maskMail(r.address), subject, ok: !!r.ok, ...(r.ok ? {} : { code: String(r.code || code || 'failed').slice(0, 40) }) });
+    for (const r of rows) S.mails.push({ id: `${BOOT}-${++seq}`, at: Date.now(), to: maskMail(r.address), ...((a) => (a ? { toId: a.id } : {}))(account('byEmail', r.address)), ...(msg.by ? { by: String(msg.by).slice(0, 64) } : {}), subject, ok: !!r.ok, ...(r.ok ? {} : { code: String(r.code || code || 'failed').slice(0, 40) }) });
     if (S.mails.length > MAILS) S.mails.splice(0, S.mails.length - MAILS);
     save();
   } catch (e) { console.warn('[status] mail', e.message); }
@@ -182,6 +184,11 @@ function crawl({ routes, bulk, imports, sec, conc, gap = 4.5, blocked = false })
     more: Math.max(0, left - running.length - Math.min(queue.length, QUEUE)) };
 }
 const FILTERS = { failed: (e) => e.kind === 'failed', blocked: (e) => e.kind === 'block' || e.kind === 'unblock' };
+/** 화면용 한 줄: 계정 id → 이름. 시킨 사람이 없으면 CLIA 가 자동으로 보낸 것 */
+function mailView({ toId, by, ...m }) {
+  const name = (id) => (account('byId', id) || {}).name || '';
+  return { ...m, toName: name(toId), auto: !by, byName: name(by) };
+}
 async function view({ filter = '' } = {}) {
   await load();
   const bulk = require('./bulk-jobs'), eta = require('./bulk-eta'), svc = services(), lg = svc[0];
@@ -189,7 +196,7 @@ async function view({ filter = '' } = {}) {
   c.doneToday = today('done');
   c.failedToday = today('failed');
   const pick = FILTERS[filter] || (() => true);
-  return { at: Date.now(), services: svc, crawl: c, mails: S.mails.slice(-SHOW_MAILS).reverse(), log: S.events.filter(pick).slice(-SHOW).reverse().map((e) => ({ ...e, ...(e.url ? product(e.url) : {}) })) };
+  return { at: Date.now(), services: svc, crawl: c, mails: S.mails.slice(-SHOW_MAILS).reverse().map(mailView), log: S.events.filter(pick).slice(-SHOW).reverse().map((e) => ({ ...e, ...(e.url ? product(e.url) : {}) })) };
 }
 
 const router = express.Router();
