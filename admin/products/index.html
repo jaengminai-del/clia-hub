@@ -194,7 +194,7 @@ async function models(){
 async function rows(){
   clearTimeout(MPOLL);if(VIEW!=='models'||!$('mR'))return;
   $('mGo').disabled=true;   // 새 조건의 수가 올 때까지 못 누른다
-  const seq=++SEQ,p=new URLSearchParams({site:qs.get('site'),q:$('mQ').value,page:PG});for(const k of MF)for(const v of qs.getAll(k))p.append(k,v);
+  const seq=++SEQ,p=new URLSearchParams({site:qs.get('site'),q:$('mQ').value,page:PG,...(qs.get('sort')?{sort:qs.get('sort'),dir:qs.get('dir')||''}:{})});for(const k of MF)for(const v of qs.getAll(k))p.append(k,v);
   let d;try{d=await api('/api/v1/admin/models/rows?'+p);}catch(e){if(seq===SEQ&&$('mR'))$('mR').innerHTML=`<p class="empty">${esc(errText(e))}</p>`;return toLogin(e);}
   if(seq!==SEQ||VIEW!=='models')return;   // 늦게 온 예전 답
   D=d;PG=d.page;
@@ -203,11 +203,13 @@ async function rows(){
   const all=d.rows.flatMap(r=>[r,...r.more]),can=all.filter(r=>r.run),grp=r=>[r,...(r.more||[])].filter(x=>x.run),picked=r=>grp(r).length>0&&grp(r).every(x=>SEL.has(x.id));
   // 한 줄 = 모델 하나. SKU 가 여럿이면 'SKU n개'를 눌러 펼친다 (올린 기록의 세트와 같은 모양). 대표 줄의 체크는 그 모델에서 등록할 수 있는 것 모두
   const line=(r,up)=>`<tr data-id="${esc(r.id)}"${up?` data-up="${esc(up.id)}"${OPEN.has(up.id)?'':' hidden'}`:''} class="${[up?'set-f':'',picked(r)?'sel':''].filter(Boolean).join(' ')}"><td>${r.run?box('',picked(r),r.sku||r.id):''}</td><td class="${held(r,'sku')}" title="${esc(r.name)}">${skuName(r)}<div class="lt-sub">${r.stage==='LOST'?'':esc(r.id)}${!up&&r.more.length?` <button class="set-b" type="button" data-more="${esc(r.id)}" aria-expanded="${OPEN.has(r.id)}">${esc(fill(M.skusN,{n:r.more.length+1}))}</button>`:''}</div></td><td>${esc(r.c1||'—')}</td>
-     <td class="${held(r,'st')}">${esc(r.st||'—')}</td><td class="${held(r,'spec')}">${esc(r.spec||'—')}</td><td class="${held(r,'pim')}">${esc(r.pim||'—')}</td><td class="${held(r,'aem')}">${esc(r.aem||'—')}</td><td>${r.aq?new Date(r.aq).toISOString().slice(0,10):'—'}</td>${pdpCell(r)}
+     <td class="${held(r,'st')}">${esc(r.st||'—')}</td><td class="${held(r,'spec')}">${esc(r.spec||'—')}</td><td class="${held(r,'pim')}">${esc(r.pim||'—')}</td><td class="${held(r,'aem')}">${esc(r.aem||'—')}</td><td class="${held(r,'aq')}">${r.aq?new Date(r.aq).toISOString().slice(0,10):'—'}</td>${pdpCell(r)}
      <td><span class="clia-st ${r.stage==='NEW'||r.stage==='UPDATE'?'clia-st-ok':'clia-st-pend'}">${esc(M.stage[r.stage])}</span>${note(r).map(x=>`<div class="lt-sub">${esc(x)}</div>`).join('')}</td>${Object.keys(K.ch).map(c=>saleCell(r,c)).join('')}</tr>`;
-  $('mR').innerHTML=`<table class="lt lt-pim"><colgroup>${['box',...Object.keys(M.tb),'mk','mk','mk'].map(k=>`<col class="k-${k}">`).join('')}</colgroup><thead><tr><th rowspan="2">${can.length?box('mAll',can.every(r=>SEL.has(r.id)),M.all):''}</th><th rowspan="2">${esc(M.tb.sku)}</th>${[4,3,1,3].map((n,i)=>`<th class="g" colspan="${n}">${esc(M.tbG[i])}</th>`).join('')}</tr>
-   <tr>${Object.entries(M.tb).slice(1).map(([k,n])=>`<th class="k-${k}">${esc(n)}</th>`).join('')}${Object.values(K.ch).map(n=>`<th class="k-mk">${esc(n)}</th>`).join('')}</tr></thead><tbody>${d.rows.length?d.rows.map(r=>line(r)+r.more.map(x=>line(x,r)).join('')).join(''):`<tr><td colspan="13" class="empty">${esc(M.none)}</td></tr>`}</tbody></table>
+  $('mR').innerHTML=`<table class="lt lt-pim"><colgroup>${['box',...Object.keys(M.tb),'mk','mk','mk'].map(k=>`<col class="k-${k}">`).join('')}</colgroup><thead><tr><th rowspan="2">${can.length?box('mAll',can.every(r=>SEL.has(r.id)),M.all):''}</th>${sortTh('sku',M.tb.sku,' rowspan="2"')}${[4,3,1,3].map((n,i)=>`<th class="g" colspan="${n}">${esc(M.tbG[i])}</th>`).join('')}</tr>
+   <tr>${Object.entries(M.tb).slice(1).map(([k,n])=>sortTh(k,n)).join('')}${Object.entries(K.ch).map(([k,n])=>sortTh(k,n)).join('')}</tr></thead><tbody>${d.rows.length?d.rows.map(r=>line(r)+r.more.map(x=>line(x,r)).join('')).join(''):`<tr><td colspan="13" class="empty">${esc(M.none)}</td></tr>`}</tbody></table>
    <div class="wbar"><span class="clia-st clia-st-pend">${esc(fill(M.asOf,{d:d.date}))}</span>${d.lg?`<span class="clia-st clia-st-pend" role="status">${esc(fill(M.lgRun,{a:num(d.lg.done),b:num(d.lg.total)}))}</span>`:''}<span class="sp"></span>${d.pages>1?`<button class="clia-btn" type="button" id="mP"${d.page>1?'':' disabled'}>${esc(M.prev)}</button><span>${esc(fill(M.page,{p:num(d.page),n:num(d.pages)}))}</span><button class="clia-btn" type="button" id="mN"${d.page<d.pages?'':' disabled'}>${esc(M.next)}</button>`:''}</div>`;
+  $('mR').querySelectorAll('[data-sort]').forEach(b=>b.onclick=async()=>{const k=b.dataset.sort,on=qs.get('sort')===k,desc=qs.get('dir')==='desc';
+    setQs(on&&desc?{sort:'',dir:''}:{sort:k,dir:on?'desc':''});PG=1;await rows();const n=$('mR')&&$('mR').querySelector(`[data-sort="${k}"]`);if(n)n.focus({preventScroll:true});});
   const paint=()=>{$('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const c=tr.querySelector('input');if(c){c.checked=picked(all.find(x=>x.id===tr.dataset.id));tr.classList.toggle('sel',c.checked);}});if($('mAll'))$('mAll').checked=can.every(x=>SEL.has(x.id));goBtn();};
   const pickAll=(a,on)=>{for(const x of a)on?SEL.add(x.id):SEL.delete(x.id);paint();};
   $('mR').querySelectorAll('tr[data-id]').forEach(tr=>{const r=all.find(x=>x.id===tr.dataset.id),c=tr.querySelector('input');
@@ -219,6 +221,8 @@ async function rows(){
   if(d.counts.RUN||d.lg)MPOLL=setTimeout(rows,d.counts.RUN?10000:30000);   // 등록 중이면 단계가 저절로 바뀐다
 }
 const box=(id,on,label)=>`<span class="clia-check"><input type="checkbox"${id?` id="${id}"`:''}${on?' checked':''} aria-label="${esc(label)}"><span class="cb"></span></span>`;
+/** 누르면 정렬되는 머리글: 오름차순 → 내림차순 → 원래 순서 (최근 게시일 먼저). 정렬은 서버가 전체 목록으로 한다 */
+const sortTh=(k,name,attr='')=>{const d=qs.get('sort')!==k?'none':qs.get('dir')==='desc'?'descending':'ascending';return `<th${attr} aria-sort="${d}"><button class="lt-sort" type="button" data-sort="${k}">${esc(name)}</button></th>`;};
 /** SKU 에서 모델 부분만 진하게: **OLED65G6PSA**.ATM.EATH.TH.C */
 const skuName=r=>{const s=r.sku||'',m=r.model||'';return m&&s.toUpperCase().startsWith(m.toUpperCase())?`<b>${esc(s.slice(0,m.length))}</b><span class="lt-sfx">${esc(s.slice(m.length))}</span>`:`<b>${esc(s||m||r.id)}</b>`;};
 /** PDP 식별: LG.com 페이지의 SKU 가 PIM 과 같은지 */
@@ -230,7 +234,7 @@ const saleCell=(r,c)=>{const a=r.mk.filter(l=>l.channel===c);
   const k=a.some(l=>l.live)?'on':a.some(l=>l.live===null)?'any':'off';
   return `<td class="c ${k==='any'?'':k}">${esc(M.sale[k])}</td>`;};
 /** 표에 이미 칸이 있는 보류 이유 — 판정 칸에 글로 또 쓰지 않고 그 칸을 빨갛게 한다. 전체 이유는 행을 눌러서 */
-const HELD={SKU_MISSING:'sku',NOT_ACTIVE:'st',SPEC_NOT_ASSIGNED:'spec',AEM_NOT_PUBLISHED:'aem',PIM_SPEC_NOT_READY:'pim'};
+const HELD={SKU_MISSING:'sku',NOT_ACTIVE:'st',SPEC_NOT_ASSIGNED:'spec',AEM_NOT_PUBLISHED:'aem',PIM_SPEC_NOT_READY:'pim',AQ_INVALID:'aq'};
 const held=(r,k)=>r.reasons.some(x=>HELD[x]===k)?'warn':'';
 /** 판정 아래 글: 다른 칸에서 볼 수 없는 것만 */
 function note(r){

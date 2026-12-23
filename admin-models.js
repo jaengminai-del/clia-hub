@@ -289,6 +289,19 @@ function byModel(rows, site, on) {
   for (const x of rows) { const k = modelKey(x); if (!m.has(k)) m.set(k, []); m.get(k).push(x); }
   return [...m.values()].map((a) => a.sort((x, y) => rank(x) - rank(y)));
 }
+// 칸 머리글로 정렬 (sort=칸 · dir=desc): 보이는 대표 SKU 의 값으로. 정해진 순서가 있으면 그 순서, 없으면 글자 순. 빈 값은 어느 쪽이든 맨 뒤
+const at = (order, v) => { const i = order.indexOf(v); return i < 0 ? '' : i; };
+const saleOf = (x, on, ch) => { const a = (on.get(x.r.id) || []).filter((l) => l.channel === ch); return !a.length ? (x.stage === 'LOST' ? '' : 4) : a.some((l) => l.status === 'REVIEW') ? 3 : a.some((l) => l.live) ? 0 : a.some((l) => l.live === null) ? 1 : 2; };
+const SORTS = { sku: (x) => skuOf(x.r.sku) || x.r.model, c1: (x) => x.r.c1, st: (x) => x.r.st, spec: (x) => x.r.spec, pim: (x) => at(['Y', 'N'], x.r.pim), aem: (x) => at(['Y', 'N'], x.r.aem), aq: (x) => timeOf(x.r.aq) || '',
+  pdp: (x) => (x.stage === 'LOST' ? '' : at(['OK', 'DIFF', 'NOSKU', 'NONE', 'WAIT'], lgOf(x))), res: (x) => at(['UPDATE', 'NEW', 'RUN', 'SAME', 'HOLD', 'LOST'], x.stage),
+  ...Object.fromEntries(mk.CHANNELS.map((ch) => [ch, (x, on) => saleOf(x, on, ch)])) };
+/** 모델 묶음을 정렬한다. 값이 같으면 원래 순서(최근 발행 먼저) 그대로 */
+function sorted(groups, key, desc, on) {
+  if (!Object.hasOwn(SORTS, key)) return groups;
+  const a = groups.map((g) => ({ g, v: SORTS[key](g[0], on) ?? '' }));
+  a.sort((x, y) => (x.v === '') - (y.v === '') || (desc ? -1 : 1) * (typeof x.v === 'number' && typeof y.v === 'number' ? x.v - y.v : String(x.v).localeCompare(String(y.v), 'en', { numeric: true })));
+  return a.map((x) => x.g);
+}
 /** 필터마다 값별 모델 수: 다른 필터와 검색을 적용한 뒤의 수 — 그 값을 고르면 몇 줄이 나오는지 */
 function facets(keys, rows, f, on) {
   const out = {};
@@ -314,7 +327,7 @@ router.get('/api/v1/admin/models/rows', uploader, wrap(async (req, res) => {
   const all = [...judged, ...lost.map((l) => ({ r: { id: l.channel + '|' + l.key, sku: l.sku || l.pid, name: l.name }, stage: 'LOST', reasons: [], url: '' }))];   // LOST: 맞는 LG 제품이 없는 마켓 상품
   const found = search(all, req.query.q, on), hit = found.filter((x) => fits(FILTERS, f, x, on));
   hit.sort((a, b) => (a.stage === 'LOST') - (b.stage === 'LOST') || timeOf(b.r.aq) - timeOf(a.r.aq) || String(a.r.sku).localeCompare(String(b.r.sku)));
-  const groups = byModel(hit, site, on);
+  const groups = sorted(byModel(hit, site, on), String(req.query.sort || ''), req.query.dir === 'desc', on);
   const pages = Math.max(1, Math.ceil(groups.length / PAGE)), page = Math.min(pages, Math.max(1, parseInt(req.query.page, 10) || 1));
   const show = (x) => ({ id: x.r.id, site, c1: x.r.c1 || '', st: x.r.st || '', spec: x.r.spec || '', aem: x.r.aem || '', pim: x.r.pim || '', sku: x.r.sku || '', model: x.r.model || '', name: x.r.name || '', cat: [x.r.c2, x.r.c3].filter(Boolean).join(' · '), ean: x.r.ean || '', url: x.url,
     stage: x.stage, reasons: x.reasons, repl: x.r.repl || [], chg: x.r.chg || [], gone: x.r.seen < list.date, aq: timeOf(x.r.aq), crawled: x.page ? Math.round(x.page.crawled_at * 1000) : 0, run: canRun(x, site), work: x.work,
