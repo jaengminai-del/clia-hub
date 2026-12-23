@@ -6,7 +6,7 @@
   /** 이 작업에서 Write PDP info 를 쓸 수 있나 — Shopee SG · 공유 링크 아님 · 편집 권한 */
   function on() {
     const C = K().ctx();
-    return !!C && !C.share && !!C.job && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg' && !document.body.classList.contains('no-build');
+    return !!C && !C.share && !!C.job && (C.job.channel === 'shopee' || !!(C.job.group && C.job.parts.shopee)) && String(C.job.country || '').toLowerCase() === 'sg' && !document.body.classList.contains('no-build');
   }
 
   /** 하위 단계 줄 — which: 'text' | 'review'. before(): 떠나기 전 저장 (false 면 남는다) */
@@ -29,7 +29,7 @@
     k.nav({ job: C.job.id, step: 'pdptext', view: null, set: null, row: null }, C.push); C.push = false;
     el.innerHTML = '';
     let P = null, gone = false;
-    const unit = (row) => C.units.find((u) => u[0].row === row);
+    const unit = (row) => C.units.find((u) => u.some((x) => x.row === row));
     const leave = (ev) => { if (P && P.dirty()) { ev.preventDefault(); ev.returnValue = ''; } };
     C.off = () => {   // 다른 단계 · 뒤로 가기로 나갈 때도 쓰던 글은 저장한다
       gone = true; removeEventListener('beforeunload', leave);

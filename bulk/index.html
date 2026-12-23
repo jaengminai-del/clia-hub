@@ -786,6 +786,34 @@ body.no-build [data-a="edit"]{display:none!important}
 .pu-s { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 13px; color: var(--clia-gray-700); white-space: nowrap; }
 .pu-s.pu-ok { color: var(--ok); font-weight: 600; }
 .past-more { text-align: center; margin-top: 12px; }
+/* ── 통합 벌크 업로드 (2026-12-23, bulk-uni.js): 마켓플레이스 칸 셋 · 요약 · 마켓플레이스 표시 · 탭 · 적용할 곳 ── */
+.u-slots { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: 16px; }
+.u-slots .drop { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 236px; padding: 32px 20px; font: inherit; color: inherit; }
+#s1.has-past .u-slots .drop { padding: 28px 20px; }
+.u-slots .drop:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.u-slots .drop.in { border-style: solid; border-color: var(--line); cursor: default; } .u-slots .drop.in:hover { background: #fff; } .u-slots .drop.over { transform: none; }
+.u-slots .drop .fn { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; margin-top: 8px; } .u-slots .drop .clia-btn { margin-top: auto; }
+.u-slots .drop .ck-bar { width: 100%; max-width: 220px; } .u-pct { font-size: 28px; font-weight: 700; margin-top: 8px; font-variant-numeric: tabular-nums; }
+.u-err { margin-top: 10px; font-size: 13px; line-height: 1.5; color: var(--bad); text-align: start; }
+.u-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 32px; margin-top: 16px; padding: 20px 24px; } .u-sum > div { font-size: 13px; color: var(--clia-gray-600); }
+.u-sum b { display: block; font-size: 32px; line-height: 40px; font-weight: 700; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; } .u-sum .clia-btn { margin-inline-start: auto; }
+.u-sum .u-err { flex: 1 1 100%; margin: 0; }
+.u-uns { margin-top: 12px; padding: 4px 18px; } .u-un { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; font-size: 13px; border-top: 1px solid var(--clia-gray-100); } .u-un:first-child { border-top: 0; } .u-un > span { color: var(--clia-gray-600); } .u-un .ck-lnk { margin-inline-start: auto; } .u-un .ck-sl { flex: 1 1 100%; margin: 4px 0 8px; }
+.u-ms { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.u-mk { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; background: var(--clia-gray-100); color: var(--clia-gray-700); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.u-mk.approved { background: #E3F4EA; color: var(--ok); } .u-mk.changes { background: #FBE9EE; color: var(--clia-heritage); } .u-mk.removed { text-decoration: line-through; } .u-mk.none, .u-mk.wait { opacity: .55; }
+.gd-tag { position: absolute; inset-inline: 0; bottom: 0; z-index: 3; padding: 6px 8px; background: var(--clia-heritage); color: #fff; font-size: 12px; font-weight: 600; text-align: center; } .gd-tag[hidden] { display: none; }
+.u-mkl { padding: 8px 0; border-bottom: 1px solid var(--clia-gray-100); } .u-mkh { display: block; padding: 4px 20px; font-size: 12px; color: var(--muted); } .u-add { margin: 2px 16px; } .u-mkl .rv-tr { padding-inline: 20px; } .u-mkl .rv-nm { grid-column: 1 / 4; }
+@media (min-width: 601px) { .dk-bar .dk-act { white-space: nowrap; } }
+.u-tabs { position: absolute; display: flex; gap: 6px; z-index: 6; } .u-tabs .rv-chip-b { flex: 1 1 0; justify-content: center; min-width: 0; white-space: nowrap; overflow: hidden; } .dk-annot .u-tabs { visibility: hidden; }
+.u-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clia-heritage); flex: none; margin-inline-start: 6px; }
+.u-ap { padding: 14px 16px; margin-bottom: 12px; background: #fff; } .u-ap[hidden] { display: none; } .u-ap > b { font-size: 14px; }
+.u-ap label { display: flex; align-items: center; gap: 10px; min-height: 38px; border-top: 1px solid var(--clia-gray-100); cursor: pointer; font-size: 14px; font-weight: 600; } .u-ap label:first-of-type { margin-top: 6px; }
+.u-ap input { width: 18px; height: 18px; margin: 0; flex: none; accent-color: var(--clia-gray-900); } .u-ap em { margin-inline-start: auto; font-style: normal; font-weight: 500; font-size: 12.5px; color: var(--clia-gray-500); text-align: end; } .u-ap em.u-s-approved { color: var(--ok); } .u-ap em.u-s-bad, .u-ap em.u-s-changes { color: var(--clia-heritage); }
+.u-same, .u-diff { margin: 0 0 10px; font-size: 13px; line-height: 1.45; font-weight: 600; color: var(--ok); } .u-diff { color: var(--clia-heritage); }
+.u-dlh { padding: 10px 12px 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.u-files { max-width: 760px; margin: 0 auto; } .u-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 18px; border-top: 1px solid var(--clia-gray-100); } .u-row:first-child { border: 0; } .u-row > div { flex: 1 1 240px; min-width: 0; display: grid; gap: 2px; } .u-row .pu-m { overflow-wrap: anywhere; }
+@media (max-width: 760px) { .u-slots { grid-template-columns: 1fr; } .u-tabs .rv-chip-b { padding-inline: 8px; } .u-tabs .rv-chip-b b, .dk-bar .u-to { display: none; } .u-slots .drop { min-height: 0; } .u-sum .clia-btn { margin: 8px 0 0; width: 100%; } }
 </style>
 </head>
 <body>
@@ -799,6 +827,7 @@ body.no-build [data-a="edit"]{display:none!important}
       <div class="big" data-i="drop"></div>
       <div class="small" data-i="dropSub"></div>
     </div>
+    <div class="hidden" id="uni"></div>
     <div class="past hidden" id="past"><div class="past-h"><h3 id="pastT"></h3><span id="pastN"></span><button class="clia-btn hidden" type="button" id="pastH" aria-pressed="false"></button></div><div class="past-l" id="pastL"></div><div class="past-more hidden" id="pastMw"><button class="clia-btn" type="button" id="pastM"></button></div></div>
     <div class="resume hidden" id="resume"><span id="resumeT"></span><button class="pill on" id="resumeB"></button><button class="pill hidden" id="resumeS" type="button"></button></div>
     <div class="ecard hidden" id="ecard" role="alert"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg><div><div class="et" id="et"></div><div class="eb" id="eb"></div><div class="ef" id="ef"></div></div></div>
@@ -888,6 +917,7 @@ body.no-build [data-a="edit"]{display:none!important}
 <script src="bulk-market.js"></script>
 <script src="review-checklist.js"></script>
 <script src="review-pop.js"></script>
+<script src="bulk-uni.js"></script>
 <script src="bulk-check.js"></script>
 <script src="bulk-review.js"></script>
 <script src="../shared/clia-pdptext.js"></script>

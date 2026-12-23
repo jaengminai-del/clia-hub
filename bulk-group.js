@@ -166,7 +166,7 @@ function jobView(g) {
     review: sum('review'), notify: g.notify ? { email: !!g.notify.email, sent: !!g.notify.sent } : null, skus: [], items, file: null,
     dlLock: V.every((v) => v.file) ? null : (V.find((v) => v.dlLock) || {}).dlLock || null,
     check: { skipModels: V.reduce((n, v) => n + ((v.check || {}).skipModels || 0), 0), skipRows: V.reduce((n, v) => n + ((v.check || {}).skipRows || 0), 0),
-      confirmed: us.filter((u) => every(u, 'ok')).length, removed: us.filter((u) => every(u, 'removed')).length, changes: us.filter((u) => every(u, 'changes')).length,
+      confirmed: us.filter((u) => u.some((x) => x.check === 'ok') && u.every((x) => ['ok', 'removed'].includes(x.check) || J._skipped(x))).length, removed: us.filter((u) => every(u, 'removed')).length, changes: us.filter((u) => every(u, 'changes')).length,
       changesGate: (file0.check || {}).changesGate, finalCheck: V.every((v) => v.check && v.check.finalCheck) ? file0.check.finalCheck : null, buChecks: buChecks(V), dl: dlOf(g) },
     share: J.shareInfo(g), fixShare: J.shareInfo(g, 'fix'),
     approval: done ? { gate: V.some((v) => v.approval && v.approval.gate), pending: V.reduce((n, v) => n + ((v.approval || {}).pending || 0), 0), models: [...new Set(V.flatMap((v) => (v.approval || {}).models || []))].slice(0, 20) } : null };

@@ -90,7 +90,7 @@
 
   // ── 주소 ──
   const KEEP = ['embed', 'channel', 'lang', 'corp', 'check', 'mini'];
-  const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'bu', 'grp', 'q'];
+  const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'bu', 'grp', 'q', 'mk', 'tag'];   // mk: 마켓플레이스 하나 · tag: diff(마켓플레이스마다 다름) · cut(잘림) — 통합 업로드
   const isShare = () => /^\/bulk\/s\//.test(location.pathname);
   const BulkNav = {
     read() { const p = new URLSearchParams(location.search), o = {}; for (const k of KEYS) { const v = p.get(k); if (v != null && v !== '') o[k] = v; } return o; },
@@ -113,17 +113,22 @@
 
   // ── 상태 ──
   const stateOf = (u) => { const k = K(); return k.running() && !k.settled(u) ? 'wait' : k.isRemoved(u) ? 'removed' : k.isChg(u) ? 'changes' : k.isOk(u) ? 'approved' : k.empty(u) ? 'none' : 'pending'; };
-  const fixedU = (u) => u.every((x) => x.check === 'changes' && x.change && x.change.fixedAt);   // Fix 에서 고쳐 다시 준비됨 — 다시 보고 승인
+  // 통합 업로드 (2026-12-23, bulk-group.js): 마켓플레이스마다의 행이 한 제품에
+  const grp = () => K().group(), UU = () => window.BulkUni, UT = () => UU().tx(K().ctx().core.L);
+  const chgRows = (u) => (grp() ? u.filter((x) => x.check === 'changes') : u);
+  const shopeeOf = (u) => u.find((x) => x.channel === 'shopee') || u[0];
+  const tagged = (u, tag) => (tag === 'diff' ? u.some((x) => x.diff) : u.some((x) => x.cut));
+  const fixedU = (u) => chgRows(u).length > 0 && chgRows(u).every((x) => x.check === 'changes' && x.change && x.change.fixedAt);   // Fix 에서 고쳐 다시 준비됨 — 다시 보고 승인
   const aiBad = (u) => { const k = K(); return !k.busy(u) && !k.empty(u) && k.aiRows(u).some((x) => !x.ok && !x.sys); };   // 서버가 lg.com 이미지를 못 받은 것(sys)은 'AI 확인 필요'가 아니다 (2026-12-07)
   // Shopee SG 글 확인 필요 (2026-12-22, sg-draft.js): 아직 승인 전이고 직접 쓸 항목 · lg.com 과 다른 숫자가 있는 제품
-  const isSG = () => { const C = K().ctx(); return !!C && !!C.job && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg'; };
+  const isSG = () => { const C = K().ctx(); return !!C && !!C.job && (C.job.channel === 'shopee' || !!(C.job.group && C.job.parts.shopee)) && String(C.job.country || '').toLowerCase() === 'sg'; };
   //   전체 선택에서 뺀다 — 글을 못 읽어 모르는 제품도 (모르는 채로 한꺼번에 승인되지 않게). 하나씩은 고를 수 있다
-  const textHold = (u) => isSG() && ['pending', 'changes'].includes(stateOf(u)) && (!K().txOf(u[0]) || !!K().noteN(u[0]));
-  const canApprove = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
+  const textHold = (u) => isSG() && ['pending', 'changes'].includes(stateOf(u)) && (!grp() || shopeeOf(u).channel === 'shopee') && (!K().txOf(shopeeOf(u)) || !!K().noteN(shopeeOf(u)));
+  const canApprove = (u) => { const k = K(); if (grp()) return !k.busy(u) && k.rowsFor(u, 'ok').length > 0; return !k.busy(u) && !k.isRemoved(u) && !k.isOk(u) && !k.empty(u) && u.every((x) => x.status === 'ok' && !(x.ai || []).some((a) => !a.ok && a.blocked)); };
   const canChange = (u) => { const k = K(); return !k.busy(u) && !k.isRemoved(u) && !k.empty(u); };
   const canRemove = (u) => { const k = K(); return !k.isRemoved(u) && !k.empty(u); };
   // 되돌리기 (2026-12-10 장혁님): 승인 · 수정 요청 · 빼기로 정한 것 → 다시 Pending (서버 action 'undo', 승인자만)
-  const canUndo = (u) => { const k = K(); return !k.busy(u) && (k.isOk(u) || k.isChg(u) || k.isRemoved(u)); };
+  const canUndo = (u) => { const k = K(); return !k.busy(u) && ((grp() && u.some((x) => x.check)) || k.isOk(u) || k.isChg(u) || k.isRemoved(u)); };
   // 역할 (2026-12-10 장혁님): 계정 기능이 켜진 서버에서 로그인한 계정의 권한 (/api/v1/auth/me 의 caps). 계정이 없으면(계정 기능이 꺼진 서버) 예전 화면 그대로 — can() 은 늘 참.
   //   못 하는 버튼은 안 보인다 (bulk.js body.no-* · 아래 can). 서버 규칙은 auth/roles.js — 작업 화면 · 공유 링크 같다.
   //   내 할 일 (위 줄 오른쪽 숫자 하나 — 누르면 그 제품만): 승인자(review.approve) = 승인을 기다리는 제품 (대기 + 고쳐서 다시 온 것),
@@ -137,7 +142,8 @@
   // 빌더 Fix 모드 (?fix=<job>&row=<n>) — 벌크 화면의 빌더 틀(bulk.js)에. 닫으면 목록을 다시 받아 고친 것을 맨 위로
   function openFix(core, row) {
     const C = K().ctx(), job = fixJob(); if (!job) return;
-    const src = `/shopee-lazada-pdp/index.html?fix=${encodeURIComponent(job)}&row=${row}&channel=${encodeURIComponent(C.job.channel || 'shopee')}&lang=${encodeURIComponent(core.L)}&from=bulk`;
+    const it = C.job.group && (C.job.items || []).find((x) => x.row === row), ch = (it && it.channel) || C.job.channel || 'shopee';   // 통합: 고칠 행의 마켓플레이스 (빌더가 저장 · 이미지 수 규칙을 이것으로 정한다)
+    const src = `/shopee-lazada-pdp/index.html?fix=${encodeURIComponent(job)}&row=${row}&channel=${encodeURIComponent(ch)}&lang=${encodeURIComponent(core.L)}&from=bulk`;
     try { sessionStorage.setItem('clia-fix-back', location.pathname + location.search); } catch (_) {}   // 빌더가 탭 전체로 열렸을 때 Back to review 가 돌아올 곳
     if (window.BulkEditor) window.BulkEditor.open(src); else location.href = src;
   }
@@ -152,18 +158,20 @@
     const sel = new Set(units.filter((u) => bus.has(String(u[0].dv || '').toLowerCase()) || gs.has(gidOf(u))).map(gidOf));
     return sel.size ? sel : null;
   }
-  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '' }; };
+  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '', mk: grp() && K().ctx().job.channels.includes(st.mk) ? st.mk : '', tag: grp() && ['diff', 'cut'].includes(st.tag) ? st.tag : '' }; };
   // 체크리스트 (review-checklist.js): Review complete 에서 한 번 (2026-12-08 장혁 — 제품별 체크 · 체크 기록 없음 표시는 없앴다)
   const CLX = () => window.ReviewChecklist;
   const ctx = (L) => (CLX() ? CLX().tx(L) : {});
   function matches(u, F) {
     const k = K();
+    if (F.mk) { u = u.filter((x) => x.channel === F.mk); if (!u.length) return false; }   // 마켓플레이스 하나만 보면 상태도 그곳의 것
+    if (F.tag && !tagged(u, F.tag)) return false;
     if (F.f === 'todo' ? !isTodo(u, todoRole()) : F.f === 'fixed' ? !(stateOf(u) === 'changes' && fixedU(u)) : F.f !== 'all' && stateOf(u) !== F.f) return false;
     if (F.ai && !aiBad(u)) return false;
     if (F.sel && !F.sel.has(gidOf(u))) return false;
     if (F.q) {
       const q = F.q.toLowerCase(), it = u[0];
-      if (![it.model, it.title, it.slug, it.url, ...u.map((x) => String(x.row))].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+      if (![it.model, it.title, it.slug, it.url, ...u.map((x) => String(x.srcRow || x.row))].some((v) => String(v || '').toLowerCase().includes(q))) return false;
     }
     return true;
   }
@@ -313,8 +321,9 @@
   }
 
   // ── 받기 전: 수정 요청이 남았으면 막음 (2026-12-09 — 승인이 다 끝나야 받기. 「승인된 것만 받기」 링크도 없앴다) ──
-  async function guardDownload(core) {
-    const C = K().ctx(), ck = (C.job && C.job.check) || {}, n = ck.changes || 0, T = tr(core.L);
+  //   ch: 통합 업로드에서 받는 마켓플레이스 — 규칙은 그 파일의 것
+  async function guardDownload(core, ch) {
+    const C = K().ctx(), ck = (ch ? C.job.parts[ch].check : C.job && C.job.check) || {}, n = ck.changes || 0, T = tr(core.L);
     if (C.chgOk) { C.chgOk = false; return true; }
     if (n) {
       const block = ck.changesGate === 'block';
@@ -323,19 +332,19 @@
       if (ok !== true) return false;
     }
     const C2 = K().ctx();
-    if (C2.finalOk) return true;
+    if (C2.finalOk && !ch) return true;
     // BU 별 (2026-12-10): 아직 확인하지 않은 BU 마다 하나씩 — 예전에 작업 전체로 확인한 작업은 그대로 통과
-    const ck2 = (C2.job && C2.job.check) || {};
+    const ck2 = (ch ? C2.job.parts[ch].check : C2.job && C2.job.check) || {}, has = ch && ck2.dl ? new Set(ck2.dl.bus.map((x) => x.bu)) : null, chks = () => ((ch ? K().ctx().job.parts[ch].check : K().ctx().job.check) || {}).buChecks || {};
     if (ck2.buChecks && !ck2.finalCheck) {
       for (const [bu, us] of buGroups()) {
-        if ((K().ctx().job.check.buChecks || {})[bu]) continue;
+        if (chks()[bu] || (has && !has.has(bu))) continue;
         if (!can('review.approve') || !(await finalChecklist(core, bu, us.length))) return false;
       }
-      C2.finalOk = true; return true;
+      if (!ch) C2.finalOk = true; return true;
     }
     if (!ck2.finalCheck && !can('review.approve')) return false;
     const ok = await finalChecklist(core);
-    if (ok) C2.finalOk = true;
+    if (ok && !ch) C2.finalOk = true;
     return ok;
   }
   // BU 별 체크리스트 (2026-12-10 장혁 — BU 마다 승인자가 다르다): 한 BU 의 제품이 모두 끝나면(승인 · 빼기) 그 BU 체크리스트를 한 번.
@@ -388,6 +397,7 @@
           try {
             const r = await core.api(`${C2.api}/final-check`, { checklist: L.clean(v), by: name() || undefined, ...(bu ? { bu } : {}) });
             if (r && r.check) C2.job.check = r.check;
+            if (r && r.parts) C2.job.parts = r.parts;
             close(true);
           } catch (_) { go.disabled = false; er.textContent = X.saveErr; er.hidden = false; }
         };
@@ -421,21 +431,25 @@
     if (!d || !b.isConnected || b.getAttribute('aria-expanded') !== 'true') { b.setAttribute('aria-expanded', 'false'); return; }
     // 체크리스트 확인 전인 줄: 승인 권한이 있으면 누를 때 묻고, 없으면 꺼 둔다 (저장할 수 없는 체크리스트를 띄우지 않는다 — 승인자가 확인하면 켜진다)
     const ap = can('review.approve'), ckT = ctx(core.L).title, ckAll = ap || !ckOpen();
-    const opt = (bu, label, on, x, ck) => `<button class="opt" type="button" role="menuitem" data-bu="${e(bu)}"${on && ck ? '' : ' disabled'}${on && !ck ? ` title="${e(ckT)}"` : ''}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>`;
+    const opt = (bu, label, on, x, ck, ch) => `<button class="opt" type="button" role="menuitem"${ch ? ` data-ch="${ch}"` : ''} data-bu="${e(bu)}"${on && ck ? '' : ' disabled'}${on && !ck ? ` title="${e(ckT)}"` : ''}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>`;
     const p = document.createElement('div'); p.id = 'rvDlP'; p.className = 'ddpop rv-dlp'; p.setAttribute('role', 'menu'); p.setAttribute('aria-label', C.T.dl);
-    p.innerHTML = opt('', T.stAll, !C.job.dlLock, d, ckAll) + d.bus.map((x) => opt(x.bu, x.bu, !x.left, x, ap || x.checked)).join('');
+    // 통합 업로드: 파일은 마켓플레이스마다 하나 — 이름 아래 [전체] · BU
+    p.innerHTML = C.job.group ? C.job.channels.map((c) => { const q = C.job.parts[c], x = q.check && q.check.dl; if (!x) return '';
+      return `<div class="u-dlh">${e(UU().NAME[c])}</div>` + opt('', T.stAll, !q.dlLock, x, ap || x.bus.every((y) => y.checked), c) + (x.bus.length > 1 ? x.bus.map((y) => opt(y.bu, y.bu, !y.left, y, ap || y.checked, c)).join('') : ''); }).join('')
+      : opt('', T.stAll, !C.job.dlLock, d, ckAll) + d.bus.map((x) => opt(x.bu, x.bu, !x.left, x, ap || x.checked)).join('');
     document.body.appendChild(p);
     const r = b.getBoundingClientRect(), rtl = document.documentElement.dir === 'rtl';
     Object.assign(p.style, { top: Math.round(r.bottom + 6) + 'px', left: rtl ? Math.max(16, Math.round(r.left)) + 'px' : 'auto', right: rtl ? 'auto' : Math.max(16, Math.round(innerWidth - r.right)) + 'px' });
     document.addEventListener('pointerdown', dlOut, true); document.addEventListener('keydown', dlKey, true); addEventListener('resize', closeDl); addEventListener('popstate', closeDl);
-    p.onclick = (ev) => { const o = ev.target.closest('.opt'); if (o && !o.disabled) { closeDl(); pickDl(core, o.dataset.bu); } };
+    p.onclick = (ev) => { const o = ev.target.closest('.opt'); if (o && !o.disabled) { closeDl(); pickDl(core, o.dataset.bu, o.dataset.ch); } };
     const f = p.querySelector('.opt:not(:disabled)'); if (f) f.focus();
   }
-  async function pickDl(core, bu) {
-    const k = K(), C = k.ctx(), x = bu && ((dlState() || {}).bus || []).find((y) => y.bu === bu);
-    if (bu ? !x || (!x.checked && (!can('review.approve') || !(await finalChecklist(core, bu, x.n)))) : !(await guardDownload(core))) return;
-    const a = document.createElement('a'); a.href = `${C.api}/file${bu ? '?bu=' + encodeURIComponent(bu) : ''}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
-    if (!bu && !C.share && L && L.alive) { L.alive = false; C.push = true; k.finishView(core, false); }   // 전체를 받았으면 Review 를 끝낸 것 — [Review complete] 와 같은 다음 화면
+  async function pickDl(core, bu, ch) {
+    const k = K(), C = k.ctx(), dl0 = ch ? (C.job.parts[ch].check || {}).dl : dlState(), x = bu && ((dl0 || {}).bus || []).find((y) => y.bu === bu);
+    if (bu ? !x || (!x.checked && (!can('review.approve') || !(await finalChecklist(core, bu, x.n)))) : !(await guardDownload(core, ch))) return;
+    const q = new URLSearchParams({ ...(ch ? { channel: ch } : {}), ...(bu ? { bu } : {}) }).toString();
+    const a = document.createElement('a'); a.href = `${C.api}/file${q ? '?' + q : ''}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+    if (!bu && !ch && !C.share && L && L.alive) { L.alive = false; C.push = true; k.finishView(core, false); }   // 전체를 받았으면 Review 를 끝낸 것 — [Review complete] 와 같은 다음 화면
   }
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('#ckDl[aria-haspopup]'); if (b) { if (document.getElementById('rvDlP')) closeDl(); else if (b.getAttribute('aria-expanded') !== 'true') openDl(b); } });
 
@@ -476,7 +490,7 @@
     const share = !!C.share;
     k.nav({ job: C.share ? null : C.job.id, step: live ? 'check' : 'review', view: null, set: null, row: null }, C.push); C.push = false;
     // Edit SG text (2026-12-21): 고른 제품들의 한 섹션(Pre-order · Promotion · Redemption · Note)을 같은 글로 — Shopee SG · 편집 권한 · 공유 링크 아님
-    const sgOn = !share && C.job.channel === 'shopee' && String(C.job.country || '').toLowerCase() === 'sg' && !document.body.classList.contains('no-build');
+    const sgOn = !share && isSG() && !document.body.classList.contains('no-build');
     const SG = ({ ko: { btn: 'SG 문구 편집', title: (n) => `SG 문구 편집 · 제품 ${n}개`, sec: { preorder: 'Pre-order', promotion: 'Promotion', redemption: 'Redemption', note: 'Note' },
         hint: (s, n) => `제품 ${n}개의 ${s} 섹션을 이 글로 바꿉니다. 비우면 섹션이 빠집니다. 승인된 제품은 승인 대기로 돌아갑니다.`, apply: (n) => `${n}개에 적용`, cancel: '취소',
         done: (n) => `제품 ${n}개 글을 바꿨어요`, same: (n) => `${n}개는 이미 같은 글`, skip: (n) => `${n}개는 건너뜀`, long: (n) => `${n}개는 5,000자 넘음`, fail: '적용하지 못했어요' } })[core.L]
@@ -507,8 +521,8 @@
     function addTile(u) {
       const t = document.createElement('div'), it = u[0], key = k.ukey(u);
       t.className = 'gd-it rv-it'; t._k = key;
-      t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
-        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div><div class="gd-st"></div></div>`;
+      t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div>${grp() ? '<span class="gd-tag" hidden></span>' : ''}<span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
+        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div>${grp() ? '<div class="u-ms"></div>' : ''}<div class="gd-st"></div></div>`;
       R.tiles.set(key, t); grid.appendChild(t);
     }
     for (const u of C.units) addTile(u);
@@ -550,24 +564,32 @@
       if (!R.alive) return;
       const C2 = k.ctx(), F2 = filterOf();
       unitOf.clear(); for (const u of C2.units) { const key = k.ukey(u); unitOf.set(key, u); if (!R.tiles.has(key)) addTile(u); }
-      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, todo: 0 };
+      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, todo: 0, diff: 0, cut: 0 };
       const role = todoRole();
       let shown = 0;
       for (const [key, t] of R.tiles) {
-        const u = unitOf.get(key); if (!u) { t.hidden = true; continue; }
+        const all = unitOf.get(key); if (!all) { t.hidden = true; continue; }
+        // 마켓플레이스 하나만 보는 중이면 그곳의 행으로 센다 (칸의 표시는 모두)
+        const u = F2.mk && all.some((x) => x.channel === F2.mk) ? all.filter((x) => x.channel === F2.mk) : all, inMk = !F2.mk || u !== all || all.every((x) => x.channel === F2.mk);
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
         // All = 사람이 정하는 제품 (대기 · 승인 · 수정 요청 · 삭제의 합). lg.com 에 내용 없음 · 서버에서 준비하지 못함('none')은 칸으로는 보이지만 세지 않는다 (2026-12-10 — 숫자는 어디서나 같게)
-        if (!F2.sel || F2.sel.has(gidOf(u))) { if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (isTodo(u, role)) counts.todo++; }
+        if (inMk && (!F2.sel || F2.sel.has(gidOf(u)))) { if (tagged(u, 'diff')) counts.diff++; if (tagged(u, 'cut')) counts.cut++; if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (isTodo(u, role)) counts.todo++; }
         fill(t, u, s === 'wait');
         // 끝난 제품은 기다리는 칸들 앞으로 — 끝나는 순서대로 위에 쌓인다 (2026-12-09 장혁)
         if (t._w !== false && s !== 'wait') { const fw = grid.querySelector('.rv-it.rv-wait'); if (fw && fw !== t) grid.insertBefore(t, fw); }
         t._w = s === 'wait';
         t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) && s !== 'wait' ? ' gd-busy' : ''}`;
+        if (grp()) {
+          const ms = t.querySelector('.u-ms'), h = UU().ALLCH.filter((c) => all.some((x) => x.channel === c)).map((c) => { const a = all.filter((x) => x.channel === c), st = s === 'wait' ? 'wait' : k.stOf(a); return `<span class="u-mk ${st}" title="${e({ approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved, pending: T.stPending }[st] || '')}">${e(UU().NAME[c])}</span>`; }).join('');
+          if (ms._h !== h) { ms._h = h; ms.innerHTML = h; }
+          const tg = t.querySelector('.gd-tag'), cut = all.filter((x) => x.cut).map((x) => x.channel), tt = s === 'wait' ? '' : [all.some((x) => x.diff) ? UT().differs : '', cut.length ? UT().cutIn(UU().names([...new Set(cut)])) : ''].filter(Boolean).join(' · ');
+          if (tg.textContent !== tt) tg.textContent = tt; tg.hidden = !tt;
+        }
         const nA = s === 'changes' ? ((u[0].change && u[0].change.annotations) || []).length : 0, nb = t.querySelector('.rv-nb');   // 주석 수 배지
         nb.hidden = !nA; if (nA) { nb.textContent = nA; nb.setAttribute('aria-label', T.annCount(nA)); nb.title = T.annCount(nA); }
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
         const st = t.querySelector('.gd-st');
-        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', bad ? T.aiFlag : '', ['pending', 'changes'].includes(s) ? k.noteN(u[0]) : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
+        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', bad ? T.aiFlag : '', ['pending', 'changes'].includes(s) ? k.noteN(grp() ? shopeeOf(u) : u[0]) : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
       }
@@ -578,7 +600,9 @@
       // 필터 칩: 상태(개수) · AI 확인 필요
       const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ...(counts.fixed || F2.f === 'fixed' ? [['fixed', T.stFixed]] : []), ['removed', T.stRemoved]]
         .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.f === v ? ' on' : ''}" data-f="${v}" aria-pressed="${F2.f === v}">${e(l)}<b>${counts[v]}</b></button>`).join('')
-        + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`;
+        + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`
+        + (grp() ? [['diff', UT().differs], ['cut', UT().cutIn(UU().names([...new Set(C2.units.flat().filter((x) => x.cut).map((x) => x.channel))]))]].filter(([v]) => counts[v] || F2.tag === v)
+          .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.tag === v ? ' on' : ''}" data-tag="${v}" aria-pressed="${F2.tag === v}">${e(l)}<b>${counts[v]}</b></button>`).join('') : '');
       const box = byId('rvF'); if (box._h !== chips) { box._h = chips; box.innerHTML = chips; }
       paintNav(C2, F2);
       // 전체 선택 (보이는 것만) · 선택 수 · 일괄 버튼
@@ -588,13 +612,14 @@
       byId('rvN').textContent = nSel ? T.selN(nSel) : '';
       byId('rvSelBar').hidden = !nSel; byId('rv').classList.toggle('rv-has-sel', !!nSel);   // 일괄 버튼은 고른 것이 있을 때만, 아래 막대에 (2026-12-09 — 필터 줄에 있어 필터처럼 보였다)
       const picked = [...sel].map((x) => unitOf.get(x)).filter(Boolean);
-      const elig = { ok: picked.filter(canApprove), changes: picked.filter(canChange), remove: picked.filter(canRemove), undo: picked.filter(canUndo) };
+      // 마켓플레이스마다 다르거나 잘리는 제품은 하나씩 열어 본 뒤에만 한꺼번에 승인된다 (2026-12-23)
+      const elig = { ok: picked.filter((u) => canApprove(u) && !k.unseen(u).length), changes: picked.filter(canChange), remove: picked.filter(canRemove), undo: picked.filter(canUndo) };
       el.querySelectorAll('[data-b]').forEach((b) => { b.disabled = !elig[b.dataset.b].length; if (b.dataset.b === 'undo') b.hidden = !elig.undo.length; });   // Undo: 고른 것에 정한 제품이 있을 때만
       // 위 줄 (2026-12-07): 자동 재시도 중 'N 준비 중' · 서버에서 끝내 준비하지 못함 'N not prepared on the server' — 준비 중인 행이 있으면 받기를 막는다
       //   lg.com 에 내용 없음 'N with no content on lg.com' (2026-12-10): 칸은 보이지만 숫자에 없는 제품이 왜 있는지 — Check 단계와 같은 문구
       const prepN = C2.units.filter((u) => k.busy(u) && !k.isRemoved(u) && !k.isChg(u)).length, sysN = C2.units.filter(k.sysHold).length;
       const noN = C2.units.filter((u) => stateOf(u) === 'none' && !k.sysHold(u)).length;
-      const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : '', noN ? C2.T.noneN(noN) : ''].filter(Boolean).join(' · ');
+      const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : '', noN ? C2.T.noneN(noN) : '', ...(grp() ? C2.job.channels.filter((c) => !['ready', 'running', 'queued'].includes(C2.job.parts[c].status)).map((c) => UT().partFail(UU().NAME[c], C2.job.parts[c].errorSys ? C2.T.sysL : C2.job.parts[c].error || C2.job.parts[c].status)) : [])].filter(Boolean).join(' · ');
       if (sl.textContent !== st) sl.textContent = st;
       const go = byId('rvGo'); if (go) paintGo(C2, go, prepN, role, counts.todo, F2.f === 'todo');
       prog();
@@ -622,7 +647,7 @@
       if (go._h === h) return; go._h = h; go.innerHTML = h; closeDl();
       // 받기 전: 남은 수정 요청 알림 → 체크리스트 (한 번). 받을 수 없는 승인자는 체크리스트만 남기고 이 화면에 그대로
       const d = byId('rvDone'); if (d) d.onclick = async () => { if (!(await guardDownload(core))) return; if (!dlState()) { await k.refresh(core); paint(); return; } R.alive = false; C.push = true; k.finishView(core, false); };
-      const f = byId('rvFix'); if (f) f.onclick = () => openFix(core, chg[0][0][0].row);
+      const f = byId('rvFix'); if (f) f.onclick = () => openFix(core, grp() ? chg.flatMap(([u]) => chgRows(u)).filter((x) => !(x.change && x.change.fixedAt)).map((x) => x.row).sort((a, b) => a - b)[0] : chg[0][0][0].row);
       const td = byId('rvTodo'); if (td) td.onclick = () => setF({ f: filterOf().f === 'todo' ? null : 'todo' });
     }
     const onTx = () => { if (!R.alive) { removeEventListener('clia-texts', onTx); return; } paint(); };   // 설명 글이 오면 칸을 다시 (2026-12-14)
@@ -665,8 +690,8 @@
     let navTree = [];
     function paintNav(C2, F2) {
       const nav = byId('rvNav'); if (!nav) return;
-      const tree = navTree = treeOf(C2.units), sel = F2.sel;
-      const pickUs = sel ? C2.units.filter((u) => sel.has(gidOf(u))) : C2.units, tot = tally(pickUs), label = labelOf(tree, sel);
+      const sel = F2.sel;
+      const ofMk = F2.mk ? C2.units.map((u) => u.filter((x) => x.channel === F2.mk)).filter((u) => u.length) : C2.units, pickUs = sel ? ofMk.filter((u) => sel.has(gidOf(u))) : ofMk, tot = tally(pickUs), tree = navTree = treeOf(ofMk), label = labelOf(tree, sel);
       const num = (t) => `<span class="rv-nl">${t.left ? e(T.leftN(t.left)) : t.N ? '✓' : ''}</span>`;
       const row = (cls, t, cb, name) => `<div class="rv-tr ${cls}${t && t.N && !t.left ? ' rv-done' : ''}">${cb}${name}${t ? num(t) + barH(t) : ''}</div>`;
       const body = row('rv-all' + (sel ? '' : ' on'), null, '', `<button type="button" class="rv-nm" data-pick="">${e(T.stAll)}</button>`)
@@ -677,10 +702,14 @@
             + b.groups.map((g) => { const on = !!(sel && sel.has(g.gid)), nm = k.grpName(g.grp);
               return row('rv-gr' + (on ? ' on' : ''), tally(g.units), `<input type="checkbox" data-g="${e(g.gid)}" aria-label="${e(nm)}"${on ? ' checked' : ''}>`, `<button type="button" class="rv-nm" data-pick="g:${e(g.gid)}">${e(nm)}</button>`); }).join('') + '</div>';
         }).join('');
-      const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>
+      // 통합: 마켓플레이스마다 남은 수 — 누르면 그곳만 · 아직 없는 곳은 더하기
+      const mks = !grp() ? '' : `<div class="u-mkl"><span class="u-mkh">${e(UT().byMk)}</span>` + C2.job.channels.map((c) => { const t = tally(C2.units.map((u) => u.filter((x) => x.channel === c)).filter((u) => u.length));
+        return `<div class="rv-tr${F2.mk === c ? ' on' : ''}${t.N && !t.left ? ' rv-done' : ''}"><button type="button" class="rv-nm" data-mk="${c}" aria-pressed="${F2.mk === c}">${e(UU().NAME[c])}</button>${num(t)}${barH(t)}</div>`; }).join('')
+        + (!share && can('bulk.run') && !live ? UU().marketsOf(String(C2.job.country || '').toLowerCase()).filter((c) => !C2.job.channels.includes(c)).map((c) => `<button type="button" class="ck-lnk u-add" data-add="${c}">+ ${e(UT().add(UU().NAME[c]))}</button>`).join('') : '') + '</div>';
+      const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>${mks}
         <details class="rv-dd"${nav._open ? ' open' : ''}><summary class="rv-fam">${e(label)}</summary><div class="rv-tree">${body}</div></details>`;
       if (nav._h !== html) {
-        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'bu', 'fold', 'pick'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
+        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'bu', 'fold', 'pick', 'mk'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
         nav._h = html; nav.innerHTML = html;
         nav.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
         if (fk) { const n = nav.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
@@ -705,6 +734,9 @@
       setSel(navTree, sel); paint();
     });
     byId('rvNav').addEventListener('click', (ev) => {
+      const m = ev.target.closest('[data-mk]'), ad = ev.target.closest('[data-add]');
+      if (m) { BulkNav.patch({ mk: filterOf().mk === m.dataset.mk ? null : m.dataset.mk }, false); paint(); return; }
+      if (ad) { const p = new URLSearchParams(location.search), q = new URLSearchParams(); for (const x of KEEP) if (p.has(x)) q.set(x, p.get(x)); q.set('channel', 'all'); q.set('corp', String(k.ctx().job.country || '')); q.set('check', '1'); q.set('add', k.ctx().job.id); location.assign(location.pathname + '?' + q); return; }
       const f = ev.target.closest('[data-fold]');
       if (f) { const dv = f.dataset.fold; if (folded.has(dv)) folded.delete(dv); else folded.add(dv); paint(); return; }
       const p = ev.target.closest('[data-pick]'); if (!p) return;
@@ -718,6 +750,7 @@
     byId('rvF').addEventListener('click', (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
       if (b.dataset.f) setF({ f: b.dataset.f === 'all' ? null : b.dataset.f }); else if (b.dataset.ai) setF({ ai: filterOf().ai ? null : '1' });
+      else if (b.dataset.tag) setF({ tag: filterOf().tag === b.dataset.tag ? null : b.dataset.tag });
     });
     let qT = 0; byId('rvQ').oninput = (ev) => { clearTimeout(qT); qT = setTimeout(() => setF({ q: ev.target.value.trim() || null }), 150); };
     byId('rvSel').onclick = async () => {
@@ -735,6 +768,7 @@
     });
     // 칸을 누르면 하나씩 보기 (지금 필터의 제품들 안에서, 그 제품부터)
     const openOne = (key) => {
+      if (grp()) k.prefer(filterOf().mk);   // 보던 마켓플레이스의 PDP 부터
       const pick = visible(); if (!pick.length) return;
       const at = Math.max(0, pick.findIndex((u) => k.ukey(u) === key));
       R.alive = false; C.push = true; k.viewer(core, 'all', at, 'review', pick);
@@ -746,26 +780,29 @@
     grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
     // 일괄: 고른 것 중 할 수 있는 것만 (승인: 준비됨 · 막는 문제 없음 · 삭제 안 됨) — 나머지는 건너뜀 수로
     el.querySelectorAll('[data-b]').forEach((b) => { b.onclick = async () => {
-      const action = b.dataset.b, elig = paint(), us = elig[action], skipped = sel.size - us.length;
+      const F3 = filterOf(), rowsOf = (u, a) => k.rowsFor(u, a, F3.mk ? [F3.mk] : null);   // 마켓플레이스 하나만 보는 중이면 그곳만 (통합)
+      const action = b.dataset.b, elig = paint(), us = elig[action].filter((u) => rowsOf(u, action).length), skipped = sel.size - us.length;
       if (!us.length) return;
+      const out = grp() && action === 'ok' ? [...sel].map((x) => unitOf.get(x)).filter((u) => u && canApprove(u) && k.unseen(u).length).length : 0;   // 먼저 열어 볼 것
+      const acted = us.flatMap((u) => rowsOf(u, action));
       let opts = action === 'ok' ? { override: true } : null;
       if (share && !(await askName(core))) return;
       if (action === 'changes') { const f = await askChanges(core, { n: us.length }); if (!f) return; opts = { comment: f.comment }; }
       el.querySelectorAll('[data-b]').forEach((x) => { x.disabled = true; });
-      const r = await k.act(core, us.flat(), action, opts);
+      const r = await k.act(core, acted, action, opts);
       if (r === true) {
         sel.clear();
         if (action === 'ok' || action === 'remove') setTimeout(() => buCheck(core, us.flat()), 0);
         if (action === 'undo') { toast(core, T.doneN.undo(us.length) + (skipped > 0 ? ' · ' + T.skippedN(skipped) : '')); paint(); return; }
-        const msg = T.doneN[action](us.length) + (skipped > 0 ? ' · ' + T.skippedN(skipped) : '');
+        const msg = T.doneN[action](us.length) + (skipped > out ? ' · ' + T.skippedN(skipped - out) : '') + (out ? ' · ' + UT().openFirst(out) : '');
         const undoable = action === 'remove' || action === 'changes';
-        toast(core, msg, undoable ? async () => { if ((await k.act(core, us.flat(), 'undo')) === true) { toast(core, T.doneN.undo(us.length)); paint(); } } : null);
+        toast(core, msg, undoable ? async () => { if ((await k.act(core, acted, 'undo')) === true) { toast(core, T.doneN.undo(us.length)); paint(); } } : null);
       }
       paint();
     }; });
     const sgB = byId('rvSgB');
     if (sgB) sgB.onclick = () => {
-      const us = [...sel].map((x) => unitOf.get(x)).filter(Boolean), rows = us.map((u) => u[0].row);
+      const us = [...sel].map((x) => unitOf.get(x)).filter(Boolean), rows = us.map(shopeeOf).filter((x) => !grp() || x.channel === 'shopee').map((x) => x.row);
       if (!rows.length || byId('rvSgP')) return;
       let key = 'promotion';
       const p = document.createElement('div'); p.className = 'rv-sgp'; p.id = 'rvSgP'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', SG.title(rows.length));
@@ -1084,5 +1121,5 @@
     el.innerHTML = `<div class="ck-card rv-dcard" role="alert"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1"/><path d="M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1"/><path d="M4 4l16 16"/></svg><b>${e(T[code] || T.share_not_found)}</b></div>`;
   }
 
-  window.BulkReview = { toast, actIcon, me: meP, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
+  window.BulkReview = { toast, actIcon, me: meP, meReady, meLoaded: () => meDone, account: acct, can, fixJob, openFix, ckOpenBus, list, boot, dead, denied, visible, guardDownload, dlButton, pickDl, askChanges, events, historyHtml, changeHtml, name, decided, ensureName: (core) => askName(core, false), _matches: matches, _stateOf: stateOf };
 })();
