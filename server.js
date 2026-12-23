@@ -3393,6 +3393,7 @@ process.on('unhandledRejection', (e) => {
 process.on('SIGTERM', () => require('./drain').drainAndExit('SIGTERM'));
 
 app.listen(PORT, () => {
+  require('./system-check').start();   // 연결 상태를 5분마다 직접 확인 (어드민 시스템 현황)
   console.log(`\n✅ A+ Content Generator Server`);
   console.log(`   http://localhost:${PORT}`);
   console.log(`   API Key: ${process.env.ANTHROPIC_API_KEY ? '✓ loaded' : '✗ missing'}\n`);

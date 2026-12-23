@@ -2,7 +2,7 @@
  * system-status.js — 어드민 「시스템 현황」 (2026-12-23, /admin/system/)
  *
  * 연결 상태 · 크롤 진행 · 크롤 순서 · 로그를 한 화면에. 보기 전용.
- * 상태를 확인하려고 LG.com · Gemini · Firecrawl 에 요청하지 않는다 — 실제로 쓴 결과만 여기로 모은다.
+ * 연결 상태는 실제로 쓴 결과(note)와 서버가 5분마다 하는 확인(check, system-check.js)을 함께 본다. 화면을 열거나 새로 읽어도 밖으로 요청하지 않는다.
  *   note(svc, ok, why)   외부 서비스를 한 번 쓴 결과. why 는 짧은 코드만 (주소 · 키 · 응답 원문은 받지 않는다)
  *   event(kind, data)    로그 한 줄: done · failed · retry · kept · block · unblock · job_start · job_done · job_paused
  *   mail(msg, recipients, code)   보낸 메일 한 줄 (mail-send.js sendMail): 시각 · 제목 · 가린 주소 · 계정 id(받는 사람 · 시킨 사람 msg.by) · 결과만. 이름은 볼 때 계정에서 찾는다. 본문 · 링크 · 인증 코드 · 첨부는 남기지 않는다
@@ -40,10 +40,20 @@ const today = (what) => (S.uses.day === dayOf(Date.now()) ? Object.values(S.uses
 function note(svc, ok, why) {
   if (!SERVICES.includes(svc)) return;
   const s = S.svc[svc] || (S.svc[svc] = {}), t = Date.now();
-  if (ok) s.okAt = t; else { s.failAt = t; s.why = code(why); }
+  if (ok) s.okAt = t; else { s.failAt = t; s.why = code(why); s.used = 1; }
   if (svc === 'firecrawl') count('firecrawl');
   // 자주 오는 성공(LG.com · 저장소 · 스테이징)은 저장을 일으키지 않는다 — 저장이 다시 저장소 성공을 남겨 끝없이 쓰게 된다
   if (!ok || svc === 'gemini' || svc === 'firecrawl' || svc === 'mail') save();
+}
+/** 서버가 스스로 한 연결 확인 (system-check.js). 실제로 쓰다 난 실패는 1시간 동안 확인 성공으로 지우지 않는다 — 연결은 돼도 한도가 다 된 경우가 있다 */
+const USED_FAIL_MS = 60 * 60 * 1000;
+function check(svc, ok, why) {
+  if (!SERVICES.includes(svc)) return;
+  const s = S.svc[svc] || (S.svc[svc] = {}), t = Date.now(), failing = (s.failAt || 0) > (s.okAt || 0);
+  if (ok && failing && s.used && t - s.failAt < USED_FAIL_MS) return;
+  const changed = !s.okAt && !s.failAt ? true : failing === !!ok;
+  if (ok) s.okAt = t; else { s.failAt = t; s.why = code(why); delete s.used; }
+  if (changed) save();
 }
 function event(kind, data = {}) {
   const e = { id: `${BOOT}-${++seq}`, at: Date.now(), kind };
@@ -85,7 +95,7 @@ function merge(a, b) {
     const x = (a.svc || {})[k], y = (b.svc || {})[k];
     if (!x && !y) continue;
     const okAt = Math.max((x && x.okAt) || 0, (y && y.okAt) || 0), f = ((x && x.failAt) || 0) >= ((y && y.failAt) || 0) ? x : y;
-    out.svc[k] = { ...(okAt ? { okAt } : {}), ...(f && f.failAt ? { failAt: f.failAt, why: f.why || '' } : {}) };
+    out.svc[k] = { ...(okAt ? { okAt } : {}), ...(f && f.failAt ? { failAt: f.failAt, why: f.why || '', ...(f.used ? { used: 1 } : {}) } : {}) };
   }
   const join = (x, y, keep) => [...new Map([...(x || []), ...(y || [])].filter((e) => e && e.id).map((e) => [e.id, e])).values()].sort((p, q) => p.at - q.at).slice(-keep);
   out.events = join(a.events, b.events, KEEP);
@@ -147,7 +157,7 @@ function services() {
       Object.assign(o, { perSec: Math.round(last / 6) / 10, limit: LG_LIMIT, waiting: r.queued + r.highQueued + r.lowQueued + r.otherQueued });
       // 한두 번 막힌 것은 저절로 다시 한다 — 연달아 막힐 때만 「막힘」
       if (u.blockedMode || n >= BLOCK_N) Object.assign(o, { state: 'blocked', streak: n, nextAt: u.blockedMode ? u.blockedMode.nextAt : r.restingMs ? now + r.restingMs : 0 });
-      else if (failing) o.state = 'ok';
+      else if (failing && o.okAt && /^(403|429)$/.test(s.why)) o.state = 'ok';
     }
     if (k === 'firecrawl') o.today = today('firecrawl');
     return o;
@@ -206,4 +216,4 @@ router.get('/api/v1/admin/status', async (req, res) => {
   catch (e) { console.error('[status]', e.message); res.status(500).json({ code: 'status_failed' }); }
 });
 
-module.exports = { note, event, mail, lgSeen, view, router, merge, _crawl: crawl, _services: services, _state: () => S, _reset: () => { S = empty(); blockedAt = 0; dirty = false; } };
+module.exports = { note, check, load, event, mail, lgSeen, view, router, merge, _crawl: crawl, _services: services, _state: () => S, _reset: () => { S = empty(); blockedAt = 0; dirty = false; } };

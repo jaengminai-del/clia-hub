@@ -248,6 +248,16 @@ async function sendMx(msg) {
   return { transport: via, id, ...(mx && ex && ex.id ? { ids: { mx: mx.id, resend: ex.id } } : {}), recipients };
 }
 
+/** 메일 서버에 연결되는지만 (인사 · 로그인까지, 메일은 보내지 않는다) — system-check.js. 안 되면 { code } 가 붙은 Error */
+async function check() {
+  let timer;
+  try {
+    await Promise.race([(mxOn() ? mxTransport() : smtpTransport()).verify(),
+      new Promise((_, rej) => { timer = setTimeout(() => rej(Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' })), SMTP_TOTAL_MS); })]);
+  } catch (e) { throw Object.assign(new Error('mail server check failed'), { code: classify(e) }); }
+  finally { clearTimeout(timer); }
+}
+
 /** 한 통 보내기. MAIL_MX_HOST 가 있으면 LG 는 MX 직접 발송 · 외부는 투 트랙이면 Resend, 아니면 안 나감 (sendMx). 없으면 SMTP.
  *  아무에게도 안 나가면 { code: 실패 종류, transport: 'smtp' | 'mx' | 'resend' | 'mx+resend', recipients?(mx) } 가 붙은 Error.
  *  opts.port · opts.plain 은 관리자 mail-test 전용: 그 한 번만 SMTP 로 새 연결 (MX 가 켜져 있어도 SMTP 시험 — 운영 발송은 늘 SMTP_PORT · STARTTLS 필수). */
@@ -282,6 +292,6 @@ async function deliver(msg, opts) {
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { sendMail, transport, ready, smtpReady, mxOn, mxPort, isLg, routeFor, LG_DOMAINS, status, defaultPort, TEST_PORTS, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
+module.exports = { sendMail, check, transport, ready, smtpReady, mxOn, mxPort, isLg, routeFor, LG_DOMAINS, status, defaultPort, TEST_PORTS, fromAddr, checkConfig, classify, maskMail, FROM_NAME, SMTP_CONNECT_MS, SMTP_TOTAL_MS,
   _setTransport: (fn) => { makeTransport = fn || realMake; cached = null; cachedKey = ''; mxCached = null; mxKey = ''; lastFailure = null; },
   _setMxRetryMs: (ms) => { mxRetryMs = ms == null ? 2000 : ms; } };

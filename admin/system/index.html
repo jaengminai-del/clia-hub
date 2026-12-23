@@ -11,7 +11,7 @@
 <!--
   시스템 현황 (2026-12-23, 어드민 — 관리자만. API 는 system-status.js) — 보기 전용
   왼쪽 메뉴의 하위 메뉴로 나눈 네 영역: 크롤 · 연결 상태 · 보낸 메일 · 로그 (#crawl · #services · #mail · #log). 화면이 보이는 동안만 5초마다 새로 읽는다.
-  상태는 실제로 쓴 결과다 — 확인하려고 LG.com · Gemini · Firecrawl 에 요청하지 않는다.
+  연결 상태는 서버가 5분마다 직접 확인한 것과 실제로 쓴 결과다 (system-check.js). 이 화면이 새로 읽는다고 밖으로 요청이 나가지 않는다.
   주소: /admin/system/?lang=en|ko
 -->
 </head>
@@ -36,7 +36,7 @@ const TX={
  en:{title:'System status',up:t=>`Updated ${t}`,lost:'Can’t reach the server. Trying again.',
   scols:['Service','Status','Last worked','Last failed','Details'],never:'None',today:n=>`${n} times today`,resting:n=>`${n} requests waiting`,
   svc:{lg:'LG.com',storage:'File storage',gemini:'Gemini',firecrawl:'Firecrawl',mail:'Email',staging:'Staging'},
-  st:{ok:'OK',blocked:'Blocked',fail:'Failed',none:'Not used yet',off:'Off'},
+  st:{ok:'OK',blocked:'Blocked',fail:'Failed',none:'Checking',off:'Off'},
   rate:(n,m)=>`${n} per second (limit ${m})`,lastBad:t=>`Failed ${t}`,
   blocked:n=>n?`LG.com blocked requests ${n} times in a row.`:'LG.com is blocking requests.',next:t=>`Next try ${t}.`,fc:n=>`Firecrawl used ${n} times today.`,
   left:'left',none:'Nothing to crawl',about:t=>`About ${t} left`,waitLg:'Continues when LG.com opens again',paused:'Paused',pausedTo:t=>`Paused until ${t}`,
@@ -54,7 +54,7 @@ const TX={
  ko:{title:'시스템 현황',up:t=>`${t} 업데이트`,lost:'서버에 연결할 수 없음. 다시 시도하는 중',
   scols:['서비스','상태','마지막 성공','마지막 실패','자세히'],never:'없음',today:n=>`오늘 ${n}회`,resting:n=>`요청 ${n}개 대기`,
   svc:{lg:'LG.com',storage:'파일 저장소',gemini:'Gemini',firecrawl:'Firecrawl',mail:'메일',staging:'스테이징'},
-  st:{ok:'정상',blocked:'막힘',fail:'실패',none:'사용 기록 없음',off:'꺼짐'},
+  st:{ok:'정상',blocked:'막힘',fail:'실패',none:'확인하는 중',off:'꺼짐'},
   rate:(n,m)=>`초당 ${n}회 (최대 ${m}회)`,lastBad:t=>`${t} 실패`,
   blocked:n=>n?`LG.com이 ${n}번 연속 막음.`:'LG.com이 요청을 막는 중.',next:t=>`${t}에 다시 시도.`,fc:n=>`Firecrawl 오늘 ${n}회 사용.`,
   left:'개 남음',none:'크롤할 제품 없음',about:t=>`약 ${t} 남음`,waitLg:'LG.com이 풀리면 이어서 진행',paused:'쉬는 중',pausedTo:t=>`${t}까지 쉼`,

@@ -114,6 +114,55 @@ test('reading LG.com or storage well does not cause a save, so saving cannot loo
   assert.match(src, /if \(!ok \|\| svc === 'gemini' \|\| svc === 'firecrawl' \|\| svc === 'mail'\) save\(\);/);
 });
 
+test('connection check: every service is asked, nothing is made or sent, and a failure shows with its reason', async (t) => {
+  const chk = require('../system-check'), lg = require('../lg-fetch'), mail = require('../mail-send');
+  const env = { GEMINI_API_KEY: 'g-key', FIRECRAWL_API_KEY: 'f-key', LG_GATE_TOKEN: 'x', MAIL_MX_HOST: 'mx.example.com' };
+  sys._reset(); chk._reset(); Object.assign(process.env, env);
+  t.after(() => { for (const k of Object.keys(env)) delete process.env[k]; sys._reset(); chk._reset(); });
+  const out = [], pages = []; let credits = 5, gem = 200, mails = 0;
+  t.mock.method(globalThis, 'fetch', async (u, o = {}) => { out.push(`${o.method || 'GET'} ${u}`); return new Response(JSON.stringify({ data: { remainingCredits: credits } }), { status: /googleapis/.test(u) ? gem : 200 }); });
+  t.mock.method(lg, 'page', async (u, o) => { pages.push(o); sys.lgSeen(200, 0); return { statusCode: 200, via: 'cffi' }; });
+  t.mock.method(chk._CHECKS, 'mail', async () => { mails++; return true; });
+  const st = () => Object.fromEntries(sys._services().map((s) => [s.id, s.why ? `${s.state} ${s.why}` : s.state]));
+  assert.equal(st().gemini, 'none');
+  await chk.run({ retryMs: 1 });
+  assert.deepEqual(st(), { lg: 'ok', storage: 'off', gemini: 'ok', firecrawl: 'ok', mail: 'ok', staging: 'ok' });
+  assert.deepEqual(out.map((x) => x.replace(/https:\/\/[^/]+/, '')).sort(), ['GET /api/health', 'GET /v1beta/models/gemini-2.5-flash', 'GET /v2/team/credit-usage']);
+  assert.deepEqual(pages, [{ headOnly: true, fallback: false, low: true }]);
+  assert.equal(sys._services().find((s) => s.id === 'firecrawl').today, 0);   // 확인은 사용 횟수가 아니다
+  credits = 0; gem = 403;
+  await chk.run({ retryMs: 1 });   // LG.com 은 방금 확인했고 메일은 30분마다
+  assert.deepEqual([pages.length, mails, st().gemini, st().firecrawl], [1, 1, 'fail 403', 'fail no credits']);
+  credits = 9; gem = 200;
+  await chk.run({ retryMs: 1 });
+  assert.deepEqual([st().gemini, st().firecrawl], ['ok', 'ok']);
+  // 실제로 쓰다 난 실패는 확인이 된다고 바로 지우지 않는다. 실제로 다시 되면 바로 정상
+  await new Promise((r) => setTimeout(r, 3));
+  sys.note('gemini', false, 429); await chk.run({ retryMs: 1 });
+  assert.equal(st().gemini, 'fail 429');
+  sys._state().svc.gemini.okAt -= 2 * 3600e3; sys._state().svc.gemini.failAt -= 2 * 3600e3 - 10; await chk.run({ retryMs: 1 });
+  assert.equal(st().gemini, 'ok');
+  // LG.com 이 아예 답하지 않으면 실패
+  sys._state().svc.lg.okAt -= 3600e3; lg.page.mock.mockImplementation(async () => { throw Object.assign(new Error('x'), { code: 'ECONNRESET' }); });
+  await chk.run({ retryMs: 1 });
+  assert.equal(st().lg, 'fail ECONNRESET');
+  assert.equal(chk.start(), false);   // 배포된 서버가 아니면 확인하지 않는다
+  assert.equal(typeof mail.check, 'function');
+});
+
+const noMailer = (() => { try { require.resolve('nodemailer'); return false; } catch (_) { return 'nodemailer is not installed'; } })();
+test('mail server check: connects and says hello, sends no mail', { skip: noMailer }, async (t) => {
+  const net = require('node:net'), said = [];
+  const srv = net.createServer((c) => { c.write('220 t\r\n'); c.on('data', (d) => { said.push(...String(d).trim().split('\r\n')); if (/^QUIT/i.test(d)) c.end('221 bye\r\n'); else c.write('250 t\r\n'); }); c.unref(); c.on('error', () => {}); });
+  srv.listen(0, '127.0.0.1'); await once(srv, 'listening'); srv.unref();
+  Object.assign(process.env, { MAIL_MX_HOST: '127.0.0.1', MAIL_MX_PORT: String(srv.address().port) });
+  t.after(() => { delete process.env.MAIL_MX_HOST; delete process.env.MAIL_MX_PORT; });
+  await require('../mail-send').check();
+  assert.match(said[0], /^EHLO/); assert.ok(!said.some((x) => /^(MAIL|RCPT|DATA)/i.test(x)));
+  await new Promise((r) => srv.close(r));
+  await assert.rejects(require('../mail-send').check(), (e) => e.code === 'connect_failed');
+});
+
 test('python: the note is sent to this server, and a dead server changes nothing', async () => {
   const got = []; const a = express(); a.use(express.json()); a.post('/n', (q, r) => { got.push([q.body, q.get('x-clia-internal')]); r.json({}); });
   const s = a.listen(0, '127.0.0.1'); await once(s, 'listening');
