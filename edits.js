@@ -26,7 +26,8 @@ const router = express.Router();
 const CHANNELS = new Set(['shopee', 'lazada', 'tiktok']);   // tiktok (2026-12-07): 빌더는 Lazada 와 같은 내용
 const MAX_HTML = 4 * 1024 * 1024;
 const cr = () => require('./crawler-routes');
-const readJson = (fp) => { try { return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return null; } };
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
+const readJson = (fp) => { try { return people.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return null; } };
 
 // 크롤 데이터의 LG.com 내용 지문 — 제목 · 섹션 글 · 스펙 · 이미지 파일 이름 (주소의 크기·쿼리 차이, 사람이 고른 동영상 장면은 빼고)
 const imgKey = (u) => String(u || '').split('?')[0].replace(/\/jcr:content\/.*$/, '').split('/').pop().toLowerCase().replace(/[._-]\d{2,4}x\d{2,4}/g, '');
@@ -119,7 +120,7 @@ async function putEdit(dir, channel, raw, who) {
   const meta = { at: Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(dir),
     ...(who && who.by ? { by: String(who.by).slice(0, 120), ...(who.org ? { org: String(who.org).slice(0, 60) } : {}) } : {}) };   // 고친 사람 (2026-12-10)
   fs.writeFileSync(f.html, html);
-  fs.writeFileSync(f.meta, JSON.stringify(meta));
+  fs.writeFileSync(f.meta, people.stringify(meta));
   await store.pushPaths([f.html, f.meta]).catch(() => {});
   console.log(`[edits] saved ${path.basename(dir)} ${channel} (${html.length} chars)`);
   return { meta };
@@ -153,7 +154,7 @@ router.post('/api/v1/edits/keep', async (req, res) => {
   const meta = readJson(a.f.meta);
   if (!meta || !fs.existsSync(a.f.html)) return res.status(404).json({ error: 'no saved edit', code: 'none' });
   Object.assign(meta, { sig: contentSig(a.dir), keptAt: Date.now() });
-  fs.writeFileSync(a.f.meta, JSON.stringify(meta));
+  fs.writeFileSync(a.f.meta, people.stringify(meta));
   await store.pushPaths([a.f.meta]).catch(() => {});
   res.json({ ...meta, changed: false });
 });

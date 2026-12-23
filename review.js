@@ -35,7 +35,8 @@ const PY_DIR = path.join(__dirname, 'crawler-py');
 const python = () => process.env.CRAWLER_PYTHON || (fs.existsSync(path.join(PY_DIR, '.venv', 'bin', 'python')) ? path.join(PY_DIR, '.venv', 'bin', 'python') : 'python3');
 const SLICE_CACHE = path.join(__dirname, 'media-cache', 'slices');
 const FULLSHOT_DIR = path.join(__dirname, 'media-cache', 'fullshot');
-const readJson = (fp) => { try { return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return null; } };
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
+const readJson = (fp) => { try { return people.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return null; } };
 const cleanSlug = (s) => path.basename(String(s || ''));
 const dirOf = (slug) => path.join(cr.OUT_DIR, cleanSlug(slug));
 const fileOf = (slug, ch) => path.join(dirOf(slug), `review-${ch}.json`);
@@ -825,7 +826,7 @@ router.post('/api/v1/review/item/:slug/crop', cr.auth, (req, res) => {
   }
   const top = Math.round(Number(b.top)), bottom = Math.round(Number(b.bottom));
   if (!Number.isFinite(top) || !Number.isFinite(bottom) || top < 0 || bottom > shot.h || bottom - top < 200) return res.status(400).json({ error: `need 0 ≤ top < bottom ≤ ${shot.h} (at least 200px)` });
-  fs.writeFileSync(fp, JSON.stringify({ key: shot.key, bytes: shot.bytes || 0, top, bottom, by: String(b.by || '').slice(0, 120), at: Date.now() / 1000 }));
+  fs.writeFileSync(fp, people.stringify({ key: shot.key, bytes: shot.bytes || 0, top, bottom, by: String(b.by || '').slice(0, 120), at: Date.now() / 1000 }));
   store.pushPaths([fp]).catch((e) => console.warn('[review] 버킷 업로드 실패', e.message));
   res.json({ ok: true, top, bottom });
 });

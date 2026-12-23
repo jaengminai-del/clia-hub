@@ -1,6 +1,7 @@
 /**
  * auth/store.js — 계정 · 세션 · 일회용 링크 · 계정 기록 (2026-12-02)
  *
+ * 암호화: 키(AWS KMS, auth/keys.js)가 있으면 모든 파일을 AES-256-GCM 으로 (auth/seal.js) — 디스크 · 버킷 사본만으로는 메일 · 이름이 안 보인다.
  * 저장: AUTH_DIR (기본 앱 폴더 밖 $TMPDIR/clia-auth)/{accounts.json, sessions.json, tokens.json, events.jsonl} + 버킷 auth/… (crawl-store — 재배포 뒤에도 남는다).
  *   서버 한 대 기준 (Railway clia-hub 는 1 replica). 여러 대가 되면 세션 · 횟수 제한을 공용 저장소(DB · Redis)로 옮겨야 한다.
  * 계정: { id, email, name, role(admin · manager · editor · viewer — auth/roles.js), roleCheck?, corps[], status: pending|active|suspended|rejected, requestedCorp, pw: { alg, N, r, p, salt, hash },
@@ -14,6 +15,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const roles = require('./roles');
+const seal = require('./seal');   // data keys (auth/keys.js) → files sealed at rest (2026-12-21)
 
 // 기본 위치는 앱 폴더 밖 (2026-12-03) — 앱 폴더 안(media-cache/auth)이면 정적 파일로 열릴 수 있었다. 재배포 뒤에는 버킷에서 다시 읽는다
 const DIR = () => process.env.AUTH_DIR || path.join(os.tmpdir(), 'clia-auth');
@@ -29,7 +31,27 @@ const LOCK_AFTER = 5, LOCK_MS = 15 * 60 * 1000;
 
 let A = null, S = null, T = null, J = null;   // accounts · sessions · tokens · 가입 초대 링크 (메모리)
 let loading = null;
-const readJson = (n, d) => { try { return JSON.parse(fs.readFileSync(fp(n), 'utf8')); } catch (_) { return d; } };
+// A sealed file that can't be opened (no key · wrong key) throws — never read as empty, or the next save would wipe it
+const readJson = (n, d) => {
+  let raw; try { raw = fs.readFileSync(fp(n), 'utf8'); } catch (_) { return d; }
+  const text = seal.open(raw);
+  try { return JSON.parse(text); } catch (_) { return d; }
+};
+const readLines = () => { try { return fs.readFileSync(fp('events.jsonl'), 'utf8').split('\n').filter(Boolean); } catch (_) { return []; } };
+// With a key loaded, files written before it (plain, or sealed with an older key) are rewritten sealed — on the disk and in the bucket
+function sealOld() {
+  if (!seal.on()) return;
+  for (const [n, obj] of [['accounts.json', A], ['sessions.json', S], ['tokens.json', T], ['joinlinks.json', J]]) {
+    let raw = null; try { raw = fs.readFileSync(fp(n), 'utf8'); } catch (_) {}
+    if (raw !== null && !seal.isCurrent(raw)) save(n, obj);
+  }
+  const L = readLines();
+  if (L.some((l) => !seal.isCurrent(l))) {
+    const body = L.map((l) => { if (seal.isCurrent(l)) return l; try { return seal.seal(seal.open(l)); } catch (_) { return l; } }).join('\n') + '\n';
+    fs.writeFileSync(fp('events.jsonl') + '.tmp', body); fs.renameSync(fp('events.jsonl') + '.tmp', fp('events.jsonl'));
+    store().putBuffer('auth/events.jsonl', Buffer.from(body), 'application/x-ndjson').catch(() => {});
+  }
+}
 async function pull(n) {   // 로컬에 없으면(재배포 직후) 버킷에서
   if (fs.existsSync(fp(n))) return;
   const buf = await store().getBuffer(`auth/${n}`).catch(() => null);
@@ -39,13 +61,13 @@ function load() {
   if (!loading) loading = (async () => {
     for (const n of ['accounts.json', 'sessions.json', 'tokens.json', 'events.jsonl', 'joinlinks.json']) await pull(n).catch(() => {});
     A = readJson('accounts.json', { accounts: [] }); S = readJson('sessions.json', {}); T = readJson('tokens.json', {}); J = readJson('joinlinks.json', { links: [] });
-    dropSavedLists(); migrateRoles(); seedAdmins();
+    dropSavedLists(); migrateRoles(); seedAdmins(); sealOld();
   })();
   return loading;
 }
 function save(n, obj) {
   fs.mkdirSync(DIR(), { recursive: true });
-  const body = JSON.stringify(obj, null, n === 'accounts.json' ? 1 : 0);
+  const body = seal.seal(JSON.stringify(obj, null, n === 'accounts.json' ? 1 : 0));
   fs.writeFileSync(fp(n) + '.tmp', body); fs.renameSync(fp(n) + '.tmp', fp(n));
   store().putBuffer(`auth/${n}`, Buffer.from(body), 'application/json').catch((e) => console.warn('[auth] 버킷 저장 실패', n, e.message));
 }
@@ -55,14 +77,14 @@ function logEvent(type, actor, target, detail = {}) {
   const ev = { at: now(), type, actor: actor || null, target: target || null, ...detail };
   try {
     fs.mkdirSync(DIR(), { recursive: true });
-    fs.appendFileSync(fp('events.jsonl'), JSON.stringify(ev) + '\n');
+    fs.appendFileSync(fp('events.jsonl'), seal.seal(JSON.stringify(ev)) + '\n');
     store().putBuffer('auth/events.jsonl', fs.readFileSync(fp('events.jsonl')), 'application/x-ndjson').catch(() => {});
   } catch (e) { console.warn('[auth] 기록 실패', e.message); }
   return ev;
 }
 function events({ target, limit = 200 } = {}) {
   let out = [];
-  try { out = fs.readFileSync(fp('events.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean); } catch (_) {}
+  out = readLines().map((l) => { try { return JSON.parse(seal.open(l)); } catch (_) { return null; } }).filter(Boolean);
   if (target) out = out.filter((e) => e.target === target);
   return out.reverse().slice(0, limit);
 }

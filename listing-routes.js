@@ -31,19 +31,20 @@ const slugify = (url) => String(url).trim().replace(/https?:\/\//, '').replace(/
 const catKey = (c) => String(c || 'general').trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'general';
 const corpOk = (c) => /^[a-z_]{2,8}$/.test(c || '');
 
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
 async function readJson(key, strict) {
   const abs = path.join(DIR, key);
-  try { return JSON.parse(fs.readFileSync(abs, 'utf8')); } catch (_) {}
+  try { return people.parse(fs.readFileSync(abs, 'utf8')); } catch (_) {}
   const buf = await store.getBuffer(`listing-texts/${key}`, strict);
   if (!buf) return null;
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buf);
-  try { return JSON.parse(buf.toString('utf8')); } catch (_) { return null; }
+  try { return people.parse(buf); } catch (_) { return null; }
 }
 // strict: the bucket first, and a failure is an error (the local copy alone is gone after a deploy)
 async function writeJson(key, obj, strict) {
   const abs = path.join(DIR, key);
-  const buf = Buffer.from(JSON.stringify(obj, null, 1));
+  const buf = Buffer.from(people.stringify(obj, 1));
   if (strict) await store.putBuffer(`listing-texts/${key}`, buf, 'application/json');
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buf);

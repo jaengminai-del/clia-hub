@@ -66,7 +66,7 @@ async function read(key) {
   if (fs.existsSync(local)) return fs.readFileSync(local);
   return store.enabled() ? store.getBuffer(key).catch(() => null) : null;
 }
-const readJson = async (key) => { const b = await read(key); try { return b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { return null; } };
+const readJson = async (key) => { const b = await read(key); try { return b ? require('../auth/people').parse(b) : null; } catch (_) { return null; } };
 
 async function keys(prefix) {
   const out = new Set();

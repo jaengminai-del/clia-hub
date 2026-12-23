@@ -21,6 +21,7 @@ const jobOk = (s) => /^[0-9a-f]{16}$/.test(String(s || ''));
 const cleanSlug = (s) => path.basename(String(s || ''));
 const slugFile = (slug) => path.join(require('./crawler-routes').OUT_DIR, cleanSlug(slug), 'approval-events.jsonl');
 const jobFile = (job) => path.join(JOB_DIR(), `${job}.jsonl`);
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
 const store = () => require('./crawl-store');
 const ACTIONS = new Set(['approve', 'request_changes', 'remove', 'restore', 'retry', 'reject', 'reset', 'share_mail', 'fixed', 'final_check',
   'upload', 'reattach', 'edit', 'share', 'download', 'hide', 'unhide']);   // 지난 업로드에서 숨김 · 다시 보이기 (2026-12-11, 관리자)   // 작업 기록 (2026-12-10 「Activity」): 업로드 · 엑셀 다시 첨부 · 제품 수정 · 공유 링크 만들기 · 받기
@@ -97,14 +98,14 @@ async function append(list) {
     for (const s of new Set([ev.slug, ...ev.slugs].filter(Boolean))) {
       const fp = slugFile(s);
       if (!fs.existsSync(path.dirname(fp))) continue;   // 없는 제품 폴더는 만들지 않는다
-      try { fs.appendFileSync(fp, JSON.stringify(ev) + '\n'); slugPaths.add(fp); } catch (e) { console.warn('[review-log] 제품 기록 실패', s, e.message); }
+      try { fs.appendFileSync(fp, people.stringify(ev) + '\n'); slugPaths.add(fp); } catch (e) { console.warn('[review-log] 제품 기록 실패', s, e.message); }
     }
   }
   for (const [job, list2] of byJob) {
     await restoreJob(job);
     try {
       fs.mkdirSync(JOB_DIR(), { recursive: true });
-      fs.appendFileSync(jobFile(job), list2.map((x) => JSON.stringify(x)).join('\n') + '\n');
+      fs.appendFileSync(jobFile(job), list2.map((x) => people.stringify(x)).join('\n') + '\n');
       store().putBuffer(`bulk/events/${job}.jsonl`, fs.readFileSync(jobFile(job)), 'application/x-ndjson').catch(() => {});
     } catch (e) { console.warn('[review-log] 작업 기록 실패', job, e.message); }
   }
@@ -116,7 +117,7 @@ const parse = (fp) => {
   let txt = '';
   try { txt = fs.readFileSync(fp, 'utf8'); } catch (_) { return []; }
   const out = [];
-  for (const line of txt.split('\n')) { if (!line.trim()) continue; try { out.push(JSON.parse(line)); } catch (_) {} }
+  for (const line of txt.split('\n')) { if (!line.trim()) continue; try { out.push(people.parse(line)); } catch (_) {} }
   return out;
 };
 /** 새것부터 */
