@@ -19,6 +19,9 @@ const KINDS = {
   txt: 'content',            // lg.com 원본 문구가 PDP 에 빠짐
   spec: 'content',           // 스펙 표 누락 (비교 기준이 없어 비교 못 함은 sys → system)
   sum: 'content',            // 요약 규칙 미충족 (요약을 못 만든 것은 sys → system)
+  sumv: 'content',           // 요약글의 숫자가 lg.com 에 없음 (2026-12-23)
+  hid: 'content',            // lg.com 화면에 안 보이는 글이 PDP 에 들어감
+  old: 'system',             // lg.com 내용이 오래됨 (다시 크롤 안 됨)
   label: 'content',          // TikTok 인증 라벨 없음 (#176)
   preview: 'system',         // 엑셀 PDP 를 다시 준비해야 함 (캐시 · 엑셀 불일치)
   fetch: 'system',           // 서버가 lg.com 이미지를 받지 못함
