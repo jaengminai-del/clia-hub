@@ -115,6 +115,7 @@ Cloud Run은 기본적으로 디스크가 유지되지 않습니다. 크롤링 �
 |---|---|---|
 | `APP_ENV` | `staging` | 화면 위 가운데 「STAGING」 표시, 모든 응답 `X-Robots-Tag: noindex, nofollow`, `/robots.txt` 는 `Disallow: /`, `/api/health` 의 `env`. 운영은 적지 않는다(= `production`) |
 | `MAIL_ALLOW_DOMAINS` | (적지 않으면 `hsad.co.kr`) | `APP_ENV=staging` 이면 이 도메인(하위 도메인 포함, 쉼표로 여러 개)의 주소에만 메일을 보내고, 나머지 받는 사람은 빼고 서버 로그에 `[staging] mail held` 만 남긴다. 계정 · 공유 링크 · 완료 · 담당자 메일 모두 |
+| `MAIL_MX_HOST` | `on` | 운영과 같은 메일 방식: `lge.com` · `lgepartner.com` 은 LG 메일 서버로 직접(`clia@lge.com`), 그 밖은 Resend(`CLIA_MAIL_FROM`). `MAIL_ALLOW_DOMAINS` 검사를 먼저 지난다. 적지 않으면 모두 Resend |
 | `ACCOUNTS` | `on` | 계정 기능 스위치 (기본 off = 예전 시연 로그인). 운영은 당분간 적지 않는다 |
 | `AUTH_MODE` | `on` | `ACCOUNTS=on` 일 때만 뜻이 있다. `off` · `soft`(기록만) · `on`(실제로 막음 — 로그인 필요) |
 | `AUTH_SIGNUP` | `off` | 가입 화면 · 가입 API 를 닫는다 (403 `signup_closed`). 계정은 관리자 초대와 `AUTH_ADMIN_EMAILS` 로만. 초대 받기 · "Forgot password?" 는 그대로. 기본 on |

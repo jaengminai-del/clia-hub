@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$|RESEND_|CLIA_MAIL_FROM$|BULK_ADMIN_EMAIL$|APP_ENV$|MAIL_ALLOW_DOMAINS$)/.test(k)) delete process.env[k];
+for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|STORAGE_DRIVER$|RESEND_|CLIA_MAIL_FROM$|MAIL_MX_|BULK_ADMIN_EMAIL$|APP_ENV$|MAIL_ALLOW_DOMAINS$)/.test(k)) delete process.env[k];
 const ROOT = path.join(__dirname, '..');
 const staging = require('../staging');
 const envSet = (t, vars) => {
@@ -50,12 +50,34 @@ test('every Resend call goes through the guard (account, share, done and admin m
   const src = fs.readFileSync(path.join(ROOT, 'bulk-jobs.js'), 'utf8');
   assert.equal((src.match(/api\.resend\.com/g) || []).length, 1, 'one place calls Resend');
   for (const f of fs.readdirSync(ROOT).filter((x) => x.endsWith('.js')).concat(fs.readdirSync(path.join(ROOT, 'auth')).map((x) => 'auth/' + x))) {
-    if (f === 'bulk-jobs.js' || !f.endsWith('.js')) continue;
+    if (f === 'bulk-jobs.js' || f === 'mail-resend.js' || !f.endsWith('.js')) continue;   // mail-resend.js 는 mail-send.js 만 부른다
     assert.doesNotMatch(fs.readFileSync(path.join(ROOT, f), 'utf8'), /api\.resend\.com/, f + ' must use bulk-jobs postMail');
+    if (f !== 'mail-send.js') assert.doesNotMatch(fs.readFileSync(path.join(ROOT, f), 'utf8'), /mail-resend'\)|mail-send'\)\.sendMail/, f + ' must not go around the guard');
   }
   envSet(t, { APP_ENV: null });
   await jobs.postMail({ to: ['person@lge.com'], subject: 'prod' });
   assert.deepEqual(calls.at(-1).to, ['person@lge.com'], 'production sends as before');
+});
+
+test('MAIL_MX_HOST: guard first, then LG via MX from clia@lge.com and others via Resend', async (t) => {
+  envSet(t, { APP_ENV: 'staging', MAIL_ALLOW_DOMAINS: 'hsad.co.kr,lge.com', MAIL_MX_HOST: 'on', RESEND_API_KEY: 're_dummy_for_test', CLIA_MAIL_FROM: 'clia@example.test' });
+  const calls = [], mx = [], realFetch = global.fetch, mailer = require('../mail-send'), jobs = require('../bulk-jobs');
+  global.fetch = async (url, o) => { if (String(url).includes('api.resend.com')) { calls.push(JSON.parse(o.body)); return new Response('{"id":"fake"}'); } return realFetch(url, o); };
+  let fail = null;
+  mailer._setTransport(() => ({ sendMail: async (m) => { if (fail) throw fail; mx.push(m); return { messageId: '<mx>' }; } }));
+  t.after(() => { global.fetch = realFetch; mailer._setTransport(null); });
+  const r = await jobs.postMail({ to: ['a@lge.com', 'b@hsad.co.kr', 'c@gmail.com'], subject: 's', html: 'h', text: 't' });
+  assert.equal(r.transport, 'mx+resend');
+  assert.deepEqual([mx[0].to, mx[0].from.address], [['a@lge.com'], 'clia@lge.com']);
+  assert.deepEqual([calls[0].to, calls[0].from], [['b@hsad.co.kr'], 'CLIA Content Hub <clia@example.test>']);
+  assert.deepEqual(await jobs.postMail({ to: ['c@gmail.com'], subject: 'held' }), { id: null, held: 1 });
+  envSet(t, { MAIL_ALLOW_DOMAINS: 'hsad.co.kr' });
+  assert.deepEqual(await jobs.postMail({ to: ['a@lge.com'], subject: 'held' }), { id: null, held: 1 }, 'LG is held too unless allowed');
+  assert.deepEqual([mx.length, calls.length], [1, 1], 'held mail reaches neither route');
+  envSet(t, { MAIL_ALLOW_DOMAINS: 'lge.com' });
+  fail = Object.assign(new Error('x'), { code: 'ETIMEDOUT' });
+  await assert.rejects(jobs.postMail({ to: ['a@lge.com'], subject: 'x' }), { code: 'timeout' });
+  assert.equal(calls.length, 1, 'LG never falls back to Resend');
 });
 
 const freePort = () => new Promise((ok, no) => { const s = net.createServer(); s.on('error', no); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => ok(p)); }); });
