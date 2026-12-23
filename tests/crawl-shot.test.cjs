@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { markOf, decide } = require('../crawl-shot');
 const img = (n) => `https://www.lg.com/content/dam/${n}.jpg`;
 const mirror = (id = 'ST0001', text = 'Hello') => ({ product_title: 'TV', _gallery: [], sections: [1, 2, 3, 4].map((n) => ({ order: n, text, component_id: id, media: [{ pc_url: img('p' + n) }] })) });
-const seen = (vis) => ({ jpg_bytes: 900, items: [1, 2, 3, 4].map((n) => ({ srcs: img('p' + n), vis })) });
+const seen = (vis) => ({ jpg_bytes: 900, never: null, items: [1, 2, 3, 4].map((n) => ({ srcs: img('p' + n), vis })) });
 const ok = (over = {}) => { const m = over.mirror || mirror(); return { mirror: m, mark: markOf(m), meta: { mark: markOf(m), via: 'direct', at: Date.now() - 3600e3 }, boxes: seen(true), bytes: 900, ...over }; };
 
 test('the same page keeps its capture; any change of text, picture, title or gallery takes a new one', () => {
@@ -39,4 +39,9 @@ test('feature sections that lg.com did not show: always a new capture, so the hi
 test('CRAWL_CAPTURE_KEEP_DAYS=0: a new capture at every crawl, as before', (t) => {
   process.env.CRAWL_CAPTURE_KEEP_DAYS = '0'; t.after(() => { delete process.env.CRAWL_CAPTURE_KEEP_DAYS; });
   assert.equal(decide(ok()).why, 'off');
+});
+
+test('a capture taken before visibility was recorded is taken once more', () => {
+  const { never, ...before } = seen(true);
+  assert.equal(decide(ok({ boxes: before })).why, 'no visibility record');
 });

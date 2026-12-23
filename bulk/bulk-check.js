@@ -69,15 +69,15 @@
   };
   // 문제 문구 (2026-11-27 장혁 피드백 '단순하게'): 오른쪽 칸 맨 위 큰 한 문장 · 다섯 언어 같은 톤. w_* 는 그리드 칸 아래 짧은 글
   const TXP = {
-    en: { txMore: 'More', txLess: 'Less', bImg: 'Missing lg.com image', bFetch: 'Couldn’t get images from lg.com · automatic retries failed', bLines: 'Missing lg.com text', bSum: 'Couldn’t create the Thai summary', bSpec: 'Missing lg.com spec table', bFail: "Couldn’t create the PDP", noOrig: 'Original image unavailable', noLocation: 'Can’t show where this is in the PDP', bSpecUnknown: 'Couldn’t verify lg.com specs', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Part of the Excel PDP was cut to fit Shopee limits',
+    en: { w_cut: (x) => `Cut to ${x.used} of ${x.all} images`, bSumv: 'Numbers not on lg.com in the summary', bHid: 'In the PDP but not visible on lg.com', w_old: (n) => `LG.com content is ${n} day${n === 1 ? '' : 's'} old`, bOld: 'LG.com content is old · prepare again to compare with today’s page', txMore: 'More', txLess: 'Less', bImg: 'Missing lg.com image', bFetch: 'Couldn’t get images from lg.com · automatic retries failed', bLines: 'Missing lg.com text', bSum: 'Couldn’t create the Thai summary', bSpec: 'Missing lg.com spec table', bFail: "Couldn’t create the PDP", noOrig: 'Original image unavailable', noLocation: 'Can’t show where this is in the PDP', bSpecUnknown: 'Couldn’t verify lg.com specs', bPreview: 'Excel PDP needs to be prepared again', bLimit: 'Part of the Excel PDP was cut to fit Shopee limits',
       w_img: (n) => `${n} missing image${n === 1 ? '' : 's'}`, w_fetch: 'Couldn’t get images from lg.com', w_txt: (n) => `${n} missing line${n === 1 ? '' : 's'}`, w_spec: 'Missing spec table', w_sum: 'No Thai summary', w_label: 'No TIS label', bLabel: 'No product label photo (TIS) — TikTok needs it', nextP: 'Next' },
-    th: { txMore: 'ดูเพิ่มเติม', txLess: 'ย่อ', bImg: 'รูปจาก lg.com หายไป', bFetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ · ลองใหม่อัตโนมัติแล้วไม่สำเร็จ', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่สำเร็จ', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่สำเร็จ', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'เช็กสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'PDP ใน Excel ถูกตัดบางส่วนตามข้อจำกัดของ Shopee',
+    th: { w_cut: (x) => `ใส่ได้ ${x.used} จาก ${x.all} รูป`, bSumv: 'ตัวเลขในสรุปไม่มีบน lg.com', bHid: 'อยู่ใน PDP แต่ไม่แสดงบน lg.com', w_old: (n) => `ข้อมูล LG.com เก่า ${n} วัน`, bOld: 'ข้อมูล LG.com เก่าแล้ว · เตรียมใหม่เพื่อเทียบกับหน้าวันนี้', txMore: 'ดูเพิ่มเติม', txLess: 'ย่อ', bImg: 'รูปจาก lg.com หายไป', bFetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ · ลองใหม่อัตโนมัติแล้วไม่สำเร็จ', bLines: 'ข้อความจาก lg.com หายไป', bSum: 'สร้างสรุปภาษาไทยไม่สำเร็จ', bSpec: 'ตารางสเปกจาก lg.com หายไป', bFail: 'สร้าง PDP ไม่สำเร็จ', noOrig: 'โหลดรูปต้นฉบับไม่ได้', noLocation: 'ไม่ทราบตำแหน่งใน PDP', bSpecUnknown: 'เช็กสเปกจาก lg.com ไม่ได้', bPreview: 'ต้องเตรียม PDP สำหรับ Excel ใหม่', bLimit: 'PDP ใน Excel ถูกตัดบางส่วนตามข้อจำกัดของ Shopee',
       w_img: (n) => `รูปหายไป ${n} รูป`, w_fetch: 'ดึงรูปจาก lg.com ไม่สำเร็จ', w_txt: (n) => `ข้อความหายไป ${n} บรรทัด`, w_spec: 'ไม่มีตารางสเปก', w_sum: 'ไม่มีสรุปภาษาไทย', w_label: 'ไม่มีฉลาก มอก.', bLabel: 'ไม่มีรูปฉลากสินค้า (มอก.) — TikTok ต้องใช้', nextP: 'ถัดไป' },
-    ko: { txMore: '더 보기', txLess: '접기', bImg: 'lg.com 원본 이미지가 빠졌어요', bFetch: 'lg.com에서 이미지를 못 받아왔어요 · 자동 재시도 실패', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 만들지 못했어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 찾을 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한 때문에 Excel에 PDP를 다 담지 못했어요',
+    ko: { w_cut: (x) => `이미지 ${x.all}장 중 ${x.used}장만 들어감`, bSumv: '요약글에 lg.com에 없는 숫자가 있어요', bHid: 'lg.com 화면에 안 보이는 문구가 PDP에 있어요', w_old: (n) => `${n}일 전 LG.com 내용`, bOld: 'LG.com 내용이 오래됐어요 · 오늘 화면과 비교하려면 다시 준비하세요', txMore: '더 보기', txLess: '접기', bImg: 'lg.com 원본 이미지가 빠졌어요', bFetch: 'lg.com에서 이미지를 못 받아왔어요 · 자동 재시도 실패', bLines: 'lg.com 원본 문구가 빠졌어요', bSum: '태국어 요약을 만들지 못했어요', bSpec: 'lg.com 원본 스펙 표가 빠졌어요', bFail: 'PDP를 만들지 못했어요', noOrig: '원본 이미지를 표시할 수 없어요', noLocation: 'PDP에서 위치를 찾을 수 없어요', bSpecUnknown: 'lg.com 원본 스펙을 확인할 수 없어요', bPreview: 'Excel용 PDP를 다시 준비해야 해요', bLimit: 'Shopee 제한 때문에 Excel에 PDP를 다 담지 못했어요',
       w_img: (n) => `빠진 이미지 ${n}장`, w_fetch: 'lg.com에서 이미지를 못 받아왔어요', w_txt: (n) => `빠진 문구 ${n}줄`, w_spec: '빠진 스펙 표', w_sum: '태국어 요약 없음', w_label: 'TIS 라벨 없음', bLabel: '제품 라벨 사진(TIS)이 없어요 — TikTok 필수', nextP: '다음' },
-    de: { txMore: 'Mehr', txLess: 'Weniger', bImg: 'Bild von lg.com fehlt', bFetch: 'Bilder von lg.com nicht geladen · automatische Versuche fehlgeschlagen', bLines: 'Text von lg.com fehlt', bSum: 'Thailändische Zusammenfassung nicht erstellt', bSpec: 'Technische Daten von lg.com fehlen', bFail: 'PDP konnte nicht erstellt werden', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'Technische Daten von lg.com nicht prüfbar', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Excel-PDP wegen Shopee-Limit gekürzt',
+    de: { w_cut: (x) => `Nur ${x.used} von ${x.all} Bildern`, bSumv: 'Zahlen in der Zusammenfassung fehlen auf lg.com', bHid: 'In der PDP, aber auf lg.com nicht sichtbar', w_old: (n) => `LG.com-Inhalt ist ${n} ${n === 1 ? 'Tag' : 'Tage'} alt`, bOld: 'LG.com-Inhalt ist veraltet · neu vorbereiten, um mit heute zu vergleichen', txMore: 'Mehr', txLess: 'Weniger', bImg: 'Bild von lg.com fehlt', bFetch: 'Bilder von lg.com nicht geladen · automatische Versuche fehlgeschlagen', bLines: 'Text von lg.com fehlt', bSum: 'Thailändische Zusammenfassung nicht erstellt', bSpec: 'Technische Daten von lg.com fehlen', bFail: 'PDP konnte nicht erstellt werden', noOrig: 'Originalbild nicht verfügbar', noLocation: 'Position in der PDP unbekannt', bSpecUnknown: 'Technische Daten von lg.com nicht prüfbar', bPreview: 'Excel-PDP muss neu vorbereitet werden', bLimit: 'Excel-PDP wegen Shopee-Limit gekürzt',
       w_img: (n) => (n === 1 ? `${n} Bild fehlt` : `${n} Bilder fehlen`), w_fetch: 'Bilder von lg.com nicht geladen', w_txt: (n) => (n === 1 ? `${n} Textzeile fehlt` : `${n} Textzeilen fehlen`), w_spec: 'Technische Daten fehlen', w_sum: 'Keine thailändische Zusammenfassung', w_label: 'Kein TIS-Etikett', bLabel: 'Kein Foto des Produktetiketts (TIS) — TikTok verlangt es', nextP: 'Weiter' },
-    ar: { txMore: 'المزيد', txLess: 'أقل', bImg: 'صورة lg.com مفقودة', bFetch: 'تعذّر جلب الصور من lg.com · فشلت إعادة المحاولة التلقائية', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص بالتايلاندية', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'موضعها في PDP غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يلزم إعادة تجهيز PDP لملف Excel', bLimit: 'حدود Shopee اقتطعت جزءًا من PDP في Excel',
+    ar: { w_cut: (x) => `${x.used} من ${x.all} صور فقط`, bSumv: 'أرقام في الملخص غير موجودة على lg.com', bHid: 'موجود في PDP وغير ظاهر على lg.com', w_old: (n) => `عمر محتوى LG.com بالأيام: ${n}`, bOld: 'محتوى LG.com قديم · أعد التجهيز للمقارنة بصفحة اليوم', txMore: 'المزيد', txLess: 'أقل', bImg: 'صورة lg.com مفقودة', bFetch: 'تعذّر جلب الصور من lg.com · فشلت إعادة المحاولة التلقائية', bLines: 'نص lg.com مفقود', bSum: 'لم يُنشأ الملخص بالتايلاندية', bSpec: 'جدول مواصفات lg.com مفقود', bFail: 'تعذّر إنشاء PDP', noOrig: 'الصورة الأصلية غير متاحة', noLocation: 'موضعها في PDP غير معروف', bSpecUnknown: 'تعذّر التحقق من مواصفات lg.com', bPreview: 'يلزم إعادة تجهيز PDP لملف Excel', bLimit: 'حدود Shopee اقتطعت جزءًا من PDP في Excel',
       w_img: (n) => ({ one: 'صورة مفقودة', two: 'صورتان مفقودتان', few: `${n} صور مفقودة` })[new Intl.PluralRules('ar').select(n)] || `${n} صورة مفقودة`, w_fetch: 'تعذّر جلب الصور من lg.com', w_txt: (n) => ({ one: 'سطر مفقود', two: 'سطران مفقودان', few: `${n} أسطر مفقودة`, many: `${n} سطرًا مفقودًا` })[new Intl.PluralRules('ar').select(n)] || `${n} سطر مفقود`, w_spec: 'جدول المواصفات مفقود', w_sum: 'لا يوجد ملخص بالتايلاندية', w_label: 'لا يوجد ملصق TIS', bLabel: 'لا توجد صورة ملصق المنتج (TIS) — مطلوبة في TikTok', nextP: 'التالي' },
   };
   // 신규 등록 · 예상 시간 (2026-11-30): 오래 걸리면 시작 전에 '모든 제품 준비까지 약 X' (신규 가져오기 + PDP 만들기, 사람의 Check 는 빼고)
@@ -236,7 +236,7 @@
   // 이미지: 슬라이스에서 못 가져온 것이나 크롤에서 빠진 것이나 사람 눈에는 같은 '빠진 이미지'
   const whyImg = (x) => C.T.w_img(x.n);
   const shown = (x) => !x.ok && !(x.sys && !x.gaveUp);   // 서버가 아직 다시 받는 중인 이미지는 문제로 적지 않는다 (2026-12-07)
-  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => (x.sys ? C.T.w_sumSys : C.T.w_sum), spec: () => (x.sys ? C.T.w_cmp : x.unknown ? C.T.bSpecUnknown : C.T.w_spec), preview: () => C.T.bPreview, n12: () => C.T.bLimit, label: () => C.T.w_label, fetch: () => C.T.w_fetch, fail: () => (x.sys ? C.T.sysL : C.T.w_fail), redo: () => (x.sys ? C.T.sysL : C.T.w_fail) }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
+  const why = (x) => ({ img: () => whyImg(x), txt: () => C.T.w_txt(x.n), sum: () => (x.sys ? C.T.w_sumSys : C.T.w_sum), spec: () => (x.sys ? C.T.w_cmp : x.unknown ? C.T.bSpecUnknown : C.T.w_spec), preview: () => C.T.bPreview, n12: () => (x.all > x.used ? C.T.w_cut(x) : C.T.bLimit), sumv: () => C.T.bSumv, hid: () => C.T.bHid, old: () => C.T.w_old(x.n), label: () => C.T.w_label, fetch: () => C.T.w_fetch, fail: () => (x.sys ? C.T.sysL : C.T.w_fail), redo: () => (x.sys ? C.T.sysL : C.T.w_fail) }[x.k] || (() => x.k))();   // 실패 이유: 서버의 기술 오류 문구(영어)는 화면에 내지 않는다 — 로그 · 작업 기록에만 (2026-11-28)
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const EZ = { out: 'cubic-bezier(.16,1,.3,1)', p3out: 'cubic-bezier(.33,1,.68,1)', p3in: 'cubic-bezier(.32,0,.67,0)', io: 'cubic-bezier(.45,0,.55,1)' };
   const busy = (u) => u.some((x) => x.status === 'working' || x.retrying || x.fixing);   // fixing: Fix 저장 뒤 다시 준비 중 (2026-12-08)
@@ -251,8 +251,9 @@
   // 사람이 정할 것 없음: lg.com 에 내용 없음(2026-11-28) 또는 서버에서 준비하지 못함(sysHold, 2026-12-07) — 엑셀 행은 그대로
   //   서버 쪽 이유(자원 · 받기 · 재시작)로 끝내 준비하지 못한 것은 제작 문제가 아니다: 승인 · 수정 요청 · 'AI 확인 필요' 수에서 빠지고 시스템 상태 한 줄만
   const sysHold = (u) => !busy(u) && u.every((x) => (x.status === 'failed' ? !!x.sys
-    : x.status === 'ok' && (x.ai || []).some((a) => !a.ok && a.sys && a.blocked) && (x.ai || []).every((a) => a.ok || a.sys)));
+    : x.status === 'ok' && (x.ai || []).some((a) => !a.ok && a.sys && a.blocked) && (x.ai || []).every((a) => a.ok || a.sys || a.k === 'n12')));
   const empty = (u) => u.every((x) => x.empty) || sysHold(u);
+  const isOld = (u) => !busy(u) && !isRemoved(u) && aiRows(u).some((x) => x.k === 'old' && !x.ok);   // lg.com 내용이 오래됨 (2026-12-23) — 승인된 제품도 이유와 [다시 준비]를 보인다
   const noneL = (u) => { if (!sysHold(u)) return C.T.noLg; const x = aiRows(u).find((a) => !a.ok && a.sys && a.blocked); return x ? why(x) : C.T.sysL; };
   // 막지 않는 시스템 상태 한 줄 (자동 재시도 뒤, 2026-12-07): 스펙 비교 못 함 · 요약 못 만듦 — 승인은 그대로, 'AI 확인 필요'는 아님
   const sysNote = (u) => (busy(u) ? null : aiRows(u).find((x) => !x.ok && x.sys && x.gaveUp && !x.blocked) || null);
@@ -280,7 +281,7 @@
         if (check.gaveUp) out.push({ kind: 'fetch' });   // 시스템 상태 (자동 재시도를 다 하고도 못 받음) — 위치 표시 없음
       } else if (check.k === 'spec' && check.sys) {
         if (check.gaveUp) out.push({ kind: 'cmp' });   // 스펙 비교 못 함 (시스템 · 자동 재크롤 뒤) — 위치 표시 없음
-      } else if (check.k === 'txt' || check.k === 'spec' || check.k === 'sum' || check.k === 'preview' || check.k === 'n12' || check.k === 'label') {
+      } else if (check.k === 'txt' || check.k === 'spec' || check.k === 'sum' || check.k === 'preview' || ['n12', 'label', 'sumv', 'hid', 'old'].includes(check.k)) {
         const kind = check.k === 'txt' ? 'lines' : check.unknown && check.k === 'spec' ? 'specUnknown' : check.k;
         const issues = check.issues && check.issues.length ? check.issues : [{ lines: check.lines }];
         for (const issue of issues) out.push({ kind: check.k === 'spec' && issue.unknown ? 'specUnknown' : kind, ...issue });
@@ -411,7 +412,7 @@
     // 사람이 정할 문제가 남은 카드: 나머지 장은 어둡게, 문제 장만 선명하게 (CSS .dk-prob)
     // 아직 안 고친 수정 요청 (PDP 위 핀이 있는 것): 승인자 핀이 먼저 — AI 문제 칸으로 끌고 가지 않는다 (2026-12-10 장혁 — 핀이 가려졌다). AI 표시는 위 칩에 남는다
     const pinned = isChg(u) && u[0].change && !u[0].change.fixedAt && (u[0].change.annotations || []).length > 0;
-    el.classList.toggle('dk-prob', !pinned && !passed(u) && !isRemoved(u) && !busy(u) && !isOk(u) && el._issues.length > 0);
+    el.classList.toggle('dk-prob', !pinned && !passed(u) && !isRemoved(u) && !busy(u) && (!isOk(u) || isOld(u)) && el._issues.length > 0);
     el.querySelector('.dk-st').textContent = isRemoved(u) ? C.T.removedL : busy(u) ? C.T.redoing : empty(u) ? noneL(u)
       : passed(u) ? C.T.fReady : bad.map(why).join(' · ');
     // 다시 준비 · 자동 재시도 중인 카드 (2026-11-28, 결과 화면 칸과 같은 모양): 어둡게 · 흐리게 덮고 가운데 지금 하는 일 + '성공하면 확인됨'.
@@ -854,7 +855,7 @@
     // 오른쪽 칸 (2026-11-27 장혁 피드백 '단순하게'): 맨 위 큰 한 문장(무슨 일인지) + 그 아래 lg.com 원본(빠진 문구 · 이미지). 화면에 같은 말은 한 번만.
     //   카드 바로 옆, 꼭지가 문제 자리를 가리킴. 문제가 여럿이면 칸 바로 밑에 '1/3 ⌄' — 누르면 다음 문제로, 칸 내용도 그 문제 것으로
     const cmpEl = document.getElementById('dkCmp'), cmpBox = cmpEl.querySelector('.dk-cmp-box'), cmpH = cmpEl.querySelector('.dk-cmp-h'), cmpB = cmpEl.querySelector('.dk-cmp-b'), cmpS = cmpEl.querySelector('.dk-cmp-s'), cmpN = cmpEl.querySelector('.dk-cnav');
-    const HEAD = { img: T.bImg, lines: T.bLines, sum: T.bSum, spec: T.bSpec, specUnknown: T.bSpecUnknown, cmp: T.bCmp, preview: T.bPreview, n12: T.bLimit, label: T.bLabel, fetch: T.bFetch, fail: T.bFail };
+    const HEAD = { img: T.bImg, lines: T.bLines, sum: T.bSum, spec: T.bSpec, specUnknown: T.bSpecUnknown, cmp: T.bCmp, preview: T.bPreview, n12: T.bLimit, sumv: T.bSumv, hid: T.bHid, old: T.bOld, label: T.bLabel, fetch: T.bFetch, fail: T.bFail };
     let cmpT = 0, pointFrame = 0, sliding = false;
     function cmp(later) {
       if (later) {
@@ -889,7 +890,7 @@
         const nb = cmpN.querySelector('button'); if (nb) { nb.onclick = () => seek(el, k + 1); if (keepFocus) nb.focus({ preventScroll: true }); }
       }
       cmpBox.dataset.location = marks.length ? 'mapped' : 'unknown';
-      cmpBox.querySelector('.dk-cmp-location').textContent = ['fail', 'preview', 'specUnknown', 'cmp', 'n12', 'label'].includes(p.kind) || marks.length ? '' : T.noLocation;
+      cmpBox.querySelector('.dk-cmp-location').textContent = ['fail', 'preview', 'specUnknown', 'cmp', 'n12', 'label', 'sumv', 'hid', 'old'].includes(p.kind) || marks.length ? '' : T.noLocation;
       const rc = stageRel(c.querySelector('.dk-sc'));
       // Point to the visible part of this issue only. A scrolled-out region has no arrow.
       const visible = marks.map(stageRel).find((r) => r.w > 0 && r.y + r.h >= rc.y && r.y < rc.y + rc.h);
@@ -1185,13 +1186,13 @@
       const chk = !!(el && el._checked);   // ✓ 확인됨을 보여 주는 동안은 누를 것 없음
       // 승인: AI 가 통과시킨 것도 사람이 (2026-12-01) — 이미 승인 · 삭제 · 준비 중 · 막는 문제가 있으면 흐리게. 삭제한 것은 같은 자리 버튼이 '되돌리기'
       // 서버에서 끝내 준비하지 못한 행(시스템 보류, 2026-12-07): [다시 준비]만 더 — 서버가 줄 서서 다시 만든다. 승인 · 수정 요청은 그대로 막힘 (공유 링크는 없음)
-      const sysH = !C.share && sysHold(u), rtB = acts.find((b) => b.dataset.a === 'retry'); if (rtB) rtB.hidden = !sysH;
+      const sysH = !C.share && sysHold(u), rtB = acts.find((b) => b.dataset.a === 'retry'); if (rtB) rtB.hidden = !(sysH || (!C.share && isOld(u)));
       // [Fix] (2026-12-10 장혁 — 제작자의 할 일): 아직 안 고친 수정 요청 · 제작 권한이 있을 때만 (BulkReview.fixJob — 공유 링크는 서버가 준 작업 id)
       const fxB = acts.find((b) => b.dataset.a === 'fix'), fxOn = isChg(u) && !(it.change && it.change.fixedAt) && s !== 'busy' && !!(window.BulkReview && BulkReview.fixJob()) && C.job.status === 'ready';
       if (fxB) fxB.hidden = !fxOn;
       // [Undo] (2026-12-10 장혁님): 승인 · 수정 요청 · 빼기로 정한 제품은 언제든 다시 Pending 으로 — 버튼 줄의 같은 자리(빼기 옆). 권한은 승인자(body.no-decide 가 숨김 · 서버 403)
       const decided = isOk(u) || isChg(u) || isRemoved(u), unB = acts.find((b) => b.dataset.a === 'undo'); if (unB) unB.hidden = !decided || D.root.classList.contains('dk-annot');
-      const can = { undo: !chk && decided && s !== 'busy', fix: !chk && fxOn, retry: !chk && sysH, remove: !chk && s !== 'rm', changes: !chk && s !== 'rm' && s !== 'busy' && !empty(u),
+      const can = { undo: !chk && decided && s !== 'busy', fix: !chk && fxOn, retry: !chk && (sysH || isOld(u)), remove: !chk && s !== 'rm', changes: !chk && s !== 'rm' && s !== 'busy' && !empty(u),
         ok: !chk && s !== 'rm' && s !== 'busy' && !isOk(u) && u.every(x => x.status === 'ok' && !(x.ai || []).some(a => !a.ok && a.blocked)) };
       const locked = performance.now() < guard;
       acts.forEach((b) => { b.disabled = locked || !can[b.dataset.a]; });

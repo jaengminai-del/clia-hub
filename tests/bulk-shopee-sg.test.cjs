@@ -85,7 +85,8 @@ test('SG rows read their own original cell; TH and other channels do not', async
   assert.equal(c.text, bodyOf(SG.A) + '\n\n' + NEW.slice(0, 12).join('\n'));
   assert.deepEqual({ images: c.images, allImages: c.allImages, urls: c.urls.length, cut: c.cut, keepText: c.keepText, tooLong: c.tooLong }, { images: 12, allImages: 13, urls: 12, cut: true, keepText: true, tooLong: 0 });
   const ai = jobs.aiChecks({ ...sg, check: {} }, { ...sg.items[0], status: 'ok' }, c).find((x) => x.k === 'n12');
-  assert.deepEqual({ ok: ai.ok, cut: ai.cut, used: ai.used, all: ai.all }, { ok: true, cut: true, used: 12, all: 13 }, 'Review shows the 12-image note, nothing blocks');
+  assert.deepEqual({ ok: ai.ok, cut: ai.cut, used: ai.used, all: ai.all }, { ok: false, cut: true, used: 12, all: 13 }, 'Review asks a person to look at the 12-image cut (2026-12-23)');
+  assert.ok(!ai.blocked, 'nothing blocks');
 });
 
 // Review: 텍스트 API 의 ro · 카드 글은 수정 요청 단위(.ck-tp)가 없고 길면 접힘 — 「더 보기」로 펼침
