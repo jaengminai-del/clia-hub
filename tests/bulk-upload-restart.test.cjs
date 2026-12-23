@@ -233,7 +233,7 @@ function pagePoll(responses, { sendOk = true } = {}) {
     Date: { now: () => now },
     fetch: async () => { const r = responses(now); if (r instanceof Error) throw r; return { ok: r.status < 400, status: r.status, json: async () => r.body }; },
   };
-  const poll = new Function(...Object.keys(env), src + '\nreturn poll;')(...Object.values(env));
+  const poll = new Function(...Object.keys(env), src + '\nreturn pollUpload;')(...Object.values(env));
   const send = sendOk ? async () => { sends++; return { id: 'x2', pending: true }; } : null;
   return { run: () => poll({ id: 'x1', pending: true }, send), notes, sends: () => sends, now: () => now };
 }
@@ -279,4 +279,16 @@ test('page wiring and wording: Past uploads opens ?upload=, plain ko/en lines, o
   assert.match(fs.readFileSync(path.join(ROOT, 'bulk/index.html'), 'utf8'), /id="pnote" hidden/);
   assert.doesNotMatch(fs.readFileSync(path.join(ROOT, 'bulk-routes.js'), 'utf8'), /upload not found — upload again/);
   assert.match(fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8'), /resumeUploads\(\)/);
+});
+
+// 같은 이름의 함수가 한 파일에 둘이면 뒤 것이 앞 것을 조용히 덮어쓴다 (2026-12-23: poll 이 둘이라 Check 업로드가 모두 실패)
+test('bulk page scripts never declare the same function twice; attach and reopen use the upload poll', () => {
+  for (const f of fs.readdirSync(path.join(ROOT, 'bulk')).filter((x) => x.endsWith('.js'))) {
+    const js = fs.readFileSync(path.join(ROOT, 'bulk', f), 'utf8');
+    const names = [...js.matchAll(/^ {0,2}(?:async )?function (\w+)/gm)].map((m) => m[1]);
+    assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), [], f);
+  }
+  const js = fs.readFileSync(path.join(ROOT, 'bulk/bulk.js'), 'utf8');
+  assert.match(js, /const d = await pollUpload\(await req, send\)/);
+  assert.match(js, /const d = await pollUpload\(\{ id, pending: true/);
 });
