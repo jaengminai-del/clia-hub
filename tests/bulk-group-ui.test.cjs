@@ -61,7 +61,7 @@ test('attach: several files at once land in their own marketplace, totals count 
   assert.match(await pg.locator('.u-uns').innerText(), /Shopee\s+1 not matched/);
   await pick(pg, 'tiktok', 'shopee-b.xlsx');
   await pg.waitForSelector('[data-slot="tiktok"] .u-err');
-  assert.match(await pg.locator('[data-slot="tiktok"] .u-err').innerText(), /This is a Shopee file, and Shopee already has one/);
+  assert.match(await pg.locator('[data-slot="tiktok"] .u-err').innerText(), /This is a Shopee file — This upload is for TikTok Shop\./);
   await pg.click('[data-off="tiktok"]');
   await pg.reload(); await pg.waitForSelector('#uGo');
   assert.deepEqual(await pg.locator('.u-sum b').allTextContents(), ['3', '4', '1']);

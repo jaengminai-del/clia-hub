@@ -68,7 +68,7 @@
   const CH0 = ['shopee', 'lazada', 'tiktok'].includes(qs.get('channel')) ? qs.get('channel') : '';
   const ALL = qs.get('channel') === 'all' && !!window.BulkUni;   // 통합 벌크 업로드 (2026-12-23, bulk-uni.js): 마켓플레이스 파일을 한 화면에
   const chName = (c) => (c === 'multi' || c === 'all' ? window.BulkUni.tx(L).all : c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
-  const S = { tab: 'all', q: '', last: null, mis: '', data: null, channel: CH0 || (ALL ? 'all' : ''), ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
+  const S = { tab: 'all', q: '', last: null, data: null, channel: CH0 || (ALL ? 'all' : ''), ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
   const act = () => S.ok.concat(S.reg.filter((r) => S.regOn || S.own[r.row]));
   // 매칭 불가 = CLIA 가 건드리지 않는 행: 제품을 못 정한 행 + (등록을 켜지 않았으면) CLIA 에 없는 행
   const noMatch = () => S.skip.concat(S.regOn ? [] : S.reg.filter((r) => !S.own[r.row]).map((r) => ({ ...r, why: 'rReg' })));
@@ -130,9 +130,16 @@
     $('ef').textContent = (extra && extra.fileName) || '';
     $('ecard').classList.remove('hidden');
   }
+  // 다른 마켓플레이스의 파일 (2026-12-23): 무엇을 올렸고 무엇을 올려야 하는지. 예전의 「그래도 이 방식으로 채우기」 는 없앴다
+  const wmText = (x, sel) => [t('wmT', chName(x.detected)), t('wmB', chName(x.selected || sel))];
+  function wrongMarket(x, fileName) {
+    const [title, body] = wmText(x, CH0);
+    show('s1'); $('et').textContent = title; $('eb').textContent = body; $('ef').textContent = fileName || ''; $('ecard').classList.remove('hidden');
+  }
   // 통합 화면의 칸 안에 보일 한 줄 (2026-12-23)
   function errText({ code, info, error, maxMb, channel }) {
     if (code === 'wrong_country') return wcText(info || {}, chName(channel)).join(' — ');
+    if (code === 'wrong_market') return wmText(info || {}, channel).join(' — ');
     const [title, body] = T['e_' + code] || TX.en['e_' + code] || T.e_other;
     return [title.replace('{n}', maxMb || 40), body || error || ''].filter(Boolean).join(' — ');
   }
@@ -188,8 +195,8 @@
     await sleep(Math.max(0, 2000 - (Date.now() - t0)));
     if (!d.looksLikeMarket) return fail('notMarket', { fileName });
     if (!d.rows.length) return fail('noRows', { fileName });
-    S.mis = CH0 && d.channel && d.channel !== CH0 ? d.channel : '';
-    S.channel = S.mis ? '' : (CH0 || d.channel || '');
+    if (CH0 && d.channel && d.channel !== CH0) return wrongMarket({ detected: d.channel }, fileName || d.fileName);
+    S.channel = CH0 || d.channel || '';
     chTag();
     Object.assign(S, { job: null, checkOff: false, q: '', last: null, regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, force: new Set(), redo: new Set(), ack: new Set() });
     $('q').value = '';
@@ -204,7 +211,7 @@
     const t0 = Date.now();
     progress(null);
     // Check: 서버가 파일을 받자마자 답하고(async=1), 매칭 진행은 따로 조회한다 (2026-11-30) — 예전처럼 한 요청으로 몇 분 기다리지 않는다
-    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
+    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}${CH0 ? '&channel=' + CH0 : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
       .then(take);
     const req = send();
     $('pnote').hidden = true;
@@ -216,6 +223,7 @@
       await opened(d, f.name, t0);
     } catch (e) {
       if (e.code === 'wrong_country') return wrongCountry(e.info || {}, f.name);
+      if (e.code === 'wrong_market') return wrongMarket(e.info || {}, f.name);
       if (e.code === 'country_required') return location.replace(`/clia/?lang=${encodeURIComponent(L)}`);   // 나라를 모르면 허브에서 법인을 고르고 연다
       fail(e.code || 'other', { maxMb: e.maxMb, error: e.message, fileName: f.name });
     }
@@ -333,7 +341,6 @@
     if (!v) return;
     try { setData(await api('/api/v1/bulk/analyze', { id: S.data.id, sheet: S.data.sheet, cols: { desc: v }, country: home }), false); } catch (e) { alert(e.message); }
   };
-  $('askMis').onclick = (e) => { const c = e.target.closest('button'); if (c && c.dataset.ch && !S.busy) { S.channel = c.dataset.ch; chTag(); render(); } };
   $('askCh').onclick = (e) => { const c = e.target.dataset && e.target.dataset.ch; if (c) { S.channel = c; chTag(); render(); } };
 
   // ── 확인 필요 ──
@@ -389,13 +396,7 @@
   }
   function render(animate) {
     const d = S.data;
-    $('askCh').classList.toggle('hidden', !!S.channel || !!S.mis);
-    $('askMis').classList.toggle('hidden', !S.mis || !!S.channel);
-    if (S.mis) {
-      $('misT').textContent = t('misT', chName(S.mis), chName(CH0)); $('misB').textContent = t('misB');
-      $('misA').textContent = t('useAs', chName(S.mis)); $('misA').dataset.ch = S.mis;
-      $('misB2').textContent = t('useAs', chName(CH0)); $('misB2').dataset.ch = CH0;
-    }
+    $('askCh').classList.toggle('hidden', !!S.channel);
     const rows = act();
     // CLIA 에 없지만 같은 나라 LG.com 에 있는 상품 → 한 줄 + 버튼 하나 (켜면 등록하고 함께 채운다)
     const nReg = S.reg.filter((r) => !S.own[r.row]).length;

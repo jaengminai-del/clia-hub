@@ -103,11 +103,11 @@ const MARKET_SIG = {
 const MARKETS = Object.keys(MARKET_SIG);
 function marketSignals(fileName, cols, hosts = {}) {
   const name = String(fileName || '').toLowerCase(), labels = cols.flatMap((c) => c.labels.map((l) => String(l).toLowerCase()));
-  const score = Object.fromEntries(MARKETS.map((m) => [m, 0])), why = [];
+  const score = Object.fromEntries(MARKETS.map((m) => [m, 0])), why = [], keyed = [];
   for (const [m, g] of Object.entries(MARKET_SIG)) {
     if (g.name.test(name)) { score[m] += 3; why.push(`${m}: file name`); }
     const keys = [...new Set(labels.filter((l) => g.key.test(l)))], words = [...new Set(labels.filter((l) => !g.key.test(l) && g.word.test(l)))];
-    if (keys.length) { score[m] += 3; why.push(`${m}: column ${keys.slice(0, 3).join(' · ')}`); }
+    if (keys.length) { keyed.push(m); score[m] += 3; why.push(`${m}: column ${keys.slice(0, 3).join(' · ')}`); }
     if (words.length) { score[m] += 1; why.push(`${m}: label ${words.slice(0, 3).join(' · ')}`); }
   }
   const rows = hosts.rows || 0;
@@ -116,9 +116,12 @@ function marketSignals(fileName, cols, hosts = {}) {
     if (n && n * 2 > rows) { score[m] += 5; why.push(`${m}: images ${n}/${rows} rows`); }
   }
   const top = Math.max(...MARKETS.map((m) => score[m])), best = MARKETS.filter((m) => score[m] === top);
-  const market = top > 0 && best.length === 1 ? best[0] : '';   // 높은 쪽 하나, 같으면 '' (모름)
+  // 마켓 내부 키는 그 마켓 템플릿에만 있다 → 한 마켓의 키만 있으면 그것이 답 (2026-12-23) — 파일 이름을 바꿨거나 설명에 다른 마켓 이미지가 있어도
+  const market = keyed.length === 1 ? keyed[0] : top > 0 && best.length === 1 ? best[0] : '';   // 높은 쪽 하나, 같으면 '' (모름)
   return { market, score, why };
 }
+/** 고른 마켓플레이스와 다른 마켓의 파일인가 (2026-12-23) → 오류 답 · 맞거나 알 수 없으면 null */
+const wrongMarket = (a, want) => (MARKETS.includes(want) && a.channel && a.channel !== want ? { error: `This is a ${a.channel} file, not a ${want} file`, code: 'wrong_market', selected: want, detected: a.channel } : null);
 const channelGuess = (fileName, cols, hosts) => marketSignals(fileName, cols, hosts).market;
 /** 설명 본문의 이미지 주소가 어느 마켓 것인지 (행 수) */
 function hostCount(descs) {
@@ -412,6 +415,9 @@ router.post('/api/v1/bulk/upload', raw, async (req, res) => {
   catch (e) { return res.status(400).json({ error: e.message, code: fileProblem(buf, fileName) }); }
   let a;
   try { a = analyze(wb, fileName); } catch (e) { return res.status(400).json({ error: e.message }); }
+  // 고른 마켓플레이스(channel)의 파일이 아니면 매칭 · 기록 전에 바로 오류 (2026-12-23)
+  const wm = wrongMarket(a, String(req.query.channel || ''));
+  if (wm) { console.log(`[bulk] upload ${fileName}: wrong market (selected ${wm.selected}, file ${wm.detected} — ${a.channelWhy.why.join(', ')})`); return res.status(400).json(wm); }
   const check = req.query.check === '1' && !!a.cols.desc;
   // Check 는 나라가 있어야 매칭한다 (2026-12-10 운영 — 나라 없이 올리면 모든 행이 「LG.com 에 없는 제품」으로 0개 매칭돼 멈췄다)
   if (req.query.check === '1' && !['th', 'sg'].includes(String(req.query.country || '').toLowerCase())) return res.status(400).json({ error: 'Open Bulk Excel from the hub to choose the country', code: 'country_required' });
@@ -527,7 +533,7 @@ router.post('/api/v1/bulk/build', async (req, res) => {
   const wb = await xlsx.load(up.buf).catch(() => null);
   if (!wb || !wb.sheets.some((s) => s.path === b.sheet)) return res.status(400).json({ error: 'sheet not found' });
   const sheetOut = analyze(wb, up.meta.fileName, { sheet: b.sheet });
-  const bad = await wrongCountry(sheetOut, country);   // 화면을 거치지 않은 요청도 막는다
+  const bad = wrongMarket(sheetOut, b.channel) || await wrongCountry(sheetOut, country);   // 화면을 거치지 않은 요청도 막는다
   if (bad) return res.status(400).json(bad);
   // SKU 번호가 비어 있던 행에 사용자가 넣은 SKU (2026-11-24) — 그 행의 SKU 칸이 정말 비어 있을 때만, SKU 칸(Parent SKU 우선)에 적는다
   const skuCol = sheetOut.cols.parentSku || sheetOut.cols.sku || null;
@@ -912,4 +918,4 @@ async function sendFile(req, res, j, via = {}) {
 }
 router.get('/api/v1/bulk/jobs/:job/file', async (req, res) => sendFile(req, res, await bulkJobs.getJob(req.params.job)));
 
-module.exports = { _uploadTasks: uploadTasks, _restoreTask: restoreTask, _restoreGate: restoreGate, resumeUploads, _running: running, router, sendFile, _logBuild: logBuild, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, marketSignals, HEAD };
+module.exports = { _uploadTasks: uploadTasks, _restoreTask: restoreTask, _restoreGate: restoreGate, resumeUploads, _running: running, router, sendFile, _logBuild: logBuild, analyze, detect, matchRow, skuKeys, addLgUrls, wrongCountry, wrongMarket, marketSignals, HEAD };

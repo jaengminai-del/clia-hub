@@ -64,6 +64,7 @@
         // 다른 마켓플레이스 파일이면 그 칸으로 (비었을 때). 두 칸이 서로 바뀐 것이면 맞바꾼다
         const real = d.channel;
         if (real && real !== s.ch) {
+          if (s.only) return fail(s, o.errText({ code: 'wrong_market', info: { detected: real, selected: s.ch } }));
           if (!chs.includes(real) || fixed(real)) return fail(s, T.isOther(NAME[real] || real));
           const other = slots[real];
           if (other && (other.st === 'ok' || other.st === 'err')) return fail(s, T.isOther(NAME[real]));
@@ -77,9 +78,10 @@
       } catch (x) { if (live(s)) fail(s, o.errText({ code: x.code || 'other', info: x.info, error: x.message, maxMb: x.maxMb, channel: s.ch })); }
     }
     function fail(s, msg) { s.st = 'err'; s.msg = msg; save(); draw(); }
-    function attach(ch, f) {
-      const s = slots[ch] = { ch, name: f.name, st: 'up', pct: 0 };
-      const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(o.home)}&check=1&async=1`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }).then(o.take)
+    // only: 이 칸에 파일 하나만 골랐다 → 그 마켓플레이스 파일이 아니면 오류 (서버가 매칭 전에 바로 답한다). 여러 개를 한꺼번에 놓으면 종류를 보고 칸을 맞춘다
+    function attach(ch, f, only) {
+      const s = slots[ch] = { ch, name: f.name, st: 'up', pct: 0, only };
+      const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(o.home)}&check=1&async=1${only ? '&channel=' + ch : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f }).then(o.take)
         .then((d) => { if (live(s)) { s.id = d.id; save(); } return d; });
       draw();
       read(s, send(), send);
@@ -87,7 +89,7 @@
     // 파일을 여러 개 놓으면 누른 칸부터 빈 칸에 차례로 — 마켓플레이스가 다르면 읽은 뒤에 맞는 칸으로 옮겨진다
     function put(ch, files) {
       const free = [ch, ...chs.filter((c) => c !== ch && !slots[c] && !fixed(c))];
-      [...files].slice(0, free.length).forEach((f, i) => attach(free[i], f));
+      [...files].slice(0, free.length).forEach((f, i) => attach(free[i], f, files.length === 1));
     }
 
     const ICO = '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 3h11l5 5v13H4z"/><path d="M15 3v5h5"/><path d="M12 18v-7M9 14l3-3 3 3"/></svg>';
