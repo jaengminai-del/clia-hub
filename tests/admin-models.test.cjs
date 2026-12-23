@@ -309,6 +309,21 @@ test('one row per model: the main SKU first, other SKUs under it, counts by mode
   assert.deepEqual((await get('&stage=HOLD'))[3], { MDGIFT: [], MDN1: [] });   // 거른 SKU 만
 });
 
+test('sort by a column: the whole list, not one page; blanks last; unknown columns ignored', async (t) => {
+  const { upload, call } = await setup(t, { old: clia('OLD', '2026-10-01'), same: clia('SAME', '2026-11-22') });
+  await upload([row('HOLD', { modelStatus: 'Hidden' }), row('OLD'), row('SAME'), row('NODATE', { aemPublishDate: '' }), row('NEW', { aemPublishDate: '2026-11-01' }), ...Array.from({ length: 60 }, (_, i) => row('Z' + String(i).padStart(2, '0')))], '2026-11-23');
+  const get = async (q) => (await call('/rows?site=TH' + q)).json.rows;
+  const stages = async (q) => [...new Set((await get(q)).map((r) => r.stage))];
+  assert.deepEqual(await stages('&sort=res'), ['UPDATE', 'NEW']);
+  assert.deepEqual(await stages('&sort=res&page=2'), ['NEW', 'SAME', 'HOLD']);
+  assert.deepEqual(await stages('&sort=res&dir=desc'), ['HOLD', 'SAME', 'NEW']);
+  assert.equal((await get('&sort=st&dir=desc'))[0].id, 'MDHOLD');
+  for (const dir of ['', '&dir=desc']) assert.equal((await get('&sort=aq&page=2' + dir)).at(-1).id, 'MDNODATE');
+  assert.equal((await get('&sort=aq'))[0].id, 'MDNEW');
+  const ids = async (q) => (await get(q)).map((r) => r.id);
+  assert.deepEqual(await ids('&sort=constructor'), await ids(''));
+});
+
 test('LG.com info: a page that could not be parsed is not checked yet, and old bad records are read again', async (t) => {
   const { upload, call } = await setup(t);
   await upload([row('A1'), row('A2')], '2026-11-23');

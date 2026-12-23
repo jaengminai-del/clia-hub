@@ -560,6 +560,13 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .clia-hub.clia-admin .lt-pim th.g, .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(1), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(5), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(8), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th:nth-child(9), .clia-hub.clia-admin .lt-pim td:nth-child(3), .clia-hub.clia-admin .lt-pim td:nth-child(7), .clia-hub.clia-admin .lt-pim td:nth-child(10), .clia-hub.clia-admin .lt-pim td:nth-child(11) { border-inline-start: 1px solid var(--clia-gray-200); }   /* 묶음(PIM · LG.com · CLIA · 3P 마켓) 사이 세로선 */
 .clia-hub.clia-admin .lt-pim td:nth-child(n+3), .clia-hub.clia-admin .lt-pim tr:nth-child(2) th { padding-inline: 4px; text-align: center; }   /* SKU 만 왼쪽, 나머지는 가운데 */
 .clia-admin .lt-pim col.k-box { width: 52px; } .clia-admin .lt-pim col.k-c1 { width: 72px; } .clia-admin .lt-pim col.k-st { width: 84px; } .clia-admin .lt-pim col.k-spec { width: 78px; } .clia-admin .lt-pim col.k-aem { width: 68px; } .clia-admin .lt-pim col.k-pim { width: 68px; } .clia-admin .lt-pim col.k-aq { width: 90px; } .clia-admin .lt-pim col.k-pdp { width: 78px; } .clia-admin .lt-pim col.k-res { width: 120px; } .clia-admin .lt-pim col.k-mk { width: 98px; }
+.clia-admin .lt-sort { position: relative; padding: 2px 0; border: 0; background: none; font: inherit; color: inherit; text-align: inherit; cursor: pointer; }   /* 누르면 정렬되는 머리글 */
+.clia-admin .lt-sort::after { content: ''; position: absolute; left: calc(50% - 4px); top: 100%; border: 4px solid transparent; border-top: 5px solid currentColor; border-bottom: 0; opacity: 0; }
+.clia-admin .lt-sort:hover { color: var(--clia-gray-900); }
+.clia-admin .lt-sort:hover::after, .clia-admin .lt-sort:focus-visible::after { opacity: .35; }
+.clia-admin [aria-sort=ascending] .lt-sort, .clia-admin [aria-sort=descending] .lt-sort { color: var(--clia-gray-900); }   /* 굵게 하면 글자 폭이 달라져 자리가 움직인다 — 색만 */
+.clia-admin [aria-sort=ascending] .lt-sort::after, .clia-admin [aria-sort=descending] .lt-sort::after { opacity: 1; }
+.clia-admin [aria-sort=ascending] .lt-sort::after { transform: rotate(180deg); }
 .clia-hub.clia-admin .lt-pim .lt-sub { white-space: normal; }
 .clia-hub.clia-admin .lt-pim td.on { color: var(--clia-ok); font-weight: 600; }
 .clia-hub.clia-admin .lt-pim td.off, .clia-hub.clia-admin .lt-pim td.no { color: var(--clia-gray-500); }
