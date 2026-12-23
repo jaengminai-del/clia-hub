@@ -247,7 +247,7 @@ function summarize(j) {
     n = us.filter((u) => u.every((x) => x.check === 'ok') || u.every((x) => x.check === 'removed')).length; total = us.length; state = n >= total ? 'ready' : 'review';
   }
   else state = 'ready';
-  return { id: j.id, file: upName, by: j.by || (j.createdBy && j.createdBy.name) || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N: total, ...(j.hidden ? { hidden: true } : {}) };
+  return { id: j.id, file: upName, by: j.by || (j.createdBy && j.createdBy.name) || (j.notify && j.notify.email) || '', at: j.at || 0, rows: N, country: countryOf(j), channel: j.channel || '', state, n, N: total, ...(j.group ? { group: j.group } : {}), ...(j.hidden ? { hidden: true } : {}) };
 }
 async function listJobs({ country, channel } = {}) {
   const ids = new Map();   // id → sig (모르면 '')
@@ -1906,9 +1906,10 @@ async function run(j) {
   const texts = new Map();         // row → 설명 칸 내용 (작업 기록에는 넣지 않는다)
   // 같은 제품은 작업 안에서 한 번만 크롤 (단품 행과 여러 묶음의 구성품이 겹칠 수 있다 — 같은 폴더에 두 크롤이 동시에 쓰지 않게)
   const crawlBy = new Map();
+  // since (2026-12-23, 통합 업로드): 마켓플레이스 엑셀을 함께 올리면 같은 제품을 작업마다 다시 크롤했다 — 이 작업을 올릴 무렵(10분 전) 뒤에 다른 작업이 마친 크롤이 있으면 그것을 쓴다
   const crawlOnce = (url, force, onStart) => {   // onStart: 차례가 와서 실제로 크롤을 시작할 때 ('등록 대기' → '가져오는 중')
     if (!crawlBy.has(url)) {
-      const p = crawlSlot(() => { stop(); if (!j.crawlAt) j.crawlAt = Date.now(); if (onStart) onStart(); return cr.crawl(url, { force: !!force, base: j.base, prio: 1, from: fromOf(j) }); }, undefined, { url, j }).then(() => { catalog.invalidate(); });
+      const p = crawlSlot(() => { stop(); if (!j.crawlAt) j.crawlAt = Date.now(); if (onStart) onStart(); return cr.crawl(url, { force: !!force, since: (j.at || 0) / 1000 - (j.check ? 600 : 0), base: j.base, prio: 1, from: fromOf(j) }); }, undefined, { url, j }).then(() => { catalog.invalidate(); });
       p.catch(() => { if (crawlBy.get(url) === p) crawlBy.delete(url); });   // 실패하면 다음 시도가 새로 크롤하게 (시스템 실패 다시 하기 — sysRetry)
       crawlBy.set(url, p);
     }
@@ -2114,6 +2115,7 @@ function start(j) {
       await transact(j, () => persist(j, true));
       await activeList((ids) => ids.filter((x) => x !== j.id)).catch(() => {});
       if (j.status === 'ready') kickRetries(j);
+      if (j.group) await require('./bulk-group').childDone(j).catch((e) => console.warn('[bulk-group]', j.group, e.message));   // 통합 업로드: 메일 한 통 (2026-12-23)
     });
   return j;
 }
@@ -2237,3 +2239,6 @@ module.exports = { _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSe
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlView = crawlView;   // 어드민 시스템 현황
 module.exports.crawlSlot = crawlSlot;   // 크롤 줄 — 어드민 제품 등록하기(admin-imports.js)도 같은 줄을 쓴다: 벌크와 합쳐 LG.com 에 동시 CRAWL_CONC 개까지 (2026-12-03)
+// 통합 벌크 업로드 (bulk-group.js, 2026-12-23): 묶음 id 도 작업 id 처럼 — 위 함수들을 감싼다. 내보내는 것을 모두 적은 뒤 맨 끝에
+Object.assign(module.exports, { _regProgress: regProgress, _units: units, _skipped: skipped, _noDecision: noDecision, _reviewLeft: reviewLeft, _buOf: buOf, _BUS: BUS });
+require('./bulk-group').attach(module.exports);

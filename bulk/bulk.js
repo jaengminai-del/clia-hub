@@ -66,8 +66,9 @@
   const GRPS = { MS: ['TV', 'Audio', 'Other'], IT: ['Monitor', 'Laptop', 'Projector'], HS: ['Fridge', 'Washer', 'Dryer', 'Vacuum', 'Dishwasher', 'Cooking', 'Styler', 'Other'], ES: ['AC', 'Purifier', 'Dehumidifier'] };
   const grpName = (g) => (T.grp || TX.en.grp)[g] || g;
   const CH0 = ['shopee', 'lazada', 'tiktok'].includes(qs.get('channel')) ? qs.get('channel') : '';
-  const chName = (c) => (c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
-  const S = { tab: 'all', q: '', last: null, mis: '', data: null, channel: CH0, ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
+  const ALL = qs.get('channel') === 'all' && !!window.BulkUni;   // 통합 벌크 업로드 (2026-12-23, bulk-uni.js): 마켓플레이스 파일을 한 화면에
+  const chName = (c) => (c === 'multi' || c === 'all' ? window.BulkUni.tx(L).all : c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
+  const S = { tab: 'all', q: '', last: null, data: null, channel: CH0 || (ALL ? 'all' : ''), ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
   const act = () => S.ok.concat(S.reg.filter((r) => S.regOn || S.own[r.row]));
   // 매칭 불가 = CLIA 가 건드리지 않는 행: 제품을 못 정한 행 + (등록을 켜지 않았으면) CLIA 에 없는 행
   const noMatch = () => S.skip.concat(S.regOn ? [] : S.reg.filter((r) => !S.own[r.row]).map((r) => ({ ...r, why: 'rReg' })));
@@ -129,15 +130,31 @@
     $('ef').textContent = (extra && extra.fileName) || '';
     $('ecard').classList.remove('hidden');
   }
+  // 다른 마켓플레이스의 파일 (2026-12-23): 무엇을 올렸고 무엇을 올려야 하는지. 예전의 「그래도 이 방식으로 채우기」 는 없앴다
+  const wmText = (x, sel) => [t('wmT', chName(x.detected)), t('wmB', chName(x.selected || sel))];
+  function wrongMarket(x, fileName) {
+    const [title, body] = wmText(x, CH0);
+    show('s1'); $('et').textContent = title; $('eb').textContent = body; $('ef').textContent = fileName || ''; $('ecard').classList.remove('hidden');
+  }
+  // 통합 화면의 칸 안에 보일 한 줄 (2026-12-23)
+  function errText({ code, info, error, maxMb, channel }) {
+    if (code === 'wrong_country') return wcText(info || {}, chName(channel)).join(' — ');
+    if (code === 'wrong_market') return wmText(info || {}, channel).join(' — ');
+    const [title, body] = T['e_' + code] || TX.en['e_' + code] || T.e_other;
+    return [title.replace('{n}', maxMb || 40), body || error || ''].filter(Boolean).join(' — ');
+  }
   // 고른 나라와 다른 엑셀 (bulk-country.js): 왜 그렇게 봤는지 + 고른 나라의 템플릿을 올리라는 안내
-  function wrongCountry(d, fileName) {
-    const ch = S.channel ? chName(S.channel) : 'Shopee / Lazada';
+  function wcText(d, ch) {
     const det = d.detected === 'other' ? '' : cName(d.detected);
     const why = d.by === 'history' ? t('wcHist', d.n, d.all, det) : d.by === 'sku' ? t('wcSku', d.n, det, d.ex || '')
       : d.detected === 'other' ? t('wcNotThai', d.n, d.all) : t('wcThai', d.n, d.all);
+    return [det ? t('wcT', det) : t('wcNotThT'), why + ' ' + t('wcTail', cName(home), ch)];
+  }
+  function wrongCountry(d, fileName) {
+    const [title, body] = wcText(d, S.channel ? chName(S.channel) : 'Shopee / Lazada');
     show('s1');
-    $('et').textContent = det ? t('wcT', det) : t('wcNotThT');
-    $('eb').textContent = why + ' ' + t('wcTail', cName(home), ch);
+    $('et').textContent = title;
+    $('eb').textContent = body;
     $('ef').textContent = fileName || '';
     $('ecard').classList.remove('hidden');
   }
@@ -152,12 +169,13 @@
   const POLL_GRACE = 120 * 1000;
   // 이름은 pollUpload (2026-12-23): 아래 작업 진행 조회 poll(j) 와 같은 이름이라 뒤 선언이 이 함수를 덮어써,
   //   Check 업로드가 모두 "Cannot read properties of null (reading 'cols')" 로 끝났다
-  async function pollUpload(d, send) {
+  //   ui (2026-12-23): 통합 화면은 칸마다 따로 보인다 — { progress(p), note(k) }
+  async function pollUpload(d, send, ui) {
     let lostAt = 0, reUp = 0;
-    const note = (k) => { $('pnote').textContent = k ? t(k) : ''; $('pnote').hidden = !k; };
+    const note = ui ? ui.note : (k) => { $('pnote').textContent = k ? t(k) : ''; $('pnote').hidden = !k; };
     note('');
     while (d && d.pending) {
-      progress(d.progress);
+      (ui ? ui.progress : progress)(d.progress);
       await sleep(lostAt ? 3000 : 1000);
       try { d = await fetch(`/api/v1/bulk/upload/${encodeURIComponent(d.id)}`).then(take); if (lostAt) { lostAt = 0; note(reUp ? 'reUp' : ''); } }
       catch (e) {
@@ -177,8 +195,8 @@
     await sleep(Math.max(0, 2000 - (Date.now() - t0)));
     if (!d.looksLikeMarket) return fail('notMarket', { fileName });
     if (!d.rows.length) return fail('noRows', { fileName });
-    S.mis = CH0 && d.channel && d.channel !== CH0 ? d.channel : '';
-    S.channel = S.mis ? '' : (CH0 || d.channel || '');
+    if (CH0 && d.channel && d.channel !== CH0) return wrongMarket({ detected: d.channel }, fileName || d.fileName);
+    S.channel = CH0 || d.channel || '';
     chTag();
     Object.assign(S, { job: null, checkOff: false, q: '', last: null, regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, force: new Set(), redo: new Set(), ack: new Set() });
     $('q').value = '';
@@ -193,7 +211,7 @@
     const t0 = Date.now();
     progress(null);
     // Check: 서버가 파일을 받자마자 답하고(async=1), 매칭 진행은 따로 조회한다 (2026-11-30) — 예전처럼 한 요청으로 몇 분 기다리지 않는다
-    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
+    const send = () => fetch(`/api/v1/bulk/upload?name=${encodeURIComponent(f.name)}&country=${encodeURIComponent(home)}${CHECK ? '&check=1&async=1' : ''}${CH0 ? '&channel=' + CH0 : ''}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: f })
       .then(take);
     const req = send();
     $('pnote').hidden = true;
@@ -205,6 +223,7 @@
       await opened(d, f.name, t0);
     } catch (e) {
       if (e.code === 'wrong_country') return wrongCountry(e.info || {}, f.name);
+      if (e.code === 'wrong_market') return wrongMarket(e.info || {}, f.name);
       if (e.code === 'country_required') return location.replace(`/clia/?lang=${encodeURIComponent(L)}`);   // 나라를 모르면 허브에서 법인을 고르고 연다
       fail(e.code || 'other', { maxMb: e.maxMb, error: e.message, fileName: f.name });
     }
@@ -287,20 +306,7 @@
       d.rows.forEach((r) => r.candidates.forEach((s) => { const c = d.products[s] && d.products[s].country; if (c) cnt[c] = (cnt[c] || 0) + 1; }));
       home = (Object.entries(cnt).sort((a, b) => b[1] - a[1])[0] || [''])[0];
     }
-    S.ok = []; S.reg = []; S.skip = [];
-    for (const r of d.rows) {
-      let c = r.candidates.map((s) => d.products[s]).filter(Boolean);
-      if (home) c = c.filter((p) => p.country === home);
-      const own = S.own[r.row];
-      if (r.bundle && r.bundleParts) (r.bundleParts.some((x) => x.register) ? S.reg : S.ok).push({ ...r, kind: 'bundle', p: bundleP(r) });
-      else if (r.bundle) S.skip.push({ ...r, why: 'rBundle' });
-      else if (c.length === 1) S.ok.push({ ...r, p: c[0], kind: 'clia' });
-      else if (c.length > 1) { const pk = c.find((p) => p.slug === S.pick[r.row]) || giftMain(r, c); if (pk) S.ok.push({ ...r, p: pk, kind: 'clia', gift: !S.pick[r.row] }); else S.skip.push({ ...r, why: 'rMulti' }); }
-      // 'SKU 번호가 비어 있음' 행을 여기서 주소로 해결했으면 SKU 번호도 넣어야 끝 (상품명으로 자동으로 찾은 행 · 예전 작업은 그대로)
-      else if (own && S.fixed[r.row] && !r.lg && !hasSku(r) && !S.skuIn[r.row]) S.skip.push({ ...r, why: 'rNone', half: own });
-      else if (own || r.lg) S.reg.push({ ...r, kind: 'new', p: newP(r, own || r.lg) });
-      else S.skip.push({ ...r, why: 'rNone' });
-    }
+    Object.assign(S, splitRows(d, S));
     if (fresh) S.sel = new Set(S.ok.map((r) => r.row).concat(S.reg.map((r) => r.row)));
     if (fresh && CHECK && !S.checkOff) {   // Check: 목록 대신 준비 › Check. 설명 칸을 못 찾은 파일이면 예전 흐름으로
       show('s2');
@@ -311,13 +317,30 @@
     show('s3');
     render(fresh);
   }
+  /** 행 나누기 → { ok, reg, skip }. st: 사람이 고친 것 (own · pick · fixed · skuIn) */
+  function splitRows(d, st) {
+    const out = { ok: [], reg: [], skip: [] };
+    for (const r of d.rows) {
+      let c = r.candidates.map((s) => d.products[s]).filter(Boolean);
+      if (home) c = c.filter((p) => p.country === home);
+      const own = st.own[r.row];
+      if (r.bundle && r.bundleParts) (r.bundleParts.some((x) => x.register) ? out.reg : out.ok).push({ ...r, kind: 'bundle', p: bundleP(r) });
+      else if (r.bundle) out.skip.push({ ...r, why: 'rBundle' });
+      else if (c.length === 1) out.ok.push({ ...r, p: c[0], kind: 'clia' });
+      else if (c.length > 1) { const pk = c.find((p) => p.slug === st.pick[r.row]) || giftMain(r, c); if (pk) out.ok.push({ ...r, p: pk, kind: 'clia', gift: !st.pick[r.row] }); else out.skip.push({ ...r, why: 'rMulti' }); }
+      // 'SKU 번호가 비어 있음' 행을 여기서 주소로 해결했으면 SKU 번호도 넣어야 끝 (상품명으로 자동으로 찾은 행 · 예전 작업은 그대로)
+      else if (own && st.fixed[r.row] && !r.lg && !hasSku(r) && !st.skuIn[r.row]) out.skip.push({ ...r, why: 'rNone', half: own });
+      else if (own || r.lg) out.reg.push({ ...r, kind: 'new', p: newP(r, own || r.lg) });
+      else out.skip.push({ ...r, why: 'rNone' });
+    }
+    return out;
+  }
 
   $('descSel').onchange = async () => {
     const v = +$('descSel').value;
     if (!v) return;
     try { setData(await api('/api/v1/bulk/analyze', { id: S.data.id, sheet: S.data.sheet, cols: { desc: v }, country: home }), false); } catch (e) { alert(e.message); }
   };
-  $('askMis').onclick = (e) => { const c = e.target.closest('button'); if (c && c.dataset.ch && !S.busy) { S.channel = c.dataset.ch; chTag(); render(); } };
   $('askCh').onclick = (e) => { const c = e.target.dataset && e.target.dataset.ch; if (c) { S.channel = c; chTag(); render(); } };
 
   // ── 확인 필요 ──
@@ -373,13 +396,7 @@
   }
   function render(animate) {
     const d = S.data;
-    $('askCh').classList.toggle('hidden', !!S.channel || !!S.mis);
-    $('askMis').classList.toggle('hidden', !S.mis || !!S.channel);
-    if (S.mis) {
-      $('misT').textContent = t('misT', chName(S.mis), chName(CH0)); $('misB').textContent = t('misB');
-      $('misA').textContent = t('useAs', chName(S.mis)); $('misA').dataset.ch = S.mis;
-      $('misB2').textContent = t('useAs', chName(CH0)); $('misB2').dataset.ch = CH0;
-    }
+    $('askCh').classList.toggle('hidden', !!S.channel);
     const rows = act();
     // CLIA 에 없지만 같은 나라 LG.com 에 있는 상품 → 한 줄 + 버튼 하나 (켜면 등록하고 함께 채운다)
     const nReg = S.reg.filter((r) => !S.own[r.row]).length;
@@ -1063,7 +1080,7 @@
     try {
       const j = await api(jobUrl(id));
       if (!home && j.country) home = j.country;   // 메일 링크(나라 없이 열림): 작업의 나라로 맞춘다
-      if (!S.channel) S.channel = j.channel;
+      if (!S.channel || j.group) S.channel = j.channel;
       chTag();
       // Check 로 만든 작업을 check=1 없이 열었으면 (주소를 직접 고쳤거나 옛 링크) 같은 주소의 새 흐름으로 — 예전 화면은 이 작업의 승인 · 받기 규칙을 모른다 (2026-12-10)
       if (j.check && !CHECK && window.BulkCheck) { const u = new URL(location.href); u.searchParams.set('check', '1'); location.replace(u); return; }
@@ -1099,22 +1116,31 @@
       } catch (e) { fail('other', { error: e.message }); }
     })();
   } else if (/^[0-9a-f]{16}$/.test(qs.get('job') || '')) resume(qs.get('job'));
+  else if (ALL) unified();
   else if (/^[0-9a-f]{16}$/.test(qs.get('upload') || '')) reopen(qs.get('upload'));
   else {
     pastUploads();
+  }
+  // 통합 벌크 업로드 (2026-12-23): 칸 셋 · ?add=<묶음 id> 면 그 묶음에 하나 더
+  async function unified() {
+    $('drop').classList.add('hidden');
+    let group = null; const add = qs.get('add') || '';
+    if (/^[0-9a-f]{16}$/.test(add)) { try { const j = await api(jobUrl(add)); if (j.group) group = j; } catch (_) {} }
+    BulkUni.start({ core: core(), home, L, t, esc, api, take, poll: pollUpload, split: (d) => splitRows({ ...d, rows: d.rows }, { own: {}, pick: {}, fixed: {}, skuIn: {} }), errText, group });
+    if (!group) pastUploads();
   }
   // 지난 업로드 (2026-12-09 장혁 B 확정): 첨부 영역 아래 전체 폭 목록 — 그 나라 · 채널의 모든 벌크 작업 (서버 목록 — 브라우저마다 같다).
   //   최근 10개 + More, 누르면 그 작업 (?job=). 0개면 숨김. 공유 · Fix 링크엔 없다
   // 숨기기 (2026-12-11 장혁님 — 테스트 작업 정리): 관리자에게만 줄마다 Hide · 「Hidden N」 토글(숨긴 것만 보기 → Show). 목록 · 개수에서만 빠지고 작업 · 링크 · 기록은 그대로
   async function pastUploads() {
-    if (!home || !CH0) return;
-    let r; try { r = await api(`/api/v1/bulk/jobs?country=${encodeURIComponent(home)}&channel=${CH0}${pastHid ? '&hidden=1' : ''}`); } catch (_) { return; }
+    if (!home || !(CH0 || ALL)) return;
+    let r; try { r = await api(`/api/v1/bulk/jobs?country=${encodeURIComponent(home)}&channel=${CH0 || 'all'}${pastHid ? '&hidden=1' : ''}`); } catch (_) { return; }
     const list = (r && r.jobs) || [], admin = r && typeof r.hidden === 'number', hidN = admin ? r.hidden : 0;
     if (!pastHid && !list.length && !hidN) { $('past').classList.add('hidden'); $('s1').classList.remove('has-past'); return; }
     if (!$('s1') || $('s1').classList.contains('hidden')) return;
     const fmt = new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const st = (x) => x.state === 'prep' ? t('ps_prep', x.n, x.N) : x.state === 'review' ? t('ps_review', x.n, x.N) : t('ps_' + x.state);
-    const row = (x) => `<div class="pu-r"><button class="pu-it" type="button" data-id="${esc(x.id)}"><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>${admin ? `<button class="clia-btn pu-x" type="button" data-hide="${esc(x.id)}">${esc(t(pastHid ? 'pastShow' : 'pastHide'))}</button>` : ''}</div>`;
+    const row = (x) => `<div class="pu-r"><button class="pu-it" type="button" data-id="${esc(x.group || x.id)}"${x.group ? ' data-all="1"' : ''}><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>${admin ? `<button class="clia-btn pu-x" type="button" data-hide="${esc(x.id)}">${esc(t(pastHid ? 'pastShow' : 'pastHide'))}</button>` : ''}</div>`;
     const FIRST = 10;
     $('pastT').textContent = t('past');
     $('pastN').textContent = String(pastHid ? hidN : (r.total || list.length));
@@ -1135,7 +1161,7 @@
         if (pastHid && hidN <= 1) pastHid = false;
         return pastUploads();
       }
-      const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); location.assign(u.toString());   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+      const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); if (b.dataset.all) u.searchParams.set('channel', 'all');   /* 통합 업로드에 들어 있는 작업은 그 묶음으로 */ location.assign(u.toString());   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
     };
     $('past').classList.remove('hidden');
     $('s1').classList.add('has-past');

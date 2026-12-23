@@ -119,8 +119,12 @@ const parse = (fp) => {
   for (const line of txt.split('\n')) { if (!line.trim()) continue; try { out.push(JSON.parse(line)); } catch (_) {} }
   return out;
 };
-/** 새것부터 */
-async function forJob(job, { row, slug, limit = 200 } = {}) {
+/** 새것부터. 통합 업로드 묶음(bulk-group.js, 2026-12-23)이면 그 작업들의 기록을 합쳐서 */
+async function forJob(job, opt = {}) {
+  const G = require('./bulk-group');
+  return (G.isGid(job) && (await G.events(job, opt, ofJob))) || ofJob(job, opt);
+}
+async function ofJob(job, { row, slug, limit = 200 } = {}) {
   if (!jobOk(job)) return [];
   await restoreJob(job);
   let evs = parse(jobFile(job));

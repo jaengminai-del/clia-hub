@@ -102,6 +102,7 @@ const ROUTES = [
   ['GET', '/api/v1/bulk/classify', 'bulk.run'], ['GET', '/api/v1/bulk/estimate', 'bulk.run'], ['GET', '/api/v1/bulk/match-sku', 'bulk.run', 'q'],
   ['POST', '/api/v1/bulk/upload', 'bulk.run', 'body'], ['GET', '/api/v1/bulk/upload/:id', 'bulk.run'],
   ['POST', '/api/v1/bulk/analyze', 'bulk.run', 'body'], ['POST', '/api/v1/bulk/build', 'bulk.run', 'body'],
+  ['POST', '/api/v1/bulk/groups', 'bulk.run', 'body'], ['POST', '/api/v1/bulk/jobs/:job/parts', 'bulk.run', 'job'],   // 통합 벌크 업로드 (bulk-group.js, 2026-12-23)
   ['GET', '/api/v1/bulk/jobs', 'bulk.view', 'q'],   // 지난 업로드 목록 (?country=&channel=)
   ['GET', '/api/v1/bulk/jobs/:job', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/cell', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/texts', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/lg', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/asis', 'bulk.view', 'job'],
   ['GET', '/api/v1/bulk/jobs/:job/file', 'bulk.download', 'job'], ['POST', '/api/v1/bulk/jobs/:job/hide', 'accounts', 'job'],   // 지난 업로드 숨기기 — 관리자만 (2026-12-11)
