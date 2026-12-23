@@ -628,6 +628,10 @@ button.eb { cursor: pointer; }
 /* 빠진 이미지(접혀 없어짐): 칸이 아니라 '여기에 들어가야 함' 굵은 선 — 사람 눈에 보이는 그대로 */
 .dk-card .dk-bad.gone { height: 0; min-height: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .dk-card .dk-bad.gone::before { content: ''; position: absolute; left: -2px; right: -2px; top: -5px; height: 10px; border-radius: 5px; background: var(--clia-heritage); box-shadow: 0 0 0 3px #fff, 0 4px 12px rgba(165,0,52,.35); }
+/* 엑셀에 안 들어가는 장 (2026-12-23): 띠는 그 부분을 지나는 동안 위에 붙어 있다 · 그림은 흐리게 */
+.ck-cut-h { position: sticky; top: 0; z-index: 3; padding: 10px 12px; background: var(--clia-heritage); color: #fff; font-size: 16px; font-weight: 700; line-height: 1.3; text-align: center; }
+.ck-cut-i { border: 3px dashed var(--clia-heritage); border-top: 0; }
+.ck-cut-i img { display: block; width: 100%; height: auto; min-height: 120px; opacity: .4; }
 .dk-card .dk-bad:not(.dk-cur), .dk-cmp img[hidden] { visibility: hidden; }
 .dk-card:not(.dk-prob) .dk-bad, .dk-card:not(.dk-prob) .dk-pbs { display: none; }
 /* 비교 칸: 카드 옆 lg.com 원본 — 꼭지가 표시 선을 가리킴 */
