@@ -1057,3 +1057,49 @@ img.cp-sk:not(.ok) { background: linear-gradient(90deg, var(--clia-gray-100) 0%,
 .clia-admin .clia-modal-box.wide .ba-wrap { max-height: calc(100vh - 330px); }
 .clia-admin #mW > div { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; }
 .clia-admin #mW > div[hidden] { display: none; }
+
+/* ── 시스템 현황 (2026-12-23, /admin/system/) ── 연결 상태 한 줄 · 남은 크롤과 작업 · 크롤 순서 · 로그. 색은 위의 이름만 쓴다 */
+.sy-strip { display: flex; flex-wrap: wrap; gap: 12px 28px; padding: 14px 24px; margin-bottom: 16px; min-height: 22px; font-size: 14px; color: var(--clia-gray-900); }
+.sy-strip > span { display: inline-flex; align-items: center; gap: 8px; }
+.sy-strip small, .sy-row small, .sy-jobs small { font-size: 13px; color: var(--clia-gray-500); }
+.sy-strip .clia-warn { flex-basis: 100%; box-sizing: border-box; }
+.sy-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; align-items: start; }
+.sy-card { padding: 20px 24px; margin-bottom: 16px; }
+.sy-card h3, .sy-h { margin: 0; font-size: 15px; font-weight: 700; color: var(--clia-gray-900); }
+.sy-h { padding: 20px 24px 8px; }
+.sy-top { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 14px; color: var(--clia-gray-700); }
+.sy-top b { font-size: 36px; line-height: 1; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; }
+.sy-top small { margin-inline-start: 4px; font-size: 15px; font-weight: 600; }
+.sy-bar { height: 6px; border-radius: 999px; background: var(--clia-gray-200); overflow: hidden; }
+.sy-bar i { display: block; height: 100%; border-radius: 999px; background: var(--clia-gray-900); }
+.sy-top + .sy-bar { height: 8px; margin-top: 14px; }
+.sy-kv { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 12px; font-size: 13px; color: var(--clia-gray-500); }
+.sy-kv b { margin-inline-start: 4px; font-weight: 600; color: var(--clia-gray-900); font-variant-numeric: tabular-nums; }
+.sy-kv b.bad { color: var(--clia-warn); }
+.sy-jobs { margin-top: 20px; border-top: 1px solid var(--clia-gray-200); }
+.sy-jobs > div { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 80px 116px; gap: 16px; align-items: center; padding: 12px 0; font-size: 14px; border-top: 1px solid var(--clia-gray-100); }
+.sy-jobs > div:first-child { border-top: 0; }
+.sy-jobs > div:last-child { padding-bottom: 0; }
+.sy-jobs b { display: block; font-weight: 600; color: var(--clia-gray-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sy-jobs .n { text-align: end; font-variant-numeric: tabular-nums; color: var(--clia-gray-900); }
+.sy-jobs .q { text-align: end; font-size: 13px; color: var(--clia-gray-500); }
+.sy-tb { overflow-x: auto; }
+.sy-tb .lt { width: 100%; }
+.sy-tb .lt td { height: 28px; font-size: 14px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sy-tb .lt th { white-space: nowrap; }
+.sy-tb .lt .sy-n { width: 56px; }
+.sy-tb .lt .sy-p { width: 220px; }
+.sy-tb .sy-bar { margin-top: 6px; }
+.sy-more { padding: 14px 24px; font-size: 13px; color: var(--clia-gray-500); }
+.sy-lh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.sy-lh .clia-select { width: auto; height: 36px; padding-block: 0; font-size: 13px; }
+.sy-log { max-height: 760px; overflow-y: auto; }
+.sy-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--clia-gray-200); font-size: 14px; line-height: 1.4; color: var(--clia-gray-900); }
+.sy-row:first-child { padding-top: 0; border-top: 0; }
+.sy-row:last-child { padding-bottom: 0; }
+.sy-row small { display: block; overflow-wrap: anywhere; }
+.sy-row > span:first-child { min-width: 0; }
+.sy-up { font-size: 13px; color: var(--clia-gray-500); }
+.sy-none { padding: 4px 0; font-size: 14px; color: var(--clia-gray-500); }
+@media (max-width: 1100px) { .sy-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .sy-jobs > div { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; } .sy-jobs .sy-bar { grid-column: 1 / -1; grid-row: 2; } .sy-jobs span:empty { display: none; } .sy-jobs .q { grid-column: 1 / -1; } }

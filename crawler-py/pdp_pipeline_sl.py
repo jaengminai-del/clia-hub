@@ -32,6 +32,7 @@ from typing import List, Optional
 import requests
 import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14)
 lg_rate.install()
+import svc_note   # admin System status: how Gemini calls ended
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from PIL import Image
@@ -548,6 +549,7 @@ def run_gemini(md: str, pc_tiles: List[Path]) -> dict:
     from google.genai import types
     import time
     print(f"→ [Step4] Gemini({GEMINI_MODEL}) 멀티모달 분석... (PC 타일 {len(pc_tiles)}장)")
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
 
     contents = [ANALYSIS_PROMPT, "\n\n=== [PC 스크린샷 타일] (상단→하단) ==="]
@@ -646,6 +648,7 @@ def run_qa(result: dict, pc_tiles: List[Path]) -> dict:
             QAReport, label="qa", max_tokens=32000)
         print(f"   ✓ QA 점수 {qa.get('match_score')}점 | 이슈 {len(qa.get('issues', []))}건")
         return qa
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
     contents = [QA_PROMPT, "\n=== [PC 스크린샷 타일] (상단→하단) ==="]
     for fp in pc_tiles:
@@ -722,6 +725,7 @@ def run_correction(result: dict, qa: dict, md: str, pc_tiles: List[Path]) -> dic
              "\n=== [QA 이슈 목록] ===\n" + json.dumps(qa.get("issues", []), ensure_ascii=False),
              "\n=== [참고: 전처리 마크다운 (URL/원문 소스)] ===\n" + md],
             FinalPDPData, label="correction")
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
     contents = [CORRECTION_PROMPT, "\n=== [PC 스크린샷 타일] (상단→하단) ==="]
     for fp in pc_tiles:
@@ -816,6 +820,7 @@ def run_mirror_qa(mirror: dict, pc_tiles: List[Path]) -> dict:
             [MIRROR_QA_PROMPT, "\n=== [PC 스크린샷 타일] (상단→하단) ===", *pc_tiles,
              "\n=== [mirror 섹션 레이아웃] ===\n" + _mirror_qa_view(mirror)],
             MirrorQAReport, label="mirror_qa", max_tokens=32000)
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
     contents = [MIRROR_QA_PROMPT, "\n=== [PC 스크린샷 타일] (상단→하단) ==="]
     for fp in pc_tiles:

@@ -304,6 +304,8 @@ def _ask_gemini(ask: str, model: str, key: str) -> dict:
     import time
     from google import genai
     from google.genai import types
+    import svc_note
+    svc_note.watch_gemini()   # admin System status
     client = genai.Client(api_key=key)
     for attempt in range(1, 4):
         try:

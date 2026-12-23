@@ -9,14 +9,14 @@
    언어: 영어(기본) · 한국어만 — 다른 lang 값은 영어로. 머리의 언어 알약(허브와 같은 .tb-corp.has-lang)을 누르면 바뀐다. */
 (function () {
   const TX = {
-    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Register products', competitors: 'Competitor content', hub: 'Back to CLIA', menu: 'Admin menu', lang: 'Language' },
-    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 등록하기', competitors: '경쟁사 콘텐츠', hub: 'CLIA로 돌아가기', menu: '어드민 메뉴', lang: '언어' },
+    en: { accounts: 'Accounts', mails: 'Account emails', imports: 'Register products', competitors: 'Competitor content', system: 'System status', hub: 'Back to CLIA', menu: 'Admin menu', lang: 'Language' },
+    ko: { accounts: '계정 관리', mails: '계정 메일', imports: '제품 등록하기', competitors: '경쟁사 콘텐츠', system: '시스템 현황', hub: 'CLIA로 돌아가기', menu: '어드민 메뉴', lang: '언어' },
   };
   // 다섯 언어를 쓰는 화면만 (2026-12-10 장혁님: 경쟁사 콘텐츠 — mount({ langs: ['en','ko','th','de','ar'] })). 다른 어드민 화면은 영어 · 한국어 그대로
   const TX_MORE = {
-    th: { accounts: 'บัญชี', mails: 'อีเมลบัญชี', imports: 'ลงทะเบียนสินค้า', competitors: 'คอนเทนต์คู่แข่ง', hub: 'กลับไปที่ CLIA', menu: 'เมนูผู้ดูแล', lang: 'ภาษา' },
-    de: { accounts: 'Konten', mails: 'Konto-E-Mails', imports: 'Produkte registrieren', competitors: 'Wettbewerber-Content', hub: 'Zurück zu CLIA', menu: 'Admin-Menü', lang: 'Sprache' },
-    ar: { accounts: 'الحسابات', mails: 'رسائل الحسابات', imports: 'تسجيل المنتجات', competitors: 'محتوى المنافسين', hub: 'العودة إلى CLIA', menu: 'قائمة الإدارة', lang: 'اللغة' },
+    th: { accounts: 'บัญชี', mails: 'อีเมลบัญชี', imports: 'ลงทะเบียนสินค้า', competitors: 'คอนเทนต์คู่แข่ง', system: 'สถานะระบบ', hub: 'กลับไปที่ CLIA', menu: 'เมนูผู้ดูแล', lang: 'ภาษา' },
+    de: { accounts: 'Konten', mails: 'Konto-E-Mails', imports: 'Produkte registrieren', competitors: 'Wettbewerber-Content', system: 'Systemstatus', hub: 'Zurück zu CLIA', menu: 'Admin-Menü', lang: 'Sprache' },
+    ar: { accounts: 'الحسابات', mails: 'رسائل الحسابات', imports: 'تسجيل المنتجات', competitors: 'محتوى المنافسين', system: 'حالة النظام', hub: 'العودة إلى CLIA', menu: 'قائمة الإدارة', lang: 'اللغة' },
   };
   const LANG_NAMES = { en: 'EN', ko: '한국어', th: 'ไทย', de: 'DE', ar: 'العربية' };
   const ICON = {
@@ -24,10 +24,11 @@
     mails: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
     imports: '<path d="M12 15V4m0 0-4 4m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
     competitors: '<rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/>',
+    system: '<path d="M3 12h4l3-8 4 16 3-8h4"/>',
     hub: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',
   };
   // [id, 주소] — 레일 위쪽에 차례로. "CLIA로 돌아가기"는 레일 아래쪽
-  const NAV = [['accounts', '/admin/accounts/'], ['mails', '/admin/accounts/mails.html'], ['imports', '/admin/products/'], ['competitors', '/admin/competitors/']];   // 제품 등록하기 (admin-imports.js) · 경쟁사 콘텐츠 (admin-competitors.js)
+  const NAV = [['accounts', '/admin/accounts/'], ['mails', '/admin/accounts/mails.html'], ['imports', '/admin/products/'], ['competitors', '/admin/competitors/'], ['system', '/admin/system/']];   // 제품 등록하기 (admin-imports.js) · 경쟁사 콘텐츠 (admin-competitors.js) · 시스템 현황 (system-status.js)
   const LANGS = { en: 'EN', ko: '한국어' };   // 어드민 화면은 영어 · 한국어만 (2026-12-03). 받는 사람에게 가는 메일은 다섯 언어 그대로
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k] || ''}</svg>`;

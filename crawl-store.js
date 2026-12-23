@@ -67,6 +67,13 @@ function client() {
     const { S3Client } = require('@aws-sdk/client-s3');
     const { bucket, ...opts } = config();
     _client = new S3Client(opts);
+    // 어드민 시스템 현황: 저장소를 실제로 쓴 결과 (없는 파일을 물은 404 는 정상)
+    const send = _client.send.bind(_client), note = (ok, why) => require('./system-status').note('storage', ok, why);
+    _client.send = (...a) => {
+      const p = send(...a);
+      if (p && p.then) p.then(() => note(true), (e) => { const st = e && e.$metadata && e.$metadata.httpStatusCode; note(st === 404 || (e && e.name) === 'NoSuchKey', st || (e && e.name)); });
+      return p;
+    };
   }
   return _client;
 }

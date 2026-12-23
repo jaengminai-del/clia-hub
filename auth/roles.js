@@ -95,6 +95,7 @@ const ROUTES = [
   ['POST', '/api/v1/lg-proxy', 'public'], ['GET', '/api/v1/lg-proxy/stats', 'public'],   // 배너 디자이너 — 로그인 대신 서비스 토큰(LG_PROXY_TOKEN)을 lg-proxy.js 가 본다 (2026-12-15)
   // 줄 서기 · 돌려주기는 주소 안에서 막는다 (127.0.0.1 파이썬 · 또는 LG_GATE_TOKEN 이 맞는 다른 CLIA 프로세스 — 스테이징 · 재배포 중 이전 서버, 2026-12-19). 로그인 쿠키가 없다
   ['POST', '/api/v1/lg-slot', 'public'], ['POST', '/api/v1/lg-slot/done', 'public'],
+  ['*', '/api/v1/svc-note', 'accounts'],   // 서버가 띄운 파이썬만 (127.0.0.1 + 내부 머리 = system) — system-status.js
   ['*', '/api/v1/lg-slot', 'accounts'], ['*', '/api/v1/lg-slot/*', 'accounts'], ['GET', '/api/v1/precrawl/stats', 'accounts'],   // lg.com 속도 상한 줄 — 서버가 띄운 파이썬만(127.0.0.1 + 내부 머리 = system). 사람에게는 관리자 (2026-12-14, lg-rate.js)
   // ── 벌크 ──
   ['GET', '/api/v1/bulk/config', 'user'],

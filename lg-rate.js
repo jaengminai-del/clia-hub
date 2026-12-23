@@ -164,6 +164,7 @@ async function egressLine(why) {
 /** 이 서버가 보낸 요청의 결과 (다른 서버가 맡긴 자리는 부르지 않는다 — 출구 IP 가 다르다) */
 function sawStatus(status, url) {
   const s = Number(status) || 0;
+  if (s) require('./system-status').lgSeen(s, s === 403 || s === 429 ? blockLog.n + 1 : 0);   // 어드민 시스템 현황
   if (s !== 403 && s !== 429) { if (s >= 200 && s < 500) { blockLog.n = 0; blockLog.urls.length = 0; } return null; }   // 404 도 lg.com 에 닿은 것 — 막힘이 아니다
   blockLog.n++;
   blockLog.urls.push(`${s} ${url ? plainUrl(url) : '(주소 모름)'}`); if (blockLog.urls.length > BLOCK_SAY) blockLog.urls.shift();
@@ -419,4 +420,4 @@ function gateAllowed(req) {
   if (!tok || !got || tok.length !== got.length) return false;
   return require('crypto').timingSafeEqual(Buffer.from(tok), Buffer.from(got));
 }
-module.exports = { _minuteLine: minuteLine, _egress: egress, _sawStatus: sawStatus, _egressLine: egressLine, UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };
+module.exports = { blockedStreak: () => blockLog.n, _minuteLine: minuteLine, _egress: egress, _sawStatus: sawStatus, _egressLine: egressLine, UA, HELD, LOW, HIGH, botUa, isLgHost, acquire, acquireHere: (o) => acquireLocal(o && typeof o === 'object' ? o : {}), run, note, stats, install, guardPage, assetStats, _reset, _cfg: cfg, gateOf, gateState, gateAllowed };

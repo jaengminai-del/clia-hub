@@ -29,6 +29,7 @@ from concurrent.futures import ThreadPoolExecutor
 import requests
 import lg_rate   # lg.com 요청은 서버 하나의 초당 상한 · CLIA-Bot UA (2026-12-14)
 lg_rate.install()
+import svc_note   # admin System status: how Gemini calls ended
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from PIL import Image
@@ -481,6 +482,7 @@ def run_gemini(md: str, pc_tiles: List[Path]) -> dict:
     from google.genai import types
     import time
     print(f"→ [Step4] Gemini({GEMINI_MODEL}) 멀티모달 분석... (PC 타일 {len(pc_tiles)}장)")
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
 
     contents = [ANALYSIS_PROMPT, "\n\n=== [PC 스크린샷 타일] (상단→하단) ==="]
@@ -572,6 +574,7 @@ def run_qa(result: dict, pc_tiles: List[Path]) -> dict:
             lines.append(f"[{s['sequence']}] MEDIA {u.split('/')[-1][:80]}")
         else:
             lines.append(f"[{s['sequence']}] TEXT {(s.get('text_content') or '')[:80]!r}")
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
     contents = [QA_PROMPT, "\n=== [PC 스크린샷 타일] (상단→하단) ==="]
     for fp in pc_tiles:
@@ -641,6 +644,7 @@ def run_correction(result: dict, qa: dict, md: str, pc_tiles: List[Path]) -> dic
     import time
     n_issues = len(qa.get("issues", []))
     print(f"→ [Step6.5] QA 자동 보정... (이슈 {n_issues}건 교정 요청)")
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
     contents = [CORRECTION_PROMPT, "\n=== [PC 스크린샷 타일] (상단→하단) ==="]
     for fp in pc_tiles:
@@ -730,6 +734,7 @@ def run_mirror_qa(mirror: dict, pc_tiles: List[Path]) -> dict:
     from google.genai import types
     import time
     print(f"→ [Step7.5] mirror 시각 QA... (PC 타일 {len(pc_tiles)}장 대조)")
+    svc_note.watch_gemini()
     client = genai.Client(api_key=GEMINI_KEY)
     contents = [MIRROR_QA_PROMPT, "\n=== [PC 스크린샷 타일] (상단→하단) ==="]
     for fp in pc_tiles:
