@@ -198,10 +198,18 @@ function sizeEdits(raw, l, lg, sec) {
 function diff(words, d) {
   const out = [], add = (k, t, lg, raw, fix) => { if (!out.some((x) => x.k === k && x.text === t)) out.push({ k, text: t, lg, raw, ...(fix && fix.length ? { fix } : {}) }); };
   if (!d || !d.size) return out;
-  const sizeRows = [...d].filter(([k, v]) => /dimension/i.test(k) && triples(v).length), known = new Set(sizeRows.flatMap(([, v]) => triples(v)));
-  // the lg.com row to show beside a listing's size: with stand / without stand / the product itself
-  const rowFor = (t) => { const no = /w\/o|without/i.test(t), has = /with stand/i.test(t);
-    const pick = sizeRows.filter(([k]) => !/pack|ship|carton/i.test(k)); return (pick.find(([k]) => (no ? /without/i.test(k) : has ? /with stand/i.test(k) : false)) || pick.find(([k]) => /product dimension|^dimension/i.test(k)) || pick[0] || [])[1]; };
+  const sizeRows = [...d].filter(([k, v]) => /dimension/i.test(k) && triples(v).length);
+  // washers: lg.com also gives the depth up to the door — W x H x that depth is lg.com's size too (not the depth with the door open)
+  const door = [...d].filter(([k, v]) => /\bdepth\b/i.test(k) && /door/i.test(k) && !/open/i.test(k) && /^\d+(?:\.\d+)?(?:\s*mm)?$/i.test(v)).map(([, v]) => v.match(TOK)[0]);
+  for (const [k, v] of sizeRows.filter(([k2, v2]) => /product dimension/i.test(k2) && /W\s*x\s*H\s*x\s*D/i.test(k2) && (v2.match(TOK) || []).length === 3)) for (const x of door) sizeRows.push([k, [...v.match(TOK).slice(0, 2), x].join(' x ')]);
+  const known = new Set(sizeRows.flatMap(([, v]) => triples(v)));
+  // the lg.com row to show beside a listing's size: with stand / without stand when the listing says so, else the one closest to its numbers
+  const gap = (v, l) => Math.min(...triples(v).flatMap((x) => triples(l).map((y) => { const p = x.split('x'), q = y.split('x'); return p.reduce((n, z, i) => n + Math.abs(z - q[i]), 0); })));
+  const rowFor = (sec, l) => {
+    const t = sec + ' ' + l, no = /w\/o|without/i.test(t), stand = /with stand/i.test(t), pick = sizeRows.filter(([k]) => !/pack|ship|carton/i.test(k));
+    const said = no || stand ? pick.filter(([k]) => (no ? /without/i : /with stand/i).test(k)) : [];
+    return ((said.length ? said : pick).map(([, v]) => [gap(v, l), v]).sort((x, y) => x[0] - y[0])[0] || [])[1];
+  };
   const has = (re) => get(d, re);
   let line0 = '';
   const one = (k, l, re, lg) => { if (!lg) return; const m = l.match(re); if (!m) return; const a = nums(m[1]), b = nums(lg); if (a.length && b.length && !a.some((x) => b.includes(x))) {
@@ -214,8 +222,8 @@ function diff(words, d) {
     line0 = raw;
     if (!/^[●•\-*]/.test(clean(raw)) && l.length < 70) sec = l;
     if (known.size && !/\b(?:cm|inch(?:es)?|pack\w*|carton|shipping|box)\b/i.test(l + ' ' + sec)) {
-      const t = triples(l), lg = rowFor(sec + ' ' + l);
-      if (t.length && lg && !t.some((x) => known.has(x))) add('size', l, dims(lg), raw, sizeEdits(raw, l, dims(lg), sec));
+      const t = triples(l), lg = t.length ? rowFor(sec, l) : '';
+      if (lg && !t.some((x) => known.has(x))) add('size', l, dims(lg), raw, sizeEdits(raw, l, dims(lg), sec));
     }
     one('capacity', l, /^net capacity\s*:?\s*(\d+(?:\.\d+)?)/i, has(/^Storage Volume Total/i));
     one('energy', l, /(\d+(?:\.\d+)?)\s*kwh/i, has(/^Energy Consumption \(kWh/i));
