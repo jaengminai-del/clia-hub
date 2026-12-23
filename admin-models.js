@@ -38,19 +38,20 @@ const parser = { parse: (buf) => require('./admin-models-parse').parse(buf) };  
 const EMPTY = () => ({ sites: {}, uploads: [] });
 let index = null;
 const lists = new Map();   // SITE → { site, date, rows: { id: 행 } }
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
 async function read(name) {
   const fp = path.join(DIR, name);
-  if (fs.existsSync(fp)) return JSON.parse(fs.readFileSync(fp, 'utf8'));
+  if (fs.existsSync(fp)) return people.parse(fs.readFileSync(fp, 'utf8'));
   const b = await store.getBuffer('admin/models/' + name);
   if (!b) {   // getBuffer 는 오류도 null 이다 — 정말 없는지 확인한다 ('없음'으로 보고 빈 목록으로 덮어쓰지 않게)
     if (store.enabled() && [...(await store.listRemote('admin/models/')).keys()].some((k) => k.endsWith('admin/models/' + name))) throw new Error('bucket read failed: ' + name);
     return null;
   }
   fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(fp, b);
-  return JSON.parse(b.toString('utf8'));
+  return people.parse(b);
 }
 async function write(name, body, type = 'application/json') {   // 버킷이 먼저 — 실패하면 던지고 로컬도 그대로
-  const buf = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+  const buf = Buffer.isBuffer(body) ? body : Buffer.from(people.stringify(body));
   await store.putBuffer('admin/models/' + name, buf, type);
   if (Buffer.isBuffer(body) && store.enabled()) return;   // 원본 엑셀은 버킷에만 (버킷이 없으면 로컬에)
   const fp = path.join(DIR, name);

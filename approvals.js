@@ -29,11 +29,12 @@ const cr = require('./crawler-routes');
 const router = express.Router();
 const STATES = new Set(['approved', 'rejected', 'changes_requested']);
 const gateOn = () => process.env.APPROVAL_GATE === '1';
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
 const cleanSlug = (s) => path.basename(String(s || ''));
 const fileOf = (slug) => path.join(cr.OUT_DIR, cleanSlug(slug), 'approval.json');
 
 function read(slug) {
-  try { return JSON.parse(fs.readFileSync(fileOf(slug), 'utf8')); } catch (_) { return null; }
+  try { return people.parse(fs.readFileSync(fileOf(slug), 'utf8')); } catch (_) { return null; }
 }
 
 /** 제품 하나의 승인 상태. 승인 뒤 다시 크롤했으면(crawled_at 이 늘었으면) stale. */
@@ -65,7 +66,7 @@ function write(slug, { state, by = '', org = '', via = '', comment = '', hashes 
     comment: String(comment).slice(0, 2000), pos: require('./review-log').cleanPos(pos), ...(annotations && annotations.length ? { annotations: require('./review-log').cleanAnnotations(annotations) } : {}), crawled_at: sum && sum.crawled_at ? Number(sum.crawled_at) : 0, hashes: cleanHashes(hashes),
     ...(self && state === 'approved' ? { self: true } : {}),   // 본인 승인 (만든 사람 = 승인자)
     ...(state === 'approved' && (check === 'single' || check === 'bulk') ? { check, checklist: require('./bulk/review-checklist').clean(checklist) } : {}) };
-  fs.writeFileSync(fp, JSON.stringify(rec, null, 1));
+  fs.writeFileSync(fp, people.stringify(rec, 1));
   require('./crawl-store').pushPaths([fp]).catch((e) => console.warn('[approvals] 버킷 업로드 실패', e.message));
   return status(s);
 }
@@ -77,7 +78,7 @@ function revoke(slug, channel, hash) {
   const rest = { ...a.hashes }; delete rest[channel];
   if (!Object.keys(rest).length) { write(s, { state: 'pending' }); return; }
   const fp = fileOf(s);
-  fs.writeFileSync(fp, JSON.stringify({ ...a, hashes: rest }, null, 1));
+  fs.writeFileSync(fp, people.stringify({ ...a, hashes: rest }, 1));
   require('./crawl-store').pushPaths([fp]).catch((e) => console.warn('[approvals] 버킷 업로드 실패', e.message));
 }
 

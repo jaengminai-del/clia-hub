@@ -26,10 +26,10 @@ const on = () => !!key();
 const isSealed = (s) => String(s).startsWith(PREFIX);
 
 /** text → sealed text (plain when no key is set) */
-function seal(text) {
+function seal(text, fixed) {
   const k = key();
   if (!k) return String(text);
-  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', k, iv);
+  const iv = fixed ? crypto.createHmac('sha256', k).update('clia-people-iv\0' + text).digest().subarray(0, 12) : crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', k, iv);
   const ct = Buffer.concat([c.update(String(text), 'utf8'), c.final()]);
   return PREFIX + Buffer.concat([iv, c.getAuthTag(), ct]).toString('base64');
 }
@@ -45,4 +45,7 @@ function open(text) {
   return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
 }
 
-module.exports = { PREFIX, on, isSealed, seal, open };
+/** Same text → same sealed text (one short value inside a record, auth/people.js) */
+const sealSame = (text) => seal(String(text), true);
+
+module.exports = { PREFIX, on, isSealed, seal, sealSame, open };

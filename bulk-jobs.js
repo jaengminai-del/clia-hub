@@ -27,7 +27,8 @@ const CELL_MAX = 32767;
 const CRAWL_CONC = Math.max(1, Math.min(4, parseInt(process.env.BULK_CRAWL_CONC, 10) || 2));
 const LOCAL = () => (process.env.BULK_API_BASE || `http://127.0.0.1:${process.env.PORT || 3001}`).replace(/\/$/, '');
 const idOk = (s) => /^[0-9a-f]{16}$/.test(String(s || ''));
-const readJson = (fp) => { try { return JSON.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return null; } };
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
+const readJson = (fp) => { try { return people.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return null; } };
 const OUT_DIR = () => require('./crawler-routes').OUT_DIR;
 
 // ── 동시에 몇 개까지 (크롤은 서버 전체 공용) ──
@@ -98,7 +99,7 @@ const TASKS_MAX = 300, TASKS_KEEP_MS = 14 * 24 * 60 * 60 * 1000;
 let tasksQ = Promise.resolve();   // 목록 읽기-고치기-쓰기를 한 줄로 (같은 서버 안에서 겹쳐 쓰지 않게)
 async function readTaskList() {
   let l = readJson(TASKS_FILE());
-  if (!Array.isArray(l)) { const b = await store.getBuffer(TASKS_KEY).catch(() => null); try { l = b && JSON.parse(String(b)); } catch (_) { l = null; } }
+  if (!Array.isArray(l)) { const b = await store.getBuffer(TASKS_KEY).catch(() => null); try { l = b && people.parse(b); } catch (_) { l = null; } }
   return Array.isArray(l) ? l : [];
 }
 function noteTask(id, patch) {
@@ -108,7 +109,7 @@ function noteTask(id, patch) {
     const e = { ...(i >= 0 ? l[i] : { id }), ...patch };
     if (i >= 0) l[i] = e; else l.push(e);
     const keep = l.filter((x) => Date.now() - (x.at || 0) < TASKS_KEEP_MS).sort((a, b) => b.at - a.at).slice(0, TASKS_MAX);
-    const b = Buffer.from(JSON.stringify(keep));
+    const b = Buffer.from(people.stringify(keep));
     try { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(TASKS_FILE(), b); } catch (_) {}
     await store.putBuffer(TASKS_KEY, b, 'application/json').catch(() => {});
   }).catch(() => {});
@@ -116,7 +117,7 @@ function noteTask(id, patch) {
 }
 async function saveTask(id, t) {
   if (!idOk(id)) return;
-  const b = Buffer.from(JSON.stringify(t));
+  const b = Buffer.from(people.stringify(t));
   try { fs.mkdirSync(path.join(DIR, id), { recursive: true }); fs.writeFileSync(path.join(DIR, id, 'task.json'), b); } catch (_) {}
   await store.putBuffer(`bulk/${id}/task.json`, b, 'application/json').catch(() => {});
   const { body: _b, ...head } = t;
@@ -126,7 +127,7 @@ async function saveTask(id, t) {
 async function readTask(id, { remote = false } = {}) {
   if (!idOk(id)) return null;
   const fp = path.join(DIR, id, 'task.json');
-  const fromBucket = async () => { const b = await store.getBuffer(`bulk/${id}/task.json`).catch(() => null); try { return b ? JSON.parse(String(b)) : null; } catch (_) { return null; } };
+  const fromBucket = async () => { const b = await store.getBuffer(`bulk/${id}/task.json`).catch(() => null); try { return b ? people.parse(b) : null; } catch (_) { return null; } };
   return remote ? ((await fromBucket()) || readJson(fp)) : (readJson(fp) || (await fromBucket()));
 }
 async function listTasks() { await tasksQ; return readTaskList(); }
@@ -179,7 +180,7 @@ function persist(j, now) {
   noteOwnDone(j);
   const write = async () => {
     saveTimers.delete(j.id);
-    const buf = Buffer.from(JSON.stringify(j));
+    const buf = Buffer.from(people.stringify(j));
     fs.mkdirSync(path.dirname(jobFile(j.id)), { recursive: true });
     fs.writeFileSync(jobFile(j.id), buf);
     await store.putBuffer(`bulk/jobs/${j.id}.json`, buf, 'application/json').catch(() => {});
@@ -206,7 +207,7 @@ async function getJob(id) {
   if (!loadingJobs.has(id)) {
     loadingJobs.set(id, (async () => {
       let j = readJson(jobFile(id));
-      if (!j) { const b = await store.getBuffer(`bulk/jobs/${id}.json`).catch(() => null); try { j = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+      if (!j) { const b = await store.getBuffer(`bulk/jobs/${id}.json`).catch(() => null); try { j = b && people.parse(b); } catch (_) {} }
       if (j) {
         jobs.set(id, j);
         if (j.status === 'ready') {
@@ -263,7 +264,7 @@ async function listJobs({ country, channel } = {}) {
     const c = summaries.get(id);
     if (c && sig && c.sig === sig) { out.push(c.s); return; }
     let j = readJson(jobFile(id));
-    if (!j) { const b = await store.getBuffer(`bulk/jobs/${id}.json`).catch(() => null); try { j = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+    if (!j) { const b = await store.getBuffer(`bulk/jobs/${id}.json`).catch(() => null); try { j = b && people.parse(b); } catch (_) {} }
     if (!j || !j.id) return;
     const sm = summarize(j);
     summaries.set(id, { sig, s: sm });
@@ -2064,7 +2065,7 @@ let madeBy = null;
 async function loadMadeBy() {
   if (madeBy) return madeBy;
   let o = readJson(MADE_FILE);
-  if (!o) { const b = await store.getBuffer('bulk/jobs/made-by.json').catch(() => null); try { o = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+  if (!o) { const b = await store.getBuffer('bulk/jobs/made-by.json').catch(() => null); try { o = b && people.parse(b); } catch (_) {} }
   if (!madeBy) madeBy = o && typeof o === 'object' ? o : {};
   return madeBy;
 }
@@ -2073,7 +2074,7 @@ async function noteMadeBy(j) {
   const m = await loadMadeBy();
   const slugs = new Set(j.items.flatMap((it) => (it.bundle ? it.bundle.map((x) => x.slug) : [it.slug])).filter(Boolean));
   for (const s of slugs) m[s] = { id: j.createdBy.id, name: j.createdBy.name, job: j.id, at: j.createdBy.at };
-  const buf = Buffer.from(JSON.stringify(m));
+  const buf = Buffer.from(people.stringify(m));
   fs.mkdirSync(path.dirname(MADE_FILE), { recursive: true }); fs.writeFileSync(MADE_FILE, buf);
   await store.putBuffer('bulk/jobs/made-by.json', buf, 'application/json').catch(() => {});
 }

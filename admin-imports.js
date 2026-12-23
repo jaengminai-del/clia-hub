@@ -117,10 +117,11 @@ const etaSec = (n) => Math.round(n * secPer());
 const jobs = new Map();       // id → job (이 서버가 아는 것)
 const running = new Set();    // 지금 돌리는 id
 const timers = new Map();     // 막혀서 멈춘 작업의 자동 이어하기
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
 const fileOf = (id) => path.join(DIR, `${id}.json`);
 async function save(j) {
   j.updatedAt = Date.now();
-  const buf = Buffer.from(JSON.stringify(j));
+  const buf = Buffer.from(people.stringify(j));
   fs.mkdirSync(DIR, { recursive: true });
   fs.writeFileSync(fileOf(j.id), buf);
   await store.putBuffer(`admin/imports/${j.id}.json`, buf, 'application/json').catch(() => {});
@@ -139,9 +140,9 @@ async function load(id) {
   if (!/^imp_[a-z0-9]+$/.test(String(id || ''))) return null;
   if (jobs.has(id)) return jobs.get(id);
   let j = null;
-  try { j = JSON.parse(fs.readFileSync(fileOf(id), 'utf8')); } catch (_) {
+  try { j = people.parse(fs.readFileSync(fileOf(id), 'utf8')); } catch (_) {
     const b = await store.getBuffer(`admin/imports/${id}.json`).catch(() => null);
-    try { j = b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { j = null; }
+    try { j = b ? people.parse(b) : null; } catch (_) { j = null; }
   }
   if (j) jobs.set(id, j);
   return j;

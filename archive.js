@@ -65,8 +65,9 @@ async function get(key) {
   if (buf && !DRY) { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, buf); }
   return buf;
 }
-const getJson = async (key) => { const b = await get(key); try { return b ? JSON.parse(b.toString('utf8')) : null; } catch (_) { return null; } };
-const putJson = (key, v) => put(key, Buffer.from(JSON.stringify(v)), 'application/json');
+const people = require('./auth/people');   // names · emails sealed at rest (2026-12-23)
+const getJson = async (key) => { const b = await get(key); try { return b ? people.parse(b) : null; } catch (_) { return null; } };
+const putJson = (key, v) => put(key, Buffer.from(people.stringify(v)), 'application/json');
 async function putOnce(key, buf, type) { const DRY = dry(); if (!(DRY && DRY.has(key)) && (!fs.existsSync(path.join(DIR, key)) || (DRY && DRY.has(key + '\u0000deleted')))) await put(key, buf, type); }   // 내용 해시 주소 — 이미 있으면 그대로
 async function putText(text) { const h = sha(text); await putOnce(`archive/text/${h}.txt`, Buffer.from(text, 'utf8'), 'text/plain; charset=utf-8'); return h; }
 const getText = async (h) => (/^[0-9a-f]{64}$/.test(h || '') ? ((await get(`archive/text/${h}.txt`)) || Buffer.from('')).toString('utf8') : '');
