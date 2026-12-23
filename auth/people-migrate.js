@@ -1,5 +1,5 @@
 /**
- * auth/people-migrate.js — seal the names and emails in records written before AUTH_DATA_KEY (2026-12-23)
+ * auth/people-migrate.js — seal the names and emails in records written before the current data key (2026-12-23)
  *
  * Runs in the server, in the background, once the bucket is on the disk and the previous server is gone (server.js). Done once per key:
  * the mark is the bucket file system/people-sealed.json. A file is only replaced when opening the new text gives back exactly the old content.
@@ -8,7 +8,6 @@
  */
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const { isDeepStrictEqual } = require('util');
 const seal = require('./seal');
 const people = require('./people');
@@ -29,7 +28,7 @@ const PLACES = [
   ['trash/', (k) => PRODUCT.test(k), () => null],
 ];
 
-/** text → the same record with names · emails sealed. null: nothing to seal, or not safe to replace (broken file) */
+/** text → the same record with names · emails sealed with the current key. null: nothing to change, or not safe to replace (broken file) */
 function sealText(text, lines) {
   const one = (s) => {
     const v = people.parse(s), out = people.stringify(v);
@@ -37,9 +36,9 @@ function sealText(text, lines) {
     return out;
   };
   try {
-    if (!lines) { const n = (t) => t.split(seal.PREFIX).length, out = one(text); return n(out) > n(text) ? out : null; }
+    if (!lines) { const out = one(text); return out !== JSON.stringify(JSON.parse(text)) ? out : null; }
     let changed = false;
-    const out = text.split('\n').map((l) => { if (!l.trim()) return l; let s; try { s = one(l); } catch (_) { return l; } if (s !== l && s.includes(seal.PREFIX)) { changed = true; return s; } return l; });
+    const out = text.split('\n').map((l) => { if (!l.trim()) return l; let s; try { s = one(l); } catch (_) { return l; } if (s !== JSON.stringify(JSON.parse(l))) { changed = true; return s; } return l; });
     return changed ? out.join('\n') : null;
   } catch (_) { return null; }
 }
@@ -69,11 +68,10 @@ async function sealKey(key, abs) {
   return true;
 }
 
-const keyId = () => crypto.createHmac('sha256', Buffer.from(String(process.env.AUTH_DATA_KEY).trim())).update('clia-people-mark').digest('hex').slice(0, 12);
 async function run({ log = console.log } = {}) {
   if (!seal.on() || !store.enabled()) return null;
   const mark = await store.getBuffer(MARK, true);
-  try { if (mark && JSON.parse(String(mark)).key === keyId()) return null; } catch (_) {}
+  try { if (mark && JSON.parse(String(mark)).key === seal.keyId()) return null; } catch (_) {}
   const r = { looked: 0, sealed: 0, failed: 0 };
   for (const [prefix, want, localOf] of PLACES) {
     const keys = [...(await store.listRemote(prefix)).keys()].filter(want);
@@ -81,7 +79,7 @@ async function run({ log = console.log } = {}) {
     const work = async () => { while (i < keys.length) { const k = keys[i++]; r.looked++; try { if (await sealKey(k, localOf(k))) r.sealed++; } catch (e) { r.failed++; if (r.failed <= 5) console.warn('[people-seal]', k, e.message); } } };
     await Promise.all(Array.from({ length: 6 }, work));
   }
-  if (!r.failed) await store.putBuffer(MARK, Buffer.from(JSON.stringify({ key: keyId(), at: Date.now(), ...r })), 'application/json');
+  if (!r.failed) await store.putBuffer(MARK, Buffer.from(JSON.stringify({ key: seal.keyId(), at: Date.now(), ...r })), 'application/json');
   log(`[people-seal] 예전 기록의 이름 · 메일 암호화: 본 파일 ${r.looked} · 바꾼 파일 ${r.sealed} · 실패 ${r.failed}${r.failed ? ' (다음 시작 때 다시)' : ''}`);
   return r;
 }

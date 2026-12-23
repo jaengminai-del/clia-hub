@@ -1,4 +1,4 @@
-// Account files sealed at rest (2026-12-21, auth/seal.js): with AUTH_DATA_KEY the disk and the bucket copy show no email or name;
+// Account files sealed at rest (2026-12-21, auth/seal.js): with a data key the disk and the bucket copy show no email or name;
 //   plain files from before the key are rewritten sealed on load; a sealed file without the key (or a wrong key) refuses to load
 //   instead of reading as empty (no wipe). Bucket is faked — nothing leaves the test.
 const { test } = require('node:test');
@@ -15,37 +15,39 @@ for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKE
 const seal = require('../auth/seal');
 const store = require('../auth/store');
 const cstore = require('../crawl-store');
-const KEY = crypto.randomBytes(32).toString('base64');
+const KEY = crypto.randomBytes(32);
+const use = (key, id = 'k1') => (key ? seal.setKeys([{ id, key }], id) : seal.setKeys());
 const files = ['accounts.json', 'sessions.json', 'tokens.json', 'joinlinks.json', 'events.jsonl'];
 const read = (n) => { try { return fs.readFileSync(path.join(process.env.AUTH_DIR, n), 'utf8'); } catch (_) { return ''; } };
 
 function fresh(t, key) {
   store._reset();
-  if (key === undefined) delete process.env.AUTH_DATA_KEY; else process.env.AUTH_DATA_KEY = key;
+  use(key);
   const bucket = {};
   t.mock.method(cstore, 'putBuffer', async (k, buf) => { bucket[k] = Buffer.from(buf).toString('utf8'); });
   t.mock.method(cstore, 'getBuffer', async () => null);
   t.mock.method(cstore, 'pushPaths', async (ps) => ps.length);
-  t.after(() => { delete process.env.AUTH_DATA_KEY; });
+  t.after(() => { use(); });
   return bucket;
 }
 const wipe = () => { fs.rmSync(process.env.AUTH_DIR, { recursive: true, force: true }); fs.mkdirSync(process.env.AUTH_DIR, { recursive: true }); };
 
 test('seal round-trips, plain passes through, wrong or missing key throws', (t) => {
-  t.after(() => { delete process.env.AUTH_DATA_KEY; });
-  process.env.AUTH_DATA_KEY = KEY;
+  t.after(() => { use(); });
+  use(KEY);
   const s = seal.seal('{"email":"a@lge.com"}');
   assert.ok(s.startsWith(seal.PREFIX)); assert.ok(!s.includes('lge.com'));
   assert.notEqual(seal.seal('x'), seal.seal('x'), 'fresh IV each time');
   assert.equal(seal.open(s), '{"email":"a@lge.com"}');
   assert.equal(seal.open('{"plain":1}'), '{"plain":1}');
-  process.env.AUTH_DATA_KEY = crypto.randomBytes(32).toString('hex');
+  use(crypto.randomBytes(32));
   assert.throws(() => seal.open(s));
-  delete process.env.AUTH_DATA_KEY;
-  assert.throws(() => seal.open(s), /AUTH_DATA_KEY is not set/);
+  use(crypto.randomBytes(32), 'k2');
+  assert.throws(() => seal.open(s), /unknown data key/);
+  use();
+  assert.throws(() => seal.open(s), /no data key is loaded/);
   assert.equal(seal.seal('x'), 'x', 'no key → plain, as before');
-  process.env.AUTH_DATA_KEY = 'short';
-  assert.throws(() => seal.seal('x'), /32 bytes/);
+  assert.throws(() => use(Buffer.from('short')), /bad data key/);
 });
 
 test('with a key: no email or name on disk or in the bucket; login still works', async (t) => {
@@ -81,9 +83,21 @@ test('sealed files and no key (or a wrong key): load refuses, files untouched', 
   await store.signup({ email: 'keep.me@lge.com', firstName: 'Keep', lastName: 'Me', password: 'correct horse 1', corporation: 'th', team: 'TH' });
   const before = read('accounts.json');
   fresh(t, undefined);
-  await assert.rejects(store.load(), /AUTH_DATA_KEY is not set/);
+  await assert.rejects(store.load(), /no data key is loaded/);
   assert.equal(read('accounts.json'), before, 'not wiped');
-  fresh(t, crypto.randomBytes(32).toString('base64'));
+  fresh(t, crypto.randomBytes(32));
   await assert.rejects(store.load());
   assert.equal(read('accounts.json'), before, 'not wiped');
+});
+
+test('new data key: account files are sealed again with it, and still read', async (t) => {
+  wipe(); fresh(t, KEY);
+  await store.load();
+  await store.signup({ email: 'roll.over@lge.com', firstName: 'Roll', lastName: 'Over', password: 'correct horse 1', corporation: 'th', team: 'TH' });
+  const next = crypto.randomBytes(32);
+  store._reset(); seal.setKeys([{ id: 'k1', key: KEY }, { id: 'k2', key: next }], 'k2');
+  await store.load();
+  for (const n of files) for (const l of read(n).split('\n').filter(Boolean)) assert.ok(seal.isCurrent(l), n);
+  store._reset(); use(next, 'k2'); await store.load();
+  assert.ok(store.byEmail('roll.over@lge.com')); assert.ok(store.events({}).some((e) => e.type === 'signup'));
 });

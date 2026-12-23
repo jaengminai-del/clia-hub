@@ -1,7 +1,7 @@
 /**
  * auth/store.js — 계정 · 세션 · 일회용 링크 · 계정 기록 (2026-12-02)
  *
- * 암호화: AUTH_DATA_KEY 가 있으면 모든 파일을 AES-256-GCM 으로 (auth/seal.js) — 디스크 · 버킷 사본만으로는 메일 · 이름이 안 보인다.
+ * 암호화: 키(AWS KMS, auth/keys.js)가 있으면 모든 파일을 AES-256-GCM 으로 (auth/seal.js) — 디스크 · 버킷 사본만으로는 메일 · 이름이 안 보인다.
  * 저장: AUTH_DIR (기본 앱 폴더 밖 $TMPDIR/clia-auth)/{accounts.json, sessions.json, tokens.json, events.jsonl} + 버킷 auth/… (crawl-store — 재배포 뒤에도 남는다).
  *   서버 한 대 기준 (Railway clia-hub 는 1 replica). 여러 대가 되면 세션 · 횟수 제한을 공용 저장소(DB · Redis)로 옮겨야 한다.
  * 계정: { id, email, name, role(admin · manager · editor · viewer — auth/roles.js), roleCheck?, corps[], status: pending|active|suspended|rejected, requestedCorp, pw: { alg, N, r, p, salt, hash },
@@ -15,7 +15,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const roles = require('./roles');
-const seal = require('./seal');   // AUTH_DATA_KEY → files sealed at rest (2026-12-21)
+const seal = require('./seal');   // data keys (auth/keys.js) → files sealed at rest (2026-12-21)
 
 // 기본 위치는 앱 폴더 밖 (2026-12-03) — 앱 폴더 안(media-cache/auth)이면 정적 파일로 열릴 수 있었다. 재배포 뒤에는 버킷에서 다시 읽는다
 const DIR = () => process.env.AUTH_DIR || path.join(os.tmpdir(), 'clia-auth');
@@ -38,16 +38,16 @@ const readJson = (n, d) => {
   try { return JSON.parse(text); } catch (_) { return d; }
 };
 const readLines = () => { try { return fs.readFileSync(fp('events.jsonl'), 'utf8').split('\n').filter(Boolean); } catch (_) { return []; } };
-// With a key set, files written before it (plain) are rewritten sealed — on the disk and in the bucket
+// With a key loaded, files written before it (plain, or sealed with an older key) are rewritten sealed — on the disk and in the bucket
 function sealOld() {
   if (!seal.on()) return;
   for (const [n, obj] of [['accounts.json', A], ['sessions.json', S], ['tokens.json', T], ['joinlinks.json', J]]) {
     let raw = null; try { raw = fs.readFileSync(fp(n), 'utf8'); } catch (_) {}
-    if (raw !== null && !seal.isSealed(raw)) save(n, obj);
+    if (raw !== null && !seal.isCurrent(raw)) save(n, obj);
   }
   const L = readLines();
-  if (L.some((l) => !seal.isSealed(l))) {
-    const body = L.map((l) => (seal.isSealed(l) ? l : seal.seal(l))).join('\n') + '\n';
+  if (L.some((l) => !seal.isCurrent(l))) {
+    const body = L.map((l) => { if (seal.isCurrent(l)) return l; try { return seal.seal(seal.open(l)); } catch (_) { return l; } }).join('\n') + '\n';
     fs.writeFileSync(fp('events.jsonl') + '.tmp', body); fs.renameSync(fp('events.jsonl') + '.tmp', fp('events.jsonl'));
     store().putBuffer('auth/events.jsonl', Buffer.from(body), 'application/x-ndjson').catch(() => {});
   }

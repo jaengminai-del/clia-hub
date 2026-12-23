@@ -3382,7 +3382,8 @@ process.on('unhandledRejection', (e) => {
 // 재배포: Railway 가 새 서버를 켠 뒤 이 서버에 SIGTERM — 돌고 있는 크롤 · 미리 준비 · 벌크 행을 마치고 끝낸다 (drain.js)
 process.on('SIGTERM', () => require('./drain').drainAndExit('SIGTERM'));
 
-app.listen(PORT, () => {
+// 암호화 키(AWS KMS, auth/keys.js)를 받은 뒤에 연다 — 키 없이 평문을 쓰거나 계정을 못 읽는 채로 응답하지 않게. KMS 설정이 없으면 바로 연다 (2026-12-23)
+require('./auth/keys').ready().catch((e) => { console.error('[keys] 설정 오류:', e.message); process.exit(1); }).then(() => app.listen(PORT, () => {
   console.log(`\n✅ A+ Content Generator Server`);
   console.log(`   http://localhost:${PORT}`);
   console.log(`   API Key: ${process.env.ANTHROPIC_API_KEY ? '✓ loaded' : '✗ missing'}\n`);
@@ -3410,8 +3411,8 @@ app.listen(PORT, () => {
   require('./admin-imports').resumeAll().catch((e) => console.warn('[import] resume', e.message));
   // LG.com 제품 정보만 가져오기 (2026-12-22, admin-lg.js) — PIM 목록이 있는 사이트만, 이전 서버 마무리 뒤에
   require('./drain').gate().then(() => require('./admin-lg').start()).catch((e) => console.warn('[lg-info]', e.message));
-  // 키(AUTH_DATA_KEY)를 넣기 전에 쓴 작업 기록의 이름 · 메일을 한 번 암호화 (2026-12-23, auth/people-migrate.js) — 버킷을 다 받고 이전 서버가 끝난 뒤, 뒤에서
+  // 지금 암호화 키 전에 쓴 작업 기록의 이름 · 메일을 한 번 암호화 (2026-12-23, auth/people-migrate.js) — 버킷을 다 받고 이전 서버가 끝난 뒤, 뒤에서
   setTimeout(() => store.whenPulled(30 * 60 * 1000).then((ok) => ok && require('./drain').gate()).then(() => require('./auth/people-migrate').run()).catch((e) => console.warn('[people-seal]', e.message)), 60 * 1000).unref();
   // 예전 벌크 업로드를 Archive 에 채우기 — ARCHIVE_BACKFILL=dry|apply 일 때만, 60초 뒤 뒤에서 (scripts/archive-backfill.js auto)
   require('./scripts/archive-backfill').auto();
-});
+}));

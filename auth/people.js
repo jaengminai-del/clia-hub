@@ -1,7 +1,7 @@
 /**
  * auth/people.js — names and emails in work records, sealed at rest (2026-12-23)
  *
- * Bulk jobs, review events, approvals, edits, imports, listing texts and the archive keep who did what. With AUTH_DATA_KEY set
+ * Bulk jobs, review events, approvals, edits, imports, listing texts and the archive keep who did what. With data keys loaded
  * (auth/seal.js), only those values are sealed when a record is written, and opened when it is read. The rest stays readable JSON.
  *   stringify(value, space) — in place of JSON.stringify when writing a record · parse(text) — in place of JSON.parse when reading one
  * Sealed: every "by" · "…By" value (a name, or the name · email of { id, name }), vdName, the maker in made-by.json, and any value that is an email address.
