@@ -711,7 +711,7 @@
     }
     // 펼침: 본부 · 분야는 처음부터, 제품군은 누르면 (일부만 골랐으면 펼쳐 보인다). 사람이 여닫은 것이 먼저
     let navTree = []; const folds = new Map();
-    const isOpen = (n, sel) => (folds.has(n.id) ? folds.get(n.id) : n.depth < 3 || (!!sel && TAX.some(n, sel) && !TAX.all(n, sel)));
+    const isOpen = (n, sel) => (folds.has(n.id) ? folds.get(n.id) : !(n.group || n.sub) || (!!sel && TAX.some(n, sel) && !TAX.all(n, sel)));
     const openTo = (id) => { for (let n = TAX.find(navTree, id); n; n = TAX.find(navTree, n.id.replace(/\.[^.]*$/, ''))) { if (n.kids.length) folds.set(n.id, true); if (n.depth === 1) break; } };   // 고르는 중에 접히지 않게
     function paintNav(C2, F2) {
       const nav = byId('rvNav'); if (!nav) return;
@@ -766,7 +766,7 @@
       const c = ev.target, cur = filterOf().sel, sel = new Set(cur || []);
       const n = c.dataset.g != null && TAX.find(navTree, c.dataset.g); if (!n) return;
       const all = TAX.all(n, sel); n.ids.forEach((x) => (all ? sel.delete(x) : sel.add(x)));
-      if (n.depth > 3) openTo(n.id);
+      if (n.sub) openTo(n.id);
       setSel(navTree, sel); paint();
     });
     byId('rvNav').addEventListener('click', (ev) => {
