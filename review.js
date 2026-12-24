@@ -308,7 +308,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   // 단계별 시간 (속도 개선용 — 로그 한 줄에 함께)
   const T = {}, t0 = Date.now();
   let cur = '', curT = t0;
-  const step = (s) => { const now = Date.now(); if (cur) T[cur] = (T[cur] || 0) + (now - curT); cur = s; curT = now; job.step = s; };
+  const step = (s) => { const now = Date.now(); if (cur) T[cur] = (T[cur] || 0) + (now - curT); cur = s; curT = now; job.step = s; if (s === 'fullshot') job.shotAt = now; };
   const sum = cr.productSummary(slug);
   if (!sum) throw new Error('product not found');
   const sig = sigOf(slug, ch);
@@ -419,6 +419,8 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
     if (fc && st && st.status === 'ready' && tried) console.log(`[review] ${slug}: lg.com 이 막는 중 → Firecrawl 로 찍음`);
     if (st && st.status === 'none') fsErr = skipped ? 'lg.com 이 막는 중 — 나중에 채움' : existingOnly ? 'not captured yet' : 'no capture';
     if (st && (st.status === 'error' || st.status === 'gone')) fsErr = String(st.error || 'capture failed').slice(0, 200);
+    // 새로 찍은 결과 (시스템 현황 로그): 실패해도 예전 캡처가 있으면 상태는 ready 라 lastError 도 본다
+    if (tried || re) job.shotErr = st && st.status === 'ready' ? st.lastError || '' : st && st.status === 'gone' ? 'gone' : fsErr || 'capture failed';
     if (!upgrade && gate && bg && !existingOnly && !directBlocked) {
       // 다시 찍기가 막혀 예전 캡처가 남은 것(상태는 ready)도 막힘으로 센다 — 차단기가 열려야 막힌 동안 다시 찍기를 멈춘다
       if (tried) captureResult(gate, st && st.status === 'ready' ? (st.lastError || '') : fsErr);
@@ -462,6 +464,23 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
 
 const runningSlugs = new Map();   // slug → 돌고 있는 채널 수
 let paused = false;   // 재배포로 끝나는 중 (drain.js) — 새 준비는 시작하지 않고 돌고 있는 것만 마친다
+// 사람이 시킨 캡처 (「다시 캡처」 · 비교를 열 때 캡처가 없어 찍는 것) — 어드민 Crawl 화면에 보인다 (2026-12-24 장혁). 미리 준비 캡처는 넣지 않는다
+const isShot = (j) => !!j && !j.bg && !!(j.asked || j.shotAt);
+const SHOT_STEP = { fullshot: 'screenshot', 'fullshot-check': 'screenshot', 'fullshot-verify': 'screenshot', analyze: 'ai' };   // 나머지는 페이지 읽는 중
+function captureView() {
+  return [...jobs].filter(([, j]) => j.state === 'pending' && isShot(j)).sort((a, b) => a[1].at - b[1].at).flatMap(([key, j]) => {
+    const sum = cr.productSummary(key.split('|')[0]); if (!sum) return [];
+    return [{ url: sum.url, queued: j.step === 'queued', step: SHOT_STEP[j.step] || 'prepare', startedAt: j.at }];
+  });
+}
+function captureEnd(slug, j, err) {
+  if (!isShot(j)) return;
+  try {
+    const why = String((err && err.message) || j.shotErr || ''), sum = cr.productSummary(slug);
+    const code = err ? 'unknown' : why === 'gone' ? 'not_product' : isBlockErr(why) ? 'blocked' : /timeout|timed out|net::/i.test(why) ? 'unreachable' : 'unknown';
+    require('./system-status').event(why ? 'shot_failed' : 'shot_done', { url: sum && sum.url, sec: Math.round((Date.now() - j.at) / 1000), ...(why ? { code } : {}) });
+  } catch (e) { console.warn('[review] 캡처 기록', e.message); }
+}
 function pump() {
   while (!paused && running < CONC && queue.length) {
     // 사람이 연 것 먼저 · 미리 준비는 BG_CONC 개까지만 동시에.
@@ -473,10 +492,11 @@ function pump() {
       if (i < 0) break;
     }
     const { slug, ch, opts, bg } = queue.splice(i, 1)[0];
-    const key = `${slug}|${ch}`;
+    const key = `${slug}|${ch}`, job = jobs.get(key);
     running++; if (bg) runningBg++;
     runningSlugs.set(slug, (runningSlugs.get(slug) || 0) + 1);
-    prepare(slug, ch, { ...opts, bg }).then(() => jobs.delete(key)).catch((e) => {
+    prepare(slug, ch, { ...opts, bg }).then(() => { jobs.delete(key); captureEnd(slug, job); }).catch((e) => {
+      captureEnd(slug, job, e);
       console.warn('[review] 준비 실패', slug, ch, e.message);
       require('./production/hooks').reviewFail(slug, ch, e);
       const prevTries = (jobs.get(key) || {}).tries || 0;   // 같은 채널이 연달아 실패한 수 (일시 오류 빠른 재시도는 3번까지)
@@ -493,10 +513,10 @@ function enqueue(slug, ch, opts = {}, bg = false) {
   if (j && j.state === 'pending') {
     // 미리 준비 차례를 기다리던 것을 사람이 열면 → 사람 차례로 (맨 앞)
     const q = queue.findIndex((x) => x.slug === slug && x.ch === ch);
-    if (!bg && q >= 0 && queue[q].bg) { const [it] = queue.splice(q, 1); it.bg = false; it.opts = { ...it.opts, ...opts, existingOnly: false }; queue.unshift(it); j.bg = false; pump(); }
+    if (!bg && q >= 0 && queue[q].bg) { const [it] = queue.splice(q, 1); it.bg = false; it.opts = { ...it.opts, ...opts, existingOnly: false }; queue.unshift(it); j.bg = false; j.asked = !!opts.recapture; j.at = Date.now(); pump(); }
     return j;
   }
-  const nj = { state: 'pending', step: 'queued', at: Date.now(), bg, tries: j && j.state === 'error' ? j.tries || 0 : 0 };
+  const nj = { state: 'pending', step: 'queued', at: Date.now(), bg, asked: !bg && !!opts.recapture, tries: j && j.state === 'error' ? j.tries || 0 : 0 };
   jobs.set(key, nj);
   if (bg) queue.push({ slug, ch, opts, bg }); else queue.unshift({ slug, ch, opts, bg });
   pump();
@@ -872,4 +892,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, itemViewSaved, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
+module.exports = { router, prepState, enqueue, captureView, _captureEnd: captureEnd, _jobs: jobs, firstSlice, itemView, itemViewSaved, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };

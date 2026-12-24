@@ -1,10 +1,10 @@
 /**
  * system-status.js — 어드민 「시스템 현황」 (2026-12-23, /admin/system/)
  *
- * 연결 상태 · 크롤 진행 · 크롤 순서 · 로그를 한 화면에. 보기 전용.
+ * 연결 상태 · 크롤 진행 · 크롤 순서 · 로그를 한 화면에. 보기 전용. 사람이 시킨 캡처(벌크 비교 화면의 「다시 캡처」)도 크롤과 함께 센다 (2026-12-24).
  * 연결 상태는 실제로 쓴 결과(note)와 서버가 5분마다 하는 확인(check, system-check.js)을 함께 본다. 화면을 열거나 새로 읽어도 밖으로 요청하지 않는다.
  *   note(svc, ok, why)   외부 서비스를 한 번 쓴 결과. why 는 짧은 코드만 (주소 · 키 · 응답 원문은 받지 않는다)
- *   event(kind, data)    로그 한 줄: done · failed · retry · kept · block · unblock · job_start · job_done · job_paused
+ *   event(kind, data)    로그 한 줄: done · failed · shot_done · shot_failed (캡처) · retry · kept · block · unblock · job_start · job_done · job_paused
  *   mail(msg, recipients, code)   보낸 메일 한 줄 (mail-send.js sendMail): 시각 · 제목 · 가린 주소 · 계정 id(받는 사람 · 시킨 사람 msg.by) · 결과만. 이름은 볼 때 계정에서 찾는다. 본문 · 링크 · 인증 코드 · 첨부는 남기지 않는다
  *   view({ filter })     화면이 묻는 것 (GET /api/v1/admin/status)
  * 저장: 로컬 + 버킷 system/status.json (15초 모아서). 재배포 중에는 두 서버가 함께 쓰므로 덮지 않고 합친다 (merge).
@@ -59,7 +59,7 @@ function event(kind, data = {}) {
   const e = { id: `${BOOT}-${++seq}`, at: Date.now(), kind };
   for (const k of ['url', 'name', 'code', 'from']) if (data[k]) e[k] = String(data[k]).slice(0, 300);
   for (const k of ['sec', 'n', 'failed', 'until']) if (Number.isFinite(data[k])) e[k] = data[k];
-  if (kind === 'done' || kind === 'failed') count(kind);
+  if (/^(shot_)?(done|failed)$/.test(kind)) count(kind.replace('shot_', ''));
   S.events.push(e);
   if (S.events.length > KEEP) S.events.splice(0, S.events.length - KEEP);
   save();
@@ -168,7 +168,7 @@ const siteOf = (url) => { const m = /lg\.com\/([a-z]{2}(?:_[a-z]{2})?)\//i.exec(
 const product = (url) => ({ model: modelOf(url), site: siteOf(url), url });
 
 /** 지금 크롤 줄 전체: 진행 중 → 기다리는 순서. sec 은 크롤 하나의 최근 중앙값 */
-function crawl({ routes, bulk, imports, sec, conc, gap = 4.5, blocked = false }) {
+function crawl({ routes, bulk, imports, shots = [], sec, conc, gap = 4.5, blocked = false }) {
   const running = routes.filter((x) => !x.queued), started = routes.filter((x) => x.queued);
   const queue = [...started, ...bulk.waiting, ...imports.waiting];
   const jobs = new Map();
@@ -187,13 +187,16 @@ function crawl({ routes, bulk, imports, sec, conc, gap = 4.5, blocked = false })
     const eta = blocked || j.paused || !left ? 0 : Math.round(Math.max(j.last < 0 ? sec : shared, serial));
     return { kind: j.kind, id: j.id, name: j.name, site: j.site || '', startedAt: j.startedAt || 0, total: j.loose ? 0 : j.total, done: j.done || 0, failed: j.failed || 0, left, etaSec: eta, paused: !!j.paused, resumeAt: j.resumeAt || 0 };
   }).filter((j) => j.left > 0).sort((a, b) => (b.startedAt || 0) - (a.startedAt || 0));
+  // 캡처는 크롤과 다른 줄에서 돈다 — 크롤의 남은 시간에 넣지 않고, 순서에서는 기다리는 크롤보다 앞에
+  const cap = { kind: 'capture' }, shot = shots.filter((x) => !x.queued), shotWait = shots.filter((x) => x.queued), wait = [...shotWait.map((x) => ({ url: x.url, from: cap })), ...queue], now = running.length + shot.length;
+  if (shots.length) list.unshift({ kind: 'capture', id: '', name: '', site: '', startedAt: 0, total: 0, done: 0, failed: 0, left: shots.length, etaSec: 0, paused: false, resumeAt: 0 });
   const left = list.reduce((n, j) => n + j.left, 0);
-  return { running: running.length, waiting: Math.max(0, left - running.length), left, etaSec: list.reduce((m, j) => Math.max(m, j.etaSec), 0), jobs: list,
-    queue: [...running.map((x) => ({ ...product(x.url), from: x.from || { kind: 'page' }, now: true, step: x.step || '', percent: x.percent || 0, startedAt: x.startedAt })),
-      ...queue.slice(0, QUEUE).map((x) => ({ ...product(x.url), from: x.from || { kind: 'page' } }))],
-    more: Math.max(0, left - running.length - Math.min(queue.length, QUEUE)) };
+  return { running: now, waiting: Math.max(0, left - now), left, etaSec: list.reduce((m, j) => Math.max(m, j.etaSec), 0), jobs: list,
+    queue: [...shot.map((x) => ({ ...product(x.url), from: cap, now: true, step: x.step || '', startedAt: x.startedAt })), ...running.map((x) => ({ ...product(x.url), from: x.from || { kind: 'page' }, now: true, step: x.step || '', percent: x.percent || 0, startedAt: x.startedAt })),
+      ...wait.slice(0, QUEUE).map((x) => ({ ...product(x.url), from: x.from || { kind: 'page' } }))],
+    more: Math.max(0, left - now - Math.min(wait.length, QUEUE)) };
 }
-const FILTERS = { failed: (e) => e.kind === 'failed', blocked: (e) => e.kind === 'block' || e.kind === 'unblock' };
+const FILTERS = { failed: (e) => e.kind === 'failed' || e.kind === 'shot_failed', blocked: (e) => e.kind === 'block' || e.kind === 'unblock' };
 /** 화면용 한 줄: 계정 id → 이름. 시킨 사람이 없으면 CLIA 가 자동으로 보낸 것 */
 function mailView({ toId, by, ...m }) {
   const name = (id) => (account('byId', id) || {}).name || '';
@@ -202,7 +205,7 @@ function mailView({ toId, by, ...m }) {
 async function view({ filter = '' } = {}) {
   await load();
   const bulk = require('./bulk-jobs'), eta = require('./bulk-eta'), svc = services(), lg = svc[0];
-  const c = crawl({ routes: require('./crawler-routes').crawlView(), bulk: bulk.crawlView(), imports: require('./admin-imports').crawlView(), sec: eta.recentCrawl(), conc: bulk.CRAWL_CONC, blocked: lg.state === 'blocked' });
+  const c = crawl({ routes: require('./crawler-routes').crawlView(), bulk: bulk.crawlView(), imports: require('./admin-imports').crawlView(), shots: require('./review').captureView(), sec: eta.recentCrawl(), conc: bulk.CRAWL_CONC, blocked: lg.state === 'blocked' });
   c.doneToday = today('done');
   c.failedToday = today('failed');
   const pick = FILTERS[filter] || (() => true);
