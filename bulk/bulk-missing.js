@@ -122,7 +122,7 @@
     //   왜: 저장은 금방인데 상세 이미지를 다시 그리는 10~15초 동안 카드를 덮어 두었다. 이제 화면의 문서를 먼저 고치고(서버와 같은 shared/pdp-missing.js)
     //   저장은 누른 차례대로 뒤에서, 새 그림은 다 받은 뒤 그 자리에서 바꾼다 (bulk-check.js sync). 그동안 이어서 고칠 수 있다 — 승인은 그림이 준비된 뒤.
     //   card._live: { row, news(서버가 아직 모르는 것), gone, held } — 있으면 카드의 PDP 는 고친 문서다
-    let line = Promise.resolve(), pend = 0, turn = 0;
+    let line = Promise.resolve(), pend = 0, turn = 0, dirty = false; const saves = new Map();
     const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
     const liveOf = (x) => { const k = o.card(); return k && k._live && x && k._live.row === x.row ? k._live : null; };
     const addedOf = (x) => { const v = liveOf(x), l = (x && x.added) || []; return v ? [...l, ...v.news.filter((a) => !l.some((b) => b.id === a.id))].filter((a) => !v.gone.has(a.id)) : l; };
@@ -155,7 +155,7 @@
     }
     function liveDraw(card) {   // 넣은 섹션마다 초록 테두리 · 이름표 · Move · Remove
       const B = window.BulkPdpHtml, f = B.frameOf(card); if (!f || !card._live || (c && c.card === card)) return;
-      card.classList.remove('ms-on'); size(card, f); const ov = layer(card), x = now(); ov.onclick = null; ov.innerHTML = '';
+      card.classList.remove('ms-on'); card.querySelectorAll('.dk-si > .ms-ad').forEach((y) => y.remove()); size(card, f); const ov = layer(card), x = now(); ov.onclick = null; ov.innerHTML = '';
       for (const a of addedOf(x)) { const n = own(f, a.id); if (!n) continue; const q = B.rectIn(card, n, ov), d = tag(a, x, 1, true); d.style.cssText = `left:${q.x * 100}%;top:${q.y * 100}%;width:${q.w * 100}%;height:${q.h * 100}%`; ov.appendChild(d); }
     }
     const setDoc = (f, html) => { f.doc = { ...f.doc, html }; };   // 받아 둔 원래 문서(BulkPdpHtml 의 docs)는 그대로
@@ -166,12 +166,12 @@
     }
     /** 저장: 누른 차례대로 하나씩. 실패하면 뒤에 줄 선 것은 버리고 서버에 있는 그대로 다시 보인다 */
     function save(run, bad) {
-      const my = turn; pend++;
+      const my = turn, row = it.row; pend++; dirty = true; saves.set(row, (saves.get(row) || 0) + 1); const done = () => { pend--; saves.set(row, saves.get(row) - 1); }; setTimeout(() => { if (!dead) o.sync(); }, 0);
       line = line.then(async () => {
-        if (my !== turn) { pend--; return; }
-        try { await run(); pend--; if (!pend && !dead) await o.reload(); }
+        if (my !== turn) { done(); return; }
+        try { await run(); done(); if (!pend && !dead) await o.reload(); }
         catch (x) {
-          pend--; turn++; const card = o.card(); if (dead) return;
+          done(); turn++; const card = o.card(); if (dead) return;
           if (card && card._live) window.BulkPdpHtml.detach(card);
           if (x && /^share_/.test(x.code || '')) { await o.reload(); return; }
           await o.reload(); if (dead) return;
@@ -434,9 +434,11 @@
         const x = u[0];
         if (!it || it.row !== x.row) { if (it) { stop(); shot = null; } it = x; box.dataset.k = ''; }
         if (c && c.card && c.card !== o.card()) { c.card = null; c.at = null; place(c); }   // 카드가 새로 그려졌다
-        const k = o.card(); if (k && k._live && !pend && !c && !x.fixing && !x.missErr) { window.BulkPdpHtml.detach(k); show(k, x); }   // 저장된 그림과 다시 같아졌다
+        const k = o.card(); if (k && k._live && !k._want && !pend && !dirty && !c && !x.fixing && !x.missErr) { window.BulkPdpHtml.detach(k); show(k, x); }   // 저장된 그림과 다시 같아졌다
         marks(); bar(); panel(); toFresh(); warm(x);
       },
+      synced() { if (!pend) dirty = false; },   // 저장 뒤의 상태를 받았다
+      saving: (x) => saves.get(x.row) > 0,
       /** 새 그림으로 바꾸지 말고 기다릴 때 — 저장이 줄 서 있거나 자리를 고르는 중 (끝나면 stop · save 가 다시 부른다) */
       holds(card, x) { const v = card._live; if (!v || v.row !== x.row || !(pend || c)) return false; v.held = true; return true; },
       stop, get active() { return go || !!c; },

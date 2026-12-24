@@ -503,7 +503,8 @@
   async function refresh(core, wait) {
     if (C.starting) { await C.starting; return; }   // 작업을 아직 만드는 중 — 생기면 바로
     const q = wait && C.job.v != null ? `?wait=1&v=${C.job.v}${wait === 'all' ? '&all=1' : ''}` : '';   // 'all': 끝난 작업도 바뀔 때까지 (Review 화면)
-    try { C.job = await core.api(C.api + q); C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
+    const no = refresh.n = (refresh.n || 0) + 1;   // 먼저 물어본 답이 나중에 오면 버린다 — 방금 고친 화면이 옛 상태로 되돌아가지 않게 (2026-12-24)
+    try { const j = await core.api(C.api + q); if (no < (refresh.got || 0)) return; refresh.got = no; C.job = j; C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
   }
   const running = () => C.job.status === 'running' || C.job.status === 'queued';
   const needs = () => C.units.filter((u) => !isRemoved(u) && !isOk(u) && !isChg(u) && !passed(u) && !empty(u));   // 사람이 아직 정하지 않은 것 (다시 준비 중 포함)
@@ -1036,7 +1037,7 @@
       if (sharp) c._sharp = true;
       c.style.left = cardLeft(k) + 'px'; c.style.top = '0px';
       c.addEventListener('click', () => { if (!annot && !moved && k !== i) go(k - i); });
-      showAnns(c, list[k]);
+      showAnns(c, list[k]); c._c0 = list[k][0].row + '|' + c0(list[k][0]);
       cards.set(k, c); return c;
     }
     // 패럴랙스: 줄이 미끄러질 때 카드 안 내용이 반대쪽으로 조금 밀렸다가 더 늦게(0.78초) 제자리로 — 쉬고 있을 땐 늘 0 (가장자리가 비지 않게)
@@ -1106,7 +1107,7 @@
       ev.preventDefault(); const now = performance.now(); if (now < wheelLock || Math.abs(ev.deltaX) < 20) return;
       wheelLock = now + 450; go(sgn * Math.sign(ev.deltaX));
     }, { passive: false });
-    const stateOf = (u) => (isRemoved(u) ? 'rm' : isChg(u) ? 'chg' : busy(u) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');
+    const stateOf = (u) => (isRemoved(u) ? 'rm' : isChg(u) ? 'chg' : busy(u) || (ms && ms.saving(u[0])) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');   // saving: 저장이 줄 서 있는 동안도 승인을 막는다
     // 지금 상태 (Review): 대기 · 승인 · 수정 요청 · 삭제 — AI 가 통과시켰어도 사람이 승인하기 전엔 대기
     // Fix 에서 고쳐 다시 준비된 수정 요청 = 「Fixed」 (그리드 bulk-review.js fixedU 와 같은 말, 2026-12-10)
     const fixedU = (u) => isChg(u) && (G_() ? u.filter((x) => x.check === 'changes') : u).every((x) => x.change && x.change.fixedAt);
@@ -1158,7 +1159,7 @@
         if ((await act(core, targets(u, 'changes'), 'changes', { annotations: [a], append: true })) !== true) { sync(); return false; }
         for (const x of u) logs.delete(String(x.row)); ticks.delete(ukey(u)); if (window.BulkReview) BulkReview.decided(core); sync(); return true;
       },
-      reload: async () => { await refresh(core); if (!alive) return; for (const x of list[i]) logs.delete(String(x.row)); sync(); },
+      reload: async () => { await refresh(core); if (!alive) return; if (ms) ms.synced(); for (const x of list[i]) logs.delete(String(x.row)); sync(); },
       toast: (t, undo) => window.BulkReview && BulkReview.toast(core, t, undo), names: (chs) => (window.BulkUni ? BulkUni.names(chs) : chs.join(' · ')),
       place: (box) => sidePlace(box, 'end'), onPanel: (on) => { if (on !== msOn) { msOn = on; cmp(); } } }) : null;
     if (ms) pop.el.addEventListener('click', ms.click);
@@ -1397,6 +1398,9 @@
       if (j === i && open(list[i]) && !busy(list[i])) return;
       if (!list.some((x) => open(x))) { leave(); return; }
     }; });
+    const c0 = (it) => pdpImgs(it).join('|');
+    // 새 카드의 그림 자리를 미리 잡는다 (같은 그림의 크기를 이미 안다) — 그림이 놓이기 전에도 스크롤 자리가 맞게
+    const sized = (n, ims) => [...n.querySelectorAll('.ck-imgs .dk-si img')].forEach((im, k) => { const q = ims && ims[k]; if (q && q.naturalWidth) { im.setAttribute('width', q.naturalWidth); im.setAttribute('height', q.naturalHeight); } });
     function sync() {   // 서버 상태로 목록 · 지금 카드 · 줄 다시
       const by = new Map(C.units.map((u) => [ukey(u), u]));
       list = list.map((u) => by.get(ukey(u)) || u);
@@ -1412,25 +1416,39 @@
         }
         if (c._ed) { cardState(c, list[k]); continue; }   // 글 편집 중 (Edit text) — 저장 · 취소 전까지 카드를 바꾸지 않는다
         if (c._content === ckey(it)) {
+          c._want = null;   // 저장된 그림으로 되돌아왔다 (넣었다 뺌) — 기다릴 새 그림이 없다
           cardState(c, list[k]);
           showAnns(c, list[k]);
           if (c === el && c.classList.contains('dk-prob') && c._pi == null) seek(c, 0);
         } else if (ms && c === el && ms.holds(c, it)) {
           cardState(c, list[k]); showAnns(c, list[k]);
+        } else if (c === el && c._live && c._live.row === it.row && c._next !== c0(it)) {   // 새 그림을 다 받을 때까지는 고친 PDP 그대로 (느린 인터넷에서 빈 카드 · 맨 위로 튀지 않게)
+          const key = c._want = c0(it), sh = needBig(G.cw);
+          const pre = c._pre = pdpImgs(it).map((u) => { const im = new Image(); im.src = sh ? big(u) : small(u); return im; });
+          Promise.race([imgsReady(pre), sleep(20000)]).then(() => { if (alive && c.isConnected && c._want === key) { c._next = key; sync(); } });
+          cardState(c, list[k]); showAnns(c, list[k]);
         } else if (c === el && c._live && c._live.row === it.row) {   // 이미 고친 PDP 를 보고 있다: 새 그림을 뒤에서 다 받은 뒤 같은 자리에서 바꾼다
-          const old = c, top = c.querySelector('.dk-sc').scrollTop, n = el = mk(k, c), sc = n.querySelector('.dk-sc'); n._pi = 0;
-          old.before(n); n.classList.add('dk-on'); old.classList.remove('dk-on'); old.style.cssText += ';transition:none;transform:none;opacity:1;z-index:2;pointer-events:none;filter:none';
+          const old = c, top = c.querySelector('.dk-sc').scrollTop, n = el = mk(k, c), sc = n.querySelector('.dk-sc'); sized(n, old._pre); sc.scrollTop = n._top = top;   // _top: 그림이 놓이면 갈 자리 — 그 전에 카드가 또 바뀌어도 이어 간다
+         
+          n.classList.add('dk-on'); old.classList.remove('dk-on'); seek(n, 0, true); old.style.cssText += ';transition:none;transform:none;opacity:1;z-index:2;pointer-events:none;filter:none';
           Promise.race([imgsReady([...n.querySelectorAll('.ck-imgs img')]), sleep(6000)]).then(() => {
-            if (n.isConnected) { sc.scrollTop = top; if (n._upd) n._upd(); }
+            if (n.isConnected) { sc.scrollTop = top; n._top = 0; if (n._upd) n._upd(); }
             old.style.opacity = ''; old.style.transition = ''; old.classList.add('ms-bye'); old.style.opacity = '0'; setTimeout(() => { if (window.BulkPdpHtml) BulkPdpHtml.detach(old); old.remove(); }, 220);
           });
         } else {
-          const replacement = mk(k, c);
+          const top = c === el && c._c0 === it.row + '|' + c0(it) ? Math.max(c._top || 0, c.querySelector('.dk-sc').scrollTop) : 0;   // 그림은 같고 설명 글만 늦게 왔다 → 보던 자리 그대로
+          const had = top > 0 ? [...c.querySelectorAll('.ck-imgs .dk-si img')].map((im) => (im.naturalWidth ? im : { naturalWidth: +im.getAttribute('width'), naturalHeight: +im.getAttribute('height') })) : null;
+          const replacement = mk(k, c); if (had) sized(replacement, had);
           c.remove();
           if (c === el) {
             el = replacement;
             el.classList.add('dk-on');
-            seek(el, 0);
+            seek(el, 0, top > 0);
+            if (top > 0) {
+              const sc = replacement.querySelector('.dk-sc'); sc.scrollTop = top; const at = sc.scrollTop;
+              if (at < top) replacement._top = top;
+              if (at < top) imgsReady([...replacement.querySelectorAll('.ck-imgs img')]).then(() => { replacement._top = 0; if (Math.abs(sc.scrollTop - at) <= 2) sc.scrollTop = top; });
+            }
           }
         }
       }
@@ -1503,7 +1521,7 @@
       return im.complete && im.naturalWidth > 0;
     });
     const topIn = (sc, n) => n.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
-    function seek(c, k) {
+    function seek(c, k, still) {   // still: 표시만 하고 보던 자리에 머문다
       if (!c || !c._issues.length || !c.classList.contains('dk-prob')) return;
       const n = c._issues.length;
       k = ((k % n) + n) % n;
@@ -1514,6 +1532,7 @@
       for (const mark of hot) mark.closest('.dk-si').classList.add('dk-hot');
       c.classList.toggle('dk-hotsi', hot.length > 0 && c._issues[k].kind === 'img');
       if (c === el) cmp();
+      if (still) { c._seek = null; return; }
       const first = c.querySelector('.dk-cur'), sc = c.querySelector('.dk-sc'), token = c._seek = {};
       sc.scrollTo({ top: sc.scrollTop, behavior: 'instant' });
       if (!first) { c._upd(); return; }

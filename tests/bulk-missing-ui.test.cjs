@@ -65,6 +65,7 @@ test('click a section: text and picture are filled in, the place is shown, Add t
   await pg.waitForSelector('.dk-on .ms-ed'); assert.equal((await job()).added.length, 1);
   await pg.click('.dk-on .ms-ed [data-m^="undo:"]');
   await pg.waitForFunction(() => !document.querySelector('.ms-ad') && document.querySelector('#dkMs').hidden);
+  for (let k = 0; k < 50 && ((await job()).added || []).length; k++) await pg.waitForTimeout(100);
   it = await job(); assert.ok(!(it.added || []).length);
   assert.deepEqual(errors, []);
 });
@@ -147,19 +148,26 @@ test('one upload for several marketplaces: added to every one that has the produ
 
 test('add, move and remove show at once while the server saves; the next one does not wait, and nothing covers the PDP', opt, async (t) => {
   const { pg, posts, errors, job } = await open(t, { env: { FIXTURE_FIX_DOC: '1' } });
-  await pg.route(/\/missing$/, async (r) => { await new Promise((ok) => setTimeout(ok, 1500)); await r.continue(); });
+  await pg.route(/\/missing$/, async (r) => { await new Promise((ok) => setTimeout(ok, 3000)); await r.continue(); });
   const secs = () => pg.evaluate(() => [...document.querySelector('.dk-on .dk-html').contentDocument.querySelectorAll('.lg-container > section')].map((s) => (s.dataset.cliaAdd ? 'NEW' : s.querySelector('h2,h3')?.textContent)));
-  const quick = async (what, f) => { const t0 = Date.now(); await f(); const ms = Date.now() - t0; assert.ok(ms < 1300, `${what} took ${ms} ms`); assert.equal(await pg.locator('.dk-on .dk-ov').count(), 0, what + ': not covered'); };
+  const quick = async (what, f) => { const t0 = Date.now(); await f(); const ms = Date.now() - t0; assert.ok(ms < 2600, `${what} took ${ms} ms`); assert.equal(await pg.locator('.dk-on .dk-ov').count(), 0, what + ': not covered'); };
   await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.waitForTimeout(300); const p = await at(pg, 330 + 1100 + 300); await pg.mouse.click(p.x, p.y); await ready(pg);
   await quick('add', async () => { await pg.click('#dkMs [data-m="add"]'); await pg.waitForSelector('.dk-on .ms-ov .ms-ad .ms-ed'); });
+  await pg.waitForFunction(() => document.querySelector('.dk-act[data-a="ok"]').disabled, null, { timeout: 500 });   // 저장이 끝나기 전에는 승인할 수 없다
   await shot(pg, '10-live'); const s1 = await secs(); assert.equal(s1.filter((x) => x === 'NEW').length, 1); 
   await quick('move', async () => { await pg.click('.dk-on .ms-ed [data-m^="mv:"]'); await pg.click('.ms-slot [data-m="md"]'); await pg.click('#dkMs [data-m="mvs"]'); await pg.waitForSelector('.dk-on .ms-ov .ms-ad .ms-ed'); });
   const s2 = await secs(); assert.equal(s2.indexOf('NEW'), s1.indexOf('NEW') + 1);
+  let late = false; await pg.route(/\/texts/, async (r) => { const x = await r.fetch(); await (late ? r.fulfill({ response: x }) : r.fulfill({ json: { rows: {} } })).catch(() => {}); });   // 설명 글은 그림보다 늦게 온다
+  let slow = 0; await pg.route(/\/media\/slices/, async (r) => { if (/\.json/.test(r.request().url())) return r.continue(); slow++; await new Promise((ok) => setTimeout(ok, 3000)); await r.continue(); });   // 그림이 늦게 와도
   // 저장이 끝나고 새 그림이 와도 덮이지 않고, 보던 자리 그대로 바뀐다
   let cover = 0; await pg.waitForTimeout(700); const top = await pg.evaluate(() => document.querySelector('.dk-on .dk-sc').scrollTop);
   for (let k = 0; k < 80 && !(await pg.locator('.dk-on .dk-si > .ms-ad').count()); k++) { cover += await pg.locator('.dk-on .dk-ov').count(); await pg.waitForTimeout(200); }
-  assert.equal(cover, 0); await pg.waitForSelector('.dk-on .dk-si > .ms-ad'); await pg.waitForTimeout(1500);
+  assert.equal(cover, 0); await pg.waitForSelector('.dk-on .dk-si > .ms-ad'); await pg.waitForTimeout(900); assert.ok(slow > 0, 'pictures were slow');
   assert.equal(await pg.locator('.ms-live').count(), 0, 'back to the saved pictures'); const [now, end] = await pg.evaluate(() => { const c = document.querySelector('.dk-on .dk-sc'); return [c.scrollTop, c.scrollHeight - c.clientHeight]; }); assert.ok(Math.abs(now - Math.min(top, end)) < 40, `same place: ${top} → ${now} (end ${end})`); await shot(pg, '11-settled');
+  late = true; assert.equal(await pg.locator('.dk-on .ck-txt').count(), 0);
+  for (let k = 0; k < 40 && !(await pg.locator('.dk-on .ck-txt').count()); k++) { await pg.evaluate(() => dispatchEvent(new Event('clia-texts'))); await pg.waitForTimeout(200); }
+  assert.ok(await pg.locator('.dk-on .ck-txt').count(), 'the text came later'); assert.ok(await pg.evaluate(() => document.querySelector('.dk-on .dk-sc').scrollTop) >= Math.min(top, end) - 40, 'same place after the text');
+  await pg.unroute(/\/media\/slices/); await pg.waitForFunction(() => document.querySelector('.dk-on .ck-html .dk-html'));
   await quick('remove', async () => { await pg.click('.dk-on .ms-ed [data-m^="undo:"]'); await pg.waitForFunction(() => !document.querySelector('.dk-on .ms-ad')); });
   assert.ok(!(await secs()).includes('NEW'));
   for (let k = 0; k < 60 && ((await job()).added || []).length; k++) await pg.waitForTimeout(200);
