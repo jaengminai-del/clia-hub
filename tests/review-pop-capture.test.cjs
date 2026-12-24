@@ -30,7 +30,8 @@ async function openRow(t, mod, { share = false, caps = null, prep = 200 } = {}) 
   if (caps) await pg.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { mode: 'on', user: { email: 'x@example.test', role: 'manager', status: 'active', caps } } }));
   await pg.route(share ? /\/compare\/[^/]+\?channel=/ : /\/api\/v1\/review\/item\/[^/?]+(\?|\/prepare)/, async (r) => {
     if (r.request().method() === 'POST') { posts.push(r.request().postDataJSON()); return r.fulfill({ status: prep, json: prep === 200 ? { state: 'pending' } : { error: 'no' } }); }
-    const res = await r.fetch(), v = await res.json(); gets++;
+    const res = await r.fetch().catch(() => null); if (!res) return;   // 시험이 끝나 서버가 먼저 꺼진 뒤의 미리 보기 요청
+    const v = await res.json(); gets++;
     return r.fulfill({ json: mod(v, posts.length, gets) });
   });
   await pg.goto(share ? `${base}/bulk/s/${info.token}?lang=en&step=review&view=one&row=2` : `${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=2`);
