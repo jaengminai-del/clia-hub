@@ -268,7 +268,10 @@ router.get('/api/v1/share/:token', gate, async (req, res) => {
   res.json(viewFor(req, j));
 });
 // Review 카드의 설명 글 (2026-12-14) — 작업 화면 /api/v1/bulk/jobs/:job/texts 와 같다
-router.get('/api/v1/share/:token/texts', gate, async (req, res) => res.json({ channel: req.share.j.channel, rows: await bulkJobs.reviewTexts(req.share.j) }));
+router.get('/api/v1/share/:token/texts', gate, async (req, res) => {
+  if (!(await bulkJobs.draftsReady(req.share.j))) return res.status(503).json(require('./sg-draft').WARMING);
+  res.json({ channel: req.share.j.channel, rows: await bulkJobs.reviewTexts(req.share.j) });
+});
 const SHARE_ACTIONS = new Set(['ok', 'changes', 'remove', 'undo']);
 router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
