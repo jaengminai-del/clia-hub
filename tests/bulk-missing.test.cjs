@@ -139,6 +139,38 @@ test('module: what is inside the marked area — words once, no buttons or hidde
   assert.equal(M.pick(v, { x: 100, y: 150, w: 200, h: 100 }).pic.src, '', 'a small part of a picture is cut out, not the whole picture');
 });
 
+test('module: looks like the other sections - small line above the title, the mobile picture and its trimming', () => {
+  const pic = (f) => `https://www.lg.com/th/${f}`, trim = (f) => `<div style="position: relative; width: 100%; padding-top: 62%; overflow: hidden;"><img alt="" src="${pic(f)}" style="position: absolute; width: 112%"/></div>`;
+  const sec = (f, a, b) => `<section class="lg-section">\n${trim(f)}\n<div style="text-align: center"><p class="eyebrow">${a}</p>\n<h2>${b}</h2>\n<p>Body</p></div>\n</section>`;
+  const page = `<div class="lg-container">\n${sec('mobile/dial-m.jpg', 'Dial', 'Easy dial')}\n${sec('mobile/led-m.jpg', 'LED', 'Bright')}\n</div>`;
+  const S = 0.5, box = (x, y, w, h) => ({ x: x / S, y: y / S, w: w / S, h: h / S, vis: true });
+  // 글이 그림 위에 얹힌 섹션 (상자 높이가 그림과 거의 같다) → 모바일 그림. 글이 그림 위아래에 따로 있으면 PC 그림 그대로
+  const v = M.lgView({ scale: S, items: [{ srcs: pic('desktop/dial-d.jpg'), ...box(80, 120, 800, 230) }, { srcs: pic('mobile/dial-m.jpg'), ...box(80, 120, 800, 230), vis: false }, { srcs: pic('desktop/led-d.jpg'), ...box(80, 600, 800, 300) }, { srcs: pic('mobile/led-m.jpg'), ...box(80, 600, 800, 300), vis: false }],
+    comps: [{ ...box(0, 100, 953, 254), head: 'Dial', text: 'Dial\nEasy dial\nBody', imgs: [] }, { ...box(0, 480, 953, 430), head: 'LED', text: 'LED\nBright\nBody', imgs: [] }] }, 960, 0);
+  const p = M.pick(v, { x: 0, y: 100, w: 953, h: 254 }); assert.equal(p.pic.src, pic('mobile/dial-m.jpg'));
+  assert.equal(M.pick(v, { x: 0, y: 480, w: 953, h: 430 }).pic.src, pic('desktop/led-d.jpg'));
+  const h = M.insert(page, { id: 'm1', y: 100, img: pic('desktop/dial-d.jpg'), text: p.text, head: p.head, after: { first: true } }), b = M.blocks(h)[0];
+  assert.ok(b.html.includes(trim('mobile/dial-m.jpg')), 'the same picture, trimmed the same way');
+  assert.match(b.html, /<p class="eyebrow"[^>]*>Dial<\/p>\s*<h2[^>]*>Easy dial<\/h2>\s*<p style[^>]*>Body<\/p>/);
+  // 옮기기: 다른 섹션 뒤로 갔다가 빼면 처음 그대로. 없는 자리면 옮기지 않는다
+  const own = M.blocks(page), g = M.move(h, 'm1', M.sigOf(own[1])); assert.deepEqual(M.blocks(g).map((k) => k.add), ['', '', 'm1']);
+  assert.equal(M.remove(g, 'm1'), page); assert.equal(M.move(h, 'm1', { p: 'none.jpg', t: 'none', n: 0 }), null); assert.equal(M.move(h, 'm2', { first: true }), null);
+});
+
+test('move: the added section goes to the new place and is drawn again; undo still returns to the crawled page', async (t) => {
+  const { j, call, ctl } = await fixture(t), a = j.items[0];
+  const r = await call('POST', mis(j), { row: a.row, by: 'Mina', add: ADD }); await wait(() => !a.fixing);
+  const was = M.blocks(editOf(a).html).map((b) => b.add), n = ctl.slices;
+  assert.equal((await call('POST', mis(j), { row: a.row, by: 'Mina', move: r.json.id })).status, 400);
+  assert.equal((await call('POST', mis(j), { row: a.row, by: 'Mina', move: r.json.id, after: { p: '', t: 'not there', n: 9 } })).json.code, 'no_place');
+  const m = await call('POST', mis(j), { row: a.row, by: 'Mina', move: r.json.id, after: { first: true } }); assert.equal(m.status, 200, m.text);
+  await wait(() => !a.fixing);
+  assert.equal(ctl.slices, n + 1); assert.notDeepEqual(M.blocks(editOf(a).html).map((b) => b.add), was); assert.equal(M.blocks(editOf(a).html)[1].add, r.json.id); assert.ok(a.added[0].regions);
+  await call('POST', mis(j), { row: a.row, by: 'Mina', undo: r.json.id }); await wait(() => !a.fixing); assert.equal(editOf(a), null);
+  await jobs.checkAction(j, [a.row], 'ok', 'Sora', true, reviewedOf([a]));
+  assert.equal((await call('POST', mis(j), { row: a.row, move: r.json.id, after: { first: true } })).json.code, 'approved');
+});
+
 test('add: saved, prepared again without a crawl, back to pending with its place; undo returns to the crawled page', async (t) => {
   const { j, call, ctl } = await fixture(t), a = j.items[0];
   t.mock.method(crawler, 'crawl', async () => { throw new Error('must not crawl'); });

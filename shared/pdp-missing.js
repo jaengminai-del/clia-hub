@@ -15,6 +15,9 @@
     try { s = decodeURIComponent(s); } catch (_) {}
     return s.toLowerCase();
   }
+  // 같은 그림의 PC · 모바일 판은 이름 끝만 다르다 (…-d.jpg · …-m.jpg)
+  const stem = (u) => fileKey(u).replace(/\.[a-z0-9]+$/, '').replace(/[-_](m|mo|mob|mobile|d|pc|desktop)$/, '');
+  const isMob = (u) => /\/mobile\/|mobile|[-_](m|mo|mob)\.[a-z0-9]+$/i.test(String(u).split(/[?#]/)[0]);
   const isPic = (u) => /\.(jpe?g|png|webp|gif|avif)(?:$|[?#/])/i.test(u);
   const abs = (u) => { const s = String(u || '').trim(); return /^\/(?!\/)/.test(s) ? 'https://www.lg.com' + s : s.replace(/^\/\//, 'https://'); };
   const lgPic = (u) => /^https:\/\/([a-z0-9-]+\.)*lg\.com\/[^\s"'<>]+$/i.test(u) && isPic(u);
@@ -34,11 +37,11 @@
     });
   }
   /** 섹션을 다시 찾을 표시: 그림 파일 이름 · 글 앞부분 · 그런 것 가운데 몇 번째 */
-  const sigOf = (b) => ({ p: b.pics[0] || '', t: (b.lines[0] || '').slice(0, 80), n: b.n });
+  const sigOf = (b) => ({ p: (b.pics[0] || '').slice(0, 200), t: (b.lines[0] || '').slice(0, 80), n: b.n });
   function findSig(bs, g) {
     if (!g) return -1;
     let best = -1, far = Infinity;
-    bs.forEach((b, k) => { if (b.add || (b.pics[0] || '') !== (g.p || '') || (b.lines[0] || '').slice(0, 80) !== (g.t || '')) return; const f = Math.abs(b.n - (g.n || 0)); if (f < far) { far = f; best = k; } });
+    bs.forEach((b, k) => { if (b.add || (b.pics[0] || '').slice(0, 200) !== String(g.p || '').slice(0, 200) || (b.lines[0] || '').slice(0, 80) !== (g.t || '')) return; const f = Math.abs(b.n - (g.n || 0)); if (f < far) { far = f; best = k; } });
     return best;
   }
 
@@ -56,11 +59,14 @@
     const comps = (boxes.comps || []).filter((c) => c.vis && on(c)).map(line);
     const far = (boxes.comps || []).filter((c) => c.h * k > 8 && c.w * k > 40 && c.x * k >= W - 8).map((c) => ({ ...line(c), x: Math.round(c.x * k), w: Math.round(c.w * k) }));   // 넘겨야 보이는 슬라이드 — 자리를 찾을 때만
     // 한 그림에 주소가 여럿 (모바일 · PC · 사본) — PC 원본을 쓴다
-    const best = (s) => { const us = String(s || '').split(/[\s,|]+(?=https?:|\/)/).map(abs).filter(lgPic); return us.find((u) => /desktop|[-_]pc|[-_]d\b/i.test(u) && !/mobile|thumbnail/i.test(u)) || us.find((u) => !/mobile/i.test(u)) || us[0] || ''; };
+    const best = (s) => { const us = String(s || '').split(/[\s,|]+(?=https?:|\/)/).map(abs).filter(lgPic); return us.find((u) => /desktop|[-_]pc|[-_]d\b/i.test(u) && !/mobile|thumbnail/i.test(u)) || us.find((u) => !isMob(u)) || us[0] || ''; };
+    // 글이 그림 위에 얹힌 섹션 (2026-12-24 장혁님: 넣은 것이 기존 PDP 와 모양이 달랐다): PC 그림은 글 자리가 비어 있다 → PDP 를 만들 때처럼 모바일 그림
+    const mob = new Map(); for (const i of boxes.items || []) for (const u of String(i.srcs || '').split(/[\s,|]+(?=https?:|\/)/).map(abs)) if (lgPic(u) && isMob(u) && !mob.has(stem(u))) mob.set(stem(u), u);
+    const laid = (b) => comps.some((c) => c.lines.length && c.y <= b.y + 2 && c.y + c.h >= b.y + b.h - 2 && c.x <= b.x + 2 && c.x + c.w >= b.x + b.w - 2 && c.h - b.h < 16 * c.lines.length);
     const pics = [], got = new Set();
     for (const i of boxes.items || []) {
       if (!i.vis || !on(i) || i.w * k < 60 || i.h * k < 40) continue;
-      const src = best(i.srcs), b = box(i), id = src + b.x + ',' + b.y; if (!src || got.has(id)) continue; got.add(id); pics.push({ ...b, src });
+      const b = box(i), pc = best(i.srcs), src = (pc && laid(b) && mob.get(stem(pc))) || pc, id = src + b.x + ',' + b.y; if (!src || got.has(id)) continue; got.add(id); pics.push({ ...b, src });
     }
     return { comps, pics, far, top: top || 0 };
   }
@@ -123,30 +129,46 @@
   // ── 넣을 섹션 ── crawler-py/content_gen/render_html.py centered_stack 과 같은 모양
   const BODY = "'LGEIText','LG EI Text', 'LINESeedSansTH',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif", HEAD = "'LGEIHeadline','LG EI Headline','LGEIText', 'LINESeedSansTH',-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif";
   const pStyle = `font-family: ${BODY}; font-weight: 400; font-size: 24px; line-height: 36px; color: #2D2D2D;`;
-  /** x: { id, y, img(주소), text(줄마다), head } */
+  /** 이 PDP 의 다른 섹션과 같은 모양으로: eb = 첫 줄은 작은 윗줄(제목은 둘째 줄), media = 같은 그림을 이미 쓰는 섹션의 그림 부분 (여백을 잘라 낸 모양까지 같게) */
+  function likeOthers(bs, x) {
+    const own = bs.filter((b) => !b.add && !b.skip), eye = own.filter((b) => /class="eyebrow"/.test(b.html)).length, plain = own.filter((b) => b.lines.length > 1 && b.lines.length < 8 && /<h2\b/.test(b.html) && !/class="eyebrow"/.test(b.html)).length;
+    const ls = String(x.text || '').split(/\r?\n/).map(norm).filter(Boolean), eb = ls.length > 2 && eye > plain && ls[0].length <= 80 && ls[1].length <= 160;
+    const k = x.img && stem(x.img), t = k && lgPic(x.img) ? own.find((b) => b.pics.length === 1 && stem(b.pics[0]) === k) : null;
+    const m = t && /^<section\b[^>]*>\s*((?:<div style="position: relative;[^>]*>\s*<img\b[^>]*>\s*<\/div>)|(?:<img\b[^>]*>))\s*<div style="text-align/i.exec(t.html);
+    return { eb, media: m ? m[1] : '' };
+  }
+  /** x: { id, y, img(주소), text(줄마다), head, eb, media(likeOthers) } */
   function blockHtml(x) {
     const ls = String(x.text || '').split(/\r?\n/).map(norm).filter(Boolean);
-    let h = x.head ? ls.findIndex((l) => flat(l) === flat(x.head)) : -1; if (h < 0) h = ls.length > 1 || (ls[0] || '').length <= 80 ? 0 : -1; if (h > 1) h = 0;   // 제목은 첫 줄 또는 (작은 윗줄 다음) 둘째 줄
+    let h = x.head ? ls.findIndex((l) => flat(l) === flat(x.head)) : -1; if (h < 0) h = ls.length > 1 || (ls[0] || '').length <= 80 ? 0 : -1; if (h > 1) h = 0; if (x.eb && h === 0) h = 1;   // 제목은 첫 줄 또는 (작은 윗줄 다음) 둘째 줄
     const txt = ls.map((l, k) => (k === h ? `<h2 style="font-family: ${HEAD}; font-weight: 600; font-size: 36px; line-height: 52px; margin: 0 0 8px 0; color: #111111">${esc(l)}</h2>`
       : `<p${k < h ? ' class="eyebrow"' : ''} style="${pStyle} margin: ${k < h ? '0 0 4px 0' : '10px 0'};">${esc(l)}</p>`)).join('\n');
     return `<section class="lg-section" data-pdp-section="clia:${esc(x.id)}" data-clia-add="${esc(x.id)}" data-clia-y="${Math.round(x.y) || 0}" style="background: #FFFFFF; border: 1px solid #F0ECE4; border-radius: 20px; overflow: hidden; margin-bottom: 16px; padding: 24px 20px">`
-      + `${x.img ? `\n<img alt="" src="${esc(x.img)}" style="max-width: 100%; height: auto; display: block; margin: 0 auto 0px auto; border-radius: 8px"/>` : ''}${txt ? `\n<div style="text-align: center; padding: ${x.img ? '20px 6% 4px' : '8px 6% 4px'};">${txt}</div>` : ''}\n</section>`;
+      + `${x.img && x.media ? '\n' + x.media : x.img ? `\n<img alt="" src="${esc(x.img)}" style="max-width: 100%; height: auto; display: block; margin: 0 auto 0px auto; border-radius: 8px"/>` : ''}${txt ? `\n<div style="text-align: center; padding: ${x.img ? '20px 6% 4px' : '8px 6% 4px'};">${txt}</div>` : ''}\n</section>`;
+  }
+  function put(h, bs, x, block) {
+    const f = (bs.find((b) => !b.skip) || bs[0]).n;   // 맨 앞 = 첫 섹션 바로 앞 (제품 소개 글 · 갤러리 뒤, 카드들과 같은 묶음 안)
+    let k = x.after && x.after.first ? f - 1 : findSig(bs, x.after);
+    if (k < 0 && !(x.after && x.after.first)) { if (x.strict) return null; k = x.view ? afterOf(bs, x.view, x.y) : bs.length - 1; }
+    k = Math.max(k, f - 1);
+    while (bs[k + 1] && bs[k + 1].add && bs[k + 1].y < x.y) k++;   // 같은 자리에 먼저 넣은 것과는 LG.com 순서대로
+    const at = k < f ? bs[f].s : bs[k].e;
+    return h.slice(0, at) + (k < f ? block + '\n' : '\n' + block) + h.slice(at);
   }
   /** x: { id, y, img, text, head, after(sigOf — 그 섹션 뒤 · { first: true } 맨 앞), view } → 새 HTML (넣을 자리가 없으면 null) */
   function insert(html, x) {
     const h = String(html || ''), bs = blocks(h); if (!bs.length) return null;
-    const f = (bs.find((b) => !b.skip) || bs[0]).n;   // 맨 앞 = 첫 섹션 바로 앞 (제품 소개 글 · 갤러리 뒤, 카드들과 같은 묶음 안)
-    let k = x.after && x.after.first ? f - 1 : findSig(bs, x.after);
-    if (k < 0 && !(x.after && x.after.first)) k = x.view ? afterOf(bs, x.view, x.y) : bs.length - 1;
-    k = Math.max(k, f - 1);
-    while (bs[k + 1] && bs[k + 1].add && bs[k + 1].y < x.y) k++;   // 같은 자리에 먼저 넣은 것과는 LG.com 순서대로
-    const at = k < f ? bs[f].s : bs[k].e;
-    return h.slice(0, at) + (k < f ? blockHtml(x) + '\n' : '\n' + blockHtml(x)) + h.slice(at);
+    return put(h, bs, x, blockHtml({ ...x, ...likeOthers(bs, x) }));
+  }
+  /** 넣은 것을 다른 자리로 (after: insert 와 같다) → 새 HTML. 그것이 없거나 자리를 못 찾으면 null */
+  function move(html, id, after) {
+    const b = blocks(html).find((x) => x.add === id); if (!b || !after) return null;
+    const h = remove(html, id), bs = blocks(h); return bs.length ? put(h, bs, { after, y: b.y, strict: true }, b.html) : null;
   }
   /** 이 HTML 에 이미 있는 것인가 — 글의 모든 줄과 그림이 (다른 마켓플레이스에는 이미 들어 있을 때 두 번 넣지 않게) */
   function has(html, x) {
     const bs = blocks(html), all = bs.map((b) => b.lines.map(flat).join('')).join('\n'), ls = String(x.text || '').split(/\r?\n/).map(flat).filter(Boolean);
-    return (ls.length > 0 || !!x.img) && ls.every((l) => all.includes(l)) && (!x.img || bs.some((b) => b.pics.includes(fileKey(x.img))));
+    return (ls.length > 0 || !!x.img) && ls.every((l) => all.includes(l)) && (!x.img || bs.some((b) => b.pics.some((p) => stem(p) === stem(x.img))));
   }
   /** 넣은 것 빼기 — 넣기 전과 글자까지 같은 HTML 이 된다 */
   function remove(html, id) {
@@ -155,6 +177,6 @@
     return h.slice(0, b.s) + h.slice(h[b.e] === '\n' ? b.e + 1 : b.e);
   }
 
-  const api = { norm, fileKey, lgPic, blocks, sigOf, findSig, lgView, pick, sectionAt, places, posOf, afterOf, blockHtml, insert, has, remove };
+  const api = { norm, fileKey, lgPic, blocks, sigOf, findSig, lgView, pick, sectionAt, places, posOf, afterOf, likeOthers, blockHtml, insert, move, has, remove };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.CliaMissing = api;
 })(typeof window !== 'undefined' ? window : globalThis);
