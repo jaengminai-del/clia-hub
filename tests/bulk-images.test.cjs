@@ -126,8 +126,10 @@ test('window: one size whatever is chosen, the next image moves in, saved for Sh
   await pg.waitForFunction(() => document.querySelectorAll('#biWin .bi-c').length === 13 && [...document.querySelectorAll('#biWin img')].every((x) => x.complete));
   const size = () => pg.evaluate(() => { const r = document.querySelector('.bi-box').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) + ''; });
   const label = (n) => pg.textContent(`.bi-c[data-n="${n}"] .bi-t span`), s0 = await size(); await shot('2-open');
+  const checked = () => pg.evaluate(() => [...document.querySelectorAll('.bi-c')].filter((b) => b.classList.contains('on') && b.getAttribute('aria-pressed') === 'true' && getComputedStyle(b.querySelector('img')).opacity === '1').map((b) => +b.dataset.n));
+  assert.deepEqual(await checked(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], 'the first 12 are checked');
   assert.equal(await label(13), 'Not in Excel'); assert.ok(await pg.isDisabled('#biWin [data-b="ok"]')); assert.ok(await pg.isDisabled('.bi-c[data-n="13"]'));
-  await pg.click('.bi-c[data-n="3"]'); assert.equal(await label(3), 'Taken out'); assert.equal(await label(13), 'Now in Excel'); assert.equal(await pg.textContent('.bi-c[data-n="3"] .bi-w'), 'This part continues in image\u00a04'); assert.equal(await size(), s0); await shot('4-warn');
+  await pg.click('.bi-c[data-n="3"]'); assert.deepEqual(await checked(), [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], '3 is unchecked, 13 is bright and checked'); assert.equal(await label(3), 'Taken out'); assert.equal(await label(13), 'Now in Excel'); assert.equal(await pg.textContent('.bi-c[data-n="3"] .bi-w'), 'This part continues in image\u00a04'); assert.equal(await size(), s0); await shot('4-warn');
   await pg.click('.bi-c[data-n="3"]'); assert.equal(await label(3), ''); assert.ok(await pg.isDisabled('#biWin [data-b="ok"]'));
   await pg.click('.bi-c[data-n="10"]'); assert.equal(await size(), s0); await shot('3-taken'); assert.equal(await pg.textContent('.bi-n'), '12 of 12 images in Excel');
   await pg.keyboard.press('ArrowRight'); assert.equal(await pg.locator('#biWin').count(), 1);
