@@ -5,15 +5,15 @@
    브라우저: window.ReviewPop · 테스트: require('./bulk/review-pop') (계산 · 정리 · 문구만) */
 (function (root) {
   const TX = {
-    en: { lg: 'LG.com', asis: 'As is description', lgB: 'Compare with LG.com', asisB: 'As is description', open: 'Open lg.com ↗', close: 'Close',
+    en: { lg: 'LG.com', asis: 'As is description', lgB: 'Compare with LG.com', asisB: 'As is description', open: 'Open lg.com ↗', re: 'Recapture', close: 'Close',
       noShot: 'No LG.com capture yet', making: 'Capturing LG.com…', lining: 'Lining up with the PDP…', size: 'Drag to resize', gone: 'No product page on LG.com', empty: 'No description in this row', err: 'Couldn’t load this now', retry: 'Retry', only: (d) => `Specs only. LG.com showed no feature section for this product${d ? ` on ${d}` : ''}.`, blank: 'Part of this capture is blank.', again: 'Capture LG.com again', againErr: 'Couldn’t capture LG.com now. This is still the old capture.', row: (n) => `Excel · row ${n}` },
-    th: { lg: 'LG.com', asis: 'คำอธิบายเดิม', lgB: 'เทียบกับ LG.com', asisB: 'คำอธิบายเดิม', open: 'เปิด lg.com ↗', close: 'ปิด',
+    th: { lg: 'LG.com', asis: 'คำอธิบายเดิม', lgB: 'เทียบกับ LG.com', asisB: 'คำอธิบายเดิม', open: 'เปิด lg.com ↗', re: 'จับภาพใหม่', close: 'ปิด',
       noShot: 'ยังไม่มีภาพหน้าจอ LG.com', making: 'กำลังจับภาพหน้าจอ LG.com…', lining: 'กำลังจับคู่กับ PDP…', size: 'ลากเพื่อปรับขนาด', gone: 'ไม่มีหน้าสินค้านี้บน LG.com', empty: 'แถวนี้ไม่มีคำอธิบาย', err: 'โหลดไม่ได้ในตอนนี้', retry: 'ลองอีกครั้ง', only: (d) => `มีเฉพาะสเปค LG.com ไม่แสดงส่วนฟีเจอร์ของสินค้านี้${d ? ` (${d})` : ''}`, blank: 'ภาพหน้าจอนี้มีบางส่วนว่างเปล่า', again: 'จับภาพ LG.com อีกครั้ง', againErr: 'จับภาพ LG.com ไม่ได้ในตอนนี้ ยังเป็นภาพเดิม', row: (n) => `Excel · แถว ${n}` },
-    ko: { lg: 'LG.com', asis: 'As is description', lgB: 'LG.com과 비교', asisB: 'As is description', open: 'lg.com 열기 ↗', close: '닫기',
+    ko: { lg: 'LG.com', asis: 'As is description', lgB: 'LG.com과 비교', asisB: 'As is description', open: 'lg.com 열기 ↗', re: '다시 캡처', close: '닫기',
       noShot: '아직 LG.com 캡처가 없어요', making: 'LG.com 캡처하는 중…', lining: 'PDP와 맞추는 중…', size: '끌어서 크기 조절', gone: 'LG.com에 제품 페이지가 없어요', empty: '이 행에는 설명이 없어요', err: '지금 불러오지 못했어요', retry: '다시 시도', only: (d) => `스펙만 있어요. LG.com에 이 제품의 기능 섹션이 없었어요${d ? ` (${d})` : ''}.`, blank: '이 캡처는 일부가 비어 있어요.', again: 'LG.com 다시 캡처', againErr: '지금 LG.com을 캡처하지 못했어요. 예전 캡처 그대로예요.', row: (n) => `엑셀 · ${n}행` },
-    de: { lg: 'LG.com', asis: 'Ursprüngliche Beschreibung', lgB: 'Mit LG.com vergleichen', asisB: 'Ursprüngliche Beschreibung', open: 'lg.com öffnen ↗', close: 'Schließen',
+    de: { lg: 'LG.com', asis: 'Ursprüngliche Beschreibung', lgB: 'Mit LG.com vergleichen', asisB: 'Ursprüngliche Beschreibung', open: 'lg.com öffnen ↗', re: 'Neu aufnehmen', close: 'Schließen',
       noShot: 'Noch keine LG.com-Aufnahme', making: 'LG.com wird aufgenommen…', lining: 'Wird mit der PDP abgeglichen…', size: 'Ziehen, um die Größe zu ändern', gone: 'Keine Produktseite auf LG.com', empty: 'Keine Beschreibung in dieser Zeile', err: 'Konnte gerade nicht geladen werden', retry: 'Erneut versuchen', only: (d) => `Nur technische Daten. LG.com zeigte für dieses Produkt keinen Feature-Bereich${d ? ` (${d})` : ''}.`, blank: 'Ein Teil dieser Aufnahme ist leer.', again: 'LG.com erneut aufnehmen', againErr: 'LG.com konnte gerade nicht aufgenommen werden. Das ist noch die alte Aufnahme.', row: (n) => `Excel · Zeile ${n}` },
-    ar: { lg: 'LG.com', asis: 'الوصف الأصلي', lgB: 'مقارنة مع LG.com', asisB: 'الوصف الأصلي', open: 'فتح lg.com ↗', close: 'إغلاق',
+    ar: { lg: 'LG.com', asis: 'الوصف الأصلي', lgB: 'مقارنة مع LG.com', asisB: 'الوصف الأصلي', open: 'فتح lg.com ↗', re: 'إعادة الالتقاط', close: 'إغلاق',
       noShot: 'لا توجد لقطة LG.com بعد', making: 'جارٍ التقاط LG.com…', lining: 'جارٍ المطابقة مع PDP…', size: 'اسحب لتغيير الحجم', gone: 'لا توجد صفحة لهذا المنتج على LG.com', empty: 'لا يوجد وصف في هذا الصف', err: 'تعذّر التحميل الآن', retry: 'إعادة المحاولة', only: (d) => `المواصفات فقط. لم يعرض LG.com قسم ميزات لهذا المنتج${d ? ` (${d})` : ''}.`, blank: 'جزء من هذه اللقطة فارغ.', again: 'التقاط LG.com مرة أخرى', againErr: 'تعذّر التقاط LG.com الآن. هذه هي اللقطة القديمة.', row: (n) => `Excel · الصف ${n}` },
   };
   const tx = (L) => Object.assign({}, TX.en, TX[L] || {});
@@ -147,17 +147,21 @@
     const el = doc.createElement('aside');
     el.className = 'dk-pop clia-card' + (o.rtl ? ' dk-pop-rtl' : ''); el.id = 'dkPop'; el.hidden = true;
     el.setAttribute('role', 'region'); el.setAttribute('aria-labelledby', 'dkPopT');
-    el.innerHTML = `<div class="dk-pop-h"><div class="dk-pop-tt"><b id="dkPopT"></b><span class="dk-pop-sub"></span></div><a class="dk-pop-open" target="_blank" rel="noopener noreferrer" hidden>${e(T.open)}</a>`
-      + `<button class="clia-btn dk-pop-x" type="button" aria-label="${e(T.close)}" title="${e(T.close)}">✕</button></div><div class="dk-pop-nt" role="note" hidden></div><div class="dk-pop-mk" hidden></div><div class="dk-pop-b" id="dkPopB" tabindex="0"></div><div class="dk-pop-ft" hidden></div>`
+    el.innerHTML = `<div class="dk-pop-h"><div class="dk-pop-tt"><b id="dkPopT"></b><span class="dk-pop-sub"></span></div>`
+      + `<button class="clia-btn dk-pop-x" type="button" aria-label="${e(T.close)}" title="${e(T.close)}">✕</button></div><div class="dk-pop-ac"><a class="clia-btn dk-pop-open" target="_blank" rel="noopener noreferrer" hidden>${e(T.open)}</a><div class="dk-pop-mk" hidden></div><button class="clia-btn dk-pop-re" type="button" hidden>${e(T.re)}</button></div><div class="dk-pop-nt" role="note" hidden></div><div class="dk-pop-b" id="dkPopB" tabindex="0"></div><div class="dk-pop-ft" hidden></div>`
       + `<div class="dk-pop-rs" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${e(T.size)}" title="${e(T.size)}"></div>`;
     doc.body.appendChild(el);
     const size = resizer(el, o.rtl);
-    const ttl = el.querySelector('#dkPopT'), sub = el.querySelector('.dk-pop-sub'), lnk = el.querySelector('.dk-pop-open'), body = el.querySelector('#dkPopB'), info = el.querySelector('.dk-pop-nt');
+    const ttl = el.querySelector('#dkPopT'), sub = el.querySelector('.dk-pop-sub'), lnk = el.querySelector('.dk-pop-open'), re = el.querySelector('.dk-pop-re'), body = el.querySelector('#dkPopB'), info = el.querySelector('.dk-pop-nt');
     let ch = o.channel === 'lazada' ? 'lazada' : 'shopee';   // TikTok 은 Shopee 준비본 (비교 화면과 같은 규칙)
     let again = null, kind = null, row = null, card = null, data = null, seq = 0, unbind = () => {};
     const cache = new Map();
     const once = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch((x) => { cache.delete(k); throw x; })); return cache.get(k); };
     el.querySelector('.dk-pop-x').onclick = () => close();
+    re.onclick = () => { if (again) again(); };
+    const taking = new Map();   // 다시 찍는 중인 비교 자료 → 예전 캡처의 크기. 다른 제품에 다녀와도 이어서 기다린다
+    const reSync = () => { re.hidden = !again; re.disabled = held || taking.has(reKey); };
+    let reKey = '';
     let held = false, nudge = null;   // 누락을 표시하는 동안은 같이 스크롤하지 않는다 (hold)
     const key = (ev) => { if (ev.key === 'Escape' && kind && !doc.querySelector('.rv-modal') && o.onEsc && o.onEsc()) { ev.preventDefault(); ev.stopPropagation(); return; } if (ev.key === 'Escape' && kind && !doc.querySelector('.rv-modal')) { ev.preventDefault(); ev.stopPropagation(); close(); } };
 
@@ -171,10 +175,10 @@
     function head(k, it) {
       ttl.textContent = k === 'lg' ? T.lg : T.asis;
       sub.textContent = k === 'lg' ? (it.model || '') : T.row(it.srcRow || it.row);   // 통합 업로드: 엑셀의 행 번호
-      lnk.hidden = true; info.hidden = true; info.innerHTML = '';
+      lnk.hidden = true; again = null; reKey = ''; reSync(); info.hidden = true; info.innerHTML = '';
     }
     const note = (it, t) => { sub.textContent = [it.model, t].filter(Boolean).join(' · '); };   // 제목 아래 짧은 상태
-    const fail = (my, k, it) => { if (my !== seq) return; body.innerHTML = `<div class="dk-pop-none"><p>${e(T.err)}</p><button class="clia-btn" type="button">${e(T.retry)}</button></div>`; body.querySelector('button').onclick = () => show(k, it, card); };
+    const fail = (my, k, it) => { if (my !== seq) return; body.innerHTML = `<div class="dk-pop-none"><p>${e(T.err)}</p><button class="clia-btn" type="button">${e(T.retry)}</button></div>`; body.querySelector('button').onclick = () => show(k, it, card); if (k === 'lg' && o.onLg) o.onLg(it); };
     async function show(k, it, c) {
       if (it.channel) ch = it.channel === 'lazada' ? 'lazada' : 'shopee';   // 통합 업로드: 보고 있는 마켓플레이스
       const my = ++seq; kind = k; row = it.row; card = c; data = null; unbind(); unbind = () => {};
@@ -201,7 +205,8 @@
         const v = url ? await once(ck, () => o.api(url)) : null;
         if (my !== seq) return;
         if (v && v.lgNoFeature && !v.lgGone) tell('only', T.only(day(v.lgNoFeature.at)));
-        again = url && !o.share && o.canPrep && o.canPrep() ? () => retake(my, k, it, url, ck) : null;
+        again = url && !o.share && o.canPrep && o.canPrep() ? () => retake(k, it, url, ck, v) : null; reKey = ck; reSync();
+        if (taking.has(ck) && v) { const s = v.data && v.data.shot && v.data.shot.w ? v.data.shot : v.lgShot; if (s && v.data && v.data.shot) draw(my, k, it, v.data); else if (s) paint(my, k, it, s.w ? { ...s, top: 0, bottom: s.h } : s, true); else { body.innerHTML = `<div class="dk-pop-none"><p role="status">${e(T.making)}</p></div>`; if (o.onLg) o.onLg(it); } return retaken(my, k, it, url, ck); }
         if (v && v.data && v.data.shot && v.data.shot.w) { draw(my, k, it, v.data); ahead(my); }
         else { cache.delete(ck); await fill(my, k, it, f, v, url, ck); }
       } catch (_) { fail(my, k, it); }
@@ -214,12 +219,21 @@
       info.hidden = !info.children.length;
     }
     /** 사람이 누를 때만 lg.com 을 다시 찍는다. 실패하면 서버가 예전 캡처를 그대로 둔다 */
-    async function retake(my, k, it, url, ck) {
-      const was = data && data.shot && data.shot.bytes;
+    async function retake(k, it, url, ck, v) {
+      if (taking.has(ck)) return;
+      const my = data ? seq : ++seq;   // 아직 채우는 중(fill)이면 그 일을 멈추고 새로 찍는 것만 기다린다
+      const old = (data && data.shot) || (v && v.lgShot) || null; taking.set(ck, old ? old.bytes || 0 : -1); reSync();
+      tell('blank', T.making); note(it, '');
+      try { await o.api(url.replace(/\?.*$/, '') + '/prepare', { channel: ch, force: true, recapture: true }); } catch (_) { taking.delete(ck); if (my === seq) { reSync(); tell('blank', old ? T.againErr : T.err); } return; }
+      cache.delete(ck);   // 기억해 둔 예전 자료를 다시 보여 주지 않게
+      await retaken(my, k, it, url, ck);
+    }
+    async function retaken(my, k, it, url, ck) {
       tell('blank', T.making);
-      try { await o.api(url.replace(/\?.*$/, '') + '/prepare', { channel: ch, force: true, recapture: true }); } catch (_) { if (my === seq) tell('blank', T.againErr); return; }
       const n = await until(my, url); if (my !== seq) return;
-      if (!n || !n.data || !n.data.shot || !n.data.shot.w || n.data.shot.bytes === was) return tell('blank', T.againErr, { t: T.retry, f: () => retake(my, k, it, url, ck) });
+      while (held) { await wait(300); if (my !== seq) return; }   // 누락을 표시하는 동안 캡처를 바꾸면 하던 것이 사라진다
+      const was = taking.get(ck), s = n && n.data && n.data.shot; taking.delete(ck); reSync();
+      if (!s || !s.w || (s.bytes || 0) === was) return tell('blank', n && n.lgGone ? T.gone : was >= 0 ? T.againErr : T.err);
       cache.set(ck, Promise.resolve(n)); tell('blank'); tell('only', n.lgNoFeature ? T.only(day(n.lgNoFeature.at)) : ''); note(it, '');
       draw(my, k, it, n.data);
     }
@@ -241,9 +255,10 @@
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     async function fill(my, k, it, f, v, url, ck) {
       const open = f && f.url ? `<a href="${e(f.url)}" target="_blank" rel="noopener noreferrer">${e(T.open)}</a>` : '';
-      const say = (t, again) => {
-        body.innerHTML = `<div class="dk-pop-none"><p role="status">${e(t)}</p>${again ? `<button class="clia-btn" type="button">${e(T.retry)}</button> ` : ''}${open}</div>`;
-        if (again) body.querySelector('button').onclick = () => { asked.delete(ck); show(k, it, card); };
+      const say = (t, more) => {
+        body.innerHTML = `<div class="dk-pop-none"><p role="status">${e(t)}</p>${more ? `<button class="clia-btn" type="button">${e(T.retry)}</button> ` : ''}${open}</div>`;
+        if (more) body.querySelector('button').onclick = () => { asked.delete(ck); show(k, it, card); };
+        if (o.onLg) o.onLg(it);   // 불러오기가 끝났다 (캡처 없음)
       };
       if (!v) return say(T.noShot);
       if (v.lgGone) return say(T.gone);
@@ -435,7 +450,7 @@
       /** 다른 제품으로 넘어가면 같은 팝업을 그 제품으로 · 같은 제품이면 카드만 다시 잇는다 */
       follow(it, c) { if (!kind) return; if (it.row !== row) show(kind, it, c); else if (c !== card) { card = c; if (data) bind(it); } },
       close,
-      hold(on) { held = !!on; if (!held && nudge) nudge(); },
+      hold(on) { held = !!on; reSync(); if (!held && nudge) nudge(); },
       destroy() { close(); size.off(); el.remove(); },
     };
   }

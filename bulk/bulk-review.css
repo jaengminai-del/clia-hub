@@ -391,8 +391,11 @@ html[dir="rtl"] body.dk-popped .dk-arw#dkNext { transform: none; }
 .dk-pop-tt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .dk-pop-tt b { font-size: 22px; line-height: 1.25; font-weight: 700; color: var(--clia-gray-900); }
 .dk-pop-sub { font-size: 13px; color: var(--clia-gray-600); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dk-pop-open { align-self: center; font-size: 13px; font-weight: 600; color: var(--clia-gray-700); white-space: nowrap; }
-.dk-pop-open[hidden] { display: none; }
+/* 창 위의 버튼 셋 (2026-12-24): lg.com 열기 · 빠진 곳 표시 · 다시 캡처. 표시하는 동안(.on)은 안내 한 줄로 */
+.dk-pop-ac { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 16px; border-bottom: 1px solid var(--clia-gray-200); }
+.dk-pop-ac:not(:has(> :not([hidden]))) { display: none; }
+.dk-pop-ac .clia-btn { flex: none; padding-inline: 11px; font-size: 13px; white-space: nowrap; text-decoration: none; } .dk-pop-ac .clia-btn[hidden] { display: none; }
+.dk-pop-ac.on { background: var(--clia-gray-100); } .dk-pop-ac.on > .dk-pop-open, .dk-pop-ac.on > .dk-pop-re { display: none; }
 .dk-pop-x.clia-btn { width: 36px; padding: 0; flex: none; }
 .dk-pop-nt { padding: 10px 16px; border-bottom: 1px solid var(--clia-gray-200); font-size: 13px; line-height: 1.5; color: var(--clia-gray-900); background: var(--clia-gray-100); }
 .dk-pop-nt[hidden] { display: none; }
@@ -418,11 +421,10 @@ body.dk-popped #dk .dk-card:not(.dk-on) { visibility: hidden; }
 body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !important; max-width: 236px !important; }
 @media (prefers-reduced-motion: reduce) { body.dk-popped #dk { transition: none; } }
 /* LG.com 캡처에서 찾은 누락 (2026-12-24, bulk-missing.js): 창 위의 줄 · 캡처 위 표시 · 오른쪽 칸 · PDP 에 들어갈 자리 */
-.dk-pop-mk { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--clia-gray-200); font-size: 14px; font-weight: 600; color: var(--clia-gray-900); }
+.dk-pop-mk { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--clia-gray-900); }
+.dk-pop-ac.on .dk-pop-mk { flex: 1; min-width: 0; }
 .dk-pop-mk[hidden], .dk-pop-ft[hidden], .ms-lk[hidden], .ms-c[hidden] { display: none; }
 .dk-pop-mk span { flex: 1; min-width: 0; line-height: 1.35; }
-.dk-pop-mk .clia-btn { flex: none; }
-.dk-pop-mk.on { background: var(--clia-gray-100); }
 .clia-btn.dark { border-color: var(--clia-gray-900); background: var(--clia-gray-900); color: #fff; }
 .clia-btn.dark:hover { background: var(--clia-gray-700); color: #fff; }
 .dk-pop-ft { flex: none; max-height: 60%; overflow: auto; padding: 0 16px; border-top: 1px solid var(--clia-gray-200); text-align: center; }
