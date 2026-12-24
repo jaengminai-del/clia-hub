@@ -699,7 +699,7 @@
     const head = `<div class="dw-hd">${thumb ? `<img src="${esc(thumb)}" alt="">` : '<div class="ph">—</div>'}<div class="dw-ht">` +
       `<div class="dw-m">${a ? esc(p.model) : skuCell(r)}</div>` +
       `<div class="dw-sub">${a ? esc([p.dv, grpName(p.grp)].filter(Boolean).join(' · ')) : ''} ${state}${a && p.slug && S.edits[p.slug] ? ` <span class="badge b-ed">${esc(t('editedTag'))}</span>` : ''}</div>` +
-      `<div class="dw-acts">${a && p.url ? `<a class="eb" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t('dwLg'))} ↗</a>` : ''}` +
+      `<div class="dw-acts">${a && p.url ? `<a class="eb" href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t('dwLg'))}</a>` : ''}` +
       `${a && p.url && !p.isBundle ? `<button type="button" class="eb" data-a="edit" data-url="${esc(p.url)}">${pen}${esc(t('a_edit'))}</button>` : ''}</div></div></div>`;
     // 엑셀 정보
     const sku = r.parentSku || r.sku ? esc(r.parentSku || r.sku) : S.skuIn[row] ? esc(S.skuIn[row]) : `<i class="mut">${esc(t('skuEmpty'))}</i>`;

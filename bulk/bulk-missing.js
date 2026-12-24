@@ -1,20 +1,21 @@
 /* bulk-missing.js — 하나씩 보기: LG.com 캡처에서 찾은 누락을 표시하고 PDP 에 넣기 · 수정 요청 (2026-12-24, 장혁님 요청)
    왜: 자동 체크에 아무 표시가 없어도 사람이 캡처와 견주다 빠진 것을 찾는다. PDP 에 없는 것이라 [수정 요청]의 주석(PDP 위)으로는 가리킬 수 없었다.
-   LG.com 창(review-pop.js)의 [Mark it] → 캡처 위에서 끌거나 섹션을 누른다 → 그 자리의 글 · 그림이 채워진 칸 + PDP 에 들어갈 자리 미리보기(↑ ↓)
-     → [Add to PDP] (제작 권한) 또는 [Request changes] (수정 요청 권한). 캡처에 없는 것은 그림 · 글을 직접.
+   LG.com 창(review-pop.js) 위의 [Mark missing in CLIA PDP] → 캡처 위에서 끌거나 섹션을 누른다 → 그 자리의 글 · 그림이 채워진 칸 + PDP 에 들어갈 자리 미리보기(↑ ↓)
+     → [Add to PDP] (제작 권한) 또는 [Request changes] (수정 요청 권한). 캡처에 없는 것은 표시하는 동안 나오는 [Add a picture] 로 그림 · 글을 직접
+     (2026-12-24 장혁님: 맨 아래의 작은 링크는 안 보였다 → 창 위의 버튼 세 개로 모음).
    넣은 뒤 PDP 를 다시 그리고, 승인은 사람이 다시 본 뒤에 한다. 계산은 shared/pdp-missing.js, 서버는 bulk-missing.js
    BulkMissing.create(o) → { onLg, onShot, onEsc, draw(), busy, destroy } */
 (function () {
   const TX = {
-    en: { q: 'Missing in the PDP?', mark: 'Mark it', hint: 'Drag over what is missing, or click a section', cancel: 'Cancel', title: 'Missing in the PDP', pic: 'Picture', text: 'Text', out: 'Leave out', back: 'Put back', add: 'Add to PDP', ask: 'Request changes', note: 'Note', noteP: 'Optional', send: 'Send request', here: 'Goes here', up: 'Move up', down: 'Move down', drop: 'Paste, or choose a file', other: 'Not in this capture? Add a picture',
+    en: { mark: 'Mark missing in CLIA PDP', hint: 'Drag over what is missing, or click a section', cancel: 'Cancel', title: 'Missing in the PDP', pic: 'Picture', text: 'Text', out: 'Leave out', back: 'Put back', add: 'Add to PDP', ask: 'Request changes', note: 'Note', noteP: 'Optional', send: 'Send request', here: 'Goes here', up: 'Move up', down: 'Move down', drop: 'Paste, or choose a file', other: 'Add a picture',
       added: 'Added from LG.com', addedS: 'Added', asked: 'Change requested', undo: 'Undo', addedTo: (n) => `Added to ${n}`, addedOne: 'Added to the PDP', skip: (n) => `Not added to ${n}`, sent: 'Request sent', undone: 'Taken out', appr: 'This product is approved. Undo the approval to add.', err: 'Couldn’t do this now', left: 'This is not in the PDP yet', retry: 'Try again', noText: 'No text was found here. Type it.', badPic: 'Use a JPG, PNG or WebP picture', close: 'Close' },
-    ko: { q: 'PDP에 빠진 게 있나요?', mark: '표시하기', hint: '빠진 곳을 끌거나 섹션을 누르세요', cancel: '취소', title: 'PDP에 빠짐', pic: '그림', text: '글', out: '빼기', back: '다시 넣기', add: 'PDP에 추가', ask: '수정 요청', note: '메모', noteP: '선택', send: '요청 보내기', here: '여기에 들어가요', up: '위로', down: '아래로', drop: '붙여 넣거나 파일 선택', other: '이 캡처에 없나요? 그림 추가',
+    ko: { mark: 'CLIA PDP에 빠진 곳 표시', hint: '빠진 곳을 끌거나 섹션을 누르세요', cancel: '취소', title: 'PDP에 빠짐', pic: '그림', text: '글', out: '빼기', back: '다시 넣기', add: 'PDP에 추가', ask: '수정 요청', note: '메모', noteP: '선택', send: '요청 보내기', here: '여기에 들어가요', up: '위로', down: '아래로', drop: '붙여 넣거나 파일 선택', other: '그림 추가',
       added: 'LG.com에서 추가함', addedS: '추가함', asked: '수정 요청함', undo: '되돌리기', addedTo: (n) => `${n}에 추가했어요`, addedOne: 'PDP에 추가했어요', skip: (n) => `${n}에는 넣지 않았어요`, sent: '요청을 보냈어요', undone: '뺐어요', appr: '승인한 제품이에요. 승인을 되돌리면 추가할 수 있어요.', err: '지금은 할 수 없어요', left: '아직 PDP에 반영되지 않았어요', retry: '다시 시도', noText: '여기서 글을 찾지 못했어요. 직접 적어 주세요.', badPic: 'JPG · PNG · WebP 그림만 쓸 수 있어요', close: '닫기' },
-    th: { q: 'มีอะไรขาดใน PDP ไหม', mark: 'ทำเครื่องหมาย', hint: 'ลากคลุมส่วนที่ขาด หรือคลิกที่ส่วนนั้น', cancel: 'ยกเลิก', title: 'ขาดใน PDP', pic: 'รูปภาพ', text: 'ข้อความ', out: 'ไม่ใส่', back: 'ใส่กลับ', add: 'เพิ่มใน PDP', ask: 'ขอแก้ไข', note: 'หมายเหตุ', noteP: 'ไม่บังคับ', send: 'ส่งคำขอ', here: 'จะอยู่ตรงนี้', up: 'เลื่อนขึ้น', down: 'เลื่อนลง', drop: 'วาง หรือเลือกไฟล์', other: 'ไม่มีในภาพนี้? เพิ่มรูปภาพ',
+    th: { mark: 'ทำเครื่องหมายส่วนที่ขาดใน CLIA PDP', hint: 'ลากคลุมส่วนที่ขาด หรือคลิกที่ส่วนนั้น', cancel: 'ยกเลิก', title: 'ขาดใน PDP', pic: 'รูปภาพ', text: 'ข้อความ', out: 'ไม่ใส่', back: 'ใส่กลับ', add: 'เพิ่มใน PDP', ask: 'ขอแก้ไข', note: 'หมายเหตุ', noteP: 'ไม่บังคับ', send: 'ส่งคำขอ', here: 'จะอยู่ตรงนี้', up: 'เลื่อนขึ้น', down: 'เลื่อนลง', drop: 'วาง หรือเลือกไฟล์', other: 'เพิ่มรูปภาพ',
       added: 'เพิ่มจาก LG.com', addedS: 'เพิ่มแล้ว', asked: 'ขอแก้ไขแล้ว', undo: 'เลิกทำ', addedTo: (n) => `เพิ่มใน ${n} แล้ว`, addedOne: 'เพิ่มใน PDP แล้ว', skip: (n) => `ไม่ได้เพิ่มใน ${n}`, sent: 'ส่งคำขอแล้ว', undone: 'นำออกแล้ว', appr: 'สินค้านี้อนุมัติแล้ว เลิกทำการอนุมัติก่อนจึงจะเพิ่มได้', err: 'ทำไม่ได้ในขณะนี้', left: 'ยังไม่อยู่ใน PDP', retry: 'ลองอีกครั้ง', noText: 'ไม่พบข้อความตรงนี้ กรุณาพิมพ์เอง', badPic: 'ใช้ได้เฉพาะรูป JPG, PNG หรือ WebP', close: 'ปิด' },
-    de: { q: 'Fehlt etwas in der PDP?', mark: 'Markieren', hint: 'Über das Fehlende ziehen oder einen Abschnitt anklicken', cancel: 'Abbrechen', title: 'Fehlt in der PDP', pic: 'Bild', text: 'Text', out: 'Weglassen', back: 'Wieder einfügen', add: 'Zur PDP hinzufügen', ask: 'Änderung anfragen', note: 'Notiz', noteP: 'Optional', send: 'Anfrage senden', here: 'Kommt hierhin', up: 'Nach oben', down: 'Nach unten', drop: 'Einfügen oder Datei wählen', other: 'Nicht in dieser Aufnahme? Bild hinzufügen',
+    de: { mark: 'Fehlendes in der CLIA PDP markieren', hint: 'Über das Fehlende ziehen oder einen Abschnitt anklicken', cancel: 'Abbrechen', title: 'Fehlt in der PDP', pic: 'Bild', text: 'Text', out: 'Weglassen', back: 'Wieder einfügen', add: 'Zur PDP hinzufügen', ask: 'Änderung anfragen', note: 'Notiz', noteP: 'Optional', send: 'Anfrage senden', here: 'Kommt hierhin', up: 'Nach oben', down: 'Nach unten', drop: 'Einfügen oder Datei wählen', other: 'Bild hinzufügen',
       added: 'Von LG.com ergänzt', addedS: 'Ergänzt', asked: 'Änderung angefragt', undo: 'Rückgängig', addedTo: (n) => `Zu ${n} hinzugefügt`, addedOne: 'Zur PDP hinzugefügt', skip: (n) => `Nicht zu ${n} hinzugefügt`, sent: 'Anfrage gesendet', undone: 'Entfernt', appr: 'Dieses Produkt ist freigegeben. Zum Ergänzen die Freigabe rückgängig machen.', err: 'Das geht gerade nicht', left: 'Noch nicht in der PDP', retry: 'Erneut versuchen', noText: 'Hier wurde kein Text gefunden. Bitte eingeben.', badPic: 'Nur JPG-, PNG- oder WebP-Bilder', close: 'Schließen' },
-    ar: { q: 'هل ينقص شيء في PDP؟', mark: 'حدّده', hint: 'اسحب فوق الجزء الناقص أو انقر على قسم', cancel: 'إلغاء', title: 'ناقص في PDP', pic: 'الصورة', text: 'النص', out: 'استبعاد', back: 'إعادة', add: 'إضافة إلى PDP', ask: 'طلب تعديل', note: 'ملاحظة', noteP: 'اختياري', send: 'إرسال الطلب', here: 'سيظهر هنا', up: 'لأعلى', down: 'لأسفل', drop: 'الصق أو اختر ملفًا', other: 'غير موجود في هذه اللقطة؟ أضف صورة',
+    ar: { mark: 'تحديد الناقص في CLIA PDP', hint: 'اسحب فوق الجزء الناقص أو انقر على قسم', cancel: 'إلغاء', title: 'ناقص في PDP', pic: 'الصورة', text: 'النص', out: 'استبعاد', back: 'إعادة', add: 'إضافة إلى PDP', ask: 'طلب تعديل', note: 'ملاحظة', noteP: 'اختياري', send: 'إرسال الطلب', here: 'سيظهر هنا', up: 'لأعلى', down: 'لأسفل', drop: 'الصق أو اختر ملفًا', other: 'إضافة صورة',
       added: 'أُضيف من LG.com', addedS: 'أُضيف', asked: 'طُلب التعديل', undo: 'تراجع', addedTo: (n) => `أُضيف إلى ${n}`, addedOne: 'أُضيف إلى PDP', skip: (n) => `لم يُضف إلى ${n}`, sent: 'أُرسل الطلب', undone: 'أُزيل', appr: 'هذا المنتج معتمد. تراجع عن الاعتماد للإضافة.', err: 'تعذّر ذلك الآن', left: 'ليس في PDP بعد', retry: 'أعد المحاولة', noText: 'لم يُعثر على نص هنا. اكتبه.', badPic: 'استخدم صورة JPG أو PNG أو WebP', close: 'إغلاق' },
   };
   const MAX = 8 * 1024 * 1024, WIDE = 1100;   // WIDE 보다 좁으면 칸을 LG.com 창 안에 (창이 화면을 덮는다)
@@ -32,15 +33,13 @@
     const usable = () => { const x = now(); return !!x && !x.bundle && x.check !== 'removed' && o.ready() && (canAdd() || canAsk()); };
     const btn = (m, t, cls = '', more = '') => `<button type="button" class="clia-btn ${cls}" data-m="${m}"${more}>${e(t)}</button>`;
 
-    // ── LG.com 창: 위의 줄 · 아래 줄 · 캡처 위 층 ──
+    // ── LG.com 창: 위의 버튼 줄 · 캡처 위 층 (아래 줄은 좁은 화면에서 칸을 둘 때만) ──
     function bar() {
       const b = mk(), f = ft(); if (!b) return;
       const on = !!it && usable();
-      b.hidden = !on || !shot; f.hidden = !on && !f.contains(box);
-      b.classList.toggle('on', go);
-      b.innerHTML = `<span>${e(go ? T.hint : T.q)}</span>${btn('mark', go ? T.cancel : T.mark, go ? '' : 'dark')}`;
-      let l = f.querySelector('[data-m="up"]'); if (!l) { f.insertAdjacentHTML('beforeend', `<button type="button" class="ms-lk" data-m="up">${e(T.other)}</button>`); l = f.lastElementChild; }
-      l.hidden = !on || !!c;
+      b.hidden = !on; f.hidden = !f.contains(box) || box.hidden;
+      b.parentElement.classList.toggle('on', go);   // 표시하는 동안은 이 줄이 안내 + 그림 추가 · 취소
+      b.innerHTML = go ? `<span>${e(T.hint)}</span>${btn('up', T.other)}${btn('mark', T.cancel)}` : btn('mark', T.mark, 'dark', c || (!shot && popEl().querySelector('.dk-pop-load')) ? ' disabled' : '');   // 캡처를 불러오는 동안은 아직 누르지 못하게
       if (L) L.classList.toggle('go', go);
       if (o.pop()) o.pop().hold(go || !!c);
     }
@@ -193,7 +192,7 @@
         box.innerHTML = `<h3>${e(T.added)}</h3>${ad.img ? `<img class="ms-pv" alt="" src="${e(shownPic(ad.img))}">` : ''}<p class="ms-tx">${e(ad.text)}</p>${ad.by ? `<p class="ms-nt">${e([ad.by, ad.org].filter(Boolean).join(' · '))}</p>` : ''}<div class="ms-b">${canAdd() && x.check !== 'ok' && x.check !== 'removed' ? btn('undo:' + ad.id, T.undo) : ''}${btn('x', T.close)}</div>`;
       } else box.innerHTML = '';
       box.hidden = !box.innerHTML;
-      if (home === f && f) f.hidden = box.hidden && !usable();
+      if (home === f && f) f.hidden = box.hidden;
       if (!box.hidden && home !== f) o.place(box);
       o.onPanel(!box.hidden && home !== f);
     }
@@ -224,6 +223,7 @@
     async function post(b) { const by = await o.who(); if (by == null) return null; return o.api(`${o.base}/missing`, { row: it ? it.row : o.unit()[0].row, by, ...b }); }
     async function act(m) {
       if (sending) return;
+      if (m === 'mark' && !go && !shot) m = 'up';   // 캡처가 없으면 표시할 곳이 없다 → 바로 그림 · 글 칸
       if (m === 'mark') { const on = !go; stop(); go = on; bar(); marks(); if (on) { seen = null; const r = it.row; look(r).then((s) => { if (it && it.row === r) seen = s; }); } return; }
       if (m === 'x') { stop(); return; }
       if (m === 'up') { stop(); other(); return; }
@@ -288,7 +288,7 @@
       },
       stop, get active() { return go || !!c; },
       destroy() { dead = true; if (c) unslot(); c = null; doc.removeEventListener('paste', onPaste); doc.removeEventListener('keydown', onKey, true); removeEventListener('resize', onSize); box.remove(); },
-      click(ev) { const b = ev.target.closest('.dk-pop-mk [data-m], .dk-pop-ft > [data-m]'); if (b) act(b.dataset.m); },
+      click(ev) { const b = ev.target.closest('.dk-pop-mk [data-m]'); if (b) act(b.dataset.m); },
     };
   }
   window.BulkMissing = { create, TX };

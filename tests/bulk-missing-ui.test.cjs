@@ -40,7 +40,7 @@ test('click a section: text and picture are filled in, the place is shown, Add t
   const { pg, posts, errors, job } = await open(t);
   await shot(pg, '1-bar');
   await pg.click('.dk-pop-mk [data-m="mark"]');
-  await pg.waitForTimeout(300);
+  await pg.waitForTimeout(300); await shot(pg, '1b-marking');
   const p = await at(pg, 330 + 1100 + 300); await pg.mouse.move(p.x, p.y); await pg.waitForSelector('.ms-r.hv'); await pg.mouse.click(p.x, p.y);
   await ready(pg); await pg.waitForTimeout(500); await shot(pg, '2-card');
   assert.equal(await pg.inputValue('#msText'), 'Heading 1\nBody of 1');
@@ -82,7 +82,7 @@ test('Esc cancels marking first and leaves the window open; a pasted picture wor
   const { pg, errors, job } = await open(t);
   await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.keyboard.press('Escape');
   assert.equal(await pg.locator('.ms-l.go').count(), 0); assert.ok(await pg.isVisible('#dkPop'));
-  await pg.click('.dk-pop-ft [data-m="up"]'); await pg.waitForSelector('#dkMs .ms-drop'); await pg.waitForSelector('.ms-slot');
+  await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.click('.dk-pop-mk [data-m="up"]'); await pg.waitForSelector('#dkMs .ms-drop'); await pg.waitForSelector('.ms-slot');
   assert.ok(await pg.isDisabled('#dkMs [data-m="add"]')); await shot(pg, '6-other');
   const png = Buffer.from(await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 200; c.getContext('2d').fillRect(9, 9, 200, 90); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
   await pg.setInputFiles('#dkMs input[type="file"]', { name: 'a.png', mimeType: 'image/png', buffer: png }); await pg.waitForSelector('#dkMs .ms-pv');
@@ -93,15 +93,15 @@ test('Esc cancels marking first and leaves the window open; a pasted picture wor
 test('buttons follow the permission: an approver only requests, a maker only adds, a viewer sees no bar', opt, async (t) => {
   for (const [caps, add, ask] of [[['bulk.view', 'review.changes', 'review.approve'], 0, 1], [['bulk.view', 'build'], 1, 0], [['bulk.view'], 0, 0]]) {
     const { pg, errors } = await open(t, { caps });
-    if (!add && !ask) { assert.ok(await pg.isHidden('.dk-pop-mk')); assert.ok(await pg.isHidden('.dk-pop-ft')); continue; }
-    await pg.click('.dk-pop-ft [data-m="up"]'); await pg.waitForSelector('#dkMs textarea');
+    if (!add && !ask) { assert.ok(await pg.isHidden('.dk-pop-mk')); assert.ok(await pg.isHidden('.dk-pop-re')); assert.ok(await pg.isVisible('.dk-pop-open')); continue; }
+    await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.click('.dk-pop-mk [data-m="up"]'); await pg.waitForSelector('#dkMs textarea');
     assert.deepEqual([await pg.locator('#dkMs [data-m="add"]').count(), await pg.locator('#dkMs [data-m="ask"]').count()], [add, ask]); assert.deepEqual(errors, []);
   }
 });
 
 test('narrow window: the panel opens inside the LG.com window', opt, async (t) => {
   const { pg, errors } = await open(t, { w: 820 });
-  await pg.click('.dk-pop-ft [data-m="up"]'); await pg.waitForSelector('#dkPop #dkMs textarea'); await shot(pg, '7-narrow');
+  await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.click('.dk-pop-mk [data-m="up"]'); await pg.waitForSelector('#dkPop #dkMs textarea'); await shot(pg, '7-narrow');
   assert.ok(await pg.isVisible('#dkPop #dkMs textarea')); assert.deepEqual(errors, []);
 });
 
@@ -132,7 +132,8 @@ test('one upload for several marketplaces: added to every one that has the produ
   await post('/check', { rows: [laz.row], action: 'ok', by: 'Kim', override: true, reviewed: { [laz.row]: { hash: laz.hash, contentDigest: laz.contentDigest } } });
   const pg = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), errors = []; pg.setDefaultTimeout(12000); pg.on('pageerror', (e) => errors.push(e.message));
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.group}&step=review&view=one&row=${sh.row}`); await pg.waitForSelector('#dkTools:not([hidden])'); await pg.click('#dkLgB');
-  await pg.click('.dk-pop-ft [data-m="up"]'); await pg.fill('#msText', 'Typed heading\nTyped body'); await pg.click('#dkMs [data-m="add"]');
+  await pg.click('.dk-pop-mk [data-m="mark"]');   // 캡처가 없는 제품: 바로 그림 · 글 칸
+  await pg.fill('#msText', 'Typed heading\nTyped body'); await pg.click('#dkMs [data-m="add"]');
   await pg.waitForSelector('#rvToast:not([hidden])'); assert.match(await pg.textContent('#rvToast'), /^Added to Shopee · Not added to Lazada/);
   const end = await settled('MS2336GIB'); assert.equal(end.find((x) => x.channel === 'shopee').added.length, 1); assert.ok(!(end.find((x) => x.channel === 'lazada').added || []).length);
   assert.deepEqual(errors, []);
