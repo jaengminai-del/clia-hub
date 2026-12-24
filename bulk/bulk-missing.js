@@ -146,10 +146,12 @@
       }
       return f;
     }
+    /** 문서의 섹션들 — shared/pdp-missing.js blocks 와 같은 차례 (갤러리처럼 .lg-container 밖에 있는 것도, 섹션 안의 섹션은 빼고). ms: 끼워 보이는 것도 */
+    const secs = (f, ms) => [...f.ifr.contentDocument.getElementById('slice-root').querySelectorAll('section')].filter((n) => (ms || !n.dataset.ms) && !n.parentElement.closest('section'));
     const own = (f, id) => f.ifr.contentDocument.querySelector(`[data-clia-add="${id}"]:not([data-ms])`);
     /** 자리가 바뀌는 섹션들을 미끄러지게: 바꾸기 전 자리를 재고 → 바꾸고 → 그 차이에서 0 으로 */
     function glide(f, change) {
-      const all = () => [...f.ifr.contentDocument.querySelectorAll('.lg-container > section')], was = new Map(all().map((n) => [n, n.getBoundingClientRect().top]));
+      const all = () => secs(f, true), was = new Map(all().map((n) => [n, n.getBoundingClientRect().top]));
       change(); if (calm()) return;
       for (const n of all()) { const a = was.get(n), d = a == null ? 0 : a - n.getBoundingClientRect().top; if (Math.abs(d) > 1 && n.animate) n.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.16,1,.3,1)' }); }
     }
@@ -161,7 +163,7 @@
     const setDoc = (f, html) => { f.doc = { ...f.doc, html }; };   // 받아 둔 원래 문서(BulkPdpHtml 의 docs)는 그대로
     /** 고친 HTML 의 차례대로 그 섹션을 옮긴다 */
     function seat(f, id, node) {
-      const k = M().blocks(f.doc.html).findIndex((b) => b.add === id), els = [...f.ifr.contentDocument.querySelectorAll('.lg-container > section:not([data-ms])')].filter((n) => n !== node);
+      const k = M().blocks(f.doc.html).findIndex((b) => b.add === id), els = secs(f).filter((n) => n !== node);
       if (els[k]) els[k].before(node); else if (els.length) els[els.length - 1].after(node);
     }
     /** 저장: 누른 차례대로 하나씩. 실패하면 뒤에 줄 선 것은 버리고 서버에 있는 그대로 다시 보인다 */
@@ -185,7 +187,7 @@
       const card = o.card(), B = window.BulkPdpHtml; if (!card || !B) return;
       const ok = await B.attach(card, o.imgs(now())); if (c !== my) return;
       if (!ok) { if (my.mv) { my.msg = T.err; panel(); } return; }
-      if (!B.frameOf(card)) return; base(card, B.frameOf(card)); my.card = card; my.bs = M().blocks(B.frameOf(card).doc.html);
+      if (!B.frameOf(card)) return; base(card, B.frameOf(card)); my.card = card; my.bs = M().blocks(B.frameOf(card).doc.html); if (my.bs.length !== secEls(card).length) return; /* 자리를 확실히 알 수 없다 — 서버가 캡처의 차례로 정한다 */
       const show = my.bs.filter((b) => !b.skip && !b.add).map((b) => b.n); if (!show.length) return;
       my.spots = [show[0] - 1, ...show];
       if (my.mv) { const n = my.bs.findIndex((b) => b.add === my.mv); if (n < 0) { my.msg = T.err; panel(); return; } my.at = my.from = [...my.spots].reverse().find((k) => k < n) ?? my.spots[0]; slot(true); panel(); return; }
@@ -196,7 +198,7 @@
       }
       my.at = at; slot(true); panel();
     }
-    const secEls = (card) => { const D = window.BulkPdpHtml.frameOf(card).ifr.contentDocument; return [...D.querySelectorAll('.lg-container > section:not([data-ms])')]; };
+    const secEls = (card) => secs(window.BulkPdpHtml.frameOf(card));
     function seenSec(card, show) {   // 지금 카드에서 보고 있는 섹션
       const f = window.BulkPdpHtml.frameOf(card), r = f.ifr.getBoundingClientRect(), z = r.width / f.doc.vw, sc = card.querySelector('.dk-sc').getBoundingClientRect(), y = (sc.top + sc.height / 2 - r.top) / z;
       const els = secEls(card); let k = show[0]; for (const n of show) if (els[n] && els[n].getBoundingClientRect().top < y) k = n; return k;
@@ -346,9 +348,9 @@
       const f = await toLive(card, row), n = f && own(f, id), html = n && M().remove(f.doc.html, id);
       if (!n || html === f.doc.html) return false;
       setDoc(f, html); card._live.gone.add(id); box.dataset.k = '';
-      if (!calm() && n.animate) await n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }).finished.catch(() => {});
+      save(() => o.api(`${o.base}/missing`, { row, by, undo: id })); o.toast(T.undone);   // 먼저 줄을 세운다 — 그래야 사라지는 동안 카드가 새 그림으로 바뀌지 않는다 (holds)
+      if (!calm() && n.animate) { n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }); await new Promise((ok) => setTimeout(ok, 120)); }   // .finished 는 문서가 사라지면 끝나지 않는다
       if (card === o.card() && card._live) glide(f, () => { n.remove(); marks(); panel(); liveDraw(card); });
-      save(() => o.api(`${o.base}/missing`, { row, by, undo: id })); o.toast(T.undone);
       return true;
     }
     async function act(m) {
@@ -364,7 +366,7 @@
       if (m.startsWith('mv:')) { stop(); startMove(m.slice(3)); return; }
       if (m === 'mvs') {
         const my = c, id = c.mv, w = where(), after = w.after; sending = true; c.msg = ''; panel();
-        try { const by = await o.who(); if (by == null) { sending = false; panel(); return; } if (await moveNow(my, w, by)) { sending = false; return; } } catch (x) { fail(x); return; }
+        try { const by = await o.who(); if (by == null) { sending = false; panel(); return; } if (await moveNow(my, w, by)) { sending = false; return; } await line; } catch (x) { fail(x); return; }
         try { const q = await post({ move: id, after }); sending = false; if (!q) { panel(); return; } if (c === my) stop(); fresh = id; await o.reload(); o.toast(T.moved); } catch (x) { fail(x); }
         return;
       }
@@ -372,7 +374,7 @@
       if (m === 'add' || m === 'send') {
         const my = c, w = where(); if (!full()) return; sending = true; c.msg = ''; panel();
         try {
-          if (m === 'add') { const by = await o.who(); if (by == null) { sending = false; panel(); return; } sending = false; if (await addNow(my, w, by)) return; if (c !== my) return; sending = true; }
+          if (m === 'add') { const by = await o.who(); if (by == null) { sending = false; panel(); return; } sending = false; if (await addNow(my, w, by)) return; if (c !== my) return; sending = true; await line; }
           const img = await imgUrl(), p = { box: c.box, text: c.text.trim(), head: c.head, img, after: w.after };
           if (m === 'send') {
             const l1 = p.text.split('\n')[0].slice(0, 80);
@@ -392,7 +394,7 @@
     }
     async function undo(row, id) {
       if (!row) return; sending = true;
-      try { const by = await o.who(); if (by == null) { sending = false; return; } if (await undoNow(row, id, by)) { sending = false; return; } await o.api(`${o.base}/missing`, { row, by, undo: id }); sending = false; box.dataset.k = ''; await o.reload(); o.toast(T.undone); } catch (x) { fail(x); }
+      try { const by = await o.who(); if (by == null) { sending = false; return; } if (await undoNow(row, id, by)) { sending = false; return; } await line; await o.api(`${o.base}/missing`, { row, by, undo: id }); sending = false; box.dataset.k = ''; await o.reload(); o.toast(T.undone); } catch (x) { fail(x); }
     }
     /** 막 넣은 것이 그려지면 그 자리로 — 위 그림이 다 와야 자리가 맞는다. 카드가 첫 문제로 내려가는 것(bulk-check.js seek, 560ms) 뒤에 */
     function toFresh() {
@@ -440,7 +442,7 @@
       synced() { if (!pend) dirty = false; },   // 저장 뒤의 상태를 받았다
       saving: (x) => saves.get(x.row) > 0,
       /** 새 그림으로 바꾸지 말고 기다릴 때 — 저장이 줄 서 있거나 자리를 고르는 중 (끝나면 stop · save 가 다시 부른다) */
-      holds(card, x) { const v = card._live; if (!v || v.row !== x.row || !(pend || c)) return false; v.held = true; return true; },
+      holds(card, x) { const v = card._live; if (!v || v.row !== x.row || !(pend || c || (x.fixing && x.missing))) return false; /* 그리는 중이면 지금 온 그림은 이미 옛것이다 (넣자마자 뺀 섹션이 다시 보이지 않게) */ v.held = true; return true; },
       stop, get active() { return go || !!c; },
       destroy() { dead = true; if (c) unslot(); c = null; doc.removeEventListener('paste', onPaste); doc.removeEventListener('keydown', onKey, true); removeEventListener('resize', onSize); box.remove(); },
       click(ev) { const b = ev.target.closest('.dk-pop-mk [data-m]'); if (b) act(b.dataset.m); },

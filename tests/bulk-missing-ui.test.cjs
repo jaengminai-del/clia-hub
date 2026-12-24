@@ -169,7 +169,7 @@ test('add, move and remove show at once while the server saves; the next one doe
   assert.ok(await pg.locator('.dk-on .ck-txt').count(), 'the text came later'); assert.ok(await pg.evaluate(() => document.querySelector('.dk-on .dk-sc').scrollTop) >= Math.min(top, end) - 40, 'same place after the text');
   await pg.unroute(/\/media\/slices/); await pg.waitForFunction(() => document.querySelector('.dk-on .ck-html .dk-html'));
   await quick('remove', async () => { await pg.click('.dk-on .ms-ed [data-m^="undo:"]'); await pg.waitForFunction(() => !document.querySelector('.dk-on .ms-ad')); });
-  assert.ok(!(await secs()).includes('NEW'));
+  await pg.waitForTimeout(250); assert.ok(!(await secs()).includes('NEW'));
   for (let k = 0; k < 60 && ((await job()).added || []).length; k++) await pg.waitForTimeout(200);
   assert.ok(!((await job()).added || []).length); const mine = posts.filter((x) => x.add || x.move || x.undo);
   assert.deepEqual(mine.map((x) => (x.add ? 'add' : x.move ? 'move' : 'undo')), ['add', 'move', 'undo']); assert.ok(mine[0].add.id === mine[1].move && mine[1].move === mine[2].undo);
@@ -183,4 +183,23 @@ test('when saving fails the PDP goes back and the filled-in panel opens again', 
   await pg.fill('#msText', 'Heading 1\nMy words'); await pg.click('#dkMs [data-m="add"]'); await pg.waitForSelector('#dkMs .ms-er');
   assert.equal(await pg.inputValue('#msText'), 'Heading 1\nMy words'); await pg.waitForSelector('.ms-slot'); assert.equal(await pg.locator('.dk-on .ms-ad').count(), 0);
   await pg.click('#dkMs [data-m="x"]'); assert.equal(await pg.locator('.dk-on .dk-html').count(), 0); assert.ok(!((await job()).added || []).length); assert.deepEqual(errors, []);
+});
+
+test('new pictures arriving while a section fades out do not leave the screen stuck', opt, async (t) => {
+  const { pg, errors, job } = await open(t, { env: { FIXTURE_FIX_DOC: '1', FIXTURE_FIX_DELAY: '900' } });
+  await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.waitForTimeout(300); const p = await at(pg, 330 + 1100 + 300); await pg.mouse.click(p.x, p.y); await ready(pg);
+  await pg.click('#dkMs [data-m="add"]'); await pg.waitForSelector('.dk-on .ms-ov .ms-ed');
+  // 저장된 뒤 새 그림이 오는 여러 순간에 빼고 되풀이한다
+  for (const wait of [0, 40, 80]) {
+    await pg.waitForFunction(() => document.querySelector('.dk-on .dk-si > .ms-ad') || document.querySelector('.dk-on .ms-ov .ms-ed')); await pg.waitForTimeout(wait);
+    await pg.evaluate(() => { document.querySelector('.dk-on .ms-ed [data-m^="undo:"]').click(); });
+    for (let k = 0; k < 6; k++) { await pg.evaluate(() => dispatchEvent(new Event('clia-texts'))); await pg.waitForTimeout(30); }
+    await pg.waitForFunction(() => !document.querySelector('.dk-on .ms-ad') && document.querySelector('#dkMs').hidden);
+    await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.waitForTimeout(200); const q = await at(pg, 330 + 1100 + 300); await pg.mouse.click(q.x, q.y); await ready(pg); await pg.click('#dkMs [data-m="add"]'); await pg.waitForSelector('.dk-on .ms-ed');
+  }
+  // 빼고 나면 그리는 동안에도 다시 보이지 않는다
+  await pg.waitForTimeout(400); await pg.evaluate(() => { window._back = 0; document.querySelector('.dk-on .ms-ed [data-m^="undo:"]').click(); setTimeout(() => setInterval(() => { const f = document.querySelector('.dk-on .dk-html'); if (document.querySelector('.dk-on .ms-ad') || (f && f.contentDocument.querySelector('[data-clia-add]'))) window._back++; }, 40), 700); });
+  await pg.waitForTimeout(5000); assert.equal(await pg.evaluate(() => window._back), 0, 'the removed section stays away');
+  for (let k = 0; k < 80 && (((await job()).added || []).length || (await job()).fixing); k++) await pg.waitForTimeout(100);
+  assert.equal(((await job()).added || []).length, 0); assert.deepEqual(errors, []);
 });
