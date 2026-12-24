@@ -179,7 +179,7 @@ test('one marketplace: Start asks once, "Add a marketplace" goes back, confirmin
   await pg.waitForSelector('#past:not(.hidden) .pu-it');
   while (await pg.locator('#pastMw:not(.hidden) #pastM').count()) await pg.click('#pastM');
   for (const [ch, nm] of [['shopee', 'Shopee'], ['lazada', 'Lazada'], ['tiktok', 'TikTok Shop']]) assert.ok((await pg.locator(`.pu-it[data-id="${info.jobs[ch]}"] .pu-m`).textContent()).startsWith(nm + ' · '), ch);   // 다른 시험의 작업이 같은 폴더에 있을 수 있다
-  await pg.click(`.pu-it[data-id="${info.jobs.lazada}"]`); await pg.waitForFunction(() => /channel=lazada/.test(location.search) && document.getElementById('chTag').textContent === 'Lazada');
+  await pg.click(`.pu-it[data-id="${info.jobs.lazada}"]`); await pg.waitForURL(/channel=lazada/); await pg.locator('#chTag', { hasText: 'Lazada' }).waitFor();
   await pg.goto(home); await pg.waitForSelector('.u-slots');
 
   await pick(pg, 'shopee', 'shopee-a.xlsx'); await pg.waitForSelector('#uGo');
@@ -211,5 +211,20 @@ test('one marketplace: Start asks once, "Add a marketplace" goes back, confirmin
   assert.equal(await pg.locator('#cf').isHidden(), true, 'nothing is left out: no question');
   assert.deepEqual(builds.slice(1).map((x) => x[0]), ['shopee', 'lazada', 'tiktok']);
   assert.equal(await pg.locator('#chTag').isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
+// 작업을 만들기 전에 닫은 업로드 (2026-12-24): 지난 업로드에서 누르면 같은 화면의 제 칸으로 돌아온다
+test('an upload left before Start opens again from Past uploads in its own marketplace', opt, async (t) => {
+  const { info, pg, errors, base } = await setup(t, { FIXTURE_NOGROUP: '1' });
+  await mock(pg, info.jobs, []);
+  const home = `${base}/bulk/?check=1&lang=en&corp=th&channel=all`;
+  await pg.goto(home); await pg.waitForSelector('.u-slots'); await pick(pg, 'lazada', 'lazada-a.xlsx'); await pg.waitForSelector('#uGo');
+  const id = await pg.evaluate(() => JSON.parse(sessionStorage.getItem('clia-bulk-uni-th'))[0].id);
+  await pg.evaluate(() => sessionStorage.clear());   // 브라우저를 닫았다
+  await pg.route('**/api/v1/bulk/jobs?*', (r) => r.fulfill({ json: { jobs: [{ id, upload: true, file: 'lazada-a.xlsx', by: '', at: Date.now(), rows: 2, channels: ['lazada'], state: 'checked' }], total: 1 } }));
+  await pg.goto(home); await pg.click(`.pu-it[data-id="${id}"]`); await pg.waitForURL(/upload=/); await pg.waitForSelector('#uGo');
+  assert.match(await pg.locator('[data-slot="lazada"]').innerText(), /lazada-a\.xlsx/);
+  assert.equal(await pg.locator('[data-slot="shopee"] .fn').count(), 0);
   assert.deepEqual(errors, []);
 });
