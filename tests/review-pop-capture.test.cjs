@@ -232,3 +232,29 @@ test('the server is still loading products after a deploy (503 warming_up): open
   await shown(pg, '#dkPop .dk-pop-crop img');
   assert.ok(n >= 3, 'asked again by itself (shared/clia-net.js)'); assert.equal(await pg.locator('#dkPop .dk-pop-none').count(), 0);
 });
+
+test('three buttons on top: Recapture takes a new capture, says it is working, and still waits after a visit to another product', opt, async (t) => {
+  let done = false;
+  const fresh = (v) => ({ ...v, data: { ...v.data, shot: { ...v.data.shot, key: 'e'.repeat(20), src: `/media/fullshot/${'e'.repeat(20)}.jpg?v=777`, bytes: 777 } } });
+  const { pg, posts, errors } = await openRow(t, (v, n) => (!n ? v : done ? fresh(v) : { ...v, state: 'pending' }));
+  await shown(pg, '#dkPop .dk-pop-crop img');
+  const names = () => pg.evaluate(() => [...document.querySelectorAll('#dkPop .dk-pop-ac .clia-btn')].filter((b) => b.offsetWidth).map((b) => b.textContent));
+  assert.deepEqual(await names(), ['Open lg.com', 'Mark missing in CLIA PDP', 'Recapture']);
+  assert.equal(await pg.locator('#dkPop .dk-pop-ft').isVisible(), false, 'no link at the bottom');
+  await pg.route('**/media/fullshot*/eeee*/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1000"><rect width="960" height="1000" fill="#dcd2c8"/></svg>' }));
+  await pg.click('#dkPop .dk-pop-re');
+  assert.match(await pg.locator('#dkPop .dk-pop-nt').textContent(), /Capturing LG\.com…/); assert.ok(await pg.isDisabled('#dkPop .dk-pop-re'));
+  await pg.click('#dkNext'); await pg.waitForTimeout(500); await pg.click('#dkPrev');
+  await pg.waitForFunction(() => /Capturing LG\.com…/.test(document.querySelector('#dkPop .dk-pop-nt').textContent) && document.querySelector('#dkPop .dk-pop-re').disabled);
+  done = true;
+  await pg.waitForSelector('#dkPop .dk-pop-crop img[src*="eeee"]', { timeout: 15000 });
+  await pg.waitForFunction(() => !document.querySelector('#dkPop .dk-pop-re').disabled);
+  assert.equal(posts.filter((p) => p.recapture).length, 1, 'captured once'); assert.deepEqual(errors, []);
+});
+
+test('Recapture that brings nothing new says so and can be pressed again', opt, async (t) => {
+  const { pg, posts, errors } = await openRow(t, (v) => v);
+  await shown(pg, '#dkPop .dk-pop-crop img'); await pg.click('#dkPop .dk-pop-re');
+  await pg.waitForFunction(() => /still the old capture/.test(document.querySelector('#dkPop .dk-pop-nt').textContent));
+  assert.ok(await pg.isEnabled('#dkPop .dk-pop-re')); assert.equal(posts.filter((p) => p.recapture).length, 1); assert.deepEqual(errors, []);
+});

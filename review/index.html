@@ -224,7 +224,7 @@ const TX={
   prepNone:'준비 전',prepPending:'준비 중…',prepStale:'내용 바뀜',prepError:'준비 실패',prepSysS:'서버에서 준비 못 함',
   selN:n=>`${n}개 선택`,selNote:'선택 승인은 체크리스트를 건너뛴 일괄 승인으로 기록됩니다',approveSel:'선택 승인',prepSel:'선택 준비',cancel:'취소',okCnt:(n,a)=>`승인 <b>${n}</b>/${a}`,
   bulkToast:n=>`${n}개 일괄 승인`,bulkAsk:n=>`${n}개를 체크리스트 없이 승인할까요? 승인 기록에 「일괄 승인」으로 남습니다.`,prepToast:n=>`${n}개 준비 시작 (한 번에 2개씩)`,saveErr:e=>`저장하지 못함: ${e}`,selfApp:'직접 만든 작업은 다른 승인자가 승인해야 해요',denied:'이 화면을 볼 권한이 없어요',loadErr:e=>`불러오지 못함: ${e}`,
-  cmtPh:'코멘트 (반려할 때 필요)',reject:'반려',approve:'승인',unapprove:'승인 취소',lgHead:'LG.COM 원본',lgSub:'PDP 첫 섹션 ~ 스펙 끝 · 전체 화면 캡처',waitL:'LG.com 끝 · 기다리는 중',waitR:'결과 끝 · 기다리는 중',openLg:'LG.com 열기 ↗',
+  cmtPh:'코멘트 (반려할 때 필요)',reject:'반려',approve:'승인',unapprove:'승인 취소',lgHead:'LG.COM 원본',lgSub:'PDP 첫 섹션 ~ 스펙 끝 · 전체 화면 캡처',waitL:'LG.com 끝 · 기다리는 중',waitR:'결과 끝 · 기다리는 중',openLg:'LG.com 열기',
   rTitle:c=>`${c} 상세 설명`,rSub:'모바일 390 (폭 추정)',srcEdit:'빌더 편집본',srcCrawl:'크롤 결과로 만든 것',ck:'체크리스트',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'다름',flagOn:'다름 ✕',flagNote:'다름',
   uspHead:'이 이미지의 lg.com USP',est:(a,b)=>`추정 ${a}~${b}장`,estT:'이미지 글에서 이 USP 이름을 찾지 못해 앞뒤 USP 사이로 추정',more:n=>`… ${n}개 더`,
   whyDone:'이미 승인됨',whyFlag:n=>`다름 ${n}건 — 반려하세요`,whyProg:(n,a)=>`체크리스트 ${n}/${a} — 세 채널 끝까지 보기`,whyPrep:'세 채널 준비가 끝나야 승인할 수 있어요',whyStale:'내용이 바뀌었어요 — 다시 준비',
@@ -248,7 +248,7 @@ const TX={
   prepNone:'Not prepared',prepPending:'Preparing…',prepStale:'Changed',prepError:'Failed',prepSysS:'Not prepared on the server',
   selN:n=>`${n} selected`,selNote:'Approve selected is saved as a bulk approval without the checklist',approveSel:'Approve selected',prepSel:'Prepare selected',cancel:'Cancel',okCnt:(n,a)=>`Approved <b>${n}</b>/${a}`,
   bulkToast:n=>`${n} approved in bulk`,bulkAsk:n=>`Approve ${n} products without the checklist? The record will say “bulk approval”.`,prepToast:n=>`Preparing ${n} (2 at a time)`,saveErr:e=>`Could not save: ${e}`,selfApp:'Work you created needs another approver',denied:'No access to this page',loadErr:e=>`Could not load: ${e}`,
-  cmtPh:'Comment (required to reject)',reject:'Reject',approve:'Approve',unapprove:'Undo approval',lgHead:'LG.COM ORIGINAL',lgSub:'First PDP section to end of specs · full-page capture',waitL:'End of LG.com · waiting',waitR:'End of result · waiting',openLg:'Open LG.com ↗',
+  cmtPh:'Comment (required to reject)',reject:'Reject',approve:'Approve',unapprove:'Undo approval',lgHead:'LG.COM ORIGINAL',lgSub:'First PDP section to end of specs · full-page capture',waitL:'End of LG.com · waiting',waitR:'End of result · waiting',openLg:'Open LG.com',
   rTitle:c=>`${c} DESCRIPTION`,rSub:'Mobile 390 (estimated width)',srcEdit:'Builder edit',srcCrawl:'Made from the crawl',ck:'Checklist',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'Different',flagOn:'Different ✕',flagNote:'different',
   uspHead:'lg.com USPs in this image',est:(a,b)=>`est. image ${a}–${b}`,estT:'This USP name was not found in the image text, so it is placed between the USPs before and after it',more:n=>`… ${n} more`,
   whyDone:'Already approved',whyFlag:n=>`${n} marked different — reject`,whyProg:(n,a)=>`Checklist ${n}/${a} — scroll all three channels to the end`,whyPrep:'All three channels must be prepared before approval',whyStale:'The content changed — prepare again',
@@ -272,7 +272,7 @@ const TX={
   prepNone:'ยังไม่ได้เตรียม',prepPending:'กำลังเตรียม…',prepStale:'เนื้อหาเปลี่ยน',prepError:'เตรียมไม่สำเร็จ',prepSysS:'เซิร์ฟเวอร์เตรียมไม่สำเร็จ',
   selN:n=>`เลือก ${n} รายการ`,selNote:'อนุมัติที่เลือกจะบันทึกเป็นการอนุมัติแบบกลุ่มโดยไม่ผ่านเช็กลิสต์',approveSel:'อนุมัติที่เลือก',prepSel:'เตรียมที่เลือก',cancel:'ยกเลิก',okCnt:(n,a)=>`อนุมัติแล้ว <b>${n}</b>/${a}`,
   bulkToast:n=>`อนุมัติแบบกลุ่ม ${n} รายการ`,bulkAsk:n=>`อนุมัติ ${n} รายการโดยไม่ผ่านเช็กลิสต์หรือไม่? บันทึกจะแสดงว่า “อนุมัติแบบกลุ่ม”`,prepToast:n=>`เริ่มเตรียม ${n} รายการ (ครั้งละ 2)`,saveErr:e=>`บันทึกไม่สำเร็จ: ${e}`,selfApp:'งานที่คุณสร้างเองต้องให้ผู้อนุมัติคนอื่นอนุมัติ',denied:'ไม่มีสิทธิ์เข้าหน้านี้',loadErr:e=>`โหลดไม่สำเร็จ: ${e}`,
-  cmtPh:'ความคิดเห็น (จำเป็นเมื่อปฏิเสธ)',reject:'ปฏิเสธ',approve:'อนุมัติ',unapprove:'ยกเลิกการอนุมัติ',lgHead:'ต้นฉบับ LG.COM',lgSub:'ตั้งแต่ส่วนแรกของ PDP ถึงท้ายสเปค · ภาพหน้าจอทั้งหน้า',waitL:'สุดหน้า LG.com · รออยู่',waitR:'สุดผลลัพธ์ · รออยู่',openLg:'เปิด LG.com ↗',
+  cmtPh:'ความคิดเห็น (จำเป็นเมื่อปฏิเสธ)',reject:'ปฏิเสธ',approve:'อนุมัติ',unapprove:'ยกเลิกการอนุมัติ',lgHead:'ต้นฉบับ LG.COM',lgSub:'ตั้งแต่ส่วนแรกของ PDP ถึงท้ายสเปค · ภาพหน้าจอทั้งหน้า',waitL:'สุดหน้า LG.com · รออยู่',waitR:'สุดผลลัพธ์ · รออยู่',openLg:'เปิด LG.com',
   rTitle:c=>`รายละเอียดสินค้า ${c}`,rSub:'มือถือ 390 (ความกว้างโดยประมาณ)',srcEdit:'ฉบับแก้ไขในตัวสร้าง',srcCrawl:'สร้างจากข้อมูลที่ครอว์ล',ck:'เช็กลิสต์',ckP:(c,a,b,n,all)=>`${n}/${all}`,flag:'ไม่ตรง',flagOn:'ไม่ตรง ✕',flagNote:'ไม่ตรง',
   uspHead:'USP ของ lg.com ในภาพนี้',est:(a,b)=>`ประมาณภาพที่ ${a}–${b}`,estT:'ไม่พบชื่อ USP นี้ในข้อความของภาพ จึงประมาณว่าอยู่ระหว่าง USP ก่อนและหลัง',more:n=>`… อีก ${n} รายการ`,
   whyDone:'อนุมัติแล้ว',whyFlag:n=>`ไม่ตรง ${n} รายการ — กรุณาปฏิเสธ`,whyProg:(n,a)=>`เช็กลิสต์ ${n}/${a} — เลื่อนดูทั้ง 3 ช่องทางจนจบ`,whyPrep:'ต้องเตรียมทั้ง 3 ช่องทางให้เสร็จก่อนอนุมัติ',whyStale:'เนื้อหาเปลี่ยน — เตรียมใหม่',
@@ -292,7 +292,7 @@ TX.ko.cmpNone='아직 LG.com 캡처가 없어요';TX.en.cmpNone='No LG.com captu
 TX.ko.backRv='Review로 돌아가기';TX.en.backRv='Back to Review';TX.th.backRv='กลับไปที่ Review';
 TX.de=Object.assign({},TX.en,{denied:'Kein Zugriff auf diese Seite',lgNoPdp:'Kein Funktionsbereich (PDP) auf lg.com — nur die technischen Daten werden verglichen, wie auf lg.com',copyHead:n=>`Text weicht in diesem Bereich an ${n} Stellen ab (gegenüber der lg.com-Komponente)`,copyLg:'Nur auf LG.com',copyClia:'Nur in CLIA',
   shotThin:'Kaum Details auf der lg.com-Seite',segSum:'PDP-Zusammenfassung',segIntro:'Intro (Hauptbild)',segN:n=>`Abschnitt ${n}`,segNoneL:'nicht auf LG.com · wartet',segNoneR:'hier nicht · wartet',segHint:'Gleiche Nummer und Farbe = gleicher Bereich',
-  lgHead:'LG.COM-ORIGINAL',openLg:'LG.com öffnen ↗',uspHead:'lg.com-USPs in diesem Bild',est:(a,b)=>`geschätzt Bild ${a}–${b}`,estT:'Dieser USP-Name wurde im Bildtext nicht gefunden und wird zwischen den USPs davor und danach eingeordnet',more:n=>`… ${n} weitere`,
+  lgHead:'LG.COM-ORIGINAL',openLg:'LG.com öffnen',uspHead:'lg.com-USPs in diesem Bild',est:(a,b)=>`geschätzt Bild ${a}–${b}`,estT:'Dieser USP-Name wurde im Bildtext nicht gefunden und wird zwischen den USPs davor und danach eingeordnet',more:n=>`… ${n} weitere`,
   mkShopee:(n,a)=>`${n}/${a} Bilder · Text ohne Tags`,mkLazada:a=>`${a} Bilder · HTML`,noSum:'Keine PDP-Zusammenfassung',noSumErr:e=>`PDP-Zusammenfassung nicht erstellt — ${e}`,cutNote:k=>`Die ${k} Bilder unten kommen nicht in die Shopee-Beschreibung (erste 12 · 3.000 Zeichen)`,
   sumTitle:s=>s?'PDP-Zusammenfassung (Text)':'PDP-Zusammenfassung (HTML)',lkBreak:'Zeilenumbrüche und Aufzählungszeichen (•) sind intakt',lkAi:'Nichts, was nicht auf lg.com steht, keine Übertreibung (von KI geschrieben)',lkNum:'Zahlen und technische Werte stimmen mit lg.com überein',
   cutTitle:(a,b)=>`Bilder ${a}–${b} gehen nicht an Shopee`,cutSub:'Regel: erste 12 · Beschreibung mit 3.000 Zeichen',cutLk1:c=>`Shopee übernimmt die ersten 12 Bilder und 3.000 Zeichen (${c} mit Zusammenfassung)`,cutLk2:'Keine wichtigen USP-, Daten- oder Warnhinweise fehlen',
@@ -304,7 +304,7 @@ TX.de=Object.assign({},TX.en,{denied:'Kein Zugriff auf diese Seite',lgNoPdp:'Kei
   cropWarnTop:'Anfang nicht erkannt',cropWarnBot:'Ende nicht erkannt',cropManual:'Bereich von Hand gesetzt',noShot:'Noch keine lg.com-Aufnahme.',cmpNone:'Noch keine LG.com-Aufnahme',backRv:'Zurück zu Review',loadErr:e=>`Laden fehlgeschlagen: ${e}`});
 TX.ar=Object.assign({},TX.en,{denied:'لا يمكنك الوصول إلى هذه الصفحة',lgNoPdp:'لا يوجد قسم ميزات (PDP) على lg.com — تتم مقارنة المواصفات فقط كما على lg.com',copyHead:n=>`النص مختلف في ${n} مواضع في هذه المنطقة (مقارنة بمكوّن lg.com)`,copyLg:'على LG.com فقط',copyClia:'في CLIA فقط',
   shotThin:'تفاصيل قليلة في صفحة lg.com',segSum:'ملخص PDP',segIntro:'المقدمة (الصورة الرئيسية)',segN:n=>`القسم ${n}`,segNoneL:'غير موجود على LG.com · بانتظار',segNoneR:'غير موجود هنا · بانتظار',segHint:'نفس الرقم واللون = نفس المنطقة',
-  lgHead:'أصل LG.COM',openLg:'فتح LG.com ↗',uspHead:'ميزات lg.com في هذه الصورة',est:(a,b)=>`تقديري الصورة ${a}–${b}`,estT:'لم يُعثر على اسم الميزة في نص الصورة، لذا وُضعت بين الميزات السابقة واللاحقة',more:n=>`… ${n} أخرى`,
+  lgHead:'أصل LG.COM',openLg:'فتح LG.com',uspHead:'ميزات lg.com في هذه الصورة',est:(a,b)=>`تقديري الصورة ${a}–${b}`,estT:'لم يُعثر على اسم الميزة في نص الصورة، لذا وُضعت بين الميزات السابقة واللاحقة',more:n=>`… ${n} أخرى`,
   mkShopee:(n,a)=>`${n}/${a} صور · نص بلا وسوم`,mkLazada:a=>`${a} صور · HTML`,noSum:'لا يوجد ملخص PDP',noSumErr:e=>`تعذّر إنشاء ملخص PDP — ${e}`,cutNote:k=>`الصور الـ ${k} أدناه لا تُضاف إلى وصف Shopee (أول 12 · 3,000 حرف)`,
   sumTitle:s=>s?'ملخص PDP (نص)':'ملخص PDP (HTML)',lkBreak:'فواصل الأسطر والنقاط (•) سليمة',lkAi:'لا شيء غير موجود على lg.com ولا مبالغة (كتبه الذكاء الاصطناعي)',lkNum:'الأرقام وقيم المواصفات مطابقة لـ lg.com',
   cutTitle:(a,b)=>`الصور ${a}–${b} لا تُرسل إلى Shopee`,cutSub:'القاعدة: أول 12 · وصف بـ 3,000 حرف',cutLk1:c=>`يأخذ Shopee أول 12 صورة و3,000 حرف (${c} مع الملخص)`,cutLk2:'لا يُحذف نص أساسي للميزات أو المواصفات أو التحذيرات',
@@ -460,7 +460,7 @@ const hiddenFor=c=>!!(c&&window.CLIA_REVIEW_HIDDEN&&window.CLIA_REVIEW_HIDDEN(c)
 function showHidden(){C=null;G=null;clearTimeout(itemTimer);clearTimeout(listTimer);document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='vHide'));$('hideTx').textContent=t('notAvail');$('countryTag').textContent=(S.country||'').toUpperCase();if(window.CliaGate)CliaGate.ready('review');}
 async function loadList(quiet){
   if(hiddenFor(S.country)&&!DEEP)return showHidden();
-  if(!S.country){$('rows').innerHTML=`<tr><td colspan="6" class="empty">${esc(t('noCountry'))} <a href="/clia/">CLIA Hub ↗</a></td></tr>`;return;}
+  if(!S.country){$('rows').innerHTML=`<tr><td colspan="6" class="empty">${esc(t('noCountry'))} <a href="/clia/">CLIA Hub</a></td></tr>`;return;}
   $('countryTag').textContent=S.country.toUpperCase();
   try{const j=await api('/api/v1/review/list?country='+encodeURIComponent(S.country));
     S.gate=!!j.gate;DATA=j.products||[];S.hidden=j.hidden||0;S.gone=j.gone||0;
