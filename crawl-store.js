@@ -166,7 +166,25 @@ function whenPulled(ms) {
 async function pullAll(opts = {}) {
   if (!enabled()) return null;
   pulling = pullAllOnce(opts);
-  try { return await pulling; } finally { pulling = null; }
+  try { return await pulling; } finally { pulling = null; early.clear(); }
+}
+/** 동기화 중에 제품 하나를 먼저 받는다 (2026-12-24 — 배포 뒤 동기화가 8분 넘게 걸린 동안 벌크 비교가 '제품 없음' 404 였다).
+ *  반환: true = 이 제품은 버킷에 있는 대로 다 있다(없는 제품이면 없는 대로) · false = ms 안에 못 받음(아직 모른다 — '없음'으로 답하지 않는다). 동기화 중이 아니면 바로 true.
+ *  mirror.json 은 맨 나중에 — 이 파일이 있으면 다른 곳에서 제품이 다 있는 것으로 본다. */
+const early = new Map();   // slug → Promise
+function ensureProduct(slug0, ms = 12000) {
+  const slug = path.basename(String(slug0 || ''));
+  if (!pulling || !slug || slug.startsWith('.')) return Promise.resolve(true);
+  if (!early.has(slug)) {
+    const p = (async () => {
+      const keys = await module.exports.productKeys(slug), last = keys.filter((k) => k.endsWith('/mirror.json'));
+      await module.exports.pullKeys(keys.filter((k) => !last.includes(k))); await module.exports.pullKeys(last);
+      return true;
+    })().catch((e) => { early.delete(slug); console.warn(`[crawl-store] 먼저 받기 실패 ${slug}: ${e.message}`); return false; });
+    early.set(slug, p);
+  }
+  let t;
+  return Promise.race([early.get(slug), pulling.then(() => true, () => true), new Promise((r) => { t = setTimeout(() => r(false), ms); })]).finally(() => clearTimeout(t));
 }
 async function pullAllOnce({ log = console.log } = {}) {
   const stats = { downloaded: 0, unchanged: 0, failed: 0 };
@@ -379,8 +397,8 @@ async function getToFile(key, abs) {
 /** 키로 바로 지우기 (2026-12-02, auth/ 프로필 사진) */
 async function removeKeys(keys) { if (!enabled() || !keys.length) return 0; try { await deleteKeys(keys); return keys.length; } catch (e) { console.warn(`[crawl-store] 삭제 실패 ${keys.join(', ')}: ${e.message}`); return 0; } }
 
-module.exports = { removeKeys, enabled, listRemote, listRemoteSoon, pullAll, whenPulled, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
-  listTrash, restoreProduct, pullKeys, TRASH_META, STAMP_RE, deleteKeys,
+module.exports = { removeKeys, enabled, listRemote, listRemoteSoon, pullAll, whenPulled, ensureProduct, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
+  listTrash, restoreProduct, pullKeys, productKeys, TRASH_META, STAMP_RE, deleteKeys,
   bucketName: () => (config() || {}).bucket || '', s3: () => client() };   // 읽기 전용 점검용 (scripts/archive-backfill.js --count: 보관 규칙)
 
 if (require.main === module) {

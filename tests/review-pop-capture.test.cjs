@@ -220,3 +220,14 @@ for (const share of [false, true]) test(`a capture that is partly blank: says so
   assert.deepEqual(posts, [{ channel: 'shopee', force: true, recapture: true }]);
   assert.deepEqual(errors, []);
 });
+
+test('the server is still loading products after a deploy (503 warming_up): opens by itself, no error', opt, async (t) => {
+  let n = 0;
+  const info = await startServer(t), b = await launch(); t.after(() => b.close());
+  const pg = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await pg.route(/\/api\/v1\/review\/item\/[^/?]+\?/, (r) => (++n <= 2 ? r.fulfill({ status: 503, json: { error: 'loading', code: 'warming_up' } }) : r.continue()));
+  await pg.goto(`http://127.0.0.1:${info.port}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=2`);
+  await pg.waitForSelector('#dkTools:not([hidden])'); await pg.click('#dkLgB');
+  await shown(pg, '#dkPop .dk-pop-crop img');
+  assert.ok(n >= 3, 'asked again by itself (shared/clia-net.js)'); assert.equal(await pg.locator('#dkPop .dk-pop-none').count(), 0);
+});
