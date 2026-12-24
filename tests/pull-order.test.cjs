@@ -8,9 +8,9 @@ let cur = null; S3Client.prototype.send = async (c) => cur(c);   // crawl-store 
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
 
 // 버킷 흉내: 큰 파일(pc.html · png)은 open() 하기 전에는 오지 않는다
-function bucket(t, slugs, hold = /\.(html|png)$/) {
+function bucket(t, slugs, hold = /\.(html|png)$/, more = {}) {
   const files = new Map(), got = [], gates = new Map();
-  for (const s of slugs) for (const [n, body] of [['pc.html', '<p>x</p>'], ['a.png', 'png'], ['source.json', JSON.stringify({ url: `https://www.lg.com/th/x/${s}`, crawled_at: 1 })], ['mirror.json', '{"sections":[]}'], ['approval.json', '{}']]) files.set(`crawler-py-out/${s}/${n}`, body);
+  for (const s of slugs) for (const [n, body] of [['pc.html', '<p>x</p>'], ['a.png', 'png'], ['source.json', JSON.stringify({ url: `https://www.lg.com/th/x/${s}`, crawled_at: 1 })], ['mirror.json', '{"sections":[]}'], ['approval.json', '{}'], ...Object.entries(more)]) files.set(`crawler-py-out/${s}/${n}`, body);
   cur = async (c) => {
     const i = c.input;
     if (c.constructor.name === 'ListObjectsV2Command') return { Contents: [...files].filter(([k]) => k.startsWith(i.Prefix)).map(([Key, b]) => ({ Key, Size: b.length, ETag: '"x"' })) };
@@ -64,5 +64,30 @@ test('a finished job opens while the large files are still being copied', async 
   const j = await (await fetch(`http://127.0.0.1:${srv.address().port}/api/v1/bulk/jobs/a`)).json();
   assert.equal(j.mirror, true);   // 제품 기록은 받은 뒤에 센다
   assert.ok(Date.now() - t0 < 3000); assert.equal(await store.whenPulled(0), false);
+  await finish(b, run);
+});
+
+test('a Singapore draft is never made without its features while the page file is still on its way', async (t) => {
+  const D = require('../sg-draft'), s = 'www-lg-com-sg-refrigerators-zz-pull', url = 'https://www.lg.com/sg/refrigerators/zz-pull/', dir = path.join(OUT, s);
+  const b = bucket(t, [s], /\.(html|png)$/, { 'mirror.json': JSON.stringify({ product_title: 'Fridge', sections: [{ specs: [{ label: 'Storage Volume Total (L)', value: '300' }] }] }),
+    'pc.html': '<ul id="keyFeatureList"><li>Linear Cooling</li></ul>', 'lg_gone.json': '{}' });
+  const run = store.pullAll({ log() {} });
+  await store.whenListed(3000);
+  assert.ok(fs.existsSync(path.join(dir, 'lg_gone.json')));   // lg.com 에서 내려간 표시도 먼저
+  assert.equal(D.kindOf(url, D.facts(dir).specs), 'fridge');
+  assert.deepEqual(D.facts(dir).features(), []);              // 아직 pc.html 이 없다
+  assert.equal(await D.pagesReady([{ slug: s, url }], 30), false);
+  // 작업의 글 주소는 그동안 503 warming_up — 특징이 빠진 초안을 보여 주지 않는다
+  const jobs = require('../bulk-jobs');
+  t.mock.method(jobs, 'getJob', async () => ({ id: 'a', status: 'ready', channel: 'shopee', country: 'sg', items: [{ row: 2, status: 'ok', slug: s, url }] }));
+  t.mock.method(jobs, 'reviewTexts', async () => ({ 2: D.facts(dir).features() }));
+  const app = require('express')(); app.use(require('../bulk-routes').router);
+  const srv = app.listen(0, '127.0.0.1'); await once(srv, 'listening'); t.after(() => srv.close());
+  const asked = fetch(`http://127.0.0.1:${srv.address().port}/api/v1/bulk/jobs/a/texts`), ready = D.pagesReady([{ slug: s, url }], 3000);
+  await tick(100); b.open(/pc\.html$/);                         // 그림은 아직, pc.html 만 온다
+  assert.equal(await ready, true); assert.deepEqual((await (await asked).json()).rows, { 2: ['Linear Cooling'] });
+  assert.equal(await store.whenPulled(0), false);
+  assert.deepEqual(D.facts(dir).features(), ['Linear Cooling']);   // 빈 목록을 기억하지 않는다
+  assert.match(D.forListing('', url, dir).text, /Linear Cooling/);
   await finish(b, run);
 });

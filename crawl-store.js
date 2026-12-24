@@ -160,7 +160,7 @@ function whenPulled(ms) {
 }
 // 받는 차례 (2026-12-24 운영: 재배포 뒤 3.6GB 를 다 받는 11분 동안 벌크 작업이 "Reading the Excel file" 에서 열리지 않았다):
 //   모든 제품의 작은 기록(LIGHT — 작업 · 목록 화면이 읽는 것, 전체의 몇 %)을 먼저, 그다음 큰 파일. 지금 필요한 제품은 pullProduct 로 앞당긴다
-const LIGHT = /^[^/]+\/(source|mirror|product|qa_report|approval|edit-[a-z]+)\.json$/;
+const LIGHT = /^[^/]+\/(source|mirror|product|qa_report|approval|lg_gone|edit-[a-z]+)\.json$/;
 let front = null, listed = null, bySlug = new Map();   // 지금 도는 동기화의 것만
 async function pullAll(opts = {}) {
   if (!enabled()) return null;
@@ -173,11 +173,11 @@ const within = (p, ms) => { let t; return Promise.race([p.then(() => true, () =>
 const whenListed = (ms) => (front ? within(front, ms) : Promise.resolve(true));
 /** 동기화 중에 제품 하나의 파일을 앞당겨 다 받는다 (배포 뒤 동기화가 11분 걸린 동안 벌크 비교가 '제품 없음' 404 였다).
  *  반환: true = 버킷에 있는 대로 다 있다(없는 제품이면 없는 대로) · false = ms 안에 못 받았거나 받다 실패(아직 모른다 — '없음'으로 답하지 않는다). 동기화 중이 아니면 바로 true */
-function ensureProduct(slug0, ms = 12000) {
+function ensureProduct(slug0, ms = 12000, only = null) {   // only: 이 이름의 파일만 (예: pc.html)
   const slug = path.basename(String(slug0 || ''));
   if (!listed || !slug || slug.startsWith('.')) return Promise.resolve(true);
   let ok = false;
-  const got = listed.then(async (take) => { const xs = bySlug.get(slug) || []; await pool(xs, 16, take); ok = xs.every((x) => !x.failed); });
+  const got = listed.then(async (take) => { const xs = (bySlug.get(slug) || []).filter((x) => !only || only.test(path.basename(x.abs))); await pool(xs, 16, take); ok = xs.every((x) => !x.failed); });
   return within(got, ms).then((inTime) => inTime && ok);
 }
 /** 이 제품에 아직 못 받은 파일이 있는가 (목록을 아직 모르면 true) */
