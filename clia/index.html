@@ -1088,6 +1088,10 @@ body.no-build .ch-section,body.no-build .geo-gen,body.no-build #ebbBtnCopyImg,bo
 .clia-hub .dp-ph{height:100%;background-size:44px;border-radius:12px;}
 .clia-hub .empty .ico{display:none;}   /* 빈 화면: 아이콘 없이 글만 (제목 위 아이콘 타일은 쓰지 않는다) */
 .clia-hub .clia-login-sub{text-wrap:balance;}
+body.clia-hub:has(>.clia-login:not(.hidden):not(.fading-out))>:is(.topbar,.clia-rail,.wrap){visibility:hidden;}   /* 로그인 전에는 뒤의 앱 화면을 그리지 않는다 (2026-12-24) */
+.clia-hub .rp-load{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;color:var(--clia-gray-500);font-size:13px;}
+.clia-hub .rp-load i{width:28px;height:28px;border-radius:50%;border:3px solid var(--clia-gray-200);border-top-color:var(--clia-gray-600);animation:ap-spin .8s linear infinite;}
+.clia-hub .rp-load b{font-size:16px;color:var(--clia-gray-900);}
 /* Amazon A+ · 예전 크롤러 팝업: 허브와 같은 흰 머리 · 같은 빨강 버튼 (주황 · 하늘 · 초록 그라데이션 없음) */
 .aplus-basic-modal-header,.apt-modal-hdr,.apa-modal-hdr,.crwl-hd{background:#fff;color:var(--clia-gray-900);border-bottom:1px solid var(--clia-gray-200);}
 .crwl-hd-sub{color:var(--clia-gray-600);opacity:1;font-size:12px;}
@@ -1267,7 +1271,7 @@ const I18N={en:{
   'crawl.step.queued':'Queued…','crawl.step.init':'Preparing…','crawl.step.fetch':'Collecting the LG.com product page…','crawl.step.fetched':'Product page collected','crawl.step.parse':'Reading page components and layout…','crawl.step.build':'Building content data…','crawl.step.done':'Analysis complete','crawl.step.screenshot':'Capturing page screenshots…','crawl.step.prepare':'Preparing AI analysis…','crawl.step.ai':'AI is analysing the page layout…','crawl.step.qa':'Checking the analysis result…','crawl.step.working':'Crawling…','ebb.crawling':'Running CLIA Crawler… (new URL about 1 minute, cached URL instant)','ebb.crawlPct':'Crawling {pct}% — {step}','ebb.rendering':'Rendering CCG design…','ebb.serverFail':'Cannot connect to the server. Start server.js first.',
   'ch.comingSoon':'Coming soon',
   'ebb.height':'Total content height: {h}px · Use Edit to delete unnecessary content or modify the text. When you finish editing, be sure to Lock.',
-  'list.serverDown':'Crawler server (localhost:3001) is not responding — crawled products cannot be loaded.',
+  'list.serverDown':'Products could not be loaded. Reload the page to try again.',
 }};
 function t(k,vars){const L=I18N[uiLang()]||{};let v=L[k]!=null?L[k]:(I18N.en[k]!=null?I18N.en[k]:k);if(vars)for(const x in vars)v=v.split('{'+x+'}').join(vars[x]);return v;}
 // ── 법인 언어 번역 (로그인 화면 제외, 로그인 이후 모든 UI) ──
@@ -1295,7 +1299,7 @@ I18N.de={
   'crawl.failed':'Crawlen fehlgeschlagen: ',"crawl.errTitle":"Crawlen fehlgeschlagen","crawl.errRef":"Fehlercode: {r}","crawl.errOk":"OK","crawl.err.not_product":"Das ist keine LG.com-Produktseite.","crawl.err.unreachable":"LG.com antwortet nicht. Bitte später erneut versuchen.","crawl.err.busy":"Der Server ist ausgelastet. Bitte in ein paar Minuten erneut versuchen.","crawl.err.incomplete":"Die Seite ist zu lang. Bitte erneut versuchen.","crawl.err.declined":"Diese Seite kann nicht gecrawlt werden.","crawl.err.stopped":"Das Crawlen wurde abgebrochen. Bitte erneut versuchen.","crawl.err.setup":"Crawlen ist nicht verfügbar. Bitte den Admin kontaktieren.","crawl.err.network":"CLIA ist nicht erreichbar. Bitte Verbindung prüfen.","crawl.err.unknown":"Etwas ist schiefgelaufen. Bitte erneut versuchen.",'list.delete':'Crawl-Daten löschen','list.deleteConfirm':'Crawl-Daten von {m} löschen?\n{u}\n\nDanach kannst du diese URL erneut crawlen.','list.deleteFail':'Löschen fehlgeschlagen: ','crawl.done':'Crawlen abgeschlossen',
   // 크롤 진행 단계 (progress.json step 코드)
   'crawl.step.queued':'In Warteschlange…','crawl.step.init':'Wird vorbereitet…','crawl.step.fetch':'LG.com-Produktseite wird abgerufen…','crawl.step.fetched':'Produktseite abgerufen','crawl.step.parse':'Seitenkomponenten und Layout werden gelesen…','crawl.step.build':'Content-Daten werden erstellt…','crawl.step.done':'Analyse abgeschlossen','crawl.step.screenshot':'Screenshots der Seite werden erstellt…','crawl.step.prepare':'KI-Analyse wird vorbereitet…','crawl.step.ai':'KI analysiert das Seitenlayout…','crawl.step.qa':'Analyseergebnis wird geprüft…','crawl.step.working':'Crawlen läuft…','ebb.crawling':'CLIA Crawler läuft… (neue URL ca. 1 Minute, gespeicherte URL sofort)','ebb.crawlPct':'Crawlen {pct}% — {step}','ebb.rendering':'CCG-Design wird gerendert…','ebb.serverFail':'Keine Verbindung zum Server. Starten Sie zuerst server.js.',
-  'list.serverDown':'Der Crawler-Server (localhost:3001) antwortet nicht — gecrawlte Produkte können nicht geladen werden.',
+  'list.serverDown':'Die Produkte konnten nicht geladen werden. Laden Sie die Seite neu.',
 };
 I18N.th={
   'list.delete':'ลบข้อมูลที่ครอว์ล','list.deleteConfirm':'ลบข้อมูลที่ครอว์ลของ {m}?\n{u}\n\nหลังจากนั้นสามารถครอว์ล URL นี้ใหม่ได้','list.deleteFail':'ลบไม่สำเร็จ: ',
@@ -1322,7 +1326,7 @@ I18N.th={
   'crawl.failed':'ครอว์ลไม่สำเร็จ: ',"crawl.errTitle":"ครอว์ลไม่สำเร็จ","crawl.errRef":"รหัสข้อผิดพลาด: {r}","crawl.errOk":"ตกลง","crawl.err.not_product":"นี่ไม่ใช่หน้าสินค้าของ LG.com","crawl.err.unreachable":"LG.com ไม่ตอบสนอง โปรดลองใหม่ภายหลัง","crawl.err.busy":"เซิร์ฟเวอร์ไม่ว่าง โปรดลองใหม่ในอีกสักครู่","crawl.err.incomplete":"หน้านี้ยาวเกินไป โปรดลองใหม่","crawl.err.declined":"ครอว์ลหน้านี้ไม่ได้","crawl.err.stopped":"การครอว์ลหยุดกลางคัน โปรดลองใหม่","crawl.err.setup":"ยังครอว์ลไม่ได้ โปรดติดต่อผู้ดูแล","crawl.err.network":"เชื่อมต่อ CLIA ไม่ได้ โปรดตรวจสอบอินเทอร์เน็ต","crawl.err.unknown":"เกิดข้อผิดพลาด โปรดลองใหม่",'crawl.done':'ครอว์ลเสร็จสมบูรณ์',
   // 크롤 진행 단계 (progress.json step 코드)
   'crawl.step.queued':'อยู่ในคิว…','crawl.step.init':'กำลังเตรียมการ…','crawl.step.fetch':'กำลังดึงหน้าสินค้า LG.com…','crawl.step.fetched':'ดึงหน้าสินค้าเรียบร้อย','crawl.step.parse':'กำลังอ่านคอมโพเนนต์และเลย์เอาต์ของหน้า…','crawl.step.build':'กำลังสร้างข้อมูลคอนเทนต์…','crawl.step.done':'วิเคราะห์เสร็จสมบูรณ์','crawl.step.screenshot':'กำลังจับภาพหน้าจอของหน้า…','crawl.step.prepare':'กำลังเตรียมการวิเคราะห์ด้วย AI…','crawl.step.ai':'AI กำลังวิเคราะห์เลย์เอาต์ของหน้า…','crawl.step.qa':'กำลังตรวจสอบผลการวิเคราะห์…','crawl.step.working':'กำลังครอว์ล…','ebb.crawling':'กำลังรัน CLIA Crawler… (URL ใหม่ประมาณ 1 นาที, URL ที่บันทึกไว้แสดงทันที)','ebb.crawlPct':'ครอว์ล {pct}% — {step}','ebb.rendering':'กำลังเรนเดอร์ดีไซน์ CCG…','ebb.serverFail':'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาเริ่ม server.js ก่อน',
-  'list.serverDown':'เซิร์ฟเวอร์ครอว์เลอร์ (localhost:3001) ไม่ตอบสนอง — ไม่สามารถโหลดสินค้าที่ครอว์ลไว้ได้',
+  'list.serverDown':'โหลดสินค้าไม่สำเร็จ โหลดหน้านี้ใหม่เพื่อลองอีกครั้ง',
 };
 I18N.ar={
   'list.delete':'حذف البيانات المزحوفة','list.deleteConfirm':'حذف البيانات المزحوفة لـ {m}؟\n{u}\n\nيمكنك زحف هذا الرابط مرة أخرى بعد ذلك.','list.deleteFail':'فشل الحذف: ',
@@ -1349,7 +1353,7 @@ I18N.ar={
   'crawl.failed':'فشل الزحف: ',"crawl.errTitle":"فشل الزحف","crawl.errRef":"رمز الخطأ: {r}","crawl.errOk":"حسنًا","crawl.err.not_product":"هذه ليست صفحة منتج على LG.com.","crawl.err.unreachable":"موقع LG.com لا يستجيب. حاول لاحقًا.","crawl.err.busy":"الخادم مشغول. حاول بعد بضع دقائق.","crawl.err.incomplete":"الصفحة طويلة جدًا. حاول مرة أخرى.","crawl.err.declined":"لا يمكن زحف هذه الصفحة.","crawl.err.stopped":"توقف الزحف. حاول مرة أخرى.","crawl.err.setup":"الزحف غير متاح. تواصل مع المسؤول.","crawl.err.network":"تعذّر الوصول إلى CLIA. تحقق من الاتصال.","crawl.err.unknown":"حدث خطأ. حاول مرة أخرى.",'crawl.done':'اكتمل الزحف',
   // 크롤 진행 단계 (progress.json step 코드)
   'crawl.step.queued':'في قائمة الانتظار…','crawl.step.init':'جارٍ التحضير…','crawl.step.fetch':'جارٍ جمع صفحة المنتج من LG.com…','crawl.step.fetched':'تم جمع صفحة المنتج','crawl.step.parse':'جارٍ قراءة مكونات الصفحة وتخطيطها…','crawl.step.build':'جارٍ إنشاء بيانات المحتوى…','crawl.step.done':'اكتمل التحليل','crawl.step.screenshot':'جارٍ التقاط لقطات شاشة للصفحة…','crawl.step.prepare':'جارٍ التحضير لتحليل الذكاء الاصطناعي…','crawl.step.ai':'يقوم الذكاء الاصطناعي بتحليل تخطيط الصفحة…','crawl.step.qa':'جارٍ التحقق من نتيجة التحليل…','crawl.step.working':'جارٍ الزحف…','ebb.crawling':'جارٍ تشغيل CLIA Crawler… (الرابط الجديد حوالي دقيقة واحدة، والرابط المحفوظ فورًا)','ebb.crawlPct':'الزحف {pct}% — {step}','ebb.rendering':'جارٍ عرض تصميم CCG…','ebb.serverFail':'تعذّر الاتصال بالخادم. شغّل server.js أولاً.',
-  'list.serverDown':'خادم الزاحف (localhost:3001) لا يستجيب — لا يمكن تحميل المنتجات التي تم الزحف إليها.',
+  'list.serverDown':'تعذر تحميل المنتجات. أعد تحميل الصفحة للمحاولة مرة أخرى.',
 };
 // 정적 마크업 문구(원문 그대로) → 번역. 동적 문구는 t() 키 사용.
 const UI_TX={
@@ -1524,8 +1528,13 @@ function cliaLogoHome(e){
 function cliaGoHome(){
   selId=null;
   ['ebbOverlay','chbOverlay'].forEach(id=>{const o=document.getElementById(id);if(o)o.classList.remove('show');});
-  document.getElementById('rp').innerHTML=`<div class="empty"><div class="ico">📋</div><div style="font-size:16px;font-weight:600;color:#4A4946;">Select a product</div><div style="font-size:13px;">Click a product to view</div></div>`;
+  rpEmpty();
   if(typeof renderList==='function')renderList();
+}
+let rpId=null;   // 오른쪽에 지금 보이는 제품
+function rpEmpty(){
+  rpId=null;
+  document.getElementById('rp').innerHTML=`<div class="empty"><div class="ico">📋</div><div style="font-size:16px;font-weight:600;color:#4A4946;">Select a product</div><div style="font-size:13px;">Click a product to view</div></div>`;
 }
 // 크롤 제품 삭제 → 다시 크롤할 수 있게 (2026-11-05). 서버는 지운 결과를 보관함(trash)에 남겨 되돌릴 수 있다.
 // 역할 (2026-12-10): 로그인한 계정에 그 권한이 없으면 참 (clia-auth.js — 계정 꺼짐 · 시연 로그인은 늘 거짓). 403 은 「HTTP 403」 대신 사람 말로
@@ -2593,6 +2602,11 @@ Object.assign(I18N.de,{'flt.noType':'Kein Typ angegeben','tab.all':'Alle','tab.m
 Object.assign(I18N.th,{'flt.noType':'ไม่ระบุประเภท','tab.all':'ทั้งหมด','tab.md':'เฉพาะ MD','flt.dv':'BU','flt.grp':'กลุ่มสินค้า','flt.all':'ทั้งหมด','flt.none':'ไม่ได้เลือก','flt.n':'เลือก {n}','list.search':'ค้นหาชื่อสินค้า...','bulk.all':'อัปโหลดแบบกลุ่ม','bulk.allTip':'แนบ Excel ของมาร์เก็ตเพลสเดียวหรือหลายแห่ง สินค้าที่อยู่ในหลายที่ตรวจเพียงครั้งเดียว'});
 Object.assign(I18N.ar,{'flt.noType':'النوع غير محدد','tab.all':'الكل','tab.md':'MD فقط','flt.dv':'BU','flt.grp':'فئة المنتج','flt.all':'الكل','flt.none':'لا شيء','flt.n':'{n} محدد','list.search':'ابحث عن اسم المنتج...','bulk.all':'رفع جماعي','bulk.allTip':'أرفق ملف Excel لمتجر واحد أو أكثر. المنتج الموجود في أكثر من متجر يُراجع مرة واحدة'});
 // 최근 삭제 · 되돌리기 (2026-11-26)
+// 제품을 여는 중 · 찾는 제품이 없음 (2026-12-24)
+Object.assign(I18N.en,{'rp.loading':'Loading product…','list.noMatch':'No products match.'});
+Object.assign(I18N.de,{'rp.loading':'Produkt wird geladen…','list.noMatch':'Keine passenden Produkte.'});
+Object.assign(I18N.th,{'rp.loading':'กำลังโหลดสินค้า…','list.noMatch':'ไม่พบสินค้าที่ตรงกัน'});
+Object.assign(I18N.ar,{'rp.loading':'جارٍ تحميل المنتج…','list.noMatch':'لا توجد منتجات مطابقة.'});
 Object.assign(I18N.en,{'list.delQ':'Delete {m}?','list.delMsg':'You can restore it from Recently deleted.'});
 Object.assign(I18N.de,{'list.delQ':'{m} löschen?','list.delMsg':'Du kannst es unter „Kürzlich gelöscht“ wiederherstellen.'});
 Object.assign(I18N.th,{'list.delQ':'ลบ {m} ใช่ไหม?','list.delMsg':'กู้คืนได้ที่ ลบล่าสุด'});
@@ -2722,6 +2736,10 @@ function renderList(){
     return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s)||p.path.join(' ').toLowerCase().includes(s);
   });
   tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${fltEsc(taxName(p))}</div></td><td><span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span></td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  if(!fp.length&&(curSearch||fltOff.size)){   // 찾는 제품이 없음: 알려 주고, 목록에 없는 제품의 상세도 비운다 (2026-12-24)
+    tb.innerHTML=`<tr><td colspan="5" class="lt-empty" data-no-i18n>${fltEsc(t('list.noMatch'))}</td></tr>`;
+    if(selId){selId=null;rpEmpty();}
+  }
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
   const pc=document.getElementById('prodCount');if(pc)pc.textContent=fltCorpRows().length;   // 상단 배지 = 법인 전체 제품 수 (태국은 라이브 제품 기준)
 }
@@ -2807,7 +2825,13 @@ function sel(id){
     }
   }
   if(!p){alert('Product not found: '+id);return;}
-  if(p._lazy){hydrateCrawled(p).then(()=>{if(selId===id)sel(id);}).catch(e=>showCrawlError(e,p.url));return;}
+  if(p._lazy){
+    // 다른 제품을 누르면 바로 「불러오는 중」 — 예전에는 다 받을 때까지 앞 제품이 남아 있었다 (2026-12-24). 보고 있는 제품을 다시 읽을 때는 그대로 둔다
+    if(rpId!==id){rpId=null;document.getElementById('rp').innerHTML=`<div class="rp-load" role="status" data-no-i18n><i></i><b>${fltEsc(p.id)}</b>${fltEsc(t('rp.loading'))}</div>`;}
+    hydrateCrawled(p).then(()=>{if(selId===id)sel(id);}).catch(e=>{if(selId===id&&rpId!==id){selId=null;rpEmpty();renderList();}showCrawlError(e,p.url);});
+    return;
+  }
+  rpId=id;
   if(p.md){showMarkdown(p);return;}
   if(!p.crawled){showPending(p);return;}
   showDetail(p);
@@ -7389,6 +7413,8 @@ function crawledToP(s){
 }
 async function loadCrawledProducts(){
   const warn=document.getElementById('listWarn');
+  // 로그인 전에는 제품을 부르지 않는다 (2026-12-24 — 401 과 「서버 응답 없음」이 로그인 화면에 보였다). 로그인하면 clia-auth.js 가 다시 부른다. 시연 로그인(계정 꺼짐)은 예전 그대로
+  if(window.CliaGate){const m=await CliaGate.me().catch(()=>null),u=m&&m.user;if(m&&m.accounts!==false&&m.mode!=='off'&&!(u&&u.status==='active'&&!u.mustChange))return;}
   try{
     const r=await fetch(CRAWLER_API+'/api/v1/products');
     if(!r.ok)throw new Error('HTTP '+r.status);
