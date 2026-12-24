@@ -153,7 +153,7 @@ async def capture_direct(browser, url: str, out: Path, scale: float = 0.5, quali
                 never = await asyncio.wait_for(F.never_of(page), 15)   # 어떤 화면에서도 안 보이는 것 (벌크 Check, 2026-12-23)
             except Exception:   # noqa: BLE001 — 없으면 벌크 Check 가 누락에서 아무것도 빼지 않는다
                 never = None
-            Path(str(out) + ".boxes.json").write_text(json.dumps({"scale": scale, "doc_h": doc_h, "after": True, "method": "stitch", "v": 2, "items": boxes, "comps": comps, "never": never}), encoding="utf-8")
+            Path(str(out) + ".boxes.json").write_text(json.dumps({"scale": scale, "doc_h": doc_h, "after": True, "method": "stitch", "v": 3, "items": boxes, "comps": comps, "never": never}), encoding="utf-8")
         except Exception as e:   # 위치 기록은 덤
             print(f"boxes: {e}", file=sys.stderr)
     finally:
