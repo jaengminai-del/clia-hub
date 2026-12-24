@@ -288,6 +288,7 @@
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const EZ = { out: 'cubic-bezier(.16,1,.3,1)', p3out: 'cubic-bezier(.33,1,.68,1)', p3in: 'cubic-bezier(.32,0,.67,0)', io: 'cubic-bezier(.45,0,.55,1)' };
   const busy = (u) => u.some((x) => x.status === 'working' || x.retrying || x.fixing);   // fixing: Fix 저장 뒤 다시 준비 중 (2026-12-08)
+  const quiet = (u) => busy(u) && u.every((x) => x.status !== 'working' && !x.retrying && (!x.fixing || x.missing));   // 사람이 넣기 · 빼기 · 옮기기를 한 뒤 그림만 새로 그리는 중 (bulk-missing.js) — 이어서 고칠 수 있다
   // 자동 재시도에서 지금 하는 일 (2026-11-28, 서버 retryLater 가 it.redo 를 둔다): crawl lg.com 다시 크롤 · draw PDP 다시 그림 · 없으면 차례 기다림. 사람이 누른 '다시 준비'는 null
   //   fetch (2026-12-07): 서버가 lg.com 이미지를 다시 받는 중 — 제작자가 정할 것이 아니라 '준비 중'
   const redoOf = (u) => { const it = u.find((x) => x.retrying); return !it ? null : it.redo === 'crawl' || it.redo === 'draw' || it.redo === 'fetch' ? it.redo : 'wait'; };
@@ -476,7 +477,7 @@
   }
   function cardState(el, u) {
     const bad = aiRows(u).filter(shown);
-    el.classList.toggle('dk-busy', busy(u)); el.classList.toggle('dk-ok', passed(u)); el.classList.toggle('dk-rm', isRemoved(u));
+    el.classList.toggle('dk-busy', busy(u) && !(el._live && quiet(u))); el.classList.toggle('dk-ok', passed(u)); el.classList.toggle('dk-rm', isRemoved(u));
     // 사람이 정할 문제가 남은 카드: 나머지 장은 어둡게, 문제 장만 선명하게 (CSS .dk-prob)
     // 아직 안 고친 수정 요청 (PDP 위 핀이 있는 것): 승인자 핀이 먼저 — AI 문제 칸으로 끌고 가지 않는다 (2026-12-10 장혁 — 핀이 가려졌다). AI 표시는 위 칩에 남는다
     const pinned = isChg(u) && u[0].change && !u[0].change.fixedAt && (u[0].change.annotations || []).length > 0;
@@ -487,7 +488,7 @@
     //   다시 크롤 · 그림이면 밝은 띠가 반복. 비교 칸은 없음(dk-prob 아님) · 버튼 셋은 흐리게 (panel)
     if (el._checked) return;   // ✓ 확인됨을 보여 주는 중
     el.classList.remove('dk-checked');
-    const rd = busy(u) ? redoOf(u) || 'work' : null;
+    const rd = busy(u) && !(el._live && quiet(u)) ? redoOf(u) || 'work' : null;   // 고친 PDP 가 이미 보이면 덮지 않는다
     for (const k of ['crawl', 'draw', 'wait', 'work']) el.classList.toggle('dk-' + k, rd === k);
     el.classList.toggle('dk-rd', !!rd);
     cardCover(el, rd ? `<span class="dk-o2">${C.core.esc(redoLine(u))}</span><span class="dk-o3">${C.core.esc(C.T.rcHint)}</span>` : null);
@@ -502,7 +503,8 @@
   async function refresh(core, wait) {
     if (C.starting) { await C.starting; return; }   // 작업을 아직 만드는 중 — 생기면 바로
     const q = wait && C.job.v != null ? `?wait=1&v=${C.job.v}${wait === 'all' ? '&all=1' : ''}` : '';   // 'all': 끝난 작업도 바뀔 때까지 (Review 화면)
-    try { C.job = await core.api(C.api + q); C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
+    const no = refresh.n = (refresh.n || 0) + 1;   // 먼저 물어본 답이 나중에 오면 버린다 — 방금 고친 화면이 옛 상태로 되돌아가지 않게 (2026-12-24)
+    try { const j = await core.api(C.api + q); if (no < (refresh.got || 0)) return; refresh.got = no; C.job = j; C.units = units(C.job); } catch (_) { if (wait) await sleep(1500); }
   }
   const running = () => C.job.status === 'running' || C.job.status === 'queued';
   const needs = () => C.units.filter((u) => !isRemoved(u) && !isOk(u) && !isChg(u) && !passed(u) && !empty(u));   // 사람이 아직 정하지 않은 것 (다시 준비 중 포함)
@@ -1035,7 +1037,7 @@
       if (sharp) c._sharp = true;
       c.style.left = cardLeft(k) + 'px'; c.style.top = '0px';
       c.addEventListener('click', () => { if (!annot && !moved && k !== i) go(k - i); });
-      showAnns(c, list[k]);
+      showAnns(c, list[k]); c._c0 = list[k][0].row + '|' + c0(list[k][0]);
       cards.set(k, c); return c;
     }
     // 패럴랙스: 줄이 미끄러질 때 카드 안 내용이 반대쪽으로 조금 밀렸다가 더 늦게(0.78초) 제자리로 — 쉬고 있을 땐 늘 0 (가장자리가 비지 않게)
@@ -1105,7 +1107,7 @@
       ev.preventDefault(); const now = performance.now(); if (now < wheelLock || Math.abs(ev.deltaX) < 20) return;
       wheelLock = now + 450; go(sgn * Math.sign(ev.deltaX));
     }, { passive: false });
-    const stateOf = (u) => (isRemoved(u) ? 'rm' : isChg(u) ? 'chg' : busy(u) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');
+    const stateOf = (u) => (isRemoved(u) ? 'rm' : isChg(u) ? 'chg' : busy(u) || (ms && ms.saving(u[0])) ? 'busy' : passed(u) || isOk(u) ? 'ok' : 'review');   // saving: 저장이 줄 서 있는 동안도 승인을 막는다
     // 지금 상태 (Review): 대기 · 승인 · 수정 요청 · 삭제 — AI 가 통과시켰어도 사람이 승인하기 전엔 대기
     // Fix 에서 고쳐 다시 준비된 수정 요청 = 「Fixed」 (그리드 bulk-review.js fixedU 와 같은 말, 2026-12-10)
     const fixedU = (u) => isChg(u) && (G_() ? u.filter((x) => x.check === 'changes') : u).every((x) => x.change && x.change.fixedAt);
@@ -1148,7 +1150,7 @@
       onChange: (k) => { toolEl.querySelectorAll('[data-pop]').forEach((b) => { const on = b.dataset.pop === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }) : null;
     // ── 사람이 LG.com 캡처와 견주다 찾은 누락 (2026-12-24 장혁님): 자동 체크에 아무 표시가 없어도 캡처에 표시 → PDP 에 추가 · 수정 요청 ──
     ms = pop && window.BulkMissing && window.CliaMissing ? BulkMissing.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, root: D.root, pop: () => pop, card: () => el, unit: () => list[i], imgs: (it) => (BulkImages.outOf(it).length ? BulkImages.all(it).map((x) => x.src) : pdpImgs(it)), posOf: (it, n) => { const a = BulkImages.all(it)[n - 1]; return a && BulkImages.outOf(it).length ? pdpImgs(it).indexOf(a.src) + 1 : n; },
-      can: (cap) => !window.BulkReview || BulkReview.can(cap), ready: () => C.job.status === 'ready' && !annot && !busy(list[i]) && !empty(list[i]) && list[i][0].status === 'ok',
+      can: (cap) => !window.BulkReview || BulkReview.can(cap), busyDoc: () => !!annot, sync: () => { if (alive) sync(); }, ready: () => C.job.status === 'ready' && !annot && (!busy(list[i]) || quiet(list[i])) && !empty(list[i]) && list[i][0].status === 'ok',
       state: (u) => (isOk(u) ? 'approved' : isRemoved(u) ? 'removed' : ''),
       who: async () => { if (C.share && window.BulkReview) return (await BulkReview.ensureName(core)) || null; try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } },
       // 이 제품에 머문다 (다음 제품으로 넘기지 않는다) — 하나를 더 찾을 수 있다
@@ -1157,7 +1159,7 @@
         if ((await act(core, targets(u, 'changes'), 'changes', { annotations: [a], append: true })) !== true) { sync(); return false; }
         for (const x of u) logs.delete(String(x.row)); ticks.delete(ukey(u)); if (window.BulkReview) BulkReview.decided(core); sync(); return true;
       },
-      reload: async () => { await refresh(core); if (!alive) return; for (const x of list[i]) logs.delete(String(x.row)); sync(); },
+      reload: async () => { await refresh(core); if (!alive) return; if (ms) ms.synced(); for (const x of list[i]) logs.delete(String(x.row)); sync(); },
       toast: (t, undo) => window.BulkReview && BulkReview.toast(core, t, undo), names: (chs) => (window.BulkUni ? BulkUni.names(chs) : chs.join(' · ')),
       place: (box) => sidePlace(box, 'end'), onPanel: (on) => { if (on !== msOn) { msOn = on; cmp(); } } }) : null;
     if (ms) pop.el.addEventListener('click', ms.click);
@@ -1199,7 +1201,7 @@
       // ✓ 는 그 BU 의 체크리스트를 확인했을 때만 (2026-12-10 장혁 — 늘 ✓ 라 확인 전인 BU 도 이미 확인한 것처럼 보였다). 예전에 작업 전체로 확인한 작업은 모두 ✓
       const ckd = (C.job && C.job.check) || {}, ckUl = cklEl.querySelector('.dk-ckro');
       if (ckUl) ckUl.classList.toggle('dk-ckoff', !(ckd.finalCheck || (ckd.buChecks || {})[u[0].dv || 'Other']));
-      if (!pop || busy(u) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
+      if (!pop || (busy(u) && !quiet(u)) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
       const lb = toolEl.querySelector('#dkLgB'), ab = toolEl.querySelector('#dkAsB');
       if (!lb.textContent) { lb.textContent = PT.lgB; ab.textContent = PT.asisB; toolEl.querySelectorAll('[data-pop]').forEach((b) => { b.onclick = () => pop.toggle(b.dataset.pop, list[i][0], el); }); }
       // Edit text: Shopee SG 글(ro)만 · 편집 권한(build) · 공유 링크 아님 — 그 밖의 작업에는 버튼을 만들지 않는다
@@ -1396,6 +1398,9 @@
       if (j === i && open(list[i]) && !busy(list[i])) return;
       if (!list.some((x) => open(x))) { leave(); return; }
     }; });
+    const c0 = (it) => pdpImgs(it).join('|');
+    // 새 카드의 그림 자리를 미리 잡는다 (같은 그림의 크기를 이미 안다) — 그림이 놓이기 전에도 스크롤 자리가 맞게
+    const sized = (n, ims) => [...n.querySelectorAll('.ck-imgs .dk-si img')].forEach((im, k) => { const q = ims && ims[k]; if (q && q.naturalWidth) { im.setAttribute('width', q.naturalWidth); im.setAttribute('height', q.naturalHeight); } });
     function sync() {   // 서버 상태로 목록 · 지금 카드 · 줄 다시
       const by = new Map(C.units.map((u) => [ukey(u), u]));
       list = list.map((u) => by.get(ukey(u)) || u);
@@ -1411,16 +1416,39 @@
         }
         if (c._ed) { cardState(c, list[k]); continue; }   // 글 편집 중 (Edit text) — 저장 · 취소 전까지 카드를 바꾸지 않는다
         if (c._content === ckey(it)) {
+          c._want = null;   // 저장된 그림으로 되돌아왔다 (넣었다 뺌) — 기다릴 새 그림이 없다
           cardState(c, list[k]);
           showAnns(c, list[k]);
           if (c === el && c.classList.contains('dk-prob') && c._pi == null) seek(c, 0);
+        } else if (ms && c === el && ms.holds(c, it)) {
+          cardState(c, list[k]); showAnns(c, list[k]);
+        } else if (c === el && c._live && c._live.row === it.row && c._next !== c0(it)) {   // 새 그림을 다 받을 때까지는 고친 PDP 그대로 (느린 인터넷에서 빈 카드 · 맨 위로 튀지 않게)
+          const key = c._want = c0(it), sh = needBig(G.cw);
+          const pre = c._pre = pdpImgs(it).map((u) => { const im = new Image(); im.src = sh ? big(u) : small(u); return im; });
+          Promise.race([imgsReady(pre), sleep(20000)]).then(() => { if (alive && c.isConnected && c._want === key) { c._next = key; sync(); } });
+          cardState(c, list[k]); showAnns(c, list[k]);
+        } else if (c === el && c._live && c._live.row === it.row) {   // 이미 고친 PDP 를 보고 있다: 새 그림을 뒤에서 다 받은 뒤 같은 자리에서 바꾼다
+          const old = c, top = c.querySelector('.dk-sc').scrollTop, n = el = mk(k, c), sc = n.querySelector('.dk-sc'); sized(n, old._pre); sc.scrollTop = n._top = top;   // _top: 그림이 놓이면 갈 자리 — 그 전에 카드가 또 바뀌어도 이어 간다
+         
+          n.classList.add('dk-on'); old.classList.remove('dk-on'); seek(n, 0, true); old.style.cssText += ';transition:none;transform:none;opacity:1;z-index:2;pointer-events:none;filter:none';
+          Promise.race([imgsReady([...n.querySelectorAll('.ck-imgs img')]), sleep(6000)]).then(() => {
+            if (n.isConnected) { sc.scrollTop = top; n._top = 0; if (n._upd) n._upd(); }
+            old.style.opacity = ''; old.style.transition = ''; old.classList.add('ms-bye'); old.style.opacity = '0'; setTimeout(() => { if (window.BulkPdpHtml) BulkPdpHtml.detach(old); old.remove(); }, 220);
+          });
         } else {
-          const replacement = mk(k, c);
+          const top = c === el && c._c0 === it.row + '|' + c0(it) ? Math.max(c._top || 0, c.querySelector('.dk-sc').scrollTop) : 0;   // 그림은 같고 설명 글만 늦게 왔다 → 보던 자리 그대로
+          const had = top > 0 ? [...c.querySelectorAll('.ck-imgs .dk-si img')].map((im) => (im.naturalWidth ? im : { naturalWidth: +im.getAttribute('width'), naturalHeight: +im.getAttribute('height') })) : null;
+          const replacement = mk(k, c); if (had) sized(replacement, had);
           c.remove();
           if (c === el) {
             el = replacement;
             el.classList.add('dk-on');
-            seek(el, 0);
+            seek(el, 0, top > 0);
+            if (top > 0) {
+              const sc = replacement.querySelector('.dk-sc'); sc.scrollTop = top; const at = sc.scrollTop;
+              if (at < top) replacement._top = top;
+              if (at < top) imgsReady([...replacement.querySelectorAll('.ck-imgs img')]).then(() => { replacement._top = 0; if (Math.abs(sc.scrollTop - at) <= 2) sc.scrollTop = top; });
+            }
           }
         }
       }
@@ -1493,7 +1521,7 @@
       return im.complete && im.naturalWidth > 0;
     });
     const topIn = (sc, n) => n.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop;
-    function seek(c, k) {
+    function seek(c, k, still) {   // still: 표시만 하고 보던 자리에 머문다
       if (!c || !c._issues.length || !c.classList.contains('dk-prob')) return;
       const n = c._issues.length;
       k = ((k % n) + n) % n;
@@ -1504,6 +1532,7 @@
       for (const mark of hot) mark.closest('.dk-si').classList.add('dk-hot');
       c.classList.toggle('dk-hotsi', hot.length > 0 && c._issues[k].kind === 'img');
       if (c === el) cmp();
+      if (still) { c._seek = null; return; }
       const first = c.querySelector('.dk-cur'), sc = c.querySelector('.dk-sc'), token = c._seek = {};
       sc.scrollTo({ top: sc.scrollTop, behavior: 'instant' });
       if (!first) { c._upd(); return; }

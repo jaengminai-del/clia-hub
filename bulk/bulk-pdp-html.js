@@ -44,9 +44,12 @@
     Object.assign(f.ifr.style, { width: d.vw + 'px', height: (f.bottom || d.height) + 'px', transform: `scale(${s}) translateX(${-d.content_left}px)`, clipPath: `inset(0 ${right}px 0 ${d.content_left}px)` });
     f.s = s;
   }
-  async function attach(card, imgs) {
-    if (card._html || card._htmlTry) return !!card._html;
-    card._htmlTry = true;
+  // 띄우는 중이면 다 뜰 때까지 같이 기다린다 (예전엔 뜨기 전에 '됐다'고 답해 넣을 자리가 안 나올 수 있었다)
+  function attach(card, imgs) {
+    if (!card._htmlTry) { card._htmlTry = true; card._htmlP = start(card, imgs); }
+    return card._htmlP;
+  }
+  async function start(card, imgs) {
     const hash = hashOf(imgs), box = card.querySelector('.ck-imgs');
     if (!hash || !box) return false;
     const d = await load(hash);
@@ -74,6 +77,7 @@
   // 문서 지우기 (다른 제품으로 넘어갈 때 — 메모리). 받은 문서(doc.json) · 글꼴 · 그림은 브라우저 · 위 Map 에 남아 다시 띄울 때 그대로 쓴다
   function detach(card) {
     if (!card || (!card._html && !card._htmlTry)) return;
+    if (card._liveOff) card._liveOff();   // 화면에서 고친 문서였다 (bulk-missing.js)
     if (card._htmlRo) { card._htmlRo.disconnect(); card._htmlRo = null; }
     if (card._html) { card._html.ifr.remove(); card._html = null; }
     card._htmlTry = false;
