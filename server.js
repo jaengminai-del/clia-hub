@@ -2556,6 +2556,12 @@ app.post('/api/pcg-vision', async (req, res) => {
     res.json({ ...data, _qa: qa, _source: 'crawler-py' });
   };
 
+  // cacheOnly (빌더를 열기만 함, 2026-12-24): 크롤을 시작하지 않는다 — 재배포 직후면 이 제품 파일을 받고, 다시 크롤 중이면 끝날 때까지 기다린 뒤 저장본만
+  if (cacheOnly && !fs.existsSync(mirrorFp)) {
+    const cr = require('./crawler-routes');
+    await require('./crawl-store').ensureProduct(cr.slugify(url), 3 * 60 * 1000).catch(() => {});
+    for (let t = 0; t < 300 && cr.crawlingNow(cr.slugify(url)); t++) await new Promise((r) => setTimeout(r, 2000));
+  }
   // 로컬 캐시 우선
   if (!force && fs.existsSync(mirrorFp)) {
     console.log(`[pcg-vision] 캐시 반환: ${slug}`);

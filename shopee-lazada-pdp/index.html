@@ -399,7 +399,7 @@ function introGo(instant) {
     iv.classList.add('hidden');
     document.getElementById('mainHeader').style.display = '';
     document.getElementById('mainWorkspace').style.display = '';
-    analyzePDP();
+    analyzePDP(!!instant);
   };
   if (instant) return show();   // CLIA 에서 바로 열 때: 첫 화면 페이드 없이 곧바로
   iv.classList.add('fading');
@@ -590,7 +590,9 @@ function showDone(title, detail, ms) {
   timer = setTimeout(close, ms || 2500);
 }
 function cleanCrawlUrl(u) { try { const x = new URL(String(u).trim()); x.hash = ''; for (const k of [...x.searchParams.keys()]) if (/^(utm_[a-z_]+|srsltid|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|igshid|mc_cid|mc_eid|_ga|_gl|_hsenc|_hsmi)$/i.test(k)) x.searchParams.delete(k); return x.toString().replace(/\?$/, ''); } catch (_) { return String(u || '').trim(); } }
-async function analyzePDP() {
+// open: 허브에서 열기만 한 것 — 저장된 크롤만 읽고, 없으면 크롤 버튼을 보인다 (2026-12-24, 열기만 해도 크롤이 시작되지 않게)
+async function analyzePDP(open) {
+  open = open === true;
   // 주소 뒤 추적값(?srsltid= 등)을 떼고 입력 칸에도 반영 — 이후 편집본 · 생성 · 요약이 모두 같은 제품을 가리키게
   const pin = document.getElementById('pdpUrl');
   if (pin.value.trim()) pin.value = cleanCrawlUrl(pin.value);
@@ -606,7 +608,7 @@ async function analyzePDP() {
     const rv = await fetch(API_BASE + '/api/pcg-vision', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, pro: true }),   // 리테일 컨텐츠는 정확도 우선 → Pro 모델
+      body: JSON.stringify({ url, pro: true, ...(open ? { cacheOnly: true } : {}) }),   // 리테일 컨텐츠는 정확도 우선 → Pro 모델
       signal: AbortSignal.timeout(18 * 60 * 1000),
     });
     if (rv.ok) {
@@ -640,6 +642,12 @@ async function analyzePDP() {
     } else {
       // 크롤 자체가 실패(이유 코드가 있음): 같은 페이지라 복제 폴백도 실패하므로 바로 쉬운 말로 안내
       const fail = await rv.json().catch(() => ({}));
+      if (open && fail.error === 'no-vision-cache') {
+        setStatus('<span>This product has not been crawled yet.</span> <button type="button" class="btn-sm primary" id="btnCrawlNow">Crawl this product</button>', 'warn');
+        document.getElementById('btnCrawlNow').onclick = () => analyzePDP();
+        btn.disabled = false; btn.textContent = 'Analyze';
+        return;
+      }
       if (fail && fail.code) {
         showCrawlFail(fail.code, fail.ref, url);
         btn.disabled = false; btn.textContent = 'Analyze';
@@ -793,9 +801,8 @@ function showPreview(html) {
   // 미리보기를 실제 크기의 80%로 (위아래 카드가 더 많이 보여 옮기기 쉽게 — 결과물 크기는 그대로)
   if (window.CLIAPreviewScale) CLIAPreviewScale.apply(frame);
   watchFrame();
-  // 오른쪽 컨텐츠 카드 목록 (미리보기 순서 · 끌어서 순서 변경 · 원본 이미지 · 전체 lg.com 캡처) + 전체 캡처 미리 시작
+  // 오른쪽 컨텐츠 카드 목록 (미리보기 순서 · 끌어서 순서 변경 · 원본 이미지 · 전체 lg.com 캡처). 캡처는 [View lg.com page] 를 누를 때만 (2026-12-24)
   mountCardList();
-  setTimeout(() => { if (window.CLIACardList) CLIACardList.prefetch(document.getElementById('pdpUrl').value.trim(), API_BASE); }, 0);
   // Update char count
   const cc = document.getElementById('charCount');
   if (cc) cc.textContent = html.length.toLocaleString();
@@ -835,13 +842,8 @@ function updateContentInfo() {
   const frame = document.getElementById('previewFrame');
   const bar = document.getElementById('complianceBar');
   if (!frame || !bar || bar.classList.contains('warn')) return;
-  const show = () => {
-    bar.textContent = '';   // 높이 · 장수 안내는 없앴다 (2026-11-25)
-    bar.classList.remove('shp-over');
-    // 장수 · 12장 초과 표시는 툴바 「Description images N / 12」 스위치 (drawSliceGuide, 2026-11-28 — 예전 빨간 칩과 합침)
-  };
-  show();
-  frame.querySelectorAll('img').forEach(img => { if (!img.complete) img.addEventListener('load', show, { once: true }); });
+  bar.textContent = ''; bar.classList.remove('shp-over');   // 높이 안내는 없앴다 (2026-11-25). 12장 초과 글 · 장수는 drawSliceGuide 가 쓴다
+  frame.querySelectorAll('img').forEach(img => { if (!img.complete) img.addEventListener('load', drawSliceGuide, { once: true }); });
   drawSliceGuide();
 }
 
@@ -980,6 +982,11 @@ function drawSliceGuide() {
   if (cnt && S) {
     const over = S.n > SHOPEE_MAX_IMAGES;
     cnt.textContent = `${S.n} / ${SHOPEE_MAX_IMAGES}`; cnt.classList.toggle('over', over); tg.classList.toggle('over', over);
+    const bar = document.getElementById('complianceBar');   // 넘으면 글로도 알린다 (2026-12-24 — 숫자만 빨개서 몰랐다)
+    if (bar && !bar.classList.contains('warn')) {
+      bar.classList.toggle('shp-over', over);
+      bar.textContent = over ? txT('Shopee only allows 12 images, and this one has {n}. Try removing a few sections with Edit.').replace('{n}', S.n) : '';
+    }
   }
   if (!has || !sliceShow || !S) { g.hidden = true; g.innerHTML = ''; return; }
   const N = SHOPEE_MAX_IMAGES, h = box.height, Y = (c) => S.top0 + c * S.z;   // CSS px → 화면 px (틀 기준)

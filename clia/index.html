@@ -2607,6 +2607,11 @@ Object.assign(I18N.en,{'rp.loading':'Loading product…','list.noMatch':'No prod
 Object.assign(I18N.de,{'rp.loading':'Produkt wird geladen…','list.noMatch':'Keine passenden Produkte.'});
 Object.assign(I18N.th,{'rp.loading':'กำลังโหลดสินค้า…','list.noMatch':'ไม่พบสินค้าที่ตรงกัน'});
 Object.assign(I18N.ar,{'rp.loading':'جارٍ تحميل المنتج…','list.noMatch':'لا توجد منتجات مطابقة.'});
+// GEO 만들기 버튼 (2026-12-24)
+Object.assign(I18N.en,{'geo.none':'No AI Q&A yet.','geo.make':'Create'});
+Object.assign(I18N.de,{'geo.none':'Noch keine KI-Fragen und -Antworten.','geo.make':'Erstellen'});
+Object.assign(I18N.th,{'geo.none':'ยังไม่มีถาม-ตอบจาก AI','geo.make':'สร้าง'});
+Object.assign(I18N.ar,{'geo.none':'لا توجد أسئلة وأجوبة بالذكاء الاصطناعي بعد.','geo.make':'إنشاء'});
 Object.assign(I18N.en,{'list.delQ':'Delete {m}?','list.delMsg':'You can restore it from Recently deleted.'});
 Object.assign(I18N.de,{'list.delQ':'{m} löschen?','list.delMsg':'Du kannst es unter „Kürzlich gelöscht“ wiederherstellen.'});
 Object.assign(I18N.th,{'list.delQ':'ลบ {m} ใช่ไหม?','list.delMsg':'กู้คืนได้ที่ ลบล่าสุด'});
@@ -3331,7 +3336,6 @@ ${p.crawled?`<section class="dt-pane" id="sGeo" role="tabpanel">${geoHTML(p)}</s
   dtTab(rp.querySelector(`[data-tab="${dtTabNow}"]`)?dtTabNow:'sFeat');
   rp.scrollTop=0;
   {const g=rp.querySelector('#sGeo .geo-num'),c=document.getElementById('sumGeo');if(c)c.textContent=g?g.textContent+' / 100':'—';const card=c&&c.closest('.sum-card');if(card&&g)card.classList.toggle('warn',+g.textContent<70);}
-  geoForDetail(p);
   listingForDetail(p);
 }
 let dtTabNow='sFeat';
@@ -3408,8 +3412,9 @@ function geoHTML(p){
   // AI Q&A 생성 상태 (크롤 제품)
   if(p._slug&&!p._geo&&!cliaLacks('build')){
     h+=p._geoErr
-      ?`<div class="geo-gen">⚠ ${t('geo.genFail')}${p._geoErr}<button class="geo-retry" onclick="retryGeo('${p.id}')">${t('geo.retry')}</button></div>`
-      :`<div class="geo-gen"><span class="spinner"></span>${t('geo.generating')}</div>`;
+      ?`<div class="geo-gen">⚠ ${t('geo.genFail')}${p._geoErr}<button class="geo-retry" onclick="makeGeo('${p.id}')">${t('geo.retry')}</button></div>`
+      :geoBusy(p)?`<div class="geo-gen"><span class="spinner"></span>${t('geo.generating')}</div>`
+      :`<div class="geo-gen">${t('geo.none')}<button class="geo-retry" onclick="makeGeo('${p.id}')">${t('geo.make')}</button></div>`;
   }
 
   // AI-Ready FAQ
@@ -7353,7 +7358,8 @@ async function crawlerEbayHtml({ jobId, url }) {
 function crwlFromMirror(m) {
   const isImg = x => x && x.pc_url && x.type !== 'video' && x.role !== 'icon';
   const splitText = t => {
-    const lines = String(t || '').split('\n').map(l => l.trim()).filter(Boolean);
+    const lines = String(t || '').replace(/\\"/g, '"').replace(/""(?=[^\s"])([^"\n]*[^\s"])""/g, '"$1"')   // LG.com 원문에 남은 겹따옴표 (빌더 content_gen/model.py 와 같은 규칙)
+.split('\n').map(l => l.trim()).filter(Boolean);
     const hi = lines.findIndex(l => /^#+\s/.test(l));
     const title = hi >= 0 ? lines[hi].replace(/^#+\s*/, '') : (lines[0] || '');
     const rest = lines.filter((_, i) => i !== (hi >= 0 ? hi : 0)).map(l => l.replace(/^#+\s*/, ''));
@@ -7466,7 +7472,7 @@ async function hydrateCrawled(p){
   p._geo=d.geo||null;
   p._lazy=false;
 }
-// GEO Q&A·키워드 AI 생성 (서버 geo.json 캐시). 크롤 직후 자동 실행, 기존 크롤 제품은 상세 열 때 생성.
+// GEO Q&A·키워드 AI 생성 (서버 geo.json 캐시). 크롤 직후 자동 실행, 기존 크롤 제품은 상세의 [만들기] 버튼으로.
 const _geoPending={};
 function requestGeo(slug,force){
   if(!_geoPending[slug]||force){
@@ -7476,11 +7482,14 @@ function requestGeo(slug,force){
   }
   return _geoPending[slug];
 }
-function geoForDetail(p){
-  if(!p._slug||p._geo||p._geoErr||_geoPending[p._slug]||cliaLacks('build'))return;   // build 권한이 없으면 만들기를 부르지 않는다 (2026-12-10)
+// AI 호출은 [만들기]를 눌렀을 때만 (2026-12-24) — 예전에는 제품을 고르기만 해도 만들었다. 만들어 둔 것(p._geo)은 그대로 보인다
+const geoBusy=p=>!!(p._slug&&_geoPending[p._slug]);
+function makeGeo(pid){
+  const p=P.find(x=>x.id===pid);if(!p||!p._slug||geoBusy(p)||cliaLacks('build'))return;   // build 권한이 없으면 부르지 않는다 (2026-12-10)
+  delete p._geoErr;
   requestGeo(p._slug).then(g=>{p._geo=g;}).catch(e=>{p._geoErr=e.message;}).finally(()=>{if(selId===p.id)showDetail(p);});
+  showDetail(p);
 }
-function retryGeo(pid){const p=P.find(x=>x.id===pid);if(!p)return;delete p._geoErr;showDetail(p);}
 async function geoAfterCrawl(url){
   const norm=u=>String(u||'').replace(/[?#].*$/,'').replace(/\/+$/,'').toLowerCase();
   const p=P.find(x=>x._slug&&norm(x.url)===norm(url));
@@ -8348,7 +8357,6 @@ function ebbShowPreview(html) {
   if (window.CLIACardList) {
     CLIACardList.mount({ container: document.getElementById('ebbSectionsList'), frame, apiBase: CRAWLER_API,
                          getUrl: () => document.getElementById('ebbUrlInput').value.trim(), onChange: ebbOnCardsReordered });
-    setTimeout(() => CLIACardList.prefetch(document.getElementById('ebbUrlInput').value.trim(), CRAWLER_API), 0);
   }
   document.getElementById('ebbCharCount').textContent = html.length.toLocaleString();
   ['ebbBtnDownload','ebbBtnDownload2','ebbBtnCopy','ebbBtnCopyImg'].forEach(id => { const b=document.getElementById(id); if(b)b.disabled=false; });

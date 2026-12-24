@@ -6,7 +6,7 @@
  *   crawler-py/out/<slug>/edit-<channel>.json   { at: 저장 시각, crawledAt: 그때 크롤 시각, sig: 그때 LG.com 내용 지문 }
  * 버킷에도 올린다 (재배포 뒤에도 남게). 벌크 엑셀은 편집본이 있으면 그 HTML 로 채운다 (bulk-jobs.contentFor).
  *
- *   GET    /api/v1/edits?url=&channel=          → { html, at, crawledAt } | 404
+ *   GET    /api/v1/edits?url=&channel=          → { html, at, crawledAt } | null (편집본 없음)
  *   PUT    /api/v1/edits  { url, channel, html } → { at }
  *   DELETE /api/v1/edits?url=&channel=          → { ok }   (원본으로)
  *   GET    /api/v1/edits/list?channel=          → { edits: { <slug>: { at, changed } } }
@@ -104,8 +104,7 @@ router.get('/api/v1/edits', (req, res) => {
   const a = args(req);
   if (a.error) return res.status(a.status).json({ error: a.error });
   const e = getEdit(a.dir, a.channel);
-  if (!e) return res.status(404).json({ error: 'no saved edit', code: 'none' });
-  res.json(e);
+  res.json(e || null);   // 편집본이 없는 것은 오류가 아니다 — 빌더를 열 때마다 콘솔에 404 가 남았다 (2026-12-24)
 });
 
 /** 편집본 지우기 — 다시 크롤 데이터로 만든 PDP 로 */

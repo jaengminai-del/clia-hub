@@ -4,7 +4,7 @@
    화면(검토 · 빌더 Fix)과 서버(bulk-missing.js)가 같은 것을 쓴다: 미리보기와 실제로 들어가는 것이 같게.
    좌표는 캡처 그림의 px (캡처 전체 기준). PDP 의 섹션 = .lg-container 바로 아래 <section> (TH 202개 제품 전부 이 모양). */
 (function (root) {
-  const norm = (s) => String(s || '').normalize('NFC').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+  const norm = (s) => String(s || '').normalize('NFC').replace(/[\u200b-\u200d\ufeff]/g, '').replace(/\\"|""/g, '"').replace(/\s+/g, ' ').trim();
   const flat = (s) => norm(s).replace(/\s+/g, '').toLowerCase();
   const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const unesc = (s) => String(s || '').replace(/&nbsp;|&#160;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;|&#x27;/gi, "'").replace(/&#(\d+);/g, (_, n) => { try { return String.fromCodePoint(+n); } catch (e) { return ''; } }).replace(/&amp;/g, '&');
