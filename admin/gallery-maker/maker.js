@@ -6,13 +6,13 @@
       crawl: 'Getting photos and text from LG.com. This can take a few minutes for a new product.', draw: 'Making images…', bad: 'Enter an LG.com product page, for example https://www.lg.com/my/…', fail: 'Could not get this product from LG.com. Try again in a few minutes.', nopic: 'No product photos were found on this page.', auth: 'Admins only. Sign in as an admin.',
       made: '{n} of {m} images are ready', q: 'What customers ask', of: '{n} of {m}', by: 'answered by {n}', no: 'not answered', chk: 'Check before use', exact: 'Image order: our proposal for this market and product.', near: 'Image order: our proposal for another market ({x}). No customer questions collected for this market yet.', none: 'Image order: as on the LG.com page. No proposal for this product yet.', mism: 'The page is for {x}. The market you chose is different.',
       empty: 'No matching photo', note: 'Source text has a footnote. Check the condition.', low: 'Small photo, may look soft', over: 'Text is too long and was cut', emptyN: 'No photo: {n}', noteN: 'Footnotes on LG.com: {n}', lowN: 'Small photos: {n}', clear: 'Nothing to check',
-      title: 'Heading', body: 'Text', photo: 'Photo', frame: 'First image layout', F: { base: 'Basic', usp: 'Benefits', promo: 'Promotion' }, model: 'Model name', big: 'Main point', top: 'Notice', a: 'Extra line 1', b: 'Extra line 2', rows: 'Benefit list', name: 'Promotion name', date: 'Period', v: 'Price or voucher {n}', vt: 'Label', vv: 'Value', up: 'Move earlier', down: 'Move later', out: 'Leave out', back: 'Put back', reset: 'Start over', n: 'Image {n}', outd: 'Left out', skipped: 'Not included in the download' },
+      title: 'Heading', body: 'Text', photo: 'Photo', F: { sum: 'Benefits at a glance', promo: 'Promotion' }, addPromo: 'Add promotion image', promoHint: 'Enter the name, period and prices. Nothing is filled in automatically.', rows: 'Benefit list', name: 'Promotion name', date: 'Period', v: 'Price or voucher {n}', vt: 'Label', vv: 'Value', up: 'Move earlier', down: 'Move later', out: 'Leave out', back: 'Put back', reset: 'Start over', n: 'Image {n}', outd: 'Left out', skipped: 'Not included in the download' },
     ko: { h: '갤러리 만들기', url: 'LG.com 제품 주소', region: '지역', country: '국가', type: '제품군', go: '갤러리 만들기', dl: '{n}장 내려받기', auto: '자동',
       R: { sea: '동남아', eu: '유럽', la: '중남미', na: '북미', me: '중동·아프리카', as: '아시아·태평양' }, K: { tv: 'TV', washer: '세탁기', aircon: '에어컨', fridge: '냉장고' },
       crawl: 'LG.com에서 사진과 글을 가져오는 중. 처음 넣은 제품은 몇 분 걸릴 수 있음', draw: '이미지를 만드는 중…', bad: 'LG.com 제품 주소를 넣어 주세요. 예: https://www.lg.com/my/…', fail: 'LG.com에서 이 제품을 가져오지 못했습니다. 몇 분 뒤 다시 해 주세요.', nopic: '이 페이지에서 제품 사진을 찾지 못했습니다.', auth: '관리자만 쓸 수 있습니다. 관리자로 로그인해 주세요.',
       made: '{m}장 중 {n}장 완성', q: '고객이 묻는 것', of: '{m}건 중 {n}건', by: '{n}번이 답함', no: '답하는 사진 없음', chk: '쓰기 전에 확인할 것', exact: '순서: 이 나라, 이 제품의 제안을 따름', near: '순서: 다른 나라({x}) 제안을 따름. 이 나라의 고객 질문 자료는 아직 없음', none: '순서: LG.com 페이지에 나온 차례. 이 제품의 제안은 아직 없음', mism: '주소는 {x} 페이지임. 고른 국가와 다름',
       empty: '맞는 사진 없음', note: '원문에 주석 있음. 조건 확인', low: '사진이 작아 흐릴 수 있음', over: '글이 길어 뒷부분이 잘림', emptyN: '사진 없음: {n}번', noteN: 'LG.com 원문에 주석 있음: {n}번', lowN: '사진이 작음: {n}번', clear: '확인할 것 없음',
-      title: '제목', body: '설명', photo: '사진', frame: '첫 이미지 틀', F: { base: '기본', usp: '장점', promo: '행사' }, model: '모델명', big: '가장 큰 글', top: '알림', a: '추가 문구 1', b: '추가 문구 2', rows: '장점 목록', name: '행사 이름', date: '기간', v: '가격·할인 {n}', vt: '이름', vv: '값', up: '앞으로', down: '뒤로', out: '빼기', back: '다시 넣기', reset: '처음 상태로', n: '{n}번', outd: '뺀 이미지', skipped: '내려받기에 들어가지 않음' },
+      title: '제목', body: '설명', photo: '사진', F: { sum: '장점 모아보기', promo: '행사 알림' }, addPromo: '행사 이미지 넣기', promoHint: '행사 이름, 기간, 가격은 직접 입력. 자동으로 채우지 않음', rows: '장점 목록', name: '행사 이름', date: '기간', v: '가격·할인 {n}', vt: '이름', vv: '값', up: '앞으로', down: '뒤로', out: '빼기', back: '다시 넣기', reset: '처음 상태로', n: '{n}번', outd: '뺀 이미지', skipped: '내려받기에 들어가지 않음' },
   };
   const qs = new URLSearchParams(location.search), L = TX[qs.get('lang')] ? qs.get('lang') : 'en', T = TX[L], G = window.GmCompose, D = window.GmDraw;
   const $ = (id) => document.getElementById(id), esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -34,15 +34,20 @@
     return api('/api/v1/products/' + encodeURIComponent(hit.slug));
   }
   const store = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} return null; };
-  const keyOf = (s) => ['gm1', path(s.url), s.site, s.type].join(':'), save = () => store(keyOf(S), { model: S.model, slides: S.slides.map(({ info, ...s }) => s) });
+  const keyOf = (s) => ['gm2', path(s.url), s.site, s.type].join(':'), save = () => store(keyOf(S), { model: S.model, slides: S.slides.map(({ info, ...s }) => s) });
 
   /** 첫 후보가 검은 화면이거나 너무 작으면 다음 후보로 */
+  /** PC 사진이 아주 납작하면 같은 사진의 모바일용(세로가 더 긴 것)을 쓴다 */
+  async function viewOf(u) {
+    const x = S.sources.find((q) => q.url === u); if (!x || !x.alt) return '';
+    try { const a = await D.load(u), b = await D.load(x.alt), far = (p) => Math.abs(Math.log(p.w / p.h / 1.3)); return a.w / a.h > 2.3 && !b.blank && far(b) < far(a) ? x.alt : ''; } catch (_) { return ''; }
+  }
   const squarish = (p) => p.w / p.h > 0.6 && p.w / p.h < 1.35;
   async function settle(s, taken) {
     if (s.kind !== 'card' || !s.pics.length) return; let best = null;
     for (const [i, u] of s.pics.entries()) { if (taken.has(u)) continue; try { const p = await D.load(u); if (p.blank) continue; if (!s.icon && squarish(p)) s.icon = u; const q = Math.min(1, p.w / 1000) + (p.w / p.h > 3.9 || p.w / p.h < 0.7 ? -0.5 : 0) - i * 0.12; if (!best || q > best.q) best = { q, u }; } catch (_) {} }
     if (!best) { s.pics = []; return; }
-    if (best.u !== s.pics[0]) { Object.assign(s, G.textFor(s, best.u, S.sources)); } s.pics = [best.u]; taken.add(best.u);
+    if (best.u !== s.pics[0]) { Object.assign(s, G.textFor(s, best.u, S.sources)); } s.pics = [best.u]; taken.add(best.u); s.view = await viewOf(best.u);
   }
   async function make(url) {
     const me = ++seq, site = G.siteOf(url); if (!site) return say(T.bad, true);
@@ -58,8 +63,9 @@
       else {
         const urls = S.slides.flatMap((s) => s.pics); for (let i = 0; i < urls.length; i += 6) await Promise.all(urls.slice(i, i + 6).map((u) => D.load(u).catch(() => {})));
         const taken = new Set(); for (const s of S.slides) await settle(s, taken);   // 차례로 — 같은 사진이 두 칸에 들어가지 않게
-        const inch = /(\d{2,3})\s*(?:”|"|inch|นิ้ว|zoll|polegadas|pulgadas)/i.exec(p.title || ''), cards = S.slides.filter((s) => s.kind === 'card' && s.title && s.pics.length);
-        first.frame = 'usp'; first.side = { top: '', big: inch ? inch[1] + ' inch' : '', a: '', b: '', rows: cards.slice(0, 5).map((s, i) => ({ text: s.title.length > 48 ? s.label || s.title.slice(0, 48) : s.title, pic: s.icon || s.pics[0], on: i < 5 })), name: '', date: '', v: [{}, {}, {}, {}], kv: '' };
+        const cards = S.slides.filter((s) => s.kind === 'card' && s.title && s.pics.length), pics = [...first.pics], base = { label: '', role: '', effect: '', note: false, body: '' };
+        S.slides.unshift({ ...base, kind: 'sum', key: 'sum', title: String(p.title || S.model).replace(/\s+/g, ' ').trim(), body: S.model, pics, rows: cards.slice(0, 6).map((s, i) => ({ text: s.title.length > 48 ? s.label || s.title.slice(0, 48) : s.title, pic: s.icon || s.view || s.pics[0], on: i < 5 })) },
+          { ...base, kind: 'promo', key: 'promo', title: '', pics, off: true, v: [{}, {}, {}, {}] });
       }
       for (const [id, n] of [['region', T.R[G.regionOf(want)]], ['country', cName(want)], ['type', T.K[type]]]) $(id).options[0].textContent = n ? `${n} (${T.auto})` : T.auto;
       sel = 0; $('out').hidden = false; await paint(); say('');
@@ -68,7 +74,7 @@
   const live = () => S.slides.filter((s) => !s.off && s.pics.length), num = (s) => S.slides.filter((x) => !x.off).indexOf(s) + 1;
   const warn = (s) => [!s.pics.length && T.empty, s.note && s.pics.length && T.note, s.info && s.info.scale > 1.6 && T.low, s.info && s.info.over && T.over].filter(Boolean);
   async function render(s, cv) { try { s.info = await D.draw(cv, s, S); } catch (e) { console.warn('[gallery-maker] draw', e.message); s.pics = []; s.info = await D.draw(cv, s, S); } }
-  const cap = (s) => { const w = s.off ? [T.skipped] : warn(s); return `<b>${s.off ? '' : num(s) + '. '}${esc(s.label || s.title || T.F[s.frame] || '')}</b>` + (s.effect ? `<small>${esc(s.effect)}</small>` : '') + w.map((x) => `<small class="w">${esc(x)}</small>`).join(''); };
+  const cap = (s) => { const w = s.off ? [T.skipped] : warn(s); return `<b>${s.off ? '' : num(s) + '. '}${esc(T.F[s.kind] || s.label || s.title)}</b>` + (s.effect ? `<small>${esc(s.effect)}</small>` : '') + w.map((x) => `<small class="w">${esc(x)}</small>`).join(''); };
   async function paint() {
     $('grid').innerHTML = S.slides.map((s, i) => `<li><button type="button" class="gm-c${s.off || !s.pics.length ? ' none' : ''}" data-i="${i}" aria-pressed="${i === sel}"><canvas role="img" aria-label="${esc((s.label + ' ' + s.title).trim())}"></canvas><span></span></button></li>`).join('');
     const cards = [...$('grid').querySelectorAll('.gm-c')]; for (let i = 0; i < cards.length; i += 3) await Promise.all(cards.slice(i, i + 3).map((c, k) => render(S.slides[i + k], c.querySelector('canvas'))));
@@ -86,14 +92,12 @@
   }
   const inp = (k, label, v, area) => `<label><span>${esc(label)}</span>${area ? `<textarea class="clia-input" rows="${area}" data-k="${k}">${esc(v)}</textarea>` : `<input class="clia-input" data-k="${k}" value="${esc(v)}">`}</label>`;
   async function editor() {
-    const s = S.slides[sel], o = s.side || {}, all = s.kind === 'card' ? S.sources.filter((x) => x.from === 'page') : S.sources.filter((x) => x.from === 'gallery');
+    const s = S.slides[sel], all = [...S.sources].sort((a, b) => (a.from === b.from ? 0 : (a.from === 'page') === (s.kind === 'card' && !!s.title) ? -1 : 1));
     let h = `<canvas id="big" role="img" aria-label="${esc(s.label || s.title)}"></canvas>` + warn(s).map((w) => `<p class="gm-w">${esc(w)}</p>`).join('');
-    if (s.kind === 'frame') {
-      h += `<div class="gm-row" role="group" aria-label="${esc(T.frame)}">${Object.entries(T.F).map(([k, n]) => `<button type="button" class="cp-chip${s.frame === k ? ' on' : ''}" data-f="${k}" aria-pressed="${s.frame === k}">${esc(n)}</button>`).join('')}</div>` + inp('model', T.model, S.model);
-      if (s.frame === 'usp') h += inp('side.big', T.big, o.big) + inp('side.top', T.top, o.top) + `<div class="gm-two">${inp('side.a', T.a, o.a)}${inp('side.b', T.b, o.b)}</div><label><span>${esc(T.rows)}</span></label>` + o.rows.map((r, i) => `<div class="gm-row" style="margin-top:8px;flex-wrap:nowrap;align-items:center"><input type="checkbox" data-r="${i}" aria-label="${esc(r.text)}"${r.on === false ? '' : ' checked'}><input class="clia-input" data-k="side.rows.${i}.text" aria-label="${esc(T.rows)} ${i + 1}" value="${esc(r.text)}"></div>`).join('');
-      if (s.frame === 'promo') h += inp('side.name', T.name, o.name) + inp('side.date', T.date, o.date) + o.v.map((v, i) => `<label><span>${esc(fill(T.v, { n: i + 1 }))}</span></label><div class="gm-two"><input class="clia-input" data-k="side.v.${i}.title" placeholder="${esc(T.vt)}" aria-label="${esc(T.vt)} ${i + 1}" value="${esc(v.title)}"><input class="clia-input" data-k="side.v.${i}.value" placeholder="${esc(T.vv)}" aria-label="${esc(T.vv)} ${i + 1}" value="${esc(v.value)}"></div>`).join('');
-    } else if (s.kind === 'card') h += inp('title', T.title, s.title, 2) + inp('body', T.body, s.body, 4);
-    h += `<div class="gm-row">${sel ? `<button type="button" class="clia-btn" data-m="-1"${sel > 1 ? '' : ' disabled'}>${esc(T.up)}</button><button type="button" class="clia-btn" data-m="1"${sel < S.slides.length - 1 ? '' : ' disabled'}>${esc(T.down)}</button><button type="button" class="clia-btn" data-o>${esc(s.off ? T.back : T.out)}</button>` : ''}<button type="button" class="clia-btn" data-z>${esc(T.reset)}</button></div>`
+    if (s.kind === 'sum') h += inp('title', T.title, s.title, 2) + inp('body', T.body, s.body, 2) + `<label><span>${esc(T.rows)}</span></label>` + s.rows.map((r, i) => `<div class="gm-row" style="margin-top:8px;flex-wrap:nowrap;align-items:center"><input type="checkbox" data-r="${i}" aria-label="${esc(r.text)}"${r.on === false ? '' : ' checked'}><input class="clia-input" data-k="rows.${i}.text" aria-label="${esc(T.rows)} ${i + 1}" value="${esc(r.text)}"></div>`).join('');
+    else if (s.kind === 'promo') h += `<p class="gm-w" style="color:inherit">${esc(T.promoHint)}</p>` + inp('title', T.name, s.title) + inp('body', T.date, s.body) + s.v.map((v, i) => `<label><span>${esc(fill(T.v, { n: i + 1 }))}</span></label><div class="gm-two"><input class="clia-input" data-k="v.${i}.title" placeholder="${esc(T.vt)}" aria-label="${esc(T.vt)} ${i + 1}" value="${esc(v.title)}"><input class="clia-input" data-k="v.${i}.value" placeholder="${esc(T.vv)}" aria-label="${esc(T.vv)} ${i + 1}" value="${esc(v.value)}"></div>`).join('');
+    else if (s.kind === 'card') h += inp('title', T.title, s.title, 2) + inp('body', T.body, s.body, 4);
+    h += `<div class="gm-row"><button type="button" class="clia-btn" data-m="-1"${sel ? '' : ' disabled'}>${esc(T.up)}</button><button type="button" class="clia-btn" data-m="1"${sel < S.slides.length - 1 ? '' : ' disabled'}>${esc(T.down)}</button><button type="button" class="clia-btn" data-o>${esc(s.off ? (s.kind === 'promo' ? T.addPromo : T.back) : T.out)}</button><button type="button" class="clia-btn" data-z>${esc(T.reset)}</button></div>`
       + `<label><span>${esc(T.photo)}</span></label><div class="gm-pics">${all.map((x) => `<button type="button" data-p="${esc(x.url)}" aria-pressed="${x.url === s.pics[0]}" title="${esc(x.title)}"><img loading="lazy" alt="${esc(x.title || T.photo)}" src="${esc(D.proxy(x.url))}"></button>`).join('')}</div>`;
     $('ed').innerHTML = h; const src = $('grid').querySelectorAll('canvas')[sel], b = $('big'); b.width = b.height = 1200; b.getContext('2d').drawImage(src, 0, 0);
   }
@@ -102,14 +106,13 @@
     c.classList.toggle('none', !!s.off || !s.pics.length); $('grid').querySelectorAll('.gm-c span').forEach((x, k) => { x.innerHTML = cap(S.slides[k]); }); summary(); save(); };
   $('ed').addEventListener('input', (e) => {
     const k = e.target.dataset.k; if (!k) return; const s = S.slides[sel];
-    if (k === 'model') S.model = e.target.value; else { const p = k.split('.'), last = p.pop(); p.reduce((o, x) => o[x], s)[last] = e.target.value; }
+    { const p = k.split('.'), last = p.pop(); p.reduce((o, x) => o[x], s)[last] = e.target.value; }
     clearTimeout(tm); tm = setTimeout(redraw, 200);
   });
-  $('ed').addEventListener('change', (e) => { if (e.target.dataset.r) { S.slides[sel].side.rows[+e.target.dataset.r].on = e.target.checked; redraw(); } });
+  $('ed').addEventListener('change', (e) => { if (e.target.dataset.r) { S.slides[sel].rows[+e.target.dataset.r].on = e.target.checked; redraw(); } });
   $('ed').addEventListener('click', async (e) => {
     const b = e.target.closest('button'); if (!b) return; const s = S.slides[sel], d = b.dataset;
-    if (d.f) { s.frame = d.f; await redraw(); await editor(); }
-    else if (d.p) { if (s.kind === 'card') Object.assign(s, G.textFor(s, d.p, S.sources)); s.pics = [d.p]; await redraw(); const y = $('ed').scrollTop; await editor(); $('ed').scrollTop = y; }
+    if (d.p) { if (s.kind === 'card') Object.assign(s, G.textFor(s, d.p, S.sources)); s.pics = [d.p]; s.view = s.kind === 'card' ? await viewOf(d.p) : ''; await redraw(); const y = $('ed').scrollTop; await editor(); $('ed').scrollTop = y; }
     else if (d.m) { const j = sel + +d.m; [S.slides[sel], S.slides[j]] = [S.slides[j], S.slides[sel]]; sel = j; save(); await paint(); }
     else if ('o' in d) { s.off = !s.off; await redraw(); await editor(); }
     else if ('z' in d) { store(keyOf(S), null); make(S.url); }
@@ -118,7 +121,7 @@
   $('dl').onclick = async () => {
     $('dl').disabled = true; const files = [], alt = [];
     try {
-      for (const s of live()) { const c = document.createElement('canvas'); await D.draw(c, s, S); const n = String(alt.length + 1).padStart(2, '0'); files.push([`${n}.jpg`, new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92))).arrayBuffer())]); alt.push(`${n}  ${[s.kind === 'card' ? s.title : S.model, s.kind === 'card' ? s.body : ''].filter(Boolean).join('. ')}`); }
+      for (const s of live()) { const c = document.createElement('canvas'); await D.draw(c, s, S); const n = String(alt.length + 1).padStart(2, '0'); files.push([`${n}.jpg`, new Uint8Array(await (await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92))).arrayBuffer())]); alt.push(`${n}  ${[s.title || [S.model, s.label].filter(Boolean).join(' '), s.body, ...(s.kind === 'sum' ? s.rows.filter((r) => r.on !== false).map((r) => r.text) : s.kind === 'promo' ? s.v.filter((v) => v.value).map((v) => [v.title, v.value].filter(Boolean).join(' ')) : [])].filter(Boolean).join('. ')}`); }
       files.push(['alt-text.txt', new TextEncoder().encode(alt.join('\n') + '\n')]);
       const a = document.createElement('a'); a.href = URL.createObjectURL(D.zip(files)); a.download = `gallery-${S.site}-${S.model.replace(/[^\w.-]+/g, '-') || 'product'}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     } catch (e) { console.warn('[gallery-maker] zip', e.message); say(T.fail, true); } finally { $('dl').disabled = false; }

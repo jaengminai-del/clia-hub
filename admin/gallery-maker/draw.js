@@ -1,6 +1,6 @@
 /* draw.js — 갤러리 자동 제작의 그림 (2026-12-24): 1200×1200 캔버스 한 장. 화면 미리보기와 내려받는 파일이 같은 코드로 그려진다.
-     사진은 자르지 않는다 (장혁님 2026-12-24): 원래 비율 그대로 두고 남는 자리에 글을 놓는다. 아주 넓은 사진만 위아래로 배경을 늘린다.
-     첫 장의 틀 셋(기본 · 장점 · 행사)은 Retail OBS 갤러리의 첫 이미지와 같은 자리 · 크기 */
+     사진은 자르지 않는다 (장혁님 2026-12-24): 상자에 통째로 넣고 남는 자리는 배경을 늘려 채운다.
+     디자인은 하나 (장혁님 2026-12-24): 모든 장이 같은 상자 · 글 자리를 쓴다. OBS 에서 온 것은 '장점 모아보기'와 '행사 알림' 두 장의 구성뿐이다 */
 (function () {
   const W = 1200, HEAD = "LGEIHeadline, LINESeedSansTH, 'Apple SD Gothic Neo', 'Noto Sans Arabic', sans-serif", TEXT = "LGEIText, LINESeedSansTH, 'Apple SD Gothic Neo', 'Noto Sans Arabic', sans-serif";
   const C = { ink: '#262626', mid: '#4A4946', sub: '#716F6A', warm: '#F0ECE4', soft: '#F6F3EB', line: '#CBC8C2' };
@@ -18,19 +18,23 @@
     const iw = img.naturalWidth, ih = img.naturalHeight, k = Math.min(1, 480 / Math.max(iw, ih)), w = Math.max(1, Math.round(iw * k)), h = Math.max(1, Math.round(ih * k));
     const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true });
     g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data;
-    const at = (x, y) => (y * w + x) * 4, base = [d[at(1, 1)], d[at(1, 1) + 1], d[at(1, 1) + 2]];
+    const at = (x, y) => (y * w + x) * 4, bold = (i) => Math.max(Math.abs(d[i] - base[0]), Math.abs(d[i + 1] - base[1]), Math.abs(d[i + 2] - base[2])) > 40, base = [d[at(1, 1)], d[at(1, 1) + 1], d[at(1, 1) + 2]];
     const off = (i) => Math.max(Math.abs(d[i] - base[0]), Math.abs(d[i + 1] - base[1]), Math.abs(d[i + 2] - base[2])) > 14;
     let T = 0, B = h - 1, L = 0, R = w - 1;
     if (Math.min(...base) > 205) {   // 밝은 바탕의 여백만 걷어낸다 — 어두운 바탕은 사진의 일부
-      const row = (y) => { let n = 0; for (let x = 0; x < w; x++) if (off(at(x, y))) n++; return n > w * 0.004; }, col = (x) => { let n = 0; for (let y = T; y <= B; y++) if (off(at(x, y))) n++; return n > (B - T) * 0.004; };
+      const row = (y) => { let n = 0; for (let x = 0; x < w; x++) if (off(at(x, y))) n++; return n > 0; }, col = (x) => { let n = 0; for (let y = T; y <= B; y++) if (off(at(x, y))) n++; return n > 0; };
       while (T < B && !row(T)) T++; while (B > T && !row(B)) B--; while (L < R && !col(L)) L++; while (R > L && !col(R)) R--;
     }
     if (B - T < h * 0.08 || R - L < w * 0.08) { T = 0; B = h - 1; L = 0; R = w - 1; }
     let black = 0, n = 0; for (let y = T; y <= B; y += 2) for (let x = L; x <= R; x += 2) { const i = at(x, y); n++; if (d[i] < 14 && d[i + 1] < 14 && d[i + 2] < 14) black++; }
-const cut = T > 2 || L > 2 || R < w - 3 || B < h - 3;
+    const cut = T > 2 || L > 2 || R < w - 3 || B < h - 3;
     let round = 0;   // LG.com 카드의 둥근 모서리가 사진에 남아 있으면 그 크기 (원본 픽셀)
-    if (cut) for (const [x, y, a] of [[L, T, 1], [R, T, -1], [L, B, 1], [R, B, -1]]) { let n = 0; while (n < (R - L) * 0.08 && !off(at(x + a * n, y))) n++; if (n < (R - L) * 0.08) round = Math.max(round, n); }
-    return { round: round > 1 ? (round + 3) / k : 0, px: 1 / k, x: L / k, y: T / k, w: Math.min(iw, (R - L + 1) / k), h: Math.min(ih, (B - T + 1) / k), blank: black / n > 0.985, trimmed: cut };
+    if (cut) {   // 줄마다 거의 꽉 찬 네모 = 카드 사진. 가장자리가 옅어지면(그림자) 물건 사진이다
+      const full = (n, of) => n > of * 0.7, rows = (y) => { let n = 0; for (let x = L; x <= R; x++) if (bold(at(x, y))) n++; return full(n, R - L); }, cols = (x) => { let n = 0; for (let y = T; y <= B; y++) if (bold(at(x, y))) n++; return full(n, B - T); };
+      let t = T, b = B, l = L, r = R; while (t < T + 4 && !rows(t)) t++; while (b > B - 4 && !rows(b)) b--; while (l < L + 4 && !cols(l)) l++; while (r > R - 4 && !cols(r)) r--;
+      if (rows(t) && rows(b) && cols(l) && cols(r)) { T = t; B = b; L = l; R = r; round = 2; for (const [x, y, a] of [[L, T, 1], [R, T, -1], [L, B, 1], [R, B, -1]]) { let n = 0; while (n < (R - L) * 0.08 && !off(at(x + a * n, y))) n++; round = Math.max(round, n); } }
+    }
+    return { base, round: round > 1 ? (round + 3) / k : 0, px: 1 / k, x: L / k, y: T / k, w: Math.min(iw, (R - L + 1) / k), h: Math.min(ih, (B - T + 1) / k), blank: black / n > 0.985, trimmed: cut };
   }
   const font = (g, px, wt, fam) => { g.font = `${wt} ${px}px ${fam || HEAD}`; };
   /** 글을 폭에 맞춰 줄로 (낱말 단위, 띄어쓰기 없는 말은 글자 단위) */
@@ -49,7 +53,12 @@ const cut = T > 2 || L > 2 || R < w - 3 || B < h - 3;
   }
   /** 정한 줄 수에 들어갈 때까지 글자를 줄인다. 그래도 넘치면 over */
   function fit(g, text, w, max, from, to, wt, fam) {
+    if (/[\u0E00-\u0E7F]/.test(text)) fam = "LINESeedSansTH, 'LG Smart UI', Thonburi, sans-serif";   // 태국어는 LGEI 글꼴에서 글자 사이가 벌어진다
     let px = from, L; for (; ; px -= 2) { font(g, px, wt, fam); L = lines(g, text, w); if (L.length <= max || px <= to) break; }
+    if (L.length > 1 && L.length <= max && g.measureText(L[L.length - 1]).width < w * 0.25) {   // 끝 줄에 한 낱말만 남으면 조금 줄여 한 줄을 없앤다
+      for (let q = px - 2; q >= Math.max(to, px * 0.85); q -= 2) { font(g, q, wt, fam); const M = lines(g, text, w); if (M.length < L.length) { px = q; L = M; break; } }
+      font(g, px, wt, fam);
+    }
     return { px, wt, fam, L: L.slice(0, max), over: L.length > max };
   }
   function put(g, f, x, y, lh, color, align) {
@@ -70,68 +79,63 @@ const cut = T > 2 || L > 2 || R < w - 3 || B < h - 3;
       g.putImageData(im, ox, oy);
     }
   }
-  /** 사진 자리: 비율대로. 넓은 사진(2.6:1 넘음)은 위아래 가장자리를 늘려 채우고, 세로로 긴 사진은 옆을 늘린다 */
-  function photo(g, p, x, y, w, minH, maxH, r) {
-    const nat = w / (p.w / p.h), h = Math.round(Math.max(minH, Math.min(maxH, nat))); g.save(); g.beginPath(); g.roundRect(x, y, w, h, r); g.clip();
-    const inset = p.trimmed ? p.px : 0, q = { ...p, x: p.x + inset, y: p.y + inset, w: p.w - inset * 2, h: p.h - inset * 2 };
-    const k = Math.min(w / q.w, h / q.h), dw = q.w * k, dh = q.h * k, dx = x + (w - dw) / 2, dy = y + (h - dh) / 2;
-    g.drawImage(q.img, q.x, q.y, q.w, q.h, dx, dy, dw, dh); if (p.round) corners(g, Math.round(dx), Math.round(dy), Math.round(dw), Math.round(dh), Math.ceil(p.round * k));
-    // 남는 자리는 (모서리를 메운) 그림의 가장자리 줄을 늘려 채운다
-    const L = Math.ceil(dx), Rt = Math.floor(dx + dw), T = Math.ceil(dy), Bt = Math.floor(dy + dh), cv = g.canvas;
-    if (Bt - T < h - 1) { g.drawImage(cv, x, T + 1, w, 1, x, y, w, T + 1 - y); g.drawImage(cv, x, Bt - 2, w, 1, x, Bt - 1, w, y + h - Bt + 1); }
-    if (Rt - L < w - 1) { g.drawImage(cv, L + 1, y, 1, h, x, y, L + 1 - x, h); g.drawImage(cv, Rt - 2, y, 1, h, Rt - 1, y, x + w - Rt + 1, h); }
-    g.restore(); return { h, scale: k };
+  /* 자리: 모든 장이 같다. ms = 그림 상자 위 · 글 아래 왼쪽, hs = 글 위 가운데 · 그림 상자 아래 */
+  const LAY = { ms: { x: 58, y: 58, w: 1084, h: 700, r: 24, tx: 58, tw: 1084, ty: 806 }, hs: { x: 36, y: 464, w: 1128, h: 700, r: 48, tx: 600, tw: 1020, ty: 250 } };
+  // 장점 · 행사 장은 제품이 크게 보이게 상자만 더 높다 (여백 · 모서리 · 글꼴은 같다)
+  const TALL = { ms: { ...LAY.ms, h: 880, ty: 966, small: true }, hs: { ...LAY.hs, y: 300, h: 864, ty: 168, small: true } };
+  const layOf = (s, m) => (s.kind === 'sum' || s.kind === 'promo' ? TALL : LAY)[m.style];
+  const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return [c, c.getContext('2d', { willReadFrequently: true })]; };
+  /** 사진을 자르지 않고 상자에 넣는다. 남는 위아래(또는 옆)는 사진을 뒤집어 흐리게 이어 붙인다. 흰 · 베이지 바탕의 물건 사진은 그 바탕색으로 */
+  function fill(g, p, b) {
+    const flat = p.trimmed && !p.round, m = flat ? 48 : 0, e = p.trimmed ? p.px : 0, sw = p.w - e * 2, sh = p.h - e * 2, k = Math.min((b.w - m * 2) / sw, (b.h - m * 2) / sh);
+    const [c, q] = sheet(sw * k, sh * k), w = c.width, h = c.height, x = Math.round((b.w - w) / 2), y = Math.round((b.h - h) / 2); q.imageSmoothingQuality = 'high';
+    q.drawImage(p.img, p.x + e, p.y + e, sw, sh, 0, 0, w, h); if (p.round) corners(q, 0, 0, w, h, Math.ceil(p.round * k));
+    g.save(); g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, b.r); g.clip(); g.translate(b.x, b.y);
+    if (flat) { g.fillStyle = `rgb(${p.base})`; g.fillRect(0, 0, b.w, b.h); g.drawImage(p.img, x - (p.x + e) * k, y - (p.y + e) * k, p.img.naturalWidth * k, p.img.naturalHeight * k); }   // 그림자가 끊기지 않게 바탕까지 통째로
+    else if (x < 1 && y < 1) g.drawImage(c, 0, 0, b.w, b.h);
+    else {
+      const [t, u] = sheet(b.w, b.h);
+      for (const [dx, dy] of [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]]) { u.save(); u.translate(x + dx * w + (dx ? w : 0), y + dy * h + (dy ? h : 0)); u.scale(dx ? -1 : 1, dy ? -1 : 1); u.drawImage(c, 0, 0); u.restore(); }
+      g.filter = 'blur(26px)'; g.drawImage(t, -40, -40, b.w + 80, b.h + 80); g.filter = 'none';
+      const F = 18; q.globalCompositeOperation = 'destination-out';   // 이음매만 살짝 풀어 준다
+      for (const [on, x0, y0, x1, y1] of [[y > 0, 0, 0, 0, F], [y > 0, 0, h, 0, h - F], [x > 0, 0, 0, F, 0], [x > 0, w, 0, w - F, 0]]) { if (!on) continue; const a = q.createLinearGradient(x0, y0, x1, y1); a.addColorStop(0, 'rgba(0,0,0,1)'); a.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = a; q.fillRect(0, 0, w, h); }
+      g.drawImage(c, x, y);
+    }
+    if (flat && Math.min(...p.base) > 240) { g.beginPath(); g.roundRect(1, 1, b.w - 2, b.h - 2, b.r); g.lineWidth = 2; g.strokeStyle = '#E6E1D6'; g.stroke(); }   // 흰 바탕 사진은 상자 테두리로
+    g.restore(); return k;
   }
-  let logo;
-  const getLogo = () => (logo = logo || (async () => { const i = new Image(); i.src = '/shared/assets/lg-logo.svg'; await i.decode(); return i; })());
-  async function brand(g, cx, model, maxW) {
-    const l = await getLogo(), lw = 48 * (l.naturalWidth / l.naturalHeight || 2.27); font(g, 44, 400); const s = 'Official Store', sw = g.measureText(s).width, x = cx - (lw + 49 + sw) / 2;
-    g.drawImage(l, x, 76, lw, 48); g.fillStyle = C.line; g.fillRect(x + lw + 24, 80, 1, 40); g.fillStyle = C.sub; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(s, x + lw + 49, 102);
-    if (!model) return; const f = fit(g, model, maxW - 64, 2, 28, 22, 400); const w = Math.max(...f.L.map((t) => g.measureText(t).width)) + 64, h = 32 + f.L.length * f.px * 1.2;
-    box(g, cx - w / 2, 164, w, h, 16, C.warm); put(g, f, cx, 164 + 16 + f.px * 0.1, 1.2, C.mid, 'center');
+  /** 제목 · 설명: 모든 장이 같은 자리 · 같은 크기 */
+  function words(g, s, m) {
+    const ms = m.style === 'ms', b = layOf(s, m), w = b.tw, H = fit(g, s.title, w, 2, b.small ? 56 : 72, 40, 600), B = s.body ? fit(g, s.body, w, b.small ? 2 : 3, b.small ? 36 : 42, 28, 400, TEXT) : null;
+    const hh = H.L.length * H.px * 1.15, bh = B ? 14 + B.L.length * B.px * 1.32 : 0, al = ms ? (m.rtl ? 'right' : 'left') : 'center', x = ms ? (m.rtl ? W - b.tx : b.tx) : b.tx, y = ms ? b.ty : Math.max(36, b.ty - (hh + bh) / 2);
+    if (s.title) put(g, H, x, y, 1.15, '#1a1a1a', al); if (B) put(g, B, x, y + hh + 14, 1.32, '#333', al); return H.over || !!(B && B.over);
   }
-  async function frame(g, s, m) {
-    const side = s.frame === 'usp' || s.frame === 'promo', cx = side ? 380 : 600; let over = false, scale = null;
-    if (s.pics[0]) { const p = await load(s.pics[0]); scale = side ? contain(g, p, 50, 294, 660, 800) : contain(g, p, 200, 280, 800, 800); }
-    await brand(g, cx, m.model, side ? 650 : 700);
-    if (!side) return { scale };
-    g.fillStyle = C.warm; g.fillRect(760, 0, 440, W); const X = 800; let y = 50; const o = s.side || {};
-    const pill = (t, bg, fg, px, wt, pad, lh) => { if (!t) return; const f = fit(g, t, 320, 2, px, 24, wt), h = f.L.length * f.px * lh + pad * 2; box(g, X, y, 360, h, 16, bg); put(g, f, X + 180, y + pad + f.px * (lh - 1) / 2, lh, fg, 'center'); over = over || f.over; y += h + 16; };
-    if (s.frame === 'usp') {
-      pill(o.top, C.mid, '#fff', 30, 400, 18, 1.2); pill(o.big, C.soft, C.ink, 48, 600, 34, 1.15); for (const t of [o.a, o.b]) pill(t, C.soft, C.ink, 30, 400, 20, 1.2);
-      const rows = (o.rows || []).filter((r) => r.on !== false && r.text).slice(0, 5); if (rows.length) {
-        const H = Math.min(190, (1138 - y) / rows.length); box(g, X, y, 360, H * rows.length + 12, 20, '#fff');
-        for (const [i, r] of rows.entries()) { const ry = y + 6 + i * H, t = Math.min(128, H - 28); if (i) { g.fillStyle = '#E6E1D6'; g.fillRect(X + 20, ry, 320, 1); }
-          if (r.pic) { try { const p = await load(r.pic); g.save(); g.beginPath(); g.roundRect(X + 20, ry + (H - t) / 2, t, t, 12); g.clip(); const q = Math.min(p.w, p.h), sq = p.w / p.h > 0.6 && p.w / p.h < 1.35; g.fillStyle = '#fff'; g.fillRect(X + 20, ry, t, H); if (sq) contain(g, p, X + 20, ry + (H - t) / 2, t, t); else g.drawImage(p.img, p.x + (p.w - q) / 2, p.y + (p.h - q) / 2, q, q, X + 20, ry + (H - t) / 2, t, t); g.restore(); } catch (_) {} }
-          const tx = X + 20 + (r.pic ? t + 18 : 0), f = fit(g, r.text, X + 346 - tx, 4, 28, 20, 400); put(g, f, tx, ry + (H - f.L.length * f.px * 1.15) / 2, 1.15, C.mid, 'left'); over = over || f.over; }
+  /** 장점 모아보기 · 행사 알림 (Retail OBS 의 첫 이미지 구성을 같은 상자 안에). 넓은 제품은 위아래, 긴 제품은 좌우로 나눈다 */
+  async function panel(g, s, m) {
+    const b = layOf(s, m), G = 24, p = s.pics[0] ? await load(s.pics[0]) : null, wide = !p || p.w / p.h > 1.25; box(g, b.x, b.y, b.w, b.h, b.r, C.soft); let over = false, scale = null;
+    const list = s.kind === 'promo' ? (s.v || []).filter((q) => q.value).slice(0, wide ? 3 : 4) : (s.rows || []).filter((r) => r.on !== false && r.text).slice(0, wide ? 4 : 5), n = list.length, R = Math.max(12, b.r - 10);
+    const a = { x: b.x + G, y: b.y + G, w: n && !wide ? b.w * 0.52 : b.w - G * 2, h: n && wide ? b.h - G * 3 - (s.kind === 'promo' ? 190 : 252) : b.h - G * 2 };
+    box(g, a.x, a.y, a.w, a.h, R, '#fff'); if (p) scale = contain(g, p, a.x + 28, a.y + 28, a.w - 56, a.h - 56); if (!n) return { scale };
+    const z = wide ? { x: b.x + G, y: a.y + a.h + G, w: b.w - G * 2, h: b.y + b.h - G - (a.y + a.h + G) } : { x: a.x + a.w + G, y: b.y + G, w: b.x + b.w - G - (a.x + a.w + G), h: b.h - G * 2 };
+    const gap = 16, cw = wide ? (z.w - gap * (n - 1)) / n : z.w, ch = wide ? z.h : Math.min(230, (z.h - gap * (n - 1)) / n), top = wide ? z.y : z.y + (z.h - ch * n - gap * (n - 1)) / 2;
+    for (const [i, r] of list.entries()) {
+      const x = z.x + (wide ? i * (cw + gap) : 0), y = top + (wide ? 0 : i * (ch + gap)); box(g, x, y, cw, ch, Math.min(R, 24), '#fff');
+      if (s.kind === 'promo') {
+        const T = r.title ? fit(g, r.title, cw - 40, 1, 32, 22, 400, TEXT) : null, V = fit(g, r.value, cw - 40, 1, 78, 34, 600), hh = (T ? T.px * 1.3 + 6 : 0) + V.px * 1.1, y0 = y + (ch - hh) / 2;
+        if (T) put(g, T, x + cw / 2, y0, 1.3, '#333', 'center'); put(g, V, x + cw / 2, y0 + (T ? T.px * 1.3 + 6 : 0), 1.1, '#A50034', 'center'); over = over || V.over || !!(T && T.over); continue;
       }
-    } else {
-      if (o.kv) { const p = await load(o.kv); photo(g, p, X, y, 360, 200, 260, 20); y += 290; }
-      else if (o.name) { box(g, X, y, 360, 260, 20, '#A50034'); const f = fit(g, o.name, 310, 3, 58, 32, 700); put(g, f, X + 180, y + (260 - f.L.length * f.px * 1.1) / 2, 1.1, '#fff', 'center'); over = over || f.over; y += 290; }
-      pill(o.date, C.mid, '#fff', 30, 400, 18, 1.2); y += 14;
-      for (const v of (o.v || []).filter((q) => q.value).slice(0, 4)) {
-        box(g, X, y, 360, 165, 12, '#fff'); g.fillStyle = C.warm; for (const e of [X, X + 360]) { g.beginPath(); g.arc(e, y + 82, 20, 0, Math.PI * 2); g.fill(); }
-        if (v.title) put(g, fit(g, v.title, 300, 1, 30, 22, 600), X + 180, y + 20, 1.18, C.ink, 'center');
-        const f = fit(g, v.value, 300, 1, 80, 36, 600); put(g, f, X + 180, y + (v.title ? 62 : 42) + (80 - f.px) / 2, 1.1, C.ink, 'center'); over = over || f.over; y += 181; }
+      const t = wide ? 112 : Math.min(150, ch - 28), th = async (tx, ty) => { try { const q = await load(r.pic), k = Math.min(q.w, q.h), sq = q.w / q.h > 0.6 && q.w / q.h < 1.35; g.save(); g.beginPath(); g.roundRect(tx, ty, t, t, 14); g.clip(); if (sq) contain(g, q, tx, ty, t, t); else g.drawImage(q.img, q.x + (q.w - k) / 2, q.y + (q.h - k) / 2, k, k, tx, ty, t, t); g.restore(); } catch (_) {} };
+      if (wide) { const f = fit(g, r.text, cw - 28, 3, 26, 20, 600), hh = f.L.length * f.px * 1.18, y0 = y + (ch - (r.pic ? t + 14 : 0) - hh) / 2; if (r.pic) await th(x + (cw - t) / 2, y0); put(g, f, x + cw / 2, y0 + (r.pic ? t + 14 : 0), 1.18, '#1a1a1a', 'center'); over = over || f.over; }
+      else { const tx = m.rtl ? x + cw - 16 - t : x + 16, lx = r.pic ? t + 20 : 0; if (r.pic) await th(tx, y + (ch - t) / 2); const f = fit(g, r.text, cw - 40 - lx, 3, 30, 20, 600); put(g, f, m.rtl ? x + cw - 20 - lx : x + 20 + lx, y + (ch - f.L.length * f.px * 1.18) / 2, 1.18, '#1a1a1a', m.rtl ? 'right' : 'left'); over = over || f.over; }
     }
     return { scale, over };
   }
-  async function card(g, s, m) {
-    const p = s.pics[0] ? await load(s.pics[0]) : null, ms = m.style === 'ms', X = 90, w = W - X * 2, tx = m.rtl ? W - X : X;
-    const wide = ms && p && p.w / p.h > 1.9;   // 사진이 낮으면 글을 키워 빈자리를 채운다
-    const H = fit(g, s.title, w, 2, wide ? 72 : 60, 44, 600), B = s.body ? fit(g, s.body, w, 4, wide ? 42 : 36, 28, 400, TEXT) : null;
-    const th = H.L.length * H.px * 1.12 + (B ? 28 + B.L.length * B.px * 1.3 : 0); let r = null, ty;
-    const text = (y) => { const a = put(g, H, tx, y, 1.12, '#000', m.rtl ? 'right' : 'left'); if (B) put(g, B, tx, y + a + 28, 1.3, C.ink, m.rtl ? 'right' : 'left'); };
-    if (ms) { if (p) r = photo(g, p, 0, 0, W, 520, Math.min(860, W - th - 150), 0); const h = r ? r.h : 700; if (!p) box(g, 0, 0, W, h, 0, C.soft); ty = h + Math.max(60, (W - h - th) / 2 - 16); text(ty); }
-    else { if (p) { const nat = w / (p.w / p.h), max = W - 90 - 90 - th - 40, h = Math.max(440, Math.min(max, nat)); r = photo(g, p, X, W - 90 - h, w, h, h, 15); ty = Math.max(80, (W - 90 - h - th) / 2 + 10); } else { box(g, X, 412, w, 698, 15, C.soft); ty = 90; } text(ty); }
-    return { scale: r && r.scale, over: H.over || !!(B && B.over) };
-  }
   async function draw(canvas, s, m) {
     canvas.width = canvas.height = W; canvas.dir2 = m.rtl ? 'rtl' : 'ltr'; canvas.dir = 'ltr'; const g = canvas.getContext('2d'); g.direction = m.rtl ? 'rtl' : 'ltr'; g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, W, W);
-    await Promise.all([[400, HEAD], [600, HEAD], [700, HEAD], [400, TEXT]].map(([wt, f]) => document.fonts.load(`${wt} 40px ${f.split(',')[0]}`, 'Ag').catch(() => {})));
-    if (s.kind === 'frame') return frame(g, s, m);
-    if (s.kind === 'photo') { if (!s.pics[0]) { box(g, 90, 200, 1020, 800, 15, C.soft); return {}; } return { scale: contain(g, await load(s.pics[0]), 60, 60, 1080, 1080) }; }
-    return card(g, s, m);
+    await Promise.all([[400, HEAD], [600, HEAD], [700, HEAD], [400, TEXT], [400, 'LINESeedSansTH'], [600, 'LINESeedSansTH']].map(([wt, f]) => document.fonts.load(`${wt} 40px ${f.split(',')[0]}`, 'Agก').catch(() => {})));
+    if (s.kind === 'sum' || s.kind === 'promo') { const r = await panel(g, s, m); return { ...r, over: words(g, s, m) || r.over }; }
+    if (s.kind === 'photo' || (s.pics[0] && !s.title && !s.body)) { /* 글이 없는 칸은 사진만 */ if (!s.pics[0]) { box(g, 90, 200, 1020, 800, 15, C.soft); return {}; } return { scale: contain(g, await load(s.pics[0]), 60, 60, 1080, 1080) }; }
+    const b = layOf(s, m), u = s.view || s.pics[0]; let scale = null; if (u) scale = fill(g, await load(u), b); else box(g, b.x, b.y, b.w, b.h, b.r, C.soft); return { scale, over: words(g, s, m) };
   }
   /* 압축 없이 묶는 zip (JPEG 은 더 줄지 않는다) */
   const CRC = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });

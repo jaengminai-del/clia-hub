@@ -1,10 +1,10 @@
 /* compose.js — 갤러리 자동 제작 (2026-12-24): LG.com 크롤 결과(mirror) + 순서표(plan) → 장 목록. 화면 없음 — 시험은 tests/admin-gallery-maker.test.cjs
      sources(mirror)          쓸 수 있는 사진 [{ url, tk 제목 · 파일 이름의 낱말, title, body, note 원문 주석 번호 있음, from 'gallery'|'page' }]
      planFor(doc, o)          비공개 제안 자료(/api/v1/admin/competitors/proposals)에서 그 나라 · 제품의 순서 → { exact, item } | null. 순서와 고객 질문은 여기(공개 repo)에 적지 않는다
-     compose(mirror, item, max) → { slides:[{ kind:'frame'|'photo'|'card', key, label, role, effect, title, body, note, pics:[url …좋은 순] }], sources }
+     compose(mirror, item, max) → { slides:[{ kind:'photo'|'card', key, label, role, effect, title, body, note, pics:[url …좋은 순] }], sources }
        맞는 사진이 없는 칸은 pics 가 빈 채로 둔다 (지어내지 않는다) */
 (function (root) {
-  const STOP = new Set('the a an and or of to in on for with your you is are lg evo tv tvs new pro jpg jpeg png webp feature features gallery product image oled qned nano uhd 4k 2024 2025 2026 2027 d m pc mo inch thum renditions jcr content that every how does'.split(' '));
+  const STOP = new Set('the a an and or of to in on for with your you is are lg evo tv tvs new pro jpg jpeg png webp feature features gallery product image oled qned nano uhd 4k 2024 2025 2026 2027 d m pc mo inch thum renditions jcr content that every how does type desktop mobile thumbnail sub img card ha wd wm'.split(' '));
   const words = (s) => String(s || '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP.has(w) && !/^\d+$/.test(w));
   const file = (u) => { try { return decodeURIComponent(new URL(u).pathname.split('/jcr:content')[0].split('/').pop() || ''); } catch (_) { return ''; } };
   /** 갤러리 사진은 작은 크기(?w=800)로 온다 — 원래 크기로 */
@@ -17,7 +17,7 @@
   /** 본문은 문장 단위로 자른다 (중간에서 끊지 않는다) */
   function brief(s, max = 150) {
     const t = clean(s); if (t.length <= max) return t;
-    let out = ''; for (const x of t.match(/[^.!?。]+[.!?。]+(?=\s|$)|[^.!?。]+$/g) || [t]) { if ((out + x).length > max) break; out += x; }
+    let out = ''; for (const x of t.split(/(?<=[.!?。])\s+/)) { if ((out + ' ' + x).length > max) break; out += ' ' + x; }   // 99.9% 의 점에서 나누지 않는다
     return out.trim();
   }
   /** 구간 글 → 제목 · 본문. '짧은 이름 / ## 문장 / 설명' 이면 짧은 이름이 제목 */
@@ -32,7 +32,7 @@
     const out = [], seen = new Set(), secs = [...(mirror.sections || []), ...(mirror._feature_cards || [])].filter((s) => s && !(s.specs && s.specs.length));
     const add = (m, t, from) => {
       if (!m || m.type === 'video' || m.role === 'icon') return; const url = urlOf(m), k = url.split('?')[0].toLowerCase(); if (!/^https?:/.test(url) || seen.has(k)) return;
-      seen.add(k); out.push({ url, from, name: new Set(words(file(url))), tk: new Set(words(t.title + ' ' + t.head)), title: t.title, body: t.body, note: noted(t.raw) });
+      const alt = full(m.mobile_url); seen.add(k); out.push({ url, alt: /^https?:/.test(alt) && alt !== url ? alt : '', from, name: new Set(words(file(url))), tk: new Set(words(t.title + ' ' + t.head)), title: t.title, body: t.body, note: noted(t.raw) });
     };
     const texts = secs.map((s) => ({ s, t: textOf(s) }));
     for (const { s, t } of texts) {
@@ -53,6 +53,7 @@
   const has = (set, w) => [...set].some((x) => same(x, w));
   /** 그 칸의 낱말과 얼마나 맞나: 파일 이름이 가장 믿을 만하고 제목이 그다음 */
   function fit(src, want) {
+    if (want.length > 1 && (src.name.has(want.join('')) || src.tk.has(want.join('')))) return 4;   // ai-dd = AIDD
     let n = 0, hit = 0; if (!want.some((w) => w !== 'ai' && (has(src.name, w) || has(src.tk, w)))) return 0;   // 'AI' 하나만 겹치는 것은 맞은 게 아니다
     for (const w of want) { const f = has(src.name, w), t = has(src.tk, w); if (f || t) hit++; n += (f ? 2 : 0) + (t ? 1.5 : 0); }
     return hit ? n / want.length + hit * 0.5 + (src.body ? 0.3 : 0) + (src.from === 'page' ? 0.2 : 0) : 0;
@@ -66,7 +67,7 @@
     if (front) used.add(front.url);
     plan.forEach((c, i) => {
       const o = { key: c.name || 's' + i, label: c.t || '', role: c.role || '', effect: c.effect || '', title: '', body: '', note: false, pics: [] };
-      if (i === 0) return slides.push({ ...o, kind: 'frame', pics: front ? [front.url] : [] });
+      if (i === 0) return slides.push({ ...o, kind: 'photo', pics: front ? [front.url] : [] });
       if (DIM.test(o.key)) { if (dim) used.add(dim.url); return slides.push({ ...o, kind: 'photo', pics: dim ? [dim.url] : [] }); }
       slides.push({ ...o, kind: 'card', want: keyWords(c.name) });
     });
@@ -79,7 +80,7 @@
     // 순서표가 없으면 페이지에 나온 순서대로
     if (!item) for (const x of page) { if (slides.length >= (max || 8)) break; if (x.title && x.body && !slides.some((s) => s.title === x.title)) slides.push({ kind: 'card', key: 's' + slides.length, label: '', role: '', effect: '', title: x.title, body: x.body, note: x.note, pics: [x.url] }); }
     for (const s of slides) delete s.want;
-    return { slides, sources: src.map(({ url, title, body, note, from }) => ({ url, title, body, note, from })) };
+    return { slides, sources: src.map(({ url, alt, title, body, note, from }) => ({ url, alt, title, body, note, from })) };
   }
   /** 그 칸에 사진 url 을 넣을 때의 글: 설명이 딸린 사진이면 그 글, 같은 이야기의 사진이면 지금 글 그대로, 다른 이야기면 그 사진 제목만 */
   function textFor(slide, url, srcs) {

@@ -14,7 +14,7 @@ const item = { cards: [{ name: '91-cover', t: 'F' }, { name: '92-dimension-view'
 
 test('순서표가 있으면 그 순서대로, 맞는 사진이 없는 칸은 비워 둔다', () => {
   const { slides } = C.compose(mirror, item);
-  assert.deepEqual(slides.map((s) => s.kind), ['frame', 'photo', 'card', 'card', 'card']);
+  assert.deepEqual(slides.map((s) => s.kind), ['photo', 'photo', 'card', 'card', 'card']);
   assert.equal(slides[0].pics[0], 'https://www.lg.com/x/zz-02-product-front.jpg');   // 정면 사진 · 큰 크기
   assert.equal(slides[1].pics[0], 'https://www.lg.com/x/zz-03-dimension.jpg');
   assert.equal(slides[2].title, 'Fresh Drum'); assert.deepEqual(slides[3].pics, []); assert.equal(slides[3].title, '');
@@ -30,6 +30,12 @@ test('AI 하나만 겹치는 사진은 맞은 것으로 보지 않는다', () =>
   assert.deepEqual(C.compose(m, { cards: [{ name: '91-cover' }, { name: '92-ai-kitchen' }] }).slides[1].pics, []);
 });
 test('본문은 문장 가운데에서 끊지 않는다', () => { assert.equal(C.brief('One two. ' + 'x'.repeat(200) + '.', 50), 'One two.'); });
+test('소수점에서 문장을 나누지 않고, 붙여 쓴 이름(ai-dd = AIDD)도 찾고, 파일 이름의 흔한 말(Type)은 세지 않는다', () => {
+  assert.equal(C.brief('Kills 99.9% of germs in the drum. ' + 'x'.repeat(200), 60), 'Kills 99.9% of germs in the drum.');
+  const m = { _gallery: [], sections: [{ text: 'QXZZ\n## Soft\nGentle.', media: [img('HA-Type-B-02-QXZZ-desktop')] }] };
+  const { slides } = C.compose(m, { cards: [{ name: '91-cover' }, { name: '92-choose-type' }, { name: '93-qx-zz' }] });
+  assert.deepEqual(slides.map((s) => s.pics.length), [0, 0, 1]);
+});
 test('주소 → 나라 · 지역, 분류 → 제품군', () => {
   assert.equal(C.siteOf('https://www.lg.com/my/tvs/abc/'), 'my'); assert.equal(C.siteOf('https://www.lg.com/ca_en/tvs/abc/'), 'ca_en');
   for (const u of ['https://evil.example/my/tvs/a', 'http://www.lg.com/my/a', 'https://www.lg.com.evil.example/my/a', '']) assert.equal(C.siteOf(u), '');
