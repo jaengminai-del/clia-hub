@@ -2821,7 +2821,7 @@ function rqRows(){
   return TK.req.products.map(q=>{
     const u=rqUrl(q.url),p=(u&&P.find(x=>rqUrl(x.crawler_url||x.url)===u))||P.find(x=>productCorp(x)===CORP&&x.id.toUpperCase()===q.model);
     if(p){p._rq=q.model;return p;}
-    let ph={id:q.model,dv:'',cat:'',sub:q.cat||'',ico:'📦',nm:q.model,gal:[]};
+    let ph={id:q.model,dv:'',path:['Other'],cat:'',sub:q.cat||'',ico:'📦',nm:q.model,gal:[]};
     try{if(q.url)ph={...crawledToP({url:q.url,slug:'',title:q.model,country:TK.req.corp}),id:q.model};}catch(_){}
     return {...ph,_slug:null,_ph:true,_rq:q.model};
   });

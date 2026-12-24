@@ -43,5 +43,8 @@ test('hub list: business unit and the levels below follow LG.com, IT under MS', 
   await pg.click('#grpPop [data-g="hs.appliance.washer-dryer"]');
   await pg.evaluate(() => sch('ultragear')); assert.deepEqual(await mine(), ['27GX']);
   assert.equal(await pg.locator('#pl tr', { hasText: '27GX' }).locator('.lt-sub').textContent(), 'UltraGear Gaming');
+  // 요청 보기: CLIA 에 아직 없고 LG.com 주소도 모르는 제품도 줄로 나온다 (분류를 몰라도 목록이 멈추지 않는다)
+  await pg.evaluate(() => { sch(''); TK = { ...(TK || {}), req: { corp: 'th', products: [{ model: 'NOURL1', cat: 'TV' }] } }; });
+  assert.deepEqual(await pg.evaluate(() => { const r = rqRows(); return [r[0].path, fltShown(r[0]), taxName(r[0]), fltTree(r).map((n) => n.name)]; }), [['Other'], true, 'TV', ['Other']]);
   assert.deepEqual(errors, []);
 });
