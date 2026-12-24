@@ -245,8 +245,10 @@ test('pictures: by content only, served publicly, and no other address can be pu
   assert.equal((await call('GET', mis(j) + '?row=99')).status, 404);
 });
 
-test('roles: editors add, managers ask for changes with a picture, viewers only look', () => {
+test('roles: adding needs build, a picture needs build or request changes, viewers only look', () => {
   const R = require('../auth/roles'), need = (m, p, role) => { const x = R.ROUTES.find(([a, b]) => a === m && b === p); const c = typeof x[1 + 1] === 'function' ? x[2]({ user: { role }, body: {} }) : x[2]; return R.can(role, c); };
   const P = '/api/v1/bulk/jobs/:job/missing';
-  assert.deepEqual(['admin', 'editor', 'manager', 'viewer'].map((r) => [need('GET', P, r), need('POST', P, r), need('POST', P + '/image', r)]), [[true, true, true], [true, true, true], [true, false, true], [true, false, false]]);
+  // 역할이 가진 권한은 서버마다 다르다 (스테이징 매니저는 제작도 한다) — 보기 · 넣기 · 그림 올리기가 그 권한을 따르는지 본다
+  for (const r of ['admin', 'editor', 'manager', 'viewer']) assert.deepEqual([need('GET', P, r), need('POST', P, r), need('POST', P + '/image', r)], [R.can(r, 'bulk.view'), R.can(r, 'build'), R.can(r, 'build') || R.can(r, 'review.changes')], r);
+  assert.deepEqual(['editor', 'viewer'].map((r) => need('POST', P, r)), [true, false]);
 });
