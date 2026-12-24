@@ -370,10 +370,10 @@ router.get('/api/v1/bulk/jobs/:job/asis', async (req, res) => {
 });
 router.get('/api/v1/share/:token/asis', gate, (req, res) => asisRes(req.share.j, req, res));
 // 비교 전용 화면 (/review/?compare=) 이 읽는 것 — 검토·승인 화면과 같은 모양에서 승인 기록 · 준비 작업은 뺀다
-router.get('/api/v1/share/:token/compare/:slug', gate, (req, res) => {
+router.get('/api/v1/share/:token/compare/:slug', gate, async (req, res) => {
   const slug = path.basename(String(req.params.slug || ''));
   if (!jobSlugs(req.share.j).has(slug)) return res.status(404).json({ error: 'product not found' });
-  const v = require('./review').itemView(slug, req.query.channel);
+  const v = await require('./review').itemViewSaved(slug, req.query.channel);
   if (!v) return res.status(404).json({ error: 'product not found' });
   res.json({ ...v, approval: { status: v.approval.status }, job: null, gate: false });
 });
