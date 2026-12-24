@@ -3295,7 +3295,8 @@ async function sameShot(key, mark, slug) {
     const fp = path.join(FULLSHOT_DIR, `${key}.boxes.json`);
     const buf = fs.existsSync(fp) ? fs.readFileSync(fp) : await sliceStore.getBuffer(`media-fullshot/${key}.boxes.json`);
     const mirror = JSON.parse(fs.readFileSync(path.join(__dirname, 'crawler-py', 'out', path.basename(String(slug)), 'mirror.json'), 'utf8'));
-    return require('./crawl-shot').decide({ mark, mirror, meta: await fullshotMeta(key), boxes: buf && JSON.parse(buf.toString('utf8')), bytes: fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size });
+    return require('./crawl-shot').decide({ mark, mirror, meta: await fullshotMeta(key), boxes: buf && JSON.parse(buf.toString('utf8')), bytes: fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size,
+      h: (require('./admin-competitors').jpegSize(fs.readFileSync(path.join(FULLSHOT_DIR, `${key}.jpg`))) || {}).h });
   } catch (e) { return { keep: false, why: 'no record' }; }
 }
 app.post('/api/v1/fullshot', async (req, res) => {

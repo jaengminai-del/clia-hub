@@ -45,3 +45,10 @@ test('a capture taken before visibility was recorded is taken once more', () => 
   const { never, ...before } = seen(true);
   assert.equal(decide(ok({ boxes: before })).why, 'no visibility record');
 });
+
+test('a capture that was cut short is taken again once (2026-12-24)', () => {
+  const boxes = { ...ok().boxes, doc_h: 14964, scale: 0.5, v: 2 };
+  assert.equal(decide(ok({ boxes, h: 5611 })).why, 'capture cut short');
+  assert.equal(decide(ok({ boxes, h: 7482 })).keep, true, 'the whole page');
+  assert.equal(decide(ok({ boxes: { ...boxes, v: 3 }, h: 5611 })).keep, true, 'the new way of capturing');
+});

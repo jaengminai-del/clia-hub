@@ -378,6 +378,10 @@ html[dir="rtl"] body.dk-popped .dk-arw#dkNext { transform: none; }
 .dk-pop-open { align-self: center; font-size: 13px; font-weight: 600; color: var(--clia-gray-700); white-space: nowrap; }
 .dk-pop-open[hidden] { display: none; }
 .dk-pop-x.clia-btn { width: 36px; padding: 0; flex: none; }
+.dk-pop-nt { padding: 10px 16px; border-bottom: 1px solid var(--clia-gray-200); font-size: 13px; line-height: 1.5; color: var(--clia-gray-900); background: var(--clia-gray-100); }
+.dk-pop-nt[hidden] { display: none; }
+.dk-pop-nt p { margin: 0; } .dk-pop-nt p + p { margin-top: 6px; }
+.dk-pop-nt .clia-btn { margin-inline-start: 4px; }
 .dk-pop-b { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 16px; font-size: 14px; line-height: 1.55; color: var(--clia-gray-900); }
 .dk-pop-crop { width: 100%; overflow: hidden; background: #fff; }
 .dk-pop-crop[aria-busy] { background: var(--clia-gray-100); }
