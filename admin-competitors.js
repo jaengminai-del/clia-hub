@@ -37,6 +37,9 @@
  *   POST   /api/v1/admin/competitors/thumbs/rebuild?kind=screen  저장된 큰 이미지에서 썸네일 다시 만들기 (다시 올리지 않고, 이미 그 크기면 건너뜀)
  *            [{ level:'image'|'layout', area:'g'|'d'|'s', t:type, l:label, brands:[…], mks:['lazada-th'], pdp:N, n:N, scope:'brand|brand-multi|platform|cross', lg:bool, dates:[…],
  *               mem:[{ id, w:'g'|'d'|'s'|'f', k:index, pos }] }]   (w: 갤러리 · 설명 · 샵인샵 모듈 · 전체 화면)
+ *   GET    /api/v1/admin/competitors/proposals · PUT (통째로 바꾼다)  LG 갤러리 제안 (2026-12-24, 화면 admin/competitors/gallery.js) → competitors/proposals.json. 모양은 normProposals
+ *     제안 이미지는 위 이미지 API 로 올린다: items/lg-gallery-<k>/images/<name>?kind=proposal (제품 JSON 이 없는 id 라 목록에는 나오지 않는다)
+ *   GET    /api/v1/admin/competitors/proposals/:k/zip            그 제안의 이미지 전부 + alt-text.txt
  * 인증: 관리자 로그인 세션(auth/routes.js admin) 또는 루틴용 업로드 토큰 — Authorization: Bearer <COMPETITORS_UPLOAD_TOKEN>.
  *   토큰은 이 API 에서만 통한다 (auth/guard.js identify). 토큰이 없거나 틀리면 401, 관리자가 아닌 계정은 403.
  *   ACCOUNTS off · ADMIN_CONSOLE off 면 다른 어드민 API 처럼 404 accounts_off (auth/guard.js).
@@ -60,6 +63,7 @@ const api = {
 const KINDS = {
   pdp: { thumb: 360, full: 1200 },
   module: { thumb: 960, full: 1600 },
+  proposal: { thumb: 480, full: 2010 },   // LG 갤러리 제안 — 내려받아 그대로 쓰는 크기 (?kind=proposal 로만)
   screen: { thumb: 1080, full: 1440 },   // 1080 (2026-12-10 장혁님: 세로 열 칸 ≈ 470px, 2x 에서 글자가 또렷하게)
 };
 const Q_THUMB = 84, Q_FULL = 86;
@@ -97,7 +101,7 @@ const absOf = (rel) => path.join(api.DIR, ...rel.split('/'));
 const itemRel = (id) => `items/${id}.json`;
 const vidRel = (id, name) => `videos/${id}/${name}.mp4`;
 const imgRel = (id, name, size) => `${size === 'thumb' ? 'thumbs' : 'images'}/${id}/${name}.jpg`;
-const INSIGHTS = 'insights.json', PATTERNS = 'patterns.json';
+const INSIGHTS = 'insights.json', PATTERNS = 'patterns.json', PROPOSALS = 'proposals.json';
 const dimsRel = (id) => `dims/${id}.json`;
 function writeLocal(rel, buf) {
   const abs = absOf(rel);
@@ -308,6 +312,58 @@ function normPatterns(body) {
     out.push({ level: p.level || 'image', area, t: String(p.t || 'other'), l: String(p.l || '').slice(0, 300), brands: strs(p.brands), mks: strs(p.mks), pdp: num(p.pdp), n: num(p.n), scope: p.scope, lg: !!p.lg, dates: strs(p.dates, 60), mem });
   }
   return { patterns: out };
+}
+
+// LG 갤러리 제안: { updated, roles:{역할:설명}, groups:{k:{t,s,note,heads[]}}, compare:{제품:글}, items:[…] } — 글은 모두 데이터에만 있다 (공개 레포)
+//   items[]: { k, g(묶음), area, country, product, type, summary, base, unit, qnote, qextra, questions:[{t,n,by:[사진 번호],part(일부만 답함),alt(사진 말고 답하는 곳)}],
+//              now:{text,src,date,total,images:[이미지]}, refs:[이미지 + {n,brand}], cards:[이미지 + {t,role,tag,effect,alt}], feature:{t,effect,note,img}, checks:[], sources:[{t,s,url}] }
+//   이미지: { id, name, label } — 이미 올라온 제품 이미지 또는 lg-gallery-<k> 이미지
+const KEY_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+function normProposals(body) {
+  if (!isObj(body) || !Array.isArray(body.items)) return { error: 'bad_json' };
+  if (body.items.length > 200) return { error: 'too_many' };
+  const list = (a, n) => (Array.isArray(a) ? a : []).slice(0, n), num = (x) => (typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : null);
+  const texts = (o, n) => Object.fromEntries(Object.entries(isObj(o) ? o : {}).slice(0, 40).map(([k, v]) => [str(k, 60), str(v, n)]));
+  let err = null;
+  const pic = (x) => {
+    const name = isObj(x) ? baseName(x.name) : null;
+    if (!name || !okId(x.id)) { err = err || 'bad_image_ref'; return {}; }
+    return { id: x.id, name, label: str(x.label, 300) };
+  };
+  const out = { updated: str(body.updated, 40), roles: texts(body.roles, 300), groups: {}, compare: texts(body.compare, 1000), items: [] };
+  for (const [k, g] of Object.entries(isObj(body.groups) ? body.groups : {}).slice(0, 10)) {
+    if (!KEY_RE.test(k) || !isObj(g)) return { error: 'bad_group' };
+    out.groups[k] = { t: str(g.t, 60), s: str(g.s, 120), note: str(g.note, 300), heads: list(g.heads, 40).map((x) => str(x, 60)) };
+  }
+  const seen = new Set();
+  for (const v of body.items) {
+    if (!isObj(v) || typeof v.k !== 'string' || !KEY_RE.test(v.k) || seen.has(v.k)) return { error: 'bad_key' };
+    if (typeof v.g !== 'string' || !Object.hasOwn(out.groups, v.g)) return { error: 'bad_group' };
+    seen.add(v.k);
+    const o = { k: v.k, g: v.g, base: num(v.base), unit: str(v.unit, 8) };
+    for (const f of ['area', 'country', 'product', 'type']) o[f] = str(v[f], 60);
+    for (const f of ['summary', 'qnote', 'qextra']) o[f] = str(v[f], 300);
+    o.cards = list(v.cards, 40).map((c) => ({ ...pic(c), t: str(c && c.t, 120), role: str(c && c.role, 60), tag: str(c && c.tag, 40), effect: str(c && c.effect, 300), alt: str(c && c.alt, 500) }));
+    if (!o.cards.length) return { error: 'no_cards' };
+    o.questions = list(v.questions, 12).filter(isObj).map((q) => ({ t: str(q.t, 120), n: num(q.n) || 0, by: list(q.by, 40).filter((n) => Number.isInteger(n) && n >= 1 && n <= o.cards.length), part: q.part === true, alt: str(q.alt, 120) }));
+    const w = isObj(v.now) ? v.now : {};
+    o.now = { text: str(w.text), src: str(w.src, 120), date: str(w.date, 20), total: num(w.total), images: list(w.images, 20).map(pic) };
+    o.refs = list(v.refs, 12).map((x) => ({ ...pic(x), brand: str(x && x.brand, 80), n: x && Number.isInteger(x.n) ? x.n : null }));
+    if (isObj(v.feature)) o.feature = { ...pic(v.feature.img), t: str(v.feature.t, 120), effect: str(v.feature.effect, 300), note: str(v.feature.note, 300) };
+    o.checks = list(v.checks, 30).map((x) => str(x, 300)).filter(Boolean);
+    o.sources = [];
+    for (const x of list(v.sources, 20)) {
+      if (!isObj(x) || (x.url && !/^https?:\/\/[^\s]+$/i.test(String(x.url)))) return { error: 'bad_src_url' };
+      o.sources.push({ t: str(x.t, 300), s: str(x.s, 120), url: x.url ? String(x.url).slice(0, 2000) : '' });
+    }
+    if (err) return { error: err };
+    out.items.push(o);
+  }
+  return { proposals: out };
+}
+async function readProposals() {
+  const b = await load(PROPOSALS);
+  try { const v = b ? JSON.parse(b.toString('utf8')) : null; return isObj(v) && Array.isArray(v.items) ? v : { items: [] }; } catch (_) { return { items: [] }; }
 }
 
 // ── 화면용 가벼운 모양 (시안 JS 의 DB.items) ──
@@ -586,6 +642,29 @@ router.put('/api/v1/admin/competitors/patterns', gate, json, async (req, res) =>
   catch (e) { console.warn('[competitors] 반복 콘텐츠 저장 실패', clean(e)); return bad(res, 'store_failed', 502); }
   res.json({ ok: true, patterns: r.patterns.length });
 });
+// LG 갤러리 제안
+router.get('/api/v1/admin/competitors/proposals', gate, async (req, res) => res.json(await readProposals()));
+router.put('/api/v1/admin/competitors/proposals', gate, json, async (req, res) => {
+  const r = normProposals(req.body);
+  if (r.error) return bad(res, r.error);
+  try { await save(PROPOSALS, Buffer.from(JSON.stringify(r.proposals, null, 1)), 'application/json'); }
+  catch (e) { console.warn('[competitors] 갤러리 제안 저장 실패', clean(e)); return bad(res, 'store_failed', 502); }
+  res.json({ ok: true, items: r.proposals.items.length, cards: r.proposals.items.reduce((n, x) => n + x.cards.length, 0) });
+});
+router.get('/api/v1/admin/competitors/proposals/:k/zip', gate, async (req, res) => {
+  const it = (await readProposals()).items.find((x) => x.k === req.params.k);
+  if (!it) return bad(res, 'not_found', 404);
+  const zip = new (require('jszip'))(), pics = [...it.cards, ...(it.feature ? [it.feature] : [])];
+  for (const p of pics) {
+    const b = await load(imgRel(p.id, p.name, 'full'));
+    if (!b) return bad(res, 'image_missing', 502);   // 빠진 채로 내려주지 않는다
+    zip.file(`${p.name}.jpg`, b);
+  }
+  const alts = it.cards.filter((c) => c.alt).map((c) => `${c.name}.jpg\t${c.alt}`);
+  if (alts.length) zip.file('alt-text.txt', alts.join('\n') + '\n');
+  const buf = await zip.generateAsync({ type: 'nodebuffer', compression: 'STORE' });
+  res.set('Content-Disposition', `attachment; filename="lg-gallery-${it.k}.zip"`).type('application/zip').send(buf);
+});
 // 본문이 너무 크거나 JSON 이 깨졌을 때도 JSON 으로
 router.use(P, (err, req, res, next) => {
   if (!err) return next();
@@ -595,4 +674,4 @@ router.use(P, (err, req, res, next) => {
 });
 
 const _reset = () => { index = null; syncing = null; dimsCache.clear(); dimsLock.clear(); };
-module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, LEADS, KINDS, kindOf, vidName, VIDEO_MAX, jpegSize, sniff, _reset });
+module.exports = Object.assign(api, { router, tokenOk, PATH_RE, okId, baseName, buOf, groupOf, view, normalize, normInsights, normPatterns, normProposals, LEADS, KINDS, kindOf, vidName, VIDEO_MAX, jpegSize, sniff, _reset });
