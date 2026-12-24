@@ -790,7 +790,7 @@
   async function loadEdits() {
     if (!S.channel) return;
     try { S.edits = (await api('/api/v1/edits/list?channel=' + encodeURIComponent(S.channel))).edits || {}; } catch (_) { return; }
-    render(false);
+    if (S.data) render(false);   // 지난 업로드 · 링크로 연 작업은 파일을 읽지 않아 그릴 표가 없다 (2026-12-24 — 여기서 멈춰 Review 가 다시 받지 않았다)
   }
   const scroller = () => document.querySelector('.body') || document.scrollingElement;
   let edScroll = 0;   // 돌아왔을 때 보던 자리 그대로
@@ -813,9 +813,9 @@
     if (DW.row != null) $('dwX').focus({ preventScroll: true });
     else { $('edFrame').blur(); document.body.focus({ preventScroll: true }); }
     scroller().scrollTop = edScroll;
+    dispatchEvent(new Event('clia-edit-closed'));   // Review 목록이 바로 다시 받는다 (Fix = Build) — 아래를 기다리지 않는다 (2026-12-24)
     await loadEdits();   // 저장했으면 그 행에 '편집됨'
     scroller().scrollTop = edScroll;
-    dispatchEvent(new Event('clia-edit-closed'));   // Review 목록이 다시 받는다 (Fix = Build)
   }
   window.BulkEditor = { open: (src) => openEditor('', src) };   // Review [Fix N] → 빌더 Fix 모드 (bulk-review.js)
   window.addEventListener('message', (e) => { if (e.data && e.data.type === 'clia-edit-back' && e.source === $('edFrame').contentWindow) closeEditor(); });
