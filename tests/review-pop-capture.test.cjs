@@ -50,12 +50,70 @@ test('a saved capture shows at once, then the prepared view replaces it and keep
   const px = () => pg.evaluate(() => { const b = document.querySelector('#dkPopB'), c = b.querySelector('.dk-pop-crop'), raw = c.classList.contains('dk-pop-raw'); return (b.getBoundingClientRect().top - c.getBoundingClientRect().top) * 960 / c.clientWidth + (raw ? 0 : 300); });
   const at = await px();
   await pg.waitForFunction(() => true); await pg.waitForTimeout(1200);
+  assert.match(await pg.locator('#dkPop .dk-pop-sub').textContent(), /Lining up with the PDP…$/);
   assert.deepEqual(posts, [{ channel: 'shopee', force: true, keepShot: true }], 'asked once, and not to capture again');
   done = true;
   await pg.waitForSelector('#dkPop .dk-pop-crop:not(.dk-pop-raw)', { timeout: 10000 });
   await pg.waitForTimeout(300);
   assert.ok(Math.abs(await px() - at) < 8, `same place: ${at} → ${await px()}`);
   assert.deepEqual(errors, []);
+});
+
+test('resize: dragging the inner edge changes the width, keeps the PDP card and the next arrow clear, and the width is remembered', opt, async (t) => {
+  const { pg, errors } = await openRow(t, (v) => v);
+  await shown(pg, '#dkPop .dk-pop-crop img'); await pg.waitForTimeout(500);
+  const at = () => pg.evaluate(() => { const q = (s) => document.querySelector(s).getBoundingClientRect(); return { w: q('#dkPop').width, pop: q('#dkPop').left, card: q('.dk-card.dk-on .dk-ph').right, ar: [q('#dkNext').left, q('#dkNext').right] }; });
+  const drag = async (dx) => { const b = await pg.locator('#dkPop .dk-pop-rs').boundingBox(); await pg.mouse.move(b.x + 6, b.y + 300); await pg.mouse.down(); await pg.mouse.move(b.x + 6 + dx / 2, b.y + 300); await pg.mouse.move(b.x + 6 + dx, b.y + 300); await pg.mouse.up(); await pg.waitForTimeout(100); };
+  assert.equal((await at()).w, 400);
+  await drag(-120); let g = await at(); assert.ok(Math.abs(g.w - 520) <= 2, `wider: ${g.w}`); assert.ok(g.ar[1] <= g.pop, 'arrow is not covered');
+  await drag(-900); g = await at(); assert.ok(g.pop > g.card + 40 && g.ar[0] >= g.card && g.ar[1] <= g.pop, 'widest: card and arrow stay clear ' + JSON.stringify(g));
+  await drag(900); g = await at(); assert.equal(g.w, 280);
+  await pg.focus('#dkPop .dk-pop-rs'); const row = new URL(pg.url()).searchParams.get('row');
+  await pg.keyboard.press('ArrowLeft'); g = await at(); assert.equal(g.w, 320); assert.equal(new URL(pg.url()).searchParams.get('row'), row, 'the arrow keys on the handle do not change the product');
+  await pg.reload(); await pg.waitForSelector('#dkTools:not([hidden])'); await pg.click('#dkLgB'); await pg.waitForTimeout(600);
+  assert.equal((await at()).w, 320, 'remembered');
+  await pg.dblclick('#dkPop .dk-pop-rs'); assert.equal((await at()).w, 400, 'double click: back to the first width');
+  assert.deepEqual(errors, []);
+});
+
+test('scroll: the other side follows every notch, never backwards, and glides over a far step', opt, async (t) => {
+  // 이미지 2 · 3 · 4 가 lg.com 에서는 한 줄에 있는 것처럼 (같은 높이)
+  const { pg, errors } = await openRow(t, (v) => { if (v.data) v.data.align.anchors.forEach((a, k) => { if (k === 1 || k === 2) a.L = v.data.align.anchors[0].L; }); return v; });
+  await shown(pg, '#dkPop .dk-pop-crop img'); await pg.waitForTimeout(600);
+  await pg.evaluate(() => { const b = document.getElementById('dkPopB'), sc = document.querySelector('.dk-card.dk-on .dk-sc'); window.__l = []; const f = () => { window.__l.push([sc.scrollTop, b.scrollTop]); requestAnimationFrame(f); }; f(); });
+  const wheel = async (sel, dy, n) => {
+    const q = await pg.locator(sel).boundingBox(); await pg.mouse.move(q.x + q.width / 2, q.y + q.height / 2); await pg.evaluate(() => { window.__l = []; });
+    for (let k = 0; k < n; k++) { await pg.mouse.wheel(0, dy); await pg.waitForTimeout(40); } await pg.waitForTimeout(700);
+    return pg.evaluate((d) => { const l = window.__l, st = (c) => l.slice(1).map((x, k) => (x[c] - l[k][c]) * d); return { back: [0, 1].map((c) => st(c).filter((x) => x < -1).length), max: [0, 1].map((c) => Math.max(...st(c))), end: l[l.length - 1] }; }, Math.sign(dy));
+  };
+  const a = await wheel('.dk-card.dk-on .dk-sc', 120, 20); assert.deepEqual(a.back, [0, 0], 'card leads: ' + JSON.stringify(a)); assert.ok(a.end[1] > 300, 'popup followed');
+  const b = await wheel('#dkPopB', -120, 20); assert.deepEqual(b.back, [0, 0], 'popup leads: ' + JSON.stringify(b)); assert.ok(b.end[0] < a.end[0] - 300, 'card followed');
+  const c = await wheel('#dkPopB', 120, 12); assert.deepEqual(c.back, [0, 0]); assert.ok(c.max[0] < 400, 'no whole-section jump: ' + JSON.stringify(c));
+  assert.deepEqual(errors, []);
+});
+
+test('the viewer does not pull the card to an issue once the person has scrolled', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'bulk', 'bulk-check.js'), 'utf8');
+  assert.match(src, /const from = sc\.scrollTop;/);
+  assert.match(src, /if \(mark && Math\.abs\(sc\.scrollTop - from\) <= 2\) sc\.scrollTo\(/);
+});
+
+test('look-ahead: after this product is ready the next ones with a saved capture are prepared one at a time, without capturing', opt, async (t) => {
+  let first = null, saved = false, busy = 0; const seen = new Set();
+  // 첫 제품은 준비됨. 다음 제품들: 처음에는 서버에 캡처가 없음 → 두 번째 화면에서는 있음 (청하면 두 번 기다린 뒤 준비됨)
+  const mod = (v, n) => {
+    const s = v.product.slug; if (!first) first = s; if (s === first) return v;
+    if (!saved) { seen.add(s); return empty({ ...v, data: v.data || {} }, { state: 'ready', lgShot: null }); }
+    if (n > busy) { busy = n; return { ...v, state: 'pending', data: null, lgShot: RAW }; }
+    return empty({ ...v, data: v.data || {} }, { state: 'ready', lgShot: RAW });
+  };
+  const { pg, posts } = await openRow(t, mod);
+  await shown(pg, '#dkPop .dk-pop-crop img'); await pg.waitForTimeout(1500);
+  assert.ok(seen.size >= 2, 'looked at the next products'); assert.equal(posts.length, 0, 'no saved capture: nothing is asked, lg.com is not visited');
+  saved = true;
+  await pg.click('#dkLgB'); await pg.click('#dkLgB'); await pg.waitForTimeout(800);
+  assert.equal(posts.length, 1, 'one at a time'); assert.equal(posts[0].keepShot, true);
+  await pg.waitForTimeout(5000); assert.equal(posts.length, 2, 'then the next one');
 });
 
 test('no capture yet: says it is capturing, then shows it', opt, async (t) => {
