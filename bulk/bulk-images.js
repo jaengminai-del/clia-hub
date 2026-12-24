@@ -4,15 +4,15 @@
    창 크기는 무엇을 골라도 같다: 표시 줄 · 알림 두 줄의 자리를 처음부터 비워 둔다 */
 (function () {
   const TX = {
-    en: { btn: 'Choose images', title: 'Choose images for Shopee', sub: 'Click an image to take it out. The next image takes its place.', count: (n, m) => `${n} of ${m} images in Excel`, cancel: 'Cancel', save: 'Save', saving: 'Saving…', out: 'Taken out', over: 'Not in Excel', now: 'Now in Excel',
+    en: { btn: 'Choose images', title: 'Choose images for Shopee', sub: 'Checked images go into Excel. Uncheck one and the next image is checked in its place.', count: (n, m) => `${n} of ${m} images in Excel`, cancel: 'Cancel', save: 'Save', saving: 'Saving…', out: 'Taken out', over: 'Not in Excel', now: 'Now in Excel',
       next: (n) => `This part continues in image\u00a0${n}`, prev: (n) => `This part starts in image\u00a0${n}`, both: (a, b) => `Part of images ${a} and ${b}`, saved: 'Images saved. Review this product again.', err: 'Could not save. Try again.', changed: 'The images changed. Close this window and open it again.', busy: 'This product is being prepared. Try again soon.', head: 'Images chosen for Shopee', took: (a) => `Taken out: image ${a.join(', ')}`, img: (n) => `Image ${n}` },
-    ko: { btn: '이미지 고르기', title: 'Shopee에 넣을 이미지 고르기', sub: '뺄 이미지를 누르세요. 다음 이미지가 그 자리에 들어와요.', count: (n, m) => `Excel에 ${m}장 중 ${n}장`, cancel: '취소', save: '저장', saving: '저장 중…', out: '뺌', over: 'Excel에 없음', now: '새로 들어감',
+    ko: { btn: '이미지 고르기', title: 'Shopee에 넣을 이미지 고르기', sub: '체크된 이미지가 Excel에 들어가요. 하나를 빼면 다음 이미지가 대신 체크돼요.', count: (n, m) => `Excel에 ${m}장 중 ${n}장`, cancel: '취소', save: '저장', saving: '저장 중…', out: '뺌', over: 'Excel에 없음', now: '새로 들어감',
       next: (n) => `이 부분은 ${n}번 이미지로 이어져요`, prev: (n) => `이 부분은 ${n}번 이미지에서 시작해요`, both: (a, b) => `${a}번 · ${b}번 이미지와 이어져요`, saved: '이미지를 저장했어요. 이 제품을 다시 검토하세요.', err: '저장하지 못했어요. 다시 시도하세요.', changed: '이미지가 바뀌었어요. 창을 닫고 다시 여세요.', busy: '이 제품을 준비 중이에요. 잠시 뒤 다시 시도하세요.', head: 'Shopee에 넣을 이미지를 골랐어요', took: (a) => `뺀 이미지: ${a.join(', ')}번`, img: (n) => `이미지 ${n}` },
-    th: { btn: 'เลือกรูป', title: 'เลือกรูปสำหรับ Shopee', sub: 'คลิกรูปที่ต้องการเอาออก รูปถัดไปจะเข้ามาแทน', count: (n, m) => `อยู่ใน Excel ${n} จาก ${m} รูป`, cancel: 'ยกเลิก', save: 'บันทึก', saving: 'กำลังบันทึก…', out: 'เอาออกแล้ว', over: 'ไม่อยู่ใน Excel', now: 'เข้า Excel แล้ว',
+    th: { btn: 'เลือกรูป', title: 'เลือกรูปสำหรับ Shopee', sub: 'รูปที่ติ๊กไว้จะอยู่ใน Excel เมื่อเอาออกหนึ่งรูป รูปถัดไปจะถูกติ๊กแทน', count: (n, m) => `อยู่ใน Excel ${n} จาก ${m} รูป`, cancel: 'ยกเลิก', save: 'บันทึก', saving: 'กำลังบันทึก…', out: 'เอาออกแล้ว', over: 'ไม่อยู่ใน Excel', now: 'เข้า Excel แล้ว',
       next: (n) => `ส่วนนี้ต่อในรูปที่ ${n}`, prev: (n) => `ส่วนนี้เริ่มในรูปที่ ${n}`, both: (a, b) => `ต่อเนื่องกับรูปที่ ${a} และ ${b}`, saved: 'บันทึกรูปแล้ว โปรดตรวจสินค้านี้อีกครั้ง', err: 'บันทึกไม่ได้ ลองอีกครั้ง', changed: 'รูปเปลี่ยนไปแล้ว ปิดหน้าต่างนี้แล้วเปิดใหม่', busy: 'กำลังเตรียมสินค้านี้ ลองอีกครั้งในอีกสักครู่', head: 'เลือกรูปสำหรับ Shopee แล้ว', took: (a) => `เอาออก: รูปที่ ${a.join(', ')}`, img: (n) => `รูปที่ ${n}` },
-    de: { btn: 'Bilder auswählen', title: 'Bilder für Shopee auswählen', sub: 'Klicken Sie auf ein Bild, um es zu entfernen. Das nächste Bild rückt nach.', count: (n, m) => `${n} von ${m} Bildern in Excel`, cancel: 'Abbrechen', save: 'Speichern', saving: 'Wird gespeichert…', out: 'Entfernt', over: 'Nicht in Excel', now: 'Jetzt in Excel',
+    de: { btn: 'Bilder auswählen', title: 'Bilder für Shopee auswählen', sub: 'Markierte Bilder kommen in die Excel-Datei. Wenn Sie eins abwählen, wird das nächste Bild markiert.', count: (n, m) => `${n} von ${m} Bildern in Excel`, cancel: 'Abbrechen', save: 'Speichern', saving: 'Wird gespeichert…', out: 'Entfernt', over: 'Nicht in Excel', now: 'Jetzt in Excel',
       next: (n) => `Geht in Bild ${n} weiter`, prev: (n) => `Beginnt in Bild ${n}`, both: (a, b) => `Gehört zu Bild ${a} und ${b}`, saved: 'Bilder gespeichert. Bitte dieses Produkt erneut prüfen.', err: 'Speichern nicht möglich. Bitte erneut versuchen.', changed: 'Die Bilder haben sich geändert. Bitte das Fenster schließen und neu öffnen.', busy: 'Dieses Produkt wird vorbereitet. Bitte gleich erneut versuchen.', head: 'Bilder für Shopee ausgewählt', took: (a) => `Entfernt: Bild ${a.join(', ')}`, img: (n) => `Bild ${n}` },
-    ar: { btn: 'اختيار الصور', title: 'اختيار صور Shopee', sub: 'انقر على صورة لإزالتها، وستحل الصورة التالية محلها.', count: (n, m) => `${n} من ${m} صورة في Excel`, cancel: 'إلغاء', save: 'حفظ', saving: 'جارٍ الحفظ…', out: 'أُزيلت', over: 'ليست في Excel', now: 'أصبحت في Excel',
+    ar: { btn: 'اختيار الصور', title: 'اختيار صور Shopee', sub: 'الصور المحددة تدخل في Excel. عند إلغاء تحديد صورة، تُحدَّد الصورة التالية بدلاً منها.', count: (n, m) => `${n} من ${m} صورة في Excel`, cancel: 'إلغاء', save: 'حفظ', saving: 'جارٍ الحفظ…', out: 'أُزيلت', over: 'ليست في Excel', now: 'أصبحت في Excel',
       next: (n) => `يتابع هذا الجزء في الصورة ${n}`, prev: (n) => `يبدأ هذا الجزء في الصورة ${n}`, both: (a, b) => `مرتبط بالصورتين ${a} و${b}`, saved: 'حُفظت الصور. راجع هذا المنتج مرة أخرى.', err: 'تعذّر الحفظ. حاول مرة أخرى.', changed: 'تغيّرت الصور. أغلق هذه النافذة وافتحها من جديد.', busy: 'يجري تجهيز هذا المنتج. حاول بعد قليل.', head: 'تم اختيار صور Shopee', took: (a) => `أُزيلت: الصورة ${a.join('، ')}`, img: (n) => `الصورة ${n}` },
   };
   const tx = (L) => TX[L] || TX.en;
@@ -32,7 +32,7 @@
     let out = [...first], info = null, busy = false, back = document.activeElement;
     const w = document.createElement('div'); w.id = 'biWin'; w.className = 'clia-modal';
     w.innerHTML = `<div class="clia-modal-box bi-box" role="dialog" aria-modal="true" aria-labelledby="biT"><div class="bi-h"><div><h3 id="biT">${e(T.title)}</h3><p>${e(T.sub)}</p></div><span class="bi-n" aria-live="polite"></span><button type="button" class="clia-btn" data-b="x">${e(T.cancel)}</button><button type="button" class="clia-btn primary" data-b="ok">${e(T.save)}</button></div>`
-      + `<p class="bi-e" role="alert"></p><div class="bi-g">${ims.map((x) => `<button type="button" class="bi-c" data-n="${x.n}"><span class="bi-i"><img src="${e(o.small(x.src))}" alt="${e(T.img(x.n))}" decoding="async"></span><span class="bi-t"><b>${x.n}</b><span></span></span><span class="bi-w"></span></button>`).join('')}</div></div>`;
+      + `<p class="bi-e" role="alert"></p><div class="bi-g">${ims.map((x) => `<button type="button" class="bi-c" data-n="${x.n}"><span class="bi-i"><img src="${e(o.small(x.src))}" alt="${e(T.img(x.n))}" decoding="async"><i class="bi-k" aria-hidden="true"></i></span><span class="bi-t"><b>${x.n}</b><span></span></span><span class="bi-w"></span></button>`).join('')}</div></div>`;
     document.body.appendChild(w);
     const q = (s) => w.querySelector(s), okB = q('[data-b="ok"]'), errEl = q('.bi-e');
     const max = () => (info ? info.max : Math.min(12, ims.length));
@@ -40,7 +40,7 @@
       const inN = ims.map((x) => x.n).filter((n) => !out.includes(n)), use = new Set(inN.slice(0, max())), links = new Set(info ? info.links : []);
       for (const b of w.querySelectorAll('.bi-c')) {
         const n = +b.dataset.n, off = out.includes(n), over = !off && !use.has(n), fresh = use.has(n) && n > max();
-        b.classList.toggle('off', off || over); b.classList.toggle('new', fresh);
+        b.classList.toggle('on', use.has(n)); b.classList.toggle('off', off || over); b.classList.toggle('new', fresh);
         b.setAttribute('aria-pressed', String(use.has(n))); b.disabled = busy || over || (!off && inN.length < 2);
         b.querySelector('.bi-t span').textContent = off ? T.out : over ? T.over : fresh ? T.now : '';
         const p = off && links.has(n - 1) && use.has(n - 1), x = off && links.has(n) && use.has(n + 1);

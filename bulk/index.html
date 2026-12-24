@@ -644,7 +644,9 @@ button.eb { cursor: pointer; }
 .bi-box .bi-e { min-height: 20px; margin: 4px 0; font-size: 13px; line-height: 20px; color: var(--clia-warn); }
 .bi-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px; }
 .bi-c { min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; } .bi-c:disabled { cursor: default; }
-.bi-i { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 224px; padding: 1px; border: 1px solid var(--clia-gray-300); border-radius: 8px; overflow: hidden; background: #fff; } .bi-i img { display: block; max-width: 100%; max-height: 100%; }
+.bi-k { position: absolute; top: 8px; inset-inline-end: 8px; box-sizing: border-box; width: 24px; height: 24px; border: 2px solid var(--clia-gray-500, #8a8a8a); border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #fff; }
+.bi-c.on .bi-k { border-color: var(--clia-ok); background: var(--clia-ok); } .bi-c.on .bi-k::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.bi-i { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 224px; padding: 1px; border: 1px solid var(--clia-gray-300); border-radius: 8px; overflow: hidden; background: #fff; } .bi-i img { display: block; max-width: 100%; max-height: 100%; }
 .bi-c:hover:not(:disabled) .bi-i { border-color: var(--clia-gray-900); } .bi-c.off .bi-i { padding: 0; border: 2px dashed var(--clia-heritage); } .bi-c.off img { opacity: .35; } .bi-c.new .bi-i { padding: 0; border: 2px solid var(--clia-ok); }
 .bi-t { display: flex; gap: 6px; height: 20px; margin-top: 6px; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; } .bi-c.off .bi-t span { color: var(--clia-heritage); font-weight: 700; } .bi-c.new .bi-t span { color: var(--clia-ok); font-weight: 700; }
 .bi-w { display: block; height: 32px; font-size: 12px; line-height: 16px; color: var(--clia-warn); overflow: hidden; }
