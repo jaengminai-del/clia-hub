@@ -19,7 +19,7 @@ const { isImgLine, TEXT_MAX } = require('./bulk-shopee');
 
 const MAX = 20000, MANY = 1000;
 const tidy = (s) => String(s == null ? '' : s).replace(/\r\n?/g, '\n').split('\n').filter((l) => !isImgLine(l)).join('\n').replace(/\s+$/, '');
-const crawled = () => Object.values(require('./bulk-catalog').productIndex().products).filter((p) => p.country === 'sg' && !p.gone);
+const crawled = () => Object.values(require('./bulk-catalog').productIndex().products).filter((p) => p.country === 'sg' && !p.gone && !p.failed && !p.part);   // 실패한 크롤 · 부품은 대상이 아니다 (2026-12-24)
 function find(slug) {
   const hit = () => crawled().find((p) => p.slug === slug);
   const p = hit(); if (p) return p;

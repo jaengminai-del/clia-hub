@@ -267,7 +267,7 @@ async function lgVisibilitySweep() {   // 이미 준비한 제품 (시작할 때
   let n = 0;
   try {
     const idx = require('./bulk-catalog').productIndex();
-    for (const p of Object.values(idx.products).filter((x) => PREWARM_COUNTRIES.has(x.country) && !x.gone)) {
+    for (const p of Object.values(idx.products).filter((x) => !x.failed && PREWARM_COUNTRIES.has(x.country) && !x.gone)) {
       const rec = readJson(fileOf(p.slug, 'shopee'));
       if (rec && rec.shot && rec.source === 'crawl' && await lgVisibilityCheck(p.slug, rec).catch(() => false)) n++;
     }
@@ -552,7 +552,7 @@ function upgradeCandidates() {
   const lgNoFeature = (x) => !!lgNoFeatureOf(x.p.slug) || !!(x.rec.align && (x.rec.align.images || 0) >= 3 && (x.rec.align.matched || 0) / x.rec.align.images < 0.1);
   //   정상 제품 중 오늘 컴포넌트 기록으로 다시 찍었지만 전체 화면 캡처(full_page)로 찍은 것은 정상 제품 다음 — 한 화면씩 찍어 붙여 다시
   const rank = (x) => (!x.rec.shot ? 0 : lgNoFeature(x) ? 3 : x.rec.align && x.rec.align.mode === 'component' ? 2 : 1);
-  return Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country) && !p.gone).sort((a, b) => b.crawled_at - a.crawled_at)
+  return Object.values(idx.products).filter((p) => !p.failed && PREWARM_COUNTRIES.has(p.country) && !p.gone).sort((a, b) => b.crawled_at - a.crawled_at)
     .map((p) => ({ p, ...prepState(p.slug, 'shopee', p) }))
     // 컴포넌트 기록이 없는 캡처(2026-11-25 이전) · 캡처를 못 한 것 (lg.com 에 페이지가 없는 것은 빼고)
     .filter(({ state, rec }) => state === 'ready' && rec && !isGoneRec(rec) && !(rec.shot && rec.align && rec.align.mode === 'component' && rec.align.stitched))
@@ -583,7 +583,7 @@ function prewarm() {
   try {
     const idx = require('./bulk-catalog').productIndex();
     // lg.com 에서 사라진 제품 (lg-gone.js)은 준비 · 캡처 확인을 다시 하지 않는다. 예전 캡처 판정(제품 페이지 없음)만 있는 제품은 여기서 표시를 남긴다
-    const ps = Object.values(idx.products).filter((p) => PREWARM_COUNTRIES.has(p.country) && !p.gone && !markCaptureGone(p)).sort((a, b) => b.crawled_at - a.crawled_at);
+    const ps = Object.values(idx.products).filter((p) => !p.failed && PREWARM_COUNTRIES.has(p.country) && !p.gone && !markCaptureGone(p)).sort((a, b) => b.crawled_at - a.crawled_at);
     for (const p of ps) for (const ch of CHANNELS) {
       const j = jobs.get(`${p.slug}|${ch}`);
       // 실패한 준비는 6시간 뒤 다시 — 단, 일시 오류(프로세스 · 스레드 부족, 브라우저 충돌, 연결)는 5분 뒤 (2026-11-24 운영: EAGAIN · KeyboardInterrupt)
@@ -714,9 +714,9 @@ router.get('/api/v1/review/list', (req, res) => {
   const country = String(req.query.country || '').toLowerCase();
   const all = Object.values(idx.products);
   const countries = {};
-  for (const p of all) if (!p.gone) countries[p.country] = (countries[p.country] || 0) + 1;
+  for (const p of all) if (!p.gone && !p.failed) countries[p.country] = (countries[p.country] || 0) + 1;
   // lg.com 에서 사라진 제품은 목록에서 빼고 수만 (화면 안내 — lg-gone.js, 2026-12-19)
-  const inCountryAll = all.filter((p) => !country || p.country === country);
+  const inCountryAll = all.filter((p) => !p.failed && (!country || p.country === country));   // 실패한 크롤은 검토할 것이 없다 (2026-12-24)
   const inCountry = inCountryAll.filter((p) => !p.gone), gone = inCountryAll.length - inCountry.length;
   const shown = req.query.all ? inCountry : inCountry.filter(reviewVisible);
   const products = shown.map((p) => {
