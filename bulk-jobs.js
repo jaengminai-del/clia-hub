@@ -622,6 +622,7 @@ function reviewGallery(slug) {
 }
 async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
   // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
+  await store.pullProduct(require('./crawler-routes').slugify(url));   // 재배포 직후: 작업은 열려도 이 제품의 큰 파일은 아직일 수 있다 (2026-12-24)
   const t0 = Date.now(), T = {};   // 단계별 시간 (2026-12-15) — [bulk-timing] 한 줄. 결과에는 영향 없음
   // SG (2026-12-17, 스테이징): Lazada · TikTok 상단 글 = Human written + AI generated — pdp-top.js. Shopee SG 는 원래 설명 글을 그대로 두므로 붙이지 않는다 (opt.base)
   const summaryP = /lg\.com\/(th|sg)\//i.test(url) && typeof opt.base !== 'string' ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })).finally(() => { T.summary = Date.now() - t0; }) : null;
@@ -922,6 +923,7 @@ const bundleKey = (it) => crypto.createHash('sha1').update(it.bundle.map((x) => 
 // 제작 기록에 같이 남기기 (1b, production/hooks.js — PRODUCTION_RECORD=1 일 때만, 읽는 화면 없음 · 결과 변화 없음)
 const noteRow = (j, it, text, err) => { for (const x of [].concat(it)) require('./production/hooks').bulk(j, x, { bundleKey: x.bundle ? bundleKey(x) : '', text, err }); };
 async function contentForBundle(channel, it, title, opt = {}) {
+  await Promise.all(it.bundle.map((x) => (x.slug ? store.pullProduct(x.slug) : null)));   // 재배포 직후 (contentFor 와 같다)
   const dir = opt.check ? fs.mkdtempSync(path.join(os.tmpdir(), 'clia-check-bundle-')) : path.join(DIR, 'bundles', bundleKey(it));
   const spec = { title: title || it.model, components: it.bundle.map((x) => ({ model: x.model || '', url: x.url, slug: x.slug })) };
   const outputName = opt.check ? 'check-content.html' : 'content.html';
@@ -1834,6 +1836,7 @@ async function fixPdp(j, row) {
   const state = fixState(u), it = u[0];
   if (state === 'pending') return { status: 409, error: 'not change-requested', code: 'not_requested' };
   if (it.bundle) return { status: 409, error: 'edit bundles in Review', code: 'bundle' };
+  await store.pullProduct(it.slug);
   const dir = require('./edits').productDir(it.url);
   if (!dir) return { status: 404, error: 'product not crawled' };
   const mirror = readJson(path.join(dir, 'mirror.json')), qa = readJson(path.join(dir, 'qa_report.json'));
