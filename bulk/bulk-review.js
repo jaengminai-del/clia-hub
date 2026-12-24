@@ -62,11 +62,11 @@
   Object.assign(TR.de, { annC: 'Kommentar', annEdit: 'Bearbeiten', annDel: 'Löschen', annRes: 'Erledigt', annCount: (n) => (n === 1 ? '1 Notiz' : `${n} Notizen`) });
   Object.assign(TR.ar, { annC: 'تعليق', annEdit: 'تعديل', annDel: 'حذف', annRes: 'تم الحل', annCount: (n) => `${n} ملاحظة` });
   // BU · 제품군 목록 (2026-12-08)
-  Object.assign(TR.en, { reviewedL: 'Reviewed', leftN: (n) => `${n} left`, leftOf: (n, N) => `${n} left of ${N}`, navL: 'Product groups' });
-  Object.assign(TR.th, { reviewedL: 'ตรวจแล้ว', leftN: (n) => `เหลือ ${n}`, leftOf: (n, N) => `เหลือ ${n} จาก ${N}`, navL: 'กลุ่มสินค้า' });
-  Object.assign(TR.ko, { reviewedL: '검토', leftN: (n) => `${n}개 남음`, leftOf: (n, N) => `${N}개 중 ${n}개 남음`, navL: '제품군' });
-  Object.assign(TR.de, { reviewedL: 'Geprüft', leftN: (n) => `${n} offen`, leftOf: (n, N) => `${n} von ${N} offen`, navL: 'Produktgruppen' });
-  Object.assign(TR.ar, { reviewedL: 'تمت المراجعة', leftN: (n) => `متبقٍ ${n}`, leftOf: (n, N) => `متبقٍ ${n} من ${N}`, navL: 'مجموعات المنتجات' });
+  Object.assign(TR.en, { reviewedL: 'Reviewed', leftN: (n) => `${n} left`, leftOf: (n, N) => `${n} left of ${N}`, navL: 'Product groups', noType: 'Type not set' });
+  Object.assign(TR.th, { reviewedL: 'ตรวจแล้ว', leftN: (n) => `เหลือ ${n}`, leftOf: (n, N) => `เหลือ ${n} จาก ${N}`, navL: 'กลุ่มสินค้า', noType: 'ไม่ระบุประเภท' });
+  Object.assign(TR.ko, { reviewedL: '검토', leftN: (n) => `${n}개 남음`, leftOf: (n, N) => `${N}개 중 ${n}개 남음`, navL: '제품군', noType: '세부 분류 없음' });
+  Object.assign(TR.de, { reviewedL: 'Geprüft', leftN: (n) => `${n} offen`, leftOf: (n, N) => `${n} von ${N} offen`, navL: 'Produktgruppen', noType: 'Kein Typ angegeben' });
+  Object.assign(TR.ar, { reviewedL: 'تمت المراجعة', leftN: (n) => `متبقٍ ${n}`, leftOf: (n, N) => `متبقٍ ${n} من ${N}`, navL: 'مجموعات المنتجات', noType: 'النوع غير محدد' });
   // Fix = Build (2026-12-08): 위 줄 [Next] (2026-12-09 — 'Fix N' → Next, 다음 단계 Fix 빌더로) · [Review complete] · 승인된 것만 받기 · 'Fixed' 칩
   Object.assign(TR.en, { stFixed: 'Fixed', next: 'Next', rvDone: 'Review complete', dlApproved: (n) => `Download approved (${n})` });
   Object.assign(TR.th, { stFixed: 'แก้แล้ว', next: 'ถัดไป', rvDone: 'ตรวจเสร็จแล้ว', dlApproved: (n) => `ดาวน์โหลดที่อนุมัติ (${n})` });
@@ -173,12 +173,16 @@
   // BU · 제품군 고르기 (2026-12-08): 주소 ?bu=ms,hs (그 BU 전부) · ?grp=tv,monitor (제품군) — 둘 다 없으면 전체.
   //   제품군 열쇠는 소문자 이름, 'Other' 는 BU 마다 따로 (ms-other). 이 작업에 없는 열쇠는 무시하고, 남는 것이 없으면 전체
   const gid = (dv, grp) => (!grp || grp === 'Other' ? `${String(dv || 'x').toLowerCase()}-other` : grp.toLowerCase());
-  const gidOf = (u) => gid(u[0].dv, u[0].grp);
+  // LG.com 분류 (2026-12-24 장혁 — lg-taxonomy.js 의 tax = [제품군, 세부]): 본부 > 제품군 > 세부. 고른 것은 늘 맨 아래 줄의 열쇠로 들고 있는다
+  //   ?grp=washer-dryer (제품군 전부) · washer-dryer.twin-tub (세부 하나) · washer-dryer.- (세부 없음). 분류를 모르는 제품은 예전 제품군 열쇠
+  const tkey = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+  const topOf = (u) => (u[0].tax ? tkey(u[0].tax[0]) : gid(u[0].dv, u[0].grp));
+  const gidOf = (u) => (u[0].tax ? `${topOf(u)}.${tkey(u[0].tax[1]) || '-'}` : topOf(u));
   const splitQ = (v) => new Set(String(v || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean));
   function selOf(st, units) {
     const bus = splitQ(st.bu), gs = splitQ(st.grp);
     if (!bus.size && !gs.size) return null;
-    const sel = new Set(units.filter((u) => bus.has(String(u[0].dv || '').toLowerCase()) || gs.has(gidOf(u))).map(gidOf));
+    const sel = new Set(units.filter((u) => bus.has(String(u[0].dv || '').toLowerCase()) || gs.has(gidOf(u)) || gs.has(topOf(u)) || gs.has(gid(u[0].dv, u[0].grp))).map(gidOf));   // 예전 주소(?grp=washer)도 그대로 열린다
     return sel.size ? sel : null;
   }
   const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '', mk: grp() ? mksOf(st.mk, K().ctx().units) : null, tag: ['diff', 'cut', 'old'].includes(st.tag) ? st.tag : '' }; };
@@ -697,26 +701,34 @@
     const barH = (t) => `<span class="ck-bar rv-pb">${[['a', 'rv-pa'], ['c', 'rv-pc'], ['r', 'rv-pr']].map(([x, c]) => `<i class="${c}" style="width:${t.N ? (t[x] / t.N * 100).toFixed(2) : 0}%"></i>`).join('')}</span>`;
     function treeOf(units) {
       const by = new Map();
-      for (const u of units) { const dv = u[0].dv || '', g = gidOf(u); if (!by.has(dv)) by.set(dv, new Map()); const m = by.get(dv); if (!m.has(g)) m.set(g, { gid: g, grp: u[0].grp || 'Other', units: [] }); m.get(g).units.push(u); }
+      for (const u of units) { const dv = u[0].dv || '', g = gidOf(u); if (!by.has(dv)) by.set(dv, new Map()); const m = by.get(dv); const top = topOf(u);
+        if (!m.has(top)) m.set(top, { gid: top, name: u[0].tax ? u[0].tax[0] : k.grpName(u[0].grp || 'Other'), grps: new Set(), units: [], types: new Map() });
+        const G = m.get(top); G.grps.add(u[0].grp || 'Other'); G.units.push(u);
+        if (!G.types.has(g)) G.types.set(g, { gid: g, name: (u[0].tax && u[0].tax[1]) || '', units: [] }); G.types.get(g).units.push(u); }
       const ord = k.GORDER, bus = [...ord.map(([dv]) => dv), ...[...by.keys()].filter((dv) => !ord.some(([d]) => d === dv))].filter((dv) => by.has(dv));
       return bus.map((dv) => { const gs = (ord.find(([d]) => d === dv) || [dv, []])[1];
-        return { dv, groups: [...by.get(dv).values()].sort((a, b) => ((gs.indexOf(a.grp) + 1) || 99) - ((gs.indexOf(b.grp) + 1) || 99) || a.grp.localeCompare(b.grp)) }; });
+        const at = (g) => Math.min(...[...g.grps].map((x) => gs.indexOf(x) + 1 || 99));
+        const groups = [...by.get(dv).values()].sort((a, b) => at(a) - at(b) || a.name.localeCompare(b.name));
+        for (const g of groups) { g.types = [...g.types.values()].sort((a, b) => !a.name - !b.name || a.name.localeCompare(b.name)); g.ids = g.types.map((x) => x.gid); }   // 세부 없음은 맨 아래
+        return { dv, groups, ids: groups.flatMap((g) => g.ids) }; });
     }
+    const allIn = (x, sel) => x.ids.every((i) => sel.has(i)), someIn = (x, sel) => x.ids.some((i) => sel.has(i));
     const buName = (dv) => dv || k.grpName('Other');
     function labelOf(tree, sel) {
       if (!sel) return T.stAll;
-      const parts = tree.flatMap((b) => (b.groups.every((g) => sel.has(g.gid)) ? [buName(b.dv)] : b.groups.filter((g) => sel.has(g.gid)).map((g) => k.grpName(g.grp))));
+      const parts = tree.flatMap((b) => (allIn(b, sel) ? [buName(b.dv)] : b.groups.flatMap((g) => (allIn(g, sel) ? [g.name] : g.types.filter((x) => sel.has(x.gid)).map((x) => x.name || `${g.name} (${T.noType})`)))));
       return parts.length > 3 ? `${parts.slice(0, 2).join(' · ')} +${parts.length - 2}` : parts.join(' · ');
     }
     // 고른 것 → 주소: 다 고른 BU 는 bu, 나머지는 grp. 전부(또는 없음)면 둘 다 지움
     function setSel(tree, sel) {
-      const all = tree.flatMap((b) => b.groups.map((g) => g.gid));
+      const all = tree.flatMap((b) => b.ids);
       if (!sel || !sel.size || all.every((x) => sel.has(x))) return BulkNav.patch({ bu: null, grp: null }, false);
       const bu = [], grp = [];
-      for (const b of tree) { if (b.dv && b.groups.every((g) => sel.has(g.gid))) bu.push(b.dv.toLowerCase()); else grp.push(...b.groups.filter((g) => sel.has(g.gid)).map((g) => g.gid)); }
+      for (const b of tree) { if (b.dv && allIn(b, sel)) bu.push(b.dv.toLowerCase()); else for (const g of b.groups) { if (allIn(g, sel)) grp.push(g.gid); else grp.push(...g.ids.filter((x) => sel.has(x))); } }
       BulkNav.patch({ bu: bu.join(',') || null, grp: grp.join(',') || null }, false);
     }
-    let navTree = [];
+    let navTree = []; const opened = new Set();   // 세부를 펼친 제품군
+    const keepOpen = (id) => { const g = navTree.flatMap((b) => b.groups).find((x) => x.ids.includes(id)); if (g) opened.add(g.gid); };   // 세부를 고르는 중에는 접히지 않는다 (마지막 하나까지 고르면 '일부 선택'이 풀려 접혔다)
     function paintNav(C2, F2) {
       const nav = byId('rvNav'); if (!nav) return;
       const sel = F2.sel;
@@ -725,11 +737,15 @@
       const row = (cls, t, cb, name) => `<div class="rv-tr ${cls}${t && t.N && !t.left ? ' rv-done' : ''}">${cb}${name}${t ? num(t) + barH(t) : ''}</div>`;
       const body = row('rv-all' + (sel ? '' : ' on'), null, '', `<button type="button" class="rv-nm" data-pick="">${e(T.stAll)}</button>`)
         + tree.map((b) => {
-          const n = b.groups.filter((g) => sel && sel.has(g.gid)).length, bt = tally(b.groups.flatMap((g) => g.units)), shut = folded.has(b.dv);
-          const bcb = `<input type="checkbox" data-bu="${e(b.dv)}" aria-label="${e(buName(b.dv))}"${n && n === b.groups.length ? ' checked' : ''} data-mixed="${n && n < b.groups.length ? 1 : ''}">`;
+          const n = !!sel && someIn(b, sel), full = n && allIn(b, sel), bt = tally(b.groups.flatMap((g) => g.units)), shut = folded.has(b.dv);
+          const bcb = `<input type="checkbox" data-bu="${e(b.dv)}" aria-label="${e(buName(b.dv))}"${full ? ' checked' : ''} data-mixed="${n && !full ? 1 : ''}">`;
           return `<div class="rv-bu${shut ? ' closed' : ''}">${row('rv-bur', bt, bcb, `<span class="rv-nmc"><button type="button" class="rv-nm" data-pick="bu:${e(b.dv)}">${e(buName(b.dv))}</button><button type="button" class="ck-fold" data-fold="${e(b.dv)}" aria-expanded="${!shut}" aria-label="${e(buName(b.dv))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></span>`)}`
-            + b.groups.map((g) => { const on = !!(sel && sel.has(g.gid)), nm = k.grpName(g.grp);
-              return row('rv-gr' + (on ? ' on' : ''), tally(g.units), `<input type="checkbox" data-g="${e(g.gid)}" aria-label="${e(nm)}"${on ? ' checked' : ''}>`, `<button type="button" class="rv-nm" data-pick="g:${e(g.gid)}">${e(nm)}</button>`); }).join('') + '</div>';
+            + b.groups.map((g) => { const some = !!sel && someIn(g, sel), on = some && allIn(g, sel), nm = g.name, sub = g.types.length > 1, open = sub && (opened.has(g.gid) || (some && !on));   // 세부 하나만 골랐으면 늘 펼쳐 보인다
+              const nameB = `<button type="button" class="rv-nm" data-pick="g:${e(g.gid)}">${e(nm)}</button>`;
+              return row('rv-gr' + (on ? ' on' : ''), tally(g.units), `<input type="checkbox" data-g="${e(g.gid)}" aria-label="${e(nm)}"${on ? ' checked' : ''} data-mixed="${some && !on ? 1 : ''}">`,
+                sub ? `<span class="rv-nmc">${nameB}<button type="button" class="ck-fold${open ? '' : ' shut'}" data-sub="${e(g.gid)}" aria-expanded="${open}" aria-label="${e(nm)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></span>` : nameB)
+                + (open ? g.types.map((x) => { const tn = x.name || T.noType, ton = !!sel && sel.has(x.gid);
+                  return row('rv-ty' + (ton ? ' on' : ''), tally(x.units), `<input type="checkbox" data-t="${e(x.gid)}" aria-label="${e(tn)}"${ton ? ' checked' : ''}>`, `<button type="button" class="rv-nm" data-pick="t:${e(x.gid)}">${e(tn)}</button>`); }).join('') : ''); }).join('') + '</div>';
         }).join('');
       // 통합: 둘 다 · Shopee만 · Lazada만 (2026-12-24 장혁님) — 이름 = 그것만 · 체크 = 여러 개. 수 = 고른 제품군 안의 제품 · 아직 없는 곳은 더하기
       const inG = C2.units.filter((u) => stateOf(u) !== 'none' && (!sel || sel.has(gidOf(u)))), mkT = (n) => `<span class="rv-nl">${n}</span>`;
@@ -740,7 +756,7 @@
       const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>${mks}
         <details class="rv-dd"${nav._open ? ' open' : ''}><summary class="rv-fam">${e(label)}</summary><div class="rv-tree">${body}</div></details>`;
       if (nav._h !== html) {
-        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'bu', 'fold', 'pick', 'mk', 'mkc'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
+        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 't', 'sub', 'bu', 'fold', 'pick', 'mk', 'mkc'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
         nav._h = html; nav.innerHTML = html;
         nav.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
         if (fk) { const n = nav.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
@@ -761,8 +777,9 @@
     byId('rvNav').addEventListener('change', (ev) => {
       if (ev.target.dataset.mkc) { const s = new Set(filterOf().mk || []); if (ev.target.checked) s.add(ev.target.dataset.mkc); else s.delete(ev.target.dataset.mkc); setMk([...s]); return; }
       const c = ev.target, cur = filterOf().sel, sel = new Set(cur || []);
-      if (c.dataset.g != null) { if (c.checked) sel.add(c.dataset.g); else sel.delete(c.dataset.g); }
-      else if (c.dataset.bu != null) { const b = navTree.find((x) => x.dv === c.dataset.bu); if (!b) return; const all = b.groups.every((g) => sel.has(g.gid)); b.groups.forEach((g) => (all ? sel.delete(g.gid) : sel.add(g.gid))); }
+      if (c.dataset.t != null) { keepOpen(c.dataset.t); if (c.checked) sel.add(c.dataset.t); else sel.delete(c.dataset.t); }
+      else if (c.dataset.g != null) { const g = navTree.flatMap((b) => b.groups).find((x) => x.gid === c.dataset.g); if (!g) return; const all = allIn(g, sel); g.ids.forEach((x) => (all ? sel.delete(x) : sel.add(x))); }
+      else if (c.dataset.bu != null) { const b = navTree.find((x) => x.dv === c.dataset.bu); if (!b) return; const all = allIn(b, sel); b.ids.forEach((x) => (all ? sel.delete(x) : sel.add(x))); }
       else return;
       setSel(navTree, sel); paint();
     });
@@ -772,9 +789,13 @@
       if (ad) { const p = new URLSearchParams(location.search), q = new URLSearchParams(); for (const x of KEEP) if (p.has(x)) q.set(x, p.get(x)); q.set('channel', 'all'); q.set('corp', String(k.ctx().job.country || '')); q.set('check', '1'); q.set('add', k.ctx().job.id); location.assign(location.pathname + '?' + q); return; }
       const f = ev.target.closest('[data-fold]');
       if (f) { const dv = f.dataset.fold; if (folded.has(dv)) folded.delete(dv); else folded.add(dv); paint(); return; }
+      const s = ev.target.closest('[data-sub]');
+      if (s) { const g = s.dataset.sub; if (s.getAttribute('aria-expanded') === 'true') opened.delete(g); else opened.add(g); paint(); return; }
       const p = ev.target.closest('[data-pick]'); if (!p) return;
       const v = p.dataset.pick, b = v.startsWith('bu:') ? navTree.find((x) => x.dv === v.slice(3)) : null;
-      setSel(navTree, !v ? null : b ? new Set(b.groups.map((g) => g.gid)) : new Set([v.slice(2)]));
+      const g = v.startsWith('g:') ? navTree.flatMap((x) => x.groups).find((x) => x.gid === v.slice(2)) : null;
+      if (g) opened.add(g.gid); else if (v.startsWith('t:')) keepOpen(v.slice(2));   // 제품군을 고르면 그 세부도 보인다
+      setSel(navTree, !v ? null : new Set(b ? b.ids : g ? g.ids : [v.slice(2)]));
       if (!wide.matches) byId('rvNav')._open = false;   // 좁은 화면: 하나만 고르면 상자를 닫는다
       paint();
     });
