@@ -1741,12 +1741,13 @@ async function missingAdd(j, row, x, who = {}) {
   const no = missDeny(j, fixUnit(j, row)); if (no) return no;
   const url = fixUnit(j, row)[0].url, dir = E.productDir(url); if (!dir) return { status: 404, error: 'product not crawled', code: 'not_crawled' };
   // 빌더가 여는 것과 같은 HTML + 섹션 표시 (검토 화면의 문제 위치용)
-  const gen = E.getEdit(dir, j.channel) ? '' : E.clean((await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: j.channel !== 'shopee', reviewMap: true }, 5 * 60 * 1000)).html || '');
+  const gen = E.getEdit(dir, j.channel) ? '' : E.clean((await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: false, reviewMap: true }, 5 * 60 * 1000)).html || '');   // 검토 화면에 보이는 그 PDP (contentFor check 와 같게 — 마켓플레이스마다 갈라지지 않는다)
   return transact(j, async () => {
     const u = fixUnit(j, row), again = missDeny(j, u); if (again) return again;
     const ed = E.getEdit(dir, j.channel), from = ed ? ed.html : gen;
     if (!from) return { status: 409, error: 'try again', code: 'busy' };
     if (x.other && M.has(from, x)) return { ok: true, had: true };
+    if ((u[0].added || []).some((a) => a.id === x.id)) return { ok: true, id: x.id };   // 같은 것을 두 번 보냈다
     const html = M.insert(from, { ...x, y: M.posOf(x.box) });
     if (!html) return { status: 409, error: 'no place in this PDP', code: 'no_place' };
     const r = await E.putEdit(dir, j.channel, html, { by: who.by, org: who.org, base: ed ? ed.base : digest(gen).slice(0, 40) });
@@ -1797,11 +1798,11 @@ async function missingMove(j, row, id, after, who = {}) {
     return { ok: true, id };
   });
 }
-async function missStart(j, u, who) {   // transact 안에서
+async function missStart(j, u, who, fresh = false) {   // transact 안에서
   const k = missKey(j, u), run = missRuns.get(k);
-  if (run) run.again = true;
+  if (run) { run.again = true; run.fresh = run.fresh || fresh; }
   else {
-    missRuns.set(k, {});
+    missRuns.set(k, { fresh });
     for (const x of u) { x.fixing = Date.now(); x.missing = true; delete x.fixErr; delete x.missErr; reviewWrites.add(x); }
   }
   await persist(j, true);
@@ -1813,7 +1814,7 @@ const missLeft = (x) => !!x.missErr || (!!x.missing && !reviewWrites.has(x));
 function missingRetry(j, row, who = {}) {
   return transact(j, async () => {
     const u = fixUnit(j, row), no = missDeny(j, u); if (no) return no;
-    if (u.some(missLeft)) await missStart(j, u, who);
+    if (u.some(missLeft)) await missStart(j, u, who, true);
     return { ok: true };
   });
 }
@@ -1822,9 +1823,11 @@ async function missRedo(j, u, k, who) {
   for (;;) {
     run.again = false;
     let err = null;
+    // 그려 둔 것이 있으면 그대로 쓴다 (2026-12-24): 뺀 뒤 · 되돌린 뒤 바로 끝나고, 같은 내용의 마켓플레이스가 같은 그림을 나눠 쓴다
+    //   (늘 새로 그리니 주소만 달라져 내용이 같은데도 '다름'이 됐다). 실패 뒤 다시 시도만 새로
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true, base }));
+      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: run.fresh, base }));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       if (run.again) continue;
       const ai = await checksOf(j, it, c);
