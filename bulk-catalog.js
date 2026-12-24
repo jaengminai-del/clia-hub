@@ -15,7 +15,7 @@ const CAT = [[/tvs?[-_/]|oled|qned|stanbyme|lifestyle-(tvs|screens|ekranlar)/i, 
 // 사업부 (허브 목록과 같은 규칙, clia/index.html divOf): 에어 솔루션 = ES, 모니터·노트북·프로젝터 = IT, TV·오디오 = MS, 나머지 = HS
 //   (2026-12-09 장혁: BU 는 MS · IT · HS · ES 넷 — 노트북은 IT)
 const DIV_ES = /(^|[^a-z])(aircon|air[-_ ]?condition\w*|air[-_ ]?purif\w*|puricare|dehumid\w*|air[-_ ]?solution\w*|air[-_ ]?care|klima\w*|luftreiniger|luftentfeuchter|condicionado|purificador)([^a-z]|$)/i;
-const DIV_MS = /(^|[^a-z])(tvs?|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free)([^a-z]|$)/i;
+const DIV_MS = /(^|[^a-z])(tvs?(?![0-9])|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free)([^a-z]|$)/i;   // 'tv2521dv7b' 처럼 숫자가 붙은 것은 모델명 — 세탁기가 MS 로 갔다 (2026-12-24)
 const DIV_IT = /(^|[^a-z])(monitors?|monitore|laptops?|gram|notebooks?|it[-_ ]?products?|projectors?|beamer|cinebeam)([^a-z]|$)/i;
 function divOf(cat, sub, url) {
   const k = [cat, sub, String(url || '').replace(/^https?:\/\/[^/]+/, '')].join(' ');

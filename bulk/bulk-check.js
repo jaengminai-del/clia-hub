@@ -269,6 +269,7 @@
   const ukey = (u) => (u[0].bundle ? 'b:' + u[0].row : u[0].slug || u[0].url || 'r:' + u[0].row);
   // 제품군 (2026-12-08): 서버가 lg.com 주소로 정한 BU · 제품군 (bulk-catalog.js classifyUrl — 허브 목록 · Check 시작 화면과 같은 분류, bulk-jobs.js groupOf)
   const grpName = (g) => { const N = ((window.BULK_TX || {})[C.core.L] || (window.BULK_TX || {}).en || {}).grp || {}; return N[g] || g || ''; };
+  const typeOf = (u) => { const p = u[0].path; return p && p.length > 2 ? p[p.length - 1] : familyOf(u); };   // 카드 · 하나씩 보기의 분류 = LG.com 계층의 가장 자세한 이름 (2026-12-24)
   function familyOf(u) { const g = u[0].grp; return g && g !== 'Other' ? grpName(g) : ''; }
   // 서버에서 준비하지 못한 행(sys, 2026-12-07)은 '실패'가 아니라 시스템 상태 — 사람이 정할 문제로 세지 않는다
   const aiOne = (u) => (u[0].empty ? [] : u[0].status === 'failed' ? [u[0].sys ? { k: 'fail', ok: false, sys: true, gaveUp: true, blocked: true } : { k: 'fail', ok: false, msg: u[0].error }] : u[0].ai || []);
@@ -1270,7 +1271,7 @@
         if (k >= 0) document.getElementById('dkProg').style.width = ((k + 1) / cnt.length * 100) + '%';
       }
       // 위엔 모델명과 제품군만 표시.
-      const fam = familyOf(u);
+      const fam = typeOf(u);
       const aiBad = !busy(u) && !empty(u) && (G_() ? aiRows([it]) : aiRows(u)).some((x) => !x.ok && !x.sys), nAnn = ((it.change && it.change.annotations) || []).length;
       cap.innerHTML = `<div class="dk-cr"><b>${e(it.model || '')}</b>${fam ? `<span class="dk-fam">${e(fam)}</span>` : ''}</div>` + (s === 'busy' ? `<span>${e(redoLine(u))}</span>`
         : `<div class="dk-stt"><em class="rv-chip rv-c-${isRemoved(u) ? 'removed' : isChg(u) ? 'changes' : isOk(u) ? 'approved' : 'pending'}">${e(stTxt(u))}${isChg(u) && !fixedU(u) && nAnn ? ` · ${nAnn}` : ''}</em>${isOk(u) && u.some((x) => x.checkedSelf) ? `<em class="rv-chip rv-c-self">${e(T.selfOk)}</em>` : ''}${isOk(u) && nAnn && it.change.resolvedAt ? `<em class="rv-chip rv-c-res">${e(T.annRes)} · ${nAnn}</em>` : ''}${aiBad ? `<em class="rv-chip rv-c-ai">${e(T.fReview)}</em>` : ''}${!aiBad && sysNote(u) ? `<em class="rv-chip rv-c-pending">${e(why(sysNote(u)))}</em>` : ''}</div>`);
@@ -1961,5 +1962,5 @@
   }
   window.BulkCheck = { begin, beginAll, resume, route, mini, _classify: classify, _units: units, _tx: tOf,
     // Review 목록 · 공유 링크 (bulk-review.js) 가 쓰는 것
-    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, txReady, txLoad, noteN, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK, group: G_, prefer, chsOf, stOf, rowsFor, unseen, undecided, okRow } };
+    kit: { ctx: () => C, units, settled, checkModeOf, fmtDur, pctText, ukey, isRemoved, isOk, isChg, passed, busy, empty, sysHold, sysNote, noneL, aiRows, why, familyOf, typeOf, grpName, GORDER, small, tiny, pdpImgs, txParts, txOf, txReady, txLoad, noteN, frame, steps, stop, nav, viewer, finishView, act, refresh, alertLine, running, CK, group: G_, prefer, chsOf, stOf, rowsFor, unseen, undecided, okRow } };
 })();
