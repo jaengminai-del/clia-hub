@@ -2693,10 +2693,10 @@ function renderFilters(){
   document.getElementById('dvPop').innerHTML=tree.map(n=>opt(n)).join('');
   document.getElementById('dvBtn').disabled=document.getElementById('grpBtn').disabled=!tree.length||curView==='trash';   // 제품이 없으면 펼칠 것도 없다 · 최근 삭제 보기에서는 쓰지 않는다
   const ids=tree.flatMap(n=>n.ids),on=ids.filter(x=>!fltOff.has(x));
-  const groups=n=>n.depth>=3||!n.kids.length?[n]:n.kids.flatMap(groups),grpN=tree.flatMap(groups).filter(seen).length;   // 버튼의 수 = 보이는 제품군의 수 (접힌 세부 분류는 세지 않는다)
+  const groups=n=>n.group||!n.kids.length?[n]:n.kids.flatMap(groups),grpN=tree.flatMap(groups).filter(seen).length;   // 버튼의 수 = 보이는 제품군의 수 (접힌 세부 분류는 세지 않는다)
   document.getElementById('grpBtn').innerHTML=lbl('flt.grp',on.length===ids.length?t('flt.all'):(on.length?t('flt.n',{n:grpN}):t('flt.none')));
   const foldB=n=>{const o=fltOpen.has(n.id);return `<button class="fold${o?'':' shut'}" type="button" data-fold="${fltEsc(n.id)}" aria-expanded="${o}" aria-label="${fltEsc(n.name)}">${chev}</button>`;};
-  const deep=n=>n.kids.map(k=>{const f=k.depth>=3&&k.kids.length;return `<div class="optr">${opt(k)}${f?foldB(k):'<span class="fold"></span>'}</div>`+(f&&!fltOpen.has(k.id)?'':deep(k));}).join('');
+  const deep=n=>n.kids.map(k=>{const f=k.group&&k.kids.length;return `<div class="optr">${opt(k)}${f?foldB(k):'<span class="fold"></span>'}</div>`+(f&&!fltOpen.has(k.id)?'':deep(k));}).join('');
   document.getElementById('grpPop').innerHTML=tree.map(n=>`<div class="gh">${fltEsc(n.name)}</div>`+deep(n)).join('');
 }
 // 한 줄: 다 보이면 그 아래를 모두 숨기고, 아니면 모두 보인다
