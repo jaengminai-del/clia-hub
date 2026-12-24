@@ -253,7 +253,7 @@ async function listJobs({ country, channel } = {}) {
   const ids = new Map();   // id → sig (모르면 '')
   try { for (const f of fs.readdirSync(path.join(DIR, 'jobs'))) { const m = /^([0-9a-f]{16})\.json$/.exec(f); if (m) { const st = fs.statSync(path.join(DIR, 'jobs', f)); ids.set(m[1], `${st.size}:${st.mtimeMs}`); } } } catch (_) {}
   if (store.enabled && store.enabled()) {
-    const remote = await store.listRemote('bulk/jobs/').catch(() => new Map());
+    const remote = await (store.listRemoteSoon || store.listRemote)('bulk/jobs/').catch(() => new Map());
     for (const [k, v] of remote) { const m = /^bulk\/jobs\/([0-9a-f]{16})\.json$/.exec(k); if (m && !ids.has(m[1])) ids.set(m[1], v.etag || `${v.size}`); }
   }
   for (const id of jobs.keys()) if (!ids.has(id)) ids.set(id, '');

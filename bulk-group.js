@@ -323,7 +323,7 @@ async function events(id, { row, slug, limit = 200 } = {}, forJob) {
 async function listGroups({ country } = {}) {
   const ids = new Set(groups.keys());
   try { for (const f of fs.readdirSync(DIR())) { const m = /^([0-9a-f]{16})\.json$/.exec(f); if (m) ids.add(m[1]); } } catch (_) {}
-  if (store.enabled && store.enabled()) for (const k of (await store.listRemote('bulk/groups/').catch(() => new Map())).keys()) { const m = /([0-9a-f]{16})\.json$/.exec(k); if (m) ids.add(m[1]); }
+  if (store.enabled && store.enabled()) for (const k of (await (store.listRemoteSoon || store.listRemote)('bulk/groups/').catch(() => new Map())).keys()) { const m = /([0-9a-f]{16})\.json$/.exec(k); if (m) ids.add(m[1]); }
   const gs = [];
   const todo = [...ids];
   for (let i = 0; i < todo.length; i += 16) gs.push(...(await Promise.all(todo.slice(i, i + 16).map((id) => load(id)))).filter((g) => g && (!country || g.country === country)));

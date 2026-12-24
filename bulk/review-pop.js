@@ -6,15 +6,15 @@
 (function (root) {
   const TX = {
     en: { lg: 'LG.com', asis: 'As is description', lgB: 'Compare with LG.com', asisB: 'As is description', open: 'Open lg.com ↗', close: 'Close',
-      noShot: 'No LG.com capture yet', making: 'Capturing LG.com…', lining: 'Lining up with the PDP…', size: 'Drag to resize', gone: 'No product page on LG.com', empty: 'No description in this row', err: 'Couldn’t load this now', retry: 'Retry', row: (n) => `Excel · row ${n}` },
+      noShot: 'No LG.com capture yet', making: 'Capturing LG.com…', lining: 'Lining up with the PDP…', size: 'Drag to resize', gone: 'No product page on LG.com', empty: 'No description in this row', err: 'Couldn’t load this now', retry: 'Retry', only: (d) => `Specs only. LG.com showed no feature section for this product${d ? ` on ${d}` : ''}.`, blank: 'Part of this capture is blank.', again: 'Capture LG.com again', againErr: 'Couldn’t capture LG.com now. This is still the old capture.', row: (n) => `Excel · row ${n}` },
     th: { lg: 'LG.com', asis: 'คำอธิบายเดิม', lgB: 'เทียบกับ LG.com', asisB: 'คำอธิบายเดิม', open: 'เปิด lg.com ↗', close: 'ปิด',
-      noShot: 'ยังไม่มีภาพหน้าจอ LG.com', making: 'กำลังจับภาพหน้าจอ LG.com…', lining: 'กำลังจับคู่กับ PDP…', size: 'ลากเพื่อปรับขนาด', gone: 'ไม่มีหน้าสินค้านี้บน LG.com', empty: 'แถวนี้ไม่มีคำอธิบาย', err: 'โหลดไม่ได้ในตอนนี้', retry: 'ลองอีกครั้ง', row: (n) => `Excel · แถว ${n}` },
+      noShot: 'ยังไม่มีภาพหน้าจอ LG.com', making: 'กำลังจับภาพหน้าจอ LG.com…', lining: 'กำลังจับคู่กับ PDP…', size: 'ลากเพื่อปรับขนาด', gone: 'ไม่มีหน้าสินค้านี้บน LG.com', empty: 'แถวนี้ไม่มีคำอธิบาย', err: 'โหลดไม่ได้ในตอนนี้', retry: 'ลองอีกครั้ง', only: (d) => `มีเฉพาะสเปค LG.com ไม่แสดงส่วนฟีเจอร์ของสินค้านี้${d ? ` (${d})` : ''}`, blank: 'ภาพหน้าจอนี้มีบางส่วนว่างเปล่า', again: 'จับภาพ LG.com อีกครั้ง', againErr: 'จับภาพ LG.com ไม่ได้ในตอนนี้ ยังเป็นภาพเดิม', row: (n) => `Excel · แถว ${n}` },
     ko: { lg: 'LG.com', asis: 'As is description', lgB: 'LG.com과 비교', asisB: 'As is description', open: 'lg.com 열기 ↗', close: '닫기',
-      noShot: '아직 LG.com 캡처가 없어요', making: 'LG.com 캡처하는 중…', lining: 'PDP와 맞추는 중…', size: '끌어서 크기 조절', gone: 'LG.com에 제품 페이지가 없어요', empty: '이 행에는 설명이 없어요', err: '지금 불러오지 못했어요', retry: '다시 시도', row: (n) => `엑셀 · ${n}행` },
+      noShot: '아직 LG.com 캡처가 없어요', making: 'LG.com 캡처하는 중…', lining: 'PDP와 맞추는 중…', size: '끌어서 크기 조절', gone: 'LG.com에 제품 페이지가 없어요', empty: '이 행에는 설명이 없어요', err: '지금 불러오지 못했어요', retry: '다시 시도', only: (d) => `스펙만 있어요. LG.com에 이 제품의 기능 섹션이 없었어요${d ? ` (${d})` : ''}.`, blank: '이 캡처는 일부가 비어 있어요.', again: 'LG.com 다시 캡처', againErr: '지금 LG.com을 캡처하지 못했어요. 예전 캡처 그대로예요.', row: (n) => `엑셀 · ${n}행` },
     de: { lg: 'LG.com', asis: 'Ursprüngliche Beschreibung', lgB: 'Mit LG.com vergleichen', asisB: 'Ursprüngliche Beschreibung', open: 'lg.com öffnen ↗', close: 'Schließen',
-      noShot: 'Noch keine LG.com-Aufnahme', making: 'LG.com wird aufgenommen…', lining: 'Wird mit der PDP abgeglichen…', size: 'Ziehen, um die Größe zu ändern', gone: 'Keine Produktseite auf LG.com', empty: 'Keine Beschreibung in dieser Zeile', err: 'Konnte gerade nicht geladen werden', retry: 'Erneut versuchen', row: (n) => `Excel · Zeile ${n}` },
+      noShot: 'Noch keine LG.com-Aufnahme', making: 'LG.com wird aufgenommen…', lining: 'Wird mit der PDP abgeglichen…', size: 'Ziehen, um die Größe zu ändern', gone: 'Keine Produktseite auf LG.com', empty: 'Keine Beschreibung in dieser Zeile', err: 'Konnte gerade nicht geladen werden', retry: 'Erneut versuchen', only: (d) => `Nur technische Daten. LG.com zeigte für dieses Produkt keinen Feature-Bereich${d ? ` (${d})` : ''}.`, blank: 'Ein Teil dieser Aufnahme ist leer.', again: 'LG.com erneut aufnehmen', againErr: 'LG.com konnte gerade nicht aufgenommen werden. Das ist noch die alte Aufnahme.', row: (n) => `Excel · Zeile ${n}` },
     ar: { lg: 'LG.com', asis: 'الوصف الأصلي', lgB: 'مقارنة مع LG.com', asisB: 'الوصف الأصلي', open: 'فتح lg.com ↗', close: 'إغلاق',
-      noShot: 'لا توجد لقطة LG.com بعد', making: 'جارٍ التقاط LG.com…', lining: 'جارٍ المطابقة مع PDP…', size: 'اسحب لتغيير الحجم', gone: 'لا توجد صفحة لهذا المنتج على LG.com', empty: 'لا يوجد وصف في هذا الصف', err: 'تعذّر التحميل الآن', retry: 'إعادة المحاولة', row: (n) => `Excel · الصف ${n}` },
+      noShot: 'لا توجد لقطة LG.com بعد', making: 'جارٍ التقاط LG.com…', lining: 'جارٍ المطابقة مع PDP…', size: 'اسحب لتغيير الحجم', gone: 'لا توجد صفحة لهذا المنتج على LG.com', empty: 'لا يوجد وصف في هذا الصف', err: 'تعذّر التحميل الآن', retry: 'إعادة المحاولة', only: (d) => `المواصفات فقط. لم يعرض LG.com قسم ميزات لهذا المنتج${d ? ` (${d})` : ''}.`, blank: 'جزء من هذه اللقطة فارغ.', again: 'التقاط LG.com مرة أخرى', againErr: 'تعذّر التقاط LG.com الآن. هذه هي اللقطة القديمة.', row: (n) => `Excel · الصف ${n}` },
   };
   const tx = (L) => Object.assign({}, TX.en, TX[L] || {});
 
@@ -44,6 +44,34 @@
       if (x <= b[from]) { const d = b[from] - a[from]; return d > 0 ? a[to] + (x - a[from]) * (b[to] - a[to]) / d : b[to]; }
     }
     const z = pts[pts.length - 1]; return z[to] + (x - z[from]);
+  }
+
+  // ── 카드 그림 ↔ 비교 자료 그림 (2026-12-24): 엑셀에 든 그림과 비교 자료의 그림은 다를 수 있다 — Shopee 12장 제한으로 뒤가 잘렸거나, 그 사이 lg.com 이 바뀌어
+  //   다시 만들었거나. 운영 201개 중 97개가 장 수가 달라 길이 비율로만 맞춰 다른 섹션을 보여 줬다 → 같은 그림이 어디 있는지 찾는다.
+  //   그림을 가로 COLS 칸 · 세로 10px(폭 1000 기준) 줄의 밝기로 줄여, 카드의 조각(WIN 줄)마다 비교 자료에서 가장 닮은 곳을 찾고 차례가 맞는 것만 남긴다 ──
+  const COLS = 16, WIN = 24;
+  /** a, b: { px: 밝기 배열 (줄 × COLS), n: 줄 수 } → [{ a: 카드 줄, b: 비교 자료 줄 }] 차례대로 */
+  async function matchRows(a, b, rest) {
+    const hits = [], len = WIN * COLS;
+    for (let y = 0, c = 0; y + WIN <= a.n; y += WIN / 2) {
+      const o = y * COLS; let lo = 255, hi = 0, sum = 0, dif = 0;
+      for (let k = 0; k < len; k++) { const v = a.px[o + k]; if (v < lo) lo = v; if (v > hi) hi = v; sum += v; }
+      for (let k = 0, m = sum / len; k < len; k++) dif += Math.abs(a.px[o + k] - m);
+      if (hi - lo < 40 || dif / len < 6) continue;   // 거의 빈 조각은 어디에나 맞는다
+      if (++c % 12 === 0 && rest) await rest();
+      let best = Infinity, at = -1, next = Infinity;
+      for (let z = 0; z + WIN <= b.n; z++) {
+        const q = z * COLS, cap = Math.max(next, best); let d = 0;
+        for (let k = 0; k < len && d < cap; k++) d += Math.abs(a.px[o + k] - b.px[q + k]);
+        if (d < best) { if (Math.abs(z - at) > 8) next = best; best = d; at = z; } else if (d < next && Math.abs(z - at) > 8) next = d;
+      }
+      if (best / len < 9 && next > best * 1.5 + 2 * len) hits.push({ a: y, b: at });
+    }
+    // 차례가 맞는 가장 긴 줄기 (둘 다 늘어난다)
+    const n = hits.length, L = new Array(n).fill(1), P = new Array(n).fill(-1); let e = -1;
+    for (let k = 0; k < n; k++) { for (let q = 0; q < k; q++) if (hits[q].b < hits[k].b && L[q] + 1 > L[k]) { L[k] = L[q] + 1; P[k] = q; } if (e < 0 || L[k] > L[e]) e = k; }
+    const out = []; for (; e >= 0; e = P[e]) out.unshift(hits[e]);
+    return out;
   }
 
   // ── 원래 설명: HTML 이면 허용한 태그 · 속성만 (스크립트 · 프레임 · 스타일 · 이벤트 · javascript: 없음) ──
@@ -119,13 +147,13 @@
     el.className = 'dk-pop clia-card' + (o.rtl ? ' dk-pop-rtl' : ''); el.id = 'dkPop'; el.hidden = true;
     el.setAttribute('role', 'region'); el.setAttribute('aria-labelledby', 'dkPopT');
     el.innerHTML = `<div class="dk-pop-h"><div class="dk-pop-tt"><b id="dkPopT"></b><span class="dk-pop-sub"></span></div><a class="dk-pop-open" target="_blank" rel="noopener noreferrer" hidden>${e(T.open)}</a>`
-      + `<button class="clia-btn dk-pop-x" type="button" aria-label="${e(T.close)}" title="${e(T.close)}">✕</button></div><div class="dk-pop-b" id="dkPopB" tabindex="0"></div>`
+      + `<button class="clia-btn dk-pop-x" type="button" aria-label="${e(T.close)}" title="${e(T.close)}">✕</button></div><div class="dk-pop-nt" role="note" hidden></div><div class="dk-pop-b" id="dkPopB" tabindex="0"></div>`
       + `<div class="dk-pop-rs" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${e(T.size)}" title="${e(T.size)}"></div>`;
     doc.body.appendChild(el);
     const size = resizer(el, o.rtl);
-    const ttl = el.querySelector('#dkPopT'), sub = el.querySelector('.dk-pop-sub'), lnk = el.querySelector('.dk-pop-open'), body = el.querySelector('#dkPopB');
+    const ttl = el.querySelector('#dkPopT'), sub = el.querySelector('.dk-pop-sub'), lnk = el.querySelector('.dk-pop-open'), body = el.querySelector('#dkPopB'), info = el.querySelector('.dk-pop-nt');
     let ch = o.channel === 'lazada' ? 'lazada' : 'shopee';   // TikTok 은 Shopee 준비본 (비교 화면과 같은 규칙)
-    let kind = null, row = null, card = null, data = null, seq = 0, unbind = () => {};
+    let again = null, kind = null, row = null, card = null, data = null, seq = 0, unbind = () => {};
     const cache = new Map();
     const once = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch((x) => { cache.delete(k); throw x; })); return cache.get(k); };
     el.querySelector('.dk-pop-x').onclick = () => close();
@@ -140,7 +168,7 @@
     function head(k, it) {
       ttl.textContent = k === 'lg' ? T.lg : T.asis;
       sub.textContent = k === 'lg' ? (it.model || '') : T.row(it.srcRow || it.row);   // 통합 업로드: 엑셀의 행 번호
-      lnk.hidden = true;
+      lnk.hidden = true; info.hidden = true; info.innerHTML = '';
     }
     const note = (it, t) => { sub.textContent = [it.model, t].filter(Boolean).join(' · '); };   // 제목 아래 짧은 상태
     const fail = (my, k, it) => { if (my !== seq) return; body.innerHTML = `<div class="dk-pop-none"><p>${e(T.err)}</p><button class="clia-btn" type="button">${e(T.retry)}</button></div>`; body.querySelector('button').onclick = () => show(k, it, card); };
@@ -168,9 +196,38 @@
         const url = f && f.slug ? (o.share ? `${o.base}/compare/${encodeURIComponent(f.slug)}?channel=${ch}` : `/api/v1/review/item/${encodeURIComponent(f.slug)}?channel=${ch}`) : '', ck = 'l' + ch + (f && f.slug);
         const v = url ? await once(ck, () => o.api(url)) : null;
         if (my !== seq) return;
+        if (v && v.lgNoFeature && !v.lgGone) tell('only', T.only(day(v.lgNoFeature.at)));
+        again = url && !o.share && o.canPrep && o.canPrep() ? () => retake(my, k, it, url, ck) : null;
         if (v && v.data && v.data.shot && v.data.shot.w) { draw(my, k, it, v.data); ahead(my); }
         else { cache.delete(ck); await fill(my, k, it, f, v, url, ck); }
       } catch (_) { fail(my, k, it); }
+    }
+    // 캡처에 대해 알려 줄 것 (2026-12-24): lg.com 에 기능 섹션이 없어 스펙만 찍힌 것 · 일부가 빈 채로 찍힌 것 — 말이 없으면 캡처가 깨진 것처럼 보였다
+    const day = (at) => { try { return at ? new Intl.DateTimeFormat(o.L || 'en', { month: 'short', day: 'numeric' }).format(new Date(at)) : ''; } catch (_) { return ''; } };
+    function tell(id, t, act) {
+      let p = info.querySelector(`[data-n="${id}"]`); if (p) p.remove();
+      if (t) { p = doc.createElement('p'); p.dataset.n = id; p.textContent = t; if (act) { const b = doc.createElement('button'); b.type = 'button'; b.className = 'clia-btn'; b.textContent = act.t; b.onclick = act.f; p.append(' ', b); } info.append(p); }
+      info.hidden = !info.children.length;
+    }
+    /** 사람이 누를 때만 lg.com 을 다시 찍는다. 실패하면 서버가 예전 캡처를 그대로 둔다 */
+    async function retake(my, k, it, url, ck) {
+      const was = data && data.shot && data.shot.bytes;
+      tell('blank', T.making);
+      try { await o.api(url.replace(/\?.*$/, '') + '/prepare', { channel: ch, force: true, recapture: true }); } catch (_) { if (my === seq) tell('blank', T.againErr); return; }
+      const n = await until(my, url); if (my !== seq) return;
+      if (!n || !n.data || !n.data.shot || !n.data.shot.w || n.data.shot.bytes === was) return tell('blank', T.againErr, { t: T.retry, f: () => retake(my, k, it, url, ck) });
+      cache.set(ck, Promise.resolve(n)); tell('blank'); tell('only', n.lgNoFeature ? T.only(day(n.lgNoFeature.at)) : ''); note(it, '');
+      draw(my, k, it, n.data);
+    }
+    /** 준비가 끝날 때까지 물어본다 → 비교 자료 (다른 제품으로 넘어갔거나 너무 오래면 null) */
+    async function until(my, url) {
+      for (const end = Date.now() + LIMIT; Date.now() < end;) {
+        await wait(POLL); if (my !== seq) return null;
+        let n; try { n = await o.api(url); } catch (_) { continue; }   // 잠깐 끊긴 것 — 다음에 다시
+        if (my !== seq) return null;
+        if (n.state !== 'pending') return n;
+      }
+      return null;
     }
     // 비교 자료에 캡처가 비어 있을 때 (2026-12-24 — 묶음 201개 중 102개가 캡처가 있는데도 「아직 없음」이었다): 미리 준비는 캡처를 비워 두고
     //   (review.js shotLater) 비교를 열 때 채우기로 했는데 이 창에는 그 일이 없었다. 서버에 있는 캡처를 먼저 보여 주고, 권한이 있으면 자료를 채운 뒤
@@ -196,21 +253,15 @@
         asked.add(ck);
         try { await o.api(url.replace(/\?.*$/, '') + '/prepare', { channel: ch, force: true, keepShot: true }); } catch (_) { if (my === seq) none(); return; }
       }
-      for (const end = Date.now() + LIMIT; Date.now() < end;) {
-        await wait(POLL); if (my !== seq) return;
-        let n; try { n = await o.api(url); } catch (_) { continue; }   // 잠깐 끊긴 것 — 다음에 다시
-        if (my !== seq) return;
-        if (n.state === 'pending') continue;
-        if (n.data && n.data.shot && n.data.shot.w) {
-          cache.set(ck, Promise.resolve(n));
-          note(it, '');
-          // 먼저 보여 준 캡처를 이미 내려 보고 있으면 보던 자리를 지키고 카드가 따라온다 (캡처 원본 px)
-          const rc = raw && body.querySelector('.dk-pop-raw'), at = rc && body.scrollTop > 0 && rc.clientWidth ? (body.getBoundingClientRect().top - rc.getBoundingClientRect().top) * n.data.shot.w / rc.clientWidth : null;
-          draw(my, k, it, n.data, at); return ahead(my);
-        }
-        if (n.lgGone) return say(T.gone);
-        return none();
+      const n = await until(my, url); if (my !== seq) return;
+      if (n && n.data && n.data.shot && n.data.shot.w) {
+        cache.set(ck, Promise.resolve(n));
+        note(it, '');
+        // 먼저 보여 준 캡처를 이미 내려 보고 있으면 보던 자리를 지키고 카드가 따라온다 (캡처 원본 px)
+        const rc = raw && body.querySelector('.dk-pop-raw'), at = rc && body.scrollTop > 0 && rc.clientWidth ? (body.getBoundingClientRect().top - rc.getBoundingClientRect().top) * n.data.shot.w / rc.clientWidth : null;
+        draw(my, k, it, n.data, at); return ahead(my);
       }
+      if (n && n.lgGone) return say(T.gone);
       none();
     }
     // 다음에 볼 제품의 비교 자료를 미리 (2026-12-24): 만드는 데 12~24초라 넘길 때마다 같이 스크롤되지 않는 동안이 생겼다. 지금 제품이 끝난 뒤, 한 번에 하나,
@@ -230,7 +281,7 @@
         } catch (_) { if (my !== seq) return; }
       }
     }
-    function draw(my, k, it, d, at = null) { paint(my, k, it, d.shot); data = d; bind(at); }
+    function draw(my, k, it, d, at = null) { paint(my, k, it, d.shot); data = d; bind(it, at); }
     function paint(my, k, it, s, raw) {   // raw: 아직 맞추지 않은 전체 캡처 (폭 · 높이를 모르면 한 장 그대로)
       const top = s.top || 0, bot = s.bottom || s.h, src = s.src || `/media/fullshot/${s.key}.jpg`;
       // 위 조각부터 (2026-12-09 장혁 「10초 동안 회색」): 960×7791 한 장(2~3MB)을 다 받기 전엔 안 보였다 → 서버가 높이 1000 씩 자른 WebP 를
@@ -246,9 +297,18 @@
       body.innerHTML = `<div class="dk-pop-crop${raw ? ' dk-pop-raw' : ''}" aria-busy="true"${s.w ? ` style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}"` : ''}>${tiled ? tiles() : one()}</div>`;
       // 캡처 그림 (2026-12-09 장혁 「PDP 가 안 보임」): 오는 동안은 회색 · 못 받으면 빈 흰 칸 대신 짧은 상태 문구 + 다시 시도 (#178)
       const crop = body.querySelector('.dk-pop-crop');
+      // 덜 찍힌 캡처 (2026-12-24): 폭 전체가 흰 띠가 길면 찍지 못한 곳 — lg.com 바탕은 베이지색이다. 말해 주고, 권한이 있으면 다시 찍게
+      const look = async () => {
+        const ims = [...crop.querySelectorAll('img')]; if (!s.w) return;
+        for (const im of ims) if (!(im.complete && im.naturalWidth)) await new Promise((ok) => { im.addEventListener('load', ok, { once: true }); im.addEventListener('error', ok, { once: true }); });
+        if (my !== seq || !crop.isConnected || ims[0] !== crop.querySelector('img')) return;
+        let run = 0, worst = 0;
+        try { for (const im of ims) { const g = gray(im, 12, Math.max(1, Math.round(im.naturalHeight * s.w / im.naturalWidth / 20))); for (let y = 0; y < g.length; y += 12) { let w = true; for (let x = 0; x < 12; x++) if (g[y + x] < 253) { w = false; break; } run = w ? run + 20 : 0; if (run > worst) worst = run; } } } catch (_) { return; }
+        if (worst >= 400) tell('blank', T.blank, again && { t: T.again, f: again });
+      };
       const watch = (whole) => {
         // 첫 조각이 오면 나머지도 받아 둔다 — 스크롤이 닿은 뒤에 받으면 빈 칸이 보였다 (2026-12-24)
-        const im = crop.querySelector('img'), ok = () => { crop.removeAttribute('aria-busy'); crop.querySelectorAll('img[loading]').forEach((x) => { x.loading = 'eager'; }); };
+        const im = crop.querySelector('img'), ok = () => { crop.removeAttribute('aria-busy'); crop.querySelectorAll('img[loading]').forEach((x) => { x.loading = 'eager'; }); look(); };
         if (im.complete && im.naturalWidth) ok(); else im.addEventListener('load', ok, { once: true });
         if (whole) { im.addEventListener('error', () => fail(my, k, it), { once: true }); return; }
         let gone = false;
@@ -256,22 +316,70 @@
       };
       watch(!tiled);
     }
+    // 그림 → 줄마다 밝기 (cols 칸)
+    function gray(im, cols, rows) {
+      const c = doc.createElement('canvas'); c.width = cols; c.height = rows;
+      const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.fillStyle = '#fff'; g.fillRect(0, 0, cols, rows); g.drawImage(im, 0, 0, cols, rows);
+      const p = g.getImageData(0, 0, cols, rows).data, out = new Uint8Array(cols * rows);
+      for (let k = 0; k < out.length; k++) out[k] = (p[k * 4] * 77 + p[k * 4 + 1] * 150 + p[k * 4 + 2] * 29) >> 8;
+      return out;
+    }
+    const loaded = (im) => (im.complete ? Promise.resolve(im) : new Promise((ok) => { im.addEventListener('load', () => ok(im), { once: true }); im.addEventListener('error', () => ok(im), { once: true }); }));
+    const thumb = (src) => { const im = new root.Image(); im.fetchPriority = 'high'; im.src = String(src).replace(/^https?:\/\/[^/]+/, '').replace(/\/media\/slices(-\w)?\//, '/media/slices-t/'); return loaded(im); };
+    async function strip(srcs) {   // 그림들(주소 또는 이미 떠 있는 그림)을 위에서부터 이어 { px, n, at: 그림마다 시작 줄 }
+      const ims = await Promise.all(srcs.map((x) => (typeof x === 'string' ? thumb(x) : loaded(x)))), at = [0], parts = [];
+      for (const im of ims) { const rows = im.naturalWidth ? Math.max(1, Math.round(im.naturalHeight / im.naturalWidth * 100)) : 0; parts.push(rows ? gray(im, COLS, rows) : new Uint8Array(0)); at.push(at[at.length - 1] + rows); }
+      const n = at[at.length - 1], px = new Uint8Array(n * COLS); parts.forEach((x, k) => px.set(x, at[k] * COLS));
+      return { px, n, at };
+    }
+    const placed = new WeakMap();   // 카드 → { hash, last: 점들, on: 들을 곳 }
+    /** 카드의 어느 그림 어디가 비교 자료의 어디인지 [{ el, f: 그림 안 비율, r: 비교 자료 누적 px }] 를 on 으로 (못 찾으면 null).
+     *  두 번에 나눠 (TV 는 그림이 60장이라 한 번에 받으면 5~8초): 엑셀에 든 그림부터, 그다음 「엑셀에 없음」 아래까지 */
+    function locate(c, sl, cum, hash, on) {
+      const old = placed.get(c);
+      if (old && old.hash === hash) { old.on = on; if (old.last !== undefined) on(old.last); return; }
+      const me = { hash, last: undefined, on }; placed.set(c, me);
+      const say = (x) => { me.last = x; me.on(x); };
+      (async () => {
+        const sis = [...c.querySelectorAll('.dk-si')], cut = [...c.querySelectorAll('.ck-cut-i img')], rTot = cum[cum.length - 1];
+        if (!sis.length || !sl.length) return say(null);
+        const im = await Promise.all(sis.map((x) => loaded(x.querySelector('img')))), ratio = (x) => x.naturalHeight / Math.max(1, x.naturalWidth);
+        // 앞에서부터 장마다 모양이 같으면 같은 그림 (뒤가 잘린 것뿐) — 받을 것 없이 여기서 끝난다
+        let same = 0; while (same < sis.length && same < sl.length && im[same].naturalWidth && Math.abs(ratio(im[same]) - sl[same].h / (sl[same].w || 1000)) < 0.006) same++;
+        if (same === sis.length && (same >= 3 || same === sl.length))
+          return say([...sis, ...cut].slice(0, sl.length).flatMap((x, k) => [{ el: x, f: 0, r: cum[k] }, { el: x, f: 1, r: cum[k + 1] }]));
+        // 앞의 몇 장만 같으면 그만큼은 바로 맞춰 두고(그 뒤는 같은 길이만큼) 나머지를 찾는다
+        if (same >= 2) say([...sis.slice(0, same).flatMap((x, k) => [{ el: x, f: 0, r: cum[k] }, { el: x, f: 1, r: cum[k + 1] }]), { el: sis[sis.length - 1], f: 1, r: Math.min(rTot, cum[same] + im.slice(same).reduce((q, x) => q + ratio(x) * 1000, 0)) }]);
+        const part = async (els, n) => {
+          const [A, B] = await Promise.all([strip(els.map((x) => (x.matches('img') ? x.getAttribute('src') : x.querySelector('img')))), strip(sl.slice(0, n).map((x) => x.src))]);
+          const m = await matchRows(A, B, () => new Promise((ok) => setTimeout(ok, 0))); if (!m.length) return null;
+          const pa = (y) => { let k = 0; while (k < els.length - 1 && y >= A.at[k + 1]) k++; return { el: els[k], f: (y - A.at[k]) / Math.max(1, A.at[k + 1] - A.at[k]) }; };
+          const pb = (y) => { let k = 0; while (k < n - 1 && y >= B.at[k + 1]) k++; return cum[k] + (y - B.at[k]) / Math.max(1, B.at[k + 1] - B.at[k]) * (sl[k].h || 0); };
+          const z = m[m.length - 1], per = cum[n] / Math.max(1, B.n);
+          return [{ el: els[0], f: 0, r: 0 }, ...m.map((x) => ({ ...pa(x.a), r: pb(x.b) })), { el: els[els.length - 1], f: 1, r: Math.min(rTot, pb(z.b) + (A.n - z.a) * per) }];
+        };
+        const n = Math.min(sl.length, sis.length + 6), first = await part(sis, n);
+        if (first) say(first);
+        if (cut.length || n < sl.length) { const all = await part([...sis, ...cut], sl.length); if (all) say(all); else if (!first && me.last === undefined) say(null); } else if (!first && me.last === undefined) say(null);
+      })().catch(() => { if (me.last === undefined) say(null); });
+    }
     // 1:1 스크롤: 카드(.dk-sc) ↔ 팝업. 화면 위에서 OFF 만큼 아래 줄을 맞춘다. 서로 부르지 않게 한 번 쉰다
     const OFF = 40;
-    function bind(at = null) {   // at: 지킬 자리 (캡처 원본 px) — 있으면 카드가 팝업을 따라온다
+    function bind(it, at = null) {   // at: 지킬 자리 (캡처 원본 px) — 있으면 카드가 팝업을 따라온다
       unbind(); unbind = () => {};
       const sc = card && card.querySelector('.dk-sc'), crop = body.querySelector('.dk-pop-crop');
       if (!sc || !crop || !data) return;
       const d = data, sl = d.slices || [], cum = [0]; sl.forEach((x, k) => cum.push(cum[k] + (x.h || 0)));
       const rTot = cum[cum.length - 1] || 1, P0 = pairs(d.align, d.shot, rTot), top = d.shot.top || 0;
       const relTop = (x, box) => x.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-      const cardY = (r) => {
-        const sis = [...card.querySelectorAll('.dk-si')];
-        if (sis.length && sis.length === sl.length) {
-          let k = 0; while (k < sl.length - 1 && r >= cum[k + 1]) k++;
-          const x = sis[k]; return relTop(x, sc) + (Math.min(r, cum[k + 1]) - cum[k]) * (x.getBoundingClientRect().height / Math.max(1, sl[k].h || 1));
-        }
-        return r / rTot * sc.scrollHeight;   // 장 수가 다르면 길이 비율로
+      // 카드의 자리 ↔ 비교 자료의 자리 (locate). 못 찾으면 길이 비율로. 찾는 동안은 기다린다 — 틀린 곳으로 갔다가 다시 움직이지 않게
+      let spots, live = true;
+      const lines = () => {
+        if (!spots) return P0.map((p) => ({ c: p.r / rTot * sc.scrollHeight, p: popY(p.l) }));
+        const ys = spots.map((x) => ({ r: x.r, c: relTop(x.el, sc) + x.f * x.el.getBoundingClientRect().height }));
+        const all = [...P0.map((p) => ({ c: map(ys, p.r, 'r', 'c'), p: popY(p.l) })), ...ys.map((y) => ({ c: y.c, p: popY(map(P0, y.r, 'r', 'l')) }))].sort((x, y) => x.c - y.c || x.p - y.p);
+        for (let k = 1; k < all.length; k++) all[k].p = Math.max(all[k].p, all[k - 1].p);
+        return all;
       };
       const popY = (l) => relTop(crop, body) + (l - top) * (crop.getBoundingClientRect().width / d.shot.w);
       // 2026-12-24 (「나중에 스크롤되거나 갑자기 튄다」): 사람이 만지는 쪽(lead)만 이끌고 다른 쪽은 따라온다 — 서로 되부르지 않는다. 화면 한 번 그릴 때 한 번만 옮기고,
@@ -282,8 +390,9 @@
       const move = (x, y) => { x.scrollTop = y; put.set(x, x.scrollTop); };
       const step = () => {
         raf = 0;
-        if (!geo) geo = P0.map((p) => ({ c: cardY(p.r), p: popY(p.l) }));
         if (keep != null) { move(body, Math.max(0, popY(keep))); keep = null; }
+        if (spots === undefined) return;
+        if (!geo) geo = lines();
         const x = lead === 'c' ? body : sc, want = lead === 'c' ? map(geo, sc.scrollTop + OFF, 'c', 'p') : map(geo, body.scrollTop + OFF, 'p', 'c');
         const y = Math.max(0, Math.min(want - OFF, x.scrollHeight - x.clientHeight)), now = pos != null && Math.abs(pos - x.scrollTop) < 2 ? pos : x.scrollTop, gap = y - now;
         if (Math.abs(gap) < 1) { pos = null; first = false; return; }
@@ -304,9 +413,12 @@
       EV.forEach((n) => doc.addEventListener(n, input, { capture: true, passive: true }));
       sc.addEventListener('scroll', onC, { passive: true }); body.addEventListener('scroll', onP, { passive: true });
       const ro = new ResizeObserver(() => { geo = null; const x = lead === 'c' ? body : sc; put.set(x, x.scrollTop); kick(); });
-      [crop, sc, sc.firstElementChild, ...card.querySelectorAll('.dk-si')].forEach((x) => { if (x) ro.observe(x); });
+      [crop, sc, sc.firstElementChild, ...card.querySelectorAll('.dk-si, .ck-cut-i img')].forEach((x) => { if (x) ro.observe(x); });
       kick();
-      unbind = () => { ro.disconnect(); if (raf) cancelAnimationFrame(raf); raf = 0; EV.forEach((n) => doc.removeEventListener(n, input, { capture: true })); sc.removeEventListener('scroll', onC); body.removeEventListener('scroll', onP); };
+      const late = setTimeout(() => { if (live && spots === undefined) { spots = null; geo = null; kick(); } }, 8000);
+      const tag = setTimeout(() => { if (live && spots === undefined && row === it.row) note(it, T.lining); }, 300);
+      locate(card, sl, cum, d.hash || '', (x) => { if (!live) return; clearTimeout(late); clearTimeout(tag); if (row === it.row) note(it, ''); spots = x; geo = null; kick(); });
+      unbind = () => { live = false; ro.disconnect(); if (raf) cancelAnimationFrame(raf); raf = 0; EV.forEach((n) => doc.removeEventListener(n, input, { capture: true })); sc.removeEventListener('scroll', onC); body.removeEventListener('scroll', onP); };
     }
     return {
       el,
@@ -314,13 +426,13 @@
       /** 같은 버튼이면 닫고, 다른 버튼이면 그쪽으로 바꾼다 */
       toggle(k, it, c) { if (kind === k && row === it.row) close(); else show(k, it, c); },
       /** 다른 제품으로 넘어가면 같은 팝업을 그 제품으로 · 같은 제품이면 카드만 다시 잇는다 */
-      follow(it, c) { if (!kind) return; if (it.row !== row) show(kind, it, c); else if (c !== card) { card = c; if (data) bind(); } },
+      follow(it, c) { if (!kind) return; if (it.row !== row) show(kind, it, c); else if (c !== card) { card = c; if (data) bind(it); } },
       close,
       destroy() { close(); size.off(); el.remove(); },
     };
   }
 
-  const api = { TX, tx, pairs, map, cleanHtml, isHtml, textHtml, hasUrl, create };
+  const api = { TX, tx, pairs, map, matchRows, COLS, cleanHtml, isHtml, textHtml, hasUrl, create };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.ReviewPop = api;
 })(typeof window !== 'undefined' ? window : globalThis);

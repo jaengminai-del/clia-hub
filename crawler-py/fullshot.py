@@ -180,73 +180,83 @@ async def never_of(page):
 #   위치 기록은 평소 화면 배치라 캡처와 어긋났다. 뷰포트를 바꾸지 않고 한 화면씩 내려 찍어 붙이면 캡처와 위치가 늘 같은 배치.
 #   위에 붙는 요소: sticky 는 제자리(relative)로, fixed(머리글 · 쿠키 띠 · 내리면 붙는 제품 막대)는 첫 화면에만 보이게.
 #   내리면 서서히 나타나는 이미지(페이드인)가 반쯤 흐리게 찍히지 않게 애니메이션 · 전환을 끄고, 화면마다 조금 더 기다린다.
-_JS_NO_ANIM = """() => { const st = document.createElement('style'); st.textContent = '*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important;scroll-behavior:auto!important}'; document.head.appendChild(st); return 1; }"""
+_JS_NO_ANIM = """() => { const st = document.createElement('style'); st.textContent = 'html,body,*{overflow-anchor:none!important}*,*::before,*::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important;scroll-behavior:auto!important}'; document.head.appendChild(st); return 1; }"""
 _JS_UNSTICK = """() => { let n = 0; for (const e of document.querySelectorAll('body *')) { if (getComputedStyle(e).position === 'sticky') { e.style.setProperty('position', 'relative', 'important'); n++; } } return n; }"""
 _JS_HIDE_FIXED = """() => { let n = 0; for (const e of document.querySelectorAll('body *')) { if (getComputedStyle(e).position === 'fixed') { e.style.setProperty('visibility', 'hidden', 'important'); n++; } } return n; }"""
 _JS_DOC_H = "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)"
 STITCH_MAX = 60   # 화면 수 상한 (1080px × 60 = 64,800 CSS px)
 
 
-def _stitch_paste(canvas, png: bytes, y_css: float, scale: float):
+def _stitch_steps(out: Path, scale: float, quality: int):
+    """찍는 차례 (동기 · 비동기가 같이 쓴다): 할 일을 하나씩 내놓고 결과를 받는다 — ("eval", js) · ("wait", ms) · ("shot", None)
+    2026-12-24 (TH 저장 캡처 194개 중 22개에 흰 띠나 빈 아랫부분): 찍는 동안 늦게 뜬 내용으로 페이지가 처음의 1.5배를 넘으면 거기서 멈추고
+    나머지를 흰 채로 두었고(FV1412S2B 는 첫 화면만), 위쪽 내용이 늘면 브라우저가 화면을 그만큼 더 내려(스크롤 앵커) 그 사이가 흰 띠로 남았다.
+    → 먼저 한 화면씩 내려가 높이를 굳히고, 앵커를 끄고, 찍은 화면을 모아 찍은 데까지만 붙인다"""
     import io
     from PIL import Image
-    im = Image.open(io.BytesIO(png)).convert("RGB")
-    canvas.paste(im, (0, round(y_css * scale)))
-    return im.width
+    yield "eval", _JS_NO_ANIM
+    yield "eval", _JS_UNSTICK
+    vh = yield "eval", "window.innerHeight"
+    prev = 0
+    for _ in range(3):   # 높이가 더 늘지 않을 때까지 (늦게 뜨는 이미지 · 섹션)
+        y = 0
+        for _ in range(STITCH_MAX):
+            yield "eval", f"window.scrollTo(0, {y})"
+            yield "wait", 100
+            y += vh
+            if y >= (yield "eval", _JS_DOC_H):
+                break
+        yield "wait", 400
+        H = yield "eval", _JS_DOC_H
+        if H == prev:
+            break
+        prev = H
+    strips, end = [], 0
+    for _ in range(STITCH_MAX):
+        yield "eval", f"window.scrollTo(0, {end})"
+        yield "wait", 350
+        if strips:   # 내리면 그때 붙는 막대(제품명 · 구매 버튼 등)도 있어 화면마다 다시 숨긴다
+            yield "eval", _JS_HIDE_FIXED
+            yield "wait", 50
+        sy = yield "eval", "window.scrollY"
+        if sy > end + 1:   # 페이지 스크립트가 더 내렸다 — 빈 띠가 남지 않게 한 번 더
+            yield "eval", f"window.scrollTo(0, {end})"
+            yield "wait", 150
+            sy = yield "eval", "window.scrollY"
+        strips.append((sy, Image.open(io.BytesIO((yield "shot", None))).convert("RGB")))
+        end = sy + vh
+        H = yield "eval", _JS_DOC_H
+        if end >= H - 1:
+            break
+    canvas = Image.new("RGB", (strips[0][1].width, max(1, round(min(H, end) * scale))), "white")
+    for sy, im in strips:
+        canvas.paste(im, (0, round(sy * scale)))
+    canvas.save(str(out), "JPEG", quality=quality)
+    yield "eval", "window.scrollTo(0, 0)"
+    yield "wait", 300
 
 
 def stitch_shot(page, out: Path, scale: float, quality: int):
-    """(동기) 한 화면씩 찍어 붙여 out(JPEG)에 → (폭, 높이)"""
-    from PIL import Image
-    page.evaluate(_JS_NO_ANIM)
-    page.evaluate(_JS_UNSTICK)
-    vh = page.evaluate("window.innerHeight")
-    H = page.evaluate(_JS_DOC_H)
-    canvas = Image.new("RGB", (round(1920 * scale), round(H * scale * 1.5) + 10), "white")
-    y, first, width = 0, True, 0
-    for _ in range(STITCH_MAX):
-        page.evaluate(f"window.scrollTo(0, {y})")
-        page.wait_for_timeout(350)
-        if not first:   # 내리면 그때 붙는 막대(제품명 · 구매 버튼 등)도 있어 화면마다 다시 숨긴다
-            page.evaluate(_JS_HIDE_FIXED)
-            page.wait_for_timeout(50)
-        sy = page.evaluate("window.scrollY")
-        width = _stitch_paste(canvas, page.screenshot(type="png"), sy, scale)
-        first = False
-        H = page.evaluate(_JS_DOC_H)
-        if sy + vh >= H - 1 or round(H * scale) > canvas.height:
-            break
-        y = sy + vh
-    page.evaluate("window.scrollTo(0, 0)")
-    page.wait_for_timeout(300)
-    canvas.crop((0, 0, width or canvas.width, min(canvas.height, round(H * scale)))).save(str(out), "JPEG", quality=quality)
+    """(동기) 한 화면씩 찍어 붙여 out(JPEG)에"""
+    steps, got = _stitch_steps(out, scale, quality), None
+    while True:
+        try:
+            op, arg = steps.send(got)
+        except StopIteration:
+            return
+        got = page.evaluate(arg) if op == "eval" else page.wait_for_timeout(arg) if op == "wait" else page.screenshot(type="png")
 
 
 async def stitch_shot_async(page, out: Path, scale: float, quality: int):
     """(비동기 — fullshot_worker) stitch_shot 과 같다"""
-    from PIL import Image
-    await page.evaluate(_JS_NO_ANIM)
-    await page.evaluate(_JS_UNSTICK)
-    vh = await page.evaluate("window.innerHeight")
-    H = await page.evaluate(_JS_DOC_H)
-    canvas = Image.new("RGB", (round(1920 * scale), round(H * scale * 1.5) + 10), "white")
-    y, first, width = 0, True, 0
-    for _ in range(STITCH_MAX):
-        await page.evaluate(f"window.scrollTo(0, {y})")
-        await page.wait_for_timeout(350)
-        if not first:   # 내리면 그때 붙는 막대(제품명 · 구매 버튼 등)도 있어 화면마다 다시 숨긴다
-            await page.evaluate(_JS_HIDE_FIXED)
-            await page.wait_for_timeout(50)
-        sy = await page.evaluate("window.scrollY")
-        width = _stitch_paste(canvas, await page.screenshot(type="png"), sy, scale)
-        first = False
-        H = await page.evaluate(_JS_DOC_H)
-        if sy + vh >= H - 1 or round(H * scale) > canvas.height:
-            break
-        y = sy + vh
-    await page.evaluate("window.scrollTo(0, 0)")
-    await page.wait_for_timeout(300)
-    canvas.crop((0, 0, width or canvas.width, min(canvas.height, round(H * scale)))).save(str(out), "JPEG", quality=quality)
+    steps, got = _stitch_steps(out, scale, quality), None
+    while True:
+        try:
+            op, arg = steps.send(got)
+        except StopIteration:
+            return
+        got = await (page.evaluate(arg) if op == "eval" else page.wait_for_timeout(arg) if op == "wait" else page.screenshot(type="png"))
+
 
 def _save_boxes(page, out: Path, scale: float):
     try:
@@ -256,7 +266,7 @@ def _save_boxes(page, out: Path, scale: float):
             comps = page.evaluate(_JS_COMPS)
         except Exception:   # noqa: BLE001
             comps = None
-        Path(str(out) + ".boxes.json").write_text(json.dumps({"scale": scale, "doc_h": doc_h, "after": True, "method": "stitch", "v": 2, "items": boxes, "comps": comps}), encoding="utf-8")
+        Path(str(out) + ".boxes.json").write_text(json.dumps({"scale": scale, "doc_h": doc_h, "after": True, "method": "stitch", "v": 3, "items": boxes, "comps": comps}), encoding="utf-8")
     except Exception as e:   # 위치 기록은 덤 — 실패해도 캡처는 그대로
         print(f"boxes: {e}", file=sys.stderr)
 

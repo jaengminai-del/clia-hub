@@ -197,3 +197,26 @@ test('server: the saved capture is given only while the comparison has none, and
   const src = fs.readFileSync(path.join(__dirname, '..', 'review.js'), 'utf8');
   assert.match(src, /thin\(a\) && !recapture && !existingOnly && !keepShot &&/, 'keepShot: a saved capture is never taken again');
 });
+
+test('no feature section on lg.com: the window says the capture is specs only (2026-12-24)', opt, async (t) => {
+  const { pg, errors } = await openRow(t, (v) => ({ ...v, lgNoFeature: { visible: '0/20', at: Date.UTC(2026, 11, 23, 8), hidden: 21 } }));
+  await shown(pg, '#dkPop .dk-pop-crop img');
+  assert.equal(await pg.locator('#dkPop .dk-pop-nt').textContent(), 'Specs only. LG.com showed no feature section for this product on Dec 23.');
+  assert.equal(await pg.locator('#dkPop .dk-pop-nt button').count(), 0);
+  assert.deepEqual(errors, []);
+});
+
+for (const share of [false, true]) test(`a capture that is partly blank: says so${share ? ', without a button on a share link' : ' and captures again only when asked'}`, opt, async (t) => {
+  const { pg, posts, errors } = await openRow(t, (v, n) => (n ? { ...v, data: { ...v.data, shot: { ...v.data.shot, key: 'e'.repeat(20), src: `/media/fullshot/${'e'.repeat(20)}.jpg?v=777`, bytes: 777 } } } : v), { share });
+  await pg.route('**/media/fullshot*/**', async (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1000"><rect width="960" height="1000" fill="#fff"/></svg>' }));
+  await pg.click('#dkPop .dk-pop-x'); await pg.click('#dkLgB');
+  await pg.waitForSelector('#dkPop .dk-pop-nt:not([hidden])', { timeout: 15000 });
+  assert.match(await pg.locator('#dkPop .dk-pop-nt').textContent(), /^Part of this capture is blank\./);
+  assert.deepEqual(posts, [], 'lg.com is never visited by itself');
+  if (share) return assert.equal(await pg.locator('#dkPop .dk-pop-nt button').count(), 0);
+  await pg.route('**/media/fullshot*/eeee*/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1000"><rect width="960" height="1000" fill="#dcd2c8"/></svg>' }));
+  await pg.click('#dkPop .dk-pop-nt button');
+  await pg.waitForFunction(() => document.querySelector('#dkPop .dk-pop-nt').hidden, null, { timeout: 15000 });
+  assert.deepEqual(posts, [{ channel: 'shopee', force: true, recapture: true }]);
+  assert.deepEqual(errors, []);
+});
