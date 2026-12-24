@@ -24,6 +24,7 @@
   const ROLE = { en: { admin: 'Admin', editor: 'Editor', manager: 'Manager', viewer: 'Viewer' }, ko: { admin: '관리자', editor: '에디터', manager: '매니저', viewer: '뷰어' },
     th: { admin: 'ผู้ดูแล', editor: 'ผู้แก้ไข', manager: 'ผู้จัดการ', viewer: 'ผู้ดู' }, de: { admin: 'Admin', editor: 'Bearbeiter', manager: 'Manager', viewer: 'Lesen' },
     ar: { admin: 'مسؤول', editor: 'محرر', manager: 'مدير', viewer: 'مشاهد' } };
+  const APV = { en: 'can approve', ko: '승인 가능', th: 'อนุมัติได้', de: 'kann freigeben', ar: 'يمكنه الموافقة' };   // auth/roles.js APPROVER_LABEL
   const roleText = (r, L) => (!r ? '—' : ROLE[L][r] || r);
   const ALL = ['admin'];   // 모든 법인은 관리자만 (2026-12-03)
   const CORP_CODE = { uk: 'LGEUK', de: 'LGEDE', th: 'LGETH', sg: 'LGESG', sa: 'LGESJ', hq: 'LGE HQ', hsadth: 'HSAD TH' };   // 소속 법인 이름 (auth/roles.js ORG_NAME)
@@ -105,7 +106,7 @@
     const fmt = new Intl.DateTimeFormat(L, { year: 'numeric', month: 'short', day: 'numeric' });
     const org = u.corporation === 'other' ? (u.company || t.other) : u.corporation === 'hsad' ? 'HSAD' : CORP_CODE[u.corporation] || '—';
     const access = ALL.includes(u.role) ? t.all : (u.corps || []).map((c) => (CORPS[c] ? CORPS[c][0] + ' ' + CORPS[c][1] : c)).join(', ') || '—';
-    const rows = [[t.role, roleText(u.role, L)], [t.org, org], [t.team, u.team || '—'], [t.access, access], [t.since, u.createdAt ? fmt.format(new Date(u.createdAt)) : '—'], [t.last, u.lastLoginAt ? fmt.format(new Date(u.lastLoginAt)) : '—']];
+    const rows = [[t.role, roleText(u.role, L) + (u.approver ? ' · ' + (APV[L] || APV.en) : '')], [t.org, org], [t.team, u.team || '—'], [t.access, access], [t.since, u.createdAt ? fmt.format(new Date(u.createdAt)) : '—'], [t.last, u.lastLoginAt ? fmt.format(new Date(u.lastLoginAt)) : '—']];
     const pop = document.createElement('div');
     pop.className = 'clia-acc-pop'; pop.id = 'cliaAccPop'; pop.hidden = true; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', t.title);
     pop.innerHTML = `<div class="clia-acc-hd"><span class="clia-acc-av" aria-hidden="true">${face(u)}</span><div><b>${esc(u.name || u.email)}</b><span>${esc(u.email)}</span>`

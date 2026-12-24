@@ -36,6 +36,6 @@ async function call(p, body) {
 }
 /** 운영 → staging 으로 보내는 계정 (비밀번호 · 잠금 · 토큰 없이) */
 const view = (a) => ({ id: a.id, email: a.email, name: a.name || '', firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || '',
-  ...(a.company ? { company: a.company } : {}), lang: a.lang || '', role: a.role || null, corps: a.corps || [], status: a.status, mustChange: !!a.mustChange });
+  ...(a.company ? { company: a.company } : {}), lang: a.lang || '', role: a.role || null, ...(a.role === 'editor' && a.approver ? { approver: true } : {}), corps: a.corps || [], status: a.status, mustChange: !!a.mustChange });
 
 module.exports = { client, server, verify, call, view, base: BASE, REFRESH_MS };
