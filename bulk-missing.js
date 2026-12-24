@@ -5,7 +5,7 @@
  *
  *   GET  /api/v1/bulk/jobs/:job/missing?row=         → { key, lg: { w, top, comps, pics, far } }  캡처할 때 적어 둔 글 · 그림의 자리 (shared/pdp-missing.js lgView). 기록이 없으면 lg: null — 사람이 글을 적는다
  *   POST /api/v1/bulk/jobs/:job/missing/image { data } → { src }   캡처에서 자른 그림 · 붙여 넣은 그림 (JPG · PNG · WebP, 8MB 까지) → 공개 주소
- *   POST /api/v1/bulk/jobs/:job/missing { row, add: { box, text, head, img, after, ann } } → { id, channels, skipped }   PDP 에 넣고 다시 준비
+ *   POST /api/v1/bulk/jobs/:job/missing { row, add: { id(화면이 정한 것 — 저장을 기다리지 않고 이어서 옮기거나 뺄 수 있게), box, text, head, img, after, ann } } → { id, channels, skipped }   PDP 에 넣고 다시 준비
  *   POST /api/v1/bulk/jobs/:job/missing { row, undo: id } · { row, move: id, after } · { row, retry: true }
  *   /api/v1/share/:token/missing…                    공유 링크에서 같은 것 (같은 권한)
  *   GET  /media/added/:file                          넣은 그림 (로컬 media-cache/added, 없으면 버킷 media-added/) — 엑셀의 상세 이미지를 그릴 때도 이 주소
@@ -88,7 +88,7 @@ async function act(req, j, who) {
   if (img === null) return { status: 400, error: 'unknown picture', code: 'bad_image' };
   if (!text && !img) return { status: 400, error: 'nothing to add', code: 'empty' };
   const r = await lgOf(j, row).catch(() => null);
-  return jobs.missingAdd(j, row, { id: 'm' + crypto.randomBytes(6).toString('hex'), text, img, head: String(a.head || '').slice(0, 300), ann: Number.isInteger(a.ann) ? a.ann : 0,
+  return jobs.missingAdd(j, row, { id: /^m[0-9a-f]{12}$/.test(a.id || '') ? a.id : 'm' + crypto.randomBytes(6).toString('hex'), text, img, head: String(a.head || '').slice(0, 300), ann: Number.isInteger(a.ann) ? a.ann : 0,
     box: { x: num(g.x), y: num(g.y), w: num(g.w), h: num(g.h) }, after: place(a.after), view: r && r.lg }, who);
 }
 

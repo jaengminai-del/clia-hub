@@ -802,6 +802,8 @@ body.no-build [data-a="edit"]{display:none!important}
 .u-uns { margin-top: 12px; padding: 4px 18px; } .u-un { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 8px 0; font-size: 13px; border-top: 1px solid var(--clia-gray-100); } .u-un:first-child { border-top: 0; } .u-un > span { color: var(--clia-gray-600); } .u-un .ck-lnk { margin-inline-start: auto; } .u-un .ck-sl { flex: 1 1 100%; margin: 4px 0 8px; }
 .u-mkl { padding: 8px 0; border-bottom: 1px solid var(--clia-gray-100); } .u-mkh { display: block; padding: 4px 20px; font-size: 12px; color: var(--muted); } .u-add { margin: 2px 16px; } .u-mkl .rv-tr { padding-inline: 20px; } .u-mkl .rv-nm { grid-column: 2 / 4; }
 @media (min-width: 601px) { .dk-bar .dk-act { white-space: nowrap; } }
+/* 「Request changes · Shopee」처럼 긴 이름은 버튼이 글만큼 넓어진다 (2026-12-24 장혁님: 글이 옆 버튼까지 넘쳤다) */
+@media (min-width: 601px) { .dk-bar .dk-act { flex: 0 0 auto; } }
 .u-tabs { position: absolute; display: flex; gap: 6px; z-index: 6; } .u-tabs .rv-chip-b { flex: 1 1 0; justify-content: center; min-width: 0; white-space: nowrap; overflow: hidden; } .dk-annot .u-tabs { visibility: hidden; }
 .u-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--clia-heritage); flex: none; margin-inline-start: 6px; }
 .u-ap { padding: 14px 16px; margin-bottom: 12px; background: #fff; } .u-ap[hidden] { display: none; } .u-ap > b { font-size: 14px; }

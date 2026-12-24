@@ -289,6 +289,7 @@
   const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return false; } };
   const EZ = { out: 'cubic-bezier(.16,1,.3,1)', p3out: 'cubic-bezier(.33,1,.68,1)', p3in: 'cubic-bezier(.32,0,.67,0)', io: 'cubic-bezier(.45,0,.55,1)' };
   const busy = (u) => u.some((x) => x.status === 'working' || x.retrying || x.fixing);   // fixing: Fix 저장 뒤 다시 준비 중 (2026-12-08)
+  const quiet = (u) => busy(u) && u.every((x) => x.status !== 'working' && !x.retrying && (!x.fixing || x.missing));   // 사람이 넣기 · 빼기 · 옮기기를 한 뒤 그림만 새로 그리는 중 (bulk-missing.js) — 이어서 고칠 수 있다
   // 자동 재시도에서 지금 하는 일 (2026-11-28, 서버 retryLater 가 it.redo 를 둔다): crawl lg.com 다시 크롤 · draw PDP 다시 그림 · 없으면 차례 기다림. 사람이 누른 '다시 준비'는 null
   //   fetch (2026-12-07): 서버가 lg.com 이미지를 다시 받는 중 — 제작자가 정할 것이 아니라 '준비 중'
   const redoOf = (u) => { const it = u.find((x) => x.retrying); return !it ? null : it.redo === 'crawl' || it.redo === 'draw' || it.redo === 'fetch' ? it.redo : 'wait'; };
@@ -476,7 +477,7 @@
   }
   function cardState(el, u) {
     const bad = aiRows(u).filter(shown);
-    el.classList.toggle('dk-busy', busy(u)); el.classList.toggle('dk-ok', passed(u)); el.classList.toggle('dk-rm', isRemoved(u));
+    el.classList.toggle('dk-busy', busy(u) && !(el._live && quiet(u))); el.classList.toggle('dk-ok', passed(u)); el.classList.toggle('dk-rm', isRemoved(u));
     // 사람이 정할 문제가 남은 카드: 나머지 장은 어둡게, 문제 장만 선명하게 (CSS .dk-prob)
     // 아직 안 고친 수정 요청 (PDP 위 핀이 있는 것): 승인자 핀이 먼저 — AI 문제 칸으로 끌고 가지 않는다 (2026-12-10 장혁 — 핀이 가려졌다). AI 표시는 위 칩에 남는다
     const pinned = isChg(u) && u[0].change && !u[0].change.fixedAt && (u[0].change.annotations || []).length > 0;
@@ -487,7 +488,7 @@
     //   다시 크롤 · 그림이면 밝은 띠가 반복. 비교 칸은 없음(dk-prob 아님) · 버튼 셋은 흐리게 (panel)
     if (el._checked) return;   // ✓ 확인됨을 보여 주는 중
     el.classList.remove('dk-checked');
-    const rd = busy(u) ? redoOf(u) || 'work' : null;
+    const rd = busy(u) && !(el._live && quiet(u)) ? redoOf(u) || 'work' : null;   // 고친 PDP 가 이미 보이면 덮지 않는다
     for (const k of ['crawl', 'draw', 'wait', 'work']) el.classList.toggle('dk-' + k, rd === k);
     el.classList.toggle('dk-rd', !!rd);
     cardCover(el, rd ? `<span class="dk-o2">${C.core.esc(redoLine(u))}</span><span class="dk-o3">${C.core.esc(C.T.rcHint)}</span>` : null);
@@ -1137,7 +1138,7 @@
       onChange: (k) => { toolEl.querySelectorAll('[data-pop]').forEach((b) => { const on = b.dataset.pop === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }) : null;
     // ── 사람이 LG.com 캡처와 견주다 찾은 누락 (2026-12-24 장혁님): 자동 체크에 아무 표시가 없어도 캡처에 표시 → PDP 에 추가 · 수정 요청 ──
     ms = pop && window.BulkMissing && window.CliaMissing ? BulkMissing.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, root: D.root, pop: () => pop, card: () => el, unit: () => list[i], imgs: pdpImgs,
-      can: (cap) => !window.BulkReview || BulkReview.can(cap), ready: () => C.job.status === 'ready' && !annot && !busy(list[i]) && !empty(list[i]) && list[i][0].status === 'ok',
+      can: (cap) => !window.BulkReview || BulkReview.can(cap), busyDoc: () => !!annot, sync: () => { if (alive) sync(); }, ready: () => C.job.status === 'ready' && !annot && (!busy(list[i]) || quiet(list[i])) && !empty(list[i]) && list[i][0].status === 'ok',
       state: (u) => (isOk(u) ? 'approved' : isRemoved(u) ? 'removed' : ''),
       who: async () => { if (C.share && window.BulkReview) return (await BulkReview.ensureName(core)) || null; try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } },
       // 이 제품에 머문다 (다음 제품으로 넘기지 않는다) — 하나를 더 찾을 수 있다
@@ -1188,7 +1189,7 @@
       // ✓ 는 그 BU 의 체크리스트를 확인했을 때만 (2026-12-10 장혁 — 늘 ✓ 라 확인 전인 BU 도 이미 확인한 것처럼 보였다). 예전에 작업 전체로 확인한 작업은 모두 ✓
       const ckd = (C.job && C.job.check) || {}, ckUl = cklEl.querySelector('.dk-ckro');
       if (ckUl) ckUl.classList.toggle('dk-ckoff', !(ckd.finalCheck || (ckd.buChecks || {})[u[0].dv || 'Other']));
-      if (!pop || busy(u) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
+      if (!pop || (busy(u) && !quiet(u)) || empty(u) || annot) { toolEl.hidden = true; if (pop && annot) pop.close(); return; }
       const lb = toolEl.querySelector('#dkLgB'), ab = toolEl.querySelector('#dkAsB');
       if (!lb.textContent) { lb.textContent = PT.lgB; ab.textContent = PT.asisB; toolEl.querySelectorAll('[data-pop]').forEach((b) => { b.onclick = () => pop.toggle(b.dataset.pop, list[i][0], el); }); }
       // Edit text: Shopee SG 글(ro)만 · 편집 권한(build) · 공유 링크 아님 — 그 밖의 작업에는 버튼을 만들지 않는다
@@ -1403,6 +1404,15 @@
           cardState(c, list[k]);
           showAnns(c, list[k]);
           if (c === el && c.classList.contains('dk-prob') && c._pi == null) seek(c, 0);
+        } else if (ms && c === el && ms.holds(c, it)) {
+          cardState(c, list[k]); showAnns(c, list[k]);
+        } else if (c === el && c._live && c._live.row === it.row) {   // 이미 고친 PDP 를 보고 있다: 새 그림을 뒤에서 다 받은 뒤 같은 자리에서 바꾼다
+          const old = c, top = c.querySelector('.dk-sc').scrollTop, n = el = mk(k, c), sc = n.querySelector('.dk-sc'); n._pi = 0;
+          old.before(n); n.classList.add('dk-on'); old.classList.remove('dk-on'); old.style.cssText += ';transition:none;transform:none;opacity:1;z-index:2;pointer-events:none;filter:none';
+          Promise.race([imgsReady([...n.querySelectorAll('.ck-imgs img')]), sleep(6000)]).then(() => {
+            if (n.isConnected) { sc.scrollTop = top; if (n._upd) n._upd(); }
+            old.style.opacity = ''; old.style.transition = ''; old.classList.add('ms-bye'); old.style.opacity = '0'; setTimeout(() => { if (window.BulkPdpHtml) BulkPdpHtml.detach(old); old.remove(); }, 220);
+          });
         } else {
           const replacement = mk(k, c);
           c.remove();
