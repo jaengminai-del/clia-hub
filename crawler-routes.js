@@ -555,6 +555,8 @@ router.get('/api/v1/products', auth, (req, res) => {
     .sort((a, b) => b.crawled_at - a.crawled_at);
   // lg.com 에서 사라진 제품은 목록에서 빼고 따로 (화면이 안내로 보여 준다 — lg-gone.js)
   const list = all.filter((p) => !p.gone), gone = all.filter((p) => p.gone).sort((a, b) => b.gone.at - a.gone.at);
+  const tax = require('./lg-taxonomy');
+  for (const p of all) p.path = tax.pathOf(p.url);   // LG.com 제품 계층 — 허브 목록의 분류 (2026-12-24)
   res.json({ count: list.length, products: list, gone });
 });
 

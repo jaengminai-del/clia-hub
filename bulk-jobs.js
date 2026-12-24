@@ -440,7 +440,9 @@ function groupOf(it) {
     if (groupCache.size > 5000) groupCache.clear();
     groupCache.set(url, c ? { dv: c.dv, grp: c.grp } : { dv: '', grp: 'Other' });
   }
-  return groupCache.get(url);
+  // path = LG.com 제품 계층 (2026-12-24, lg-taxonomy.js) — 화면의 분류. dv 는 엑셀 단위(받기 · BU 승인)로, 주소 규칙과 다르면 LG.com 이 맞다
+  const c = groupCache.get(url), x = require('./lg-taxonomy').of(url, c.dv, c.grp);
+  return { dv: x.dv, grp: x.dv === c.dv ? c.grp : catalog.grpOf({ dv: x.dv, cat: x.path.join(' '), sub: '', url: '' }), path: x.path };
 }
 function jobView(j) {
   const done = j.status !== 'running' && j.status !== 'queued';

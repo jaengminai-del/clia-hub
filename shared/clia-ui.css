@@ -610,7 +610,11 @@ body.clia-skin-aplus { font-family: var(--clia-font); background: var(--clia-pag
 .cb.part::after { content: ""; position: absolute; left: 3px; top: 6px; width: 7px; height: 2px; background: #fff; }
 .ddw { position: relative; }
 .ddpop { position: absolute; top: 42px; inset-inline-start: 0; z-index: 7; background: #fff; border: 1px solid var(--clia-gray-200); border-radius: 12px; padding: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.12); min-width: 220px; max-height: 60vh; overflow: auto; }
-.ddpop.wide { min-width: 260px; }
+.ddpop.wide { min-width: 300px; max-height: max(260px, calc(100vh - 370px)); }   /* 제품군이 한눈에 — 스크롤을 줄인다 (2026-12-24) */
+.ddpop .optr { display: flex; align-items: center; } .ddpop .optr .opt { flex: 1; min-width: 0; padding-block: 5px; }
+.ddpop .fold { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--clia-gray-700); display: flex; align-items: center; justify-content: center; }
+.ddpop button.fold { cursor: pointer; } .ddpop button.fold:hover { background: var(--clia-gray-100); } .ddpop button.fold:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: -2px; }
+.ddpop .fold svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ddpop .fold.shut svg { transform: rotate(-90deg); } [dir="rtl"] .ddpop .fold.shut svg { transform: rotate(90deg); }
 .ddpop.hidden { display: none !important; }
 .ddpop .opt { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 10px; border-radius: 8px; font: inherit; font-size: 13px; color: var(--clia-gray-900); cursor: pointer; text-align: start; }
 .ddpop .opt:hover:not(:disabled) { background: var(--clia-gray-50); }
