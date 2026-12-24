@@ -457,6 +457,8 @@ body.dk-popped #dk > .ms-c { width: 236px !important; }
 .ms-mv { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
 .ms-mv button { width: 32px; height: 32px; padding: 0; border: 1px solid var(--clia-gray-300); border-radius: 50%; background: #fff; color: var(--clia-gray-900); font-size: 15px; line-height: 1; cursor: pointer; pointer-events: auto; } .ms-mv button:disabled { opacity: .4; cursor: default; }
 .ms-ad { position: absolute; box-sizing: border-box; padding: 0; border: 3px solid var(--clia-ok); border-radius: 4px; background: none; font: inherit; cursor: pointer; }
+.ms-ed { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; } .ms-ed .clia-btn { height: 32px; padding: 0 12px; background: #fff; font-size: 13px; }
+.ms-on .ms-ad { display: none; }
 /* 체크가 덜 된 [승인]: 흐리게 (clia-btn:disabled 와 같은 .5) — 눌리면 남은 항목을 알려 준다 */
 .dk-act.dk-need, .clia-btn.primary.dk-need { opacity: .5; }
 /* 이력 · 목록: 체크 표시 */

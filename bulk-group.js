@@ -319,6 +319,12 @@ async function missingUndo(g, row, id, who) {
   for (const y of sameElse(g, row)) if ((y.added || []).some((k) => k.id === id)) { const s = at(g, y.row); await J.missingUndo(s.j, s.row, id, who); }
   return r;
 }
+async function missingMove(g, row, id, after, who) {   // 같은 섹션이 없는 마켓플레이스는 그 자리 그대로
+  const a = at(g, row); if (!a.j) return NOROW;
+  const r = await J.missingMove(a.j, a.row, id, after, who); if (r.error) return r;
+  for (const y of sameElse(g, row)) if ((y.added || []).some((k) => k.id === id)) { const s = at(g, y.row); await J.missingMove(s.j, s.row, id, after, who); }
+  return r;
+}
 async function missingRetry(g, row, who) {
   const a = at(g, row); if (!a.j) return NOROW;
   const r = await J.missingRetry(a.j, a.row, who); if (r.error) return r;
@@ -412,7 +418,7 @@ function whenChanged(id, v, ms) {
 /** bulk-jobs.js 가 내보내는 함수를 감싼다: 첫 인자가 묶음이면 여기 함수로. 그 파일 안에서 서로 부르는 것은 그대로다 */
 function attach(mod) {
   B = mod; J = { ...mod };
-  const FN = { jobView, checkAction, finalCheck, reviewTexts, cancel, setNotify, fixView, fixSave, missingAdd, missingUndo, missingRetry, persistNow: save, countryOf: (g) => g.country,
+  const FN = { jobView, checkAction, finalCheck, reviewTexts, cancel, setNotify, fixView, fixSave, missingAdd, missingUndo, missingMove, missingRetry, persistNow: save, countryOf: (g) => g.country,
     asisOf: rowFn('asisOf'), fixPdp: rowFn('fixPdp'), sgTextOf: rowFn('sgTextOf'), textSave: rowFn('textSave'), textDone: rowFn('textDone'), textsSave: sgFn('textsSave'), sectionSave: sgFn('sectionSave'), sgSections: sgFn('sgSections') };
   for (const [k, f] of Object.entries(FN)) { const orig = mod[k]; mod[k] = (j, ...a) => (j && j.isGroup ? f(j, ...a) : orig(j, ...a)); }
   mod.getJob = async (id) => (isGid(id) && (await get(id))) || J.getJob(id);
