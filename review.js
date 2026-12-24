@@ -710,12 +710,23 @@ router.get('/api/v1/review/list', (req, res) => {
 });
 
 /** 비교 화면 한 제품 (읽기만 — 준비를 시작하지 않는다). 벌크 공유 링크의 비교 전용 화면도 같은 것 (bulk-share.js) */
+// 캡처의 폭 · 높이 (파일 하나에 한 번만 읽는다) — 화면이 조각으로 위에서부터 보여 주게. 못 읽으면 빈 값 → 한 장으로
+const dimsOf = new Map();
+function shotDims(key, n) {
+  const k = `${key}:${n}`;
+  if (!dimsOf.has(k)) {
+    let d = null; try { d = require('./admin-competitors').jpegSize(fs.readFileSync(path.join(FULLSHOT_DIR, `${key}.jpg`))); } catch (_) {}
+    if (dimsOf.size > 2000) dimsOf.clear();
+    dimsOf.set(k, d && d.w && d.h ? { w: d.w, h: d.h } : {});
+  }
+  return dimsOf.get(k);
+}
 // 비교 자료에는 아직 없지만 서버에 있는 캡처 (2026-12-24): 미리 준비는 캡처를 비워 두므로 (shotLater) 벌크 비교 창이 이것을 먼저 보여 준다.
 //   80KB 미만은 lg.com 의 「Access Denied」 화면 (server.js fullshotReady 와 같은 기준) · 제품 페이지가 없다는 판정이면 홈 화면을 찍은 것
 function savedShot(url) {
   if (!url || goneOf(url)) return null;
   const key = require('crypto').createHash('sha1').update(String(url).trim().replace(/\/+$/, '').toLowerCase()).digest('hex').slice(0, 20);
-  try { const n = fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size; return n >= 80 * 1024 ? { key, src: `/media/fullshot/${key}.jpg?v=${n}` } : null; } catch (_) { return null; }
+  try { const n = fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size; return n >= 80 * 1024 ? { key, src: `/media/fullshot/${key}.jpg?v=${n}`, ...shotDims(key, n) } : null; } catch (_) { return null; }
 }
 function itemView(slug0, ch0) {
   const slug = cleanSlug(slug0), ch = CHANNELS.has(ch0) ? ch0 : 'shopee';
@@ -733,7 +744,7 @@ async function itemViewSaved(slug, ch) {
   if (!v || (v.data && v.data.shot) || v.lgShot || v.lgGone || !v.product.url) return v;
   try {
     const st = await getJ('/api/v1/fullshot?url=' + encodeURIComponent(v.product.url), 10000);
-    if (st.status === 'ready') v.lgShot = { key: st.key, src: st.src };
+    if (st.status === 'ready') v.lgShot = savedShot(v.product.url) || { key: st.key, src: st.src };
     else if (st.status === 'gone') v.lgGone = goneOf(v.product.url) || { at: 0, final: st.final || '' };
   } catch (_) {}
   return v;

@@ -16,6 +16,14 @@ test('pairs sync on the top of each copy + image set (Lt / Rt), not on the image
   assert.deepEqual(P.pairs(null, shot, 3000), [{ l: 300, r: 0 }, { l: 3500, r: 3000 }]);
 });
 
+test('sections side by side on lg.com but stacked in the PDP: only the first of the row is matched', () => {
+  const shot = { w: 960, h: 6000, top: 0, bottom: 5000 };
+  assert.deepEqual(P.pairs({ anchors: [{ L: 1000, R: 1000 }, { L: 1000, R: 2100 }, { L: 1040, R: 3200 }, { L: 1700, R: 4300 }] }, shot, 6000),
+    [{ l: 0, r: 0 }, { l: 1000, r: 1000 }, { l: 1700, r: 4300 }, { l: 5000, r: 6000 }]);
+  // lg.com 에 따로 긴 내용이 있는 자리와 맨 처음 맞춤은 그대로
+  assert.deepEqual(P.pairs({ anchors: [{ L: 20, R: 1200 }, { L: 3000, R: 1400 }] }, shot, 6000), [{ l: 0, r: 0 }, { l: 20, r: 1200 }, { l: 3000, r: 1400 }, { l: 5000, r: 6000 }]);
+});
+
 test('map is piecewise linear both ways; a side that has nothing waits', () => {
   const pts = [{ a: 0, b: 0 }, { a: 100, b: 300 }, { a: 100, b: 500 }, { a: 300, b: 700 }];
   assert.equal(P.map(pts, 50, 'a', 'b'), 150);
