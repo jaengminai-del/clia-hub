@@ -243,10 +243,10 @@ test('Review groups come from classifyUrl on the lg.com address (bundle = first 
     ['https://www.lg.com/th/washer-dryers/x4/', 'HS', 'Washer'], ['https://www.lg.com/th/dryers/heat-pump/x5/', 'HS', 'Dryer'], ['https://www.lg.com/th/refrigerators/side-by-side/x6/', 'HS', 'Fridge'],
     ['https://www.lg.com/th/microwaves/solo/x7/', 'HS', 'Cooking'], ['https://www.lg.com/th/air-conditioners/inverter/x8/', 'ES', 'AC'], ['https://www.lg.com/th/air-purifiers/puricare/x9/', 'ES', 'Purifier']];
   for (const [url, dv, grp] of cases) {
-    assert.deepEqual(jobs._groupOf({ url }), { dv, grp }, url);
+    const g = jobs._groupOf({ url }); assert.deepEqual([g.dv, g.grp], [dv, grp], url); assert.equal(g.path[0], dv === 'IT' ? 'MS' : dv, 'the LG.com hierarchy: IT is under MS');
     const c = classifyUrl(url); assert.deepEqual([c.dv, c.grp], [dv, grp], 'same rule as the hub list');
   }
-  assert.deepEqual(jobs._groupOf({ bundle: [{ url: cases[4][0] }, { url: cases[0][0] }] }), { dv: 'HS', grp: 'Dryer' });
+  assert.deepEqual(jobs._groupOf({ bundle: [{ url: cases[4][0] }, { url: cases[0][0] }] }), { dv: 'HS', grp: 'Dryer', path: ['HS', 'Appliance', 'Washer & Dryer', 'Dryer'] });
   assert.deepEqual(jobs._groupOf({ slug: 'no-url' }), { dv: '', grp: 'Other' });
   // jobView: Check 작업의 행에만
   const j = { id: 'g1', status: 'running', channel: 'tiktok', check: {}, items: [{ row: 2, url: cases[0][0], status: 'queued' }, { row: 3, bundle: [{ url: cases[7][0] }], status: 'queued' }] };

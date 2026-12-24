@@ -611,7 +611,7 @@ async function groupsFlow(t, channel) {
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const pg = await ctx.newPage(); pg.on('pageerror', (e) => errors.push(e.message));
-  const ready = () => pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
+  const ready = () => pg.waitForSelector('#rvNav .rv-d1', { state: 'attached' });
   const vis = () => pg.locator('.rv-it:visible').count();
   const head = async () => (await pg.locator('#rvNav .rv-navhd .rv-big').textContent()).trim();
   const q = () => new URL(pg.url()).searchParams;
@@ -619,30 +619,28 @@ async function groupsFlow(t, channel) {
   await ready();
   // 고정 순서: MS → IT → HS → ES (2026-12-09 BU 넷), 안에서 허브 목록 순서 · 남은 수 · 다 끝난 줄은 ✓
   //   남은 수 = 승인도 삭제도 안 된 제품 (수정 요청 포함 — 받기 메뉴와 같은 수, 2026-12-10): Washer 셋 중 하나가 수정 요청 → 3 left
-  const tree = await pg.locator('#rvNav .rv-bu').evaluateAll((bs) => bs.map((b) => [b.querySelector('.rv-bur .rv-nm').textContent, [...b.querySelectorAll('.rv-gr')].map((g) => [g.querySelector('.rv-nm').textContent, g.querySelector('.rv-nl').textContent, g.classList.contains('rv-done')])]));
-  assert.deepEqual(tree, [
-    ['MS', [['TV', '2 left', false], ['Audio', '2 left', false]]],
-    ['IT', [['Monitor', '1 left', false]]],
-    ['HS', [['Fridge', '2 left', false], ['Washer', '3 left', false], ['Vacuum', '✓', true], ['Cooking', '1 left', false]]],
-    ['ES', [['Air conditioner', '1 left', false]]]]);
+  //   LG.com 제품 계층 (2026-12-24 장혁): IT 는 MS 아래. 분류를 모르는 크롤은 예전 제품군의 LG.com 이름으로
+  const tree = await pg.locator('#rvNav .rv-tx').evaluateAll((rs) => rs.map((r) => `${r.className.match(/rv-d(\d)/)[1]} ${r.querySelector('.rv-nm').textContent} ${r.querySelector('.rv-nl').textContent}${r.classList.contains('rv-done') ? ' done' : ''}`));
+  assert.deepEqual(tree, ['1 MS 5 left', '2 TV/Audio/Video 4 left', '3 TV 2 left', '3 Audio 2 left', '2 IT 1 left', '3 Monitor 1 left',
+    '1 HS 6 left', '2 Appliance 6 left', '3 Refrigerator 2 left', '3 Washer & Dryer 3 left', '3 Vacuum Cleaner ✓ done', '3 Cooking Appliance 1 left', '1 ES 1 left', '2 Residential Air Conditioner 1 left']);
   assert.equal(await head(), '2 / 14');   // 검토 = 승인 1 + 삭제 1 (수정 요청은 아직 남은 것)
   assert.equal(await pg.locator('#rvNav .rv-all .rv-nl').count(), 0, 'All row has no number or bar');
   assert.equal(await pg.locator('#rvNav .rv-all .rv-pb').count(), 0);
   // 같은 칸: 숫자 오른쪽 끝 · 막대 시작이 모든 줄에서 같은 x
-  const cols = await pg.locator('#rvNav .rv-bur, #rvNav .rv-gr').evaluateAll((rs) => rs.map((r) => [Math.round(r.querySelector('.rv-nl').getBoundingClientRect().right), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().left), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().width)]));
+  const cols = await pg.locator('#rvNav .rv-tx').evaluateAll((rs) => rs.map((r) => [Math.round(r.querySelector('.rv-nl').getBoundingClientRect().right), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().left), Math.round(r.querySelector('.rv-pb').getBoundingClientRect().width)]));
   assert.equal(new Set(cols.map((c) => c.join())).size, 1, JSON.stringify(cols));
   assert.equal(await pg.locator('#rvTtl').textContent(), 'All12 left of 14');
 
-  // 체크 = 더하기: TV + Monitor → 주소 · 제목 · 합계 · 칩 · BU 반쯤 체크 (Monitor 는 IT 의 전부 → bu=it)
-  await pg.check('#rvNav input[data-g="tv"]');
-  await pg.check('#rvNav input[data-g="monitor"]');
-  assert.equal(q().get('grp'), 'tv'); assert.equal(q().get('bu'), 'it');
+  // 체크 = 더하기: TV + Monitor → 주소 · 제목 · 합계 · 칩 · 본부 반쯤 체크 (Monitor 는 IT 의 전부 → 그 위쪽 줄 하나로)
+  await pg.check('#rvNav input[data-g="ms.tv-audio-video.tv"]');
+  await pg.check('#rvNav input[data-g="ms.it.monitor"]');
+  assert.equal(q().get('grp'), 'ms.tv-audio-video.tv,ms.it'); assert.equal(q().get('bu'), null);
   assert.equal(await vis(), 4);
   assert.equal(await head(), '1 / 4');
   assert.equal(await pg.locator('#rvTtl b').textContent(), 'TV · IT');
   assert.equal(await pg.locator('#rvTtl span').textContent(), '3 left of 4');
   assert.equal(await pg.locator('#rvF [data-f="all"] b').textContent(), '4');
-  assert.equal(await pg.locator('#rvNav input[data-bu="MS"]').evaluate((c) => c.indeterminate), true);
+  assert.equal(await pg.locator('#rvNav input[data-g="ms"]').evaluate((c) => c.indeterminate), true);
   // 하나씩 보기 ‹ › 는 고른 것 안에서만
   await pg.locator('.rv-it:visible').first().locator('.gd-pdp').click();
   await pg.waitForSelector('#dk .dk-cc.dk-on');
@@ -650,27 +648,27 @@ async function groupsFlow(t, channel) {
   for (let i = 0; i < 5; i++) await pg.keyboard.press('ArrowRight');
   await pg.waitForFunction(() => /row=12/.test(location.search));   // Monitor (마지막) 에서 멈춘다
   assert.equal(await pg.locator('#dkI').textContent(), '4');
-  assert.equal(q().get('grp'), 'tv', 'the selection stays in the address while viewing one by one'); assert.equal(q().get('bu'), 'it');
+  assert.equal(q().get('grp'), 'ms.tv-audio-video.tv,ms.it', 'the selection stays in the address while viewing one by one');
   await pg.goBack();
   await ready();
   assert.equal(await vis(), 4);
-  // BU 전부 → ?bu=ms,it (새로고침해도 그대로)
-  await pg.check('#rvNav input[data-g="audio"]');
-  assert.equal(q().get('bu'), 'ms,it'); assert.equal(q().get('grp'), null);
-  assert.equal(await pg.locator('#rvNav input[data-bu="MS"]').isChecked(), true);
+  // 본부 전부 → ?bu=ms (새로고침해도 그대로)
+  await pg.check('#rvNav input[data-g="ms.tv-audio-video.audio"]');
+  assert.equal(q().get('bu'), 'ms'); assert.equal(q().get('grp'), null);
+  assert.equal(await pg.locator('#rvNav input[data-g="ms"]').isChecked(), true);
   await pg.reload(); await ready();
   assert.equal(await vis(), 6);
   assert.equal(await head(), '1 / 6');
   // 이름 = 그것만
-  await pg.click('#rvNav [data-pick="g:washer"]');
-  assert.equal(q().get('grp'), 'washer'); assert.equal(q().get('bu'), null);
+  await pg.click('#rvNav [data-pick="hs.appliance.washer-dryer"]');
+  assert.equal(q().get('grp'), 'hs.appliance.washer-dryer'); assert.equal(q().get('bu'), null);
   assert.equal(await vis(), 3);
   // BU 체크 = 아래 전부 (Washer 에 더해 HS 전부 → bu=hs) · 접기
-  await pg.check('#rvNav input[data-bu="HS"]');
+  await pg.check('#rvNav input[data-g="hs"]');
   assert.equal(q().get('bu'), 'hs');
   assert.equal(await vis(), 7);
-  await pg.click('#rvNav [data-fold="HS"]');
-  assert.equal(await pg.locator('#rvNav .rv-bu.closed .rv-gr:visible').count(), 0);
+  await pg.click('#rvNav [data-fold="hs"]');
+  assert.equal(await pg.locator('#rvNav [data-g^="hs."]').count(), 0);
   // 상태 필터와 같이 · All 로 전체
   await pg.click('#rvF [data-f="pending"]');
   assert.equal(await vis(), 5);
@@ -686,10 +684,10 @@ async function groupsFlow(t, channel) {
   await sc.addInitScript(() => { try { localStorage.setItem('clia-review-name', 'Mina'); } catch (_) {} });
   const gp = await sc.newPage(); gp.on('pageerror', (e) => errors.push(e.message));
   await gp.goto(`${base}/bulk/s/${info.token}?lang=ko&grp=tv,monitor`);
-  await gp.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
+  await gp.waitForSelector('#rvNav .rv-d1', { state: 'attached' });
   assert.equal(await gp.locator('.rv-it:visible').count(), 4);
   assert.equal(await gp.locator('#rvTtl span').textContent(), '4개 중 3개 남음');
-  await gp.click('#rvNav [data-pick="bu:ES"]');
+  await gp.click('#rvNav [data-pick="es"]');
   assert.match(gp.url(), new RegExp(`/bulk/s/${info.token}\\?lang=ko&step=review&bu=es$`));
   assert.equal(await gp.locator('.rv-it:visible').count(), 1);
 
@@ -701,12 +699,12 @@ async function groupsFlow(t, channel) {
   assert.equal(await mp.locator('#rvNav .rv-dd').evaluate((d) => d.open), false);
   assert.equal(await mp.locator('#rvNav .rv-dd > summary').textContent(), 'All');
   await mp.click('#rvNav .rv-dd > summary');
-  await mp.check('#rvNav input[data-g="tv"]');
-  await mp.check('#rvNav input[data-g="monitor"]');
-  assert.equal(new URL(mp.url()).searchParams.get('grp'), 'tv'); assert.equal(new URL(mp.url()).searchParams.get('bu'), 'it');
+  await mp.check('#rvNav input[data-g="ms.tv-audio-video.tv"]');
+  await mp.check('#rvNav input[data-g="ms.it.monitor"]');
+  assert.equal(new URL(mp.url()).searchParams.get('grp'), 'ms.tv-audio-video.tv,ms.it');
   assert.equal(await mp.locator('#rvNav .rv-dd > summary').textContent(), 'TV · IT');
   assert.equal(await mp.locator('.rv-it:visible').count(), 4);
-  await mp.click('#rvNav [data-pick="g:fridge"]');
+  await mp.click('#rvNav [data-pick="hs.appliance.refrigerator"]');
   assert.equal(await mp.locator('#rvNav .rv-dd').evaluate((d) => d.open), false, 'picking one closes the box');
   assert.equal(await mp.locator('.rv-it:visible').count(), 2);
   assert.deepEqual(errors, []);
@@ -717,31 +715,45 @@ test('Review list follows the LG.com product hierarchy', { skip: !pw && 'playwri
   let browser; try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
   t.after(() => browser.close());
   const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), errors = []; pg.on('pageerror', (e) => errors.push(e.message));
-  const ready = () => pg.waitForSelector('#rvNav .rv-bur'), q = (k) => new URL(pg.url()).searchParams.get(k), vis = () => pg.locator('.rv-it:visible').count();
-  const rows = (c) => pg.locator(`#rvNav .${c}`).evaluateAll((r) => r.map((x) => [x.querySelector('.rv-nm').textContent, x.querySelector('.rv-nl').textContent]));
+  const ready = () => pg.waitForSelector('#rvNav .rv-d1'), q = (k) => new URL(pg.url()).searchParams.get(k), vis = () => pg.locator('.rv-it:visible').count();
+  const rows = (d) => pg.locator(`#rvNav .rv-d${d}`).evaluateAll((r) => r.map((x) => `${x.querySelector('.rv-nm').textContent} ${x.querySelector('.rv-nl').textContent}`)), W = 'hs.appliance.washer-dryer';
   await pg.goto(url); await ready();
-  assert.deepEqual(await rows('rv-bur').then((r) => r.map((x) => x[0])), ['MS', 'IT', 'HS', 'ES']);
-  assert.deepEqual((await rows('rv-gr')).map((x) => x[0]), ['TV', 'Audio', 'Monitor', 'Fridge', 'Washer & Dryer', 'Vacuum', 'Cooking', 'Air conditioner']);
-  assert.equal(await pg.locator('#rvNav .rv-ty').count(), 0, 'types stay folded until asked for');
-  // 제품군 이름 = 그 전부 · 세부가 펼쳐진다. 메뉴 경로의 분류가 엇갈리는 예전 크롤은 '세부 없음'
-  await pg.click('#rvNav [data-pick="g:washer-dryer"]');
-  assert.equal(q('grp'), 'washer-dryer'); assert.equal(await vis(), 3);
-  assert.deepEqual(await rows('rv-ty'), [['Front Loading Washing Machine', '1 left'], ['Twin Tub', '1 left'], ['Type not set', '1 left']]);
-  // 세 줄 종류의 숫자 · 막대가 같은 세로선
-  const cols = await pg.locator('#rvNav .rv-bur, #rvNav .rv-gr, #rvNav .rv-ty').evaluateAll((r) => r.map((x) => { const n = x.querySelector('.rv-nl').getBoundingClientRect(), b = x.querySelector('.rv-pb').getBoundingClientRect(); return [Math.round(n.right), Math.round(b.left), Math.round(b.right)].join(); }));
+  assert.deepEqual((await rows(1)).map((x) => x.split(' ')[0]), ['MS', 'HS', 'ES'], 'IT sits under MS, as on LG.com');
+  assert.deepEqual(await rows(2), ['TV/Audio/Video 4 left', 'IT 1 left', 'Appliance 6 left', 'Residential Air Conditioner 1 left']);
+  assert.deepEqual(await rows(4), [], 'types stay folded until asked for');
+  // 카드의 분류 = 가장 자세한 이름
+  assert.equal(await pg.locator('.rv-it', { hasText: 'FV1411H3BA' }).locator('.rv-grp').textContent(), 'Twin Tub');
+  // 제품군 이름 = 그 전부 · 세부가 펼쳐진다. 분류를 모르는 예전 크롤은 '세부 없음'
+  await pg.click(`#rvNav [data-pick="${W}"]`);
+  assert.equal(q('grp'), W); assert.equal(await vis(), 3);
+  assert.deepEqual(await rows(4), ['Front Loading Washing Machine 1 left', 'Twin Tub 1 left', 'Type not set 1 left']);
+  // 모든 줄의 숫자 · 막대가 같은 세로선
+  const cols = await pg.locator('#rvNav .rv-tx').evaluateAll((r) => r.map((x) => { const n = x.querySelector('.rv-nl').getBoundingClientRect(), b = x.querySelector('.rv-pb').getBoundingClientRect(); return [Math.round(n.right), Math.round(b.left), Math.round(b.right)].join(); }));
   assert.equal(new Set(cols).size, 1, cols.join(' | '));
-  // 세부 하나 → 주소 · 새로고침 뒤에도 · 하나 더하기 · 제품군은 반쯤 체크
-  await pg.click('#rvNav [data-pick="t:washer-dryer.twin-tub"]');
-  assert.equal(q('grp'), 'washer-dryer.twin-tub'); assert.equal(await vis(), 1); assert.equal(await pg.locator('#rvTtl b').textContent(), 'Twin Tub');
+  // 세부 하나 → 주소 · 새로고침 뒤에도 · 하나 더하기 · 위쪽 줄은 반쯤 체크
+  await pg.click(`#rvNav [data-pick="${W}.twin-tub"]`);
+  assert.equal(q('grp'), W + '.twin-tub'); assert.equal(await vis(), 1); assert.equal(await pg.locator('#rvTtl b').textContent(), 'Twin Tub');
   await pg.reload(); await ready();
-  assert.equal(await vis(), 1); assert.equal(await pg.locator('#rvNav input[data-t="washer-dryer.twin-tub"]').isChecked(), true);
-  assert.equal(await pg.locator('#rvNav input[data-g="washer-dryer"]').evaluate((c) => c.indeterminate), true);
-  await pg.check('#rvNav input[data-t="washer-dryer.-"]'); assert.equal(await vis(), 2);
+  assert.equal(await vis(), 1); assert.equal(await pg.locator(`#rvNav input[data-g="${W}.twin-tub"]`).isChecked(), true);
+  for (const id of [W, 'hs.appliance', 'hs']) assert.equal(await pg.locator(`#rvNav input[data-g="${id}"]`).evaluate((c) => c.indeterminate), true, id);
+  await pg.check(`#rvNav input[data-g="${W}.-"]`); assert.equal(await vis(), 2);
   assert.equal(await pg.locator('#rvTtl b').textContent(), 'Twin Tub · Washer & Dryer (Type not set)');
-  await pg.check('#rvNav input[data-t="washer-dryer.front-loading-washing-machine"]'); assert.equal(q('grp'), 'washer-dryer', 'every type = the group');
-  await pg.check('#rvNav input[data-bu="HS"]'); assert.equal(q('bu'), 'hs'); assert.equal(q('grp'), null);
+  await pg.check(`#rvNav input[data-g="${W}.front-loading-washing-machine"]`); assert.equal(q('grp'), W, 'every type = the group');
+  assert.equal((await rows(4)).length, 3, 'the types stay open while choosing');
+  await pg.click(`#rvNav [data-fold="${W}"]`); assert.equal((await rows(4)).length, 0);
+  await pg.check('#rvNav input[data-g="hs"]'); assert.equal(q('bu'), 'hs'); assert.equal(q('grp'), null);
+  // 엑셀 받기는 예전 그대로 MS · IT · HS · ES (장혁: 엑셀은 더 자세히 나누지 않는다)
+  await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP'); assert.deepEqual(await pg.locator('#rvDlP .opt[data-bu]').evaluateAll((o) => o.map((x) => x.dataset.bu).filter(Boolean)), ['MS', 'IT', 'HS', 'ES']); await pg.keyboard.press('Escape');
+  // 분류 패널 접기 (2026-12-24 장혁): 제품이 더 많이 보이고, 고른 것 · 새로고침 뒤에도 그대로, 다시 열 수 있다. 좁은 화면에는 버튼이 없다
+  const perRow = () => pg.locator('.rv-it:visible').evaluateAll((x) => { const y = x[0].getBoundingClientRect().top; return x.filter((i) => Math.abs(i.getBoundingClientRect().top - y) < 2).length; }), navT = pg.locator('#rvNavT'), n0 = await perRow();
+  assert.equal(await navT.getAttribute('aria-expanded'), 'true'); await navT.click();
+  assert.equal(await pg.locator('#rvNav').isVisible(), false); assert.ok(await perRow() > n0, 'more products in one row');
+  assert.equal(await navT.innerText(), 'Product groups'); assert.equal(await pg.locator('#rvTtl b').textContent(), 'HS');
+  await pg.reload(); await navT.waitFor(); assert.equal(await pg.locator('#rvNav').isVisible(), false); assert.equal(q('bu'), 'hs');
+  await pg.setViewportSize({ width: 390, height: 800 }); assert.equal(await navT.isVisible(), false); assert.equal(await pg.locator('#rvNav').isVisible(), true, 'a narrow screen keeps its own box');
+  await pg.setViewportSize({ width: 1440, height: 900 }); await navT.click(); assert.equal(await pg.locator('#rvNav').isVisible(), true); await ready();
   // 예전 주소는 그대로 열린다
-  await pg.goto(url + '&grp=washer'); await ready(); assert.equal(await vis(), 3);
+  for (const [old, n] of [['&grp=washer', 3], ['&bu=it', 1], ['&grp=tv,monitor', 4]]) { await pg.goto(url + old); await ready(); assert.equal(await vis(), n, old); }
   assert.deepEqual(errors, []);
 });
 test('Review BU and product group list: order, totals, multi-select, address, share link, one by one, narrow screen', { skip: !pw && 'playwright not installed', timeout: 120000 }, (t) => groupsFlow(t));
@@ -759,7 +771,7 @@ test('Review BU list leaves products not prepared on the server out of the count
   const errors = [];
   const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
-  await pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' });
+  await pg.waitForSelector('#rvNav .rv-d1', { state: 'attached' });
   const all = await pg.locator('#rvF [data-f="all"] b').textContent();
   assert.equal(all, '14');
   assert.equal(await pg.locator('.rv-it').count(), 15, 'the product still has its tile');
@@ -767,14 +779,15 @@ test('Review BU list leaves products not prepared on the server out of the count
   const chips = await pg.locator('#rvF [data-f]').evaluateAll((bs) => Object.fromEntries(bs.map((b) => [b.dataset.f, Number((b.querySelector('b') || {}).textContent)])));
   assert.equal(chips.pending + chips.approved + chips.changes + chips.removed, Number(all), 'the tabs add up to All');
   assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), `2 / ${all}`, 'the top total matches the All chip');
-  const buN = await pg.locator('#rvNav .rv-bur .rv-nl').allTextContents();
-  assert.deepEqual(buN, ['4 left', '1 left', '6 left', '1 left']);   // MS · IT · HS · ES (2026-12-09)
+  const buN = await pg.locator('#rvNav .rv-d1 .rv-nl').allTextContents();
+  assert.deepEqual(buN, ['5 left', '6 left', '1 left']);   // MS(IT 포함) · HS · ES — LG.com 계층 (2026-12-24)
   assert.equal(buN.reduce((a, x) => a + parseInt(x, 10), 0) + 2, Number(all), 'BU totals add up to the All chip');
   assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '12 left', 'the top-right number is the same sum');
-  const dry = pg.locator('#rvNav .rv-gr', { has: pg.locator('[data-g="dryer"]') });
+  await pg.click('#rvNav [data-fold="hs.appliance.washer-dryer"]');
+  const dry = pg.locator('#rvNav .rv-tx', { has: pg.locator('[data-g="hs.appliance.washer-dryer.dryer"]') });
   assert.equal(await dry.locator('.rv-nl').textContent(), '');
   assert.equal(await dry.evaluate((r) => r.classList.contains('rv-done')), false, 'a group with only a not-prepared product is not done');
-  await pg.click('#rvNav [data-pick="g:dryer"]');
+  await pg.click('#rvNav [data-pick="hs.appliance.washer-dryer.dryer"]');
   assert.equal(await pg.locator('#rvTtl span').count(), 0, 'nothing to count in that group');
   assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), '0 / 0');
   assert.equal(await pg.locator('.rv-it:visible').count(), 1);
@@ -791,7 +804,7 @@ test('Review counts leave out a product with no content on lg.com: tabs add up t
   t.after(() => browser.close());
   const errors = [];
   const pg = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true })).newPage(); pg.on('pageerror', (e) => errors.push(e.message));
-  const open = async () => { await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`); await pg.waitForSelector('#rvNav .rv-bur', { state: 'attached' }); };
+  const open = async () => { await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`); await pg.waitForSelector('#rvNav .rv-d1', { state: 'attached' }); };
   const chips = () => pg.locator('#rvF [data-f]').evaluateAll((bs) => Object.fromEntries(bs.map((b) => [b.dataset.f, Number(b.querySelector('b').textContent)])));
   const menu = async () => { await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP'); const m = await pg.locator('#rvDlP .opt').evaluateAll((os) => os.map((o) => [o.firstChild.textContent, (o.querySelector('.n') || {}).textContent || '', o.disabled])); await pg.keyboard.press('Escape'); return m; };
   const approve = (pick) => pg.evaluate(async ([job, src]) => {
@@ -809,7 +822,7 @@ test('Review counts leave out a product with no content on lg.com: tabs add up t
   // 남은 수: 왼쪽 (전체 · BU) = 윗줄 = 받기 메뉴 — 12 = 대기 11 + 수정 요청 1. HS = 냉장고 2 + 세탁기 3 + 조리 1 (내용 없는 세탁기는 없다)
   assert.equal(await pg.locator('#rvNav .rv-navhd').innerText().then((x) => x.replace(/\s+/g, ' ').trim()), 'Reviewed 2 / 14 12 left');
   assert.equal(await pg.locator('#rvTtl').textContent(), 'All12 left of 14');
-  assert.deepEqual(await pg.locator('#rvNav .rv-bur .rv-nl').allTextContents(), ['4 left', '1 left', '6 left', '1 left']);
+  assert.deepEqual(await pg.locator('#rvNav .rv-d1 .rv-nl').allTextContents(), ['5 left', '6 left', '1 left']);
   assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '12 left');
   assert.deepEqual(await menu(), [['All', '1/13 · 12 left', true], ['MS', '1/5 · 4 left', true], ['IT', '0/1 · 1 left', true], ['HS', '0/6 · 6 left', true], ['ES', '0/1 · 1 left', true]]);
 
@@ -817,8 +830,8 @@ test('Review counts leave out a product with no content on lg.com: tabs add up t
   assert.equal(await approve(`/refrigerators|washer|microwaves/.test(x.url)`), 200);
   await open();
   assert.deepEqual(await chips(), { all: 14, pending: 6, approved: 7, changes: 0, removed: 1 });
-  assert.deepEqual(await pg.locator('#rvNav .rv-bur').evaluateAll((rs) => rs.map((r) => [r.querySelector('.rv-nm').textContent, r.querySelector('.rv-nl').textContent, r.classList.contains('rv-done')])),
-    [['MS', '4 left', false], ['IT', '1 left', false], ['HS', '✓', true], ['ES', '1 left', false]]);
+  assert.deepEqual(await pg.locator('#rvNav .rv-d1').evaluateAll((rs) => rs.map((r) => [r.querySelector('.rv-nm').textContent, r.querySelector('.rv-nl').textContent, r.classList.contains('rv-done')])),
+    [['MS', '5 left', false], ['HS', '✓', true], ['ES', '1 left', false]]);
   assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '6 left');
   assert.deepEqual(await menu(), [['All', '7/13 · 6 left', true], ['MS', '1/5 · 4 left', true], ['IT', '0/1 · 1 left', true], ['HS', '6/6', false], ['ES', '0/1 · 1 left', true]]);
   // 받기: HS 체크리스트 (그 BU 에서 사람이 정한 제품 7개 — 승인 6 + 삭제 1, 내용 없는 제품은 없다) → 확인 → 파일

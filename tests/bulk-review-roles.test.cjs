@@ -57,8 +57,8 @@ test('roles on the review screens: hidden buttons, my to-do number, change notes
   const cards = await ed.locator('.rv-it:not([hidden])').evaluateAll((ts) => ts.map((x) => [x.querySelector('.gd-mo').textContent, x.querySelector('.gd-mt').innerText.replace(/\s+/g, ' ').trim(), x.querySelector('.rv-nb').hidden ? '' : x.querySelector('.rv-nb').textContent, x.querySelectorAll('button').length]));
   assert.deepEqual(cards.map((c) => c[0]).sort(), ['FV1450S2B', 'WD-V12BK'], 'only what the editor has to fix');
   const byModel = Object.fromEntries(cards.map((c) => [c[0], c]));
-  assert.deepEqual(byModel['WD-V12BK'].slice(1), ['WD-V12BK Washer Shopee Changes requested', '2', 0]);
-  assert.deepEqual(byModel.FV1450S2B.slice(1), ['FV1450S2B Washer Shopee Changes requested', '', 0]);
+  assert.deepEqual(byModel['WD-V12BK'].slice(1), ['WD-V12BK Washer & Dryer Shopee Changes requested', '2', 0]);
+  assert.deepEqual(byModel.FV1450S2B.slice(1), ['FV1450S2B Washer & Dryer Shopee Changes requested', '', 0]);
   assert.equal(await ed.locator('.rv-cm, .rv-fx').count(), 0, 'no comment or Fix under cards');
   assert.equal(await ed.locator('#rvTodo').getAttribute('aria-pressed'), 'true');
   // 하나씩 보기: 옆 칸에 요청 내용 (번호 = PDP 위 핀) 한 번씩 · 요청한 사람은 작은 한 줄 · [Fix] 는 위 버튼 줄

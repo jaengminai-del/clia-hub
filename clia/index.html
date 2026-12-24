@@ -1121,6 +1121,7 @@ body.no-build :is(#lxPin,.lx-ver-del,#ltNote,[onclick^="ltDraft("],[onclick^="lt
 .clia-hub .rq-on .lt .clia-btn{width:120px;padding:0;white-space:nowrap;opacity:1;}
 </style>
 <script src="clia-sgtext.js"></script><!-- Singapore product info text (2026-12-22) -->
+<script src="../shared/clia-tax.js"></script><!-- LG.com 제품 계층 (2026-12-24) -->
 <script src="../shared/clia-flags.js"></script>
 <script src="/shared/unzip.js"></script>
 <script src="/shared/clia-nav.js"></script><!-- 왼쪽 메뉴 (2026-12-17) --><!-- 화면 입구 스위치 (2026-12-09, Review 숨김) -->
@@ -2558,9 +2559,7 @@ function divOf(p){
   if(DIV_MS.test(k))return 'MS';
   return 'HS';
 }
-P.forEach(p=>{p.dv=divOf(p);});
-// 2단계 필터 (2026-11-12): 1줄 사업부(All·MS·IT·HS·ES) → 2줄 그 사업부에 실제로 있는 제품군만 (제품 수 표시)
-const GRP_ORDER={MS:['TV','Audio','Other'],IT:['Monitor','Laptop','Projector'],HS:['Fridge','Washer','Dryer','Vacuum','Dishwasher','Cooking','Styler','Other'],ES:['AC','Purifier','Dehumidifier']};
+// 제품군 (예전 규칙, bulk-catalog.js grpOf 와 같다) — LG.com 분류를 모르는 제품의 자리를 정할 때만 쓴다
 function grpOf(p){
   const k=[p.cat,p.sub,(p.url||'').replace(/^https?:\/\/[^/]+/,'')].join(' ').toLowerCase();
   if(p.dv==='ES'){
@@ -2588,19 +2587,20 @@ function grpOf(p){
   if(/wash|wasch|waesche|laundry/.test(k))return 'Washer';
   return 'Other';
 }
-Object.assign(I18N.en,{'grp.Other':'Other','grp.TV':'TV','grp.Audio':'Audio','grp.Monitor':'Monitor','grp.Laptop':'Laptop','grp.Projector':'Projector','grp.Fridge':'Fridge','grp.Washer':'Washer','grp.Dryer':'Dryer','grp.Vacuum':'Vacuum','grp.Dishwasher':'Dishwasher','grp.Cooking':'Cooking','grp.Styler':'Styler','grp.AC':'Air conditioner','grp.Purifier':'Air purifier','grp.Dehumidifier':'Dehumidifier','grp.all':'All'});
-Object.assign(I18N.de,{'grp.Other':'Sonstiges','grp.TV':'TV','grp.Audio':'Audio','grp.Monitor':'Monitor','grp.Laptop':'Laptop','grp.Projector':'Beamer','grp.Fridge':'Kühlschrank','grp.Washer':'Waschmaschine','grp.Dryer':'Trockner','grp.Vacuum':'Staubsauger','grp.Dishwasher':'Geschirrspüler','grp.Cooking':'Kochen','grp.Styler':'Styler','grp.AC':'Klimaanlage','grp.Purifier':'Luftreiniger','grp.Dehumidifier':'Luftentfeuchter','grp.all':'Alle'});
-Object.assign(I18N.th,{'grp.Other':'อื่น ๆ','grp.TV':'ทีวี','grp.Audio':'เครื่องเสียง','grp.Monitor':'จอมอนิเตอร์','grp.Laptop':'แล็ปท็อป','grp.Projector':'โปรเจกเตอร์','grp.Fridge':'ตู้เย็น','grp.Washer':'เครื่องซักผ้า','grp.Dryer':'เครื่องอบผ้า','grp.Vacuum':'เครื่องดูดฝุ่น','grp.Dishwasher':'เครื่องล้างจาน','grp.Cooking':'เครื่องครัว','grp.Styler':'สไตเลอร์','grp.AC':'เครื่องปรับอากาศ','grp.Purifier':'เครื่องฟอกอากาศ','grp.Dehumidifier':'เครื่องลดความชื้น','grp.all':'ทั้งหมด'});
-Object.assign(I18N.ar,{'grp.Other':'أخرى','grp.TV':'تلفزيون','grp.Audio':'الصوتيات','grp.Monitor':'شاشة','grp.Laptop':'لابتوب','grp.Projector':'بروجكتور','grp.Fridge':'ثلاجة','grp.Washer':'غسالة','grp.Dryer':'مجفف','grp.Vacuum':'مكنسة','grp.Dishwasher':'غسالة صحون','grp.Cooking':'الطهي','grp.Styler':'ستايلر','grp.AC':'مكيف','grp.Purifier':'منقي هواء','grp.Dehumidifier':'مزيل رطوبة','grp.all':'الكل'});
+// 제품 분류 = LG.com 의 제품 계층 (2026-12-24 장혁, shared/clia-tax.js): p.path = ['MS','IT','Monitor','Smart Monitor'] · p.dv 는 그 본부 (MS · HS · ES).
+//   서버(/api/v1/products 의 path)가 주는 것을 쓰고, 허브에 원래 있던 제품은 예전 규칙으로 같은 계층의 자리를 정한다
+function taxSet(p,path){p.dv=divOf(p);p.path=path&&path.length?path:CliaTax.fallback(p.dv,grpOf(p));p.dv=p.path[0];return p;}
+const taxName=p=>p.path&&p.path.length>2?p.path[p.path.length-1]:p.sub;
+P.forEach(p=>taxSet(p));
 Object.assign(I18N.en,{'tb.langTip':'Screen language only — content you create stays in {lang}'});
 Object.assign(I18N.de,{'tb.langTip':'Nur die Sprache der Oberfläche — erstellte Inhalte bleiben auf {lang}'});
 Object.assign(I18N.th,{'tb.langTip':'เปลี่ยนเฉพาะภาษาของหน้าจอ — คอนเทนต์ที่สร้างยังเป็น{lang}'});
 Object.assign(I18N.ar,{'tb.langTip':'لغة الواجهة فقط — يبقى المحتوى الذي تنشئه باللغة {lang}'});
 // 목록 필터 · 벌크 엑셀 버튼 (2026-11-19) — 필터 낱말은 벌크 엑셀 화면(bulk/bulk-i18n.js)과 같다
-Object.assign(I18N.en,{'tab.all':'All','tab.md':'Only MD','flt.dv':'BU','flt.grp':'Product group','flt.all':'All','flt.none':'None','flt.n':'{n} selected','flt.grpHint':'Only groups in the selected BUs can be chosen','list.search':'Search product name...','bulk.all':'Bulk upload','bulk.allTip':'Attach the Excel for one marketplace or several. A product in more than one is reviewed once'});
-Object.assign(I18N.de,{'tab.all':'Alle','tab.md':'Nur MD','flt.dv':'BU','flt.grp':'Produktgruppe','flt.all':'Alle','flt.none':'Keine','flt.n':'{n} gewählt','flt.grpHint':'Nur Gruppen der gewählten BUs sind wählbar','list.search':'Produktname suchen...','bulk.all':'Bulk-Upload','bulk.allTip':'Excel für einen oder mehrere Marktplätze anhängen. Ein Produkt in mehreren wird nur einmal geprüft'});
-Object.assign(I18N.th,{'tab.all':'ทั้งหมด','tab.md':'เฉพาะ MD','flt.dv':'BU','flt.grp':'กลุ่มสินค้า','flt.all':'ทั้งหมด','flt.none':'ไม่ได้เลือก','flt.n':'เลือก {n}','flt.grpHint':'เลือกได้เฉพาะกลุ่มสินค้าของ BU ที่เลือก','list.search':'ค้นหาชื่อสินค้า...','bulk.all':'อัปโหลดแบบกลุ่ม','bulk.allTip':'แนบ Excel ของมาร์เก็ตเพลสเดียวหรือหลายแห่ง สินค้าที่อยู่ในหลายที่ตรวจเพียงครั้งเดียว'});
-Object.assign(I18N.ar,{'tab.all':'الكل','tab.md':'MD فقط','flt.dv':'BU','flt.grp':'فئة المنتج','flt.all':'الكل','flt.none':'لا شيء','flt.n':'{n} محدد','flt.grpHint':'يمكن اختيار فئات BU المحددة فقط','list.search':'ابحث عن اسم المنتج...','bulk.all':'رفع جماعي','bulk.allTip':'أرفق ملف Excel لمتجر واحد أو أكثر. المنتج الموجود في أكثر من متجر يُراجع مرة واحدة'});
+Object.assign(I18N.en,{'flt.noType':'Type not set','tab.all':'All','tab.md':'Only MD','flt.dv':'BU','flt.grp':'Product group','flt.all':'All','flt.none':'None','flt.n':'{n} selected','list.search':'Search product name...','bulk.all':'Bulk upload','bulk.allTip':'Attach the Excel for one marketplace or several. A product in more than one is reviewed once'});
+Object.assign(I18N.de,{'flt.noType':'Kein Typ angegeben','tab.all':'Alle','tab.md':'Nur MD','flt.dv':'BU','flt.grp':'Produktgruppe','flt.all':'Alle','flt.none':'Keine','flt.n':'{n} gewählt','list.search':'Produktname suchen...','bulk.all':'Bulk-Upload','bulk.allTip':'Excel für einen oder mehrere Marktplätze anhängen. Ein Produkt in mehreren wird nur einmal geprüft'});
+Object.assign(I18N.th,{'flt.noType':'ไม่ระบุประเภท','tab.all':'ทั้งหมด','tab.md':'เฉพาะ MD','flt.dv':'BU','flt.grp':'กลุ่มสินค้า','flt.all':'ทั้งหมด','flt.none':'ไม่ได้เลือก','flt.n':'เลือก {n}','list.search':'ค้นหาชื่อสินค้า...','bulk.all':'อัปโหลดแบบกลุ่ม','bulk.allTip':'แนบ Excel ของมาร์เก็ตเพลสเดียวหรือหลายแห่ง สินค้าที่อยู่ในหลายที่ตรวจเพียงครั้งเดียว'});
+Object.assign(I18N.ar,{'flt.noType':'النوع غير محدد','tab.all':'الكل','tab.md':'MD فقط','flt.dv':'BU','flt.grp':'فئة المنتج','flt.all':'الكل','flt.none':'لا شيء','flt.n':'{n} محدد','list.search':'ابحث عن اسم المنتج...','bulk.all':'رفع جماعي','bulk.allTip':'أرفق ملف Excel لمتجر واحد أو أكثر. المنتج الموجود في أكثر من متجر يُراجع مرة واحدة'});
 // 최근 삭제 · 되돌리기 (2026-11-26)
 Object.assign(I18N.en,{'list.delQ':'Delete {m}?','list.delMsg':'You can restore it from Recently deleted.'});
 Object.assign(I18N.de,{'list.delQ':'{m} löschen?','list.delMsg':'Du kannst es unter „Kürzlich gelöscht“ wiederherstellen.'});
@@ -2653,10 +2653,8 @@ const BULK_Q=/^\?[\w%=&.\-]*$/;
 window.addEventListener('message',e=>{const d=e.data;if(d&&d.type==='clia-bulk-url'&&typeof d.q==='string'&&BULK_Q.test(d.q)&&e.source===document.getElementById('bulkFrame').contentWindow&&document.getElementById('bulkOverlay').style.display==='block'){try{sessionStorage.setItem('clia-bulk-url',d.q);}catch(_){}}});
 window.addEventListener('load',()=>{let q='';try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
 // 목록 필터 (2026-11-19) — 벌크 엑셀 화면과 같은 모양·동작: 밑줄 탭(전체 · MD만) + 펼침 버튼(본부 · 제품군, 체크와 보이는/전체 개수) + 검색
-const FLT_DIVS=['MS','IT','HS','ES'];
-const fltOff=new Set();   // 숨긴 제품군 'MS|TV' — 비어 있으면 전부 보인다 (새로 크롤해 생긴 제품군은 기본으로 보인다)
-const fltKey=(dv,g)=>dv+'|'+g;
-const fltShown=p=>!fltOff.has(fltKey(p.dv,grpOf(p)));
+const fltOff=new Set();   // 숨긴 줄 (CliaTax.leafId) — 비어 있으면 전부 보인다 (새로 크롤해 생긴 분류는 기본으로 보인다)
+const fltShown=p=>!fltOff.has(CliaTax.leafId(p.path));
 const fltEsc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 let curSearch='',curView='all',selId=null;
 // 태국 목록은 Shopee/Lazada 에 라이브인 제품만 (2026-11-26) — 목록은 clia/th-live.json (매핑 엑셀에서 만든 데이터, 코드에 박지 않음).
@@ -2674,12 +2672,8 @@ const LIVE_READY=Promise.all(Object.entries(LIVE_LISTS).map(([corp,f])=>fetch(f,
 const liveShown=(p,corp=CORP)=>{const L=LIVE[corp];if(!L)return true;const u=liveKey(p.crawler_url||p.url);return L.live.has(u)||!L.catalog.has(u);};
 function fltCorpRows(){return P.filter(p=>productCorp(p)===CORP&&liveShown(p));}
 function fltViewRows(){if(curView==='ticket')return tkRows();const r=fltCorpRows();return curView==='md-only'?r.filter(p=>p.md):r;}
-// 지금 탭에 있는 본부·제품군만 [[본부,[제품군…]]] — 순서는 벌크 엑셀과 같다
-function fltTree(rows){
-  const dvs=FLT_DIVS.concat([...new Set(rows.map(p=>p.dv).filter(d=>d&&!FLT_DIVS.includes(d)))]);
-  return dvs.map(dv=>{const have=new Set(rows.filter(p=>p.dv===dv).map(grpOf));const ord=GRP_ORDER[dv]||[];
-    return [dv,ord.filter(g=>have.has(g)).concat([...have].filter(g=>!ord.includes(g)))];}).filter(([,gs])=>gs.length);
-}
+// 지금 탭에 있는 분류만 — LG.com 제품 계층 (2026-12-24)
+const fltTree=rows=>CliaTax.tree(rows,p=>p.path);
 function renderFilters(){
   const all=fltCorpRows(),mdN=all.filter(p=>p.md).length;
   if(curView==='md-only'&&!mdN)curView='all';
@@ -2691,26 +2685,22 @@ function renderFilters(){
   const chev='<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
   const lbl=(k,v)=>`<span class="k">${fltEsc(t(k))}</span><span class="v">${fltEsc(v)}</span>${chev}`;
   const cbOf=(k,n)=>k===0?'':(k===n?'on':'part'),ariaOf=(k,n)=>k===0?'false':(k===n?'true':'mixed');
-  const ofDv=dv=>rows.filter(p=>p.dv===dv),ofGrp=(dv,g)=>rows.filter(p=>p.dv===dv&&grpOf(p)===g);
-  const dvK={},dvN={};tree.forEach(([dv])=>{const r=ofDv(dv);dvN[dv]=r.length;dvK[dv]=r.filter(fltShown).length;});
-  const dvOn=tree.map(([dv])=>dv).filter(dv=>dvK[dv]>0);
-  document.getElementById('dvBtn').innerHTML=lbl('flt.dv',tree.every(([dv])=>dvK[dv]===dvN[dv])?t('flt.all'):(!dvOn.length?t('flt.none'):dvOn.join(', ')));
-  document.getElementById('dvPop').innerHTML=tree.map(([dv])=>`<button class="opt" role="menuitemcheckbox" aria-checked="${ariaOf(dvK[dv],dvN[dv])}" data-dv="${fltEsc(dv)}"><span class="cb ${cbOf(dvK[dv],dvN[dv])}"></span>${fltEsc(dv)}<span class="n">${dvK[dv]}/${dvN[dv]}</span></button>`).join('');
+  const seen=n=>n.rows.filter(fltShown).length;
+  const opt=n=>{const k=seen(n),N=n.rows.length;return `<button class="opt" role="menuitemcheckbox" aria-checked="${ariaOf(k,N)}" data-g="${fltEsc(n.id)}" style="padding-inline-start:${10+Math.max(0,n.depth-2)*18}px"><span class="cb ${cbOf(k,N)}"></span>${fltEsc(n.name||t('flt.noType'))}<span class="n">${k}/${N}</span></button>`;};
+  const dvOn=tree.filter(n=>seen(n)).map(n=>n.name);
+  document.getElementById('dvBtn').innerHTML=lbl('flt.dv',tree.every(n=>seen(n)===n.rows.length)?t('flt.all'):(!dvOn.length?t('flt.none'):dvOn.join(', ')));
+  document.getElementById('dvPop').innerHTML=tree.map(n=>opt(n)).join('');
   document.getElementById('dvBtn').disabled=document.getElementById('grpBtn').disabled=!tree.length||curView==='trash';   // 제품이 없으면 펼칠 것도 없다 · 최근 삭제 보기에서는 쓰지 않는다
-  const gs=tree.flatMap(([dv,g])=>g.map(x=>[dv,x])),gOn=gs.filter(([dv,g])=>!fltOff.has(fltKey(dv,g)));
-  document.getElementById('grpBtn').innerHTML=lbl('flt.grp',gOn.length===gs.length?t('flt.all'):(gOn.length?t('flt.n',{n:gOn.length}):t('flt.none')));
-  document.getElementById('grpPop').innerHTML=`<div class="hint">${fltEsc(t('flt.grpHint'))}</div>`+tree.map(([dv,g])=>`<div class="gh">${fltEsc(dv)}</div>`+g.map(x=>{
-    const n=ofGrp(dv,x).length,k=fltOff.has(fltKey(dv,x))?0:n;
-    return `<button class="opt" role="menuitemcheckbox" aria-checked="${ariaOf(k,n)}" data-dv="${fltEsc(dv)}" data-grp="${fltEsc(x)}"${dvK[dv]?'':' disabled'}><span class="cb ${cbOf(k,n)}"></span>${fltEsc(t('grp.'+x)==='grp.'+x?x:t('grp.'+x))}<span class="n">${k}/${n}</span></button>`;}).join('')).join('');
+  const ids=tree.flatMap(n=>n.ids),on=ids.filter(x=>!fltOff.has(x));
+  document.getElementById('grpBtn').innerHTML=lbl('flt.grp',on.length===ids.length?t('flt.all'):(on.length?t('flt.n',{n:on.length}):t('flt.none')));
+  const deep=n=>n.kids.map(k=>opt(k)+deep(k)).join('');
+  document.getElementById('grpPop').innerHTML=tree.map(n=>`<div class="gh">${fltEsc(n.name)}</div>`+deep(n)).join('');
 }
-// 본부: 다 보이면 숨기고, 아니면 전부 보인다 · 제품군: 하나씩 켜고 끈다 (숨긴 본부의 제품군은 고를 수 없다)
+// 한 줄: 다 보이면 그 아래를 모두 숨기고, 아니면 모두 보인다
 function fltPick(e){
   const o=e.target.closest('.opt');if(!o||o.disabled)return;
-  const dv=o.dataset.dv,g=o.dataset.grp;
-  if(g){const k=fltKey(dv,g);fltOff.has(k)?fltOff.delete(k):fltOff.add(k);}
-  else{const tr=fltTree(fltViewRows()).find(([d])=>d===dv);if(!tr)return;
-    const rows=fltViewRows().filter(p=>p.dv===dv),allOn=rows.every(fltShown);
-    tr[1].forEach(x=>allOn?fltOff.add(fltKey(dv,x)):fltOff.delete(fltKey(dv,x)));}
+  const n=CliaTax.find(fltTree(fltViewRows()),o.dataset.g);if(!n)return;
+  const allOn=n.rows.every(fltShown);n.ids.forEach(x=>allOn?fltOff.add(x):fltOff.delete(x));
   renderList();
 }
 (function(){
@@ -2749,10 +2739,10 @@ function renderList(){
   let fp=fltViewRows().filter(fltShown).filter(p=>{
     if(!curSearch)return true;
     const s=curSearch;
-    return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s);
+    return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s)||p.path.join(' ').toLowerCase().includes(s);
   });
   const rq=curView==='ticket'&&TK&&TK.req;document.querySelector('.wrap .left').classList.toggle('rq-on',!!rq);
-  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="${p._ph?'rqNoInfo()':`sel('${p.id}')`}"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${p.sub}</div></td><td>${rq?rqChip(p):(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${rq?rqBtn(p):p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="${p._ph?'rqNoInfo()':`sel('${p.id}')`}"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${fltEsc(taxName(p))}</div></td><td>${rq?rqChip(p):(k=>k?`<span class="st ${k==='approved'?'st-ok':'st-pend'}">${t('tk.'+k)}</span>`:`<span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span>`)(curView==='ticket'&&tkState(p))}</td><td><div class="lt-act">${rq?rqBtn(p):p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
   if(!fp.length)tb.innerHTML=listEmpty();
   document.documentElement.classList.toggle('no-prod',!fp.length&&!selId);   // nothing to pick → hide "Select a product"
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
@@ -7526,10 +7516,10 @@ function crawledToP(s){
   const segs=new URL(s.url).pathname.split('/').filter(Boolean);   // [국가, 카테고리, 서브, 모델]
   const cat=(CRAWLED_CAT.find(([r])=>r.test(s.url))||[0,titleCase(segs[1])])[1];
   const id=crawledId(s,(segs[segs.length-1]||s.slug).toUpperCase());
-  return {id,dv:divOf({cat,sub:titleCase(segs[segs.length-2]||segs[1]),url:s.url}),cat,sub:titleCase(segs[segs.length-2]||segs[1]),
+  return taxSet({id,cat,sub:titleCase(segs[segs.length-2]||segs[1]),
     ico:CRAWLED_ICO[cat]||'📦',nm:s.title,pr:'',op:'',url:s.url,crawled:true,crawler_url:s.url,
     gal:s.thumb?[{a:'View 1',p:s.thumb}]:[],feat:[],sp:{},kf:[],tags:[],bul:[],kw:'',
-    _corp:corpOfCountry(s.country),_slug:s.slug,_lazy:true};
+    _corp:corpOfCountry(s.country),_slug:s.slug,_lazy:true},s.path);
 }
 async function loadCrawledProducts(){
   const warn=document.getElementById('listWarn');
@@ -7543,7 +7533,7 @@ async function loadCrawledProducts(){
     crawledNames((d.products||[]).filter(s=>!P.some(x=>!x._crawledEntry&&norm(x.url)===norm(s.url))));   // 기존 제품에 붙는 것은 이름이 따로 없다
     (d.products||[]).forEach(s=>{
       const legacy=P.find(x=>!x._crawledEntry&&norm(x.url)===norm(s.url));
-      if(legacy){legacy._slug=s.slug;legacy.crawler_url=s.url;return;}   // 기존 제품 데이터 유지 + 크롤러 연결
+      if(legacy){legacy._slug=s.slug;legacy.crawler_url=s.url;taxSet(legacy,s.path);return;}   // 기존 제품 데이터 유지 + 크롤러 연결
       try{const np=crawledToP(s);np._crawledEntry=true;P.push(np);}catch(e){console.warn('[crawled] skip',s.slug,e);}
     });
     if(warn)warn.style.display='none';
