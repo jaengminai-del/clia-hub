@@ -535,7 +535,7 @@
           <label class="sbox rv-q"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="rvQ" autocomplete="off" aria-label="Search" value="${e(F.q)}"></label>
         </div></div>
       <div class="rv-body"><nav class="clia-card rv-nav" id="rvNav" aria-label="${e(T.navL)}"></nav>
-      <div class="gd-list" id="rvList"><div class="rv-tl"><button type="button" class="rv-navt" id="rvNavT" aria-controls="rvNav"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg><span>${e(T.navL)}</span></button><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div>
+      <div class="gd-list" id="rvList"><div class="rv-tl"><button type="button" class="rv-navt" id="rvNavT" aria-controls="rvNav" aria-expanded="false" title="${e(T.navShow)}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg><span>${e(T.navL)}</span></button><div class="clia-card-hd rv-ttl" id="rvTtl" aria-live="polite"></div></div><div class="gd-grid rv-grid" id="rvGrid"></div><p class="rv-empty" id="rvNone" hidden>${e(T.noneF)}</p></div></div>
       <div class="rv-selbar" id="rvSelBar" role="toolbar" aria-label="${e(T.selAll)}" hidden><b class="rv-n" id="rvN"></b>
         <span class="rv-bulk"><button class="dk-act pri" data-b="ok" type="button">${e(T.approve)}</button><button class="dk-act" data-b="changes" type="button">${e(T.reqChanges)}</button><button class="dk-act" data-b="remove" type="button">${e(T.rmAct)}</button><button class="dk-act" data-b="undo" type="button" hidden>${e(T.undo)}</button>${sgOn ? `<button class="dk-act" id="rvSgB" type="button">${e(SG.btn)}</button>` : ''}</span>
         <button class="rv-selx" id="rvSelX" type="button" aria-label="${e(T.cancel || 'Cancel')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div></div><div id="ckGo"></div>`;
@@ -732,10 +732,10 @@
         + combosIn(C2.units).map((c) => { const on = !!F2.mk && F2.mk.has(c), l = comboL(c, C2.job);
           return `<div class="rv-tr${on ? ' on' : ''}"><input type="checkbox" data-mkc="${c}" aria-label="${e(l)}"${on ? ' checked' : ''}><button type="button" class="rv-nm" data-mk="${c}" aria-pressed="${on}">${e(l)}</button>${mkT(inG.filter((u) => comboOf(u) === c).length)}</div>`; }).join('')
         + (!share && can('bulk.run') && !live ? UU().marketsOf(String(C2.job.country || '').toLowerCase()).filter((c) => !C2.job.channels.includes(c)).map((c) => `<button type="button" class="ck-lnk u-add" data-add="${c}">+ ${e(UT().add(UU().NAME[c]))}</button>`).join('') : '') + '</div>';
-      const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>${mks}
+      const html = `<div class="rv-navx"><b>${e(T.navL)}</b><button type="button" class="rv-navt" data-navx="1" aria-controls="rvNav" aria-expanded="true" aria-label="${e(T.navHide)}" title="${e(T.navHide)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 6-6 6 6 6M18 6l-6 6 6 6"/></svg></button></div><div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>${mks}
         <details class="rv-dd"${nav._open ? ' open' : ''}><summary class="rv-fam">${e(label)}</summary><div class="rv-tree">${body}</div></details>`;
       if (nav._h !== html) {
-        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'fold', 'pick', 'mk', 'mkc'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
+        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'fold', 'pick', 'mk', 'mkc', 'navx'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
         nav._h = html; nav.innerHTML = html;
         nav.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
         if (fk) { const n = nav.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
@@ -747,10 +747,12 @@
     byId('rvNav')._open = wide.matches;
     // 왼쪽 분류 패널 접기 · 열기 (2026-12-24 장혁: 모니터가 작으면 제품을 더 많이): 넓은 화면만 — 좁은 화면은 이미 펼침 상자. 이 브라우저에 기억
     const NAV_KEY = 'clia-rv-nav';
-    const navShown = (on) => { const b = byId('rvNavT'), tip = on ? T.navHide : T.navShow; b.closest('.rv-body').classList.toggle('rv-nonav', !on); b.setAttribute('aria-expanded', String(on)); b.title = tip; b.setAttribute('aria-label', tip); };
+    //   접기 = 패널 맨 위 (내려도 붙어 있다) · 열기 = 접었을 때만 제목 줄 앞에
+    const navShown = (on) => byId('rvNavT').closest('.rv-body').classList.toggle('rv-nonav', !on);
     let navOn = true; try { navOn = localStorage.getItem(NAV_KEY) !== '0'; } catch (_) {}
     navShown(navOn);
-    byId('rvNavT').onclick = () => { navOn = !navOn; navShown(navOn); try { localStorage.setItem(NAV_KEY, navOn ? '1' : '0'); } catch (_) {} };
+    const navSet = (on) => { navShown(on); try { localStorage.setItem(NAV_KEY, on ? '1' : '0'); } catch (_) {} const b = on ? byId('rvNav').querySelector('[data-navx]') : byId('rvNavT'); if (b) b.focus(); };
+    byId('rvNavT').onclick = () => navSet(true);
     const onWide = () => { const nav = byId('rvNav'); if (!R.alive || !nav) { wide.removeEventListener('change', onWide); return; } nav._open = wide.matches; paint(); };
     wide.addEventListener('change', onWide);
     byId('rvNav').addEventListener('toggle', (ev) => {   // toggle 은 거품이 없어 잡기 단계에서
@@ -768,6 +770,7 @@
       setSel(navTree, sel); paint();
     });
     byId('rvNav').addEventListener('click', (ev) => {
+      if (ev.target.closest('[data-navx]')) { navSet(false); return; }
       const m = ev.target.closest('[data-mk]'), ad = ev.target.closest('[data-add]');
       if (m) { const c = m.dataset.mk, cur = filterOf().mk; setMk(!c || (cur && cur.size === 1 && cur.has(c)) ? [] : [c]); return; }
       if (ad) { const p = new URLSearchParams(location.search), q = new URLSearchParams(); for (const x of KEEP) if (p.has(x)) q.set(x, p.get(x)); q.set('channel', 'all'); q.set('corp', String(k.ctx().job.country || '')); q.set('check', '1'); q.set('add', k.ctx().job.id); location.assign(location.pathname + '?' + q); return; }
