@@ -63,10 +63,48 @@
 .rv-ck { position: absolute; top: 8px; inset-inline-start: 8px; z-index: 6; display: flex; width: 28px; height: 28px; align-items: center; justify-content: center; border-radius: 8px; background: rgba(255,255,255,.92); box-shadow: 0 1px 2px rgba(38,38,38,.12); cursor: pointer; }
 .rv-it .rv-ck input { width: 18px; height: 18px; margin: 0; accent-color: var(--clia-gray-900); cursor: pointer; }
 .rv-ck input:disabled { cursor: default; opacity: .4; }
-.rv-on .gd-pdp::after, .rv-on .gd-pdp:hover::after { box-shadow: inset 0 0 0 2px var(--clia-gray-900); }
-.rv-approved .gd-st { color: var(--ok); font-weight: 600; }
-.rv-changes .gd-st, .rv-pending.rv-ai .gd-st { color: var(--clia-heritage); font-weight: 600; }
-.rv-changes .gd-pdp::after { box-shadow: inset 0 0 0 2px var(--clia-heritage); }
+/* 카드 (2026-12-24 장혁님): 그림 · 모델 · 제품군 · 마켓플레이스 칸. 경고가 있든 없든 카드와 칸의 크기는 모두 같다 */
+.rv .rv-grid { --tw: 208px; gap: 20px 16px; }
+.rv-it { display: flex; flex-direction: column; box-sizing: border-box; border: 1px solid var(--clia-gray-200); border-radius: 12px; background: #fff; overflow: hidden; }
+.rv-it:hover { border-color: var(--clia-gray-500); }
+.rv-it .gd-pdp { aspect-ratio: 1; border-radius: 0; border-bottom: 1px solid var(--clia-gray-200); }
+.rv-it .gd-pdp::after, .rv-it .gd-pdp:hover::after { box-shadow: none; }
+.rv-it .gd-pdp:focus-visible { outline-offset: -2px; }
+.rv-it .gd-mt { margin: 0; padding: 12px 14px 14px; }
+.rv-it .gd-mo { font-size: 16px; line-height: 20px; }
+.rv-grp { height: 19px; font-size: 13px; line-height: 19px; color: var(--clia-gray-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-ai, .rv-ai:hover { border-color: var(--clia-heritage); box-shadow: 0 0 0 1px var(--clia-heritage); }
+.rv-it.rv-on { border-color: var(--clia-gray-900); box-shadow: 0 0 0 2px var(--clia-gray-900); }
+.rv-must { position: absolute; top: 8px; inset-inline-end: 8px; z-index: 6; padding: 6px 10px; border-radius: 8px; background: var(--clia-heritage); color: #fff; font-size: 13px; font-weight: 700; line-height: 16px; } .rv-must[hidden] { display: none; }
+.rv-mks { display: grid; gap: 8px; margin-top: 12px; }
+.rv-mkb { height: 86px; display: grid; grid-template-rows: 36px 50px; grid-template-columns: minmax(0, 1fr); border-radius: 8px; overflow: hidden; background: var(--clia-gray-100); }
+.rv-mkh { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 10px; font-size: 14px; white-space: nowrap; } .rv-mkh b { font-weight: 600; }
+.rv-mkb p { display: flex; flex-direction: column; justify-content: center; min-width: 0; margin: 0; padding: 0 10px; font-size: 13px; line-height: 18px; color: var(--clia-gray-700); white-space: nowrap; }
+.rv-mkb p span { overflow: hidden; text-overflow: ellipsis; }
+.rv-mkb small { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 400; } .rv-mkb i { font-style: normal; }
+.rv-w { background: #FBEAEF; box-shadow: inset 0 0 0 1px var(--clia-heritage); } .rv-w p { background: var(--clia-heritage); color: #fff; font-size: 14px; font-weight: 700; }
+.rv-st { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--clia-gray-700); } .rv-st:empty { display: none; }
+.rv-st::before { content: ''; flex: none; box-sizing: border-box; width: 8px; height: 8px; border: 1.5px solid var(--clia-gray-500); border-radius: 50%; }
+.rv-st.approved { color: var(--ok); font-weight: 600; } .rv-st.approved::before { background: var(--ok); border-color: var(--ok); }
+.rv-st.changes { color: var(--clia-gray-900); font-weight: 600; } .rv-st.changes::before { background: var(--clia-gray-900); border-color: var(--clia-gray-900); }
+.rv-st.none { color: var(--clia-gray-500); } .rv-st.none::before { display: none; }
+.rv-st.busy::before { border-color: var(--clia-gray-200); border-top-color: var(--clia-gray-900); animation: ckspin .7s linear infinite; }
+.rv-aib:not(.on):not([disabled]) { border-color: var(--clia-heritage); color: var(--clia-heritage); font-weight: 600; } .rv-aib:not(.on):not([disabled]) b { color: var(--clia-heritage); }
+.rv-aib.on { background: var(--clia-heritage); border-color: var(--clia-heritage); }
+.u-mkl .rv-tr.on, .rv-tr.rv-all.on { background: var(--clia-gray-100); }
+.u-mkl .rv-nl { grid-column: 4 / 6; } .u-mkl .rv-all .rv-nm { grid-column: 1 / 4; }
+@media (max-width: 760px) {
+  .rv .rv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .rv-it .gd-mt { padding: 10px 8px; }
+  .rv-mkb { height: 98px; grid-template-rows: 50px 48px; }
+  .rv-mkh { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: 0 8px; }
+  .rv-mkb p { padding: 0 7px; font-size: 12px; letter-spacing: -.15px; } .rv-mkb small { font-size: 12px; }
+  .rv-must { padding: 5px 8px; font-size: 12px; }
+  /* 마켓플레이스 거르기: 좁은 화면에서는 옆으로 — 아래 제품군 상자가 가려지지 않게 */
+  .rv .u-mkl { display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; padding: 8px 20px; } .rv .u-mkl .u-mkh { flex: 1 1 100%; padding: 0; } .rv .u-mkl .u-add { margin: 2px 0; }
+  .rv-nav:has(.rv-dd[open]) { max-height: 85%; }
+  .rv .u-mkl .rv-tr { display: inline-flex; gap: 8px; min-height: 36px; padding: 0; } .rv .u-mkl .rv-tr.on { background: none; } .u-mkl .rv-all { border: 0; }
+}
 .rv-removed .gd-pdp, .rv-none .gd-pdp { opacity: .45; } .rv-removed .gd-mo { color: var(--clia-gray-500); text-decoration: line-through; }
 .rv-empty { text-align: center; color: var(--clia-gray-700); font-size: 14px; padding: 40px 0; margin: 0; }
 .rv-empty[hidden] { display: none; }

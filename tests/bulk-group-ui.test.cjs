@@ -81,7 +81,7 @@ test('review: bulk approve leaves out products that differ or are cut; tabs, "Ap
   await list();
   assert.equal(await pg.locator('.rv-it').count(), 7, 'a shared product is one tile');
   assert.match(await tile('75QNED86TSA').innerText(), /Differs by marketplace/);
-  assert.match(await tile('FV1412S2B').innerText(), /Cut in Shopee/);
+  assert.match(await tile('FV1412S2B').innerText(), /Over Shopee’s image guide\s*\d+ images/);
   await pg.click('#rvSel'); await pg.click('#rvSelBar [data-b="ok"]'); await checklist();
   await until('OLED65C4PSA/lazada', 'ok');
   let s = await state();
@@ -126,16 +126,23 @@ test('add a marketplace later, look at one marketplace only, request changes the
   const { info, browser, pg, errors, base, state, list, open, tile } = await setup(t), builds = [];
   await mock(pg, info.jobs, builds);
   await list();
-  await pg.click('[data-mk="lazada"]');
-  assert.equal(await pg.locator('.rv-it:visible').count(), 6);
-  assert.match(pg.url(), /mk=lazada/);
-  await pg.click('[data-mk="lazada"]');
+  // 마켓플레이스 거르기 (2026-12-24): 둘 다 · Shopee만 · Lazada만 — 이름 = 그것만, 체크 = 여러 개. 카드 · 칸의 크기는 모두 같다
+  const seen = () => pg.locator('.rv-it:visible').count(), all = await seen(), n = {};
+  for (const mk of ['shopee.lazada', 'shopee', 'lazada']) {
+    await pg.click(`[data-mk="${mk}"]`); n[mk] = await seen();
+    assert.equal(new URL(pg.url()).searchParams.get('mk'), mk);
+    assert.equal(await pg.locator('.rv-it:visible .rv-st.none').count(), mk.includes('.') ? 0 : n[mk], 'the other marketplace says Not in file');
+  }
+  assert.ok(n['shopee.lazada'] && n.shopee && n.lazada); assert.equal(n['shopee.lazada'] + n.shopee + n.lazada, all);
+  await pg.click('[data-mkc="shopee.lazada"]'); assert.equal(await seen(), n.lazada + n['shopee.lazada']);
+  await pg.click('[data-mkc="shopee"]'); assert.equal(await seen(), all); assert.doesNotMatch(pg.url(), /mk=/);
+  for (const s of ['.rv-it', '.rv-mkb']) assert.equal(await pg.evaluate((q) => new Set([...document.querySelectorAll(q)].map((x) => { const r = x.getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; })).size, s), 1, `${s}: one size`);
   await pg.click('[data-add="tiktok"]'); await pg.waitForSelector('.u-slots');
   assert.equal(await pg.locator('[data-pick]').count(), 1);
   await pick(pg, 'tiktok', 'tiktok-a.xlsx'); await pg.waitForSelector('#uGo');
   assert.equal(await pg.locator('#uGo').innerText(), 'Prepare TikTok Shop');
   await pg.click('#uGo'); await pg.waitForFunction((g) => location.search.includes('job=' + g), info.group);
-  await pg.waitForFunction(() => document.querySelectorAll('.rv-it').length === 7 && /TikTok Shop/.test(document.querySelector('.rv-it .u-ms').textContent));
+  await pg.waitForFunction(() => document.querySelectorAll('.rv-it').length === 7 && /TikTok Shop/.test(document.querySelector('.rv-it .rv-mks').textContent));
   assert.deepEqual(builds, [['tiktok', 1]]);
   // 내용이 다른 제품의 수정 요청은 보고 있는 마켓플레이스에만
   await list(); await open('75QNED86TSA');
