@@ -239,7 +239,7 @@ test('three buttons on top: Recapture takes a new capture, says it is working, a
   const { pg, posts, errors } = await openRow(t, (v, n) => (!n ? v : done ? fresh(v) : { ...v, state: 'pending' }));
   await shown(pg, '#dkPop .dk-pop-crop img');
   const names = () => pg.evaluate(() => [...document.querySelectorAll('#dkPop .dk-pop-ac .clia-btn')].filter((b) => b.offsetWidth).map((b) => b.textContent));
-  assert.deepEqual(await names(), ['Open lg.com ↗', 'Mark missing in CLIA PDP', 'Recapture']);
+  assert.deepEqual(await names(), ['Open lg.com', 'Mark missing in CLIA PDP', 'Recapture']);
   assert.equal(await pg.locator('#dkPop .dk-pop-ft').isVisible(), false, 'no link at the bottom');
   await pg.route('**/media/fullshot*/eeee*/**', (r) => r.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1000"><rect width="960" height="1000" fill="#dcd2c8"/></svg>' }));
   await pg.click('#dkPop .dk-pop-re');

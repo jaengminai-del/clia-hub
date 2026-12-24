@@ -214,7 +214,7 @@ function openIns(keys,i,at){const k=keys[i],x=insAt(k);if(!x)return;CUR={keys,i,
   +blk(TT.iEv,line(x.b))
   +blk(TT.iLg,line(x.lg))
   +(more?'<details class="cp-dmore"><summary>'+esc(TT.iMore)+'</summary>'+more+'</details>':'')
-  +blk(TT.iSrc+' '+N(src.length),src.length&&'<div class="cp-dsrc">'+src.map(r=>'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer" dir="auto">'+esc(r.title||r.url.replace(/^https?:\/\/(www\.)?/,'').split('/')[0])+(r.date?' · <bdi>'+esc(r.date)+'</bdi>':'')+' ↗</a>').join('')+'</div>')
+  +blk(TT.iSrc+' '+N(src.length),src.length&&'<div class="cp-dsrc">'+src.map(r=>'<a href="'+esc(r.url)+'" target="_blank" rel="noopener noreferrer" dir="auto">'+esc(r.title||r.url.replace(/^https?:\/\/(www\.)?/,'').split('/')[0])+(r.date?' · <bdi>'+esc(r.date)+'</bdi>':'')+'</a>').join('')+'</div>')
   +'</div>';
  $('drw').querySelectorAll('[data-im]').forEach(b=>b.onclick=()=>openIm(b.dataset.im));
  $('drwX').onclick=closeIns;if($('imdP'))$('imdP').onclick=()=>stepIns(-1);if($('imdN'))$('imdN').onclick=()=>stepIns(1);
@@ -380,7 +380,7 @@ function render(){
  $('list').innerHTML=!LI.length?'<div class="empty cp-empty">'+esc(TT.none)+'</div>':LI.map(i=>{
   const meta=[i.price,i.reviews!=null?TT.reviews+' '+N(i.reviews):'',i.sold,i.at].filter(Boolean).map(esc).join(' · ');
   const hd='<div class="cp-pdp-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b>'+(i.bu?'<span class="clia-st clia-st-off">'+esc(i.bu)+(i.grp?' · '+esc(i.grp):'')+'</span>':'')+'<span class="clia-st clia-st-pend"><bdi>'+esc(i.mk)+'</bdi></span>'+(i.bg==='lg'?'<span class="clia-st clia-st-warn">LG</span>':'<span class="clia-st clia-st-pend">'+esc(TT.bg[i.bg]||i.bg||'')+'</span>')+(i.campaign?'<span class="clia-st clia-st-warn">'+esc(i.campaign)+'</span>':'')
-   +'<span class="sp"></span><span class="num"><bdi>'+meta+'</bdi></span>'+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+' ↗</a>':'')+'</div>';
+   +'<span class="sp"></span><span class="num"><bdi>'+meta+'</bdi></span>'+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+'</a>':'')+'</div>';
   const body=isStore(i)?'<div class="cp-vprev'+(OPEN.has(i.id)?' open':'')+'"><div class="cp-vs">'+stack(i,S.vmode==='f'&&i.f.length?'f':'s',commonOf(i.brand,aIds).m)+'</div></div><button type="button" class="clia-btn cp-more" data-more="'+esc(i.id)+'">'+esc(OPEN.has(i.id)?TT.collapse:TT.expand)+'</button>'
    :(i.title?'<div class="cp-ttl">'+esc(i.title)+'</div>':'')+row(TT.gal,i.g,'g',i)+(i.d.length?row(TT.desc,i.d,'d',i):'<div class="cp-row"><span>'+esc(TT.desc)+' 0</span><div class="cp-foot cp-foot-in">'+esc(i.df.chars?fill(TT.text,{n:N(i.df.chars)}):TT.empty)+'</div></div>');
   return '<div class="cp-pdp'+(i.bg==='lg'?' lg':'')+'" id="c-'+esc(i.id)+'">'+hd+body+(i.notes?'<div class="cp-note">'+esc(i.notes)+'</div>':'')+(i.seller?'<div class="cp-foot">'+esc(i.seller)+'</div>':'')+'</div>'}).join('');
@@ -394,7 +394,7 @@ function go(id){const it=byId[id];if(!it)return;const a=isStore(it)?'s':(S.area=
  const e=$('c-'+id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'});}
 // 모달: 늘 원본(full) — 실패하면 썸네일
 const bigImg=x=>'<img class="cp-lb-img" src="'+esc(x.f||x.th)+'" data-th="'+esc(x.th||'')+'" alt="'+esc(x.l||'')+'">';
-const links=(i,x)=>(x&&x.u?'<a class="clia-btn" href="'+esc(x.u)+'" target="_blank" rel="noopener noreferrer">'+esc(TT.link)+' ↗</a>':'')+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+' ↗</a>':'');
+const links=(i,x)=>(x&&x.u?'<a class="clia-btn" href="'+esc(x.u)+'" target="_blank" rel="noopener noreferrer">'+esc(TT.link)+'</a>':'')+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+'</a>':'');
 function wire(){const B=$('lbB');
  B.querySelectorAll('img.cp-lb-img').forEach(im=>{im.onerror=()=>{im.onerror=null;if(im.dataset.th)im.src=im.dataset.th}});
  B.querySelectorAll('[data-go]').forEach(a=>a.onclick=e=>{e.preventDefault();closeLb();go(a.dataset.go)});
