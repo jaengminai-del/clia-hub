@@ -340,6 +340,8 @@
         for (const issue of issues) out.push({ kind: check.k === 'spec' && issue.unknown ? 'specUnknown' : kind, ...issue });
       }
     }
+    // 사람이 고른 이미지 (2026-12-24): 무엇을 뺐는지 + 다시 고르기. 문제가 아니라 안내 (pick)
+    const took = BulkImages.outOf(it); if (took.length && !out.some((p) => p.kind === 'n12')) out.push({ kind: 'pick', lines: [BulkImages.tx(C.core.L).took(took)] });
     return out;
   }
 
@@ -347,10 +349,9 @@
   // Shopee 이미지 한도로 엑셀에 안 들어가는 장들 (2026-12-23 장혁님: 어디까지 잘리는지 표시가 없다) → 주소 목록
   //   그려 둔 묶음에는 전부 남아 있다. 이름이 차례(slice-01 · 02 …)라 마지막으로 쓴 장 다음 번호부터. 차례가 다르면 그리지 않는다
   function cutImgs(it) {
-    const x = (it.ai || []).find((a) => a.k === 'n12' && a.all > a.used), imgs = pdpImgs(it);
-    const m = x && imgs.length === x.used && /^(.*\/slice-)(\d+)(\.(?:jpg|png).*)$/.exec(imgs[imgs.length - 1] || '');
-    if (!m || Number(m[2]) !== x.used) return [];
-    return Array.from({ length: x.all - x.used }, (_, k) => m[1] + String(x.used + 1 + k).padStart(m[2].length, '0') + m[3]);
+    const x = (it.ai || []).find((a) => a.k === 'n12' && a.all > a.used); if (!x) return [];
+    const used = new Set(pdpImgs(it)), out = new Set(BulkImages.outOf(it));   // 사람이 뺀 장(bulk-images.js)은 잘린 것이 아니다
+    return BulkImages.all(it).filter((y) => !used.has(y.src) && !out.has(y.n)).map((y) => y.src);
   }
   // 카드의 잘리는 부분: 안내 띠 + 흐린 그림. .ck-imgs 밖에 둔다 — 주석 · 문제 자리는 엑셀에 들어가는 장만 기준으로 잰다
   function cutHtml(it, esc) {
@@ -479,7 +480,7 @@
     // 사람이 정할 문제가 남은 카드: 나머지 장은 어둡게, 문제 장만 선명하게 (CSS .dk-prob)
     // 아직 안 고친 수정 요청 (PDP 위 핀이 있는 것): 승인자 핀이 먼저 — AI 문제 칸으로 끌고 가지 않는다 (2026-12-10 장혁 — 핀이 가려졌다). AI 표시는 위 칩에 남는다
     const pinned = isChg(u) && u[0].change && !u[0].change.fixedAt && (u[0].change.annotations || []).length > 0;
-    el.classList.toggle('dk-prob', !pinned && !passed(u) && !isRemoved(u) && !busy(u) && (!isOk(u) || isOld(u)) && el._issues.length > 0);
+    el.classList.toggle('dk-prob', !pinned && !passed(u) && !isRemoved(u) && !busy(u) && (!isOk(u) || isOld(u)) && el._issues.some((p) => p.kind !== 'pick'));
     el.querySelector('.dk-st').textContent = isRemoved(u) ? C.T.removedL : busy(u) ? C.T.redoing : empty(u) ? noneL(u)
       : passed(u) ? C.T.fReady : bad.map(why).join(' · ');
     // 다시 준비 · 자동 재시도 중인 카드 (2026-11-28, 결과 화면 칸과 같은 모양): 어둡게 · 흐리게 덮고 가운데 지금 하는 일 + '성공하면 확인됨'.
@@ -925,6 +926,13 @@
     const cmpEl = document.getElementById('dkCmp'), cmpBox = cmpEl.querySelector('.dk-cmp-box'), cmpH = cmpEl.querySelector('.dk-cmp-h'), cmpB = cmpEl.querySelector('.dk-cmp-b'), cmpS = cmpEl.querySelector('.dk-cmp-s'), cmpN = cmpEl.querySelector('.dk-cnav');
     const HEAD = { img: T.bImg, lines: T.bLines, sum: T.bSum, spec: T.bSpec, specUnknown: T.bSpecUnknown, cmp: T.bCmp, preview: T.bPreview, n12: T.bLimit, sumv: T.bSumv, hid: T.bHid, old: T.bOld, label: T.bLabel, fetch: T.bFetch, fail: T.bFail };
     let cmpT = 0, pointFrame = 0, sliding = false;
+    // Shopee 에 넣을 이미지 고르기 (2026-12-24, bulk-images.js): 한도에 걸린 제품의 안내 칸에서. 승인한 것은 승인을 되돌린 뒤에
+    const canPick = (u) => (!window.BulkReview || BulkReview.can('build')) && C.job.status === 'ready' && !busy(u) && u[0].status === 'ok' && !['ok', 'removed'].includes(u[0].check) && BulkImages.all(u[0]).length > pdpImgs(u[0]).length;
+    function pickImages(u) {
+      BulkImages.open({ it: u[0], L: core.L, esc: e, api: core.api, base: C.api, small,
+        who: async () => { if (C.share && window.BulkReview) return (await BulkReview.ensureName(core)) || null; try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } },
+        done: async (t) => { await refresh(core); if (alive) { for (const x of list[i]) logs.delete(String(x.row)); sync(); } if (window.BulkReview) BulkReview.toast(core, t); } });
+    }
     function cmp(later) {
       if (later) {
         clearTimeout(cmpT);
@@ -932,15 +940,15 @@
         cmpT = setTimeout(() => { sliding = false; cmp(); }, later);
         return;
       }
-      const c = el, ps = c && c.classList.contains('dk-prob') ? c._issues : [];
-      const k = c ? c._pi || 0 : 0, p = ps[k];
+      const c = el, prob = !!c && c.classList.contains('dk-prob'), ps = !c ? [] : prob ? c._issues : busy(list[i]) ? [] : (c._issues || []).filter((x) => x.kind === 'pick');
+      const k = prob ? c._pi || 0 : 0, p = ps[k];
       if (!p || sliding || (drag && drag.on) || !alive || annot || msOn) { cmpEl.hidden = true; if (alive && el && !sliding && !annot) logPlace(); return; }
-      const marks = issueMarks(c, k);
+      const marks = prob ? issueMarks(c, k) : [];
       const src = /^(https?:)?\/\//i.test(p.src || '') ? p.src : '';
       if (cmpEl._issue !== p) {
         cmpEl._issue = p;
         cmpS.textContent = '';
-        cmpH.textContent = HEAD[p.kind];
+        cmpH.textContent = p.kind === 'pick' ? BulkImages.tx(core.L).head : HEAD[p.kind]; cmpBox.classList.toggle('dk-info', p.kind === 'pick');
         if (src) {
           cmpB.innerHTML = '<img alt="" decoding="async">';
           const im = cmpB.firstChild;
@@ -953,12 +961,16 @@
           cmpB.innerHTML = p.lines && p.lines.length ? `<ul class="dk-pl">${p.lines.map((line) => `<li>${e(line)}</li>`).join('')}</ul>` : '';
         }
         if (p.model) cmpB.insertAdjacentHTML('afterbegin', `<p><strong>${e(p.model)}</strong></p>`);
+        if (['n12', 'pick'].includes(p.kind) && canPick(list[i])) {
+          cmpB.insertAdjacentHTML('beforeend', `<button type="button" class="clia-btn dk-pickb">${e(BulkImages.tx(core.L).btn)}</button>`);
+          cmpB.lastElementChild.onclick = () => pickImages(list[i]);
+        }
         const keepFocus = cmpN.contains(document.activeElement);
         cmpN.innerHTML = ps.length > 1 ? `<em>${k + 1}/${ps.length}</em><button type="button" aria-label="${e(T.nextP)}" title="${e(T.nextP)}">${DN}</button>` : '';
         const nb = cmpN.querySelector('button'); if (nb) { nb.onclick = () => seek(el, k + 1); if (keepFocus) nb.focus({ preventScroll: true }); }
       }
       cmpBox.dataset.location = marks.length ? 'mapped' : 'unknown';
-      cmpBox.querySelector('.dk-cmp-location').textContent = ['fail', 'preview', 'specUnknown', 'cmp', 'n12', 'label', 'sumv', 'hid', 'old'].includes(p.kind) || marks.length ? '' : T.noLocation;
+      cmpBox.querySelector('.dk-cmp-location').textContent = ['fail', 'preview', 'specUnknown', 'cmp', 'n12', 'pick', 'label', 'sumv', 'hid', 'old'].includes(p.kind) || marks.length ? '' : T.noLocation;
       const rc = stageRel(c.querySelector('.dk-sc'));
       // Point to the visible part of this issue only. A scrolled-out region has no arrow.
       const visible = marks.map(stageRel).find((r) => r.w > 0 && r.y + r.h >= rc.y && r.y < rc.y + rc.h);
@@ -1135,7 +1147,7 @@
       onLg: (x) => ms && ms.onLg(x), onShot: (c, s, x) => ms && ms.onShot(c, s, x), onEsc: () => !!ms && ms.onEsc(),
       onChange: (k) => { toolEl.querySelectorAll('[data-pop]').forEach((b) => { const on = b.dataset.pop === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }) : null;
     // ── 사람이 LG.com 캡처와 견주다 찾은 누락 (2026-12-24 장혁님): 자동 체크에 아무 표시가 없어도 캡처에 표시 → PDP 에 추가 · 수정 요청 ──
-    ms = pop && window.BulkMissing && window.CliaMissing ? BulkMissing.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, root: D.root, pop: () => pop, card: () => el, unit: () => list[i], imgs: pdpImgs,
+    ms = pop && window.BulkMissing && window.CliaMissing ? BulkMissing.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, root: D.root, pop: () => pop, card: () => el, unit: () => list[i], imgs: (it) => (BulkImages.outOf(it).length ? BulkImages.all(it).map((x) => x.src) : pdpImgs(it)), posOf: (it, n) => { const a = BulkImages.all(it)[n - 1]; return a && BulkImages.outOf(it).length ? pdpImgs(it).indexOf(a.src) + 1 : n; },
       can: (cap) => !window.BulkReview || BulkReview.can(cap), ready: () => C.job.status === 'ready' && !annot && !busy(list[i]) && !empty(list[i]) && list[i][0].status === 'ok',
       state: (u) => (isOk(u) ? 'approved' : isRemoved(u) ? 'removed' : ''),
       who: async () => { if (C.share && window.BulkReview) return (await BulkReview.ensureName(core)) || null; try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } },

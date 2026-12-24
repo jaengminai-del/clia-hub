@@ -632,9 +632,10 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   const pre = prefetchImages(g.html);   // 슬라이스 차례를 기다리는 동안 이미지를 사본으로 미리 받아 둔다 — 그리기 직전에 끝나기를 기다린다
   pre.done.then(() => { T.images = Date.now() - t0; });
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}), ...(opt.bg ? { bg: opt.bg } : {}) };
-  const sl = await sliceContent(g.html, sliceOpts, opt.check, slug, { prio: opt.prio, onEarly: opt.onEarly, ready: pre.done });
+  let sl = await sliceContent(g.html, sliceOpts, opt.check, slug, { prio: opt.prio, onEarly: opt.onEarly, ready: pre.done });
   T.slice = Date.now() - t0;
   await sortBroken(sl);
+  if (channel === 'shopee') sl = await keepOut(sl, opt.out);
   T.sort = Date.now() - t0;
   if (opt.onSlices) { try { opt.onSlices(sl.urls || []); } catch (_) {} }   // PDP 장이 나오면 바로 (요약 · 확인을 기다리지 않고 — 화면이 그리드 칸 그림을 미리 받게)
   const sm = await summaryP;
@@ -755,6 +756,7 @@ function textSave(j, row, words, by, org) {
     return r;
   });
 }
+const SLICE_LINE = /^https?:\/\/\S+\/media\/slices\/\S+$/;   // CLIA 이미지 주소 줄 — Shopee 주소만 보면 글을 저장할 때 이미지가 다 빠진다 (2026-12-24)
 // Many products in one write (2026-12-22): the result workbook is written once, not once per product. Inside a transaction. → one result per item,
 //   in order: { ok, chars, tooLong, edited } or { status, error, code } — an item that cannot be saved does not stop the others
 async function saveWords(j, list, by, org) {
@@ -766,11 +768,11 @@ async function saveWords(j, list, by, org) {
     if (!it || it.status !== 'ok') return { status: 404, error: 'row not found' };
     if (u.some((x) => reviewWrites.has(x) || x.status === 'working' || x.retrying || x.fixing)) return { status: 409, error: 'already preparing', code: 'busy' };
     const S = require('./bulk-shopee');
-    const w = String(words == null ? '' : words).replace(/\r\n?/g, '\n').split('\n').filter((l) => !S.isImgLine(l)).join('\n').replace(/\s+$/, '');
+    const w = String(words == null ? '' : words).replace(/\r\n?/g, '\n').split('\n').filter((l) => !S.isImgLine(l) && !SLICE_LINE.test(l.trim())).join('\n').replace(/\s+$/, '');
     if (!w.trim()) return { status: 400, error: 'text is empty', code: 'empty' };
     const cur = texts.get(it.row);
     if (typeof cur !== 'string') return { status: 404, error: 'row not ready' };
-    const urls = cur.split('\n').filter(S.isImgLine).map((l) => l.trim());
+    const urls = cur.split('\n').map((l) => l.trim()).filter((l) => S.isImgLine(l) || SLICE_LINE.test(l));
     const d = S.compose(w, urls);
     if (d.text.length > CELL_MAX) return { status: 400, error: `too long for one Excel cell (${d.text.length} chars)`, code: 'cell' };
     const cl = await sgTextOf(j, it.row).catch(() => null);
@@ -914,7 +916,10 @@ async function prewarmCheck(channel, url) {
 // 마지막 그림 검사 (crawler-py/content_gen/image_audit.py, 2026-12-14) — Review 표시에 쓸 것만 작게
 const auditOf = (a) => (a && a.stats ? { removed: a.stats.removed || 0, similar: (a.flags || []).filter((f) => f.code === 'similar').length,
   adjacent: (a.flags || []).filter((f) => f.code === 'adjacent').length, small: (a.flags || []).filter((f) => f.code === 'small').length, tabs: (a.flags || []).filter((f) => f.code === 'tabs').length } : null);
+// 사람이 뺀 이미지 (bulk-images.js, 2026-12-24) — 다시 그려도 그림이 같으면 계속 뺀다
+const keepOut = async (sl, rec) => { const I = require('./bulk-images'); return I.apply(sl, await I.carry(sl, rec)); };
 const sliceEvidence = (sl, check) => ({
+  ...(sl.outImgs ? { outImgs: sl.outImgs } : {}),
   loaded: sl.images_loaded, broken: sl.broken || null,
   ...(check ? { unified: true, sections: sl.sections, specTables: sl.specTables } : {}),
 });
@@ -946,8 +951,9 @@ async function contentForBundle(channel, it, title, opt = {}) {
   }
   const sliceOpts = { medium: 'shopee_lazada', ...(opt.fresh ? { rev: 'r' + Date.now().toString(36) } : {}) };
   // 묶음도 단품과 같은 규칙 (H5, 2026-12-07): 그리기 전에 이미지 사본 받기를 기다리고, 그린 뒤 빈칸을 나눈다
-  const sl = await sliceContent(html, sliceOpts, opt.check, null, { ready: prefetchImages(html).done });
+  let sl = await sliceContent(html, sliceOpts, opt.check, null, { ready: prefetchImages(html).done });
   await sortBroken(sl);
+  if (channel === 'shopee') sl = await keepOut(sl, opt.out);
   if (channel === 'shopee' && typeof opt.base === 'string') return shopeeKeep(opt.base, sl, { audit }, opt.check);
   if (channel === 'shopee') {
     const urls = (sl.urls || []).slice(0, SHOPEE_MAX_IMAGES);
@@ -1119,8 +1125,9 @@ function aiChecks(j, it, c) {
   if (days) out.push({ k: 'old', ok: false, n: days });
   if (j.channel === 'shopee') {
     // Shopee 한도(앞 12장 · 3,000자)로 뒤가 잘리면 앞 12장만 엑셀에 — 막지는 않지만 lg.com 과 1:1 이 아니니 사람이 확인하고 승인한다 (2026-12-23, 예전엔 늘 통과)
-    const cut = used < (c?.allImages ?? used) || !!c?.tooLong;
-    out.push({ k: 'n12', ok: !cut, cut, used, all: c?.allImages ?? used });
+    //   사람이 뺀 이미지(outImgs, 2026-12-24)는 잘린 것이 아니다: all 에서 빼고 out 에 번호로
+    const gone = ((c && c.outImgs) || { list: [] }).list.map((x) => x.n), all = (c?.allImages ?? used + gone.length) - gone.length, cut = used < all || !!c?.tooLong;
+    out.push({ k: 'n12', ok: !cut, cut, used, all, ...(gone.length ? { out: gone } : {}) });
   }
   if (j.channel === 'tiktok') {
     // TikTok 한도(30장 · 10,000자)로 뒤 PDP 이미지를 뺀 것은 자동 — 안내만 (Shopee 와 같게). 인증 라벨이 없으면 사람이 확인 (막지는 않는다)
@@ -1538,6 +1545,7 @@ function commitRender(j, items, c, ai, opt = {}) {
       Object.assign(staged, { status: 'ok', error: '', images: c.images, allImages: c.allImages,
         chars: c.text.length, summaryErr: c.summaryErr || '', audit: c.audit || null, imgs: c.urls || [], unified: c.unified === true,
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
+      if (c.outImgs) staged.outImgs = c.outImgs; else delete staged.outImgs;
       addedAt(staged, c);
       delete staged.missErr; if (!staged.fixing) delete staged.missing;
       staged.flags = flagsFor(j, staged, c);
@@ -1584,7 +1592,7 @@ async function retryLater(j, it, same) {
         }
         if (doDraw) await transact(j, () => { const tries = (it.tries || 0) + 1; for (const x of all) x.tries = tries; });
         const base = await baseOf(j, it);
-        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, bg: 2, base })));
+        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, bg: 2, base })));
         if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
         const ai = await checksOf(j, it, c);
         if (!retryable({ ...it, status: 'ok' }, ai)) await settleImg(ai);   // 마지막이면 lg.com 원본도 확인
@@ -1625,7 +1633,7 @@ async function refetch(j, it, all) {
   await retrySlot(async () => {
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, base })));
+      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, out: it.outImgs, base })));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       await commitRender(j, all, c, await checksOf(j, it, c));
       for (const x of all) require('./slice-preview').ensure(x.imgs).catch(() => {});
@@ -1660,7 +1668,7 @@ async function redo(j, it, same = []) {
     catalog.invalidate();
     // 사람이 누른 다시 준비도 같은 줄에 (서버 전체 동시 실행 상한 — 띄우다 실패하지 않게)
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, base })));
+    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, base })));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, [it, ...same], c, ai);
@@ -1808,7 +1816,7 @@ async function missRedo(j, u, k, who) {
     let err = null;
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true, base }));
+      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: true, base }));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       if (run.again) continue;
       const ai = await checksOf(j, it, c);
@@ -1833,6 +1841,66 @@ async function missRedo(j, u, k, who) {
     });
     if (end) { if (err) noteRow(j, u, undefined, err); return; }
   }
+}
+// ── Shopee 에 넣을 이미지 고르기 (2026-12-24, bulk-images.js) ──
+//   그려 둔 이미지는 그대로 두고 그 행의 이미지 주소 줄만 바꾼다. 승인은 사람이 다시 본 뒤에 (수정 요청 중이면 그 요청은 남는다)
+const imgLimit = (j) => (keepsText(j) ? CELL_MAX : SHOPEE_DESC_MAX);
+function imgDeny(j, u) {
+  if (!u || !j.check || j.channel !== 'shopee') return { status: 404, error: 'row not found' };
+  if (j.status !== 'ready') return { status: 409, error: 'job is not ready', code: 'not_ready' };
+  if (u[0].check === 'removed') return { status: 409, error: 'this product was left out', code: 'removed' };
+  if (u[0].check === 'ok') return { status: 409, error: 'approved products cannot be edited', code: 'approved' };
+  if (u.some((x) => reviewWrites.has(x) || x.status !== 'ok' || x.retrying || x.fixing)) return { status: 409, error: 'already preparing', code: 'busy' };
+  return null;
+}
+const slBase = (it) => String((it.imgs || [])[0] || '').split('/media/slices/')[0];
+async function imagesView(j, row) {
+  const I = require('./bulk-images'), u = fixUnit(j, row), it = u && u[0];
+  if (!it || !j.check || j.channel !== 'shopee' || it.status !== 'ok') return { status: 404, error: 'row not found' };
+  const sl = await I.saved(it.hash, slBase(it)), text = (await loadTexts(j)).get(it.row);
+  const d = sl && typeof text === 'string' ? I.compose(text, sl.urls, imgLimit(j), SHOPEE_MAX_IMAGES) : null;
+  if (!d) return { status: 404, error: 'no images', code: 'none' };
+  return { hash: it.hash, all: sl.count, max: d.used, out: ((it.outImgs || {}).list || []).map((x) => x.n), links: I.links(sl) };
+}
+async function imagesSave(j, row, x, who = {}) {
+  const I = require('./bulk-images'), u0 = fixUnit(j, row), no = imgDeny(j, u0); if (no) return no;
+  const it = u0[0], CHANGED = { status: 409, error: 'the images changed', code: 'changed' };
+  if (it.hash !== x.hash) return CHANGED;
+  if (!(await Promise.all((it.bundle || [it]).map((y) => (y.slug ? store.ensureProduct(y.slug, 12000) : true)))).every(Boolean)) return { status: 503, ...require('./sg-draft').WARMING };
+  const all = await I.saved(it.hash, slBase(it)); if (!all) return { status: 404, error: 'no images', code: 'none' };
+  if (x.out.some((n) => n > all.count) || x.out.length >= all.count) return { status: 400, error: 'keep at least one image', code: 'empty' };
+  await sortBroken(all);
+  const sl = I.apply(all, await I.record(all, x.out)), was = it.contentDigest;
+  const text0 = (await loadTexts(j)).get(it.row), d = typeof text0 === 'string' ? I.compose(text0, sl.urls, imgLimit(j), SHOPEE_MAX_IMAGES) : null;
+  if (!d) return { status: 404, error: 'no images', code: 'none' };
+  const E = require('./edits'), S = require('./bulk-shopee'), dir = it.bundle ? null : E.productDir(it.url), sg = keepsText(j);
+  const long = sg ? (d.words.length > S.TEXT_MAX ? d.words.length : 0) : d.text.length > SHOPEE_DESC_MAX ? d.text.length : 0;
+  const c = { text: d.text, urls: sl.urls.slice(0, d.used), images: d.used, allImages: sl.count, hash: it.hash, audit: it.audit, summaryErr: it.summaryErr, edited: !!(dir && E.getEdit(dir, j.channel)),
+    tooLong: long, ...(sg ? { longMax: S.TEXT_MAX } : {}), ...sliceEvidence(sl, true) };
+  // 이미지 자리에 달린 검사만 다시 — 요약 · 오래됨 등은 그대로. 자동 재시도를 다 한 표시(gaveUp)도 그대로
+  const AGAIN = ['img', 'txt', 'spec', 'fetch', 'n12'], fresh = (await checksOf(j, it, c)).filter((a) => AGAIN.includes(a.k)).map((a) => { const o = (it.ai || []).find((y) => y.k === a.k); return o && o.gaveUp && !a.ok ? { ...a, gaveUp: true } : a; });
+  const order = [...new Set([...(it.ai || []).map((a) => a.k), ...fresh.map((a) => a.k)])];
+  const ai = order.flatMap((k) => (AGAIN.includes(k) ? fresh : it.ai).filter((a) => a.k === k));
+  // 이미 있는 수정 요청 표시는 같은 이미지를 따라간다. 그 이미지를 뺐으면 자리 없는 메모로 남는다
+  const numOf = (s) => all.urls.indexOf(s) + 1, old = (it.imgs || []).map(numOf), next = c.urls.map(numOf), pos = (p) => next.indexOf(old[p - 1]) + 1;
+  const move = (a) => { if (!a.slice) return a; const p = pos(a.slice), q = a.slice2 ? pos(a.slice2) : p; return p ? { ...a, slice: p, ...(a.slice2 ? { slice2: q >= p ? q : p, ...(q >= p ? {} : { sy2: 1 }) } : {}) } : { ...a, x: 0, y: 0, w: 0, h: 0, slice: null, sy: 0, slice2: null, sy2: 0 }; };
+  return transact(j, async () => {
+    const u = fixUnit(j, row), again = imgDeny(j, u); if (again) return again;
+    if (u[0].hash !== x.hash || u[0].contentDigest !== was) return CHANGED;
+    await commitRows(j, u.map((y) => ({ it: y, text: c.text, apply: (staged) => {
+      const asked = staged.check === 'changes', ch = staged.change;
+      clearConfirmation(staged);
+      if (asked) { staged.check = 'changes'; staged.change = { ...ch, annotations: ((ch || {}).annotations || []).map(move) }; }
+      if (sl.outImgs) staged.outImgs = sl.outImgs; else delete staged.outImgs;
+      Object.assign(staged, { images: c.images, imgs: c.urls, chars: c.text.length, contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
+      addedAt(staged, c);
+      staged.flags = flagsFor(j, staged, c);
+    } })));
+    noteRow(j, u, c.text);
+    for (const y of u) require('./slice-preview').ensure(y.imgs).catch(() => {});
+    missLog(j, u, who, x.out.length ? `Shopee images: ${x.out.join(', ')} taken out` : 'Shopee images: all back in');
+    return { ok: true, images: c.images, out: x.out };
+  });
 }
 const fixUnit = (j, row) => units(j.items).find((u) => u.some((x) => x.row === row)) || null;
 async function fixPdp(j, row) {
@@ -1876,7 +1944,7 @@ async function fixRedo(j, u, by, org) {
   const it = u[0];
   try {
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true, base }));
+    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: true, base }));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by, org } });
@@ -2017,7 +2085,7 @@ function flagsFor(j, it, c) {
   if (texts) f.push({ code: 'qaTx', sev: 'info', texts });                         // 글 누락: 캐러셀 버튼 글자 같은 오탐이 많아 안내만
   const frames = autoFrames(mirror).filter((m) => !m.auto_frame.confirmed).length;
   if (frames) f.push({ code: 'frame', sev: 'info', n: frames });                        // 자동으로 고른 장면은 정상 동작 — 바꾸고 싶을 때만
-  if (c && j.channel === 'shopee' && c.allImages > SHOPEE_MAX_IMAGES) f.push({ code: 'over12', sev: 'info', all: c.allImages });   // 앞 12장만 넣는 것은 정한 동작 — 안내만
+  if (c && j.channel === 'shopee' && c.allImages - ((it.outImgs || {}).list || []).length > SHOPEE_MAX_IMAGES) f.push({ code: 'over12', sev: 'info', all: c.allImages });   // 앞 12장만 넣는 것은 정한 동작 — 안내만
   if (c && j.channel === 'tiktok' && c.cut) f.push({ code: 'over30', sev: 'info', used: c.images, all: c.allImages });   // TikTok 30장 · 10,000자 — 뒤 이미지부터 뺌 (안내만)
   if (j.channel === 'tiktok' && it.labelNeed !== false && !it.labels) f.push({ code: 'label', sev: 'warn' });   // 인증 라벨(TIS) 칸이 비어 있음 — TikTok 필수, 빠지면 비활성화될 수 있다
   if (c && c.summaryErr) f.push({ code: 'summary', sev: 'sys' });   // 요약을 못 만든 것은 서버 쪽 — '확인 필요'에 세지 않는다 (2026-12-07)
@@ -2112,7 +2180,7 @@ async function run(j) {
         const base = await baseOf(j, it);
         const c = await sysRetry(it, () => {
           if (!contentBy.has(key)) {
-            const p = contentSlot(() => { stop(); return contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, base }); });
+            const p = contentSlot(() => { stop(); return contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }); });
             p.catch(() => { if (contentBy.get(key) === p) contentBy.delete(key); });
             contentBy.set(key, p);
           }
@@ -2163,7 +2231,7 @@ async function run(j) {
       const ckey = j.channel === 'tiktok' && (it.keep || []).length ? it.slug + '|' + it.keep.join('|') : base !== undefined ? it.slug + '|' + digest(base) : it.slug;
       let c = await sysRetry(it, () => {
         if (!contentBy.has(ckey)) {
-          const p = contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio, keep: it.keep, base }); });
+          const p = contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio, keep: it.keep, out: it.outImgs, base }); });
           p.catch(() => { if (contentBy.get(ckey) === p) contentBy.delete(ckey); });
           contentBy.set(ckey, p);
         }
@@ -2379,7 +2447,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { imagesView, imagesSave, _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlView = crawlView;   // 어드민 시스템 현황

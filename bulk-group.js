@@ -127,7 +127,7 @@ async function readTexts(j) {
 }
 const live = (it) => it.status === 'ok' && it.check !== 'removed' && !!it.hash;
 const sameKey = (it, row = it.srcRow) => `${it.hash}|${((textKeys.get(it.part) || new Map()).get(row) || {}).k || it.contentDigest}`;
-const isCut = (it) => (it.ai || []).some((a) => a.k === 'n12' && a.all > a.used) || (['shopee', 'tiktok'].includes(it.channel) && it.allImages > it.images);
+const isCut = (it) => (it.ai || []).some((a) => a.k === 'n12' && a.all > a.used) || (['shopee', 'tiktok'].includes(it.channel) && it.allImages - ((it.outImgs || {}).list || []).length > it.images);
 const keyOf = (it) => (it.bundle ? 'b:' + it.row : it.slug || it.url || 'r:' + it.row);   // 화면 · bulk-jobs units 와 같은 기준. 묶음 상품은 합치지 않는다
 function unitsOf(items) {
   const m = new Map();

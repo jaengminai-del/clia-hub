@@ -111,6 +111,7 @@ const ROUTES = [
   ['POST', '/api/v1/bulk/jobs/:job/cancel', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/notify', 'bulk.run', 'job'],
   ['POST', '/api/v1/bulk/jobs/:job/check', checkCap, 'job'], ['POST', '/api/v1/bulk/jobs/:job/final-check', 'review.approve', 'job'],
   ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix/pdp', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/fix/save', 'build', 'job'],
+  ['GET', '/api/v1/bulk/jobs/:job/images', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/images', 'build', 'job'],   // Shopee 에 넣을 이미지 (2026-12-24)
   ['GET', '/api/v1/bulk/jobs/:job/missing', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/missing', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/missing/image', pictureCap, 'job'],   // 검토하다 찾은 누락 (2026-12-24, bulk-missing.js)
   ['GET', '/api/v1/bulk/jobs/:job/sgtext', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/sgsections', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/text', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/sgsection', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],   // sgtext · text: Shopee SG Edit text (2026-12-21) — Fix 와 같은 권한
   // ── 검토 · 승인 · 기록 ──

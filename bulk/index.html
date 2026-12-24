@@ -635,6 +635,19 @@ button.eb { cursor: pointer; }
 .dk-card:not(.dk-prob) .dk-bad, .dk-card:not(.dk-prob) .dk-pbs { display: none; }
 /* 비교 칸: 카드 옆 lg.com 원본 — 꼭지가 표시 선을 가리킴 */
 .dk-cmp[hidden] { display: none; }
+/* Shopee 에 넣을 이미지 고르기 (2026-12-24, bulk-images.js) — 창 크기는 무엇을 골라도 같다 */
+.dk-pickb { width: 100%; margin-top: 12px; }
+.dk-cmp-box.dk-info { border: 1px solid var(--clia-gray-300); } .dk-cmp-box.dk-info .dk-cmp-h { color: var(--clia-gray-900); }
+.clia-modal-box.bi-box { width: min(1180px, 100%); padding: 24px 28px; display: flex; flex-direction: column; gap: 0; }
+.bi-h { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; } .bi-h h3 { margin: 0; } .bi-h > div { flex: 1; min-width: 240px; } .bi-box .bi-h p { margin: 4px 0 0; font-size: 14px; color: var(--clia-gray-700); }
+.bi-n { font-size: 14px; font-weight: 700; color: var(--clia-ok); white-space: nowrap; font-variant-numeric: tabular-nums; } .bi-h [data-b="ok"] { min-width: 96px; }
+.bi-box .bi-e { min-height: 20px; margin: 4px 0; font-size: 13px; line-height: 20px; color: var(--clia-warn); }
+.bi-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); gap: 12px; }
+.bi-c { min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; } .bi-c:disabled { cursor: default; }
+.bi-i { display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: 224px; padding: 1px; border: 1px solid var(--clia-gray-300); border-radius: 8px; overflow: hidden; background: #fff; } .bi-i img { display: block; max-width: 100%; max-height: 100%; }
+.bi-c:hover:not(:disabled) .bi-i { border-color: var(--clia-gray-900); } .bi-c.off .bi-i { padding: 0; border: 2px dashed var(--clia-heritage); } .bi-c.off img { opacity: .35; } .bi-c.new .bi-i { padding: 0; border: 2px solid var(--clia-ok); }
+.bi-t { display: flex; gap: 6px; height: 20px; margin-top: 6px; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; } .bi-c.off .bi-t span { color: var(--clia-heritage); font-weight: 700; } .bi-c.new .bi-t span { color: var(--clia-ok); font-weight: 700; }
+.bi-w { display: block; height: 32px; font-size: 12px; line-height: 16px; color: var(--clia-warn); overflow: hidden; }
 .dk-cmp img { display: block; width: 100%; min-height: 120px; max-height: 360px; object-fit: contain; border: 1px solid #EEE; border-radius: 6px; background: #fff; }
 /* 단순하게 (2026-11-27 장혁 피드백): 카드 안에는 글 없이 문제 자리 표시만 — 자리가 없는 문제는 보이지 않는 표시, 비교할 것은 옆 'lg.com 원본' 칸 하나 */
 .dk-pbs { height: 0; } .dk-pb { height: 0; overflow: hidden; }
@@ -913,6 +926,7 @@ body.no-build [data-a="edit"]{display:none!important}
 <script src="review-checklist.js"></script>
 <script src="review-pop.js"></script>
 <script src="../shared/pdp-missing.js"></script>
+<script src="bulk-images.js"></script><!-- Shopee 에 넣을 이미지 고르기 (2026-12-24) -->
 <script src="bulk-missing.js"></script><!-- LG.com 캡처에서 찾은 누락 → PDP 에 추가 · 수정 요청 (2026-12-24) -->
 <script src="bulk-uni.js"></script>
 <script src="bulk-check.js"></script>

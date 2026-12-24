@@ -161,7 +161,8 @@
       const f = window.BulkPdpHtml.frameOf(c.card), after = c.at < c.spots[1] ? { first: true } : M().sigOf(c.bs[c.at]);
       const n = f && f.ifr.contentDocument.querySelector('[data-ms]'); if (!n) return { after, pin: {} };
       const y = n.getBoundingClientRect().top, cuts = f.doc.cuts, cnt = o.imgs(now()).length, end = cuts[cnt] || f.doc.height; let k = 0; while (k < cnt - 1 && y >= cuts[k + 1]) k++;
-      return { after, pin: { x: 0.5, y: Math.min(1, y / end), slice: k + 1, sy: Math.min(1, Math.max(0, (y - cuts[k]) / Math.max(1, cuts[k + 1] - cuts[k]))) } };
+      const at = o.posOf ? o.posOf(now(), k + 1) : k + 1; if (!at) return { after, pin: {} };   // 엑셀에서 뺀 이미지 위 (bulk-images.js)
+      return { after, pin: { x: 0.5, y: Math.min(1, y / end), slice: at, sy: Math.min(1, Math.max(0, (y - cuts[k]) / Math.max(1, cuts[k + 1] - cuts[k]))) } };
     }
 
     // ── 칸 ──
