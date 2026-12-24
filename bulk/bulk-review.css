@@ -198,12 +198,13 @@
 .rv-bu { border-top: 1px solid var(--clia-gray-200); padding: 4px 0; }
 .rv-nmc .ck-fold { width: 24px; height: 24px; }
 .rv-nmc .ck-fold.shut svg { transform: rotate(-90deg); } [dir="rtl"] .rv-nmc .ck-fold.shut svg { transform: rotate(90deg); }
-/* 분류 패널 접기 · 열기 (2026-12-24): 늘 제목 줄 맨 앞, 접으면 이름도 보인다 */
+/* 분류 패널 접기 · 열기 (2026-12-24): 접기는 패널 맨 위(내려도 붙어 있다), 열기는 접었을 때만 제목 줄 앞 */
+.rv-navx { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding-block: 8px; padding-inline: 20px 12px; background: #fff; border-bottom: 1px solid var(--clia-gray-200); } .rv-navx b { font-size: 16px; }
 .rv-tl { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; } .rv-tl .rv-ttl { flex: 1; min-width: 0; padding-block: 0; }
 .rv-navt { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px; border: 1px solid var(--clia-gray-300); border-radius: 999px; background: #fff; font: inherit; font-size: 14px; color: var(--clia-gray-900); cursor: pointer; }
 .rv-navt:hover { background: var(--clia-gray-100); } .rv-navt:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
 .rv-navt svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; } [dir="rtl"] .rv-navt svg { transform: scaleX(-1); }
-.rv-navt span { display: none; } .rv-nonav .rv-navt span { display: inline; } .rv-nonav .rv-navt { padding: 0 14px; }
+.rv-tl .rv-navt { display: none; padding: 0 14px; } .rv-nonav .rv-tl .rv-navt { display: inline-flex; }
 @media (min-width: 761px) { .rv-nonav > .rv-nav { display: none; } }
 .rv-ttl { border-bottom: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0 10px; }
 
@@ -215,7 +216,7 @@
   .rv-q { width: auto; flex: 1 1 160px; }
   .rv-row > .sp { display: none; }
   .rv-fam { flex: 1 1 140px; max-width: none; }
-  .rv-navt { display: none; }
+  .rv-navx, .rv-nonav .rv-tl .rv-navt { display: none; }
   .rv-body { flex-direction: column; gap: 0; padding-inline: 0; }
   .rv-body .gd-list { flex: 1; min-height: 0; }
   .rv-nav { width: auto; align-self: stretch; margin: 0 16px 12px; max-height: 60%; }

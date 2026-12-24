@@ -746,11 +746,14 @@ test('Review list follows the LG.com product hierarchy', { skip: !pw && 'playwri
   await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP'); assert.deepEqual(await pg.locator('#rvDlP .opt[data-bu]').evaluateAll((o) => o.map((x) => x.dataset.bu).filter(Boolean)), ['MS', 'IT', 'HS', 'ES']); await pg.keyboard.press('Escape');
   // 분류 패널 접기 (2026-12-24 장혁): 제품이 더 많이 보이고, 고른 것 · 새로고침 뒤에도 그대로, 다시 열 수 있다. 좁은 화면에는 버튼이 없다
   const perRow = () => pg.locator('.rv-it:visible').evaluateAll((x) => { const y = x[0].getBoundingClientRect().top; return x.filter((i) => Math.abs(i.getBoundingClientRect().top - y) < 2).length; }), navT = pg.locator('#rvNavT'), n0 = await perRow();
-  assert.equal(await navT.getAttribute('aria-expanded'), 'true'); await navT.click();
+  const navX = pg.locator('#rvNav [data-navx]');
+  assert.equal(await navT.isVisible(), false, 'open: the button is in the panel'); await pg.locator('#rvNav').evaluate((n) => { n.scrollTop = 9999; });
+  assert.ok(await navX.evaluate((b) => b.getBoundingClientRect().top >= document.getElementById('rvNav').getBoundingClientRect().top), 'stays on top while the panel scrolls'); await navX.click();
+  assert.equal(await pg.evaluate(() => document.activeElement.id), 'rvNavT', 'keyboard focus goes to the button that opens it again');
   assert.equal(await pg.locator('#rvNav').isVisible(), false); assert.ok(await perRow() > n0, 'more products in one row');
   assert.equal(await navT.innerText(), 'Product groups'); assert.equal(await pg.locator('#rvTtl b').textContent(), 'HS');
   await pg.reload(); await navT.waitFor(); assert.equal(await pg.locator('#rvNav').isVisible(), false); assert.equal(q('bu'), 'hs');
-  await pg.setViewportSize({ width: 390, height: 800 }); assert.equal(await navT.isVisible(), false); assert.equal(await pg.locator('#rvNav').isVisible(), true, 'a narrow screen keeps its own box');
+  await pg.setViewportSize({ width: 390, height: 800 }); assert.equal(await navT.isVisible(), false); assert.equal(await navX.isVisible(), false); assert.equal(await pg.locator('#rvNav').isVisible(), true, 'a narrow screen keeps its own box');
   await pg.setViewportSize({ width: 1440, height: 900 }); await navT.click(); assert.equal(await pg.locator('#rvNav').isVisible(), true); await ready();
   // 예전 주소는 그대로 열린다
   for (const [old, n] of [['&grp=washer', 3], ['&bu=it', 1], ['&grp=tv,monitor', 4]]) { await pg.goto(url + old); await ready(); assert.equal(await vis(), n, old); }
