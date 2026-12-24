@@ -3,6 +3,7 @@
 (function () {
   const TX = window.BULK_TX, qs = new URLSearchParams(location.search), L = TX[qs.get('lang')] ? qs.get('lang') : 'en';
   const t = (k, ...a) => { const v = TX[L][k] ?? TX.en[k]; return typeof v === 'function' ? v(...a) : v; };
+  const NAME = { shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' };
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const get = async (p, body) => {
@@ -29,7 +30,7 @@
     if (!$('s1') || $('s1').classList.contains('hidden')) return;
     const fmt = new Intl.DateTimeFormat(L, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
     const st = (x) => x.state === 'prep' ? t('ps_prep', x.n, x.N) : x.state === 'review' ? t('ps_review', x.n, x.N) : t('ps_' + x.state);
-    const row = (x) => `<div class="pu-r"><button class="pu-it" type="button" data-id="${esc(x.group || x.id)}"${x.group ? ' data-all="1"' : ''}><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>${admin ? `<button class="clia-btn pu-x" type="button" data-hide="${esc(x.id)}">${esc(t(pastHid ? 'pastShow' : 'pastHide'))}</button>` : ''}</div>`;
+    const row = (x) => `<div class="pu-r"><button class="pu-it" type="button" data-id="${esc(x.group || x.id)}"${x.group ? ' data-ch="all"' : x.channels && x.channels.length === 1 && !/^c11a/.test(x.id) ? ` data-ch="${esc(x.channels[0])}"` : ''}><span class="pu-f">${esc(x.file || x.id)}</span><span class="pu-s${x.state === 'ready' ? ' pu-ok' : ''}">${esc(st(x))}</span><span class="pu-m">${esc([(x.channels || []).map((c) => NAME[c] || c).join(', '), x.by, x.at ? fmt.format(new Date(x.at)) : '', t('pastRows', x.rows)].filter(Boolean).join(' · '))}</span></button>${admin ? `<button class="clia-btn pu-x" type="button" data-hide="${esc(x.id)}">${esc(t(pastHid ? 'pastShow' : 'pastHide'))}</button>` : ''}</div>`;
     const FIRST = 10;
     $('pastT').textContent = t('past');
     $('pastN').textContent = String(pastHid ? hidN : (r.total || list.length));
@@ -50,7 +51,7 @@
         if (pastHid && hidN <= 1) pastHid = false;
         return load();
       }
-      const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); if (b.dataset.all) u.searchParams.set('channel', 'all');   /* 통합 업로드에 들어 있는 작업은 그 묶음으로 */ location.assign(u.toString());   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
+      const b = e.target.closest('.pu-it'); if (!b) return; const u = new URL(location.href); u.searchParams.set('job', b.dataset.id); if (b.dataset.ch) u.searchParams.set('channel', b.dataset.ch);   /* 통합 업로드에 들어 있는 작업은 그 묶음으로 · 예전에 하나로 올린 작업은 그 마켓플레이스로 */ location.assign(u.toString());   // 메일 링크와 같은 주소 (?job=) — 화면 종류(check 등)는 그대로
     };
     $('past').classList.remove('hidden');
     $('s1').classList.add('has-past');

@@ -67,9 +67,9 @@ test('attach: several files at once land in their own marketplace, totals count 
   assert.deepEqual(await pg.locator('.u-sum b').allTextContents(), ['3', '4', '1']);
   // 시작하지 못하면 파일이 그대로인 이 화면으로 돌아와 이유를 보인다
   await pg.route('**/api/v1/bulk/groups', (r) => r.fulfill({ status: 500, json: { error: 'storage is busy' } }), { times: 1 });
-  await pg.click('#uGo'); await pg.waitForSelector('.u-sum .u-err');
+  await pg.click('#uGo'); await pg.click('#cfYes'); await pg.waitForSelector('.u-sum .u-err');
   assert.match(await pg.locator('.u-sum .u-err').innerText(), /storage is busy/);
-  await pg.click('#uGo'); await pg.waitForFunction(() => /job=c11a/.test(location.search));
+  await pg.click('#uGo'); await pg.click('#cfYes'); await pg.waitForFunction(() => /job=c11a/.test(location.search));
   assert.deepEqual(builds.slice(-2), [['shopee', 2], ['lazada', 2]]);
   const g = await (await fetch(`${base}/api/v1/bulk/jobs/${new URL(pg.url()).searchParams.get('job')}`)).json();
   assert.deepEqual(g.channels, ['shopee', 'lazada']);
@@ -164,5 +164,52 @@ test('add a marketplace later, look at one marketplace only, request changes the
   assert.equal(await g.locator('.rv-it').count(), 7); assert.equal(await g.locator('[data-add]').count(), 0);
   assert.ok(await g.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll');
   assert.equal(Object.values(await state()).filter(Boolean).length, 0);
+  assert.deepEqual(errors, []);
+});
+
+// 버튼 하나 (2026-12-24 장혁님): 마켓플레이스 1 · 2 · 3개 모두 이 화면에서. 빠진 곳이 있으면 한 번 묻고, 다 넣었으면 바로
+test('one marketplace: Start asks once, "Add a marketplace" goes back, confirming starts only that one; all three start without asking', opt, async (t) => {
+  const { info, pg, errors, base } = await setup(t, { FIXTURE_NOGROUP: '1' }), builds = [];
+  const shot = (n) => (process.env.SHOT ? pg.screenshot({ path: `${process.env.SHOT}-${n}.png` }) : null);
+  await mock(pg, info.jobs, builds);
+  const home = `${base}/bulk/?check=1&lang=en&corp=th&channel=all`;
+  await pg.goto(home); await pg.waitForSelector('.u-slots');
+  assert.equal(await pg.locator('#chTag').isVisible(), false);
+  // 예전에 마켓플레이스 하나로 올린 작업도 지난 업로드에 있고, 그 마켓플레이스로 열린다
+  await pg.waitForSelector('#past:not(.hidden) .pu-it');
+  while (await pg.locator('#pastMw:not(.hidden) #pastM').count()) await pg.click('#pastM');
+  for (const [ch, nm] of [['shopee', 'Shopee'], ['lazada', 'Lazada'], ['tiktok', 'TikTok Shop']]) assert.ok((await pg.locator(`.pu-it[data-id="${info.jobs[ch]}"] .pu-m`).textContent()).startsWith(nm + ' · '), ch);   // 다른 시험의 작업이 같은 폴더에 있을 수 있다
+  await pg.click(`.pu-it[data-id="${info.jobs.lazada}"]`); await pg.waitForURL(/channel=lazada/); await pg.locator('#chTag', { hasText: 'Lazada' }).waitFor();
+  await pg.goto(home); await pg.waitForSelector('.u-slots');
+
+  await pick(pg, 'shopee', 'shopee-a.xlsx'); await pg.waitForSelector('#uGo');
+  assert.equal(await pg.locator('#uGo').innerText(), 'Start');
+  await pg.click('#uGo'); await pg.waitForSelector('#cf:not(.hidden)');
+  assert.equal(await pg.locator('#cfT').innerText(), 'Start with Shopee only?');
+  assert.equal(await pg.locator('#cfB').innerText(), 'Not included: Lazada and TikTok Shop. You can add more later in Review.');
+  await shot('ask');
+  await pg.click('#cfNo');
+  assert.equal(await pg.locator('#cf').isHidden(), true);
+  assert.equal(await pg.evaluate(() => document.activeElement.dataset.pick), 'lazada');
+  assert.deepEqual(builds, []);
+  await pg.click('#uGo'); await pg.click('#cfYes'); await pg.waitForFunction(() => /job=c11a/.test(location.search));
+  assert.deepEqual(builds, [['shopee', 2]]);
+  const id = new URL(pg.url()).searchParams.get('job');
+  assert.deepEqual((await (await fetch(`${base}/api/v1/bulk/jobs/${id}`)).json()).channels, ['shopee']);
+  assert.equal(await pg.locator('#chTag').innerText(), 'Shopee');
+  await pg.goto(`${home}&job=${id}&step=review`); await pg.waitForSelector('#rv .rv-it'); await shot('one');
+  assert.equal(await pg.locator('#chTag').innerText(), 'Shopee');
+  assert.deepEqual(await pg.locator('[data-add]').allTextContents(), ['+ Add Lazada', '+ Add TikTok Shop']);
+  // 묶음에 든 작업은 묶음으로 한 번만
+  const past = (await (await fetch(`${base}/api/v1/bulk/jobs?country=th&channel=all`)).json()).jobs;
+  assert.deepEqual([past.find((x) => x.id === id).channels, past.find((x) => x.id === info.jobs.lazada).channels], [['shopee'], ['lazada']]); assert.ok(!past.some((x) => x.id === info.jobs.shopee));
+
+  await pg.route('**/api/v1/bulk/groups', (r) => r.fulfill({ status: 500, json: { error: 'stop here' } }));
+  await pg.goto(home); await pg.waitForSelector('.u-slots');
+  await pick(pg, 'shopee', 'shopee-a.xlsx', 'lazada-a.xlsx', 'tiktok-a.xlsx'); await pg.waitForSelector('#uGo');
+  await pg.click('#uGo'); await pg.waitForSelector('.u-sum .u-err');
+  assert.equal(await pg.locator('#cf').isHidden(), true, 'nothing is left out: no question');
+  assert.deepEqual(builds.slice(1).map((x) => x[0]), ['shopee', 'lazada', 'tiktok']);
+  assert.equal(await pg.locator('#chTag').isVisible(), false);
   assert.deepEqual(errors, []);
 });

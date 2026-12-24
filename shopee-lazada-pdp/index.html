@@ -2029,7 +2029,7 @@ function backToBulk() {
 function openBulkExcel() {
   if (!SL_CORPS.includes(bulkCorp())) return;
   const qs = new URLSearchParams(location.search);
-  const p = new URLSearchParams({ embed: '1', channel: CHANNEL, lang: qs.get('lang') || 'en', corp: bulkCorp(), check: '1' });   // 허브와 같은 새 벌크 흐름으로 (2026-12-10)
+  const p = new URLSearchParams({ embed: '1', channel: 'all', lang: qs.get('lang') || 'en', corp: bulkCorp(), check: '1' });   // 허브와 같은 벌크 화면으로 (하나로 합침 2026-12-24)
   document.getElementById('bulkFrame').src = (typeof API_BASE !== 'undefined' && API_BASE ? API_BASE : '..') + '/bulk/?' + p;
   document.getElementById('bulkOverlay').style.display = 'block';
 }
