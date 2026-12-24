@@ -195,7 +195,7 @@ test('new pictures arriving while a section fades out do not leave the screen st
     await pg.evaluate(() => { document.querySelector('.dk-on .ms-ed [data-m^="undo:"]').click(); });
     for (let k = 0; k < 6; k++) { await pg.evaluate(() => dispatchEvent(new Event('clia-texts'))); await pg.waitForTimeout(30); }
     await pg.waitForFunction(() => !document.querySelector('.dk-on .ms-ad') && document.querySelector('#dkMs').hidden);
-    await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.waitForTimeout(200); const q = await at(pg, 330 + 1100 + 300); await pg.mouse.click(q.x, q.y); await ready(pg); await pg.click('#dkMs [data-m="add"]'); await pg.waitForSelector('.dk-on .ms-ed');
+    await pg.click('.dk-pop-mk [data-m="mark"]'); await pg.waitForSelector('.ms-l.go', { timeout: 1000, state: 'attached' }); await pg.waitForTimeout(200); const q = await at(pg, 330 + 1100 + 300); await pg.mouse.click(q.x, q.y); await ready(pg); await pg.click('#dkMs [data-m="add"]'); await pg.waitForSelector('.dk-on .ms-ed');
   }
   // 빼고 나면 그리는 동안에도 다시 보이지 않는다
   await pg.waitForTimeout(400); await pg.evaluate(() => { window._back = 0; document.querySelector('.dk-on .ms-ed [data-m^="undo:"]').click(); setTimeout(() => setInterval(() => { const f = document.querySelector('.dk-on .dk-html'); if (document.querySelector('.dk-on .ms-ad') || (f && f.contentDocument.querySelector('[data-clia-add]'))) window._back++; }, 40), 700); });
