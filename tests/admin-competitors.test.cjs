@@ -379,7 +379,7 @@ test('admin screen and rail: competitors page, five languages, data from the API
   const roles = require('../auth/roles');
   assert.equal(roles.pageCap('/admin/competitors/'), 'accounts');
   assert.ok(!fs.existsSync(path.join(__dirname, '..', 'competitors')));
-  assert.deepEqual(fs.readdirSync(path.join(__dirname, '..', 'admin', 'competitors')), ['index.html']);
+  assert.deepEqual(fs.readdirSync(path.join(__dirname, '..', 'admin', 'competitors')), ['gallery.css', 'gallery.js', 'index.html']);
 });
 
 test('patterns (repeated content): admin or token only; PUT replaces, GET returns; bad shape is 400; responses are no-store', async (t) => {
