@@ -69,7 +69,7 @@ test('a finished job opens while the large files are still being copied', async 
 
 test('a Singapore draft is never made without its features while the page file is still on its way', async (t) => {
   const D = require('../sg-draft'), s = 'www-lg-com-sg-refrigerators-zz-pull', url = 'https://www.lg.com/sg/refrigerators/zz-pull/', dir = path.join(OUT, s);
-  const b = bucket(t, [s], /\.(html|png)$/, { 'mirror.json': JSON.stringify({ product_title: 'Fridge', sections: [{ specs: [{ label: 'Storage Volume Total (L)', value: '300' }] }] }),
+  const b = bucket(t, [s], /\.(html|png)$/, { 'mirror.json': JSON.stringify({ product_title: 'Fridge', sections: [{ specs: [{ label: 'Storage Volume Total (L)', value: '300' }, { label: 'ENERGY CONSUMPTION GRADE', value: '3 ticks' }, { label: 'Finish (Door)', value: 'Silver' }] }] }),
     'pc.html': '<ul id="keyFeatureList"><li>Linear Cooling</li></ul>', 'lg_gone.json': '{}' });
   const run = store.pullAll({ log() {} });
   await store.whenListed(3000);
