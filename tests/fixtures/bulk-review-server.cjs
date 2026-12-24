@@ -219,7 +219,7 @@ async function main() {
   }
 
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '10mb' }));
   if (process.env.FIXTURE_AUTH === '1') {
     app.use(require('../../auth/guard').middleware);
     app.use(require('../../auth/routes').router);
@@ -282,11 +282,15 @@ async function main() {
       if (+process.env.FIXTURE_FIX_DELAY) await new Promise((r) => setTimeout(r, +process.env.FIXTURE_FIX_DELAY));   // 운영처럼 다시 준비에 시간이 걸린다 (로딩 표시 테스트)
       n++; const h = crypto.createHash('sha1').update(String(req.body.html || '') + n).digest('hex').slice(0, 20);
       const urls = [1, 2, 3, 4].map((i) => `/fixture/pdp.svg?m=FIXED-${n}&i=${i}&n=4&h=${(n * 53) % 360}`);
-      res.json({ html: urls.join('\n'), hash: h, count: urls.length, urls, images_loaded: '0/0', sections: {}, specTables: [] });
+      res.json({ html: urls.join('\n'), hash: h, count: urls.length, urls, images_loaded: '0/0', specTables: [],
+        sections: Object.fromEntries([...String(req.body.html || '').matchAll(/data-pdp-section="(clia:[^"]+)"/g)].map((m, k) => [m[1], [{ slice: 2, x: 0, y: 0.1 + 0.4 * k, w: 1, h: 0.35 }]])) });
     });
   }
   app.use(slicePreview.router);
   app.use(require('../../bulk-routes').router);
+  // LG.com 캡처에서 찾은 누락 (2026-12-24): lg.com 그림은 미리 받지 않고, 올린 그림은 이 컨테이너 파일로만
+  require('../../image-cache').settle = async () => {}; require('../../crawl-store').putBuffer = async () => {};
+  app.use(require('../../bulk-missing').router);
   app.use(share.router);
   app.use(require('../../review-log').router);
   app.use(require('../../approvals').router);

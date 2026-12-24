@@ -138,7 +138,8 @@
   }
 
   // ── 팝업 (브라우저) ──
-  //   o: { L, esc, rtl, api(url) → Promise<json>, base (작업 · 공유 링크 API), share, channel, facts(row) → Promise<{slug,url,compare}>, onChange(kind), canPrep() → 비교 자료를 만들 권한, next() → 다음에 볼 제품 몇 개 }
+  //   o: { L, esc, rtl, api(url) → Promise<json>, base (작업 · 공유 링크 API), share, channel, facts(row) → Promise<{slug,url,compare}>, onChange(kind), canPrep() → 비교 자료를 만들 권한, next() → 다음에 볼 제품 몇 개,
+  //        누락 표시 (2026-12-24, bulk-missing.js): onLg(it|null) LG.com 창이 열림 · 닫힘, onShot(crop, { key, w, top, bottom }, it) 캡처를 그렸을 때, onEsc() → 먼저 처리했으면 true }
   function create(o) {
     const T = tx(o.L), e = o.esc, doc = root.document;
     const old = doc.getElementById('dkPop'); if (old) old.remove();   // 앞 화면이 남긴 것
@@ -147,7 +148,7 @@
     el.className = 'dk-pop clia-card' + (o.rtl ? ' dk-pop-rtl' : ''); el.id = 'dkPop'; el.hidden = true;
     el.setAttribute('role', 'region'); el.setAttribute('aria-labelledby', 'dkPopT');
     el.innerHTML = `<div class="dk-pop-h"><div class="dk-pop-tt"><b id="dkPopT"></b><span class="dk-pop-sub"></span></div><a class="dk-pop-open" target="_blank" rel="noopener noreferrer" hidden>${e(T.open)}</a>`
-      + `<button class="clia-btn dk-pop-x" type="button" aria-label="${e(T.close)}" title="${e(T.close)}">✕</button></div><div class="dk-pop-nt" role="note" hidden></div><div class="dk-pop-b" id="dkPopB" tabindex="0"></div>`
+      + `<button class="clia-btn dk-pop-x" type="button" aria-label="${e(T.close)}" title="${e(T.close)}">✕</button></div><div class="dk-pop-nt" role="note" hidden></div><div class="dk-pop-mk" hidden></div><div class="dk-pop-b" id="dkPopB" tabindex="0"></div><div class="dk-pop-ft" hidden></div>`
       + `<div class="dk-pop-rs" role="separator" aria-orientation="vertical" tabindex="0" aria-label="${e(T.size)}" title="${e(T.size)}"></div>`;
     doc.body.appendChild(el);
     const size = resizer(el, o.rtl);
@@ -157,12 +158,14 @@
     const cache = new Map();
     const once = (k, f) => { if (!cache.has(k)) cache.set(k, f().catch((x) => { cache.delete(k); throw x; })); return cache.get(k); };
     el.querySelector('.dk-pop-x').onclick = () => close();
-    const key = (ev) => { if (ev.key === 'Escape' && kind && !doc.querySelector('.rv-modal')) { ev.preventDefault(); ev.stopPropagation(); close(); } };
+    let held = false, nudge = null;   // 누락을 표시하는 동안은 같이 스크롤하지 않는다 (hold)
+    const key = (ev) => { if (ev.key === 'Escape' && kind && !doc.querySelector('.rv-modal') && o.onEsc && o.onEsc()) { ev.preventDefault(); ev.stopPropagation(); return; } if (ev.key === 'Escape' && kind && !doc.querySelector('.rv-modal')) { ev.preventDefault(); ev.stopPropagation(); close(); } };
 
     function close() {
       if (!kind) return;
       kind = null; seq++; unbind(); unbind = () => {}; el.hidden = true; doc.body.classList.remove('dk-popped');
       doc.removeEventListener('keydown', key, true);
+      if (o.onLg) o.onLg(null);
       if (o.onChange) o.onChange(null);
     }
     function head(k, it) {
@@ -178,6 +181,7 @@
       head(k, it); el.dataset.kind = k; el.hidden = false; doc.body.classList.add('dk-popped'); size.fit();
       doc.addEventListener('keydown', key, true);
       body.innerHTML = '<div class="dk-pop-load" aria-busy="true"></div>'; body.scrollTop = 0;
+      if (o.onLg) o.onLg(k === 'lg' ? it : null);
       if (o.onChange) o.onChange(k);
       try {
         if (k === 'asis') {
@@ -297,6 +301,7 @@
       body.innerHTML = `<div class="dk-pop-crop${raw ? ' dk-pop-raw' : ''}" aria-busy="true"${s.w ? ` style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}"` : ''}>${tiled ? tiles() : one()}</div>`;
       // 캡처 그림 (2026-12-09 장혁 「PDP 가 안 보임」): 오는 동안은 회색 · 못 받으면 빈 흰 칸 대신 짧은 상태 문구 + 다시 시도 (#178)
       const crop = body.querySelector('.dk-pop-crop');
+      if (o.onShot) o.onShot(crop, { key: s.key || '', w: s.w || 0, top, bottom: bot || 0 }, it);
       // 덜 찍힌 캡처 (2026-12-24): 폭 전체가 흰 띠가 길면 찍지 못한 곳 — lg.com 바탕은 베이지색이다. 말해 주고, 권한이 있으면 다시 찍게
       const look = async () => {
         const ims = [...crop.querySelectorAll('img')]; if (!s.w) return;
@@ -390,6 +395,7 @@
       const move = (x, y) => { x.scrollTop = y; put.set(x, x.scrollTop); };
       const step = () => {
         raf = 0;
+        if (held) return;
         if (keep != null) { move(body, Math.max(0, popY(keep))); keep = null; }
         if (spots === undefined) return;
         if (!geo) geo = lines();
@@ -418,7 +424,8 @@
       const late = setTimeout(() => { if (live && spots === undefined) { spots = null; geo = null; kick(); } }, 8000);
       const tag = setTimeout(() => { if (live && spots === undefined && row === it.row) note(it, T.lining); }, 300);
       locate(card, sl, cum, d.hash || '', (x) => { if (!live) return; clearTimeout(late); clearTimeout(tag); if (row === it.row) note(it, ''); spots = x; geo = null; kick(); });
-      unbind = () => { live = false; ro.disconnect(); if (raf) cancelAnimationFrame(raf); raf = 0; EV.forEach((n) => doc.removeEventListener(n, input, { capture: true })); sc.removeEventListener('scroll', onC); body.removeEventListener('scroll', onP); };
+      nudge = () => { geo = null; pos = null; put.set(sc, sc.scrollTop); put.set(body, body.scrollTop); kick(); };
+      unbind = () => { live = false; nudge = null; ro.disconnect(); if (raf) cancelAnimationFrame(raf); raf = 0; EV.forEach((n) => doc.removeEventListener(n, input, { capture: true })); sc.removeEventListener('scroll', onC); body.removeEventListener('scroll', onP); };
     }
     return {
       el,
@@ -428,6 +435,7 @@
       /** 다른 제품으로 넘어가면 같은 팝업을 그 제품으로 · 같은 제품이면 카드만 다시 잇는다 */
       follow(it, c) { if (!kind) return; if (it.row !== row) show(kind, it, c); else if (c !== card) { card = c; if (data) bind(it); } },
       close,
+      hold(on) { held = !!on; if (!held && nudge) nudge(); },
       destroy() { close(); size.off(); el.remove(); },
     };
   }

@@ -108,6 +108,13 @@ router.get('/api/v1/edits', (req, res) => {
   res.json(e);
 });
 
+/** 편집본 지우기 — 다시 크롤 데이터로 만든 PDP 로 */
+async function removeEdit(dir, channel) {
+  const f = files(dir, channel);
+  for (const fp of [f.html, f.meta]) fs.rmSync(fp, { force: true });
+  await store.removePaths([f.html, f.meta]).catch(() => {});
+  console.log(`[edits] removed ${path.basename(dir)} ${channel}`);
+}
 /** 편집본 저장 (빌더 PUT · 벌크 Fix 저장 공용) — dir: 크롤 폴더 */
 async function putEdit(dir, channel, raw, who) {
   if (!CHANNELS.has(channel) || !dir) return { error: 'channel must be shopee, lazada or tiktok', status: 400 };
@@ -117,7 +124,8 @@ async function putEdit(dir, channel, raw, who) {
   const f = files(dir, channel);
   const src = readJson(path.join(dir, 'source.json')) || {};
   const meta = { at: Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(dir),
-    ...(who && who.by ? { by: String(who.by).slice(0, 120), ...(who.org ? { org: String(who.org).slice(0, 60) } : {}) } : {}) };   // 고친 사람 (2026-12-10)
+    ...(who && who.by ? { by: String(who.by).slice(0, 120), ...(who.org ? { org: String(who.org).slice(0, 60) } : {}) } : {}),   // 고친 사람 (2026-12-10)
+    ...(who && who.base ? { base: String(who.base).slice(0, 40) } : {}) };   // 벌크 검토에서 빠진 것을 넣어 생긴 편집본: 넣기 전 HTML 의 지문 (2026-12-24, bulk-jobs.js missingUndo)
   fs.writeFileSync(f.html, html);
   fs.writeFileSync(f.meta, JSON.stringify(meta));
   await store.pushPaths([f.html, f.meta]).catch(() => {});
@@ -162,10 +170,8 @@ router.post('/api/v1/edits/keep', async (req, res) => {
 router.delete('/api/v1/edits', async (req, res) => {
   const a = args(req);
   if (a.error) return res.status(a.status).json({ error: a.error });
-  for (const fp of [a.f.html, a.f.meta]) fs.rmSync(fp, { force: true });
-  await store.removePaths([a.f.html, a.f.meta]).catch(() => {});
-  console.log(`[edits] removed ${path.basename(a.dir)} ${a.channel}`);
+  await removeEdit(a.dir, a.channel);
   res.json({ ok: true });
 });
 
-module.exports = { router, getEdit, putEdit, productDir, listEdits, clean, contentSig };
+module.exports = { router, getEdit, putEdit, removeEdit, productDir, listEdits, clean, contentSig };

@@ -82,6 +82,8 @@ function orgLabel(a) {
   return '';
 }
 
+// 그림 올리기: 넣는 사람(에디터) 또는 수정 요청에 붙이는 사람(매니저)
+const pictureCap = (req) => (req.user && can(req.user.role, 'build') ? 'build' : 'review.changes');
 const ROUTES = [
   // ── 로그인 없이 ──
   ['GET', '/', 'public'], ['GET', '/pdp', 'public'], ['GET', '/pdp/', 'public'], ['GET', '/favicon.ico', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'],
@@ -111,7 +113,9 @@ const ROUTES = [
   ['GET', '/api/v1/bulk/jobs/:job/file', 'bulk.download', 'job'], ['POST', '/api/v1/bulk/jobs/:job/hide', 'accounts', 'job'],   // 지난 업로드 숨기기 — 관리자만 (2026-12-11)
   ['POST', '/api/v1/bulk/jobs/:job/cancel', 'bulk.run', 'job'], ['POST', '/api/v1/bulk/jobs/:job/notify', 'bulk.run', 'job'],
   ['POST', '/api/v1/bulk/jobs/:job/check', checkCap, 'job'], ['POST', '/api/v1/bulk/jobs/:job/final-check', 'review.approve', 'job'],
-  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix/pdp', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/fix/save', 'build', 'job'], ['GET', '/api/v1/bulk/jobs/:job/sgtext', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/sgsections', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/text', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/sgsection', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],   // sgtext · text: Shopee SG Edit text (2026-12-21) — Fix 와 같은 권한
+  ['*', '/api/v1/bulk/jobs/:job/share', 'bulk.run', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/fix/pdp', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/fix/save', 'build', 'job'],
+  ['GET', '/api/v1/bulk/jobs/:job/missing', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/missing', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/missing/image', pictureCap, 'job'],   // 검토하다 찾은 누락 (2026-12-24, bulk-missing.js)
+  ['GET', '/api/v1/bulk/jobs/:job/sgtext', 'bulk.view', 'job'], ['GET', '/api/v1/bulk/jobs/:job/sgsections', 'bulk.view', 'job'], ['POST', '/api/v1/bulk/jobs/:job/text', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/sgsection', 'build', 'job'], ['POST', '/api/v1/bulk/jobs/:job/share/mail', 'bulk.run', 'job'],   // sgtext · text: Shopee SG Edit text (2026-12-21) — Fix 와 같은 권한
   // ── 검토 · 승인 · 기록 ──
   ['GET', '/api/v1/review/list', 'review.read', 'qreq'],
   ['GET', '/api/v1/review/item/:slug', 'review.read', 'slug'], ['GET', '/api/v1/review/item/:slug/align-debug', 'review.read', 'slug'],

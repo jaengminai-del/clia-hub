@@ -134,10 +134,27 @@
       const st = waiting ? tx('Waiting for review') : u.state === 'fixing' ? tx('Preparing again') : u.state === 'retry' ? tx('Couldn’t prepare on the server') : '';
       h = `<div class="fx-rh"><b>${esc(n === 1 ? tx('1 request') : tx('{n} requests').replace('{n}', n))}</b><span>${esc([c.by, when(c.at)].filter(Boolean).join(' · '))}</span>${st ? `<span class="fx-st">${esc(st)}</span>` : ''}</div>`
         + (c.comment ? `<p class="fx-rc">${esc(c.comment)}</p>` : '')
-        + (notes.length ? `<ol class="fx-rl${waiting ? ' fx-done' : ''}">${(c.annotations || []).map((a) => (a.comment ? `<li data-n="${a.n}"${a.block ? ' class="fx-bl"' : ''}><b>${a.n}</b><span>${esc(a.comment)}</span></li>` : '')).join('')}</ol>` : '');
+        + (notes.length ? `<ol class="fx-rl${waiting ? ' fx-done' : ''}">${(c.annotations || []).map((a) => (a.comment ? `<li data-n="${a.n}"${a.block ? ' class="fx-bl"' : ''}><b>${a.n}</b><span>${esc(a.comment)}${lgBtn(u, a)}</span></li>` : '')).join('')}</ol>` : '');
     }
     if (box._h !== h) { box._h = h; box.innerHTML = h; }
-    box.onclick = (ev) => { const li = ev.target.closest('.fx-bl'); if (li) pick(+li.dataset.n); };
+    box.onclick = (ev) => { const ad = ev.target.closest('[data-lg]'); if (ad) { ad.disabled = true; addLg(+ad.dataset.lg); return; } const li = ev.target.closest('.fx-bl'); if (li) pick(+li.dataset.n); };
+  }
+
+  // ── LG.com 캡처에서 찾은 누락 (2026-12-24, bulk/bulk-missing.js): 요청에 적힌 글 · 그림을 요청한 자리에 넣는다 — 손으로 다시 만들지 않게. 저장은 사람이 Save 로 ──
+  const lgBtn = (u, a) => (a.lg && !a.lg.done && editable(u) && u.state !== 'fixing' && window.CliaMissing ? ` <button type="button" class="clia-btn fx-lg" data-lg="${a.n}">${esc(tx('Add to PDP'))}</button>` : '');
+  async function addLg(n) {
+    const u = F.cur, a = notesOf(u).find((x) => x.n === n), g = a && a.lg; if (!g || F.busy) return;
+    if (editMode) { toggleEdit(); await (window._bakeP || Promise.resolve()); }
+    if (F.cur !== u) return;
+    const id = 'r' + n + Math.random().toString(16).slice(2, 10), had = CliaMissing.has(generatedHTML, { text: g.text, img: g.img });
+    const html = had ? null : CliaMissing.insert(generatedHTML, { id, y: g.y, img: g.img, text: g.text, head: g.head, after: g.after });
+    if (html) { generatedHTML = html; showPreview(generatedHTML); renderSections(); }
+    if (!editMode) toggleEdit();
+    if (html) { _touched = true; window.syncSave(); }
+    const s = $('previewFrame').querySelector(`[data-clia-add="${id}"]`), b = $('fxReq').querySelector(`[data-lg="${n}"]`);
+    if (s) s.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    if (b) { const ok = had || !!html; b.textContent = tx(ok ? 'Added' : 'Add to PDP'); b.disabled = ok; }
+    setTimeout(drawPins, 400);
   }
 
   // ── 블록 (Review 에서 HTML 블록을 눌러 남긴 요청, 2026-12-10): 이 문서에서 모양으로 다시 찾아 핀을 그 블록에 · Fix 로 열면 그 블록을 고른 채로 ──

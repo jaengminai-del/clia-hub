@@ -919,6 +919,7 @@
     // 2026-12-01 장혁 피드백: 왼쪽부터 [승인](빨강) [수정 요청] [삭제] — 카드 왼쪽 끝에서 시작. '다시 준비'는 없음 (자동 재시도는 서버가)
     const acts = [...D.root.querySelectorAll('.dk-act[data-a]')], barEl = D.root.querySelector('.dk-bar');
     const anL = document.getElementById('dkAnL'), sendB = D.root.querySelector('[data-n="send"]'), cancelB = D.root.querySelector('[data-n="cancel"]');
+    let msOn = false, ms = null;   // LG.com 캡처에서 찾은 누락 (bulk-missing.js, 2026-12-24) — 그 칸이 오른쪽에 있으면 문제 설명 칸은 접는다
     let annot = null;   // 수정 요청 주석 모드 (bulk-annotate.js) — 그동안 넘기기 · 끌기 · 키는 멈춘다
     // 오른쪽 칸 (2026-11-27 장혁 피드백 '단순하게'): 맨 위 큰 한 문장(무슨 일인지) + 그 아래 lg.com 원본(빠진 문구 · 이미지). 화면에 같은 말은 한 번만.
     //   카드 바로 옆, 꼭지가 문제 자리를 가리킴. 문제가 여럿이면 칸 바로 밑에 '1/3 ⌄' — 누르면 다음 문제로, 칸 내용도 그 문제 것으로
@@ -934,7 +935,7 @@
       }
       const c = el, ps = c && c.classList.contains('dk-prob') ? c._issues : [];
       const k = c ? c._pi || 0 : 0, p = ps[k];
-      if (!p || sliding || (drag && drag.on) || !alive || annot) { cmpEl.hidden = true; if (alive && el && !sliding && !annot) logPlace(); return; }
+      if (!p || sliding || (drag && drag.on) || !alive || annot || msOn) { cmpEl.hidden = true; if (alive && el && !sliding && !annot) logPlace(); return; }
       const marks = issueMarks(c, k);
       const src = /^(https?:)?\/\//i.test(p.src || '') ? p.src : '';
       if (cmpEl._issue !== p) {
@@ -1132,7 +1133,23 @@
     const PT = window.ReviewPop ? ReviewPop.tx(core.L) : null, facts = new Map();
     const factsOf = (row) => { if (!facts.has(row)) facts.set(row, core.api(`${C.api}/lg?row=${row}`).catch((x) => { facts.delete(row); throw x; })); return facts.get(row); };
     const pop = window.ReviewPop ? ReviewPop.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, share: !!C.share, channel: C.job.channel, facts: factsOf, canPrep: () => !window.BulkReview || BulkReview.can('review.prepare'), next: () => list.slice(i + 1, i + 4).map((u) => u[0]),
+      onLg: (x) => ms && ms.onLg(x), onShot: (c, s, x) => ms && ms.onShot(c, s, x), onEsc: () => !!ms && ms.onEsc(),
       onChange: (k) => { toolEl.querySelectorAll('[data-pop]').forEach((b) => { const on = b.dataset.pop === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }) : null;
+    // ── 사람이 LG.com 캡처와 견주다 찾은 누락 (2026-12-24 장혁님): 자동 체크에 아무 표시가 없어도 캡처에 표시 → PDP 에 추가 · 수정 요청 ──
+    ms = pop && window.BulkMissing && window.CliaMissing ? BulkMissing.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, root: D.root, pop: () => pop, card: () => el, unit: () => list[i], imgs: pdpImgs,
+      can: (cap) => !window.BulkReview || BulkReview.can(cap), ready: () => C.job.status === 'ready' && !annot && !busy(list[i]) && !empty(list[i]) && list[i][0].status === 'ok',
+      state: (u) => (isOk(u) ? 'approved' : isRemoved(u) ? 'removed' : ''),
+      who: async () => { if (C.share && window.BulkReview) return (await BulkReview.ensureName(core)) || null; try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } },
+      // 이 제품에 머문다 (다음 제품으로 넘기지 않는다) — 하나를 더 찾을 수 있다
+      ask: async (a) => {
+        const u = list[i]; if (C.share && window.BulkReview && !(await BulkReview.ensureName(core))) return false;
+        if ((await act(core, targets(u, 'changes'), 'changes', { annotations: [a], append: true })) !== true) { sync(); return false; }
+        for (const x of u) logs.delete(String(x.row)); ticks.delete(ukey(u)); if (window.BulkReview) BulkReview.decided(core); sync(); return true;
+      },
+      reload: async () => { await refresh(core); if (!alive) return; for (const x of list[i]) logs.delete(String(x.row)); sync(); },
+      toast: (t, undo) => window.BulkReview && BulkReview.toast(core, t, undo), names: (chs) => (window.BulkUni ? BulkUni.names(chs) : chs.join(' · ')),
+      place: (box) => sidePlace(box, 'end'), onPanel: (on) => { if (on !== msOn) { msOn = on; cmp(); } } }) : null;
+    if (ms) pop.el.addEventListener('click', ms.click);
     // ── 통합: 마켓플레이스 탭(보기) · 적용할 곳(결정) (2026-12-23) ──
     const ticks = new Map();   // 제품 → 고른 마켓플레이스. 처음에는 아직 정하지 않은 곳 모두
     const ticksOf = (u) => { const k = ukey(u); if (!ticks.has(k)) { const un = chsOf(undecided(u)); ticks.set(k, new Set(un.length ? un : chsOf(u))); } return ticks.get(k); };
@@ -1227,12 +1244,14 @@
     function showAnns(c, u) {
       if (!window.BulkAnnotate || !c || (annot && c === el)) return;
       const it = u[0], ch = it.change, anns = ch && ch.annotations;
+      if (ms) ms.show(c, it);   // LG.com 에서 추가한 곳
       if (anns && anns.length && (it.check === 'changes' || (isOk(u) && ch.resolvedAt))) BulkAnnotate.show(c, anns, { resolved: it.check !== 'changes', esc: e });
       else BulkAnnotate.clear(c);
     }
     // [수정 요청] → 주석 모드: 끌어서 사각형 · 눌러서 핀 · 댓글. 버튼 줄은 [요청 보내기] [취소] 둘만 → 주석 목록 (없으면 null)
     function annotate() {
       return new Promise((done) => {
+        if (ms) ms.stop();
         cmpEl.hidden = true; logEl.hidden = true; sideEl.hidden = true; D.root.classList.add('dk-annot');
         acts.forEach((b) => { b.hidden = true; }); sendB.hidden = cancelB.hidden = false; sendB.disabled = true;
         prevB.disabled = nextB.disabled = true;
@@ -1279,6 +1298,7 @@
       cmp();
       toolsDraw(u);
       uniDraw(u);
+      if (ms) ms.draw(u);
       hist(u);
       nav({ step: inCheck ? 'check' : 'review', view: 'one', set: all ? null : 'needs', row: it.row }, C.push); C.push = false;
       cap.style.left = g.x + 'px'; cap.style.width = g.cw + 'px';
@@ -1333,7 +1353,9 @@
       if (a === 'changes' && window.BulkAnnotate && el && el.querySelector('.ck-imgs img')) {   // 수정 요청: PDP 위 주석 (2026-12-01)
         const anns = await annotate();
         if (!anns || !alive) return;
-        opts = { annotations: anns };
+        // LG.com 에서 찾은 누락으로 이미 보낸 요청은 남긴다 (2026-12-24) — 새 주석 목록이 통째로 바꾸면 사라진다
+        const left = u[0].check === 'changes' && u[0].change && !u[0].change.fixedAt ? (u[0].change.annotations || []).filter((x) => x.lg && !x.lg.done) : [];
+        opts = { annotations: [...left, ...anns] };
       } else if (a === 'changes') {   // PDP 가 없는 제품(준비 실패 등): 사유 한 칸
         const f = window.BulkReview && await BulkReview.askChanges(core, { n: 1, pos: posNow(), prev: u[0].change && u[0].check === 'changes' ? u[0].change.comment : '' });
         if (!f || !alive) return;
@@ -1515,6 +1537,7 @@
       if (annot) annot.finish(null);
       alive = false; cancelAnimationFrame(pointFrame); clearTimeout(cmpT); clearTimeout(undoT); cmpSize.disconnect(); document.removeEventListener('keydown', key); removeEventListener('resize', onResize);
       if (pop) pop.destroy();
+      if (ms) { ms.destroy(); ms = null; }
       return true;
     }
     function leave(toGrid) {   // toGrid: 돌아가기 · Esc — 그리드 · Review 목록에서 왔으면 그리로. 아니면(다 정함 · 끝 화면에서 옴) 끝 화면으로
@@ -1541,7 +1564,7 @@
     try {
       C.job = await core.api(`${C.api}/check`, { rows, action, by: who, override: !!(opts && opts.override), reviewed,
         ...(opts && opts.comment != null ? { comment: opts.comment } : {}), ...(opts && opts.pos ? { pos: opts.pos } : {}),
-        ...(opts && opts.annotations ? { annotations: opts.annotations } : {}),
+        ...(opts && opts.annotations ? { annotations: opts.annotations } : {}), ...(opts && opts.append ? { append: true } : {}),
         ...(grp && action === 'ok' ? { opened: C.units.flat().filter(isSeen).map((x) => x.row) } : {}),
         ...(opts && opts.checklist ? { checklist: opts.checklist, checkMode: opts.checkMode } : {}) });
       C.units = units(C.job);
@@ -1552,6 +1575,7 @@
       if (C.share && /^share_/.test(e.code || '') && window.BulkReview) { stop(); BulkReview.dead(core, e.code); return false; }   // 링크가 꺼짐 · 만료
       if (e.code === 'self_approval') { alertLine(core, C.T.selfApp); return false; }   // 본인이 만든 작업 — 다른 승인자가 (2026-12-03)
       if (e.code === 'forbidden' || e.code === 'corp_forbidden') { alertLine(core, ((window.BULK_RV_TX || {})[core.L] || {}).noAccess || C.T.err + e.message); return false; }   // 권한 없음 — 서버 말(forbidden)을 그대로 보이지 않는다 (2026-12-10)
+      if (e.code === 'add_left') { await refresh(core); alertLine(core, ((window.BulkMissing && BulkMissing.TX[core.L]) || {}).left || C.T.err + e.message); return false; }   // 넣은 누락이 아직 PDP 에 없다 (2026-12-24)
       if (e.code === 'open_first') { await refresh(core); alertLine(core, UT().openFirst(rows.length)); return false; }
       if (e.code === 'review_changed') {
         await refresh(core);
