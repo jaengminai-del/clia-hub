@@ -94,6 +94,29 @@ test('without the prepare permission (manager, viewer, share link) the saved cap
   }));
 });
 
+test('server: after a deploy the capture is only in the bucket — the item view asks for it, and never starts a capture', async (t) => {
+  const review = require('../review'), cr = require('../crawler-routes');
+  const url = 'https://www.lg.com/th/zz-test/bucket-shot-x2/', slug = cr.slugify(url), dir = path.join(cr.OUT_DIR, slug);
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'source.json'), JSON.stringify({ url, crawled_at: 1 }));
+  fs.writeFileSync(path.join(dir, 'mirror.json'), JSON.stringify({ product_title: 'x', sections: [{ component_id: 'a' }] }));
+  const rec = (shot) => fs.writeFileSync(path.join(dir, 'review-shopee.json'), JSON.stringify({ v: 6, slices: [], sig: {}, shot }));
+  rec(null);
+  let st; const asked = [];
+  t.mock.method(globalThis, 'fetch', async (u, o = {}) => { asked.push([o.method || 'GET', String(u)]); if (!st) throw new Error('down'); return { ok: true, json: async () => st }; });
+  st = { status: 'ready', key: 'k1', src: '/media/fullshot/k1.jpg?v=9' };
+  assert.deepEqual((await review.itemViewSaved(slug, 'shopee')).lgShot, { key: 'k1', src: st.src });
+  st = { status: 'gone', key: 'k1', final: 'https://www.lg.com/th/' };
+  const g = await review.itemViewSaved(slug, 'shopee'); assert.equal(g.lgShot, null); assert.equal(g.lgGone.final, 'https://www.lg.com/th/');
+  st = { status: 'none', key: 'k1' }; assert.equal((await review.itemViewSaved(slug, 'shopee')).lgShot, null);
+  st = null; assert.equal((await review.itemViewSaved(slug, 'shopee')).lgShot, null, 'the view still answers');
+  assert.equal(asked.length, 4);
+  assert.ok(asked.every(([m, u]) => m === 'GET' && u.includes('/api/v1/fullshot?url=' + encodeURIComponent(url))));
+  rec({ key: 'k', w: 960, h: 100, bytes: 0 }); await review.itemViewSaved(slug, 'shopee');
+  assert.equal(asked.length, 4, 'not asked when the comparison has its own');
+});
+
 test('server: the saved capture is given only while the comparison has none, and never for a removed page', (t) => {
   const review = require('../review'), cr = require('../crawler-routes'), crypto = require('crypto');
   const url = 'https://www.lg.com/th/zz-test/saved-shot-x1/', slug = cr.slugify(url), dir = path.join(cr.OUT_DIR, slug);

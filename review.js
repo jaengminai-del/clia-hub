@@ -730,8 +730,20 @@ function itemView(slug0, ch0) {
     approval: approvals.status(slug), gate: approvals.gateOn(), state, job, data: state === 'ready' || state === 'stale' ? readPrep(slug, ch) : null,
     lgNoFeature: lgNoFeatureOf(slug), lgGone: goneOf(p.url), lgShot: rec && rec.shot && state !== 'pending' ? null : savedShot(p.url) };
 }
-router.get('/api/v1/review/item/:slug', (req, res) => {
-  const v = itemView(req.params.slug, req.query.channel);
+// 배포하면 서버 디스크가 비워지고 캡처는 버킷에만 남는다 (2026-12-24 운영 확인: 배포 뒤 디스크에서 찾은 캡처 0 개) → 비교 자료에 캡처가 없고 디스크에도 없으면
+//   캡처 상태 주소에 묻는다 — 버킷에 있으면 디스크로 가져온다 (server.js fullshotStatus). 찍지 않는다. 못 물으면 디스크에서 본 것 그대로
+async function itemViewSaved(slug, ch) {
+  const v = itemView(slug, ch);
+  if (!v || (v.data && v.data.shot) || v.lgShot || v.lgGone || !v.product.url) return v;
+  try {
+    const st = await getJ('/api/v1/fullshot?url=' + encodeURIComponent(v.product.url), 10000);
+    if (st.status === 'ready') v.lgShot = { key: st.key, src: st.src };
+    else if (st.status === 'gone') v.lgGone = goneOf(v.product.url) || { at: 0, final: st.final || '' };
+  } catch (_) {}
+  return v;
+}
+router.get('/api/v1/review/item/:slug', async (req, res) => {
+  const v = await itemViewSaved(req.params.slug, req.query.channel);
   if (!v) return res.status(404).json({ error: 'product not found' });
   res.json(v);
 });
@@ -849,4 +861,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
+module.exports = { router, prepState, enqueue, firstSlice, itemView, itemViewSaved, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
