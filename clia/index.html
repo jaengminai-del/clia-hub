@@ -988,7 +988,12 @@ body.no-build .ch-section,body.no-build .geo-gen,body.no-build #ebbBtnCopyImg,bo
 .clia-hub button.tb-corp{font:inherit;font-size:14px;cursor:pointer;}
 .clia-hub button.tb-corp.has-lang{padding:0 4px 0 14px;}
 .clia-hub button.tb-corp:hover:not(:disabled){border-color:var(--clia-gray-600);}
-.clia-hub button.tb-corp:disabled{cursor:default;opacity:1;}
+/* 법인 · 언어는 따로 (2026-12-24): 법인 단추는 담당 법인이 여럿일 때만 누른다 (clia-auth.js corpSwitch) — 하나면 글자만 */
+.clia-hub button.tb-corp:disabled{cursor:default;opacity:1;border-color:transparent;background:none;padding:0 4px;}
+.clia-hub button.tb-corp.tb-langb{padding:0 4px;}
+.clia-hub button.tb-langb[hidden]{display:none;}
+.clia-hub .tb-chev{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;}
+.clia-hub .tb-corp:disabled .tb-chev{display:none;}
 .clia-hub .tb-lang{display:none;gap:2px;padding:2px;border-radius:999px;background:var(--clia-gray-100);}
 .clia-hub .tb-corp.has-lang .tb-lang{display:inline-flex;}
 .clia-hub .tb-lang b{font-size:11px;font-weight:600;line-height:1;padding:6px 8px;border-radius:999px;color:var(--clia-gray-500);}
@@ -1132,7 +1137,7 @@ body.clia-hub:has(>.clia-login:not(.hidden):not(.fading-out))>:is(.topbar,.clia-
 </div>
 <div class="topbar">
 <a class="tb-home" href="/clia/#home" aria-label="Home" onclick="return cliaLogoHome(event)"><div class="tb-logo"><img src="../shared/assets/lg-logo.svg" alt="LG"></div><span class="tb-div"></span><span class="tb-title">CLIA Content Hub</span></a>
-<div class="tb-right"><button class="tb-corp" id="tbCorp" type="button" onclick="toggleUiLang()" data-no-i18n><span id="tbCorpName"></span><span class="tb-lang" id="tbLang"><b id="tbLangNative"></b><b id="tbLangEn">EN</b></span></button><div class="tb-avatar" id="tbAvatar" title="">JJ</div></div>
+<div class="tb-right"><button class="tb-corp" id="tbCorp" type="button" disabled data-no-i18n><span id="tbCorpName"></span><svg class="tb-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button><button class="tb-corp has-lang tb-langb" id="tbLang" type="button" onclick="toggleUiLang()" hidden data-no-i18n><span class="tb-lang"><b id="tbLangNative"></b><b id="tbLangEn">EN</b></span></button><div class="tb-avatar" id="tbAvatar" title="">JJ</div></div>
 </div>
 <nav class="clia-rail"><div class="clia-rail-in">
   <button class="clia-rail-item act" onclick="cliaGoHome()"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg><span id="railProducts">Products</span></button>
@@ -1460,7 +1465,7 @@ const MARKET_INFO={amazon:['Amazon','#FF9900'],ebay:['eBay','#E53238'],shopee:['
 function marketsOf(c){return CORP_MARKETS[c]||['amazon','ebay','shopee','lazada'];}
 const CORP_SITE={uk:'uk',de:'de',th:'th',sg:'sg',sa:'sa_en'};
 const LANG_NAMES={th:{en:'Thai',th:'ภาษาไทย'},de:{en:'German',de:'Deutsch'},ar:{en:'Arabic',ar:'العربية'}};
-// 국가 버튼: 화면 언어만 영어 ↔ 법인 언어 (국가·제품 목록·결과물 언어는 그대로)
+// 언어 버튼(TH | EN): 화면 언어만 영어 ↔ 법인 언어 (국가·제품 목록·결과물 언어는 그대로)
 function toggleUiLang(){
   if(corpLang()==='en')return;
   UI_EN=!UI_EN;
@@ -1473,8 +1478,8 @@ function toggleUiLang(){
 function applyCorpUI(){
   document.documentElement.lang=_txLang();
   document.getElementById('tbCorpName').textContent=corpLabel(CORP);
-  const cl=corpLang(),hasEn=cl!=='en',tb=document.getElementById('tbCorp');   // 영국은 법인 언어가 영어라 바꿀 것이 없다
-  tb.disabled=!hasEn;tb.classList.toggle('has-lang',hasEn);
+  const cl=corpLang(),hasEn=cl!=='en',tb=document.getElementById('tbLang');   // 영국은 법인 언어가 영어라 바꿀 것이 없다
+  tb.hidden=!hasEn;
   document.getElementById('tbLangNative').textContent=cl.toUpperCase();
   document.getElementById('tbLangNative').classList.toggle('on',!UI_EN);
   document.getElementById('tbLangEn').classList.toggle('on',UI_EN);
