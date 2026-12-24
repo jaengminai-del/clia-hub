@@ -327,16 +327,17 @@ async function listGroups({ country } = {}) {
   const gs = [];
   const todo = [...ids];
   for (let i = 0; i < todo.length; i += 16) gs.push(...(await Promise.all(todo.slice(i, i + 16).map((id) => load(id)))).filter((g) => g && (!country || g.country === country)));
-  if (!gs.length) return [];
-  const kid = new Map((await J.listJobs({ country })).map((x) => [x.id, x]));   // 작업 요약은 이미 기억해 둔 것 (작업을 새로 열지 않는다)
-  return gs.map((g) => {
+  const jobs = await J.listJobs({ country }), kid = new Map(jobs.map((x) => [x.id, x]));   // 작업 요약은 이미 기억해 둔 것 (작업을 새로 열지 않는다)
+  // 버튼이 하나가 되어(2026-12-24) 예전에 마켓플레이스 하나로 올린 작업도 같은 목록에 — 묶음에 든 작업은 묶음으로만
+  const inG = new Set(gs.flatMap((g) => Object.values(g.jobs)));
+  return jobs.filter((x) => !inG.has(x.id)).map((x) => ({ ...x, channels: [x.channel].filter(Boolean) })).concat(gs.map((g) => {
     const ks = CHANNELS.map((c) => kid.get(g.jobs[c])).filter(Boolean); if (!ks.length) return null;
     const is = (s) => ks.some((x) => x.state === s), all = (s) => ks.every((x) => x.state === s);
     const state = is('prep') ? 'prep' : all('fail') ? 'fail' : all('stop') ? 'stop' : all('got') ? 'got' : ks.every((x) => ['ready', 'got'].includes(x.state)) ? 'ready' : 'review';
     const add2 = (k) => ks.reduce((n, x) => n + x[k], 0), s = state === 'review' && g.sum ? g.sum : { n: add2('n'), N: add2('N') };
     return { id: g.id, file: ks.map((x) => x.file).join(' · '), files: Object.fromEntries(ks.map((x) => [x.channel, x.file])), channels: ks.map((x) => x.channel), by: g.by || (g.createdBy && g.createdBy.name) || '', at: g.at || 0,
       rows: add2('rows'), country: g.country, channel: 'multi', state, n: s.n, N: s.N, ...(g.hidden ? { hidden: true } : {}) };
-  }).filter(Boolean).sort((a, b) => b.at - a.at);
+  }).filter(Boolean)).sort((a, b) => b.at - a.at);
 }
 
 // ── 끝났을 때: 메일은 묶음에 한 통 ──

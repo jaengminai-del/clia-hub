@@ -13,7 +13,7 @@
     ar: { open: 'فتح Bulk Excel', match: 'جارٍ فحص الملف', run: 'جارٍ التجهيز', ready: 'جاهز للمراجعة', stop: 'متوقف', idle: 'افتح للمتابعة', region: 'Bulk Excel المصغّر' },
   };
   const tx = (k) => (TX[_txLang()] || TX.en)[k];
-  const NAME = { all: 'All marketplaces', shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' };
+  const NAME = { all: 'Bulk upload', shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok Shop' };
   const list = [];   // { ov, frame, ch, corp, q, st }
   const qOf = (q, k) => new URLSearchParams(q || '').get(k) || '';
   const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(list.filter((x) => qOf(x.q, 'job')).map(({ ch, corp, q, st }) => ({ ch, corp, q, st })))); } catch (_) {} };
@@ -59,7 +59,7 @@
         x.pill.onclick = () => restore(x);
       }
       const [ch, tt] = x.pill.children, busy = x.st.state === 'match' || x.st.state === 'run';
-      ch.textContent = NAME[x.ch] || 'Bulk Excel';
+      ch.textContent = x.st.ch || NAME[x.ch] || 'Bulk Excel';   // 통합 화면은 올린 마켓플레이스 이름 (2026-12-24)
       tt.firstChild.textContent = x.st.file || 'Bulk Excel'; tt.lastChild.textContent = line(x.st);
       x.pill.title = tx('open'); x.pill.setAttribute('aria-label', `${tx('open')} · ${ch.textContent} · ${x.st.file || ''} · ${line(x.st)}`);
       x.pill.classList.toggle('bmin-ok', x.st.state === 'ready');
@@ -70,7 +70,7 @@
     }
     for (const p of [...box.children]) if (!list.some((x) => x.pill === p)) p.remove();
   }
-  const clean = (s) => ({ state: String((s && s.state) || 'idle'), pct: +(s && s.pct) || 0, file: String((s && s.file) || '').slice(0, 200) });
+  const clean = (s) => ({ state: String((s && s.state) || 'idle'), pct: +(s && s.pct) || 0, file: String((s && s.file) || '').slice(0, 200), ch: String((s && s.ch) || '').slice(0, 60) });
   window.addEventListener('message', (e) => {
     const d = e.data; if (!d || typeof d !== 'object') return;
     if (d.type === 'clia-bulk-min' && e.source === $('bulkFrame').contentWindow) return minimize(clean(d.st));
@@ -79,8 +79,9 @@
     if (d.type === 'clia-bulk-url' && typeof d.q === 'string' && BULK_Q.test(d.q)) { x.q = d.q; save(); }
   });
   window.CliaBulkMin = {
-    // 같은 채널을 최소화해 둔 것이 있으면 새로 열지 않고 그것을 다시 연다
-    reopen: (ch) => { const x = list.find((y) => y.ch === ch && y.corp === CORP); return !!x && restore(x); },
+    // 올리던 화면(아직 작업이 없는 것)을 최소화해 두었으면 새로 열지 않고 그것을 다시 연다.
+    //   이미 준비 중인 것은 막대로 연다 — 버튼이 하나뿐이라(2026-12-24) 다음 파일을 올릴 새 화면이 필요하다
+    reopen: (ch) => { const x = list.find((y) => y.ch === ch && y.corp === CORP && !qOf(y.q, 'job')); return !!x && restore(x); },
     draw,
     clear: () => { for (const x of list.splice(0)) x.ov.remove(); save(); draw(); },   // 로그아웃: 화면만 치운다 — 준비는 서버에서 계속된다
   };

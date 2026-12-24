@@ -85,7 +85,7 @@ test('screen: product page → window → one product, many products, undo, clos
   await pg.goto(`${api.base}/clia/`); await pg.waitForFunction(() => typeof fltCorpRows === 'function' && fltCorpRows().length >= 3, null, { timeout: 20000 });
   await pg.evaluate(() => { document.getElementById('loginView').classList.add('hidden'); sel(fltCorpRows().find((x) => /AA100/i.test(x.id)).id); });
   // the button is over the product list, above the bulk uploads — not on the product's page
-  const look = await pg.evaluate(() => { const r = (x) => document.querySelector(x).getBoundingClientRect(), a = r('#sgtBtn'), b = r('#bulkShopee'), c = r('#bulkLazada'); return [document.querySelector('#sgtBtn').textContent, a.bottom < b.top, a.left === b.left, a.right === c.right, a.height === b.height, document.querySelectorAll('.dt .sgt').length]; });
+  const look = await pg.evaluate(() => { const r = (x) => document.querySelector(x).getBoundingClientRect(), a = r('#sgtBtn'), b = r('#bulkAll'), c = b; return [document.querySelector('#sgtBtn').textContent, a.bottom < b.top, a.left === b.left, a.right === c.right, a.height === b.height, document.querySelectorAll('.dt .sgt').length]; });
   assert.deepEqual(look, ['Write PDP info', true, true, true, true, 0]);
   await shot('sgl-page.png');
   await pg.click('#sgtBtn'); await pg.waitForSelector('.pt-in .pt-i.on');

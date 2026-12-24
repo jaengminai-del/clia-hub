@@ -1119,7 +1119,7 @@
       if (err.code === 'forbidden' || err.code === 'corp_forbidden') return denied(core, err.code);
       return dead(core, err.code || 'share_not_found');
     }
-    if (core.chTag) core.chTag(job.channel);
+    if (core.chTag) core.chTag(job.channel, job.channels);
     paintName(core);
     await window.BulkCheck.resume(core, job, token);
     actIcon(true);
