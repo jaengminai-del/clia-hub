@@ -70,6 +70,7 @@
 .rv-it .gd-pdp { aspect-ratio: 1; border-radius: 0; border-bottom: 1px solid var(--clia-gray-200); }
 .rv-it .gd-pdp::after, .rv-it .gd-pdp:hover::after { box-shadow: none; }
 .rv-it .gd-pdp:focus-visible { outline-offset: -2px; }
+.rv-it .gd-si ~ .ck-txt { display: none; }   /* 그림이 있으면 글은 카드에 안 보인다 — 그림을 받는 동안 글이 먼저 스치지 않게 */
 .rv-it .gd-mt { margin: 0; padding: 12px 14px 14px; }
 .rv-it .gd-mo { font-size: 16px; line-height: 20px; }
 .rv-grp { height: 19px; font-size: 13px; line-height: 19px; color: var(--clia-gray-500); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
