@@ -33,8 +33,8 @@ function changedParts(a, b) {
   return PARTS.filter((_, i) => x[i + 1] !== y[i + 1]);
 }
 
-/** 있는 캡처를 그대로 둘까 → { keep, why }. meta = 캡처 기록, boxes = 이미지 위치 기록, bytes = 캡처 파일 크기 */
-function decide({ mark, meta, boxes, bytes, mirror, now = Date.now() }) {
+/** 있는 캡처를 그대로 둘까 → { keep, why }. meta = 캡처 기록, boxes = 이미지 위치 기록, bytes = 캡처 파일 크기, h = 캡처 높이 px */
+function decide({ mark, meta, boxes, bytes, h, mirror, now = Date.now() }) {
   const no = (why) => ({ keep: false, why });
   const days = keepDays();
   if (!days) return no('off');
@@ -45,6 +45,7 @@ function decide({ mark, meta, boxes, bytes, mirror, now = Date.now() }) {
   if (meta.via !== 'direct') return no('not a direct capture');
   if (!(now - meta.at < days * 24 * 3600 * 1000)) return no('old');
   if (!boxes || !Array.isArray(boxes.items) || !bytes || boxes.jpg_bytes !== bytes) return no('no matching positions');
+  if (h && !(boxes.v >= 3) && boxes.doc_h * (boxes.scale || 0.5) > h * 1.02) return no('capture cut short');   // 아래가 빈 채로 끊긴 예전 캡처 (2026-12-24, fullshot.py _stitch_steps)
   if (!('never' in boxes)) return no('no visibility record');   // 화면에 안 보이는 것의 기록 전 캡처 (2026-12-23, bulk-visible.js) — 한 번 새로
   const c = vis.check(mirror, boxes);
   if (c && c.hide) return no('feature sections were not on lg.com');

@@ -23,7 +23,7 @@
   }
   function open() { root.classList.remove('cg-auth', 'cg-cold'); }
   function done(state) {
-    decided = true;
+    decided = true; if (state !== 'in') pastDrop();
     try { sessionStorage.setItem(KEY, state === 'in' ? 'in' : 'out'); } catch (_) {}
     open();
   }
@@ -31,6 +31,26 @@
     var els = document.querySelectorAll('[data-await="' + name + '"]');
     for (var i = 0; i < els.length; i++) els[i].classList.add('cg-ready');
   }
+  // 3) 지난 업로드 미리 받기 (2026-12-24 장혁님 「누르면 바로 보이게」): 허브가 벌크를 열기 전에, 벌크 화면은 스크립트를 다 받기 전에 부른다.
+  //    받은 목록은 이 탭에만 기억(sessionStorage) → 벌크 화면이 그것을 바로 그리고 새 목록으로 바꾼다. 로그아웃하면 지운다
+  var PAST = 'clia-past ', jobs = {};
+  function past(country, channel) {
+    var u = '/api/v1/bulk/jobs?country=' + encodeURIComponent(country) + '&channel=' + channel;
+    if (!jobs[u]) {
+      jobs[u] = fetch(u, { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (d) { pastKeep(u, d); return d; });
+      jobs[u].catch(function () {}).then(function () { setTimeout(function () { delete jobs[u]; }, 0); });
+    }
+    return jobs[u];
+  }
+  function pastKeep(u, d) { try { sessionStorage.setItem(PAST + u, JSON.stringify(d)); } catch (_) {} }
+  function pastSeen(u) { try { return JSON.parse(sessionStorage.getItem(PAST + u)); } catch (_) { return null; } }
+  function pastDrop() { try { Object.keys(sessionStorage).forEach(function (k) { if (k.indexOf(PAST) === 0) sessionStorage.removeItem(k); }); } catch (_) {} }
+  (function () {   // 벌크 화면의 첫 화면(작업 · 공유 링크가 아님)이면 지금 부른다
+    if (location.pathname.replace(/index\.html$/, '') !== '/bulk/') return;
+    var q = new URLSearchParams(location.search), c = String(q.get('corp') || '').toLowerCase(), ch = q.get('channel');
+    if (/^[a-z]{2}$/.test(c) && /^(shopee|lazada|tiktok|all)$/.test(ch || '') && !q.get('job') && !q.get('upload') && !q.get('clinic') && !q.get('add')) window.CliaPast = past(c, ch);
+  })();
   if (auth) {
     root.classList.add('cg-auth');
     if (seen !== 'in') root.classList.add('cg-cold');
@@ -38,5 +58,5 @@
   }
   // 끝내 아무도 안 알리면 연다 (/me · 데이터가 안 와도 화면이 영영 비지 않게)
   setTimeout(function () { if (!decided) open(); root.classList.add('cg-open'); }, WAIT_MS);
-  window.CliaGate = { me: me, done: done, ready: ready, forget: function () { try { sessionStorage.removeItem(KEY); } catch (_) {} } };
+  window.CliaGate = { me: me, done: done, ready: ready, past: past, pastSeen: pastSeen, pastKeep: pastKeep, forget: function () { pastDrop(); try { sessionStorage.removeItem(KEY); } catch (_) {} } };
 })();

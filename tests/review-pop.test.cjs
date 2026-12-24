@@ -68,3 +68,17 @@ test('As is description: image addresses in plain text show as pictures, other t
   assert.equal(P.hasUrl('Line 1\nhttps://a.test/x.jpg'), true);
   assert.equal(P.hasUrl('Line 1\nLine 2'), false);
 });
+
+// 카드 그림 ↔ 비교 자료 그림 (2026-12-24): 잘렸거나 사이에 섹션이 더 있어도 같은 그림의 자리를 찾는다
+test('matchRows finds the same pictures when sections were added, and nothing for other pictures', async () => {
+  const P = require('../bulk/review-pop.js'), C = P.COLS;
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pic = (n) => Uint8Array.from({ length: n * C }, () => Math.floor(rnd() * 256));
+  const join = (...x) => { const px = new Uint8Array(x.reduce((q, y) => q + y.length, 0)); let o = 0; for (const y of x) { px.set(y, o); o += y.length; } return { px, n: px.length / C }; };
+  const a = pic(120), b = pic(120), extra = pic(200), white = new Uint8Array(60 * C).fill(255);
+  const m = await P.matchRows(join(a, white, b), join(a, extra, white, b));
+  assert.ok(m.some((x) => x.a < 96 && x.b === x.a), 'first section');
+  assert.ok(m.some((x) => x.a >= 180 && x.b === x.a + 200), 'moved section');
+  assert.ok(m.every((x) => x.b === x.a || x.b === x.a + 200));
+  assert.deepEqual(await P.matchRows(join(a), join(extra, b)), []);
+});

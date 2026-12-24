@@ -116,6 +116,16 @@ async function listRemote(prefix) {
   return map;
 }
 
+// 버킷 목록을 기억해 둔 것으로 바로, 새 목록은 뒤에서 (2026-12-24 — 지난 업로드가 열 때마다 버킷 목록 둘을 기다렸다, 약 0.4초).
+//   이 서버에서 만들거나 고친 작업은 메모리 · 디스크에 있어 이것과 상관없이 바로 보인다. maxAge 를 넘긴 기억은 쓰지 않는다. 실패하면 빈 목록 (기억하지 않음)
+const seen = new Map();   // prefix → { at, map, busy }
+async function listRemoteSoon(prefix, maxAge = 10 * 60 * 1000) {
+  const m = seen.get(prefix) || {}; seen.set(prefix, m);
+  if (!m.busy) m.busy = module.exports.listRemote(prefix).then((map) => { m.map = map; m.at = Date.now(); return map; }).finally(() => { m.busy = null; });
+  if (m.map && Date.now() - m.at < maxAge) { m.busy.catch(() => {}); return m.map; }
+  return m.busy.catch(() => new Map());
+}
+
 async function upload(abs, key) {
   const { PutObjectCommand } = require('@aws-sdk/client-s3');
   await client().send(new PutObjectCommand({ Bucket: config().bucket, Key: key, Body: fs.readFileSync(abs) }));
@@ -369,7 +379,7 @@ async function getToFile(key, abs) {
 /** 키로 바로 지우기 (2026-12-02, auth/ 프로필 사진) */
 async function removeKeys(keys) { if (!enabled() || !keys.length) return 0; try { await deleteKeys(keys); return keys.length; } catch (e) { console.warn(`[crawl-store] 삭제 실패 ${keys.join(', ')}: ${e.message}`); return 0; } }
 
-module.exports = { removeKeys, enabled, listRemote, pullAll, whenPulled, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
+module.exports = { removeKeys, enabled, listRemote, listRemoteSoon, pullAll, whenPulled, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
   listTrash, restoreProduct, pullKeys, TRASH_META, STAMP_RE, deleteKeys,
   bucketName: () => (config() || {}).bucket || '', s3: () => client() };   // 읽기 전용 점검용 (scripts/archive-backfill.js --count: 보관 규칙)
 
