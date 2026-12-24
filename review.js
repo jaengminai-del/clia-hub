@@ -773,7 +773,14 @@ async function itemViewSaved(slug, ch) {
   } catch (_) {}
   return v;
 }
+// 배포 직후 제품을 버킷에서 다시 받는 동안 (2026-12-24): 이 제품을 먼저 받고, 그래도 늦으면 '제품 없음'이 아니라 '아직 불러오는 중' — 화면이 기다렸다 다시 묻는다
+async function loaded(slug, res) {
+  if (await store.ensureProduct(cleanSlug(slug))) return true;
+  res.set('Retry-After', '3').status(503).json({ error: 'The server is still loading product data. Try again in a minute.', code: 'warming_up' });
+  return false;
+}
 router.get('/api/v1/review/item/:slug', async (req, res) => {
+  if (!(await loaded(req.params.slug, res))) return;
   const v = await itemViewSaved(req.params.slug, req.query.channel);
   if (!v) return res.status(404).json({ error: 'product not found' });
   res.json(v);
@@ -854,7 +861,8 @@ router.get('/api/v1/review/item/:slug/align-debug', async (req, res) => {
   res.json(out);
 });
 
-router.post('/api/v1/review/item/:slug/prepare', cr.auth, (req, res) => {
+router.post('/api/v1/review/item/:slug/prepare', cr.auth, async (req, res) => {
+  if (!(await loaded(req.params.slug, res))) return;
   const slug = cleanSlug(req.params.slug), b = req.body || {};
   const ch = CHANNELS.has(b.channel) ? b.channel : 'shopee';
   if (!cr.productSummary(slug)) return res.status(404).json({ error: 'product not found' });
@@ -892,4 +900,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, lgBoxes, prepState, enqueue, captureView, _captureEnd: captureEnd, _jobs: jobs, firstSlice, itemView, itemViewSaved, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
+module.exports = { router, lgBoxes, prepState, enqueue, captureView, _captureEnd: captureEnd, _jobs: jobs, firstSlice, itemView, itemViewSaved, loaded, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };

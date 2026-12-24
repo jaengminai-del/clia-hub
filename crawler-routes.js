@@ -475,10 +475,13 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
 //   같은 제품을 두 서버가 크롤하지 않고, 이미 크롤된 제품을 다시 크롤하지 않는다. 평소에는 바로 (버킷 표시 5초 캐시)
 async function settled(url) {
   await require('./drain').waitPeer().catch(() => {});
-  if (!fs.existsSync(path.join(OUT_DIR, slugify(cleanUrl(url)), 'mirror.json'))) await store.whenPulled(3 * 60 * 1000);
+  const slug = slugify(cleanUrl(url));
+  if (!fs.existsSync(path.join(OUT_DIR, slug, 'mirror.json'))) await store.whenPulled(3 * 60 * 1000);
+  else await store.ensureProduct(slug, 3 * 60 * 1000);   // 기록(mirror.json)을 먼저 받으므로 큰 파일은 아직일 수 있다 (2026-12-24)
 }
 async function needsSettle(url) {
-  if (!(await store.whenPulled(0)) && !fs.existsSync(path.join(OUT_DIR, slugify(cleanUrl(url)), 'mirror.json'))) return true;
+  const slug = slugify(cleanUrl(url));
+  if (!(await store.whenPulled(0)) && (!fs.existsSync(path.join(OUT_DIR, slug, 'mirror.json')) || store.productPending(slug))) return true;
   return require('./drain').peerDraining().catch(() => false);
 }
 // 화면이 받은 작업 번호 → 실제 작업 (재배포 직후 기다렸다가 시작한 작업은 자리표시 번호가 실제 작업을 가리킨다)

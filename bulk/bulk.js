@@ -1083,7 +1083,7 @@
   // ── 이어 보기: 메일 링크(?job=) 또는 이 화면에서 마지막으로 한 작업 ──
   async function resume(id) {
     $('resume').classList.add('hidden');
-    show('s2'); $('pmsg').textContent = t('reading'); $('pfile').textContent = '';
+    show('s2'); $('pmsg').textContent = t('opening'); $('pfile').textContent = '';   // 저장된 작업을 여는 것 — 엑셀을 읽는 게 아니다 (2026-12-24)
     try {
       const j = await api(jobUrl(id));
       if (!home && j.country) home = j.country;   // 메일 링크(나라 없이 열림): 작업의 나라로 맞춘다

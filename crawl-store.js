@@ -131,13 +131,15 @@ async function upload(abs, key) {
   await client().send(new PutObjectCommand({ Bucket: config().bucket, Key: key, Body: fs.readFileSync(abs) }));
 }
 
-async function download(key, abs) {
+async function download(key, abs, ok) {   // ok: 바꿔 넣기 직전에 묻는다 — false 면 로컬 것을 그대로 둔다
   const { GetObjectCommand } = require('@aws-sdk/client-s3');
   const r = await client().send(new GetObjectCommand({ Bucket: config().bucket, Key: key }));
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   const tmp = `${abs}.part-${process.pid}-${Date.now()}`;
   await require('stream/promises').pipeline(r.Body, fs.createWriteStream(tmp));
+  if (ok && !ok()) { fs.unlinkSync(tmp); return false; }
   fs.renameSync(tmp, abs);
+  return true;
 }
 
 async function pool(items, size, fn) {
@@ -163,29 +165,68 @@ function whenPulled(ms) {
   if (!pulling) return Promise.resolve(true);
   return Promise.race([pulling.then(() => true, () => true), new Promise((r) => setTimeout(() => r(false), ms))]);
 }
+// 받는 차례 (2026-12-24 운영: 재배포 뒤 3.6GB 를 다 받는 11분 동안 벌크 작업이 "Reading the Excel file" 에서 열리지 않았다):
+//   모든 제품의 작은 기록(LIGHT — 작업 · 목록 화면이 읽는 것, 전체의 몇 %)을 먼저, 그다음 큰 파일. 지금 필요한 제품은 pullProduct 로 앞당긴다
+const LIGHT = /^[^/]+\/(source|mirror|product|qa_report|approval|lg_gone|edit-[a-z]+)\.json$/;
+let front = null, listed = null, bySlug = new Map();   // 지금 도는 동기화의 것만
 async function pullAll(opts = {}) {
   if (!enabled()) return null;
-  pulling = pullAllOnce(opts);
-  try { return await pulling; } finally { pulling = null; }
+  const run = pullAllOnce(opts);
+  const mine = pulling = run;
+  try { return await run; } finally { if (pulling === mine) { pulling = null; front = null; listed = null; bySlug = new Map(); } }
 }
-async function pullAllOnce({ log = console.log } = {}) {
+const within = (p, ms) => { let t; return Promise.race([p.then(() => true, () => true), new Promise((r) => { t = setTimeout(() => r(false), ms); })]).finally(() => clearTimeout(t)); };
+/** 모든 제품의 작은 기록까지 받을 때까지(최대 ms) 기다린다. 동기화 중이 아니면 바로 true */
+const whenListed = (ms) => (front ? within(front, ms) : Promise.resolve(true));
+/** 동기화 중에 제품 하나의 파일을 앞당겨 다 받는다 (배포 뒤 동기화가 11분 걸린 동안 벌크 비교가 '제품 없음' 404 였다).
+ *  반환: true = 버킷에 있는 대로 다 있다(없는 제품이면 없는 대로) · false = ms 안에 못 받았거나 받다 실패(아직 모른다 — '없음'으로 답하지 않는다). 동기화 중이 아니면 바로 true */
+function ensureProduct(slug0, ms = 12000, only = null) {   // only: 이 이름의 파일만 (예: pc.html)
+  const slug = path.basename(String(slug0 || ''));
+  if (!listed || !slug || slug.startsWith('.')) return Promise.resolve(true);
+  let ok = false;
+  const got = listed.then(async (take) => { const xs = (bySlug.get(slug) || []).filter((x) => !only || only.test(path.basename(x.abs))); await pool(xs, 16, take); ok = xs.every((x) => !x.failed); });
+  return within(got, ms).then((inTime) => inTime && ok);
+}
+/** 이 제품에 아직 못 받은 파일이 있는가 (목록을 아직 모르면 true) */
+const productPending = (slug) => !!listed && (!bySlug.size || (bySlug.get(slug) || []).some((x) => !x.done));
+const mtime = (abs) => { try { return fs.statSync(abs).mtimeMs; } catch (_) { return 0; } };
+function pullAllOnce({ log = console.log } = {}) {
   const stats = { downloaded: 0, unchanged: 0, failed: 0 };
-  for (const r of ROOTS) {
-    const remote = await listRemote(r.prefix);
-    const todo = [];
-    for (const [key, meta] of remote) {
-      const rel = key.slice(r.prefix.length);
-      if (!rel || rel.split('/').includes('..') || !shouldSync(rel)) continue;
-      const abs = path.join(r.local, ...rel.split('/'));
-      if (sameFile(abs, meta)) stats.unchanged++;
-      else todo.push([key, abs]);
-    }
-    await pool(todo, 8, async ([key, abs]) => {
-      try { await download(key, abs); stats.downloaded++; }
-      catch (e) { stats.failed++; log(`[crawl-store] 다운로드 실패 ${key}: ${e.message}`); }
+  const items = [], slugs = new Map();
+  // 파일 하나는 한 번만 받는다 — 앞당긴 것을 차례가 와서 또 받지 않게
+  const take = (x) => x.run || (x.run = (async () => {
+    // 목록을 만든 뒤 이 서버가 새로 쓴 파일(다시 크롤 · 승인 · 편집)은 버킷의 옛 사본으로 덮지 않는다
+    try { if (await download(x.key, x.abs, () => mtime(x.abs) === x.at)) stats.downloaded++; else stats.unchanged++; }
+    catch (e) { stats.failed++; x.failed = true; log(`[crawl-store] 다운로드 실패 ${x.key}: ${e.message}`); }
+    x.done = true;
+  })());
+  const list = (async () => {
+    const remotes = await Promise.all(ROOTS.map((r) => module.exports.listRemote(r.prefix)));
+    ROOTS.forEach((r, i) => {
+      for (const [key, meta] of remotes[i]) {
+        const rel = key.slice(r.prefix.length);
+        if (!rel || rel.split('/').includes('..') || !shouldSync(rel)) continue;
+        const abs = path.join(r.local, ...rel.split('/'));
+        if (sameFile(abs, meta)) { stats.unchanged++; continue; }
+        const x = { key, abs, at: mtime(abs), light: i === 0 && LIGHT.test(rel) }, slug = i === 0 ? rel.split('/')[0] : rel.split('.')[0];
+        items.push(x);
+        if (!slugs.has(slug)) slugs.set(slug, []);
+        slugs.get(slug).push(x);
+      }
     });
-  }
-  return stats;
+    bySlug = slugs;
+    return take;
+  })();
+  listed = list;
+  const first = list.then(async () => {
+    const light = items.filter((x) => x.light), t0 = Date.now();
+    await pool(light, 32, take);
+    // 받는 도중에 만든 목록 · 분류를 버린다
+    try { require('./lg-taxonomy').reset(); require('./bulk-catalog').invalidate(); } catch (_) {}
+    if (light.length) log(`[crawl-store] 제품 기록 먼저 받음: ${light.length}개, ${((Date.now() - t0) / 1000).toFixed(1)}초`);
+  });
+  front = first;
+  return first.then(() => pool(items.filter((x) => !x.light), 8, take)).then(() => stats);
 }
 
 /** 로컬 → 버킷. 버킷에 없거나 내용이 다른 파일만 올린다. */
@@ -379,8 +420,8 @@ async function getToFile(key, abs) {
 /** 키로 바로 지우기 (2026-12-02, auth/ 프로필 사진) */
 async function removeKeys(keys) { if (!enabled() || !keys.length) return 0; try { await deleteKeys(keys); return keys.length; } catch (e) { console.warn(`[crawl-store] 삭제 실패 ${keys.join(', ')}: ${e.message}`); return 0; } }
 
-module.exports = { removeKeys, enabled, listRemote, listRemoteSoon, pullAll, whenPulled, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
-  listTrash, restoreProduct, pullKeys, TRASH_META, STAMP_RE, deleteKeys,
+module.exports = { removeKeys, enabled, listRemote, listRemoteSoon, pullAll, whenPulled, whenListed, ensureProduct, productPending, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
+  listTrash, restoreProduct, pullKeys, productKeys, TRASH_META, STAMP_RE, deleteKeys,
   bucketName: () => (config() || {}).bucket || '', s3: () => client() };   // 읽기 전용 점검용 (scripts/archive-backfill.js --count: 보관 규칙)
 
 if (require.main === module) {

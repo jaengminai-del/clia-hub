@@ -709,8 +709,8 @@ router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   // 나라별로 나눈다: 화면이 나라를 알려 주면(?country=) 다른 나라 작업은 없는 것으로 (메일 링크처럼 나라 없이 열면 그대로)
   const want = /^[a-z]{2}$/.test(req.query.country || '') ? req.query.country : '';
   if (want && bulkJobs.countryOf(j) !== want) return res.status(404).json({ error: 'job not found', code: 'other_country' });
-  // 재배포 직후 제품 데이터를 버킷에서 받는 동안(약 1분)은 끝난 작업의 '확인 필요'를 지금 규칙으로 셀 수 없다 — 받을 때까지 기다린다
-  if (j.status !== 'running' && j.status !== 'queued') await require('./crawl-store').whenPulled(75 * 1000);
+  // 재배포 직후: 끝난 작업의 '확인 필요' · 승인은 제품 기록으로 센다 — 그 기록(작은 파일)까지만 기다린다. 예전엔 전체(3.6GB)를 기다려 작업이 열리지 않았다 (2026-12-24)
+  if (j.status !== 'running' && j.status !== 'queued') await require('./crawl-store').whenListed(75 * 1000);
   res.json(bulkJobs.jobView(j));
 });
 
@@ -793,6 +793,7 @@ const cellCache = new Map();   // job id → Map(row → text) — 결과 엑셀
 router.get('/api/v1/bulk/jobs/:job/texts', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
+  if (!(await bulkJobs.draftsReady(j))) return res.status(503).json(require('./sg-draft').WARMING);
   res.set('Cache-Control', 'no-store');
   res.json({ channel: j.channel, rows: await bulkJobs.reviewTexts(j) });
 });
@@ -800,6 +801,7 @@ router.get('/api/v1/bulk/jobs/:job/texts', async (req, res) => {
 router.get('/api/v1/bulk/jobs/:job/sgtext', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
+  if (!(await bulkJobs.draftsReady(j))) return res.status(503).json(require('./sg-draft').WARMING);
   res.set('Cache-Control', 'no-store');
   const r = await bulkJobs.sgTextOf(j, parseInt(req.query.row, 10)).catch((e) => ({ status: 503, error: 'could not read the original file now', code: 'sys', detail: e.message }));
   if (r.error) { if (r.detail) console.warn('[bulk] sgtext', j.id, r.detail); return res.status(r.status).json({ error: r.error, code: r.code }); }
@@ -808,6 +810,7 @@ router.get('/api/v1/bulk/jobs/:job/sgtext', async (req, res) => {
 router.post('/api/v1/bulk/jobs/:job/text', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
+  if (!(await bulkJobs.draftsReady(j))) return res.status(503).json(require('./sg-draft').WARMING);
   const b = req.body || {}, who = require('./auth/guard').actorOf(req);
   if (Array.isArray(b.items)) {   // several products, each its own words (Write PDP info: undo of an Apply)
     const m = await bulkJobs.textsSave(j, b.items, String(who.by || '').trim(), who.org).catch((e) => ({ status: 500, error: e.message }));
@@ -822,6 +825,7 @@ router.post('/api/v1/bulk/jobs/:job/text', async (req, res) => {
 router.post('/api/v1/bulk/jobs/:job/sgsection', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
+  if (!(await bulkJobs.draftsReady(j))) return res.status(503).json(require('./sg-draft').WARMING);
   const b = req.body || {}, who = require('./auth/guard').actorOf(req);
   if (!Array.isArray(b.rows) || typeof b.section !== 'string' || typeof b.text !== 'string' || b.text.length > 20000) return res.status(400).json({ error: 'rows, section and text required' });
   const r = await bulkJobs.sectionSave(j, b.rows, b.section, b.text, String(who.by || '').trim(), who.org, b.add === true).catch((e) => ({ status: 500, error: e.message }));
@@ -832,6 +836,7 @@ router.post('/api/v1/bulk/jobs/:job/sgsection', async (req, res) => {
 router.get('/api/v1/bulk/jobs/:job/sgsections', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
+  if (!(await bulkJobs.draftsReady(j))) return res.status(503).json(require('./sg-draft').WARMING);
   res.set('Cache-Control', 'no-store');
   const r = await bulkJobs.sgSections(j).catch((e) => ({ status: 503, error: 'could not read the original file now', code: 'sys', detail: e.message }));
   if (r.error) { if (r.detail) console.warn('[bulk] sgsections', j.id, r.detail); return res.status(r.status || 400).json({ error: r.error, code: r.code }); }

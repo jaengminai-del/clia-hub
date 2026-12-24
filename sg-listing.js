@@ -124,6 +124,7 @@ const isSg = (x) => String(x || '').toLowerCase() === 'sg';
 router.get('/api/v1/sg-text', async (req, res) => {
   if (!isSg(req.query.country)) return res.status(400).json({ error: 'country=sg required' });
   try {
+    if (!(await D.pagesReady(typeof req.query.slug === 'string' ? [find(req.query.slug)] : crawled()))) return res.status(503).json(D.WARMING);
     if (typeof req.query.slug === 'string') { const p = find(req.query.slug); return p ? res.json({ auto: sg.on(), ret: sg.returnTexts(), products: await views([p]) }) : res.status(404).json({ error: 'product not found' }); }
     res.json({ auto: sg.on(), ret: sg.returnTexts(), max: TEXT_MAX, products: await views(crawled().sort((a, b) => a.model.localeCompare(b.model))) });
   } catch (e) { console.warn('[sg-text]', e.message); res.status(500).json({ error: 'could not read the texts' }); }
@@ -133,6 +134,7 @@ router.post('/api/v1/sg-text', async (req, res) => {
   if (!isSg(b.country)) return res.status(400).json({ error: 'country=sg required' });
   const slugOk = (x) => typeof x === 'string' && x.length < 400;
   try {
+    if (!(await D.pagesReady((Array.isArray(b.slugs) ? b.slugs : Array.isArray(b.undo) ? b.undo.map((x) => x && x.slug) : [b.slug]).filter(slugOk).slice(0, MANY).map(find)))) return res.status(503).json(D.WARMING);
     let r;
     if (Array.isArray(b.undo)) {
       if (!b.undo.length || b.undo.length > MANY || !b.undo.every((x) => x && slugOk(x.slug) && Number.isInteger(x.v))) return res.status(400).json({ error: 'undo list required' });

@@ -623,6 +623,7 @@ function reviewGallery(slug) {
 }
 async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스를 새로 그림(캐시 무시 — 자동 다시 하기)
   // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
+  await store.ensureProduct(require('./crawler-routes').slugify(url), 3 * 60 * 1000);   // 재배포 직후: 작업은 열려도 이 제품의 큰 파일은 아직일 수 있다 (2026-12-24)
   const t0 = Date.now(), T = {};   // 단계별 시간 (2026-12-15) — [bulk-timing] 한 줄. 결과에는 영향 없음
   const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })).finally(() => { T.summary = Date.now() - t0; }) : null;
   // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
@@ -677,8 +678,14 @@ const keepsText = (j) => j.channel === 'shopee' && countryOf(j) === 'sg';
 //   원래 파일을 못 읽으면 만들지 않는다 (글이 통째로 지워진 칸이 나가지 않게)
 //   SG sections (2026-12-21, sg-text.js — off until SG_TEXT_SECTIONS=1): CLIA rewrites the fixed sections (delivery · After Care · return T&C ·
 //   disclaimer) from the templates, people's sections stay as they are. Text a person saved in Review (Edit text) wins over both.
+/** Shopee SG 글 초안(sg-draft.js)이 읽는 크롤 원문이 다 있는가 — 재배포 직후엔 앞당겨 받는다. false 면 503 warming_up (2026-12-24). 묶음 작업도 */
+function draftsReady(j, ms, its) {
+  const list = its || (j.isGroup ? j.list : [j]).filter(keepsText).flatMap((k) => k.items || []);
+  return require('./sg-draft').pagesReady(list.filter((it) => !it.bundle && it.slug), ms);
+}
 async function baseOf(j, it) {
   if (!keepsText(j)) return undefined;
+  if (!(await draftsReady(j, 3 * 60 * 1000, [it]))) throw Object.assign(new Error('product pages are still loading'), { stage: 'content' });
   if (it.textEdit && typeof it.textEdit.words === 'string') return it.textEdit.words;
   const r = await asisOf(j, it.row);
   if (r.error) throw Object.assign(new Error('original description unavailable: ' + r.error), { stage: 'content' });
@@ -922,6 +929,7 @@ const bundleKey = (it) => crypto.createHash('sha1').update(it.bundle.map((x) => 
 // 제작 기록에 같이 남기기 (1b, production/hooks.js — PRODUCTION_RECORD=1 일 때만, 읽는 화면 없음 · 결과 변화 없음)
 const noteRow = (j, it, text, err) => { for (const x of [].concat(it)) require('./production/hooks').bulk(j, x, { bundleKey: x.bundle ? bundleKey(x) : '', text, err }); };
 async function contentForBundle(channel, it, title, opt = {}) {
+  await Promise.all(it.bundle.map((x) => (x.slug ? store.ensureProduct(x.slug, 3 * 60 * 1000) : null)));   // 재배포 직후 (contentFor 와 같다)
   const dir = opt.check ? fs.mkdtempSync(path.join(os.tmpdir(), 'clia-check-bundle-')) : path.join(DIR, 'bundles', bundleKey(it));
   const spec = { title: title || it.model, components: it.bundle.map((x) => ({ model: x.model || '', url: x.url, slug: x.slug })) };
   const outputName = opt.check ? 'check-content.html' : 'content.html';
@@ -1833,6 +1841,7 @@ async function fixPdp(j, row) {
   const state = fixState(u), it = u[0];
   if (state === 'pending') return { status: 409, error: 'not change-requested', code: 'not_requested' };
   if (it.bundle) return { status: 409, error: 'edit bundles in Review', code: 'bundle' };
+  await store.ensureProduct(it.slug, 3 * 60 * 1000);
   const dir = require('./edits').productDir(it.url);
   if (!dir) return { status: 404, error: 'product not crawled' };
   const mirror = readJson(path.join(dir, 'mirror.json')), qa = readJson(path.join(dir, 'qa_report.json'));
@@ -2370,7 +2379,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlView = crawlView;   // 어드민 시스템 현황

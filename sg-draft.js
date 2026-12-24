@@ -252,13 +252,26 @@ function facts(dir) {
   let kf = null;
   const v = { specs: specMap(m), title: m.product_title || '', features() {
     if (kf) return kf;
-    for (const n of ['pc_raw.html', 'pc.html']) { try { kf = keyFeatures(fs.readFileSync(path.join(dir, n), 'utf8')); } catch (_) { continue; } if (kf.length) return kf; }
-    return (kf = kf || []);
+    let read = false;
+    for (const n of ['pc_raw.html', 'pc.html']) { let l; try { l = keyFeatures(fs.readFileSync(path.join(dir, n), 'utf8')); } catch (_) { continue; } read = true; if (l.length) return (kf = l); }
+    if (read) kf = [];   // no page file yet (the copy after a deploy brings mirror.json first): do not remember "none"
+    return [];
   } };
   cache.set(dir, { key, v });
   while (cache.size > 1500) cache.delete(cache.keys().next().value);
   return v;
 }
+/** After a deploy the crawled pages arrive after mirror.json (crawl-store.js): get the pages these products' drafts are made from.
+ *  false = not all here yet — answer 503 warming_up, never a draft without its features. list: [{ slug, url }] */
+async function pagesReady(list, ms = 12000) {
+  const store = require('./crawl-store'), end = Date.now() + ms, OUT = require('./crawler-routes').OUT_DIR;
+  if (await store.whenPulled(0)) return true;   // no copy is running
+  if (!(await store.whenListed(ms))) return false;
+  const slugs = new Set((list || []).filter((x) => { if (!x || !x.slug) return false; const f = facts(path.join(OUT, x.slug)); return f && kindOf(x.url, f.specs); }).map((x) => x.slug));
+  const got = await Promise.all([...slugs].map((s) => store.ensureProduct(s, Math.max(0, end - Date.now()), /^pc(_raw)?\.html$/)));
+  return got.every(Boolean);
+}
+const WARMING = { error: 'The server is still loading product data. Try again in a minute.', code: 'warming_up' };
 /** the draft for one listing: null when it has product text already, or the product has no draft */
 function forListing(orig, url, dir) {
   if (hasCopy(orig)) return null;
@@ -269,4 +282,4 @@ function forListing(orig, url, dir) {
 /** one note → a stable key: 'need|warranty' · 'diff|size|…' (what a person has seen is remembered by these) */
 const noteKey = (x) => (typeof x === 'string' ? 'need|' + x : ['diff', x.k, x.text, x.lg].join('|'));
 
-module.exports = { noteKey, specMap, keyFeatures, kindOf, draft, hasCopy, insert, marksIn, needIn, diff, triples, facts, forListing };
+module.exports = { noteKey, specMap, keyFeatures, kindOf, draft, hasCopy, insert, marksIn, needIn, diff, triples, facts, forListing, pagesReady, WARMING };

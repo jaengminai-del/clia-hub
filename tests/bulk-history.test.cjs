@@ -44,6 +44,8 @@ test('past uploads: a second listing reads nothing again; a changed record is re
   await jobs.listJobs({ country: 'xa', channel: 'shopee' });
   assert.equal(reads.length, n, 'summaries cached');
   JOBS[1].items[2].check = 'removed'; JOBS[1].items[1].check = 'ok';   // 길이는 같지만 내용이 바뀐다 (ETag) → 다시 읽는다
+  // 버킷 목록은 기억해 둔 것으로 바로 답하고 새 목록은 뒤에서 (listRemoteSoon, 2026-12-24) — 다른 서버가 바꾼 기록은 그다음에 열 때 보인다
+  await jobs.listJobs({ country: 'xa', channel: 'shopee' }); await new Promise((r) => setImmediate(r));
   const list = await jobs.listJobs({ country: 'xa', channel: 'shopee' });
   assert.equal(list.find((x) => x.file === 'week49.xlsx').state, 'ready');
 });

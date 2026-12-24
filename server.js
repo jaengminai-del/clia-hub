@@ -2096,6 +2096,7 @@ app.post('/api/ebay-generate', async (req, res) => {
       const path = require('path');
       const fs = require('fs');
       const slug = url.replace(/https?:\/\//, '').replace(/[^\w]+/g, '-').replace(/-+$/, '');
+      await require('./crawl-store').ensureProduct(require('./crawler-routes').slugify(url), 3 * 60 * 1000);   // 재배포 직후: 이 제품 파일을 앞당겨 다 받은 뒤에 (2026-12-24)
       const slugDir = path.join(__dirname, 'crawler-py', 'out', slug);
       const mirrorFp = path.join(slugDir, 'mirror.json');
       // 다시 크롤 중이면(지난 결과는 .prev) 끝날 때까지 기다린다 (H7) — 그 사이 그리면 크롤 없음 · 반쪽 결과가 된다
@@ -2954,6 +2955,7 @@ app.post('/api/v1/pdp-summary', async (req, res) => {
   const tok = (process.env.EXPORT_TOKEN || '').trim();
   const model = (tok && req.get('x-export-token') === tok && /^(claude-(opus|sonnet|haiku)-5-5|gemini-[\w.-]{3,40})$/.test(req.body.model || '')) ? req.body.model : '';
   const slug = url.replace(/https?:\/\//, '').replace(/[^\w]+/g, '-').replace(/-+$/, '');
+  await require('./crawl-store').ensureProduct(require('./crawler-routes').slugify(url), 3 * 60 * 1000);   // 재배포 직후: 각주는 pc.html 에서 읽는다 (2026-12-24)
   const slugDir = path.join(__dirname, 'crawler-py', 'out', slug);
   if (!fs.existsSync(path.join(slugDir, 'mirror.json'))) return res.status(404).json({ error: 'no crawl for this URL — crawl it first' });
   // 태국: 사용자가 상품 설명 정보의 Product details 를 저장했으면 그 글이 요약 대신 (2026-11-25) — 빌더 · 벌크 · 검토 화면 모두 이 주소를 쓴다
