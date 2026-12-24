@@ -179,7 +179,7 @@ test('one marketplace: Start asks once, "Add a marketplace" goes back, confirmin
   await pg.waitForSelector('#past:not(.hidden) .pu-it');
   while (await pg.locator('#pastMw:not(.hidden) #pastM').count()) await pg.click('#pastM');
   for (const [ch, nm] of [['shopee', 'Shopee'], ['lazada', 'Lazada'], ['tiktok', 'TikTok Shop']]) assert.ok((await pg.locator(`.pu-it[data-id="${info.jobs[ch]}"] .pu-m`).textContent()).startsWith(nm + ' · '), ch);   // 다른 시험의 작업이 같은 폴더에 있을 수 있다
-  await pg.click(`.pu-it[data-id="${info.jobs.lazada}"]`); await pg.waitForFunction(() => /channel=lazada/.test(location.search) && document.getElementById('chTag').textContent === 'Lazada');
+  await pg.click(`.pu-it[data-id="${info.jobs.lazada}"]`); await pg.waitForURL(/channel=lazada/); await pg.locator('#chTag', { hasText: 'Lazada' }).waitFor();
   await pg.goto(home); await pg.waitForSelector('.u-slots');
 
   await pick(pg, 'shopee', 'shopee-a.xlsx'); await pg.waitForSelector('#uGo');
