@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/css/fonts.css">
 <link rel="stylesheet" href="/shared/clia-ui.css">
 <link rel="stylesheet" href="/admin/admin.css">
+<link rel="stylesheet" href="/admin/competitors/gallery.css">
 <!--
   경쟁사 콘텐츠 (2026-12-10, 어드민 — 관리자만. API · 저장은 admin-competitors.js — 데이터 · 이미지는 레일웨이 비공개 버킷 competitors/, GitHub 에 없음)
   위에서 아래로 (장혁님 2026-12-10 구조):
@@ -24,7 +25,7 @@
 <body class="clia-hub clia-admin">
 <div id="admShell"></div><script src="/admin/admin-shell.js"></script>
 <main class="clia-page-body cp-page">
- <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span></div>
+ <div class="clia-page-hd"><h2 id="h"></h2><span class="cp-seg" id="vseg"></span><span class="sp"></span></div>
  <section class="clia-card cp-iss" id="iss" hidden></section>
  <div class="clia-card clia-card-flush cp-card" data-await="competitors">
   <div class="wtabs" id="tabs" role="tablist"></div>
@@ -38,7 +39,9 @@
   <div class="cp-sec" id="wallS"><h3 id="wallH"></h3><div class="cp-types" id="types"></div><div id="wall"></div></div>
   <div class="cp-sec"><h3 id="listH"></h3><div class="cp-list" id="list"></div></div>
  </div>
+ <div class="clia-card clia-card-flush" id="gp"></div>
 </main>
+<div class="cp-imd-bg" id="gpBg" hidden><div class="cp-imd gp-m" id="gpM" role="dialog" aria-modal="true" aria-labelledby="gpMT"></div></div>
 <div class="cp-imd-bg" id="drwBg" hidden><div class="cp-imd" id="drw" role="dialog" aria-modal="true" aria-labelledby="drwT"></div></div>
 <div class="clia-modal cp-lb" id="lb" hidden role="dialog" aria-modal="true"><div class="clia-modal-box" id="lbB"></div></div>
 <script src="/shared/clia-account.js"></script>
@@ -458,4 +461,5 @@ const getJ=async u=>{const r=await fetch(u,{credentials:'same-origin',headers:{A
  CliaGate.ready('competitors');
 })();
 </script>
+<script src="/admin/competitors/gallery.js"></script><!-- LG 갤러리 제안 (?view=lg, 2026-12-24) -->
 </body></html>

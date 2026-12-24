@@ -165,9 +165,10 @@ async function egressLine(why) {
 function sawStatus(status, url) {
   const s = Number(status) || 0;
   if (s) require('./system-status').lgSeen(s, s === 403 || s === 429 ? blockLog.n + 1 : 0);   // 어드민 시스템 현황
-  if (s !== 403 && s !== 429) { if (s >= 200 && s < 500) { blockLog.n = 0; blockLog.urls.length = 0; } return null; }   // 404 도 lg.com 에 닿은 것 — 막힘이 아니다
+  if (s !== 403 && s !== 429) { if (s >= 200 && s < 500) { blockLog.n = 0; blockLog.urls.length = 0; require('./lg-restart').opened(); } return null; }   // 404 도 lg.com 에 닿은 것 — 막힘이 아니다
   blockLog.n++;
   blockLog.urls.push(`${s} ${url ? plainUrl(url) : '(주소 모름)'}`); if (blockLog.urls.length > BLOCK_SAY) blockLog.urls.shift();
+  if (s === 403 && blockLog.n >= BLOCK_SAY) require('./lg-restart').blocked();   // 막힌 IP 를 받았으면 다시 배포 (LG_RESTART_TOKEN 이 있을 때만)
   if (blockLog.n < BLOCK_SAY || now() - blockLog.saidAt < SAY_EVERY) return null;
   blockLog.saidAt = now();
   return egressLine(`lg.com 이 연달아 ${blockLog.n}번 막음 · UA ${botUa() ? UA : '브라우저 (LG_UA=chrome)'} · ${blockLog.urls.join(' · ')}`);
