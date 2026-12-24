@@ -139,7 +139,7 @@ const gate = gateFor(''), fixGate = gateFor('fix');
 function capDenial(req, j, cap) {
   if (!require('./auth/guard').accounts()) return null;
   const u = req.user, cc = bulkJobs.countryOf(j);
-  if (!u || u.kind !== 'user' || !require('./auth/roles').can(u.role, cap)) return { status: 403, error: 'forbidden', code: 'forbidden' };
+  if (!u || u.kind !== 'user' || !require('./auth/roles').can(u, cap)) return { status: 403, error: 'forbidden', code: 'forbidden' };
   if (!u.all && cc && !(u.corps || []).includes(cc)) return { status: 403, error: 'forbidden', code: 'corp_forbidden' };
   return null;
 }

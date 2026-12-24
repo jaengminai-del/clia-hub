@@ -104,7 +104,7 @@ async function deliver(kind, to, mail, target, by) {   // by: 보내게 한 관�
 async function sendLink(a, link, kind, lang, req, { by } = {}) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en', join = kind === 'invite' && a.profileOpen;
   const mail = require('../bulk-mail').buildAuthLink({ kind: join ? 'join' : kind, name: a.name || a.email.split('@')[0], email: a.email, url: `${base(req)}/auth/#${kind === 'invite' ? 'invite' : 'reset'}=${link.token}`, expiresAt: link.exp, lang: L, base: base(req), corp: a.corporation,   // 만료 시각은 받는 사람 법인 시간대 (2026-12-03)
-    ...(join ? { role: roles.roleText(a.role, L), by: by || '' } : {}) });
+    ...(join ? { role: roles.roleTextOf(a, L), by: by || '' } : {}) });
   await deliver(join ? 'join' : kind, a.email, mail, a.id, req.admin && req.admin.id);
 }
 
@@ -113,7 +113,7 @@ const CORP_NAME = { uk: 'United Kingdom', de: 'Germany', th: 'Thailand', sg: 'Si
 const orgLabel = (a) => (a.corporation === 'other' ? a.company || '' : roles.ORG_NAME[a.corporation] || '');   // 소속: 법인 코드 (LGETH …) · LGE HQ · HSAD
 function mailFacts(a, lang, by) {
   const L = roles.ROLE_LABEL[lang] ? lang : 'en';
-  return { name: a.name, email: a.email, corporation: orgLabel(a), team: a.team || '', role: a.role ? roles.roleText(a.role, L) : '',   // 「권한 · 역할」 (Member · Manager · 관리자는 Admin)
+  return { name: a.name, email: a.email, corporation: orgLabel(a), team: a.team || '', role: a.role ? roles.roleTextOf(a, L) : '',   // 「권한 · 역할」 (Member · Manager · 관리자는 Admin)
     access: a.role ? (roles.allCorps(a.role) ? require('../bulk-mail').ACC_TX[L].all : (a.corps || []).map((c) => CORP_NAME[c] || c.toUpperCase()).join(', ')) : '', by: by || '' };
 }
 async function sendAcc(kind, a, req, { to, by, lang } = {}) {
@@ -148,7 +148,7 @@ router.get('/api/v1/auth/me', async (req, res) => {
   await store.load();
   const a = userOf(req), admin = a && a.status === 'active' && a.role === 'admin';
   const ok = a && a.status === 'active' && !a.mustChange;
-  res.json({ mode: guard.mode(), accounts: guard.accounts(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), ...(peer.client() ? { peer: peer.base(), signup: false } : {}), user: a ? { ...store.view(a), orgLabel: roles.orgLabel(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a.role) : [], all: ok && roles.allCorps(a.role) } : null,
+  res.json({ mode: guard.mode(), accounts: guard.accounts(), ...(guard.adminConsole() ? { console: true, signup: false } : {}), ...(peer.client() ? { peer: peer.base(), signup: false } : {}), user: a ? { ...store.view(a), orgLabel: roles.orgLabel(a), caps: ok && roles.ROLES[a.role] ? roles.capsOf(a) : [], all: ok && roles.allCorps(a.role) } : null,
     ...(admin ? { pending: store.pendingCount() } : {}), ...(ok ? { aiAvatar: { on: aiAvatar.on(), left: aiAvatar.left(a), styles: aiAvatar.STYLES } } : {}), roles: Object.keys(roles.ROLES), orgs: roles.ORG_TYPES, corps: roles.CORPS, pwMin: store.PW_MIN, verify: verifyOn(), signupCode: signupCodeOn() });
 });
 // 가입 메일 인증 코드 (AUTH_SIGNUP_CODE=1 일 때만 · AUTH_EMAIL_VERIFY=0 이면 비밀번호 바꾸기 코드와 같이 꺼진다)
@@ -350,7 +350,7 @@ router.post('/api/v1/accounts/join-links/:id/off', admin, async (req, res) => {
 for (const op of ['approve', 'reject', 'update', 'suspend', 'activate']) {
   router.post(`/api/v1/accounts/:id/${op}`, admin, json, async (req, res) => {
     const b = req.body || {};
-    const r = await store.change(req.admin.id, req.params.id, op, { role: b.role, corps: b.corps, org: b.org, name: b.name, team: b.team, corporation: b.corporation, company: b.company });
+    const r = await store.change(req.admin.id, req.params.id, op, { role: b.role, approver: b.approver, corps: b.corps, org: b.org, name: b.name, team: b.team, corporation: b.corporation, company: b.company });
     if (r.error) return err(res, r);
     // 수정(update)은 권한 · 역할 · 담당 법인이 실제로 바뀌었을 때만 알린다 (관리자끼리 바꿔도 같다 — 2026-12-03). 소속만 바꾸면 메일 없음
     const kind = { approve: 'approved', reject: 'rejected', suspend: 'suspended', activate: 'activated', update: r.changed ? 'access_changed' : null }[op];

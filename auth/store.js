@@ -100,7 +100,7 @@ const byEmail = (email) => A.accounts.find((a) => a.email === normEmail(email)) 
 const byId = (id) => A.accounts.find((a) => a.id === id) || null;
 const cleanCorps = (c) => [...new Set((Array.isArray(c) ? c : [c]).map((x) => String(x || '').toLowerCase()).filter((x) => roles.CORPS.includes(x)))];
 /** 화면에 내보내는 모양 — 비밀번호 · 잠금 내부 값은 빼고 */
-const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
+const view = (a) => a && ({ id: a.id, email: a.email, name: a.name, firstName: a.firstName || '', lastName: a.lastName || '', team: a.team || '', corporation: a.corporation || a.requestedCorp || '', company: a.company || '', role: a.role || null, approver: roles.isApprover(a), corps: a.corps || [], status: a.status, requestedCorp: a.requestedCorp || '',
   createdAt: a.createdAt, approvedAt: a.approvedAt || null, approvedBy: a.approvedBy || null, lastLoginAt: a.lastLoginAt || null, hasPassword: !!a.pw, mustChange: !!a.mustChange, invited: !a.pw && !!a.profileOpen,
   avatar: a.avatar ? `/api/v1/auth/avatar/${a.id}?v=${a.avatar.at}` : null, avatarPick: (a.avatar && a.avatar.pick) || null,
   askAvatar: a.status === 'active' && !a.avatar && !a.avatarAsked,   // 처음 로그인 때 프로필 사진 고르기 (한 번)
@@ -342,7 +342,7 @@ async function setPassword(actor, id, password, { mustChange } = {}) {
 
 const FIXED_COMPANY = { hsadth: 'HSAD TH', hsad: 'HSAD' };   // 회사가 정해진 소속
 /** 관리자 변경: approve(역할 · 법인) · reject · update(역할 · 법인 · 이름 · 소속) · suspend · activate. 마지막 admin 은 중지 · 강등 불가 */
-async function change(actor, id, op, { role, corps, org, name, team, corporation, company } = {}) {
+async function change(actor, id, op, { role, approver, corps, org, name, team, corporation, company } = {}) {
   await load();
   const orgGiven = org != null;   // 예전 이름 channel 이 붙이는 그룹은 회사 이름을 묻지 않는다
   if (role === 'channel' && org == null) org = 'publisher';   // 예전 이름도 받는다 (operator → editor · approver → manager · channel → editor + 게시)
@@ -378,18 +378,21 @@ async function change(actor, id, op, { role, corps, org, name, team, corporation
         if (o !== 'other') pubCo = canon('companies', co);
       }
     }
-    const before = { role: a.role, corps: a.corps, org: a.org || '', status: a.status };
+    const apv = () => (roles.isApprover(a) ? { approver: true } : {});   // 기록에는 켜져 있을 때만
+    const before = { role: a.role, ...apv(), corps: a.corps, org: a.org || '', status: a.status };
     if (role) delete a.roleCheck;   // 관리자가 역할을 골라 저장했다 → 「역할 확인 필요」 풀림
     Object.assign(a, { role: r, corps: c, updatedAt: now(), ...(org != null ? { org: roles.orgOf(org) } : {}), ...(name ? { name: String(name).trim().slice(0, 80) } : {}), ...(team != null && String(team).trim() ? { team: canon('teams', team) } : {}),
       ...(op === 'approve' ? { status: 'active', approvedAt: now(), approvedBy: actor } : {}), ...(op === 'update' && a.peerId ? { localRole: true } : {}) });   // 운영 계정의 사본이면 staging 에만 남는 역할 · 법인
+    // 승인도 하는 에디터: 안 보내면 그대로. 에디터가 아니게 되면 꺼진다 (나중에 에디터로 돌아와도 다시 켜야 한다)
+    if (r === 'editor' && (approver == null ? a.approver === true : approver === true)) a.approver = true; else delete a.approver;
     const was = { corporation: a.corporation || '', company: a.company || '' };
     if (corp) { a.corporation = corp.corporation; if (corp.company) a.company = corp.company; else delete a.company; }
     if (pubCo) a.company = pubCo;
     saveA();
-    const same = before.role === a.role && String(before.corps) === String(a.corps) && before.org === (a.org || '') && !name && !(team != null && String(team).trim());
+    const same = before.role === a.role && !!before.approver === roles.isApprover(a) && String(before.corps) === String(a.corps) && before.org === (a.org || '') && !name && !(team != null && String(team).trim());
     if (corp) logEvent('corp_change', actor, a.id, { before: was, after: { corporation: a.corporation, company: a.company || '' } });
-    if (!(corp && same && op === 'update')) logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, corps: a.corps, org: a.org || '', status: a.status } });   // 소속만 바꿨으면 그 한 줄만
-    const changed = before.role !== a.role || String(before.corps) !== String(a.corps);
+    if (!(corp && same && op === 'update')) logEvent(op === 'approve' ? 'approve' : 'update', actor, a.id, { before, after: { role: a.role, ...apv(), corps: a.corps, org: a.org || '', status: a.status } });   // 소속만 바꿨으면 그 한 줄만
+    const changed = before.role !== a.role || !!before.approver !== roles.isApprover(a) || String(before.corps) !== String(a.corps);
     if (op === 'update' && changed) endSessions(a.id);   // 권한이 바뀌면 다시 로그인
     return { account: a, changed };
   }
@@ -594,6 +597,7 @@ async function peerUpsert(p) {
   const keep = a.localRole ? { role: a.role, corps: a.corps } : { role: peerRole(p.role), corps: cleanCorps(p.corps) };
   Object.assign(a, { peerId: p.id, email: normEmail(p.email), name: String(p.name || '').slice(0, 80), firstName: p.firstName || '', lastName: p.lastName || '', team: p.team || '', corporation: p.corporation || '',
     lang: p.lang || a.lang || '', status: ['active', 'pending', 'suspended', 'rejected'].includes(p.status) ? p.status : 'suspended', ...keep, pw: null, peerAt: now(), updatedAt: now() });
+  if (!a.localRole) { if (p.approver === true && a.role === 'editor') a.approver = true; else delete a.approver; }
   if (p.company) a.company = p.company; else delete a.company;
   if (p.mustChange) a.mustChange = true; else delete a.mustChange;
   delete a.profileOpen;

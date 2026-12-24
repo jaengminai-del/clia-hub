@@ -38,6 +38,11 @@ const ORG_LABEL = {   // 보기 이름 (2026-12-10 장혁님). publisher = 마�
   ar: { hsad: 'HSAD HQ', corp: 'شركة LGE التابعة', hq: 'LGE HQ', publisher: 'وكالة تسويق / إعلان' },
 };
 // 화면 말 (계정 관리 · 허브 · 메일) — 다섯 언어. 예전 'Viewer (LGE HQ)' · 'Approver (corporation)' 같은 꼬리말 없이
+// 승인도 하는 에디터 (2026-12-24 장혁님): 계정마다 켜는 approver — 태국처럼 한 사람이 검토부터 엑셀 받기까지 할 때.
+//   에디터에게만 더한다 (매니저 · 관리자는 이미 되고, 뷰어는 보기만). 담당 법인 · 본인 승인 금지(guard.js selfApproval)는 그대로
+const APPROVER_CAPS = ['review.approve', 'review.changes'];
+const isApprover = (a) => !!a && a.role === 'editor' && a.approver === true;
+const APPROVER_LABEL = { en: 'can approve', ko: '승인 가능', th: 'อนุมัติได้', de: 'kann freigeben', ar: 'يمكنه الموافقة' };
 const ROLE_LABEL = {
   en: { admin: 'Admin', editor: 'Editor', manager: 'Manager', viewer: 'Viewer' },
   ko: { admin: '관리자', editor: '에디터', manager: '매니저', viewer: '뷰어' },
@@ -51,8 +56,10 @@ function roleText(role, lang) {
   return ROLES[role] ? ROLE_LABEL[L][role] : role || '';
 }
 const orgOf = (o) => (ORG_TYPES.includes(o) ? o : '');
-/** 역할 권한 (소속은 권한을 바꾸지 않는다) */
-const capsOf = (role) => (ROLES[role] ? [...ROLES[role].caps] : []);
+/** 계정의 역할 글 — 'Editor · can approve' */
+const roleTextOf = (a, lang) => roleText(a && a.role, lang) + (isApprover(a) ? ' · ' + (APPROVER_LABEL[lang] || APPROVER_LABEL.en) : '');
+/** 권한 (소속은 권한을 바꾸지 않는다). x: 역할 이름 또는 { role, approver } */
+const capsOf = (x) => { const r = ROLES[x && x.role !== undefined ? x.role : x]; return r ? [...r.caps, ...(isApprover(x) ? APPROVER_CAPS : [])] : []; };
 // 예전 이름 → 지금 역할 (저장된 계정 · AUTH_API_TOKEN_ROLE 이 예전 이름이어도). channel 은 auth/store.js migrateRoles 가 소속을 「게시」로
 const LEGACY = { operator: 'editor', approver: 'manager', channel: 'editor' };
 const roleOf = (r) => (ROLES[r] ? r : LEGACY[r] || null);
@@ -83,7 +90,7 @@ const checkCapOf = (a) => (a === 'ok' || a === 'remove' || a === 'undo' ? 'revie
 const checkCap = (req) => checkCapOf(String((req.body || {}).action || ''));
 
 // 그림 올리기: 넣는 사람(에디터) 또는 수정 요청에 붙이는 사람(매니저)
-const pictureCap = (req) => (req.user && can(req.user.role, 'build') ? 'build' : 'review.changes');
+const pictureCap = (req) => (req.user && can(req.user, 'build') ? 'build' : 'review.changes');
 const ROUTES = [
   // ── 로그인 없이 ──
   ['GET', '/', 'public'], ['GET', '/favicon.ico', 'public'], ['GET', '/api/health', 'public'], ['GET', '/healthz', 'public'],
@@ -195,14 +202,14 @@ function pageCap(path) {
   return PAGES[seg] || 'read';
 }
 /** 역할이 이 권한을 가졌는지 */
-function can(role, cap) {
-  const r = ROLES[role];
+function can(x, cap) {   // x: 역할 이름 또는 { role, approver }
+  const r = ROLES[x && x.role !== undefined ? x.role : x];
   if (!r) return false;
   if (cap === 'user') return true;
-  return r.caps.includes(cap);
+  return r.caps.includes(cap) || (isApprover(x) && APPROVER_CAPS.includes(cap));
 }
 const allCorps = (role) => !!(ROLES[role] && ROLES[role].all);
 
 // 소속이 정하는 담당 법인 기본값 (승인 창에 미리 체크 — 관리자가 바꿀 수 있다): LG전자 법인은 그 법인, HSAD TH 는 태국
 const corpOfOrg = (o) => (o === 'hsadth' ? 'th' : CORPS.includes(o) ? o : '');
-module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, orgLabel, checkCapOf, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_LABEL, orgOf, roleText, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
+module.exports = { CORP_CODE, ORG_NAME, corpOfOrg, orgLabel, checkCapOf, CAPS, ROLES, ROLE_LABEL, ORG_TYPES, ORG_LABEL, orgOf, roleText, roleTextOf, isApprover, capsOf, LEGACY, roleOf, CORPS, ORGS, ROUTES, TABLE, APP_DIRS, PAGES, match, pageCap, can, allCorps, compile };
