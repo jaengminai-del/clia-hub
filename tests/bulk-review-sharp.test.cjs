@@ -33,7 +33,7 @@ test('one-by-one cards use the 1000px WebP on 2x screens; neighbours swap in wit
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await pg.waitForSelector('#rv .rv-it img', { state: 'attached' });
   const tile = await pg.locator('.rv-it').first().locator('img').first().getAttribute('src');
-  assert.match(tile, /^\/media\/slices-t\//, 'grid tile stays 320 WebP');
+  assert.match(tile, /^\/media\/slices-p\//, 'larger card (2026-12-24): 400 wide copy on a 2x screen, never the 1000 one');
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=2`);
   await pg.waitForSelector('#dk .dk-cc.dk-on .dk-si img');
   const card = (n) => pg.evaluate((n) => { const cs = [...document.querySelectorAll('#dk .dk-track > .dk-cc')].sort((a, b) => parseFloat(a.style.left) - parseFloat(b.style.left)); return cs[n] ? [...cs[n].querySelectorAll('.dk-si img')].map((im) => new URL(im.src).pathname.split('/')[2]) : null; }, n);
@@ -54,7 +54,7 @@ test('one-by-one cards use the 1000px WebP on 2x screens; neighbours swap in wit
   await pg.waitForSelector('#dk .dk-cc.dk-on .an-layer.an-edit');
   assert.ok(await pg.evaluate(() => [...document.querySelectorAll('#dk .dk-cc.dk-on .dk-si img')].every((im) => im.src.includes('/slices-m/'))));
   await pg.click('[data-n="cancel"]');
-  assert.ok(kinds.get('slices-m') > 0 && kinds.get('slices-t') > 0);
+  assert.ok(kinds.get('slices-m') > 0 && kinds.get('slices-p') > 0);
   // 1배 좁은 화면: 카드 폭 × 1 ≤ 400 → 작은 사본 그대로 (괜히 큰 것을 받지 않게)
   const small = await browser.newContext({ viewport: { width: 420, height: 860 }, deviceScaleFactor: 1 });
   const sp = await small.newPage(); sp.on('pageerror', (e) => errors.push(e.message));

@@ -1,6 +1,6 @@
 /* bulk-review.js — 벌크 업로드 Review 단계 · 공유 링크 · 주소 (2026-12-01)
    흐름: 첨부 › 준비 › Check › Review › 받기. Review = 사람이 정하는 곳 (AI 가 통과시켰어도 승인 전엔 대기).
-   - 목록: 상태(대기 · 승인 · 수정 요청 · 삭제) · AI 확인 필요 · 제품군 필터 + 검색, 보이는 것만 전체 선택 → 일괄 [승인] [수정 요청] [삭제].
+   - 목록: 상태(대기 · 승인 · 수정 요청 · 삭제) · 꼭 확인 · 제품군 필터 + 검색, 보이는 것만 전체 선택 → 일괄 [승인] [수정 요청] [삭제].
      칸을 누르면 하나씩 보기(bulk-check.js viewer, from 'review') — 지금 필터의 제품들 안에서 ‹ › · ← →.
    - 공유: 소유자의 [공유하기] → /bulk/s/<토큰> 복사 (bulk-share.js). 받은 사람은 이름을 한 번 적고(로컬 저장) 이 작업의 Review 만.
    - 주소 (BulkNav): ?job=&step=attach|prepare|check|review|download&view=one|confirm&set=needs&row=&f=&ai=&bu=&grp=&q= —
@@ -10,7 +10,7 @@
 (function () {
   const TR = {
     en: { nProd: (n) => (n === 1 ? '1 product' : `${n} products`), signT: 'Sign in to review', signIn: 'Sign in', signUp: 'Create an account', pendT: 'Your account is waiting for approval', actT: 'Activity',
-      stAll: 'All', stPending: 'Pending', stApproved: 'Approved', selfOk: 'Self-approved', stChanges: 'Changes requested', stRemoved: 'Removed', aiFlag: 'AI check needed',
+      stAll: 'All', stPending: 'Pending', stApproved: 'Approved', selfOk: 'Self-approved', stChanges: 'Changes requested', stRemoved: 'Removed',
       selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore',
       share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', mailPh: 'name@lge.com', mailL: 'Email', send2: 'Send', sendNew: 'Send with new link', mailSent: (n) => `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, mailOff: 'the previous link was turned off', mailFail: (n) => `Couldn’t send to ${n}`, mailBad: 'Check the email address', mailMax: 'Up to 10 people', mailLimit: 'Too many emails for this job. Try again later.', rmMail: (m) => `Remove ${m}`, copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
       nameT: 'Your name', nameGo: 'Continue', chgT: 'Request changes', chgN: (n) => (n === 1 ? '1 product' : `${n} products`), reason: 'Reason', posL: (k, n) => `Image ${k} of ${n}`, send: 'Send request', cancel: 'Cancel',
@@ -19,7 +19,7 @@
       share_expired: 'This link has expired', share_revoked: 'This link was turned off', share_not_found: 'This link does not exist', share_rate_limited: 'Too many attempts. Try again later.',
       acts: { approve: 'Approved', request_changes: 'Changes requested', remove: 'Removed', restore: 'Undone', retry: 'Prepared again', reject: 'Rejected', reset: 'Reset' , upload: 'Uploaded', reattach: 'Attached a new file', edit: 'Edited', share: 'Shared a link', share_mail: 'Sent the link', download: 'Downloaded', fixed: 'Fixed', final_check: 'Review complete', hide: 'Hidden from Past uploads', unhide: 'Shown in Past uploads again' }, viaShare: 'Shared link', histT: 'History', noneF: 'No products match' },
     th: { nProd: (n) => `${n} รายการ`, signT: 'เข้าสู่ระบบเพื่อตรวจสอบ', signIn: 'เข้าสู่ระบบ', signUp: 'สร้างบัญชี', pendT: 'บัญชีของคุณกำลังรอการอนุมัติ', actT: 'กิจกรรม',
-      stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', selfOk: 'ผู้สร้างอนุมัติเอง', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว', aiFlag: 'AI ให้ตรวจสอบ',
+      stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', selfOk: 'ผู้สร้างอนุมัติเอง', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว',
       selAll: 'เลือกทั้งหมด', selN: (n) => `เลือก ${n} รายการ`, approve: 'อนุมัติ', reqChanges: 'ขอแก้ไข', rmAct: 'นำออก', restore: 'กู้คืน',
       share: 'แชร์', shareOff: 'ปิดลิงก์', makeLink: 'สร้างลิงก์', mailPh: 'name@lge.com', mailL: 'อีเมล', send2: 'ส่ง', sendNew: 'ส่งด้วยลิงก์ใหม่', mailSent: (n) => `ส่งถึง ${n} คนแล้ว`, mailOff: 'ลิงก์เดิมถูกปิดแล้ว', mailFail: (n) => `ส่งไม่สำเร็จ ${n} คน`, mailBad: 'โปรดตรวจสอบอีเมล', mailMax: 'สูงสุด 10 คน', mailLimit: 'ส่งอีเมลสำหรับงานนี้มากเกินไป โปรดลองใหม่ภายหลัง', rmMail: (m) => `ลบ ${m}`, copyB: 'คัดลอก', expires: (d) => `หมดอายุ ${d}`, offQ: 'ปิดลิงก์นี้ไหม?', copied: 'คัดลอกลิงก์แล้ว', copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', offDone: 'ปิดลิงก์แล้ว',
       nameT: 'ชื่อของคุณ', nameGo: 'ดำเนินการต่อ', chgT: 'ขอแก้ไข', chgN: (n) => `${n} รายการ`, reason: 'เหตุผล', posL: (k, n) => `รูปที่ ${k} จาก ${n}`, send: 'ส่งคำขอ', cancel: 'ยกเลิก',
@@ -28,7 +28,7 @@
       share_expired: 'ลิงก์นี้หมดอายุแล้ว', share_revoked: 'ลิงก์นี้ถูกปิดแล้ว', share_not_found: 'ไม่พบลิงก์นี้', share_rate_limited: 'ลองหลายครั้งเกินไป โปรดลองใหม่ภายหลัง',
       acts: { approve: 'อนุมัติ', request_changes: 'ขอแก้ไข', remove: 'นำออก', restore: 'เลิกทำ', retry: 'เตรียมใหม่', reject: 'ไม่อนุมัติ', reset: 'รีเซ็ต' , upload: 'อัปโหลด', reattach: 'แนบไฟล์ใหม่', edit: 'แก้ไข', share: 'แชร์ลิงก์', share_mail: 'ส่งลิงก์', download: 'ดาวน์โหลด', fixed: 'แก้ไขแล้ว', final_check: 'ตรวจสอบเสร็จ', hide: 'ซ่อนจากอัปโหลดก่อนหน้า', unhide: 'แสดงในอัปโหลดก่อนหน้าอีกครั้ง' }, viaShare: 'ลิงก์ที่แชร์', histT: 'ประวัติ', noneF: 'ไม่มีสินค้าที่ตรงกัน' },
     ko: { nProd: (n) => `제품 ${n}개`, signT: '로그인하고 리뷰하기', signIn: '로그인', signUp: '계정 만들기', pendT: '계정 승인을 기다리고 있어요', actT: '활동',
-      stAll: '전체', stPending: '대기', stApproved: '승인', selfOk: '본인 승인', stChanges: '수정 요청', stRemoved: '삭제', aiFlag: 'AI 확인 필요',
+      stAll: '전체', stPending: '대기', stApproved: '승인', selfOk: '본인 승인', stChanges: '수정 요청', stRemoved: '삭제',
       selAll: '전체 선택', selN: (n) => `${n}개 선택`, approve: '승인', reqChanges: '수정 요청', rmAct: '삭제', restore: '되돌리기',
       share: '공유하기', shareOff: '링크 끄기', makeLink: '링크 만들기', mailPh: 'name@lge.com', mailL: '이메일', send2: '보내기', sendNew: '새 링크로 보내기', mailSent: (n) => `${n}명에게 보냈어요`, mailOff: '이전 링크는 꺼졌어요', mailFail: (n) => `${n}명에게 보내지 못했어요`, mailBad: '이메일 주소를 확인해 주세요', mailMax: '최대 10명까지', mailLimit: '이 작업의 메일 발송이 너무 많아요. 잠시 뒤에 다시 보내 주세요.', rmMail: (m) => `${m} 빼기`, copyB: '복사', expires: (d) => `${d}까지`, offQ: '이 링크를 끌까요?', copied: '링크를 복사했어요', copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', offDone: '링크를 껐어요',
       nameT: '이름', nameGo: '계속', chgT: '수정 요청', chgN: (n) => `제품 ${n}개`, reason: '사유', posL: (k, n) => `이미지 ${k} / ${n}`, send: '요청 보내기', cancel: '취소',
@@ -37,7 +37,7 @@
       share_expired: '링크가 만료됐어요', share_revoked: '링크가 꺼졌어요', share_not_found: '없는 링크예요', share_rate_limited: '시도가 너무 많아요. 잠시 뒤에 다시 열어 주세요.',
       acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' , upload: '업로드', reattach: '엑셀 다시 첨부', edit: '수정', share: '공유 링크 만듦', share_mail: '링크 메일 보냄', download: '다운로드', fixed: '고침', final_check: '리뷰 완료', hide: '지난 업로드에서 숨김', unhide: '지난 업로드에 다시 보이기' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
     de: { nProd: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), signT: 'Zum Prüfen anmelden', signIn: 'Anmelden', signUp: 'Konto erstellen', pendT: 'Ihr Konto wartet auf Freigabe', actT: 'Aktivität',
-      stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', selfOk: 'Selbst freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt', aiFlag: 'KI-Prüfung nötig',
+      stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', selfOk: 'Selbst freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt',
       selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen',
       share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', mailPh: 'name@lge.com', mailL: 'E-Mail', send2: 'Senden', sendNew: 'Mit neuem Link senden', mailSent: (n) => (n === 1 ? 'An 1 Person gesendet' : `An ${n} Personen gesendet`), mailOff: 'der alte Link wurde deaktiviert', mailFail: (n) => `An ${n} nicht gesendet`, mailBad: 'Bitte E-Mail-Adresse prüfen', mailMax: 'Höchstens 10 Personen', mailLimit: 'Zu viele E-Mails für diesen Auftrag. Bitte später erneut senden.', rmMail: (m) => `${m} entfernen`, copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
       nameT: 'Ihr Name', nameGo: 'Weiter', chgT: 'Änderung anfragen', chgN: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), reason: 'Grund', posL: (k, n) => `Bild ${k} von ${n}`, send: 'Anfrage senden', cancel: 'Abbrechen',
@@ -46,7 +46,7 @@
       share_expired: 'Dieser Link ist abgelaufen', share_revoked: 'Dieser Link wurde deaktiviert', share_not_found: 'Diesen Link gibt es nicht', share_rate_limited: 'Zu viele Versuche. Bitte später erneut öffnen.',
       acts: { approve: 'Freigegeben', request_changes: 'Änderung angefragt', remove: 'Entfernt', restore: 'Rückgängig gemacht', retry: 'Neu vorbereitet', reject: 'Abgelehnt', reset: 'Zurückgesetzt' , upload: 'Hochgeladen', reattach: 'Neue Datei angehängt', edit: 'Bearbeitet', share: 'Link geteilt', share_mail: 'Link gesendet', download: 'Heruntergeladen', fixed: 'Korrigiert', final_check: 'Prüfung abgeschlossen', hide: 'In früheren Uploads ausgeblendet', unhide: 'In früheren Uploads wieder eingeblendet' }, viaShare: 'Geteilter Link', histT: 'Verlauf', noneF: 'Keine passenden Produkte' },
     ar: { nProd: (n) => `${n} منتجات`, signT: 'سجّل الدخول للمراجعة', signIn: 'تسجيل الدخول', signUp: 'إنشاء حساب', pendT: 'حسابك بانتظار الموافقة', actT: 'النشاط',
-      stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', selfOk: 'اعتماد ذاتي', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة', aiFlag: 'تنبيه من الذكاء الاصطناعي',
+      stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', selfOk: 'اعتماد ذاتي', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة',
       selAll: 'تحديد الكل', selN: (n) => `تم تحديد ${n}`, approve: 'اعتماد', reqChanges: 'طلب تعديل', rmAct: 'إزالة', restore: 'استعادة',
       share: 'مشاركة', shareOff: 'إيقاف الرابط', makeLink: 'إنشاء رابط', mailPh: 'name@lge.com', mailL: 'البريد الإلكتروني', send2: 'إرسال', sendNew: 'إرسال برابط جديد', mailSent: (n) => `تم الإرسال إلى ${n}`, mailOff: 'تم إيقاف الرابط السابق', mailFail: (n) => `تعذّر الإرسال إلى ${n}`, mailBad: 'تحقق من عنوان البريد الإلكتروني', mailMax: '10 أشخاص كحد أقصى', mailLimit: 'رسائل كثيرة جدًا لهذه المهمة. حاول لاحقًا.', rmMail: (m) => `إزالة ${m}`, copyB: 'نسخ', expires: (d) => `ينتهي في ${d}`, offQ: 'إيقاف هذا الرابط؟', copied: 'تم نسخ الرابط', copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', offDone: 'تم إيقاف الرابط',
       nameT: 'اسمك', nameGo: 'متابعة', chgT: 'طلب تعديل', chgN: (n) => `${n} منتج`, reason: 'السبب', posL: (k, n) => `الصورة ${k} من ${n}`, send: 'إرسال الطلب', cancel: 'إلغاء',
@@ -90,7 +90,7 @@
 
   // ── 주소 ──
   const KEEP = ['embed', 'channel', 'lang', 'corp', 'check', 'mini', 'ticket'];   // ticket: 요청 티켓에서 연 벌크 — 단계를 옮겨도 · 새로 고쳐도 티켓 줄이 남게
-  const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'bu', 'grp', 'q', 'mk', 'tag'];   // mk: 마켓플레이스 하나 · tag: diff(마켓플레이스마다 다름) · cut(잘림) — 통합 업로드
+  const KEYS = ['job', 'step', 'view', 'set', 'row', 'f', 'ai', 'ck', 'bu', 'grp', 'q', 'mk', 'tag'];   // mk: 마켓플레이스 묶음 (shopee.lazada,shopee — 통합 업로드) · tag: diff(마켓플레이스마다 다름) · cut(이미지가 가이드보다 많음) · old(오래된 lg.com 내용)
   const isShare = () => /^\/bulk\/s\//.test(location.pathname);
   const BulkNav = {
     read() { const p = new URLSearchParams(location.search), o = {}; for (const k of KEYS) { const v = p.get(k); if (v != null && v !== '') o[k] = v; } return o; },
@@ -117,9 +117,32 @@
   const grp = () => K().group(), UU = () => window.BulkUni, UT = () => UU().tx(K().ctx().core.L);
   const chgRows = (u) => (grp() ? u.filter((x) => x.check === 'changes') : u);
   const shopeeOf = (u) => u.find((x) => x.channel === 'shopee') || u[0];
-  const tagged = (u, tag) => (tag === 'diff' ? u.some((x) => x.diff) : u.some((x) => x.cut));
+  const tagged = (u, tag) => (tag === 'diff' ? u.some((x) => x.diff) : tag === 'old' ? !aiBad(u) && u.some(oldRow) : u.some(cutOf));
   const fixedU = (u) => chgRows(u).length > 0 && chgRows(u).every((x) => x.check === 'changes' && x.change && x.change.fixedAt);   // Fix 에서 고쳐 다시 준비됨 — 다시 보고 승인
-  const aiBad = (u) => { const k = K(); return !k.busy(u) && !k.empty(u) && k.aiRows(u).some((x) => !x.ok && !x.sys); };   // 서버가 lg.com 이미지를 못 받은 것(sys)은 'AI 확인 필요'가 아니다 (2026-12-07)
+  // 꼭 확인할 이유 (2026-12-24 장혁님): 마켓플레이스 한 곳의 행들 → [{ s: 칸에 쓰는 말, l: 마우스를 올리면 }]. 정한 것(승인 · 빼기 · 고치는 중)에는 없다.
+  //   lg.com 내용이 오래됨(old)은 빨간 경고가 아니라 회색 글 + 따로 거르기 · 서버가 lg.com 이미지를 못 받은 것(sys)도 아니다 (2026-12-07)
+  const chOf = (x) => x.channel || (K().ctx().job || {}).channel || 'shopee';
+  const open1 = (x) => !x.check || (x.check === 'changes' && !!(x.change && x.change.fixedAt));
+  const shortW = (r) => ({ sumv: UT().sumS, hid: UT().hidS }[r.k]);   // 칸에 다 들어가지 않는 긴 말은 짧게 (전부는 title)
+  const cutOf = (x) => (x.ai || []).find((a) => a.k === 'n12' && a.all > a.used) || (x.cut && x.allImages > x.images ? { used: x.images, all: x.allImages } : null);
+  function reasons(a) {
+    const k = K(), m = new Map();
+    for (const x of a) {
+      if (!open1(x) || k.busy([x]) || k.empty([x])) continue;
+      const nm = UU().NAME[chOf(x)] || chOf(x), cut = cutOf(x);
+      for (const r of k.aiRows([x])) if (!r.ok && !r.sys && r.k !== 'old' && !(r.k === 'n12' && cut)) m.set(shortW(r) || k.why(r), k.why(r));
+      if (cut) m.set(UT().guide(nm), UT().firstN(nm, cut.used));
+      if (x.diff) m.set(UT().differs, UT().differs);
+    }
+    return [...m].map(([s, l]) => ({ s, l }));
+  }
+  const aiBad = (u) => reasons(u).length > 0;
+  const oldRow = (x) => open1(x) && !K().busy([x]) && !K().empty([x]) && K().aiRows([x]).find((r) => r.k === 'old' && !r.ok);
+  // 마켓플레이스 묶음 (2026-12-24): 'shopee.lazada' 둘 다 · 'shopee' 거기만 · 'lazada' 거기만 (TikTok Shop 까지 셋이면 묶음도 늘어난다)
+  const comboOf = (u) => UU().ALLCH.filter((c) => u.some((x) => x.channel === c)).join('.');
+  const combosIn = (units) => [...new Set(units.map(comboOf))].sort((a, b) => b.split('.').length - a.split('.').length || UU().ALLCH.indexOf(a.split('.')[0]) - UU().ALLCH.indexOf(b.split('.')[0]) || a.localeCompare(b));
+  const comboL = (c, job) => { const a = c.split('.'); return a.length === 1 ? UT().onlyIn(UU().NAME[c]) : a.length === job.channels.length ? UT().inAll(a.length) : UU().names(a); };
+  const mksOf = (v, units) => { const all = combosIn(units), s = new Set(String(v || '').split(',').filter((x) => all.includes(x))); return s.size && s.size < all.length ? s : null; };
   // Shopee SG 글 확인 필요 (2026-12-22, sg-draft.js): 아직 승인 전이고 직접 쓸 항목 · lg.com 과 다른 숫자가 있는 제품
   const isSG = () => { const C = K().ctx(); return !!C && !!C.job && (C.job.channel === 'shopee' || !!(C.job.group && C.job.parts.shopee)) && String(C.job.country || '').toLowerCase() === 'sg'; };
   //   전체 선택에서 뺀다 — 글을 못 읽어 모르는 제품도 (모르는 채로 한꺼번에 승인되지 않게). 하나씩은 고를 수 있다
@@ -158,13 +181,13 @@
     const sel = new Set(units.filter((u) => bus.has(String(u[0].dv || '').toLowerCase()) || gs.has(gidOf(u))).map(gidOf));
     return sel.size ? sel : null;
   }
-  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '', mk: grp() && K().ctx().job.channels.includes(st.mk) ? st.mk : '', tag: grp() && ['diff', 'cut'].includes(st.tag) ? st.tag : '' }; };
+  const filterOf = () => { const st = BulkNav.read(); return { f: ['pending', 'approved', 'changes', 'fixed', 'removed', 'todo'].includes(st.f) ? st.f : 'all', ai: st.ai === '1', sel: selOf(st, K().ctx().units), q: st.q || '', mk: grp() ? mksOf(st.mk, K().ctx().units) : null, tag: ['diff', 'cut', 'old'].includes(st.tag) ? st.tag : '' }; };
   // 체크리스트 (review-checklist.js): Review complete 에서 한 번 (2026-12-08 장혁 — 제품별 체크 · 체크 기록 없음 표시는 없앴다)
   const CLX = () => window.ReviewChecklist;
   const ctx = (L) => (CLX() ? CLX().tx(L) : {});
   function matches(u, F) {
     const k = K();
-    if (F.mk) { u = u.filter((x) => x.channel === F.mk); if (!u.length) return false; }   // 마켓플레이스 하나만 보면 상태도 그곳의 것
+    if (F.mk && !F.mk.has(comboOf(u))) return false;
     if (F.tag && !tagged(u, F.tag)) return false;
     if (F.f === 'todo' ? !isTodo(u, todoRole()) : F.f === 'fixed' ? !(stateOf(u) === 'changes' && fixedU(u)) : F.f !== 'all' && stateOf(u) !== F.f) return false;
     if (F.ai && !aiBad(u)) return false;
@@ -521,19 +544,30 @@
     function addTile(u) {
       const t = document.createElement('div'), it = u[0], key = k.ukey(u);
       t.className = 'gd-it rv-it'; t._k = key;
-      t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div>${grp() ? '<span class="gd-tag" hidden></span>' : ''}<span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
-        <div class="gd-mt"><div class="gd-mo">${e(it.model || '')}</div>${grp() ? '<div class="u-ms"></div>' : ''}<div class="gd-st"></div></div>`;
+      t.innerHTML = `<label class="rv-ck"><input type="checkbox" aria-label="${e(it.model || '')}"></label><span class="rv-nb" hidden></span><span class="rv-must" hidden>${e(UT().must)}</span><div class="gd-pdp" tabindex="0" role="button" aria-label="${e(it.model || '')}"><div class="gd-mv"></div><span class="rv-ph"><span>${e(it.model || '')}</span><i class="gd-spin"></i></span></div>
+        <div class="gd-mt"><div class="gd-mo" title="${e(it.model || '')}">${e(it.model || '')}</div><div class="rv-grp"></div><div class="rv-mks"></div></div>`;
       R.tiles.set(key, t); grid.appendChild(t);
     }
     for (const u of C.units) addTile(u);
-    const unitOf = new Map();
+    const unitOf = new Map(), thumb = (src) => (devicePixelRatio > 1.3 ? k.small(src) : k.tiny(src));   // 칸이 커져(2026-12-24) 2배 화면에서는 폭 400
+    // 마켓플레이스 칸: 어느 제품이든 같은 크기 — 위 줄 이름 · 상태, 아래 이유 한 줄 + 이미지 수 (2026-12-24 장혁님). 이유가 더 있으면 '+n more', 전부는 마우스를 올리면
+    function mkBox(c, all, s) {
+      const nm = UU().NAME[c] || c, a = grp() ? all.filter((x) => x.channel === c) : all, x0 = a[0], T3 = UT();
+      if (!x0) return `<div class="rv-mkb"><div class="rv-mkh"><b>${e(nm)}</b><span class="rv-st none">${e(T3.notIn)}</span></div></div>`;
+      const st = s === 'wait' ? 'wait' : k.busy(a) ? 'busy' : k.stOf(a), w = s === 'wait' ? [] : reasons(a), old = a.map(oldRow).find(Boolean), sys = k.sysNote(a), cut = a.map(cutOf).find(Boolean);
+      const stL = { busy: k.ctx().T.redoing, pending: T.stPending, approved: T.stApproved, changes: fixedU(a) ? T.stFixed : T.stChanges, removed: T.stRemoved }[st] || '';
+      const soft = s === 'wait' ? [] : [st === 'none' ? k.noneL(a) : '', st === 'approved' && a.some((x) => x.checkedSelf) ? T.selfOk : '', sys && st !== 'none' ? k.why(sys) : '', old ? T3.oldN(old.n) : ''].filter(Boolean).map((l) => ({ s: l, l }));
+      const L2 = [...w, ...soft], n = cut ? cut.all : x0.images || 0, im = ['wait', 'none'].includes(st) ? '' : [n ? T3.imgs(n) : '', ['pending', 'changes'].includes(st) && (c === 'shopee' || !grp()) ? k.noteN(x0) : ''].filter(Boolean).join(' · ');   // Shopee SG 글 확인 수는 늘 보이게
+      return `<div class="rv-mkb${w.length ? ' rv-w' : ''}"><div class="rv-mkh"><b>${e(nm)}</b><span class="rv-st ${st}">${e(stL)}</span></div>`
+        + `<p title="${e(L2.map((x) => x.l).join('\n'))}">${L2.length ? `<span>${e(L2[0].s)}</span>` : ''}<small>${e(im)}${L2.length > 1 ? `<i>${e(T3.moreN(L2.length - 1))}</i>` : ''}</small></p></div>`;
+    }
     function fill(t, u, wait) {
       // 준비 중이면 그리는 중인 맨 위 장(early) · 예전 PDP 첫 장(prev) — 없으면 모델명 + 작은 로딩 표시 (Check 그리드와 같은 자리)
       const it = u[0], pre = wait ? (u.find((x) => (x.early || []).length) || {}).early || [u.find((x) => x.prev)?.prev].filter(Boolean) : [];
-      // 설명 글 (2026-12-14): 엑셀 칸의 글 → 그 아래 그림 (Shopee 상세처럼). 준비 중에는 글 없이
+      // 설명 글 (2026-12-14)은 그림 아래에 — 칸에서는 제품 그림이 먼저 보인다 (2026-12-24). 준비 중에는 글 없이
       const imgs = it.status === 'failed' ? [] : wait ? pre.slice(0, 1) : k.pdpImgs(it), tx = wait ? '' : k.txParts(it, e)[0], ck = JSON.stringify([wait, imgs.slice(0, 3), tx]);
       if (t._c === ck) return; t._c = ck;
-      t.querySelector('.gd-mv').innerHTML = tx + imgs.slice(0, 3).map((src) => `<span class="gd-si"><img src="${e(/\/media\/slices\//.test(src) ? k.tiny(src) : src)}" alt="" decoding="async" loading="lazy"></span>`).join('');
+      t.querySelector('.gd-mv').innerHTML = imgs.slice(0, 3).map((src) => `<span class="gd-si"><img src="${e(/\/media\/slices\//.test(src) ? thumb(src) : src)}" alt="" decoding="async" loading="lazy"></span>`).join('') + tx;
       t.querySelector('.gd-pdp').classList.toggle('none', !imgs.length && !wait && !tx);
     }
     // 진행 (AI 확인 중): 'AI 확인 중 n / N' + 막대 · 신규 등록이 있으면 % · 남은 시간 (Check 그리드와 같은 말)
@@ -564,32 +598,27 @@
       if (!R.alive) return;
       const C2 = k.ctx(), F2 = filterOf();
       unitOf.clear(); for (const u of C2.units) { const key = k.ukey(u); unitOf.set(key, u); if (!R.tiles.has(key)) addTile(u); }
-      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, todo: 0, diff: 0, cut: 0 };
+      const counts = { all: 0, pending: 0, approved: 0, changes: 0, fixed: 0, removed: 0, ai: 0, todo: 0, diff: 0, cut: 0, old: 0 };
       const role = todoRole();
       let shown = 0;
       for (const [key, t] of R.tiles) {
         const all = unitOf.get(key); if (!all) { t.hidden = true; continue; }
-        // 마켓플레이스 하나만 보는 중이면 그곳의 행으로 센다 (칸의 표시는 모두)
-        const u = F2.mk && all.some((x) => x.channel === F2.mk) ? all.filter((x) => x.channel === F2.mk) : all, inMk = !F2.mk || u !== all || all.every((x) => x.channel === F2.mk);
+        const u = all, inMk = !F2.mk || F2.mk.has(comboOf(all));
         const s = stateOf(u), bad = aiBad(u), vis = matches(u, F2);
         // All = 사람이 정하는 제품 (대기 · 승인 · 수정 요청 · 삭제의 합). lg.com 에 내용 없음 · 서버에서 준비하지 못함('none')은 칸으로는 보이지만 세지 않는다 (2026-12-10 — 숫자는 어디서나 같게)
-        if (inMk && (!F2.sel || F2.sel.has(gidOf(u)))) { if (tagged(u, 'diff')) counts.diff++; if (tagged(u, 'cut')) counts.cut++; if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (isTodo(u, role)) counts.todo++; }
+        if (inMk && (!F2.sel || F2.sel.has(gidOf(u)))) { if (tagged(u, 'diff')) counts.diff++; if (tagged(u, 'cut')) counts.cut++; if (tagged(u, 'old')) counts.old++; if (s !== 'none') counts.all++; if (counts[s] != null) counts[s]++; if (s === 'changes' && fixedU(u)) counts.fixed++; if (bad) counts.ai++; if (isTodo(u, role)) counts.todo++; }
         fill(t, u, s === 'wait');
         // 끝난 제품은 기다리는 칸들 앞으로 — 끝나는 순서대로 위에 쌓인다 (2026-12-09 장혁)
         if (t._w !== false && s !== 'wait') { const fw = grid.querySelector('.rv-it.rv-wait'); if (fw && fw !== t) grid.insertBefore(t, fw); }
         t._w = s === 'wait';
         t.className = `gd-it rv-it rv-${s}${bad ? ' rv-ai' : ''}${k.busy(u) && s !== 'wait' ? ' gd-busy' : ''}`;
-        if (grp()) {
-          const ms = t.querySelector('.u-ms'), h = UU().ALLCH.filter((c) => all.some((x) => x.channel === c)).map((c) => { const a = all.filter((x) => x.channel === c), st = s === 'wait' ? 'wait' : k.stOf(a); return `<span class="u-mk ${st}" title="${e({ approved: T.stApproved, changes: T.stChanges, removed: T.stRemoved, pending: T.stPending }[st] || '')}">${e(UU().NAME[c])}</span>`; }).join('');
-          if (ms._h !== h) { ms._h = h; ms.innerHTML = h; }
-          const tg = t.querySelector('.gd-tag'), cut = all.filter((x) => x.cut).map((x) => x.channel), tt = s === 'wait' ? '' : [all.some((x) => x.diff) ? UT().differs : '', cut.length ? UT().cutIn(UU().names([...new Set(cut)])) : ''].filter(Boolean).join(' · ');
-          if (tg.textContent !== tt) tg.textContent = tt; tg.hidden = !tt;
-        }
+        const gl = k.familyOf(u), gr = t.querySelector('.rv-grp'); if (gr.textContent !== gl) gr.textContent = gl;
+        const ms = t.querySelector('.rv-mks'), h = (grp() ? UU().ALLCH.filter((c) => C2.job.channels.includes(c)) : [chOf(u[0])]).map((c) => mkBox(c, u, s)).join('');
+        if (ms._h !== h) { ms._h = h; ms.innerHTML = h; }
+        t.querySelector('.rv-must').hidden = !bad;
         const nA = s === 'changes' ? ((u[0].change && u[0].change.annotations) || []).length : 0, nb = t.querySelector('.rv-nb');   // 주석 수 배지
         nb.hidden = !nA; if (nA) { nb.textContent = nA; nb.setAttribute('aria-label', T.annCount(nA)); nb.title = T.annCount(nA); }
         t.hidden = !vis; if (vis) shown++; else sel.delete(key);   // 보이지 않게 된 것은 선택에서 뺀다
-        const st = t.querySelector('.gd-st');
-        st.textContent = [s === 'wait' ? '' : k.busy(u) ? C2.T.redoing : s === 'none' ? k.noneL(u) : { pending: T.stPending, approved: T.stApproved, changes: fixedU(u) ? T.stFixed : T.stChanges, removed: T.stRemoved }[s], s === 'approved' && u.some((x) => x.checkedSelf) ? T.selfOk : '', bad ? T.aiFlag : '', ['pending', 'changes'].includes(s) ? k.noteN(grp() ? shopeeOf(u) : u[0]) : '', !bad && s !== 'none' && s !== 'wait' && k.sysNote(u) ? k.why(k.sysNote(u)) : ''].filter(Boolean).join(' · ');   // 본인 승인 표시
         const cb = t.querySelector('input'); cb.checked = sel.has(key); cb.disabled = s === 'none' || s === 'wait';
         t.classList.toggle('rv-on', sel.has(key));
       }
@@ -597,12 +626,12 @@
       // 고친 제품(Fixed)은 목록 맨 위 (다시 준비된 새 PDP 로 다시 보게)
       const fx = C2.units.filter((u) => stateOf(u) === 'changes' && fixedU(u)).map(k.ukey), fxk = fx.join('|');
       if (R.fx !== fxk) { R.fx = fxk; for (const key of fx.slice().reverse()) { const t = R.tiles.get(key); if (t) grid.prepend(t); } }
-      // 필터 칩: 상태(개수) · AI 확인 필요
-      const chips = [['all', T.stAll], ['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ...(counts.fixed || F2.f === 'fixed' ? [['fixed', T.stFixed]] : []), ['removed', T.stRemoved]]
-        .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.f === v ? ' on' : ''}" data-f="${v}" aria-pressed="${F2.f === v}">${e(l)}<b>${counts[v]}</b></button>`).join('')
-        + `<span class="rv-div"></span><button type="button" class="rv-chip-b rv-aib${F2.ai ? ' on' : ''}" data-ai="1" aria-pressed="${F2.ai}"${counts.ai || F2.ai ? '' : ' disabled'}>${e(T.aiFlag)}<b>${counts.ai}</b></button>`
-        + (grp() ? [['diff', UT().differs], ['cut', UT().cutIn(UU().names([...new Set(C2.units.flat().filter((x) => x.cut).map((x) => x.channel))]))]].filter(([v]) => counts[v] || F2.tag === v)
-          .map(([v, l]) => `<button type="button" class="rv-chip-b${F2.tag === v ? ' on' : ''}" data-tag="${v}" aria-pressed="${F2.tag === v}">${e(l)}<b>${counts[v]}</b></button>`).join('') : '');
+      // 필터 칩: 전체 · 꼭 확인(ai=1) · 상태(개수) · 그 밖의 이유
+      const chipB = (cls, attr, on, l, n, off) => `<button type="button" class="rv-chip-b${cls}${on ? ' on' : ''}" ${attr} aria-pressed="${on}"${off ? ' disabled' : ''}>${e(l)}<b>${n}</b></button>`;
+      const stC = ([v, l]) => chipB('', `data-f="${v}"`, F2.f === v, l, counts[v]), cutL = UT().guide(UU().names(UU().ALLCH.filter((c) => C2.units.flat().some((x) => cutOf(x) && chOf(x) === c))));
+      const chips = stC(['all', T.stAll]) + chipB(' rv-aib', 'data-ai="1"', F2.ai, UT().must, counts.ai, !counts.ai && !F2.ai)
+        + [['pending', T.stPending], ['approved', T.stApproved], ['changes', T.stChanges], ...(counts.fixed || F2.f === 'fixed' ? [['fixed', T.stFixed]] : []), ['removed', T.stRemoved]].map(stC).join('')
+        + [['diff', UT().differs], ['cut', cutL], ['old', UT().oldC]].filter(([v]) => counts[v] || F2.tag === v).map(([v, l]) => chipB('', `data-tag="${v}"`, F2.tag === v, l, counts[v])).join('');
       const box = byId('rvF'); if (box._h !== chips) { box._h = chips; box.innerHTML = chips; }
       paintNav(C2, F2);
       // 전체 선택 (보이는 것만) · 선택 수 · 일괄 버튼
@@ -691,7 +720,7 @@
     function paintNav(C2, F2) {
       const nav = byId('rvNav'); if (!nav) return;
       const sel = F2.sel;
-      const ofMk = F2.mk ? C2.units.map((u) => u.filter((x) => x.channel === F2.mk)).filter((u) => u.length) : C2.units, pickUs = sel ? ofMk.filter((u) => sel.has(gidOf(u))) : ofMk, tot = tally(pickUs), tree = navTree = treeOf(ofMk), label = labelOf(tree, sel);
+      const ofMk = F2.mk ? C2.units.filter((u) => F2.mk.has(comboOf(u))) : C2.units, pickUs = sel ? ofMk.filter((u) => sel.has(gidOf(u))) : ofMk, tot = tally(pickUs), tree = navTree = treeOf(ofMk), label = labelOf(tree, sel), mkL = F2.mk ? combosIn(C2.units).filter((c) => F2.mk.has(c)).map((c) => comboL(c, C2.job)).join(' + ') : '';
       const num = (t) => `<span class="rv-nl">${t.left ? e(T.leftN(t.left)) : t.N ? '✓' : ''}</span>`;
       const row = (cls, t, cb, name) => `<div class="rv-tr ${cls}${t && t.N && !t.left ? ' rv-done' : ''}">${cb}${name}${t ? num(t) + barH(t) : ''}</div>`;
       const body = row('rv-all' + (sel ? '' : ' on'), null, '', `<button type="button" class="rv-nm" data-pick="">${e(T.stAll)}</button>`)
@@ -702,19 +731,21 @@
             + b.groups.map((g) => { const on = !!(sel && sel.has(g.gid)), nm = k.grpName(g.grp);
               return row('rv-gr' + (on ? ' on' : ''), tally(g.units), `<input type="checkbox" data-g="${e(g.gid)}" aria-label="${e(nm)}"${on ? ' checked' : ''}>`, `<button type="button" class="rv-nm" data-pick="g:${e(g.gid)}">${e(nm)}</button>`); }).join('') + '</div>';
         }).join('');
-      // 통합: 마켓플레이스마다 남은 수 — 누르면 그곳만 · 아직 없는 곳은 더하기
-      const mks = !grp() ? '' : `<div class="u-mkl"><span class="u-mkh">${e(UT().byMk)}</span>` + C2.job.channels.map((c) => { const t = tally(C2.units.map((u) => u.filter((x) => x.channel === c)).filter((u) => u.length));
-        return `<div class="rv-tr${F2.mk === c ? ' on' : ''}${t.N && !t.left ? ' rv-done' : ''}"><button type="button" class="rv-nm" data-mk="${c}" aria-pressed="${F2.mk === c}">${e(UU().NAME[c])}</button>${num(t)}${barH(t)}</div>`; }).join('')
+      // 통합: 둘 다 · Shopee만 · Lazada만 (2026-12-24 장혁님) — 이름 = 그것만 · 체크 = 여러 개. 수 = 고른 제품군 안의 제품 · 아직 없는 곳은 더하기
+      const inG = C2.units.filter((u) => stateOf(u) !== 'none' && (!sel || sel.has(gidOf(u)))), mkT = (n) => `<span class="rv-nl">${n}</span>`;
+      const mks = !grp() ? '' : `<div class="u-mkl"><span class="u-mkh">${e(UT().byMk)}</span><div class="rv-tr rv-all${F2.mk ? '' : ' on'}"><button type="button" class="rv-nm" data-mk="" aria-pressed="${!F2.mk}">${e(T.stAll)}</button>${mkT(inG.length)}</div>`
+        + combosIn(C2.units).map((c) => { const on = !!F2.mk && F2.mk.has(c), l = comboL(c, C2.job);
+          return `<div class="rv-tr${on ? ' on' : ''}"><input type="checkbox" data-mkc="${c}" aria-label="${e(l)}"${on ? ' checked' : ''}><button type="button" class="rv-nm" data-mk="${c}" aria-pressed="${on}">${e(l)}</button>${mkT(inG.filter((u) => comboOf(u) === c).length)}</div>`; }).join('')
         + (!share && can('bulk.run') && !live ? UU().marketsOf(String(C2.job.country || '').toLowerCase()).filter((c) => !C2.job.channels.includes(c)).map((c) => `<button type="button" class="ck-lnk u-add" data-add="${c}">+ ${e(UT().add(UU().NAME[c]))}</button>`).join('') : '') + '</div>';
       const html = `<div class="clia-card-hd rv-navhd"><span>${e(T.reviewedL)}</span><b class="rv-big">${tot.done} / ${tot.N}</b>${barH(tot)}<span>${tot.N ? e(T.leftN(tot.left)) : ''}</span></div>${mks}
         <details class="rv-dd"${nav._open ? ' open' : ''}><summary class="rv-fam">${e(label)}</summary><div class="rv-tree">${body}</div></details>`;
       if (nav._h !== html) {
-        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'bu', 'fold', 'pick', 'mk'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
+        const f = document.activeElement, fk = f && nav.contains(f) ? ['g', 'bu', 'fold', 'pick', 'mk', 'mkc'].map((x) => f.dataset[x] != null && `[data-${x}="${CSS.escape(f.dataset[x])}"]`).find(Boolean) : null;
         nav._h = html; nav.innerHTML = html;
         nav.querySelectorAll('input[data-mixed="1"]').forEach((c) => { c.indeterminate = true; });
         if (fk) { const n = nav.querySelector(fk); if (n) n.focus(); }   // 다시 그려도 키보드 포커스는 같은 자리
       }
-      const ttl = `<b>${e(label)}</b>${tot.N ? `<span>${e(T.leftOf(tot.left, tot.N))}</span>` : ''}`, tt = byId('rvTtl'); if (tt._h !== ttl) { tt._h = ttl; tt.innerHTML = ttl; }
+      const ttl = `<b>${e([mkL, sel || !mkL ? label : ''].filter(Boolean).join(' · '))}</b>${tot.N ? `<span>${e(T.leftOf(tot.left, tot.N))}</span>` : ''}`, tt = byId('rvTtl'); if (tt._h !== ttl) { tt._h = ttl; tt.innerHTML = ttl; }
     }
     // 넓은 화면은 목록이 늘 펼쳐져 있고, 좁은 화면은 펼침 상자 (처음은 닫힘)
     const wide = matchMedia('(min-width: 761px)');
@@ -726,7 +757,9 @@
       if (wide.matches && !d.open) { d.open = true; return; }
       ev.currentTarget._open = d.open; paint();
     }, true);
+    const setMk = (a) => { BulkNav.patch({ mk: a.length && a.length < combosIn(k.ctx().units).length ? a.join(',') : null }, false); paint(); };
     byId('rvNav').addEventListener('change', (ev) => {
+      if (ev.target.dataset.mkc) { const s = new Set(filterOf().mk || []); if (ev.target.checked) s.add(ev.target.dataset.mkc); else s.delete(ev.target.dataset.mkc); setMk([...s]); return; }
       const c = ev.target, cur = filterOf().sel, sel = new Set(cur || []);
       if (c.dataset.g != null) { if (c.checked) sel.add(c.dataset.g); else sel.delete(c.dataset.g); }
       else if (c.dataset.bu != null) { const b = navTree.find((x) => x.dv === c.dataset.bu); if (!b) return; const all = b.groups.every((g) => sel.has(g.gid)); b.groups.forEach((g) => (all ? sel.delete(g.gid) : sel.add(g.gid))); }
@@ -735,7 +768,7 @@
     });
     byId('rvNav').addEventListener('click', (ev) => {
       const m = ev.target.closest('[data-mk]'), ad = ev.target.closest('[data-add]');
-      if (m) { BulkNav.patch({ mk: filterOf().mk === m.dataset.mk ? null : m.dataset.mk }, false); paint(); return; }
+      if (m) { const c = m.dataset.mk, cur = filterOf().mk; setMk(!c || (cur && cur.size === 1 && cur.has(c)) ? [] : [c]); return; }
       if (ad) { const p = new URLSearchParams(location.search), q = new URLSearchParams(); for (const x of KEEP) if (p.has(x)) q.set(x, p.get(x)); q.set('channel', 'all'); q.set('corp', String(k.ctx().job.country || '')); q.set('check', '1'); q.set('add', k.ctx().job.id); location.assign(location.pathname + '?' + q); return; }
       const f = ev.target.closest('[data-fold]');
       if (f) { const dv = f.dataset.fold; if (folded.has(dv)) folded.delete(dv); else folded.add(dv); paint(); return; }
@@ -768,7 +801,7 @@
     });
     // 칸을 누르면 하나씩 보기 (지금 필터의 제품들 안에서, 그 제품부터)
     const openOne = (key) => {
-      if (grp()) k.prefer(filterOf().mk);   // 보던 마켓플레이스의 PDP 부터
+      if (grp()) k.prefer('');   // 확인할 것이 있는 마켓플레이스의 PDP 부터
       const pick = visible(); if (!pick.length) return;
       const at = Math.max(0, pick.findIndex((u) => k.ukey(u) === key));
       R.alive = false; C.push = true; k.viewer(core, 'all', at, 'review', pick);
@@ -780,7 +813,7 @@
     grid.addEventListener('keydown', (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList.contains('gd-pdp')) { ev.preventDefault(); openOne(ev.target.closest('.rv-it')._k); } });
     // 일괄: 고른 것 중 할 수 있는 것만 (승인: 준비됨 · 막는 문제 없음 · 삭제 안 됨) — 나머지는 건너뜀 수로
     el.querySelectorAll('[data-b]').forEach((b) => { b.onclick = async () => {
-      const F3 = filterOf(), rowsOf = (u, a) => k.rowsFor(u, a, F3.mk ? [F3.mk] : null);   // 마켓플레이스 하나만 보는 중이면 그곳만 (통합)
+      const rowsOf = (u, a) => k.rowsFor(u, a, null);
       const action = b.dataset.b, elig = paint(), us = elig[action].filter((u) => rowsOf(u, action).length), skipped = sel.size - us.length;
       if (!us.length) return;
       const out = grp() && action === 'ok' ? [...sel].map((x) => unitOf.get(x)).filter((u) => u && canApprove(u) && k.unseen(u).length).length : 0;   // 먼저 열어 볼 것

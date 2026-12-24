@@ -83,7 +83,7 @@ test('Review: URL state, filters, bulk select, one by one, share link scope', { 
   // 일괄 승인: 바로 (체크리스트는 Review complete 에서 한 번 — 2026-12-08)
   await pg.click('[data-b="ok"]');
   await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === '8 approved');
-  assert.equal(await pg.locator('.rv-it.rv-approved .gd-st').first().textContent(), 'Approved');
+  assert.equal(await pg.locator('.rv-it.rv-approved .rv-st').first().textContent(), 'Approved');
   assert.equal(await pg.locator('#rvF [data-ck]').count(), 0, 'no "No check record" chip');
   assert.equal(await chip('approved'), '9');
   assert.equal(await chip('pending'), '0');
@@ -549,7 +549,7 @@ test('one by one: LG.com and As is description popups, checklist once at Review 
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   await pg.waitForSelector('#rv .rv-it', { state: 'attached' });
   assert.equal(await pg.locator('#rvF [data-ck]').count(), 0);
-  assert.ok(!(await pg.locator('.rv-it .gd-st').allTextContents()).some((x) => /check record/i.test(x)));
+  assert.ok(!(await pg.locator('.rv-it .rv-mks').allTextContents()).some((x) => /check record/i.test(x)));
   await finalFlow(pg, base, info.job, `${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
   assert.deepEqual(errors, []);
 });
