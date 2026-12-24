@@ -124,6 +124,9 @@ async function main() {
     const row = i + 2;
     const lgUrl = `https://www.lg.com/th/${cat}/${model.toLowerCase()}/`;
     fs.writeFileSync(path.join(OUT, slug, 'source.json'), JSON.stringify({ url: lgUrl, crawled_at: 1764600000 }));
+    // FIXTURE_TAX=1 (2026-12-24): LG.com 분류가 있는 크롤 — 세탁기 셋: 드럼 · 트윈텁 · 분류 없는 예전 크롤(다른 메뉴), TV: OLED · 세부 없음
+    if (process.env.FIXTURE_TAX === '1') { const nth = j.items.filter((x) => x.url.includes(`/${cat}/`)).length, c = /^washers/.test(cat) ? [['HS', 'Appliance', 'Washer & Dryer', 'Front Loading Washing Machine'], ['HS', 'Appliance', 'Washer & Dryer', 'Twin Tub']][nth] : /^tvs/.test(cat) ? [['MS', 'TV/Audio/Video', 'TV', 'OLED evo'], ['MS', 'TV/Audio/Video', 'TV']][nth] : null;
+      if (c) fs.writeFileSync(path.join(OUT, slug, 'product.json'), JSON.stringify({ url: lgUrl, category: c })); }
     // LG.com 과 비교 (2026-12-02): 앞 두 제품만 비교 준비가 된 것처럼 (합성 lg.com 캡처 · USP 이름 · 카피 차이). 나머지는 캡처 없음 → LG.com 페이지로
     if (i < 2) {
       const n0 = 6 + (i % 4), sl = Array.from({ length: n0 }, (_, k) => ({ src: `/fixture/pdp.svg?m=${encodeURIComponent(model)}&i=${k + 1}&n=${n0}&h=${(i * 37) % 360}`, w: 860, h: 1100 }));

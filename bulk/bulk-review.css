@@ -173,7 +173,7 @@
 .rv-body { flex: 1; min-height: 0; display: flex; gap: 24px; width: 100%; max-width: 1680px; margin: 0 auto; padding-inline: 24px; box-sizing: border-box; }
 .rv-body .gd-list { flex: 1; min-width: 0; }
 .rv-body .gd-grid { padding-inline: 0; max-width: none; }
-.rv-nav { flex: none; width: 320px; align-self: flex-start; max-height: calc(100% - 16px); overflow-y: auto; box-sizing: border-box; }
+.rv-nav { flex: none; width: 360px; align-self: flex-start; max-height: calc(100% - 16px); overflow-y: auto; box-sizing: border-box; }
 .rv-navhd .rv-big { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .rv-nav .rv-pb { display: flex; margin: 0; } .rv-nav .rv-pb i { border-radius: 0; flex: none; }
 .rv-pb .rv-pa { background: var(--clia-ok); } .rv-pb .rv-pc { background: var(--clia-warn); } .rv-pb .rv-pr { background: var(--clia-gray-500); }
@@ -183,7 +183,11 @@
 .rv-tr { display: grid; grid-template-columns: 16px 16px minmax(0, 1fr) 64px 56px; column-gap: 8px; align-items: center; min-height: 32px; font-size: 14px; color: var(--clia-gray-700); }
 .rv-tr > input[type=checkbox] { margin: 0; width: 14px; height: 14px; accent-color: var(--clia-gray-900); cursor: pointer; }
 .rv-bur > input { grid-column: 1; } .rv-gr > input { grid-column: 2; }
-.rv-bur > .rv-nmc, .rv-all > .rv-nm { grid-column: 2 / 4; } .rv-gr > .rv-nm { grid-column: 3; }
+.rv-bur > .rv-nmc, .rv-all > .rv-nm { grid-column: 2 / 4; } .rv-gr > .rv-nm, .rv-gr > .rv-nmc { grid-column: 3; }
+/* 세부 줄 (2026-12-24, LG.com 분류): 제품군보다 한 칸 안. 긴 이름은 자르지 않고 줄을 바꾼다 · 숫자 · 막대는 같은 세로선 */
+.rv-tr.rv-ty { grid-template-columns: 16px 16px 16px minmax(0, 1fr) 64px 56px; font-size: 13px; }
+.rv-ty > input { grid-column: 3; } .rv-ty > .rv-nm { grid-column: 4; } .rv-tr.rv-ty > .rv-nl { grid-column: 5; } .rv-tr.rv-ty > .rv-pb { grid-column: 6; }
+.rv-gr .rv-nm, .rv-ty .rv-nm { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; padding: 3px 0; }
 .rv-nmc { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .rv-nm { min-width: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: start; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rv-nm:hover { text-decoration: underline; }
@@ -193,9 +197,10 @@
 .rv-tr > .rv-pb { grid-column: 5; }
 .rv-done { opacity: .45; } .rv-done .rv-nl { color: var(--clia-ok); }
 .rv-bu { border-top: 1px solid var(--clia-gray-200); padding: 4px 0; }
-.rv-bu.closed .rv-gr { display: none; }
+.rv-bu.closed .rv-gr, .rv-bu.closed .rv-ty { display: none; }
 .rv-nmc .ck-fold { width: 24px; height: 24px; }
 .rv-bu.closed .ck-fold svg { transform: rotate(-90deg); } [dir="rtl"] .rv-bu.closed .ck-fold svg { transform: rotate(90deg); }
+.rv-nmc .ck-fold.shut svg { transform: rotate(-90deg); } [dir="rtl"] .rv-nmc .ck-fold.shut svg { transform: rotate(90deg); }
 .rv-ttl { border-bottom: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0 10px; }
 
 @media (max-width: 760px) {
@@ -214,7 +219,7 @@
   .rv-dd > summary::after { content: ''; width: 8px; height: 8px; margin-inline-start: 12px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg) translateY(-2px); }
   .rv-dd[open] > summary::after { transform: rotate(-135deg); }
   .rv-tree { padding-top: 0; }
-  .rv-bu.closed .rv-gr { display: grid; } .rv-nmc .ck-fold { display: none; }
+  .rv-bu.closed .rv-gr, .rv-bu.closed .rv-ty { display: grid; } .rv-bur .ck-fold { display: none; }
   .rv-body .gd-grid, .rv-ttl { padding-inline: 16px; }
 }
 @media (max-width: 560px) {

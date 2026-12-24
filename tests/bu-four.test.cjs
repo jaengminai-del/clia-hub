@@ -14,6 +14,7 @@ const CASES = [
   ['Audio', 'Soundbar', 'https://www.lg.com/th/speakers/home-theater-soundbar/s95tr/', 'MS', 'Audio'],
   ['Fridge', '', 'https://www.lg.com/th/refrigerators/gc-b257kghw/', 'HS', 'Fridge'],
   ['Air', '', 'https://www.lg.com/th/air-conditioners/ixy24a/', 'ES', 'AC'],
+  ['Washer', 'Top Load Washing Machine', 'https://www.lg.com/th/laundry/top-load-washing-machine/tv2521dv7b/', 'HS', 'Washer'],   // 모델명이 TV 로 시작하는 세탁기 (2026-12-24)
 ];
 
 test('bulk server: monitors, laptops and projectors are IT; TV and audio stay MS', () => {

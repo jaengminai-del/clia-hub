@@ -2536,7 +2536,7 @@ Each H3 is designed to maximize LLM adoption of specific phrasing:
 // 사업부 구분 (2026-11-12): MS = TV·오디오·모니터·노트북 등 IT / HS = 냉장고·세탁기·건조기·청소기·식기세척기·조리 등 생활가전
 //   (예전 'HA' = 지금의 HS) / ES = 에어컨·공기청정기·제습기 등 에어솔루션. 제품 데이터의 dv 값과 관계없이 카테고리·URL 로 다시 정한다.
 const DIV_ES=/(^|[^a-z])(aircon|air[-_ ]?condition\w*|air[-_ ]?purif\w*|puricare|dehumid\w*|air[-_ ]?solution\w*|air[-_ ]?care|klima\w*|luftreiniger|luftentfeuchter|condicionado|purificador)([^a-z]|$)/i;
-const DIV_MS=/(^|[^a-z])(tvs?|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free)([^a-z]|$)/i;
+const DIV_MS=/(^|[^a-z])(tvs?(?![0-9])|oled|qned|nanocell|stanbyme|lifestyle[-_ ]?(tvs|screens|ekranlar)|audio|soundbars?|sound[-_ ]?suite|speakers?|lautsprecher|xboom|xboombuds|earbuds|kopfhoerer|headphones?|tone[-_ ]?free)([^a-z]|$)/i;   // 'tv2521dv7b' 처럼 숫자가 붙은 것은 모델명 — 세탁기가 MS 로 갔다 (2026-12-24)
 const DIV_IT=/(^|[^a-z])(monitors?|monitore|laptops?|gram|notebooks?|it[-_ ]?products?|projectors?|beamer|cinebeam)([^a-z]|$)/i;   // 2026-12-09: BU 는 MS · IT · HS · ES — 모니터·노트북·프로젝터 = IT
 function divOf(p){
   const k=[p.cat,p.sub,(p.url||'').replace(/^https?:\/\/[^/]+/,'')].join(' ');

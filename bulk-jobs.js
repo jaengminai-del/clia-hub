@@ -441,7 +441,10 @@ function groupOf(it) {
     if (groupCache.size > 5000) groupCache.clear();
     groupCache.set(url, c ? { dv: c.dv, grp: c.grp } : { dv: '', grp: 'Other' });
   }
-  return groupCache.get(url);
+  // LG.com 분류를 알면 그것으로 (2026-12-24, lg-taxonomy.js): tax = [제품군, 세부]. 본부가 주소 규칙과 다르면 LG.com 이 맞다
+  const c = groupCache.get(url), x = require('./lg-taxonomy').of(url, c.dv, c.grp);
+  if (!x) return c;
+  return x.dv === c.dv ? { ...c, tax: x.tax } : { dv: x.dv, grp: catalog.grpOf({ dv: x.dv, cat: x.tax.join(' '), sub: '', url: '' }), tax: x.tax };
 }
 function jobView(j) {
   const done = j.status !== 'running' && j.status !== 'queued';
