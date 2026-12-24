@@ -147,7 +147,7 @@
       return f;
     }
     /** 문서의 섹션들 — shared/pdp-missing.js blocks 와 같은 차례 (갤러리처럼 .lg-container 밖에 있는 것도, 섹션 안의 섹션은 빼고). ms: 끼워 보이는 것도 */
-    const secs = (f, ms) => [...f.ifr.contentDocument.getElementById('slice-root').querySelectorAll('section')].filter((n) => (ms || !n.dataset.ms) && !n.parentElement.closest('section'));
+    const secs = (f, ms) => [...f.ifr.contentDocument.getElementById('slice-root').querySelectorAll('section')].filter((n) => (ms || (!n.dataset.ms && !n.dataset.gone)) && !n.parentElement.closest('section'));
     const own = (f, id) => f.ifr.contentDocument.querySelector(`[data-clia-add="${id}"]:not([data-ms])`);
     /** 자리가 바뀌는 섹션들을 미끄러지게: 바꾸기 전 자리를 재고 → 바꾸고 → 그 차이에서 0 으로 */
     function glide(f, change) {
@@ -348,9 +348,10 @@
       const f = await toLive(card, row), n = f && own(f, id), html = n && M().remove(f.doc.html, id);
       if (!n || html === f.doc.html) return false;
       setDoc(f, html); card._live.gone.add(id); box.dataset.k = '';
+      n.dataset.gone = '1'; sending = false;   // 사라지는 동안에도 다음 것을 누를 수 있다
       save(() => o.api(`${o.base}/missing`, { row, by, undo: id })); o.toast(T.undone);   // 먼저 줄을 세운다 — 그래야 사라지는 동안 카드가 새 그림으로 바뀌지 않는다 (holds)
       if (!calm() && n.animate) { n.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }); await new Promise((ok) => setTimeout(ok, 120)); }   // .finished 는 문서가 사라지면 끝나지 않는다
-      if (card === o.card() && card._live) glide(f, () => { n.remove(); marks(); panel(); liveDraw(card); });
+      if (card === o.card() && card._live) glide(f, () => { n.remove(); marks(); panel(); if (c && c.card === card) frame(); else liveDraw(card); }); else n.remove();
       return true;
     }
     async function act(m) {
@@ -394,7 +395,7 @@
     }
     async function undo(row, id) {
       if (!row) return; sending = true;
-      try { const by = await o.who(); if (by == null) { sending = false; return; } if (await undoNow(row, id, by)) { sending = false; return; } await line; await o.api(`${o.base}/missing`, { row, by, undo: id }); sending = false; box.dataset.k = ''; await o.reload(); o.toast(T.undone); } catch (x) { fail(x); }
+      try { const by = await o.who(); if (by == null) { sending = false; return; } if (await undoNow(row, id, by)) return; await line; await o.api(`${o.base}/missing`, { row, by, undo: id }); sending = false; box.dataset.k = ''; await o.reload(); o.toast(T.undone); } catch (x) { fail(x); }
     }
     /** 막 넣은 것이 그려지면 그 자리로 — 위 그림이 다 와야 자리가 맞는다. 카드가 첫 문제로 내려가는 것(bulk-check.js seek, 560ms) 뒤에 */
     function toFresh() {
