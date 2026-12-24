@@ -104,9 +104,9 @@ const TX={
    feature:'ميزة',feature_summary:'ملخص الميزات',comparison:'مقارنة',spec:'المواصفات',size_lineup:'المقاسات',howto:'طريقة الاستخدام',review_ugc:'تقييم',brand_trust:'ثقة العلامة',certification:'شهادة · ملصق',other:'أخرى'}},
 };
 // 샵인샵 세로 보기 문구
-const TX2={en:{sync:'Scroll together',expand:'Expand',collapse:'Collapse',countries:'{n} countries'},ko:{sync:'같이 스크롤',expand:'펼치기',collapse:'접기',countries:'{n}개국'},
-  th:{sync:'เลื่อนพร้อมกัน',expand:'ขยาย',collapse:'ย่อ',countries:'{n} ประเทศ'},de:{sync:'Gemeinsam scrollen',expand:'Aufklappen',collapse:'Zuklappen',countries:'{n} Länder'},
-  ar:{sync:'تمرير معًا',expand:'توسيع',collapse:'طي',countries:'{n} دول'}};
+const TX2={en:{sync:'Scroll together',expand:'Expand',collapse:'Collapse',showMore:'Show more',countries:'{n} countries'},ko:{sync:'같이 스크롤',expand:'펼치기',collapse:'접기',showMore:'더 보기',countries:'{n}개국'},
+  th:{sync:'เลื่อนพร้อมกัน',expand:'ขยาย',collapse:'ย่อ',showMore:'ดูเพิ่มเติม',countries:'{n} ประเทศ'},de:{sync:'Gemeinsam scrollen',expand:'Aufklappen',collapse:'Zuklappen',showMore:'Mehr anzeigen',countries:'{n} Länder'},
+  ar:{sync:'تمرير معًا',expand:'توسيع',collapse:'طي',showMore:'عرض المزيد',countries:'{n} دول'}};
 // 갤러리 영상 문구
 const TX3={en:{play:'Play video',frames:'Video scenes'},ko:{play:'영상 재생',frames:'영상 장면'},th:{play:'เล่นวิดีโอ',frames:'ฉากในวิดีโอ'},de:{play:'Video abspielen',frames:'Videoszenen'},ar:{play:'تشغيل الفيديو',frames:'مشاهد الفيديو'}};
 // 인사이트 카드: 줄 라벨 · 앞세우는 것
@@ -143,6 +143,9 @@ const tt=t=>FAM[t]?t:'other',tl=t=>TT.t[tt(t)],tc=t=>'cp-c-'+tt(t);
 const BUS0=['ALL','MS','IT','HS','ES'],AREAS=['g','d','s'];
 let DB={items:[],insights:{},patterns:[]},items=[],byId={},PS=[];
 const S={bu:BUS0.includes(qs.get('bu'))?qs.get('bu'):'ALL',q:'',mk:'',brand:'',date:'',area:AREAS.includes(qs.get('area'))?qs.get('area'):'g',type:'',level:'image',scope:'',wt:'',sb:'',vmode:'f',sync:true,icc:'',ibr:'',why:''};const OPEN=new Set();
+// 목록 · 반복 콘텐츠는 나눠서 그린다 (2026-12-24 — 한 번에 다 그려 화면이 무거웠다). 필터를 바꾸면 처음 수로
+const STEP={list:12,pats:24},SHOW={...STEP};let SHOWK='';
+const moreBtn=(k,n)=>n>SHOW[k]?'<button type="button" class="clia-btn cp-more" data-show="'+k+'">'+esc(TT.showMore)+' · '+N(n-SHOW[k])+'</button>':'';
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fill=(s,o)=>String(s).replace(/\{(\w+)\}/g,(m,k)=>o[k]??m);
 const nf=new Intl.NumberFormat(L==='ar'?'ar-u-nu-latn':L),N=n=>nf.format(n);
@@ -274,6 +277,7 @@ function renderIssue(){const I=(DB.insights||{}).issue,E=$('iss');if(!I||typeof 
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
 document.addEventListener('error',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('cp-sk'))t.classList.add('ok')},true);
 function render(){
+ const sk=JSON.stringify([S.bu,S.q,S.mk,S.brand,S.date,S.area,S.type,S.level,S.scope,S.why]);if(sk!==SHOWK){SHOWK=sk;Object.assign(SHOW,STEP);}
  renderIssue();
  // 1 BU 탭 (PDP 수)
  $('tabs').innerHTML=BUS0.map(b=>'<button class="tab'+(S.bu===b?' on':'')+'" data-bu="'+b+'" role="tab" aria-selected="'+(S.bu===b)+'">'+(b==='ALL'?esc(TT.all):b)+'<b>'+N(items.filter(i=>!isStore(i)&&(b==='ALL'||i.bu===b)).length)+'</b></button>').join('');
@@ -381,9 +385,9 @@ function render(){
  $('patH').textContent=TT.pat+' '+N(PS.length);
  const posSum=p=>{const g={};p.mem.forEach(m=>{const x=shotOf(m),pp=m.pos||x.p;(g[m.w]=g[m.w]||{})[pp]=(g[m.w][pp]||0)+1});
   return Object.entries(g).map(([w,o])=>esc(wLab(w))+' '+Object.entries(o).sort((a,c)=>c[1]-a[1]||a[0]-c[0]).slice(0,4).map(([pp,n])=>esc(posTxt(pp))+(n>1?' ×'+n:'')).join(' · ')).join(' / ')};
- $('pats').innerHTML=PS.slice(0,80).map((p,pi)=>{const first=shotOf(p.mem[0]),pl=new Set(p.mem.map(m=>m.id)).size,mk=[...new Set(p.mem.map(m=>byId[m.id].mk))],br=[...new Set(p.mem.map(m=>byId[m.id].brand))];
+ $('pats').innerHTML=PS.slice(0,SHOW.pats).map((p,pi)=>{const first=shotOf(p.mem[0]),pl=new Set(p.mem.map(m=>m.id)).size,mk=[...new Set(p.mem.map(m=>byId[m.id].mk))],br=[...new Set(p.mem.map(m=>byId[m.id].brand))];
   const ds=[...new Set(p.mem.map(m=>byId[m.id].at).filter(Boolean))].sort(),lg=p.mem.some(m=>byId[m.id].bg==='lg');
-  return '<button type="button" class="cp-pat'+(lg?' lg':'')+'" data-p="'+pi+'"><span class="rep'+shape(first)+'">'+img(first)+'</span><span class="bd"><span class="big">'+esc(fill(TT.places,{p:N(pl),n:N(p.mem.length)}))+'</span><span class="lb">'+esc(p.l)+'</span><span class="sub"><span class="clia-st clia-st-off">'+esc(br.join(' · '))+'</span><span class="clia-st clia-st-pend">'+esc(SCL[scK(p)]||p.scope)+'</span><span class="clia-st cp-tint-'+FAM[tt(p.t)]+'">'+esc(tl(p.t))+'</span></span><span class="cp-foot cp-foot-0">'+posSum(p)+'</span><span class="cp-foot cp-foot-0"><bdi>'+esc(mk.join(' · '))+'</bdi>'+(ds.length?' · '+span(ds):'')+'</span><span class="mini">'+p.mem.slice(1,9).map(m=>img(shotOf(m))).join('')+'</span></span></button>'}).join('')||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
+  return '<button type="button" class="cp-pat'+(lg?' lg':'')+'" data-p="'+pi+'"><span class="rep'+shape(first)+'">'+img(first)+'</span><span class="bd"><span class="big">'+esc(fill(TT.places,{p:N(pl),n:N(p.mem.length)}))+'</span><span class="lb">'+esc(p.l)+'</span><span class="sub"><span class="clia-st clia-st-off">'+esc(br.join(' · '))+'</span><span class="clia-st clia-st-pend">'+esc(SCL[scK(p)]||p.scope)+'</span><span class="clia-st cp-tint-'+FAM[tt(p.t)]+'">'+esc(tl(p.t))+'</span></span><span class="cp-foot cp-foot-0">'+posSum(p)+'</span><span class="cp-foot cp-foot-0"><bdi>'+esc(mk.join(' · '))+'</bdi>'+(ds.length?' · '+span(ds):'')+'</span><span class="mini">'+p.mem.slice(1,9).map(m=>img(shotOf(m))).join('')+'</span></span></button>'}).join('')+moreBtn('pats',PS.length)||'<span class="cp-foot">'+esc(TT.nothing)+'</span>';
  $('pats').querySelectorAll('[data-p]').forEach(e=>e.onclick=()=>openPat(PS[+e.dataset.p]));
  // 9 유형별 비주얼 — 제품컷 · 기타 · 기능 · 영상 빼고. 위 유형 분포에서 골랐으면 그 유형만
  const wTypes=tOrd.filter(t=>!['product_shot','other','feature','video'].includes(t));
@@ -399,20 +403,23 @@ function render(){
  const LI=S.type?AI.filter(i=>arr(i,A).some(okT)):AI;
  $('listH').textContent=fill(TT.list[A],{n:N(LI.length)});
  const row=(lab,a,w,i)=>'<div class="cp-row"><span>'+esc(lab)+' '+N(a.length)+'</span><div class="cp-strip'+(w==='s'||w==='f'?' wide':'')+'">'+a.map((x,k)=>th(i,w,k,x)).join('')+'</div></div>';
- $('list').innerHTML=!LI.length?'<div class="empty cp-empty">'+esc(TT.none)+'</div>':LI.map(i=>{
+ $('list').innerHTML=!LI.length?'<div class="empty cp-empty">'+esc(TT.none)+'</div>':LI.slice(0,SHOW.list).map(i=>{
   const meta=[i.price,i.reviews!=null?TT.reviews+' '+N(i.reviews):'',i.sold,i.at].filter(Boolean).map(esc).join(' · ');
   const hd='<div class="cp-pdp-hd"><b>'+esc(i.brand)+' '+esc(i.model||'')+'</b>'+whyB(i)+(i.bu?'<span class="clia-st clia-st-off">'+esc(i.bu)+(i.grp?' · '+esc(i.grp):'')+'</span>':'')+'<span class="clia-st clia-st-pend"><bdi>'+esc(i.mk)+'</bdi></span>'+(i.bg==='lg'?'<span class="clia-st clia-st-warn">LG</span>':'<span class="clia-st clia-st-pend">'+esc(TT.bg[i.bg]||i.bg||'')+'</span>')+(i.campaign?'<span class="clia-st clia-st-warn">'+esc(i.campaign)+'</span>':'')
    +'<span class="sp"></span><span class="num"><bdi>'+meta+'</bdi></span>'+(i.url?'<a class="clia-btn" href="'+esc(i.url)+'" target="_blank" rel="noopener noreferrer">'+esc(isStore(i)?TT.openS:TT.open)+'</a>':'')+'</div>';
   const body=isStore(i)?'<div class="cp-vprev'+(OPEN.has(i.id)?' open':'')+'"><div class="cp-vs">'+stack(i,S.vmode==='f'&&i.f.length?'f':'s',commonOf(i.brand,aIds).m)+'</div></div><button type="button" class="clia-btn cp-more" data-more="'+esc(i.id)+'">'+esc(OPEN.has(i.id)?TT.collapse:TT.expand)+'</button>'
    :(i.title?'<div class="cp-ttl">'+esc(i.title)+'</div>':'')+row(TT.gal,i.g,'g',i)+(i.d.length?row(TT.desc,i.d,'d',i):'<div class="cp-row"><span>'+esc(TT.desc)+' 0</span><div class="cp-foot cp-foot-in">'+esc(i.df.chars?fill(TT.text,{n:N(i.df.chars)}):TT.empty)+'</div></div>');
-  return '<div class="cp-pdp'+(i.bg==='lg'?' lg':'')+'" id="c-'+esc(i.id)+'">'+hd+body+(i.notes?'<div class="cp-note">'+esc(i.notes)+'</div>':'')+(i.seller?'<div class="cp-foot">'+esc(i.seller)+'</div>':'')+'</div>'}).join('');
+  return '<div class="cp-pdp'+(i.bg==='lg'?' lg':'')+'" id="c-'+esc(i.id)+'">'+hd+body+(i.notes?'<div class="cp-note">'+esc(i.notes)+'</div>':'')+(i.seller?'<div class="cp-foot">'+esc(i.seller)+'</div>':'')+'</div>'}).join('')+moreBtn('list',LI.length);
+ LIST=LI;document.querySelectorAll('[data-show]').forEach(e=>e.onclick=()=>{const k=e.dataset.show;SHOW[k]+=STEP[k]*2;render()});
  document.querySelectorAll('.cp-card [data-go]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.go)});
  document.querySelectorAll('.cp-card .cp-th[data-im], .cp-card .cp-vm[data-im], .cp-card .cp-vf[data-im], .cp-card .cp-rl[data-im]').forEach(e=>e.onclick=()=>openIm(e.dataset.im));
  document.querySelectorAll('[data-more]').forEach(e=>e.onclick=()=>{const id=e.dataset.more,o=!OPEN.has(id);o?OPEN.add(id):OPEN.delete(id);e.previousElementSibling.classList.toggle('open',o);e.textContent=o?TT.collapse:TT.expand});
 }
 // 목록의 그 PDP · 스토어로 — 영역이 다르면 영역부터 바꾼다
+let LIST=[];
 function go(id){const it=byId[id];if(!it)return;const a=isStore(it)?'s':(S.area==='s'?'g':S.area);
  if(S.area!==a||S.type||!base().includes(it)){S.area=a;S.type='';if(!base().includes(it)){S.q=S.mk=S.brand=S.date=S.why='';$('q').value='';}if(S.bu!=='ALL'&&!inBu().includes(it))S.bu='ALL';render()}
+ const at=LIST.findIndex(i=>i.id===id);if(at>=SHOW.list){SHOW.list=at+1;render()}
  const e=$('c-'+id);if(e)e.scrollIntoView({behavior:'smooth',block:'start'});}
 // 모달: 늘 원본(full) — 실패하면 썸네일
 const bigImg=x=>'<img class="cp-lb-img" src="'+esc(x.f||x.th)+'" data-th="'+esc(x.th||'')+'" alt="'+esc(x.l||'')+'">';
