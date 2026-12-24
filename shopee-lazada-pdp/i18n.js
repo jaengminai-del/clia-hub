@@ -46,6 +46,9 @@ CLIA_I18N.init({
   'Done editing': { de: 'Bearbeiten beenden', th: 'แก้ไขเสร็จแล้ว', ar: 'إنهاء التعديل' },
   'This product has no feature section on LG.com, so only the specs are shown, as on LG.com.': { de: 'Dieses Produkt hat auf LG.com keinen Funktionsbereich, daher werden wie auf LG.com nur die technischen Daten gezeigt.', th: 'สินค้านี้ไม่มีส่วนฟีเจอร์บน LG.com จึงแสดงเฉพาะสเปกเหมือนบน LG.com', ar: 'لا يحتوي هذا المنتج على قسم ميزات في LG.com، لذا تُعرض المواصفات فقط كما في LG.com.', ko: '이 제품은 LG.com에 기능 섹션이 없어 LG.com처럼 스펙만 보여 줍니다.' },
   'Shopee only allows 12 images, and this one has {n}. Try removing a few sections with Edit.': { de: 'Shopee erlaubt nur 12 Bilder, hier sind es {n}. Entfernen Sie mit „Bearbeiten“ einfach ein paar Abschnitte.', th: 'Shopee ใส่รูปได้แค่ 12 รูป แต่ตอนนี้มี {n} รูป ลองกด "แก้ไข" แล้วลบบางส่วนออกดูนะ', ar: 'يسمح Shopee بـ 12 صورة فقط، وهنا {n} صورة. جرّب حذف بعض الأقسام عبر «تعديل».' },
+  // 크롤하지 않은 제품을 열었을 때 (2026-12-24)
+  'This product has not been crawled yet.': { de: 'Dieses Produkt wurde noch nicht gecrawlt.', th: 'สินค้านี้ยังไม่ได้ครอว์ล', ar: 'لم يتم الزحف إلى هذا المنتج بعد.' },
+  'Crawl this product': { de: 'Produkt crawlen', th: 'ครอว์ลสินค้านี้', ar: 'الزحف إلى هذا المنتج' },
   // 내보내기 메뉴 (2026-11-24)
   '⬇ Export': { de: '⬇ Exportieren', th: '⬇ ส่งออก', ar: '⬇ تصدير' },
   'Export ▾': { de: 'Exportieren ▾', th: 'ส่งออก ▾', ar: 'تصدير ▾' },

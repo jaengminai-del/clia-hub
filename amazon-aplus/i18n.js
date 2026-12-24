@@ -7,6 +7,7 @@ CLIA_I18N.init({
   'Get your Amazon content ready in no time.': { de: 'Erstellen Sie Ihre Amazon-Inhalte im Handumdrehen.', th: 'เตรียมคอนเทนต์ Amazon ของคุณได้ในพริบตา', ar: 'جهّز محتوى Amazon الخاص بك في وقت قصير.' },
   'Create': { de: 'Erstellen', th: 'สร้าง', ar: 'إنشاء' },
   'Design your own content': { de: 'Eigene Inhalte gestalten', th: 'ออกแบบคอนเทนต์เอง', ar: 'صمّم محتواك بنفسك' },
+  'This product has not been crawled yet. Press Create to crawl it.': { de: 'Dieses Produkt wurde noch nicht gecrawlt. Klicken Sie auf „Erstellen“, um es zu crawlen.', th: 'สินค้านี้ยังไม่ได้ครอว์ล กด "สร้าง" เพื่อครอว์ล', ar: 'لم يتم الزحف إلى هذا المنتج بعد. اضغط على "إنشاء" لبدء الزحف.' },
   'Crawling LG.com page... (30–60s)': { de: 'LG.com-Seite wird gecrawlt... (30–60 s)', th: 'กำลังครอว์ลหน้า LG.com... (30–60 วินาที)', ar: 'جارٍ الزحف إلى صفحة LG.com... (30–60 ث)' },
   'Crawling via CLIA Crawler API... (cached: instant, first run: ~1–3min)': { de: 'Crawlen über die CLIA-Crawler-API... (Cache: sofort, erster Lauf: ca. 1–3 Min.)', th: 'กำลังครอว์ลผ่าน CLIA Crawler API... (มีแคช: ทันที, ครั้งแรก: ~1–3 นาที)', ar: 'جارٍ الزحف عبر CLIA Crawler API... (المخزّن: فوري، أول تشغيل: ~1–3 دقائق)' },
   'Crawling via PCG agent... (cached: ~30s, first run: 2–4min)': { de: 'Crawlen über den PCG-Agenten... (Cache: ca. 30 s, erster Lauf: 2–4 Min.)', th: 'กำลังครอว์ลผ่าน PCG agent... (มีแคช: ~30 วินาที, ครั้งแรก: 2–4 นาที)', ar: 'جارٍ الزحف عبر وكيل PCG... (المخزّن: ~30 ث، أول تشغيل: 2–4 دقائق)' },

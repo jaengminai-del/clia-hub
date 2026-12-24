@@ -5398,7 +5398,9 @@ const APLUS_API = /^https?:$/.test(location.protocol) ? location.origin : 'http:
 const AMZ_LEGACY = new URLSearchParams(location.search).get('legacy') === '1';
 let _featuresFromServer = false;   // 지금 카드 목록이 서버(Python)에서 온 것인지 (모듈 생성도 서버로)
 
-async function analyzePDP() {
+// open: 허브에서 열기만 한 것 — 저장된 크롤만 읽고, 없으면 'none' (2026-12-24, 열기만 해도 크롤이 시작되지 않게)
+async function analyzePDP(open) {
+  open = open === true;
   const urlInput = document.getElementById('pdpUrlInput');
   const btn      = document.getElementById('btnGenerate');
   const status   = document.getElementById('pdpGenStatus');
@@ -5427,9 +5429,10 @@ async function analyzePDP() {
       const rv = await fetch(APLUS_API + '/api/pcg-vision', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, ...(open ? { cacheOnly: true } : {}) }),
         signal: AbortSignal.timeout(18 * 60 * 1000),
       });
+      if (open && rv.status === 404) { status.textContent = ''; return 'none'; }
       if (rv.ok) {
         const mir = await rv.json();
         if (mir.sections && mir.sections[0] && mir.sections[0].media !== undefined) {
@@ -6729,7 +6732,7 @@ let _userZoom = 1.0;          // user zoom multiplier (1.0 = Fit)
 let _zoomMode  = 'fit';        // 'fit' | '100' | 'custom'
 
 // ── Intro Create ────────────────────────────────────────────
-function introCreate() {
+function introCreate(open) {
   const input = document.getElementById('introUrlInput');
   const btn   = document.getElementById('btnIntroCreate');
   const status = document.getElementById('introStatus');
@@ -6743,15 +6746,19 @@ function introCreate() {
 
   // Hook into existing analyzePDP — but show progress in intro UI
   btn.disabled = true;
+  [...status.children].forEach((x) => { x.style.display = ''; });
   status.classList.add('visible');
   statusText.textContent = 'Crawling LG.com page... (30–60s)';
 
   // Wrap closeKwModal: when user confirms selection (via buildModulesFromKeywords),
   // _introDismissed will be flipped & intro fades out.
   // analyzePDP is reused as-is.
-  analyzePDP().finally(() => {
+  let none = false;
+  analyzePDP(open === true).then((x) => { none = x === 'none'; }).finally(() => {
     btn.disabled = false;
-    status.classList.remove('visible');
+    status.classList.toggle('visible', none);
+    [...status.children].forEach((x) => { if (x !== statusText) x.style.display = none ? 'none' : ''; });   // 기다리는 표시는 끈다
+    if (none) statusText.textContent = 'This product has not been crawled yet. Press Create to crawl it.';
   });
 }
 
@@ -7183,7 +7190,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const input = document.getElementById('introUrlInput');
   if (!url || !input) return;
   input.value = url;
-  setTimeout(introCreate, 0);
+  setTimeout(() => introCreate(true), 0);
 });
 </script>
 <script src="../shared/clia-i18n.js"></script>

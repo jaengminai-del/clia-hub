@@ -259,10 +259,23 @@ def _strip_placeholder(item: dict) -> dict:
     return out
 
 
+# LG.com 원문에 남은 CSV 식 따옴표: ""Prepare to Dry"" → "Prepare to Dry" · \\" → " (2026-12-24, WT1410NHEG 각주).
+#   짝이 맞는 것만 — 55"" 처럼 하나만 있는 것은 손대지 않는다. 크롤 결과(mirror)는 그대로 두고 그릴 때만
+_DOUBLED = re.compile(r'""(?=[^\s"])([^"\n]*[^\s"])""')
+
+
+def _quotes(v, key: str = ""):
+    if isinstance(v, str):
+        return v if key.endswith(("url", "img", "src", "href")) or '"' not in v else _DOUBLED.sub(r'"\1"', v.replace('\\"', '"'))
+    if isinstance(v, list):
+        return [_quotes(x, key) for x in v]
+    return {k: _quotes(x, k) for k, x in v.items()} if isinstance(v, dict) else v
+
+
 def build_blocks(mirror: dict, rules: dict) -> list:
     """mirror → 블록 목록 (화면 순서)."""
     skip_layouts = set(rules.get("skip_layouts") or [])
-    sections = [s for s in mirror.get("sections", []) if s.get("layout_type") not in skip_layouts]
+    sections = [_quotes(s) for s in mirror.get("sections", []) if s.get("layout_type") not in skip_layouts]
     # 표 없는 규격 영역(치수 도면만)에 남은 탭 이름('สรุป' 등)은 그리지 않는다 — 이미 크롤한 결과에도 적용
     sections = [dict(s, text="", text_roles=[]) if spec_tab_label_only(s) else s for s in sections]
     sections = [dict(_strip_placeholder(s), cards=[_strip_placeholder(c) for c in s["cards"]]) if s.get("cards")

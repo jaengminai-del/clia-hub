@@ -39,6 +39,7 @@ test('hub: delete · trash · crawl · builder tiles follow the role', { skip: !
     await p.waitForTimeout(400);
     out.tiles = await p.locator('.ch-main-row .ch-btn.ch-main').count() ? await p.locator('.ch-main-row .ch-btn.ch-main').first().isVisible() : false;
     out.geoErr = await p.locator('.geo-gen').count() ? await p.locator('.geo-gen').first().isVisible() : false;
+    out.geoBtn = await p.locator('.geo-gen button').count();
     await p.evaluate(() => openChannel('shopee', fltCorpRows()[0].id));
     out.builderOpen = await p.evaluate(() => document.getElementById('chbOverlay').classList.contains('show'));
     await p.evaluate(() => { const o = document.getElementById('chbOverlay'); if (o) o.classList.remove('show'); });
@@ -81,7 +82,8 @@ test('hub: delete · trash · crawl · builder tiles follow the role', { skip: !
     assert.equal(out.tiles, true, name + ': builder tiles');
     assert.equal(out.builderOpen, true, name + ': builder opens');
     assert.equal(out.pendBtn, true, name + ': crawl button');
-    assert.ok(out.calls.includes('geo'), name + ': GEO is requested as before');
+    assert.equal(out.calls.includes('geo'), false, name + ': choosing a product does not call GEO (2026-12-24)');
+    assert.equal(out.geoBtn, 1, name + ': GEO is made with the button');
     if (role === 'editor') {
       // 그래도 403 이 오면 (예: 다른 법인) 사람 말로 — 「HTTP 403」 · 「Crawl failed」 가 아니다
       await p.evaluate(() => crawlerRun('https://www.lg.com/th/x/').catch((e) => showCrawlError(e, '')));
