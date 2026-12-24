@@ -88,16 +88,14 @@
   /* 자리 (1200 기준): 기능 장 = 여백 90 · 사진 상자 1020×698 / 장점 · 행사 장 = 왼쪽 760 제품, 오른쪽 440 베이지 단 */
   const BOX = { x: 90, y: 412, w: 1020, h: 698, r: 15 }, COL = { x: 800, y: 50, w: 360, bottom: 1150 };
   const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return [c, c.getContext('2d', { willReadFrequently: true })]; };
-  /** 사진을 자르지 않고 상자에 넣는다. 납작한 사진은 상자 높이를 사진에 맞추고(아래 줄은 그대로), 좁은 사진의 옆은 뒤집어 흐리게 이어 붙인다. 밝은 바탕의 물건 사진은 그 바탕색으로 */
-  function fill(g, p) {
-    const flat = p.trimmed && !p.round, white = flat && Math.min(...p.base) > 240, m = flat && !white ? 48 : 0, e = p.trimmed ? p.px : 0, sw = p.w - e * 2, sh = p.h - e * 2, b = { ...BOX };
-    if (!flat || white) { b.h = Math.min(BOX.h, Math.round(b.w * sh / sw)); b.y = BOX.y + BOX.h - b.h; }
-    const k = Math.min((b.w - m * 2) / sw, (b.h - m * 2) / sh);
+  /** 상자 크기는 모든 장이 같다 (장혁님 2026-12-24). 사진은 많아야 8% 만 자르고 남는 자리는 사진을 뒤집어 흐리게 이어 붙인다. full = 사람이 고르면 꽉 채운다. 밝은 바탕의 물건 사진은 그 바탕색으로 통째로 */
+  function fill(g, p, full) {
+    const flat = p.trimmed && !p.round, white = flat && Math.min(...p.base) > 240, m = flat ? (white ? 28 : 48) : 0, e = p.trimmed ? p.px : 0, sw = p.w - e * 2, sh = p.h - e * 2, b = BOX, k0 = Math.min((b.w - m * 2) / sw, (b.h - m * 2) / sh), k = flat ? k0 : k0 * Math.min(full ? 99 : 1 / 0.92, Math.max(b.w / sw, b.h / sh) / k0);
     const [c, q] = sheet(sw * k, sh * k), w = c.width, h = c.height, x = Math.round((b.w - w) / 2), y = Math.round((b.h - h) / 2); q.imageSmoothingQuality = 'high';
     q.drawImage(p.img, p.x + e, p.y + e, sw, sh, 0, 0, w, h); if (p.round) corners(q, 0, 0, w, h, Math.ceil(p.round * k));
     g.save(); g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, b.r); g.clip(); g.translate(b.x, b.y);
     if (flat) { g.fillStyle = `rgb(${p.base})`; g.fillRect(0, 0, b.w, b.h); g.drawImage(p.img, x - (p.x + e) * k, y - (p.y + e) * k, p.img.naturalWidth * k, p.img.naturalHeight * k); }   // 그림자가 끊기지 않게 바탕까지 통째로
-    else if (x < 1 && y < 1) g.drawImage(c, 0, 0, b.w, b.h);
+    else if (x < 1 && y < 1) g.drawImage(c, x, y);
     else {
       const [t, u] = sheet(b.w, b.h);
       for (const [dx, dy] of [[0, 0], [0, -1], [0, 1], [-1, 0], [1, 0]]) { u.save(); u.translate(x + dx * w + (dx ? w : 0), y + dy * h + (dy ? h : 0)); u.scale(dx ? -1 : 1, dy ? -1 : 1); u.drawImage(c, 0, 0); u.restore(); }
@@ -106,6 +104,7 @@
       for (const [on, x0, y0, x1, y1] of [[y > 0, 0, 0, 0, F], [y > 0, 0, h, 0, h - F], [x > 0, 0, 0, F, 0], [x > 0, w, 0, w - F, 0]]) { if (!on) continue; const a = q.createLinearGradient(x0, y0, x1, y1); a.addColorStop(0, 'rgba(0,0,0,1)'); a.addColorStop(1, 'rgba(0,0,0,0)'); q.fillStyle = a; q.fillRect(0, 0, w, h); }
       g.drawImage(c, x, y);
     }
+    if (white) { g.beginPath(); g.roundRect(1, 1, b.w - 2, b.h - 2, b.r); g.lineWidth = 2; g.strokeStyle = '#E6E1D6'; g.stroke(); }   // 흰 바탕 사진도 상자가 보이게
     g.restore(); return k;
   }
   /** 제목 · 설명 (기능 장 위쪽) */
@@ -158,7 +157,7 @@
       const over = await head(g, 600, m.model), w = s.front ? 800 : 1040; if (!s.pics[0]) { box(g, 200, 330, 800, 700, 15, C.soft); return { over }; }
       return { over, scale: contain(g, await load(s.pics[0]), 600 - w / 2, 280, w, 800) };
     }
-    const u = s.view || s.pics[0]; let scale = null; if (u) scale = fill(g, await load(u)); else box(g, BOX.x, BOX.y, BOX.w, BOX.h, BOX.r, C.soft); return { scale, over: words(g, s, m) };
+    const u = s.view || s.pics[0]; let scale = null; if (u) scale = fill(g, await load(u), s.full); else box(g, BOX.x, BOX.y, BOX.w, BOX.h, BOX.r, C.soft); return { scale, over: words(g, s, m) };
   }
   /* 압축 없이 묶는 zip (JPEG 은 더 줄지 않는다) */
   const CRC = new Uint32Array(256).map((_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
