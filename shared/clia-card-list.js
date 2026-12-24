@@ -8,7 +8,6 @@
  *     · 카드 글자 클릭 → 미리보기에서 그 카드로 이동·강조
  *     · 제목 오른쪽 "전체 lg.com 컨텐츠 확인하기" → 크롤했던 lg.com 페이지 전체 캡처 팝업 (✕ 로 닫기)
  *     · 미리보기가 바뀌면(삭제·되돌리기·순서 변경) 목록도 자동 갱신
- *   CLIACardList.prefetch(url, apiBase) — 미리보기가 만들어질 때 전체 캡처를 미리 시작
  */
 (function () {
   const T = {
@@ -56,7 +55,10 @@
     const h = clone.querySelector('h1, h2, h3');
     const p = clone.querySelector('p');
     const v = card.querySelector('img[data-video-src]');
-    return { imgs, title: h ? h.textContent.trim() : '', body: p ? p.textContent.trim() : '', video: v ? v.getAttribute('data-video-src') : '' };
+    // 제목이 없는 카드: 그 카드의 첫 글 → 그림 설명 → 「이미지 · 영상 N장」 (2026-12-24 — 「(no title)」만 줄줄이 보였다)
+    const first = h && h.textContent.trim() ? h.textContent.trim() : [...clone.querySelectorAll('p, li, td, span, div')].filter((x) => !x.children.length).map((x) => x.textContent.trim()).find((x) => x.length > 1)
+      || [...card.querySelectorAll('img[alt]')].map((x) => x.alt.trim()).find((x) => x.length > 2 && !/\.(jpe?g|png|webp|gif)$/i.test(x)) || '';
+    return { imgs, title: first.slice(0, 120), body: p && p.textContent.trim() !== first ? p.textContent.trim() : '', video: v ? v.getAttribute('data-video-src') : '' };
   }
 
   // ── 팝업 공통 ───────────────────────────────────────────
@@ -283,11 +285,6 @@
     api('GET').then(handle).catch(fail);
   }
 
-  function prefetch(url, apiBase) {
-    if (!url || !/^https:\/\/(www\.)?lg\.com\//i.test(url)) return;
-    fetch(`${apiBase || ''}/api/v1/fullshot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) }).catch(() => {});
-  }
-
   // ── 목록 ─────────────────────────────────────────────────
   const mounted = new WeakMap();
   function mount(opts) {
@@ -344,7 +341,7 @@
         : `<div style="width:88px;height:66px;border-radius:8px;flex-shrink:0;background:#F2F2F2;display:flex;align-items:center;justify-content:center;color:#BBB;font-size:11px;">Text</div>`;
       item.innerHTML = `<span style="color:#B5B5B5;font-size:16px;flex-shrink:0;">⠿</span>${thumb}
         <div style="min-width:0;flex:1;">
-          <div style="font-weight:700;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span style="color:#999;font-weight:600;">${idx + 1}.</span> ${esc(info.title || t.untitled)}</div>
+          <div style="font-weight:700;color:#222;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span style="color:#999;font-weight:600;">${idx + 1}.</span> ${esc(info.title || (info.video ? t.vid : info.imgs.length ? t.imgs(info.imgs.length) : t.untitled))}</div>
           ${info.body ? `<div style="color:#666;font-size:12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${esc(info.body)}</div>` : ''}
           <div style="color:#999;font-size:11px;margin-top:2px;">${t.imgs(info.imgs.length)}</div>
         </div>`;
@@ -449,5 +446,5 @@
     focusCard(card);
   }
 
-  window.CLIACardList = { mount, prefetch, imagePopup, fullPopup };
+  window.CLIACardList = { mount, imagePopup, fullPopup };
 })();
