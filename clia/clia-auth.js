@@ -103,18 +103,19 @@
     }
     corpSwitch();
   }
-  // 담당 법인이 여럿이면 위 법인 버튼으로 바꾼다 (언어 부분을 누르면 지금처럼 언어)
+  // 담당 법인이 여럿이면 위 법인 버튼으로 바꾼다. 하나면 글자만 — 언어는 옆의 따로 있는 버튼 (2026-12-24)
   function corpSwitch() {
     const al = allowed(), tb = $('tbCorp'); if (!tb) return;
     let w = tb.closest('.ddw');
     if (al.length > 1 && !w) { w = document.createElement('span'); w.className = 'ddw'; tb.before(w); w.appendChild(tb); }
-    if (al.length > 1) { tb.disabled = false; tb.setAttribute('aria-haspopup', 'menu'); }
+    tb.disabled = al.length < 2;
+    if (al.length > 1) tb.setAttribute('aria-haspopup', 'menu'); else tb.removeAttribute('aria-haspopup');
   }
   document.addEventListener('click', (ev) => {
     const tb = ev.target.closest && ev.target.closest('#tbCorp');
     const pop = $('corpPop');
-    if (pop && !ev.target.closest('#corpPop')) { pop.remove(); if (tb && !ev.target.closest('#tbLang')) { ev.stopPropagation(); ev.preventDefault(); return; } }
-    if (!tb || ev.target.closest('#tbLang') || !active() || allowed().length < 2) return;
+    if (pop && !ev.target.closest('#corpPop')) { pop.remove(); if (tb) { ev.stopPropagation(); ev.preventDefault(); return; } }
+    if (!tb || !active() || allowed().length < 2) return;
     ev.stopPropagation(); ev.preventDefault();
     const box = document.createElement('div'); box.className = 'ddpop'; box.id = 'corpPop'; box.setAttribute('role', 'menu');
     box.innerHTML = `<div class="gh">${t('corp')}</div>` + allowed().map((c) => `<button class="opt" type="button" role="menuitemradio" aria-checked="${c === CORP}" data-c="${c}"><span class="cb${c === CORP ? ' on' : ''}"></span>${corpLabel(c)}</button>`).join('');
