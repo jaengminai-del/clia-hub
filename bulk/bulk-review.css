@@ -458,7 +458,13 @@ body.dk-popped #dk > .ms-c { width: 236px !important; }
 .ms-mv button { width: 32px; height: 32px; padding: 0; border: 1px solid var(--clia-gray-300); border-radius: 50%; background: #fff; color: var(--clia-gray-900); font-size: 15px; line-height: 1; cursor: pointer; pointer-events: auto; } .ms-mv button:disabled { opacity: .4; cursor: default; }
 .ms-ad { position: absolute; box-sizing: border-box; padding: 0; border: 3px solid var(--clia-ok); border-radius: 4px; background: none; font: inherit; cursor: pointer; }
 .ms-ed { position: absolute; top: 6px; right: 6px; display: flex; gap: 6px; } .ms-ed .clia-btn { height: 32px; padding: 0 12px; background: #fff; font-size: 13px; }
-.ms-on .ms-ad { display: none; }
+.ms-on .ms-ad, .ms-live .dk-si > .ms-ad, .ms-live .dk-bad, .ms-live .ck-cut { display: none; }
+.ms-live.dk-card .ck-imgs.ck-html .dk-si + .dk-si::before { display: none; }   /* 자른 자리는 새 그림이 와야 안다 */
+.ms-ov .ms-ad { pointer-events: auto; animation: ms-in .16s ease-out; } .ms-ad.ms-go { opacity: .35; pointer-events: none; transition: opacity .12s; }
+.ms-slot { transition: top .24s cubic-bezier(.16,1,.3,1), height .24s cubic-bezier(.16,1,.3,1); }
+.dk-card.ms-bye { pointer-events: none; z-index: 2; opacity: 0; transition: opacity .2s; }
+@keyframes ms-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ms-ov .ms-ad { animation: none; } .ms-slot, .ms-ad.ms-go, .dk-card.ms-bye { transition: none; } }
 /* 체크가 덜 된 [승인]: 흐리게 (clia-btn:disabled 와 같은 .5) — 눌리면 남은 항목을 알려 준다 */
 .dk-act.dk-need, .clia-btn.primary.dk-need { opacity: .5; }
 /* 이력 · 목록: 체크 표시 */
