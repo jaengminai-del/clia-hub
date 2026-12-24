@@ -302,7 +302,8 @@ function runPrep(input, prio = 0) {
 // existingOnly (미리 준비): 크롤 데이터와 이미 있는 것만으로 — PDP 요약(AI)·lg.com 캡처(Firecrawl)를 새로 만들지 않는다.
 //   빠진 것은 사람이 그 제품을 열 때 채운다 (화면이 force 로 다시 준비 → 아래 existingOnly=false)
 // bg (미리 준비): lg.com 캡처는 직접(Playwright)만 — 막히면 Firecrawl 로 넘기지 않고 비워 두고, 사람이 열 때 채운다
-async function prepare(slug, ch, { recapture = false, existingOnly = false, bg = false, upgrade = false } = {}) {
+// keepShot (벌크 비교 창, 2026-12-24): 캡처가 있으면 짧아 보여도 다시 찍지 않는다 — 없을 때만 찍는다
+async function prepare(slug, ch, { recapture = false, existingOnly = false, bg = false, upgrade = false, keepShot = false } = {}) {
   const key = `${slug}|${ch}`, job = jobs.get(key);
   // 단계별 시간 (속도 개선용 — 로그 한 줄에 함께)
   const T = {}, t0 = Date.now();
@@ -429,7 +430,7 @@ async function prepare(slug, ch, { recapture = false, existingOnly = false, bg =
   // 미리 준비는 최근(24시간 안) 찍은 캡처를 다시 찍지 않는다 — lg.com 페이지가 원래 짧은 제품(TH 일부, 기능 섹션 없음)을
   // 두 채널이 번갈아 계속 다시 찍던 것 (2026-11-24 운영: T2312VSPB · T2313VSPB · T2314VS2B · ISC10E)
   const shotAge = shotPath && fs.existsSync(shotPath) ? Date.now() - fs.statSync(shotPath).mtimeMs : Infinity;
-  if (!later && thin(a) && !recapture && !existingOnly && !(bg && (shotAge < 24 * 3600 * 1000 || captureBlocked()))) {   // 덜 찍혔으면 한 번 다시 캡처하고 다시 본다
+  if (!later && thin(a) && !recapture && !existingOnly && !keepShot && !(bg && (shotAge < 24 * 3600 * 1000 || captureBlocked()))) {   // 덜 찍혔으면 한 번 다시 캡처하고 다시 본다
     console.log(`[review] ${slug}: lg.com 캡처가 덜 찍힘 (PDP ${a.shot.bottom - a.shot.top}px / 상세 이미지 ${sliceTotal}px) → 다시 캡처`);
     await shoot(true);
     ({ shotPath, a } = await analyze(st, false));
@@ -713,14 +714,21 @@ router.get('/api/v1/review/list', (req, res) => {
 });
 
 /** 비교 화면 한 제품 (읽기만 — 준비를 시작하지 않는다). 벌크 공유 링크의 비교 전용 화면도 같은 것 (bulk-share.js) */
+// 비교 자료에는 아직 없지만 서버에 있는 캡처 (2026-12-24): 미리 준비는 캡처를 비워 두므로 (shotLater) 벌크 비교 창이 이것을 먼저 보여 준다.
+//   80KB 미만은 lg.com 의 「Access Denied」 화면 (server.js fullshotReady 와 같은 기준) · 제품 페이지가 없다는 판정이면 홈 화면을 찍은 것
+function savedShot(url) {
+  if (!url || goneOf(url)) return null;
+  const key = require('crypto').createHash('sha1').update(String(url).trim().replace(/\/+$/, '').toLowerCase()).digest('hex').slice(0, 20);
+  try { const n = fs.statSync(path.join(FULLSHOT_DIR, `${key}.jpg`)).size; return n >= 80 * 1024 ? { key, src: `/media/fullshot/${key}.jpg?v=${n}` } : null; } catch (_) { return null; }
+}
 function itemView(slug0, ch0) {
   const slug = cleanSlug(slug0), ch = CHANNELS.has(ch0) ? ch0 : 'shopee';
   const p = require('./bulk-catalog').productIndex().products[slug] || cr.productSummary(slug);
   if (!p) return null;
-  const { state, job } = prepState(slug, ch);
+  const { state, job, rec } = prepState(slug, ch);
   return { product: { slug, url: p.url, model: p.model || '', title: p.title, dv: p.dv || '', grp: p.grp || '' }, channel: ch,
     approval: approvals.status(slug), gate: approvals.gateOn(), state, job, data: state === 'ready' || state === 'stale' ? readPrep(slug, ch) : null,
-    lgNoFeature: lgNoFeatureOf(slug), lgGone: goneOf(p.url) };
+    lgNoFeature: lgNoFeatureOf(slug), lgGone: goneOf(p.url), lgShot: rec && rec.shot && state !== 'pending' ? null : savedShot(p.url) };
 }
 router.get('/api/v1/review/item/:slug', (req, res) => {
   const v = itemView(req.params.slug, req.query.channel);
@@ -809,7 +817,7 @@ router.post('/api/v1/review/item/:slug/prepare', cr.auth, (req, res) => {
   if (!cr.productSummary(slug)) return res.status(404).json({ error: 'product not found' });
   const { state } = prepState(slug, ch);
   if (state === 'ready' && !b.recapture && !b.force) return res.json({ state });
-  const j = enqueue(slug, ch, { recapture: !!b.recapture });
+  const j = enqueue(slug, ch, { recapture: !!b.recapture, ...(b.keepShot && !b.recapture ? { keepShot: true } : {}) });
   res.json({ state: 'pending', job: j });
 });
 

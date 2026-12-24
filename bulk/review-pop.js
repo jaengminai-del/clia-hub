@@ -6,15 +6,15 @@
 (function (root) {
   const TX = {
     en: { lg: 'LG.com', asis: 'As is description', lgB: 'Compare with LG.com', asisB: 'As is description', open: 'Open lg.com ↗', close: 'Close',
-      noShot: 'No LG.com capture yet', empty: 'No description in this row', err: 'Couldn’t load this now', retry: 'Retry', row: (n) => `Excel · row ${n}` },
+      noShot: 'No LG.com capture yet', making: 'Capturing LG.com…', gone: 'No product page on LG.com', empty: 'No description in this row', err: 'Couldn’t load this now', retry: 'Retry', row: (n) => `Excel · row ${n}` },
     th: { lg: 'LG.com', asis: 'คำอธิบายเดิม', lgB: 'เทียบกับ LG.com', asisB: 'คำอธิบายเดิม', open: 'เปิด lg.com ↗', close: 'ปิด',
-      noShot: 'ยังไม่มีภาพหน้าจอ LG.com', empty: 'แถวนี้ไม่มีคำอธิบาย', err: 'โหลดไม่ได้ในตอนนี้', retry: 'ลองอีกครั้ง', row: (n) => `Excel · แถว ${n}` },
+      noShot: 'ยังไม่มีภาพหน้าจอ LG.com', making: 'กำลังจับภาพหน้าจอ LG.com…', gone: 'ไม่มีหน้าสินค้านี้บน LG.com', empty: 'แถวนี้ไม่มีคำอธิบาย', err: 'โหลดไม่ได้ในตอนนี้', retry: 'ลองอีกครั้ง', row: (n) => `Excel · แถว ${n}` },
     ko: { lg: 'LG.com', asis: 'As is description', lgB: 'LG.com과 비교', asisB: 'As is description', open: 'lg.com 열기 ↗', close: '닫기',
-      noShot: '아직 LG.com 캡처가 없어요', empty: '이 행에는 설명이 없어요', err: '지금 불러오지 못했어요', retry: '다시 시도', row: (n) => `엑셀 · ${n}행` },
+      noShot: '아직 LG.com 캡처가 없어요', making: 'LG.com 캡처하는 중…', gone: 'LG.com에 제품 페이지가 없어요', empty: '이 행에는 설명이 없어요', err: '지금 불러오지 못했어요', retry: '다시 시도', row: (n) => `엑셀 · ${n}행` },
     de: { lg: 'LG.com', asis: 'Ursprüngliche Beschreibung', lgB: 'Mit LG.com vergleichen', asisB: 'Ursprüngliche Beschreibung', open: 'lg.com öffnen ↗', close: 'Schließen',
-      noShot: 'Noch keine LG.com-Aufnahme', empty: 'Keine Beschreibung in dieser Zeile', err: 'Konnte gerade nicht geladen werden', retry: 'Erneut versuchen', row: (n) => `Excel · Zeile ${n}` },
+      noShot: 'Noch keine LG.com-Aufnahme', making: 'LG.com wird aufgenommen…', gone: 'Keine Produktseite auf LG.com', empty: 'Keine Beschreibung in dieser Zeile', err: 'Konnte gerade nicht geladen werden', retry: 'Erneut versuchen', row: (n) => `Excel · Zeile ${n}` },
     ar: { lg: 'LG.com', asis: 'الوصف الأصلي', lgB: 'مقارنة مع LG.com', asisB: 'الوصف الأصلي', open: 'فتح lg.com ↗', close: 'إغلاق',
-      noShot: 'لا توجد لقطة LG.com بعد', empty: 'لا يوجد وصف في هذا الصف', err: 'تعذّر التحميل الآن', retry: 'إعادة المحاولة', row: (n) => `Excel · الصف ${n}` },
+      noShot: 'لا توجد لقطة LG.com بعد', making: 'جارٍ التقاط LG.com…', gone: 'لا توجد صفحة لهذا المنتج على LG.com', empty: 'لا يوجد وصف في هذا الصف', err: 'تعذّر التحميل الآن', retry: 'إعادة المحاولة', row: (n) => `Excel · الصف ${n}` },
   };
   const tx = (L) => Object.assign({}, TX.en, TX[L] || {});
 
@@ -71,7 +71,7 @@
   const isHtml = (s) => /<\/?(p|br|div|b|strong|ul|ol|li|h[1-6]|table|tr|td|span|img|a|em|i)\b[^>]*>/i.test(String(s || ''));
 
   // ── 팝업 (브라우저) ──
-  //   o: { L, esc, rtl, api(url) → Promise<json>, base (작업 · 공유 링크 API), share, channel, facts(row) → Promise<{slug,url,compare}>, onChange(kind) }
+  //   o: { L, esc, rtl, api(url) → Promise<json>, base (작업 · 공유 링크 API), share, channel, facts(row) → Promise<{slug,url,compare}>, onChange(kind), canPrep() → 비교 자료를 만들 권한 }
   function create(o) {
     const T = tx(o.L), e = o.esc, doc = root.document;
     const old = doc.getElementById('dkPop'); if (old) old.remove();   // 앞 화면이 남긴 것
@@ -123,38 +123,87 @@
         const f = await o.facts(it.row);
         if (my !== seq) return;
         if (f && f.url) { lnk.href = f.url; lnk.hidden = false; }
-        const v = f && f.slug && f.compare ? await once('l' + ch + f.slug, () => o.api(o.share ? `${o.base}/compare/${encodeURIComponent(f.slug)}?channel=${ch}` : `/api/v1/review/item/${encodeURIComponent(f.slug)}?channel=${ch}`)) : null;
+        const url = f && f.slug ? (o.share ? `${o.base}/compare/${encodeURIComponent(f.slug)}?channel=${ch}` : `/api/v1/review/item/${encodeURIComponent(f.slug)}?channel=${ch}`) : '', ck = 'l' + ch + (f && f.slug);
+        const v = url ? await once(ck, () => o.api(url)) : null;
         if (my !== seq) return;
-        const d = v && v.data, s = d && d.shot;
-        if (!s || !s.w) { body.innerHTML = `<div class="dk-pop-none"><p>${e(T.noShot)}</p>${f && f.url ? `<a href="${e(f.url)}" target="_blank" rel="noopener noreferrer">${e(T.open)}</a>` : ''}</div>`; return; }
-        const top = s.top || 0, bot = s.bottom || s.h, src = s.src || `/media/fullshot/${s.key}.jpg`;
-        // 위 조각부터 (2026-12-09 장혁 「10초 동안 회색」): 960×7791 한 장(2~3MB)을 다 받기 전엔 안 보였다 → 서버가 높이 1000 씩 자른 WebP 를
-        //   위에서부터 쌓는다 (slice-preview.js /media/fullshot-t). 조각이 하나라도 안 오면 예전처럼 한 장으로
-        const ver = /[?&]v=(\d+)/.exec(src), step = 1000;
-        const one = () => `<img src="${e(src)}" width="${s.w}" height="${s.h}" style="margin-top:-${(top / s.w * 100).toFixed(4)}%" alt="${e(T.lg)}">`;
-        const tiles = () => {
-          const i0 = Math.floor(top / step), i1 = Math.floor((Math.max(top + 1, bot) - 1) / step), out = [];
-          for (let i = i0; i <= i1; i++) out.push(`<img src="/media/fullshot-t/${e(s.key)}/${ver[1]}/${i}.webp" width="${s.w}" height="${Math.min(step, s.h - i * step)}" alt="${i === i0 ? e(T.lg) : ''}"${i === i0 ? ' fetchpriority="high"' : i > i0 + 1 ? ' loading="lazy"' : ''}>`);   // 위 두 조각만 바로, 나머지는 스크롤해 다가갈 때 (2Mbps 측정 11초 → 1.2~1.5초)
-          return `<div class="dk-pop-tiles" style="margin-top:-${((top - i0 * step) / s.w * 100).toFixed(4)}%">${out.join('')}</div>`;
-        };
-        const tiled = !!(ver && /^[0-9a-f]{20}$/.test(s.key || '') && s.h);
-        body.innerHTML = `<div class="dk-pop-crop" aria-busy="true" style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}">${tiled ? tiles() : one()}</div>`;
-        // 캡처 그림 (2026-12-09 장혁 「PDP 가 안 보임」): 오는 동안은 회색 · 못 받으면 빈 흰 칸 대신 짧은 상태 문구 + 다시 시도 (#178)
-        const crop = body.querySelector('.dk-pop-crop');
-        const watch = (whole) => {
-          const im = crop.querySelector('img'), ok = () => crop.removeAttribute('aria-busy');
-          if (im.complete && im.naturalWidth) ok(); else im.addEventListener('load', ok, { once: true });
-          if (whole) { im.addEventListener('error', () => fail(my, k, it), { once: true }); return; }
-          let gone = false;
-          crop.querySelectorAll('img').forEach((x) => x.addEventListener('error', () => { if (gone || my !== seq) return; gone = true; crop.setAttribute('aria-busy', 'true'); crop.innerHTML = one(); watch(true); }, { once: true }));
-        };
-        watch(!tiled);
-        data = d; bind();
+        if (v && v.data && v.data.shot && v.data.shot.w) draw(my, k, it, v.data);
+        else { cache.delete(ck); await fill(my, k, it, f, v, url, ck); }
       } catch (_) { fail(my, k, it); }
+    }
+    // 비교 자료에 캡처가 비어 있을 때 (2026-12-24 — 묶음 201개 중 102개가 캡처가 있는데도 「아직 없음」이었다): 미리 준비는 캡처를 비워 두고
+    //   (review.js shotLater) 비교를 열 때 채우기로 했는데 이 창에는 그 일이 없었다. 서버에 있는 캡처를 먼저 보여 주고, 권한이 있으면 자료를 채운 뒤
+    //   PDP 범위 · 같이 스크롤되는 보기로 바꾼다. 새로 찍는 것은 캡처가 없을 때만 (keepShot)
+    const POLL = 2000, SETTLE = 600, LIMIT = 7 * 60 * 1000;
+    const asked = new Set();   // 이 화면에서 이미 맡긴 것 — 채우지 못한 것을 열 때마다 다시 맡기지 않는다 (다시 시도를 누르면 다시)
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    async function fill(my, k, it, f, v, url, ck) {
+      const open = f && f.url ? `<a href="${e(f.url)}" target="_blank" rel="noopener noreferrer">${e(T.open)}</a>` : '';
+      const say = (t, again) => {
+        body.innerHTML = `<div class="dk-pop-none"><p role="status">${e(t)}</p>${again ? `<button class="clia-btn" type="button">${e(T.retry)}</button> ` : ''}${open}</div>`;
+        if (again) body.querySelector('button').onclick = () => { asked.delete(ck); show(k, it, card); };
+      };
+      if (!v) return say(T.noShot);
+      if (v.lgGone) return say(T.gone);
+      const can = !o.share && !!(o.canPrep && o.canPrep()), raw = v.lgShot;
+      if (raw) {
+        body.innerHTML = `<div class="dk-pop-crop dk-pop-raw" aria-busy="true"><img src="${e(raw.src)}" alt="${e(T.lg)}"></div>`;
+        const im = body.querySelector('img'), crop = im.parentNode;
+        im.addEventListener('load', () => crop.removeAttribute('aria-busy'), { once: true });
+        im.addEventListener('error', () => { if (my === seq && crop.isConnected) fail(my, k, it); }, { once: true });
+      }
+      const none = () => { if (!raw) say(T.noShot, can); };
+      if (!can || (asked.has(ck) && v.state !== 'pending')) return none();
+      if (!raw) say(T.making);
+      if (v.state !== 'pending' || (v.job && v.job.bg)) {
+        await wait(SETTLE); if (my !== seq) return;   // 빠르게 넘기는 제품은 맡기지 않는다
+        asked.add(ck);
+        try { await o.api(url.replace(/\?.*$/, '') + '/prepare', { channel: ch, force: true, keepShot: true }); } catch (_) { if (my === seq) none(); return; }
+      }
+      for (const end = Date.now() + LIMIT; Date.now() < end;) {
+        await wait(POLL); if (my !== seq) return;
+        let n; try { n = await o.api(url); } catch (_) { continue; }   // 잠깐 끊긴 것 — 다음에 다시
+        if (my !== seq) return;
+        if (n.state === 'pending') continue;
+        if (n.data && n.data.shot && n.data.shot.w) {
+          cache.set(ck, Promise.resolve(n));
+          // 먼저 보여 준 캡처를 이미 내려 보고 있으면 보던 자리를 지킨다 (캡처 원본 px)
+          const im = raw && body.querySelector('.dk-pop-raw img'), at = im && body.scrollTop > 0 && im.clientWidth ? (body.getBoundingClientRect().top - im.getBoundingClientRect().top) * im.naturalWidth / im.clientWidth : null;
+          return draw(my, k, it, n.data, at);
+        }
+        if (n.lgGone) return say(T.gone);
+        return none();
+      }
+      none();
+    }
+    function draw(my, k, it, d, at = null) {
+      const s = d.shot;
+      const top = s.top || 0, bot = s.bottom || s.h, src = s.src || `/media/fullshot/${s.key}.jpg`;
+      // 위 조각부터 (2026-12-09 장혁 「10초 동안 회색」): 960×7791 한 장(2~3MB)을 다 받기 전엔 안 보였다 → 서버가 높이 1000 씩 자른 WebP 를
+      //   위에서부터 쌓는다 (slice-preview.js /media/fullshot-t). 조각이 하나라도 안 오면 예전처럼 한 장으로
+      const ver = /[?&]v=(\d+)/.exec(src), step = 1000;
+      const one = () => `<img src="${e(src)}" width="${s.w}" height="${s.h}" style="margin-top:-${(top / s.w * 100).toFixed(4)}%" alt="${e(T.lg)}">`;
+      const tiles = () => {
+        const i0 = Math.floor(top / step), i1 = Math.floor((Math.max(top + 1, bot) - 1) / step), out = [];
+        for (let i = i0; i <= i1; i++) out.push(`<img src="/media/fullshot-t/${e(s.key)}/${ver[1]}/${i}.webp" width="${s.w}" height="${Math.min(step, s.h - i * step)}" alt="${i === i0 ? e(T.lg) : ''}"${i === i0 ? ' fetchpriority="high"' : i > i0 + 1 ? ' loading="lazy"' : ''}>`);   // 위 두 조각만 바로, 나머지는 스크롤해 다가갈 때 (2Mbps 측정 11초 → 1.2~1.5초)
+        return `<div class="dk-pop-tiles" style="margin-top:-${((top - i0 * step) / s.w * 100).toFixed(4)}%">${out.join('')}</div>`;
+      };
+      const tiled = !!(ver && /^[0-9a-f]{20}$/.test(s.key || '') && s.h);
+      body.innerHTML = `<div class="dk-pop-crop" aria-busy="true" style="aspect-ratio:${s.w}/${Math.max(1, bot - top)}">${tiled ? tiles() : one()}</div>`;
+      // 캡처 그림 (2026-12-09 장혁 「PDP 가 안 보임」): 오는 동안은 회색 · 못 받으면 빈 흰 칸 대신 짧은 상태 문구 + 다시 시도 (#178)
+      const crop = body.querySelector('.dk-pop-crop');
+      const watch = (whole) => {
+        const im = crop.querySelector('img'), ok = () => crop.removeAttribute('aria-busy');
+        if (im.complete && im.naturalWidth) ok(); else im.addEventListener('load', ok, { once: true });
+        if (whole) { im.addEventListener('error', () => fail(my, k, it), { once: true }); return; }
+        let gone = false;
+        crop.querySelectorAll('img').forEach((x) => x.addEventListener('error', () => { if (gone || my !== seq) return; gone = true; crop.setAttribute('aria-busy', 'true'); crop.innerHTML = one(); watch(true); }, { once: true }));
+      };
+      watch(!tiled);
+      data = d; bind(at);
     }
     // 1:1 스크롤: 카드(.dk-sc) ↔ 팝업. 화면 위에서 OFF 만큼 아래 줄을 맞춘다. 서로 부르지 않게 한 번 쉰다
     const OFF = 40;
-    function bind() {
+    function bind(at = null) {   // at: 지킬 자리 (캡처 원본 px) — 있으면 카드가 팝업을 따라온다
       unbind(); unbind = () => {};
       const sc = card && card.querySelector('.dk-sc'), crop = body.querySelector('.dk-pop-crop');
       if (!sc || !crop || !data) return;
@@ -178,9 +227,9 @@
       const fromCard = () => { if (mine(sc)) return; move(body, map(pts(), sc.scrollTop + OFF, 'c', 'p') - OFF); };
       const fromPop = () => { if (mine(body)) return; move(sc, map(pts(), body.scrollTop + OFF, 'p', 'c') - OFF); };
       sc.addEventListener('scroll', fromCard, { passive: true }); body.addEventListener('scroll', fromPop, { passive: true });
-      const img = crop.querySelector('img'); if (img && !img.complete) img.addEventListener('load', fromCard, { once: true });
-      let live = true; requestAnimationFrame(() => { if (live) fromCard(); });
-      unbind = () => { live = false; sc.removeEventListener('scroll', fromCard); body.removeEventListener('scroll', fromPop); if (img) img.removeEventListener('load', fromCard); };
+      const img = crop.querySelector('img'), onImg = at == null ? fromCard : fromPop; if (img && !img.complete) img.addEventListener('load', onImg, { once: true });
+      let live = true; requestAnimationFrame(() => { if (!live) return; if (at == null) return fromCard(); body.scrollTop = Math.max(0, popY(at)); fromPop(); });
+      unbind = () => { live = false; sc.removeEventListener('scroll', fromCard); body.removeEventListener('scroll', fromPop); if (img) img.removeEventListener('load', onImg); };
     }
     return {
       el,
