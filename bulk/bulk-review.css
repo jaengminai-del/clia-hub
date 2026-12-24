@@ -205,7 +205,13 @@
 .rv-navt:hover { background: var(--clia-gray-100); } .rv-navt:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
 .rv-navt svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; } [dir="rtl"] .rv-navt svg { transform: scaleX(-1); }
 .rv-tl .rv-navt { display: none; padding: 0 14px; } .rv-nonav .rv-tl .rv-navt { display: inline-flex; }
-@media (min-width: 761px) { .rv-nonav > .rv-nav { display: none; } }
+@media (min-width: 761px) {
+  .rv-nonav > .rv-nav { display: none; }
+  /* 스크롤을 줄이려고 촘촘하게 (2026-12-24 장혁): 검토 수 · 남은 수는 한 줄, 줄 높이 28px */
+  .rv-navx { padding-block: 5px; } .rv-navx .rv-navt { height: 32px; padding: 0 6px; }
+  .rv-navhd { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 4px 8px; padding-block: 8px 10px; } .rv-navhd .rv-big { font-size: 16px; } .rv-navhd .rv-pb { order: 1; grid-column: 1 / -1; height: 6px; margin: 0; }
+  .rv-nav .rv-tr { min-height: 28px; } .rv-nav .rv-tx .rv-nm { padding: 1px 0; } .rv-nav .rv-bu { padding: 2px 0; } .rv-nav .rv-tree { padding-bottom: 6px; }
+}
 .rv-ttl { border-bottom: 0; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 6px 0 10px; }
 
 @media (max-width: 760px) {

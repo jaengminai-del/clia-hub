@@ -26,6 +26,7 @@ test('hub list: business unit and the levels below follow LG.com, IT under MS', 
   assert.deepEqual(await ids(), GROUPS);
   assert.deepEqual(await pg.locator('#grpPop button.fold').evaluateAll((b) => b.map((x) => x.dataset.fold)), ['ms.tv-audio-video.tv', 'ms.it.monitor', W3, 'es.residential-air-conditioner'], 'only groups with types can open');
   if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT });
+  assert.ok(await pg.locator('#grpPop').evaluate((x) => x.scrollHeight <= x.clientHeight && x.getBoundingClientRect().bottom <= innerHeight), 'every group is in sight without scrolling');
   await fold(W3).click();
   assert.equal(await pg.locator('#grpPop').isVisible(), true); assert.equal((await mine()).length, 8, 'opening does not change the list');
   assert.deepEqual((await ids()).filter((x) => !GROUPS.includes(x)), [W3 + '.top-loading-washing-machine', W3 + '.twin-tub', W3 + '.-']);

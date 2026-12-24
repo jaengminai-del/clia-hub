@@ -723,9 +723,10 @@ test('Review list follows the LG.com product hierarchy', { skip: !pw && 'playwri
   assert.deepEqual(await rows(4), [], 'types stay folded until asked for');
   // 카드의 분류 = 가장 자세한 이름
   assert.equal(await pg.locator('.rv-it', { hasText: 'FV1411H3BA' }).locator('.rv-grp').textContent(), 'Twin Tub');
-  // 제품군 이름 = 그 전부 · 세부가 펼쳐진다. 분류를 모르는 예전 크롤은 '세부 없음'
+  // 제품군 이름 = 그 전부. 세부는 펼치기 버튼을 눌렀을 때만 (2026-12-24 장혁). 분류를 모르는 예전 크롤은 '세부 없음'
   await pg.click(`#rvNav [data-pick="${W}"]`);
-  assert.equal(q('grp'), W); assert.equal(await vis(), 3);
+  assert.equal(q('grp'), W); assert.equal(await vis(), 3); assert.deepEqual(await rows(4), [], 'choosing a group does not open it');
+  await pg.click(`#rvNav [data-fold="${W}"]`);
   assert.deepEqual(await rows(4), ['Front Loading Washing Machine 1 left', 'Twin Tub 1 left', 'Type not set 1 left']);
   // 모든 줄의 숫자 · 막대가 같은 세로선
   const cols = await pg.locator('#rvNav .rv-tx').evaluateAll((r) => r.map((x) => { const n = x.querySelector('.rv-nl').getBoundingClientRect(), b = x.querySelector('.rv-pb').getBoundingClientRect(); return [Math.round(n.right), Math.round(b.left), Math.round(b.right)].join(); }));
@@ -734,7 +735,8 @@ test('Review list follows the LG.com product hierarchy', { skip: !pw && 'playwri
   await pg.click(`#rvNav [data-pick="${W}.twin-tub"]`);
   assert.equal(q('grp'), W + '.twin-tub'); assert.equal(await vis(), 1); assert.equal(await pg.locator('#rvTtl b').textContent(), 'Twin Tub');
   await pg.reload(); await ready();
-  assert.equal(await vis(), 1); assert.equal(await pg.locator(`#rvNav input[data-g="${W}.twin-tub"]`).isChecked(), true);
+  assert.equal(await vis(), 1); assert.deepEqual(await rows(4), [], 'folded again after a reload'); assert.equal(await pg.locator('#rvTtl b').textContent(), 'Twin Tub');
+  await pg.click(`#rvNav [data-fold="${W}"]`); assert.equal(await pg.locator(`#rvNav input[data-g="${W}.twin-tub"]`).isChecked(), true);
   for (const id of [W, 'hs.appliance', 'hs']) assert.equal(await pg.locator(`#rvNav input[data-g="${id}"]`).evaluate((c) => c.indeterminate), true, id);
   await pg.check(`#rvNav input[data-g="${W}.-"]`); assert.equal(await vis(), 2);
   assert.equal(await pg.locator('#rvTtl b').textContent(), 'Twin Tub · Washer & Dryer (Type not set)');
