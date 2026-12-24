@@ -728,7 +728,7 @@ router.post('/api/v1/bulk/jobs/:job/check', async (req, res) => {
   const self = String(b.action || '') === 'ok' ? guard.selfApproval(req, bulkJobs.creatorsOf(j)) : null;
   if (self === 'self_approval') return res.status(403).json({ error: 'self_approval', code: 'self_approval' });
   const r = await bulkJobs.checkAction(j, rows, String(b.action || ''), who.by || b.by, !!b.override, b.reviewed,
-    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations, checklist: b.checklist, checkMode: b.checkMode, opened: b.opened }).catch((e) => ({ error: e.message, status: 500 }));
+    { via: self === 'admin_override' ? self : 'direct', self: !!self, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations, append: b.append === true, checklist: b.checklist, checkMode: b.checkMode, opened: b.opened }).catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing, skipped: r.skipped });
   res.json({ ...bulkJobs.jobView(j), ...(r.skipped ? { skipped: r.skipped } : {}), ...(r.partial ? { partial: r.partial } : {}) });
 });

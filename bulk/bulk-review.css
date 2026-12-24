@@ -417,6 +417,44 @@ html[dir="rtl"] body.dk-popped #dk { transform: translateX(200px); }
 body.dk-popped #dk .dk-card:not(.dk-on) { visibility: hidden; }
 body.dk-popped #dk .dk-cmp, body.dk-popped #dk .dk-cmp-box { width: 236px !important; max-width: 236px !important; }
 @media (prefers-reduced-motion: reduce) { body.dk-popped #dk { transition: none; } }
+/* LG.com 캡처에서 찾은 누락 (2026-12-24, bulk-missing.js): 창 위의 줄 · 캡처 위 표시 · 오른쪽 칸 · PDP 에 들어갈 자리 */
+.dk-pop-mk { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--clia-gray-200); font-size: 14px; font-weight: 600; color: var(--clia-gray-900); }
+.dk-pop-mk[hidden], .dk-pop-ft[hidden], .ms-lk[hidden], .ms-c[hidden] { display: none; }
+.dk-pop-mk span { flex: 1; min-width: 0; line-height: 1.35; }
+.dk-pop-mk .clia-btn { flex: none; }
+.dk-pop-mk.on { background: var(--clia-gray-100); }
+.clia-btn.dark { border-color: var(--clia-gray-900); background: var(--clia-gray-900); color: #fff; }
+.clia-btn.dark:hover { background: var(--clia-gray-700); color: #fff; }
+.dk-pop-ft { flex: none; max-height: 60%; overflow: auto; padding: 0 16px; border-top: 1px solid var(--clia-gray-200); text-align: center; }
+.ms-lk { padding: 10px 0; border: 0; background: none; color: var(--clia-gray-700); font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dk-pop-crop { position: relative; }
+.ms-l { position: absolute; inset: 0; pointer-events: none; }
+.ms-l.go { pointer-events: auto; cursor: crosshair; touch-action: none; box-shadow: inset 0 0 0 3px var(--clia-gray-900); }
+.ms-r { position: absolute; box-sizing: border-box; margin: 0; padding: 0; border: 3px solid var(--clia-brand); border-radius: 4px; background: rgba(253,49,46,.08); font: inherit; pointer-events: none; }
+button.ms-r { pointer-events: auto; cursor: pointer; } .ms-l.go button.ms-r { pointer-events: none; }
+.ms-r.hv { border: 2px dashed var(--clia-gray-900); background: none; }
+.ms-r.ok { border-color: var(--clia-ok); background: none; } .ms-r.rq { background: none; }
+.ms-r b, .ms-ad b { position: absolute; top: 6px; left: 6px; padding: 0 10px; border-radius: 999px; background: var(--clia-brand); color: #fff; font-size: 12px; font-weight: 700; line-height: 26px; white-space: nowrap; }
+.ms-r.ok b, .ms-ad b { background: var(--clia-ok); }
+.ms-c { position: absolute; top: 0; left: 0; z-index: 31; box-sizing: border-box; max-height: calc(100vh - 340px); min-height: 0; overflow: auto; padding: 16px; border: 2px solid var(--clia-gray-900); border-radius: 12px; background: #fff; color: var(--clia-gray-900); font-size: 14px; text-align: start; box-shadow: 0 8px 24px rgba(38,38,38,.12); }
+.ms-c.ms-in { position: static; width: auto !important; max-height: none; margin: 12px 0; transform: none !important; box-shadow: none; }
+body.dk-popped #dk > .ms-c { width: 236px !important; }
+.ms-c h3 { margin: 0; font-size: 16px; line-height: 1.3; }
+.ms-c h4 { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 6px; font-size: 13px; } .ms-c h4 .ms-lk { padding: 0; }
+.ms-pv { display: block; width: 100%; max-height: 130px; object-fit: contain; border-radius: 6px; background: var(--clia-gray-100); }
+.ms-c textarea { display: block; box-sizing: border-box; width: 100%; height: 112px; padding: 10px; border: 1px solid var(--clia-gray-300); border-radius: 10px; color: inherit; font: inherit; line-height: 1.45; resize: vertical; } .ms-c textarea[data-f="note"] { height: 64px; }
+.ms-b { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; } .ms-b .clia-btn { width: 100%; }
+.ms-b .clia-btn.ms-tx-b { height: 28px; border-color: transparent; background: none; color: var(--clia-gray-700); text-decoration: underline; text-underline-offset: 3px; }
+.ms-tx { max-height: 160px; margin: 8px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ms-nt { margin: 10px 0 0; font-size: 13px; color: var(--clia-gray-600); } .ms-er { margin: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--clia-brand); }
+.ms-drop { position: relative; display: flex; align-items: center; justify-content: center; height: 96px; border: 2px dashed var(--clia-gray-300); border-radius: 8px; color: var(--clia-gray-700); font-size: 13px; text-align: center; cursor: pointer; }
+.ms-drop input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; } .ms-drop:focus-within { border-color: var(--clia-gray-900); }
+.ms-ov { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.ms-slot { position: absolute; box-sizing: border-box; border: 3px dashed var(--clia-brand); border-radius: 8px; }
+.ms-slot em { position: absolute; top: 8px; left: 8px; padding: 0 10px; border-radius: 999px; background: var(--clia-brand); color: #fff; font-size: 12px; font-style: normal; font-weight: 700; line-height: 26px; }
+.ms-mv { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.ms-mv button { width: 32px; height: 32px; padding: 0; border: 1px solid var(--clia-gray-300); border-radius: 50%; background: #fff; color: var(--clia-gray-900); font-size: 15px; line-height: 1; cursor: pointer; pointer-events: auto; } .ms-mv button:disabled { opacity: .4; cursor: default; }
+.ms-ad { position: absolute; box-sizing: border-box; padding: 0; border: 3px solid var(--clia-ok); border-radius: 4px; background: none; font: inherit; cursor: pointer; }
 /* 체크가 덜 된 [승인]: 흐리게 (clia-btn:disabled 와 같은 .5) — 눌리면 남은 항목을 알려 준다 */
 .dk-act.dk-need, .clia-btn.primary.dk-need { opacity: .5; }
 /* 이력 · 목록: 체크 표시 */

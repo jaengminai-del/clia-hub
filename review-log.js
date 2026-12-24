@@ -35,6 +35,17 @@ function cleanPos(p) {
 }
 
 /** 수정 요청 주석 (2026-12-01): PDP 위 번호 마커 · 사각형. 위치는 PDP 전체 길이 기준 비율(x, y, w, h) + 슬라이스 번호 · 그 안 비율(slice/sy … slice2/sy2) */
+// lg (2026-12-24): LG.com 캡처에서 찾은 누락 — PDP 에는 없는 것이라 무엇이 빠졌는지(글 · 그림 · 캡처의 네모)와 들어갈 자리(after)를 함께 둔다 (shared/pdp-missing.js)
+//   done: 그 뒤 [Add to PDP] 로 넣은 것의 id
+function cleanLg(g) {
+  if (!g || typeof g !== 'object') return null;
+  const n = (v) => (Number.isFinite(+v) ? Math.max(0, Math.min(1e6, Math.round(+v))) : 0), text = String(g.text || '').replace(/\r/g, '').slice(0, 4000).trim();
+  const img = /^https?:\/\/[^\s"'<>]{4,600}$/i.test(String(g.img || '')) ? String(g.img) : '';
+  if (!text && !img) return null;
+  const f = g.after && typeof g.after === 'object' ? g.after : null;
+  return { key: /^[0-9a-f]{20}$/.test(g.key || '') ? g.key : '', x: n(g.x), y: n(g.y), w: n(g.w), h: n(g.h), text, head: str(g.head, 300), img,
+    after: f ? (f.first ? { first: true } : { p: str(f.p, 200), t: str(f.t, 80), n: n(f.n) }) : null, ...(/^[\w-]{1,40}$/.test(g.done || '') ? { done: g.done } : {}) };
+}
 function cleanAnnotations(a) {
   if (!Array.isArray(a)) return [];
   const f = (v) => (Number.isFinite(+v) ? Math.min(1, Math.max(0, +v)) : 0);
@@ -47,8 +58,9 @@ function cleanAnnotations(a) {
     // text (2026-12-14): 카드 위 설명 글(엑셀 칸의 글 부분)의 한 줄 · 문단 — 몇 번째(i) · 그 글 앞부분(q). 자리(x · y)는 쓰지 않는다
     const t = x.text && typeof x.text === 'object' && Number.isInteger(x.text.i) && x.text.i >= 0 && x.text.i < 2000
       ? { i: x.text.i, q: str(x.text.q, 160) } : null;
+    const lg = cleanLg(x.lg);
     if (t) return { n: k + 1, x: 0, y: 0, w: 0, h: 0, slice: null, sy: 0, slice2: null, sy2: 0, comment: str(x.comment, 500).trim(), text: t };
-    return { n: k + 1, x: X, y: Y, w: Math.min(f(x.w), 1 - X), h: Math.min(f(x.h), 1 - Y), slice: i(x.slice), sy: f(x.sy), slice2: i(x.slice2), sy2: f(x.sy2), comment: str(x.comment, 500).trim(), ...(b ? { block: b } : {}) };
+    return { n: k + 1, x: X, y: Y, w: Math.min(f(x.w), 1 - X), h: Math.min(f(x.h), 1 - Y), slice: i(x.slice), sy: f(x.sy), slice2: i(x.slice2), sy2: f(x.sy2), comment: str(x.comment, 500).trim(), ...(b ? { block: b } : {}), ...(lg ? { lg } : {}) };
   });
 }
 

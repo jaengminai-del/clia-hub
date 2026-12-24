@@ -48,8 +48,10 @@ async function main() {
     res.type('image/svg+xml').send(`<svg xmlns="http://www.w3.org/2000/svg" width="860" height="1100"><rect width="860" height="1100" fill="hsl(${+h || 0},30%,${i === '1' ? 30 : 92}%)"/><text x="60" y="180" font-family="Arial" font-size="64" font-weight="700" fill="${i === '1' ? '#fff' : '#262626'}">${String(m).replace(/[<&]/g, '')}</text><text x="60" y="250" font-family="Arial" font-size="36" fill="#888">${+i} / ${+n}</text></svg>`); });
   // Fix (서버 자기 호출): 합성 PDP 생성 · 슬라이스 — 크롤 · lg.com 없음
   app.post('/api/ebay-generate', (req, res) => res.json({ success: true, html: '<div class="lg-container"><section><h2>Fix me</h2><p>Synthetic product copy.</p></section></div>' }));
-  app.post('/api/v1/slice-html', (req, res) => { const urls = [1, 2, 3].map((i) => `/fixture/pdp.svg?m=FIXED&i=${i}&n=3&h=200`); res.json({ html: urls.join('\n'), hash: sha(String(req.body.html)).slice(0, 20), count: 3, urls, images_loaded: '0/0', sections: {}, specTables: [] }); });
-  app.use(require('../../bulk-routes').router); app.use(share.router); app.use(require('../../review-log').router); app.use(require('../../review').router);
+  app.post('/api/v1/slice-html', (req, res) => { const urls = [1, 2, 3].map((i) => `/fixture/pdp.svg?m=FIXED&i=${i}&n=3&h=200`); res.json({ html: urls.join('\n'), hash: sha(String(req.body.html)).slice(0, 20), count: 3, urls, images_loaded: '0/0', sections: Object.fromEntries([...String(req.body.html).matchAll(/data-pdp-section="(clia:[^"]+)"/g)].map((m) => [m[1], [{ slice: 2, x: 0, y: 0.1, w: 1, h: 0.4 }]])), specTables: [] }); });
+  app.use(require('../../bulk-routes').router);
+  require('../../image-cache').settle = async () => {}; app.use(require('../../bulk-missing').router);   // LG.com 에서 찾은 누락 (2026-12-24): lg.com 그림은 받지 않는다
+  app.use(share.router); app.use(require('../../review-log').router); app.use(require('../../review').router);
   app.use(express.static(ROOT));
   const server = app.listen(+process.env.PORT || 0, '127.0.0.1', async () => {
     process.env.BULK_API_BASE = `http://127.0.0.1:${server.address().port}`;

@@ -300,6 +300,32 @@ async function fixSave(g, row, html, by, org) {
   return r;
 }
 
+// 빠진 것 넣기 (2026-12-24, bulk-jobs.js missingAdd): 보고 있는 마켓플레이스에 넣고, 같은 제품의 다른 마켓플레이스에도 — LG.com 에서 빠진 것은 같은 크롤에서 빠진 것이라
+//   대개 함께 빠져 있다. 이미 있는 곳 · 승인했거나 뺀 곳은 건너뛰고 화면에 어디에 넣었는지 알린다
+const sameElse = (g, row) => { const all = withPart(g), it = all.find((y) => y.row === row), seen = new Set(it ? [it.part] : []); return !it || it.bundle ? [] : all.filter((y) => y.slug === it.slug && !y.bundle && !seen.has(y.part) && seen.add(y.part)); };
+async function missingAdd(g, row, x, who) {
+  const a = at(g, row); if (!a.j) return NOROW;
+  const r = await J.missingAdd(a.j, a.row, x, who); if (r.error) return r;
+  const channels = [a.j.channel], skipped = [];
+  await Promise.all(sameElse(g, row).map(async (y) => {
+    const s = at(g, y.row), q = await J.missingAdd(s.j, s.row, { ...x, other: true }, who).catch((e) => ({ error: e.message, code: 'other' }));
+    if (q.error) skipped.push({ channel: y.channel, code: q.code || 'other' }); else if (!q.had) channels.push(y.channel);
+  }));
+  return { ...r, channels: CHANNELS.filter((c) => channels.includes(c)), skipped };
+}
+async function missingUndo(g, row, id, who) {
+  const a = at(g, row); if (!a.j) return NOROW;
+  const r = await J.missingUndo(a.j, a.row, id, who); if (r.error) return r;
+  for (const y of sameElse(g, row)) if ((y.added || []).some((k) => k.id === id)) { const s = at(g, y.row); await J.missingUndo(s.j, s.row, id, who); }
+  return r;
+}
+async function missingRetry(g, row, who) {
+  const a = at(g, row); if (!a.j) return NOROW;
+  const r = await J.missingRetry(a.j, a.row, who); if (r.error) return r;
+  for (const y of sameElse(g, row)) if (y.missErr || y.missing) { const s = at(g, y.row); await J.missingRetry(s.j, s.row, who); }
+  return r;
+}
+
 // ── Activity: 작업들의 기록 + 묶음의 기록(공유 · 메일). 한 번의 결정이 마켓플레이스마다 남긴 줄은 한 줄로 ──
 async function events(id, { row, slug, limit = 200 } = {}, forJob) {
   const g = await get(id);
@@ -386,7 +412,7 @@ function whenChanged(id, v, ms) {
 /** bulk-jobs.js 가 내보내는 함수를 감싼다: 첫 인자가 묶음이면 여기 함수로. 그 파일 안에서 서로 부르는 것은 그대로다 */
 function attach(mod) {
   B = mod; J = { ...mod };
-  const FN = { jobView, checkAction, finalCheck, reviewTexts, cancel, setNotify, fixView, fixSave, persistNow: save, countryOf: (g) => g.country,
+  const FN = { jobView, checkAction, finalCheck, reviewTexts, cancel, setNotify, fixView, fixSave, missingAdd, missingUndo, missingRetry, persistNow: save, countryOf: (g) => g.country,
     asisOf: rowFn('asisOf'), fixPdp: rowFn('fixPdp'), sgTextOf: rowFn('sgTextOf'), textSave: rowFn('textSave'), textDone: rowFn('textDone'), textsSave: sgFn('textsSave'), sectionSave: sgFn('sectionSave'), sgSections: sgFn('sgSections') };
   for (const [k, f] of Object.entries(FN)) { const orig = mod[k]; mod[k] = (j, ...a) => (j && j.isGroup ? f(j, ...a) : orig(j, ...a)); }
   mod.getJob = async (id) => (isGid(id) && (await get(id))) || J.getJob(id);

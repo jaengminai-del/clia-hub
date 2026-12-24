@@ -460,7 +460,7 @@ function jobView(j) {
   const fixingRows = new Set(j.items.filter(fixingNow).map((x) => x.row));
   let its = (done ? j.items.map((it) => { const flags = currentFlags(j, it); return withVideos(flags === it.flags ? it : { ...it, flags }); }) : j.items)
     .map(sysView)
-    .map(it => (it.fixing && !fixingRows.has(it.row) ? { ...it, fixing: undefined, fixErr: it.fixErr || { sys: true, code: 'other' } } : it))   // Fix 다시 준비가 재시작으로 끊김 → 다시 시도
+    .map(it => (it.fixing && !fixingRows.has(it.row) ? { ...it, fixing: undefined, fixErr: it.fixErr || { sys: true, code: 'other' }, ...(it.missing ? { missErr: { at: 0, code: 'restart' } } : {}) } : it))   // Fix 다시 준비가 재시작으로 끊김 → 다시 시도
     .map(it => ((it.ai || []).some(x => cmpOnly(x) && !x.sys)
       ? { ...it, ai: it.ai.map(x => (cmpOnly(x) ? { ...x, sys: true, blocked: false, gaveUp: x.gaveUp || !it.retrying } : x)) } : it))   // 예전 기록의 스펙 '확인 못 함' → 시스템
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok && x.blocked)
@@ -1416,6 +1416,7 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
     if (its.some(it => reviewWrites.has(it) || it.status === 'working' || (it.retrying && action !== 'remove'))) {
       return { error: 'already preparing', status: 409 };
     }
+    if (action === 'ok' && its.some(missLeft)) return { error: 'What was added is not in the PDP yet. Try again or undo it first.', status: 409, code: 'add_left' };
     const approvals = require('./approvals');
     const slugsOf = list => [...new Set(list.filter(it => !it.bundle && it.slug).map(it => it.slug))];
     if (action === 'ok') {
@@ -1466,10 +1467,14 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       return { ok: true };
     } else if (action === 'changes') {   // 수정 요청 (Review, 2026-12-01): 사유 · PDP 위치는 없어도 된다
       // annotations: PDP 위 주석 (번호 · 위치 · 댓글, review-log cleanAnnotations) — 다시 열면 마커로
+      const cleanAnn = require('./review-log').cleanAnnotations;
       const who = String(by || '').slice(0, 120), note = { comment: String(meta.comment || '').slice(0, 2000), pos: require('./review-log').cleanPos(meta.pos),
-        annotations: require('./review-log').cleanAnnotations(meta.annotations), by: who, ...(meta.org ? { org: String(meta.org || '').slice(0, 60) } : {}), at: Date.now(), via: String(meta.via || 'direct').slice(0, 20) };
-      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'changes'; staged.change = note; delete staged.retrying; delete staged.redo; } })));
-      for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, org: note.org || '', via: note.via === 'share' ? 'share' : 'bulk', comment: note.comment, pos: note.pos, annotations: note.annotations });
+        annotations: cleanAnn(meta.annotations), by: who, ...(meta.org ? { org: String(meta.org || '').slice(0, 60) } : {}), at: Date.now(), via: String(meta.via || 'direct').slice(0, 20) };
+      // append (2026-12-24): LG.com 캡처에서 찾은 누락 하나를 요청에 더한다 — 이미 있는 요청(아직 고치지 않은 것)은 그대로 두고
+      const noteOf = (it) => { const c = meta.append && it.check === 'changes' && it.change && !it.change.fixedAt ? it.change : null; return c ? { ...note, comment: note.comment || c.comment || '', pos: note.pos || c.pos, annotations: cleanAnn([...(c.annotations || []), ...note.annotations]) } : note; };
+      const asked = new Map(its.map((it) => [it.slug, noteOf(it)]));
+      await commitRows(j, its.map(it => ({ it, apply: staged => { clearConfirmation(staged); staged.check = 'changes'; staged.change = asked.get(it.slug); delete staged.retrying; delete staged.redo; } })));
+      for (const slug of slugsOf(its)) approvals.write(slug, { state: 'changes_requested', by: who, org: note.org || '', via: note.via === 'share' ? 'share' : 'bulk', comment: asked.get(slug).comment, pos: asked.get(slug).pos, annotations: asked.get(slug).annotations });
       return { ok: true };
     } else if (action === 'undo') {   // 되돌리기 (검수 화면 · 공유 링크 Undo) — 승인 · 수정 요청 · 빼기 모두 다시 검토할 것(Pending)으로 (2026-12-10 장혁님: 언제든)
       //   수정 요청 되돌리기 = 요청 철회: 요청 내용은 결정 기록(History)에만 남고 행에서는 지운다 → 에디터 할 일에서 빠진다
@@ -1516,13 +1521,17 @@ function commitRender(j, items, c, ai, opt = {}) {
   return transact(j, () => commitRows(j, items.map(it => ({
     it, text: c.text, apply: staged => {
       const out = staged.check === 'removed';   // 재시도가 끝나기 전에 뺀 것은 뺀 채로
+      const asked = opt.keep && staged.check === 'changes';   // 빠진 것을 넣고 다시 준비 (missingAdd): 남은 수정 요청은 그대로
       clearConfirmation(staged);
+      if (asked) staged.check = 'changes';
       if (out) staged.check = 'removed';
       // Fix 저장 뒤 다시 준비 (2026-12-08): 수정 요청 상태 · 주석은 그대로 + 고친 시각 — Review 에서 다시 본다
       if (opt.fixed && !out) { staged.check = 'changes'; staged.change = { ...(staged.change || {}), fixedAt: opt.fixed.at, fixedBy: opt.fixed.by || '', ...(opt.fixed.org ? { fixedOrg: opt.fixed.org } : {}) }; delete staged.fixErr; }
       Object.assign(staged, { status: 'ok', error: '', images: c.images, allImages: c.allImages,
         chars: c.text.length, summaryErr: c.summaryErr || '', audit: c.audit || null, imgs: c.urls || [], unified: c.unified === true,
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
+      addedAt(staged, c);
+      delete staged.missErr; if (!staged.fixing) delete staged.missing;
       staged.flags = flagsFor(j, staged, c);
     },
   })))).then((v) => { noteRow(j, items, c.text); return v; });
@@ -1691,6 +1700,131 @@ function fixView(j) {
       ...(state === 'retry' ? { fixErr: { sys: true, code: (it.fixErr && it.fixErr.code) || 'other' } } : {}) });
   }
   return { v: version(j.id), status: j.status, channel: j.channel, country: countryOf(j), units: out };
+}
+// ── 빠진 것 넣기 (2026-12-24) ──
+//   검토하는 사람이 LG.com 캡처에서 찾은 누락 → 그 자리의 글 · 그림을 PDP 의 섹션 하나로 넣는다 (shared/pdp-missing.js). 자동 체크가 못 잡은 것도 사람이 바로 채울 수 있게.
+//   저장은 빌더 편집본(edits.js) — 편집본이 없던 제품은 지금 만든 HTML 에 넣은 것이 편집본이 된다. 그 뒤 크롤 없이 다시 준비 (Fix 저장과 같다).
+//   승인은 사람이 다시 본 뒤에: 넣은 제품은 대기로 돌아온다 (수정 요청 중이면 그 요청은 남는다). 준비하는 동안 또 넣거나 되돌려도 된다 — 끝나기 전에 한 번 더 그린다.
+//   행의 added: [{ id, box(캡처의 네모), text, img, by, org, at, regions(PDP 그림에서의 자리 — 그려진 뒤) }]. 실패하면 missErr — 넣은 것은 저장돼 있고, 다시 시도(missingRetry)하거나 되돌릴 때까지 승인할 수 없다.
+const missRuns = new Map();
+const missKey = (j, u) => `${j.id}|${u[0].row}`;
+const missDone = (it, id) => ((it.change && it.change.annotations) || []).find((a) => a.lg && (id ? a.lg.done === id : !a.lg.done));
+/** 그린 뒤: 넣은 것이 PDP 그림의 어디에 있는지. 빌더에서 지웠으면 기록도 뺀다 */
+function addedAt(it, c) {
+  if (!it.added || !c.sections) return;
+  it.added = it.added.filter((a) => !a.regions || c.sections['clia:' + a.id]).map((a) => (c.sections['clia:' + a.id] ? { ...a, regions: c.sections['clia:' + a.id] } : a));
+  if (!it.added.length) delete it.added;
+}
+function missDeny(j, u) {
+  if (!u || !j.check) return { status: 404, error: 'row not found' };
+  if (j.status !== 'ready') return { status: 409, error: 'job is not ready', code: 'not_ready' };
+  const it = u[0];
+  if (it.bundle) return { status: 409, error: 'not for bundles', code: 'bundle' };
+  if (it.check === 'removed') return { status: 409, error: 'this product was left out', code: 'removed' };
+  if (it.check === 'ok') return { status: 409, error: 'approved products cannot be edited', code: 'approved' };
+  if (missRuns.has(missKey(j, u))) return null;
+  if (u.some((x) => reviewWrites.has(x) || x.status !== 'ok' || x.retrying)) return { status: 409, error: 'already preparing', code: 'busy' };
+  return null;
+}
+/** x: { id, box, text, head, img, after, view, ann(수정 요청의 그 항목을 넣는 것이면 n), other(다른 마켓플레이스에 함께 — 이미 있으면 넣지 않는다) } */
+async function missingAdd(j, row, x, who = {}) {
+  const M = require('./shared/pdp-missing'), E = require('./edits');
+  const no = missDeny(j, fixUnit(j, row)); if (no) return no;
+  const url = fixUnit(j, row)[0].url, dir = E.productDir(url); if (!dir) return { status: 404, error: 'product not crawled', code: 'not_crawled' };
+  // 빌더가 여는 것과 같은 HTML + 섹션 표시 (검토 화면의 문제 위치용)
+  const gen = E.getEdit(dir, j.channel) ? '' : E.clean((await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: j.channel !== 'shopee', reviewMap: true }, 5 * 60 * 1000)).html || '');
+  return transact(j, async () => {
+    const u = fixUnit(j, row), again = missDeny(j, u); if (again) return again;
+    const ed = E.getEdit(dir, j.channel), from = ed ? ed.html : gen;
+    if (!from) return { status: 409, error: 'try again', code: 'busy' };
+    if (x.other && M.has(from, x)) return { ok: true, had: true };
+    const html = M.insert(from, { ...x, y: M.posOf(x.box) });
+    if (!html) return { status: 409, error: 'no place in this PDP', code: 'no_place' };
+    const r = await E.putEdit(dir, j.channel, html, { by: who.by, org: who.org, base: ed ? ed.base : digest(gen).slice(0, 40) });
+    if (r.error) return { status: r.status, error: r.error };
+    const rec = { id: x.id, box: x.box, text: String(x.text || '').slice(0, 200), img: x.img || '', by: String(who.by || '').slice(0, 120), ...(who.org ? { org: String(who.org).slice(0, 60) } : {}), at: Date.now() };
+    for (const y of u) {
+      y.added = [...(y.added || []), rec];
+      if (x.ann && y.check === 'changes' && y.change) y.change = { ...y.change, annotations: (y.change.annotations || []).map((a) => (a.n === x.ann && a.lg ? { ...a, lg: { ...a.lg, done: x.id } } : a)) };
+    }
+    await missStart(j, u, who);
+    missLog(j, u, who, 'Added from LG.com: ' + (String(x.text || '').split('\n')[0].slice(0, 160) || 'picture'));
+    return { ok: true, id: x.id };
+  });
+}
+const missLog = (j, u, who, comment) => require('./review-log').append([{ job: j.id, rows: u.map((x) => x.row), slug: u[0].slug, model: u[0].model || '', channel: j.channel, action: 'edit', by: who.by || '', org: who.org, actor: who.actor, via: who.via || 'direct', share: who.share, comment }])
+  .catch((e) => console.warn('[bulk] review log', j.id, e.message));
+async function missingUndo(j, row, id, who = {}) {
+  const M = require('./shared/pdp-missing'), E = require('./edits');
+  return transact(j, async () => {
+    const u = fixUnit(j, row), no = missDeny(j, u); if (no) return no;
+    const dir = E.productDir(u[0].url), ed = dir && E.getEdit(dir, j.channel);
+    if (!(u[0].added || []).some((a) => a.id === id) || !ed) return { status: 404, error: 'nothing to undo', code: 'none' };
+    const html = M.remove(ed.html, id);
+    // 넣기 전과 같아졌으면 편집본을 지운다 — 다음 크롤의 새 내용이 다시 그대로 들어오게
+    if (ed.base && digest(html).slice(0, 40) === ed.base) await E.removeEdit(dir, j.channel);
+    else { const r = await E.putEdit(dir, j.channel, html, { by: who.by, org: who.org, base: ed.base }); if (r.error) return { status: r.status, error: r.error }; }
+    for (const y of u) {
+      y.added = y.added.filter((a) => a.id !== id); if (!y.added.length) delete y.added;
+      if (missDone(y, id)) { const { fixedAt, fixedBy, fixedOrg, ...c } = y.change; y.change = { ...c, annotations: c.annotations.map((a) => { if (!a.lg || a.lg.done !== id) return a; const { done, ...lg } = a.lg; return { ...a, lg }; }) }; }
+    }
+    await missStart(j, u, who);
+    missLog(j, u, who, 'Undo: added from LG.com');
+    return { ok: true, id };
+  });
+}
+async function missStart(j, u, who) {   // transact 안에서
+  const k = missKey(j, u), run = missRuns.get(k);
+  if (run) run.again = true;
+  else {
+    missRuns.set(k, {});
+    for (const x of u) { x.fixing = Date.now(); x.missing = true; delete x.fixErr; delete x.missErr; reviewWrites.add(x); }
+  }
+  await persist(j, true);
+  if (!run) missRedo(j, u, k, who).catch((e) => console.warn('[bulk] missing redo', j.id, u[0].row, e.message));
+}
+/** 넣었는데(또는 뺐는데) 아직 PDP 그림에 반영되지 않은 행 — 실패했거나 재시작으로 끊김. 화면의 PDP 와 저장된 내용이 달라 승인을 막는다 */
+const missLeft = (x) => !!x.missErr || (!!x.missing && !reviewWrites.has(x));
+/** 「다시 시도」 */
+function missingRetry(j, row, who = {}) {
+  return transact(j, async () => {
+    const u = fixUnit(j, row), no = missDeny(j, u); if (no) return no;
+    if (u.some(missLeft)) await missStart(j, u, who);
+    return { ok: true };
+  });
+}
+async function missRedo(j, u, k, who) {
+  const it = u[0], run = missRuns.get(k);
+  for (;;) {
+    run.again = false;
+    let err = null;
+    try {
+      const base = await baseOf(j, it);
+      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, bg: 0, fresh: true, base }));
+      if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
+      if (run.again) continue;
+      const ai = await checksOf(j, it, c);
+      if (run.again) continue;
+      await commitRender(j, u, c, ai, { keep: true });
+      for (const x of u) require('./slice-preview').ensure(x.imgs).catch(() => {});
+    } catch (e) { err = e; console.warn('[bulk] missing prepare failed', j.id, it.slug, e.message); }
+    const end = await transact(j, async () => {
+      if (run.again) return false;   // 그사이 또 넣었거나 되돌렸다
+      for (const x of u) {
+        if (err) { const fk = failKind(err); x.missErr = { at: Date.now(), code: fk.sys ? fk.code : 'other' }; }
+        else {
+          // 요청한 것이 모두 채워졌으면 Fixed — PDP 위의 다른 요청이나 전체 메모가 남아 있으면 그대로 수정 요청
+          const c = x.check === 'changes' ? x.change : null;
+          if (c && !c.fixedAt && !c.comment && (c.annotations || []).length && c.annotations.every((a) => a.lg && a.lg.done)) x.change = { ...c, fixedAt: Date.now(), fixedBy: String(who.by || '').slice(0, 120), ...(who.org ? { fixedOrg: String(who.org).slice(0, 60) } : {}) };
+        }
+        reviewWrites.delete(x); delete x.fixing; delete x.missing;
+      }
+      missRuns.delete(k);
+      await persist(j, true);
+      return true;
+    });
+    if (end) { if (err) noteRow(j, u, undefined, err); return; }
+  }
 }
 const fixUnit = (j, row) => units(j.items).find((u) => u.some((x) => x.row === row)) || null;
 async function fixPdp(j, row) {
@@ -2236,7 +2370,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlView = crawlView;   // 어드민 시스템 현황

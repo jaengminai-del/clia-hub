@@ -160,6 +160,8 @@ CLIA_I18N.init({
   'Drag to resize': { de: 'Zum Ändern der Größe ziehen', th: 'ลากเพื่อปรับขนาด', ar: 'اسحب لتغيير الحجم' },
   // Fix = Build (2026-12-08, fix-mode.js) — 벌크 Review 와 같은 말
   'Back to review': { de: 'Zurück zur Prüfung', th: 'กลับไปที่การตรวจ', ar: 'العودة إلى المراجعة' },
+  'Add to PDP': { ko: 'PDP에 추가', de: 'Zur PDP hinzufügen', th: 'เพิ่มใน PDP', ar: 'إضافة إلى PDP' },
+  'Added': { ko: '추가함', de: 'Hinzugefügt', th: 'เพิ่มแล้ว', ar: 'أُضيف' },
   'Changes requested': { de: 'Änderung angefragt', th: 'ขอแก้ไข', ar: 'طُلب تعديل' },
   'Fixed': { de: 'Korrigiert', th: 'แก้แล้ว', ar: 'تم التصحيح' },
   'Removed': { de: 'Entfernt', th: 'นำออกแล้ว', ar: 'تمت الإزالة' },
