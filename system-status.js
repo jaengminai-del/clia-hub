@@ -4,7 +4,7 @@
  * 연결 상태 · 크롤 진행 · 크롤 순서 · 로그를 한 화면에. 보기 전용. 사람이 시킨 캡처(벌크 비교 화면의 「다시 캡처」)도 크롤과 함께 센다 (2026-12-24).
  * 연결 상태는 실제로 쓴 결과(note)와 서버가 5분마다 하는 확인(check, system-check.js)을 함께 본다. 화면을 열거나 새로 읽어도 밖으로 요청하지 않는다.
  *   note(svc, ok, why)   외부 서비스를 한 번 쓴 결과. why 는 짧은 코드만 (주소 · 키 · 응답 원문은 받지 않는다)
- *   event(kind, data)    로그 한 줄: done · failed · shot_done · shot_failed (캡처) · retry · kept · block · unblock · job_start · job_done · job_paused
+ *   event(kind, data)    로그 한 줄: done · failed · shot_done · shot_failed (캡처) · retry · kept · block · unblock · restart · restart_stop (lg-restart.js) · job_start · job_done · job_paused
  *   mail(msg, recipients, code)   보낸 메일 한 줄 (mail-send.js sendMail): 시각 · 제목 · 가린 주소 · 계정 id(받는 사람 · 시킨 사람 msg.by) · 결과만. 이름은 볼 때 계정에서 찾는다. 본문 · 링크 · 인증 코드 · 첨부는 남기지 않는다
  *   view({ filter })     화면이 묻는 것 (GET /api/v1/admin/status)
  * 저장: 로컬 + 버킷 system/status.json (15초 모아서). 재배포 중에는 두 서버가 함께 쓰므로 덮지 않고 합친다 (merge).
@@ -196,7 +196,7 @@ function crawl({ routes, bulk, imports, shots = [], sec, conc, gap = 4.5, blocke
       ...wait.slice(0, QUEUE).map((x) => ({ ...product(x.url), from: x.from || { kind: 'page' } }))],
     more: Math.max(0, left - now - Math.min(wait.length, QUEUE)) };
 }
-const FILTERS = { failed: (e) => e.kind === 'failed' || e.kind === 'shot_failed', blocked: (e) => e.kind === 'block' || e.kind === 'unblock' };
+const FILTERS = { failed: (e) => e.kind === 'failed' || e.kind === 'shot_failed', blocked: (e) => /^(un)?block$|^restart/.test(e.kind) };
 /** 화면용 한 줄: 계정 id → 이름. 시킨 사람이 없으면 CLIA 가 자동으로 보낸 것 */
 function mailView({ toId, by, ...m }) {
   const name = (id) => (account('byId', id) || {}).name || '';
