@@ -711,15 +711,14 @@
     }
     // 펼침: 본부 · 분야는 처음부터, 제품군은 누르면 (일부만 골랐으면 펼쳐 보인다). 사람이 여닫은 것이 먼저
     let navTree = []; const folds = new Map();
-    const isOpen = (n, sel) => (folds.has(n.id) ? folds.get(n.id) : !(n.group || n.sub) || (!!sel && TAX.some(n, sel) && !TAX.all(n, sel)));
-    const openTo = (id) => { for (let n = TAX.find(navTree, id); n; n = TAX.find(navTree, n.id.replace(/\.[^.]*$/, ''))) { if (n.kids.length) folds.set(n.id, true); if (n.depth === 1) break; } };   // 고르는 중에 접히지 않게
+    const isOpen = (n) => (folds.has(n.id) ? folds.get(n.id) : !(n.group || n.sub));   // 제품군 아래 세부 분류는 펼치기 버튼을 눌렀을 때만 (2026-12-24 장혁) — 골라도 저절로 펼치지 않는다
     function paintNav(C2, F2) {
       const nav = byId('rvNav'); if (!nav) return;
       const sel = F2.sel;
       const ofMk = F2.mk ? C2.units.filter((u) => F2.mk.has(comboOf(u))) : C2.units, pickUs = sel ? ofMk.filter((u) => sel.has(gidOf(u))) : ofMk, tot = tally(pickUs), tree = navTree = treeOf(ofMk), label = labelOf(tree, sel), mkL = F2.mk ? combosIn(C2.units).filter((c) => F2.mk.has(c)).map((c) => comboL(c, C2.job)).join(' + ') : '';
       const num = (t) => `<span class="rv-nl">${t.left ? e(T.leftN(t.left)) : t.N ? '✓' : ''}</span>`;
       const row = (cls, t, cb, name) => `<div class="rv-tr ${cls}${t && t.N && !t.left ? ' rv-done' : ''}">${cb}${name}${t ? num(t) + barH(t) : ''}</div>`;
-      const lines = (n) => { const some = !!sel && TAX.some(n, sel), on = some && TAX.all(n, sel), nm = n.name || T.noType, open = n.kids.length && isOpen(n, sel);
+      const lines = (n) => { const some = !!sel && TAX.some(n, sel), on = some && TAX.all(n, sel), nm = n.name || T.noType, open = n.kids.length && isOpen(n);
         const nameB = `<button type="button" class="rv-nm" data-pick="${e(n.id)}">${e(nm)}</button>`;
         return row(`rv-tx rv-d${n.depth}${on ? ' on' : ''}`, tally(n.rows), `<input type="checkbox" data-g="${e(n.id)}" aria-label="${e(nm)}"${on ? ' checked' : ''} data-mixed="${some && !on ? 1 : ''}">`,
           `<span class="rv-nmc">${nameB}${n.kids.length ? `<button type="button" class="ck-fold${open ? '' : ' shut'}" data-fold="${e(n.id)}" aria-expanded="${!!open}" aria-label="${e(nm)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>` : ''}</span>`)
@@ -766,7 +765,6 @@
       const c = ev.target, cur = filterOf().sel, sel = new Set(cur || []);
       const n = c.dataset.g != null && TAX.find(navTree, c.dataset.g); if (!n) return;
       const all = TAX.all(n, sel); n.ids.forEach((x) => (all ? sel.delete(x) : sel.add(x)));
-      if (n.sub) openTo(n.id);
       setSel(navTree, sel); paint();
     });
     byId('rvNav').addEventListener('click', (ev) => {
@@ -778,7 +776,6 @@
       if (f) { folds.set(f.dataset.fold, f.getAttribute('aria-expanded') !== 'true'); paint(); return; }
       const p = ev.target.closest('[data-pick]'); if (!p) return;
       const n = p.dataset.pick ? TAX.find(navTree, p.dataset.pick) : null;
-      if (n) openTo(n.id);   // 고른 줄의 아래도 보인다
       setSel(navTree, n ? new Set(n.ids) : null);
       if (!wide.matches) byId('rvNav')._open = false;   // 좁은 화면: 하나만 고르면 상자를 닫는다
       paint();
