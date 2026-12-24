@@ -868,4 +868,4 @@ function firstSlice(slug, ch) {
   firstCache.set(k, { m: st.mtimeMs, v: /^\/media\/slices\/[0-9a-f]{20}\/[\w-]+\.(jpg|png)$/.test(v) ? v : '' });
   return firstCache.get(k).v;
 }
-module.exports = { router, prepState, enqueue, firstSlice, itemView, itemViewSaved, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
+module.exports = { router, lgBoxes, prepState, enqueue, firstSlice, itemView, itemViewSaved, lgFacts, _reusable: reusable, _imgSort: imgSort, _imgTries: imgTries, _shotChanged: shotChanged, _goneOf: goneOf, _emptyCrawl: emptyCrawl, lgVisibilityFromShot };
