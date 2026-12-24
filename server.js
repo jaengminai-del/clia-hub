@@ -21,6 +21,7 @@ app.use(require('./listing-routes').router); // 제품별 리스팅 문구 (프�
 app.use(require('./video-frames').router); // 동영상 카드 장면 고르기 (빌더 카드 목록 팝업 → ffmpeg 장면 추출)
 app.use(require('./bulk-routes').router); // Shopee/Lazada 벌크 엑셀 설명 칸 채우기 (/bulk/ 화면)
 app.use(require('./bulk-missing').router); // 검토하다 찾은 누락 넣기 (/api/v1/bulk/jobs/:job/missing · /api/v1/share/:token/missing · /media/added)
+app.use(require('./bulk-images').router); // Shopee 에 넣을 이미지 고르기 (/api/v1/bulk/jobs/:job/images · /api/v1/share/:token/images, 2026-12-24)
 app.use(require('./bulk-share').router); // 벌크 Review 공유 링크 (/bulk/s/<토큰> · /api/v1/share/*)
 app.use(require('./review-log').router); // 검토 결정 기록 (append-only) GET /api/v1/review-events
 app.use(require('./lg-proxy').router); // 배너 디자이너에게 lg.com 접속만 빌려준다 — POST /api/v1/lg-proxy (서비스 토큰 · 낮은 우선순위 · 저장 없음, 2026-12-15)

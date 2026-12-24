@@ -350,7 +350,9 @@
         if (!sis.length || !sl.length) return say(null);
         const im = await Promise.all(sis.map((x) => loaded(x.querySelector('img')))), ratio = (x) => x.naturalHeight / Math.max(1, x.naturalWidth);
         // 앞에서부터 장마다 모양이 같으면 같은 그림 (뒤가 잘린 것뿐) — 받을 것 없이 여기서 끝난다
-        let same = 0; while (same < sis.length && same < sl.length && im[same].naturalWidth && Math.abs(ratio(im[same]) - sl[same].h / (sl[same].w || 1000)) < 0.006) same++;
+        //   이미지를 뺀 제품(bulk-images.js)은 번호가 건너뛴다 — 모양이 같아도 다른 그림
+        const nth = (x, k) => { const m = /slice-(\d+)\./.exec(x.getAttribute('src') || ''); return !m || Number(m[1]) === k + 1; };
+        let same = 0; while (same < sis.length && same < sl.length && nth(im[same], same) && im[same].naturalWidth && Math.abs(ratio(im[same]) - sl[same].h / (sl[same].w || 1000)) < 0.006) same++;
         if (same === sis.length && (same >= 3 || same === sl.length))
           return say([...sis, ...cut].slice(0, sl.length).flatMap((x, k) => [{ el: x, f: 0, r: cum[k] }, { el: x, f: 1, r: cum[k + 1] }]));
         // 앞의 몇 장만 같으면 그만큼은 바로 맞춰 두고(그 뒤는 같은 길이만큼) 나머지를 찾는다
