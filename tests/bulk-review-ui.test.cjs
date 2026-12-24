@@ -409,7 +409,7 @@ async function popFlow(pg, base, url, { owner = true } = {}) {
   await pg.keyboard.press('ArrowRight');
   await pg.waitForFunction(() => new URLSearchParams(location.search).get('row') !== '3');
   await pg.waitForSelector('#dkPop[data-kind="lg"] .dk-pop-none');   // 캡처 없는 제품: 링크만
-  assert.equal(await pg.locator('#dkPop .dk-pop-none p').textContent(), 'No LG.com capture yet');
+  assert.equal(await pg.locator('#dkPop .dk-pop-none p').textContent(), owner ? 'Capturing LG.com…' : 'No LG.com capture yet');   // 만들 권한이 있으면 바로 채우기 시작한다 (2026-12-24 — tests/review-pop-capture.test.cjs)
   assert.match(await pg.locator('#dkPop .dk-pop-none a').getAttribute('href'), /^https:\/\/www\.lg\.com\/th\//);
   // HTML 설명은 허용한 태그만 (스크립트 · 이벤트 없음)
   await pg.route('**/asis?row=*', (r) => r.fulfill({ json: { row: 4, text: '<p onclick="window.__x=1">Big <b>screen</b></p><img src="x" onerror="window.__x=2"><script>window.__x=3</script>' } }));

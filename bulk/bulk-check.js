@@ -1130,7 +1130,7 @@
     //   LG.com 은 준비된 캡처를 이 카드와 1:1 로 같이 스크롤 (카피 + 이미지 세트끼리) · As is 는 올린 엑셀의 원래 설명. 체크리스트는 Review complete 에서 한 번 (bulk-review.js)
     const PT = window.ReviewPop ? ReviewPop.tx(core.L) : null, facts = new Map();
     const factsOf = (row) => { if (!facts.has(row)) facts.set(row, core.api(`${C.api}/lg?row=${row}`).catch((x) => { facts.delete(row); throw x; })); return facts.get(row); };
-    const pop = window.ReviewPop ? ReviewPop.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, share: !!C.share, channel: C.job.channel, facts: factsOf,
+    const pop = window.ReviewPop ? ReviewPop.create({ L: core.L, esc: e, rtl, api: core.api, base: C.api, share: !!C.share, channel: C.job.channel, facts: factsOf, canPrep: () => !window.BulkReview || BulkReview.can('review.prepare'),
       onChange: (k) => { toolEl.querySelectorAll('[data-pop]').forEach((b) => { const on = b.dataset.pop === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); } }) : null;
     // ── 통합: 마켓플레이스 탭(보기) · 적용할 곳(결정) (2026-12-23) ──
     const ticks = new Map();   // 제품 → 고른 마켓플레이스. 처음에는 아직 정하지 않은 곳 모두
