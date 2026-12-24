@@ -47,7 +47,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 .lt .thumb{width:32px;height:32px;border-radius:3px;object-fit:contain;background:#f8f8f8;}
 .lt .thumb-ph{width:32px;height:32px;border-radius:3px;background:#f8f8f8;display:flex;align-items:center;justify-content:center;font-size:14px;}
 .dt{display:inline-block;padding:1px 5px;border-radius:6px;font-size:8px;font-weight:700;}.dt-ms{background:#EBF5FF;color:#1D4ED8;}.dt-hs{background:#FEF3C7;color:#92400E;}.dt-es{background:#E6F6F1;color:#0F6E56;}
-.st{font-size:8px;font-weight:600;padding:1px 5px;border-radius:6px;}.st-ok{background:#ECFDF5;color:#047857;}.st-pend{background:#FEF3C7;color:#92400E;}.st-md{background:#EDE9FE;color:#6D28D9;}
+.st{font-size:8px;font-weight:600;padding:1px 5px;border-radius:6px;}.st-ok{background:#ECFDF5;color:#047857;}.st-pend{background:#FEF3C7;color:#92400E;}.st-fail,.clia-hub .st-fail{background:#FDECEA;color:#B42318;}.st-md{background:#EDE9FE;color:#6D28D9;}
 .det-btn{padding:2px 8px;border-radius:3px;border:1px solid #ddd;background:#fff;font-size:9px;font-weight:600;cursor:pointer;white-space:nowrap;}.det-btn:hover{background:#A50034;color:#fff;border-color:#A50034;}
 .crwl-list-btn{padding:2px 6px;border-radius:3px;border:1px solid #0ea5e9;background:#fff;color:#0284c7;font-size:9px;font-weight:600;cursor:pointer;white-space:nowrap;margin-right:4px;}
 .crwl-list-btn:hover{background:linear-gradient(135deg,#0ea5e9,#0284c7);color:#fff;border-color:#0284c7;}
@@ -373,7 +373,7 @@ body{font-family:-apple-system,'Segoe UI',sans-serif;background:#f5f5f5;color:#2
 .crawl-box{background:#FFF8E1;border:2px dashed #F59E0B;border-radius:12px;padding:32px;text-align:center;margin:20px;}
 .crawl-box h3{font-size:16px;margin-bottom:8px;}
 .crawl-box p{font-size:12px;color:#888;margin-bottom:16px;}
-.crawl-btn{padding:10px 24px;background:#F59E0B;color:#111;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;}
+.crawl-btn{padding:10px 24px;background:#F59E0B;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;}
 .crawl-btn:hover{background:#D97706;}
 /* Instagram */
 .ig-wrap{border-radius:6px;overflow:hidden;border:1px solid #ddd;max-width:480px;}
@@ -2597,6 +2597,11 @@ Object.assign(I18N.en,{'list.delQ':'Delete {m}?','list.delMsg':'You can restore 
 Object.assign(I18N.de,{'list.delQ':'{m} löschen?','list.delMsg':'Du kannst es unter „Kürzlich gelöscht“ wiederherstellen.'});
 Object.assign(I18N.th,{'list.delQ':'ลบ {m} ใช่ไหม?','list.delMsg':'กู้คืนได้ที่ ลบล่าสุด'});
 Object.assign(I18N.ar,{'list.delQ':'حذف {m}؟','list.delMsg':'يمكنك استعادته من المحذوفة مؤخرًا.'});
+// 부품 · 실패한 크롤 탭 (2026-12-24)
+Object.assign(I18N.en,{'tab.part':'Parts & accessories','tab.fail':'Crawl failed','st.fail':'Crawl failed','fail.msg':'LG.com showed an error page instead of this product, so there is no content to use.','fail.again':'Crawl again'});
+Object.assign(I18N.de,{'tab.part':'Teile & Zubehör','tab.fail':'Crawl fehlgeschlagen','st.fail':'Fehlgeschlagen','fail.msg':'LG.com hat statt dieses Produkts eine Fehlerseite gezeigt, daher gibt es keine Inhalte.','fail.again':'Erneut crawlen'});
+Object.assign(I18N.th,{'tab.part':'อะไหล่และอุปกรณ์เสริม','tab.fail':'ครอว์ลไม่สำเร็จ','st.fail':'ไม่สำเร็จ','fail.msg':'LG.com แสดงหน้าข้อผิดพลาดแทนสินค้านี้ จึงไม่มีคอนเทนต์ให้ใช้','fail.again':'ครอว์ลอีกครั้ง'});
+Object.assign(I18N.ar,{'tab.part':'قطع الغيار والملحقات','tab.fail':'فشل الزحف','st.fail':'فشل الزحف','fail.msg':'عرض LG.com صفحة خطأ بدلاً من هذا المنتج، لذلك لا يوجد محتوى لاستخدامه.','fail.again':'إعادة الزحف'});
 Object.assign(I18N.en,{'tab.gone':'Removed from LG.com','gone.hint':'These product pages no longer exist on LG.com, so CLIA stopped crawling them. Crawl the URL again to check — if the page is back, the product returns to the list.','gone.when':'Not on LG.com · checked {d}','gone.count':'{n} removed from LG.com','tab.trash':'Recently deleted','trash.deleted':'{m} deleted','trash.undo':'Undo','trash.restore':'Restore','trash.restored':'{m} restored','trash.recrawled':'{m} was crawled again after it was deleted — nothing was restored or overwritten','trash.recrawledTag':'Crawled again','trash.recrawledTip':'Crawled again after it was deleted. Restoring would overwrite it, so it is off.','trash.when':'Deleted {d}','trash.count':'{n} deleted','trash.empty':'No recently deleted products','trash.fail':'Restore failed: '});
 Object.assign(I18N.de,{'tab.gone':'Nicht mehr auf LG.com','gone.hint':'Diese Produktseiten gibt es auf LG.com nicht mehr, daher crawlt CLIA sie nicht mehr. Crawlen Sie die URL erneut zur Prüfung — ist die Seite wieder da, kehrt das Produkt in die Liste zurück.','gone.when':'Nicht auf LG.com · geprüft {d}','gone.count':'{n} nicht mehr auf LG.com','tab.trash':'Kürzlich gelöscht','trash.deleted':'{m} gelöscht','trash.undo':'Rückgängig','trash.restore':'Wiederherstellen','trash.restored':'{m} wiederhergestellt','trash.recrawled':'{m} wurde nach dem Löschen erneut gecrawlt — nichts wurde wiederhergestellt oder überschrieben','trash.recrawledTag':'Erneut gecrawlt','trash.recrawledTip':'Nach dem Löschen erneut gecrawlt. Wiederherstellen würde es überschreiben, daher aus.','trash.when':'Gelöscht {d}','trash.count':'{n} gelöscht','trash.empty':'Keine kürzlich gelöschten Produkte','trash.fail':'Wiederherstellen fehlgeschlagen: '});
 Object.assign(I18N.th,{'tab.gone':'ไม่มีใน LG.com แล้ว','gone.hint':'หน้าสินค้าเหล่านี้ไม่มีใน LG.com แล้ว CLIA จึงหยุดครอว์ล ครอว์ล URL อีกครั้งเพื่อตรวจสอบ — ถ้าหน้ากลับมา สินค้าจะกลับเข้ารายการ','gone.when':'ไม่มีใน LG.com · ตรวจเมื่อ {d}','gone.count':'ไม่มีใน LG.com {n} รายการ','tab.trash':'ลบล่าสุด','trash.deleted':'ลบ {m} แล้ว','trash.undo':'เลิกทำ','trash.restore':'กู้คืน','trash.restored':'กู้คืน {m} แล้ว','trash.recrawled':'{m} ถูกครอว์ลใหม่หลังจากลบ — ไม่ได้กู้คืนและไม่ได้เขียนทับ','trash.recrawledTag':'ครอว์ลใหม่แล้ว','trash.recrawledTip':'ครอว์ลใหม่หลังจากลบแล้ว การกู้คืนจะเขียนทับ จึงปิดไว้','trash.when':'ลบเมื่อ {d}','trash.count':'ลบแล้ว {n} รายการ','trash.empty':'ไม่มีสินค้าที่ลบล่าสุด','trash.fail':'กู้คืนไม่สำเร็จ: '});
@@ -2663,8 +2668,11 @@ const LIVE_READY=Promise.all(Object.entries(LIVE_LISTS).map(([corp,f])=>fetch(f,
   else if(typeof CORP!=='undefined'&&CORP===corp&&document.getElementById('pl'))renderList();
 }).catch(()=>{})));
 const liveShown=p=>{const L=LIVE[CORP];if(!L)return true;const u=liveKey(p.crawler_url||p.url);return L.live.has(u)||!L.catalog.has(u);};
-function fltCorpRows(){return P.filter(p=>productCorp(p)===CORP&&liveShown(p)&&!p._gone);}   // lg.com 에서 사라진 제품은 「Removed from LG.com」 탭으로 (2026-12-19)
-function fltViewRows(){const r=fltCorpRows();return curView==='md-only'?r.filter(p=>p.md):r;}
+function fltCorpRows(){return P.filter(p=>!p._fail&&!p._part&&productCorp(p)===CORP&&liveShown(p)&&!p._gone);}   // lg.com 에서 사라진 제품은 「Removed from LG.com」 탭으로 (2026-12-19)
+// 부품 · 실패한 크롤은 메인 목록에서 빼고 따로 (2026-12-24, 규칙은 서버 crawl-check.js)
+const sideRows=k=>P.filter(p=>productCorp(p)===CORP&&!p._gone&&p[k]);
+const VIEW_KEY={part:'_part',fail:'_fail'};
+function fltViewRows(){if(VIEW_KEY[curView])return sideRows(VIEW_KEY[curView]);const r=fltCorpRows();return curView==='md-only'?r.filter(p=>p.md):r;}
 // 지금 탭에 있는 분류만 — LG.com 제품 계층 (2026-12-24)
 const fltTree=rows=>CliaTax.tree(rows,p=>p.path);
 function renderFilters(){
@@ -2672,8 +2680,10 @@ function renderFilters(){
   if(curView==='md-only'&&!mdN)curView='all';
   const trN=cliaLacks('crawl')?0:trashRows().length;if(curView==='trash'&&((!trN&&!trashKeep)||cliaLacks('crawl')))curView='all';   // 최근 삭제 탭은 되돌리기뿐 — crawl 권한이 없으면 탭도 없다 (2026-12-10)
   const goN=goneRows().length;if(curView==='gone'&&!goN)curView='all';
-  const tabs=[['all',t('tab.all'),all.length],['md-only',t('tab.md'),mdN],['gone',t('tab.gone'),goN],['trash',t('tab.trash'),trN]].filter(([k,,n])=>k==='all'||n||(k==='trash'&&curView==='trash'&&!cliaLacks('crawl')));
-  document.getElementById('viewTabs').innerHTML=tabs.map(([k,l,n])=>`<button class="tab${curView===k?' on':''}" role="tab" aria-selected="${curView===k}" data-tab="${k}">${fltEsc(l)}<b>${n}</b></button>`).join('');
+  const ptN=sideRows('_part').length,flN=sideRows('_fail').length;if((curView==='part'&&!ptN)||(curView==='fail'&&!flN))curView='all';
+  const hit=r=>r.filter(p=>fltShown(p)&&srchHit(p)).length;   // 탭의 수 = 지금 필터 · 검색으로 보이는 수 (2026-12-24). 탭이 보이는지는 거르기 전 수로
+  const tabs=[['all',t('tab.all'),all.length,hit(all)],['md-only',t('tab.md'),mdN,hit(all.filter(p=>p.md))],['part',t('tab.part'),ptN,hit(sideRows('_part'))],['fail',t('tab.fail'),flN,hit(sideRows('_fail'))],['gone',t('tab.gone'),goN,goneRows().filter(goneHit).length],['trash',t('tab.trash'),trN,trashRows().filter(trashHit).length]].filter(([k,,n])=>k==='all'||n||(k==='trash'&&curView==='trash'&&!cliaLacks('crawl')));
+  document.getElementById('viewTabs').innerHTML=tabs.map(([k,l,,n])=>`<button class="tab${curView===k?' on':''}" role="tab" aria-selected="${curView===k}" data-tab="${k}">${fltEsc(l)}<b>${n}</b></button>`).join('');
   const rows=fltViewRows(),tree=fltTree(rows);
   const chev='<svg class="chev" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>';
   const lbl=(k,v)=>`<span class="k">${fltEsc(t(k))}</span><span class="v">${fltEsc(v)}</span>${chev}`;
@@ -2711,17 +2721,14 @@ function fltPick(e){
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closePops();});
   $('viewTabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;curView=b.dataset.tab;renderList();};
 })();
+const srchHit=p=>!curSearch||[p.id,p.nm,p.cat,p.sub,p.path.join(' ')].some(v=>v.toLowerCase().includes(curSearch));
 function renderList(){
   const tb=document.getElementById('pl');
   renderFilters();
   if(curView==='trash')return renderTrash(tb);
   if(curView==='gone')return renderGone(tb);
-  let fp=fltViewRows().filter(fltShown).filter(p=>{
-    if(!curSearch)return true;
-    const s=curSearch;
-    return p.id.toLowerCase().includes(s)||p.nm.toLowerCase().includes(s)||p.cat.toLowerCase().includes(s)||p.sub.toLowerCase().includes(s)||p.path.join(' ').toLowerCase().includes(s);
-  });
-  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${fltEsc(taxName(p))}</div></td><td><span class="st ${p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span></td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
+  let fp=fltViewRows().filter(fltShown).filter(srchHit);
+  tb.innerHTML=fp.map(p=>{const th=p.gal.length?I(p.gal[0].p,80):'';return`<tr class="${p.id===selId?'sel':''}" onclick="sel('${p.id}')"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${p.ico}</div>'">`:`<div class="thumb-ph">${p.ico}</div>`}</td><td><span class="dt dt-${String(p.dv||'').toLowerCase()}">${p.dv}</span></td><td><b>${p.id}</b><div class="lt-sub">${fltEsc(taxName(p))}</div></td><td><span class="st ${p._fail?'st-fail':p.crawled?'st-ok':p.md?'st-md':'st-pend'}">${p._fail?t('st.fail'):p.crawled?t('st.ready'):p.md?t('st.md'):t('st.pend')}</span></td><td><div class="lt-act">${p._slug?`<button type="button" class="del-btn" title="${t('list.delete')}" aria-label="${t('list.delete')}" onclick="event.stopPropagation();deleteCrawled('${p.id}',this)">${lxIc('trash',15)}</button>`:''}</div></td></tr>`;}).join('');
   document.getElementById('countLabel').textContent=t('list.count',{n:fp.length});
   const pc=document.getElementById('prodCount');if(pc)pc.textContent=fltCorpRows().length;   // 상단 배지 = 법인 전체 제품 수 (태국은 라이브 제품 기준)
 }
@@ -2730,7 +2737,8 @@ function sch(v){curSearch=v.toLowerCase();renderList();}
 //   휴지통으로 지운 직후 '삭제됨 · 되돌리기' 안내를 잠깐 띄우고, 목록 탭 「최근 삭제」 에서도 되돌린다.
 //   그새 같은 제품을 다시 크롤했으면 서버가 덮어쓰지 않고 409 recrawled → 알리기만 한다.
 let TRASH=[],trashKeep=false;   // trashKeep: 마지막 것을 되돌린 뒤에도 탭에 머문다
-const trashRows=()=>TRASH.filter(x=>corpOfCountry(x.country)===CORP);
+const trashRows=()=>TRASH.filter(x=>corpOfCountry(x.country)===CORP&&!x.recrawled);   // 그새 다시 크롤한 것은 목록에 있다 — 되돌릴 것이 아니다 (2026-12-24)
+const trashHit=x=>!curSearch||trashName(x).toLowerCase().includes(curSearch)||String(x.title).toLowerCase().includes(curSearch);
 // 목록과 같은 이름: 지울 때 보이던 이름(label). 그 전에 지운 것은 목록 규칙(crawledNames)대로 — 같은 나라 같은 모델은 지운 것까지 넣어 주소 순으로
 const trashName=x=>{
   if(x.label)return x.label;
@@ -2747,12 +2755,11 @@ async function loadTrash(){
 const trashWhen=sec=>{try{return new Date(sec*1000).toLocaleString(uiLang()==='en'?'en-GB':uiLang(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});}catch(e){return '';}};
 function renderTrash(tb){
   trashKeep=true;
-  const rows=trashRows().filter(x=>!curSearch||trashName(x).toLowerCase().includes(curSearch)||String(x.title).toLowerCase().includes(curSearch));
+  const rows=trashRows().filter(trashHit);
   tb.innerHTML=rows.length?rows.map(x=>{
     let v;try{v=crawledToP({...x,slug:x.slug,url:x.url||('https://www.lg.com/'+x.country+'/x/'+x.slug+'/')});}catch(e){v={id:x.model||x.slug,dv:'',sub:'',ico:'📦'};}
     const th=x.thumb?I(x.thumb,80):'',k=fltEsc(x.slug),st=fltEsc(x.stamp),m=fltEsc(trashName(x));
-    const btn=x.recrawled?`<button type="button" class="del-btn" disabled title="${fltEsc(t('trash.recrawledTip'))}" aria-label="${fltEsc(t('trash.restore'))}">${lxIc('undo',15)}</button>`
-      :`<button type="button" class="del-btn" title="${fltEsc(t('trash.restore'))}" aria-label="${fltEsc(t('trash.restore'))}" onclick="event.stopPropagation();restoreDeleted('${k}','${st}',this)">${lxIc('undo',15)}</button>`;
+    const btn=`<button type="button" class="del-btn" title="${fltEsc(t('trash.restore'))}" aria-label="${fltEsc(t('trash.restore'))}" onclick="event.stopPropagation();restoreDeleted('${k}','${st}',this)">${lxIc('undo',15)}</button>`;
     return `<tr class="lt-trash"><td>${th?`<img class="thumb" loading="lazy" src="${th}" onerror="this.outerHTML='<div class=thumb-ph>${v.ico}</div>'">`:`<div class="thumb-ph">${v.ico}</div>`}</td><td>${v.dv?`<span class="dt dt-${String(v.dv).toLowerCase()}">${v.dv}</span>`:''}</td><td><b>${m}</b><div class="lt-sub"${x.recrawled?` title="${fltEsc(t('trash.recrawledTip'))}"`:''}>${fltEsc(t('trash.when',{d:trashWhen(x.deleted_at)}))}${x.recrawled?` · ${fltEsc(t('trash.recrawledTag'))}`:''}</div></td><td></td><td><div class="lt-act">${btn}</div></td></tr>`;
   }).join(''):`<tr><td colspan="5" class="lt-empty">${fltEsc(t('trash.empty'))}</td></tr>`;
   document.getElementById('countLabel').textContent=t('trash.count',{n:rows.length});
@@ -2762,8 +2769,9 @@ function renderTrash(tb){
 //   CLIA 는 자동으로 다시 시도하지 않는다. 주소를 다시 크롤해 lg.com 에 있으면 목록으로 돌아온다
 let GONE=[];
 const goneRows=()=>GONE.filter(x=>corpOfCountry(x.country)===CORP);
+const goneHit=x=>!curSearch||String(x.title).toLowerCase().includes(curSearch)||String(x.url).toLowerCase().includes(curSearch);
 function renderGone(tb){
-  const rows=goneRows().filter(x=>!curSearch||String(x.title).toLowerCase().includes(curSearch)||String(x.url).toLowerCase().includes(curSearch));
+  const rows=goneRows().filter(goneHit);
   tb.innerHTML=`<tr class="lt-trash"><td colspan="5" class="lt-empty">${fltEsc(t('gone.hint'))}</td></tr>`+rows.map(x=>{
     let v;try{v=crawledToP(x);}catch(e){v={id:x.slug,dv:'',sub:'',ico:'📦'};}
     const th=x.thumb?I(x.thumb,80):'';
@@ -2807,6 +2815,7 @@ function sel(id){
     }
   }
   if(!p){alert('Product not found: '+id);return;}
+  if(p._fail){showFailed(p);return;}
   if(p._lazy){hydrateCrawled(p).then(()=>{if(selId===id)sel(id);}).catch(e=>showCrawlError(e,p.url));return;}
   if(p.md){showMarkdown(p);return;}
   if(!p.crawled){showPending(p);return;}
@@ -2921,6 +2930,13 @@ function mdCancel(){
   const p=window.currentProduct;
   showMarkdown(p);
 }
+// 제품 대신 「Page Not Found」 같은 화면을 읽은 크롤 (2026-12-24): 채널 버튼 대신 이유와 [다시 크롤]
+function showFailed(p){
+  document.getElementById('rp').innerHTML=`<div class="crawl-box"><h3>${fltEsc(p.id)}</h3><p>${t('fail.msg')}</p>
+<a href="${fltEsc(p.url)}" target="_blank" style="display:inline-block;margin-bottom:16px;font-size:12px;">${t('dp.view')}</a><br>
+${cliaLacks('crawl')?'':`<button class="crawl-btn" onclick="crawlAgain('${p.id}')">${t('fail.again')}</button>`}</div>`;
+}
+function crawlAgain(id){const p=P.find(x=>x.id===id);if(!p)return;document.getElementById('newCrawlUrl').value=p.url;crawlNewUrl();}
 function showPending(p){
   document.getElementById('rp').innerHTML=`<div class="crawl-box">
 <h3>${p.ico} ${p.id}</h3>
@@ -7385,7 +7401,7 @@ function crawledToP(s){
   return taxSet({id,cat,sub:titleCase(segs[segs.length-2]||segs[1]),
     ico:CRAWLED_ICO[cat]||'📦',nm:s.title,pr:'',op:'',url:s.url,crawled:true,crawler_url:s.url,
     gal:s.thumb?[{a:'View 1',p:s.thumb}]:[],feat:[],sp:{},kf:[],tags:[],bul:[],kw:'',
-    _corp:corpOfCountry(s.country),_slug:s.slug,_lazy:true},s.path);
+    _corp:corpOfCountry(s.country),_slug:s.slug,_lazy:true,_fail:!!s.failed,_part:!!s.part},s.path);
 }
 async function loadCrawledProducts(){
   const warn=document.getElementById('listWarn');
@@ -7401,7 +7417,7 @@ async function loadCrawledProducts(){
     crawledNames((d.products||[]).filter(s=>!P.some(x=>!x._crawledEntry&&norm(x.url)===norm(s.url))));   // 기존 제품에 붙는 것은 이름이 따로 없다
     (d.products||[]).forEach(s=>{
       const legacy=P.find(x=>!x._crawledEntry&&norm(x.url)===norm(s.url));
-      if(legacy){legacy._slug=s.slug;legacy.crawler_url=s.url;taxSet(legacy,s.path);return;}   // 기존 제품 데이터 유지 + 크롤러 연결
+      if(legacy){legacy._fail=!!s.failed;legacy._part=!!s.part;legacy._slug=s.slug;legacy.crawler_url=s.url;taxSet(legacy,s.path);return;}   // 기존 제품 데이터 유지 + 크롤러 연결
       try{const np=crawledToP(s);np._crawledEntry=true;P.push(np);}catch(e){console.warn('[crawled] skip',s.slug,e);}
     });
     if(warn)warn.style.display='none';
@@ -7458,7 +7474,7 @@ function retryGeo(pid){const p=P.find(x=>x.id===pid);if(!p)return;delete p._geoE
 async function geoAfterCrawl(url){
   const norm=u=>String(u||'').replace(/[?#].*$/,'').replace(/\/+$/,'').toLowerCase();
   const p=P.find(x=>x._slug&&norm(x.url)===norm(url));
-  if(!p||p._geo||cliaLacks('build'))return;
+  if(!p||p._geo||p._fail||cliaLacks('build'))return;
   updateCoffee(100,t('coffee.geo'));
   try{p._geo=await requestGeo(p._slug);}catch(e){p._geoErr=e.message;}
 }

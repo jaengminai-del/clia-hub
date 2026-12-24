@@ -441,6 +441,8 @@ function startCrawl(url, { force = false, pro = false, geminiKey = null, fullAi 
     console.log(`[crawl] ${slug}: lg.com 에서 사라진 제품 — 자동 다시 크롤 안 함 (지난 결과)`);
     force = false;
   }
+  // 저장된 것이 실패한 크롤(「Page Not Found」 등)이면 사람이 누른 크롤(prio 0)은 다시 받는다 (2026-12-24)
+  if (!force && !(prio > 0 || low)) force = !!(productSummary(slug) || {}).failed;
   if (fs.existsSync(path.join(out, 'mirror.json')) && !force) {
     const jobId = 'cached_' + crypto.randomBytes(6).toString('hex');
     jobs.set(jobId, { url, slug, out, startedAt: 0, proc: null, exited: true });
@@ -528,7 +530,9 @@ function productSummary(slug) {
   const mirrorFp = path.join(dir, 'mirror.json');
   if (!src || !src.url || !fs.existsSync(mirrorFp)) return null;
   const mirror = readJson(mirrorFp) || {};
+  const check = require('./crawl-check'), bad = check.failed({ title: mirror.product_title, sections: (mirror.sections || []).length, gallery: (mirror._gallery || []).length });
   return {
+    ...(bad ? { failed: true } : check.isPart(src.url) ? { part: true } : {}),   // 실패한 크롤 · 부품 (2026-12-24)
     slug, url: src.url, country: countryOf(src.url),
     title: mirror.product_title || slug,
     thumb: firstImage(mirror),
