@@ -200,9 +200,9 @@ test('hub · builder · bulk screens: TikTok Shop for TH only, same ch-btn / pil
   const hub = read('clia/index.html');
   assert.match(hub, /const CORP_MARKETS=\{th:\['shopee','lazada','tiktok'\],sg:\['shopee','lazada'\],/);
   assert.match(hub, /tiktok:\['TikTok Shop','#000000'\]/);
-  assert.match(hub, /<button class="ch-btn ch-main" style="--ch-color:#000000" id="bulkTiktok" onclick="openBulkExcel\('tiktok'\)">/);
+  assert.match(hub, /id="bulkAll" onclick="openBulkExcel\('all'\)">Bulk upload<\/button><\/div>/);   // 벌크 업로드는 버튼 하나 (2026-12-24)
+  assert.doesNotMatch(hub, /bulkShopee|bulkLazada|bulkTiktok/);
   assert.match(hub, /tiktok:\{path:'\.\.\/shopee-lazada-pdp\/index\.html',title:'TikTok Shop PDP Builder'\}/);
-  for (const s of ["'bulk.tiktok':'TikTok Shop bulk upload'", "'bulk.tiktok':'TikTok-Shop-Bulk-Upload'", "'bulk.tiktok':'อัปโหลด TikTok Shop แบบกลุ่ม'", "'bulk.tiktok':'رفع جماعي إلى TikTok Shop'"]) assert.ok(hub.includes(s), s);
   const b = read('shopee-lazada-pdp/index.html');
   assert.match(b, /const canSave = \(\) => \/\^\(shopee\|lazada\|tiktok\)\$\/\.test\(CHANNEL\);/);
   assert.match(b, /const shopeeLimit = \(\) => !\/\^\(lazada\|tiktok\)\$\/\.test\(CHANNEL\);/);

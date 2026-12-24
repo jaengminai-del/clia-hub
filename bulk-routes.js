@@ -670,10 +670,10 @@ router.get('/api/v1/bulk/jobs', async (req, res) => {
   const admin = jobsAdmin(req);
   if (req.query.hidden === '1' && !admin) return res.status(403).json({ error: 'forbidden' });
   let list = all.filter((x) => !!x.hidden === (req.query.hidden === '1'));
-  // 작업을 만들기 전의 업로드 (2026-12-17): 확인 중 · 확인 끝 — 브라우저를 닫았어도 여기서 다시 연다 (?upload=). 통합 업로드 목록에는 묶음만
-  if (channel !== 'all' && req.query.hidden !== '1') {
-    const ups = (await bulkJobs.listTasks().catch(() => [])).filter((x) => !x.job && x.country === country && (!x.channel || x.channel === channel) && (!x.status || x.status === 200))
-      .map((x) => ({ id: x.id, upload: true, file: x.file || '', by: x.by || '', at: x.started || x.at || 0, rows: x.rows || 0, state: x.status ? 'checked' : 'checking' }));
+  // 작업을 만들기 전의 업로드 (2026-12-17): 확인 중 · 확인 끝 — 브라우저를 닫았어도 여기서 다시 연다 (?upload=).
+  if (req.query.hidden !== '1') {
+    const ups = (await bulkJobs.listTasks().catch(() => [])).filter((x) => !x.job && x.country === country && (channel === 'all' || !x.channel || x.channel === channel) && (!x.status || x.status === 200))
+      .map((x) => ({ id: x.id, upload: true, file: x.file || '', by: x.by || '', at: x.started || x.at || 0, rows: x.rows || 0, channels: x.channel ? [x.channel] : [], state: x.status ? 'checked' : 'checking' }));
     list = [...ups, ...list].sort((p, q) => q.at - p.at);
   }
   res.json({ jobs: list.slice(0, 200).map(({ country: _c, channel: _h, hidden: _x, ...x }) => x), total: list.length, ...(admin ? { hidden: all.filter((x) => x.hidden).length } : {}) });

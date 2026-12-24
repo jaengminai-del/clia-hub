@@ -86,8 +86,10 @@ test('minimize: the bulk screen stays alive behind a progress bar, reopens as it
   await (await frame()).click('#bkMin');
   await pills(2);
 
-  // 같은 채널 버튼 = 다시 열기: 새로 불러오지 않고 보던 화면
-  await p.evaluate(() => openBulkExcel('shopee'));
+  // 버튼: 올리던 화면이 있으면 그것을, 준비 중인 것만 있으면 새 화면을 연다
+  assert.deepEqual(await p.evaluate(() => [CliaBulkMin.reopen('shopee')]), [false]);
+  // 막대 = 다시 열기: 새로 불러오지 않고 보던 화면
+  await pill.first().click();   // 준비 중인 것은 막대로 연다 (버튼은 새 올리기 화면)
   f = await frame();
   assert.equal(await f.evaluate(() => window.__alive), 1, 'same page, not reloaded');
   assert.equal(await pill.count(), 1);

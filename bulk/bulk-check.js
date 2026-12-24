@@ -1705,6 +1705,7 @@
     if (!go.length) { quit(); return; }
     C.job = { id: null, v: null, group: true, channels: go.map((p) => p.ch), parts: {}, channel: 'multi', country: core.home(), status: 'running', phase: 'start', starting: true, check: {},
       items: go.flatMap((p) => p.items.map((x) => ({ ...x, row: U().enc(p.ch, x.row), srcRow: x.row, channel: p.ch, model: modelOf(p.live.find((r) => r.row === x.row) || {}), status: 'queued' }))) };
+    const had = gid ? core.S.chs || [] : []; core.chsTag([...had, ...C.job.channels]);   // 머리의 이름표: 올린 마켓플레이스
     C.units = units(C.job);
     let ready; C.starting = new Promise((r) => { ready = r; });
     grid(core);
