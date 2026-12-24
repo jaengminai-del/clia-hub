@@ -8,15 +8,15 @@
 (function () {
   const TX = {
     en: { mark: 'Mark missing in CLIA PDP', hint: 'Drag over what is missing, or click a section', cancel: 'Cancel', title: 'Missing in the PDP', pic: 'Picture', text: 'Text', out: 'Leave out', back: 'Put back', add: 'Add to PDP', ask: 'Request changes', note: 'Note', noteP: 'Optional', send: 'Send request', here: 'Goes here', up: 'Move up', down: 'Move down', drop: 'Paste, or choose a file', other: 'Add a picture',
-      added: 'Added from LG.com', addedS: 'Added', asked: 'Change requested', undo: 'Undo', addedTo: (n) => `Added to ${n}`, addedOne: 'Added to the PDP', skip: (n) => `Not added to ${n}`, sent: 'Request sent', undone: 'Taken out', appr: 'This product is approved. Undo the approval to add.', err: 'Couldn’t do this now', left: 'This is not in the PDP yet', retry: 'Try again', noText: 'No text was found here. Type it.', badPic: 'Use a JPG, PNG or WebP picture', close: 'Close' },
+      added: 'Added from LG.com', addedS: 'Added', asked: 'Change requested', rm: 'Remove', mv: 'Move', save: 'Save', moved: 'Moved', undo: 'Undo', addedTo: (n) => `Added to ${n}`, addedOne: 'Added to the PDP', skip: (n) => `Not added to ${n}`, sent: 'Request sent', undone: 'Taken out', appr: 'This product is approved. Undo the approval to add.', err: 'Couldn’t do this now', left: 'This is not in the PDP yet', retry: 'Try again', noText: 'No text was found here. Type it.', badPic: 'Use a JPG, PNG or WebP picture', close: 'Close' },
     ko: { mark: 'CLIA PDP에 빠진 곳 표시', hint: '빠진 곳을 끌거나 섹션을 누르세요', cancel: '취소', title: 'PDP에 빠짐', pic: '그림', text: '글', out: '빼기', back: '다시 넣기', add: 'PDP에 추가', ask: '수정 요청', note: '메모', noteP: '선택', send: '요청 보내기', here: '여기에 들어가요', up: '위로', down: '아래로', drop: '붙여 넣거나 파일 선택', other: '그림 추가',
-      added: 'LG.com에서 추가함', addedS: '추가함', asked: '수정 요청함', undo: '되돌리기', addedTo: (n) => `${n}에 추가했어요`, addedOne: 'PDP에 추가했어요', skip: (n) => `${n}에는 넣지 않았어요`, sent: '요청을 보냈어요', undone: '뺐어요', appr: '승인한 제품이에요. 승인을 되돌리면 추가할 수 있어요.', err: '지금은 할 수 없어요', left: '아직 PDP에 반영되지 않았어요', retry: '다시 시도', noText: '여기서 글을 찾지 못했어요. 직접 적어 주세요.', badPic: 'JPG · PNG · WebP 그림만 쓸 수 있어요', close: '닫기' },
+      added: 'LG.com에서 추가함', addedS: '추가함', asked: '수정 요청함', rm: '삭제', mv: '이동', save: '저장', moved: '옮겼어요', undo: '되돌리기', addedTo: (n) => `${n}에 추가했어요`, addedOne: 'PDP에 추가했어요', skip: (n) => `${n}에는 넣지 않았어요`, sent: '요청을 보냈어요', undone: '뺐어요', appr: '승인한 제품이에요. 승인을 되돌리면 추가할 수 있어요.', err: '지금은 할 수 없어요', left: '아직 PDP에 반영되지 않았어요', retry: '다시 시도', noText: '여기서 글을 찾지 못했어요. 직접 적어 주세요.', badPic: 'JPG · PNG · WebP 그림만 쓸 수 있어요', close: '닫기' },
     th: { mark: 'ทำเครื่องหมายส่วนที่ขาดใน CLIA PDP', hint: 'ลากคลุมส่วนที่ขาด หรือคลิกที่ส่วนนั้น', cancel: 'ยกเลิก', title: 'ขาดใน PDP', pic: 'รูปภาพ', text: 'ข้อความ', out: 'ไม่ใส่', back: 'ใส่กลับ', add: 'เพิ่มใน PDP', ask: 'ขอแก้ไข', note: 'หมายเหตุ', noteP: 'ไม่บังคับ', send: 'ส่งคำขอ', here: 'จะอยู่ตรงนี้', up: 'เลื่อนขึ้น', down: 'เลื่อนลง', drop: 'วาง หรือเลือกไฟล์', other: 'เพิ่มรูปภาพ',
-      added: 'เพิ่มจาก LG.com', addedS: 'เพิ่มแล้ว', asked: 'ขอแก้ไขแล้ว', undo: 'เลิกทำ', addedTo: (n) => `เพิ่มใน ${n} แล้ว`, addedOne: 'เพิ่มใน PDP แล้ว', skip: (n) => `ไม่ได้เพิ่มใน ${n}`, sent: 'ส่งคำขอแล้ว', undone: 'นำออกแล้ว', appr: 'สินค้านี้อนุมัติแล้ว เลิกทำการอนุมัติก่อนจึงจะเพิ่มได้', err: 'ทำไม่ได้ในขณะนี้', left: 'ยังไม่อยู่ใน PDP', retry: 'ลองอีกครั้ง', noText: 'ไม่พบข้อความตรงนี้ กรุณาพิมพ์เอง', badPic: 'ใช้ได้เฉพาะรูป JPG, PNG หรือ WebP', close: 'ปิด' },
+      added: 'เพิ่มจาก LG.com', addedS: 'เพิ่มแล้ว', asked: 'ขอแก้ไขแล้ว', rm: 'นำออก', mv: 'ย้าย', save: 'บันทึก', moved: 'ย้ายแล้ว', undo: 'เลิกทำ', addedTo: (n) => `เพิ่มใน ${n} แล้ว`, addedOne: 'เพิ่มใน PDP แล้ว', skip: (n) => `ไม่ได้เพิ่มใน ${n}`, sent: 'ส่งคำขอแล้ว', undone: 'นำออกแล้ว', appr: 'สินค้านี้อนุมัติแล้ว เลิกทำการอนุมัติก่อนจึงจะเพิ่มได้', err: 'ทำไม่ได้ในขณะนี้', left: 'ยังไม่อยู่ใน PDP', retry: 'ลองอีกครั้ง', noText: 'ไม่พบข้อความตรงนี้ กรุณาพิมพ์เอง', badPic: 'ใช้ได้เฉพาะรูป JPG, PNG หรือ WebP', close: 'ปิด' },
     de: { mark: 'Fehlendes in der CLIA PDP markieren', hint: 'Über das Fehlende ziehen oder einen Abschnitt anklicken', cancel: 'Abbrechen', title: 'Fehlt in der PDP', pic: 'Bild', text: 'Text', out: 'Weglassen', back: 'Wieder einfügen', add: 'Zur PDP hinzufügen', ask: 'Änderung anfragen', note: 'Notiz', noteP: 'Optional', send: 'Anfrage senden', here: 'Kommt hierhin', up: 'Nach oben', down: 'Nach unten', drop: 'Einfügen oder Datei wählen', other: 'Bild hinzufügen',
-      added: 'Von LG.com ergänzt', addedS: 'Ergänzt', asked: 'Änderung angefragt', undo: 'Rückgängig', addedTo: (n) => `Zu ${n} hinzugefügt`, addedOne: 'Zur PDP hinzugefügt', skip: (n) => `Nicht zu ${n} hinzugefügt`, sent: 'Anfrage gesendet', undone: 'Entfernt', appr: 'Dieses Produkt ist freigegeben. Zum Ergänzen die Freigabe rückgängig machen.', err: 'Das geht gerade nicht', left: 'Noch nicht in der PDP', retry: 'Erneut versuchen', noText: 'Hier wurde kein Text gefunden. Bitte eingeben.', badPic: 'Nur JPG-, PNG- oder WebP-Bilder', close: 'Schließen' },
+      added: 'Von LG.com ergänzt', addedS: 'Ergänzt', asked: 'Änderung angefragt', rm: 'Entfernen', mv: 'Verschieben', save: 'Speichern', moved: 'Verschoben', undo: 'Rückgängig', addedTo: (n) => `Zu ${n} hinzugefügt`, addedOne: 'Zur PDP hinzugefügt', skip: (n) => `Nicht zu ${n} hinzugefügt`, sent: 'Anfrage gesendet', undone: 'Entfernt', appr: 'Dieses Produkt ist freigegeben. Zum Ergänzen die Freigabe rückgängig machen.', err: 'Das geht gerade nicht', left: 'Noch nicht in der PDP', retry: 'Erneut versuchen', noText: 'Hier wurde kein Text gefunden. Bitte eingeben.', badPic: 'Nur JPG-, PNG- oder WebP-Bilder', close: 'Schließen' },
     ar: { mark: 'تحديد الناقص في CLIA PDP', hint: 'اسحب فوق الجزء الناقص أو انقر على قسم', cancel: 'إلغاء', title: 'ناقص في PDP', pic: 'الصورة', text: 'النص', out: 'استبعاد', back: 'إعادة', add: 'إضافة إلى PDP', ask: 'طلب تعديل', note: 'ملاحظة', noteP: 'اختياري', send: 'إرسال الطلب', here: 'سيظهر هنا', up: 'لأعلى', down: 'لأسفل', drop: 'الصق أو اختر ملفًا', other: 'إضافة صورة',
-      added: 'أُضيف من LG.com', addedS: 'أُضيف', asked: 'طُلب التعديل', undo: 'تراجع', addedTo: (n) => `أُضيف إلى ${n}`, addedOne: 'أُضيف إلى PDP', skip: (n) => `لم يُضف إلى ${n}`, sent: 'أُرسل الطلب', undone: 'أُزيل', appr: 'هذا المنتج معتمد. تراجع عن الاعتماد للإضافة.', err: 'تعذّر ذلك الآن', left: 'ليس في PDP بعد', retry: 'أعد المحاولة', noText: 'لم يُعثر على نص هنا. اكتبه.', badPic: 'استخدم صورة JPG أو PNG أو WebP', close: 'إغلاق' },
+      added: 'أُضيف من LG.com', addedS: 'أُضيف', asked: 'طُلب التعديل', rm: 'إزالة', mv: 'نقل', save: 'حفظ', moved: 'نُقل', undo: 'تراجع', addedTo: (n) => `أُضيف إلى ${n}`, addedOne: 'أُضيف إلى PDP', skip: (n) => `لم يُضف إلى ${n}`, sent: 'أُرسل الطلب', undone: 'أُزيل', appr: 'هذا المنتج معتمد. تراجع عن الاعتماد للإضافة.', err: 'تعذّر ذلك الآن', left: 'ليس في PDP بعد', retry: 'أعد المحاولة', noText: 'لم يُعثر على نص هنا. اكتبه.', badPic: 'استخدم صورة JPG أو PNG أو WebP', close: 'إغلاق' },
   };
   const MAX = 8 * 1024 * 1024, WIDE = 1100;   // WIDE 보다 좁으면 칸을 LG.com 창 안에 (창이 화면을 덮는다)
   const M = () => window.CliaMissing;
@@ -51,7 +51,7 @@
       const size = () => { if (!shot || shot.crop !== crop) return; if (!shot.w) { shot.w = im.naturalWidth; shot.top = 0; shot.bottom = im.naturalHeight; } marks(); bar(); };
       if (shot.w || (im.complete && im.naturalWidth)) size(); else im.addEventListener('load', size, { once: true });
       bind(L); look(x.row);
-      if (c && !c.up) stop();   // 캡처가 바뀌었다 (맞춘 자료가 옴) — 자리가 달라질 수 있어 다시 표시하게
+      if (c && !c.up && !c.mv) stop();   // 캡처가 바뀌었다 (맞춘 자료가 옴) — 자리가 달라질 수 있어 다시 표시하게
     }
     const H = () => Math.max(1, shot.bottom - shot.top);
     const css = (r) => `left:${r.x / shot.w * 100}%;top:${(r.y - shot.top) / H() * 100}%;width:${r.w / shot.w * 100}%;height:${r.h / H() * 100}%`;
@@ -59,7 +59,7 @@
     function marks() {   // 이미 넣은 것(초록) · 요청한 것 · 지금 표시한 것(빨강)
       if (!L || !shot || !shot.w) return;
       const x = now(), one = (r, k, t, d) => `<${d ? 'button type="button"' : 'div'} class="ms-r ${k}" style="${css(r)}"${d ? ` data-m="${d}"` : ''}><b>${e(t)}</b></${d ? 'button' : 'div'}>`;
-      L.innerHTML = [...((x && x.added) || []).filter((a) => a.box && a.box.w).map((a) => one(a.box, 'ok', T.addedS, 'seen:' + a.id)), ...asks(x).map((a) => one(a.lg, 'rq', T.asked, 'ask:' + a.n)), c && c.box.w ? one(c.box, '', T.title) : ''].join('');
+      L.innerHTML = [...((x && x.added) || []).filter((a) => a.box && a.box.w).map((a) => one(a.box, 'ok', T.addedS, 'seen:' + a.id)), ...asks(x).map((a) => one(a.lg, 'rq', T.asked, 'ask:' + a.n)), c && c.box.w && !c.mv ? one(c.box, '', T.title) : ''].join('');
     }
     // 끌어서 네모 · 그냥 누르면 그 섹션. 글 기록이 없는 캡처는 끌기만
     let dr = null;
@@ -107,15 +107,22 @@
       c = { box: { x: g.x, y: g.y, w: g.w, h: g.h }, text: g.text, head: g.head, src: g.img, data: '', use: !!g.img, ready: true, at: null, bs: null, after: g.after, ann: n };
       bar(); marks(); panel(); place(c);
     }
+    function startMove(id) {
+      const a = ((now() || {}).added || []).find((y) => y.id === id); if (!a) return;
+      c = { mv: id, box: a.box || { x: 0, y: 0, w: 0, h: 0 }, text: a.text, head: '', src: a.img || '', data: '', use: true, ready: true, at: null, bs: null };
+      bar(); marks(); panel(); place(c);
+    }
     function stop() { go = false; dr = null; if (c) { unslot(); c = null; } box.dataset.k = ''; if (L) marks(); bar(); panel(); }
 
     // ── PDP 에 들어갈 자리: 슬라이스를 찍은 같은 문서(bulk-pdp-html.js) 안에 넣을 섹션을 그대로 끼워 보인다 ──
     async function place(my) {
       const card = o.card(), B = window.BulkPdpHtml; if (!card || !B) return;
-      const ok = await B.attach(card, o.imgs(now())); if (c !== my || !ok) return;
+      const ok = await B.attach(card, o.imgs(now())); if (c !== my) return;
+      if (!ok) { if (my.mv) { my.msg = T.err; panel(); } return; }
       if (!B.frameOf(card)) return; my.card = card; my.bs = M().blocks(B.frameOf(card).doc.html);
       const show = my.bs.filter((b) => !b.skip && !b.add).map((b) => b.n); if (!show.length) return;
       my.spots = [show[0] - 1, ...show];
+      if (my.mv) { const n = my.bs.findIndex((b) => b.add === my.mv); if (n < 0) { my.msg = T.err; panel(); return; } my.at = my.from = [...my.spots].reverse().find((k) => k < n) ?? my.spots[0]; slot(true); panel(); return; }
       let at = my.after ? (my.after.first ? my.spots[0] : M().findSig(my.bs, my.after)) : -1;
       if (!my.spots.includes(at)) {
         if (my.up) at = seenSec(card, show);
@@ -133,7 +140,12 @@
     function slot(scroll) {
       const card = c && c.card, f = card && window.BulkPdpHtml.frameOf(card); if (!f || c.at == null) return;
       const D = f.ifr.contentDocument, old = D.querySelector('[data-ms]'); if (old) old.remove();
-      const els = secEls(card), t = D.createElement('div'); t.innerHTML = M().blockHtml({ id: 'new', y: 0, img: shownPic(picOf()), text: c.text, head: c.head });
+      const els = secEls(card), t = D.createElement('div');
+      if (c.mv) { const own = D.querySelector(`[data-clia-add="${c.mv}"]:not([data-ms])`); if (!own) return; own.style.display = ''; t.innerHTML = own.outerHTML; own.style.display = 'none'; }
+      else {
+        const like = M().likeOthers(c.bs, { img: picOf(), text: c.text });   // 실제로 들어갈 모양과 같게 (shared/pdp-missing.js insert)
+        t.innerHTML = M().blockHtml({ id: 'new', y: 0, img: shownPic(picOf()), text: c.text, head: c.head, eb: like.eb, media: like.media.replace(/(\ssrc=")([^"]+)/, (_, a, u) => a + shownPic(u.replace(/&amp;/g, '&'))) });
+      }
       const n = t.firstElementChild; n.setAttribute('data-ms', '1'); n.style.minHeight = '160px'; n.style.paddingTop = '90px'; n.style.boxSizing = 'border-box';
       if (c.at < c.spots[1]) els[c.spots[1]].before(n); else els[c.at].after(n);
       const im = n.querySelector('img'); if (im && !im.complete) im.addEventListener('load', () => { if (n.isConnected) frame(); }, { once: true });
@@ -142,7 +154,7 @@
     }
     function frame() {   // 끼운 만큼 카드를 늘리고, 그 위에 테두리 · 이름표 · ↑ ↓
       const card = c.card, B = window.BulkPdpHtml, f = B.frameOf(card); if (!f) return;
-      const n = f.ifr.contentDocument.querySelector('[data-ms]'), wrap = card.querySelector('.ck-imgs'); if (!n) return;
+      const n = f.ifr.contentDocument.querySelector('[data-ms]'), wrap = card.querySelector('.ck-imgs'); if (!n) return; card.classList.add('ms-on');
       const r = n.getBoundingClientRect(), base = f.doc.cuts[o.imgs(now()).length] || f.doc.height; f.bottom = Math.max(base + r.height + 16, r.bottom + 16); B.fit(card);
       wrap.style.height = f.bottom * f.s + 'px';
       let ov = wrap.querySelector(':scope > .ms-ov'); if (!ov) { ov = doc.createElement('div'); ov.className = 'ms-ov'; const cm = card.querySelector('.cm'), z = cm ? parseFloat(cm.style.zoom || getComputedStyle(cm).zoom) || 1 : 1; if (z !== 1) ov.style.zoom = String(1 / z); wrap.appendChild(ov); }
@@ -152,6 +164,7 @@
     }
     function unslot() {
       const card = c && c.card; if (!card) return;
+      card.classList.remove('ms-on');
       const wrap = card.querySelector('.ck-imgs'), ov = wrap && wrap.querySelector(':scope > .ms-ov'); if (ov) ov.remove(); if (wrap) wrap.style.height = '';
       window.BulkPdpHtml.detach(card);
     }
@@ -164,6 +177,7 @@
     }
 
     // ── 칸 ──
+    const editable = (x) => canAdd() && o.ready() && x.check !== 'ok' && x.check !== 'removed' && !x.fixing;
     const full = () => !!c && (!!c.text.trim() || !!picOf());
     function panel() {
       if (dead) return;
@@ -172,7 +186,9 @@
       const narrow = innerWidth < WIDE, f = ft(), home = narrow && f && it ? f : o.root;
       if (box.parentElement !== home) home.prepend(box);
       box.classList.toggle('ms-in', home === f);
-      if (c) {
+      if (c && c.mv) {
+        box.innerHTML = `<h3>${e(T.added)}</h3>${c.src ? `<img class="ms-pv" alt="" src="${e(shownPic(c.src))}">` : ''}<p class="ms-tx">${e(c.text)}</p>${c.msg ? `<p class="ms-er" role="alert">${e(c.msg)}</p>` : ''}<div class="ms-b">${btn('mvs', T.save, 'dark', sending || c.at == null || c.at === c.from ? ' disabled' : '')}${btn('x', T.cancel, 'ms-tx-b')}</div>`;
+      } else if (c) {
         const old = box.querySelector('textarea[data-f="text"]'), keep = old && old === doc.activeElement;
         const pic = picOf(), have = c.src || c.data, st = o.state(o.unit()), appr = st === 'approved', wait = !c.ready || sending;
         box.innerHTML = `<h3>${e(T.title)}</h3><h4><span>${e(T.pic)}</span>${have ? `<button type="button" class="ms-lk" data-m="pic">${e(c.use ? T.out : T.back)}</button>` : ''}</h4>`
@@ -189,7 +205,7 @@
         const l = (x.added || []).filter((a) => !a.regions);
         box.innerHTML = `<h3>${e(T.left)}</h3>${l.map((a) => `<p class="ms-tx">${e(a.text)}</p>`).join('')}<div class="ms-b">${canAdd() ? btn('retry', T.retry, 'dark') + (l[0] ? btn('undo:' + l[0].id, T.undo) : '') : ''}</div>`;
       } else if (ad) {
-        box.innerHTML = `<h3>${e(T.added)}</h3>${ad.img ? `<img class="ms-pv" alt="" src="${e(shownPic(ad.img))}">` : ''}<p class="ms-tx">${e(ad.text)}</p>${ad.by ? `<p class="ms-nt">${e([ad.by, ad.org].filter(Boolean).join(' · '))}</p>` : ''}<div class="ms-b">${canAdd() && x.check !== 'ok' && x.check !== 'removed' ? btn('undo:' + ad.id, T.undo) : ''}${btn('x', T.close)}</div>`;
+        box.innerHTML = `<h3>${e(T.added)}</h3>${ad.img ? `<img class="ms-pv" alt="" src="${e(shownPic(ad.img))}">` : ''}<p class="ms-tx">${e(ad.text)}</p>${ad.by ? `<p class="ms-nt">${e([ad.by, ad.org].filter(Boolean).join(' · '))}</p>` : ''}<div class="ms-b">${editable(x) ? btn('mv:' + ad.id, T.mv) + btn('undo:' + ad.id, T.rm) : ''}${btn('x', T.close)}</div>`;
       } else box.innerHTML = '';
       box.hidden = !box.innerHTML;
       if (home === f && f) f.hidden = box.hidden;
@@ -230,7 +246,13 @@
       if (m.startsWith('seen:')) { stop(); box.dataset.k = m; panel(); return; }
       if (m.startsWith('ask:')) { if (canAdd()) { stop(); seen = await look(it.row); fromAsk(+m.slice(4)); } return; }
       if (m === 'pic') { c.use = !c.use; panel(); slot(false); return; }
-      if (m === 'mu' || m === 'md') { const k = c.spots.indexOf(c.at) + (m === 'mu' ? -1 : 1); if (k < 0 || k >= c.spots.length) return; c.at = c.spots[k]; slot(true); return; }
+      if (m === 'mu' || m === 'md') { const k = c.spots.indexOf(c.at) + (m === 'mu' ? -1 : 1); if (k < 0 || k >= c.spots.length) return; c.at = c.spots[k]; slot(true); if (c.mv) panel(); return; }
+      if (m.startsWith('mv:')) { stop(); startMove(m.slice(3)); return; }
+      if (m === 'mvs') {
+        const my = c, id = c.mv, after = where().after; sending = true; c.msg = ''; panel();
+        try { const q = await post({ move: id, after }); sending = false; if (!q) { panel(); return; } if (c === my) stop(); fresh = id; await o.reload(); o.toast(T.moved); } catch (x) { fail(x); }
+        return;
+      }
       if (m === 'ask') { c.note = ''; panel(); box.querySelector('[data-f="note"]').focus({ preventScroll: true }); return; }
       if (m === 'add' || m === 'send') {
         const my = c, w = where(); if (!full()) return; sending = true; c.msg = ''; panel();
@@ -271,8 +293,11 @@
       if (!card) return; card.querySelectorAll('.ms-ad').forEach((y) => y.remove());
       const sis = card.querySelectorAll('.ck-imgs > .dk-si'), cm = card.querySelector('.cm'), z = cm ? parseFloat(cm.style.zoom || getComputedStyle(cm).zoom) || 1 : 1;
       for (const a of x.added || []) (a.regions || []).forEach((r, k) => {
-        const s = sis[r.slice - 1]; if (!s) return; const d = doc.createElement('button'); d.type = 'button'; d.className = 'ms-ad'; d.style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`;
-        d.innerHTML = k ? '' : `<b style="zoom:${1 / z}">${e(T.added)}</b>`; d.setAttribute('aria-label', T.added); d.onclick = (ev) => { ev.stopPropagation(); if (c || go) return; it = it || x; box.dataset.k = 'seen:' + a.id; panel(); }; s.appendChild(d);
+        const s = sis[r.slice - 1]; if (!s) return; const d = doc.createElement('div'); d.className = 'ms-ad'; d.style.cssText = `left:${r.x * 100}%;top:${r.y * 100}%;width:${r.w * 100}%;height:${r.h * 100}%`;
+        d.innerHTML = k ? '' : `<b style="zoom:${1 / z}">${e(T.added)}</b>`; d.setAttribute('role', 'group'); d.setAttribute('aria-label', T.added);
+        // 옮기기 · 빼기는 늘 보이게 (2026-12-24 장혁님: 테두리를 눌러야 나와서 되돌릴 수 없는 줄 알았다)
+        if (!k && editable(x)) d.innerHTML += `<span class="ms-ed" style="zoom:${1 / z}">${btn('mv:' + a.id, T.mv)}${btn('undo:' + a.id, T.rm)}</span>`;
+        d.onclick = (ev) => { ev.stopPropagation(); if (c || go || sending) return; const b = ev.target.closest('[data-m]'); if (b) { it = it || x; act(b.dataset.m); return; } it = it || x; box.dataset.k = 'seen:' + a.id; panel(); }; s.appendChild(d);
         d.dataset.id = a.id;
       });
     }

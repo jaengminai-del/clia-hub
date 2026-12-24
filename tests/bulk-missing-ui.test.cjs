@@ -15,8 +15,8 @@ function server(t, env, file = 'bulk-review-server.cjs') {
   t.after(() => p.kill());
   return new Promise((ok, no) => { let s = ''; p.on('exit', (c) => no(new Error('fixture exit ' + c))); p.stdout.on('data', (d) => { s += d; for (const l of s.split('\n')) if (/^\{.*\}$/.test(l)) return ok(JSON.parse(l)); }); });
 }
-async function open(t, { caps = null, share = false, w = 1440, lg = LG } = {}) {
-  const info = await server(t), base = `http://127.0.0.1:${info.port}`;
+async function open(t, { caps = null, share = false, w = 1440, lg = LG, env = {} } = {}) {
+  const info = await server(t, env), base = `http://127.0.0.1:${info.port}`;
   const b = await pw.chromium.launch(fs.existsSync('/opt/pw-browsers/chromium') ? { executablePath: '/opt/pw-browsers/chromium' } : {}); t.after(() => b.close());
   const pg = await (await b.newContext({ viewport: { width: w, height: 900 }, deviceScaleFactor: +process.env.SHOT_DPR || 1 })).newPage();
   await pg.addInitScript(() => { try { localStorage.setItem('clia-review-name', 'Mina'); } catch (_) {} });
@@ -36,8 +36,8 @@ const shot = async (pg, n) => { if (process.env.SHOT_DIR) await pg.screenshot({ 
 const at = (pg, y, x = 480) => pg.evaluate(([y1, x1]) => { const b = document.querySelector('#dkPopB'), c = b.querySelector('.dk-pop-crop'), z = c.clientWidth / 960; b.scrollTop = Math.max(0, (y1 - 300) * z - 200); const r = c.getBoundingClientRect(); return { x: r.left + x1 * z, y: r.top + (y1 - 300) * z }; }, [y, x]);
 const ready = (pg) => pg.waitForFunction(() => { const b = document.querySelector('#dkMs [data-m="add"], #dkMs [data-m="ask"]'); return b && !b.disabled && document.querySelector('.ms-slot'); });
 
-test('click a section: text and picture are filled in, the place is shown, Add to PDP puts it in and Undo takes it out', opt, async (t) => {
-  const { pg, posts, errors, job } = await open(t);
+test('click a section: text and picture are filled in, the place is shown, Add to PDP puts it in, Move moves it and Remove takes it out', opt, async (t) => {
+  const { pg, posts, errors, job } = await open(t, { env: { FIXTURE_FIX_DOC: '1' } });
   await shot(pg, '1-bar');
   await pg.click('.dk-pop-mk [data-m="mark"]');
   await pg.waitForTimeout(300); await shot(pg, '1b-marking');
@@ -57,7 +57,13 @@ test('click a section: text and picture are filled in, the place is shown, Add t
   await pg.waitForSelector('.dk-on .ms-ad'); await pg.waitForSelector('#dkPop .ms-r.ok', { state: 'attached' }); await pg.waitForFunction(() => { const a = document.querySelector('.dk-on .ms-ad').getBoundingClientRect(), s = document.querySelector('.dk-on .dk-sc').getBoundingClientRect(); return a.top > s.top - 4 && a.top < s.bottom - 200; });   // 넣은 곳이 보이게
   await pg.waitForTimeout(300); await shot(pg, '3-added');
   let it = await job(); assert.equal(it.added.length, 1); assert.notEqual(it.check, 'ok');
-  await pg.click('.dk-on .ms-ad'); await pg.click('#dkMs [data-m^="undo:"]');
+  // 옮기기 · 빼기는 넣은 섹션 위에 늘 보인다
+  assert.deepEqual(await pg.locator('.dk-on .ms-ed .clia-btn').allTextContents(), ['Move', 'Remove']);
+  await pg.click('.dk-on .ms-ed [data-m^="mv:"]'); await pg.waitForSelector('.ms-slot'); assert.ok(await pg.isDisabled('#dkMs [data-m="mvs"]'), 'nothing moved yet'); assert.equal(await pg.locator('.dk-on .ms-ad:visible').count(), 0);
+  await pg.click('.ms-slot [data-m="mu"]'); await shot(pg, '3b-move'); await pg.click('#dkMs [data-m="mvs"]');
+  await pg.waitForFunction(() => /^Moved/.test(document.querySelector('#rvToast').textContent)); assert.ok(posts.some((x) => x.move && x.after));
+  await pg.waitForSelector('.dk-on .ms-ed'); assert.equal((await job()).added.length, 1);
+  await pg.click('.dk-on .ms-ed [data-m^="undo:"]');
   await pg.waitForFunction(() => !document.querySelector('.ms-ad') && document.querySelector('#dkMs').hidden);
   it = await job(); assert.ok(!(it.added || []).length);
   assert.deepEqual(errors, []);
