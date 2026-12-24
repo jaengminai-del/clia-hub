@@ -171,11 +171,14 @@ async function pullAll(opts = {}) {
 const within = (p, ms) => { let t; return Promise.race([p.then(() => true, () => true), new Promise((r) => { t = setTimeout(() => r(false), ms); })]).finally(() => clearTimeout(t)); };
 /** 모든 제품의 작은 기록까지 받을 때까지(최대 ms) 기다린다. 동기화 중이 아니면 바로 true */
 const whenListed = (ms) => (front ? within(front, ms) : Promise.resolve(true));
-/** 이 제품의 파일을 앞당겨 다 받을 때까지(최대 ms) 기다린다. 동기화 중이 아니거나 받을 것이 없으면 바로 true */
-async function pullProduct(slug, ms = 3 * 60 * 1000) {
-  if (!listed) return true;
-  const mine = listed;
-  return within(mine.then((take) => pool(bySlug.get(slug) || [], 16, take)), ms);
+/** 동기화 중에 제품 하나의 파일을 앞당겨 다 받는다 (배포 뒤 동기화가 11분 걸린 동안 벌크 비교가 '제품 없음' 404 였다).
+ *  반환: true = 버킷에 있는 대로 다 있다(없는 제품이면 없는 대로) · false = ms 안에 못 받았거나 받다 실패(아직 모른다 — '없음'으로 답하지 않는다). 동기화 중이 아니면 바로 true */
+function ensureProduct(slug0, ms = 12000) {
+  const slug = path.basename(String(slug0 || ''));
+  if (!listed || !slug || slug.startsWith('.')) return Promise.resolve(true);
+  let ok = false;
+  const got = listed.then(async (take) => { const xs = bySlug.get(slug) || []; await pool(xs, 16, take); ok = xs.every((x) => !x.failed); });
+  return within(got, ms).then((inTime) => inTime && ok);
 }
 /** 이 제품에 아직 못 받은 파일이 있는가 (목록을 아직 모르면 true) */
 const productPending = (slug) => !!listed && (!bySlug.size || (bySlug.get(slug) || []).some((x) => !x.done));
@@ -187,7 +190,7 @@ function pullAllOnce({ log = console.log } = {}) {
   const take = (x) => x.run || (x.run = (async () => {
     // 목록을 만든 뒤 이 서버가 새로 쓴 파일(다시 크롤 · 승인 · 편집)은 버킷의 옛 사본으로 덮지 않는다
     try { if (await download(x.key, x.abs, () => mtime(x.abs) === x.at)) stats.downloaded++; else stats.unchanged++; }
-    catch (e) { stats.failed++; log(`[crawl-store] 다운로드 실패 ${x.key}: ${e.message}`); }
+    catch (e) { stats.failed++; x.failed = true; log(`[crawl-store] 다운로드 실패 ${x.key}: ${e.message}`); }
     x.done = true;
   })());
   const list = (async () => {
@@ -410,8 +413,8 @@ async function getToFile(key, abs) {
 /** 키로 바로 지우기 (2026-12-02, auth/ 프로필 사진) */
 async function removeKeys(keys) { if (!enabled() || !keys.length) return 0; try { await deleteKeys(keys); return keys.length; } catch (e) { console.warn(`[crawl-store] 삭제 실패 ${keys.join(', ')}: ${e.message}`); return 0; } }
 
-module.exports = { removeKeys, enabled, listRemote, listRemoteSoon, pullAll, whenPulled, whenListed, pullProduct, productPending, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
-  listTrash, restoreProduct, pullKeys, TRASH_META, STAMP_RE, deleteKeys,
+module.exports = { removeKeys, enabled, listRemote, listRemoteSoon, pullAll, whenPulled, whenListed, ensureProduct, productPending, pushAll, pushPaths, removePaths, pushProduct, pushCrawlerOut, putBuffer, getBuffer, putFile, getToFile, deleteProduct,
+  listTrash, restoreProduct, pullKeys, productKeys, TRASH_META, STAMP_RE, deleteKeys,
   bucketName: () => (config() || {}).bucket || '', s3: () => client() };   // 읽기 전용 점검용 (scripts/archive-backfill.js --count: 보관 규칙)
 
 if (require.main === module) {

@@ -345,10 +345,11 @@ function slugOfRow(j, row) {
   return it.bundle && it.bundle.length ? (it.bundle.find((x) => x.slug) || {}).slug || '' : it.slug || '';
 }
 const jobSlugs = (j) => new Set(j.items.flatMap((it) => [it.slug, ...((it.bundle || []).map((x) => x.slug))]).filter(Boolean));
-function lgOf(j, req, res) {
+async function lgOf(j, req, res) {
   const slug = slugOfRow(j, parseInt(req.query.row, 10)), part = bulkJobs.at(j, parseInt(req.query.row, 10)).j;
   if (slug == null) return res.status(404).json({ error: 'row not found' });
   if (!slug) return res.json({ slug: '', url: '', compare: false, usps: [], copyDiff: null });
+  if (!(await require('./review').loaded(slug, res))) return;
   res.json(require('./review').lgFacts(slug, (part || j).channel));
 }
 router.get('/api/v1/bulk/jobs/:job/lg', async (req, res) => {
@@ -373,6 +374,7 @@ router.get('/api/v1/share/:token/asis', gate, (req, res) => asisRes(req.share.j,
 router.get('/api/v1/share/:token/compare/:slug', gate, async (req, res) => {
   const slug = path.basename(String(req.params.slug || ''));
   if (!jobSlugs(req.share.j).has(slug)) return res.status(404).json({ error: 'product not found' });
+  if (!(await require('./review').loaded(slug, res))) return;
   const v = await require('./review').itemViewSaved(slug, req.query.channel);
   if (!v) return res.status(404).json({ error: 'product not found' });
   res.json({ ...v, approval: { status: v.approval.status }, job: null, gate: false });
