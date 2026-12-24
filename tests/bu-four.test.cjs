@@ -1,4 +1,5 @@
 // BU 는 MS · IT · HS · ES 넷 (2026-12-09 장혁: "IT가 사라졌네" · 노트북 = IT)
+//   2026-12-24 장혁: 이 넷은 엑셀(받기 · 승인)의 단위. 화면의 분류는 LG.com 제품 계층이라 IT 는 MS 아래 (shared/clia-tax.js)
 //   벌크 서버(bulk-catalog.js)와 허브 목록(clia/index.html)이 같은 규칙인지 — 모니터 · 노트북 · 프로젝터 = IT, TV · 오디오 = MS
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
@@ -25,16 +26,16 @@ test('bulk server: monitors, laptops and projectors are IT; TV and audio stay MS
   }
 });
 
-test('hub list (clia/index.html) uses the same four BUs and groups', () => {
+test('hub list (clia/index.html): same rule, shown in the LG.com hierarchy', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'clia', 'index.html'), 'utf8');
   const pick = (re) => { const m = re.exec(html); assert.ok(m, String(re)); return m[0]; };
-  const src = [pick(/const DIV_ES=.*\n/), pick(/const DIV_MS=.*\n/), pick(/const DIV_IT=.*\n/), pick(/function divOf\(p\)\{[\s\S]*?\n\}\n/), pick(/function grpOf\(p\)\{[\s\S]*?\n\}\n/), pick(/const GRP_ORDER=.*\n/), pick(/const FLT_DIVS=.*\n/)].join('');
-  const hub = new Function(`${src}; return { divOf, grpOf, GRP_ORDER, FLT_DIVS };`)();
-  assert.deepEqual(hub.FLT_DIVS, ['MS', 'IT', 'HS', 'ES']);
-  assert.deepEqual(Object.keys(hub.GRP_ORDER), ['MS', 'IT', 'HS', 'ES']);
+  const src = [pick(/const DIV_ES=.*\n/), pick(/const DIV_MS=.*\n/), pick(/const DIV_IT=.*\n/), pick(/function divOf\(p\)\{[\s\S]*?\n\}\n/), pick(/function grpOf\(p\)\{[\s\S]*?\n\}\n/), pick(/function taxSet\(p,path\).*\n/)].join('\n');
+  const hub = new Function('CliaTax', `${src}; return { divOf, grpOf, taxSet };`)(require('../shared/clia-tax'));
   for (const [cat, sub, url, dv, grp] of CASES) {
     const p = { cat, sub, url }; p.dv = hub.divOf(p);
     assert.equal(p.dv, dv, url);
     assert.equal(hub.grpOf(p), grp, url);
+    hub.taxSet(p); assert.equal(p.dv, dv === 'IT' ? 'MS' : dv, 'on screen IT is under MS (2026-12-24)'); assert.equal(p.path[1] === 'IT', dv === 'IT', url);
   }
+  assert.deepEqual(hub.taxSet({ cat: 'TV', sub: '', url: '' }, ['HS', 'Appliance', 'Washer & Dryer']).dv, 'HS', 'what the server says wins');
 });
