@@ -20,12 +20,23 @@ test('hub list: business unit and the levels below follow LG.com, IT under MS', 
   await pg.click('#dvPop [data-g="ms"]'); assert.deepEqual(await mine(), ['F1', 'MD16', 'TT14', 'TV2521DV7B'], 'monitors go with MS, the washer named TV… stays');
   await pg.click('#dvPop [data-g="ms"]');
   await pg.click('#grpBtn');
-  const ids = await pg.locator('#grpPop .opt').evaluateAll((o) => o.map((x) => x.dataset.g));
-  for (const id of ['ms.it', 'ms.it.monitor', 'hs.appliance.washer-dryer', 'hs.appliance.washer-dryer.twin-tub', 'hs.appliance.washer-dryer.-', 'es.air-care.dehumidifier']) assert.ok(ids.includes(id), id + ' in ' + ids);
+  // 처음에는 제품군까지만 · 세부 분류는 펼칠 때만 (2026-12-24 장혁)
+  const W3 = 'hs.appliance.washer-dryer', ids = () => pg.locator('#grpPop .opt').evaluateAll((o) => o.map((x) => x.dataset.g)), fold = (id) => pg.locator(`#grpPop [data-fold="${id}"]`);
+  const GROUPS = ['ms.tv-audio-video', 'ms.tv-audio-video.tv', 'ms.it', 'ms.it.monitor', 'hs.appliance', W3, 'es.air-care', 'es.air-care.dehumidifier'];
+  assert.deepEqual(await ids(), GROUPS);
+  assert.deepEqual(await pg.locator('#grpPop button.fold').evaluateAll((b) => b.map((x) => x.dataset.fold)), ['ms.tv-audio-video.tv', 'ms.it.monitor', W3], 'only groups with types can open');
   if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT });
+  await fold(W3).click();
+  assert.equal(await pg.locator('#grpPop').isVisible(), true); assert.equal((await mine()).length, 6, 'opening does not change the list');
+  assert.deepEqual((await ids()).filter((x) => !GROUPS.includes(x)), [W3 + '.top-loading-washing-machine', W3 + '.twin-tub', W3 + '.-']);
+  assert.equal(await fold(W3).getAttribute('aria-expanded'), 'true');
+  const right = await pg.locator('#grpPop .opt .n').evaluateAll((n) => [...new Set(n.map((x) => Math.round(x.getBoundingClientRect().right)))]); assert.equal(right.length, 1, 'the numbers line up');
+  if (process.env.SHOT) await pg.screenshot({ path: process.env.SHOT.replace('.png', '2.png') });
   // 하나 끄기 → 위쪽 줄은 반쯤 · 분류 이름으로 찾기 · 목록의 작은 글씨
   await pg.click('#grpPop [data-g="hs.appliance.washer-dryer.twin-tub"]'); assert.equal((await mine()).includes('TT14'), false);
   for (const id of ['hs.appliance.washer-dryer', 'hs.appliance']) assert.equal(await pg.getAttribute(`#grpPop [data-g="${id}"]`, 'aria-checked'), 'mixed', id);
+  assert.match(await pg.locator('#grpBtn').textContent(), /4 selected/, 'the button counts product groups, not the hidden types');
+  await fold(W3).click(); assert.deepEqual(await ids(), GROUPS); assert.equal(await pg.getAttribute(`#grpPop [data-g="${W3}"]`, 'aria-checked'), 'mixed', 'folded: the group still shows that a part is off');
   await pg.click('#grpPop [data-g="hs.appliance.washer-dryer"]'); assert.equal((await mine()).includes('TT14'), true, 'a mixed row turns everything below on');
   await pg.click('#grpPop [data-g="hs.appliance.washer-dryer"]'); assert.deepEqual(await mine(), ['27GX', 'MD16', 'OLED65']);
   await pg.click('#grpPop [data-g="hs.appliance.washer-dryer"]');

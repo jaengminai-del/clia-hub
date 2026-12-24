@@ -2654,6 +2654,7 @@ window.addEventListener('message',e=>{const d=e.data;if(d&&d.type==='clia-bulk-u
 window.addEventListener('load',()=>{let q='';try{q=sessionStorage.getItem('clia-bulk-url')||'';}catch(_){}if(q&&BULK_Q.test(q)&&SL_CORPS.includes(CORP)){document.getElementById('bulkFrame').src=CRAWLER_API+'/bulk/'+q;document.getElementById('bulkOverlay').style.display='block';}});   // 스크립트가 다 돈 뒤 (CRAWLER_API)
 // 목록 필터 (2026-11-19) — 벌크 엑셀 화면과 같은 모양·동작: 밑줄 탭(전체 · MD만) + 펼침 버튼(본부 · 제품군, 체크와 보이는/전체 개수) + 검색
 const fltOff=new Set();   // 숨긴 줄 (CliaTax.leafId) — 비어 있으면 전부 보인다 (새로 크롤해 생긴 분류는 기본으로 보인다)
+const fltOpen=new Set();   // 펼친 제품군 — 처음에는 제품군까지만, 세부 분류는 펼칠 때만 (2026-12-24 장혁)
 const fltShown=p=>!fltOff.has(CliaTax.leafId(p.path));
 const fltEsc=v=>String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 let curSearch='',curView='all',selId=null;
@@ -2692,12 +2693,16 @@ function renderFilters(){
   document.getElementById('dvPop').innerHTML=tree.map(n=>opt(n)).join('');
   document.getElementById('dvBtn').disabled=document.getElementById('grpBtn').disabled=!tree.length||curView==='trash';   // 제품이 없으면 펼칠 것도 없다 · 최근 삭제 보기에서는 쓰지 않는다
   const ids=tree.flatMap(n=>n.ids),on=ids.filter(x=>!fltOff.has(x));
-  document.getElementById('grpBtn').innerHTML=lbl('flt.grp',on.length===ids.length?t('flt.all'):(on.length?t('flt.n',{n:on.length}):t('flt.none')));
-  const deep=n=>n.kids.map(k=>opt(k)+deep(k)).join('');
+  const groups=n=>n.depth>=3||!n.kids.length?[n]:n.kids.flatMap(groups),grpN=tree.flatMap(groups).filter(seen).length;   // 버튼의 수 = 보이는 제품군의 수 (접힌 세부 분류는 세지 않는다)
+  document.getElementById('grpBtn').innerHTML=lbl('flt.grp',on.length===ids.length?t('flt.all'):(on.length?t('flt.n',{n:grpN}):t('flt.none')));
+  const foldB=n=>{const o=fltOpen.has(n.id);return `<button class="fold${o?'':' shut'}" type="button" data-fold="${fltEsc(n.id)}" aria-expanded="${o}" aria-label="${fltEsc(n.name)}">${chev}</button>`;};
+  const deep=n=>n.kids.map(k=>{const f=k.depth>=3&&k.kids.length;return `<div class="optr">${opt(k)}${f?foldB(k):'<span class="fold"></span>'}</div>`+(f&&!fltOpen.has(k.id)?'':deep(k));}).join('');
   document.getElementById('grpPop').innerHTML=tree.map(n=>`<div class="gh">${fltEsc(n.name)}</div>`+deep(n)).join('');
 }
 // 한 줄: 다 보이면 그 아래를 모두 숨기고, 아니면 모두 보인다
 function fltPick(e){
+  const f=e.target.closest('[data-fold]');
+  if(f){const id=f.dataset.fold;fltOpen.has(id)?fltOpen.delete(id):fltOpen.add(id);renderFilters();const b=document.querySelector(`#grpPop [data-fold="${CSS.escape(id)}"]`);if(b)b.focus();return;}
   const o=e.target.closest('.opt');if(!o||o.disabled)return;
   const n=CliaTax.find(fltTree(fltViewRows()),o.dataset.g);if(!n)return;
   const allOn=n.rows.every(fltShown);n.ids.forEach(x=>allOn?fltOff.add(x):fltOff.delete(x));
