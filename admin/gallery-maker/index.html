@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>CLIA Admin · Gallery maker</title>
+<link rel="icon" href="/shared/assets/clia-icon.svg">
+<link rel="stylesheet" href="/css/fonts.css">
+<link rel="stylesheet" href="/shared/clia-ui.css">
+<link rel="stylesheet" href="/admin/admin.css">
+<link rel="stylesheet" href="/admin/gallery-maker/maker.css">
+<!--
+  갤러리 만들기 (2026-12-24 장혁님: 지역 · 국가 · 제품군과 lg.com 주소를 넣으면 갤러리를 만들어 주는 기능, 모든 장은 OBS 빌더 포맷)
+  시험판 — 관리자만. 새 API 없음: 크롤 = /api/v1/crawl (CLIA 공용 크롤), 순서 · 고객 질문 = /api/v1/admin/competitors/proposals (비공개 버킷),
+  사진 = /api/proxy-image. 고친 내용은 이 브라우저에만 남는다 (localStorage gm:<주소>).
+  compose.js 장 고르기 · draw.js 그리기 · maker.js 화면
+-->
+</head>
+<body class="clia-hub clia-admin">
+<div id="admShell"></div><script src="/shared/clia-nav.js"></script><script src="/admin/admin-shell.js"></script>
+<main class="clia-page-body gm">
+  <div class="clia-page-hd"><h2 id="h"></h2><span class="sp"></span><button type="button" class="clia-btn primary" id="dl" hidden></button></div>
+  <form class="clia-card gm-in" id="f">
+    <label class="gm-url"><span id="lU"></span><input class="clia-input" id="url" type="url" required autocomplete="off" placeholder="https://www.lg.com/my/tv-soundbars/…"></label>
+    <label><span id="lR"></span><select class="clia-input clia-select" id="region"></select></label>
+    <label><span id="lC"></span><select class="clia-input clia-select" id="country"></select></label>
+    <label><span id="lT"></span><select class="clia-input clia-select" id="type"></select></label>
+    <button class="clia-btn primary" id="go"></button>
+  </form>
+  <p class="gm-msg" id="msg" role="status" aria-live="polite" hidden></p>
+  <div id="out" hidden>
+    <section class="gm-sum" id="sum"></section>
+    <div class="gm-main"><ol class="gm-grid" id="grid"></ol><aside class="clia-card gm-ed" id="ed"></aside></div>
+  </div>
+</main>
+<script src="/shared/clia-account.js"></script>
+<script src="/admin/gallery-maker/compose.js"></script><script src="/admin/gallery-maker/draw.js"></script><script src="/admin/gallery-maker/maker.js"></script>
+</body></html>

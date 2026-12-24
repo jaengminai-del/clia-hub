@@ -1,0 +1,34 @@
+/* 갤러리 만들기 (2026-12-24) — 단추 · 칸 · 칩은 shared/clia-ui.css (.clia-btn · .clia-input · .cp-chip) */
+.gm-in { display: grid; grid-template-columns: minmax(280px, 1fr) 140px 160px 140px auto; gap: 12px; align-items: end; padding: 20px; }
+.gm label > span, .gm-t { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; color: var(--clia-gray-700); }
+.gm-in .clia-btn { height: 44px; }
+.gm-msg { margin: 16px 0 0; font-size: 14px; line-height: 21px; color: var(--clia-gray-700); }
+.gm-msg.bad { color: var(--clia-brand); }
+.gm-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 40px; padding: 24px 0 20px; font-size: 14px; line-height: 22px; color: var(--clia-gray-800); }
+.gm-sum h3 { margin: 0 0 6px; font-size: 16px; line-height: 24px; color: var(--clia-gray-900); }
+.gm-sum ul { margin: 0; padding: 0; list-style: none; }
+.gm-sum button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.gm-main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 24px; align-items: start; }
+.gm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 20px 16px; margin: 0; padding: 0; list-style: none; }
+.gm-c { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: start; cursor: pointer; color: var(--clia-gray-900); }
+.gm-c canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--clia-gray-200); border-radius: 8px; background: #fff; box-sizing: border-box; }
+.gm-c[aria-pressed="true"] canvas { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
+.gm-c:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 4px; border-radius: 8px; }
+.gm-c.none canvas { opacity: .45; border-style: dashed; border-color: var(--clia-gray-400); }
+.gm-c b { display: block; margin-top: 8px; font-size: 14px; line-height: 20px; font-weight: 600; }
+.gm-c small { display: block; font-size: 12px; line-height: 18px; color: var(--clia-gray-600); }
+.gm-c small.w { color: var(--clia-warn); }
+.gm-ed { position: sticky; top: 80px; padding: 20px; max-height: calc(100vh - 100px); overflow-y: auto; box-sizing: border-box; }
+.gm-ed canvas { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--clia-gray-200); border-radius: 8px; margin-bottom: 12px; box-sizing: border-box; }
+.gm-ed label { display: block; margin-top: 14px; }
+.gm-ed textarea.clia-input { height: auto; min-height: 60px; padding: 10px 14px; line-height: 20px; resize: vertical; }
+.gm-ed .gm-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.gm-ed .gm-w { margin: 12px 0 0; font-size: 13px; line-height: 19px; color: var(--clia-warn); }
+.gm-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gm-pics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.gm-pics button { padding: 0; border: 1px solid var(--clia-gray-200); border-radius: 6px; overflow: hidden; background: var(--clia-gray-50); aspect-ratio: 1.4; cursor: pointer; }
+.gm-pics button[aria-pressed="true"] { outline: 2px solid var(--clia-gray-900); outline-offset: 1px; }
+.gm-pics img { display: block; width: 100%; height: 100%; object-fit: contain; }
+@media (max-width: 1100px) { .gm-in { grid-template-columns: 1fr 1fr; } .gm-url { grid-column: 1 / -1; } .gm-main { grid-template-columns: minmax(0, 1fr); } .gm-ed { position: static; max-height: none; order: -1; } }
+@media (max-width: 760px) { .gm-in { grid-template-columns: minmax(0, 1fr); } .gm-sum { grid-template-columns: minmax(0, 1fr); } .gm-grid { grid-template-columns: 1fr 1fr; } }
+.gm-ed input[type=file]{height:auto;padding:10px 12px;font-size:13px}
