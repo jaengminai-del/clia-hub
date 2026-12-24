@@ -30,7 +30,8 @@ async function openRow(t, mod, { share = false, caps = null, prep = 200 } = {}) 
   if (caps) await pg.route('**/api/v1/auth/me', (r) => r.fulfill({ json: { mode: 'on', user: { email: 'x@example.test', role: 'manager', status: 'active', caps } } }));
   await pg.route(share ? /\/compare\/[^/]+\?channel=/ : /\/api\/v1\/review\/item\/[^/?]+(\?|\/prepare)/, async (r) => {
     if (r.request().method() === 'POST') { posts.push(r.request().postDataJSON()); return r.fulfill({ status: prep, json: prep === 200 ? { state: 'pending' } : { error: 'no' } }); }
-    const res = await r.fetch(), v = await res.json(); gets++;
+    const res = await r.fetch().catch(() => null); if (!res) return;   // 시험이 끝나 서버가 먼저 꺼진 뒤의 미리 보기 요청
+    const v = await res.json(); gets++;
     return r.fulfill({ json: mod(v, posts.length, gets) });
   });
   await pg.goto(share ? `${base}/bulk/s/${info.token}?lang=en&step=review&view=one&row=2` : `${base}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=2`);
@@ -219,4 +220,15 @@ for (const share of [false, true]) test(`a capture that is partly blank: says so
   await pg.waitForFunction(() => document.querySelector('#dkPop .dk-pop-nt').hidden, null, { timeout: 15000 });
   assert.deepEqual(posts, [{ channel: 'shopee', force: true, recapture: true }]);
   assert.deepEqual(errors, []);
+});
+
+test('the server is still loading products after a deploy (503 warming_up): opens by itself, no error', opt, async (t) => {
+  let n = 0;
+  const info = await startServer(t), b = await launch(); t.after(() => b.close());
+  const pg = await (await b.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  await pg.route(/\/api\/v1\/review\/item\/[^/?]+\?/, (r) => (++n <= 2 ? r.fulfill({ status: 503, json: { error: 'loading', code: 'warming_up' } }) : r.continue()));
+  await pg.goto(`http://127.0.0.1:${info.port}/bulk/?check=1&lang=en&job=${info.job}&step=review&view=one&row=2`);
+  await pg.waitForSelector('#dkTools:not([hidden])'); await pg.click('#dkLgB');
+  await shown(pg, '#dkPop .dk-pop-crop img');
+  assert.ok(n >= 3, 'asked again by itself (shared/clia-net.js)'); assert.equal(await pg.locator('#dkPop .dk-pop-none').count(), 0);
 });
