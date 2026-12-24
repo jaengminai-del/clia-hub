@@ -44,9 +44,29 @@ def is_subscribe(s: dict) -> bool:
     urls = list(_urls(s))
     if urls and all(SUBSCRIBE_URL.search(u) for u in urls):
         return True
-    text = (s.get("text") or "") + " " + " ".join(r.get("text") or "" for r in s.get("text_roles") or [])
-    text += " " + " ".join(s.get("disclaimers") or [])
-    return bool(SUBSCRIBE_TEXT.search(text))
+    own = (s.get("text") or "") + " " + " ".join(r.get("text") or "" for r in s.get("text_roles") or [] if r.get("role") != "disclaimer")
+    if SUBSCRIBE_TEXT.search(own):
+        return True
+    # 각주에만 구독 글이 있으면: 제품 그림이나 글이 있는 섹션은 제품 섹션이다 — 구독 각주만 뺀다 (_drop_subscribe_notes).
+    #   예전엔 섹션째 빼서 WT1410NHEG 의 맨 위 대표 그림 · 문구, AS60GHWG0 의 공기 정화 섹션이 PDP 에서 없어졌다 (2026-12-24)
+    notes = " ".join(_notes(s))
+    return not urls and not own.strip() and bool(SUBSCRIBE_TEXT.search(notes))
+
+
+def _notes(s: dict) -> list:
+    return list(s.get("disclaimers") or []) + [r.get("text") or "" for r in s.get("text_roles") or [] if r.get("role") == "disclaimer"]
+
+
+def _drop_subscribe_notes(s: dict) -> dict:
+    """제품 섹션에 붙은 구독 각주만 뺀다 (다른 각주 · 글 · 그림은 그대로)."""
+    if s.get("specs") or not any(SUBSCRIBE_TEXT.search(d) for d in _notes(s)):
+        return s
+    out = dict(s)
+    if s.get("disclaimers"):
+        out["disclaimers"] = [d for d in s["disclaimers"] if not SUBSCRIBE_TEXT.search(d)]
+    if s.get("text_roles") is not None:
+        out["text_roles"] = [r for r in s["text_roles"] if r.get("role") != "disclaimer" or not SUBSCRIBE_TEXT.search(r.get("text") or "")]
+    return out
 
 
 def drop_subscribe(sections: list):
@@ -59,7 +79,7 @@ def drop_subscribe(sections: list):
         if is_subscribe(s) or (prev and disc and not s.get("media")):
             n += 1; prev = True; continue
         prev = False
-        out.append(s)
+        out.append(_drop_subscribe_notes(s))
     return out, n
 
 

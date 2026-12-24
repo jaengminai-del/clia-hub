@@ -281,7 +281,7 @@ router.post('/api/v1/share/:token/check', gate, async (req, res) => {
   const who = guard.actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);   // 로그인한 사람은 계정 이름 · 소속 (2026-12-10) — 적은 이름은 로그인 안 했을 때만
   if (!by) return res.status(400).json({ error: 'reviewer name required', code: 'name_required' });
   const rows = (Array.isArray(b.rows) ? b.rows : [b.row]).map((x) => parseInt(x, 10)).filter((x) => x >= 1).slice(0, 6000);
-  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: self === 'admin_override' ? self : 'share', self: !!self, share: rec.id, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations, opened: b.opened })
+  const r = await bulkJobs.checkAction(j, rows, action, by, true, b.reviewed, { via: self === 'admin_override' ? self : 'share', self: !!self, share: rec.id, actor: who.actor, org: who.org, comment: b.comment, pos: b.pos, annotations: b.annotations, append: b.append === true, opened: b.opened })
     .catch((e) => ({ error: e.message, status: 500 }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code, missing: r.missing, skipped: r.skipped });
   res.json({ ...viewFor(req, j), ...(r.skipped ? { skipped: r.skipped } : {}), ...(r.partial ? { partial: r.partial } : {}) });
@@ -377,4 +377,4 @@ router.get('/api/v1/share/:token/compare/:slug', gate, async (req, res) => {
   res.json({ ...v, approval: { status: v.approval.status }, job: null, gate: false });
 });
 
-module.exports = { router, resolve, shareView, hashOf, mailAllowed, _resetIndex: () => { index = null; } };
+module.exports = { router, gate, capDenial, resolve, shareView, hashOf, mailAllowed, _resetIndex: () => { index = null; } };
