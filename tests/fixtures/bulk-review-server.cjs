@@ -39,6 +39,7 @@ const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-review-ui-'));
 //   앞 몇 제품이 /media/slices/… 를 쓰고 작은 · 큰 사본은 slice-preview.js 가 이 폴더에서 만든다 (만든 사본도 임시 폴더에)
 const slicePreview = require('../../slice-preview');
 let SLICES = process.env.FIXTURE_SLICES_DIR || '';
+if (SLICES && process.env.FIXTURE_FIX_DOC === '1') { const to = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-slices-')); fs.cpSync(SLICES, to, { recursive: true }); SLICES = to; }   // 새 묶음을 쓰므로 사본에서
 if (!SLICES && process.env.FIXTURE_SLICES === '1') {
   SLICES = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-slices-'));
   require('child_process').execFileSync('python3', ['-c', `
@@ -281,6 +282,13 @@ async function main() {
     app.post('/api/v1/slice-html', async (req, res) => {
       if (+process.env.FIXTURE_FIX_DELAY) await new Promise((r) => setTimeout(r, +process.env.FIXTURE_FIX_DELAY));   // 운영처럼 다시 준비에 시간이 걸린다 (로딩 표시 테스트)
       n++; const h = crypto.createHash('sha1').update(String(req.body.html || '') + n).digest('hex').slice(0, 20);
+      const src = process.env.FIXTURE_FIX_DOC === '1' && SLICES && sliceSets.length ? path.join(SLICES, /\/media\/slices\/([0-9a-f]{20})\//.exec(sliceSets[0][0])[1]) : '';
+      if (src) {   // 운영처럼 새 묶음에도 찍은 문서를 남긴다 — 넣은 섹션을 다시 옮길 때 그 문서에서 찾는다 (2026-12-24)
+        const to = path.join(SLICES, h), doc = JSON.parse(fs.readFileSync(path.join(src, 'doc.json'), 'utf8')); fs.cpSync(src, to, { recursive: true });
+        fs.writeFileSync(path.join(to, 'doc.json'), JSON.stringify({ ...doc, html: String(req.body.html || '') }));
+        const us = fs.readdirSync(to).filter((f) => /\.jpg$/.test(f)).sort().map((f) => `/media/slices/${h}/${f}`);
+        return res.json({ html: us.join('\n'), hash: h, count: us.length, urls: us, images_loaded: '0/0', specTables: [], sections: Object.fromEntries([...String(req.body.html || '').matchAll(/data-pdp-section="(clia:[^"]+)"/g)].map((m) => [m[1], [{ slice: 2, x: 0, y: 0.1, w: 1, h: 0.35 }]])) });
+      }
       const urls = [1, 2, 3, 4].map((i) => `/fixture/pdp.svg?m=FIXED-${n}&i=${i}&n=4&h=${(n * 53) % 360}`);
       res.json({ html: urls.join('\n'), hash: h, count: urls.length, urls, images_loaded: '0/0', specTables: [],
         sections: Object.fromEntries([...String(req.body.html || '').matchAll(/data-pdp-section="(clia:[^"]+)"/g)].map((m, k) => [m[1], [{ slice: 2, x: 0, y: 0.1 + 0.4 * k, w: 1, h: 0.35 }]])) });

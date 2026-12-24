@@ -6,7 +6,7 @@
  *   GET  /api/v1/bulk/jobs/:job/missing?row=         → { key, lg: { w, top, comps, pics, far } }  캡처할 때 적어 둔 글 · 그림의 자리 (shared/pdp-missing.js lgView). 기록이 없으면 lg: null — 사람이 글을 적는다
  *   POST /api/v1/bulk/jobs/:job/missing/image { data } → { src }   캡처에서 자른 그림 · 붙여 넣은 그림 (JPG · PNG · WebP, 8MB 까지) → 공개 주소
  *   POST /api/v1/bulk/jobs/:job/missing { row, add: { box, text, head, img, after, ann } } → { id, channels, skipped }   PDP 에 넣고 다시 준비
- *   POST /api/v1/bulk/jobs/:job/missing { row, undo: id } · { row, retry: true }
+ *   POST /api/v1/bulk/jobs/:job/missing { row, undo: id } · { row, move: id, after } · { row, retry: true }
  *   /api/v1/share/:token/missing…                    공유 링크에서 같은 것 (같은 권한)
  *   GET  /media/added/:file                          넣은 그림 (로컬 media-cache/added, 없으면 버킷 media-added/) — 엑셀의 상세 이미지를 그릴 때도 이 주소
  *
@@ -81,13 +81,15 @@ async function act(req, j, who) {
   if (!(row >= 1)) return { status: 400, error: 'row required' };
   if (b.retry) return jobs.missingRetry(j, row, who);
   if (b.undo) return /^m[0-9a-f]{12}$/.test(b.undo) ? jobs.missingUndo(j, row, b.undo, who) : { status: 400, error: 'bad id' };
-  const a = b.add || {}, g = a.box || {}, f = a.after && typeof a.after === 'object' ? a.after : null;
+  const place = (f) => (!f || typeof f !== 'object' ? null : f.first ? { first: true } : { p: String(f.p || '').slice(0, 200), t: String(f.t || '').slice(0, 80), n: num(f.n) });
+  if (b.move) return /^m[0-9a-f]{12}$/.test(b.move) && place(b.after) ? jobs.missingMove(j, row, b.move, place(b.after), who) : { status: 400, error: 'bad id or place' };
+  const a = b.add || {}, g = a.box || {};
   const text = String(a.text || '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, 4000).trim(), img = await imageUrl(req, a.img);
   if (img === null) return { status: 400, error: 'unknown picture', code: 'bad_image' };
   if (!text && !img) return { status: 400, error: 'nothing to add', code: 'empty' };
   const r = await lgOf(j, row).catch(() => null);
   return jobs.missingAdd(j, row, { id: 'm' + crypto.randomBytes(6).toString('hex'), text, img, head: String(a.head || '').slice(0, 300), ann: Number.isInteger(a.ann) ? a.ann : 0,
-    box: { x: num(g.x), y: num(g.y), w: num(g.w), h: num(g.h) }, after: f ? (f.first ? { first: true } : { p: String(f.p || '').slice(0, 200), t: String(f.t || '').slice(0, 80), n: num(f.n) }) : null, view: r && r.lg }, who);
+    box: { x: num(g.x), y: num(g.y), w: num(g.w), h: num(g.h) }, after: place(a.after), view: r && r.lg }, who);
 }
 
 // ── 주소 ── 작업 화면 · 공유 링크가 같은 일을 한다. 권한: 작업 화면은 auth/roles.js, 공유 링크는 여기서 (bulk-share.js 와 같은 규칙)
