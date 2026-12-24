@@ -122,11 +122,20 @@ def _dedupe(sections: list) -> list:
     return out
 
 
-def _merge_card_rows(sections: list, max_cols: int, use_group_heading: bool = False) -> list:
+def _unused_text(s: dict, cards: list, heading: str) -> bool:
+    """그림 없는 섹션의 글 가운데 카드 · 대제목 어디에도 없는 줄이 있는가 (있으면 버리면 안 된다)."""
+    plain = lambda t: re.sub(r"\s+", " ", re.sub(r"^#+\s*", "", t.strip())).lower()
+    used = {plain(l) for t in [heading, *(c.get("text") or "" for c in cards)] for l in t.split("\n")}
+    return any(l.strip() and plain(l) not in used for l in (s.get("text") or "").split("\n"))
+
+
+def _merge_card_rows(sections: list, max_cols: int, use_group_heading: bool = False, keep_text: bool = False) -> list:
     """연속된 '단일 이미지 grid_N' 섹션 병합 → 한 행 카드(card_row).
     lg.com에선 한 행 비교 카드인데 크롤 구조상 섹션이 갈라지는 케이스 복원.
     DOM 선언 컬럼 수(column_count)가 있으면 그 수만큼씩 청크로 나눠 정확히 N열 카드 행을 만든다
-    (없으면 max_cols 폴백)."""
+    (없으면 max_cols 폴백).
+    keep_text: 그림 없는 칸(동영상만 있는 탭 등)의 글을 버리지 않고 제자리에 글 섹션으로 둔다 — 글만 있는 섹션을 그리는 매체만.
+      예전엔 카드 행으로 묶으면서 버려, 세탁기 TT20XP5TG 등의 「RollerJet 3D」 탭이 PDP 에서 통째로 없어졌다 (2026-12-24)"""
     merged, i = [], 0
     while i < len(sections):
         s = sections[i]
@@ -136,6 +145,7 @@ def _merge_card_rows(sections: list, max_cols: int, use_group_heading: bool = Fa
             # 같은 컴포넌트(dom_index)의 연속 섹션을 모두 수집 —
             # 이미지 섹션은 카드로, 중간 텍스트-only 중복은 흡수(##는 행 대제목)
             cards, heading_text, j = [], "", i
+            texts = []       # (앞에 있는 카드 수, 그림 없는 섹션) — keep_text 일 때 제자리에
             while j < len(sections):
                 nx = sections[j]
                 if nx.get("component_dom_index") != dom or is_disclaimer(nx):
@@ -152,6 +162,8 @@ def _merge_card_rows(sections: list, max_cols: int, use_group_heading: bool = Fa
                                       **({"alt": mm["alt"]} if mm.get("alt") else {})})   # 그림 설명 — 마지막 그림 검사(아이콘 판단)가 쓴다
                 elif nx.get("text", "").strip().startswith("##") and not heading_text:
                     heading_text = nx["text"]      # ## 대제목 → 카드 행 헤딩
+                if not um and (nx.get("text") or "").strip():
+                    texts.append((len(cards), nx))
                 j += 1
             if len(cards) >= 2:
                 # 직전 텍스트-only 섹션도 대제목 후보 (컴포넌트 밖 헤딩)
@@ -165,7 +177,12 @@ def _merge_card_rows(sections: list, max_cols: int, use_group_heading: bool = Fa
                     if re.sub(r"^#+\s*", "", heading_text.strip()).strip().lower() == _first.lower():
                         heading_text = ""
                 per = cc if cc in range(2, max_cols + 1) else min(len(cards), max_cols)
-                for k in range(0, len(cards), per):
+                # 대제목은 첫 줄만 그린다 (render_card_row) — 나머지 줄은 쓰이지 않은 글로 본다
+                shown = next((l for l in heading_text.split("\n") if l.strip()), "")
+                left = [(n, t) for n, t in texts if _unused_text(t, cards, shown)] if keep_text else []
+                cuts = sorted({k for k in range(0, len(cards), per)} | {n for n, _ in left if n < len(cards)})
+                for k, end in zip(cuts, cuts[1:] + [len(cards)]):
+                    merged += [t for n, t in left if n == k]
                     merged.append({
                         "layout_type": "card_row",
                         "component_id": s.get("component_id", ""),
@@ -174,11 +191,12 @@ def _merge_card_rows(sections: list, max_cols: int, use_group_heading: bool = Fa
                         "bundle_part": s.get("bundle_part"),
                         "cols": per,
                         "heading": heading_text if k == 0 else "",
-                        "cards": cards[k:k + per],
-                        **({"disclaimers": list(dict.fromkeys(d for c in cards[k:k + per] for d in (c.get("disclaimers") or [])))}
-                           if any(c.get("disclaimers") for c in cards[k:k + per]) else {}),
+                        "cards": cards[k:end],
+                        **({"disclaimers": list(dict.fromkeys(d for c in cards[k:end] for d in (c.get("disclaimers") or [])))}
+                           if any(c.get("disclaimers") for c in cards[k:end]) else {}),
                         "media": [], "text": "",
                     })
+                merged += [t for n, t in left if n >= len(cards)]
                 i = j
                 continue
         merged.append(s)
@@ -254,7 +272,7 @@ def build_blocks(mirror: dict, rules: dict) -> list:
     sections, _ = pdp_clean.clean_sections(sections)
     sections = _dedupe(sections)
     sections = _merge_card_rows(sections, int(rules.get("max_card_columns") or 4),
-                                bool(rules.get("use_group_heading")))
+                                bool(rules.get("use_group_heading")), not rules.get("drop_text_only_sections", True))
 
     sections = _carry_section_titles(sections)
     blocks, kv_seen = [], False
