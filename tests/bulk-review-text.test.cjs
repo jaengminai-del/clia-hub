@@ -72,10 +72,10 @@ test('cards show the text above the images; a text line can be marked and shows 
   };
   const mg = await ctx('reviewer');
   await mg.goto(`${base}/bulk/s/${info.token}?lang=en`);
-  // 그리드: 칸마다 글이 그림보다 먼저
+  // 그리드: 제품 그림이 먼저, 글은 그 아래 (2026-12-24)
   await mg.waitForSelector('#rv .rv-it .gd-mv > .ck-txt', { state: 'attached' });
   const tile = await mg.locator('.rv-it', { hasText: 'OLED55B4PSA' }).evaluate((t) => { const mv = t.querySelector('.gd-mv'); return { first: mv.firstElementChild.className, txt: mv.querySelector('.ck-txt').textContent }; });
-  assert.equal(tile.first, 'ck-txt'); assert.match(tile.txt, /LG OLED55B4PSA ทีวี/);
+  assert.equal(tile.first, 'gd-si'); assert.match(tile.txt, /LG OLED55B4PSA ทีวี/);
   // 하나씩 보기: 상세 칸 안에서 글 → 그림 → 아래 글, 줄바꿈 그대로
   await mg.locator('.rv-it', { hasText: 'OLED55B4PSA' }).locator('.gd-pdp').click();
   await mg.waitForSelector('#dk .dk-cc.dk-on .cm-body > .ck-txt .ck-tp');
