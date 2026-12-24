@@ -264,7 +264,7 @@ router.get('/api/v1/share/:token', gate, async (req, res) => {
     await bulkJobs.whenChanged(j.id, +req.query.v, 20 * 1000);
     j = (await bulkJobs.getJob(j.id)) || j;
   }
-  if (j.status !== 'running' && j.status !== 'queued') await require('./crawl-store').whenPulled(75 * 1000);
+  if (j.status !== 'running' && j.status !== 'queued') await require('./crawl-store').whenListed(75 * 1000);
   res.json(viewFor(req, j));
 });
 // Review 카드의 설명 글 (2026-12-14) — 작업 화면 /api/v1/bulk/jobs/:job/texts 와 같다

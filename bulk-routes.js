@@ -709,8 +709,8 @@ router.get('/api/v1/bulk/jobs/:job', async (req, res) => {
   // 나라별로 나눈다: 화면이 나라를 알려 주면(?country=) 다른 나라 작업은 없는 것으로 (메일 링크처럼 나라 없이 열면 그대로)
   const want = /^[a-z]{2}$/.test(req.query.country || '') ? req.query.country : '';
   if (want && bulkJobs.countryOf(j) !== want) return res.status(404).json({ error: 'job not found', code: 'other_country' });
-  // 재배포 직후 제품 데이터를 버킷에서 받는 동안(약 1분)은 끝난 작업의 '확인 필요'를 지금 규칙으로 셀 수 없다 — 받을 때까지 기다린다
-  if (j.status !== 'running' && j.status !== 'queued') await require('./crawl-store').whenPulled(75 * 1000);
+  // 재배포 직후: 끝난 작업의 '확인 필요' · 승인은 제품 기록으로 센다 — 그 기록(작은 파일)까지만 기다린다. 예전엔 전체(3.6GB)를 기다려 작업이 열리지 않았다 (2026-12-24)
+  if (j.status !== 'running' && j.status !== 'queued') await require('./crawl-store').whenListed(75 * 1000);
   res.json(bulkJobs.jobView(j));
 });
 
