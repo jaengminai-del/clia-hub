@@ -32,8 +32,8 @@ test('small product records come first; a needed product jumps the queue; nothin
   assert.equal(await store.whenPulled(0), false);   // 큰 파일은 아직
   const last = slugs[11];
   assert.equal(store.productPending(last), true);
-  assert.equal(await store.pullProduct(last, 30), false);   // 기다린 시간이 지나면 false
-  const p = store.pullProduct(last, 3000);
+  assert.equal(await store.ensureProduct(last, 30), false);   // 기다린 시간이 지나면 false
+  const p = store.ensureProduct(last, 3000);
   await tick(); b.open(new RegExp(`/${last}/`));
   assert.equal(await p, true);
   assert.ok(fs.existsSync(path.join(OUT, last, 'pc.html')) && fs.existsSync(path.join(OUT, last, 'a.png')));
@@ -41,7 +41,7 @@ test('small product records come first; a needed product jumps the queue; nothin
   assert.equal(await store.whenPulled(0), false);
   const s = await finish(b, run);
   assert.deepEqual([s.downloaded, s.failed, new Set(b.got).size, b.got.length], [60, 0, 60, 60]);
-  assert.equal(await store.pullProduct(last), true); assert.equal(await store.whenListed(0), true); assert.equal(store.productPending(last), false);
+  assert.equal(await store.ensureProduct(last), true); assert.equal(await store.whenListed(0), true); assert.equal(store.productPending(last), false);
 });
 
 test('a file this server wrote during the copy is not replaced by the older copy in the bucket', async (t) => {

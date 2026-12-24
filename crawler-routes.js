@@ -477,7 +477,7 @@ async function settled(url) {
   await require('./drain').waitPeer().catch(() => {});
   const slug = slugify(cleanUrl(url));
   if (!fs.existsSync(path.join(OUT_DIR, slug, 'mirror.json'))) await store.whenPulled(3 * 60 * 1000);
-  else await store.pullProduct(slug);   // 기록(mirror.json)을 먼저 받으므로 큰 파일은 아직일 수 있다 (2026-12-24)
+  else await store.ensureProduct(slug, 3 * 60 * 1000);   // 기록(mirror.json)을 먼저 받으므로 큰 파일은 아직일 수 있다 (2026-12-24)
 }
 async function needsSettle(url) {
   const slug = slugify(cleanUrl(url));
