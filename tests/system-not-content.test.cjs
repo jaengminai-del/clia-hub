@@ -183,7 +183,7 @@ test('Bulk Check screen: a server hold is not a review item and its card is not 
 
 test('other screens: Review list, non-check bulk, mail and /review/ keep server reasons out of review counts and raw text', () => {
   const rd = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
-  assert.match(rd('bulk/bulk-review.js'), /s === 'none' \? k\.noneL\(u\)/);
+  assert.match(rd('bulk/bulk-review.js'), /st === 'none' \? k\.noneL\(a\)/);
   const bulk = rd('bulk/bulk.js');
   assert.match(bulk, /f\.sev !== 'info' && f\.sev !== 'sys'/);
   const i18n = rd('bulk/bulk-i18n.js');

@@ -59,7 +59,7 @@ test('Shopee image limit: the card shows where the Excel stops and what is cut',
   assert.equal(await p.locator(on + '.dk-bad.gone.dk-cur').count(), 1, 'the thick line marks the cut');
   const g = await p.evaluate((s) => { const q = (x) => document.querySelector(s + x).getBoundingClientRect(); return { line: q('.dk-bad.gone').top, last: q('.dk-si:last-child').bottom, band: q('.ck-cut-h').top }; }, on);
   assert.ok(Math.abs(g.line - g.last) < 4 && Math.abs(g.band - g.last) < 4, JSON.stringify(g));
-  assert.match(await p.textContent('#dkCmp'), /cut to fit Shopee limits[\s\S]*Cut to 12 of 15 images/);
+  assert.match(await p.textContent('#dkCmp'), /cut to fit Shopee limits[\s\S]*Shopee only shows the first 12 images/);
   if (process.env.SHOT) await p.screenshot({ path: process.env.SHOT });
   // 엑셀에 들어가는 장의 기준은 그대로 12장 · 못 받은 그림은 빠지고 띠는 남는다
   assert.equal(await p.locator(on + '.ck-imgs img').count(), 12);

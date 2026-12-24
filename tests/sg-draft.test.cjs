@@ -130,7 +130,7 @@ test('Review: notes above the text, count on the list, nothing of it in the file
   const pg = await c.newPage(), errors = []; pg.on('pageerror', (e) => errors.push(e.message));
   const shot = (n) => (process.env.REVIEW_SHOT_DIR ? pg.screenshot({ path: path.join(process.env.REVIEW_SHOT_DIR, n) }) : null);
   await pg.goto(`${base}/bulk/?check=1&lang=en&job=${info.job}&step=review`);
-  await pg.waitForFunction(() => [...document.querySelectorAll('.rv-it .gd-st')].some((x) => /Text \(2\)/.test(x.textContent)));
+  await pg.waitForFunction(() => [...document.querySelectorAll('.rv-it .rv-mks')].some((x) => /Text \(2\)/.test(x.textContent)));
   // Select all leaves the listings with a text note out and says so (no filter to press)
   const on = () => pg.locator('.rv-it.rv-on').count(), all = await pg.locator('.rv-it:not([hidden]) .gd-mo').allTextContents();
   assert.equal(await pg.locator('[data-tx]').count(), 0);
@@ -167,7 +167,7 @@ test('Review: Select all waits for the texts, and leaves out listings whose text
     await pg.waitForSelector('#rvToast:not([hidden])');
     assert.equal(await pg.locator('.rv-it.rv-on', { hasText: 'GN-B392PLGB' }).count(), 0, mode);
     if (mode === 'slow') assert.ok(await pg.locator('.rv-it.rv-on').count() > 5);
-    else assert.equal(await pg.locator('.rv-it.rv-on .gd-st', { hasText: 'Pending' }).count(), 0);
+    else assert.equal(await pg.locator('.rv-it.rv-on .rv-st', { hasText: 'Pending' }).count(), 0);
     await c.close();
   }
 });

@@ -169,7 +169,7 @@ test('screens: a server fetch row is not "AI check needed" until it gives up; 5 
   for (const k of ['rcFetch', 'w_fetch', 'bFetch']) assert.equal((src.match(new RegExp(`\\b${k}:`, 'g')) || []).length, 5, k);
   assert.match(src, /const shown = \(x\) => !x\.ok && !\(x\.sys && !x\.gaveUp\)/);
   const review = fs.readFileSync(path.join(__dirname, '..', 'bulk', 'bulk-review.js'), 'utf8');
-  assert.match(review, /!x\.sys/);
+  assert.match(review, /!r\.sys/);
   // 새 CSS 없음: 다시 받는 중인 칸은 기존 '다시 그리는 중' 칸 모양(gd-rd gd-draw)을 쓴다
   assert.match(src, /rd === 'fetch' \? 'draw'/);
 });
