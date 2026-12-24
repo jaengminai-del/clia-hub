@@ -58,7 +58,7 @@
     }).catch(toHub);
     return;
   }
-  const core = () => ({ S, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
+  const core = () => ({ S, chsTag: (chs) => { S.chs = chs; S.channel = 'all'; chTag(); }, d: S.data, L, home: () => home, api, esc, remember: (id) => store.set(lastKey, { job: id, file: S.data && S.data.fileName, at: Date.now() }) });
   const cName = (c) => ((T.cn || TX.en.cn)[c]) || String(c || '').toUpperCase();
   let home = String(qs.get('corp') || '').toLowerCase();
   const DIVS = ['MS', 'IT', 'HS', 'ES'];
@@ -66,7 +66,7 @@
   const grpName = (g) => (T.grp || TX.en.grp)[g] || g;
   const CH0 = ['shopee', 'lazada', 'tiktok'].includes(qs.get('channel')) ? qs.get('channel') : '';
   const ALL = qs.get('channel') === 'all' && !!window.BulkUni;   // 통합 벌크 업로드 (2026-12-23, bulk-uni.js): 마켓플레이스 파일을 한 화면에
-  const chName = (c) => (c === 'multi' || c === 'all' ? window.BulkUni.tx(L).all : c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
+  const chName = (c) => (c === 'multi' || c === 'all' ? window.BulkUni.names(S.chs || []) : c === 'lazada' ? 'Lazada' : c === 'tiktok' ? 'TikTok Shop' : 'Shopee');
   const S = { tab: 'all', q: '', last: null, data: null, channel: CH0 || (ALL ? 'all' : ''), ok: [], reg: [], skip: [], regOn: false, own: {}, pick: {}, fixed: {}, draft: {}, uerr: {}, skuIn: {}, openG: null, edits: {}, editsLoaded: false, sel: new Set(), force: new Set(), redo: new Set(), ack: new Set(), job: null, busy: false, cfg: {} };
   const act = () => S.ok.concat(S.reg.filter((r) => S.regOn || S.own[r.row]));
   // 매칭 불가 = CLIA 가 건드리지 않는 행: 제품을 못 정한 행 + (등록을 켜지 않았으면) CLIA 에 없는 행
@@ -75,7 +75,7 @@
   document.documentElement.lang = L;
   document.documentElement.dir = L === 'ar' ? 'rtl' : 'ltr';
   document.querySelectorAll('[data-i]').forEach((el) => { el.textContent = t(el.dataset.i); });
-  function chTag() { $('chTag').textContent = chName(S.channel); $('chTag').classList.toggle('hidden', !S.channel); }
+  function chTag() { $('chTag').textContent = S.channel ? chName(S.channel) : ''; $('chTag').classList.toggle('hidden', !$('chTag').textContent); }   // 통합 업로드는 올린 마켓플레이스 이름 — 아직 없으면 숨긴다 (2026-12-24)
   chTag();
   if (SHARE) {   // 공유 링크: 첨부 · 이어 보기 · 허브 없이 Review 만
     $('close').classList.add('hidden');
@@ -83,7 +83,7 @@
     const edClose = () => { $('edov').classList.add('hidden'); $('edFrame').src = 'about:blank'; document.body.style.overflow = ''; dispatchEvent(new Event('clia-edit-closed')); };
     window.BulkEditor = { open: (src) => { $('edFrame').src = src; $('edov').classList.remove('hidden'); document.body.style.overflow = 'hidden'; } };
     window.addEventListener('message', (e) => { if (e.data && e.data.type === 'clia-edit-back' && e.source === $('edFrame').contentWindow) edClose(); });
-    if (window.BulkReview) BulkReview.boot({ S, d: null, L, home: () => '', api, esc, remember: () => {}, chTag: (ch) => { S.channel = ch; chTag(); } }, SHARE);
+    if (window.BulkReview) BulkReview.boot({ S, d: null, L, home: () => '', api, esc, remember: () => {}, chTag: (ch, chs) => { S.channel = ch; S.chs = chs; chTag(); } }, SHARE);
     return;
   }
   api('/api/v1/bulk/config').then((c) => { S.cfg = c; if (S.data) refresh(); }).catch(() => {});
@@ -97,7 +97,7 @@
       const file = $('pfile').textContent || '';
       if (!$('s1').classList.contains('hidden')) return { state: 'idle', file: '' };
       const m = window.BulkCheck && BulkCheck.mini();
-      if (m) return m;
+      if (m) return { ...m, ch: $('chTag').textContent };
       return $('s2').classList.contains('hidden') ? { state: 'idle', file } : { state: 'match', pct: pctMax, file };
     };
     let last = '';
@@ -1012,9 +1012,10 @@
   const lastKey = 'clia-bulk-last-' + (home || 'any') + '-' + (CH0 || 'any');
   const jobUrl = (id) => '/api/v1/bulk/jobs/' + id + (home ? '?country=' + encodeURIComponent(home) : '');
   // ── 중단: 확인 팝업 → 서버에 cancel. 이미 등록한 제품은 남고 엑셀은 만들지 않는다 ──
+  let cfNo = null;
   const cfClose = () => $('cf').classList.add('hidden');
   function askStop(id, after) {
-    $('cfT').textContent = t('stopT'); $('cfB').textContent = t('stopB'); $('cfErr').textContent = '';
+    cfNo = null; $('cfT').textContent = t('stopT'); $('cfB').textContent = t('stopB'); $('cfErr').textContent = '';
     $('cfNo').textContent = t('stopKeep'); $('cfYes').textContent = t('stop'); $('cfYes').disabled = false;
     $('cfYes').onclick = async () => {
       $('cfYes').disabled = true;
@@ -1025,7 +1026,14 @@
     };
     $('cf').classList.remove('hidden'); $('cfNo').focus();
   }
-  $('cfNo').onclick = cfClose;
+  // 확인 한 번 (2026-12-24, bulk-uni.js): x { title, body, no, yes, onYes, onNo }
+  function ask(x) {
+    $('cfT').textContent = x.title; $('cfB').textContent = x.body; $('cfErr').textContent = '';
+    $('cfNo').textContent = x.no; $('cfYes').textContent = x.yes; $('cfYes').disabled = false;
+    cfNo = x.onNo; $('cfYes').onclick = () => { cfNo = null; cfClose(); x.onYes(); };
+    $('cf').classList.remove('hidden'); $('cfYes').focus();
+  }
+  $('cfNo').onclick = () => { const f = cfNo; cfNo = null; cfClose(); if (f) f(); };
   $('cf').onclick = (e) => { if (e.target === $('cf')) cfClose(); };
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('cf').classList.contains('hidden')) cfClose(); });
   $('stop').onclick = () => { if (S.job && S.job.id && S.job.status === 'running') askStop(S.job.id, (j) => { S.job = j; render(false); }); };
@@ -1079,7 +1087,7 @@
     try {
       const j = await api(jobUrl(id));
       if (!home && j.country) home = j.country;   // 메일 링크(나라 없이 열림): 작업의 나라로 맞춘다
-      if (!S.channel || j.group) S.channel = j.channel;
+      if (!S.channel || j.group) { S.channel = j.channel; S.chs = j.channels; }
       chTag();
       // Check 로 만든 작업을 check=1 없이 열었으면 (주소를 직접 고쳤거나 옛 링크) 같은 주소의 새 흐름으로 — 예전 화면은 이 작업의 승인 · 받기 규칙을 모른다 (2026-12-10)
       if (j.check && !CHECK && window.BulkCheck) { const u = new URL(location.href); u.searchParams.set('check', '1'); location.replace(u); return; }
@@ -1125,7 +1133,8 @@
     $('drop').classList.add('hidden');
     let group = null; const add = qs.get('add') || '';
     if (/^[0-9a-f]{16}$/.test(add)) { try { const j = await api(jobUrl(add)); if (j.group) group = j; } catch (_) {} }
-    BulkUni.start({ core: core(), home, L, t, esc, api, take, poll: pollUpload, split: (d) => splitRows({ ...d, rows: d.rows }, { own: {}, pick: {}, fixed: {}, skuIn: {} }), errText, group });
+    BulkUni.start({ core: core(), home, L, t, esc, api, take, poll: pollUpload, split: (d) => splitRows({ ...d, rows: d.rows }, { own: {}, pick: {}, fixed: {}, skuIn: {} }), errText, group, ask });
+    if (group) core().chsTag(group.channels);
     if (!group) pastUploads();
   }
   // 지난 업로드 목록은 bulk-past.js — 이 파일을 받기 전에 이미 그려져 있을 수 있다 (2026-12-24)
