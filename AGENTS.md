@@ -26,3 +26,5 @@
 - `.env` 는 커밋하지 않는다.
 - 운영 DB(버킷) · 운영 계정 데이터 · Railway 운영 설정을 바꾸지 않는다. 테스트와 자동 검증은 운영 버킷 변수 없이 돈다.
 - 테스트 · 자동 검증에서 LG.com 등 실제 사이트를 크롤하지 않는다.
+
+<!-- Software Factory verify test: do not merge -->
