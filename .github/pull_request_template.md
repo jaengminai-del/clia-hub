@@ -10,7 +10,7 @@
 
 ## 자동 검증 결과(CI·프리뷰 URL)
 
-- CI: <!-- 통과 / 실패 + 링크 -->
+- CI: <!-- `factory/verify` 통과 / 실패 (`npm run factory:verify`) -->
 - `npm test`: <!-- 통과 수 -->
 - `npm run smoke`: <!-- 통과 / 실패 -->
 - 프리뷰 URL: <!-- 없으면 "없음" -->
