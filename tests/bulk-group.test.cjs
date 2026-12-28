@@ -148,6 +148,17 @@ test('request changes, fix list and undo work per marketplace', async (t) => {
   assert.equal(made.b.items.length, 4);
 });
 
+test('a product whose description was fixed on one marketplace is fixed on its own (the other text is not overwritten)', async (t) => {
+  const { api, job, ids } = await setup(t, [['shopee', [['same']]], ['lazada', [['same', { descEdit: { text: 'Lazada words', by: 'Mina', at: 1 } }]]]]);
+  await api(`${job}/check`, { rows: [2, L + 2], action: 'changes', by: 'Kim', comment: 'fix it' });
+  assert.deepEqual((await api(`${job}/fix`)).b.units.map((u) => u.rows), [[2], [L + 2]]);
+  assert.equal((await api(`${job}/fix/save`, { row: 2, desc: 'Shopee words' })).s, 200);
+  const it = (await jobs.getJob(ids.lazada)).items[0];
+  assert.equal(it.descEdit.text, 'Lazada words'); assert.equal(it.fixing, undefined);
+  assert.equal((await jobs.getJob(ids.shopee)).items[0].descEdit.text, 'Shopee words');
+  for (let i = 0; i < 200 && (await jobs.getJob(ids.shopee)).items[0].fixing; i++) await new Promise((r) => setTimeout(r, 25));
+});
+
 test('activity joins one decision made for two files; one product filters to its own file', async (t) => {
   const { made, api, job, gid } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
   await api(`${job}/check`, ok(made.b, [2, L + 2]));

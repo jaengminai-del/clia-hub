@@ -273,7 +273,9 @@ async function reviewTexts(g) {
 // ── Fix (빌더) ──
 //   같은 내용으로 수정 요청된 제품은 한 번만 고친다: 목록에 한 줄, 저장하면 같은 제품의 다른 마켓플레이스에도.
 //   Lazada · TikTok 빌더의 HTML 에는 리스팅 문구가 들어 있어 Shopee 로는 옮기지 않는다 (Shopee 를 먼저 연다)
-const twinsOf = (g, it) => (it.bundle || it.check !== 'changes' ? [] : withPart(g).filter((x) => x.part !== it.part && x.slug === it.slug && !x.bundle && x.check === 'changes' && x.hash === it.hash && (it.channel === 'shopee' || x.channel !== 'shopee')));
+//   설명 글을 한쪽만 고쳐 둔 제품은 따로 (2026-12-28) — 그 마켓플레이스에서 고친 글을 덮어쓰지 않게
+const descOf = (it) => (it.descEdit && it.descEdit.text) || '';
+const twinsOf = (g, it) => (it.bundle || it.check !== 'changes' ? [] : withPart(g).filter((x) => x.part !== it.part && x.slug === it.slug && !x.bundle && x.check === 'changes' && x.hash === it.hash && descOf(x) === descOf(it) && (it.channel === 'shopee' || x.channel !== 'shopee')));
 function fixView(g) {
   const all = withPart(g), byRow = new Map(all.map((it) => [it.row, it])), out = [], covered = new Set();
   const many = new Map(); for (const it of all) if (!it.bundle) { const s = many.get(it.slug) || new Set(); s.add(it.channel); many.set(it.slug, s); }
@@ -286,15 +288,15 @@ function fixView(g) {
   }
   return { v: version(g), status: g.status, channel: g.list[0].channel, country: g.country, group: true, units: out };
 }
-async function fixSave(g, row, html, by, org) {
+async function fixSave(g, row, html, by, org, desc) {
   const x = at(g, row); if (!x.j) return NOROW;
   const it = withPart(g).find((y) => y.row === row), tw = it ? twinsOf(g, it) : [];
-  const r = await J.fixSave(x.j, x.row, html, by, org);
+  const r = await J.fixSave(x.j, x.row, html, by, org, desc);
   if (r.error) return r;
   const seen = new Set();
   for (const y of tw) {   // 같은 작업에 같은 제품의 행이 여럿이면 한 번만 (fixSave 가 그 제품의 행을 함께 고친다)
     if (seen.has(y.part)) continue; seen.add(y.part);
-    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, by, org);
+    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, by, org, desc);
     if (q.error) console.warn('[bulk-group] fix twin', g.id, y.channel, y.srcRow, q.error);   // 그 마켓플레이스는 수정 요청으로 남는다 — 따로 고칠 수 있다
   }
   return r;
