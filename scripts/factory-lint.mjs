@@ -5,7 +5,7 @@
  * never block a change that did not make them. Style rules are off. The linter is pinned and is not a dependency.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,6 +27,10 @@ export function added(now, before) {
   });
 }
 
+/** A comment that switches the linter off counts as a finding of its own. */
+const silenced = (dir, files) => files.flatMap((file) => readFileSync(path.join(dir, file), 'utf8').split('\n').flatMap((l, i) =>
+  /(?:ox|es)lint-disable/.test(l) && file !== 'scripts/factory-lint.mjs' ? [{ file, rule: 'lint-disable', line: i + 1, message: 'the linter is switched off here' }] : []));
+
 function lint(dir, files) {
   const run = spawnSync('npx', ['--yes', LINTER, '-D', 'correctness', ...OFF.flatMap((r) => ['-A', r]), '-f', 'json', ...files], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 });
   let out;
@@ -43,19 +47,26 @@ function main() {
   // A shallow checkout may not hold the common commit. Then the base itself is compared: more files, never fewer.
   let from = base;
   try { from = git('merge-base', base, 'HEAD').trim(); } catch { /* keep base */ }
-  const files = git('diff', '-z', '--name-only', '--no-renames', '--diff-filter=AM', from, '--', '*.ts', '*.tsx', '*.js', '*.jsx', '*.mjs', '*.cjs').split('\0').filter(Boolean);
+  // `--numstat -z` would hide the status, so `--name-status -z`: "M\0file" and, for a rename, "R90\0old\0new".
+  const was = new Map();
+  const parts = git('diff', '-z', '--name-status', '-M', '--diff-filter=AMR', from).split('\0').filter(Boolean);
+  while (parts.length) {
+    const status = parts.shift(), old = parts.shift(), file = status[0] === 'R' ? parts.shift() : old;
+    if (/\.[cm]?[jt]sx?$/.test(file)) was.set(file, old);
+  }
+  const files = [...was.keys()];
   if (!files.length) { console.log('No code file changed.'); return 0; }
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'factory-lint-'));
   try {
     const old = [];
     for (const f of files) {
       let text;
-      try { text = git('show', `${from}:${f}`); } catch { continue; } // new file
+      try { text = git('show', `${from}:${was.get(f)}`); } catch { continue; } // new file
       mkdirSync(path.join(tmp, path.dirname(f)), { recursive: true });
       writeFileSync(path.join(tmp, f), text);
       old.push(f);
     }
-    const found = added(lint('.', files), old.length ? lint(tmp, old) : []);
+    const found = added([...lint('.', files), ...silenced('.', files)], old.length ? [...lint(tmp, old), ...silenced(tmp, old)] : []);
     for (const f of found) console.log(`${f.file}:${f.line} ${f.rule} ${f.message}`);
     console.log(`${files.length} files, ${found.length} new findings`);
     return found.length ? 1 : 0;
