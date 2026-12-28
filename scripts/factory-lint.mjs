@@ -27,9 +27,18 @@ export function added(now, before) {
   });
 }
 
-/** A comment that switches the linter off counts as a finding of its own. */
+/**
+ * A comment that switches the linter off counts as a finding of its own: one that names no rule, or a rule that this
+ * step checks. Rules of Next, React hooks and TypeScript are not checked here, so a comment for those is fine.
+ */
+export const silences = (line) => {
+  const m = /(?:ox|es)lint-disable(?:-next-line|-line)?(?![\w-])(.*)$/.exec(line);
+  if (!m) return false;
+  const rules = m[1].split(/\*\/|-->|\s--\s/)[0].split(',').map((r) => r.trim()).filter(Boolean);
+  return !rules.length || rules.some((r) => !/^(@next\/|react-hooks\/|@typescript-eslint\/)/.test(r) && !OFF.includes(r) && r !== 'no-console');
+};
 const silenced = (dir, files) => files.flatMap((file) => readFileSync(path.join(dir, file), 'utf8').split('\n').flatMap((l, i) =>
-  /(?:ox|es)lint-disable/.test(l) && file !== 'scripts/factory-lint.mjs' ? [{ file, rule: 'lint-disable', line: i + 1, message: 'the linter is switched off here' }] : []));
+  silences(l) && file !== 'scripts/factory-lint.mjs' ? [{ file, rule: 'lint-disable', line: i + 1, message: 'the linter is switched off here' }] : []));
 
 function lint(dir, files) {
   const run = spawnSync('npx', ['--yes', LINTER, '-D', 'correctness', ...OFF.flatMap((r) => ['-A', r]), '-f', 'json', ...files], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 });
