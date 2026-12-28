@@ -1,5 +1,5 @@
 // 어드민 시스템 현황 (2026-12-23, system-status.js) — LG.com · Gemini · Firecrawl · 버킷 없음
-const { test } = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -13,6 +13,8 @@ process.env.AUTH_MODE = 'on';
 process.env.AUTH_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-sys-auth-'));
 for (const k of Object.keys(process.env)) if (/^(R2_|S3_|AWS_|CLIA_BUCKET$|BUCKET$|ENDPOINT$|REGION$|ACCESS_KEY_ID$|SECRET_ACCESS_KEY$|GEMINI_|FIRECRAWL_|LG_GATE|MAIL_|SMTP_)/.test(k)) delete process.env[k];
 process.env.REVIEW_PREWARM = '0';
+// system-check.js 의 다시 해 보기 대기는 unref 타이머라, 열린 것이 없으면 시험 도중 프로세스가 끝난다 (네트워크 없는 CI) — 시험 동안만 붙잡아 둔다
+const keepAlive = setInterval(() => {}, 1000); after(() => clearInterval(keepAlive));
 const sys = require('../system-status');
 const store = require('../auth/store');
 const guard = require('../auth/guard');
