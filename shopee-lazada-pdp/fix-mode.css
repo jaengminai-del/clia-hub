@@ -68,6 +68,7 @@ a.fx-it:hover { background: var(--clia-gray-50); }
 .fx-desc[hidden] { display: none; }
 .fx-desc label { font-size: 16px; font-weight: 700; color: var(--clia-gray-900); }
 .fx-desc p { margin: 4px 0 12px; font-size: 13px; color: var(--clia-gray-600); }
+.fx-desc .fx-over { color: var(--clia-brand); font-weight: 700; }
 .fx-desc textarea { display: block; box-sizing: border-box; height: 320px; padding: 12px 14px; line-height: 1.6; resize: vertical; }
 .fx-desc textarea[readonly] { background: var(--clia-gray-50); color: var(--clia-gray-600); }
 /* 핀 (Review 주석과 같은 모양) */

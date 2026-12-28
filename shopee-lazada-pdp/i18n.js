@@ -166,6 +166,7 @@ CLIA_I18N.init({
   'Description text': { ko: '설명 글', de: 'Beschreibungstext', th: 'ข้อความรายละเอียด', ar: 'نص الوصف' },
   'Goes above the images in the Excel file. Start each bullet with •': { ko: '엑셀에서 이미지 위에 들어가는 글입니다. 목록 줄은 •로 시작하세요', de: 'Steht in der Excel-Datei über den Bildern. Listenzeilen mit • beginnen', th: 'ข้อความนี้อยู่เหนือรูปภาพในไฟล์ Excel ขึ้นต้นแต่ละหัวข้อย่อยด้วย •', ar: 'يظهر فوق الصور في ملف Excel. ابدأ كل نقطة بـ •' },
   '{n} requested lines in the description text are not changed yet. Save as Fixed anyway?': { ko: '설명 글에서 수정 요청된 {n}줄이 아직 그대로입니다. 그래도 Fixed로 저장할까요?', de: '{n} angefragte Zeilen im Beschreibungstext sind noch unverändert. Trotzdem als korrigiert speichern?', th: 'ยังไม่ได้แก้ข้อความรายละเอียดที่ขอแก้ {n} บรรทัด ต้องการบันทึกเป็นแก้แล้วหรือไม่', ar: 'لم تتغير بعد {n} من الأسطر المطلوبة في نص الوصف. هل تريد الحفظ كمصحح على أي حال؟' },
+  '{n} characters over the Shopee limit. The last images will be left out.': { ko: 'Shopee 글자 수 한도를 {n}자 넘었습니다. 뒤쪽 이미지가 빠집니다.', de: '{n} Zeichen über dem Shopee-Limit. Die letzten Bilder entfallen.', th: 'เกินจำนวนตัวอักษรของ Shopee {n} ตัว รูปท้ายๆ จะถูกตัดออก', ar: 'تجاوز حد Shopee بمقدار {n} حرفًا. ستُحذف الصور الأخيرة.' },
   'The description text is empty.': { ko: '설명 글이 비어 있습니다.', de: 'Der Beschreibungstext ist leer.', th: 'ข้อความรายละเอียดว่างเปล่า', ar: 'نص الوصف فارغ.' },
   'Add to PDP': { ko: 'PDP에 추가', de: 'Zur PDP hinzufügen', th: 'เพิ่มใน PDP', ar: 'إضافة إلى PDP' },
   'Added': { ko: '추가함', de: 'Hinzugefügt', th: 'เพิ่มแล้ว', ar: 'أُضيف' },

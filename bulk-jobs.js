@@ -1933,6 +1933,11 @@ async function descNow(j, it) {
   const { h, html } = splitText(j.channel, cell);
   return html ? require('./bulk-desc').toText(h) : h;
 }
+/** Shopee: 이미지를 하나도 빼지 않고 쓸 수 있는 설명 글 글자 수 — 넘으면 뒤 이미지부터 빠진다 (contentFor). 그 밖은 null */
+async function descRoom(j, it) {
+  if (j.channel !== 'shopee' || (await descNow(j, it)) === null) return null;
+  return Math.max(0, SHOPEE_DESC_MAX - 2 - (it.imgs || []).join('\n').length);
+}
 async function fixPdp(j, row) {
   const u = fixUnit(j, row);
   if (!u || !j.check) return { status: 404, error: 'row not found' };
@@ -1945,7 +1950,7 @@ async function fixPdp(j, row) {
   const mirror = readJson(path.join(dir, 'mirror.json')), qa = readJson(path.join(dir, 'qa_report.json'));
   const ed = require('./edits').getEdit(dir, j.channel);
   const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee' }, 5 * 60 * 1000);
-  return { row: it.row, url: it.url, channel: j.channel, state, desc: await descNow(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
+  return { row: it.row, url: it.url, channel: j.channel, state, desc: await descNow(j, it), descRoom: await descRoom(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
 }
 // desc: 고친 설명 글 (평문, 2026-12-28) — 안 고쳤으면 없음. html 도 안 고쳤으면 없음 (글만 고칠 때 PDP 편집본을 만들지 않는다)
 function fixSave(j, row, html, by, org, desc) {
@@ -1973,18 +1978,20 @@ function fixSave(j, row, html, by, org, desc) {
       const r = await require('./edits').putEdit(dir, j.channel, html, { by, org });
       if (r.error) return { status: r.status, error: r.error };
     }
+    // 글만 고쳤으면 그림은 다시 그리지 않는다 — 같은 그림(hash)이라 두 마켓플레이스가 계속 한 줄로 남는다
+    const fresh = !(words && (html == null || html === '') && state !== 'retry');
     const at = Date.now();
     for (const x of u) { x.fixing = at; delete x.fixErr; reviewWrites.add(x); if (words) x.descEdit = { text: words, by: String(by || '').slice(0, 120), org: String(org || '').slice(0, 60), at }; }
     await persist(j, true);
-    fixRedo(j, u, String(by || '').slice(0, 120), String(org || '').slice(0, 60)).catch((e) => console.warn('[bulk] fix redo', j.id, row, e.message));
+    fixRedo(j, u, String(by || '').slice(0, 120), String(org || '').slice(0, 60), fresh).catch((e) => console.warn('[bulk] fix redo', j.id, row, e.message));
     return { ok: true };
   });
 }
-async function fixRedo(j, u, by, org) {
+async function fixRedo(j, u, by, org, fresh = true) {
   const it = u[0];
   try {
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: true, base, desc: descOf(it) }));
+    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh, base, desc: descOf(it) }));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by, org } });

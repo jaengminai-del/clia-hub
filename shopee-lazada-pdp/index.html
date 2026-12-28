@@ -1708,6 +1708,7 @@ function addFrameHandles(frame, img, signal) {
       if (!h._drag) return;
       h._drag = null; h.style.opacity = '0'; document.body.style.cursor = '';
       if (frame._editApply) frame._editApply();   // 프레임이 커져 빈 곳이 생기면 이미지를 다시 맞춤
+      _touched = true; syncSave();   // 자르기는 style 만 바뀌어 _realChange 가 못 본다 — 저장할 것으로 센다 (2026-12-28)
     }, { signal });
   });
 }

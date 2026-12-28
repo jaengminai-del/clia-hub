@@ -62,9 +62,9 @@
     $('sectionsPanel').prepend(req);
     // 설명 글 (2026-12-28): 엑셀에서 PDP 이미지 위에 들어가는 글 — Review 에서 이 글에 남긴 요청을 여기서 고친다
     const ds = document.createElement('section'); ds.className = 'fx-desc clia-card'; ds.id = 'fxDesc'; ds.hidden = true;
-    ds.innerHTML = `<label for="fxDescT">${esc(tx('Description text'))}</label><p>${esc(tx('Goes above the images in the Excel file. Start each bullet with •'))}</p><textarea id="fxDescT" class="clia-input" lang="th" spellcheck="false"></textarea>`;
+    ds.innerHTML = `<label for="fxDescT">${esc(tx('Description text'))}</label><p>${esc(tx('Goes above the images in the Excel file. Start each bullet with •'))}</p><p class="fx-over" id="fxDescO" role="status" hidden></p><textarea id="fxDescT" class="clia-input" lang="th" spellcheck="false"></textarea>`;
     req.after(ds);
-    $('fxDescT').addEventListener('input', () => window.syncSave());
+    $('fxDescT').addEventListener('input', () => { paintOver(); window.syncSave(); });
     const pins = document.createElement('div'); pins.className = 'fx-pins'; pins.id = 'fxPins'; pins.setAttribute('aria-hidden', 'true');
     $('previewScroll').appendChild(pins);
     rail.addEventListener('click', (ev) => { const a = ev.target.closest('[data-row]'); if (a) { ev.preventDefault(); go(+a.dataset.row); return; } const s = ev.target.closest('[data-sec]'); if (s) { F.open[s.dataset.sec] = !F.open[s.dataset.sec]; paintRail(); } });
@@ -133,8 +133,14 @@
     const box = $('fxDesc'); if (!box) return;
     box.hidden = F.desc === null;
     $('fxDescT').readOnly = F.busy || !editable(F.cur) || F.cur.state === 'fixing';
+    paintOver();
   }
-  const bare = (s) => String(s).replace(/^\s*[•\-*]\s+/, '').trim();
+  // Shopee 글자 수 한도: 글이 길어지면 뒤 이미지가 빠진다 — 저장 전에 알린다
+  function paintOver() {
+    const o = $('fxDescO'), n = F.desc === null || F.room == null ? 0 : $('fxDescT').value.trim().length - F.room;
+    o.hidden = n <= 0; o.textContent = n > 0 ? tx('{n} characters over the Shopee limit. The last images will be left out.').replace('{n}', n) : '';
+  }
+  const bare = (s) => String(s).replace(/^\s*•\s*/, '').trim();
   /** 그 요청이 가리키는 줄 (글이 그대로 남아 있을 때만) → [시작, 끝] */
   function descLine(a) {
     if (!a || !a.text || F.desc === null || !bare(a.text.q || '')) return null;
@@ -255,6 +261,7 @@
     try { d = await api(`/pdp?row=${u.row}`); }
     catch (e) { document.body.classList.add('fx-dead'); setStatus(esc(tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
     if (F.cur !== u) return;
+    F.room = d.descRoom;
     F.desc = typeof d.desc === 'string' ? d.desc : null; $('fxDescT').value = F.desc || ''; if (F.desc !== null) F.desc = $('fxDescT').value; paintDesc();
     $('pdpUrl').value = d.url;
     try { crawledFeatures = mirrorToEbayFeatures(d.mirror || {}); } catch (_) { crawledFeatures = []; }
