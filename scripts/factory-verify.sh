@@ -5,7 +5,7 @@
 # (scripts/smoke.js 와 같은 기준). 세션에 운영 값이 들어 있어도 테스트가 그것을 쓰지 못한다.
 set -u
 cd "$(dirname "$0")/.."
-export PUPPETEER_SKIP_DOWNLOAD=1 CI=1
+export PUPPETEER_SKIP_DOWNLOAD=1 CI=1 PYTHON_DOTENV_DISABLED=1
 
 step() {
   local name="$1"; shift

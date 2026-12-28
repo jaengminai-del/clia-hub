@@ -13,6 +13,7 @@
 ## 테스트
 
 - 코드를 바꾸면 PR 전에 `npm test` 와 `npm run smoke` 를 돌려 통과를 확인한다. 실패한 채로 PR 을 올리지 않는다.
+- `npm run test:quick`: 느린 파일을 뺀 약 30초짜리. 작업 중에 쓴다. PR 전에는 `npm test` 전체를 돌린다.
 - 테스트를 끄거나 건너뛰게 해서 통과시키지 않는다.
 - `npm test`: 바깥 네트워크 · 실제 브라우저 · 운영 DB 없이 도는 `tests/*.test.cjs` (자동 검증이 돌린다).
 - `npm run test:browser`: 실제 브라우저(Playwright Chromium)를 띄우는 테스트. 자동 검증에서는 돌리지 않는다. 화면을 바꿨으면 로컬에서 돌린다.

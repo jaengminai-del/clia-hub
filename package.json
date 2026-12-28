@@ -6,9 +6,11 @@
   "scripts": {
     "start": "node server.js",
     "test": "node scripts/run-tests.js",
+    "test:quick": "node scripts/run-tests.js --quick",
     "test:browser": "node scripts/run-tests.js --browser",
     "test:all": "node scripts/run-tests.js --all",
     "smoke": "node scripts/smoke.js",
+    "verify:app": "node .claude/skills/verify-app/look.cjs",
     "factory:verify": "bash scripts/factory-verify.sh"
   },
   "repository": {
