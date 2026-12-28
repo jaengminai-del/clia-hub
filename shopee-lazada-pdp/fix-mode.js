@@ -60,6 +60,11 @@
     ws.prepend(rail);
     const req = document.createElement('section'); req.className = 'fx-req clia-card'; req.id = 'fxReq'; req.setAttribute('aria-live', 'polite');
     $('sectionsPanel').prepend(req);
+    // 설명 글 (2026-12-28): 엑셀에서 PDP 이미지 위에 들어가는 글 — Review 에서 이 글에 남긴 요청을 여기서 고친다
+    const ds = document.createElement('section'); ds.className = 'fx-desc clia-card'; ds.id = 'fxDesc'; ds.hidden = true;
+    ds.innerHTML = `<label for="fxDescT">${esc(tx('Description text'))}</label><p>${esc(tx('Goes above the images in the Excel file. Start each bullet with •'))}</p><textarea id="fxDescT" class="clia-input" lang="th" spellcheck="false"></textarea>`;
+    req.after(ds);
+    $('fxDescT').addEventListener('input', () => window.syncSave());
     const pins = document.createElement('div'); pins.className = 'fx-pins'; pins.id = 'fxPins'; pins.setAttribute('aria-hidden', 'true');
     $('previewScroll').appendChild(pins);
     rail.addEventListener('click', (ev) => { const a = ev.target.closest('[data-row]'); if (a) { ev.preventDefault(); go(+a.dataset.row); return; } const s = ev.target.closest('[data-sec]'); if (s) { F.open[s.dataset.sec] = !F.open[s.dataset.sec]; paintRail(); } });
@@ -121,6 +126,32 @@
   }
   const label = (u) => ({ changes: 'Changes requested', retry: 'Changes requested', fixing: 'Preparing again', fixed: 'Fixed', approved: 'Approved', removed: 'Removed' }[u.state] || '');
 
+  // ── 설명 글 칸 ──
+  F.desc = null;   // 불러온(저장된) 글 — null 이면 이 제품은 고칠 설명 글이 없다
+  const descDirty = () => F.desc !== null && $('fxDescT').value !== F.desc;
+  function paintDesc() {
+    const box = $('fxDesc'); if (!box) return;
+    box.hidden = F.desc === null;
+    $('fxDescT').readOnly = F.busy || !editable(F.cur) || F.cur.state === 'fixing';
+  }
+  const bare = (s) => String(s).replace(/^\s*[•\-*]\s+/, '').trim();
+  /** 그 요청이 가리키는 줄 (글이 그대로 남아 있을 때만) → [시작, 끝] */
+  function descLine(a) {
+    if (!a || !a.text || F.desc === null || !bare(a.text.q || '')) return null;
+    const q = bare(a.text.q); let at = 0;
+    for (const l of $('fxDescT').value.split('\n')) { if (bare(l).slice(0, q.length) === q && (bare(l) === q || q.length > 140)) return [at, at + l.length]; at += l.length + 1; }
+    return null;
+  }
+  function pickDesc(n) {
+    const t = $('fxDescT'), r = descLine(notesOf(F.cur).find((x) => x.n === n));
+    if (F.desc === null) return;
+    t.focus(); if (!r) return;
+    t.setSelectionRange(r[0], r[1]);
+    // 고른 줄이 보이게: 그 줄까지의 높이를 같은 폭의 칸으로 잰다
+    const m = t.cloneNode(); m.removeAttribute('id'); m.style.cssText = `position:absolute;visibility:hidden;height:0;min-height:0;width:${t.offsetWidth}px`; m.value = t.value.slice(0, r[0]);
+    t.after(m); t.scrollTop = Math.max(0, m.scrollHeight - t.clientHeight / 2); m.remove();
+  }
+
   // ── 오른쪽 요청 패널 ──
   function paintReq() {
     const box = $('fxReq'), u = F.cur; if (!box) return;
@@ -134,10 +165,10 @@
       const st = waiting ? tx('Waiting for review') : u.state === 'fixing' ? tx('Preparing again') : u.state === 'retry' ? tx('Couldn’t prepare on the server') : '';
       h = `<div class="fx-rh"><b>${esc(n === 1 ? tx('1 request') : tx('{n} requests').replace('{n}', n))}</b><span>${esc([c.by, when(c.at)].filter(Boolean).join(' · '))}</span>${st ? `<span class="fx-st">${esc(st)}</span>` : ''}</div>`
         + (c.comment ? `<p class="fx-rc">${esc(c.comment)}</p>` : '')
-        + (notes.length ? `<ol class="fx-rl${waiting ? ' fx-done' : ''}">${(c.annotations || []).map((a) => (a.comment ? `<li data-n="${a.n}"${a.block ? ' class="fx-bl"' : ''}><b>${a.n}</b><span>${esc(a.comment)}${lgBtn(u, a)}</span></li>` : '')).join('')}</ol>` : '');
+        + (notes.length ? `<ol class="fx-rl${waiting ? ' fx-done' : ''}">${(c.annotations || []).map((a) => (a.comment ? `<li data-n="${a.n}"${a.block || a.text ? ' class="fx-bl"' : ''}><b>${a.n}</b><span>${esc(a.comment)}${a.text && a.text.q ? `<q class="fx-q">${esc(a.text.q)}</q>` : ''}${lgBtn(u, a)}</span></li>` : '')).join('')}</ol>` : '');
     }
     if (box._h !== h) { box._h = h; box.innerHTML = h; }
-    box.onclick = (ev) => { const ad = ev.target.closest('[data-lg]'); if (ad) { ad.disabled = true; addLg(+ad.dataset.lg); return; } const li = ev.target.closest('.fx-bl'); if (li) pick(+li.dataset.n); };
+    box.onclick = (ev) => { const ad = ev.target.closest('[data-lg]'); if (ad) { ad.disabled = true; addLg(+ad.dataset.lg); return; } const li = ev.target.closest('.fx-bl'); if (li) { const n = +li.dataset.n, a = notesOf(u).find((x) => x.n === n); if (a && a.text) pickDesc(n); else pick(n); } };
   }
 
   // ── LG.com 캡처에서 찾은 누락 (2026-12-24, bulk/bulk-missing.js): 요청에 적힌 글 · 그림을 요청한 자리에 넣는다 — 손으로 다시 만들지 않게. 저장은 사람이 Save 로 ──
@@ -213,8 +244,8 @@
     if (F.busy) return;
     const u = units().find((x) => x.row === row || (x.rows || []).includes(row));
     if (!u || u.bundle) return;
-    if (typeof isDirty === 'function' && isDirty() && F.cur && F.cur.row !== u.row && !confirm(tx('You have unsaved edits. Go back without saving?'))) return;
-    F.cur = u; F.row = u.row;
+    if (((typeof isDirty === 'function' && isDirty()) || descDirty()) && F.cur && F.cur.row !== u.row && !confirm(tx('You have unsaved edits. Go back without saving?'))) return;
+    F.cur = u; F.row = u.row; F.desc = null; paintDesc();
     try { const p = new URLSearchParams(location.search); p.set('row', u.row); history.replaceState(null, '', location.pathname + '?' + p); } catch (_) {}
     paintRail(); paintTop(); paintReq();
     if (editMode) { toggleEdit(); await (window._bakeP || Promise.resolve()); }
@@ -224,6 +255,7 @@
     try { d = await api(`/pdp?row=${u.row}`); }
     catch (e) { document.body.classList.add('fx-dead'); setStatus(esc(tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
     if (F.cur !== u) return;
+    F.desc = typeof d.desc === 'string' ? d.desc : null; $('fxDescT').value = F.desc || ''; if (F.desc !== null) F.desc = $('fxDescT').value; paintDesc();
     $('pdpUrl').value = d.url;
     try { crawledFeatures = mirrorToEbayFeatures(d.mirror || {}); } catch (_) { crawledFeatures = []; }
     originalHTML = d.html;
@@ -261,14 +293,19 @@
   async function fixSave() {
     const u = F.cur;
     if (!editable(u) || F.busy) return;
+    // 설명 글 요청이 그대로 남아 있으면 저장 전에 묻는다 — PDP 만 고치고 Fixed 가 되지 않게
+    const left = notesOf(u).filter((a) => descLine(a)).length;
+    if (left && !confirm(tx('{n} requested lines in the description text are not changed yet. Save as Fixed anyway?').replace('{n}', left))) return;
     const by = await askName(); if (by === null) return;
+    const desc = descDirty() ? $('fxDescT').value : undefined;
     await bakeNow();
-    const html = u.state === 'retry' && !_touched ? undefined : generatedHTML;
+    const html = _touched ? generatedHTML : undefined;   // 글만 고쳤으면 PDP 편집본은 만들지 않는다
     const btns = ['btnEditMode', 'bbSave'].map((id) => $(id)).filter(Boolean);
     btns.forEach((b) => { b.disabled = true; b.textContent = tx('⏳ Saving…'); });
-    F.busy = true;
+    F.busy = true; paintDesc();
     try {
-      F.view = await api('/save', { row: u.row, html, by });
+      F.view = await api('/save', { row: u.row, html, by, desc });
+      if (desc !== undefined) F.desc = desc;
       _touched = false; savedBase = generatedHTML;
       F.cur = units().find((x) => x.row === u.row) || u;
       paintRail(); paintReq();
@@ -285,26 +322,30 @@
       btns.forEach((b) => { b.textContent = ''; b.disabled = false; });
       window.syncSave();   // 위 Save 는 고친 것이 있을 때만 (2026-12-10 운영 — 저장 직후 · All fixed 에도 빨갛게 켜져 있었다)
       syncEditBtn();
-      if (now && now.state === 'retry') { F.cur = now; paintRail(); paintTop(); paintReq(); drawPins(); if (!editMode) toggleEdit(); return; }
+      if (now && now.state === 'retry') { F.cur = now; paintRail(); paintTop(); paintReq(); paintDesc(); drawPins(); if (!editMode) toggleEdit(); return; }
       showDone(tx('Fixed'), '');
       const next = todo()[0];
       if (next) return go(next.row);
-      F.cur = now || F.cur; paintRail(); paintTop(); paintReq(); drawPins();
+      F.cur = now || F.cur; paintRail(); paintTop(); paintReq(); paintDesc(); drawPins();
       if (editMode) toggleEdit();
     } catch (e) {
       F.busy = false;
       btns.forEach((b) => { b.textContent = ''; b.disabled = false; });
       window.syncSave();   // 저장 못 함: 고친 내용이 그대로라 Save 는 켜진 채
-      syncEditBtn(); paintTop();
+      syncEditBtn(); paintTop(); paintDesc();
       if (!editMode) toggleEdit();
       // 서버 · 네트워크 문제는 제작 잘못이 아니다 — 고친 내용은 그대로, 다시 누르면 된다
-      setStatus(esc(e.code === 'approved' ? tx('Approved products cannot be edited.') : tx('Couldn’t save on the server. Your edit is still here — try again.')), 'warn');
+      setStatus(esc(e.code === 'approved' ? tx('Approved products cannot be edited.') : e.code === 'desc_empty' ? tx('The description text is empty.') : tx('Couldn’t save on the server. Your edit is still here — try again.')), 'warn');
       try { F.view = await api(''); F.cur = units().find((x) => x.row === u.row) || F.cur; paintRail(); paintTop(); paintReq(); } catch (_) {}
     }
   }
   window.saveEdit = fixSave;   // 위 Save · 툴바 Save(editOrSave) 둘 다
   const _sync = window.syncSave;
-  window.syncSave = function () { if (typeof _sync === 'function') _sync(); if (F.cur && F.cur.state === 'retry') { const b = $('bbSave'); if (b && !/^⏳/.test(b.textContent)) b.disabled = false; } };
+  window.syncSave = function () { if (typeof _sync === 'function') _sync(); if (F.cur && editable(F.cur) && (F.cur.state === 'retry' || descDirty())) { const b = $('bbSave'); if (b && !/^⏳/.test(b.textContent)) b.disabled = false; } };
+
+  const _eos = window.editOrSave, _back = window.backToBulk;
+  window.editOrSave = function () { if (editMode && descDirty()) fixSave(); else _eos(); };   // 툴바 Save: 설명 글만 고쳤을 때도 저장
+  window.backToBulk = function () { if (descDirty() && !isDirty() && !confirm(tx('You have unsaved edits. Go back without saving?'))) return; _back(); };
 
   async function boot() {
     frame();
@@ -314,7 +355,7 @@
     // 수정용 링크는 주소에 채널이 없다 — 한 번만 채널을 붙여 다시 연다 (빌더가 채널로 Shopee · Lazada 를 정한다)
     if (!qs.get('channel') && F.view.channel) { const p = new URLSearchParams(location.search); p.set('channel', F.view.channel); location.replace(location.pathname + '?' + p); return; }
     setStatus('', 'ok');
-    const first = units().find((x) => x.row === F.row && !x.bundle) || todo()[0] || units().find((x) => !x.bundle);
+    const first = units().find((x) => !x.bundle && (x.row === F.row || (x.rows || []).includes(F.row))) || todo()[0] || units().find((x) => !x.bundle);
     paintRail(); paintTop();
     if (first) go(first.row); else paintReq();
   }

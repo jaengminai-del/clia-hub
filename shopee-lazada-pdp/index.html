@@ -1304,6 +1304,9 @@ async function copyHTML() {
 // ══════════════════════════════════════════
 // Edit Mode
 // ══════════════════════════════════════════
+// 글자를 고칠 수 있는 칸: 안에 다른 칸 · 그림이 없는 글(각주 <sup> · 줄바꿈이 있어도, 길이와 상관없이) + 짧은 묶음
+//   예전엔 200자가 넘고 <sup> · <br> 이 든 문단이 빠져 글자가 안 들어갔다 (2026-12-28, 태국 TV · 세탁기)
+const textEditable = (el) => el.textContent.trim().length < 200 || !el.querySelector('h1,h2,h3,h4,h5,h6,p,td,th,li,div,table,ul,ol,img,picture,video');
 function toggleEdit() {
   editMode = !editMode;
   quietFrame(editMode ? 600 : 2500);   // 편집 도구를 붙이고 떼는 변화는 '바꾼 것'이 아니다
@@ -1316,7 +1319,7 @@ function toggleEdit() {
     syncEditBtn();
     banner.classList.add('show');
     frame.querySelectorAll('h1,h2,h3,h4,p,td,th,li,span,div').forEach(el => {
-      if (el.children.length === 0 || el.textContent.trim().length < 200) {
+      if (textEditable(el)) {
         el.setAttribute('contenteditable', 'true');
         el.style.outline = '1px dashed rgba(229,50,56,.3)';
         el.style.cursor = 'text';
@@ -1379,7 +1382,7 @@ function editOrSave() {
 function enableEditIn(root) {
   [root, ...root.querySelectorAll('h1,h2,h3,h4,p,td,th,li,span,div')].forEach(el => {
     if (!el.matches('h1,h2,h3,h4,p,td,th,li,span,div')) return;
-    if (el.children.length === 0 || el.textContent.trim().length < 200) {
+    if (textEditable(el)) {
       el.setAttribute('contenteditable', 'true');
       el.style.outline = '1px dashed rgba(229,50,56,.3)';
       el.style.cursor = 'text';

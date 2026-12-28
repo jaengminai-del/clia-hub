@@ -258,3 +258,57 @@ test('"download approved only" is locked until every row is approved (2026-12-09
   await jobs.checkAction(j, [a.row], 'changes', 'Mina');
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/file?approved=1`)).status, 409);
 });
+
+// 설명 글 (2026-12-28, 태국): Review 에서 글 줄에 남긴 요청을 Fix 에서 고친다 — 요약을 다시 부르지 않고 고친 글이 엑셀 칸에
+const DESC = 'LG FXA 1001\n\nIntro line\n\nจุดเด่นสินค้า\n• Ice in many shapes\n• Quiet & cool\n\nข้อมูลสินค้า\n• รุ่น: FXA-1001Q';
+async function thRow(t, channel) {
+  const f = await fixture(t), a = f.j.items[0], D = require('../bulk-desc');
+  f.j.channel = channel; f.j.country = 'th';
+  a.url = a.url.replace('/sg/', '/th/'); a.slug = crawler.slugify(a.url);
+  fs.mkdirSync(path.join(f.dir, a.slug)); fs.writeFileSync(path.join(f.dir, a.slug, 'mirror.json'), '{"sections": []}');
+  const imgs = 'https://example.test/slices/old/1.jpg';
+  const cell = channel === 'shopee' ? `${DESC}\n\n${imgs}` : `${D.toHtml(DESC)}\n<div><img src="${imgs}"></div>`;
+  const tf = path.join(jobs.DIR, f.j.id, 'texts-' + f.j.id + '.json');
+  fs.writeFileSync(tf, JSON.stringify({ ...JSON.parse(fs.readFileSync(tf, 'utf8')), [a.row]: cell }));
+  a.contentDigest = sha(cell);
+  await jobs.checkAction(f.j, [a.row], 'changes', 'Mina', false, null, { annotations: [{ text: { i: 3, q: '• Ice in many shapes' }, comment: 'delete text' }] });
+  return { ...f, a };
+}
+for (const channel of ['shopee', 'lazada']) test(`Thailand ${channel}: the description text opens in Fix, and a saved change goes into the Excel cell and stays when prepared again`, async (t) => {
+  const { j, a, call, dir } = await thRow(t, channel);
+  const p = await call('GET', `/api/v1/bulk/jobs/${j.id}/fix/pdp?row=${a.row}`);
+  assert.equal(p.json.desc, DESC);
+  const next = DESC.replace('• Ice in many shapes\n', '').replace('Intro line', 'Intro <fixed>');
+  const save = (body) => call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, ...body });
+  assert.equal((await save({ desc: ' \n' })).json.code, 'desc_empty');
+  assert.equal((await save({ desc: next + '\nhttps://example.test/x.jpg' })).status, 200);
+  await wait(() => !a.fixing);
+  assert.ok(a.change.fixedAt > 0, JSON.stringify(a.fixErr));
+  const cell = (await jobs.loadTexts(j)).get(a.row);
+  assert.ok(!cell.includes('Ice in many shapes'));
+  assert.ok(cell.includes(channel === 'shopee' ? 'Intro <fixed>' : '<p style='));
+  if (channel === 'lazada') assert.ok(cell.includes('Intro &lt;fixed&gt;</p>') && cell.includes('Quiet &amp; cool</li>'));
+  assert.match(cell, /slices\/fixed-1\/1\.jpg/);
+  assert.ok(!cell.includes('x.jpg'));
+  assert.equal(sha(cell), a.contentDigest);
+  assert.equal(fs.existsSync(path.join(dir, a.slug, `edit-${channel}.html`)), false);   // 글만 고쳤으면 PDP 편집본은 없다
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/fix/pdp?row=${a.row}`)).json.desc, next);
+  // 나중에 PDP 만 고쳐도 고친 글이 남는다
+  assert.equal((await save({ html: '<div class="lg-container"><section>PDP</section></div>' })).status, 200);
+  await wait(() => !a.fixing);
+  assert.ok(!(await jobs.loadTexts(j)).get(a.row).includes('Ice in many shapes'));
+});
+test('other countries have no description text in Fix', async (t) => {
+  const { j, call } = await fixture(t);
+  const a = j.items[0];
+  await jobs.checkAction(j, [a.row], 'changes', 'Mina');
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/fix/pdp?row=${a.row}`)).json.desc, null);
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, desc: 'x' })).json.code, 'no_desc');
+});
+test('deleting bullet lines leaves no gap in the list and keeps the heading', () => {
+  const D = require('../bulk-desc');
+  assert.equal(D.toText(D.toHtml(DESC)), DESC);
+  const cut = DESC.replace('• Ice in many shapes', '');
+  assert.equal(D.tidy(cut), DESC.replace('• Ice in many shapes\n', ''));
+  assert.match(D.toHtml(cut), /<h3[^>]*>จุดเด่นสินค้า<\/h3><ul/);
+});

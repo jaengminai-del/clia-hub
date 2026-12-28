@@ -286,15 +286,15 @@ function fixView(g) {
   }
   return { v: version(g), status: g.status, channel: g.list[0].channel, country: g.country, group: true, units: out };
 }
-async function fixSave(g, row, html, by, org) {
+async function fixSave(g, row, html, by, org, desc) {
   const x = at(g, row); if (!x.j) return NOROW;
   const it = withPart(g).find((y) => y.row === row), tw = it ? twinsOf(g, it) : [];
-  const r = await J.fixSave(x.j, x.row, html, by, org);
+  const r = await J.fixSave(x.j, x.row, html, by, org, desc);
   if (r.error) return r;
   const seen = new Set();
   for (const y of tw) {   // 같은 작업에 같은 제품의 행이 여럿이면 한 번만 (fixSave 가 그 제품의 행을 함께 고친다)
     if (seen.has(y.part)) continue; seen.add(y.part);
-    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, by, org);
+    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, by, org, desc);
     if (q.error) console.warn('[bulk-group] fix twin', g.id, y.channel, y.srcRow, q.error);   // 그 마켓플레이스는 수정 요청으로 남는다 — 따로 고칠 수 있다
   }
   return r;

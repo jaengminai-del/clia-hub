@@ -62,6 +62,14 @@ a.fx-it:hover { background: var(--clia-gray-50); }
 .fx-rl li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; }
 .fx-rl li b { width: 22px; height: 22px; border-radius: 50%; background: var(--clia-brand); color: #fff; font-size: 12px; line-height: 22px; text-align: center; }
 .fx-rl.fx-done li b { background: var(--clia-gray-500); }
+/* 설명 글 (2026-12-28) */
+.fx-q { display: block; margin-top: 4px; font-size: 13px; color: var(--clia-gray-600); quotes: none; }
+.fx-desc { margin: 0 0 16px; padding: 16px 20px 20px; }
+.fx-desc[hidden] { display: none; }
+.fx-desc label { font-size: 16px; font-weight: 700; color: var(--clia-gray-900); }
+.fx-desc p { margin: 4px 0 12px; font-size: 13px; color: var(--clia-gray-600); }
+.fx-desc textarea { display: block; box-sizing: border-box; height: 320px; padding: 12px 14px; line-height: 1.6; resize: vertical; }
+.fx-desc textarea[readonly] { background: var(--clia-gray-50); color: var(--clia-gray-600); }
 /* 핀 (Review 주석과 같은 모양) */
 .preview-scroll { position: relative; }
 .fx-pins { position: absolute; z-index: 20; pointer-events: none; }

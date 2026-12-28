@@ -625,7 +625,8 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
   // PDP 요약(태국어)은 태국 제품만 — 싱가포르 등은 요약 없이 이미지만 (2026-11-23). Shopee 도 (2026-11-24, 글로 이미지 주소 위에)
   await store.ensureProduct(require('./crawler-routes').slugify(url), 3 * 60 * 1000);   // 재배포 직후: 작업은 열려도 이 제품의 큰 파일은 아직일 수 있다 (2026-12-24)
   const t0 = Date.now(), T = {};   // 단계별 시간 (2026-12-15) — [bulk-timing] 한 줄. 결과에는 영향 없음
-  const summaryP = /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })).finally(() => { T.summary = Date.now() - t0; }) : null;
+  const mine = typeof opt.desc === 'string' && opt.desc ? { text: opt.desc, html: require('./bulk-desc').toHtml(opt.desc) } : null;   // 사람이 Fix 에서 고친 설명 글 (2026-12-28) — 요약 대신
+  const summaryP = mine ? Promise.resolve(mine) : /lg\.com\/th\//i.test(url) ? post('/api/v1/pdp-summary', { url, bg: opt.bg ?? 1 }, 7 * 60 * 1000).catch((e) => ({ error: e.message })).finally(() => { T.summary = Date.now() - t0; }) : null;
   // 빌더에서 저장한 편집본이 있으면 그것으로 (edits.js) — 없으면 크롤 데이터로 새로 만든다
   const { slug, ed, g } = await pdpHtml(channel, url, opt);
   T.build = Date.now() - t0;
@@ -667,6 +668,8 @@ async function contentFor(channel, url, opt = {}) {   // opt.fresh: 슬라이스
 }
 
 // Shopee SG (2026-12-15 장혁님): 그 행의 원래 설명 글은 그대로 두고 이미지 주소만 CLIA 것으로 (bulk-shopee.js — 글은 자르지 않는다)
+/** Fix 에서 고친 설명 글 (평문) — 없으면 undefined */
+const descOf = (it) => (it.descEdit && it.descEdit.text) || undefined;
 function shopeeKeep(base, sl, more, check) {
   const d = require('./bulk-shopee').compose(base, sl.urls || []);
   if (!d.used) throw new Error('no images');
@@ -1592,7 +1595,7 @@ async function retryLater(j, it, same) {
         }
         if (doDraw) await transact(j, () => { const tries = (it.tries || 0) + 1; for (const x of all) x.tries = tries; });
         const base = await baseOf(j, it);
-        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, bg: 2, base })));
+        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, bg: 2, base, desc: descOf(it) })));
         if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
         const ai = await checksOf(j, it, c);
         if (!retryable({ ...it, status: 'ok' }, ai)) await settleImg(ai);   // 마지막이면 lg.com 원본도 확인
@@ -1633,7 +1636,7 @@ async function refetch(j, it, all) {
   await retrySlot(async () => {
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, out: it.outImgs, base })));
+      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, out: it.outImgs, base, desc: descOf(it) })));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       await commitRender(j, all, c, await checksOf(j, it, c));
       for (const x of all) require('./slice-preview').ensure(x.imgs).catch(() => {});
@@ -1668,7 +1671,7 @@ async function redo(j, it, same = []) {
     catalog.invalidate();
     // 사람이 누른 다시 준비도 같은 줄에 (서버 전체 동시 실행 상한 — 띄우다 실패하지 않게)
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, base })));
+    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, base, desc: descOf(it) })));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, [it, ...same], c, ai);
@@ -1834,7 +1837,7 @@ async function missRedo(j, u, k, who) {
     //   (늘 새로 그리니 주소만 달라져 내용이 같은데도 '다름'이 됐다). 실패 뒤 다시 시도만 새로
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: run.fresh, base }));
+      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: run.fresh, base, desc: descOf(it) }));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       if (run.again) continue;
       const ai = await checksOf(j, it, c);
@@ -1921,6 +1924,15 @@ async function imagesSave(j, row, x, who = {}) {
   });
 }
 const fixUnit = (j, row) => units(j.items).find((u) => u.some((x) => x.row === row)) || null;
+// 지금 엑셀 칸의 설명 글 (평문) — 태국 단품만. 그 밖은 null (Shopee SG 는 Write PDP info 에서 고친다)
+async function descNow(j, it) {
+  if (it.bundle || keepsText(j) || !/lg\.com\/th\//i.test(it.url || '')) return null;
+  if (descOf(it)) return descOf(it);
+  const cell = (await loadTexts(j)).get(it.row);
+  if (typeof cell !== 'string') return null;
+  const { h, html } = splitText(j.channel, cell);
+  return html ? require('./bulk-desc').toText(h) : h;
+}
 async function fixPdp(j, row) {
   const u = fixUnit(j, row);
   if (!u || !j.check) return { status: 404, error: 'row not found' };
@@ -1933,9 +1945,10 @@ async function fixPdp(j, row) {
   const mirror = readJson(path.join(dir, 'mirror.json')), qa = readJson(path.join(dir, 'qa_report.json'));
   const ed = require('./edits').getEdit(dir, j.channel);
   const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee' }, 5 * 60 * 1000);
-  return { row: it.row, url: it.url, channel: j.channel, state, mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
+  return { row: it.row, url: it.url, channel: j.channel, state, desc: await descNow(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
 }
-function fixSave(j, row, html, by, org) {
+// desc: 고친 설명 글 (평문, 2026-12-28) — 안 고쳤으면 없음. html 도 안 고쳤으면 없음 (글만 고칠 때 PDP 편집본을 만들지 않는다)
+function fixSave(j, row, html, by, org, desc) {
   return transact(j, async () => {
     const u = fixUnit(j, row);
     if (!u || !j.check) return { status: 404, error: 'row not found' };
@@ -1945,6 +1958,15 @@ function fixSave(j, row, html, by, org) {
     if (it.bundle) return { status: 409, error: 'edit bundles in Review', code: 'bundle' };
     if (state !== 'changes' && state !== 'fixed' && state !== 'retry') return { status: state === 'fixing' ? 409 : 409, error: state === 'fixing' ? 'already preparing' : 'not change-requested', code: state === 'fixing' ? 'busy' : 'not_requested' };
     if (u.some((x) => reviewWrites.has(x) || x.status === 'working' || x.retrying)) return { status: 409, error: 'already preparing', code: 'busy' };
+    let words = null;
+    if (desc != null) {
+      const D = require('./bulk-desc'), now = await descNow(j, it);
+      if (now === null) return { status: 400, error: 'this product has no description text to edit', code: 'no_desc' };
+      if (typeof desc !== 'string' || desc.length > D.MAX) return { status: 400, error: 'description text is too long', code: 'desc_long' };
+      words = D.tidy(desc);
+      if (!words) return { status: 400, error: 'description text is empty', code: 'desc_empty' };
+      if (words === D.tidy(now)) words = null;
+    }
     if (html != null && html !== '') {
       const dir = require('./edits').productDir(it.url);
       if (!dir) return { status: 404, error: 'product not crawled' };
@@ -1952,7 +1974,7 @@ function fixSave(j, row, html, by, org) {
       if (r.error) return { status: r.status, error: r.error };
     }
     const at = Date.now();
-    for (const x of u) { x.fixing = at; delete x.fixErr; reviewWrites.add(x); }
+    for (const x of u) { x.fixing = at; delete x.fixErr; reviewWrites.add(x); if (words) x.descEdit = { text: words, by: String(by || '').slice(0, 120), org: String(org || '').slice(0, 60), at }; }
     await persist(j, true);
     fixRedo(j, u, String(by || '').slice(0, 120), String(org || '').slice(0, 60)).catch((e) => console.warn('[bulk] fix redo', j.id, row, e.message));
     return { ok: true };
@@ -1962,7 +1984,7 @@ async function fixRedo(j, u, by, org) {
   const it = u[0];
   try {
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: true, base }));
+    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: true, base, desc: descOf(it) }));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by, org } });
@@ -2249,7 +2271,7 @@ async function run(j) {
       const ckey = j.channel === 'tiktok' && (it.keep || []).length ? it.slug + '|' + it.keep.join('|') : base !== undefined ? it.slug + '|' + digest(base) : it.slug;
       let c = await sysRetry(it, () => {
         if (!contentBy.has(ckey)) {
-          const p = contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio, keep: it.keep, out: it.outImgs, base }); });
+          const p = contentSlot(() => { stop(); return contentFor(j.channel, it.url, { check: j.check, onSlices, onEarly, prio, keep: it.keep, out: it.outImgs, base, desc: descOf(it) }); });
           p.catch(() => { if (contentBy.get(ckey) === p) contentBy.delete(ckey); });
           contentBy.set(ckey, p);
         }

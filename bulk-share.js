@@ -334,7 +334,7 @@ router.post('/api/v1/fix/:token/save', fixGate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
   const who = require('./auth/guard').actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'name required', code: 'name_required' });
-  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, by, who.org).catch((e) => ({ status: 500, error: e.message }));
+  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, by, who.org, b.desc).catch((e) => ({ status: 500, error: e.message }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json({ ...bulkJobs.fixView(j), role: 'fix', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } });
 });
