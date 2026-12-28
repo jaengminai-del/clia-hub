@@ -30,8 +30,8 @@ async function main() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-verify-'));
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
-  // 넘길 것만 적는다. cwd 가 빈 폴더라 저장소의 .env 도 읽히지 않는다 (server.js 1줄: dotenv override).
-  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', LG_INFO_SITES: 'off', CLIA_STATUS_CHECK: '0', REVIEW_PREWARM: '0' };
+  // 넘길 것만 적는다. cwd 가 빈 폴더라 저장소의 .env 도 읽히지 않는다 (server.js 1줄: dotenv override). 파이썬 크롤러는 자기 위치로 .env 를 찾으므로 따로 끈다.
+  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', LG_INFO_SITES: 'off', CLIA_STATUS_CHECK: '0', REVIEW_PREWARM: '0', PYTHON_DOTENV_DISABLED: '1' };
   const server = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; for (const s of [server.stdout, server.stderr]) s.on('data', (d) => { log += d; });
   process.on('exit', () => server.kill('SIGKILL'));

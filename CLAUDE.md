@@ -20,5 +20,5 @@ LG.com 제품 페이지를 크롤해 eBay · Amazon A+ · Shopee/Lazada 콘텐�
 
 ## 설정이 막는 것
 
-`.claude/settings.json` 이 `main` · `staging` push, 강제 push, 운영 삭제 명령을 막는다. 막히면 다른 모양의 명령으로 돌아가지 말고 사용자에게 말한다.
-막지 못하는 모양(`git -C … push`, 브랜치 이름 없는 `git push`)도 똑같이 금지다.
+`.claude/settings.json` 이 `main` · `staging` push, 강제 push, 운영 삭제 명령을 막고, Railway 설정 변경은 매번 묻는다. 막히면 다른 모양의 명령으로 돌아가지 말고 사용자에게 말한다.
+막지 못하는 모양(`git -C … push`, `main` 에서 브랜치 이름 없는 `git push`, 파일로 돌리는 SQL)도 똑같이 금지다.
