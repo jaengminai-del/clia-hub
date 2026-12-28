@@ -5,7 +5,10 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node scripts/run-tests.js",
+    "test:browser": "node scripts/run-tests.js --browser",
+    "test:all": "node scripts/run-tests.js --all",
+    "smoke": "node scripts/smoke.js"
   },
   "repository": {
     "type": "git",
