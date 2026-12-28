@@ -54,6 +54,12 @@ async function main() {
     const page = await ctx.newPage();
     const wrong = [];
     page.on('pageerror', (e) => wrong.push('JS 오류: ' + e.message.split('\n')[0]));
+    // 바깥 요청은 우리가 막은 것이라 그 오류는 앱의 것이 아니다.
+    page.on('console', (m) => {
+      const from = m.location().url;
+      const outside = /^https?:/.test(from) && new URL(from).hostname !== '127.0.0.1';
+      if (m.type() === 'error' && !outside) wrong.push('콘솔 오류: ' + m.text().split('\n')[0].slice(0, 200));
+    });
     page.on('response', (r) => { if (r.status() >= 500) wrong.push(`${r.status()} ${new URL(r.url()).pathname}`); });
     const shot = path.join(tmp, (url.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'home') + '.png');
     try {
