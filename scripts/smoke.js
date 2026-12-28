@@ -2,7 +2,7 @@
 // 스모크 체크 (npm run smoke) — CI 가 돌린다. 운영 시크릿 · 운영 DB(버킷) · 실제 크롤 없이:
 //   1) 서버 쪽 JS 문법 확인 (node --check)
 //   2) 서버를 빈 설정으로 임시 포트에 띄워 /api/health 가 200 { ok: true } 인지 보고 끈다
-// 시크릿 · 버킷 변수는 넘기지 않는다 (있어도 지운다). 데이터는 임시 폴더에만 쓴다.
+// 시크릿 · 버킷 변수는 넘기지 않는다 (있어도 지운다). 임시 폴더에서 띄워 저장소의 .env 도 읽지 않는다 (server.js 1줄: dotenv override).
 const fs = require('node:fs');
 const os = require('node:os');
 const net = require('node:net');
@@ -30,7 +30,7 @@ async function boot() {
   const env = {};
   for (const [k, v] of Object.entries(process.env)) if (!SECRET.test(k)) env[k] = v;
   Object.assign(env, { PORT: String(port), NODE_ENV: 'test', LG_INFO_SITES: 'off', CLIA_STATUS_CHECK: '0', REVIEW_PREWARM: '0', COMPETITORS_DIR: path.join(tmp, 'competitors') });
-  const child = spawn(process.execPath, ['server.js'], { cwd: ROOT, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (d) => { log += d; }); child.stderr.on('data', (d) => { log += d; });
   let exited = null; child.once('exit', (code, sig) => { exited = `exit ${code ?? sig}`; });
   const stop = () => new Promise((r) => { if (exited) return r(); child.once('exit', r); child.kill('SIGKILL'); });

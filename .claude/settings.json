@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Bash(git push * main)",
+      "Bash(git push * main *)",
+      "Bash(git push *:main)",
+      "Bash(git push *:main *)",
+      "Bash(git push *refs/heads/main)",
+      "Bash(git push *refs/heads/main *)",
+      "Bash(git push * staging)",
+      "Bash(git push * staging *)",
+      "Bash(git push *:staging)",
+      "Bash(git push *:staging *)",
+      "Bash(git push *refs/heads/staging)",
+      "Bash(git push *refs/heads/staging *)",
+      "Bash(git push --force*)",
+      "Bash(git push * --force*)",
+      "Bash(git push -f *)",
+      "Bash(git push * -f)",
+      "Bash(git push * -f *)",
+      "Bash(git push * +*)",
+      "Bash(git push --mirror*)",
+      "Bash(git push * --mirror*)",
+      "Bash(git push --all*)",
+      "Bash(git push * --all*)",
+      "Bash(gh repo delete *)",
+      "Bash(railway up *)",
+      "Bash(railway down *)",
+      "Bash(railway delete *)",
+      "Bash(railway redeploy *)",
+      "Bash(railway volume *)",
+      "Bash(railway variables --set*)",
+      "Bash(railway variables * --set*)",
+      "Bash(railway variables set *)",
+      "Bash(railway variable set *)",
+      "Bash(railway variable delete *)",
+      "Bash(railway environment delete *)",
+      "Bash(aws s3 rm *)",
+      "Bash(aws s3 rb *)",
+      "Bash(aws s3 mv *)",
+      "Bash(aws s3 sync *)",
+      "Bash(aws s3api delete-*)",
+      "Bash(aws s3api put-*)",
+      "Bash(psql *DROP *)",
+      "Bash(psql *TRUNCATE *)",
+      "Bash(psql *DELETE FROM *)",
+      "Bash(psql *drop *)",
+      "Bash(psql *truncate *)",
+      "Bash(psql *delete from *)",
+      "Bash(node crawl-store.js push*)",
+      "mcp__Railway__delete-service",
+      "mcp__Railway__delete-volume",
+      "mcp__Railway__delete-bucket",
+      "mcp__Railway__delete-service-backup",
+      "mcp__Railway__restore-service-backup",
+      "mcp__Railway__restore-database-to-time",
+      "mcp__Railway__reset-database-password",
+      "mcp__Railway__reset-bucket-credentials",
+      "mcp__Railway__drop-database-index",
+      "mcp__Railway__delete-domain"
+    ]
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/quick-check.sh",
+            "timeout": 150
+          }
+        ]
+      }
+    ]
+  }
+}
