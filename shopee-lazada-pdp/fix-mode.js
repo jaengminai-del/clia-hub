@@ -354,6 +354,10 @@
   window.editOrSave = function () { if (editMode && descDirty()) fixSave(); else _eos(); };   // 툴바 Save: 설명 글만 고쳤을 때도 저장
   window.backToBulk = function () { if (descDirty() && !isDirty() && !confirm(tx('You have unsaved edits. Go back without saving?'))) return; _back(); };
 
+  // 새로고침 · 탭 닫기: 저장하지 않은 수정이 있으면 브라우저가 묻는다 (2026-12-28)
+  window.addEventListener('beforeunload', (e) => { if (!window._leaving && (isDirty() || descDirty())) { e.preventDefault(); e.returnValue = ''; } });
+  window.addEventListener('pageshow', () => { window._leaving = false; });
+
   async function boot() {
     frame();
     setStatus('<span class="spinner"></span> ' + esc(tx('Loading…')), '');
