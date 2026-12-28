@@ -2026,6 +2026,7 @@ async function revertEdit(question) {
 }
 function backToBulk() {
   if (isDirty() && !confirm(txT('You have unsaved edits. Go back without saving?'))) return;
+  window._leaving = true;   // 이미 물었다 — Fix 의 새로고침 경고(fix-mode.js)가 한 번 더 뜨지 않게
   if (window.parent !== window) { window.parent.postMessage({ type: 'clia-edit-back', url: curUrl(), channel: CHANNEL }, location.origin); return; }
   // 탭 전체로 열린 빌더 (2026-12-10 운영 — 공유 링크에서 Fix 가 탭을 통째로 바꿨고, Back 은 부모가 없어 아무 일도 없었다):
   //   연 리뷰 화면(벌크가 sessionStorage 에 둔 주소 — 공유 링크 토큰을 이 주소창 · 이미지 요청에 싣지 않게)으로, 지금 보던 제품을 하나씩 보기로
