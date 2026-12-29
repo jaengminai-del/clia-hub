@@ -252,7 +252,17 @@
 .hd .rv-shi[aria-expanded="true"] { border-color: var(--clia-gray-900); color: var(--clia-gray-900); }
 .hd .rv-shi:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
 /* 받기 메뉴 (BU 별 받기, 2026-12-10): 공용 .ddpop · .opt (clia-ui.css) 를 받기 버튼 아래에 — 자리는 화면이 잡는다 (Activity 팝오버와 같은 방식) */
-.rv-dlp { position: fixed; z-index: 65; }
+.rv-dlp { position: fixed; z-index: 65; width: 340px; max-width: calc(100vw - 32px); box-sizing: border-box; max-height: calc(100vh - 120px); overflow-y: auto; }
+/* 왜 못 받는지 (2026-12-29): 메뉴 맨 위 한 줄 · 잠긴 줄마다 이유 + 제품 보기 · 목록 위 안내 */
+.rv-dlt { margin: 2px 2px 6px; font-weight: 600; }
+.rv-dlw { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 4px 10px 8px; border: 0; background: none; font: inherit; font-size: 12px; line-height: 1.4; color: var(--clia-warn); text-align: start; }
+.rv-dlw b { margin-inline-start: auto; flex: none; text-decoration: underline; text-underline-offset: 2px; }
+button.rv-dlw { cursor: pointer; border-radius: 8px; } button.rv-dlw:hover { background: var(--clia-warn-soft); }
+.rv-dln { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .rv-dln[hidden] { display: none; }
+.rv-dln > span { font-weight: 600; margin-inline-end: 4px; }
+.rv-dln button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border: 1px solid var(--clia-warn-line); border-radius: 999px; background: #fff; color: var(--clia-warn); font: inherit; font-size: 13px; cursor: pointer; }
+.rv-dln button:hover, .rv-dln button[aria-pressed="true"] { border-color: var(--clia-warn); } .rv-dln button[aria-pressed="true"] { background: var(--clia-warn); color: #fff; }
+button.rv-dlw:focus-visible, .rv-dln button:focus-visible { outline: 2px solid var(--clia-gray-900); outline-offset: 2px; }
 .rv-pop { position: fixed; z-index: 65; width: 360px; max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; flex-direction: column; gap: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 12px 32px rgba(38,38,38,.14); }
 .rv-pl { display: flex; gap: 8px; }
 .rv-pu { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--clia-gray-300); border-radius: 8px; background: var(--clia-gray-50); font: inherit; font-size: 14px; color: var(--clia-gray-900); text-overflow: ellipsis; }
@@ -512,3 +522,7 @@ body.dk-popped #dk > .ms-c { width: 236px !important; }
 .pt-sub button { height: 32px; padding: 0 14px; border: 1px solid var(--clia-gray-200, #E6E1D6); border-radius: 999px; background: #fff; color: var(--clia-gray-600, #6B6B6B); font: inherit; font-size: 13px; cursor: pointer; }
 .pt-sub button.on { background: var(--clia-gray-900, #111); border-color: var(--clia-gray-900, #111); color: #fff; font-weight: 600; cursor: default; }
 .pt-sub em { font-style: normal; font-size: 10px; font-weight: 700; background: #E9473D; color: #fff; border-radius: 4px; padding: 1px 4px; margin-left: 4px; }
+.rv-dlm { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow-y: auto; border: 1px solid var(--clia-gray-200); border-radius: 8px; }
+.rv-dlm li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 14px; } .rv-dlm li + li { border-top: 1px solid var(--clia-gray-200); }
+.rv-dlm b { overflow-wrap: anywhere; } .rv-dlm q { flex-basis: 100%; font-size: 13px; color: var(--clia-gray-700); overflow-wrap: anywhere; } .rv-dlm span { flex: none; color: var(--clia-gray-700); }
+.rv-modal .xpb { flex-wrap: wrap; }

@@ -350,27 +350,54 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   await own.waitForSelector('#rvTodo');
   assert.deepEqual(await own.locator('#rvGo > *').allTextContents(), ['Changes requested1', 'Download Excel', 'Next']);
   assert.match(await own.locator('#rvNav .rv-navhd').innerText(), /5 left/);
-  // [이름, 숫자, 잠김]. HS: 7개 중 1개 뺌 → 6, 승인 2, 남은 4 (안 본 3 + 수정 요청 1). All: 14 - 뺀 1 = 13, 승인 8, 남은 5 — 윗줄의 「5 left」 와 같은 수 (2026-12-10)
-  //   IT 는 다 승인됐지만 체크리스트 확인 전 — 체크리스트는 승인자가 남긴다 (서버 final-check = review.approve). 받는 사람(에디터)에게는 꺼져 있고 체크리스트 이름이 설명 (2026-12-10)
-  const LOCKED = [['All', '8/13 · 5 left', true], ['MS', '5/5', false], ['IT', '1/1', true], ['HS', '2/6 · 4 left', true], ['ES', '0/1 · 1 left', true]];
+  // [이름, 숫자, 못 누름] — 승인된 것이 없는 ES 만 못 누른다 (에디터는 승인할 수 없다, 2026-12-29). HS: 7개 중 1개 뺌 → 6, 승인 2, 남은 4 (안 본 3 + 수정 요청 1). All: 14 - 뺀 1 = 13, 승인 8, 남은 5 — 윗줄의 「5 left」 와 같은 수 (2026-12-10)
+  //   IT 는 다 승인됐지만 체크리스트 확인 전 — 체크리스트는 승인자가 남긴다 (서버 final-check = review.approve). 받는 사람(에디터)에게는 체크리스트 이름이 설명
+  const LOCKED = [['All', '8/13 · 5 left', false], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '2/6 · 4 left', false], ['ES', '0/1 · 1 left', true]];
   assert.deepEqual(await menu(own), LOCKED);
   assert.equal(await own.locator('#rvDlP .opt[data-bu="IT"]').getAttribute('title'), 'Approval checklist');
   assert.deepEqual(await own.evaluate(() => { const b = document.getElementById('ckDl').getBoundingClientRect(), p = document.getElementById('rvDlP').getBoundingClientRect();
     return [b.top < 200, p.top >= b.bottom, Math.round(p.right) === Math.round(b.right), p.bottom <= innerHeight, document.getElementById('ckDl').getAttribute('aria-expanded')]; }), [true, true, true, true, 'true'], 'the menu opens under the button at the top of the screen');
-  await own.locator('#rvDlP .opt[data-bu="HS"]').click({ force: true });   // 잠긴 BU 는 눌러도 아무 일 없음
-  await own.locator('#rvDlP .opt[data-bu=""]').click({ force: true });
+  // 무엇이 남았는지 (2026-12-29): 메뉴 맨 위 · 줄마다 이유 + 제품 보기, 목록 위에도 늘 보인다
+  assert.match(await own.locator('#rvDlP .rv-dlt').innerText(), /only approved products are filled in/);
+  assert.deepEqual(await own.locator('#rvDlP .rv-dlw').allInnerTexts().then((a) => a.map((x) => x.replace(/\s+/g, ' ').trim())), ['Waiting for the approver to confirm the checklist', '1 change request to fix · 3 to approve Show products', '1 to approve Show products']);
+  assert.match(await own.locator('#rvDlN').innerText(), /^5 products are not approved yet\. You can still download/);
+  assert.deepEqual(await own.locator('#rvDlN button').allTextContents(), ['HS4', 'ES1']);
+  assert.equal(await rev.locator('#rvDlN').isHidden(), true, 'no download notice for an account that may not download');
+  await own.click('#rvDlP [data-see="HS"]');
+  assert.equal(await own.locator('#rvDlP').count(), 0);
+  assert.equal(await own.locator('#rv .rv-it:visible').count(), 4, 'exactly the HS products still open');
+  assert.match(own.url(), /f=left.*bu=hs/);
+  await own.click('#rvF [data-f="left"]');   // 칩을 누르면 이 거르기를 끈다
+  await own.click('#rvNav [data-pick=""]');
+  assert.ok(await own.locator('#rv .rv-it:visible').count() > 5);
+  await menu(own);
+  await own.locator('#rvDlP .opt[data-bu="ES"]').click({ force: true });   // 승인된 것이 없는 BU 는 눌러도 아무 일 없음
   assert.equal(await own.locator('#rvDlP').count(), 1);
-  assert.deepEqual(await got(rev), [], 'a locked item asks the server for nothing');
+  // 승인이 남은 BU: 남은 제품을 보여 준다 → 취소하면 아무것도 받지 않는다 → 승인된 것만 받기. 에디터에게는 승인 버튼이 없다
+  await own.click('#rvDlP .opt[data-bu="HS"]');
+  await own.waitForSelector('.rv-modal');
+  assert.equal(await own.locator('#rvDlgT').textContent(), '4 products are not approved yet');
+  assert.match(await own.locator('.rv-modal').innerText(), /2 approved products are filled in/);
+  assert.equal(await own.locator('.rv-modal .rv-dlm li').count(), 4, 'names the products');
+  assert.deepEqual(await own.locator('.rv-modal .xpb button').allTextContents(), ['Cancel', 'Download 2 approved only']);
+  await own.click('.rv-modal .clia-btn:not(.primary)');
+  assert.deepEqual(await got(rev), [], 'cancel asks the server for nothing');
+  await menu(own);
+  await own.click('#rvDlP .opt[data-bu="HS"]');
+  const [part] = await Promise.all([own.waitForEvent('download'), own.click('.rv-modal .clia-btn.primary')]);
+  assert.equal(part.suggestedFilename(), 'shopee-mass-update_HS.xlsx');
+  await menu(own);
   assert.equal(await pick(own, 'MS'), 'shopee-mass-update_MS.xlsx');
   assert.equal(await own.locator('#rvDlP').count(), 0, 'the menu closes after a pick');
   assert.match(own.url(), /step=review/, 'a BU download keeps the Review list');
-  // 체크리스트를 아직 확인하지 않은 BU (IT): 에디터에게는 저장할 수 없는 체크리스트를 띄우지 않는다 — 눌러도 아무 일 없음.
+  // 체크리스트를 아직 확인하지 않은 BU (IT): 에디터에게는 저장할 수 없는 체크리스트 대신 안내만.
   //   승인자(매니저)가 그 화면을 열면 남은 BU 체크리스트를 바로 묻는다 → 확인하면 에디터 메뉴에서 켜진다
   await menu(own);
-  await own.locator('#rvDlP .opt[data-bu="IT"]').click({ force: true });
-  assert.equal(await own.locator('.rv-modal').count(), 0, 'no checklist the editor could not save');
-  assert.deepEqual(await got(rev), [['MS', 5, 'direct', 'Mina Park']], 'nothing downloaded');
-  await own.keyboard.press('Escape');
+  await own.click('#rvDlP .opt[data-bu="IT"]');
+  assert.equal(await own.locator('#rvDlgT').textContent(), 'The approval checklist is not confirmed yet');
+  assert.equal(await own.locator('.rv-modal input').count(), 0, 'no checklist the editor could not save');
+  await own.click('.rv-modal .clia-btn:not(.primary)');
+  assert.deepEqual(await got(rev), [['MS', 5, 'direct', 'Mina Park'], ['HS', 2, 'direct', 'Mina Park']], 'nothing more downloaded');
   await rev.reload();
   await rev.waitForSelector('.rv-modal input[data-ck]');
   assert.equal(await rev.locator('#rvDlgT').textContent(), 'IT · 1 product', 'the approver is asked the open BU checklist when the list opens');
@@ -378,7 +405,7 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   await rev.click('.rv-modal .clia-btn.primary');
   await rev.waitForSelector('.rv-modal', { state: 'detached' });
   await menu(own);
-  assert.equal(await own.locator('#rvDlP .opt[data-bu="IT"]').isDisabled(), false, 'IT opens once the approver confirmed it');
+  assert.equal(await own.locator('#rvDlP .opt[data-bu="IT"]').getAttribute('title'), null, 'no notice once the approver confirmed it');
   const [it] = await Promise.all([own.waitForEvent('download'), own.click('#rvDlP .opt[data-bu="IT"]')]);
   assert.equal(it.suggestedFilename(), 'shopee-mass-update_IT.xlsx');
   // 메뉴는 Esc 로 닫히고 버튼으로 돌아간다
@@ -397,11 +424,12 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   const sm = await open('maker', share);
   await sm.waitForSelector('#rvTodo');
   assert.deepEqual(await sm.locator('#rvGo > *').allTextContents(), ['Changes requested1', 'Download Excel', 'Next']);   // 공유 링크도 내 할 일 · Fix (2026-12-10)
-  assert.deepEqual(await menu(sm), LOCKED.map((x) => (x[0] === 'IT' ? ['IT', '1/1', false] : x)));
+  assert.ok(rows.some((x) => /^Downloaded HS · 2 products · 4 left · The approval checklist is not confirmed yet/.test(x)), rows.join(' | '));
+  assert.deepEqual(await menu(sm), LOCKED);
   assert.equal(await pick(sm, 'MS'), 'shopee-mass-update_MS.xlsx');
   assert.equal(await sm.evaluate(async (a) => (await fetch(a + '/file?bu=HS')).status, api), 409, 'the server refuses an unfinished BU');
   assert.equal(await sm.evaluate(async (a) => (await fetch(a + '/file')).status, api), 409, 'and the whole file while anything is left');
-  assert.deepEqual(await got(rev), [['MS', 5, 'share', 'Mina Park'], ['IT', 1, 'direct', 'Mina Park'], ['MS', 5, 'direct', 'Mina Park']]);
+  assert.deepEqual(await got(rev), [['MS', 5, 'share', 'Mina Park'], ['IT', 1, 'direct', 'Mina Park'], ['MS', 5, 'direct', 'Mina Park'], ['HS', 2, 'direct', 'Mina Park']]);
   assert.deepEqual(errors, []);
 });
 

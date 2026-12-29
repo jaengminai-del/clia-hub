@@ -60,11 +60,38 @@ function restore(dir) {
   let m;
   try { m = JSON.parse(fs.readFileSync(fp, 'utf8')); } catch (_) { return false; }
   if (!m._lg_hidden) return false;
-  const back = m._lg_hidden.sections || [];
-  m.sections = [...back, ...(m.sections || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
-  delete m._lg_hidden;
-  fs.writeFileSync(fp, JSON.stringify(m, null, 2));
+  fs.writeFileSync(fp, JSON.stringify(unhide(m), null, 2));
   return true;
 }
 
-module.exports = { check, applyTo, restore, stem };
+/** 숨긴 섹션을 넣은 mirror (파일은 그대로) */
+function unhide(m) {
+  if (!m || !m._lg_hidden) return m;
+  const { _lg_hidden: h, ...rest } = m;
+  // order 는 숫자이거나 '1 - disclaimer' · 'disclaimer-1' — 정렬하지 않고 두 목록의 순서를 지킨 채 번호로 끼운다 (ebay_builder.py with_hidden 과 같게)
+  const no = (s) => +((String(s.order ?? '').match(/\d+/) || [0])[0]), a = [...(h.sections || [])], b = [...(m.sections || [])], out = [];
+  while (a.length || b.length) out.push(!b.length || (a.length && no(a[0]) <= no(b[0])) ? a.shift() : b.shift());
+  return { ...rest, sections: out };
+}
+
+const DRAWN_MIN = 0.3;        // 기능 섹션 그림이 이만큼 그려져 있으면 그 PDP 는 기능 섹션이 있는 PDP (운영 2026-12-29: 있는 것 71~100%, 스펙만 0%)
+const nameOf = (u) => { let x = String(u || '').split(/[?#]/)[0]; try { x = decodeURIComponent(x); } catch (_) {} return x.split('/').pop().toLowerCase(); };
+const namesOf = (s) => (s.media || []).map((m) => [m.pc_url, m.mobile_url, m.unified_url].map(nameOf).filter(Boolean)).filter((x) => x.length);
+/** 이미 그린 PDP(html)에 기능 섹션(AEM: — 지금 숨겨져 있어도, 아직 아니어도)이 들어 있는가. 다른 섹션에도 쓰는 그림은 근거가 아니다 */
+function drawnIn(m, html) {
+  const secs = [...((m && m.sections) || []), ...((m && m._lg_hidden && m._lg_hidden.sections) || [])];
+  const other = new Set(secs.filter((s) => !isAem(s)).flatMap(namesOf).flat());
+  const media = secs.filter(isAem).flatMap(namesOf).filter((ns) => !ns.some((n) => other.has(n)));
+  if (!html) return false;
+  if (!media.length) {   // 그림으로 가릴 수 없으면 제목으로
+    const flat = (t) => String(t || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(), page = flat(html);
+    const heads = secs.filter(isAem).map((s) => flat((String(s.text || '').match(/^#+\s*(.+)$/m) || [])[1])).filter(Boolean);
+    return heads.length > 0 && heads.filter((t) => page.includes(t)).length / heads.length >= DRAWN_MIN;
+  }
+  // 주소는 그대로이거나 사본 주소(img-cache?url=…) 안에 한 번 더 인코딩돼 있다
+  let h = String(html).replace(/&amp;/g, '&');
+  for (let i = 0; i < 2; i++) h += '\n' + h.replace(/(?:%[0-9a-f]{2})+/gi, (x) => { try { return decodeURIComponent(x); } catch (_) { return x; } });
+  h = h.toLowerCase();
+  return media.filter((ns) => ns.some((n) => h.includes('/' + n))).length / media.length >= DRAWN_MIN;
+}
+module.exports = { check, applyTo, restore, unhide, drawnIn, stem };

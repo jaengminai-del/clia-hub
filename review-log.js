@@ -81,9 +81,11 @@ function make(e) {
     ...(Array.isArray(e.annotations) && e.annotations.length ? { annotations: cleanAnnotations(e.annotations) } : {}),
     // 승인 체크리스트 (2026-12-02): 항목별 true · 확인 방식 (개별 single · 일괄 bulk) — 없는 승인은 체크 기록 없음
     ...(e.action === 'approve' && (e.check === 'single' || e.check === 'bulk') ? { check: e.check, checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
+    ...(e.action === 'download' && Array.isArray(e.unchecked) && e.unchecked.length ? { unchecked: e.unchecked.map((x) => str(x, 20)).slice(0, 10) } : {}),   // 체크리스트 확인 전에 받은 BU
+    ...(e.action === 'download' && e.left > 0 ? { left: Number(e.left) } : {}),   // 승인이 이만큼 남은 채 확인하고 받음 (2026-12-29)
     // Review complete 체크리스트 (2026-12-08): 작업당 한 번 — 받기 전에 네 항목
     ...(e.action === 'final_check' ? { checklist: require('./bulk/review-checklist').clean(e.checklist) } : {}),
-    ...((e.action === 'final_check' || e.action === 'download') && e.bu ? { bu: str(e.bu, 20), n: Number.isInteger(e.n) ? e.n : 0 } : {}),   // BU 별 (2026-12-10) — 체크리스트 · BU 별 받기 (그 BU · 제품 수)
+    ...((e.action === 'final_check' || e.action === 'download') && e.bu ? { bu: str(e.bu, 20), n: Number.isInteger(e.n) ? e.n : 0 } : e.action === 'download' && Number.isInteger(e.n) ? { n: e.n } : {}),   // BU 별 (2026-12-10) — 체크리스트 · BU 별 받기 (그 BU · 제품 수)
   };
 }
 

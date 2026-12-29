@@ -84,7 +84,8 @@ async function fixture(t) {
       const list = [`https://example.test/slices/fixed-${slices}/1.jpg`, `https://example.test/slices/fixed-${slices}/2.jpg`];
       return Response.json({ html: list.join('\n'), hash: 'fixed' + slices, count: 2, urls: list, images_loaded: '0/0', sections: {}, specTables: [] });
     }
-    if (route === '/api/ebay-generate') return Response.json({ html: '<div class="lg-container"><section>generated</section></div>' });
+    if (route === '/api/ebay-generate') ctl.gen.push(JSON.parse(init.body));
+    if (route === '/api/ebay-generate') return Response.json({ html: ctl.html || '<div class="lg-container"><section>generated</section></div>' });
     if (route === '/api/pcg-vision') return Response.json({ sections: [] });
     throw new Error('unexpected fetch ' + route);
   };
@@ -94,7 +95,7 @@ async function fixture(t) {
     let json = null; try { json = JSON.parse(text); } catch (_) {}
     return { status: r.status, json, text, headers: r.headers };
   };
-  const ctl = { set sliceFail(v) { sliceFail = v; }, get slices() { return slices; } };
+  const ctl = { gen: [], set sliceFail(v) { sliceFail = v; }, get slices() { return slices; } };
   return { j, call, dir, base, ctl };
 }
 const reviewedOf = (items) => Object.fromEntries(items.map(({ row, hash, contentDigest }) => [row, { hash, contentDigest }]));
@@ -311,4 +312,108 @@ test('deleting bullet lines leaves no gap in the list and keeps the heading', ()
   const cut = DESC.replace('• Ice in many shapes', '');
   assert.equal(D.tidy(cut), DESC.replace('• Ice in many shapes\n', ''));
   assert.match(D.toHtml(cut), /<h3[^>]*>จุดเด่นสินค้า<\/h3><ul/);
+});
+
+// 준비한 뒤에 기능 섹션이 숨겨진 제품 (2026-12-29): Review 에 보인 기능 섹션이 Fix 와 다시 준비에도 그대로 있어야 한다
+const FEAT = [1, 2, 3].map((n) => ({ component_id: 'AEM:F' + n, order: n, heading: 'Feature ' + n, media: [{ pc_url: `https://media.example.test/f ${n}(a).jpg` }] }));
+const SPEC = { component_id: 'PD0008', order: 9, heading: 'All specs' };
+const drawn = (list) => `<h2>Twice</h2><h2>Twice</h2>${list.map((f) => `<img src="/api/img-cache?url=${encodeURIComponent(f.media[0].pc_url)}">`).join('')}`;
+async function hiddenRow(t, html) {
+  const f = await thRow(t, 'shopee'), fp = path.join(f.dir, f.a.slug, 'mirror.json');
+  fs.writeFileSync(fp, JSON.stringify({ sections: [SPEC], _lg_hidden: { sections: FEAT } }));
+  store.getBuffer.mock.mockImplementation(async (key) => (html && key === `media-slices/${f.a.hash}/doc.json` ? Buffer.from(JSON.stringify({ html })) : null));
+  return { ...f, fp, open: () => f.call('GET', `/api/v1/bulk/jobs/${f.j.id}/fix/pdp?row=${f.a.row}`),
+    save: (b) => f.call('POST', `/api/v1/bulk/jobs/${f.j.id}/fix/save`, { row: f.a.row, ...b }) };
+}
+test('features hidden after the row was prepared stay in Fix and when it is prepared again', async (t) => {
+  const { a, ctl, fp, open, save } = await hiddenRow(t, drawn(FEAT)), disk = fs.readFileSync(fp, 'utf8');
+  ctl.html = '<h2>Changed on lg.com</h2>';
+  assert.equal((await open()).json.renew, false, 'other text is not a clean-up');
+  store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: '<p>Costs $100</p><p>Twice</p>' })));
+  ctl.html = '<h2>Twice</h2>';
+  assert.equal((await open()).json.renew, false, 'a real price is not a stray sign');
+  store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: drawn(FEAT) })));
+  const r = await open();
+  assert.deepEqual(r.json.mirror.sections.map((x) => x.heading), ['Feature 1', 'Feature 2', 'Feature 3', 'All specs']);
+  assert.equal(r.json.renew, true, 'the PDP in Review has lines the cleaned-up PDP no longer has');
+  assert.equal(ctl.gen.at(-1).withHidden, true);
+  for (const body of [{ desc: DESC.replace('• Quiet & cool\n', '') }, {}]) {   // 설명 글만 고쳐 저장 · 고친 것 없이 저장(자동 정리 받기)
+    const n = ctl.gen.length, s = await save(body);
+    assert.equal(s.status, 200, s.text);
+    await wait(() => !a.fixing);
+    assert.equal(a.fixErr, undefined);
+    assert.ok(ctl.gen.length > n, 'drawn again');
+    assert.ok(ctl.gen.slice(n).every((x) => x.withHidden === true));
+    a.hash = sha(DESC).slice(0, 20); store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: drawn(FEAT) })));
+  }
+  assert.equal(fs.readFileSync(fp, 'utf8'), disk, 'the stored crawl is not changed');
+});
+test('a row drawn with specs only stays specs only', async (t) => {
+  const { ctl, open } = await hiddenRow(t, '<img src="https://media.example.test/spec.jpg">');
+  assert.deepEqual((await open()).json.mirror.sections.map((x) => x.heading), ['All specs']);
+  assert.equal(ctl.gen.at(-1).withHidden, undefined);
+});
+test('hidden features and no record of what was drawn: Fix opens and saves with them', async (t) => {
+  const { a, ctl, open, save } = await hiddenRow(t, '');
+  const r = await open();
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json.mirror.sections.map((x) => x.heading), ['Feature 1', 'Feature 2', 'Feature 3', 'All specs']);
+  assert.equal((await save({ desc: DESC.replace('• Quiet & cool\n', '') })).status, 200);
+  await wait(() => !a.fixing);
+  assert.equal(a.fixErr, undefined); assert.equal(ctl.gen.at(-1).withHidden, true);
+});
+test('the record of what was drawn cannot be read right now: nothing is overwritten', async (t) => {
+  const { a, ctl, save } = await hiddenRow(t, ''), hash = a.hash;
+  store.getBuffer.mock.mockImplementation(async (key) => { if (/doc\.json$/.test(key)) throw new Error('bucket is busy'); return null; });
+  assert.equal((await save({ desc: DESC.replace('• Quiet & cool\n', '') })).status, 200);
+  await wait(() => !a.fixing);
+  assert.ok(a.fixErr); assert.equal(a.hash, hash); assert.equal(ctl.gen.length, 0);
+});
+test('a fresh crawl that has not hidden the features yet is still drawn with them', async (t) => {
+  const { a, ctl, fp, save } = await hiddenRow(t, drawn(FEAT));
+  fs.writeFileSync(fp, JSON.stringify({ sections: [...FEAT, SPEC] }));
+  await save({ desc: DESC.replace('• Quiet & cool\n', '') });
+  await wait(() => !a.fixing);
+  assert.equal(ctl.gen.at(-1).withHidden, true);   // 그리는 순간 캡처가 숨겨도 빠지지 않게
+});
+
+const py = (args) => require('node:child_process').execFileSync('python3', args, { cwd: path.join(__dirname, '../crawler-py'), stdio: 'pipe', encoding: 'utf8' });
+const T = (order, text, over) => ({ component_id: 'AEM:x', order, layout_type: 'text_block', text, media: [], specs: [], columns: 1, column_count: 1, ...over });
+function build(t, mirror, ...x) {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-hid-')); t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(d, 'mirror.json'), JSON.stringify({ product_title: 'LG', ...mirror }));
+  py(['ebay_builder.py', d, '--fragment', '--medium', 'shopee_lazada', '-o', 'o.html', ...x]);
+  return fs.readFileSync(path.join(d, 'o.html'), 'utf8').replace(/<style[\s\S]*?<\/style>/, '');
+}
+test('the PDP builder puts the hidden features back only when asked', (t) => {
+  const m = { sections: [T(9, '## Visible')], _lg_hidden: { sections: [T('1 - disclaimer', '*note'), T(1, '## Kept feature'), T('disclaimer-2', '*more')] } };
+  assert.deepEqual(require('../lg-visibility').unhide(m).sections.map((s) => s.order), ['1 - disclaimer', 1, 'disclaimer-2', 9]);
+  assert.doesNotMatch(build(t, m), /Kept feature/);
+  assert.match(build(t, m, '--with-hidden'), /Kept feature[\s\S]*Visible/);
+});
+test('the PDP builder drops repeated headings and stray signs, and keeps everything else', (t) => {
+  const h = build(t, { sections: [
+    T(1, '## Smart wash'), T(2, '## Smart wash\nFirst body', { component_dom_index: 2 }), T(3, '## Other\nSecond body\n$10a'), T(4, '## Smart wash\nThird body'),
+    T(5, '2 year warranty มูลค่า $XXX'), T(6, 'Costs $100 less'), T(7, '## ซื้อโดยตรง\n$ FB1209S5M'),
+    T(9, '## Specs', { component_id: 'PD0008', specs: [{ label: '$ Type', value: '$ Inverter' }, { label: 'Deposit', value: '$ 100' }] })] });
+  const n = (x) => h.split(x).length - 1;
+  assert.equal(n('Smart wash'), 2, 'the immediate repeat is gone, the later section keeps its heading');
+  for (const x of ['First body', 'Second body', 'Third body', '2 year warranty', 'Costs $100 less', '>Type<', '>Inverter<', '>$ 100<']) assert.equal(n(x), 1, x);
+  for (const x of ['$10a', 'FB1209S5M', '$XXX', '$ Type', '$ Inverter']) assert.equal(n(x), 0, x);
+});
+test('a medium that skips text-only sections keeps the heading of the cards', (t) => {
+  const card = (n) => T(2, `## Card ${n}`, { component_dom_index: 5, layout_type: 'grid_2_column', columns: 2, column_count: 2, item_group: true, group_heading: 'Smart wash', media: [{ pc_url: `https://media.example.test/${n}.jpg` }] });
+  const m = { sections: [T(1, '## Smart wash\nIntro body', { component_dom_index: 1 }), card('a'), card('b')] };
+  assert.match(build(t, m, '--medium', 'ebay'), /Smart wash/);
+  assert.equal(build(t, m).split('Smart wash').length - 1, 1);
+});
+test('the Thai summary leaves out how-to-buy lines, but never becomes too short', () => {
+  const run = (d) => JSON.parse(py(['-c', 'import json,sys;from content_gen.pdp_summary import drop_promo;print(json.dumps(drop_promo(json.loads(sys.argv[1]))))', JSON.stringify(d)]));
+  const good = ['AI DD: ' + 'ถนอมผ้า '.repeat(90), 'พื้นที่พักผ่อน เงียบ', 'บริการ LG ThinQ'], promo = ['01 วางแผนง่ายลดภาระทางการเงิน — ผ่อนรายเดือนด้วย LG Subscribe', 'Good Product: ครบเครื่อง', 'LG Birthday: มหกรรมลดครั้งยิ่งใหญ่ · 02 ขยายประกัน'];
+  const d = { product_name: 'LG', intro: 'i', highlights: [good[0], promo[0], good[1], promo[1], promo[2], good[2]], product_info: [{ label: 'รุ่น', value: 'X' }] };
+  assert.deepEqual(run(d).highlights, good);
+  const keep = ['มหกรรมลดเสียงรบกวน', 'ฟังก์ชัน: Subscribe ช่อง', 'จ่ายรายเดือนน้อยลงด้วย Inverter', 'ประหยัดค่าไฟที่จ่ายรายเดือน: Smart Inverter', 'AI DD ถนอมผ้า 18% พร้อมบริการผ่อนรายเดือน', 'รางวัล Good Product Design', 'Good Care for fabrics: ถนอมผ้า', 'แอป YouTube Subscribe ช่อง'];
+  assert.deepEqual(run({ ...d, highlights: [...good, ...keep] }).highlights, [...good, ...keep]);
+  const short = { ...d, highlights: ['AI DD', promo[0]] };
+  assert.deepEqual(run(short), short);
 });
