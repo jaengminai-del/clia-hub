@@ -1074,7 +1074,12 @@ function aiChecks(j, it, c) {
   };
   // 사람이 항목 이름만 고친 표: 행 수 · 순서 · 값이 원본과 모두 같다. 값이 바뀌었거나 행이 빠졌으면 아니다 (2026-12-29 GC-B48FPGAM)
   const onlyRenamed = (table, rows) => !!rows?.length && rows.length === (table.rows || []).length &&
-    rows.every((r, i) => sameRow(r, table.rows[i]) || sameRow(r, [r.label, table.rows[i][1]]));
+    rows.every((r, i) => {
+      const [label, value] = table.rows[i], name = noDollar(label);
+      if (sameRow(r, [label, value])) return true;
+      // 새 이름이 비었거나 원본의 다른 항목 이름이면 이름만 고친 것이 아니다 (WiFi · NFC 를 맞바꾸면 뜻이 반대)
+      return !!name && !rows.some(o => noDollar(o.label) === name) && sameRow(r, [r.label, value]);
+    });
   const hasTable = ({ source_key, rows, part, fromMirror }) => {
     const tables = (c?.specTables || []).filter(t => (t.part || 0) === part);
     const keyed = source_key ? tables.filter(t => t.sourceKeys.includes(source_key)) : [];

@@ -105,6 +105,9 @@ test('spec check: a stray "$ " removed by a person and a renamed label with a fu
     const full = { sourceKeys: ['other'], rows: clean, regions: at };
     assert.equal(spec([{ sourceKeys: [key], rows: [['Type', 'Top freezer'], ['Finish (door)', 'Black']], regions: at }, full]).blocked, true);
     assert.equal(spec([{ sourceKeys: [key], rows: [['Type', 'Top freezer']], regions: at }, full]).blocked, true);
+    // 이름을 서로 바꾸거나 비운 것은 '이름만 고친 것'이 아니다
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Finish (door)', 'Top freezer'], ['Type', 'Silver']], regions: at }, full]).blocked, true);
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Type', 'Top freezer'], ['', 'Silver']], regions: at }, full]).blocked, true);
     // 금액처럼 붙어 있는 $ 는 그대로 비교
     assert.equal(spec([{ sourceKeys: [key], rows: [['Type', '$Top freezer'], ['Finish (door)', 'Silver']], regions: at }]).blocked, true);
     fs.writeFileSync(path.join(product, 'qa_report.json'), JSON.stringify({ coverage: { source_ownership: 2, source_specs: [{ component_id: 'PD0008', source_key: key, rows: [{ label: 'Deposit', value: '$ 100' }] }] } }));
