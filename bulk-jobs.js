@@ -1057,22 +1057,30 @@ function aiChecks(j, it, c) {
   const specsInMirror = !!q.mirror?.sections?.some(s => s.specs?.length);
   // 스펙 표가 PDP 에 그려져 있으면 있는 것 — Shopee 한도로 앞 12장 밖에 있어도 '빠짐'이 아니다 (2026-11-28 결정)
   const completeInCell = regions => !!regions?.length && regions.every(r => Number.isInteger(r.slice) && r.slice > 0);
-  // lg.com 자료의 스펙 이름 · 값 앞에 잘못 붙은 '$ ' 는 사람이 지워도 같은 행이다 (2026-12-29 태국 냉장고 2개가 승인되지 않았다). '$100' 같은 값은 그대로 비교
-  const rowKey = pair => JSON.stringify(pair.map(v => String(v ?? '').normalize('NFC').trim().replace(/\s+/g, ' ').replace(/^\$ /, '')));
+  const cellText = v => String(v ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  // lg.com 자료의 스펙 행에 '$ ' 가 잘못 붙은 것은 사람이 지워도 같은 행이다 (2026-12-29 태국 냉장고 2개가 승인되지 않았다).
+  //   이름에도 '$ ' 가 붙은 행만 — 값만 '$ 100' 이면 금액일 수 있어 그대로 비교한다
+  const noDollar = v => cellText(v).replace(/^\$ /, '');
+  const sameRow = (r, [label, value]) => (/^\$ /.test(cellText(r.label))
+    ? noDollar(r.label) === noDollar(label) && noDollar(r.value) === noDollar(value)
+    : cellText(r.label) === cellText(label) && cellText(r.value) === cellText(value));
   const specSources = it.bundle?.length
     ? it.bundle.map((component, i) => ({ qa: component.slug ? qaOf(component.slug) : null,
       part: i + 1, model: component.model || component.slug || String(i + 1) }))
     : [{ qa: q, part: 0, model: '' }];
   const expectedRows = (table, rows) => {
     if (!rows?.length) return false;
-    const pairs = new Set((table.rows || []).map(rowKey));
-    return rows.every(r => pairs.has(rowKey([r.label, r.value])));
+    return rows.every(r => (table.rows || []).some(pair => sameRow(r, pair)));
   };
+  // 사람이 항목 이름만 고친 표: 행 수 · 순서 · 값이 원본과 모두 같다. 값이 바뀌었거나 행이 빠졌으면 아니다 (2026-12-29 GC-B48FPGAM)
+  const onlyRenamed = (table, rows) => !!rows?.length && rows.length === (table.rows || []).length &&
+    rows.every((r, i) => sameRow(r, table.rows[i]) || sameRow(r, [r.label, table.rows[i][1]]));
   const hasTable = ({ source_key, rows, part, fromMirror }) => {
     const tables = (c?.specTables || []).filter(t => (t.part || 0) === part);
     const keyed = source_key ? tables.filter(t => t.sourceKeys.includes(source_key)) : [];
-    // 그 영역의 표에서 사람이 이름을 고쳤어도, 같은 PDP 의 다른 표 하나(보통 '스펙 전체')에 그 행이 전부 그대로 그려져 있으면 빠진 것이 아니다 (2026-12-29 GC-B48FPGAM)
-    if (keyed.length) return [...keyed, ...(part ? [] : tables)].some(t => completeInCell(t.regions) && expectedRows(t, rows));
+    if (keyed.length) return keyed.some(t => completeInCell(t.regions) && (expectedRows(t, rows) ||
+      // 이름만 고친 표는, 같은 PDP 의 다른 표에 원본 행이 전부 그려져 있을 때만
+      (!part && onlyRenamed(t, rows) && tables.some(o => o !== t && completeInCell(o.regions) && expectedRows(o, rows)))));
     // 예전 방식 크롤(크롤 결과의 스펙 행으로 확인): 그 행이 전부 들어 있는 표가 PDP 에 다 그려져 있으면 있는 것
     if (fromMirror && !part) return tables.some(t => completeInCell(t.regions) && expectedRows(t, rows));
     // Older saved HTML has no section key. Only the exact expected pairs in a

@@ -101,8 +101,15 @@ test('spec check: a stray "$ " removed by a person and a renamed label with a fu
     assert.equal(spec([{ sourceKeys: [key], rows: renamed, regions: at }]).blocked, true);
     assert.equal(spec([{ sourceKeys: [key], rows: [['Type', 'Top freezer'], ['Finish (door)', 'Black']], regions: at }]).blocked, true);
     assert.equal(spec([{ sourceKeys: [key], rows: renamed, regions: at }, { sourceKeys: ['other'], rows: clean, regions: [] }]).blocked, true);
+    // 다른 표가 맞아도, 이 표의 값이 틀리거나 행이 빠졌으면 막는다
+    const full = { sourceKeys: ['other'], rows: clean, regions: at };
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Type', 'Top freezer'], ['Finish (door)', 'Black']], regions: at }, full]).blocked, true);
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Type', 'Top freezer']], regions: at }, full]).blocked, true);
     // 금액처럼 붙어 있는 $ 는 그대로 비교
     assert.equal(spec([{ sourceKeys: [key], rows: [['Type', '$Top freezer'], ['Finish (door)', 'Silver']], regions: at }]).blocked, true);
+    fs.writeFileSync(path.join(product, 'qa_report.json'), JSON.stringify({ coverage: { source_ownership: 2, source_specs: [{ component_id: 'PD0008', source_key: key, rows: [{ label: 'Deposit', value: '$ 100' }] }] } }));
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Deposit', '100']], regions: at }]).blocked, true);
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Deposit', '$ 100']], regions: at }]).ok, true);
   } finally { crawler.OUT_DIR = oldDir; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
