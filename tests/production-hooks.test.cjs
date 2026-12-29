@@ -142,7 +142,8 @@ async function runJob(t, on) {
   const j = jobs.create({ upload, channel: 'shopee', country: 'th', sheet, descCol: 1, outName: 'fixture.xlsx', base: 'https://example.test', check: {},
     items: [{ row: 2, url: okUrl, slug: okSlug, model: 'NORMAL', status: 'queued' }, { row: 3, url: emptyUrl, slug: emptySlug, model: 'GALLERY', status: 'queued' }] });
   t.after(() => fs.rmSync(path.join(jobs.DIR, 'jobs', j.id + '.json'), { force: true }));
-  for (let i = 0; i < 400 && j.status === 'running'; i++) await new Promise((r) => setTimeout(r, 25));
+  // 자동으로 다시 하기(뒤에서 돈다)까지 끝난 뒤의 기록을 비교한다 — 도는 중에 읽으면 컴퓨터가 바쁠 때 결과가 달라진다
+  for (let i = 0; i < 1200 && (j.status === 'running' || j.items.some((x) => x.retrying)); i++) await new Promise((r) => setTimeout(r, 25));
   await settle();
   return { j, dir, emptySlug, result: fs.readFileSync(path.join(jobs.DIR, upload, `result-${j.id}.xlsx`)) };
 }
