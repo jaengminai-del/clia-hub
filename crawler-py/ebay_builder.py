@@ -15,6 +15,7 @@ ebay_builder.py — eBay 1차 컨텐츠 생성 (CLI + 기존 호출부 호환)
 """
 import argparse
 import json
+import re
 import webbrowser
 from pathlib import Path
 
@@ -29,6 +30,19 @@ def build_ebay_html(mirror: dict, fragment: bool = False, medium: str = "ebay", 
     return generate(mirror, medium=medium, fragment=fragment, listing=listing, map_sections=map_sections)
 
 
+def with_hidden(mirror: dict) -> dict:
+    """The mirror with the sections lg-visibility.js put aside, back in page order (same as unhide() there).
+    order is a number, '1 - disclaimer' or 'disclaimer-1', so both lists keep their own order and are merged by number."""
+    kept = mirror.get("_lg_hidden")
+    if not kept:
+        return mirror
+    no = lambda s: int((re.search(r"\d+", str(s.get("order") or "")) or [0])[0])
+    a, b, out = list(kept.get("sections") or []), list(mirror.get("sections") or []), []
+    while a or b:
+        out.append(a.pop(0) if not b or (a and no(a[0]) <= no(b[0])) else b.pop(0))
+    return {**{k: v for k, v in mirror.items() if k != "_lg_hidden"}, "sections": out}
+
+
 def main():
     ap = argparse.ArgumentParser(description="CCG 컴포넌트 기반 eBay HTML 빌더")
     ap.add_argument("slug_dir", help="크롤러 출력 디렉토리 (out/slug)")
@@ -38,6 +52,7 @@ def main():
     ap.add_argument("--medium", default="ebay", help="매체 규격 (content_gen/media/<medium>, 기본 ebay)")
     ap.add_argument("--listing", help="리스팅 문구 JSON 경로 (프로모션 맨 위 · 제품 상세 등 맨 아래, 선택)")
     ap.add_argument("--map-sections", action="store_true", help="Include source section identifiers for PDP review")
+    ap.add_argument("--with-hidden", action="store_true", help="Include the feature sections kept aside by lg-visibility.js (_lg_hidden)")
     args = ap.parse_args()
 
     slug_dir = Path(args.slug_dir)
@@ -48,6 +63,8 @@ def main():
         return 1
 
     mirror = json.loads(mirror_file.read_text(encoding="utf-8"))
+    if args.with_hidden:
+        mirror = with_hidden(mirror)
     output_file = slug_dir / (args.output or "ebay_content.html")
     listing = json.loads(Path(args.listing).read_text(encoding="utf-8")) if args.listing else None
     output_file.write_text(build_ebay_html(mirror, fragment=args.fragment, medium=args.medium, listing=listing, map_sections=args.map_sections), encoding="utf-8")

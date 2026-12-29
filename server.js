@@ -2079,7 +2079,7 @@ async function probeImageSize(url) {
    eBay Listing HTML Generator (Template-based, no AI dependency)
 ────────────────────────────────────────── */
 app.post('/api/ebay-generate', async (req, res) => {
-  const { features, url, reviewMap } = req.body;
+  const { features, url, reviewMap, withHidden } = req.body;   // withHidden: lg-visibility.js 가 숨긴 기능 섹션도 넣어 그린다 (Review 가 이미 그렇게 보여 준 벌크 행만)
   // 1차 컨텐츠 생성 매체 규격 (crawler-py/content_gen/media/<medium>) — 기본 eBay
   const medium = /^[a-z_]{2,32}$/.test(req.body.medium || '') ? req.body.medium : 'ebay';
   // features 는 크롤 캐시(mirror)가 없을 때 쓰는 예비 템플릿용 — url 이 있으면 캐시로 먼저 만든다
@@ -2106,15 +2106,16 @@ app.post('/api/ebay-generate', async (req, res) => {
       else {
         const mir = JSON.parse(fs.readFileSync(mirrorFp, 'utf8'));
         // 기능 소개 영역이 없는 페이지(_no_feature_area: 액세서리 등)도 빌더로 — 제품명·갤러리로 만든다
-        const hasCcg = (mir.sections || []).some(s => s.component_id)
+        const hasCcg = [...(mir.sections || []), ...((withHidden === true && mir._lg_hidden && mir._lg_hidden.sections) || [])].some(s => s.component_id)
           || (mir._no_feature_area && (mir._gallery || []).length > 0);
         if (hasCcg) {
           const venvPy = path.join(__dirname, 'crawler-py', '.venv', 'bin', 'python');
           const py = fs.existsSync(venvPy) ? venvPy : 'python3';
           const script = path.join(__dirname, 'crawler-py', 'ebay_builder.py');
-          const outName = `${medium}${reviewMap === true ? '_review' : ''}_content.html`;   // ebay → ebay_content.html (기존 파일명 유지)
+          const outName = `${medium}${reviewMap === true ? '_review' : ''}${withHidden === true ? '_full' : ''}_content.html`;   // ebay → ebay_content.html (기존 파일명 유지)
           const args = [script, slugDir, '--fragment', '--medium', medium, '-o', outName];
           if (reviewMap === true) args.push('--map-sections');
+          if (withHidden === true) args.push('--with-hidden');
           // 리스팅 문구: 프로모션은 맨 위, 제품 상세·배송·사후 케어·반품은 맨 아래 (Shopee 는 listing:false → 텍스트 복사만)
           const LR = require('./listing-routes');
           const listing = req.body.listing === false ? null : LR.forRender(await LR.currentFor(url), url);   // 태국 Product details 는 맨 위 요약 자리라 빼고

@@ -614,12 +614,38 @@ async function post(p, body, timeoutMs) {
   if (!r.ok) throw new Error(j.error || j.detail || `HTTP ${r.status} ${p}`);
   return j;
 }
+// 준비한 뒤에 기능 섹션이 숨겨진 제품 (lg-visibility.js — lg.com 캡처가 늦게 끝남): Review 가 보여 준 PDP 에는 기능 섹션이 있는데 Fix · 다시 준비는
+//   스펙만 그려, 고쳐 달라는 곳이 Fix 에 없고 저장하면 기능 섹션이 통째로 빠졌다 (2026-12-29 태국 Shopee 6개). 그 행이 지금 쓰는 그림의 문서(doc.json)에
+//   숨긴 섹션이 그려져 있으면 다시 그릴 때도 넣는다. 처음 준비 · 스펙만 그린 행은 숨긴 그대로
+const SLICE_DIR = path.join(__dirname, 'media-cache', 'slices');
+//   지금 숨겨져 있지 않아도 판단한다 — 다시 크롤하면 풀렸다가 뒤에서 도는 캡처가 다시 숨긴다 (그 사이에 그리면 기능 섹션이 빠진다).
+//   그렸던 문서를 못 찾으면 스펙만으로 그리지 않고 멈춘다 (고친 내용은 화면에 그대로)
+async function drawnDoc(it) {
+  if (!/^[0-9a-f]{20}$/.test(it.hash || '')) return null;
+  let doc = readJson(path.join(SLICE_DIR, it.hash, 'doc.json'));
+  if (!doc) { const b = await store.getBuffer(`media-slices/${it.hash}/doc.json`, true); try { doc = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+  return (doc && typeof doc.html === 'string' && doc.html) || null;
+}
+async function rowHasHidden(it) {
+  if (!it || it.bundle || !it.slug || !it.hash) return false;
+  await store.ensureProduct(it.slug, 3 * 60 * 1000);
+  const m = readJson(path.join(OUT_DIR(), it.slug, 'mirror.json'));
+  if (!m || !(m._lg_hidden || (m.sections || []).some((s) => String(s.component_id || '').startsWith('AEM:')))) return false;
+  const html = await drawnDoc(it);
+  if (!html && m._lg_hidden) throw new Error('the PDP shown in Review could not be read');
+  if (!html) return true;   // 아직 숨기지 않은 자료 — 그리는 사이 숨겨져도 빠지지 않게 (숨겨지지 않으면 아무 영향 없다)
+  return require('./lg-visibility').drawnIn(m, html);
+}
+// Review 가 보여 준 PDP 의 글 줄 가운데 지금 그리면 없는 것이 있는가 — 자동 정리(반복 제목 · '$ ' 등, pdp_clean.py)가 고친 제품. Fix 에서 고칠 것 없이 Save 로 받는다.
+//   없어진 줄이 모두 반복이거나 '$' 찌꺼기일 때만 — lg.com 글 자체가 바뀐 것은 정리가 아니다
+const linesOf = (html) => { const m = new Map(); for (const l of String(html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<\/(?:p|h\d|td|th|li|div)>|<br[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').split('\n')) { const t = l.replace(/\s+/g, ' ').trim(); if (t) m.set(t, (m.get(t) || 0) + 1); } return m; };
+const cleanedUp = (was, now) => { const a = linesOf(was), b = linesOf(now); return a.size > 0 && b.size > 0 && (() => { const gone = [...a].filter(([t, n]) => (b.get(t) || 0) < n); return gone.length > 0 && gone.every(([t]) => b.has(t) || t.includes('$')); })(); };
 // 행의 PDP HTML (슬라이스를 그리는 그것) — 빌더 편집본이 있으면 그것, 없으면 크롤 데이터로. doc.json 채우기(slice-doc-backfill.js)도 같은 것을 쓴다
 async function pdpHtml(channel, url, opt = {}) {
   const listing = channel !== 'shopee' && !opt.check;
   const slug = require('./crawler-routes').slugify(url);
   const ed = require('./edits').getEdit(slug, channel);
-  const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, bg: opt.bg ?? 1, ...(opt.check ? { reviewMap: true } : {}) }, 5 * 60 * 1000);
+  const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, bg: opt.bg ?? 1, ...(opt.check ? { reviewMap: true } : {}), ...(opt.withHidden ? { withHidden: true } : {}) }, 5 * 60 * 1000);
   if (!g.html) throw new Error('generate returned no HTML');
   return { slug, ed, g };
 }
@@ -1619,7 +1645,7 @@ async function retryLater(j, it, same) {
         }
         if (doDraw) await transact(j, () => { const tries = (it.tries || 0) + 1; for (const x of all) x.tries = tries; });
         const base = await baseOf(j, it);
-        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, bg: 2, base, desc: descOf(it) })));
+        const c = await contentSlot(async () => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, bg: 2, base, desc: descOf(it), withHidden: await rowHasHidden(it) })));
         if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
         const ai = await checksOf(j, it, c);
         if (!retryable({ ...it, status: 'ok' }, ai)) await settleImg(ai);   // 마지막이면 lg.com 원본도 확인
@@ -1660,7 +1686,7 @@ async function refetch(j, it, all) {
   await retrySlot(async () => {
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, out: it.outImgs, base, desc: descOf(it) })));
+      const c = await contentSlot(async () => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, out: it.outImgs, base, desc: descOf(it), withHidden: await rowHasHidden(it) })));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       await commitRender(j, all, c, await checksOf(j, it, c));
       for (const x of all) require('./slice-preview').ensure(x.imgs).catch(() => {});
@@ -1695,7 +1721,7 @@ async function redo(j, it, same = []) {
     catalog.invalidate();
     // 사람이 누른 다시 준비도 같은 줄에 (서버 전체 동시 실행 상한 — 띄우다 실패하지 않게)
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, base, desc: descOf(it) })));
+    const c = await contentSlot(async () => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, base, desc: descOf(it), withHidden: await rowHasHidden(it) })));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, [it, ...same], c, ai);
@@ -1773,9 +1799,9 @@ function missDeny(j, u) {
 async function missingAdd(j, row, x, who = {}) {
   const M = require('./shared/pdp-missing'), E = require('./edits');
   const no = missDeny(j, fixUnit(j, row)); if (no) return no;
-  const url = fixUnit(j, row)[0].url, dir = E.productDir(url); if (!dir) return { status: 404, error: 'product not crawled', code: 'not_crawled' };
+  const it0 = fixUnit(j, row)[0], url = it0.url, dir = E.productDir(url); if (!dir) return { status: 404, error: 'product not crawled', code: 'not_crawled' };
   // 빌더가 여는 것과 같은 HTML + 섹션 표시 (검토 화면의 문제 위치용)
-  const gen = E.getEdit(dir, j.channel) ? '' : E.clean((await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: false, reviewMap: true }, 5 * 60 * 1000)).html || '');   // 검토 화면에 보이는 그 PDP (contentFor check 와 같게 — 마켓플레이스마다 갈라지지 않는다)
+  const gen = E.getEdit(dir, j.channel) ? '' : E.clean((await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: false, reviewMap: true, ...((await rowHasHidden(it0)) ? { withHidden: true } : {}) }, 5 * 60 * 1000)).html || '');   // 검토 화면에 보이는 그 PDP (contentFor check 와 같게 — 마켓플레이스마다 갈라지지 않는다)
   return transact(j, async () => {
     const u = fixUnit(j, row), again = missDeny(j, u); if (again) return again;
     const ed = E.getEdit(dir, j.channel), from = ed ? ed.html : gen;
@@ -1861,7 +1887,7 @@ async function missRedo(j, u, k, who) {
     //   (늘 새로 그리니 주소만 달라져 내용이 같은데도 '다름'이 됐다). 실패 뒤 다시 시도만 새로
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: run.fresh, base, desc: descOf(it) }));
+      const c = await contentSlot(async () => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: run.fresh, base, desc: descOf(it), withHidden: await rowHasHidden(it) }));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       if (run.again) continue;
       const ai = await checksOf(j, it, c);
@@ -1971,10 +1997,12 @@ async function fixPdp(j, row) {
   await store.ensureProduct(it.slug, 3 * 60 * 1000);
   const dir = require('./edits').productDir(it.url);
   if (!dir) return { status: 404, error: 'product not crawled' };
-  const mirror = readJson(path.join(dir, 'mirror.json')), qa = readJson(path.join(dir, 'qa_report.json'));
+  const withHidden = await rowHasHidden(it), m0 = readJson(path.join(dir, 'mirror.json'));
+  const mirror = withHidden ? require('./lg-visibility').unhide(m0) : m0, qa = readJson(path.join(dir, 'qa_report.json'));
   const ed = require('./edits').getEdit(dir, j.channel);
-  const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee' }, 5 * 60 * 1000);
-  return { row: it.row, url: it.url, channel: j.channel, state, desc: await descNow(j, it), descRoom: await descRoom(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
+  const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee', ...(withHidden ? { withHidden } : {}) }, 5 * 60 * 1000);
+  const was = ed ? null : await drawnDoc(it).catch(() => null);
+  return { row: it.row, url: it.url, channel: j.channel, state, renew: !!was && cleanedUp(was, g.html), desc: await descNow(j, it), descRoom: await descRoom(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
 }
 // desc: 고친 설명 글 (평문, 2026-12-28) — 안 고쳤으면 없음. html 도 안 고쳤으면 없음 (글만 고칠 때 PDP 편집본을 만들지 않는다)
 function fixSave(j, row, html, by, org, desc) {
@@ -2015,7 +2043,7 @@ async function fixRedo(j, u, by, org, fresh = true) {
   const it = u[0];
   try {
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh, base, desc: descOf(it) }));
+    const c = await contentSlot(async () => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh, base, desc: descOf(it), withHidden: await rowHasHidden(it) }));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by, org } });

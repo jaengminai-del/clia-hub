@@ -48,6 +48,31 @@ class PdpSummary(BaseModel):
     conflicts: List[str] = Field(description="ข้อขัดแย้งของข้อมูลที่พบ (อยู่นอกเนื้อหาพร้อมคัดลอก) — ไม่มีให้เป็นรายการว่าง")
 
 
+# 설명 글에 넣지 않는 판매 안내 (2026-12-29 태국 — 리뷰어가 제품마다 지우던 줄): LG Subscribe · 할부 · 행사 · 직접 구매. PDP 그림은 pdp_clean 이 이미 뺀다
+#   줄이 판매 안내로 시작할 때만 (번호는 건너뜀) — 기능 줄에 「รายเดือน」(전기료) · 「Good …」(수상)이 섞여 있어도 지우지 않는다
+_PROMO_HEAD = re.compile(r"^[\s•\-]*(?:\d{1,2}[.)]?\s+)*(?:LG\s*Subscribe\b|Subscribe\b|วางแผนง่าย\s*ลดภาระทางการเงิน|(?:จ่าย|ผ่อน)(?:ชำระ)?(?:เป็น)?รายเดือน|"
+                         r"Good (?:Product|Price|Care)\s*(?:[:–—-]|$)|LG Birthday\b|มหกรรมลด|ซื้อโดยตรง)", re.I)
+_PROMO_NOTE = re.compile(r"\(\s*(?:LG\s*)?Subscribe\s*\)|[:–—]\s*(?:LG\s*)?Subscribe\b|[:–—]\s*ซื้อโดยตรง\s*$", re.I)
+
+
+def is_promo(line: str) -> bool:
+    return bool(_PROMO_HEAD.search(line or "") or _PROMO_NOTE.search(line or ""))
+
+
+PROMO_ASK = ("\n\nห้ามเขียนเนื้อหาโปรโมชันหรือวิธีซื้อ เช่น LG Subscribe การจ่ายหรือผ่อนรายเดือน Good Product / Good Price / Good Care "
+             "LG Birthday หรือการซื้อโดยตรง — เขียนเฉพาะคุณสมบัติของตัวสินค้า")
+
+
+def drop_promo(d: dict) -> dict:
+    """요약에서 판매 안내 줄만 뺀다. 뺀 뒤 너무 짧아지면(지시문 600자) 그대로 둔다 — 사람이 본다."""
+    out = dict(d, highlights=[h for h in d.get("highlights") or [] if not is_promo(h)],
+               product_info=[r for r in d.get("product_info") or [] if not is_promo(f"{r['label']}: {r['value']}")])
+    if len(out["highlights"]) == len(d.get("highlights") or []) and len(out["product_info"]) == len(d.get("product_info") or []):
+        return d
+    n = len(plain_text(out))
+    return dict(out, chars=n) if out["highlights"] and n > MIN_CHARS else d
+
+
 def model_code(url: str) -> str:
     seg = [x for x in url.split("/") if x][-1]
     return seg.upper()
@@ -139,7 +164,7 @@ def usp_list(mirror: dict) -> list:
                 dup["desc"] = (dup["desc"] + " " + desc).strip()
             continue
         out.append({"key": k, "title": title, "desc": desc})
-    return [{"title": u["title"], "desc": u["desc"]} for u in out]
+    return [{"title": u["title"], "desc": u["desc"]} for u in out if not is_promo(u["title"])]
 
 
 KF_DIRECT_USPS = 20   # USP 가 이보다 많으면 처음부터 Key features 로 (2,000자에 다 못 넣음)
@@ -159,7 +184,7 @@ def key_features(slug_dir: Path) -> list:
         out = []
         for x in re.findall(r"<li[^>]*>(.*?)</li>", m.group(1), re.S):
             t = re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", "", x))).strip()
-            if t and t not in out:
+            if t and t not in out and not is_promo(t):
                 out.append(t)
         if out:
             return out
@@ -272,7 +297,7 @@ def build_prompt(url: str, src: str, checked: str, max_chars: int = MAX_CHARS) -
             "ไม่ต้องใส่ลิงก์อ้างอิงหรือวันที่ในเนื้อหา — ระบบจะวางไว้นอกกรอบเอง\n\n"
             f"ข้อกำหนดความยาว: เนื้อหาพร้อมคัดลอกทั้งหมด (ชื่อสินค้า บทนำ จุดเด่นสินค้า และข้อมูลสินค้า รวมหัวข้อ) "
             f"ต้องยาวมากกว่า {MIN_CHARS} แต่ไม่เกิน {max_chars:,} ตัวอักษร และชื่อสินค้าไม่เกิน {NAME_MAX} ตัวอักษร "
-            "ให้เลือกเฉพาะจุดขายและข้อมูลที่สำคัญที่สุด")
+            "ให้เลือกเฉพาะจุดขายและข้อมูลที่สำคัญที่สุด" + PROMO_ASK)
 
 
 def body_chars(d: dict) -> int:
@@ -447,6 +472,7 @@ if __name__ == "__main__":
             if not url: raise ValueError("url required")
             d = generate(slug_dir, url, model)
             out.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        d = drop_promo(d)   # 예전에 만든 요약에도
         sys.stdout.write(json.dumps({**d, "html": to_html(d), "text": plain_text(d)}, ensure_ascii=False))
     except Exception as ex:
         sys.stdout.write(json.dumps({"error": str(ex)[:500]}, ensure_ascii=False))

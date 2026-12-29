@@ -357,6 +357,20 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   assert.equal(await own.locator('#rvDlP .opt[data-bu="IT"]').getAttribute('title'), 'Approval checklist');
   assert.deepEqual(await own.evaluate(() => { const b = document.getElementById('ckDl').getBoundingClientRect(), p = document.getElementById('rvDlP').getBoundingClientRect();
     return [b.top < 200, p.top >= b.bottom, Math.round(p.right) === Math.round(b.right), p.bottom <= innerHeight, document.getElementById('ckDl').getAttribute('aria-expanded')]; }), [true, true, true, true, 'true'], 'the menu opens under the button at the top of the screen');
+  // 왜 못 받는지 (2026-12-29): 메뉴 맨 위 · 잠긴 줄마다 이유 + 제품 보기, 목록 위에도 늘 보인다
+  assert.match(await own.locator('#rvDlP .rv-dlt').innerText(), /approved or removed/);
+  assert.deepEqual(await own.locator('#rvDlP .rv-dlw').allInnerTexts().then((a) => a.map((x) => x.replace(/\s+/g, ' ').trim())), ['Waiting for the approver to confirm the checklist', '1 change request to fix · 3 to approve Show products', '1 to approve Show products']);
+  assert.match(await own.locator('#rvDlN').innerText(), /^5 products are not decided yet/);
+  assert.deepEqual(await own.locator('#rvDlN button').allTextContents(), ['HS4', 'ES1']);
+  assert.equal(await rev.locator('#rvDlN').isHidden(), true, 'no download notice for an account that may not download');
+  await own.click('#rvDlP [data-see="HS"]');
+  assert.equal(await own.locator('#rvDlP').count(), 0);
+  assert.equal(await own.locator('#rv .rv-it:visible').count(), 4, 'exactly the products that keep HS locked');
+  assert.match(own.url(), /f=left.*bu=hs/);
+  await own.click('#rvF [data-f="left"]');   // 칩을 누르면 이 거르기를 끈다
+  await own.click('#rvNav [data-pick=""]');
+  assert.ok(await own.locator('#rv .rv-it:visible').count() > 5);
+  await menu(own);
   await own.locator('#rvDlP .opt[data-bu="HS"]').click({ force: true });   // 잠긴 BU 는 눌러도 아무 일 없음
   await own.locator('#rvDlP .opt[data-bu=""]').click({ force: true });
   assert.equal(await own.locator('#rvDlP').count(), 1);
