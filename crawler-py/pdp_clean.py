@@ -319,7 +319,7 @@ def drop_repeat_heads(sections: list, drawn=lambda s: True) -> list:
             continue
         if row(s) and s.get("heading") and last and head(s)[0] == last:
             s = dict(s, heading="")
-        elif out and s.get("media") and ls and not s.get("specs") and not disc(s) and lines(out[-1]) == ls and out[-1].get("media") and not s.get("disclaimers"):
+        elif out and s.get("media") and ls and not s.get("specs") and not disc(s) and lines(out[-1]) == ls and out[-1].get("media") and drawn(out[-1]) and not s.get("disclaimers"):
             s = dict(s, text="", text_roles=[])
         if disc(s) or s.get("specs"):
             last = ""

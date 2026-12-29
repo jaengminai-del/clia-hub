@@ -329,7 +329,10 @@ test('features hidden after the row was prepared stay in Fix and when it is prep
   const { a, ctl, fp, open, save } = await hiddenRow(t, drawn(FEAT)), disk = fs.readFileSync(fp, 'utf8');
   ctl.html = '<h2>Changed on lg.com</h2>';
   assert.equal((await open()).json.renew, false, 'other text is not a clean-up');
+  store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: '<p>Costs $100</p><p>Twice</p>' })));
   ctl.html = '<h2>Twice</h2>';
+  assert.equal((await open()).json.renew, false, 'a real price is not a stray sign');
+  store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: drawn(FEAT) })));
   const r = await open();
   assert.deepEqual(r.json.mirror.sections.map((x) => x.heading), ['Feature 1', 'Feature 2', 'Feature 3', 'All specs']);
   assert.equal(r.json.renew, true, 'the PDP in Review has lines the cleaned-up PDP no longer has');
@@ -399,7 +402,7 @@ test('the Thai summary leaves out how-to-buy lines, but never becomes too short'
   const good = ['AI DD: ' + 'ถนอมผ้า '.repeat(90), 'พื้นที่พักผ่อน เงียบ', 'บริการ LG ThinQ'], promo = ['01 วางแผนง่ายลดภาระทางการเงิน — ผ่อนรายเดือนด้วย LG Subscribe', 'Good Product: ครบเครื่อง', 'LG Birthday: มหกรรมลดครั้งยิ่งใหญ่ · 02 ขยายประกัน'];
   const d = { product_name: 'LG', intro: 'i', highlights: [good[0], promo[0], good[1], promo[1], promo[2], good[2]], product_info: [{ label: 'รุ่น', value: 'X' }] };
   assert.deepEqual(run(d).highlights, good);
-  const keep = ['ประหยัดค่าไฟที่จ่ายรายเดือน: Smart Inverter', 'AI DD ถนอมผ้า 18% พร้อมบริการผ่อนรายเดือน', 'รางวัล Good Product Design', 'Good Care for fabrics: ถนอมผ้า', 'แอป YouTube Subscribe ช่อง'];
+  const keep = ['จ่ายรายเดือนน้อยลงด้วย Inverter', 'ประหยัดค่าไฟที่จ่ายรายเดือน: Smart Inverter', 'AI DD ถนอมผ้า 18% พร้อมบริการผ่อนรายเดือน', 'รางวัล Good Product Design', 'Good Care for fabrics: ถนอมผ้า', 'แอป YouTube Subscribe ช่อง'];
   assert.deepEqual(run({ ...d, highlights: [...good, ...keep] }).highlights, [...good, ...keep]);
   const short = { ...d, highlights: ['AI DD', promo[0]] };
   assert.deepEqual(run(short), short);

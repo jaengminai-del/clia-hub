@@ -50,7 +50,7 @@ class PdpSummary(BaseModel):
 
 # 설명 글에 넣지 않는 판매 안내 (2026-12-29 태국 — 리뷰어가 제품마다 지우던 줄): LG Subscribe · 할부 · 행사 · 직접 구매. PDP 그림은 pdp_clean 이 이미 뺀다
 #   줄이 판매 안내로 시작할 때만 (번호는 건너뜀) — 기능 줄에 「รายเดือน」(전기료) · 「Good …」(수상)이 섞여 있어도 지우지 않는다
-_PROMO_HEAD = re.compile(r"^[\s•\-]*(?:\d{1,2}[.)]?\s+)*(?:LG\s*Subscribe\b|Subscribe\b|วางแผนง่าย\s*ลดภาระทางการเงิน|(?:จ่าย|ผ่อน)(?:ชำระ)?(?:เป็น)?รายเดือน|"
+_PROMO_HEAD = re.compile(r"^[\s•\-]*(?:\d{1,2}[.)]?\s+)*(?:LG\s*Subscribe\b|Subscribe\b|วางแผนง่าย\s*ลดภาระทางการเงิน|(?:จ่าย|ผ่อน)(?:ชำระ)?(?:เป็น)?รายเดือน(?!น้อย)|"
                          r"Good (?:Product|Price|Care)\s*(?:[:–—-]|$)|LG Birthday\b|มหกรรมลด|ซื้อโดยตรง)", re.I)
 _PROMO_NOTE = re.compile(r"\(\s*(?:LG\s*)?Subscribe\s*\)|[:–—]\s*(?:LG\s*)?Subscribe\b|[:–—]\s*ซื้อโดยตรง\s*$", re.I)
 

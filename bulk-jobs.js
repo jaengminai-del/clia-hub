@@ -639,7 +639,7 @@ async function rowHasHidden(it) {
 // Review 가 보여 준 PDP 의 글 줄 가운데 지금 그리면 없는 것이 있는가 — 자동 정리(반복 제목 · '$ ' 등, pdp_clean.py)가 고친 제품. Fix 에서 고칠 것 없이 Save 로 받는다.
 //   없어진 줄이 모두 반복이거나 '$' 찌꺼기일 때만 — lg.com 글 자체가 바뀐 것은 정리가 아니다
 const linesOf = (html) => { const m = new Map(); for (const l of String(html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<\/(?:p|h\d|td|th|li|div)>|<br[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').split('\n')) { const t = l.replace(/\s+/g, ' ').trim(); if (t) m.set(t, (m.get(t) || 0) + 1); } return m; };
-const cleanedUp = (was, now) => { const a = linesOf(was), b = linesOf(now); return a.size > 0 && b.size > 0 && (() => { const gone = [...a].filter(([t, n]) => (b.get(t) || 0) < n); return gone.length > 0 && gone.every(([t]) => b.has(t) || t.includes('$')); })(); };
+const cleanedUp = (was, now) => { const a = linesOf(was), b = linesOf(now); return a.size > 0 && b.size > 0 && (() => { const gone = [...a].filter(([t, n]) => (b.get(t) || 0) < n); return gone.length > 0 && gone.every(([t]) => b.has(t) || /^\$ +\S|\$X{2,}|^\$[0-9a-f]{3,4}$/.test(t) || t === 'ซื้อโดยตรง'); })(); };
 // 행의 PDP HTML (슬라이스를 그리는 그것) — 빌더 편집본이 있으면 그것, 없으면 크롤 데이터로. doc.json 채우기(slice-doc-backfill.js)도 같은 것을 쓴다
 async function pdpHtml(channel, url, opt = {}) {
   const listing = channel !== 'shopee' && !opt.check;
