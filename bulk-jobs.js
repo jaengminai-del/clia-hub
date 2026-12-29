@@ -308,7 +308,9 @@ const reviewWrites = new WeakSet();
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 // 스펙 비교 못 함(기준 없음)만 남은 스펙 행 — 시스템 상태 (2026-12-07). 예전 작업 기록(sys 표시 없음)도 같은 규칙으로
 const cmpOnly = x => x.k === 'spec' && !x.ok && !!x.unknown && (x.issues || []).every(i => i.unknown);
-const blocking = x => x.blocked && !x.ok && x.k !== 'n12' && !cmpOnly(x);   // 예전 작업 기록의 'Shopee 12장 차단'은 이제 막지 않는다
+// 스펙 표가 lg.com 과 다른 것은 알리기만 하고 승인 · 받기를 막지 않는다 — 사람이 보고 정한다 (2026-12-29 결정: 검토자가 고친 스펙 때문에 3개 제품을 승인할 수 없었다)
+const specWarn = x => x.k === 'spec' && !x.ok;
+const blocking = x => x.blocked && !x.ok && x.k !== 'n12' && !specWarn(x);   // 예전 작업 기록의 'Shopee 12장 차단'은 이제 막지 않는다
 const incompletePdp = it => it.unified !== true || !it.hash || !it.contentDigest ||
   (it.ai || []).some(blocking);
 // lg.com 에 내용이 없는 제품(empty): 엑셀 행은 그대로 두고 받기를 막지 않는다 (2026-11-28 결정)
@@ -347,6 +349,8 @@ function lgEmpty(slug) {
   const m = slug ? readJson(path.join(OUT_DIR(), slug, 'mirror.json')) : null;
   return !!(m && m._lg_hidden && !(m.sections || []).length);
 }
+// 스펙 때문에 막혀 있던 예전 기록은 결과 엑셀에 아직 없다 — 승인할 때 넣는다 (checkActionNow)
+const specLeftOut = (j, it) => it.status === 'ok' && !incompletePdp(it) && !j.resultRows?.[it.row] && (it.ai || []).some(x => specWarn(x) && x.blocked);
 const isCurrentRow = (j, it) => {
   const row = j.resultRows?.[it.row];
   return !!row && row.hash === it.hash && row.contentDigest === it.contentDigest;
@@ -465,8 +469,11 @@ function jobView(j) {
       ? { ...it, ai: it.ai.map(x => (cmpOnly(x) ? { ...x, sys: true, blocked: false, gaveUp: x.gaveUp || !it.retrying } : x)) } : it))   // 예전 기록의 스펙 '확인 못 함' → 시스템
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok && x.blocked)
       ? { ...it, ai: it.ai.map(x => (x.k === 'n12' ? { ...x, ok: true, blocked: false, cut: true } : x)) } : it))   // 예전 기록의 12장 차단은 정보로만
-    .map(it => {
+    .map(it => (specLeftOut(j, it) ? { ...it, check: it.check === 'ok' ? null : it.check, specLeft: true } : it))
+    .map(it => ((it.ai || []).some(x => specWarn(x) && x.blocked) ? { ...it, ai: it.ai.map(x => (specWarn(x) ? { ...x, blocked: false } : x)) } : it))
+    .map(({ specLeft, ...it }) => {
       if (!j.check || excluded(it) || it.status !== 'ok') return it;
+      if (specLeft) return it;
       if (!exportBlocked(it) && isCurrentRow(j, it)) {
         return it.check !== 'ok' || (it.checkedHash === it.hash && it.checkedChannel === j.channel &&
           it.checkedContentDigest === it.contentDigest && (!approvals.gateOn() || !pendingSlugs.has(it.slug))) ? it : { ...it, check: null };
@@ -1466,6 +1473,8 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       const back = its.filter(it => it.status === 'ok' && it.check === 'changes');
       // 주석은 '해결됨'으로 남긴다 (다시 열면 회색 마커)
       if (back.length) await commitRows(j, back.map(it => ({ it, apply: staged => { clearConfirmation(staged); if (staged.change) staged.change = { ...staged.change, resolvedAt: Date.now(), resolvedBy: String(by || '').slice(0, 120) }; } })));
+      const left = its.filter(it => included(it) && specLeftOut(j, it));
+      if (left.length) await commitRows(j, left.map(it => ({ it, apply: () => {} })));
       if (its.some(it => !included(it) || incompletePdp(it) || !isCurrentRow(j, it)) || !(await resultBytes(j))) {
         return { error: 'Review the actual Excel PDP before including this item', status: 409 };
       }
