@@ -2158,6 +2158,26 @@ function deliverBu(j, bu) {
     return { bytes: r.bytes, rows: units(rows.filter((it) => buOf(it) === bu)).length };   // rows: 고른 BU 의 제품 수 (Activity 한 줄 「Downloaded HS · N products」)
   });
 }
+/** 아직 정하지 않은 제품이 남았어도 담당자가 안내를 보고 확인했으면 내준다 (2026-12-29 장혁님 — 12-09 「승인이 다 끝나야 받기」 를 바꿈).
+ *  승인된 지금 내용만 채운다: bu 면 그 BU + 이미 끝난 BU, 없으면 전체. 승인 안 된 행은 올린 내용(이미 나간 행은 마지막으로 나간 내용) 그대로 → { bytes, rows, left } */
+function deliverConfirmed(j, bu) {
+  return transact(j, async () => {
+    if (j.status !== 'ready' || !j.check) return { status: 404, error: 'file not ready' };
+    if (skuConflict(j)) return { status: 409, error: 'SKU and PDP description must use different columns', code: 'sku_description_conflict' };
+    const st = buState(j), one = bu ? st.bus.find((x) => x.bu === bu) : st;
+    if (!one) return { status: 400, error: 'unknown BU', code: 'unknown_bu' };
+    const open = reviewLeft(j), done = new Set(st.bus.filter((x) => x.bu === bu || (!x.left && x.checked)).map((x) => x.bu));
+    const ready = units(j.items).filter((u) => !open(u) && (!bu || done.has(buOf(u[0])))).flat().filter((it) => approvedCurrent(j, it));
+    const mine = ready.filter((it) => !bu || buOf(it) === bu), rows = new Set(ready.map((it) => it.row));
+    if (!mine.length) return { status: 409, error: 'nothing approved yet', code: 'none_approved' };
+    const r = await fillOut(j, ready, (row) => rows.has(row));
+    if (r.error) return r;
+    if (ready.some((it) => !approvedCurrent(j, it))) return { status: 409, error: 'Some PDPs need review again', code: 'pdp_export_blocked' };   // 만드는 사이 바뀜
+    if (!(await r.commit())) return SENT_FAIL;
+    require('./archive').recordDelivery(j, r.bytes, [...rows]);
+    return { bytes: r.bytes, rows: units(mine).length, left: one.left };
+  });
+}
 
 // ── 확인 필요 ──
 function autoFrames(mirror) {
@@ -2546,7 +2566,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { imagesView, imagesSave, _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingMove, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { deliverConfirmed, imagesView, imagesSave, _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingMove, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlView = crawlView;   // 어드민 시스템 현황

@@ -829,7 +829,7 @@ test('Review counts leave out a product with no content on lg.com: tabs add up t
   assert.equal(await pg.locator('#rvTtl').textContent(), 'All12 left of 14');
   assert.deepEqual(await pg.locator('#rvNav .rv-d1 .rv-nl').allTextContents(), ['5 left', '6 left', '1 left']);
   assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '12 left');
-  assert.deepEqual(await menu(), [['All', '1/13 · 12 left', true], ['MS', '1/5 · 4 left', true], ['IT', '0/1 · 1 left', true], ['HS', '0/6 · 6 left', true], ['ES', '0/1 · 1 left', true]]);
+  assert.deepEqual(await menu(), [['All', '1/13 · 12 left', false], ['MS', '1/5 · 4 left', false], ['IT', '0/1 · 1 left', false], ['HS', '0/6 · 6 left', false], ['ES', '0/1 · 1 left', false]]);
 
   // HS 의 나머지를 모두 승인 → HS 는 다 끝났다 (내용 없는 제품이 「1 left」 로 붙잡지 않는다)
   assert.equal(await approve(`/refrigerators|washer|microwaves/.test(x.url)`), 200);
@@ -838,7 +838,7 @@ test('Review counts leave out a product with no content on lg.com: tabs add up t
   assert.deepEqual(await pg.locator('#rvNav .rv-d1').evaluateAll((rs) => rs.map((r) => [r.querySelector('.rv-nm').textContent, r.querySelector('.rv-nl').textContent, r.classList.contains('rv-done')])),
     [['MS', '5 left', false], ['HS', '✓', true], ['ES', '1 left', false]]);
   assert.equal(await pg.locator('#rvGo .rv-n').textContent(), '6 left');
-  assert.deepEqual(await menu(), [['All', '7/13 · 6 left', true], ['MS', '1/5 · 4 left', true], ['IT', '0/1 · 1 left', true], ['HS', '6/6', false], ['ES', '0/1 · 1 left', true]]);
+  assert.deepEqual(await menu(), [['All', '7/13 · 6 left', false], ['MS', '1/5 · 4 left', false], ['IT', '0/1 · 1 left', false], ['HS', '6/6', false], ['ES', '0/1 · 1 left', false]]);
   // 받기: HS 체크리스트 (그 BU 에서 사람이 정한 제품 7개 — 승인 6 + 삭제 1, 내용 없는 제품은 없다) → 확인 → 파일
   await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP');
   await pg.click('#rvDlP .opt[data-bu="HS"]');
@@ -847,8 +847,18 @@ test('Review counts leave out a product with no content on lg.com: tabs add up t
   for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
   const [hs] = await Promise.all([pg.waitForEvent('download'), pg.click('.rv-modal .clia-btn.primary')]);
   assert.equal(hs.suggestedFilename(), 'shopee-mass-update_HS.xlsx');
+  // 승인 권한이 있으면 받기 창에서 바로 승인하고 받는다 (2026-12-29): 남은 제품 → [Approve 1 and download all] → 그 BU 체크리스트 → 파일
+  await pg.click('#ckDl'); await pg.waitForSelector('#rvDlP');
+  await pg.click('#rvDlP .opt[data-bu="ES"]');
+  await pg.waitForSelector('.rv-modal .rv-dlm');
+  assert.deepEqual(await pg.locator('.rv-modal .xpb button').allTextContents(), ['Cancel', 'Approve 1 and download all']);
+  await pg.click('.rv-modal .clia-btn.primary');
+  await pg.waitForFunction(() => (document.getElementById('rvDlgT') || {}).textContent === 'ES · 1 product');
+  for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
+  const [es] = await Promise.all([pg.waitForEvent('download'), pg.click('.rv-modal .clia-btn.primary')]);
+  assert.equal(es.suggestedFilename(), 'shopee-mass-update_ES.xlsx');
 
-  // 나머지도 모두 승인 → 전체 받기: 남은 BU 체크리스트 셋 (HS 는 이미 확인) → Download 단계. 내용 없는 제품이 전체 받기를 막지 않는다
+  // 나머지도 모두 승인 → 전체 받기: 남은 BU 체크리스트 둘 (HS · ES 는 이미 확인) → Download 단계. 내용 없는 제품이 전체 받기를 막지 않는다
   assert.equal(await approve('true'), 200);
   await open();
   await pg.waitForSelector('#rvDone');
@@ -856,7 +866,7 @@ test('Review counts leave out a product with no content on lg.com: tabs add up t
   assert.equal(await pg.locator('#rvNav .rv-navhd .rv-big').textContent(), '14 / 14');
   assert.deepEqual(await menu(), [['All', '13/13', false], ['MS', '5/5', false], ['IT', '1/1', false], ['HS', '6/6', false], ['ES', '1/1', false]]);
   await pg.click('#rvDone');
-  for (const want of ['MS · 5 products', 'IT · 1 product', 'ES · 1 product']) {
+  for (const want of ['MS · 5 products', 'IT · 1 product']) {
     await pg.waitForFunction((w) => (document.getElementById('rvDlgT') || {}).textContent === w, want);
     for (const id of ['legal', 'typo', 'usp', 'model']) await pg.check(`.rv-modal input[data-ck="${id}"]`);
     await pg.click('.rv-modal .clia-btn.primary');

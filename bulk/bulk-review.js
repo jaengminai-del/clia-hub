@@ -10,7 +10,7 @@
 (function () {
   const TR = {
     en: { nProd: (n) => (n === 1 ? '1 product' : `${n} products`), signT: 'Sign in to review', signIn: 'Sign in', signUp: 'Create an account', pendT: 'Your account is waiting for approval', actT: 'Activity',
-      dlNote: (n) => `${n === 1 ? '1 product is' : `${n} products are`} not decided yet. These Excel files stay locked until every product is approved or removed:`, dlLockT: 'A locked file opens when every product in it is approved or removed.', dlChg: (n) => (n === 1 ? '1 change request to fix' : `${n} change requests to fix`), dlApr: (n) => `${n} to approve`, dlShow: 'Show products', dlCkl: 'Waiting for the approver to confirm the checklist', undec: 'Not decided', other: 'Other', stAll: 'All', stPending: 'Pending', stApproved: 'Approved', selfOk: 'Self-approved', stChanges: 'Changes requested', stRemoved: 'Removed',
+      dlNote: (n) => `${n === 1 ? '1 product is' : `${n} products are`} not approved yet. You can still download the Excel. These products keep their previous content:`, dlLockT: 'Not everything is approved yet. You can still download: only approved products are filled in.', dlAskT: (n) => (n === 1 ? '1 product is not approved yet' : `${n} products are not approved yet`), dlAskB: (n) => `${n === 1 ? '1 approved product is' : `${n} approved products are`} filled in. The products below keep their previous content in this Excel. You can download again after they are approved.`, dlOnly: (n) => `Download ${n} approved only`, dlAll: (n) => `Approve ${n} and download all`, dlNone: 'No product here is approved yet.', dlCkT: 'The approval checklist is not confirmed yet', dlChg: (n) => (n === 1 ? '1 change request to fix' : `${n} change requests to fix`), dlApr: (n) => `${n} to approve`, dlShow: 'Show products', dlCkl: 'Waiting for the approver to confirm the checklist', undec: 'Not decided', other: 'Other', stAll: 'All', stPending: 'Pending', stApproved: 'Approved', selfOk: 'Self-approved', stChanges: 'Changes requested', stRemoved: 'Removed',
       selAll: 'Select all', selN: (n) => `${n} selected`, approve: 'Approve', reqChanges: 'Request changes', rmAct: 'Remove', restore: 'Restore',
       share: 'Share', shareOff: 'Turn off link', makeLink: 'Create link', mailPh: 'name@lge.com', mailL: 'Email', send2: 'Send', sendNew: 'Send with new link', mailSent: (n) => `Sent to ${n} ${n === 1 ? 'person' : 'people'}`, mailOff: 'the previous link was turned off', mailFail: (n) => `Couldn’t send to ${n}`, mailBad: 'Check the email address', mailMax: 'Up to 10 people', mailLimit: 'Too many emails for this job. Try again later.', rmMail: (m) => `Remove ${m}`, copyB: 'Copy', expires: (d) => `Expires ${d}`, offQ: 'Turn off this link?', copied: 'Link copied', copiedNew: 'New link copied · the previous link no longer works', offDone: 'Link turned off',
       nameT: 'Your name', nameGo: 'Continue', chgT: 'Request changes', chgN: (n) => (n === 1 ? '1 product' : `${n} products`), reason: 'Reason', posL: (k, n) => `Image ${k} of ${n}`, send: 'Send request', cancel: 'Cancel',
@@ -19,7 +19,7 @@
       share_expired: 'This link has expired', share_revoked: 'This link was turned off', share_not_found: 'This link does not exist', share_rate_limited: 'Too many attempts. Try again later.',
       acts: { approve: 'Approved', request_changes: 'Changes requested', remove: 'Removed', restore: 'Undone', retry: 'Prepared again', reject: 'Rejected', reset: 'Reset' , upload: 'Uploaded', reattach: 'Attached a new file', edit: 'Edited', share: 'Shared a link', share_mail: 'Sent the link', download: 'Downloaded', fixed: 'Fixed', final_check: 'Review complete', hide: 'Hidden from Past uploads', unhide: 'Shown in Past uploads again' }, viaShare: 'Shared link', histT: 'History', noneF: 'No products match' },
     th: { nProd: (n) => `${n} รายการ`, signT: 'เข้าสู่ระบบเพื่อตรวจสอบ', signIn: 'เข้าสู่ระบบ', signUp: 'สร้างบัญชี', pendT: 'บัญชีของคุณกำลังรอการอนุมัติ', actT: 'กิจกรรม',
-      dlNote: (n) => `ยังไม่ได้ตัดสินใจ ${n} รายการ ไฟล์ Excel เหล่านี้จะถูกล็อกจนกว่าทุกรายการจะได้รับการอนุมัติหรือนำออก:`, dlLockT: 'ไฟล์ที่ล็อกจะเปิดเมื่อทุกรายการในไฟล์ได้รับการอนุมัติหรือนำออกแล้ว', dlChg: (n) => `คำขอแก้ไขที่ต้องแก้ ${n} รายการ`, dlApr: (n) => `รออนุมัติ ${n} รายการ`, dlShow: 'ดูรายการ', dlCkl: 'รอผู้อนุมัติยืนยันเช็กลิสต์', undec: 'ยังไม่ได้ตัดสินใจ', other: 'อื่นๆ', stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', selfOk: 'ผู้สร้างอนุมัติเอง', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว',
+      dlNote: (n) => `ยังไม่ได้อนุมัติ ${n} รายการ แต่ดาวน์โหลด Excel ได้ รายการเหล่านี้จะคงเนื้อหาเดิมไว้:`, dlLockT: 'ยังอนุมัติไม่ครบ แต่ดาวน์โหลดได้ โดยจะใส่เฉพาะรายการที่อนุมัติแล้ว', dlAskT: (n) => `ยังไม่ได้อนุมัติ ${n} รายการ`, dlAskB: (n) => `ไฟล์นี้จะใส่ ${n} รายการที่อนุมัติแล้ว ส่วนรายการด้านล่างจะคงเนื้อหาเดิมไว้ใน Excel เมื่ออนุมัติแล้วสามารถดาวน์โหลดใหม่ได้`, dlOnly: (n) => `ดาวน์โหลดเฉพาะที่อนุมัติแล้ว ${n} รายการ`, dlAll: (n) => `อนุมัติ ${n} รายการแล้วดาวน์โหลดทั้งหมด`, dlNone: 'ยังไม่มีรายการที่อนุมัติในไฟล์นี้', dlCkT: 'ยังไม่ได้ยืนยันเช็กลิสต์การอนุมัติ', dlChg: (n) => `คำขอแก้ไขที่ต้องแก้ ${n} รายการ`, dlApr: (n) => `รออนุมัติ ${n} รายการ`, dlShow: 'ดูรายการ', dlCkl: 'รอผู้อนุมัติยืนยันเช็กลิสต์', undec: 'ยังไม่ได้ตัดสินใจ', other: 'อื่นๆ', stAll: 'ทั้งหมด', stPending: 'รอดำเนินการ', stApproved: 'อนุมัติแล้ว', selfOk: 'ผู้สร้างอนุมัติเอง', stChanges: 'ขอแก้ไข', stRemoved: 'นำออกแล้ว',
       selAll: 'เลือกทั้งหมด', selN: (n) => `เลือก ${n} รายการ`, approve: 'อนุมัติ', reqChanges: 'ขอแก้ไข', rmAct: 'นำออก', restore: 'กู้คืน',
       share: 'แชร์', shareOff: 'ปิดลิงก์', makeLink: 'สร้างลิงก์', mailPh: 'name@lge.com', mailL: 'อีเมล', send2: 'ส่ง', sendNew: 'ส่งด้วยลิงก์ใหม่', mailSent: (n) => `ส่งถึง ${n} คนแล้ว`, mailOff: 'ลิงก์เดิมถูกปิดแล้ว', mailFail: (n) => `ส่งไม่สำเร็จ ${n} คน`, mailBad: 'โปรดตรวจสอบอีเมล', mailMax: 'สูงสุด 10 คน', mailLimit: 'ส่งอีเมลสำหรับงานนี้มากเกินไป โปรดลองใหม่ภายหลัง', rmMail: (m) => `ลบ ${m}`, copyB: 'คัดลอก', expires: (d) => `หมดอายุ ${d}`, offQ: 'ปิดลิงก์นี้ไหม?', copied: 'คัดลอกลิงก์แล้ว', copiedNew: 'คัดลอกลิงก์ใหม่แล้ว · ลิงก์เดิมใช้ไม่ได้แล้ว', offDone: 'ปิดลิงก์แล้ว',
       nameT: 'ชื่อของคุณ', nameGo: 'ดำเนินการต่อ', chgT: 'ขอแก้ไข', chgN: (n) => `${n} รายการ`, reason: 'เหตุผล', posL: (k, n) => `รูปที่ ${k} จาก ${n}`, send: 'ส่งคำขอ', cancel: 'ยกเลิก',
@@ -28,7 +28,7 @@
       share_expired: 'ลิงก์นี้หมดอายุแล้ว', share_revoked: 'ลิงก์นี้ถูกปิดแล้ว', share_not_found: 'ไม่พบลิงก์นี้', share_rate_limited: 'ลองหลายครั้งเกินไป โปรดลองใหม่ภายหลัง',
       acts: { approve: 'อนุมัติ', request_changes: 'ขอแก้ไข', remove: 'นำออก', restore: 'เลิกทำ', retry: 'เตรียมใหม่', reject: 'ไม่อนุมัติ', reset: 'รีเซ็ต' , upload: 'อัปโหลด', reattach: 'แนบไฟล์ใหม่', edit: 'แก้ไข', share: 'แชร์ลิงก์', share_mail: 'ส่งลิงก์', download: 'ดาวน์โหลด', fixed: 'แก้ไขแล้ว', final_check: 'ตรวจสอบเสร็จ', hide: 'ซ่อนจากอัปโหลดก่อนหน้า', unhide: 'แสดงในอัปโหลดก่อนหน้าอีกครั้ง' }, viaShare: 'ลิงก์ที่แชร์', histT: 'ประวัติ', noneF: 'ไม่มีสินค้าที่ตรงกัน' },
     ko: { nProd: (n) => `제품 ${n}개`, signT: '로그인하고 리뷰하기', signIn: '로그인', signUp: '계정 만들기', pendT: '계정 승인을 기다리고 있어요', actT: '활동',
-      dlNote: (n) => `아직 정하지 않은 제품이 ${n}개 있어요. 모두 승인하거나 삭제해야 이 엑셀을 받을 수 있어요:`, dlLockT: '잠긴 파일은 그 안의 제품을 모두 승인하거나 삭제하면 열려요.', dlChg: (n) => `고칠 수정 요청 ${n}개`, dlApr: (n) => `승인할 제품 ${n}개`, dlShow: '제품 보기', dlCkl: '승인자가 체크리스트를 확인해야 해요', undec: '아직 안 정함', other: '기타', stAll: '전체', stPending: '대기', stApproved: '승인', selfOk: '본인 승인', stChanges: '수정 요청', stRemoved: '삭제',
+      dlNote: (n) => `아직 승인 안 된 제품이 ${n}개 있어요. 엑셀은 지금도 받을 수 있고, 이 제품들은 이전 내용 그대로 들어가요:`, dlLockT: '아직 승인이 남았지만 받을 수 있어요. 승인된 제품만 새 내용으로 채워요.', dlAskT: (n) => `아직 승인 안 된 제품이 ${n}개 있어요`, dlAskB: (n) => `승인된 제품 ${n}개만 새 내용으로 채워요. 아래 제품은 엑셀에 이전 내용 그대로 둬요. 승인한 뒤 다시 받을 수 있어요.`, dlOnly: (n) => `승인된 ${n}개만 받기`, dlAll: (n) => `${n}개 승인하고 모두 받기`, dlNone: '아직 승인된 제품이 없어요.', dlCkT: '승인 체크리스트를 아직 확인하지 않았어요', dlChg: (n) => `고칠 수정 요청 ${n}개`, dlApr: (n) => `승인할 제품 ${n}개`, dlShow: '제품 보기', dlCkl: '승인자가 체크리스트를 확인해야 해요', undec: '아직 안 정함', other: '기타', stAll: '전체', stPending: '대기', stApproved: '승인', selfOk: '본인 승인', stChanges: '수정 요청', stRemoved: '삭제',
       selAll: '전체 선택', selN: (n) => `${n}개 선택`, approve: '승인', reqChanges: '수정 요청', rmAct: '삭제', restore: '되돌리기',
       share: '공유하기', shareOff: '링크 끄기', makeLink: '링크 만들기', mailPh: 'name@lge.com', mailL: '이메일', send2: '보내기', sendNew: '새 링크로 보내기', mailSent: (n) => `${n}명에게 보냈어요`, mailOff: '이전 링크는 꺼졌어요', mailFail: (n) => `${n}명에게 보내지 못했어요`, mailBad: '이메일 주소를 확인해 주세요', mailMax: '최대 10명까지', mailLimit: '이 작업의 메일 발송이 너무 많아요. 잠시 뒤에 다시 보내 주세요.', rmMail: (m) => `${m} 빼기`, copyB: '복사', expires: (d) => `${d}까지`, offQ: '이 링크를 끌까요?', copied: '링크를 복사했어요', copiedNew: '새 링크를 복사했어요 · 이전 링크는 이제 열리지 않아요', offDone: '링크를 껐어요',
       nameT: '이름', nameGo: '계속', chgT: '수정 요청', chgN: (n) => `제품 ${n}개`, reason: '사유', posL: (k, n) => `이미지 ${k} / ${n}`, send: '요청 보내기', cancel: '취소',
@@ -37,7 +37,7 @@
       share_expired: '링크가 만료됐어요', share_revoked: '링크가 꺼졌어요', share_not_found: '없는 링크예요', share_rate_limited: '시도가 너무 많아요. 잠시 뒤에 다시 열어 주세요.',
       acts: { approve: '승인', request_changes: '수정 요청', remove: '삭제', restore: '되돌림', retry: '다시 준비', reject: '반려', reset: '초기화' , upload: '업로드', reattach: '엑셀 다시 첨부', edit: '수정', share: '공유 링크 만듦', share_mail: '링크 메일 보냄', download: '다운로드', fixed: '고침', final_check: '리뷰 완료', hide: '지난 업로드에서 숨김', unhide: '지난 업로드에 다시 보이기' }, viaShare: '공유 링크', histT: '이력', noneF: '조건에 맞는 제품이 없어요' },
     de: { nProd: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), signT: 'Zum Prüfen anmelden', signIn: 'Anmelden', signUp: 'Konto erstellen', pendT: 'Ihr Konto wartet auf Freigabe', actT: 'Aktivität',
-      dlNote: (n) => `${n === 1 ? '1 Produkt ist' : `${n} Produkte sind`} noch nicht entschieden. Diese Excel-Dateien bleiben gesperrt, bis alle Produkte freigegeben oder entfernt sind:`, dlLockT: 'Eine gesperrte Datei öffnet sich, wenn alle Produkte darin freigegeben oder entfernt sind.', dlChg: (n) => (n === 1 ? '1 Änderung zu bearbeiten' : `${n} Änderungen zu bearbeiten`), dlApr: (n) => `${n} freizugeben`, dlShow: 'Produkte zeigen', dlCkl: 'Der Freigebende muss die Checkliste noch bestätigen', undec: 'Nicht entschieden', other: 'Andere', stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', selfOk: 'Selbst freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt',
+      dlNote: (n) => `${n === 1 ? '1 Produkt ist' : `${n} Produkte sind`} noch nicht freigegeben. Sie können die Excel-Datei trotzdem herunterladen. Diese Produkte behalten ihren bisherigen Inhalt:`, dlLockT: 'Noch nicht alles ist freigegeben. Der Download ist trotzdem möglich: Nur freigegebene Produkte werden ausgefüllt.', dlAskT: (n) => (n === 1 ? '1 Produkt ist noch nicht freigegeben' : `${n} Produkte sind noch nicht freigegeben`), dlAskB: (n) => `${n === 1 ? '1 freigegebenes Produkt wird' : `${n} freigegebene Produkte werden`} ausgefüllt. Die Produkte unten behalten in dieser Excel-Datei ihren bisherigen Inhalt. Nach der Freigabe können Sie erneut herunterladen.`, dlOnly: (n) => `Nur ${n} freigegebene herunterladen`, dlAll: (n) => `${n} freigeben und alles herunterladen`, dlNone: 'Hier ist noch kein Produkt freigegeben.', dlCkT: 'Die Freigabe-Checkliste ist noch nicht bestätigt', dlChg: (n) => (n === 1 ? '1 Änderung zu bearbeiten' : `${n} Änderungen zu bearbeiten`), dlApr: (n) => `${n} freizugeben`, dlShow: 'Produkte zeigen', dlCkl: 'Der Freigebende muss die Checkliste noch bestätigen', undec: 'Nicht entschieden', other: 'Andere', stAll: 'Alle', stPending: 'Offen', stApproved: 'Freigegeben', selfOk: 'Selbst freigegeben', stChanges: 'Änderung angefragt', stRemoved: 'Entfernt',
       selAll: 'Alle auswählen', selN: (n) => `${n} ausgewählt`, approve: 'Freigeben', reqChanges: 'Änderung anfragen', rmAct: 'Entfernen', restore: 'Wiederherstellen',
       share: 'Teilen', shareOff: 'Link deaktivieren', makeLink: 'Link erstellen', mailPh: 'name@lge.com', mailL: 'E-Mail', send2: 'Senden', sendNew: 'Mit neuem Link senden', mailSent: (n) => (n === 1 ? 'An 1 Person gesendet' : `An ${n} Personen gesendet`), mailOff: 'der alte Link wurde deaktiviert', mailFail: (n) => `An ${n} nicht gesendet`, mailBad: 'Bitte E-Mail-Adresse prüfen', mailMax: 'Höchstens 10 Personen', mailLimit: 'Zu viele E-Mails für diesen Auftrag. Bitte später erneut senden.', rmMail: (m) => `${m} entfernen`, copyB: 'Kopieren', expires: (d) => `Gültig bis ${d}`, offQ: 'Diesen Link deaktivieren?', copied: 'Link kopiert', copiedNew: 'Neuer Link kopiert · der alte Link funktioniert nicht mehr', offDone: 'Link deaktiviert',
       nameT: 'Ihr Name', nameGo: 'Weiter', chgT: 'Änderung anfragen', chgN: (n) => (n === 1 ? '1 Produkt' : `${n} Produkte`), reason: 'Grund', posL: (k, n) => `Bild ${k} von ${n}`, send: 'Anfrage senden', cancel: 'Abbrechen',
@@ -46,7 +46,7 @@
       share_expired: 'Dieser Link ist abgelaufen', share_revoked: 'Dieser Link wurde deaktiviert', share_not_found: 'Diesen Link gibt es nicht', share_rate_limited: 'Zu viele Versuche. Bitte später erneut öffnen.',
       acts: { approve: 'Freigegeben', request_changes: 'Änderung angefragt', remove: 'Entfernt', restore: 'Rückgängig gemacht', retry: 'Neu vorbereitet', reject: 'Abgelehnt', reset: 'Zurückgesetzt' , upload: 'Hochgeladen', reattach: 'Neue Datei angehängt', edit: 'Bearbeitet', share: 'Link geteilt', share_mail: 'Link gesendet', download: 'Heruntergeladen', fixed: 'Korrigiert', final_check: 'Prüfung abgeschlossen', hide: 'In früheren Uploads ausgeblendet', unhide: 'In früheren Uploads wieder eingeblendet' }, viaShare: 'Geteilter Link', histT: 'Verlauf', noneF: 'Keine passenden Produkte' },
     ar: { nProd: (n) => `${n} منتجات`, signT: 'سجّل الدخول للمراجعة', signIn: 'تسجيل الدخول', signUp: 'إنشاء حساب', pendT: 'حسابك بانتظار الموافقة', actT: 'النشاط',
-      dlNote: (n) => `لم يُحسم أمر ${n} من المنتجات بعد. تبقى ملفات Excel هذه مقفلة حتى يُعتمد كل منتج أو يُزال:`, dlLockT: 'يُفتح الملف المقفل عند اعتماد كل منتج فيه أو إزالته.', dlChg: (n) => `طلبات تعديل للإصلاح: ${n}`, dlApr: (n) => `بانتظار الاعتماد: ${n}`, dlShow: 'عرض المنتجات', dlCkl: 'بانتظار تأكيد المعتمِد لقائمة التحقق', undec: 'لم يُحسم', other: 'أخرى', stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', selfOk: 'اعتماد ذاتي', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة',
+      dlNote: (n) => `لم يُعتمد ${n} من المنتجات بعد. لا يزال بإمكانك تنزيل ملف Excel، وتحتفظ هذه المنتجات بمحتواها السابق:`, dlLockT: 'لم يكتمل الاعتماد بعد. يمكنك التنزيل الآن، وتُملأ المنتجات المعتمدة فقط.', dlAskT: (n) => `منتجات لم تُعتمد بعد: ${n}`, dlAskB: (n) => `عدد المنتجات المعتمدة التي ستُملأ: ${n}. تحتفظ المنتجات أدناه بمحتواها السابق في ملف Excel هذا. يمكنك التنزيل مرة أخرى بعد اعتمادها.`, dlOnly: (n) => `تنزيل المعتمد فقط (${n})`, dlAll: (n) => `اعتماد ${n} وتنزيل الكل`, dlNone: 'لا يوجد منتج معتمد هنا بعد.', dlCkT: 'لم تُؤكَّد قائمة التحقق من الاعتماد بعد', dlChg: (n) => `طلبات تعديل للإصلاح: ${n}`, dlApr: (n) => `بانتظار الاعتماد: ${n}`, dlShow: 'عرض المنتجات', dlCkl: 'بانتظار تأكيد المعتمِد لقائمة التحقق', undec: 'لم يُحسم', other: 'أخرى', stAll: 'الكل', stPending: 'قيد الانتظار', stApproved: 'معتمد', selfOk: 'اعتماد ذاتي', stChanges: 'طُلب تعديل', stRemoved: 'تمت الإزالة',
       selAll: 'تحديد الكل', selN: (n) => `تم تحديد ${n}`, approve: 'اعتماد', reqChanges: 'طلب تعديل', rmAct: 'إزالة', restore: 'استعادة',
       share: 'مشاركة', shareOff: 'إيقاف الرابط', makeLink: 'إنشاء رابط', mailPh: 'name@lge.com', mailL: 'البريد الإلكتروني', send2: 'إرسال', sendNew: 'إرسال برابط جديد', mailSent: (n) => `تم الإرسال إلى ${n}`, mailOff: 'تم إيقاف الرابط السابق', mailFail: (n) => `تعذّر الإرسال إلى ${n}`, mailBad: 'تحقق من عنوان البريد الإلكتروني', mailMax: '10 أشخاص كحد أقصى', mailLimit: 'رسائل كثيرة جدًا لهذه المهمة. حاول لاحقًا.', rmMail: (m) => `إزالة ${m}`, copyB: 'نسخ', expires: (d) => `ينتهي في ${d}`, offQ: 'إيقاف هذا الرابط؟', copied: 'تم نسخ الرابط', copiedNew: 'تم نسخ رابط جديد · الرابط السابق لم يعد يعمل', offDone: 'تم إيقاف الرابط',
       nameT: 'اسمك', nameGo: 'متابعة', chgT: 'طلب تعديل', chgN: (n) => `${n} منتج`, reason: 'السبب', posL: (k, n) => `الصورة ${k} من ${n}`, send: 'إرسال الطلب', cancel: 'إلغاء',
@@ -328,7 +328,7 @@
     const l = p.querySelector('#rvActL'); if (!l) return;
     l.innerHTML = evs.length ? groupActs(evs).map((x, i) => {
       const many = x.models.length > 1, what = x.action === 'final_check' && x.bu ? ctx(core.L).checked(`${x.bu} · ${T.nProd(x.n || 0)}`)
-        : x.action === 'download' && x.bu ? `${T.acts.download} ${x.bu} · ${T.nProd(x.n || 0)}` : T.acts[x.action] || x.action;   // BU 별 받기: 「Downloaded HS · 3 products」
+        : x.action === 'download' && (x.bu || x.n) ? `${[T.acts.download, x.bu].filter(Boolean).join(' ')} · ${T.nProd(x.n || 0)}${x.left ? ' · ' + T.leftN(x.left) : ''}` : T.acts[x.action] || x.action;   // BU 별 받기: 「Downloaded HS · 3 products」
       return `<li><span>${many ? `<button class="rv-ag" type="button" aria-expanded="false" aria-controls="rvAg${i}" aria-label="${e(what)}">▸</button>` : ''}<span class="rv-ha rv-a-${e(x.action)}">${e(what)}</span>
         <span class="rv-hm">${e(many ? T.nProd(x.models.length) : x.models[0] || '')}</span></span>
         <span class="rv-hm">${e([x.by || '—', x.org, fmt.format(new Date(x.at))].filter(Boolean).join(' · '))}</span>
@@ -441,13 +441,14 @@
   // ── 받기 메뉴 (BU 별 받기, 2026-12-10 장혁님 요청 — BU 마다 승인자 · 제작자가 다르다) ──
   //   받기 버튼 하나 → All · 이 작업에 있는 BU. 한 BU 의 제품이 모두 끝나면(승인 · 빼기) 그 BU 만 받는다 — 아직이면 그 BU 체크리스트를 먼저 묻는다.
   //   줄마다 숫자만 (장혁님 12-10): 승인된 수 / 뺀 것을 뺀 전체, 남은 것이 있으면 · 남은 수 — 「HS 3/9 · 6 left」, 끝난 BU 는 「5/5」. 남은 수 = 승인도 빼기도 안 된 제품 (수정 요청 포함).
-  //   안 끝난 것은 흐리게. All 은 지금처럼 전부 끝났을 때만. 숫자 · 잠김은 서버가 준다 (job.check.dl · dlLock) — 서버도 받을 때 다시 본다 (409).
+  //   승인이 남은 파일도 받는다 (2026-12-29 장혁님): 남은 제품을 보여 주고 고르게 한다 — 승인하고 모두 받기 · 승인된 것만 받기(confirm=1). 승인된 것도 승인할 권한도 없을 때만 흐리게.
+  //   숫자 · 남은 것은 서버가 준다 (job.check.dl · dlLock) — 확인 없이 부르면 서버는 409.
   //   파일에는 받는 시점에 끝난 BU 가 모두 채워진다 (bulk-jobs.js deliverBu) — 파일 이름 · Activity 는 고른 BU.
   //   작업 화면(Review 윗줄 · Download 단계)과 공유 링크 화면이 같은 메뉴 (공유 링크는 엑셀을 받을 수 있는 계정일 때만 — job.dl).
   //   모양은 공용 .ddpop · .opt (clia-ui.css), 자리는 Activity 팝오버처럼 버튼 아래에 화면이 잡는다
-  const dlState = () => { const C = window.BulkCheck && K().ctx(), d = C && C.job && C.job.check && C.job.check.dl; return d && d.bus.length && (C.share ? C.job.dl : can('bulk.download')) ? d : null; };
+  const dlState = () => { const C = window.BulkCheck && K().ctx(), d = C && C.job && C.job.check && C.job.check.dl; return d && (d.bus.length || !C.job.file) && (C.share ? C.job.dl : can('bulk.download')) ? d : null; };
   const dlButton = (core, pri) => (dlState() ? `<button class="dk-act${pri ? ' pri' : ''}" id="ckDl" type="button" aria-haspopup="menu" aria-expanded="false">${core.esc(K().ctx().T.dl)}</button>` : '');
-  /** 아직 잠긴 파일마다 하나: { ch, bu, n 남은 수, chg 고칠 수정 요청, apr 승인할 것 } */
+  /** 승인이 남은 파일마다 하나: { ch, bu, n 남은 수, chg 고칠 수정 요청, apr 승인할 것 } */
   function dlLocked() {
     const C = K().ctx(), one = (x, ch) => {
       const bus = x.bus.filter((y) => y.left).map((y) => [y.bu, y.left]), more = x.left - bus.reduce((a, y) => a + y[1], 0);
@@ -457,7 +458,7 @@
       }); };
     return C.job.group ? C.job.channels.flatMap((c) => { const x = ((C.job.parts[c] || {}).check || {}).dl; return x ? one(x, c) : []; }) : dlState() ? one(dlState()) : [];
   }
-  /** 받기를 막는 제품만 Review 목록에 */
+  /** 아직 승인 안 된 제품만 Review 목록에 */
   function showLeft(core, ch, bu) {
     const st = { f: 'left' + (ch ? '-' + ch : '') + (bu ? '' : '-nobu'), bu: bu ? bu.toLowerCase() : null, grp: null, mk: null, ai: null, tag: null, q: null };
     if (L && L.alive && L.show) return L.show(st);
@@ -477,10 +478,10 @@
     await k.refresh(core);   // 다른 사람이 방금 끝낸 BU 도 보이게
     const C = k.ctx(), d = dlState();
     if (!d || !b.isConnected || b.getAttribute('aria-expanded') !== 'true') { b.setAttribute('aria-expanded', 'false'); return; }
-    // 체크리스트 확인 전인 줄: 승인 권한이 있으면 누를 때 묻고, 없으면 꺼 둔다 (저장할 수 없는 체크리스트를 띄우지 않는다 — 승인자가 확인하면 켜진다)
+    // 체크리스트 확인 전인 줄: 승인 권한이 있으면 누를 때 체크리스트를, 없으면 안내를 보여 주고 확인만 받는다
     const ap = can('review.approve'), ckT = ctx(core.L).title, ckAll = ap || !ckOpen();
-    const opt = (bu, label, on, x, ck, ch) => `<button class="opt" type="button" role="menuitem"${ch ? ` data-ch="${ch}"` : ''} data-bu="${e(bu)}"${on && ck ? '' : ' disabled'}${on && !ck ? ` title="${e(ckT)}"` : ''}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>${why(bu, on, x, ck, ch)}`;
-    // 잠긴 줄 아래: 왜 잠겼는지 + 그 제품 보기 (2026-12-29 장혁님 — 흐리게만 보여 왜 못 받는지 몰랐다). All 은 BU 줄이 없을 때만
+    const opt = (bu, label, on, x, ck, ch) => `<button class="opt" type="button" role="menuitem"${ch ? ` data-ch="${ch}"` : ''} data-bu="${e(bu)}"${x.ok || (on && ck) || (ap && x.left) ? '' : ' disabled'}${on && !ck ? ` title="${e(ckT)}"` : ''}>${e(label)}<span class="n">${e(`${x.ok}/${x.ok + x.left}${x.left ? ' · ' + T.leftN(x.left) : ''}`)}</span></button>${why(bu, on, x, ck, ch)}`;
+    // 줄 아래: 무엇이 남았는지 + 그 제품 보기 (2026-12-29 장혁님). All 은 BU 줄이 없을 때만
     const lk = dlLocked(), why = (bu, on, x, ck, ch) => {
       if (on) return ck || !bu ? '' : `<p class="rv-dlw">${e(T.dlCkl)}</p>`;
       const a = lk.find((y) => y.ch === (ch || '') && y.bu === bu) || (x.bus && x.bus.length < 2 && lk.find((y) => y.ch === (ch || ''))); if (!a) return '';
@@ -497,12 +498,35 @@
     p.onclick = (ev) => { const w = ev.target.closest('[data-see]'); if (w) { closeDl(); showLeft(core, w.dataset.sch, w.dataset.see); return; } const o = ev.target.closest('.opt'); if (o && !o.disabled) { closeDl(); pickDl(core, o.dataset.bu, o.dataset.ch); } };
     const f = p.querySelector('.opt:not(:disabled)'); if (f) f.focus();
   }
-  async function pickDl(core, bu, ch) {
+  /** 승인이 남은 채 받기 (2026-12-29 장혁님): 남은 제품과 상태를 보여 주고 고르게 한다 — 'ok' 승인하고 모두 받기 (승인 권한이 있을 때) · 'part' 승인된 것만 받기 · 그 밖은 취소 */
+  async function askPart(core, bu, ch, x, unck, note) {
+    const C = K().ctx(), T = tr(core.L), e = core.esc, us = leftUnits(bu, ch), n = note ? 0 : okRows(us, ch).units;
+    const li = us.map((u) => { const a = chRows(u, ch), s = stateOf(a); return `<li><b>${e(u[0].model || u[0].title || '')}</b><span>${e(s === 'changes' && !fixedU(a) ? T.stChanges : T.stPending)}</span></li>`; }).join('');
+    return dialog(core, { title: x.left ? T.dlAskT(x.left) : unck ? T.dlCkT : T.dlLockT,
+      body: `${note ? `<p class="rgb clia-err">${e(note)}</p>` : ''}${x.left ? `<p class="rgb">${e(x.ok ? T.dlAskB(x.ok) : T.dlNone)}</p>` : ''}${x.left && unck ? `<p class="rgb">${e(T.dlCkT)}</p>` : ''}${li ? `<ul class="rv-dlm">${li}</ul>` : ''}`,
+      buttons: [{ label: T.cancel, value: false }, ...(n ? [{ label: T.dlAll(n), pri: !x.ok, value: 'ok' }] : []), ...(x.ok ? [{ label: x.left ? T.dlOnly(x.ok) : T.dlGo, pri: true, value: 'part' }] : [])] });
+  }
+  const leftUnits = (bu, ch) => K().ctx().units.filter((u) => (!bu || buOfDl(u) === bu) && undecided(u, ch));
+  /** 여기서 승인할 수 있는 행 (준비 중 · 막는 문제가 있는 행은 뺀다) */
+  const okRows = (us, ch) => { const a = can('review.approve') ? us.map((u) => chRows(u, ch)).filter((v) => v.length && v.every(K().okRow)) : []; return { units: a.length, rows: a.flat() }; };
+  async function pickDl(core, bu, ch, note) {
     const k = K(), C = k.ctx(), dl0 = ch ? (C.job.parts[ch].check || {}).dl : dlState(), x = bu && ((dl0 || {}).bus || []).find((y) => y.bu === bu);
-    if (bu ? !x || (!x.checked && (!can('review.approve') || !(await finalChecklist(core, bu, x.n)))) : !(await guardDownload(core, ch))) return;
-    const q = new URLSearchParams({ ...(ch ? { channel: ch } : {}), ...(bu ? { bu } : {}) }).toString();
+    const y = bu ? x : dl0, unck = y && (bu ? !y.checked : y.bus.some((z) => !z.checked)) && !can('review.approve');
+    const part = !!y && !!(y.left || unck || (!bu && (ch ? C.job.parts[ch] : C.job).dlLock));
+    if (part) {
+      const how = await askPart(core, bu, ch, y, unck, note);
+      if (how === 'ok') {   // 승인 (누가 · 언제는 다른 승인과 같은 기록) → 다시: 다 끝났으면 체크리스트 · 받기, 남았으면 (먼저 열어 봐야 하는 제품 등) 왜인지와 함께 다시 고르게
+        if (C.share && !(await askName(core))) return;
+        const did = await k.act(core, okRows(leftUnits(bu, ch), ch).rows, 'ok', { override: true });
+        if (L && L.alive && L.paint) L.paint();
+        const n = leftUnits(bu, ch).length, why = (document.getElementById('ckGo') || {}).textContent || '';
+        return pickDl(core, bu, ch, did === true ? (n && grp() ? UT().openFirst(n) : n ? tr(core.L).dlAskT(n) : '') : why || C.T.err);
+      }
+      if (how !== 'part') return;
+    } else if (bu ? !x || (!x.checked && !(await finalChecklist(core, bu, x.n))) : !(await guardDownload(core, ch))) return;
+    const q = new URLSearchParams({ ...(ch ? { channel: ch } : {}), ...(bu ? { bu } : {}), ...(part ? { confirm: '1' } : {}) }).toString();
     const a = document.createElement('a'); a.href = `${C.api}/file${q ? '?' + q : ''}`; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
-    if (!bu && !ch && !C.share && L && L.alive) { L.alive = false; C.push = true; k.finishView(core, false); }   // 전체를 받았으면 Review 를 끝낸 것 — [Review complete] 와 같은 다음 화면
+    if (!part && !bu && !ch && !C.share && L && L.alive) { L.alive = false; C.push = true; k.finishView(core, false); }   // 전체를 받았으면 Review 를 끝낸 것 — [Review complete] 와 같은 다음 화면
   }
   document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('#ckDl[aria-haspopup]'); if (b) { if (document.getElementById('rvDlP')) closeDl(); else if (b.getAttribute('aria-expanded') !== 'true') openDl(b); } });
 
@@ -681,7 +705,7 @@
       const noN = C2.units.filter((u) => stateOf(u) === 'none' && !k.sysHold(u)).length;
       const sl = byId('rvSys'), st = live ? '' : [prepN ? C2.T.prepN(prepN) : '', sysN ? C2.T.sysN(sysN) : '', noN ? C2.T.noneN(noN) : '', ...(grp() ? C2.job.channels.filter((c) => !['ready', 'running', 'queued'].includes(C2.job.parts[c].status)).map((c) => UT().partFail(UU().NAME[c], C2.job.parts[c].errorSys ? C2.T.sysL : C2.job.parts[c].error || C2.job.parts[c].status)) : [])].filter(Boolean).join(' · ');
       if (sl.textContent !== st) sl.textContent = st;
-      // 못 받는 엑셀 안내 (2026-12-29 장혁님): 무엇이 왜 잠겼는지 늘 보이게 — 누르면 그 제품만. 승인이 하나라도 있고 받을 수 있는 계정일 때 (처음 리뷰할 때는 없다)
+      // 승인이 남은 엑셀 안내 (2026-12-29 장혁님): 무엇이 남았는지 늘 보이게 — 누르면 그 제품만. 승인이 하나라도 있고 받을 수 있는 계정일 때 (처음 리뷰할 때는 없다)
       const dn = byId('rvDlN'), lk = C2.job.status === 'ready' && !k.running() && counts0.a && dlState() ? dlLocked() : [];
       const dh = lk.length ? `<span>${e(T.dlNote(counts0.left))}</span>` + lk.map((x) => `<button type="button" data-see="${e(x.bu)}" data-sch="${e(x.ch)}"${x.off ? ' disabled' : ''} aria-pressed="${F2.f === 'left' + (x.ch ? '-' + x.ch : '') + (x.bu ? '' : '-nobu') && (BulkNav.read().bu || '') === x.bu.toLowerCase()}">${e([x.ch ? UU().NAME[x.ch] : '', x.bu || T.other].filter(Boolean).join(' '))}<b>${x.n}</b></button>`).join('') : '';
       if (dn._h !== dh) { dn._h = dh; dn.innerHTML = dh; dn.hidden = !dh; }

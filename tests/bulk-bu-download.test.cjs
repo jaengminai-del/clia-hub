@@ -155,6 +155,27 @@ test('one finished BU downloads on its own; unfinished BUs and All stay locked',
   assert.equal(jobs._summarize(j).state === 'got', false);
 });
 
+test('with products still to approve, a confirmed download fills only what is approved and says so in Activity', async (t) => {
+  const { j, src } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
+  const file = async (q) => { const r = await get(`${api}/file${q}`); return r.status === 200 ? Buffer.from(await r.arrayBuffer()) : [r.status, (await r.json()).code]; };
+  assert.deepEqual(await file('?confirm=1'), [409, 'none_approved']);
+  await approve(j, [6, 8]);
+  assert.deepEqual(await file('?bu=HS'), [409, 'bu_not_done'], 'not without the confirmation');
+  assert.deepEqual(await file('?bu=ES&confirm=1'), [409, 'none_approved']);
+  assert.deepEqual(await file('?bu=IT&confirm=1'), [400, 'unknown_bu']);
+  assert.deepEqual(await diff(src, await file('?bu=HS&confirm=1')), ['Template!C8'], 'only the approved rows of that BU');
+  const all = await file('?confirm=1');
+  assert.deepEqual(await diff(src, all), ['Template!C6', 'Template!C8']);
+  assert.deepEqual(await structure(all), await structure(src));
+  // 나간 뒤 다시 수정 요청된 행은 마지막으로 나간 내용 그대로
+  assert.equal((await jobs.checkAction(j, [8], 'changes', 'Somchai', false, seen(j), { comment: 'x' })).ok, true);
+  await rewrite(j, 8, 'NOT APPROVED');
+  assert.equal((await cells(await file('?confirm=1')))['Template!C8'], pdp(8));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual((await reviewLog.forJob(j.id)).filter((x) => x.action === 'download').map((x) => [x.bu || '', x.n, x.left]).sort(), [['', 1, 5], ['', 2, 4], ['HS', 1, 1]].sort());
+  assert.equal(j.downloadedAt, undefined, 'a partial file is not the finished download');
+});
+
 test('BU file keeps the full workbook: removed rows and other BUs stay as uploaded, and matches the full file row for row', async (t) => {
   const { j, src } = await fixture(t), base = await serve(t), api = `${base}/api/v1/bulk/jobs/${j.id}`;
   const file = async (q) => { const r = await get(`${api}/file${q}`); assert.equal(r.status, 200, q); return [Buffer.from(await r.arrayBuffer()), nameOf(r)]; };
