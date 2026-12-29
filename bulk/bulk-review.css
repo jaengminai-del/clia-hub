@@ -523,6 +523,6 @@ body.dk-popped #dk > .ms-c { width: 236px !important; }
 .pt-sub button.on { background: var(--clia-gray-900, #111); border-color: var(--clia-gray-900, #111); color: #fff; font-weight: 600; cursor: default; }
 .pt-sub em { font-style: normal; font-size: 10px; font-weight: 700; background: #E9473D; color: #fff; border-radius: 4px; padding: 1px 4px; margin-left: 4px; }
 .rv-dlm { list-style: none; margin: 8px 0 0; padding: 0; max-height: 240px; overflow-y: auto; border: 1px solid var(--clia-gray-200); border-radius: 8px; }
-.rv-dlm li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 14px; } .rv-dlm li + li { border-top: 1px solid var(--clia-gray-200); }
-.rv-dlm b { overflow-wrap: anywhere; } .rv-dlm span { flex: none; color: var(--clia-gray-700); }
+.rv-dlm li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 8px 12px; font-size: 14px; } .rv-dlm li + li { border-top: 1px solid var(--clia-gray-200); }
+.rv-dlm b { overflow-wrap: anywhere; } .rv-dlm q { flex-basis: 100%; font-size: 13px; color: var(--clia-gray-700); overflow-wrap: anywhere; } .rv-dlm span { flex: none; color: var(--clia-gray-700); }
 .rv-modal .xpb { flex-wrap: wrap; }

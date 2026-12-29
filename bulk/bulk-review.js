@@ -328,7 +328,7 @@
     const l = p.querySelector('#rvActL'); if (!l) return;
     l.innerHTML = evs.length ? groupActs(evs).map((x, i) => {
       const many = x.models.length > 1, what = x.action === 'final_check' && x.bu ? ctx(core.L).checked(`${x.bu} · ${T.nProd(x.n || 0)}`)
-        : x.action === 'download' && (x.bu || x.n) ? `${[T.acts.download, x.bu].filter(Boolean).join(' ')} · ${T.nProd(x.n || 0)}${x.left ? ' · ' + T.leftN(x.left) : ''}` : T.acts[x.action] || x.action;   // BU 별 받기: 「Downloaded HS · 3 products」
+        : x.action === 'download' && (x.bu || x.n || x.unchecked) ? `${[T.acts.download, x.bu].filter(Boolean).join(' ')}${x.bu || x.n ? ' · ' + T.nProd(x.n || 0) : ''}${x.left ? ' · ' + T.leftN(x.left) : ''}${x.unchecked ? ' · ' + T.dlCkT : ''}` : T.acts[x.action] || x.action;   // BU 별 받기: 「Downloaded HS · 3 products」
       return `<li><span>${many ? `<button class="rv-ag" type="button" aria-expanded="false" aria-controls="rvAg${i}" aria-label="${e(what)}">▸</button>` : ''}<span class="rv-ha rv-a-${e(x.action)}">${e(what)}</span>
         <span class="rv-hm">${e(many ? T.nProd(x.models.length) : x.models[0] || '')}</span></span>
         <span class="rv-hm">${e([x.by || '—', x.org, fmt.format(new Date(x.at))].filter(Boolean).join(' · '))}</span>
@@ -501,17 +501,20 @@
   /** 승인이 남은 채 받기 (2026-12-29 장혁님): 남은 제품과 상태를 보여 주고 고르게 한다 — 'ok' 승인하고 모두 받기 (승인 권한이 있을 때) · 'part' 승인된 것만 받기 · 그 밖은 취소 */
   async function askPart(core, bu, ch, x, unck, note) {
     const C = K().ctx(), T = tr(core.L), e = core.esc, us = leftUnits(bu, ch), n = note ? 0 : okRows(us, ch).units;
-    const li = us.map((u) => { const a = chRows(u, ch), s = stateOf(a); return `<li><b>${e(u[0].model || u[0].title || '')}</b><span>${e(s === 'changes' && !fixedU(a) ? T.stChanges : T.stPending)}</span></li>`; }).join('');
+    const first = grp() && can('review.approve') ? us.filter((u) => unseenIn(u, ch)).length : 0; if (first && !note) note = UT().openFirst(first);
+    const li = us.map((u) => { const a = chRows(u, ch), s = stateOf(a); const c = s === 'changes' && !fixedU(a), q = c ? [...new Set(a.flatMap((y) => (y.change ? [y.change.comment, ...(y.change.annotations || []).map((z) => z.comment)] : [])).map((z) => String(z || '').trim()).filter(Boolean))].join(' · ') : '';
+      return `<li><b>${e(u[0].model || u[0].title || '')}</b><span>${e(c ? T.stChanges : T.stPending)}</span>${q ? `<q>${e(q)}</q>` : ''}</li>`; }).join('');
     return dialog(core, { title: x.left ? T.dlAskT(x.left) : unck ? T.dlCkT : T.dlLockT,
       body: `${note ? `<p class="rgb clia-err">${e(note)}</p>` : ''}${x.left ? `<p class="rgb">${e(x.ok ? T.dlAskB(x.ok) : T.dlNone)}</p>` : ''}${x.left && unck ? `<p class="rgb">${e(T.dlCkT)}</p>` : ''}${li ? `<ul class="rv-dlm">${li}</ul>` : ''}`,
       buttons: [{ label: T.cancel, value: false }, ...(n ? [{ label: T.dlAll(n), pri: !x.ok, value: 'ok' }] : []), ...(x.ok ? [{ label: x.left ? T.dlOnly(x.ok) : T.dlGo, pri: true, value: 'part' }] : [])] });
   }
   const leftUnits = (bu, ch) => K().ctx().units.filter((u) => (!bu || buOfDl(u) === bu) && undecided(u, ch));
-  /** 여기서 승인할 수 있는 행 (준비 중 · 막는 문제가 있는 행은 뺀다) */
-  const okRows = (us, ch) => { const a = can('review.approve') ? us.map((u) => chRows(u, ch)).filter((v) => v.length && v.every(K().okRow)) : []; return { units: a.length, rows: a.flat() }; };
+  const unseenIn = (u, ch) => K().unseen(u).some((x) => !ch || x.channel === ch);
+  /** 여기서 승인할 수 있는 행 (준비 중 · 막는 문제가 있는 행 · 먼저 열어 봐야 하는 제품은 뺀다). 수정 요청 중인 것은 요청 내용을 보여 주고 고르게 한다 */
+  const okRows = (us, ch) => { const a = can('review.approve') ? us.filter((u) => !unseenIn(u, ch)).map((u) => chRows(u, ch)).filter((v) => v.length && v.every(K().okRow)) : []; return { units: a.length, rows: a.flat() }; };
   async function pickDl(core, bu, ch, note) {
     const k = K(), C = k.ctx(), dl0 = ch ? (C.job.parts[ch].check || {}).dl : dlState(), x = bu && ((dl0 || {}).bus || []).find((y) => y.bu === bu);
-    const y = bu ? x : dl0, unck = y && (bu ? !y.checked : y.bus.some((z) => !z.checked)) && !can('review.approve');
+    const y = bu ? x : dl0, unck = y && (bu ? !y.checked : ch ? y.bus.some((z) => !z.checked) : ckOpen()) && !can('review.approve');
     const part = !!y && !!(y.left || unck || (!bu && (ch ? C.job.parts[ch] : C.job).dlLock));
     if (part) {
       const how = await askPart(core, bu, ch, y, unck, note);

@@ -424,7 +424,7 @@ test('bulk review: Download menu per BU — a finished BU downloads alone, the r
   const sm = await open('maker', share);
   await sm.waitForSelector('#rvTodo');
   assert.deepEqual(await sm.locator('#rvGo > *').allTextContents(), ['Changes requested1', 'Download Excel', 'Next']);   // 공유 링크도 내 할 일 · Fix (2026-12-10)
-  assert.ok(rows.some((x) => /^Downloaded HS · 2 products · 4 left/.test(x)), rows.join(' | '));
+  assert.ok(rows.some((x) => /^Downloaded HS · 2 products · 4 left · The approval checklist is not confirmed yet/.test(x)), rows.join(' | '));
   assert.deepEqual(await menu(sm), LOCKED);
   assert.equal(await pick(sm, 'MS'), 'shopee-mass-update_MS.xlsx');
   assert.equal(await sm.evaluate(async (a) => (await fetch(a + '/file?bu=HS')).status, api), 409, 'the server refuses an unfinished BU');

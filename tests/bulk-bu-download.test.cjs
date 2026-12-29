@@ -174,6 +174,12 @@ test('with products still to approve, a confirmed download fills only what is ap
   await new Promise((r) => setTimeout(r, 30));
   assert.deepEqual((await reviewLog.forJob(j.id)).filter((x) => x.action === 'download').map((x) => [x.bu || '', x.n, x.left]).sort(), [['', 1, 5], ['', 2, 4], ['HS', 1, 1]].sort());
   assert.equal(j.downloadedAt, undefined, 'a partial file is not the finished download');
+  // 다 승인됐지만 체크리스트 전: 확인하고 받은 것이 기록에 남고, 다 끝낸 받기로 치지 않는다
+  await approve(j, ROWS);
+  assert.ok(Buffer.isBuffer(await file('?confirm=1')));
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual((await reviewLog.forJob(j.id)).filter((x) => x.action === 'download').sort((a, b) => b.at - a.at)[0].unchecked, ['MS', 'HS', 'ES']);
+  assert.equal(j.downloadedAt, undefined);
 });
 
 test('BU file keeps the full workbook: removed rows and other BUs stay as uploaded, and matches the full file row for row', async (t) => {

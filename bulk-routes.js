@@ -914,13 +914,15 @@ async function sendFile(req, res, j, via = {}) {
     result = await bulkJobs.deliverConfirmed(j, bu); part = !result.error;
   }
   if (result.error) return res.status(result.status).json(result);
+  // 체크리스트를 확인하지 않은 채 안내만 보고 받은 BU 도 남긴다 — 다 끝낸 받기로 치지 않는다
+  const un = req.query.confirm === '1' ? ((bulkJobs.buState(j) || { bus: [] }).bus).filter((x) => (!bu || x.bu === bu) && x.ok && !x.checked).map((x) => x.bu) : [];
   // 받은 사람 (2026-12-10 Activity): 매번 기록 · 작업에는 마지막으로 받은 사람 (화면 위 한 줄)
   const who = require('./auth/guard').actorOf(req);
-  j.downloadedBy = { name: who.by || '', org: who.org || '', at: Date.now(), ...(bu ? { bu } : approved || part ? { approved: true } : {}) };
-  if (!bu && !approved && !part && !j.downloadedAt) j.downloadedAt = Date.now();   // 지난 업로드: 「Downloaded」 — 전체 받기만 (BU 하나만 받은 작업은 아직 다 받은 것이 아니다)
+  j.downloadedBy = { name: who.by || '', org: who.org || '', at: Date.now(), ...(bu ? { bu } : {}), ...(approved || part ? { approved: true } : {}) };
+  if (!bu && !approved && !part && !un.length && !j.downloadedAt) j.downloadedAt = Date.now();   // 지난 업로드: 「Downloaded」 — 전체 받기만 (BU 하나만 받은 작업은 아직 다 받은 것이 아니다)
   bulkJobs.persistNow(j).catch(() => {});
   require('./review-log').append([{ job: j.id, action: 'download', by: who.by || '', org: who.org, actor: who.actor, via: via.via || 'direct', share: via.share, channel: j.channel,
-    ...(bu ? { bu, n: result.rows } : part ? { n: result.rows } : {}), ...(part ? { left: result.left } : {}), comment: approved ? 'approved' : '' }])
+    ...(bu ? { bu, n: result.rows } : part ? { n: result.rows } : {}), ...(part ? { left: result.left } : {}), ...(un.length ? { unchecked: un } : {}), comment: approved ? 'approved' : '' }])
     .catch((e) => console.warn('[bulk] activity', e.message));
   const name = bu ? String(j.outName || 'clia-bulk.xlsx').replace(/(\.xlsx)?$/i, `_${bu}$1`) : j.outName;
   res.set('Content-Disposition', `attachment; filename="clia-bulk.xlsx"; filename*=UTF-8''${encodeURIComponent(name)}`);
