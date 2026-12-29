@@ -308,7 +308,9 @@ const reviewWrites = new WeakSet();
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 // 스펙 비교 못 함(기준 없음)만 남은 스펙 행 — 시스템 상태 (2026-12-07). 예전 작업 기록(sys 표시 없음)도 같은 규칙으로
 const cmpOnly = x => x.k === 'spec' && !x.ok && !!x.unknown && (x.issues || []).every(i => i.unknown);
-const blocking = x => x.blocked && !x.ok && x.k !== 'n12' && !cmpOnly(x);   // 예전 작업 기록의 'Shopee 12장 차단'은 이제 막지 않는다
+// 스펙 표가 lg.com 과 다른 것은 알리기만 하고 승인 · 받기를 막지 않는다 — 사람이 보고 정한다 (2026-12-29 결정: 검토자가 고친 스펙 때문에 3개 제품을 승인할 수 없었다)
+const specWarn = x => x.k === 'spec' && !x.ok;
+const blocking = x => x.blocked && !x.ok && x.k !== 'n12' && !specWarn(x);   // 예전 작업 기록의 'Shopee 12장 차단'은 이제 막지 않는다
 const incompletePdp = it => it.unified !== true || !it.hash || !it.contentDigest ||
   (it.ai || []).some(blocking);
 // lg.com 에 내용이 없는 제품(empty): 엑셀 행은 그대로 두고 받기를 막지 않는다 (2026-11-28 결정)
@@ -347,6 +349,8 @@ function lgEmpty(slug) {
   const m = slug ? readJson(path.join(OUT_DIR(), slug, 'mirror.json')) : null;
   return !!(m && m._lg_hidden && !(m.sections || []).length);
 }
+// 스펙 때문에 막혀 있던 예전 기록은 결과 엑셀에 아직 없다 — 승인할 때 넣는다 (checkActionNow)
+const specLeftOut = (j, it) => it.status === 'ok' && !incompletePdp(it) && !j.resultRows?.[it.row] && (it.ai || []).some(x => specWarn(x) && x.blocked);
 const isCurrentRow = (j, it) => {
   const row = j.resultRows?.[it.row];
   return !!row && row.hash === it.hash && row.contentDigest === it.contentDigest;
@@ -465,8 +469,11 @@ function jobView(j) {
       ? { ...it, ai: it.ai.map(x => (cmpOnly(x) ? { ...x, sys: true, blocked: false, gaveUp: x.gaveUp || !it.retrying } : x)) } : it))   // 예전 기록의 스펙 '확인 못 함' → 시스템
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok && x.blocked)
       ? { ...it, ai: it.ai.map(x => (x.k === 'n12' ? { ...x, ok: true, blocked: false, cut: true } : x)) } : it))   // 예전 기록의 12장 차단은 정보로만
-    .map(it => {
+    .map(it => (specLeftOut(j, it) ? { ...it, check: it.check === 'ok' ? null : it.check, specLeft: true } : it))
+    .map(it => ((it.ai || []).some(x => specWarn(x) && x.blocked) ? { ...it, ai: it.ai.map(x => (specWarn(x) ? { ...x, blocked: false } : x)) } : it))
+    .map(({ specLeft, ...it }) => {
       if (!j.check || excluded(it) || it.status !== 'ok') return it;
+      if (specLeft) return it;
       if (!exportBlocked(it) && isCurrentRow(j, it)) {
         return it.check !== 'ok' || (it.checkedHash === it.hash && it.checkedChannel === j.channel &&
           it.checkedContentDigest === it.contentDigest && (!approvals.gateOn() || !pendingSlugs.has(it.slug))) ? it : { ...it, check: null };
@@ -1057,20 +1064,35 @@ function aiChecks(j, it, c) {
   const specsInMirror = !!q.mirror?.sections?.some(s => s.specs?.length);
   // 스펙 표가 PDP 에 그려져 있으면 있는 것 — Shopee 한도로 앞 12장 밖에 있어도 '빠짐'이 아니다 (2026-11-28 결정)
   const completeInCell = regions => !!regions?.length && regions.every(r => Number.isInteger(r.slice) && r.slice > 0);
-  const rowKey = pair => JSON.stringify(pair.map(v => String(v ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')));
+  const cellText = v => String(v ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  // lg.com 자료의 스펙 행에 '$ ' 가 잘못 붙은 것은 사람이 지워도 같은 행이다 (2026-12-29 태국 냉장고 2개가 승인되지 않았다).
+  //   이름에도 '$ ' 가 붙은 행만 — 값만 '$ 100' 이면 금액일 수 있어 그대로 비교한다
+  const noDollar = v => cellText(v).replace(/^\$ /, '');
+  const sameRow = (r, [label, value]) => (/^\$ /.test(cellText(r.label))
+    ? noDollar(r.label) === noDollar(label) && noDollar(r.value) === noDollar(value)
+    : cellText(r.label) === cellText(label) && cellText(r.value) === cellText(value));
   const specSources = it.bundle?.length
     ? it.bundle.map((component, i) => ({ qa: component.slug ? qaOf(component.slug) : null,
       part: i + 1, model: component.model || component.slug || String(i + 1) }))
     : [{ qa: q, part: 0, model: '' }];
   const expectedRows = (table, rows) => {
     if (!rows?.length) return false;
-    const pairs = new Set((table.rows || []).map(rowKey));
-    return rows.every(r => pairs.has(rowKey([r.label, r.value])));
+    return rows.every(r => (table.rows || []).some(pair => sameRow(r, pair)));
   };
+  // 사람이 항목 이름만 고친 표: 행 수 · 순서 · 값이 원본과 모두 같다. 값이 바뀌었거나 행이 빠졌으면 아니다 (2026-12-29 GC-B48FPGAM)
+  const onlyRenamed = (table, rows) => !!rows?.length && rows.length === (table.rows || []).length &&
+    rows.every((r, i) => {
+      const [label, value] = table.rows[i], name = noDollar(label);
+      if (sameRow(r, [label, value])) return true;
+      // 새 이름이 비었거나 원본의 다른 항목 이름이면 이름만 고친 것이 아니다 (WiFi · NFC 를 맞바꾸면 뜻이 반대)
+      return !!name && !rows.some(o => noDollar(o.label) === name) && sameRow(r, [r.label, value]);
+    });
   const hasTable = ({ source_key, rows, part, fromMirror }) => {
     const tables = (c?.specTables || []).filter(t => (t.part || 0) === part);
     const keyed = source_key ? tables.filter(t => t.sourceKeys.includes(source_key)) : [];
-    if (keyed.length) return keyed.some(t => completeInCell(t.regions) && expectedRows(t, rows));
+    if (keyed.length) return keyed.some(t => completeInCell(t.regions) && (expectedRows(t, rows) ||
+      // 이름만 고친 표는, 같은 PDP 의 다른 표에 원본 행이 전부 그려져 있을 때만
+      (!part && onlyRenamed(t, rows) && tables.some(o => o !== t && completeInCell(o.regions) && expectedRows(o, rows)))));
     // 예전 방식 크롤(크롤 결과의 스펙 행으로 확인): 그 행이 전부 들어 있는 표가 PDP 에 다 그려져 있으면 있는 것
     if (fromMirror && !part) return tables.some(t => completeInCell(t.regions) && expectedRows(t, rows));
     // Older saved HTML has no section key. Only the exact expected pairs in a
@@ -1451,6 +1473,8 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       const back = its.filter(it => it.status === 'ok' && it.check === 'changes');
       // 주석은 '해결됨'으로 남긴다 (다시 열면 회색 마커)
       if (back.length) await commitRows(j, back.map(it => ({ it, apply: staged => { clearConfirmation(staged); if (staged.change) staged.change = { ...staged.change, resolvedAt: Date.now(), resolvedBy: String(by || '').slice(0, 120) }; } })));
+      const left = its.filter(it => included(it) && specLeftOut(j, it));
+      if (left.length) await commitRows(j, left.map(it => ({ it, apply: () => {} })));
       if (its.some(it => !included(it) || incompletePdp(it) || !isCurrentRow(j, it)) || !(await resultBytes(j))) {
         return { error: 'Review the actual Excel PDP before including this item', status: 409 };
       }

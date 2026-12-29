@@ -75,7 +75,7 @@ const seenOf = (v, rows) => Object.fromEntries(v.items.filter((x) => rows.includ
 const ok = (v, rows, more = {}) => ({ rows, action: 'ok', by: 'Kim', override: true, reviewed: seenOf(v, rows), ...more });
 const checks = (v) => Object.fromEntries(v.items.map((x) => [x.row, x.check || null]));
 const cut = { images: 12, allImages: 20, ai: [{ k: 'n12', ok: true, all: 20, used: 12 }] };
-const blocked = { ai: [{ k: 'spec', ok: false, blocked: true, issues: [{ label: 'x' }] }] };
+const blocked = { ai: [{ k: 'preview', ok: false, blocked: true }] };   // 스펙 차이는 더 이상 막지 않는다 (2026-12-29) — 그림이 준비되지 않은 것
 
 test('one group: shared products are one, content that differs and cut images are marked', async (t) => {
   const { made } = await setup(t, [
