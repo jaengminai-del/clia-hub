@@ -82,6 +82,30 @@ test('a product crawled before source specs is judged by its crawled spec rows, 
   }
 });
 
+// 2026-12-29 태국 냉장고 2개 (GC-B322PLBM · GC-B48FPGAM): lg.com 자료에 '$ ' 가 잘못 붙어 있어 사람이 지웠더니 승인이 막혔다
+test('spec check: a stray "$ " removed by a person and a renamed label with a full table below do not block; real differences do', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-spec-dollar-')), oldDir = crawler.OUT_DIR;
+  crawler.OUT_DIR = dir;
+  try {
+    const product = path.join(dir, 'fridge'); fs.mkdirSync(product);
+    const rows = [{ label: '$ Type', value: '$ Top freezer' }, { label: '$ Finish (door)', value: '$ Silver' }];
+    fs.writeFileSync(path.join(product, 'mirror.json'), JSON.stringify({ sections: [{ component_id: 'PD0008', specs: rows }] }));
+    fs.writeFileSync(path.join(product, 'qa_report.json'), JSON.stringify({ coverage: { source_ownership: 2, source_specs: [{ component_id: 'PD0008', source_key: 'PD0008:0', rows }] } }));
+    const key = 'PD0008:0', at = [{ slice: 1, y: 0.1, h: 0.5 }];
+    const spec = (specTables) => jobs.aiChecks({ channel: 'shopee' }, { slug: 'fridge', status: 'ok' }, { urls: ['1', '2'], sections: {}, specTables }).find((x) => x.k === 'spec');
+    const clean = [['Type', 'Top freezer'], ['Finish (door)', 'Silver']], renamed = [['Type', 'Top freezer'], ['Material (door)', 'Silver']];
+    assert.equal(spec([{ sourceKeys: [key], rows: clean, regions: at }]).ok, true);
+    assert.equal(spec([{ sourceKeys: [key], rows: rows.map((r) => [r.label, r.value]), regions: at }]).ok, true);
+    assert.equal(spec([{ sourceKeys: [key], rows: renamed, regions: at }, { sourceKeys: ['other'], rows: clean, regions: at }]).ok, true);
+    // 어디에도 그대로 없으면 여전히 막는다: 이름만 바꾼 표 하나 · 값이 다른 표 · 그려지지 않은 표
+    assert.equal(spec([{ sourceKeys: [key], rows: renamed, regions: at }]).blocked, true);
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Type', 'Top freezer'], ['Finish (door)', 'Black']], regions: at }]).blocked, true);
+    assert.equal(spec([{ sourceKeys: [key], rows: renamed, regions: at }, { sourceKeys: ['other'], rows: clean, regions: [] }]).blocked, true);
+    // 금액처럼 붙어 있는 $ 는 그대로 비교
+    assert.equal(spec([{ sourceKeys: [key], rows: [['Type', '$Top freezer'], ['Finish (door)', 'Silver']], regions: at }]).blocked, true);
+  } finally { crawler.OUT_DIR = oldDir; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('Excel membership, locations and approval use one retained PDP, also for saved edits', async t => {
   const oldFetch = global.fetch, oldEdit = edits.getEdit, oldDir = crawler.OUT_DIR;
   const listing = require('../listing-routes'), oldCurrent = listing.currentFor;
