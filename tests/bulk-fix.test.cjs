@@ -353,8 +353,18 @@ test('a row drawn with specs only stays specs only', async (t) => {
   assert.deepEqual((await open()).json.mirror.sections.map((x) => x.heading), ['All specs']);
   assert.equal(ctl.gen.at(-1).withHidden, undefined);
 });
-test('hidden features and no record of what was drawn: nothing is overwritten', async (t) => {
+test('hidden features and no record of what was drawn: Fix opens and saves with them', async (t) => {
+  const { a, ctl, open, save } = await hiddenRow(t, '');
+  const r = await open();
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual(r.json.mirror.sections.map((x) => x.heading), ['Feature 1', 'Feature 2', 'Feature 3', 'All specs']);
+  assert.equal((await save({ desc: DESC.replace('• Quiet & cool\n', '') })).status, 200);
+  await wait(() => !a.fixing);
+  assert.equal(a.fixErr, undefined); assert.equal(ctl.gen.at(-1).withHidden, true);
+});
+test('the record of what was drawn cannot be read right now: nothing is overwritten', async (t) => {
   const { a, ctl, save } = await hiddenRow(t, ''), hash = a.hash;
+  store.getBuffer.mock.mockImplementation(async (key) => { if (/doc\.json$/.test(key)) throw new Error('bucket is busy'); return null; });
   assert.equal((await save({ desc: DESC.replace('• Quiet & cool\n', '') })).status, 200);
   await wait(() => !a.fixing);
   assert.ok(a.fixErr); assert.equal(a.hash, hash); assert.equal(ctl.gen.length, 0);
@@ -402,7 +412,7 @@ test('the Thai summary leaves out how-to-buy lines, but never becomes too short'
   const good = ['AI DD: ' + 'ถนอมผ้า '.repeat(90), 'พื้นที่พักผ่อน เงียบ', 'บริการ LG ThinQ'], promo = ['01 วางแผนง่ายลดภาระทางการเงิน — ผ่อนรายเดือนด้วย LG Subscribe', 'Good Product: ครบเครื่อง', 'LG Birthday: มหกรรมลดครั้งยิ่งใหญ่ · 02 ขยายประกัน'];
   const d = { product_name: 'LG', intro: 'i', highlights: [good[0], promo[0], good[1], promo[1], promo[2], good[2]], product_info: [{ label: 'รุ่น', value: 'X' }] };
   assert.deepEqual(run(d).highlights, good);
-  const keep = ['จ่ายรายเดือนน้อยลงด้วย Inverter', 'ประหยัดค่าไฟที่จ่ายรายเดือน: Smart Inverter', 'AI DD ถนอมผ้า 18% พร้อมบริการผ่อนรายเดือน', 'รางวัล Good Product Design', 'Good Care for fabrics: ถนอมผ้า', 'แอป YouTube Subscribe ช่อง'];
+  const keep = ['มหกรรมลดเสียงรบกวน', 'ฟังก์ชัน: Subscribe ช่อง', 'จ่ายรายเดือนน้อยลงด้วย Inverter', 'ประหยัดค่าไฟที่จ่ายรายเดือน: Smart Inverter', 'AI DD ถนอมผ้า 18% พร้อมบริการผ่อนรายเดือน', 'รางวัล Good Product Design', 'Good Care for fabrics: ถนอมผ้า', 'แอป YouTube Subscribe ช่อง'];
   assert.deepEqual(run({ ...d, highlights: [...good, ...keep] }).highlights, [...good, ...keep]);
   const short = { ...d, highlights: ['AI DD', promo[0]] };
   assert.deepEqual(run(short), short);

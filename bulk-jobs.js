@@ -619,7 +619,7 @@ async function post(p, body, timeoutMs) {
 //   숨긴 섹션이 그려져 있으면 다시 그릴 때도 넣는다. 처음 준비 · 스펙만 그린 행은 숨긴 그대로
 const SLICE_DIR = path.join(__dirname, 'media-cache', 'slices');
 //   지금 숨겨져 있지 않아도 판단한다 — 다시 크롤하면 풀렸다가 뒤에서 도는 캡처가 다시 숨긴다 (그 사이에 그리면 기능 섹션이 빠진다).
-//   그렸던 문서를 못 찾으면 스펙만으로 그리지 않고 멈춘다 (고친 내용은 화면에 그대로)
+//   버킷을 잠깐 못 읽은 것이면(문서가 없는 것과 다르다) 멈추고 다시 시도하게 한다 (고친 내용은 화면에 그대로)
 async function drawnDoc(it) {
   if (!/^[0-9a-f]{20}$/.test(it.hash || '')) return null;
   let doc = readJson(path.join(SLICE_DIR, it.hash, 'doc.json'));
@@ -632,8 +632,7 @@ async function rowHasHidden(it) {
   const m = readJson(path.join(OUT_DIR(), it.slug, 'mirror.json'));
   if (!m || !(m._lg_hidden || (m.sections || []).some((s) => String(s.component_id || '').startsWith('AEM:')))) return false;
   const html = await drawnDoc(it);
-  if (!html && m._lg_hidden) throw new Error('the PDP shown in Review could not be read');
-  if (!html) return true;   // 아직 숨기지 않은 자료 — 그리는 사이 숨겨져도 빠지지 않게 (숨겨지지 않으면 아무 영향 없다)
+  if (!html) return true;   // 그렸던 문서가 없다 (예전에 만든 행) — 막지 않고 넣는다: 더 보이는 것은 Fix 에서 지울 수 있지만 말없이 빠진 것은 모른다. 아직 숨기지 않은 자료도 그리는 사이 숨겨질 수 있어 같게
   return require('./lg-visibility').drawnIn(m, html);
 }
 // Review 가 보여 준 PDP 의 글 줄 가운데 지금 그리면 없는 것이 있는가 — 자동 정리(반복 제목 · '$ ' 등, pdp_clean.py)가 고친 제품. Fix 에서 고칠 것 없이 Save 로 받는다.
