@@ -18,7 +18,7 @@ test('Shopee image limit: the card shows where the Excel stops and what is cut',
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-bulk-cut-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
-  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env: { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env: { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', PYTHON_DOTENV_DISABLED: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   t.after(() => child.kill('SIGKILL'));
   for (let i = 0; ; i++) {

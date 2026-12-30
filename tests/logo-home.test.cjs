@@ -32,7 +32,7 @@ test('logo goes Home: hub (no reload, overlays closed), embedded and standalone 
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clia-logo-home-'));
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const port = await freePort();
-  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test' };
+  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', PYTHON_DOTENV_DISABLED: '1' };
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   t.after(() => child.kill('SIGKILL'));

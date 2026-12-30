@@ -32,7 +32,7 @@ function seed(dir, cwd, people) {
 }
 async function boot(t, tmp, extra) {
   const port = await freePort();
-  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', AUTH_EMAIL_VERIFY: '0', AUTH_DIR: path.join(tmp, 'auth'), AUTH_MODE: 'on', ...extra };
+  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', PYTHON_DOTENV_DISABLED: '1', AUTH_EMAIL_VERIFY: '0', AUTH_DIR: path.join(tmp, 'auth'), AUTH_MODE: 'on', ...extra };
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   const base = `http://127.0.0.1:${port}`;
