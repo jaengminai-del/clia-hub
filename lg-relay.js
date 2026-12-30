@@ -45,14 +45,14 @@ function direct(host, p) {
 }
 /** 중계 서버 하나로 host:p 까지 길을 연다 → 소켓. 중계 서버 탓이면 e.relay = true */
 function through(r, host, p) {
-  // relay=false: 중계 서버는 멀쩡하고 그 너머(lg.com 쪽)에 닿지 못했다
+  // relay=false: 중계 서버는 멀쩡하다 — 그 너머에 닿지 못했거나(5xx) 받지 않는 주소(403: 443 아닌 포트 등). 비밀번호(407) · 연결 실패만 중계 탓
   return new Promise((ok, no) => {
     const q = http.request({ host: r.host, port: r.port, method: 'CONNECT', path: `${host}:${p}`, headers: { Host: `${host}:${p}`, 'Proxy-Authorization': r.auth }, agent: false });
     const t = setTimeout(() => q.destroy(new Error('timeout')), T.connect);
     const fail = (m, relay) => { clearTimeout(t); no(Object.assign(new Error(`${r.host}: ${m}`), { relay })); };
     q.once('connect', (res, s, head) => {
       clearTimeout(t);
-      if (res.statusCode !== 200) { s.destroy(); return fail(`CONNECT ${res.statusCode}`, ![502, 503, 504].includes(res.statusCode)); }
+      if (res.statusCode !== 200) { s.destroy(); return fail(`CONNECT ${res.statusCode}`, res.statusCode === 407); }
       if (head.length) s.unshift(head);
       r.socks.add(s); s.once('close', () => r.socks.delete(s));
       ok(s);

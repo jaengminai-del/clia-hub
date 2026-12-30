@@ -155,7 +155,7 @@ const blockLog = { n: 0, urls: [], saidAt: 0 };
 const egress = { ip: () => require('./lg-probe').egressIp() };   // 시험에서 바꿔 끼운다
 const plainUrl = (u) => { try { const x = new URL(String(u)); return (x.origin + x.pathname).slice(0, 200); } catch (_) { return '?'; } };   // 물음표 뒤는 적지 않는다
 async function egressLine(why) {
-  if (require('./lg-relay').on()) return null;   // 전용 IP 로 나간다 — lg-relay.js 가 중계마다 적는다
+  if (require('./lg-relay').on()) { const l = `[egress] ${why}: 전용 IP 중계로 나감`; console.log(l); return l; }   // IP 대조는 lg-relay.js 가 중계마다
   const ip = await Promise.resolve().then(egress.ip).catch(() => null), want = String(process.env.LG_EGRESS_IPS || '').split(',').map((x) => x.trim()).filter(Boolean);
   const bad = !!ip && want.length > 0 && !want.includes(ip);
   const line = `[egress] ${why}: 출구 IP ${ip || '모름 (ipify 실패)'}${!ip ? '' : !want.length ? ' — LG_EGRESS_IPS 없음, 대조 못 함' : bad ? ' — ⚠ LG 허용 IP 아님' : ' — LG 허용 IP 맞음'}`;

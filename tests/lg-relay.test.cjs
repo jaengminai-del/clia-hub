@@ -85,10 +85,10 @@ test('relays that do not answer are waited for once, then requests go direct at 
     assert.equal((await via('relay-test.invalid:443')).status, 502); assert.equal(seen.length, 2, 'not asked again for a minute');
   } finally { Object.assign(relay._T, T); delete process.env.LG_RATE_HOSTS; }
 });
-test('a site the relay cannot reach (503) does not count against the relay', async () => {
+for (const code of [503, 403]) test(`an address the relay cannot reach or does not take (${code}) does not count against the relay`, async () => {
   const seen = []; process.env.LG_RATE_HOSTS = 'relay-test.invalid';
   try {
-    await start(await fakeRelay('A', seen, { code: 503 }));
+    await start(await fakeRelay('A', seen, { code }));
     await via('relay-test.invalid:443'); await via('relay-test.invalid:443');
     assert.equal(seen.length, 2); assert.equal(relay._list()[0].down, 0);
   } finally { delete process.env.LG_RATE_HOSTS; }
