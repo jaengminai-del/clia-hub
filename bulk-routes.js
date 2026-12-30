@@ -891,7 +891,7 @@ router.get('/api/v1/bulk/jobs/:job/fix/pdp', async (req, res) => {
 router.post('/api/v1/bulk/jobs/:job/fix/save', async (req, res) => {
   const j = await fixJob(req, res); if (!j) return;
   const b = req.body || {}, who = require('./auth/guard').actorOf(req);
-  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, String(who.by || b.by || '').trim(), who.org, b.desc).catch((e) => ({ status: 500, error: e.message }));
+  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, { by: String(who.by || b.by || '').trim(), org: who.org, actor: who.actor, via: 'fix' }, b.desc).catch((e) => ({ status: 500, error: e.message }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
   res.json(bulkJobs.fixView(j));
 });

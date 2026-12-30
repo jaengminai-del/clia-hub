@@ -149,6 +149,7 @@ test('save a fix: edit saved, prepared again without a crawl, row Fixed and stil
   assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((u) => u.row === a.row).state, 'changes');
   const evs = await reviewLog.forJob(j.id, { row: a.row, limit: 10 });
   assert.ok(evs.some((e) => e.action === 'fixed'));
+  assert.equal(evs.filter((e) => e.action === 'edit' && e.comment === 'PDP').length, 1, 'what was saved is logged');
 });
 
 test('approved, removed and pending rows refuse a fix save; a failed prepare is Retry, not Fixed', async (t) => {
@@ -175,6 +176,7 @@ test('approved, removed and pending rows refuse a fix save; a failed prepare is 
   assert.equal(a.status, 'ok');
   let u = (await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((x) => x.row === a.row);
   assert.equal(u.state, 'retry');
+  assert.ok((await reviewLog.forJob(j.id, { row: a.row })).some((e) => e.action === 'edit' && e.comment === 'PDP'), 'logged even when preparing it again failed');
   assert.equal(JSON.stringify(u).includes('ENOMEM'), false);   // 원문 오류는 화면으로 보내지 않는다
   // 다시 시도 (편집본은 이미 저장됨 — html 없이)
   ctl.sliceFail = false;
@@ -233,6 +235,8 @@ test('fix link: one per job, name once, only the Fix build — no approving, no 
   assert.equal(r.status, 400); assert.equal(r.json.code, 'name_required');
   r = await call('POST', `/api/v1/fix/${tok}/save`, { row: a.row, html: '<div>fix</div>', by: 'Jae' });
   assert.equal(r.status, 200);
+  await wait(() => !a.fixing);
+  for (const x of ['edit', 'fixed']) { const e = (await reviewLog.forJob(j.id, { row: a.row })).find((v) => v.action === x); assert.equal(e.by, 'Jae'); assert.equal(e.share, j.shares.find((q) => q.role === 'fix' && !q.revokedAt).id, 'which link was used'); }
   await wait(() => !a.fixing);
   assert.equal(a.change.fixedBy, 'Jae');
   // 수정용 링크로는 승인 · 결정 · 엑셀이 안 된다
