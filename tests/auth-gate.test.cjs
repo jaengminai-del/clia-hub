@@ -17,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const EMAIL = 'gate.check@example.test', PW = 'correct horse 1';
 
 async function boot(tmp, port) {
-  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', ACCOUNTS: 'on', AUTH_MODE: 'on', AUTH_EMAIL_VERIFY: '0', AUTH_DIR: path.join(tmp, 'auth') };
+  const env = { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', PYTHON_DOTENV_DISABLED: '1', ACCOUNTS: 'on', AUTH_MODE: 'on', AUTH_EMAIL_VERIFY: '0', AUTH_DIR: path.join(tmp, 'auth') };
   const child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, env, stdio: ['ignore', 'pipe', 'pipe'] });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   const base = `http://localhost:${port}`;

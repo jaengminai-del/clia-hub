@@ -11,6 +11,8 @@
     "test:all": "node scripts/run-tests.js --all",
     "smoke": "node scripts/smoke.js",
     "verify:app": "node .claude/skills/verify-app/look.cjs",
+    "verify:flow": "node .claude/skills/verify-app/flow.cjs",
+    "verify:prod": "node .claude/skills/verify-app/prod.cjs",
     "factory:verify": "bash scripts/factory-verify.sh"
   },
   "repository": {

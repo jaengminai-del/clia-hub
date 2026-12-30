@@ -9,7 +9,7 @@ LG.com 제품 페이지를 크롤해 eBay · Amazon A+ · Shopee/Lazada 콘텐�
 
 - `npm run test:quick`: 빠른 테스트(약 30초). 코드를 바꾼 세션이 끝날 때 Stop 훅이 저절로 돌린다.
 - `npm test` · `npm run smoke`: PR 전에 돌린다. 화면을 바꿨으면 `npm run test:browser` 도.
-- `npm run verify:app`: 운영 버킷 없이 앱을 띄워 핵심 화면을 연다. 절차는 스킬 `verify-app`.
+- `npm run verify:app`: 운영 버킷 없이 앱을 띄워 핵심 화면을 연다. 벌크를 바꿨으면 `npm run verify:flow`(업로드부터 받기까지). 절차와 기능 지도는 스킬 `verify-app`.
 
 ## 규칙은 `.claude/rules/` 에 쌓는다
 

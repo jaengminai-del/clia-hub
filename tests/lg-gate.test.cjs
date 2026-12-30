@@ -19,7 +19,7 @@ before(async () => {
   const port = await freePort();
   child = spawn(process.execPath, [path.join(ROOT, 'server.js')], { cwd: tmp, stdio: ['ignore', 'pipe', 'pipe'],
     // 운영처럼 계정 · 로그인 검사를 켠다 — 다른 프로세스는 로그인 쿠키가 없다 (2026-12-19 운영에서 guard 가 need: accounts 로 막았다)
-    env: { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', LG_GATE_TOKEN: TOKEN, LG_RATE: '4',
+    env: { PATH: process.env.PATH, HOME: tmp, TMPDIR: tmp, PORT: String(port), NODE_ENV: 'test', PYTHON_DOTENV_DISABLED: '1', LG_GATE_TOKEN: TOKEN, LG_RATE: '4',
       ACCOUNTS: 'on', AUTH_MODE: 'on', AUTH_EMAIL_VERIFY: '0', AUTH_DIR: path.join(tmp, 'auth') } });
   let log = ''; child.stdout.on('data', (b) => { log += b; }); child.stderr.on('data', (b) => { log += b; });
   base = `http://127.0.0.1:${port}`;
