@@ -155,6 +155,7 @@ const blockLog = { n: 0, urls: [], saidAt: 0 };
 const egress = { ip: () => require('./lg-probe').egressIp() };   // 시험에서 바꿔 끼운다
 const plainUrl = (u) => { try { const x = new URL(String(u)); return (x.origin + x.pathname).slice(0, 200); } catch (_) { return '?'; } };   // 물음표 뒤는 적지 않는다
 async function egressLine(why) {
+  if (require('./lg-relay').on()) return null;   // 전용 IP 로 나간다 — lg-relay.js 가 중계마다 적는다
   const ip = await Promise.resolve().then(egress.ip).catch(() => null), want = String(process.env.LG_EGRESS_IPS || '').split(',').map((x) => x.trim()).filter(Boolean);
   const bad = !!ip && want.length > 0 && !want.includes(ip);
   const line = `[egress] ${why}: 출구 IP ${ip || '모름 (ipify 실패)'}${!ip ? '' : !want.length ? ' — LG_EGRESS_IPS 없음, 대조 못 함' : bad ? ' — ⚠ LG 허용 IP 아님' : ' — LG 허용 IP 맞음'}`;
@@ -319,12 +320,14 @@ function install() {
     globalThis.fetch = async function lgRateFetch(input, init) {
       const url = typeof input === 'string' ? input : input && (input.url || input.href) || '';
       if (!isLgHost(url)) return f0.call(this, input, init);
+      const relay = require('./lg-relay');
       const h = new Headers((init && init.headers) || (input && input.headers) || undefined);
       const held = h.get(HELD) === '1'; h.delete(HELD);   // 부른 쪽이 이미 acquire() 로 자리를 잡았다 (응답 시간만 재려고 — lg-probe.js)
       const low = h.get(LOW) === '1'; h.delete(LOW);
       const high = h.get(HIGH) === '1'; h.delete(HIGH);
       if (botUa()) { h.set('User-Agent', UA); for (const k of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform']) h.delete(k); }
-      const relay = require('./lg-relay'), send = () => (relay.on() && /^https:/i.test(url) ? relay.fetchVia(url, { ...(init || {}), headers: h }) : f0.call(this, input, { ...(init || {}), headers: h }));
+      // 중계가 켜졌으면 http 주소도 https 로 (http 로 시작하면 옮겨 간 뒤까지 Railway IP 로 나간다). Request 객체로 부르는 곳은 없다
+      const send = () => (relay.on() && (typeof input === 'string' || input instanceof URL) ? relay.fetchVia(String(url).replace(/^http:/i, 'https:'), { ...(init || {}), headers: h }) : f0.call(this, input, { ...(init || {}), headers: h }));
       if (held) return send();
       const release = await acquire({ low, high });
       try { const r = await send(); release(r.status, r.headers.get('retry-after'), url); return r; }

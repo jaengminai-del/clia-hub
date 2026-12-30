@@ -34,12 +34,19 @@ def _ctx_headers():
     return {k: v for k, v in F.HEADERS.items() if k.startswith("Sec-CH-UA") or k == "Accept-Language"}
 
 
+def _proxy() -> dict:
+    """전용 IP 중계(lg-relay.js, 2026-12-30)가 켜져 있으면: AssetCache 의 route.fetch 는 Chromium 이 아니라 Playwright 드라이버가 보내
+    HTTPS_PROXY 를 보지 않는다 → 여기서 준다 (안 주면 JS · 그림만 Railway IP 로 나간다)"""
+    u = os.getenv("LG_RELAY_LOCAL")
+    return {"proxy": {"server": u, "bypass": "localhost,127.0.0.1"}} if u else {}
+
+
 async def _launch(p):
     try:
         import browsers   # Google Chrome 은 LG_BROWSER_CHROME=1 일 때만 (기본 = Playwright Chromium, 2026-12-01 측정)
-        return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS, **browsers.chrome_kw())
+        return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS, **_proxy(), **browsers.chrome_kw())
     except Exception:
-        return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS)
+        return await p.chromium.launch(headless=True, args=F.BROWSER_ARGS, **_proxy())
 
 
 async def check(browser, url: str, high: bool = False, settle_ms: int = 0) -> dict:

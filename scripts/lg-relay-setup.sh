@@ -6,9 +6,9 @@ set -eu
 case "$PASS" in *[!A-Za-z0-9]*) echo 'PASS: letters and digits only' >&2; exit 1;; esac
 [ "${#PASS}" -ge 24 ] || { echo 'PASS: 24 characters or more' >&2; exit 1; }
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y squid apache2-utils unattended-upgrades
-htpasswd -bcB /etc/squid/passwd clia "$PASS"
+for i in $(seq 30); do apt-get -o DPkg::Lock::Timeout=120 update && break; sleep 10; done   # 첫 부팅의 자동 업데이트와 겹칠 수 있다
+apt-get -o DPkg::Lock::Timeout=300 install -y squid apache2-utils unattended-upgrades
+printf '%s\n' "$PASS" | htpasswd -icB /etc/squid/passwd clia
 chown root:proxy /etc/squid/passwd; chmod 640 /etc/squid/passwd
 cat > /etc/squid/squid.conf <<'CONF'
 http_port 3128
