@@ -891,9 +891,11 @@ router.get('/api/v1/bulk/jobs/:job/fix/pdp', async (req, res) => {
 router.post('/api/v1/bulk/jobs/:job/fix/save', async (req, res) => {
   const j = await fixJob(req, res); if (!j) return;
   const b = req.body || {}, who = require('./auth/guard').actorOf(req);
-  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, { by: String(who.by || b.by || '').trim(), org: who.org, actor: who.actor, via: 'fix' }, b.desc).catch((e) => ({ status: 500, error: e.message }));
+  // undo: 되돌릴 저장의 id (2026-12-30) — 저장과 같은 주소라 권한도 저장과 같다
+  const by = { by: String(who.by || b.by || '').trim(), org: who.org, actor: who.actor, via: 'fix', seen: typeof b.seen === 'string' ? b.seen : '' }, row = parseInt(b.row, 10);
+  const r = await (b.undo ? bulkJobs.fixUndo(j, row, String(b.undo), by) : bulkJobs.fixSave(j, row, b.html, by, b.desc)).catch((e) => ({ status: 500, error: e.message }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
-  res.json(bulkJobs.fixView(j));
+  res.json({ ...bulkJobs.fixView(j), ...(r.skipped && r.skipped.length ? { skipped: r.skipped } : {}), ...(r.seen ? { seen: r.seen } : {}) });
 });
 
 // 엑셀 내주기 — 작업 화면과 공유 링크(bulk-share.js)가 같이 쓴다. ?bu=HS 면 그 BU 만 (2026-12-10, bulk-jobs.js deliverBu):

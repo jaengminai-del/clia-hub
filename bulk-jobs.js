@@ -149,6 +149,7 @@ function cleanup() {
   let ents = [];
   try { ents = fs.readdirSync(DIR); } catch (_) { return; }
   for (const n of ents) {
+    if (n === 'fix-snapshots') continue;   // Fix 저장 되돌리기 (2026-12-30)
     try { if (Date.now() - fs.statSync(path.join(DIR, n)).mtimeMs > KEEP_MS) fs.rmSync(path.join(DIR, n), { recursive: true, force: true }); } catch (_) {}
   }
 }
@@ -484,7 +485,7 @@ function jobView(j) {
       return { ...it, check: null, imgs: [], ai: [{ k: 'preview', ok: false, blocked: true }] };
     });
   // Review 목록의 BU · 제품군 (2026-12-08): lg.com 주소로 — 허브 목록 · Check 시작 화면과 같은 분류 (bulk-catalog.js classifyUrl). 묶음은 첫 구성품
-  if (j.check) its = its.map((it) => ({ ...it, ...groupOf(it) }));
+  if (j.check) its = its.map(({ fixUndo, ...it }) => ({ ...it, ...groupOf(it) }));   // fixUndo(되돌리기 표)는 Fix 화면(fixView)에만
   const fin = (x) => x.status === 'ok' || x.status === 'failed';
   const reg = regProgress(j);
   // 예전에 그려 둔 PDP 첫 장 (2026-12-01 장혁 피드백 — 제품 사진이 아니라 PDP): 이번 작업이 아직 그리지 않은 행은 그 제품의 예전 PDP 를
@@ -1594,6 +1595,7 @@ function commitRender(j, items, c, ai, opt = {}) {
       if (out) staged.check = 'removed';
       // Fix 저장 뒤 다시 준비 (2026-12-08): 수정 요청 상태 · 주석은 그대로 + 고친 시각 — Review 에서 다시 본다
       if (opt.fixed && !out) { staged.check = 'changes'; staged.change = { ...(staged.change || {}), fixedAt: opt.fixed.at, fixedBy: opt.fixed.by || '', ...(opt.fixed.org ? { fixedOrg: opt.fixed.org } : {}) }; delete staged.fixErr; }
+      if (opt.fixed && staged.fixUndo) staged.fixUndo = { ...staged.fixUndo, digest: digest(c.text) };   // 되돌릴 때 이 내용 그대로인지 본다
       Object.assign(staged, { status: 'ok', error: '', images: c.images, allImages: c.allImages,
         chars: c.text.length, summaryErr: c.summaryErr || '', audit: c.audit || null, imgs: c.urls || [], unified: c.unified === true,
         hash: c.hash || '', contentDigest: digest(c.text), ai: JSON.parse(JSON.stringify(ai)) });
@@ -1765,7 +1767,7 @@ function fixView(j) {
     out.push({ row: it.row, rows: u.map((x) => x.row), model: it.model || it.title || '', ...groupOf(it), bundle: !!it.bundle, url: it.bundle ? '' : it.url || '', state,
       change: c ? { comment: c.comment || '', annotations: c.annotations || [], by: c.by || '', org: c.org || '', at: c.at || 0, fixedAt: c.fixedAt || 0, fixedBy: c.fixedBy || '', fixedOrg: c.fixedOrg || '', resolvedAt: c.resolvedAt || 0 } : null,
       checkedBy: it.check === 'ok' ? it.checkedBy || '' : '', checkedOrg: it.check === 'ok' ? it.checkedOrg || '' : '', checkedAt: it.check === 'ok' ? it.checkedAt || 0 : 0,
-      ...(state === 'retry' ? { fixErr: { sys: true, code: (it.fixErr && it.fixErr.code) || 'other' } } : {}) });
+      ...(state === 'retry' ? { fixErr: { sys: true, code: (it.fixErr && it.fixErr.code) || 'other' } } : {}), ...(!it.bundle && undoOf(u) ? { undo: { id: it.fixUndo.id, at: it.fixUndo.at, by: it.fixUndo.by } } : {}) });
   }
   return { v: version(j.id), status: j.status, channel: j.channel, country: countryOf(j), units: out };
 }
@@ -1987,6 +1989,9 @@ async function descRoom(j, it) {
   if (j.channel !== 'shopee' || (await descNow(j, it)) === null) return null;
   return Math.max(0, SHOPEE_DESC_MAX - 2 - (it.imgs || []).join('\n').length);
 }
+// 화면이 본 것의 표 (2026-12-30): PDP 편집본 + 설명 글. 저장할 때 돌려받아, 화면을 연 뒤 다른 사람이 저장한 것을 모르고 덮지 않게 한다 (409 changed)
+const seenOf = (j, it) => { const E = require('./edits'), dir = it.slug ? E.productDir(it.url) : null; return `${dir ? E.editMark(E.rawEdit(dir, j.channel)) : ''}|${(it.descEdit && it.descEdit.at) || 0}`; };
+const fixSeen = (j, row) => { const u = fixUnit(j, row); return u ? seenOf(j, u[0]) : ''; };
 async function fixPdp(j, row) {
   const u = fixUnit(j, row);
   if (!u || !j.check) return { status: 404, error: 'row not found' };
@@ -1998,10 +2003,10 @@ async function fixPdp(j, row) {
   if (!dir) return { status: 404, error: 'product not crawled' };
   const withHidden = await rowHasHidden(it), m0 = readJson(path.join(dir, 'mirror.json'));
   const mirror = withHidden ? require('./lg-visibility').unhide(m0) : m0, qa = readJson(path.join(dir, 'qa_report.json'));
-  const ed = require('./edits').getEdit(dir, j.channel);
+  const ed = require('./edits').getEdit(dir, j.channel), seen = seenOf(j, it);
   const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee', ...(withHidden ? { withHidden } : {}) }, 5 * 60 * 1000);
   const was = ed ? null : await drawnDoc(it).catch(() => null);
-  return { row: it.row, url: it.url, channel: j.channel, state, renew: !!was && cleanedUp(was, g.html), desc: await descNow(j, it), descRoom: await descRoom(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
+  return { row: it.row, url: it.url, channel: j.channel, state, seen, renew: !!was && cleanedUp(was, g.html), desc: await descNow(j, it), descRoom: await descRoom(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
 }
 // → { ok, text: 설명 글이 정말 바뀌었나 } (bulk-group.js 가 다른 마켓플레이스에도 옮길지 본다)
 // desc: 고친 설명 글 (평문, 2026-12-28) — 안 고쳤으면 없음. html 도 안 고쳤으면 없음 (글만 고칠 때 PDP 편집본을 만들지 않는다)
@@ -2013,10 +2018,12 @@ async function fixSave(j, row, html, who, desc, edited = false) {
   if (!r.same) return r;
   const p = await fixPdp(j, row);
   if (p.error && p.status !== 404) return p;   // 404: 크롤이 없으면 정리한 PDP 도 없다
-  return p.renew ? fixSaveOnce(j, row, html, who, desc, edited, true) : { ok: true, text: false };
+  return p.renew ? fixSaveOnce(j, row, html, who, desc, edited, true) : { ok: true, text: false, seen: r.seen };
 }
-function fixSaveOnce(j, row, html, who, desc, edited, renew) {
-  const { by, org } = who;
+async function fixSaveOnce(j, row, html, who, desc, edited, renew) {
+  const { by, org } = who, E = require('./edits');
+  const u0 = fixUnit(j, row);   // 재배포 직후: 저장된 편집본을 아직 못 받았으면 「없던 것」 으로 남기지 않게 먼저 받는다
+  if (u0 && u0[0].slug && !(await store.ensureProduct(u0[0].slug, 12000))) return { status: 503, ...require('./sg-draft').WARMING };
   return transact(j, async () => {
     const u = fixUnit(j, row);
     if (!u || !j.check) return { status: 404, error: 'row not found' };
@@ -2037,23 +2044,98 @@ function fixSaveOnce(j, row, html, who, desc, edited, renew) {
     }
     const noHtml = html == null || html === '';
     // 바뀐 것이 없으면 다시 준비하지 않고 상태도 그대로 — 고치지 않은 제품이 Fixed 가 되지 않게 (#408). '다시 시도'는 내용이 이미 저장돼 있어 그대로 다시 준비한다
-    if (noHtml && !words && !edited && !renew && state !== 'retry') return { same: true };
-    if (!noHtml) {
-      const dir = require('./edits').productDir(it.url);
-      if (!dir) return { status: 404, error: 'product not crawled' };
-      const r = await require('./edits').putEdit(dir, j.channel, html, { by, org });
-      if (r.error) return { status: r.status, error: r.error };
+    if (noHtml && !words && !edited && !renew && state !== 'retry') return { same: true, seen: who.seen || seenOf(j, it) };
+    const dir = E.productDir(it.url), what = [noHtml ? '' : 'PDP', words || edited ? 'Description text' : '', renew ? 'PDP cleaned up by CLIA' : ''].filter(Boolean).join(' · ');
+    if (!noHtml) { if (!dir) return { status: 404, error: 'product not crawled' }; const bad = E.badHtml(html); if (bad) return bad; }
+    // 덮기 전 상태를 먼저 남긴다 — 남기지 못하면 아무것도 바꾸지 않는다. what 이 없으면('다시 시도'만) 내용이 그대로라 남기지 않고, 앞 저장의 되돌리기가 이어진다
+    // 앞 저장이 PDP 를 쓰기 전에 서버가 멈췄다: 고친 PDP 가 없으니 '다시 시도' 만으로 Fixed 가 되지 않게 — 다시 고쳐 저장하거나 되돌린다
+    const last = it.fixUndo;
+    if (!what && last && last.from !== undefined && last.from !== last.edit && seenOf(j, it).split('|')[0] === last.from) return { status: 409, error: 'the last PDP edit was not saved', code: 'not_saved' };
+    let snap = '', was = null;
+    if (what) {
+      if (who.seen && who.seen !== seenOf(j, it)) return { status: 409, error: 'someone else changed this product after it was opened', code: 'changed' };
+      was = dir ? E.rawEdit(dir, j.channel) : null;
+      try { snap = await fixSnap(j, u, was, who, 'save'); }
+      catch (e) { console.warn('[bulk] fix snapshot', j.id, row, e.message); return { status: 503, error: 'could not keep the version before this save', code: 'snapshot' }; }
+      if (dir && E.editMark(E.rawEdit(dir, j.channel)) !== E.editMark(was)) return { status: 409, error: 'someone else just saved this PDP', code: 'changed' };   // 남기는 사이 빌더에서 저장됨
     }
     // 글만 고쳤으면 그림은 다시 그리지 않는다 — 같은 그림(hash)이라 두 마켓플레이스가 계속 한 줄로 남는다
     const fresh = !((words || edited) && noHtml && state !== 'retry');
-    const at = Date.now();
+    const at = Date.now(), had = seenOf(j, it), mark = noHtml ? had.split('|')[0] : E.editMark({ html: E.clean(html), meta: { at } });   // 이 저장이 남길 표 — 쓴 뒤 디스크를 다시 읽으면 그 사이 남이 저장한 것이 내 것이 된다
+    const prev = u.map((x) => ({ fixErr: x.fixErr, descEdit: x.descEdit, fixUndo: x.fixUndo }));
     for (const x of u) { x.fixing = at; delete x.fixErr; reviewWrites.add(x); if (words) x.descEdit = { text: words, by: String(by || '').slice(0, 120), org: String(org || '').slice(0, 60), at }; }
-    await persist(j, true);
+    if (snap) for (const x of u) x.fixUndo = { id: snap, set: who.set || snap, parts: who.parts, at, by: String(by || '').slice(0, 120), what, from: had.split('|')[0], edit: mark, desc: (x.descEdit && x.descEdit.at) || 0, digest: x.contentDigest || '', added: addedIds(x) };
+    const seen = what ? `${mark}|${(it.descEdit && it.descEdit.at) || 0}` : who.seen || had;   // 바뀐 것 없는 저장은 화면이 본 표를 새것으로 바꿔 주지 않는다
+    let wrote = false;
+    const back = async () => {
+      if (wrote && (E.rawEdit(dir, j.channel) || {}).html === E.clean(html)) await E.putRaw(dir, j.channel, was).catch(() => {});   // 쓰다 만 것
+      u.forEach((x, n) => { delete x.fixing; reviewWrites.delete(x); for (const [k, v] of Object.entries(prev[n])) if (v === undefined) delete x[k]; else x[k] = v; });
+      await persist(j, true).catch(() => {});
+    };
+    try { await persist(j, true); } catch (e) { await back(); throw e; }   // 덮기 전에 되돌릴 곳부터 — 덮는 도중 서버가 멈춰도 Undo 가 남는다
+    if (!noHtml) {
+      if (E.editMark(E.rawEdit(dir, j.channel)) !== had.split('|')[0]) { await back(); return { status: 409, error: 'someone else just saved this PDP', code: 'changed' }; }
+      wrote = true;
+      const r = await E.putEdit(dir, j.channel, html, { by, org, at }).catch((e) => ({ status: 500, error: e.message }));
+      if (r.error) { await back(); return { status: r.status, error: r.error }; }
+    }
     // 저장한 것은 바로 남긴다 — 다시 준비가 실패해도 무엇을 고쳤는지 알 수 있게. 다 준비되면 'fixed' 한 줄이 더 남는다
-    const what = [noHtml ? '' : 'PDP', words ? 'Description text' : '', renew ? 'PDP cleaned up by CLIA' : ''].filter(Boolean).join(' · ');
-    if (what) fixLog(j, u, who, { action: 'edit', comment: what });
+    if (what) fixLog(j, u, who, { action: 'edit', comment: what, snap });
     fixRedo(j, u, { ...who, by: String(by || '').slice(0, 120), org: String(org || '').slice(0, 60) }, fresh).catch((e) => console.warn('[bulk] fix redo', j.id, row, e.message));
-    return { ok: true, text: !!words };
+    return { ok: true, text: !!words, seen };
+  });
+}
+const addedIds = (x) => (x.added || []).map((a) => a.id).join(' ');
+async function fixSnap(j, u, edit, who, what) {
+  const texts = await loadTexts(j), S = require('./fix-snapshots');
+  return S.save({ job: j.id, channel: j.channel, slug: u[0].slug || '', url: u[0].url || '', by: who.by || '', org: who.org || '', actor: who.actor || null, via: who.via || 'fix', share: who.share || null, what, edit,
+    rows: u.map((x) => ({ row: x.row, text: texts.has(x.row) ? texts.get(x.row) : null, item: S.pick(x), change: x.change ? JSON.parse(JSON.stringify(x.change)) : null })) });
+}
+/** Fix 저장 되돌리기 (2026-12-30) — id: 화면이 보고 있던 저장(fixUndo.id). 다시 크롤하거나 그리지 않고, 저장 전에 있던 편집본 · 설명 글 · 엑셀 칸을 그대로 돌려놓는다.
+ *  그 저장 뒤에 누가 또 고쳤으면(PDP · 설명 글 · 이미지 · 빠진 것 넣기) 되돌리지 않는다 (409 changed). 승인했으면 승인을 먼저 되돌린다. 권한은 저장과 같다 (같은 API) */
+const undoOf = (u) => { const s = fixState(u); return ['changes', 'fixed', 'retry'].includes(s) && u.every((x) => x.fixUndo && x.fixUndo.id === u[0].fixUndo.id) ? u[0].fixUndo : null; };
+async function fixUndo(j, row, id, who) {
+  const E = require('./edits'), S = require('./fix-snapshots'), CHANGED = { status: 409, error: 'this product was changed after that save', code: 'changed' };
+  const u0 = fixUnit(j, row);
+  if (u0 && u0[0].slug && !(await store.ensureProduct(u0[0].slug, 12000))) return { status: 503, ...require('./sg-draft').WARMING };
+  return transact(j, async () => {
+    const u = fixUnit(j, row);
+    if (!u || !j.check) return { status: 404, error: 'row not found' };
+    if (j.status !== 'ready') return { status: 409, error: 'job is not ready' };
+    const state = fixState(u);
+    if (state === 'approved') return { status: 409, error: 'approved products cannot be edited', code: 'approved' };
+    if (state === 'fixing' || u.some((x) => reviewWrites.has(x) || x.status === 'working' || x.retrying)) return { status: 409, error: 'already preparing', code: 'busy' };
+    const m = undoOf(u); if (!m) return { status: 404, error: 'nothing to undo', code: 'none' };
+    if (m.id !== id) return CHANGED;
+    const dir = E.productDir(u[0].url), edit = () => (dir ? E.editMark(E.rawEdit(dir, j.channel)) : ''), rows = () => u.every((x) => ((x.descEdit && x.descEdit.at) || 0) === m.desc && (x.contentDigest || '') === m.digest && addedIds(x) === m.added);
+    if (!rows()) return CHANGED;
+    let s, now, snap, words;
+    try {
+      s = await S.load(j.id, id);
+      if (!s || !u.every((x) => s.rows.some((r) => r.row === x.row))) return { status: 404, error: 'the earlier version was not found', code: 'none' };
+      // 저장 전 것과 이미 같으면: 되돌리는 도중 서버가 멈췄던 것 — 나머지를 이어서 한다
+      if (edit() !== m.edit && edit() !== E.editMark(s.edit)) return CHANGED;
+      now = dir ? E.rawEdit(dir, j.channel) : null; words = await loadTexts(j);
+      snap = await fixSnap(j, u, now, who, 'undo');   // 되돌리기 직전 것도 남긴다
+    } catch (e) { console.warn('[bulk] fix undo', j.id, row, e.message); return { status: 503, error: 'could not read or keep a version now', code: 'snapshot' }; }
+    if (!rows() || edit() !== E.editMark(now)) return CHANGED;   // 읽고 남기는 사이 빌더에서 저장됨 — 여기부터 편집본을 쓸 때까지 끊기지 않는다
+    const touch = dir && E.editMark(s.edit) !== E.editMark(now);
+    for (const x of u) reviewWrites.add(x);
+    try {
+      if (touch) await E.putRaw(dir, j.channel, s.edit);
+      await commitRows(j, u.map((x) => { const r = s.rows.find((y) => y.row === x.row); return { it: x, text: r.text == null ? undefined : r.text, apply: (staged) => {
+        S.put(staged, r.item); delete staged.fixing;
+        // 수정 요청은 지금 것 그대로. 같은 요청이면 '고침' 표시만 저장 전으로 (그 뒤 새로 요청했으면 그 요청에는 고침이 없다)
+        const { fixedAt, fixedBy, fixedOrg, ...c } = staged.change || {}, b = r.change && r.change.at === c.at ? r.change : {};
+        staged.change = { ...c, ...(b.fixedAt ? { fixedAt: b.fixedAt, fixedBy: b.fixedBy, ...(b.fixedOrg ? { fixedOrg: b.fixedOrg } : {}) } : {}) };
+      } }; }));
+    } catch (e) {   // 엑셀 칸을 못 돌려놓았으면 편집본도 되돌리기 전으로
+      if (touch && edit() === E.editMark(s.edit)) await E.putRaw(dir, j.channel, now).catch(() => {});
+      try { await saveTexts(j, words, true); } catch (_) {}
+      throw e;
+    } finally { for (const x of u) reviewWrites.delete(x); }
+    fixLog(j, u, who, { action: 'restore', comment: `Fix: ${m.what}`, snap, undo: id });
+    return { ok: true };
   });
 }
 const fixLog = (j, u, who, ev) => require('./review-log').append(units(u).map((v) => ({ job: j.id, rows: v.map((x) => x.row), slug: v[0].slug, model: v[0].model || '', channel: j.channel, by: who.by, org: who.org, actor: who.actor, via: who.via || 'fix', share: who.share, ...ev })))
@@ -2584,7 +2666,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { deliverConfirmed, imagesView, imagesSave, _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingMove, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { deliverConfirmed, imagesView, imagesSave, _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingMove, missingRetry, fixView, fixPdp, fixSave, fixUndo, fixSeen, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlView = crawlView;   // 어드민 시스템 현황

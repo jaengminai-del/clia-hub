@@ -334,9 +334,10 @@ router.post('/api/v1/fix/:token/save', fixGate, async (req, res) => {
   const { j, rec } = req.share, b = req.body || {};
   const who = require('./auth/guard').actorOf(req), by = String(who.by || b.by || '').trim().slice(0, 120);
   if (!by) return res.status(400).json({ error: 'name required', code: 'name_required' });
-  const r = await bulkJobs.fixSave(j, parseInt(b.row, 10), b.html, { by, org: who.org, actor: who.actor, via: 'fix', share: rec.id }, b.desc).catch((e) => ({ status: 500, error: e.message }));
+  const w = { by, org: who.org, actor: who.actor, via: 'fix', share: rec.id, seen: typeof b.seen === 'string' ? b.seen : '' }, row = parseInt(b.row, 10);
+  const r = await (b.undo ? bulkJobs.fixUndo(j, row, String(b.undo), w) : bulkJobs.fixSave(j, row, b.html, w, b.desc)).catch((e) => ({ status: 500, error: e.message }));
   if (r.error) return res.status(r.status || 400).json({ error: r.error, code: r.code });
-  res.json({ ...bulkJobs.fixView(j), role: 'fix', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } });
+  res.json({ ...bulkJobs.fixView(j), ...(r.skipped && r.skipped.length ? { skipped: r.skipped } : {}), ...(r.seen ? { seen: r.seen } : {}), role: 'fix', shareInfo: { id: rec.id, expiresAt: rec.expiresAt } });
 });
 
 // ── LG.com 과 비교 (2026-12-02): 이 작업의 제품만 · 읽기만 ──

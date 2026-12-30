@@ -52,6 +52,9 @@
     bar.after(steps);
     const nav = document.createElement('span'); nav.className = 'fx-nav'; nav.id = 'fxNav';
     save.before(nav);
+    // 마지막 저장 되돌리기 (2026-12-30) — 저장한 적이 있는 제품에만
+    const un = document.createElement('button'); un.type = 'button'; un.id = 'fxUndo'; un.className = 'fx-undo'; un.hidden = true; un.textContent = tx('Undo save'); un.onclick = () => fixUndo();
+    save.before(un);
     hd.style.display = 'none';
     $('introView').classList.add('hidden');
     $('mainWorkspace').style.display = '';
@@ -122,6 +125,8 @@
     if (can && !/^⏳/.test(save.textContent)) save.textContent = u.state === 'retry' ? tx('Retry') : tx('Save');
     if (can && u.state === 'retry') save.disabled = false;
     $('btnEditMode').hidden = !can;
+    const un = $('fxUndo'); un.hidden = !can || !u.undo; un.disabled = F.busy;
+    if (u && u.undo) un.title = [tx('Undo save'), u.undo.by, when(u.undo.at)].filter(Boolean).join(' · ');
     document.documentElement.classList.toggle('fx-ro', !!u && !can);   // 편집 꺼짐 (Approved 등): 「Drag to reorder …」 안내 숨김 (2026-12-09 목업)
   }
   const label = (u) => ({ changes: 'Changes requested', retry: 'Changes requested', fixing: 'Preparing again', fixed: 'Fixed', approved: 'Approved', removed: 'Removed' }[u.state] || '');
@@ -261,7 +266,7 @@
     try { d = await api(`/pdp?row=${u.row}`); }
     catch (e) { document.body.classList.add('fx-dead'); setStatus(esc(tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
     if (F.cur !== u) return;
-    F.room = d.descRoom; F.renew = !!d.renew;
+    F.seen = d.seen; F.room = d.descRoom; F.renew = !!d.renew;
     F.desc = typeof d.desc === 'string' ? d.desc : null; $('fxDescT').value = F.desc || ''; if (F.desc !== null) F.desc = $('fxDescT').value; paintDesc();
     $('pdpUrl').value = d.url;
     try { crawledFeatures = mirrorToEbayFeatures(d.mirror || {}); } catch (_) { crawledFeatures = []; }
@@ -309,9 +314,10 @@
     const html = _touched ? generatedHTML : undefined;   // 글만 고쳤으면 PDP 편집본은 만들지 않는다
     const btns = ['btnEditMode', 'bbSave'].map((id) => $(id)).filter(Boolean);
     btns.forEach((b) => { b.disabled = true; b.textContent = tx('⏳ Saving…'); });
-    F.busy = true; paintDesc();
+    F.busy = true; paintDesc(); $('fxUndo').disabled = true;
     try {
-      F.view = await api('/save', { row: u.row, html, by, desc });
+      F.view = await api('/save', { row: u.row, html, by, desc, seen: F.seen });
+      F.seen = F.view.seen || F.seen;
       if (desc !== undefined) F.desc = desc;
       _touched = false; F.renew = false; savedBase = generatedHTML;
       F.cur = units().find((x) => x.row === u.row) || u;
@@ -343,9 +349,35 @@
       syncEditBtn(); paintTop(); paintDesc();
       if (!editMode) toggleEdit();
       // 서버 · 네트워크 문제는 제작 잘못이 아니다 — 고친 내용은 그대로, 다시 누르면 된다
-      setStatus(esc(e.code === 'approved' ? tx('Approved products cannot be edited.') : e.code === 'desc_empty' ? tx('The description text is empty.') : tx('Couldn’t save on the server. Your edit is still here — try again.')), 'warn');
+      setStatus(esc(e.code === 'approved' ? tx('Approved products cannot be edited.') : e.code === 'desc_empty' ? tx('The description text is empty.') : e.code === 'not_saved' ? tx('Your last PDP edit was not saved. Edit it again and save, or undo the save.') : e.code === 'changed' ? tx('Someone else changed this product. Open it again to see the latest.') : tx('Couldn’t save on the server. Your edit is still here — try again.')), 'warn');
       try { F.view = await api(''); F.cur = units().find((x) => x.row === u.row) || F.cur; paintRail(); paintTop(); paintReq(); } catch (_) {}
     }
+  }
+  // 마지막 저장 되돌리기: 저장 전의 PDP · 설명 글로. 그 뒤 다른 사람이 고쳤으면 서버가 막는다
+  async function fixUndo() {
+    const u = F.cur;
+    if (!editable(u) || !u.undo || F.busy) return;
+    const dirty = (typeof isDirty === 'function' && isDirty()) || descDirty();
+    if (!confirm(tx(dirty ? 'Undo the last save? Edits you have not saved will be lost too.' : 'Undo the last save? The PDP and description text go back to how they were before it.'))) return;
+    const by = await askName(); if (by === null) return;
+    F.busy = true; paintDesc(); $('fxUndo').disabled = true; const sv = $('bbSave'); sv.disabled = true;
+    let msg = '';
+    try {
+      const v = await api('/save', { row: u.row, undo: u.undo.id, by }); F.view = v;
+      const no = (v.skipped || []).map((x) => ({ shopee: 'Shopee', lazada: 'Lazada', tiktok: 'TikTok' }[x.channel] || x.channel));
+      if (no.length) msg = tx('Not undone on {n}: it was approved or changed after that save.').replace('{n}', no.join(' · '));
+      showDone(tx('Undone'), '');
+    } catch (e) {
+      msg = tx(e.code === 'changed' ? 'Someone else changed this product after that save, so it was not undone.' : e.code === 'approved' ? 'Approved products cannot be edited.' : e.code === 'none' ? 'There is nothing to undo.' : 'Couldn’t undo on the server. Nothing was changed. Try again.');
+      try { F.view = await api(''); } catch (_) {}
+      F.busy = false; F.cur = units().find((x) => x.row === u.row) || u; paintRail(); paintTop(); paintReq(); paintDesc(); window.syncSave(); setStatus(esc(msg), 'warn');
+      return;
+    }
+    // 저장 안 한 것은 버리기로 했다 — go() 가 또 묻지 않게
+    F.busy = false; F.desc = null; savedBase = generatedHTML; if (typeof _touched !== 'undefined') _touched = false; F.cur = null;
+    if (editMode) { toggleEdit(); await (window._bakeP || Promise.resolve()); _touched = false; }
+    await go((units().find((x) => x.row === u.row || (x.rows || []).includes(u.row)) || u).row);
+    if (msg) setStatus(esc(msg), 'warn');
   }
   window.saveEdit = fixSave;   // 위 Save · 툴바 Save(editOrSave) 둘 다
   const _sync = window.syncSave;

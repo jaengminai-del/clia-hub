@@ -19,6 +19,8 @@
 .fx-arw:hover:not([disabled]) { border-color: var(--clia-gray-700); }
 .fx-arw[disabled] { opacity: .4; cursor: default; }
 .fix-mode .bulk-back-bar .bb-sp { display: none; }
+.fx-undo { height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid #CFCCC6; background: #fff; color: #262626; font: 600 14px var(--clia-font); cursor: pointer; }
+.fx-undo:hover { border-color: #262626; } .fx-undo:disabled { opacity: .5; cursor: default; } .fx-undo[hidden] { display: none; }
 .fix-mode .bulk-back-bar .bb-save[hidden], .fix-mode .bulk-back-bar .bb-back[hidden], .fix-mode #btnEditMode[hidden] { display: none; }
 /* 왼쪽 상태 목록 */
 .fix-mode .workspace { display: flex; }

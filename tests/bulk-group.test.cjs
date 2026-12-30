@@ -175,6 +175,7 @@ test('a Fix save with nothing changed leaves both marketplaces change-requested 
 
 test('a real text fix also makes the other marketplace Fixed when its text was already right (#408)', async (t) => {
   const { api, job, ids } = await setup(t, [['shopee', [['same', { words: 'wrong words\nsecond line' }]]], ['lazada', [['same', { words: 'right words\nsecond line' }]]]]);
+  const bucket = new Map(); store.putBuffer.mock.mockImplementation(async (k, v) => { bucket.set(k, Buffer.from(v)); }); store.getBuffer.mock.mockImplementation(async (k) => bucket.get(k) || null);
   const real = global.fetch; t.after(() => { global.fetch = real; });
   global.fetch = async (u, o) => (new URL(String(u)).pathname === '/api/v1/slice-html' ? Response.json({ html: 'https://x.test/n/1.jpg', hash: 'n1', count: 1, urls: ['https://x.test/n/1.jpg'], images_loaded: '0/0', sections: {}, specTables: [] })
     : /^\/api\/(ebay-generate|pcg-vision)$/.test(new URL(String(u)).pathname) ? Response.json({ html: '<div class="lg-container"><section>g</section></div>', sections: [] }) : real(u, o));
@@ -186,6 +187,28 @@ test('a real text fix also makes the other marketplace Fixed when its text was a
     for (let i = 0; i < 200 && (await it()).fixing; i++) await new Promise((r) => setTimeout(r, 25));
     assert.ok((await it()).change.fixedAt > 0, `${ch}: ${JSON.stringify((await it()).fixErr)}`);
   }
+  // 함께 저장한 것은 함께 되돌린다. 그 뒤 승인한 곳은 그대로 두고 알린다 (2026-12-30)
+  const first = async (ch) => (await jobs.getJob(ids[ch])).items[0], u = (await api(`${job}/fix`)).b.units[0]; assert.ok(u.undo);
+  (await first('lazada')).check = 'ok';
+  let r = await api(`${job}/fix/save`, { row: 2, undo: u.undo.id }); assert.equal(r.s, 200, JSON.stringify(r.b)); assert.deepEqual(r.b.skipped, [{ channel: 'lazada', code: 'approved' }]);
+  assert.equal((await first('shopee')).descEdit, undefined); assert.ok((await first('lazada')).change.fixedAt > 0);
+  (await first('lazada')).check = 'changes'; const l = (await api(`${job}/fix`)).b.units.find((x) => x.row === L + 2);
+  assert.equal((await api(`${job}/fix/save`, { row: L + 2, undo: l.undo.id })).s, 200); assert.equal((await first('lazada')).change.fixedAt, undefined);
+  assert.equal((await api(`${job}/fix/save`, { row: 2, desc: 'right words\n\nsecond line' })).s, 200);
+  for (const ch of ['shopee', 'lazada']) for (let i = 0; i < 200 && (await first(ch)).fixing; i++) await new Promise((x) => setTimeout(x, 25));
+  r = await api(`${job}/fix/save`, { row: 2, undo: (await api(`${job}/fix`)).b.units[0].undo.id }); assert.equal(r.b.skipped, undefined, JSON.stringify(r.b));
+  for (const ch of ['shopee', 'lazada']) assert.equal((await first(ch)).change.fixedAt, undefined, ch);
+  // 함께 저장한 뒤 Lazada 만 따로 또 저장 → Shopee 만 되돌리고 Lazada 는 알린다
+  const settle = async () => { for (const ch of ['shopee', 'lazada']) for (let i = 0; i < 200 && (await first(ch)).fixing; i++) await new Promise((x) => setTimeout(x, 25)); };
+  await api(`${job}/fix/save`, { row: 2, desc: 'both words' }); await settle(); const both = (await first('shopee')).fixUndo.id;
+  assert.equal((await api(`/api/v1/bulk/jobs/${ids.lazada}/fix/save`, { row: 2, desc: 'Lazada only' })).s, 200); await settle();
+  r = await api(`${job}/fix/save`, { row: 2, undo: both }); assert.deepEqual(r.b.skipped, [{ channel: 'lazada', code: 'changed' }]);
+  for (let k = 0; k < 2; k++) assert.equal((await api(`/api/v1/bulk/jobs/${ids.lazada}/fix/save`, { row: 2, undo: (await first('lazada')).fixUndo.id })).s, 200);
+  // 화면을 연 뒤 다른 마켓플레이스만 바뀌었어도 둘 다 저장하지 않는다
+  const pd = path.join(crawler.OUT_DIR, crawler.slugify('https://www.lg.com/th/tvs/oled/same/')); fs.mkdirSync(pd, { recursive: true }); fs.writeFileSync(path.join(pd, 'mirror.json'), '{"sections": []}');
+  const op = await api(`${job}/fix/pdp?row=2`), seen = op.b.seen; assert.ok(seen, JSON.stringify(op).slice(0, 300)); assert.ok(seen.includes(`\n${L + 2} `), seen);
+  (await first('lazada')).descEdit = { text: '', by: 'Mina', at: 5 };
+  r = await api(`${job}/fix/save`, { row: 2, desc: 'late words', seen }); assert.deepEqual([r.s, r.b.code], [409, 'changed']); assert.equal((await first('shopee')).descEdit, undefined);
 });
 
 test('activity joins one decision made for two files; one product filters to its own file', async (t) => {

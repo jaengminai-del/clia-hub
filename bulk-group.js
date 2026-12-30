@@ -291,15 +291,36 @@ function fixView(g) {
 async function fixSave(g, row, html, who, desc) {
   const x = at(g, row); if (!x.j) return NOROW;
   const it = withPart(g).find((y) => y.row === row), tw = it ? twinsOf(g, it) : [];
+  // 화면이 본 표 (fixPdp 의 seen): 첫 줄 = 이 행, 그 뒤 = 함께 저장되는 다른 마켓플레이스. 하나라도 그 뒤 바뀌었으면 아무 데도 저장하지 않는다
+  const [mine, ...rest] = String(who.seen || '').split('\n'), saw = new Map(rest.map((l) => { const i = l.indexOf(' '); return [+l.slice(0, i), l.slice(i + 1)]; }));
+  for (const y of tw) if (saw.has(y.row) && saw.get(y.row) !== seenAt(g, y.row)) return { status: 409, error: 'someone else changed this product after it was opened', code: 'changed' };
+  who = { ...who, seen: mine, parts: [it, ...tw].filter(Boolean).map((y) => y.channel), set: require('./fix-snapshots').newId() };   // set: 함께 저장한 것은 함께 되돌린다 (fixUndo)
   const r = await J.fixSave(x.j, x.row, html, who, desc);
   if (r.error) return r;
-  const seen = new Set();
+  const seen = new Set(); let now = r.seen;
   for (const y of tw) {   // 같은 작업에 같은 제품의 행이 여럿이면 한 번만 (fixSave 가 그 제품의 행을 함께 고친다)
     if (seen.has(y.part)) continue; seen.add(y.part);
-    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, who, r.text ? desc : undefined, r.text);   // 글이 그대로면 옮기지 않는다 — 칸마다 띄어쓰기가 달라 그쪽에서는 바뀐 글로 보인다 (#408)
+    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, { ...who, seen: saw.get(y.row) || '' }, r.text ? desc : undefined, r.text);   // 글이 그대로면 옮기지 않는다 — 칸마다 띄어쓰기가 달라 그쪽에서는 바뀐 글로 보인다 (#408)
     if (q.error) console.warn('[bulk-group] fix twin', g.id, y.channel, y.srcRow, q.error);   // 그 마켓플레이스는 수정 요청으로 남는다 — 따로 고칠 수 있다
+    now += `\n${y.row} ${q.seen || saw.get(y.row) || ''}`;
   }
-  return r;
+  return { ...r, seen: now };
+}
+
+const seenAt = (g, row) => { const s = at(g, row); return s.j ? J.fixSeen(s.j, s.row) : ''; };
+const seenRest = (g, row) => { const it = withPart(g).find((y) => y.row === row); return it ? twinsOf(g, it).map((y) => `\n${y.row} ${seenAt(g, y.row)}`).join('') : ''; };
+async function fixPdp(g, row) { const rest = seenRest(g, row), r = await rowFn('fixPdp')(g, row); return r.seen ? { ...r, seen: r.seen + rest } : r; }
+
+/** 되돌리기: 함께 저장한 다른 마켓플레이스도. 그 뒤 승인했거나 또 고친 곳은 그대로 두고 어디인지 알린다 → { ok, skipped: [{ channel, code }] } */
+async function fixUndo(g, row, id, who) {
+  const x = at(g, row); if (!x.j) return NOROW;
+  const it = withPart(g).find((y) => y.row === row), set = it && it.fixUndo && it.fixUndo.id === id ? it.fixUndo.set : '', seen = new Set(it ? [it.part] : []);
+  const tw = set ? withPart(g).filter((y) => y.fixUndo && y.fixUndo.set === set && !seen.has(y.part) && seen.add(y.part)).map((y) => ({ row: y.row, channel: y.channel, id: y.fixUndo.id })) : [];
+  const r = await J.fixUndo(x.j, x.row, id, who); if (r.error) return r;
+  // 함께 저장했는데 그 뒤 따로 또 저장한 곳은 그대로 둔다
+  const skipped = (it && set && it.fixUndo.parts || []).filter((c) => c !== it.channel && !tw.some((y) => y.channel === c) && withPart(g).some((y) => y.channel === c && y.slug === it.slug && y.fixUndo && y.fixUndo.at > it.fixUndo.at)).map((channel) => ({ channel, code: 'changed' }));
+  for (const y of tw) { const s = at(g, y.row), q = await J.fixUndo(s.j, s.row, y.id, who).catch((e) => ({ error: e.message })); if (q.error) skipped.push({ channel: y.channel, code: q.code || 'other' }); }
+  return { ...r, skipped };
 }
 
 // 빠진 것 넣기 (2026-12-24, bulk-jobs.js missingAdd): 보고 있는 마켓플레이스에 넣고, 같은 제품의 다른 마켓플레이스에도 — LG.com 에서 빠진 것은 같은 크롤에서 빠진 것이라
@@ -420,8 +441,8 @@ function whenChanged(id, v, ms) {
 /** bulk-jobs.js 가 내보내는 함수를 감싼다: 첫 인자가 묶음이면 여기 함수로. 그 파일 안에서 서로 부르는 것은 그대로다 */
 function attach(mod) {
   B = mod; J = { ...mod };
-  const FN = { jobView, checkAction, finalCheck, reviewTexts, cancel, setNotify, fixView, fixSave, missingAdd, missingUndo, missingMove, missingRetry, persistNow: save, countryOf: (g) => g.country,
-    asisOf: rowFn('asisOf'), fixPdp: rowFn('fixPdp'), sgTextOf: rowFn('sgTextOf'), textSave: rowFn('textSave'), textDone: rowFn('textDone'), textsSave: sgFn('textsSave'), sectionSave: sgFn('sectionSave'), sgSections: sgFn('sgSections') };
+  const FN = { jobView, checkAction, finalCheck, reviewTexts, cancel, setNotify, fixView, fixSave, fixUndo, missingAdd, missingUndo, missingMove, missingRetry, persistNow: save, countryOf: (g) => g.country,
+    asisOf: rowFn('asisOf'), fixPdp, sgTextOf: rowFn('sgTextOf'), textSave: rowFn('textSave'), textDone: rowFn('textDone'), textsSave: sgFn('textsSave'), sectionSave: sgFn('sectionSave'), sgSections: sgFn('sgSections') };
   for (const [k, f] of Object.entries(FN)) { const orig = mod[k]; mod[k] = (j, ...a) => (j && j.isGroup ? f(j, ...a) : orig(j, ...a)); }
   mod.getJob = async (id) => (isGid(id) && (await get(id))) || J.getJob(id);
   mod.whenChanged = (id, v, ms) => (isGid(id) ? whenChanged(id, v, ms) : J.whenChanged(id, v, ms));

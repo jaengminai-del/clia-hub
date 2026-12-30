@@ -297,7 +297,7 @@ async function main() {
   app.use(slicePreview.router);
   app.use(require('../../bulk-routes').router);
   // LG.com 캡처에서 찾은 누락 (2026-12-24): lg.com 그림은 미리 받지 않고, 올린 그림은 이 컨테이너 파일로만
-  require('../../image-cache').settle = async () => {}; require('../../crawl-store').putBuffer = async () => {};
+  require('../../image-cache').settle = async () => {}; require('../../crawl-store').putBuffer = async () => false;   // 버킷 없음 (Fix 되돌리기 스냅샷은 로컬에)
   app.use(require('../../bulk-missing').router);
   app.use(share.router);
   app.use(require('../../review-log').router);
