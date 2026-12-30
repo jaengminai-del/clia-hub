@@ -1,4 +1,5 @@
 require('dotenv').config({ override: true });
+require('./lg-relay').start();   // lg.com 은 전용 IP 의 중계 서버로 (2026-12-30) — LG_RELAYS 가 없으면 아무것도 하지 않는다
 require('./lg-rate').install(); // lg.com 으로 가는 fetch 는 모두 초당 상한 · CLIA-Bot UA 로 (2026-12-14, lg-rate.js)
 const express = require('express');
 // 아마존 A+ 텍스트 규정(® ™ * 등 특수부호 제거) — 아마존 산출 경로에서만 사용

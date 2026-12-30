@@ -168,7 +168,7 @@ function sawStatus(status, url) {
   if (s !== 403 && s !== 429) { if (s >= 200 && s < 500) { blockLog.n = 0; blockLog.urls.length = 0; require('./lg-restart').opened(); } return null; }   // 404 도 lg.com 에 닿은 것 — 막힘이 아니다
   blockLog.n++;
   blockLog.urls.push(`${s} ${url ? plainUrl(url) : '(주소 모름)'}`); if (blockLog.urls.length > BLOCK_SAY) blockLog.urls.shift();
-  if (s === 403 && blockLog.n >= BLOCK_SAY) require('./lg-restart').blocked();   // 막힌 IP 를 받았으면 다시 배포 (LG_RESTART_TOKEN 이 있을 때만)
+  if (s === 403 && blockLog.n >= BLOCK_SAY) { if (require('./lg-relay').on()) require('./lg-relay').check(); else require('./lg-restart').blocked(); }   // 막힌 IP 를 받았으면 다시 배포 (LG_RESTART_TOKEN 이 있을 때만)
   if (blockLog.n < BLOCK_SAY || now() - blockLog.saidAt < SAY_EVERY) return null;
   blockLog.saidAt = now();
   return egressLine(`lg.com 이 연달아 ${blockLog.n}번 막음 · UA ${botUa() ? UA : '브라우저 (LG_UA=chrome)'} · ${blockLog.urls.join(' · ')}`);
@@ -324,9 +324,10 @@ function install() {
       const low = h.get(LOW) === '1'; h.delete(LOW);
       const high = h.get(HIGH) === '1'; h.delete(HIGH);
       if (botUa()) { h.set('User-Agent', UA); for (const k of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform']) h.delete(k); }
-      if (held) return f0.call(this, input, { ...(init || {}), headers: h });
+      const relay = require('./lg-relay'), send = () => (relay.on() && /^https:/i.test(url) ? relay.fetchVia(url, { ...(init || {}), headers: h }) : f0.call(this, input, { ...(init || {}), headers: h }));
+      if (held) return send();
       const release = await acquire({ low, high });
-      try { const r = await f0.call(this, input, { ...(init || {}), headers: h }); release(r.status, r.headers.get('retry-after'), url); return r; }
+      try { const r = await send(); release(r.status, r.headers.get('retry-after'), url); return r; }
       catch (e) { release(); throw e; }
     };
   }

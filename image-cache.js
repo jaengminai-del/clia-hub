@@ -65,7 +65,7 @@ async function fetchOnce(u, hops = 0) {
 }
 function rawOnce(u, hops, onStatus) {
   return new Promise((resolve, reject) => {
-    const req = https.get(u.href, { headers: { 'User-Agent': require('./lg-rate').UA, Referer: 'https://www.lg.com/', Accept: 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' } }, (res) => {
+    const req = https.get(u.href, { agent: require('./lg-relay').agent(u.href), headers: { 'User-Agent': require('./lg-rate').UA, Referer: 'https://www.lg.com/', Accept: 'image/avif,image/webp,image/png,image/*,*/*;q=0.8' } }, (res) => {
       const status = res.statusCode; onStatus(status);
       if (status >= 300 && status < 400 && res.headers.location && hops < 3) {
         res.resume();
