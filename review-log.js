@@ -89,18 +89,60 @@ function make(e) {
   };
 }
 
-// 작업별 파일: 재배포 뒤 로컬에 없으면 버킷에서 먼저 받아 이어 쓴다 (덧붙이기 전에 한 번)
+// 작업별 파일은 로컬과 버킷에 있다. 어느 쪽도 다른 쪽을 덮어 줄이지 않게 언제나 합친다(id 로) — 2026-12-30.
+//   예전엔 재배포 뒤 버킷을 한 번 읽지 못하면 「기록 없음」 으로 보고, 다음 기록 한 줄이 버킷의 전체 기록을 덮었다. 재배포로 두 서버가 겹치는 동안에도 서로 덮었다
+const KEY = (job) => `bulk/events/${job}.jsonl`;
+const RETRY = [5000, 30000, 2 * 60 * 1000, 10 * 60 * 1000], T = { io: 30000, look: 1500, check: 1000 };
+const linesOf = (txt) => String(txt || '').split('\n').filter((l) => l.trim());
+function merge(job, remote) {
+  const local = fs.existsSync(jobFile(job)) ? fs.readFileSync(jobFile(job), 'utf8') : '', rows = new Map();
+  for (const l of [...linesOf(remote), ...linesOf(local), ...[...(dirty.get(job) || new Map()).values()]]) {   // dirty: 로컬 파일이 깨졌거나 없어도 아직 못 올린 줄은 남는다
+    let e = null; try { e = JSON.parse(l); } catch (_) { continue; }   // 쓰다 만 줄
+    const k = e && e.id ? e.id : l; if (!rows.has(k)) rows.set(k, { l, at: Number(e && e.at) || 0 });
+  }
+  if (!rows.size) return '';
+  const out = [...rows.values()].sort((a, b) => a.at - b.at).map((x) => x.l).join('\n') + '\n';
+  if (out !== local) { fs.mkdirSync(JOB_DIR(), { recursive: true }); fs.writeFileSync(jobFile(job), out); }
+  return out;
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const within = (p, ms) => { let t; return Promise.race([p, new Promise((_, no) => { t = setTimeout(() => no(new Error('timeout')), ms); })]).finally(() => clearTimeout(t)); };
+const read = async (job) => { const b = await within(store().getBuffer(KEY(job), true), T.io); return b ? b.toString('utf8') : ''; };   // 읽지 못하면 오류 (없는 것과 다르다)
+/** 보기 전에 한 번: 버킷의 기록을 합친다. 읽지 못하면 다음에 볼 때 다시. 로컬 기록이 있으면 잠깐만 기다린다 (합치기는 뒤에서 이어진다) */
 const restored = new Map();
 function restoreJob(job) {
-  if (!restored.has(job)) {
-    restored.set(job, (async () => {
-      if (fs.existsSync(jobFile(job))) return;
-      const buf = await store().getBuffer(`bulk/events/${job}.jsonl`).catch(() => null);
-      if (buf && !fs.existsSync(jobFile(job))) { fs.mkdirSync(JOB_DIR(), { recursive: true }); fs.writeFileSync(jobFile(job), buf); }
-    })().catch(() => {}));
-  }
-  return restored.get(job);
+  if (!restored.has(job)) restored.set(job, read(job).then((t) => { merge(job, t); }).catch((e) => { restored.delete(job); console.warn('[review-log] 버킷에서 읽지 못함', job, e.message); }));
+  const p = restored.get(job);
+  return fs.existsSync(jobFile(job)) ? within(p, T.look).catch(() => {}) : p;
 }
+// 버킷에 올리기 — 작업마다 하나씩, 올리기 직전에 버킷의 것과 합친다. 잠시 뒤 다시 읽어 내 줄이 남아 있는지 본다(재배포로 겹친 다른 서버가 같은 때 덮었을 수 있다).
+//   남은 것(dirty)이 없어질 때까지 다시 한다. 재배포로 꺼질 때는 drain.js 가 기다린다 (버킷이 계속 안 되면 1분까지만)
+const dirty = new Map(), running = new Map(), timers = new Map();   // dirty: job → 아직 버킷에서 확인하지 못한 기록 (id → 줄)
+let leaving = 0, lastAt = 0;
+async function push(job) {
+  const ids = [...(dirty.get(job) || new Map()).keys()]; if (!ids.length) return;
+  const body = Buffer.from(merge(job, await read(job))), stop = new AbortController();
+  let ok; try { ok = await within(store().putBuffer(KEY(job), body, 'application/x-ndjson', stop.signal), T.io); } catch (e) { stop.abort(); throw e; }   // 늦게 닿아 새 기록을 덮지 않게 끊는다
+  if (ok !== false) {   // false = 버킷이 없음 (로컬)
+    await sleep(T.check * (1 + Math.random() / 2));
+    const now = await read(job), lost = ids.filter((id) => !now.includes(`"id":"${id}"`));
+    if (lost.length) { ids.splice(0, ids.length, ...ids.filter((id) => !lost.includes(id))); console.warn('[review-log] 다른 서버가 덮은 기록을 다시 올림', job, lost.length); }
+  }
+  const d = dirty.get(job); if (d) { for (const id of ids) d.delete(id); if (!d.size) dirty.delete(job); }
+}
+function sync(job, tries = 0) {
+  clearTimeout(timers.get(job)); timers.delete(job);
+  if (running.has(job)) return running.get(job);   // 도는 동안 더해진 줄은 dirty 에 남아 이어서 올라간다
+  const p = (async () => {
+    let n = tries;
+    try { for (let k = 0; dirty.has(job) && k < 20; k++) { await push(job); n = 0; } } catch (e) { console.warn('[review-log] 버킷에 올리지 못함', job, e.message); }
+    running.delete(job);
+    if (dirty.has(job)) { const t = setTimeout(() => sync(job, n + 1), leaving ? 2000 : RETRY[Math.min(n, RETRY.length - 1)]); if (t.unref && !leaving) t.unref(); timers.set(job, t); }
+  })();
+  running.set(job, p);
+  return p;
+}
+require('./drain').register({ name: 'review-log', pause: () => { leaving = Date.now(); for (const job of dirty.keys()) sync(job); }, busy: () => (leaving && Date.now() - Math.max(leaving, lastAt) > 60000 ? 0 : dirty.size) });
 
 /** 결정들을 덧붙인다 (한 번에 여러 제품). 실패해도 결정 자체는 이미 저장됐으므로 던지지 않는다 → 만든 기록 */
 async function append(list) {
@@ -115,12 +157,12 @@ async function append(list) {
     }
   }
   for (const [job, list2] of byJob) {
-    await restoreJob(job);
+    const d = dirty.get(job) || new Map(); for (const x of list2) d.set(x.id, JSON.stringify(x)); dirty.set(job, d); lastAt = Date.now();
     try {
       fs.mkdirSync(JOB_DIR(), { recursive: true });
       fs.appendFileSync(jobFile(job), list2.map((x) => JSON.stringify(x)).join('\n') + '\n');
-      store().putBuffer(`bulk/events/${job}.jsonl`, fs.readFileSync(jobFile(job)), 'application/x-ndjson').catch(() => {});
     } catch (e) { console.warn('[review-log] 작업 기록 실패', job, e.message); }
+    sync(job);   // 디스크에 못 써도 버킷에는 남긴다
   }
   if (slugPaths.size) store().pushPaths([...slugPaths]).catch(() => {});
   return evs;
@@ -179,4 +221,4 @@ router.get('/api/v1/review-events', async (req, res) => {
   res.status(400).json({ error: 'job or slug required' });
 });
 
-module.exports = { router, append, forJob, forSlug, withNames, cleanPos, cleanAnnotations, ACTIONS };
+module.exports = { _sync: sync, _RETRY: RETRY, _T: T, _reset: () => { restored.clear(); dirty.clear(); }, router, append, forJob, forSlug, withNames, cleanPos, cleanAnnotations, ACTIONS };

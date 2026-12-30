@@ -385,10 +385,10 @@ async function pullKeys(keys) {
 }
 
 /** 임의 키에 바이트 올리기 / 읽기 (이미지형 HTML 슬라이스 — media-slices/ 접두사, 시작 시 pull 대상 아님) */
-async function putBuffer(key, buf, contentType) {
+async function putBuffer(key, buf, contentType, signal) {
   if (!enabled()) return false;
   const { PutObjectCommand } = require('@aws-sdk/client-s3');
-  await client().send(new PutObjectCommand({ Bucket: config().bucket, Key: key, Body: buf, ContentType: contentType }));
+  await client().send(new PutObjectCommand({ Bucket: config().bucket, Key: key, Body: buf, ContentType: contentType }), signal ? { abortSignal: signal } : undefined);
   return true;
 }
 /** strict: a failed read throws; null only when the key is really not there (2026-12-22) */
