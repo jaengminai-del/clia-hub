@@ -2006,7 +2006,15 @@ async function fixPdp(j, row) {
 // → { ok, text: 설명 글이 정말 바뀌었나 } (bulk-group.js 가 다른 마켓플레이스에도 옮길지 본다)
 // desc: 고친 설명 글 (평문, 2026-12-28) — 안 고쳤으면 없음. html 도 안 고쳤으면 없음 (글만 고칠 때 PDP 편집본을 만들지 않는다)
 // edited: 같은 줄의 다른 마켓플레이스에서 글을 정말 고쳤다 — 이쪽 글은 이미 맞아도 함께 Fixed 로 (bulk-group.js)
-function fixSave(j, row, html, by, org, desc, edited = false) {
+// 자동 정리(renew, #411): CLIA 가 정리한 PDP 를 확인만 하고 Save 한 것은 바뀐 저장이다 — 화면이 아니라 서버가 다시 본다. 새로 그려 비교하므로 작업 잠금 밖에서
+async function fixSave(j, row, html, by, org, desc, edited = false) {
+  const r = await fixSaveOnce(j, row, html, by, org, desc, edited, false);
+  if (!r.same) return r;
+  const p = await fixPdp(j, row);
+  if (p.error && p.status !== 404) return p;   // 404: 크롤이 없으면 정리한 PDP 도 없다
+  return p.renew ? fixSaveOnce(j, row, html, by, org, desc, edited, true) : { ok: true, text: false };
+}
+function fixSaveOnce(j, row, html, by, org, desc, edited, renew) {
   return transact(j, async () => {
     const u = fixUnit(j, row);
     if (!u || !j.check) return { status: 404, error: 'row not found' };
@@ -2027,7 +2035,7 @@ function fixSave(j, row, html, by, org, desc, edited = false) {
     }
     const noHtml = html == null || html === '';
     // 바뀐 것이 없으면 다시 준비하지 않고 상태도 그대로 — 고치지 않은 제품이 Fixed 가 되지 않게 (#408). '다시 시도'는 내용이 이미 저장돼 있어 그대로 다시 준비한다
-    if (noHtml && !words && !edited && state !== 'retry') return { ok: true, text: false };
+    if (noHtml && !words && !edited && !renew && state !== 'retry') return { same: true };
     if (!noHtml) {
       const dir = require('./edits').productDir(it.url);
       if (!dir) return { status: 404, error: 'product not crawled' };

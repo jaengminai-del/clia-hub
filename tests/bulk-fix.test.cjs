@@ -391,6 +391,10 @@ test('features hidden after the row was prepared stay in Fix and when it is prep
     a.hash = sha(DESC).slice(0, 20); store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: drawn(FEAT) })));
   }
   assert.equal(fs.readFileSync(fp, 'utf8'), disk, 'the stored crawl is not changed');
+  // 정리할 것이 없으면 (Review 와 같은 PDP) 빈 저장은 Fixed 가 아니다 (#408)
+  store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: ctl.html })));
+  a.check = 'changes'; delete a.change.fixedAt; const at = a.preparedAt, s = await save({});
+  assert.equal(s.status, 200, s.text); assert.ok(!a.fixing); assert.equal(a.check, 'changes'); assert.equal(a.change.fixedAt, undefined); assert.equal(a.preparedAt, at);
 });
 test('a row drawn with specs only stays specs only', async (t) => {
   const { ctl, open } = await hiddenRow(t, '<img src="https://media.example.test/spec.jpg">');
