@@ -210,6 +210,15 @@ test('share link: create, scoped view, decisions with reviewer name, events, rev
   assert.equal((await call('GET', '/api/v1/share/' + token2)).status, 200);
   // [링크 끄기]
   assert.equal((await call('DELETE', `/api/v1/bulk/jobs/${j.id}/share`)).json.off, 1);
+  assert.equal((await call('DELETE', `/api/v1/bulk/jobs/${j.id}/share`)).json.off, 0);
+  const acts = async (x) => (await call('GET', `/api/v1/review-events?job=${j.id}`)).json.events.filter((e) => e.action === x);
+  assert.equal((await acts('unshare')).length, 1, 'turning a link off is logged once, and not when no link was on');
+  // 만들기 멈춤도 남는다 (멈춘 것이 있을 때만)
+  const was = { status: j.status, cancelledAt: j.cancelledAt };
+  assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/cancel`, {})).status, 409);
+  assert.equal((await acts('cancel')).length, 0);
+  j.status = 'running'; assert.equal((await call('POST', `/api/v1/bulk/jobs/${j.id}/cancel`, {})).status, 200);
+  assert.equal((await acts('cancel')).length, 1); Object.assign(j, was);
   const off = await call('GET', '/api/v1/share/' + token2);
   assert.equal(off.status, 410); assert.equal(off.json.code, 'share_revoked');
   assert.equal((await call('POST', `/api/v1/share/${token2}/check`, { rows: [2], action: 'remove', by: 'Mina' })).status, 410);
