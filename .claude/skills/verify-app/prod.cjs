@@ -24,14 +24,18 @@ function allowed(method, url, base) {
   if (u.searchParams.has('batch') || u.searchParams.has('job') && u.pathname !== '/api/v1/review-events') return false;
   return READ.some((re) => re.test(u.pathname));
 }
-const HIDE = /^(by|name|email|file|files|upName|outName|org|actor|user|createdBy|downloadedBy|checkedBy|comment|firstName|lastName|vdName|vdBy)$/;
+const HIDE = /^(by|name|email|file|files|filename|org|actor|user|comment)$|(By|File|Email)$|^(file|up|out|vd|first|last)Name$/;
 /** 응답에서 사람 · 파일을 가린다 (모양은 그대로) */
 function mask(v, k = '') {
   if (Array.isArray(v)) return v.map((x) => mask(x, k));
   if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([a, x]) => [a, mask(x, HIDE.test(k) ? k : a)]));
   return typeof v === 'string' && v && HIDE.test(k) ? '(hidden)' : v;
 }
-module.exports = { allowed, mask };
+/** 떠 있는 판이 기대한 커밋인가. 서버가 커밋을 모르면('' — 배포 변수가 없음) 확인한 것이 아니다 */
+const sameRev = (want, live) => /^[0-9a-f]{7,40}$/.test(live || '') && want.startsWith(live);
+/** 목록은 200건까지만 오고 total 은 전체 수다 (bulk-routes.js GET /api/v1/bulk/jobs) */
+const sameCount = (n, total) => n === Math.min(total, 200);
+module.exports = { allowed, mask, sameRev, sameCount };
 
 async function main() {
   const base = opt('base', 'https://clia.lge-d2c.com').replace(/\/$/, ''), country = opt('country', 'th'), rev = opt('rev', '');
@@ -51,7 +55,7 @@ async function main() {
     // ── 수치 ──
     const h = await get('/api/health');
     facts.rev = h.body && h.body.rev;
-    line(h.status === 200 && h.body.ok && (!rev || rev.startsWith(facts.rev)), 'health', `rev ${facts.rev}${rev ? ` (기대 ${rev.slice(0, 7)})` : ''}, ${h.ms} ms`);
+    line(h.status === 200 && h.body.ok && (!rev || sameRev(rev, facts.rev)), 'health', `rev ${facts.rev || '모름'}${rev ? ` (기대 ${rev.slice(0, 7)})` : ''}, ${h.ms} ms`);
     const pr = await get(`/api/v1/products?country=${country}`), list = (pr.body && pr.body.products) || [];
     facts.products = list.length;
     line(pr.status === 200 && list.length > 0, 'products', `${pr.status}, ${list.length}개, ${pr.ms} ms`);
@@ -62,7 +66,7 @@ async function main() {
     for (const ch of ['all', 'shopee', 'lazada', 'tiktok']) {
       const r = await get(`/api/v1/bulk/jobs?country=${country}&channel=${ch}`), xs = (r.body && r.body.jobs) || [];
       facts.uploads[ch] = { total: r.body && r.body.total, rows: xs.reduce((n, x) => n + (x.rows || 0), 0), decided: xs.reduce((n, x) => n + (x.n || 0), 0), of: xs.reduce((n, x) => n + (x.N || 0), 0) };
-      line(r.status === 200 && r.body.total === xs.length && xs.every((x) => x.n <= x.N && x.N <= x.rows), `bulk uploads · ${ch}`, `${xs.length}건, 정한 제품 ${facts.uploads[ch].decided}/${facts.uploads[ch].of}, ${r.ms} ms`);
+      line(r.status === 200 && sameCount(xs.length, r.body.total) && xs.every((x) => x.n <= x.N && x.N <= x.rows), `bulk uploads · ${ch}`, `${r.body && r.body.total}건, 정한 제품 ${facts.uploads[ch].decided}/${facts.uploads[ch].of}, ${r.ms} ms`);
       if (ch !== 'all') jobs.push(...xs);
     }
     const acts = {}; let noWho = 0, order = true;
