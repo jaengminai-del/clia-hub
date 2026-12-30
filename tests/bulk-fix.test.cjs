@@ -469,3 +469,134 @@ test('the Thai summary leaves out how-to-buy lines, but never becomes too short'
   const short = { ...d, highlights: ['AI DD', promo[0]] };
   assert.deepEqual(run(short), short);
 });
+
+// ── Fix 저장 되돌리기 (fix-snapshots.js, 2026-12-30) ── 버킷은 메모리로
+function memoryBucket(t) {
+  const b = new Map(), ctl = { b, failPut: null, snaps: () => [...b.keys()].filter((k) => k.startsWith('bulk/fix-snapshots/')) };
+  store.putBuffer.mock.mockImplementation(async (k, v) => { if (ctl.failPut && ctl.failPut.test(k)) throw new Error('bucket is busy'); if (ctl.onPut) await ctl.onPut(k); assert.ok(!(k.startsWith('bulk/fix-snapshots/') && b.has(k)), 'a snapshot is never overwritten'); b.set(k, Buffer.from(v)); });
+  store.getBuffer.mock.mockImplementation(async (k) => b.get(k) || null);
+  store.pushPaths.mock.mockImplementation(async (ps) => { for (const p of ps) if (fs.existsSync(p)) b.set(p, fs.readFileSync(p)); return ps.length; });
+  t.mock.method(store, 'removePaths', async (ps) => { for (const p of ps) b.delete(p); return ps.length; });
+  return ctl;
+}
+const stateOfRow = (a, texts, f) => JSON.parse(JSON.stringify({ hash: a.hash, digest: a.contentDigest, imgs: a.imgs, ai: a.ai, flags: a.flags || null, desc: a.descEdit || null, fixedAt: (a.change || {}).fixedAt || 0, notes: a.change.annotations, cell: texts.get(a.row), html: fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : null, meta: fs.existsSync(f.replace(/html$/, 'json')) ? fs.readFileSync(f.replace(/html$/, 'json'), 'utf8') : null }));
+for (const channel of ['shopee', 'lazada']) test(`Undo a Fix save, Thailand ${channel}: PDP, description text and Excel cell go back step by step, also after a redeploy, without a crawl or drawing`, async (t) => {
+  const { j, a, call, dir, ctl } = await thRow(t, channel), mem = memoryBucket(t), f = path.join(dir, a.slug, `edit-${channel}.html`);
+  const save = async (body) => { const r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, by: 'Jae', ...body }); await wait(() => !a.fixing); return r; };
+  const unit = async () => (await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((u) => u.row === a.row), now = async () => stateOfRow(a, await jobs.loadTexts(j), f);
+  assert.equal((await unit()).undo, undefined);
+  const s0 = await now(); assert.equal(s0.html, null); assert.equal(s0.desc, null);
+  assert.equal((await save({})).status, 200); assert.equal(mem.snaps().length, 0, 'nothing changed: no snapshot');
+  assert.equal((await save({ desc: 'First words' })).status, 200); const s1 = await now(), u1 = (await unit()).undo;
+  assert.equal((await save({ html: '<div class="lg-container"><section>PDP 2</section></div>', desc: 'Second words' })).status, 200); const u2 = (await unit()).undo;
+  assert.ok(u1.id && u2.id && u1.id !== u2.id); assert.equal(mem.snaps().length, 2);
+  // 재배포: 새 서버에는 로컬 파일이 없다 — 편집본은 제품 폴더 받기로, 나머지는 버킷에서
+  Object.assign(j, JSON.parse(mem.b.get(`bulk/jobs/${j.id}.json`).toString())); const a2 = j.items.find((x) => x.row === a.row); for (const k of Object.keys(a)) delete a[k]; Object.assign(a, a2); j.items[j.items.indexOf(a2)] = a;
+  fs.rmSync(path.join(jobs.DIR, j.upload, `texts-${j.id}.json`)); fs.rmSync(path.join(jobs.DIR, 'fix-snapshots', j.id), { recursive: true, force: true }); fs.rmSync(f); fs.rmSync(f.replace(/html$/, 'json'));
+  t.mock.method(store, 'ensureProduct', async (slug) => { for (const p of [f, f.replace(/html$/, 'json')]) if (slug === a.slug && !fs.existsSync(p) && mem.b.has(p)) fs.writeFileSync(p, mem.b.get(p)); return true; });
+  const drawn = [ctl.gen.length, ctl.slices], undo = (id, by = 'Somchai') => call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, undo: id, by });
+  assert.equal((await undo(u1.id)).json.code, 'changed', 'only the last save first');
+  let r = await undo(u2.id); assert.equal(r.status, 200, r.text); assert.deepEqual(await now(), s1); assert.equal(fs.existsSync(f), false, 'there was no edited PDP before'); assert.ok(!mem.b.has(f));
+  assert.equal(r.json.units.find((u) => u.row === a.row).state, 'fixed');
+  assert.equal((await undo(u2.id)).json.code, 'changed', 'twice');
+  r = await undo((await unit()).undo.id); assert.equal(r.status, 200, r.text); assert.deepEqual(await now(), s0); assert.equal((await unit()).state, 'changes'); assert.equal((await unit()).undo, undefined);
+  assert.equal((await undo(u1.id)).json.code, 'none');
+  assert.deepEqual([ctl.gen.length, ctl.slices], drawn, 'nothing was made or drawn again');
+  // 기록: 저장과 되돌리기가 스냅샷에 이어진다
+  const evs = await reviewLog.forJob(j.id, { row: a.row, limit: 50 }), un = evs.filter((e) => e.action === 'restore'), ed = evs.filter((e) => e.action === 'edit');
+  assert.deepEqual(ed.map((e) => [e.comment, e.snap]), [['PDP · Description text', u2.id], ['Description text', u1.id]]);
+  assert.deepEqual(un.map((e) => [e.by, e.comment, e.undo]), [['Somchai', 'Fix: Description text', u1.id], ['Somchai', 'Fix: PDP · Description text', u2.id]]);
+  for (const e of [...ed, ...un]) assert.ok(mem.b.has(`bulk/fix-snapshots/${j.id}/${e.snap}.json`), 'every version is kept');
+  // 엑셀도 처음 것
+  assert.ok(await jobs._writeResult(j, await jobs.loadTexts(j)) !== null);
+});
+test('Undo a Fix save: never over later work, and nothing changes when a version cannot be kept or read', async (t) => {
+  const { j, a, call, dir } = await thRow(t, 'shopee'), mem = memoryBucket(t), f = path.join(dir, a.slug, 'edit-shopee.html'), E = require('../edits');
+  const post = async (body) => { const r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, by: 'Jae', ...body }); await wait(() => !a.fixing); return r; };
+  const now = async () => stateOfRow(a, await jobs.loadTexts(j), f), P = (x) => `<div class="lg-container"><section>${x}</section></div>`;
+  // 보관 실패 → 저장하지 않는다
+  let s = await now(); mem.failPut = /fix-snapshots/;
+  for (const body of [{ html: P('A') }, { desc: 'New words' }]) { const r = await post(body); assert.deepEqual([r.status, r.json.code], [503, 'snapshot']); assert.deepEqual(await now(), s); }
+  mem.failPut = null;
+  // 잘못된 HTML 은 보관도 하지 않는다
+  assert.equal((await post({ html: '<script>x</script>' })).status, 400); assert.equal(mem.snaps().length, 0);
+  // 보관하는 사이 빌더에서 저장 → 덮지 않는다
+  mem.onPut = async (k) => { if (/fix-snapshots/.test(k)) { mem.onPut = null; await E.putEdit(path.dirname(f), 'shopee', P('builder'), { by: 'Mina' }); } };
+  let r = await post({ html: P('A') }); assert.deepEqual([r.status, r.json.code], [409, 'changed']); assert.match(fs.readFileSync(f, 'utf8'), /builder/);
+  assert.equal((await post({ html: P('A') })).status, 200); const id = a.fixUndo.id;
+  // 되돌리기 직전 것을 남기지 못하거나 스냅샷을 읽지 못하면 그대로
+  s = await now(); mem.failPut = /fix-snapshots/; assert.equal((await post({ undo: id })).json.code, 'snapshot'); assert.deepEqual(await now(), s); mem.failPut = null;
+  const get = store.getBuffer.mock; get.mockImplementation(async (k, strict) => { if (strict) throw new Error('bucket is busy'); return mem.b.get(k) || null; });
+  assert.equal((await post({ undo: id })).json.code, 'snapshot'); assert.deepEqual(await now(), s); get.mockImplementation(async (k) => mem.b.get(k) || null);
+  // 엑셀 칸을 못 쓰면 편집본도 그대로
+  const w = fs.writeFileSync; t.mock.method(fs, 'writeFileSync', (p, ...x) => { if (/texts-/.test(String(p))) throw new Error('disk is full'); return w(p, ...x); });
+  assert.equal((await post({ undo: id })).status, 500); fs.writeFileSync.mock.restore(); assert.deepEqual(await now(), s);
+  // 되돌리는 사이 · 그 뒤 빌더에서 저장, 이미지 · 글이 바뀜 → 막는다
+  mem.onPut = async (k) => { if (/fix-snapshots/.test(k)) { mem.onPut = null; await E.putEdit(path.dirname(f), 'shopee', P('later'), { by: 'Mina' }); } };
+  assert.equal((await post({ undo: id })).json.code, 'changed'); assert.match(fs.readFileSync(f, 'utf8'), /later/);
+  assert.equal((await post({ undo: id })).json.code, 'changed'); assert.match(fs.readFileSync(f, 'utf8'), /later/);
+  assert.equal((await post({ html: P('B') })).status, 200); const id2 = a.fixUndo.id, dg = a.contentDigest;
+  a.contentDigest = 'other'; assert.equal((await post({ undo: id2 })).json.code, 'changed'); a.contentDigest = dg;
+  // 승인한 것은 승인을 먼저 되돌린다
+  assert.equal((await jobs.checkAction(j, [a.row], 'ok', 'Sora', true, reviewedOf([a]))).ok, true); assert.equal((await post({ undo: id2 })).json.code, 'approved');
+  assert.equal((await call('GET', `/api/v1/bulk/jobs/${j.id}/fix`)).json.units.find((u) => u.row === a.row).undo, undefined);
+  // 새 수정 요청은 남고, 내용만 저장 전으로 (빌더에서 저장한 것이 그 전 내용)
+  await jobs.checkAction(j, [a.row], 'changes', 'Sora', false, null, { comment: 'Second request' });
+  r = await post({ undo: id2 }); assert.equal(r.status, 200, r.text); assert.match(fs.readFileSync(f, 'utf8'), /later/); assert.equal(a.change.comment, 'Second request'); assert.equal(a.change.fixedAt, undefined);
+});
+test('Undo a Fix save when preparing it again failed, and through the Fix link: same checks as Save, with the name and link in the log', async (t) => {
+  const { j, a, call, dir, ctl } = await thRow(t, 'shopee'); memoryBucket(t); const f = path.join(dir, a.slug, 'edit-shopee.html');
+  const tok = (await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, { role: 'fix' })).json.url.split('/').pop(), post = (body) => call('POST', `/api/v1/fix/${tok}/save`, { row: a.row, ...body });
+  const s = stateOfRow(a, await jobs.loadTexts(j), f); ctl.sliceFail = true;
+  assert.equal((await post({ html: '<div>fix</div>', by: 'Jae' })).status, 200); await wait(() => !a.fixing); assert.ok(a.fixErr); const id = a.fixUndo.id;
+  assert.equal((await post({ by: 'Jae' })).status, 200); await wait(() => !a.fixing); assert.equal(a.fixUndo.id, id, 'trying again keeps the same Undo');
+  assert.equal((await post({ undo: id })).json.code, 'name_required');
+  const rv = (await call('POST', `/api/v1/bulk/jobs/${j.id}/share`, {})).json.url.split('/').pop(); assert.equal((await call('POST', `/api/v1/fix/${rv}/save`, { row: a.row, undo: id, by: 'Jae' })).status, 404, 'a review link cannot');
+  const r = await post({ undo: id, by: 'Jae' }); assert.equal(r.status, 200, r.text); assert.equal(r.json.role, 'fix'); assert.deepEqual(stateOfRow(a, await jobs.loadTexts(j), f), s); assert.equal(a.fixErr, undefined);
+  const e = (await reviewLog.forJob(j.id, { row: a.row })).find((x) => x.action === 'restore'); assert.deepEqual([e.by, e.share, e.undo], ['Jae', j.shares.find((x) => x.role === 'fix').id, id]);
+  await call('DELETE', `/api/v1/bulk/jobs/${j.id}/share?role=fix`); assert.equal((await post({ undo: id, by: 'Jae' })).status, 410);
+});
+
+test('a Fix save from a page opened before someone else saved is refused; the page\'s own next save is not', async (t) => {
+  const { j, a, call } = await thRow(t, 'shopee'); const mem = memoryBucket(t), P = (x) => `<div class="lg-container"><section>${x}</section></div>`;
+  const open = async () => (await call('GET', `/api/v1/bulk/jobs/${j.id}/fix/pdp?row=${a.row}`)).json.seen;
+  const save = async (body) => { const r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, by: 'Jae', ...body }); await wait(() => !a.fixing); return r; };
+  const jae = await open(), mina = await open(); assert.ok(jae);
+  const r = await save({ html: P('Jae'), seen: jae }); assert.equal(r.status, 200, r.text); const n = mem.snaps().length;
+  for (const body of [{ html: P('Mina') }, { desc: 'Mina words' }]) { const q = await save({ ...body, by: 'Mina', seen: mina }); assert.deepEqual([q.status, q.json.code], [409, 'changed']); }
+  assert.equal(mem.snaps().length, n); assert.equal(a.descEdit, undefined);
+  assert.equal((await save({ desc: 'Jae words', seen: r.json.seen })).status, 200);
+  assert.equal((await save({ html: P('Mina'), by: 'Mina', seen: await open() })).status, 200);
+});
+test('Fix save and Undo: someone saving during the upload, a stale page with nothing to save, a restart half way, a bucket that refuses', async (t) => {
+  const { j, a, call, dir } = await thRow(t, 'shopee'), mem = memoryBucket(t), E = require('../edits'), pd = path.join(dir, a.slug), f = path.join(pd, 'edit-shopee.html'), P = (x) => `<div class="lg-container"><section>${x}</section></div>`;
+  const post = async (body) => { const r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, by: 'Jae', ...body }); await wait(() => !a.fixing); return r; };
+  // 내 것을 버킷에 올리는 사이 다른 사람이 저장 → 그것은 내 저장이 아니다. 올리기 전에 되돌릴 곳이 이미 저장돼 있다
+  const push = store.pushPaths.mock; let n = 0, onDisk;
+  const plain = async (ps) => { for (const p of ps) if (fs.existsSync(p)) mem.b.set(p, fs.readFileSync(p)); return ps.length; };
+  push.mockImplementation(async (ps) => { if (ps.includes(f) && !n++) { onDisk = JSON.parse(mem.b.get(`bulk/jobs/${j.id}.json`)).items.find((x) => x.row === a.row).fixUndo; await E.putEdit(pd, 'shopee', P('MINA'), { by: 'Mina' }); } return plain(ps); });
+  let r = await post({ html: P('JAE') }); assert.equal(r.status, 200, r.text); assert.equal(onDisk.id, a.fixUndo.id); push.mockImplementation(plain);
+  assert.equal((await post({ undo: a.fixUndo.id })).json.code, 'changed'); assert.equal((await post({ desc: 'words', seen: r.json.seen })).json.code, 'changed'); assert.match(fs.readFileSync(f, 'utf8'), /MINA/);
+  // 바뀐 것 없는 저장이 낡은 화면을 새것으로 만들어 주지 않는다
+  const q = await post({ seen: r.json.seen }); assert.equal(q.status, 200); assert.equal((await post({ html: P('STALE'), seen: q.json.seen })).json.code, 'changed');
+  // 되돌리는 도중 멈춤: 편집본만 돌아간 상태에서 이어서
+  assert.equal((await post({ html: P('NEXT'), desc: 'Next words' })).status, 200); const id = a.fixUndo.id, snap = JSON.parse(mem.b.get(`bulk/fix-snapshots/${j.id}/${id}.json`));
+  await E.putRaw(pd, 'shopee', snap.edit); r = await post({ undo: id }); assert.equal(r.status, 200, r.text); assert.match(fs.readFileSync(f, 'utf8'), /MINA/); assert.equal(a.descEdit, undefined);
+  // 버킷이 되돌린 PDP 를 받지 않으면 성공이라고 하지 않고, 화면의 것도 그대로
+  assert.equal((await post({ html: P('LAST') })).status, 200); t.mock.method(store, 'enabled', () => true); push.mockImplementation(async () => 0);
+  assert.equal((await post({ undo: a.fixUndo.id })).status, 500); assert.match(fs.readFileSync(f, 'utf8'), /LAST/); assert.ok(a.fixUndo);
+  assert.equal(JSON.stringify(jobs.jobView(j)).includes('fixUndo'), false, 'not in the review view');
+});
+test('Fix save: a restart before the PDP was written does not become Fixed by Retry; a disk error leaves everything as it was', async (t) => {
+  const { j, a, call, dir } = await thRow(t, 'shopee'); memoryBucket(t); const f = path.join(dir, a.slug, 'edit-shopee.html'), P = (x) => `<div class="lg-container"><section>${x}</section></div>`;
+  const post = async (body) => { const r = await call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, by: 'Jae', ...body }); await wait(() => !a.fixing); return r; };
+  assert.equal((await post({ html: P('ONE') })).status, 200); const one = fs.readFileSync(f, 'utf8'), keep = JSON.stringify(a.fixUndo), w = fs.writeFileSync;
+  for (const bad of [/edit-shopee\.json$/, new RegExp(`${j.id}\\.json$`)]) {
+    let once = true; const m = t.mock.method(fs, 'writeFileSync', (p, ...x) => { if (once && bad.test(String(p)) && !/texts-|snapshots/.test(String(p))) { once = false; throw new Error('disk is full'); } return w(p, ...x); });
+    assert.equal((await post({ html: P('TWO'), desc: 'Two words' })).status, 500, String(bad)); m.mock.restore();
+    assert.equal(fs.readFileSync(f, 'utf8'), one); assert.equal(JSON.stringify(a.fixUndo), keep); assert.equal(a.descEdit, undefined); assert.equal(a.fixing, undefined);
+  }
+  assert.equal((await post({ html: P('TWO') })).status, 200);
+  await require('../edits').putRaw(path.dirname(f), 'shopee', { html: one, meta: { at: +a.fixUndo.from.split(':')[0] } }); delete a.change.fixedAt; a.fixErr = { sys: true, code: 'restart' };
+  assert.equal((await post({})).json.code, 'not_saved'); assert.equal((await post({ undo: a.fixUndo.id })).status, 200); assert.equal(fs.readFileSync(f, 'utf8'), one);
+});

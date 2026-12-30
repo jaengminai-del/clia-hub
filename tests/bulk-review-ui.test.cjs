@@ -1346,6 +1346,41 @@ test('Fix: saving a description that did not really change does not say Fixed an
   assert.deepEqual(errors, []);
 });
 
+// Fix 저장 되돌리기 (2026-12-30): 저장한 제품에 「Undo save」 → 저장 전 글로, Fixed 에서 수정 요청으로. 그 뒤 다른 사람이 고쳤으면 막고 알린다
+test('Fix: Undo save brings back the text before the save; a later change by someone else blocks it', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_FIX: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: process.env.SHOT_UNDO ? 2 : 1 });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const pg = await ctx.newPage(), errors = [], asked = [];
+  pg.on('pageerror', (e) => errors.push(e.message)); pg.on('dialog', (d) => { asked.push(d.message()); d.accept(); });
+  const url = `${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`, unit = async () => (await (await fetch(`${base}/api/v1/bulk/jobs/${info.job}/fix`)).json()).units.find((u) => u.row === 5);
+  const opened = async () => { await pg.goto(url); await pg.locator('#fxDescT').waitFor({ timeout: 30000 }); await pg.waitForTimeout(1000); };
+  const add = async (x) => { await pg.locator('#fxDescT').focus(); await pg.keyboard.press('Control+End'); await pg.keyboard.type(x); await Promise.all([pg.waitForResponse(/\/fix\/save$/), pg.click('#bbSave')]); for (let i = 0; i < 100 && (await unit()).state === 'fixing'; i++) await pg.waitForTimeout(100); };
+  await opened(); assert.equal(await pg.locator('#fxUndo').isVisible(), false, 'nothing saved yet');
+  const was = await pg.inputValue('#fxDescT');
+  await add(' extra words'); assert.equal((await unit()).state, 'fixed');
+  await opened(); assert.equal(await pg.inputValue('#fxDescT'), was + ' extra words'); await pg.locator('#fxUndo').waitFor({ state: 'visible' });
+  if (process.env.SHOT_UNDO) await pg.screenshot({ path: `${process.env.SHOT_UNDO}-1.png` });
+  asked.length = 0; await pg.click('#fxUndo');
+  await pg.waitForFunction((x) => document.getElementById('fxDescT').value === x, was, { timeout: 15000 });
+  await pg.waitForFunction(() => document.getElementById('fxUndo').hidden, null, { timeout: 5000 });
+  if (process.env.SHOT_UNDO) await pg.screenshot({ path: `${process.env.SHOT_UNDO}-2.png` });
+  assert.deepEqual(asked, ['Undo the last save? The PDP and description text go back to how they were before it.'], 'one question');
+  assert.equal((await unit()).state, 'changes'); assert.equal(await pg.locator('#bbSave').isDisabled(), true, 'nothing to save after Undo');
+  // 다른 사람이 그 뒤 저장 → 막고, 그 사람 것은 그대로
+  await add(' mine'); await opened();
+  await fetch(`${base}/api/v1/bulk/jobs/${info.job}/fix/save`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ row: 5, desc: 'Someone else', by: 'Mina' }) });
+  for (let i = 0; i < 100 && (await unit()).state === 'fixing'; i++) await pg.waitForTimeout(100);
+  await pg.click('#fxUndo'); await pg.getByText('Someone else changed this product after that save, so it was not undone.').waitFor({ timeout: 10000 });
+  if (process.env.SHOT_UNDO) await pg.screenshot({ path: `${process.env.SHOT_UNDO}-3.png` });
+  await opened(); assert.equal(await pg.inputValue('#fxDescT'), 'Someone else');
+  assert.deepEqual(errors, []);
+});
+
 // 운영 확인 (2026-12-10, 34ea345): ① /bulk/ 직접 진입 = 로그인한 계정의 법인 나라로 (허브와 같은 주소) · 모르면 허브로 · 서버는 나라 없는 Check 업로드를 400
 //   ② Fix 저장 뒤 다시 준비 중이면 그 카드에 「다시 준비 중」 덮개(하나씩 보기) · 그리드 칸 표시, 끝나면 새로고침 없이 새 그림으로
 test('direct /bulk/ takes the country from the account (or goes to the hub); a product prepared again after Fix shows the loading cover and swaps to the new images by itself', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {

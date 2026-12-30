@@ -114,15 +114,27 @@ async function removeEdit(dir, channel) {
   await store.removePaths([f.html, f.meta]).catch(() => {});
   console.log(`[edits] removed ${path.basename(dir)} ${channel}`);
 }
+// 되돌리기 (fix-snapshots.js, 2026-12-30): 저장된 그대로 읽고 그대로 다시 쓴다 (고친 사람 · 시각 · LG.com 지문까지)
+const rawEdit = (dir, ch) => { const f = files(dir, ch); return fs.existsSync(f.html) ? { html: fs.readFileSync(f.html, 'utf8'), meta: readJson(f.meta) } : null; };
+/** 그 편집본인지 알아보는 표 — 그 뒤 누가 다시 저장하거나 지웠으면 달라진다 */
+const editMark = (e) => (e ? `${(e.meta && e.meta.at) || 0}:${require('crypto').createHash('sha256').update(e.html).digest('hex').slice(0, 20)}` : '');
+async function putRaw(dir, ch, e) {   // 버킷까지 바뀌지 않으면 오류 — 재배포 뒤 되돌리기 전 것이 살아나지 않게
+  const f = files(dir, ch), sure = (n, want) => { if (store.enabled() && n < want) throw new Error('bucket did not take the restored PDP'); };
+  if (!e) { for (const fp of [f.html, f.meta]) fs.rmSync(fp, { force: true }); return sure(await store.removePaths([f.html, f.meta]), 1); }
+  fs.writeFileSync(f.html, e.html);
+  if (e.meta) fs.writeFileSync(f.meta, JSON.stringify(e.meta)); else fs.rmSync(f.meta, { force: true });
+  sure(await store.pushPaths([f.html, f.meta]), e.meta ? 2 : 1);
+}
+/** 저장할 수 없는 HTML 이면 { error, status } */
+const badHtml = (raw) => { const html = clean(raw || ''); return !html.trim() ? { error: 'html required', status: 400 } : html.length > MAX_HTML ? { error: 'edit too large', status: 413 } : null; };
 /** 편집본 저장 (빌더 PUT · 벌크 Fix 저장 공용) — dir: 크롤 폴더 */
 async function putEdit(dir, channel, raw, who) {
   if (!CHANNELS.has(channel) || !dir) return { error: 'channel must be shopee, lazada or tiktok', status: 400 };
+  const bad = badHtml(raw); if (bad) return bad;
   const html = clean(raw || '');
-  if (!html.trim()) return { error: 'html required', status: 400 };
-  if (html.length > MAX_HTML) return { error: 'edit too large', status: 413 };
   const f = files(dir, channel);
   const src = readJson(path.join(dir, 'source.json')) || {};
-  const meta = { at: Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(dir),
+  const meta = { at: (who && who.at) || Date.now(), crawledAt: src.crawled_at ? Math.round(src.crawled_at * 1000) : 0, sig: contentSig(dir),
     ...(who && who.by ? { by: String(who.by).slice(0, 120), ...(who.org ? { org: String(who.org).slice(0, 60) } : {}) } : {}),   // 고친 사람 (2026-12-10)
     ...(who && who.base ? { base: String(who.base).slice(0, 40) } : {}) };   // 벌크 검토에서 빠진 것을 넣어 생긴 편집본: 넣기 전 HTML 의 지문 (2026-12-24, bulk-jobs.js missingUndo)
   fs.writeFileSync(f.html, html);
@@ -173,4 +185,4 @@ router.delete('/api/v1/edits', async (req, res) => {
   res.json({ ok: true });
 });
 
-module.exports = { router, getEdit, putEdit, removeEdit, productDir, listEdits, clean, contentSig };
+module.exports = { rawEdit, editMark, putRaw, badHtml, router, getEdit, putEdit, removeEdit, productDir, listEdits, clean, contentSig };

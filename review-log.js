@@ -76,6 +76,7 @@ function make(e) {
       // 로그인한 사람의 계정 id (auth/ — 2026-12-02). 공유 링크 · 로그인 전은 null
     via: str(e.via || 'direct', 20), share: e.share ? str(e.share, 24) : null,
     comment: str(e.comment, 2000), pos: cleanPos(e.pos),
+    ...(jobOk(e.snap) ? { snap: e.snap } : {}), ...(jobOk(e.undo) ? { undo: e.undo } : {}),   // snap: 이 일 바로 전 상태(fix-snapshots.js) · undo: 되돌린 저장의 snap (2026-12-30)
     ...(e.self ? { self: true } : {}),   // 본인 승인 — 만든 사람(createdBy)이 승인함 (2026-12-03)
     ...(Array.isArray(e.to) ? { to: e.to.map((x) => str(x, 254).toLowerCase()).slice(0, 10) } : {}),
     ...(Array.isArray(e.annotations) && e.annotations.length ? { annotations: cleanAnnotations(e.annotations) } : {}),
