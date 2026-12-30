@@ -296,7 +296,8 @@ async function fixSave(g, row, html, by, org, desc) {
   const seen = new Set();
   for (const y of tw) {   // 같은 작업에 같은 제품의 행이 여럿이면 한 번만 (fixSave 가 그 제품의 행을 함께 고친다)
     if (seen.has(y.part)) continue; seen.add(y.part);
-    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, by, org, r.text ? desc : undefined, r.text);   // 글이 그대로면 옮기지 않는다 — 칸마다 띄어쓰기가 달라 그쪽에서는 바뀐 글로 보인다 (#408)
+    const s = at(g, y.row), q = await J.fixSave(s.j, s.row, html, by, org, r.text ? desc : undefined, r.text, r.renew)
+      .catch((e) => ({ error: e.message }));   // 글이 그대로면 옮기지 않는다 — 칸마다 띄어쓰기가 달라 그쪽에서는 바뀐 글로 보인다 (#408)
     if (q.error) console.warn('[bulk-group] fix twin', g.id, y.channel, y.srcRow, q.error);   // 그 마켓플레이스는 수정 요청으로 남는다 — 따로 고칠 수 있다
   }
   return r;

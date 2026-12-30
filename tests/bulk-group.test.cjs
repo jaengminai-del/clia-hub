@@ -188,6 +188,32 @@ test('a real text fix also makes the other marketplace Fixed when its text was a
   }
 });
 
+// 정리된 PDP 를 확인만 하고 Save (#411): 한 줄로 본 것이라 첫 마켓플레이스의 판단이 다른 쪽에도 그대로 간다
+for (const [what, listing] of [['cannot be compared', () => Response.json({ error: 'busy' }, { status: 503 })], ['has the same line in its listing copy', () => Response.json({ html: '<p>Twice</p><h2>Twice</h2>' })]]) {
+  test(`saving a PDP CLIA cleaned up makes both marketplaces Fixed when the other one ${what} (#408)`, async (t) => {
+    const { api, job, ids } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
+    const d = path.join(crawler.OUT_DIR, crawler.slugify('https://www.lg.com/th/tvs/oled/same/')); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'mirror.json'), '{"sections": []}');
+    store.getBuffer.mock.mockImplementation(async (k) => (/doc\.json$/.test(k) ? Buffer.from(JSON.stringify({ html: '<h2>Twice</h2><h2>Twice</h2>' })) : null));
+    const real = global.fetch; t.after(() => { global.fetch = real; });
+    let drawn = 0;
+    global.fetch = async (u, o) => {
+      const p = new URL(String(u)).pathname;
+      if (p === '/api/v1/slice-html') { drawn++; return Response.json({ html: 'https://x.test/n/1.jpg', hash: 'n1', count: 1, urls: ['https://x.test/n/1.jpg'], images_loaded: '0/0', sections: {}, specTables: [] }); }
+      if (p === '/api/pcg-vision') return Response.json({ sections: [] });
+      if (p === '/api/ebay-generate') return JSON.parse(o.body).listing && !drawn ? listing() : Response.json({ html: '<h2>Twice</h2>' });
+      return real(u, o);
+    };
+    await api(`${job}/check`, { rows: [2, L + 2], action: 'changes', by: 'Kim', comment: 'fix it' });
+    assert.deepEqual((await api(`${job}/fix`)).b.units.map((u) => u.rows), [[2, L + 2]], 'one line for both');
+    assert.equal((await api(`${job}/fix/save`, { row: 2 })).s, 200);
+    for (const ch of ['shopee', 'lazada']) {
+      const it = async () => (await jobs.getJob(ids[ch])).items[0];
+      for (let i = 0; i < 200 && (await it()).fixing; i++) await new Promise((r) => setTimeout(r, 25));
+      assert.ok((await it()).change.fixedAt > 0, `${ch}: ${JSON.stringify((await it()).fixErr)}`);
+    }
+  });
+}
+
 test('activity joins one decision made for two files; one product filters to its own file', async (t) => {
   const { made, api, job, gid } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
   await api(`${job}/check`, ok(made.b, [2, L + 2]));
