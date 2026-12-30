@@ -138,5 +138,10 @@ test('window: one size whatever is chosen, the next image moves in, saved for Sh
   assert.deepEqual(nums(cell(th)).slice(8), [9, 11, 12, 13]); assert.equal(nums(cell(lz)).length, 13);
   assert.equal(await pg.locator('.dk-on .ck-cut').count(), 0);
   await pg.click('.dk-pickb'); await pg.waitForSelector('#biWin'); assert.equal(await label(10), 'Taken out'); await pg.keyboard.press('Escape'); await pg.waitForSelector('#biWin', { state: 'detached' });
+  // 저장 알림의 Undo: 저장 전에 골랐던 그대로 (2026-12-30)
+  await pg.click('.dk-pickb'); await pg.waitForFunction(() => document.querySelector('.bi-n')?.textContent); await pg.click('.bi-c[data-n="2"]'); await pg.waitForSelector('#biWin [data-b="ok"]:not(:disabled)');
+  await pg.click('#biWin [data-b="ok"]'); await pg.waitForSelector('#rvToast:not([hidden]) button'); await shot('6-undo'); assert.ok(!nums(cell(th)).includes(2));
+  await pg.click('#rvToast button'); await pg.waitForFunction(() => /^Undone/.test(document.querySelector('#rvToast span').textContent));
+  assert.deepEqual(nums(cell(th)), [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13]);
   assert.deepEqual(errors, []);
 });

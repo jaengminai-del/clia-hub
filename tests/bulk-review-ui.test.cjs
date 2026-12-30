@@ -518,6 +518,13 @@ test('undo (2026-12-10): selection bar Undo puts approved · changes requested �
   assert.equal(await pg.locator('#rvSelBar [data-b="undo"]').isVisible(), false, 'nothing decided: no Undo');
   await pg.click('#rvSelBar [data-b="ok"]');
   await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === '1 approved');
+  // 한꺼번에 승인한 뒤 알림에서 바로 되돌리기 (2026-12-30)
+  await pg.click('.rv-toast button');
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === '1 undone');
+  assert.deepEqual(await chips(), ['12', '0', '1', '1']);
+  await pg.locator('.rv-it.rv-pending:not(.rv-ai) input').first().check();
+  await pg.click('#rvSelBar [data-b="ok"]');
+  await pg.waitForFunction(() => document.querySelector('.rv-toast span')?.textContent === '1 approved');
   await noBuCheck();
   assert.deepEqual(await chips(), ['11', '1', '1', '1']);
   // 승인 · 수정 요청 · 삭제 + 대기 하나 → Undo (고른 것 중 정한 것만)

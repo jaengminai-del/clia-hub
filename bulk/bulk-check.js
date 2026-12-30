@@ -933,7 +933,7 @@
     function pickImages(u) {
       BulkImages.open({ it: u[0], L: core.L, esc: e, api: core.api, base: C.api, small,
         who: async () => { if (C.share && window.BulkReview) return (await BulkReview.ensureName(core)) || null; try { return sessionStorage.getItem('clia_user') || localStorage.getItem('clia-bulk-mail') || ''; } catch (_) { return ''; } },
-        done: async (t) => { await refresh(core); if (alive) { for (const x of list[i]) logs.delete(String(x.row)); sync(); } if (window.BulkReview) BulkReview.toast(core, t); } });
+        done: async (t, undo) => { await refresh(core); if (alive) { for (const x of list[i]) logs.delete(String(x.row)); sync(); } if (window.BulkReview) BulkReview.toast(core, t, undo); } });
     }
     function cmp(later) {
       if (later) {
