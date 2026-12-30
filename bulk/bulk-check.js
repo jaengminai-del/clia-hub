@@ -1694,7 +1694,7 @@
   function filesView(core) {
     const T = C.T, T3 = UT(), e = core.esc, can = !window.BulkReview || BulkReview.can('bulk.download');
     const row = (c) => { const p = C.job.parts[c], d = (p.check && p.check.dl) || { ok: p.check && p.check.confirmed || 0, left: 0 };
-      return `<div class="u-row"><div><b>${e(U().NAME[c])}</b><span class="pu-m">${e([p.fileName, `${T.stApproved} ${d.ok}`, d.left ? T3.left(d.left) : ''].filter(Boolean).join(' · '))}</span></div>${archiveLink(core, c)}${can ? `<button type="button" class="dk-act pri" data-dlch="${c}"${p.dlLock ? ' disabled' : ''}>${e(p.dlLock ? T.dlLock : T.dl)}</button>` : ''}</div>`; };
+      return `<div class="u-row"><div><b>${e(U().NAME[c])}</b><span class="pu-m">${e([p.fileName, `${T.stApproved} ${d.ok}`, d.left ? T3.left(d.left) : ''].filter(Boolean).join(' · '))}</span></div>${archiveLink(core, c)}${can ? `<button type="button" class="dk-act pri" data-dlch="${c}"${d.ok || (d.left && BulkReview.can('review.approve')) ? '' : ' disabled'}>${e(d.ok || (d.left && BulkReview.can('review.approve')) ? T.dl : T.dlLock)}</button>` : ''}</div>`; };
     pageFrame(core, 5, doneLine(core), '', `<div class="past-l u-files">${C.job.channels.map(row).join('')}</div>`);
     document.querySelectorAll('[data-dlch]').forEach((b) => { b.onclick = async () => { b.disabled = true; await BulkReview.pickDl(core, '', b.dataset.dlch); b.disabled = false; }; });
   }

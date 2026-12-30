@@ -308,7 +308,9 @@ const reviewWrites = new WeakSet();
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 // 스펙 비교 못 함(기준 없음)만 남은 스펙 행 — 시스템 상태 (2026-12-07). 예전 작업 기록(sys 표시 없음)도 같은 규칙으로
 const cmpOnly = x => x.k === 'spec' && !x.ok && !!x.unknown && (x.issues || []).every(i => i.unknown);
-const blocking = x => x.blocked && !x.ok && x.k !== 'n12' && !cmpOnly(x);   // 예전 작업 기록의 'Shopee 12장 차단'은 이제 막지 않는다
+// 스펙 표가 lg.com 과 다른 것은 알리기만 하고 승인 · 받기를 막지 않는다 — 사람이 보고 정한다 (2026-12-29 결정: 검토자가 고친 스펙 때문에 3개 제품을 승인할 수 없었다)
+const specWarn = x => x.k === 'spec' && !x.ok;
+const blocking = x => x.blocked && !x.ok && x.k !== 'n12' && !specWarn(x);   // 예전 작업 기록의 'Shopee 12장 차단'은 이제 막지 않는다
 const incompletePdp = it => it.unified !== true || !it.hash || !it.contentDigest ||
   (it.ai || []).some(blocking);
 // lg.com 에 내용이 없는 제품(empty): 엑셀 행은 그대로 두고 받기를 막지 않는다 (2026-11-28 결정)
@@ -347,6 +349,8 @@ function lgEmpty(slug) {
   const m = slug ? readJson(path.join(OUT_DIR(), slug, 'mirror.json')) : null;
   return !!(m && m._lg_hidden && !(m.sections || []).length);
 }
+// 스펙 때문에 막혀 있던 예전 기록은 결과 엑셀에 아직 없다 — 승인할 때 넣는다 (checkActionNow)
+const specLeftOut = (j, it) => it.status === 'ok' && !incompletePdp(it) && !j.resultRows?.[it.row] && (it.ai || []).some(x => specWarn(x) && x.blocked);
 const isCurrentRow = (j, it) => {
   const row = j.resultRows?.[it.row];
   return !!row && row.hash === it.hash && row.contentDigest === it.contentDigest;
@@ -465,8 +469,11 @@ function jobView(j) {
       ? { ...it, ai: it.ai.map(x => (cmpOnly(x) ? { ...x, sys: true, blocked: false, gaveUp: x.gaveUp || !it.retrying } : x)) } : it))   // 예전 기록의 스펙 '확인 못 함' → 시스템
     .map(it => (j.check && (it.ai || []).some(x => x.k === 'n12' && !x.ok && x.blocked)
       ? { ...it, ai: it.ai.map(x => (x.k === 'n12' ? { ...x, ok: true, blocked: false, cut: true } : x)) } : it))   // 예전 기록의 12장 차단은 정보로만
-    .map(it => {
+    .map(it => (specLeftOut(j, it) ? { ...it, check: it.check === 'ok' ? null : it.check, specLeft: true } : it))
+    .map(it => ((it.ai || []).some(x => specWarn(x) && x.blocked) ? { ...it, ai: it.ai.map(x => (specWarn(x) ? { ...x, blocked: false } : x)) } : it))
+    .map(({ specLeft, ...it }) => {
       if (!j.check || excluded(it) || it.status !== 'ok') return it;
+      if (specLeft) return it;
       if (!exportBlocked(it) && isCurrentRow(j, it)) {
         return it.check !== 'ok' || (it.checkedHash === it.hash && it.checkedChannel === j.channel &&
           it.checkedContentDigest === it.contentDigest && (!approvals.gateOn() || !pendingSlugs.has(it.slug))) ? it : { ...it, check: null };
@@ -607,12 +614,37 @@ async function post(p, body, timeoutMs) {
   if (!r.ok) throw new Error(j.error || j.detail || `HTTP ${r.status} ${p}`);
   return j;
 }
+// 준비한 뒤에 기능 섹션이 숨겨진 제품 (lg-visibility.js — lg.com 캡처가 늦게 끝남): Review 가 보여 준 PDP 에는 기능 섹션이 있는데 Fix · 다시 준비는
+//   스펙만 그려, 고쳐 달라는 곳이 Fix 에 없고 저장하면 기능 섹션이 통째로 빠졌다 (2026-12-29 태국 Shopee 6개). 그 행이 지금 쓰는 그림의 문서(doc.json)에
+//   숨긴 섹션이 그려져 있으면 다시 그릴 때도 넣는다. 처음 준비 · 스펙만 그린 행은 숨긴 그대로
+const SLICE_DIR = path.join(__dirname, 'media-cache', 'slices');
+//   지금 숨겨져 있지 않아도 판단한다 — 다시 크롤하면 풀렸다가 뒤에서 도는 캡처가 다시 숨긴다 (그 사이에 그리면 기능 섹션이 빠진다).
+//   버킷을 잠깐 못 읽은 것이면(문서가 없는 것과 다르다) 멈추고 다시 시도하게 한다 (고친 내용은 화면에 그대로)
+async function drawnDoc(it) {
+  if (!/^[0-9a-f]{20}$/.test(it.hash || '')) return null;
+  let doc = readJson(path.join(SLICE_DIR, it.hash, 'doc.json'));
+  if (!doc) { const b = await store.getBuffer(`media-slices/${it.hash}/doc.json`, true); try { doc = b && JSON.parse(b.toString('utf8')); } catch (_) {} }
+  return (doc && typeof doc.html === 'string' && doc.html) || null;
+}
+async function rowHasHidden(it) {
+  if (!it || it.bundle || !it.slug || !it.hash) return false;
+  await store.ensureProduct(it.slug, 3 * 60 * 1000);
+  const m = readJson(path.join(OUT_DIR(), it.slug, 'mirror.json'));
+  if (!m || !(m._lg_hidden || (m.sections || []).some((s) => String(s.component_id || '').startsWith('AEM:')))) return false;
+  const html = await drawnDoc(it);
+  if (!html) return true;   // 그렸던 문서가 없다 (예전에 만든 행) — 막지 않고 넣는다: 더 보이는 것은 Fix 에서 지울 수 있지만 말없이 빠진 것은 모른다. 아직 숨기지 않은 자료도 그리는 사이 숨겨질 수 있어 같게
+  return require('./lg-visibility').drawnIn(m, html);
+}
+// Review 가 보여 준 PDP 의 글 줄 가운데 지금 그리면 없는 것이 있는가 — 자동 정리(반복 제목 · '$ ' 등, pdp_clean.py)가 고친 제품. Fix 에서 고칠 것 없이 Save 로 받는다.
+//   없어진 줄이 모두 반복이거나 '$' 찌꺼기일 때만 — lg.com 글 자체가 바뀐 것은 정리가 아니다
+const linesOf = (html) => { const m = new Map(); for (const l of String(html || '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<\/(?:p|h\d|td|th|li|div)>|<br[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').split('\n')) { const t = l.replace(/\s+/g, ' ').trim(); if (t) m.set(t, (m.get(t) || 0) + 1); } return m; };
+const cleanedUp = (was, now) => { const a = linesOf(was), b = linesOf(now); return a.size > 0 && b.size > 0 && (() => { const gone = [...a].filter(([t, n]) => (b.get(t) || 0) < n); return gone.length > 0 && gone.every(([t]) => b.has(t) || /^\$ +\S|\$X{2,}|^\$[0-9a-f]{3,4}$/.test(t) || t === 'ซื้อโดยตรง'); })(); };
 // 행의 PDP HTML (슬라이스를 그리는 그것) — 빌더 편집본이 있으면 그것, 없으면 크롤 데이터로. doc.json 채우기(slice-doc-backfill.js)도 같은 것을 쓴다
 async function pdpHtml(channel, url, opt = {}) {
   const listing = channel !== 'shopee' && !opt.check;
   const slug = require('./crawler-routes').slugify(url);
   const ed = require('./edits').getEdit(slug, channel);
-  const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, bg: opt.bg ?? 1, ...(opt.check ? { reviewMap: true } : {}) }, 5 * 60 * 1000);
+  const g = ed ? { html: ed.html } : await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing, bg: opt.bg ?? 1, ...(opt.check ? { reviewMap: true } : {}), ...(opt.withHidden ? { withHidden: true } : {}) }, 5 * 60 * 1000);
   if (!g.html) throw new Error('generate returned no HTML');
   return { slug, ed, g };
 }
@@ -1057,20 +1089,35 @@ function aiChecks(j, it, c) {
   const specsInMirror = !!q.mirror?.sections?.some(s => s.specs?.length);
   // 스펙 표가 PDP 에 그려져 있으면 있는 것 — Shopee 한도로 앞 12장 밖에 있어도 '빠짐'이 아니다 (2026-11-28 결정)
   const completeInCell = regions => !!regions?.length && regions.every(r => Number.isInteger(r.slice) && r.slice > 0);
-  const rowKey = pair => JSON.stringify(pair.map(v => String(v ?? '').normalize('NFC').trim().replace(/\s+/g, ' ')));
+  const cellText = v => String(v ?? '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  // lg.com 자료의 스펙 행에 '$ ' 가 잘못 붙은 것은 사람이 지워도 같은 행이다 (2026-12-29 태국 냉장고 2개가 승인되지 않았다).
+  //   이름에도 '$ ' 가 붙은 행만 — 값만 '$ 100' 이면 금액일 수 있어 그대로 비교한다
+  const noDollar = v => cellText(v).replace(/^\$ /, '');
+  const sameRow = (r, [label, value]) => (/^\$ /.test(cellText(r.label))
+    ? noDollar(r.label) === noDollar(label) && noDollar(r.value) === noDollar(value)
+    : cellText(r.label) === cellText(label) && cellText(r.value) === cellText(value));
   const specSources = it.bundle?.length
     ? it.bundle.map((component, i) => ({ qa: component.slug ? qaOf(component.slug) : null,
       part: i + 1, model: component.model || component.slug || String(i + 1) }))
     : [{ qa: q, part: 0, model: '' }];
   const expectedRows = (table, rows) => {
     if (!rows?.length) return false;
-    const pairs = new Set((table.rows || []).map(rowKey));
-    return rows.every(r => pairs.has(rowKey([r.label, r.value])));
+    return rows.every(r => (table.rows || []).some(pair => sameRow(r, pair)));
   };
+  // 사람이 항목 이름만 고친 표: 행 수 · 순서 · 값이 원본과 모두 같다. 값이 바뀌었거나 행이 빠졌으면 아니다 (2026-12-29 GC-B48FPGAM)
+  const onlyRenamed = (table, rows) => !!rows?.length && rows.length === (table.rows || []).length &&
+    rows.every((r, i) => {
+      const [label, value] = table.rows[i], name = noDollar(label);
+      if (sameRow(r, [label, value])) return true;
+      // 새 이름이 비었거나 원본의 다른 항목 이름이면 이름만 고친 것이 아니다 (WiFi · NFC 를 맞바꾸면 뜻이 반대)
+      return !!name && !rows.some(o => noDollar(o.label) === name) && sameRow(r, [r.label, value]);
+    });
   const hasTable = ({ source_key, rows, part, fromMirror }) => {
     const tables = (c?.specTables || []).filter(t => (t.part || 0) === part);
     const keyed = source_key ? tables.filter(t => t.sourceKeys.includes(source_key)) : [];
-    if (keyed.length) return keyed.some(t => completeInCell(t.regions) && expectedRows(t, rows));
+    if (keyed.length) return keyed.some(t => completeInCell(t.regions) && (expectedRows(t, rows) ||
+      // 이름만 고친 표는, 같은 PDP 의 다른 표에 원본 행이 전부 그려져 있을 때만
+      (!part && onlyRenamed(t, rows) && tables.some(o => o !== t && completeInCell(o.regions) && expectedRows(o, rows)))));
     // 예전 방식 크롤(크롤 결과의 스펙 행으로 확인): 그 행이 전부 들어 있는 표가 PDP 에 다 그려져 있으면 있는 것
     if (fromMirror && !part) return tables.some(t => completeInCell(t.regions) && expectedRows(t, rows));
     // Older saved HTML has no section key. Only the exact expected pairs in a
@@ -1451,6 +1498,8 @@ async function checkActionNow(j, rows, action, by, override, reviewed, meta) {
       const back = its.filter(it => it.status === 'ok' && it.check === 'changes');
       // 주석은 '해결됨'으로 남긴다 (다시 열면 회색 마커)
       if (back.length) await commitRows(j, back.map(it => ({ it, apply: staged => { clearConfirmation(staged); if (staged.change) staged.change = { ...staged.change, resolvedAt: Date.now(), resolvedBy: String(by || '').slice(0, 120) }; } })));
+      const left = its.filter(it => included(it) && specLeftOut(j, it));
+      if (left.length) await commitRows(j, left.map(it => ({ it, apply: () => {} })));
       if (its.some(it => !included(it) || incompletePdp(it) || !isCurrentRow(j, it)) || !(await resultBytes(j))) {
         return { error: 'Review the actual Excel PDP before including this item', status: 409 };
       }
@@ -1595,7 +1644,7 @@ async function retryLater(j, it, same) {
         }
         if (doDraw) await transact(j, () => { const tries = (it.tries || 0) + 1; for (const x of all) x.tries = tries; });
         const base = await baseOf(j, it);
-        const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, bg: 2, base, desc: descOf(it) })));
+        const c = await contentSlot(async () => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, keep: it.keep, out: it.outImgs, bg: 2, base, desc: descOf(it), withHidden: await rowHasHidden(it) })));
         if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
         const ai = await checksOf(j, it, c);
         if (!retryable({ ...it, status: 'ok' }, ai)) await settleImg(ai);   // 마지막이면 lg.com 원본도 확인
@@ -1636,7 +1685,7 @@ async function refetch(j, it, all) {
   await retrySlot(async () => {
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, out: it.outImgs, base, desc: descOf(it) })));
+      const c = await contentSlot(async () => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { fresh: true, check: j.check, out: it.outImgs, base }) : contentFor(j.channel, it.url, { fresh: true, check: j.check, bg: 2, out: it.outImgs, base, desc: descOf(it), withHidden: await rowHasHidden(it) })));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       await commitRender(j, all, c, await checksOf(j, it, c));
       for (const x of all) require('./slice-preview').ensure(x.imgs).catch(() => {});
@@ -1671,7 +1720,7 @@ async function redo(j, it, same = []) {
     catalog.invalidate();
     // 사람이 누른 다시 준비도 같은 줄에 (서버 전체 동시 실행 상한 — 띄우다 실패하지 않게)
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, base, desc: descOf(it) })));
+    const c = await contentSlot(async () => (it.bundle ? contentForBundle(j.channel, it, it.bundleTitle, { check: j.check, keep: it.keep, out: it.outImgs, base }) : contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, base, desc: descOf(it), withHidden: await rowHasHidden(it) })));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, [it, ...same], c, ai);
@@ -1749,9 +1798,9 @@ function missDeny(j, u) {
 async function missingAdd(j, row, x, who = {}) {
   const M = require('./shared/pdp-missing'), E = require('./edits');
   const no = missDeny(j, fixUnit(j, row)); if (no) return no;
-  const url = fixUnit(j, row)[0].url, dir = E.productDir(url); if (!dir) return { status: 404, error: 'product not crawled', code: 'not_crawled' };
+  const it0 = fixUnit(j, row)[0], url = it0.url, dir = E.productDir(url); if (!dir) return { status: 404, error: 'product not crawled', code: 'not_crawled' };
   // 빌더가 여는 것과 같은 HTML + 섹션 표시 (검토 화면의 문제 위치용)
-  const gen = E.getEdit(dir, j.channel) ? '' : E.clean((await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: false, reviewMap: true }, 5 * 60 * 1000)).html || '');   // 검토 화면에 보이는 그 PDP (contentFor check 와 같게 — 마켓플레이스마다 갈라지지 않는다)
+  const gen = E.getEdit(dir, j.channel) ? '' : E.clean((await post('/api/ebay-generate', { url, medium: 'shopee_lazada', listing: false, reviewMap: true, ...((await rowHasHidden(it0)) ? { withHidden: true } : {}) }, 5 * 60 * 1000)).html || '');   // 검토 화면에 보이는 그 PDP (contentFor check 와 같게 — 마켓플레이스마다 갈라지지 않는다)
   return transact(j, async () => {
     const u = fixUnit(j, row), again = missDeny(j, u); if (again) return again;
     const ed = E.getEdit(dir, j.channel), from = ed ? ed.html : gen;
@@ -1837,7 +1886,7 @@ async function missRedo(j, u, k, who) {
     //   (늘 새로 그리니 주소만 달라져 내용이 같은데도 '다름'이 됐다). 실패 뒤 다시 시도만 새로
     try {
       const base = await baseOf(j, it);
-      const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: run.fresh, base, desc: descOf(it) }));
+      const c = await contentSlot(async () => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh: run.fresh, base, desc: descOf(it), withHidden: await rowHasHidden(it) }));
       if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
       if (run.again) continue;
       const ai = await checksOf(j, it, c);
@@ -1947,10 +1996,12 @@ async function fixPdp(j, row) {
   await store.ensureProduct(it.slug, 3 * 60 * 1000);
   const dir = require('./edits').productDir(it.url);
   if (!dir) return { status: 404, error: 'product not crawled' };
-  const mirror = readJson(path.join(dir, 'mirror.json')), qa = readJson(path.join(dir, 'qa_report.json'));
+  const withHidden = await rowHasHidden(it), m0 = readJson(path.join(dir, 'mirror.json'));
+  const mirror = withHidden ? require('./lg-visibility').unhide(m0) : m0, qa = readJson(path.join(dir, 'qa_report.json'));
   const ed = require('./edits').getEdit(dir, j.channel);
-  const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee' }, 5 * 60 * 1000);
-  return { row: it.row, url: it.url, channel: j.channel, state, desc: await descNow(j, it), descRoom: await descRoom(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
+  const g = await post('/api/ebay-generate', { url: it.url, medium: 'shopee_lazada', listing: j.channel !== 'shopee', ...(withHidden ? { withHidden } : {}) }, 5 * 60 * 1000);
+  const was = ed ? null : await drawnDoc(it).catch(() => null);
+  return { row: it.row, url: it.url, channel: j.channel, state, renew: !!was && cleanedUp(was, g.html), desc: await descNow(j, it), descRoom: await descRoom(j, it), mirror: { ...mirror, _qa: qa }, html: g.html || '', edit: ed ? { html: ed.html, at: ed.at || 0, changed: !!ed.changed } : null };
 }
 // → { ok, text: 설명 글이 정말 바뀌었나 } (bulk-group.js 가 다른 마켓플레이스에도 옮길지 본다)
 // desc: 고친 설명 글 (평문, 2026-12-28) — 안 고쳤으면 없음. html 도 안 고쳤으면 없음 (글만 고칠 때 PDP 편집본을 만들지 않는다)
@@ -1996,7 +2047,7 @@ async function fixRedo(j, u, by, org, fresh = true) {
   const it = u[0];
   try {
     const base = await baseOf(j, it);
-    const c = await contentSlot(() => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh, base, desc: descOf(it) }));
+    const c = await contentSlot(async () => contentFor(j.channel, it.url, { check: j.check, keep: it.keep, out: it.outImgs, bg: 0, fresh, base, desc: descOf(it), withHidden: await rowHasHidden(it) }));
     if (c.text.length > CELL_MAX) throw new Error(`too long for one Excel cell (${c.text.length} chars)`);
     const ai = await checksOf(j, it, c);
     await commitRender(j, u, c, ai, { fixed: { at: Date.now(), by, org } });
@@ -2109,6 +2160,26 @@ function deliverBu(j, bu) {
     // 마켓에 올라갈 파일이라 Archive 에도 (archive.js) — 이 파일에 지금 내용으로 채운 BU 의 행을 고쳐 적는다 (먼저 적힌 다른 행은 지우지 않는다)
     require('./archive').recordDelivery(j, r.bytes, [...mine]);
     return { bytes: r.bytes, rows: units(rows.filter((it) => buOf(it) === bu)).length };   // rows: 고른 BU 의 제품 수 (Activity 한 줄 「Downloaded HS · N products」)
+  });
+}
+/** 아직 정하지 않은 제품이 남았어도 담당자가 안내를 보고 확인했으면 내준다 (2026-12-29 장혁님 — 12-09 「승인이 다 끝나야 받기」 를 바꿈).
+ *  승인된 지금 내용만 채운다: bu 면 그 BU + 이미 끝난 BU, 없으면 전체. 승인 안 된 행은 올린 내용(이미 나간 행은 마지막으로 나간 내용) 그대로 → { bytes, rows, left } */
+function deliverConfirmed(j, bu) {
+  return transact(j, async () => {
+    if (j.status !== 'ready' || !j.check) return { status: 404, error: 'file not ready' };
+    if (skuConflict(j)) return { status: 409, error: 'SKU and PDP description must use different columns', code: 'sku_description_conflict' };
+    const st = buState(j), one = bu ? st.bus.find((x) => x.bu === bu) : st;
+    if (!one) return { status: 400, error: 'unknown BU', code: 'unknown_bu' };
+    const open = reviewLeft(j), done = new Set(st.bus.filter((x) => x.bu === bu || (!x.left && x.checked)).map((x) => x.bu));
+    const ready = units(j.items).filter((u) => !open(u) && (!bu || done.has(buOf(u[0])))).flat().filter((it) => approvedCurrent(j, it));
+    const mine = ready.filter((it) => !bu || buOf(it) === bu), rows = new Set(ready.map((it) => it.row));
+    if (!mine.length) return { status: 409, error: 'nothing approved yet', code: 'none_approved' };
+    const r = await fillOut(j, ready, (row) => rows.has(row));
+    if (r.error) return r;
+    if (ready.some((it) => !approvedCurrent(j, it))) return { status: 409, error: 'Some PDPs need review again', code: 'pdp_export_blocked' };   // 만드는 사이 바뀜
+    if (!(await r.commit())) return SENT_FAIL;
+    require('./archive').recordDelivery(j, r.bytes, [...rows]);
+    return { bytes: r.bytes, rows: units(mine).length, left: one.left };
   });
 }
 
@@ -2499,7 +2570,7 @@ function emailOk(e) {
   return !allow.length || allow.some((d) => String(e).toLowerCase().endsWith('@' + d) || String(e).toLowerCase().endsWith('.' + d));
 }
 
-module.exports = { imagesView, imagesSave, _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingMove, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
+module.exports = { deliverConfirmed, imagesView, imagesSave, _qaOf: qaOf, textDone, textsSave, textSave, sectionSave, sgSections, sgTextOf, saveTask, readTask, listTasks, noteTask, _baseOf: baseOf, _shopeeKeep: shopeeKeep, _keepsText: keepsText, prewarmCheck, _sliceBody: sliceBody, draftsReady, reviewTexts, _splitText: splitText, _pdpHtml: pdpHtml, _reviewGallery: reviewGallery, listJobs, _summaries: summaries, _summarize: summarize, finalCheck, asisOf, _asisCache: asisCache, missingAdd, missingUndo, missingMove, missingRetry, fixView, fixPdp, fixSave, deliverApproved, deliverBu, buState, _fixState: fixState, _groupOf: groupOf, _cmpOnly: cmpOnly, _crawlsFor: crawlsFor, _noteCmpSkip: noteCmpSkip, _redo: redo, shareInfo, excluded, postMail, persistNow: (j) => persist(j, true), _limiter: limiter, _lastPdp: lastPdp, _rememberPdp: rememberPdp, loadTexts, _prefetchImages: prefetchImages, version, whenChanged, _touch: touch, crawlQueue: () => crawlSlot.size(), countryOf, create, cancel, setNotify, getJob, jobView, resumeAll, saveUpload, readUpload, mailReady, emailOk, CRAWL_CONC, DIR, checkAction, exportBlocked, deliver, aiChecks, skuConflict, _kickRetries: kickRetries, RETRY_CONC, _commitRender: commitRender, _sendMail: sendMail, _contentFor: contentFor, _writeResult: writeResult, _fixPlan: fixPlan, _settleImg: settleImg, _sortBroken: sortBroken, _refetch: refetch, _giveUpFetch: giveUpFetch, _retryLater: retryLater, FETCH_GAP, _retryable: retryable, _lgEmpty: lgEmpty, _live: live, _fetchSlot: fetchSlot, _fairLimiter: fairLimiter, _sysOf: sysOf, _sysHeld: sysHeld, SYS_GAP, _flagsFor: flagsFor, madeByOf, _noteMadeBy: noteMadeBy, _resetMadeBy: () => { madeBy = null; } };
 // 재배포 (drain.gate, 2026-12-19): 이전 서버가 마무리하는 동안 읽어 둔 작업 사본은 그 서버가 마치기 전 것 — 이 서버가 돌리고 있지 않은 것은 버리고 다시 읽게
 module.exports.forgetStale = () => { for (const id of [...jobs.keys()]) if (!live.has(id) && !retryingJobs.has(id)) jobs.delete(id); };
 module.exports.crawlView = crawlView;   // 어드민 시스템 현황

@@ -186,6 +186,7 @@ CLIA_I18N.init({
   '1 request': { de: '1 Anmerkung', th: '1 คำขอ', ar: 'طلب واحد' },
   '{n} requests': { de: '{n} Anmerkungen', th: '{n} คำขอ', ar: '{n} طلبات' },
   'Loading…': { de: 'Wird geladen…', th: 'กำลังโหลด…', ar: 'جارٍ التحميل…' },
+  'CLIA cleaned up this PDP (repeated headings, stray signs). Check it and press Save.': { de: 'CLIA hat diese PDP bereinigt (doppelte Überschriften, überflüssige Zeichen). Bitte prüfen und speichern.', th: 'CLIA ปรับ PDP นี้ให้แล้ว (หัวข้อซ้ำ สัญลักษณ์เกิน) ตรวจดูแล้วกดบันทึก', ar: 'نظّفت CLIA صفحة المنتج هذه (عناوين مكررة ورموز زائدة). راجعها ثم اضغط حفظ.' },
   'Couldn’t open this product now. Try again in a moment.': { de: 'Dieses Produkt lässt sich gerade nicht öffnen. Bitte gleich noch einmal versuchen.', th: 'เปิดสินค้านี้ไม่ได้ในขณะนี้ ลองอีกครั้งในอีกสักครู่', ar: 'تعذّر فتح هذا المنتج الآن. حاول مرة أخرى بعد قليل.' },
   'Your name': { de: 'Ihr Name', th: 'ชื่อของคุณ', ar: 'اسمك' },
   'Cancel': { de: 'Abbrechen', th: 'ยกเลิก', ar: 'إلغاء' },

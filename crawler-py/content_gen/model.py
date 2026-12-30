@@ -282,12 +282,13 @@ def build_blocks(mirror: dict, rules: dict) -> list:
                 else _strip_placeholder(s) for s in sections]
     sections = _drop_gallery_media(sections, bool(rules.get("legacy_gallery_path_filter")))
     # PC · 모바일 짝(이름) · LG 구독 홍보 빼기 · 앞 섹션의 그림 다시 붙이지 않기 — 이미 크롤한 미러에도 (2026-12-14, pdp_clean)
-    sections, _ = pdp_clean.clean_sections(sections)
+    sections, _ = pdp_clean.clean_sections(pdp_clean.drop_junk(sections))
     sections = _dedupe(sections)
     sections = _merge_card_rows(sections, int(rules.get("max_card_columns") or 4),
                                 bool(rules.get("use_group_heading")), not rules.get("drop_text_only_sections", True))
 
-    sections = _carry_section_titles(sections)
+    sections = pdp_clean.drop_repeat_heads(_carry_section_titles(sections), lambda s: (
+        not rules.get("drop_text_only_sections", True) or s.get("specs") or s.get("layout_type") == "card_row" or usable_media(s) or (rules.get("v2") and s.get("intro"))))
     blocks, kv_seen = [], False
     for s in sections:
         if rules.get("skip_disclaimer", True) and is_disclaimer(s):

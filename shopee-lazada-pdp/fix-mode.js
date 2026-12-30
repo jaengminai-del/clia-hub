@@ -261,7 +261,7 @@
     try { d = await api(`/pdp?row=${u.row}`); }
     catch (e) { document.body.classList.add('fx-dead'); setStatus(esc(tx('Couldn’t open this product now. Try again in a moment.')), 'warn'); return; }
     if (F.cur !== u) return;
-    F.room = d.descRoom;
+    F.room = d.descRoom; F.renew = !!d.renew;
     F.desc = typeof d.desc === 'string' ? d.desc : null; $('fxDescT').value = F.desc || ''; if (F.desc !== null) F.desc = $('fxDescT').value; paintDesc();
     $('pdpUrl').value = d.url;
     try { crawledFeatures = mirrorToEbayFeatures(d.mirror || {}); } catch (_) { crawledFeatures = []; }
@@ -269,7 +269,7 @@
     generatedHTML = d.edit && d.edit.html ? d.edit.html : d.html;
     savedBase = generatedHTML;
     showPreview(generatedHTML);
-    setStatus('', 'ok');
+    setStatus(F.renew && u.state !== 'fixing' ? esc(tx('CLIA cleaned up this PDP (repeated headings, stray signs). Check it and press Save.')) : '', 'ok');
     renderSections();
     if (editable(u) && u.state !== 'fixing' && !editMode) toggleEdit();
     paintTop();
@@ -313,7 +313,7 @@
     try {
       F.view = await api('/save', { row: u.row, html, by, desc });
       if (desc !== undefined) F.desc = desc;
-      _touched = false; savedBase = generatedHTML;
+      _touched = false; F.renew = false; savedBase = generatedHTML;
       F.cur = units().find((x) => x.row === u.row) || u;
       paintRail(); paintReq();
       // 다시 준비가 끝날 때까지 (다시 크롤 없이 슬라이스 · 엑셀 칸) — 그동안 이 제품은 '다시 준비 중'
@@ -349,10 +349,10 @@
   }
   window.saveEdit = fixSave;   // 위 Save · 툴바 Save(editOrSave) 둘 다
   const _sync = window.syncSave;
-  window.syncSave = function () { if (typeof _sync === 'function') _sync(); if (F.cur && editable(F.cur) && (F.cur.state === 'retry' || descDirty())) { const b = $('bbSave'); if (b && !/^⏳/.test(b.textContent)) b.disabled = false; } };
+  window.syncSave = function () { if (typeof _sync === 'function') _sync(); if (F.cur && editable(F.cur) && (F.cur.state === 'retry' || F.renew || descDirty())) { const b = $('bbSave'); if (b && !/^⏳/.test(b.textContent)) b.disabled = false; } };
 
   const _eos = window.editOrSave, _back = window.backToBulk;
-  window.editOrSave = function () { if (editMode && descDirty()) fixSave(); else _eos(); };   // 툴바 Save: 설명 글만 고쳤을 때도 저장
+  window.editOrSave = function () { if (editMode && (descDirty() || F.renew)) fixSave(); else _eos(); };   // 툴바 Save: 설명 글만 고쳤을 때도 저장
   window.backToBulk = function () { if (descDirty() && !isDirty() && !confirm(tx('You have unsaved edits. Go back without saving?'))) return; _back(); };
 
   // 새로고침 · 탭 닫기: 저장하지 않은 수정이 있으면 브라우저가 묻는다 (2026-12-28)

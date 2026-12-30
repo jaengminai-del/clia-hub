@@ -256,6 +256,79 @@ def fix_tabs(sections: list):
     return out, fixed, review
 
 
+# ⑥ lg.com 자료의 찌꺼기 글 (2026-12-29 태국 벌크 — 사람이 하나씩 지우던 것): 스펙 이름 앞 '$ ' · 채우지 않은 금액 '$XXX' · 페이지 데이터 참조 '$10a'
+_REF_LINE = re.compile(r"^\s*\$(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{3,4}\s*$")
+_NO_AMOUNT = re.compile(r"\s*\(\s*มูลค่า\s*\$X{2,}\s*\)|\s*มูลค่า\s*\$X{2,}(?![A-Za-z0-9])")
+
+
+def _junk_text(t: str) -> str:
+    if "$" not in (t or ""):
+        return t
+    return "\n".join(_NO_AMOUNT.sub("", l) for l in t.split("\n") if not _REF_LINE.match(l))
+
+
+def drop_junk(sections: list) -> list:
+    """그릴 때만 (미러는 그대로). 스펙은 이름에 '$ ' 가 붙은 행만 이름 · 값에서 뗀다 — 값만 '$ 100' 이면 금액일 수 있다 (bulk-jobs.js sameRow 와 같은 규칙)."""
+    out = []
+    for s in sections:
+        ls = [l.strip() for l in (s.get("text") or "").split("\n") if l.strip()]
+        if len(ls) > 1 and _plain(ls[0]) == "ซื้อโดยตรง" and all(re.match(r"\$ +\S+$", l) for l in ls[1:]) and not (s.get("media") or s.get("specs") or s.get("cards")):
+            continue   # lg.com 구매 상자 (「ซื้อโดยตรง / $ 모델명」, FB1209S5M)
+        s = dict(s)
+        for k in ("text", "heading", "group_heading"):
+            if s.get(k):
+                s[k] = _junk_text(s[k])
+        for k in ("text_roles", "cards"):
+            if s.get(k):
+                s[k] = [x if not isinstance(x, dict) or "$" not in (x.get("text") or "") else dict(x, text=_junk_text(x["text"])) for x in s[k]]
+                if k == "text_roles":
+                    s[k] = [x for x in s[k] if (x.get("text") or "").strip()]
+        if s.get("disclaimers"):
+            s["disclaimers"] = [d for d in (_junk_text(d) for d in s["disclaimers"]) if d.strip()]
+        if s.get("specs"):
+            cut = lambda v: re.sub(r"^\s*\$ +", "", str(v or ""))
+            s["specs"] = [dict(p, label=cut(p.get("label")), value=cut(p.get("value"))) if re.match(r"\s*\$ +\S", str(p.get("label") or "")) else p for p in s["specs"]]
+        out.append(s)
+    return out
+
+
+def drop_repeat_heads(sections: list, drawn=lambda s: True) -> list:
+    """⑦ 같은 제목이 이어서 두 번 (2026-12-29, 태국 304개 중 31개): 글은 한 번씩 다 남기고 반복만 뺀다. 카드 행으로 묶은 뒤에 부른다.
+      · 제목만 있는 글 섹션: 바로 다음 섹션이 그 제목으로 시작하면 뺀다
+      · 카드 행 대제목: 바로 앞에 보인 큰 제목과 같으면 뺀다
+      · 앞 섹션과 글이 모두 같은 그림 섹션: 그림만 남긴다
+    drawn: 이 매체가 그리는 섹션인가 — 그리지 않는 섹션(eBay 의 글만 있는 섹션)이 가진 제목은 보인 것으로 치지 않는다"""
+    lines = lambda s: [_plain(l) for l in (s.get("text") or "").split("\n") if _plain(l)]
+    row = lambda s: s.get("layout_type") == "card_row"
+    bare = lambda s: not (s.get("specs") or s.get("media") or s.get("cards") or s.get("disclaimers") or s.get("bundle_item"))
+    disc = lambda s: isinstance(s.get("order"), str) and "disclaimer" in s["order"]
+    top = lambda s: (lines({"text": s.get("heading")}) if row(s) else lines(s))[:1]
+
+    def head(s):   # 이 섹션이 마지막에 보여 준 큰 제목
+        src = (s.get("heading") if row(s) else s.get("text")) or ""
+        hs = [_plain(l) for l in src.split("\n") if (row(s) or _HEAD.match(l.strip())) and _plain(l)]
+        return (hs[:1] if row(s) else hs[-1:]) or [""]
+    out, last = [], ""
+    for i, s in enumerate(sections):
+        nx = sections[i + 1] if i + 1 < len(sections) else None
+        ls = lines(s)
+        if len(ls) == 1 and _HEAD.match((s.get("text") or "").strip()) and bare(s) and nx is not None and not disc(s) and not nx.get("specs") and top(nx) == ls:
+            continue
+        if not drawn(s):
+            out.append(s)
+            continue
+        if row(s) and s.get("heading") and last and head(s)[0] == last:
+            s = dict(s, heading="")
+        elif out and s.get("media") and ls and not s.get("specs") and not disc(s) and lines(out[-1]) == ls and out[-1].get("media") and drawn(out[-1]) and not s.get("disclaimers"):
+            s = dict(s, text="", text_roles=[])
+        if disc(s) or s.get("specs"):
+            last = ""
+        else:
+            last = head(s)[0] or last
+        out.append(s)
+    return out
+
+
 def clean_sections(sections: list, same=None):
     """① 짝 → ② 구독 → ③ 반복 그림 → ④ 버튼 글자 → ⑤ 탭 글. → (섹션, 통계)."""
     secs, joined, left = pair_sections(list(sections or []), same=same)

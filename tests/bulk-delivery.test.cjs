@@ -57,6 +57,27 @@ async function fixture(t, gate = '0') {
   return { j, root, dir, texts };
 }
 
+// 2026-12-29 결정: 스펙 표가 lg.com 과 달라도 알리기만 하고 승인 · 받기를 막지 않는다. 막혀 있던 예전 기록은 결과 엑셀에 빠져 있으므로 승인할 때 들어가야 한다
+test('a spec difference warns but does not block: an old held row is approved and written into the workbook', async t => {
+  const { j, texts, root } = await fixture(t);
+  const [a, b] = j.items;
+  b.imgs = ['https://example.test/1.jpg'];
+  b.ai = [{ k: 'preview', ok: false, blocked: true }];
+  await jobs._writeResult(j, texts);
+  assert.equal(j.resultRows[b.row], undefined, 'held row is left out of the file');
+  assert.equal((await jobs.checkAction(j, [b.row], 'ok', 'fixture', true, reviewed(j.items))).status, 409, 'an unfinished PDP is still refused');
+  b.ai = [{ k: 'spec', ok: false, blocked: true, issues: [{ rows: [{ label: 'Width', value: '42 cm' }], regions: [] }] }];
+  const seen = jobs.jobView(j).items.find(x => x.row === b.row);
+  assert.deepEqual([seen.check || null, seen.ai[0].k, seen.ai[0].ok, seen.ai[0].blocked, seen.imgs.length], [null, 'spec', false, false, b.imgs.length]);
+  assert.equal(jobs.jobView(j).file, null, 'nothing is downloadable before approval');
+  assert.equal((await jobs.checkAction(j, [a.row, b.row], 'ok', 'fixture', true, reviewed(j.items))).ok, true);
+  assert.equal(b.check, 'ok');
+  assert.ok(jobs.jobView(j).file);
+  assert.equal(jobs.jobView(j).items.find(x => x.row === b.row).check, 'ok');
+  const wb = await require('../bulk-xlsx').load(fs.readFileSync(path.join(root, 'result-' + j.id + '.xlsx')));
+  assert.equal(wb.sheets[0].rows.get(b.row).get(j.descCol), texts.get(b.row));
+});
+
 test('mixed, legacy and reviewed workbooks share the email and API guard, root static stays private', async t => {
   const { j, texts, root } = await fixture(t);
   const [a, b] = j.items;
