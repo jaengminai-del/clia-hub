@@ -178,7 +178,8 @@ router.post('/api/v1/bulk/jobs/:job/share', async (req, res) => {
 router.delete('/api/v1/bulk/jobs/:job/share', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
-  const n = await revoke(j, req.query.role);
+  const n = await revoke(j, req.query.role), who = require('./auth/guard').actorOf(req);
+  if (n) reviewLog.append([{ job: j.id, action: 'unshare', by: who.by || '', org: who.org, actor: who.actor, via: 'direct', comment: roleOf(req.query.role) || '' }]).catch(() => {});
   console.log(`[bulk-share] off ${j.id} ${roleOf(req.query.role) || 'share'} (${n})`);
   res.json({ ok: true, off: n });
 });

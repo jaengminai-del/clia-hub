@@ -184,11 +184,20 @@ test('bulk review: signed-in reviewer is recorded with name and side; who did wh
   const nFin = left.length;
   assert.ok(nFin > 1, 'bulk approve covers several products');
   assert.equal(all.filter((x) => x.action === 'approve' && x.by === 'Somchai Jaidee').length, nFin + 1, 'the server keeps one record per product');
+  // 무엇을 고쳤는지도 목록에 보인다 (2026-12-30) — 화면이 받은 기록에 끼워 넣어 본다
+  await po.route('**/api/v1/review-events?job=*', async (route) => {
+    const res = await route.fetch(), d = await res.json(), at = Date.now() - 864e5 * 9, x = (model, comment, by = 'Mina Park') => ({ id: model + comment, at, action: 'edit', by, org: 'HSAD TH', model, comment });
+    d.events.push(x('AAA1', 'Added from LG.com: <b>Quiet</b>'), x('BBB1', 'Shopee images: 3 taken out', 'Somchai Jaidee'), x('BBB2', '', 'Somchai Jaidee'));
+    await route.fulfill({ response: res, json: d });
+  });
   await po.reload();
   await po.waitForSelector('#rv .rv-it', { state: 'attached' });
   await po.click('#rvActB');
   await po.waitForSelector('#rvActL > li');
   const rowsA = await po.locator('#rvActL > li').allInnerTexts();
+  assert.ok(rowsA.some((x) => /^Edited\s+AAA1\s+Added from LG\.com: <b>Quiet<\/b>\s+Mina Park/.test(x)), rowsA.join(' | '));
+  const twoB = po.locator('#rvActL > li').last(); await twoB.locator('.rv-ag').click();
+  assert.match(await twoB.innerText(), /BBB1\s+Shopee images: 3 taken out\s+BBB2/);
   assert.match(rowsA[0], /^Shared a link\s+Mina Park · HSAD TH · /);
   assert.ok(rowsA.some((x) => /^Downloaded\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));
   assert.ok(rowsA.some((x) => /^Uploaded\s+Mina Park · HSAD TH · /.test(x)), rowsA.join(' | '));

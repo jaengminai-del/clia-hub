@@ -166,6 +166,8 @@
 .rv-ag { margin-inline-end: 6px; padding: 0; border: 0; background: none; color: var(--clia-gray-700); cursor: pointer; font: inherit; }
 .rv-agl { margin: 4px 0 0; padding-inline-start: 20px; color: var(--clia-gray-700); font-size: 12.5px; }
 .rv-agl li { margin: 0; }
+.rv-hn { overflow-wrap: anywhere; }
+.rv-agl .rv-hn { display: block; }
 .rv-dcard .clia-btn { align-self: stretch; justify-content: center; }   /* 공유 링크 로그인 먼저 (2026-12-10) */
 
 /* 왼쪽 BU · 제품군 목록 (2026-12-08): 배치만 — 색은 clia-ui.css 토큰 · 막대는 .ck-bar · 머리는 .clia-card-hd.

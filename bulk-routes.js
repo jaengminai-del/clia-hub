@@ -747,6 +747,8 @@ router.post('/api/v1/bulk/jobs/:job/cancel', async (req, res) => {
   const j = await bulkJobs.getJob(req.params.job);
   if (!j) return res.status(404).json({ error: 'job not found' });
   if (!(await bulkJobs.cancel(j))) return res.status(409).json({ error: 'job is not running', code: 'not_running', job: bulkJobs.jobView(j) });
+  const who = require('./auth/guard').actorOf(req);
+  await require('./review-log').append([{ job: j.id, action: 'cancel', by: who.by || '', org: who.org, actor: who.actor, via: 'direct', channel: j.channel }]).catch((e) => console.warn('[bulk] activity', e.message));
   res.json(bulkJobs.jobView(j));
 });
 
