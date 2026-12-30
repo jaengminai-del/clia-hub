@@ -890,7 +890,7 @@
         if (action === 'ok' || action === 'remove') setTimeout(() => buCheck(core, us.flat()), 0);
         if (action === 'undo') { toast(core, T.doneN.undo(us.length) + (skipped > 0 ? ' · ' + T.skippedN(skipped) : '')); paint(); return; }
         const msg = T.doneN[action](us.length) + (skipped > out ? ' · ' + T.skippedN(skipped - out) : '') + (out ? ' · ' + UT().openFirst(out) : '');
-        const undoable = action === 'remove' || action === 'changes';
+        const undoable = action === 'remove' || action === 'changes' || action === 'ok';   // 한꺼번에 승인한 것도 바로 되돌릴 수 있게 (2026-12-30)
         toast(core, msg, undoable ? async () => { if ((await k.act(core, acted, 'undo')) === true) { toast(core, T.doneN.undo(us.length)); paint(); } } : null);
       }
       paint();
