@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLIA Home — mockup</title>
+<!-- 2026-12-16 Home 예시 (설계 B안 R&R 4칸 지도 + A안 내 할 일 한 줄). 정적 · 가짜 데이터 · 운영 코드와 연결 없음.
+     색 · 모양은 shared/clia-ui.css 의 LG Design System v3 값을 옮겨 적었다 (파일을 불러오지 않는다 — 혼자 열린다). -->
+<style>
+:root{--f:'LG EI Headline',-apple-system,BlinkMacSystemFont,'Segoe UI','Apple SD Gothic Neo',sans-serif;--g50:#FAF9F5;--g100:#F6F3EB;--g200:#E6E1D6;--g300:#CBC8C2;--g400:#A19E99;--g500:#716F6A;--g700:#4A4946;--g900:#262626;--page:#F8F7F5;--brand:#FD312E;--brand-soft:rgba(253,49,46,.08);--ok:#23784A;--ok-soft:#EAF6EF;--warn:#B4371F;--warn-soft:#FFF4F0;--shadow:0 1px 2px rgba(38,38,38,.04),0 4px 16px rgba(38,38,38,.04)}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--f);background:var(--page);color:var(--g900);font-size:14px}
+a{color:inherit;text-decoration:none}
+.top{height:64px;background:#fff;border-bottom:1px solid var(--g200);display:flex;align-items:center;gap:14px;padding:0 20px;position:sticky;top:0;z-index:2}
+.logo{width:30px;height:30px;border-radius:50%;background:#A50034;color:#fff;font-weight:800;font-size:12px;display:grid;place-items:center}
+.top b{font-size:16px}.sp{flex:1}
+.mock{font-size:11px;color:var(--g500);border:1px dashed var(--g300);border-radius:999px;padding:3px 10px}
+.seg{display:flex;background:var(--g100);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;font:inherit;font-size:13px;font-weight:600;color:var(--g500);padding:7px 16px;border-radius:999px;cursor:pointer}
+.seg button.on{background:#fff;color:var(--g900);box-shadow:var(--shadow)}
+.corp{font-size:13px;font-weight:600;border:1px solid var(--g200);border-radius:999px;padding:6px 12px}
+.av{width:34px;height:34px;border-radius:50%;background:var(--g200);display:grid;place-items:center;font-size:12px;font-weight:700}
+.rail{position:fixed;top:64px;bottom:0;left:0;width:64px;background:#fff;border-right:1px solid var(--g200);display:flex;flex-direction:column;align-items:center;padding-top:10px;gap:4px}
+.rail a{width:52px;padding:8px 0;border-radius:10px;text-align:center;font-size:10px;color:var(--g500)}
+.rail a i{display:block;font-style:normal;font-size:18px;margin-bottom:2px}
+.rail a.on{background:var(--brand-soft);color:var(--brand);font-weight:700}
+main{margin-left:64px;padding:28px 36px 48px;max-width:1340px}
+/* 1. 행동 줄 — 항상 맨 위 */
+.act{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--g200);border-radius:20px;padding:20px 24px;box-shadow:var(--shadow)}
+.act h1{font-size:22px}.act .who{font-size:13px;color:var(--g500);margin-top:4px}
+.btn{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 22px;border-radius:999px;font-weight:700;font-size:14px;border:1.5px solid var(--g300);background:#fff;white-space:nowrap}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn .n{background:#fff;color:var(--brand);border-radius:999px;padding:1px 8px;font-size:12px}
+/* 2. 내 할 일 한 줄 (A안) */
+.todo{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.t{background:#fff;border:1px solid var(--g200);border-radius:14px;padding:16px 18px;display:flex;align-items:center;gap:14px}
+.t b{font-size:28px;min-width:40px}.t span{font-size:13px;color:var(--g700);font-weight:600}
+.t.hot{border-color:var(--brand);background:var(--brand-soft)}.t.hot b{color:var(--brand)}
+.t.ok b{color:var(--ok)}.t.warn b{color:var(--warn)}
+.t .go{margin-left:auto;color:var(--g400);font-size:18px}
+/* 3. R&R 4칸 지도 (B안) */
+.lbl{font-size:12px;font-weight:700;color:var(--g500);letter-spacing:.04em;text-transform:uppercase;margin:28px 0 10px}
+.map{display:grid;grid-template-columns:repeat(4,1fr);gap:0;align-items:stretch}
+.st{position:relative;background:#fff;border:1px solid var(--g200);border-radius:16px;padding:18px;margin-right:28px;opacity:.45;transition:opacity .15s}
+.st:last-child{margin-right:0}
+.st:not(:last-child)::after{content:'→';position:absolute;right:-22px;top:50%;transform:translateY(-50%);color:var(--g400);font-size:18px}
+.st.me{opacity:1;border:2px solid var(--brand);box-shadow:0 6px 24px rgba(253,49,46,.12)}
+.st .no{width:28px;height:28px;border-radius:50%;background:var(--g100);display:grid;place-items:center;font-weight:800;font-size:13px}
+.st.me .no{background:var(--brand);color:#fff}
+.st h3{font-size:16px;margin:10px 0 8px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px}
+.chip{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px;background:var(--g100);color:var(--g700)}
+.chip.you{background:var(--g900);color:#fff}
+.st ul{list-style:none;padding:0;display:flex;flex-direction:column;gap:6px}
+.st li a{display:flex;align-items:center;gap:8px;border:1px solid var(--g200);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600}
+.st li a:hover{border-color:var(--g400)}
+.st li a .x{margin-left:auto;color:var(--g400);font-size:12px}
+.st li.ext a{border-style:dashed;color:var(--g500)}
+.you-here{position:absolute;top:-11px;left:16px;background:var(--brand);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo">LG</div><b>CLIA Content Hub</b>
+  <span class="mock">Mockup · fake data</span>
+  <span class="sp"></span>
+  <div class="seg" id="seg" role="tablist" aria-label="Role">
+    <button data-r="viewer">Viewer</button><button data-r="reviewer">Reviewer</button><button data-r="admin">Admin</button>
+  </div>
+  <span class="corp">🇹🇭 Thailand</span><div class="av" id="av">MK</div>
+</header>
+<nav class="rail">
+  <a class="on" href="#"><i>⌂</i>Home</a><a href="/clia/"><i>▦</i>Products</a><a href="/archive/"><i>▤</i>PDP Clinic</a><a href="/guide/"><i>▢</i>Guide</a>
+</nav>
+<main>
+  <section class="act">
+    <div><h1 id="hi"></h1><div class="who" id="who"></div></div>
+    <span class="sp"></span><div id="btns" style="display:flex;gap:10px"></div>
+  </section>
+  <section class="todo" id="todo"></section>
+  <div class="lbl">How CLIA works</div>
+  <section class="map" id="map"></section>
+</main>
+<script>
+// 가짜 데이터 — 역할마다: 인사 · 행동 버튼(위) · 할 일 4칸 · 지도에서 내 칸
+const STEPS = [
+  { t: 'Prepare products', who: ['Admin', 'Editor'], links: [['Register products', '/admin/products/'], ['Crawl LG.com URL', '/clia/']] },
+  { t: 'Create content', who: ['Editor'], links: [['Shopee / Lazada bulk', '/bulk/'], ['Product builders', '/clia/'], ['Banners · Retail OBS', 'https://lg-retail-obs.ax4squad.dev', 1]] },
+  { t: 'Review & approve', who: ['Reviewer'], links: [['Jobs waiting for review', '/bulk/'], ['Compare with LG.com', '/review/']] },
+  { t: 'Deliver & track', who: ['Editor', 'Everyone'], links: [['Download Excel', '/bulk/'], ['PDP Clinic', '/archive/']] },
+];
+const ROLES = {
+  viewer: { name: 'Mina', label: 'Viewer', org: 'LGE TH', me: [3], tag: 'Everyone',
+    btns: [['Browse products', '/clia/', 1], ['Content Guide', '/guide/']],
+    todo: [['3', 'In review', ''], ['2', 'Sent back for fix', 'warn'], ['18', 'Approved this week', 'ok'], ['126', 'Products', '']] },
+  reviewer: { name: 'Somchai', label: 'Reviewer', org: 'LGE TH', me: [2], tag: 'Reviewer',
+    btns: [['Review now', '/bulk/', 1, 5]],
+    todo: [['5', 'Waiting for my review', 'hot'], ['2', 'Sent back for fix', 'warn'], ['7', 'Approved today', 'ok'], ['1', 'Ready to download', '']] },
+  admin: { name: 'Jang', label: 'Admin', org: 'HSAD HQ', me: [0, 1, 2, 3], tag: 'Admin',
+    btns: [['Approve sign-ups', '/admin/accounts/', 1, 2], ['Register products', '/admin/products/']],
+    todo: [['2', 'Sign-ups to approve', 'hot'], ['5', 'Waiting for review', ''], ['1', 'Job stuck', 'warn'], ['4', 'Corporations', '']] },
+};
+const $ = (id) => document.getElementById(id);
+function show(r) {
+  const R = ROLES[r];
+  document.querySelectorAll('#seg button').forEach((b) => { b.classList.toggle('on', b.dataset.r === r); b.setAttribute('aria-selected', b.dataset.r === r); });
+  $('av').textContent = R.name.slice(0, 2).toUpperCase();
+  $('hi').textContent = 'Hi, ' + R.name;
+  $('who').textContent = R.label + ' · ' + R.org;
+  $('btns').innerHTML = R.btns.map(([t, h, p, n]) => `<a class="btn${p ? ' p' : ''}" href="${h}">${t}${n ? ` <span class="n">${n}</span>` : ''}</a>`).join('');
+  $('todo').innerHTML = R.todo.map(([n, t, c]) => `<a class="t ${c}" href="#"><b>${n}</b><span>${t}</span><span class="go">›</span></a>`).join('');
+  $('map').innerHTML = STEPS.map((s, i) => {
+    const me = R.me.includes(i), first = me && i === R.me[0] && R.me.length < 4;
+    return `<div class="st${me ? ' me' : ''}">${first ? '<span class="you-here">Start here</span>' : ''}<div class="no">${i + 1}</div><h3>${s.t}</h3>
+      <div class="chips">${s.who.map((w) => `<span class="chip${w === R.tag ? ' you' : ''}">${w}</span>`).join('')}</div>
+      <ul>${s.links.map(([t, h, ext]) => `<li${ext ? ' class="ext"' : ''}><a href="${h}"${ext ? ' target="_blank" rel="noopener"' : ''}>${t}<span class="x">${ext ? '↗' : '›'}</span></a></li>`).join('')}</ul></div>`;
+  }).join('');
+  history.replaceState(null, '', '#' + r);
+}
+$('seg').onclick = (e) => { const b = e.target.closest('button'); if (b) show(b.dataset.r); };
+show(ROLES[location.hash.slice(1)] ? location.hash.slice(1) : 'reviewer');
+</script>
+</body>
+</html>
