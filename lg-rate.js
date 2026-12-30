@@ -155,6 +155,7 @@ const blockLog = { n: 0, urls: [], saidAt: 0 };
 const egress = { ip: () => require('./lg-probe').egressIp() };   // 시험에서 바꿔 끼운다
 const plainUrl = (u) => { try { const x = new URL(String(u)); return (x.origin + x.pathname).slice(0, 200); } catch (_) { return '?'; } };   // 물음표 뒤는 적지 않는다
 async function egressLine(why) {
+  if (require('./lg-relay').on()) { const l = `[egress] ${why}: 전용 IP 중계로 나감`; console.log(l); return l; }   // IP 대조는 lg-relay.js 가 중계마다
   const ip = await Promise.resolve().then(egress.ip).catch(() => null), want = String(process.env.LG_EGRESS_IPS || '').split(',').map((x) => x.trim()).filter(Boolean);
   const bad = !!ip && want.length > 0 && !want.includes(ip);
   const line = `[egress] ${why}: 출구 IP ${ip || '모름 (ipify 실패)'}${!ip ? '' : !want.length ? ' — LG_EGRESS_IPS 없음, 대조 못 함' : bad ? ' — ⚠ LG 허용 IP 아님' : ' — LG 허용 IP 맞음'}`;
@@ -168,7 +169,7 @@ function sawStatus(status, url) {
   if (s !== 403 && s !== 429) { if (s >= 200 && s < 500) { blockLog.n = 0; blockLog.urls.length = 0; require('./lg-restart').opened(); } return null; }   // 404 도 lg.com 에 닿은 것 — 막힘이 아니다
   blockLog.n++;
   blockLog.urls.push(`${s} ${url ? plainUrl(url) : '(주소 모름)'}`); if (blockLog.urls.length > BLOCK_SAY) blockLog.urls.shift();
-  if (s === 403 && blockLog.n >= BLOCK_SAY) require('./lg-restart').blocked();   // 막힌 IP 를 받았으면 다시 배포 (LG_RESTART_TOKEN 이 있을 때만)
+  if (s === 403 && blockLog.n >= BLOCK_SAY) { if (require('./lg-relay').on()) require('./lg-relay').check(); else require('./lg-restart').blocked(); }   // 막힌 IP 를 받았으면 다시 배포 (LG_RESTART_TOKEN 이 있을 때만)
   if (blockLog.n < BLOCK_SAY || now() - blockLog.saidAt < SAY_EVERY) return null;
   blockLog.saidAt = now();
   return egressLine(`lg.com 이 연달아 ${blockLog.n}번 막음 · UA ${botUa() ? UA : '브라우저 (LG_UA=chrome)'} · ${blockLog.urls.join(' · ')}`);
@@ -319,14 +320,17 @@ function install() {
     globalThis.fetch = async function lgRateFetch(input, init) {
       const url = typeof input === 'string' ? input : input && (input.url || input.href) || '';
       if (!isLgHost(url)) return f0.call(this, input, init);
+      const relay = require('./lg-relay');
       const h = new Headers((init && init.headers) || (input && input.headers) || undefined);
       const held = h.get(HELD) === '1'; h.delete(HELD);   // 부른 쪽이 이미 acquire() 로 자리를 잡았다 (응답 시간만 재려고 — lg-probe.js)
       const low = h.get(LOW) === '1'; h.delete(LOW);
       const high = h.get(HIGH) === '1'; h.delete(HIGH);
       if (botUa()) { h.set('User-Agent', UA); for (const k of ['sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform']) h.delete(k); }
-      if (held) return f0.call(this, input, { ...(init || {}), headers: h });
+      // 중계가 켜졌으면 http 주소도 https 로 (http 로 시작하면 옮겨 간 뒤까지 Railway IP 로 나간다). Request 객체로 부르는 곳은 없다
+      const send = () => (relay.on() && (typeof input === 'string' || input instanceof URL) ? relay.fetchVia(String(url).replace(/^http:/i, 'https:'), { ...(init || {}), headers: h }) : f0.call(this, input, { ...(init || {}), headers: h }));
+      if (held) return send();
       const release = await acquire({ low, high });
-      try { const r = await f0.call(this, input, { ...(init || {}), headers: h }); release(r.status, r.headers.get('retry-after'), url); return r; }
+      try { const r = await send(); release(r.status, r.headers.get('retry-after'), url); return r; }
       catch (e) { release(); throw e; }
     };
   }

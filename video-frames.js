@@ -49,7 +49,7 @@ async function download(url, dest, redirects = 0, high = false) {   // high: 사
   const release = lr.isLgHost(url) ? await lr.acquire({ high }) : () => {};
   return new Promise((resolve, reject) => {
     const lib = url.startsWith('https:') ? require('https') : require('http');
-    const req = lib.get(url, { headers: { ...require('./lg-fetch').headersFor('video'), 'sec-fetch-dest': 'video', Accept: '*/*' }, timeout: 60000 }, (res) => {   // Chrome 과 같은 머리 (2026-12-01)
+    const req = lib.get(url, { agent: require('./lg-relay').agent(url), headers: { ...require('./lg-fetch').headersFor('video'), 'sec-fetch-dest': 'video', Accept: '*/*' }, timeout: 60000 }, (res) => {   // Chrome 과 같은 머리 (2026-12-01)
       release(res.statusCode, res.headers['retry-after']);
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirects < 5) {
         res.resume();
