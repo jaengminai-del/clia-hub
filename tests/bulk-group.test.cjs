@@ -159,6 +159,78 @@ test('a product whose description was fixed on one marketplace is fixed on its o
   for (let i = 0; i < 200 && (await jobs.getJob(ids.shopee)).items[0].fixing; i++) await new Promise((r) => setTimeout(r, 25));
 });
 
+test('a Fix save with nothing changed leaves both marketplaces change-requested (#408)', async (t) => {
+  const { api, job, ids } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
+  await api(`${job}/check`, { rows: [2, L + 2], action: 'changes', by: 'Kim', comment: 'fix it' });
+  assert.deepEqual((await api(`${job}/fix`)).b.units.map((u) => u.rows), [[2, L + 2]], 'one product for both');
+  const desc = 'same words\nsecond line';   // Shopee 칸의 글. Lazada 칸에서 읽은 글과는 빈 줄이 다르다
+  for (const body of [{ row: 2 }, { row: 2, desc: desc + ' ' }]) {
+    assert.equal((await api(`${job}/fix/save`, body)).s, 200);
+    for (const ch of ['shopee', 'lazada']) {
+      const it = (await jobs.getJob(ids[ch])).items[0];
+      assert.equal(it.fixing, undefined, ch); assert.equal(it.descEdit, undefined, ch); assert.equal(it.change.fixedAt, undefined, ch);
+    }
+  }
+});
+
+test('a real text fix also makes the other marketplace Fixed when its text was already right (#408)', async (t) => {
+  const { api, job, ids } = await setup(t, [['shopee', [['same', { words: 'wrong words\nsecond line' }]]], ['lazada', [['same', { words: 'right words\nsecond line' }]]]]);
+  const real = global.fetch; t.after(() => { global.fetch = real; });
+  global.fetch = async (u, o) => (new URL(String(u)).pathname === '/api/v1/slice-html' ? Response.json({ html: 'https://x.test/n/1.jpg', hash: 'n1', count: 1, urls: ['https://x.test/n/1.jpg'], images_loaded: '0/0', sections: {}, specTables: [] })
+    : /^\/api\/(ebay-generate|pcg-vision)$/.test(new URL(String(u)).pathname) ? Response.json({ html: '<div class="lg-container"><section>g</section></div>', sections: [] }) : real(u, o));
+  await api(`${job}/check`, { rows: [2, L + 2], action: 'changes', by: 'Kim', comment: 'fix it' });
+  assert.deepEqual((await api(`${job}/fix`)).b.units.map((u) => u.rows), [[2, L + 2]], 'one line for both');
+  assert.equal((await api(`${job}/fix/save`, { row: 2, desc: 'right words\n\nsecond line' })).s, 200);
+  for (const ch of ['shopee', 'lazada']) {
+    const it = async () => (await jobs.getJob(ids[ch])).items[0];
+    for (let i = 0; i < 200 && (await it()).fixing; i++) await new Promise((r) => setTimeout(r, 25));
+    assert.ok((await it()).change.fixedAt > 0, `${ch}: ${JSON.stringify((await it()).fixErr)}`);
+  }
+});
+
+// 정리된 PDP 를 확인만 하고 Save (#411): 한 줄로 본 것이라 첫 마켓플레이스의 판단이 다른 쪽에도 그대로 간다
+for (const [what, listing] of [['cannot be compared', () => Response.json({ error: 'busy' }, { status: 503 })], ['has the same line in its listing copy', () => Response.json({ html: '<p>Twice</p><h2>Twice</h2>' })]]) {
+  test(`saving a PDP CLIA cleaned up makes both marketplaces Fixed when the other one ${what} (#408)`, async (t) => {
+    const { api, job, ids } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
+    const d = path.join(crawler.OUT_DIR, crawler.slugify('https://www.lg.com/th/tvs/oled/same/')); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'mirror.json'), '{"sections": []}');
+    store.getBuffer.mock.mockImplementation(async (k) => (/doc\.json$/.test(k) ? Buffer.from(JSON.stringify({ html: '<h2>Twice</h2><h2>Twice</h2>' })) : null));
+    const real = global.fetch; t.after(() => { global.fetch = real; });
+    let drawn = 0;
+    global.fetch = async (u, o) => {
+      const p = new URL(String(u)).pathname;
+      if (p === '/api/v1/slice-html') { drawn++; return Response.json({ html: 'https://x.test/n/1.jpg', hash: 'n1', count: 1, urls: ['https://x.test/n/1.jpg'], images_loaded: '0/0', sections: {}, specTables: [] }); }
+      if (p === '/api/pcg-vision') return Response.json({ sections: [] });
+      if (p === '/api/ebay-generate') return JSON.parse(o.body).listing && !drawn ? listing() : Response.json({ html: '<h2>Twice</h2>' });
+      return real(u, o);
+    };
+    await api(`${job}/check`, { rows: [2, L + 2], action: 'changes', by: 'Kim', comment: 'fix it' });
+    assert.deepEqual((await api(`${job}/fix`)).b.units.map((u) => u.rows), [[2, L + 2]], 'one line for both');
+    assert.equal((await api(`${job}/fix/save`, { row: 2 })).s, 200);
+    for (const ch of ['shopee', 'lazada']) {
+      const it = async () => (await jobs.getJob(ids[ch])).items[0];
+      for (let i = 0; i < 200 && (await it()).fixing; i++) await new Promise((r) => setTimeout(r, 25));
+      assert.ok((await it()).change.fixedAt > 0, `${ch}: ${JSON.stringify((await it()).fixErr)}`);
+    }
+  });
+}
+
+test('nothing changed on the marketplace that was opened: the other one is not made Fixed by its own clean-up (#408)', async (t) => {
+  const { api, job, ids } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
+  const d = path.join(crawler.OUT_DIR, crawler.slugify('https://www.lg.com/th/tvs/oled/same/')); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'mirror.json'), '{"sections": []}');
+  fs.writeFileSync(path.join(d, 'edit-shopee.html'), '<h2>Edited</h2>');   // 편집본이 있으면 자동 정리는 없다 — Lazada 에만 정리할 제목이 남는다
+  store.getBuffer.mock.mockImplementation(async (k) => (/doc\.json$/.test(k) ? Buffer.from(JSON.stringify({ html: '<h2>Twice</h2><h2>Twice</h2>' })) : null));
+  const real = global.fetch; t.after(() => { global.fetch = real; });
+  let made = 0;
+  global.fetch = async (u, o) => (new URL(String(u)).pathname === '/api/ebay-generate' ? (made++, Response.json({ html: '<h2>Twice</h2>' })) : real(u, o));
+  await api(`${job}/check`, { rows: [2, L + 2], action: 'changes', by: 'Kim', comment: 'fix it' });
+  assert.equal((await api(`${job}/fix/save`, { row: 2, desc: 'same words\nsecond line ' })).s, 200);
+  for (const ch of ['shopee', 'lazada']) {
+    const it = (await jobs.getJob(ids[ch])).items[0];
+    assert.equal(it.fixing, undefined, ch); assert.equal(it.change.fixedAt, undefined, ch);
+  }
+  assert.equal(made, 1, 'the PDP is made once to compare, not once per marketplace');
+});
+
 test('activity joins one decision made for two files; one product filters to its own file', async (t) => {
   const { made, api, job, gid } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
   await api(`${job}/check`, ok(made.b, [2, L + 2]));

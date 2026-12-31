@@ -299,6 +299,50 @@ for (const channel of ['shopee', 'lazada']) test(`Thailand ${channel}: the descr
   await wait(() => !a.fixing);
   assert.ok(!(await jobs.loadTexts(j)).get(a.row).includes('Ice in many shapes'));
 });
+// 바뀐 것이 없는 저장 (#408): PDP 도 설명 글도 그대로면 다시 준비하지 않고 상태도 그대로
+test('a Fix save with nothing changed does not prepare again and does not become Fixed', async (t) => {
+  const { j, a, call, ctl } = await thRow(t, 'shopee');
+  const save = (body) => call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, by: 'Jae', ...body });
+  const stateIn = (r) => r.json.units.find((u) => u.row === a.row).state;
+  const fixedLines = async () => (await reviewLog.forJob(j.id, { row: a.row, limit: 20 })).filter((e) => e.action === 'fixed').length;
+  for (const body of [{}, { html: '' }, { html: null, desc: null }, { desc: DESC }, { desc: DESC + ' \n\n' }]) {
+    const r = await save(body), what = JSON.stringify(body);
+    assert.equal(r.status, 200, r.text);
+    assert.equal(stateIn(r), 'changes', what);
+    await wait(() => !a.fixing);
+    assert.equal(a.change.fixedAt, undefined, what);
+    assert.equal(a.descEdit, undefined, what);
+    assert.equal(ctl.slices, 0, what);
+  }
+  assert.equal(await fixedLines(), 0);
+  // 실제로 고친 저장은 Fixed. 그 뒤 바뀐 것 없이 또 저장해도 고친 사람 · 시각 · 내용은 그대로
+  assert.equal(stateIn(await save({ desc: DESC.replace('Intro line', 'New intro') })), 'fixing');
+  await wait(() => !a.fixing);
+  assert.ok(a.change.fixedAt > 0);
+  const was = { change: JSON.stringify(a.change), digest: a.contentDigest, slices: ctl.slices };
+  assert.equal(stateIn(await save({ by: 'Other' })), 'fixed');
+  await wait(() => !a.fixing);
+  assert.deepEqual({ change: JSON.stringify(a.change), digest: a.contentDigest, slices: ctl.slices }, was);
+  // PDP 만 고친 저장도 Fixed
+  await jobs.checkAction(j, [a.row], 'changes', 'Mina', false, null, { comment: 'Again' });
+  assert.equal(stateIn(await save({ html: '<div class="lg-container"><section>PDP</section></div>' })), 'fixing');
+  await wait(() => !a.fixing);
+  assert.ok(a.change.fixedAt > 0);
+});
+test('Retry with the same description text still prepares again', async (t) => {
+  const { j, a, call, ctl } = await thRow(t, 'shopee');
+  const next = DESC.replace('Intro line', 'New intro');
+  const save = (body) => call('POST', `/api/v1/bulk/jobs/${j.id}/fix/save`, { row: a.row, ...body });
+  ctl.sliceFail = true;
+  await save({ html: '<div class="lg-container"><section>x</section></div>', desc: next });
+  await wait(() => !a.fixing);
+  assert.ok(a.fixErr); assert.equal(a.change.fixedAt, undefined);
+  ctl.sliceFail = false;
+  await save({ desc: next });
+  await wait(() => !a.fixing);
+  assert.ok(a.change.fixedAt > 0); assert.equal(a.fixErr, undefined);
+  assert.match((await jobs.loadTexts(j)).get(a.row), /New intro/);
+});
 test('other countries have no description text in Fix', async (t) => {
   const { j, call } = await fixture(t);
   const a = j.items[0];
@@ -347,6 +391,10 @@ test('features hidden after the row was prepared stay in Fix and when it is prep
     a.hash = sha(DESC).slice(0, 20); store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: drawn(FEAT) })));
   }
   assert.equal(fs.readFileSync(fp, 'utf8'), disk, 'the stored crawl is not changed');
+  // 정리할 것이 없으면 (Review 와 같은 PDP) 빈 저장은 Fixed 가 아니다 (#408)
+  store.getBuffer.mock.mockImplementation(async () => Buffer.from(JSON.stringify({ html: ctl.html })));
+  a.check = 'changes'; delete a.change.fixedAt; const at = a.preparedAt, s = await save({});
+  assert.equal(s.status, 200, s.text); assert.ok(!a.fixing); assert.equal(a.check, 'changes'); assert.equal(a.change.fixedAt, undefined); assert.equal(a.preparedAt, at);
 });
 test('a row drawn with specs only stays specs only', async (t) => {
   const { ctl, open } = await hiddenRow(t, '<img src="https://media.example.test/spec.jpg">');

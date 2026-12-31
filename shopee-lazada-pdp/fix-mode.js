@@ -329,7 +329,8 @@
       btns.forEach((b) => { b.textContent = ''; b.disabled = false; });
       window.syncSave();   // 위 Save 는 고친 것이 있을 때만 (2026-12-10 운영 — 저장 직후 · All fixed 에도 빨갛게 켜져 있었다)
       syncEditBtn();
-      if (now && now.state === 'retry') { F.cur = now; paintRail(); paintTop(); paintReq(); paintDesc(); drawPins(); if (!editMode) toggleEdit(); return; }
+      // 다시 시도 · 바뀐 것이 없어 수정 요청 그대로(#408): Fixed 라고 하지 않고 이 제품에 머문다
+      if (now && (now.state === 'retry' || now.state === 'changes')) { F.cur = now; paintRail(); paintTop(); paintReq(); paintDesc(); drawPins(); if (!editMode) toggleEdit(); return; }
       showDone(tx('Fixed'), '');
       const next = todo()[0];
       if (next) return go(next.row);

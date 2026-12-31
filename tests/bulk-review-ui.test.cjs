@@ -1316,6 +1316,36 @@ test('full flow 12-10: /bulk/ without check=1 opens Check; share-link Fix opens 
   assert.deepEqual(errors, []);
 });
 
+// 바뀐 것이 없는 저장 (#408): 빈칸만 더한 설명 글 → 서버가 그대로 두고, 화면도 Fixed 라고 하지 않고 그 제품에 머문다
+test('Fix: saving a description that did not really change does not say Fixed and stays on the product', { skip: !pw && 'playwright not installed', timeout: 120000 }, async (t) => {
+  const info = await startServer(t, { FIXTURE_FIX: '1' });
+  const base = `http://127.0.0.1:${info.port}`;
+  let browser;
+  try { browser = await launch(); } catch (e) { t.skip('chromium not available: ' + e.message); return; }
+  t.after(() => browser.close());
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, (r) => r.fulfill({ status: 404, body: '' }));
+  const pg = await ctx.newPage(), errors = [];
+  pg.on('pageerror', (e) => errors.push(e.message));
+  pg.on('dialog', (d) => d.accept());
+  await pg.goto(`${base}/shopee-lazada-pdp/index.html?fix=${info.job}&row=5&channel=shopee&lang=en&from=bulk`);
+  await pg.locator('#fxDescT').waitFor({ timeout: 30000 });
+  await pg.waitForTimeout(1200);
+  await pg.evaluate(() => { window._done = []; const f = window.showDone; window.showDone = (...a) => { window._done.push(a[0]); return f(...a); }; });
+  await pg.locator('#fxDescT').focus();
+  await pg.keyboard.press('Control+End'); await pg.keyboard.type(' ');
+  await pg.waitForFunction(() => !document.getElementById('bbSave').disabled, null, { timeout: 5000 });
+  const [res] = await Promise.all([pg.waitForResponse(/\/fix\/save$/), pg.click('#bbSave')]);
+  assert.equal((await res.json()).units.find((u) => u.row === 5).state, 'changes');
+  await pg.waitForFunction(() => { const b = document.getElementById('bbSave'); return b.disabled && !/Saving/.test(b.textContent); }, null, { timeout: 15000 });
+  await pg.waitForTimeout(300);
+  assert.deepEqual(await pg.evaluate(() => window._done), [], 'no "Fixed" message');
+  assert.equal(new URL(pg.url()).searchParams.get('row'), '5');
+  assert.equal(await pg.locator('#fxDescT').evaluate((x) => x.readOnly), false, 'can go on editing');
+  if (process.env.SHOT_408) await pg.screenshot({ path: process.env.SHOT_408 });
+  assert.deepEqual(errors, []);
+});
+
 // 운영 확인 (2026-12-10, 34ea345): ① /bulk/ 직접 진입 = 로그인한 계정의 법인 나라로 (허브와 같은 주소) · 모르면 허브로 · 서버는 나라 없는 Check 업로드를 400
 //   ② Fix 저장 뒤 다시 준비 중이면 그 카드에 「다시 준비 중」 덮개(하나씩 보기) · 그리드 칸 표시, 끝나면 새로고침 없이 새 그림으로
 test('direct /bulk/ takes the country from the account (or goes to the hub); a product prepared again after Fix shows the loading cover and swaps to the new images by itself', { skip: !pw && 'playwright not installed', timeout: 180000 }, async (t) => {
