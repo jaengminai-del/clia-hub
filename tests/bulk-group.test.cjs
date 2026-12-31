@@ -214,6 +214,23 @@ for (const [what, listing] of [['cannot be compared', () => Response.json({ erro
   });
 }
 
+test('nothing changed on the marketplace that was opened: the other one is not made Fixed by its own clean-up (#408)', async (t) => {
+  const { api, job, ids } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
+  const d = path.join(crawler.OUT_DIR, crawler.slugify('https://www.lg.com/th/tvs/oled/same/')); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(d, 'mirror.json'), '{"sections": []}');
+  fs.writeFileSync(path.join(d, 'edit-shopee.html'), '<h2>Edited</h2>');   // 편집본이 있으면 자동 정리는 없다 — Lazada 에만 정리할 제목이 남는다
+  store.getBuffer.mock.mockImplementation(async (k) => (/doc\.json$/.test(k) ? Buffer.from(JSON.stringify({ html: '<h2>Twice</h2><h2>Twice</h2>' })) : null));
+  const real = global.fetch; t.after(() => { global.fetch = real; });
+  let made = 0;
+  global.fetch = async (u, o) => (new URL(String(u)).pathname === '/api/ebay-generate' ? (made++, Response.json({ html: '<h2>Twice</h2>' })) : real(u, o));
+  await api(`${job}/check`, { rows: [2, L + 2], action: 'changes', by: 'Kim', comment: 'fix it' });
+  assert.equal((await api(`${job}/fix/save`, { row: 2, desc: 'same words\nsecond line ' })).s, 200);
+  for (const ch of ['shopee', 'lazada']) {
+    const it = (await jobs.getJob(ids[ch])).items[0];
+    assert.equal(it.fixing, undefined, ch); assert.equal(it.change.fixedAt, undefined, ch);
+  }
+  assert.equal(made, 1, 'the PDP is made once to compare, not once per marketplace');
+});
+
 test('activity joins one decision made for two files; one product filters to its own file', async (t) => {
   const { made, api, job, gid } = await setup(t, [['shopee', [['same']]], ['lazada', [['same']]]]);
   await api(`${job}/check`, ok(made.b, [2, L + 2]));
